@@ -1977,6 +1977,49 @@ Config.game = {
         mouseSensitivity = 0.003,
     },
 
+    -- Offscreen fleet command (Modules/NPC/PlayerArmy.lua): tick intervals,
+    -- threat-gated patrol bounty offsets, raid cooldowns, attrition, and
+    -- invasion garrison defence weights.
+    playerArmy = {
+        garrisonInterval        = 42.0,   -- seconds between garrison ticks
+        patrolInterval          = 42.0,   -- seconds between patrol ticks
+        raidInterval            = 34.0,   -- seconds between raid ticks
+        invadeInterval          = 28.0,   -- seconds between invasion ticks
+
+        garrisonFortifyBase     = 0.03,
+        garrisonFortifyMaxBonus = 0.06,
+        garrisonFortifyDivisor  = 3000.0,
+
+        patrolMinHostility      = 2,      -- minimum system hostility when no rival borders the system
+        patrolBaseRate          = 10.0,   -- sqrt(power) * baseRate * hostilityScale
+        patrolHostilityStep     = 0.25,   -- hostilityScale = 1 + (hostility - 1) * step
+        patrolUpkeepCap         = 0.75,   -- [ratio] max share of per-tick fleet upkeep offset by patrol bounties
+        patrolHourlyCap         = 8500,   -- max credits/hour across all patrolling fleets (< 9,100 active hunting)
+        patrolAttritionPerHost  = 0.015,  -- hull attrition share per hostility level on active patrol ticks
+
+        raidBaseRate            = 48.0,   -- sqrt(power) * raidBaseRate * min(1.5, ratio)
+        raidCooldown            = 300.0,  -- seconds per system before another raid yields full loot
+        raidDrainBase           = 0.06,
+        raidDrainPerRatio       = 0.08,
+        raidDrainMax            = 0.22,
+        raidAttritionFactor     = 0.08,
+        raidAttritionMax        = 0.28,
+
+        invadeBasePower         = 220.0,
+        invadeControlWeight     = 520.0,
+        invadeHostilityWeight   = 90.0,
+        invadeCoreBonus         = 140.0,  -- extra garrison power for realm core systems (<= 1 jump from capital)
+        invadeMinRatio          = 0.72,
+        invadeDrainBase         = 0.10,
+        invadeDrainPerRatio     = 0.05,
+        invadeDrainMax          = 0.18,   -- caps drain at 0.18/tick (>= 5 ticks / 140s to break full control)
+        invadeCaptureThreshold  = 0.18,
+        invadeAttritionFactor   = 0.14,
+        invadeAttritionMax      = 0.35,
+        invadeRepulsedAttrition = 0.26,
+        invadeRetreatHealthPct  = 28,
+    },
+
     -- Texture quality (cube map resolution for planet/moon surfaces). The game sets
     -- both from the Texture Quality setting (`UserSettings.applyTextureQuality`).
     planetTexRes       = 1024,
