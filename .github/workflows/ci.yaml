@@ -18,16 +18,15 @@ on:
   push:
     branches:
       - main
-    paths-ignore:
-      - "**/README.md"
-      - "**/CONTRIBUTING.md"
-      - "**/LICENSE-MIT"
-      - "**/LICENSE-APACHE-2.0"
-      - "**/.vscode/**"
-      - "**/doc/**"
-      - "**/.gitignore"
-      - "**/.gitattributes"
-      - "**/.editorconfig"
+    paths:
+      - "engine/**/*.rs"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "engine/**/Cargo.toml"
+      - "rust-toolchain.toml"
+      - "rustfmt.toml"
+      - ".cargo/**"
+      - ".github/workflows/ci.yaml"
   workflow_dispatch:
 
 # A newer run for the same branch cancels the one still going; only the
@@ -45,12 +44,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Cache nightly rustfmt
+        id: cache-nightly-rustfmt
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          fetch-depth: 0
+          path: ~/.rustup/toolchains/nightly-*
+          key: rustfmt-nightly-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('rustfmt.toml') }}
       - name: Install nightly
-        run: |
-          rustup update --no-self-update nightly
-          rustup component add --toolchain nightly rustfmt
+        if: steps.cache-nightly-rustfmt.outputs.cache-hit != 'true'
+        run: rustup toolchain install nightly --profile minimal --component rustfmt --no-self-update
       - name: Format check
         run: cargo +nightly fmt --check
 
@@ -63,8 +65,6 @@ jobs:
       build: ${{ steps.build_name.outputs.build }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
       - name: Get the cargo package version
         run: |
           VERSION=$(awk -F '"' '/^version =/ { print $2 }' Cargo.toml)

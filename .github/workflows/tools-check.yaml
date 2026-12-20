@@ -6,19 +6,15 @@ on:
   pull_request:
     paths:
       - "tools/**"
-      - ".github/workflows/tools-check.yaml"
-      - ".github/workflows/_build-platforms.yaml"
-      - ".github/workflows/ci.yaml"
-      - ".github/workflows/release.yaml"
+      - ".github/workflows/*.yaml"
+      - ".github/workflows/*.yml"
   push:
     branches:
       - main
     paths:
       - "tools/**"
-      - ".github/workflows/tools-check.yaml"
-      - ".github/workflows/_build-platforms.yaml"
-      - ".github/workflows/ci.yaml"
-      - ".github/workflows/release.yaml"
+      - ".github/workflows/*.yaml"
+      - ".github/workflows/*.yml"
   workflow_dispatch:
 
 concurrency:
@@ -73,3 +69,6 @@ jobs:
             python3 "${test_file}"
             echo "::endgroup::"
           done
+
+      - name: GitHub Actions pinned to commit SHAs
+        run: python3 tools/ci/workflow_pin_check.py
