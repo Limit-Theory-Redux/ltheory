@@ -112,17 +112,12 @@ pub(crate) struct PhysicsWorld {
 pub(crate) trait RapierHandle: Copy {
     type Object;
 
-    fn invalid() -> Self;
     fn lookup_object<'a>(&self, world: &'a PhysicsWorld) -> &'a Self::Object;
     fn lookup_object_mut<'a>(&self, world: &'a mut PhysicsWorld) -> &'a mut Self::Object;
 }
 
 impl RapierHandle for rp::ColliderHandle {
     type Object = rp::Collider;
-
-    fn invalid() -> rp::ColliderHandle {
-        rp::ColliderHandle::invalid()
-    }
 
     fn lookup_object<'a>(&self, world: &'a PhysicsWorld) -> &'a rp::Collider {
         world.colliders.get(*self).unwrap()
@@ -135,10 +130,6 @@ impl RapierHandle for rp::ColliderHandle {
 
 impl RapierHandle for rp::RigidBodyHandle {
     type Object = rp::RigidBody;
-
-    fn invalid() -> rp::RigidBodyHandle {
-        rp::RigidBodyHandle::invalid()
-    }
 
     fn lookup_object<'a>(&self, world: &'a PhysicsWorld) -> &'a rp::RigidBody {
         world.rigid_bodies.get(*self).unwrap()
