@@ -260,7 +260,7 @@ Engine code uses `cargo +nightly fmt` to format its code. If you get a linting e
 
 ## Git hooks
 
-`.githooks/pre-push` runs CI's checks before a push leaves your machine: nightly rustfmt always, clippy when Rust changed, and the Lua static and type analysis when Lua changed. Turn it on once per clone:
+`.githooks/pre-push` runs CI's checks scoped to what changed before a push leaves your machine: nightly rustfmt and clippy when Rust files change; Lua static and type analysis alongside `tools/ci/save_schema.py`, `tools/ci/config_check.py`, `tools/ci/resource_check.py`, `tools/code-check.lua`, and `tools/ci/test_save_file.lua` when Lua, resources, or checker files change; `tools/data-check.lua` when game data or Lua scripts change; `tools/ci/workflow_pin_check.py` when workflows change; and `tools/` syntax and Python unit tests when `tools/` changes. Turn it on once per clone:
 
 ```
 git config core.hooksPath .githooks

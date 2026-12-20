@@ -4,7 +4,7 @@ local ProductionDefinition = require("Shared.Types.ProductionDefinition")
 local PlayerWallet = require("Modules.Economy.Managers.PlayerWallet")
 local PlayerStations = require("Modules.Economy.Managers.PlayerStations")
 
---- Logistics staff at the player's own stations (docs/logistics-automation.md).
+--- Logistics staff at the player's own stations (doc/logistics-automation.md).
 ---
 --- Phase 1: Foremen. Once the Logistics Office is researched
 --- (SovereignResearch), Foremen are hired at an outpost for a signing fee
