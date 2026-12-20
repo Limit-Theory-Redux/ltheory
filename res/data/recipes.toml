@@ -1027,7 +1027,7 @@ inputs = [
     { item = "Carbon", count = 2 },
 ]
 outputs = [
-    { item = "Energy Cell", count = 6 },
+    { item = "Energy Cell", count = 30 },
     { item = "Industrial Waste", count = 12 },
 ]
 
@@ -1069,7 +1069,7 @@ inputs = [
     { item = "Iridium", count = 1 },
 ]
 outputs = [
-    { item = "Glassiron", count = 6 },
+    { item = "Glassiron", count = 10 },
     { item = "Industrial Waste", count = 24 },
 ]
 
@@ -1083,7 +1083,7 @@ inputs = [
     { item = "Carbon", count = 2 },
 ]
 outputs = [
-    { item = "Energy Cell", count = 8 },
+    { item = "Energy Cell", count = 35 },
     { item = "Industrial Waste", count = 10 },
 ]
 
@@ -1093,7 +1093,7 @@ name = "Fullerene Shield Matrix"
 class = "Factory"
 duration = 600
 inputs = [
-    { item = "Fullerene Vapor", count = 2 },
+    { item = "Fullerene Vapor", count = 1 },
     { item = "Platinum", count = 1 },
     { item = "Quantum Entangler", count = 1 },
 ]
@@ -1223,7 +1223,7 @@ inputs = [
 ]
 outputs = [
     { item = "Thorium", count = 1 },
-    { item = "Iron", count = 2 },
+    { item = "Iron", count = 5 },
     { item = "Industrial Waste", count = 6 },
 ]
 

@@ -51,7 +51,7 @@ name = "Volatile Circuit"
 group = "Data"
 mass = 0.1
 volume = 0.1
-price = 50
+price = 60
 description = "Unstable volatile memory pulled from salvaged processing arrays. Coveted by manufacturers for its versaitility."
 
 [[item]]
@@ -60,7 +60,7 @@ name = "Encrypted Field Array"
 group = "Data"
 mass = 0.1
 volume = 0.1
-price = 75
+price = 130
 description = "Military-grade cipher lattice sealed in a tamper-evident casing. Decoded at specialised facilities to reveal advanced schematics and fleet doctrine."
 
 [[item]]
@@ -570,7 +570,7 @@ name = "Farseer Array"
 group = "Module"
 mass = 41
 volume = 51.2
-price = 7050
+price = 8132
 
 [[item]]
 id = 78
@@ -591,7 +591,7 @@ name = "Starfold Drive"
 group = "Module"
 mass = 345
 volume = 431.2
-price = 420000
+price = 732858
 
 [[item]]
 id = 40
@@ -599,7 +599,7 @@ name = "Imp Hull"
 group = "Ship Hull"
 mass = 15000
 volume = 19500.0
-price = 26500
+price = 37190
 
 [[item]]
 id = 41
@@ -607,7 +607,7 @@ name = "Harpy Hull"
 group = "Ship Hull"
 mass = 32000
 volume = 41600.0
-price = 30000
+price = 40530
 
 [[item]]
 id = 42
@@ -615,7 +615,7 @@ name = "Griffin Hull"
 group = "Ship Hull"
 mass = 75000
 volume = 97500.0
-price = 70000
+price = 104148
 
 [[item]]
 id = 43
@@ -623,7 +623,7 @@ name = "Manticore Hull"
 group = "Ship Hull"
 mass = 102500
 volume = 133250.0
-price = 100000
+price = 153723
 
 [[item]]
 id = 44
@@ -631,7 +631,7 @@ name = "Hydra Hull"
 group = "Ship Hull"
 mass = 237250
 volume = 308425.0
-price = 200000
+price = 335438
 
 [[item]]
 id = 45
@@ -639,7 +639,7 @@ name = "Leviathan Hull"
 group = "Ship Hull"
 mass = 518000
 volume = 673400.0
-price = 500000
+price = 861133
 
 [[item]]
 id = 46
@@ -647,7 +647,7 @@ name = "Starbase Fabricator"
 group = "Ship Hull"
 mass = 1550000
 volume = 2015000.0
-price = 1075000
+price = 2003313
 description = "Colossal self-contained shipyard barge packed with automated assembly gantries. Deployed in open space to anchor a new starbase."
 [[item]]
 id = 69
@@ -655,7 +655,7 @@ name = "Refinery Outpost Kit"
 group = "Constructs"
 mass = 2000
 volume = 2600
-price = 455000
+price = 823369
 description = "Prefabricated orbital refinery core folded for freighter transport. Unpacks on site into a player-owned ore processing outpost."
 
 [[item]]
@@ -664,7 +664,7 @@ name = "Manufacturing Outpost Kit"
 group = "Constructs"
 mass = 2000
 volume = 2600
-price = 665000
+price = 1234810
 description = "Modular zero-G fabrication kit complete with printers and docking collars. Deploys into a player-owned manufacturing outpost."
 
 # An unmanned gunship, crated. Launched from an outpost's hangar to guard it
@@ -675,7 +675,7 @@ name = "Assault Drone"
 group = "Constructs"
 mass = 900
 volume = 1170
-price = 69000
+price = 98143
 description = "Compact autonomous combat craft built around an iridium frame. Launches from hangars to screen friendly ships and harass hostiles."
 
 # --------------------------------------------------------------------------
@@ -1296,7 +1296,7 @@ name = "Capacitor Cell"
 group = "Components"
 mass = 2
 volume = 2
-price = 190
+price = 207
 description = "High-voltage charge bank engineered for rapid energy cycling. Supplies burst power to weapons, shield boosters, and warp drives."
 
 [[item]]
@@ -1314,7 +1314,7 @@ name = "Superconductor Coil"
 group = "Components"
 mass = 3
 volume = 3
-price = 360
+price = 638
 description = "Zero-resistance magnetic winding cooled by closed-loop helium lines. Channels high current in railguns, beams, and shield generators."
 
 [[item]]
@@ -1323,7 +1323,7 @@ name = "Optics Matrix"
 group = "Components"
 mass = 2
 volume = 2
-price = 290
+price = 663
 description = "Precision-aligned mirror and lens assembly cut from glassiron and silicon. Focuses directed-energy beams and long-range optical sensors."
 
 [[item]]
@@ -1332,7 +1332,7 @@ name = "Plasma Injector"
 group = "Components"
 mass = 3
 volume = 3
-price = 420
+price = 719
 description = "Iridium-lined magnetic nozzle that meters superheated plasma into firing chambers. Built to survive thousands of thermal cycles."
 
 [[item]]
@@ -1341,7 +1341,7 @@ name = "Guidance Chip"
 group = "Components"
 mass = 1
 volume = 1
-price = 340
+price = 625
 description = "Hardened micro-processor pre-loaded with intercept and tracking algorithms. Guides missiles, turrets, and autonomous drones onto target."
 
 [[item]]
@@ -1350,7 +1350,7 @@ name = "Reinforced Bulkhead"
 group = "Components"
 mass = 8
 volume = 8
-price = 380
+price = 1032
 description = "Ribbed composite-steel structural partition rated for vacuum decompression. Reinforces ship frames against kinetic impacts."
 
 [[item]]
@@ -1359,7 +1359,7 @@ name = "Exotic Stabilizer"
 group = "Components"
 mass = 3
 volume = 3
-price = 920
+price = 4200
 description = "Gimballed containment regulator that dampens exotic-matter fluctuations. Prevents runaway harmonics in advanced drives and keystones."
 
 # --------------------------------------------------------------------------
@@ -1372,7 +1372,7 @@ name = "Ore Stripper Co-Processor"
 group = "Module"
 mass = 14
 volume = 17.5
-price = 2400
+price = 3125
 
 [[item]]
 id = 154
@@ -1388,7 +1388,7 @@ name = "Harvester Flow Regulator"
 group = "Module"
 mass = 16
 volume = 20
-price = 3200
+price = 4738
 
 [[item]]
 id = 156
@@ -1396,7 +1396,7 @@ name = "Vault Pod Mk II"
 group = "Module"
 mass = 22
 volume = 27.5
-price = 4800
+price = 11985
 
 [[item]]
 id = 157
@@ -1404,7 +1404,7 @@ name = "Lodestar Scanner Mk II"
 group = "Module"
 mass = 13
 volume = 16.2
-price = 5200
+price = 10762
 
 [[item]]
 id = 158
@@ -1412,7 +1412,7 @@ name = "Shield Projector Mk II"
 group = "Module"
 mass = 29
 volume = 36.2
-price = 6800
+price = 11919
 
 [[item]]
 id = 159
@@ -1420,7 +1420,7 @@ name = "Starfold Drive Mk II"
 group = "Module"
 mass = 365
 volume = 456.2
-price = 485000
+price = 950572
 
 [[item]]
 id = 160
@@ -1428,7 +1428,7 @@ name = "Tradewind Datalink Mk II"
 group = "Module"
 mass = 11
 volume = 13.8
-price = 4900
+price = 12369
 
 [[item]]
 id = 161
@@ -1436,7 +1436,7 @@ name = "Overclocked Thruster Manifold"
 group = "Module"
 mass = 17
 volume = 21.2
-price = 3400
+price = 4397
 
 [[item]]
 id = 162
@@ -1444,7 +1444,7 @@ name = "Bulkhead Cargo Racks"
 group = "Module"
 mass = 29
 volume = 36.2
-price = 3100
+price = 5723
 
 [[item]]
 id = 163
@@ -1452,7 +1452,7 @@ name = "Reactive Armor Membrane"
 group = "Module"
 mass = 28
 volume = 35
-price = 4100
+price = 6228
 
 [[item]]
 id = 164
@@ -1468,7 +1468,7 @@ name = "Tracking Computer"
 group = "Module"
 mass = 14
 volume = 17.5
-price = 3800
+price = 4202
 
 [[item]]
 id = 166
@@ -1476,7 +1476,7 @@ name = "Tracking Computer Mk II"
 group = "Module"
 mass = 16
 volume = 20
-price = 7400
+price = 14802
 
 [[item]]
 id = 167
@@ -1492,7 +1492,7 @@ name = "Adaptive Shield Hardener Mk II"
 group = "Module"
 mass = 20
 volume = 25
-price = 8200
+price = 18393
 
 [[item]]
 id = 169
@@ -1528,7 +1528,7 @@ name = "Scarab Hull"
 group = "Ship Hull"
 mass = 420
 volume = 546
-price = 28000
+price = 37398
 
 [[item]]
 id = 173
@@ -1536,7 +1536,7 @@ name = "Behemoth Hull"
 group = "Ship Hull"
 mass = 950
 volume = 1235
-price = 64000
+price = 114004
 
 [[item]]
 id = 174
@@ -1544,7 +1544,7 @@ name = "Sphinx Hull"
 group = "Ship Hull"
 mass = 240
 volume = 312
-price = 34000
+price = 48225
 
 [[item]]
 id = 175
@@ -1552,7 +1552,7 @@ name = "Titan Hull"
 group = "Ship Hull"
 mass = 1280
 volume = 1664
-price = 135000
+price = 235338
 
 [[item]]
 id = 176
@@ -1560,7 +1560,7 @@ name = "Phoenix Hull"
 group = "Ship Hull"
 mass = 440
 volume = 572
-price = 36000
+price = 49960
 
 [[item]]
 id = 177
@@ -1568,7 +1568,7 @@ name = "Wraith Hull"
 group = "Ship Hull"
 mass = 210
 volume = 273
-price = 32000
+price = 43555
 
 [[item]]
 id = 178
@@ -1576,7 +1576,7 @@ name = "Basilisk Hull"
 group = "Ship Hull"
 mass = 520
 volume = 676
-price = 52000
+price = 74595
 
 [[item]]
 id = 179
@@ -1584,7 +1584,7 @@ name = "Minotaur Hull"
 group = "Ship Hull"
 mass = 640
 volume = 832
-price = 56000
+price = 83633
 
 # --------------------------------------------------------------------------
 # Stage 2 Advanced Alloys (World-Harvestable Ship & Module Feedstock)
@@ -1596,7 +1596,7 @@ name = "Carbon-Titanium Alloy"
 group = "Refined Materials"
 mass = 8
 volume = 3.2
-price = 620
+price = 720
 description = "Aerospace-grade alloy fusing carbon-fiber matrices with forged titanium. Delivers capital-class rigidity at a fraction of steel's mass."
 
 [[item]]
@@ -1605,7 +1605,7 @@ name = "Fullerene Nanoweave"
 group = "Refined Materials"
 mass = 4
 volume = 1.6
-price = 480
+price = 574
 description = "Microscopically interlocked fullerene sheets woven under vacuum. Absorbs kinetic shock and thermal bloom on top-tier hulls."
 
 [[item]]
@@ -1614,7 +1614,7 @@ name = "Quantum Core Lattice"
 group = "Refined Materials"
 mass = 9
 volume = 3.6
-price = 3150
+price = 3930
 description = "Crystalline quantum-coherent metamaterial grown in zero-G foundries. Channels immense energy loads in keystone and capital cores."
 
 # --------------------------------------------------------------------------
@@ -1627,7 +1627,7 @@ name = "Structural Hull Frame"
 group = "Components"
 mass = 17
 volume = 17
-price = 1850
+price = 2980
 description = "Prefabricated load-bearing spine welded from forged steel and alloys. Forms the primary skeleton of medium and large hulls."
 
 [[item]]
@@ -1636,7 +1636,7 @@ name = "Sublight Thruster Assembly"
 group = "Components"
 mass = 12
 volume = 12
-price = 1480
+price = 2090
 description = "Complete reaction-thruster pod with vectored nozzles and fuel manifolds. Bolted directly onto drydock hulls during final assembly."
 
 [[item]]
@@ -1645,7 +1645,7 @@ name = "Fusion Reactor Core"
 group = "Components"
 mass = 15
 volume = 15
-price = 2050
+price = 2724
 description = "Compact magnetic-confinement fusion chamber ready for hull integration. Delivers continuous megawatt output to shipboard grids."
 
 [[item]]
@@ -1654,7 +1654,7 @@ name = "Avionics & Sensor Suite"
 group = "Components"
 mass = 8
 volume = 8
-price = 1720
+price = 3162
 description = "Integrated bridge instrumentation, flight computers, and hull sensor bus. Ties navigation, targeting, and comms into one console."
 
 [[item]]
@@ -1663,7 +1663,7 @@ name = "Armored Keel Section"
 group = "Components"
 mass = 23
 volume = 23
-price = 2650
+price = 4838
 description = "Heavy carbon-titanium ventral spine built for capital-scale stresses. Anchors thick armor belts and high-recoil weapon mounts."
 
 [[item]]
@@ -1672,7 +1672,7 @@ name = "Shield Emitter Matrix"
 group = "Components"
 mass = 11
 volume = 11
-price = 2280
+price = 3608
 description = "Phased array of field projectors tuned to shape an overlapping shield bubble. Distributes incoming fire across the entire hull envelope."
 
 [[item]]
@@ -1681,7 +1681,7 @@ name = "Modular Cargo Bay"
 group = "Components"
 mass = 18
 volume = 18
-price = 1480
+price = 2490
 description = "Pressurized, mag-locked freight compartment with automated loading rails. Installs into hulls to expand bulk cargo capacity."
 
 [[item]]
@@ -1690,7 +1690,7 @@ name = "Capital Drive Core"
 group = "Components"
 mass = 35
 volume = 35
-price = 9800
+price = 22253
 description = "Massive space-folding propulsion assembly built around a quantum lattice. Required to move capital hulls across interstellar distances."
 
 # --------------------------------------------------------------------------
@@ -1703,7 +1703,7 @@ name = "Ballistic Overcharger"
 group = "Module"
 mass = 16
 volume = 20
-price = 4200
+price = 6477
 
 [[item]]
 id = 192
@@ -1711,7 +1711,7 @@ name = "Heavy Gyrostabilizer"
 group = "Module"
 mass = 25
 volume = 31.2
-price = 7400
+price = 12060
 
 [[item]]
 id = 193
@@ -1719,7 +1719,7 @@ name = "Long-Sight Optics Array"
 group = "Module"
 mass = 14
 volume = 17.5
-price = 4600
+price = 7344
 
 [[item]]
 id = 194
@@ -1727,7 +1727,7 @@ name = "Overclocked Target Painter"
 group = "Module"
 mass = 19
 volume = 23.8
-price = 6200
+price = 11349
 
 [[item]]
 id = 195
@@ -1735,7 +1735,7 @@ name = "Inertial Stabilizer"
 group = "Module"
 mass = 14
 volume = 17.5
-price = 3800
+price = 5079
 
 [[item]]
 id = 196
@@ -1743,7 +1743,7 @@ name = "Microwarp Accelerator"
 group = "Module"
 mass = 24
 volume = 30
-price = 6600
+price = 9985
 
 [[item]]
 id = 197
@@ -1751,7 +1751,7 @@ name = "Slipstream Spool Coils"
 group = "Module"
 mass = 16
 volume = 20
-price = 4800
+price = 6628
 
 [[item]]
 id = 198
@@ -1759,7 +1759,7 @@ name = "Featherweight Composite Frame"
 group = "Module"
 mass = 17
 volume = 21.2
-price = 5800
+price = 6338
 
 [[item]]
 id = 199
@@ -1767,7 +1767,7 @@ name = "Aegis Bastion Field"
 group = "Module"
 mass = 30
 volume = 37.5
-price = 7200
+price = 10779
 
 [[item]]
 id = 200
@@ -1775,7 +1775,7 @@ name = "Ablative Hull Bulkheads"
 group = "Module"
 mass = 36
 volume = 45
-price = 6400
+price = 13308
 
 [[item]]
 id = 201
@@ -1783,7 +1783,7 @@ name = "Shield-to-Armor Converter"
 group = "Module"
 mass = 20
 volume = 25
-price = 4400
+price = 6955
 
 [[item]]
 id = 202
@@ -1791,7 +1791,7 @@ name = "Overcharged Shield Capacitor"
 group = "Module"
 mass = 17
 volume = 21.2
-price = 4600
+price = 6478
 
 [[item]]
 id = 203
@@ -1799,7 +1799,7 @@ name = "Strip-Mining Overcharger"
 group = "Module"
 mass = 23
 volume = 28.8
-price = 5400
+price = 9739
 
 [[item]]
 id = 204
@@ -1807,7 +1807,7 @@ name = "Deep-Core Survey Suite"
 group = "Module"
 mass = 16
 volume = 20
-price = 5200
+price = 8954
 
 [[item]]
 id = 205
@@ -1815,7 +1815,7 @@ name = "Baffled Smuggler Compartments"
 group = "Module"
 mass = 17
 volume = 21.2
-price = 5600
+price = 9334
 
 [[item]]
 id = 206
@@ -1823,7 +1823,7 @@ name = "Expanded Freight Frame"
 group = "Module"
 mass = 55
 volume = 68.8
-price = 9200
+price = 17988
 
 # Sovereign gear: the player's own faction's line, researched at its hub
 # (Modules/NPC/SovereignResearch.lua)
@@ -2106,7 +2106,7 @@ name = "Bakunawa Hull"
 group = "Ship Hull"
 mass = 1400
 volume = 1820
-price = 145000
+price = 152220
 
 # Planetary extraction: the Planetary Lance and the Jormungandr that carries
 # it, and the minerals only a planet gives (res/data/ores.toml [composition.planet_*])
@@ -2125,7 +2125,7 @@ name = "Jormungandr Hull"
 group = "Ship Hull"
 mass = 2600
 volume = 3380
-price = 420000
+price = 457525
 
 [[item]]
 id = 243
