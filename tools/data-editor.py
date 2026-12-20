@@ -560,6 +560,10 @@ def find_luajit() -> str | None:
     if target_dir.is_dir():
         candidates: list[Path] = []
         for pattern in (
+            "*/build/mlua-sys*/out/luajit-build/src/luajit",
+            "*/build/mlua-sys*/out/luajit-build/src/luajit.exe",
+            "*/build/mlua-sys/*/out/luajit-build/src/luajit",
+            "*/build/mlua-sys/*/out/luajit-build/src/luajit.exe",
             "*/build/mlua-sys*/out/luajit-build/build/src/luajit",
             "*/build/mlua-sys*/out/luajit-build/build/src/luajit.exe",
             "*/build/mlua-sys/*/out/luajit-build/build/src/luajit",
