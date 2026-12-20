@@ -12,76 +12,20 @@ local repoRoot = (function()
     return dir or "."
 end)()
 
-package.path = table.concat({
-    repoRoot .. "/script/?.lua",
-    repoRoot .. "/script/?/__init__.lua",
-    package.path,
-}, ";")
+local HeadlessEconomy = dofile(repoRoot .. "/tools/lib/headless-economy.lua")
+local env = HeadlessEconomy.setup({ repoRoot = repoRoot })
 
-dofile(repoRoot .. "/script/Core/Structures/Class.lua")
-require("Shared.Data.Toml").addSearchPath(repoRoot .. "/res/data/")
-
-Log = {
-    Warn = function(fmt, ...) io.stderr:write("WARN  " .. string.format(fmt, ...) .. "\n") end,
-    Error = function(fmt, ...) io.stderr:write("ERROR " .. string.format(fmt, ...) .. "\n") end,
-    Info = function() end,
-    Debug = function() end,
-}
-Math = { Round = function(x) return math.floor(x + 0.5) end }
-rawtype = type
-function SetLengthMetamethod(_) end
-function Color(r, g, b, a) return { r = r, g = g, b = b, a = a } end
-function Vec3f(x, y, z) return { x = x, y = y, z = z } end
-function Vec2f(x, y) return { x = x, y = y } end
-Enums = setmetatable({}, {
-    __index = function(t, k)
-        local v = setmetatable({}, { __index = function() return 1 end })
-        t[k] = v
-        return v
-    end
-})
-
-local ComponentStub = Class("Component", function() end)
-function ComponentStub:setComponentName(name) self.componentName = name end
-function ComponentStub:getComponentName() return self.componentName end
-package.loaded["Core.ECS.Component"] = ComponentStub
-
-Config = { gen = {}, game = {} }
-require("Config.General.GameConfig")
-
-require("Shared.Definitions.ItemDefs")
-local Items = require("Shared.Registries.Items")
-require("Shared.Definitions.ProductionDefs")
-
-local SeedStub = Class("SeedComponent", function(self, seed) self.seed = seed end)
-function SeedStub:getSeed() return self.seed end
-function SeedStub:setComponentName() end
-package.loaded["Modules.Core.Components"] = { Seed = SeedStub }
-
-local StockComponent = require("Modules.Economy.Components.StockComponent")
-local ProductionComponent = require("Modules.Economy.Components.ProductionComponent")
-local WorkforceComponent = require("Modules.Economy.Components.WorkforceComponent")
-local OrderBookComponent = require("Modules.Economy.Components.OrderBookComponent")
-
-package.loaded["Modules.Economy.Components"] = {
-    Stock = StockComponent,
-    Production = ProductionComponent,
-    Workforce = WorkforceComponent,
-    OrderBook = OrderBookComponent,
-}
+local Items = env.Items
+local StockComponent = env.StockComponent
+local ProductionComponent = env.ProductionComponent
+local OrderBookComponent = env.OrderBookComponent
 
 local PlayerWallet = require("Modules.Economy.Managers.PlayerWallet")
 local MarketSystem = require("Modules.Economy.Systems.MarketSystem")
 
 local function makeStation()
-    local components = {}
-    local station = { marketRefreshedAt = 0 }
-    function station:isValid() return true end
-    function station:get(cls) return components[cls] end
-    function station:add(comp)
-        components[classOf(comp)] = comp
-        return comp
-    end
+    local station = env.makeEntity("BenchStation")
+    station.marketRefreshedAt = 0
     station:add(StockComponent())
     station:add(ProductionComponent())
     station:add(OrderBookComponent())

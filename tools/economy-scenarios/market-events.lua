@@ -1,0 +1,104 @@
+--[[----------------------------------------------------------------------------
+  market-events: Live MarketEvents simulation plugin.
+
+  Drives `Modules.Economy.Managers.MarketEvents:update(game, elapsed)` against
+  the simulated galaxy/stations so events dynamically shift station prices and
+  production speeds, reporting triggered events, kinds, and active time.
+----------------------------------------------------------------------------]]
+
+local MarketEvents = require("Modules.Economy.Managers.MarketEvents")
+
+local MarketEventsScenario = {
+    id = "market-events",
+    flag = "--events",
+    argField = "events",
+    help = "enable live MarketEvents (fires, booms, raids) and report event activity",
+    multiSeedColumn = "events",
+}
+
+local function buildEventGame(ctx)
+    local galaxy = { systems = {}, links = {} }
+    for _, sys in ipairs(ctx.systems) do
+        galaxy.systems[sys.index] = {
+            id = sys.index,
+            name = "System " .. sys.index,
+            hostility = ctx.args.level or 1,
+        }
+        for _, there in ipairs(sys.links or {}) do
+            if sys.index < there.index then
+                galaxy.links[#galaxy.links + 1] = {
+                    id = #galaxy.links + 1,
+                    a = sys.index,
+                    b = there.index,
+                }
+            end
+        end
+    end
+    return {
+        currentSystemId = 1,
+        galaxy = galaxy,
+        stations = ctx.homeStations,
+        currentHostility = function() return nil, ctx.args.level or 1 end,
+    }
+end
+
+function MarketEventsScenario.create(ctx)
+    MarketEvents:reset()
+    return {
+        name = "Market Events",
+        game = buildEventGame(ctx),
+        elapsed = 0,
+        seenIds = {},
+        totalEvents = 0,
+        byKind = {},
+        activeSeconds = 0,
+        maxFactor = 1.0,
+        minFactor = 1.0,
+        credits = Config.game.economy.startingCredits,
+    }
+end
+
+function MarketEventsScenario.update(actor, dt, _ctx)
+    actor.elapsed = actor.elapsed + dt
+    MarketEvents:update(actor.game, actor.elapsed)
+    if #MarketEvents.events > 0 then
+        actor.activeSeconds = actor.activeSeconds + dt
+        for _, e in ipairs(MarketEvents.events) do
+            if not actor.seenIds[e.id] then
+                actor.seenIds[e.id] = true
+                actor.totalEvents = actor.totalEvents + 1
+                actor.byKind[e.kind] = (actor.byKind[e.kind] or 0) + 1
+            end
+            if e.factor > actor.maxFactor then actor.maxFactor = e.factor end
+            if e.factor < actor.minFactor then actor.minFactor = e.factor end
+        end
+    end
+end
+
+function MarketEventsScenario.report(actor, ctx, out)
+    local kinds = {}
+    for k, n in pairs(actor.byKind) do
+        kinds[#kinds + 1] = string.format("%d %s", n, k)
+    end
+    table.sort(kinds)
+    local kindStr = #kinds > 0 and table.concat(kinds, ", ") or "none"
+    local activePct = 100 * actor.activeSeconds / math.max(1, ctx.args.hours * 3600)
+    out("Market Events: %d triggered (%s), active %.0f%% of run, factor range %.2fx..%.2fx",
+        actor.totalEvents, kindStr, activePct, actor.minFactor, actor.maxFactor)
+end
+
+function MarketEventsScenario.parseMultiSeed(text)
+    return tonumber(text:match("Market Events: (%d+) triggered")) or 0
+end
+
+function MarketEventsScenario.selftest(ctx, check)
+    local actor = MarketEventsScenario.create(ctx)
+    local e = MarketEvents:start(actor.game, 0)
+    check(e ~= nil and e.id ~= nil, "market-events: started event " .. tostring(e and e.kind))
+    MarketEventsScenario.update(actor, 60, ctx)
+    check(actor.totalEvents >= 1 and actor.activeSeconds > 0,
+        string.format("market-events: tracked %d event(s), active %.0fs", actor.totalEvents, actor.activeSeconds))
+    MarketEvents:reset()
+end
+
+return MarketEventsScenario
