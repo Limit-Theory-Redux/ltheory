@@ -366,13 +366,13 @@ mod tests {
 
         // Expose real Rust Bytes::compress and Bytes::decompress_bounded to Lua.
         let rust_compress = lua
-            .create_function(|lua, data: mlua::String| {
+            .create_function(|lua, data: mlua::LuaString| {
                 let compressed = Bytes::from_data(&data.as_bytes()).compress();
                 lua.create_string(compressed.as_slice())
             })
             .unwrap();
-        let rust_decompress_bounded =
-            lua.create_function(|lua, (data, max_bytes): (mlua::String, u32)| {
+        let rust_decompress_bounded = lua
+            .create_function(|lua, (data, max_bytes): (mlua::LuaString, u32)| {
                 match Bytes::from_data(&data.as_bytes()).decompress_bounded(max_bytes) {
                     Some(decompressed) => Ok(Some(lua.create_string(decompressed.as_slice())?)),
                     None => Ok(None),

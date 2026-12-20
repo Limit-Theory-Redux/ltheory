@@ -5,8 +5,9 @@
 ---checks.
 local ffi = require("ffi")
 
-local okNullBody, nullBody = pcall(ffi.cast, "RigidBody*", nil)
-local NULL_RIGID_BODY = okNullBody and nullBody or nil
+local NULL_RIGID_BODY = nil
+local hasNullRigidBody = false
+local nullRigidBodyChecked = false
 local ROOT_EPSILON = 0.000001
 local DEFAULT_ADVANCE_EPSILON = 0.001
 local DEFAULT_MAX_IGNORED_HITS = 8
@@ -16,7 +17,18 @@ local DEFAULT_MAX_IGNORED_HITS = 8
 local RaycastHelper = Class("RaycastHelper", function() end)
 
 local function isNullBody(body)
-    return body == nil or body == NULL_RIGID_BODY
+    if body == nil then
+        return true
+    end
+    if not nullRigidBodyChecked then
+        nullRigidBodyChecked = true
+        local ok, nullBody = pcall(ffi.cast, "RigidBody*", nil)
+        if ok then
+            NULL_RIGID_BODY = nullBody
+            hasNullRigidBody = true
+        end
+    end
+    return hasNullRigidBody and body == NULL_RIGID_BODY
 end
 
 ---@class RaycastOptions

@@ -47,6 +47,7 @@ package.loaded["Modules.CelestialObjects.Managers.UniverseManager.PositionCalcul
         return { x = d.x * r, y = d.y * r, z = d.z * r }
     end,
 }
+package.loaded["Shared.Audio.Sfx"] = setmetatable({}, { __index = function() return function() end end })
 
 -- Options
 local args = { hours = 12, galaxies = 10, contracts = 5, trade = 100000, set = {} }
