@@ -149,7 +149,7 @@ WeaponDefinition {
     name = "Laser Bolt Turret",
     category = Enums.Weapon.Category.Turret,
     range = range(64000), -- 64 km
-    damage = 6.2,
+    damage = 7.0,
     -- Point defense / light skirmisher: rapid, steady cycling.
     cooldown = 0.20,
     interShotGap = 0.02,
@@ -196,8 +196,8 @@ WeaponDefinition {
     category = Enums.Weapon.Category.Turret,
     range = range(110000), -- 110 km
     damage = 0,
-    damagePerSecond = 480,
-    cooldown = 2.4,
+    damagePerSecond = 225,
+    cooldown = 3.0,
     interShotGap = 0,
     capacitorCost = 4.2,
     capacitorGroup = Enums.Weapon.CapacitorGroup.Laser,
@@ -288,7 +288,7 @@ WeaponDefinition(missileDefinition(
     "L Torpedo Launcher",
     Enums.Weapon.MountSizeClass.L,
     2.8,
-    132,
+    120,
     3.4))
 
 WeaponDefinition {
@@ -298,7 +298,7 @@ WeaponDefinition {
     -- Anti-fighter screen: blistering tracking + 1.45x anti-swarm bonus vs S hulls,
     -- lower raw DPS vs armored M/L/C hulls.
     range = range(48000), -- 48 km
-    damage = 8.0,
+    damage = 7.3,
     cooldown = 0.28,
     interShotGap = 0.03,
     capacitorCost = 0.30,

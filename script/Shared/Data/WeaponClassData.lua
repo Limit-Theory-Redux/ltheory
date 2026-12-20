@@ -21,6 +21,9 @@ local WeaponClassData = {}
 ---@field armorMult number
 ---@field guided boolean
 ---@field antiSwarm boolean
+---@field sigMin number
+---@field sigMax number
+---@field guidedVelRef number
 
 ---@class WeaponClassTable
 ---@field classes table<string, WeaponClassProfile>
@@ -55,6 +58,9 @@ local function load()
             armorMult  = c.armor_mult or 1.0,
             guided     = c.guided == true,
             antiSwarm  = c.anti_swarm == true,
+            sigMin     = c.sig_min or 0.65,
+            sigMax     = c.sig_max or 1.18,
+            guidedVelRef = c.guided_vel_ref or 1.25,
         }
     end
     local byTypeId = {} ---@type table<integer, WeaponClassProfile>
