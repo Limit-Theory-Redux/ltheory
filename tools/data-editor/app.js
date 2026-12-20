@@ -456,12 +456,15 @@ function render(resetScroll = false, opts = {}) {
 }
 
 function syncSortHeaders(app) {
+  if (!app || typeof app.querySelectorAll !== 'function') return;
   app.querySelectorAll('th.sortable .sort-btn[data-sort-key]').forEach(btn => {
-    const th = btn.closest('th');
-    if (!th) return;
+    const th = typeof btn.closest === 'function' ? btn.closest('th') : null;
+    if (!th || typeof th.setAttribute !== 'function') return;
     const key = btn.dataset.sortKey;
     const ariaSort = STATE.sortKey === key ? (STATE.sortDir === 1 ? 'ascending' : 'descending') : 'none';
-    if (th.getAttribute('aria-sort') !== ariaSort) th.setAttribute('aria-sort', ariaSort);
+    if (typeof th.getAttribute !== 'function' || th.getAttribute('aria-sort') !== ariaSort) {
+      th.setAttribute('aria-sort', ariaSort);
+    }
   });
 }
 
@@ -2171,8 +2174,11 @@ function renderRaw(app) {
 
   const ta = document.getElementById('rawText');
   if (ta) {
+    const expectedLabel = `Raw TOML contents of res/data/${fname}`;
+    if (typeof ta.setAttribute === 'function' && (typeof ta.getAttribute !== 'function' || ta.getAttribute('aria-label') !== expectedLabel)) {
+      ta.setAttribute('aria-label', expectedLabel);
+    }
     if (ta.value !== content) ta.value = content;
-    ta.setAttribute('aria-label', `Raw TOML contents of res/data/${fname}`);
   }
 }
 
