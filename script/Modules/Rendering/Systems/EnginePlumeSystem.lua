@@ -358,7 +358,7 @@ end
 --- block: `Matrix.LookUp(p - eye, -f, OrthoVector(f))` without allocating a
 --- native matrix (and its finalizer) per plume per pass every frame.
 ---@param m ffi.cdata* float[16], column-major
----@param p table plume
+---@param p { x: number, y: number, z: number, fx: number, fy: number, fz: number } plume
 ---@param eye Position
 local function writeWorld(m, p, eye)
     local ilen = 1 / math.sqrt(p.fx * p.fx + p.fy * p.fy + p.fz * p.fz)

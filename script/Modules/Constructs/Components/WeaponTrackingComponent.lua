@@ -1,7 +1,7 @@
 local Component = require("Core.ECS.Component")
 
 ---@class WeaponTrackingComponent: Component
----@field moduleRef table|nil
+---@field moduleRef ProceduralContentRef|nil
 ---@field moduleStats table<string, number>
 ---@field track ContactTrack|nil
 ---@field targetKey string|nil

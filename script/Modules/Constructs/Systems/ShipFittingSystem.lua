@@ -39,7 +39,7 @@ ShipFittingSystem.CLASS_NAMES = { S = "small", M = "medium", L = "large", C = "c
 --- back exactly where it was.
 ---@param ship Entity
 ---@param loadout LoadoutComponent
----@return table
+---@return table<string, number>
 local function baseStats(ship, loadout)
     if loadout.base then return loadout.base end
     local defense = ship:get(ConstructComponents.Defense)
@@ -56,7 +56,7 @@ end
 
 --- What the hull and everything on it come to.
 ---@param ship Entity
----@return table stats
+---@return table<string, number> stats
 function ShipFittingSystem:computeStats(ship)
     local loadout = ship:get(ConstructComponents.Loadout)
     if not loadout then return {} end
@@ -146,7 +146,7 @@ end
 --- Work the fit out and write it to the ship. Call it after any change to
 --- the loadout.
 ---@param ship Entity
----@return table stats
+---@return table<string, number> stats
 function ShipFittingSystem:apply(ship)
     local loadout = ship:get(ConstructComponents.Loadout)
     if not loadout then return {} end
@@ -294,7 +294,7 @@ end
 --- The ship's weapon mounts: `{ mountId, sizeClass, turret, entity, body }` each, in a
 --- stable order.
 ---@param ship Entity
----@return table[]
+---@return { mountId: string, sizeClass: string|nil, turret: TurretComponent, entity: Entity|nil, body: RigidBody|nil, minimumTurretScale: number|nil }[]
 function ShipFittingSystem:mounts(ship)
     local rows = {}
     local handle = ship.turretHandles or ship.turrets
@@ -318,7 +318,7 @@ end
 --- Tell the system where a ship's mounts live (the armed-ship builder knows;
 --- the ship entity does not).
 ---@param ship Entity
----@param turrets table[] the builder's turret records ({ component = ..., mountId = ... })
+---@param turrets WeaponMount[] the builder's turret records ({ component = ..., mountId = ... })
 function ShipFittingSystem:setMounts(ship, turrets)
     ship.turretHandles = turrets
 end
@@ -534,7 +534,7 @@ end
 --- the refit screen: `{ fitting, units, fitsHere }`.
 ---@param _ship Entity
 ---@param store StockComponent
----@return table[]
+---@return { fitting: FittingDefinition, units: integer }[]
 function ShipFittingSystem:fittableFrom(_ship, store)
     local rows = {}
     if not store then return rows end

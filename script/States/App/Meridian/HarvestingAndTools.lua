@@ -53,9 +53,33 @@ end
 -- A rock this close to the crosshair is the one being pointed at
 local AIM_CONE = math.rad(20)
 
+---@class MineableRockInfo
+---@field entity? Entity
+---@field pos? Position
+---@field scale? number
+---@field radius? number
+---@field field? unknown
+---@field asteroid? BeltAsteroidRecord
+---@field moon? boolean
+---@field planet? boolean
+---@field lance? "moon"|"planet"
+---@field rock MiningRock
+
+---@class MiningJob
+---@field mountId string
+---@field rock MineableRockInfo
+---@field progress number
+---@field gained? number
+---@field lance? boolean
+---@field deploy? number
+---@field carve? boolean
+---@field carveStage? integer
+---@field kitItemId? integer
+---@field carvePos? Position|NpcPoint
+
 --- The rocks within the laser's reach (spawned asteroid infos), nearest first.
 ---@param reachScale number|nil
----@return table[] { info, d }
+---@return { info: { entity: Entity, field: unknown, asteroid: unknown, pos: Position, scale: number }, d: number }[]
 function Meridian:rocksInReach(reachScale)
     local out = {}
     local rbCmp = self.playerShip and self.playerShip:get(PhysicsComponents.RigidBody)
@@ -106,7 +130,7 @@ end
 --- known from the start (a moon's make-up is plain to see), cut at its
 --- surface by a Lunar Lance.
 ---@param moon Entity
----@return table|nil
+---@return MineableRockInfo|nil
 function Meridian:moonInfo(moon)
     local rb = moon and moon:isValid() and moon:get(PhysicsComponents.RigidBody)
     local body = rb and rb:getRigidBody()
@@ -121,7 +145,7 @@ end
 --- known from the start, cut from orbit by a Planetary Lance. Nil for a
 --- planet with no type.
 ---@param planet Entity
----@return table|nil
+---@return MineableRockInfo|nil
 function Meridian:planetInfo(planet)
     local rb = planet and planet:isValid() and planet:get(PhysicsComponents.RigidBody)
     local body = rb and rb:getRigidBody()
@@ -136,7 +160,7 @@ end
 --- The planet whose surface is within a Planetary Lance's reach, nearest
 --- first; nil when there is none.
 ---@param reachScale number|nil
----@return table|nil
+---@return MineableRockInfo|nil
 function Meridian:planetInReach(reachScale)
     local here = self:shipPosition()
     if not here then return nil end
@@ -157,7 +181,7 @@ end
 --- The moon whose surface is within a Lunar Lance's reach, nearest first;
 --- nil when there is none.
 ---@param reachScale number|nil
----@return table|nil
+---@return MineableRockInfo|nil
 function Meridian:moonInReach(reachScale)
     local here = self:shipPosition()
     if not here then return nil end
@@ -406,7 +430,7 @@ end
 --- Lock the helm onto a body for a lance: the ship turns to face it and
 --- holds there (the pilot cannot steer) until the lance stops and the
 --- anchor lets go (`releaseSeconds`, Meridian:updateLanceRelease).
----@param info table the body (moonInfo, planetInfo)
+---@param info MineableRockInfo the body (moonInfo, planetInfo)
 function Meridian:lockLance(info)
     self.lanceRelease = nil
     if not self.player then return end
@@ -418,6 +442,7 @@ function Meridian:lockLance(info)
         local mrb = info.entity:get(PhysicsComponents.RigidBody)
         local mbody = mrb and mrb:getRigidBody()
         local there = mbody and mbody:getPos() or info.pos
+        if not there then return nil end
         local here = body:getPos()
         local dx, dy, dz = there.x - here.x, there.y - here.y, there.z - here.z
         local len = math.sqrt(dx * dx + dy * dy + dz * dz)
@@ -449,7 +474,7 @@ function Meridian:holdAnchor()
 end
 
 --- Whether a rock is within the laser's reach of the ship.
----@param info table
+---@param info MineableRockInfo
 ---@return boolean
 function Meridian:rockInReach(info)
     local rbCmp = self.playerShip and self.playerShip:get(PhysicsComponents.RigidBody)
@@ -466,7 +491,7 @@ end
 
 --- How far a rock's surface reaches from its centre: the reach is measured
 --- from there, so a big rock is mined from as far off its face as a small one.
----@param info table
+---@param info MineableRockInfo|{ scale?: number, radius?: number, lance?: "moon"|"planet" }
 ---@return number
 function Meridian:rockRadius(info)
     if info.lance then return info.radius or 0 end
@@ -476,7 +501,7 @@ end
 --- The rock an asteroid entity is, as mineableRock describes it (nil if it
 --- is not one of the spawned rocks).
 ---@param entity Entity
----@return table|nil
+---@return MineableRockInfo|nil
 function Meridian:rockInfoFor(entity)
     if Moons.isMoon(entity) then return self:moonInfo(entity) end
     if Planets.isPlanet(entity) then return self:planetInfo(entity) end
@@ -531,7 +556,7 @@ function Meridian:toggleMining(mountId)
         self:blocked("Undock first.")
         return
     end
-    ---@type table|nil
+    ---@type MineableRockInfo|nil
     local info = self.rockTarget
     if info and (not info.entity:isValid() or info.rock.yield < 1) then
         self:releaseTarget(info.entity, true)
@@ -601,7 +626,7 @@ end
 --- Fire a Cavern Bore at a belt asteroid to structurally hollow it out into a
 --- concealed player Asteroid Hideout (requires 1 Hideout Anchor Kit in cargo).
 ---@param mountId string
----@param target table|nil
+---@param target MineableRockInfo|nil
 function Meridian:startCarve(mountId, target)
     if target and (target.moon or target.planet) then
         self:blocked("A Cavern Bore hollows belt asteroids — target an asteroid in a belt.")
@@ -640,7 +665,7 @@ function Meridian:startCarve(mountId, target)
     local places = self.npcs and self.npcs.places
     if places and places.docks then
         for _, dock in ipairs(places.docks) do
-            if dock.position and rockPos:distance(dock.position) < minSpace then
+            if dock.position and rockPos:distance(dock.position --[[@as Position]]) < minSpace then
                 self:blocked("Too close to an existing station to carve a hidden hideout here.")
                 return
             end
@@ -668,7 +693,7 @@ end
 
 --- Finish structural carving: consume the Hideout Anchor Kit, clear the host rock,
 --- deploy and spawn the player's permanent carved-cave Asteroid Hideout.
----@param job table
+---@param job MiningJob
 function Meridian:completeCarveHideout(job)
     local info = job.rock
     local kitId = job.kitItemId
@@ -735,7 +760,7 @@ end
 --- is held still until then.
 ---@param mountId string the lance's mount
 ---@param kind "moon"|"planet" the lance's kind
----@param target table|nil the targeted body (moonInfo, planetInfo)
+---@param target MineableRockInfo|nil the targeted body (moonInfo, planetInfo)
 function Meridian:startLance(mountId, kind, target)
     local cfg = Config.game.moons
     local lanceName = kind == "planet" and "Planetary Lance" or "Lunar Lance"
@@ -822,7 +847,7 @@ end
 
 --- Stop the mining laser, with a word why (nil: say nothing).
 ---@param why string|nil
----@param color table|nil
+---@param color number[]|nil
 function Meridian:stopMining(why, color)
     if self.miningJob and self.miningJob.lance then
         -- The anchor takes a moment to let go (updateLanceRelease)
@@ -884,7 +909,7 @@ end
 --- currently selected Overview entry if it is a canister).
 ---@param shipPos Position|nil
 ---@param scan number
----@return table|nil canister
+---@return { entity: Entity, body: RigidBody, empty?: boolean, pickupDelay?: number, contents?: unknown[] }|nil canister
 local function findTractorCanister(shipPos, scan)
     local LootSystem = require("Modules.Economy.Systems.LootSystem")
     local canisters = LootSystem.canisters or {}
@@ -985,7 +1010,7 @@ end
 
 --- Stop the Tractor Beam Mk I.
 ---@param why string|nil
----@param color table|nil
+---@param color number[]|nil
 function Meridian:stopSalvage(why, color)
     self.salvageJob = nil
     MiningBeam:stop()
@@ -1236,7 +1261,7 @@ end
 ---@field remaining number seconds to the end of the cycle
 ---@field gained integer units taken since the tool started
 ---@field charging number|nil 0..1 through a Lunar Lance's anchoring, while it anchors
----@field color table { r, g, b } the tool's colour
+---@field color number[] { r, g, b } the tool's colour
 
 --- What the running harvesting tool is doing, for the HUD readout; nil when
 --- no tool runs. One at a time: mining, salvage, the siphon, the collector.
@@ -1345,11 +1370,20 @@ function Meridian:syncActionBar()
     if ship then ActionBar.sync(ship, self:actionRefs()) end
 end
 
+---@class ActionSlotState
+---@field ref string
+---@field name string
+---@field kind "module"|"tool"
+---@field ready boolean
+---@field active boolean
+---@field progress number
+---@field remaining number
+
 --- What is in a bar slot and what it is doing, for the HUD:
 --- { ref, name, kind ("module"|"tool"), ready, active, progress (0..1),
 ---   remaining (s) } or nil for an empty slot.
 ---@param index integer
----@return table|nil
+---@return ActionSlotState|nil
 function Meridian:actionSlot(index)
     local ship = PlayerFleet:active()
     local ref = ship and ActionBar.of(ship)[index]
@@ -1493,7 +1527,30 @@ function Meridian:cycleMountGroup(mountId)
     end
 end
 
----@return table[]
+---@class WeaponMountStatus
+---@field mountId string
+---@field name string
+---@field size? string
+---@field group integer
+---@field enabled boolean
+---@field classLabel? string
+---@field classKey? string
+---@field rangeBand? string
+---@field lockTag? string
+---@field hitPct? integer
+---@field distance? number
+---@field optimal? number
+---@field falloff number
+---@field maxRange? number
+---@field state string
+---@field firing boolean
+---@field glow number
+---@field progress number
+---@field remaining number
+---@field target? string
+---@field hostile boolean
+
+---@return WeaponMountStatus[]
 function Meridian:weaponMounts()
     local battery = self.playerBattery
     if not battery or not battery.mountIds then return {} end
@@ -1594,7 +1651,7 @@ end
 --- A hit for the battle text: the player's weapons' hits on others, others'
 --- on the player, and kills either way. Hits from one weapon on one target
 --- in quick succession (a beam's ticks, a burst) are added up into one line.
----@param event table CombatLog's
+---@param event CombatLogEvent CombatLog's
 function Meridian:battleText(event)
     local ship = self.playerShip
     if not ship or not event.target then return end

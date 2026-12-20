@@ -94,7 +94,7 @@ end
 --- damage using armor. Optional `profile` (`{ shieldMult, armorMult }` from
 --- WeaponClassData) scales shield vs armor effectiveness per weapon class.
 ---@param damage number
----@param profile table|nil
+---@param profile { shieldMult?: number, armorMult?: number }|nil
 ---@return number hullDamage, number absorbed
 function DefenseComponent:applyDamage(damage, profile)
     if not damage or damage <= 0 then

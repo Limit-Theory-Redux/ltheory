@@ -1,15 +1,38 @@
 local Component = require("Core.ECS.Component")
 
+---@class ShipMountSocket
+---@field id? string
+---@field socketId? string
+---@field mountId? string
+---@field position? Position|Vec3f
+---@field localPosition? Position|Vec3f
+---@field normal? Vec3f
+---@field surfaceNormal? Vec3f
+---@field direction? Vec3f
+---@field facing? Vec3f
+---@field localRotation? Quat
+---@field sizeClass? string
+---@field mountSizeClass? string
+---@field allowedSizeClasses? string[]
+---@field role? string
+---@field mountRole? string
+---@field zone? string
+---@field side? string
+---@field surfaceBand? string
+---@field pairId? string
+---@field footprintRadius? number
+---@field forwardClearance? number
+
 ---@class ShipDataComponent: Component
 ---@field _shipType ShipType
 ---@field _hull integer|nil hull variant the mesh was made from
 ---@field _variant string|nil
 ---@field _class string|nil
 ---@field _generatedMesh Mesh|nil
----@field _generatedMountSockets table[]
----@field _generatedEngines table[]
----@field _generatedLamps table[]
----@field _generationMetadata table|nil
+---@field _generatedMountSockets ShipMountSocket[]
+---@field _generatedEngines { x: number, y: number, z: number, radius?: number }[]
+---@field _generatedLamps { x: number, y: number, z: number, size?: number, r?: number, g?: number, b?: number }[]
+---@field _generationMetadata table<string, unknown>|nil
 ---@overload fun(self: ShipDataComponent, shipType: ShipType, hull: integer|nil): ShipDataComponent subclass internal
 ---@overload fun(shipType: ShipType, hull: integer|nil): ShipDataComponent subclass external
 local ShipDataComponent = Subclass("ShipDataComponent", Component, function(

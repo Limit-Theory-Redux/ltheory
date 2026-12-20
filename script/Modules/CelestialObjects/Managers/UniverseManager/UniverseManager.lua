@@ -97,7 +97,7 @@ end
 --- Apply override configurations to an entity
 ---@param rng RNG
 ---@param parent Entity
----@param overrides table|nil
+---@param overrides { type: string, position?: Position, components?: table<string, unknown> }[]|nil
 function UniverseManager:_applyOverrides(rng, parent, overrides)
     if not overrides or not parent then return end
     for _, def in ipairs(overrides) do
@@ -254,9 +254,9 @@ end
 
 --- Calculate orbital radii for planets
 ---@param _rng RNG
----@param rule table
+---@param rule { min?: number, max?: number }
 ---@param count number
----@return table
+---@return number[]
 function UniverseManager:_calculateOrbits(_rng, rule, count)
     local orbits = {}
     local min = rule.min or 0.7

@@ -56,9 +56,14 @@ local GalaxyEconomy = {
     pass = nil,
     --- The game clock this frame (a pass reads it as it goes)
     now = 0,
-    ---@type table credits' worth (base prices) moved, since the game began
+    ---@type table<string, number> credits' worth (base prices) moved, since the game began
     stats = {},
 }
+
+---@class GalaxyLedgerRecipe
+---@field id integer
+---@field acc number
+---@field flex? boolean
 
 ---@class GalaxyLedger
 ---@field systemId integer
@@ -71,7 +76,7 @@ local GalaxyEconomy = {
 ---@field stock table<integer, number> itemId -> units (fractions kept)
 ---@field target table<integer, number> itemId -> units it keeps, but for what it uses
 ---@field need table<integer, number>|nil itemId -> units it uses an hour
----@field recipes table[] { id, acc, flex }
+---@field recipes GalaxyLedgerRecipe[]
 ---@field people DemandPeople|nil
 ---@field project DemandLedgerProject|nil
 ---@field seed number its own number stream (a Lua number, not a game seed)
@@ -89,12 +94,10 @@ local GalaxyEconomy = {
 ---@field haulAcc number fraction of a hauler run owed
 ---@field miningShare number share of the miners' places mining, last step
 
----@return table
 local function cfg()
     return Config.game.galaxyEconomy
 end
 
----@return table
 local function demandCfg()
     return Config.game.demand
 end
@@ -209,7 +212,7 @@ end
 --- components and the economy's fields, for the economy's systems to stock
 --- and run. It is in no registry, so it has no id.
 ---@class VirtualStation
----@field comps table<table, table> component type -> component
+---@field comps table<unknown, unknown> component type -> component
 ---@field stationArchetype string|nil
 ---@field isTradeHub boolean|nil
 ---@field lunarMineral integer|nil the moon mineral a lunar operation supplies it with (a capital's trade hub: LunarOps)
@@ -247,7 +250,7 @@ end
 
 --- Provisional stations for every system that has none kept (never
 --- visited), but the one the player is in.
----@param galaxy table|nil
+---@param galaxy Galaxy|nil
 ---@param currentSystemId integer
 ---@param now number
 function GalaxyEconomy:seedGalaxy(galaxy, currentSystemId, now)
@@ -482,10 +485,15 @@ local function peopleOf(ledger)
     return ledger.people
 end
 
+---@class ScoredLedgerLine
+---@field line GalaxyLedgerRecipe
+---@field recipe ProductionDefinition
+---@field score number
+
 --- A line scored for lineOrder (nil for one that makes nothing).
 ---@param ledger GalaxyLedger
----@param line table
----@return table|nil { line, recipe, score }
+---@param line GalaxyLedgerRecipe
+---@return ScoredLedgerLine|nil
 local function scoreLine(ledger, line)
     local recipe = Productions:getDefinition(line.id)
     if not recipe or recipe.duration <= 0 then return nil end
@@ -494,8 +502,8 @@ local function scoreLine(ledger, line)
 end
 
 --- Scored lines, most worth running first.
----@param order table[]
----@return table[]
+---@param order ScoredLedgerLine[]
+---@return ScoredLedgerLine[]
 local function sortLines(order)
     if #order > 1 then
         table.sort(order, function(a, b)
@@ -509,7 +517,7 @@ end
 --- A ledger's lines, most worth running first (live profit and scarcity),
 --- before they claim shared inputs.
 ---@param ledger GalaxyLedger
----@return table[] { line, recipe, score }
+---@return ScoredLedgerLine[]
 local function lineOrder(ledger)
     local order = {}
     for _, line in ipairs(ledger.recipes) do order[#order + 1] = scoreLine(ledger, line) end
@@ -518,7 +526,7 @@ end
 
 --- One line of a ledger's runs for `dt`, as far as its inputs and room go.
 ---@param ledger GalaxyLedger
----@param item table one of lineOrder's
+---@param item ScoredLedgerLine one of lineOrder's
 ---@param dt number
 local function runLine(ledger, item, dt)
     local production = Config.game.production
@@ -702,7 +710,7 @@ end
 
 --- Fill a run from candidate lines `{ id, units, worth }`, the biggest worth
 --- first, up to the budget and `freight.maxLines` goods.
----@param lines table[]
+---@param lines { id: integer, units: integer, worth: number, need?: number }[]
 ---@param budget number
 ---@return CargoOrder[]
 local function fill(lines, budget)
@@ -1072,7 +1080,7 @@ function GalaxyEconomy:quote(ledger, itemId)
 end
 
 --- The systems one jump from each system.
----@param galaxy table|nil
+---@param galaxy Galaxy|nil
 ---@return table<integer, integer[]>
 local function neighboursOf(galaxy)
     local out = {}
@@ -1182,7 +1190,7 @@ end
 ---@param dt number
 ---@param now number the game clock
 ---@param currentSystemId integer the system that is live (its stations have no ledger)
----@param galaxy table|nil the galaxy, for the gates between systems
+---@param galaxy Galaxy|nil the galaxy, for the gates between systems
 ---@param frameMs number|nil milliseconds a frame may spend
 function GalaxyEconomy:update(dt, now, currentSystemId, galaxy, frameMs)
     self.timer = self.timer - dt

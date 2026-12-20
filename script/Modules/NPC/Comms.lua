@@ -117,9 +117,36 @@ function Comms.channelColor(faction, channel)
     return CHANNEL_DEFAULT_COLOR[channel] or CHANNEL_DEFAULT_COLOR.comms
 end
 
+---@class CommsContextOpts
+---@field systemId? integer
+---@field system? string
+---@field clanFaction? string
+---@field clanName? string
+---@field faction? string
+---@field hostility? string
+---@field area? string
+---@field position? NpcPoint|Position
+---@field callsign? string
+---@field gate? string
+---@field escapes? integer
+---@field wins? integer
+---@field station? string
+---@field item? string
+---@field cargo? string
+---@field reward? string|number
+---@field target? string
+---@field count? string|number
+---@field rank? string
+---@field bounty? string|number
+---@field archetype? string
+---@field responder? string
+---@field victim? string
+---@field factionName? string
+---@field realmName? string
+
 --- Build a token context table from live galaxy, polity, and entity state.
 ---@param game Meridian|nil
----@param opts table|nil
+---@param opts CommsContextOpts|nil
 ---@return table<string, string>
 function Comms.context(game, opts)
     opts = opts or {}
@@ -335,7 +362,7 @@ end
 ---@param record NpcRecord
 ---@param contract BountyContract
 ---@param event "engage"|"flee"
----@param gate table|nil
+---@param gate JumpGatePlacement|nil
 ---@return boolean emitted
 function Comms.emitBountyTaunt(game, record, contract, event, gate)
     if not game or not record or not contract then return false end

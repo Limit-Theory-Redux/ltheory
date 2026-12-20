@@ -34,7 +34,7 @@ ScrollArea.__index = ScrollArea
 ---@field layoutType GuiLayoutType
 ---@field color UIComponentButtonColors
 ---@field render fun(self: UIComponentScrollArea)
----@field contents table
+---@field contents UIComponent[]
 ---@field showContainer boolean
 
 ---@class UIComponentScrollAreaConstructor
@@ -60,7 +60,7 @@ ScrollArea.__index = ScrollArea
 ---@field borderColor? Color|(fun(): Color)
 ---@field layoutType? GuiLayoutType|(fun(): GuiLayoutType)
 ---@field color? UIComponentButtonColors
----@field contents table|(fun(): table)
+---@field contents UIComponent[]|(fun(): UIComponent[])
 ---@field showContainer? boolean|(fun(): boolean)
 
 ---@class UIComponentScrollAreaColors

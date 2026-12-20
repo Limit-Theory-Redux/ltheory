@@ -94,7 +94,7 @@
     "script/Modules/Constructs/Managers/ConstructManager.lua": 1,
     "script/Modules/Constructs/Managers/ConstructionScope.lua": 1,
     "script/Modules/Constructs/Managers/Generators/CapitalHullGenerator.lua": 5,
-    "script/Modules/Constructs/Managers/Generators/HullMountDiscovery.lua": 35,
+    "script/Modules/Constructs/Managers/Generators/HullMountDiscovery.lua": 32,
     "script/Modules/Constructs/Managers/Generators/LoadoutGenerator.lua": 4,
     "script/Modules/Constructs/Managers/Generators/ShipGenerator.lua": 5,
     "script/Modules/Constructs/Managers/PlayerFleet.lua": 1,

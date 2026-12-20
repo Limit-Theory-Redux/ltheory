@@ -435,8 +435,10 @@ function RichText.renderLine(line, font, color)
     Gui:endContainer()
 end
 
+---@alias RichTextHolder table<string, unknown>
+
 --- Wrapped, cached on a table you keep (a log entry): the lines of `text`.
----@param holder table where the layout is cached
+---@param holder RichTextHolder where the layout is cached
 ---@param text string
 ---@param font Font
 ---@param width number
@@ -461,7 +463,7 @@ local sharedByText, sharedCount = {}, 0
 ---@param size number
 ---@param color Color
 ---@param width number
----@param holder table|nil a table to cache the layout on (else a shared cache)
+---@param holder RichTextHolder|nil a table to cache the layout on (else a shared cache)
 function RichText.paragraph(text, fontName, size, color, width, holder)
     local font = Cache.Font(fontName, size)
     if not holder then

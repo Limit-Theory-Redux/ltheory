@@ -100,7 +100,7 @@ local function section(title)
 end
 
 --- A price over time: a line through the samples, scaled to their range.
----@param samples table (number|false)[]
+---@param samples (number|false)[]
 ---@param w number
 ---@param h number
 local function sparkline(samples, w, h)
@@ -135,7 +135,7 @@ end
 --- The station whose prices to show: the one docked at, else one in this
 --- system with a price record for the item.
 ---@param itemId integer
----@return table|nil samples, string|nil station name
+---@return (number|false)[]|nil samples, string|nil station name
 local function priceSeries(itemId)
     local PriceHistory = require("Modules.Economy.Managers.PriceHistory")
     local g = rawget(_G, "Meridian")

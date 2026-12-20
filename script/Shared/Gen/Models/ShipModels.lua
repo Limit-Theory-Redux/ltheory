@@ -956,7 +956,7 @@ end
 ---@param archetype string
 ---@param hull MeshBuilder
 ---@param glow MeshBuilder
----@param dims table { length, beam, height }
+---@param dims { length: number, beam: number, height: number } { length, beam, height }
 ---@param rng RNG|nil
 ---@param trim MeshBuilder|nil
 ---@return table[] engines
@@ -990,7 +990,7 @@ local finishes = {
 ---@param faction string|nil
 ---@param customMaterial MaterialInstance|nil
 ---@param wearSeed number|nil
----@param dims table|nil
+---@param dims { length: number, beam: number, height: number }|nil
 ---@return MaterialInstance hull
 ---@return MaterialInstance glow
 ---@return table palette
@@ -1094,7 +1094,7 @@ end
 --- Build a complete standalone ship model (`{ mesh, meshes, engines, dimensions }`).
 ---@param seed GameSeed
 ---@param archetype string
----@param opts table|nil { faction?, dimensions?, material? }
+---@param opts { faction?: string, dimensions?: { length: number, beam: number, height: number }, material?: MaterialInstance }|nil { faction?, dimensions?, material? }
 ---@return GeneratedShipGeometry
 function ShipModels.build(seed, archetype, opts)
     opts = opts or {}

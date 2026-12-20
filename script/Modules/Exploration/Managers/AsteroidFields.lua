@@ -45,7 +45,7 @@ function AsteroidFields:clear()
 end
 
 --- Anchor the fields of the system's belts (game.beltEntities).
----@param game table
+---@param game Meridian
 function AsteroidFields:enterSystem(game)
     self:clear()
     local n = 0

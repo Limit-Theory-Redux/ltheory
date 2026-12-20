@@ -60,10 +60,34 @@ local FOCUS_KEY, FOCUS_KEY_NAME = Button.KeyboardG, "G"
 local sensorHud = UIComponent.SensorHud { scale = hudScale, focusKey = FOCUS_KEY_NAME }
 local tuningPanel = UIComponent.SensorTuningPanel { scale = hudScale }
 
----@param game table
+---@class SensorTestbedObjectSpec
+---@field mesh string|nil
+---@field radius number
+---@field shipType string|nil
+---@field hull integer|nil
+---@field toward string|nil
+---@field beyond string|nil
+---@field offset number|nil
+---@field dist number|nil
+---@field gap number|nil
+---@field bearing number|nil
+---@field kind string|nil
+---@field label string|nil
+---@field mw number|nil
+---@field activity string|nil
+---@field name string|nil
+---@field details string|nil
+---@field contents string[]|nil
+---@field shield number|nil
+---@field standing string|nil
+---@field hot number|nil
+---@field listener boolean|nil
+
+---@param game Meridian
 ---@return SensorComponent|nil
 local function sensorOf(game)
-    return game.playerShip and game.playerShip:get(SensorComponents.Sensor)
+    local sensor = game.playerShip and game.playerShip:get(SensorComponents.Sensor)
+    return sensor --[[@as SensorComponent|nil]]
 end
 
 local function currentSetup(game)
@@ -107,9 +131,9 @@ end
 
 --- A mesh of an object's size at `position`: its entity, and its construct
 --- handle for ships.
----@return Entity, table|nil
+---@return Entity, ConstructHandle|nil
 ---@param game Meridian
----@param spec table one of a setup's objects
+---@param spec SensorTestbedObjectSpec one of a setup's objects
 ---@param position Position
 local function newModel(game, spec, position)
     local seed = game.rng:get31()
@@ -136,9 +160,9 @@ end
 
 --- An object's entity (and its construct handle, for ships): its mesh, or a
 --- bare place in space (a marker) while it is too small to see from `dist`.
----@return Entity, table|nil, boolean marker
+---@return Entity, ConstructHandle|nil, boolean marker
 ---@param game Meridian
----@param spec table one of a setup's objects
+---@param spec SensorTestbedObjectSpec one of a setup's objects
 ---@param position Position
 ---@param dist number its distance from the ship, metres
 local function newObject(game, spec, position, dist)
@@ -208,7 +232,7 @@ end
 --- metres.
 ---@return Position, number
 ---@param game Meridian
----@param spec table one of a setup's objects
+---@param spec SensorTestbedObjectSpec one of a setup's objects
 ---@param pos Position the ship's
 ---@param forward Vec3f
 ---@param right Vec3f
@@ -316,6 +340,7 @@ local function buildSetup(game, index)
     local pos, forward, right, up = body:getPos(), body:getForward(), body:getRight(), body:getUp()
     data.wantTarget = nil
     for _, spec in ipairs(setup.objects) do
+        ---@cast spec SensorTestbedObjectSpec
         local position, dist = placeObject(game, spec, pos, forward, right, up)
         local entity, handle, marker = newObject(game, spec, position, dist)
         local signature = SensorComponents.SensorSignature {

@@ -103,7 +103,7 @@ end
 ---@param y0 number
 ---@param x1 number
 ---@param y1 number
----@param c table
+---@param c number[]
 ---@param a number
 ---@param width number
 local function line(x0, y0, x1, y1, c, a, width)

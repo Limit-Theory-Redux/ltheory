@@ -84,7 +84,7 @@ end
 
 ---@param seed GameSeed
 ---@param _meshes MeshWithMaterial[]|nil
----@param config table
+---@param config { source: Entity, target: Entity|nil, effect: BeamDefinition, damagePerSecond?: number, duration?: number, targetPoint?: Position|Vec3f, visual?: BeamVisual, targetPointLocal?: Vec3f, aimAngles?: Vec3f, swayPhase?: number, swayTime?: number, swayBasis?: BeamSwayBasis }
 ---@return Entity
 return function(seed, _meshes, config)
     config = config or {}

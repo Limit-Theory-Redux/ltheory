@@ -69,7 +69,7 @@ end
 
 --- Inspect a station entity's Production component (if any) to determine its
 --- primary economic role.
----@param station table|nil
+---@param station Entity|VirtualStation|nil
 ---@return string|nil
 local function detectRole(station)
     if not station or not station.get then return nil end
@@ -92,7 +92,7 @@ local function detectRole(station)
     return "trade"
 end
 
----@param system table|nil
+---@param system GalaxySystem|nil
 ---@param index integer
 ---@param role string
 ---@param attempt integer
@@ -126,9 +126,9 @@ end
 
 --- Deterministic procedural name for station `index` in `system`.
 --- Guarantees uniqueness across indices `1..index` within the same system.
----@param system table|nil GalaxySystem { id, name, seed }
+---@param system GalaxySystem|nil GalaxySystem { id, name, seed }
 ---@param index integer 1-based station index in the system
----@param opts table|nil { station = StationEntity, role = string, fallbackSeed = GameSeed }
+---@param opts { station?: Entity|VirtualStation, role?: string, fallbackSeed?: GameSeed, used?: table<string, boolean> }|nil { station = StationEntity, role = string, fallbackSeed = GameSeed }
 ---@return string
 function StationNames.forStation(system, index, opts)
     opts = opts or {}
@@ -178,7 +178,7 @@ function StationNames.forStation(system, index, opts)
 end
 
 --- Deterministic evocative name for a revealed pirate hideout.
----@param system table|nil GalaxySystem
+---@param system GalaxySystem|nil GalaxySystem
 ---@param keyOrIndex string|integer|nil
 ---@return string
 function StationNames.forHideout(system, keyOrIndex)

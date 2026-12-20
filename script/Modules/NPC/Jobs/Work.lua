@@ -36,8 +36,8 @@ end
 --- like the other haulers.
 local SCAN_INTERVAL = 0.5
 
----@param _npc table
----@param _ctx table NpcSystem
+---@param _npc NpcRecord
+---@param _ctx NpcSystem
 ---@return NpcAction|nil
 return function(_npc, _ctx)
     local cfg = Config.game.production

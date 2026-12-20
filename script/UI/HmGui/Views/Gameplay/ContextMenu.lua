@@ -41,7 +41,7 @@ local MENU_BG = Color(0.03, 0.05, 0.09, 0.96)
 ---@field y number
 ---@field max integer|nil
 ---@field qty integer
----@field field table|nil the quantity's text view
+---@field field UIComponentTextView|nil the quantity's text view
 ---@field alive (fun(): boolean)|nil
 ---@field info RichRef|nil
 ---@field fresh boolean|nil

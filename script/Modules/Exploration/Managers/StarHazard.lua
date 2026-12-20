@@ -57,7 +57,7 @@ local KEEP_OUT = 1.25 -- of `outer`
 
 --- `pos`, or (inside the keep-out round the star) the point straight out from
 --- the star's centre at the keep-out's edge. Always a fresh table.
----@param game table|nil Meridian (nil, or no star: `pos` as it is)
+---@param game Meridian|nil Meridian (nil, or no star: `pos` as it is)
 ---@param pos {x: number, y: number, z: number}
 ---@return {x: number, y: number, z: number}
 function StarHazard.keepOut(game, pos)

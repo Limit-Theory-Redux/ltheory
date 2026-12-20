@@ -26,7 +26,7 @@ local LunarOps = require("Modules.Economy.Managers.LunarOps")
 ---@class PlayerForces
 local PlayerForces = {
     --- The galaxy's map, set by the game (harvesters' trips out)
-    ---@type table|nil
+    ---@type Galaxy|nil
     galaxy = nil,
     --- The system the player is in, as of the last background pass
     ---@type integer|nil
@@ -98,7 +98,6 @@ PlayerForces.HIREABLE_ORDER = {
     PlayerForces.Kind.Mercenary,
 }
 
----@return table Config.game.forces
 local function cfg()
     return Config.game.forces
 end
@@ -119,10 +118,11 @@ function PlayerForces.isValidKind(kind)
 end
 
 ---@param kind string
----@return table|nil
+---@return table<string, unknown>|nil
 function PlayerForces.configOf(kind)
     local c = cfg()
-    return c and c[kind] or nil
+    local v = c and c[kind] or nil
+    return type(v) == "table" and v or nil
 end
 
 ---@param kind string
@@ -474,7 +474,7 @@ end
 --- Pay all hired crew & mercenaries for game time elapsed since last pay,
 --- dismissing the most recently hired if credits run dry.
 ---@param now number game time (seconds)
----@return table[] events { text }
+---@return { text: string, alert?: string }[] events
 ---@return integer[] left
 function PlayerForces:payWages(now)
     local events, left = {}, {}
@@ -726,7 +726,7 @@ end
 --- carries).
 ---@param systemId integer
 ---@param now number
----@return table[] events `{ text = string }`
+---@return { text: string, alert?: string }[] events
 function PlayerForces:workSystem(systemId, now)
     local list = {}
     for _, unit in ipairs(self:inSystem(systemId)) do
@@ -739,7 +739,7 @@ end
 --- trip out and back added to every cycle).
 ---@param list PlayerUnit[]
 ---@param now number
----@return table[] events
+---@return { text: string, alert?: string }[] events
 function PlayerForces:workUnits(list, now)
     local events = {}
     local PlayerFactories = require("Modules.Economy.Managers.PlayerFactories")
@@ -954,7 +954,7 @@ end
 ---@param h integer that system's danger
 ---@param cycles integer
 ---@param now number
----@param events table[]
+---@param events { text: string, alert?: string }[]
 ---@return boolean lost
 function PlayerForces:ambush(unit, systemId, h, cycles, now, events)
     local chance = PlayerForces.ambushChance(h)
@@ -992,8 +992,8 @@ end
 --- The background work of every system but `currentSystemId`.
 ---@param currentSystemId integer
 ---@param now number
----@param galaxy table|nil
----@return table[] events
+---@param galaxy Galaxy|nil
+---@return { text: string, alert?: string }[] events
 function PlayerForces:workOffscreen(currentSystemId, now, galaxy)
     self.galaxy = galaxy or self.galaxy
     self.liveSystemId = currentSystemId

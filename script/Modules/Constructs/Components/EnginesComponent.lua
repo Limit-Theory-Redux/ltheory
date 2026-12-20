@@ -1,7 +1,7 @@
 local Component = require("Core.ECS.Component")
 
 ---@class EnginesComponent: Component
----@field _engines table
+---@field _engines { position: Position|Vec3f, power: number }[]
 ---@field _exhaustScale number
 ---@field _thrustPower number
 ---@field _afterburnerPower number

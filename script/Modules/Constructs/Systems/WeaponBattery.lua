@@ -62,9 +62,9 @@ end
 ---@field team string|nil contacts of this Targetable team are not engaged
 ---@field hostileTeams string[]|nil when set, only contacts of these Targetable teams are engaged (factions)
 ---@field aiActive boolean|nil the weapon AI picks targets and fires (default: the control's own setting)
----@field targetPoint table|nil {motionAmplitude, motionFrequency, minFacingDot} for surface target points
+---@field targetPoint TargetPointSampleOptions|nil {motionAmplitude, motionFrequency, minFacingDot} for surface target points
 ---@field engagementRange number|nil contacts further away are ignored (default: twice the longest weapon range)
----@field aiConfig table|nil AIWeaponSystem config override {targetRange, defaultMode, modeBySizeClass}
+---@field aiConfig WeaponAIConfig|nil AIWeaponSystem config override {targetRange, defaultMode, modeBySizeClass}
 ---@field aiTargetRotationInterval number|nil seconds between AI focus target rotations (default 8)
 
 ---A live contact as WeaponCombatSystem:refreshTargets keeps it (one record per entity, kept while
@@ -91,7 +91,7 @@ end
 ---@field weapon WeaponDefinition
 ---@field solution WeaponFireSolution|nil
 ---@field aimPosition Position
----@field aim table|nil
+---@field aim TurretAimResult|nil
 ---@field sourcePosition Position
 ---@field targetPoint Position
 ---@field targetBody RigidBody the contact this mount engages
@@ -105,7 +105,7 @@ end
 ---@field weaponId integer|nil
 ---@field range number its weapon's range (the hit roll's)
 ---@field shotSerial integer
----@field effect table its Pulse instance (the drawn streak)
+---@field effect Pulse its Pulse instance (the drawn streak)
 ---@field pulseDistance number
 ---@field lightIntensity number|nil
 ---@field lightBaseIntensity number|nil its light's intensity when it began to fade
@@ -136,7 +136,7 @@ end
 ---@field name string
 ---@field construction ArmedShipConstruction
 ---@field ship Entity
----@field shipHandle table
+---@field shipHandle ConstructHandle
 ---@field shipBody RigidBody
 ---@field shipBodyComponent RigidBodyComponent
 ---@field radius number
@@ -153,9 +153,9 @@ end
 ---@field mountCount integer
 ---@field weapon WeaponDefinition|nil
 ---@field aiWeaponCombatRole string|nil a Weapon.CombatRole
----@field aiConfig table|nil
+---@field aiConfig WeaponAIConfig|nil
 ---@field aiTargetRotationInterval number|nil
----@field targetPointOptions table
+---@field targetPointOptions TargetPointSampleOptions
 ---@field losObstacles LineOfSightObstacle[]
 ---@field world Physics|nil set by WeaponCombatSystem:addBattery
 ---@field capacitorOwnerKey string|nil unique per battery, set by WeaponCombatSystem:addBattery
@@ -163,7 +163,7 @@ end
 ---@field projectiles WeaponProjectile[]
 ---@field beams WeaponBeam[]
 ---@field lightEffects Entity[]
----@field lastShotOrder table
+---@field lastShotOrder string[]
 ---@field targetCandidates WeaponContact[]
 ---@field mountTargetByMount table<string, RigidBody>|nil mount id -> the contact it engages
 ---@field mountTargetEntities table<RigidBody, WeaponContact>|nil
@@ -180,10 +180,10 @@ end
 ---@field deltaTime number|nil this turn's step (WeaponSystem:update)
 ---@field aimStep integer|nil turns aimed
 ---@field targetPointTime number|nil
----@field beamSwayBasisByMount table<string, table>|nil
+---@field beamSwayBasisByMount table<string, BeamSwayBasis>|nil
 ---@field trackingByMount table<string, WeaponMountTracking>|nil
----@field trackingPickByMount table<string, table>|nil
----@field trackingPointOptions table|nil
+---@field trackingPickByMount table<string, table<string, unknown>>|nil
+---@field trackingPointOptions TargetPointSampleOptions|nil
 ---@field trackingStreams table<string, {seed: number, rng: RNG}>|nil
 ---@field interceptWarm table<string, WeaponInterceptWarm>|nil
 ---@field focusTargetEntity Entity|nil
@@ -268,7 +268,7 @@ local WeaponBattery = Class("WeaponBattery", function(self, construction, option
     end
 
     local WeaponClassData = require("Shared.Data.WeaponClassData")
-    ---@param w table|nil
+    ---@param w WeaponDefinition|nil
     ---@return number
     local function effectiveRange(w)
         if not w then return 0 end
@@ -378,7 +378,7 @@ end
 
 ---Charge and capacity of all capacitor banks, and of the first bank of each
 ---group (laser, plasma).
----@return { charge: number, maxCharge: number, laser: table|nil, plasma: table|nil }
+---@return { charge: number, maxCharge: number, laser: { charge: number, maxCharge: number }|nil, plasma: { charge: number, maxCharge: number }|nil }
 function WeaponBattery:getCapacitorSummary()
     local summary = { charge = 0, maxCharge = 0 }
     local capacitor = self.weaponCapacitor
@@ -542,7 +542,7 @@ function WeaponBattery:spawnBeam(mount, solution, weapon, shotSerial)
     local entity = ConstructEntities.Beam(shotSerial, {}, {
         source = mount.entity,
         target = (self:getMountTarget(mount.mountId)),
-        effect = weapon.effect,
+        effect = weapon.effect --[[@as BeamDefinition]],
         visual = presentation,
         damagePerSecond = WeaponRegistry:getDamagePerSecond(weapon),
         duration = weapon.beamDuration or weapon.effect.duration or weapon.cooldown,
@@ -696,7 +696,7 @@ function WeaponBattery:removeProjectile(index)
 end
 
 ---ProjectileSystem callback: the shot `record` hit something or ran out.
----@param record table
+---@param record WeaponProjectile
 function WeaponBattery:removeProjectileRecord(record)
     local projectiles = self.projectiles
     for index = #projectiles, 1, -1 do

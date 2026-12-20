@@ -215,7 +215,7 @@ end
 -------------------------------------------------------------------------------
 --- Return a cached chamfered cargo canister model (replaces `Mesh.Box(2)` in
 --- `LootSystem.lua`).
----@param color table|nil { r, g, b }
+---@param color number[]|nil { r, g, b }
 ---@return MeshWithMaterial[]
 function PropModels.getLootCanisterModel(color)
     local r = color and color[1] or 1.00

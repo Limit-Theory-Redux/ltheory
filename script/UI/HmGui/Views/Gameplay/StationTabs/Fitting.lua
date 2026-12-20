@@ -37,7 +37,7 @@ local WeaponRegistry = require("Shared.Registries.WeaponRegistry")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 --- A gun's damage a second and range in km on this fit.
 ---@param fitting FittingDefinition
----@param stats table
+---@param stats { weaponDamage?: number, weaponRange?: number, [string]: unknown }
 ---@return number dps
 ---@return number km
 local function weaponFigures(fitting, stats)

@@ -150,7 +150,7 @@ end
 --- Whether the player knows what a rock holds. A rock is just a rock until
 --- a Lodestar Scanner reads it, or until the laser has cut a unit out of it
 --- and the hold says what came up.
----@param info table|nil the rock, from `mineableRock`
+---@param info MineableRockInfo|nil the rock, from `mineableRock`
 ---@return boolean
 function Meridian:knowsRock(info)
     if not info or not info.rock then return false end
@@ -158,7 +158,7 @@ function Meridian:knowsRock(info)
 end
 
 --- Note that a rock's contents are known (a survey, or a unit mined out).
----@param info table|nil
+---@param info MineableRockInfo|nil
 function Meridian:markSurveyed(info)
     if not info or not info.rock then return end
     self.surveyedRocks = self.surveyedRocks or {}
@@ -561,11 +561,30 @@ function Meridian:drawIonTrails(w, h)
     end
 end
 
+---@class MeridianMapEntry
+---@field entity Entity
+---@field label? string
+---@field color? number[]
+---@field faction? string
+---@field role? string
+---@field record? NpcRecord
+---@field sizeClass? string
+---@field signature? boolean
+---@field lead? boolean
+---@field loudness? number
+---@field offset? NpcPoint
+---@field uncertainty? number
+---@field trackKey? string
+---@field bounty? boolean
+---@field salvage? boolean
+---@field resourceZone? boolean
+---@field anomaly? boolean
+
 --- The NPC ships for the system maps ({entity, label, color} each), and the
 --- exploration signals. What the sensors cannot name is a signature: a
 --- tracked signal (Modules/Sensors/SignalTracker) with its uncertainty, or
 --- for a bounty target out of earshot, its last sighting.
----@return table[]
+---@return MeridianMapEntry[]
 function Meridian:mapNpcs()
     local entries = self.npcs and self.npcs:mapEntries() or {}
     local here = self:shipPosition()

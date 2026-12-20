@@ -13,7 +13,7 @@ RadioGroup.__index = RadioGroup
 ---@field visible boolean
 ---@field lastIndex number|nil
 ---@field selectedIndex number|1
----@field selections table
+---@field selections string[]
 ---@field width number
 ---@field height number
 ---@field size ResponsiveSize -- if size is defined it will overwrite width, height
@@ -31,7 +31,7 @@ RadioGroup.__index = RadioGroup
 ---@field visible? boolean|(fun(): boolean)
 ---@field lastIndex? integer
 ---@field selectedIndex? integer the item selected at the start
----@field selections? table|(fun(): table)
+---@field selections? string[]|(fun(): string[])
 ---@field width? number|(fun(): number)
 ---@field height? number|(fun(): number)
 ---@field size? UISize|(fun(): UISize) -- if size is defined it will overwrite width, height

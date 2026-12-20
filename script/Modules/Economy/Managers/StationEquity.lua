@@ -44,7 +44,6 @@ local StationEquity = {
 ---@field paid number credits put in (buying and investing)
 ---@field earned number dividends paid
 
----@return table
 local function cfg()
     return Config.game.equity
 end
@@ -236,7 +235,7 @@ end
 --- labour), or why it cannot be funded.
 ---@param game Meridian
 ---@param key string
----@return {plan: table, cost: integer, shares: number}|nil, string|nil
+---@return { plan: { name?: string, kind?: string, label?: string, room?: unknown, bill: { [1]: string, [2]: integer }[] }, cost: integer, shares: number }|nil, string|nil
 function StationEquity:investQuote(game, key)
     local left, why = self:canBuy(game, key)
     if left <= 0 and why ~= "you hold it all" and why ~= "a capital's majority is not for sale" then return nil, why end

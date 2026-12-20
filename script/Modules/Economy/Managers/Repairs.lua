@@ -34,10 +34,18 @@ local function stockOf(station)
     return stock
 end
 
+---@class RepairQuote
+---@field cost integer
+---@field platedPoints integer
+---@field dearPoints integer
+---@field plates integer
+---@field perPoint number|nil
+---@field dearPerPoint number
+
 --- What repairing `points` of hull at a station costs, and of what.
 ---@param station Entity|nil the docked station (nil: credits only)
 ---@param points number
----@return table { cost, platedPoints, dearPoints, plates, perPoint (plated), dearPerPoint }
+---@return RepairQuote
 function Repairs:quote(station, points)
     local c = cfg()
     points = math.max(0, math.floor(points))
@@ -80,7 +88,7 @@ end
 --- it): the plates come out of its stock. Returns the quote it was made at.
 ---@param station Entity|nil
 ---@param points number
----@return table quote
+---@return RepairQuote
 function Repairs:apply(station, points)
     local quote = self:quote(station, points)
     local stock = stockOf(station)
@@ -94,7 +102,7 @@ function Repairs:apply(station, points)
 end
 
 --- A word on what a repair is made of, for the station screen.
----@param quote table
+---@param quote RepairQuote
 ---@return string
 function Repairs.describe(quote)
     if quote.platedPoints > 0 and quote.dearPoints > 0 then

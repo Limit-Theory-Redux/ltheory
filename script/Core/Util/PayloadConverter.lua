@@ -36,7 +36,7 @@ end
 -- Returns the element kind ("boolean" | "number" | "string") and the length for a proper non-empty
 -- sequence (keys are exactly 1..n, all elements of the same kind), "mixed" for a sequence with
 -- mixed/unsupported element types and nil for anything else (empty or has other keys).
----@param value table
+---@param value table<unknown, unknown>
 ---@return string? kind
 ---@return integer? count
 function PayloadConverter.SequenceKind(value)
@@ -65,7 +65,7 @@ function PayloadConverter.SequenceKind(value)
 end
 
 -- Convert Lua table into payload one
----@param value table
+---@param value table<string, unknown>
 ---@return PayloadTable
 function PayloadConverter:valueToPayloadTable(value)
     local result = PayloadTable.Create()

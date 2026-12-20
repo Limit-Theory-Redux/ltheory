@@ -40,7 +40,7 @@ for _, value in pairs(Stat) do STATS[value] = true end
 
 --- A module's `effects.add` or `effects.scale`, checked.
 ---@param f Fields
----@param effects table the TOML's `effects`
+---@param effects table<string, unknown> the TOML's `effects`
 ---@param kind string "add" or "scale"
 ---@return table<string, number>|nil by FittingDefinition.Stat
 local function statTable(f, effects, kind)

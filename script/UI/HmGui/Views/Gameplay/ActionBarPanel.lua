@@ -43,8 +43,17 @@ end
 --- One slot: its key, what is in it, and a line along its foot -- teal
 --- while it runs, filling as it cycles or cools. Returns whether the
 --- cursor is over it.
+---@class ActionBarSlotInfo
+---@field name string
+---@field active? boolean
+---@field ready? boolean
+---@field remaining? number
+---@field progress? number
+---@field kind? string
+---@field [string] unknown
+
 ---@param index integer
----@param info table|nil
+---@param info ActionBarSlotInfo|nil
 ---@param highlight boolean being dragged over
 ---@return boolean
 local function drawSlot(index, info, highlight)

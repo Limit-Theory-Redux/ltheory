@@ -47,8 +47,8 @@ local function place(entity)
 end
 
 --- How far to it, surface to ship.
----@param game table
----@param entry table
+---@param game Meridian
+---@param entry TargetListEntry
 ---@return string
 local function distanceText(game, entry)
     local here = game.playerShip and place(game.playerShip)
@@ -151,7 +151,7 @@ end
 
 --- What can be done to a target, in menu order.
 ---@param game Meridian
----@param entry table a target list entry (Meridian:targetList)
+---@param entry TargetListEntry a target list entry (Meridian:targetList)
 ---@return ContextMenuAction[]
 local function actionsFor(game, entry)
     local items = {}

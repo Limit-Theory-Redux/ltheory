@@ -46,7 +46,10 @@ _TOKEN_RE = re.compile(
     """,
     re.VERBOSE,
 )
-_PARAM_DOC_RE = re.compile(r"^---@param\s+([A-Za-z_][A-Za-z0-9_]*)\??\s+\S")
+_PARAM_DOC_RE = re.compile(
+    r"^---@param\s+([A-Za-z_][A-Za-z0-9_]*)\??\s+"
+    r"(?!(?:nil\s*\|\s*)?table(?:\[\])?(?:\s*\|\s*nil)?\??(?:\s|$|#))\S"
+)
 _OPENERS = frozenset(("function", "if", "do", "repeat"))
 _CLOSERS = frozenset(("end", "until"))
 

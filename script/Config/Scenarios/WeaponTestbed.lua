@@ -593,7 +593,7 @@ local function collectObstacles(game, center, reach)
     for _, station in ipairs(game.stations or {}) do
         local bodyComponent = station:get(PhysicsComponents.RigidBody)
         local body = bodyComponent and bodyComponent:getRigidBody()
-        if body then
+        if bodyComponent and body then
             local p = body:getPos()
             consider(p.x, p.y, p.z, bodyComponent:getRadius())
         end

@@ -40,7 +40,7 @@ end)
 
 --- Where a well's body is, and its radius (its transform's scale, or its
 --- body's bounding radius).
----@param zone table
+---@param zone { parentEntity: Entity }
 ---@return Position|nil, number
 local function bodyOf(zone)
     local entity = zone.parentEntity

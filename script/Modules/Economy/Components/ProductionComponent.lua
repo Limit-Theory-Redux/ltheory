@@ -4,8 +4,19 @@ local Productions = require("Shared.Registries.Productions")
 --- What a station makes: the recipes it runs and how far along each one is.
 --- `ProductionSystem` takes the inputs out of the station's `Stock` when a
 --- run starts and puts the outputs in when it finishes.
+---@class ProductionLine
+---@field id integer
+---@field progress number
+---@field running boolean
+---@field flex? boolean
+---@field retoolTimer? number
+---@field unprofitable? boolean
+---@field crewed? boolean
+---@field lastMargin? number
+---@field recipe? ProductionDefinition
+
 ---@class ProductionComponent: Component
----@field lines table[]
+---@field lines ProductionLine[]
 ---@overload fun(self: ProductionComponent, recipeIds: integer[]|nil): ProductionComponent subclass internal
 ---@overload fun(recipeIds: integer[]|nil): ProductionComponent subclass external
 local ProductionComponent = Subclass("ProductionComponent", Component, function(self, recipeIds)
@@ -17,7 +28,7 @@ end)
 
 --- Run this recipe here too.
 ---@param recipeId integer
----@param opts table|nil optional flags `{ flex = boolean }`
+---@param opts { flex?: boolean }|nil optional flags
 ---@return boolean added false when the id names no recipe, or it is already run here
 function ProductionComponent:addRecipe(recipeId, opts)
     if not Productions:getDefinition(recipeId) then
@@ -37,7 +48,7 @@ function ProductionComponent:addRecipe(recipeId, opts)
 end
 
 --- Switch an idle production line to a different recipe (used by Flex Assembly Bays).
----@param line table an entry from `self.lines`
+---@param line ProductionLine an entry from `self.lines`
 ---@param newRecipeId integer
 ---@return boolean switched
 function ProductionComponent:retoolLine(line, newRecipeId)
@@ -54,7 +65,7 @@ function ProductionComponent:retoolLine(line, newRecipeId)
     return true
 end
 
----@return table[] lines { id, progress, running, flex, ... }
+---@return ProductionLine[] lines
 function ProductionComponent:getLines()
     return self.lines
 end

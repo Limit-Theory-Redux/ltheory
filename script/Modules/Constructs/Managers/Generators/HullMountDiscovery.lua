@@ -18,6 +18,8 @@ local MountSide = Enums.Weapon.MountSide
 local MountZone = Enums.Weapon.MountZone
 local MountSurfaceBand = Enums.Weapon.MountSurfaceBand
 
+---@param value Vec3f|Position
+---@return Vec3f
 local function copyVec3(value)
     return Vec3f(value.x, value.y, value.z)
 end
@@ -64,6 +66,10 @@ local function normalsAreMirrored(first, second, tolerance)
         and math.abs(first.z - second.z) <= tolerance
 end
 
+---@param point Vec3f|Position
+---@param triangle Vec3f[]
+---@param tolerance number
+---@return boolean
 local function pointOnTriangle(point, triangle, tolerance)
     local a = triangle[1]
     local b = triangle[2]
@@ -183,7 +189,7 @@ end
 ---index), and of each non-degenerate triangle its corners (`a`, `b`, `c`), its unscaled normal
 ---(`nx`, `ny`, `nz`) and that normal's length (`len`), in the mesh's order.
 ---@param mesh Mesh
----@return table
+---@return { n: integer, vx: number[], vy: number[], vz: number[], a: integer[], b: integer[], c: integer[], nx: number[], ny: number[], nz: number[], len: number[] }
 local function readGeometry(mesh)
     local vx, vy, vz = {}, {}, {}
     for index = 0, mesh:getVertexCount() - 1 do
@@ -428,11 +434,11 @@ local function assertStructuralSocketGeometry(
 end
 
 local function socketCandidateOf(g, socket, desiredNormal, minNormalDot, tolerance)
-    if not socket or not socket.localPosition then
+    local p = socket and socket.localPosition
+    if not p then
         return nil
     end
     local desiredLength = lengthOf(desiredNormal)
-    local p = socket.localPosition
     local vx, vy, vz = g.vx, g.vy, g.vz
     for t = 1, g.n do
         -- Off the triangle's plane by more than the tolerance (cheap test first).
@@ -482,11 +488,56 @@ local function deriveMountSpecs(structuralSockets)
     return mountSpecs
 end
 
+---@class HullMountSpec
+---@field mountId string
+---@field socketId? string
+---@field pairId? string
+---@field zone? string
+---@field side? string
+---@field surfaceBand? string
+---@field normal? Vec3f
+---@field facing? Vec3f
+---@field mountSizeClass? string
+---@field allowedSizeClasses? string[]
+---@field mountRole? string
+---@field localRotation? Quat
+
+---@class DiscoveredHullMount: HullMountSpec
+---@field localPosition? Position
+---@field bodyLocalPosition? Position
+---@field position? Position
+---@field surfaceNormal? Vec3f
+---@field footprintRadius? number
+---@field weaponId? integer
+---@field weaponRef? ProceduralContentRef
+---@field toolKind? string
+---@field minimumTurretScale? number
+---@field yawMin? number
+---@field yawMax? number
+---@field pitchMin? number
+---@field pitchMax? number
+---@field trackingModuleRef? ProceduralContentRef
+---@field trackingModuleStats? table<string, number>
+---@field zoneMatch? boolean
+---@field sideMatch? boolean
+
+---@class HullMountDiscoveryOptions
+---@field maxAttempts? integer
+---@field minSpacing? number
+---@field minNormalDot? number
+---@field structuralSockets? ShipMountSocket[]
+---@field requireStructuralSockets? boolean
+---@field enforceZoneSide? boolean
+---@field minimumFootprintRadius? number
+---@field mirrorTolerance? number
+---@field socketTolerance? number
+---@field minimumForwardClearance? number
+
 ---@param mesh Mesh Generated hull mesh in local coordinates
 ---@param seed GameSeed Deterministic discovery seed
----@param mountSpecs table[] Ordered mount descriptors: {mountId, zone, side, normal?, facing?}
----@param options table|nil {maxAttempts, minSpacing, minNormalDot, structuralSockets, requireStructuralSockets, enforceZoneSide}
----@return table[] mounts
+---@param mountSpecs HullMountSpec[]|nil Ordered mount descriptors
+---@param options HullMountDiscoveryOptions|nil
+---@return DiscoveredHullMount[] mounts
 function HullMountDiscovery:discover(mesh, seed, mountSpecs, options)
     assert(mesh, "hull mount discovery requires a generated mesh")
     assert(seed ~= nil, "hull mount discovery requires a seed")

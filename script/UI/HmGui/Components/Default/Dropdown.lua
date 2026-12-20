@@ -11,7 +11,7 @@ Dropdown.__index = Dropdown
 
 ---@class UIComponentDropdown: UIComponent
 ---@field selectedIndex number|nil
----@field selections table
+---@field selections string[]
 ---@field visible boolean
 ---@field width number
 ---@field height number
@@ -29,7 +29,7 @@ Dropdown.__index = Dropdown
 ---@class UIComponentDropdownConstructor
 ---@field lastIndex? integer
 ---@field selectedIndex? integer the item selected at the start
----@field selections? table|(fun(): table)
+---@field selections? string[]|(fun(): string[])
 ---@field visible? boolean|(fun(): boolean)
 ---@field width number|(fun(): number)
 ---@field height number|(fun(): number)

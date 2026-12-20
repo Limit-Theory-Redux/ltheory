@@ -33,14 +33,38 @@ local ProfessionTracks = require("Modules.Progression.ProfessionTracks")
 ---@class MarketSystem
 local MarketSystem = {}
 
+---@class MarketPlayerAccess
+---@field hangar fun(key: string): StockComponent
+---@field cargo fun(): StockComponent
+
+---@class MarketQuote
+---@field bid integer|nil
+---@field ask integer|nil
+---@field last number|nil
+---@field lastAt number|nil
+---@field bidUnits integer
+---@field askUnits integer
+---@field volume integer
+---@field item? ItemDefinition
+
+---@class MarketSubmitResult
+---@field filled integer
+---@field credits integer
+---@field fee integer
+---@field average? number
+---@field resting? MarketOrder
+---@field reason? string
+---@field scrapped? integer
+---@field scrapCredits? integer
+
 --- Who the goods and credits move through for the player's side of a trade.
 --- Set by the game state (`Meridian`): `hangar(key)` is the player's
 --- store at that station and `cargo()` their ship's hold.
----@type table|nil
+---@type MarketPlayerAccess|nil
 MarketSystem.player = nil
 
 --- Tell the market where the player's goods live.
----@param accessors table { hangar = fun(key: string): StockComponent, cargo = fun(): StockComponent }
+---@param accessors MarketPlayerAccess
 function MarketSystem:setPlayerAccess(accessors)
     self.player = accessors
 end
@@ -167,7 +191,7 @@ end
 --- and how much is wanted and offered.
 ---@param station Entity
 ---@param itemId integer
----@return table { bid, ask, last, lastAt, bidUnits, askUnits, volume }
+---@return MarketQuote
 function MarketSystem:quote(station, itemId)
     local book = self:book(station)
     local last, lastAt = book:last(itemId)
@@ -185,7 +209,7 @@ end
 
 --- Everything with an order or a trade at this station, best first by item id.
 ---@param station Entity
----@return table[] rows { item, bid, ask, last, bidUnits, askUnits }
+---@return MarketQuote[] rows
 function MarketSystem:listing(station)
     local book = self:book(station)
     local rows = {}
@@ -347,7 +371,7 @@ end
 ---@param price integer|nil the worst price acceptable, nil for the market
 ---@param owner string "player" or "station"
 ---@param rest boolean|nil rest the remainder in the book (a limit order)
----@return table result { filled, units, credits, average, resting, fee, reason }
+---@return MarketSubmitResult result
 function MarketSystem:submit(station, key, side, itemId, units, price, owner, rest)
     local cfg = Config.game.market
     local book = self:book(station)
@@ -519,7 +543,7 @@ end
 ---@param key string
 ---@param itemId integer
 ---@param units integer
----@return table result
+---@return MarketSubmitResult result
 function MarketSystem:buyAtMarket(station, key, itemId, units)
     return self:submit(station, key, "buy", itemId, units, nil, "player", false)
 end
@@ -533,7 +557,7 @@ end
 ---@param key string
 ---@param itemId integer
 ---@param units integer
----@return table result with `scrapped` and `scrapCredits` when some went for scrap
+---@return MarketSubmitResult result with `scrapped` and `scrapCredits` when some went for scrap
 function MarketSystem:sellAtMarket(station, key, itemId, units)
     local result = self:submit(station, key, "sell", itemId, units, nil, "player", false)
     local hangar = self:playerStore(key)
@@ -569,7 +593,7 @@ end
 ---@param itemId integer
 ---@param units integer
 ---@param price integer
----@return table result
+---@return MarketSubmitResult result
 function MarketSystem:placeOrder(station, key, side, itemId, units, price)
     return self:submit(station, key, side, itemId, units, math.max(1, math.floor(price)),
         "player", true)
@@ -664,7 +688,7 @@ end
 
 --- Player sell listings currently resting on `station`'s order book.
 ---@param station Entity
----@return table[] list of `{ itemId, units, price, name }`
+---@return { itemId: integer, units: integer, price: integer, name: string }[]
 function MarketSystem:playerListings(station)
     local book = station and station:isValid() and station:get(Economy.OrderBook)
     if not book then return {} end

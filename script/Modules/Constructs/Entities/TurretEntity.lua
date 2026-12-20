@@ -6,7 +6,7 @@ local Constructs = require("Modules.Constructs.Components")
 ---@param mountId string
 ---@param localPosition Position
 ---@param meshes MeshWithMaterial[]|nil
----@param config table|nil
+---@param config { position?: Position, scale?: number, localRotation?: Quat, weaponId?: integer, weaponRef?: ProceduralContentRef, pairId?: string, mountSizeClass?: string, mountRole?: string, surfaceBand?: string, trackingModuleRef?: ProceduralContentRef, trackingModuleStats?: table<string, number>, yawMin?: number, yawMax?: number, pitchMin?: number, pitchMax?: number, traverseRate?: number }|nil
 ---@return Entity
 return function(mountId, localPosition, meshes, config)
     config = config or {}

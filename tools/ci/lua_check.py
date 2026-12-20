@@ -43,6 +43,7 @@ from typing import Iterable
 from urllib.parse import unquote, urlparse
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import loose_tables  # noqa: E402
 import untyped_params  # noqa: E402
 
 
@@ -320,6 +321,40 @@ def check_untyped_params(target_set: set[str] | None) -> list[Diagnostic]:
             "untyped-params", rel, 1, 1, "error", "untyped-param-baseline",
             f"{n} untyped indexed parameter(s), down from {allowed}: lower the allowance with "
             "`python3 tools/ci/lua_check.py --update-untyped-baseline`"))
+    return diags
+
+
+# --------------------------------------------------------------------------- loose tables
+
+
+def scan_loose_tables() -> dict[str, list[loose_tables.LooseTable]]:
+    """Every checked file's bare `table` annotations."""
+    found = {}
+    for path in list_checked_lua_files():
+        hits = loose_tables.scan(path.read_text(encoding="utf-8", errors="replace"))
+        if hits:
+            found[normalize_rel_path(path)] = hits
+    return found
+
+
+def check_loose_tables(target_set: set[str] | None) -> list[Diagnostic]:
+    """The ratchet (loose_tables.py): a file over its allowance fails with
+    its findings; a file under it fails until the allowance is lowered."""
+    found = scan_loose_tables()
+    counts = loose_tables.count_by_file(found)
+    result = loose_tables.ratchet(counts, loose_tables.load_baseline(), target_set)
+    diags: list[Diagnostic] = []
+    for rel, (n, allowed) in result.over.items():
+        for hit in found.get(rel, []):
+            diags.append(Diagnostic(
+                "loose-tables", rel, hit.line, hit.col, "error", "loose-table",
+                f"bare `table` in `---@{hit.tag}` disables LuaLS field and shape checks: "
+                f"use a `---@class`, inline record, or `table<K, V>`; this file may have {allowed} such, it has {n}"))
+    for rel, (n, allowed) in result.stale.items():
+        diags.append(Diagnostic(
+            "loose-tables", rel, 1, 1, "error", "loose-table-baseline",
+            f"{n} bare `table` annotation(s), down from {allowed}: lower the allowance with "
+            "`python3 tools/ci/lua_check.py --update-loose-table-baseline`"))
     return diags
 
 
@@ -639,7 +674,7 @@ def write_step_summary(
         f"- **Scope:** {scope_desc} (`--mode {mode}`)",
         f"- **luacheck:** {len(luacheck_diags)} issue(s)",
         f"- **lua-language-server:** {len(luals_diags)} issue(s)",
-        f"- **suppressions and untyped parameters:** {len(suppression_diags)}",
+        f"- **suppressions, untyped parameters, and loose tables:** {len(suppression_diags)}",
         f"- **Total:** {errors} error(s), {warnings} warning(s)",
         "",
     ]
@@ -690,6 +725,11 @@ def main() -> int:
         action="store_true",
         help="Rewrite tools/ci/untyped_params.json from today's findings, never raising a file's count, and exit",
     )
+    parser.add_argument(
+        "--update-loose-table-baseline",
+        action="store_true",
+        help="Rewrite tools/ci/loose_tables.json from today's findings, never raising a file's count, and exit",
+    )
     parser.add_argument("--skip-luacheck", action="store_true")
     parser.add_argument("--skip-luals", action="store_true")
     args = parser.parse_args()
@@ -708,6 +748,18 @@ def main() -> int:
             return 1
         untyped_params.write_baseline(counts)
         print(f"Wrote {untyped_params.BASELINE_PATH.name}: {sum(counts.values())} in {len(counts)} file(s).")
+        return 0
+    if args.update_loose_table_baseline:
+        counts = loose_tables.count_by_file(scan_loose_tables())
+        old = loose_tables.load_baseline()
+        raised = {f: (n, old.get(f, 0)) for f, n in counts.items() if old and n > old.get(f, 0)}
+        if raised:
+            for f, (n, allowed) in sorted(raised.items()):
+                print(f"{f}: {n} bare `table` annotation(s), allowed {allowed}", file=sys.stderr)
+            print("The allowance only goes down: replace bare `table` with a `---@class`, inline record, or `table<K, V>`.", file=sys.stderr)
+            return 1
+        loose_tables.write_baseline(counts)
+        print(f"Wrote {loose_tables.BASELINE_PATH.name}: {sum(counts.values())} in {len(counts)} file(s).")
         return 0
     luals_dir = args.luals_dir or default_luals_dir()
     if args.install_only:
@@ -793,7 +845,13 @@ def main() -> int:
     for d in untyped_diags:
         print(f"{d.file}:{d.line}:{d.col}: [ERROR] ({d.code}) {d.message}")
     print(f"found {len(untyped_diags)} issue(s) over the allowance (tools/ci/untyped_params.json).")
-    suppression_diags = require_diags + suppression_diags + untyped_diags
+
+    print("\n=== loose tables ===")
+    loose_table_diags = check_loose_tables(target_set)
+    for d in loose_table_diags:
+        print(f"{d.file}:{d.line}:{d.col}: [ERROR] ({d.code}) {d.message}")
+    print(f"found {len(loose_table_diags)} issue(s) over the allowance (tools/ci/loose_tables.json).")
+    suppression_diags = require_diags + suppression_diags + untyped_diags + loose_table_diags
 
     all_diags = sorted(luacheck_diags + luals_diags + suppression_diags,
                        key=lambda d: (d.file, d.line, d.col, d.tool))

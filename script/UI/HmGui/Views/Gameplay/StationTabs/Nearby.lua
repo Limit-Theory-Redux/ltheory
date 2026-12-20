@@ -44,11 +44,23 @@ local spreadsCache = {
     rows = nil,
 }
 
----@param galaxy table|nil
+---@class MarketIntelNearbyRecord
+---@field key? string
+---@field label? string
+---@field systemId? integer
+---@field systemName? string
+---@field jumps? integer
+---@field at? number
+---@field age? number
+---@field quotes? table<integer, { bid?: number, ask?: number, last?: number, [string]: unknown }>
+---@field quoteCount? integer
+---@field [string] unknown
+
+---@param galaxy Galaxy|nil
 ---@param systemId integer
 ---@param now number
 ---@param range integer
----@return table[]
+---@return MarketIntelNearbyRecord[]
 local function getCachedNearby(galaxy, systemId, now, range)
     local version = MarketIntel.version
     if nearbyCache.rows
@@ -76,15 +88,15 @@ local function getCachedNearby(galaxy, systemId, now, range)
     return rows
 end
 
----@param galaxy table|nil
+---@param galaxy Galaxy|nil
 ---@param systemId integer
 ---@param now number
 ---@param range integer
----@param nearbyRows table[]
+---@param nearbyRows MarketIntelNearbyRecord[]
 ---@param mode string
 ---@param wallet number
 ---@param cargoCap number|nil
----@return table[]
+---@return MarketIntelSpreadRow[]
 local function getCachedSpreads(galaxy, systemId, now, range, nearbyRows, mode, wallet, cargoCap)
     local version = MarketIntel.version
     if spreadsCache.rows
@@ -117,7 +129,7 @@ local function getCachedSpreads(galaxy, systemId, now, range, nearbyRows, mode, 
     return rows
 end
 
----@param rec table
+---@param rec MarketIntelNearbyRecord
 ---@param now number
 ---@return number
 local function recordAge(rec, now)
@@ -125,15 +137,15 @@ local function recordAge(rec, now)
     return rec.age or 0
 end
 
----@param rec table
+---@param rec MarketIntelNearbyRecord
 ---@return string
 local function sortKeyStation(rec) return (rec.label or ""):lower() end
 
----@param rec table
+---@param rec MarketIntelNearbyRecord
 ---@return integer
 local function sortKeyDist(rec) return rec.jumps or 0 end
 
----@param rec table
+---@param rec MarketIntelNearbyRecord
 ---@return integer
 local function sortKeyGoods(rec) return rec.quoteCount or 0 end
 ------------------------------------------------------------------------------

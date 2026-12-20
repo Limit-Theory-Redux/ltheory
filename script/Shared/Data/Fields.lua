@@ -150,7 +150,7 @@ function Fields:optTbl(key)
 end
 
 --- Ids must not repeat across a file: `seen` collects them.
----@param seen table
+---@param seen table<integer, string>
 ---@param id integer
 ---@param what string|nil what the id is, for the message (default "id")
 function Fields:unique(seen, id, what)

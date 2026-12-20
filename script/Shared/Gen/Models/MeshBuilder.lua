@@ -835,8 +835,8 @@ end
 --- Create a `Materials.Metal` instance with optional hull paint markings and
 --- texture set selection (`"01"`, `"02_gray"`, `"02_green"`, `"02_tan"`, `"03"`).
 --- Note: `paintScale` is clamped >= 0.5 so `metal.glsl` never divides by zero.
----@param paintColor table|nil { r, g, b, weight? }
----@param paintAttrib table|nil { gloss?, scale?, shape?, phase? }
+---@param paintColor number[]|nil { r, g, b, weight? }
+---@param paintAttrib number[]|nil { gloss?, scale?, shape?, phase? }
 ---@param texSet string|nil
 ---@param shipReflectance number|nil ship lighting multiplier (nil uses ordinary scene metal)
 ---@param materialType MaterialType|nil
@@ -873,7 +873,7 @@ end
 --- instance (defaults to heavy dark layered `"03"` plating) for engine shrouds,
 --- structural trusses, gun barrels, vents, and hull greebles.
 ---@param texSet string|nil
----@param tintColor table|nil { r, g, b, weight? }
+---@param tintColor number[]|nil { r, g, b, weight? }
 ---@return MaterialInstance
 function MeshBuilder.trimMaterial(texSet, tintColor)
     local paint = tintColor or { 0.18, 0.21, 0.26, 0.35 }
@@ -883,7 +883,7 @@ end
 --- Darker drive and equipment metal, without painted markings.
 ---@param texSet string|nil
 ---@param materialType MaterialType|nil
----@param dims table|nil the hull's { length, beam }, for a hull's own fittings: heat stains toward its stern
+---@param dims { length: number, beam: number, height?: number }|nil the hull's { length, beam }, for a hull's own fittings: heat stains toward its stern
 ---@return MaterialInstance
 function MeshBuilder.shipTrim(texSet, materialType, dims)
     -- A finish family of -1 marks the first two as the hull's half-beam and half-length (metal.glsl)

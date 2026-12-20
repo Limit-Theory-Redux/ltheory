@@ -7,7 +7,7 @@ local PlanetMaterials = {}
 --- A planet and its atmosphere.
 ---@param matPlanet MaterialInstance a `PlanetSurface` instance
 ---@param matAtmo MaterialInstance|nil a `PlanetAtmosphere` instance
----@param gen table `color1..4`, `oceanLevel`, `atmoScale` (the planet's gen options)
+---@param gen table<string, unknown> `color1..4`, `oceanLevel`, `atmoScale` (the planet's gen options)
 --- The radii come from the draw's scale (`drawScale`), so they follow the body
 --- when it is rescaled after creation (Benchmark scales its planet to Earth size).
 ---   and, from its type (SolarSystemVisualizer), any of `cloudCover`,
@@ -36,7 +36,7 @@ end
 
 --- A moon.
 ---@param matMoon MaterialInstance a `MoonSurface` instance
----@param gen table `highlandColor`, `mariaColor` (the moon's gen options)
+---@param gen { highlandColor: Vec3f|Color, mariaColor: Vec3f|Color } `highlandColor`, `mariaColor` (the moon's gen options)
 function PlanetMaterials.moon(matMoon, gen)
     local p = matMoon:params()
     p.highlandColor = gen.highlandColor

@@ -333,7 +333,7 @@ end
 
 --- Strip non-digits from a numeric TextView immediately and play ui_error if
 --- any invalid character (e.g. a letter) was typed.
----@param view table a TextView
+---@param view UIComponentTextView a TextView
 ---@return integer|nil
 function TextView.number(view)
     local ok, typed = pcall(function() return require("ffi").string(view.state.textData():text()) end)

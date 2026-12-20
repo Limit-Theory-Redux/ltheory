@@ -54,7 +54,7 @@ local PointLightSystem = Class("PointLightSystem", function() end)
 ---@param entity Entity
 ---@param component PointLightComponent
 ---@param position Position|nil
----@param source table|nil
+---@param source { enabled?: boolean, radius?: number, intensity?: number, color?: Color }|nil
 ---@param sourceIndex integer
 ---@param sourceCount integer
 local function appendLight(lights, entity, component, position, source, sourceIndex, sourceCount)

@@ -8,7 +8,7 @@ local Constructs = require("Modules.Constructs.Components")
 --- places and rotates it relative to its parent station every frame.
 ---@param station Entity
 ---@param meshes MeshWithMaterial[]
----@param part table { pivot: Vec3f, axis: Vec3f, sign?: number, phase?: number, rate: number }
+---@param part { pivot: Vec3f, axis: Vec3f, sign?: number, phase?: number, rate?: number }
 ---@return Entity
 return function(station, meshes, part)
     local entity = Entity.Create(

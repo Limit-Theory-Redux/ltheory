@@ -211,7 +211,7 @@ end
 
 --- Analysed: its stability, the risk of going through, and the far side.
 ---@param anom UnstableAnomaly
----@param game table
+---@param game Meridian
 ---@return string[]
 function UnstableAnomalies:analyse(anom, game)
     anom.analysed = true
@@ -259,7 +259,7 @@ end
 
 --- Populate 1 (or 2 in Contested/Lawless) Unstable Anomaly in the current system,
 --- preferring a shortcut linking opposite security tiers across the galaxy.
----@param game table
+---@param game Meridian
 function UnstableAnomalies:enterSystem(game)
     self:clear()
     if not game or not game:isTravelGame() or not game.galaxy then return end

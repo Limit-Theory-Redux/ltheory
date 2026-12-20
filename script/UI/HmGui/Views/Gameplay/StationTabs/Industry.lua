@@ -262,7 +262,7 @@ function StationTabs.industry(station, W, H)
                 local hasBatch = prev and prev.batches > 0
                 local fee = prev and prev.tax or 0
                 local profit = nil
-                if hasBatch then
+                if prev and hasBatch then
                     local oreUsed = prev.oreUsed or (prev.batches * (row.orePerBatch or 1))
                     local inVal = recipeValue({ { item = row.item, count = oreUsed } }, station)
                     local outVal = recipeValue(outs, station)

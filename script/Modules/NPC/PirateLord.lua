@@ -28,7 +28,7 @@ local PirateLord = {
     seized = {},
     ---@type string|nil a hideout to storm, once the player is in space in its system
     pendingStorm = nil,
-    ---@type {key: string, systemId: integer, clan: string, label: string, records: table[]}|nil
+    ---@type {key: string, systemId: integer, clan: string, label: string, records: NpcRecord[]}|nil
     storm = nil,
     plunderTimer = 0,
     plunderTotal = 0,
@@ -37,14 +37,14 @@ local PirateLord = {
 }
 
 --- A spawned ship's label, past its realm's or clan's default.
----@param record table
+---@param record NpcRecord
 ---@param text string
 local function relabel(record, text)
     record.label = text
     if record.labelEntry then record.labelEntry.label = text end
 end
 
----@return table
+---@return table<string, unknown>
 local function cfg()
     return Config.game.pirateLord
 end
@@ -58,7 +58,7 @@ function PirateLord:reset()
     self.hunterTimer = nil
 end
 
----@return table
+---@return PlayerFaction
 local function playerFaction()
     return require("Modules.NPC.PlayerFaction")
 end
@@ -203,7 +203,7 @@ end
 
 --- An NPC down: an assault's defender.
 ---@param game Meridian
----@param record table
+---@param record NpcRecord
 function PirateLord:onNpcKilled(game, record)
     local s = self.storm
     if not s or record.stormKey ~= s.key then return end

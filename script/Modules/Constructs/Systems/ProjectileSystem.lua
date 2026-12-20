@@ -26,7 +26,7 @@ local EPSILON = 0.000001
 ---@param endPosition Position|Vec3f
 ---@param center Position|Vec3f
 ---@param radius number
----@return table|nil
+---@return { t: number, position: Position }|nil
 function ProjectileSystem:segmentSphereHit(startPosition, endPosition, center, radius)
     assert(startPosition and endPosition and center and radius >= 0)
 
@@ -173,7 +173,7 @@ end
 ---Gathers the live Targetable contacts shots can hit this frame: each one's position,
 ---velocity, radius and health, read once a frame after the physics step, and hands them
 ---to the Rust `ShotField`.
----@return table[] contacts
+---@return { entity: Entity, position: Position, radius: number, health: HealthComponent|nil }[] contacts
 function ProjectileSystem:refreshContacts()
     local constructComps = getConstructComponents()
     local field = self:field()
@@ -449,7 +449,7 @@ end
 ---Spawn a transient impact light at the hit position. Effect data comes
 ---from the weapon's effect.visual.impact (hull vs shield variants).
 ---@param state WeaponBattery
----@param visual table Projectile/beam effect definition (visual.impact)
+---@param visual { impact?: { shield?: { color?: Color, intensity?: number, radius?: number, duration?: number }, hull?: { color?: Color, intensity?: number, radius?: number, duration?: number } } }|nil Projectile/beam effect definition (visual.impact)
 ---@param position Position|Vec3f Hit position
 ---@param shieldUp boolean|nil True when the target's shield absorbed the hit
 ---@param target Entity|nil what was hit (its shield ripples when `shieldUp`)

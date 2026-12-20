@@ -13,16 +13,39 @@ local PhysicsComponents = require("Modules.Physics.Components")
 --- room is made or the canister drifts off: they last `lifetime` seconds.
 ---
 --- Canisters belong to their system's scene: a jump clears them.
+---@class LootEntry
+---@field id integer
+---@field units integer
+
+---@class LootCanister
+---@field entity Entity
+---@field body RigidBody
+---@field contents LootEntry[]
+---@field age number
+---@field hot? boolean
+---@field pickupDelay? number
+---@field inWorld? boolean
+---@field label? { entity: Entity, label: string, color: number[] }
+---@field empty? boolean
+---@field full? number
+---@field warnedAt? number
+
+---@class LootEvent
+---@field text string
+---@field color number[]
+---@field taken? LootEntry[]
+---@field hot? boolean
+---@field warning? boolean
+
 ---@class LootSystem
 local LootSystem = {
-    ---@type table[] { entity, body, contents = { {id, units} }, age, warnedAt }
+    ---@type LootCanister[]
     canisters = {},
     ---@type Physics|nil
     world = nil,
     count = 0,
 }
 
----@return table Config.game.loot
 local function cfg()
     return Config.game.loot
 end
@@ -40,7 +63,7 @@ end
 
 --- Make the entity for a canister. Replaced by the tools that run this
 --- without the engine.
----@param position table {x, y, z}
+---@param position Position|{ x: number, y: number, z: number }
 ---@param seed GameSeed
 ---@return Entity entity, RigidBody body
 function LootSystem.createEntity(position, seed)
@@ -63,7 +86,7 @@ function LootSystem.createEntity(position, seed)
 end
 
 --- Take a canister's entity out of the scene. Replaced by the tools.
----@param canister table
+---@param canister LootCanister
 function LootSystem.destroyEntity(canister)
     if LootSystem.world and canister.inWorld then
         LootSystem.world:removeRigidBody(canister.body)
@@ -74,7 +97,7 @@ function LootSystem.destroyEntity(canister)
 end
 
 --- What a list of goods says: "Hull Scrap x12, Ember Repeater".
----@param contents table[] { {id, units} }
+---@param contents LootEntry[]
 ---@return string
 function LootSystem.describe(contents)
     local parts = {}
@@ -91,7 +114,7 @@ end
 --- The world canisters' bodies go into, and the game whose labelled things
 --- they are listed with (`game.labeledEntities`, which a scene replaces).
 ---@param world Physics|nil
----@param game table|nil
+---@param game Meridian|nil
 function LootSystem:attach(world, game)
     self.world = world
     LootSystem.world = world
@@ -103,11 +126,11 @@ local function labels(self)
 end
 
 --- Drop a canister of `contents` at `position`. Nothing to drop, no canister.
----@param position table {x, y, z}
----@param contents table[] { {id, units} }
+---@param position Position|{ x: number, y: number, z: number }
+---@param contents LootEntry[]
 ---@param hot boolean|nil stolen goods: hot once in the hold (StolenGoods)
 ---@param pickupDelay number|nil seconds before the player's tractor beam pulls this canister in
----@return table|nil canister
+---@return LootCanister|nil canister
 function LootSystem:drop(position, contents, hot, pickupDelay)
     local any = false
     for _, entry in ipairs(contents) do
@@ -156,10 +179,10 @@ end
 --- Each frame: canisters age, the ones near the ship are drawn in, and the
 --- ones that reach it are emptied into the hold.
 ---@param dt number
----@param shipPos table|nil the player's ship's position (nil: docked, jumping, dead)
+---@param shipPos Position|{ x: number, y: number, z: number }|nil the player's ship's position (nil: docked, jumping, dead)
 ---@param hold StockComponent|nil where collected goods go
 ---@param now number game time (for the hold-full warning)
----@return table[] events { text, color }
+---@return LootEvent[] events
 function LootSystem:update(dt, shipPos, hold, now)
     local c = cfg()
     local events = {}
@@ -193,10 +216,10 @@ function LootSystem:update(dt, shipPos, hold, now)
 end
 
 --- Put what fits of a canister into the hold.
----@param canister table
+---@param canister LootCanister
 ---@param hold StockComponent
 ---@param now number
----@param events table[]
+---@param events LootEvent[]
 function LootSystem:collect(canister, hold, now, events)
     local taken, left = {}, {}
     for _, entry in ipairs(canister.contents) do

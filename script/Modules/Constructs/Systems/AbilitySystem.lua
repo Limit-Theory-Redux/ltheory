@@ -46,7 +46,7 @@ end
 ------------------------------------------------------------------------------
 
 --- Each handler: fire the thing, and say whether it fired.
----@type table<string, fun(ship: Entity, fitting: FittingDefinition, game: table): boolean, string|nil>
+---@type table<string, fun(ship: Entity, fitting: FittingDefinition, game: Meridian): boolean, string|nil>
 local HANDLERS = {}
 
 --- Shield booster: puts a share of the shield's maximum straight back.
@@ -142,7 +142,7 @@ end
 --- fast orbiters.
 ---@param _ship Entity
 ---@param fitting FittingDefinition
----@param game table
+---@param game Meridian
 ---@return boolean, string|nil
 HANDLERS.gravTether = function(_ship, fitting, game)
     local target = game and game.target
@@ -161,7 +161,7 @@ end
 --- Aether Sightline: boosts turret tracking and optimal range for a burst window.
 ---@param ship Entity
 ---@param fitting FittingDefinition
----@param game table
+---@param game Meridian
 ---@return boolean, string|nil
 HANDLERS.fireControl = function(ship, fitting, game)
     local flight = ship:get(ConstructComponents.ShipFlightControl)
@@ -177,7 +177,7 @@ end
 --- Fury Conduit: surges weapon damage for a decisive burst window.
 ---@param ship Entity
 ---@param fitting FittingDefinition
----@param game table
+---@param game Meridian
 ---@return boolean, string|nil
 HANDLERS.weaponOverclock = function(ship, fitting, game)
     local flight = ship:get(ConstructComponents.ShipFlightControl)
@@ -193,7 +193,7 @@ end
 --- incoming shield and hull damage (ideal for bracing against telegraphed heavy salvos).
 ---@param ship Entity
 ---@param fitting FittingDefinition
----@param game table
+---@param game Meridian
 ---@return boolean, string|nil
 HANDLERS.damageBarrier = function(ship, fitting, game)
     local flight = ship:get(ConstructComponents.ShipFlightControl)
@@ -209,7 +209,7 @@ end
 --- within 25 km (2.5 GU) so heavy turrets can track fast orbiters.
 ---@param ship Entity
 ---@param fitting FittingDefinition
----@param game table
+---@param game Meridian
 ---@return boolean, string|nil
 HANDLERS.gravField = function(ship, fitting, game)
     local PhysicsComponents = require("Modules.Physics.Components")
@@ -246,7 +246,7 @@ end
 --- nearby allied ships when present).
 ---@param ship Entity
 ---@param fitting FittingDefinition
----@param game table
+---@param game Meridian
 ---@return boolean, string|nil
 HANDLERS.repairDrone = function(ship, fitting, game)
     local health = ship:get(CoreComponents.Health)
@@ -279,7 +279,7 @@ end
 --- (3.0 GU) for 10s, blocking escape and cutting thrust.
 ---@param ship Entity
 ---@param fitting FittingDefinition
----@param game table
+---@param game Meridian
 ---@return boolean, string|nil
 HANDLERS.interdictPulse = function(ship, fitting, game)
     local PhysicsComponents = require("Modules.Physics.Components")
@@ -315,7 +315,7 @@ end
 --- Cloaking Field Array (A · S): boosts cloak capacitor and engages stealth.
 ---@param _ship Entity
 ---@param fitting FittingDefinition
----@param game table
+---@param game Meridian
 ---@return boolean, string|nil
 HANDLERS.cloakField = function(_ship, fitting, game)
     if not game.cloak or not game.setCloak then return false, "no cloak system on this ship" end
@@ -332,7 +332,7 @@ end
 --- compared to a station refinery.
 ---@param _ship Entity
 ---@param fitting FittingDefinition
----@param game table
+---@param game Meridian
 ---@return boolean, string|nil
 HANDLERS.onboardRefine = function(_ship, fitting, game)
     local PlayerCargo = require("Modules.Economy.Managers.PlayerCargo")
@@ -386,7 +386,7 @@ end
 --- Fire an ability, if one is fitted for it and it is not cooling down.
 ---@param ship Entity
 ---@param abilityKey string
----@param game table the game state (for messages and for what it knows)
+---@param game Meridian the game state (for messages and for what it knows)
 ---@return boolean fired, string|nil reason
 function AbilitySystem:trigger(ship, abilityKey, game)
     if not ship or not ship:isValid() then return false, "no ship" end
@@ -447,7 +447,7 @@ end
 --- What a module is doing now, for the HUD: `{ fitting, slot, ready,
 --- cooldown, remaining, active }`, in slot order.
 ---@param ship Entity
----@return table[]
+---@return { fitting: FittingDefinition, slot: integer, key: string, cooldown: number, remaining: number, active: number, ready: boolean }[]
 function AbilitySystem:status(ship)
     local rows = {}
     local loadout = ship and ship:isValid() and ship:get(ConstructComponents.Loadout)

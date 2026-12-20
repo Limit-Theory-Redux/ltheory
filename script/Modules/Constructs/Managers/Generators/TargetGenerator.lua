@@ -35,7 +35,7 @@ local TargetGenerator = Class("TargetGenerator", function() end)
 ---Create a targetable generated ship and return its owned runtime handles.
 ---@param seed GameSeed
 ---@param config TargetGenConfig|nil
----@return table {entity, body, health, shipData, radius, targetPointSeed}
+---@return { entity: Entity, body: RigidBody, health: HealthComponent|nil, shipData: ShipDataComponent, radius: number, targetPointSeed: GameSeed }
 function TargetGenerator:create(seed, config)
     assert(seed ~= nil, "target generation requires a seed")
     config = config or {}

@@ -86,14 +86,23 @@ end
 -- on docking or jumping.
 ------------------------------------------------------------------------------
 
----@return table[] { entity, kind = "ship"|"rock", name, faction, rock }
+---@class TargetListEntry
+---@field entity Entity
+---@field kind "ship"|"rock"|"salvage"
+---@field name? string
+---@field faction? string
+---@field rock? MineableRockInfo
+---@field hulk? table<string, unknown>
+---@field attack? boolean
+
+---@return TargetListEntry[]
 function Meridian:targetList()
     self.targets = self.targets or {}
     return self.targets
 end
 
 ---@param entity Entity|nil
----@return table|nil entry, integer|nil index
+---@return TargetListEntry|nil entry, integer|nil index
 function Meridian:findTarget(entity)
     if not entity then return nil end
     for i, t in ipairs(self:targetList()) do
@@ -104,8 +113,8 @@ end
 
 --- Add a target (or refresh it). With the list full, the oldest that is not
 --- active makes room. Returns the entry.
----@param entry table
----@return table|nil
+---@param entry TargetListEntry
+---@return TargetListEntry|nil
 function Meridian:addTarget(entry)
     if not entry.entity or not entry.entity:isValid() then return nil end
     local list = self:targetList()
@@ -148,7 +157,7 @@ function Meridian:maxTargets()
 end
 
 --- Whether a target entry is the active ship target or the mining target.
----@param entry table
+---@param entry TargetListEntry
 ---@return boolean
 function Meridian:isActiveTarget(entry)
     if entry.kind == "rock" then
@@ -158,7 +167,7 @@ function Meridian:isActiveTarget(entry)
 end
 
 --- Make a target the active one of its kind.
----@param entry table
+---@param entry TargetListEntry
 function Meridian:activateTarget(entry)
     if not entry or not entry.entity:isValid() then return end
     if entry.kind == "rock" then
@@ -192,7 +201,7 @@ function Meridian:releaseTarget(entity, quiet)
 end
 
 --- Stop shooting at a target the player chose to attack (it stays a target).
----@param entry table
+---@param entry TargetListEntry
 function Meridian:holdFire(entry)
     entry.attack = false
     if SystemOverview.same(self.target, entry.entity) then self.attacking = false end
@@ -489,7 +498,7 @@ end
 --- What the HUD says about the target: its name, how far, and how much
 --- shield and hull it has left.
 ---@return string|nil text
----@return table|nil color
+---@return number[]|nil color
 function Meridian:targetReadout()
     local target, ship = self.target, self.playerShip
     if not target or not target:isValid() or not ship then return nil end

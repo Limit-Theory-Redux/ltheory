@@ -17,6 +17,21 @@ local CursorManager           = require("Input.CursorManager")
 local GeneralActions           = require("Input.ActionBindings.GeneralActions")
 local ShipFraming             = require("Modules.Cameras.ShipFraming")
 
+---@class OrbitDistances
+---@field distance number
+---@field minDistance number
+---@field maxDistance number
+---@field zoomSpeed? number
+---@field zoomRatio? number
+
+---@class PlayerControllerConfig
+---@field cycleModes? integer[]
+---@field chase? { posRel?: Vec3f, lookAtRel?: Vec3f }
+---@field firstPerson? table<string, unknown>
+---@field orbit? table<string, unknown>
+---@field free? table<string, unknown>
+---@field rts? table<string, unknown>
+
 ---@class PlayerController
 ---@field public ship Entity
 ---@field public mode integer
@@ -31,13 +46,13 @@ local ShipFraming             = require("Modules.Cameras.ShipFraming")
 ---@field public dead boolean|nil
 ---@field public facing (fun(): Vec3f|nil)|nil the heading a lance holds the ship to (setFacing)
 ---@field public cycleModes integer[]
----@field public shipOrbitDistances table
+---@field public shipOrbitDistances OrbitDistances
 ---@field public orbitTarget Entity|nil
----@overload fun(shipEntity: Entity, config?: table): PlayerController
+---@overload fun(shipEntity: Entity, config?: PlayerControllerConfig): PlayerController
 local PlayerController = Class("PlayerController", function(self, shipEntity, config)
     ---@cast self PlayerController
     ---@cast shipEntity Entity
-    ---@cast config table|nil
+    ---@cast config PlayerControllerConfig|nil
     config = config or {}
     self.ship = shipEntity
     self.mode = Enums.CameraMode.Chase
@@ -62,7 +77,7 @@ local PlayerController = Class("PlayerController", function(self, shipEntity, co
 end)
 
 --- Create all camera entities and controllers
----@param config table
+---@param config PlayerControllerConfig
 function PlayerController:_createCameras(config)
     local cc = config.chase or {}
     local fp = config.firstPerson or {}
@@ -394,7 +409,7 @@ end
 --- planet or station, say), with a zoom range that suits it. nil points it
 --- back at the ship with the ship's zoom range.
 ---@param entity Entity|nil
----@param distances table|nil { distance, minDistance, maxDistance, zoomSpeed?, zoomRatio? }; nil keeps the current ones
+---@param distances OrbitDistances|nil nil keeps the current ones
 function PlayerController:setOrbitTarget(entity, distances)
     self.orbitTarget = entity
     local orbit = self.orbitCamera
@@ -410,7 +425,7 @@ end
 --- The orbit camera's zoom range on the player's ship: the configured one,
 --- grown for a hull too big for it (it frames a fighter; a capital is many
 --- times that).
----@return table distances -- as OrbitCameraController:setDistances takes them
+---@return OrbitDistances distances -- as OrbitCameraController:setDistances takes them
 function PlayerController:shipOrbitRange()
     local base = self.shipOrbitDistances
     local r = ShipFraming.radius(self.ship)
@@ -419,7 +434,7 @@ function PlayerController:shipOrbitRange()
     range.minDistance = math.max(base.minDistance, r * ShipFraming.CLEARANCE)
     range.distance = math.max(base.distance, r * 3.0)
     range.maxDistance = math.max(base.maxDistance, r * 60.0)
-    return range
+    return range --[[@as OrbitDistances]]
 end
 
 --- Turn the orbit camera to these angles around its target.

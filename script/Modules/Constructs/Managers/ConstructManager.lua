@@ -11,15 +11,31 @@ local ConstructionScope = require("Modules.Constructs.Managers.ConstructionScope
 local ShipGenerator = require("Modules.Constructs.Managers.Generators.ShipGenerator")
 local TargetGenerator = require("Modules.Constructs.Managers.Generators.TargetGenerator")
 
+---@class ConstructHandle
+---@field root Entity
+---@field bodyComponent RigidBodyComponent|nil
+---@field rigidBody RigidBody
+---@field shipData ShipDataComponent
+---@field generatedMesh Mesh
+---@field structuralSockets ShipMountSocket[]
+---@field shipType ShipType
+---@field seed GameSeed
+---@field scope ConstructionScope
+---@field health? HealthComponent
+---@field radius? number
+---@field targetPointSeed? GameSeed
+---@field targetable? TargetableComponent
+---@field destroy? fun(self: ConstructHandle)
+
 ---@class ConstructManager
 ---@field registry Registry
----@field physicsWorld table|nil
----@field handles table[]
----@overload fun(registry?: Registry, physicsWorld?: table): ConstructManager
+---@field physicsWorld Physics|nil
+---@field handles ConstructHandle[]
+---@overload fun(registry?: Registry, physicsWorld?: Physics): ConstructManager
 local ConstructManager = Class("ConstructManager", function(self, registry, physicsWorld)
     ---@cast self ConstructManager
     ---@cast registry Registry|nil
-    ---@cast physicsWorld table|nil
+    ---@cast physicsWorld Physics|nil
     self.registry = registry or Registry
     self.physicsWorld = physicsWorld
     self.handles = {}
@@ -31,8 +47,8 @@ local function isKnownShipType(shipType)
         or shipType == Enums.ShipType.Basic
 end
 
----@param args table {seed, shipType, config, stats}
----@return table ConstructHandle
+---@param args { seed: GameSeed, shipType: ShipType, config?: ShipGenConfig, stats?: ShipStats }
+---@return ConstructHandle
 function ConstructManager:createShip(args)
     assert(type(args) == "table", "ship construction requires an argument table")
     assert(args.seed ~= nil, "ship construction requires a seed")
@@ -72,7 +88,7 @@ end
 ---@field seed GameSeed
 
 ---@param args ConstructTargetArgs
----@return table ConstructHandle
+---@return ConstructHandle
 function ConstructManager:createTarget(args)
     assert(type(args) == "table", "target construction requires an argument table")
     assert(args.seed ~= nil, "target construction requires a seed")

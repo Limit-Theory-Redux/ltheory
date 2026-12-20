@@ -27,8 +27,16 @@ local Factions = {
     Pirate = "pirate",
 }
 
+---@class FactionKindConfig
+---@field hostile? string[]
+---@field hostileTo? string[]
+---@field name? string
+---@field color? number[]
+---@field label? string
+---@field dockable? boolean
+
 ---@param kind string
----@return table config Config.game.factions[kind] (empty when unknown)
+---@return FactionKindConfig config Config.game.factions[kind] (empty when unknown)
 local function config(kind)
     return Config.game.factions[kind] or {}
 end

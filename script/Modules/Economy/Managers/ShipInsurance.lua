@@ -2,7 +2,17 @@ local Hulls = require("Shared.Registries.Hulls")
 local Items = require("Shared.Registries.Items")
 local PlayerWallet = require("Modules.Economy.Managers.PlayerWallet")
 
----@alias ShipInsuranceSave table<string, { tier: string, hullId: integer|nil, cost: number }>
+---@class ShipInsurancePolicy
+---@field tier string
+---@field hullId integer|nil
+---@field cost number
+
+---@class ShipInsuranceTier
+---@field id string
+---@field name string
+---@field costRate number
+
+---@alias ShipInsuranceSave table<string, ShipInsurancePolicy>
 
 --- Hull cover for the player's fleet, bought at a station's Fitting tab
 --- for the ship being flown. If an insured ship is destroyed, its hull is
@@ -27,7 +37,7 @@ function ShipInsurance:reset()
 end
 
 --- Base market value of a ship's hull (credits).
----@param ship table|nil
+---@param ship PlayerShip|nil
 ---@return number
 function ShipInsurance.hullValueOf(ship)
     if not ship or not ship.hullId then return 8000 end
@@ -39,16 +49,16 @@ end
 
 --- Active policy on a ship id, or nil.
 ---@param shipId integer|nil
----@return table|nil
+---@return ShipInsurancePolicy|nil
 function ShipInsurance:policyFor(shipId)
     if not shipId then return nil end
-    return self.policies[shipId]
+    return self.policies[shipId] --[[@as ShipInsurancePolicy|nil]]
 end
 
 --- What cover costs for a ship.
----@param ship table|nil
+---@param ship PlayerShip|nil
 ---@param tierId string
----@return number cost, table|nil tier
+---@return number cost, ShipInsuranceTier|nil tier
 function ShipInsurance:quote(ship, tierId)
     local tier = self.TIERS[tierId]
     if not ship or not tier then return 0, nil end
@@ -56,7 +66,7 @@ function ShipInsurance:quote(ship, tierId)
 end
 
 --- Buy cover for a ship.
----@param ship table|nil
+---@param ship PlayerShip|nil
 ---@param tierId string
 ---@return boolean ok, string|nil reason
 function ShipInsurance:buy(ship, tierId)
@@ -74,7 +84,7 @@ end
 
 --- A ship was destroyed: its cover is used up, and the hull to replace it
 --- comes back (nil: it was not covered).
----@param ship table|nil
+---@param ship PlayerShip|nil
 ---@return integer|nil hullId
 function ShipInsurance:claim(ship)
     if not ship or not ship.id then return nil end

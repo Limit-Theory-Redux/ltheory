@@ -55,11 +55,37 @@ local function selectPolicyEntry(policy, mount, cursors)
     return nil
 end
 
+---@class WeaponIdentity
+---@field weaponId? integer
+---@field weaponRef? ProceduralContentRef
+
+---@class LoadoutEntry: WeaponIdentity
+---@field mountId? string
+---@field generatedKey? string
+
+---@class ResolvedLoadoutEntry: LoadoutEntry
+---@field mountId string
+---@field weapon WeaponDefinition
+
+---@class LoadoutPolicy
+---@field mirrorPairs? boolean
+---@field allowAsymmetricOverrides? boolean
+---@field sizeClassAssignments? table<string, LoadoutEntry[]>
+---@field byMountSizeClass? table<string, LoadoutEntry[]>
+---@field fallback? LoadoutEntry
+---@field quotas? table<string, { allowUnpaired?: boolean, generatedKey?: string, minimumPairs?: integer, minimumUnits?: integer }>
+---@field rules? table<string, unknown>[]
+
+---@class LoadoutPlan
+---@field loadoutByMount table<string, ResolvedLoadoutEntry>
+---@field loadout ResolvedLoadoutEntry[]
+---@field rawLoadoutByMount table<string, LoadoutEntry>
+
 ---Expand explicit entries and deterministic policy assignments over discovered mounts.
----@param mounts table[] Ordered mount records from HullMountDiscovery.
----@param explicitLoadout table[]|nil Explicit mount-to-identity entries.
----@param policy table|nil Mirroring, selector, and size policy.
----@return table<string, table>
+---@param mounts DiscoveredHullMount[] Ordered mount records from HullMountDiscovery.
+---@param explicitLoadout LoadoutEntry[]|nil Explicit mount-to-identity entries.
+---@param policy LoadoutPolicy|nil Mirroring, selector, and size policy.
+---@return table<string, LoadoutEntry>
 function LoadoutGenerator:expand(mounts, explicitLoadout, policy)
     assert(type(mounts) == "table", "loadout expansion requires discovered mounts")
 
@@ -188,9 +214,9 @@ function LoadoutGenerator:expand(mounts, explicitLoadout, policy)
 end
 
 ---Validate role/identity quotas against the resolved loadout.
----@param policy table|nil
----@param mounts table[]
----@param loadoutByMount table<string, table>
+---@param policy LoadoutPolicy|nil
+---@param mounts DiscoveredHullMount[]
+---@param loadoutByMount table<string, LoadoutEntry>
 function LoadoutGenerator:validateQuotas(policy, mounts, loadoutByMount)
     for role, quota in pairs((policy and policy.quotas) or {}) do
         local unitsById = {}
@@ -236,12 +262,12 @@ function LoadoutGenerator:validateQuotas(policy, mounts, loadoutByMount)
 end
 
 ---Resolve identities and enforce physical mount capacity.
----@param mounts table[]
----@param explicitLoadout table[]|nil
----@param policy table|nil
----@param resolver fun(entry: table): table, table
----@param options table|nil {requireAll?: boolean}
----@return table result {loadoutByMount, loadout, rawLoadoutByMount}
+---@param mounts DiscoveredHullMount[]
+---@param explicitLoadout LoadoutEntry[]|nil
+---@param policy LoadoutPolicy|nil
+---@param resolver fun(entry: LoadoutEntry): WeaponDefinition, WeaponIdentity
+---@param options { requireAll?: boolean }|nil
+---@return LoadoutPlan result
 function LoadoutGenerator:build(mounts, explicitLoadout, policy, resolver, options)
     assert(type(resolver) == "function", "loadout generation requires an identity resolver")
     options = options or {}

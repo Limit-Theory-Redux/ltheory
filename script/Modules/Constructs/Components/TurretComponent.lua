@@ -11,7 +11,7 @@ local Component = require("Core.ECS.Component")
 ---@field mountRole string|nil a Weapon.MountRole
 ---@field surfaceBand string|nil a Weapon.MountSurfaceBand
 ---@field trackingModuleRef ProceduralContentRef|nil
----@field trackingModuleStats table
+---@field trackingModuleStats table<string, number>
 ---@field burstRemaining integer
 ---@field burstGap number
 ---@field yaw number

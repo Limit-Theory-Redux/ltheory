@@ -144,7 +144,7 @@ local ItemTiers = require("Shared.Definitions.ItemTiers")
 local ItemTooltip = require("UI.HmGui.Components.Hud.ItemTooltip")
 
 --- An item's colour by its tier (color-blind-safe 5-tier palette)
----@param item table|integer|nil ItemDefinition or item id
+---@param item ItemDefinition|integer|nil ItemDefinition or item id
 ---@return Color
 function StationFrame.itemColor(item)
     return ItemTiers.colorOf(item)
@@ -455,9 +455,22 @@ local holdPopup = nil
 --- instead of shifting adjacent controls). Returns whether it was clicked
 --- (or held through).
 --- A label in capitals is shown in sentence case (`sentence`).
+---@class StationButtonOpts
+---@field kind? string
+---@field width? number
+---@field height? number
+---@field size? number
+---@field pad? number
+---@field enabled? boolean
+---@field hold? boolean
+---@field popupHold? boolean
+---@field key? string
+---@field keyHeld? number
+---@field font? string
+
 ---@return boolean
 ---@param label string
----@param opts table|nil { kind, width, height, size, pad, enabled, hold, popupHold }
+---@param opts StationButtonOpts|nil { kind, width, height, size, pad, enabled, hold, popupHold }
 function StationFrame.button(label, opts)
     opts = opts or {}
     local enabled = opts.enabled ~= false
@@ -558,9 +571,13 @@ local button = StationFrame.button
 --- A segmented switch: the options side by side in one hairline frame,
 --- the current one lit. Returns the id clicked (not the current one), if
 --- any. In place of a button that names its state ("MODE: DEPOSIT").
----@param options table[] { id, label }
+---@class StationOptionItem
+---@field id string
+---@field label string
+
+---@param options StationOptionItem[] { id, label }
 ---@param current string
----@param opts table|nil { height, size, pad }
+---@param opts { height?: number, size?: number, pad?: number }|nil { height, size, pad }
 ---@return string|nil
 function StationFrame.segmented(options, current, opts)
     opts = opts or {}
@@ -595,7 +612,7 @@ function StationFrame.segmented(options, current, opts)
 end
 
 --- A row of filter chips; returns the one clicked, if any.
----@param list table[] { id, label }
+---@param list StationOptionItem[] { id, label }
 ---@param current string
 ---@return string|nil
 ---@param width number|nil each button's
@@ -1261,7 +1278,7 @@ end
 --- A row of stat tiles of one width, `perRow` to a row, as many rows as it
 --- takes, so their columns line up. stats: { { label, value, color } }
 ---@param width number design width of the whole grid
----@param stats table[]
+---@param stats { [1]: string, [2]: string, [3]?: Color|nil }[]
 ---@param perRow integer
 function StationFrame.tiles(width, stats, perRow)
     local gapW = 12
@@ -1397,9 +1414,9 @@ end
 --- stepper has the same geometry (STEP_W, STEP_VALUE_W), so two stacked
 --- line up segment for segment.
 ---@param value integer
----@param steps table[] { label, delta } on either side (negatives first)
----@param field table|nil a UIComponent to render in the middle (a text field)
----@return number
+---@param steps { [1]: string, [2]: integer }[] { label, delta } on either side (negatives first)
+---@param field UIComponent|TextEntryField|nil a UIComponent to render in the middle (a text field)
+---@return integer
 function StationFrame.stepper(value, steps, field)
     local result = value
     Gui:beginHorizontalContainer()
@@ -1720,8 +1737,22 @@ function StationFrame.area()
     return math.floor(sw - 2 * PAD), math.floor(sh - HEADER_H - TABS_H - 2 - 36 - 32)
 end
 
+---@class StationDrawArgs
+---@field title? string
+---@field facts? { label: string, value: string, color?: Color|nil }[]
+---@field tabs? { id: string, label: string, divider?: boolean }[]
+---@field active? string
+---@field onTab? fun(id: string)
+---@field actions? { label: string, enabled?: boolean, callback?: fun(), key?: string }[]
+---@field onUndock? fun()
+---@field undockKey? string
+---@field undockHeld? number
+---@field onSetHome? fun()
+---@field isHome? boolean
+---@field body? fun(width: number, height: number)
+
 --- Draw the docked screen.
----@param args table { title, facts = {{label, value, color}}, tabs = {{id, label}},
+---@param args StationDrawArgs { title, facts = {{label, value, color}}, tabs = {{id, label}},
 ---   active, onTab(id), actions = {{label, enabled, callback, key}}, onUndock(), undockKey,
 ---   body = function(width, height) drawing the tab in the main area }
 function StationFrame.draw(args)

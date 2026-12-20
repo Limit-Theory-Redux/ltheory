@@ -393,7 +393,7 @@ end
 
 --- Whether a save's state is this build's layout: its schema, and every
 --- section there.
----@param state table
+---@param state table<string, unknown>
 ---@return boolean ok
 ---@return string|nil problem
 function SaveGame.check(state)
@@ -694,8 +694,17 @@ function SaveGame.read(slot)
     return meta, state --[[@as SaveGameState]], fromBackup
 end
 
+---@class SaveGameMeta
+---@field schema? integer
+---@field name? string
+---@field gameVersion? string
+---@field savedAt? integer
+---@field systemName? string
+---@field credits? number
+---@field [string] unknown
+
 --- Whether a save's metadata matches this build's schema.
----@param meta table|nil
+---@param meta SaveGameMeta|table<string, unknown>|nil
 ---@return boolean
 function SaveGame.isCompatible(meta)
     return meta ~= nil and meta.schema == SaveGame.SCHEMA
@@ -778,7 +787,7 @@ end
 
 --- A save's summary in two lines, for the screens: where it was, then
 --- what the player had and when.
----@param meta table|nil
+---@param meta SaveGameMeta|table<string, unknown>|nil
 ---@return string where
 ---@return string what
 function SaveGame.describeLines(meta)
@@ -798,7 +807,7 @@ function SaveGame.describeLines(meta)
 end
 
 --- A save's summary in one line.
----@param meta table|nil
+---@param meta SaveGameMeta|table<string, unknown>|nil
 ---@return string
 function SaveGame.describe(meta)
     if not meta then return "Empty" end

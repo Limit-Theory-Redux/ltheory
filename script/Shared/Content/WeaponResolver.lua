@@ -11,8 +11,8 @@ local function hasValue(value)
     return value ~= nil
 end
 
----@param identity table
----@return table {weaponId?: integer, weaponRef?: table}
+---@param identity WeaponIdentity
+---@return WeaponIdentity
 function WeaponResolver:normalize(identity)
     assert(type(identity) == "table", "weapon identity must be a table")
     local hasWeaponId = hasValue(identity.weaponId)
@@ -31,8 +31,8 @@ function WeaponResolver:normalize(identity)
     return { weaponRef = identity.weaponRef }
 end
 
----@param identity table
----@return table|nil
+---@param identity WeaponIdentity
+---@return WeaponDefinition|nil
 function WeaponResolver:resolve(identity)
     local normalized = self:normalize(identity)
     return WeaponRegistry:resolveIdentity(

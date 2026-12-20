@@ -6,7 +6,7 @@ local Constructs = require("Modules.Constructs.Components")
 
 ---@param seed GameSeed
 ---@param meshes MeshWithMaterial[]|nil
----@param config table|nil
+---@param config { maxHealth?: number, team?: string, sizeClass?: string, isKinematic?: boolean, position?: Position, scale?: number }|nil
 ---@return Entity
 return function(seed, meshes, config)
     config = config or {}

@@ -4,6 +4,17 @@ local ffi = require('ffi')
 -- has loaded the Legacy namespace, and the menu loads this file for every app.
 local Primitive = require('Shared.Gen.Primitive')
 
+---@class Pulse
+---@field source integer
+---@field type integer
+---@field pos Position
+---@field vel Vec3f
+---@field dir Vec3f
+---@field lifeMax number
+---@field life number
+---@field dist number
+---@field matrix Matrix
+
 local Pulse = CType.Struct('Pulse')
 Pulse:add(CType.Int32, 'source')
 Pulse:add(CType.Int32, 'type')

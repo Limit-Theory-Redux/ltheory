@@ -11,6 +11,16 @@
 ---     hullDamage = number (what got through), killed = boolean,
 ---     mountId = string|nil (the mount that fired), weapon = string|nil
 ---     (its weapon's name) }
+---@class CombatLogEvent
+---@field attacker Entity|nil
+---@field attackerTeam string|nil
+---@field target Entity
+---@field damage number
+---@field hullDamage number
+---@field killed boolean
+---@field mountId string|nil
+---@field weapon string|nil
+
 ---@class CombatLog
 local CombatLog = {
     hitListeners = {},
@@ -19,12 +29,12 @@ local CombatLog = {
     lastAttacker = setmetatable({}, { __mode = "k" }),
 }
 
----@param fn fun(event: table)
+---@param fn fun(event: CombatLogEvent)
 function CombatLog:onHit(fn)
     table.insert(self.hitListeners, fn)
 end
 
----@param fn fun(event: table)
+---@param fn fun(event: CombatLogEvent)
 function CombatLog:onKill(fn)
     table.insert(self.killListeners, fn)
 end

@@ -99,7 +99,7 @@ end
 
 --- A kind's configuration.
 ---@param kind string
----@return table|nil
+---@return table<string, unknown>|nil
 function PlayerStations.kindOf(kind)
     return Config.game.outposts.kinds[kind]
 end
@@ -143,10 +143,19 @@ end
 -- Deploying
 ------------------------------------------------------------------------------
 
+---@class OutpostAnchor
+---@field id string
+---@field kind? "orbit"|"belt"
+---@field parent? Entity
+---@field parentIndex? integer
+---@field position Position|{ x: number, y: number, z: number }
+---@field label? string
+---@field free? boolean
+
 --- Record a new outpost. The caller has spent the kit and builds the entity.
 ---@param kind string
 ---@param systemId integer
----@param anchor table { id, position, label }
+---@param anchor OutpostAnchor
 ---@param systemName string|nil for its name
 ---@return PlayerStation|nil
 function PlayerStations:deploy(kind, systemId, anchor, systemName)
@@ -189,7 +198,7 @@ end
 ------------------------------------------------------------------------------
 
 ---@param entity Entity
----@return table|nil pos, number radius
+---@return Position|nil pos, number radius
 local function placeOf(entity)
     if not entity or not entity:isValid() then return nil, 0 end
     local PhysicsComponents = require("Modules.Physics.Components")
@@ -201,8 +210,8 @@ local function placeOf(entity)
     return nil, 0
 end
 
----@param a table
----@param b table
+---@param a Position|{ x: number, y: number, z: number }
+---@param b Position|{ x: number, y: number, z: number }
 ---@return number
 local function distance(a, b)
     local dx, dy, dz = a.x - b.x, a.y - b.y, a.z - b.z
@@ -215,8 +224,8 @@ end
 --- station, an outpost or a gate is taken. Each has a stable id (the planet's
 --- or the belt's place and the slot's number): a system is generated the
 --- same every time.
----@param game table Meridian
----@return table[] { id, kind ("orbit"|"belt"), parent (Entity), parentName, position, free }
+---@param game Meridian
+---@return OutpostAnchor[]
 function PlayerStations:anchors(game)
     local cfg = Config.game.outposts
     local sceneCfg = game.cfg or {}
@@ -284,10 +293,10 @@ function PlayerStations:anchors(game)
 end
 
 --- The nearest free slot of one planet or belt to a position.
----@param game table
+---@param game Meridian
 ---@param parent Entity the planet or belt
----@param from table position
----@return table|nil anchor
+---@param from Position|{ x: number, y: number, z: number } position
+---@return OutpostAnchor|nil anchor
 function PlayerStations:nearestFreeAnchor(game, parent, from)
     local best, bestDistance = nil, math.huge
     for _, anchor in ipairs(self:anchors(game)) do

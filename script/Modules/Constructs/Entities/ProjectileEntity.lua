@@ -5,7 +5,7 @@ local Constructs = require("Modules.Constructs.Components")
 
 ---@param seed GameSeed
 ---@param meshes MeshWithMaterial[]|nil
----@param config table
+---@param config { source: Entity, effect: { kind: string, lifetime?: number, scale?: number, visual?: ProjectileVisual }, velocity?: Vec3f, damage?: number, lifetime?: number, scale?: number, guidance?: ProjectileGuidance, targetBody?: RigidBody, targetEntity?: Entity, visual?: ProjectileVisual, position?: Position }
 ---@return Entity
 return function(seed, meshes, config)
     config = config or {}
@@ -29,7 +29,7 @@ return function(seed, meshes, config)
             config.source,
             config.velocity or Vec3f(),
             config.damage or 0,
-            lifetime,
+            lifetime or 0,
             config.guidance,
             config.targetBody,
             config.targetEntity,

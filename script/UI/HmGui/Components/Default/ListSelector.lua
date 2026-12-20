@@ -13,7 +13,7 @@ ListSelector.__index = ListSelector
 ---@field visible boolean
 ---@field lastIndex number|nil
 ---@field selectedIndex number|1
----@field selections table
+---@field selections string[]
 ---@field layoutType GuiLayoutType|GuiLayoutType.Vertical
 ---@field width number
 ---@field height number
@@ -33,7 +33,7 @@ ListSelector.__index = ListSelector
 ---@field visible? boolean|(fun(): boolean)
 ---@field lastIndex? integer
 ---@field selectedIndex? integer the item selected at the start
----@field selections? table|(fun(): table)
+---@field selections? string[]|(fun(): string[])
 ---@field layoutType? GuiLayoutType|(fun(): GuiLayoutType)
 ---@field width? number|(fun(): number)
 ---@field height? number|(fun(): number)

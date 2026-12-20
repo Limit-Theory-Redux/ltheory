@@ -329,7 +329,7 @@ end
 --- Synchronize a spawned asteroid's visual shrink & fracture stage with its live ore yield.
 ---@param beltEntity Entity
 ---@param idx integer|nil
----@param a table asteroid record
+---@param a BeltAsteroidRecord asteroid record
 ---@param entity Entity
 ---@param dt number
 ---@param worldPos Position|nil
@@ -430,7 +430,7 @@ end
 --- Immediate hook called when the player's mining laser extracts ore so
 --- quarter-interval cracking & shattering happen on the exact harvest frame.
 ---@param beltEntity Entity|nil
----@param asteroid table|nil
+---@param asteroid BeltAsteroidRecord|nil
 ---@param entity Entity|nil
 ---@param minerPos Position|nil
 function AsteroidFieldSystem:onAsteroidMined(beltEntity, asteroid, entity, minerPos)
@@ -459,14 +459,14 @@ end
 --- player. The belt's grid (RockIndex) hands over the nearest few; the
 --- real ones and any in the `clear` sphere are passed over.
 ---@param beltEntity Entity
----@param asteroids table
+---@param asteroids BeltAsteroidRecord[]
 ---@param beltPosX number
 ---@param beltPosY number
 ---@param beltPosZ number
 ---@param refX number
 ---@param refY number
 ---@param refZ number
----@param spawned table
+---@param spawned table<integer, Entity>
 ---@param spawnedCount integer how many of the belt's rocks are real
 ---@param spawnRadius number
 ---@param clear { x: number, y: number, z: number, r: number }|nil no rock within `r` of this point (beyond the rock's own size)

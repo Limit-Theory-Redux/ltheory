@@ -49,7 +49,7 @@ function Meridian:traceNpcLoss()
 end
 
 --- Where a ship was last seen, in words, for the bounty board.
----@param record table
+---@param record NpcRecord
 ---@return string
 function Meridian:lastSeenArea(record)
     local p = record.body and record.body:getPos()
@@ -60,7 +60,7 @@ end
 --- A place in the system, in words: nearest which station or gate (and in
 --- an asteroid field, if `lurk`).
 ---@param p { x: number, y: number, z: number }
----@param lurk table|nil the lurk spot among the rocks (`Think.lurkSpot`), if any
+---@param lurk NpcPoint|nil the lurk spot among the rocks (`Think.lurkSpot`), if any
 ---@return string
 function Meridian:areaOf(p, lurk)
     local best, bestD = nil, math.huge
@@ -638,7 +638,7 @@ end
 
 --- What a hailed ship makes of the player: the player's ship (tougher with
 --- each gun) against it and its escorts (armed ones count for more).
----@param record table the NPC
+---@param record NpcRecord the NPC
 ---@return number threat 1 = an even match
 function Meridian:threatTo(record)
     local cfg = Config.game.piracy

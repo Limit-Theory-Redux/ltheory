@@ -1,5 +1,20 @@
 local Component = require("Core.ECS.Component")
 
+---@class BeamSwayBasis
+---@field rightX number
+---@field rightY number
+---@field rightZ number
+---@field upX number
+---@field upY number
+---@field upZ number
+
+---@class BeamVisual
+---@field bodyColor? Color
+---@field beamWidth? number
+---@field lightColor? Color
+---@field lightRadius? number
+---@field lightIntensity? number
+
 ---@class BeamComponent: Component
 ---@field source Entity
 ---@field sourceShip Entity|nil
@@ -13,8 +28,8 @@ local Component = require("Core.ECS.Component")
 ---@field aimAngles Vec3f
 ---@field swayPhase number
 ---@field swayTime number
----@field swayBasis table|nil
----@field visual table|nil
+---@field swayBasis BeamSwayBasis|nil
+---@field visual BeamVisual|nil
 ---@field remainingDuration number
 ---@field nextTick number
 ---@field _rpgResolved boolean|nil its hit roll was made (TurretHitModel)
@@ -22,7 +37,7 @@ local Component = require("Core.ECS.Component")
 ---@field _rpgMult number|nil the rolled hit's damage multiplier
 ---@field hitValidated boolean|nil whether it struck this frame (BeamSystem)
 ---@field hitReason string|nil
----@overload fun(source: Entity, target: Entity, effect: BeamDefinition, damagePerSecond: number, duration: number, targetPoint: Position|Vec3f|nil, visual: table|nil, targetPointLocal: Vec3f|nil, aimAngles: Vec3f|nil, swayPhase: number|nil, swayTime: number|nil, swayBasis: table|nil): BeamComponent
+---@overload fun(source: Entity, target: Entity, effect: BeamDefinition, damagePerSecond: number, duration: number, targetPoint: Position|Vec3f|nil, visual: BeamVisual|nil, targetPointLocal: Vec3f|nil, aimAngles: Vec3f|nil, swayPhase: number|nil, swayTime: number|nil, swayBasis: BeamSwayBasis|nil): BeamComponent
 local BeamComponent = Subclass("BeamComponent", Component, function(self, source, target, effect, damagePerSecond, duration, targetPoint, visual, targetPointLocal, aimAngles, swayPhase, swayTime, swayBasis)
     ---@cast self BeamComponent
     ---@cast source Entity
@@ -31,12 +46,12 @@ local BeamComponent = Subclass("BeamComponent", Component, function(self, source
     ---@cast damagePerSecond number
     ---@cast duration number
     ---@cast targetPoint Position|Vec3f|nil
-    ---@cast visual table|nil
+    ---@cast visual BeamVisual|nil
     ---@cast targetPointLocal Vec3f|nil
     ---@cast aimAngles Vec3f|nil
     ---@cast swayPhase number|nil
     ---@cast swayTime number|nil
-    ---@cast swayBasis table|nil
+    ---@cast swayBasis BeamSwayBasis|nil
     self:setComponentName("Beam")
     self.source = source
     self.sourceShip = nil

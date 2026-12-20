@@ -84,7 +84,7 @@ end
 
 --- Disengage autopilot
 ---@param shipEntity Entity
----@param opts table|nil { preserveWarp = boolean }
+---@param opts { preserveWarp?: boolean }|nil
 function AutoPilotSystem:disengage(shipEntity, opts)
     local ap = shipEntity:get(ConstructComponents.AutoPilot)
     if not ap then return end
@@ -108,7 +108,7 @@ end
 --- safely clear of the target's hull.
 ---@param shipEntity Entity
 ---@param targetEntity Entity|nil
----@param battery table|nil WeaponBattery
+---@param battery WeaponBattery|nil
 ---@return number
 function AutoPilotSystem:optimalOrbitRange(shipEntity, targetEntity, battery)
     local targetRadius = 0
@@ -251,7 +251,7 @@ end
 --- clears the margin. Re-planned every frame, the ship curves round the body
 --- and makes for the target once the line is clear. The target itself (and a
 --- body the target sits right against) does not count: that is where it goes.
----@param ap table the AutoPilot component (keeps the side chosen)
+---@param ap AutoPilotComponent the AutoPilot component (keeps the side chosen)
 ---@param shipPos Position
 ---@param target Position
 ---@param targetEntity Entity|nil
