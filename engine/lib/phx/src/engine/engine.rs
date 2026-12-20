@@ -77,6 +77,10 @@ pub struct Engine {
     /// The platform cursors made from `window.cursor_images`, by id (None
     /// where the platform refused the image).
     custom_cursors: Vec<Option<winit::window::CustomCursor>>,
+    /// Pending `request_inner_size` whose result was asynchronous (`None`);
+    /// reconciled against `inner_size()` on the next frame in case the window
+    /// manager declined or clamped the request.
+    size_request: Option<PhysicalSize<u32>>,
 }
 
 // This thread local variable contains a ref counted instance of the current Lua VM.
@@ -199,6 +203,7 @@ impl Engine {
             present_mode_override,
             present_mode_override_logged: false,
             custom_cursors: Vec::new(),
+            size_request: None,
         }
     }
 
@@ -268,6 +273,18 @@ impl Engine {
                 }
             }
         }
+    }
+
+    /// Adopt an actual physical window size reported by winit (ignoring
+    /// zero-sized minimized windows) and forward it to the renderer.
+    fn adopt_window_size(&mut self, size: PhysicalSize<u32>) {
+        if size.width == 0 || size.height == 0 {
+            return;
+        }
+        self.window
+            .resolution
+            .set_physical_resolution(size.width, size.height);
+        self.renderer.try_resize(size.width, size.height);
     }
 
     // Apply user changes, and then detect changes to the window and update the winit window accordingly.
@@ -359,8 +376,20 @@ impl Engine {
             let height = self.window.resolution.physical_height();
             let physical_size = PhysicalSize::new(width, height);
 
-            // The renderer follows the `Resized` event the request produces.
-            let _ = winit_window.window().request_inner_size(physical_size);
+            match winit_window.window().request_inner_size(physical_size) {
+                Some(actual) => {
+                    self.size_request = None;
+                    self.adopt_window_size(actual);
+                }
+                None => {
+                    self.size_request = Some(physical_size);
+                }
+            }
+        } else if let Some(requested) = self.size_request.take() {
+            let actual = winit_window.window().inner_size();
+            if actual != requested {
+                self.adopt_window_size(actual);
+            }
         }
 
         // === Handle cursor position ===
@@ -419,6 +448,16 @@ impl Engine {
         if self.window.cursor.grab_mode != self.cache.window.cursor.grab_mode {
             if !winit_window.window().has_focus() {
                 winit_window.window().focus_window();
+            }
+            if self.window.cursor.grab_mode != CursorGrabMode::None {
+                let inner_size = winit_window.window().inner_size();
+                let center = PhysicalPosition::new(
+                    inner_size.width as f64 / 2.0,
+                    inner_size.height as f64 / 2.0,
+                );
+                if let Err(err) = winit_window.window().set_cursor_position(center) {
+                    warn!("Could not center cursor before grab: {err}");
+                }
             }
             attempt_grab(winit_window.window(), self.window.cursor.grab_mode);
         }
@@ -571,6 +610,13 @@ impl Engine {
         // === Update cache at the end ===
         self.cache.window = self.window.clone();
         self.winit_window = Some(winit_window);
+    }
+
+    /// Force the next `changed_window` pass to re-apply the cursor's grab mode
+    /// and visibility after regaining focus.
+    pub(crate) fn reapply_cursor(&mut self) {
+        self.cache.window.cursor.grab_mode = CursorGrabMode::None;
+        self.cache.window.cursor.visible = !self.window.cursor.visible;
     }
 }
 

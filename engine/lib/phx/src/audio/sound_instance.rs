@@ -81,7 +81,7 @@ impl SoundInstance {
         if let Some(handle) = &self.handle {
             handle.state() == PlaybackState::Stopped
         } else {
-            false
+            true
         }
     }
 

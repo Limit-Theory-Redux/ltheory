@@ -1,5 +1,9 @@
 local Generator = require('Shared.Generation.Generator')
 
+---@param rng RNG
+---@param res integer
+---@param _starDir Vec3f|Vec3d
+---@return TexCube
 local function generateNebulaLightTransport(rng, res, _starDir)
     Profiler.Begin('Nebula.Generate.LightTransport')
     -- Either cube ends up as the result, so both get a mip chain.

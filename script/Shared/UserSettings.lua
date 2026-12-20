@@ -288,6 +288,8 @@ end
 
 ---Whether a windowed window's size differs from a snapshot's. Only then is the
 ---window size a setting: in fullscreen it follows the screen.
+---@param snapshot SettingsSnapshot
+---@return boolean
 local function windowSizeDiffers(snapshot)
     return not snapshot.values["render.fullscreen"] and not GameState.render.fullscreen
         and (snapshot.resX ~= GameState.render.resX or snapshot.resY ~= GameState.render.resY)

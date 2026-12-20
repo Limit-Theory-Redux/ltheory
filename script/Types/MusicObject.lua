@@ -4,12 +4,15 @@ local SoundManager = require('Shared.Audio.SoundManager')
 ---@field name string
 ---@field path string
 ---@field sound Sound|nil decoded on first play (`load`)
+---@field loadFailed boolean
 ---@field isLooping boolean
 ---@field volume number
 ---@field instance SoundInstance|nil
 local MusicObject = {}
 MusicObject.__index = MusicObject
 
+---@param arg table
+---@return MusicObject|nil
 function MusicObject:create(arg)
     if not arg.name or not arg.path or not arg.volume then
         Log.Warn("Cannot create MusicObject")
@@ -23,17 +26,25 @@ function MusicObject:create(arg)
     -- Decoded when first played, not here: every track decoded at start-up
     -- held the first frame back by seconds
     object.sound = nil
+    object.loadFailed = false
     object.isLooping = arg.isLooping == true
     object.volume = arg.volume
     object.instance = nil
     setmetatable(object, MusicObject)
+    ---@cast object MusicObject
     return object
 end
 
 --- The decoded track, decoding it the first time.
----@return Sound
+---@return Sound|nil
 function MusicObject:load()
-    if not self.sound then self.sound = Sound.Load(self.path, self.isLooping) end
+    if self.sound or self.loadFailed then
+        return self.sound
+    end
+    self.sound = Sound.Load(self.path, self.isLooping)
+    if not self.sound then
+        self.loadFailed = true
+    end
     return self.sound
 end
 
@@ -49,8 +60,12 @@ function MusicObject:play(volume, fadeInMS)
     end
 
     if SoundManager:canSoundPlay(soundGroup) then
+        local sound = self:load()
+        if not sound then
+            return
+        end
         -- Log.Debug("[MusicObject:Play] " .. self.name)
-        self.instance = GameState.audio.manager:play(self:load(), vol, fadeInMS)
+        self.instance = GameState.audio.manager:play(sound, vol, fadeInMS)
         SoundManager:addInstance(self.instance, soundGroup)
     end
 end

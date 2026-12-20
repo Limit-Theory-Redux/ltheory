@@ -14,7 +14,6 @@
 ---in order each frame. The battery never destroys its ship: the ship is a
 ---ConstructManager handle owned by whoever built it.
 local Registry = require("Core.ECS.Registry")
-local PhysicsComponents = require("Modules.Physics.Components")
 local CoreComponents = require("Modules.Core.Components")
 local ConstructComponents = require("Modules.Constructs.Components")
 local ConstructEntities = require("Modules.Constructs.Entities")
@@ -98,17 +97,34 @@ end
 
 ---A shot in flight (WeaponBattery:spawnProjectile), flown by ProjectileSystem and drawn by Pulse.Render.
 ---@class WeaponProjectile
----@field entity Entity
----@field body RigidBody
----@field component ProjectileComponent
+---@field source Entity|nil
+---@field sourceShip Entity|nil
+---@field position Position
+---@field previousPosition Position|nil
+---@field velocity Vec3f
+---@field damage number
+---@field remainingLifetime number
+---@field guidance table|nil
+---@field guidanceFuel number|nil
+---@field targetBody RigidBody|nil
+---@field targetEntity Entity|nil
+---@field visual table
+---@field dissipationDuration number
+---@field lightColorR number|nil
+---@field lightColorG number|nil
+---@field lightColorB number|nil
+---@field lightRadius number
+---@field lightIntensity number
+---@field lightBaseIntensity number|nil its light's intensity when it began to fade
+---@field _rpgResolved boolean|nil its hit roll was made (TurretHitModel)
+---@field _rpgHit boolean|nil
+---@field _rpgMult number|nil the rolled hit's damage multiplier
 ---@field mountId string
 ---@field weaponId integer|nil
 ---@field range number its weapon's range (the hit roll's)
 ---@field shotSerial integer
 ---@field effect Pulse its Pulse instance (the drawn streak)
 ---@field pulseDistance number
----@field lightIntensity number|nil
----@field lightBaseIntensity number|nil its light's intensity when it began to fade
 ---@field pColorR number
 ---@field pColorG number
 ---@field pColorB number
@@ -119,8 +135,14 @@ end
 ---@field slot integer|nil its slot in the shot field (ProjectileSystem:launch)
 ---@field battery WeaponBattery|nil the battery that fired it (ProjectileSystem:launch)
 ---@field dissipating boolean|nil it hit or ran out and is fading
----@field dissipationDuration number|nil
 ---@field dissipationRemaining number|nil
+---@field _shotIndex integer|nil
+---@field getDamage fun(self: WeaponProjectile): number
+---@field getVelocity fun(self: WeaponProjectile): Vec3f
+---@field setVelocity fun(self: WeaponProjectile, velocity: Vec3f)
+---@field getSource fun(self: WeaponProjectile): Entity|nil
+---@field getRemainingLifetime fun(self: WeaponProjectile): number
+---@field setRemainingLifetime fun(self: WeaponProjectile, lifetime: number)
 
 ---A lit beam (WeaponBattery:spawnBeam), run by BeamSystem.
 ---@class WeaponBeam
@@ -628,44 +650,26 @@ function WeaponBattery:spawnProjectile(mount, solution, weapon, shotSerial)
     pulse.dist = 0
 
     local targetEntity, targetBody = self:getMountTarget(mount.mountId)
-    local entity = ConstructEntities.Projectile(shotSerial, {}, {
+    -- Its own ship is not something it can hit: the shot starts inside the
+    -- ship's contact sphere, and would strike it the moment it was fired
+    local record = ProjectileSystem:newShot({
         source = mount.entity,
-        effect = projectile,
+        sourceShip = self.ship,
         position = sourcePosition,
         velocity = velocity,
         damage = weapon.damage,
         lifetime = projectile.lifetime,
-        scale = projectile.scale,
         guidance = projectile.guidance,
         targetBody = targetBody,
         targetEntity = targetEntity,
-        bodyMesh = nil,
-    })
-    -- Its own ship is not something it can hit: the shot starts inside the
-    -- ship's contact sphere, and would strike it the moment it was fired
-    local projCmp = assert(entity:get(ConstructComponents.Projectile) --[[@as ProjectileComponent|nil]],
-        "a projectile entity has a Projectile component")
-    projCmp.sourceShip = self.ship
-    ---@type WeaponProjectile
-    local record = {
-        entity = entity,
-        body = entity:get(PhysicsComponents.RigidBody):getRigidBody(),
-        component = projCmp,
+        visual = visual,
         mountId = mount.mountId,
         weaponId = weapon.id,
         range = weapon.range,
         shotSerial = shotSerial,
         effect = pulse,
-        pulseDistance = 0,
-        lightIntensity = visual.lightIntensity,
-        pColorR = visual.bodyColor.r,
-        pColorG = visual.bodyColor.g,
-        pColorB = visual.bodyColor.b,
-        pulseHeadSize = visual.headSize,
-        pulseTailWidth = visual.tailWidth,
-        pulseTailLength = visual.tailLength,
         shaderKey = projectile.shaderKey or (projectile.archetype == "missile" and "missile" or nil),
-    }
+    })
     table.insert(self.projectiles, record)
     ProjectileSystem:launch(self, record)
     local isPlayer = Meridian and self.ship == Meridian.playerShip
@@ -688,11 +692,8 @@ function WeaponBattery:removeProjectile(index)
     if not projectile then
         return
     end
-    ProjectileSystem:release(projectile)
+    ProjectileSystem:forget(projectile)
     releasePulse(projectile.effect)
-    if projectile.entity:isValid() then
-        Registry:destroyEntity(projectile.entity, Registry.DESTROY_MODE.DESTROY_CHILDREN)
-    end
 end
 
 ---ProjectileSystem callback: the shot `record` hit something or ran out.

@@ -157,14 +157,21 @@ impl Tex2D {
     }
 
     pub fn screen_capture(r: &mut Renderer) -> Tex2D {
-        let size: IVec2 = r.target_size();
+        let target = r.target_size();
+        let backbuffer = r.backbuffer_size();
+        let size = target.min(backbuffer).max(IVec2::ONE);
 
-        let region = TexRegion::rect(0, 0, size.x.max(1) as u32, size.y.max(1) as u32);
+        let region = TexRegion::rect(0, 0, size.x as u32, size.y as u32);
         let raw = r.read_texture_sync(ReadSource::Backbuffer, region, TexFormat::RGBA8);
 
-        // Flip vertically (framebuffer readback is bottom-up).
+        // Flip vertically (framebuffer readback is bottom-up). Pre-fill with
+        // opaque black so a short or empty readback (headless, resize race)
+        // still produces a valid RGBA8 buffer of `size`.
         let stride = (size.x * 4) as usize;
-        let mut buf = vec![0u8; raw.len()];
+        let mut buf = vec![0u8; stride * size.y as usize];
+        for px in buf.chunks_exact_mut(4) {
+            px[3] = 255;
+        }
         for y in 0..size.y as usize {
             if let (Some(src), Some(dst_y)) = (
                 raw.get(y * stride..(y + 1) * stride),

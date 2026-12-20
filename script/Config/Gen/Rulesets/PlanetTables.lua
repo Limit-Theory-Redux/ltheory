@@ -158,6 +158,10 @@ function PlanetTables.typeRule(overrides)
     return {
         type = Enums.Gen.Rule.Custom,
         default = T.Rocky,
+        ---@param rng RNG
+        ---@param _rule table
+        ---@param context table
+        ---@return string
         fn = function(rng, _rule, context)
             local index = context:get("planetIndex")
             if overrides and index and overrides[index] then return overrides[index] end
@@ -181,6 +185,10 @@ function PlanetTables.atmosphereRule()
     return {
         type = Enums.Gen.Rule.Custom,
         default = false,
+        ---@param rng RNG
+        ---@param _rule table
+        ---@param context table
+        ---@return boolean
         fn = function(rng, _rule, context)
             local chance = PlanetTables.atmosphereChance[context:get("planetType")] or 0.5
             return rng:getUniform() < chance
@@ -196,6 +204,10 @@ function PlanetTables.ringRule(overrides)
     return {
         type = Enums.Gen.Rule.Custom,
         default = Ring.None,
+        ---@param rng RNG
+        ---@param _rule table
+        ---@param context table
+        ---@return string
         fn = function(rng, _rule, context)
             local index = context:get("planetIndex")
             if overrides and index and overrides[index] then return overrides[index] end

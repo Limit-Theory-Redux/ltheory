@@ -5,7 +5,9 @@
 ---checks.
 local ffi = require("ffi")
 
-local NULL_RIGID_BODY = ffi.cast("RigidBody*", nil)
+local NULL_RIGID_BODY = nil
+local hasNullRigidBody = false
+local nullRigidBodyChecked = false
 local ROOT_EPSILON = 0.000001
 local DEFAULT_ADVANCE_EPSILON = 0.001
 local DEFAULT_MAX_IGNORED_HITS = 8
@@ -15,7 +17,18 @@ local DEFAULT_MAX_IGNORED_HITS = 8
 local RaycastHelper = Class("RaycastHelper", function() end)
 
 local function isNullBody(body)
-    return body == nil or body == NULL_RIGID_BODY
+    if body == nil then
+        return true
+    end
+    if not nullRigidBodyChecked then
+        nullRigidBodyChecked = true
+        local ok, nullBody = pcall(ffi.cast, "RigidBody*", nil)
+        if ok then
+            NULL_RIGID_BODY = nullBody
+            hasNullRigidBody = true
+        end
+    end
+    return hasNullRigidBody and body == NULL_RIGID_BODY
 end
 
 ---@class RaycastOptions
@@ -51,6 +64,9 @@ local function isIgnoredBody(body, options)
     return false
 end
 
+---@param ray { tMin: number, tMax: number, px: number, py: number, pz: number, dirx: number, diry: number, dirz: number }
+---@param origin Position|Vec3f
+---@param target Position|Vec3f
 local function setRay(ray, origin, target)
     ray.tMin = 0
     ray.tMax = 1

@@ -431,6 +431,8 @@ function Meridian:cleanupMenuBackground()
         self.skybox = nil
     end
 
+    CameraManager:destroyCamera("MenuCamera")
+
     self.universe = nil
     self.planets = {}
     self.labeledEntities = {}
@@ -551,6 +553,12 @@ function Meridian:endGame()
     end
 
     self:destroyScene()
+    if self.player then
+        self.player:destroy()
+        self.player = nil
+    end
+    self.constructManager = nil
+    self.world = nil
     self.weaponCombat = nil
     RenderCoreSystem:setDebugPhysics(nil)
     -- The menu makes a skybox of its own
@@ -790,6 +798,7 @@ function Meridian:onCombatKill(event)
 end
 
 --- A bounty target down: its voucher, to cash at a station.
+---@param contract table
 function Meridian:announceVoucher(contract)
     ShipVoice.play("bounty_eliminated")
     self:logMessage(string.format("%s '%s' destroyed. Return to any lawful station to redeem your reward.",
@@ -861,6 +870,7 @@ function Meridian:repairHull()
         PlayerWallet.format(cost), Repairs.describe(quote)), { 0.6, 0.9, 1.0 })
 end
 
+---@param data EventData
 function Meridian:onRender(data)
     -- The cursor's look: busy while a build or a loading screen runs
     local loading = LoadingScreen.current

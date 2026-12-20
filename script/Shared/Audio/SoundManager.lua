@@ -56,6 +56,8 @@ function SoundManager:canSoundPlay(soundGroup)
     return false
 end
 
+---@param instance SoundInstance|nil
+---@param soundGroup string|integer
 function SoundManager:addInstance(instance, soundGroup)
     if not instance then
         Log.Error("Sound instance is nil")
@@ -86,7 +88,7 @@ function SoundManager:onPostRender(_dt)
         for _, soundGroup in ipairs(self.groups) do
             for index = #soundGroup, 1, -1 do
                 local soundInstance = soundGroup[index]
-                if not soundInstance:isPlaying() then
+                if soundInstance:isStopped() then
                     instanceCount = instanceCount + 1
                     soundInstance:freeEmitter()
                     table.remove(soundGroup, index)

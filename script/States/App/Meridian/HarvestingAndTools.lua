@@ -1776,6 +1776,7 @@ function Meridian:updateLunarBeams(dt)
     local here = self:shipPosition()
     local range = Config.game.moons.ops.beamRange
     local live = {}
+    ---@param record table|nil
     local function consider(record)
         if not record or record.removed or record.dead or not record.lunarMoon then return end
         if not (record.entity:isValid() and record.lunarMoon:isValid()) then return end

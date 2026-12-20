@@ -116,11 +116,22 @@ function MapLabels.add(layout, label)
     table.insert(layout.items, label)
 end
 
+---@class MapLabelBox
+---@field x number
+---@field y number
+---@field w number
+---@field h number
+
+---@param a MapLabelBox
+---@param b MapLabelBox
+---@return boolean
 local function overlaps(a, b)
     return a.x < b.x + b.w + PADDING and b.x < a.x + a.w + PADDING
         and a.y < b.y + b.h + PADDING and b.y < a.y + a.h + PADDING
 end
 
+---@param color Color|UIRgbColor|number[]
+---@return number, number, number, number
 local function rgba(color)
     if color.r then return color.r, color.g, color.b, color.a or 1 end
     return color[1], color[2], color[3], color[4] or 1

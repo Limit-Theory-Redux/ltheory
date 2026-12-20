@@ -148,6 +148,10 @@ pub struct WgpuCommandExecutor {
     features: wgpu::Features,
     surface: Option<wgpu::Surface<'static>>,
     surface_config: Option<wgpu::SurfaceConfiguration>,
+    /// Whether `surface.configure` has been called at least once; deferred
+    /// until the first present so exiting during `onInit` never destroys an
+    /// unpresented swapchain.
+    surface_configured: bool,
     /// The present modes the surface supports (`PresentMode::to_wgpu`).
     present_modes: Vec<wgpu::PresentMode>,
     surface_size: (u32, u32),
@@ -262,6 +266,7 @@ impl WgpuCommandExecutor {
             features,
             surface: None,
             surface_config: None,
+            surface_configured: false,
             present_modes: Vec::new(),
             surface_size: (1, 1),
             resources: FxHashMap::default(),
@@ -1274,5 +1279,45 @@ mod tests {
         assert!(Arc::ptr_eq(&cached_g1, &shader1_g1));
 
         ex.execute(RenderCommand::EndRenderPass);
+    }
+
+    #[test]
+    #[ignore = "needs a GPU adapter"]
+    fn out_of_bounds_readback_returns_empty() {
+        use crate::render::ReadSource;
+        let Some(mut ex) = headless() else {
+            eprintln!("no adapter, skipping");
+            return;
+        };
+        let desc = TexDesc::d2(4, 4, TexFormat::RGBA8);
+        let pixels = vec![255u8; 4 * 4 * 4];
+        ex.execute(RenderCommand::CreateTexture {
+            id: ResourceId(1),
+            desc: Box::new(desc),
+            data: Some(pixels),
+        });
+
+        // Exceeding width or origin + size must be rejected cleanly.
+        let too_wide = ex.cmd_read_texture_sync(
+            ReadSource::Texture(ResourceId(1)),
+            &TexRegion::rect(0, 0, 8, 4),
+            TexFormat::RGBA8,
+        );
+        assert!(too_wide.is_empty());
+
+        let shifted_oob = ex.cmd_read_texture_sync(
+            ReadSource::Texture(ResourceId(1)),
+            &TexRegion::rect(2, 2, 3, 3),
+            TexFormat::RGBA8,
+        );
+        assert!(shifted_oob.is_empty());
+
+        // An in-bounds readback on the same texture still succeeds.
+        let valid = ex.cmd_read_texture_sync(
+            ReadSource::Texture(ResourceId(1)),
+            &TexRegion::rect(0, 0, 4, 4),
+            TexFormat::RGBA8,
+        );
+        assert_eq!(valid.len(), 4 * 4 * 4);
     }
 }

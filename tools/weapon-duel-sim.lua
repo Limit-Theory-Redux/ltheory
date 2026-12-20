@@ -140,8 +140,14 @@ local function calcHitChance(attClass, defClass, dist, vOrbit, w)
 
     local hullProfile = SIZE_PROFILE[defClass] or 1.0
     if profile.guided then
-        local chance = math.max(0.10, math.min(0.96, 0.5 ^ rangeExp))
-        local sigScale = math.min(1.18, math.max(0.65, hullProfile))
+        local velRef = math.max(0.10, profile.guidedVelRef or 1.25)
+        local speedRatio = vOrbit / math.max(0.10, velRef * hullProfile)
+        local speedExp = speedRatio * speedRatio * 0.55
+        local rawChance = 0.5 ^ (rangeExp + speedExp)
+        local chance = rawChance < 0.005 and 0.0 or math.min(0.96, rawChance)
+        local sigMin = profile.sigMin or 0.65
+        local sigMax = profile.sigMax or 1.18
+        local sigScale = math.min(sigMax, math.max(sigMin, hullProfile))
         return chance, sigScale
     end
 
@@ -152,15 +158,17 @@ local function calcHitChance(attClass, defClass, dist, vOrbit, w)
     local trackRatio = omega / math.max(0.015, effectiveTrack)
     local trackExp = trackRatio * trackRatio * 0.85
 
-    local chance = 0.5 ^ (rangeExp + trackExp)
+    local rawChance = 0.5 ^ (rangeExp + trackExp)
+    local chance = rawChance < 0.005 and 0.0 or math.min(0.95, rawChance)
     local bonusScale = 1.0
     if profile.antiSwarm and defClass == "S" then
         bonusScale = 1.45
     end
-    return math.max(0.10, math.min(0.95, chance)), bonusScale
+    return chance, bonusScale
 end
 
 local function rollQuality(chance, bonusScale)
+    if chance <= 0 then return false, 0.0 end
     local r = math.random()
     if r > chance then return false, 0.0 end
     local q = r / math.max(0.01, chance)
@@ -476,14 +484,22 @@ if not onlyHull then
         local armor = hullBaseArmor(hull) + (mods.armor or 0)
         local def = DefenseComponent(maxHp, maxShd, armor, regen)
         local weapons = {}
-        local prefSum, prefCnt = 0, 0
+        local minPref = math.huge
+        local minMaxRange = math.huge
+        local rangeMult = mods.weaponRange or 1
         for _, m in ipairs(mountsSpec) do
             local w = WEAPON_BY_SHORT[m.wep:lower()]
             for _ = 1, (m.count or 2) do
                 weapons[#weapons + 1] = { wep = w, cd = 0 }
-                prefSum = prefSum + w.prefRangeGU * (mods.weaponRange or 1)
-                prefCnt = prefCnt + 1
+                local pref = w.prefRangeGU * rangeMult
+                if pref < minPref then minPref = pref end
+                local maxR = w.maxRangeGU * rangeMult
+                if maxR < minMaxRange then minMaxRange = maxR end
             end
+        end
+        local prefRangeGU = 4.0
+        if minPref < math.huge then
+            prefRangeGU = math.max(0.8, math.min(minPref, minMaxRange * 0.90))
         end
         return {
             hull = hull,
@@ -495,9 +511,9 @@ if not onlyHull then
             capRate = hull.capacitor.chargeRate,
             speed = (HULL_COMBAT_SPEED[hull.class] or 0.5) * (mods.thrust or 1),
             dmgMult = mods.weaponDamage or 1,
-            rangeMult = mods.weaponRange or 1,
+            rangeMult = rangeMult,
             trackMult = mods.weaponTracking or 1,
-            prefRangeGU = prefCnt > 0 and (prefSum / prefCnt) or 4.0,
+            prefRangeGU = prefRangeGU,
             weapons = weapons,
         }
     end
@@ -531,6 +547,9 @@ if not onlyHull then
                                 antiSwarm = slot.wep.profile.antiSwarm,
                                 shieldMult = slot.wep.profile.shieldMult,
                                 armorMult = slot.wep.profile.armorMult,
+                                sigMin = slot.wep.profile.sigMin,
+                                sigMax = slot.wep.profile.sigMax,
+                                guidedVelRef = slot.wep.profile.guidedVelRef,
                             },
                             optimalGU = slot.wep.optimalGU * att.rangeMult,
                             falloffGU = slot.wep.falloffGU * att.rangeMult,

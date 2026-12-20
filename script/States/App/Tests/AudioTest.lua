@@ -163,6 +163,7 @@ function AudioTest:onRender()
     pass:finish()
 end
 
+---@param data EventData
 function AudioTest:onSim(data)
     local dt = data:deltaTime()
     self.pos = self.pos + self.vel:scale(dt)

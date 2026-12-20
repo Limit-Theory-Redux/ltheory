@@ -1,12 +1,8 @@
-local meta = {
-    __call = function(cls, ...)
-        return cls:new(...)
-    end
-}
+local ComponentFactory = require("UI.HmGui.UICore.ComponentFactory")
 
 ---@class UIComponentListSelectorFactory
 ---@overload fun(args: UIComponentListSelectorConstructor): UIComponentListSelector
-local ListSelector = setmetatable({}, meta)
+local ListSelector = setmetatable({}, ComponentFactory.meta)
 ListSelector.__index = ListSelector
 
 ---@class UIComponentListSelector: UIComponent

@@ -4,28 +4,45 @@ local CoreComponents = require("Modules.Core.Components")
 local mode = os.getenv("LTR_HITPROBE")
 -- "1": log only; "auto": also fly to the nearest ship and attack it
 local P = { on = mode == "1" or mode == "auto", auto = mode == "auto", t = 0 }
+---@param e Entity?
+---@return Position|false|nil, number|false|nil
 local function pos(e)
     local c = e and e:isValid() and e:get(PhysicsComponents.RigidBody)
     local b = c and c:getRigidBody()
     return b and b:getPos(), c and c:getRadius()
 end
+---@param comp table
+---@param hit boolean
+---@param chance number?
 function P.roll(comp, hit, chance)
     if not P.on or comp.sourceShip ~= Meridian.playerShip then return end
     local a, b = pos(comp.sourceShip), pos(comp.targetEntity)
     local d = a and b and math.sqrt((a.x-b.x)^2+(a.y-b.y)^2+(a.z-b.z)^2) or -1
     Log.Info("PROBE roll hit=%s chance=%.2f dist=%.2f range=%s", tostring(hit), chance or -1, d, tostring(comp.range))
 end
+---@param comp table
+---@param what string
+---@param ent Entity?
 function P.done(comp, what, ent)
     if not P.on or comp.sourceShip ~= Meridian.playerShip then return end
     local _, r = pos(comp.targetEntity)
     Log.Info("PROBE end %s target=%s hitEnt=%s targetRadius=%s targetBody=%s", what,
         tostring(comp.targetEntity and comp.targetEntity.id), tostring(ent and ent.id), tostring(r), tostring(comp.targetBody))
 end
+---@param comp table
+---@param total number
+---@param hull number
+---@param absorbed number
+---@param shield number?
+---@param regen number?
+---@param hp number
 function P.damage(comp, total, hull, absorbed, shield, regen, hp)
     if not P.on or comp.sourceShip ~= Meridian.playerShip then return end
     Log.Info("PROBE dmg base=%.2f rpgMult=%.2f total=%.2f hull=%.2f absorbed=%.2f shieldNow=%s regen=%s hp=%.1f",
         comp:getDamage(), comp._rpgMult or 1, total, hull, absorbed, tostring(shield), tostring(regen), hp)
 end
+---@param game Meridian
+---@param dt number
 function P.tick(game, dt)
     if not P.on or not game.playerShip or not game.npcs then return end
     P.t = P.t + dt
@@ -49,6 +66,7 @@ function P.tick(game, dt)
     end
     if not best then Log.Info("PROBE no npc") return end
     local p = pos(best.entity)
+    ---@cast p Position
     local rb = game.playerShip:get(PhysicsComponents.RigidBody):getRigidBody()
     rb:setPos(Position(p.x + 3, p.y + 1, p.z + 3))
     game.hostilityAccepted = game.hostilityAccepted or {}
