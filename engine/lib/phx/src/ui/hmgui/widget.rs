@@ -192,12 +192,10 @@ impl HmGuiWidget {
     }
 
     pub fn get_container_item_mut(&mut self) -> &mut HmGuiContainer {
-        let item_name = self.item.name().to_string();
-        let WidgetItem::Container(item) = &mut self.item else {
-            panic!("Expected container but was: {item_name}")
-        };
-
-        item
+        match &mut self.item {
+            WidgetItem::Container(item) => item,
+            other => panic!("Expected container but was: {}", other.name()),
+        }
     }
 
     pub fn contains_point(&self, point: Vec2) -> bool {
@@ -801,6 +799,26 @@ mod tests {
         assert_eq!(gui.clipboard_read_count(), 0);
         assert_eq!(gui.clipboard_write_count(), 0);
         assert_eq!(gui.test_clipboard(), Some("existing-os-clipboard"));
+    }
+
+    #[test]
+    fn get_container_item_mut_returns_mutable_container() {
+        let mut widget = HmGuiWidget::new(None, WidgetItem::Container(HmGuiContainer::default()));
+        {
+            let container = widget.get_container_item_mut();
+            container.spacing = 12.5;
+            container.clip = false;
+        }
+        let container = widget.get_container_item();
+        assert_eq!(container.spacing, 12.5);
+        assert!(!container.clip);
+    }
+
+    #[test]
+    #[should_panic(expected = "Expected container but was: Rect")]
+    fn get_container_item_mut_panics_for_non_container() {
+        let mut widget = HmGuiWidget::new(None, WidgetItem::Rect);
+        let _ = widget.get_container_item_mut();
     }
 
     #[test]
