@@ -10,8 +10,7 @@ on:
         paths:
             - "res/data/**"
             - "script/**/*.lua"
-            - "tools/data-check.lua"
-            - "tools/data-rename.lua"
+            - "tools/**"
             - ".github/workflows/data-check.yaml"
     push:
         branches:
@@ -19,8 +18,7 @@ on:
         paths:
             - "res/data/**"
             - "script/**/*.lua"
-            - "tools/data-check.lua"
-            - "tools/data-rename.lua"
+            - "tools/**"
             - ".github/workflows/data-check.yaml"
     workflow_dispatch:
 
@@ -62,3 +60,20 @@ jobs:
                   fi
                   luajit tools/data-rename.lua --since "$BASE" --check | sed -E \
                       "s#^([^: ]+):([0-9]+): (.*)#::error file=\1,line=\2::\3 (run: luajit tools/data-rename.lua --since $BASE --apply)#"
+
+    simulation-smoke:
+        name: headless simulation smoke tests
+        runs-on: ubuntu-latest
+        steps:
+            - name: Checkout
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+            - name: Install LuaJIT
+              run: sudo apt-get update -q && sudo apt-get install -y -q luajit
+            - name: Economy sim self-test
+              run: timeout 30 luajit tools/economy-sim.lua --selftest
+            - name: Polity sim smoke run
+              run: timeout 30 luajit tools/polity-sim.lua --hours 12 --galaxies 10
+            - name: Weapon duel sim smoke run
+              run: timeout 30 luajit tools/weapon-duel-sim.lua --hull M --trials 5
+            - name: Economy sim bounded-time smoke run
+              run: timeout 15 luajit tools/economy-sim.lua --hours 2 --prospector --trader --quiet
