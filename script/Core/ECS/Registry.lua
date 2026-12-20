@@ -14,9 +14,9 @@ local NameComponent     = require("Modules.Core.Components.NameComponent")
 ---@field isHideout boolean|nil
 ---@field systemHostility integer|nil
 ---@field systemRuleset string|nil
----@field _baseRenderMeshes table|nil
----@field turretHandles table|nil
----@field turrets table|nil
+---@field _baseRenderMeshes MeshWithMaterial[]|nil
+---@field turretHandles WeaponMount[]|nil
+---@field turrets WeaponMount[]|nil
 ---@field turretHardpoints StationTurretHardpoint[]|nil
 ---@field weaponBattery WeaponBattery|nil
 ---@field marketRefreshedAt number|nil

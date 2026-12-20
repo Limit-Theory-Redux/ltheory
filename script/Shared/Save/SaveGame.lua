@@ -46,7 +46,7 @@ local PlayerForces = require("Modules.Economy.Managers.PlayerForces")
 ---@field lastProblem string|nil
 local SaveGame = {}
 
-SaveGame.SCHEMA = 24
+SaveGame.SCHEMA = 25
 
 --- The sections every save has (each a table).
 SaveGame.SECTIONS = { "game", "player", "wallet", "cargo", "fleet", "reputation", "polities", "factories",
@@ -172,7 +172,7 @@ end
 --- copies of those in the books of the stations in it (filed as if waiting,
 --- which is how a loaded game finds them).
 ---@param game Meridian
----@return table<string, table[]>
+---@return table<string, MarketOrder[]>
 local function ordersOut(game)
     local orders = copy(MarketSystem.parked) or {}
     local places = game.npcs and game.npcs.places
@@ -197,7 +197,7 @@ end
 
 --- The stock of the stations in the scene, by key.
 ---@param game Meridian
----@return table<string, table>
+---@return table<string, SavedStock>
 local function stationsOut(game)
     local EconomyComponents = require("Modules.Economy.Components")
     local out = {}
@@ -231,40 +231,72 @@ local function playerOut(game)
     return out
 end
 
+---@class SavedGameSection
+---@field scenario string|nil
+---@field settings table<string, unknown>|nil
+---@field seed PackedSeed
+---@field system integer
+---@field time number
+---@field course table<string, unknown>|nil
+---@field hostilityAccepted table<string, boolean>
+---@field revealedHideouts table<string, boolean>
+---@field homeStation table<string, unknown>|nil
+---@field pilotName string|nil
+
+---@class SavedFleetSection
+---@field ships table<integer|string, PlayerShip>
+---@field presets table<integer|string, FittingPreset[]>|nil
+---@field nextId integer
+---@field activeId integer|nil
+
+---@class SavedFactoryStation
+---@field hangar SavedStock|nil
+---@field pooled boolean|nil
+---@field leases PlayerFactoryLease[]|nil
+---@field lastTick number|nil
+
+---@class SaveSlotEntry
+---@field slot string
+---@field name string
+---@field meta SaveMeta|nil
+---@field compatible boolean
+---@field incompatibleReason string|nil
+---@field problem string|nil
+
 --- Everything a save keeps of a game: each manager's section is what its
 --- own snapshot writes and its restore reads.
 ---@class SaveGameState
 ---@field schema integer
----@field game { scenario: string|nil, settings: table|nil, seed: PackedSeed, system: integer, time: number, course: table|nil, hostilityAccepted: table, revealedHideouts: table, homeStation: table|nil, pilotName: string|nil }
+---@field game SavedGameSection
 ---@field player SavedPlayer
 ---@field wallet { balance: number }
 ---@field cargo SavedStock
----@field fleet { ships: table, presets: table|nil, nextId: integer, activeId: integer|nil }
+---@field fleet SavedFleetSection
 ---@field reputation table<string, number>
----@field reputationCalm table|nil
+---@field reputationCalm table<string, number>|nil
 ---@field polities PolitiesSave
----@field factories table<string, { hangar: SavedStock|nil, pooled: boolean|nil, leases: table|nil, lastTick: number|nil }>
+---@field factories table<string, SavedFactoryStation>
 ---@field factoryPool SavedStock|nil
----@field orders table<string, table[]>
----@field intel table
+---@field orders table<string, MarketOrder[]>
+---@field intel table<string, MarketIntelStation>
 ---@field galaxyEconomy GalaxyEconomySave
----@field stations table<string, table>
+---@field stations table<string, SavedStock>
 ---@field structures PlayerStationsSave
 ---@field forces PlayerForcesSave
 ---@field bounties BountyBoardSave
 ---@field factionRanks FactionRanksSave
 ---@field contracts ContractBoardSave
----@field marketEvents table
----@field wanted table
----@field priceHistory table
----@field blueprints table
----@field shoppingList table|nil
+---@field marketEvents { events: { id: integer, kind: string, systemId: integer, items: integer[], factor: number, startsAt: number, endsAt: number, title: string, text: string }[], nextId: integer, timer: number|nil, now: number|nil, liveSystem: integer|nil }
+---@field wanted { heat: { system: integer, heat: number }[] }
+---@field priceHistory { series: table<string, { id: integer, at: number, values: number[] }[]> }
+---@field blueprints { owned: table<string, { runs: integer }>, copies: table<string, integer> }
+---@field shoppingList { entries: ShoppingListEntry[] }|nil
 ---@field salvageSites table<string, SalvageSitePersisted>
----@field resourceZones table
+---@field resourceZones table<string, { discovered: boolean, remaining: number|nil, spentAt: number|nil, gen: integer|nil }>
 ---@field asteroids table<string, MiningRockSaved>
 ---@field salvageBattles { seq: integer, list: SalvageBattle[] }
----@field unstableAnomalies table
----@field professions table
+---@field unstableAnomalies table<string, { discovered: boolean, analysed: boolean, remaining: number|nil, collapsed: boolean }>
+---@field professions table<string, number>
 ---@field systemSurvey SystemSurveySave
 ---@field shipInsurance ShipInsuranceSave
 ---@field playerFaction PlayerFactionSave
@@ -369,7 +401,7 @@ end
 --- What the list of saves shows of one.
 ---@param game Meridian
 ---@param slot string
----@return table meta
+---@return SaveMeta meta
 function SaveGame.summary(game, slot)
     local system = game.galaxy and game.galaxy.systems[game.currentSystemId]
     local ship = PlayerFleet:active()
@@ -681,7 +713,7 @@ end
 
 --- Read a slot.
 ---@param slot string
----@return table|nil meta
+---@return SaveMeta|nil meta
 ---@return SaveGameState|string|nil state or the problem
 ---@return boolean|nil fromBackup
 function SaveGame.read(slot)
@@ -711,7 +743,7 @@ function SaveGame.isCompatible(meta)
 end
 
 --- Every slot's summary (nil where it is empty), for the screens.
----@return table[] { slot, name, meta|nil, compatible: boolean, incompatibleReason: string|nil, problem|nil }
+---@return SaveSlotEntry[]
 function SaveGame.list()
     SaveGame.flushAsync()
     local rows = {}
@@ -739,10 +771,10 @@ end
 
 --- The slot list as the screens show it: read once and kept until a save is
 --- written (the screens draw every frame; the disk is read when it changed).
----@type table[]|nil
+---@type SaveSlotEntry[]|nil
 SaveGame.cached = nil
 
----@return table[]
+---@return SaveSlotEntry[]
 function SaveGame.listCached()
     if not SaveGame.cached then SaveGame.cached = SaveGame.list() end
     return SaveGame.cached

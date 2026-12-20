@@ -32,7 +32,7 @@ local FILE = "ores.toml"
 local data
 
 --- A list of `{ item, weight }` entries as `{ id, weight }`, checked.
----@param list table[]|nil the TOML's `ores`
+---@param list table<string, any>[]|nil the TOML's `ores`
 ---@param where string for errors
 ---@return OreEntry[]
 local function resolve(list, where)

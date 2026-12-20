@@ -29,6 +29,13 @@ local ConstructComponents = require("Modules.Constructs.Components")
 local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 local LightManager = require("Modules.Rendering.Managers.LightManager")
 
+---@class EnginePlumeSystem
+---@field ships { entity: Entity, team?: string }[]
+---@field state table<string, { throttle: number, aperture: number, heat: number, lx: number, ly: number, lz: number, lastSpeed: number }>
+---@field plumes table<integer, { x: number, y: number, z: number, fx: number, fy: number, fz: number, r: number, g: number, b: number, alpha: number, throttle: number, head: number, width: number, length: number, plumeType: integer, seed: number }>
+---@field lights PointLightData[]
+---@field renderEntity Entity|nil
+---@field time number
 local EnginePlumeSystem = {
     ships = {},       -- the ships drawn this frame: { entity, team }
     state = {},       -- entity id -> throttle, actuator travel, heat and motion history
@@ -92,21 +99,39 @@ end
 
 local function clamp(x, a, b) return math.max(a, math.min(b, x)) end
 
+---@class HullLampPoint
+---@field x number
+---@field y number
+---@field z number
+---@field r number
+---@field g number
+---@field b number
+---@field size number
+
+---@class HullEnginePoint
+---@field x number
+---@field y number
+---@field z number
+---@field radius number
+---@field skirt? number
+---@field jetLength? number
+---@field plume? string
+
 ---@class HullPointsEntry
----@field lamps table|nil the hull's lamps it was listed from
----@field engines table|nil the hull's engines it was listed from
+---@field lamps HullLampPoint[]|nil the hull's lamps it was listed from
+---@field engines HullEnginePoint[]|nil the hull's engines it was listed from
 ---@field points ShipPoints the lamps, then the engines
 
 -- Each hull's lamps and nozzles, listed once (ShipPoints, Rust), placed into
 -- the world each frame in one call
----@type table<table, HullPointsEntry>
+---@type table<ShipDataComponent, HullPointsEntry>
 local hullPoints = setmetatable({}, { __mode = "k" })
 
 --- The hull's lamps and engines, placed for where the ship is now: the
 --- lamps are points 0..#lamps-1, the engines the ones after.
----@param shipData table ShipData
----@param lamps table|nil
----@param engines table|nil
+---@param shipData ShipDataComponent
+---@param lamps HullLampPoint[]|nil
+---@param engines HullEnginePoint[]|nil
 ---@param pos Position the ship's
 ---@param rot Quat
 ---@param scale number
@@ -127,7 +152,7 @@ end
 
 --- The next light of this frame's list, reused from the last (and its
 --- position with it)
----@param self table EnginePlumeSystem
+---@param self EnginePlumeSystem
 ---@param n integer
 ---@param x number
 ---@param y number
@@ -137,11 +162,11 @@ end
 ---@param b number
 ---@param radius number
 ---@param intensity number
----@return table
+---@return PointLightData
 local function pushLight(self, n, x, y, z, r, g, b, radius, intensity)
     local light = self.lights[n]
     if not light then
-        light = { color = Vec3f(0, 0, 0), pos = Position(0, 0, 0) }
+        light = { color = Vec3f(0, 0, 0), pos = Position(0, 0, 0), radius = 0, intensity = 0 }
         self.lights[n] = light
     end
     light.pos.x, light.pos.y, light.pos.z = x, y, z
@@ -154,7 +179,7 @@ end
 --- Set the ships to draw plumes for, and how hard each pushes. Once a
 --- simulation step.
 ---@param dt number
----@param ships table[] { entity, team }
+---@param ships { entity: Entity, team?: string }[]
 function EnginePlumeSystem:update(dt, ships)
     self.time = (self.time + dt) % 1000
     local seen = {}
@@ -228,10 +253,11 @@ function EnginePlumeSystem:update(dt, ships)
                 local engines = shipData and shipData:getGeneratedEngines()
                 if lamps and #lamps == 0 then lamps = nil end
                 if engines and #engines == 0 then engines = nil end
+                ---@cast rbCmp RigidBodyComponent
                 local scale = rbCmp:getScale()
                 -- Every lamp and nozzle into the world at once (the hull's own
                 -- space, as the turrets go: RigidBodyComponent:toWorldScaled)
-                local points = (lamps or engines) and placeHullPoints(shipData, lamps, engines, pos, rot, scale)
+                local points = (lamps or engines) and placeHullPoints(shipData --[[@as ShipDataComponent]], lamps, engines, pos, rot, scale)
                 if lamps and points then
                     for li, lamp in ipairs(lamps) do
                         nLights = nLights + 1

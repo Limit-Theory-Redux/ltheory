@@ -211,7 +211,7 @@ end
 
 --- The leads, as contacts for the HUD's markers and the overview.
 ---@param game Meridian
----@return table[]
+---@return { entity: Entity, label: string, source: string, color: number[], offset: { x: number, y: number, z: number }, uncertainty: number, lead: boolean, hideoutLead: boolean, signature: boolean }[]
 function PirateIntel:contacts(game)
     local out = {}
     for _, dock in ipairs(game.npcs and game.npcs.places and game.npcs.places.docks or {}) do

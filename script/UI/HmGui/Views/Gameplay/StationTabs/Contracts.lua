@@ -18,11 +18,31 @@ local StationTabs = {}
 
 -- Each contract kind's icon (a LineIcon)
 local KIND_ICONS = { courier = "cargo", procure = "cargo", mining = "miner", escort = "ship", raid = "weapon",
-    hit = "weapon", smuggle = "cargo", salvage = "asteroid" }
+    hit = "weapon", smuggle = "cargo", salvage = "asteroid", survey = "station" }
 
 local function kindColor(kind)
     local c = ContractBoard.kindColor(kind)
     return Color(c[1], c[2], c[3], 1)
+end
+
+local function tierColor(tier)
+    local c = ContractBoard.tierColor(tier)
+    return Color(c[1], c[2], c[3], 1)
+end
+
+---@param tier integer|nil
+---@param tierName string|nil
+local function drawTierBadge(tier, tierName)
+    local idx = tier or 1
+    local tc = tierColor(idx)
+    Gui:beginStackContainer()
+    Gui:setPadding(px(7), px(2))
+    Gui:setBackgroundColor(Color(tc.r, tc.g, tc.b, 0.14))
+    Gui:setBorderWidth(1)
+    Gui:setBorderColor(tc)
+    txt(string.format("T%d %s", idx, tierName or ContractBoard.tier(idx).name or "Local"), F.MONO_MED, 11, tc)
+    Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
+    Gui:endContainer()
 end
 
 local function clock(seconds)
@@ -51,6 +71,11 @@ local function contractWhere(g, k)
         local r = k.record
         return (r and not r.dead and not r.removed) and "The mark is on your HUD" or "The mark is gone", C.SUB
     end
+    if k.kind == "survey" then
+        local prog = k.progress or 0
+        local goal = k.goal or #(k.surveySystems or {})
+        return string.format("%d / %d systems surveyed", prog, goal), prog >= goal and C.GAIN or C.SUB
+    end
     local key, label, system = ContractBoard.handInAt(k)
     if key == stationKey() then return "Hand in here", C.GAIN end
     if system ~= g.currentSystemId then
@@ -75,7 +100,7 @@ function StationTabs.contracts(_station, W, H)
     ---@type Contract[]
     local offers = {}
     for _, o in ipairs(posted) do
-        if StationFrame.matches(query, o.title, ContractBoard.KIND_NAMES[o.kind]) then offers[#offers + 1] = o end
+        if StationFrame.matches(query, o.title, ContractBoard.KIND_NAMES[o.kind], o.tierName) then offers[#offers + 1] = o end
     end
     local sort = StationFrame.sorter("contracts", "reward")
     ---@param o Contract
@@ -142,10 +167,13 @@ function StationTabs.contracts(_station, W, H)
         StationFrame.iconBadge(KIND_ICONS[o.kind] or "station", 30, kc)
         txt(ContractBoard.KIND_NAMES[o.kind], F.HEAD, 15, C.TEXT)
         Gui:endContainer()
-        local sub = ContractBoard.carries(o.kind) and string.format("deposit %s", StationFrame.credits(o.collateral))
+        local sub = string.format("T%d %s  ·  ", o.tier or 1, o.tierName or "Local") .. (
+            ContractBoard.carries(o.kind) and string.format("deposit %s", StationFrame.credits(o.collateral))
             or (ContractBoard.isMark(o.kind) and (o.kind == "hit" and "a security captain: a serious crime" or "a trader: a crime"))
             or (o.kind == "escort" and string.format("%d ambush%s expected", o.ambushes, o.ambushes == 1 and "" or "es"))
+            or (o.kind == "survey" and string.format("%d systems to chart", o.goal or #(o.surveySystems or {})))
             or (o.rare and "rare here: premium pay" or "for this station")
+        )
         StationFrame.twoLine(titleW, clip(o.title, math.max(52, math.floor(titleW / 7.5))), sub, C.TEXT, F.HEAD_SEMI)
         cell(110, clock(o.duration), F.MONO, 14, C.SUB, RIGHT)
         cell(140, StationFrame.credits(o.reward), F.MONO, 15, C.VALUE, RIGHT)
@@ -183,7 +211,7 @@ function StationTabs.contracts(_station, W, H)
             Gui:setSpacing(px(12))
             Gui:beginVerticalContainer()
             Gui:setFixedWidth(px(myTitleW))
-            txt(clip(k.title or "?", myTitleChars), F.HEAD_SEMI, 14, kc)
+            txt(clip(string.format("[T%d] %s", k.tier or 1, k.title or "?"), myTitleChars), F.HEAD_SEMI, 14, kc)
             local where, wc = contractWhere(g, k)
             if why and why:find("on hand") then where = where .. "  ·  " .. why end
             if k.expiresAt then where = where .. "  ·  " .. clock(k.expiresAt - (g.simTime or 0)) .. " left" end
@@ -202,6 +230,7 @@ function StationTabs.contracts(_station, W, H)
                             S.FeedbackCue.emit("contract_complete")
                             S.UIJuice.gain("contract", { amount = k.reward or 0, unit = "cr",
                                 label = ContractBoard.KIND_NAMES[k.kind] or "Contract", note = "CONTRACT PAID" })
+                            require("Modules.NPC.Comms").emitContractEvent(g, k, "complete")
                         else
                             S.Sfx.play("ui_error", 0.7)
                         end
@@ -234,8 +263,22 @@ function StationTabs.contracts(_station, W, H)
         return
     end
     local kc = kindColor(o.kind)
+    Gui:beginHorizontalContainer()
+    Gui:setSpacing(px(10))
+    Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
     txt(ContractBoard.KIND_NAMES[o.kind] .. " contract", F.HEAD, 16, kc)
-    StationFrame.para(detailW - 48, o.title, 22, C.TEXT)
+    drawTierBadge(o.tier, o.tierName)
+    Gui:endContainer()
+    StationFrame.para(detailW - 48, o.title, 20, C.TEXT)
+    if o.briefing and o.briefing ~= "" then
+        Gui:beginHorizontalContainer()
+        Gui:setPadding(px(12), px(10))
+        Gui:setBackgroundColor(C.TILE)
+        Gui:setBorderWidth(1)
+        Gui:setBorderColor(C.RULE)
+        StationFrame.para(detailW - 76, o.briefing, 13, C.SUB)
+        Gui:endContainer()
+    end
     rule()
     ---@param label string
     ---@param value string
@@ -277,10 +320,18 @@ function StationTabs.contracts(_station, W, H)
         pair("TO", o.escortTo and o.escortTo.label or "?")
         pair("TRADER", "'" .. o.convoy .. "'")
         pair("AMBUSHES", string.format("%d expected", o.ambushes), C.WARN)
+    elseif o.kind == "survey" and type(o.surveySystems) == "table" then
+        local names = {}
+        for _, t in ipairs(o.surveySystems) do names[#names + 1] = t.name end
+        pair("TARGETS", string.format("%d systems", #o.surveySystems), C.VALUE)
+        pair("ROUTE", clip(table.concat(names, ", "), 38), C.SUB)
     end
     rule()
     pair("REWARD", StationFrame.credits(o.reward), C.VALUE)
-    pair("STANDING", string.format("+%.2f with the station's owners", Config.game.contracts.standing), C.GAIN)
+    pair("STANDING", string.format("+%.2f with the station's owners", o.standing or Config.game.contracts.standing), C.GAIN)
+    if (o.meritBonus or 0) > 0 then
+        pair("MERIT BONUS", string.format("+%d faction merit", o.meritBonus), C.ACCENT)
+    end
     rule()
     local blockReason = nil
     if #contracts >= maxC then
@@ -312,6 +363,7 @@ function StationTabs.contracts(_station, W, H)
             S.Sfx.play("ui_confirm", 0.75)
             S.UIJuice.banner("CONTRACT SIGNED",
                 string.format("%s  ·  %s", o.title or "Contract", StationFrame.credits(o.reward or 0)), "contract")
+            require("Modules.NPC.Comms").emitContractEvent(g, o, "accept")
         else
             S.Sfx.play("ui_error", 0.7)
         end

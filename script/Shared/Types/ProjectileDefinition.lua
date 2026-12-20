@@ -8,7 +8,7 @@ local ProjectileRegistry = require("Shared.Registries.ProjectileRegistry")
 ---@field speed number
 ---@field lifetime number
 ---@field scale number
----@field guidance table|nil
+---@field guidance table<string, any>|nil
 
 ---@class ProjectileDefinition: ProjectileDefinitionConstructor
 ---@overload fun(args: ProjectileDefinitionConstructor): ProjectileDefinition

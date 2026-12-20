@@ -85,7 +85,7 @@ local function keyName(button, inCombo)
     return splitName(short)
 end
 
----@param control integer|table a Button value or a Control table (Input/Control.lua)
+---@param control integer|ControlBind a Button value or a Control table (Input/Control.lua)
 ---@param inCombo boolean|nil
 ---@return string
 local function controlText(control, inCombo)
@@ -119,7 +119,7 @@ end
 
 --- All alternatives of one or more device lists as one string: duplicates
 --- dropped, and "Left X" + "Right X" merged into "X".
----@param ... table[]|nil device lists (e.g. keyboard, mouse)
+---@param ... (ControlBind|Button)[]|nil device lists (e.g. keyboard, mouse)
 ---@return string
 local function alternativesText(...)
     local texts, seen = {}, {}

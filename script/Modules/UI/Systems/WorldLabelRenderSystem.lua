@@ -81,7 +81,7 @@ local PRIORITY = {
     asteroid  = 10,
 }
 
----@type table[]|nil
+---@type number[][]|nil
 local frameOccupied = nil
 
 ---@type WorldLabelCandidate[]
@@ -113,7 +113,7 @@ end
 
 --- The screen rects the labels took this frame ({ x0, y0, x1, y1 }), for
 --- other markers drawn after them to keep off; nil before the first draw.
----@return table[]|nil
+---@return number[][]|nil
 function WorldLabelRenderSystem:occupied()
     return frameOccupied
 end

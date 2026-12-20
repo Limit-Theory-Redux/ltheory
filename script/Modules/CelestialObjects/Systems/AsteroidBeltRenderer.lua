@@ -47,7 +47,7 @@ end
 --- Expose the LOD ranges so the belt renderer can compute a stable LOD
 --- index per asteroid (the LodMesh get() returns a fresh mesh clone each
 --- call - unusable as a group key).
----@return table Array of { min, max } raw-unit ranges (LOD 0 first)
+---@return { min: number, max: number }[] Array of { min, max } raw-unit ranges (LOD 0 first)
 function AsteroidBeltRenderer.getLodRanges()
     return AsteroidMeshPool.getLodRanges()
 end

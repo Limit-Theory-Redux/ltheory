@@ -37,7 +37,7 @@ end
 ---@param longAscNode number Longitude of ascending node in degrees (0-360)
 ---@param argPeriapsis number Argument of periapsis in degrees (0-360)
 ---@param meanAnomaly number Mean anomaly in degrees (0-360)
----@return table position Position object {x, y, z}
+---@return Position position Position object {x, y, z}
 function PositionCalculator.orbitalPosition(semiMajorAxis, eccentricity, inclination,
                                             longAscNode, argPeriapsis, meanAnomaly)
     -- Convert angles to radians
@@ -88,8 +88,8 @@ end
 ---@param mass1 number Mass of first star (solar masses)
 ---@param mass2 number Mass of second star (solar masses)
 ---@param separation number Separation distance in game units
----@return table pos1 Position of star 1
----@return table pos2 Position of star 2
+---@return Position pos1 Position of star 1
+---@return Position pos2 Position of star 2
 function PositionCalculator.binaryStarPositions(mass1, mass2, separation)
     local totalMass = mass1 + mass2
 
@@ -110,9 +110,9 @@ end
 ---@param mass3 number Mass of outer star (solar masses)
 ---@param innerSeparation number Separation of inner binary in game units
 ---@param outerSeparation number Separation of outer star from inner barycenter in game units
----@return table pos1 Position of star 1
----@return table pos2 Position of star 2
----@return table pos3 Position of star 3
+---@return Position pos1 Position of star 1
+---@return Position pos2 Position of star 2
+---@return Position pos3 Position of star 3
 function PositionCalculator.trinaryStarPositions(mass1, mass2, mass3, innerSeparation, outerSeparation)
     -- Inner binary around their barycenter
     local pos1, pos2 = PositionCalculator.binaryStarPositions(mass1, mass2, innerSeparation)

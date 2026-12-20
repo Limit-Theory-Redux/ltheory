@@ -80,6 +80,7 @@ Shared.state = {
     },
     bounty = { index = 1 },
     contracts = { index = 1 },
+    cartographics = { index = 1, offerIndex = 1, filter = "unsubmitted", focus = "ledger" },
     industry = {
         mode = "manufacture",
         filter = "all",

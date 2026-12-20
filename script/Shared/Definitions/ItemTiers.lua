@@ -21,7 +21,7 @@ local Items = require("Shared.Registries.Items")
 ---@alias ItemTooltipStat FittingAttribute
 
 ---@class ItemTooltipData
----@field item table
+---@field item ItemDefinition|table<string, unknown>
 ---@field tier integer
 ---@field style ItemTierStyle
 ---@field name string

@@ -57,11 +57,11 @@ local PointLightSystem = Class("PointLightSystem", function() end)
 local UNBOUNDED_REACH = Units.km(2)
 PointLightSystem.UNBOUNDED_REACH = UNBOUNDED_REACH
 
----@param lights table[]
+---@param lights PointLightData[]
 ---@param entity Entity
 ---@param component PointLightComponent
 ---@param position Position|nil
----@param source { enabled?: boolean, radius?: number, intensity?: number, color?: Color }|nil
+---@param source PointLightSource|nil
 ---@param sourceIndex integer
 ---@param sourceCount integer
 local function appendLight(lights, entity, component, position, source, sourceIndex, sourceCount)
@@ -124,7 +124,7 @@ function PointLightSystem:advance(dt)
     end
 end
 
----@return table[]
+---@return PointLightData[]
 function PointLightSystem:collect()
     local lights = {}
     for entity, component in Registry:view(Rendering.PointLight) do
@@ -156,7 +156,7 @@ function PointLightSystem:collect()
 end
 
 ---@param dt number|nil
----@return table[]
+---@return PointLightData[]
 function PointLightSystem:update(dt)
     self:advance(dt or 0)
     local lights = self:collect()

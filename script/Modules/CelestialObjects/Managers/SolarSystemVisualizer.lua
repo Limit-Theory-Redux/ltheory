@@ -204,7 +204,21 @@ local PT = Enums.Gen.PlanetTypes
 --- `atmoTint`: its colour, x the Rayleigh coefficients, (1, 1, 1) a blue
 --- sky, more red than blue an orange haze). `rng` is the planet's own, apart from the one its
 --- terrain is drawn from.
----@type table<string, fun(rng: RNG): table>
+---@class PlanetLook
+---@field atmoScale? number
+---@field atmoTint? Vec3f
+---@field color1? Vec3f
+---@field color2? Vec3f
+---@field color3? Vec3f
+---@field color4? Vec3f
+---@field seaLevel? number
+---@field oceanColor? Vec3f
+---@field cloudCover? number
+---@field highlands? number
+---@field iceCaps? number
+---@field [string] unknown
+
+---@type table<string, fun(rng: RNG): PlanetLook>
 local LOOKS = {
     [PT.Ocean] = function(rng)
         return { atmoScale = 1.1, color1 = hsl(rng, 0.22, 0.3, 0.35, 0.5, 0.1, 0.14), color2 = hsl(rng, 0.09, 0.12, 0.35, 0.45, 0.15, 0.19),

@@ -5,6 +5,7 @@ local PlayerFactories = require("Modules.Economy.Managers.PlayerFactories")
 local Reputation = require("Modules.NPC.Reputation")
 local Items = require("Shared.Registries.Items")
 local ShipVoice = require("Shared.Audio.ShipVoice")
+local Comms = require("Modules.NPC.Comms")
 local FeedbackCue = require("Shared.Audio.FeedbackCue")
 
 --- Station contracts: what a station asks of the player (Config.game.contracts).
@@ -21,7 +22,13 @@ local FeedbackCue = require("Shared.Audio.FeedbackCue")
 --- A contract is a record (where, what, until when), saved with the game;
 --- an escort's ship lives only in its system, and the contract ends with it.
 --- Every station keeps its own board, drawn afresh every `refresh` seconds.
----@alias ContractKind "courier"|"procure"|"mining"|"escort"|"raid"|"hit"|"smuggle"|"salvage"
+---@alias ContractKind "courier"|"procure"|"mining"|"escort"|"raid"|"hit"|"smuggle"|"salvage"|"survey"
+
+--- Target system entry for a multi-system survey expedition contract.
+---@class ContractSurveyTarget
+---@field id integer
+---@field name string
+---@field visited boolean
 
 --- Where an escort goes: a station here, or out through a gate.
 ---@class ContractEscortTarget
@@ -37,6 +44,11 @@ local FeedbackCue = require("Shared.Audio.FeedbackCue")
 ---@field kind ContractKind
 ---@field title string
 ---@field reward number
+---@field tier integer|nil 1..5 contract tier index
+---@field tierName string|nil display label for the tier
+---@field standing number|nil standing reward on completion
+---@field meritBonus integer|nil extra faction merit on completion
+---@field briefing string|nil narrative briefing from comms.toml
 ---@field duration number|nil seconds to do it in, from accepting
 ---@field postedAt number|nil sim time it went on the board
 ---@field issuerKey string
@@ -64,8 +76,9 @@ local FeedbackCue = require("Shared.Audio.FeedbackCue")
 ---@field siteSystem integer|nil
 ---@field siteName string|nil
 ---@field siteArchetype string|nil
----@field goal integer|nil salvage cycles to strip
+---@field goal integer|nil salvage cycles to strip or systems to survey
 ---@field progress integer|nil
+---@field surveySystems ContractSurveyTarget[]|nil survey expedition target systems
 ---@field id integer|nil once taken
 ---@field expiresAt number|nil once taken; nil when done
 ---@field ready boolean|nil the work is done, to hand in
@@ -99,15 +112,92 @@ local ContractBoard = {
 
 local SEALED = "Sealed Cargo"
 local KIND_NAMES = { courier = "Courier", procure = "Procurement", mining = "Mining", escort = "Escort",
-    raid = "Raid", hit = "Hit", smuggle = "Smuggling", salvage = "Salvage" }
+    raid = "Raid", hit = "Hit", smuggle = "Smuggling", salvage = "Salvage", survey = "Survey" }
 ContractBoard.KIND_NAMES = KIND_NAMES
 local KIND_COLORS = {
     courier = { 0.55, 0.80, 1.00 }, procure = { 0.95, 0.75, 0.35 },
     mining = { 0.85, 0.60, 0.35 }, escort = { 0.45, 0.95, 0.60 },
     raid = { 1.00, 0.45, 0.35 }, hit = { 1.00, 0.30, 0.45 }, smuggle = { 0.80, 0.55, 1.00 },
-    salvage = { 0.25, 0.90, 0.84 },
+    salvage = { 0.25, 0.90, 0.84 }, survey = { 0.40, 0.88, 0.96 },
 }
 ContractBoard.KIND_COLORS = KIND_COLORS
+
+local TIER_COLORS = {
+    { 0.68, 0.74, 0.80 },
+    { 0.48, 0.86, 0.62 },
+    { 0.40, 0.78, 1.00 },
+    { 1.00, 0.76, 0.28 },
+    { 1.00, 0.40, 0.32 },
+}
+
+local FALLBACK_TIER = {
+    name = "Local",
+    minHostility = 0,
+    minRank = 0,
+    creditMult = 1.0,
+    standing = 0.03,
+    meritBonus = 0,
+    traderHealthMult = 1.0,
+}
+
+---@param index integer|nil
+---@return table<string, any>
+function ContractBoard.tier(index)
+    local c = Config.game and Config.game.contracts
+    local tiers = c and c.tiers
+    if type(tiers) ~= "table" or #tiers == 0 then
+        return FALLBACK_TIER
+    end
+    local idx = math.max(1, math.min(#tiers, math.floor(tonumber(index) or 1)))
+    return tiers[idx] or FALLBACK_TIER
+end
+
+---@param index integer|nil
+---@return number[]
+function ContractBoard.tierColor(index)
+    local idx = math.max(1, math.min(#TIER_COLORS, math.floor(tonumber(index) or 1)))
+    return TIER_COLORS[idx] or TIER_COLORS[1]
+end
+
+--- Eligible contract tier indices for a given system hostility and player faction rank.
+--- Tier 1 is always unlocked at zero rank so new players never face an empty board.
+---@param hostility integer|nil
+---@param playerRank integer|nil
+---@return integer[]
+function ContractBoard.eligibleTiers(hostility, playerRank)
+    local c = Config.game and Config.game.contracts
+    local tiers = c and c.tiers
+    if type(tiers) ~= "table" or #tiers == 0 then return { 1 } end
+    local h = tonumber(hostility) or 0
+    local rank = tonumber(playerRank) or 0
+    local out = { 1 }
+    for i = 2, #tiers do
+        local t = tiers[i]
+        if h >= (t.minHostility or 0) and rank >= (t.minRank or 0) then
+            out[#out + 1] = i
+        end
+    end
+    return out
+end
+
+---@param r RNG
+---@param hostility integer|nil
+---@param playerRank integer|nil
+---@return integer
+function ContractBoard.pickTier(r, hostility, playerRank)
+    local eligible = ContractBoard.eligibleTiers(hostility, playerRank)
+    if #eligible <= 1 then return 1 end
+    -- Favor upper eligible tiers slightly in hostile space while still rolling lower ones
+    local total = 0
+    for i = 1, #eligible do total = total + i end
+    local roll = r:getUniform() * total
+    local acc = 0
+    for i, idx in ipairs(eligible) do
+        acc = acc + i
+        if roll <= acc then return idx end
+    end
+    return eligible[#eligible]
+end
 ---@param kind ContractKind
 ---@return number[]
 function ContractBoard.kindColor(kind) return KIND_COLORS[kind] or { 0.8, 0.8, 0.8 } end
@@ -273,24 +363,118 @@ local function systemName(game, id)
     return system and system.name or "?"
 end
 
+---@param game Meridian|nil
+---@param systemId integer|nil
+---@return integer
+local function hostilityOf(game, systemId)
+    if systemId then
+        local okPol, Polities = pcall(require, "Modules.NPC.Polities")
+        if okPol and Polities and Polities.hostilityOf then
+            local h = Polities:hostilityOf(systemId)
+            if type(h) == "number" then return h end
+        end
+    end
+    if game and game.currentHostility then
+        local _, h = game:currentHostility()
+        if type(h) == "number" then return h end
+    end
+    return 0
+end
+
+--- Pick reachable star systems for a multi-system survey expedition, preferring
+--- unvisited or unsubmitted systems within `cfg().survey.maxRange` jumps.
+---@param game Meridian
+---@param faction string|nil
+---@param r RNG
+---@return ContractSurveyTarget[] targets, integer totalJumps
+local function pickSurveyTargets(game, faction, r)
+    local sc = cfg().survey or {}
+    local range = sc.maxRange or 4
+    local bounds = sc.systems or { 2, 3 }
+    local want = r:getInt(bounds[1] or 2, bounds[2] or 3)
+    local galaxy = game.galaxy
+    if not galaxy or not galaxy.systems then return {}, 0 end
+    local BountyBoard = require("Modules.Economy.Managers.BountyBoard")
+    local SystemSurveyLog = require("Modules.Exploration.Managers.SystemSurveyLog")
+    local curId = game.currentSystemId or 1
+    local preferred, fallback = {}, {}
+    for _, sys in ipairs(galaxy.systems) do
+        if sys.id ~= curId then
+            local jumps = BountyBoard.jumpsBetween(galaxy, curId, sys.id)
+            if jumps and jumps >= 1 and jumps <= range then
+                local rec = SystemSurveyLog:get(sys.id)
+                local unvisited = not (rec and rec.visited)
+                local unsold = not (faction and SystemSurveyLog:isSoldTo(sys.id, faction))
+                local entry = { id = sys.id, name = sys.name or ("System " .. tostring(sys.id)), jumps = jumps }
+                if unvisited or unsold then
+                    preferred[#preferred + 1] = entry
+                else
+                    fallback[#fallback + 1] = entry
+                end
+            end
+        end
+    end
+    local pool = #preferred >= want and preferred or {}
+    if #pool == 0 then
+        for _, e in ipairs(preferred) do pool[#pool + 1] = e end
+        for _, e in ipairs(fallback) do pool[#pool + 1] = e end
+    end
+    if #pool == 0 then return {}, 0 end
+    table.sort(pool, function(a, b) return a.id < b.id end)
+    local picked, totalJumps = {}, 0
+    local count = math.min(want, #pool)
+    for _ = 1, count do
+        local idx = r:getInt(1, #pool)
+        local item = table.remove(pool, idx)
+        picked[#picked + 1] = { id = item.id, name = item.name, visited = false }
+        totalJumps = totalJumps + (item.jumps or 1)
+    end
+    return picked, totalJumps
+end
+
 --- One new offer of a kind for a station, or nil if it has nothing of the kind.
 ---@param game Meridian
 ---@param dock StationDock
 ---@param kind ContractKind
+---@param tierOverride integer|nil optional explicit tier index (e.g. 1 to guarantee a Tier 1 offer)
 ---@return Contract|nil
-function ContractBoard:draw(game, dock, kind)
+function ContractBoard:draw(game, dock, kind, tierOverride)
     local r = random()
     local c = cfg()
     local now = game.simTime or 0
+    local curHostility = hostilityOf(game, game.currentSystemId)
+    local playerRank = 0
+    if dock.faction then
+        local okRank, FactionRanks = pcall(require, "Modules.NPC.FactionRanks")
+        if okRank and FactionRanks and FactionRanks.rankOf then
+            playerRank = FactionRanks:rankOf(dock.faction) or 0
+        end
+    end
+    local tierIdx = tierOverride or ContractBoard.pickTier(r, curHostility, playerRank)
+    local tierCfg = ContractBoard.tier(tierIdx)
     ---@type Contract
     local offer = {
         kind = kind, title = "", reward = 0, issuerKey = dock.key, issuerLabel = dock.label, issuerSystem = game.currentSystemId,
         issuerFaction = dock.faction,
+        tier = tierIdx,
+        tierName = tierCfg.name or "Local",
+        standing = tierCfg.standing or c.standing or 0.03,
+        meritBonus = tierCfg.meritBonus or 0,
     }
     if kind == "courier" then
         local dests = courierDestinations(game, dock)
         if #dests == 0 then return nil end
         local d = dests[r:getInt(1, #dests)]
+        local destHostility = hostilityOf(game, d.systemId)
+        local routeHostility = math.max(curHostility, destHostility)
+        if not tierOverride and routeHostility > curHostility then
+            tierIdx = ContractBoard.pickTier(r, routeHostility, playerRank)
+            tierCfg = ContractBoard.tier(tierIdx)
+            offer.tier = tierIdx
+            offer.tierName = tierCfg.name or "Local"
+            offer.standing = tierCfg.standing or c.standing or 0.03
+            offer.meritBonus = tierCfg.meritBonus or 0
+        end
         local cc = c.courier
         local units = r:getInt(cc.packages[1], cc.packages[2])
         local item = sealedItem()
@@ -299,7 +483,9 @@ function ContractBoard:draw(game, dock, kind)
         offer.itemId, offer.units = item.id, units
         offer.destKey, offer.destLabel, offer.destSystem = d.key, d.label, d.systemId
         offer.jumps = d.jumps
-        offer.reward = roundTo(cc.base + cc.perJump * d.jumps + cc.perTonne * tonnes, 50)
+        local basePay = cc.base + cc.perJump * d.jumps + cc.perTonne * tonnes
+        local mult = (tierCfg.creditMult or 1.0) * (1 + destHostility * 0.12)
+        offer.reward = roundTo(basePay * mult, 50)
         offer.collateral = roundTo(offer.reward * cc.collateral, 100)
         offer.duration = cc.time.base + cc.time.perJump * d.jumps
         offer.title = string.format("Carry %d t of sealed cargo to %s%s", tonnes, d.label,
@@ -351,7 +537,9 @@ function ContractBoard:draw(game, dock, kind)
             end
         end
         offer.itemId, offer.units = item.id, units
-        offer.reward = math.max(50, roundTo(units * price * premium, 50))
+        local basePay = units * price * premium
+        local bonusShare = math.max(0, (tierCfg.creditMult or 1.0) - 1.0) * 0.25
+        offer.reward = math.max(50, roundTo(basePay * (1 + bonusShare), 50))
         offer.duration = between(r, c.procure.time)
     elseif kind == "mining" then
         -- A local ore only when the station is short of it, for no more than
@@ -384,16 +572,21 @@ function ContractBoard:draw(game, dock, kind)
         local units = r:getInt(c.mining.units[1], c.mining.units[2])
         if cap then units = math.min(units, cap) end
         -- A local ore at a premium on what the station values it at now (a
-        -- glut of it pays less); a rare one off its base value, brought in
-        local price = item.startEquilibriumPrice or Config.game.trade.defaultPrice
+        -- glut of it pays less, and shortage spikes are capped against base
+        -- equilibrium value so contracts pay a controlled bonus over direct
+        -- mining); a rare one off its base value, brought in
+        local basePrice = item.startEquilibriumPrice or Config.game.trade.defaultPrice
+        local price = basePrice
         if not rare and dock.entity and dock.entity:isValid() then
             if StationTradeSystem:trades(dock.entity, item.id) then
-                price = StationTradeSystem:basePrice(dock.entity, item.id)
+                price = math.min(StationTradeSystem:basePrice(dock.entity, item.id), basePrice * 1.10)
             end
         end
         offer.itemId, offer.units, offer.rare = item.id, units, rare
         offer.shortage = cap ~= nil or nil
-        offer.reward = roundTo(units * price * between(r, rare and c.mining.rarePremium or c.mining.localPremium), 50)
+        local basePay = units * price * between(r, rare and c.mining.rarePremium or c.mining.localPremium)
+        local bonusShare = math.max(0, (tierCfg.creditMult or 1.0) - 1.0) * 0.30
+        offer.reward = roundTo(basePay * (1 + bonusShare), 50)
         offer.duration = between(r, c.mining.time)
         offer.title = string.format("Bring %d %s here%s", units, item.displayName,
             rare and " (not mined in this system)" or "")
@@ -412,20 +605,20 @@ function ContractBoard:draw(game, dock, kind)
         end
         if #targets == 0 then return nil end
         local t = targets[r:getInt(1, #targets)]
-        local _, hostility = game:currentHostility()
         local ec = c.escort
-        local ambushes = math.min(3, r:getInt(ec.ambushes[1], ec.ambushes[2]) + ((hostility or 0) >= 3 and 1 or 0))
+        local waveBounds = tierCfg.escortWaves or ec.ambushes
+        local ambushes = math.min(3, r:getInt(waveBounds[1], waveBounds[2]))
         offer.escortTo = t
         offer.ambushes = ambushes
         offer.convoy = CALL_A[r:getInt(1, #CALL_A)] .. " " .. CALL_B[r:getInt(1, #CALL_B)]
-        offer.reward = roundTo(ec.base + ec.perAmbush * ambushes, 50)
+        offer.reward = roundTo((ec.base + ec.perAmbush * ambushes) * (tierCfg.creditMult or 1.0), 50)
         offer.duration = ec.time
         offer.title = string.format("Escort '%s' to warp point (%d waves)", offer.convoy, ambushes)
     elseif kind == "raid" or kind == "hit" then
         -- A ship to destroy, here: a trader (raid) or a security captain (hit)
         local hc = kind == "raid" and Config.game.hideouts.raid or Config.game.hideouts.hit
         offer.escorts = r:getInt(hc.escorts[1], hc.escorts[2])
-        offer.reward = roundTo(hc.base + hc.perEscort * offer.escorts, 50)
+        offer.reward = roundTo((hc.base + hc.perEscort * offer.escorts) * (tierCfg.creditMult or 1.0), 50)
         offer.duration = hc.time
         if kind == "raid" then
             offer.markName = CALL_A[r:getInt(1, #CALL_A)] .. " " .. CALL_B[r:getInt(1, #CALL_B)]
@@ -442,6 +635,7 @@ function ContractBoard:draw(game, dock, kind)
         local dests = courierDestinations(game, dock)
         if #dests == 0 then return nil end
         local d = dests[r:getInt(1, #dests)]
+        local destHostility = hostilityOf(game, d.systemId)
         local goods = {}
         for _, def in pairs(Items.byName or {}) do
             if StolenGoods.isContraband(def.id) then goods[#goods + 1] = def end
@@ -455,7 +649,8 @@ function ContractBoard:draw(game, dock, kind)
         offer.itemId, offer.units = item.id, units
         offer.destKey, offer.destLabel, offer.destSystem = d.key, d.label, d.systemId
         offer.jumps = d.jumps
-        offer.reward = roundTo(sc.base + sc.perJump * d.jumps + value * (sc.rewardShare - 1), 50)
+        local basePay = sc.base + sc.perJump * d.jumps + value * (sc.rewardShare - 1)
+        offer.reward = roundTo(basePay * (tierCfg.creditMult or 1.0) * (1 + destHostility * 0.10), 50)
         offer.collateral = roundTo(value * sc.collateral, 100)
         offer.duration = sc.time.base + sc.time.perJump * d.jumps
         offer.title = string.format("Smuggle %d %s to %s%s", units, item.displayName, d.label,
@@ -465,19 +660,39 @@ function ContractBoard:draw(game, dock, kind)
         local SalvageSites = require("Modules.Exploration.Managers.SalvageSites")
         local site = SalvageSites:pickContractSite(r)
         if not site then return nil end
-        local goal = math.max(2, site.tier * 2)
+        local sal = c.salvage or {}
+        local minCycles = sal.minCycles or 2
+        local perTier = sal.cyclesPerSiteTier or 2
+        local goal = math.max(minCycles, (site.tier or 1) * perTier)
         offer.siteId = site.id
         offer.siteSystem = site.systemId
         offer.siteName = site.name
         offer.siteArchetype = site.archetypeLabel
         offer.goal = goal
         offer.progress = 0
-        offer.reward = roundTo(2200 + site.tier * 1800, 50)
-        offer.duration = 2400
+        local basePay = (sal.base or 2200) + (site.tier or 1) * (sal.perSiteTier or 1800)
+        offer.reward = roundTo(basePay * (tierCfg.creditMult or 1.0), 50)
+        offer.duration = sal.time or 2400
         offer.title = string.format("Salvage Lead: strip %d cycles/caches at %s (%s)",
             goal, site.name, site.archetypeLabel)
+    elseif kind == "survey" then
+        -- Multi-system cartographic survey expedition
+        local sc = c.survey or {}
+        local targets, totalJumps = pickSurveyTargets(game, dock.faction, r)
+        if #targets == 0 then return nil end
+        offer.surveySystems = targets
+        offer.goal = #targets
+        offer.progress = 0
+        local basePay = (sc.base or 1800) + (sc.perSystem or 1400) * #targets + (sc.perJump or 450) * totalJumps
+        offer.reward = roundTo(basePay * (tierCfg.creditMult or 1.0), 50)
+        local timeCfg = sc.time or {}
+        offer.duration = (timeCfg.base or 900) + (timeCfg.perSystem or 600) * #targets
+        local names = {}
+        for _, t in ipairs(targets) do names[#names + 1] = t.name end
+        offer.title = string.format("Survey %d systems: %s", #targets, table.concat(names, ", "))
     end
     offer.postedAt = now
+    offer.briefing = Comms.contractBriefing(game, offer)
     return offer
 end
 
@@ -560,6 +775,10 @@ function ContractBoard:prune(game, dock, b)
     for i = #(b.waiting or {}), 1, -1 do
         if b.waiting[i] > now then held = held + 1 else table.remove(b.waiting, i) end
     end
+    local hasTier1 = false
+    for _, o in ipairs(b.offers) do
+        if (o.tier or 1) == 1 then hasTier1 = true break end
+    end
     local tries = 0
     while #b.offers < cfg().offersPerStation - held and tries < 20 do
         tries = tries + 1
@@ -568,8 +787,12 @@ function ContractBoard:prune(game, dock, b)
             acc = acc + k.w
             if roll <= acc then kind = k.kind break end
         end
-        local offer = self:draw(game, dock, kind)
-        if offer then b.offers[#b.offers + 1] = offer end
+        local forceT1 = not hasTier1 and 1 or nil
+        local offer = self:draw(game, dock, kind, forceT1)
+        if offer then
+            if (offer.tier or 1) == 1 then hasTier1 = true end
+            b.offers[#b.offers + 1] = offer
+        end
     end
     return gone
 end
@@ -608,6 +831,68 @@ function ContractBoard:redraw(game, dock)
         return 0
     end
     return self:prune(game, dock, b)
+end
+
+--- Survey expedition board for the Cartographics station tab.
+---@param game Meridian
+---@param dock StationDock
+---@return Contract[] offers
+function ContractBoard:surveyBoard(game, dock)
+    if not dock or not dock.key then return {} end
+    local key = dock.key .. ":survey"
+    local now = game.simTime or 0
+    local b = self.boards[key]
+    if not b then
+        b = { offers = {} }
+        self.boards[key] = b
+    end
+    if not b.checkedAt or now - b.checkedAt > CHECK_EVERY or #b.offers == 0 then
+        for i = #b.offers, 1, -1 do
+            if now - (b.offers[i].postedAt or now) > cfg().refresh then
+                table.remove(b.offers, i)
+            end
+        end
+        b.checkedAt = now
+        local held = 0
+        for i = #(b.waiting or {}), 1, -1 do
+            if b.waiting[i] > now then held = held + 1 else table.remove(b.waiting, i) end
+        end
+        local targetCount = (cfg().survey and cfg().survey.offersPerStation) or 3
+        local hasT1 = false
+        for _, o in ipairs(b.offers) do if (o.tier or 1) == 1 then hasT1 = true break end end
+        local tries = 0
+        while #b.offers < targetCount - held and tries < 10 do
+            tries = tries + 1
+            local offer = self:draw(game, dock, "survey", not hasT1 and 1 or nil)
+            if offer then
+                if (offer.tier or 1) == 1 then hasT1 = true end
+                b.offers[#b.offers + 1] = offer
+            end
+        end
+    end
+    return b.offers
+end
+
+---@param game Meridian
+---@param dock StationDock
+---@param offer Contract
+---@return boolean, string|nil reason
+function ContractBoard:acceptSurvey(game, dock, offer)
+    local c = cfg()
+    if #self.contracts >= c.maxActive then return false, "you have as many contracts as you can work" end
+    local key = dock.key .. ":survey"
+    local b = self.boards[key]
+    local index
+    for i, o in ipairs(b and b.offers or {}) do if o == offer then index = i break end end
+    if not index then return false, "the expedition is gone" end
+    table.remove(b.offers, index)
+    b.waiting = b.waiting or {}
+    b.waiting[#b.waiting + 1] = (game.simTime or 0) + c.refillDelay
+    offer.id = self.nextId
+    self.nextId = self.nextId + 1
+    offer.expiresAt = (game.simTime or 0) + (offer.duration or 1800)
+    self.contracts[#self.contracts + 1] = offer
+    return true
 end
 
 ------------------------------------------------------------------------------
@@ -713,6 +998,14 @@ function ContractBoard:canDeliver(game, dock, contract)
         end
         return true
     end
+    if contract.kind == "survey" then
+        local prog = contract.progress or 0
+        local goal = contract.goal or #(contract.surveySystems or {})
+        if prog < goal then
+            return false, string.format("%d of %d systems surveyed", prog, goal)
+        end
+        return true
+    end
     -- Goods asked for by a lawful station must be clean; what a courier or a
     -- smuggler carries is what was handed over
     local clean = not ContractBoard.carries(contract.kind) and not Factions.isPirate(dock.faction)
@@ -781,6 +1074,41 @@ function ContractBoard:onSalvageProgress(game, site, amount)
     end
 end
 
+--- Record a visited system for any active multi-system Survey expedition contract.
+---@param game Meridian|nil
+---@param systemId integer
+function ContractBoard:onSystemSurveyed(game, systemId)
+    if not systemId then return end
+    for _, k in ipairs(self.contracts) do
+        if k.kind == "survey" and type(k.surveySystems) == "table" and not k.ready then
+            local changed = false
+            local done = 0
+            for _, target in ipairs(k.surveySystems) do
+                if target.id == systemId and not target.visited then
+                    target.visited = true
+                    changed = true
+                end
+                if target.visited then done = done + 1 end
+            end
+            if changed then
+                local goal = k.goal or #k.surveySystems
+                k.progress = math.min(goal, done)
+                if k.progress >= goal then
+                    k.ready = true
+                    k.expiresAt = nil
+                    if game and game.notify then
+                        game:notify(string.format("Survey expedition complete! Return to %s to claim %s.",
+                            k.issuerLabel or "station", PlayerWallet.format(k.reward or 0)), { 0.45, 0.98, 0.65 })
+                    end
+                elseif game and game.notify then
+                    game:notify(string.format("Survey telemetry logged (%d/%d systems).", k.progress, goal),
+                        { 0.40, 0.88, 0.96 })
+                end
+            end
+        end
+    end
+end
+
 --- A contract over: off the list; done well, standing and merit
 --- (FactionRanks) with the issuer.
 --- An escort over (done, failed or void): its trader goes back to being an
@@ -827,13 +1155,20 @@ function ContractBoard:finish(contract, success, faction)
         ShipVoice.play("contract_complete")
         faction = faction or contract.issuerFaction
         if faction then
-            Reputation:modify(faction, Factions.isPirate(faction) and Config.game.hideouts.standing or cfg().standing)
+            local standingGain = contract.standing
+                or (Factions.isPirate(faction) and Config.game.hideouts.standing or cfg().standing)
+            Reputation:modify(faction, standingGain)
             if Factions.isPirate(faction) then
                 require("Modules.NPC.Infamy"):job()
             elseif Factions.isLawful(faction) then
                 require("Modules.NPC.Renown"):job()
             end
-            require("Modules.NPC.FactionRanks"):contractDone(faction, contract.kind)
+            local FactionRanks = require("Modules.NPC.FactionRanks")
+            FactionRanks:contractDone(faction, contract.kind)
+            local bonusMerit = contract.meritBonus or 0
+            if bonusMerit > 0 then
+                FactionRanks:addMerit(faction, bonusMerit)
+            end
         end
     end
 end
@@ -904,6 +1239,7 @@ function ContractBoard:enterSystem(game)
             k.destMissing = true
         end
     end
+    self:onSystemSurveyed(game, game.currentSystemId)
 end
 
 --- Leaving a system: an escort under way there fails (its trader goes
@@ -934,9 +1270,18 @@ function ContractBoard:snapshot()
     local out = {}
     for _, k in ipairs(self.contracts) do
         if not ofTheSystem(k.kind) or k.ready then
+            local surveyCopy = nil
+            if type(k.surveySystems) == "table" then
+                surveyCopy = {}
+                for _, t in ipairs(k.surveySystems) do
+                    surveyCopy[#surveyCopy + 1] = { id = t.id, name = t.name, visited = t.visited == true }
+                end
+            end
             out[#out + 1] = { ---@type Contract
                 ready = k.ready, convoy = k.convoy, markName = k.markName, progress = k.progress, goal = k.goal,
                 id = k.id, kind = k.kind, itemId = k.itemId, units = k.units, reward = k.reward,
+                tier = k.tier or 1, tierName = k.tierName, standing = k.standing, meritBonus = k.meritBonus,
+                briefing = k.briefing, surveySystems = surveyCopy,
                 collateral = k.collateral, expiresAt = k.expiresAt, rare = k.rare, title = k.title,
                 issuerKey = k.issuerKey, issuerLabel = k.issuerLabel, issuerSystem = k.issuerSystem,
                 issuerFaction = k.issuerFaction, destKey = k.destKey, destLabel = k.destLabel,
@@ -960,9 +1305,27 @@ function ContractBoard:restore(state)
         return n and math.floor(n)
     end
     for _, k in ipairs(state.contracts) do
+        local tierIdx = int(k.tier) or 1
+        local tierCfg = ContractBoard.tier(tierIdx)
+        local surveySystems = nil
+        if type(k.surveySystems) == "table" then
+            surveySystems = {}
+            for _, t in ipairs(k.surveySystems) do
+                surveySystems[#surveySystems + 1] = {
+                    id = int(t.id) or 1,
+                    name = t.name or "?",
+                    visited = t.visited == true,
+                }
+            end
+        end
         self.contracts[#self.contracts + 1] = {
             id = int(k.id), kind = k.kind, itemId = int(k.itemId), units = int(k.units),
             reward = tonumber(k.reward) or 0, collateral = tonumber(k.collateral), expiresAt = tonumber(k.expiresAt),
+            tier = tierIdx, tierName = k.tierName or tierCfg.name or "Local",
+            standing = tonumber(k.standing) or tierCfg.standing,
+            meritBonus = int(k.meritBonus) or tierCfg.meritBonus or 0,
+            briefing = k.briefing,
+            surveySystems = surveySystems,
             rare = k.rare, title = k.title or "", issuerKey = k.issuerKey, issuerLabel = k.issuerLabel,
             issuerSystem = int(k.issuerSystem) or 1, issuerFaction = k.issuerFaction, destKey = k.destKey,
             destLabel = k.destLabel, destSystem = int(k.destSystem), jumps = int(k.jumps),

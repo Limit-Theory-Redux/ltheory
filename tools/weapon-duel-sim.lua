@@ -112,6 +112,9 @@ local function calcHitChance(attClass, defClass, dist, vOrbit, w)
 
     local hullProfile = SIZE_PROFILE[defClass] or 1.0
     local srcTrackBonus = SRC_TRACK_BONUS[attClass] or 1.05
+    if profile.antiSwarm and (attClass == "L" or attClass == "C") then
+        srcTrackBonus = 1.30
+    end
     if profile.guided then
         local guidedSrcDamp = math.min(1.0, srcTrackBonus)
         local velRef = math.max(0.10, profile.guidedVelRef or 1.25)
@@ -579,21 +582,21 @@ if not onlyHull then
         return winsA / nTrials, sumT / nTrials
     end
 
-    print("\n=== CAPITAL KEYSTONE (K) RPS MATRIX (Leviathan: 2×Sunspear + 2×Rail) ===")
+    print("\n=== CAPITAL KEYSTONE (K) RPS MATRIX (Leviathan: 2×Sunspear + 2×Rail + 4×Flak PD) ===")
     local levHull = getHullByClass("C")
-    local levFit = { { wep = "Sunspr", count = 2 }, { wep = "Rail", count = 2 } }
+    local levFit = { { wep = "Sunspr", count = 2 }, { wep = "Rail", count = 2 }, { wep = "Flak", count = 4 } }
     local keystones = {
-        { name = "AegisCitadel",  mods = { armor = 8, maxShield = 1.45, shieldRegen = 1.30, thrust = 0.88 } },
-        { name = "SiegeBastion",  mods = { weaponRange = 1.35, weaponDamage = 1.30, weaponTracking = 0.88, thrust = 0.80 } },
-        { name = "BroadsideOvr",  mods = { weaponTracking = 1.25, weaponDamage = 1.15, weaponRange = 0.70, maxShield = 0.75 } },
+        { name = "AegisCitadel",  mods = { armor = 10, maxShield = 1.45, shieldRegen = 1.30, thrust = 0.72 } },
+        { name = "SiegeBastion",  mods = { weaponRange = 1.35, weaponDamage = 1.40, weaponTracking = 0.74, thrust = 0.85 } },
+        { name = "BroadsideOvr",  mods = { armor = -3, weaponTracking = 1.25, weaponDamage = 1.16, weaponRange = 0.70, maxShield = 0.75, thrust = 1.21 } },
     }
     for _, kA in ipairs(keystones) do
         local parts, sum, cnt = {}, 0, 0
         for _, kB in ipairs(keystones) do
             if kA ~= kB then
-                local wr = fleetWinRate(levHull, levFit, 1, kA.mods, levHull, levFit, 1, kB.mods, trials)
+                local wr, ttk = fleetWinRate(levHull, levFit, 1, kA.mods, levHull, levFit, 1, kB.mods, trials)
                 sum = sum + wr; cnt = cnt + 1
-                parts[#parts + 1] = string.format("vs %-12s %3.0f%%", kB.name, wr * 100)
+                parts[#parts + 1] = string.format("vs %-12s %3.0f%% (%.0fs)", kB.name, wr * 100, ttk)
             end
         end
         print(string.format("  %-13s avg %5.1f%%  (%s)", kA.name, sum / cnt * 100, table.concat(parts, ", ")))
@@ -624,33 +627,33 @@ if not onlyHull then
     local manticoreHull = getHullByClass("M")
     local ratios = {
         {
-            label = "S Harpies (2×Plasma + 2×Bolt) vs 1× L Hydra (2×Rail + 2×Beam)",
+            label = "S Harpies (2×Plasma + 2×Bolt) vs 1× L Hydra (2×Rail + 2×Beam + 2×Flak PD)",
             hA = harpyHull, specA = { { wep = "Plasma", count = 2 }, { wep = "Bolt", count = 2 } },
-            hB = hydraHull, specB = { { wep = "Rail", count = 2 },   { wep = "Beam", count = 2 } },
+            hB = hydraHull, specB = { { wep = "Rail", count = 2 },   { wep = "Beam", count = 2 }, { wep = "Flak", count = 2 } },
             ns = { 4, 6, 8, 10, 12 },
         },
         {
-            label = "M Manticores (2×Rail + 2×Beam) vs 1× L Hydra (2×Rail + 2×Beam)",
+            label = "M Manticores (2×Rail + 2×Beam) vs 1× L Hydra (2×Rail + 2×Beam + 2×Flak PD)",
             hA = manticoreHull, specA = { { wep = "Rail", count = 2 }, { wep = "Beam", count = 2 } },
-            hB = hydraHull,     specB = { { wep = "Rail", count = 2 }, { wep = "Beam", count = 2 } },
+            hB = hydraHull,     specB = { { wep = "Rail", count = 2 }, { wep = "Beam", count = 2 }, { wep = "Flak", count = 2 } },
             ns = { 1, 2, 3, 4, 5 },
         },
         {
-            label = "S Harpies (2×Plasma + 2×Bolt) vs 1× C Leviathan (2×Sunspr + 2×Rail)",
+            label = "S Harpies (2×Plasma + 2×Bolt) vs 1× C Leviathan (2×Sunspr + 2×Rail + 4×Flak PD)",
             hA = harpyHull, specA = { { wep = "Plasma", count = 2 }, { wep = "Bolt", count = 2 } },
-            hB = levHull,   specB = { { wep = "Sunspr", count = 2 }, { wep = "Rail", count = 2 } },
+            hB = levHull,   specB = { { wep = "Sunspr", count = 2 }, { wep = "Rail", count = 2 }, { wep = "Flak", count = 4 } },
             ns = { 10, 14, 16, 18, 20 },
         },
         {
-            label = "M Manticores (2×Rail + 2×Beam) vs 1× C Leviathan (2×Sunspr + 2×Rail)",
+            label = "M Manticores (2×Rail + 2×Beam) vs 1× C Leviathan (2×Sunspr + 2×Rail + 4×Flak PD)",
             hA = manticoreHull, specA = { { wep = "Rail", count = 2 },   { wep = "Beam", count = 2 } },
-            hB = levHull,       specB = { { wep = "Sunspr", count = 2 }, { wep = "Rail", count = 2 } },
+            hB = levHull,       specB = { { wep = "Sunspr", count = 2 }, { wep = "Rail", count = 2 }, { wep = "Flak", count = 4 } },
             ns = { 4, 6, 8, 10, 12 },
         },
         {
-            label = "L Hydras (2×Rail + 2×Beam) vs 1× C Leviathan (2×Sunspr + 2×Rail)",
-            hA = hydraHull, specA = { { wep = "Rail", count = 2 },   { wep = "Beam", count = 2 } },
-            hB = levHull,   specB = { { wep = "Sunspr", count = 2 }, { wep = "Rail", count = 2 } },
+            label = "L Hydras (2×Rail + 2×Beam + 2×Flak PD) vs 1× C Leviathan (2×Sunspr + 2×Rail + 4×Flak PD)",
+            hA = hydraHull, specA = { { wep = "Rail", count = 2 },   { wep = "Beam", count = 2 }, { wep = "Flak", count = 2 } },
+            hB = levHull,   specB = { { wep = "Sunspr", count = 2 }, { wep = "Rail", count = 2 }, { wep = "Flak", count = 4 } },
             ns = { 1, 2, 3, 4, 5 },
         },
     }

@@ -471,7 +471,7 @@ local BUILDERS = {
 --- the procedural metal builder if invoked headless without a GPU renderer.
 ---@param seed GameSeed
 ---@param config { archetype?: string, material?: MaterialInstance, paintColor?: number[] }|nil { archetype?, material?, paintColor? }
----@return table { mesh: Mesh, meshes: MeshWithMaterial[], archetype: string }
+---@return { mesh: Mesh, meshes: MeshWithMaterial[], archetype: string }
 function StationModels.generate(seed, config)
     config = config or {}
     local rng = RNG.Create(seed or 1)

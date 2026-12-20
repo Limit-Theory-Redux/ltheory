@@ -1381,7 +1381,7 @@ function renderHulls(app) {
 }
 
 function socketRowsHtml(sockets) {
-  const pairOpts = ['ForeOuter', 'ForeHeavy', 'MidOuter', 'MidHeavy', 'MidPd'];
+  const pairOpts = ['ForeOuter', 'ForeHeavy', 'MidOuter', 'MidHeavy', 'MidPd', 'AftPd'];
   const zoneOpts = ['Fore', 'Mid', 'Aft'];
   const bandOpts = ['Top', 'Bottom'];
   const sizeOpts = ['S', 'M', 'L', 'C'];

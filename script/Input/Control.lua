@@ -1,26 +1,26 @@
 local Control = {}
 
 ---@param key integer
----@return table
+---@return ControlBind
 function Control.Single(key)
     return { type = Enums.ControlType.Single, key = key }
 end
 
----@param ... integer|table 
----@return table
+---@param ... integer|ControlBind
+---@return ControlBind
 function Control.Combo(...)
     return { type = Enums.ControlType.Combo, keys = { ... } }
 end
 
 ---@param positive integer
 ---@param negative integer
----@return table
+---@return ControlBind
 function Control.Pair(positive, negative)
     return { type = Enums.ControlType.Pair, positive = positive, negative = negative }
 end
 
 ---@param button integer
----@return table
+---@return ControlBind
 function Control.GamepadAxis(button)
     local bind = {
         type = Enums.ControlType.GamepadAxis,
@@ -53,7 +53,7 @@ function Control.GamepadAxis(button)
     return bind
 end
 
----@return table
+---@return ControlBind
 function Control.MouseX()
     local bind = { type = Enums.ControlType.MouseX, mult = 1.0 }
     function bind:invert() self.mult = -self.mult; return self end
@@ -61,7 +61,7 @@ function Control.MouseX()
     return bind
 end
 
----@return table
+---@return ControlBind
 function Control.MouseY()
     local bind = { type = Enums.ControlType.MouseY, mult = 1.0 }
     function bind:invert() self.mult = -self.mult; return self end
@@ -69,7 +69,7 @@ function Control.MouseY()
     return bind
 end
 
----@return table
+---@return ControlBind
 function Control.MouseDX()
     local bind = { type = Enums.ControlType.MouseDX, mult = 1.0 }
     function bind:invert() self.mult = -self.mult; return self end
@@ -77,7 +77,7 @@ function Control.MouseDX()
     return bind
 end
 
----@return table
+---@return ControlBind
 function Control.MouseDY()
     local bind = { type = Enums.ControlType.MouseDY, mult = 1.0 }
     function bind:invert() self.mult = -self.mult; return self end
@@ -85,7 +85,7 @@ function Control.MouseDY()
     return bind
 end
 
----@return table
+---@return ControlBind
 function Control.MouseWheel()
     local bind = { type = Enums.ControlType.MouseWheel, mult = 1.0 }
     function bind:invert() self.mult = -self.mult; return self end

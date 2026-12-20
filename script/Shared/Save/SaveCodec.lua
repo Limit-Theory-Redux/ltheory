@@ -107,7 +107,7 @@ end
 ---@param strings { index: table<string, integer>, count: integer } the string table so far
 --- (the strings in a table of their own: a counter beside them would be
 --- found by a string that spells its name, "count")
----@param seen table<table, boolean> tables being written (for cycles)
+---@param seen table<table<any, any>, boolean> tables being written (for cycles)
 ---@param pathKeys any[] active path segments (formatted only on error)
 ---@param pathIsIndex boolean[] whether each segment is an array index
 ---@param depth integer current path depth

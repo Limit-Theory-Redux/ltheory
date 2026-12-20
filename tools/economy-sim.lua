@@ -157,12 +157,6 @@
 -- The game's Lua, with the engine stubbed out
 ------------------------------------------------------------------------------
 
--- Large simulation loops span many economy modules and overflow LuaJIT's
--- default 1000-trace / 512 KB mcode cache, causing repeated trace flushes.
-if jit and jit.opt then
-    jit.opt.start("maxtrace=4000", "maxmcode=4096")
-end
-
 local repoRoot = (function()
     -- Run from anywhere: resolve the repository root from this file's path
     local thisFile = debug.getinfo(1, "S").source:gsub("^@", "")
@@ -170,8 +164,8 @@ local repoRoot = (function()
     return dir or "."
 end)()
 
-local HeadlessEnv = dofile(repoRoot .. "/tools/lib/headless_env.lua")
-HeadlessEnv.setup({ repoRoot = repoRoot, loadGameConfig = true })
+local HeadlessEconomy = dofile(repoRoot .. "/tools/lib/headless-economy.lua")
+local env = HeadlessEconomy.setup({ repoRoot = repoRoot })
 
 local quiet = false
 --- The report: always printed (`--quiet` only drops the per-hour table).
@@ -179,38 +173,14 @@ local function out(fmt, ...)
     print(select('#', ...) > 0 and string.format(fmt, ...) or fmt)
 end
 
--- The ECS, down to what a component needs: the economy components only ever
--- set a name and keep their own fields.
-local ComponentStub = Class("Component", function() end)
-function ComponentStub:setComponentName(name) self.componentName = name end
-function ComponentStub:getComponentName() return self.componentName end
-package.loaded["Core.ECS.Component"] = ComponentStub
-
--- The real registries and systems
-require("Shared.Definitions.ItemDefs")
-local Items = require("Shared.Registries.Items")
-require("Shared.Definitions.ProductionDefs")
-local Productions = require("Shared.Registries.Productions")
--- A Seed component is all PlayerFactories wants of Modules.Core.Components
-local SeedStub = Class("SeedComponent", function(self, seed) self.seed = seed end)
-function SeedStub:getSeed() return self.seed end
-function SeedStub:setComponentName() end
-package.loaded["Modules.Core.Components"] = { Seed = SeedStub }
-package.loaded["Shared.Audio.Sfx"] = setmetatable({}, { __index = function() return function() end end })
-
-local StockComponent = require("Modules.Economy.Components.StockComponent")
-local ProductionComponent = require("Modules.Economy.Components.ProductionComponent")
-local WorkforceComponent = require("Modules.Economy.Components.WorkforceComponent")
-local OrderBookComponent = require("Modules.Economy.Components.OrderBookComponent")
-
--- Modules.Economy.Components pulls in components that need the engine's
--- Entity and TimeStamp; the trade and production systems only use these two.
-package.loaded["Modules.Economy.Components"] = {
-    Stock = StockComponent,
-    Production = ProductionComponent,
-    Workforce = WorkforceComponent,
-    OrderBook = OrderBookComponent,
-}
+local Items = env.Items
+local Productions = env.Productions
+local SeedStub = env.SeedStub
+local StockComponent = env.StockComponent
+local ProductionComponent = env.ProductionComponent
+local WorkforceComponent = env.WorkforceComponent
+local OrderBookComponent = env.OrderBookComponent
+local FakeEntity = env.makeEntity
 
 local StationTradeSystem = require("Modules.Economy.Systems.StationTradeSystem")
 local ProductionSystem = require("Modules.Economy.Systems.ProductionSystem")
@@ -225,6 +195,8 @@ local Manifests = require("Modules.Economy.Managers.Manifests")
 local OreData = require("Shared.Data.OreData")
 local Freight = require("Modules.Economy.Managers.Freight")
 local Demand = require("Modules.Economy.Managers.Demand")
+local HoldAccounting = require("economy-scenarios.hold-accounting")
+local ScenarioRegistry = require("economy-scenarios.registry")
 
 ------------------------------------------------------------------------------
 -- Arguments
@@ -238,14 +210,17 @@ local function levelNpcs(role, levelIndex)
     local level = levels and levels[levelIndex or Config.game.hostility.homeLevel or 1]
     return level and level.npcs and level.npcs[role]
 end
-local defaultMiners = levelNpcs("miner") or 2
-local defaultWorkers = levelNpcs("worker") or 2
+local defaultLevel = (Config.game.hostility and Config.game.hostility.homeLevel) or 1
+local defaultMiners = levelNpcs("miner", defaultLevel) or 2
+local defaultWorkers = levelNpcs("worker", defaultLevel) or 2
 
 local args = {
     hours = 48,
     step = 2,
     stations = 2,
     systems = 1,
+    level = defaultLevel,
+    levelSet = false,
     miners = defaultMiners,
     workers = defaultWorkers,
     trip = 120,
@@ -260,9 +235,6 @@ local args = {
     contractor = false,
     smart = false,
     hunter = false,
-    salvager = false,
-    gasMiner = false,
-    fluxHarvester = false,
     jump = 300,
     hunt = 240,
     damage = 120,
@@ -274,10 +246,88 @@ local args = {
     csv = nil,
     watch = nil,
 }
+for _, plugin in ipairs(ScenarioRegistry.plugins) do
+    args[plugin.argField] = false
+end
 
 local function fail(message)
     io.stderr:write("economy-sim: " .. message .. "\n")
     os.exit(1)
+end
+
+--- Single CLI option registry: drives flag parsing, --config key validation,
+--- and --help text generation so CLI flags and help can never drift.
+local OPTION_REGISTRY = {
+    { flag = "--config", value = "FILE", kind = "config", help = "read options from a Lua preset file (tools/economy-presets/)" },
+    { flag = "--days", value = "N", kind = "number", apply = function(v) args.hours = v * 24 end, help = "days to simulate (default 2)" },
+    { flag = "--hours", value = "N", kind = "number", field = "hours", help = "hours to simulate (overrides --days)" },
+    { flag = "--step", value = "S", kind = "number", field = "step", help = "reporting step in seconds (default 2; >2s sub-steps internally at <=2s)" },
+    { flag = "--stations", value = "N", kind = "number", field = "stations", help = "stations in each system (default 2)" },
+    { flag = "--systems", value = "N", kind = "number", field = "systems", help = "star systems linked by gates in a ring (default 1)" },
+    { flag = "--offscreen", kind = "flag", field = "offscreen", help = "run non-home systems in background via GalaxyEconomy" },
+    { flag = "--miners", value = "N", kind = "number", apply = function(v) args.miners = v; args.minersSet = true end, help = "NPC miners per system (default: hostility level miner count)" },
+    { flag = "--workers", value = "N", kind = "number", apply = function(v) args.workers = v; args.workersSet = true end, help = "docked workers shared across stations (default: level worker count)" },
+    { flag = "--level", value = "N", kind = "number", apply = function(v) args.level = v; args.levelSet = true end, help = "hostility level (default " .. tostring(defaultLevel) .. ": 1 Secure, 3 Contested, 4 Lawless)" },
+    { flag = "--hideout", kind = "flag", field = "hideout", help = "mark the last station in system 1 as a pirate hideout" },
+    { flag = "--merchants", value = "N", kind = "number", field = "merchants", help = "pirate merchants calling at the hideout" },
+    { flag = "--pillage", value = "P", kind = "number", field = "pillage", help = "share of lost lawful haulers pillaged by pirates (default 0.75)" },
+    { flag = "--trip", value = "S", kind = "number", field = "trip", help = "seconds player ship spends flying per run (default 120)" },
+    { flag = "--npc-trip", value = "S", kind = "number", field = "npcTrip", help = "seconds an NPC spends per flight leg (default 60)" },
+    { flag = "--haulers", value = "N", kind = "number", field = "haulers", help = "gate haulers per system (default: level trader count)" },
+    { flag = "--trader", kind = "flag", field = "trader", help = "run a trader arbitraging between stations" },
+    { flag = "--prospector", kind = "flag", field = "prospector", help = "run a belt-mining prospector" },
+    { flag = "--smart", kind = "flag", field = "smart", help = "prospector picks highest bid/cutTime ore each load" },
+    { flag = "--crafter", kind = "flag", field = "crafter", help = "rent a station factory line and craft schematics" },
+    { flag = "--own-all", kind = "flag", field = "ownAll", help = "allow --crafter to choose from all schematics" },
+    { flag = "--combat", value = "N", kind = "number", field = "combat", help = "N ships lost per hour triggering Attrition rebuild orders" },
+    { flag = "--repairs", value = "P", kind = "number", field = "repairs", help = "P hull points per hour repaired at Station 1" },
+    { flag = "--contractor", kind = "flag", field = "contractor", help = "run a contract-board player actor (ContractBoard)" },
+    { flag = "--hunter", kind = "flag", field = "hunter", help = "run a pirate bounty hunter actor" },
+    { flag = "--jump", value = "S", kind = "number", field = "jump", help = "seconds per jump gate transit (default 300)" },
+    { flag = "--hunt", value = "S", kind = "number", field = "hunt", help = "seconds per pirate hunt engagement (default 240)" },
+    { flag = "--damage", value = "P", kind = "number", field = "damage", help = "hull points lost per combat engagement (default 120)" },
+    { flag = "--seed", value = "N", kind = "number", field = "seed", help = "RNG seed (default 1)" },
+    { flag = "--seeds", value = "N", kind = "number", field = "seeds", help = "run N seeds (seed..seed+N-1) and print aggregate table" },
+    { flag = "--set", value = "path=value", kind = "set", help = "override a Config.game value, e.g. trade.spread=0.2" },
+    { flag = "--watch", value = "\"a,b,c\"", kind = "string", field = "watch", help = "comma-separated item display names for per-hour table" },
+    { flag = "--csv", value = "FILE", kind = "string", field = "csv", help = "write per-hour series as CSV" },
+    { flag = "--quiet", kind = "flag", apply = function() quiet = true end, help = "print summary only (omit per-hour table)" },
+    { flag = "--recipes", kind = "flag", field = "recipes", help = "print equilibrium recipe margins/payback and exit" },
+    { flag = "--reprice", value = "[markup]", kind = "optional_number", field = "reprice", optField = "markup", help = "suggest equilibrium prices for made items and exit" },
+    { flag = "--floor", kind = "flag", field = "floor", help = "with --reprice, only raise underpriced items" },
+    { flag = "--rebalance", value = "[markup]", kind = "optional_number", field = "rebalance", optField = "markup", help = "suggest recipe input counts for markup and exit" },
+    { flag = "--selftest", kind = "flag", field = "selftest", help = "run economy and scenario plugin self-tests and exit" },
+    { flag = "--help", alias = "-h", kind = "help", help = "show this help text and exit" },
+}
+
+for _, plugin in ipairs(ScenarioRegistry.plugins) do
+    OPTION_REGISTRY[#OPTION_REGISTRY + 1] = {
+        flag = plugin.flag,
+        kind = "flag",
+        field = plugin.argField,
+        help = plugin.help,
+    }
+end
+
+local OPTION_BY_FLAG = {}
+for _, opt in ipairs(OPTION_REGISTRY) do
+    OPTION_BY_FLAG[opt.flag] = opt
+    if opt.alias then OPTION_BY_FLAG[opt.alias] = opt end
+end
+
+local function printHelp()
+    print("economy-sim: headless Meridian economy simulator")
+    print("")
+    print("Usage (from the repository root):")
+    print("    luajit tools/economy-sim.lua [options]")
+    print("    luajit tools/economy-sim.lua --config tools/economy-presets/tuning.lua")
+    print("")
+    print("Options:")
+    for _, opt in ipairs(OPTION_REGISTRY) do
+        local label = opt.value and (opt.flag .. " " .. opt.value) or opt.flag
+        if opt.alias then label = label .. ", " .. opt.alias end
+        print(string.format("    %-24s %s", label, opt.help))
+    end
 end
 
 --- Set `Config.game.a.b = value` from a `a.b=value` string.
@@ -362,78 +412,42 @@ do
     local i = 1
     while i <= #arg do
         local a = arg[i]
+        local opt = OPTION_BY_FLAG[a]
+        if not opt then fail("unknown option " .. a .. " (try --help)") end
         local function nextArg()
             i = i + 1
             if not arg[i] then fail(a .. " wants a value") end
             return arg[i]
         end
-        if a == "--help" or a == "-h" then
-            local source = io.open(debug.getinfo(1, "S").source:gsub("^@", ""))
-            local text = source:read("*a")
-            source:close()
-            print((text:match("%-%-%[%[%-*(.-)%-*%]%]")))
+        if opt.kind == "help" then
+            printHelp()
             os.exit(0)
-        elseif a == "--days" then args.hours = tonumber(nextArg()) * 24
-        elseif a == "--hours" then args.hours = tonumber(nextArg())
-        elseif a == "--step" then args.step = tonumber(nextArg())
-        elseif a == "--stations" then args.stations = tonumber(nextArg())
-        elseif a == "--systems" then args.systems = tonumber(nextArg())
-        elseif a == "--offscreen" then args.offscreen = true
-        elseif a == "--miners" then args.miners = tonumber(nextArg()); args.minersSet = true
-        elseif a == "--workers" then args.workers = tonumber(nextArg()); args.workersSet = true
-        elseif a == "--level" then args.level = tonumber(nextArg())
-        elseif a == "--hideout" then args.hideout = true
-        elseif a == "--merchants" then args.merchants = tonumber(nextArg())
-        elseif a == "--pillage" then args.pillage = tonumber(nextArg())
-        elseif a == "--trip" then args.trip = tonumber(nextArg())
-        elseif a == "--npc-trip" then args.npcTrip = tonumber(nextArg())
-        elseif a == "--haulers" then args.haulers = tonumber(nextArg())
-        elseif a == "--seed" then args.seed = tonumber(nextArg())
-        elseif a == "--seeds" then args.seeds = tonumber(nextArg())
-        elseif a == "--trader" then args.trader = true
-        elseif a == "--prospector" then args.prospector = true
-        elseif a == "--crafter" then args.crafter = true
-        elseif a == "--own-all" then args.ownAll = true
-        elseif a == "--combat" then args.combat = tonumber(nextArg())
-        elseif a == "--repairs" then args.repairs = tonumber(nextArg())
-        elseif a == "--contractor" then args.contractor = true
-        elseif a == "--smart" then args.smart = true
-        elseif a == "--hunter" then args.hunter = true
-        elseif a == "--salvager" then args.salvager = true
-        elseif a == "--gas-miner" then args.gasMiner = true
-        elseif a == "--flux-harvester" then args.fluxHarvester = true
-        elseif a == "--jump" then args.jump = tonumber(nextArg())
-        elseif a == "--hunt" then args.hunt = tonumber(nextArg())
-        elseif a == "--damage" then args.damage = tonumber(nextArg())
-        elseif a == "--selftest" then args.selftest = true
-        elseif a == "--recipes" then args.recipes = true
-        elseif a == "--rebalance" then
-            args.rebalance = true
+        elseif opt.kind == "flag" then
+            if opt.apply then opt.apply(true) else args[opt.field] = true end
+        elseif opt.kind == "number" then
+            local raw = nextArg()
+            local num = tonumber(raw)
+            if not num then fail(a .. " wants a number, not '" .. tostring(raw) .. "'") end
+            if opt.apply then opt.apply(num) else args[opt.field] = num end
+        elseif opt.kind == "string" then
+            local raw = nextArg()
+            if opt.apply then opt.apply(raw) else args[opt.field] = raw end
+        elseif opt.kind == "optional_number" then
+            args[opt.field] = true
             local following = arg[i + 1]
             if following and tonumber(following) then
-                args.markup = tonumber(following)
+                args[opt.optField] = tonumber(following)
                 i = i + 1
             end
-        elseif a == "--reprice" then
-            args.reprice = true
-            local following = arg[i + 1]
-            if following and tonumber(following) then
-                args.markup = tonumber(following)
-                i = i + 1
-            end
-        elseif a == "--floor" then args.floor = true
-        elseif a == "--csv" then args.csv = nextArg()
-        elseif a == "--watch" then args.watch = nextArg()
-        elseif a == "--quiet" then quiet = true
-        elseif a == "--set" then overrides[#overrides + 1] = nextArg()
-        else fail("unknown option " .. a .. " (try --help)")
+        elseif opt.kind == "set" then
+            overrides[#overrides + 1] = nextArg()
         end
         i = i + 1
     end
 end
 for _, assignment in ipairs(overrides) do applyOverride(assignment) end
-if args.level then
-    if not Config.game.hostility.levels[args.level] then fail("no hostility level " .. args.level) end
+if not Config.game.hostility.levels[args.level] then fail("no hostility level " .. tostring(args.level)) end
+if args.levelSet then
     if not args.minersSet then args.miners = levelNpcs("miner", args.level) or 0 end
     if not args.workersSet then args.workers = levelNpcs("worker", args.level) or 0 end
 end
@@ -605,9 +619,7 @@ if args.recipes then
     end
     table.sort(rows, function(a, b) return a.perHour > b.perHour end)
     for _, row in ipairs(rows) do
-        local Class = require("Shared.Types.ProductionDefinition").Class
-        local rentable = (row.recipe.class == Class.Factory or row.recipe.class == Class.Drydock)
-            and #row.recipe.inputs > 0
+        local rentable = PlayerFactories.isRentable(row.recipe)
         local licence, payback = "", ""
         if rentable then
             local cost = PlayerBlueprints.licenseCost(row.recipe)
@@ -877,11 +889,15 @@ if args.selftest then
     local PlayerBlueprints = require("Modules.Economy.Managers.PlayerBlueprints")
     local Productions = require("Shared.Registries.Productions")
     local Class = require("Shared.Types.ProductionDefinition").Class
-    local turretLine, anchorKit, cavernBore
+    local turretLine, anchorKit, cavernBore, nuclearReactor, fusionReactor, solarArray, wasteRecycler
     for _, r in ipairs(Productions:getAll()) do
         if r.displayName == "Ember Repeater" then turretLine = r end
         if r.displayName == "Hideout Anchor Kit Assembly" then anchorKit = r end
         if r.displayName == "Cavern Bore" then cavernBore = r end
+        if r.displayName == "Nuclear Reactor" then nuclearReactor = r end
+        if r.displayName == "Fusion Reactor" then fusionReactor = r end
+        if r.displayName == "Solar Energy Array" then solarArray = r end
+        if r.displayName == "Waste Recycler" then wasteRecycler = r end
     end
     check(turretLine ~= nil, "Ember Repeater recipe exists")
     if turretLine then
@@ -890,9 +906,17 @@ if args.selftest then
         check(math.abs(cost / net - Config.game.factory.licence.paybackRuns.Factory) < 0.6,
             string.format("the Ember Repeater licence (%d) pays back in %.1f runs", cost, cost / net))
     end
+    local licenceCfg = Config.game.factory.licence
+    local allTiersHavePowerplant = licenceCfg.paybackTiers ~= nil and #licenceCfg.paybackTiers > 0
+    for _, tier in ipairs(licenceCfg.paybackTiers or {}) do
+        if not tier.Powerplant then allTiersHavePowerplant = false end
+    end
+    check(licenceCfg.paybackRuns.Powerplant ~= nil and allTiersHavePowerplant,
+        "GameConfig factory.licence defines explicit Powerplant paybackRuns and paybackTiers")
 
     -- Recipe balance bounds: markup and credit-per-hour ceilings
-    local RECIPE_BALANCE_LIMITS = { maxMarkup = 2.0, maxCrPerHour = 400000 }
+    -- Ceiling reflects factory.rentShare = 0.05 (raised from 400k at rentShare = 0.12)
+    local RECIPE_BALANCE_LIMITS = { maxMarkup = 2.0, maxCrPerHour = 750000 }
     local function auditRecipeBalance(recipeList, limits)
         local cfg = Config.game.factory
         local ts = Config.game.production.timeScale
@@ -909,8 +933,7 @@ if args.selftest then
             local outValue = entriesValue(recipe.outputs)
             local fee = math.max(cfg.rentMinFee, math.ceil(outValue * cfg.rentShare))
             local net = outValue - inValue - fee
-            local rentable = (recipe.class == Class.Factory or recipe.class == Class.Drydock)
-                and #(recipe.inputs or {}) > 0
+            local rentable = PlayerFactories.isRentable(recipe)
             if net > 0 then
                 if inValue > 0 then
                     local markup = outValue / inValue
@@ -938,7 +961,28 @@ if args.selftest then
                 RECIPE_BALANCE_LIMITS.maxMarkup, RECIPE_BALANCE_LIMITS.maxCrPerHour)
             or ("recipe balance violations: " .. table.concat(balanceViolations, "; ")))
 
-    -- High-tier schematic licence payback takes at least 15 real minutes
+    -- Every recipe returned by PlayerFactories:offered() is covered by PlayerFactories.isRentable()
+    local offeredRecipes = PlayerFactories:offered(station, "s1")
+    local offeredIds = {}
+    local uncoveredOffered = {}
+    for _, rec in ipairs(offeredRecipes) do
+        offeredIds[rec.id] = true
+        if not PlayerFactories.isRentable(rec) then
+            uncoveredOffered[#uncoveredOffered + 1] = rec.displayName
+        end
+    end
+    check(#offeredRecipes > 0 and #uncoveredOffered == 0,
+        string.format("auditRecipeBalance covers all %d recipes returned by PlayerFactories:offered()", #offeredRecipes))
+    check(nuclearReactor ~= nil and offeredIds[nuclearReactor.id] == true,
+        "Nuclear Reactor is offered for NPC station rental")
+    check(fusionReactor ~= nil and offeredIds[fusionReactor.id] == true,
+        "Fusion Reactor is offered for NPC station rental")
+    check(solarArray ~= nil and not offeredIds[solarArray.id] and not PlayerFactories.isRentable(solarArray),
+        "Solar Energy Array is excluded from NPC station rental")
+    check(wasteRecycler ~= nil and not offeredIds[wasteRecycler.id] and not PlayerFactories.isRentable(wasteRecycler),
+        "Waste Recycler is excluded from NPC station rental")
+
+    -- High-tier and Powerplant schematic licence payback takes at least 15 real minutes
     local function paybackRealMinutes(recipe)
         local cost = PlayerBlueprints.licenseCost(recipe)
         local net = PlayerBlueprints.runMargin(recipe)
@@ -946,7 +990,12 @@ if args.selftest then
         local runRealMin = (recipe.duration / Config.game.production.timeScale) / 60
         return (cost / net) * runRealMin
     end
-    for _, named in ipairs({ { "Hideout Anchor Kit Assembly", anchorKit }, { "Cavern Bore", cavernBore } }) do
+    for _, named in ipairs({
+        { "Hideout Anchor Kit Assembly", anchorKit },
+        { "Cavern Bore", cavernBore },
+        { "Nuclear Reactor", nuclearReactor },
+        { "Fusion Reactor", fusionReactor },
+    }) do
         local label, rec = named[1], named[2]
         check(rec ~= nil, label .. " recipe exists")
         if rec then
@@ -978,8 +1027,84 @@ if args.selftest then
     check(#synthCphHits == 1 and synthCphHits[1]:find("cr/h", 1, true) ~= nil,
         "balance audit catches synthetic cr/h outlier")
 
+    local synthPowerCph = {
+        displayName = "Synthetic Powerplant Cr/h Outlier",
+        class = Class.Powerplant,
+        duration = 10,
+        inputs = { { item = { startEquilibriumPrice = 1000, group = "Consumable" }, count = 10 } },
+        outputs = { { item = { startEquilibriumPrice = 16000 }, count = 1 } },
+    }
+    local synthPowerCphHits = auditRecipeBalance({ synthPowerCph }, RECIPE_BALANCE_LIMITS)
+    check(#synthPowerCphHits == 1 and synthPowerCphHits[1]:find("cr/h", 1, true) ~= nil,
+        "balance audit catches synthetic Powerplant cr/h outlier")
+
     local q = Repairs:quote(nil, 100)
     check(q.cost == math.ceil(100 * Config.game.economy.hullRepairCost * Config.game.economy.noPlatingMarkup), "no station: dear rate")
+
+    -- Modular scenario plugin self-tests (exploration + progression loops)
+    local selftestLaser = (function()
+        local data = require("Shared.Data.Toml").load("modules.toml")
+        for _, m in ipairs(data.module or {}) do
+            if m.item == "Mining Laser Mk I" and m.tool then
+                return { cycle = m.tool.cycle, units = m.tool.units }
+            end
+        end
+        return { cycle = 5, units = 3 }
+    end)()
+    local selftestOres = {}
+    for _, ore in ipairs(OreData.fallback()) do
+        local def = Items:getDefinition(ore.id)
+        if def then selftestOres[#selftestOres + 1] = { def = def, weight = ore.weight } end
+    end
+    station.marketKey = "sim:1"
+    station.system = { index = 1, ores = selftestOres, stations = { station }, links = {} }
+    MarketSystem:update({ station }, { [station] = station.marketKey }, 1, 1)
+    local selftestCtx = {
+        args = {
+            hours = 2,
+            level = args.level,
+            seed = args.seed,
+            trip = args.trip,
+            jump = args.jump,
+        },
+        systems = { station.system },
+        homeStations = { station },
+        stations = { station },
+        Items = Items,
+        Productions = Productions,
+        OreData = OreData,
+        StockComponent = StockComponent,
+        ProductionComponent = ProductionComponent,
+        WorkforceComponent = WorkforceComponent,
+        OrderBookComponent = OrderBookComponent,
+        SeedStub = SeedStub,
+        MarketSystem = MarketSystem,
+        StationTradeSystem = StationTradeSystem,
+        PlayerWallet = PlayerWallet,
+        makeEntity = FakeEntity,
+        useStore = function(store) MarketSystem:setPlayerAccess({ hangar = function() return store end }) end,
+        withWallet = function(actor, fn)
+            PlayerWallet.balance = actor.credits
+            fn()
+            actor.credits = PlayerWallet.balance
+        end,
+        bestQuote = function(itemId, side)
+            local p = MarketSystem:quote(station, itemId)[side]
+            if p then return station, p end
+            return nil, nil
+        end,
+        cutSeconds = function(oreId, units)
+            return units / selftestLaser.units * selftestLaser.cycle * OreData.cutTime(oreId)
+        end,
+    }
+    for _, plugin in ipairs(ScenarioRegistry.plugins) do
+        if plugin.selftest then
+            local okPlugin, errPlugin = pcall(plugin.selftest, selftestCtx, check)
+            if not okPlugin then
+                check(false, string.format("plugin %s crashed: %s", plugin.id, tostring(errPlugin)))
+            end
+        end
+    end
 
     out(failed == 0 and "selftest: all passed" or string.format("selftest: %d FAILED", failed))
     os.exit(failed == 0 and 0 or 1)
@@ -996,52 +1121,94 @@ if args.seeds > 1 then
     -- Everything except --seeds, --csv and --quiet is passed straight on
     local passed = {}
     local skip = false
-    for index, value in ipairs(arg) do
+    for _, value in ipairs(arg) do
         if skip then
             skip = false
         elseif value == "--seeds" or value == "--seed" or value == "--csv" then
             skip = true
         elseif value ~= "--quiet" then
-            passed[#passed + 1] = value
+            passed[#passed + 1] = string.format("%q", value)
         end
     end
     local rows = {}
+    local failures = {}
     -- A few at a time, in parallel: a pipe's process runs from when it is
-    -- opened, so open a batch and then read them in turn
+    -- opened, so open a batch and then read them in turn. Redirect stderr into
+    -- stdout and emit a sentinel exit-code line so child crashes are never
+    -- silently converted into zeroed rows.
     local parallel = tonumber(os.getenv("ECONOMY_SIM_JOBS") or "") or 4
     local seed = args.seed
     local last = args.seed + args.seeds - 1
     while seed <= last do
         local batch = {}
         for s = seed, math.min(last, seed + parallel - 1) do
-            local command = string.format("%q %q %s --quiet --seed %d",
+            local command = string.format(
+                "%q %q %s --quiet --seed %d 2>&1; printf '\\n__ECONOMY_SIM_EXIT__:%%d\\n' $?",
                 arg[-1] or "luajit", selfPath, table.concat(passed, " "), s)
             batch[#batch + 1] = { seed = s, pipe = assert(io.popen(command)) }
         end
         for _, job in ipairs(batch) do
-            local text = job.pipe:read("*a")
+            local raw = job.pipe:read("*a") or ""
             job.pipe:close()
-            local row = { seed = job.seed }
-            row.mining = tonumber(text:match("Prospector:.-%((%-?%d+) credits/hour%)")) or 0
-            row.trading = tonumber(text:match("Trader:.-%((%-?%d+) credits/hour%)")) or 0
-            row.crafting = tonumber(text:match("Crafter:.-%((%-?%d+) credits/hour%)")) or 0
-            row.starved = select(2, text:gsub("STARVED", "")) or 0
-            row.idle = select(2, text:gsub("<%- idle %d+%% of the time: no inputs", "")) or 0
-            row.bounds = tonumber(text:match("Pinned: (%d+)")) or 0
-            row.level = tonumber(text:match("Price level: ([%d%.]+)")) or 0
-            row.rebuilt = tonumber(text:match("Rebuilt: (%d+)%%")) or 0
-            row.down = tonumber(text:match("; ([%d%.]+) ships out")) or 0
-            row.pirates = tonumber(text:match("Pirates: (%d+)%% rebuilt")) or 0
-            row.pdown = tonumber(text:match("shipped in after the wait; ([%d%.]+) out at")) or 0
-            row.contracts = tonumber(text:match("Contractor:.-%((%-?%d+) credits/hour%)")) or 0
-            row.hunting = tonumber(text:match("Hunter:.-%((%-?%d+) credits/hour%)")) or 0
-            rows[#rows + 1] = row
+            local exitCode = tonumber(raw:match("\n__ECONOMY_SIM_EXIT__:(%d+)%s*$"))
+            local text = raw:gsub("\n__ECONOMY_SIM_EXIT__:%d+%s*$", "")
+            if exitCode ~= 0 then
+                failures[#failures + 1] = {
+                    seed = job.seed,
+                    exitCode = exitCode or -1,
+                    output = text,
+                }
+            else
+                local row = { seed = job.seed }
+                row.mining = tonumber(text:match("Prospector:.-%((%-?%d+) credits/hour%)")) or 0
+                row.trading = tonumber(text:match("Trader:.-%((%-?%d+) credits/hour%)")) or 0
+                row.crafting = tonumber(text:match("Crafter:.-%((%-?%d+) credits/hour%)")) or 0
+                row.salvager = tonumber(text:match("Salvager:.-%((%-?%d+) credits/hour%)")) or 0
+                row.gas = tonumber(text:match("Gas Miner:.-%((%-?%d+) credits/hour%)")) or 0
+                row.flux = tonumber(text:match("Flux Harvester:.-%((%-?%d+) credits/hour%)")) or 0
+                row.starved = select(2, text:gsub("STARVED", "")) or 0
+                row.idle = select(2, text:gsub("<%- idle %d+%% of the time: no inputs", "")) or 0
+                row.bounds = tonumber(text:match("Pinned: (%d+)")) or 0
+                row.level = tonumber(text:match("Price level: ([%d%.]+)")) or 0
+                row.rebuilt = tonumber(text:match("Rebuilt: (%d+)%%")) or 0
+                row.down = tonumber(text:match("; ([%d%.]+) ships out")) or 0
+                row.pirates = tonumber(text:match("Pirates: (%d+)%% rebuilt")) or 0
+                row.pdown = tonumber(text:match("shipped in after the wait; ([%d%.]+) out at")) or 0
+                row.contracts = tonumber(text:match("Contractor:.-%((%-?%d+) credits/hour%)")) or 0
+                row.hunting = tonumber(text:match("Hunter:.-%((%-?%d+) credits/hour%)")) or 0
+                for _, plugin in ipairs(ScenarioRegistry.plugins) do
+                    if plugin.multiSeedColumn and plugin.parseMultiSeed and row[plugin.multiSeedColumn] == nil then
+                        row[plugin.multiSeedColumn] = plugin.parseMultiSeed(text)
+                    end
+                end
+                rows[#rows + 1] = row
+            end
         end
         seed = seed + parallel
     end
+    if #failures > 0 then
+        io.stderr:write(string.format("economy-sim: %d of %d seed run(s) failed:\n", #failures, args.seeds))
+        for _, f in ipairs(failures) do
+            io.stderr:write(string.format("  seed %d exited with code %d:\n", f.seed, f.exitCode))
+            local trimmed = f.output:gsub("^%s+", ""):gsub("%s+$", "")
+            if trimmed ~= "" then
+                for line in trimmed:gmatch("[^\n]+") do
+                    io.stderr:write("    " .. line .. "\n")
+                end
+            end
+        end
+        os.exit(1)
+    end
+    local extraCols = {}
+    for _, plugin in ipairs(ScenarioRegistry.plugins) do
+        local col = plugin.multiSeedColumn
+        if col and col ~= "salvager" and col ~= "gas" and col ~= "flux" and args[plugin.argField] then
+            extraCols[#extraCols + 1] = col
+        end
+    end
     local function stat(field)
         local values = {}
-        for _, row in ipairs(rows) do values[#values + 1] = row[field] end
+        for _, row in ipairs(rows) do values[#values + 1] = row[field] or 0 end
         table.sort(values)
         local sum = 0
         for _, v in ipairs(values) do sum = sum + v end
@@ -1049,19 +1216,27 @@ if args.seeds > 1 then
     end
     out("economy-sim: %d seeds, %d hours each", args.seeds, args.hours)
     out("")
-    out("    %6s %10s %10s %10s %10s %10s %7s %5s %6s %6s %8s %6s %8s %6s", "seed", "mining", "trading",
-        "crafting", "contracts", "hunting", "starved", "idle", "pinned", "level", "rebuilt%", "down",
-        "pirate%", "pdown")
+    local hdr = string.format("    %6s %10s %10s %10s %10s %10s %10s %10s %10s %7s %5s %6s %6s %8s %6s %8s %6s",
+        "seed", "mining", "trading", "crafting", "contracts", "hunting", "salvager", "gas", "flux",
+        "starved", "idle", "pinned", "level", "rebuilt%", "down", "pirate%", "pdown")
+    for _, col in ipairs(extraCols) do hdr = hdr .. string.format(" %10s", col) end
+    out(hdr)
     for _, row in ipairs(rows) do
-        out("    %6d %10d %10d %10d %10d %10d %7d %5d %6d %6.2f %8d %6.1f %8d %6.1f", row.seed, row.mining,
-            row.trading, row.crafting, row.contracts, row.hunting, row.starved, row.idle, row.bounds, row.level,
+        local line = string.format("    %6d %10d %10d %10d %10d %10d %10d %10d %10d %7d %5d %6d %6.2f %8d %6.1f %8d %6.1f",
+            row.seed, row.mining, row.trading, row.crafting, row.contracts, row.hunting,
+            row.salvager, row.gas, row.flux,
+            row.starved, row.idle, row.bounds, row.level,
             row.rebuilt, row.down, row.pirates, row.pdown)
+        for _, col in ipairs(extraCols) do line = line .. string.format(" %10d", row[col] or 0) end
+        out(line)
     end
     out("")
     out("    (incomes in credits an hour)")
     out("")
-    for _, field in ipairs({ "mining", "trading", "crafting", "starved", "idle", "bounds", "level",
-            "rebuilt", "down", "pirates", "pdown", "contracts", "hunting" }) do
+    local statFields = { "mining", "trading", "crafting", "contracts", "hunting", "salvager", "gas", "flux",
+        "starved", "idle", "bounds", "level", "rebuilt", "down", "pirates", "pdown" }
+    for _, col in ipairs(extraCols) do statFields[#statFields + 1] = col end
+    for _, field in ipairs(statFields) do
         local lo, mid, hi, mean = stat(field)
         out("    %-9s min %8.2f   median %8.2f   max %8.2f   mean %8.2f", field, lo, mid, hi, mean)
     end
@@ -1080,18 +1255,6 @@ end
 ------------------------------------------------------------------------------
 -- The system: stations, miners, a trader
 ------------------------------------------------------------------------------
-
---- A stand-in for an ECS entity: a bag of components, keyed by their class.
-local function FakeEntity(name)
-    local entity = { name = name, comps = {} }
-    function entity:add(component)
-        self.comps[getmetatable(component)] = component
-        return component
-    end
-    function entity:get(class) return self.comps[class] end
-    function entity:isValid() return true end
-    return entity
-end
 
 --- The market moves the player's goods through one store at a time; each
 --- actor here (the trader, the prospector, the crafter) has its own, so the
@@ -1701,6 +1864,7 @@ end
 --- Mining Laser Mk I's real cycle (slower for rarer ore) and the hold is the real
 --- capacity.
 local prospector = {
+    name = "Prospector",
     hold = StockComponent(Config.game.cargo.holdCapacity),
     ore = pickOre(systems[1].ores),
     state = "mining",
@@ -1708,11 +1872,14 @@ local prospector = {
     trips = 0,
     earned = 0,
     mined = 0,
+    harvested = 0,
     scrapped = 0,
     credits = Config.game.economy.startingCredits,
 }
 prospector.unitsPerTrip = math.max(1, math.floor(Config.game.cargo.holdCapacity / prospector.ore.mass))
 prospector.timer = cutSeconds(prospector.ore.id, prospector.unitsPerTrip)
+
+local scenarioCtx
 
 ---@param dt number
 local function updateProspectorInner(dt)
@@ -1721,32 +1888,13 @@ local function updateProspectorInner(dt)
     if prospector.state == "mining" then
         -- Only what fits: a hold that could not be emptied last time is not
         -- mined into again
-        local added = prospector.hold:add(prospector.ore.id, prospector.unitsPerTrip)
-        prospector.mined = prospector.mined + added
+        local added = HoldAccounting.add(prospector, prospector.ore.id, prospector.unitsPerTrip)
+        prospector.mined = prospector.harvested
         addFlow(flows.mined, prospector.ore.id, added)
         prospector.state = "flying"
         prospector.timer = args.trip
     elseif prospector.state == "flying" then
-        -- The best bid standing anywhere; failing that, the station that
-        -- values the ore most, which takes what nobody bids for as scrap
-        -- (as the game's sell button does)
-        local best, bestBid, bestBase, bestValue
-        for _, station in ipairs(homeStations) do
-            local bid = MarketSystem:quote(station, prospector.ore.id).bid
-            if bid and (not bestBid or bid > bestBid) then best, bestBid = station, bid end
-            local value = StationTradeSystem:basePrice(station, prospector.ore.id)
-            if not bestValue or value > bestValue then bestBase, bestValue = station, value end
-        end
-        best = best or bestBase
-        if best then
-            useStore(prospector.hold)
-            local before = PlayerWallet:get()
-            local result = MarketSystem:sellAtMarket(best, best.marketKey, prospector.ore.id,
-                prospector.hold:count(prospector.ore.id))
-            prospector.earned = prospector.earned + (PlayerWallet:get() - before)
-            prospector.scrapped = prospector.scrapped + (result.scrapped or 0)
-            useStore(nil)
-        end
+        HoldAccounting.sellAllAtBest(prospector, scenarioCtx)
         prospector.trips = prospector.trips + 1
         prospector.state = "mining"
         if args.smart then
@@ -1768,212 +1916,40 @@ end
 local function updateProspector(dt) withWallet(prospector, function() updateProspectorInner(dt) end) end
 
 ------------------------------------------------------------------------------
--- New exploration & harvesting roles: Salvager, Gas Miner, Flux Harvester
+-- Modular career & progression scenario plugins (tools/economy-scenarios/)
 ------------------------------------------------------------------------------
-local ExplorationData = require("Shared.Data.ExplorationData")
-
-local function sellHoldAtBest(actor)
-    useStore(actor.hold)
-    local rows = actor.hold:list()
-    for _, row in ipairs(rows) do
-        if row.units > 0 then
-            local best, bestBid, bestBase, bestValue
-            for _, station in ipairs(homeStations) do
-                local bid = MarketSystem:quote(station, row.item.id).bid
-                if bid and (not bestBid or bid > bestBid) then best, bestBid = station, bid end
-                local value = StationTradeSystem:basePrice(station, row.item.id)
-                if not bestValue or value > bestValue then bestBase, bestValue = station, value end
-            end
-            best = best or bestBase
-            if best then
-                local before = PlayerWallet:get()
-                local result = MarketSystem:sellAtMarket(best, best.marketKey, row.item.id, row.units)
-                actor.earned = actor.earned + (PlayerWallet:get() - before)
-                actor.scrapped = (actor.scrapped or 0) + (result.scrapped or 0)
-            end
-        end
-    end
-    useStore(nil)
-end
-
--- 1. Salvager: tracks down salvage sites eligible for args.level (salvage.toml),
--- strips hulks with Tractor Beam Mk I (5s/cycle) and cracks caches, then sells loot.
-local salvager = {
-    hold = StockComponent(Config.game.cargo.holdCapacity),
-    timer = args.trip * 1.5,
-    sites = 0,
-    cycles = 0,
-    modules = 0,
-    bpcs = 0,
-    earned = 0,
-    scrapped = 0,
-    credits = Config.game.economy.startingCredits,
+scenarioCtx = {
+    args = args,
+    systems = systems,
+    homeStations = homeStations,
+    stations = stations,
+    Items = Items,
+    Productions = Productions,
+    OreData = OreData,
+    StockComponent = StockComponent,
+    ProductionComponent = ProductionComponent,
+    WorkforceComponent = WorkforceComponent,
+    OrderBookComponent = OrderBookComponent,
+    SeedStub = SeedStub,
+    MarketSystem = MarketSystem,
+    StationTradeSystem = StationTradeSystem,
+    PlayerWallet = PlayerWallet,
+    makeEntity = FakeEntity,
+    useStore = useStore,
+    withWallet = withWallet,
+    bestQuote = function(itemId, side) return bestQuote(itemId, side) end,
+    cutSeconds = cutSeconds,
 }
-local function updateSalvagerInner(dt)
-    salvager.timer = salvager.timer - dt
-    if salvager.timer > 0 then return end
-    local sCfg = ExplorationData.salvage()
-    local eligible, totalW = {}, 0
-    for _, key in ipairs(sCfg.archetypeOrder) do
-        local a = sCfg.archetypes[key]
-        if a and args.level >= (a.minHostility or 0) and args.level <= (a.maxHostility or 99) then
-            local w = a.weight
-            if key == "abandoned_station" then w = w * (1 + args.level * 0.4) end
-            if key == "derelict" then w = w * (1 + args.level * 0.2) end
-            eligible[#eligible + 1] = { key = key, cfg = a, w = w }
-            totalW = totalW + w
-        end
-    end
-    if #eligible == 0 then
-        salvager.timer = 600
-        return
-    end
-    local roll, acc, arch = math.random() * totalW, 0, eligible[1].cfg
-    for _, e in ipairs(eligible) do
-        acc = acc + e.w
-        if roll <= acc then arch = e.cfg break end
-    end
-    local hulks = math.random(arch.hulks[1], arch.hulks[2])
-    local caches = math.random(arch.caches[1], arch.caches[2])
-    local totalCycles = 0
-    local mat = sCfg.materials
-    local function addName(name, count)
-        if not name or count < 1 then return end
-        local def = Items:getByName(name)
-        if def then salvager.hold:add(def.id, count) end
-    end
-    for _ = 1, hulks do
-        local charges = math.random(arch.charges[1], arch.charges[2])
-        totalCycles = totalCycles + charges
-        for _ = 1, charges do
-            addName(mat.scrap, math.random(5, 11))
-            if math.random() < 0.75 then addName(mat.electronics, math.random(1, 3)) end
-            if math.random() < (0.25 + 0.12 * arch.tier) then addName(mat.data, math.random(1, 2)) end
-            if math.random() < arch.moduleChance then
-                local rareC = arch.tier >= 3 and 0.40 or (arch.tier == 2 and 0.18 or 0.05)
-                local pool = (math.random() < rareC) and sCfg.rareModulePool or sCfg.modulePool
-                if pool and #pool > 0 then
-                    addName(pool[math.random(1, #pool)], 1)
-                    salvager.modules = salvager.modules + 1
-                end
-            end
-            if math.random() < arch.bpcChance * 0.75 then salvager.bpcs = salvager.bpcs + 1 end
-        end
-    end
-    for _ = 1, caches do
-        addName(mat.electronics, math.random(3, 7) * arch.tier)
-        addName(mat.data, math.random(1, 3) * arch.tier)
-        if arch.tier >= 2 then addName(mat.wafer, math.random(1, 3)) end
-        if arch.tier >= 3 and mat.black_box and math.random() < 0.55 then addName(mat.black_box, 1) end
-        if arch.tier >= 3 and math.random() < 0.40 then addName(mat.relic, math.random(1, 2)) end
-        if arch.tier >= 4 and mat.core_fragment and math.random() < 0.55 then addName(mat.core_fragment, 1) end
-        if math.random() < arch.moduleChance * 1.8 then
-            local rareC = arch.tier >= 3 and 0.40 or (arch.tier == 2 and 0.18 or 0.05)
-            local pool = (math.random() < rareC) and sCfg.rareModulePool or sCfg.modulePool
-            if pool and #pool > 0 then
-                addName(pool[math.random(1, #pool)], 1)
-                salvager.modules = salvager.modules + 1
-            end
-        end
-        if math.random() < arch.bpcChance * 1.7 then salvager.bpcs = salvager.bpcs + 1 end
-    end
-    sellHoldAtBest(salvager)
-    salvager.sites = salvager.sites + 1
-    salvager.cycles = salvager.cycles + totalCycles
-    -- Next site: travel/search time + stripping cycles (5s each) + cache scans + guard combat overhead
-    local guardTime = math.random() < arch.guardChance and 90 or 0
-    salvager.timer = args.trip * 1.8 + totalCycles * 5.0 + caches * sCfg.cacheScanTime + guardTime
-end
-local function updateSalvager(dt) withWallet(salvager, function() updateSalvagerInner(dt) end) end
 
--- 2. Gas Miner: harvests the highest-value gas cloud eligible at args.level (zones.toml)
--- with a Nebula Siphon (4.5s / 1.35 moving bonus, 3 units/cycle), flies back and sells.
-local gasMiner = {
-    hold = StockComponent(Config.game.cargo.holdCapacity),
-    timer = args.trip,
-    trips = 0,
-    harvested = 0,
-    earned = 0,
-    scrapped = 0,
-    itemLabel = "none",
-    credits = Config.game.economy.startingCredits,
-}
-local function updateGasMinerInner(dt)
-    gasMiner.timer = gasMiner.timer - dt
-    if gasMiner.timer > 0 then return end
-    local zCfg = ExplorationData.zones()
-    local types = ExplorationData.filterByHostility(zCfg.gas.types, args.level)
-    if #types == 0 then gasMiner.timer = 600 return end
-    -- Pick the highest equilibrium-price gas available at this security tier
-    local pick, bestP = types[1], -1
-    for _, t in ipairs(types) do
-        local def = Items:getByName(t.item)
-        local p = def and (def.startEquilibriumPrice or 0) or 0
-        if p > bestP then pick, bestP = t, p end
+local activeScenarios = {}
+for _, plugin in ipairs(ScenarioRegistry.plugins) do
+    if args[plugin.argField] then
+        activeScenarios[#activeScenarios + 1] = {
+            plugin = plugin,
+            actor = plugin.create(scenarioCtx),
+        }
     end
-    local def = Items:getByName(pick.item)
-    local sec = pick.secondary and Items:getByName(pick.secondary) or nil
-    gasMiner.itemLabel = def and def.displayName or pick.item
-    local unitsPerCycle = 3
-    local cycleSec = 4.5 / (1 + (zCfg.gas.moveSpeedBonus or 0.45) * 0.75)
-    local cap = math.max(1, math.floor(Config.game.cargo.holdCapacity / math.max(1, def.mass)))
-    local cycles = math.ceil(cap / unitsPerCycle)
-    local added = gasMiner.hold:add(def.id, cap)
-    gasMiner.harvested = gasMiner.harvested + added
-    if sec then
-        local secUnits = math.floor(cycles * 0.35)
-        if secUnits > 0 then gasMiner.hold:add(sec.id, secUnits) end
-    end
-    sellHoldAtBest(gasMiner)
-    gasMiner.trips = gasMiner.trips + 1
-    gasMiner.timer = cycles * cycleSec + args.trip * 1.3
 end
-local function updateGasMiner(dt) withWallet(gasMiner, function() updateGasMinerInner(dt) end) end
-
--- 3. Flux Harvester: harvests the highest-value pulsar/radiation anomaly eligible
--- at args.level (zones.toml) with a Sunwell Collector (5.0s, ~1.6x proximity flux).
-local fluxHarvester = {
-    hold = StockComponent(Config.game.cargo.holdCapacity),
-    timer = args.trip,
-    trips = 0,
-    harvested = 0,
-    earned = 0,
-    scrapped = 0,
-    itemLabel = "none",
-    credits = Config.game.economy.startingCredits,
-}
-local function updateFluxHarvesterInner(dt)
-    fluxHarvester.timer = fluxHarvester.timer - dt
-    if fluxHarvester.timer > 0 then return end
-    local zCfg = ExplorationData.zones()
-    local types = ExplorationData.filterByHostility(zCfg.radiation.types, args.level)
-    if #types == 0 then fluxHarvester.timer = 600 return end
-    local pick, bestP = types[1], -1
-    for _, t in ipairs(types) do
-        local def = Items:getByName(t.item)
-        local p = def and (def.startEquilibriumPrice or 0) or 0
-        if p > bestP then pick, bestP = t, p end
-    end
-    local def = Items:getByName(pick.item)
-    local sec = pick.secondary and Items:getByName(pick.secondary) or nil
-    fluxHarvester.itemLabel = def and def.displayName or pick.item
-    local intensity = 1.6 -- realistic sustainable proximity without losing shields
-    local unitsPerCycle = math.max(1, math.floor(2 * intensity + 0.5))
-    local cycleSec = 5.0 / (0.75 + 0.25 * intensity)
-    local cap = math.max(1, math.floor(Config.game.cargo.holdCapacity / math.max(1, def.mass)))
-    local cycles = math.ceil(cap / unitsPerCycle)
-    local added = fluxHarvester.hold:add(def.id, cap)
-    fluxHarvester.harvested = fluxHarvester.harvested + added
-    if sec then
-        local secUnits = math.floor(cycles * 0.40)
-        if secUnits > 0 then fluxHarvester.hold:add(sec.id, secUnits) end
-    end
-    sellHoldAtBest(fluxHarvester)
-    fluxHarvester.trips = fluxHarvester.trips + 1
-    -- Includes periodic shield-cooldown pull-back time (+35% overhead) + travel
-    fluxHarvester.timer = cycles * cycleSec * 1.35 + args.trip * 1.5
-end
-local function updateFluxHarvester(dt) withWallet(fluxHarvester, function() updateFluxHarvesterInner(dt) end) end
 
 --- The player's own industry: rent a line at the first station for the best
 --- recipe the player can build (the starter schematics a new career owns,
@@ -2054,17 +2030,35 @@ local function updateCrafterInner(dt)
     local hangar = PlayerFactories:hangar(crafter.key)
     useStore(hangar)
 
-    -- Keep a couple of runs' worth of inputs in the hangar, bought wherever
-    -- they are cheapest (the flying to fetch them is not counted)
-    local before = PlayerWallet:get()
+    -- Keep a couple of runs' worth of inputs in the hangar when a run is
+    -- profitable at current system quotes (including sales tax and station fee),
+    -- so the simulated renter pauses during local gluts instead of running to
+    -- bankruptcy (matching trader/contractor profitability checks).
+    local tax = MarketSystem.playerRates(crafter.key).tax
+    local liveCost, liveWorth, canBuy = 0, 0, true
     for _, entry in ipairs(crafter.recipe.inputs) do
-        local short = entry.count * 2 - hangar:count(entry.item.id)
-        local seller = short > 0 and bestQuote(entry.item.id, "ask")
-        if seller then
-            MarketSystem:buyAtMarket(seller, crafter.key, entry.item.id, short)
+        local _, ask = bestQuote(entry.item.id, "ask")
+        if not ask then canBuy = false break end
+        liveCost = liveCost + ask * entry.count
+    end
+    if canBuy then
+        for _, entry in ipairs(crafter.recipe.outputs) do
+            local _, bid = bestQuote(entry.item.id, "bid")
+            liveWorth = liveWorth + (bid or 0) * entry.count * (1 - tax)
         end
     end
-    crafter.spent = crafter.spent + (before - PlayerWallet:get())
+    local fee = PlayerFactories:feeFor(crafter.recipe, crafter.key)
+    if canBuy and liveWorth > liveCost + fee then
+        local before = PlayerWallet:get()
+        for _, entry in ipairs(crafter.recipe.inputs) do
+            local short = entry.count * 2 - hangar:count(entry.item.id)
+            local seller = short > 0 and bestQuote(entry.item.id, "ask")
+            if seller then
+                MarketSystem:buyAtMarket(seller, crafter.key, entry.item.id, short)
+            end
+        end
+        crafter.spent = crafter.spent + (before - PlayerWallet:get())
+    end
 
     local made = {}
     for _, entry in ipairs(crafter.recipe.outputs) do
@@ -2082,7 +2076,7 @@ local function updateCrafterInner(dt)
 
     -- Sell what it made into the best bid in the system (waste and all:
     -- what nobody bids for goes to this station as scrap)
-    before = PlayerWallet:get()
+    local before = PlayerWallet:get()
     for _, entry in ipairs(crafter.recipe.outputs) do
         local held = hangar:count(entry.item.id)
         if held > 0 then
@@ -2599,35 +2593,41 @@ local function reportHour(hour)
 end
 
 
+local MAX_INTERNAL_STEP = 2
 local totalSeconds = args.hours * 3600
-local step = args.step
+local reportStep = args.step
 local nextHour = 3600
 local elapsed = 0
 local deliveries = 0
 
-while elapsed < totalSeconds do
+if reportStep > MAX_INTERNAL_STEP then
+    out("Note: --step %gs exceeds max internal tick (%gs); sub-stepping internal updates at <=%gs intervals.",
+        reportStep, MAX_INTERNAL_STEP, MAX_INTERNAL_STEP)
+end
+
+local function stepSimulation(dt)
     -- The game's own update, with the stock differenced around it so
     -- production can be told from the rest
     local before = snapshot()
-    ProductionSystem:update(stations, step)
+    ProductionSystem:update(stations, dt)
     record(flows.production, before)
-    Freight.update(step)
-    Demand:update(stations, step, rng)
-    if args.offscreen then GalaxyEconomy:update(step, elapsed, 1, galaxy) end
-    updateRepairs(step)
-    if args.contractor then updateContractor(step) end
-    if args.hunter then updateHunter(step) end
+    Freight.update(dt)
+    Demand:update(stations, dt, rng)
+    if args.offscreen then GalaxyEconomy:update(dt, elapsed, 1, galaxy) end
+    updateRepairs(dt)
+    if args.contractor then updateContractor(dt) end
+    if args.hunter then updateHunter(dt) end
     if args.combat > 0 then
-        updateCombat(step)
+        updateCombat(dt)
         before = snapshot()
-        countFinished(Attrition:update(step))
+        countFinished(Attrition:update(dt))
         record(flows.rebuilt, before)
     end
     -- The books: lapsed orders go, and each station re-posts its own as its
     -- stock moves
     local keys = {}
     for _, station in ipairs(stations) do keys[station] = station.marketKey end
-    MarketSystem:update(stations, keys, step, elapsed)
+    MarketSystem:update(stations, keys, dt, elapsed)
 
     -- Lines: count the runs, and the time spent waiting for stock
     -- Why an idle line is idle, as the docked screen tells it: no hands, its
@@ -2643,11 +2643,11 @@ while elapsed < totalSeconds do
             end
             if state.wasRunning and not line.running then state.runs = state.runs + 1 end
             if not line.running then
-                state.idleSeconds = state.idleSeconds + step
-                if row and not row.crewed then state.uncrewed = state.uncrewed + step
-                elseif row and row.full then state.full = state.full + step
-                elseif row and row.unprofitable then state.unprofitable = state.unprofitable + step
-                else state.starved = state.starved + step end
+                state.idleSeconds = state.idleSeconds + dt
+                if row and not row.crewed then state.uncrewed = state.uncrewed + dt
+                elseif row and row.full then state.full = state.full + dt
+                elseif row and row.unprofitable then state.unprofitable = state.unprofitable + dt
+                else state.starved = state.starved + dt end
             end
             state.wasRunning = line.running
         end
@@ -2660,7 +2660,7 @@ while elapsed < totalSeconds do
     -- by a trader (NpcSystem:replenishOne), which holds it until it leaves
     before = snapshot()
     for _, miner in ipairs(miners) do
-        miner.timer = miner.timer - step
+        miner.timer = miner.timer - dt
         if miner.timer <= 0 then
             if miner.mode == "haul" then
                 if haulerStep(miner, miner.sys) then miner.mode = "away" end
@@ -2717,20 +2717,22 @@ while elapsed < totalSeconds do
 
     -- Gate haulers: in with an import run, out with an export run
     for _, hauler in ipairs(haulers) do
-        hauler.timer = hauler.timer - step
+        hauler.timer = hauler.timer - dt
         if hauler.timer <= 0 then haulerStep(hauler, hauler.sys) end
     end
     record(flows.imports, before)
 
     if args.trader then
         before = snapshot()
-        updateTrader(step)
+        updateTrader(dt)
         record(flows.trader, before)
     end
-    if args.prospector then updateProspector(step) end
-    if args.salvager then updateSalvager(step) end
-    if args.gasMiner then updateGasMiner(step) end
-    if args.fluxHarvester then updateFluxHarvester(step) end
+    if args.prospector then updateProspector(dt) end
+    for _, entry in ipairs(activeScenarios) do
+        withWallet(entry.actor, function()
+            entry.plugin.update(entry.actor, dt, scenarioCtx)
+        end)
+    end
     if args.crafter then
         -- Choose once the stations have posted their orders, and again every
         -- hour while nothing could be rented
@@ -2739,12 +2741,21 @@ while elapsed < totalSeconds do
             withWallet(crafter, startCrafter)
             crafter.retryAt = elapsed + 3600
         end
-        updateCrafter(step)
+        updateCrafter(dt)
     end
 
-    elapsed = elapsed + step
+    elapsed = elapsed + dt
     recordPrices()
-    if elapsed % 60 < step then sampleMarket() end
+    if elapsed % 60 < dt then sampleMarket() end
+end
+
+while elapsed < totalSeconds do
+    local outerRemaining = math.min(reportStep, totalSeconds - elapsed)
+    while outerRemaining > 0 do
+        local dt = math.min(MAX_INTERNAL_STEP, outerRemaining)
+        stepSimulation(dt)
+        outerRemaining = outerRemaining - dt
+    end
     if elapsed >= nextHour then
         reportHour(math.floor(elapsed / 3600))
         nextHour = nextHour + 3600
@@ -3051,26 +3062,8 @@ if args.prospector then
     out("        earned %d (%.0f credits/hour)", prospector.earned, prospector.earned / args.hours)
 end
 
-if args.salvager then
-    out("Salvager: %d sites cleared (%d cycles, %d modules, %d BPCs), %d units sold as scrap,",
-        salvager.sites, salvager.cycles, salvager.modules, salvager.bpcs, salvager.scrapped)
-    out("        earned %d (%.0f credits/hour)", salvager.earned, salvager.earned / args.hours)
-end
-
-if args.gasMiner then
-    out("Gas Miner: %d loads of %s (%d units scooped), %d units sold as scrap,",
-        gasMiner.trips, gasMiner.itemLabel, gasMiner.harvested, gasMiner.scrapped)
-    out("        earned %d (%.0f credits/hour)", gasMiner.earned, gasMiner.earned / args.hours)
-end
-
-if args.fluxHarvester then
-    if fluxHarvester.trips == 0 then
-        out("Flux Harvester: no radiation anomalies at --level %d (0 credits/hour)", args.level)
-    else
-        out("Flux Harvester: %d loads of %s (%d units collected), %d units sold as scrap,",
-            fluxHarvester.trips, fluxHarvester.itemLabel, fluxHarvester.harvested, fluxHarvester.scrapped)
-        out("        earned %d (%.0f credits/hour)", fluxHarvester.earned, fluxHarvester.earned / args.hours)
-    end
+for _, entry in ipairs(activeScenarios) do
+    entry.plugin.report(entry.actor, scenarioCtx, out)
 end
 
 if args.trader then
