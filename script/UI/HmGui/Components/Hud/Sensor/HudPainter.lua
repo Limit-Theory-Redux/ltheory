@@ -31,6 +31,8 @@ local CLUSTERS = {
 local CLUSTER_STEP = 1.1 / 6 -- a step, in icon sizes: the ring of six is 1.1 sizes tall
 -- The gap between neighbours, in steps, and the least gap in window pixels, so small icons don't blur into one
 local CLUSTER_GAP, CLUSTER_GAP_MIN = 0.09, 2
+-- The least diamond, in window pixels: on the smallest icons it wins over the gap's floor, which would eat it
+local DIAMOND_MIN = 2
 
 local painterCount = 0 -- each painter defines its looks under its own names
 
@@ -220,7 +222,7 @@ function HudPainter.new()
     local function hull(icon, x, y, size, c, alpha)
         local step = CLUSTER_STEP * size
         local gap = math.max(CLUSTER_GAP_MIN / s, CLUSTER_GAP * step)
-        local d = 2 * step - math.sqrt(2) * gap
+        local d = math.max(DIAMOND_MIN / s, 2 * step - math.sqrt(2) * gap)
         for _, p in ipairs(CLUSTERS[icon.count] or CLUSTERS[1]) do
             diamond(x + p[1] * step, y + p[2] * step, d, c, alpha)
         end
