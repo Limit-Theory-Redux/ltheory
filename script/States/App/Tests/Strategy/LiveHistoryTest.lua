@@ -7,6 +7,7 @@
 --   the holding drops, the chronicle tells the deed, the player's standing falls, the pair's tension
 --   rises;
 -- - the history's directives act in the live system (ships ordered, a station built, a war set);
+-- - a year left from an ended game doesn't cut the next game's year loose;
 -- - the history saves and loads with its market and chronicle;
 -- - after a jump the new system is linked, and after a jump back the first is again, its chronicle
 --   kept;
@@ -231,6 +232,23 @@ function LiveHistoryTest:onInput(data)
         if m.year < self.year0 + 2 and self.frames < WAIT_FRAMES then return end
         self:check(m.year >= self.year0 + 2, "the history's years go on while the game runs (%d -> %d)", self.year0, m.year)
         Log.Info("LiveHistoryTest: the last tick took %.2f ms", LiveHistory.lastTickMs or -1)
+        self:to("stale")
+    elseif self.phase == "stale" then
+        -- A year left from an ended game (`LiveHistorySystem:clear`) that ends after the next game's
+        -- has started leaves that one current: here a stand-in for it is made current mid-year
+        if not self.oldYear then
+            if not LiveHistory.task and self.frames < WAIT_FRAMES then return end
+            if not self:check(LiveHistory.task ~= nil, "a history year runs as a task") then return self:to("save") end
+            self.oldYear, self.nextYear = LiveHistory.task, { isDone = function() return false end }
+            LiveHistory.task = self.nextYear
+            return
+        end
+        if not self.oldYear:isDone() and self.frames < WAIT_FRAMES then return end
+        self:check(self.oldYear:isDone() and LiveHistory.task == self.nextYear,
+            "a year that ends after another became current leaves that one current")
+        LiveHistory.task = nil
+        self:to("save")
+    elseif self.phase == "save" then
         -- The history's section saves and loads with its market, the player's standing and the clock,
         -- through a save file.
         SaveGame.loadSchemas()
