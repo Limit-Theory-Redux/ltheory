@@ -34,6 +34,21 @@ local TAG_NIL, TAG_FALSE, TAG_TRUE = 0, 1, 2
 local TAG_UINT, TAG_NINT, TAG_F64 = 3, 4, 5
 local TAG_STR, TAG_STRREF, TAG_TABLE = 6, 7, 8
 
+local BYTES = {} ---@type table<integer, string>
+for i = 0, 255 do
+    BYTES[i] = string.char(i)
+end
+
+local CHAR_NIL = BYTES[TAG_NIL]
+local CHAR_FALSE = BYTES[TAG_FALSE]
+local CHAR_TRUE = BYTES[TAG_TRUE]
+local CHAR_UINT = BYTES[TAG_UINT]
+local CHAR_NINT = BYTES[TAG_NINT]
+local CHAR_F64 = BYTES[TAG_F64]
+local CHAR_STR = BYTES[TAG_STR]
+local CHAR_STRREF = BYTES[TAG_STRREF]
+local CHAR_TABLE = BYTES[TAG_TABLE]
+
 --- The largest integer a double holds exactly: past it, a number is a double.
 local MAX_EXACT = 2 ^ 53
 
@@ -47,13 +62,17 @@ local byteView = ffi.cast("uint8_t*", doubleBox)
 ---@param out string[]
 ---@param n integer >= 0
 local function writeVarint(out, n)
+    if n < 128 then
+        out[#out + 1] = BYTES[n]
+        return
+    end
     -- Arithmetic rather than bit operations: LuaJIT's are 32 bit, and an
     -- integer here may be up to 2^53
     repeat
         local byte = n % 128
         n = math.floor((n - byte) / 128)
         if n > 0 then byte = byte + 128 end
-        out[#out + 1] = string.char(byte)
+        out[#out + 1] = BYTES[byte]
     until n == 0
 end
 
@@ -67,43 +86,61 @@ local function keyLess(a, b)
     return a < b
 end
 
+---@param pathKeys any[]
+---@param pathIsIndex boolean[]
+---@param depth integer
+---@return string
+local function formatPath(pathKeys, pathIsIndex, depth)
+    local parts = { "save" }
+    for i = 1, depth do
+        if pathIsIndex[i] then
+            parts[#parts + 1] = "[" .. tostring(pathKeys[i]) .. "]"
+        else
+            parts[#parts + 1] = "." .. tostring(pathKeys[i])
+        end
+    end
+    return table.concat(parts)
+end
+
 ---@param out string[]
 ---@param value any
 ---@param strings { index: table<string, integer>, count: integer } the string table so far
 --- (the strings in a table of their own: a counter beside them would be
 --- found by a string that spells its name, "count")
 ---@param seen table<table, boolean> tables being written (for cycles)
----@param path string where in the data this is, for errors
-local function writeValue(out, value, strings, seen, path)
+---@param pathKeys any[] active path segments (formatted only on error)
+---@param pathIsIndex boolean[] whether each segment is an array index
+---@param depth integer current path depth
+local function writeValue(out, value, strings, seen, pathKeys, pathIsIndex, depth)
     local kind = type(value)
     if value == nil then
-        out[#out + 1] = string.char(TAG_NIL)
+        out[#out + 1] = CHAR_NIL
     elseif kind == "boolean" then
-        out[#out + 1] = string.char(value and TAG_TRUE or TAG_FALSE)
+        out[#out + 1] = value and CHAR_TRUE or CHAR_FALSE
     elseif kind == "number" then
         -- (-0 goes as a double: as an integer it would come back +0)
         if value == math.floor(value) and value > -MAX_EXACT and value < MAX_EXACT
             and not (value == 0 and 1 / value < 0) then
             if value >= 0 then
-                out[#out + 1] = string.char(TAG_UINT)
+                out[#out + 1] = CHAR_UINT
                 writeVarint(out, math.floor(value))
             else
-                out[#out + 1] = string.char(TAG_NINT)
+                out[#out + 1] = CHAR_NINT
                 writeVarint(out, math.floor(-value))
             end
         else
             doubleBox[0] = value
-            out[#out + 1] = string.char(TAG_F64) .. ffi.string(byteView, 8)
+            out[#out + 1] = CHAR_F64 .. ffi.string(byteView, 8)
         end
     elseif kind == "string" then
         local index = strings.index[value]
         if index then
-            out[#out + 1] = string.char(TAG_STRREF)
+            out[#out + 1] = CHAR_STRREF
             writeVarint(out, index)
         else
             strings.count = strings.count + 1
             strings.index[value] = strings.count
-            out[#out + 1] = string.char(TAG_STR)
+            out[#out + 1] = CHAR_STR
             writeVarint(out, #value)
             out[#out + 1] = value
         end
@@ -115,41 +152,69 @@ local function writeValue(out, value, strings, seen, path)
         local mt = getmetatable(value)
         local cls = type(mt) == "table" and rawget(mt, "__type") or nil
         if cls then
-            error(string.format("SaveCodec: %s is a %s object, which cannot be saved", path, tostring(cls)), 0)
+            error(string.format("SaveCodec: %s is a %s object, which cannot be saved",
+                formatPath(pathKeys, pathIsIndex, depth), tostring(cls)), 0)
         end
         if seen[value] then
-            error(string.format("SaveCodec: %s contains itself", path), 0)
+            error(string.format("SaveCodec: %s contains itself", formatPath(pathKeys, pathIsIndex, depth)), 0)
         end
         seen[value] = true
         -- The array part: 1..n without a gap
         local n = 0
         while value[n + 1] ~= nil do n = n + 1 end
-        out[#out + 1] = string.char(TAG_TABLE)
+        out[#out + 1] = CHAR_TABLE
         writeVarint(out, n)
-        for i = 1, n do
-            writeValue(out, value[i], strings, seen, path .. "[" .. i .. "]")
-        end
-        -- The rest, sorted, so the same data is the same bytes
-        local keys = {}
-        for key in pairs(value) do
-            local isArray = type(key) == "number" and key >= 1 and key <= n and key == math.floor(key)
-            if not isArray then
-                local keyKind = type(key)
-                if keyKind ~= "string" and keyKind ~= "number" and keyKind ~= "boolean" then
-                    error(string.format("SaveCodec: %s has a key of type %s", path, keyKind), 0)
-                end
-                keys[#keys + 1] = key
+        local nextDepth = depth + 1
+        if n > 0 then
+            pathIsIndex[nextDepth] = true
+            for i = 1, n do
+                pathKeys[nextDepth] = i
+                writeValue(out, value[i], strings, seen, pathKeys, pathIsIndex, nextDepth)
             end
         end
-        table.sort(keys, keyLess)
-        writeVarint(out, #keys)
-        for _, key in ipairs(keys) do
-            writeValue(out, key, strings, seen, path)
-            writeValue(out, value[key], strings, seen, path .. "." .. tostring(key))
+        -- The rest, sorted, so the same data is the same bytes.
+        -- Skip allocating/sorting a keys array when there are 0 or 1 hash keys.
+        local hashCount = 0
+        local firstKey = nil
+        local keys = nil ---@type any[]|nil
+        for key in pairs(value) do
+            local keyKind = type(key)
+            local isArray = keyKind == "number" and key >= 1 and key <= n and key == math.floor(key)
+            if not isArray then
+                if keyKind ~= "string" and keyKind ~= "number" and keyKind ~= "boolean" then
+                    error(string.format("SaveCodec: %s has a key of type %s",
+                        formatPath(pathKeys, pathIsIndex, depth), keyKind), 0)
+                end
+                hashCount = hashCount + 1
+                if hashCount == 1 then
+                    firstKey = key
+                elseif hashCount == 2 then
+                    keys = { firstKey, key }
+                else
+                    keys[hashCount] = key
+                end
+            end
+        end
+        writeVarint(out, hashCount)
+        if hashCount == 1 then
+            writeValue(out, firstKey, strings, seen, pathKeys, pathIsIndex, depth)
+            pathIsIndex[nextDepth] = false
+            pathKeys[nextDepth] = firstKey
+            writeValue(out, value[firstKey], strings, seen, pathKeys, pathIsIndex, nextDepth)
+        elseif hashCount > 1 and keys then
+            table.sort(keys, keyLess)
+            pathIsIndex[nextDepth] = false
+            for i = 1, hashCount do
+                local key = keys[i]
+                writeValue(out, key, strings, seen, pathKeys, pathIsIndex, depth)
+                pathKeys[nextDepth] = key
+                writeValue(out, value[key], strings, seen, pathKeys, pathIsIndex, nextDepth)
+            end
         end
         seen[value] = nil
     else
-        error(string.format("SaveCodec: %s is a %s, which cannot be saved", path, kind), 0)
+        error(string.format("SaveCodec: %s is a %s, which cannot be saved",
+            formatPath(pathKeys, pathIsIndex, depth), kind), 0)
     end
 end
 
@@ -158,7 +223,7 @@ end
 ---@return string bytes
 function SaveCodec.encode(value)
     local out = {}
-    writeValue(out, value, { index = {}, count = 0 }, {}, "save")
+    writeValue(out, value, { index = {}, count = 0 }, {}, {}, {}, 0)
     return table.concat(out)
 end
 
