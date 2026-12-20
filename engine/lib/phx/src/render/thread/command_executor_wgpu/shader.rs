@@ -204,21 +204,22 @@ pub(super) fn adapt_stage(code: &str, layout: &ShaderLayout) -> Result<AdaptedSt
         }
 
         // `in mat4 name;` -> four vec4 columns and a macro that rebuilds it.
-        if let Some(decl) = parse_io(line) {
-            if decl.dir == Dir::In && decl.ty == "mat4" {
-                let base = decl.location.unwrap_or(106);
-                let name = decl.name;
-                for c in 0..4 {
-                    out_lines.push(format!(
-                        "{indent}layout(location = {}) in vec4 {name}_c{c};",
-                        base + c
-                    ));
-                }
+        if let Some(decl) = parse_io(line)
+            && decl.dir == Dir::In
+            && decl.ty == "mat4"
+        {
+            let base = decl.location.unwrap_or(106);
+            let name = decl.name;
+            for c in 0..4 {
                 out_lines.push(format!(
-                    "{indent}#define {name} mat4({name}_c0, {name}_c1, {name}_c2, {name}_c3)"
+                    "{indent}layout(location = {}) in vec4 {name}_c{c};",
+                    base + c
                 ));
-                continue;
             }
+            out_lines.push(format!(
+                "{indent}#define {name} mat4({name}_c0, {name}_c1, {name}_c2, {name}_c3)"
+            ));
+            continue;
         }
         out_lines.push(line.to_string());
     }

@@ -42,11 +42,11 @@ impl Directory {
     }
 
     pub fn create(path: &str) -> bool {
-        if let Err(err) = fs::create_dir(path) {
-            if err.kind() != ErrorKind::AlreadyExists {
-                error!("Failed to create directory. Error: {err}");
-                return false;
-            }
+        if let Err(err) = fs::create_dir(path)
+            && err.kind() != ErrorKind::AlreadyExists
+        {
+            error!("Failed to create directory. Error: {err}");
+            return false;
         }
         true
     }

@@ -531,7 +531,7 @@ impl Mesh {
         let this = self.shared.as_ref();
 
         let index_len = this.index.len();
-        if index_len % 3 != 0 {
+        if !index_len.is_multiple_of(3) {
             // return Error_Index | Error_BadCount;
             return (0x100000 | 0x80) as Error;
         }

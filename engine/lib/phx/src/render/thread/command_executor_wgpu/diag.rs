@@ -259,7 +259,7 @@ impl WgpuCommandExecutor {
                     }
                     check.staging.unmap();
                     self.diag_state.compared += 1;
-                    if self.diag_state.compared % 1000 == 0 {
+                    if self.diag_state.compared.is_multiple_of(1000) {
                         tracing::info!("CHECK {} draws compared", self.diag_state.compared);
                     }
                 }

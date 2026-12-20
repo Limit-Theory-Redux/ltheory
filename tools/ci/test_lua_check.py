@@ -541,5 +541,58 @@ class InstallLuaLS(unittest.TestCase):
                     self.assertFalse((Path(tmpdir) / "escape.txt").exists())
 
 
+class LuarcGlobals(unittest.TestCase):
+    def test_flags_untyped_global_with_line_number(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            meta = root / "meta"
+            meta_manual = root / "meta_manual"
+            meta.mkdir()
+            meta_manual.mkdir()
+            (meta / "Engine.lua").write_text("---@meta\n---@class Engine\nEngine = {}\n", encoding="utf-8")
+            (meta_manual / "Globals.lua").write_text(
+                "---@meta\n---@param x number\nfunction myHelper(x) end\n---@class OnlyClass\n",
+                encoding="utf-8",
+            )
+            luarc = root / ".luarc.json"
+            luarc.write_text(
+                json.dumps(
+                    {
+                        "diagnostics.globals": [
+                            "Engine",
+                            "myHelper",
+                            "UndeclaredGlobal",
+                            "OnlyClass",
+                        ]
+                    },
+                    indent=4,
+                ),
+                encoding="utf-8",
+            )
+            diags = lc.find_untyped_luarc_globals(luarc, [meta, meta_manual])
+            self.assertEqual([(d.code, d.line) for d in diags], [
+                ("untyped-global", 5),
+                ("untyped-global", 6),
+            ])
+            self.assertIn("UndeclaredGlobal", diags[0].message)
+            self.assertIn("meta_manual/", diags[0].message)
+            self.assertIn("OnlyClass", diags[1].message)
+
+    def test_allows_empty_or_fully_typed_globals(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            meta_manual = root / "meta_manual"
+            meta_manual.mkdir()
+            (meta_manual / "Globals.lua").write_text("---@meta\nCache = {}\n", encoding="utf-8")
+            luarc = root / ".luarc.json"
+            luarc.write_text('{"diagnostics.globals": ["Cache"]}\n', encoding="utf-8")
+            self.assertEqual(lc.find_untyped_luarc_globals(luarc, [meta_manual]), [])
+            luarc.write_text('{"diagnostics.globals": []}\n', encoding="utf-8")
+            self.assertEqual(lc.find_untyped_luarc_globals(luarc, [meta_manual]), [])
+
+    def test_repo_luarc_has_no_untyped_globals(self):
+        self.assertEqual(lc.check_luarc_globals(), [])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)

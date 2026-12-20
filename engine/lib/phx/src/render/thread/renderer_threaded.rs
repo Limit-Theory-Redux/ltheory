@@ -375,10 +375,10 @@ impl Drop for Renderer {
             info!("Requesting render thread shutdown");
             self.submit(RenderCommand::Shutdown);
         }
-        if let Some(handle) = self.thread_handle.take() {
-            if let Err(e) = handle.join() {
-                error!("Render thread panicked: {e:?}");
-            }
+        if let Some(handle) = self.thread_handle.take()
+            && let Err(e) = handle.join()
+        {
+            error!("Render thread panicked: {e:?}");
         }
     }
 }

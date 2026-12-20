@@ -139,11 +139,11 @@ impl ShapeCache {
             }
             MeshShapeKind::ConvexDecomposition => {
                 // Being worked out on the pool already: wait for it rather than work it out twice.
-                if let Some(pending) = self.convex_decomposition_pending.take() {
-                    if let Ok(shape) = pending.recv() {
-                        self.unscaled_shapes.insert(kind, shape.clone());
-                        return shape;
-                    }
+                if let Some(pending) = self.convex_decomposition_pending.take()
+                    && let Ok(shape) = pending.recv()
+                {
+                    self.unscaled_shapes.insert(kind, shape.clone());
+                    return shape;
                 }
                 let converted_vertices = Self::convert_vertices(1.0, vertices);
                 let converted_indices = Self::convert_indices(indices);

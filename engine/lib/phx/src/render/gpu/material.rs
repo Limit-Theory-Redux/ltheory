@@ -137,10 +137,11 @@ impl Material {
     pub fn pipeline(&mut self, r: &mut Renderer) -> PipelineId {
         let resource = self.shader.resource();
         let generation = self.shader.generation();
-        if let Some((cached_for, cached_generation, id)) = self.pipeline {
-            if cached_for == resource && cached_generation == generation {
-                return id;
-            }
+        if let Some((cached_for, cached_generation, id)) = self.pipeline
+            && cached_for == resource
+            && cached_generation == generation
+        {
+            return id;
         }
         self.template.shader = resource;
         self.template.shader_generation = generation;

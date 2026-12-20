@@ -10,7 +10,7 @@ local Primitive = require('Shared.Gen.Primitive')
 ---@field headSize? number
 ---@field tailWidth? number
 ---@field tailLength? number
----@class Pulse
+---@class Pulse : CFFIType
 ---@field source integer
 ---@field type integer
 ---@field pos Position
@@ -20,9 +20,11 @@ local Primitive = require('Shared.Gen.Primitive')
 ---@field life number
 ---@field dist number
 ---@field matrix Matrix
+---@field new fun(self: Pulse): Pulse
 ---@field refreshMatrix fun(self: Pulse, eye: Position)
+---@field Render fun(projectiles: WeaponProjectile[], state: PulseRenderState)
 
-local Pulse = CType.Struct('Pulse')
+local Pulse = CType.Struct('Pulse') --[[@as Pulse]]
 Pulse:add(CType.Int32, 'source')
 Pulse:add(CType.Int32, 'type')
 Pulse:add(CType.Position, 'pos')
