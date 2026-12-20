@@ -901,18 +901,110 @@ if args.selftest then
     check(hangar:add(compact.id, 2) == 2, "a hangar berths two Compact hulls")
     check(hangar:getUsedMass() == 0 and hangar:getRoomFor(steel.id) > 0, "berthed hulls take none of its mass")
 
-    -- Licences pay back after the same number of runs
+    -- Licences pay back according to class and output-value tier
     local PlayerBlueprints = require("Modules.Economy.Managers.PlayerBlueprints")
     local Productions = require("Shared.Registries.Productions")
-    local turretLine
+    local Class = require("Shared.Types.ProductionDefinition").Class
+    local turretLine, anchorKit, cavernBore
     for _, r in ipairs(Productions:getAll()) do
         if r.displayName == "Ember Repeater" then turretLine = r end
+        if r.displayName == "Hideout Anchor Kit Assembly" then anchorKit = r end
+        if r.displayName == "Cavern Bore" then cavernBore = r end
     end
-    assert(turretLine ~= nil, "Ember Repeater recipe not found in Productions")
-    local cost = PlayerBlueprints.licenseCost(turretLine)
-    local net = PlayerBlueprints.runMargin(turretLine)
-    check(math.abs(cost / net - Config.game.factory.licence.paybackRuns.Factory) < 0.6,
-        string.format("the Ember Repeater licence (%d) pays back in %.1f runs", cost, cost / net))
+    check(turretLine ~= nil, "Ember Repeater recipe exists")
+    if turretLine then
+        local cost = PlayerBlueprints.licenseCost(turretLine)
+        local net = PlayerBlueprints.runMargin(turretLine)
+        check(math.abs(cost / net - Config.game.factory.licence.paybackRuns.Factory) < 0.6,
+            string.format("the Ember Repeater licence (%d) pays back in %.1f runs", cost, cost / net))
+    end
+
+    -- Recipe balance bounds: markup and credit-per-hour ceilings
+    local RECIPE_BALANCE_LIMITS = { maxMarkup = 2.0, maxCrPerHour = 400000 }
+    local function auditRecipeBalance(recipeList, limits)
+        local cfg = Config.game.factory
+        local ts = Config.game.production.timeScale
+        local violations = {}
+        local function entriesValue(entries)
+            local total = 0
+            for _, entry in ipairs(entries or {}) do
+                total = total + (entry.item.startEquilibriumPrice or Config.game.trade.defaultPrice) * entry.count
+            end
+            return total
+        end
+        for _, recipe in ipairs(recipeList) do
+            local inValue = entriesValue(recipe.inputs)
+            local outValue = entriesValue(recipe.outputs)
+            local fee = math.max(cfg.rentMinFee, math.ceil(outValue * cfg.rentShare))
+            local net = outValue - inValue - fee
+            local rentable = (recipe.class == Class.Factory or recipe.class == Class.Drydock)
+                and #(recipe.inputs or {}) > 0
+            if net > 0 then
+                if inValue > 0 then
+                    local markup = outValue / inValue
+                    if markup > limits.maxMarkup then
+                        violations[#violations + 1] = string.format(
+                            "%s: markup %.2fx exceeds %.2fx", recipe.displayName, markup, limits.maxMarkup)
+                    end
+                end
+                if rentable then
+                    local perHour = net * 3600 / (recipe.duration / ts)
+                    if perHour > limits.maxCrPerHour then
+                        violations[#violations + 1] = string.format(
+                            "%s: %.0f cr/h exceeds %.0f cr/h", recipe.displayName, perHour, limits.maxCrPerHour)
+                    end
+                end
+            end
+        end
+        return violations
+    end
+
+    local balanceViolations = auditRecipeBalance(Productions:getAll(), RECIPE_BALANCE_LIMITS)
+    check(#balanceViolations == 0,
+        #balanceViolations == 0
+            and string.format("all recipes within balance bounds (markup <= %.1fx, rentable <= %d cr/h)",
+                RECIPE_BALANCE_LIMITS.maxMarkup, RECIPE_BALANCE_LIMITS.maxCrPerHour)
+            or ("recipe balance violations: " .. table.concat(balanceViolations, "; ")))
+
+    -- High-tier schematic licence payback takes at least 15 real minutes
+    local function paybackRealMinutes(recipe)
+        local cost = PlayerBlueprints.licenseCost(recipe)
+        local net = PlayerBlueprints.runMargin(recipe)
+        if net <= 0 then return math.huge end
+        local runRealMin = (recipe.duration / Config.game.production.timeScale) / 60
+        return (cost / net) * runRealMin
+    end
+    for _, named in ipairs({ { "Hideout Anchor Kit Assembly", anchorKit }, { "Cavern Bore", cavernBore } }) do
+        local label, rec = named[1], named[2]
+        check(rec ~= nil, label .. " recipe exists")
+        if rec then
+            local mins = paybackRealMinutes(rec)
+            check(mins >= 15.0, string.format("%s licence payback %.1f real min (>= 15.0)", label, mins))
+        end
+    end
+
+    -- Synthetic recipes violating markup or cr/h ceilings must be caught
+    local synthMarkup = {
+        displayName = "Synthetic Markup Outlier",
+        class = Class.Factory,
+        duration = 10000,
+        inputs = { { item = { startEquilibriumPrice = 100 }, count = 10 } },
+        outputs = { { item = { startEquilibriumPrice = 5000 }, count = 1 } },
+    }
+    local synthMarkupHits = auditRecipeBalance({ synthMarkup }, RECIPE_BALANCE_LIMITS)
+    check(#synthMarkupHits == 1 and synthMarkupHits[1]:find("markup", 1, true) ~= nil,
+        "balance audit catches synthetic markup outlier")
+
+    local synthCph = {
+        displayName = "Synthetic Cr/h Outlier",
+        class = Class.Factory,
+        duration = 10,
+        inputs = { { item = { startEquilibriumPrice = 1000 }, count = 10 } },
+        outputs = { { item = { startEquilibriumPrice = 16000 }, count = 1 } },
+    }
+    local synthCphHits = auditRecipeBalance({ synthCph }, RECIPE_BALANCE_LIMITS)
+    check(#synthCphHits == 1 and synthCphHits[1]:find("cr/h", 1, true) ~= nil,
+        "balance audit catches synthetic cr/h outlier")
 
     q = Repairs:quote(nil, 100)
     check(q.cost == math.ceil(100 * Config.game.economy.hullRepairCost * Config.game.economy.noPlatingMarkup), "no station: dear rate")

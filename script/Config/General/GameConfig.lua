@@ -1243,11 +1243,19 @@ Config.game = {
         rentShare         = 0.12,  -- the station's cut of what a run is worth
         rentMinFee        = 5,     -- ...but never less than this
         -- A permanent schematic (Managers/PlayerBlueprints.lua licenseCost)
-        -- costs what this many runs of it earn at equilibrium prices, so
-        -- every licence of a class pays back after as many runs. It used to
-        -- be 2.5x a run's output, which paid back after 5 to 50 runs.
+        -- costs what this many runs of it earn at equilibrium prices, scaled
+        -- by output value tier (`paybackTiers`, checked highest threshold
+        -- first, falling back to `paybackRuns`) so top-tier schematics take
+        -- 15 to 45 real minutes of production to pay back while starter
+        -- schematics stay affordable.
         licence = {
             paybackRuns    = { Factory = 8, Drydock = 3 },
+            paybackTiers   = {
+                { minOutputValue = 350000, Factory = 1.5, Drydock = 1.5 },
+                { minOutputValue = 150000, Factory = 2,   Drydock = 2   },
+                { minOutputValue =  40000, Factory = 8,   Drydock = 4   },
+                { minOutputValue =  10000, Factory = 10,  Drydock = 4   },
+            },
             minMarginShare = 0.08, -- a thin-margin recipe is priced off this share of its output a run
             minimum        = 400,
         },
