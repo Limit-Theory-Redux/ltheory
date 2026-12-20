@@ -7,6 +7,7 @@
 --- reaches an [Item] link and the row under it shows only the row's, opened
 --- last. Drawn over everything once a frame (`ContextMenu.render`, from the
 --- in-game and station views), closed by a click outside it or Escape.
+local Cache = require("Render.Cache")
 local UIMouse = require("Input.UIMouse")
 local Motion = require("UI.HmGui.Components.Motion")
 local E = require("UI.HmGui.Styles.EdgeStyle")
@@ -60,7 +61,7 @@ end
 ---@param size number
 ---@return Font
 local function font(size)
-    return Cache.Font("Unageo-Medium", size)
+    return Cache.Font("Unageo-Medium", size) --[[@as Font]]
 end
 
 --- Open a menu: `actions` is the list, or a function giving it (called each

@@ -1,3 +1,4 @@
+local Cache = require("Render.Cache")
 local ComponentFactory = require("UI.HmGui.UICore.ComponentFactory")
 
 ---@class UIComponentTextFactory
@@ -112,7 +113,7 @@ function Text.new(_, args)
         if self.state.margin then Gui:setMargin(self.state.margin()[1], self.state.margin()[2]) end
 
         local text = tostring(self.state.text())
-        local font = Cache.Font(self.state.font(), self.state.size())
+        local font = Cache.Font(self.state.font(), self.state.size()) --[[@as Font]]
         local outline = self.state.outline()
         if outline then
             Gui:setClipping(false) -- the halo reaches past the text's box

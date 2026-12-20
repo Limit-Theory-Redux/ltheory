@@ -1,3 +1,4 @@
+local Cache = require("Render.Cache")
 local UIMouse = require("Input.UIMouse")
 
 -- Bottom-left scrollable message log: boxless lines over the bottom strip,
@@ -42,9 +43,12 @@ end
 
 --- Flatten `messageLog` into display lines: each message's names picked
 --- out (RichText) and wrapped to the panel, its time on its first line.
+---@param log { at?: number, text: string, color?: number[], count?: integer, _rich?: RichTextCache }[]
+---@return { stamp: string, line: RichToken[], color: Color, count: integer }[]
 local function buildLines(log)
+    ---@type { stamp: string, line: RichToken[], color: Color, count: integer }[]
     local out = {}
-    local font = Cache.Font(FONT_NAME, FONT_SIZE)
+    local font = Cache.Font(FONT_NAME, FONT_SIZE) --[[@as Font]]
     for _, entry in ipairs(log) do
         local stamp = formatTime(entry.at)
         local col = entry.color and Color.from(entry.color, 1.0) or Color(0.9, 0.9, 0.9, 1.0)
@@ -187,7 +191,7 @@ function MessageLogPanel.render()
                 Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
             end
             Gui:endContainer()
-            RichText.renderLine(row.line, Cache.Font(FONT_NAME, FONT_SIZE), row.color)
+            RichText.renderLine(row.line, Cache.Font(FONT_NAME, FONT_SIZE) --[[@as Font]], row.color)
             -- the same line again: how many times
             if row.count > 1 then Gui:text("×" .. row.count, E.mono(10), C.teal) end
             Gui:endContainer()

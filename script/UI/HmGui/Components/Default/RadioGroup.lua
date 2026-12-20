@@ -1,3 +1,4 @@
+local Cache = require("Render.Cache")
 local ComponentFactory = require("UI.HmGui.UICore.ComponentFactory")
 
 ---@class UIComponentRadioGroupFactory
@@ -101,7 +102,9 @@ function RadioGroup.new(_, args)
         Gui:setChildrenHorizontalAlignment(AlignHorizontal.Stretch)
 
         -- draw radio buttons
-        for i, name in ipairs(self.state.selections()) do
+        ---@type string[]
+        local selections = self.state.selections()
+        for i, name in ipairs(selections) do
             Gui:beginHorizontalContainer()
             Gui:setOpacity(1.0)
 
@@ -126,7 +129,7 @@ function RadioGroup.new(_, args)
             end
 
             -- radio button text
-            Gui:text(name, Cache.Font(self.state.font().name, self.state.font().size), self.state.color().text)
+            Gui:text(name, Cache.Font(self.state.font().name, self.state.font().size) --[[@as Font]], self.state.color().text)
             Gui:setAlignment(self.state.textAlign()[1], self.state.textAlign()[2])
 
             Gui:spacer()
