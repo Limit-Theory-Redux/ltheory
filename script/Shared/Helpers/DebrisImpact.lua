@@ -1,5 +1,6 @@
 local CoreComponents = require("Modules.Core.Components")
 local Sfx = require("Shared.Audio.Sfx")
+local CameraImpulse = require("Modules.Cameras.Managers.CameraImpulse")
 
 ---A loose body striking a ship (wreck debris): its kinetic energy as damage,
 ---to the shield first and then the hull, with an impact spark flash and SFX.
@@ -39,6 +40,7 @@ function DebrisImpact.strike(ship, damage, pos, spark)
     end
     if Meridian and ship == Meridian.playerShip then
         Sfx.play("shield_fizz", 0.7, 0.6)
+        CameraImpulse.emit("debrisImpact", damage)
     end
     sparkSerial = sparkSerial + 1
     require("Modules.Constructs.Entities.ImpactEffectEntity")(sparkSerial, {

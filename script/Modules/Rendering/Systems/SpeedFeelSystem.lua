@@ -80,6 +80,15 @@ function SpeedFeelSystem:getIntensity()
     return GameState.render.speedIntensity or 1.0
 end
 
+---@return number camera shake strength (1 = as configured), independent of speedIntensity
+function SpeedFeelSystem:getShakeIntensity()
+    local intensity = GameState.render.shakeIntensity
+    if intensity == nil then
+        return 1.0
+    end
+    return math.max(0, intensity)
+end
+
 ---@private
 ---@return table<string, boolean> the cues on this frame
 function SpeedFeelSystem:currentCues()
@@ -299,16 +308,18 @@ function SpeedFeelSystem:onPreRender(e)
         CameraManager:setFovOffset(0)
     end
 
-    -- Shake: no rumble while paused (the clock it wobbles on keeps running)
-    if cues.shake and not paused then
+    -- Shake: scaled by independent shakeIntensity; reset only on pause or
+    -- disabled shake settings so event-driven trauma decays naturally.
+    local shakeI = self:getShakeIntensity()
+    if cues.shake and shakeI > 0 and not paused then
         local c = cfg.shake
         local drivingRumble = d.state == "active" and c.travelRumble or 0
         -- Boost's shake swells in with the eased key and kick (no trauma
         -- spike); the travel drive's kicks stay sharp on purpose
-        shake:setRumble(I * (c.boostRumble * boosting + c.boostKick * self.boostKickEnv
+        shake:setRumble(shakeI * (c.boostRumble * boosting + c.boostKick * self.boostKickEnv
             + c.chargeRumble * d.charge + drivingRumble))
-        if engaged then shake:addTrauma(I * c.travelKick) end
-        if dropped then shake:addTrauma(I * c.dropKick) end
+        if engaged then shake:addTrauma(shakeI * c.travelKick) end
+        if dropped then shake:addTrauma(shakeI * c.dropKick) end
     else
         shake:reset()
     end
