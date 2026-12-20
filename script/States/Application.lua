@@ -188,7 +188,7 @@ function Application:onPreRender(_data)
         if self.profiling then Profiler.Enable() else Profiler.Disable() end
     end
 
-    Profiler.SetValue('gcmem', GC.GetMemory())
+    Profiler.SetValue('gcmem', math.floor(GC.GetMemory()))
     Profiler.Begin('App.onPreRender')
 
     self.timeScale = 1.0
@@ -208,7 +208,7 @@ function Application:onPreRender(_data)
     end
 
     do
-        Profiler.SetValue('gcmem', GC.GetMemory())
+        Profiler.SetValue('gcmem', math.floor(GC.GetMemory()))
         Profiler.Begin('App.onResize')
         local size = Window:size()
         if size.x ~= self.resX or size.y ~= self.resY then
@@ -224,7 +224,7 @@ function Application:onPreRender(_data)
 end
 
 function Application:onRender(_data)
-    Profiler.SetValue('gcmem', GC.GetMemory())
+    Profiler.SetValue('gcmem', math.floor(GC.GetMemory()))
     Profiler.Begin('App.onRender')
 
     Profiler.End()
@@ -239,7 +239,7 @@ end
 
 ---@param data EventData
 function Application:onPostRender(data)
-    Profiler.SetValue('gcmem', GC.GetMemory())
+    Profiler.SetValue('gcmem', math.floor(GC.GetMemory()))
     Profiler.Begin('App.onPostRender')
 
     local currentMem = GC.GetMemory()
@@ -320,7 +320,7 @@ function Application:onPostRender(data)
 
     -- Expose debug values to profiler/UI
     Profiler.SetValue('gc_debug_stepSize', GC.debug.stepSize)
-    Profiler.SetValue('gc_debug_lastMem', GC.debug.lastMem)
+    Profiler.SetValue('gc_debug_lastMem', math.floor(GC.debug.lastMem))
     Profiler.SetValue('gc_debug_emergencyTriggered', GC.debug.emergencyTriggered and 1 or 0)
     Profiler.SetValue('gc_debug_spreadFrames', GC.debug.spreadFrames)
 
@@ -460,7 +460,7 @@ end
 function Application:onPreInput(_data) end
 
 function Application:onInput(_data)
-    Profiler.SetValue('gcmem', GC.GetMemory())
+    Profiler.SetValue('gcmem', math.floor(GC.GetMemory()))
     Profiler.Begin('App.onInput')
     self:handleAppInput()
     Profiler.End()

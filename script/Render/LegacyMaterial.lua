@@ -67,10 +67,14 @@ function Material:free()
     end
 end
 
+---@class LegacyShader : Shader
+---@field hasVariable fun(self: LegacyShader, name: string): boolean
+---@field getVariable fun(self: LegacyShader, name: string): integer
+
 function Material:reload()
     local shaderState = rawget(_G, 'ShaderState')
     if not shaderState then return end
-    local shader = Cache.Shader('wvp', self.name)
+    local shader = Cache.Shader('wvp', self.name) --[[@as LegacyShader]]
     self.state = shaderState.Create(shader)
 
     if self.texDiffuse and shader:hasVariable('texDiffuse') then
