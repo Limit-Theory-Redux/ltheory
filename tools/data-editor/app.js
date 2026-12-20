@@ -68,12 +68,50 @@ function nextAllocId(kind) {
   return mx + 1;
 }
 
+const announce = (() => {
+  const lastByKey = new Map();
+  const queues = { polite: [], assertive: [] };
+  const busy = { polite: false, assertive: false };
+  function flush(kind) {
+    const q = queues[kind];
+    if (!q.length) { busy[kind] = false; return; }
+    busy[kind] = true;
+    const text = q.shift();
+    const node = document.getElementById(kind === 'assertive' ? 'sr-alert' : 'sr-status');
+    if (node) {
+      if (node.textContent === text) {
+        node.textContent = '';
+        if (typeof requestAnimationFrame === 'function') {
+          requestAnimationFrame(() => { node.textContent = text; });
+        } else {
+          setTimeout(() => { node.textContent = text; }, 0);
+        }
+      } else {
+        node.textContent = text;
+      }
+    }
+    setTimeout(() => flush(kind), 60);
+  }
+  return function announce(msg, { assertive = false, key = null } = {}) {
+    const text = String(msg ?? '').trim();
+    if (!text) return;
+    if (key !== null) {
+      if (lastByKey.get(key) === text) return;
+      lastByKey.set(key, text);
+    }
+    const kind = assertive ? 'assertive' : 'polite';
+    queues[kind].push(text);
+    if (!busy[kind]) flush(kind);
+  };
+})();
+
 function toast(msg, isErr = false) {
   const el = document.getElementById('toast');
   el.textContent = msg;
   el.className = isErr ? 'show err' : 'show';
   clearTimeout(el._t);
   el._t = setTimeout(() => { el.className = ''; }, 2800);
+  announce(msg, { assertive: Boolean(isErr) });
 }
 
 function esc(s) {
@@ -285,13 +323,16 @@ async function runTool(kind) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ kind }),
     });
-    title.textContent = `${kind} — ${res.ok ? 'PASSED (exit 0)' : 'FAILED (exit ' + res.code + ')'}`;
+    const summary = `${kind} — ${res.ok ? 'PASSED (exit 0)' : 'FAILED (exit ' + res.code + ')'}`;
+    title.textContent = summary;
     title.style.color = res.ok ? 'var(--green)' : 'var(--red)';
     out.textContent = res.output || '(no output)';
+    announce(summary, { assertive: !res.ok });
   } catch (e) {
     title.textContent = `${kind} — ERROR`;
     title.style.color = 'var(--red)';
     out.textContent = e.message;
+    announce(`${kind} error: ${e.message}`, { assertive: true });
   }
 }
 
@@ -329,18 +370,38 @@ async function runTool(kind) {
   });
 })();
 
-document.querySelectorAll('.tab').forEach(btn => {
-  btn.addEventListener('click', async () => {
-    document.querySelectorAll('.tab').forEach(b => b.classList.remove('active'));
-    btn.classList.add('active');
-    STATE.tab = btn.dataset.tab;
-    STATE.filter1 = '';
-    STATE.filter2 = '';
-    STATE.sortKey = 'id';
-    STATE.sortDir = 1;
-    STATE.selectedId = null;
-    if (STATE.tab === 'raw') await loadRawFile(STATE.rawFile);
-    render(true);
+const tabButtons = [...document.querySelectorAll('.tab')];
+async function activateTab(btn) {
+  tabButtons.forEach(b => {
+    b.classList.remove('active');
+    b.setAttribute('aria-selected', 'false');
+  });
+  btn.classList.add('active');
+  btn.setAttribute('aria-selected', 'true');
+  const app = document.getElementById('app');
+  if (app && btn.id) app.setAttribute('aria-labelledby', btn.id);
+  STATE.tab = btn.dataset.tab;
+  STATE.filter1 = '';
+  STATE.filter2 = '';
+  STATE.sortKey = 'id';
+  STATE.sortDir = 1;
+  STATE.selectedId = null;
+  if (STATE.tab === 'raw') await loadRawFile(STATE.rawFile);
+  render(true);
+}
+tabButtons.forEach((btn, idx) => {
+  btn.addEventListener('click', () => activateTab(btn));
+  btn.addEventListener('keydown', e => {
+    let nextIdx = -1;
+    if (e.key === 'ArrowRight') nextIdx = (idx + 1) % tabButtons.length;
+    else if (e.key === 'ArrowLeft') nextIdx = (idx - 1 + tabButtons.length) % tabButtons.length;
+    else if (e.key === 'Home') nextIdx = 0;
+    else if (e.key === 'End') nextIdx = tabButtons.length - 1;
+    if (nextIdx >= 0) {
+      e.preventDefault();
+      tabButtons[nextIdx].focus();
+      activateTab(tabButtons[nextIdx]);
+    }
   });
 });
 
@@ -503,7 +564,8 @@ function renderItems(app) {
   const sel = all.find(i => i.id === STATE.selectedId) || null;
   const nextId = nextAllocId('item');
   app.innerHTML = `
-    <div class="list-pane">
+    <section class="list-pane" aria-labelledby="view-heading">
+      <h2 id="view-heading" class="sr-only">Items</h2>
       <div class="toolbar">
         <input class="search" id="srch" aria-label="Search items" placeholder="Search items by id, name, description..." value="${esc(STATE.search)}">
         <select id="flt1" aria-label="Filter items by group">
@@ -544,8 +606,8 @@ function renderItems(app) {
           </tbody>
         </table>
       </div>
-    </div>
-    <div class="editor-pane" id="itemEditor"></div>
+    </section>
+    <aside class="editor-pane" id="itemEditor" aria-label="Item editor"></aside>
   `;
   bindToolbar();
   document.getElementById('btnNewItem').onclick = () => {
@@ -699,7 +761,8 @@ function renderModules(app) {
   const sel = all.find(m => m.id === STATE.selectedId) || null;
   const nextId = nextAllocId('module');
   app.innerHTML = `
-    <div class="list-pane">
+    <section class="list-pane" aria-labelledby="view-heading">
+      <h2 id="view-heading" class="sr-only">Equipment Modules</h2>
       <div class="toolbar">
         <input class="search" id="srch" aria-label="Search modules" placeholder="Search modules by name, slot, description..." value="${esc(STATE.search)}">
         <select id="flt1" aria-label="Filter modules by slot">
@@ -740,8 +803,8 @@ function renderModules(app) {
           </tbody>
         </table>
       </div>
-    </div>
-    <div class="editor-pane" id="modEditor"></div>
+    </section>
+    <aside class="editor-pane" id="modEditor" aria-label="Module editor"></aside>
   `;
   bindToolbar();
   document.getElementById('btnNewMod').onclick = () => {
@@ -948,7 +1011,8 @@ function renderRecipes(app) {
   const sel = all.find(r => r.id === STATE.selectedId) || null;
   const nextId = nextAllocId('recipe');
   app.innerHTML = `
-    <div class="list-pane">
+    <section class="list-pane" aria-labelledby="view-heading">
+      <h2 id="view-heading" class="sr-only">Recipes</h2>
       <div class="toolbar">
         <input class="search" id="srch" aria-label="Search recipes" placeholder="Search recipes by name, input, or output item..." value="${esc(STATE.search)}">
         <select id="flt1" aria-label="Filter recipes by category">
@@ -989,8 +1053,8 @@ function renderRecipes(app) {
           </tbody>
         </table>
       </div>
-    </div>
-    <div class="editor-pane" id="recEditor"></div>
+    </section>
+    <aside class="editor-pane" id="recEditor" aria-label="Recipe editor"></aside>
   `;
   bindToolbar();
   document.getElementById('btnNewRec').onclick = () => {
@@ -1132,7 +1196,8 @@ function renderHulls(app) {
   });
   const sel = all.find(h => h.id === STATE.selectedId) || null;
   app.innerHTML = `
-    <div class="list-pane">
+    <section class="list-pane" aria-labelledby="view-heading">
+      <h2 id="view-heading" class="sr-only">Ships</h2>
       <div class="toolbar">
         <input class="search" id="srch" aria-label="Search ships" placeholder="Search ships by name, role, item, description..." value="${esc(STATE.search)}">
         <select id="flt1" aria-label="Filter ships by class">
@@ -1171,10 +1236,10 @@ function renderHulls(app) {
           </tbody>
         </table>
       </div>
-    </div>
-    <div class="editor-pane" id="hullEditor">
+    </section>
+    <aside class="editor-pane" id="hullEditor" aria-label="Ship editor">
       ${sel ? '' : '<div class="empty">Select a ship hull to edit its attributes, or click <strong>+ New Ship</strong>.</div>'}
-    </div>
+    </aside>
   `;
   bindToolbar();
   document.getElementById('btnNewHull').onclick = () => {
@@ -1573,7 +1638,10 @@ function collectDocSections(doc) {
   return sections;
 }
 
-function renderValueEditor(fname, path, key, val) {
+function renderValueEditor(fname, path, key, val, headingLevel = 3) {
+  const hTag = 'h' + Math.min(6, Math.max(2, headingLevel));
+  const childH = Math.min(6, headingLevel + 1);
+  const grandChildH = Math.min(6, headingLevel + 2);
   const pJson = esc(JSON.stringify(path));
   const fAttr = esc(fname);
   const meta = getFieldMeta(fname, key);
@@ -1647,7 +1715,7 @@ function renderValueEditor(fname, path, key, val) {
     if (val.every(x => typeof x === 'string')) {
       const useItems = path[0] === 'rarity' || key === 'items' || key === 'modules' || key === 'rare_modules';
       return `<div class="doc-card" style="grid-column:1/-1">
-        <div class="doc-card-head"><h4>${esc(label)} (${val.length})</h4><button type="button" class="btn sm" data-doc-action="add-row" data-fname="${fAttr}" data-path="${pJson}" data-sample="${esc(JSON.stringify(''))}">+ Add</button></div>
+        <div class="doc-card-head"><${hTag}>${esc(label)} (${val.length})</${hTag}><button type="button" class="btn sm" data-doc-action="add-row" data-fname="${fAttr}" data-path="${pJson}" data-sample="${esc(JSON.stringify(''))}">+ Add</button></div>
         ${hintHtml}
         <div class="doc-rows">${val.map((s, idx) => `
           <div class="doc-row">
@@ -1664,7 +1732,7 @@ function renderValueEditor(fname, path, key, val) {
       const sumBar = weightSumBarHtml(val, 'weight') || weightSumBarHtml(val, 'chance');
       if (isCompact) {
         return `<div class="doc-card" style="grid-column:1/-1">
-          <div class="doc-card-head"><h4>${esc(label)} (${val.length})</h4><button type="button" class="btn sm" data-doc-action="add-row" data-fname="${fAttr}" data-path="${pJson}" data-sample="${sampleAttr}">+ Add Row</button></div>
+          <div class="doc-card-head"><${hTag}>${esc(label)} (${val.length})</${hTag}><button type="button" class="btn sm" data-doc-action="add-row" data-fname="${fAttr}" data-path="${pJson}" data-sample="${sampleAttr}">+ Add Row</button></div>
           <div class="doc-rows">${val.map((row, idx) => `
             <div class="doc-row">
               ${Object.entries(row).map(([rk, rv]) => {
@@ -1681,14 +1749,14 @@ function renderValueEditor(fname, path, key, val) {
         </div>`;
       }
       return `<div class="doc-card" style="grid-column:1/-1">
-        <div class="doc-card-head"><h4>${esc(label)} (${val.length})</h4><button type="button" class="btn sm" data-doc-action="add-row" data-fname="${fAttr}" data-path="${pJson}" data-sample="${sampleAttr}">+ Add Entry</button></div>
+        <div class="doc-card-head"><${hTag}>${esc(label)} (${val.length})</${hTag}><button type="button" class="btn sm" data-doc-action="add-row" data-fname="${fAttr}" data-path="${pJson}" data-sample="${sampleAttr}">+ Add Entry</button></div>
         ${val.map((row, idx) => `
           <div class="doc-card" style="background:var(--bg)">
             <div class="doc-card-head">
-              <h4>#${idx + 1} ${esc(row.name || row.title || row.id || '')}</h4>
+              <h${childH}>#${idx + 1} ${esc(row.name || row.title || row.id || '')}</h${childH}>
               <button type="button" class="btn sm danger" data-doc-action="remove-at" data-fname="${fAttr}" data-path="${pJson}" data-idx="${esc(idx)}">Remove</button>
             </div>
-            <div class="doc-grid">${Object.entries(row).map(([rk, rv]) => renderValueEditor(fname, [...path, idx, rk], rk, rv)).join('')}</div>
+            <div class="doc-grid">${Object.entries(row).map(([rk, rv]) => renderValueEditor(fname, [...path, idx, rk], rk, rv, grandChildH)).join('')}</div>
           </div>
         `).join('')}
         ${sumBar}
@@ -1709,9 +1777,9 @@ function renderValueEditor(fname, path, key, val) {
       ? `<div class="sum-bar"><span>Weight Sum: <strong>${numEntries.reduce((a, b) => a + b, 0).toFixed(2)}</strong></span><span class="pill teal">relative weights</span></div>`
       : '';
     return `<div class="doc-card" style="grid-column:1/-1">
-      <div class="doc-card-head"><h4>${esc(label)}</h4></div>
+      <div class="doc-card-head"><${hTag}>${esc(label)}</${hTag}></div>
       ${hintHtml}
-      <div class="doc-grid">${Object.entries(val).map(([ck, cv]) => renderValueEditor(fname, [...path, ck], ck, cv)).join('')}</div>
+      <div class="doc-grid">${Object.entries(val).map(([ck, cv]) => renderValueEditor(fname, [...path, ck], ck, cv, childH)).join('')}</div>
       ${weightObjSum}
     </div>`;
   }
@@ -1736,7 +1804,7 @@ function renderStructuredDoc(app, fname) {
 
   app.innerHTML = `
     <div class="doc-layout">
-      <div class="doc-nav">
+      <aside class="doc-nav" aria-label="${esc(fname)} sections">
         <div class="toolbar" style="padding:8px">
           <input class="search" id="srch" aria-label="Filter ${esc(fname)} sections" placeholder="Filter ${esc(fname)}..." value="${esc(STATE.search)}" style="min-width:0">
         </div>
@@ -1745,10 +1813,10 @@ function renderStructuredDoc(app, fname) {
             <span>${esc(s.label)}</span>
           </button>`).join('')}
         </div>
-      </div>
-      <div class="doc-pane">
+      </aside>
+      <section class="doc-pane" aria-labelledby="view-heading">
         <div class="doc-card-head" style="border-bottom:1px solid var(--border);padding-bottom:8px">
-          <h4 style="font-size:14px">${dirty ? '● ' : ''}res/data/${esc(fname)}${active ? ' · [' + esc(active.label) + ']' : ''}</h4>
+          <h2 id="view-heading" style="font-size:14px">${dirty ? '● ' : ''}res/data/${esc(fname)}${active ? ' · [' + esc(active.label) + ']' : ''}</h2>
           <div style="display:flex;gap:6px;align-items:center">
             <span class="pill ${dirty?'gold':'teal'} mono">${dirty ? 'CACHED' : 'Saved'}</span>
             ${dirty ? `<button class="btn sm danger" data-action="revert" data-bucket="docs" data-key="${esc(fname)}">Revert File</button>` : ''}
@@ -1757,10 +1825,10 @@ function renderStructuredDoc(app, fname) {
         </div>
         ${active ? (
           activeVal && typeof activeVal === 'object' && !Array.isArray(activeVal)
-            ? `<div class="doc-grid">${Object.entries(activeVal).map(([k, v]) => renderValueEditor(fname, [...active.path, k], k, v)).join('')}</div>`
-            : `<div class="doc-grid">${renderValueEditor(fname, active.path, active.label, activeVal)}</div>`
+            ? `<div class="doc-grid">${Object.entries(activeVal).map(([k, v]) => renderValueEditor(fname, [...active.path, k], k, v, 3)).join('')}</div>`
+            : `<div class="doc-grid">${renderValueEditor(fname, active.path, active.label, activeVal, 3)}</div>`
         ) : '<div class="empty">No matching sections.</div>'}
-      </div>
+      </section>
     </div>
   `;
   bindToolbar();
@@ -1780,13 +1848,13 @@ function weaponBalanceHtml(shd, arm) {
 
 function renderWeapons(app) {
   const classes = DB.weapons.classes || {};
-  app.innerHTML = `<div class="wep-grid">${Object.entries(classes).map(([key, base]) => {
+  app.innerHTML = `<section class="wep-section" aria-labelledby="view-heading"><h2 id="view-heading" class="sr-only">Weapons</h2><div class="wep-grid">${Object.entries(classes).map(([key, base]) => {
     const c = DRAFT.weapons[key] || base;
     const dirty = Boolean(DRAFT.weapons[key]);
     const wk = sanitizeDomId(key);
     return `
     <fieldset class="wep-card ${dirty?'dirty':''}" data-wkey="${esc(key)}">
-      <legend class="wep-legend"><span>${dirty?'● ':''}${esc(c.label || key)}</span><span class="pill ${dirty?'gold':'teal'} mono">${esc(key)}</span></legend>
+      <legend class="wep-legend"><h3><span>${dirty?'● ':''}${esc(c.label || key)}</span><span class="pill ${dirty?'gold':'teal'} mono">${esc(key)}</span></h3></legend>
       ${fieldTextarea({
         id: `wep_${wk}_desc`,
         label: 'Description',
@@ -1851,7 +1919,7 @@ function renderWeapons(app) {
         </div>
       </div>
     </fieldset>
-  `;}).join('')}</div>`;
+  `;}).join('')}</div></section>`;
 }
 
 function syncWeaponCard(key, el) {
@@ -1891,7 +1959,8 @@ function renderRaw(app) {
   const dirty = DRAFT.raw[fname] !== undefined;
   const content = dirty ? DRAFT.raw[fname] : (STATE.rawDisk[fname] ?? '');
   app.innerHTML = `
-    <div class="raw-wrap">
+    <section class="raw-wrap" aria-labelledby="view-heading">
+      <h2 id="view-heading" class="sr-only">Raw TOML Editor</h2>
       <div class="toolbar">
         <select id="rawSel" aria-label="Select TOML data file">
           ${DB.files.map(f => `<option value="${esc(f)}" ${fname===f?'selected':''}>${DRAFT.raw[f]!==undefined?'● ':''}res/data/${esc(f)}</option>`).join('')}
@@ -1902,7 +1971,7 @@ function renderRaw(app) {
         <button class="btn primary" data-action="save-all">Validate & Save All</button>
       </div>
       <textarea class="raw-text" id="rawText" aria-label="Raw TOML contents of res/data/${esc(fname)}" spellcheck="false">${esc(content)}</textarea>
-    </div>
+    </section>
   `;
   document.getElementById('rawSel').onchange = async e => {
     await loadRawFile(e.target.value);
