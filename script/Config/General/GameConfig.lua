@@ -1121,7 +1121,7 @@ Config.game = {
         -- (A pirate's wreck sells for about as much again; with economy-sim
         -- --hunter at 600/300/200 hunting paid ~14k an hour)
         bounties        = {
-            pirate = 400, pirateMerchant = 250, pirateMiner = 200, pirateScout = 150,
+            pirate = 300, pirateMerchant = 200, pirateMiner = 200, pirateScout = 150,
             pirateRaider = 650, pirateDestroyer = 1200, pirateCruiser = 2400,
             pirateBattleship = 5500, pirateDreadnought = 12000,
         },
@@ -1180,14 +1180,14 @@ Config.game = {
         salesTax       = 0.03,   -- of what a sale brings in
         orderLifetime  = 3600.0, -- game seconds an order stands for
         refreshInterval = 45.0,  -- game seconds between a station re-posting its orders
-        stationMargin  = 0.10,   -- how far a station's own orders sit either side of its valuation
-                                 -- (with the export budget, 0.12 left hauling under 1k an hour
-                                 -- and 0.08 let it pay 6.5k)
+        stationMargin  = 0.07,   -- how far a station's own orders sit either side of its valuation
+                                 -- (tightened so intra-system trading clears bid-ask + salesTax)
         orderShare     = 0.5,    -- the share of its shortfall or surplus it puts on the book at once
         depth          = 4,      -- ...in this many steps, each at its valuation after the ones before
         reserveShare   = 0.5,    -- the share of its target it keeps back rather than offering
-        scrapFactor    = 0.1,    -- what a station pays for something nobody bid for (a last
-                                 -- resort: at 0.25 dumping one ore paid ~10k an hour)
+        scrapFactor    = 0.04,   -- what a station pays for something nobody bid for (a last
+                                 -- resort: low enough that dumping never out-earns active markets)
+        scrapMaxPrice  = 12,     -- cap on per-unit scrap buyout for high-value anomalies/goods
         remoteJumps    = 3,      -- jumps away whose books can still be read (a module may raise it)
     },
 
@@ -1248,7 +1248,7 @@ Config.game = {
     -- outputs back in it; the station takes a cut of each finished run.
     factory = {
         rentableLines     = 3,     -- lines a station will rent out
-        rentShare         = 0.12,  -- the station's cut of what a run is worth
+        rentShare         = 0.05,  -- the station's cut of what a run's non-waste outputs are worth
         rentMinFee        = 5,     -- ...but never less than this
         -- A permanent schematic (Managers/PlayerBlueprints.lua licenseCost)
         -- costs what this many runs of it earn at equilibrium prices, scaled

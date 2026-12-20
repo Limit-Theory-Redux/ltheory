@@ -75,7 +75,8 @@ end
 
 function FluxHarvester.report(actor, ctx, out)
     if actor.trips == 0 then
-        out("Flux Harvester: no radiation anomalies at --level %d (0 credits/hour)", ctx.args.level)
+        out("Flux Harvester: no radiation anomalies at --level %d (0 credits/hour)",
+            ctx.args.level or Config.game.hostility.homeLevel or 1)
     else
         out("Flux Harvester: %d loads of %s (%d units collected), %d units sold as scrap,",
             actor.trips, actor.itemLabel, actor.harvested, actor.scrapped)

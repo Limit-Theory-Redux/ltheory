@@ -170,8 +170,8 @@ time           = [720, 1500]
 rebuildPremium = [1.1, 1.25]
 
 [contracts.mining]
-units        = [20, 120]
-localPremium = [1.0, 1.1]
+units        = [20, 50]
+localPremium = [0.85, 0.95]
 rarePremium  = [1.4, 1.8]
 time         = [900, 1800]
 
