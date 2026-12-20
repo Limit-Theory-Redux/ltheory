@@ -78,7 +78,8 @@ function ProjectMethods.ownerIdOf(ship)
 end
 
 ---Whether a ship may take a project's contracts (`ProjectDefs.Takers`): its owner's own ships, the
----owner's faction, or anyone not hostile to the owner.
+---owner's faction, or anyone not hostile to the owner. The player's ships also need the standing the
+---contract calls for (`Reputation:mayServe`), wherever it is checked: the list, the plan and the pay.
 ---@param data ProjectComponent
 ---@param ship Entity
 ---@return boolean
@@ -89,10 +90,15 @@ function ProjectMethods.mayTake(data, ship)
     local owner = Registry:alive(data.ownerId)
     local ownerFaction = owner and FactionManager:factionOf(owner)
     local shipFaction = FactionManager:factionOf(ship)
+    local allowed
     if takers == ProjectDefs.Takers.Allied then
-        return ownerFaction ~= nil and shipFaction ~= nil and ownerFaction.id == shipFaction.id
+        allowed = ownerFaction ~= nil and shipFaction ~= nil and ownerFaction.id == shipFaction.id
+    else
+        allowed = not FactionManager:isHostile(ownerFaction, shipFaction)
     end
-    return not FactionManager:isHostile(ownerFaction, shipFaction)
+    if not allowed then return false end
+    local Reputation = require("Modules.Factions.Managers.Reputation")
+    return not Reputation:isPlayers(ship) or Reputation:mayServe(data)
 end
 
 ---@param data ProjectComponent

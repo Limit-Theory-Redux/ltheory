@@ -37,19 +37,20 @@ JobPlanner.Layout = {
     Bid = { Station = 0, Item = 1, Price = 2, Demand = 3, Stride = 4 },
     -- A Supply project's haul contract on a route adds its fee a unit for the captains it lets take it
     -- (`Takers`: 0 anyone not hostile to its owner's faction, 1 the owner's faction, 2 the owner's own
-    -- ships); `Project` is the contract's project (0: none).
+    -- ships); `Project` is the contract's project (0: none). `Barred` 1: the player's ships may not take
+    -- it, short of the standing it calls for (`Reputation:mayServe`).
     Trade = { Source = 0, Destination = 1, Item = 2, Buy = 3, Sell = 4, Supply = 5, Demand = 6, ContractFee = 7,
-        Takers = 8, ContractOwner = 9, ContractFaction = 10, Project = 11, Stride = 12 },
+        Takers = 8, ContractOwner = 9, ContractFaction = 10, Project = 11, Barred = 12, Stride = 13 },
     -- A Mine method's contract on a mining run pays its fee a unit, as a Trade's does.
     Mining = { Rock = 0, Station = 1, Item = 2, Sell = 3, Left = 4, Demand = 5, UseRate = 6, ContractFee = 7, Takers = 8,
         ContractOwner = 9, ContractFaction = 10, Project = 11, Stride = 12 },
-    -- A security contract's `Takers` (as a Trade's), its project's owner and the owner's faction, and
-    -- its project.
+    -- A security contract's `Takers` (as a Trade's), its project's owner and the owner's faction, its
+    -- project, and `Barred` (as a Trade's).
     Patrol = { Station = 0, Payout = 1, Duration = 2, Slots = 3, Takers = 4, Owner = 5, Faction = 6, Project = 7,
-        Stride = 8 },
+        Barred = 8, Stride = 9 },
     -- Security at a danger hotspot (a place among the rocks), for the ships of the faction that pays.
     Sweep = { Spot = 0, Faction = 1, Payout = 2, Duration = 3, Slots = 4, Defense = 5, Takers = 6, Owner = 7,
-        Project = 8, Stride = 9 },
+        Project = 8, Barred = 9, Stride = 10 },
     -- Scrap in a wreck (a place among the rocks) and a station that bids for it.
     Salvage = { Wreck = 0, Station = 1, Item = 2, Sell = 3, Left = 4, Demand = 5, Stride = 6 },
     -- What an agent carries, and the rocks it has given up on until a time: by the agent's index (1-based).
@@ -190,12 +191,14 @@ function JobPlanner.planAll(s, checkpoint)
     ---Whether an agent may take a route's haul contract (`Trade.Takers`).
     local function mayTake(a, offer)
         if (offer.ContractFee or 0) <= 0 then return false end
+        if offer.Barred == 1 and has(a.Flags, Flag.Player) then return false end
         if offer.Takers == 2 then return a.Owner == offer.ContractOwner end
         if offer.Takers == 1 then return a.Faction ~= 0 and a.Faction == offer.ContractFaction end
         return not isHostile(a.Faction, offer.ContractFaction)
     end
     ---Whether an agent may take a security contract (`Patrol`/`Sweep` `Takers`, `Owner`, `Faction`).
     local function mayTakeSecurity(a, offer)
+        if offer.Barred == 1 and has(a.Flags, Flag.Player) then return false end
         if offer.Takers == 2 then return a.Owner == offer.Owner end
         if offer.Takers == 1 then return a.Faction ~= 0 and a.Faction == offer.Faction end
         return not isHostile(a.Faction, offer.Faction)

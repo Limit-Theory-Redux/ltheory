@@ -190,6 +190,13 @@ function JobSnapshot.build(ships, board, claims, params)
     s.refines = refines
     FrameScheduler:checkpoint()
 
+    -- A contract the player's ships may not take, short of the standing it calls for: marked only when
+    -- a thinking ship is theirs.
+    local Reputation = require("Modules.Factions.Managers.Reputation")
+    local function barred(contract)
+        return (playerFleet and contract and not Reputation:mayServe(contract.data)) and 1 or 0
+    end
+
     local trades = {}
     for _, offer in ipairs(board:getTrades()) do
         if Registry:hasEntity(offer.source) and Registry:hasEntity(offer.destination) then
@@ -201,7 +208,7 @@ function JobSnapshot.build(ships, board, claims, params)
                 ContractFee = contract and contract.fee or 0,
                 Takers = contract and ProjectMethods.TakerCodes[takersOf(contract)] or 0,
                 ContractOwner = contract and contract.data.ownerId or 0, ContractFaction = ownerFaction,
-                Project = contract and contract.project.id or 0 })
+                Project = contract and contract.project.id or 0, Barred = barred(contract) })
         end
     end
     s.trades = trades
@@ -250,7 +257,8 @@ function JobSnapshot.build(ships, board, claims, params)
             local data = offer.contract.data
             push(patrols, L.Patrol, { Station = offer.station.id, Payout = offer.payout, Duration = offer.duration,
                 Slots = offer.slots, Takers = ProjectMethods.TakerCodes[takersOf(offer.contract)] or 0, Owner = data.ownerId,
-                Faction = contractFaction(data.ownerId), Project = offer.contract.project.id })
+                Faction = contractFaction(data.ownerId), Project = offer.contract.project.id,
+                Barred = barred(offer.contract) })
         end
     end
     s.patrols = patrols
@@ -270,7 +278,7 @@ function JobSnapshot.build(ships, board, claims, params)
             push(sweeps, L.Sweep, { Spot = ward.id, Faction = offer.faction and offer.faction.id or 0,
                 Payout = offer.payout, Duration = offer.duration, Slots = offer.slots, Defense = 2,
                 Takers = ProjectMethods.TakerCodes[takersOf(offer.contract)] or 0, Owner = data.ownerId,
-                Project = offer.contract.project.id })
+                Project = offer.contract.project.id, Barred = barred(offer.contract) })
         end
     end
     for _, offer in ipairs(board.getSweeps and board:getSweeps() or {}) do
@@ -283,7 +291,7 @@ function JobSnapshot.build(ships, board, claims, params)
             push(sweeps, L.Sweep, { Spot = spot.id, Faction = offer.faction.id, Payout = offer.payout,
                 Duration = offer.duration, Slots = offer.slots, Defense = offer.defense and 1 or 0,
                 Takers = ProjectMethods.TakerCodes[takersOf(offer.contract)] or 0, Owner = data.ownerId,
-                Project = offer.contract.project.id })
+                Project = offer.contract.project.id, Barred = barred(offer.contract) })
         end
     end
     s.sweeps = sweeps
