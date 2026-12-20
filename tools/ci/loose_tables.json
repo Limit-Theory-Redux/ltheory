@@ -69,11 +69,6 @@
     "script/Shared/Types/BeamDefinition.lua": 3,
     "script/Shared/Types/FittingDefinition.lua": 3,
     "script/Shared/Types/LaserProfileDefinition.lua": 1,
-    "script/Shared/Types/ProjectileDefinition.lua": 1,
-    "script/UI/InteractMarkers.lua": 3,
-    "script/UI/MapLabels.lua": 1,
-    "script/UI/PoiIcons.lua": 1,
-    "script/UI/TargetBrackets.lua": 2,
-    "script/UI/WorldMarker.lua": 4
+    "script/Shared/Types/ProjectileDefinition.lua": 1
   }
 }
