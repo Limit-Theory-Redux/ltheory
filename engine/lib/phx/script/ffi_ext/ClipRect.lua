@@ -3,6 +3,8 @@ local libphx = require('libphx').lib
 -- ClipRect's C functions all take the current Renderer as their first
 -- argument now (see doc/engine/render-thread.md); inject the global
 -- `Renderer` set by SetEngine so call sites don't change.
+---@param t ClipRect
+---@param _mt FfiMetatable<ClipRect>
 function onDef_ClipRect(t, _mt)
     t.Push = function(x, y, sx, sy)
         libphx.ClipRect_Push(Renderer, x, y, sx, sy)

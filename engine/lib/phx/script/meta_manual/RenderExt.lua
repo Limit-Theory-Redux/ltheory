@@ -111,7 +111,7 @@
 ---@field public getSize fun(self: Font, text: string): Vec4i
 ---@field public getSize2 fun(self: Font, text: string): Vec2i
 ---@field public draw fun(self: Font, text: string, x: number, y: number, color: Color)
----@field public drawOutlined fun(self: Font, text: string, x: number, y: number, color: Color, outlineColor: Color)
+---@field public drawOutlined fun(self: Font, text: string, x: number, y: number, color: Color, outlineColor: Color, halo?: Color)
 
 --------------------------------------------------------------------------------
 -- Imm (ffi_ext/Imm.lua)
@@ -310,3 +310,9 @@
 
 ---@class Renderer
 ---@field public updateCameraUbo fun(self: Renderer, mView: Matrix, mProj: Matrix, ex: number, ey: number, ez: number, sx: number, sy: number, sz: number)
+
+---@class BSP
+---@field public drawNode fun(self: BSP, nodeRef: BSPNodeRef, color: Color)
+---@field public drawNodeSplit fun(self: BSP, nodeRef: BSPNodeRef)
+---@field public drawLineSegment fun(self: BSP, lineSegment: LineSegment, eye: Position)
+---@field public drawSphere fun(self: BSP, sphere: Sphere)

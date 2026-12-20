@@ -10,6 +10,8 @@ ffi.cdef [[
 -- A `RenderPass` records pass commands on the current Renderer (see
 -- doc/engine/render-api-v2.md); inject the global `Renderer` set by
 -- SetEngine so call sites don't pass it.
+---@param _t RenderPass
+---@param mt FfiMetatable<RenderPass>
 function onDef_RenderPass_t(_t, mt)
     local index = mt.__index
 

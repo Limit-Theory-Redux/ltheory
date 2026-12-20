@@ -1,12 +1,14 @@
 local libphx = require('libphx').lib
 
+---@param _t Matrix
+---@param mt FfiMetatable<Matrix>
 function onDef_Matrix_t(_t, mt)
     function mt.__add(a, b)
-        return Core.ManagedObject(libphx.Matrix_Sum(a, b), libphx.Matrix_Free)
+        return Core.ManagedObject(libphx.Matrix_Sum(a, b), libphx.Matrix_Free) --[[@as Matrix]]
     end
 
     function mt.__mul(a, b)
-        return Core.ManagedObject(libphx.Matrix_Product(a, b), libphx.Matrix_Free)
+        return Core.ManagedObject(libphx.Matrix_Product(a, b), libphx.Matrix_Free) --[[@as Matrix]]
     end
 
     function mt.__index.mulBox(m, box)

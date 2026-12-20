@@ -1,6 +1,8 @@
 -- TODO : Ensure mt exists in genffi
 local libphx = require('libphx').lib
 
+---@param t File
+---@param _mt FfiMetatable<File>
 function onDef_File(t, _mt)
     t.Read = function(path)
         local s = libphx.File_ReadCstr(path)

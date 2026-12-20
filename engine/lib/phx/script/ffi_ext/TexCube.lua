@@ -8,12 +8,20 @@ local libphx = require('libphx').lib
 -- The optional `desc` of `Create`: `{ mips = true | <levels>, usage = <TexUsage bits> }`.
 -- `mips = true` allocates the full mip chain; no `mips` is a single level, no
 -- `usage` is the default for the texture kind.
+---@param desc TexDesc
+---@return integer
 local function mipsOf(desc)
     if desc.mips == true then return 0 end
-    return desc.mips or 1
+    return desc.mips --[[@as integer|false|nil]] or 1
 end
 
+---@param t TexCube
+---@param _mt FfiMetatable<TexCube>
 function onDef_TexCube(t, _mt)
+    ---@param size integer
+    ---@param format TexFormat
+    ---@param desc? TexDesc
+    ---@return TexCube
     t.Create = function(size, format, desc)
         local _instance
         if desc then
@@ -21,20 +29,25 @@ function onDef_TexCube(t, _mt)
         else
             _instance = libphx.TexCube_Create(Renderer, size, format)
         end
-        return Core.ManagedObject(_instance, libphx.TexCube_Free)
+        return Core.ManagedObject(_instance, libphx.TexCube_Free) --[[@as TexCube]]
     end
 
     t.Load = function(path)
         local _instance = libphx.TexCube_Load(Renderer, path)
-        return Core.ManagedObject(_instance, libphx.TexCube_Free)
+        return Core.ManagedObject(_instance, libphx.TexCube_Free) --[[@as TexCube]]
     end
 end
 
+---@param _t TexCube
+---@param mt FfiMetatable<TexCube>
 function onDef_TexCube_t(_t, mt)
     -- `tex:view()` is the whole texture (level 0 as an attachment);
     -- `tex:view{ baseMip = 1, mipCount = 3 }` restricts the levels sampled
     -- (`mipCount` 0 = all remaining).
     local view = mt.__index.view
+    ---@param self TexCube
+    ---@param opts? TexViewOpts
+    ---@return TexView
     mt.__index.view = function(self, opts)
         local v = view(self)
         if opts then
@@ -57,7 +70,7 @@ function onDef_TexCube_t(_t, mt)
 
     mt.__index.getDataBytes = function(self, face, level, tf, df)
         local _instance = libphx.TexCube_GetDataBytes(self, Renderer, face, level, tf, df)
-        return Core.ManagedObject(_instance, libphx.Bytes_Free)
+        return Core.ManagedObject(_instance, libphx.Bytes_Free) --[[@as Bytes]]
     end
 
     mt.__index.genMipmap = function(self)
@@ -70,6 +83,6 @@ function onDef_TexCube_t(_t, mt)
 
     mt.__index.genIRMap = function(self, sampleCount)
         local _instance = libphx.TexCube_GenIRMap(self, Renderer, sampleCount)
-        return Core.ManagedObject(_instance, libphx.TexCube_Free)
+        return Core.ManagedObject(_instance, libphx.TexCube_Free) --[[@as TexCube]]
     end
 end

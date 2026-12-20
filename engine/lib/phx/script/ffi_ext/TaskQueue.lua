@@ -45,6 +45,8 @@ local function workerIdFor(workerName)
     return id
 end
 
+---@param _t TaskQueue
+---@param mt FfiMetatable<TaskQueue>
 function onDef_TaskQueue_t(_t, mt)
     ---@param workerName string
     ---@param scriptPath string

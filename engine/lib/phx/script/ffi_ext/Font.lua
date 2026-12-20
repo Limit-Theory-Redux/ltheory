@@ -2,13 +2,17 @@ local libphx = require('libphx').lib
 
 -- Font::load now creates its own text shader eagerly, so it needs the
 -- current Renderer too (see doc/engine/render-thread.md).
+---@param t Font
+---@param _mt FfiMetatable<Font>
 function onDef_Font(t, _mt)
     t.Load = function(name, size)
         local _instance = libphx.Font_Load(Renderer, name, size)
-        return Core.ManagedObject(_instance, libphx.Font_Free)
+        return Core.ManagedObject(_instance, libphx.Font_Free) --[[@as Font]]
     end
 end
 
+---@param _t Font
+---@param mt FfiMetatable<Font>
 function onDef_Font_t(_t, mt)
     mt.__index.getSize = function(self, text)
         local v = Vec4i()

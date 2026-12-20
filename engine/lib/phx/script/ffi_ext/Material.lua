@@ -11,13 +11,17 @@ ffi.cdef [[
 -- `Material` class (`Shared/Rendering/Material.lua`) wraps it with the typed
 -- parameter struct. Inject the global `Renderer` set by SetEngine so call
 -- sites don't pass it.
+---@param t Material
+---@param _mt FfiMetatable<Material>
 function onDef_Material(t, _mt)
     t.Create = function(shader, blend, cull, depthTest, depthWrite)
         local _instance = libphx.Material_Create(Renderer, shader, blend, cull, depthTest, depthWrite)
-        return Core.ManagedObject(_instance, libphx.Material_Free)
+        return Core.ManagedObject(_instance, libphx.Material_Free) --[[@as Material]]
     end
 end
 
+---@param _t Material
+---@param mt FfiMetatable<Material>
 function onDef_Material_t(_t, mt)
     local index = mt.__index
 

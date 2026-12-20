@@ -1,5 +1,7 @@
 local libphx = require('libphx').lib
 
+---@param t fun(x?: number, y?: number, z?: number, w?: number): Quat
+---@param mt FfiMetatable<Quat>
 function onDef_Quat_t(t, mt)
     -- The product is a plain Quat value, written by Rust into one Lua allocates: no finalizer, and LuaJIT compiles
     -- the call (it doesn't compile C functions returning a struct by value).
