@@ -39,8 +39,8 @@ git config core.hooksPath .githooks
 ### Rust Engine (`.github/workflows/ci.yaml`, `.githooks/pre-push`)
 ```bash
 cargo +nightly fmt --check
-cargo clippy --workspace --all-targets -- -D warnings
-cargo test --profile ci-test
+cargo clippy --profile ci-test --workspace --all-targets -- -D warnings
+cargo test --profile ci-test --no-fail-fast
 ```
 
 ### Lua Static Analysis, Config, Save Schema, and Workflow Checks (`.github/workflows/lua-check.yaml`, `.githooks/pre-push`)
