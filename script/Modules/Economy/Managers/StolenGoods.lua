@@ -49,11 +49,19 @@ function StolenGoods.mark(stock, itemId, units, now)
 end
 
 --- How many units of an item in `stock` are hot now.
+---@param stock StockComponent|nil
+---@param itemId integer
+---@param now number
+---@return integer
 function StolenGoods.hot(stock, itemId, now)
     return stock and stock:hotCount(itemId, now) or 0
 end
 
 --- When the last hot units of an item in `stock` cool (nil: none hot).
+---@param stock StockComponent|nil
+---@param itemId integer
+---@param now number
+---@return number|nil
 function StolenGoods.coolsAt(stock, itemId, now)
     return stock and stock:hotUntil(itemId, now) or nil
 end
@@ -75,7 +83,7 @@ end
 ---@param hold StockComponent
 ---@param now number
 ---@param hidden number|nil tonnes a scan cannot see
----@return table[] found, table[] concealed
+---@return { itemId: integer, units: integer, contraband: boolean }[] found, { id: integer, units: integer }[] concealed
 function StolenGoods.scan(hold, now, hidden)
     local illegal = {}
     for _, entry in ipairs(hold:list()) do

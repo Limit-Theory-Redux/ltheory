@@ -4,6 +4,24 @@ local ffi = require('ffi')
 -- has loaded the Legacy namespace, and the menu loads this file for every app.
 local Primitive = require('Shared.Gen.Primitive')
 
+---@class PulseRenderState
+---@field mode BlendMode
+---@field eye Position
+---@field headSize? number
+---@field tailWidth? number
+---@field tailLength? number
+---@class Pulse
+---@field source integer
+---@field type integer
+---@field pos Position
+---@field vel Vec3f
+---@field dir Vec3f
+---@field lifeMax number
+---@field life number
+---@field dist number
+---@field matrix Matrix
+---@field refreshMatrix fun(self: Pulse, eye: Position)
+
 local Pulse = CType.Struct('Pulse')
 Pulse:add(CType.Int32, 'source')
 Pulse:add(CType.Int32, 'type')
@@ -47,18 +65,25 @@ end)
 
 Pulse:define()
 
+---@param eye Position
 function Pulse:refreshMatrix(eye)
     self.matrix = Matrix.LookUp(self.pos:relativeTo(eye), self.dir:inverse(), Math.OrthoVector(self.dir))
 end
 
+---@param proj WeaponProjectile
+---@return boolean
 local function isPulse(proj)
     return proj.shaderKey ~= 'missile' and proj.shaderKey ~= 'laserbolt'
 end
 
+---@param proj WeaponProjectile
+---@return boolean
 local function isMissile(proj)
     return proj.shaderKey == 'missile'
 end
 
+---@param proj WeaponProjectile
+---@return boolean
 local function isLaserBolt(proj)
     return proj.shaderKey == 'laserbolt'
 end
@@ -66,6 +91,12 @@ end
 --- Draw `mesh` once per projectile `want` selects, in the additive pass: the
 --- pipeline carries the shader and the additive scene state, the draw block
 --- the transform (`drawUser[0]` color and alpha, `drawUser[1]` sprite size).
+---@param pass RenderPass
+---@param shader Shader
+---@param mesh Mesh
+---@param projectiles WeaponProjectile[]
+---@param want fun(proj: WeaponProjectile): boolean
+---@param fillSize fun(user: number[], proj: WeaponProjectile, pulse: Pulse)
 local function drawSprites(pass, shader, mesh, projectiles, want, fillSize)
     pass:setPipeline(Pipelines.get(shader, Pipelines.Additive))
     for i = 1, #projectiles do
@@ -83,6 +114,8 @@ local function drawSprites(pass, shader, mesh, projectiles, want, fillSize)
     end
 end
 
+---@param projectiles WeaponProjectile[]
+---@param state PulseRenderState
 function Pulse.Render(projectiles, state)
     if state.mode == BlendMode.Additive then
         do -- Recalculate matrices.
@@ -95,9 +128,14 @@ function Pulse.Render(projectiles, state)
 
         local pass = Renderer:currentPass()
 
+        ---@param user number[]
+        ---@param proj WeaponProjectile
         local function headSize(user, proj)
             user[4] = proj.pulseHeadSize or state.headSize or 16
         end
+        ---@param user number[]
+        ---@param proj WeaponProjectile
+        ---@param pulse Pulse
         local function tailSize(user, proj, pulse)
             user[4] = proj.pulseTailWidth or state.tailWidth or 16
             user[5] = min(proj.pulseTailLength or state.tailLength or Config.gen.compTurretPulseStats.size,

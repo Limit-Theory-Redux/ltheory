@@ -1,5 +1,7 @@
 local memory
 
+---@param t Profiler
+---@param _mt FfiMetatable<Profiler>
 function onDef_Profiler(t, _mt)
     -- Every scope is timed always (Shared.Tools.LuaTimers, a cheap summary)
     -- and traced by the engine profiler while that is on (F10). A scope

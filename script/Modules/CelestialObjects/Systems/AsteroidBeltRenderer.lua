@@ -99,9 +99,21 @@ local function rockScale(rng, minScale, maxScale)
     return minScale + (maxScale - minScale) * u * u * u * 0.6
 end
 
+---@class BeltAsteroidRecord
+---@field px? number
+---@field py? number
+---@field pz? number
+---@field rotSeed? integer
+---@field scale number
+---@field field integer|nil
+---@field mineStage integer|nil
+---@field mineTargetScale number|nil
+---@field mineScale number|nil
+---@field depleted boolean|nil
+
 --- Generate asteroid transforms for a belt
----@param params table { orbitRadius, width, count, inclination, seed, minScale, maxScale, fields: AsteroidFieldSpec|nil }
----@return table asteroids Array of { px, py, pz, rotSeed, scale, field? }
+---@param params { orbitRadius: number, width?: number, count?: integer, inclination?: number, seed?: GameSeed, minScale?: number, maxScale?: number, fields?: AsteroidFieldSpec|nil }
+---@return BeltAsteroidRecord[] asteroids Array of { px, py, pz, rotSeed, scale, field? }
 ---@return AsteroidField[] fields the dense clusters (empty without `params.fields`)
 function AsteroidBeltRenderer.generateBeltAsteroids(params)
     local rng = RNG.Create(params.seed or 12345)
@@ -124,7 +136,7 @@ function AsteroidBeltRenderer.generateBeltAsteroids(params)
         perField = math.min(spec.rocksPerField,
             math.floor(count * (spec.maxShare or 0.6) / spec.count))
     end
-    if perField > 0 then
+    if spec and perField > 0 then
         -- Their own stream: the scattered rocks keep the seeds they had
         -- (mined-rock state is keyed by rotSeed)
         local fRng = RNG.Create((params.seed or 12345) + 0x5F1E1D)
@@ -197,12 +209,12 @@ local AsteroidVisuals = require("Shared.Helpers.AsteroidVisuals")
 
 --- Build one instanced draw bucket (static texture + Rust InstanceField +
 --- cached LOD meshes) for a subset of a belt's asteroids sharing one LodMesh.
----@param subset table[] array of asteroid records
+---@param subset BeltAsteroidRecord[] array of asteroid records
 ---@param beltEntity Entity|nil belt/ring entity for ore-matched mineral tints
 ---@param bucketLodMesh LodMesh
 ---@param inst_shader Shader
----@param libphx table
----@return table bucket
+---@param libphx table<string, unknown>
+---@return table<string, unknown> bucket
 local function buildBucket(subset, beltEntity, bucketLodMesh, inst_shader, libphx)
     local nAst = #subset
     local staticTexData = ffi.new('float[?]', math.max(1, nAst) * 16)
@@ -355,7 +367,7 @@ end
 --- Partition asteroids across mesh variants and angular chunks at generation
 --- time; per frame cull chunks by centroid, collect survivors into LOD-keyed
 --- index groups, flush one instanced draw per (mesh variant, LOD) group.
----@param asteroidData table
+---@param asteroidData BeltAsteroidRecord[]
 ---@param lodMesh LodMesh
 ---@param beltEntity Entity|nil optional belt/ring entity for ore colors & multi-mesh diversity
 ---@return function renderFn

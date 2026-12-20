@@ -33,7 +33,7 @@ local mt = T:getMetatable()
 local elemSize = ffi.sizeof('void*')
 local nodeSize = ffi.sizeof('MultiArray_Node')
 
----@param arr table
+---@param arr { data: ffi.cdata*, size: integer }
 ---@param elem unknown
 local function arrayAdd(arr, elem)
     libphx.CArray_Grow(ffi.cast('CArray*', arr), elemSize)
@@ -41,7 +41,7 @@ local function arrayAdd(arr, elem)
     pData[arr.size - 1] = elem
 end
 
----@param elem table
+---@param elem CFFIObject
 function mt.__index:add(elem)
     local tid = elem:getType().id
     for i = 0, self.size - 1 do

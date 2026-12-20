@@ -43,9 +43,26 @@ local ShipArmamentManager = Class("ShipArmamentManager", function(self)
     self.turretGenerator = TurretLoadoutGenerator
 end)
 
----@param shipHandle table
----@param args table {seed, specifications?, options?}
----@return table mounts, table discovery
+---@class ArmamentHandle
+---@field mounts DiscoveredHullMount[]
+---@field mountIds string[]
+---@field loadout ResolvedLoadoutEntry[]
+---@field loadoutByMount table<string, ResolvedLoadoutEntry>
+---@field rawLoadoutByMount table<string, unknown>
+---@field turrets WeaponMount[]
+---@field turretsById table<string, WeaponMount>
+---@field control WeaponControlComponent
+---@field capacitor WeaponCapacitorComponent|nil
+---@field weaponTrackingComponent WeaponTrackingComponent|nil
+---@field targeting TargetingComponent|nil
+---@field defaultWeapon WeaponDefinition
+---@field defaultIdentity WeaponIdentity|nil
+---@field beamMountCount integer
+---@field projectileMountCount integer
+
+---@param shipHandle ConstructHandle
+---@param args { seed: GameSeed, specifications?: HullMountSpec[], options?: HullMountDiscoveryOptions }
+---@return DiscoveredHullMount[] mounts, { fallbackUsed: boolean } discovery
 function ShipArmamentManager:discoverMounts(shipHandle, args)
     assert(type(shipHandle) == "table" and shipHandle.generatedMesh,
         "armament discovery requires a generated ship handle")
@@ -63,9 +80,9 @@ function ShipArmamentManager:discoverMounts(shipHandle, args)
     return mounts, { fallbackUsed = false }
 end
 
----@param mounts table[]
----@param args table {explicitLoadout?, policy?, resolver?}
----@return table LoadoutPlan
+---@param mounts DiscoveredHullMount[]
+---@param args { explicitLoadout?: LoadoutEntry[], explicitByMount?: LoadoutEntry[], policy?: LoadoutPolicy, resolver?: fun(entry: LoadoutEntry): (WeaponDefinition, WeaponIdentity), requireAll?: boolean }
+---@return LoadoutPlan
 function ShipArmamentManager:planLoadout(mounts, args)
     assert(type(args) == "table", "armament loadout planning requires options")
     local resolver = args.resolver or function(entry)
@@ -83,6 +100,8 @@ function ShipArmamentManager:planLoadout(mounts, args)
     return result
 end
 
+---@param resolved LoadoutEntry
+---@return { weaponId: integer|nil, weaponRef: ProceduralContentRef|nil }
 local function identityForResolved(resolved)
     return {
         weaponId = resolved.weaponId,
@@ -90,11 +109,11 @@ local function identityForResolved(resolved)
     }
 end
 
----@param shipHandle table
----@param mounts table[]
----@param plan table
----@param args table
----@return table ArmamentHandle
+---@param shipHandle ConstructHandle
+---@param mounts DiscoveredHullMount[]
+---@param plan LoadoutPlan
+---@param args { mountPlacement?: { clearanceMultiplier?: number, minimumClearanceFraction?: number }, trackingModule?: { ref: ProceduralContentRef, stats?: table<string, number> }, trackingComponent?: table<string, unknown>|false, control?: table<string, unknown>, capacitors?: table<string, unknown>|false, targeting?: table<string, unknown>|false, defaultWeapon?: WeaponDefinition }|nil
+---@return ArmamentHandle
 function ShipArmamentManager:installLoadout(shipHandle, mounts, plan, args)
     assert(type(shipHandle) == "table" and shipHandle.root,
         "armament installation requires a ship handle")
@@ -180,6 +199,7 @@ function ShipArmamentManager:installLoadout(shipHandle, mounts, plan, args)
     assert(#sequence > 0, "weapon control requires at least one installed mount")
     local control = shipHandle.root:add(ConstructComponents.WeaponControl(
         controlMode, sequence))
+    assert(control, "failed to add WeaponControl component")
     if controlArgs.active ~= nil then
         control:setActive(controlArgs.active == true)
     end
@@ -198,6 +218,7 @@ function ShipArmamentManager:installLoadout(shipHandle, mounts, plan, args)
         local targetingArgs = args.targeting or {}
         targeting = shipHandle.root:add(ConstructComponents.Targeting(
             targetingArgs.range or defaultWeapon.range))
+        assert(targeting, "failed to add Targeting component")
         targeting:setAutoAcquireEnabled(targetingArgs.autoAcquireEnabled == nil
             and control:isActive()
             or targetingArgs.autoAcquireEnabled == true)
@@ -222,7 +243,7 @@ function ShipArmamentManager:installLoadout(shipHandle, mounts, plan, args)
         local record = {
             mountId = generatedTurret.mountId,
             entity = generatedTurret.entity,
-            component = turretComponent,
+            component = turretComponent --[[@as TurretComponent]],
             body = turretBody,
             minimumTurretScale = mount.minimumTurretScale,
             localPosition = generatedTurret.localPosition,
@@ -244,7 +265,8 @@ function ShipArmamentManager:installLoadout(shipHandle, mounts, plan, args)
         turretsById[record.mountId] = record
     end
 
-    return {
+    ---@type ArmamentHandle
+    local handle = {
         mounts = installedMounts,
         mountIds = mountIds,
         loadout = plan.loadout,
@@ -261,6 +283,7 @@ function ShipArmamentManager:installLoadout(shipHandle, mounts, plan, args)
         beamMountCount = beamMountCount,
         projectileMountCount = projectileMountCount,
     }
+    return handle
 end
 
 return ShipArmamentManager

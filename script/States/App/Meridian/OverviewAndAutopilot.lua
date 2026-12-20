@@ -456,7 +456,7 @@ end
 ------------------------------------------------------------------------------
 
 --- How far the player's ship is from a position (math.huge without a ship).
----@param p table { x, y, z }
+---@param p Position|NpcPoint
 ---@return number
 function Meridian:shipDistanceTo(p)
     local rbCmp = self.playerShip and self.playerShip:get(PhysicsComponents.RigidBody)
@@ -467,10 +467,16 @@ function Meridian:shipDistanceTo(p)
     return math.sqrt(dx * dx + dy * dy + dz * dz)
 end
 
+---@class OutpostKitSource
+---@field kind "hold"|"hangar"
+---@field stock StockComponent
+---@field key? string
+---@field label string
+
 --- Where a kind's kit is to be had in this system: the hold first, then
 --- the player's hangars at the stations here.
 ---@param kind string
----@return table|nil source { kind ("hold"|"hangar"), stock (StockComponent), key, label }
+---@return OutpostKitSource|nil source
 function Meridian:kitSource(kind)
     local def = PlayerStations.kitOf(kind)
     if not def then return nil end
@@ -490,7 +496,7 @@ end
 
 --- The outpost kinds the player could deploy here and now, in
 --- Config.game.outposts.order: { kind, name, source }.
----@return table[]
+---@return { kind: string, name: string, source: OutpostKitSource }[]
 function Meridian:deployableKinds()
     local list = {}
     if not self:isTravelGame() then return list end
@@ -543,7 +549,7 @@ end
 
 --- The ship is at the slot: spend the kit, record the outpost and build it.
 ---@param kind string
----@param anchor table
+---@param anchor { id: string, position: NpcPoint, free?: boolean }
 ---@return Entity|nil station
 function Meridian:finishDeploy(kind, anchor)
     local source = self:kitSource(kind)
@@ -561,7 +567,7 @@ function Meridian:finishDeploy(kind, anchor)
     end
     if source.stock:remove(def.id, 1) < 1 then return end
     local system = self.galaxy and self.galaxy.systems[self.currentSystemId]
-    local record = PlayerStations:deploy(kind, self.currentSystemId or 1, anchor, system and system.name)
+    local record = PlayerStations:deploy(kind, self.currentSystemId or 1, anchor --[[@as OutpostAnchor]], system and system.name)
     if not record then
         source.stock:add(def.id, 1)
         return

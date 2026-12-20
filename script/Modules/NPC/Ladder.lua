@@ -11,15 +11,25 @@
 
 ---@alias LadderSave { points: number }
 
+---@class LadderConfig
+---@field names string[]
+---@field perPoint? number
+---@field bountyPerPoint? number
+---@field maxBounty? number
+---@field huntLevel? integer
+---@field discount? number[]
+---@field bonus? number[]
+---@field [string] unknown
+
 ---@class Ladder
 ---@field points number
 ---@field key string its name (its block of Config.game)
----@field config fun(): table its block of Config.game
+---@field config fun(): LadderConfig its block of Config.game
 ---@field onRank fun(rank: LadderRank)|nil told when a rank is reached
 local Ladder = {}
 Ladder.__index = Ladder
 
----@return table
+---@return LadderConfig
 function Ladder:cfg()
     return self.config()
 end

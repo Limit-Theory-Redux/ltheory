@@ -39,9 +39,27 @@ local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
 ---@field travelSpeed number top speed in travel mode in the current zone
 ---@field travel boolean the travel drive is active (or slowing down from it)
 
+---@class SpeedTapeTagStyle
+---@field stopped Color
+---@field slow Color
+---@field atMax Color
+---@field boost Color
+---@field travel Color
+---@field glow { atMax: number, boost: number, travel: number }
+
+---@class SpeedTapeStyle
+---@field normal Color
+---@field boost Color
+---@field travel Color
+---@field major Color
+---@field minor Color
+---@field tag SpeedTapeTagStyle
+---@field looks table<string, table<string, number>>
+---@field [string] unknown
+
 ---@class UIComponentSpeedTape: UIComponent
 ---@field state UIComponentState
----@field style table|nil this tape's own colours and looks, on top of `UIComponent.SpeedTape.style`
+---@field style table<string, unknown>|nil this tape's own colours and looks, on top of `UIComponent.SpeedTape.style`
 ---@field update fun(self: UIComponentSpeedTape, input: SpeedTapeInput, dt: number|nil) takes this frame's values; dt nil = no blending
 ---@field render fun(self: UIComponentSpeedTape) renders the tape
 
@@ -49,7 +67,7 @@ local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
 ---@field visible? boolean|(fun(): boolean)
 ---@field centre? (fun(): number, number) the reticle's screen position; default the window's centre
 ---@field scale? number|(fun(): number) sizes relative to 1080p; default window height / 1080
----@field style? table this tape's own colours and looks: only the values that differ from `UIComponent.SpeedTape.style`
+---@field style? table<string, unknown> this tape's own colours and looks: only the values that differ from `UIComponent.SpeedTape.style`
 
 -- Geometry, in pixels at 1080p.
 local RADIUS = 408           -- the arc around the reticle (0.38 x the screen height)
@@ -129,9 +147,10 @@ local SCALED_LOOK_PARAMS = { coreWidth = true, glowWidth = true, haloWidth = tru
 
 --- `base` with `own`'s values on top, section by section (a Color is a value,
 --- a plain table a section).
----@param base table
----@param own table|nil
----@return table
+---@generic T
+---@param base T
+---@param own table<string, unknown>|SpeedTapeStyle|nil
+---@return T
 local function merged(base, own)
     if own == nil or not isPlainTable(own) then return base end
     local result = {}
@@ -198,7 +217,7 @@ local function fadeAt(distance, visible, gone)
 end
 
 ---@param input SpeedTapeInput
----@param tag table the style's `tag` section
+---@param tag SpeedTapeTagStyle the style's `tag` section
 ---@return number[] colour, number glow
 local function stateOf(input, tag)
     if input.travel then return rgb(tag.travel), tag.glow.travel end
@@ -231,7 +250,7 @@ local function new(_, args)
     local function currentStyle()
         local shared = UIComponent.SpeedTape.style
         if shared ~= STYLE then
-            shared = merged(STYLE, shared)
+            return merged(merged(STYLE, shared), tape.style)
         end
         return merged(shared, tape.style)
     end
@@ -456,7 +475,7 @@ end
 
 ---@class UIComponentSpeedTapeFactory
 ---@overload fun(args: UIComponentSpeedTapeConstructor): UIComponentSpeedTape
----@field style table the shared colours and looks; a tape's own `style` goes on top
+---@field style SpeedTapeStyle the shared colours and looks; a tape's own `style` goes on top
 local Factory = setmetatable({ style = STYLE }, { __call = new })
 UIComponent.SpeedTape = Factory
 

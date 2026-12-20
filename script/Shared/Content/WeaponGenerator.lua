@@ -101,8 +101,8 @@ local function appendIdentityArgument(parts, key, value)
     end
 end
 
----@param args table
----@return table
+---@param args { universeSeed: GameSeed, contentSeed: GameSeed, family: integer, variant: integer, baseWeaponId: integer, generatorVersion?: integer, ordinal?: integer, [string]: unknown }
+---@return WeaponDefinition
 function WeaponGenerator:generate(args)
     assert(type(args) == "table")
     assert(args.universeSeed ~= nil and args.contentSeed ~= nil,
@@ -367,7 +367,7 @@ function WeaponGenerator:generate(args)
         tostring(effect.scale),
         tostring(effect.guidance and effect.guidance.maximumTurnRate),
     }, "|")
-    return ProceduralCatalog:register(identity, weapon)
+    return ProceduralCatalog:register(identity, weapon) --[[@as WeaponDefinition]]
 end
 
 return WeaponGenerator()

@@ -48,7 +48,7 @@ function PriceHistory:sample(key, itemId, price, now)
 end
 
 --- One series, oldest first, and the time of its last sample.
----@return table|nil samples, number|nil at
+---@return (number|false)[]|nil samples, number|nil at
 ---@param key string the station
 ---@param itemId integer
 function PriceHistory:get(key, itemId)
@@ -58,7 +58,7 @@ function PriceHistory:get(key, itemId)
 end
 
 --- Each step: every `interval`, a sample of every station.
----@param game table
+---@param game Meridian
 ---@param dt number
 ---@param now number the game clock
 function PriceHistory:update(game, dt, now)
@@ -119,6 +119,7 @@ function PriceHistory:snapshot()
     return { series = out }
 end
 
+---@param state { series: table<string, { id: integer, at: number, values: number[] }[]> }
 function PriceHistory:restore(state)
     self:reset()
     for key, items in pairs(state.series) do
@@ -126,8 +127,8 @@ function PriceHistory:restore(state)
         for _, it in ipairs(items) do
             local s = { at = tonumber(it.at) }
             for i, v in ipairs(it.values) do
-                v = tonumber(v)
-                s[i] = (v and v >= 0) and v or false
+                local n = tonumber(v)
+                s[i] = (n and n >= 0) and n or false
             end
             byItem[tonumber(it.id)] = s
         end

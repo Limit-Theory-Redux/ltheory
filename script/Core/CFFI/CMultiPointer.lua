@@ -33,7 +33,7 @@ function mt.__index:notNull()
     return self.p ~= nil
 end
 
----@param elem table?
+---@param elem CFFIObject?
 function mt.__index:set(elem)
     if elem == nil then
         self.p = nil

@@ -24,7 +24,7 @@ Container.__index = Container
 ---@field layoutType GuiLayoutType
 ---@field color UIComponentContainerColors
 ---@field render fun(self: UIComponentContainer)
----@field contents table
+---@field contents UIComponent[]
 ---@field showContainer boolean
 
 ---@class UIComponentContainerConstructor
@@ -41,7 +41,7 @@ Container.__index = Container
 ---@field spacing? number|(fun(): number)
 ---@field layoutType? GuiLayoutType|(fun(): GuiLayoutType)
 ---@field color? UIComponentContainerColors
----@field contents table|(fun(): table)
+---@field contents UIComponent[]|(fun(): UIComponent[])
 ---@field showContainer? boolean|(fun(): boolean)
 
 ---@class UIComponentContainerColors

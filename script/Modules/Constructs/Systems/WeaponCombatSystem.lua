@@ -40,6 +40,12 @@ local ExplosionEffectEntity = require("Modules.Constructs.Entities.ExplosionEffe
 local Pulse = require("Modules.Constructs.Effects.Pulse")
 local Sfx = require("Shared.Audio.Sfx")
 
+---@class TurretRider
+---@field shipBody RigidBody
+---@field shipBodyComponent RigidBodyComponent
+---@field root Entity
+---@field turrets WeaponMount[]
+
 ---@class WeaponCombatSystem
 ---@field world Physics
 ---@field batteries WeaponBattery[]
@@ -98,9 +104,9 @@ end
 ---hang where the ship was when they were installed. `construction` is the
 ---ship's ArmedShipBuilder construction; mounts a battery already moves can
 ---be listed in `skipMountIds` (a set) and are left to it.
----@param construction table
+---@param construction ArmedShipConstruction
 ---@param skipMountIds table<string, boolean>|nil
----@return table|nil rider (pass to removeRiders), nil when nothing is left over
+---@return TurretRider|nil rider (pass to removeRiders), nil when nothing is left over
 function WeaponCombatSystem:addRiders(construction, skipMountIds)
     local handle = construction and construction.shipHandle
     if not handle then return nil end
@@ -113,6 +119,7 @@ function WeaponCombatSystem:addRiders(construction, skipMountIds)
         end
     end
     if #turrets == 0 then return nil end
+    ---@type TurretRider
     local rider = {
         shipBody = construction.shipBody,
         shipBodyComponent = handle.bodyComponent,
@@ -124,7 +131,7 @@ function WeaponCombatSystem:addRiders(construction, skipMountIds)
     return rider
 end
 
----@param rider table|nil from addRiders
+---@param rider TurretRider|nil from addRiders
 function WeaponCombatSystem:removeRiders(rider)
     for index = #self.riders, 1, -1 do
         if self.riders[index] == rider then
@@ -135,7 +142,7 @@ end
 
 ---@private
 ---@return boolean alive false once the ship is gone
----@param rider table from addRiders
+---@param rider TurretRider from addRiders
 function WeaponCombatSystem:syncRider(rider)
     if not (rider.root and rider.root:isValid() and rider.shipBodyComponent and rider.shipBody) then
         return false

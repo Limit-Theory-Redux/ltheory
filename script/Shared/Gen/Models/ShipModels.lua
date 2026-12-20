@@ -1105,7 +1105,7 @@ local finishes = {
 ---@param faction string|nil
 ---@param customMaterial MaterialInstance|nil
 ---@param wearSeed number|nil
----@param dims table|nil
+---@param dims { length: number, beam: number, height: number }|nil
 ---@return MaterialInstance hull
 ---@return MaterialInstance glow
 ---@return table palette
@@ -1211,7 +1211,7 @@ end
 --- Build a complete standalone ship model (`{ mesh, meshes, engines, dimensions }`).
 ---@param seed GameSeed
 ---@param archetype string
----@param opts table|nil { faction?, dimensions?, material? }
+---@param opts { faction?: string, dimensions?: ShipDims, material?: MaterialInstance }|nil { faction?, dimensions?, material? }
 ---@return GeneratedShipGeometry
 function ShipModels.build(seed, archetype, opts)
     opts = opts or {}

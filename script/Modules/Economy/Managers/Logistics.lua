@@ -59,7 +59,7 @@ local Logistics = {
     --- reach), set by the game
     ---@type integer|nil
     liveSystemId = nil,
-    ---@type table|nil
+    ---@type Galaxy|nil
     galaxy = nil,
 }
 
@@ -99,7 +99,7 @@ local Logistics = {
 ---@field shortFor table<integer, number> seconds each item has been short and nobody's to make
 ---@field denied table<integer, number> seconds before an item refused is asked about again
 ---@field wants table<integer, number> what nobody here can make, and how many short (not saved)
----@field bought table[] the last buys and sales `{ itemId, units, cost, sold }` (not saved)
+---@field bought { itemId: integer, units: integer, cost: integer, sold?: boolean }[] the last buys and sales (not saved)
 ---@field inbound { itemId: integer, units: integer, eta: number }[] couriers on the way
 ---@field outbound LogisticsShipment[] surplus sold to other systems, on its way (Trade Network)
 ---@field sellSurplus boolean the Quartermaster sells the surplus
@@ -168,7 +168,6 @@ local Logistics = {
 ---@field itemId integer
 ---@field text string
 
----@return table Config.game.logistics
 local function cfg() return Config.game.logistics end
 
 ---@return PlayerFactories
@@ -394,7 +393,7 @@ end
 --- Every item with a target across the network: `{ item, target, have, rate }`,
 --- the furthest under target first.
 ---@param key string
----@return table[]
+---@return LogisticsBufferRow[]
 function Logistics:buffers(key)
     local ids = {}
     for _, other in ipairs(self:network(key)) do
@@ -479,12 +478,12 @@ end
 
 --- Why an item is not being made, followed back through its inputs:
 --- "waits on Polymer Composite ← Hydrogen ← none in storage".
----@param why table<integer, table>
+---@param why table<integer, { kind: string, on?: integer }>
 ---@param itemId integer
 ---@return string
 local function reason(why, itemId)
     local parts = {}
-    ---@type table|nil
+    ---@type { kind: string, on?: integer }|nil
     local w = why[itemId]
     local guard = 0
     while w and guard < 8 do
@@ -676,7 +675,7 @@ end
 --- and a plan every `planEvery` seconds. Called where its lines run.
 ---@param key string
 ---@param dt number game seconds
----@param events table[] what the player is told, as PlayerFactories:update's
+---@param events { text: string, good?: boolean, alert?: string, kind?: string }[] what the player is told, as PlayerFactories:update's
 function Logistics:tick(key, dt, events)
     local record = self.stations[key]
     if not record or dt <= 0 then return end
@@ -788,7 +787,7 @@ end
 --- How much faster a line runs at a station: its role's bonus for lines of
 --- that class, and the Foremen's for theirs.
 ---@param key string
----@param recipe table the line's recipe
+---@param recipe ProductionDefinition the line's recipe
 ---@param auto boolean|nil a Foreman's line
 ---@return number
 function Logistics:speedFor(key, recipe, auto)
@@ -927,6 +926,7 @@ function Logistics:offers(systemId, itemId, perJump)
     local GalaxyEconomy = require("Modules.Economy.Managers.GalaxyEconomy")
     local out = {}
     for _, sys in ipairs(self:reach(systemId)) do
+        ---@param offer LogisticsOffer
         local function add(offer)
             offer.jumps = sys.jumps
             offer.landed = offer.ask + math.ceil(offer.ask * perJump * sys.jumps)
@@ -1013,7 +1013,7 @@ end
 --- into storage (what does not fit waits aboard).
 ---@param key string
 ---@param dt number
----@param events table[]
+---@param events { text: string, good?: boolean, alert?: string, kind?: string }[]
 function Logistics:deliver(key, dt, events)
     local record = self.stations[key]
     if not record then return end
@@ -1087,7 +1087,7 @@ end
 --- surplus sold, if the player said so.
 ---@param key string the Quartermaster's station
 ---@param elapsed number game seconds since the last round
----@param events table[]
+---@param events { text: string, good?: boolean, alert?: string, kind?: string }[]
 function Logistics:supply(key, elapsed, events)
     local record = self:at(key)
     local q = cfg().quartermaster
@@ -1176,7 +1176,7 @@ end
 --- `surplus.minPriceShare` of each item's base price (the system's sales tax
 --- paid on it).
 ---@param key string
----@param events table[]
+---@param events { text: string, good?: boolean, alert?: string, kind?: string }[]
 function Logistics:sellSurplus(key, events)
     local outpost = PlayerStations:byKey(key)
     if not outpost then return end
@@ -1465,6 +1465,9 @@ function Logistics.orderable(key)
             end
         end
     end
+    ---@param a ItemDefinition
+    ---@param b ItemDefinition
+    ---@return boolean
     local byName = function(a, b) return a.displayName < b.displayName end
     table.sort(kits, byName)
     table.sort(goods, byName)

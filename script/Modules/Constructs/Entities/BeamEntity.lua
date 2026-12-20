@@ -30,12 +30,17 @@ local function getPosition(entity)
     return transform and transform:getPos() or nil
 end
 
+---@param entity Entity
+---@param blendMode BlendMode
 local function render(entity, blendMode)
     if blendMode ~= BlendMode.Additive then
         return
     end
 
     local beam = entity:get(Constructs.Beam)
+    if not beam then
+        return
+    end
     local startPosition = getPosition(beam:getSource())
     local endPosition = beam:getTargetPoint() or getPosition(beam:getTarget())
     if not startPosition or not endPosition then
@@ -68,7 +73,10 @@ local function render(entity, blendMode)
         -direction,
         Math.OrthoVector(direction))
     local visual = beam:getVisual()
-    local color = visual.bodyColor
+    local color = visual and visual.bodyColor
+    if not visual or not color then
+        return
+    end
 
     -- One draw in the additive pass: the pipeline sets the state, the draw
     -- block (group 2) carries the transform and the effect parameters.
@@ -84,7 +92,7 @@ end
 
 ---@param seed GameSeed
 ---@param _meshes MeshWithMaterial[]|nil
----@param config table
+---@param config { source: Entity, target: Entity|nil, effect: BeamDefinition, damagePerSecond?: number, duration?: number, targetPoint?: Position|Vec3f, visual?: BeamVisual, targetPointLocal?: Vec3f, aimAngles?: Vec3f, swayPhase?: number, swayTime?: number, swayBasis?: BeamSwayBasis }
 ---@return Entity
 return function(seed, _meshes, config)
     config = config or {}

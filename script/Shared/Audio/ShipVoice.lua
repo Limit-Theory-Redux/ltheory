@@ -165,7 +165,7 @@ end
 
 --- Enqueue or immediately play a ship AI voice line by key.
 ---@param key string one of the clip keys in `res/sound/system/audio/voice/`
----@param opts table|nil optional `{ force = boolean, cooldown = number, priority = integer }`
+---@param opts { force?: boolean, cooldown?: number, priority?: integer }|nil optional `{ force = boolean, cooldown = number, priority = integer }`
 ---@return boolean accepted
 function ShipVoice.play(key, opts)
     local spec = CLIP_SPEC[key]

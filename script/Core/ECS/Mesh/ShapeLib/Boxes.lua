@@ -5,9 +5,15 @@ function Boxes.Box(p, s, r, b)
     return { p = p, s = s, r = r or Vec3d(0, 0, 0), b = b }
 end
 
+---@class BoxSpec
+---@field p Vec3d
+---@field s Vec3d
+---@field r Vec3d
+---@field b Vec3d?
+
 -- RandomBox(rng)
 ---@param rng RNG
----@return table
+---@return BoxSpec
 function Boxes.RandomBox(rng)
     local p = Vec3d(rng:getExp(), rng:getExp(), rng:getExp())
     local s = Vec3d(rng:getExp(), rng:getExp(), rng:getExp())
@@ -20,7 +26,7 @@ function Boxes.RandomBox(rng)
 end
 
 -- BoxesToMesh(list of boxes, bevel, resolution, mirror)
----@param boxes table
+---@param boxes BoxSpec[]
 ---@param bevel number
 ---@param res integer
 ---@param mirror boolean?

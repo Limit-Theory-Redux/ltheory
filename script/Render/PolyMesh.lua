@@ -1,3 +1,7 @@
+---@class PolyMesh
+---@field verts Vec3d[]
+---@field polys integer[][]
+---@field selected integer[][]
 local PolyMesh = {}
 PolyMesh.__index = PolyMesh
 
@@ -9,8 +13,8 @@ function PolyMesh.Create()
     }, PolyMesh)
 end
 
----@param other table
----@return table
+---@param other PolyMesh
+---@return PolyMesh
 function PolyMesh:add(other)
     local base = #self.verts
     for i = 1, #other.verts do

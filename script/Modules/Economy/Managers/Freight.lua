@@ -32,7 +32,6 @@ function Freight.reset()
     Freight.glut = {}
 end
 
----@return table
 local function cfg() return Config.game.freight end
 
 --- Every item a station of the system makes.
@@ -59,7 +58,7 @@ end
 --- Fill a run from candidate lines `{ id, units, worth, need }`: the
 --- emptiest (`need`, imports) or else the biggest worth first, until the
 --- budget is spent (each line cut to what is left of it).
----@param lines table[]
+---@param lines { id: integer, units: integer, worth: number, need?: number }[]
 ---@param budget number
 ---@return CargoOrder[]
 local function fill(lines, budget)
@@ -208,7 +207,7 @@ end
 
 --- The ledgers of a system the player is not in (GalaxyEconomy), if any.
 ---@param systemId integer|nil
----@return table[]
+---@return GalaxyLedger[]
 local function ledgersOf(systemId)
     local GalaxyEconomy = package.loaded["Modules.Economy.Managers.GalaxyEconomy"]
     local out = {}

@@ -1,5 +1,7 @@
 local libphx = require('libphx').lib
 
+---@param t Input
+---@param _mt FfiMetatable<Input>
 function onDef_Input(t, _mt)
     t.GetMouseDelta    = function()
         local v = Vec2i()

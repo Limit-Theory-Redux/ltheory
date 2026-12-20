@@ -10,6 +10,7 @@ local ConstructComponents = require("Modules.Constructs.Components")
 ---
 --- Returns a hit boolean and damage quality multiplier:
 ---   Miss (0.0x) | Glancing (0.65x) | Hit (1.0x) | Penetrating (1.20x) | Critical (1.50x)
+
 ---@class TurretHitModel
 local TurretHitModel = {}
 
@@ -29,6 +30,8 @@ local SIZE_PROFILE = {
 -- while sitting stationary at 0 m/s exposes you to full accuracy.
 local TRACK_TO_RAD_S = 0.14
 
+---@param entity Entity|nil
+---@return Position|nil pos, Vec3f|nil vel
 local function entityKinematics(entity)
     if not entity or (entity.isValid and not entity:isValid()) then return nil, nil end
     local rbCmp = entity:get(PhysicsComponents.RigidBody)
@@ -43,7 +46,7 @@ end
 
 --- Classify a target distance against a weapon's optimal & falloff range band.
 ---@param dist number game units
----@param profile table|nil WeaponClassData profile
+---@param profile WeaponClassProfile|nil WeaponClassData profile
 ---@param fallbackRange number|nil
 ---@return string band "OPTIMAL"|"FALLOFF"|"OUT"
 function TurretHitModel.rangeBand(dist, profile, fallbackRange)
@@ -59,7 +62,7 @@ end
 ---@param targetEntity Entity|nil
 ---@param weaponRange number|nil
 ---@param trackingSpeed number|nil rad/s
----@param profile table|nil WeaponClassData profile
+---@param profile WeaponClassProfile|nil WeaponClassData profile
 ---@return number chance, number damageScale, string lockTag, string rangeBand
 function TurretHitModel.hitChance(sourceShip, targetEntity, weaponRange, trackingSpeed, profile)
     local sPos, sVel = entityKinematics(sourceShip)
@@ -188,7 +191,7 @@ end
 ---@param targetEntity Entity|nil
 ---@param weaponRange number|nil
 ---@param trackingSpeed number|nil rad/s
----@param profile table|nil WeaponClassData profile
+---@param profile WeaponClassProfile|nil WeaponClassData profile
 ---@return boolean hit, number damageMult, string quality
 function TurretHitModel.roll(sourceShip, targetEntity, weaponRange, trackingSpeed, profile)
     local chance, bonusScale = TurretHitModel.hitChance(sourceShip, targetEntity, weaponRange, trackingSpeed, profile)

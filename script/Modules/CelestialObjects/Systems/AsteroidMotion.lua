@@ -35,7 +35,7 @@ end
 --- has always drawn it at, then its spin and drift. Worked out afresh
 --- unless `at` has cached it (only the few near rocks are: a belt has
 --- up to a hundred thousand).
----@param a table a belt asteroid { rotSeed, scale, ... }
+---@param a BeltAsteroidRecord|{ motion?: AsteroidMotionParams } a belt asteroid { rotSeed, scale, ... }
 ---@return AsteroidMotionParams
 function AsteroidMotion.of(a)
     local m = a.motion
@@ -66,7 +66,7 @@ end
 
 --- Where a rock is now, as an offset from its resting place, and how it is
 --- turned: the shader's sums.
----@param a table a belt asteroid
+---@param a BeltAsteroidRecord|{ motion?: AsteroidMotionParams } a belt asteroid
 ---@return number dx, number dy, number dz
 ---@return Quat rot
 function AsteroidMotion.at(a)
@@ -78,7 +78,7 @@ end
 
 --- Only where a rock's drift has it now, as an offset from its resting
 --- place (no rotation worked out: for asking where it is).
----@param a table a belt asteroid
+---@param a BeltAsteroidRecord|{ motion?: AsteroidMotionParams } a belt asteroid
 ---@return number dx, number dy, number dz
 ---@return AsteroidMotionParams motion
 function AsteroidMotion.offset(a)

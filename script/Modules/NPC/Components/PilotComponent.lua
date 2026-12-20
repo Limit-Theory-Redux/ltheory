@@ -11,22 +11,86 @@ local Component = require("Core.ECS.Component")
 --- Steering is a goal the top action sets each frame (`setGoal`): where to
 --- go, how close is close enough, and how fast. NpcSystem flies the ship
 --- toward it.
+---@class PilotGoal
+---@field x number
+---@field y number
+---@field z number
+---@field range number
+---@field speedFactor number
+
+---@class NpcRoleEscortSpec
+---@field min integer
+---@field max integer
+---@field role string
+
+---@class NpcRoleStats
+---@field faction? string
+---@field sizeClass? string
+---@field maxHealth? number
+---@field maxShield? number
+---@field shieldRegen? number
+---@field armor? number
+---@field archetype? string
+---@field offenseTier? integer
+---@field hull? integer
+---@field sensor? number
+---@field maxSpeed? number
+---@field accel? number
+---@field turnRate? number
+---@field escorts? NpcRoleEscortSpec
+---@field stops? string
+---@field armed? boolean
+---@field gunship? boolean
+---@field job? string
+---@field cargo? integer
+---@field cargoCapacity? integer
+---@field label? string
+---@field weapon? string
+---@field flee? string[]
+---@field fleeFrom? string[]
+---@field engage? string[]
+---@field bounty? number
+---@field range? number
+---@field detectRange? number
+---@field leash? number
+---@field fireRange? number
+---@field orbitRange? number
+---@field fleeRange? number
+---@field speed? number
+---@field drag? number
+---@field patrol? boolean
+---@field patrolRange? number
+---@field mine? boolean
+---@field trade? boolean
+---@field work? boolean
+---@field pirate? boolean
+---@field security? boolean
+---@field scale? number
+---@field thrusterScale? number
+---@field color? number[]
+---@field fleeThreshold? number
+---@field aggroRange? number
+---@field pursueRange? number
+---@field idleMin? number
+---@field idleMax? number
+---@field dockTime? number
+
 ---@class PilotComponent: Component
 ---@field faction string
----@field stats table
----@field actions table[]
----@field velocity table
----@field goal table|nil
+---@field stats NpcRoleStats
+---@field actions NpcAction[]
+---@field velocity NpcPoint
+---@field goal PilotGoal|nil
 ---@field warp NpcWarpState|nil the travel drive, charging or at warp (NpcWarp)
 ---@field flown number seconds flown since it last docked (its upkeep, Demand)
----@field job table|nil
+---@field job NpcAction|nil
 ---@field leaving boolean
 ---@field docked StationDock|nil where it is docked (NpcSystem:dock)
----@overload fun(faction: string, stats: table): PilotComponent
+---@overload fun(faction: string, stats: NpcRoleStats): PilotComponent
 local PilotComponent = Subclass("PilotComponent", Component, function(self, faction, stats)
     ---@cast self PilotComponent
     ---@cast faction string
-    ---@cast stats table
+    ---@cast stats NpcRoleStats
     self:setComponentName("NPCPilot")
     self.faction = faction
     self.stats = stats -- Config.game.npc.roles[role]
@@ -47,7 +111,7 @@ function PilotComponent:currentAction()
     return self.actions[#self.actions]
 end
 
----@param action table an NPC action (Modules/NPC/Actions)
+---@param action NpcAction an NPC action (Modules/NPC/Actions)
 function PilotComponent:pushAction(action)
     table.insert(self.actions, action)
     action.started = false
@@ -71,7 +135,7 @@ function PilotComponent:isIdle()
 end
 
 --- Fly toward `pos` until within `range`, at up to `speedFactor` of top speed.
----@param pos table {x, y, z}
+---@param pos NpcPoint|Position {x, y, z}
 ---@param range number
 ---@param speedFactor number|nil default 1
 function PilotComponent:setGoal(pos, range, speedFactor)

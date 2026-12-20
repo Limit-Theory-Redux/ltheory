@@ -15,9 +15,14 @@ local wrap     = Math.Wrap
 ---@field lower Vec3d
 ---@field upper Vec3d
 
+---@class GenShapeTopologyFaceRef
+---@field ref integer[]
+---@field face integer
+---@field index integer
+
 ---@class GenShapeTopology
----@field v2v table
----@field v2f table
+---@field v2v table<integer, integer[]>
+---@field v2f table<integer, GenShapeTopologyFaceRef[]>
 
 ---@class GenShape
 ---@field verts Vec3d[]

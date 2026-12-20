@@ -29,6 +29,8 @@ local Vec4fPtr = ffi.typeof('Vec4f*')
 --   fns[k]           the material's callback
 local states = setmetatable({}, { __mode = 'k' })
 
+---@param t SceneList
+---@param _mt FfiMetatable<SceneList>
 function onDef_SceneList(t, _mt)
     t.Create = function()
         local list = assert(Core.ManagedObject(libphx.SceneList_Create(), libphx.SceneList_Free))
@@ -42,6 +44,8 @@ end
 -- per mesh, then `submit(pass, blend)` once per scene pass. The Lua side only
 -- adds the per-draw callbacks (`MaterialType.perDraw`) between Rust's cull and
 -- emit steps, so they run for the surviving items and no C-to-Lua call exists.
+---@param _t SceneList
+---@param mt FfiMetatable<SceneList>
 function onDef_SceneList_t(_t, mt)
     local index = mt.__index
 
@@ -63,6 +67,12 @@ function onDef_SceneList_t(_t, mt)
     --- (`t.index`). `material` is a `Material` instance; the item is drawn in
     --- the bucket of its blend mode. `entity` is handed to the material's
     --- `perDraw` callback. Not allowed inside an open pass.
+    ---@param self SceneList
+    ---@param transform integer
+    ---@param mesh Mesh
+    ---@param material MaterialInstance
+    ---@param entity? Entity
+    ---@return integer
     index.addItem = function(self, transform, mesh, material, entity)
         local item = libphx.SceneList_AddItem(self, Renderer, transform, mesh, material.handle)
         local perDraw = material.perDraw

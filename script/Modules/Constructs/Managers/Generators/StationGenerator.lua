@@ -21,7 +21,7 @@ local stationMeshCache = {}
 ---Generate station model bundle
 ---@param seed GameSeed
 ---@param config StationGenConfig|nil
----@return table { mesh: Mesh, meshes: MeshWithMaterial[], archetype: string }
+---@return { mesh: Mesh, meshes: MeshWithMaterial[], archetype: string, parts?: { meshes: MeshWithMaterial[], pivot: Vec3f, axis: Vec3f, sign?: number, phase?: number, rate?: number }[] }
 local function generateStationModel(seed, config)
     config = config or {}
     local cacheKey
@@ -51,7 +51,7 @@ end
 ---@class StationGenConfig
 ---@field archetype string|nil "tradeHub"|"refinery"|"shipyard"|"outpost"|"hideout"
 ---@field material MaterialInstance|nil
----@field paintColor table|nil
+---@field paintColor number[]|Color|nil
 ---@field position Position|nil
 ---@field scale number|nil
 ---@field rotation Quat|nil

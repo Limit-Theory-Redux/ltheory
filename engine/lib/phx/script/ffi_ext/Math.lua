@@ -16,7 +16,7 @@
 ---@field GeomAvg fun(a: number, b: number): number
 ---@field Lerp fun(a: number, b: number, t: number): number
 ---@field LerpSnap fun(a: number, b: number, t: number): number
----@field Impact fun(pSrc: Position, pDst: Position, vSrc: Vec3f, vDst: Vec3f, speed: number): (number, Position)?
+---@field Impact fun(pSrc: Position, pDst: Position, vSrc: Vec3f, vDst: Vec3f, speed: number): number?, Position?
 ---@field InverseLerp fun(a: number, b: number, v: number): number
 ---@field OrthoVector fun(e1: Vec3f): Vec3f
 ---@field OrthoBasis fun(e1: Vec3f): (Vec3f, Vec3f)
@@ -35,6 +35,8 @@
 ---@field Spherical fun(radius: number, pitch: number, yaw: number): Vec3f
 ---@field Wrap fun(x: number, min: number, max: number): number
 
+---@param t Math
+---@param _mt FfiMetatable<Math>
 function onDef_Math(t, _mt)
     t.Tau           = 6.283185307179586232
     t.Pi            = 3.141592653589793116
@@ -105,6 +107,8 @@ function onDef_Math(t, _mt)
         return (v - a) / (b - a)
     end
 
+    ---@param e1 Vec3f
+    ---@return Vec3f
     t.OrthoVector   = function(e1)
         local absY = abs(e1.y)
         if absY < 0.5 then
@@ -114,6 +118,9 @@ function onDef_Math(t, _mt)
         end
     end
 
+    ---@param e1 Vec3f
+    ---@return Vec3f
+    ---@return Vec3f
     t.OrthoBasis    = function(e1)
         local e2 = Math.OrthoVector(e1)
         local e3 = e1:cross(e2):normalize()

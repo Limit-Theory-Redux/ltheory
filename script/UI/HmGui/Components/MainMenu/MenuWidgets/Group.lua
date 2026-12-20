@@ -3,7 +3,7 @@ local renderChildren, widget = Common.renderChildren, Common.widget
 
 ---Widgets shown together, or not at all: its contents are placed like its
 ---parent's own, and drawn only while `visible()` answers true.
----@param args { visible: function, contents: table|function }
+---@param args { visible: function, contents: MenuWidget[]|function }
 ---@return MenuWidget
 local function Group(args)
     return widget(function(_self, ctx)

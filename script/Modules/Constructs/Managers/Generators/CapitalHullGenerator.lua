@@ -96,6 +96,35 @@ local MOUNT_IDS_BY_PAIR = {
     },
 }
 
+---@class CapitalHullSocketDescriptor
+---@field pairId? string
+---@field socketId? string
+---@field zone? string
+---@field surfaceBand? string
+---@field z? number
+---@field xFactor? number
+---@field yFactor? number
+---@field padRadius? number
+---@field mountSizeClass? string
+---@field mountRole? string
+---@field allowedSizeClasses? string[]
+---@field footprintRadius? number
+---@field forwardClearance? number
+---@field clearanceHeight? number
+
+---@class CapitalHullDimensions
+---@field length number
+---@field beam number
+---@field height number
+
+---@class CapitalHullMountDecks
+---@field sockets? CapitalHullSocketDescriptor[]
+---@field jitter? number
+
+---@param descriptor CapitalHullSocketDescriptor
+---@param side string
+---@param index integer
+---@return string
 local function socketIdFor(descriptor, side, index)
     local pairId = descriptor.pairId or descriptor.socketId
     local knownPair = pairId and MOUNT_IDS_BY_PAIR[pairId]
@@ -123,6 +152,8 @@ local function copyTable(source)
     return result
 end
 
+---@param master RNG
+---@return RNG
 local function childRng(master)
     local child = RNG.Create(master:get64())
     assert(child, "capital hull generation could not create a child RNG")
@@ -246,6 +277,10 @@ end
 --- and `xFactor` how far out to the side (of half the beam); the pad moves
 --- inboard from there until the hull is under it. The sockets are in the
 --- mesh's own frame, where forward is -Z.
+---@param hull MeshBuilder
+---@param dimensions CapitalHullDimensions
+---@param mountDecks CapitalHullMountDecks
+---@return HullStructuralSocket[]
 local function addStructuralSockets(hull, dimensions, mountDecks)
     local sockets = {}
     local layout = mountDecks.sockets or DEFAULT_SOCKETS
@@ -339,8 +374,18 @@ local function addStructuralSockets(hull, dimensions, mountDecks)
     return sockets
 end
 
+---@class CapitalHullRecipe
+---@field id? integer
+---@field archetype? string
+---@field dimensions? { length?: number, beam?: number, height?: number }
+---@field mountDecks? table<string, unknown>
+---@field material? MaterialInstance
+---@field variantKey? string
+---@field faction? string
+---@field engines? { x?: number, y?: number, z?: number, radius?: number }[]
+
 ---@param seed GameSeed
----@param recipe table|nil
+---@param recipe CapitalHullRecipe|nil
 ---@return GeneratedShipGeometry
 function CapitalHullGenerator:generate(seed, recipe)
     assert(seed ~= nil, "capital hull generation requires a seed")

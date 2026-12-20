@@ -28,7 +28,7 @@ function Escort:onUpdatePassive(npc, ctx, dt)
     self.scan = (self.scan or 0) - dt
     if self.scan > 0 or ctx:isFighting(npc) or not ctx:isGuarding(self.charge) then return end
     self.scan = SCAN_INTERVAL
-    local range = npc.pilot.stats.detectRange
+    local range = npc.pilot.stats.detectRange or 5
     local hostile = ctx:findHostile(self.charge, range) or ctx:findHostile(npc, range)
     if hostile then
         npc.pilot:pushAction(Actions.Attack(hostile, {

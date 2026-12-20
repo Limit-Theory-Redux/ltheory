@@ -20,7 +20,7 @@ end
 
 ---A spot `distance` beyond the player's ship, on the side away from the first
 ---planet (clear of the planet and its ring), or ahead of the ship without one.
----@param game table
+---@param game Meridian
 ---@param distance number
 ---@return Position
 function Helpers.outward(game, distance)

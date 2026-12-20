@@ -128,11 +128,11 @@ function Meridian:assignHostility()
             require("Modules.Economy.Managers.MarketNews"):post(self, systemId, text, color)
         end
     end
-    ---@param rank table
+    ---@param rank LadderRank
     require("Modules.NPC.Infamy").onRank = function(rank)
         self:alert("INFAMY", string.format("Infamy: the hideouts call you %s now.", rank.name), { 1.0, 0.45, 0.35 })
     end
-    ---@param rank table
+    ---@param rank LadderRank
     require("Modules.NPC.Renown").onRank = function(rank)
         self:alert("RENOWN", string.format("Renown: the realms' stations know you as a %s now.", rank.name), { 1.0, 0.85, 0.35 })
     end
@@ -403,7 +403,7 @@ end
 
 --- What the galaxy map says about jumping to a system with the drive.
 ---@param targetId integer
----@return string|nil text, table|nil color
+---@return string|nil text, number[]|nil color
 function Meridian:jumpDriveLine(targetId)
     if self:jumpDriveReach() <= 0 or targetId == self.currentSystemId then return nil end
     if self.driveJump then
@@ -475,7 +475,7 @@ end
 --- Jump through a gate: the screen goes dark, this star system goes, and a
 --- few frames later (the GPU frees the old system's memory meanwhile) the
 --- destination is built and the ship arrives at its gate back.
----@param gate JumpGatePlacement|{ destination: table } (the jump drive: no gate)
+---@param gate JumpGatePlacement|{ destination: GalaxySystem } (the jump drive: no gate)
 ---@param drive boolean|nil by the jump drive: the ship arrives in open space
 function Meridian:startJump(gate, drive)
     local fsm = jumpFsm(self)
@@ -542,7 +542,7 @@ end
 
 --- The first half of a jump, under the loading screen: the system left
 --- behind is recorded and taken down.
----@param depart { gate: table, drive: boolean|nil, from: integer, to: integer }
+---@param depart { gate: JumpGatePlacement|{ destination: GalaxySystem }, drive: boolean|nil, from: integer, to: integer }
 function Meridian:leaveSystem(depart)
     local gate, from, to = depart.gate, depart.from, depart.to
     -- The stations left behind go on in the background (GalaxyEconomy)

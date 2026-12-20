@@ -60,14 +60,38 @@ local FOCUS_KEY, FOCUS_KEY_NAME = Button.KeyboardG, "G"
 local sensorHud = UIComponent.SensorHud { scale = hudScale, focusKey = FOCUS_KEY_NAME }
 local tuningPanel = UIComponent.SensorTuningPanel { scale = hudScale }
 
----@param game table
+---@class SensorTestbedObjectSpec
+---@field mesh string|nil
+---@field radius number
+---@field shipType string|nil
+---@field hull integer|nil
+---@field toward string|nil
+---@field beyond string|nil
+---@field offset number|nil
+---@field dist number|nil
+---@field gap number|nil
+---@field bearing number|nil
+---@field kind string|nil
+---@field label string|nil
+---@field mw number|nil
+---@field activity string|nil
+---@field name string|nil
+---@field details string|nil
+---@field contents string[]|nil
+---@field shield number|nil
+---@field standing string|nil
+---@field hot number|nil
+---@field listener boolean|nil
+
+---@param game Meridian
 ---@return SensorComponent|nil
 local function sensorOf(game)
-    return game.playerShip and game.playerShip:get(SensorComponents.Sensor)
+    local sensor = game.playerShip and game.playerShip:get(SensorComponents.Sensor)
+    return sensor --[[@as SensorComponent|nil]]
 end
 
 ---@param game Meridian
----@return table
+---@return { id: string, name: string, note?: string, hint?: string, objects: SensorTestbedObjectSpec[] }
 local function currentSetup(game)
     return Setups[game.scenarioData.setupIndex or 1]
 end
@@ -107,7 +131,9 @@ end
 ---@param entity Entity
 ---@param radius number
 local function fitRadius(entity, radius)
-    local rb = entity:get(PhysicsComponents.RigidBody):getRigidBody()
+    local rbCmp = entity:get(PhysicsComponents.RigidBody)
+    local rb = rbCmp and rbCmp:getRigidBody()
+    if not rb then return end
     local have = rb:getBoundingRadiusCompound()
     if have and have > 0 then
         rb:setScale(rb:getScale() * radius * G / have)
@@ -116,9 +142,9 @@ end
 
 --- A mesh of an object's size at `position`: its entity, and its construct
 --- handle for ships.
----@return Entity, table|nil
+---@return Entity, ConstructHandle|nil
 ---@param game Meridian
----@param spec table one of a setup's objects
+---@param spec SensorTestbedObjectSpec one of a setup's objects
 ---@param position Position
 local function newModel(game, spec, position)
     local seed = game.rng:get31()
@@ -145,9 +171,9 @@ end
 
 --- An object's entity (and its construct handle, for ships): its mesh, or a
 --- bare place in space (a marker) while it is too small to see from `dist`.
----@return Entity, table|nil, boolean marker
+---@return Entity, ConstructHandle|nil, boolean marker
 ---@param game Meridian
----@param spec table one of a setup's objects
+---@param spec SensorTestbedObjectSpec one of a setup's objects
 ---@param position Position
 ---@param dist number its distance from the ship, metres
 local function newObject(game, spec, position, dist)
@@ -224,7 +250,7 @@ end
 --- metres.
 ---@return Position, number
 ---@param game Meridian
----@param spec table one of a setup's objects
+---@param spec SensorTestbedObjectSpec one of a setup's objects
 ---@param pos Position the ship's
 ---@param forward Vec3f
 ---@param right Vec3f
@@ -298,7 +324,7 @@ end
 ---@param game Meridian
 local function clearSetup(game)
     ---@param entity Entity?
-    ---@param handle table?
+    ---@param handle ConstructHandle?
     local function remove(entity, handle)
         if handle then
             game:removeSceneConstruct(handle)
@@ -339,6 +365,7 @@ local function buildSetup(game, index)
     local pos, forward, right, up = body:getPos(), body:getForward(), body:getRight(), body:getUp()
     data.wantTarget = nil
     for _, spec in ipairs(setup.objects) do
+        ---@cast spec SensorTestbedObjectSpec
         local position, dist = placeObject(game, spec, pos, forward, right, up)
         local entity, handle, marker = newObject(game, spec, position, dist)
         local signature = SensorComponents.SensorSignature {
@@ -390,9 +417,10 @@ local function nextTarget(sensor)
     sensor:setTarget(list[index % #list + 1])
 end
 
----@param list table
----@param current unknown
----@return unknown
+---@generic T
+---@param list T[]
+---@param current T
+---@return T
 local function nextOf(list, current)
     for i, value in ipairs(list) do
         if value == current then return list[i % #list + 1] end

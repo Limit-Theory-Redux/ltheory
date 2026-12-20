@@ -19,9 +19,9 @@ local defaults = nil
 local current = nil
 
 ---@param section string
----@param config table
----@param values table
----@param fn fun(config: table, key: string, value: unknown, path: string)
+---@param config table<string, unknown>
+---@param values table<string, unknown>
+---@param fn fun(config: table<string, unknown>, key: string, value: unknown, path: string)
 ---@param prefix string?
 local function eachField(section, config, values, fn, prefix)
     for key, value in pairs(values) do

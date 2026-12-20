@@ -36,7 +36,7 @@ local Demand = {
     clock = 0,
     ---@type DemandTick|nil the tick being worked through, a station a frame
     tick = nil,
-    ---@type table
+    ---@type table<string, number>
     stats = {},
 }
 

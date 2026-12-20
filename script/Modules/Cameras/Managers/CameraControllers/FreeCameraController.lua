@@ -143,6 +143,9 @@ function FreeCameraController:rotate(yawDelta, pitchDelta, rollDelta)
     self.roll = euler.z
 end
 
+---@param direction Vec3f
+---@param speed number
+---@param dt number
 function FreeCameraController:move(direction, speed, dt)
     local pos      = self:getPosition()
     local rot      = self:getRotation()

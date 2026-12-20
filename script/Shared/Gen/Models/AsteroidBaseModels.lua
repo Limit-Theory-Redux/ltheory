@@ -274,7 +274,7 @@ end
 --- Generate a carved-cave asteroid base model bundle matching StationModels.generate's return shape.
 ---@param seed GameSeed
 ---@param archetype string "hideout"|"miningOutpost"
----@param config table|nil { material?, paintColor? }
+---@param config { material?: MaterialInstance, paintColor?: number[] }|nil { material?, paintColor? }
 ---@return table { mesh: Mesh, meshes: MeshWithMaterial[], archetype: string, parts: table[], cave: AsteroidCaveGeom }
 function AsteroidBaseModels.generate(seed, archetype, config)
     config = config or {}

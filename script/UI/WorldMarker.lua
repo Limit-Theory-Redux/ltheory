@@ -66,8 +66,8 @@ local function measure(text, size) return Cache.Font(WorldMarker.FONT, size):get
 local function measureDist(text, size) return Cache.Font(WorldMarker.DIST_FONT, size):getSize(text).z end
 
 --- A colour made light and soft, as the place icons are: part way to white.
----@param rgb table|nil { r, g, b } or { [1], [2], [3] }
----@return table|nil
+---@param rgb number[]|{ r?: number, g?: number, b?: number }|nil { r, g, b } or { [1], [2], [3] }
+---@return number[]|nil
 function WorldMarker.soften(rgb)
     if not rgb then return nil end
     local r, g, b = rgb[1] or rgb.r or 1, rgb[2] or rgb.g or 1, rgb[3] or rgb.b or 1

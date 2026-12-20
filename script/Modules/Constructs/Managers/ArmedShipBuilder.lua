@@ -31,28 +31,28 @@ local WeaponRegistry = require("Shared.Registries.WeaponRegistry")
 
 ---@class ArmedShipConstruction
 ---@field seed GameSeed
----@field streams table { master, content, target } RNG streams from the seed
----@field shipHandle table ConstructManager handle of the ship
+---@field streams { master: RNG, content: RNG, target: RNG } RNG streams from the seed
+---@field shipHandle ConstructHandle ConstructManager handle of the ship
 ---@field ship Entity
 ---@field shipBody RigidBody
 ---@field shipRadius number
 ---@field shipData ShipDataComponent
----@field discoveredMounts table[]
----@field discovery table
----@field mounts table[]
+---@field discoveredMounts DiscoveredHullMount[]
+---@field discovery { fallbackUsed: boolean }
+---@field mounts DiscoveredHullMount[]
 ---@field mountIds string[]
----@field loadout table[]
----@field loadoutByMount table<string, table>
+---@field loadout ResolvedLoadoutEntry[]
+---@field loadoutByMount table<string, ResolvedLoadoutEntry>
 ---@field turrets WeaponMount[]
 ---@field turretsById table<string, WeaponMount>
----@field generatedWeapons table<string, table>
----@field trackingModule table|nil
+---@field generatedWeapons table<string, WeaponDefinition>
+---@field trackingModule { ref: ProceduralContentRef, stats?: table<string, number> }|nil
 ---@field control WeaponControlComponent
 ---@field capacitor WeaponCapacitorComponent|nil
 ---@field weaponTrackingComponent WeaponTrackingComponent|nil
 ---@field targeting TargetingComponent|nil
 ---@field defaultWeapon WeaponDefinition|nil
----@field defaultIdentity table|nil
+---@field defaultIdentity WeaponIdentity|nil
 ---@field beamMountCount integer
 ---@field projectileMountCount integer
 
@@ -83,6 +83,35 @@ local function createSeedStreams(seed)
     }
 end
 
+---@class ArmedShipSeedStreams
+---@field master RNG
+---@field content RNG
+---@field target RNG
+
+---@class ProceduralWeaponRecipeEntry
+---@field key string
+---@field args table<string, unknown>
+
+---@class ArmedShipRecipe
+---@field seed GameSeed
+---@field ship? { shipType: ShipType, config?: table<string, unknown>, stats?: ShipStats }
+---@field mountDiscovery? table<string, unknown>
+---@field mountPlacement? table<string, unknown>
+---@field proceduralWeapons? ProceduralWeaponRecipeEntry[]
+---@field tracking? table<string, unknown>|false
+---@field trackingComponent? table<string, unknown>
+---@field control? table<string, unknown>
+---@field capacitors? table<string, unknown>
+---@field targeting? table<string, unknown>
+---@field loadout? LoadoutEntry[]
+---@field loadoutPolicy? LoadoutPolicy
+---@field defaultWeapon? LoadoutEntry
+---@field requireLoadoutForAllMounts? boolean
+
+---@param recipe ArmedShipRecipe
+---@param seed GameSeed
+---@param streams ArmedShipSeedStreams
+---@return { trackingModule: table<string, unknown>|nil, generatedWeapons: table<string, table<string, unknown>> }
 local function generateContent(recipe, seed, streams)
     local contentRng = streams.content
     local trackingModule
@@ -113,15 +142,18 @@ end
 
 ---The registered weapon a loadout entry names: a procedural weapon of the
 ---recipe (`generatedKey`) or a registry weapon (`weaponId` / `weaponRef`).
----@param entry table
----@param generatedWeapons table<string, table>|nil
----@return WeaponDefinition weapon, table identity
+---@param entry LoadoutEntry
+---@param generatedWeapons table<string, WeaponDefinition>|nil
+---@return WeaponDefinition weapon, WeaponIdentity identity
 function ArmedShipBuilder:resolveWeaponEntry(entry, generatedWeapons)
     assert(type(entry) == "table", "weapon identity must be a table")
     local weaponId = entry.weaponId
     local weaponRef = entry.weaponRef
     if entry.generatedKey then
-        local generated = generatedWeapons and generatedWeapons[entry.generatedKey]
+        local generated = nil
+        if generatedWeapons then
+            generated = generatedWeapons[entry.generatedKey]
+        end
         assert(generated,
             "loadout references an unknown procedural weapon key: " .. tostring(entry.generatedKey))
         weaponId = nil
@@ -137,8 +169,8 @@ end
 
 ---Build the ship and its armament. Errors (bad recipe, a loadout that does not
 ---fit the hull) are raised after the half-built ship is destroyed again.
----@param recipe table see the file header
----@param options { constructManager: ConstructManager|nil, armamentManager: ShipArmamentManager|nil, shipConfig: table|nil }|nil
+---@param recipe ArmedShipRecipe see the file header
+---@param options { constructManager: ConstructManager|nil, armamentManager: ShipArmamentManager|nil, shipConfig: ShipGenConfig|nil }|nil
 ---shipConfig fields override recipe.ship.config (position, scale, rotation, isKinematic...)
 ---@return ArmedShipConstruction
 function ArmedShipBuilder:build(recipe, options)

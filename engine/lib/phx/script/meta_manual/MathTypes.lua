@@ -197,7 +197,7 @@ function Vec2d.Identity() end
 ---@operator div(Vec2i|number): Vec2i
 ---@operator pow(Vec2i): Vec2i
 ---@operator unm: Vec2i
----@overload fun(x?: integer, y?: integer): Vec2i
+---@overload fun(x?: number, y?: number): Vec2i
 Vec2i = {}
 ---@return Vec2i
 function Vec2i.Identity() end
@@ -318,7 +318,7 @@ Vec2u = {}
 ---@field public cross fun(self: Vec3f, b: Vec3f): Vec3f
 ---@field public distance fun(self: Vec3f, b: Vec3f): number
 ---@field public distanceSquared fun(self: Vec3f, b: Vec3f): number
----@field public dot fun(self: Vec3f, b: Vec3f): number
+---@field public dot fun(self: Vec3f, b: Vec3Base): number
 ---@field public approximatelyEqual fun(self: Vec3f, b: Vec3f): boolean
 ---@field public equal fun(self: Vec3f, b: Vec3f): boolean
 ---@field public iinverse fun(self: Vec3f)
@@ -471,7 +471,7 @@ function Vec3d.Identity() end
 ---@operator div(Vec3i|number): Vec3i
 ---@operator pow(Vec3i): Vec3i
 ---@operator unm: Vec3i
----@overload fun(x?: integer, y?: integer, z?: integer): Vec3i
+---@overload fun(x?: number, y?: number, z?: number): Vec3i
 Vec3i = {}
 ---@return Vec3i
 function Vec3i.Identity() end
@@ -617,6 +617,7 @@ function Position.Identity() end
 ---@field public ilerp fun(self: self, b: self, t: number)
 ---@field public lerp fun(self: self, b: self, t: number): self
 ---@field public normalize fun(self: self): self
+---@field public iscale fun(self: self, s: number)
 ---@field public toVec4i fun(self: self): Vec4i
 ---@field public toVec4f fun(self: self): Vec4f
 ---@field public toVec4d fun(self: self): Vec4d
@@ -652,6 +653,7 @@ function Position.Identity() end
 ---@field public ilerp fun(self: Vec4f, b: Vec4f, t: number)
 ---@field public lerp fun(self: Vec4f, b: Vec4f, t: number): Vec4f
 ---@field public normalize fun(self: Vec4f): Vec4f
+---@field public iscale fun(self: Vec4f, s: number)
 ---@field public toVec4i fun(self: Vec4f): Vec4i
 ---@field public toVec4f fun(self: Vec4f): Vec4f
 ---@field public toVec4d fun(self: Vec4f): Vec4d
@@ -697,6 +699,7 @@ function Vec4f.Identity() end
 ---@field public ilerp fun(self: Vec4d, b: Vec4d, t: number)
 ---@field public lerp fun(self: Vec4d, b: Vec4d, t: number): Vec4d
 ---@field public normalize fun(self: Vec4d): Vec4d
+---@field public iscale fun(self: Vec4d, s: number)
 ---@field public toVec4i fun(self: Vec4d): Vec4i
 ---@field public toVec4f fun(self: Vec4d): Vec4f
 ---@field public toVec4d fun(self: Vec4d): Vec4d
@@ -742,6 +745,7 @@ function Vec4d.Identity() end
 ---@field public ilerp fun(self: Vec4i, b: Vec4i, t: number)
 ---@field public lerp fun(self: Vec4i, b: Vec4i, t: number): Vec4i
 ---@field public normalize fun(self: Vec4i): Vec4i
+---@field public iscale fun(self: Vec4i, s: number)
 ---@field public toVec4i fun(self: Vec4i): Vec4i
 ---@field public toVec4f fun(self: Vec4i): Vec4f
 ---@field public toVec4d fun(self: Vec4i): Vec4d
@@ -757,7 +761,7 @@ function Vec4d.Identity() end
 ---@operator div(Vec4i|number): Vec4i
 ---@operator pow(Vec4i): Vec4i
 ---@operator unm: Vec4i
----@overload fun(x?: integer, y?: integer, z?: integer, w?: integer): Vec4i
+---@overload fun(x?: number, y?: number, z?: number, w?: number): Vec4i
 Vec4i = {}
 ---@return Vec4i
 function Vec4i.Identity() end
@@ -787,6 +791,7 @@ function Vec4i.Identity() end
 ---@field public ilerp fun(self: Vec4u, b: Vec4u, t: number)
 ---@field public lerp fun(self: Vec4u, b: Vec4u, t: number): Vec4u
 ---@field public normalize fun(self: Vec4u): Vec4u
+---@field public iscale fun(self: Vec4u, s: number)
 ---@field public toVec4i fun(self: Vec4u): Vec4i
 ---@field public toVec4f fun(self: Vec4u): Vec4f
 ---@field public toVec4d fun(self: Vec4u): Vec4d
@@ -906,3 +911,15 @@ Quat = {}
 ---@field public getVec3 fun(self: RNG, l: number, u: number): Vec3f
 ---@field public getVec4 fun(self: RNG, l: number, u: number): Vec4f
 ---@field public getQuat fun(self: RNG): Quat
+
+---@class Ray
+---@field public px number
+---@field public py number
+---@field public pz number
+---@field public dirx number
+---@field public diry number
+---@field public dirz number
+---@field public tMin number
+---@field public tMax number
+---@field public getDirection fun(self: Ray): Vec3d
+---@field public getOrigin fun(self: Ray): Position

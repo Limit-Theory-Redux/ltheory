@@ -24,9 +24,19 @@ function JumpGateGenerator:createModel()
     return PropModels.buildJumpGateModel()
 end
 
+---@class JumpGateGenConfig
+---@field planetDistance number
+---@field beltDistance number
+---@field starDistance number
+---@field pointsOfInterest { min: integer, max: integer }
+---@field heightJitter number
+---@field radius number
+---@field gateRadius number|nil
+---@field ringRadius number|nil
+
 --- What a point of interest is and how big, for placing gates around it.
 ---@param entity Entity
----@param cfg table Config.game.jumpGates
+---@param cfg JumpGateGenConfig Config.game.jumpGates
 ---@return { entity: Entity, label: string, position: Position, distance: number }|nil
 local function pointOfInterest(entity, cfg)
     local transform = entity:get(PhysicsComponents.Transform)
@@ -60,7 +70,7 @@ end
 ---@param planets Entity[]
 ---@param belts Entity[]
 ---@param star Entity|nil
----@param cfg table
+---@param cfg JumpGateGenConfig
 ---@return { entity: Entity, label: string, position: Position, distance: number }[]
 local function collectPointsOfInterest(planets, belts, star, cfg)
     local pois = {}
@@ -77,6 +87,11 @@ local function collectPointsOfInterest(planets, belts, star, cfg)
 end
 
 --- Pick `count` distinct entries of `list` at random (partial Fisher-Yates).
+---@generic T
+---@param rng RNG
+---@param list T[]
+---@param count integer
+---@return T[]
 local function pickDistinct(rng, list, count)
     local pool = {}
     for i, item in ipairs(list) do pool[i] = item end
@@ -140,7 +155,7 @@ end
 --- Create the played system's gates and add them to the physics world. They
 --- are attached to the star system entity, so they go with it (and the maps
 --- find them); remove their rigid bodies from the world before destroying it.
----@param args { seed: GameSeed, galaxy: Galaxy, systemId: integer, starSystem: Entity, planets: Entity[], belts: Entity[], star: Entity|nil, world: Physics, cfg: table }
+---@param args { seed: GameSeed, galaxy: Galaxy, systemId: integer, starSystem: Entity, planets: Entity[], belts: Entity[], star: Entity|nil, world: Physics, cfg: JumpGateGenConfig }
 ---@return JumpGatePlacement[]
 function JumpGateGenerator:createGates(args)
     local galaxy, cfg = args.galaxy, args.cfg

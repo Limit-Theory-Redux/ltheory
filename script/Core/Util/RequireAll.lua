@@ -59,8 +59,8 @@ end
 -- @results - folder's hierarchical results
 ---@param path string
 ---@param processFile fun(fileName: string, filePath: string): unknown
----@param processResults fun(path: string, results: table)
----@return table
+---@param processResults fun(path: string, results: table<string, unknown>)
+---@return table<string, unknown>
 function collectAllLuaFiles(path, processFile, processResults)
     local pathWithSlashes = path:gsub('%.', '/')
 

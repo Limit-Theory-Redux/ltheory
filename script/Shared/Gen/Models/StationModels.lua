@@ -470,7 +470,7 @@ local BUILDERS = {
 --- GPU SDF carved-cave asteroid bases (`AsteroidBaseModels`), falling back to
 --- the procedural metal builder if invoked headless without a GPU renderer.
 ---@param seed GameSeed
----@param config table|nil { archetype?, material?, paintColor? }
+---@param config { archetype?: string, material?: MaterialInstance, paintColor?: number[] }|nil { archetype?, material?, paintColor? }
 ---@return table { mesh: Mesh, meshes: MeshWithMaterial[], archetype: string }
 function StationModels.generate(seed, config)
     config = config or {}

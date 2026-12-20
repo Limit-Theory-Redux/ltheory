@@ -97,15 +97,21 @@ end
 ---@param y number
 ---@param width number
 ---@param label string
----@param dropdownArgs table
+---@param dropdownArgs { x?: number, y?: number, w?: number, selections: string[]|function, getIndex: function, setIndex: function, enabled?: function|nil, toolTip?: string|function|nil }
 ---@return MenuWidget[]
 local function dropdownRow(labelRight, y, width, label, dropdownArgs)
-    dropdownArgs.x = labelRight + 18
-    dropdownArgs.y = y
-    dropdownArgs.w = width
     return {
         UIComponent.MenuLabel { x = labelRight, y = y, h = 40, align = "right", text = label },
-        UIComponent.MenuDropdown(dropdownArgs),
+        UIComponent.MenuDropdown {
+            x = labelRight + 18,
+            y = y,
+            w = width,
+            selections = dropdownArgs.selections,
+            getIndex = dropdownArgs.getIndex,
+            setIndex = dropdownArgs.setIndex,
+            enabled = dropdownArgs.enabled,
+            toolTip = dropdownArgs.toolTip,
+        },
     }
 end
 

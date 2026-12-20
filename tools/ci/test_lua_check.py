@@ -324,6 +324,74 @@ class UntypedParams(unittest.TestCase):
         r = lc.untyped_params.ratchet({"a.lua": 4}, {"a.lua": 3}, files={"b.lua"})
         self.assertEqual((r.over, r.stale), ({}, {}))
 
+    def test_bare_table_param_does_not_satisfy_untyped_check(self):
+        for decl in ("table", "table|nil", "table[]", "table[]|nil", "table | nil", "table?"):
+            with self.subTest(decl=decl):
+                src = f"---@param cfg {decl}\nlocal function f(cfg)\n    return cfg.id\nend\n"
+                self.assertEqual(self.scan(src), [("cfg", 2)])
+
+    def test_parameterized_table_param_satisfies_untyped_check(self):
+        for decl in ("table<string, number>", "table<integer, ItemStack>|nil"):
+            with self.subTest(decl=decl):
+                src = f"---@param m {decl}\nlocal function f(m)\n    return m.id\nend\n"
+                self.assertEqual(self.scan(src), [])
+
+
+class LooseTables(unittest.TestCase):
+    def scan(self, src):
+        return [(h.tag, h.line, h.col) for h in lc.loose_tables.scan(src)]
+
+    def test_detects_bare_table_across_tags(self):
+        src = "\n".join([
+            "---@param game table",
+            "---@param opt table|nil",
+            "---@param items table[]",
+            "---@param maybeItems table[]|nil",
+            "---@return table",
+            "---@return Entity, table|nil",
+            "---@return string key, table archetype the config entry",
+            "---@field data table",
+            "---@field public nested table<string, table>",
+            "---@field cb fun(): table its block",
+            "---@type table",
+        ])
+        hits = self.scan(src)
+        self.assertEqual([(tag, line) for tag, line, _ in hits], [
+            ("param", 1),
+            ("param", 2),
+            ("param", 3),
+            ("param", 4),
+            ("return", 5),
+            ("return", 6),
+            ("return", 7),
+            ("field", 8),
+            ("field", 9),
+            ("field", 10),
+            ("type", 11),
+        ])
+
+    def test_allows_parameterized_maps_and_prose(self):
+        src = "\n".join([
+            "---@param m table<string, number>",
+            "---@param m2 table<string, table<integer, boolean>>|nil",
+            "---@param strings { index: table<string, integer>, count: integer } the string table so far",
+            "---@return MyTable",
+            "---@field table_name string",
+            "---@type table<integer, string>",
+            "-- plain comment mentioning table",
+        ])
+        self.assertEqual(self.scan(src), [])
+
+    def test_ratchet_failures_and_stale_baselines(self):
+        r = lc.loose_tables.ratchet(
+            {"same.lua": 3, "over.lua": 4, "under.lua": 1, "new.lua": 1},
+            {"same.lua": 3, "over.lua": 2, "under.lua": 2, "cleared.lua": 1},
+        )
+        self.assertEqual(r.over, {"over.lua": (4, 2), "new.lua": (1, 0)})
+        self.assertEqual(r.stale, {"under.lua": (1, 2), "cleared.lua": (0, 1)})
+        r_scoped = lc.loose_tables.ratchet({"over.lua": 4}, {"over.lua": 2}, files={"other.lua"})
+        self.assertEqual((r_scoped.over, r_scoped.stale), ({}, {}))
+
 
 class InstallLuaLS(unittest.TestCase):
     @staticmethod

@@ -216,13 +216,39 @@ local COLUMN_GAP             = 10 -- least room between a row's left and right t
 local DESC_MAX_LINES         = 5
 local ABIL_MAX_LINES         = 3
 
+---@class ItemTooltipStatRow
+---@field tone? string
+---@field label string
+---@field value? string
+---@field below? string
+
+---@class ItemTooltipLayout
+---@field name string
+---@field badge string|nil
+---@field group string
+---@field stats ItemTooltipStatRow[]
+---@field ability string[]|nil
+---@field description string[]|nil
+---@field footerRight string
+---@field origin string
+---@field footerStacked? boolean
+---@field height number
+
 --- How the card's text is laid out: every string cut or wrapped to the card
 --- so no two pieces can overlap, and the card's height from the result.
 ---@param data ItemTooltipData
 ---@param style ItemTierStyle
----@return table
+---@return ItemTooltipLayout
 local function layout(data, style)
-    local L = {}
+    ---@type ItemTooltipLayout
+    local L = {
+        name = "",
+        group = "",
+        stats = {},
+        footerRight = "",
+        origin = "",
+        height = 0,
+    }
     -- Name and tier pill: the pill is measured, the name gets the rest
     local pillW = textWidth(PILL_FONT, PILL_SIZE, style.label) + 12
     L.name = fitText(data.name, NAME_FONT, NAME_SIZE, HEAD_W - pillW - COLUMN_GAP)
@@ -239,13 +265,20 @@ local function layout(data, style)
         local value = tostring(st.value or "")
         local valueW = textWidth(VALUE_FONT, 11, value)
         local labelW = textWidth(SMALL_FONT, SMALL_SIZE, st.label)
-        local row = { tone = st.tone }
+        ---@type ItemTooltipStatRow
+        local row
         if valueW + COLUMN_GAP + math.min(labelW, 60) <= INNER_W then
-            row.label = fitText(st.label, SMALL_FONT, SMALL_SIZE, INNER_W - valueW - COLUMN_GAP)
-            row.value = value
+            row = {
+                tone = st.tone,
+                label = fitText(st.label, SMALL_FONT, SMALL_SIZE, INNER_W - valueW - COLUMN_GAP),
+                value = value,
+            }
         else
-            row.label = fitText(st.label, SMALL_FONT, SMALL_SIZE, INNER_W)
-            row.below = fitText(value, VALUE_FONT, 11, INNER_W)
+            row = {
+                tone = st.tone,
+                label = fitText(st.label, SMALL_FONT, SMALL_SIZE, INNER_W),
+                below = fitText(value, VALUE_FONT, 11, INNER_W),
+            }
         end
         L.stats[#L.stats + 1] = row
     end

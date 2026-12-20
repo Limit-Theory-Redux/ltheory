@@ -11,9 +11,53 @@ local Items = require("Shared.Registries.Items")
 ---
 --- The range is a number in the config so a future ship module can raise it:
 --- `MarketIntel:setRange(jumps)`.
+---@class MarketIntelQuote
+---@field bid? number
+---@field ask? number
+---@field last? number
+
+---@class MarketIntelStation
+---@field systemId integer
+---@field label string
+---@field at number
+---@field quotes table<integer, MarketIntelQuote>
+
+---@class MarketIntelNearbyRow
+---@field key string
+---@field label string
+---@field systemId integer
+---@field systemName string
+---@field jumps integer
+---@field at number
+---@field age number
+---@field quoteCount integer
+---@field quotes table<integer, MarketIntelQuote>
+
+---@class MarketIntelItemRow
+---@field label string
+---@field systemName string
+---@field jumps integer
+---@field age number
+---@field bid? number
+---@field ask? number
+---@field last? number
+
+---@class MarketIntelSpreadRow
+---@field item ItemDefinition
+---@field buyAt { label: string, systemName: string, [string]: unknown }
+---@field buyPrice number
+---@field sellAt { label: string, systemName: string, [string]: unknown }
+---@field sellPrice number
+---@field margin number
+---@field roi number
+---@field units integer
+---@field tripProfit number
+---@field jumps integer
+---@field age number
+
 ---@class MarketIntel
 local MarketIntel = {
-    ---@type table<string, table> station key -> { systemId, label, at, quotes }
+    ---@type table<string, MarketIntelStation> station key -> { systemId, label, at, quotes }
     stations = {},
     ---@type integer|nil
     range = nil,
@@ -72,7 +116,7 @@ end
 
 --- The systems within `range` jumps of `fromId`, by breadth first search over
 --- the galaxy's links: id -> jumps away (0 for the system itself).
----@param galaxy table the galaxy (GalaxyGenerator)
+---@param galaxy Galaxy the galaxy (GalaxyGenerator)
 ---@param fromId integer
 ---@param range integer
 ---@return table<integer, integer>
@@ -99,32 +143,32 @@ local function withinJumps(galaxy, fromId, range)
     return distance
 end
 
----@param a table
----@param b table
+---@param a MarketIntelNearbyRow
+---@param b MarketIntelNearbyRow
 ---@return boolean
 local function compareNearbyRows(a, b)
     if a.jumps ~= b.jumps then return a.jumps < b.jumps end
     return a.key < b.key
 end
 
----@param a table
----@param b table
+---@param a MarketIntelSpreadRow
+---@param b MarketIntelSpreadRow
 ---@return boolean
 local function compareSpreadTrip(a, b)
     if a.tripProfit ~= b.tripProfit then return a.tripProfit > b.tripProfit end
     return a.roi > b.roi
 end
 
----@param a table
----@param b table
+---@param a MarketIntelSpreadRow
+---@param b MarketIntelSpreadRow
 ---@return boolean
 local function compareSpreadRoi(a, b)
     if a.roi ~= b.roi then return a.roi > b.roi end
     return a.tripProfit > b.tripProfit
 end
 
----@param a table
----@param b table
+---@param a MarketIntelSpreadRow
+---@param b MarketIntelSpreadRow
 ---@return boolean
 local function compareSpreadMargin(a, b)
     return a.margin > b.margin
@@ -138,7 +182,7 @@ local SPREAD_COMPARATORS = {
 
 ---@param ask number
 ---@param bid number
----@param def table
+---@param def ItemDefinition
 ---@param maxBudget number|nil
 ---@param cargoCap number|nil
 ---@return number margin
@@ -160,7 +204,7 @@ local function computeSpreadMetrics(ask, bid, def, maxBudget, cargoCap)
     return margin, roi, units, units * margin
 end
 
----@param rec table
+---@param rec MarketIntelNearbyRow|{ at?: number, age?: number }
 ---@param now number
 ---@return number
 local function stationAge(rec, now)
@@ -170,10 +214,10 @@ end
 
 --- What is known of the markets within reach of a system, nearest first:
 --- one row per station, with how long ago it was seen.
----@param galaxy table|nil
+---@param galaxy Galaxy|nil
 ---@param fromId integer the system the player is in
 ---@param now number the game clock
----@return table[] rows { key, label, systemId, systemName, jumps, at, age, quoteCount, quotes }
+---@return MarketIntelNearbyRow[] rows
 function MarketIntel:nearby(galaxy, fromId, now)
     local rows = {}
     local distance = galaxy and withinJumps(galaxy, fromId, self:getRange()) or { [fromId] = 0 }
@@ -202,11 +246,11 @@ end
 
 --- Where one item is dearest and cheapest within reach, out of what is
 --- known: the trading opportunity, as far as the player can see it.
----@param galaxy table|nil
+---@param galaxy Galaxy|nil
 ---@param fromId integer
 ---@param itemId integer
 ---@param now number
----@return table[] rows { label, systemName, jumps, age, bid, ask, last }
+---@return MarketIntelItemRow[] rows
 function MarketIntel:forItem(galaxy, fromId, itemId, now)
     local rows = {}
     for _, record in ipairs(self:nearby(galaxy, fromId, now)) do
@@ -229,12 +273,12 @@ end
 
 --- The best spread known within reach: buy here, sell there. What a trader
 --- wants to see on arriving in a system.
----@param galaxy table|nil
+---@param galaxy Galaxy|nil
 ---@param fromId integer
 ---@param now number
 ---@param limit integer|nil how many to return (default 6)
----@param opts table|nil { nearby?: table[], maxBudget?: number, cargoCapacity?: number, affordableOnly?: boolean, sortBy?: "trip"|"roi"|"margin", uniqueItems?: boolean }
----@return table[] rows { item, buyAt, buyPrice, sellAt, sellPrice, margin, roi, units, tripProfit, jumps, age }
+---@param opts { nearby?: MarketIntelNearbyRow[], maxBudget?: number, cargoCapacity?: number, affordableOnly?: boolean, sortBy?: "trip"|"roi"|"margin", uniqueItems?: boolean }|nil
+---@return MarketIntelSpreadRow[] rows
 function MarketIntel:bestSpreads(galaxy, fromId, now, limit, opts)
     opts = opts or {}
     local nearby = opts.nearby or self:nearby(galaxy, fromId, now)

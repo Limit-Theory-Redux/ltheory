@@ -41,16 +41,25 @@ local Items = require("Shared.Registries.Items")
 ---@field value number what its parts are worth
 ---@field shippedIn boolean|nil closed without being built here
 
+---@class AttritionStats
+---@field opened integer
+---@field built integer
+---@field shippedIn integer
+---@field partsValue number
+---@field buildSeconds number
+---@field funded? number
+---@field bought? number
+
 ---@class Attrition
 local Attrition = {
     ---@type AttritionOrder[] the open orders, oldest first
     orders = {},
     nextId = 1,
-    ---@type table<table, table<integer, integer>> station -> itemId -> units still wanted
+    ---@type table<Entity, table<integer, integer>> station -> itemId -> units still wanted
     wantedAt = {},
-    ---@type table<table, number> station -> credits put by for parts (a hideout's fenced plunder)
+    ---@type table<Entity, number> station -> credits put by for parts (a hideout's fenced plunder)
     funds = {},
-    ---@type table|nil
+    ---@type AttritionStats|nil
     stats = nil,
 }
 
@@ -69,7 +78,7 @@ Attrition:reset()
 --- What rebuilding a ship of a role takes: `{ item, count }` each, or nil
 --- for a role that is not rebuilt here (pirates come from outside).
 ---@param role string
----@return table[]|nil
+---@return { item: ItemDefinition, count: integer }[]|nil
 function Attrition.bill(role)
     local c = cfg()
     local losses = c and c.losses and c.losses[role]
@@ -95,12 +104,14 @@ function Attrition.rebuilds(role)
 end
 
 --- What one unit of an item is worth, for the stats and the contracts.
+---@param def ItemDefinition
+---@return number
 local function valueOf(def)
     return def.startEquilibriumPrice or Config.game.trade.defaultPrice
 end
 
 ---@param self Attrition
----@param station table
+---@param station Entity
 ---@param itemId integer
 ---@param units integer more wanted
 local function addWanted(self, station, itemId, units)
@@ -114,7 +125,7 @@ local function addWanted(self, station, itemId, units)
 end
 
 ---@param self Attrition
----@param station table
+---@param station Entity
 ---@param itemId integer
 ---@param units integer fewer wanted (no fewer than none)
 local function removeWanted(self, station, itemId, units)
@@ -193,6 +204,9 @@ end
 --- Spend a station's funds on the parts its orders still want, by
 --- equilibrium value, oldest order first; they go into its stock, where the
 --- orders take them.
+---@param self Attrition
+---@param station StationEntity
+---@param stock StockComponent
 local function spendFunds(self, station, stock)
     local left = self.funds[station]
     if not left or left <= 0 then return end
@@ -242,7 +256,7 @@ end
 
 --- The open orders at a station (the docked screen, the contract board).
 ---@param station StationEntity
----@return table[]
+---@return AttritionOrder[]
 function Attrition:ordersAt(station)
     local out = {}
     for _, order in ipairs(self.orders) do
@@ -286,7 +300,7 @@ end
 --- ones with every part are built after `buildSeconds`. Returns the orders
 --- finished this step (`shippedIn` true for those that waited too long).
 ---@param dt number real seconds
----@return table[] finished
+---@return AttritionOrder[] finished
 function Attrition:update(dt)
     local finished = {}
     if dt <= 0 or #self.orders == 0 then return finished end
@@ -303,6 +317,7 @@ function Attrition:update(dt)
         else
             local stock = station:get(Economy.Stock)
             if stock then
+                ---@cast stock StockComponent
                 spendFunds(self, station, stock)
                 for itemId, left in pairs(order.needs) do
                     local taken = stock:remove(itemId, left)
@@ -331,7 +346,7 @@ function Attrition:update(dt)
 end
 
 --- A word on an order's parts: "2 Drakescale Plating, 40 Steel".
----@param order table
+---@param order AttritionOrder
 ---@return string
 function Attrition.describe(order)
     local parts = {}

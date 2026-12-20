@@ -17,7 +17,7 @@ local Items = require("Shared.Registries.Items")
 ---@class StockComponent: Component
 ---@field units table<integer, integer>
 ---@field capacity number|nil
----@field tradeBook table|nil
+---@field tradeBook { traded: table<integer, boolean>, target: table<integer, number> }|nil
 ---@field platingCredit number|nil
 ---@overload fun(self: StockComponent, capacity: number|nil): StockComponent subclass internal
 ---@overload fun(capacity: number|nil): StockComponent subclass external
@@ -297,7 +297,7 @@ end
 
 --- Every item held, as a list of `{ item = ItemDefinition, units = integer }`,
 --- in a stable order (by item id) so a list on screen does not jump about.
----@return table[]
+---@return { item: ItemDefinition, units: integer }[]
 function StockComponent:list()
     local rows = {}
     for id, units in pairs(self.units) do

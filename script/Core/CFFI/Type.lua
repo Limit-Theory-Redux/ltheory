@@ -5,6 +5,35 @@
   only where required, not as a kludge.
 ----------------------------------------------------------------------------]]
 --
+---@class CFFIField
+---@field T CFFIType
+---@field name string
+
+---@class CFFIType
+---@field name string
+---@field niceName string
+---@field id integer
+---@field fields CFFIField[]
+---@field fieldTable table<string, CFFIField>
+---@field parent? CFFIType
+---@field defined? boolean
+---@field managed? boolean
+---@field methods table<string, function>
+---@field metatable table<string, unknown>
+---@field onSubclass fun(parent: CFFIType, sub: CFFIType)[]
+---@field add? fun(self: CFFIType, T: CFFIType, name: string): CFFIType
+---@field define? fun(self: CFFIType): CFFIType
+---@field delete? fun(self: CFFIType, p: unknown)
+---@field getSize fun(self: CFFIType): integer
+---@field cast fun(self: CFFIType, p: unknown): unknown
+---@field getMetatable fun(self: CFFIType): table<string, unknown>
+---@field addOnDestruct fun(self: CFFIType, fn: function)
+---@field setInitializer fun(self: CFFIType, fn: function)
+
+---@class CFFIObject
+---@field getType fun(self: CFFIObject): CFFIType
+---@field refCount? integer
+
 local Type    = {}
 local byName  = {}
 local byID    = {}
@@ -58,7 +87,7 @@ function TypeT:ensureMeta()
 
         self.metatable.__pairs = function(table)
             local i = 0
-            ---@param data table
+            ---@param data CFFIObject
             ---@return string?, unknown?
             local function iterator(data)
                 i = i + 1
@@ -72,7 +101,7 @@ function TypeT:ensureMeta()
         end
 
         self.metatable.__ipairs = function(table)
-            ---@param data table
+            ---@param data CFFIObject
             ---@param i integer
             ---@return integer?, unknown?
             local function iterator(data, i)
@@ -196,6 +225,9 @@ function Type.Alias(oldName, newName)
     byName[newName] = byName[oldName]
 end
 
+---@param name string
+---@param primitive? boolean
+---@return CFFIType
 function Type.Create(name, primitive)
     local self = byName[name]
     if self then Log.Error('Type <%s> already exists!', name) end
@@ -229,7 +261,7 @@ function Type.Create(name, primitive)
     nextID = nextID + 1
     byName[name] = self
     byID[self.id] = self
-    return self
+    return self --[[@as CFFIType]]
 end
 
 function Type.Get(name)

@@ -398,7 +398,7 @@ function Meridian:finishLoad(state)
 end
 
 --- The ship where the save had it (a new one of the saved kind, at rest).
----@param player table { position, forward }
+---@param player SavedPlayer { position, forward }
 function Meridian:placeShipFromSave(player)
     local p, f = player.position, player.forward
     if not p then return end
@@ -406,7 +406,7 @@ function Meridian:placeShipFromSave(player)
 end
 
 --- Docked again at the station the save was docked at.
----@param player table { docked = station key }
+---@param player SavedPlayer { docked = station key }
 function Meridian:dockFromSave(player)
     if not player.docked then return end
     local places = self.npcs and self.npcs.places

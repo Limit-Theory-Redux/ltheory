@@ -55,7 +55,7 @@ function PlayerCargo:remove(itemId, units)
 end
 
 --- Everything held, `{ item, units }` in item order.
----@return table[]
+---@return { item: ItemDefinition, units: integer }[]
 function PlayerCargo:list()
     return self:get():list()
 end

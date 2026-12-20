@@ -268,7 +268,7 @@ function InitFiles:writeUserInits()
         end
     end
 
-    ---@param t table
+    ---@param t table<unknown, unknown>
     ---@param f? fun(a: unknown, b: unknown): boolean
     ---@return fun(): unknown, unknown
     local function pairsByKeys(t, f)

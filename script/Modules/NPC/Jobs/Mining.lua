@@ -47,8 +47,8 @@ end
 --- there is nothing left to mine, or no station wants more.
 local SCAN_INTERVAL = 0.5
 
----@param _npc table
----@param _ctx table NpcSystem
+---@param _npc NpcRecord
+---@param _ctx NpcSystem
 ---@return NpcAction|nil
 return function(_npc, _ctx)
     local job = Actions.Repeat(function(miner, system)

@@ -17,15 +17,16 @@ rawset(_G, 'Gen', requireAll('Shared.Gen'))
 ---@field public universe Entity|nil
 ---@field public starEntity Entity|nil
 ---@field public labeledEntities WorldLabel[]
----@field public beltEntities table|nil
----@field public stations table|nil
----@field public gates table|nil
+---@field public beltEntities Entity[]|nil
+---@field public stations Entity[]|nil
+---@field public gates JumpGatePlacement[]|nil
 ---@field public docked StationDock|nil the station the player is docked at
 ---@field public _jumpFsm StateMachine|nil formal jump sequence state machine
 ---@field public jump MeridianJump|nil a jump under way
----@field public jumpDepart { gate: table, drive: boolean|nil, from: integer, to: integer, left: number }|nil the view fading into a jump's loading screen
+---@field public jumpDepart { gate: JumpGatePlacement|{ destination: GalaxySystem }, drive: boolean|nil, from: integer, to: integer, left: number }|nil the view fading into a jump's loading screen
 ---@field public arrivalGrace { left: number }|nil just arrived and unseen while holding still
 ---@field public target Entity|nil
+---@field public selectedTarget Entity|{ entity?: Entity, [string]: unknown }|nil
 ---@field public buildTask thread|nil
 ---@field public mapMode integer|nil
 ---@field public mapState SystemMapState|nil
@@ -52,7 +53,8 @@ rawset(_G, 'Gen', requireAll('Shared.Gen'))
 ---@field public autostartScenario Scenario|nil a test state's: start straight into this scenario
 ---@field public autostartSeed GameSeed|nil a test state's: with this seed
 ---@field public debugGod boolean|nil the debug menu's god mode: no damage, no pirates' ambushes
----@field public savedStationStock table<string, table>|nil a loaded game's station stock by station key, until each station is built
+---@field public savedStationStock table<string, { units?: table<integer, integer> }>|nil a loaded game's station stock by station key, until each station is built
+---@field public windowFocused boolean|nil
 ---@field public playerStationEntities OutpostEntry[]|nil the outposts in this system
 ---@field public lastProblem string|nil
 --- A game's seed: a uint64 from the engine's RNG (boxed cdata, not a Lua
@@ -98,7 +100,7 @@ rawset(_G, 'Gen', requireAll('Shared.Gen'))
 ---@field defense OutpostDefense|nil its defence platform, while it is in the scene
 
 ---@class OutpostDefense
----@field handle table the construction's ship handle
+---@field handle ConstructHandle the construction's ship handle
 ---@field entity Entity
 ---@field battery WeaponBattery|nil
 ---@field label WorldLabel its entry in labeledEntities
@@ -587,7 +589,7 @@ function Meridian:isTravelGame()
 end
 
 --- The current system's hostility level (Config.game.hostility.levels).
----@return table|nil level, integer|nil index
+---@return NpcHostilityLevel|nil level, integer|nil index
 function Meridian:currentHostility()
     local levels = Config.game.hostility.levels
     local system = self.galaxy and self.galaxy.systems[self.currentSystemId]
@@ -706,7 +708,7 @@ end
 
 --- A hit the weapons landed (CombatLog): the player's hits on an NPC cost
 --- standing with its faction (once a second per ship, not per bolt).
----@param event table
+---@param event CombatLogEvent
 function Meridian:onCombatHit(event)
     if self.playerShip and (event.attacker == self.playerShip or event.target == self.playerShip) then
         HudFocus.wake()
@@ -741,7 +743,7 @@ end
 --- A killing blow (CombatLog). The player's: standing moves (the faction
 --- likes the player less, its enemies more), and an outlaw's (a ship whose
 --- faction the bounty issuer is hostile to) bounty is paid.
----@param event table
+---@param event CombatLogEvent
 function Meridian:onCombatKill(event)
     if not self.npcs then return end
     -- Who shot whom down, NPC or not: a pirate that kills a hauler takes
@@ -798,7 +800,7 @@ function Meridian:onCombatKill(event)
 end
 
 --- A bounty target down: its voucher, to cash at a station.
----@param contract table
+---@param contract BountyContract
 function Meridian:announceVoucher(contract)
     ShipVoice.play("bounty_eliminated")
     self:logMessage(string.format("%s '%s' destroyed. Return to any lawful station to redeem your reward.",
@@ -835,7 +837,7 @@ end
 
 --- The hull points missing, what repairing them all would cost here, and
 --- of what (Repairs: the station's Drakescale Plating, else dear).
----@return number missing, number cost, table|nil quote
+---@return number missing, number cost, RepairQuote|nil quote
 function Meridian:hullRepairQuote()
     local health = self.playerShip and self.playerShip:get(CoreComponentsAll.Health)
     if not health then return 0, 0, nil end

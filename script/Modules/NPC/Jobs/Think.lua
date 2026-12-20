@@ -450,7 +450,7 @@ end
 
 ---@param npc NpcRecord NpcSystem's record
 ---@param ctx NpcSystem
----@return table|nil job an NPC action, nil to stay idle
+---@return NpcAction|nil job an NPC action, nil to stay idle
 function Think.chooseJob(npc, ctx)
     local places, rng = ctx.places, ctx.rng
 

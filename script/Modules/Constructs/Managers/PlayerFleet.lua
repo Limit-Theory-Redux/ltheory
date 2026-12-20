@@ -319,7 +319,7 @@ end
 --- which should not happen, since a fit is made on the hull it is for, but a
 --- changed hull definition should not swallow a module.
 ---@param entity Entity
----@param turrets table[] the builder's turret records
+---@param turrets WeaponMount[] the builder's turret records
 ---@param spare StockComponent|nil where fittings with nowhere to go are put
 ---@return integer returned how many were handed back
 ---@return integer lost how many of those `spare` had no room for
@@ -349,6 +349,7 @@ function PlayerFleet:restore(entity, turrets, spare)
     end
 
     local returned, lost = 0, 0
+    ---@param def FittingDefinition
     local function handBack(def)
         returned = returned + 1
         if not spare or spare:add(def.itemId, 1) < 1 then lost = lost + 1 end

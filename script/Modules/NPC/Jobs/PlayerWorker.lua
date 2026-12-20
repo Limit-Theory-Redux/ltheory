@@ -643,8 +643,8 @@ end
 -- Main Repeat Job
 ------------------------------------------------------------------------------
 
----@param _npc table
----@param _ctx table NpcSystem
+---@param _npc NpcRecord
+---@param _ctx NpcSystem
 ---@return NpcAction|nil
 return function(_npc, _ctx)
     local job = Actions.Repeat(function(worker, system)

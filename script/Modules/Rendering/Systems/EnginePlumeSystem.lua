@@ -358,7 +358,7 @@ end
 --- block: `Matrix.LookUp(p - eye, -f, OrthoVector(f))` without allocating a
 --- native matrix (and its finalizer) per plume per pass every frame.
 ---@param m ffi.cdata* float[16], column-major
----@param p table plume
+---@param p { x: number, y: number, z: number, fx: number, fy: number, fz: number } plume
 ---@param eye Position
 local function writeWorld(m, p, eye)
     local ilen = 1 / math.sqrt(p.fx * p.fx + p.fy * p.fy + p.fz * p.fz)
@@ -382,7 +382,31 @@ end
 
 local PLUME_PIPELINE = { blend = BlendMode.Additive, cull = CullFace.Front, depthTest = true, depthWrite = false }
 
+---@class EnginePlume
+---@field x number
+---@field y number
+---@field z number
+---@field fx number
+---@field fy number
+---@field fz number
+---@field length number
+---@field width number
+---@field r number
+---@field g number
+---@field b number
+---@field throttle number
+---@field alpha number
+---@field head number
+---@field seed number
+---@field plumeType integer|nil
+
 --- Draw ray-marched volumetric plume boxes (`Primitive.Cube` + `wvp/thrusterplume_draw`).
+---@param pass RenderPass
+---@param shader Shader
+---@param mesh Mesh
+---@param plumes EnginePlume[]
+---@param eye Position
+---@param time number
 local function drawVolumetricPlumes(pass, shader, mesh, plumes, eye, time)
     pass:setPipeline(Pipelines.get(shader, PLUME_PIPELINE))
     for i = 1, #plumes do
@@ -426,6 +450,11 @@ local function drawVolumetricPlumes(pass, shader, mesh, plumes, eye, time)
 end
 
 --- Draw one billboard sprite per nozzle glow
+---@param pass RenderPass
+---@param shader Shader
+---@param mesh Mesh
+---@param plumes EnginePlume[]
+---@param eye Position
 local function drawHeads(pass, shader, mesh, plumes, eye)
     pass:setPipeline(Pipelines.get(shader, Pipelines.Additive))
     for i = 1, #plumes do

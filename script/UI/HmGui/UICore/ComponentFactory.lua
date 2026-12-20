@@ -2,7 +2,7 @@
 --- Replaces duplicated `__call = function(cls, ...) return cls:new(...) end` boilerplate.
 
 ---@class UIComponentFactoryClass
----@field new fun(self: table, ...): table
+---@field new fun(self: UIComponentFactoryClass, ...): unknown
 
 local ComponentFactory = {}
 
@@ -10,7 +10,7 @@ local ComponentFactory = {}
 ComponentFactory.meta = {
     ---@param cls UIComponentFactoryClass
     ---@param ... unknown
-    ---@return table
+    ---@return unknown
     __call = function(cls, ...)
         return cls:new(...)
     end,

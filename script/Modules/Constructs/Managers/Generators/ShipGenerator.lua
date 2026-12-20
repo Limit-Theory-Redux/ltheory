@@ -33,11 +33,17 @@ local SHIP_MESH_VARIANTS = 6
 local shipMeshCache = {}
 ShipGenerator.meshVariants = SHIP_MESH_VARIANTS
 
+---@class ShipGenConfig: FighterGenConfig
+---@field archetype? string
+---@field role? string
+---@field faction? string
+---@field generation? CapitalHullRecipe
+
 ---Generate mesh/model bundle based on ship type
 ---@param seed GameSeed
 ---@param shipType ShipType
 ---@param hull integer|nil hull variant: picks among the type's cached meshes
----@param config table|nil
+---@param config ShipGenConfig|FighterGenConfig|nil
 ---@return GeneratedShipGeometry
 local function generateShipMesh(seed, shipType, hull, config)
     config = config or {}
@@ -88,9 +94,9 @@ local function generateShipMesh(seed, shipType, hull, config)
         Profiler.End()
     elseif shipType == Enums.ShipType.Capital then
         Log.Debug("@@@ ShipGenerator.Capital:(create) - hull = %s", hull)
-        if isLayeredCapital then
+        local genRecipe = config.generation
+        if isLayeredCapital and genRecipe then
             Profiler.Begin('Gen.ShipCapital.Layered')
-            local genRecipe = config.generation
             if config.material and not genRecipe.material then
                 local copy = {}
                 for k, v in pairs(genRecipe) do copy[k] = v end
@@ -131,11 +137,11 @@ end
 ---@class GeneratedShipGeometry
 ---@field mesh Mesh the hull's collision and render mesh
 ---@field meshes MeshWithMaterial[]|nil its render parts, each with its material
----@field sockets table|nil weapon mount sockets
----@field engines table|nil engine placements
----@field lamps table[]|nil where its glowing parts light the hull (ShipModels.lampsOf)
----@field generator table|nil generation metadata
----@field dimensions table|nil
+---@field sockets ShipMountSocket[]|nil weapon mount sockets
+---@field engines { x: number, y: number, z: number, radius?: number }[]|nil engine placements
+---@field lamps { x: number, y: number, z: number, size?: number, r?: number, g?: number, b?: number }[]|nil where its glowing parts light the hull (ShipModels.lampsOf)
+---@field generator table<string, unknown>|nil generation metadata
+---@field dimensions { length?: number, beam?: number, height?: number }|nil
 
 --- A generator's result as the mesh, its render parts (a single part in the
 --- fallback material if it gave none) and the whole record.
@@ -152,6 +158,12 @@ local function unpackGeneratedGeometry(generated, fallbackMaterial)
     return generated.mesh, meshes, generated
 end
 
+---@param entity Entity
+---@param shipType ShipType
+---@param config FighterGenConfig|nil
+---@param generated GeneratedShipGeometry
+---@param mesh Mesh
+---@param meshes MeshWithMaterial[]
 local function applyGeneratedShipData(entity, shipType, config, generated, mesh, meshes)
     entity._baseRenderMeshes = meshes
     local shipData = entity:get(ShipComponents.ShipData)
@@ -179,13 +191,18 @@ end
 --- `body:updateDeferredShape()` until that says it has the real shape
 --- (NpcSystem does).
 ---@param mesh Mesh
----@param config table
+---@param config ShipGenConfig|FighterGenConfig
 ---@return RigidBody
 local function shipBody(mesh, config)
     if config.deferShape then return RigidBody.CreateConvexDecompositionDeferred(mesh) end
     return RigidBody.CreateConvexDecompositionFromMesh(mesh)
 end
 
+---@param entity Entity
+---@param mesh Mesh
+---@param config FighterGenConfig
+---@param seed GameSeed
+---@param shipType ShipType
 local function setupShipPhysics(entity, mesh, config, seed, shipType)
     if config.position or config.scale or config.rotation or config.isKinematic ~= nil then
         local rbCmp = entity:get(Physics.RigidBody)
@@ -246,7 +263,7 @@ end
 
 ---Create a Capital ship with automatic mesh generation
 ---@param seed GameSeed
----@param config table|nil Configuration {material, hull, position, scale, rotation, isKinematic}
+---@param config ShipGenConfig|nil Configuration {material, hull, position, scale, rotation, isKinematic}
 ---@param stats ShipStats|nil
 ---@return Entity
 function ShipGenerator:createCapital(seed, config, stats)
@@ -265,7 +282,7 @@ end
 
 ---Create a Basic ship with automatic mesh generation
 ---@param seed GameSeed
----@param config table|nil Configuration {material, hull, position, scale, rotation, isKinematic}
+---@param config ShipGenConfig|nil Configuration {material, hull, position, scale, rotation, isKinematic}
 ---@param stats ShipStats|nil
 ---@return Entity
 function ShipGenerator:createBasic(seed, config, stats)
@@ -287,7 +304,7 @@ end
 --- a ship of it arriving mid-flight builds neither.
 ---@param seed GameSeed
 ---@param shipType ShipType
----@param config table|nil
+---@param config ShipGenConfig|nil
 function ShipGenerator:prebuild(seed, shipType, config)
     local generated = generateShipMesh(seed, shipType, config and config.hull, config)
     if generated and generated.mesh then RigidBody.RequestConvexDecomposition(generated.mesh) end
@@ -296,7 +313,7 @@ end
 ---Create a ship using the reusable ship-type registry.
 ---@param seed GameSeed
 ---@param shipType ShipType
----@param config table|nil
+---@param config ShipGenConfig|nil
 ---@param stats ShipStats|nil
 ---@return Entity
 function ShipGenerator:create(seed, shipType, config, stats)
@@ -314,7 +331,7 @@ end
 
 ---Create a ship of random type
 ---@param seed GameSeed
----@param config table|nil Configuration
+---@param config ShipGenConfig|nil Configuration
 ---@param stats ShipStats|nil
 ---@return Entity
 function ShipGenerator:createRandom(seed, config, stats)

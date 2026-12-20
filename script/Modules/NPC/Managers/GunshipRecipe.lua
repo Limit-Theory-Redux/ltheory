@@ -22,8 +22,13 @@ local LASER_BY_FACTION = {
     pirate   = { key = ProceduralKey.BurstLaser,      base = Weapon.Type.Laser },
 }
 
+---@class WeaponSocketSpec
+---@field mountSizeClass? integer
+---@field mountRole? integer
+---@field [string] unknown
+
 --- Whether a socket list has mounts bigger than M (the heavy and capital guns).
----@param sockets table[]|nil
+---@param sockets WeaponSocketSpec[]|nil
 ---@return boolean
 local function hasHeavySockets(sockets)
     for _, socket in ipairs(sockets or {}) do
@@ -38,7 +43,7 @@ end
 
 --- The weapons and the capacitor bank of those sockets: plasma on L, the
 --- long-charge laser on XL (the policy's rules pick them by size and role).
----@param recipe table
+---@param recipe ArmedShipRecipe
 ---@param heavyDmgMult number|nil
 ---@param hull HullDefinition|nil
 local function addHeavyArmament(recipe, heavyDmgMult, hull)
@@ -159,7 +164,7 @@ end
 ---@param faction string
 ---@param stats GunshipStats
 ---@param hull HullDefinition|nil
----@return table recipe
+---@return ArmedShipRecipe recipe
 function GunshipRecipe.build(seed, faction, stats, hull)
     local laser = LASER_BY_FACTION[faction] or LASER_BY_FACTION.pirate
     local isNpc = (not hull) or (stats ~= nil and stats.role ~= nil)

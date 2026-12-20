@@ -3,6 +3,8 @@ local libphx = require('libphx').lib
 -- ShaderError's C functions all take the current Renderer as their first
 -- argument (the error queue lives on RendererData, not a Rust global);
 -- inject the global `Renderer` set by SetEngine so call sites don't change.
+---@param t ShaderError
+---@param _mt FfiMetatable<ShaderError>
 function onDef_ShaderError(t, _mt)
     t.GetCount = function()
         return libphx.ShaderError_GetCount(Renderer)

@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Meridian Performance Profiler</title>
 <style>
   :root {
@@ -18,6 +19,7 @@
     --warn: #d29922;
     --orange: #f0883e;
     --bad: #f85149;
+    --bad-tag: #ff948f;
     --purple: #bc8cff;
   }
   * { box-sizing: border-box; }
@@ -30,7 +32,7 @@
     display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
     gap: 10px; margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px solid var(--border);
   }
-  .topbar h1 { font-size: 15px; margin: 0; color: var(--blue); display: flex; align-items: center; gap: 10px; }
+  .topbar h1 { font-size: 15px; margin: 0; color: var(--blue); display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
   .pill {
     font-size: 11px; padding: 2px 8px; border-radius: 999px;
     border: 1px solid var(--border); background: var(--panel); color: var(--muted);
@@ -84,11 +86,11 @@
 
   .panel {
     background: var(--panel); border: 1px solid var(--border); border-radius: 6px;
-    padding: 10px 12px;
+    padding: 10px 12px; min-width: 0;
   }
   .panel-title {
     font-size: 11px; text-transform: uppercase; letter-spacing: .05em;
-    color: var(--muted); margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center;
+    color: var(--muted); margin-bottom: 8px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px;
   }
   .panel-title h2 {
     font-size: inherit; font-weight: inherit; letter-spacing: inherit;
@@ -96,12 +98,12 @@
   }
 
   .grid {
-    display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 175px), 1fr));
     gap: 8px; margin-bottom: 12px;
   }
   .card {
     background: var(--panel); border: 1px solid var(--border); border-radius: 6px;
-    padding: 8px 10px;
+    padding: 8px 10px; min-width: 0;
   }
   .card .label { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
   .card .value { font-size: 16px; font-weight: 700; color: var(--bright); margin-top: 2px; }
@@ -120,7 +122,8 @@
   }
   input[type="text"] {
     background: #0d1117; color: var(--bright); border: 1px solid var(--border);
-    border-radius: 4px; padding: 4px 8px; font: inherit; font-size: 11px; min-width: 190px;
+    border-radius: 4px; padding: 4px 8px; font: inherit; font-size: 11px;
+    width: 190px; min-width: 0; max-width: 100%;
   }
   input[type="text"]:focus { border-color: var(--blue); }
   input:focus-visible,
@@ -129,15 +132,31 @@
   button:focus-visible,
   .tab:focus-visible,
   .crumb:focus-visible,
-  th.sortable:focus-visible,
-  .th-sort:focus-visible {
+  .scope-trigger:focus-visible,
+  .th-sort:focus-visible,
+  #flame-canvas:focus-visible {
     outline: 2px solid var(--blue);
     outline-offset: 2px;
     box-shadow: 0 0 0 2px var(--bg);
   }
-  .crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: 11px; color: var(--muted); margin-bottom: 6px; }
-  .crumb { cursor: pointer; color: var(--blue); }
-  .crumb:hover { text-decoration: underline; }
+  #flame-canvas:focus-visible {
+    outline-offset: -2px;
+    box-shadow: none;
+  }
+  .crumbs { font-size: 11px; color: var(--muted); margin-bottom: 6px; }
+  .crumbs ol {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 4px;
+    list-style: none; margin: 0; padding: 0;
+  }
+  .crumbs li { display: inline-flex; align-items: center; gap: 4px; }
+  .crumb {
+    background: none; border: none; border-radius: 3px; padding: 1px 4px; margin: 0;
+    color: var(--blue); font: inherit; cursor: pointer; letter-spacing: inherit;
+  }
+  .crumb:hover { background: rgba(88,166,255,.12); text-decoration: underline; }
+  .crumb[aria-current="location"] { color: var(--bright); font-weight: 600; }
+  .crumb-sep { color: var(--muted); user-select: none; }
+  .crumb-hint { color: var(--muted); }
   .flame-wrap {
     position: relative; background: #0d1117; border: 1px solid var(--border);
     border-radius: 5px; overflow-x: hidden; overflow-y: auto; max-height: 360px; min-height: 120px;
@@ -156,11 +175,16 @@
   #flame-tip .t-row { display: flex; justify-content: space-between; gap: 14px; color: var(--text); }
   #flame-tip .t-row span:last-child { color: var(--bright); font-weight: 600; }
 
+  .table-scroll {
+    width: 100%; max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch;
+  }
+  .scope-controls {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px; max-width: 100%;
+  }
   table { width: 100%; border-collapse: collapse; font-size: 11px; }
   th, td { text-align: right; padding: 4px 7px; border-bottom: 1px solid #21262d; }
   th:first-child, td:first-child { text-align: left; }
   th { color: var(--muted); font-weight: 600; user-select: none; }
-  th.sortable { cursor: pointer; }
   th.sortable:hover { color: var(--bright); }
   .th-sort {
     background: none; border: none; border-radius: 2px; padding: 0; margin: 0;
@@ -168,8 +192,13 @@
     width: 100%; text-align: inherit; display: block;
   }
   .th-sort:hover { background: none; color: var(--bright); }
+  .scope-trigger {
+    background: none; border: none; border-radius: 3px; padding: 1px 3px; margin: -1px -3px;
+    color: inherit; font: inherit; cursor: pointer; letter-spacing: inherit;
+    text-align: left; max-width: 100%;
+  }
+  .scope-trigger:hover { background: rgba(88,166,255,.12); color: var(--blue); text-decoration: underline; }
   tbody tr:hover { background: rgba(88,166,255,.07); }
-  tbody tr.clickable { cursor: pointer; }
   td.bad-cell { color: var(--bad); font-weight: 700; }
   td.warn-cell { color: var(--orange); font-weight: 600; }
   .bar-wrap { display: flex; align-items: center; gap: 6px; }
@@ -181,7 +210,7 @@
   .bar.purple { background: var(--purple); }
   .tag {
     display: inline-block; padding: 1px 5px; border-radius: 3px; font-size: 10px;
-    background: rgba(248,81,73,.16); color: var(--bad); margin-left: 5px;
+    background: rgba(248,81,73,.16); color: var(--bad-tag); margin-left: 5px;
   }
   .meta { font-size: 11px; color: var(--muted); margin-top: 14px; }
   .toast {
@@ -230,20 +259,24 @@
       <h2 id="h-hotspots">Top CPU Hotspots (Self Time)</h2>
       <span id="hot-sub" style="text-transform:none;font-weight:400">what is chewing up CPU</span>
     </div>
-    <table id="t-hotspots">
-      <thead><tr><th>scope</th><th>self ms/f</th><th>incl ms/f</th><th>calls/f</th><th>self %</th></tr></thead>
-      <tbody><tr><td colspan="5" style="color:var(--muted)">Start profiler to capture CPU hotspots</td></tr></tbody>
-    </table>
+    <div class="table-scroll">
+      <table id="t-hotspots">
+        <thead><tr><th>scope</th><th>self ms/f</th><th>incl ms/f</th><th>calls/f</th><th>self %</th></tr></thead>
+        <tbody><tr><td colspan="5" style="color:var(--muted)">Start profiler to capture CPU hotspots</td></tr></tbody>
+      </table>
+    </div>
   </section>
   <section class="panel" aria-labelledby="h-spikes">
     <div class="panel-title">
       <h2 id="h-spikes">Top Frame-Spike / Hitch Offenders</h2>
       <span style="text-transform:none;font-weight:400">max single-frame spike</span>
     </div>
-    <table id="t-spikes">
-      <thead><tr><th>scope</th><th>max ms</th><th>mean ms</th><th>ratio</th><th>calls/f</th></tr></thead>
-      <tbody><tr><td colspan="5" style="color:var(--muted)">Start profiler to detect frame spikes</td></tr></tbody>
-    </table>
+    <div class="table-scroll">
+      <table id="t-spikes">
+        <thead><tr><th>scope</th><th>max ms</th><th>mean ms</th><th>ratio</th><th>calls/f</th></tr></thead>
+        <tbody><tr><td colspan="5" style="color:var(--muted)">Start profiler to detect frame spikes</td></tr></tbody>
+      </table>
+    </div>
   </section>
 </div>
 
@@ -251,7 +284,7 @@
 <section class="panel" style="margin-bottom:12px" aria-labelledby="h-flame">
   <div class="panel-title">
     <h2 id="h-flame">CPU Flame Graph (Main Thread Hierarchy)</h2>
-    <span id="flame-meta" style="text-transform:none;font-weight:400">click any bar to zoom · hover for self vs inclusive</span>
+    <span id="flame-meta" style="text-transform:none;font-weight:400">click or Enter to zoom · hover or Arrow keys to inspect</span>
   </div>
   <div class="flame-controls">
     <input id="flame-search" type="text" placeholder="Highlight scopes (e.g. GC, Font, Render)…" oninput="renderFlameGraph()">
@@ -260,10 +293,11 @@
     <button id="b-reset-zoom" onclick="resetZoom()" disabled>Reset Zoom</button>
     <span id="flame-match" class="section-sub"></span>
   </div>
-  <div id="flame-crumbs" class="crumbs"></div>
+  <nav id="flame-crumbs" class="crumbs" aria-label="Flame graph breadcrumbs"></nav>
+  <p id="flame-kbd-help" class="sr-only">Interactive flame graph. Use Arrow Left and Arrow Right to move between sibling bars, Arrow Up and Arrow Down to move between parent and child bars, Home and End to jump to the first or last bar, Enter or Space to zoom into the selected bar, Escape to dismiss the tooltip or reset zoom, and Tab to move focus out of the graph.</p>
   <div class="flame-wrap">
     <div id="flame-empty">Profiler off — click <b>Start Profiler</b> above (or press <b>F10</b> in-game) for ~5–10 s to build the CPU flame graph.</div>
-    <canvas id="flame-canvas" style="display:none"></canvas>
+    <canvas id="flame-canvas" style="display:none" tabindex="0" role="application" aria-label="CPU flame graph" aria-describedby="flame-kbd-help"></canvas>
   </div>
 </section>
 
@@ -307,20 +341,24 @@
       <h2 id="h-cats">Render-Thread Time by Category</h2>
       <span id="cat-sub" style="text-transform:none;font-weight:400"></span>
     </div>
-    <table id="t-cats">
-      <thead><tr><th>category</th><th>count</th><th>ms</th><th style="width:38%">share</th></tr></thead>
-      <tbody></tbody>
-    </table>
+    <div class="table-scroll">
+      <table id="t-cats">
+        <thead><tr><th>category</th><th>count</th><th>ms</th><th style="width:38%">share</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
   </section>
   <section class="panel" aria-labelledby="h-gpu">
     <div class="panel-title">
       <h2 id="h-gpu">GPU Pass Timings</h2>
       <span id="gpu-sub" style="text-transform:none;font-weight:400"></span>
     </div>
-    <table id="t-gpu">
-      <thead><tr><th>pass</th><th>smooth ms</th><th>last ms</th><th style="width:36%">share</th></tr></thead>
-      <tbody><tr><td colspan="4" style="color:var(--muted)">Waiting for GPU timing data…</td></tr></tbody>
-    </table>
+    <div class="table-scroll">
+      <table id="t-gpu">
+        <thead><tr><th>pass</th><th>smooth ms</th><th>last ms</th><th style="width:36%">share</th></tr></thead>
+        <tbody><tr><td colspan="4" style="color:var(--muted)">Waiting for GPU timing data…</td></tr></tbody>
+      </table>
+    </div>
   </section>
 </div>
 
@@ -330,37 +368,41 @@
     <h2 id="h-mem">Lua Memory Census (/memory.json)</h2>
     <span id="mem-sub" style="text-transform:none;font-weight:400">rising category = leak</span>
   </div>
-  <table id="t-mem">
-    <thead><tr><th>category</th><th>count</th><th>size</th><th style="width:35%">share</th></tr></thead>
-    <tbody><tr><td colspan="4" style="color:var(--muted)">No memory census pushed yet</td></tr></tbody>
-  </table>
+  <div class="table-scroll">
+    <table id="t-mem">
+      <thead><tr><th>category</th><th>count</th><th>size</th><th style="width:35%">share</th></tr></thead>
+      <tbody><tr><td colspan="4" style="color:var(--muted)">No memory census pushed yet</td></tr></tbody>
+    </table>
+  </div>
 </section>
 
 <!-- Full Producer Scope Table -->
 <section class="panel" aria-labelledby="h-scopes">
   <div class="panel-title">
     <h2 id="h-scopes">All Main-Thread Profiler Scopes</h2>
-    <div style="display:flex;align-items:center;gap:8px">
+    <div class="scope-controls">
       <input id="scope-filter" type="text" placeholder="Filter scopes…" oninput="renderScopeTable()">
       <span id="scope-count" style="text-transform:none;font-weight:400"></span>
     </div>
   </div>
-  <table id="t-scopes">
-    <thead>
-      <tr>
-        <th class="sortable"><button type="button" class="th-sort" onclick="sortScopes('name')">scope</button></th>
-        <th class="sortable"><button type="button" class="th-sort" onclick="sortScopes('parent')">parent</button></th>
-        <th class="sortable"><button type="button" class="th-sort" onclick="sortScopes('mean_ms')">self ms/f</button></th>
-        <th class="sortable"><button type="button" class="th-sort" onclick="sortScopes('incl_ms')">incl ms/f</button></th>
-        <th class="sortable"><button type="button" class="th-sort" onclick="sortScopes('scope_pct')">self %</button></th>
-        <th class="sortable"><button type="button" class="th-sort" onclick="sortScopes('calls_per_frame')">calls/f</button></th>
-        <th class="sortable"><button type="button" class="th-sort" onclick="sortScopes('min_ms')">min ms</button></th>
-        <th class="sortable"><button type="button" class="th-sort" onclick="sortScopes('max_ms')">max ms</button></th>
-        <th class="sortable"><button type="button" class="th-sort" onclick="sortScopes('total_ms')">total ms</button></th>
-      </tr>
-    </thead>
-    <tbody><tr><td colspan="9" style="color:var(--muted)">Profiler off — click Start Profiler above to record main-thread scopes</td></tr></tbody>
-  </table>
+  <div class="table-scroll">
+    <table id="t-scopes">
+      <thead>
+        <tr>
+          <th class="sortable" data-sort-key="name" aria-sort="none"><button type="button" class="th-sort" onclick="sortScopes('name')">scope</button></th>
+          <th class="sortable" data-sort-key="parent" aria-sort="none"><button type="button" class="th-sort" onclick="sortScopes('parent')">parent</button></th>
+          <th class="sortable" data-sort-key="mean_ms" aria-sort="descending"><button type="button" class="th-sort" onclick="sortScopes('mean_ms')">self ms/f</button></th>
+          <th class="sortable" data-sort-key="incl_ms" aria-sort="none"><button type="button" class="th-sort" onclick="sortScopes('incl_ms')">incl ms/f</button></th>
+          <th class="sortable" data-sort-key="scope_pct" aria-sort="none"><button type="button" class="th-sort" onclick="sortScopes('scope_pct')">self %</button></th>
+          <th class="sortable" data-sort-key="calls_per_frame" aria-sort="none"><button type="button" class="th-sort" onclick="sortScopes('calls_per_frame')">calls/f</button></th>
+          <th class="sortable" data-sort-key="min_ms" aria-sort="none"><button type="button" class="th-sort" onclick="sortScopes('min_ms')">min ms</button></th>
+          <th class="sortable" data-sort-key="max_ms" aria-sort="none"><button type="button" class="th-sort" onclick="sortScopes('max_ms')">max ms</button></th>
+          <th class="sortable" data-sort-key="total_ms" aria-sort="none"><button type="button" class="th-sort" onclick="sortScopes('total_ms')">total ms</button></th>
+        </tr>
+      </thead>
+      <tbody><tr><td colspan="9" style="color:var(--muted)">Profiler off — click Start Profiler above to record main-thread scopes</td></tr></tbody>
+    </table>
+  </div>
 </section>
 </main>
 
@@ -386,6 +428,9 @@ let computedTree = null; // { roots, byName, flat }
 let flameMetric = 'mean'; // 'mean' | 'total'
 let flameZoomName = null;
 let flameRects = []; // [{ x, y, w, h, node, depth }]
+let flameFocusName = null; // tracks active keyboard-selected scope by name
+let flameKeyboardActive = false;
+let flameTipDismissed = false;
 
 // Scope table sort state
 let scopeSortKey = 'mean_ms';
@@ -421,18 +466,69 @@ const announce = (() => {
     }
     setTimeout(() => flush(kind), 60);
   }
-  return function announce(msg, { assertive = false, key = null } = {}) {
+  return function announce(msg, { assertive = false, key = null, immediate = false } = {}) {
     const text = String(msg ?? '').trim();
     if (!text) return;
     if (key !== null) {
-      if (lastByKey.get(key) === text) return;
+      if (lastByKey.get(key) === text && !immediate) return;
       lastByKey.set(key, text);
     }
     const kind = assertive ? 'assertive' : 'polite';
+    if (immediate) {
+      queues[kind].length = 0;
+      const node = document.getElementById(kind === 'assertive' ? 'sr-alert' : 'sr-status');
+      if (node) node.textContent = text;
+      return;
+    }
     queues[kind].push(text);
     if (!busy[kind]) flush(kind);
   };
 })();
+
+// Shared UI primitives: focus preservation & scope trigger buttons
+function withPreservedFocus(container, getKey, renderFn, findByKey) {
+  const active = document.activeElement;
+  const hadFocus = Boolean(active && container && container.contains(active));
+  const key = hadFocus ? getKey(active) : null;
+  renderFn();
+  if (hadFocus) {
+    let target = key != null ? findByKey(container, key) : null;
+    if (!target) target = container.querySelector('button:not(:disabled)');
+    if (target) target.focus({ preventScroll: true });
+  }
+}
+
+function scopeTriggerButtonHtml(scopeName) {
+  return `<button type="button" class="scope-trigger" data-scope="${esc(scopeName)}">${esc(scopeName)}</button>`;
+}
+
+function findButtonByDataset(container, attr, value) {
+  const buttons = container.querySelectorAll('button');
+  for (const btn of buttons) {
+    if (btn.dataset[attr] === value) return btn;
+  }
+  return null;
+}
+
+function initScopeTableDelegation(tableId) {
+  const table = $(tableId);
+  if (!table) return;
+  const tbody = table.querySelector('tbody');
+  if (!tbody) return;
+  tbody.addEventListener('click', e => {
+    const directBtn = e.target.closest('button.scope-trigger');
+    if (directBtn && tbody.contains(directBtn)) {
+      if (directBtn.dataset.scope) zoomToScope(directBtn.dataset.scope);
+      return;
+    }
+    const sel = window.getSelection && window.getSelection();
+    if (sel && String(sel).trim()) return;
+    const row = e.target.closest('tr');
+    if (!row || !tbody.contains(row)) return;
+    const rowBtn = row.querySelector('button.scope-trigger');
+    if (rowBtn && rowBtn.dataset.scope) zoomToScope(rowBtn.dataset.scope);
+  });
+}
 
 function toast(msg, isErr = false) {
   const el = $('toast');
@@ -697,37 +793,47 @@ function renderHotspotsAndSpikes() {
 
   const nonRoot = computedTree.flat.filter(s => s.name !== '[Root]');
   const topHot = nonRoot.slice().sort((a, b) => b.mean_ms - a.mean_ms).slice(0, 8);
-  hotBody.innerHTML = '';
-  for (const s of topHot) {
-    const tr = document.createElement('tr');
-    tr.className = 'clickable';
-    tr.onclick = () => zoomToScope(s.name);
-    const cls = s.mean_ms > 4 ? 'bad-cell' : s.mean_ms > 1.5 ? 'warn-cell' : '';
-    tr.innerHTML =
-      `<td title="${esc(s.name)}">${esc(s.name)}</td>` +
-      `<td class="${cls}">${s.mean_ms.toFixed(2)}</td>` +
-      `<td>${s.incl_ms.toFixed(2)}</td>` +
-      `<td>${s.calls_per_frame.toFixed(1)}</td>` +
-      `<td>${s.scope_pct.toFixed(1)}%</td>`;
-    hotBody.appendChild(tr);
-  }
+  withPreservedFocus(
+    hotBody,
+    el => el.dataset ? el.dataset.scope : null,
+    () => {
+      hotBody.innerHTML = '';
+      for (const s of topHot) {
+        const tr = document.createElement('tr');
+        const cls = s.mean_ms > 4 ? 'bad-cell' : s.mean_ms > 1.5 ? 'warn-cell' : '';
+        tr.innerHTML =
+          `<td title="${esc(s.name)}">${scopeTriggerButtonHtml(s.name)}</td>` +
+          `<td class="${cls}">${s.mean_ms.toFixed(2)}</td>` +
+          `<td>${s.incl_ms.toFixed(2)}</td>` +
+          `<td>${s.calls_per_frame.toFixed(1)}</td>` +
+          `<td>${s.scope_pct.toFixed(1)}%</td>`;
+        hotBody.appendChild(tr);
+      }
+    },
+    (c, k) => findButtonByDataset(c, 'scope', k)
+  );
 
   const topSpikes = nonRoot.slice().sort((a, b) => b.max_ms - a.max_ms).slice(0, 8);
-  spkBody.innerHTML = '';
-  for (const s of topSpikes) {
-    const ratio = s.mean_ms > 0.01 ? (s.max_ms / s.mean_ms) : 0;
-    const tr = document.createElement('tr');
-    tr.className = 'clickable';
-    tr.onclick = () => zoomToScope(s.name);
-    const cls = s.max_ms > 16 ? 'bad-cell' : s.max_ms > 5 ? 'warn-cell' : '';
-    tr.innerHTML =
-      `<td title="${esc(s.name)}">${esc(s.name)}${s.max_ms > 16 ? '<span class="tag">HITCH</span>' : ''}</td>` +
-      `<td class="${cls}">${s.max_ms.toFixed(2)}</td>` +
-      `<td>${s.mean_ms.toFixed(2)}</td>` +
-      `<td>${ratio > 0 ? ratio.toFixed(1) + 'x' : '-'}</td>` +
-      `<td>${s.calls_per_frame.toFixed(1)}</td>`;
-    spkBody.appendChild(tr);
-  }
+  withPreservedFocus(
+    spkBody,
+    el => el.dataset ? el.dataset.scope : null,
+    () => {
+      spkBody.innerHTML = '';
+      for (const s of topSpikes) {
+        const ratio = s.mean_ms > 0.01 ? (s.max_ms / s.mean_ms) : 0;
+        const tr = document.createElement('tr');
+        const cls = s.max_ms > 16 ? 'bad-cell' : s.max_ms > 5 ? 'warn-cell' : '';
+        tr.innerHTML =
+          `<td title="${esc(s.name)}">${scopeTriggerButtonHtml(s.name)}${s.max_ms > 16 ? '<span class="tag">HITCH</span>' : ''}</td>` +
+          `<td class="${cls}">${s.max_ms.toFixed(2)}</td>` +
+          `<td>${s.mean_ms.toFixed(2)}</td>` +
+          `<td>${ratio > 0 ? ratio.toFixed(1) + 'x' : '-'}</td>` +
+          `<td>${s.calls_per_frame.toFixed(1)}</td>`;
+        spkBody.appendChild(tr);
+      }
+    },
+    (c, k) => findButtonByDataset(c, 'scope', k)
+  );
 }
 
 // ---- Interactive Flame Graph ----
@@ -741,12 +847,33 @@ function resetZoom() {
   flameZoomName = null;
   $('b-reset-zoom').disabled = true;
   renderFlameGraph();
+  if (flameKeyboardActive) {
+    const active = getFocusedFlameRect();
+    if (active) {
+      flameTipDismissed = false;
+      showFlameTipForRect(active);
+      announceFlameBar(active, 'Zoom reset. ');
+    }
+  } else {
+    announce('Flame graph zoom reset to all scopes', { key: 'flame-zoom' });
+  }
 }
 function zoomToScope(name) {
   if (!computedTree || !computedTree.byName[name]) return;
   flameZoomName = name;
+  flameFocusName = name;
   $('b-reset-zoom').disabled = false;
   renderFlameGraph();
+  if (flameKeyboardActive) {
+    const active = getFocusedFlameRect();
+    if (active) {
+      flameTipDismissed = false;
+      showFlameTipForRect(active);
+      announceFlameBar(active, 'Zoomed to ');
+    }
+  } else {
+    announce(`Flame graph zoomed to ${name}`, { key: 'flame-zoom' });
+  }
 }
 
 function nodeVal(node) {
@@ -754,6 +881,69 @@ function nodeVal(node) {
 }
 function nodeSelf(node) {
   return flameMetric === 'total' ? node.total_ms : node.mean_ms;
+}
+
+function getFocusedFlameRect() {
+  if (!flameRects.length) return null;
+  if (flameFocusName) {
+    const found = flameRects.find(r => r.node.name === flameFocusName);
+    if (found) return found;
+  }
+  flameFocusName = flameRects[0].node.name;
+  return flameRects[0];
+}
+
+function renderFlameTipContent(n) {
+  return (
+    `<div class="t-name">${esc(n.name)}</div>` +
+    `<div class="t-row"><span>Parent</span><span>${esc(n.parent || '(root)')}</span></div>` +
+    `<div class="t-row"><span>Self (mean/f)</span><span>${n.mean_ms.toFixed(3)} ms</span></div>` +
+    `<div class="t-row"><span>Inclusive (mean/f)</span><span>${n.incl_ms.toFixed(3)} ms</span></div>` +
+    `<div class="t-row"><span>Self % of session</span><span>${n.scope_pct.toFixed(2)}%</span></div>` +
+    `<div class="t-row"><span>Calls / frame</span><span>${n.calls_per_frame.toFixed(1)} (${fmt(n.total_calls)} total)</span></div>` +
+    `<div class="t-row"><span>Min / Max spike</span><span>${n.min_ms.toFixed(2)} / ${n.max_ms.toFixed(2)} ms</span></div>` +
+    `<div class="t-row"><span>Total session</span><span>${n.total_ms.toFixed(1)} ms self · ${n.incl_total_ms.toFixed(1)} ms incl</span></div>`
+  );
+}
+
+function showFlameTipAt(node, clientX, clientY) {
+  const tip = $('flame-tip');
+  tip.innerHTML = renderFlameTipContent(node);
+  tip.style.display = 'block';
+  const tipW = tip.offsetWidth || 360;
+  const tipH = tip.offsetHeight || 165;
+  const tx = Math.min(window.innerWidth - tipW - 12, clientX);
+  const ty = Math.min(window.innerHeight - tipH - 12, clientY);
+  tip.style.left = Math.max(8, tx) + 'px';
+  tip.style.top = Math.max(8, ty) + 'px';
+}
+
+function showFlameTipForRect(r) {
+  if (!r) return;
+  const canvas = $('flame-canvas');
+  const wrap = canvas.parentElement;
+  if (wrap) {
+    if (r.y < wrap.scrollTop) wrap.scrollTop = Math.max(0, r.y - 6);
+    else if (r.y + r.h > wrap.scrollTop + wrap.clientHeight) {
+      wrap.scrollTop = r.y + r.h - wrap.clientHeight + 6;
+    }
+  }
+  const cRect = canvas.getBoundingClientRect();
+  const anchorX = cRect.left + r.x + Math.min(r.w, 120);
+  const anchorY = cRect.top + r.y + r.h + 8;
+  showFlameTipAt(r.node, anchorX, anchorY);
+}
+
+function hideFlameTip() {
+  const tip = $('flame-tip');
+  if (tip) tip.style.display = 'none';
+}
+
+function announceFlameBar(r, prefix = '') {
+  if (!r) return;
+  const n = r.node;
+  const msg = `${prefix}${n.name}: self ${n.mean_ms.toFixed(2)} ms/f, inclusive ${n.incl_ms.toFixed(2)} ms/f, max spike ${n.max_ms.toFixed(2)} ms, ${n.scope_pct.toFixed(1)}% self`;
+  announce(msg, { key: 'flame-bar', immediate: true });
 }
 
 function renderFlameGraph() {
@@ -767,6 +957,8 @@ function renderFlameGraph() {
     canvas.style.display = 'none';
     crumbs.innerHTML = '';
     matchEl.textContent = '';
+    flameRects = [];
+    hideFlameTip();
     return;
   }
   empty.style.display = 'none';
@@ -781,21 +973,38 @@ function renderFlameGraph() {
     $('b-reset-zoom').disabled = true;
   }
 
-  // Breadcrumb trail
-  if (flameZoomName && computedTree.byName[flameZoomName]) {
-    const chain = [];
-    let cur = computedTree.byName[flameZoomName];
-    const guard = new Set();
-    while (cur && !guard.has(cur.name)) {
-      guard.add(cur.name);
-      chain.unshift(cur.name);
-      cur = cur.parent ? computedTree.byName[cur.parent] : null;
-    }
-    crumbs.innerHTML = '<span class="crumb" onclick="resetZoom()">All</span>' +
-      chain.map(n => ` › <span class="crumb" onclick="zoomToScope('${esc(n).replace(/'/g,"\\'")}')">${esc(n)}</span>`).join('');
-  } else {
-    crumbs.innerHTML = '<span>All roots (click any bar to zoom into subtree)</span>';
-  }
+  // Breadcrumb trail (semantic <nav><ol><button>)
+  withPreservedFocus(
+    crumbs,
+    el => el.dataset ? el.dataset.crumbScope : null,
+    () => {
+      if (flameZoomName && computedTree.byName[flameZoomName]) {
+        const chain = [];
+        let cur = computedTree.byName[flameZoomName];
+        const guard = new Set();
+        while (cur && !guard.has(cur.name)) {
+          guard.add(cur.name);
+          chain.unshift(cur.name);
+          cur = cur.parent ? computedTree.byName[cur.parent] : null;
+        }
+        const items = ['<li><button type="button" class="crumb" data-crumb-scope="__all__">All</button></li>'];
+        for (let i = 0; i < chain.length; i++) {
+          const n = chain[i];
+          const curAttr = i === chain.length - 1 ? ' aria-current="location"' : '';
+          items.push(
+            `<li><span class="crumb-sep" aria-hidden="true">›</span>` +
+            `<button type="button" class="crumb" data-crumb-scope="${esc(n)}"${curAttr}>${esc(n)}</button></li>`
+          );
+        }
+        crumbs.innerHTML = `<ol>${items.join('')}</ol>`;
+      } else {
+        crumbs.innerHTML =
+          '<ol><li><button type="button" class="crumb" data-crumb-scope="__all__" aria-current="location">All</button>' +
+          '<span class="crumb-hint"> (click or press Enter on any bar to zoom into subtree)</span></li></ol>';
+      }
+    },
+    (c, k) => findButtonByDataset(c, 'crumbScope', k)
+  );
 
   // Compute max depth & layout rectangles (icicle: depth 0 at top)
   const totalWidthVal = Math.max(1e-6, startNodes.reduce((a, n) => a + nodeVal(n), 0));
@@ -877,15 +1086,43 @@ function renderFlameGraph() {
   }
   ctx.globalAlpha = 1;
 
+  // Draw distinct high-contrast focus ring for active keyboard-selected bar
+  const isCanvasFocused = flameKeyboardActive || document.activeElement === canvas;
+  if (isCanvasFocused && flameRects.length) {
+    const prevName = flameFocusName;
+    const activeRect = getFocusedFlameRect();
+    if (activeRect) {
+      ctx.save();
+      ctx.strokeStyle = '#0d1117';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(activeRect.x + 1, activeRect.y + 1, Math.max(2, activeRect.w - 2), activeRect.h - 2);
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(activeRect.x + 1, activeRect.y + 1, Math.max(2, activeRect.w - 2), activeRect.h - 2);
+      ctx.restore();
+      if (!flameTipDismissed) showFlameTipForRect(activeRect);
+      if (prevName && prevName !== activeRect.node.name) announceFlameBar(activeRect);
+    }
+  }
+
   matchEl.textContent = query
     ? `${matchedCount} match(es) · self sum ${matchedSelf.toFixed(2)} ms`
     : `Root total: ${totalWidthVal.toFixed(2)} ms (${flameMetric === 'total' ? 'session' : 'per frame'})`;
 }
 
-// Flame graph hover & click
+// Flame graph hover, click, breadcrumb delegation & keyboard navigation
 (function initFlameEvents() {
   const canvas = $('flame-canvas');
-  const tip = $('flame-tip');
+  const crumbs = $('flame-crumbs');
+
+  crumbs.addEventListener('click', e => {
+    const btn = e.target.closest('button.crumb');
+    if (!btn || !crumbs.contains(btn)) return;
+    const scope = btn.dataset.crumbScope;
+    if (scope === '__all__') resetZoom();
+    else if (scope) zoomToScope(scope);
+  });
+
   function hitTest(e) {
     const rect = canvas.getBoundingClientRect();
     const x = e.clientX - rect.left;
@@ -896,29 +1133,121 @@ function renderFlameGraph() {
     }
     return null;
   }
+
+  function findNextFlameRect(cur, key) {
+    if (!flameRects.length || !cur) return null;
+    if (key === 'Home') return flameRects[0];
+    if (key === 'End') return flameRects[flameRects.length - 1];
+
+    if (key === 'ArrowLeft' || key === 'ArrowRight') {
+      const sameDepth = flameRects.filter(r => r.depth === cur.depth).sort((a, b) => a.x - b.x);
+      const idx = sameDepth.indexOf(cur);
+      if (idx === -1) return cur;
+      const nextIdx = key === 'ArrowLeft' ? idx - 1 : idx + 1;
+      return (nextIdx >= 0 && nextIdx < sameDepth.length) ? sameDepth[nextIdx] : cur;
+    }
+
+    if (key === 'ArrowUp') {
+      if (cur.depth <= 0) return cur;
+      const targetDepth = cur.depth - 1;
+      if (cur.node.parent) {
+        const directParent = flameRects.find(r => r.depth === targetDepth && r.node.name === cur.node.parent);
+        if (directParent) return directParent;
+      }
+      const candidates = flameRects.filter(r => r.depth === targetDepth);
+      if (!candidates.length) return cur;
+      const cx = cur.x + cur.w / 2;
+      const overlapping = candidates.find(r => cx >= r.x && cx <= r.x + r.w);
+      if (overlapping) return overlapping;
+      return candidates.reduce((best, r) =>
+        Math.abs((r.x + r.w / 2) - cx) < Math.abs((best.x + best.w / 2) - cx) ? r : best
+      );
+    }
+
+    if (key === 'ArrowDown') {
+      const targetDepth = cur.depth + 1;
+      const directChildren = flameRects
+        .filter(r => r.depth === targetDepth && r.node.parent === cur.node.name)
+        .sort((a, b) => a.x - b.x);
+      if (directChildren.length) return directChildren[0];
+      const candidates = flameRects.filter(r => r.depth === targetDepth);
+      if (!candidates.length) return cur;
+      const cx = cur.x + cur.w / 2;
+      const overlapping = candidates.find(r => cx >= r.x && cx <= r.x + r.w);
+      if (overlapping) return overlapping;
+      return candidates.reduce((best, r) =>
+        Math.abs((r.x + r.w / 2) - cx) < Math.abs((best.x + best.w / 2) - cx) ? r : best
+      );
+    }
+
+    return cur;
+  }
+
   canvas.addEventListener('mousemove', e => {
     const hit = hitTest(e);
-    if (!hit) { tip.style.display = 'none'; return; }
-    const n = hit.node;
-    tip.innerHTML =
-      `<div class="t-name">${esc(n.name)}</div>` +
-      `<div class="t-row"><span>Parent</span><span>${esc(n.parent || '(root)')}</span></div>` +
-      `<div class="t-row"><span>Self (mean/f)</span><span>${n.mean_ms.toFixed(3)} ms</span></div>` +
-      `<div class="t-row"><span>Inclusive (mean/f)</span><span>${n.incl_ms.toFixed(3)} ms</span></div>` +
-      `<div class="t-row"><span>Self % of session</span><span>${n.scope_pct.toFixed(2)}%</span></div>` +
-      `<div class="t-row"><span>Calls / frame</span><span>${n.calls_per_frame.toFixed(1)} (${fmt(n.total_calls)} total)</span></div>` +
-      `<div class="t-row"><span>Min / Max spike</span><span>${n.min_ms.toFixed(2)} / ${n.max_ms.toFixed(2)} ms</span></div>` +
-      `<div class="t-row"><span>Total session</span><span>${n.total_ms.toFixed(1)} ms self · ${n.incl_total_ms.toFixed(1)} ms incl</span></div>`;
-    tip.style.display = 'block';
-    const tx = Math.min(window.innerWidth - 375, e.clientX + 14);
-    const ty = Math.min(window.innerHeight - 175, e.clientY + 14);
-    tip.style.left = Math.max(8, tx) + 'px';
-    tip.style.top = Math.max(8, ty) + 'px';
+    if (!hit) {
+      if (!flameKeyboardActive) hideFlameTip();
+      return;
+    }
+    showFlameTipAt(hit.node, e.clientX + 14, e.clientY + 14);
   });
-  canvas.addEventListener('mouseleave', () => { tip.style.display = 'none'; });
+  canvas.addEventListener('mouseleave', () => {
+    if (!flameKeyboardActive) hideFlameTip();
+  });
   canvas.addEventListener('click', e => {
     const hit = hitTest(e);
-    if (hit) zoomToScope(hit.node.name);
+    if (hit) {
+      flameFocusName = hit.node.name;
+      zoomToScope(hit.node.name);
+    }
+  });
+
+  canvas.addEventListener('focus', () => {
+    flameKeyboardActive = true;
+    flameTipDismissed = false;
+    const active = getFocusedFlameRect();
+    renderFlameGraph();
+    if (active) {
+      showFlameTipForRect(active);
+      announceFlameBar(active);
+    }
+  });
+
+  canvas.addEventListener('blur', () => {
+    flameKeyboardActive = false;
+    flameTipDismissed = false;
+    hideFlameTip();
+    if (computedTree) renderFlameGraph();
+  });
+
+  canvas.addEventListener('keydown', e => {
+    if (!flameRects.length) return;
+    const cur = getFocusedFlameRect();
+    if (!cur) return;
+
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'ArrowUp' || e.key === 'ArrowDown' || e.key === 'Home' || e.key === 'End') {
+      e.preventDefault();
+      const next = findNextFlameRect(cur, e.key);
+      if (next) {
+        flameFocusName = next.node.name;
+        flameTipDismissed = false;
+        renderFlameGraph();
+        showFlameTipForRect(next);
+        announceFlameBar(next);
+      }
+    } else if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      zoomToScope(cur.node.name);
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      const tip = $('flame-tip');
+      if (tip && tip.style.display !== 'none') {
+        flameTipDismissed = true;
+        hideFlameTip();
+      } else if (flameZoomName !== null) {
+        resetZoom();
+      }
+    }
   });
 })();
 
@@ -984,10 +1313,26 @@ function renderGpu(s) {
 }
 
 // ---- Full Scope Table ----
+function updateScopeSortHeaders() {
+  const headers = $('t-scopes').querySelectorAll('thead th.sortable');
+  for (const th of headers) {
+    if (th.dataset.sortKey === scopeSortKey) {
+      th.setAttribute('aria-sort', scopeSortDir === 1 ? 'ascending' : 'descending');
+    } else {
+      th.setAttribute('aria-sort', 'none');
+    }
+  }
+}
+
 function sortScopes(key) {
   if (scopeSortKey === key) scopeSortDir *= -1;
   else { scopeSortKey = key; scopeSortDir = (key === 'name' || key === 'parent') ? 1 : -1; }
+  updateScopeSortHeaders();
   renderScopeTable();
+  const activeTh = $('t-scopes').querySelector(`thead th[data-sort-key="${key}"]`);
+  const label = activeTh ? activeTh.textContent.trim() : key;
+  const dir = scopeSortDir === 1 ? 'ascending' : 'descending';
+  announce(`Sorted scopes by ${label}, ${dir}`, { key: 'scope-sort', immediate: true });
 }
 
 function renderScopeTable() {
@@ -1004,25 +1349,30 @@ function renderScopeTable() {
     return scopeSortDir * ((va || 0) - (vb || 0));
   });
   $('scope-count').textContent = `${list.length} / ${computedTree.flat.length} scopes`;
-  body.innerHTML = '';
-  for (const s of list) {
-    const tr = document.createElement('tr');
-    tr.className = 'clickable';
-    tr.onclick = () => zoomToScope(s.name);
-    const selfCls = s.mean_ms > 4 ? 'bad-cell' : s.mean_ms > 1.5 ? 'warn-cell' : '';
-    const maxCls = s.max_ms > 16 ? 'bad-cell' : s.max_ms > 5 ? 'warn-cell' : '';
-    tr.innerHTML =
-      `<td>${esc(s.name)}</td>` +
-      `<td style="color:var(--muted)">${esc(s.parent || '—')}</td>` +
-      `<td class="${selfCls}">${s.mean_ms.toFixed(3)}</td>` +
-      `<td>${s.incl_ms.toFixed(3)}</td>` +
-      `<td>${s.scope_pct.toFixed(1)}%</td>` +
-      `<td>${s.calls_per_frame.toFixed(1)}</td>` +
-      `<td>${s.min_ms.toFixed(2)}</td>` +
-      `<td class="${maxCls}">${s.max_ms.toFixed(2)}</td>` +
-      `<td>${s.total_ms.toFixed(0)}</td>`;
-    body.appendChild(tr);
-  }
+  withPreservedFocus(
+    body,
+    el => el.dataset ? el.dataset.scope : null,
+    () => {
+      body.innerHTML = '';
+      for (const s of list) {
+        const tr = document.createElement('tr');
+        const selfCls = s.mean_ms > 4 ? 'bad-cell' : s.mean_ms > 1.5 ? 'warn-cell' : '';
+        const maxCls = s.max_ms > 16 ? 'bad-cell' : s.max_ms > 5 ? 'warn-cell' : '';
+        tr.innerHTML =
+          `<td title="${esc(s.name)}">${scopeTriggerButtonHtml(s.name)}</td>` +
+          `<td style="color:var(--muted)">${esc(s.parent || '—')}</td>` +
+          `<td class="${selfCls}">${s.mean_ms.toFixed(3)}</td>` +
+          `<td>${s.incl_ms.toFixed(3)}</td>` +
+          `<td>${s.scope_pct.toFixed(1)}%</td>` +
+          `<td>${s.calls_per_frame.toFixed(1)}</td>` +
+          `<td>${s.min_ms.toFixed(2)}</td>` +
+          `<td class="${maxCls}">${s.max_ms.toFixed(2)}</td>` +
+          `<td>${s.total_ms.toFixed(0)}</td>`;
+        body.appendChild(tr);
+      }
+    },
+    (c, k) => findButtonByDataset(c, 'scope', k)
+  );
 }
 
 // ---- Memory Census ----
@@ -1359,6 +1709,11 @@ window.addEventListener('resize', () => {
   if (frameTimes.length) drawGraphs();
   if (computedTree) renderFlameGraph();
 });
+
+initScopeTableDelegation('t-hotspots');
+initScopeTableDelegation('t-spikes');
+initScopeTableDelegation('t-scopes');
+updateScopeSortHeaders();
 
 setInterval(poll, POLL_MS);
 setInterval(pollProfile, 1000);

@@ -155,7 +155,7 @@ end
 ---A text field at a row of the panel.
 ---@param y number
 ---@param draw fun() draws the field's TextEntry box
----@return table
+---@return MenuWidget
 local function field(y, draw)
     return UIComponent.MenuRaw {
         x = 305, y = y, w = FIELD_W, h = FIELD_H,

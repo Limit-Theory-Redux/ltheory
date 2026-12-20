@@ -464,8 +464,8 @@ end
 ---The streaks are the dust's own motion in the world: by perspective they
 ---meet where the ship is heading, and seen from the side they run past in
 ---parallel.
----@param dc table Config.render.speedFeel.dust
----@param d table what drives the cues (`self.drive`)
+---@param dc { travel: { brightness: number, width: number, streakCells: number, bubbleRadius: number, curl: number }, layers: { maxSpeed: number, cell: number, fadeIn?: number[], widthPx: number }[], streakTime: number, restOpacity: number, fullAt: number } Config.render.speedFeel.dust
+---@param d { speed: number, maxSpeed: number } what drives the cues (`self.drive`)
 ---@param travel number what to show of travel mode, 0..1 (d.travel, fading out on exit)
 ---@param v Vec3f the ship's velocity
 ---@param facing number how squarely the view looks along the motion, 0..1

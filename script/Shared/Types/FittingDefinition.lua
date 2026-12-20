@@ -75,7 +75,7 @@ FittingDefinition.Stat = {
     FleetAura = "fleetAura",           -- add: passive combat bonus aura for nearby player fleet (0..0.5)
 }
 
----@param args table
+---@param args table<string, unknown>
 ---@return FittingDefinition
 function FittingDefinition.new(args)
     assert(args.name, "FittingDefinition needs a name")
@@ -169,7 +169,7 @@ FittingDefinition.STATS = {
 FittingDefinition.ABILITIES = {
     shieldBoost = {
         name = "Shield Boost",
-        ---@param a table
+        ---@param a { magnitude?: number, duration?: number }
         ---@return string
         effect = function(a)
             return string.format("restores %d%% of shield", math.floor((a.magnitude or 0.5) * 100 + 0.5))
@@ -177,7 +177,7 @@ FittingDefinition.ABILITIES = {
     },
     afterburner = {
         name = "Wyrmfire Burner",
-        ---@param a table
+        ---@param a { magnitude?: number, duration?: number }
         ---@return string
         effect = function(a)
             return string.format("×%.1f thrust for %gs", a.magnitude or 2.0, a.duration or 0)
@@ -185,7 +185,7 @@ FittingDefinition.ABILITIES = {
     },
     repairPulse = {
         name = "Repair Pulse",
-        ---@param a table
+        ---@param a { magnitude?: number, duration?: number }
         ---@return string
         effect = function(a)
             return string.format("repairs %d%% of hull", math.floor((a.magnitude or 0.2) * 100 + 0.5))
@@ -193,7 +193,7 @@ FittingDefinition.ABILITIES = {
     },
     surveyScan = {
         name = "Survey Scan",
-        ---@param a table
+        ---@param a { magnitude?: number, duration?: number }
         ---@return string
         effect = function(a)
             return string.format("×%.1f scan reach", a.magnitude or 2.5)
@@ -201,7 +201,7 @@ FittingDefinition.ABILITIES = {
     },
     cloak = {
         name = "Phase Cloak",
-        ---@param a table
+        ---@param a { magnitude?: number, duration?: number }
         ---@return string
         effect = function(a)
             return a.duration and string.format("hidden for %gs", a.duration) or "hides the ship"
@@ -209,7 +209,7 @@ FittingDefinition.ABILITIES = {
     },
     chaff = {
         name = "Mirage Shroud",
-        ---@param a table
+        ---@param a { magnitude?: number, duration?: number }
         ---@return string
         effect = function(a)
             return string.format("-%d%% enemy accuracy for %gs",
@@ -218,7 +218,7 @@ FittingDefinition.ABILITIES = {
     },
     gravTether = {
         name = "Maelstrom Anchor",
-        ---@param a table
+        ---@param a { magnitude?: number, duration?: number }
         ---@return string
         effect = function(a)
             return string.format("-%d%% target thrust for %gs",
@@ -227,7 +227,7 @@ FittingDefinition.ABILITIES = {
     },
     fireControl = {
         name = "Aether Sightline",
-        ---@param a table
+        ---@param a { magnitude?: number, duration?: number }
         ---@return string
         effect = function(a)
             return string.format("+%d%% tracking & +25%% range for %gs",
@@ -236,7 +236,7 @@ FittingDefinition.ABILITIES = {
     },
     weaponOverclock = {
         name = "Fury Conduit",
-        ---@param a table
+        ---@param a { magnitude?: number, duration?: number }
         ---@return string
         effect = function(a)
             return string.format("+%d%% weapon damage for %gs",
@@ -245,7 +245,7 @@ FittingDefinition.ABILITIES = {
     },
     damageBarrier = {
         name = "Aegis Bastion",
-        ---@param a table
+        ---@param a { magnitude?: number, duration?: number }
         ---@return string
         effect = function(a)
             return string.format("-%d%% incoming damage for %gs",
@@ -254,7 +254,7 @@ FittingDefinition.ABILITIES = {
     },
     gravField = {
         name = "Graviton Tether Array",
-        ---@param a table
+        ---@param a { magnitude?: number, duration?: number }
         ---@return string
         effect = function(a)
             return string.format("-%d%% thrust to all hostiles within 25 km for %gs",
@@ -263,7 +263,7 @@ FittingDefinition.ABILITIES = {
     },
     repairDrone = {
         name = "Repair Transfer Drones",
-        ---@param a table
+        ---@param a { magnitude?: number, duration?: number }
         ---@return string
         effect = function(a)
             return string.format("repairs %d%% hull & 25%% shield (self + fleet)",
@@ -272,7 +272,7 @@ FittingDefinition.ABILITIES = {
     },
     interdictPulse = {
         name = "Interdiction Pulse",
-        ---@param a table
+        ---@param a { magnitude?: number, duration?: number }
         ---@return string
         effect = function(a)
             return string.format("pins hostiles within 30 km for %gs", a.duration or 10)
@@ -280,7 +280,7 @@ FittingDefinition.ABILITIES = {
     },
     cloakField = {
         name = "Cloaking Field Array",
-        ---@param a table
+        ---@param a { magnitude?: number, duration?: number }
         ---@return string
         effect = function(a)
             return string.format("engages stealth cloak (+%gs charge)", a.duration or 15)
@@ -288,7 +288,7 @@ FittingDefinition.ABILITIES = {
     },
     onboardRefine = {
         name = "Onboard Refinery",
-        ---@param a table
+        ---@param a { magnitude?: number, duration?: number }
         ---@return string
         effect = function(a)
             return string.format("refines hold ore in space (%d%% yield)",

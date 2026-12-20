@@ -36,7 +36,7 @@ local TextEntry = {}
 
 ---@class TextEntryField
 ---@field value string|number the value the box last showed or was typed
----@field view table UIComponentTextView
+---@field view UIComponentTextView
 ---@field render fun(self: TextEntryField)
 
 ---@type table<string, TextEntryField>

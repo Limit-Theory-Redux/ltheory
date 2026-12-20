@@ -17,7 +17,7 @@ local Polities = require("Modules.NPC.Polities")
 ---@class Influence
 local Influence = {}
 
----@return table
+---@return table<string, number>
 local function gains()
     return Config.game.influence.gains
 end

@@ -68,7 +68,7 @@ local EMPTY = {}
 ---@field targetPointLocal Vec3f|nil that point in the contact's own axes
 ---@field swayPhase number
 ---@field swayTime number|nil
----@field swayBasis table|nil
+---@field swayBasis BeamSwayBasis|nil
 ---@field confidence number
 ---@field model string how it was solved (WeaponIntercept.model)
 
@@ -436,8 +436,8 @@ end
 ---@param seed GameSeed
 ---@param time number
 ---@param surfaceOverride TargetSurface|nil
----@param _cache table|nil
----@return Position worldPoint, Vec3f|nil localPoint, table|nil sample
+---@param _cache table<string, unknown>|nil
+---@return Position worldPoint, Vec3f|nil localPoint, TargetPointSample|nil sample
 function WeaponTrackingSystem:getTargetPoint(state, sourcePosition, targetPosition, targetBody, seed, time, surfaceOverride, _cache)
     local surface = surfaceOverride
     if not surface then
@@ -480,7 +480,7 @@ end
 ---The table where a mount keeps its pick of the target's triangles (`WeaponSystem:sampleTargetPoint`).
 ---@param state WeaponBattery
 ---@param mountId string
----@return table
+---@return table<string, unknown>
 function WeaponTrackingSystem:pickCacheOf(state, mountId)
     state.trackingPickByMount = state.trackingPickByMount or {}
     local cache = state.trackingPickByMount[mountId]
@@ -619,7 +619,7 @@ function WeaponTrackingSystem:update(state, dt)
                 accurateAim.position = BeamAimHelper.computeEndpoint(
                     sourcePosition,
                     targetPoint,
-                    effect,
+                    effect --[[@as BeamDefinition]],
                     state.targetPointTime,
                     beamSwayPhase,
                     accurateAim.angles,

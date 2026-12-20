@@ -51,7 +51,7 @@ local Hulls = require("Shared.Registries.Hulls")
 ---@field totalWaves integer
 ---@field hold boolean waiting for the escort
 ---@field speed number cruise speed
----@field ambushers table[]
+---@field ambushers NpcRecord[]
 ---@field ambushed boolean|nil a wave is attacking it now
 ---@field remaining number|nil how far it has left to go
 ---@field arrived boolean|nil reached its warp point
@@ -63,7 +63,7 @@ local Hulls = require("Shared.Registries.Hulls")
 --- A gate hauler's errand: where it takes the imports it carries.
 ---@class NpcImportRun
 ---@field dock StationDock|nil
----@field orders table
+---@field orders table<integer, integer>
 
 --- What a ship's hold carries: one kind of item at a time.
 ---@class NpcCargo
@@ -78,7 +78,7 @@ local Hulls = require("Shared.Registries.Hulls")
 ---@field faction string its realm or clan (Factions)
 ---@field role string its role in Config.game.npc.roles
 ---@field toughness number hull plus shield as spawned
----@field handle table its ConstructHandle
+---@field handle ConstructHandle its ConstructHandle
 ---@field entity Entity
 ---@field body RigidBody
 ---@field pilot PilotComponent
@@ -103,6 +103,8 @@ local Hulls = require("Shared.Registries.Hulls")
 ---@field charge NpcRecord|nil the ship it guards
 ---@field isGuard boolean|nil
 ---@field lurkSpot { x: number, y: number, z: number }|nil
+---@field _interdictedUntil? number
+---@field playerUnit? { kind?: string, [string]: unknown }
 ---@field holdPosition boolean|nil a player's wingman told to hold
 ---@field killedByPlayer boolean|nil
 ---@field blamedAt number|nil
@@ -114,12 +116,14 @@ local Hulls = require("Shared.Registries.Hulls")
 ---@field siegeSystemId integer|nil the system a player faction's siege is for
 ---@field killer NpcRecord|nil the NPC that shot it down
 ---@field unit PlayerUnit|nil the player's own ship this flies as
----@field assignment { nodes: fun(): table[] }|nil a player combat unit's patrol
+---@field assignment { nodes: fun(): NpcPoint[] }|nil a player combat unit's patrol
 ---@field lunarMoon Entity|nil the moon a lunar extraction ship works
 ---@field scannedAt number|nil when it last scanned the player
 ---@field markContract Contract|nil the contract it is the mark of
 ---@field hailed boolean|nil the player hailed it
 ---@field _bountyTauntedEngage boolean|nil already emitted engage taunt for this bounty target
+---@field bounty number|nil bounty amount on this NPC
+---@field quietUntil number|nil simTime until which the NPC lies low after a scan/pulse
 
 --- The star system's NPC ships: it builds them, gives them jobs (Think),
 --- runs their action stacks, flies them, and removes the dead and the ones
@@ -135,22 +139,48 @@ local Hulls = require("Shared.Registries.Hulls")
 ---
 --- It is also the pilots' view of the world (`ctx` in the actions): the
 --- system's places, the ships around, an RNG.
+---@class NpcPlayerContact
+---@field entity Entity
+---@field faction string
+---@field detection? number
+---@field dead? boolean
+---@field battery? WeaponBattery|nil
+---@field manifest? ItemStack[]|nil
+---@field cargo? NpcCargo|nil
+---@field plunder? ItemStack[]|nil
+
+---@alias NpcContact NpcRecord|NpcPlayerContact
+
+---@class NpcMapEntry
+---@field entity Entity
+---@field label string
+---@field color number[]
+---@field faction string
+---@field role string
+---@field record NpcRecord
+---@field sizeClass string
+
+---@class NpcHostilityLevel
+---@field name? string
+---@field npcs? table<string, integer>
+---@field [string] unknown
+
 ---@class NpcSystem
 ---@field game Meridian
 ---@field records NpcRecord[]
 ---@field places SystemPlaces
 ---@field rng RNG
----@field player table|nil
+---@field player NpcPlayerContact|nil
 ---@field playerHidden boolean
 ---@field playerDetection number
 ---@field spawnCount integer
----@field mining table
+---@field mining MiningField
 ---@field byEntity table<Entity, NpcRecord>
 ---@field populating boolean|nil filling a new system (the loading screen is up)
 ---@field shaping NpcRecord[] ships whose collision shape is still being worked out (ShipGenerator)
 ---@field flight NpcFlight moves the ships and paths them round planets and stations
 ---@field contactIndex ContactIndex|nil where the contacts are (indexContacts)
----@field contactList table[]|nil the contacts indexed this step
+---@field contactList NpcContact[]|nil the contacts indexed this step
 ---@field mostDetection number the widest any contact is seen (its detection), this step
 ---@overload fun(game: Meridian): NpcSystem
 local NpcSystem = Class("NpcSystem", function(self, game)
@@ -230,7 +260,7 @@ function NpcSystem:isAlive(entity)
 end
 
 ---@param npc NpcRecord
----@param pos table {x, y, z}
+---@param pos NpcPoint|Position {x, y, z}
 ---@return number
 function NpcSystem:distance(npc, pos)
     local p = npc.body:getPos()
@@ -256,7 +286,7 @@ local CONTACT_CELL = 5e5
 
 --- Index where every contact is (ContactIndex), for `contactsWithin`: once
 --- a step, so a search looks only at the ships near it.
----@return ContactIndex index, table[] list
+---@return ContactIndex index, NpcContact[] list
 function NpcSystem:indexContacts()
     local list = self:contacts()
     local index = self.contactIndex or ContactIndex.Create()
@@ -276,7 +306,7 @@ end
 --- `radius` of `pos`, nearest first, and how far each is.
 ---@param pos NpcPoint
 ---@param radius number
----@return table[] contacts, number[] distances
+---@return NpcContact[] contacts, number[] distances
 function NpcSystem:contactsWithin(pos, radius)
     local index, list = self.contactIndex, self.contactList
     if not index or not list then index, list = self:indexContacts() end
@@ -292,11 +322,13 @@ function NpcSystem:contactsWithin(pos, radius)
 end
 
 --- Estimate cargo value aboard a contact (for cargo-aware pirate targeting).
+---@param contact NpcRecord|{ faction: string, entity: Entity, detection?: number, dead?: boolean, manifest?: ItemStack[], cargo?: NpcCargo, plunder?: ItemStack[] }
+---@return number
 local function contactCargoValue(contact)
     local Manifests = package.loaded["Modules.Economy.Managers.Manifests"]
         or require("Modules.Economy.Managers.Manifests")
     if contact.manifest or contact.cargo or contact.plunder then
-        return Manifests.worth(Manifests.carried(contact))
+        return Manifests.worth(Manifests.carried(contact --[[@as NpcRecord]]))
     end
     -- Player ship hold value
     if contact.faction == Factions.Player then
@@ -322,7 +354,7 @@ end
 ---@param npc NpcRecord
 ---@param range number
 ---@param factions string[]
----@param opts table|nil { preferCargo?: boolean }
+---@param opts { preferCargo?: boolean }|nil
 ---@return Entity|nil
 function NpcSystem:findShip(npc, range, factions, opts)
     local rank = {}
@@ -365,7 +397,7 @@ end
 ---@param npc NpcRecord
 ---@param range number
 ---@param prefer string[]|nil
----@param opts table|nil { preferCargo?: boolean }
+---@param opts { preferCargo?: boolean }|nil
 ---@return Entity|nil
 function NpcSystem:findHostile(npc, range, prefer, opts)
     local factions = {}
@@ -434,6 +466,9 @@ function NpcSystem:broadcastDistress(victim, attacker)
     end
 end
 
+---@param npc NpcRecord
+---@param field string
+---@return boolean
 local function stackHas(npc, field)
     for _, action in ipairs(npc.pilot.actions) do
         if action[field] then return true end
@@ -462,6 +497,8 @@ end
 
 --- Where ships dock and undock: above the station by its radius (Legacy
 --- DockAt put the dock 1.25 radii along the station's up).
+---@param dock StationDock
+---@return { x: number, y: number, z: number }
 function NpcSystem:dockingPoint(dock)
     local p = dock.position
     return { x = p.x, y = p.y + dock.radius * 1.25 + 0.05, z = p.z }
@@ -605,6 +642,8 @@ end
 
 --- A ship docks (Legacy Dockable:addDocked): inside the station, hidden,
 --- out of reach of weapons, its own weapons quiet.
+---@param npc NpcRecord
+---@param dock StationDock
 function NpcSystem:dock(npc, dock)
     npc.pilot.docked = dock
     NpcWarp.stop(npc)
@@ -630,6 +669,7 @@ function NpcSystem:dock(npc, dock)
     showLabel(self, npc, false)
 end
 
+---@param npc NpcRecord
 local function leaveWorkforce(npc)
     local dock = npc.pilot and npc.pilot.docked
     if dock and (npc.role == "worker" or npc.role == "hiredWorker") and dock.entity and dock.entity:isValid() then
@@ -639,6 +679,7 @@ local function leaveWorkforce(npc)
 end
 
 --- A docked ship comes out at the docking point (Legacy Undock).
+---@param npc NpcRecord
 function NpcSystem:undock(npc)
     local dock = npc.pilot.docked
     if not dock then return end
@@ -746,8 +787,8 @@ end
 --- Push a candidate spawn position safely outside all celestial bodies
 --- (planets, moons, star) and station structures so ships never spawn stuck
 --- inside geometry.
----@param position table {x, y, z}
----@return table {x, y, z}
+---@param position NpcPoint|Position {x, y, z}
+---@return NpcPoint {x, y, z}
 function NpcSystem:clearSpawnPosition(position)
     local px, py, pz = position.x, position.y, position.z
     local TravelDriveSystem = require("Modules.Constructs.Systems.TravelDriveSystem")
@@ -797,8 +838,8 @@ end
 --- The ArmedShipBuilder recipe of a `role`'s gunship.
 ---@param seed GameSeed
 ---@param role string
----@param stats table the role's (Config.game.npc.roles)
----@return table
+---@param stats NpcRoleStats the role's (Config.game.npc.roles)
+---@return ArmedShipRecipe
 local function gunshipRecipe(seed, role, stats)
     ---@type GunshipStats
     local recipeStats = {
@@ -816,9 +857,9 @@ local function gunshipRecipe(seed, role, stats)
 end
 
 ---@param role string
----@param position table {x, y, z}
+---@param position NpcPoint|Position {x, y, z}
 ---@param seed GameSeed
----@param overrides table|nil stats on top of the role's (a bounty target's:
+---@param overrides NpcRoleStats|nil stats on top of the role's (a bounty target's:
 ---  tougher, bigger), and `label`
 ---@return NpcRecord|nil record
 function NpcSystem:spawn(role, position, seed, overrides)
@@ -988,7 +1029,7 @@ function NpcSystem:count(role)
 end
 
 --- The live NPCs as map entries: { entity, label, color }.
----@return table[]
+---@return NpcMapEntry[]
 function NpcSystem:mapEntries()
     local list = {}
     for _, record in ipairs(self.records) do
@@ -1049,12 +1090,18 @@ end
 -- Populating a system
 
 --- A spot near `pos`, spread by up to `spread`.
+---@param pos NpcPoint
+---@param spread number
+---@return { x: number, y: number, z: number }
 function NpcSystem:near(pos, spread)
     local dir = self.rng:getDir3()
     local r = spread * (0.4 + 0.6 * self.rng:getUniform())
     return { x = pos.x + dir.x * r, y = pos.y + dir.y * r * 0.3, z = pos.z + dir.z * r }
 end
 
+---@param game Meridian|nil
+---@param spot { x: number, y: number, z: number }|nil
+---@return { x: number, y: number, z: number }|nil
 local function pushClearOfStar(game, spot)
     if not spot or not game or not game.starEntity or not game.starEntity:isValid() then
         return spot
@@ -1121,7 +1168,7 @@ end
 
 --- A ship of a role and, if the role has escorts, its guards beside it.
 ---@param role string
----@param spot table {x, y, z}
+---@param spot NpcPoint|Position {x, y, z}
 ---@return NpcRecord|nil record
 function NpcSystem:spawnWithEscorts(role, spot)
     local record = self:spawn(role, spot, self.rng:get64())
@@ -1139,7 +1186,7 @@ end
 local ROLES = { "security", "trader", "blockadeRunner", "miner", "pirate", "pirateScout", "pirateMerchant", "pirateMiner" }
 
 --- Fill the system with the NPCs its hostility level calls for.
----@param level table Config.game.hostility.levels[n]
+---@param level NpcHostilityLevel Config.game.hostility.levels[n]
 ---@param seed GameSeed the system's seed
 ---@param systemId integer
 ---@param now number the game clock
@@ -1188,7 +1235,9 @@ function NpcSystem:prebuildHulls()
         if stats.gunship then
             for variant = 0, ShipGenerator.meshVariants - 1 do
                 local ship = gunshipRecipe(variant, role, stats).ship
-                ShipGenerator:prebuild(variant, ship.shipType, ship.config)
+                if ship then
+                    ShipGenerator:prebuild(variant, ship.shipType, ship.config)
+                end
             end
         end
     end

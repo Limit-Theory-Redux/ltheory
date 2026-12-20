@@ -1,5 +1,7 @@
 local libphx = require('libphx').lib
 
+---@param t Directory
+---@param _mt FfiMetatable<Directory>
 function onDef_Directory(t, _mt)
     local function walkDirectory(path, root, fn, recurse)
         local dir = t.Open(path)
@@ -42,6 +44,9 @@ function onDef_Directory(t, _mt)
 
     -- Visit each file in the directory tree, calling fn(root, filename, fullpath)
     -- for each file found
+    ---@param path string
+    ---@param fn fun(root: string, filename: string, fullpath: string)
+    ---@param recurse? boolean
     t.ForEach = function(path, fn, recurse)
         recurse = recurse or true
         if path:sub(#path, #path) == '/' then path = path:sub(1, #path - 1) end

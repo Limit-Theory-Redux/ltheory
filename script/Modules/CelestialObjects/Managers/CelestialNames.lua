@@ -76,6 +76,8 @@ end
 function CelestialNames:name(root, systemName)
     self.names, self.kinds = {}, {}
     local found = {} -- { entity, kind, parent }
+    ---@param entity Entity
+    ---@param parent Entity|nil
     local function walk(entity, parent)
         if not entity or not entity:isValid() then return end
         local kind = CelestialNames.kindOf(entity)

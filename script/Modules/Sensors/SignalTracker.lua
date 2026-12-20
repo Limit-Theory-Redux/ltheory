@@ -113,6 +113,9 @@ local function distance(a, b)
     return math.sqrt(dx * dx + dy * dy + dz * dz)
 end
 
+---@param a Entity|nil
+---@param b Entity|nil
+---@return boolean
 local function same(a, b)
     return a ~= nil and b ~= nil and a.id == b.id
 end
@@ -579,7 +582,7 @@ function SignalTracker:update(game, dt)
     -- A hostile ship notices a beam held on it
     if t.kind == "ship" and not t.noticed and self.scanTime >= sc.noticeAfter then
         t.noticed = true
-        self:alert(game, t.subject, here)
+        self:alert(game, t.subject --[[@as NpcRecord]], here)
     end
 
     if not t.identified then
@@ -624,7 +627,7 @@ end
 --- A scan or pulse heard by a hostile ship: it goes quiet for a while, and
 --- comes for the player if they are close enough.
 ---@param game Meridian
----@param record table
+---@param record NpcRecord
 ---@param here Position|NpcPoint
 ---@return boolean heard
 function SignalTracker:alert(game, record, here)
@@ -654,13 +657,13 @@ function SignalTracker:identify(game, t)
     if t.kind == "ship" then
         game:lockTarget(t.entity, subject.label, subject.faction)
     elseif t.kind == "anomaly" then
-        require("Modules.Exploration.Managers.UnstableAnomalies"):discover(subject, game, false)
+        require("Modules.Exploration.Managers.UnstableAnomalies"):discover(subject --[[@as UnstableAnomaly]], game, false)
         t.label = "Unstable wormhole to " .. subject.destName
     elseif t.kind == "salvage" then
         require("Modules.Exploration.Managers.SalvageSites"):discoverSite(subject --[[@as SalvageSite]], game, false)
         t.label = subject.name
     elseif t.kind == "zone" then
-        require("Modules.Exploration.Managers.ResourceZones"):discoverZone(subject, game, false)
+        require("Modules.Exploration.Managers.ResourceZones"):discoverZone(subject --[[@as ResourceZone]], game, false)
         t.label = subject.name
     end
     require("Modules.Progression.ProfessionTracks"):addXp("explorer", 5, game)

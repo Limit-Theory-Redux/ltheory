@@ -16,9 +16,20 @@ local ffi = require("ffi")
 ---
 --- The module is the player's beam; `MiningBeam.new()` makes another, each
 --- with its own entity (the NPC Bakunawas' lances: Meridian:updateLunarBeams).
+---@class MiningBeamState
+---@field ship Entity
+---@field rock Entity
+---@field style string
+---@field surface? boolean
+---@field source? fun(): Position|nil
+---@field spot? number[]
+---@field strikeTime? number
+---@field t number
+---@field seed? number
+
 ---@class MiningBeam
 ---@field entity Entity|nil
----@field state table|nil
+---@field state MiningBeamState|nil
 local MiningBeam = {
     entity = nil,
     state = nil,
@@ -63,7 +74,7 @@ end
 
 --- A new spot on the rock's face toward the ship: a direction from the
 --- rock's centre, kept in the rock's own frame so the cut turns with it.
----@param s table
+---@param s MiningBeamState
 local function newSpot(s)
     local shipPos = place(s.ship)
     local rockPos = place(s.rock)
@@ -89,7 +100,7 @@ local function newSpot(s)
 end
 
 --- Where the beam starts and where it hits, this frame.
----@param s table
+---@param s MiningBeamState
 ---@return Position|nil from, Position|nil to
 local function endpoints(s)
     local shipPos, shipRadius, shipRot = place(s.ship)
@@ -109,7 +120,7 @@ local function endpoints(s)
 end
 
 --- How bright the beam is now (0 between strikes).
----@param s table
+---@param s MiningBeamState
 ---@return number
 local function strength(s)
     if s.t < 0 then return 0 end
@@ -120,7 +131,7 @@ local function strength(s)
     return up * flicker
 end
 
----@param s table|nil a beam's state
+---@param s MiningBeamState|nil a beam's state
 ---@param blendMode BlendMode
 local function draw(s, blendMode)
     if blendMode ~= BlendMode.Additive then return end

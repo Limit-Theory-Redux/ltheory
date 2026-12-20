@@ -57,8 +57,24 @@ function WeaponSystem:planFire(mode, mountIds, readyByMount, sequenceIndex)
     return plan
 end
 
+---@class WeaponAIConfig
+---@field targetRange number|nil
+---@field defaultMode integer|nil
+---@field modeBySizeClass table<string, integer>|nil
+
+---@class TurretAimResult
+---@field yaw number
+---@field pitch number
+---@field desiredYaw number
+---@field desiredPitch number
+---@field rawDesiredYaw number
+---@field rawDesiredPitch number
+---@field aimError number
+---@field withinLimits boolean
+---@field ready boolean
+
 ---@param sizeClass string|nil
----@param aiConfig table|nil
+---@param aiConfig WeaponAIConfig|nil
 ---@return integer
 function WeaponSystem:selectFireMode(sizeClass, aiConfig)
     aiConfig = aiConfig or {}
@@ -262,10 +278,10 @@ end
 ---@param origin Position|Vec3f
 ---@param target Position|Vec3f
 ---@param dt number
----@param weapon table
+---@param weapon WeaponDefinition
 ---@param baseRotation Quat|nil
 ---@param trackingConfig WeaponTrackingConfig|nil
----@return table
+---@return TurretAimResult
 function WeaponSystem:aimTurret(turret, origin, target, dt, weapon, baseRotation, trackingConfig)
     assert(turret and origin and target and dt >= 0 and weapon)
 
@@ -315,8 +331,8 @@ function WeaponSystem:aimTurret(turret, origin, target, dt, weapon, baseRotation
     }
 end
 
----@param turret table
----@param weapon table
+---@param turret TurretComponent
+---@param weapon WeaponDefinition
 ---@return integer remaining shots after the current shot
 function WeaponSystem:advanceBurst(turret, weapon)
     assert(turret and weapon, "burst advancement requires a turret and weapon")

@@ -32,6 +32,14 @@ local SPLIT_TONE_FIELDS = {
     { "grade3", "grade3u", "grade3v", "grade3d" },
 }
 
+---@class SplitToneGrade
+---@field points number[][]
+---@field across number[][]
+---@field up number[][]
+---@field diagonal number[][]
+
+---@param p ffi.cdata*|table<string, { x: number, y: number, z: number }>
+---@param grade SplitToneGrade
 local function packSplitTone(p, grade)
     for i, f in ipairs(SPLIT_TONE_FIELDS) do
         for k, src in ipairs({ grade.points[i], grade.across[i], grade.up[i], grade.diagonal[i] }) do
@@ -357,7 +365,7 @@ end
 
 --- The `RenderPassDesc` of a scene pass for the current buffers: color
 --- attachments in `bufferOrder` order, the depth-format buffer as depth.
----@param spec table scene pass spec made by `registerPasses`
+---@param spec { name: string, bufferOrder: string[], descs: { textures: Tex2D[], desc: RenderPassDesc }[], clear: { color?: Color, depth?: number } } scene pass spec made by `registerPasses`
 ---@return RenderPassDesc
 function RenderCoreSystem:scenePassDesc(spec)
     local buffers = self.buffers
@@ -956,7 +964,7 @@ local rectPool, rectOut = {}, {}
 
 --- Puts the `k` nearest (by `near`) of `a[1..n]` first, in no order
 --- (quickselect: a partial pass, not a full sort).
----@param a table[]
+---@param a { near: number }[]
 ---@param n integer
 ---@param k integer
 local function selectNearest(a, n, k)
@@ -1192,6 +1200,12 @@ function RenderCoreSystem:uiBackdrop()
     Gui:setBackdrop(A)
 end
 
+---@param dst Tex2D
+---@param src Tex2D
+---@param dx number
+---@param dy number
+---@param radius number
+---@param variance number
 function RenderCoreSystem:blur(dst, src, dx, dy, radius, variance)
     local shader = Cache.Shader('fullscreen_ndc', 'filter/blur')
     local size = src:getSize()
@@ -1337,7 +1351,7 @@ end
 
 --- The exposure target for the RGBA8 pixels of a `w` x `h` mip (see
 --- `updateAutoExposureTarget`).
----@param settings table
+---@param settings table<string, unknown>
 ---@param bytes Bytes
 ---@param w integer
 ---@param h integer
