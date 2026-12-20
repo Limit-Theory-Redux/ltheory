@@ -1,6 +1,14 @@
 local Generator = require('Shared.Generation.Generator')
 local ColorLUT = require('Shared.Generation.ColorLUT')
 
+---@class NebulaIFSParams : ffi.cdata*
+---@field color Vec3f
+---@field brightnessScale number
+---@field maxBrightness number
+---@field roughness number
+---@field seed number
+---@field genStarDir Vec3f
+
 ---@param rng RNG
 ---@param res integer
 ---@param starDir Vec3f|Vec3d
@@ -9,7 +17,7 @@ local function generateNebulaIFS(rng, res, starDir)
     Profiler.Begin('Nebula.Generate.IFS')
     local shader = Cache.Shader('fullscreen_ndc', 'gen/nebula')
     local P = shader:blockType('Params')
-    local p = P()
+    local p = P() --[[@as NebulaIFSParams]]
 
     do -- Nebula color
         local h = rng:getUniform()
