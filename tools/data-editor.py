@@ -279,6 +279,78 @@ def surgical_update_weapon_class(path: Path, class_key: str, fields: dict[str, A
     path.write_text(updated, encoding="utf-8")
 
 
+CASCADE_FILES = (
+    "modules.toml",
+    "recipes.toml",
+    "ores.toml",
+    "loot.toml",
+    "salvage.toml",
+    "zones.toml",
+)
+
+
+def _replace_toml_string_in_line(line: str, old_lit: str, new_lit: str) -> tuple[str, int]:
+    """Replace exact TOML double-quoted string literals on a line without touching comments."""
+    out: list[str] = []
+    i = 0
+    n = len(line)
+    hits = 0
+    while i < n:
+        ch = line[i]
+        if ch == "#":
+            out.append(line[i:])
+            break
+        if ch == '"':
+            j = i + 1
+            while j < n:
+                if line[j] == "\\" and j + 1 < n:
+                    j += 2
+                elif line[j] == '"':
+                    j += 1
+                    break
+                else:
+                    j += 1
+            lit = line[i:j]
+            if lit == old_lit:
+                out.append(new_lit)
+                hits += 1
+            else:
+                out.append(lit)
+            i = j
+        else:
+            out.append(ch)
+            i += 1
+    return "".join(out), hits
+
+
+def cascade_item_rename(old_name: str, new_name: str) -> dict[str, int]:
+    """SQL-style ON UPDATE CASCADE: update exact string references to old_name across res/data/*.toml."""
+    if not old_name or not new_name or old_name == new_name:
+        return {}
+    old_lit = toml_str(old_name)
+    new_lit = toml_str(new_name)
+    touched: dict[str, int] = {}
+    for fname in CASCADE_FILES:
+        path = DATA_DIR / fname
+        if not path.is_file():
+            continue
+        text = path.read_text(encoding="utf-8")
+        if old_lit not in text:
+            continue
+        total_hits = 0
+        new_lines: list[str] = []
+        for line in text.splitlines(keepends=True):
+            updated_line, hits = _replace_toml_string_in_line(line, old_lit, new_lit)
+            total_hits += hits
+            new_lines.append(updated_line)
+        if total_hits > 0:
+            updated = "".join(new_lines)
+            tomllib.loads(updated)
+            path.write_text(updated, encoding="utf-8")
+            touched[fname] = total_hits
+    return touched
+
+
 # ---------------------------------------------------------------------------
 # Data loader & validator
 # ---------------------------------------------------------------------------
@@ -441,10 +513,22 @@ class DataEditorHandler(http.server.BaseHTTPRequestHandler):
             body = self._read_json()
 
             if path == "/api/item":
+                items_path = DATA_DIR / "items.toml"
+                old_by_id = {
+                    int(it["id"]): str(it["name"])
+                    for it in tomllib.loads(items_path.read_text(encoding="utf-8")).get("item", [])
+                }
                 entry_id = int(body["id"])
+                old_name = old_by_id.get(entry_id)
+                new_name = str(body["name"]).strip()
                 block = format_item_block(body)
-                surgical_upsert_array_table(DATA_DIR / "items.toml", "item", "item", entry_id, block)
-                self._send_json({"ok": True, "data": load_all_data()})
+                surgical_upsert_array_table(items_path, "item", "item", entry_id, block)
+                cascades = []
+                if old_name and old_name != new_name:
+                    touched = cascade_item_rename(old_name, new_name)
+                    if touched:
+                        cascades.append({"from": old_name, "to": new_name, "files": touched})
+                self._send_json({"ok": True, "cascades": cascades, "data": load_all_data()})
                 return
 
             if path == "/api/module":
@@ -501,16 +585,33 @@ class DataEditorHandler(http.server.BaseHTTPRequestHandler):
 
             if path == "/api/save-all":
                 saved = 0
+                cascades: list[dict[str, Any]] = []
+                renames: dict[str, str] = {}
+                items_path = DATA_DIR / "items.toml"
+                old_by_id = {
+                    int(it["id"]): str(it["name"])
+                    for it in tomllib.loads(items_path.read_text(encoding="utf-8")).get("item", [])
+                }
                 for item_obj in body.get("items") or []:
                     entry_id = int(item_obj["id"])
+                    old_name = old_by_id.get(entry_id)
+                    new_name = str(item_obj["name"]).strip()
                     block = format_item_block(item_obj)
-                    surgical_upsert_array_table(DATA_DIR / "items.toml", "item", "item", entry_id, block)
+                    surgical_upsert_array_table(items_path, "item", "item", entry_id, block)
                     saved += 1
+                    if old_name and old_name != new_name:
+                        renames[old_name] = new_name
+                        touched = cascade_item_rename(old_name, new_name)
+                        if touched:
+                            cascades.append({"from": old_name, "to": new_name, "files": touched})
                 for mod_obj in body.get("modules") or []:
                     mod_copy = dict(mod_obj)
+                    if mod_copy.get("item") in renames:
+                        mod_copy["item"] = renames[mod_copy["item"]]
+                    if mod_copy.get("name") in renames:
+                        mod_copy["name"] = renames[mod_copy["name"]]
                     entry_id = int(mod_copy["id"])
                     if mod_copy.pop("_createItem", False):
-                        items_path = DATA_DIR / "items.toml"
                         items_raw = items_path.read_text(encoding="utf-8")
                         items_arr = tomllib.loads(items_raw).get("item", [])
                         existing = {it.get("name") for it in items_arr}
@@ -530,8 +631,17 @@ class DataEditorHandler(http.server.BaseHTTPRequestHandler):
                     surgical_upsert_array_table(DATA_DIR / "modules.toml", "module", "module", entry_id, block)
                     saved += 1
                 for rec_obj in body.get("recipes") or []:
-                    entry_id = int(rec_obj["id"])
-                    block = format_recipe_block(rec_obj)
+                    rec_copy = dict(rec_obj)
+                    if rec_copy.get("name") in renames:
+                        rec_copy["name"] = renames[rec_copy["name"]]
+                    for io_key in ("inputs", "outputs"):
+                        if rec_copy.get(io_key):
+                            rec_copy[io_key] = [
+                                {**x, "item": renames.get(x["item"], x["item"])}
+                                for x in rec_copy[io_key]
+                            ]
+                    entry_id = int(rec_copy["id"])
+                    block = format_recipe_block(rec_copy)
                     surgical_upsert_array_table(DATA_DIR / "recipes.toml", "recipe", "recipe", entry_id, block)
                     saved += 1
                 for wep_obj in body.get("weapons") or []:
@@ -545,7 +655,7 @@ class DataEditorHandler(http.server.BaseHTTPRequestHandler):
                     tomllib.loads(str(content))
                     target.write_text(str(content), encoding="utf-8")
                     saved += 1
-                self._send_json({"ok": True, "saved": saved, "data": load_all_data()})
+                self._send_json({"ok": True, "saved": saved, "cascades": cascades, "data": load_all_data()})
                 return
 
             if path == "/api/validate":

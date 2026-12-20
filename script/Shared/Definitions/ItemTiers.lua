@@ -279,7 +279,9 @@ function ItemTiers.describe(itemOrId)
     local group = tostring(item.group or "Item")
 
     if fit then
-        -- No prose description on modules/weapons: pure WoW-style stat & combat rows.
+        if (not desc or desc == "") and fit.description and fit.description ~= "" then
+            desc = fit.description
+        end
         if fit.slot == "weapon" then
             local size = ItemTiers.classLabel(fit.sizeClass or "M")
             if fit.tool and fit.tool.kind then
