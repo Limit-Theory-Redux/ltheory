@@ -1112,7 +1112,11 @@ Config.game = {
         bountyIssuer    = "security",
         -- (A pirate's wreck sells for about as much again; with economy-sim
         -- --hunter at 600/300/200 hunting paid ~14k an hour)
-        bounties        = { pirate = 400, pirateMerchant = 250, pirateMiner = 200, pirateScout = 150 },
+        bounties        = {
+            pirate = 400, pirateMerchant = 250, pirateMiner = 200, pirateScout = 150,
+            pirateRaider = 650, pirateDestroyer = 1200, pirateCruiser = 2400,
+            pirateBattleship = 5500, pirateDreadnought = 12000,
+        },
         defaultBounty   = 250,   -- an outlaw of a role not listed
     },
 

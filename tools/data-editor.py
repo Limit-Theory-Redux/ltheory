@@ -23,6 +23,7 @@ import http.server
 import json
 import os
 import re
+import secrets
 import socketserver
 import subprocess
 import sys
@@ -617,10 +618,79 @@ def run_tool(kind: str) -> dict[str, Any]:
 # HTTP server
 # ---------------------------------------------------------------------------
 
+CSRF_TOKEN_PLACEHOLDER = "__DATA_EDITOR_CSRF_TOKEN__"
+CSRF_TOKEN = secrets.token_urlsafe(32)
+
+
+class UnsupportedMediaTypeError(Exception):
+    """Raised when a POST request does not carry Content-Type: application/json."""
+
+
+class DataEditorServer(socketserver.TCPServer):
+    allow_reuse_address = True
+
+    def __init__(
+        self,
+        server_address: tuple[str, int],
+        handler_class: type[http.server.BaseHTTPRequestHandler],
+    ) -> None:
+        self.csrf_token: str = secrets.token_urlsafe(32)
+        super().__init__(server_address, handler_class)
+
+
 class DataEditorHandler(http.server.BaseHTTPRequestHandler):
     def log_message(self, format: str, *args: Any) -> None:
         # Quiet request logging unless verbose
         return
+
+    def _bound_port(self) -> int:
+        return int(self.server.server_address[1])
+
+    def _csrf_token(self) -> str:
+        token = getattr(self.server, "csrf_token", None)
+        if isinstance(token, str) and token:
+            return token
+        return CSRF_TOKEN
+
+    def _guard_request(self, *, require_csrf: bool = False) -> bool:
+        port = self._bound_port()
+        allowed_hosts = {
+            f"127.0.0.1:{port}",
+            f"localhost:{port}",
+            f"[::1]:{port}",
+        }
+        host = (self.headers.get("Host") or "").strip().lower()
+        if host not in allowed_hosts:
+            self._send_json({"error": "Forbidden: invalid Host header"}, 403)
+            return False
+
+        allowed_origins = {
+            f"http://127.0.0.1:{port}",
+            f"http://localhost:{port}",
+            f"http://[::1]:{port}",
+        }
+        origin_header = self.headers.get("Origin")
+        if origin_header is not None:
+            if origin_header.strip().lower() not in allowed_origins:
+                self._send_json({"error": "Forbidden: invalid Origin header"}, 403)
+                return False
+
+        fetch_site_header = self.headers.get("Sec-Fetch-Site")
+        if fetch_site_header is not None:
+            if fetch_site_header.strip().lower() not in {"same-origin", "none"}:
+                self._send_json({"error": "Forbidden: invalid Sec-Fetch-Site header"}, 403)
+                return False
+
+        if require_csrf:
+            if origin_header is None and fetch_site_header is None:
+                self._send_json({"error": "Forbidden: missing Origin or Sec-Fetch-Site header"}, 403)
+                return False
+            provided_token = (self.headers.get("X-CSRF-Token") or "").strip()
+            if not provided_token or not secrets.compare_digest(provided_token, self._csrf_token()):
+                self._send_json({"error": "Forbidden: invalid or missing CSRF token"}, 403)
+                return False
+
+        return True
 
     def _send_json(self, payload: Any, status: int = 200) -> None:
         body = json.dumps(payload).encode("utf-8")
@@ -632,7 +702,10 @@ class DataEditorHandler(http.server.BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def _send_html(self, path: Path) -> None:
-        body = path.read_bytes()
+        html = path.read_text(encoding="utf-8").replace(
+            CSRF_TOKEN_PLACEHOLDER, self._csrf_token()
+        )
+        body = html.encode("utf-8")
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
@@ -656,11 +729,18 @@ class DataEditorHandler(http.server.BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def _read_json(self) -> dict[str, Any]:
+        raw_content_type = (self.headers.get("Content-Type") or "").strip()
+        if not raw_content_type or self.headers.get_content_type() != "application/json":
+            raise UnsupportedMediaTypeError(
+                "Unsupported Media Type: expected Content-Type application/json"
+            )
         length = int(self.headers.get("Content-Length", "0"))
         raw = self.rfile.read(length) if length > 0 else b"{}"
         return json.loads(raw.decode("utf-8"))
 
     def do_GET(self) -> None:
+        if not self._guard_request(require_csrf=False):
+            return
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
         try:
@@ -686,6 +766,8 @@ class DataEditorHandler(http.server.BaseHTTPRequestHandler):
             self._send_json({"error": str(exc)}, 500)
 
     def do_POST(self) -> None:
+        if not self._guard_request(require_csrf=True):
+            return
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
         try:
@@ -860,6 +942,8 @@ class DataEditorHandler(http.server.BaseHTTPRequestHandler):
                 return
 
             self._send_json({"error": "Unknown endpoint"}, 404)
+        except UnsupportedMediaTypeError as exc:
+            self._send_json({"error": str(exc)}, 415)
         except tomllib.TOMLDecodeError as exc:
             self._send_json({"error": f"TOML syntax error: {exc}"}, 400)
         except Exception as exc:
@@ -872,9 +956,8 @@ def main() -> None:
     parser.add_argument("--no-open", action="store_true", help="Do not auto-open browser")
     args = parser.parse_args()
 
-    socketserver.TCPServer.allow_reuse_address = True
     url = f"http://127.0.0.1:{args.port}"
-    with socketserver.TCPServer(("127.0.0.1", args.port), DataEditorHandler) as httpd:
+    with DataEditorServer(("127.0.0.1", args.port), DataEditorHandler) as httpd:
         print(f"Meridian TOML Data Editor running at {url}  (Ctrl+C to stop)")
         if not args.no_open:
             try:

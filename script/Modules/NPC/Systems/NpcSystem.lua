@@ -17,6 +17,7 @@ local EconomyComponents = require("Modules.Economy.Components")
 local Avoidance = require("Modules.NPC.Managers.Avoidance")
 local NpcWarp = require("Modules.NPC.Managers.NpcWarp")
 local Demand = require("Modules.Economy.Managers.Demand")
+local Hulls = require("Shared.Registries.Hulls")
 
 --- A station a ship can dock at. Meridian makes one for each of the
 --- system's stations, and one for each of the player's outposts.
@@ -171,6 +172,7 @@ local SIZE_CLASS = {
     small = Enums.Target.SizeClass.Small,
     medium = Enums.Target.SizeClass.Medium,
     large = Enums.Target.SizeClass.Large,
+    capital = Enums.Target.SizeClass.Capital,
 }
 
 -------------------------------------------------------------------------------
@@ -780,11 +782,14 @@ local function gunshipRecipe(seed, role, stats)
         maxHealth = stats.maxHealth,
         maxShield = stats.maxShield,
         shieldRegen = stats.shieldRegen,
+        armor = stats.armor or 0,
         sizeClass = stats.sizeClass,
         archetype = stats.archetype,
         role = role,
+        offenseTier = stats.offenseTier,
     }
-    return GunshipRecipe.build(seed, Factions.kind(stats.faction), recipeStats)
+    local hull = stats.hull and Hulls:get(stats.hull) or nil
+    return GunshipRecipe.build(seed, Factions.kind(stats.faction), recipeStats, hull)
 end
 
 ---@param role string
@@ -982,7 +987,7 @@ end
 ---@return number loudness, boolean hiding
 function NpcSystem:loudness(record)
     local stats = record.pilot.stats
-    local loud = ({ small = 0.3, medium = 0.5, large = 0.7 })[stats.sizeClass or "medium"] or 0.5
+    local loud = ({ small = 0.3, medium = 0.5, large = 0.7, capital = 0.9 })[stats.sizeClass or "medium"] or 0.5
     local activity = record.pilot:getActivity() or ""
     local battery = record.battery
     if battery and battery:isFiring() then
