@@ -71,6 +71,12 @@ if not okLoot then
     io.stderr:write(tostring(lootErr) .. "\n")
     os.exit(1)
 end
+local PolityDoctrines = require("Modules.NPC.PolityDoctrines")
+local okDoctrines, doctrines = pcall(PolityDoctrines.all)
+if not okDoctrines then
+    io.stderr:write(tostring(doctrines) .. "\n")
+    os.exit(1)
+end
 local Items, Productions, Fittings, Hulls = reg.Items, reg.Productions, reg.Fittings, reg.Hulls
 
 --- Every item, by id.
@@ -234,9 +240,9 @@ for _, role in ipairs(LootData.roles()) do
 end
 table.sort(warnings)
 
-print(string.format("items %d (next id %d), recipes %d (next id %d), modules %d (next id %d), ore compositions %d, loot tables %d",
+print(string.format("items %d (next id %d), recipes %d (next id %d), modules %d (next id %d), ore compositions %d, loot tables %d, polity doctrines %d/%d/%d",
     #itemIds, nextId(itemIds), #recipeIds, nextId(recipeIds), #moduleIds, nextId(moduleIds), #OreData.keys(),
-    #LootData.roles()))
+    #LootData.roles(), #doctrines.realms, #doctrines.clans, #doctrines.guilds))
 for _, w in ipairs(warnings) do print("note: " .. w) end
 for _, p in ipairs(problems) do print("PROBLEM: " .. p) end
 if #problems > 0 then os.exit(1) end
