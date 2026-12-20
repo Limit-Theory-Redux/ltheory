@@ -41,6 +41,7 @@ end
 ---@overload fun(entity: Entity, config?: table): ChaseCameraController
 local ChaseCameraController = Subclass("ChaseCameraController", CameraController, function(self, entity, config)
     ---@cast self ChaseCameraController
+    ---@cast entity Entity
     self:initController(entity)
 
     config = config or {}

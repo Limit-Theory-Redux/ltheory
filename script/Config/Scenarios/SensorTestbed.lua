@@ -107,7 +107,9 @@ end
 ---@param entity Entity
 ---@param radius number
 local function fitRadius(entity, radius)
-    local rb = entity:get(PhysicsComponents.RigidBody):getRigidBody()
+    local rbCmp = entity:get(PhysicsComponents.RigidBody)
+    local rb = rbCmp and rbCmp:getRigidBody()
+    if not rb then return end
     local have = rb:getBoundingRadiusCompound()
     if have and have > 0 then
         rb:setScale(rb:getScale() * radius * G / have)
@@ -298,7 +300,7 @@ end
 ---@param game Meridian
 local function clearSetup(game)
     ---@param entity Entity?
-    ---@param handle table?
+    ---@param handle ConstructHandle?
     local function remove(entity, handle)
         if handle then
             game:removeSceneConstruct(handle)

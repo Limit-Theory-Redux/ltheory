@@ -159,7 +159,7 @@ end
 ---@param faction string
 ---@param stats GunshipStats
 ---@param hull HullDefinition|nil
----@return table recipe
+---@return ArmedShipRecipe recipe
 function GunshipRecipe.build(seed, faction, stats, hull)
     local laser = LASER_BY_FACTION[faction] or LASER_BY_FACTION.pirate
     local isNpc = (not hull) or (stats ~= nil and stats.role ~= nil)

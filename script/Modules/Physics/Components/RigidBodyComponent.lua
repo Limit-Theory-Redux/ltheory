@@ -68,6 +68,8 @@ function RigidBodyComponent:getBoundingBoxCompound()
     return box
 end
 
+---@param other { body: RigidBody }
+---@return number
 function RigidBodyComponent:getDistance(other)
     assert(self.rigidBody)
     assert(other.body)
@@ -84,10 +86,12 @@ function RigidBodyComponent:getMass()
     return self.rigidBody:getMass()
 end
 
+---@param other { body: RigidBody, getRadius: fun(self: { body: RigidBody }): number }
+---@return number
 function RigidBodyComponent:getMinDistance(other)
     assert(self.rigidBody)
     assert(other.body)
-    return math.max(0.0, self:getDistance(other.body)
+    return math.max(0.0, self:getDistance(other)
         - self:getRadius()
         - other:getRadius())
 end
@@ -277,12 +281,16 @@ function RigidBodyComponent:setScale(scale)
     self.rigidBody:setScale(scale)
 end
 
+---@param pos Position
+---@return Vec3f
 function RigidBodyComponent:toLocal(pos)
     assert(self.rigidBody)
     local toLocal = self:getToLocalMatrix(pos)
     return toLocal:mulPoint(pos:toVec3f())
 end
 
+---@param pos Position|Vec3f
+---@return Position
 function RigidBodyComponent:toWorld(pos)
     assert(self.rigidBody)
     local ePos = self:getPos()
@@ -294,6 +302,8 @@ function RigidBodyComponent:toWorld(pos)
         eRot:getForward():scale(pos.z)
 end
 
+---@param pos Position|Vec3f
+---@return Position
 function RigidBodyComponent:toWorldScaled(pos)
     assert(self.rigidBody)
     local ePos = self:getPos()

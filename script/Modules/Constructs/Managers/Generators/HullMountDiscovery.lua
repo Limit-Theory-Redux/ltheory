@@ -18,10 +18,97 @@ local MountSide = Enums.Weapon.MountSide
 local MountZone = Enums.Weapon.MountZone
 local MountSurfaceBand = Enums.Weapon.MountSurfaceBand
 
+---@class HullMountSpec
+---@field mountId string
+---@field socketId? string
+---@field pairId? string
+---@field zone? string
+---@field side? string
+---@field surfaceBand? string
+---@field normal? Vec3f
+---@field facing? Vec3f
+---@field localRotation? Quat
+---@field mountSizeClass? string
+---@field allowedSizeClasses? string[]
+---@field mountRole? string
+
+---@class HullStructuralSocket
+---@field socketId string
+---@field pairId? string
+---@field zone? string
+---@field side? string
+---@field surfaceBand? string
+---@field localPosition? Position|Vec3f
+---@field surfaceNormal? Vec3f
+---@field facing? Vec3f
+---@field localRotation? Quat
+---@field mountSizeClass? string
+---@field allowedSizeClasses? string[]
+---@field mountRole? string
+---@field footprintRadius? number
+---@field forwardClearance? number
+---@field clearanceHeight? number
+
+---@class HullMeshGeometry
+---@field n integer
+---@field vx number[]
+---@field vy number[]
+---@field vz number[]
+---@field a integer[]
+---@field b integer[]
+---@field c integer[]
+---@field nx number[]
+---@field ny number[]
+---@field nz number[]
+---@field len number[]
+
+---@class HullSurfaceCandidate
+---@field position Vec3f
+---@field surfaceNormal Vec3f
+---@field triangle? Vec3f[]
+---@field footprintRadius? number
+---@field forwardClearance? number
+---@field socketId? string
+
+---@class HullMountDiscoveryOptions
+---@field maxAttempts? integer
+---@field minNormalDot? number
+---@field minimumFootprintRadius? number
+---@field minSpacing? number
+---@field mirrorTolerance? number
+---@field socketTolerance? number
+---@field minimumForwardClearance? number
+---@field enforceZoneSide? boolean
+---@field requireStructuralSockets? boolean
+---@field structuralSockets? HullStructuralSocket[]
+
+---@class DiscoveredHullMount
+---@field mountId string
+---@field localPosition Position
+---@field surfaceNormal Vec3f
+---@field facing Vec3f
+---@field localRotation Quat
+---@field zone? string
+---@field side? string
+---@field pairId? string
+---@field socketId? string
+---@field mountSizeClass? string
+---@field allowedSizeClasses? string[]
+---@field mountRole? string
+---@field surfaceBand? string
+---@field footprintRadius? number
+---@field forwardClearance? number
+---@field zoneMatch boolean
+---@field sideMatch boolean
+
+---@param value Vec3f|Position
+---@return Vec3f
 local function copyVec3(value)
     return Vec3f(value.x, value.y, value.z)
 end
 
+---@param spec HullMountSpec
+---@return Vec3f
 local function normalForSpec(spec)
     if spec.normal then
         return spec.normal
@@ -44,6 +131,9 @@ local function normalForSpec(spec)
     return DEFAULT_NORMAL
 end
 
+---@param a Vec3f|Position
+---@param b Vec3f|Position
+---@return number
 local function distanceSquared(a, b)
     local dx = a.x - b.x
     local dy = a.y - b.y
@@ -51,6 +141,9 @@ local function distanceSquared(a, b)
     return dx * dx + dy * dy + dz * dz
 end
 
+---@param position Vec3f|Position
+---@param center Vec3f|Position
+---@return Vec3f
 local function mirrorAcrossX(position, center)
     return Vec3f(
         2 * center.x - position.x,
@@ -58,12 +151,20 @@ local function mirrorAcrossX(position, center)
         position.z)
 end
 
+---@param first Vec3f
+---@param second Vec3f
+---@param tolerance number
+---@return boolean
 local function normalsAreMirrored(first, second, tolerance)
     return math.abs(first.x + second.x) <= tolerance
         and math.abs(first.y - second.y) <= tolerance
         and math.abs(first.z - second.z) <= tolerance
 end
 
+---@param point Vec3f|Position
+---@param triangle Vec3f[]
+---@param tolerance number
+---@return boolean
 local function pointOnTriangle(point, triangle, tolerance)
     local a = triangle[1]
     local b = triangle[2]
@@ -109,9 +210,15 @@ local function pointOnTriangle(point, triangle, tolerance)
         and w >= -barycentricTolerance
 end
 
+---@param portCandidate HullSurfaceCandidate
+---@param starboardCandidates HullSurfaceCandidate[]
+---@param mirroredPosition Vec3f
+---@param tolerance number
+---@return HullSurfaceCandidate|nil
 local function findMirroredSurfaceCandidate(portCandidate, starboardCandidates, mirroredPosition, tolerance)
     for _, candidate in ipairs(starboardCandidates) do
         if normalsAreMirrored(portCandidate.surfaceNormal, candidate.surfaceNormal, tolerance)
+            and candidate.triangle
             and pointOnTriangle(mirroredPosition, candidate.triangle, tolerance)
         then
             return candidate
@@ -120,6 +227,11 @@ local function findMirroredSurfaceCandidate(portCandidate, starboardCandidates, 
     return nil
 end
 
+---@param position Vec3f|Position
+---@param center Vec3f|Position
+---@param longitudinalRadius number
+---@param zone string|nil
+---@return boolean
 local function inZone(position, center, longitudinalRadius, zone)
     -- How far forward: the mesh's forward is -Z
     local normalizedZ = (center.z - position.z) / longitudinalRadius
@@ -135,6 +247,8 @@ local function inZone(position, center, longitudinalRadius, zone)
     return true
 end
 
+---@param mesh Mesh
+---@return number
 local function longitudinalRadiusForMesh(mesh)
     local minimumZ = math.huge
     local maximumZ = -math.huge
@@ -146,6 +260,8 @@ local function longitudinalRadiusForMesh(mesh)
     return math.max((maximumZ - minimumZ) * 0.5, 0.0001)
 end
 
+---@param mesh Mesh
+---@return number
 local function transverseRadiusForMesh(mesh)
     local minimumX = math.huge
     local maximumX = -math.huge
@@ -157,6 +273,11 @@ local function transverseRadiusForMesh(mesh)
     return math.max((maximumX - minimumX) * 0.5, 0.0001)
 end
 
+---@param position Vec3f|Position
+---@param center Vec3f|Position
+---@param transverseRadius number
+---@param side string|nil
+---@return boolean
 local function onSide(position, center, transverseRadius, side)
     local normalizedX = (position.x - center.x) / transverseRadius
 
@@ -169,6 +290,10 @@ local function onSide(position, center, transverseRadius, side)
     return true
 end
 
+---@param position Vec3f|Position
+---@param center Vec3f|Position
+---@param side string|nil
+---@return boolean
 local function onStrictSide(position, center, side)
     if side == MountSide.Port then
         return position.x < center.x
@@ -183,7 +308,7 @@ end
 ---index), and of each non-degenerate triangle its corners (`a`, `b`, `c`), its unscaled normal
 ---(`nx`, `ny`, `nz`) and that normal's length (`len`), in the mesh's order.
 ---@param mesh Mesh
----@return table
+---@return HullMeshGeometry
 local function readGeometry(mesh)
     local vx, vy, vz = {}, {}, {}
     for index = 0, mesh:getVertexCount() - 1 do
@@ -217,6 +342,8 @@ local function readGeometry(mesh)
     return g
 end
 
+---@param desiredNormal Vec3f
+---@return number
 local function lengthOf(desiredNormal)
     local desiredLength = math.sqrt(
         desiredNormal.x * desiredNormal.x
@@ -226,11 +353,19 @@ local function lengthOf(desiredNormal)
     return desiredLength
 end
 
+---@param g HullMeshGeometry
+---@param t integer
+---@param desiredNormal Vec3f
+---@param desiredLength number
+---@return number
 local function triangleFacing(g, t, desiredNormal, desiredLength)
     return (g.nx[t] * desiredNormal.x + g.ny[t] * desiredNormal.y + g.nz[t] * desiredNormal.z)
         / (g.len[t] * desiredLength)
 end
 
+---@param g HullMeshGeometry
+---@param t integer
+---@return HullSurfaceCandidate
 local function candidateOf(g, t)
     local vx, vy, vz = g.vx, g.vy, g.vz
     local a, b, c, len = g.a[t], g.b[t], g.c[t], g.len[t]
@@ -248,6 +383,10 @@ local function candidateOf(g, t)
     }
 end
 
+---@param g HullMeshGeometry
+---@param desiredNormal Vec3f
+---@param minNormalDot number
+---@return HullSurfaceCandidate[]
 local function collectSurfaceCandidates(g, desiredNormal, minNormalDot)
     local desiredLength = lengthOf(desiredNormal)
     local candidates = {}
@@ -259,6 +398,10 @@ local function collectSurfaceCandidates(g, desiredNormal, minNormalDot)
     return candidates
 end
 
+---@param structuralSockets HullStructuralSocket[]|nil
+---@param spec HullMountSpec
+---@param strict boolean
+---@return HullStructuralSocket|nil
 local function findStructuralSocket(structuralSockets, spec, strict)
     if type(structuralSockets) ~= "table" then
         return nil
@@ -376,6 +519,10 @@ local function validatePairSpecifications(mountSpecs, requireStructuralSockets)
     return pairIndexByIndex
 end
 
+---@param socket HullStructuralSocket
+---@param spec HullMountSpec
+---@param label string
+---@param strict boolean
 local function assertStructuralSocketContract(socket, spec, label, strict)
     local identity = spec.socketId
     if not identity and spec.pairId then
@@ -404,6 +551,11 @@ local function assertStructuralSocketContract(socket, spec, label, strict)
         "strict structural " .. label .. " socket must match requested surface band for " .. tostring(identity))
 end
 
+---@param socket HullStructuralSocket
+---@param label string
+---@param minimumFootprintRadius number
+---@param minimumForwardClearance number
+---@param strict boolean
 local function assertStructuralSocketGeometry(
     socket,
     label,
@@ -427,12 +579,18 @@ local function assertStructuralSocketGeometry(
     end
 end
 
+---@param g HullMeshGeometry
+---@param socket HullStructuralSocket|nil
+---@param desiredNormal Vec3f
+---@param minNormalDot number
+---@param tolerance number
+---@return HullSurfaceCandidate|nil
 local function socketCandidateOf(g, socket, desiredNormal, minNormalDot, tolerance)
-    if not socket or not socket.localPosition then
+    local p = socket and socket.localPosition
+    if not socket or not p then
         return nil
     end
     local desiredLength = lengthOf(desiredNormal)
-    local p = socket.localPosition
     local vx, vy, vz = g.vx, g.vy, g.vz
     for t = 1, g.n do
         -- Off the triangle's plane by more than the tolerance (cheap test first).
@@ -484,9 +642,9 @@ end
 
 ---@param mesh Mesh Generated hull mesh in local coordinates
 ---@param seed GameSeed Deterministic discovery seed
----@param mountSpecs table[] Ordered mount descriptors: {mountId, zone, side, normal?, facing?}
----@param options table|nil {maxAttempts, minSpacing, minNormalDot, structuralSockets, requireStructuralSockets, enforceZoneSide}
----@return table[] mounts
+---@param mountSpecs HullMountSpec[]|nil Ordered mount descriptors: {mountId, zone, side, normal?, facing?}
+---@param options HullMountDiscoveryOptions|nil {maxAttempts, minSpacing, minNormalDot, structuralSockets, requireStructuralSockets, enforceZoneSide}
+---@return DiscoveredHullMount[] mounts
 function HullMountDiscovery:discover(mesh, seed, mountSpecs, options)
     assert(mesh, "hull mount discovery requires a generated mesh")
     assert(seed ~= nil, "hull mount discovery requires a seed")
@@ -534,6 +692,11 @@ function HullMountDiscovery:discover(mesh, seed, mountSpecs, options)
         return true
     end
 
+    ---@param spec HullMountSpec
+    ---@param candidate HullSurfaceCandidate
+    ---@param zoneMatch boolean
+    ---@param sideMatch boolean
+    ---@return DiscoveredHullMount
     local function createMount(spec, candidate, zoneMatch, sideMatch)
         local facing = spec.facing or DEFAULT_FACING
         return {
@@ -561,6 +724,9 @@ function HullMountDiscovery:discover(mesh, seed, mountSpecs, options)
         }
     end
 
+    ---@param index integer
+    ---@param spec HullMountSpec
+    ---@return integer|nil
     local function findPairIndex(index, spec)
         if not spec.pairId then
             return nil
@@ -568,6 +734,9 @@ function HullMountDiscovery:discover(mesh, seed, mountSpecs, options)
         return pairIndexByIndex[index]
     end
 
+    ---@param spec HullMountSpec
+    ---@param candidates HullSurfaceCandidate[]
+    ---@return HullSurfaceCandidate|nil found, boolean zoneMatch, boolean sideMatch
     local function findUnpairedCandidate(spec, candidates)
         local start = rng:getInt(1, #candidates)
         local bestScore = -math.huge

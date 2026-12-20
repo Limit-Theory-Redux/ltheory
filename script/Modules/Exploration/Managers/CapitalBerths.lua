@@ -47,6 +47,16 @@ local function ensureAssets()
     end
 end
 
+---@param pass RenderPass
+---@param eye Position
+---@param wx number
+---@param wy number
+---@param wz number
+---@param r number
+---@param g number
+---@param b number
+---@param a number
+---@param size number
 local function drawQuad(pass, eye, wx, wy, wz, r, g, b, a, size)
     local d = pass:alloc(quadBlock)
     local m = d.mWorld
@@ -58,6 +68,20 @@ local function drawQuad(pass, eye, wx, wy, wz, r, g, b, a, size)
     pass:drawMesh(quadMesh)
 end
 
+---@param pass RenderPass
+---@param eye Position
+---@param ax number
+---@param ay number
+---@param az number
+---@param bx number
+---@param by number
+---@param bz number
+---@param width number
+---@param r number
+---@param g number
+---@param b number
+---@param a number
+---@param seed number|nil
 local function drawLineBeam(pass, eye, ax, ay, az, bx, by, bz, width, r, g, b, a, seed)
     local dx, dy, dz = bx - ax, by - ay, bz - az
     local len = math.sqrt(dx * dx + dy * dy + dz * dz)

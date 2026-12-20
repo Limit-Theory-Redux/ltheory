@@ -30,12 +30,17 @@ local function getPosition(entity)
     return transform and transform:getPos() or nil
 end
 
+---@param entity Entity
+---@param blendMode BlendMode
 local function render(entity, blendMode)
     if blendMode ~= BlendMode.Additive then
         return
     end
 
     local beam = entity:get(Constructs.Beam)
+    if not beam then
+        return
+    end
     local startPosition = getPosition(beam:getSource())
     local endPosition = beam:getTargetPoint() or getPosition(beam:getTarget())
     if not startPosition or not endPosition then
@@ -68,6 +73,9 @@ local function render(entity, blendMode)
         -direction,
         Math.OrthoVector(direction))
     local visual = beam:getVisual()
+    if not visual or not visual.bodyColor then
+        return
+    end
     local color = visual.bodyColor
 
     -- One draw in the additive pass: the pipeline sets the state, the draw

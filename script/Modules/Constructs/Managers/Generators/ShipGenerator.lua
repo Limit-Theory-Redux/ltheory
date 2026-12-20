@@ -152,6 +152,12 @@ local function unpackGeneratedGeometry(generated, fallbackMaterial)
     return generated.mesh, meshes, generated
 end
 
+---@param entity Entity
+---@param shipType ShipType
+---@param config FighterGenConfig|nil
+---@param generated GeneratedShipGeometry
+---@param mesh Mesh
+---@param meshes MeshWithMaterial[]
 local function applyGeneratedShipData(entity, shipType, config, generated, mesh, meshes)
     entity._baseRenderMeshes = meshes
     local shipData = entity:get(ShipComponents.ShipData)
@@ -186,6 +192,11 @@ local function shipBody(mesh, config)
     return RigidBody.CreateConvexDecompositionFromMesh(mesh)
 end
 
+---@param entity Entity
+---@param mesh Mesh
+---@param config FighterGenConfig
+---@param seed GameSeed
+---@param shipType ShipType
 local function setupShipPhysics(entity, mesh, config, seed, shipType)
     if config.position or config.scale or config.rotation or config.isKinematic ~= nil then
         local rbCmp = entity:get(Physics.RigidBody)

@@ -47,6 +47,9 @@ local PULSE_HEARD_TIME = 4 -- seconds the HUD shows who heard a pulse
 ---@field target SensorTargetScan|nil
 ---@field frame { forward: SensorVec, right: SensorVec, up: SensorVec } the ship's axes the picture is in (unit length)
 
+---@param a Vec3f|SensorVec
+---@param b Vec3f|SensorVec
+---@return number
 local function dot(a, b)
     return a.x * b.x + a.y * b.y + a.z * b.z
 end

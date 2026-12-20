@@ -389,7 +389,7 @@ function Meridian:removeSceneEntity(entity)
 end
 
 --- Destroy a construct `addSceneConstruct` added, now.
----@param handle table
+---@param handle ConstructHandle
 function Meridian:removeSceneConstruct(handle)
     for i, h in ipairs(self.sceneConstructs) do
         if h == handle then

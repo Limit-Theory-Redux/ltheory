@@ -29,6 +29,8 @@ end
 ---Render callback invoked by RenderCoreSystem during the additive pass.
 ---Positions are camera-relative at the draw boundary; the shader marches a
 ---ray per fragment through the explosion's bounding sphere.
+---@param entity Entity
+---@param blendMode BlendMode
 local function render(entity, blendMode)
     if blendMode ~= BlendMode.Additive then
         return
