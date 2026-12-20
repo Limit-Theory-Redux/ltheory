@@ -43,6 +43,8 @@ local function subscriberName(ctxTable, callback)
     return "?"
 end
 
+---@param _t EventBus
+---@param mt FfiMetatable<EventBus>
 function onDef_EventBus_t(_t, mt)
     -- TODO: should return a handler
     ---@class EventBus
@@ -84,6 +86,11 @@ function onDef_EventBus_t(_t, mt)
         libphx.EventBus_Register(self, event, eventName, frameStage, rustPayload)
     end
 
+    ---@param self EventBus
+    ---@param event Event|integer
+    ---@param ctxTable EventBusContext|nil
+    ---@param callback function
+    ---@return integer
     mt.__index.subscribe = function(self, event, ctxTable, callback)
         local entityId = ctxTable and ctxTable.getGuid and ctxTable:getGuid()
         local entityIdPtr = Converter.ToValuePtr(entityId, "uint64")
@@ -114,6 +121,10 @@ function onDef_EventBus_t(_t, mt)
         EventTunnels[tunnelId] = nil
     end
 
+    ---@param self EventBus
+    ---@param event Event|integer
+    ---@param ctxTable EventBusContext|nil
+    ---@param payload Payload|number|boolean|string|nil
     mt.__index.send = function(self, event, ctxTable, payload)
         local entityId = ctxTable and ctxTable.getGuid and ctxTable:getGuid()
         local entityIdPtr = Converter.ToValuePtr(entityId, "uint64")

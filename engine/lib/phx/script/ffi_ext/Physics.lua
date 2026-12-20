@@ -1,5 +1,7 @@
 local libphx = require('libphx').lib
 
+---@param _t Physics
+---@param mt FfiMetatable<Physics>
 function onDef_Physics_t(_t, mt)
     mt.__index.rayCast    = function(self, ray)
         local r = RayCastResult()

@@ -1,3 +1,5 @@
+---@param t fun(r?: number, g?: number, b?: number, a?: number): Color
+---@param mt FfiMetatable<Color>
 function onDef_Color_t(t, mt)
     local Color = t
 
@@ -13,6 +15,10 @@ function onDef_Color_t(t, mt)
         self.b = self.b + (x - self.b) * amount
     end
 
+    ---@param self Color
+    ---@param target Color
+    ---@param t number
+    ---@return Color
     mt.__index.lerp = function(self, target, t)
         return Color(
             (1.0 - t) * self.r + t * target.r,
@@ -32,6 +38,10 @@ end
 
 --------------------------------------------------------------------------------
 
+---@param p number
+---@param q number
+---@param t number
+---@return number
 local function hueComponent(p, q, t)
     if t < 0 then t = t + 1 end
     if t > 1 then t = t - 1 end
@@ -41,6 +51,8 @@ local function hueComponent(p, q, t)
     return p;
 end
 
+---@param t Color
+---@param _mt FfiMetatable<Color>
 function onDef_Color(t, _mt)
     t.FromHSL = function(h, s, l)
         local q
@@ -88,6 +100,14 @@ function onDef_Color(t, _mt)
         return (Color(r / l, g / l, b / l))
     end
 
+    ---@param rng RNG
+    ---@param minHue number
+    ---@param maxHue number
+    ---@param minSat number
+    ---@param maxSat number
+    ---@param minLum number
+    ---@param maxLum number
+    ---@return Color
     t.Random = function(rng, minHue, maxHue, minSat, maxSat, minLum, maxLum)
         local hue = rng:getUniformRange(minHue, maxHue)
         local sat = rng:getUniformRange(minSat, maxSat)

@@ -1,6 +1,8 @@
 local ffi = require('ffi')
 local libphx = require('libphx').lib
 
+---@param t BSP
+---@param _mt FfiMetatable<BSP>
 function onDef_BSP(t, _mt)
     t.Create = function(...)
         local e = libphx.Mesh_Validate(...)
@@ -15,14 +17,16 @@ end
 -- These now take the current Renderer as an explicit argument (see
 -- doc/engine/render-thread.md); inject the global `Renderer` set by
 -- SetEngine so call sites don't change.
+---@param _t BSP
+---@param mt FfiMetatable<BSP>
 function onDef_BSP_t(_t, mt)
     mt.__index.drawNode = function(self, nodeRef, color)
-        ffi.gc(nodeRef, nil)
+        ffi.gc(nodeRef --[[@as ffi.cdata*]], nil)
         libphx.BSP_DrawNode(self, Renderer, nodeRef, color)
     end
 
     mt.__index.drawNodeSplit = function(self, nodeRef)
-        ffi.gc(nodeRef, nil)
+        ffi.gc(nodeRef --[[@as ffi.cdata*]], nil)
         libphx.BSP_DrawNodeSplit(self, Renderer, nodeRef)
     end
 

@@ -1,5 +1,7 @@
 local libphx = require('libphx').lib
 
+---@param _t Mesh
+---@param mt FfiMetatable<Mesh>
 function onDef_Mesh_t(_t, mt)
     mt.__index.getBound  = function(self)
         local b = Box3f()

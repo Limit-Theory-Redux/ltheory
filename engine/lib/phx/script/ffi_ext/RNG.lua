@@ -1,6 +1,12 @@
 local libphx = require('libphx').lib
 
+---@param _t RNG
+---@param mt FfiMetatable<RNG>
 function onDef_RNG_t(_t, mt)
+    ---@generic T
+    ---@param self RNG
+    ---@param table T[]
+    ---@return T
     mt.__index.choose    = function(self, table) return table[libphx.RNG_GetInt(self, 1, #table)] end
     mt.__index.getAxis2  = function(self)
         local out = Vec2f()

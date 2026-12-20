@@ -1,5 +1,7 @@
 local libphx = require('libphx').lib
 
+---@param _t RigidBody
+---@param mt FfiMetatable<RigidBody>
 function onDef_RigidBody_t(_t, mt)
     ---@class RigidBody
     ---@field getPos fun(self: RigidBody, out: Position|nil): Position
@@ -14,7 +16,12 @@ function onDef_RigidBody_t(_t, mt)
     -- step, and from there to everything that follows or draws it. Each
     -- refusal is logged once from where it was asked, the lead to the bug.
     local reported = {}
+    ---@param x number
+    ---@return boolean
     local function num(x) return x == x and math.abs(x) < math.huge end
+    ---@param v Vec3Base|Quat|nil
+    ---@param quat boolean
+    ---@return boolean
     local function finite(v, quat)
         return v ~= nil and num(v.x) and num(v.y) and num(v.z) and (not quat or num(v.w))
     end

@@ -1,4 +1,8 @@
+---@param _box3 Box3Base
+---@param mt FfiMetatable<Box3Base>
 local function defineBox3(_box3, mt)
+    ---@param b Box3Base
+    ---@return string
     function mt.__tostring(b)
         return format(
             '[(%.2f, %.2f, %.2f) -> (%.2f, %.2f, %.2f)]',
