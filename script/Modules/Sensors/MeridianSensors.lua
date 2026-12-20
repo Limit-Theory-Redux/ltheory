@@ -163,18 +163,19 @@ local function syncSignatures(game)
     -- Stations
     for _, st in ipairs(game.stations or {}) do
         if st and st:isValid() then
-            local name = (game.contactName and game:contactName(st)) or st.name or "Station"
+            local stMeta = st --[[@as { name?: string, faction?: string }]]
+            local name = (game.contactName and game:contactName(st)) or stMeta.name or "Station"
             local obj = ensureSignature(st, {
                 kind = "station",
                 label = name,
                 name = name,
                 mw = 220,
-                standing = standingFor(game, st.faction),
+                standing = standingFor(game, stMeta.faction),
             })
             if obj then
                 obj.name = name
                 obj.label = name
-                obj.standing = standingFor(game, st.faction)
+                obj.standing = standingFor(game, stMeta.faction)
                 obj.shield = shieldFractionOf(st) or 1.0
             end
         end

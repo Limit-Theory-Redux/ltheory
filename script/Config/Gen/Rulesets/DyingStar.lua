@@ -24,8 +24,8 @@ Ruleset.planets.aspects.type = {
     type = Enums.Gen.Rule.Custom,
     default = T.Barren,
     ---@param rng RNG
-    ---@param _rule table
-    ---@param context table
+    ---@param _rule Rule
+    ---@param context GenerationContext
     ---@return string
     fn = function(rng, _rule, context)
         local orbit = context:get("orbitRadius") or 1.0
@@ -45,8 +45,8 @@ Ruleset.asteroidBelts.aspects.type = {
     type = Enums.Gen.Rule.Custom,
     default = B.Metallic,
     ---@param rng RNG
-    ---@param _rule table
-    ---@param context table
+    ---@param _rule Rule
+    ---@param context GenerationContext
     ---@return string
     fn = function(rng, _rule, context)
         local orbit = context:get("beltOrbit") or 2.7

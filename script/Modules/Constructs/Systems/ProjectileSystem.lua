@@ -16,9 +16,33 @@ local function getConstructComponents()
     return ConstructComponents
 end
 
+---@class ProjectileLight
+---@field color Vec3f
+---@field pos Position
+---@field radius? number
+---@field intensity? number
+
+---@class ProjectileShotConfig
+---@field source Entity|nil
+---@field sourceShip Entity|nil
+---@field position Position|Vec3f|nil
+---@field velocity Vec3f|nil
+---@field damage? number
+---@field lifetime? number
+---@field guidance? ProjectileGuidance|nil
+---@field targetBody? RigidBody|nil
+---@field targetEntity? Entity|nil
+---@field visual? ProjectileVisual|nil
+---@field mountId? string
+---@field weaponId? integer|nil
+---@field range? number
+---@field shotSerial? integer
+---@field effect? Pulse
+---@field shaderKey? string|nil
+
 ---@class ProjectileSystem
 ---@field shots WeaponProjectile[]
----@field lights table[]
+---@field lights ProjectileLight[]
 ---@overload fun(): ProjectileSystem
 local ProjectileSystem = Class("ProjectileSystem", function(self)
     self.shots = {}
@@ -31,7 +55,7 @@ local EPSILON = 0.000001
 ---@param endPosition Position|Vec3f
 ---@param center Position|Vec3f
 ---@param radius number
----@return table|nil
+---@return { t: number, position: Position }|nil
 function ProjectileSystem:segmentSphereHit(startPosition, endPosition, center, radius)
     assert(startPosition and endPosition and center and radius >= 0)
 
@@ -150,7 +174,7 @@ end
 ---@param b number
 ---@param radius number
 ---@param intensity number
----@return table
+---@return ProjectileLight
 local function pushLight(self, n, x, y, z, r, g, b, radius, intensity)
     local light = self.lights[n]
     if not light then
@@ -164,7 +188,7 @@ local function pushLight(self, n, x, y, z, r, g, b, radius, intensity)
 end
 
 ---Allocates a lightweight entity-free shot record and tracks it for lighting and cleanup.
----@param config table
+---@param config ProjectileShotConfig
 ---@return WeaponProjectile
 function ProjectileSystem:newShot(config)
     local visual = config.visual or {}
@@ -387,7 +411,7 @@ end
 ---Gathers the live Targetable contacts shots can hit this frame: each one's position,
 ---velocity, radius and health, read once a frame after the physics step, and hands them
 ---to the Rust `ShotField`.
----@return table[] contacts
+---@return { entity: Entity, position: Position, radius: number, health: HealthComponent|nil }[] contacts
 function ProjectileSystem:refreshContacts()
     local constructComps = getConstructComponents()
     local field = self:field()
@@ -658,7 +682,7 @@ end
 ---Spawn a transient impact light at the hit position. Effect data comes
 ---from the weapon's effect.visual.impact (hull vs shield variants).
 ---@param state WeaponBattery
----@param visual table Projectile/beam effect definition (visual.impact)
+---@param visual { impact?: { shield?: { color?: Color, intensity?: number, radius?: number, duration?: number }, hull?: { color?: Color, intensity?: number, radius?: number, duration?: number } } }|nil Projectile/beam effect definition (visual.impact)
 ---@param position Position|Vec3f Hit position
 ---@param shieldUp boolean|nil True when the target's shield absorbed the hit
 ---@param target Entity|nil what was hit (its shield ripples when `shieldUp`)

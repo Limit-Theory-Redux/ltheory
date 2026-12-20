@@ -51,13 +51,27 @@ local function distance(p, q)
     return math.sqrt(dx * dx + dy * dy + dz * dz)
 end
 
+---@class GalaxyUniverseScale
+---@field distributionType string
+---@field radius number
+---@field gridSpacing number|nil
+---@field gridJitter number|nil
+
+---@class GalaxyGenConfig
+---@field systemCount { min: integer, max: integer }
+---@field minSeparation number|nil
+---@field placementTries integer|nil
+---@field maxLinksPerSystem integer|nil
+---@field maxLinkStretch number|nil
+---@field nearestLinks integer|nil
+
 --- Place `count - 1` systems around the played one, re-rolling positions that
 --- fall too close to a system already placed.
 ---@param rng RNG
 ---@param systems GalaxySystem[]
 ---@param count integer
----@param universe table UniverseScaleConfig.universe
----@param cfg table Config.game.galaxy
+---@param universe GalaxyUniverseScale UniverseScaleConfig.universe
+---@param cfg GalaxyGenConfig Config.game.galaxy
 local function placeSystems(rng, systems, count, universe, cfg)
     local minDist = universe.radius * (cfg.minSeparation or 0)
     local tries = math.max(1, cfg.placementTries or 1)
@@ -143,7 +157,7 @@ local function linkSpanningTree(galaxy)
 end
 
 ---@param galaxy Galaxy
----@param cfg table Config.game.galaxy
+---@param cfg GalaxyGenConfig Config.game.galaxy
 local function linkNearestNeighbours(galaxy, cfg)
     local systems = galaxy.systems
     local n = #systems
@@ -186,8 +200,8 @@ end
 --- Build the galaxy for a seed.
 ---@param seed GameSeed
 ---@param home { position: Position, name: string|nil } the played star system
----@param universe table UniverseScaleConfig.universe (where systems are placed)
----@param cfg table Config.game.galaxy
+---@param universe GalaxyUniverseScale UniverseScaleConfig.universe (where systems are placed)
+---@param cfg GalaxyGenConfig Config.game.galaxy
 ---@return Galaxy
 function GalaxyGenerator:generate(seed, home, universe, cfg)
     local rng = RNG.Create(seed)

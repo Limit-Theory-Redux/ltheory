@@ -151,7 +151,7 @@ local function getKeys(t)
 end
 
 ---@param x unknown
----@param cycles table
+---@param cycles table<unknown, integer>
 local function countCycles(x, cycles)
     if type(x) == "table" then
         if cycles[x] then
@@ -167,10 +167,10 @@ local function countCycles(x, cycles)
     end
 end
 
----@param path table
+---@param path unknown[]
 ---@param a unknown
 ---@param b? unknown
----@return table
+---@return unknown[]
 local function makePath(path, a, b)
     local newPath = {}
     local len = #path
@@ -183,10 +183,10 @@ local function makePath(path, a, b)
 end
 
 
----@param process fun(item: unknown, path: table): unknown
+---@param process fun(item: unknown, path: unknown[]): unknown
 ---@param item unknown
----@param path table
----@param visited table
+---@param path unknown[]
+---@param visited table<unknown, unknown>
 ---@return unknown
 local function processRecursive(process,
                                 item,
@@ -216,7 +216,7 @@ local function processRecursive(process,
     return processed
 end
 
----@param buf table
+---@param buf { [integer]: string, n: integer }
 ---@param str string
 local function puts(buf, str)
     buf.n = buf.n + 1
@@ -238,7 +238,7 @@ local Inspector = {}
 
 local Inspector_mt = { __index = Inspector }
 
----@param inspector table
+---@param inspector { buf: { [integer]: string, n: integer }, newline: string, indent: string, level: integer }
 local function tabify(inspector)
     puts(inspector.buf, inspector.newline .. rep(inspector.indent, inspector.level))
 end
@@ -321,7 +321,7 @@ function Inspector:putValue(v)
 end
 
 ---@param root unknown
----@param options table?
+---@param options { depth?: integer, newline?: string, indent?: string, process?: fun(item: unknown, path: unknown[]): unknown }?
 ---@return string
 function inspect.inspect(root, options)
     options = options or {}

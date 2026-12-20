@@ -467,7 +467,7 @@ end
 --- What a module is doing now, for the HUD: `{ fitting, slot, ready,
 --- cooldown, remaining, active }`, in slot order.
 ---@param ship Entity
----@return table[]
+---@return { fitting: FittingDefinition, slot: integer, key: string, cooldown: number, remaining: number, active: number, ready: boolean }[]
 function AbilitySystem:status(ship)
     local rows = {}
     local loadout = ship and ship:isValid() and ship:get(ConstructComponents.Loadout)

@@ -48,7 +48,7 @@ function PriceHistory:sample(key, itemId, price, now)
 end
 
 --- One series, oldest first, and the time of its last sample.
----@return table|nil samples, number|nil at
+---@return (number|false)[]|nil samples, number|nil at
 ---@param key string the station
 ---@param itemId integer
 function PriceHistory:get(key, itemId)
@@ -58,7 +58,7 @@ function PriceHistory:get(key, itemId)
 end
 
 --- Each step: every `interval`, a sample of every station.
----@param game table
+---@param game Meridian
 ---@param dt number
 ---@param now number the game clock
 function PriceHistory:update(game, dt, now)

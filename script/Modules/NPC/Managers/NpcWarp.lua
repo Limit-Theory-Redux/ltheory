@@ -30,7 +30,7 @@ local function length(x, y, z) return math.sqrt(x * x + y * y + z * z) end
 --- An armed ship hostile to `record`, within interdiction range, while
 --- `record` is deep enough in a well: the ship that holds it out of warp.
 ---@param system NpcSystem
----@param record table
+---@param record NpcRecord
 ---@param pos Position
 ---@return boolean
 local function interdicted(system, record, pos)
@@ -45,7 +45,7 @@ local function interdicted(system, record, pos)
 end
 
 --- Whether the ship is at warp now.
----@param record table
+---@param record NpcRecord
 ---@return boolean
 function NpcWarp.isActive(record)
     local warp = record.pilot.warp
@@ -53,7 +53,7 @@ function NpcWarp.isActive(record)
 end
 
 --- Out of warp (and the charge lost): docking, a new job, a fight.
----@param record table
+---@param record NpcRecord
 function NpcWarp.stop(record)
     record.pilot.warp = nil
 end
@@ -62,7 +62,7 @@ end
 --- ship itself (at warp); false leaves the step to the sublight steering
 --- (while it charges, or for a leg too short to warp).
 ---@param system NpcSystem
----@param record table
+---@param record NpcRecord
 ---@param dt number
 ---@return boolean moved
 function NpcWarp.step(system, record, dt)

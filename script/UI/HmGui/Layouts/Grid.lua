@@ -193,7 +193,7 @@ function Grid.new(_, args)
 
     ---Renders one child in a cell of its own and sizes the cell.
     ---@param self UILayoutGrid
-    ---@param cells table|nil
+    ---@param cells UILayoutGridCell|table<UILayoutGridCell>|nil
     ---@param horizontal boolean
     ---@param index integer
     ---@param count integer

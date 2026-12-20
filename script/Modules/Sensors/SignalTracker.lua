@@ -582,7 +582,7 @@ function SignalTracker:update(game, dt)
     -- A hostile ship notices a beam held on it
     if t.kind == "ship" and not t.noticed and self.scanTime >= sc.noticeAfter then
         t.noticed = true
-        self:alert(game, t.subject, here)
+        self:alert(game, t.subject --[[@as NpcRecord]], here)
     end
 
     if not t.identified then
@@ -627,7 +627,7 @@ end
 --- A scan or pulse heard by a hostile ship: it goes quiet for a while, and
 --- comes for the player if they are close enough.
 ---@param game Meridian
----@param record table
+---@param record NpcRecord
 ---@param here Position|NpcPoint
 ---@return boolean heard
 function SignalTracker:alert(game, record, here)

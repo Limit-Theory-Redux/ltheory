@@ -120,7 +120,7 @@ end
 
 --- The station's price table, made on demand and kept on the entity.
 ---@param station StationEntity
----@return table { traded = table<integer, boolean>, target = table<integer, number> }
+---@return { traded: table<integer, boolean>, target: table<integer, number> }
 local function book(station)
     local cmp = station:get(Economy.Stock)
     if not cmp then return { traded = {}, target = {} } end
@@ -177,7 +177,7 @@ end
 --- Everything the station deals in, in item order, with what it holds and
 --- what it reckons each is worth: `{ item, units, value }`.
 ---@param station StationEntity
----@return table[]
+---@return { item: ItemDefinition, units: integer, value: number }[]
 function StationTradeSystem:listing(station)
     local stockCmp = station:get(Economy.Stock)
     if not stockCmp then return {} end

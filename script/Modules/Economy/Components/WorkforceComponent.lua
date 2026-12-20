@@ -11,7 +11,7 @@ local Component = require("Core.ECS.Component")
 --- lines the player has rented (`PlayerFactories`).
 ---@class WorkforceComponent: Component
 ---@field crew integer
----@field docked table<table, boolean> the NPC records of the workers docked
+---@field docked table<NpcRecord, boolean> the NPC records of the workers docked
 ---@field dockedCount integer
 ---@field used integer
 ---@overload fun(self: WorkforceComponent, crew: integer|nil): WorkforceComponent subclass internal
@@ -39,7 +39,7 @@ function WorkforceComponent:getCrew()
 end
 
 --- A worker docked and started a shift.
----@param worker table the NPC record
+---@param worker NpcRecord the NPC record
 function WorkforceComponent:arrive(worker)
     if not worker or self.docked[worker] then return end
     self.docked[worker] = true
@@ -47,7 +47,7 @@ function WorkforceComponent:arrive(worker)
 end
 
 --- A worker undocked, or is gone.
----@param worker table the NPC record
+---@param worker NpcRecord the NPC record
 function WorkforceComponent:leave(worker)
     if not worker or not self.docked[worker] then return end
     self.docked[worker] = nil

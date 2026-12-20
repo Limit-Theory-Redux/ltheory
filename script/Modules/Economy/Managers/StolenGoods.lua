@@ -83,7 +83,7 @@ end
 ---@param hold StockComponent
 ---@param now number
 ---@param hidden number|nil tonnes a scan cannot see
----@return table[] found, table[] concealed
+---@return { itemId: integer, units: integer, contraband: boolean }[] found, { id: integer, units: integer }[] concealed
 function StolenGoods.scan(hold, now, hidden)
     local illegal = {}
     for _, entry in ipairs(hold:list()) do

@@ -11,15 +11,33 @@ local ConstructionScope = require("Modules.Constructs.Managers.ConstructionScope
 local ShipGenerator = require("Modules.Constructs.Managers.Generators.ShipGenerator")
 local TargetGenerator = require("Modules.Constructs.Managers.Generators.TargetGenerator")
 
+---@class ConstructHandle
+---@field root Entity
+---@field bodyComponent RigidBodyComponent|nil
+---@field rigidBody RigidBody
+---@field shipData ShipDataComponent
+---@field generatedMesh Mesh
+---@field structuralSockets ShipMountSocket[]
+---@field shipType ShipType
+---@field seed GameSeed
+---@field scope ConstructionScope
+---@field health? HealthComponent
+---@field radius? number
+---@field targetPointSeed? GameSeed
+---@field targetable? TargetableComponent
+---@field entities? Entity[]
+---@field rigidBodies? { body: RigidBody, world: Physics|nil }[]
+---@field destroy? fun(self: ConstructHandle)
+
 ---@class ConstructManager
 ---@field registry Registry
----@field physicsWorld table|nil
+---@field physicsWorld Physics|nil
 ---@field handles ConstructHandle[]
----@overload fun(registry?: Registry, physicsWorld?: table): ConstructManager
+---@overload fun(registry?: Registry, physicsWorld?: Physics): ConstructManager
 local ConstructManager = Class("ConstructManager", function(self, registry, physicsWorld)
     ---@cast self ConstructManager
     ---@cast registry Registry|nil
-    ---@cast physicsWorld table|nil
+    ---@cast physicsWorld Physics|nil
     self.registry = registry or Registry
     self.physicsWorld = physicsWorld
     self.handles = {}
@@ -31,7 +49,7 @@ local function isKnownShipType(shipType)
         or shipType == Enums.ShipType.Basic
 end
 
----@param args table {seed, shipType, config, stats}
+---@param args { seed: GameSeed, shipType: ShipType, config?: ShipGenConfig, stats?: ShipStats }
 ---@return ConstructHandle
 function ConstructManager:createShip(args)
     assert(type(args) == "table", "ship construction requires an argument table")
@@ -105,24 +123,6 @@ function ConstructManager:createTarget(args)
     table.insert(self.handles, result)
     return result
 end
-
----@class ConstructHandle
----@field root Entity
----@field bodyComponent RigidBodyComponent|nil
----@field rigidBody RigidBody|nil
----@field shipData ShipDataComponent|nil
----@field generatedMesh Mesh|nil
----@field structuralSockets HullStructuralSocket[]|nil
----@field health HealthComponent|nil
----@field radius number|nil
----@field targetPointSeed GameSeed|nil
----@field targetable TargetableComponent|nil
----@field shipType ShipType|nil
----@field seed GameSeed|nil
----@field entities Entity[]
----@field rigidBodies { body: RigidBody, world: Physics|nil }[]
----@field scope ConstructionScope|nil
----@field destroy fun()
 
 ---@param handle ConstructHandle|nil
 function ConstructManager:destroy(handle)

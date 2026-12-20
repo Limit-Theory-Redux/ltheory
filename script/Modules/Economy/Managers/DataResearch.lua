@@ -107,7 +107,7 @@ end
 --- Execute a reverse-engineering decode. Returns ok, message.
 ---@param game Meridian
 ---@param stationKey string|nil
----@param program table
+---@param program { item: string, cost: integer, bpcRuns: integer[], rareModChance: number, label?: string, desc?: string, revealLead?: string, xp?: number }
 ---@return boolean, string
 function DataResearch.decode(game, stationKey, program)
     local def = itemDef(program.item)

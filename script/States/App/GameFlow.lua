@@ -89,7 +89,7 @@ function GameFlow:to(to, why)
 end
 
 --- The state the game's own flags describe.
----@param game table Meridian
+---@param game Meridian
 ---@return string
 function GameFlow.fromFlags(game)
     if game.pendingStart then return P.Starting end
@@ -103,7 +103,7 @@ end
 
 --- Once a frame: does the state agree with the flags? A disagreement is
 --- logged once (a path that changes the flow without saying so).
----@param game table
+---@param game Meridian
 function GameFlow:check(game)
     local flags = GameFlow.fromFlags(game)
     if flags ~= self.phase then

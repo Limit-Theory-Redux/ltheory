@@ -73,7 +73,6 @@ Relief.KIND_COLORS = {
     blockade = { 1.0, 0.4, 0.35 },
 }
 
----@return table
 local function cfg()
     return Config.game.relief
 end
@@ -188,7 +187,7 @@ function Relief:has(kind, systemId, key)
 end
 
 ---@param game Meridian
----@param fields table kind, systemId, key, label, itemId, need, severity
+---@param fields { kind: string, systemId: integer, key?: string, label: string, itemId?: integer, need: integer, severity: number }
 ---@return ReliefAppeal|nil
 function Relief:post(game, fields)
     local c = cfg()
@@ -394,7 +393,7 @@ end
 
 --- A pirate the player shot down: a blockade there is met by one.
 ---@param game Meridian
----@param record table the NPC's record
+---@param record NpcRecord the NPC's record
 function Relief:onKill(game, record)
     if not Factions.isPirate(record.faction) then return end
     for _, a in ipairs(self.appeals) do

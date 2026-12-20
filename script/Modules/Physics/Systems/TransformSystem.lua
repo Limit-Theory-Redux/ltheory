@@ -17,8 +17,8 @@ function TransformSystem:registerEvents()
 end
 
 -- Helper: Compare two vectors with epsilon tolerance
----@param a table Vector with x, y, z
----@param b table Vector with x, y, z
+---@param a Vec3f|Position|{ x: number, y: number, z: number }|nil Vector with x, y, z
+---@param b Vec3f|Position|{ x: number, y: number, z: number }|nil Vector with x, y, z
 ---@param eps? number Epsilon tolerance (default 0.0001)
 ---@return boolean True if vectors are equal within epsilon
 local function vecEquals(a, b, eps)
@@ -30,8 +30,8 @@ local function vecEquals(a, b, eps)
 end
 
 -- Helper: Compare two quaternions with epsilon tolerance
----@param a table Quaternion with x, y, z, w
----@param b table Quaternion with x, y, z, w
+---@param a Quat|{ x: number, y: number, z: number, w: number }|nil Quaternion with x, y, z, w
+---@param b Quat|{ x: number, y: number, z: number, w: number }|nil Quaternion with x, y, z, w
 ---@param eps? number Epsilon tolerance (default 0.0001)
 ---@return boolean True if quaternions are equal within epsilon (handles negation)
 local function quatEquals(a, b, eps)

@@ -71,8 +71,19 @@ local ActionBinding = Class("ActionBinding", function(self, deviceBindings)
     self.holdThreshold = digitalHoldThreshold
 end)
 
+---@class ControlBind
+---@field type integer|nil
+---@field key Button|nil
+---@field keys (Button|ControlBind)[]|nil
+---@field positive Button|nil
+---@field negative Button|nil
+---@field button Button|nil
+---@field mult number|nil
+---@field bias number|nil
+---@field expn number|nil
+
 ---@param value number
----@param bind table
+---@param bind ControlBind
 ---@return number mod
 local function applyModifiers(value, bind)
     local mult = bind.mult or 1.0 -- Multiplier to scale final value
@@ -97,7 +108,7 @@ local function applyModifiers(value, bind)
     return mult * sign * curved
 end
 
----@param bind number|table
+---@param bind number|ControlBind
 ---@return number
 function ActionBinding:readBind(bind)
     -- A raw key (e.g. the last key of a Control.Combo) reads directly
@@ -114,6 +125,7 @@ function ActionBinding:readBind(bind)
     
     if t == Enums.ControlType.Combo then
         local keys = bind.keys
+        if not keys then return 0.0 end
         for i = 1, #keys - 1 do
             local key = keys[i]
             if type(key) == "number" then
@@ -183,7 +195,7 @@ function ActionBinding:readBind(bind)
     return 0.0
 end
 
----@param bindings table[]|nil
+---@param bindings (number|ControlBind)[]|nil
 ---@return number
 function ActionBinding:readDeviceBindings(bindings)
     if not bindings then return 0.0 end

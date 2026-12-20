@@ -60,9 +60,16 @@ local models = setmetatable({}, { __mode = "k" })
 --- Points closer than a tenth of a millimetre are one point, so the faces on
 --- either side of a seam meet. An edge is a line where its two faces meet at
 --- more than `edgeAngle` degrees, or where it has only one face.
+---@class HologramModel
+---@field meshes Mesh[]
+---@field edges Mesh|nil
+---@field centre number[]
+---@field reach number
+---@field lateral "x"|"y"
+
 ---@param meshes Mesh[]
 ---@param edgeAngle number
----@return table|nil model its meshes, edges, centre, reach and lateral axis
+---@return HologramModel|nil model its meshes, edges, centre, reach and lateral axis
 local function analyse(meshes, edgeAngle)
     local cosLimit = math.cos(edgeAngle * DEG)
     local weld, px, py, pz, points = {}, {}, {}, {}, 0
@@ -178,7 +185,7 @@ end
 --- The model of `meshes` for an edge angle, worked out once.
 ---@param meshes Mesh[]
 ---@param edgeAngle number
----@return table|nil
+---@return HologramModel|nil
 local function modelOf(meshes, edgeAngle)
     local first = meshes[1]
     if not first then return nil end
@@ -216,7 +223,7 @@ local IDENTITY = { 1, 0, 0, 0, 1, 0, 0, 0, 1 }
 
 --- The matrices of a view of `model`: the clip-space transform (16 numbers,
 --- column-major) and the camera in the meshes' frame.
----@param model table
+---@param model HologramModel
 ---@param view HologramView
 ---@return number[], number, number, number
 local function viewOf(model, view)
@@ -344,7 +351,7 @@ end
 
 local paramsType, postParamsType
 
----@param v table|ffi.cdata*
+---@param v { x: number, y: number, z: number, w: number }|ffi.cdata*
 ---@param x number
 ---@param y number
 ---@param z number

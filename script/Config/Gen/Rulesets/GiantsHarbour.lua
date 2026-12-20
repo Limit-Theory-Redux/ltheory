@@ -24,8 +24,8 @@ Ruleset.moons.count = {
     type = Enums.Gen.Rule.Custom,
     default = 0,
     ---@param rng RNG
-    ---@param _rule table
-    ---@param context table
+    ---@param _rule Rule
+    ---@param context GenerationContext
     ---@return integer
     fn = function(rng, _rule, context)
         if context:get("planetType") == T.GasGiant then return rng:getInt(4, 6) end

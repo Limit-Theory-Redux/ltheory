@@ -22,7 +22,7 @@ return function(MeridianClass, D)
     local HOSTILE_SCAN_INTERVAL = 0.8
     local SYSTEM_ENTRY_GRACE    = 3.0
 
-    ---@param battery table|nil
+    ---@param battery WeaponBattery|nil
     ---@return number
     local function maxWeaponRange(battery)
         if not battery or not battery.turrets then return 0 end

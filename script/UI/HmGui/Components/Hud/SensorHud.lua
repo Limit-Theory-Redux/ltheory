@@ -424,7 +424,7 @@ end
 --- hologram and how far it has turned. Returns false when there is nothing
 --- to draw (not a ship or a station, or no mesh yet): the panel then shows a
 --- stand-in.
----@param hud table the SensorHud
+---@param hud UIComponentSensorHud the SensorHud
 ---@param o SensorObject
 ---@param frame UISensorFrame|nil your ship's axes (`picture.frame`)
 ---@param look { ghost: boolean, stale: boolean, read: integer, clock: number }
@@ -481,13 +481,14 @@ function TargetHologram.ring(cx, cy, r, shield, s)
     HologramStyle.shieldRing(cx, cy, r, shield, s)
 end
 
----@param _ table
+---@param _ UIComponentSensorHudFactory
 ---@param args UIComponentSensorHudConstructor
 ---@return UIComponentSensorHud
 local function new(_, args)
     assert(args, "SensorHud needs its arguments")
 
     ---@class UIComponentSensorHud
+    ---@field targetHolo? { object: SensorObject, holo: Hologram, turned: number, at: number, hitAt: number, hull?: number, attitude?: number[] }
     local hud = {}
     hud.state = UICore.ComponentState {
         visible = args.visible,

@@ -346,7 +346,7 @@ end
 
 --- A construct (ConstructManager handle) a scenario added: destroyed with the
 --- scene, and labelled if it has a label.
----@param handle table
+---@param handle ConstructHandle
 ---@param label string|nil
 function Meridian:addSceneConstruct(handle, label)
     table.insert(self.sceneConstructs, handle)
@@ -355,7 +355,7 @@ function Meridian:addSceneConstruct(handle, label)
     end
 end
 
----@param labels table[]|nil
+---@param labels { entity: Entity, label: string }[]|nil
 ---@param entity Entity
 local function forgetLabel(labels, entity)
     if not labels then return end
@@ -406,7 +406,7 @@ end
 
 --- Start the orbit camera around an entity (a scenario's planet, station...).
 ---@param entity Entity
----@param distances table|nil zoom range, see `orbitDistances`
+---@param distances OrbitDistances|nil zoom range, see `orbitDistances`
 function Meridian:setOrbitFocus(entity, distances)
     self.player:setOrbitTarget(entity, distances)
     -- From the lit side: a little off the sun's direction, from slightly above
@@ -417,7 +417,7 @@ end
 
 --- A zoom range for orbiting something of this radius.
 ---@param radius number
----@return table
+---@return OrbitDistances
 function Meridian:orbitDistances(radius)
     return {
         distance    = radius * 3.0,

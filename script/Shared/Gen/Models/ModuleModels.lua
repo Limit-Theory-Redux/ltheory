@@ -13,8 +13,8 @@ local MeshBuilder = require("Shared.Gen.Models.MeshBuilder")
 local ModuleModels = {}
 
 --- Classify a FittingDefinition (slot == "module") into a visual module archetype.
----@param def table FittingDefinition
----@return string kind, boolean isMk2, table glowRGB
+---@param def FittingDefinition|nil
+---@return string kind, boolean isMk2, number[] glowRGB
 function ModuleModels.classify(def)
     local name = tostring((def and def.name) or ""):lower()
     local isMk2 = (def and def.prize == true) or name:find("mk ii", 1, true) ~= nil
@@ -213,8 +213,8 @@ local SLOT_BAYS = {
 
 --- Build `MeshWithMaterial[]` for every module currently fitted in `loadout`,
 --- sized and positioned against `dimensions` (`{ length, beam, height }`).
----@param loadout table LoadoutComponent
----@param dimensions table|nil { length, beam, height }
+---@param loadout LoadoutComponent|nil
+---@param dimensions { length?: number, beam?: number, height?: number }|nil { length, beam, height }
 ---@return MeshWithMaterial[]
 function ModuleModels.buildForLoadout(loadout, dimensions)
     if not loadout or not loadout.getModuleSlots then return {} end

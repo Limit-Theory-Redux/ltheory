@@ -131,7 +131,7 @@ end
 
 --- The icon for an exploration or sensor entry (the system map's extras,
 --- the overview's rows): what its flags say it is, else its entity's type.
----@param e table
+---@param e table<string, unknown>
 ---@return string|nil
 function PoiIcons.kindOfEntry(e)
     if e.anomaly then return "anomaly" end

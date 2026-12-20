@@ -228,7 +228,7 @@ function PlayerBlueprints:mastery(recipeId)
 end
 
 --- An Overclocked copy's bonuses (Config.game.progression.copies).
----@return table { speedMult = number, feeMult = number }
+---@return { speedMult: number, feeMult: number }
 function PlayerBlueprints.copyBonus()
     local copies = progression().copies
     return { speedMult = copies.speed, feeMult = copies.fee }

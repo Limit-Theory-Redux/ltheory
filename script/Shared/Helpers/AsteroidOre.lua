@@ -139,7 +139,7 @@ end
 --- The ore one asteroid of a field holds. Deterministic: it comes from the
 --- asteroid's own seed, so every caller gets the same answer.
 ---@param field Entity a belt or ring entity
----@param asteroid table a record of the field's asteroid data { rotSeed, scale, ... }
+---@param asteroid BeltAsteroidRecord a record of the field's asteroid data { rotSeed, scale, ... }
 ---@return ItemDefinition ore
 ---@return integer units how much of it the rock holds when untouched
 function AsteroidOre.forAsteroid(field, asteroid)
@@ -161,7 +161,7 @@ end
 --- its untouched maximum. (`forAsteroid` returns this too; this is the cheap
 --- way to ask again for a rock whose ore is already known.)
 ---@param field Entity a belt or ring entity
----@param asteroid table a record of the field's asteroid data
+---@param asteroid BeltAsteroidRecord a record of the field's asteroid data
 ---@return integer
 function AsteroidOre.unitsLeft(field, asteroid)
     if yieldProvider then
@@ -173,7 +173,7 @@ end
 
 --- How many units a rock of this size holds untouched (Legacy's Yield
 --- maximum).
----@param asteroid table { scale, ... }
+---@param asteroid BeltAsteroidRecord { scale, ... }
 ---@return integer
 function AsteroidOre.units(asteroid)
     local perUnit = Config.game.mining.unitsPerScale

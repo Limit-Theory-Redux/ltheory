@@ -80,27 +80,29 @@ local MountSurfaceBand = Enums.Weapon.MountSurfaceBand
 ---@field minimumForwardClearance? number
 ---@field enforceZoneSide? boolean
 ---@field requireStructuralSockets? boolean
----@field structuralSockets? HullStructuralSocket[]
+---@field structuralSockets? (HullStructuralSocket|ShipMountSocket)[]
 
----@class DiscoveredHullMount
----@field mountId string
+---@class DiscoveredHullMount: HullMountSpec
 ---@field localPosition Position
+---@field bodyLocalPosition? Position
+---@field position? Position
 ---@field surfaceNormal Vec3f
 ---@field facing Vec3f
 ---@field localRotation Quat
----@field zone? string
----@field side? string
----@field pairId? string
----@field socketId? string
----@field mountSizeClass? string
----@field allowedSizeClasses? string[]
----@field mountRole? string
----@field surfaceBand? string
 ---@field footprintRadius? number
 ---@field forwardClearance? number
+---@field weaponId? integer
+---@field weaponRef? ProceduralContentRef
+---@field toolKind? string
+---@field minimumTurretScale? number
+---@field yawMin? number
+---@field yawMax? number
+---@field pitchMin? number
+---@field pitchMax? number
+---@field trackingModuleRef? ProceduralContentRef
+---@field trackingModuleStats? table<string, number>
 ---@field zoneMatch boolean
 ---@field sideMatch boolean
-
 ---@param value Vec3f|Position
 ---@return Vec3f
 local function copyVec3(value)
@@ -642,8 +644,8 @@ end
 
 ---@param mesh Mesh Generated hull mesh in local coordinates
 ---@param seed GameSeed Deterministic discovery seed
----@param mountSpecs HullMountSpec[]|nil Ordered mount descriptors: {mountId, zone, side, normal?, facing?}
----@param options HullMountDiscoveryOptions|nil {maxAttempts, minSpacing, minNormalDot, structuralSockets, requireStructuralSockets, enforceZoneSide}
+---@param mountSpecs HullMountSpec[]|nil Ordered mount descriptors
+---@param options HullMountDiscoveryOptions|nil
 ---@return DiscoveredHullMount[] mounts
 function HullMountDiscovery:discover(mesh, seed, mountSpecs, options)
     assert(mesh, "hull mount discovery requires a generated mesh")

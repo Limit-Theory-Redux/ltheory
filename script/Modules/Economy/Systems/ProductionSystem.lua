@@ -75,7 +75,7 @@ end
 
 --- Per-archetype industrial profile (lines, drydocks, flex bays, crew, budget).
 ---@param archetype string|nil
----@return table
+---@return { linesMin?: integer, linesMax?: integer, flexBays?: integer, crew?: integer, rentableLines?: integer, budgetMult?: number, factories?: integer, drydocks?: integer, refineries?: integer }
 function ProductionSystem.archetypeProfile(archetype)
     local cfg = Config.game.production
     local map = cfg and cfg.archetypes
@@ -350,7 +350,7 @@ end
 ---@param stock StockComponent
 ---@param recipe ProductionDefinition
 ---@param downstreamNeeds table<integer, boolean>|nil
----@return table { margin, profitRatio, shouldRun, score, attritionWanted, minFillRatio }
+---@return { margin: number, profitRatio: number, shouldRun: boolean, score: number, attritionWanted: number, minFillRatio: number }
 local function evaluateRecipe(station, stock, recipe, downstreamNeeds)
     local cfg = Config.game.production
     local Attrition = package.loaded["Modules.Economy.Managers.Attrition"]
@@ -428,7 +428,7 @@ end
 ---@param station StationEntity
 ---@param productionCmp ProductionComponent
 ---@param stock StockComponent
----@param line table
+---@param line ProductionLine
 ---@param downstreamNeeds table<integer, boolean>
 ---@param realDt number
 local function maybeRetoolFlex(station, productionCmp, stock, line, downstreamNeeds, realDt)
@@ -614,7 +614,7 @@ end
 --- What a station is doing, for the docked screen: one row per line,
 --- `{ recipe, running, progress (0..1), crewed, full, unprofitable, flex, margin }`.
 ---@param station StationEntity
----@return table[]
+---@return { recipe: ProductionDefinition, running: boolean, progress: number, crewed: boolean, full: boolean, unprofitable: boolean, flex: boolean, margin: number|nil }[]
 function ProductionSystem:status(station)
     local productionCmp = station:get(Economy.Production)
     if not productionCmp then return {} end

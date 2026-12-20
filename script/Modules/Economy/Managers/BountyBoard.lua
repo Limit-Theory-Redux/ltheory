@@ -148,14 +148,13 @@ local TIER_COLORS = {
     { 0.88, 0.25, 0.95 },
 }
 
----@return table
 local function cfg()
     return Config.game.bounties
 end
 
 --- A tier's settings by index (1 Petty .. 7 Dreadnought)
 ---@param index integer
----@return table
+---@return table<string, unknown>
 function BountyBoard.tier(index)
     local tiers = cfg().tiers
     return tiers[math.max(1, math.min(#tiers, index or 1))]

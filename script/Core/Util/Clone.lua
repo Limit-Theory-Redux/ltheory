@@ -12,7 +12,7 @@ end
 
 ---@generic T
 ---@param obj T
----@param seen table?
+---@param seen table<unknown, unknown>?
 ---@return T
 function DeepClone(obj, seen)
     if rawtype(obj) ~= "table" then

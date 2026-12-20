@@ -43,11 +43,23 @@ local samplePointOut = ffi.new("float[?]", SAMPLE_POINT_FLOATS)
 local DEFAULT_MOTION_AMPLITUDE = 0.05
 local DEFAULT_MOTION_FREQUENCY = 0.5
 
+---@class TargetPointSampleOptions
+---@field motionAmplitude number|nil
+---@field motionFrequency number|nil
+---@field viewDirection Vec3f|nil
+---@field view Vec3f|nil
+---@field minFacingDot number|nil
+
+---@class TargetPointSample
+---@field position Vec3f
+---@field normal Vec3f
+---@field triangleIndex integer
+
 ---@param surface TargetSurface
 ---@param seed GameSeed deterministic mount seed
 ---@param time number smooth sample time
----@param options table|nil {motionAmplitude, motionFrequency, viewDirection, minFacingDot}
----@return table {position, normal, triangleIndex}
+---@param options TargetPointSampleOptions|nil {motionAmplitude, motionFrequency, viewDirection, minFacingDot}
+---@return TargetPointSample {position, normal, triangleIndex}
 function WeaponSystem:sampleTargetPoint(surface, seed, time, options)
     assert(surface and surface.sample, "target surface needs triangles")
     options = options or {}
@@ -69,7 +81,7 @@ function WeaponSystem:sampleTargetPoint(surface, seed, time, options)
     }
 end
 
----@param sample table target point sample in local target coordinates
+---@param sample TargetPointSample target point sample in local target coordinates
 ---@param targetBody RigidBody
 ---@return Position world target point (double precision: far from the origin a Vec3f is kilometres off)
 function WeaponSystem:targetPointToWorld(sample, targetBody)
@@ -226,7 +238,7 @@ end
 ---@param targetVelocity Vec3f
 ---@param projectileSpeed number
 ---@param maxPredictionTime number|nil
----@return table|nil
+---@return { time: number, position: Position }|nil
 function WeaponSystem:solveIntercept(
     origin,
     originVelocity,
@@ -304,8 +316,8 @@ end
 
 ---@param origin Vec3f
 ---@param time number
----@param motion table|nil
----@return table
+---@param motion { enabled?: boolean, mode?: string, center?: Position|{ x?: number, y?: number, z?: number }, radius?: number, plane?: string, tilt?: number, direction?: integer, angularSpeed?: number, frequency?: number, phase?: number, speed?: number, amplitude?: number, axis?: string }|nil
+---@return { position: Position, velocity: Vec3f }
 function WeaponSystem:sampleTargetMotion(origin, time, motion)
     assert(origin and time and motion)
     local position = Position(origin.x, origin.y, origin.z)

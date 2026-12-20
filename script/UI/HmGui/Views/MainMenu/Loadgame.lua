@@ -22,7 +22,7 @@ function LoadgameView:onViewClose(_isPageClose) end
 
 --- The slot at a row of the list (SaveGame.SLOTS order), read when shown.
 ---@param index integer
----@return table|nil row
+---@return { slot: string, exists?: boolean, [string]: unknown }|nil row
 local function slotRow(index)
     return SaveGame.listCached()[index]
 end

@@ -12,12 +12,18 @@ local LoadoutGenerator = Class("LoadoutGenerator", function() end)
 
 
 
----@class LoadoutEntry
----@field mountId? string
----@field generatedKey? string
+---@class WeaponIdentity
 ---@field weaponId? integer
 ---@field weaponRef? ProceduralContentRef
+
+---@class LoadoutEntry: WeaponIdentity
+---@field mountId? string
+---@field generatedKey? string
 ---@field weapon? WeaponDefinition
+
+---@class ResolvedLoadoutEntry: LoadoutEntry
+---@field mountId string
+---@field weapon WeaponDefinition
 
 ---@class LoadoutPolicyRule
 ---@field when? table<string, string|number|boolean>
@@ -39,6 +45,11 @@ local LoadoutGenerator = Class("LoadoutGenerator", function() end)
 ---@field mirrorPairs? boolean
 ---@field allowAsymmetricOverrides? boolean
 ---@field quotas? table<string, LoadoutPolicyQuota>
+
+---@class LoadoutPlan
+---@field loadoutByMount table<string, ResolvedLoadoutEntry>
+---@field loadout ResolvedLoadoutEntry[]
+---@field rawLoadoutByMount table<string, LoadoutEntry>
 
 ---@param mount DiscoveredHullMount
 ---@param selector table<string, string|number|boolean>|nil
@@ -276,9 +287,9 @@ end
 ---@param mounts DiscoveredHullMount[]
 ---@param explicitLoadout LoadoutEntry[]|nil
 ---@param policy LoadoutPolicy|nil
----@param resolver fun(entry: LoadoutEntry): WeaponDefinition, { weaponId: integer|nil, weaponRef: ProceduralContentRef|nil }
+---@param resolver fun(entry: LoadoutEntry): WeaponDefinition, WeaponIdentity
 ---@param options { requireAll?: boolean }|nil
----@return { rawLoadoutByMount: table<string, LoadoutEntry>, loadoutByMount: table<string, LoadoutEntry>, loadout: LoadoutEntry[] }
+---@return LoadoutPlan result
 function LoadoutGenerator:build(mounts, explicitLoadout, policy, resolver, options)
     assert(type(resolver) == "function", "loadout generation requires an identity resolver")
     options = options or {}

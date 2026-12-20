@@ -126,7 +126,7 @@ end
 
 --- Where a sound is heard from: its distance from the camera and how far to
 --- the right (+1) or left (-1) it is. Nil without a camera.
----@param pos table world position with x, y, z fields
+---@param pos Position|Vec3f|{ x: number, y: number, z: number } world position with x, y, z fields
 ---@return number|nil dist
 ---@return number pan
 local function hearFrom(pos)
@@ -154,7 +154,7 @@ local EXPLOSION_SIZE = {
 
 --- Play a ship's death explosion, placed by world position, its weight from
 --- the size class (`small`, `medium`, `large`, `capital`).
----@param pos table|nil world position with x, y, z fields
+---@param pos Position|Vec3f|{ x: number, y: number, z: number }|nil world position with x, y, z fields
 ---@param sizeClass string|nil
 function Sfx.playExplosion(pos, sizeClass)
     local audio = Meridian and Meridian.audio

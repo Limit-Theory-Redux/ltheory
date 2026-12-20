@@ -29,8 +29,8 @@ local function clamp(value, minimum, maximum)
     return math.max(minimum, math.min(maximum, value))
 end
 
----@param turret table
----@return table
+---@param turret TurretComponent|{ weaponId?: integer, weaponRef?: ProceduralContentRef }
+---@return WeaponDefinition
 function WeaponSystem:resolveWeapon(turret)
     assert(turret, "weapon resolution requires a turret")
     local weapon = WeaponResolver:resolve({

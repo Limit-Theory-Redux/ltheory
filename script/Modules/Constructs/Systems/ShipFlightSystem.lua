@@ -114,7 +114,7 @@ local debugTimer = 0
 ---@param _rb RigidBody
 ---@param yaw number
 ---@param pitch number
----@param spin table the ship's angular velocity, in its own axes
+---@param spin Vec3f|{ x: number, y: number, z: number } the ship's angular velocity, in its own axes
 ---@param dt number
 local function logSteering(_rb, yaw, pitch, spin, dt)
     debugTimer = debugTimer + (dt or 0)

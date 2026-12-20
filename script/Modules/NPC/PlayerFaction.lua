@@ -48,7 +48,7 @@ local PlayerFaction = {
     influenceTimer = 0,
     totalTaxEarned = 0,
     pendingSiegeSystemId = nil, ---@type integer|nil
-    ---@type { systemId: integer, ownerId: string, ownerName: string, records: table[], total: integer }|nil
+    ---@type { systemId: integer, ownerId: string, ownerName: string, records: NpcRecord[], total: integer }|nil
     activeSiege = nil,
 }
 
@@ -471,7 +471,7 @@ end
 
 --- Called when an NPC ship is destroyed; advances active Military Siege.
 ---@param game Meridian
----@param record table|nil
+---@param record NpcRecord|nil
 function PlayerFaction:onNpcKilled(game, record)
     local siege = self.activeSiege
     if not siege or not record or record.siegeSystemId ~= siege.systemId then return end

@@ -374,8 +374,18 @@ local function addStructuralSockets(hull, dimensions, mountDecks)
     return sockets
 end
 
+---@class CapitalHullRecipe
+---@field id? integer
+---@field archetype? string
+---@field dimensions? { length?: number, beam?: number, height?: number }
+---@field mountDecks? table<string, unknown>
+---@field material? MaterialInstance
+---@field variantKey? string
+---@field faction? string
+---@field engines? { x?: number, y?: number, z?: number, radius?: number }[]
+
 ---@param seed GameSeed
----@param recipe table|nil
+---@param recipe CapitalHullRecipe|nil
 ---@return GeneratedShipGeometry
 function CapitalHullGenerator:generate(seed, recipe)
     assert(seed ~= nil, "capital hull generation requires a seed")

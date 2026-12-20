@@ -10,8 +10,8 @@ local TWO_PI = math.pi * 2
 
 ---@param sourcePosition Position|Vec3f
 ---@param targetPosition Position|Vec3f
----@param previousBasis table|nil
----@return table|nil
+---@param previousBasis BeamSwayBasis|nil
+---@return BeamSwayBasis|nil
 local function getBasis(sourcePosition, targetPosition, previousBasis)
     local dx = targetPosition.x - sourcePosition.x
     local dy = targetPosition.y - sourcePosition.y
@@ -77,8 +77,8 @@ end
 
 ---@param sourcePosition Position|Vec3f
 ---@param targetPosition Position|Vec3f
----@param previousBasis table|nil
----@return table|nil
+---@param previousBasis BeamSwayBasis|nil
+---@return BeamSwayBasis|nil
 function BeamAimHelper.getBasis(sourcePosition, targetPosition, previousBasis)
     assert(sourcePosition and targetPosition)
     return getBasis(sourcePosition, targetPosition, previousBasis)
@@ -90,7 +90,7 @@ end
 ---@param time number
 ---@param phase number
 ---@param aimAngles Vec3f|nil angular right/up offsets in radians
----@param previousBasis table|nil
+---@param previousBasis BeamSwayBasis|nil
 ---@return Position the endpoint (double precision, like the world positions)
 function BeamAimHelper.computeEndpoint(
     sourcePosition,

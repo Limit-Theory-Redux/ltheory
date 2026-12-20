@@ -551,7 +551,7 @@ local FIRE_MODE_NAMES = {
 --- Spheres to keep the capital and its drones away from: belt rocks,
 --- planets and moons, stations, the player's ship. Only those that could be
 --- near a candidate spot.
----@return table[] { x, y, z, r }
+---@return { x: number, y: number, z: number, r: number }[]
 ---@param game Meridian
 ---@param center Position
 ---@param reach number how far from `center` to look
@@ -593,7 +593,7 @@ local function collectObstacles(game, center, reach)
     for _, station in ipairs(game.stations or {}) do
         local bodyComponent = station:get(PhysicsComponents.RigidBody)
         local body = bodyComponent and bodyComponent:getRigidBody()
-        if body then
+        if bodyComponent and body then
             local p = body:getPos()
             consider(p.x, p.y, p.z, bodyComponent:getRadius())
         end
@@ -605,7 +605,7 @@ end
 ---@param x number
 ---@param y number
 ---@param z number
----@param obstacles table
+---@param obstacles { x: number, y: number, z: number, r: number }[]
 ---@return number
 local function clearanceAt(x, y, z, obstacles)
     local clearance = math.huge
@@ -661,9 +661,30 @@ local function findAnchor(game)
     return best or ship
 end
 
+---@class WeaponTestbedDrone
+---@field slot integer
+---@field phase number
+---@field time? number
+---@field config { label: string, orbitSpeed: number, orbitRadius: number }
+---@field handle? ConstructHandle
+---@field entity? Entity
+---@field body? RigidBody
+---@field health HealthComponent|nil
+---@field defense DefenseComponent|nil
+
+---@class WeaponTestbedData
+---@field anchor Position
+---@field drones WeaponTestbedDrone[]
+---@field respawns? { slot: integer, time: number }[]
+---@field spawnCount? table<integer, integer>
+---@field droneSeeds? integer[]
+---@field capitalScale? number
+---@field destroyed? integer
+---@field battery? WeaponBattery
+
 --- A drone on its orbit around the capital, `time` seconds after it started.
----@param data table
----@param drone table
+---@param data WeaponTestbedData
+---@param drone WeaponTestbedDrone
 ---@param time number
 ---@return Position
 local function dronePosition(data, drone, time)
@@ -680,8 +701,10 @@ end
 ---@param slot integer
 local function spawnDrone(game, slot)
     local data = game.scenarioData
+    ---@cast data WeaponTestbedData
     local config = DRONES[slot]
     -- Each start of a slot begins a bit further along its orbit
+    ---@type WeaponTestbedDrone
     local drone = {
         slot = slot,
         config = config,
@@ -704,8 +727,8 @@ local function spawnDrone(game, slot)
     })
     drone.entity = drone.handle.root
     drone.body = drone.handle.rigidBody
-    drone.health = drone.entity:get(CoreComponents.Health)
-    drone.defense = drone.entity:get(ConstructComponents.Defense)
+    drone.health = drone.entity:get(CoreComponents.Health) --[[@as HealthComponent|nil]]
+    drone.defense = drone.entity:get(ConstructComponents.Defense) --[[@as DefenseComponent|nil]]
     game:addSceneConstruct(drone.handle, config.label)
     table.insert(data.drones, drone)
 end
@@ -736,7 +759,7 @@ local function resetDrones(game)
 end
 
 --- "Fighter drone 150/150 +0" style status of a drone slot.
----@param data table
+---@param data WeaponTestbedData
 ---@param slot integer
 ---@return string
 local function droneStatus(data, slot)
@@ -757,7 +780,7 @@ local function droneStatus(data, slot)
 end
 
 --- The drone nearest a point (what an impact hit).
----@param data table
+---@param data WeaponTestbedData
 ---@param position Position
 ---@return string
 local function nearestDroneLabel(data, position)
@@ -776,7 +799,7 @@ local function nearestDroneLabel(data, position)
 end
 
 --- The first few entries of a list, and how many more.
----@param list table
+---@param list string[]
 ---@param count integer
 ---@return string
 local function shortList(list, count)
@@ -848,6 +871,7 @@ return {
     ---@param dt number
     update = function(game, dt)
         local data = game.scenarioData
+        ---@cast data WeaponTestbedData
         if not data.drones then return end
 
         for index = #data.drones, 1, -1 do
@@ -907,6 +931,7 @@ return {
     ---@return string[]?
     overlayLines = function(game)
         local data = game.scenarioData
+        ---@cast data WeaponTestbedData
         local battery = data.battery
         if not battery then return end
 

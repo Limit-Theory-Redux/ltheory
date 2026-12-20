@@ -6,7 +6,7 @@ local renderChildren, widget = Common.renderChildren, Common.widget
 ---A layer over the whole window that dims what is under it and takes the mouse
 ---from it, for a modal on top of a screen. Its contents are placed like the
 ---screen's. Nothing is drawn while `visible()` is false.
----@param args { visible: function, contents: table|function }
+---@param args { visible: function, contents: MenuWidget[]|function }
 ---@return MenuWidget
 local function Overlay(args)
     return widget(function(_self, ctx)

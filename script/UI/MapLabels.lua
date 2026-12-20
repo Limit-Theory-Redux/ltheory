@@ -43,7 +43,7 @@ function MapLabels.priorityOf(entity)
     return 20
 end
 
----@return table layout
+---@return MapLabelLayout layout
 function MapLabels.begin()
     return { items = {}, reserved = {} }
 end
@@ -61,7 +61,11 @@ local lastDrawn, pulseStart = nil, nil
 --- one ring out when the map opens. Always drawn: off the screen area it sits
 --- at the area's edge, toward the ship, with a second ring. Labels keep clear
 --- of it. Call before `draw`.
----@param layout table
+---@class MapLabelLayout
+---@field reserved { x: number, y: number, w: number, h: number }[]
+---@field items MapLabel[]
+
+---@param layout MapLabelLayout
 ---@param px number the ship's screen position
 ---@param py number
 ---@param x number the screen area
@@ -109,7 +113,7 @@ end
 ---@field size number|nil font size (default 10)
 ---@field order integer|nil insertion order (set by MapLabels.add)
 
----@param layout table
+---@param layout MapLabelLayout
 ---@param label MapLabel
 function MapLabels.add(layout, label)
     label.order = #layout.items + 1
@@ -138,7 +142,7 @@ local function rgba(color)
 end
 
 --- Place and draw the frame's labels inside the screen area (x, y, w, h).
----@param layout table
+---@param layout MapLabelLayout
 ---@param x number
 ---@param y number
 ---@param w number

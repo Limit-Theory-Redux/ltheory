@@ -106,7 +106,7 @@ end
 
 --- The player's readings now, by label: { tier, why, count }.
 ---@param game Meridian
----@return table<string, { tier: integer, why: string, count: integer, object: table }>
+---@return table<string, { tier: integer, why: string, count: integer, object: SensorObject }>
 local function readingsByLabel(game)
     local sensor = game.playerShip:get(SensorComponents.Sensor)
     ---@cast sensor SensorComponent
@@ -120,7 +120,7 @@ end
 
 ---@param game Meridian
 ---@param label string
----@return table|nil
+---@return SensorObject|nil
 local function viewOf(game, label)
     local sensor = game.playerShip:get(SensorComponents.Sensor)
     ---@cast sensor SensorComponent
@@ -149,7 +149,7 @@ local function heardBy(game)
 end
 
 ---@param game Meridian
----@param setup table
+---@param setup { id: string, name: string }
 ---@param hull string
 local function checkMerged(game, setup, hull)
     local expected = MERGED[setup.id] and MERGED[setup.id][hull]
@@ -169,7 +169,7 @@ local function checkMerged(game, setup, hull)
 end
 
 ---@param game Meridian
----@param setup table
+---@param setup { id: string, name: string }
 ---@param hull string
 local function checkExpectations(game, setup, hull)
     checkMerged(game, setup, hull)

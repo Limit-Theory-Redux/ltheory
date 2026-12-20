@@ -12,8 +12,8 @@
 local Type = require('Core.CFFI.Type')
 local cache = {}
 
----@param ElemT table
----@return table
+---@param ElemT CFFIType
+---@return CFFIType
 local function CreateCReference(ElemT)
     ffi.cdef(format([[
     typedef struct _ref_%s {
@@ -41,7 +41,7 @@ local function CreateCReference(ElemT)
         return self.p ~= nil
     end
 
-    ---@param elem table?
+    ---@param elem CFFIObject?
     function mt.__index:set(elem)
         if self.p ~= nil then
             self.p.refCount = self.p.refCount - 1
@@ -80,8 +80,8 @@ local function CreateCReference(ElemT)
     return T
 end
 
----@param ElemT table
----@return table
+---@param ElemT CFFIType
+---@return CFFIType
 local function CReference(ElemT)
     if cache[ElemT.name] then
         return cache[ElemT.name]

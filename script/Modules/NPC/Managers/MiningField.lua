@@ -63,15 +63,20 @@ local function regrown(saved, now)
     return math.min(saved.max, saved.yield + grown)
 end
 
+---@class AsteroidDataRecord
+---@field rotSeed? integer
+---@field scale? number
+---@field [string] unknown
+
 ---@class MiningRock
----@field position table {x, y, z}
+---@field position NpcPoint {x, y, z}
 ---@field radius number
 ---@field item string the ore's display name ("Siderite")
 ---@field itemId integer the ore's item id
 ---@field field Entity the belt or ring the rock belongs to
 ---@field yield number units left
 ---@field yieldMax number
----@field claimed table|nil the miner working it
+---@field claimed NpcRecord|nil the miner working it
 ---@field key string|nil "system:field:asteroid seed", what it is saved under
 ---@field depositKey string|nil a moon's or planet's deposit: what it is saved under
 ---@field regrowRate number|nil a moon's or planet's deposit: units it grows back a second
@@ -256,7 +261,7 @@ end
 --- The tracked rock of one asteroid of one field, or nil: the sample is small
 --- (`rocksPerBelt`), so most asteroids have none.
 ---@param field Entity a belt or ring
----@param asteroid table a record of the field's asteroid data
+---@param asteroid BeltAsteroidRecord|AsteroidDataRecord a record of the field's asteroid data
 ---@return MiningRock|nil
 function MiningField:rockFor(field, asteroid)
     local bySeed = self.rocksByField[field]
@@ -268,8 +273,8 @@ end
 --- can fly up to any rock, and once its yield is being taken from it, it has
 --- to be remembered like the others.
 ---@param field Entity a belt or ring
----@param asteroid table a record of the field's asteroid data
----@param position table|nil {x, y, z} in the world, for findRock
+---@param asteroid BeltAsteroidRecord a record of the field's asteroid data
+---@param position NpcPoint|nil {x, y, z} in the world, for findRock
 ---@return MiningRock
 function MiningField:trackAsteroid(field, asteroid, position)
     local rock = self:rockFor(field, asteroid)
@@ -368,7 +373,7 @@ end
 --- `preferredOres` (`itemId -> weight >= 1`) is provided, rocks holding
 --- higher-demand ores win over slightly closer low-demand rocks.
 --- With `only`, just rocks of those ores.
----@param pos table {x, y, z}
+---@param pos NpcPoint|Position {x, y, z}
 ---@param preferredOres table<integer, number>|nil
 ---@param only table<integer, boolean>|nil
 ---@return MiningRock|nil

@@ -157,7 +157,7 @@ end
 --- The name column: what is pointed at it, then (a ship with a bounty on
 --- it) the bounty badge, then its name.
 ---@param marker string
----@param entry table an overview entry
+---@param entry OverviewEntry an overview entry
 ---@param maxChars integer
 ---@param width number
 ---@param color Color

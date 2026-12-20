@@ -283,7 +283,7 @@ function CapitalBerths:clear()
 end
 
 --- Populate exterior Capital Berths for every non-hideout station in the current system.
----@param game table
+---@param game Meridian
 function CapitalBerths:enterSystem(game)
     self:clear()
     local docks = game and game.npcs and game.npcs.places and game.npcs.places.docks

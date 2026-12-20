@@ -58,8 +58,8 @@ end
 --- A new cargo for a ship of a role, `{ {id, units} }`, or nil for a role that
 --- carries none (miners carry their ore in `cargo`).
 ---@param role string
----@param rng table
----@return table[]|nil
+---@param rng RNG
+---@return ItemStack[]|nil
 function Manifests.roll(role, rng)
     local c = cfg()
     local spec = c and c.roles and c.roles[role]
@@ -94,7 +94,7 @@ function Manifests.roll(role, rng)
 end
 
 --- Everything a ship is carrying: its manifest, its ore and its plunder.
----@param record table an NPC's record
+---@param record NpcRecord an NPC's record
 ---@return ItemStack[]
 function Manifests.carried(record)
     local byId = {}
@@ -112,7 +112,7 @@ end
 
 --- What comes through a wreck: `survival` of each stack (a fresh share for
 --- each), the rest burnt up.
----@param record table an NPC's record
+---@param record NpcRecord an NPC's record
 ---@param rng RNG
 ---@return ItemStack[]
 function Manifests.survivors(record, rng)
@@ -145,7 +145,7 @@ end
 --- Unload stacks into a station's stock (a pirate merchant or a pillaging
 --- pirate at the hideout). Returns their worth at equilibrium prices.
 ---@param station Entity
----@param stacks table[]|nil
+---@param stacks ItemStack[]|nil
 ---@return number worth
 function Manifests.unload(station, stacks)
     if not station or not station:isValid() or not stacks then return 0 end
@@ -160,7 +160,7 @@ function Manifests.unload(station, stacks)
 end
 
 --- The worth of some stacks at equilibrium prices.
----@param stacks table[]|nil
+---@param stacks ItemStack[]|nil
 ---@return number
 function Manifests.worth(stacks)
     local worth = 0

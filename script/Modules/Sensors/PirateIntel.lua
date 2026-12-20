@@ -155,7 +155,7 @@ end
 
 --- A pirate analysed: its home vector, a lead on the hideout.
 ---@param game Meridian
----@param record table
+---@param record NpcRecord
 ---@return string|nil line for the readout
 function PirateIntel:homeVector(game, record)
     local dock = PirateIntel.hiddenHideout(game)
@@ -172,8 +172,8 @@ end
 
 --- A pirate the player killed may leave its nav log.
 ---@param game Meridian
----@param record table
----@param rng table|nil RNG
+---@param record NpcRecord
+---@param rng RNG|nil RNG
 function PirateIntel:onPirateKilled(game, record, rng)
     if not Factions.isPirate(record.faction) or not record.body then return end
     local dock = PirateIntel.hiddenHideout(game)

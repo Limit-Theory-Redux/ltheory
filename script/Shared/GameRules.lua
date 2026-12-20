@@ -20,14 +20,14 @@ function GameRules:set(rules)
 end
 
 ---The galaxy's settings: Config.game.galaxy with the game's own size.
----@return table
+---@return GalaxyGenConfig
 function GameRules:galaxyConfig()
     local cfg = Config.game.galaxy
     if not self.systemCount then return cfg end
     local copy = {}
     for k, v in pairs(cfg) do copy[k] = v end
     copy.systemCount = self.systemCount
-    return copy
+    return copy --[[@as GalaxyGenConfig]]
 end
 
 ---How many ships of a role a system wants: `count` (its hostility level's),

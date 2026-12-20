@@ -18,6 +18,7 @@
 ---@alias NpcTarget Entity|NpcPoint
 
 ---@class NpcAction
+---@field started? boolean
 local Action = Class("NpcAction")
 
 function Action:getName() return "Busy" end

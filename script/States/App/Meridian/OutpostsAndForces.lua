@@ -103,7 +103,7 @@ function Meridian:buildOutpostDefense(entry)
 end
 
 --- Take an outpost's platform out of the scene (a jump, or a wreck cleared).
----@param entry table
+---@param entry OutpostEntry
 function Meridian:removeOutpostDefense(entry)
     local d = entry.defense
     if not d then return end
@@ -175,7 +175,7 @@ end
 
 --- Where an outpost is, for its units.
 ---@param key string
----@return table|nil position, number radius
+---@return Position|nil position, number radius
 function Meridian:outpostPlace(key)
     local entry = self:outpostEntry(key)
     local rbCmp = entry and entry.entity:get(PhysicsComponents.RigidBody)
@@ -186,7 +186,7 @@ end
 
 --- Where any home base (player outpost OR NPC station in the current system) is.
 ---@param key string
----@return table|nil position, number radius, table|nil dock
+---@return Position|nil position, number radius, StationDock|nil dock
 function Meridian:basePlace(key)
     if not key then return nil, 0, nil end
     local dockMatch
@@ -226,7 +226,7 @@ end
 
 --- Stations and outposts eligible as a crew home base (all dockable bases in
 --- the current system plus all player-owned outposts across the galaxy).
----@return table[] list `{ key, systemId, label, isOutpost, room }`
+---@return { key: string, systemId: integer, label: string, isOutpost: boolean, room: integer }[]
 function Meridian:availableBases()
     local list, seen = {}, {}
     local curSys = self.currentSystemId or 1
@@ -267,7 +267,7 @@ end
 --- The round a combat unit flies: four points about its home base (guard),
 --- every outpost/station in the system (patrol), or close escort around player.
 ---@param unit PlayerUnit
----@return table[] positions
+---@return NpcPoint[] positions
 function Meridian:unitNodes(unit)
     local nodes = {}
     local function around(key, reach)
@@ -333,7 +333,7 @@ end
 --- Fly one unit: an NPC ship of its role near its home station/outpost, with
 --- its order as its job and its hull and shields as last seen.
 ---@param unit PlayerUnit
----@return table|nil record
+---@return NpcRecord|nil record
 function Meridian:spawnUnit(unit)
     if not self.npcs or not self:isTravelGame() then return nil end
     local home, radius = self:basePlace(unit.homeKey)
@@ -378,7 +378,7 @@ function Meridian:spawnUnit(unit)
 end
 
 --- What the crews' background work tells the player: losses as alerts.
----@param events table[]
+---@param events { alert?: string, text: string }[]
 function Meridian:crewEvents(events)
     for _, ev in ipairs(events) do
         if ev.alert then
@@ -638,8 +638,8 @@ end
 --- A pirate shot down a lawful hauler: it takes what came through the wreck
 --- aboard and goes home with it, if the system has a hideout for it to go
 --- to. Returns whether it took the cargo.
----@param victim table the wreck's record
----@param cargo table[] { {id, units} }
+---@param victim NpcRecord the wreck's record
+---@param cargo { id: integer, units: integer }[]
 ---@return boolean taken
 function Meridian:pillage(victim, cargo)
     local pirate = victim.killer
@@ -677,7 +677,7 @@ end
 --- A ship shot down here: its faction orders the parts to build it again at
 --- one of its stations in the system (Attrition) -- a pirate at the hideout,
 --- if there is one -- and the news says so (not of a hideout still hidden).
----@param record table the NPC's record
+---@param record NpcRecord the NPC's record
 function Meridian:onShipLost(record)
     local pirate = Factions.isPirate(record.faction)
     local order = Attrition:lose(record.role, self:rebuildStations(pirate), record.label)
@@ -744,7 +744,7 @@ end
 --- A unit's state for the Crew tab: { hull, maxHull, shield, maxShield,
 --- here (flying in this system), activity, docked }.
 ---@param unit PlayerUnit
----@return table
+---@return { here: boolean, activity?: string, docked: boolean, maxHull: number, maxShield: number, hull: number, shield: number }
 function Meridian:unitStatus(unit)
     local record = self.forceRecords and self.forceRecords[unit.id]
     local status = {
@@ -930,7 +930,7 @@ end
 
 --- The state of an outpost's defences and what putting them right costs.
 ---@param key string
----@return table|nil { destroyed, hull, maxHull, shield, maxShield, cost }
+---@return { destroyed: boolean, hull: number, maxHull: number, shield: number, maxShield: number, cost: number }|nil
 function Meridian:outpostDefenseQuote(key)
     local entry = self:outpostEntry(key)
     if not entry then return nil end

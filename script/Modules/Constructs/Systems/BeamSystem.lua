@@ -371,7 +371,7 @@ end
 ---from the beam's visual.impact (hull vs shield variants). Rate-limited by
 ---the caller to the beam tick interval.
 ---@param state WeaponBattery
----@param effectDef table Beam effect definition (visual.impact)
+---@param effectDef BeamDefinition Beam effect definition (visual.impact)
 ---@param position Position|Vec3f|nil Hit position
 ---@param shieldUp boolean|nil True when the target's shield absorbed the hit
 ---@param target Entity|nil what was hit (its shield ripples when `shieldUp`)

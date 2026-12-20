@@ -73,10 +73,10 @@ local function render(entity, blendMode)
         -direction,
         Math.OrthoVector(direction))
     local visual = beam:getVisual()
-    if not visual or not visual.bodyColor then
+    local color = visual and visual.bodyColor
+    if not visual or not color then
         return
     end
-    local color = visual.bodyColor
 
     -- One draw in the additive pass: the pipeline sets the state, the draw
     -- block (group 2) carries the transform and the effect parameters.
@@ -92,7 +92,7 @@ end
 
 ---@param seed GameSeed
 ---@param _meshes MeshWithMaterial[]|nil
----@param config table
+---@param config { source: Entity, target: Entity|nil, effect: BeamDefinition, damagePerSecond?: number, duration?: number, targetPoint?: Position|Vec3f, visual?: BeamVisual, targetPointLocal?: Vec3f, aimAngles?: Vec3f, swayPhase?: number, swayTime?: number, swayBasis?: BeamSwayBasis }
 ---@return Entity
 return function(seed, _meshes, config)
     config = config or {}

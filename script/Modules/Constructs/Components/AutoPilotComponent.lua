@@ -24,13 +24,13 @@ local MODE_TRANSITIONS = {
 ---@field _elapsed number
 ---@field _mode string|nil
 ---@field _orbitRange number|nil
----@field _orbitNormal table|nil
+---@field _orbitNormal { x: number, y: number, z: number }|Vec3f|nil
 ---@field _localOffsetX number|nil
 ---@field _localOffsetZ number|nil
 ---@field _parentEntity Entity|nil
 ---@field _prevTargetPos Position|nil
----@field _detourBody string|nil
----@field _detourAxis table|nil
+---@field _detourBody Entity|string|nil
+---@field _detourAxis { x: number, y: number, z: number }|Vec3f|nil
 ---@field _detourBestDist number|nil
 ---@field _detourStall number|nil
 ---@field detourPos Position|nil

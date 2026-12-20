@@ -69,11 +69,6 @@ local resolveWeapon = function(turret)
     return WeaponSystem:resolveWeapon(turret)
 end
 
----@class WeaponAIConfig
----@field targetRange? number
----@field defaultMode? string
----@field modeBySizeClass? table<string, string>
-
 ---@param state WeaponBattery
 ---@return WeaponAIConfig
 function AIWeaponSystem:getWeaponAIConfig(state)

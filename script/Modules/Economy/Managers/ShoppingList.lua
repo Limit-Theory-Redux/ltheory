@@ -37,7 +37,7 @@ function ShoppingList:reset()
     self.entries = {}
 end
 
----@return table
+---@return { entries: ShoppingListEntry[] }
 function ShoppingList:snapshot()
     local out = {}
     for _, e in ipairs(self.entries) do
@@ -46,7 +46,7 @@ function ShoppingList:snapshot()
     return { entries = out }
 end
 
----@param data table|nil
+---@param data { entries?: { recipeId?: integer|string, qty?: integer|string }[] }|nil
 function ShoppingList:restore(data)
     self.entries = {}
     if type(data) ~= "table" or type(data.entries) ~= "table" then return end

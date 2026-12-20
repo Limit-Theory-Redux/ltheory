@@ -23,8 +23,8 @@ Ruleset.planets.aspects.type = {
     type = Enums.Gen.Rule.Custom,
     default = T.Icy,
     ---@param rng RNG
-    ---@param _rule table
-    ---@param context table
+    ---@param _rule Rule
+    ---@param context GenerationContext
     ---@return string
     fn = function(rng, _rule, context)
         if context:get("planetIndex") == 1 then return T.Rocky end

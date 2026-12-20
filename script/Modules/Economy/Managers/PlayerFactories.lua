@@ -32,9 +32,57 @@ local ProfessionTracks = require("Modules.Progression.ProfessionTracks")
 --- generated again, and a hangar has to outlive that. Everything is keyed by
 --- a station key (`system id:station index`), which is stable because a
 --- system's stations are built from the system's own seed.
+---@class PlayerFactoryLease
+---@field id integer
+---@field progress number
+---@field running boolean
+---@field crewed? boolean
+---@field runs? integer
+---@field isCopy? boolean
+---@field auto? boolean
+
+---@class PlayerFactoryStation
+---@field hangar StockComponent
+---@field leases PlayerFactoryLease[]
+---@field lastTick? number
+---@field rentableLines? integer
+
+---@class PlayerFactoryEvent
+---@field text string
+---@field good? boolean
+---@field kind? string
+---@field alert? string
+
+---@class ReprocessPreview
+---@field batches integer
+---@field consumed integer
+---@field oreUsed? integer
+---@field outputs { item: ItemDefinition, count: integer }[]
+---@field tax integer
+---@field yield number
+
+---@class ReprocessableOreRow
+---@field item ItemDefinition
+---@field inHangar integer
+---@field inHold integer
+---@field total integer
+---@field orePerBatch integer
+---@field preview ReprocessPreview|nil
+
+---@class PlayerFactoryLeaseStatus
+---@field index integer
+---@field recipe ProductionDefinition
+---@field running boolean
+---@field progress number
+---@field crewed boolean
+---@field fee integer
+---@field waiting boolean
+---@field runs integer|nil
+---@field hangarFull boolean
+
 ---@class PlayerFactories
 local PlayerFactories = {
-    ---@type table<string, table>
+    ---@type table<string, PlayerFactoryStation>
     stations = {},
     --- Pooled Storage (SovereignResearch): the one store every station of
     --- the player's own shares, once researched
@@ -103,7 +151,7 @@ end
 
 --- The player's things at one station, made on demand.
 ---@param key string
----@return table { hangar = StockComponent, leases = table[], lastTick = number|nil }
+---@return PlayerFactoryStation
 function PlayerFactories:at(key)
     local record = self.stations[key]
     if not record then
@@ -140,7 +188,7 @@ end
 
 --- The lines the player is renting there: `{ id, progress, running, crewed }`.
 ---@param key string
----@return table[]
+---@return PlayerFactoryLease[]
 function PlayerFactories:leases(key)
     return self:at(key).leases
 end
@@ -428,7 +476,7 @@ end
 --- All reprocessable ores currently held in the station hangar + active ship hold.
 ---@param station Entity|nil
 ---@param key string
----@return table[]
+---@return ReprocessableOreRow[]
 function PlayerFactories:reprocessableOres(station, key)
     local tbl = reprocessTable()
     local hangar = self:hangar(key)
@@ -459,7 +507,7 @@ end
 ---@param key string
 ---@param itemId integer
 ---@param units integer
----@return table|nil { batches, consumed, outputs = {{ item, count }}, tax, yield }
+---@return ReprocessPreview|nil
 function PlayerFactories:reprocessPreview(station, key, itemId, units)
     local info = reprocessTable()[itemId]
     if not info then return nil end
@@ -581,7 +629,7 @@ end
 ---@param station Entity|nil the station entity, for its crew and its cut (nil: an outpost)
 ---@param key string the station key
 ---@param dt number real seconds
----@return table[] events `{ text = string, good = boolean }` for the player to be told about
+---@return PlayerFactoryEvent[] events for the player to be told about
 function PlayerFactories:update(station, key, dt)
     local events = {}
     local record = self.stations[key]
@@ -699,7 +747,7 @@ end
 ---@param station Entity
 ---@param key string
 ---@param now number the game's running clock, in seconds
----@return table[] events
+---@return PlayerFactoryEvent[] events
 function PlayerFactories:catchUp(station, key, now)
     local record = self.stations[key]
     if not record then return {} end
@@ -720,7 +768,7 @@ end
 --- wages and plans, then the lines. Nothing about an outpost waits for the
 --- player to come back.
 ---@param dt number game seconds
----@return table[] events
+---@return PlayerFactoryEvent[] events
 function PlayerFactories:runOutposts(dt)
     local events = {}
     for _, outpost in ipairs(PlayerStations:all()) do
@@ -743,7 +791,7 @@ end
 --- The leases at a station, for the docked screen: `{ index, recipe, running,
 --- progress, crewed, fee, waiting }`.
 ---@param key string
----@return table[]
+---@return PlayerFactoryLeaseStatus[]
 function PlayerFactories:status(key)
     local rows = {}
     for index, lease in ipairs(self:leases(key)) do

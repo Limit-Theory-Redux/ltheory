@@ -193,7 +193,7 @@ end
 --- ships it is rebuilding (Attrition), then the inputs of its lines it is
 --- short of (under `freight.importBelow` of its target). `{ item, units, rebuild }`.
 ---@param station Entity|nil
----@return table[]
+---@return { item: ItemDefinition, units: integer, rebuild?: AttritionOrder }[]
 local function stationWants(station)
     if not station or not station:isValid() then return {} end
     local Attrition = require("Modules.Economy.Managers.Attrition")

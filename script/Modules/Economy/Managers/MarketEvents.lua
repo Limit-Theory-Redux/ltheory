@@ -40,10 +40,21 @@ function MarketEvents:reset()
     self.liveChanged = nil
 end
 
+---@class MarketEvent
+---@field id integer
+---@field kind string
+---@field systemId integer
+---@field items table<integer, boolean>
+---@field factor number
+---@field startsAt number
+---@field endsAt number
+---@field title string
+---@field text string
+
 --- How strongly an event is felt at `now`: 0 before and after, 1 in its
 --- middle, easing between.
 ---@return number 0..1
----@param event table
+---@param event MarketEvent
 ---@param now number the game clock
 function MarketEvents.weight(event, now)
     local span = event.endsAt - event.startsAt
@@ -74,7 +85,7 @@ end
 --- Production speed multiplier for a recipe in the live system based on active
 --- market events (a refinery fire slows output lines for affected goods; a
 --- boom accelerates them).
----@param recipe table ProductionDefinition
+---@param recipe ProductionDefinition
 ---@return number
 function MarketEvents:liveSpeedMult(recipe)
     if not self.liveSystem or not recipe or not recipe.outputs then return 1.0 end
@@ -128,7 +139,7 @@ function MarketEvents:liveFactor(itemId)
 end
 
 --- The events touching an item in a system (the market tab).
----@return table[]
+---@return MarketEvent[]
 ---@param systemId integer
 ---@param itemId integer|nil nil: any item
 function MarketEvents:affecting(systemId, itemId)
@@ -169,9 +180,9 @@ end
 --- Attempt to trigger a live-system market event directly from real world
 --- simulation state (active Attrition ship losses -> Pirate Raids; overstocked
 --- station silos -> Industrial/Mining Boom). Returns the event or nil.
----@param game table
+---@param game Meridian
 ---@param now number
----@return table|nil
+---@return MarketEvent|nil
 function MarketEvents:triggerFromWorld(game, now)
     local sysId = game and game.currentSystemId
     if not sysId or not game.galaxy then return nil end
@@ -265,8 +276,8 @@ function MarketEvents:triggerFromWorld(game, now)
 end
 
 --- A new event, in a system within reach of `from`.
----@param game table
----@return table|nil event
+---@param game Meridian
+---@return MarketEvent|nil event
 ---@param now number the game clock
 function MarketEvents:start(game, now)
     local BountyBoard = require("Modules.Economy.Managers.BountyBoard")
@@ -319,9 +330,9 @@ end
 
 --- Each step: events end, new ones happen. Returns the news for the
 --- player: { text, color, systemId } each (MarketNews posts it).
----@param game table
+---@param game Meridian
 ---@param now number the game clock
----@return table[]
+---@return { text: string, color: number[], systemId: integer }[]
 function MarketEvents:update(game, now)
     self.now = now
     self.liveSystem = game.currentSystemId

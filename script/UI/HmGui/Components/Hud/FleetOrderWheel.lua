@@ -55,8 +55,8 @@ local function canOpen(game)
 end
 
 --- Collect live combat units belonging to the player in the current system.
----@param game table
----@return table[] entries Array of { unit = PlayerUnit, record = table|nil }
+---@param game Meridian
+---@return { unit: PlayerUnit, record: NpcRecord|nil }[] entries
 local function combatUnitsInSystem(game)
     local sysId = game.currentSystemId or 1
     local units = PlayerForces:inSystem(sysId)
@@ -73,7 +73,7 @@ local function combatUnitsInSystem(game)
 end
 
 --- Execute the selected fleet order across all combat units in the current system.
----@param game table
+---@param game Meridian
 ---@param orderId string
 local function executeOrder(game, orderId)
     local list = combatUnitsInSystem(game)
@@ -86,7 +86,7 @@ local function executeOrder(game, orderId)
 
     if orderId == "attack" then
         local target = game.selectedTarget
-        local targetEntity = target and (target.entity or target) or nil
+        local targetEntity = (target and (target.entity or target) or nil) --[[@as Entity|nil]]
         if not (targetEntity and targetEntity.isValid and targetEntity:isValid()) then
             if game.notify then
                 game:notify("Fleet: lock a target first to order an attack.", { 0.96, 0.58, 0.36 })

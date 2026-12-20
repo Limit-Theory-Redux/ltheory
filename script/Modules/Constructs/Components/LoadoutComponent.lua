@@ -15,8 +15,8 @@ local Fittings = require("Shared.Registries.Fittings")
 ---@field auxiliarySlots integer
 ---@field keystones table<integer, integer> keystone slot -> fitting id
 ---@field keystoneSlots integer
----@field stats table
----@field base table|nil
+---@field stats table<string, number>
+---@field base table<string, number>|nil
 ---@field baseCargoMass number|nil
 ---@field hullClass string|nil
 ---@field flownByPlayer boolean|nil the player's own ship: their faction's hull refit reaches it
@@ -227,7 +227,7 @@ function LoadoutComponent:getStat(stat, fallback)
     return value
 end
 
----@param stats table
+---@param stats table<string, number>
 function LoadoutComponent:setStats(stats)
     self.stats = stats or {}
 end

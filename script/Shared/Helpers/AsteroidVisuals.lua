@@ -176,7 +176,7 @@ end
 
 --- Complete deterministic visual traits for a belt asteroid.
 ---@param beltEntity Entity|nil
----@param asteroid table { rotSeed, scale, ... }
+---@param asteroid BeltAsteroidRecord { rotSeed, scale, ... }
 ---@param poolSize integer|nil
 ---@return number r, number g, number b, number roughness, number sx, number sy, number sz, integer meshIndex
 function AsteroidVisuals.forAsteroid(beltEntity, asteroid, poolSize)

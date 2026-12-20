@@ -35,7 +35,17 @@ local function amount(n)
     return string.format("%.1f", n)
 end
 
----@param e table a battle log entry
+---@class BattleLogEntry
+---@field kill? boolean
+---@field outgoing? boolean
+---@field who string
+---@field hits integer
+---@field damage number
+---@field hull number
+---@field weapon? string
+---@field updated number
+
+---@param e BattleLogEntry a battle log entry
 ---@return string, Color
 local function line(e)
     if e.kill then

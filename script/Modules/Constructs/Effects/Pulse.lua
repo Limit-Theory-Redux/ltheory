@@ -10,7 +10,6 @@ local Primitive = require('Shared.Gen.Primitive')
 ---@field headSize? number
 ---@field tailWidth? number
 ---@field tailLength? number
-
 ---@class Pulse
 ---@field source integer
 ---@field type integer

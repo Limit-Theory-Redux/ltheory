@@ -6,7 +6,7 @@ local QuickProfiler = require('Shared.Tools.QuickProfiler')
 local profiler = QuickProfiler("Generate Asteroid", false, false, false)
 
 ---@param seed GameSeed
----@param lodRanges table|nil Array of { min, max } raw-unit distance
+---@param lodRanges number[][]|nil Array of { min, max } raw-unit distance
 --- ranges (LOD 0 first); defaults to the shared AsteroidMeshPool.LOD_RANGES
 --- when omitted (lazy require avoids a load-order cycle).
 ---@return LodMesh

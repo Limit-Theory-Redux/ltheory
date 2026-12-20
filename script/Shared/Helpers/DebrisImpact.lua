@@ -24,7 +24,7 @@ end
 ---@param ship Entity
 ---@param damage number
 ---@param pos Position
----@param spark table { color: number[], intensity: number, radius: number, duration: number }
+---@param spark { color: number[], intensity: number, radius: number, duration: number }
 ---@return number absorbed The share the shield took
 function DebrisImpact.strike(ship, damage, pos, spark)
     local Constructs = require("Modules.Constructs.Components")

@@ -1,9 +1,9 @@
 local Type = require('Core.CFFI.Type')
 
----@param self table
----@param T table
+---@param self CFFIType
+---@param T CFFIType
 ---@param name string
----@return table
+---@return CFFIType
 local function add(self, T, name)
     if self.fieldTable[name] then
         Log.Error('Type <%s> already has field with name <%s>', self.name, name)
@@ -89,6 +89,8 @@ local function define(self)
     return self
 end
 
+---@param name string
+---@return CFFIType
 local function CStruct(name)
     ffi.cdef(string.format('struct %s;', name))
     local self = Type.Create(name)

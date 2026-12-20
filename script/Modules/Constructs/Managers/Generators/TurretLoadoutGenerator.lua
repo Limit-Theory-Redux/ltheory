@@ -14,8 +14,8 @@ local WeaponModels = require("Shared.Gen.Models.WeaponModels")
 local TurretLoadoutGenerator = Class("TurretLoadoutGenerator", function() end)
 
 ---@param parent Entity
----@param mounts table[]
----@return table[]
+---@param mounts DiscoveredHullMount[]
+---@return WeaponMount[]
 function TurretLoadoutGenerator:create(parent, mounts)
     assert(parent and mounts)
 
@@ -31,6 +31,7 @@ function TurretLoadoutGenerator:create(parent, mounts)
         assert(mountWeapon, "missing weapon definition for mount " .. mount.mountId)
         local meshes, mesh = WeaponModels.getTurretMeshes(mountWeapon, mount.toolKind)
         local bodyLocalPosition = mount.bodyLocalPosition or mount.localPosition
+        assert(bodyLocalPosition, "missing local position for mount " .. mount.mountId)
         local turret = ConstructEntities.Turret(
             mount.mountId,
             bodyLocalPosition,

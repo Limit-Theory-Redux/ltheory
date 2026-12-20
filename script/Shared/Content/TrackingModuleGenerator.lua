@@ -19,8 +19,8 @@ local function round(value, places)
     return math.floor(value * scale + 0.5) / scale
 end
 
----@param args table
----@return table
+---@param args { universeSeed: GameSeed, contentSeed: GameSeed, generatorId?: string, generatorVersion?: integer, ordinal?: integer, tier?: integer, manufacturerBias?: number }
+---@return table<string, unknown>
 function TrackingModuleGenerator:generate(args)
     assert(type(args) == "table")
     local universeSeed = args.universeSeed
