@@ -1,7 +1,6 @@
 #![allow(unsafe_code)] // TODO: remove
 
 use std::ptr::NonNull;
-use std::sync::{Mutex, MutexGuard, OnceLock};
 
 use glam::Mat4;
 use rapier3d_f64::prelude as rp;
@@ -308,13 +307,6 @@ impl RigidBody {
             None
         }
     }
-
-    fn shape_cache() -> MutexGuard<'static, ShapeCache> {
-        static INST: OnceLock<Mutex<ShapeCache>> = OnceLock::new();
-        INST.get_or_init(|| Mutex::new(ShapeCache::new()))
-            .lock()
-            .unwrap()
-    }
 }
 
 #[luajit_ffi_gen::luajit_ffi]
@@ -324,7 +316,7 @@ impl RigidBody {
         let shape_type = CollisionShapeType::Box {
             half_extents: Vec3::ONE,
         };
-        let shape = Self::shape_cache().get(1.0, &shape_type);
+        let shape = shape_type.get_shape(1.0);
         Self::new(1.0, shape_type, shape)
     }
 
@@ -339,14 +331,14 @@ impl RigidBody {
                 f32::max(f32::abs(bounds.upper.z), f32::abs(bounds.lower.z)),
             ),
         };
-        let shape = Self::shape_cache().get(1.0, &shape_type);
+        let shape = shape_type.get_shape(1.0);
         Self::new(1.0, shape_type, shape)
     }
 
     #[bind(name = "CreateSphere")]
     pub fn new_sphere() -> Box<RigidBody> {
         let shape_type = CollisionShapeType::Sphere { radius: 1.0 };
-        let shape = Self::shape_cache().get(1.0, &shape_type);
+        let shape = shape_type.get_shape(1.0);
         Self::new(1.0, shape_type, shape)
     }
 
@@ -355,21 +347,21 @@ impl RigidBody {
         let shape_type = CollisionShapeType::Sphere {
             radius: mesh.get_radius(),
         };
-        let shape = Self::shape_cache().get(1.0, &shape_type);
+        let shape = shape_type.get_shape(1.0);
         Self::new(1.0, shape_type, shape)
     }
 
     #[bind(name = "CreateConvexHullFromMesh")]
     pub fn new_convex_hull_from_mesh(mesh: &mut Mesh) -> Box<RigidBody> {
         let shape_type = CollisionShapeType::ConvexHull { mesh: mesh.clone() };
-        let shape = Self::shape_cache().get(1.0, &shape_type);
+        let shape = shape_type.get_shape(1.0);
         Self::new(1.0, shape_type, shape)
     }
 
     #[bind(name = "CreateConvexDecompositionFromMesh")]
     pub fn new_convex_decomposition_from_mesh(mesh: &mut Mesh) -> Box<RigidBody> {
         let shape_type = CollisionShapeType::ConvexDecomposition { mesh: mesh.clone() };
-        let shape = Self::shape_cache().get(1.0, &shape_type);
+        let shape = shape_type.get_shape(1.0);
         Self::new(1.0, shape_type, shape)
     }
 
@@ -377,7 +369,7 @@ impl RigidBody {
     /// thread (CreateConvexDecompositionFromMesh blocks for it otherwise).
     #[bind(name = "RequestConvexDecomposition")]
     pub fn request_convex_decomposition(mesh: &mut Mesh) {
-        Self::shape_cache().request_convex_decomposition(mesh);
+        mesh.request_convex_decomposition();
     }
 
     /// A body of the mesh's convex decomposition that never waits for it:
@@ -387,16 +379,13 @@ impl RigidBody {
     #[bind(name = "CreateConvexDecompositionDeferred")]
     pub fn new_convex_decomposition_deferred(mesh: &mut Mesh) -> Box<RigidBody> {
         let shape_type = CollisionShapeType::ConvexDecomposition { mesh: mesh.clone() };
-        let mut cache = Self::shape_cache();
-        if cache.convex_decomposition_ready(mesh) {
-            let shape = cache.get(1.0, &shape_type);
-            drop(cache);
+        if mesh.convex_decomposition_ready() {
+            let shape = mesh.get_collision_shape(MeshShapeKind::ConvexDecomposition, 1.0);
             return Self::new(1.0, shape_type, shape);
         }
-        cache.request_convex_decomposition(mesh);
+        mesh.request_convex_decomposition();
         let stand_in = CollisionShapeType::ConvexHull { mesh: mesh.clone() };
-        let shape = cache.get(1.0, &stand_in);
-        drop(cache);
+        let shape = mesh.get_collision_shape(MeshShapeKind::ConvexHull, 1.0);
         let mut body = Self::new(1.0, shape_type, shape);
         body.stand_in = Some(stand_in);
         body
@@ -413,12 +402,10 @@ impl RigidBody {
             self.stand_in = None;
             return true;
         };
-        let mut cache = Self::shape_cache();
-        if !cache.convex_decomposition_ready(mesh) {
+        if !mesh.convex_decomposition_ready() {
             return false;
         }
-        let shape = cache.get(self.shape_scale, &self.shape_type);
-        drop(cache);
+        let shape = mesh.get_collision_shape(MeshShapeKind::ConvexDecomposition, self.shape_scale);
         self.collider.as_mut().set_shape(shape);
         self.stand_in = None;
         true
@@ -427,7 +414,7 @@ impl RigidBody {
     #[bind(name = "CreateTrimeshFromMesh")]
     pub fn new_trimesh_from_mesh(mesh: &mut Mesh) -> Box<RigidBody> {
         let shape_type = CollisionShapeType::Trimesh { mesh: mesh.clone() };
-        let shape = Self::shape_cache().get(1.0, &shape_type);
+        let shape = shape_type.get_shape(1.0);
         Self::new(1.0, shape_type, shape)
     }
 
@@ -891,7 +878,7 @@ impl RigidBody {
         // wait for it here).
         self.shape_scale = scale;
         let shape_type = self.stand_in.as_ref().unwrap_or(&self.shape_type);
-        let shape = Self::shape_cache().get(scale, shape_type);
+        let shape = shape_type.get_shape(scale);
         self.collider.as_mut().set_shape(shape);
 
         // Children keep the same relative position.
