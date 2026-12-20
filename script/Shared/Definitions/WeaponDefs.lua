@@ -197,7 +197,8 @@ WeaponDefinition {
     range = range(110000), -- 110 km
     damage = 0,
     damagePerSecond = 225,
-    cooldown = 3.0,
+    beamDuration = 1.1,
+    cooldown = 4.1,
     interShotGap = 0,
     capacitorCost = 4.2,
     capacitorGroup = Enums.Weapon.CapacitorGroup.Laser,

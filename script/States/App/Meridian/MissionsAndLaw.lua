@@ -24,6 +24,8 @@ return function(MeridianClass, D)
     local PlayerWallet = D.PlayerWallet
     local PlayerCargo = D.PlayerCargo
     local Factions = D.Factions
+    local Comms = D.Comms
+    local CommsData = require("Shared.Data.CommsData")
 
 function Meridian:traceNpcLoss()
     if not (Config.game.debug and Config.game.debug.traceNpcLoss) or self.npcLossHooked then return end
@@ -139,12 +141,27 @@ function Meridian:spawnBountyTarget(offer)
     return record
 end
 
+--- A tracked bounty target engaged the player: emit a nemesis or bounty taunt.
+---@param record NpcRecord
+function Meridian:onBountyEngaged(record)
+    if not record or record._bountyTauntedEngage then return end
+    local contract = BountyBoard:contractOn(record)
+    if not contract then return end
+    BountyBoard.buildDossier(self, contract)
+    record._bountyTauntedEngage = true
+    Comms.emitBountyTaunt(self, record, contract, "engage")
+end
+
 --- A bounty target ran for a gate: say so, so the player can cut it off.
+---@param record NpcRecord
+---@param gate JumpGatePlacement|nil
 function Meridian:onBountyFleeing(record, gate)
     local contract = BountyBoard:contractOn(record)
     if not contract then return end
+    BountyBoard.buildDossier(self, contract)
+    Comms.emitBountyTaunt(self, record, contract, "flee", gate)
     self:notify(string.format("'%s' is running for the gate to %s.", contract.callsign,
-        gate.destination and gate.destination.name or "?"), { 1.0, 0.7, 0.3 })
+        gate and gate.destination and gate.destination.name or "?"), { 1.0, 0.7, 0.3 })
 end
 
 --- An escort contract's trader, launched from the station that posted it,
@@ -350,7 +367,8 @@ function Meridian:updateRevenge(dt)
                    z = here.z + dir.z * cfg.distance }
     local record = self:spawnBountyTarget({ tier = tier, callsign = callsign, spot = spot })
     if not record then return end
-    BountyBoard:track(record, tier, callsign, nemesis)
+    local tracked = BountyBoard:track(record, tier, callsign, nemesis)
+    if tracked then BountyBoard.buildDossier(self, tracked) end
     -- Straight at the player, and its escorts with it
     record.pilot:clearActions(record)
     record.pilot:pushAction(Actions.Attack(self.playerShip))
@@ -360,6 +378,10 @@ function Meridian:updateRevenge(dt)
         and string.format("Your nemesis '%s' (%s · %s) is here for you.", callsign, t.name, shipClass)
         or string.format("The pirates have sent '%s' (%s · %s) after you.", callsign, t.name, shipClass),
         { 1.0, 0.4, 0.3 })
+    if tracked then
+        record._bountyTauntedEngage = true
+        Comms.emitBountyTaunt(self, record, tracked, "engage")
+    end
     ShipVoice.play("nemesis_inbound")
 end
 
@@ -632,16 +654,153 @@ function Meridian:threatTo(record)
     return mine / math.max(1, theirs)
 end
 
---- H: hail the targeted cargo ship and demand its cargo (Config.game.piracy).
+--- Find the StationDock matching a targeted station entity, if any.
+---@param entity Entity|nil
+---@return StationDock|nil
+function Meridian:dockOf(entity)
+    if not entity or not self.npcs or not self.npcs.places then return nil end
+    for _, dock in ipairs(self.npcs.places.docks or {}) do
+        if dock.entity == entity then return dock end
+    end
+    return nil
+end
+
+--- H: hail the targeted ship or station for role- and standing-appropriate
+--- comms (no crime). Shift+H (demandCargo = true): explicit piracy cargo demand.
+---@param demandCargo boolean|nil
+function Meridian:hailTarget(demandCargo)
+    if demandCargo then
+        self:demandCargo()
+        return
+    end
+    local cfg = Config.game.piracy
+    if not self:isTravelGame() or self.docked or self.playerDead or not self.npcs then return end
+    if not self.target or not self.target:isValid() then
+        self:notify("Hail: target a ship or station first.", { 0.8, 0.8, 0.8 })
+        return
+    end
+    local here = self:shipPosition()
+    if not here then return end
+
+    -- Station hail
+    local dock = self:dockOf(self.target)
+    if dock then
+        local pos = dock.position
+        local d = pos and math.sqrt((here.x - pos.x) ^ 2 + (here.y - pos.y) ^ 2 + (here.z - pos.z) ^ 2) or math.huge
+        local maxRange = cfg.hailRange + (dock.radius or 0)
+        if d > maxRange then
+            self:notify(string.format("Too far to hail %s: close to %.0f.", dock.label, cfg.hailRange), { 0.8, 0.8, 0.8 })
+            return
+        end
+        local bucketKey = "station_neutral"
+        if dock.hideout and dock.revealed then
+            bucketKey = "station_hideout"
+        elseif Reputation:isHostile(dock.faction) then
+            bucketKey = "station_hostile"
+        elseif Reputation:isFriendly(dock.faction) then
+            bucketKey = "station_friendly"
+        end
+        local tokens = Comms.context(self, {
+            callsign = dock.label,
+            faction = dock.faction,
+            position = pos,
+        })
+        local seed = tostring(dock.key or dock.label) .. ":" .. tostring(math.floor((self.simTime or 0) / 30))
+        local tpl = Comms.pick(
+            CommsData.bucket("hail", bucketKey),
+            seed,
+            "{callsign} Control: Transponder logged in {system}."
+        )
+        Comms.emit(self, "comms", Comms.format(tpl, tokens), {
+            faction = dock.faction,
+            senderKey = "hail:dock:" .. tostring(dock.key or dock.label),
+            senderCooldown = 3.0,
+            sfx = "ui_confirm",
+            sfxGain = 0.35,
+            sfxGap = 0.5,
+        })
+        return
+    end
+
+    -- Ship hail
+    local record = self.npcs:recordOf(self.target)
+    if not record or record.dead or record.removed or (record.pilot and record.pilot.docked) then
+        self:notify("Hail: target a ship or station first.", { 0.8, 0.8, 0.8 })
+        return
+    end
+    local there = record.body:getPos()
+    local d = math.sqrt((here.x - there.x) ^ 2 + (here.y - there.y) ^ 2 + (here.z - there.z) ^ 2)
+    if d > cfg.hailRange then
+        self:notify(string.format("Too far to hail %s: close to %.0f.", record.label, cfg.hailRange), { 0.8, 0.8, 0.8 })
+        return
+    end
+
+    local contract = BountyBoard:contractOn(record)
+    local bucketKey = "generic"
+    if contract then
+        bucketKey = contract.nemesis and "bounty_nemesis" or "bounty"
+    elseif Factions.isLawful(record.faction) then
+        if Wanted:stars() >= 1 then
+            bucketKey = "security_wanted"
+        elseif Reputation:isHostile(record.faction) then
+            bucketKey = "security_hostile"
+        elseif Reputation:isFriendly(record.faction) then
+            bucketKey = "security_friendly"
+        else
+            bucketKey = "security_neutral"
+        end
+    elseif Factions.isPirate(record.faction) then
+        if Reputation:isFriendly(record.faction) then
+            bucketKey = "pirate_friendly"
+        elseif Reputation:isHostile(record.faction) then
+            bucketKey = "pirate_hostile"
+        else
+            bucketKey = "pirate_neutral"
+        end
+    elseif record.role == "mercenary" then
+        bucketKey = "mercenary"
+    elseif cfg.roles[record.role] then
+        if Reputation:isHostile(record.faction) then
+            bucketKey = "trader_hostile"
+        elseif Reputation:isFriendly(record.faction) then
+            bucketKey = "trader_friendly"
+        else
+            bucketKey = "trader_neutral"
+        end
+    end
+
+    local tokens = Comms.context(self, {
+        callsign = contract and contract.callsign or record.label,
+        faction = record.faction,
+        clanFaction = Factions.isPirate(record.faction) and record.faction or nil,
+        position = there,
+    })
+    local seed = tostring(record.entity and record.entity.id or record.label) .. ":" .. tostring(math.floor((self.simTime or 0) / 20))
+    local tpl = Comms.pick(
+        CommsData.bucket("hail", bucketKey),
+        seed,
+        "{callsign}: Copy your hail. Transiting {system}."
+    )
+    Comms.emit(self, "comms", Comms.format(tpl, tokens), {
+        faction = record.faction,
+        senderKey = "hail:ship:" .. tostring(record.entity and record.entity.id or record.label),
+        senderCooldown = 3.0,
+        sfx = "ui_confirm",
+        sfxGain = 0.35,
+        sfxGap = 0.5,
+    })
+end
+
+--- Shift+H: hail the targeted cargo ship and demand its cargo (Config.game.piracy).
 --- It gives in (dumps part of its hold: stolen goods), runs for a gate, or
 --- fights (its escorts first), by how outmatched it is. A demand of a lawful
 --- ship is a crime, whatever it answers.
-function Meridian:hailTarget()
+function Meridian:demandCargo()
     local cfg = Config.game.piracy
     if not self:isTravelGame() or self.docked or self.playerDead or not self.npcs then return end
     local record = self.target and self.target:isValid() and self.npcs:recordOf(self.target)
     if not record or record.dead or record.removed or (record.pilot and record.pilot.docked) then
-        self:notify("Hail: target a cargo ship first.", { 0.8, 0.8, 0.8 })
+        self:notify("Demand cargo: target a cargo ship first.", { 0.8, 0.8, 0.8 })
         return
     end
     if not cfg.roles[record.role] or record.convoy then

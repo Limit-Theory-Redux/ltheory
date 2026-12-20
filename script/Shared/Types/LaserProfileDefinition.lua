@@ -17,9 +17,12 @@ local LaserProfileRegistry = require("Shared.Registries.LaserProfileRegistry")
 ---@field presentation table
 
 ---@class LaserProfileDefinition: LaserProfileDefinitionConstructor
+---@field kind integer|nil Enums.Weapon.Effect, set by the constructor
 ---@overload fun(args: LaserProfileDefinitionConstructor): LaserProfileDefinition
 local LaserProfileDefinition = Class("LaserProfileDefinition")
 
+---@param args LaserProfileDefinitionConstructor
+---@return LaserProfileDefinition|nil
 function LaserProfileDefinition.new(args)
     if not args.id or args.id <= 0 then
         Log.Warn("No valid ID set for LaserProfileDefinition")

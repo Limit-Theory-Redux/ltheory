@@ -78,7 +78,7 @@ local GeneralActions = {
 
     ---@type ActionBinding
     Hail = ActionBinding({
-        label = "Hail the target: demand its cargo", group = "Flight",
+        label = "Hail the target (Shift: demand cargo)", group = "Flight",
         keyboard = { Control.Single(Button.KeyboardH) },
     }),
 

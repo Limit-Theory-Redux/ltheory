@@ -31,6 +31,7 @@ local WeaponRegistry = require("Shared.Registries.WeaponRegistry")
 ---@field range number
 ---@field damage number
 ---@field damagePerSecond number|nil
+---@field beamDuration number|nil
 ---@field cooldown number
 ---@field interShotGap number
 ---@field capacitorCost number

@@ -9,6 +9,15 @@
 ---@field id integer the item's id
 ---@field units integer
 
+---@class ItemDefinitionConstructor
+---@field id integer
+---@field name string
+---@field mass number
+---@field volume number|nil
+---@field startEquilibriumPrice number|nil
+---@field displayName string|nil
+---@field description string|nil
+
 ---@class ItemDefinition
 ---@field id integer
 ---@field group string
@@ -19,9 +28,11 @@
 ---@field startEquilibriumPrice number|nil
 ---@field description string|nil
 ---@field prize boolean|nil
----@overload fun(args: {id: integer, name: string, mass: number, volume: number|nil, startEquilibriumPrice: number|nil, displayName: string|nil, description: string|nil}): ItemDefinition
+---@overload fun(args: ItemDefinitionConstructor): ItemDefinition
 local ItemDefinition = Class("ItemDefinition")
 
+---@param args ItemDefinitionConstructor
+---@return ItemDefinition|nil
 function ItemDefinition.new(args)
     if not args.name then
         Log.Warn("No name Set for ItemDefinition")
