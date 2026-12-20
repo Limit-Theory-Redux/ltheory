@@ -14,10 +14,10 @@ the architecture, and the order of work. Nothing here is built yet.
 |---|---|
 | Players | At most 10 in a world (`Config.game.coop.maxPlayers = 10`). |
 | Who simulates | The host's game is the authority. Guests send inputs and requests and draw what the host sends back. A headless dedicated server comes later, from the same code. |
-| Live systems | Every system with at least one player in it is simulated in full, up to 10 at once. |
+| Live systems | Every system with at least one undocked player runs in full (up to 10 at once). If every player in a system is docked, it drops to a cheap 1–2 Hz economy-only mode (pausing physics and NPCs) until someone undocks. |
 | Transport | Direct UDP: the host shares an IP and port, or a VPN such as Tailscale is used. No Steam (see [Transport](#transport)). |
 | Saves | The host's save holds the world and every player's character. |
-| Splitting off | A guest can turn their latest copy of the host's world into a single-player save, with their own character as the player. This is one-way for that save. |
+| Splitting off | A guest can turn their latest copy of the host's world into a single-player save, with their own character as the player. Other players' founded factions convert into autonomous NPC polities. This is one-way for that save. |
 | Rejoining | A guest who split off can still join the host's world again. The host's stored copy of the character is used, and progress made solo stays in the solo save. |
 | Ownership | Per player: wallet, cargo, fleet, reputation, standings, career, recipes, holdings, contracts. Shared: the world (markets, polities, resources, salvage, NPCs). |
 | Time | No pause and no time acceleration in a co-op game. Menus do not stop time. Single player keeps both. |
@@ -34,15 +34,16 @@ the architecture, and the order of work. Nothing here is built yet.
 
 These assumptions set the size of the work:
 
-- **One player.**
+- **One player & global `Meridian.*` locator.**
   - `playerShip` appears 292 times in 56 files, almost always as `Meridian.playerShip` or `self.playerShip`.
+  - Over 50 module call sites also reach `Meridian.world`, `Meridian.simTime`, `Meridian.course`, and `Meridian.notify` directly as a global service locator.
   - The player's state is spread over module singletons: `PlayerWallet`, `PlayerCargo`, `PlayerFleet`, `Reputation`, `ProfessionTracks`, `PlayerBlueprints`, `PlayerFactories`, `PlayerStations`, `PlayerForces`, `PlayerFaction`, Infamy, Renown, Academy, `ShipInsurance`, `SystemSurveyLog`, and others.
 - **One live system.**
   - `currentSystemId` appears in 53 files.
   - Managers such as ResourceZones, SalvageSites, UnstableAnomalies, AsteroidFields, BountyBoard and ContractBoard hold the live system's state as module tables, and drop it with `clear()` or `enterSystem()` on a jump.
   - `GalaxyEconomy:dropSystem` and `seedGalaxy` hand exactly one system back and forth between the background economy and the live simulation.
   - `Polities:tick` skips one system, the one being played (`self.currentId`).
-- **One ECS registry.** `Registry.Instance` is a single global, and systems iterate every entity of a component type. Two systems' entities in one registry would be updated, targeted and drawn together.
+- **One ECS registry.** `Registry.Instance` is a single global, and `Entity:add()`, `Entity:get()`, `Entity:remove()`, `Entity:isValid()`, and `Entity.Create()` in `script/Core/ECS/Registry.lua` all hardcode `Registry.Instance`. Two systems' entities in one registry would be updated, targeted and drawn together; `Entity` needs an explicit `self._registry` back-pointer so instances route to their owning context.
 - **One physics world.** `Meridian.world = Physics.Create()`. Separate worlds are possible: the PlanetScene test creates its own.
 - **Every system sits at the origin.** Two live systems would overlap if they shared a physics world or registry. Each needs its own.
 - **The frame step varies.** `Meridian:onStateSim` advances `simTime` and steps Rapier by the frame's `dt`. Networking needs a fixed tick.
@@ -55,7 +56,7 @@ These assumptions set the size of the work:
 ### Roles
 
 - **Host:** runs the authoritative world. It plays as a local player as well, with no network in between for itself.
-- **Guest:** builds the static galaxy locally from the seed, keeps a replicated copy of its own system only, predicts its own ship, and sends inputs and requests.
+- **Guest:** builds the static galaxy locally from the seed, keeps a replicated copy of its own system only, uses lightweight prediction for manual flight (and host-authoritative interpolation for autopilot/warp), and sends inputs and requests.
 - **Dedicated server (later):** the host's code with no local player, started from the existing headless mode.
 
 The host and guests run the same game. Which code paths are active depends on the role.
@@ -78,14 +79,15 @@ Steam, but has no relays or NAT traversal.
   - `rpc`: reliable, ordered. Requests and replies: dock, buy, sell, fit, accept contract, mail.
   - `bulk`: reliable, chunked. World snapshots for joining and for guests' backup copies.
 - **Handshake:**
-  1. The guest sends the game version and a content hash (scripts plus `res/data`). A mismatch is refused, with the reason shown.
-  2. The guest sends its player ID: a random 128-bit key made on first launch and kept in the user's settings folder.
-  3. The host checks the password and the 10-player limit, then sends the world header: seed, settings, `simTime` and the player list.
+  1. The guest sends the game version and a line-ending-normalized (`\r\n` → `\n`) content hash (scripts plus `res/data`). A mismatch is refused, with the reason shown (with a dev override flag for local testing).
+  2. The guest sends its private `secretAuthToken`: a random 128-bit key made on first launch and kept in the user's settings folder. The host maps `secretAuthToken -> publicPlayerId` and never shares `secretAuthToken` in player lists or guest backup saves, preventing impersonation.
+  3. The host checks the password and the 10-player limit, then sends the world header: seed, settings, `simTime` and the public player list.
 
 ### Fixed tick
 
-- **Simulation:** the host steps the simulation at a fixed 30 Hz (`Config.game.coop.tickRate`), with an accumulator, instead of using the frame's `dt`. Rendering interpolates between ticks.
-- **Single player:** uses the same fixed step. This prevents two code paths, and is done first, before any networking.
+- **Simulation:** the host steps the simulation at a fixed 30 Hz (`Config.game.coop.tickRate`), with an accumulator, instead of using the frame's `dt`.
+- **Render interpolation:** `RigidBody` transforms and the chase camera store `prevPos`/`prevRot` and interpolate by `alpha = accumulator / FIXED_DT` each render frame so 30 Hz simulation feels smooth on 120–144 Hz monitors.
+- **Single player:** uses the same fixed step and interpolation. This prevents two code paths, and is done first, before any networking.
 - **Snapshots:** sent to guests at 20 Hz (`snapshotRate`). Nearby entities are in every snapshot; far ones less often.
 
 ### Several live systems: `SystemContext`
@@ -94,7 +96,7 @@ This is the largest refactor, and it comes before any networking. A
 `SystemContext` holds everything that today exists once for "the" system:
 
 - The system's ID and its seed.
-- Its own `Registry` instance (the class already supports instances; only `Registry.Instance` is global) and its own `Physics` world.
+- Its own `Registry` instance (with `Entity._registry` back-pointers so `entity:get()`/`add()`/`remove()` route to the entity's owning context instead of global `Registry.Instance`) and its own `Physics` world.
 - Its `NpcSystem`, including its `MiningField`.
 - The per-system state of every manager that currently keeps it in module tables:
   - ResourceZones' zones;
@@ -130,20 +132,20 @@ contexts share no entities, so later they can step in parallel on the Rust
 side (physics, steering and sensors already live there).
 
 **Performance:**
-- Ten full systems is the worst case. A milestone in phase 5 measures it.
+- Ten full systems is the worst case, and all Lua AI/economy/GC shares a single LuaJIT VM. A milestone in phase 5 measures both average tick time and **p99 tick / Lua GC pause** against the 33.3 ms (30 Hz) budget.
 - The levers are already known: NPC steering, sensors, asteroid grids and light transforms are in Rust, and per-system timers exist.
-- A system where every player is docked still runs in full, as decided.
+- **Cheap docked mode:** when every player in a live system is docked, the context drops to a 1–2 Hz economy-only tick (pausing physics and NPCs) until someone undocks.
 
 ### Players
 
 A `Player` record replaces the singletons. It holds:
-- identity: ID, pilot name and the faction the player belongs to;
+- identity: `publicPlayerId` (mapped host-side from private `secretAuthToken`), pilot name and the faction the player belongs to;
 - the active ship entity and the context it is in;
 - the docked station;
 - wallet, cargo, fleet, reputation and its calm timers, professions, recipes, factories, stations, forces, faction, infamy and renown, academy, insurance, survey log, personal contracts and bounties, home station, and last dock.
 
 **How the code changes:**
-- `Meridian.playerShip` and the singletons are replaced by lookups by player.
+- `Meridian.playerShip`, global `Meridian.*` lookups, and the singletons are replaced by lookups by player/context.
 - **Host:**
   - Gameplay code runs for one player, `game:player(id)`. A function that used `self.playerShip` takes a player.
   - Events that need a player, such as a kill or a contract step, name the player who caused them.
@@ -161,7 +163,7 @@ A `Player` record replaces the singletons. It holds:
 - the entity's kind, network ID, generation parameters (hull, seed and fit for a ship; archetype and seed for a salvage hulk), faction and owner.
 
 **Sent in snapshots:**
-- position, rotation and velocity, quantized;
+- position, rotation and velocity using `f64`-safe encoding (full `f64` or celestial-anchored coordinates on spawn/keyframes, with compact delta offsets per tick so precision holds at multi-million-km distances and high warp multipliers);
 - health, shield and capacitor for entities a guest has targeted or that are near it;
 - state flags such as docked, warping, cloaked or firing.
 
@@ -179,11 +181,11 @@ A `Player` record replaces the singletons. It holds:
 
 **Who receives what:**
 - A guest receives only its own system.
-- Within it, snapshot frequency falls off with distance, and anything outside sensor range is left out entirely. Hidden signals stay hidden, so the scanning game holds.
+- Within it, snapshot frequency falls off with distance, and anything outside sensor range is left out entirely. Hidden signals stay hidden during live play, so the scanning game holds.
 
-**The guest's own ship:**
-- **Prediction:** the guest runs Rapier locally for its own ship from its inputs.
-- **Correction:** the host's snapshot carries the last input sequence it applied. The guest rewinds to it and replays any inputs since, smoothing small differences.
+**The guest's own ship (hybrid prediction):**
+- **Manual flight:** lightweight kinematic prediction from the guest's inputs with smooth error blending toward host snapshots (no full Rapier world rewind/replay).
+- **Autopilot / Orbit / Warp:** guest sends high-level orders (`orbit`, `warpTo`, `dock`); the host runs Autopilot/TravelDrive authoritatively and the guest smoothly interpolates its ship along the host's snapshots.
 - **NPCs and other players:** drawn about 100 ms behind, interpolated.
 
 **Combat:**
@@ -193,30 +195,28 @@ A `Player` record replaces the singletons. It holds:
 **Docked screens and other UI:**
 - These become requests and replies over `rpc`: market, fitting, contracts, industry, the faction screens, mail and trade.
 - While a guest is docked, the host pushes that station's market and board state to them, and updates it when it changes.
-- Every request is checked on the host, the same checks the UI does today, which also stops a modified client from cheating.
+- Every request is checked on the host (including graceful rejection/partial fills if another player buys the same market lot first), which also stops a modified client from cheating.
 
-**Bandwidth estimate:** 200 entities in a system, quantized to about 16
-bytes, at 20 Hz with delta compression and falloff by distance comes to
-roughly 20–40 KB/s per guest, or under 400 KB/s of upload for a host with
-nine guests. Phase 8 measures it.
+**Bandwidth estimate:** 200 entities in a system, at ~32–48 bytes on delta/keyframes, at 20 Hz with delta compression and falloff by distance comes to roughly 40–80 KB/s per guest, or under 750 KB/s of upload for a host with nine guests. Phase 8 measures it.
 
 ### Saves
 
 **The host's save:**
 - `world`: every section that isn't per player, as today.
-- `players[playerId]`: each character's sections, which move out of the top level.
+- `players[publicPlayerId]`: each character's sections, which move out of the top level (with `secretAuthToken` kept host-only in a separate auth map).
 - The schema version goes up once, for the new layout.
 - Offline players' holdings keep running, because the world keeps running: factories and outposts already work this way when the player is elsewhere.
 - An offline player's ships stay docked where they were.
 
-**Backup copies for guests:**
-- At each host autosave (dock, jump, death, quitting) and at least every 10 minutes, the host sends each guest a compressed copy of the whole save over `bulk`.
+**Backup copies for guests (trusted-friends model):**
+- Sent on a **staggered 10-minute timer** and on **clean host quit** (not on every dock/jump, avoiding upload spikes).
+- Contains a compressed copy of the world and players for clean split-offs, with all `secretAuthToken` entries stripped.
 - The guest keeps the latest copy for that world, under the world's ID.
 
 **Splitting off:**
 - Available any time from the guest's menu, and offered automatically when the host quits or the connection is lost.
 - It makes a new single-player save from the latest copy: the world, plus the guest's character as the player.
-- Other players' characters are removed. Their outposts and factories become abandoned stations: salvage sites, or ownerless structures.
+- **Other players' factions:** converted into **autonomous NPC polities** (keeping their claimed systems, patrols, and outposts alive as rivals or allies). Unaligned players' standalone outposts and factories become abandoned salvageable structures.
 - **One-way:** that save never syncs back to the host.
 
 **Rejoining after a split:**
@@ -232,10 +232,11 @@ nine guests. Phase 8 measures it.
   1. The guest receives the world header and builds the static galaxy.
   2. It receives its character and its current system's state.
   3. It arrives docked at its last dock.
-- **A guest disconnects:**
+- **A guest disconnects (combat-aware linger):**
   - **Docked:** the character is simply stored.
-  - **In space:** the ship stays for 30 s (`Config.game.coop.lingerSeconds`), so leaving does not escape a fight. Then it is removed and the character is stored as docked at the last dock.
-  - **Ship destroyed during those 30 s:** it counts as a normal death.
+  - **Mid-jump:** the jump completes and the character is stored docked at the destination station.
+  - **In space, in combat** (damaged or fired within the last 30 s): drops out of warp immediately and coasts for 30 s (`Config.game.coop.lingerSeconds`), so leaving does not escape a fight; if destroyed, it counts as a normal death, otherwise stored docked at last dock.
+  - **In space, out of combat:** safely removed immediately and stored docked at the last dock.
 - **The host quits:** guests see "The host ended the session" and are offered the split-off from their latest copy.
 
 ## Gameplay in co-op
@@ -292,20 +293,21 @@ Text chat goes over `events`, in two channels: all players and the group.
 Each phase ends with something that can be played. Phases 0 and 1 need no
 networking, so single player benefits and stays playable throughout.
 
-0. **Fixed tick.**
-   - Step the simulation at 30 Hz with an accumulator; render with interpolation.
-   - Done when single player looks and plays the same.
+0. **Fixed tick & render interpolation.**
+   - Step the simulation at 30 Hz with an accumulator; add `prevPos`/`prevRot` interpolation on `RigidBody` transforms and the chase camera.
+   - Done when single player looks and plays identically at 60–144 Hz.
 1. **Players and system contexts.**
-   - Make the `Player` record and move the singletons into it.
-   - Make `SystemContext` with its own `Registry` and `Physics`, and move the managers' per-system state into it.
+   - Add `Entity._registry` back-pointers so `Entity` methods route to their owning `Registry` instance.
+   - Make the `Player` record and move the singletons (plus `Meridian.*` global lookups) into it.
+   - Make `SystemContext` with its own `Registry` and `Physics`, and move the managers' per-system state into it (including cheap 1–2 Hz docked-only mode).
    - Turn the single-system steps (GalaxyEconomy drop and seed, `Polities` current ID) into steps over a set of live systems.
    - Done when a debug option keeps two systems live in single player, with the second one's NPCs and economy running while the player is in the first. Lint, type checks and the economy sim still pass.
 2. **Transport and sessions.**
    - Integrate `renet` and expose it through the FFI.
-   - Build the host, join and lobby screens, the handshake (version, content hash, password, limit), chat, and a test transport that runs in one process over loopback.
+   - Build the host, join and lobby screens, the handshake (version, line-ending-normalized content hash, `secretAuthToken -> publicPlayerId`, password, limit), chat, and a test transport that runs in one process over loopback.
    - Done when two copies of the game connect and chat.
 3. **Flying together.**
-   - Replicate ships in one system: spawn and despawn, snapshots, interpolation, and prediction for the guest's own ship.
+   - Replicate ships in one system: spawn and despawn, `f64`-safe delta snapshots, interpolation, lightweight manual-flight prediction, and host-authoritative autopilot/warp.
    - Done when two players fly in the same system and see each other and the NPCs move smoothly, at 150 ms of simulated latency and 2% packet loss.
 4. **Fighting and working together.**
    - Weapon events, hits, deaths and respawn.
@@ -313,14 +315,14 @@ networking, so single player benefits and stays playable throughout.
    - Damage between players and its host setting.
 5. **Stations and different systems.**
    - Docking, plus requests and replies for the market, fitting, industry, contracts and faction screens.
-   - Jumps, gates, warp and wormholes with each player in their own system. Contexts go live and idle as players come and go.
-   - Done when the performance milestone passes: 10 players in 10 systems hold 30 Hz on the target host machine.
+   - Jumps, gates, warp and wormholes with each player in their own system. Contexts go live, drop to cheap docked mode, and go idle as players come and go.
+   - Done when the performance milestone passes: 10 players in 10 systems hold 30 Hz (including p99 tick & Lua GC pause budget) on the target host machine.
 6. **Per-player play.**
    - Factions with membership, groups, shared contracts and bounties, mail, and the trade window.
 7. **Saves.**
-   - The host's save with player sections; guests' backup copies.
-   - Split-off and rejoining after a split.
-   - Disconnect and linger rules; the host quitting.
+   - The host's save with player sections (keeping `secretAuthToken` host-only); staggered guest backup copies.
+   - Split-off (converting other players' factions into autonomous NPC polities) and rejoining after a split.
+   - Combat-aware disconnect/linger rules; the host quitting.
 8. **Hardening.**
    - A bandwidth and performance pass at 10 players.
    - Bot guests: headless clients that fly, fight, mine, dock and trade.
@@ -339,19 +341,20 @@ networking, so single player benefits and stays playable throughout.
 
 ## Risks
 
-- **Size of the player and system refactor.** About 350 places assume one player or one system. This is most of the work in phases 0 and 1, and it changes code everyone is working in. Do it module by module, with the game playable after each step.
-- **Host performance.** Ten full systems at once could exceed what a single host machine can do. The fallback, if the performance milestone fails, is a cheaper live mode for systems where every player is docked. That would be a change to the decision that every system with a player runs in full, so it would come back for a decision rather than be done quietly.
-- **Host upload.** Nine guests' snapshots plus backup copies could strain a home connection. Backup copies are sent spread over time and compressed.
+- **Size of the player and system refactor.** About 350+ places assume one player, one system, or global `Registry.Instance` / `Meridian.*`. This is most of the work in phases 0 and 1, and it changes code everyone is working in. Do it module by module, with the game playable after each step.
+- **Host performance & LuaJIT GC.** Ten full undocked systems at once share one LuaJIT VM and could cause GC mark/sweep spikes beyond 33.3 ms. Cheap docked mode mitigates idle systems; Phase 5 tracks p99 tick and GC pauses explicitly.
+- **Host upload.** Nine guests' snapshots (~40–80 KB/s each) plus staggered backup copies could strain slower home uplinks. Backup copies are compressed and staggered on a 10-minute cadence rather than burst-sent on every dock/jump.
 - **NAT.** Direct UDP with no relay means some hosts cannot open a port. UPnP, clear error text and the VPN advice are the mitigations; a relay server is possible later.
 - **Time acceleration removed.** Some waits may feel long in co-op. Phase 4 lists them for tuning.
 
 ## Smaller defaults chosen in this plan (review)
 
 - Default port 27900; UPnP tried automatically.
-- Snapshots at 20 Hz on a 30 Hz tick; guests draw other ships 100 ms behind.
-- A guest who disconnects in space leaves their ship for 30 s.
-- Backup copies at each host autosave and at least every 10 minutes.
-- On split-off, other players' outposts and factories become abandoned (salvageable).
+- Snapshots at 20 Hz on a 30 Hz tick (`f64`-safe delta encoding); guests draw other ships 100 ms behind.
+- Docked-only systems drop to cheap 1–2 Hz economy-only mode until someone undocks.
+- Combat-aware disconnect: 30 s linger (dropping out of warp) only if in combat within the last 30 s; otherwise safely docked (mid-jump completes to destination).
+- Backup copies (with auth tokens stripped) sent on a staggered 10-minute timer and on clean host quit.
+- On split-off, other players' founded factions become autonomous NPC polities; unaligned standalone structures become abandoned salvage.
 - Only a faction's founder can claim systems, set doctrine and take research.
 - A shared contract's reward is split among the group members at completion.
 - Mail arrives at the recipient's home station after a short delay.
