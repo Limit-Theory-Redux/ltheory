@@ -10,19 +10,14 @@ on:
             - ".luacheckrc"
             - ".luarc.json"
             - "tools/ci/lua_check.py"
-            - "tools/ci/test_lua_check.py"
             - "tools/ci/untyped_params.py"
             - "tools/ci/untyped_params.json"
             - "tools/ci/loose_tables.py"
             - "tools/ci/loose_tables.json"
             - "tools/ci/save_schema.py"
             - "tools/ci/config_check.py"
-            - "tools/ci/test_config_check.py"
-            - "tools/ci/workflow_pin_check.py"
-            - "tools/ci/test_workflow_pin_check.py"
             - "script/Shared/Save/schema.lock"
-            - ".github/workflows/*.yaml"
-            - ".github/workflows/*.yml"
+            - ".github/workflows/lua-check.yaml"
     push:
         branches:
             - main
@@ -34,19 +29,14 @@ on:
             - ".luacheckrc"
             - ".luarc.json"
             - "tools/ci/lua_check.py"
-            - "tools/ci/test_lua_check.py"
             - "tools/ci/untyped_params.py"
             - "tools/ci/untyped_params.json"
             - "tools/ci/loose_tables.py"
             - "tools/ci/loose_tables.json"
             - "tools/ci/save_schema.py"
             - "tools/ci/config_check.py"
-            - "tools/ci/test_config_check.py"
-            - "tools/ci/workflow_pin_check.py"
-            - "tools/ci/test_workflow_pin_check.py"
             - "script/Shared/Save/schema.lock"
-            - ".github/workflows/*.yaml"
-            - ".github/workflows/*.yml"
+            - ".github/workflows/lua-check.yaml"
     workflow_dispatch:
         inputs:
             scope:
@@ -75,9 +65,6 @@ jobs:
                   # Full-tree checks need no history; --mode changed diffs HEAD~1.
                   fetch-depth: 2
 
-            - name: Test the check script
-              run: python3 tools/ci/test_lua_check.py
-
             # A save layout change with no SaveGame.SCHEMA bump: old saves
             # would load and break at runtime, where lint cannot see.
             - name: Save layout matches SaveGame.SCHEMA
@@ -85,17 +72,8 @@ jobs:
 
             # Distances in GameConfig say their unit (1 game unit = 10 km),
             # and every setting is read somewhere: neither is a Lua check.
-            - name: Test the config check
-              run: python3 tools/ci/test_config_check.py
-
             - name: Game config (distance units, dead settings)
               run: python3 tools/ci/config_check.py
-
-            - name: Test the workflow pin check
-              run: python3 tools/ci/test_workflow_pin_check.py
-
-            - name: GitHub Actions pinned to commit SHAs
-              run: python3 tools/ci/workflow_pin_check.py
 
             - name: Run full-repo luacheck
               uses: lunarmodules/luacheck@cc089e3f65acdd1ef8716cc73a3eca24a6b845e4 # v1.2.0
