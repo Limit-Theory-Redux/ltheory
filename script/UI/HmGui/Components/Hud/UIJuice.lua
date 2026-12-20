@@ -199,17 +199,19 @@ end
 ---@param maxW number
 ---@return string[]
 local function wrapLines(font, text, maxW)
-    local lines, line = {}, ""
+    ---@type string[]
+    local lines = {}
+    local cur = { line = "" }
     for word in text:gmatch("%S+") do
-        local try = line == "" and word or (line .. " " .. word)
-        if line ~= "" and font:getSize(try).z > maxW then
-            lines[#lines + 1] = line
-            line = word
+        local try = cur.line == "" and word or (cur.line .. " " .. word)
+        if cur.line ~= "" and font:getSize(try).z > maxW then
+            lines[#lines + 1] = cur.line
+            cur.line = word
         else
-            line = try
+            cur.line = try
         end
     end
-    if line ~= "" then lines[#lines + 1] = line end
+    if cur.line ~= "" then lines[#lines + 1] = cur.line end
     return lines
 end
 
@@ -288,9 +290,9 @@ end
 function UIJuice.renderGains(dt, s, winW, winH)
     local cardH, gap, right = math.floor(58 * s + 0.5), math.floor(8 * s + 0.5), math.floor(28 * s + 0.5)
     local bottom = math.floor(winH * 0.78)
-    local noteFont = Cache.Font("RobotoMedium", math.max(9, math.floor(10 * s + 0.5)))
-    local figureFont = Cache.Font("RobotoMedium", math.max(14, math.floor(21 * s + 0.5)))
-    local labelFont = Cache.Font("Roboto", math.max(11, math.floor(13 * s + 0.5)))
+    local noteFont = require("Render.Cache").Font("RobotoMedium", math.max(9, math.floor(10 * s + 0.5))) --[[@as Font]]
+    local figureFont = require("Render.Cache").Font("RobotoMedium", math.max(14, math.floor(21 * s + 0.5))) --[[@as Font]]
+    local labelFont = require("Render.Cache").Font("Roboto", math.max(11, math.floor(13 * s + 0.5))) --[[@as Font]]
     local stripe = math.max(2, math.floor(3 * s + 0.5))
     local pad = math.floor(16 * s + 0.5)
 
@@ -316,6 +318,7 @@ function UIJuice.renderGains(dt, s, winW, winH)
         local leave = g.life < 0 and math.min(1, -g.life / GAIN_FADE) or 0
         local alpha = math.min(1, g.t / 0.16) * (1 - leave)
         if alpha > 0.01 then
+            ---@type string
             local figure
             if g.amount then
                 local shown = g.from + (g.amount - g.from) * easeOutCubic(g.countT / COUNT_TIME)
@@ -323,13 +326,21 @@ function UIJuice.renderGains(dt, s, winW, winH)
             else
                 figure = g.title or g.label
             end
-            local label = (g.amount or g.title) and g.label or ""
+            local rawLabel = (g.amount or g.title) and g.label or ""
             -- One width for every card, so they line up as a column
             local w = math.floor(CARD_W * s + 0.5)
             local room = w - stripe - 2 * pad - figureFont:getSize(figure).z - 10 * s
-            if label ~= "" and labelFont:getSize(label).z > room then
-                while #label > 1 and labelFont:getSize(label .. "…").z > room do label = label:sub(1, -2) end
-                label = label .. "…"
+            local label = rawLabel
+            if rawLabel ~= "" and labelFont:getSize(rawLabel).z > room then
+                local best = { cut = rawLabel:sub(1, 1) }
+                for n = #rawLabel - 1, 1, -1 do
+                    local candidate = rawLabel:sub(1, n)
+                    if labelFont:getSize(candidate .. "…").z <= room then
+                        best.cut = candidate
+                        break
+                    end
+                end
+                label = best.cut .. "…"
             end
             local x = math.floor(winW - right - w + (1 - enter) * 48 * s + leave * 24 * s + 0.5)
             local y = math.floor(g.y + 0.5)
@@ -436,8 +447,8 @@ function UIJuice.renderOverlay()
             local alpha = math.max(0, math.min(1, fadeIn * fadeOut))
             local c = b.color
 
-            local kickFont = Cache.Font("RobotoMedium", math.max(10, math.floor(11 * s + 0.5)))
-            local detFont = Cache.Font("Roboto", math.max(12, math.floor(13 * s + 0.5)))
+            local kickFont = require("Render.Cache").Font("RobotoMedium", math.max(10, math.floor(11 * s + 0.5))) --[[@as Font]]
+            local detFont = require("Render.Cache").Font("Roboto", math.max(12, math.floor(13 * s + 0.5))) --[[@as Font]]
             local maxTextW = 560 * s
             local kickText = (b.count or 1) > 1 and string.format("%s  ×%d", b.kicker, b.count) or b.kicker
             local kw = kickFont:getSize(kickText).z

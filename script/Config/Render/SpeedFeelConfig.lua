@@ -59,6 +59,11 @@ Config.render.speedFeel = {
             minGap       = 0.08,
             cap          = 0.55,
         },
+        shieldBreak = {
+            trauma = 0.36,
+            minGap = 0.40,
+            cap    = 0.72,
+        },
         hullHit = {
             baseTrauma   = 0.18,
             damageTrauma = 0.24,

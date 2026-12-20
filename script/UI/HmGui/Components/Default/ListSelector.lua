@@ -110,7 +110,9 @@ function ListSelector.new(_, args)
         if self.state.margin then Gui:setMargin(self.state.margin()[1], self.state.margin()[2]) end
 
         -- render elements
-        for i, _ in ipairs(self.state.selections()) do
+        ---@type string[]
+        local selections = self.state.selections()
+        for i, _ in ipairs(selections) do
             self.state.renderItem(self, i)
 
             if self.state.layoutType() == GuiLayoutType.Horizontal then

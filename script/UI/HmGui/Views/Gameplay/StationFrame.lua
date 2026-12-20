@@ -17,6 +17,7 @@
 -- 1080 and scaled to the window (`StationFrame.scale`). Drawn straight with
 -- Gui, so borders and colours are exact.
 
+local Cache = require("Render.Cache")
 local RichText = require("UI.HmGui.Components.Hud.RichText")
 local PlayerWallet = require("Modules.Economy.Managers.PlayerWallet")
 local PlayerCargo = require("Modules.Economy.Managers.PlayerCargo")
@@ -150,7 +151,7 @@ local ItemTiers = require("Shared.Definitions.ItemTiers")
 local ItemTooltip = require("UI.HmGui.Components.Hud.ItemTooltip")
 
 --- An item's colour by its tier (color-blind-safe 5-tier palette)
----@param item ItemDefinition|integer|nil ItemDefinition or item id
+---@param item ItemRef|nil ItemDefinition, FittingDefinition, or item id
 ---@return Color
 function StationFrame.itemColor(item)
     return ItemTiers.colorOf(item)
@@ -160,6 +161,7 @@ end
 ---@param name string
 ---@return string
 function StationFrame.itemCode(name)
+    ---@type string[]
     local words = {}
     for w in tostring(name):gmatch("[%a%d]+") do words[#words + 1] = w end
     if #words >= 2 then return (words[1]:sub(1, 1) .. words[2]:sub(1, 1)):upper() end
@@ -176,7 +178,7 @@ end
 ---@param color Color|nil
 -- (names in it -- systems, stations, factions, items -- are links: RichText)
 local function txt(value, name, size, color)
-    RichText.text(value, Cache.Font(name, math.max(8, px(size))), color or C.TEXT)
+    RichText.text(value, Cache.Font(name, math.max(8, px(size))) --[[@as Font]], color or C.TEXT)
 end
 StationFrame.txt = txt
 
@@ -316,12 +318,27 @@ end
 local nav = { cursor = {}, delta = 0, page = 0, enter = false, tab = 0, cycle = 0, shown = false,
     mouseMoved = false, repeatAt = 0 }
 -- Scrolling lists: each list's first row shown
+---@type table<string, integer>
 local scrolls = {}
 -- The lists begun and not yet ended (innermost last), for `endList` (and
 -- for `row`, which counts its rows)
+---@class StationOpenList
+---@field id string
+---@field total integer
+---@field visible integer
+---@field first integer
+---@field maxFirst integer
+---@field height number
+---@field keyed boolean
+---@field cursor integer
+---@field row integer
+---@type StationOpenList[]
 local openLists = {}
 -- The lists drawn this frame and last, in order
-local listsNow, listsLast = {}, {}
+---@type string[]
+local listsNow = {}
+---@type string[]
+local listsLast = {}
 
 --- Read the keys, once a frame, before the tab draws.
 local function readNav()
@@ -481,6 +498,7 @@ function StationFrame.button(label, opts)
     local hover = enabled and Gui:isMouseOver(FocusType.Mouse) and not ScrollBar.anyHovered()
     -- Pressed: it lights up, and pulses brighter as it is clicked
     local glow = enabled and Motion.press("sf.button|" .. label, hover and not opts.hold) or 0
+    ---@type Color
     local color
     if opts.kind == "primary" then
         Gui:setBackgroundColor(enabled
@@ -534,6 +552,7 @@ function StationFrame.button(label, opts)
         Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
         Gui:endContainer()
     end
+    ---@type boolean
     local wasClicked
     if opts.hold then
         wasClicked = fired
@@ -664,7 +683,7 @@ function StationFrame.itemTexture(item)
     local tex = itemTextures[item.id]
     if tex == nil then
         local name = "item/" .. item.id
-        tex = Resource.Exists(ResourceType.Tex2D, name) and Cache.Texture(name, true) or false
+        tex = Resource.Exists(ResourceType.Tex2D, name) and (Cache.Texture(name, true) --[[@as Tex2D]]) or false
         itemTextures[item.id] = tex
     end
     return tex or nil
@@ -935,16 +954,32 @@ end
 ---@return T[]
 function StationFrame.sortRows(rows, sort, by, tie)
     local get = by[sort.key]
-    if not get then return rows end
-    table.sort(rows, function(a, b)
-        local va, vb = get(a), get(b)
+    local n = #rows
+    if not get or n < 2 then return rows end
+    ---@type integer[]
+    local order = {}
+    ---@type (number|string)[]
+    local keys = {}
+    ---@type string[]
+    local ties = {}
+    local copy = { rows[1] }
+    for i = 1, n do
+        local r = rows[i]
+        order[i] = i
+        copy[i] = r
+        keys[i] = get(r)
+        if tie then ties[i] = tie(r) end
+    end
+    table.sort(order, function(a, b)
+        local va, vb = keys[a], keys[b]
         if va == vb then
-            if tie then return tie(a) < tie(b) end
+            if tie then return ties[a] < ties[b] end
             return false
         end
         if sort.asc then return va < vb end
         return va > vb
     end)
+    for i = 1, n do rows[i] = copy[order[i]] end
     return rows
 end
 
@@ -974,7 +1009,7 @@ end
 function StationFrame.search(id, width, hint)
     return TextEntry.search(id, {
         width = px(width or 200), height = px(28), hint = hint,
-        font = Cache.Font(F.BODY, px(12)), size = px(13), pad = px(6),
+        font = Cache.Font(F.BODY, px(12)) --[[@as Font]], size = px(13), pad = px(6),
         colors = {
             box = C.TILE, edge = C.RULE, edgeOn = C.VALUE, hint = C.DIM, text = C.TEXT,
             select = C.SELECT, cross = C.SUB, crossOn = C.TEXT,
@@ -1133,38 +1168,42 @@ local BAR_W, BAR_HIT = 4, 16 -- the scroll bar's width, and how wide a strip tak
 --- Begin a list `visible` rows high (of `rowHeight`); returns the first and
 --- last index to draw. End it with `endList`. With more rows than fit, a
 --- scroll bar shows on its right edge.
+---@param id string
+---@param total integer
+---@param visible integer
+---@param rowHeight number
+---@return integer first, integer last
 function StationFrame.list(id, total, visible, rowHeight)
     Gui:beginStackContainer()
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Top)
     local height = px(visible * rowHeight)
     Gui:setFixedHeight(height)
     local over = Gui:isMouseOver(FocusType.Scroll)
-    local first = scrolls[id] or 1
+    local state = { first = scrolls[id] or 1 }
     local maxFirst = math.max(1, total - visible + 1)
     if over then
         local wheel = Input:mouse():value(MouseControl.ScrollY)
-        if math.abs(wheel) > 0.01 then first = first - (wheel > 0 and 1 or -1) * math.max(1, math.floor(math.abs(wheel))) end
+        if math.abs(wheel) > 0.01 then state.first = state.first - (wheel > 0 and 1 or -1) * math.max(1, math.floor(math.abs(wheel))) end
     end
     -- The keys: the first list drawn has them unless another does, and the
     -- mouse moving over one gives them to it
     listsNow[#listsNow + 1] = id
     if not nav.list or (over and nav.mouseMoved) then nav.list = id end
     local keyed = nav.list == id
-    local cursor = nav.cursor[id] or first
+    local cursorState = { cursor = nav.cursor[id] or state.first }
     if keyed and total > 0 then
-        local before = cursor
-        cursor = cursor + nav.delta + nav.page * visible
-        cursor = math.max(1, math.min(total, cursor))
-        if cursor ~= before then Sfx.play("ui_hover", 0.5, 0.03) end
+        local before = cursorState.cursor
+        cursorState.cursor = math.max(1, math.min(total, cursorState.cursor + nav.delta + nav.page * visible))
+        if cursorState.cursor ~= before then Sfx.play("ui_hover", 0.5, 0.03) end
         -- keep it in view
         if nav.shown and (nav.delta ~= 0 or nav.page ~= 0) then
-            if cursor < first then first = cursor end
-            if cursor > first + visible - 1 then first = cursor - visible + 1 end
+            if cursorState.cursor < state.first then state.first = cursorState.cursor end
+            if cursorState.cursor > state.first + visible - 1 then state.first = cursorState.cursor - visible + 1 end
         end
     end
-    cursor = math.max(1, math.min(math.max(1, total), cursor))
+    local cursor = math.max(1, math.min(math.max(1, total), cursorState.cursor))
     nav.cursor[id] = cursor
-    first = math.max(1, math.min(first, maxFirst))
+    local first = math.max(1, math.min(state.first, maxFirst))
     if maxFirst > 1 then
         local pos, size = Gui:containerPos(), Gui:containerSize()
         local hit = px(BAR_HIT) * Gui:containerScale()
@@ -1216,7 +1255,9 @@ end
 
 --- Lines of text wrapped to fit a width in pixels at a font, measured, and
 --- remembered (the same text at the same width wraps the same every frame)
-local wrapped, wrappedCount = {}, 0
+---@type table<string, string[]>
+local wrapped = {}
+local wrappedCount = 0
 ---@param value string
 ---@param font string
 ---@param sizePx integer
@@ -1226,9 +1267,12 @@ local function wrapLines(value, font, sizePx, widthPx)
     local key = font .. "|" .. sizePx .. "|" .. widthPx .. "|" .. value
     local hit = wrapped[key]
     if hit then return hit end
-    local f = Cache.Font(font, sizePx)
-    local lines, line = {}, ""
+    local f = Cache.Font(font, sizePx) --[[@as Font]]
+    ---@type string[]
+    local lines = {}
+    local line = ""
     for word in value:gmatch("%S+") do
+        ---@type string
         local try = #line > 0 and (line .. " " .. word) or word
         if #line > 0 and f:getSize(try).z > widthPx then
             lines[#lines + 1] = line
@@ -1257,7 +1301,7 @@ function StationFrame.para(width, value, size, color, font)
     Gui:beginVerticalContainer()
     Gui:setSpacing(px(3))
     for _, l in ipairs(wrapLines(tostring(value), font, sizePx, px(width))) do
-        Gui:text(l, Cache.Font(font, sizePx), color or C.SUB)
+        Gui:text(l, Cache.Font(font, sizePx) --[[@as Font]], color or C.SUB)
     end
     Gui:endContainer()
 end
@@ -1351,6 +1395,7 @@ function StationFrame.split(width, n, gap)
     -- A button's border sits outside its fixed width: a pixel each side
     local edge = 2 / u
     local each = math.floor((width - gap * (n - 1)) / n - edge)
+    ---@type number[]
     local out = {}
     for i = 1, n do out[i] = each end
     out[n] = width - gap * (n - 1) - (each + edge) * (n - 1) - edge
@@ -1543,6 +1588,7 @@ function StationFrame.activeShip(width, height, opts)
     }, nil, holdSort)
 
     local rawRows = PlayerCargo:list()
+    ---@type { item: ItemDefinition, units: integer }[]
     local rows = {}
     local value = 0
     for i, row in ipairs(rawRows) do

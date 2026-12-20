@@ -157,15 +157,24 @@ end
 local UnloadParts = Subclass("NpcUnloadParts", Action, function(self, dock) self.dock = dock end)
 function UnloadParts:getName() return "Unloading" end
 ---@param npc NpcRecord
----@param _ctx NpcSystem
+---@param ctx NpcSystem
 ---@param _dt number
-function UnloadParts:onUpdate(npc, _ctx, _dt)
+function UnloadParts:onUpdate(npc, ctx, _dt)
     local dock = self.dock
     if dock and dock.entity:isValid() and npc.pilot.docked == dock and npc.manifest then
-        local Manifests = require("Modules.Economy.Managers.Manifests")
-        local worth = Manifests.unload(dock.entity, npc.manifest)
-        npc.manifest = nil
-        Log.Debug("NPC: %s unloaded %d credits' worth of parts at %s", npc.label, worth, dock.label or "a hideout")
+        local Attrition = require("Modules.Economy.Managers.Attrition")
+        local now = (ctx and ctx.game and ctx.game.simTime) or 0
+        if Attrition:canResupply(dock.entity, now) then
+            local Manifests = require("Modules.Economy.Managers.Manifests")
+            local worth = Manifests.unload(dock.entity, npc.manifest)
+            if npc.plunderSubsidy and npc.plunderSubsidy > 0 then
+                Attrition:spend(dock.entity, npc.plunderSubsidy)
+            end
+            Attrition:recordResupply(dock.entity, now)
+            npc.manifest = nil
+            npc.plunderSubsidy = nil
+            Log.Debug("NPC: %s unloaded %d credits' worth of parts at %s", npc.label, worth, dock.label or "a hideout")
+        end
     end
     self:finish(npc)
 end

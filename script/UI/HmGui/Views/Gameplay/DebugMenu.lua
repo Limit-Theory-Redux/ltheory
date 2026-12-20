@@ -1,3 +1,4 @@
+local Cache = require("Render.Cache")
 local UIMouse = require("Input.UIMouse")
 local Hulls = require("Shared.Registries.Hulls")
 local Items = require("Shared.Registries.Items")
@@ -34,8 +35,10 @@ local BUTTON_ON = Color(0.30, 0.18, 0.06, 1.00)
 local WIDTH = 560
 local PAGE = 14
 
+---@param size number
+---@return Font
 local function font(size)
-    return Cache.Font("Unageo-Medium", size)
+    return Cache.Font("Unageo-Medium", size) --[[@as Font]]
 end
 
 local function hudScale()
@@ -108,10 +111,15 @@ local function shipTab(game)
 end
 
 --- The item groups, in item order, and each group's items.
+---@type { order: string[], byGroup: table<string, ItemDefinition[]> }|nil
 local groupsCache = nil
+---@return { order: string[], byGroup: table<string, ItemDefinition[]> }
 local function groups()
     if groupsCache then return groupsCache end
-    local byGroup, order = {}, {}
+    ---@type table<string, ItemDefinition[]>
+    local byGroup = {}
+    ---@type string[]
+    local order = {}
     for _, def in pairs(Items.byName) do
         if def.group and def.group ~= "Currency" then
             if not byGroup[def.group] then
@@ -143,7 +151,7 @@ local function itemsTab(game)
             end
         end)
     end
-    local list = g.byGroup[DebugMenu.group] or {}
+    local list = (DebugMenu.group and g.byGroup[DebugMenu.group] or {}) --[[@as ItemDefinition[] ]]
     local pages = math.max(1, math.ceil(#list / PAGE))
     DebugMenu.page = math.max(1, math.min(DebugMenu.page, pages))
     local ItemTooltip = require("UI.HmGui.Components.Hud.ItemTooltip")
@@ -176,8 +184,10 @@ local function worldTab(game)
         end
     end)
     label("SPAWN BESIDE YOU", WIDTH - 20, DIM, 11)
+    ---@type string[]
     local roles = {}
-    for role in pairs(Config.game.npc.roles or {}) do roles[#roles + 1] = role end
+    local roleDefs = (Config.game.npc.roles or {}) --[[@as table<string, table<string, number|string|boolean>>]]
+    for role in pairs(roleDefs) do roles[#roles + 1] = role end
     table.sort(roles)
     for i = 1, #roles, 4 do
         row(function()

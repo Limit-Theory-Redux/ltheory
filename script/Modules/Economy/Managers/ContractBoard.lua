@@ -5,6 +5,7 @@ local PlayerFactories = require("Modules.Economy.Managers.PlayerFactories")
 local Reputation = require("Modules.NPC.Reputation")
 local Items = require("Shared.Registries.Items")
 local ShipVoice = require("Shared.Audio.ShipVoice")
+local FeedbackCue = require("Shared.Audio.FeedbackCue")
 
 --- Station contracts: what a station asks of the player (Config.game.contracts).
 ---
@@ -536,11 +537,27 @@ function ContractBoard:prune(game, dock, b)
         end
     end
     b.checkedAt = game.simTime or 0
-    -- A hideout posts pirate work
+    -- A hideout posts pirate work; controlling polity doctrine weights the mix
     local weights = dock.hideout and Config.game.hideouts.weights or cfg().weights
+    ---@type string?
+    local factionId = dock.faction
+    if not factionId and game and game.currentSystemId then
+        local owner = Factions.polities():ownerOf(game.currentSystemId)
+        if owner then factionId = owner.id end
+    end
+    local lore = Factions.lore(factionId)
+    local doctrineWeights = lore and lore.contractWeights
     local kinds, total = {}, 0
-    for kind, w in pairs(weights) do kinds[#kinds + 1] = { kind = kind, w = w }; total = total + w end
+    for kind, w in pairs(weights) do
+        local mult = (doctrineWeights and doctrineWeights[kind]) or 1.0
+        local effective = w * mult
+        if effective > 0 then
+            kinds[#kinds + 1] = { kind = kind, w = effective }
+            total = total + effective
+        end
+    end
     table.sort(kinds, function(a, c) return a.kind < c.kind end)
+    if #kinds == 0 or total <= 0 then return gone end
     -- Slots emptied by an accept wait out their delay
     local now, held = game.simTime or 0, 0
     for i = #(b.waiting or {}), 1, -1 do
@@ -759,6 +776,7 @@ function ContractBoard:onSalvageProgress(game, site, amount)
             if site.cleared then k.progress = goal end
             if k.progress >= goal then k.ready = true end
             if prev < goal and k.progress >= goal and game then
+                FeedbackCue.emit("salvage_lead_complete")
                 game:notify(string.format("Salvage Lead complete! Return to %s to claim %s.",
                     k.issuerLabel or "station", PlayerWallet.format(k.reward or 0)), { 0.45, 0.98, 0.65 })
             end
@@ -808,6 +826,7 @@ function ContractBoard:finish(contract, success, faction)
         require("Modules.NPC.Influence").contract(contract)
         self.completed = self.completed + 1
         require("Modules.Progression.Academy"):note(contract.kind)
+        FeedbackCue.emit("contract_complete")
         ShipVoice.play("contract_complete")
         faction = faction or contract.issuerFaction
         if faction then

@@ -59,6 +59,8 @@ local Attrition = {
     wantedAt = {},
     ---@type table<Entity, number> station -> credits put by for parts (a hideout's fenced plunder)
     funds = {},
+    ---@type table<Entity, number> station -> simTime of last pirate merchant part delivery
+    lastMerchantAt = {},
     ---@type AttritionStats|nil
     stats = nil,
 }
@@ -71,6 +73,7 @@ function Attrition:reset()
     self.nextId = 1
     self.wantedAt = {}
     self.funds = {}
+    self.lastMerchantAt = {}
     self.stats = { opened = 0, built = 0, shippedIn = 0, partsValue = 0, buildSeconds = 0 }
 end
 Attrition:reset()
@@ -201,23 +204,82 @@ function Attrition:fundsAt(station)
     return self.funds[station] or 0
 end
 
+--- Deduct up to `credits` from a station's plunder funds (e.g. to finance a
+--- larger pirate merchant part run). Returns the amount actually spent.
+---@param station StationEntity
+---@param credits number
+---@return number
+function Attrition:spend(station, credits)
+    if not station or not credits or credits <= 0 then return 0 end
+    local have = self.funds[station] or 0
+    if have <= 0 then return 0 end
+    local spent = math.min(have, credits)
+    self.funds[station] = have - spent
+    self.stats.bought = (self.stats.bought or 0) + spent
+    return spent
+end
+
+--- Whether a hideout's merchant resupply cooldown has elapsed at `now` (simTime).
+--- When fenced plunder funds are available, the hideout can finance an earlier
+--- run on the shorter `merchantPlunderCooldown`.
+---@param station StationEntity|nil
+---@param now number
+---@return boolean
+function Attrition:canResupply(station, now)
+    if not station then return false end
+    local last = self.lastMerchantAt[station]
+    if last == nil then return true end
+    local h = Config.game.hideouts
+    local cooldown = h and h.merchantCooldown or 0
+    if (self.funds[station] or 0) > 0 and h and h.merchantPlunderCooldown then
+        cooldown = math.min(cooldown, h.merchantPlunderCooldown)
+    end
+    return (now - last) >= cooldown
+end
+
+--- Record that a pirate merchant delivered parts to `station` at `now` (simTime).
+---@param station StationEntity|nil
+---@param now number
+function Attrition:recordResupply(station, now)
+    if not station then return end
+    self.lastMerchantAt[station] = now or 0
+end
+
 --- Spend a station's funds on the parts its orders still want, by
 --- equilibrium value, oldest order first; they go into its stock, where the
---- orders take them.
+--- orders take them. Holds back up to one merchant's plunder subsidy while
+--- orders are still fresh so fenced plunder can finance larger smuggling runs,
+--- releasing the reserve once an order waits past half of `maxWait`.
 ---@param self Attrition
 ---@param station StationEntity
 ---@param stock StockComponent
 local function spendFunds(self, station, stock)
     local left = self.funds[station]
     if not left or left <= 0 then return end
+    local c = cfg()
+    local h = Config.game.hideouts
+    local reserve = 0
+    if h and h.merchantPlunderScale and h.merchantPlunderScale > 0 and h.merchantPlunderCap then
+        reserve = h.merchantPlunderCap / h.merchantPlunderScale
+    end
+    local urgent = false
+    for _, order in ipairs(self.orders) do
+        if order.station == station and order.age >= c.maxWait * 0.9 then
+            urgent = true
+            break
+        end
+    end
+    local spendable = left - (urgent and 0 or reserve)
+    if spendable <= 0 then return end
     for _, order in ipairs(self.orders) do
         if order.station == station then
             for _, def in ipairs(order.items) do
                 local short = math.max(0, (order.needs[def.id] or 0) - stock:count(def.id))
                 local price = valueOf(def)
-                local units = math.min(short, math.floor(left / math.max(1, price)))
+                local units = math.min(short, math.floor(spendable / math.max(1, price)))
                 if units > 0 then
                     stock:add(def.id, units)
+                    spendable = spendable - units * price
                     left = left - units * price
                     self.stats.bought = (self.stats.bought or 0) + units * price
                 end

@@ -37,6 +37,7 @@ end
 ---@param default integer the default's index
 ---@return string[]
 local function namesOf(options, default)
+    ---@type string[]
     local names = {}
     for i, option in ipairs(options) do
         names[i] = marked(type(option) == "string" and option or option.name, i == default)
@@ -47,8 +48,9 @@ end
 ---Hostility levels 0..n as dropdown entries 1..n+1.
 ---@return string[]
 local function levelNames()
+    ---@type string[]
     local names = {}
-    local levels = Config.game.hostility.levels
+    local levels = Config.game.hostility.levels --[[@as table<integer, { name: string, description?: string }>]]
     local level = 0
     while levels[level] do
         names[level + 1] = marked(levels[level].name, level == Custom.defaults.homeLevel)
@@ -94,9 +96,9 @@ local function textToSeed(text)
         return nil
     end
     if text:match("^%d+$") then
-        local seed = 0ULL
+        local seed = 0ULL --[[@as integer]]
         for i = 1, #text do
-            local digit = text:byte(i) - 48
+            local digit = (text:byte(i) or 48) - 48
             if seed > (MAX_SEED - digit) / 10ULL then
                 return Hash.FNVStr64(text) -- larger than 2^64 - 1
             end
@@ -279,7 +281,8 @@ NewgameView:addContent(UIComponent.MenuScreen {
                         UIComponent.MenuLabel {
                             x = 665, y = 638, h = 30, size = 19, font = "regular", color = MenuStyle.color.dim,
                             text = function()
-                                local level = Config.game.hostility.levels[custom.homeLevel]
+                                local levels = Config.game.hostility.levels --[[@as table<integer, { name: string, description?: string }>]]
+                                local level = levels[custom.homeLevel]
                                 return level and level.description or ""
                             end
                         },

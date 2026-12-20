@@ -1,13 +1,71 @@
 #!/usr/bin/env luajit
--- Standalone regression tests and before/after benchmark for SaveCodec, SaveFile,
--- SaveWorker, and SaveGame async worker offloading.
--- Run from repo root: luajit tools/save-worker-test.lua
+-- Standalone regression tests and optional before/after benchmark for SaveCodec,
+-- SaveFile, SaveWorker, and SaveGame async worker offloading.
+-- Run from repo root:
+--   luajit tools/save-worker-test.lua          (functional tests)
+--   luajit tools/save-worker-test.lua --bench  (functional tests + benchmark)
 
 package.path = "./script/?.lua;" .. package.path
 
 local ffi = require("ffi")
 local SaveCodec = require("Shared.Save.SaveCodec")
 local SaveFile = require("Shared.Save.SaveFile")
+
+local runBench = false
+for i = 1, #(arg or {}) do
+    if arg[i] == "--bench" then
+        runBench = true
+        break
+    end
+end
+
+local isWindows = ffi.os == "Windows"
+if isWindows then
+    ffi.cdef[[
+        int _mkdir(const char *dirname);
+        int _rmdir(const char *dirname);
+        int _getpid(void);
+    ]]
+else
+    ffi.cdef[[
+        int mkdir(const char *pathname, unsigned int mode);
+        int rmdir(const char *pathname);
+        int getpid(void);
+    ]]
+end
+
+local function mkdirOne(dirPath)
+    if isWindows then
+        return ffi.C._mkdir(dirPath) == 0
+    end
+    return ffi.C.mkdir(dirPath, 448) == 0 -- 0700
+end
+
+local function rmdirOne(dirPath)
+    if isWindows then
+        return ffi.C._rmdir(dirPath) == 0
+    end
+    return ffi.C.rmdir(dirPath) == 0
+end
+
+local function createTempDir()
+    local base = (isWindows
+        and (os.getenv("TEMP") or os.getenv("TMP") or ".")
+        or (os.getenv("TMPDIR") or "/tmp")):gsub("[/\\]+$", "")
+    local pid = isWindows and ffi.C._getpid() or ffi.C.getpid()
+    local stamp = os.time()
+    for attempt = 1, 100 do
+        local dir = string.format("%s/ltr_save_worker_test_%d_%d_%d", base, pid, stamp, attempt)
+        if mkdirOne(dir) then
+            local savesDir = dir .. "/saves"
+            if mkdirOne(savesDir) then
+                return dir
+            end
+            rmdirOne(dir)
+        end
+    end
+    error("Failed to create temporary directory under " .. base)
+end
 
 ------------------------------------------------------------------------------
 -- Reference (pre-optimization) SaveCodec.encode for byte-identity verification
@@ -337,6 +395,23 @@ end
 -- Test 3 & 4: Binary zero-byte survival through SaveWorker + concurrent autosaves
 ------------------------------------------------------------------------------
 do
+    local tempDir = createTempDir()
+    local slot = "slot1"
+    local benchPath = tempDir .. "/bench.ltrsave"
+
+    local function cleanupTempDir()
+        local savePath = tempDir .. "/saves/" .. slot .. ".ltrsave"
+        os.remove(savePath)
+        os.remove(savePath .. ".bak")
+        os.remove(savePath .. ".tmp")
+        os.remove(benchPath)
+        os.remove(benchPath .. ".bak")
+        os.remove(benchPath .. ".tmp")
+        rmdirOne(tempDir .. "/saves")
+        rmdirOne(tempDir)
+    end
+
+    local okRun, runErr = xpcall(function()
     -- Set up minimal globals required to load SaveWorker.lua and SaveGame.lua standalone
     _G.ffi = ffi
     _G.Log = {
@@ -346,8 +421,7 @@ do
             io.stderr:write("LOG ERROR: " .. string.format(fmt, ...) .. "\n")
         end,
     }
-    _G.Config = { paths = { files = "/tmp/ltr_save_worker_test/" }, gameVersion = "0.7.1" }
-    os.execute("mkdir -p /tmp/ltr_save_worker_test/saves")
+    _G.Config = { paths = { files = tempDir .. "/" }, gameVersion = "0.7.1" }
 
     -- Capture SaveWorker's processSave function via stubbed Init & WorkerFunction
     local capturedProcessSave = nil
@@ -492,7 +566,6 @@ do
         return m
     end
 
-    local slot = "slot1"
     local path = SaveGame.path(slot)
     os.remove(path); os.remove(path .. ".bak"); os.remove(path .. ".tmp")
 
@@ -542,80 +615,84 @@ do
     print("PASS Test 5: Synchronous SaveFile.writeEncoded fallback works when TaskQueue is unavailable")
 
     --------------------------------------------------------------------------
-    -- Benchmark: Main-thread autosave latency (BEFORE vs AFTER) on 16-system save
+    -- Optional Benchmark (--bench): Main-thread autosave latency (BEFORE vs AFTER)
     --------------------------------------------------------------------------
-    local benchMeta, benchState = buildCampaignSave(1)
-    local benchPath = "/tmp/ltr_save_worker_test/bench.ltrsave"
-    os.remove(benchPath); os.remove(benchPath .. ".bak"); os.remove(benchPath .. ".tmp")
+    if runBench then
+        local benchMeta, benchState = buildCampaignSave(1)
+        os.remove(benchPath); os.remove(benchPath .. ".bak"); os.remove(benchPath .. ".tmp")
 
-    local function readAll(p)
-        local f = io.open(p, "rb")
-        if not f then return nil end
-        local b = f:read("*a")
-        f:close()
-        return b
-    end
-
-    -- Baseline (old synchronous path: refEncode + compress + crc32 + write + readAll + rename)
-    local function baselineSyncWrite(p, m, s)
-        local mb = refEncode(m)
-        local raw = refEncode(s)
-        local bytes = SaveFile.packEncoded(mb, raw)
-        local temp = p .. ".tmp"
-        local f = assert(io.open(temp, "wb"))
-        assert(f:write(bytes))
-        f:close()
-        assert(readAll(temp) == bytes)
-        local bak = p .. ".bak"
-        if SaveFile.exists(p) then
-            os.remove(bak)
-            assert(os.rename(p, bak))
+        local function readAll(p)
+            local f = io.open(p, "rb")
+            if not f then return nil end
+            local b = f:read("*a")
+            f:close()
+            return b
         end
-        assert(os.rename(temp, p))
-    end
 
-    -- New main-thread async dispatch path (optimized SaveCodec.encode + Payload.FromU8Array + sendTask)
-    local function afterAsyncDispatch(p, m, s)
-        local mb = SaveCodec.encode(m)
-        local raw = SaveCodec.encode(s)
-        local tbl = PayloadTable.Create()
-        tbl:add("path", Payload.FromString(p))
-        tbl:add("metaBytes", Payload.FromU8Array(ffi.cast("const uint8_t*", mb), #mb))
-        tbl:add("raw", Payload.FromU8Array(ffi.cast("const uint8_t*", raw), #raw))
-        return Payload.FromTable(tbl)
-    end
+        -- Baseline (old synchronous path: refEncode + compress + crc32 + write + readAll + rename)
+        local function baselineSyncWrite(p, m, s)
+            local mb = refEncode(m)
+            local raw = refEncode(s)
+            local bytes = SaveFile.packEncoded(mb, raw)
+            local temp = p .. ".tmp"
+            local f = assert(io.open(temp, "wb"))
+            assert(f:write(bytes))
+            f:close()
+            assert(readAll(temp) == bytes)
+            local bak = p .. ".bak"
+            if SaveFile.exists(p) then
+                os.remove(bak)
+                assert(os.rename(p, bak))
+            end
+            assert(os.rename(temp, p))
+        end
 
-    -- Warm up JIT
-    for _ = 1, 5 do
-        baselineSyncWrite(benchPath, benchMeta, benchState)
-        afterAsyncDispatch(benchPath, benchMeta, benchState)
-    end
+        -- New main-thread async dispatch path (optimized SaveCodec.encode + Payload.FromU8Array + sendTask)
+        local function afterAsyncDispatch(p, m, s)
+            local mb = SaveCodec.encode(m)
+            local raw = SaveCodec.encode(s)
+            local tbl = PayloadTable.Create()
+            tbl:add("path", Payload.FromString(p))
+            tbl:add("metaBytes", Payload.FromU8Array(ffi.cast("const uint8_t*", mb), #mb))
+            tbl:add("raw", Payload.FromU8Array(ffi.cast("const uint8_t*", raw), #raw))
+            return Payload.FromTable(tbl)
+        end
 
-    local N = 30
-    local beforeSamples, afterSamples = {}, {}
-    for i = 1, N do
-        local t0 = os.clock()
-        baselineSyncWrite(benchPath, benchMeta, benchState)
-        beforeSamples[i] = (os.clock() - t0) * 1000
-    end
-    for i = 1, N do
-        local t0 = os.clock()
-        afterAsyncDispatch(benchPath, benchMeta, benchState)
-        afterSamples[i] = (os.clock() - t0) * 1000
-    end
-    table.sort(beforeSamples)
-    table.sort(afterSamples)
+        -- Warm up JIT
+        for _ = 1, 5 do
+            baselineSyncWrite(benchPath, benchMeta, benchState)
+            afterAsyncDispatch(benchPath, benchMeta, benchState)
+        end
 
-    local beforeP50 = beforeSamples[math.ceil(N * 0.50)]
-    local beforeP95 = beforeSamples[math.ceil(N * 0.95)]
-    local afterP50 = afterSamples[math.ceil(N * 0.50)]
-    local afterP95 = afterSamples[math.ceil(N * 0.95)]
-    print(string.format("BENCHMARK (16-system campaign save, N=%d, zlib=%s):", N, tostring(okZ)))
-    print(string.format("  BEFORE (sync main thread):  p50 = %.3f ms, p95 = %.3f ms", beforeP50, beforeP95))
-    print(string.format("  AFTER  (async main thread): p50 = %.3f ms, p95 = %.3f ms (%.2fx faster p50)",
-        afterP50, afterP95, beforeP50 / math.max(afterP50, 0.001)))
-    assert(afterP50 < beforeP50, "Expected async main-thread p50 latency to be lower than sync baseline")
+        local N = 30
+        local beforeSamples, afterSamples = {}, {}
+        for i = 1, N do
+            local t0 = os.clock()
+            baselineSyncWrite(benchPath, benchMeta, benchState)
+            beforeSamples[i] = (os.clock() - t0) * 1000
+        end
+        for i = 1, N do
+            local t0 = os.clock()
+            afterAsyncDispatch(benchPath, benchMeta, benchState)
+            afterSamples[i] = (os.clock() - t0) * 1000
+        end
+        table.sort(beforeSamples)
+        table.sort(afterSamples)
 
-    -- Clean up temp files
-    os.execute("rm -rf /tmp/ltr_save_worker_test")
+        local beforeP50 = beforeSamples[math.ceil(N * 0.50)]
+        local beforeP95 = beforeSamples[math.ceil(N * 0.95)]
+        local afterP50 = afterSamples[math.ceil(N * 0.50)]
+        local afterP95 = afterSamples[math.ceil(N * 0.95)]
+        print(string.format("BENCHMARK (16-system campaign save, N=%d, zlib=%s):", N, tostring(okZ)))
+        print(string.format("  BEFORE (sync main thread):  p50 = %.3f ms, p95 = %.3f ms", beforeP50, beforeP95))
+        print(string.format("  AFTER  (async main thread): p50 = %.3f ms, p95 = %.3f ms (%.2fx faster p50)",
+            afterP50, afterP95, beforeP50 / math.max(afterP50, 0.001)))
+        assert(afterP50 < beforeP50, "Expected async main-thread p50 latency to be lower than sync baseline")
+    end
+    end, debug.traceback)
+
+    cleanupTempDir()
+    if not okRun then
+        error(runErr, 0)
+    end
 end

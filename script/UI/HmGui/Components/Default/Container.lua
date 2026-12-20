@@ -143,15 +143,17 @@ function Container.new(_, args)
             Gui:setPercentHeight(height)
         end
 
-        if #self.state.contents() > 1 then
-            for _, component in ipairs(self.state.contents()) do
+        ---@type (UIComponent|UILayout|fun(): (UIComponent|UILayout))[]
+        local contents = self.state.contents()
+        if #contents > 1 then
+            for _, component in ipairs(contents) do
                 if type(component) == "function" then
                     component = component() -- dynamic components
                 end
                 component:render()
             end
-        elseif #self.state.contents() == 1 then
-            local component = self.state.contents()[1]
+        elseif #contents == 1 then
+            local component = contents[1]
 
             if not component then
                 return

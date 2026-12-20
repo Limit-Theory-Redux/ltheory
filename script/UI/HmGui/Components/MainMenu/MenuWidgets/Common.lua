@@ -12,6 +12,14 @@
 local Common = {}
 
 ---Read a value that may be given as a function.
+---@overload fun(v: string|(fun(...): string), ...: any): string
+---@overload fun(v: integer|(fun(...): integer|nil)|nil, ...: any): integer|nil
+---@overload fun(v: string[]|(fun(...): string[]), ...: any): string[]
+---@overload fun(v: Color|(fun(...): Color)|nil, ...: any): Color|nil
+---@overload fun(v: MenuChild[]|(fun(...): MenuChild[])|nil, ...: any): MenuChild[]|nil
+---@param v any
+---@param ... any
+---@return any
 function Common.value(v, ...)
     if type(v) == "function" then
         return v(...)
@@ -20,6 +28,8 @@ function Common.value(v, ...)
 end
 
 ---A tooltip for a widget, or nil. Render it right after the widget's container.
+---@param text string|(fun(): string)|nil
+---@return UIComponentToolTip|nil
 function Common.makeToolTip(text)
     if not text then
         return nil
@@ -27,11 +37,19 @@ function Common.makeToolTip(text)
     return UIComponent.ToolTip { text = function() return Common.value(text) end }
 end
 
+---@alias MenuChild MenuWidget|(fun(): MenuWidget|nil)
+
 ---Render children that are given as a list, or as a function returning one.
+---@param children MenuChild[]|(fun(): MenuChild[])|nil
+---@param ctx MenuContext
 function Common.renderChildren(children, ctx)
-    for _, child in ipairs(Common.value(children) or {}) do
-        if type(child) == "function" then
-            child = child()
+    for _, entry in ipairs(Common.value(children) or {}) do
+        ---@type MenuWidget|nil
+        local child
+        if type(entry) == "function" then
+            child = entry()
+        else
+            child = entry
         end
         if child then
             child:render(ctx)

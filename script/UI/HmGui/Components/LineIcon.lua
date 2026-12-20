@@ -16,6 +16,7 @@ local LineIcon = {}
 ---@param pts number[] x1, y1, x2, y2, ... a closed outline
 ---@return number[][]
 local function loop(pts)
+    ---@type number[][]
     local out = {}
     local n = #pts / 2
     for i = 1, n do
@@ -144,6 +145,14 @@ LineIcon.CATEGORY = {
 
 --- A point on a quadratic curve from (x1, y1) to (x2, y2) through control
 --- (qx, qy), at `t`.
+---@param x1 number
+---@param y1 number
+---@param qx number
+---@param qy number
+---@param x2 number
+---@param y2 number
+---@param t number
+---@return number, number
 local function quad(x1, y1, qx, qy, x2, y2, t)
     local u = 1 - t
     return u * u * x1 + 2 * u * t * qx + t * t * x2, u * u * y1 + 2 * u * t * qy + t * t * y2
@@ -166,6 +175,7 @@ function LineIcon.drawAt(name, x, y, size, color, weight)
     for _, a in ipairs(icon.arcs) do
         local r = size * a[1] / 2
         local n = math.max(4, math.ceil(math.abs(a[3]) / 15))
+        ---@type number|nil, number|nil
         local px, py
         for i = 0, n do
             local ang = math.rad(a[2] + a[3] * i / n)

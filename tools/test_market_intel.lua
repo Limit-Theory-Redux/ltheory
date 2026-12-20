@@ -431,6 +431,7 @@ local function testNearbyCachingAndInvalidation()
         end,
     }
 
+    package.loaded["Render.Cache"] = Cache
     package.loaded["UI.HmGui.Views.Gameplay.StationTabs.Shared"] = {
         PlayerWallet = { get = function() return mockState.wallet end },
         PlayerCargo = { getLoad = function() return 0, mockState.cargoCap end },
@@ -440,6 +441,7 @@ local function testNearbyCachingAndInvalidation()
         StationFrame = mockStationFrame,
         game = function() return mockState end,
     }
+    package.loaded["Render.Cache"] = Cache
     package.loaded["UI.HmGui.Components.Hud.ItemTooltip"] = { link = function() end }
     package.loaded["Modules.Economy.Managers.MarketNews"] = { near = function() return {} end }
     package.loaded["UI.HmGui.Components.Hud.RichText"] = { layout = function() return {} end, renderLine = function() end }
