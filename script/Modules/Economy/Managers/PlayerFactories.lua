@@ -10,6 +10,7 @@ local PlayerBlueprints = require("Modules.Economy.Managers.PlayerBlueprints")
 local StationTradeSystem = require("Modules.Economy.Systems.StationTradeSystem")
 local PlayerStations = require("Modules.Economy.Managers.PlayerStations")
 local Reputation = require("Modules.NPC.Reputation")
+local ProfessionTracks = require("Modules.Progression.ProfessionTracks")
 
 --- The player's own industry: a hangar at every station they have used, and
 --- the production lines they have rented there.
@@ -339,7 +340,7 @@ function PlayerFactories:feeFor(recipe, key, isCopy)
     local feeMult = isCopy and PlayerBlueprints.copyBonus().feeMult
         or (PlayerBlueprints:mastery(recipe.id).feeMult or 1.0)
     if feeMult <= 0 then return 0 end
-    local raw = outputValue(recipe) * cfg.rentShare * feeMult
+    local raw = outputValue(recipe) * cfg.rentShare * feeMult * ProfessionTracks:discountMultiplier("industrialist")
     return math.max(cfg.rentMinFee, math.ceil(raw))
 end
 
@@ -420,7 +421,8 @@ function PlayerFactories:reprocessRates(station, key)
     -- Positive faction standing adds up to +8%
     local standing = math.max(0, Reputation:get(Factions.here(Config.game.docking.owner or Factions.Security)) or 0)
     yield = math.min(0.92, yield + math.min(0.08, standing * 0.08))
-    return yield, cfg.reprocessTax or 0.05
+    local taxRate = (cfg.reprocessTax or 0.05) * ProfessionTracks:discountMultiplier("industrialist")
+    return yield, taxRate
 end
 
 --- All reprocessable ores currently held in the station hangar + active ship hold.
@@ -535,6 +537,7 @@ function PlayerFactories:reprocess(station, key, itemId, units)
         parts[#parts + 1] = string.format("%d %s", o.count, o.item.displayName)
     end
     require("Modules.Progression.Academy"):note("reprocess")
+    ProfessionTracks:addXp("industrialist", math.max(1, preview.batches * 2), Meridian)
     return true, string.format("Reprocessed %d ore → %s", preview.consumed, table.concat(parts, ", "))
 end
 
@@ -630,6 +633,7 @@ function PlayerFactories:update(station, key, dt)
                     if fee == 0 or PlayerWallet:remove(fee, "Factory fee: " .. recipe.displayName) then
                         PlayerBlueprints:recordCompletion(recipe.id)
                         require("Modules.Progression.Academy"):note("factoryRun")
+                        ProfessionTracks:addXp("industrialist", math.max(2, math.floor(outputValue(recipe) / 500)), Meridian)
                         local bonusUnit = (mastery.bonusChance or 0) > 0 and math.random() < mastery.bonusChance
                         for idx, entry in ipairs(recipe.outputs) do
                             local qty = entry.count + ((idx == 1 and bonusUnit) and 1 or 0)
