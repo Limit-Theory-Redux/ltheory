@@ -1,3 +1,4 @@
+local Cache = require("Render.Cache")
 local UIMouse = require("Input.UIMouse")
 local Motion = require("UI.HmGui.Components.Motion")
 
@@ -38,7 +39,7 @@ end
 ---@param name string|nil
 ---@return Font
 local function font(size, name)
-    return Cache.Font(name or "Unageo-Medium", size)
+    return Cache.Font(name or "Unageo-Medium", size) --[[@as Font]]
 end
 
 --- A button; returns whether it was clicked this frame.

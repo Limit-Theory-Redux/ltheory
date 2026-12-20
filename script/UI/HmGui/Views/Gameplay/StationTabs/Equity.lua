@@ -96,7 +96,9 @@ return function(_station, W, H)
     Gui:beginHorizontalContainer()
     Gui:setSpacing(px(10))
     -- As many as are left to buy, each count once
-    local shown, nb = {}, 0
+    ---@type table<integer, boolean>
+    local shown = {}
+    local nb = 0
     for _, want in ipairs({ 1, 5, 10 }) do
         local n = math.max(1, math.min(want, left))
         if not shown[n] then

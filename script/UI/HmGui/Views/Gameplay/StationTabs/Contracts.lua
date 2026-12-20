@@ -62,6 +62,9 @@ local function contractWhere(g, k)
     return "At " .. (label or "?") .. " (on your HUD)", C.SUB
 end
 
+---@param _station Entity
+---@param W number
+---@param H number
 function StationTabs.contracts(_station, W, H)
     local st = state.contracts
     local g = game()
@@ -69,6 +72,7 @@ function StationTabs.contracts(_station, W, H)
     local posted = dock and ContractBoard:board(g, dock) or {}
     -- What the search keeps, in the columns' order
     local query = StationFrame.query("contracts")
+    ---@type Contract[]
     local offers = {}
     for _, o in ipairs(posted) do
         if StationFrame.matches(query, o.title, ContractBoard.KIND_NAMES[o.kind]) then offers[#offers + 1] = o end
@@ -90,7 +94,7 @@ function StationTabs.contracts(_station, W, H)
         reward = function(o) return o.reward or 0 end,
     }, title)
     local contracts = ContractBoard.contracts
-    local maxC = Config.game.contracts.maxActive
+    local maxC = Config.game.contracts.maxActive --[[@as integer]]
     local detailW = 460
     local leftW = W - detailW - 24
     st.index = math.max(1, math.min(st.index or 1, math.max(1, #offers)))
@@ -233,6 +237,9 @@ function StationTabs.contracts(_station, W, H)
     txt(ContractBoard.KIND_NAMES[o.kind] .. " contract", F.HEAD, 16, kc)
     StationFrame.para(detailW - 48, o.title, 22, C.TEXT)
     rule()
+    ---@param label string
+    ---@param value string
+    ---@param color Color|nil
     local function pair(label, value, color)
         Gui:beginStackContainer()
         Gui:setFixedWidth(px(detailW - 48))

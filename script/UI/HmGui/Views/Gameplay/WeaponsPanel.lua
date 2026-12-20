@@ -3,6 +3,8 @@
 -- growing & filling cycle arc (`Gui:arc`), inner dark backdrop and the
 -- weapon class's icon; status is colour and motion, not words.
 
+local Cache = require("Render.Cache")
+
 local WeaponsPanel = {}
 
 local E = require("UI.HmGui.Styles.EdgeStyle")
@@ -35,7 +37,7 @@ local clock = TimeStamp.Now()
 ---@param classKey string|nil
 ---@return Tex2D
 local function icon(classKey)
-    return Cache.Texture("ui/weapon_" .. (classKey or "gun"), true)
+    return Cache.Texture("ui/weapon_" .. (classKey or "gun"), true) --[[@as Tex2D]]
 end
 
 ---@class WeaponMountHudInfo
@@ -152,7 +154,7 @@ function WeaponsPanel.drawSlot(info, size)
     if showLivePct then
         local pctStr = info.lockTag == "OUT" and "OUT" or string.format("%d%%", info.hitPct)
         local txtCol = info.firing and C.text or arcCol
-        Gui:text(pctStr, Cache.Font("FiraMono", 11), txtCol)
+        Gui:text(pctStr, Cache.Font("FiraMono", 11) --[[@as Font]], txtCol)
         Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
     end
 
@@ -164,7 +166,7 @@ function WeaponsPanel.drawSlot(info, size)
     Gui:setBackgroundColor(Color(0.03, 0.05, 0.09, 0.90))
     Gui:setBorderWidth(1)
     Gui:setBorderColor(disabled and C.dim or arcCol)
-    Gui:text(tostring(gIdx), Cache.Font("FiraMono", 10), disabled and C.dim or C.text)
+    Gui:text(tostring(gIdx), Cache.Font("FiraMono", 10) --[[@as Font]], disabled and C.dim or C.text)
     Gui:endContainer()
 
     Gui:endContainer()

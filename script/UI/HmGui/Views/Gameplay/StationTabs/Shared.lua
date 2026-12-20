@@ -57,14 +57,39 @@ local Shared = {
 -- What each tab has picked, kept while the screen is open
 Shared.state = {
     storage = {
-        where = nil, itemId = nil, qty = nil, filter = "all",
+        where = nil --[[@as string|nil]],
+        itemId = nil --[[@as integer|nil]],
+        qty = nil --[[@as integer|nil]],
+        filter = "all",
     },
-    market = { itemId = nil, side = "buy", qty = 1, price = nil, filter = "all", view = "book" },
-    fitting = { slot = nil, filter = "slot" },
+    market = {
+        itemId = nil --[[@as integer|nil]],
+        side = "buy",
+        qty = 1,
+        price = nil --[[@as number|nil]],
+        filter = "all",
+        view = "book",
+        kinds = {} --[[@as table<string, boolean>]],
+        collapsed = {} --[[@as table<string, boolean>]],
+        shoppingOnly = false,
+        topSection = nil --[[@as string|nil]],
+    },
+    fitting = {
+        slot = nil --[[@as string|integer|nil]],
+        filter = "slot",
+    },
     bounty = { index = 1 },
     contracts = { index = 1 },
-    industry = { mode = "manufacture", filter = "all", recipeId = nil, runs = 1 },
-    crew = { scope = "here" },
+    industry = {
+        mode = "manufacture",
+        filter = "all",
+        recipeId = nil --[[@as string|nil]],
+        runs = 1,
+    },
+    crew = {
+        scope = "here",
+        selectedUnitId = nil --[[@as string|nil]],
+    },
 }
 
 function Shared.game() return Meridian end
@@ -270,25 +295,31 @@ end
 
 --- What filling `units` at the market would cost (buying) or bring
 --- (selling): walks the book's best orders. Returns credits, units filled.
+---@param station Entity
+---@param side "buy"|"sell"
+---@param itemId integer
+---@param units integer
+---@return number credits, integer filled
 function Shared.marketFill(station, side, itemId, units)
     local book = MarketSystem:book(station)
     local orders = book:orders(side == "buy" and "sell" or "buy", itemId)
+    ---@type MarketOrder[]
     local sorted = {}
     for _, o in ipairs(orders) do sorted[#sorted + 1] = o end
     table.sort(sorted, function(a, b)
         if side == "buy" then return a.price < b.price end
         return a.price > b.price
     end)
-    local credits, filled = 0, 0
+    local acc = { credits = 0, filled = 0 }
     for _, o in ipairs(sorted) do
-        if filled >= units then break end
+        if acc.filled >= units then break end
         if o.owner ~= "player" then
-            local take = math.min(units - filled, o.units)
-            credits = credits + take * o.price
-            filled = filled + take
+            local take = math.min(units - acc.filled, o.units)
+            acc.credits = acc.credits + take * o.price
+            acc.filled = acc.filled + take
         end
     end
-    return credits, filled
+    return acc.credits, acc.filled
 end
 
 --- Who an order is from, in a word
@@ -317,6 +348,7 @@ end
 ---@param withActive boolean|nil
 ---@return StationShipCard[]
 function Shared.shipCards(key, withActive)
+    ---@type StationShipCard[]
     local cards = {}
     if not key then return cards end
     local flying = withActive and PlayerFleet:active() or nil

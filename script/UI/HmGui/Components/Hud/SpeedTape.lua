@@ -30,6 +30,7 @@
 --   UIComponent.SpeedTape.style.normal = Color(1.0, 0.6, 0.1, 1.0)
 --   tape.style = { looks = { tape = { glow = 0 } }, tag = { travel = Color(1, 1, 0, 1) } }
 
+local Cache = require("Render.Cache")
 local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
 
 ---@class SpeedTapeInput
@@ -149,13 +150,14 @@ local SCALED_LOOK_PARAMS = { coreWidth = true, glowWidth = true, haloWidth = tru
 --- a plain table a section).
 ---@generic T
 ---@param base T
----@param own table<string, unknown>|SpeedTapeStyle|nil
+---@param own table<string, any>|SpeedTapeStyle|nil
 ---@return T
 local function merged(base, own)
     if own == nil or not isPlainTable(own) then return base end
+    ---@type table<string, any>
     local result = {}
-    for key, value in pairs(base) do result[key] = value end
-    for key, value in pairs(own) do
+    for key, value in pairs(base --[[@as table<string, any>]]) do result[key] = value end
+    for key, value in pairs(own --[[@as table<string, any>]]) do
         if isPlainTable(value) and isPlainTable(base[key]) then
             result[key] = merged(base[key], value)
         else
@@ -243,22 +245,29 @@ local function new(_, args)
 
     tapeCount = tapeCount + 1
     local lookPrefix = string.format("speedTape%d.", tapeCount)
-    local lookNames, definedLooks = {}, {} -- per look: its name, the values it was last defined with
+    ---@type table<string, string>
+    local lookNames = {}
+    ---@type table<string, table<string, number>>
+    local definedLooks = {} -- per look: its name, the values it was last defined with
 
     --- The style now: the shared one with this tape's own values on top. A
     --- replaced shared style only needs the values that differ, too.
+    ---@return SpeedTapeStyle
     local function currentStyle()
         local shared = UIComponent.SpeedTape.style
         if shared ~= STYLE then
-            return merged(merged(STYLE, shared), tape.style)
+            return merged(merged(STYLE, shared), tape.style) --[[@as SpeedTapeStyle]]
         end
-        return merged(shared, tape.style)
+        return merged(shared, tape.style) --[[@as SpeedTapeStyle]]
     end
 
     --- (Re)defines this tape's looks from the style at this scale, each only
     --- when its values changed (a style change, or a new window size).
+    ---@param looks table<string, table<string, number>>
+    ---@param scale number
     local function defineLooks(looks, scale)
         for key, values in pairs(looks) do
+            ---@type table<string, number>
             local scaled = {}
             for param, value in pairs(values) do
                 scaled[param] = SCALED_LOOK_PARAMS[param] and value * scale or value
@@ -273,6 +282,7 @@ local function new(_, args)
 
     ---@type SpeedTapeInput|nil
     local input
+    ---@type UIRgbColor|nil, number|nil, number|nil
     local color, glow, logTravelTop -- blended
 
     ---@param newInput SpeedTapeInput
@@ -323,6 +333,7 @@ local function new(_, args)
             return
         end
 
+        ---@type number
         local scale = self.state.scale()
         local style = currentStyle()
         defineLooks(style.looks, scale)
@@ -332,7 +343,11 @@ local function new(_, args)
 
         -- Angles: 0 = up, clockwise; the tag is at the arc's leftmost point
         -- (270) and higher speeds lie clockwise from it (upwards).
+        ---@param px number
+        ---@return number
         local function angleAt(px) return 270 + math.deg((px - here) / RADIUS) end
+        ---@param px number
+        ---@return number
         local function degrees(px) return math.deg(px / RADIUS) end
         local fadeVisible, fadeGone = degrees(FADE_VISIBLE), degrees(FADE_GONE)
 
@@ -342,6 +357,12 @@ local function new(_, args)
 
         --- An arc on the tape's circle, from `from` to `to` (pixels along);
         --- `inset` pixels inside it if given.
+        ---@param col Color
+        ---@param width number
+        ---@param from number
+        ---@param to number
+        ---@param look string
+        ---@param inset? number
         local function arc(col, width, from, to, look, inset)
             local radius = r - (inset or 0) * scale
             local start = angleAt(from)
@@ -429,7 +450,7 @@ local function new(_, args)
         -- Names beside their parts, scrolling and fading with them, and
         -- stepping aside near the tag, which is outside the arc too.
         local labelSize = math.max(LABEL_FONT_MIN, math.floor(LABEL_FONT_SIZE * scale + 0.5))
-        local labelFont = Cache.Font(LABEL_FONT, labelSize)
+        local labelFont = Cache.Font(LABEL_FONT, labelSize) --[[@as Font]]
         ---@param text string
         ---@param at number
         ---@param col Color
@@ -451,11 +472,12 @@ local function new(_, args)
         -- The tag `167 m/s >`: one text just outside the line, its pointer a
         -- glyph of it, so it has the text's size, weight, halo and glow.
         local tagSize = math.max(LABEL_FONT_MIN, math.floor(TAG_FONT_SIZE * scale + 0.5))
-        local tagFont = Cache.Font(TAG_FONT, tagSize)
-        local tint = mix(color, { 1, 1, 1 }, style.tag.textTint)
+        local tagFont = Cache.Font(TAG_FONT, tagSize) --[[@as Font]]
+        local tagColor = color or rgb(style.tag.stopped)
+        local tint = mix(tagColor, { 1, 1, 1 }, style.tag.textTint)
         textAt(UniverseScaleConfig:formatSpeed(input.speed) .. " " .. TAG_POINTER, tagFont, tagSize,
             Color(tint[1], tint[2], tint[3], 1.0), cx - r - TAG_TIP_GAP * scale, cy,
-            tagFont:getSize2(TAG_WIDEST_TEXT).x, TAG_HEIGHT * scale, Color(color[1], color[2], color[3], glow))
+            tagFont:getSize2(TAG_WIDEST_TEXT).x, TAG_HEIGHT * scale, Color(tagColor[1], tagColor[2], tagColor[3], glow))
 
         -- All the neon first, then every core line on top of it (see STYLE).
         for _, piece in ipairs(pieces) do
