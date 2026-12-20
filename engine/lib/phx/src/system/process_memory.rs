@@ -150,3 +150,29 @@ mod os {
         None
     }
 }
+
+#[cfg(all(
+    test,
+    any(target_os = "windows", target_os = "linux", target_os = "macos")
+))]
+mod tests {
+    use super::ProcessMemory;
+
+    #[test]
+    fn counts_the_memory_the_process_holds() {
+        const BLOCK: u64 = 64 * 1024 * 1024;
+        // Every byte is written, so every page of the block is in RAM while it is held.
+        let block = vec![1u8; BLOCK as usize];
+        let resident = ProcessMemory::resident_bytes();
+        let peak = ProcessMemory::peak_resident_bytes();
+        std::hint::black_box(&block);
+        assert!(
+            resident >= BLOCK,
+            "{resident} bytes resident while holding {BLOCK}"
+        );
+        assert!(
+            peak >= resident,
+            "a peak of {peak} bytes below the {resident} resident"
+        );
+    }
+}
