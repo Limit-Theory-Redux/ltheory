@@ -225,7 +225,7 @@ end
 
 ---@param archetype string
 ---@param seed GameSeed
----@return table[] meshes { mesh, material } each
+---@return MeshWithMaterial[] meshes { mesh, material } each
 local function buildHulkMesh(archetype, seed)
     local PropModels = require("Shared.Gen.Models.PropModels")
     local ok, meshes = pcall(PropModels.buildWreck, archetype, seed)
@@ -243,7 +243,7 @@ end
 ---@param seed GameSeed
 ---@param pos {x: number, y: number, z: number}
 ---@param scale number
----@param meshes table[]|nil
+---@param meshes MeshWithMaterial[]|nil
 ---@param lightColor Color|nil
 ---@param lightRadius number|nil
 ---@param lightIntensity number|nil
@@ -294,7 +294,7 @@ local VANISH_TIME = 1.4
 
 ---@param rng RNG
 ---@param hostility number|nil
----@return string key, table archetype the config entry
+---@return string key, table<string, unknown> archetype the config entry
 local function pickArchetype(rng, hostility)
     local c = cfg()
     local archetypes = c.archetypes
@@ -1478,7 +1478,7 @@ end
 
 --- Sensor signatures & discovered site entries for SystemMap and HUD markers.
 ---@param game Meridian
----@return table[]
+---@return table<string, unknown>[]
 function SalvageSites:mapEntries(game)
     local out = {}
     if not game or #self.sites == 0 then return out end
@@ -1538,7 +1538,7 @@ end
 
 --- Overview entries for discovered salvage sites and nearby streamed hulks/caches.
 ---@param shipPos Position
----@return table[]
+---@return OverviewEntry[]
 function SalvageSites:overviewEntries(shipPos)
     local out = {}
     if not shipPos then return out end

@@ -25,7 +25,7 @@ local ShipActions        = require("Input.ActionBindings.ShipActions")
 --- only to the camera manager (field of view offset, shake) and to
 --- RenderCoreSystem.motionFx, and puts everything back on `disable()`.
 ---@class SpeedFeelSystem
----@field settingsCues table
+---@field settingsCues table<string, boolean>
 local SpeedFeelSystem = Class("SpeedFeelSystem", function(self)
     self.settingsCues = {} -- reused: the cues as Settings has them this frame
     self.game = nil
@@ -48,7 +48,7 @@ end
 
 ---Start driving the view from `game`'s player ship (the game state: its
 ---`playerShip` and `mapMode` are read every frame).
----@param game table
+---@param game Meridian
 function SpeedFeelSystem:enable(game)
     self.game = game
     -- Subscribed once and never unsubscribed: a new scene disables and enables

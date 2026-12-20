@@ -5,12 +5,24 @@ local CelestialComponents = require("Modules.CelestialObjects.Components")
 
 --- Orbital simulation system — updates celestial body positions along their orbits
 --- and rotates planets/moons on their axes. Kinematic rigid bodies are moved via setPos().
+---@class OrbiterEntry
+---@field entity Entity
+---@field parentEntity Entity|nil
+---@field orbitRadius number
+---@field speed number
+---@field phase number
+---@field inclination number
+
+---@class FollowerEntry
+---@field entity Entity
+---@field parentEntity Entity
+
 ---@class OrbitalSystem
 local OrbitalSystem = {}
 
 --- Collect all orbiting bodies and followers from a star system hierarchy
 ---@param starSystem Entity The star system root entity
----@return table[] orbiters, table[] followers
+---@return OrbiterEntry[] orbiters, FollowerEntry[] followers
 function OrbitalSystem:collectOrbiters(starSystem)
     local orbiters = {}
     local followers = {}
@@ -38,8 +50,8 @@ end
 
 ---@param entity Entity
 ---@param parentEntity Entity|nil
----@param orbiters table[]
----@param followers table[]
+---@param orbiters OrbiterEntry[]
+---@param followers FollowerEntry[]
 function OrbitalSystem:_walkForOrbiters(entity, parentEntity, orbiters, followers)
     local orbitCmp = entity:get(SpatialComponents.Orbit)
     if orbitCmp then
@@ -100,9 +112,9 @@ function OrbitalSystem:_walkForOrbiters(entity, parentEntity, orbiters, follower
 end
 
 --- Update all orbiter positions for one frame
----@param orbiters table[] Array from collectOrbiters
+---@param orbiters OrbiterEntry[] Array from collectOrbiters
 ---@param dt number Delta time
----@param followers table[]|nil from collectOrbiters
+---@param followers FollowerEntry[]|nil from collectOrbiters
 function OrbitalSystem:update(orbiters, dt, followers)
     for _, orb in ipairs(orbiters) do
         orb.phase = orb.phase + orb.speed * dt

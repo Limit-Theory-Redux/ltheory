@@ -99,7 +99,7 @@ end
 ---@class RenderCoreTimedList
 ---@field list SceneList
 ---@field blend BlendMode   the bucket it draws in
----@field spec table        its scene pass spec (the bucket pass's attachments, kept contents)
+---@field spec { name: string, bufferOrder: integer[], clear: table<integer, boolean>, descs: table<integer, unknown> } its scene pass spec (the bucket pass's attachments, kept contents)
 ---@field used boolean      it has draws this frame
 ---@field entity Entity|nil the entity of its last transform
 ---@field index integer     that transform
@@ -931,7 +931,7 @@ function RenderCoreSystem:downsampleForPost()
 end
 
 --- Set directional lights for the scene (call before render)
----@param lights table[] Array of { dir: Vec3f (normalized, toward scene), color: Vec3f }
+---@param lights { dir: Vec3f, color: Vec3f }[] Array of { dir: Vec3f (normalized, toward scene), color: Vec3f }
 function RenderCoreSystem:setDirectionalLights(lights)
     self.directionalLights = lights
 end
@@ -996,9 +996,9 @@ end
 --- MAX_POINT_LIGHTS. A light whose sphere is wholly behind the eye or off
 --- the screen is left out. The list and its entries are reused the next
 --- frame.
----@param lights table[]
+---@param lights PointLightData[]
 ---@param eye Position
----@return table[] `{ light, rx, ry, rz, x, y, w, h, near }`, rx.. camera-relative
+---@return { light: PointLightData, rx: number, ry: number, rz: number, x: integer|nil, y: integer|nil, w: integer|nil, h: integer|nil, near: number }[] `{ light, rx, ry, rz, x, y, w, h, near }`, rx.. camera-relative
 function RenderCoreSystem:lightRects(lights, eye)
     local rot = CameraManager:getViewRot()
     local fwd, right, up = rot:getForward(), rot:getRight(), rot:getUp()
@@ -1306,7 +1306,7 @@ end
 --- measurement exactly `CAPTURE_READBACK_FRAMES` frames after starting it,
 --- waiting for it if needed: when a read completes otherwise depends on GPU
 --- timing, and with the slow adaptation that timing stays visible.
----@param settings table post-processing tonemap settings
+---@param settings table<string, unknown> post-processing tonemap settings
 ---@param dt number
 function RenderCoreSystem:updateAutoExposureTarget(settings, dt)
     local ae = self.autoExposure

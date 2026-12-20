@@ -11,7 +11,7 @@ local CelestialComponents = require("Modules.CelestialObjects.Components")
 --- AsteroidFieldSystem makes the near ones real as the ship arrives.
 ---@class AsteroidFields
 local AsteroidFields = {
-    ---@type table[] { anchor: Entity, field: AsteroidField, belt: Entity, name: string, position: Position }
+    ---@type { anchor: Entity, field: AsteroidField, belt: Entity, name: string, position: Position }[]
     places = {},
 }
 
@@ -84,7 +84,7 @@ end
 
 --- The fields as overview entries (SystemOverview:refresh), under Asteroids.
 ---@param shipPos Position
----@return table[]
+---@return OverviewEntry[]
 function AsteroidFields:overviewEntries(shipPos)
     local out = {}
     if not shipPos then return out end

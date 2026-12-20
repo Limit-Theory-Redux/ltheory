@@ -13,7 +13,7 @@ local PLAYER_FIELDS = {
     },
 }
 
----@type { [1]: table, [2]: string, [3]: any }[]|nil
+---@type { [1]: table<string, unknown>, [2]: string, [3]: any }[]|nil
 local defaults = nil
 ---@type string|nil
 local current = nil

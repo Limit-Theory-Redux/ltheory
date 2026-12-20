@@ -112,7 +112,7 @@ end
 
 --- Best enabled weapon mount telemetry for the active combat target.
 ---@param game Meridian
----@return table|nil
+---@return WeaponMountStatus|nil
 local function bestMountTelemetry(game)
     if not game.weaponMounts then return nil end
     local mounts = game:weaponMounts()
@@ -128,8 +128,8 @@ local function bestMountTelemetry(game)
     return best
 end
 
----@param tag string
----@return table
+---@param tag string|nil
+---@return number[]
 local function tagColor(tag)
     if tag == "LOCK" then return TAG_TEAL end
     if tag == "FALLOFF" or tag == "TRACKING" then return TAG_GOLD end

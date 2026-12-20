@@ -61,12 +61,12 @@ function Repro.during(what, fn)
     return result
 end
 
----@type (fun(game: table, dt: number))|false|nil
+---@type (fun(game: Meridian, dt: number))|false|nil
 local probe = nil
 
 --- The LTR_PROBE hook, once a sim frame. Loaded the first time; a file that
 --- fails to load is reported once and left off.
----@param game table
+---@param game Meridian
 ---@param dt number
 function Repro.probe(game, dt)
     if probe == nil then

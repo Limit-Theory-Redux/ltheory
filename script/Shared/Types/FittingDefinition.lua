@@ -30,9 +30,9 @@
 ---@field itemName string the item that *is* this fitting, by registry key
 ---@field itemId integer|nil the registry item id (populated by Fittings:add)
 ---@field weaponId integer|nil the weapon it mounts (Enums.Weapon.Type)
----@field effects table|nil { add = { stat = number }, scale = { stat = number } }
----@field ability table|nil { key = string, cooldown = number, duration = number|nil, magnitude = number|nil }
----@field tool table|nil a mounted tool (not a gun): { kind = "mining", cycle = seconds, units = per cycle }
+---@field effects { add?: table<string, number>, scale?: table<string, number> }|nil
+---@field ability { key: string, cooldown: number, duration?: number, magnitude?: number, [string]: unknown }|nil
+---@field tool { kind: string, cycle: number, units: integer }|nil a mounted tool (not a gun)
 ---@field prize boolean|nil
 ---@field blackMarket boolean|nil
 ---@field line string|nil faction gear: its line (Config.game.factionGear.lines)

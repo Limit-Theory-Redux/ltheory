@@ -38,9 +38,9 @@ end
 ---------------------------
 
 ---@class DeviceBindings
----@field keyboard? table[]
----@field mouse? table[]
----@field gamepad? table[]
+---@field keyboard? (ControlBind|Button)[]
+---@field mouse? (ControlBind|Button)[]
+---@field gamepad? (ControlBind|Button)[]
 ---@field label? string shown in the Controls screen (default: the action's name, split into words)
 ---@field group? string Controls screen group, e.g. "Flight" (default: "Other")
 ---@field hidden? boolean leave out of the Controls screen (bindings that don't do anything yet)
@@ -81,6 +81,10 @@ end)
 ---@field mult number|nil
 ---@field bias number|nil
 ---@field expn number|nil
+---@field invert? fun(self: ControlBind): ControlBind
+---@field setMult? fun(self: ControlBind, value: number): ControlBind
+---@field setBias? fun(self: ControlBind, value: number): ControlBind
+---@field setExpn? fun(self: ControlBind, value: number): ControlBind
 
 ---@param value number
 ---@param bind ControlBind

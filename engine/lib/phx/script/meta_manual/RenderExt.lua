@@ -207,7 +207,7 @@
 ---@field size? integer
 ---@field format? TexFormat
 ---@field params? ffi.cdata*
----@field inputs? table[]
+---@field inputs? table<integer, any>[]
 ---@field label? string
 ---@field mips? boolean
 

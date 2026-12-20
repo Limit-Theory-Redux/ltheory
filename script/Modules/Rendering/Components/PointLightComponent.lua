@@ -1,11 +1,19 @@
 local Component = require("Core.ECS.Component")
 
+---@class PointLightSource
+---@field position? Position
+---@field pos? Position
+---@field enabled? boolean
+---@field radius? number
+---@field intensity? number
+---@field color? ColorLike
+
 ---@class PointLightComponent: Component
 ---@field color Color
 ---@field radius number
 ---@field intensity number
 ---@field enabled boolean
----@field sources table[]|nil
+---@field sources PointLightSource[]|nil
 ---@overload fun(color: ColorLike|nil, radius: number, intensity: number, enabled?: boolean): PointLightComponent
 local PointLightComponent = Subclass("PointLightComponent", Component, function(self, color, radius, intensity, enabled)
     ---@cast self PointLightComponent
@@ -63,12 +71,12 @@ function PointLightComponent:isEnabled()
     return self.enabled == true
 end
 
----@param sources table[]|nil
+---@param sources PointLightSource[]|nil
 function PointLightComponent:setSources(sources)
     self.sources = sources
 end
 
----@return table[]|nil
+---@return PointLightSource[]|nil
 function PointLightComponent:getSources()
     return self.sources
 end

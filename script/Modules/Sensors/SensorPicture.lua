@@ -17,7 +17,7 @@ local PULSE_HEARD_TIME = 4 -- seconds the HUD shows who heard a pulse
 ---@field bearing number degrees clockwise from the ship's nose, in its plane
 ---@field elevation number degrees above the ship's plane (negative: below)
 ---@field distance number metres
----@field world table|nil where it is in the world (game units); for a ghost, where it was last seen
+---@field world Position|{ x: number, y: number, z: number }|nil where it is in the world (game units); for a ghost, where it was last seen
 ---@field known integer the best tier the sensor has had of it (0 = none)
 ---@field age number seconds since it last had that tier
 ---@field stale boolean a contact now, but it senses less of it than it knows: the details are as last seen

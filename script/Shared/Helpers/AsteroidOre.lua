@@ -23,13 +23,17 @@ local AsteroidOre = {}
 --- Set by `MiningField`: how much of its ore a rock has left right now, for
 --- rocks the miners are working. Without one (or for a rock it does not
 --- track) a rock holds its untouched maximum.
----@type (fun(field: Entity, asteroid: table): number|nil)|nil
+---@class WeightedOreList
+---@field [integer] { def: ItemDefinition, weight: number }
+---@field total number
+
+---@type (fun(field: Entity, asteroid: BeltAsteroidRecord): number|nil)|nil
 local yieldProvider = nil
 
 --- `MiningField` registers itself here when it builds a system's rocks, so a
 --- rock the miners have been stripping reports what is left of it rather than
 --- what it started with.
----@param fn (fun(field: Entity, asteroid: table): number|nil)|nil nil to clear it
+---@param fn (fun(field: Entity, asteroid: BeltAsteroidRecord): number|nil)|nil nil to clear it
 function AsteroidOre.setYieldProvider(fn)
     yieldProvider = fn
 end
@@ -54,7 +58,7 @@ end
 
 --- The fallback ores (res/data/ores.toml, `[fallback]`) as a weighted list
 --- of registry items, filtered by the current system's hostility.
----@return table list of { def = ItemDefinition, weight = number }, with `total`
+---@return WeightedOreList list of { def = ItemDefinition, weight = number }, with `total`
 local function configOres()
     if configOresCache then return configOresCache end
     local OreData = require("Shared.Data.OreData")
@@ -82,7 +86,7 @@ end
 --- materialized as a child belt entity whose composition is on the ring above
 --- it, so this walks up the parents to find one.
 ---@param field Entity a belt or ring entity
----@return table|nil list of { def = ItemDefinition, weight = number }, with `total`
+---@return WeightedOreList|nil list of { def = ItemDefinition, weight = number }, with `total`
 local function fieldComposition(field)
     local composition
     ---@type Entity|nil
@@ -123,7 +127,7 @@ end
 
 --- The ores a field can hold, and whether they came from its composition.
 ---@param field Entity a belt or ring entity
----@return table ores list of { def = ItemDefinition, weight = number }, with `total`
+---@return WeightedOreList ores list of { def = ItemDefinition, weight = number }, with `total`
 ---@return boolean fromComposition false when the config fallback was used
 function AsteroidOre.forField(field)
     local cached = oresByField[field]

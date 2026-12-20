@@ -65,7 +65,7 @@ local SignalTracker = {
 ---@field key string
 ---@field kind SignalKind
 ---@field entity Entity what it is: its true place
----@field subject table the manager's record of it: an NPC record, a dock, an anomaly, a site or a zone
+---@field subject NpcRecord|StationDock|UnstableAnomaly|SalvageSite|ResourceZone|table<string, unknown> the manager's record of it: an NPC record, a dock, an anomaly, a site or a zone
 ---@field dir NpcPoint the estimate's direction from the truth (fixed)
 ---@field passive number what listening gives, game units
 ---@field refined number|nil what scans and pulses narrowed it to
@@ -92,7 +92,7 @@ local SignalTracker = {
 ---@field key string
 ---@field kind SignalKind
 ---@field entity Entity
----@field subject table
+---@field subject NpcRecord|StationDock|UnstableAnomaly|SalvageSite|ResourceZone|table<string, unknown>
 ---@field pos NpcPoint|Position its true place
 ---@field here Position|NpcPoint the player's ship
 ---@field noise number what listening gives (game units)

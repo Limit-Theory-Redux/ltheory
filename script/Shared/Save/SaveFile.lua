@@ -176,9 +176,32 @@ function SaveFile.packEncoded(metaBytes, raw)
     })
 end
 
+---@class SaveHeader
+---@field version integer
+---@field flags integer
+---@field metaLength integer
+---@field payloadLength integer
+---@field rawLength integer
+---@field metaCrc integer
+---@field payloadCrc integer
+
+---@class SaveMeta
+---@field slot? string
+---@field name? string
+---@field savedAt? integer
+---@field playTime? integer
+---@field system? string
+---@field systemName? string
+---@field docked? string
+---@field credits? number
+---@field ship? string
+---@field gameVersion? string
+---@field schema? integer
+---@field [string] unknown
+
 --- A save as bytes.
----@param meta table what the save list shows
----@param state table the game
+---@param meta SaveMeta|nil what the save list shows
+---@param state SaveGameState|table<string, unknown> the game
 ---@return string
 function SaveFile.pack(meta, state)
     return SaveFile.packEncoded(SaveCodec.encode(meta or {}), SaveCodec.encode(state))
@@ -186,7 +209,7 @@ end
 
 --- Read the header and check it against the bytes there are.
 ---@param bytes string
----@return table|nil header
+---@return SaveHeader|nil header
 ---@return string|nil problem
 local function header(bytes)
     if #bytes < SaveFile.HEADER_SIZE then return nil, "too short to be a save" end
@@ -221,7 +244,7 @@ end
 
 --- Just the metadata, for a list of saves: nothing is decompressed.
 ---@param bytes string
----@return table|nil meta
+---@return SaveMeta|nil meta
 ---@return string|nil problem
 function SaveFile.unpackMeta(bytes)
     local h, problem = header(bytes)
@@ -235,8 +258,8 @@ end
 
 --- The whole save.
 ---@param bytes string
----@return table|nil meta
----@return table|string|nil state -- or the problem
+---@return SaveMeta|nil meta
+---@return SaveGameState|table<string, unknown>|string|nil state -- or the problem
 function SaveFile.unpack(bytes)
     local meta, problem = SaveFile.unpackMeta(bytes)
     if not meta then return nil, problem end
@@ -346,8 +369,8 @@ end
 
 --- Write a save, replacing any there was only once the new one is complete.
 ---@param path string
----@param meta table
----@param state table
+---@param meta SaveMeta|nil
+---@param state SaveGameState|table<string, unknown>
 ---@return boolean ok
 ---@return string|nil problem
 function SaveFile.write(path, meta, state)
@@ -392,7 +415,7 @@ end
 
 --- Read a save's summary (for a list of saves).
 ---@param path string
----@return table|nil meta
+---@return SaveMeta|nil meta
 ---@return string|nil problem
 function SaveFile.readMeta(path)
     local meta, problem = readBest(path, SaveFile.unpackMeta)
@@ -403,8 +426,8 @@ end
 --- file is damaged or missing and another (`candidates`) is good, that is
 --- read instead and the third result says whether it was the backup.
 ---@param path string
----@return table|nil meta
----@return table|string state -- or the problem
+---@return SaveMeta|nil meta
+---@return SaveGameState|table<string, unknown>|string state -- or the problem
 ---@return boolean|nil fromBackup
 function SaveFile.read(path)
     return readBest(path, SaveFile.unpack)

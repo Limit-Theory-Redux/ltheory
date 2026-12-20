@@ -90,7 +90,7 @@ end
 --- What a marker shows under its brackets, and its colour; nil: no marker.
 ---@param game Meridian
 ---@param e OverviewEntry
----@return string|nil hint, table|nil color, boolean|nil blocked a tool is missing
+---@return string|nil hint, number[]|nil color, boolean|nil blocked a tool is missing
 local function describe(game, e)
     local d = e.distance
     local cache, zone = e.salvageCache, e.resourceZone
@@ -147,7 +147,7 @@ end
 ---@param game Meridian
 ---@param e OverviewEntry
 ---@param reach number the laser's reach off a rock's surface
----@return string hint, table color, boolean|nil blocked a tool is missing
+---@return string hint, number[] color, boolean|nil blocked a tool is missing
 local function describeRock(game, e, reach)
     local job = game.miningJob
     if job and job.rock and SystemOverview.same(job.rock.entity, e.entity) then
@@ -162,7 +162,7 @@ local function describeRock(game, e, reach)
     return keyHint(mount, "mine", "Mining Laser Mk I"), ROCK
 end
 
----@param placed table[] rectangles already holding text { x0, y0, x1, y1 }
+---@param placed number[][] rectangles already holding text { x0, y0, x1, y1 }
 ---@param x0 number
 ---@param y0 number
 ---@param x1 number

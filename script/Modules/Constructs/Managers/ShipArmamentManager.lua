@@ -31,6 +31,7 @@ local WeaponResolver = require("Shared.Content.WeaponResolver")
 ---@field sideMatch boolean|nil
 ---@field weaponId integer|nil
 ---@field weaponRef ProceduralContentRef|nil
+---@field minimumTurretScale? number
 
 ---@class ShipArmamentManager
 ---@field mountDiscovery HullMountDiscovery

@@ -189,7 +189,7 @@ end
 
 --- A system's hostility level (Config.game.hostility.levels), or nil.
 ---@param system GalaxySystem
----@return table|nil
+---@return { name?: string, color?: number[], [string]: unknown }|nil
 local function hostilityOf(system)
     return system.hostility and Config.game.hostility.levels[system.hostility] or nil
 end

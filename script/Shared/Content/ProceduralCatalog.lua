@@ -9,7 +9,7 @@
 ---@field [string] any
 
 ---@class ProceduralCatalog
----@field _records table<string, table> by canonical key: each a generator's own record, with `ref` and `canonicalKey` set
+---@field _records table<string, table<string, any>> by canonical key: each a generator's own record, with `ref` and `canonicalKey` set
 ---@field _order string[] the keys, in the order they were registered
 local ProceduralCatalog = {
     _records = {},
@@ -48,7 +48,7 @@ function ProceduralCatalog:register(identity, record)
 end
 
 ---@param ref ProceduralContentRef|string
----@return table|nil
+---@return table<string, any>|nil
 function ProceduralCatalog:resolve(ref)
     local key = type(ref) == "table" and ref.canonicalKey or ref
     if type(key) ~= "string" then
@@ -80,7 +80,7 @@ function ProceduralCatalog:snapshot(record)
 end
 
 ---@param snapshot ProceduralCatalogRecord
----@return table
+---@return table<string, any>
 function ProceduralCatalog:restoreSnapshot(snapshot)
     assert(snapshot and snapshot.ref and snapshot.canonicalKey)
     local existing = self:resolve(snapshot.canonicalKey)

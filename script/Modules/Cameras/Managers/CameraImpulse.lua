@@ -59,7 +59,7 @@ end
 
 --- World-space distance attenuation relative to `CameraManager:getEye()`.
 --- Returns 0 at or beyond `maxDist`, and 1 at zero distance.
----@param pos Position|table world position with x, y, z fields
+---@param pos Position|{ x: number, y: number, z: number } world position with x, y, z fields
 ---@param refDist number reference distance in game units
 ---@param maxDist number cutoff distance in game units
 ---@param exponent number|nil falloff exponent (default 1.35, matching Sfx.playExplosion)
@@ -91,7 +91,7 @@ end
 --- combat paths.
 ---@param eventName string key in `Config.render.speedFeel.impulses`
 ---@param strength number|nil optional scalar driver (e.g. hit or debris damage)
----@param pos Position|table|nil optional world position for distance falloff
+---@param pos Position|{ x: number, y: number, z: number }|nil optional world position for distance falloff
 ---@param sizeClass string|nil optional size class key (`small`, `medium`, `large`, `capital`)
 ---@return number appliedTrauma trauma actually added to `CameraShake` (0 if suppressed)
 function CameraImpulse.emit(eventName, strength, pos, sizeClass)
