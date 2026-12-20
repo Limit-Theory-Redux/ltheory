@@ -7,6 +7,7 @@ local value, makeToolTip, widget = Common.value, Common.makeToolTip, Common.widg
 local STYLES = {
     go = { fill = "go", hover = "goHover", border = "goBorder" },
     blue = { fill = "fill", hover = "fillHover", border = "check" },
+    danger = { fill = "danger", hover = "dangerHover", border = "dangerBorder" },
 }
 local PLAIN = { fill = "button", hover = "buttonHover", border = "buttonBorder" }
 
@@ -17,7 +18,7 @@ local PLAIN = { fill = "button", hover = "buttonHover", border = "buttonBorder" 
 ---@field h number
 ---@field title string|function
 ---@field size number|nil
----@field style string|nil "go" or "blue"; else the plain one
+---@field style string|nil "go", "blue" or "danger"; else the plain one
 ---@field uppercase boolean|nil
 ---@field enabled function|nil
 ---@field visible function|nil
@@ -25,7 +26,8 @@ local PLAIN = { fill = "button", hover = "buttonHover", border = "buttonBorder" 
 ---@field callback function
 
 ---A boxed button. `style` "go" is the green one (Start), "blue" a blue one (a
----screen of its own, such as the HUD editor). Nothing is drawn while `visible()` is false.
+---screen of its own, such as the HUD editor), "danger" a red one (an action that
+---can't be undone). Nothing is drawn while `visible()` is false.
 ---@param args MenuButtonArgs
 local function Button(args)
     local toolTip = makeToolTip(args.toolTip)

@@ -157,6 +157,16 @@ function GameSave.list()
     return out
 end
 
+---Deletes a save's file (one of `GameSave.list`'s, readable or not).
+---@param save SaveSlotInfo
+---@return boolean ok
+---@return string|nil err Why it could not be deleted
+function GameSave.delete(save)
+    local ok, err = os.remove(save.path)
+    if not ok then return false, tostring(err) end
+    return true
+end
+
 ---A save's line in a list: its name, when it was made, and where.
 ---@param save SaveSlotInfo
 ---@return string
