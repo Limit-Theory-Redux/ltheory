@@ -51,8 +51,11 @@ It also gives:
   and why the rest weren't bought (every wanted kind at its cap, or without the credits), by kind;
 - **production time:** the producers' time running, starved of inputs, stocked with unsold output or
   blocked, together;
-- **the starved lines:** the ten lines starved longest, each with the inputs it lacked and in how many
-  samples: an input none of the system's rocks or stations supplies shows up here;
+- **the starved lines:** the chain's ten lines starved longest, each with the inputs it lacked and in
+  how many samples;
+- **the sidelines waiting:** the `optional` lines starved of what is brought, apart from the chain's
+  starvation (production time leaves them out too), each with the inputs that nothing in the system
+  offers (`no source in the system`: no station asks for them and no field yields them);
 - **the market:** each item's best ask and best bid on the stations' markets at the end, marked
   `(no route)` where the ask isn't under the bid: no hauler is paid to move what sits there.
 

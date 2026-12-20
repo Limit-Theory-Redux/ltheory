@@ -1,6 +1,6 @@
 use std::cell::{Ref, RefMut};
 use std::io::BufReader;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, TryRecvError};
 
 use glam::{Vec2, Vec3, Vec4};
@@ -28,9 +28,23 @@ const OCCLUSION_SDF_SAMPLES: u64 = 1024;
 /// keep whatever the memory held before.
 const BAKE_STEPS_PER_SUBMIT: u64 = 1 << 28;
 
-/// The steps of the band a timed bake measures the GPU's rate with (once in a
-/// run, `bake_rate`): small, so a slow GPU doesn't stall a frame long on it.
-const BAKE_CALIBRATION_STEPS: u64 = 1 << 22;
+/// The steps of the band a bake measures the GPU's rate with (`measure_rate`):
+/// enough that the fixed cost of handing a band over and waiting for it (a
+/// fraction of a millisecond) is small beside the GPU's work on it, and few
+/// enough that a slow GPU doesn't stall a frame long on it. A bake with fewer
+/// steps left doesn't measure.
+const BAKE_CALIBRATION_STEPS: u64 = 1 << 25;
+
+/// A bake rate below this many shader steps a second is no GPU's: the band
+/// that measured it waited on something else. `bake_rate` measures again, up to
+/// `BAKE_CALIBRATIONS` times in a run.
+const BAKE_PLAUSIBLE_RATE: f64 = 1e8;
+
+/// The most timed calibration bands a run draws (`bake_rate`).
+const BAKE_CALIBRATIONS: u32 = 3;
+
+/// Timed calibration bands drawn so far in this run.
+static BAKE_CALIBRATED: AtomicU32 = AtomicU32::new(0);
 
 /// The share of a timed step's time one band is sized to take on the GPU, at
 /// its measured rate (`bake_rate`).
@@ -40,14 +54,57 @@ const BAKE_BAND_SHARE: f64 = 0.5;
 /// one of them to finish.
 const BAKE_BANDS_IN_FLIGHT: usize = 2;
 
-/// Shader steps a second the GPU draws a bake at, measured by the run's first
-/// bake (`f64` bits; 0 until then).
+/// Shader steps a second the GPU draws a bake at (`f64` bits; 0 until a bake
+/// measured it): measured by the first bake big enough to time
+/// (`measure_rate`), then raised by every band of a blocking bake (`finish`)
+/// that measures a higher one (`raise_bake_rate`). A band's time is read on
+/// the CPU and holds waits besides the GPU's work, so a sample is never above
+/// the GPU's true rate, and the largest one seen is the best estimate.
 static BAKE_RATE: AtomicU64 = AtomicU64::new(0);
+
+/// Raises `BAKE_RATE` to `sample` steps a second when it is higher, and returns
+/// the rate kept.
+fn raise_bake_rate(sample: f64) -> f64 {
+    let mut current = BAKE_RATE.load(Ordering::Relaxed);
+    loop {
+        let rate = f64::from_bits(current);
+        let raised = raised_rate(rate, sample);
+        if raised == rate {
+            return rate;
+        }
+        match BAKE_RATE.compare_exchange_weak(
+            current,
+            raised.to_bits(),
+            Ordering::Relaxed,
+            Ordering::Relaxed,
+        ) {
+            Ok(_) => return raised,
+            Err(seen) => current = seen,
+        }
+    }
+}
 
 /// `BAKE_RATE`, once a bake has measured it.
 fn known_bake_rate() -> Option<f64> {
     let rate = f64::from_bits(BAKE_RATE.load(Ordering::Relaxed));
     (rate > 0.0).then_some(rate)
+}
+
+/// The rate kept when `sample` steps a second is measured over `rate`: the
+/// higher of the two (a sample that is not a positive number leaves `rate`).
+fn raised_rate(rate: f64, sample: f64) -> f64 {
+    if sample.is_finite() && sample > rate {
+        sample
+    } else {
+        rate
+    }
+}
+
+/// A bake measures the GPU's rate first: no rate is known yet, or the one known
+/// is below `BAKE_PLAUSIBLE_RATE` and fewer than `BAKE_CALIBRATIONS` bands were
+/// timed.
+fn needs_calibration(rate: Option<f64>, calibrated: u32) -> bool {
+    rate.is_none_or(|rate| rate < BAKE_PLAUSIBLE_RATE) && calibrated < BAKE_CALIBRATIONS
 }
 
 /// The compute-style mesh baking shaders, as fullscreen passes: `inputs` are
@@ -161,13 +218,21 @@ impl BakeBands {
     /// run's first bake measures the GPU's rate here (`BAKE_RATE`), at no cost
     /// to a bake that waits anyway.
     fn finish(&mut self, r: &mut Renderer, output: &Tex2D) {
-        if known_bake_rate().is_none() && self.y < self.height {
+        if needs_calibration(known_bake_rate(), BAKE_CALIBRATED.load(Ordering::Relaxed))
+            && self.can_calibrate()
+        {
             self.measure_rate(r, output, self.rows_per_band);
         }
         while self.y < self.height {
-            self.draw_band(r, output, self.rows_per_band);
+            let started = TimeStamp::now();
+            let rows = self.rows_per_band.min(self.height - self.y);
+            self.draw_band(r, output, rows);
             if self.y < self.height {
                 r.wait_for_gpu();
+                let steps = rows as u64 * self.steps_per_row;
+                if steps >= BAKE_CALIBRATION_STEPS {
+                    raise_bake_rate(steps as f64 / started.get_elapsed().max(1e-4));
+                }
             }
         }
         self.in_flight.clear();
@@ -175,28 +240,49 @@ impl BakeBands {
 
     /// Draws a band of `rows` rows alone on the GPU (the frames before it
     /// finished first), and keeps the rate it was drawn at (`BAKE_RATE`).
+    /// The render thread makes a bake's pipeline when its first band is drawn
+    /// (shader compilation, which can take a second), so a first row is drawn and
+    /// waited for before the timed band.
+    /// Only for a bake that `can_calibrate`: the timed band holds at least
+    /// `BAKE_CALIBRATION_STEPS`.
     fn measure_rate(&mut self, r: &mut Renderer, output: &Tex2D, rows: i32) -> f64 {
+        BAKE_CALIBRATED.fetch_add(1, Ordering::Relaxed);
+        self.draw_band(r, output, 1);
         r.wait_for_gpu();
         let started = TimeStamp::now();
-        let rows = rows.clamp(1, self.height - self.y);
+        let rows = (rows as u64)
+            .max(BAKE_CALIBRATION_STEPS.div_ceil(self.steps_per_row))
+            .clamp(1, (self.height - self.y).max(1) as u64) as i32;
         self.draw_band(r, output, rows);
         r.wait_for_gpu();
-        let rate = (rows as u64 * self.steps_per_row) as f64 / started.get_elapsed().max(1e-4);
-        BAKE_RATE.store(rate.to_bits(), Ordering::Relaxed);
+        let rate = raise_bake_rate(
+            (rows as u64 * self.steps_per_row) as f64 / started.get_elapsed().max(1e-4),
+        );
         tracing::debug!("mesh bakes: the GPU draws {rate:.3e} shader steps a second");
         rate
     }
 
-    /// The GPU's bake rate (`BAKE_RATE`), measured first if no bake did yet,
-    /// with a band of `BAKE_CALIBRATION_STEPS`: that band stalls the frame it
-    /// is in, so a run's blocking bakes (`finish`) measure it when they can.
-    fn bake_rate(&mut self, r: &mut Renderer, output: &Tex2D) -> f64 {
-        if let Some(rate) = known_bake_rate() {
-            return rate;
+    /// The rows left after the first one hold `BAKE_CALIBRATION_STEPS`: enough
+    /// to time (`measure_rate`).
+    fn can_calibrate(&self) -> bool {
+        ((self.height - self.y - 1).max(0) as u64) * self.steps_per_row >= BAKE_CALIBRATION_STEPS
+    }
+
+    /// The GPU's bake rate (`BAKE_RATE`), measured first when no rate is known
+    /// or the one known is below `BAKE_PLAUSIBLE_RATE` (`needs_calibration`) and
+    /// this bake is big enough to time (`can_calibrate`): that band stalls the
+    /// frame it is in, so a run's blocking bakes (`finish`) measure it when they
+    /// can. None while no bake has measured a rate.
+    fn bake_rate(&mut self, r: &mut Renderer, output: &Tex2D) -> Option<f64> {
+        let known = known_bake_rate();
+        if needs_calibration(known, BAKE_CALIBRATED.load(Ordering::Relaxed)) && self.can_calibrate()
+        {
+            let rows = BAKE_CALIBRATION_STEPS
+                .div_ceil(self.steps_per_row)
+                .clamp(1, self.rows_per_band as u64) as i32;
+            return Some(self.measure_rate(r, output, rows));
         }
-        let rows = (BAKE_CALIBRATION_STEPS / self.steps_per_row).clamp(1, self.rows_per_band as u64)
-            as i32;
-        self.measure_rate(r, output, rows)
+        known
     }
 
     /// Draws the next band of a bake spread over frames, without waiting for
@@ -215,8 +301,17 @@ impl BakeBands {
         if self.y >= self.height {
             return true;
         }
-        let rows = ((rate * seconds * BAKE_BAND_SHARE) as u64 / self.steps_per_row)
-            .clamp(1, self.rows_per_band as u64) as i32;
+        // What is left of a bake too small to time (fewer than
+        // `BAKE_CALIBRATION_STEPS`) is drawn in one band: no rate is needed for
+        // it, and none may be known yet.
+        let left = (self.height - self.y) as u64;
+        let rows = match rate {
+            Some(rate) if left * self.steps_per_row >= BAKE_CALIBRATION_STEPS => {
+                (rate * seconds * BAKE_BAND_SHARE) as u64 / self.steps_per_row
+            }
+            _ => left,
+        }
+        .clamp(1, self.rows_per_band as u64) as i32;
         let last = (self.y + rows).min(self.height) - 1;
         self.draw_band(r, output, rows);
         let view = output.view();
@@ -1255,5 +1350,23 @@ mod tests {
         store_bake(&mut vertices, &[0.5], "test");
         let uvx: Vec<f32> = vertices.iter().map(|v| v.uv.x).collect();
         assert_eq!(uvx, [0.5, 1.0, 1.0]);
+    }
+
+    #[test]
+    fn the_bake_rate_keeps_its_highest_sample() {
+        assert_eq!(raised_rate(0.0, 4.6e6), 4.6e6);
+        assert_eq!(raised_rate(4.6e6, 1.05e10), 1.05e10);
+        assert_eq!(raised_rate(1.05e10, 2e8), 1.05e10);
+        assert_eq!(raised_rate(1e9, f64::NAN), 1e9);
+        assert_eq!(raised_rate(1e9, f64::INFINITY), 1e9);
+        assert_eq!(raised_rate(1e9, -1.0), 1e9);
+    }
+
+    #[test]
+    fn an_implausible_bake_rate_is_measured_again_a_few_times() {
+        assert!(needs_calibration(None, 0));
+        assert!(needs_calibration(Some(4.6e6), 1));
+        assert!(!needs_calibration(Some(1.05e10), 1));
+        assert!(!needs_calibration(Some(4.6e6), BAKE_CALIBRATIONS));
     }
 }

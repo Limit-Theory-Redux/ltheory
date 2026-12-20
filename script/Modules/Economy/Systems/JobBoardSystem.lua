@@ -132,6 +132,24 @@ function JobBoardSystem:refresh()
         end
     end
 
+    -- An industry ship at work on a rock takes that ore from other miners too (`OnboardRefining`): a
+    -- buyer of it, at its feed price, for the room it has left. Not an order on a market: the ore is
+    -- handed over in space and paid by its owner.
+    local refiners = {}
+    for ship, refinery in Registry:iterEntities(Economy.OnboardRefinery) do
+        if refinery.feeding and Registry:hasEntity(ship) then refiners[#refiners + 1] = { ship = ship, refinery = refinery } end
+    end
+    table.sort(refiners, function(x, y) return x.ship.id < y.ship.id end)
+    for _, entry in ipairs(refiners) do
+        local ship, refinery = entry.ship, entry.refinery
+        local ore = refinery.feeding
+        if refinery.feedRoom > 0 and refinery.feedPrice > 0 then
+            bids[ore] = bids[ore] or {}
+            table.insert(bids[ore], { station = ship, itemId = ore, price = math.floor(refinery.feedPrice),
+                demand = refinery.feedRoom, feed = true })
+        end
+    end
+
     local trades = {}
     -- Supply projects' haul contracts: a fee a unit delivered to a station's bid, out of their escrow.
     local contracts = require("Modules.Projects.Managers.ProjectMethods").contracts("haul")
@@ -143,7 +161,8 @@ function JobBoardSystem:refresh()
             local terms = contract and contract.data.contract
             if terms and ((terms.from and terms.from ~= ask.station.id) or terms.mine) then contract = nil end
             local contractFee = contract and contract.fee or 0
-            if bid.station.id ~= ask.station.id and bid.price + contractFee > ask.price then
+            -- An industry ship takes ore from miners only, not from haulers that buy it.
+            if not bid.feed and bid.station.id ~= ask.station.id and bid.price + contractFee > ask.price then
                 trades[#trades + 1] = {
                     source = ask.station, destination = bid.station, itemId = ask.itemId,
                     buyPrice = ask.price, sellPrice = bid.price, supply = ask.supply, demand = bid.demand,
@@ -160,10 +179,10 @@ function JobBoardSystem:refresh()
         local left = quantity:getQuantity()
         if left > 0 and not rock:get(FieldRock) then
             for _, bid in ipairs(bids[item:getItem()] or {}) do
-                local production = bid.station:get(Economy.Production)
+                local production = not bid.feed and bid.station:get(Economy.Production)
                 local useRate = production and production:getRates()[item:getItem()] or 0
                 -- A Mine method's contract pays its fee on mining runs to the station.
-                local contract = contracts[bid.station.id .. ":" .. item:getItem()]
+                local contract = (not bid.feed and contracts[bid.station.id .. ":" .. item:getItem()]) or nil
                 if contract and not contract.data.contract.mine then contract = nil end
                 mining[#mining + 1] = {
                     rock = rock, station = bid.station, itemId = item:getItem(), sellPrice = bid.price,
@@ -181,9 +200,12 @@ function JobBoardSystem:refresh()
     local function offerSalvage(wreck, itemId, left)
         if left <= 0 then return end
         for _, bid in ipairs(bids[itemId] or {}) do
-            salvage[#salvage + 1] = {
-                wreck = wreck, station = bid.station, itemId = itemId, sellPrice = bid.price, left = left, demand = bid.demand,
-            }
+            if not bid.feed then
+                salvage[#salvage + 1] = {
+                    wreck = wreck, station = bid.station, itemId = itemId, sellPrice = bid.price, left = left,
+                    demand = bid.demand,
+                }
+            end
         end
     end
     for wreck, data in Registry:iterEntities(Salvage.Wreck) do
@@ -346,6 +368,27 @@ function JobBoardSystem:largestTradeLoad(claimed)
             offer.demand - claimed("bid:" .. offer.destination.id .. ":" .. offer.itemId))
         local definition = Items:getDefinition(offer.itemId)
         largest = math.max(largest, math.max(0, open) * (definition and definition.mass or 0))
+    end
+    return largest
+end
+
+---The largest load of a material an industry ship could refine for one bid, after the claims on it (the
+---bid's open quantity's mass), counting only materials whose ore the fields hold: what a faction would
+---buy one for (`SpawnerSystem:upkeepFleets`).
+---@param claimed fun(key: string): integer The agent system's claims
+---@return number mass
+function JobBoardSystem:largestRefineLoad(claimed)
+    local OnboardRecipes = require("Shared.Economy.OnboardRecipes")
+    local mined = {}
+    for _, offer in ipairs(self.mining) do mined[offer.itemId] = true end
+    local largest = 0
+    for ore in pairs(mined) do
+        local recipe = OnboardRecipes.forOre(ore)
+        local definition = recipe and Items:getDefinition(recipe.output)
+        for _, bid in ipairs(recipe and self.bids[recipe.output] or {}) do
+            local open = bid.demand - claimed("bid:" .. bid.station.id .. ":" .. recipe.output)
+            largest = math.max(largest, math.max(0, open) * (definition and definition.mass or 0))
+        end
     end
     return largest
 end

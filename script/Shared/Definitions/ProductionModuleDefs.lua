@@ -56,10 +56,11 @@ local ProductionModules = {
         recipes = { Recipes.ShipComputerAssembly, Recipes.ShipSensorAssembly, Recipes.ThrusterAssembly },
         maxSize = 4,
     },
-    -- Parts and materials into hulls.
+    -- Parts and materials into hulls, of a hull class each.
     Drydock = {
         name = "Drydock",
-        recipes = { Recipes.SoloHullDrydock },
+        recipes = { Recipes.SoloHullDrydock, Recipes.MediumHullDrydock, Recipes.LargeHullDrydock,
+            Recipes.VeryLargeHullDrydock },
         maxSize = 4,
     },
     -- Rations from water ice, for crews and colonists.

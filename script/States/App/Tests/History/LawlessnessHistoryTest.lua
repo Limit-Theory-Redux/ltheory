@@ -181,6 +181,14 @@ function LawlessnessTest:security()
     faction.treasury = 0
     investment:security(model, faction, held, 1)
     self:check(wild.security == 0, "a broke faction pays for no security (%.0f)", wild.security)
+    -- A broke faction with no stations of its own left (so no tax) in a system that still holds others'
+    -- stations: it gets no security for free.
+    wild.stations, wild.security = 3, 0
+    for _, entry in ipairs(held) do entry[2].stations = 0 end
+    investment:security(model, faction, held, 1)
+    self:check(wild.security == 0 and faction.treasury == 0,
+        "a broke faction with no stations of its own pays for no security (%s, treasury %s)",
+        tostring(wild.security), tostring(faction.treasury))
 end
 
 function LawlessnessTest:havens()

@@ -193,6 +193,11 @@ function StrategyModelTest:market()
     self:check(m.stock[(b - 1) * G + FOOD] > 0 and m.stock[(a - 1) * G + FOOD] < 1e6, "trade carries a good from the cheap end to the dear one")
     local goods = Market.of(model, a)
     self:check(goods and #goods == G and goods[1].label == "Ore", "a system's goods read out for the map")
+    -- A market saved before it kept its trade figures (a game saved before them) steps as a new one would.
+    m.flow, m.traded = nil, nil
+    local stepped = pcall(process.step, process, model, 0.5)
+    self:check(stepped and #m.flow == m.systems and #m.traded == m.systems,
+        "a market saved without its trade figures gets them and steps on")
 end
 
 function StrategyModelTest:determinism()
