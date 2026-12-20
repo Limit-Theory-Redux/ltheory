@@ -380,6 +380,10 @@ local Ruleset = {
             type = {
                 type = Enums.Gen.Rule.Custom,
                 default = Enums.Gen.AsteroidBeltTypes.Rocky,
+                ---@param rng RNG
+                ---@param _rule table
+                ---@param context table
+                ---@return string
                 fn = function(rng, _rule, context)
                     local B = Enums.Gen.AsteroidBeltTypes
                     local orbit = context:get("beltOrbit") or 2.7

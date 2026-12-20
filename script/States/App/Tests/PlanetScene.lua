@@ -163,6 +163,8 @@ function PlanetScene:createPlanet(seed)
     meshAtmo:computeNormals()
     meshAtmo:invert()
 
+    ---@param rng RNG
+    ---@return Vec3f
     local genColor = function(rng)
         local h = rng:getUniformRange(0, 0.5)
         local l = Math.Saturate(rng:getUniformRange(0.2, 0.3) + 0.05 * rng:getExp())
@@ -325,6 +327,10 @@ function PlanetScene:createMoons(seed, numMoons)
         local body = moonRNG:choose(bodies)
 
         -- Slight randomization
+        ---@param color Vec3f
+        ---@param rng RNG
+        ---@param amount number
+        ---@return Vec3f
         local function perturbColor(color, rng, amount)
             return Vec3f(
                 Math.Clamp(color.x + rng:getUniformRange(-amount, amount), 0, 1),
@@ -473,6 +479,7 @@ function PlanetScene:updateOrbitCamera(_dt)
     transform:setRot(rot)
 end
 
+---@param data EventData
 function PlanetScene:onStatePreRender(data)
     local dt = data:deltaTime()
     local scaledDT = dt * (self.timeScale or 1)
@@ -677,6 +684,7 @@ function PlanetScene:handleMouseClick()
     end
 end
 
+---@param raycastResult RayCastResult
 function PlanetScene:focusOnObject(raycastResult)
     local hitBody = raycastResult.body
 
@@ -719,6 +727,10 @@ function PlanetScene:focusOnObject(raycastResult)
     end
 end
 
+---@param targetEntity Entity
+---@param targetPos Position
+---@param distance number
+---@param forcePitch number?
 function PlanetScene:animateCameraToTarget(targetEntity, targetPos, distance, forcePitch)
     -- Get current camera position
     local camEntity = CameraManager:getActiveCameraEntity()

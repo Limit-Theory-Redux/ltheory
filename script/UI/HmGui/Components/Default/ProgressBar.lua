@@ -1,12 +1,8 @@
-local meta = {
-    __call = function(cls, ...)
-        return cls:new(...)
-    end
-}
+local ComponentFactory = require("UI.HmGui.UICore.ComponentFactory")
 
 ---@class UIComponentProgressBarFactory
 ---@overload fun(args: UIComponentProgressBarConstructor): UIComponentProgressBar
-local ProgressBar = setmetatable({}, meta)
+local ProgressBar = setmetatable({}, ComponentFactory.meta)
 ProgressBar.__index = ProgressBar
 
 ---@class UIComponentProgressBar: UIComponent

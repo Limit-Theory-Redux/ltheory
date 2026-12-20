@@ -60,8 +60,234 @@ files["script/Shared/Save/SaveWorker.lua"] = {
     globals = { "Run" },
 }
 
--- Mutable globals intentionally created/updated by the engine and startup scripts
-globals = {
+-- Core startup & defining files that initialize read-only engine singletons and namespaces
+files["script/Globals.lua"] = {
+    globals = {
+        "Core", "Render", "Config", "Enums", "GameState",
+        "UICore", "UILayout", "UIComponent",
+        "AppInit", "AppEventLoop", "EventTunnels", "AppClose", "Meridian",
+    },
+}
+files["script/Main.lua"] = {
+    globals = {
+        "Engine", "EventBus", "TaskQueue", "Input", "Window", "Gui", "Renderer",
+        "SetEngine", "InitSystem", "HandleEngineError",
+        "AppInit", "AppEventLoop", "AppClose",
+    },
+    read_globals = {
+        Config = { other_fields = true, fields = { gameVersion = { read_only = false } } },
+    },
+}
+files["script/Init.lua"] = {
+    globals = {
+        "__debug__", "__checklevel__", "__embedded__",
+        "ffi", "jit", "lfs", "Log", "Render", "Core", "CType",
+    },
+}
+files["script/Types/GameState.lua"] = { globals = { "GameState" } }
+files["script/States/App/Meridian.lua"] = {
+    globals = { "Meridian" },
+    read_globals = {
+        Config = {
+            other_fields = true,
+            fields = {
+                gen = {
+                    other_fields = true,
+                    fields = {
+                        scalePlanet = { read_only = false },
+                        scalePlanetMod = { read_only = false },
+                        scaleSystem = { read_only = false },
+                    },
+                },
+            },
+        },
+        GameState = {
+            other_fields = true,
+            fields = {
+                startGame = { read_only = false },
+                audio = { other_fields = true, fields = { soundEnabled = { read_only = false } } },
+                player = { other_fields = true, fields = { startupCamera = { read_only = false } } },
+                render = {
+                    other_fields = true,
+                    fields = { zNear = { read_only = false }, zFar = { read_only = false } },
+                },
+            },
+        },
+    },
+}
+files["script/Input/InputContext.lua"] = { globals = { "InputContext" } }
+
+-- Namespace population directories
+files["script/UI/HmGui/UICore/*.lua"] = { globals = { "UICore" } }
+files["script/UI/HmGui/Layouts/*.lua"] = { globals = { "UILayout" } }
+files["script/UI/HmGui/Components/**/*.lua"] = { globals = { "UIComponent" } }
+files["script/Enums/**/*.lua"] = { globals = { "Enums" } }
+files["script/Config/**/*.lua"] = { globals = { "Config" } }
+
+-- Targeted runtime field writers for GC, Meridian, Enums, Config, and GameState
+files["script/States/Application.lua"] = {
+    globals = { "GameState" },
+    read_globals = {
+        GC = {
+            other_fields = true,
+            fields = { debug = { other_fields = true, fields = { spreadFrames = { read_only = false } } } },
+        },
+    },
+}
+files["script/Modules/Constructs/Systems/AutoPilotSystem.lua"] = {
+    read_globals = { Meridian = { other_fields = true, fields = { course = { read_only = false } } } },
+}
+files["script/Modules/Constructs/Systems/TravelDriveSystem.lua"] = {
+    read_globals = { Meridian = { other_fields = true, fields = { course = { read_only = false } } } },
+}
+files["script/Modules/Navigation/Systems/GalaxyMap.lua"] = {
+    read_globals = {
+        Meridian = {
+            other_fields = true,
+            fields = { mapClosedFrame = { read_only = false }, mapMode = { read_only = false } },
+        },
+    },
+}
+files["script/UI/HmGui/Views/Gameplay/OverviewPanel.lua"] = {
+    read_globals = { Meridian = { other_fields = true, fields = { arrivalAction = { read_only = false } } } },
+}
+files["script/UI/HmGui/Views/Gameplay/WindowsPanel.lua"] = {
+    read_globals = { Meridian = { other_fields = true, fields = { drawerTab = { read_only = false } } } },
+}
+files["script/Shared/Audio/MusicPlayer.lua"] = {
+    read_globals = {
+        Enums = {
+            other_fields = true,
+            fields = { SoundtrackCount = { read_only = false }, SoundtrackNames = { read_only = false } },
+        },
+        GameState = {
+            other_fields = true,
+            fields = { audio = { other_fields = true, fields = { musicVolume = { read_only = false } } } },
+        },
+    },
+}
+files["script/Shared/UserSettings.lua"] = {
+    globals = { "GameState" },
+    read_globals = {
+        Config = {
+            other_fields = true,
+            fields = {
+                game = {
+                    other_fields = true,
+                    fields = { moonTexRes = { read_only = false }, planetTexRes = { read_only = false } },
+                },
+                render = {
+                    other_fields = true,
+                    fields = {
+                        camera = { other_fields = true, fields = { fov = { read_only = false } } },
+                        postFx = {
+                            other_fields = true,
+                            fields = {
+                                bloom = { other_fields = true, fields = { enable = { read_only = false } } },
+                                film = { other_fields = true, fields = { enable = { read_only = false } } },
+                                fxaa = { other_fields = true, fields = { enable = { read_only = false } } },
+                                tonemap = { other_fields = true, fields = { exposure = { read_only = false } } },
+                            },
+                        },
+                    },
+                },
+            },
+        },
+    },
+}
+files["script/States/App/Meridian/Deps.lua"] = {
+    read_globals = {
+        Config = {
+            other_fields = true,
+            fields = {
+                gen = {
+                    other_fields = true,
+                    fields = {
+                        scalePlanet = { read_only = false },
+                        scalePlanetMod = { read_only = false },
+                        scaleSystem = { read_only = false },
+                    },
+                },
+            },
+        },
+        GameState = {
+            other_fields = true,
+            fields = {
+                render = {
+                    other_fields = true,
+                    fields = { zNear = { read_only = false }, zFar = { read_only = false } },
+                },
+            },
+        },
+    },
+}
+files["script/States/App/Tests/JumpTest.lua"] = {
+    read_globals = {
+        Config = {
+            other_fields = true,
+            fields = { paths = { other_fields = true, fields = { files = { read_only = false } } } },
+        },
+        GameState = {
+            other_fields = true,
+            fields = { render = { other_fields = true, fields = { fullscreen = { read_only = false } } } },
+        },
+    },
+}
+files["script/States/App/Tests/MenuSmokeTest.lua"] = {
+    read_globals = {
+        Config = {
+            other_fields = true,
+            fields = { paths = { other_fields = true, fields = { files = { read_only = false } } } },
+        },
+        GameState = {
+            other_fields = true,
+            fields = { render = { other_fields = true, fields = { fullscreen = { read_only = false } } } },
+        },
+    },
+}
+files["script/UI/HmGui/Views/Gameplay/DebugMenu.lua"] = {
+    read_globals = {
+        Config = {
+            other_fields = true,
+            fields = {
+                game = {
+                    other_fields = true,
+                    fields = { debug = { other_fields = true, fields = { revealShips = { read_only = false } } } },
+                },
+            },
+        },
+    },
+}
+files["script/Modules/Navigation/Systems/SystemOverview.lua"] = {
+    read_globals = {
+        GameState = {
+            other_fields = true,
+            fields = {
+                ui = {
+                    other_fields = true,
+                    fields = {
+                        overviewFilterOrder = { read_only = false },
+                        overviewFilters = { read_only = false },
+                        overviewSort = { read_only = false },
+                        overviewSortDescending = { read_only = false },
+                    },
+                },
+            },
+        },
+    },
+}
+files["script/UI/HmGui/Views/MainMenu/Background.lua"] = {
+    read_globals = {
+        GameState = {
+            other_fields = true,
+            fields = { ui = { other_fields = true, fields = { backgroundClockEnabled = { read_only = false } } } },
+        },
+    },
+}
+files["script/UI/HmGui/Views/MainMenu/Settings.lua"] = { globals = { "GameState" } }
+
+-- Read-only globals injected at startup via Globals, Main, Init, Namespace.Inline, Aliases, LuaExtensions, ffi_common, and engine meta
+read_globals = {
     -- Globals.lua namespaces
     "Core",
     "Render",
@@ -101,10 +327,7 @@ globals = {
     "CType",
     "GC",
     "InputContext",
-}
 
--- Read-only globals injected at startup via Namespace.Inline, Aliases, LuaExtensions, ffi_common, and engine meta
-read_globals = {
     -- Config/Aliases.lua, RequireAll.lua, and Core/LuaExtensions globals
     "insert",
     "remove",

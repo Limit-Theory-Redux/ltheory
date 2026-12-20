@@ -1,12 +1,8 @@
-local meta = {
-    __call = function(cls, ...)
-        return cls:new(...)
-    end
-}
+local ComponentFactory = require("UI.HmGui.UICore.ComponentFactory")
 
 ---@class UIPageFactory
 ---@overload fun(args: UIPageConstructor): UIPage
-local Page = setmetatable({}, meta)
+local Page = setmetatable({}, ComponentFactory.meta)
 Page.__index = Page
 
 ---@class UIPage
@@ -57,6 +53,8 @@ function Page.new(_, args)
         table.insert(self.contents, component)
     end
 
+    ---@param self UIPage
+    ---@param view UIView
     newPage.addViewToPage = function(self, view)
         if not view then
             Log.Error("view nil")

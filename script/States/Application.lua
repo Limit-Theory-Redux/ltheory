@@ -4,6 +4,7 @@ local ShaderErrorOverlay = require('Shared.Tools.ShaderErrorOverlay')
 local RenderInfoOverlay = require('Shared.Tools.RenderInfoOverlay')
 local GeneralActions = require('Input.ActionBindings.GeneralActions')
 local CursorManager = require('Input.CursorManager')
+local ErrorHandler = require('Core.Util.ErrorHandler')
 
 ---@class Application
 ---@field resX integer
@@ -236,6 +237,7 @@ local function marginFor(heapKB)
     return math.max(GC_MARGIN_KB, heapKB * 0.5)
 end
 
+---@param data EventData
 function Application:onPostRender(data)
     Profiler.SetValue('gcmem', GC.GetMemory())
     Profiler.Begin('App.onPostRender')
@@ -362,7 +364,7 @@ function Application:captureTick()
         end
     end
     -- Wall-clock timing over the second half of the run (first half is warmup)
-    local half = math.floor(self.captureFrame / 2)
+    local half = math.max(1, math.floor(self.captureFrame / 2))
     if self.frameCount == half then
         self.captureStart = TimeStamp.Now()
         self.captureAcc = { lastFrame = -1, recv = {}, present = {}, busy = {}, commands = {}, draws = {}, mainWait = {}, gpu = {}, gpuFrame = -1 }
@@ -400,12 +402,14 @@ function Application:captureTick()
 
     -- RenderCoreSystem's smoothed FPS is derived from the fixed capture dt, so
     -- report real wall-clock frame time measured here instead.
-    local frames = self.frameCount - math.floor(self.captureFrame / 2)
+    local frames = self.frameCount - half
     local ft = frames > 0 and self.captureStart:getElapsed() * 1000 / frames or 0
     local fps = ft > 0 and 1000 / ft or 0
     -- Producer/consumer balance: share of the frame the render thread spent
     -- not executing/presenting (>= 15% idle => Lua/main thread is the bottleneck).
     -- Medians (microseconds -> ms) so one-off hitches don't skew the balance.
+    ---@param t number[]
+    ---@return number
     local function median(t)
         table.sort(t)
         return t[math.floor(#t / 2) + 1] or 0
@@ -536,13 +540,15 @@ function Application:immediateUI(renderFn)
     Window:beginDraw()
     ClipRect.PushDisabled()
 
-    do
-        renderFn()
-    end
+    local ok, err = xpcall(renderFn, ErrorHandler)
 
     -- Close again
     ClipRect.Pop()
     Window:endDraw()
+
+    if not ok then
+        error(err, 0)
+    end
 end
 
 return Application

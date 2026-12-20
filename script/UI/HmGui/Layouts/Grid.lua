@@ -3,11 +3,7 @@
 local Grid = {}
 Grid.__index = Grid
 
-local meta = {
-    __call = function(cls, ...)
-        return cls:new(...)
-    end
-}
+local ComponentFactory = require("UI.HmGui.UICore.ComponentFactory")
 
 ---@class UILayout
 ---@field state UIComponentState
@@ -196,6 +192,12 @@ function Grid.new(_, args)
     }
 
     ---Renders one child in a cell of its own and sizes the cell.
+    ---@param self UILayoutGrid
+    ---@param cells table|nil
+    ---@param horizontal boolean
+    ---@param index integer
+    ---@param count integer
+    ---@param child UIComponent|UILayout|fun(): (UIComponent|UILayout)
     newGridLayout.renderCell = function(self, cells, horizontal, index, count, child)
         Gui:beginStackContainer()
 
@@ -276,7 +278,7 @@ function Grid.new(_, args)
     return newGridLayout
 end
 
-setmetatable(Grid --[[@as table]], meta)
+setmetatable(Grid --[[@as table]], ComponentFactory.meta)
 
 -- Add to global UILayout table
 UILayout.Grid = Grid

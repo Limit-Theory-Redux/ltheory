@@ -70,6 +70,7 @@ local function row(label, value, mono, color)
 end
 
 --- What this session has come to: where, the ship, credits, hold, time.
+---@param game Meridian
 local function session(game)
     Gui:beginVerticalContainer()
     Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Top)

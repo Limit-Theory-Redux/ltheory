@@ -23,6 +23,10 @@ Ruleset.planets.aspects.orbitRadius = { type = Enums.Gen.Rule.Range, min = 0.9, 
 Ruleset.planets.aspects.type = {
     type = Enums.Gen.Rule.Custom,
     default = T.Barren,
+    ---@param rng RNG
+    ---@param _rule table
+    ---@param context table
+    ---@return string
     fn = function(rng, _rule, context)
         local orbit = context:get("orbitRadius") or 1.0
         if context:get("planetIndex") == 1 then
@@ -40,6 +44,10 @@ Ruleset.asteroidBelts.count = { type = Enums.Gen.Rule.Fixed, value = 2 }
 Ruleset.asteroidBelts.aspects.type = {
     type = Enums.Gen.Rule.Custom,
     default = B.Metallic,
+    ---@param rng RNG
+    ---@param _rule table
+    ---@param context table
+    ---@return string
     fn = function(rng, _rule, context)
         local orbit = context:get("beltOrbit") or 2.7
         local weights = orbit < 6.0 and { [B.Metallic] = 0.75, [B.Rocky] = 0.25 }

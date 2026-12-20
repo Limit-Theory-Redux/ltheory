@@ -85,6 +85,10 @@ function RenderingTest:onInit()
     EventBus:subscribe(Event.PreRender, self, self.updateBoxes)
 end
 
+---@param relativePos Vec3f|Position
+---@param id integer
+---@param res integer
+---@return Entity
 function RenderingTest:createBox(relativePos, id, res)
     local mesh      = Mesh.Box(res)
     local mat       = Materials.DebugColor:instance()
@@ -118,6 +122,7 @@ function RenderingTest:createBox(relativePos, id, res)
     return boxEntity
 end
 
+---@param data EventData
 function RenderingTest:updateBoxes(data)
     local dt = data:deltaTime()
     self.timer:update(dt)

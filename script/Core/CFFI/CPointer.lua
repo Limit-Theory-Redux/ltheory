@@ -1,12 +1,16 @@
 local Type  = require('Core.CFFI.Type')
 local cache = {}
 
+---@param ElemT table
+---@return table
 local function CreateCPointer(ElemT)
     local T = Type.Create('_ptr_' .. ElemT.name, true)
     T.niceName = ElemT.name .. '*'
     return T
 end
 
+---@param ElemT table
+---@return table
 local function CPointer(ElemT)
     if cache[ElemT.name] then return cache[ElemT.name] end
     local T = CreateCPointer(ElemT)

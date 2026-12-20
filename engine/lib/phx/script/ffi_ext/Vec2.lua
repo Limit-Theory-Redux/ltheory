@@ -132,21 +132,21 @@ local function defineVec2_t(t, mt)
         return (v.x * v.x + v.y * v.y)
     end
 
-    function mt.__index.ilerp(a, b, t)
-        a.x = a.x + (b.x - a.x) * t
-        a.y = a.y + (b.y - a.y) * t
+    function mt.__index.ilerp(a, b, factor)
+        a.x = a.x + (b.x - a.x) * factor
+        a.y = a.y + (b.y - a.y) * factor
     end
 
-    function mt.__index.lerp(a, b, t)
+    function mt.__index.lerp(a, b, factor)
         return (Vec2(
-            a.x + (b.x - a.x) * t,
-            a.y + (b.y - a.y) * t))
+            a.x + (b.x - a.x) * factor,
+            a.y + (b.y - a.y) * factor))
     end
 
-    function mt.__index.lerpv(a, b, t)
+    function mt.__index.lerpv(a, b, tv)
         return (Vec2(
-            a.x + (b.x - a.x) * t.x,
-            a.y + (b.y - a.y) * t.y))
+            a.x + (b.x - a.x) * tv.x,
+            a.y + (b.y - a.y) * tv.y))
     end
 
     function mt.__index.inormalize(v)

@@ -1,4 +1,7 @@
 local meta = {
+    ---@param cls table
+    ---@param ... unknown
+    ---@return ResponsiveSize
     __call = function(cls, ...)
         return cls:new(...)
     end

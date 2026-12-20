@@ -1,7 +1,7 @@
 //! wgpu surface/device/queue creation from the winit 0.30 window: turns the
-//! `winit::window::Window` into a wgpu instance/adapter/device/queue with a
-//! configured swapchain. The bundle moves to the render thread, where
-//! `WgpuCommandExecutor` owns it.
+//! `winit::window::Window` into a wgpu instance/adapter/device/queue and a
+//! surface configuration. The bundle moves to the render thread, where
+//! `WgpuCommandExecutor` owns it and configures the swapchain on first present.
 //!
 //! Present-mode mapping lives in [`crate::window::present_mode`]
 //! (`Vsync -> Fifo`, `NoVsync -> Mailbox`, else Immediate, else Fifo).
@@ -93,7 +93,8 @@ pub fn wanted_features(available: wgpu::Features) -> wgpu::Features {
 }
 
 /// Create instance → adapter → device/queue → surface (owned) from the winit
-/// window, and configure the swapchain for `present_mode`.
+/// window, and prepare the surface configuration for `present_mode`. Swapchain
+/// configuration is deferred until the first present.
 pub fn create_surface_bundle(
     window: Arc<winit::window::Window>,
     present_mode: PresentMode,
@@ -162,9 +163,12 @@ pub fn create_surface_bundle(
     {
         config.usage |= wgpu::TextureUsages::COPY_SRC;
     }
-    surface.configure(&device, &config);
+    // Do not call `surface.configure` here: creating a Vulkan swapchain and
+    // destroying it without ever presenting crashes Windows NVIDIA drivers
+    // (0x87D) if the app exits during `onInit`. `WgpuCommandExecutor`
+    // configures the surface on the first present instead.
     info!(
-        "wgpu surface configured: {}x{} format {:?} present {:?}",
+        "wgpu surface ready (deferred configure): {}x{} format {:?} present {:?}",
         width, height, config.format, config.present_mode
     );
 

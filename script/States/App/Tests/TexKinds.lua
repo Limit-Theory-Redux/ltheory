@@ -19,6 +19,10 @@ local function check(name, ok, detail)
 end
 
 --- Read `count` values of `read` ('readU8' / 'readF32') into a table.
+---@param bytes Bytes
+---@param read string
+---@param count integer
+---@return number[]
 local function readAll(bytes, read, count)
     bytes:rewind()
     local out = {}
@@ -26,6 +30,10 @@ local function readAll(bytes, read, count)
     return out
 end
 
+---@param a number[]
+---@param b number[]
+---@param eps number?
+---@return boolean
 local function sameList(a, b, eps)
     if #a ~= #b then return false end
     for i = 1, #a do
@@ -34,12 +42,16 @@ local function sameList(a, b, eps)
     return true
 end
 
+---@param values integer[]
+---@return Bytes
 local function writeU8s(values)
     local bytes = Bytes.Create(#values)
     for i = 1, #values do bytes:writeU8(values[i]) end
     return bytes
 end
 
+---@param values number[]
+---@return Bytes
 local function writeF32s(values)
     local bytes = Bytes.Create(#values * 4)
     for i = 1, #values do bytes:writeF32(values[i]) end

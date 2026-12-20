@@ -59,11 +59,19 @@ function StationTabs.bounties(_station, W, H)
         if StationFrame.matches(query, o.callsign, o.tierName, o.area, o.kind, o.clanName) then offers[#offers + 1] = o end
     end
     local sort = StationFrame.sorter("bounties", "reward")
+    ---@param o BountyContract
+    ---@return string
     local function target(o) return (o.callsign or ""):lower() end
     StationFrame.sortRows(offers, sort, {
+        ---@param o BountyContract
+        ---@return integer
         tier = function(o) return o.tier or 0 end,
         target = target,
+        ---@param o BountyContract
+        ---@return string
         where = function(o) return (o.area or ""):lower() end,
+        ---@param o BountyContract
+        ---@return number
         reward = function(o) return o.reward or 0 end,
     }, target)
     local contracts = BountyBoard.contracts

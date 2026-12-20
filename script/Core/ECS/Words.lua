@@ -42,6 +42,8 @@ vowels:add('y', 2.0)
 vowels:add('ee', 1.2)
 vowels:add('oo', 0.7)
 
+---@param rng RNG
+---@return string
 function Words.genName(rng)
     -- Word generator
     local parts = {}
@@ -53,6 +55,8 @@ function Words.genName(rng)
     return join(parts)
 end
 
+---@param rngv RNG
+---@return string
 function Words.getCoolName(rngv)
     -- Create an object name that, if the first name is short, adds a second name for presumed uniqueness
     local name  = Words.genName(rngv)

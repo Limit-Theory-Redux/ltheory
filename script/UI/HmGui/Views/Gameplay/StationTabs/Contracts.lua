@@ -31,6 +31,9 @@ local function clock(seconds)
 end
 
 --- Where a contract is handed in, for the lists.
+---@param g Meridian
+---@param k Contract
+---@return string, Color
 local function contractWhere(g, k)
     if k.ready then
         local key, label = ContractBoard.handInAt(k)
@@ -71,11 +74,19 @@ function StationTabs.contracts(_station, W, H)
         if StationFrame.matches(query, o.title, ContractBoard.KIND_NAMES[o.kind]) then offers[#offers + 1] = o end
     end
     local sort = StationFrame.sorter("contracts", "reward")
+    ---@param o Contract
+    ---@return string
     local function title(o) return (o.title or ""):lower() end
     StationFrame.sortRows(offers, sort, {
+        ---@param o Contract
+        ---@return string
         kind = function(o) return (ContractBoard.KIND_NAMES[o.kind] or ""):lower() end,
         request = title,
+        ---@param o Contract
+        ---@return number
         time = function(o) return o.duration or 0 end,
+        ---@param o Contract
+        ---@return number
         reward = function(o) return o.reward or 0 end,
     }, title)
     local contracts = ContractBoard.contracts

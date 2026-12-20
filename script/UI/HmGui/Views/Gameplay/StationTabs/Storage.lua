@@ -24,6 +24,8 @@ local STORAGE_FILTERS = {
     { id = "cons", label = "CONSUMABLES" },
     { id = "other", label = "OTHER" },
 }
+---@param item ItemDefinition
+---@return "ore"|"equip"|"cons"|"other"
 local function storageKind(item)
     local g = item.group or ""
     if g == "Ore" or g == "Raw Materials" or g == "Refined Materials" or g == "Gases" then return "ore" end
@@ -72,11 +74,19 @@ function StationTabs.storage(station, W, H)
         totalValue = totalValue + p * row.units
     end
     local sort = StationFrame.sorter("storage", "name")
+    ---@param row UIStockRow
+    ---@return string
     local function name(row) return string.lower(row.item.displayName or "") end
     StationFrame.sortRows(rows, sort, {
         name = name,
+        ---@param row UIStockRow
+        ---@return integer
         units = function(row) return row.units or 0 end,
+        ---@param row UIStockRow
+        ---@return number
         mass = function(row) return (row.item.volume or row.item.mass or 0) * row.units end,
+        ---@param row UIStockRow
+        ---@return number
         value = function(row) return (priceById[row.item.id] or 0) * row.units end,
     }, name)
 
@@ -168,11 +178,11 @@ function StationTabs.storage(station, W, H)
         txt("Pick a row", F.BODY, 13, C.DIM)
     end
     if button("SHIP  >", { kind = "primary", width = 120, height = 52, size = 15,
-            enabled = item ~= nil and st.where == "storage" }) then
+            enabled = item ~= nil and st.where == "storage" }) and item then
         move(item, store, hold, st.qty, "to the ship")
     end
     if button("<  STORAGE", { kind = "outline", width = 120, height = 52, size = 15,
-            enabled = item ~= nil and st.where == "hold" }) then
+            enabled = item ~= nil and st.where == "hold" }) and item then
         move(item, hold, store, st.qty, "to storage")
     end
     if button("DEPOSIT ALL", { kind = "outline", width = 120, height = 36, size = 12,

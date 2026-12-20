@@ -1,3 +1,4 @@
+---@param t table
 function table.clear(t)
     for i = #t, 1, -1 do t[i] = nil end
 end
@@ -14,6 +15,11 @@ local function safeToString(v)
     end
 end
 
+---@param tbl unknown
+---@param recurse boolean?
+---@param visited table?
+---@param depth integer?
+---@return string
 function table.tostring(tbl, recurse, visited, depth)
     visited = visited or {}
     depth   = depth or 0
@@ -52,6 +58,10 @@ function table.tostring(tbl, recurse, visited, depth)
     return table.concat(parts, "\n")
 end
 
+---@param o1 unknown
+---@param o2 unknown
+---@param ignore_mt boolean?
+---@return boolean
 function table.equal(o1, o2, ignore_mt)
     if o1 == o2 then return true end
     local o1Type = type(o1)

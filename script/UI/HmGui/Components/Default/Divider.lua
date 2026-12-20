@@ -1,12 +1,8 @@
-local meta = {
-    __call = function(cls, ...)
-        return cls:new(...)
-    end
-}
+local ComponentFactory = require("UI.HmGui.UICore.ComponentFactory")
 
 ---@class UIComponentDividerFactory
 ---@overload fun(args: UIComponentDividerConstructor): UIComponentDivider
-local Divider = setmetatable({}, meta)
+local Divider = setmetatable({}, ComponentFactory.meta)
 Divider.__index = Divider
 
 ---@class UIComponentDivider: UIComponent
