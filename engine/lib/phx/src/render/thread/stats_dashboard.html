@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Meridian Performance Profiler</title>
 <style>
   :root {
@@ -18,6 +19,7 @@
     --warn: #d29922;
     --orange: #f0883e;
     --bad: #f85149;
+    --bad-tag: #ff948f;
     --purple: #bc8cff;
   }
   * { box-sizing: border-box; }
@@ -30,7 +32,7 @@
     display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
     gap: 10px; margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px solid var(--border);
   }
-  .topbar h1 { font-size: 15px; margin: 0; color: var(--blue); display: flex; align-items: center; gap: 10px; }
+  .topbar h1 { font-size: 15px; margin: 0; color: var(--blue); display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
   .pill {
     font-size: 11px; padding: 2px 8px; border-radius: 999px;
     border: 1px solid var(--border); background: var(--panel); color: var(--muted);
@@ -84,11 +86,11 @@
 
   .panel {
     background: var(--panel); border: 1px solid var(--border); border-radius: 6px;
-    padding: 10px 12px;
+    padding: 10px 12px; min-width: 0;
   }
   .panel-title {
     font-size: 11px; text-transform: uppercase; letter-spacing: .05em;
-    color: var(--muted); margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center;
+    color: var(--muted); margin-bottom: 8px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px;
   }
   .panel-title h2 {
     font-size: inherit; font-weight: inherit; letter-spacing: inherit;
@@ -96,12 +98,12 @@
   }
 
   .grid {
-    display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 175px), 1fr));
     gap: 8px; margin-bottom: 12px;
   }
   .card {
     background: var(--panel); border: 1px solid var(--border); border-radius: 6px;
-    padding: 8px 10px;
+    padding: 8px 10px; min-width: 0;
   }
   .card .label { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
   .card .value { font-size: 16px; font-weight: 700; color: var(--bright); margin-top: 2px; }
@@ -120,7 +122,8 @@
   }
   input[type="text"] {
     background: #0d1117; color: var(--bright); border: 1px solid var(--border);
-    border-radius: 4px; padding: 4px 8px; font: inherit; font-size: 11px; min-width: 190px;
+    border-radius: 4px; padding: 4px 8px; font: inherit; font-size: 11px;
+    width: 190px; min-width: 0; max-width: 100%;
   }
   input[type="text"]:focus { border-color: var(--blue); }
   input:focus-visible,
@@ -156,6 +159,12 @@
   #flame-tip .t-row { display: flex; justify-content: space-between; gap: 14px; color: var(--text); }
   #flame-tip .t-row span:last-child { color: var(--bright); font-weight: 600; }
 
+  .table-scroll {
+    width: 100%; max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch;
+  }
+  .scope-controls {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px; max-width: 100%;
+  }
   table { width: 100%; border-collapse: collapse; font-size: 11px; }
   th, td { text-align: right; padding: 4px 7px; border-bottom: 1px solid #21262d; }
   th:first-child, td:first-child { text-align: left; }
@@ -181,7 +190,7 @@
   .bar.purple { background: var(--purple); }
   .tag {
     display: inline-block; padding: 1px 5px; border-radius: 3px; font-size: 10px;
-    background: rgba(248,81,73,.16); color: var(--bad); margin-left: 5px;
+    background: rgba(248,81,73,.16); color: var(--bad-tag); margin-left: 5px;
   }
   .meta { font-size: 11px; color: var(--muted); margin-top: 14px; }
   .toast {
@@ -230,20 +239,24 @@
       <h2 id="h-hotspots">Top CPU Hotspots (Self Time)</h2>
       <span id="hot-sub" style="text-transform:none;font-weight:400">what is chewing up CPU</span>
     </div>
-    <table id="t-hotspots">
-      <thead><tr><th>scope</th><th>self ms/f</th><th>incl ms/f</th><th>calls/f</th><th>self %</th></tr></thead>
-      <tbody><tr><td colspan="5" style="color:var(--muted)">Start profiler to capture CPU hotspots</td></tr></tbody>
-    </table>
+    <div class="table-scroll">
+      <table id="t-hotspots">
+        <thead><tr><th>scope</th><th>self ms/f</th><th>incl ms/f</th><th>calls/f</th><th>self %</th></tr></thead>
+        <tbody><tr><td colspan="5" style="color:var(--muted)">Start profiler to capture CPU hotspots</td></tr></tbody>
+      </table>
+    </div>
   </section>
   <section class="panel" aria-labelledby="h-spikes">
     <div class="panel-title">
       <h2 id="h-spikes">Top Frame-Spike / Hitch Offenders</h2>
       <span style="text-transform:none;font-weight:400">max single-frame spike</span>
     </div>
-    <table id="t-spikes">
-      <thead><tr><th>scope</th><th>max ms</th><th>mean ms</th><th>ratio</th><th>calls/f</th></tr></thead>
-      <tbody><tr><td colspan="5" style="color:var(--muted)">Start profiler to detect frame spikes</td></tr></tbody>
-    </table>
+    <div class="table-scroll">
+      <table id="t-spikes">
+        <thead><tr><th>scope</th><th>max ms</th><th>mean ms</th><th>ratio</th><th>calls/f</th></tr></thead>
+        <tbody><tr><td colspan="5" style="color:var(--muted)">Start profiler to detect frame spikes</td></tr></tbody>
+      </table>
+    </div>
   </section>
 </div>
 
@@ -307,20 +320,24 @@
       <h2 id="h-cats">Render-Thread Time by Category</h2>
       <span id="cat-sub" style="text-transform:none;font-weight:400"></span>
     </div>
-    <table id="t-cats">
-      <thead><tr><th>category</th><th>count</th><th>ms</th><th style="width:38%">share</th></tr></thead>
-      <tbody></tbody>
-    </table>
+    <div class="table-scroll">
+      <table id="t-cats">
+        <thead><tr><th>category</th><th>count</th><th>ms</th><th style="width:38%">share</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
   </section>
   <section class="panel" aria-labelledby="h-gpu">
     <div class="panel-title">
       <h2 id="h-gpu">GPU Pass Timings</h2>
       <span id="gpu-sub" style="text-transform:none;font-weight:400"></span>
     </div>
-    <table id="t-gpu">
-      <thead><tr><th>pass</th><th>smooth ms</th><th>last ms</th><th style="width:36%">share</th></tr></thead>
-      <tbody><tr><td colspan="4" style="color:var(--muted)">Waiting for GPU timing data…</td></tr></tbody>
-    </table>
+    <div class="table-scroll">
+      <table id="t-gpu">
+        <thead><tr><th>pass</th><th>smooth ms</th><th>last ms</th><th style="width:36%">share</th></tr></thead>
+        <tbody><tr><td colspan="4" style="color:var(--muted)">Waiting for GPU timing data…</td></tr></tbody>
+      </table>
+    </div>
   </section>
 </div>
 
@@ -330,37 +347,41 @@
     <h2 id="h-mem">Lua Memory Census (/memory.json)</h2>
     <span id="mem-sub" style="text-transform:none;font-weight:400">rising category = leak</span>
   </div>
-  <table id="t-mem">
-    <thead><tr><th>category</th><th>count</th><th>size</th><th style="width:35%">share</th></tr></thead>
-    <tbody><tr><td colspan="4" style="color:var(--muted)">No memory census pushed yet</td></tr></tbody>
-  </table>
+  <div class="table-scroll">
+    <table id="t-mem">
+      <thead><tr><th>category</th><th>count</th><th>size</th><th style="width:35%">share</th></tr></thead>
+      <tbody><tr><td colspan="4" style="color:var(--muted)">No memory census pushed yet</td></tr></tbody>
+    </table>
+  </div>
 </section>
 
 <!-- Full Producer Scope Table -->
 <section class="panel" aria-labelledby="h-scopes">
   <div class="panel-title">
     <h2 id="h-scopes">All Main-Thread Profiler Scopes</h2>
-    <div style="display:flex;align-items:center;gap:8px">
+    <div class="scope-controls">
       <input id="scope-filter" type="text" placeholder="Filter scopes…" oninput="renderScopeTable()">
       <span id="scope-count" style="text-transform:none;font-weight:400"></span>
     </div>
   </div>
-  <table id="t-scopes">
-    <thead>
-      <tr>
-        <th class="sortable"><button type="button" class="th-sort" onclick="sortScopes('name')">scope</button></th>
-        <th class="sortable"><button type="button" class="th-sort" onclick="sortScopes('parent')">parent</button></th>
-        <th class="sortable"><button type="button" class="th-sort" onclick="sortScopes('mean_ms')">self ms/f</button></th>
-        <th class="sortable"><button type="button" class="th-sort" onclick="sortScopes('incl_ms')">incl ms/f</button></th>
-        <th class="sortable"><button type="button" class="th-sort" onclick="sortScopes('scope_pct')">self %</button></th>
-        <th class="sortable"><button type="button" class="th-sort" onclick="sortScopes('calls_per_frame')">calls/f</button></th>
-        <th class="sortable"><button type="button" class="th-sort" onclick="sortScopes('min_ms')">min ms</button></th>
-        <th class="sortable"><button type="button" class="th-sort" onclick="sortScopes('max_ms')">max ms</button></th>
-        <th class="sortable"><button type="button" class="th-sort" onclick="sortScopes('total_ms')">total ms</button></th>
-      </tr>
-    </thead>
-    <tbody><tr><td colspan="9" style="color:var(--muted)">Profiler off — click Start Profiler above to record main-thread scopes</td></tr></tbody>
-  </table>
+  <div class="table-scroll">
+    <table id="t-scopes">
+      <thead>
+        <tr>
+          <th class="sortable"><button type="button" class="th-sort" onclick="sortScopes('name')">scope</button></th>
+          <th class="sortable"><button type="button" class="th-sort" onclick="sortScopes('parent')">parent</button></th>
+          <th class="sortable"><button type="button" class="th-sort" onclick="sortScopes('mean_ms')">self ms/f</button></th>
+          <th class="sortable"><button type="button" class="th-sort" onclick="sortScopes('incl_ms')">incl ms/f</button></th>
+          <th class="sortable"><button type="button" class="th-sort" onclick="sortScopes('scope_pct')">self %</button></th>
+          <th class="sortable"><button type="button" class="th-sort" onclick="sortScopes('calls_per_frame')">calls/f</button></th>
+          <th class="sortable"><button type="button" class="th-sort" onclick="sortScopes('min_ms')">min ms</button></th>
+          <th class="sortable"><button type="button" class="th-sort" onclick="sortScopes('max_ms')">max ms</button></th>
+          <th class="sortable"><button type="button" class="th-sort" onclick="sortScopes('total_ms')">total ms</button></th>
+        </tr>
+      </thead>
+      <tbody><tr><td colspan="9" style="color:var(--muted)">Profiler off — click Start Profiler above to record main-thread scopes</td></tr></tbody>
+    </table>
+  </div>
 </section>
 </main>
 
