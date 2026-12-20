@@ -157,6 +157,12 @@
 -- The game's Lua, with the engine stubbed out
 ------------------------------------------------------------------------------
 
+-- Large simulation loops span many economy modules and overflow LuaJIT's
+-- default 1000-trace / 512 KB mcode cache, causing repeated trace flushes.
+if jit and jit.opt then
+    jit.opt.start("maxtrace=4000", "maxmcode=4096")
+end
+
 local repoRoot = (function()
     -- Run from anywhere: resolve the repository root from this file's path
     local thisFile = debug.getinfo(1, "S").source:gsub("^@", "")
@@ -241,6 +247,7 @@ local SeedStub = Class("SeedComponent", function(self, seed) self.seed = seed en
 function SeedStub:getSeed() return self.seed end
 function SeedStub:setComponentName() end
 package.loaded["Modules.Core.Components"] = { Seed = SeedStub }
+package.loaded["Shared.Audio.Sfx"] = setmetatable({}, { __index = function() return function() end end })
 
 local StockComponent = require("Modules.Economy.Components.StockComponent")
 local ProductionComponent = require("Modules.Economy.Components.ProductionComponent")
@@ -705,6 +712,7 @@ if args.selftest then
     local Items = require("Shared.Registries.Items")
     local steel = Items:getByName("Steel")
     local plating = Repairs.platingItem()
+    assert(plating ~= nil, "Repairs.platingItem() returned nil")
     local turret = Items:getByName("Ember Repeater")
 
     -- Empty the shelves of the security bill so the order has to wait
@@ -900,6 +908,7 @@ if args.selftest then
     for _, r in ipairs(Productions:getAll()) do
         if r.displayName == "Ember Repeater" then turretLine = r end
     end
+    assert(turretLine ~= nil, "Ember Repeater recipe not found in Productions")
     local cost = PlayerBlueprints.licenseCost(turretLine)
     local net = PlayerBlueprints.runMargin(turretLine)
     check(math.abs(cost / net - Config.game.factory.licence.paybackRuns.Factory) < 0.6,
@@ -1562,13 +1571,26 @@ local function addFlow(bucket, itemId, units)
     bucket[itemId] = (bucket[itemId] or 0) + units
 end
 
+local okClear, clearTable = pcall(require, "table.clear")
+if not okClear then
+    clearTable = function(t)
+        for k in pairs(t) do t[k] = nil end
+    end
+end
+local beforeSnap, afterSnap = {}, {}
+
 --- A snapshot of every station's stock, to difference against.
+---@param target table<integer, integer>|nil
 ---@return table<integer, integer>
-local function snapshot()
-    local counts = {}
+local function snapshot(target)
+    local counts = target or beforeSnap
+    clearTable(counts)
     for _, station in ipairs(stations) do
-        for _, row in ipairs(station:get(StockComponent):list()) do
-            counts[row.item.id] = (counts[row.item.id] or 0) + row.units
+        local stock = station:get(StockComponent)
+        if stock then
+            for id, units in pairs(stock.units) do
+                counts[id] = (counts[id] or 0) + units
+            end
         end
     end
     return counts
@@ -1578,7 +1600,7 @@ end
 ---@param bucket table
 ---@param before table<integer, integer>
 local function record(bucket, before)
-    local after = snapshot()
+    local after = snapshot(afterSnap)
     for id, units in pairs(after) do
         addFlow(bucket, id, units - (before[id] or 0))
     end
