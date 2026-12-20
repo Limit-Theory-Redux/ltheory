@@ -133,7 +133,8 @@
     padding: 10px 16px; border-top: 1px solid var(--border); background: var(--panel2);
   }
   .field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
-  .field label { font-size: 11.5px; color: var(--sub); text-transform: uppercase; letter-spacing: 0.04em; font-weight: 600; }
+  .field label, .field-label { font-size: 11.5px; color: var(--sub); text-transform: uppercase; letter-spacing: 0.04em; font-weight: 600; margin: 0; }
+  .field-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
   .field-hint { font-size: 11.5px; color: var(--sub); line-height: 1.35; opacity: 0.85; }
   .field input:not([type="checkbox"]), .field select, .field textarea { width: 100%; min-width: 0; }
   .row2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
@@ -162,9 +163,9 @@
 
   /* Weapons grid */
   .wep-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 12px; padding: 14px; overflow: auto; flex: 1; }
-  .wep-card { background: var(--panel); border: 1px solid var(--border); border-radius: 5px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+  .wep-card { background: var(--panel); border: 1px solid var(--border); border-radius: 5px; padding: 12px; margin: 0; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
   .wep-card.dirty { border-color: var(--gold); }
-  .wep-card h4 { margin: 0; color: var(--teal); display: flex; justify-content: space-between; align-items: center; }
+  .wep-legend { float: left; width: 100%; padding: 0; margin: 0; color: var(--teal); font-weight: 700; font-size: 14px; display: flex; justify-content: space-between; align-items: center; }
 
   /* Raw editor */
   .raw-wrap { flex: 1; display: flex; flex-direction: column; min-height: 0; }
@@ -226,7 +227,7 @@
     display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
     background: var(--bg); border: 1px solid var(--border); border-radius: 4px; padding: 8px 10px;
   }
-  .doc-row label { font-size: 11px; color: var(--sub); text-transform: uppercase; margin-right: 2px; font-weight: 600; }
+  .doc-row label, .doc-row-lbl { font-size: 11px; color: var(--sub); text-transform: uppercase; margin-right: 2px; font-weight: 600; }
   .doc-row input { width: auto; min-width: 70px; padding: 5px 8px; font-size: 13px; }
   .doc-row input.item-in { width: 205px; }
   .doc-row input.num-in { width: 82px; font-family: var(--mono); }

@@ -85,6 +85,51 @@ function esc(s) {
     .replace(/'/g, '&#39;');
 }
 
+function sanitizeDomId(raw) {
+  const str = String(raw ?? '');
+  const clean = str.trim().replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '') || 'field';
+  if (clean === str && /^[A-Za-z0-9_-]+$/.test(str)) return clean;
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return `${clean}-${(h >>> 0).toString(36)}`;
+}
+
+function renderFormField({ id, label = '', labelHtml, controlHtml, hint = '', extraHtml = '', className = 'field', style = '' }) {
+  const fieldId = id ? String(id) : `fld_${sanitizeDomId(label || 'control')}`;
+  const lbl = labelHtml !== undefined ? labelHtml : esc(label);
+  const hintHtml = hint ? `<span class="field-hint">${esc(hint)}</span>` : '';
+  const styleAttr = style ? ` style="${style}"` : '';
+  return `<div class="${className}"${styleAttr}><label for="${esc(fieldId)}">${lbl}</label>${controlHtml}${extraHtml}${hintHtml}</div>`;
+}
+
+function fieldInput({ id, label = '', labelHtml, value = '', type = 'text', className = '', attrs = '', hint = '', extraHtml = '', fieldStyle = '' }) {
+  const fieldId = id ? String(id) : `fld_${sanitizeDomId(label || 'input')}`;
+  const clsAttr = className ? ` class="${className}"` : '';
+  const typeAttr = type && type !== 'text' ? ` type="${type}"` : '';
+  const extra = attrs ? ` ${attrs}` : '';
+  const controlHtml = `<input id="${esc(fieldId)}"${clsAttr}${typeAttr} value="${esc(value)}"${extra}>`;
+  return renderFormField({ id: fieldId, label, labelHtml, controlHtml, hint, extraHtml, style: fieldStyle });
+}
+
+function fieldTextarea({ id, label = '', labelHtml, value = '', className = '', attrs = '', hint = '', fieldStyle = '' }) {
+  const fieldId = id ? String(id) : `fld_${sanitizeDomId(label || 'textarea')}`;
+  const clsAttr = className ? ` class="${className}"` : '';
+  const extra = attrs ? ` ${attrs}` : '';
+  const controlHtml = `<textarea id="${esc(fieldId)}"${clsAttr}${extra}>${esc(value)}</textarea>`;
+  return renderFormField({ id: fieldId, label, labelHtml, controlHtml, hint, style: fieldStyle });
+}
+
+function fieldSelect({ id, label = '', labelHtml, optionsHtml = '', className = '', attrs = '', hint = '', fieldStyle = '' }) {
+  const fieldId = id ? String(id) : `fld_${sanitizeDomId(label || 'select')}`;
+  const clsAttr = className ? ` class="${className}"` : '';
+  const extra = attrs ? ` ${attrs}` : '';
+  const controlHtml = `<select id="${esc(fieldId)}"${clsAttr}${extra}>${optionsHtml}</select>`;
+  return renderFormField({ id: fieldId, label, labelHtml, controlHtml, hint, style: fieldStyle });
+}
+
 function parseId(raw) {
   if (typeof raw === 'number') return raw;
   const s = String(raw ?? '');
@@ -358,8 +403,8 @@ function renderItems(app) {
   app.innerHTML = `
     <div class="list-pane">
       <div class="toolbar">
-        <input class="search" id="srch" placeholder="Search items by id, name, description..." value="${esc(STATE.search)}">
-        <select id="flt1">
+        <input class="search" id="srch" aria-label="Search items" placeholder="Search items by id, name, description..." value="${esc(STATE.search)}">
+        <select id="flt1" aria-label="Filter items by group">
           <option value="">All Groups (${groups.length})</option>
           ${groups.map(g => `<option value="${esc(g)}" ${STATE.filter1===g?'selected':''}>${esc(g)}</option>`).join('')}
         </select>
@@ -439,25 +484,31 @@ function renderItemForm(it) {
       <span class="pill ${dirty?'gold':'teal'} mono">${dirty ? 'CACHED' : 'id = ' + esc(it.id)}</span>
     </div>
     <div class="editor-body">
-      <div class="field"><label>Name</label><input id="f_name" value="${esc(it.name)}"></div>
-      <div class="field"><label>Group</label>
-        <input id="f_group" list="grpList" value="${esc(it.group)}">
-        <datalist id="grpList">${groups.map(g => `<option value="${esc(g)}">`).join('')}</datalist>
-      </div>
+      ${fieldInput({ id: 'f_name', label: 'Name', value: it.name })}
+      ${fieldInput({
+        id: 'f_group',
+        label: 'Group',
+        value: it.group,
+        attrs: 'list="grpList"',
+        extraHtml: `<datalist id="grpList">${groups.map(g => `<option value="${esc(g)}">`).join('')}</datalist>`,
+      })}
       <div class="row3">
-        <div class="field"><label>Volume (m³)</label><input id="f_volume" type="number" step="any" value="${esc(it.volume ?? it.mass ?? 0)}"></div>
-        <div class="field"><label>Mass (t)</label><input id="f_mass" type="number" step="any" value="${esc(it.mass ?? 0)}"></div>
-        <div class="field"><label>Price (cr)</label><input id="f_price" type="number" step="any" value="${esc(it.price ?? 0)}"></div>
+        ${fieldInput({ id: 'f_volume', label: 'Volume (m³)', type: 'number', attrs: 'step="any"', value: it.volume ?? it.mass ?? 0 })}
+        ${fieldInput({ id: 'f_mass', label: 'Mass (t)', type: 'number', attrs: 'step="any"', value: it.mass ?? 0 })}
+        ${fieldInput({ id: 'f_price', label: 'Price (cr)', type: 'number', attrs: 'step="any"', value: it.price ?? 0 })}
       </div>
-      <div class="field"><label>Description ${linkedMod ? '<span style="color:var(--teal)">(auto-synced with Module #' + esc(linkedMod.id) + ')</span>' : '(optional — shown on tooltip)'}</label>
-        <textarea id="f_desc" placeholder="Optional lore or usage description...">${esc(shownDesc)}</textarea>
-      </div>
+      ${fieldTextarea({
+        id: 'f_desc',
+        labelHtml: `Description ${linkedMod ? '<span style="color:var(--teal)">(auto-synced with Module #' + esc(linkedMod.id) + ')</span>' : '(optional — shown on tooltip)'}`,
+        value: shownDesc,
+        attrs: 'placeholder="Optional lore or usage description..."',
+      })}
       <div class="field">
-        <label>Live Tooltip Preview</label>
+        <h4 class="field-label">Live Tooltip Preview</h4>
         <div class="tt-card" id="ttPrev"></div>
       </div>
       <div class="field">
-        <label>Foreign-Key References <span style="color:var(--teal)">(auto-cascaded on rename)</span></label>
+        <h4 class="field-label">Foreign-Key References <span style="color:var(--teal)">(auto-cascaded on rename)</span></h4>
         <div class="dim mono" style="font-size:11px;line-height:1.5" id="fkRefs"></div>
       </div>
     </div>
@@ -547,12 +598,12 @@ function renderModules(app) {
   app.innerHTML = `
     <div class="list-pane">
       <div class="toolbar">
-        <input class="search" id="srch" placeholder="Search modules by name, slot, description..." value="${esc(STATE.search)}">
-        <select id="flt1">
+        <input class="search" id="srch" aria-label="Search modules" placeholder="Search modules by name, slot, description..." value="${esc(STATE.search)}">
+        <select id="flt1" aria-label="Filter modules by slot">
           <option value="">All Slots</option>
           ${slots.map(s => `<option value="${s}" ${STATE.filter1===s?'selected':''}>${s}</option>`).join('')}
         </select>
-        <select id="flt2">
+        <select id="flt2" aria-label="Filter modules by hull class">
           <option value="">All Classes</option>
           ${classes.map(c => `<option value="${c}" ${STATE.filter2===c?'selected':''}>${c}</option>`).join('')}
         </select>
@@ -606,13 +657,20 @@ function runSyncCallback(name) {
   if (name === 'syncActiveModule') syncActiveModule();
 }
 
+function kvRowInnerHtml(prefix, onChangeFn, k = '', v = 1.0) {
+  const groupLabel = prefix === 'scale' ? 'effects.scale' : 'effects.add';
+  const valLabel = k ? `${groupLabel} value for ${k}` : `${groupLabel} stat value`;
+  const rmLabel = k ? `Remove ${groupLabel} row ${k}` : `Remove ${groupLabel} row`;
+  return `
+      <input class="mono k" aria-label="${esc(groupLabel)} stat key" placeholder="stat key" value="${esc(k)}" data-kv-input="${esc(onChangeFn)}">
+      <input class="cnt v" type="number" step="any" aria-label="${esc(valLabel)}" value="${esc(v)}" data-kv-input="${esc(onChangeFn)}">
+      <button type="button" class="btn sm danger" aria-label="${esc(rmLabel)}" data-action="remove-kv" data-onchange="${esc(onChangeFn)}">×</button>
+  `;
+}
+
 function kvRowsHtml(obj, prefix, onChangeFn) {
   return Object.entries(obj || {}).map(([k, v]) => `
-    <div class="kv-row" data-kv="${esc(prefix)}">
-      <input class="mono k" placeholder="stat key" value="${esc(k)}" data-kv-input="${esc(onChangeFn)}">
-      <input class="cnt v" type="number" step="any" value="${esc(v)}" data-kv-input="${esc(onChangeFn)}">
-      <button class="btn sm danger" data-action="remove-kv" data-onchange="${esc(onChangeFn)}">×</button>
-    </div>
+    <div class="kv-row" data-kv="${esc(prefix)}">${kvRowInnerHtml(prefix, onChangeFn, k, v)}</div>
   `).join('');
 }
 
@@ -620,7 +678,7 @@ function addKvRow(containerId, prefix, onChangeFn) {
   const div = document.createElement('div');
   div.className = 'kv-row';
   div.dataset.kv = prefix;
-  div.innerHTML = `<input class="mono k" placeholder="stat key" data-kv-input="${esc(onChangeFn)}"><input class="cnt v" type="number" step="any" value="1.0" data-kv-input="${esc(onChangeFn)}"><button class="btn sm danger" data-action="remove-kv" data-onchange="${esc(onChangeFn)}">×</button>`;
+  div.innerHTML = kvRowInnerHtml(prefix, onChangeFn, '', 1.0);
   document.getElementById(containerId).appendChild(div);
   runSyncCallback(onChangeFn);
 }
@@ -684,44 +742,56 @@ function renderModuleForm(m) {
       <span class="pill ${dirty?'gold':'teal'} mono">${dirty ? 'CACHED' : 'id = ' + esc(m.id)}</span>
     </div>
     <div class="editor-body">
-      <div class="field"><label>Name</label><input id="m_name" value="${esc(m.name)}"></div>
-      <div class="field"><label>Linked Item (items.toml)</label><input id="m_item" list="allItemNames" value="${esc(m.item)}"></div>
-      ${isNew ? `<label style="display:flex;align-items:center;gap:6px;font-size:11px;color:var(--teal)"><input type="checkbox" id="m_mkItem" ${m._createItem!==false?'checked':''}> Also auto-create matching Equipment item in items.toml</label>` : ''}
+      ${fieldInput({ id: 'm_name', label: 'Name', value: m.name })}
+      ${fieldInput({ id: 'm_item', label: 'Linked Item (items.toml)', value: m.item, attrs: 'list="allItemNames"' })}
+      ${isNew ? `<label for="m_mkItem" style="display:flex;align-items:center;gap:6px;font-size:11px;color:var(--teal)"><input type="checkbox" id="m_mkItem" ${m._createItem!==false?'checked':''}> Also auto-create matching Equipment item in items.toml</label>` : ''}
       <div class="row3">
-        <div class="field"><label>Slot</label>
-          <select id="m_slot">
-            ${['module','weapon','auxiliary','keystone'].map(s => `<option value="${s}" ${m.slot===s?'selected':''}>${s}</option>`).join('')}
-          </select>
-        </div>
-        <div class="field"><label>Hull Class</label>
-          <select id="m_class">
-            <option value="">(default)</option>
-            ${['S','M','L','C'].map(c => `<option value="${c}" ${m.class===c?'selected':''}>${c}</option>`).join('')}
-          </select>
-        </div>
-        <div class="field"><label>Weapon Size</label>
-          <select id="m_size">
-            <option value="">(none)</option>
-            ${['S','M','L','C'].map(c => `<option value="${c}" ${m.size===c?'selected':''}>${c}</option>`).join('')}
-          </select>
-        </div>
+        ${fieldSelect({
+          id: 'm_slot',
+          label: 'Slot',
+          optionsHtml: ['module','weapon','auxiliary','keystone'].map(s => `<option value="${s}" ${m.slot===s?'selected':''}>${s}</option>`).join(''),
+        })}
+        ${fieldSelect({
+          id: 'm_class',
+          label: 'Hull Class',
+          optionsHtml: `<option value="">(default)</option>${['S','M','L','C'].map(c => `<option value="${c}" ${m.class===c?'selected':''}>${c}</option>`).join('')}`,
+        })}
+        ${fieldSelect({
+          id: 'm_size',
+          label: 'Weapon Size',
+          optionsHtml: `<option value="">(none)</option>${['S','M','L','C'].map(c => `<option value="${c}" ${m.size===c?'selected':''}>${c}</option>`).join('')}`,
+        })}
       </div>
-      <div class="field"><label>Weapon Enum (if slot = weapon)</label><input id="m_weapon" class="mono" value="${esc(m.weapon || '')}"></div>
-      <div class="field"><label>Description</label><textarea id="m_desc">${esc(m.description || '')}</textarea></div>
+      ${fieldInput({ id: 'm_weapon', label: 'Weapon Enum (if slot = weapon)', className: 'mono', value: m.weapon || '' })}
+      ${fieldTextarea({ id: 'm_desc', label: 'Description', value: m.description || '' })}
       <div class="field">
-        <label style="display:flex;justify-content:space-between">effects.add <button class="btn sm" data-action="add-kv" data-target="kvAdd" data-prefix="add" data-onchange="syncActiveModule">+ Add</button></label>
-        <div class="kv-list" id="kvAdd">${kvRowsHtml(m.effects?.add, 'add', 'syncActiveModule')}</div>
+        <div class="field-head">
+          <h4 class="field-label" id="hdr-kvAdd">effects.add</h4>
+          <button type="button" class="btn sm" data-action="add-kv" data-target="kvAdd" data-prefix="add" data-onchange="syncActiveModule">+ Add</button>
+        </div>
+        <div class="kv-list" id="kvAdd" role="group" aria-labelledby="hdr-kvAdd">${kvRowsHtml(m.effects?.add, 'add', 'syncActiveModule')}</div>
       </div>
       <div class="field">
-        <label style="display:flex;justify-content:space-between">effects.scale <button class="btn sm" data-action="add-kv" data-target="kvScale" data-prefix="scale" data-onchange="syncActiveModule">+ Add</button></label>
-        <div class="kv-list" id="kvScale">${kvRowsHtml(m.effects?.scale, 'scale', 'syncActiveModule')}</div>
+        <div class="field-head">
+          <h4 class="field-label" id="hdr-kvScale">effects.scale</h4>
+          <button type="button" class="btn sm" data-action="add-kv" data-target="kvScale" data-prefix="scale" data-onchange="syncActiveModule">+ Add</button>
+        </div>
+        <div class="kv-list" id="kvScale" role="group" aria-labelledby="hdr-kvScale">${kvRowsHtml(m.effects?.scale, 'scale', 'syncActiveModule')}</div>
       </div>
-      <div class="field"><label>ability (JSON object, optional)</label>
-        <textarea id="m_ability" class="code" placeholder='{"key":"shieldBoost","cooldown":18,"magnitude":0.35}'>${m.ability ? esc(JSON.stringify(m.ability)) : ''}</textarea>
-      </div>
-      <div class="field"><label>tool (JSON object, optional)</label>
-        <textarea id="m_tool" class="code" placeholder='{"kind":"mining","range":1.5}'>${m.tool ? esc(JSON.stringify(m.tool)) : ''}</textarea>
-      </div>
+      ${fieldTextarea({
+        id: 'm_ability',
+        label: 'ability (JSON object, optional)',
+        className: 'code',
+        value: m.ability ? JSON.stringify(m.ability) : '',
+        attrs: `placeholder='{"key":"shieldBoost","cooldown":18,"magnitude":0.35}'`,
+      })}
+      ${fieldTextarea({
+        id: 'm_tool',
+        label: 'tool (JSON object, optional)',
+        className: 'code',
+        value: m.tool ? JSON.stringify(m.tool) : '',
+        attrs: `placeholder='{"kind":"mining","range":1.5}'`,
+      })}
     </div>
     <div class="editor-foot">
       <span class="dim mono" style="font-size:11px">Auto-cached · Ctrl+S to save</span>
@@ -777,8 +847,8 @@ function renderRecipes(app) {
   app.innerHTML = `
     <div class="list-pane">
       <div class="toolbar">
-        <input class="search" id="srch" placeholder="Search recipes by name, input, or output item..." value="${esc(STATE.search)}">
-        <select id="flt1">
+        <input class="search" id="srch" aria-label="Search recipes" placeholder="Search recipes by name, input, or output item..." value="${esc(STATE.search)}">
+        <select id="flt1" aria-label="Filter recipes by category">
           <option value="">All Categories (${classes.length})</option>
           ${classes.map(c => `<option value="${esc(c)}" ${STATE.filter1===c?'selected':''}>${esc(recipeClassLabel(c))}</option>`).join('')}
         </select>
@@ -830,20 +900,28 @@ function renderRecipes(app) {
   else document.getElementById('recEditor').innerHTML = `<div class="editor-body dim">Select a recipe to edit or click <strong>+ New Recipe</strong>.</div>`;
 }
 
-function ioRowsHtml(list) {
+function ioRowInnerHtml(kind = 'Recipe', item = '', count = 1) {
+  const lower = kind.toLowerCase();
+  const cntLabel = item ? `${kind} quantity for ${item}` : `${kind} quantity`;
+  const rmLabel = item ? `Remove ${lower} ${item}` : `Remove ${lower} row`;
+  return `
+      <input list="allItemNames" class="k" aria-label="${esc(kind)} item name" placeholder="Item name" value="${esc(item)}" data-io-input="1">
+      <input class="cnt v" type="number" min="1" step="1" aria-label="${esc(cntLabel)}" value="${esc(count)}" data-io-input="1">
+      <button type="button" class="btn sm danger" aria-label="${esc(rmLabel)}" data-action="remove-io">×</button>
+  `;
+}
+
+function ioRowsHtml(list, kind = 'Recipe') {
   return (list || []).map(x => `
-    <div class="kv-row">
-      <input list="allItemNames" class="k" placeholder="Item name" value="${esc(x.item)}" data-io-input="1">
-      <input class="cnt v" type="number" min="1" step="1" value="${esc(x.count)}" data-io-input="1">
-      <button class="btn sm danger" data-action="remove-io">×</button>
-    </div>
+    <div class="kv-row">${ioRowInnerHtml(kind, x.item, x.count)}</div>
   `).join('');
 }
 
 function addIoRow(containerId) {
+  const kind = containerId === 'recOut' ? 'Output' : 'Input';
   const div = document.createElement('div');
   div.className = 'kv-row';
-  div.innerHTML = `<input list="allItemNames" class="k" placeholder="Item name" data-io-input="1"><input class="cnt v" type="number" min="1" step="1" value="1" data-io-input="1"><button class="btn sm danger" data-action="remove-io">×</button>`;
+  div.innerHTML = ioRowInnerHtml(kind, '', 1);
   document.getElementById(containerId).appendChild(div);
   syncActiveRecipe();
 }
@@ -893,21 +971,30 @@ function renderRecipeForm(r) {
       <span class="pill ${dirty?'gold':'teal'} mono">${dirty ? 'CACHED' : 'id = ' + esc(r.id)}</span>
     </div>
     <div class="editor-body">
-      <div class="field"><label>Name</label><input id="r_name" value="${esc(r.name)}"></div>
+      ${fieldInput({ id: 'r_name', label: 'Name', value: r.name })}
       <div class="row2">
-        <div class="field"><label>Class</label>
-          <input id="r_class" list="recClsList" value="${esc(r.class)}">
-          <datalist id="recClsList">${classes.map(c => `<option value="${esc(c)}">`).join('')}</datalist>
+        ${fieldInput({
+          id: 'r_class',
+          label: 'Class',
+          value: r.class,
+          attrs: 'list="recClsList"',
+          extraHtml: `<datalist id="recClsList">${classes.map(c => `<option value="${esc(c)}">`).join('')}</datalist>`,
+        })}
+        ${fieldInput({ id: 'r_dur', label: 'Duration (s)', type: 'number', attrs: 'step="any"', value: r.duration ?? 10 })}
+      </div>
+      <div class="field">
+        <div class="field-head">
+          <h4 class="field-label" id="hdr-recIn">Inputs</h4>
+          <button type="button" class="btn sm" data-action="add-io" data-target="recIn">+ Add Input</button>
         </div>
-        <div class="field"><label>Duration (s)</label><input id="r_dur" type="number" step="any" value="${esc(r.duration ?? 10)}"></div>
+        <div class="kv-list" id="recIn" role="group" aria-labelledby="hdr-recIn">${ioRowsHtml(r.inputs, 'Input')}</div>
       </div>
       <div class="field">
-        <label style="display:flex;justify-content:space-between">Inputs <button class="btn sm" data-action="add-io" data-target="recIn">+ Add Input</button></label>
-        <div class="kv-list" id="recIn">${ioRowsHtml(r.inputs)}</div>
-      </div>
-      <div class="field">
-        <label style="display:flex;justify-content:space-between">Outputs <button class="btn sm" data-action="add-io" data-target="recOut">+ Add Output</button></label>
-        <div class="kv-list" id="recOut">${ioRowsHtml(r.outputs)}</div>
+        <div class="field-head">
+          <h4 class="field-label" id="hdr-recOut">Outputs</h4>
+          <button type="button" class="btn sm" data-action="add-io" data-target="recOut">+ Add Output</button>
+        </div>
+        <div class="kv-list" id="recOut" role="group" aria-labelledby="hdr-recOut">${ioRowsHtml(r.outputs, 'Output')}</div>
       </div>
     </div>
     <div class="editor-foot">
@@ -943,8 +1030,8 @@ function renderHulls(app) {
   app.innerHTML = `
     <div class="list-pane">
       <div class="toolbar">
-        <input class="search" id="srch" placeholder="Search ships by name, role, item, description..." value="${esc(STATE.search)}">
-        <select id="flt1">
+        <input class="search" id="srch" aria-label="Search ships" placeholder="Search ships by name, role, item, description..." value="${esc(STATE.search)}">
+        <select id="flt1" aria-label="Filter ships by class">
           <option value="">All Classes</option>
           ${classes.map(c => `<option value="${c}" ${STATE.filter1===c?'selected':''}>Class ${c}</option>`).join('')}
         </select>
@@ -1009,16 +1096,16 @@ function socketRowsHtml(sockets) {
   const sizeOpts = ['S', 'M', 'L', 'C'];
   const roleOpts = ['Line', 'Heavy', 'PointDefense'];
   const optHtml = (list, cur) => list.map(v => `<option value="${v}" ${v===cur?'selected':''}>${v}</option>`).join('');
-  return (sockets || []).map(s => `
+  return (sockets || []).map((s, idx) => `
     <div class="doc-row sock-row">
-      <select class="s_pair" data-sock-input="1">${optHtml(pairOpts, s.pairId)}</select>
-      <select class="s_zone" data-sock-input="1">${optHtml(zoneOpts, s.zone)}</select>
-      <select class="s_band" data-sock-input="1">${optHtml(bandOpts, s.surfaceBand)}</select>
-      <select class="s_size" data-sock-input="1">${optHtml(sizeOpts, s.mountSizeClass)}</select>
-      <select class="s_role" data-sock-input="1">${optHtml(roleOpts, s.mountRole)}</select>
-      <label>z</label><input class="s_z num-in" type="number" step="0.01" value="${esc(s.z ?? 0)}" data-sock-input="1">
-      <label>x</label><input class="s_x num-in" type="number" step="0.01" value="${esc(s.xFactor ?? 0.5)}" data-sock-input="1">
-      <button class="btn sm danger" data-action="remove-sock">×</button>
+      <select class="s_pair" aria-label="Socket ${idx + 1} pair ID" data-sock-input="1">${optHtml(pairOpts, s.pairId)}</select>
+      <select class="s_zone" aria-label="Socket ${idx + 1} zone" data-sock-input="1">${optHtml(zoneOpts, s.zone)}</select>
+      <select class="s_band" aria-label="Socket ${idx + 1} surface band" data-sock-input="1">${optHtml(bandOpts, s.surfaceBand)}</select>
+      <select class="s_size" aria-label="Socket ${idx + 1} mount size class" data-sock-input="1">${optHtml(sizeOpts, s.mountSizeClass)}</select>
+      <select class="s_role" aria-label="Socket ${idx + 1} mount role" data-sock-input="1">${optHtml(roleOpts, s.mountRole)}</select>
+      <span class="doc-row-lbl" aria-hidden="true">z</span><input class="s_z num-in" type="number" step="0.01" aria-label="Socket ${idx + 1} Z position" value="${esc(s.z ?? 0)}" data-sock-input="1">
+      <span class="doc-row-lbl" aria-hidden="true">x</span><input class="s_x num-in" type="number" step="0.01" aria-label="Socket ${idx + 1} X factor" value="${esc(s.xFactor ?? 0.5)}" data-sock-input="1">
+      <button type="button" class="btn sm danger" aria-label="Remove weapon socket ${idx + 1}" data-action="remove-sock">×</button>
     </div>
   `).join('');
 }
@@ -1105,47 +1192,52 @@ function renderHullForm(h) {
     </div>
     <div class="editor-body">
       <div class="row2">
-        <div class="field"><label>Name</label><input id="h_name" value="${esc(h.name)}"></div>
-        <div class="field"><label>Class</label>
-          <select id="h_cls">${['S','M','L','C'].map(c => `<option value="${c}" ${h.class===c?'selected':''}>${c}</option>`).join('')}</select>
-        </div>
+        ${fieldInput({ id: 'h_name', label: 'Name', value: h.name })}
+        ${fieldSelect({
+          id: 'h_cls',
+          label: 'Class',
+          optionsHtml: ['S','M','L','C'].map(c => `<option value="${c}" ${h.class===c?'selected':''}>${c}</option>`).join(''),
+        })}
       </div>
       <div class="row2">
-        <div class="field"><label>Role</label><input id="h_role" value="${esc(h.role || '')}"></div>
-        <div class="field"><label>Hull Item (items.toml)</label><input id="h_item" list="allItemNames" value="${esc(h.item || '')}"></div>
+        ${fieldInput({ id: 'h_role', label: 'Role', value: h.role || '' })}
+        ${fieldInput({ id: 'h_item', label: 'Hull Item (items.toml)', value: h.item || '', attrs: 'list="allItemNames"' })}
       </div>
-      <div class="field"><label>Description</label><textarea id="h_desc">${esc(h.description || '')}</textarea></div>
+      ${fieldTextarea({ id: 'h_desc', label: 'Description', value: h.description || '' })}
       <div class="row3">
-        <div class="field"><label>Hull HP</label><input id="h_hp" class="mono" type="number" step="50" value="${esc(h.stats?.maxHealth ?? '')}"></div>
-        <div class="field"><label>Shield HP</label><input id="h_shd" class="mono" type="number" step="50" value="${esc(h.stats?.maxShield ?? '')}"></div>
-        <div class="field"><label>Shield Regen /s</label><input id="h_reg" class="mono" type="number" step="1" value="${esc(h.stats?.shieldRegen ?? '')}"></div>
-      </div>
-      <div class="row3">
-        <div class="field"><label>Armor (optional)</label><input id="h_arm" class="mono" type="number" step="1" value="${esc(h.stats?.armor ?? '')}"></div>
-        <div class="field"><label>Cap Max</label><input id="h_cap" class="mono" type="number" step="1" value="${esc(h.capacitor?.maxCharge ?? '')}"></div>
-        <div class="field"><label>Cap Rate /s</label><input id="h_capr" class="mono" type="number" step="1" value="${esc(h.capacitor?.chargeRate ?? '')}"></div>
+        ${fieldInput({ id: 'h_hp', label: 'Hull HP', className: 'mono', type: 'number', attrs: 'step="50"', value: h.stats?.maxHealth ?? '' })}
+        ${fieldInput({ id: 'h_shd', label: 'Shield HP', className: 'mono', type: 'number', attrs: 'step="50"', value: h.stats?.maxShield ?? '' })}
+        ${fieldInput({ id: 'h_reg', label: 'Shield Regen /s', className: 'mono', type: 'number', attrs: 'step="1"', value: h.stats?.shieldRegen ?? '' })}
       </div>
       <div class="row3">
-        <div class="field"><label>Module Slots</label><input id="h_mslots" class="mono" type="number" step="1" value="${esc(h.moduleSlots ?? 3)}"></div>
-        <div class="field"><label>Aux Slots</label><input id="h_aslots" class="mono" type="number" step="1" value="${esc(h.auxiliarySlots ?? '')}"></div>
-        <div class="field"><label>Keystone Slots</label><input id="h_kslots" class="mono" type="number" step="1" value="${esc(h.keystoneSlots ?? '')}"></div>
+        ${fieldInput({ id: 'h_arm', label: 'Armor (optional)', className: 'mono', type: 'number', attrs: 'step="1"', value: h.stats?.armor ?? '' })}
+        ${fieldInput({ id: 'h_cap', label: 'Cap Max', className: 'mono', type: 'number', attrs: 'step="1"', value: h.capacitor?.maxCharge ?? '' })}
+        ${fieldInput({ id: 'h_capr', label: 'Cap Rate /s', className: 'mono', type: 'number', attrs: 'step="1"', value: h.capacitor?.chargeRate ?? '' })}
+      </div>
+      <div class="row3">
+        ${fieldInput({ id: 'h_mslots', label: 'Module Slots', className: 'mono', type: 'number', attrs: 'step="1"', value: h.moduleSlots ?? 3 })}
+        ${fieldInput({ id: 'h_aslots', label: 'Aux Slots', className: 'mono', type: 'number', attrs: 'step="1"', value: h.auxiliarySlots ?? '' })}
+        ${fieldInput({ id: 'h_kslots', label: 'Keystone Slots', className: 'mono', type: 'number', attrs: 'step="1"', value: h.keystoneSlots ?? '' })}
       </div>
       <div class="row2">
-        <div class="field"><label>Cargo Capacity (t)</label><input id="h_cargo" class="mono" type="number" step="100" value="${esc(h.cargoCapacity ?? '')}" placeholder="2400 (default)"></div>
-        <div class="field"><label>Model Scale</label><input id="h_scale" class="mono" type="number" step="0.001" value="${esc(h.scale ?? 0.015)}"></div>
+        ${fieldInput({ id: 'h_cargo', label: 'Cargo Capacity (t)', className: 'mono', type: 'number', attrs: 'step="100" placeholder="2400 (default)"', value: h.cargoCapacity ?? '' })}
+        ${fieldInput({ id: 'h_scale', label: 'Model Scale', className: 'mono', type: 'number', attrs: 'step="0.001"', value: h.scale ?? 0.015 })}
       </div>
       <div class="row3">
-        <div class="field"><label>Mining Bonus (1.0=base)</label><input id="h_bmine" class="mono" type="number" step="0.05" value="${esc(h.bonuses?.miningRate ?? '')}" placeholder="1.0"></div>
-        <div class="field"><label>Scan Bonus</label><input id="h_bscan" class="mono" type="number" step="0.05" value="${esc(h.bonuses?.scanRange ?? '')}" placeholder="1.0"></div>
-        <div class="field"><label>Warp Spool Bonus</label><input id="h_bwarp" class="mono" type="number" step="0.05" value="${esc(h.bonuses?.warpSpool ?? '')}" placeholder="1.0"></div>
+        ${fieldInput({ id: 'h_bmine', label: 'Mining Bonus (1.0=base)', className: 'mono', type: 'number', attrs: 'step="0.05" placeholder="1.0"', value: h.bonuses?.miningRate ?? '' })}
+        ${fieldInput({ id: 'h_bscan', label: 'Scan Bonus', className: 'mono', type: 'number', attrs: 'step="0.05" placeholder="1.0"', value: h.bonuses?.scanRange ?? '' })}
+        ${fieldInput({ id: 'h_bwarp', label: 'Warp Spool Bonus', className: 'mono', type: 'number', attrs: 'step="0.05" placeholder="1.0"', value: h.bonuses?.warpSpool ?? '' })}
       </div>
       <div style="display:flex;gap:16px;font-size:11px;color:var(--sub)">
-        <label><input type="checkbox" id="h_lance" ${h.lanceFrame?'checked':''}> Moon Lance Frame</label>
-        <label><input type="checkbox" id="h_planet" ${h.planetFrame?'checked':''}> Planet Lance Frame</label>
+        <label for="h_lance"><input type="checkbox" id="h_lance" ${h.lanceFrame?'checked':''}> Moon Lance Frame</label>
+        <label for="h_planet"><input type="checkbox" id="h_planet" ${h.planetFrame?'checked':''}> Planet Lance Frame</label>
       </div>
       <div class="field">
-        <label style="display:flex;justify-content:space-between">Weapon Sockets (mirrored pairs) <button class="btn sm" data-action="add-sock">+ Add Socket</button></label>
-        <div class="doc-rows" id="hullSockets">${socketRowsHtml(h.sockets)}</div>
+        <div class="field-head">
+          <h4 class="field-label" id="hdr-hullSockets">Weapon Sockets (mirrored pairs)</h4>
+          <button type="button" class="btn sm" data-action="add-sock">+ Add Socket</button>
+        </div>
+        <div class="doc-rows" id="hullSockets" role="group" aria-labelledby="hdr-hullSockets">${socketRowsHtml(h.sockets)}</div>
       </div>
     </div>
     <div class="editor-foot">
@@ -1380,50 +1472,81 @@ function renderValueEditor(fname, path, key, val) {
   const fAttr = esc(fname);
   const meta = getFieldMeta(fname, key);
   const label = meta.label || key;
-  const hintHtml = meta.hint ? `<span class="field-hint">${esc(meta.hint)}</span>` : '';
+  const hint = meta.hint || '';
+  const hintHtml = hint ? `<span class="field-hint">${esc(hint)}</span>` : '';
   const scale = meta.scale || 1;
+  const fieldStyle = meta.wide ? 'grid-column:1/-1' : '';
   const wideStyle = meta.wide ? ' style="grid-column:1/-1"' : '';
+  const fid = `doc_${sanitizeDomId(`${fname}/${path.join('/')}`)}`;
 
   if (typeof val === 'boolean') {
-    return `<div class="field"${wideStyle}><label><input type="checkbox" ${val?'checked':''} data-doc-input="bool" data-fname="${fAttr}" data-path="${pJson}"> ${esc(label)}</label>${hintHtml}</div>`;
+    return `<div class="field"${wideStyle}><label for="${esc(fid)}"><input id="${esc(fid)}" type="checkbox" ${val?'checked':''} data-doc-input="bool" data-fname="${fAttr}" data-path="${pJson}"> ${esc(label)}</label>${hintHtml}</div>`;
   }
   if (typeof val === 'number') {
     const disp = scale !== 1 ? +(val * scale).toFixed(3) : val;
     const step = scale !== 1 ? 'any' : (Number.isInteger(val) ? '1' : 'any');
     const rerenderAttr = (key === 'weight' || key === 'chance') ? ' data-rerender-change="1"' : '';
-    return `<div class="field"${wideStyle}><label>${esc(label)}</label><input class="mono" type="number" step="${step}" value="${esc(disp)}" data-doc-input="num" data-fname="${fAttr}" data-path="${pJson}" data-scale="${esc(scale)}"${rerenderAttr}>${hintHtml}</div>`;
+    return fieldInput({
+      id: fid,
+      label,
+      className: 'mono',
+      type: 'number',
+      value: disp,
+      attrs: `step="${step}" data-doc-input="num" data-fname="${fAttr}" data-path="${pJson}" data-scale="${esc(scale)}"${rerenderAttr}`,
+      hint,
+      fieldStyle,
+    });
   }
   if (typeof val === 'string') {
     const listAttr = isItemKey(key) || (path[0] === 'materials') ? ' list="allItemNames"' : '';
     if (val.length > 70 || key === 'description') {
-      return `<div class="field" style="grid-column:1/-1"><label>${esc(label)}</label><textarea data-doc-input="str" data-fname="${fAttr}" data-path="${pJson}">${esc(val)}</textarea>${hintHtml}</div>`;
+      return fieldTextarea({
+        id: fid,
+        label,
+        value: val,
+        attrs: `data-doc-input="str" data-fname="${fAttr}" data-path="${pJson}"`,
+        hint,
+        fieldStyle: 'grid-column:1/-1',
+      });
     }
-    return `<div class="field"${wideStyle}><label>${esc(label)}</label><input${listAttr} value="${esc(val)}" data-doc-input="str" data-fname="${fAttr}" data-path="${pJson}">${hintHtml}</div>`;
+    return fieldInput({
+      id: fid,
+      label,
+      value: val,
+      attrs: `${listAttr.trim()} data-doc-input="str" data-fname="${fAttr}" data-path="${pJson}"`.trim(),
+      hint,
+      fieldStyle,
+    });
   }
   if (isRgbArray(key, val)) {
-    return `<div class="field"><label>${esc(label)}</label><div class="color-pair">
-      <input type="color" value="${esc(rgbToHex(val))}" data-doc-input="rgb" data-fname="${fAttr}" data-path="${pJson}">
+    return renderFormField({
+      id: fid,
+      label,
+      controlHtml: `<div class="color-pair">
+      <input id="${esc(fid)}" type="color" value="${esc(rgbToHex(val))}" data-doc-input="rgb" data-fname="${fAttr}" data-path="${pJson}">
       <span class="mono dim" style="font-size:12px">[${esc(val.join(', '))}]</span>
-    </div>${hintHtml}</div>`;
+    </div>`,
+      hint,
+    });
   }
   if (Array.isArray(val)) {
     if (val.length === 2 && val.every(x => typeof x === 'number')) {
       const d0 = scale !== 1 ? +(val[0] * scale).toFixed(3) : val[0];
       const d1 = scale !== 1 ? +(val[1] * scale).toFixed(3) : val[1];
-      return `<div class="field"${wideStyle}><label>${esc(label)} (min / max)</label><div class="row2">
-        <input class="mono" type="number" step="any" value="${esc(d0)}" data-doc-input="num" data-fname="${fAttr}" data-path="${esc(JSON.stringify([...path, 0]))}" data-scale="${esc(scale)}">
-        <input class="mono" type="number" step="any" value="${esc(d1)}" data-doc-input="num" data-fname="${fAttr}" data-path="${esc(JSON.stringify([...path, 1]))}" data-scale="${esc(scale)}">
+      return `<div class="field"${wideStyle}><span class="field-label">${esc(label)} (min / max)</span><div class="row2">
+        <input class="mono" type="number" step="any" aria-label="${esc(label)} minimum" value="${esc(d0)}" data-doc-input="num" data-fname="${fAttr}" data-path="${esc(JSON.stringify([...path, 0]))}" data-scale="${esc(scale)}">
+        <input class="mono" type="number" step="any" aria-label="${esc(label)} maximum" value="${esc(d1)}" data-doc-input="num" data-fname="${fAttr}" data-path="${esc(JSON.stringify([...path, 1]))}" data-scale="${esc(scale)}">
       </div>${hintHtml}</div>`;
     }
     if (val.every(x => typeof x === 'string')) {
       const useItems = path[0] === 'rarity' || key === 'items' || key === 'modules' || key === 'rare_modules';
       return `<div class="doc-card" style="grid-column:1/-1">
-        <div class="doc-card-head"><h4>${esc(label)} (${val.length})</h4><button class="btn sm" data-doc-action="add-row" data-fname="${fAttr}" data-path="${pJson}" data-sample="${esc(JSON.stringify(''))}">+ Add</button></div>
+        <div class="doc-card-head"><h4>${esc(label)} (${val.length})</h4><button type="button" class="btn sm" data-doc-action="add-row" data-fname="${fAttr}" data-path="${pJson}" data-sample="${esc(JSON.stringify(''))}">+ Add</button></div>
         ${hintHtml}
         <div class="doc-rows">${val.map((s, idx) => `
           <div class="doc-row">
-            <input class="${useItems?'item-in':''}" ${useItems?'list="allItemNames"':''} value="${esc(s)}" data-doc-input="str" data-fname="${fAttr}" data-path="${esc(JSON.stringify([...path, idx]))}">
-            <button class="btn sm danger" data-doc-action="remove-at" data-fname="${fAttr}" data-path="${pJson}" data-idx="${esc(idx)}">×</button>
+            <input class="${useItems?'item-in':''}" ${useItems?'list="allItemNames"':''} aria-label="${esc(label)} item ${idx + 1}" value="${esc(s)}" data-doc-input="str" data-fname="${fAttr}" data-path="${esc(JSON.stringify([...path, idx]))}">
+            <button type="button" class="btn sm danger" aria-label="Remove ${esc(label)} item ${idx + 1}" data-doc-action="remove-at" data-fname="${fAttr}" data-path="${pJson}" data-idx="${esc(idx)}">×</button>
           </div>
         `).join('')}</div>
       </div>`;
@@ -1435,28 +1558,29 @@ function renderValueEditor(fname, path, key, val) {
       const sumBar = weightSumBarHtml(val, 'weight') || weightSumBarHtml(val, 'chance');
       if (isCompact) {
         return `<div class="doc-card" style="grid-column:1/-1">
-          <div class="doc-card-head"><h4>${esc(label)} (${val.length})</h4><button class="btn sm" data-doc-action="add-row" data-fname="${fAttr}" data-path="${pJson}" data-sample="${sampleAttr}">+ Add Row</button></div>
+          <div class="doc-card-head"><h4>${esc(label)} (${val.length})</h4><button type="button" class="btn sm" data-doc-action="add-row" data-fname="${fAttr}" data-path="${pJson}" data-sample="${sampleAttr}">+ Add Row</button></div>
           <div class="doc-rows">${val.map((row, idx) => `
             <div class="doc-row">
               ${Object.entries(row).map(([rk, rv]) => {
                 const rp = esc(JSON.stringify([...path, idx, rk]));
-                if (typeof rv === 'boolean') return `<label><input type="checkbox" ${rv?'checked':''} data-doc-input="bool" data-fname="${fAttr}" data-path="${rp}"> ${esc(rk)}</label>`;
-                if (typeof rv === 'number') return `<label>${esc(rk)}</label><input class="num-in" type="number" step="any" value="${esc(rv)}" data-doc-input="num" data-fname="${fAttr}" data-path="${rp}" data-scale="1"${(rk==='weight'||rk==='chance')?' data-rerender-change="1"':''}>`;
-                return `<label>${esc(rk)}</label><input class="${isItemKey(rk)?'item-in':''}" ${isItemKey(rk)?'list="allItemNames"':''} value="${esc(rv)}" data-doc-input="str" data-fname="${fAttr}" data-path="${rp}">`;
+                const rfid = `doc_${sanitizeDomId(`${fname}/${[...path, idx, rk].join('/')}`)}`;
+                if (typeof rv === 'boolean') return `<label for="${esc(rfid)}"><input id="${esc(rfid)}" type="checkbox" ${rv?'checked':''} data-doc-input="bool" data-fname="${fAttr}" data-path="${rp}"> ${esc(rk)}</label>`;
+                if (typeof rv === 'number') return `<label for="${esc(rfid)}">${esc(rk)}</label><input id="${esc(rfid)}" class="num-in" type="number" step="any" value="${esc(rv)}" data-doc-input="num" data-fname="${fAttr}" data-path="${rp}" data-scale="1"${(rk==='weight'||rk==='chance')?' data-rerender-change="1"':''}>`;
+                return `<label for="${esc(rfid)}">${esc(rk)}</label><input id="${esc(rfid)}" class="${isItemKey(rk)?'item-in':''}" ${isItemKey(rk)?'list="allItemNames"':''} value="${esc(rv)}" data-doc-input="str" data-fname="${fAttr}" data-path="${rp}">`;
               }).join('')}
-              <button class="btn sm danger" data-doc-action="remove-at" data-fname="${fAttr}" data-path="${pJson}" data-idx="${esc(idx)}">×</button>
+              <button type="button" class="btn sm danger" aria-label="Remove ${esc(label)} row ${idx + 1}" data-doc-action="remove-at" data-fname="${fAttr}" data-path="${pJson}" data-idx="${esc(idx)}">×</button>
             </div>
           `).join('')}</div>
           ${sumBar}
         </div>`;
       }
       return `<div class="doc-card" style="grid-column:1/-1">
-        <div class="doc-card-head"><h4>${esc(label)} (${val.length})</h4><button class="btn sm" data-doc-action="add-row" data-fname="${fAttr}" data-path="${pJson}" data-sample="${sampleAttr}">+ Add Entry</button></div>
+        <div class="doc-card-head"><h4>${esc(label)} (${val.length})</h4><button type="button" class="btn sm" data-doc-action="add-row" data-fname="${fAttr}" data-path="${pJson}" data-sample="${sampleAttr}">+ Add Entry</button></div>
         ${val.map((row, idx) => `
           <div class="doc-card" style="background:var(--bg)">
             <div class="doc-card-head">
               <h4>#${idx + 1} ${esc(row.name || row.title || row.id || '')}</h4>
-              <button class="btn sm danger" data-doc-action="remove-at" data-fname="${fAttr}" data-path="${pJson}" data-idx="${esc(idx)}">Remove</button>
+              <button type="button" class="btn sm danger" data-doc-action="remove-at" data-fname="${fAttr}" data-path="${pJson}" data-idx="${esc(idx)}">Remove</button>
             </div>
             <div class="doc-grid">${Object.entries(row).map(([rk, rv]) => renderValueEditor(fname, [...path, idx, rk], rk, rv)).join('')}</div>
           </div>
@@ -1464,7 +1588,14 @@ function renderValueEditor(fname, path, key, val) {
         ${sumBar}
       </div>`;
     }
-    return `<div class="field"><label>${esc(label)}</label><input class="mono" value="${esc(JSON.stringify(val))}" data-doc-input="json" data-fname="${fAttr}" data-path="${pJson}">${hintHtml}</div>`;
+    return fieldInput({
+      id: fid,
+      label,
+      className: 'mono',
+      value: JSON.stringify(val),
+      attrs: `data-doc-input="json" data-fname="${fAttr}" data-path="${pJson}"`,
+      hint,
+    });
   }
   if (val && typeof val === 'object') {
     const numEntries = Object.values(val).filter(x => typeof x === 'number');
@@ -1501,7 +1632,7 @@ function renderStructuredDoc(app, fname) {
     <div class="doc-layout">
       <div class="doc-nav">
         <div class="toolbar" style="padding:8px">
-          <input class="search" id="srch" placeholder="Filter ${esc(fname)}..." value="${esc(STATE.search)}" style="min-width:0">
+          <input class="search" id="srch" aria-label="Filter ${esc(fname)} sections" placeholder="Filter ${esc(fname)}..." value="${esc(STATE.search)}" style="min-width:0">
         </div>
         <div class="doc-nav-list">
           ${sections.map(s => `<button class="doc-nav-item ${s.id===activeId?'active':''}" data-doc-action="select-section" data-fname="${esc(fname)}" data-section="${esc(s.id)}">
@@ -1546,31 +1677,74 @@ function renderWeapons(app) {
   app.innerHTML = `<div class="wep-grid">${Object.entries(classes).map(([key, base]) => {
     const c = DRAFT.weapons[key] || base;
     const dirty = Boolean(DRAFT.weapons[key]);
+    const wk = sanitizeDomId(key);
     return `
-    <div class="wep-card ${dirty?'dirty':''}" data-wkey="${esc(key)}">
-      <h4><span>${dirty?'● ':''}${esc(c.label || key)}</span><span class="pill ${dirty?'gold':'teal'} mono">${esc(key)}</span></h4>
-      <div class="field"><label>Description</label><textarea class="w_desc" style="min-height:92px">${esc(c.description || '')}</textarea></div>
+    <fieldset class="wep-card ${dirty?'dirty':''}" data-wkey="${esc(key)}">
+      <legend class="wep-legend"><span>${dirty?'● ':''}${esc(c.label || key)}</span><span class="pill ${dirty?'gold':'teal'} mono">${esc(key)}</span></legend>
+      ${fieldTextarea({
+        id: `wep_${wk}_desc`,
+        label: 'Description',
+        className: 'w_desc',
+        value: c.description || '',
+        attrs: 'style="min-height:92px"',
+      })}
       <div class="row3">
-        <div class="field"><label>Optimal (km)</label><input class="w_opt mono" type="number" step="1" value="${esc(fmtKm(c.optimal_m))}"></div>
-        <div class="field"><label>Falloff (km)</label><input class="w_fall mono" type="number" step="1" value="${esc(fmtKm(c.falloff_m))}"></div>
-        <div class="field"><label>Tracking (× mult)</label><input class="w_trk mono" type="number" step="0.05" value="${esc(c.tracking ?? '')}"><span class="field-hint">1.0 = baseline traverse</span></div>
+        ${fieldInput({
+          id: `wep_${wk}_opt`,
+          label: 'Optimal (km)',
+          className: 'w_opt mono',
+          type: 'number',
+          value: fmtKm(c.optimal_m),
+          attrs: 'step="1"',
+        })}
+        ${fieldInput({
+          id: `wep_${wk}_fall`,
+          label: 'Falloff (km)',
+          className: 'w_fall mono',
+          type: 'number',
+          value: fmtKm(c.falloff_m),
+          attrs: 'step="1"',
+        })}
+        ${fieldInput({
+          id: `wep_${wk}_trk`,
+          label: 'Tracking (× mult)',
+          className: 'w_trk mono',
+          type: 'number',
+          value: c.tracking ?? '',
+          attrs: 'step="0.05"',
+          hint: '1.0 = baseline traverse',
+        })}
       </div>
       <div class="row2">
-        <div class="field"><label>vs Shield Mult (×)</label><input class="w_shd mono" type="number" step="0.05" value="${esc(c.shield_mult ?? '')}"></div>
-        <div class="field"><label>vs Armor Mult (×)</label><input class="w_arm mono" type="number" step="0.05" value="${esc(c.armor_mult ?? '')}"></div>
+        ${fieldInput({
+          id: `wep_${wk}_shd`,
+          label: 'vs Shield Mult (×)',
+          className: 'w_shd mono',
+          type: 'number',
+          value: c.shield_mult ?? '',
+          attrs: 'step="0.05"',
+        })}
+        ${fieldInput({
+          id: `wep_${wk}_arm`,
+          label: 'vs Armor Mult (×)',
+          className: 'w_arm mono',
+          type: 'number',
+          value: c.armor_mult ?? '',
+          attrs: 'step="0.05"',
+        })}
       </div>
       <div class="wep-balance">${weaponBalanceHtml(c.shield_mult, c.armor_mult)}</div>
       <div style="display:flex;justify-content:space-between;align-items:center;margin-top:4px">
         <div style="display:flex;gap:12px;font-size:12px;color:var(--sub)">
-          <label><input type="checkbox" class="w_guided" ${c.guided?'checked':''}> Guided</label>
-          <label><input type="checkbox" class="w_anti" ${c.anti_swarm?'checked':''}> Anti-Swarm</label>
+          <label for="wep_${esc(wk)}_guided"><input type="checkbox" id="wep_${esc(wk)}_guided" class="w_guided" ${c.guided?'checked':''}> Guided</label>
+          <label for="wep_${esc(wk)}_anti"><input type="checkbox" id="wep_${esc(wk)}_anti" class="w_anti" ${c.anti_swarm?'checked':''}> Anti-Swarm</label>
         </div>
         <div style="display:flex;gap:6px">
-          ${dirty ? `<button class="btn sm danger" data-action="revert" data-bucket="weapons" data-key="${esc(key)}">Revert</button>` : ''}
+          ${dirty ? `<button type="button" class="btn sm danger" data-action="revert" data-bucket="weapons" data-key="${esc(key)}">Revert</button>` : ''}
           <span class="dim mono" style="font-size:11px;align-self:center">${dirty ? 'Cached' : 'Saved'}</span>
         </div>
       </div>
-    </div>
+    </fieldset>
   `;}).join('')}</div>`;
 }
 
@@ -1613,7 +1787,7 @@ function renderRaw(app) {
   app.innerHTML = `
     <div class="raw-wrap">
       <div class="toolbar">
-        <select id="rawSel">
+        <select id="rawSel" aria-label="Select TOML data file">
           ${DB.files.map(f => `<option value="${esc(f)}" ${fname===f?'selected':''}>${DRAFT.raw[f]!==undefined?'● ':''}res/data/${esc(f)}</option>`).join('')}
         </select>
         <span id="rawStatus" class="mono" style="color:${dirty?'var(--gold)':'var(--sub)'}">${dirty ? '● Cached (unsaved)' : 'Saved'}</span>
@@ -1621,7 +1795,7 @@ function renderRaw(app) {
         ${dirty ? `<button class="btn sm danger" data-action="revert" data-bucket="raw" data-key="${esc(fname)}">Revert File</button>` : ''}
         <button class="btn primary" data-action="save-all">Validate & Save All</button>
       </div>
-      <textarea class="raw-text" id="rawText" spellcheck="false">${esc(content)}</textarea>
+      <textarea class="raw-text" id="rawText" aria-label="Raw TOML contents of res/data/${esc(fname)}" spellcheck="false">${esc(content)}</textarea>
     </div>
   `;
   document.getElementById('rawSel').onchange = async e => {
@@ -1766,6 +1940,25 @@ function openInlineCell(td, bucket, id, field) {
     if (bucket === 'items' && field === 'group') input.setAttribute('list', 'grpList');
     input.value = origVal;
   }
+
+  const fieldLabels = {
+    name: 'Name',
+    group: 'Group',
+    volume: 'Volume',
+    mass: 'Mass',
+    price: 'Price',
+    description: 'Description',
+    slot: 'Slot',
+    class: bucket === 'recipes' ? 'Category' : 'Class',
+    duration: 'Duration',
+    role: 'Role',
+    hp: 'Hull HP',
+    shd: 'Shield HP',
+    cargoCapacity: 'Cargo Capacity',
+    moduleSlots: 'Module Slots',
+  };
+  const recLabel = rec.name ? `${rec.name} (#${id})` : `#${id}`;
+  input.setAttribute('aria-label', `${fieldLabels[field] || field} for ${recLabel}`);
 
   td.innerHTML = '';
   td.appendChild(input);
