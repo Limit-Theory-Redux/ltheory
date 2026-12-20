@@ -186,3 +186,107 @@ maxDistance  = 18.0
 leash        = 18
 leashSeconds = 3.0
 time         = 900
+
+[contracts.salvage]
+base              = 2200
+perSiteTier       = 1800
+cyclesPerSiteTier = 2
+minCycles         = 2
+time              = 2400
+
+[contracts.survey]
+systems          = [2, 3]
+base             = 1800
+perSystem        = 1400
+perJump          = 450
+maxRange         = 4
+offersPerStation = 3
+time             = { base = 900, perSystem = 600 }
+
+[contracts.survey.cartographics]
+baseVisit       = 450
+perResource     = 350
+perStation      = 200
+perAnomaly      = 900
+perJumpBonus    = 0.12
+maxJumpBonus    = 1.20
+rivalBonus      = 0.45
+hostileBonus    = 0.20
+standingPerSale = 0.02
+meritPerSale    = 2
+
+[[contracts.tiers]]
+name             = "Local"
+minHostility     = 0
+minRank          = 0
+creditMult       = 1.0
+standing         = 0.03
+meritBonus       = 0
+traderHealthMult = 1.0
+escortWaves      = [2, 2]
+escortWave1      = ["pirateScout", "pirateScout"]
+escortWaveMid    = ["pirate", "pirateScout"]
+escortBoss       = "pirate"
+escortBossScale  = 1.25
+escortBossGuards = ["pirateScout"]
+
+[[contracts.tiers]]
+name             = "Regional"
+minHostility     = 1
+minRank          = 0
+creditMult       = 1.8
+standing         = 0.06
+meritBonus       = 2
+traderHealthMult = 1.25
+escortWaves      = [2, 3]
+escortWave1      = ["pirate", "pirateScout"]
+escortWaveMid    = ["pirate", "pirate", "pirateScout"]
+escortBoss       = "pirateRaider"
+escortBossScale  = 1.20
+escortBossGuards = ["pirate", "pirateScout"]
+
+[[contracts.tiers]]
+name             = "Frontier"
+minHostility     = 2
+minRank          = 1
+creditMult       = 3.2
+standing         = 0.10
+meritBonus       = 5
+traderHealthMult = 1.60
+escortWaves      = [2, 3]
+escortWave1      = ["pirateRaider", "pirate"]
+escortWaveMid    = ["pirateRaider", "pirateRaider", "pirate"]
+escortBoss       = "pirateDestroyer"
+escortBossScale  = 1.15
+escortBossGuards = ["pirateRaider", "pirate"]
+
+[[contracts.tiers]]
+name             = "High-Risk"
+minHostility     = 3
+minRank          = 2
+creditMult       = 5.5
+standing         = 0.16
+meritBonus       = 10
+traderHealthMult = 2.00
+escortWaves      = [3, 3]
+escortWave1      = ["pirateRaider", "pirateRaider", "pirate"]
+escortWaveMid    = ["pirateDestroyer", "pirateRaider", "pirateRaider"]
+escortBoss       = "pirateCruiser"
+escortBossScale  = 1.15
+escortBossGuards = ["pirateDestroyer", "pirateRaider"]
+
+[[contracts.tiers]]
+name             = "Black Ops"
+minHostility     = 4
+minRank          = 3
+creditMult       = 9.0
+standing         = 0.24
+meritBonus       = 18
+traderHealthMult = 2.60
+escortWaves      = [3, 3]
+escortWave1      = ["pirateDestroyer", "pirateRaider", "pirateRaider"]
+escortWaveMid    = ["pirateCruiser", "pirateDestroyer", "pirateRaider"]
+escortBoss       = "pirateCruiser"
+escortBossScale  = 1.35
+escortBossGuards = ["pirateCruiser", "pirateDestroyer"]
+

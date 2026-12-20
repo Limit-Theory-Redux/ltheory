@@ -275,6 +275,9 @@ function UnstableAnomalies:discover(anom, game, silent)
     if not anom or anom.discovered or anom.collapsed then return end
     anom.discovered = true
     require("Modules.Progression.Academy"):note("anomaly")
+    if game and game.currentSystemId then
+        require("Modules.Exploration.Managers.SystemSurveyLog"):recordAnomaly(game.currentSystemId, anom, game)
+    end
     self:syncPersisted(anom)
     if not silent and game then
         if Sfx and Sfx.cue then Sfx.cue("discovery_anomaly") end

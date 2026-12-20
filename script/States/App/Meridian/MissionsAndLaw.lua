@@ -189,6 +189,8 @@ function Meridian:spawnConvoy(offer, dock)
     end
     if not to then return nil end
     local ec = Config.game.contracts.escort
+    local tierCfg = ContractBoard.tier(offer.tier)
+    local healthMult = (ec.traderHealth or 3.5) * (tierCfg.traderHealthMult or 1.0)
     local base = Config.game.npc.roles.trader
     self.convoyRng = self.convoyRng or RNG.Create((self.seed or 1) + 173)
     local start = self.npcs:dockingPoint(dock)
@@ -203,8 +205,8 @@ function Meridian:spawnConvoy(offer, dock)
         }
     end
     local record = self.npcs:spawn("trader", start, self.convoyRng:get64(), {
-        maxHealth = base.maxHealth * ec.traderHealth,
-        maxShield = (base.maxShield or 0) * ec.traderHealth,
+        maxHealth = base.maxHealth * healthMult,
+        maxShield = (base.maxShield or 0) * healthMult,
     })
     if not record then return nil end
     -- Named for the contract while it runs; its own name again after
@@ -247,10 +249,13 @@ function Meridian:updateEscorts(_dt)
             if ended == "lost" then
                 k.over = true
                 ContractBoard:finish(k, false)
-                Reputation:modify(Factions.Trader or "trader", -Config.game.contracts.standing)
+                Reputation:modify(Factions.Trader or "trader", -(k.standing or Config.game.contracts.standing))
+                Comms.emitEscortComms(self, k, "lost")
+                Comms.emitContractEvent(self, k, "fail")
                 self:alert("CONTRACT FAILED", string.format("'%s' was destroyed. The escort contract failed.", k.convoy), { 1.0, 0.4, 0.3 })
             elseif ended == "arrived" then
                 ContractBoard:complete(k)
+                Comms.emitEscortComms(self, k, "arrived")
                 self:alert("ESCORT COMPLETE", string.format("'%s' reached safe warp space. Hand the contract in at %s for %s.",
                     k.convoy, k.issuerLabel or "the station", PlayerWallet.format(k.reward)), { 0.45, 0.95, 0.6 })
             else
@@ -275,6 +280,7 @@ function Meridian:updateEscorts(_dt)
                     c.ambushed = false
                     local cleared = c.nextMark - 1
                     local totalW = c.totalWaves or #c.marks
+                    Comms.emitEscortComms(self, k, "wave_clear", { wave = cleared, totalWaves = totalW })
                     self:notify(string.format("Wave %d/%d cleared! '%s' resuming course.", cleared, totalW, k.convoy),
                         { 0.45, 0.95, 0.6 })
                 end
@@ -283,13 +289,12 @@ function Meridian:updateEscorts(_dt)
                 c.speed = math.max(cruiseSpeed, speed)
                 if not c.hold and not c.departedSaid then
                     c.departedSaid = true
-                    self:notify(string.format("'%s' is under way - stay close to escort it.", k.convoy),
-                        { 0.45, 0.95, 0.6 })
+                    Comms.emitEscortComms(self, k, "departure")
                 end
                 if not c.hold and c.waitingSaid then c.waitingSaid = nil end
                 if c.hold and alive == 0 and d < math.huge and not c.waitingSaid and d > leash * 2.5 then
                     c.waitingSaid = true
-                    self:notify(string.format("'%s' is waiting for its escort.", k.convoy), { 0.75, 0.85, 1.0 })
+                    Comms.emitEscortComms(self, k, "waiting")
                 end
                 -- Planned enemy waves at structured checkpoints along the route
                 local mark = c.marks[c.nextMark]
@@ -299,33 +304,54 @@ function Meridian:updateEscorts(_dt)
                     c.nextMark = c.nextMark + 1
                     c.ambushed = true
                     local q = record.body:getPos()
-                    local waveSpecs
+                    local tierCfg = ContractBoard.tier(k.tier)
+                    local waveSpecs = {}
+                    local isBossWave = (waveIdx >= totalW)
                     local waveLabel
                     if waveIdx == 1 then
-                        waveSpecs = { { role = "pirateScout" }, { role = "pirateScout" } }
-                        waveLabel = string.format("Wave 1/%d: pirate scouts intercepting '%s'.", totalW, k.convoy)
-                    elseif waveIdx < totalW then
-                        waveSpecs = { { role = "pirate" }, { role = "pirate" }, { role = "pirateScout" } }
-                        waveLabel = string.format("Wave %d/%d: pirate raiders ambushing '%s'.", waveIdx, totalW, k.convoy)
+                        for _, roleName in ipairs(tierCfg.escortWave1 or { "pirateScout", "pirateScout" }) do
+                            waveSpecs[#waveSpecs + 1] = { role = roleName }
+                        end
+                        waveLabel = string.format("Wave 1/%d: %s raiders intercepting '%s'.",
+                            totalW, tierCfg.name or "Local", k.convoy)
+                    elseif not isBossWave then
+                        for _, roleName in ipairs(tierCfg.escortWaveMid or { "pirate", "pirate", "pirateScout" }) do
+                            waveSpecs[#waveSpecs + 1] = { role = roleName }
+                        end
+                        waveLabel = string.format("Wave %d/%d: heavy raiders ambushing '%s'.", waveIdx, totalW, k.convoy)
                     else
-                        local pBase = Config.game.npc.roles.pirate
-                        waveSpecs = {
-                            { role = "pirate", opts = {
-                                maxHealth = (pBase.maxHealth or 300) * 1.4,
-                                maxShield = (pBase.maxShield or 150) * 1.4,
-                            } },
-                            { role = "pirate" },
-                            { role = "pirateScout" },
+                        local bossRole = tierCfg.escortBoss or "pirate"
+                        local pBase = Config.game.npc.roles[bossRole] or Config.game.npc.roles.pirate
+                        local bossScale = tierCfg.escortBossScale or 1.25
+                        waveSpecs[#waveSpecs + 1] = {
+                            role = bossRole,
+                            isBoss = true,
+                            opts = {
+                                maxHealth = (pBase.maxHealth or 300) * bossScale,
+                                maxShield = (pBase.maxShield or 150) * bossScale,
+                            },
                         }
-                        waveLabel = string.format("Wave %d/%d (last): heavy pirates closing on '%s'.", waveIdx, totalW, k.convoy)
+                        for _, roleName in ipairs(tierCfg.escortBossGuards or { "pirate", "pirateScout" }) do
+                            waveSpecs[#waveSpecs + 1] = { role = roleName }
+                        end
+                        waveLabel = string.format("Wave %d/%d (boss): %s wing closing on '%s'.",
+                            waveIdx, totalW, pBase.label or "heavy raider", k.convoy)
                     end
+                    local bossRecord = nil
                     for _, spec in ipairs(waveSpecs) do
                         local pirate = self.npcs:spawn(spec.role, self.npcs:near(q, 2.4), self.convoyRng:get64(), spec.opts)
                         if pirate then
                             pirate.pilot:clearActions(pirate)
                             pirate.pilot:pushAction(Actions.Attack(record.entity))
                             c.ambushers[#c.ambushers + 1] = pirate
+                            if spec.isBoss then bossRecord = pirate end
                         end
+                    end
+                    Comms.emitEscortComms(self, k, "wave_start", { wave = waveIdx, totalWaves = totalW, position = q })
+                    if isBossWave then
+                        Comms.emitEscortComms(self, k, "wave_boss_taunt", {
+                            wave = waveIdx, totalWaves = totalW, boss = bossRecord, position = q,
+                        })
                     end
                     self:notify(waveLabel, { 1.0, 0.45, 0.3 })
                 end

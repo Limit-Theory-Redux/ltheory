@@ -71,6 +71,10 @@ local function contractStatus(game, k)
             return "Target active in system", HULL_BAD
         end
         return "Locate target in system", HULL_LOW
+    elseif k.kind == "survey" then
+        local prog = k.progress or 0
+        local goal = k.goal or #(k.surveySystems or {})
+        return string.format("Survey %d / %d systems · %s", prog, goal, clip(k.issuerLabel or "?", 18)), SHIELD
     elseif ContractBoard.carries(k.kind) then
         local hold = PlayerCargo:get()
         local have = k.itemId and hold:count(k.itemId) or 0

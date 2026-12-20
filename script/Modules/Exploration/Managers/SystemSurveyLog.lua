@@ -23,12 +23,36 @@ local Items = require("Shared.Registries.Items")
 ---@field faction string|nil
 ---@field hideout boolean|nil
 
+---@class SystemAnomalyEntry
+---@field key string
+---@field destId integer|nil
+---@field destName string
+---@field destHostility string|nil
+---@field firstSeen number simTime
+
 ---@class SystemSurveyRecord
 ---@field visited boolean
 ---@field firstVisited number
 ---@field resources table<integer, SystemResourceEntry>
 ---@field stations table<string, SystemStationEntry>
 ---@field factions table<string, boolean>
+---@field anomalies table<string, SystemAnomalyEntry>
+---@field soldTo table<string, number> factionId -> simTime turned in
+
+---@class SystemSurveyAppraisal
+---@field systemId integer
+---@field baseCredits integer
+---@field credits integer
+---@field jumps integer
+---@field distanceMult number
+---@field rivalryMult number
+---@field rivalryReason string
+---@field alreadySold boolean
+---@field standing number
+---@field merit integer
+---@field resourceCount integer
+---@field stationCount integer
+---@field anomalyCount integer
 
 ---@alias SystemSurveySave table<integer, SystemSurveyRecord>
 
@@ -55,8 +79,13 @@ function SystemSurveyLog:ensure(systemId, simTime)
             resources = {},
             stations = {},
             factions = {},
+            anomalies = {},
+            soldTo = {},
         }
         self.systems[id] = rec
+    else
+        rec.anomalies = rec.anomalies or {}
+        rec.soldTo = rec.soldTo or {}
     end
     return rec
 end
@@ -91,6 +120,31 @@ function SystemSurveyLog:recordSystemVisit(game)
             end
         end
     end
+    local okCb, ContractBoard = pcall(require, "Modules.Economy.Managers.ContractBoard")
+    if okCb and ContractBoard and ContractBoard.onSystemSurveyed then
+        ContractBoard:onSystemSurveyed(game, sysId)
+    end
+end
+
+--- Record a discovered unstable anomaly in `systemId`.
+---@param systemId integer
+---@param anom { key?: string, destId?: integer, destName?: string, destHostilityName?: string }
+---@param game Meridian|nil
+---@return boolean isNew
+function SystemSurveyLog:recordAnomaly(systemId, anom, game)
+    if not systemId or not anom then return false end
+    local rec = self:ensure(systemId, game and game.simTime or 0)
+    rec.visited = true
+    local key = tostring(anom.key or (tostring(systemId) .. ":" .. tostring(anom.destId or anom.destName or "anom")))
+    local isNew = (rec.anomalies[key] == nil)
+    rec.anomalies[key] = {
+        key = key,
+        destId = anom.destId,
+        destName = anom.destName or "Unknown",
+        destHostility = anom.destHostilityName,
+        firstSeen = (rec.anomalies[key] and rec.anomalies[key].firstSeen) or (game and game.simTime or 0),
+    }
+    return isNew
 end
 
 --- Record a resource obtained or surveyed in `systemId`.
@@ -181,11 +235,194 @@ function SystemSurveyLog:factionsIn(systemId)
     return out
 end
 
+--- Sorted list of scanned anomalies in `systemId`.
+---@param systemId integer
+---@return SystemAnomalyEntry[]
+function SystemSurveyLog:anomaliesIn(systemId)
+    local rec = self.systems[systemId]
+    if not rec or not rec.anomalies then return {} end
+    local out = {}
+    for _, a in pairs(rec.anomalies) do
+        out[#out + 1] = a
+    end
+    table.sort(out, function(a, b) return (a.destName or "") < (b.destName or "") end)
+    return out
+end
+
+--- Whether `systemId`'s survey data has already been sold to `factionId`.
+---@param systemId integer
+---@param factionId string|nil
+---@return boolean
+function SystemSurveyLog:isSoldTo(systemId, factionId)
+    if not systemId or not factionId then return false end
+    local rec = self.systems[systemId]
+    return rec ~= nil and rec.soldTo ~= nil and rec.soldTo[factionId] ~= nil
+end
+
+--- Mark `systemId`'s survey data as turned in to `factionId`.
+---@param systemId integer
+---@param factionId string
+---@param simTime number|nil
+function SystemSurveyLog:markSoldTo(systemId, factionId, simTime)
+    if not systemId or not factionId then return end
+    local rec = self:ensure(systemId, simTime)
+    rec.soldTo[factionId] = simTime or 0
+end
+
+local function cartoCfg()
+    local c = Config and Config.game and Config.game.contracts
+    return (c and c.survey and c.survey.cartographics) or {
+        baseVisit = 450,
+        perResource = 350,
+        perStation = 200,
+        perAnomaly = 900,
+        perJumpBonus = 0.12,
+        maxJumpBonus = 1.20,
+        rivalBonus = 0.45,
+        hostileBonus = 0.20,
+        standingPerSale = 0.02,
+        meritPerSale = 2,
+    }
+end
+
+--- Compute the faction-specific cartographic payout for a visited system.
+---@param game Meridian|nil
+---@param systemId integer
+---@param buyerFaction string|nil
+---@return SystemSurveyAppraisal|nil
+function SystemSurveyLog:appraisal(game, systemId, buyerFaction)
+    local rec = self.systems[systemId]
+    if not rec or not rec.visited then return nil end
+    local cc = cartoCfg()
+    local resCount, stCount, anomCount = 0, 0, 0
+    for _ in pairs(rec.resources or {}) do resCount = resCount + 1 end
+    for _ in pairs(rec.stations or {}) do stCount = stCount + 1 end
+    for _ in pairs(rec.anomalies or {}) do anomCount = anomCount + 1 end
+
+    local baseCredits = (cc.baseVisit or 450)
+        + resCount * (cc.perResource or 350)
+        + stCount * (cc.perStation or 200)
+        + anomCount * (cc.perAnomaly or 900)
+
+    local jumps = 0
+    if game and game.galaxy and game.currentSystemId and game.currentSystemId ~= systemId then
+        local okBb, BountyBoard = pcall(require, "Modules.Economy.Managers.BountyBoard")
+        if okBb and BountyBoard and BountyBoard.jumpsBetween then
+            jumps = BountyBoard.jumpsBetween(game.galaxy, game.currentSystemId, systemId) or 1
+        end
+    end
+    local distanceMult = 1.0 + math.min(cc.maxJumpBonus or 1.20, jumps * (cc.perJumpBonus or 0.12))
+
+    local rivalryMult = 1.0
+    local rivalryReason = jumps == 0 and "Local sector" or "Frontier intel"
+    local Factions = require("Modules.NPC.Factions")
+    local okPol, Polities = pcall(require, "Modules.NPC.Polities")
+    local owner = (okPol and Polities and Polities.ownerOf) and Polities:ownerOf(systemId) or nil
+    local ownerId = owner and owner.id or nil
+    local sysHostility = (okPol and Polities and Polities.hostilityOf) and Polities:hostilityOf(systemId) or 0
+
+    local hasRival = false
+    if buyerFaction then
+        if ownerId and ownerId ~= buyerFaction then
+            if Factions.isHostile(buyerFaction, ownerId) or (Factions.isLawful(buyerFaction) and Factions.isLawful(ownerId)) then
+                hasRival = true
+            end
+        end
+        if not hasRival then
+            for fid in pairs(rec.factions or {}) do
+                if fid ~= buyerFaction and Factions.isHostile(buyerFaction, fid) then
+                    hasRival = true
+                    break
+                end
+            end
+        end
+    end
+
+    if hasRival then
+        rivalryMult = rivalryMult + (cc.rivalBonus or 0.45)
+        rivalryReason = "Rival territory"
+    end
+    if (sysHostility or 0) >= 3 then
+        rivalryMult = rivalryMult + (cc.hostileBonus or 0.20)
+        rivalryReason = hasRival and "Rival hostile sector" or "Hostile frontier"
+    end
+
+    local credits = math.floor((baseCredits * distanceMult * rivalryMult) / 50 + 0.5) * 50
+    local alreadySold = self:isSoldTo(systemId, buyerFaction)
+    return {
+        systemId = systemId,
+        baseCredits = baseCredits,
+        credits = math.max(50, credits),
+        jumps = jumps,
+        distanceMult = distanceMult,
+        rivalryMult = rivalryMult,
+        rivalryReason = rivalryReason,
+        alreadySold = alreadySold,
+        standing = cc.standingPerSale or 0.02,
+        merit = cc.meritPerSale or 2,
+        resourceCount = resCount,
+        stationCount = stCount,
+        anomalyCount = anomCount,
+    }
+end
+
+--- Sell a single system's survey log to `buyerFaction`. Blocks duplicate sales.
+---@param game Meridian|nil
+---@param systemId integer
+---@param buyerFaction string|nil
+---@return boolean ok, SystemSurveyAppraisal|string resultOrReason
+function SystemSurveyLog:sellTo(game, systemId, buyerFaction)
+    if not buyerFaction or buyerFaction == "" then
+        return false, "no buying faction here"
+    end
+    local info = self:appraisal(game, systemId, buyerFaction)
+    if not info then
+        return false, "system has not been surveyed"
+    end
+    if info.alreadySold then
+        return false, "already submitted to this faction"
+    end
+    self:markSoldTo(systemId, buyerFaction, game and game.simTime or 0)
+    require("Modules.Economy.Managers.PlayerWallet"):add(info.credits, "Cartographic survey data")
+    require("Modules.NPC.Reputation"):modify(buyerFaction, info.standing)
+    require("Modules.NPC.FactionRanks"):addMerit(buyerFaction, info.merit)
+    local okProf, ProfessionTracks = pcall(require, "Modules.Progression.ProfessionTracks")
+    if okProf and ProfessionTracks and ProfessionTracks.addXp then
+        ProfessionTracks:addXp("explorer", math.max(10, math.floor(info.credits / 150)), game)
+    end
+    return true, info
+end
+
+--- Sell all unsubmitted visited systems to `buyerFaction` in bulk.
+---@param game Meridian|nil
+---@param buyerFaction string|nil
+---@return integer count, integer totalCredits, number totalStanding
+function SystemSurveyLog:sellAllTo(game, buyerFaction)
+    if not buyerFaction or buyerFaction == "" then return 0, 0, 0 end
+    local ids = {}
+    for sysId, rec in pairs(self.systems) do
+        if rec.visited and not self:isSoldTo(sysId, buyerFaction) then
+            ids[#ids + 1] = sysId
+        end
+    end
+    table.sort(ids)
+    local count, totalCredits, totalStanding = 0, 0, 0
+    for _, sysId in ipairs(ids) do
+        local ok, info = self:sellTo(game, sysId, buyerFaction)
+        if ok and type(info) == "table" then
+            count = count + 1
+            totalCredits = totalCredits + (info.credits or 0)
+            totalStanding = totalStanding + (info.standing or 0)
+        end
+    end
+    return count, totalCredits, totalStanding
+end
+
 ---@return SystemSurveySave
 function SystemSurveyLog:snapshot()
     local out = {}
     for sysId, rec in pairs(self.systems) do
-        local res, sts, facs = {}, {}, {}
+        local res, sts, facs, anoms, sold = {}, {}, {}, {}, {}
         for itemId, e in pairs(rec.resources) do
             res[itemId] = { itemId = e.itemId, kind = e.kind, count = e.count, firstSeen = e.firstSeen }
         end
@@ -195,12 +432,23 @@ function SystemSurveyLog:snapshot()
         for fid in pairs(rec.factions) do
             facs[fid] = true
         end
+        for k, a in pairs(rec.anomalies or {}) do
+            anoms[k] = {
+                key = a.key, destId = a.destId, destName = a.destName,
+                destHostility = a.destHostility, firstSeen = a.firstSeen,
+            }
+        end
+        for fid, t in pairs(rec.soldTo or {}) do
+            sold[fid] = t
+        end
         out[sysId] = {
             visited = rec.visited,
             firstVisited = rec.firstVisited,
             resources = res,
             stations = sts,
             factions = facs,
+            anomalies = anoms,
+            soldTo = sold,
         }
     end
     return out
@@ -212,7 +460,7 @@ function SystemSurveyLog:restore(data)
     if type(data) ~= "table" then return end
     for sysId, rec in pairs(data) do
         local id = tonumber(sysId) or sysId
-        local res, sts, facs = {}, {}, {}
+        local res, sts, facs, anoms, sold = {}, {}, {}, {}, {}
         for itemId, e in pairs(rec.resources or {}) do
             local iid = tonumber(itemId) or itemId
             res[iid] = { itemId = e.itemId or iid, kind = e.kind or "ore", count = e.count or 0, firstSeen = e.firstSeen or 0 }
@@ -223,12 +471,23 @@ function SystemSurveyLog:restore(data)
         for fid in pairs(rec.factions or {}) do
             facs[fid] = true
         end
+        for k, a in pairs(rec.anomalies or {}) do
+            anoms[k] = {
+                key = a.key or k, destId = tonumber(a.destId) or a.destId, destName = a.destName or "Unknown",
+                destHostility = a.destHostility, firstSeen = a.firstSeen or 0,
+            }
+        end
+        for fid, t in pairs(rec.soldTo or {}) do
+            sold[fid] = tonumber(t) or 0
+        end
         self.systems[id] = {
             visited = rec.visited == true,
             firstVisited = rec.firstVisited or 0,
             resources = res,
             stations = sts,
             factions = facs,
+            anomalies = anoms,
+            soldTo = sold,
         }
     end
 end

@@ -96,6 +96,7 @@ local function tabList()
     if npc then
         work[#work + 1] = { id = "contracts", label = hideout and "Jobs" or "Contracts" }
         if not hideout then work[#work + 1] = { id = "bounties", label = "Bounties" } end
+        work[#work + 1] = { id = "cartographics", label = "Cartographics" }
     end
     group(work)
 
@@ -157,6 +158,8 @@ local function drawTab(station, W, H)
         StationTabs.crew(station, W, H)
     elseif Station.tab == "contracts" and not owned then
         StationTabs.contracts(station, W, H)
+    elseif Station.tab == "cartographics" and not owned then
+        StationTabs.cartographics(station, W, H)
     elseif Station.tab == "fence" and Meridian.docked
         and (Meridian.docked.hideout or require("Modules.NPC.PirateLord"):ownsFence(Meridian.docked)) then
         StationTabs.fence(station, W, H)

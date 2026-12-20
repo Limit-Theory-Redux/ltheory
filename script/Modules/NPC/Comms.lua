@@ -143,6 +143,11 @@ end
 ---@field victim? string
 ---@field factionName? string
 ---@field realmName? string
+---@field tier? string
+---@field convoy? string
+---@field destination? string
+---@field wave? integer|string
+---@field totalWaves? integer|string
 
 --- Build a token context table from live galaxy, polity, and entity state.
 ---@param game Meridian|nil
@@ -183,6 +188,15 @@ function Comms.context(game, opts)
         hostility = tostring(hostilityName or "contested"),
         escapes = tostring(opts.escapes or 0),
         wins = tostring(opts.wins or 0),
+        station = tostring(opts.station or "Local Station"),
+        target = tostring(opts.target or "the objective"),
+        tier = tostring(opts.tier or "Local"),
+        reward = tostring(opts.reward or "0 cr"),
+        count = tostring(opts.count or 1),
+        convoy = tostring(opts.convoy or opts.callsign or "Convoy"),
+        destination = tostring(opts.destination or "destination"),
+        wave = tostring(opts.wave or 1),
+        totalWaves = tostring(opts.totalWaves or 1),
     }
 end
 
@@ -427,6 +441,144 @@ function Comms.emitSalvageLog(game, site, kind, extraSeed)
     return Comms.emit(game, "log", Comms.format(tpl, tokens), {
         color = { 0.42, 0.90, 0.88 },
         channelCooldown = 0.0,
+    })
+end
+
+--- Build token table for a station contract (used by briefings, debriefs, and escorts).
+---@param game Meridian|nil
+---@param contract Contract
+---@param extra table<string, any>|nil
+---@return table<string, string>
+local function contractTokens(game, contract, extra)
+    extra = extra or {}
+    local PlayerWallet = require("Modules.Economy.Managers.PlayerWallet")
+    local dest = extra.destination
+        or contract.destLabel
+        or (contract.escortTo and contract.escortTo.label)
+        or contract.siteName
+        or "the target sector"
+    local count = extra.count
+        or (contract.surveySystems and #contract.surveySystems)
+        or contract.goal
+        or contract.units
+        or 1
+    return Comms.context(game, {
+        systemId = extra.systemId or contract.issuerSystem or (game and game.currentSystemId) or 1,
+        callsign = extra.callsign or contract.convoy or contract.markName or contract.issuerLabel or "Dispatch",
+        faction = extra.faction or contract.issuerFaction,
+        station = extra.station or contract.issuerLabel or "Station",
+        target = extra.target or contract.markName or contract.siteName or dest,
+        tier = extra.tier or contract.tierName or "Local",
+        reward = extra.reward or PlayerWallet.format(contract.reward or 0),
+        count = count,
+        convoy = extra.convoy or contract.convoy or "Convoy",
+        destination = dest,
+        archetype = extra.archetype or contract.siteArchetype or "salvage site",
+        wave = extra.wave,
+        totalWaves = extra.totalWaves,
+        position = extra.position,
+    })
+end
+
+--- Generate a deterministic narrative briefing string for a station contract.
+---@param game Meridian|nil
+---@param contract Contract
+---@return string
+function Comms.contractBriefing(game, contract)
+    if not contract then return "" end
+    local kind = contract.kind or "generic"
+    local bucket = CommsData.bucket("contracts", "briefings", kind)
+    if #bucket == 0 then
+        bucket = CommsData.bucket("contracts", "briefings", "generic")
+    end
+    local seed = string.format("%s:%s:%s:%d:%s",
+        tostring(contract.issuerKey or ""),
+        tostring(kind),
+        tostring(contract.title or ""),
+        tonumber(contract.tier or 1) or 1,
+        tostring(contract.destKey or contract.convoy or contract.markName or contract.siteName or ""))
+    local fallback = "{station} Operations: {faction} has authorized a {tier} contract in {system}."
+    local tpl = Comms.pick(bucket, seed, fallback)
+    return Comms.format(tpl, contractTokens(game, contract))
+end
+
+--- Emit a radio transmission on contract accept, completion, or failure.
+---@param game Meridian|nil
+---@param contract Contract|nil
+---@param event "accept"|"complete"|"fail"
+---@param opts CommsEmitOpts|nil
+---@return boolean emitted
+function Comms.emitContractEvent(game, contract, event, opts)
+    if not game or not contract then return false end
+    local bucket = CommsData.bucket("contracts", "debriefs", event)
+    local fallback = event == "complete"
+        and "{station} Dispatch: {tier} contract verified! {faction} has wired {reward} to your ledger."
+        or (event == "fail"
+            and "{station} Dispatch: Contract terminated — {faction} is closing the file."
+            or "{station} Dispatch: {tier} contract logged, pilot. Good flying in {system}.")
+    local seed = string.format("contract:%s:%s:%s",
+        tostring(contract.id or contract.title or ""),
+        tostring(event),
+        tostring(math.floor((game.simTime or 0) / 5)))
+    local tpl = Comms.pick(bucket, seed, fallback)
+    local faction = (opts and opts.faction) or contract.issuerFaction
+    return Comms.emit(game, "comms", Comms.format(tpl, contractTokens(game, contract)), {
+        faction = faction,
+        color = opts and opts.color or nil,
+        senderKey = "contract:" .. tostring(contract.id or contract.issuerKey or "board") .. ":" .. tostring(event),
+        senderCooldown = 1.0,
+        channelCooldown = 0.0,
+        sfx = opts and opts.sfx or (event == "fail" and "ui_error" or "ui_confirm"),
+        sfxGain = opts and opts.sfxGain or 0.35,
+        sfxGap = 1.0,
+    })
+end
+
+--- Emit a convoy or raider radio transmission during an escort contract.
+---@param game Meridian|nil
+---@param contract Contract|nil
+---@param event "departure"|"waiting"|"wave_start"|"wave_boss_taunt"|"wave_clear"|"arrived"|"lost"
+---@param opts { wave?: integer, totalWaves?: integer, boss?: NpcRecord|nil, position?: Position|NpcPoint|nil }|nil
+---@return boolean emitted
+function Comms.emitEscortComms(game, contract, event, opts)
+    if not game or not contract then return false end
+    opts = opts or {}
+    local bucket = CommsData.bucket("escort", event)
+    local fallbacks = {
+        departure = "Convoy '{convoy}': Thrusters hot and clearing {station} lanes. Stay close, escort.",
+        waiting = "Convoy '{convoy}': Holding position — close range so we can resume burn!",
+        wave_start = "Convoy '{convoy}': Hostiles incoming! Wave {wave} of {totalWaves} locking weapons!",
+        wave_boss_taunt = "{callsign}: {clan} claims this cargo — open fire!",
+        wave_clear = "Convoy '{convoy}': Wave {wave} of {totalWaves} cleared! Resuming burn.",
+        arrived = "Convoy '{convoy}': Entering safe warp corridor! Collect your {reward} at {station}.",
+        lost = "Convoy '{convoy}': Hull breach—abandoning ship! Escort contract lost!",
+    }
+    local isBoss = event == "wave_boss_taunt"
+    local isDistress = event == "wave_start" or event == "lost"
+    local boss = opts.boss
+    local extra = {
+        wave = opts.wave,
+        totalWaves = opts.totalWaves,
+        position = opts.position,
+        callsign = isBoss and (boss and boss.label or "Raider Lead") or contract.convoy,
+        faction = isBoss and (boss and boss.faction or Factions.here(Factions.Pirate, game.currentSystemId))
+            or contract.issuerFaction or Factions.Trader,
+    }
+    local seed = string.format("escort:%s:%s:%s",
+        tostring(contract.id or contract.convoy or ""),
+        tostring(event),
+        tostring(opts.wave or 0))
+    local tpl = Comms.pick(bucket, seed, fallbacks[event] or fallbacks.departure)
+    local channel = isDistress and "distress" or "comms"
+    local senderKey = "escort:" .. tostring(contract.id or contract.convoy or "convoy") .. ":" .. tostring(event) .. ":" .. tostring(opts.wave or 0)
+    return Comms.emit(game, channel, Comms.format(tpl, contractTokens(game, contract, extra)), {
+        faction = extra.faction,
+        senderKey = senderKey,
+        senderCooldown = event == "waiting" and 18.0 or 2.0,
+        channelCooldown = (isBoss or event == "arrived" or event == "lost" or event == "wave_clear") and 0.0 or nil,
+        sfx = isDistress and "sonar_ping" or (isBoss and "ui_confirm" or nil),
+        sfxGain = isDistress and 0.5 or 0.35,
+        sfxGap = 2.0,
     })
 end
 
