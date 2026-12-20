@@ -208,10 +208,11 @@ refineries, ore works and power plants.
   design the player's next ship of it is built on: their ships of a kind take its designs in turn
   (`designOf`, `SpawnerSystem:designsOf`), and the ship bought is built on that design's seed, so it
   is the ship shown. Its price is its hull's (the yard's asking price, or `shipCost` from afar) plus
-  its parts': its guns (one a mount; each ship's guns are picked as it is built), its mining laser
-  and the modules in its slots, each at a stand-in price by type and size (`partPrice`) while parts
-  have no market of their own. The hull a kind is built from (`hullItemOf`) and what a part costs are
-  one function each, so either can change on its own. The ship is crewed by the player's employees,
+  its parts' (`ShipPrices`): the guns on its mounts (the design's, the same on every ship of it), its
+  mining laser and the modules in its slots, each at a stand-in price by type and size
+  (`ShipPrices.partPrice`) while parts have no market of their own. A Build ship project pays the same
+  for the ship it orders. The hull a kind is built from (`hullItemOf`) and what a part costs are one
+  function each, so either can change on its own. The ship is crewed by the player's employees,
   owned by the player, and joins the economy as an AI captain's: what it earns goes to the player's
   account.
 - **Standing orders** (`setOrders`; `EconomyAgentComponent.Orders`): `any` work, `trade`

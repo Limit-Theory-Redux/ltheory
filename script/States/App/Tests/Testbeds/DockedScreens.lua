@@ -6,7 +6,8 @@
 -- the run) and shows what it should; the Loadout screen draws a mount's card, the reactor's and the
 -- mining laser's; the Ship overview reads the power, the capacitor's banks, each gun's weapon group and
 -- what the hold sells for; the Shipyard prices each ship as its hull plus its modules, charges that,
--- offers the kind's next design after a sale, counts the yard's hulls and asks before a Buy. An
+-- names a fighter's guns (the fighter bought carries them), offers the kind's next design after a sale,
+-- counts the yard's hulls and asks before a Buy. An
 -- operation whose step names the hauler assigns it while it runs, the ledger books the ships bought, the
 -- finances add up the net worth, book the period and keep the moves, the price history samples the
 -- markets and a course plotted while docked is kept; the Cargo hold's sale sells part of a stack (the
@@ -145,6 +146,25 @@ function DockedScreensTest:buyHauler()
     self:check(next.stock == offer.stock - 1 and next.design.index == offer.design.index % offer.design.of + 1,
         "a sale takes a hull from the yard's stock, and the next hauler is offered on the kind's next design")
     return hauler
+end
+
+---A fighter bought at the shipyard carries the guns its offer named: a design fixes its guns.
+function DockedScreensTest:buyFighter()
+    local offer = PlayerShipyard.offerOf(self.yard, "Fighter", true)
+    local named = {}
+    for _, part in ipairs(offer and offer.parts or {}) do
+        if part.type == "weapon" then named[part.name] = true end
+    end
+    local fighter = PlayerFleet:buy(self.yard, "Fighter")
+    self:check(fighter ~= nil, "a fighter is bought")
+    local battery = fighter and require("Modules.Presence").DormantShips:batteryOf(fighter)
+    local WeaponSystem = require("Modules.Constructs.Systems.WeaponSystem")
+    local carries = battery ~= nil and #battery.turrets > 0 and next(named) ~= nil
+    for _, turret in ipairs(battery and battery.turrets or {}) do
+        local weapon = turret.component and WeaponSystem:resolveWeapon(turret.component)
+        carries = carries and weapon ~= nil and named[weapon.name] == true
+    end
+    self:check(carries, "a fighter bought carries the guns its offer named")
 end
 
 ---The Shipyard's offers: each priced as its hull plus its parts, a miner's mining laser and a fighter's
@@ -297,7 +317,7 @@ function DockedScreensTest:setUpDocked()
     local hull = Items.Constructs["ShipHull,Solo"].id
     InventoryManager:add(self.yard:get(Economy.Inventory), hull, 2)
     self:buyHauler()
-    self:check(PlayerFleet:buy(self.yard, "Fighter") ~= nil, "a fighter is bought")
+    self:buyFighter()
     -- Each kind's design made now, for the Shipyard screen's shot.
     for _, kind in ipairs(PlayerShipyard.Kinds) do PlayerShipyard.designOf(kind, true) end
     self:stockHold()

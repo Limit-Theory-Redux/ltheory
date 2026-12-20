@@ -6,34 +6,26 @@ local EconomySystems = require("Modules.Economy.Systems")
 local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
 local AccountManager = require("Modules.Economy.Managers.AccountManager")
 local PlayerManager = require("Modules.Player.Managers.PlayerManager")
+local ShipPrices = require("Modules.Spawning.Managers.ShipPrices")
 
 -- Design: doc/script/player.md
 
 ---The player's shipyard: the ships a station sells the player, ready to fly, and their sale. Each kind
 ---(`Kinds`) is offered on the design the player's next ship of it is built on (they take the kind's
----designs in turn, `designOf`): its hull with the kind's default loadout. Its price is the hull's
----asking price at the yard, while it has one in stock, plus its parts' (`partPrice`); a station of a
----system without a shipyard sells the hull for the spawner's `shipCost`, from afar. A sale takes a
----hull from the yard's stock and the price from the player's account to the yard's, and spawns a ship
----of the design beside the station, crewed by the player's employees.
+---designs in turn, `designOf`): its hull with the kind's default loadout and the design's guns. Its
+---price is the hull's asking price at the yard, while it has one in stock, plus its parts'
+---(`ShipPrices`, which prices a project's ships the same); a station of a system without a shipyard
+---sells the hull for the spawner's `shipCost`, from afar. A sale takes a hull from the yard's stock and
+---the price from the player's account to the yard's, and spawns a ship of the design beside the
+---station, crewed by the player's employees.
 ---
----The hull a kind is built from (`hullItemOf`) and what a part costs (`partPrice`) are one function
----each, so either can change on its own.
+---The hull a kind is built from (`hullItemOf`) and what a part costs (`ShipPrices.partPrice`) are one
+---function each, so either can change on its own.
 ---@class PlayerShipyard
 local PlayerShipyard = {}
 
 -- The kinds a shipyard sells the player.
 PlayerShipyard.Kinds = { "Hauler", "Miner", "Fighter" }
-
--- What a part costs at size sm, by its type (a module type, `weapon` or `mining-laser`), while parts
--- have no market of their own: stand-ins, to tune. A larger part costs `SIZE_FACTOR` times as much.
-local PART_PRICES = {
-    reactor = 1200, engine = 900, ["maneuvering-thrusters"] = 500, capacitor = 600, ["sensor-array"] = 700,
-    ["cargo-pod"] = 300, ["shield-generator"] = 1500, ["armor-plating"] = 800, computer = 900,
-    ["comms-relay"] = 500, ["drone-bay"] = 3000, ["repair-module"] = 1500, ["heat-sink"] = 600, cloak = 4000,
-    weapon = 800, ["mining-laser"] = 1500,
-}
-local SIZE_FACTOR = { sm = 1, m = 2, l = 5, xl = 12 }
 
 ---@return table Spawner (`SpawnerSystem`)
 local function spawner()
@@ -45,14 +37,6 @@ end
 ---@return table item
 function PlayerShipyard.hullItemOf(kind)
     return Items.Constructs["ShipHull,Solo"]
-end
-
----What a part costs: a stand-in price by its type and size (`PART_PRICES`).
----@param partType string A module type, `weapon` or `mining-laser`
----@param size string|nil
----@return integer
-function PlayerShipyard.partPrice(partType, size)
-    return math.floor((PART_PRICES[partType] or 800) * (SIZE_FACTOR[tostring(size):lower()] or 1))
 end
 
 ---Hulls of `item` on hand at a station: held, and listed on its own sell orders.
@@ -91,6 +75,7 @@ end
 ---@field of integer How many designs the kind has
 ---@field mesh Mesh|nil Its hull, once made
 ---@field slots SlotsComponent|nil Its slots and their modules, once its hull is made
+---@field guns table<string, string>|nil Its guns' names by mount role, once its hull is made
 
 -- Each design's hull and slots, once worked out, by "<kind>:<seed>".
 local designs = {}
@@ -129,43 +114,9 @@ function PlayerShipyard.designOf(kind, now)
         seed = seed, index = index, of = #seeds,
         mesh = ShipGenerator:hull(seed, shipType, hullConfig),
         slots = ShipGenerator:slotsOf(seed, shipType, hullConfig),
+        guns = ShipPrices.gunsOf(def, seed, config),
     }
     return designs[key]
-end
-
----@class ShipOfferPart
----@field name string
----@field type string `hull`, a module type, `weapon` or `mining-laser`
----@field size string|nil
----@field revision number|nil
----@field note string|nil
----@field price integer
-
----A design's parts: an armed kind's guns (one a mount; each ship's guns are picked as it is built),
----the mining laser of a kind that mines, then the modules in its slots.
----@param def ShipKindDefinition
----@param slots SlotsComponent
----@return ShipOfferPart[]
-local function partsOf(def, slots)
-    local parts, modules = {}, {}
-    for _, slot in ipairs(slots:getSlots()) do
-        local module = slots:getModule(slot.id)
-        if module then
-            modules[#modules + 1] = { name = module.archetype, type = module.type, size = module.size,
-                revision = module.revision, price = PlayerShipyard.partPrice(module.type, module.size) }
-        elseif slot.kind == "mount" and def.armed then
-            parts[#parts + 1] = { name = "Gun", type = "weapon", size = slot.size, note = "picked per ship",
-                price = PlayerShipyard.partPrice("weapon", slot.size) }
-        end
-    end
-    if def.miningLaser then
-        local laser = Config.game.mining.lasers[1]
-        parts[#parts + 1] = {
-            name = laser.name, type = "mining-laser", price = PlayerShipyard.partPrice("mining-laser"),
-        }
-    end
-    for _, part in ipairs(modules) do parts[#parts + 1] = part end
-    return parts
 end
 
 ---@class ShipOffer
@@ -196,8 +147,8 @@ function PlayerShipyard.offerOf(station, kind, now)
     }
     local slots = offer.design and offer.design.slots
     if not slots then return offer end
-    offer.parts, offer.modules = partsOf(ShipKinds[kind], slots), 0
-    for _, part in ipairs(offer.parts) do offer.modules = offer.modules + part.price end
+    offer.parts = ShipPrices.partsOf(ShipKinds[kind], slots, offer.design.guns or {})
+    offer.modules = ShipPrices.total(offer.parts)
     offer.price = offer.hull.price + offer.modules
     return offer
 end

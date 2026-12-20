@@ -42,7 +42,7 @@ function PlayerArmament:arm(weaponCombat, constructManager, handle, config, seed
     if not weaponCombat then return end
     local ok, construction = pcall(function()
         local ArmedShipBuilder = require("Modules.Constructs.Managers.ArmedShipBuilder")
-        return ArmedShipBuilder:build(ArmamentRecipes[RECIPE](seed, config, seed),
+        return ArmedShipBuilder:build(ArmamentRecipes[RECIPE](seed, config),
             { constructManager = constructManager, shipConfig = config, shipHandle = handle })
     end)
     if not ok then

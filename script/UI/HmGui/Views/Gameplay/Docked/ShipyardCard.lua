@@ -162,7 +162,7 @@ local function partRow(part, kind)
     Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
     Gui:endContainer()
     Style.text(part.name, 14, C.Ink, F.Medium)
-    local note = part.revision and string.format("v%.1f", part.revision) or part.note
+    local note = part.revision and string.format("v%.1f", part.revision)
     if note then Style.text(note, 10, C.Ink3, F.Regular) end
     Style.fill()
     Style.money(part.price, 12, C.Ink2)
