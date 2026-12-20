@@ -184,22 +184,6 @@ function DecRef(id) end
 ---@return unknown
 function Deref(id) end
 
----@param event string
----@param fn fun(data?: unknown)
-function OnEvent(event, fn) end
-
----@param event string
----@param data? unknown
-function SendEvent(event, data) end
-
----@param p unknown
----@return number|nil
-function ptrToKey(p) end
-
----@param guid integer|uint64
----@return string
-function guidToKey(guid) end
-
 --------------------------------------------------------------------------------
 -- Inlined Core.Util modules (script/Init.lua:L62-L63)
 
@@ -225,8 +209,6 @@ PayloadConverter = require('Core.Util.PayloadConverter')
 RequireAll = true
 ---@type boolean
 TableLengthMetamethod = true
----@type boolean
-ToKey = true
 WorkerFunction = require('Core.Util.WorkerFunction')
 
 --------------------------------------------------------------------------------
@@ -245,16 +227,7 @@ function Subclass(name, base, ctor) end
 
 List = require('Core.Structures.List')
 Map = require('Core.Structures.Map')
-MapList = require('Core.Structures.MapList')
 Settings = require('Core.Structures.Settings')
-
---------------------------------------------------------------------------------
--- Inlined Core.Events modules (script/Init.lua:L65-L66)
-
----@type boolean
-EventListener = true
-EventManager = require('Core.Events.EventManager')
-OldEvent = require('Core.Events.OldEvent')
 
 --------------------------------------------------------------------------------
 -- Inlined Core.CFFI modules (script/Init.lua:L108-L109)
