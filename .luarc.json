@@ -158,7 +158,6 @@
         "Wrapper",
         "Backdrop",
         "Cache",
-        "LegacyMaterial",
         "Pipelines",
         "PolyMesh",
         "Preload",
