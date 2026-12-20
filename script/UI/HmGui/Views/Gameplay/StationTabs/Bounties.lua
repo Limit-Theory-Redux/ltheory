@@ -137,7 +137,9 @@ function StationTabs.bounties(_station, W, H)
         require("UI.BountyBadge").gui(px(30), o.tier)
         txt(o.tierName, F.HEAD, 16, C.TEXT)
         Gui:endContainer()
-        StationFrame.twoLine(nameW, "'" .. clip(o.callsign, 22) .. "'", o.nemesis and "NEMESIS  ·  it knows you" or o.kind,
+        local shipClass = BountyBoard.shipClass(o.tier)
+        StationFrame.twoLine(nameW, "'" .. clip(o.callsign, 22) .. "'",
+            o.nemesis and ("NEMESIS  ·  " .. shipClass) or shipClass,
             C.TEXT, F.HEAD_SEMI)
         cell(300, clip(o.area or "-", 38), F.BODY, 14, C.SUB)
         cell(140, grouped(o.reward), F.MONO, 15, C.VALUE, RIGHT)
@@ -247,7 +249,13 @@ function StationTabs.bounties(_station, W, H)
     end
     local t = BountyBoard.tier(o.tier)
     local tc = tierColor(o.tier)
-    txt(string.format("%s  ·  %s", t.name:upper(), o.nemesis and "NEMESIS" or o.kind:upper()), F.HEAD, 16, tc)
+    local shipClass = BountyBoard.shipClass(o.tier)
+    local roleStats = t.role and Config.game.npc.roles[t.role] or nil
+    local sizeClass = t.sizeClass or (roleStats and roleStats.sizeClass) or "medium"
+    local sizeLabel = sizeClass:sub(1, 1):upper() .. sizeClass:sub(2)
+    local armor = t.armor ~= nil and t.armor or (roleStats and roleStats.armor or 0)
+    txt(string.format("%s  ·  %s", t.name:upper(),
+        o.nemesis and ("NEMESIS  ·  " .. shipClass:upper()) or shipClass:upper()), F.HEAD, 16, tc)
     txt("'" .. o.callsign .. "'", F.HEAD, 32, C.TEXT)
     if o.nemesis then
         txt(string.format("Escaped you %d time(s), beaten you %d", o.nemesis.escapes or 0, o.nemesis.wins or 0),
@@ -267,9 +275,11 @@ function StationTabs.bounties(_station, W, H)
     local cfgB = Config.game.bounties
     local limit = cfgB.time.base + cfgB.time.perTier * o.tier
     pair("TIME", string.format("%d min to find it; it stays within %d jumps of here", math.floor(limit / 60), cfgB.range))
-    pair("SHIP", string.format("%s, %d%% hull, %d%% shields", t.role == "pirateScout" and "Light raider" or "Gunship",
-        math.floor((t.health or 1) * 100), math.floor((t.shield or 1) * 100)))
-    pair("ESCORTS", (t.escorts or 0) == 0 and "none" or tostring(t.escorts))
+    local shipDesc = armor > 0
+        and string.format("%s (%s, Armor %d)", shipClass, sizeLabel, math.floor(armor))
+        or string.format("%s (%s)", shipClass, sizeLabel)
+    pair("SHIP", shipDesc)
+    pair("ESCORTS", BountyBoard.escortSummary(o.tier))
     pair("WHEN BEATEN", (t.flee or 0) > 0 and string.format("runs below %d%% hull", math.floor(t.flee * 100)) or "fights to the end")
     rule()
     txt("REWARD  ·  paid when you cash the voucher", F.BODY_SEMI, 12, C.DIM)
