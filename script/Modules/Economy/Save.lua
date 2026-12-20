@@ -161,7 +161,7 @@ local function moduleKeyFor(recipeKey)
 end
 
 SaveSchema.component(Economy.Production, {
-    version = 3,
+    version = 4,
     save = function(cmp)
         local lines = {}
         for i, line in ipairs(cmp.lines) do
@@ -218,6 +218,27 @@ SaveMigrations.register(SaveSchema.of(Economy.Production).id, 2, function(rec)
         for _, hub in ipairs(HUB_MODULES) do
             if not has[hub.recipe] then
                 rec.lines[#rec.lines + 1] = { module = hub.module, size = size, recipe = hub.recipe, running = false,
+                    progress = 0, cycles = 0, time = {} }
+            end
+        end
+    end
+    return rec
+end)
+
+-- v3 -> v4: ships are built from a hull of their kind's class (`HullClasses`), each made by its own drydock.
+-- A saved shipyard (it runs the solo hull drydock) gains the drydocks of the other classes at its solo
+-- drydock's size, so a saved system can still build frigates, big ships and capital ships.
+local CLASS_DRYDOCKS = { "MediumHullDrydock", "LargeHullDrydock", "VeryLargeHullDrydock" }
+SaveMigrations.register(SaveSchema.of(Economy.Production).id, 3, function(rec)
+    local size, has = 0, {}
+    for _, l in ipairs(rec.lines or {}) do
+        if l.recipe == "SoloHullDrydock" then size = math.max(size, l.size or 1) end
+        has[l.recipe or ""] = true
+    end
+    if size > 0 then
+        for _, recipe in ipairs(CLASS_DRYDOCKS) do
+            if not has[recipe] then
+                rec.lines[#rec.lines + 1] = { module = "Drydock", size = size, recipe = recipe, running = false,
                     progress = 0, cycles = 0, time = {} }
             end
         end

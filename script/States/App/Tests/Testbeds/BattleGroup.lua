@@ -63,14 +63,18 @@ function BattleGroupTest:finishTest()
     self:quit((self.failed or 0) == 0 and Core.ExitCode.Success or Core.ExitCode.Failure)
 end
 
----The shipyard's hulls topped up to `HULLS`.
+---The shipyard's hulls of every class topped up to `HULLS` (a battleship takes a very large hull, a
+---frigate a medium one, a fighter a solo one: `HullClasses`).
 local function stockYard()
-    local hullId = Items.Constructs["ShipHull,Solo"].id
-    for _, station in ipairs(SpawnerSystem.stations) do
-        local inventory = station.kind == "Shipyard" and Registry:hasEntity(station.entity) and station.entity:get(Economy.Inventory)
-        if inventory then
-            local have = InventoryManager:count(inventory, hullId)
-            if have < HULLS then InventoryManager:add(inventory, hullId, HULLS - have) end
+    for _, class in ipairs({ "Solo", "Medium", "Large", "VeryLarge" }) do
+        local hullId = Items.Constructs["ShipHull," .. class].id
+        for _, station in ipairs(SpawnerSystem.stations) do
+            local inventory = station.kind == "Shipyard" and Registry:hasEntity(station.entity)
+                and station.entity:get(Economy.Inventory)
+            if inventory then
+                local have = InventoryManager:count(inventory, hullId)
+                if have < HULLS then InventoryManager:add(inventory, hullId, HULLS - have) end
+            end
         end
     end
 end

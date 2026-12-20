@@ -38,7 +38,8 @@ local StationModulesTest = Subclass("EconomyStationModulesTest", Application)
 local STEP_S = 1 / 60
 
 -- The recipes each station kind ran before stations had modules, one line each; since the hub intermediates
--- (M5b), a fabricator also makes circuitry and structural alloy.
+-- (M5b), a fabricator also makes circuitry and structural alloy; since hull classes, a shipyard has a
+-- drydock for each class.
 local KINDS_BEFORE = {
     Den = {},
     PowerPlant = { "SolarArray", "SolarArray", "ThoriumReactor" },
@@ -47,7 +48,7 @@ local KINDS_BEFORE = {
     OreWorks = { "SilicateRefinery", "AluminumRefinery", "BerylRefinery" },
     Fabricator = { "GlassironWorks", "TransparentAluminumWorks", "CircuitryWorks", "AlloyFoundry" },
     PartsFactory = { "ShipComputerAssembly", "ShipSensorAssembly", "ThrusterAssembly" },
-    Shipyard = { "SoloHullDrydock" },
+    Shipyard = { "SoloHullDrydock", "MediumHullDrydock", "LargeHullDrydock", "VeryLargeHullDrydock" },
     Outpost = { "OutpostUpkeep" },
     Colony = { "Colony", "Hydroponics", "ColonyWiring" },
 }
@@ -226,7 +227,7 @@ end
 
 function StationModulesTest:checkSaves()
     local schema = SaveSchema.of(Economy.Production)
-    self:check(schema ~= nil and schema.version == 3, "production saves at version 3")
+    self:check(schema ~= nil and schema.version == 4, "production saves at version 4")
     if not schema then return end
 
     -- Round trip.
@@ -296,6 +297,28 @@ function StationModulesTest:checkSaves()
         SaveContext("load"))
     self:check(#twice.lines == 3, "a fabricator that already makes circuitry only gains the alloy foundry (%d lines)",
         #twice.lines)
+
+
+    -- A version-3 shipyard gains the medium, large and very large hull drydocks (v4) at its solo drydock's size.
+    local shipyard = { stockCapCycles = 2, lines = {
+        { module = "Drydock", size = 2, recipe = "SoloHullDrydock", running = true, progress = 40, cycles = 2, time = {} },
+    } }
+    self:check(SaveMigrations.canMigrate(schema.id, 3, 4), "a version-3 production save migrates")
+    local y = Economy.Production()
+    SaveSchema.apply(schema, y, SaveMigrations.migrate(schema.id, 3, 4, shipyard, SaveContext("load")), SaveContext("load"))
+    local yl = y:getLines()
+    self:check(#yl == 4 and yl[1].running and yl[1].progress == 40 and yl[1].size == 2,
+        "a version-3 shipyard keeps its solo drydock and its cycle (%d lines)", #yl)
+    local classes = { Recipes.MediumHullDrydock, Recipes.LargeHullDrydock, Recipes.VeryLargeHullDrydock }
+    for i, recipe in ipairs(classes) do
+        local line = yl[i + 1]
+        self:check(line and line.recipe == recipe and line.module == ProductionModules.Drydock and line.size == 2,
+            "a version-3 shipyard gains the %s at its solo drydock's size", recipe.name)
+    end
+    local h = Economy.Production()
+    SaveSchema.apply(schema, h, SaveMigrations.migrate(schema.id, 3, 4, { lines = { { module = "Smelter", size = 1,
+        recipe = "IronRefinery", time = {} } } }, SaveContext("load")), SaveContext("load"))
+    self:check(#h:getLines() == 1, "a version-3 refinery keeps its modules as they were")
 
     -- A renamed module type loads through its alias.
     SaveContent.alias("productionModule", "OreSmelter", "Smelter")

@@ -315,6 +315,8 @@ function IndustryShipTest:startFeeding()
     self:check(lost.job == nil and lost.state ~= State.FlyingToHandOver
         and InventoryManager:count(self.feeders[2]:get(Economy.Inventory), ore) == FED,
         "a feeder whose ship is gone ends its job and keeps its ore")
+    -- Its ore goes, so that, free again, it doesn't take the ship's feed bid before the feeder checked next.
+    InventoryManager:remove(self.feeders[2]:get(Economy.Inventory), ore, FED)
     return true
 end
 
