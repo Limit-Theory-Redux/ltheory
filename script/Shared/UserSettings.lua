@@ -81,6 +81,9 @@ local defaults = {
         invertPitch      = false,
         mouseSensitivity = 0.5,
     },
+    privacy = {
+        sendCrashReports = true,
+    },
     ui = {
         drawHud            = Config.ui.general.drawHud,
         showIndicatorNames = Config.ui.general.showIndicatorNames,
@@ -242,6 +245,7 @@ local groups = {
         { "input", "invertPitch" }, { "input", "mouseSensitivity" },
         { "ui", "drawHud" }, { "ui", "showIndicatorNames" },
         { "ui", "hudScale" }, { "ui", "cursorStyle" }, { "ui", "hudStyle" },
+        { "privacy", "sendCrashReports" },
     },
     hud = {
         { "ui", "hudPopupTime" }, { "ui", "hudFade" },

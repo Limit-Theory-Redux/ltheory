@@ -1,0 +1,243 @@
+//! Sending crash reports to the crash relay (`tools/crash-relay`).
+//!
+//! A report is written in `crash/` when the game dies; the next launch sends
+//! what is there, on a background thread, and moves each file it sent to
+//! `crash/sent/`. A file the relay refuses (bad key, too large, malformed)
+//! goes to `crash/rejected/`; anything else (offline, relay down, rate
+//! limited) leaves it for the launch after.
+//!
+//! The relay's address and key come from `LTR_CRASH_URL` and `LTR_CRASH_KEY`
+//! at run time, else from the same names at build time (the release build
+//! bakes them in). With neither, nothing is sent.
+
+use std::hash::{BuildHasher, Hasher};
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use tracing::{debug, info, warn};
+
+/// At most this many reports a launch; the rest wait for the next.
+const MAX_PER_LAUNCH: usize = 10;
+/// A report larger than this is cut (the relay takes 256 KB a request).
+const MAX_REPORT_BYTES: usize = 200 * 1024;
+
+fn endpoint() -> Option<(String, String)> {
+    // The run-time variable, else the one the build saw; "" counts as unset.
+    let pick = |run: Option<String>, built: Option<&str>| {
+        run.filter(|v| !v.trim().is_empty())
+            .or_else(|| built.filter(|v| !v.trim().is_empty()).map(str::to_owned))
+            .map(|v| v.trim().to_owned())
+    };
+    let url = pick(
+        std::env::var("LTR_CRASH_URL").ok(),
+        option_env!("LTR_CRASH_URL"),
+    )?;
+    let key = pick(
+        std::env::var("LTR_CRASH_KEY").ok(),
+        option_env!("LTR_CRASH_KEY"),
+    )?;
+    Some((format!("{}/v1/crash", url.trim_end_matches('/')), key))
+}
+
+/// Send the reports in `crash/` on a background thread. `pref_dir` holds the
+/// install id, a random name for this install that lets the relay tell
+/// "one player, ten crashes" from "ten players".
+pub fn upload_pending(pref_dir: &str) {
+    let Some((url, key)) = endpoint() else {
+        debug!("Crash upload: no relay configured");
+        return;
+    };
+    let pending = pending_reports(Path::new("crash"));
+    if pending.is_empty() {
+        return;
+    }
+    let install = install_id(Path::new(pref_dir));
+    let spawned = std::thread::Builder::new()
+        .name("crash-upload".into())
+        .spawn(move || send_all(&url, &key, &install, pending));
+    if let Err(e) = spawned {
+        warn!("Crash upload: could not start the thread: {e}");
+    }
+}
+
+/// The reports waiting in `dir`, oldest first.
+fn pending_reports(dir: &Path) -> Vec<PathBuf> {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut files: Vec<PathBuf> = entries
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .filter(|p| {
+            p.is_file()
+                && p.extension().is_some_and(|e| e == "txt")
+                && p.file_name()
+                    .and_then(|n| n.to_str())
+                    .is_some_and(|n| n.starts_with("crash-"))
+        })
+        .collect();
+    // The names carry the time, so by name is by age.
+    files.sort();
+    files.truncate(MAX_PER_LAUNCH);
+    files
+}
+
+fn install_id(pref_dir: &Path) -> String {
+    let path = pref_dir.join("install-id");
+    if let Ok(id) = std::fs::read_to_string(&path) {
+        let id = id.trim();
+        if id.len() == 32 && id.chars().all(|c| c.is_ascii_hexdigit()) {
+            return id.to_owned();
+        }
+    }
+    let id = random_hex32();
+    if let Err(e) = std::fs::create_dir_all(pref_dir).and_then(|_| std::fs::write(&path, &id)) {
+        warn!("Crash upload: could not save {}: {e}", path.display());
+    }
+    id
+}
+
+/// 128 random bits as hex: the std hasher's keys are random a process.
+fn random_hex32() -> String {
+    let mut out = String::with_capacity(32);
+    for salt in 0..2u64 {
+        let mut h = std::collections::hash_map::RandomState::new().build_hasher();
+        h.write_u64(salt);
+        h.write_u128(
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or_default(),
+        );
+        h.write_u32(std::process::id());
+        out.push_str(&format!("{:016x}", h.finish()));
+    }
+    out
+}
+
+/// `text` without the player's home directory and user name.
+fn scrub(text: &str) -> String {
+    let mut text = text.to_owned();
+    if let Some(dirs) = directories::BaseDirs::new() {
+        let home = dirs.home_dir().display().to_string();
+        if home.len() > 1 {
+            text = text.replace(&home, "~");
+            // Paths in a Lua traceback may use the other slash.
+            text = text.replace(&home.replace('\\', "/"), "~");
+        }
+    }
+    for var in ["USER", "USERNAME"] {
+        if let Ok(name) = std::env::var(var)
+            && name.len() >= 3
+        {
+            text = text.replace(&name, "<user>");
+        }
+    }
+    text
+}
+
+enum Outcome {
+    Sent,
+    Rejected(u16),
+    Later(String),
+}
+
+fn send_all(url: &str, key: &str, install: &str, reports: Vec<PathBuf>) {
+    let config = ureq::Agent::config_builder()
+        .timeout_global(Some(Duration::from_secs(20)))
+        .http_status_as_error(false)
+        .build();
+    let agent: ureq::Agent = config.into();
+    for path in reports {
+        let Ok(text) = std::fs::read_to_string(&path) else {
+            continue;
+        };
+        let mut report = scrub(&text);
+        if report.len() > MAX_REPORT_BYTES {
+            let mut cut = MAX_REPORT_BYTES;
+            while !report.is_char_boundary(cut) {
+                cut -= 1;
+            }
+            report.truncate(cut);
+            report.push_str("\n[cut]\n");
+        }
+        let body = serde_json::json!({ "install": install, "report": report }).to_string();
+        let outcome = match agent
+            .post(url)
+            .header("Authorization", &format!("Bearer {key}"))
+            .header("Content-Type", "application/json")
+            .send(body.as_str())
+        {
+            Ok(resp) => match resp.status().as_u16() {
+                200..=299 => Outcome::Sent,
+                code @ (400 | 401 | 413) => Outcome::Rejected(code),
+                code => Outcome::Later(format!("status {code}")),
+            },
+            Err(e) => Outcome::Later(e.to_string()),
+        };
+        match outcome {
+            Outcome::Sent => {
+                info!("Crash report sent: {}", path.display());
+                move_into(&path, "sent");
+            }
+            Outcome::Rejected(code) => {
+                warn!("Crash report refused ({code}): {}", path.display());
+                move_into(&path, "rejected");
+            }
+            Outcome::Later(why) => {
+                // The relay is down or out of reach: the rest would fail too.
+                debug!("Crash upload: will try again next launch ({why})");
+                return;
+            }
+        }
+    }
+}
+
+fn move_into(path: &Path, sub: &str) {
+    let (Some(dir), Some(name)) = (path.parent(), path.file_name()) else {
+        return;
+    };
+    let dest = dir.join(sub);
+    let moved = std::fs::create_dir_all(&dest).and_then(|_| std::fs::rename(path, dest.join(name)));
+    if let Err(e) = moved {
+        warn!("Crash upload: could not move {}: {e}", path.display());
+        // Never send the same report twice.
+        let _ = std::fs::remove_file(path);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn install_ids_are_hex_and_differ() {
+        let a = random_hex32();
+        let b = random_hex32();
+        assert_eq!(a.len(), 32);
+        assert!(a.chars().all(|c| c.is_ascii_hexdigit()));
+        assert_ne!(a, b);
+    }
+
+    #[test]
+    fn only_crash_files_are_pending() {
+        let dir = std::env::temp_dir().join(format!("ltr-crash-test-{}", random_hex32()));
+        std::fs::create_dir_all(dir.join("sent")).unwrap();
+        for name in [
+            "crash-20260102-000000.txt",
+            "crash-20260101-000000.txt",
+            "notes.txt",
+        ] {
+            std::fs::write(dir.join(name), "x").unwrap();
+        }
+        std::fs::write(dir.join("sent").join("crash-20250101-000000.txt"), "x").unwrap();
+        let names: Vec<String> = pending_reports(&dir)
+            .iter()
+            .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(
+            names,
+            ["crash-20260101-000000.txt", "crash-20260102-000000.txt"]
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+}

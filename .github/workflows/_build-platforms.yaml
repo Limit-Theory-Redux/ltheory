@@ -7,6 +7,14 @@ on:
         description: "Build version string to embed in the engine and script/Config/Version.lua"
         required: true
         type: string
+    secrets:
+      # The crash relay's address and key, baked into the engine so a
+      # player's next launch sends the report a crash left. Only releases
+      # pass them; a build without them sends nothing.
+      CRASH_UPLOAD_URL:
+        required: false
+      CRASH_UPLOAD_KEY:
+        required: false
 
 permissions:
   contents: read
@@ -37,6 +45,8 @@ jobs:
         shell: bash
         env:
           PHX_VERSION: ${{ inputs.build_version }}
+          LTR_CRASH_URL: ${{ secrets.CRASH_UPLOAD_URL }}
+          LTR_CRASH_KEY: ${{ secrets.CRASH_UPLOAD_KEY }}
         run: |
           ./build.sh --run-tests
       - name: Upload development binaries
@@ -80,6 +90,8 @@ jobs:
       - name: Build
         env:
           PHX_VERSION: ${{ inputs.build_version }}
+          LTR_CRASH_URL: ${{ secrets.CRASH_UPLOAD_URL }}
+          LTR_CRASH_KEY: ${{ secrets.CRASH_UPLOAD_KEY }}
         run: |
           ./build.sh --run-tests --bundle
       - name: Upload development binaries
@@ -118,6 +130,8 @@ jobs:
       - name: Build
         env:
           PHX_VERSION: ${{ inputs.build_version }}
+          LTR_CRASH_URL: ${{ secrets.CRASH_UPLOAD_URL }}
+          LTR_CRASH_KEY: ${{ secrets.CRASH_UPLOAD_KEY }}
         run: |
           ./build.sh --run-tests
       - name: Upload development binaries

@@ -11,6 +11,12 @@ GameState.input = {
     mouseSensitivity = 0.5, -- 0-1, 0.5 = the cameras' and flight's own sensitivity (see UserSettings)
 }
 
+-- Crash reports: sent to the developers on the launch after a crash (see
+-- engine crash_upload.rs), unless this is turned off in Settings.
+GameState.privacy = {
+    sendCrashReports = true,
+}
+
 GameState.debug = {
     metricsEnabled     = Config.debug.metricsEnabled,
     instantJobs        = Config.debug.instantJobs,

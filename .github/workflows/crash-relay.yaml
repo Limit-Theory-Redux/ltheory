@@ -1,0 +1,50 @@
+name: Crash relay
+
+# Tests the crash relay (tools/crash-relay) and publishes its image to
+# ghcr.io/modulated/ltr-crash-relay, which the VPS pulls. See
+# tools/crash-relay/README.md.
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "tools/crash-relay/**"
+      - ".github/workflows/crash-relay.yaml"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    name: Test and publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    defaults:
+      run:
+        working-directory: tools/crash-relay
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Test
+        run: cargo test --locked
+      - name: Clippy
+        run: cargo clippy --locked --all-targets -- -D warnings
+      - name: Build image
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/ltr-crash-relay"
+          docker build -t "${image}:latest" -t "${image}:${GITHUB_SHA::12}" .
+          echo "IMAGE=${image}" >> "$GITHUB_ENV"
+      - name: Publish image
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "${GITHUB_TOKEN}" | docker login ghcr.io -u "${GITHUB_ACTOR}" --password-stdin
+          docker push "${IMAGE}:latest"
+          docker push "${IMAGE}:${GITHUB_SHA::12}"

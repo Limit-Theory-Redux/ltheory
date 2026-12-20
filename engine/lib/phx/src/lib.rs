@@ -7,6 +7,7 @@
 
 pub mod audio;
 pub mod crash;
+pub mod crash_upload;
 pub mod engine;
 pub mod error;
 pub mod input;
