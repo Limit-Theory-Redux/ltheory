@@ -1,10 +1,8 @@
 use std::cell::{Ref, RefMut};
 use std::io::BufReader;
-use std::sync::atomic::{AtomicU64, Ordering};
-
-static NEXT_MESH_UUID: AtomicU64 = AtomicU64::new(1);
 
 use glam::{Vec2, Vec3, Vec4};
+use rapier3d_f64::prelude as rp;
 use tobj::LoadError;
 
 use super::{
@@ -13,6 +11,7 @@ use super::{
 };
 use crate::error::Error;
 use crate::math::{Box3, Matrix, Triangle, validate_vec2, validate_vec3};
+use crate::physics::{MeshShapeKind, ShapeCache};
 use crate::render::{Renderer, ResourceHandle, ResourceId, Shader, VertexFormat};
 use crate::rf::Rf;
 use crate::system::*;
@@ -69,17 +68,14 @@ struct MeshShared {
     /// `Renderer` to mint a handle from, so this starts `None` and is only
     /// populated the first time `draw_bind` runs.
     handle: Option<ResourceHandle>,
-    uuid: u64,
     version: u64,
     version_buffers: u64,
     version_info: u64,
     info: Computed,
     index: Vec<i32>,
     vertex: Vec<Vertex>,
+    collision_shapes: ShapeCache,
 }
-
-#[derive(PartialEq, Eq, Hash, Debug, Copy, Clone)]
-pub struct MeshCacheKey(u128);
 
 #[derive(Copy, Clone, Default)]
 #[repr(C)]
@@ -117,15 +113,38 @@ impl MeshShared {
         self.info.radius = f64::sqrt(r2) as f32;
         self.version_info = self.version;
     }
-
-    pub fn get_cache_key(&self) -> MeshCacheKey {
-        MeshCacheKey(((self.uuid as u128) << 64) | self.version as u128)
-    }
 }
 
 impl Mesh {
-    pub fn get_cache_key(&self) -> MeshCacheKey {
-        self.shared.as_ref().get_cache_key()
+    pub(crate) fn get_collision_shape(&self, kind: MeshShapeKind, scale: f32) -> rp::SharedShape {
+        let mut shared = self.shared.as_mut();
+        let shared = &mut *shared;
+        shared
+            .collision_shapes
+            .get(shared.version, &shared.vertex, &shared.index, kind, scale)
+    }
+
+    pub(crate) fn request_convex_decomposition(&self) {
+        let mut shared = self.shared.as_mut();
+        let shared = &mut *shared;
+        shared.collision_shapes.request_convex_decomposition(
+            shared.version,
+            &shared.vertex,
+            &shared.index,
+        );
+    }
+
+    pub(crate) fn convex_decomposition_ready(&self) -> bool {
+        let mut shared = self.shared.as_mut();
+        let shared = &mut *shared;
+        shared
+            .collision_shapes
+            .convex_decomposition_ready(shared.version)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn scaled_collision_shape_count(&self) -> usize {
+        self.shared.as_ref().collision_shapes.scaled_count()
     }
 
     pub fn get_vertex_data(&self) -> Ref<'_, [Vertex]> {
@@ -218,11 +237,9 @@ impl Mesh {
 impl Mesh {
     #[bind(name = "Create")]
     pub fn new() -> Mesh {
-        let uuid = NEXT_MESH_UUID.fetch_add(1, Ordering::Relaxed);
         Mesh {
             shared: Rf::new(MeshShared {
                 handle: None,
-                uuid,
                 version: 1,
                 version_buffers: 0,
                 version_info: 0,
@@ -232,6 +249,7 @@ impl Mesh {
                 },
                 vertex: Vec::new(),
                 index: Vec::new(),
+                collision_shapes: ShapeCache::new(),
             }),
         }
     }
