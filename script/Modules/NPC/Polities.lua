@@ -1,4 +1,5 @@
 local FactionNames = require("Modules.NPC.FactionNames")
+local PolityDoctrines = require("Modules.NPC.PolityDoctrines")
 
 --- The galaxy's powers and who holds which system (Config.game.polities).
 ---
@@ -38,7 +39,7 @@ local Polities = {
     byId = {},
     ---@type table<integer, SystemHold> by system id
     hold = {},
-    ---@type {name: string, short: string, color: number[]}|nil the merchants' guild
+    ---@type {name: string, short: string, color: number[], lore?: PolityLore}|nil the merchants' guild
     guild = nil,
     ---@type Galaxy|nil
     galaxy = nil,
@@ -84,6 +85,7 @@ local GUILD, PLAYER_POLITY_ID = Polities.GUILD, Polities.PLAYER
 ---@field color number[]
 ---@field capital integer|nil a realm's capital system (never taken)
 ---@field line string|nil its gear line (Config.game.factionGear.lines; Modules/NPC/FactionRanks.lua)
+---@field lore PolityLore|nil seed-derived doctrine archetype, motto, ethos, origin and voiced news
 ---@field isPlayer boolean|nil true for the player's own founded faction
 
 --- What a game saves of the polities: who holds what (the names come back
@@ -390,6 +392,7 @@ function Polities:generate(galaxy, seed, homeLevel, currentId)
 
     self:assignLines(seed)
     self:seedShares()
+    self:assignLore(seed)
 
     -- A save's holds over the generated ones
     if pending then self:restoreHolds(pending) end
@@ -437,6 +440,125 @@ function Polities:assignLines(seed)
             end
         end
     end
+end
+
+--- Each realm, clan and guild its own lore archetype, motto and origin bio,
+--- from a dedicated RNG stream offset from the galaxy seed (preserving
+--- topology, names, gear lines and border-war rolls).
+---@param seed GameSeed
+function Polities:assignLore(seed)
+    local doctrines = PolityDoctrines.all()
+    local rng = RNG.Create(seed + 15823)
+
+    ---@param src PolityArchetype[]
+    ---@return PolityArchetype[]
+    local function shuffled(src)
+        local pool = {}
+        for i, arch in ipairs(src) do pool[i] = arch end
+        for i = #pool, 2, -1 do
+            local j = rng:getInt(1, i)
+            pool[i], pool[j] = pool[j], pool[i]
+        end
+        return pool
+    end
+
+    ---@param polity Polity
+    ---@return string
+    local function seatName(polity)
+        if not self.galaxy then
+            return polity.kind == PIRATE and "the outer rim" or "its capital"
+        end
+        if polity.capital and self.galaxy.systems[polity.capital] then
+            return self.galaxy.systems[polity.capital].name
+        end
+        local bestName, bestShare = nil, -1
+        for _, system in ipairs(self.galaxy.systems) do
+            local h = self.hold[system.id]
+            if h and h.owner == polity.id then
+                local share = h.shares[polity.id] or 0
+                if share > bestShare then
+                    bestName, bestShare = system.name, share
+                end
+            end
+        end
+        return bestName or "the outer rim"
+    end
+
+    local pools = {
+        [SECURITY] = shuffled(doctrines.realms),
+        [PIRATE] = shuffled(doctrines.clans),
+    }
+    for _, kind in ipairs({ SECURITY, PIRATE }) do
+        local pool = pools[kind]
+        local n = 0
+        for _, polity in ipairs(self.list) do
+            if polity.kind == kind and not polity.isPlayer and #pool > 0 then
+                n = n + 1
+                local arch = pool[(n - 1) % #pool + 1]
+                polity.lore = PolityDoctrines.buildLore(arch, rng, {
+                    name = polity.name,
+                    polity = polity.name,
+                    short = polity.short,
+                    capital = seatName(polity),
+                    trooper = polity.trooper or (kind == PIRATE and "Raider" or "Patrol"),
+                })
+            end
+        end
+    end
+
+    if self.guild then
+        local gPool = shuffled(doctrines.guilds)
+        if #gPool > 0 then
+            self.guild.lore = PolityDoctrines.buildLore(gPool[1], rng, {
+                name = self.guild.name,
+                polity = self.guild.name,
+                short = self.guild.short,
+                capital = "the core trade lanes",
+                trooper = "Factor",
+            })
+        end
+    end
+end
+
+--- Read-only lore record for a polity id or the merchants' guild, or nil.
+---@param factionId string|nil
+---@return PolityLore|nil
+function Polities:loreOf(factionId)
+    if not factionId then return nil end
+    local polity = self.byId[factionId]
+    if polity then return polity.lore end
+    if factionId == "trader" or factionId == GUILD then
+        return self.guild and self.guild.lore or nil
+    end
+    return nil
+end
+
+---@param factionId string|nil
+---@return string|nil
+function Polities:archetypeOf(factionId)
+    local lore = self:loreOf(factionId)
+    return lore and lore.title or nil
+end
+
+---@param factionId string|nil
+---@return string|nil
+function Polities:mottoOf(factionId)
+    local lore = self:loreOf(factionId)
+    return lore and lore.motto or nil
+end
+
+---@param factionId string|nil
+---@return string|nil
+function Polities:ethosOf(factionId)
+    local lore = self:loreOf(factionId)
+    return lore and lore.ethos or nil
+end
+
+---@param factionId string|nil
+---@return string|nil
+function Polities:originOf(factionId)
+    local lore = self:loreOf(factionId)
+    return lore and lore.origin or nil
 end
 
 ---@param systemId integer
@@ -753,7 +875,17 @@ function Polities:transfer(systemId, to)
     h.owner, h.since, h.leader, h.lead = to.id, self.rounds, nil, nil
     self.cache = {}
     local name = self.galaxy and self.galaxy.systems[systemId].name or ("system " .. systemId)
-    if to.kind == PIRATE then
+    local dispatch = PolityDoctrines.dispatch(to.lore, "capture", systemId + self.rounds, {
+        polity = to.name,
+        name = to.name,
+        short = to.short,
+        trooper = to.trooper or (to.kind == PIRATE and "Raider" or "Patrol"),
+        system = name,
+        rival = from and from.name or "the previous garrison",
+    })
+    if dispatch then
+        self:say(dispatch, to.color, systemId)
+    elseif to.kind == PIRATE then
         self:say(string.format("%s has fallen to %s (it was held by %s).", name, to.name, from.name), to.color, systemId)
     else
         self:say(string.format("%s has driven %s out of %s.", to.name, from.name, name), to.color, systemId)
@@ -944,16 +1076,31 @@ function Polities:tick(rng)
                 -- The fighting may leave wreckage there to find
                 require("Modules.Exploration.Managers.SalvageSites"):recordBattle(t.id, rng)
                 local sysName = self.galaxy and self.galaxy.systems[t.id].name or tostring(t.id)
+                local raidLine = PolityDoctrines.dispatch(polity.lore, "raid", t.id + self.rounds, {
+                    polity = polity.name,
+                    name = polity.name,
+                    short = polity.short,
+                    trooper = polity.trooper or (polity.kind == PIRATE and "Raider" or "Patrol"),
+                    system = sysName,
+                    rival = targetOwner and targetOwner.name or "local forces",
+                })
+                local lossPts = math.floor(hit * 100 + 0.5)
                 if watched then
                     -- The array saw them coming: a banner, and half the loss
-                    self:say(string.format("Your scanner array at %s caught %s's raid: your hold there fell by "
-                        .. "only %d points.", sysName, polity.name, math.floor(hit * 100 + 0.5)),
-                        { 1.0, 0.6, 0.3 }, t.id, "alert")
+                    local msg = raidLine
+                        and string.format("Scanner array at %s blunted a strike: %s Your hold fell by only %d points.",
+                            sysName, raidLine, lossPts)
+                        or string.format("Your scanner array at %s caught %s's raid: your hold there fell by "
+                            .. "only %d points.", sysName, polity.name, lossPts)
+                    self:say(msg, { 1.0, 0.6, 0.3 }, t.id, "alert")
                 elseif targetOwner.isPlayer then
-                    self:say(string.format("%s raided %s: your hold there fell by %d points.",
-                        polity.name, sysName, math.floor(hit * 100 + 0.5)), { 1.0, 0.38, 0.30 }, t.id, true)
+                    local msg = raidLine
+                        and string.format("%s Your hold there fell by %d points.", raidLine, lossPts)
+                        or string.format("%s raided %s: your hold there fell by %d points.",
+                            polity.name, sysName, lossPts)
+                    self:say(msg, { 1.0, 0.38, 0.30 }, t.id, true)
                 else
-                    Log.Info("Polities: %s strikes %s (-%.2f)", polity.name, sysName, hit)
+                    Log.Info("Polities: %s (-%.2f)", raidLine or (polity.name .. " strikes " .. sysName), hit)
                 end
             end
         end

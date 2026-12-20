@@ -464,12 +464,16 @@ local function standingRows()
             if p.kind == kind then
                 local held = Polities:heldBy(p.id)
                 local what = kind == Factions.Security and "Realm" or "Pirate clan"
-                rows[#rows + 1] = { key = p.id, note = string.format("%s · %d system%s%s", what, held,
+                local arch = Factions.archetype(p.id)
+                local prefix = arch and (what .. " · " .. arch) or what
+                rows[#rows + 1] = { key = p.id, note = string.format("%s · %d system%s%s", prefix, held,
                     held == 1 and "" or "s", here[p.id] and " · here" or "") }
             end
         end
     end
-    rows[#rows + 1] = { key = Factions.Trader, note = "Merchants' guild · everywhere" }
+    local guildArch = Factions.archetype(Factions.Trader)
+    rows[#rows + 1] = { key = Factions.Trader,
+        note = guildArch and ("Merchants' guild · " .. guildArch .. " · everywhere") or "Merchants' guild · everywhere" }
     return rows
 end
 
