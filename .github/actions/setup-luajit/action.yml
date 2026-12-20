@@ -1,0 +1,48 @@
+name: Setup LuaJIT
+description: Install LuaJIT with an Ubuntu-versioned apt package cache.
+
+runs:
+  using: composite
+  steps:
+    - name: Detect Ubuntu version
+      id: os
+      shell: bash
+      run: |
+        set -euo pipefail
+        VERSION_ID="unknown"
+        if [[ -r /etc/os-release ]]; then
+          # shellcheck disable=SC1091
+          source /etc/os-release
+          VERSION_ID="${VERSION_ID:-unknown}"
+        fi
+        echo "version_id=${VERSION_ID}" >> "$GITHUB_OUTPUT"
+
+    - name: Cache LuaJIT packages
+      id: cache-luajit
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/luajit-debs
+        key: luajit-debs-${{ runner.os }}-${{ runner.arch }}-${{ steps.os.outputs.version_id }}-v1
+
+    - name: Install LuaJIT
+      shell: bash
+      run: |
+        set -euo pipefail
+        mkdir -p ~/.cache/luajit-debs
+        shopt -s nullglob
+        debs=(~/.cache/luajit-debs/*.deb)
+        if [[ ${#debs[@]} -gt 0 ]] && sudo dpkg -i "${debs[@]}"; then
+          exit 0
+        fi
+        rm -f ~/.cache/luajit-debs/*.deb
+        sudo rm -rf /tmp/luajit-debs
+        sudo mkdir -p /tmp/luajit-debs/partial
+        sudo apt-get update -q
+        sudo apt-get install -y -q -f \
+          -o Dir::Cache::archives=/tmp/luajit-debs \
+          -o APT::Keep-Downloaded-Packages=true \
+          luajit
+        downloaded=(/tmp/luajit-debs/*.deb)
+        if [[ ${#downloaded[@]} -gt 0 ]]; then
+          cp "${downloaded[@]}" ~/.cache/luajit-debs/
+        fi
