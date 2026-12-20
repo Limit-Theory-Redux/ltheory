@@ -24,6 +24,118 @@ local SPREAD_MODES = {
     { id = "roi", label = "BEST ROI %" },
     { id = "all", label = "ALL ROUTES" },
 }
+
+local nearbyCache = {
+    version = nil,
+    galaxy = nil,
+    systemId = nil,
+    range = nil,
+    rows = nil,
+}
+
+local spreadsCache = {
+    version = nil,
+    galaxy = nil,
+    systemId = nil,
+    range = nil,
+    spreadMode = nil,
+    wallet = nil,
+    cargoCap = nil,
+    rows = nil,
+}
+
+---@param galaxy table|nil
+---@param systemId integer
+---@param now number
+---@param range integer
+---@return table[]
+local function getCachedNearby(galaxy, systemId, now, range)
+    local version = MarketIntel.version
+    if nearbyCache.rows
+        and nearbyCache.version == version
+        and nearbyCache.galaxy == galaxy
+        and nearbyCache.systemId == systemId
+        and nearbyCache.range == range
+    then
+        return nearbyCache.rows
+    end
+    local rows = MarketIntel:nearby(galaxy, systemId, now)
+    for i = 1, #rows do
+        local rec = rows[i]
+        if rec.quoteCount == nil then
+            local n = 0
+            for _ in pairs(rec.quotes) do n = n + 1 end
+            rec.quoteCount = n
+        end
+    end
+    nearbyCache.version = version
+    nearbyCache.galaxy = galaxy
+    nearbyCache.systemId = systemId
+    nearbyCache.range = range
+    nearbyCache.rows = rows
+    return rows
+end
+
+---@param galaxy table|nil
+---@param systemId integer
+---@param now number
+---@param range integer
+---@param nearbyRows table[]
+---@param mode string
+---@param wallet number
+---@param cargoCap number|nil
+---@return table[]
+local function getCachedSpreads(galaxy, systemId, now, range, nearbyRows, mode, wallet, cargoCap)
+    local version = MarketIntel.version
+    if spreadsCache.rows
+        and spreadsCache.version == version
+        and spreadsCache.galaxy == galaxy
+        and spreadsCache.systemId == systemId
+        and spreadsCache.range == range
+        and spreadsCache.spreadMode == mode
+        and spreadsCache.wallet == wallet
+        and spreadsCache.cargoCap == cargoCap
+    then
+        return spreadsCache.rows
+    end
+    local rows = MarketIntel:bestSpreads(galaxy, systemId, now, 20, {
+        nearby = nearbyRows,
+        maxBudget = wallet,
+        cargoCapacity = cargoCap,
+        affordableOnly = mode ~= "all",
+        sortBy = mode == "affordable" and "trip" or (mode == "roi" and "roi" or "margin"),
+        uniqueItems = true,
+    })
+    spreadsCache.version = version
+    spreadsCache.galaxy = galaxy
+    spreadsCache.systemId = systemId
+    spreadsCache.range = range
+    spreadsCache.spreadMode = mode
+    spreadsCache.wallet = wallet
+    spreadsCache.cargoCap = cargoCap
+    spreadsCache.rows = rows
+    return rows
+end
+
+---@param rec table
+---@param now number
+---@return number
+local function recordAge(rec, now)
+    if rec.at ~= nil then return math.max(0, now - rec.at) end
+    return rec.age or 0
+end
+
+---@param rec table
+---@return string
+local function sortKeyStation(rec) return (rec.label or ""):lower() end
+
+---@param rec table
+---@return integer
+local function sortKeyDist(rec) return rec.jumps or 0 end
+
+---@param rec table
+---@return integer
+local function sortKeyGoods(rec) return rec.quoteCount or 0 end
 ------------------------------------------------------------------------------
 -- Nearby markets: known stations within reach and what has been moving
 -- their markets (MarketNews) on the left; the best trade spreads and the
@@ -126,31 +238,21 @@ function StationTabs.nearby(_station, W, H)
     local _, cargoCap = PlayerCargo:getLoad()
 
     -- The markets on record, searched and in the columns' order
+    local nearbyRows = getCachedNearby(galaxy, systemId, now, range)
     local query = StationFrame.query("markets")
     local known = {}
-    for _, rec in ipairs(MarketIntel:nearby(galaxy, systemId, now)) do
+    for i = 1, #nearbyRows do
+        local rec = nearbyRows[i]
         if StationFrame.matches(query, rec.label, rec.systemName) then known[#known + 1] = rec end
     end
     local marketSort = StationFrame.sorter("markets", "dist", true)
-    local function station(rec) return (rec.label or ""):lower() end
     StationFrame.sortRows(known, marketSort, {
-        station = station,
-        dist = function(rec) return rec.jumps or 0 end,
-        goods = function(rec)
-            local n = 0
-            for _ in pairs(rec.quotes) do n = n + 1 end
-            return n
-        end,
-        updated = function(rec) return rec.age or 0 end,
-    }, station)
-    local spreadOpts = {
-        maxBudget = wallet,
-        cargoCapacity = cargoCap,
-        affordableOnly = spreadMode ~= "all",
-        sortBy = spreadMode == "affordable" and "trip" or (spreadMode == "roi" and "roi" or "margin"),
-        uniqueItems = true,
-    }
-    local spreads = MarketIntel:bestSpreads(galaxy, systemId, now, 20, spreadOpts)
+        station = sortKeyStation,
+        dist = sortKeyDist,
+        goods = sortKeyGoods,
+        updated = function(rec) return recordAge(rec, now) end,
+    }, sortKeyStation)
+    local spreads = getCachedSpreads(galaxy, systemId, now, range, nearbyRows, spreadMode, wallet, cargoCap)
     local news = {}
     if galaxy then
         for _, e in ipairs(MarketEvents.events) do
@@ -198,15 +300,14 @@ function StationTabs.nearby(_station, W, H)
     else
         for i = first, last do
             local rec = known[i]
-            local counted = 0
-            for _ in pairs(rec.quotes) do counted = counted + 1 end
+            local counted = rec.quoteCount or 0
             local live = rec.jumps == 0
             StationFrame.row(rowH)
             StationFrame.twoLine(stW, clip(rec.label, 34), clip(rec.systemName, 34),
                 live and C.TEXT or C.SUB, F.BODY_SEMI)
             cell(distW, live and "Here" or (rec.jumps .. "j"), F.MONO, 13, live and C.VALUE or C.SUB, RIGHT)
             cell(goodsW, tostring(counted), F.MONO, 13, C.SUB, RIGHT)
-            cell(updW, live and "Live" or MarketIntel.describeAge(rec.age), F.MONO, 13,
+            cell(updW, live and "Live" or MarketIntel.describeAge(recordAge(rec, now)), F.MONO, 13,
                 live and C.VALUE or C.DIM, RIGHT)
             StationFrame.endRow()
         end

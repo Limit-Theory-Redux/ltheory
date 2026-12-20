@@ -80,7 +80,7 @@
     "Shared/Save/SaveGame.lua:SaveGame.pollAsync": "74535cc89b6809e2",
     "Shared/Save/SaveGame.lua:SaveGame.read": "cc4be91ecbe12a75",
     "Shared/Save/SaveGame.lua:SaveGame.remove": "0d9604f5ecdb0d29",
-    "Shared/Save/SaveGame.lua:SaveGame.restoreManagers": "e5092a5bcc954182",
+    "Shared/Save/SaveGame.lua:SaveGame.restoreManagers": "7b7eae0c8b3cfc2e",
     "Shared/Save/SaveGame.lua:SaveGame.save": "5958653e6bb0d4db",
     "Shared/Save/SaveGame.lua:SaveGame.saveAsync": "727412787833fc21",
     "Shared/Save/SaveGame.lua:SaveGame.stopWorker": "78f081d76c22664d",

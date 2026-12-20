@@ -468,6 +468,7 @@ function SaveGame.restoreManagers(game, state)
     end
     MarketSystem.parked = copy(state.orders)
     MarketIntel.stations = copy(state.intel)
+    MarketIntel:markDirty()
     GalaxyEconomy:restoreState(copy(state.galaxyEconomy))
     -- The stations of the saved system get their stock back as they are
     -- built (Meridian:applySavedStationStock)
