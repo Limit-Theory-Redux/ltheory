@@ -358,7 +358,7 @@ local travelBlock = UIComponent.Container {
                 Gui:beginHorizontalContainer()
                 Gui:setSpacing(4)
                 Gui:setChildrenAlignment(AlignHorizontal.Center, AlignVertical.Center)
-                Gui:text("Press", Cache.Font("RobotoRegular", 11), AP_META)
+                Gui:text("Press", Cache.Font("Roboto", 11), AP_META)
                 Gui:beginStackContainer()
                 Gui:setBackgroundColor(AP_KEY_BG)
                 Gui:setBorderWidth(1)
@@ -367,7 +367,7 @@ local travelBlock = UIComponent.Container {
                 Gui:setChildrenAlignment(AlignHorizontal.Center, AlignVertical.Center)
                 Gui:text(hud.apCancelKey, Cache.Font("FiraMono", 10), AP_KEY_TXT)
                 Gui:endContainer()
-                Gui:text("to " .. hud.apCancelVerb, Cache.Font("RobotoRegular", 11), AP_META)
+                Gui:text("to " .. hud.apCancelVerb, Cache.Font("Roboto", 11), AP_META)
                 Gui:endContainer()
 
                 Gui:endContainer()
