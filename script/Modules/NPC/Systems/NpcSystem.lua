@@ -78,7 +78,8 @@ local Hulls = require("Shared.Registries.Hulls")
 ---@field faction string its realm or clan (Factions)
 ---@field role string its role in Config.game.npc.roles
 ---@field toughness number hull plus shield as spawned
----@field handle table its ConstructHandle
+---@field _interdictedUntil number|nil
+---@field handle ConstructHandle its ConstructHandle
 ---@field entity Entity
 ---@field body RigidBody
 ---@field pilot PilotComponent
@@ -798,7 +799,7 @@ end
 ---@param seed GameSeed
 ---@param role string
 ---@param stats table the role's (Config.game.npc.roles)
----@return table
+---@return ArmedShipRecipe
 local function gunshipRecipe(seed, role, stats)
     ---@type GunshipStats
     local recipeStats = {
@@ -1188,7 +1189,9 @@ function NpcSystem:prebuildHulls()
         if stats.gunship then
             for variant = 0, ShipGenerator.meshVariants - 1 do
                 local ship = gunshipRecipe(variant, role, stats).ship
-                ShipGenerator:prebuild(variant, ship.shipType, ship.config)
+                if ship then
+                    ShipGenerator:prebuild(variant, ship.shipType, ship.config)
+                end
             end
         end
     end

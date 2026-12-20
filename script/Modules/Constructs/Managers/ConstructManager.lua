@@ -14,7 +14,7 @@ local TargetGenerator = require("Modules.Constructs.Managers.Generators.TargetGe
 ---@class ConstructManager
 ---@field registry Registry
 ---@field physicsWorld table|nil
----@field handles table[]
+---@field handles ConstructHandle[]
 ---@overload fun(registry?: Registry, physicsWorld?: table): ConstructManager
 local ConstructManager = Class("ConstructManager", function(self, registry, physicsWorld)
     ---@cast self ConstructManager
@@ -32,7 +32,7 @@ local function isKnownShipType(shipType)
 end
 
 ---@param args table {seed, shipType, config, stats}
----@return table ConstructHandle
+---@return ConstructHandle
 function ConstructManager:createShip(args)
     assert(type(args) == "table", "ship construction requires an argument table")
     assert(args.seed ~= nil, "ship construction requires a seed")
@@ -72,7 +72,7 @@ end
 ---@field seed GameSeed
 
 ---@param args ConstructTargetArgs
----@return table ConstructHandle
+---@return ConstructHandle
 function ConstructManager:createTarget(args)
     assert(type(args) == "table", "target construction requires an argument table")
     assert(args.seed ~= nil, "target construction requires a seed")
@@ -106,6 +106,25 @@ function ConstructManager:createTarget(args)
     return result
 end
 
+---@class ConstructHandle
+---@field root Entity
+---@field bodyComponent RigidBodyComponent|nil
+---@field rigidBody RigidBody|nil
+---@field shipData ShipDataComponent|nil
+---@field generatedMesh Mesh|nil
+---@field structuralSockets HullStructuralSocket[]|nil
+---@field health HealthComponent|nil
+---@field radius number|nil
+---@field targetPointSeed GameSeed|nil
+---@field targetable TargetableComponent|nil
+---@field shipType ShipType|nil
+---@field seed GameSeed|nil
+---@field entities Entity[]
+---@field rigidBodies { body: RigidBody, world: Physics|nil }[]
+---@field scope ConstructionScope|nil
+---@field destroy fun()
+
+---@param handle ConstructHandle|nil
 function ConstructManager:destroy(handle)
     if not handle then
         return

@@ -98,7 +98,9 @@ end
 --- `radius` metres. Generated ships and stations come in sizes of their own,
 --- which their scale multiplies.
 local function fitRadius(entity, radius)
-    local rb = entity:get(PhysicsComponents.RigidBody):getRigidBody()
+    local rbCmp = entity:get(PhysicsComponents.RigidBody)
+    local rb = rbCmp and rbCmp:getRigidBody()
+    if not rb then return end
     local have = rb:getBoundingRadiusCompound()
     if have and have > 0 then
         rb:setScale(rb:getScale() * radius * G / have)

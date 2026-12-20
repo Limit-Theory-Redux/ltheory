@@ -11,6 +11,7 @@ local Component = require("Core.ECS.Component")
 ---@field lightIntensity number
 ---@field lightColor Color|nil
 ---@field lightRadius number|nil
+---@field renderProven boolean|nil
 ---@overload fun(config?: table): ExplosionEffectComponent
 ---Data-only parameters and runtime state for a volumetric explosion effect.
 ---Behavior (aging, looping, teardown, light envelope) lives in

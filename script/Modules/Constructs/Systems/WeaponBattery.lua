@@ -105,7 +105,7 @@ end
 ---@field weaponId integer|nil
 ---@field range number its weapon's range (the hit roll's)
 ---@field shotSerial integer
----@field effect table its Pulse instance (the drawn streak)
+---@field effect Pulse its Pulse instance (the drawn streak)
 ---@field pulseDistance number
 ---@field lightIntensity number|nil
 ---@field lightBaseIntensity number|nil its light's intensity when it began to fade
