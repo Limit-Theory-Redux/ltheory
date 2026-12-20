@@ -408,6 +408,7 @@ impl HmGui {
 
     /// Finish GUI declaration, calculate hierarchy widgets sizes and layout.
     // TODO: do not calculate layout for the widgets that go out of the screen. If possible.
+    #[bind(meta = false)]
     pub fn end_gui(&mut self, r: &mut Renderer, input: &Input) {
         Profiler::begin("HmGui_End");
 
@@ -461,6 +462,7 @@ impl HmGui {
 
     /// Pass information about widgets to the renderer and draw them.
     // TODO: optimize - do not pass to the renderer widgets that are outside of the rendering region
+    #[bind(meta = false)]
     pub fn draw(&mut self, r: &mut Renderer) {
         Profiler::begin("HmGui_Draw");
 

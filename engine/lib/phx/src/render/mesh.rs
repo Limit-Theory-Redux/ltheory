@@ -473,10 +473,12 @@ impl Mesh {
     /// the executor-owned resource just like `draw_bind` does - without also
     /// drawing. For code that needs to reference the mesh instead of drawing
     /// it itself.
+    #[bind(meta = false)]
     pub fn resource_id(&mut self, r: &mut Renderer) -> u64 {
         self.ensure_resource(r).0
     }
 
+    #[bind(meta = false)]
     pub fn draw_normals(&self, r: &mut Renderer, scale: f32) {
         for v in &self.shared.as_ref().vertex {
             r.imm_debug_line3(
@@ -490,11 +492,13 @@ impl Mesh {
     }
 
     // TODO: convert out to return
+    #[bind(meta = false)]
     pub fn get_bound(&mut self, out: &mut Box3) {
         self.shared.as_mut().update_info();
         *out = self.shared.as_ref().info.bound;
     }
 
+    #[bind(meta = false)]
     pub fn get_center(&mut self, out: &mut Vec3) {
         self.shared.as_mut().update_info();
         *out = self.shared.as_ref().info.bound.center();
@@ -747,7 +751,7 @@ impl Mesh {
         this.version += 1;
     }
 
-    #[bind(name = "ComputeAO")]
+    #[bind(name = "ComputeAO", meta = false)]
     pub fn compute_ao(&mut self, r: &mut Renderer, radius: f32) {
         let this = &mut *self.shared.as_mut();
 
@@ -828,6 +832,7 @@ impl Mesh {
         }
     }
 
+    #[bind(meta = false)]
     pub fn compute_occlusion(&mut self, r: &mut Renderer, sdf: &mut Tex3D, radius: f32) {
         let this = &mut *self.shared.as_mut();
 

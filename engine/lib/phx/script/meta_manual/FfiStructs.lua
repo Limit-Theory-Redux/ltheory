@@ -41,3 +41,23 @@
 ---@field public triangleTests_size integer
 ---@field public triangleTests_capacity integer
 ---@field public triangleTests_data TriangleTest[]
+
+-- Plain C typedefs and hand-written enum tables from libphx.lua / ffi_common/.
+
+---@alias GamepadId uint64
+---@alias Error integer
+
+---@enum PointClassification
+PointClassification = {
+    InFront = 1,
+    Behind = 2,
+    Coplanar = 3,
+}
+
+---@enum PolygonClassification
+PolygonClassification = {
+    InFront = 1,
+    Behind = 2,
+    Coplanar = 3,
+    Straddling = 4,
+}

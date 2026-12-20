@@ -1,7 +1,7 @@
 -- AUTO GENERATED. DO NOT MODIFY!
 ---@meta
 
----@enum TexFormat
+---@class TexFormat: integer
 TexFormat = {
     R8 = 0,
     R16 = 1,

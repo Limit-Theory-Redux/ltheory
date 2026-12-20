@@ -28,24 +28,6 @@ function BSP:intersectSphere(sphere, pHit) end
 ---@return BSPNodeRef
 function BSP:getNode(nodeRef, relationship) end
 
----@param r Renderer
----@param nodeRef BSPNodeRef
----@param color Color
-function BSP:drawNode(r, nodeRef, color) end
-
----@param r Renderer
----@param nodeRef BSPNodeRef
-function BSP:drawNodeSplit(r, nodeRef) end
-
----@param r Renderer
----@param lineSegment LineSegment
----@param eye Position
-function BSP:drawLineSegment(r, lineSegment, eye) end
-
----@param r Renderer
----@param sphere Sphere
-function BSP:drawSphere(r, sphere) end
-
 ---@param totalTime number
 function BSP:printRayProfilingData(totalTime) end
 
