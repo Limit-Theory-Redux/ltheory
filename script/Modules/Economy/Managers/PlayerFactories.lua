@@ -364,14 +364,16 @@ function PlayerFactories:release(key, index)
 end
 
 --- What a finished run is worth, at equilibrium prices: what the station's
---- cut is taken from.
+--- cut is taken from (excluding Waste-group byproducts).
 ---@param recipe ProductionDefinition
 ---@return number
 local function outputValue(recipe)
     local value = 0
     for _, entry in ipairs(recipe.outputs) do
-        local price = entry.item.startEquilibriumPrice or Config.game.trade.defaultPrice
-        value = value + price * entry.count
+        if entry.item.group ~= "Waste" then
+            local price = entry.item.startEquilibriumPrice or Config.game.trade.defaultPrice
+            value = value + price * entry.count
+        end
     end
     return value
 end

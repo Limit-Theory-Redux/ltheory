@@ -872,7 +872,8 @@ if args.selftest then
     end
 
     -- Recipe balance bounds: markup and credit-per-hour ceilings
-    local RECIPE_BALANCE_LIMITS = { maxMarkup = 2.0, maxCrPerHour = 400000 }
+    -- Ceiling reflects factory.rentShare = 0.05 (raised from 400k at rentShare = 0.12)
+    local RECIPE_BALANCE_LIMITS = { maxMarkup = 2.0, maxCrPerHour = 750000 }
     local function auditRecipeBalance(recipeList, limits)
         local cfg = Config.game.factory
         local ts = Config.game.production.timeScale
@@ -2034,17 +2035,35 @@ local function updateCrafterInner(dt)
     local hangar = PlayerFactories:hangar(crafter.key)
     useStore(hangar)
 
-    -- Keep a couple of runs' worth of inputs in the hangar, bought wherever
-    -- they are cheapest (the flying to fetch them is not counted)
-    local before = PlayerWallet:get()
+    -- Keep a couple of runs' worth of inputs in the hangar when a run is
+    -- profitable at current system quotes (including sales tax and station fee),
+    -- so the simulated renter pauses during local gluts instead of running to
+    -- bankruptcy (matching trader/contractor profitability checks).
+    local tax = MarketSystem.playerRates(crafter.key).tax
+    local liveCost, liveWorth, canBuy = 0, 0, true
     for _, entry in ipairs(crafter.recipe.inputs) do
-        local short = entry.count * 2 - hangar:count(entry.item.id)
-        local seller = short > 0 and bestQuote(entry.item.id, "ask")
-        if seller then
-            MarketSystem:buyAtMarket(seller, crafter.key, entry.item.id, short)
+        local _, ask = bestQuote(entry.item.id, "ask")
+        if not ask then canBuy = false break end
+        liveCost = liveCost + ask * entry.count
+    end
+    if canBuy then
+        for _, entry in ipairs(crafter.recipe.outputs) do
+            local _, bid = bestQuote(entry.item.id, "bid")
+            liveWorth = liveWorth + (bid or 0) * entry.count * (1 - tax)
         end
     end
-    crafter.spent = crafter.spent + (before - PlayerWallet:get())
+    local fee = PlayerFactories:feeFor(crafter.recipe, crafter.key)
+    if canBuy and liveWorth > liveCost + fee then
+        local before = PlayerWallet:get()
+        for _, entry in ipairs(crafter.recipe.inputs) do
+            local short = entry.count * 2 - hangar:count(entry.item.id)
+            local seller = short > 0 and bestQuote(entry.item.id, "ask")
+            if seller then
+                MarketSystem:buyAtMarket(seller, crafter.key, entry.item.id, short)
+            end
+        end
+        crafter.spent = crafter.spent + (before - PlayerWallet:get())
+    end
 
     local made = {}
     for _, entry in ipairs(crafter.recipe.outputs) do
@@ -2062,7 +2081,7 @@ local function updateCrafterInner(dt)
 
     -- Sell what it made into the best bid in the system (waste and all:
     -- what nobody bids for goes to this station as scrap)
-    before = PlayerWallet:get()
+    local before = PlayerWallet:get()
     for _, entry in ipairs(crafter.recipe.outputs) do
         local held = hangar:count(entry.item.id)
         if held > 0 then
@@ -3036,7 +3055,8 @@ end
 
 if args.fluxHarvester then
     if fluxHarvester.trips == 0 then
-        out("Flux Harvester: no radiation anomalies at --level %d (0 credits/hour)", args.level)
+        out("Flux Harvester: no radiation anomalies at --level %d (0 credits/hour)",
+            args.level or Config.game.hostility.homeLevel or 1)
     else
         out("Flux Harvester: %d loads of %s (%d units collected), %d units sold as scrap,",
             fluxHarvester.trips, fluxHarvester.itemLabel, fluxHarvester.harvested, fluxHarvester.scrapped)

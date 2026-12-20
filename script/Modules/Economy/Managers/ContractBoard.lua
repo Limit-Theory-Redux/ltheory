@@ -383,11 +383,14 @@ function ContractBoard:draw(game, dock, kind)
         local units = r:getInt(c.mining.units[1], c.mining.units[2])
         if cap then units = math.min(units, cap) end
         -- A local ore at a premium on what the station values it at now (a
-        -- glut of it pays less); a rare one off its base value, brought in
-        local price = item.startEquilibriumPrice or Config.game.trade.defaultPrice
+        -- glut of it pays less, and shortage spikes are capped against base
+        -- equilibrium value so contracts pay a controlled bonus over direct
+        -- mining); a rare one off its base value, brought in
+        local basePrice = item.startEquilibriumPrice or Config.game.trade.defaultPrice
+        local price = basePrice
         if not rare and dock.entity and dock.entity:isValid() then
             if StationTradeSystem:trades(dock.entity, item.id) then
-                price = StationTradeSystem:basePrice(dock.entity, item.id)
+                price = math.min(StationTradeSystem:basePrice(dock.entity, item.id), basePrice * 1.10)
             end
         end
         offer.itemId, offer.units, offer.rare = item.id, units, rare

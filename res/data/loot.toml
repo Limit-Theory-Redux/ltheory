@@ -25,26 +25,26 @@
 
 [role.pirate]
 drops = [
-    { item = "Hull Scrap", chance = 0.9, min = 4, max = 10 },
-    { item = "Salvaged Electronics", chance = 0.6, min = 2, max = 6 },
-    { item = "Energy Cell", chance = 0.5, min = 2, max = 8 },
-    { item = "Ember Repeater", chance = 0.06 },
-    { item = "Hornet Launcher", chance = 0.03 },
-    { item = "Aegis Cell", chance = 0.04 },
-    { item = "Wyrmfire Burner", chance = 0.02 },
-    { item = "Radioactive Isotopes", chance = 0.05, min = 1, max = 2 },
-    { item = "Volatile Circuit", chance = 0.22, min = 1, max = 3 },
-    { item = "Encrypted Field Array", chance = 0.12, min = 1, max = 2 },
+    { item = "Hull Scrap", chance = 0.6, min = 1, max = 4 },
+    { item = "Salvaged Electronics", chance = 0.2, min = 1, max = 2 },
+    { item = "Energy Cell", chance = 0.25, min = 1, max = 3 },
+    { item = "Ember Repeater", chance = 0.008 },
+    { item = "Hornet Launcher", chance = 0.004 },
+    { item = "Aegis Cell", chance = 0.005 },
+    { item = "Wyrmfire Burner", chance = 0.004 },
+    { item = "Radioactive Isotopes", chance = 0.005, min = 1, max = 1 },
+    { item = "Volatile Circuit", chance = 0.06, min = 1, max = 1 },
+    { item = "Encrypted Field Array", chance = 0.03, min = 1, max = 1 },
 ]
 
 [role.pirateScout]
 drops = [
-    { item = "Hull Scrap", chance = 0.9, min = 4, max = 10 },
-    { item = "Salvaged Electronics", chance = 0.4, min = 1, max = 3 },
-    { item = "Energy Cell", chance = 0.4, min = 2, max = 6 },
-    { item = "Ember Repeater", chance = 0.04 },
-    { item = "Wingbeat Thruster", chance = 0.02 },
-    { item = "Volatile Circuit", chance = 0.14, min = 1, max = 2 },
+    { item = "Hull Scrap", chance = 0.7, min = 2, max = 5 },
+    { item = "Salvaged Electronics", chance = 0.25, min = 1, max = 2 },
+    { item = "Energy Cell", chance = 0.3, min = 1, max = 3 },
+    { item = "Ember Repeater", chance = 0.01 },
+    { item = "Wingbeat Thruster", chance = 0.008 },
+    { item = "Volatile Circuit", chance = 0.08, min = 1, max = 1 },
 ]
 
 [role.pirateRaider]
@@ -111,9 +111,9 @@ drops = [
 
 [role.pirateMerchant]
 drops = [
-    { item = "Hull Scrap", chance = 0.9, min = 8, max = 18 },
-    { item = "Salvaged Electronics", chance = 0.5, min = 2, max = 5 },
-    { item = "Vault Pod", chance = 0.05 },
+    { item = "Hull Scrap", chance = 0.6, min = 2, max = 6 },
+    { item = "Salvaged Electronics", chance = 0.2, min = 1, max = 2 },
+    { item = "Vault Pod", chance = 0.01 },
 ]
 
 [role.security]

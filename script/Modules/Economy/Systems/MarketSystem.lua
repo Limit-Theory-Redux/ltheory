@@ -571,6 +571,9 @@ function MarketSystem:sellAtMarket(station, key, itemId, units)
     local cfg = Config.game.market
     local price = math.max(1, math.floor(StationTradeSystem:basePrice(station, itemId)
         * cfg.scrapFactor))
+    if cfg.scrapMaxPrice then
+        price = math.min(price, cfg.scrapMaxPrice)
+    end
     local taken = hangar:remove(itemId, left)
     if taken <= 0 then return result end
     StationTradeSystem:deliver(station, itemId, taken)
