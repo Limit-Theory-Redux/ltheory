@@ -254,7 +254,7 @@ function Meridian:dockPlayer(dock, instant)
         return
     end
     if self.dockFade or self.docked then return end
-    if Sfx and Sfx.play then Sfx.play("ui_confirm", 0.7) end
+    if Sfx and Sfx.cue then Sfx.cue("dock_engage") end
     self:startDockFade("dock", dock.label or "Station", function()
         self:completeDockPlayer(dock)
     end)

@@ -33,6 +33,53 @@ function Sfx.play(kind, gain, minGap)
     audio:playSfx(kind, vol)
 end
 
+---@class SfxCueDef
+---@field sfx string
+---@field gain number
+---@field minGap number|nil
+
+--- Central semantic cue catalog mapping domain gameplay events to procedural
+--- SFX definitions with gain and per-cue rate limiting.
+---@type table<string, SfxCueDef>
+Sfx.CUES = {
+    sensor_pulse        = { sfx = "sonar_ping",      gain = 0.80, minGap = 0.25 },
+    dock_engage         = { sfx = "dock_engage",     gain = 0.68, minGap = 0.40 },
+    jump_spool          = { sfx = "jump_spool",      gain = 0.55, minGap = 0.60 },
+    jump_drive_spool    = { sfx = "jump_spool",      gain = 0.58, minGap = 0.60 },
+    jump_transit        = { sfx = "jump_transit",    gain = 0.62, minGap = 0.80 },
+    jump_arrive         = { sfx = "jump_transit",    gain = 0.48, minGap = 0.80 },
+    harvest_engage      = { sfx = "harvest_engage",  gain = 0.55, minGap = 0.25 },
+    harvest_cycle       = { sfx = "harvest_cycle",   gain = 0.38, minGap = 0.45 },
+    salvage_engage      = { sfx = "harvest_engage",  gain = 0.55, minGap = 0.25 },
+    salvage_cycle       = { sfx = "harvest_cycle",   gain = 0.40, minGap = 0.45 },
+    scoop_engage        = { sfx = "harvest_engage",  gain = 0.50, minGap = 0.25 },
+    scoop_cycle         = { sfx = "harvest_cycle",   gain = 0.36, minGap = 0.50 },
+    collector_engage    = { sfx = "harvest_engage",  gain = 0.52, minGap = 0.25 },
+    collector_cycle     = { sfx = "harvest_cycle",   gain = 0.38, minGap = 0.50 },
+    discovery_salvage   = { sfx = "discovery_chime", gain = 0.48, minGap = 0.60 },
+    discovery_anomaly   = { sfx = "discovery_chime", gain = 0.52, minGap = 0.60 },
+    discovery_zone      = { sfx = "discovery_chime", gain = 0.50, minGap = 0.60 },
+    profession_rank_up  = { sfx = "rank_fanfare",    gain = 0.72, minGap = 0.80 },
+    faction_rank_up     = { sfx = "rank_fanfare",    gain = 0.75, minGap = 0.80 },
+    market_alert        = { sfx = "market_alert",    gain = 0.52, minGap = 1.50 },
+}
+
+--- Play a semantic gameplay cue from `Sfx.CUES`, applying optional `gainScale`
+--- while preserving volume, mute, and per-cue `minGap` throttling.
+---@param eventName string
+---@param gainScale number|nil
+function Sfx.cue(eventName, gainScale)
+    local cue = Sfx.CUES[eventName]
+    if not cue then
+        if Log and Log.Warn then
+            Log.Warn("Sfx.cue: unknown cue '%s'", tostring(eventName))
+        end
+        return
+    end
+    local gain = (cue.gain or 1.0) * (gainScale or 1.0)
+    Sfx.play(cue.sfx, gain, cue.minGap)
+end
+
 -- What the mouse was last over, by key: when it was seen there
 local hovered = {}
 local hoverPruned = 0
