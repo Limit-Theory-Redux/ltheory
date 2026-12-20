@@ -212,7 +212,8 @@ void main() {
         // The eye's height over the ground sets how far its relief is exaggerated.
         float share = planetReliefShare(max(length(origin), rPlanet) / rPlanet - 1.0);
         float k = 0.012 * relief * heightMult * share;
-        PlanetSurface ps = PlanetSurface(seed, ocean, craters, maria, volcanoes, dunes, lowlands);
+        PlanetSurface ps = PlanetSurface(seed, ocean, craters, maria, volcanoes, dunes, lowlands,
+                                         earthRadii);
         // On the terrain's mesh, the point precisely: the patch's centre and the direction's offset from it,
         // from the small place alone (the centre's high part stands in for it where only small quantities
         // are multiplied by it), however fine the detail.
