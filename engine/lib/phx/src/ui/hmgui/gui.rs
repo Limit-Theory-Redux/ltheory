@@ -40,6 +40,13 @@ pub struct HmGui {
     /// without an X11/Wayland connection.
     clipboard: Option<Clipboard>,
 
+    #[cfg(test)]
+    clipboard_reads: usize,
+    #[cfg(test)]
+    clipboard_writes: usize,
+    #[cfg(test)]
+    test_clipboard: Option<String>,
+
     /// The text cursor's blink: the text view it is in, where it was, and
     /// when it last moved (it shows solid from then on, then blinks).
     caret: (u64, Vec2, Instant),
@@ -63,6 +70,12 @@ impl HmGui {
             clipboard: Clipboard::new()
                 .inspect_err(|err| warn!("Cannot create clipboard. Error: {err}"))
                 .ok(),
+            #[cfg(test)]
+            clipboard_reads: 0,
+            #[cfg(test)]
+            clipboard_writes: 0,
+            #[cfg(test)]
+            test_clipboard: None,
             caret: (0, Vec2::ZERO, Instant::now()),
         }
     }
@@ -80,6 +93,14 @@ impl HmGui {
     }
 
     pub fn clipboard_get_text(&mut self) -> String {
+        #[cfg(test)]
+        {
+            self.clipboard_reads += 1;
+            if let Some(text) = &self.test_clipboard {
+                return text.clone();
+            }
+        }
+
         self.clipboard
             .as_mut()
             .and_then(|clipboard| clipboard.get_text().ok())
@@ -87,11 +108,46 @@ impl HmGui {
     }
 
     pub fn clipboard_set_text(&mut self, text: String) {
+        #[cfg(test)]
+        {
+            self.clipboard_writes += 1;
+            if let Some(slot) = &mut self.test_clipboard {
+                *slot = text;
+                return;
+            }
+        }
+
         if let Some(clipboard) = self.clipboard.as_mut() {
             if let Err(err) = clipboard.set_text(text) {
                 warn!("Cannot set clipboard text. Error: {err}");
             }
         }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn set_test_clipboard(&mut self, text: impl Into<String>) {
+        self.test_clipboard = Some(text.into());
+    }
+
+    #[cfg(test)]
+    pub(crate) fn test_clipboard(&self) -> Option<&str> {
+        self.test_clipboard.as_deref()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn clipboard_read_count(&self) -> usize {
+        self.clipboard_reads
+    }
+
+    #[cfg(test)]
+    pub(crate) fn clipboard_write_count(&self) -> usize {
+        self.clipboard_writes
+    }
+
+    #[cfg(test)]
+    pub(crate) fn reset_clipboard_counts(&mut self) {
+        self.clipboard_reads = 0;
+        self.clipboard_writes = 0;
     }
 
     pub fn screen_size(&self) -> Vec2 {
