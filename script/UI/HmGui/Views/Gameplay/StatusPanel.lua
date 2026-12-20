@@ -259,6 +259,7 @@ function StatusPanel.render()
     local shares = Polities:sharesOf(game.currentSystemId or 1) --[[@as { id: string, share: number }[] ]]
     if #shares > 0 then
         local barW = 220
+        ---@type number
         local used = 0
         Gui:beginHorizontalContainer()
         Gui:setFixedSize(barW, 3)
