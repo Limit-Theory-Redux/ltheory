@@ -1520,7 +1520,7 @@ impl ProceduralMusicSound {
             self.amb_arp_step = (self.amb_arp_step + 1) % 8;
 
             // Subtle probabilistic rests on offbeats keep the arp organic & non-mechanical
-            let play_prob = if step % 2 == 0 { 0.88 } else { 0.68 } * movement.density;
+            let play_prob = if step.is_multiple_of(2) { 0.88 } else { 0.68 } * movement.density;
             if phrase_level > 0.02 && self.cur_docked < 0.85 && self.next_rand() < play_prob {
                 let patterns = if self.ominous_chords_left > 0 {
                     &AMBIENT_ARP_OMINOUS
@@ -1540,7 +1540,7 @@ impl ProceduralMusicSound {
                     self.amb_arp_attack = 0.0;
                     self.amb_arp_vel = 0.55 + 0.45 * self.next_rand();
                     // Gentle stereo drift across the background
-                    let base_pan = if step % 2 == 0 { -0.45 } else { 0.45 };
+                    let base_pan = if step.is_multiple_of(2) { -0.45 } else { 0.45 };
                     self.amb_arp_pan =
                         (base_pan + (self.next_rand() - 0.5) * 0.45).clamp(-0.85, 0.85);
                 }
@@ -1680,13 +1680,13 @@ impl ProceduralMusicSound {
                 if step == 0 {
                     self.combat_bar = self.combat_bar.wrapping_add(1);
                     // Rotate chord progression every 8 bars so long fights keep evolving
-                    if self.combat_bar % 8 == 0 {
+                    if self.combat_bar.is_multiple_of(8) {
                         self.combat_prog_idx =
                             (self.combat_prog_idx + 1 + ((self.next_rand() * 3.0) as usize))
                                 % COMBAT_PROGRESSIONS.len();
                     }
                     // A long fight moves to another arrangement every 16 bars
-                    if self.combat_bar > 0 && self.combat_bar % 16 == 0 {
+                    if self.combat_bar > 0 && self.combat_bar.is_multiple_of(16) {
                         self.combat_arrangement =
                             self.pick_other(COMBAT_ARRANGEMENTS.len(), self.combat_arrangement);
                         if self.next_rand() < 0.5 {
@@ -1741,7 +1741,11 @@ impl ProceduralMusicSound {
                 }
 
                 // Sparse rotating tension arpeggio (only in Drive & Climax, with rests)
-                if groove.arp && combat_active > 0.40 && step % 2 == 0 && self.next_rand() < 0.72 {
+                if groove.arp
+                    && combat_active > 0.40
+                    && step.is_multiple_of(2)
+                    && self.next_rand() < 0.72
+                {
                     let arp_pat = COMBAT_ARP_PATTERNS[(self.combat_bar
                         + (self.active_seed as usize))
                         % COMBAT_ARP_PATTERNS.len()];
@@ -1890,7 +1894,7 @@ impl ProceduralMusicSound {
                 if step == 0 {
                     self.dock_bar = self.dock_bar.wrapping_add(1);
                     // A long stay moves to another groove every 8 bars
-                    if self.dock_bar > 0 && self.dock_bar % 8 == 0 {
+                    if self.dock_bar > 0 && self.dock_bar.is_multiple_of(8) {
                         self.dock_groove = self.pick_other(DOCK_GROOVES.len(), self.dock_groove);
                     }
                 }
@@ -1915,7 +1919,7 @@ impl ProceduralMusicSound {
                 }
 
                 // Gritty low-register bass ostinato
-                if step % 2 == 0 || self.next_rand() < groove.bass_density {
+                if step.is_multiple_of(2) || self.next_rand() < groove.bass_density {
                     let pat = DOCK_BASS_NOTES[groove.bass];
                     self.dock_bass_hz = midi_to_hz(self.root_midi() + pat[step]);
                     self.dock_bass_env = if step == 0 { 1.0 } else { 0.72 };
@@ -2071,7 +2075,7 @@ impl ProceduralMusicSound {
                         let lift = if w > 0.9 { 12.0 } else { 0.0 };
                         self.warp_arp_hz = midi_to_hz(root + pat[step] + lift);
                         self.warp_arp_env = 0.75 + 0.25 * self.next_rand();
-                        self.warp_arp_pan = if step % 2 == 0 { -0.5 } else { 0.5 };
+                        self.warp_arp_pan = if step.is_multiple_of(2) { -0.5 } else { 0.5 };
                     }
                     if self.warp_arp_env > 1e-4 {
                         self.warp_arp_phase = (self.warp_arp_phase + self.warp_arp_hz * dt_f) % 1.0;

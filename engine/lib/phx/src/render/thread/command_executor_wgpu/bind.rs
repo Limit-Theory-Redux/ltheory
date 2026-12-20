@@ -157,11 +157,11 @@ impl GroupState {
     }
 
     pub fn set_texture(&mut self, index: usize, value: Option<(TexView, SamplerId)>) {
-        if let Some(slot) = self.textures.get_mut(index) {
-            if *slot != value {
-                *slot = value;
-                self.dirty = true;
-            }
+        if let Some(slot) = self.textures.get_mut(index)
+            && *slot != value
+        {
+            *slot = value;
+            self.dirty = true;
         }
     }
 }
@@ -401,12 +401,12 @@ impl WgpuCommandExecutor {
                     key.extend([1, slot as u64, chunk as u64, block.size as u64]);
                     continue;
                 }
-            } else if let Some((buffer_id, offset, size)) = gs.statics[block.index as usize] {
-                if self.buffers.contains_key(&buffer_id) {
-                    let size = (size.max(block.size)) as u64;
-                    key.extend([2, buffer_id.0 as u64, offset as u64, size]);
-                    continue;
-                }
+            } else if let Some((buffer_id, offset, size)) = gs.statics[block.index as usize]
+                && self.buffers.contains_key(&buffer_id)
+            {
+                let size = (size.max(block.size)) as u64;
+                key.extend([2, buffer_id.0 as u64, offset as u64, size]);
+                continue;
             }
             // Nothing was bound: a block of zeros, so the result is
             // deterministic.
@@ -478,14 +478,12 @@ impl WgpuCommandExecutor {
         }
         for tex in &layout.textures {
             let mut resolved = None;
-            if let Some((tv, sampler_id)) = gs.textures[tex.index as usize] {
-                if self.samplers.contains_key(&sampler_id) {
-                    if let Some((view_key, _)) = self.sampling_view_key(&tv, tex.dim) {
-                        if let Some(view) = self.resolve_sampling_view(view_key) {
-                            resolved = Some((view, self.samplers[&sampler_id].clone()));
-                        }
-                    }
-                }
+            if let Some((tv, sampler_id)) = gs.textures[tex.index as usize]
+                && self.samplers.contains_key(&sampler_id)
+                && let Some((view_key, _)) = self.sampling_view_key(&tv, tex.dim)
+                && let Some(view) = self.resolve_sampling_view(view_key)
+            {
+                resolved = Some((view, self.samplers[&sampler_id].clone()));
             }
             let (view, sampler) = resolved.unwrap_or_else(|| {
                 let defaults = self.defaults.as_ref().expect("defaults");

@@ -58,34 +58,34 @@ impl WorkerInstance {
 
 impl Drop for WorkerInstance {
     fn drop(&mut self) {
-        if let Some(handle) = self.handle.take() {
-            if !handle.is_finished() {
-                debug!(
-                    "Waiting for worker {:?} instance {} to finish...",
-                    self.worker_name, self.id
-                );
-                // TODO: what to do with a hanging thread?
-                match handle.join() {
-                    Ok(res) => {
-                        if let Err(err) = res {
-                            error!(
-                                "Worker {:?} instance {} failed on drop. {err}",
-                                self.worker_name, self.id
-                            );
-                        }
-                    }
-                    Err(err) => {
+        if let Some(handle) = self.handle.take()
+            && !handle.is_finished()
+        {
+            debug!(
+                "Waiting for worker {:?} instance {} to finish...",
+                self.worker_name, self.id
+            );
+            // TODO: what to do with a hanging thread?
+            match handle.join() {
+                Ok(res) => {
+                    if let Err(err) = res {
                         error!(
-                            "Cannot finish worker {:?} instance {} properly. {err:?}",
+                            "Worker {:?} instance {} failed on drop. {err}",
                             self.worker_name, self.id
                         );
                     }
                 }
-                debug!(
-                    "Worker {:?} instance {} finished",
-                    self.worker_name, self.id
-                );
+                Err(err) => {
+                    error!(
+                        "Cannot finish worker {:?} instance {} properly. {err:?}",
+                        self.worker_name, self.id
+                    );
+                }
             }
+            debug!(
+                "Worker {:?} instance {} finished",
+                self.worker_name, self.id
+            );
         }
     }
 }

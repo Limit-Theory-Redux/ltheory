@@ -597,7 +597,9 @@ impl WgpuCommandExecutor {
 
 /// 32-bit float payload to the 16-bit floats a 16F texture stores.
 fn f32_to_f16_bytes(data: &[u8]) -> Vec<u8> {
-    data.chunks_exact(4)
+    data.as_chunks::<4>()
+        .0
+        .iter()
         .flat_map(|c| f32_to_f16(f32::from_le_bytes([c[0], c[1], c[2], c[3]])).to_le_bytes())
         .collect()
 }
@@ -605,7 +607,7 @@ fn f32_to_f16_bytes(data: &[u8]) -> Vec<u8> {
 /// An `R32F` upload as RGBA16F texels `(r, 0, 0, 1)`.
 fn f32_to_rgba16f_bytes(data: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(data.len() * 2);
-    for c in data.chunks_exact(4) {
+    for c in data.as_chunks::<4>().0 {
         out.extend_from_slice(
             &f32_to_f16(f32::from_le_bytes([c[0], c[1], c[2], c[3]])).to_le_bytes(),
         );

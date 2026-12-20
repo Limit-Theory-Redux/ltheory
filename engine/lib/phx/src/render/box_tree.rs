@@ -171,10 +171,10 @@ impl Node {
             if sub0.intersect_ray(o, di) {
                 return true;
             }
-            if let Some(sub1) = &self.sub[1] {
-                if sub1.intersect_ray(o, di) {
-                    return true;
-                }
+            if let Some(sub1) = &self.sub[1]
+                && sub1.intersect_ray(o, di)
+            {
+                return true;
             }
             false
         } else {
