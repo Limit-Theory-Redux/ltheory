@@ -79,17 +79,17 @@
   .search { flex: 1; min-width: 180px; }
 
   .table-wrap { flex: 1; overflow: auto; }
-  table { width: 100%; border-collapse: collapse; }
+  table { width: 100%; border-collapse: collapse; table-layout: fixed; }
   th {
     position: sticky; top: 0; background: var(--panel); color: var(--sub);
     text-align: left; padding: 8px 10px; font-size: 11px; text-transform: uppercase;
     letter-spacing: 0.05em; border-bottom: 1px solid var(--border); cursor: pointer;
-    user-select: none;
+    user-select: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
   th:hover { color: var(--teal); }
   td {
     padding: 7px 10px; border-bottom: 1px solid rgba(110,158,210,0.09);
-    vertical-align: middle;
+    vertical-align: middle; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
   tr:hover td { background: rgba(87,227,199,0.04); cursor: pointer; }
   tr.selected td { background: rgba(87,227,199,0.12); }
@@ -485,6 +485,7 @@ function renderItems(app) {
     return String(va).localeCompare(String(vb)) * STATE.sortDir;
   });
 
+  const modByItem = new Map(mergedModules().map(m => [m.item, m]));
   const sel = all.find(i => i.id === STATE.selectedId) || null;
   const nextId = nextAllocId('item');
   app.innerHTML = `
@@ -500,17 +501,19 @@ function renderItems(app) {
       <div class="table-wrap">
         <table>
           <thead><tr>
-            <th onclick="sortBy('id')" style="width:62px">ID</th>
-            <th onclick="sortBy('name')">Name</th>
+            <th onclick="sortBy('id')" style="width:58px">ID</th>
+            <th onclick="sortBy('name')" style="width:28%">Name</th>
             <th onclick="sortBy('group')" style="width:136px">Group</th>
             <th onclick="sortBy('volume')" style="width:72px;text-align:right">Vol m³</th>
             <th onclick="sortBy('mass')" style="width:68px;text-align:right">Mass t</th>
-            <th onclick="sortBy('price')" style="width:92px;text-align:right">Price</th>
+            <th onclick="sortBy('price')" style="width:88px;text-align:right">Price</th>
             <th>Description</th>
           </tr></thead>
           <tbody>
             ${rows.map(it => {
               const dirty = Boolean(DRAFT.items[it.id]);
+              const linkedMod = modByItem.get(it.name);
+              const effDesc = it.description || (linkedMod && linkedMod.description) || '';
               return `
                 <tr data-id="${it.id}" class="${sel && sel.id===it.id?'selected':''} ${dirty?'dirty':''}" onclick="selectRow(${it.id})">
                   <td class="mono dim">${dirty?'<span class="dirty-dot">●</span>':''}${it.id}</td>
@@ -519,7 +522,7 @@ function renderItems(app) {
                   <td class="num editable" data-edit="volume" onclick="cellClick(event, this, 'items', ${it.id}, 'volume')">${it.volume ?? it.mass ?? 0}</td>
                   <td class="num dim editable" data-edit="mass" onclick="cellClick(event, this, 'items', ${it.id}, 'mass')">${it.mass ?? 0}</td>
                   <td class="num editable" data-edit="price" onclick="cellClick(event, this, 'items', ${it.id}, 'price')">${it.price ? Number(it.price).toLocaleString() : '<span class="dim">—</span>'}</td>
-                  <td class="dim editable" data-edit="description" onclick="cellClick(event, this, 'items', ${it.id}, 'description')" style="max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(it.description || '')}</td>
+                  <td class="dim editable" data-edit="description" onclick="cellClick(event, this, 'items', ${it.id}, 'description')" title="${esc(effDesc)}">${esc(effDesc)}</td>
                 </tr>
               `;
             }).join('')}
@@ -541,10 +544,27 @@ function renderItems(app) {
   else document.getElementById('itemEditor').innerHTML = `<div class="editor-body dim">Select an item to edit or click <strong>+ New Item</strong>.<br><br>Edits are cached automatically as you move between items. Press <strong>Save All</strong> (or <span class="mono">Ctrl+S</span>) when ready.</div>`;
 }
 
+function syncLinkedDescription(sourceBucket, rec) {
+  const desc = (rec.description || '').trim();
+  if (sourceBucket === 'items') {
+    const mod = mergedModules().find(m => m.item === rec.name);
+    if (mod && (mod.description || '').trim() !== desc) {
+      DRAFT.modules[mod.id] = { ...mod, description: desc };
+    }
+  } else if (sourceBucket === 'modules') {
+    const it = mergedItems().find(i => i.name === rec.item);
+    if (it && (it.description || '').trim() !== desc) {
+      DRAFT.items[it.id] = { ...it, description: desc };
+    }
+  }
+}
+
 function renderItemForm(it) {
   const all = mergedItems();
   const groups = [...new Set(all.map(i => i.group))];
   const dirty = Boolean(DRAFT.items[it.id]);
+  const linkedMod = mergedModules().find(m => m.item === it.name);
+  const shownDesc = it.description || (linkedMod && linkedMod.description) || '';
   const pane = document.getElementById('itemEditor');
   pane.innerHTML = `
     <div class="editor-head">
@@ -562,8 +582,8 @@ function renderItemForm(it) {
         <div class="field"><label>Mass (t)</label><input id="f_mass" type="number" step="any" value="${it.mass ?? 0}"></div>
         <div class="field"><label>Price (cr)</label><input id="f_price" type="number" step="any" value="${it.price ?? 0}"></div>
       </div>
-      <div class="field"><label>Description (optional — shown on tooltip)</label>
-        <textarea id="f_desc" placeholder="Optional lore or usage description...">${esc(it.description || '')}</textarea>
+      <div class="field"><label>Description ${linkedMod ? '<span style="color:var(--teal)">(auto-synced with Module #' + linkedMod.id + ')</span>' : '(optional — shown on tooltip)'}</label>
+        <textarea id="f_desc" placeholder="Optional lore or usage description...">${esc(shownDesc)}</textarea>
       </div>
       <div class="field">
         <label>Live Tooltip Preview</label>
@@ -589,6 +609,7 @@ function renderItemForm(it) {
       description: document.getElementById('f_desc').value,
     };
     DRAFT.items[it.id] = updated;
+    syncLinkedDescription('items', updated);
     refreshItemDatalist();
     updateDraftBadges();
     updatePrev(updated);
@@ -606,7 +627,7 @@ function renderItemForm(it) {
     }
   };
   const updatePrev = (u) => {
-    const d = (u.description || '').trim();
+    const d = (u.description || (linkedMod && linkedMod.description) || '').trim();
     const v = u.volume ?? u.mass ?? 0;
     document.getElementById('ttPrev').innerHTML = `
       <div class="tt-name">${esc(u.name || 'Unnamed Item')}</div>
@@ -657,10 +678,10 @@ function renderModules(app) {
       <div class="table-wrap">
         <table>
           <thead><tr>
-            <th onclick="sortBy('id')" style="width:58px">ID</th>
-            <th onclick="sortBy('name')">Name</th>
-            <th onclick="sortBy('slot')" style="width:88px">Slot</th>
-            <th style="width:56px">Class</th>
+            <th onclick="sortBy('id')" style="width:56px">ID</th>
+            <th onclick="sortBy('name')" style="width:32%">Name</th>
+            <th onclick="sortBy('slot')" style="width:94px">Slot</th>
+            <th style="width:58px">Class</th>
             <th>Effects / Weapon</th>
           </tr></thead>
           <tbody>
@@ -754,6 +775,7 @@ function syncActiveModule() {
   const mk = document.getElementById('m_mkItem');
   if (mk) payload._createItem = mk.checked;
   DRAFT.modules[m.id] = payload;
+  syncLinkedDescription('modules', payload);
   updateDraftBadges();
   const tr = document.querySelector('tr.selected');
   if (tr) {
@@ -878,13 +900,13 @@ function renderRecipes(app) {
       <div class="table-wrap">
         <table>
           <thead><tr>
-            <th onclick="sortBy('id')" style="width:58px">ID</th>
+            <th onclick="sortBy('id')" style="width:54px">ID</th>
             <th onclick="sortBy('name')">Name</th>
-            <th onclick="sortBy('class')" style="width:120px">Category</th>
-            <th onclick="sortBy('duration')" style="width:62px;text-align:right">Sec</th>
-            <th style="width:96px;text-align:right">In Cost</th>
-            <th style="width:96px;text-align:right">Out Val</th>
-            <th style="width:74px;text-align:right">Margin</th>
+            <th onclick="sortBy('class')" style="width:124px">Category</th>
+            <th onclick="sortBy('duration')" style="width:64px;text-align:right">Sec</th>
+            <th style="width:92px;text-align:right">In Cost</th>
+            <th style="width:92px;text-align:right">Out Val</th>
+            <th style="width:76px;text-align:right">Margin</th>
           </tr></thead>
           <tbody>
             ${rows.map(r => {
@@ -1234,6 +1256,7 @@ function openInlineCell(td, bucket, id, field) {
       cur[field] = val;
     }
     DRAFT[bucket][id] = cur;
+    if (field === 'description') syncLinkedDescription(bucket, cur);
     if (bucket === 'items') refreshItemDatalist();
     updateDraftBadges();
     if (tr) {
