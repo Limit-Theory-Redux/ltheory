@@ -147,12 +147,49 @@ local function cfg()
     return Config.game.bounties
 end
 
---- A tier's settings by index (1 Petty .. 6 Kingpin)
+--- A tier's settings by index (1 Petty .. 7 Dreadnought)
 ---@param index integer
 ---@return table
 function BountyBoard.tier(index)
     local tiers = cfg().tiers
     return tiers[math.max(1, math.min(#tiers, index or 1))]
+end
+
+--- The ship archetype / hull class label for a bounty tier (e.g. "Pirate cruiser").
+---@param index integer
+---@return string
+function BountyBoard.shipClass(index)
+    local t = BountyBoard.tier(index)
+    local role = t and t.role and Config.game.npc.roles[t.role]
+    if role and role.label then return role.label end
+    return t and t.role == "pirateScout" and "Pirate scout" or "Pirate"
+end
+
+--- Readable summary of a bounty tier's escort composition (e.g. "5 (2 Pirate cruiser, 3 Pirate destroyer)").
+---@param index integer
+---@return string
+function BountyBoard.escortSummary(index)
+    local t = BountyBoard.tier(index)
+    local count = t and t.escorts or 0
+    if count <= 0 then return "none" end
+    local roles = t.escortRoles
+    local counts, order = {}, {}
+    for i = 1, count do
+        local rName = (roles and roles[i]) or (roles and roles[#roles]) or t.escortRole or "pirate"
+        local role = Config.game.npc.roles[rName]
+        local label = role and role.label or rName
+        if not counts[label] then
+            counts[label] = 0
+            order[#order + 1] = label
+        end
+        counts[label] = counts[label] + 1
+    end
+    local parts = {}
+    for _, label in ipairs(order) do
+        parts[#parts + 1] = string.format("%d %s", counts[label], label)
+    end
+    if #parts == 1 then return parts[1] end
+    return string.format("%d (%s)", count, table.concat(parts, ", "))
 end
 
 --- A tier's colour {r, g, b}
@@ -407,7 +444,7 @@ function BountyBoard:post(game, tierIndex, callsign, nemesis, where)
         tier = tierIndex,
         tierName = t.name,
         callsign = callsign,
-        kind = nemesis and "Nemesis" or (t.role == "pirateScout" and "Pirate scout" or "Pirate"),
+        kind = nemesis and "Nemesis" or BountyBoard.shipClass(tierIndex),
         reward = t.credits,
         spot = spot,
         area = area,

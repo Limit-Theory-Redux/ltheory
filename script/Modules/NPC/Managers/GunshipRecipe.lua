@@ -22,9 +22,11 @@ local LASER_BY_FACTION = {
     pirate   = { key = ProceduralKey.BurstLaser,      base = Weapon.Type.Laser },
 }
 
---- Whether a hull has sockets bigger than M (the heavy and capital guns).
-local function hasHeavySockets(hull)
-    for _, socket in ipairs(hull and hull.sockets or {}) do
+--- Whether a socket list has mounts bigger than M (the heavy and capital guns).
+---@param sockets table[]|nil
+---@return boolean
+local function hasHeavySockets(sockets)
+    for _, socket in ipairs(sockets or {}) do
         local size = socket.mountSizeClass
         if size == MountSizeClass.L or size == MountSizeClass.C
             or socket.mountRole == MountRole.Heavy or socket.mountRole == MountRole.CapitalHeavy then
@@ -36,7 +38,10 @@ end
 
 --- The weapons and the capacitor bank of those sockets: plasma on L, the
 --- long-charge laser on XL (the policy's rules pick them by size and role).
-local function addHeavyArmament(recipe)
+---@param recipe table
+---@param heavyDmgMult number|nil
+---@param hull HullDefinition|nil
+local function addHeavyArmament(recipe, heavyDmgMult, hull)
     local weapons = recipe.proceduralWeapons
     for _, weapon in ipairs({
         {
@@ -46,6 +51,7 @@ local function addHeavyArmament(recipe)
                 variant = Weapon.Variant.FastSmall,
                 baseWeaponId = Weapon.Type.Plasma,
                 mountSizeClass = MountSizeClass.L,
+                damageMultiplier = heavyDmgMult,
             },
         },
         {
@@ -58,21 +64,35 @@ local function addHeavyArmament(recipe)
                 fireMode = Weapon.FireMode.Volley,
                 laserProfileId = Weapon.LaserProfile.Violet,
                 duration = 1.10,
+                damageMultiplier = heavyDmgMult,
             },
         },
     }) do
         weapons[#weapons + 1] = weapon
     end
+    local capMax = hull and hull.capacitor and math.max(24.0, hull.capacitor.maxCharge * 0.5) or 24.0
+    local capRate = hull and hull.capacitor and math.max(6.0, hull.capacitor.chargeRate * 0.4) or 6.0
     local banks = recipe.capacitors.banks
     banks[#banks + 1] = {
         id = "plasma_heavy",
         groupId = Weapon.CapacitorGroup.Plasma,
         supportedSizeClasses = { MountSizeClass.S, MountSizeClass.M,
                                  MountSizeClass.L, MountSizeClass.C },
-        maxCharge = 24.0,
-        chargeRate = 6.0,
+        maxCharge = capMax,
+        chargeRate = capRate,
     }
 end
+
+-- Tier-scaled pirate weapon offense profiles (1 = starter/ambient pirate,
+-- 6 = capital dreadnought). Tier 1 preserves the base starter-friendly nerf.
+local PIRATE_OFFENSE_PROFILES = {
+    [1] = { dmg = 0.45, beamCd = 1.4,  boltCd = 1.2,  duration = 0.22, burstCount = 2, heavyDmg = 0.45 },
+    [2] = { dmg = 0.60, beamCd = 1.15, boltCd = 1.0,  duration = 0.24, burstCount = 2, heavyDmg = 0.55 },
+    [3] = { dmg = 0.72, beamCd = 0.95, boltCd = 0.85, duration = 0.26, burstCount = 3, heavyDmg = 0.65 },
+    [4] = { dmg = 0.88, beamCd = 0.80, boltCd = 0.75, duration = 0.28, burstCount = 3, heavyDmg = 0.85 },
+    [5] = { dmg = 1.00, beamCd = nil,  boltCd = nil,  duration = 0.30, burstCount = 3, heavyDmg = 1.00 },
+    [6] = { dmg = 1.15, beamCd = nil,  boltCd = nil,  duration = 0.30, burstCount = 3, heavyDmg = 1.15 },
+}
 
 local HULL_ARCHETYPE_BY_ID = {
     [1]  = "solo",
@@ -102,6 +122,7 @@ local HULL_ARCHETYPE_BY_ID = {
 ---@field sizeClass? string
 ---@field archetype? string a model archetype that overrides the hull's and the faction's
 ---@field role? string the NPC role (`pirateScout`, `pirate`, ...)
+---@field offenseTier? integer pirate weapon offense scaling tier (1..6)
 
 ---@param faction string
 ---@param stats GunshipStats|nil
@@ -141,8 +162,12 @@ end
 ---@return table recipe
 function GunshipRecipe.build(seed, faction, stats, hull)
     local laser = LASER_BY_FACTION[faction] or LASER_BY_FACTION.pirate
-    local isNpcPirate = faction == "pirate" and not hull
+    local isNpc = (not hull) or (stats ~= nil and stats.role ~= nil)
+    local isNpcPirate = faction == "pirate" and isNpc
     local isSmallPirate = isNpcPirate and stats and stats.sizeClass == "small"
+    local offenseTier = isNpcPirate and math.max(1, math.min(#PIRATE_OFFENSE_PROFILES,
+        math.floor(stats and stats.offenseTier or 1))) or nil
+    local offense = offenseTier and PIRATE_OFFENSE_PROFILES[offenseTier] or nil
     local archetype = resolveArchetype(faction, stats, hull)
     -- Mounts: a pair of guns forward, and on all but the light pirate a pair
     -- of point defence amidships (`z` forward of the middle, in hull units;
@@ -174,10 +199,12 @@ function GunshipRecipe.build(seed, faction, stats, hull)
     end
     local capMax = hull and hull.capacitor.maxCharge or (isSmallPirate and 8.0 or (isNpcPirate and 12.0 or 30.0))
     local capRate = hull and hull.capacitor.chargeRate or (isSmallPirate and 2.5 or (isNpcPirate and 3.5 or 20.0))
-    local burstCount = isNpcPirate and 2 or 3
-    local pirateDmgMult = isNpcPirate and 0.45 or nil
-    local pirateBeamCd = isNpcPirate and 1.4 or nil
-    local pirateBoltCd = isNpcPirate and 1.2 or nil
+    local burstCount = offense and offense.burstCount or 3
+    local pirateDmgMult = offense and offense.dmg or nil
+    local pirateBeamCd = offense and offense.beamCd or nil
+    local pirateBoltCd = offense and offense.boltCd or nil
+    local beamDuration = offense and offense.duration or 0.30
+    local heavyDmgMult = offense and offense.heavyDmg or nil
     local recipe = {
         seed = seed,
         defaultWeapon = { generatedKey = laser.key },
@@ -199,7 +226,7 @@ function GunshipRecipe.build(seed, faction, stats, hull)
                     archetype = archetype,
                     faction = faction,
                     -- The NPCs' hulls: a few cached variants (ShipGenerator)
-                    variantKey = not hull and string.format("%s|%s|%s", faction, archetype,
+                    variantKey = isNpc and string.format("%s|%s|%s", faction, archetype,
                         tostring(stats and stats.sizeClass)) or nil,
                     mountDecks = {
                         sockets = sockets,
@@ -226,7 +253,7 @@ function GunshipRecipe.build(seed, faction, stats, hull)
                     variant = Weapon.Variant.ShortBurst,
                     baseWeaponId = laser.base,
                     burstCount = burstCount,
-                    duration = isNpcPirate and 0.22 or 0.30,
+                    duration = beamDuration,
                     cooldown = pirateBeamCd,
                     damageMultiplier = pirateDmgMult,
                 },
@@ -304,8 +331,8 @@ function GunshipRecipe.build(seed, faction, stats, hull)
             },
         },
     }
-    if hasHeavySockets(hull) then
-        addHeavyArmament(recipe)
+    if hasHeavySockets(sockets) then
+        addHeavyArmament(recipe, heavyDmgMult, hull)
     end
     return recipe
 end

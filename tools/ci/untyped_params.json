@@ -116,7 +116,6 @@
     "script/Modules/Exploration/Managers/CapitalBerths.lua": 4,
     "script/Modules/Exploration/Managers/ResourceZones.lua": 19,
     "script/Modules/Exploration/Managers/UnstableAnomalies.lua": 12,
-    "script/Modules/NPC/Managers/GunshipRecipe.lua": 2,
     "script/Modules/NPC/Managers/MiningField.lua": 1,
     "script/Modules/NPC/Polities.lua": 1,
     "script/Modules/NPC/Systems/NpcSystem.lua": 10,
