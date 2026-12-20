@@ -7,6 +7,7 @@ local RenderingComponents = require("Modules.Rendering.Components")
 local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 local Pipelines = require("Render.Pipelines")
 local Sfx = require("Shared.Audio.Sfx")
+local FeedbackCue = require("Shared.Audio.FeedbackCue")
 local SignalTracker = require("Modules.Sensors.SignalTracker")
 local ShipVoice = require("Shared.Audio.ShipVoice")
 
@@ -395,16 +396,18 @@ function UnstableAnomalies:enter(game, anom)
     local dest = game.galaxy and game.galaxy.systems and game.galaxy.systems[anom.destId]
     if not dest then return false end
     require("Modules.Progression.ProfessionTracks"):addXp("explorer", 30, game)
-    if Sfx and Sfx.play then Sfx.play("ui_confirm", 0.75) end
+    FeedbackCue.emit("anomaly_enter")
     -- Late in its life the way through is rough
     local risk = UnstableAnomalies.transitRisk(anom)
     if risk > 0 and math.random() < risk and not game.debugGod then
         local CoreComponents = require("Modules.Core.Components")
         local health = game.playerShip and game.playerShip:get(CoreComponents.Health)
+        local hit = 0
         if health then
-            local hit = health:getMaxHealth() * Config.game.anomalies.damage
+            hit = health:getMaxHealth() * Config.game.anomalies.damage
             health:setCurrentHealth(math.max(1, health:getCurrentHealth() - hit))
         end
+        FeedbackCue.emit("anomaly_rough_transit", hit > 0 and hit or nil)
         game:notify("Rough transit: the anomaly's collapse tore at the hull.", { 1.0, 0.4, 0.35 })
     end
     local syntheticGate = {

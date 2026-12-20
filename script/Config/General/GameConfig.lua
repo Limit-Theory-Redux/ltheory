@@ -326,20 +326,20 @@ Config.game = {
         regen = 0.3,                  -- toward the owner's target, per round
         realmTarget = { perJump = 0.12, min = 0.55 }, -- 1 at the capital, less per jump from it
         clanTarget = 0.8,
-        raid = 0.06,                  -- a realm system loses, per clan system's control next door
-        patrol = 0.045,               -- a clan system loses, per realm system's control next door
+        raid = 0.09,                  -- a realm system loses, per clan system's control next door
+        patrol = 0.075,               -- a clan system loses, per realm system's control next door
         support = 0.02,               -- a realm system gains, per realm system's control next door
         noise = 0.06,
         -- Each round, each clan may raid a realm system next to one of its
         -- own, each realm purge a clan system next to one of its own: a
         -- hit to its control (times 0.5..1 by the striker's own control),
         -- `focus` of the time on the weakest there (a campaign follows through)
-        raids  = { chance = 0.55, hit = { 0.25, 0.45 }, focus = 0.5 },
-        purges = { chance = 0.3, hit = { 0.25, 0.4 }, focus = 0.5 },
+        raids  = { chance = 0.86, hit = { 0.30, 0.48 }, focus = 0.12 },
+        purges = { chance = 0.74, hit = { 0.30, 0.48 }, focus = 0.12 },
         flipMargin = 0.12,            -- a rival's share past the owner's by this...
         flipRounds = 3,               -- ...this many rounds in a row takes the system
-        flipTo = 0.5,                 -- the new owner's share at least
-        grace = 2,                    -- rounds a system just taken is left alone
+        flipTo = 0.66,                -- the new owner's share at least
+        grace = 42,                   -- rounds a system just taken is left alone
         capitalFloor = 0.5,
         minClanSystems = 1,           -- below this, a clan rises in the weakest realm system
         -- The player's doings, in the system being played
@@ -374,7 +374,7 @@ Config.game = {
             plunder = 0.03,           -- a ship that gave up its cargo
         },
         spill = 0.25,                 -- of a gain, to each system next door
-        resist = { perJump = 0.18, fringe = 4, min = 0.3, clan = 0.8 },
+        resist = { perJump = 0.43, fringe = 3, min = 0.14, clan = 0.90 },
         decay = 0.04,                 -- of your share, each round you did nothing there
         guildTarget = 0.12,           -- the guild's share drifts toward this...
         guildRegen = 0.15,            -- ...by this much of the gap each round
@@ -867,6 +867,14 @@ Config.game = {
         chance         = 0.75,
         revealRange    = Units.km(120),
         fenceRate      = 0.6,
+        -- Per-hideout merchant part resupply cooldowns (seconds) and plunder-backed
+        -- cargo scaling (bonus budget = min(funds * scale, cap)). Without plunder
+        -- revenue, deliveries wait `merchantCooldown`; fenced plunder unlocks
+        -- earlier runs at `merchantPlunderCooldown` with scaled-up cargo.
+        merchantCooldown        = 5400,
+        merchantPlunderCooldown = 600,
+        merchantPlunderScale    = 8.0,
+        merchantPlunderCap      = 32000,
         contrabandSell = 0.85,
         contrabandBuy  = 1.0,
         -- Smugglers' fittings the fence sells (into the hangar; blackMarket in modules.toml)
@@ -1780,7 +1788,7 @@ Config.game = {
         roles = {
             blockadeRunner = { value = { 9000, 18000 }, kinds = { 2, 3 },
                                groups = { "Module", "Weapon", "Refined Materials", "Consumable" } },
-            pirateMerchant = { value = { 6000, 10000 }, pirateParts = true },
+            pirateMerchant = { value = { 4800, 5600 }, pirateParts = true },
         },
     },
 

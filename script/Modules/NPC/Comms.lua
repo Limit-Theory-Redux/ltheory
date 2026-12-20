@@ -148,6 +148,9 @@ end
 ---@field destination? string
 ---@field wave? integer|string
 ---@field totalWaves? integer|string
+---@field doctrine? string
+---@field motto? string
+---@field ethos? string
 
 --- Build a token context table from live galaxy, polity, and entity state.
 ---@param game Meridian|nil
@@ -162,6 +165,7 @@ function Comms.context(game, opts)
     local realmFaction = Factions.here(Factions.Security, systemId)
     local clanFaction = opts.clanFaction or Factions.here(Factions.Pirate, systemId)
     local speakerFaction = opts.faction or realmFaction
+    local lore = Factions.lore(speakerFaction)
 
     local hostilityName = opts.hostility
     if not hostilityName and game and game.currentHostility then
@@ -174,11 +178,20 @@ function Comms.context(game, opts)
         area = game:areaOf(opts.position)
     end
 
+    local defaultDoctrine = Factions.isPirate(speakerFaction) and "Freebooter Code" or "Frontier Charter"
+    local defaultMotto = Factions.isPirate(speakerFaction) and "Take what you can hold." or "Keep the lanes clear."
+    local defaultEthos = Factions.isPirate(speakerFaction)
+        and "Hunts unguarded lanes along the outer rim."
+        or "Holds the local lanes under standing charter."
+
     return {
         callsign = tostring(opts.callsign or "Unknown Vessel"),
         faction = tostring(opts.factionName or Factions.name(speakerFaction) or "Local Authority"),
         clan = tostring(opts.clanName or Factions.name(clanFaction) or "local raiders"),
         realm = tostring(opts.realmName or Factions.name(realmFaction) or "Sector Security"),
+        doctrine = tostring(opts.doctrine or (lore and lore.title) or defaultDoctrine),
+        motto = tostring(opts.motto or (lore and lore.motto) or defaultMotto),
+        ethos = tostring(opts.ethos or (lore and lore.ethos) or defaultEthos),
         system = tostring(systemName),
         area = tostring(area or "open space"),
         archetype = tostring(opts.archetype or "salvage site"),

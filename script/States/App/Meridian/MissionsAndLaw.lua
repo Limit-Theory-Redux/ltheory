@@ -8,6 +8,7 @@ return function(MeridianClass, D)
     ---@class Meridian
     local Meridian = MeridianClass
     local ShipVoice = D.ShipVoice
+    local FeedbackCue = D.FeedbackCue
     local CoreComponents = D.CoreComponents
     local PhysicsComponents = D.PhysicsComponents
     local ConstructComponents = D.ConstructComponents
@@ -250,11 +251,13 @@ function Meridian:updateEscorts(_dt)
                 k.over = true
                 ContractBoard:finish(k, false)
                 Reputation:modify(Factions.Trader or "trader", -(k.standing or Config.game.contracts.standing))
+                FeedbackCue.emit("escort_failed")
                 Comms.emitEscortComms(self, k, "lost")
                 Comms.emitContractEvent(self, k, "fail")
                 self:alert("CONTRACT FAILED", string.format("'%s' was destroyed. The escort contract failed.", k.convoy), { 1.0, 0.4, 0.3 })
             elseif ended == "arrived" then
                 ContractBoard:complete(k)
+                FeedbackCue.emit("escort_complete")
                 Comms.emitEscortComms(self, k, "arrived")
                 self:alert("ESCORT COMPLETE", string.format("'%s' reached safe warp space. Hand the contract in at %s for %s.",
                     k.convoy, k.issuerLabel or "the station", PlayerWallet.format(k.reward)), { 0.45, 0.95, 0.6 })
@@ -280,6 +283,7 @@ function Meridian:updateEscorts(_dt)
                     c.ambushed = false
                     local cleared = c.nextMark - 1
                     local totalW = c.totalWaves or #c.marks
+                    FeedbackCue.emit("escort_wave_cleared")
                     Comms.emitEscortComms(self, k, "wave_clear", { wave = cleared, totalWaves = totalW })
                     self:notify(string.format("Wave %d/%d cleared! '%s' resuming course.", cleared, totalW, k.convoy),
                         { 0.45, 0.95, 0.6 })
@@ -347,6 +351,7 @@ function Meridian:updateEscorts(_dt)
                             if spec.isBoss then bossRecord = pirate end
                         end
                     end
+                    FeedbackCue.emit("escort_ambush")
                     Comms.emitEscortComms(self, k, "wave_start", { wave = waveIdx, totalWaves = totalW, position = q })
                     if isBossWave then
                         Comms.emitEscortComms(self, k, "wave_boss_taunt", {
