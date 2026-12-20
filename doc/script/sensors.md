@@ -172,7 +172,8 @@ ship your heat, and ripples over a contact that it heard your last pulse.
 **Hull size icons** (BFett's and IllustrisJack's, from the Discord HUD
 thread): a cluster of diamonds, one per hull size, so the bigger the ship,
 the more diamonds. They are packed edge to edge on a grid turned 45 degrees,
-with a thin gap between them (at least two pixels). The icon is the hull, not its
+with a thin gap between them (at least two pixels, except on the smallest
+icons, where a diamond keeps at least two pixels instead). The icon is the hull, not its
 role: a scan tells what a ship does. The hull size comes from the signature's
 `hull` (`Enums.ShipHulls`); a ship without one gets the smallest hull of its
 size class. The hulls fall in three size groups (Solo and Small, Compact and
