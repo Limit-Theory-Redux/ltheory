@@ -1,4 +1,5 @@
 local Factions = require("Modules.NPC.Factions")
+local Comms = require("Modules.NPC.Comms")
 local PlayerWallet = require("Modules.Economy.Managers.PlayerWallet")
 local Reputation = require("Modules.NPC.Reputation")
 
@@ -66,6 +67,11 @@ local Reputation = require("Modules.NPC.Reputation")
 ---@field leadRefreshedAt number|nil
 ---@field sighting BountySighting|nil how the sensors have it now, for the tracker
 ---@field shownOffset NpcPoint|nil where the sensors put it, from where it is
+---@field clanFaction string|nil pirate clan faction id (Factions.here)
+---@field clanName string|nil pirate clan display name
+---@field offense string|nil deterministic crime summary from comms.toml
+---@field tauntKey string|nil deterministic taunt seed key
+---@field nemesisRemark string|nil deterministic nemesis remark when nemesis is present
 
 --- How a bounty target shows to the sensors now.
 ---@class BountySighting
@@ -418,6 +424,27 @@ function BountyBoard:redraw(game)
     return self:prune(game)
 end
 
+--- Attach deterministic clan affiliation, offense summary, taunt key, and
+--- nemesis remark to a bounty offer or restored contract.
+---@param game Meridian|nil
+---@param offer BountyContract
+---@return BountyContract
+function BountyBoard.buildDossier(game, offer)
+    if offer.offense and offer.clanName and offer.tauntKey
+        and (not offer.nemesis or offer.nemesisRemark) then
+        return offer
+    end
+    local dossier = Comms.bountyDossier(game, offer)
+    offer.clanFaction = offer.clanFaction or dossier.clanFaction
+    offer.clanName = offer.clanName or dossier.clanName
+    offer.offense = offer.offense or dossier.offense
+    offer.tauntKey = offer.tauntKey or dossier.tauntKey
+    if offer.nemesis and not offer.nemesisRemark then
+        offer.nemesisRemark = dossier.nemesisRemark
+    end
+    return offer
+end
+
 --- Put an offer up: where the target lurks (here, or another system: it is
 --- placed there when the player arrives), its tier, its worth.
 ---@param where integer|nil the system (default here)
@@ -452,6 +479,7 @@ function BountyBoard:post(game, tierIndex, callsign, nemesis, where)
         nemesis = nemesis,
         postedAt = game.simTime or 0,
     }
+    BountyBoard.buildDossier(game, offer)
     self.offers[#self.offers + 1] = offer
     return offer
 end

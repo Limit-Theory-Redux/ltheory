@@ -6,6 +6,7 @@ local Actions = require("Modules.NPC.Actions")
 local ConstructComponents = require("Modules.Constructs.Components")
 local NpcComponents = require("Modules.NPC.Components")
 local Factions = require("Modules.NPC.Factions")
+local Comms = require("Modules.NPC.Comms")
 local Think = require("Modules.NPC.Jobs.Think")
 local GunshipRecipe = require("Modules.NPC.Managers.GunshipRecipe")
 local ArmedShipBuilder = require("Modules.Constructs.Managers.ArmedShipBuilder")
@@ -118,6 +119,7 @@ local Hulls = require("Shared.Registries.Hulls")
 ---@field scannedAt number|nil when it last scanned the player
 ---@field markContract Contract|nil the contract it is the mark of
 ---@field hailed boolean|nil the player hailed it
+---@field _bountyTauntedEngage boolean|nil already emitted engage taunt for this bounty target
 
 --- The star system's NPC ships: it builds them, gives them jobs (Think),
 --- runs their action stacks, flies them, and removes the dead and the ones
@@ -404,10 +406,31 @@ function NpcSystem:broadcastDistress(victim, attacker)
         end
     end
     table.sort(responders, function(a, b) return a.dist < b.dist end)
+    local dispatched = {}
     for i = 1, math.min(2, #responders) do
         local r = responders[i].rec
         r.pilot:pushAction(Actions.Attack(attacker))
+        dispatched[#dispatched + 1] = r
         Log.Debug("NPC: %s responding to distress call from %s", tostring(r.label), tostring(victim.label))
+    end
+
+    -- Player-facing distress alert and responder dispatch when within sensor range
+    local game = self.game
+    if game and not game.docked and not game.playerDead and game.shipPosition and game.sensorRange then
+        local playerPos = game:shipPosition()
+        local victimPos = victim.body and victim.body:getPos() or pos
+        if playerPos and victimPos then
+            local dx = playerPos.x - victimPos.x
+            local dy = playerPos.y - victimPos.y
+            local dz = playerPos.z - victimPos.z
+            local dist = math.sqrt(dx * dx + dy * dy + dz * dz)
+            if dist <= game:sensorRange() then
+                local alerted = Comms.emitDistress(game, victim, attacker)
+                if alerted and dispatched[1] then
+                    Comms.emitResponderDispatch(game, dispatched[1], victim)
+                end
+            end
+        end
     end
 end
 
