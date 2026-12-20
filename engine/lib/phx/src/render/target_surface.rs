@@ -66,7 +66,7 @@ impl TargetSurface {
         let mut cdf = Vec::with_capacity(indices.len() / 3);
         let mut total = 0.0f32;
 
-        for tri in indices.chunks_exact(3) {
+        for tri in indices.as_chunks::<3>().0 {
             let (i0, i1, i2) = (tri[0], tri[1], tri[2]);
             if i0 < 0 || i1 < 0 || i2 < 0 {
                 continue;

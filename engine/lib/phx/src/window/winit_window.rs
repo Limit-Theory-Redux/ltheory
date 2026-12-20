@@ -106,13 +106,13 @@ impl WinitWindow {
 
         // Do not set the cursor hittest on window creation if it's false, as it will always fail on some
         // platforms and log an unfixable warning.
-        if !window.cursor.hit_test {
-            if let Err(err) = winit_window.set_cursor_hittest(window.cursor.hit_test) {
-                warn!(
-                    "Could not set cursor hit test for window {:?}: {:?}",
-                    window.title, err
-                );
-            }
+        if !window.cursor.hit_test
+            && let Err(err) = winit_window.set_cursor_hittest(window.cursor.hit_test)
+        {
+            warn!(
+                "Could not set cursor hit test for window {:?}: {:?}",
+                window.title, err
+            );
         }
 
         Self {

@@ -65,17 +65,17 @@ impl WgpuCommandExecutor {
     /// Submit what the encoder holds.
     pub(super) fn submit_frame(&mut self) {
         self.suspend_pass();
-        if let Some(encoder) = self.encoder.take() {
-            if self.recorded {
-                let index = self.queue.submit([encoder.finish()]);
-                self.frame_counters.submits += 1;
-                self.diag_submitted();
-                if self.diag.wait {
-                    let _ = self.device.poll(wgpu::PollType::Wait {
-                        submission_index: Some(index),
-                        timeout: Some(Duration::from_secs(10)),
-                    });
-                }
+        if let Some(encoder) = self.encoder.take()
+            && self.recorded
+        {
+            let index = self.queue.submit([encoder.finish()]);
+            self.frame_counters.submits += 1;
+            self.diag_submitted();
+            if self.diag.wait {
+                let _ = self.device.poll(wgpu::PollType::Wait {
+                    submission_index: Some(index),
+                    timeout: Some(Duration::from_secs(10)),
+                });
             }
         }
         self.recorded = false;
@@ -325,7 +325,7 @@ impl WgpuCommandExecutor {
         self.poll_readbacks();
         self.timer_begin_frame(slot);
         self.diag_poll_checks();
-        if self.frame_index % 64 == 0 {
+        if self.frame_index.is_multiple_of(64) {
             self.sweep_bind_groups();
         }
     }

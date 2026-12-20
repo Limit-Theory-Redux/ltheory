@@ -119,16 +119,16 @@ fn naga_view(
                 }
             }
             AddressSpace::Handle => {
-                if let (TypeInner::Image { dim, .. }, Some(name)) = (&ty.inner, &var.name) {
-                    if let Some(base) = name.strip_suffix("_tex") {
-                        let dim = match dim {
-                            ImageDimension::D1 => TexDim::D1,
-                            ImageDimension::D2 => TexDim::D2,
-                            ImageDimension::D3 => TexDim::D3,
-                            ImageDimension::Cube => TexDim::Cube,
-                        };
-                        textures.push((base.to_string(), dim));
-                    }
+                if let (TypeInner::Image { dim, .. }, Some(name)) = (&ty.inner, &var.name)
+                    && let Some(base) = name.strip_suffix("_tex")
+                {
+                    let dim = match dim {
+                        ImageDimension::D1 => TexDim::D1,
+                        ImageDimension::D2 => TexDim::D2,
+                        ImageDimension::D3 => TexDim::D3,
+                        ImageDimension::Cube => TexDim::Cube,
+                    };
+                    textures.push((base.to_string(), dim));
                 }
             }
             _ => {}

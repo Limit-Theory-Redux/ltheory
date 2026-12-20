@@ -169,7 +169,7 @@ impl Tex2D {
         // still produces a valid RGBA8 buffer of `size`.
         let stride = (size.x * 4) as usize;
         let mut buf = vec![0u8; stride * size.y as usize];
-        for px in buf.chunks_exact_mut(4) {
+        for px in buf.as_chunks_mut::<4>().0 {
             px[3] = 255;
         }
         for y in 0..size.y as usize {
@@ -194,10 +194,9 @@ impl Tex2D {
 
         if let Some(buffer) =
             ImageBuffer::<Rgba<u8>, _>::from_raw(size.x as u32, size.y as u32, data)
+            && let Err(e) = buffer.save(path)
         {
-            if let Err(e) = buffer.save(path) {
-                tracing::error!("Tex2D_Save: Failed to save '{path}': {e}");
-            }
+            tracing::error!("Tex2D_Save: Failed to save '{path}': {e}");
         }
     }
 

@@ -431,10 +431,10 @@ fn check_fixed_blocks(shader_name: &str, blocks: &[BlockLayout]) {
             if let Err(e) = ViewBlock::check_layout(block) {
                 panic!("Shader '{shader_name}': {e}");
             }
-        } else if block.name == DrawBlock::NAME {
-            if let Err(e) = DrawBlock::check_layout(block) {
-                panic!("Shader '{shader_name}': {e}");
-            }
+        } else if block.name == DrawBlock::NAME
+            && let Err(e) = DrawBlock::check_layout(block)
+        {
+            panic!("Shader '{shader_name}': {e}");
         }
     }
 }

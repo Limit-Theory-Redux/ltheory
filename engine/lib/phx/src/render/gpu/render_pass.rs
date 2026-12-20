@@ -560,11 +560,11 @@ impl Renderer {
         self.imm_flush();
         // The batcher binds its own pipelines in between: the caller's comes
         // back before their draw.
-        if let Some(user) = self.data.pass.user_pipeline {
-            if self.data.pass.bound_pipeline != Some(user) {
-                self.data.pass.bound_pipeline = Some(user);
-                self.data.encoder.push(PassCmd::SetPipeline(user));
-            }
+        if let Some(user) = self.data.pass.user_pipeline
+            && self.data.pass.bound_pipeline != Some(user)
+        {
+            self.data.pass.bound_pipeline = Some(user);
+            self.data.encoder.push(PassCmd::SetPipeline(user));
         }
         let want = self.imm_scissor();
         self.pass_apply_scissor(want);
