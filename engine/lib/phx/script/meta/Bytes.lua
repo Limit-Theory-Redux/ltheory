@@ -33,6 +33,10 @@ function Bytes:compress() end
 ---@return Bytes
 function Bytes:decompress() end
 
+---@param maxBytes integer
+---@return Bytes?
+function Bytes:decompressBounded(maxBytes) end
+
 ---@param path string
 function Bytes:save(path) end
 

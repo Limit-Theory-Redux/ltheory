@@ -10,6 +10,10 @@ on:
         description: "Organization name to use in MIT license files (leave empty to use existing)"
         required: false
         default: ""
+permissions:
+  contents: write
+  pull-requests: write
+
 jobs:
   update-license-years:
     runs-on: ubuntu-latest
@@ -18,32 +22,50 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Update license years
+        env:
+          INPUT_ORG_NAME: ${{ github.event.inputs.org_name }}
         run: |
           # Get current year
           CURRENT_YEAR=$(date +"%Y")
-
-          # Get organization name from input or use repository owner
-          if [ -n "${{ github.event.inputs.org_name }}" ]; then
-            ORG_NAME="${{ github.event.inputs.org_name }}"
-          else
-            # Extract organization name from the repository
-            ORG_NAME="${GITHUB_REPOSITORY_OWNER}"
-          fi
+          export CURRENT_YEAR
 
           # Update MIT License
           if [ -f LICENSE-MIT ]; then
-            # Check for different copyright line formats and update accordingly
-            
-            # Format: Copyright (c) YYYY Organization Name
-            if grep -q "Copyright (c)" LICENSE-MIT; then
-              # If org_name specified, replace existing name with the provided org name
-              if [ -n "${{ github.event.inputs.org_name }}" ]; then
-                sed -i -E "s/Copyright \(c\) [0-9]{4}(-[0-9]{4})? .*/Copyright (c) $CURRENT_YEAR $ORG_NAME/" LICENSE-MIT
-              else
-                # Update year but keep the existing organization name
-                sed -i -E "s/(Copyright \(c\) )[0-9]{4}(-[0-9]{4})?( .+)/\1$CURRENT_YEAR\3/" LICENSE-MIT
-              fi
-            fi
+            python3 - <<'PY'
+          import os
+          import re
+          import sys
+          from pathlib import Path
+
+          org_name = os.environ.get("INPUT_ORG_NAME", "")
+          if "\n" in org_name or "\r" in org_name:
+              sys.exit("Error: org_name must not contain newline characters")
+
+          current_year = os.environ["CURRENT_YEAR"]
+          path = Path("LICENSE-MIT")
+          with path.open("r", encoding="utf-8", newline="") as f:
+              content = f.read()
+
+          # Check for different copyright line formats and update accordingly
+          # Format: Copyright (c) YYYY Organization Name
+          if "Copyright (c)" in content:
+              if org_name:
+                  # If org_name specified, replace existing name with the provided org name literally
+                  updated = re.sub(
+                      r"Copyright \(c\) [0-9]{4}(?:-[0-9]{4})? [^\r\n]*",
+                      lambda _: f"Copyright (c) {current_year} {org_name}",
+                      content,
+                  )
+              else:
+                  # Update year but keep the existing organization name
+                  updated = re.sub(
+                      r"(Copyright \(c\) )[0-9]{4}(?:-[0-9]{4})?( [^\r\n]+)",
+                      lambda m: f"{m.group(1)}{current_year}{m.group(2)}",
+                      content,
+                  )
+              with path.open("w", encoding="utf-8", newline="") as f:
+                  f.write(updated)
+          PY
           fi
 
           # Update Apache License - ONLY update the year

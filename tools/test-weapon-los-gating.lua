@@ -1,0 +1,532 @@
+--[[----------------------------------------------------------------------------
+  test-weapon-los-gating: headless regression test and benchmark for weapon
+  line-of-sight raycast gating in WeaponSystem:updateFromTracking.
+
+  Usage:
+      luajit tools/test-weapon-los-gating.lua             run regression tests
+      luajit tools/test-weapon-los-gating.lua --benchmark run multi-ship benchmark
+
+  Exit status 1 on any assertion failure.
+------------------------------------------------------------------------------]]
+
+local ffi = require("ffi")
+
+local repoRoot = (function()
+    local thisFile = debug.getinfo(1, "S").source:gsub("^@", "")
+    local dir = thisFile:match("^(.*)[/\\]tools[/\\]test%-weapon%-los%-gating%.lua$")
+    return dir or "."
+end)()
+
+package.path = table.concat({
+    repoRoot .. "/script/?.lua",
+    repoRoot .. "/script/?/__init__.lua",
+    package.path,
+}, ";")
+
+-- Minimal engine shims (matching tools/data-check.lua & tools/weapon-duel-sim.lua)
+ffi.cdef[[
+    typedef struct RigidBody { int id; } RigidBody;
+]]
+
+dofile(repoRoot .. "/script/Core/Structures/Class.lua")
+Log = {
+    Warn = function() end,
+    Error = function(fmt, ...) io.stderr:write("ERROR " .. string.format(fmt, ...) .. "\n") end,
+    Info = function() end,
+    Debug = function() end,
+}
+Math = {
+    Round = function(x) return math.floor(x + 0.5) end,
+    Clamp = function(x, lo, hi) return math.max(lo, math.min(hi, x)) end,
+}
+function SetLengthMetamethod(_) end
+rawtype = type
+local _nextGuid = 0
+Guid = { Create = function() _nextGuid = _nextGuid + 1; return _nextGuid end }
+function Color(r, g, b, a) return { r = r or 1, g = g or 1, b = b or 1, a = a or 1 } end
+function Vec3f(x, y, z) return { x = x or 0, y = y or 0, z = z or 0 } end
+function Position(x, y, z) return { x = x or 0, y = y or 0, z = z or 0 } end
+function Ray()
+    return { tMin = 0, tMax = 1, px = 0, py = 0, pz = 0, dirx = 0, diry = 0, dirz = 0 }
+end
+
+Enums = {}
+dofile(repoRoot .. "/script/Enums/WeaponEnums.lua")
+require("Shared.Data.Toml").addSearchPath(repoRoot .. "/res/data/")
+
+-- Stub engine-only modules referenced by WeaponSystem.lua
+package.preload["Modules.Constructs.Entities.PointLightEffectEntity"] = function()
+    return function(serial, cfg) return { serial = serial, cfg = cfg } end
+end
+package.preload["Modules.Physics.Components"] = function()
+    return { RigidBody = "RigidBody" }
+end
+
+local Units = require("Shared.Units")
+local RaycastHelper = require("Shared.Helpers.RaycastHelper")
+local WeaponSystem = require("Modules.Constructs.Systems.WeaponSystem")
+
+-- Instrument RaycastHelper:castSegment so we count real calls while still
+-- executing the real RaycastHelper:castSegment implementation (allocations & all).
+local raycastCount = 0
+local origCastSegment = RaycastHelper.castSegment
+function RaycastHelper:castSegment(world, origin, target, options)
+    raycastCount = raycastCount + 1
+    return origCastSegment(self, world, origin, target, options)
+end
+
+-- Helper to create mock RigidBody handles (distinct tables with :getPos()).
+local function makeBody(pos)
+    return {
+        _pos = pos,
+        getPos = function(self) return self._pos end,
+        getBoundingRadius = function() return Units.m(10) end,
+    }
+end
+
+-- Mock physics world returning a configurable hit body for world:rayCast(ray).
+local function makeWorld(hitBodyProvider)
+    return {
+        rayCast = function(_, ray)
+            local body = hitBodyProvider(ray)
+            if not body then
+                return { body = nil, posx = 0, posy = 0, posz = 0, normx = 0, normy = 1, normz = 0, t = 1 }
+            end
+            return {
+                body = body,
+                posx = ray.px + ray.dirx * 0.5,
+                posy = ray.py + ray.diry * 0.5,
+                posz = ray.pz + ray.dirz * 0.5,
+                normx = 0,
+                normy = 1,
+                normz = 0,
+                t = 0.5,
+            }
+        end,
+    }
+end
+
+local TEST_WEAPON = {
+    id = 999,
+    name = "Test Cannon",
+    range = Units.km(10),
+    cooldown = 1.0,
+    interShotGap = 0.1,
+    burstCount = 1,
+    burstGap = 0,
+    capacitorCost = 0,
+    combatRole = Enums.Weapon.CombatRole.Line,
+    effect = { kind = Enums.Weapon.Effect.Projectile, speed = Units.km(20) },
+}
+
+local function makeMount(mountId, pos, turretOverrides)
+    local turret = {
+        mountId = mountId,
+        weaponId = TEST_WEAPON.id,
+        cooldown = 0,
+        burstRemaining = 0,
+        burstGap = 0,
+        shotGlow = 0,
+        groupDisabled = false,
+        ready = false,
+        inRange = false,
+        hasLineOfSight = nil,
+    }
+    for k, v in pairs(turretOverrides or {}) do
+        turret[k] = v
+    end
+    return {
+        mountId = mountId,
+        body = makeBody(pos),
+        component = turret,
+    }
+end
+
+local function makeBatteryState(mounts, trackingByMount, opts)
+    opts = opts or {}
+    local turretsById = {}
+    local mountIds = {}
+    for _, m in ipairs(mounts) do
+        turretsById[m.mountId] = m
+        mountIds[#mountIds + 1] = m.mountId
+    end
+    local spawnedProjectiles = {}
+    local spawnedBeams = {}
+    return {
+        world = opts.world or makeWorld(function() return opts.targetBody end),
+        weaponTargetBody = opts.targetBody,
+        turrets = mounts,
+        turretsById = turretsById,
+        mountIds = mountIds,
+        trackingByMount = trackingByMount,
+        losObstacles = opts.losObstacles or {},
+        deltaTime = opts.dt or 0.016,
+        control = {
+            triggerHeld = opts.triggerHeld == true,
+            mode = opts.mode or Enums.Weapon.FireMode.Volley,
+            sequence = mountIds,
+            sequenceIndex = 1,
+            interShotGap = opts.interShotGap or 0,
+            shotSerial = 0,
+        },
+        spawnedProjectiles = spawnedProjectiles,
+        spawnedBeams = spawnedBeams,
+        spawnProjectile = function(self, mount, solution, weapon, serial)
+            self.spawnedProjectiles[#self.spawnedProjectiles + 1] = {
+                mountId = mount.mountId,
+                solution = solution,
+                weapon = weapon,
+                serial = serial,
+            }
+        end,
+        spawnBeam = function(self, mount, solution, weapon, serial)
+            self.spawnedBeams[#self.spawnedBeams + 1] = {
+                mountId = mount.mountId,
+                solution = solution,
+                weapon = weapon,
+                serial = serial,
+            }
+        end,
+    }
+end
+
+local function makeTracking(opts)
+    opts = opts or {}
+    return {
+        weapon = opts.weapon or TEST_WEAPON,
+        solution = opts.noSolution and nil or { position = opts.targetPoint },
+        aimPosition = opts.targetPoint,
+        targetPoint = opts.targetPoint,
+        sourcePosition = opts.sourcePosition,
+        targetBody = opts.targetBody,
+        aim = opts.noAim and nil or { ready = opts.aimReady ~= false },
+    }
+end
+
+-- Mirrors script/States/App/Meridian/HarvestingAndTools.lua:L1513-L1531
+local function classifyHudStatus(groupOn, firing, cooldown, targetEntity, aiOn, triggerHeld, turret)
+    if not groupOn then
+        return "disabled"
+    elseif firing then
+        return "firing"
+    elseif cooldown > 0.05 then
+        return "reloading"
+    elseif not targetEntity then
+        return "no target"
+    elseif not aiOn and not triggerHeld then
+        return "holding"
+    elseif turret.inRange == false then
+        return "out of range"
+    elseif turret.hasLineOfSight == false then
+        return "no sight"
+    elseif turret.ready == false then
+        return "aiming"
+    else
+        return "ready"
+    end
+end
+
+-- ---------------------------------------------------------------------------
+-- Regression tests
+-- ---------------------------------------------------------------------------
+local function runTests()
+    local passed = 0
+    local failed = 0
+    local function check(name, fn)
+        local ok, err = pcall(fn)
+        if ok then
+            passed = passed + 1
+            print("  PASS  " .. name)
+        else
+            failed = failed + 1
+            io.stderr:write("  FAIL  " .. name .. ": " .. tostring(err) .. "\n")
+        end
+    end
+
+    local origin = Position(0, 0, 0)
+    local inRangePos = Position(Units.km(5), 0, 0)
+    local outOfRangePos = Position(Units.km(25), 0, 0)
+
+    check("out-of-range mount skips raycast and sets hasLineOfSight = nil", function()
+        local targetBody = makeBody(outOfRangePos)
+        local mount = makeMount("m1", origin)
+        local state = makeBatteryState({ mount }, {
+            m1 = makeTracking({ sourcePosition = origin, targetPoint = outOfRangePos }),
+        }, { targetBody = targetBody, triggerHeld = true })
+
+        raycastCount = 0
+        WeaponSystem:update(state, 0.016)
+        assert(raycastCount == 0, "expected 0 raycasts, got " .. raycastCount)
+        assert(mount.component.inRange == false, "expected inRange == false")
+        assert(mount.component.hasLineOfSight == nil, "expected hasLineOfSight == nil")
+        assert(#state.spawnedProjectiles == 0, "expected 0 projectiles")
+    end)
+
+    check("cooling mount skips raycast and still ticks cooldown", function()
+        local targetBody = makeBody(inRangePos)
+        local mount = makeMount("m1", origin, { cooldown = 0.5 })
+        local state = makeBatteryState({ mount }, {
+            m1 = makeTracking({ sourcePosition = origin, targetPoint = inRangePos }),
+        }, { targetBody = targetBody, triggerHeld = true })
+
+        raycastCount = 0
+        WeaponSystem:update(state, 0.1)
+        assert(raycastCount == 0, "expected 0 raycasts, got " .. raycastCount)
+        assert(math.abs(mount.component.cooldown - 0.4) < 1e-6, "cooldown did not tick down")
+        assert(mount.component.hasLineOfSight == nil, "expected hasLineOfSight == nil")
+        assert(#state.spawnedProjectiles == 0, "expected 0 projectiles")
+    end)
+
+    check("unaimed mount skips raycast and HUD reports aiming (not no sight)", function()
+        local targetBody = makeBody(inRangePos)
+        local mount = makeMount("m1", origin)
+        local state = makeBatteryState({ mount }, {
+            m1 = makeTracking({ sourcePosition = origin, targetPoint = inRangePos, aimReady = false }),
+        }, { targetBody = targetBody, triggerHeld = true })
+
+        raycastCount = 0
+        WeaponSystem:update(state, 0.016)
+        assert(raycastCount == 0, "expected 0 raycasts, got " .. raycastCount)
+        assert(mount.component.ready == false, "expected ready == false")
+        assert(mount.component.hasLineOfSight == nil, "expected hasLineOfSight == nil")
+        local hud = classifyHudStatus(true, false, 0, targetBody, true, true, mount.component)
+        assert(hud == "aiming", "expected HUD 'aiming', got " .. tostring(hud))
+    end)
+
+    check("disabled mount skips raycast", function()
+        local targetBody = makeBody(inRangePos)
+        local mount = makeMount("m1", origin, { groupDisabled = true })
+        local state = makeBatteryState({ mount }, {
+            m1 = makeTracking({ sourcePosition = origin, targetPoint = inRangePos }),
+        }, { targetBody = targetBody, triggerHeld = true })
+
+        raycastCount = 0
+        WeaponSystem:update(state, 0.016)
+        assert(raycastCount == 0, "expected 0 raycasts, got " .. raycastCount)
+        assert(mount.component.hasLineOfSight == nil, "expected hasLineOfSight == nil")
+        assert(#state.spawnedProjectiles == 0, "expected 0 projectiles")
+    end)
+
+    check("idle mount (triggerReleased, no burst) skips raycast but still updates turret fields", function()
+        local targetBody = makeBody(inRangePos)
+        local mount = makeMount("m1", origin, { cooldown = 0.3, burstGap = 0.2, shotGlow = 0.8 })
+        local tracking = makeTracking({ sourcePosition = origin, targetPoint = inRangePos })
+        local state = makeBatteryState({ mount }, { m1 = tracking }, {
+            targetBody = targetBody,
+            triggerHeld = false,
+        })
+
+        raycastCount = 0
+        WeaponSystem:update(state, 0.1)
+        assert(raycastCount == 0, "expected 0 raycasts, got " .. raycastCount)
+        assert(mount.component.hasLineOfSight == nil, "expected hasLineOfSight == nil")
+        assert(math.abs(mount.component.cooldown - 0.2) < 1e-6, "cooldown should still tick")
+        assert(math.abs(mount.component.burstGap - 0.1) < 1e-6, "burstGap should still tick")
+        assert(math.abs(mount.component.shotGlow - 0.4) < 1e-6, "shotGlow should still decay")
+        assert(mount.component.fireSolution == tracking.solution, "fireSolution should still update")
+        assert(mount.component.aimPosition == tracking.aimPosition, "aimPosition should still update")
+        assert(mount.component.inRange == true, "inRange should still update")
+        assert(mount.component.ready == true, "ready should still update")
+    end)
+
+    check("missing targetBody keeps hasLineOfSight = false and performs 0 raycasts", function()
+        local mount = makeMount("m1", origin, { hasLineOfSight = true })
+        local state = makeBatteryState({ mount }, {}, { targetBody = nil, triggerHeld = true })
+
+        raycastCount = 0
+        WeaponSystem:update(state, 0.016)
+        assert(raycastCount == 0, "expected 0 raycasts, got " .. raycastCount)
+        assert(mount.component.hasLineOfSight == false, "expected hasLineOfSight == false when targetBody missing")
+    end)
+
+    check("firing mount with clear LOS raycasts once and spawns projectile", function()
+        local targetBody = makeBody(inRangePos)
+        local mount = makeMount("m1", origin)
+        local state = makeBatteryState({ mount }, {
+            m1 = makeTracking({ sourcePosition = origin, targetPoint = inRangePos }),
+        }, { targetBody = targetBody, triggerHeld = true })
+
+        raycastCount = 0
+        WeaponSystem:update(state, 0.016)
+        assert(raycastCount == 1, "expected 1 raycast, got " .. raycastCount)
+        assert(mount.component.hasLineOfSight == true, "expected hasLineOfSight == true")
+        assert(#state.spawnedProjectiles == 1, "expected 1 projectile spawned")
+    end)
+
+    check("firing mount occluded by obstacle raycasts, blocks shot, and HUD reports no sight", function()
+        local targetBody = makeBody(inRangePos)
+        local obstacleBody = makeBody(Position(Units.km(2), 0, 0))
+        local mount = makeMount("m1", origin)
+        local state = makeBatteryState({ mount }, {
+            m1 = makeTracking({ sourcePosition = origin, targetPoint = inRangePos }),
+        }, {
+            targetBody = targetBody,
+            triggerHeld = true,
+            world = makeWorld(function() return obstacleBody end),
+            losObstacles = { { body = obstacleBody, reason = "asteroid" } },
+        })
+
+        raycastCount = 0
+        WeaponSystem:update(state, 0.016)
+        assert(raycastCount == 1, "expected 1 raycast, got " .. raycastCount)
+        assert(mount.component.hasLineOfSight == false, "expected hasLineOfSight == false")
+        assert(#state.spawnedProjectiles == 0, "expected 0 projectiles when occluded")
+        local hud = classifyHudStatus(true, false, 0, targetBody, true, true, mount.component)
+        assert(hud == "no sight", "expected HUD 'no sight', got " .. tostring(hud))
+    end)
+
+    check("active burst after trigger release skips LOS during burstGap, validates LOS when burstGap <= 0", function()
+        local targetBody = makeBody(inRangePos)
+        local obstacleBody = makeBody(Position(Units.km(2), 0, 0))
+
+        -- Waiting on burstGap: 0 raycasts
+        local mWait = makeMount("m1", origin, { cooldown = 0.8, burstRemaining = 2, burstGap = 0.2 })
+        local sWait = makeBatteryState({ mWait }, {
+            m1 = makeTracking({ sourcePosition = origin, targetPoint = inRangePos }),
+        }, { targetBody = targetBody, triggerHeld = false })
+        raycastCount = 0
+        WeaponSystem:update(sWait, 0.05)
+        assert(raycastCount == 0, "expected 0 raycasts during burstGap, got " .. raycastCount)
+        assert(mWait.component.hasLineOfSight == nil, "expected hasLineOfSight == nil during burstGap")
+
+        -- Ready to finish burst with clear LOS: raycasts and fires
+        local mClear = makeMount("m1", origin, { cooldown = 0.8, burstRemaining = 2, burstGap = 0.01 })
+        local sClear = makeBatteryState({ mClear }, {
+            m1 = makeTracking({ sourcePosition = origin, targetPoint = inRangePos }),
+        }, { targetBody = targetBody, triggerHeld = false })
+        raycastCount = 0
+        WeaponSystem:update(sClear, 0.05)
+        assert(raycastCount == 1, "expected 1 raycast for ready burst shot, got " .. raycastCount)
+        assert(mClear.component.hasLineOfSight == true, "expected hasLineOfSight == true")
+        assert(#sClear.spawnedProjectiles == 1, "expected burst shot to fire after trigger release")
+
+        -- Ready to finish burst but occluded: raycasts and blocks
+        local mBlocked = makeMount("m1", origin, { cooldown = 0.8, burstRemaining = 2, burstGap = 0.01 })
+        local sBlocked = makeBatteryState({ mBlocked }, {
+            m1 = makeTracking({ sourcePosition = origin, targetPoint = inRangePos }),
+        }, {
+            targetBody = targetBody,
+            triggerHeld = false,
+            world = makeWorld(function() return obstacleBody end),
+            losObstacles = { { body = obstacleBody, reason = "asteroid" } },
+        })
+        raycastCount = 0
+        WeaponSystem:update(sBlocked, 0.05)
+        assert(raycastCount == 1, "expected 1 raycast for blocked burst shot, got " .. raycastCount)
+        assert(mBlocked.component.hasLineOfSight == false, "expected hasLineOfSight == false")
+        assert(#sBlocked.spawnedProjectiles == 0, "expected occluded burst shot to be blocked")
+    end)
+
+    check("HUD status ordering covers all 9 states accurately", function()
+        local target = makeBody(inRangePos)
+        assert(classifyHudStatus(false, false, 0, target, true, true, {}) == "disabled")
+        assert(classifyHudStatus(true, true, 0.5, target, true, true, {}) == "firing")
+        assert(classifyHudStatus(true, false, 0.2, target, true, true, {}) == "reloading")
+        assert(classifyHudStatus(true, false, 0, nil, true, true, {}) == "no target")
+        assert(classifyHudStatus(true, false, 0, target, false, false, {}) == "holding")
+        assert(classifyHudStatus(true, false, 0, target, true, true, { inRange = false, hasLineOfSight = nil }) == "out of range")
+        assert(classifyHudStatus(true, false, 0, target, true, true, { inRange = true, hasLineOfSight = false, ready = true }) == "no sight")
+        assert(classifyHudStatus(true, false, 0, target, true, true, { inRange = true, hasLineOfSight = nil, ready = false }) == "aiming")
+        assert(classifyHudStatus(true, false, 0, target, true, true, { inRange = true, hasLineOfSight = true, ready = true }) == "ready")
+    end)
+
+    print(string.format("\nSummary: %d passed, %d failed", passed, failed))
+    if failed > 0 then
+        os.exit(1)
+    end
+end
+
+-- ---------------------------------------------------------------------------
+-- Multi-ship fixed-tick benchmark (models Sim.Weapons.Update across batteries)
+-- ---------------------------------------------------------------------------
+local function runBenchmark()
+    local numShips = 24
+    local mountsPerShip = 8
+    local ticks = 2000
+    local dt = 1 / 60
+
+    local origin = Position(0, 0, 0)
+    local inRangePos = Position(Units.km(5), 0, 0)
+    local outOfRangePos = Position(Units.km(25), 0, 0)
+    local targetBody = makeBody(inRangePos)
+    local farTargetBody = makeBody(outOfRangePos)
+
+    local batteries = {}
+    for s = 1, numShips do
+        local mounts = {}
+        local trackingByMount = {}
+        -- Realistic mix of fleet states:
+        -- 1/3 idle (not triggered), 1/3 out of range, 1/3 actively engaging (cooldowns & aiming)
+        local shipCategory = s % 3
+        local triggerHeld = (shipCategory == 0)
+        local tBody = (shipCategory == 1) and farTargetBody or targetBody
+        local tPos = (shipCategory == 1) and outOfRangePos or inRangePos
+
+        for m = 1, mountsPerShip do
+            local mountId = string.format("s%d_m%d", s, m)
+            local disabled = (m == 8)
+            local aimReady = (m ~= 7)
+            local initialCd = (m - 1) * 0.15
+            mounts[m] = makeMount(mountId, origin, {
+                cooldown = initialCd,
+                groupDisabled = disabled,
+            })
+            trackingByMount[mountId] = makeTracking({
+                sourcePosition = origin,
+                targetPoint = tPos,
+                targetBody = tBody,
+                aimReady = aimReady,
+            })
+        end
+        batteries[s] = makeBatteryState(mounts, trackingByMount, {
+            targetBody = tBody,
+            triggerHeld = triggerHeld,
+            dt = dt,
+        })
+    end
+
+    -- Warmup JIT
+    for _ = 1, 100 do
+        for s = 1, numShips do
+            WeaponSystem:update(batteries[s], dt)
+        end
+    end
+
+    raycastCount = 0
+    local totalProjectiles = 0
+    for s = 1, numShips do
+        batteries[s].spawnedProjectiles = {}
+    end
+
+    local t0 = os.clock()
+    for _ = 1, ticks do
+        for s = 1, numShips do
+            WeaponSystem:update(batteries[s], dt)
+        end
+    end
+    local elapsed = os.clock() - t0
+
+    for s = 1, numShips do
+        totalProjectiles = totalProjectiles + #batteries[s].spawnedProjectiles
+    end
+
+    print(string.format(
+        "Benchmark (%d ships x %d mounts = %d mounts, %d ticks):",
+        numShips, mountsPerShip, numShips * mountsPerShip, ticks))
+    print(string.format("  Total RaycastHelper:castSegment calls : %d (%.2f / tick)", raycastCount, raycastCount / ticks))
+    print(string.format("  Total projectiles spawned             : %d", totalProjectiles))
+    print(string.format("  Total Sim.Weapons.Update duration     : %.4f s (%.3f ms / tick)", elapsed, (elapsed / ticks) * 1000))
+end
+
+local benchmarkMode = false
+for i = 1, #arg do
+    if arg[i] == "--benchmark" then
+        benchmarkMode = true
+    end
+end
+
+if benchmarkMode then
+    runBenchmark()
+else
+    runTests()
+end
