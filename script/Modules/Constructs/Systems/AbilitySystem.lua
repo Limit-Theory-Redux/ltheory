@@ -336,6 +336,7 @@ end
 ---@return boolean, string|nil
 HANDLERS.onboardRefine = function(_ship, fitting, game)
     local PlayerCargo = require("Modules.Economy.Managers.PlayerCargo")
+    local Items = require("Shared.Registries.Items")
     local Productions = require("Shared.Registries.Productions")
     local hold = PlayerCargo:get()
     if not hold then return false, "no cargo hold" end
@@ -354,7 +355,7 @@ HANDLERS.onboardRefine = function(_ship, fitting, game)
                 runs = math.min(runs, 10)
                 if hold:remove(inp.item.id, runs * inp.count) >= runs * inp.count then
                     for _, out in ipairs(recipe.outputs) do
-                        if out.item.name ~= "IndustrialWaste" then
+                        if not Items.isWaste(out.item) then
                             local qty = math.floor(runs * out.count * yieldMult)
                             if qty > 0 then
                                 hold:add(out.item.id, qty)

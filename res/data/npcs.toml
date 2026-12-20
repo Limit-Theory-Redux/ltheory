@@ -14,367 +14,387 @@
 # Contested. `homeLevel` is the fallback before there is a galaxy.
 
 [hostility]
-homeLevel    = 1
+homeLevel = 1
 
-[hostility.levels."0"]
-name        = "Peaceful"
-description = "Quiet space. The odd pirate scout, easily seen off."
-color       = [0.55, 0.95, 0.85]
-npcs        = { security = 3, trader = 6, pirate = 0, pirateScout = 2, pirateMerchant = 0, miner = 6, worker = 6 }
+[hostility.levels.0]
+name = "Sanctuary"
+description = "Quiet space. Long-range sensors show nothing but the odd pirate scout drifting at the edge of detection."
+color = [0.55, 0.95, 0.85]
 
-[hostility.levels."1"]
-name        = "Secure"
-description = "Realm patrols keep the peace. Pirates are rarely seen."
-color       = [0.35, 0.75, 1.0]
-npcs        = { security = 3, trader = 3, pirate = 0, pirateMerchant = 0, miner = 2, worker = 4 }
+[hostility.levels.0.npcs]
+security = 3
+trader = 6
+pirate = 0
+pirateScout = 2
+pirateMerchant = 0
+miner = 6
+worker = 6
 
-[hostility.levels."2"]
-name        = "Guarded"
-description = "Patrolled by the realm. Expect the odd pirate."
-color       = [0.45, 0.9, 0.5]
-npcs        = { security = 2, trader = 2, pirate = 1, pirateMerchant = 0, miner = 2, worker = 3 }
+[hostility.levels.1]
+name = "Secure"
+description = "Realm patrols maintain steady coverage of the main transit routes. Pirate contact is rare, but incidents along the outer reaches are on the rise."
+color = [0.35, 0.75, 1]
+npcs = { security = 3, trader = 3, pirate = 0, pirateMerchant = 0, miner = 2, worker = 4 }
 
-[hostility.levels."3"]
-name        = "Contested"
-description = "Pirate clans and realm patrols fight over this system."
-color       = [1.0, 0.75, 0.25]
-npcs        = { security = 1, trader = 1, blockadeRunner = 1, pirate = 3, pirateMerchant = 1, pirateMiner = 1, miner = 1, worker = 1 }
+[hostility.levels.2]
+name = "Patrolled"
+description = "Realm coverage is thin and limited to the primary corridors. Occasional raider activity is reported."
+color = [0.45, 0.9, 0.5]
+npcs = { security = 2, trader = 2, pirate = 1, pirateMerchant = 0, miner = 2, worker = 3 }
 
-[hostility.levels."4"]
-name        = "Lawless"
-description = "No patrols. Pirates attack on sight."
-color       = [1.0, 0.3, 0.25]
-npcs        = { security = 0, trader = 1, blockadeRunner = 2, pirate = 4, pirateMerchant = 2, pirateMiner = 2, miner = 0, worker = 0 }
+[hostility.levels.3]
+name = "Contested"
+description = "Pirate clans and Realm forces are in open conflict. Armed contacts are likely and control of the lanes shifts often."
+color = [1, 0.75, 0.25]
 
-# --------------------------------------------------------------------------
-# NPC Ship Roles
-# --------------------------------------------------------------------------
+[hostility.levels.3.npcs]
+security = 1
+trader = 1
+blockadeRunner = 1
+pirate = 3
+pirateMerchant = 1
+pirateMiner = 1
+miner = 1
+worker = 1
+
+[hostility.levels.4]
+name = "Lawless"
+description = "No patrol coverage and no effective authority. Pirate clans operate freely, and hostile contacts are common on every approach."
+color = [1, 0.3, 0.25]
+
+[hostility.levels.4.npcs]
+security = 0
+trader = 1
+blockadeRunner = 2
+pirate = 4
+pirateMerchant = 2
+pirateMiner = 2
+miner = 0
+worker = 0
+
+[hostility.levels.5]
+name = "Interdicted"
+description = "Pirate-held space. Gates are blockaded, convoys are hunted and the Realm has written the system off."
+color = [0.92, 0.14, 0.34]
+
+[hostility.levels.5.npcs]
+security = 0
+trader = 0
+blockadeRunner = 3
+pirate = 6
+pirateScout = 2
+pirateMerchant = 2
+pirateMiner = 2
+miner = 0
+worker = 0
 
 [npc]
 replenishInterval = 45
-wreckTime         = 3.0
-spawnSpread       = 1.5
-
-[npc.avoidance]
-bodyMargin    = 0.15
-stationMargin = 0.4
-minClearance  = 0.3
-
-# The travel drive, as the NPCs fly it (Modules/NPC/Managers/NpcWarp.lua): a
-# leg longer than `minDistance` (game units) is warped. It charges like the
-# player's (Config.game.travelDrive.chargeRequired, longer deep in a well,
-# stopped by an armed hostile close by in one), then runs up to the zone's
-# cap (travelDrive.maxSpeedByZone) times the ship's own top speed, and
-# brakes to come out of warp `dropOut` units short of where it is going.
-[npc.warp]
-minDistance = 40
-rampRate    = 2.25
-brakeRate   = 1.5
-dropOut     = 0.6
+wreckTime = 3
+spawnSpread = 1.5
+avoidance = { bodyMargin = 0.15, stationMargin = 0.4, minClearance = 0.3 }
+warp = { minDistance = 40, rampRate = 2.25, brakeRate = 1.5, dropOut = 0.6 }
 
 [npc.roles.security]
-faction     = "security"
-label       = "Security"
-gunship     = true
-scale       = 0.03
-sizeClass   = "medium"
-maxHealth   = 700
-maxShield   = 150
+faction = "security"
+label = "Security"
+gunship = true
+scale = 0.03
+sizeClass = "medium"
+maxHealth = 700
+maxShield = 150
 shieldRegen = 10
-maxSpeed    = 0.6
-accel       = 0.2
-turnRate    = 1.0
-detectRange = 7.0
-sensor      = 1.25
+maxSpeed = 0.6
+accel = 0.2
+turnRate = 1
+detectRange = 7
+sensor = 1.25
 
 [npc.roles.miner]
-faction     = "trader"
-label       = "Miner"
-job         = "mine"
-gunship     = false
-hull        = 3
-scale       = 0.03
-sizeClass   = "medium"
-maxHealth   = 600
-maxShield   = 120
+faction = "trader"
+label = "Miner"
+job = "mine"
+gunship = false
+hull = 3
+scale = 0.03
+sizeClass = "medium"
+maxHealth = 600
+maxShield = 120
 shieldRegen = 5
-maxSpeed    = 0.20
-accel       = 0.06
-turnRate    = 0.5
-fleeFrom    = ["pirate"]
-fleeRange   = 3.0
-cargo       = 60
-escorts     = { min = 0, max = 1, role = "mercenary" }
+maxSpeed = 0.2
+accel = 0.06
+turnRate = 0.5
+fleeFrom = ["pirate"]
+fleeRange = 3
+cargo = 60
+escorts = { min = 0, max = 1, role = "mercenary" }
 
 [npc.roles.worker]
-faction     = "trader"
-label       = "Worker"
-job         = "work"
-gunship     = false
-hull        = 3
-scale       = 0.022
-sizeClass   = "small"
-maxHealth   = 350
-maxShield   = 70
+faction = "trader"
+label = "Worker"
+job = "work"
+gunship = false
+hull = 3
+scale = 0.022
+sizeClass = "small"
+maxHealth = 350
+maxShield = 70
 shieldRegen = 4
-maxSpeed    = 0.28
-accel       = 0.10
-turnRate    = 0.75
-fleeFrom    = ["pirate"]
-fleeRange   = 3.0
-escorts     = { min = 0, max = 1, role = "mercenary" }
+maxSpeed = 0.28
+accel = 0.1
+turnRate = 0.75
+fleeFrom = ["pirate"]
+fleeRange = 3
+escorts = { min = 0, max = 1, role = "mercenary" }
 
 [npc.roles.trader]
-faction     = "trader"
-label       = "Trader"
-gunship     = false
-hull        = 3
-scale       = 0.035
-sizeClass   = "medium"
-maxHealth   = 950
-maxShield   = 220
+faction = "trader"
+label = "Trader"
+gunship = false
+hull = 3
+scale = 0.035
+sizeClass = "medium"
+maxHealth = 950
+maxShield = 220
 shieldRegen = 8
-maxSpeed    = 0.22
-accel       = 0.06
-turnRate    = 0.45
-fleeFrom    = ["pirate"]
-fleeRange   = 3.0
-stops       = "stations"
-escorts     = { min = 0, max = 2, role = "mercenary" }
+maxSpeed = 0.22
+accel = 0.06
+turnRate = 0.45
+fleeFrom = ["pirate"]
+fleeRange = 3
+stops = "stations"
+escorts = { min = 0, max = 2, role = "mercenary" }
 
 [npc.roles.mercenary]
-faction     = "trader"
-label       = "Mercenary"
-gunship     = true
-scale       = 0.022
-sizeClass   = "medium"
-maxHealth   = 450
-maxShield   = 100
+faction = "trader"
+label = "Mercenary"
+gunship = true
+scale = 0.022
+sizeClass = "medium"
+maxHealth = 450
+maxShield = 100
 shieldRegen = 8
-maxSpeed    = 0.45
-accel       = 0.20
-turnRate    = 1.2
-detectRange = 5.0
-leash       = 4.0
+maxSpeed = 0.45
+accel = 0.2
+turnRate = 1.2
+detectRange = 5
+leash = 4
 
 [npc.roles.pirate]
-faction     = "pirate"
-label       = "Pirate"
-gunship     = true
-scale       = 0.025
-sizeClass   = "medium"
-maxHealth   = 280
-maxShield   = 50
+faction = "pirate"
+label = "Pirate"
+gunship = true
+scale = 0.025
+sizeClass = "medium"
+maxHealth = 280
+maxShield = 50
 shieldRegen = 3
-maxSpeed    = 0.44
-accel       = 0.20
-turnRate    = 1.1
-detectRange = 6.0
+maxSpeed = 0.44
+accel = 0.2
+turnRate = 1.1
+detectRange = 6
 
 [npc.roles.drone]
-faction     = "player"
-label       = "Drone"
-gunship     = true
-scale       = 0.022
-sizeClass   = "small"
-maxHealth   = 650
-maxShield   = 220
+faction = "player"
+label = "Drone"
+gunship = true
+scale = 0.022
+sizeClass = "small"
+maxHealth = 650
+maxShield = 220
 shieldRegen = 12
-maxSpeed    = 0.75
-accel       = 0.3
-turnRate    = 1.4
-detectRange = 6.0
-sensor      = 1.2
+maxSpeed = 0.75
+accel = 0.3
+turnRate = 1.4
+detectRange = 6
+sensor = 1.2
 
 [npc.roles.hiredMercenary]
-faction     = "player"
-label       = "Mercenary"
-gunship     = true
-scale       = 0.025
-sizeClass   = "medium"
-maxHealth   = 500
-maxShield   = 120
+faction = "player"
+label = "Mercenary"
+gunship = true
+scale = 0.025
+sizeClass = "medium"
+maxHealth = 500
+maxShield = 120
 shieldRegen = 8
-maxSpeed    = 0.6
-accel       = 0.25
-turnRate    = 1.2
+maxSpeed = 0.6
+accel = 0.25
+turnRate = 1.2
 detectRange = 5.5
 
 [npc.roles.pirateScout]
-faction     = "pirate"
-label       = "Pirate scout"
-gunship     = true
-scale       = 0.02
-sizeClass   = "small"
-maxHealth   = 150
-maxShield   = 25
+faction = "pirate"
+label = "Pirate scout"
+gunship = true
+scale = 0.02
+sizeClass = "small"
+maxHealth = 150
+maxShield = 25
 shieldRegen = 2
-maxSpeed    = 0.48
-accel       = 0.2
-turnRate    = 1.0
+maxSpeed = 0.48
+accel = 0.2
+turnRate = 1
 detectRange = 3.5
 
 [npc.roles.pirateMerchant]
-faction     = "pirate"
-label       = "Pirate merchant"
-gunship     = false
-hull        = 3
-scale       = 0.03
-sizeClass   = "medium"
-maxHealth   = 600
-maxShield   = 120
+faction = "pirate"
+label = "Pirate merchant"
+gunship = false
+hull = 3
+scale = 0.03
+sizeClass = "medium"
+maxHealth = 600
+maxShield = 120
 shieldRegen = 5
-maxSpeed    = 0.26
-accel       = 0.08
-turnRate    = 0.55
-fleeFrom    = ["security", "player"]
-fleeRange   = 3.5
-stops       = "hideouts"
-escorts     = { min = 0, max = 1, role = "pirate" }
+maxSpeed = 0.26
+accel = 0.08
+turnRate = 0.55
+fleeFrom = ["security", "player"]
+fleeRange = 3.5
+stops = "hideouts"
+escorts = { min = 0, max = 1, role = "pirate" }
 
 [npc.roles.blockadeRunner]
-faction     = "trader"
-label       = "Blockade runner"
-gunship     = false
-hull        = 3
-scale       = 0.032
-sizeClass   = "medium"
-maxHealth   = 1100
-maxShield   = 360
+faction = "trader"
+label = "Blockade runner"
+gunship = false
+hull = 3
+scale = 0.032
+sizeClass = "medium"
+maxHealth = 1100
+maxShield = 360
 shieldRegen = 14
-maxSpeed    = 0.42
-accel       = 0.16
-turnRate    = 0.85
-fleeFrom    = ["pirate"]
-fleeRange   = 4.0
-stops       = "blockade"
-escorts     = { min = 1, max = 2, role = "mercenary" }
+maxSpeed = 0.42
+accel = 0.16
+turnRate = 0.85
+fleeFrom = ["pirate"]
+fleeRange = 4
+stops = "blockade"
+escorts = { min = 1, max = 2, role = "mercenary" }
 
 [npc.roles.pirateMiner]
-faction     = "pirate"
-label       = "Pirate miner"
-job         = "mine"
-gunship     = false
-hull        = 3
-scale       = 0.029
-sizeClass   = "medium"
-maxHealth   = 650
-maxShield   = 140
+faction = "pirate"
+label = "Pirate miner"
+job = "mine"
+gunship = false
+hull = 3
+scale = 0.029
+sizeClass = "medium"
+maxHealth = 650
+maxShield = 140
 shieldRegen = 6
-maxSpeed    = 0.25
-accel       = 0.08
-turnRate    = 0.55
-fleeFrom    = ["security", "player"]
-fleeRange   = 3.5
-cargo       = 16
-escorts     = { min = 0, max = 1, role = "pirate" }
+maxSpeed = 0.25
+accel = 0.08
+turnRate = 0.55
+fleeFrom = ["security", "player"]
+fleeRange = 3.5
+cargo = 16
+escorts = { min = 0, max = 1, role = "pirate" }
 
 [npc.roles.hiredMiner]
-faction     = "player"
-label       = "Hired Miner"
-job         = "mine"
-gunship     = false
-hull        = 3
-scale       = 0.028
-sizeClass   = "medium"
-maxHealth   = 600
-maxShield   = 150
+faction = "player"
+label = "Hired Miner"
+job = "mine"
+gunship = false
+hull = 3
+scale = 0.028
+sizeClass = "medium"
+maxHealth = 600
+maxShield = 150
 shieldRegen = 6
-maxSpeed    = 0.28
-accel       = 0.09
-turnRate    = 0.60
-fleeFrom    = ["pirate"]
-fleeRange   = 3.5
-cargo       = 16
+maxSpeed = 0.28
+accel = 0.09
+turnRate = 0.6
+fleeFrom = ["pirate"]
+fleeRange = 3.5
+cargo = 16
 
 [npc.roles.hiredTrader]
-faction     = "player"
-label       = "Hired Trader"
-gunship     = false
-hull        = 3
-scale       = 0.033
-sizeClass   = "medium"
-maxHealth   = 950
-maxShield   = 240
+faction = "player"
+label = "Hired Trader"
+gunship = false
+hull = 3
+scale = 0.033
+sizeClass = "medium"
+maxHealth = 950
+maxShield = 240
 shieldRegen = 9
-maxSpeed    = 0.28
-accel       = 0.08
-turnRate    = 0.55
-fleeFrom    = ["pirate"]
-fleeRange   = 3.5
-cargo       = 32
+maxSpeed = 0.28
+accel = 0.08
+turnRate = 0.55
+fleeFrom = ["pirate"]
+fleeRange = 3.5
+cargo = 32
 
 [npc.roles.hiredWorker]
-faction     = "player"
-label       = "Station Crew"
-job         = "work"
-gunship     = false
-hull        = 3
-scale       = 0.022
-sizeClass   = "small"
-maxHealth   = 400
-maxShield   = 90
+faction = "player"
+label = "Station Crew"
+job = "work"
+gunship = false
+hull = 3
+scale = 0.022
+sizeClass = "small"
+maxHealth = 400
+maxShield = 90
 shieldRegen = 5
-maxSpeed    = 0.30
-accel       = 0.11
-turnRate    = 0.80
-fleeFrom    = ["pirate"]
-fleeRange   = 3.5
+maxSpeed = 0.3
+accel = 0.11
+turnRate = 0.8
+fleeFrom = ["pirate"]
+fleeRange = 3.5
 
 [npc.roles.hiredHarvester]
-faction     = "player"
-label       = "Hired Harvester"
-gunship     = false
-hull        = 3
-scale       = 0.030
-sizeClass   = "medium"
-maxHealth   = 680
-maxShield   = 200
+faction = "player"
+label = "Hired Harvester"
+gunship = false
+hull = 3
+scale = 0.03
+sizeClass = "medium"
+maxHealth = 680
+maxShield = 200
 shieldRegen = 8
-maxSpeed    = 0.32
-accel       = 0.11
-turnRate    = 0.70
-fleeFrom    = ["pirate"]
-fleeRange   = 3.5
-cargo       = 14
+maxSpeed = 0.32
+accel = 0.11
+turnRate = 0.7
+fleeFrom = ["pirate"]
+fleeRange = 3.5
+cargo = 14
 
-# A Bakunawa anchored off a moon (Config.game.moons.ops; the player's Lunar
-# Extraction Crews): it holds its post, lance on the surface, and flies only
-# to get away. `archetype` picks its hull's model (ShipModels).
 [npc.roles.hiredLunar]
-faction     = "player"
-label       = "Lunar Extraction Crew"
-job         = "lunar"
-gunship     = false
-hull        = 15
-archetype   = "bakunawa"
-scale       = 0.036
-sizeClass   = "large"
-maxHealth   = 2600
-maxShield   = 900
+faction = "player"
+label = "Lunar Extraction Crew"
+job = "lunar"
+gunship = false
+hull = 15
+archetype = "bakunawa"
+scale = 0.036
+sizeClass = "large"
+maxHealth = 2600
+maxShield = 900
 shieldRegen = 14
-maxSpeed    = 0.12
-accel       = 0.03
-turnRate    = 0.25
-fleeFrom    = ["pirate"]
-fleeRange   = 3.5
-cargo       = 40
+maxSpeed = 0.12
+accel = 0.03
+turnRate = 0.25
+fleeFrom = ["pirate"]
+fleeRange = 3.5
+cargo = 40
 
 [npc.roles.lunarOperation]
-faction     = "security"
-label       = "Lunar Extraction"
-job         = "lunar"
-gunship     = false
-hull        = 15
-archetype   = "bakunawa"
-scale       = 0.036
-sizeClass   = "large"
-maxHealth   = 3200
-maxShield   = 1200
+faction = "security"
+label = "Lunar Extraction"
+job = "lunar"
+gunship = false
+hull = 15
+archetype = "bakunawa"
+scale = 0.036
+sizeClass = "large"
+maxHealth = 3200
+maxShield = 1200
 shieldRegen = 16
-maxSpeed    = 0.12
-accel       = 0.03
-turnRate    = 0.25
-fleeFrom    = ["pirate"]
-fleeRange   = 3.5
-cargo       = 40
+maxSpeed = 0.12
+accel = 0.03
+turnRate = 0.25
+fleeFrom = ["pirate"]
+fleeRange = 3.5
+cargo = 40

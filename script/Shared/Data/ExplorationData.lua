@@ -23,15 +23,15 @@ local ExplorationData = {}
 ---@field moduleChance number
 ---@field bpcChance number
 
---- What salvage sites leave: item names (items.toml)
----@class SalvageMaterials
----@field scrap string
----@field electronics string
----@field data string
----@field wafer string
----@field relic string
----@field black_box string|nil
----@field core_fragment string|nil
+--- One entry in a salvage hulk or cache drop table.
+---@class SalvageDropEntry
+---@field item string item name (items.toml)
+---@field chance number 0..1 base roll probability
+---@field min integer minimum units dropped
+---@field max integer maximum units dropped
+---@field minTier integer minimum site tier required (default 1)
+---@field scaleByTier boolean multiply rolled count by tier multiplier
+---@field tierChance number extra chance added per site tier
 
 ---@class SalvageConfig
 ---@field sitesPerSystem integer[] { min, max }
@@ -47,7 +47,8 @@ local ExplorationData = {}
 ---@field battleChance number chance a strike in the border war leaves wreckage
 ---@field battlesPerSystem integer wreckage sites a system keeps at most
 ---@field battleLifetime number game seconds unvisited wreckage drifts before it is gone
----@field materials SalvageMaterials
+---@field hulkDrops SalvageDropEntry[]
+---@field cacheDrops SalvageDropEntry[]
 ---@field archetypes table<string, SalvageArchetype>
 ---@field archetypeOrder string[] the archetypes' keys, sorted
 ---@field modulePool string[] item names
@@ -148,8 +149,28 @@ function ExplorationData.salvage()
     local file = "salvage.toml"
     local raw = Toml.load(file)
     local s = raw.settings or {}
-    local m = raw.materials or {}
     local p = raw.pools or {}
+
+    ---@param section string
+    ---@param list table[]|nil
+    ---@return SalvageDropEntry[]
+    local function parseDrops(section, list)
+        local out = {}
+        for i, d in ipairs(list or {}) do
+            local where = string.format("[%s].drops[%d]", section, i)
+            local itemName = needItem(file, where, d.item)
+            out[#out + 1] = {
+                item        = itemName,
+                chance      = tonumber(d.chance) or 1.0,
+                min         = math.floor(tonumber(d.min) or 1),
+                max         = math.floor(tonumber(d.max) or tonumber(d.min) or 1),
+                minTier     = math.floor(tonumber(d.min_tier) or 1),
+                scaleByTier = d.scale_by_tier == true,
+                tierChance  = tonumber(d.tier_chance) or 0,
+            }
+        end
+        return out
+    end
 
     local archetypes = {} ---@type table<string, SalvageArchetype>
     local archetypeOrder = {} ---@type string[]
@@ -187,15 +208,8 @@ function ExplorationData.salvage()
         battleChance    = s.battle_chance or 0.6,
         battlesPerSystem = s.battles_per_system or 2,
         battleLifetime  = s.battle_lifetime or 10800,
-        materials = {
-            scrap         = needItem(file, "[materials].scrap", m.scrap or "Hull Scrap"),
-            electronics   = needItem(file, "[materials].electronics", m.electronics or "Salvaged Electronics"),
-            data          = needItem(file, "[materials].data", m.data or "Volatile Circuit"),
-            wafer         = needItem(file, "[materials].wafer", m.wafer or "Encrypted Field Array"),
-            relic         = needItem(file, "[materials].relic", m.relic or "Xeno Relics"),
-            black_box     = m.black_box and checkItem(file, "[materials].black_box", m.black_box) or nil,
-            core_fragment = m.core_fragment and checkItem(file, "[materials].core_fragment", m.core_fragment) or nil,
-        },
+        hulkDrops       = parseDrops("hulk_drops", raw.hulk_drops and raw.hulk_drops.drops),
+        cacheDrops      = parseDrops("cache_drops", raw.cache_drops and raw.cache_drops.drops),
         archetypes      = archetypes,
         archetypeOrder  = archetypeOrder,
         modulePool      = checkItemList(file, "[pools].modules", p.modules),

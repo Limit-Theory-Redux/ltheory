@@ -356,7 +356,7 @@ local function reprocessTable()
     for _, recipe in ipairs(Productions:ofClass(ProductionDefinition.Class.Refinery)) do
         local oreEntry = nil
         for _, inp in ipairs(recipe.inputs) do
-            if inp.item.displayName ~= "Energy Cell" then
+            if inp.item.group ~= "Consumable" then
                 oreEntry = inp
                 break
             end

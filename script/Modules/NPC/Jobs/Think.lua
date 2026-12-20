@@ -215,7 +215,7 @@ local function blockadeRunJob(npc, ctx, docks)
         for _, row in ipairs(StationTradeSystem:listing(st)) do
             local def = row.item
             local g = def.group
-            if g == "Equipment" or g == "Refined Materials" or g == "Consumables" then
+            if g == "Module" or g == "Weapon" or g == "Refined Materials" or g == "Consumable" then
                 local id = def.id
                 local eq = def.startEquilibriumPrice or Config.game.trade.defaultPrice
                 local wanted = Attrition and Attrition:wanted(st, id) or 0

@@ -5,65 +5,62 @@
 # passive rank perks (Rank 1 = Novice up to Rank 5 = Legend).
 
 [[ranks]]
-rank  = 1
+rank = 1
 title = "Novice"
-xp    = 0
+xp = 0
 
 [[ranks]]
-rank  = 2
-title = "Specialist"
-xp    = 100
+rank = 2
+title = "Enthusiast"
+xp = 100
 
 [[ranks]]
-rank  = 3
+rank = 3
 title = "Veteran"
-xp    = 350
+xp = 350
 
 [[ranks]]
-rank  = 4
+rank = 4
 title = "Master"
-xp    = 900
+xp = 900
 
 [[ranks]]
-rank  = 5
-title = "Legend"
-xp    = 2000
+rank = 5
+title = "Paragon"
+xp = 2000
 
 [[tracks]]
-id          = "prospector"
-name        = "Prospector"
-color       = [0.88, 0.70, 0.35]
-perk_stat   = "harvestRate"
-perk_step   = 0.08
-perk_label  = "+%d%% mining, gas scoop & flux collector speed"
+id = "prospector"
+name = "Prospector"
+color = [0.88, 0.7, 0.35]
+perk_stat = "harvestRate"
+perk_step = 0.08
+perk_label = "+%d%% mining, gas scoop and flux collector speed"
 description = "Earned by mining asteroids, scooping gas clouds, and collecting cosmic flux."
 
 [[tracks]]
-id          = "salvager"
-name        = "Salvager"
-color       = [0.25, 0.92, 0.85]
-perk_stat   = "salvageBonus"
-perk_step   = 0.10
-perk_label  = "+%d%% salvage yield & rare module recovery"
+id = "salvager"
+name = "Salvager"
+color = [0.25, 0.92, 0.85]
+perk_stat = "salvageBonus"
+perk_step = 0.1
+perk_label = "+%d%% salvage yield and rare module recovery"
 description = "Earned by stripping wrecks, cracking cargo caches, and clearing salvage sites."
 
 [[tracks]]
-id          = "industrialist"
-name        = "Industrialist"
-color       = [0.45, 0.82, 1.00]
-perk_stat   = "feeDiscount"
-perk_step   = 0.05
-perk_label  = "-%d%% station manufacturing & market fees"
+id = "industrialist"
+name = "Industrialist"
+color = [0.45, 0.82, 1]
+perk_stat = "feeDiscount"
+perk_step = 0.05
+perk_label = "-%d%% station manufacturing and market fees"
 description = "Earned by running manufacturing lines, reprocessing ore, and trading goods."
 
-# Bounty hunting is not a profession here: it has its own ladder, Renown
-# (Config.game.renown), the mirror of the pirates' Infamy.
-
 [[tracks]]
-id          = "explorer"
-name        = "Explorer"
-color       = [0.75, 0.55, 1.00]
-perk_stat   = "scanBonus"
-perk_step   = 0.10
-perk_label  = "+%d%% passive sensor & anomaly detection range"
+id = "explorer"
+name = "Explorer"
+color = [0.75, 0.55, 1]
+perk_stat = "scanBonus"
+perk_step = 0.1
+perk_label = "+%d%% passive sensor and anomaly detection range"
 description = "Earned by discovering sites, traversing unstable anomalies, and decoding data."

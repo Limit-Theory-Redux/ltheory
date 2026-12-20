@@ -26,6 +26,7 @@ distance     = 4.5
 "2" = [1, 3]
 "3" = [2, 5]
 "4" = [3, 7]
+"5" = [5, 7]
 
 [[bounties.tiers]]
 name = "Petty"

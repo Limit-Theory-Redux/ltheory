@@ -12,102 +12,102 @@
 # exotic resources (like Proton Condensate and Neutron Flux) to more dangerous space.
 
 [settings]
-detect_range   = 37400000   # ~2.5 AU base sensor signature range
-identify_range = 250000     # ~2.5M km auto-discovery range
-stream_range   = 260000     # spawn visual cloud/anomaly within this distance
-scan_interval  = 0.35
-respawn_after  = [2400, 5400]  # game seconds before a spent zone re-forms elsewhere in its system
+detect_range = 37400000
+identify_range = 250000
+stream_range = 260000
+scan_interval = 0.35
+respawn_after = [2400, 5400]
 
 [gas]
-per_system       = [2, 4]
-radius           = [7.5, 13.5]  # expansive volumetric harvestable cloud radius (75-135 km)
-capacity         = [60, 140]    # gas units before cloud depletes
-move_speed_bonus = 0.45         # up to +45% scoop speed when flying/orbiting inside
+per_system = [2, 4]
+radius = [7.5, 13.5]
+capacity = [60, 140]
+move_speed_bonus = 0.45
 
 [[gas.types]]
-name          = "Hydrogen Nebula"
-item          = "Hydrogen"
-secondary     = "Helium"
-color         = [0.96, 0.34, 0.44]   # H-alpha crimson-rose
-accent        = [1.00, 0.74, 0.56]   # warm coral-gold ridges
-weight        = 0.40
+name = "Hydrogen Nebula"
+item = "Hydrogen"
+secondary = "Helium"
+color = [0.96, 0.34, 0.44]
+accent = [1, 0.74, 0.56]
+weight = 0.4
 min_hostility = 0
 
 [[gas.types]]
-name          = "Nitrogen Drift"
-item          = "Nitrogen"
-secondary     = "Oxygen"
-color         = [0.28, 0.50, 1.00]   # deep sapphire-indigo
-accent        = [0.68, 0.88, 1.00]   # electric sky filaments
-weight        = 0.24
+name = "Nitrogen Drift"
+item = "Nitrogen"
+secondary = "Oxygen"
+color = [0.28, 0.5, 1]
+accent = [0.68, 0.88, 1]
+weight = 0.24
 min_hostility = 0
 
 [[gas.types]]
-name          = "Volatiles Cloud"
-item          = "Oxygen"
-secondary     = "Proton Condensate"
-color         = [1.00, 0.64, 0.18]   # warm amber-sulfur ochre
-accent        = [1.00, 0.92, 0.54]   # golden sunlit crest
-weight        = 0.18
+name = "Oxygen Globule"
+item = "Oxygen"
+secondary = "Proton Condensate"
+color = [1, 0.64, 0.18]
+accent = [1, 0.92, 0.54]
+weight = 0.18
 min_hostility = 1
 
 [[gas.types]]
-name          = "Proton Condensate Pocket"
-item          = "Proton Condensate"
-secondary     = "Helium"
-color         = [0.16, 0.90, 0.54]   # emerald-viridian plasma
-accent        = [0.68, 1.00, 0.82]   # luminous mint filaments
-weight        = 0.26
+name = "Proton Condensate Cloud"
+item = "Proton Condensate"
+secondary = "Helium"
+color = [0.16, 0.9, 0.54]
+accent = [0.68, 1, 0.82]
+weight = 0.26
 min_hostility = 3
 
 [[gas.types]]
-name          = "Xenon Cloud"
-item          = "Xenon Gas"
-secondary     = "Proton Condensate"
-color         = [0.14, 0.86, 0.98]   # electric arc-cyan
-accent        = [0.76, 0.98, 1.00]   # glacial turquoise sheen
-weight        = 0.22
+name = "Xenon Cloud"
+item = "Xenon Gas"
+secondary = "Proton Condensate"
+color = [0.14, 0.86, 0.98]
+accent = [0.76, 0.98, 1]
+weight = 0.22
 min_hostility = 3
 
 [[gas.types]]
-name          = "Fullerene Nebula"
-item          = "Fullerene Vapor"
-secondary     = "Xenon Gas"
-color         = [0.84, 0.28, 0.98]   # royal violet-magenta
-accent        = [1.00, 0.70, 0.96]   # amethyst ionized glow
-weight        = 0.24
+name = "Fullerene Nebula"
+item = "Fullerene Vapor"
+secondary = "Xenon Gas"
+color = [0.84, 0.28, 0.98]
+accent = [1, 0.7, 0.96]
+weight = 0.24
 min_hostility = 4
 
 [radiation]
-per_system     = [1, 2]
-radius         = [2.4, 3.8]     # outer harvest & hazard zone (24-38 km)
-core_radius    = 0.55           # intense inner sweet-spot radius
-capacity       = [35, 80]       # total flux charges before anomaly quiets
-max_yield_mult = 2.6            # yield & speed multiplier near core
-safe_heat      = 0.45           # the outer band (heat below this) is harmless: only the core burns
-shield_drain   = 14.0           # shield HP/s drained at the heart of the core
-hull_burn      = 5.0            # hull HP/s drained if shields collapse
+per_system = [1, 2]
+radius = [2.4, 3.8]
+core_radius = 0.55
+capacity = [35, 80]
+max_yield_mult = 2.6
+safe_heat = 0.45
+shield_drain = 14
+hull_burn = 5
 
 [[radiation.types]]
-name          = "Solar Flare Vent"
-item          = "Radioactive Isotopes"
-secondary     = "Energy Cell"
-color         = [1.00, 0.52, 0.85]
-weight        = 0.45
+name = "Solar Flare Vent"
+item = "Radioactive Isotopes"
+secondary = "Energy Cell"
+color = [1, 0.52, 0.85]
+weight = 0.45
 min_hostility = 1
 
 [[radiation.types]]
-name          = "Pulsar Micro-Jet"
-item          = "Neutron Flux"
-secondary     = "Radioactive Isotopes"
-color         = [0.72, 0.42, 1.00]
-weight        = 0.40
+name = "Pulsar Micro-Jet"
+item = "Neutron Flux"
+secondary = "Radioactive Isotopes"
+color = [0.72, 0.42, 1]
+weight = 0.4
 min_hostility = 3
 
 [[radiation.types]]
-name          = "Magnetar Conduit"
-item          = "Higgs Condensate"
-secondary     = "Neutron Flux"
-color         = [0.55, 0.85, 1.00]
-weight        = 0.30
+name = "Magnetar Conduit"
+item = "Higgs Condensate"
+secondary = "Neutron Flux"
+color = [0.55, 0.85, 1]
+weight = 0.3
 min_hostility = 4

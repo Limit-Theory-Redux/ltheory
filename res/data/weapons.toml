@@ -63,8 +63,8 @@ guided      = false
 anti_swarm  = true
 
 [classes.capital_beam]
-label       = "SPINAL"
-description = "Capital-class spinal lance. Devastating shield & standoff output against large/capital hulls, sluggish traverse against nimble orbiters."
+label       = "BEAM"
+description = "Capital-class beam lance. Devastating shield & standoff output against large/capital hulls, sluggish traverse against nimble orbiters."
 optimal_m   = 95000
 falloff_m   = 38000
 tracking    = 0.30

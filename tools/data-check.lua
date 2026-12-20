@@ -226,7 +226,7 @@ for _, f in ipairs(Fittings:getAll()) do moduleIds[#moduleIds + 1] = f.id end
 for _, role in ipairs(LootData.roles()) do
     for _, drop in ipairs(LootData.drops(role)) do
         local def = Items:getDefinition(drop.id)
-        if def.group == "Waste" and not used[drop.id] and def.name ~= "IndustrialWaste" then
+        if def.group == "Waste" and not used[drop.id] and def.id ~= 47 then
             warnings[#warnings + 1] = string.format("loot for %s drops %s, which no recipe recycles",
                 role, def.displayName)
         end

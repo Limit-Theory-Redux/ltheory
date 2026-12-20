@@ -36,7 +36,7 @@ local function rgb(c)
     return Color(c[1], c[2], c[3], 1)
 end
 
-local LEVEL_NAMES = { [0] = "Peaceful", "Secure", "Guarded", "Contested", "Lawless" }
+local LEVEL_NAMES = { [0] = "Peaceful", "Secure", "Guarded", "Contested", "Lawless", "Interdicted" }
 local ARCHETYPES = { tradeHub = "Trade hub", refinery = "Refinery", shipyard = "Shipyard", outpost = "Outpost" }
 
 ---@param systemId integer|nil

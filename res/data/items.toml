@@ -52,6 +52,7 @@ group = "Data"
 mass = 0.1
 volume = 0.1
 price = 50
+description = "Unstable volatile memory pulled from salvaged processing arrays. Coveted by manufacturers for its versaitility."
 
 [[item]]
 id = 3
@@ -60,6 +61,7 @@ group = "Data"
 mass = 0.1
 volume = 0.1
 price = 75
+description = "Military-grade cipher lattice sealed in a tamper-evident casing. Decoded at specialised facilities to reveal advanced schematics and fleet doctrine."
 
 [[item]]
 id = 4
@@ -68,6 +70,7 @@ group = "Data"
 mass = 0.5
 volume = 0.5
 price = 470
+description = "Entangled qubit matrix suspended in a cryogenic vacuum cell. The core technology allowing jump-drive navigation and frontier research."
 
 # --------------------------------------------------------------------------
 # Raw Materials
@@ -80,6 +83,7 @@ group = "Ore"
 mass = 4
 volume = 2.2
 price = 20
+description = "Pale silicate-rich asteroid ore found across inner rocky belts. Refined into silicon and glassiron for optics, sensors, and cockpit canopies."
 
 [[item]]
 id = 6
@@ -88,6 +92,7 @@ group = "Ore"
 mass = 6
 volume = 3.3
 price = 30
+description = "Dense iron-carbonate rock streaked with rust-colored veins. The mainstay ore of frontier smelters, yielding bulk iron for hulls and steel."
 
 [[item]]
 id = 7
@@ -96,6 +101,7 @@ group = "Ore"
 mass = 7
 volume = 3.9
 price = 35
+description = "Brassy sulfide ore shot through with copper and trace precious metals. Smelted into wiring, coils, and conductive alloys."
 
 [[item]]
 id = 8
@@ -104,14 +110,16 @@ group = "Ore"
 mass = 4
 volume = 2.2
 price = 25
+description = "Reddish-clay mineral abundant in outer rocky clusters. Refined into lightweight aluminium for airframes, drones, and thrusters."
 
 [[item]]
 id = 9
-name = "Beronite"
+name = "Phenokite"
 group = "Ore"
 mass = 4
 volume = 2.2
 price = 40
+description = "Pale greenish mineral prized for its high beryllium and lithium content. Essential for lightweight structural alloys and high-density cells."
 
 [[item]]
 id = 10
@@ -120,6 +128,7 @@ group = "Ore"
 mass = 7
 volume = 3.9
 price = 100
+description = "Heavy, violet-veined ore faintly warm to the touch. Refined for thorium and rare metals that feed reactors and capital plating."
 [[item]]
 id = 52
 name = "Chondrite"
@@ -127,6 +136,7 @@ group = "Ore"
 mass = 6
 volume = 3.3
 price = 28
+description = "Dark carbonaceous stone laced with organic polymers and graphite. Crushed in refineries to supply industrial carbon and hydrocarbons."
 [[item]]
 id = 71
 name = "Iridite"
@@ -134,6 +144,7 @@ group = "Ore"
 mass = 8
 volume = 4.4
 price = 260
+description = "Rare silver-blue metallic ore found only in rich deep-space belts. Yields iridium and platinum needed for drones and high-tier hardware."
 
 # --------------------------------------------------------------------------
 # Refined Materials
@@ -146,6 +157,7 @@ group = "Refined Materials"
 mass = 5
 volume = 2
 price = 50
+description = "Smelted industrial iron ingots, heavy and cheap. Forms the foundation of steel production and basic station construction."
 
 [[item]]
 id = 12
@@ -154,6 +166,7 @@ group = "Refined Materials"
 mass = 5
 volume = 2.0
 price = 75
+description = "Ductile, high-conductivity metal drawn into busbars and windings. Used in nearly every shipboard power grid and weapon coil."
 
 [[item]]
 id = 13
@@ -162,6 +175,7 @@ group = "Refined Materials"
 mass = 3
 volume = 1.2
 price = 55
+description = "Light, corrosion-resistant metal refined from bauxite. Favored for agile small-craft frames, cargo pods, and drone chassis."
 
 [[item]]
 id = 14
@@ -170,6 +184,7 @@ group = "Refined Materials"
 mass = 5
 volume = 2
 price = 150
+description = "High-reflectivity precious metal with superior electrical conductivity. Used in precision sensor mirrors and high-frequency circuitry."
 
 [[item]]
 id = 15
@@ -178,6 +193,7 @@ group = "Refined Materials"
 mass = 6
 volume = 2.4
 price = 200
+description = "Chemically inert conductor plated onto avionics contacts and radiation shielding. Holds steady trade value across every polity."
 
 [[item]]
 id = 16
@@ -186,6 +202,7 @@ group = "Refined Materials"
 mass = 8
 volume = 3.2
 price = 250
+description = "Dense catalytic metal resistant to extreme plasma erosion. Essential for reactor nozzles, high-output emitters, and precision drives."
 
 [[item]]
 id = 17
@@ -194,6 +211,7 @@ group = "Refined Materials"
 mass = 7
 volume = 2.8
 price = 160
+description = "Carbon-hardened iron alloy rolled into standard hull plating. Reliable, weldable, and stocked by every shipyard in the sector."
 
 [[item]]
 id = 18
@@ -202,6 +220,7 @@ group = "Refined Materials"
 mass = 5
 volume = 2
 price = 165
+description = "Fine-grained ceramic-metal composite sintered for micro-electronics. Used in guidance chips, sensor suites, and compact actuators."
 
 [[item]]
 id = 19
@@ -210,6 +229,7 @@ group = "Refined Materials"
 mass = 11
 volume = 4.4
 price = 280
+description = "Transparent metallic-silicate laminate stronger than structural steel. Cast into armored viewports, laser optics, and sensor domes."
 
 [[item]]
 id = 20
@@ -218,6 +238,7 @@ group = "Refined Materials"
 mass = 3
 volume = 1.2
 price = 70
+description = "Layered hydrocarbon resin reinforced with woven carbon fibers. Lightweight, radar-absorbent, and widely used in hulls and interiors."
 
 [[item]]
 id = 21
@@ -226,6 +247,7 @@ group = "Refined Materials"
 mass = 9
 volume = 3.6
 price = 300
+description = "Dense actinide metal refined from moralite ore. Fuels long-burn fission-fusion reactors and breeds high-grade isotopes."
 
 # Refinery and factory feedstock: the production chains in
 # doc/items.md need these between the ores and the built goods.
@@ -236,6 +258,7 @@ group = "Refined Materials"
 mass = 2
 volume = 0.8
 price = 55
+description = "Zone-refined semiconductor boules sliced for shipboard processors. Every targeting computer, scanner, and drone brain depends on it."
 
 [[item]]
 id = 54
@@ -244,6 +267,7 @@ group = "Refined Materials"
 mass = 2
 volume = 0.8
 price = 60
+description = "Purified industrial graphite and structural fiber stock. Alloyed with iron into steel or woven into advanced composite plating."
 
 [[item]]
 id = 55
@@ -252,6 +276,7 @@ group = "Refined Materials"
 mass = 2
 volume = 0.8
 price = 65
+description = "Stiff, featherweight metal transparent to X-rays and sensor emissions. Used in gyroscopes, mirror mounts, and agile hull struts."
 
 [[item]]
 id = 56
@@ -260,6 +285,7 @@ group = "Refined Materials"
 mass = 1
 volume = 0.4
 price = 70
+description = "Ultra-light alkali metal sealed under inert gas. Packed into high-discharge capacitor cells and compact shipboard batteries."
 
 [[item]]
 id = 57
@@ -268,6 +294,7 @@ group = "Refined Materials"
 mass = 2
 volume = 0.8
 price = 50
+description = "Hard metalloid prized for neutron absorption and high-tensile filaments. Reinforces reactor shielding and composite armor."
 
 # Legacy called this Petroleum; it is biomass cracked into fuel and
 # plastics feedstock, so it is named for what it is.
@@ -278,6 +305,7 @@ group = "Refined Materials"
 mass = 6
 volume = 2.4
 price = 55
+description = "Refined organic feedstocks distilled from chondrite ore. Synthesized into polymers, lubricants, and station life-support chemicals."
 
 [[item]]
 id = 72
@@ -286,6 +314,7 @@ group = "Refined Materials"
 mass = 6
 volume = 2.4
 price = 1350
+description = "Extremely hard, dense platinum-group metal with an exceptional melting point. Coats plasma injectors, thruster bells, and drone cores."
 
 # --------------------------------------------------------------------------
 # Gases
@@ -298,6 +327,7 @@ group = "Gases"
 mass = 1
 volume = 2
 price = 25
+description = "The universe's most abundant reaction mass, stored in cryo-pressurized tanks. Feeds fusion plants, thrusters, and slip-cell production."
 
 [[item]]
 id = 23
@@ -306,6 +336,7 @@ group = "Gases"
 mass = 1
 volume = 2
 price = 10
+description = "Inert noble gas used for cryogenic cooling and deep-space pressurization. Essential for superconducting coils and shield emitters."
 
 [[item]]
 id = 24
@@ -314,6 +345,7 @@ group = "Gases"
 mass = 1
 volume = 2
 price = 12
+description = "Stable industrial gas used for station atmospheres, purging lines, and chemical synthesis. Cheap in bulk and always in demand."
 
 [[item]]
 id = 25
@@ -322,6 +354,7 @@ group = "Gases"
 mass = 1
 volume = 2
 price = 30
+description = "Breathable life-support gas and oxidizer cracked from water or skimmed from worlds. Keeps station habitats running and thrusters firing."
 
 # --------------------------------------------------------------------------
 # Consumables
@@ -330,26 +363,20 @@ price = 30
 [[item]]
 id = 26
 name = "Biomass"
-group = "Consumables"
+group = "Consumable"
 mass = 4
-volume = 4
+volume = 4.0
 price = 60
-
-[[item]]
-id = 27
-name = "Ice"
-group = "Consumables"
-mass = 5
-volume = 5
-price = 20
+description = "A complex mix of organic material produced by once living organisms."
 
 [[item]]
 id = 28
 name = "Water"
-group = "Consumables"
+group = "Consumable"
 mass = 4
-volume = 4
+volume = 4.0
 price = 25
+description = "Purified water harvested from icy belts and frozen moons. Sustains station populations and splits cleanly into hydrogen and oxygen."
 
 # --------------------------------------------------------------------------
 # Equipment
@@ -418,6 +445,7 @@ group = "Weapon"
 mass = 180
 volume = 225.0
 price = 3000
+description = "Multi-barrel thermal pulse battery built for sustained broadside fire. Trades pinpoint accuracy for relentless heat-dissipating volume."
 
 [[item]]
 id = 37
@@ -442,6 +470,7 @@ group = "Weapon"
 mass = 150
 volume = 187.5
 price = 2500
+description = "Clustered micro-missile pod capable of saturating point defenses. Fires tight salvos of agile seekers against fast-moving targets."
 [[item]]
 id = 59
 name = "Ward Surge"
@@ -531,6 +560,7 @@ group = "Module"
 mass = 9
 volume = 11.2
 price = 17000
+description = "Compact autonomous co-pilot matrix designed to assist solo captains. Coordinates sub-systems, threat tracking, and auxiliary drones."
 
 # Hunting sensors (modules.toml): how far off a ship's signature shows, and
 # how closely it is placed
@@ -618,6 +648,7 @@ group = "Ship Hull"
 mass = 1550000
 volume = 2015000.0
 price = 1075000
+description = "Colossal self-contained shipyard barge packed with automated assembly gantries. Deployed in open space to anchor a new starbase."
 [[item]]
 id = 69
 name = "Refinery Outpost Kit"
@@ -625,6 +656,7 @@ group = "Constructs"
 mass = 2000
 volume = 2600
 price = 455000
+description = "Prefabricated orbital refinery core folded for freighter transport. Unpacks on site into a player-owned ore processing outpost."
 
 [[item]]
 id = 70
@@ -633,6 +665,7 @@ group = "Constructs"
 mass = 2000
 volume = 2600
 price = 665000
+description = "Modular zero-G fabrication kit complete with printers and docking collars. Deploys into a player-owned manufacturing outpost."
 
 # An unmanned gunship, crated. Launched from an outpost's hangar to guard it
 # or patrol the player's stations (Forces tab).
@@ -643,6 +676,7 @@ group = "Constructs"
 mass = 900
 volume = 1170
 price = 69000
+description = "Compact autonomous combat craft built around an iridium frame. Launches from hangars to screen friendly ships and harass hostiles."
 
 # --------------------------------------------------------------------------
 # Waste
@@ -655,6 +689,7 @@ group = "Waste"
 mass = 1
 volume = 1.1
 price = 5
+description = "Mixed slag, spent coolants, and machining offcuts left over from production. Worth little on the market, but recyclers can reclaim energy from it."
 
 [[item]]
 id = 48
@@ -663,6 +698,7 @@ group = "Waste"
 mass = 10
 volume = 11.5
 price = 30
+description = "Irradiated reactor sludge sealed in heavy yellow hazard drums. Dangerous to store, though specialized refineries can extract trace thorium."
 
 [[item]]
 id = 49
@@ -671,6 +707,7 @@ group = "Waste"
 mass = 9
 volume = 10.3
 price = 15
+description = "Caustic metallic dross skimmed from high-temperature smelters. Sold off cheap or reprocessed for residual metals."
 [[item]]
 id = 75
 name = "Hull Scrap"
@@ -678,6 +715,7 @@ group = "Waste"
 mass = 5
 volume = 5.8
 price = 13
+description = "Twisted armor plates and sheared framing recovered from battle wrecks. Welded directly into field repairs or melted back into steel."
 
 [[item]]
 id = 76
@@ -686,6 +724,7 @@ group = "Waste"
 mass = 2
 volume = 2.3
 price = 60
+description = "Scorched circuit boards, sensor relays, and intact conduits pulled from debris. Reclaimed at refineries for copper, silicon, and gold."
 
 # --------------------------------------------------------------------------
 # Energy cells (a consumable) and isotopes (a component)
@@ -698,6 +737,7 @@ group = "Consumable"
 mass = 1
 volume = 1.0
 price = 20
+description = "Standardized high-density power cell used across industry and ships. The universal energy currency that keeps every refinery and factory running."
 
 [[item]]
 id = 51
@@ -706,6 +746,7 @@ group = "Consumable"
 mass = 9
 volume = 9.0
 price = 630
+description = "Lead-lined canister of enriched radioisotopes refined from thorium. Powers capital jump cores, heavy ordnance, and deep-space beacons."
 
 # --------------------------------------------------------------------------
 # Bounty prizes: the Mk II of a weapon or module (res/data/modules.toml,
@@ -836,6 +877,7 @@ name = "Sealed Cargo"
 group = "Freight"
 mass = 5
 volume = 5.8
+description = "Tamper-sealed courier container locked to its recipient's manifest key. Contents are undisclosed; value lies in punctual, intact delivery."
 
 # --------------------------------------------------------------------------
 # Contraband (Config.game.smuggling): no lawful market trades it, a
@@ -850,6 +892,7 @@ group = "Contraband"
 mass = 1
 volume = 1.1
 price = 420
+description = "Illicit neural accelerators banned in lawful space for severe crash risk. Sought after by pirate crews and black-market fences."
 
 [[item]]
 id = 96
@@ -858,6 +901,7 @@ group = "Contraband"
 mass = 2
 volume = 2.2
 price = 880
+description = "Unregistered military ordnance stripped of factory transponders. Moves quietly through lawless systems at steep markup."
 
 [[item]]
 id = 97
@@ -866,6 +910,7 @@ group = "Contraband"
 mass = 1
 volume = 1.1
 price = 1600
+description = "Unexplained non-human artifacts recovered from deep-space anomalies. Strictly contraband in core systems, yet coveted by collectors and researchers."
 
 # --------------------------------------------------------------------------
 # Salvage & Exploration Tools
@@ -898,6 +943,7 @@ group = "Raw Materials"
 mass = 2
 volume = 1.1
 price = 185
+description = "Pressurized magnetic flask of ionized proton plasma skimmed from stellar anomalies. Used to charge high-energy beam and capacitor assemblies."
 
 [[item]]
 id = 101
@@ -906,6 +952,7 @@ group = "Raw Materials"
 mass = 3
 volume = 1.7
 price = 650
+description = "Shielded containment cylinder holding free-neutron radiation flux. Essential for isotope breeding and experimental capital reactors."
 
 [[item]]
 id = 102
@@ -950,6 +997,7 @@ group = "Ore"
 mass = 7
 volume = 3.9
 price = 165
+description = "Deep indigo metallic ore mined from high-pressure asteroid cores. Refined for heat-resistant alloys used in heavy weapons and drives."
 
 [[item]]
 id = 107
@@ -958,6 +1006,7 @@ group = "Ore"
 mass = 10
 volume = 5.5
 price = 420
+description = "Ultra-dense collapsed mineral recovered from gravitational anomalies. Requires specialized containment and feeds top-tier exotic engineering."
 
 [[item]]
 id = 108
@@ -966,6 +1015,7 @@ group = "Raw Materials"
 mass = 2
 volume = 1.1
 price = 230
+description = "Heavy noble gas skimmed from dense nebulae and gas-giant upper layers. Ideal reaction mass for high-efficiency ion thrusters and plasma arcs."
 
 [[item]]
 id = 109
@@ -974,6 +1024,7 @@ group = "Raw Materials"
 mass = 3
 volume = 1.7
 price = 440
+description = "Gaseous carbon-cage mist harvested from volatile dust clouds. Condensed in fabs into fullerene nanoweave and ultra-light armor."
 
 [[item]]
 id = 110
@@ -982,6 +1033,7 @@ group = "Raw Materials"
 mass = 3
 volume = 1.7
 price = 980
+description = "Macroscopic quantum fluid kept near absolute zero in a gimballed stasis jar. Required for inertial dampeners and jump-field stabilization."
 
 [[item]]
 id = 111
@@ -990,6 +1042,7 @@ group = "Data"
 mass = 2
 volume = 2
 price = 850
+description = "Black-box telemetry log recovered from a derelict hull. Contains star-lane headings and sensor signatures valuable to cartographers and labs."
 
 [[item]]
 id = 112
@@ -998,6 +1051,7 @@ group = "Data"
 mass = 4
 volume = 4
 price = 2100
+description = "Crystallized reactor shard still humming with residual field harmonics. Studied by engineers to push power-core and shield limits."
 
 [[item]]
 id = 113
@@ -1243,6 +1297,7 @@ group = "Components"
 mass = 2
 volume = 2
 price = 190
+description = "High-voltage charge bank engineered for rapid energy cycling. Supplies burst power to weapons, shield boosters, and warp drives."
 
 [[item]]
 id = 142
@@ -1251,6 +1306,7 @@ group = "Components"
 mass = 2
 volume = 2
 price = 140
+description = "Supercooled slush propellant stored in insulated transfer flasks. Maximizes thrust impulse for high-performance engines and missiles."
 
 [[item]]
 id = 143
@@ -1259,6 +1315,7 @@ group = "Components"
 mass = 3
 volume = 3
 price = 360
+description = "Zero-resistance magnetic winding cooled by closed-loop helium lines. Channels high current in railguns, beams, and shield generators."
 
 [[item]]
 id = 144
@@ -1267,6 +1324,7 @@ group = "Components"
 mass = 2
 volume = 2
 price = 290
+description = "Precision-aligned mirror and lens assembly cut from glassiron and silicon. Focuses directed-energy beams and long-range optical sensors."
 
 [[item]]
 id = 145
@@ -1275,6 +1333,7 @@ group = "Components"
 mass = 3
 volume = 3
 price = 420
+description = "Iridium-lined magnetic nozzle that meters superheated plasma into firing chambers. Built to survive thousands of thermal cycles."
 
 [[item]]
 id = 146
@@ -1283,6 +1342,7 @@ group = "Components"
 mass = 1
 volume = 1
 price = 340
+description = "Hardened micro-processor pre-loaded with intercept and tracking algorithms. Guides missiles, turrets, and autonomous drones onto target."
 
 [[item]]
 id = 147
@@ -1291,6 +1351,7 @@ group = "Components"
 mass = 8
 volume = 8
 price = 380
+description = "Ribbed composite-steel structural partition rated for vacuum decompression. Reinforces ship frames against kinetic impacts."
 
 [[item]]
 id = 148
@@ -1299,6 +1360,7 @@ group = "Components"
 mass = 3
 volume = 3
 price = 920
+description = "Gimballed containment regulator that dampens exotic-matter fluctuations. Prevents runaway harmonics in advanced drives and keystones."
 
 # --------------------------------------------------------------------------
 # Expanded Ship Modules (Gathering, Mk II Utility, Trade-Off, Combat/ECM)
@@ -1535,6 +1597,7 @@ group = "Refined Materials"
 mass = 8
 volume = 3.2
 price = 620
+description = "Aerospace-grade alloy fusing carbon-fiber matrices with forged titanium. Delivers capital-class rigidity at a fraction of steel's mass."
 
 [[item]]
 id = 181
@@ -1543,6 +1606,7 @@ group = "Refined Materials"
 mass = 4
 volume = 1.6
 price = 480
+description = "Microscopically interlocked fullerene sheets woven under vacuum. Absorbs kinetic shock and thermal bloom on top-tier hulls."
 
 [[item]]
 id = 182
@@ -1551,6 +1615,7 @@ group = "Refined Materials"
 mass = 9
 volume = 3.6
 price = 3150
+description = "Crystalline quantum-coherent metamaterial grown in zero-G foundries. Channels immense energy loads in keystone and capital cores."
 
 # --------------------------------------------------------------------------
 # Stage 3 Purpose-Built Ship & Outpost Sub-Assemblies
@@ -1563,6 +1628,7 @@ group = "Components"
 mass = 17
 volume = 17
 price = 1850
+description = "Prefabricated load-bearing spine welded from forged steel and alloys. Forms the primary skeleton of medium and large hulls."
 
 [[item]]
 id = 184
@@ -1571,6 +1637,7 @@ group = "Components"
 mass = 12
 volume = 12
 price = 1480
+description = "Complete reaction-thruster pod with vectored nozzles and fuel manifolds. Bolted directly onto drydock hulls during final assembly."
 
 [[item]]
 id = 185
@@ -1579,6 +1646,7 @@ group = "Components"
 mass = 15
 volume = 15
 price = 2050
+description = "Compact magnetic-confinement fusion chamber ready for hull integration. Delivers continuous megawatt output to shipboard grids."
 
 [[item]]
 id = 186
@@ -1587,6 +1655,7 @@ group = "Components"
 mass = 8
 volume = 8
 price = 1720
+description = "Integrated bridge instrumentation, flight computers, and hull sensor bus. Ties navigation, targeting, and comms into one console."
 
 [[item]]
 id = 187
@@ -1595,6 +1664,7 @@ group = "Components"
 mass = 23
 volume = 23
 price = 2650
+description = "Heavy carbon-titanium ventral spine built for capital-scale stresses. Anchors thick armor belts and high-recoil weapon mounts."
 
 [[item]]
 id = 188
@@ -1603,6 +1673,7 @@ group = "Components"
 mass = 11
 volume = 11
 price = 2280
+description = "Phased array of field projectors tuned to shape an overlapping shield bubble. Distributes incoming fire across the entire hull envelope."
 
 [[item]]
 id = 189
@@ -1611,6 +1682,7 @@ group = "Components"
 mass = 18
 volume = 18
 price = 1480
+description = "Pressurized, mag-locked freight compartment with automated loading rails. Installs into hulls to expand bulk cargo capacity."
 
 [[item]]
 id = 190
@@ -1619,6 +1691,7 @@ group = "Components"
 mass = 35
 volume = 35
 price = 9800
+description = "Massive space-folding propulsion assembly built around a quantum lattice. Required to move capital hulls across interstellar distances."
 
 # --------------------------------------------------------------------------
 # Variable-Build Ship Modules (Gunnery, Mobility, Tanking, Industry/Stealth)
@@ -1990,6 +2063,7 @@ group = "Ore"
 mass = 1
 volume = 0.6
 price = 180
+description = "Cryogenic isotope pockets trapped in lunar regolith and cold belts. Harvested to fuel fusion reactors and capital jump cores."
 
 [[item]]
 id = 236
@@ -1998,6 +2072,7 @@ group = "Ore"
 mass = 3
 volume = 1.7
 price = 220
+description = "Frost-veined mineral formed in shadowed outer-system belts. Yields ultra-cold compounds for cryo-propellants and superconductor cooling."
 
 [[item]]
 id = 237
@@ -2006,6 +2081,7 @@ group = "Ore"
 mass = 6
 volume = 3.3
 price = 220
+description = "Dark, high-strength metallic ore prized by drydocks. Smelted into titanium alloys for armored keels and capital-grade bulkheads."
 
 [[item]]
 id = 238
@@ -2014,6 +2090,7 @@ group = "Ore"
 mass = 6
 volume = 3.3
 price = 700
+description = "Strongly magnetic rare-earth ore found in fractured metallic belts. Refined for high-output thruster coils, railguns, and shield emitters."
 
 [[item]]
 id = 239
@@ -2057,6 +2134,7 @@ group = "Ore"
 mass = 2
 volume = 1.1
 price = 330
+description = "Industrial-grade crystalline carbon sheared from high-pressure rock. Ground into precision lenses, laser apertures, and cutting heads."
 
 [[item]]
 id = 244
@@ -2065,6 +2143,7 @@ group = "Ore"
 mass = 3
 volume = 1.7
 price = 460
+description = "Piezoelectric crystal that hums softly under active sensor sweeps. Tuned for long-range optics, beam focusers, and targeting arrays."
 
 [[item]]
 id = 245
@@ -2073,6 +2152,7 @@ group = "Ore"
 mass = 1
 volume = 0.6
 price = 270
+description = "Bioluminescent mineral-organic cluster harvested from cavern veins. Processed into exotic stabilizers and high-efficiency optical media."
 
 [[item]]
 id = 246
@@ -2089,6 +2169,7 @@ group = "Constructs"
 mass = 1200
 volume = 1560
 price = 285000
+description = "Clandestine station-anchoring rig built to latch onto deep-belt rock. Establishes a hidden frontier hideout beyond lawful patrols."
 
 [[item]]
 id = 248
@@ -2253,34 +2334,34 @@ price = 205000
 [[item]]
 id = 268
 name = "Aether Survey Probe"
-group = "Consumables"
+group = "Consumable"
 mass = 1.5
-volume = 2
+volume = 2.0
 price = 420
 description = "Expendable long-baseline telemetry beacon. Automatically launched during a Sensor Pulse to sharply tighten signal locks and halve recharge time."
 
 [[item]]
 id = 269
 name = "Deuterium Slip-Cell"
-group = "Consumables"
+group = "Consumable"
 mass = 2
-volume = 3
+volume = 3.0
 price = 180
 description = "Pressurized deuterium fuel cell for in-system warp drives. Consumed on warp engagement for +15% cruise speed and faster spool; ships without cells fall back to slower emergency warp."
 
 [[item]]
 id = 270
 name = "Helium-3 Singularity Core"
-group = "Consumables"
+group = "Consumable"
 mass = 4
-volume = 5
+volume = 5.0
 price = 950
 description = "Stabilized helium-3 and isotope containment core consumed by capital Starfold Jump Drives to fold space between star systems."
 
 [[item]]
 id = 271
 name = "Aegis Flux Cartridge"
-group = "Consumables"
+group = "Consumable"
 mass = 1.5
 volume = 1.8
 price = 340

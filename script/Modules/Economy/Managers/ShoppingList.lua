@@ -1,3 +1,4 @@
+local Items = require("Shared.Registries.Items")
 local Productions = require("Shared.Registries.Productions")
 local PlayerCargo = require("Modules.Economy.Managers.PlayerCargo")
 local PlayerFactories = require("Modules.Economy.Managers.PlayerFactories")
@@ -127,7 +128,7 @@ local function producerFor(itemId)
         producerByItem = {}
         for _, r in ipairs(Productions:getAll()) do
             local out = r.outputs and r.outputs[1]
-            if out and out.item and out.item.name ~= "IndustrialWaste" and not producerByItem[out.item.id] then
+            if out and out.item and not Items.isWaste(out.item) and not producerByItem[out.item.id] then
                 producerByItem[out.item.id] = r
             end
         end

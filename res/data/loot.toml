@@ -22,9 +22,10 @@
 
 # (Thinned with economy-sim --hunter: a pirate's wreck sold for two to three
 # times its bounty)
+
 [role.pirate]
 drops = [
-    { item = "Hull Scrap", chance = 0.9, min = 8, max = 20 },
+    { item = "Hull Scrap", chance = 0.9, min = 4, max = 10 },
     { item = "Salvaged Electronics", chance = 0.6, min = 2, max = 6 },
     { item = "Energy Cell", chance = 0.5, min = 2, max = 8 },
     { item = "Ember Repeater", chance = 0.06 },
@@ -46,7 +47,6 @@ drops = [
     { item = "Volatile Circuit", chance = 0.14, min = 1, max = 2 },
 ]
 
-# Pirate merchants: their cargo of parts is their manifest
 [role.pirateMerchant]
 drops = [
     { item = "Hull Scrap", chance = 0.9, min = 8, max = 18 },
@@ -56,7 +56,7 @@ drops = [
 
 [role.security]
 drops = [
-    { item = "Hull Scrap", chance = 0.9, min = 10, max = 24 },
+    { item = "Hull Scrap", chance = 0.9, min = 6, max = 24 },
     { item = "Salvaged Electronics", chance = 0.7, min = 3, max = 7 },
     { item = "Energy Cell", chance = 0.5, min = 20, max = 50 },
     { item = "Starbolt Turret", chance = 0.1 },
@@ -71,7 +71,7 @@ drops = [
     { item = "Salvaged Electronics", chance = 0.5, min = 2, max = 4 },
     { item = "Ember Repeater", chance = 0.1 },
     { item = "Drakescale Plating", chance = 0.05 },
-    { item = "Volatile Circuit", chance = 0.20, min = 1, max = 2 },
+    { item = "Volatile Circuit", chance = 0.2, min = 1, max = 2 },
     { item = "Encrypted Field Array", chance = 0.16, min = 1, max = 2 },
 ]
 

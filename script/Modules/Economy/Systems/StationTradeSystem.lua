@@ -97,17 +97,17 @@ local function tradedItems(station)
             local name = def.displayName or ""
             -- Prizes and faction gear are won or awarded, not traded
             local isMk2 = name:find("Mk II", 1, true) ~= nil or def.prize == true
-            if g == "Refined Materials" or name == "Energy Cell" then
+            if g == "Refined Materials" or def.id == 50 then
                 traded[def.id] = true
             elseif isHub then
-                if g == "Consumables" or g == "Data" or g == "Gases" then
+                if g == "Consumable" or g == "Data" or g == "Gases" then
                     traded[def.id] = true
-                elseif g == "Equipment" and not isMk2 then
+                elseif (g == "Module" or g == "Weapon") and not isMk2 then
                     traded[def.id] = true
-                elseif g == "Constructs" and price <= 150000 then
+                elseif (g == "Ship Hull" or g == "Constructs") and price <= 150000 then
                     traded[def.id] = true
                 end
-            elseif g == "Equipment" and not isMk2 and price <= 8000 then
+            elseif (g == "Module" or g == "Weapon") and not isMk2 and price <= 8000 then
                 -- Non-hub stations still trade basic fittings & tools
                 traded[def.id] = true
             end
@@ -207,16 +207,16 @@ function StationTradeSystem.frontierPriceFactor(hostility, isHideout, def)
     local h = hostility ~= nil and hostility or 1
     local g = def.group
     local mult = 1.0
-    if g == "Equipment" or g == "Constructs" or g == "Consumables"
+    if g == "Module" or g == "Weapon" or g == "Ship Hull" or g == "Constructs" or g == "Consumable"
         or g == "Refined Materials" or g == "Data" then
         mult = mult * ((hCfg.finishedMult and hCfg.finishedMult[h]) or 1.0)
-    elseif g == "Raw Materials" or g == "Gases" then
+    elseif g == "Ore" or g == "Raw Materials" or g == "Gases" then
         mult = mult * ((hCfg.rawMult and hCfg.rawMult[h]) or 1.0)
     end
     if isHideout then
-        if g == "Equipment" or g == "Constructs" or g == "Consumables" then
+        if g == "Module" or g == "Weapon" or g == "Ship Hull" or g == "Constructs" or g == "Consumable" then
             mult = mult * (hCfg.hideoutBuyMult or 1.20)
-        elseif g == "Raw Materials" or g == "Gases" then
+        elseif g == "Ore" or g == "Raw Materials" or g == "Gases" then
             mult = mult * (hCfg.hideoutRawMult or 0.85)
         end
     end
@@ -240,14 +240,14 @@ end
 ---@type table<string, table<string, number>>
 local REGIONAL_BY_ITEM = {
     FrostReach = {
-        ["Water Ice"] = 0.78, ["Hydrogen"] = 0.80, ["Helium"] = 0.82,
+        ["Water"] = 0.78, ["Hydrogen"] = 0.80, ["Helium"] = 0.82,
         ["Deuterium Slip-Cell"] = 0.82, ["Helium-3 Singularity Core"] = 0.84,
         ["Steel"] = 1.24, ["Titanium"] = 1.26, ["Hull Scrap"] = 1.22,
     },
     DyingStar = {
         ["Radioactive Isotopes"] = 0.80, ["Helium-3 Singularity Core"] = 0.82,
         ["Quantum Chips"] = 0.85, ["Aegis Flux Cartridge"] = 0.84,
-        ["Water Ice"] = 1.32, ["Hydrogen"] = 1.28, ["Deuterium Slip-Cell"] = 1.26,
+        ["Water"] = 1.32, ["Hydrogen"] = 1.28, ["Deuterium Slip-Cell"] = 1.26,
     },
     ShatteredBelt = {
         ["Iron Ore"] = 0.78, ["Titanium Ore"] = 0.80, ["Steel"] = 0.82,
@@ -268,11 +268,11 @@ local REGIONAL_BY_ITEM = {
 
 ---@type table<string, table<string, number>>
 local REGIONAL_BY_GROUP = {
-    FrostReach    = { ["Gases"] = 0.86, ["Raw Materials"] = 1.16, ["Refined Materials"] = 1.12 },
-    DyingStar     = { ["Data"] = 0.90, ["Gases"] = 1.18, ["Consumables"] = 1.12 },
-    ShatteredBelt = { ["Raw Materials"] = 0.85, ["Refined Materials"] = 0.90, ["Consumables"] = 1.16 },
-    GiantsHarbour = { ["Gases"] = 0.84, ["Raw Materials"] = 1.18, ["Equipment"] = 1.10 },
-    Frontier      = { ["Equipment"] = 1.08, ["Consumables"] = 1.10 },
+    FrostReach    = { ["Gases"] = 0.86, ["Ore"] = 1.16, ["Raw Materials"] = 1.16, ["Refined Materials"] = 1.12 },
+    DyingStar     = { ["Data"] = 0.90, ["Gases"] = 1.18, ["Consumable"] = 1.12 },
+    ShatteredBelt = { ["Ore"] = 0.85, ["Raw Materials"] = 0.85, ["Refined Materials"] = 0.90, ["Consumable"] = 1.16 },
+    GiantsHarbour = { ["Gases"] = 0.84, ["Ore"] = 1.18, ["Raw Materials"] = 1.18, ["Module"] = 1.10, ["Weapon"] = 1.10 },
+    Frontier      = { ["Module"] = 1.08, ["Weapon"] = 1.08, ["Consumable"] = 1.10 },
 }
 
 --- Regional trade-corridor price factor for an item in a system with `rulesetName`.

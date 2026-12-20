@@ -855,27 +855,18 @@ function SalvageSites:rollLoot(site, rng, mult, isCache)
         if def then drops[#drops + 1] = { id = def.id, name = def.displayName, units = count } end
     end
 
-    local mat = c.materials
-    if isCache then
-        addDrop(mat.electronics, rng:getInt(3, 7) * site.tier)
-        addDrop(mat.data, rng:getInt(1, 3) * site.tier)
-        if site.tier >= 2 then addDrop(mat.wafer, rng:getInt(1, 3)) end
-        if site.tier >= 3 and mat.black_box and rng:getUniform() < 0.55 then
-            addDrop(mat.black_box, 1)
-        end
-        if site.tier >= 3 and rng:getUniform() < 0.40 then
-            addDrop(mat.relic, rng:getInt(1, 2))
-        end
-        if site.tier >= 4 and mat.core_fragment and rng:getUniform() < 0.55 then
-            addDrop(mat.core_fragment, 1)
-        end
-    else
-        addDrop(mat.scrap, rng:getInt(5, 11) * mult)
-        if rng:getUniform() < 0.75 then
-            addDrop(mat.electronics, rng:getInt(1, 3) * mult)
-        end
-        if rng:getUniform() < (0.25 + 0.12 * site.tier) then
-            addDrop(mat.data, rng:getInt(1, 2))
+    local tableDrops = isCache and c.cacheDrops or c.hulkDrops
+    local tierMult = isCache and site.tier or mult
+    for _, entry in ipairs(tableDrops or {}) do
+        if site.tier >= (entry.minTier or 1) then
+            local rollChance = (entry.chance or 1.0) + (entry.tierChance or 0) * site.tier
+            if rollChance >= 1.0 or rng:getUniform() < rollChance then
+                local lo = entry.min or 1
+                local hi = math.max(lo, entry.max or lo)
+                local count = (lo == hi) and lo or rng:getInt(lo, hi)
+                if entry.scaleByTier then count = count * tierMult end
+                addDrop(entry.item, count)
+            end
         end
     end
 

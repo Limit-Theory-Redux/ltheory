@@ -317,7 +317,7 @@ Config.game = {
         -- is Lawless from `lawlessFrom`, else Contested. Either way only
         -- while it leads its strongest rival by `margin`; a close race is
         -- Contested
-        levels = { secureFrom = 0.7, guardedFrom = 0.4, lawlessFrom = 0.4, margin = 0.15 },
+        levels = { secureFrom = 0.7, guardedFrom = 0.4, lawlessFrom = 0.4, interdictedFrom = 0.78, margin = 0.15 },
         -- The border war, a round every `tick` seconds (the system being
         -- played sits out; it is decided when the player leaves). Tuned with
         -- a headless run over random galaxies: about one system changes
@@ -702,7 +702,7 @@ Config.game = {
             { id = "boom", weight = 3, groups = { "Ore", "Raw Materials" }, count = { 1, 2 },
               factor = { 0.45, 0.7 }, duration = { 900, 2100 },
               title = "Mining boom in %s", text = "Rich strikes flood the market: %s prices falling" },
-            { id = "famine", weight = 2, groups = { "Consumables" }, count = { 1, 2 },
+            { id = "famine", weight = 2, groups = { "Consumable" }, count = { 1, 2 },
               factor = { 1.8, 2.6 }, duration = { 600, 1500 },
               title = "Supply crisis in %s", text = "Stores running low: %s wanted at any price" },
             -- Only in the systems the player is not in: in the live one the
@@ -1148,9 +1148,9 @@ Config.game = {
         -- finished goods/consumables/refined materials, and offer cheaper raw
         -- frontier resources (creating a lucrative two-way blockade-runner loop).
         hostility = {
-            importScale    = { [0] = 1.0, [1] = 1.0, [2] = 0.85, [3] = 0.55, [4] = 0.20 },
-            finishedMult   = { [0] = 1.0, [1] = 1.0, [2] = 1.03, [3] = 1.12, [4] = 1.28 },
-            rawMult        = { [0] = 1.0, [1] = 1.0, [2] = 0.98, [3] = 0.92, [4] = 0.85 },
+            importScale    = { [0] = 1.0, [1] = 1.0, [2] = 0.85, [3] = 0.55, [4] = 0.20, [5] = 0.05 },
+            finishedMult   = { [0] = 1.0, [1] = 1.0, [2] = 1.03, [3] = 1.12, [4] = 1.28, [5] = 1.45 },
+            rawMult        = { [0] = 1.0, [1] = 1.0, [2] = 0.98, [3] = 0.92, [4] = 0.85, [5] = 0.78 },
             hideoutBuyMult = 1.20, -- hideouts pay extra for weapons, modules, constructs & consumables
             hideoutRawMult = 0.85, -- hideouts fence plundered raw materials cheaply
         },
@@ -1767,7 +1767,7 @@ Config.game = {
         survival = { 0.2, 0.3 },
         roles = {
             blockadeRunner = { value = { 9000, 18000 }, kinds = { 2, 3 },
-                               groups = { "Module", "Weapon", "Refined Materials", "Consumables" } },
+                               groups = { "Module", "Weapon", "Refined Materials", "Consumable" } },
             pirateMerchant = { value = { 6000, 10000 }, pirateParts = true },
         },
     },

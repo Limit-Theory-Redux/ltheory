@@ -186,6 +186,143 @@ def format_recipe_block(d: dict[str, Any]) -> str:
     return "\n".join(lines) + "\n"
 
 
+def format_hull_block(d: dict[str, Any]) -> str:
+    lines = [
+        "[[hull]]",
+        f"id = {int(d['id'])}",
+        f"name = {toml_str(str(d['name']))}",
+        f"class = {toml_str(str(d.get('class', 'S')))}",
+    ]
+    if d.get("role"):
+        lines.append(f"role = {toml_str(str(d['role']))}")
+    if d.get("description"):
+        lines.append(f"description = {toml_str(str(d['description']))}")
+    lines.append(f"item = {toml_str(str(d['item']))}")
+    lines.append(f"moduleSlots = {int(d.get('moduleSlots', 3))}")
+    for opt_int in ("auxiliarySlots", "keystoneSlots", "cargoCapacity"):
+        v = d.get(opt_int)
+        if v is not None and v != "" and int(v) > 0:
+            lines.append(f"{opt_int} = {int(v)}")
+    bonuses = d.get("bonuses")
+    if isinstance(bonuses, dict) and bonuses:
+        clean_b = {k: v for k, v in bonuses.items() if v is not None and v != ""}
+        if clean_b:
+            lines.append(f"bonuses = {toml_val(clean_b)}")
+    for flag in ("lanceFrame", "planetFrame"):
+        if d.get(flag) is True:
+            lines.append(f"{flag} = true")
+    lines.append(f"scale = {toml_val(d.get('scale', 0.015))}")
+    if isinstance(d.get("stats"), dict):
+        clean_s = {k: v for k, v in d["stats"].items() if v is not None and v != ""}
+        lines.append(f"stats = {toml_val(clean_s)}")
+    if isinstance(d.get("capacitor"), dict):
+        clean_c = {k: v for k, v in d["capacitor"].items() if v is not None and v != ""}
+        lines.append(f"capacitor = {toml_val(clean_c)}")
+    sockets = d.get("sockets") or []
+    if not sockets:
+        lines.append("sockets = []")
+    else:
+        lines.append("sockets = [")
+        for s in sockets:
+            lines.append(f"    {toml_val(s)},")
+        lines.append("]")
+    known = {
+        "id", "name", "class", "role", "description", "item",
+        "moduleSlots", "auxiliarySlots", "keystoneSlots", "cargoCapacity",
+        "bonuses", "lanceFrame", "planetFrame", "scale",
+        "stats", "capacitor", "sockets",
+    }
+    for k, v in d.items():
+        if k not in known and v is not None and v != "":
+            lines.append(f"{k} = {toml_val(v)}")
+    return "\n".join(lines) + "\n"
+
+
+def _toml_key(k: str) -> str:
+    return k if re.match(r"^[A-Za-z0-9_-]+$", k) else toml_str(k)
+
+
+def _is_array_of_tables(val: Any) -> bool:
+    return isinstance(val, list) and len(val) > 0 and all(isinstance(x, dict) for x in val)
+
+
+def _is_compact_inline_table(d: dict[str, Any]) -> bool:
+    if not d:
+        return True
+    if len(d) > 6:
+        return False
+    return all(not isinstance(v, (dict, list)) for v in d.values())
+
+
+def serialize_toml_doc(doc: dict[str, Any], existing_text: str = "") -> str:
+    """Serialize a parsed TOML dict back to clean, idiomatic TOML, preserving leading header comments."""
+    header_lines: list[str] = []
+    for line in existing_text.splitlines():
+        if line.startswith("#") or line.strip() == "":
+            header_lines.append(line)
+        else:
+            break
+    while header_lines and header_lines[-1].strip() == "":
+        header_lines.pop()
+
+    out: list[str] = []
+    if header_lines:
+        out.extend(header_lines)
+        out.append("")
+
+    def emit_table(tbl: dict[str, Any], path: list[str]) -> None:
+        scalars: list[tuple[str, Any]] = []
+        subtables: list[tuple[str, dict[str, Any]]] = []
+        aot_lists: list[tuple[str, list[dict[str, Any]]]] = []
+        for k, v in tbl.items():
+            if v is None:
+                continue
+            if isinstance(v, dict):
+                # Keep small flat dicts (like npcs/security/time/interval) inline inside a section
+                if path and _is_compact_inline_table(v) and k not in ("levels", "roles", "archetypes", "composition"):
+                    scalars.append((k, v))
+                else:
+                    subtables.append((k, v))
+            elif _is_array_of_tables(v):
+                # Keep drop/ore lists as multiline inline-table arrays; big object lists as [[array]]
+                if k in ("drops", "ores", "inputs", "outputs", "loot", "pool"):
+                    scalars.append((k, v))
+                else:
+                    aot_lists.append((k, v))
+            else:
+                scalars.append((k, v))
+
+        if path and (scalars or (not subtables and not aot_lists)):
+            out.append("[" + ".".join(_toml_key(p) for p in path) + "]")
+        for k, v in scalars:
+            if _is_array_of_tables(v):
+                out.append(f"{_toml_key(k)} = [")
+                for row in v:
+                    out.append(f"    {toml_val(row)},")
+                out.append("]")
+            else:
+                out.append(f"{_toml_key(k)} = {toml_val(v)}")
+        if path and scalars:
+            out.append("")
+
+        for k, items_list in aot_lists:
+            hdr = "[[" + ".".join(_toml_key(p) for p in [*path, k]) + "]]"
+            for row in items_list:
+                out.append(hdr)
+                for rk, rv in row.items():
+                    if rv is not None:
+                        out.append(f"{_toml_key(rk)} = {toml_val(rv)}")
+                out.append("")
+
+        for k, sub in subtables:
+            emit_table(sub, [*path, k])
+
+    emit_table(doc, [])
+    text = "\n".join(out).rstrip() + "\n"
+    tomllib.loads(text)
+    return text
+
+
 # ---------------------------------------------------------------------------
 # Comment-preserving surgical block updater
 # ---------------------------------------------------------------------------
@@ -282,10 +419,21 @@ def surgical_update_weapon_class(path: Path, class_key: str, fields: dict[str, A
 CASCADE_FILES = (
     "modules.toml",
     "recipes.toml",
+    "hulls.toml",
     "ores.toml",
     "loot.toml",
     "salvage.toml",
     "zones.toml",
+)
+
+STRUCTURED_DOC_FILES = (
+    "loot.toml",
+    "ores.toml",
+    "zones.toml",
+    "salvage.toml",
+    "missions.toml",
+    "npcs.toml",
+    "professions.toml",
 )
 
 
@@ -361,26 +509,39 @@ def load_all_data() -> dict[str, Any]:
     modules_raw = (DATA_DIR / "modules.toml").read_text(encoding="utf-8")
     recipes_raw = (DATA_DIR / "recipes.toml").read_text(encoding="utf-8")
     weapons_raw = (DATA_DIR / "weapons.toml").read_text(encoding="utf-8")
+    hulls_path = DATA_DIR / "hulls.toml"
+    hulls_raw = hulls_path.read_text(encoding="utf-8") if hulls_path.is_file() else ""
 
     items_doc = tomllib.loads(items_raw)
     modules_doc = tomllib.loads(modules_raw)
     recipes_doc = tomllib.loads(recipes_raw)
     weapons_doc = tomllib.loads(weapons_raw)
+    hulls_doc = tomllib.loads(hulls_raw) if hulls_raw else {}
 
     items = items_doc.get("item", [])
     modules = modules_doc.get("module", [])
     recipes = recipes_doc.get("recipe", [])
+    hulls = hulls_doc.get("hull", [])
+
+    docs: dict[str, Any] = {}
+    for fname in STRUCTURED_DOC_FILES:
+        p = DATA_DIR / fname
+        if p.is_file():
+            docs[fname] = tomllib.loads(p.read_text(encoding="utf-8"))
 
     return {
         "files": files,
         "items": items,
         "modules": modules,
         "recipes": recipes,
+        "hulls": hulls,
         "weapons": weapons_doc,
+        "docs": docs,
         "nextIds": {
             "item": next_free_id(items, items_raw, "item"),
             "module": next_free_id(modules, modules_raw, "module"),
             "recipe": next_free_id(recipes, recipes_raw, "recipe"),
+            "hull": next_free_id(hulls, hulls_raw, "hull"),
         },
     }
 
@@ -620,7 +781,7 @@ class DataEditorHandler(http.server.BaseHTTPRequestHandler):
                             item_block = format_item_block({
                                 "id": new_item_id,
                                 "name": mod_copy["item"],
-                                "group": "Equipment",
+                                "group": "Weapon" if mod_copy.get("slot") == "weapon" else "Module",
                                 "mass": mod_copy.pop("_itemMass", 15),
                                 "price": mod_copy.pop("_itemPrice", 5000),
                             })
@@ -646,6 +807,23 @@ class DataEditorHandler(http.server.BaseHTTPRequestHandler):
                     saved += 1
                 for wep_obj in body.get("weapons") or []:
                     surgical_update_weapon_class(DATA_DIR / "weapons.toml", str(wep_obj["key"]), wep_obj["fields"])
+                    saved += 1
+                for hull_obj in body.get("hulls") or []:
+                    hull_copy = dict(hull_obj)
+                    if hull_copy.get("item") in renames:
+                        hull_copy["item"] = renames[hull_copy["item"]]
+                    entry_id = int(hull_copy["id"])
+                    block = format_hull_block(hull_copy)
+                    surgical_upsert_array_table(DATA_DIR / "hulls.toml", "hull", "hull", entry_id, block)
+                    saved += 1
+                for fname, doc_obj in (body.get("docs") or {}).items():
+                    safe_name = os.path.basename(str(fname))
+                    if safe_name not in STRUCTURED_DOC_FILES:
+                        raise ValueError(f"Unsupported structured file: {safe_name}")
+                    target = DATA_DIR / safe_name
+                    existing = target.read_text(encoding="utf-8") if target.is_file() else ""
+                    text = serialize_toml_doc(doc_obj, existing)
+                    target.write_text(text, encoding="utf-8")
                     saved += 1
                 for fname, content in (body.get("raw") or {}).items():
                     safe_name = os.path.basename(str(fname))

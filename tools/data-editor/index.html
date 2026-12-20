@@ -23,7 +23,7 @@
   * { box-sizing: border-box; }
   html, body {
     margin: 0; padding: 0; height: 100%; background: var(--bg); color: var(--text);
-    font-family: var(--sans); font-size: 13px; overflow: hidden;
+    font-family: var(--sans); font-size: 14px; line-height: 1.45; overflow: hidden;
   }
   body { display: flex; flex-direction: column; }
 
@@ -36,7 +36,7 @@
   .tabs { display: flex; gap: 6px; }
   .tab {
     background: transparent; color: var(--sub); border: 1px solid transparent;
-    padding: 6px 12px; border-radius: 4px; cursor: pointer; font-weight: 600; font-size: 12px;
+    padding: 7px 12px; border-radius: 4px; cursor: pointer; font-weight: 600; font-size: 13px;
   }
   .tab:hover { color: var(--text); background: rgba(255,255,255,0.04); }
   .tab.active {
@@ -73,7 +73,7 @@
   }
   input, select, textarea {
     background: #080e18; color: var(--text); border: 1px solid var(--border);
-    border-radius: 4px; padding: 6px 9px; font-family: var(--sans); font-size: 12px;
+    border-radius: 4px; padding: 7px 10px; font-family: var(--sans); font-size: 13px;
   }
   input:focus, select:focus, textarea:focus { outline: none; border-color: var(--teal); }
   .search { flex: 1; min-width: 180px; }
@@ -82,13 +82,13 @@
   table { width: 100%; border-collapse: collapse; table-layout: fixed; }
   th {
     position: sticky; top: 0; background: var(--panel); color: var(--sub);
-    text-align: left; padding: 8px 10px; font-size: 11px; text-transform: uppercase;
+    text-align: left; padding: 9px 11px; font-size: 11.5px; text-transform: uppercase;
     letter-spacing: 0.05em; border-bottom: 1px solid var(--border); cursor: pointer;
     user-select: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
   th:hover { color: var(--teal); }
   td {
-    padding: 7px 10px; border-bottom: 1px solid rgba(110,158,210,0.09);
+    padding: 9px 11px; border-bottom: 1px solid rgba(110,158,210,0.09);
     vertical-align: middle; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
   tr:hover td { background: rgba(87,227,199,0.04); cursor: pointer; }
@@ -119,25 +119,26 @@
 
   /* Editor drawer */
   .editor-pane {
-    width: 440px; flex-shrink: 0; display: flex; flex-direction: column;
+    width: 480px; flex-shrink: 0; display: flex; flex-direction: column;
     background: var(--panel); overflow: hidden;
   }
   .editor-head {
     display: flex; align-items: center; justify-content: space-between;
-    padding: 10px 14px; border-bottom: 1px solid var(--border);
+    padding: 12px 16px; border-bottom: 1px solid var(--border);
   }
-  .editor-head h3 { margin: 0; font-size: 14px; color: var(--teal); }
-  .editor-body { flex: 1; overflow: auto; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+  .editor-head h3 { margin: 0; font-size: 15px; color: var(--teal); }
+  .editor-body { flex: 1; overflow: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
   .editor-foot {
     display: flex; align-items: center; justify-content: space-between; gap: 8px;
-    padding: 10px 14px; border-top: 1px solid var(--border); background: var(--panel2);
+    padding: 10px 16px; border-top: 1px solid var(--border); background: var(--panel2);
   }
-  .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-  .field label { font-size: 11px; color: var(--sub); text-transform: uppercase; letter-spacing: 0.04em; }
+  .field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+  .field label { font-size: 11.5px; color: var(--sub); text-transform: uppercase; letter-spacing: 0.04em; font-weight: 600; }
+  .field-hint { font-size: 11.5px; color: var(--sub); line-height: 1.35; opacity: 0.85; }
   .field input:not([type="checkbox"]), .field select, .field textarea { width: 100%; min-width: 0; }
-  .row2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
-  .row3 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
-  textarea { font-family: var(--sans); resize: vertical; min-height: 64px; }
+  .row2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+  .row3 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+  textarea { font-family: var(--sans); resize: vertical; min-height: 76px; line-height: 1.45; }
   textarea.code { font-family: var(--mono); font-size: 11px; min-height: 70px; }
 
   .kv-list { display: flex; flex-direction: column; gap: 6px; }
@@ -176,18 +177,71 @@
   /* Terminal drawer */
   .term-drawer {
     background: #05080f; border-top: 1px solid var(--border);
-    max-height: 220px; display: none; flex-direction: column; flex-shrink: 0;
+    height: 220px; min-height: 80px; max-height: 80vh;
+    display: none; flex-direction: column; flex-shrink: 0; position: relative;
   }
   .term-drawer.open { display: flex; }
+  .term-resizer {
+    height: 6px; cursor: ns-resize; flex-shrink: 0;
+    background: transparent; transition: background 0.12s;
+  }
+  .term-resizer:hover, .term-resizer.dragging { background: rgba(70, 212, 198, 0.35); }
   .term-head {
     display: flex; align-items: center; justify-content: space-between;
     padding: 6px 14px; background: var(--panel2); border-bottom: 1px solid var(--border);
-    font-size: 11px;
+    font-size: 11px; flex-shrink: 0;
   }
   .term-out {
-    margin: 0; padding: 10px 14px; overflow: auto; font-family: var(--mono);
+    margin: 0; padding: 10px 14px; overflow: auto; flex: 1; font-family: var(--mono);
     font-size: 11px; line-height: 1.45; white-space: pre-wrap; color: #c7d9ec;
   }
+
+  /* Structured TOML doc editor */
+  .doc-layout { display: flex; flex: 1; min-height: 0; overflow: hidden; }
+  .doc-nav {
+    width: 260px; flex-shrink: 0; background: var(--panel); border-right: 1px solid var(--border);
+    display: flex; flex-direction: column; overflow: hidden;
+  }
+  .doc-nav-list { flex: 1; overflow-y: auto; padding: 8px; display: flex; flex-direction: column; gap: 4px; }
+  .doc-nav-item {
+    background: transparent; border: 1px solid transparent; color: var(--sub); text-align: left;
+    padding: 8px 10px; border-radius: 4px; cursor: pointer; font-family: var(--mono); font-size: 12.5px;
+    display: flex; justify-content: space-between; align-items: center; gap: 6px;
+  }
+  .doc-nav-item:hover { background: var(--panel2); color: var(--text); }
+  .doc-nav-item.active { background: #14223a; border-color: var(--teal); color: var(--teal); }
+  .doc-pane { flex: 1; overflow-y: auto; padding: 18px 22px; display: flex; flex-direction: column; gap: 16px; }
+  .doc-card {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 6px;
+    padding: 16px 18px; display: flex; flex-direction: column; gap: 14px;
+  }
+  .doc-card-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    border-bottom: 1px solid var(--border); padding-bottom: 8px;
+  }
+  .doc-card-head h4 { margin: 0; font-size: 13.5px; color: var(--teal); font-family: var(--mono); }
+  .doc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
+  .doc-rows { display: flex; flex-direction: column; gap: 8px; }
+  .doc-row {
+    display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+    background: var(--bg); border: 1px solid var(--border); border-radius: 4px; padding: 8px 10px;
+  }
+  .doc-row label { font-size: 11px; color: var(--sub); text-transform: uppercase; margin-right: 2px; font-weight: 600; }
+  .doc-row input { width: auto; min-width: 70px; padding: 5px 8px; font-size: 13px; }
+  .doc-row input.item-in { width: 205px; }
+  .doc-row input.num-in { width: 82px; font-family: var(--mono); }
+  .sum-bar {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 7px 12px; border-radius: 4px; background: var(--panel2); border: 1px solid var(--border);
+    font-family: var(--mono); font-size: 12px;
+  }
+  .wep-balance {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 7px 10px; border-radius: 4px; background: #080e18; border: 1px solid var(--border);
+    font-family: var(--mono); font-size: 12px;
+  }
+  .color-pair { display: flex; align-items: center; gap: 8px; }
+  .color-pair input[type=color] { width: 36px; height: 30px; padding: 1px; border: 1px solid var(--border); background: var(--bg); cursor: pointer; }
 
   /* Toast */
   #toast {
@@ -202,13 +256,21 @@
 </head>
 <body>
 
-<header>
+<header style="flex-wrap:wrap;row-gap:6px">
   <span class="brand">MERIDIAN // DATA EDITOR</span>
-  <div class="tabs">
+  <div class="tabs" style="flex-wrap:wrap">
     <button class="tab active" data-tab="items">Items <span id="cnt-items" class="dim"></span></button>
-    <button class="tab" data-tab="modules">Modules <span id="cnt-modules" class="dim"></span></button>
+    <button class="tab" data-tab="modules">Equipment <span id="cnt-modules" class="dim"></span></button>
     <button class="tab" data-tab="recipes">Recipes <span id="cnt-recipes" class="dim"></span></button>
+    <button class="tab" data-tab="hulls">Ships <span id="cnt-hulls" class="dim"></span></button>
     <button class="tab" data-tab="weapons">Weapons <span id="cnt-weapons" class="dim"></span></button>
+    <button class="tab" data-tab="doc:loot.toml">Loot <span id="cnt-doc-loot" class="dim"></span></button>
+    <button class="tab" data-tab="doc:ores.toml">Ores <span id="cnt-doc-ores" class="dim"></span></button>
+    <button class="tab" data-tab="doc:zones.toml">Zones <span id="cnt-doc-zones" class="dim"></span></button>
+    <button class="tab" data-tab="doc:salvage.toml">Salvage <span id="cnt-doc-salvage" class="dim"></span></button>
+    <button class="tab" data-tab="doc:missions.toml">Missions <span id="cnt-doc-missions" class="dim"></span></button>
+    <button class="tab" data-tab="doc:npcs.toml">NPCs <span id="cnt-doc-npcs" class="dim"></span></button>
+    <button class="tab" data-tab="doc:professions.toml">Professions <span id="cnt-doc-professions" class="dim"></span></button>
     <button class="tab" data-tab="raw">Raw TOML <span id="cnt-raw" class="dim"></span></button>
   </div>
   <div class="spacer"></div>
@@ -223,6 +285,7 @@
 <main id="app"></main>
 
 <div class="term-drawer" id="termDrawer">
+  <div class="term-resizer" id="termResizer" title="Drag to resize"></div>
   <div class="term-head">
     <span id="termTitle" class="mono">Output</span>
     <button class="btn sm" onclick="document.getElementById('termDrawer').classList.remove('open')">Close</button>
@@ -234,8 +297,8 @@
 <div id="toast"></div>
 
 <script>
-let DB = { files: [], items: [], modules: [], recipes: [], weapons: {}, nextIds: {} };
-let DRAFT = { items: {}, modules: {}, recipes: {}, weapons: {}, raw: {} };
+let DB = { files: [], items: [], modules: [], recipes: [], hulls: [], weapons: {}, docs: {}, nextIds: {} };
+let DRAFT = { items: {}, modules: {}, recipes: {}, hulls: {}, weapons: {}, docs: {}, raw: {} };
 let STATE = {
   tab: 'items',
   search: '',
@@ -244,6 +307,7 @@ let STATE = {
   sortKey: 'id',
   sortDir: 1,
   selectedId: null,
+  docSection: {},
   rawFile: 'items.toml',
   rawDisk: {},
 };
@@ -252,7 +316,9 @@ function draftCount() {
   return Object.keys(DRAFT.items).length
     + Object.keys(DRAFT.modules).length
     + Object.keys(DRAFT.recipes).length
+    + Object.keys(DRAFT.hulls).length
     + Object.keys(DRAFT.weapons).length
+    + Object.keys(DRAFT.docs).length
     + Object.keys(DRAFT.raw).length;
 }
 
@@ -268,27 +334,34 @@ function updateDraftBadges() {
   const ci = Object.keys(DRAFT.items).length;
   const cm = Object.keys(DRAFT.modules).length;
   const cr = Object.keys(DRAFT.recipes).length;
+  const ch = Object.keys(DRAFT.hulls).length;
   const cw = Object.keys(DRAFT.weapons).length;
   const cx = Object.keys(DRAFT.raw).length;
   document.getElementById('cnt-items').textContent = `(${mergedItems().length}${ci ? ' · ' + ci + '●' : ''})`;
   document.getElementById('cnt-modules').textContent = `(${mergedModules().length}${cm ? ' · ' + cm + '●' : ''})`;
   document.getElementById('cnt-recipes').textContent = `(${mergedRecipes().length}${cr ? ' · ' + cr + '●' : ''})`;
+  document.getElementById('cnt-hulls').textContent = `(${mergedHulls().length}${ch ? ' · ' + ch + '●' : ''})`;
   document.getElementById('cnt-weapons').textContent = cw ? `(${cw}●)` : '';
-  document.getElementById('cnt-raw').textContent = cx ? `(${cx}●)` : '(11)';
+  document.getElementById('cnt-raw').textContent = cx ? `(${cx}●)` : `(${(DB.files || []).length})`;
+  for (const name of ['loot', 'ores', 'zones', 'salvage', 'missions', 'npcs', 'professions']) {
+    const el = document.getElementById('cnt-doc-' + name);
+    if (el) el.textContent = DRAFT.docs[name + '.toml'] ? '●' : '';
+  }
 }
 
 function mergedList(baseList, draftMap) {
-  const byId = new Map(baseList.map(x => [x.id, x]));
+  const byId = new Map((baseList || []).map(x => [x.id, x]));
   for (const [k, v] of Object.entries(draftMap)) byId.set(Number(k), v);
   return [...byId.values()];
 }
 function mergedItems()   { return mergedList(DB.items, DRAFT.items); }
 function mergedModules() { return mergedList(DB.modules, DRAFT.modules); }
 function mergedRecipes() { return mergedList(DB.recipes, DRAFT.recipes); }
+function mergedHulls()   { return mergedList(DB.hulls, DRAFT.hulls); }
 
 function nextAllocId(kind) {
   const baseNext = DB.nextIds[kind] || 1;
-  const draftMap = kind === 'item' ? DRAFT.items : kind === 'module' ? DRAFT.modules : DRAFT.recipes;
+  const draftMap = kind === 'item' ? DRAFT.items : kind === 'module' ? DRAFT.modules : kind === 'hull' ? DRAFT.hulls : DRAFT.recipes;
   let mx = baseNext - 1;
   for (const k of Object.keys(draftMap)) mx = Math.max(mx, Number(k));
   return mx + 1;
@@ -323,7 +396,7 @@ async function reloadAll() {
   if (draftCount() > 0 && !confirm(`You have ${draftCount()} unsaved cached edit(s). Discard them and reload from disk?`)) return;
   try {
     DB = await api('/api/data');
-    DRAFT = { items: {}, modules: {}, recipes: {}, weapons: {}, raw: {} };
+    DRAFT = { items: {}, modules: {}, recipes: {}, hulls: {}, weapons: {}, docs: {}, raw: {} };
     STATE.rawDisk = {};
     refreshItemDatalist();
     updateDraftBadges();
@@ -356,15 +429,19 @@ async function saveAllDrafts() {
     for (const r of recipes) {
       if (!r.name || !r.class) throw new Error(`Recipe #${r.id}: Name and Class are required`);
     }
+    const hulls = Object.values(DRAFT.hulls);
+    for (const h of hulls) {
+      if (!h.name || !h.item) throw new Error(`Ship #${h.id}: Name and Item are required`);
+    }
     const weapons = Object.entries(DRAFT.weapons).map(([key, fields]) => ({ key, fields }));
-    const payload = { items, modules, recipes, weapons, raw: DRAFT.raw };
+    const payload = { items, modules, recipes, hulls, weapons, docs: DRAFT.docs, raw: DRAFT.raw };
     const res = await api('/api/save-all', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     });
     DB = res.data;
-    DRAFT = { items: {}, modules: {}, recipes: {}, weapons: {}, raw: {} };
+    DRAFT = { items: {}, modules: {}, recipes: {}, hulls: {}, weapons: {}, docs: {}, raw: {} };
     STATE.rawDisk = {};
     refreshItemDatalist();
     updateDraftBadges();
@@ -377,6 +454,7 @@ async function saveAllDrafts() {
       toast(`Saved ${res.saved} change(s) to res/data/*.toml`);
     }
     render();
+    runTool('data-check');
   } catch (e) {
     toast(e.message, true);
   }
@@ -384,7 +462,7 @@ async function saveAllDrafts() {
 
 function discardAllDrafts() {
   if (!confirm(`Discard all ${draftCount()} cached unsaved edit(s)?`)) return;
-  DRAFT = { items: {}, modules: {}, recipes: {}, weapons: {}, raw: {} };
+  DRAFT = { items: {}, modules: {}, recipes: {}, hulls: {}, weapons: {}, docs: {}, raw: {} };
   refreshItemDatalist();
   updateDraftBadges();
   render();
@@ -434,12 +512,44 @@ async function runTool(kind) {
   }
 }
 
+// Drag-resizable bottom terminal drawer (remembers height in localStorage)
+(() => {
+  const drawer = document.getElementById('termDrawer');
+  const resizer = document.getElementById('termResizer');
+  const saved = Number(localStorage.getItem('meridian_term_height'));
+  if (saved >= 80) drawer.style.height = saved + 'px';
+
+  let startY = 0, startH = 0, dragging = false;
+  resizer.addEventListener('mousedown', e => {
+    dragging = true;
+    startY = e.clientY;
+    startH = drawer.getBoundingClientRect().height;
+    resizer.classList.add('dragging');
+    document.body.style.cursor = 'ns-resize';
+    document.body.style.userSelect = 'none';
+    e.preventDefault();
+  });
+  window.addEventListener('mousemove', e => {
+    if (!dragging) return;
+    const maxH = Math.max(120, window.innerHeight - 120);
+    const nextH = Math.max(80, Math.min(maxH, Math.round(startH + (startY - e.clientY))));
+    drawer.style.height = nextH + 'px';
+  });
+  window.addEventListener('mouseup', () => {
+    if (!dragging) return;
+    dragging = false;
+    resizer.classList.remove('dragging');
+    document.body.style.cursor = '';
+    document.body.style.userSelect = '';
+    localStorage.setItem('meridian_term_height', String(Math.round(drawer.getBoundingClientRect().height)));
+  });
+})();
+
 document.querySelectorAll('.tab').forEach(btn => {
   btn.addEventListener('click', async () => {
     document.querySelectorAll('.tab').forEach(b => b.classList.remove('active'));
     btn.classList.add('active');
     STATE.tab = btn.dataset.tab;
-    STATE.search = '';
     STATE.filter1 = '';
     STATE.filter2 = '';
     STATE.sortKey = 'id';
@@ -465,7 +575,9 @@ function render(resetScroll = false) {
   if (STATE.tab === 'items') renderItems(app);
   else if (STATE.tab === 'modules') renderModules(app);
   else if (STATE.tab === 'recipes') renderRecipes(app);
+  else if (STATE.tab === 'hulls') renderHulls(app);
   else if (STATE.tab === 'weapons') renderWeapons(app);
+  else if (STATE.tab.startsWith('doc:')) renderStructuredDoc(app, STATE.tab.slice(4));
   else if (STATE.tab === 'raw') renderRaw(app);
   const nextWrap = document.querySelector('.table-wrap');
   if (nextWrap && !resetScroll) {
@@ -1052,7 +1164,626 @@ function renderRecipeForm(r) {
   ['r_name','r_class','r_dur'].forEach(id => document.getElementById(id).addEventListener('input', syncActiveRecipe));
 }
 
+/* ======================== SHIPS (HULLS) TAB ======================== */
+let activeHullBase = null;
+
+function renderHulls(app) {
+  const all = mergedHulls();
+  const classes = ['S', 'M', 'L', 'C'];
+  const q = STATE.search.toLowerCase();
+  const rows = all.filter(h => {
+    if (STATE.filter1 && h.class !== STATE.filter1) return false;
+    if (!q) return true;
+    return `${h.id} ${h.name} ${h.role || ''} ${h.item || ''} ${h.description || ''}`.toLowerCase().includes(q);
+  });
+  rows.sort((a, b) => {
+    const getv = (o, k) => k === 'hp' ? (o.stats?.maxHealth || 0) : k === 'shd' ? (o.stats?.maxShield || 0) : (o[k] ?? '');
+    const va = getv(a, STATE.sortKey), vb = getv(b, STATE.sortKey);
+    if (typeof va === 'number' || typeof vb === 'number') return (Number(va || 0) - Number(vb || 0)) * STATE.sortDir;
+    return String(va).localeCompare(String(vb)) * STATE.sortDir;
+  });
+  const sel = all.find(h => h.id === STATE.selectedId) || null;
+  app.innerHTML = `
+    <div class="list-pane">
+      <div class="toolbar">
+        <input class="search" id="srch" placeholder="Search ships by name, role, item, description..." value="${esc(STATE.search)}">
+        <select id="flt1">
+          <option value="">All Classes</option>
+          ${classes.map(c => `<option value="${c}" ${STATE.filter1===c?'selected':''}>Class ${c}</option>`).join('')}
+        </select>
+        <button class="btn primary" id="btnNewHull">+ New Ship</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr>
+            <th onclick="sortBy('id')">ID</th>
+            <th onclick="sortBy('name')">Name</th>
+            <th onclick="sortBy('class')">Class</th>
+            <th onclick="sortBy('role')">Role</th>
+            <th onclick="sortBy('hp')" class="num">Hull HP</th>
+            <th onclick="sortBy('shd')" class="num">Shield</th>
+            <th onclick="sortBy('cargoCapacity')" class="num">Cargo</th>
+            <th onclick="sortBy('moduleSlots')" class="num">Slots</th>
+          </tr></thead>
+          <tbody>
+            ${rows.map(h => {
+              const dirty = Boolean(DRAFT.hulls[h.id]);
+              return `<tr data-id="${h.id}" class="${sel && sel.id===h.id?'selected':''} ${dirty?'dirty':''}" onclick="selectRow(${h.id})">
+                <td class="mono dim">${dirty?'<span class="dirty-dot">●</span>':''}${h.id}</td>
+                <td class="editable" data-edit="name" onclick="cellClick(event,this,'hulls',${h.id},'name')">${formatCellHtml('hulls', h, 'name')}</td>
+                <td class="mono editable" data-edit="class" onclick="cellClick(event,this,'hulls',${h.id},'class')">${formatCellHtml('hulls', h, 'class')}</td>
+                <td class="dim editable" data-edit="role" onclick="cellClick(event,this,'hulls',${h.id},'role')">${formatCellHtml('hulls', h, 'role')}</td>
+                <td class="num mono editable" data-edit="hp" onclick="cellClick(event,this,'hulls',${h.id},'hp')">${formatCellHtml('hulls', h, 'hp')}</td>
+                <td class="num mono editable" data-edit="shd" onclick="cellClick(event,this,'hulls',${h.id},'shd')">${formatCellHtml('hulls', h, 'shd')}</td>
+                <td class="num mono editable" data-edit="cargoCapacity" onclick="cellClick(event,this,'hulls',${h.id},'cargoCapacity')">${formatCellHtml('hulls', h, 'cargoCapacity')}</td>
+                <td class="num mono editable" data-edit="moduleSlots" onclick="cellClick(event,this,'hulls',${h.id},'moduleSlots')">${formatCellHtml('hulls', h, 'moduleSlots')}</td>
+              </tr>`;
+            }).join('')}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <div class="editor-pane" id="hullEditor">
+      ${sel ? '' : '<div class="empty">Select a ship hull to edit its attributes, or click <strong>+ New Ship</strong>.</div>'}
+    </div>
+  `;
+  bindToolbar();
+  document.getElementById('btnNewHull').onclick = () => {
+    const id = nextAllocId('hull');
+    DRAFT.hulls[id] = {
+      id, name: '', class: STATE.filter1 || 'S', role: '', description: '', item: '',
+      moduleSlots: 4, scale: 0.015,
+      stats: { maxHealth: 800, maxShield: 200, shieldRegen: 8 },
+      capacitor: { maxCharge: 35, chargeRate: 22 },
+      sockets: [{ pairId: 'ForeOuter', zone: 'Fore', surfaceBand: 'Top', mountSizeClass: 'M', mountRole: 'Line', z: 0.7, xFactor: 0.45 }],
+    };
+    STATE.selectedId = id;
+    updateDraftBadges();
+    render();
+    document.getElementById('h_name')?.focus();
+  };
+  if (sel) renderHullForm(sel);
+}
+
+function socketRowsHtml(sockets) {
+  const pairOpts = ['ForeOuter', 'ForeHeavy', 'MidOuter', 'MidHeavy', 'MidPd'];
+  const zoneOpts = ['Fore', 'Mid', 'Aft'];
+  const bandOpts = ['Top', 'Bottom'];
+  const sizeOpts = ['S', 'M', 'L', 'C'];
+  const roleOpts = ['Line', 'Heavy', 'PointDefense'];
+  const optHtml = (list, cur) => list.map(v => `<option value="${v}" ${v===cur?'selected':''}>${v}</option>`).join('');
+  return (sockets || []).map(s => `
+    <div class="doc-row sock-row">
+      <select class="s_pair" onchange="syncActiveHull()">${optHtml(pairOpts, s.pairId)}</select>
+      <select class="s_zone" onchange="syncActiveHull()">${optHtml(zoneOpts, s.zone)}</select>
+      <select class="s_band" onchange="syncActiveHull()">${optHtml(bandOpts, s.surfaceBand)}</select>
+      <select class="s_size" onchange="syncActiveHull()">${optHtml(sizeOpts, s.mountSizeClass)}</select>
+      <select class="s_role" onchange="syncActiveHull()">${optHtml(roleOpts, s.mountRole)}</select>
+      <label>z</label><input class="s_z num-in" type="number" step="0.01" value="${s.z ?? 0}" oninput="syncActiveHull()">
+      <label>x</label><input class="s_x num-in" type="number" step="0.01" value="${s.xFactor ?? 0.5}" oninput="syncActiveHull()">
+      <button class="btn sm danger" onclick="this.parentElement.remove(); syncActiveHull()">×</button>
+    </div>
+  `).join('');
+}
+
+function addHullSocket() {
+  const wrap = document.getElementById('hullSockets');
+  const tmp = document.createElement('div');
+  tmp.innerHTML = socketRowsHtml([{ pairId: 'ForeOuter', zone: 'Fore', surfaceBand: 'Top', mountSizeClass: 'M', mountRole: 'Line', z: 0.7, xFactor: 0.45 }]);
+  wrap.appendChild(tmp.firstElementChild);
+  syncActiveHull();
+}
+
+function syncActiveHull() {
+  if (!activeHullBase) return;
+  const h = activeHullBase;
+  const numOpt = id => { const v = document.getElementById(id).value.trim(); return v === '' ? null : Number(v); };
+  const stats = {
+    maxHealth: Number(document.getElementById('h_hp').value || 0),
+    maxShield: Number(document.getElementById('h_shd').value || 0),
+    shieldRegen: Number(document.getElementById('h_reg').value || 0),
+  };
+  const armor = numOpt('h_arm');
+  if (armor !== null && armor > 0) stats.armor = armor;
+  const bonuses = {};
+  for (const [elId, key] of [['h_bmine', 'miningRate'], ['h_bscan', 'scanRange'], ['h_bwarp', 'warpSpool']]) {
+    const v = numOpt(elId);
+    if (v !== null && v !== 1) bonuses[key] = v;
+  }
+  const sockets = [...document.querySelectorAll('#hullSockets .sock-row')].map(row => ({
+    pairId: row.querySelector('.s_pair').value,
+    zone: row.querySelector('.s_zone').value,
+    surfaceBand: row.querySelector('.s_band').value,
+    mountSizeClass: row.querySelector('.s_size').value,
+    mountRole: row.querySelector('.s_role').value,
+    z: Number(row.querySelector('.s_z').value || 0),
+    xFactor: Number(row.querySelector('.s_x').value || 0.5),
+  }));
+  const payload = {
+    ...h,
+    id: h.id,
+    name: document.getElementById('h_name').value.trim(),
+    class: document.getElementById('h_cls').value,
+    role: document.getElementById('h_role').value.trim(),
+    item: document.getElementById('h_item').value.trim(),
+    description: document.getElementById('h_desc').value.trim(),
+    moduleSlots: Number(document.getElementById('h_mslots').value || 3),
+    auxiliarySlots: numOpt('h_aslots'),
+    keystoneSlots: numOpt('h_kslots'),
+    cargoCapacity: numOpt('h_cargo'),
+    scale: Number(document.getElementById('h_scale').value || 0.015),
+    lanceFrame: document.getElementById('h_lance').checked || undefined,
+    planetFrame: document.getElementById('h_planet').checked || undefined,
+    stats,
+    capacitor: {
+      maxCharge: Number(document.getElementById('h_cap').value || 20),
+      chargeRate: Number(document.getElementById('h_capr').value || 15),
+    },
+    bonuses: Object.keys(bonuses).length ? bonuses : undefined,
+    sockets,
+  };
+  DRAFT.hulls[h.id] = payload;
+  updateDraftBadges();
+  const tr = document.querySelector('tr.selected');
+  if (tr) {
+    tr.classList.add('dirty');
+    tr.children[0].innerHTML = `<span class="dirty-dot">●</span>${payload.id}`;
+    tr.children[1].innerHTML = `<strong>${esc(payload.name || '(unnamed)')}</strong>`;
+    tr.children[2].innerHTML = `<span class="pill">${esc(payload.class)}</span>`;
+    tr.children[3].textContent = payload.role || '';
+    tr.children[4].textContent = Number(payload.stats.maxHealth || 0).toLocaleString();
+    tr.children[5].textContent = Number(payload.stats.maxShield || 0).toLocaleString();
+    tr.children[6].textContent = payload.cargoCapacity ? Number(payload.cargoCapacity).toLocaleString() : '2,400';
+  }
+}
+
+function renderHullForm(h) {
+  activeHullBase = h;
+  const dirty = Boolean(DRAFT.hulls[h.id]);
+  const pane = document.getElementById('hullEditor');
+  pane.innerHTML = `
+    <div class="editor-head">
+      <h3>${dirty ? '● ' : ''}Ship #${h.id} · ${esc(h.name || 'New Ship')}</h3>
+      <span class="pill ${dirty?'gold':'teal'} mono">${dirty ? 'CACHED' : 'id = ' + h.id}</span>
+    </div>
+    <div class="editor-body">
+      <div class="row2">
+        <div class="field"><label>Name</label><input id="h_name" value="${esc(h.name)}"></div>
+        <div class="field"><label>Class</label>
+          <select id="h_cls">${['S','M','L','C'].map(c => `<option value="${c}" ${h.class===c?'selected':''}>${c}</option>`).join('')}</select>
+        </div>
+      </div>
+      <div class="row2">
+        <div class="field"><label>Role</label><input id="h_role" value="${esc(h.role || '')}"></div>
+        <div class="field"><label>Hull Item (items.toml)</label><input id="h_item" list="allItemNames" value="${esc(h.item || '')}"></div>
+      </div>
+      <div class="field"><label>Description</label><textarea id="h_desc">${esc(h.description || '')}</textarea></div>
+      <div class="row3">
+        <div class="field"><label>Hull HP</label><input id="h_hp" class="mono" type="number" step="50" value="${h.stats?.maxHealth ?? ''}"></div>
+        <div class="field"><label>Shield HP</label><input id="h_shd" class="mono" type="number" step="50" value="${h.stats?.maxShield ?? ''}"></div>
+        <div class="field"><label>Shield Regen /s</label><input id="h_reg" class="mono" type="number" step="1" value="${h.stats?.shieldRegen ?? ''}"></div>
+      </div>
+      <div class="row3">
+        <div class="field"><label>Armor (optional)</label><input id="h_arm" class="mono" type="number" step="1" value="${h.stats?.armor ?? ''}"></div>
+        <div class="field"><label>Cap Max</label><input id="h_cap" class="mono" type="number" step="1" value="${h.capacitor?.maxCharge ?? ''}"></div>
+        <div class="field"><label>Cap Rate /s</label><input id="h_capr" class="mono" type="number" step="1" value="${h.capacitor?.chargeRate ?? ''}"></div>
+      </div>
+      <div class="row3">
+        <div class="field"><label>Module Slots</label><input id="h_mslots" class="mono" type="number" step="1" value="${h.moduleSlots ?? 3}"></div>
+        <div class="field"><label>Aux Slots</label><input id="h_aslots" class="mono" type="number" step="1" value="${h.auxiliarySlots ?? ''}"></div>
+        <div class="field"><label>Keystone Slots</label><input id="h_kslots" class="mono" type="number" step="1" value="${h.keystoneSlots ?? ''}"></div>
+      </div>
+      <div class="row2">
+        <div class="field"><label>Cargo Capacity (t)</label><input id="h_cargo" class="mono" type="number" step="100" value="${h.cargoCapacity ?? ''}" placeholder="2400 (default)"></div>
+        <div class="field"><label>Model Scale</label><input id="h_scale" class="mono" type="number" step="0.001" value="${h.scale ?? 0.015}"></div>
+      </div>
+      <div class="row3">
+        <div class="field"><label>Mining Bonus (1.0=base)</label><input id="h_bmine" class="mono" type="number" step="0.05" value="${h.bonuses?.miningRate ?? ''}" placeholder="1.0"></div>
+        <div class="field"><label>Scan Bonus</label><input id="h_bscan" class="mono" type="number" step="0.05" value="${h.bonuses?.scanRange ?? ''}" placeholder="1.0"></div>
+        <div class="field"><label>Warp Spool Bonus</label><input id="h_bwarp" class="mono" type="number" step="0.05" value="${h.bonuses?.warpSpool ?? ''}" placeholder="1.0"></div>
+      </div>
+      <div style="display:flex;gap:16px;font-size:11px;color:var(--sub)">
+        <label><input type="checkbox" id="h_lance" ${h.lanceFrame?'checked':''}> Moon Lance Frame</label>
+        <label><input type="checkbox" id="h_planet" ${h.planetFrame?'checked':''}> Planet Lance Frame</label>
+      </div>
+      <div class="field">
+        <label style="display:flex;justify-content:space-between">Weapon Sockets (mirrored pairs) <button class="btn sm" onclick="addHullSocket()">+ Add Socket</button></label>
+        <div class="doc-rows" id="hullSockets">${socketRowsHtml(h.sockets)}</div>
+      </div>
+    </div>
+    <div class="editor-foot">
+      <span class="dim mono" style="font-size:11px">Auto-cached · Ctrl+S to save</span>
+      <div style="display:flex;gap:6px">
+        ${dirty ? `<button class="btn sm danger" onclick="revertSingle('hulls', ${h.id})">Revert</button>` : ''}
+        <button class="btn sm primary" onclick="saveAllDrafts()">Save All</button>
+      </div>
+    </div>
+  `;
+  ['h_name','h_cls','h_role','h_item','h_desc','h_hp','h_shd','h_reg','h_arm','h_cap','h_capr','h_mslots','h_aslots','h_kslots','h_cargo','h_scale','h_bmine','h_bscan','h_bwarp'].forEach(id => {
+    document.getElementById(id).addEventListener('input', syncActiveHull);
+  });
+  ['h_lance','h_planet'].forEach(id => document.getElementById(id).addEventListener('change', syncActiveHull));
+}
+
+/* ======================== STRUCTURED TOML DOC TABS ======================== */
+// Field metadata: unit conversions (scale = display / stored), readable labels, hints, and wide layout
+const FIELD_META = {
+  'zones.toml': {
+    detect_range:     { label: 'Detect Range (km)', scale: 10, hint: 'Base sensor signature range (1 GU = 10 km; ~374M km = 2.5 AU).' },
+    identify_range:   { label: 'Identify Range (km)', scale: 10, hint: 'Auto-discovery distance when approaching the zone.' },
+    stream_range:     { label: 'Stream Range (km)', scale: 10, hint: 'Distance at which volumetric clouds/anomalies spawn.' },
+    scan_interval:    { label: 'Scan Interval (s)', hint: 'Seconds between sensor proximity checks.' },
+    respawn_after:    { label: 'Respawn After (s)', hint: 'Min / max game seconds before a depleted zone reforms.' },
+    radius:           { label: 'Cloud Radius (km)', scale: 10, hint: 'Min / max harvestable zone radius.' },
+    core_radius:      { label: 'Core Radius (km)', scale: 10, hint: 'Inner high-yield radiation core radius.' },
+    capacity:         { label: 'Capacity (units)', hint: 'Min / max resource units before depletion.' },
+    move_speed_bonus: { label: 'Move Speed Bonus (×)', hint: 'Extra scoop speed when orbiting/flying inside the cloud.' },
+    max_yield_mult:   { label: 'Max Yield Mult (×)', hint: 'Peak yield multiplier near the radiation core.' },
+    safe_heat:        { label: 'Safe Heat (0–1)', hint: 'Normalized core proximity below which no hull burn occurs.' },
+    shield_drain:     { label: 'Shield Drain (/s)', hint: 'Shield HP drained per second inside the hot core.' },
+    hull_burn:        { label: 'Hull Burn (/s)', hint: 'Hull HP burned per second once shields drop.' },
+    min_hostility:    { label: 'Min Hostility (0–4)' },
+    max_hostility:    { label: 'Max Hostility (0–4)' },
+  },
+  'salvage.toml': {
+    sites_per_system:  { label: 'Sites / System (count)', hint: 'Min / max salvage sites generated per star system.' },
+    detect_range:      { label: 'Detect Range (km)', scale: 10, hint: 'Base sensor signature range (1 GU = 10 km).' },
+    identify_range:    { label: 'Identify Range (km)', scale: 10, hint: 'Distance at which site type is identified.' },
+    stream_range:      { label: 'Stream Range (km)', scale: 10, hint: 'Distance at which physical hulks & caches spawn.' },
+    salvage_range:     { label: 'Salvage Range (km)', scale: 10, hint: 'Tractor Beam Mk I reach beyond target hull surface.' },
+    cache_scan_range:  { label: 'Cache Scan Range (km)', scale: 10, hint: 'Close-range distance needed to unlock a cargo cache.' },
+    cache_scan_time:   { label: 'Cache Scan Time (s)', hint: 'Seconds held within scan range to unlock a cache.' },
+    scan_interval:     { label: 'Scan Interval (s)', hint: 'Seconds between site proximity checks.' },
+    guard_spawn_range: { label: 'Guard Spawn Range (km)', scale: 10, hint: 'Distance at which pirate site guards activate.' },
+    respawn_after:     { label: 'Respawn After (s)', hint: 'Min / max game seconds before a cleared site respawns.' },
+    battle_chance:     { label: 'Battle Wreck Chance (0–1)', hint: 'Probability a border-war raid leaves persistent wreckage.' },
+    battles_per_system:{ label: 'Max Battle Wrecks / Sys', hint: 'Cap on concurrent battle wreckage sites per system.' },
+    battle_lifetime:   { label: 'Battle Wreck Lifetime (s)', hint: 'Seconds before unvisited battle wreckage despawns.' },
+    guard_chance:      { label: 'Guard Chance (0–1)' },
+    module_chance:     { label: 'Module Drop Chance (0–1)' },
+    bpc_chance:        { label: 'BPC Drop Chance (0–1)' },
+    min_hostility:     { label: 'Min Hostility (0–4)' },
+    max_hostility:     { label: 'Max Hostility (0–4)' },
+  },
+  'missions.toml': {
+    maxOffers:         { label: 'Max Board Offers (count)', hint: 'Max bounty listings shown on a station board at once.' },
+    maxContracts:      { label: 'Max Active Bounties (count)', hint: 'Max bounties the player can hold simultaneously.' },
+    refillDelay:       { label: 'Slot Refill Delay (s)', hint: 'Seconds an accepted offer slot stays empty before refilling.' },
+    chaseBonus:        { label: 'Chase Bonus (+s)', hint: 'Extra seconds added to the timer when a fleeing target jumps away.' },
+    range:             { label: 'Max Range (jumps)', hint: 'Maximum jump distance for spawned targets or destinations.' },
+    postRange:         { label: 'Post Range (jumps)', hint: 'How many jumps away a station can post bounties for.' },
+    postHereChance:    { label: 'Post Here Chance (0–1)', hint: 'Probability a new bounty spawns in the current system instead of a neighbor.' },
+    warnAt:            { label: 'Low-Time Warning (s)', hint: 'Seconds remaining when the HUD warns the bounty is about to expire.' },
+    nemesisPostChance: { label: 'Nemesis Chance (0–1)', hint: 'Probability an escaped bounty returns as a high-payout Nemesis.' },
+    base:              { label: 'Base (s / cr)', hint: 'Base time (s) or base credit payout (cr) before scaling.' },
+    perTier:           { label: 'Per-Tier Bonus (+s)', hint: 'Extra seconds added per bounty difficulty tier.' },
+    perJump:           { label: 'Per-Jump (+s / +cr)', hint: 'Added per jump along the route.' },
+    perTonne:          { label: 'Pay / Tonne (cr/t)', hint: 'Extra credits paid per tonne of courier cargo.' },
+    interval:          { label: 'Check Interval (s)', hint: 'Seconds between wander or ambush rolls.' },
+    chance:            { label: 'Trigger Chance (0–1)', hint: 'Probability the target jumps to an adjacent system each interval.' },
+    requisitionPrice:  { label: 'Requisition Price (commendations)', hint: 'Commendation cost at faction offices to claim Mk II prize gear by slot.' },
+    minHostility:      { label: 'Min Hostility (0–4)', hint: 'Minimum system hostility tier where pirate revenge squads ambush.' },
+    distance:          { label: 'Spawn Distance (km)', scale: 10, hint: 'Distance from player where a revenge squad warps in.' },
+    offersPerStation:  { label: 'Offers / Station (count)', hint: 'Number of contract offers generated per station.' },
+    refresh:           { label: 'Board Refresh (s)', hint: 'Seconds before unaccepted contracts rotate out.' },
+    maxActive:         { label: 'Max Active Contracts (count)', hint: 'Maximum simultaneous station contracts the player can accept.' },
+    standing:          { label: 'Standing Gain', hint: 'Faction standing awarded on completion.' },
+    weights:           { label: 'Contract Type Weights', hint: 'Relative spawn weights per contract kind (normalized automatically).' },
+    packages:          { label: 'Packages (crates)', hint: 'Min / max sealed cargo crates to haul.' },
+    collateral:        { label: 'Collateral (× pay)', hint: 'Deposit multiplier held up front and forfeited on failure.' },
+    value:             { label: 'Order Value (cr)', hint: 'Min / max base market value of requested items.' },
+    premium:           { label: 'Pay Premium (× value)', hint: 'Payout multiplier over base market price.' },
+    rebuildPremium:    { label: 'Rebuild Premium (× value)', hint: 'Higher multiplier when the station urgently needs rebuild parts.' },
+    units:             { label: 'Ore Quota (units)', hint: 'Min / max ore units requested.' },
+    localPremium:      { label: 'Local Premium (× value)', hint: 'Payout multiplier for ores found in the local system.' },
+    rarePremium:       { label: 'Rare Premium (× value)', hint: 'Payout multiplier for out-of-system rare ores.' },
+    perAmbush:         { label: 'Per-Ambush Bonus (cr)', hint: 'Extra credits paid for each pirate ambush wave.' },
+    ambushes:          { label: 'Ambushes (waves)', hint: 'Min / max ambush waves during the escort.' },
+    pirates:           { label: 'Pirates / Wave (ships)', hint: 'Min / max hostile ships spawned per ambush.' },
+    traderHealth:      { label: 'Trader HP (× base)', hint: 'Hull HP multiplier for the escorted freighter.' },
+    cruiseSpeed:       { label: 'Cruise Speed (GU/s)', hint: 'Escort convoy travel speed.' },
+    maxDistance:       { label: 'Max Distance (km)', scale: 10, hint: 'Max separation from the escorted ship before warning.' },
+    leash:             { label: 'Leash Range (km)', scale: 10, hint: 'Distance beyond which the escort leash timer counts down.' },
+    leashSeconds:      { label: 'Leash Grace (s)', hint: 'Seconds allowed outside leash range before failing the escort.' },
+    time:              { label: 'Time Limit (s)', hint: 'Seconds allowed to complete the contract.' },
+    credits:           { label: 'Reward (cr)' },
+    commendations:     { label: 'Commendations' },
+    prize:             { label: 'Prize Drop Chance (0–1+)' },
+    weaponShare:       { label: 'Weapon Share (0–1)', hint: 'Chance a dropped prize is a weapon instead of a module.' },
+    flee:              { label: 'Flee Threshold (0–1)', hint: 'Hull fraction at which the target attempts to warp away.' },
+  },
+  'professions.toml': {
+    perk_label:  { label: 'Perk Label', wide: true, hint: 'Display format string shown in the Career tab (%d = perk percentage).' },
+    perk_step:   { label: 'Perk Step / Rank (×)', hint: 'Bonus gained per rank above Novice (e.g. 0.08 = +8% per rank).' },
+    description: { label: 'Description', wide: true },
+  },
+};
+
+function getFieldMeta(fname, key) {
+  return (FIELD_META[fname] && FIELD_META[fname][key]) || {};
+}
+
+function weightSumBarHtml(items, field = 'weight', target = 1.0) {
+  if (!Array.isArray(items) || items.length === 0) return '';
+  if (!items.some(x => x && typeof x[field] === 'number')) return '';
+  const sum = items.reduce((acc, x) => acc + Number((x && x[field]) || 0), 0);
+  const exact = Math.abs(sum - target) < 0.005;
+  const pillCls = field === 'weight' ? (exact ? 'green' : 'gold') : 'teal';
+  const note = field === 'weight'
+    ? (exact ? 'sums to 1.00' : `diff ${(sum - target) >= 0 ? '+' : ''}${(sum - target).toFixed(2)} (relative weights)`)
+    : 'expected avg drops / roll';
+  return `<div class="sum-bar">
+    <span>${field === 'weight' ? 'Weight Sum' : 'Chance Sum'}: <strong>${sum.toFixed(2)}</strong></span>
+    <span class="pill ${pillCls}">${note}</span>
+  </div>`;
+}
+
+function getDocDraft(fname) {
+  if (!DRAFT.docs[fname]) {
+    DRAFT.docs[fname] = JSON.parse(JSON.stringify((DB.docs && DB.docs[fname]) || {}));
+  }
+  return DRAFT.docs[fname];
+}
+
+function getDocView(fname) {
+  return DRAFT.docs[fname] || (DB.docs && DB.docs[fname]) || {};
+}
+
+function rgbToHex(arr) {
+  const c = v => Math.max(0, Math.min(255, Math.round(Number(v || 0) * 255))).toString(16).padStart(2, '0');
+  return '#' + c(arr[0]) + c(arr[1]) + c(arr[2]);
+}
+
+function hexToRgb(hex) {
+  const h = hex.replace('#', '');
+  return [
+    +(parseInt(h.slice(0, 2), 16) / 255).toFixed(2),
+    +(parseInt(h.slice(2, 4), 16) / 255).toFixed(2),
+    +(parseInt(h.slice(4, 6), 16) / 255).toFixed(2),
+  ];
+}
+
+function isRgbArray(key, val) {
+  return (key === 'color' || key === 'accent') && Array.isArray(val) && val.length === 3 && val.every(x => typeof x === 'number');
+}
+
+function isItemKey(key) {
+  return key === 'item' || key === 'secondary';
+}
+
+function setByPath(root, path, value) {
+  let cur = root;
+  for (let i = 0; i < path.length - 1; i++) cur = cur[path[i]];
+  cur[path[path.length - 1]] = value;
+}
+
+function getByPath(root, path) {
+  let cur = root;
+  for (const seg of path) { if (cur == null) return undefined; cur = cur[seg]; }
+  return cur;
+}
+
+function docSet(fname, path, val, rerender = false) {
+  const doc = getDocDraft(fname);
+  setByPath(doc, path, val);
+  updateDraftBadges();
+  if (rerender) render();
+}
+
+function docRemoveAt(fname, path, idx) {
+  const doc = getDocDraft(fname);
+  const arr = getByPath(doc, path);
+  if (Array.isArray(arr)) arr.splice(idx, 1);
+  updateDraftBadges();
+  render();
+}
+
+function docAddRow(fname, path, sample) {
+  const doc = getDocDraft(fname);
+  const arr = getByPath(doc, path);
+  if (!Array.isArray(arr)) return;
+  let next;
+  if (sample && typeof sample === 'object' && !Array.isArray(sample)) {
+    next = {};
+    for (const [k, v] of Object.entries(sample)) {
+      if (typeof v === 'number') next[k] = k === 'chance' ? 0.25 : k === 'weight' ? 0.5 : 1;
+      else if (typeof v === 'boolean') next[k] = false;
+      else if (Array.isArray(v)) next[k] = [...v];
+      else if (typeof v === 'object' && v) next[k] = { ...v };
+      else next[k] = '';
+    }
+  } else if (typeof sample === 'number') next = 0;
+  else next = '';
+  arr.push(next);
+  updateDraftBadges();
+  render();
+}
+
+function collectDocSections(doc) {
+  const sections = [];
+  for (const [k, v] of Object.entries(doc || {})) {
+    if (v && typeof v === 'object' && !Array.isArray(v)) {
+      const children = Object.entries(v);
+      // Expand map-of-subtables (like role.*, composition.*, archetypes.*, hostility.levels.*)
+      const allSubObj = children.length > 0 && children.every(([, cv]) => cv && typeof cv === 'object' && !Array.isArray(cv));
+      if (allSubObj && ['role', 'composition', 'archetypes', 'roles'].includes(k)) {
+        for (const [ck] of children) sections.push({ id: `${k}.${ck}`, label: `${k}.${ck}`, path: [k, ck] });
+      } else {
+        sections.push({ id: k, label: k, path: [k] });
+      }
+    } else {
+      sections.push({ id: k, label: k, path: [k] });
+    }
+  }
+  return sections;
+}
+
+function renderValueEditor(fname, path, key, val) {
+  const pJson = esc(JSON.stringify(path));
+  const meta = getFieldMeta(fname, key);
+  const label = meta.label || key;
+  const hintHtml = meta.hint ? `<span class="field-hint">${esc(meta.hint)}</span>` : '';
+  const scale = meta.scale || 1;
+  const wideStyle = meta.wide ? ' style="grid-column:1/-1"' : '';
+
+  if (typeof val === 'boolean') {
+    return `<div class="field"${wideStyle}><label><input type="checkbox" ${val?'checked':''} onchange="docSet('${esc(fname)}', ${pJson}, this.checked)"> ${esc(label)}</label>${hintHtml}</div>`;
+  }
+  if (typeof val === 'number') {
+    const disp = scale !== 1 ? +(val * scale).toFixed(3) : val;
+    const step = scale !== 1 ? 'any' : (Number.isInteger(val) ? '1' : 'any');
+    const expr = scale !== 1 ? `Number(this.value) / ${scale}` : 'Number(this.value)';
+    const onCh = (key === 'weight' || key === 'chance') ? ` onchange="render()"` : '';
+    return `<div class="field"${wideStyle}><label>${esc(label)}</label><input class="mono" type="number" step="${step}" value="${disp}" oninput="docSet('${esc(fname)}', ${pJson}, ${expr})"${onCh}>${hintHtml}</div>`;
+  }
+  if (typeof val === 'string') {
+    const listAttr = isItemKey(key) || (path[0] === 'materials') ? ' list="allItemNames"' : '';
+    if (val.length > 70 || key === 'description') {
+      return `<div class="field" style="grid-column:1/-1"><label>${esc(label)}</label><textarea oninput="docSet('${esc(fname)}', ${pJson}, this.value)">${esc(val)}</textarea>${hintHtml}</div>`;
+    }
+    return `<div class="field"${wideStyle}><label>${esc(label)}</label><input${listAttr} value="${esc(val)}" oninput="docSet('${esc(fname)}', ${pJson}, this.value)">${hintHtml}</div>`;
+  }
+  if (isRgbArray(key, val)) {
+    return `<div class="field"><label>${esc(label)}</label><div class="color-pair">
+      <input type="color" value="${rgbToHex(val)}" oninput="docSet('${esc(fname)}', ${pJson}, hexToRgb(this.value), true)">
+      <span class="mono dim" style="font-size:12px">[${val.join(', ')}]</span>
+    </div>${hintHtml}</div>`;
+  }
+  if (Array.isArray(val)) {
+    if (val.length === 2 && val.every(x => typeof x === 'number')) {
+      const d0 = scale !== 1 ? +(val[0] * scale).toFixed(3) : val[0];
+      const d1 = scale !== 1 ? +(val[1] * scale).toFixed(3) : val[1];
+      const expr = scale !== 1 ? `Number(this.value) / ${scale}` : 'Number(this.value)';
+      return `<div class="field"${wideStyle}><label>${esc(label)} (min / max)</label><div class="row2">
+        <input class="mono" type="number" step="any" value="${d0}" oninput="docSet('${esc(fname)}', ${esc(JSON.stringify([...path, 0]))}, ${expr})">
+        <input class="mono" type="number" step="any" value="${d1}" oninput="docSet('${esc(fname)}', ${esc(JSON.stringify([...path, 1]))}, ${expr})">
+      </div>${hintHtml}</div>`;
+    }
+    if (val.every(x => typeof x === 'string')) {
+      const useItems = path[0] === 'rarity' || key === 'items' || key === 'modules' || key === 'rare_modules';
+      return `<div class="doc-card" style="grid-column:1/-1">
+        <div class="doc-card-head"><h4>${esc(label)} (${val.length})</h4><button class="btn sm" onclick='docAddRow("${esc(fname)}", ${JSON.stringify(path)}, "")'>+ Add</button></div>
+        ${hintHtml}
+        <div class="doc-rows">${val.map((s, idx) => `
+          <div class="doc-row">
+            <input class="${useItems?'item-in':''}" ${useItems?'list="allItemNames"':''} value="${esc(s)}" oninput="docSet('${esc(fname)}', ${esc(JSON.stringify([...path, idx]))}, this.value)">
+            <button class="btn sm danger" onclick="docRemoveAt('${esc(fname)}', ${pJson}, ${idx})">×</button>
+          </div>
+        `).join('')}</div>
+      </div>`;
+    }
+    if (val.every(x => x && typeof x === 'object' && !Array.isArray(x))) {
+      const sample = val[0] || { item: '', weight: 1 };
+      const isCompact = ['drops', 'ores', 'loot', 'pool'].includes(key);
+      const sumBar = weightSumBarHtml(val, 'weight') || weightSumBarHtml(val, 'chance');
+      if (isCompact) {
+        return `<div class="doc-card" style="grid-column:1/-1">
+          <div class="doc-card-head"><h4>${esc(label)} (${val.length})</h4><button class="btn sm" onclick='docAddRow("${esc(fname)}", ${JSON.stringify(path)}, ${esc(JSON.stringify(sample))})'>+ Add Row</button></div>
+          <div class="doc-rows">${val.map((row, idx) => `
+            <div class="doc-row">
+              ${Object.entries(row).map(([rk, rv]) => {
+                const rp = esc(JSON.stringify([...path, idx, rk]));
+                if (typeof rv === 'boolean') return `<label><input type="checkbox" ${rv?'checked':''} onchange="docSet('${esc(fname)}', ${rp}, this.checked)"> ${esc(rk)}</label>`;
+                if (typeof rv === 'number') return `<label>${esc(rk)}</label><input class="num-in" type="number" step="any" value="${rv}" oninput="docSet('${esc(fname)}', ${rp}, Number(this.value))"${(rk==='weight'||rk==='chance')?' onchange="render()"':''}>`;
+                return `<label>${esc(rk)}</label><input class="${isItemKey(rk)?'item-in':''}" ${isItemKey(rk)?'list="allItemNames"':''} value="${esc(rv)}" oninput="docSet('${esc(fname)}', ${rp}, this.value)">`;
+              }).join('')}
+              <button class="btn sm danger" onclick="docRemoveAt('${esc(fname)}', ${pJson}, ${idx})">×</button>
+            </div>
+          `).join('')}</div>
+          ${sumBar}
+        </div>`;
+      }
+      return `<div class="doc-card" style="grid-column:1/-1">
+        <div class="doc-card-head"><h4>${esc(label)} (${val.length})</h4><button class="btn sm" onclick='docAddRow("${esc(fname)}", ${JSON.stringify(path)}, ${esc(JSON.stringify(sample))})'>+ Add Entry</button></div>
+        ${val.map((row, idx) => `
+          <div class="doc-card" style="background:var(--bg)">
+            <div class="doc-card-head">
+              <h4>#${idx + 1} ${esc(row.name || row.title || row.id || '')}</h4>
+              <button class="btn sm danger" onclick="docRemoveAt('${esc(fname)}', ${pJson}, ${idx})">Remove</button>
+            </div>
+            <div class="doc-grid">${Object.entries(row).map(([rk, rv]) => renderValueEditor(fname, [...path, idx, rk], rk, rv)).join('')}</div>
+          </div>
+        `).join('')}
+        ${sumBar}
+      </div>`;
+    }
+    return `<div class="field"><label>${esc(label)}</label><input class="mono" value="${esc(JSON.stringify(val))}" onchange="try{docSet('${esc(fname)}', ${pJson}, JSON.parse(this.value))}catch(e){toast('Invalid JSON array',true)}">${hintHtml}</div>`;
+  }
+  if (val && typeof val === 'object') {
+    const numEntries = Object.values(val).filter(x => typeof x === 'number');
+    const weightObjSum = key === 'weights' && numEntries.length > 0
+      ? `<div class="sum-bar"><span>Weight Sum: <strong>${numEntries.reduce((a, b) => a + b, 0).toFixed(2)}</strong></span><span class="pill teal">relative weights</span></div>`
+      : '';
+    return `<div class="doc-card" style="grid-column:1/-1">
+      <div class="doc-card-head"><h4>${esc(label)}</h4></div>
+      ${hintHtml}
+      <div class="doc-grid">${Object.entries(val).map(([ck, cv]) => renderValueEditor(fname, [...path, ck], ck, cv)).join('')}</div>
+      ${weightObjSum}
+    </div>`;
+  }
+  return '';
+}
+
+function renderStructuredDoc(app, fname) {
+  const doc = getDocView(fname);
+  const dirty = Boolean(DRAFT.docs[fname]);
+  const allSections = collectDocSections(doc);
+  const q = STATE.search.toLowerCase();
+  const sections = allSections.filter(s => {
+    if (!q) return true;
+    const val = getByPath(doc, s.path);
+    return s.label.toLowerCase().includes(q) || JSON.stringify(val).toLowerCase().includes(q);
+  });
+  let activeId = STATE.docSection[fname];
+  if (!sections.some(s => s.id === activeId)) activeId = sections[0]?.id || null;
+  STATE.docSection[fname] = activeId;
+  const active = sections.find(s => s.id === activeId) || null;
+  const activeVal = active ? getByPath(doc, active.path) : null;
+
+  app.innerHTML = `
+    <div class="doc-layout">
+      <div class="doc-nav">
+        <div class="toolbar" style="padding:8px">
+          <input class="search" id="srch" placeholder="Filter ${esc(fname)}..." value="${esc(STATE.search)}" style="min-width:0">
+        </div>
+        <div class="doc-nav-list">
+          ${sections.map(s => `<button class="doc-nav-item ${s.id===activeId?'active':''}" onclick="STATE.docSection['${esc(fname)}']='${esc(s.id)}'; render()">
+            <span>${esc(s.label)}</span>
+          </button>`).join('')}
+        </div>
+      </div>
+      <div class="doc-pane">
+        <div class="doc-card-head" style="border-bottom:1px solid var(--border);padding-bottom:8px">
+          <h4 style="font-size:14px">${dirty ? '● ' : ''}res/data/${esc(fname)}${active ? ' · [' + esc(active.label) + ']' : ''}</h4>
+          <div style="display:flex;gap:6px;align-items:center">
+            <span class="pill ${dirty?'gold':'teal'} mono">${dirty ? 'CACHED' : 'Saved'}</span>
+            ${dirty ? `<button class="btn sm danger" onclick="revertSingle('docs','${esc(fname)}')">Revert File</button>` : ''}
+            <button class="btn sm primary" onclick="saveAllDrafts()">Save All</button>
+          </div>
+        </div>
+        ${active ? (
+          activeVal && typeof activeVal === 'object' && !Array.isArray(activeVal)
+            ? `<div class="doc-grid">${Object.entries(activeVal).map(([k, v]) => renderValueEditor(fname, [...active.path, k], k, v)).join('')}</div>`
+            : `<div class="doc-grid">${renderValueEditor(fname, active.path, active.label, activeVal)}</div>`
+        ) : '<div class="empty">No matching sections.</div>'}
+      </div>
+    </div>
+  `;
+  bindToolbar();
+}
+
 /* ======================== WEAPONS TAB ======================== */
+function weaponBalanceHtml(shd, arm) {
+  const s = Number(shd || 0), a = Number(arm || 0);
+  const prod = s * a;
+  const avg = (s + a) / 2;
+  const cls = prod > 1.15 ? 'gold' : prod < 0.90 ? 'red' : 'green';
+  const verdict = prod > 1.15 ? 'HIGH' : prod < 0.90 ? 'LOW' : 'BALANCED';
+  const bias = Math.abs(s - a) < 0.1 ? 'Neutral' : (s > a ? 'Anti-Shield' : 'Anti-Armor');
+  return `<span>Shd×Arm: <strong>${prod.toFixed(2)}</strong> · Avg: <strong>${avg.toFixed(2)}</strong></span>
+    <span><span class="pill ${cls}">${verdict}</span> <span class="pill">${bias}</span></span>`;
+}
+
 function renderWeapons(app) {
   const classes = DB.weapons.classes || {};
   app.innerHTML = `<div class="wep-grid">${Object.entries(classes).map(([key, base]) => {
@@ -1061,24 +1792,25 @@ function renderWeapons(app) {
     return `
     <div class="wep-card ${dirty?'dirty':''}" data-wkey="${esc(key)}">
       <h4><span>${dirty?'● ':''}${esc(c.label || key)}</span><span class="pill ${dirty?'gold':'teal'} mono">${esc(key)}</span></h4>
-      <div class="field"><label>Description</label><textarea class="w_desc" style="min-height:48px" oninput="syncWeaponCard('${esc(key)}', this)">${esc(c.description || '')}</textarea></div>
+      <div class="field"><label>Description</label><textarea class="w_desc" style="min-height:92px" oninput="syncWeaponCard('${esc(key)}', this)">${esc(c.description || '')}</textarea></div>
       <div class="row3">
-        <div class="field"><label>Optimal (m)</label><input class="w_opt mono" type="number" step="1000" value="${c.optimal_m ?? ''}" oninput="syncWeaponCard('${esc(key)}', this)"></div>
-        <div class="field"><label>Falloff (m)</label><input class="w_fall mono" type="number" step="1000" value="${c.falloff_m ?? ''}" oninput="syncWeaponCard('${esc(key)}', this)"></div>
-        <div class="field"><label>Tracking</label><input class="w_trk mono" type="number" step="0.05" value="${c.tracking ?? ''}" oninput="syncWeaponCard('${esc(key)}', this)"></div>
+        <div class="field"><label>Optimal (km)</label><input class="w_opt mono" type="number" step="1" value="${c.optimal_m != null ? +(c.optimal_m / 1000).toFixed(3) : ''}" oninput="syncWeaponCard('${esc(key)}', this)"></div>
+        <div class="field"><label>Falloff (km)</label><input class="w_fall mono" type="number" step="1" value="${c.falloff_m != null ? +(c.falloff_m / 1000).toFixed(3) : ''}" oninput="syncWeaponCard('${esc(key)}', this)"></div>
+        <div class="field"><label>Tracking (× mult)</label><input class="w_trk mono" type="number" step="0.05" value="${c.tracking ?? ''}" oninput="syncWeaponCard('${esc(key)}', this)"><span class="field-hint">1.0 = baseline traverse</span></div>
       </div>
       <div class="row2">
-        <div class="field"><label>vs Shield Mult</label><input class="w_shd mono" type="number" step="0.05" value="${c.shield_mult ?? ''}" oninput="syncWeaponCard('${esc(key)}', this)"></div>
-        <div class="field"><label>vs Armor Mult</label><input class="w_arm mono" type="number" step="0.05" value="${c.armor_mult ?? ''}" oninput="syncWeaponCard('${esc(key)}', this)"></div>
+        <div class="field"><label>vs Shield Mult (×)</label><input class="w_shd mono" type="number" step="0.05" value="${c.shield_mult ?? ''}" oninput="syncWeaponCard('${esc(key)}', this)"></div>
+        <div class="field"><label>vs Armor Mult (×)</label><input class="w_arm mono" type="number" step="0.05" value="${c.armor_mult ?? ''}" oninput="syncWeaponCard('${esc(key)}', this)"></div>
       </div>
+      <div class="wep-balance">${weaponBalanceHtml(c.shield_mult, c.armor_mult)}</div>
       <div style="display:flex;justify-content:space-between;align-items:center;margin-top:4px">
-        <div style="display:flex;gap:12px;font-size:11px;color:var(--sub)">
+        <div style="display:flex;gap:12px;font-size:12px;color:var(--sub)">
           <label><input type="checkbox" class="w_guided" ${c.guided?'checked':''} onchange="syncWeaponCard('${esc(key)}', this)"> Guided</label>
           <label><input type="checkbox" class="w_anti" ${c.anti_swarm?'checked':''} onchange="syncWeaponCard('${esc(key)}', this)"> Anti-Swarm</label>
         </div>
         <div style="display:flex;gap:6px">
           ${dirty ? `<button class="btn sm danger" onclick="revertSingle('weapons','${esc(key)}')">Revert</button>` : ''}
-          <span class="dim mono" style="font-size:10px;align-self:center">${dirty ? 'Cached' : 'Saved'}</span>
+          <span class="dim mono" style="font-size:11px;align-self:center">${dirty ? 'Cached' : 'Saved'}</span>
         </div>
       </div>
     </div>
@@ -1088,17 +1820,21 @@ function renderWeapons(app) {
 function syncWeaponCard(key, el) {
   const card = el.closest('.wep-card');
   const orig = DB.weapons.classes[key] || {};
+  const shd = Number(card.querySelector('.w_shd').value);
+  const arm = Number(card.querySelector('.w_arm').value);
   DRAFT.weapons[key] = {
     ...orig,
     description: card.querySelector('.w_desc').value,
-    optimal_m: Number(card.querySelector('.w_opt').value),
-    falloff_m: Number(card.querySelector('.w_fall').value),
+    optimal_m: Math.round(Number(card.querySelector('.w_opt').value) * 1000),
+    falloff_m: Math.round(Number(card.querySelector('.w_fall').value) * 1000),
     tracking: Number(card.querySelector('.w_trk').value),
-    shield_mult: Number(card.querySelector('.w_shd').value),
-    armor_mult: Number(card.querySelector('.w_arm').value),
+    shield_mult: shd,
+    armor_mult: arm,
     guided: card.querySelector('.w_guided').checked,
     anti_swarm: card.querySelector('.w_anti').checked,
   };
+  const bal = card.querySelector('.wep-balance');
+  if (bal) bal.innerHTML = weaponBalanceHtml(shd, arm);
   card.classList.add('dirty');
   updateDraftBadges();
 }
@@ -1170,11 +1906,14 @@ function selectRow(id) {
   } else if (STATE.tab === 'recipes') {
     const r = mergedRecipes().find(x => x.id === id);
     if (r) renderRecipeForm(r);
+  } else if (STATE.tab === 'hulls') {
+    const h = mergedHulls().find(x => x.id === id);
+    if (h) renderHullForm(h);
   }
 }
 
 function getRecord(bucket, id) {
-  const list = bucket === 'items' ? mergedItems() : bucket === 'modules' ? mergedModules() : mergedRecipes();
+  const list = bucket === 'items' ? mergedItems() : bucket === 'modules' ? mergedModules() : bucket === 'hulls' ? mergedHulls() : mergedRecipes();
   return list.find(x => x.id === id) || null;
 }
 
@@ -1197,6 +1936,14 @@ function formatCellHtml(bucket, rec, field) {
     if (field === 'name') return `<strong>${esc(rec.name || '(unnamed)')}</strong>`;
     if (field === 'class') return `<span class="pill">${esc(recipeClassLabel(rec.class))}</span>`;
     if (field === 'duration') return `${rec.duration}s`;
+  } else if (bucket === 'hulls') {
+    if (field === 'name') return `<strong>${esc(rec.name || '(unnamed)')}</strong>`;
+    if (field === 'class') return `<span class="pill ${rec.class==='C'?'gold':rec.class==='L'?'teal':''}">${esc(rec.class)}</span>`;
+    if (field === 'role') return esc(rec.role || '');
+    if (field === 'hp') return Number(rec.stats?.maxHealth || 0).toLocaleString();
+    if (field === 'shd') return Number(rec.stats?.maxShield || 0).toLocaleString();
+    if (field === 'cargoCapacity') return rec.cargoCapacity ? Number(rec.cargoCapacity).toLocaleString() : '2,400';
+    if (field === 'moduleSlots') return `${rec.moduleSlots || 0}${rec.auxiliarySlots ? '+' + rec.auxiliarySlots + 'A' : ''}${rec.keystoneSlots ? '+K' : ''}`;
   }
   return esc(rec[field] ?? '');
 }
@@ -1216,10 +1963,15 @@ function openInlineCell(td, bucket, id, field) {
   tr?.scrollIntoView({ block: 'nearest' });
 
   const isNum = (bucket === 'items' && (field === 'volume' || field === 'mass' || field === 'price'))
-    || (bucket === 'recipes' && field === 'duration');
+    || (bucket === 'recipes' && field === 'duration')
+    || (bucket === 'hulls' && (field === 'hp' || field === 'shd' || field === 'cargoCapacity' || field === 'moduleSlots'));
   const origVal = bucket === 'items' && field === 'volume'
     ? (rec.volume ?? rec.mass ?? 0)
-    : (bucket === 'modules' && field === 'class' ? (rec.class || rec.size || 'S') : (rec[field] ?? ''));
+    : (bucket === 'modules' && field === 'class' ? (rec.class || rec.size || 'S')
+      : (bucket === 'hulls' && field === 'hp' ? (rec.stats?.maxHealth ?? 0)
+        : (bucket === 'hulls' && field === 'shd' ? (rec.stats?.maxShield ?? 0)
+          : (bucket === 'hulls' && field === 'cargoCapacity' ? (rec.cargoCapacity ?? 2400)
+            : (rec[field] ?? '')))));
 
   let input;
   if (bucket === 'modules' && field === 'slot') {
@@ -1231,7 +1983,7 @@ function openInlineCell(td, bucket, id, field) {
       if (origVal === opt) o.selected = true;
       input.appendChild(o);
     });
-  } else if (bucket === 'modules' && field === 'class') {
+  } else if ((bucket === 'modules' || bucket === 'hulls') && field === 'class') {
     input = document.createElement('select');
     input.className = 'cell-input';
     ['S', 'M', 'L', 'C'].forEach(opt => {
@@ -1270,6 +2022,10 @@ function openInlineCell(td, bucket, id, field) {
     if (bucket === 'modules' && field === 'class') {
       if (cur.slot === 'weapon') cur.size = val;
       else cur.class = val;
+    } else if (bucket === 'hulls' && field === 'hp') {
+      cur.stats = { ...(cur.stats || {}), maxHealth: val };
+    } else if (bucket === 'hulls' && field === 'shd') {
+      cur.stats = { ...(cur.stats || {}), maxShield: val };
     } else {
       cur[field] = val;
     }
@@ -1286,6 +2042,7 @@ function openInlineCell(td, bucket, id, field) {
       if (bucket === 'items') renderItemForm(cur);
       else if (bucket === 'modules') renderModuleForm(cur);
       else if (bucket === 'recipes') renderRecipeForm(cur);
+      else if (bucket === 'hulls') renderHullForm(cur);
     }
     return cur;
   };

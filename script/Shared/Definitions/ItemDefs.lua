@@ -60,7 +60,7 @@ end
 ---@field RawMaterials ItemsRawMaterials
 ---@field RefinedMaterials ItemsRefinedMaterials
 ---@field Gases ItemsGases
----@field Consumables ItemsConsumables
+---@field Consumable ItemsConsumable
 ---@field Module ItemsModule
 ---@field Weapon ItemsWeapon
 ---@field ShipHull ItemsShipHull
@@ -119,9 +119,8 @@ end
 ---@field Nitrogen ItemDefinition
 ---@field Oxygen ItemDefinition
 
----@class ItemsConsumables
+---@class ItemsConsumable
 ---@field Biomass ItemDefinition
----@field Ice ItemDefinition
 ---@field Water ItemDefinition
 ---@field EnergyCell ItemDefinition
 

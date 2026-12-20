@@ -396,6 +396,9 @@ function ItemTiers.describe(itemOrId)
         local Hulls = require("Shared.Registries.Hulls")
         local hull = Hulls:forItem(item.id)
         if hull then
+            if (not desc or desc == "") and hull.description and hull.description ~= "" then
+                desc = hull.description
+            end
             local cls = ItemTiers.classLabel(hull.class or "S")
             -- Its role under its name; the class is the first row
             group = hull.role or "Ship Hull"

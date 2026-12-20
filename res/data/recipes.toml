@@ -69,19 +69,6 @@ outputs = [
 ]
 
 [[recipe]]
-id = 5
-name = "Water Melter"
-class = "Refinery"
-duration = 6
-inputs = [
-    { item = "Energy Cell", count = 3 },
-    { item = "Ice", count = 15 },
-]
-outputs = [
-    { item = "Water", count = 20 },
-]
-
-[[recipe]]
 id = 6
 name = "Silicon"
 class = "Refinery"
@@ -116,7 +103,7 @@ class = "Refinery"
 duration = 22
 inputs = [
     { item = "Energy Cell", count = 1 },
-    { item = "Beronite", count = 1 },
+    { item = "Phenokite", count = 1 },
 ]
 outputs = [
     { item = "Beryllium", count = 1 },
@@ -1202,7 +1189,7 @@ class = "Refinery"
 duration = 16
 inputs = [
     { item = "Energy Cell", count = 2 },
-    { item = "Beronite", count = 2 },
+    { item = "Phenokite", count = 2 },
 ]
 outputs = [
     { item = "Lithium", count = 3 },
@@ -1835,7 +1822,7 @@ outputs = [
 
 [[recipe]]
 id = 121
-name = "Quantum Core Lattice Synthesis"
+name = "Quantum Core Lattice"
 class = "Factory"
 duration = 60
 inputs = [
@@ -2001,7 +1988,7 @@ outputs = [
 
 [[recipe]]
 id = 131
-name = "Capital Drive Core Assembly"
+name = "Capital Drive Core"
 class = "Factory"
 duration = 140
 inputs = [

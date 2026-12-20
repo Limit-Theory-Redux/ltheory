@@ -80,5 +80,12 @@ function Items:getByName(name)
     return self.byName[name] or self.byName[keyOf(name)]
 end
 
+--- Whether `item` is a waste/salvage byproduct (group `"Waste"`).
+---@param item ItemDefinition|nil
+---@return boolean
+function Items.isWaste(item)
+    return item ~= nil and item.group == "Waste"
+end
+
 ---@return Items
 return Items

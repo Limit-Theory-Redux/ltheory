@@ -709,6 +709,7 @@ function Polities:hostilityOf(systemId)
     local _, rivalShare = self:rival(systemId, owner.id)
     local firm = share - rivalShare >= c.margin
     if owner.kind == PIRATE then
+        if firm and c.interdictedFrom and share >= c.interdictedFrom then return 5 end
         return (share >= c.lawlessFrom and firm) and 4 or 3
     end
     if share >= c.secureFrom and firm and not owner.isPlayer then
