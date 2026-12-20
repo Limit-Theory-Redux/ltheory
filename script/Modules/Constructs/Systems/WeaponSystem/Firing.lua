@@ -56,8 +56,22 @@ function WeaponSystem:updateFromTracking(state)
             + (sourcePosition.y - targetPoint.y) ^ 2
             + (sourcePosition.z - targetPoint.z) ^ 2)
         local inRange = distance <= weapon.range
-        local hasSight = false
-        if solution then
+        turret.fireSolution = solution
+        turret.aimPosition = aimPosition
+        turret.inRange = inRange
+        turret.ready = aim ~= nil and aim.ready == true
+        local burstRemaining = turret.burstRemaining or 0
+        local burstReady = burstRemaining > 0
+            and (turret.burstGap or 0) <= 0
+        local canFire = not turret.groupDisabled
+            and solution ~= nil
+            and inRange
+            and turret.ready
+            and (turret.cooldown <= 0 or burstReady)
+            and (burstRemaining == 0 or (turret.burstGap or 0) <= 0)
+            and (control.triggerHeld == true or burstRemaining > 0)
+        local hasSight = nil
+        if canFire then
             -- LOS validates against THIS mount's engaged contact; role
             -- groups engaging different contacts don't block each other.
             local mountTargetBody = tracking.targetBody or targetBody
@@ -69,20 +83,8 @@ function WeaponSystem:updateFromTracking(state)
                 targetPoint,
                 state.losObstacles)
         end
-        turret.fireSolution = solution
-        turret.aimPosition = aimPosition
-        turret.inRange = inRange
         turret.hasLineOfSight = hasSight
-        turret.ready = aim ~= nil and aim.ready == true
-        local burstReady = (turret.burstRemaining or 0) > 0
-            and (turret.burstGap or 0) <= 0
-        readyByMount[mount.mountId] = not turret.groupDisabled
-            and solution ~= nil
-            and inRange
-            and hasSight
-            and turret.ready
-            and (turret.cooldown <= 0 or burstReady)
-            and ((turret.burstRemaining or 0) == 0 or (turret.burstGap or 0) <= 0)
+        readyByMount[mount.mountId] = canFire and hasSight == true
     end
 
     local hasBurstPending = false
