@@ -27,6 +27,7 @@ pub struct BindArgs {
     name: Option<String>,
     role: Option<BindMethodRole>,
     lua_ffi: bool,
+    meta: bool,
     out_param: bool,
 }
 
@@ -36,6 +37,7 @@ impl Default for BindArgs {
             name: None,
             role: None,
             lua_ffi: true,
+            meta: true,
             out_param: false,
         }
     }
@@ -62,6 +64,13 @@ impl BindArgs {
     /// Default: true
     pub fn gen_lua_ffi(&self) -> bool {
         self.lua_ffi
+    }
+
+    /// If true then corresponding functions will be added to the generated Lua meta stub file.
+    /// Set to false when `ffi_ext/*.lua` overrides the signature so meta stubs do not conflict.
+    /// Default: true
+    pub fn gen_meta(&self) -> bool {
+        self.meta
     }
 
     /// Specify if the return value should be sent via an &mut out parameter.
@@ -109,6 +118,16 @@ impl Parse for BindArgs {
                         ));
                     }
                 }
+                "meta" => {
+                    if let Lit::Bool(val) = &param.value.lit {
+                        res.meta = val.value();
+                    } else {
+                        return Err(Error::new(
+                            param.value.span(),
+                            "expected 'meta' bind attribute parameter as boolean literal",
+                        ));
+                    }
+                }
                 "out_param" => {
                     if let Lit::Bool(val) = &param.value.lit {
                         res.out_param = val.value();
@@ -122,7 +141,7 @@ impl Parse for BindArgs {
                 _ => {
                     return Err(Error::new(
                         param.name.span(),
-                        "expected bind attribute parameter: name, role, lua_ffi, out_param"
+                        "expected bind attribute parameter: name, role, lua_ffi, meta, out_param"
                             .to_string(),
                     ));
                 }

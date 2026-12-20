@@ -74,25 +74,6 @@ function Mesh:addVertex(px, py, pz, nx, ny, nz, u, v) end
 ---@param vertex Vertex
 function Mesh:addVertexRaw(vertex) end
 
--- The mesh's GPU resource id (as a plain scalar: `ResourceId` itself is
--- not an FFI type), lazily creating (or recreating, if the mesh changed)
--- the executor-owned resource just like `draw_bind` does - without also
--- drawing. For code that needs to reference the mesh instead of drawing
--- it itself.
----@param r Renderer
----@return uint64
-function Mesh:resourceId(r) end
-
----@param r Renderer
----@param scale number
-function Mesh:drawNormals(r, scale) end
-
----@param out Box3f
-function Mesh:getBound(out) end
-
----@param out Vec3f
-function Mesh:getCenter(out) end
-
 ---@return integer
 function Mesh:getIndexCount() end
 
@@ -173,12 +154,3 @@ function Mesh:computeNormals() end
 
 ---@param minDot number
 function Mesh:splitNormals(minDot) end
-
----@param r Renderer
----@param radius number
-function Mesh:computeAO(r, radius) end
-
----@param r Renderer
----@param sdf Tex3D
----@param radius number
-function Mesh:computeOcclusion(r, sdf, radius) end

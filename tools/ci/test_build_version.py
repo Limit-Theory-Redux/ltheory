@@ -213,11 +213,16 @@ def _extract_run_blocks(workflow_text: str) -> list[tuple[int, str]]:
 
 
 def test_workflows_have_no_expression_injection_or_version_sed():
-    for rel_path in (
+    workflow_paths = (
         ".github/workflows/_build-platforms.yaml",
         ".github/workflows/release.yaml",
         ".github/workflows/ci.yaml",
-    ):
+    )
+    action_paths = (
+        ".github/actions/gen-build-version/action.yml",
+        ".github/actions/setup-luajit/action.yml",
+    )
+    for rel_path in workflow_paths + action_paths:
         text = (ROOT / rel_path).read_text(encoding="utf-8")
         run_blocks = _extract_run_blocks(text)
         assert run_blocks, f"Expected run blocks in {rel_path}"
@@ -231,9 +236,10 @@ def test_workflows_have_no_expression_injection_or_version_sed():
                 f"Found sed invocation inside run: block at {rel_path}:{line_no}"
             )
 
-        assert re.search(
-            r"^permissions:\n  contents: read$", text, flags=re.MULTILINE
-        ), f"Workflow-level permissions: contents: read missing in {rel_path}"
+        if rel_path in workflow_paths:
+            assert re.search(
+                r"^permissions:\n  contents: read$", text, flags=re.MULTILINE
+            ), f"Workflow-level permissions: contents: read missing in {rel_path}"
 
 
 def test_reusable_build_workflow_structure():

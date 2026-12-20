@@ -95,8 +95,8 @@ if echo "$CHANGED_FILES" | grep -qE '^(res/data/|script/.*\.lua$|tools/data-chec
     fi
 fi
 
-# Workflow pin checks: GitHub Actions workflows or workflow_pin_check.py changed.
-if echo "$CHANGED_FILES" | grep -qE '^(\.github/workflows/[^/]+\.ya?ml|tools/ci/(test_)?workflow_pin_check\.py)$'; then
+# Workflow pin checks: GitHub Actions workflows, composite actions, or workflow_pin_check.py changed.
+if echo "$CHANGED_FILES" | grep -qE '^(\.github/workflows/[^/]+\.ya?ml|\.github/actions/.+\.ya?ml|tools/ci/(test_)?workflow_pin_check\.py)$'; then
     echo "==> [pre-push] Checking GitHub Actions are pinned to commit SHAs..."
     "$PY_BIN" tools/ci/workflow_pin_check.py
 fi

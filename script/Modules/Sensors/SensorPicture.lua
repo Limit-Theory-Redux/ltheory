@@ -46,6 +46,8 @@ local PULSE_HEARD_TIME = 4 -- seconds the HUD shows who heard a pulse
 ---@field objects SensorContact[] every object, contact or not
 ---@field target SensorTargetScan|nil
 ---@field frame { forward: SensorVec, right: SensorVec, up: SensorVec } the ship's axes the picture is in (unit length)
+---@field _contactPool? SensorContact[] pooled contact entries when reusing an `out` picture table
+---@field _targetScratch? SensorTargetScan reused target scan table when reusing an `out` picture table
 
 ---@param a Vec3f|SensorVec
 ---@param b Vec3f|SensorVec
@@ -62,18 +64,34 @@ local function place(pos, forward, right, up)
     return math.atan2(r, f) / DEG, math.atan2(u, flat) / DEG, math.sqrt(f * f + r * r + u * u)
 end
 
---- The picture of a sensor now.
+--- The picture of a sensor now. When `out` is provided, its table (along with
+--- `out.objects`, pooled contact entries, `out.target`, and `out.frame`) is
+--- populated and reused in place; omitting `out` allocates a fresh snapshot.
 ---@param sensor SensorComponent
 ---@param forward Vec3f|SensorVec the ship's nose (unit length)
 ---@param right Vec3f|SensorVec the ship's right (unit length)
 ---@param up Vec3f|SensorVec the ship's up (unit length)
+---@param out? SensorPictureData optional table to reuse in place
 ---@return SensorPictureData
-function SensorPicture.build(sensor, forward, right, up)
+function SensorPicture.build(sensor, forward, right, up, out)
     local state = sensor:getState()
     local readings = sensor:getReadings()
     local dials = state.dials
 
-    local objects, targetContact = {}, nil
+    local pic = out or {}
+    local objects = pic.objects
+    if not objects then
+        objects = {}
+        pic.objects = objects
+    end
+    local contactPool = out and pic._contactPool or nil
+    if out and not contactPool then
+        contactPool = {}
+        pic._contactPool = contactPool
+    end
+
+    local count = 0
+    local targetContact = nil
     local pulseHeardWithin = SensorModel.heardWithin(dials.power)
     local pulseRecent = state.pulseAge < PULSE_HEARD_TIME
     for i, o in ipairs(state.objects) do
@@ -82,28 +100,47 @@ function SensorPicture.build(sensor, forward, right, up)
             local m = state.memory[o]
             local ghost = r.tier == 0 and m ~= nil and m.tier >= 2 and o.lastPos ~= nil
             local bearing, elevation, distance = place(ghost and o.lastPos or o.pos, forward, right, up)
-            local c = {
-                object = o,
-                reading = r,
-                bearing = bearing,
-                elevation = elevation,
-                distance = distance,
-                world = ghost and o.seenAt or o.world,
-                index = i,
-                echo = state.echoes[o] or 0,
-                known = m and m.tier or 0,
-                age = m and m.age or 0,
-                stale = r.tier >= 1 and m ~= nil and m.tier > r.sensed and m.age > 0,
-                ghost = ghost,
-                lost = m and m.lost or 0,
-            }
+            count = count + 1
+            local c
+            if contactPool then
+                c = contactPool[count] or objects[count]
+                if not c then
+                    c = {}
+                end
+                contactPool[count] = c
+            else
+                c = {}
+            end
+            c.object = o
+            c.reading = r
+            c.bearing = bearing
+            c.elevation = elevation
+            c.distance = distance
+            c.world = ghost and o.seenAt or o.world
+            c.index = i
+            c.echo = state.echoes[o] or 0
+            c.known = m and m.tier or 0
+            c.age = m and m.age or 0
+            c.stale = r.tier >= 1 and m ~= nil and m.tier > r.sensed and m.age > 0
+            c.ghost = ghost
+            c.lost = m and m.lost or 0
             c.heardPulse = not ghost and pulseRecent and (o.kind == "ship" or o.kind == "station")
-                and c.distance <= pulseHeardWithin
-            objects[#objects + 1] = c
+                and distance <= pulseHeardWithin
+            objects[count] = c
             if o == state.target then targetContact = c end
         end
     end
-    local target
+    for i = #objects, count + 1, -1 do
+        local stale = objects[i]
+        if stale then
+            rawset(stale, "object", nil)
+            rawset(stale, "reading", nil)
+            rawset(stale, "world", nil)
+        end
+        objects[i] = nil
+    end
+
+    local target = nil
     if targetContact then
         local o = targetContact.object
         -- Its ranges (a search over distance per tier: some 200 runs of the
@@ -115,32 +152,70 @@ function SensorPicture.build(sensor, forward, right, up)
         end
         local echo = SensorModel.scanEcho(state, targetContact.reading.passive)
         local read = state.reads[o] or 0
-        target = {
-            contact = targetContact,
-            echo = echo,
-            read = read,
-            progress = state.progress[o] or 0,
-            reading = state.scanning and targetContact.reading.tier >= 1 and echo.level > read,
-            ranges = cache.ranges,
-        }
+        ---@cast read integer
+        if out then
+            target = pic._targetScratch or pic.target or {}
+            pic._targetScratch = target
+        else
+            target = {}
+        end
+        target.contact = targetContact
+        target.echo = echo
+        target.read = read
+        target.progress = state.progress[o] or 0
+        target.reading = state.scanning and targetContact.reading.tier >= 1 and echo.level > read
+        target.ranges = cache.ranges
+    elseif out then
+        local t = pic._targetScratch
+        if t then
+            rawset(t, "contact", nil)
+            rawset(t, "echo", nil)
+            rawset(t, "ranges", nil)
+        end
     end
 
-    return {
-        dials = dials,
-        scanning = state.scanning,
-        heat = state.heat,
-        bloom = state.heat >= SensorModel.constants.bloom,
-        heardWithin = SensorModel.heardWithin(dials.ownMw),
-        pulseAge = state.pulseAge,
-        pulseHeardWithin = SensorModel.heardWithin(dials.power),
-        objects = objects,
-        target = target,
+    local frame = pic.frame
+    if not frame then
         frame = {
             forward = { x = forward.x, y = forward.y, z = forward.z },
             right = { x = right.x, y = right.y, z = right.z },
             up = { x = up.x, y = up.y, z = up.z },
-        },
-    }
+        }
+        pic.frame = frame
+    else
+        local fwd, rgt, upv = frame.forward, frame.right, frame.up
+        if not fwd then
+            fwd = { x = forward.x, y = forward.y, z = forward.z }
+            frame.forward = fwd
+        else
+            fwd.x, fwd.y, fwd.z = forward.x, forward.y, forward.z
+        end
+        if not rgt then
+            rgt = { x = right.x, y = right.y, z = right.z }
+            frame.right = rgt
+        else
+            rgt.x, rgt.y, rgt.z = right.x, right.y, right.z
+        end
+        if not upv then
+            upv = { x = up.x, y = up.y, z = up.z }
+            frame.up = upv
+        else
+            upv.x, upv.y, upv.z = up.x, up.y, up.z
+        end
+    end
+
+    pic.dials = dials
+    pic.scanning = state.scanning
+    pic.heat = state.heat
+    pic.bloom = state.heat >= SensorModel.constants.bloom
+    pic.heardWithin = SensorModel.heardWithin(dials.ownMw)
+    pic.pulseAge = state.pulseAge
+    pic.pulseHeardWithin = pulseHeardWithin
+    pic.objects = objects
+    pic.target = target
+    pic.frame = frame
+    ---@cast pic SensorPictureData
+    return pic
 end
 
 return SensorPicture

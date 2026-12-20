@@ -276,10 +276,6 @@
 ---@class Sound
 ---@field public set3DPos fun(self: Sound, pos: Vec3f, vel?: Vec3f)
 
----@class WindowMode
----@field public Resizable integer
----@field public Shown integer
-
 ---@class Time
 ---@field public second integer
 ---@field public minute integer

@@ -39,15 +39,6 @@ function Tex3D:layerView(layer) end
 ---@return TexView
 function Tex3D:layerMipView(layer, level) end
 
----@param r Renderer
-function Tex3D:genMipmap(r) end
-
----@param r Renderer
----@param pf PixelFormat
----@param df DataFormat
----@return Bytes
-function Tex3D:getDataBytes(r, pf, df) end
-
 ---@return TexFormat
 function Tex3D:getFormat() end
 
@@ -58,9 +49,3 @@ function Tex3D:getSize() end
 ---@param level integer
 ---@return Vec3i
 function Tex3D:getSizeLevel(level) end
-
----@param r Renderer
----@param data Bytes
----@param pf PixelFormat
----@param df DataFormat
-function Tex3D:setDataBytes(r, data, pf, df) end

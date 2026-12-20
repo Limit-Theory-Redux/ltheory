@@ -119,7 +119,7 @@ function WorldMarker.hintWidth(hint, s) return measure(hint, px(HINT_SIZE, s)) e
 ---@param x number
 ---@param y number
 ---@param s number
----@param rgb number[]|nil its tint (nil: the kind's colour)
+---@param rgb UIRgbColor|number[]|nil its tint (nil: the kind's colour)
 ---@param alpha number
 function WorldMarker.icon(kind, x, y, s, rgb, alpha)
     local line = kind and (LINE_OF[kind] or (PoiIcons.isPlanet(kind) and "planet")
@@ -139,7 +139,7 @@ end
 ---@param name string
 ---@param dist string|nil
 ---@param s number
----@param color number[]|nil the name's colour (nil: the usual pale)
+---@param color UIRgbColor|number[]|nil the name's colour (nil: the usual pale)
 ---@param alpha number
 function WorldMarker.text(x, y, name, dist, s, color, alpha)
     local c = color or NAME
@@ -161,7 +161,7 @@ end
 ---@param hint string
 ---@param s number
 ---@param alpha number
----@param color number[]|nil its colour (nil: the usual hint grey; red when something is missing)
+---@param color UIRgbColor|number[]|nil its colour (nil: the usual hint grey; red when something is missing)
 function WorldMarker.hint(x, y, hint, s, alpha, color)
     local size = px(HINT_SIZE, s)
     local h = LINE * s
@@ -175,7 +175,7 @@ end
 ---@param y number
 ---@param width number
 ---@param frac number 0..1 remaining
----@param color number[]|nil { r, g, b }
+---@param color UIRgbColor|number[]|nil { r, g, b }
 ---@param alpha number
 ---@param s number
 function WorldMarker.bar(x, y, width, frac, color, alpha, s)

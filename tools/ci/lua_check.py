@@ -49,10 +49,15 @@ import untyped_params  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPT_DIR = "script"
-# Hand-written engine Lua: it runs in the game (ffi_ext) or types what the
-# scripts call (meta_manual), so it is checked like the scripts. The generated
-# stubs (meta) and vendored libraries are not.
-ENGINE_LUA_DIRS = ("engine/lib/phx/script/ffi_ext", "engine/lib/phx/script/meta_manual")
+META_LUA_DIR = "engine/lib/phx/script/meta"
+# Engine Lua checked by LuaLS: hand-written wrappers/stubs (ffi_ext,
+# meta_manual) plus auto-generated FFI type stubs (meta). Vendored libraries
+# (e.g. lfs_ffi.lua) are not checked.
+ENGINE_LUA_DIRS = (
+    "engine/lib/phx/script/ffi_ext",
+    "engine/lib/phx/script/meta_manual",
+    META_LUA_DIR,
+)
 CHECKED_DIRS = (SCRIPT_DIR, *ENGINE_LUA_DIRS)
 LUALS_VERSION = "3.19.2"
 LUALS_RELEASE_URL = (
@@ -358,6 +363,96 @@ def check_loose_tables(target_set: set[str] | None) -> list[Diagnostic]:
     return diags
 
 
+# --------------------------------------------------------------------------- .luarc.json globals
+
+META_LUA_DIRS = (
+    "engine/lib/phx/script/meta",
+    "engine/lib/phx/script/meta_manual",
+)
+# Top-level global variable or function declaration in a ---@meta file.
+# A bare `---@class Foo` without `Foo = ...` or `function Foo(...)` does not
+# declare a global value in LuaLS.
+META_GLOBAL_DECL_RE = re.compile(
+    r"^(?:function\s+(?P<fn>[A-Za-z_]\w*)\s*\(|(?P<var>[A-Za-z_]\w*)\s*=)",
+    re.MULTILINE,
+)
+
+
+def declared_meta_globals(meta_dirs: Iterable[Path] | None = None) -> set[str]:
+    """Every global name declared as a value or function in meta/ or meta_manual/."""
+    dirs = list(meta_dirs) if meta_dirs is not None else [REPO_ROOT / d for d in META_LUA_DIRS]
+    declared: set[str] = set()
+    for d in dirs:
+        if not d.is_dir():
+            continue
+        for path in sorted(d.rglob("*.lua")):
+            text = path.read_text(encoding="utf-8", errors="replace")
+            for match in META_GLOBAL_DECL_RE.finditer(text):
+                name = match.group("fn") or match.group("var")
+                if name:
+                    declared.add(name)
+    return declared
+
+
+def _luarc_global_lines(luarc_text: str) -> dict[str, int]:
+    """Map each entry in `.luarc.json`'s `diagnostics.globals` to its 1-based line number."""
+    lines: dict[str, int] = {}
+    in_globals = False
+    for number, line in enumerate(luarc_text.splitlines(), start=1):
+        if not in_globals:
+            if re.search(r'"diagnostics\.globals"\s*:\s*\[', line):
+                in_globals = True
+                after_open = line.split("[", 1)[1]
+                if "]" in after_open:
+                    for m in re.finditer(r'"([^"]+)"', after_open.split("]", 1)[0]):
+                        lines.setdefault(m.group(1), number)
+                    in_globals = False
+            continue
+        if "]" in line:
+            for m in re.finditer(r'"([^"]+)"', line.split("]", 1)[0]):
+                lines.setdefault(m.group(1), number)
+            break
+        for m in re.finditer(r'"([^"]+)"', line):
+            lines.setdefault(m.group(1), number)
+    return lines
+
+
+def find_untyped_luarc_globals(
+    luarc_path: Path = REPO_ROOT / ".luarc.json",
+    meta_dirs: Iterable[Path] | None = None,
+) -> list[Diagnostic]:
+    """Every entry in `.luarc.json` `diagnostics.globals` that lacks a typed meta stub."""
+    text = luarc_path.read_text(encoding="utf-8")
+    data = json.loads(text)
+    entries = data.get("diagnostics.globals") or []
+    if not isinstance(entries, list):
+        raise CheckError(f"{luarc_path}: 'diagnostics.globals' must be a list")
+    declared = declared_meta_globals(meta_dirs)
+    line_map = _luarc_global_lines(text)
+    rel = normalize_rel_path(luarc_path)
+    found: list[Diagnostic] = []
+    for name in entries:
+        if not isinstance(name, str):
+            continue
+        if name not in declared:
+            found.append(Diagnostic(
+                "luarc-globals",
+                rel,
+                line_map.get(name, 1),
+                1,
+                "error",
+                "untyped-global",
+                f"global '{name}' in .luarc.json has no typed declaration in "
+                "engine/lib/phx/script/meta/ or meta_manual/: add a `---@meta` stub in "
+                "meta_manual/ and remove it from diagnostics.globals",
+            ))
+    return found
+
+
+def check_luarc_globals() -> list[Diagnostic]:
+    return find_untyped_luarc_globals()
+
+
 # --------------------------------------------------------------------------- luacheck
 
 
@@ -390,7 +485,12 @@ def run_luacheck(target_files: list[str] | None) -> list[Diagnostic]:
     if not luacheck_bin:
         raise CheckError("luacheck executable not found on PATH (or pass --skip-luacheck)")
 
-    targets = target_files if target_files is not None else [SCRIPT_DIR]
+    if target_files is not None:
+        targets = [f for f in target_files if not f.startswith(f"{META_LUA_DIR}/")]
+        if not targets:
+            return []
+    else:
+        targets = [SCRIPT_DIR]
     cmd = [
         luacheck_bin,
         "--config",
@@ -772,6 +872,15 @@ def main() -> int:
     if args.mode == "changed":
         target_files = get_changed_lua_files(args.base_ref)
         if not target_files:
+            luarc_global_diags = check_luarc_globals()
+            if luarc_global_diags:
+                print("\n=== .luarc.json globals ===")
+                for d in luarc_global_diags:
+                    print(f"{d.file}:{d.line}:{d.col}: [ERROR] ({d.code}) {d.message}")
+                emit_annotations(luarc_global_diags)
+                write_step_summary(args.mode, [], [], [], [], luarc_global_diags)
+                print(f"\nLua static analysis FAILED with {len(luarc_global_diags)} issue(s).", file=sys.stderr)
+                return 1
             print("No changed Lua files under " + ", ".join(CHECKED_DIRS) + "; skipping static analysis.")
             write_step_summary(args.mode, [], [], [], [])
             return 0
@@ -851,7 +960,13 @@ def main() -> int:
     for d in loose_table_diags:
         print(f"{d.file}:{d.line}:{d.col}: [ERROR] ({d.code}) {d.message}")
     print(f"found {len(loose_table_diags)} issue(s) over the allowance (tools/ci/loose_tables.json).")
-    suppression_diags = require_diags + suppression_diags + untyped_diags + loose_table_diags
+
+    print("\n=== .luarc.json globals ===")
+    luarc_global_diags = check_luarc_globals()
+    for d in luarc_global_diags:
+        print(f"{d.file}:{d.line}:{d.col}: [ERROR] ({d.code}) {d.message}")
+    print(f"found {len(luarc_global_diags)} untyped global(s) in .luarc.json.")
+    suppression_diags = require_diags + suppression_diags + untyped_diags + loose_table_diags + luarc_global_diags
 
     all_diags = sorted(luacheck_diags + luals_diags + suppression_diags,
                        key=lambda d: (d.file, d.line, d.col, d.tool))

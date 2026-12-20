@@ -9,7 +9,7 @@ edition = "2024"
 license = "MIT/Apache-2.0"
 
 # Lints for every crate (each member has `[lints] workspace = true`, except
-# ltr, which copies these: see its Cargo.toml). Clippy's default groups are on
+# meridian, which copies these: see engine/bin/meridian/Cargo.toml). Clippy's default groups are on
 # as usual (correctness denies, suspicious/style/complexity/perf warn); the
 # lists below add the lints from the pedantic, nursery and restriction groups
 # that catch real bugs (wrong values, panics, races, undefined behaviour)

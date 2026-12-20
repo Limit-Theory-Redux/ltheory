@@ -183,7 +183,7 @@ local SIDE_PER_R = 2 * (128 / 120) * (24 / 22)
 ---@param x number
 ---@param y number
 ---@param r number
----@param rgb number[]|nil { r, g, b } (default: the kind's colour)
+---@param rgb UIRgbColor|number[]|nil { r, g, b } (default: the kind's colour)
 ---@param alpha number|nil
 function PoiIcons.draw(kind, x, y, r, rgb, alpha)
     local a = alpha or 1

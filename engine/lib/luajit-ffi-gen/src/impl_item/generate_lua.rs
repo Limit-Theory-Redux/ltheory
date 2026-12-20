@@ -76,7 +76,7 @@ impl ImplInfo {
 
         self.methods
             .iter()
-            .filter(|method| method.bind_args.gen_lua_ffi())
+            .filter(|method| method.bind_args.gen_lua_ffi() && method.bind_args.gen_meta())
             .for_each(|method| {
                 let (directives, docs): (_, Vec<_>) = method.doc.iter().partition(|d| {
                     if d.len() > 1 {
