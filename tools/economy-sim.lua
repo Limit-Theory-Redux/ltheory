@@ -843,6 +843,26 @@ if args.selftest then
     Attrition:update(1)
     check(next(funded.needs) == nil, "fenced plunder buys the parts a rebuild wants")
     check(Attrition:fundsAt(den) < 100000 and Attrition:fundsAt(den) > 90000, "and the rest is put by")
+    -- Per-hideout merchant resupply cooldown and plunder-funded cargo scaling
+    check(Attrition:canResupply(den, 0), "hideout accepts its first merchant delivery")
+    local bonus, subsidy = Manifests.plunderBonus(den)
+    check(bonus > 0 and subsidy > 0, "fenced plunder funds a larger merchant load")
+    local baseWorth = Manifests.worth(Manifests.roll("pirateMerchant", rng))
+    local boostedWorth = Manifests.worth(Manifests.roll("pirateMerchant", rng, bonus))
+    check(boostedWorth > baseWorth, "plunder-backed merchant carries more parts than baseline")
+    local fundsBeforeSpend = Attrition:fundsAt(den)
+    local spent = Attrition:spend(den, subsidy)
+    check(spent > 0 and Attrition:fundsAt(den) < fundsBeforeSpend, "plunder subsidy is deducted on delivery")
+    Attrition:recordResupply(den, 100)
+    check(not Attrition:canResupply(den, 100 + Config.game.hideouts.merchantPlunderCooldown - 1),
+        "hideout rejects another delivery during plunder-funded cooldown")
+    check(Attrition:canResupply(den, 100 + Config.game.hideouts.merchantPlunderCooldown),
+        "plunder funds unlock earlier resupply once plunder cooldown elapses")
+    Attrition:spend(den, Attrition:fundsAt(den))
+    check(not Attrition:canResupply(den, 100 + Config.game.hideouts.merchantCooldown - 1),
+        "without plunder funds, hideout waits the full baseline cooldown")
+    check(Attrition:canResupply(den, 100 + Config.game.hideouts.merchantCooldown),
+        "hideout accepts again once baseline cooldown elapses")
 
     -- Hulls wait in berths: a hangar holds them whatever their mass
     local hangar = StockComponent(Config.game.factory.hangarCapacity)
@@ -2200,7 +2220,7 @@ out("")
 --- hideout (--hideout; without one it comes from outside, as in the game),
 --- a lawful ship at the other stations.
 local combat = {
-    timer = 0, roles = {}, total = 0, lost = 0,
+    timer = 0, clock = 0, roles = {}, total = 0, lost = 0,
     lawful = { built = 0, shippedIn = 0, down = 0, lost = 0 },
     pirate = { built = 0, shippedIn = 0, down = 0, lost = 0, notRebuilt = 0 },
     merchants = {}, supplied = 0, plundered = 0, raids = {},
@@ -2239,6 +2259,7 @@ end
 ---@param dt number
 local function updateCombat(dt)
     if args.combat <= 0 or combat.total <= 0 then return end
+    combat.clock = combat.clock + dt
     combat.timer = combat.timer - dt
     while combat.timer <= 0 do
         combat.timer = combat.timer + 3600 / args.combat
@@ -2255,7 +2276,7 @@ local function updateCombat(dt)
         local at = pirate and (hideout and { hideout } or {}) or lawfulStations
         if not Attrition:lose(role, at) and pirate then side.notRebuilt = side.notRebuilt + 1 end
         -- A hauler pirates shot down: what came through its wreck, flown home
-        if hideout and (role == "trader" or role == "miner") and rng:getUniform() < args.pillage then
+        if hideout and (role == "trader" or role == "blockadeRunner" or role == "miner") and rng:getUniform() < args.pillage then
             local wreck = { manifest = Manifests.roll(role, rng) }
             if role == "miner" then
                 wreck.cargo = { itemId = pickOre(systems[1].ores).id, count = Config.game.npc.roles.miner.cargo or 12 }
@@ -2278,12 +2299,20 @@ local function updateCombat(dt)
         local side = isPirateRole(order.role) and combat.pirate or combat.lawful
         side.down = side.down + dt
     end
-    -- Pirate merchants unloading at the hideout
+    -- Pirate merchants unloading at the hideout (per-hideout cooldown + plunder-funded scaling)
     for _, merchant in ipairs(combat.merchants) do
         merchant.timer = merchant.timer - dt
         if merchant.timer <= 0 then
             merchant.timer = merchant.timer + args.trip * 2 + 9
-            combat.supplied = combat.supplied + Manifests.unload(hideout, Manifests.roll("pirateMerchant", rng))
+            if hideout and Attrition:canResupply(hideout, combat.clock) then
+                local bonus, subsidy = Manifests.plunderBonus(hideout)
+                local load = Manifests.roll("pirateMerchant", rng, bonus)
+                combat.supplied = combat.supplied + Manifests.unload(hideout, load)
+                if subsidy > 0 then
+                    Attrition:spend(hideout, subsidy)
+                end
+                Attrition:recordResupply(hideout, combat.clock)
+            end
         end
     end
 end
