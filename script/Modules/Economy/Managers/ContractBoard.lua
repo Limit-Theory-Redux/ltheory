@@ -5,6 +5,7 @@ local PlayerFactories = require("Modules.Economy.Managers.PlayerFactories")
 local Reputation = require("Modules.NPC.Reputation")
 local Items = require("Shared.Registries.Items")
 local ShipVoice = require("Shared.Audio.ShipVoice")
+local FeedbackCue = require("Shared.Audio.FeedbackCue")
 
 --- Station contracts: what a station asks of the player (Config.game.contracts).
 ---
@@ -756,6 +757,7 @@ function ContractBoard:onSalvageProgress(game, site, amount)
             if site.cleared then k.progress = goal end
             if k.progress >= goal then k.ready = true end
             if prev < goal and k.progress >= goal and game then
+                FeedbackCue.emit("salvage_lead_complete")
                 game:notify(string.format("Salvage Lead complete! Return to %s to claim %s.",
                     k.issuerLabel or "station", PlayerWallet.format(k.reward or 0)), { 0.45, 0.98, 0.65 })
             end
@@ -805,6 +807,7 @@ function ContractBoard:finish(contract, success, faction)
         require("Modules.NPC.Influence").contract(contract)
         self.completed = self.completed + 1
         require("Modules.Progression.Academy"):note(contract.kind)
+        FeedbackCue.emit("contract_complete")
         ShipVoice.play("contract_complete")
         faction = faction or contract.issuerFaction
         if faction then
