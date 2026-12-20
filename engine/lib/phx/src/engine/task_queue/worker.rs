@@ -238,13 +238,25 @@ impl<IN, OUT> WorkerBase for Worker<IN, OUT> {
     }
 }
 
+impl<IN, OUT> Drop for Worker<IN, OUT> {
+    fn drop(&mut self) {
+        // Send Stop once per worker instance before Rust drops `instances` and
+        // joins their threads, so dropping an unstopped Worker never hangs.
+        for _ in 0..self.instances.len() {
+            if self.in_sender.send(WorkerInData::Stop).is_err() {
+                break;
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use std::time::Duration;
+    use std::time::{Duration, Instant};
 
     use test_log::test;
 
-    use super::{RECEIVE_TIMEOUT, Worker};
+    use super::Worker;
     use crate::engine::WorkerBase;
 
     #[test]
@@ -278,9 +290,32 @@ mod tests {
 
         worker.stop().expect("Cannot stop worker");
 
-        std::thread::sleep(RECEIVE_TIMEOUT);
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !worker.is_finished() && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(10));
+        }
 
         assert!(worker.is_finished());
+    }
+
+    #[test]
+    fn test_drop_without_stop_finishes() {
+        let (done_tx, done_rx) = crossbeam::channel::bounded(1);
+        std::thread::spawn(move || {
+            let mut worker: Worker<u32, u32> = Worker::new_native("TestDrop", 2, |d| d);
+            worker.send(42).expect("Cannot send task");
+            let (_, res) = worker
+                .recv_timeout(Duration::from_secs(5))
+                .expect("Cannot receive task result")
+                .expect("Task result is not ready");
+            assert_eq!(42, res);
+            drop(worker);
+            let _ = done_tx.send(());
+        });
+
+        done_rx
+            .recv_timeout(Duration::from_secs(5))
+            .expect("Dropping an unstopped worker hung");
     }
 
     #[test]
