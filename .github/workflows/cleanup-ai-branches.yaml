@@ -1,0 +1,163 @@
+name: Cleanup Merged AI Branches
+
+# Periodically deletes merged AI pull request branches (stitch/* and claude/*)
+# that are no longer referenced by any open pull requests.
+
+on:
+  schedule:
+    # Run weekly on Sunday at 03:00 UTC
+    - cron: "0 3 * * 0"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Preview branches that would be deleted without deleting them"
+        type: boolean
+        required: false
+        default: false
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  cleanup-ai-branches:
+    name: Cleanup merged AI branches
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: read
+
+    steps:
+      - name: Delete merged AI branches
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          REPO_OWNER: ${{ github.repository_owner }}
+          DRY_RUN: ${{ inputs.dry_run || false }}
+        run: |
+          set -euo pipefail
+
+          dry_run="${DRY_RUN:-false}"
+          echo "Repository: ${REPO}"
+          echo "Dry run: ${dry_run}"
+
+          default_branch=$(gh api "repos/${REPO}" --jq '.default_branch')
+          echo "Default branch: ${default_branch}"
+
+          branches_file=$(mktemp)
+          open_prs_file=$(mktemp)
+          trap 'rm -f "$branches_file" "$open_prs_file"' EXIT
+
+          gh api --paginate "repos/${REPO}/branches?per_page=100" | jq -s 'add // []' > "$branches_file"
+          gh api --paginate "repos/${REPO}/pulls?state=open&per_page=100" | jq -s 'add // []' > "$open_prs_file"
+
+          checked=0
+          deleted=0
+          skipped=0
+          failed=0
+
+          while IFS=$'\t' read -r protected branch; do
+            [[ -z "$branch" ]] && continue
+
+            # Only consider AI PR branches matching stitch/* or claude/*
+            if [[ "$branch" != stitch/* && "$branch" != claude/* ]]; then
+              continue
+            fi
+
+            checked=$((checked + 1))
+
+            # Explicit exclusions: default branch, main, stitch/pr-assets, and protected branches
+            if [[ "$branch" == "main" || "$branch" == "$default_branch" ]]; then
+              echo "SKIP (default branch): ${branch}"
+              skipped=$((skipped + 1))
+              continue
+            fi
+
+            if [[ "$branch" == "stitch/pr-assets" ]]; then
+              echo "SKIP (excluded asset branch): ${branch}"
+              skipped=$((skipped + 1))
+              continue
+            fi
+
+            if [[ "$protected" == "true" ]]; then
+              echo "SKIP (protected branch): ${branch}"
+              skipped=$((skipped + 1))
+              continue
+            fi
+
+            # Skip if any open PR uses this branch as its head (from this repo)
+            if jq -e --arg b "$branch" --arg repo "$REPO" \
+              'any(.[]; .head.ref == $b and (.head.repo.full_name // "") == $repo)' \
+              "$open_prs_file" >/dev/null; then
+              echo "SKIP (open PR as head): ${branch}"
+              skipped=$((skipped + 1))
+              continue
+            fi
+
+            # Skip if any open PR targets this branch as its base
+            if jq -e --arg b "$branch" \
+              'any(.[]; .base.ref == $b)' \
+              "$open_prs_file" >/dev/null; then
+              echo "SKIP (open PR as base): ${branch}"
+              skipped=$((skipped + 1))
+              continue
+            fi
+
+            # Require at least one merged PR with this branch as head
+            encoded_head=$(jq -rn --arg h "${REPO_OWNER}:${branch}" '$h | @uri')
+            merged_count=$(
+              gh api --paginate "repos/${REPO}/pulls?state=closed&head=${encoded_head}&per_page=100" \
+                | jq -s '(add // []) | map(select(.merged_at != null)) | length'
+            )
+
+            if [[ "$merged_count" -eq 0 ]]; then
+              echo "SKIP (no merged PR): ${branch}"
+              skipped=$((skipped + 1))
+              continue
+            fi
+
+            if [[ "$dry_run" == "true" ]]; then
+              echo "DRY-RUN (would delete; ${merged_count} merged PR(s)): ${branch}"
+              deleted=$((deleted + 1))
+              continue
+            fi
+
+            encoded_ref=$(jq -rn --arg b "$branch" '$b | split("/") | map(@uri) | join("/")')
+            if gh api --method DELETE "repos/${REPO}/git/refs/heads/${encoded_ref}"; then
+              echo "DELETED (${merged_count} merged PR(s)): ${branch}"
+              deleted=$((deleted + 1))
+            else
+              echo "::error::Failed to delete branch: ${branch}"
+              failed=$((failed + 1))
+            fi
+          done < <(jq -r '.[] | "\(.protected)\t\(.name)"' "$branches_file")
+
+          echo ""
+          if [[ "$dry_run" == "true" ]]; then
+            echo "Summary (dry run): checked=${checked}, would_delete=${deleted}, skipped=${skipped}, failed=${failed}"
+          else
+            echo "Summary: checked=${checked}, deleted=${deleted}, skipped=${skipped}, failed=${failed}"
+          fi
+
+          if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+            {
+              echo "### AI Branch Cleanup Summary"
+              echo ""
+              echo "- **Dry run:** \`${dry_run}\`"
+              echo "- **Candidate branches checked:** ${checked}"
+              if [[ "$dry_run" == "true" ]]; then
+                echo "- **Would delete:** ${deleted}"
+              else
+                echo "- **Deleted:** ${deleted}"
+              fi
+              echo "- **Skipped:** ${skipped}"
+              echo "- **Failed:** ${failed}"
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+          if [[ "$failed" -gt 0 ]]; then
+            exit 1
+          fi
