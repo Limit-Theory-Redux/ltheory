@@ -4,6 +4,7 @@ local PlayerWallet = require("Modules.Economy.Managers.PlayerWallet")
 local StationTradeSystem = require("Modules.Economy.Systems.StationTradeSystem")
 local PlayerStations = require("Modules.Economy.Managers.PlayerStations")
 local Influence = require("Modules.NPC.Influence")
+local ProfessionTracks = require("Modules.Progression.ProfessionTracks")
 
 --- The market: every station has an order book, and what a thing is worth
 --- there is what someone will pay for it.
@@ -235,8 +236,9 @@ function MarketSystem.playerRates(key)
         tariff = math.min(ic.tariff.max, 1 + ic.tariff.perTaken * (Polities.taken[faction] or 0))
         embargo = require("Modules.NPC.Reputation"):get(faction) < ic.embargoBelow
     end
-    return { tax = cfg.salesTax * tariff, fee = cfg.brokerFee * tariff, tariff = tariff, embargo = embargo,
-        faction = faction }
+    local discount = ProfessionTracks:discountMultiplier("industrialist")
+    return { tax = cfg.salesTax * tariff * discount, fee = cfg.brokerFee * tariff * discount, tariff = tariff,
+        embargo = embargo, faction = faction }
 end
 
 ------------------------------------------------------------------------------
