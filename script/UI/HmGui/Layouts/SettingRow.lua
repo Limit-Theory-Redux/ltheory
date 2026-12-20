@@ -1,12 +1,8 @@
-local meta = {
-    __call = function(cls, ...)
-        return cls:new(...)
-    end
-}
+local ComponentFactory = require("UI.HmGui.UICore.ComponentFactory")
 
 ---@class UILayoutSettingRowFactory
 ---@overload fun(args: UILayoutSettingRowConstructor): UILayoutSettingRow
-local SettingRow = setmetatable({}, meta)
+local SettingRow = setmetatable({}, ComponentFactory.meta)
 SettingRow.__index = SettingRow
 
 ---@class UILayoutSettingRow: UILayoutGrid

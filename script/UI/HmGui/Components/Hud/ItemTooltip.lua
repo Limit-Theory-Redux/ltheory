@@ -53,6 +53,9 @@ function ItemTooltip.hover(itemOrId)
     end
 end
 
+---@param str string
+---@param maxChars integer|nil
+---@return string
 local function clipText(str, maxChars)
     if not maxChars or #str <= maxChars then return str end
     return str:sub(1, math.max(1, maxChars - 1)) .. "…"
@@ -156,6 +159,11 @@ local function lineHeight(fontName, size)
 end
 
 --- `text` cut to fit `maxW` pixels, with an ellipsis when cut.
+---@param text string|nil
+---@param fontName string
+---@param size integer
+---@param maxW number
+---@return string
 local function fitText(text, fontName, size, maxW)
     text = tostring(text or "")
     if textWidth(fontName, size, text) <= maxW then return text end
@@ -210,6 +218,9 @@ local ABIL_MAX_LINES         = 3
 
 --- How the card's text is laid out: every string cut or wrapped to the card
 --- so no two pieces can overlap, and the card's height from the result.
+---@param data ItemTooltipData
+---@param style ItemTierStyle
+---@return table
 local function layout(data, style)
     local L = {}
     -- Name and tier pill: the pill is measured, the name gets the rest
@@ -297,6 +308,7 @@ end
 --- if any `[Item]` link or item row was hovered this frame. Uses `beginLayerAtPos`
 --- so positioning is in exact window pixels (never drifted by parent layout or scale)
 --- and clamps strictly inside all four window edges.
+---@param item ItemDefinition|nil
 local function openItemOnMarket(item)
     if not item or not item.id then return end
     local S = require("UI.HmGui.Views.Gameplay.StationTabs.Shared")
