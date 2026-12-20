@@ -535,10 +535,11 @@ function ContractBoard:prune(game, dock, b)
     b.checkedAt = game.simTime or 0
     -- A hideout posts pirate work; controlling polity doctrine weights the mix
     local weights = dock.hideout and Config.game.hideouts.weights or cfg().weights
+    ---@type string?
     local factionId = dock.faction
     if not factionId and game and game.currentSystemId then
         local owner = Factions.polities():ownerOf(game.currentSystemId)
-        factionId = owner and owner.id or nil
+        if owner then factionId = owner.id end
     end
     local lore = Factions.lore(factionId)
     local doctrineWeights = lore and lore.contractWeights
