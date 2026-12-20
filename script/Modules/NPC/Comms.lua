@@ -1,0 +1,406 @@
+local CommsData = require("Shared.Data.CommsData")
+local Factions = require("Modules.NPC.Factions")
+local Sfx = require("Shared.Audio.Sfx")
+
+--- Procedural comms and encounter narrative service.
+---
+--- Loads templates from `res/data/comms.toml` via `CommsData`, substitutes
+--- live polity/entity tokens (`{callsign}`, `{faction}`, `{clan}`, `{system}`,
+--- `{area}`, `{archetype}`, ...), enforces per-channel and per-sender
+--- cooldowns, and emits prefixed `[COMMS]`, `[DISTRESS]`, and `[LOG]` lines
+--- into `MessageLogPanel` with faction colors and optional throttled SFX.
+---@class Comms
+local Comms = {}
+
+---@class CommsEmitOpts
+---@field faction string|nil faction id for color resolution
+---@field color ColorLike|nil explicit color override
+---@field senderKey string|nil per-sender cooldown key
+---@field senderCooldown number|nil per-sender cooldown in sim seconds
+---@field channelCooldown number|nil global per-channel cooldown override
+---@field sfx string|nil procedural SFX cue name (e.g. "sonar_ping", "ui_confirm")
+---@field sfxGain number|nil gain passed to Sfx.play
+---@field sfxGap number|nil minimum gap passed to Sfx.play
+
+---@class BountyDossier
+---@field clanFaction string
+---@field clanName string
+---@field offense string
+---@field tauntKey string
+---@field nemesisRemark string|nil
+
+local CHANNEL_PREFIX = {
+    comms = "[COMMS]",
+    distress = "[DISTRESS]",
+    log = "[LOG]",
+}
+
+local CHANNEL_DEFAULT_COLOR = {
+    comms = { 0.72, 0.88, 0.96 },
+    distress = { 1.00, 0.56, 0.36 },
+    log = { 0.38, 0.92, 0.86 },
+}
+
+local CHANNEL_MIN_GAP = {
+    comms = 0.4,
+    distress = 2.5,
+    log = 0.0,
+}
+
+---@type table<string, number>
+local lastByChannel = {}
+---@type table<string, number>
+local lastBySender = {}
+
+--- Clear all cooldown trackers (e.g. on new game or system reload).
+function Comms.reset()
+    lastByChannel = {}
+    lastBySender = {}
+end
+
+--- Deterministic non-negative integer hash from any string, number, or uint64
+--- cdata seed (never calls math.floor on raw cdata).
+---@param seed any
+---@return integer
+function Comms.hash(seed)
+    local s = tostring(seed or 0)
+    local h = 2166136261
+    for i = 1, #s do
+        h = (h * 16777619 + string.byte(s, i)) % 2147483647
+    end
+    return h
+end
+
+--- Deterministically pick a template from `bucket` using `seed`, returning
+--- `fallback` when the bucket is empty or missing.
+---@param bucket string[]|nil
+---@param seed any
+---@param fallback string
+---@return string
+function Comms.pick(bucket, seed, fallback)
+    if type(bucket) ~= "table" or #bucket == 0 then
+        return fallback
+    end
+    local idx = (Comms.hash(seed) % #bucket) + 1
+    return bucket[idx] or fallback
+end
+
+--- Substitute `{token}` placeholders in `template` using `tokens`.
+--- Unknown tokens fall back to a safe readable string rather than raw braces.
+---@param template string
+---@param tokens table<string, any>|nil
+---@return string
+function Comms.format(template, tokens)
+    local map = tokens or {}
+    local formatted = tostring(template or ""):gsub("{([%w_]+)}", function(key)
+        local v = map[key]
+        if v ~= nil and v ~= "" then return tostring(v) end
+        return "unknown"
+    end)
+    return formatted
+end
+
+--- Lift dark faction colors slightly so radio text stays legible over space.
+---@param faction string|nil
+---@param channel string
+---@return number[]
+function Comms.channelColor(faction, channel)
+    if faction and faction ~= "" then
+        local r, g, b = Factions.color(faction)
+        local lum = 0.3 * r + 0.59 * g + 0.11 * b
+        if lum < 0.45 then
+            local k = (0.45 - lum) / 0.45 * 0.55
+            r, g, b = r + (1 - r) * k, g + (1 - g) * k, b + (1 - b) * k
+        end
+        return { r, g, b }
+    end
+    return CHANNEL_DEFAULT_COLOR[channel] or CHANNEL_DEFAULT_COLOR.comms
+end
+
+--- Build a token context table from live galaxy, polity, and entity state.
+---@param game Meridian|nil
+---@param opts table|nil
+---@return table<string, string>
+function Comms.context(game, opts)
+    opts = opts or {}
+    local systemId = opts.systemId or (game and game.currentSystemId) or 1
+    local system = game and game.galaxy and game.galaxy.systems and game.galaxy.systems[systemId]
+    local systemName = opts.system or (system and system.name) or "this sector"
+
+    local realmFaction = Factions.here(Factions.Security, systemId)
+    local clanFaction = opts.clanFaction or Factions.here(Factions.Pirate, systemId)
+    local speakerFaction = opts.faction or realmFaction
+
+    local hostilityName = opts.hostility
+    if not hostilityName and game and game.currentHostility then
+        local level = game:currentHostility()
+        hostilityName = level and level.name or "contested"
+    end
+
+    local area = opts.area
+    if not area and opts.position and game and game.areaOf then
+        area = game:areaOf(opts.position)
+    end
+
+    return {
+        callsign = tostring(opts.callsign or "Unknown Vessel"),
+        faction = tostring(opts.factionName or Factions.name(speakerFaction) or "Local Authority"),
+        clan = tostring(opts.clanName or Factions.name(clanFaction) or "local raiders"),
+        realm = tostring(opts.realmName or Factions.name(realmFaction) or "Sector Security"),
+        system = tostring(systemName),
+        area = tostring(area or "open space"),
+        archetype = tostring(opts.archetype or "salvage site"),
+        responder = tostring(opts.responder or "Patrol"),
+        victim = tostring(opts.victim or "civilian vessel"),
+        gate = tostring(opts.gate or "nearest"),
+        hostility = tostring(hostilityName or "contested"),
+        escapes = tostring(opts.escapes or 0),
+        wins = tostring(opts.wins or 0),
+    }
+end
+
+--- Emit a radio or log line into `MessageLogPanel` with channel prefix,
+--- faction coloring, cooldown throttling, and optional procedural SFX.
+---@param game Meridian|nil
+---@param channel "comms"|"distress"|"log"
+---@param text string
+---@param opts CommsEmitOpts|nil
+---@return boolean emitted
+function Comms.emit(game, channel, text, opts)
+    if not game or not text or text == "" then return false end
+    opts = opts or {}
+    local now = game.simTime or 0
+
+    -- Per-channel throttle (reset safely if simTime moved backwards across loads)
+    local chanGap = opts.channelCooldown
+    if chanGap == nil then chanGap = CHANNEL_MIN_GAP[channel] or 0 end
+    if chanGap > 0 then
+        local lastC = lastByChannel[channel]
+        if lastC and now >= lastC and (now - lastC) < chanGap then
+            return false
+        end
+    end
+
+    -- Per-sender cooldown
+    local senderKey = opts.senderKey
+    local senderCd = opts.senderCooldown or 0
+    if senderKey and senderCd > 0 then
+        local lastS = lastBySender[senderKey]
+        if lastS and now >= lastS and (now - lastS) < senderCd then
+            return false
+        end
+    end
+
+    lastByChannel[channel] = now
+    if senderKey and senderCd > 0 then
+        lastBySender[senderKey] = now
+    end
+
+    local prefix = CHANNEL_PREFIX[channel] or CHANNEL_PREFIX.comms
+    local line = text
+    if line:sub(1, #prefix) ~= prefix then
+        line = prefix .. " " .. line
+    end
+
+    local color = opts.color or Comms.channelColor(opts.faction, channel)
+    if game.logMessage then
+        game:logMessage(line, color)
+    elseif game.notify then
+        game:notify(line, color)
+    end
+
+    if opts.sfx and Sfx and Sfx.play then
+        Sfx.play(opts.sfx, opts.sfxGain or 0.5, opts.sfxGap or 0)
+    end
+    return true
+end
+
+--- Build deterministic bounty dossier metadata (clan, offense summary, taunt
+--- key, and nemesis remark) from `comms.toml`.
+---@param game Meridian|nil
+---@param offer { callsign: string, tier: integer, systemId: integer|nil, area: string|nil, nemesis: BountyNemesis|nil }
+---@return BountyDossier
+function Comms.bountyDossier(game, offer)
+    local systemId = offer.systemId or (game and game.currentSystemId) or 1
+    local clanFaction = Factions.here(Factions.Pirate, systemId)
+    local clanName = Factions.name(clanFaction)
+    local seed = string.format("%s:%d:%d", tostring(offer.callsign or ""), offer.tier or 1, systemId)
+    local tokens = Comms.context(game, {
+        systemId = systemId,
+        callsign = offer.callsign,
+        faction = clanFaction,
+        clanFaction = clanFaction,
+        clanName = clanName,
+        area = offer.area or "the outer lanes",
+        escapes = offer.nemesis and offer.nemesis.escapes or 0,
+        wins = offer.nemesis and offer.nemesis.wins or 0,
+    })
+
+    local crimeTpl = Comms.pick(
+        CommsData.bucket("bounty", "crimes"),
+        seed .. ":crime",
+        "Wanted for repeated raids against lawful shipping in {system} under {clan} colors."
+    )
+    local offense = Comms.format(crimeTpl, tokens)
+
+    local nemesisRemark = nil
+    if offer.nemesis then
+        local remarkTpl = Comms.pick(
+            CommsData.bucket("bounty", "nemesis_dossier"),
+            seed .. ":nemesis",
+            "Last transmission logged: \"Tell the board to raise the price.\""
+        )
+        nemesisRemark = Comms.format(remarkTpl, tokens)
+    end
+
+    local tauntKey = (offer.nemesis and "nemesis:" or "bounty:") .. tostring(Comms.hash(seed .. ":taunt"))
+    return {
+        clanFaction = clanFaction,
+        clanName = clanName,
+        offense = offense,
+        tauntKey = tauntKey,
+        nemesisRemark = nemesisRemark,
+    }
+end
+
+--- Emit a distress call from an attacked NPC within sensor range.
+---@param game Meridian
+---@param victim NpcRecord
+---@param _attacker Entity|nil
+---@return boolean emitted
+function Comms.emitDistress(game, victim, _attacker)
+    if not game or not victim then return false end
+    local bucketKey = "victim_generic"
+    if victim.role == "trader" or victim.role == "blockadeRunner" or victim.role == "pirateMerchant" then
+        bucketKey = "victim_trader"
+    elseif victim.role == "miner" or victim.role == "worker" or victim.role == "pirateMiner" then
+        bucketKey = "victim_miner"
+    end
+    local pos = victim.body and victim.body:getPos() or nil
+    local tokens = Comms.context(game, {
+        callsign = victim.label,
+        victim = victim.label,
+        faction = victim.faction,
+        position = pos,
+    })
+    local seed = tostring(victim.entity and victim.entity.id or victim.label) .. ":" .. tostring(math.floor((game.simTime or 0) / 12))
+    local tpl = Comms.pick(
+        CommsData.bucket("distress", bucketKey),
+        seed,
+        "{victim}: Mayday! Under hostile fire near {area} in {system}!"
+    )
+    local senderKey = "distress:" .. tostring(victim.entity and victim.entity.id or victim.label)
+    return Comms.emit(game, "distress", Comms.format(tpl, tokens), {
+        faction = victim.faction,
+        senderKey = senderKey,
+        senderCooldown = 12.0,
+        sfx = "sonar_ping",
+        sfxGain = 0.55,
+        sfxGap = 4.0,
+    })
+end
+
+--- Emit a short responder dispatch notice naming the responder and victim.
+---@param game Meridian
+---@param responder NpcRecord
+---@param victim NpcRecord
+---@return boolean emitted
+function Comms.emitResponderDispatch(game, responder, victim)
+    if not game or not responder or not victim then return false end
+    local bucketKey = responder.role == "mercenary" and "responder_mercenary" or "responder_security"
+    local tokens = Comms.context(game, {
+        callsign = responder.label,
+        responder = responder.label,
+        victim = victim.label,
+        faction = responder.faction,
+    })
+    local seed = tostring(responder.entity and responder.entity.id or responder.label)
+        .. ":" .. tostring(victim.entity and victim.entity.id or victim.label)
+    local tpl = Comms.pick(
+        CommsData.bucket("distress", bucketKey),
+        seed,
+        "{responder}: Copy distress from {victim}. Intercept vector set."
+    )
+    local senderKey = "dispatch:" .. tostring(victim.entity and victim.entity.id or victim.label)
+    return Comms.emit(game, "comms", Comms.format(tpl, tokens), {
+        faction = responder.faction,
+        senderKey = senderKey,
+        senderCooldown = 12.0,
+        channelCooldown = 0.0,
+    })
+end
+
+--- Emit a nemesis or bounty target taunt on engagement or flight.
+---@param game Meridian
+---@param record NpcRecord
+---@param contract BountyContract
+---@param event "engage"|"flee"
+---@param gate table|nil
+---@return boolean emitted
+function Comms.emitBountyTaunt(game, record, contract, event, gate)
+    if not game or not record or not contract then return false end
+    local isNemesis = contract.nemesis ~= nil
+    local bucketKey
+    local fallback
+    if event == "flee" then
+        bucketKey = isNemesis and "nemesis_flee" or "taunts_flee"
+        fallback = "{callsign}: Breaking off for the {gate} gate — you won't collect today!"
+    else
+        bucketKey = isNemesis and "nemesis_engage" or "taunts_engage"
+        fallback = "{callsign}: Locking weapons! Come earn your voucher, hunter!"
+    end
+    local pos = record.body and record.body:getPos() or nil
+    local tokens = Comms.context(game, {
+        callsign = contract.callsign or record.label,
+        faction = record.faction,
+        clanFaction = contract.clanFaction or record.faction,
+        clanName = contract.clanName,
+        position = pos,
+        gate = gate and gate.destination and gate.destination.name or "nearest",
+        escapes = contract.nemesis and contract.nemesis.escapes or 0,
+        wins = contract.nemesis and contract.nemesis.wins or 0,
+    })
+    local seed = tostring(contract.tauntKey or contract.callsign or record.label) .. ":" .. event
+    local tpl = Comms.pick(CommsData.bucket("bounty", bucketKey), seed, fallback)
+    local senderKey = "bounty:" .. tostring(contract.callsign or record.label) .. ":" .. event
+    return Comms.emit(game, "comms", Comms.format(tpl, tokens), {
+        faction = record.faction,
+        senderKey = senderKey,
+        senderCooldown = 10.0,
+        sfx = "ui_confirm",
+        sfxGain = 0.35,
+        sfxGap = 1.5,
+    })
+end
+
+--- Emit a deterministic incident or black-box summary for a salvage site.
+---@param game Meridian
+---@param site SalvageSite
+---@param kind "discover"|"cache"
+---@param extraSeed any
+---@return boolean emitted
+function Comms.emitSalvageLog(game, site, kind, extraSeed)
+    if not game or not site then return false end
+    local archetype = site.archetype or "generic"
+    local bucket = CommsData.bucket("salvage", kind, archetype)
+    if #bucket == 0 then
+        bucket = CommsData.bucket("salvage", kind, "generic")
+    end
+    local fallback = kind == "cache"
+        and "Black-box fragment: Sealed salvage container decrypted at {archetype} in {system}."
+        or "Site telemetry: Unclaimed {archetype} drifting in {system}; origin unlogged."
+    local tokens = Comms.context(game, {
+        systemId = site.systemId or game.currentSystemId,
+        callsign = site.name,
+        archetype = site.archetypeLabel or archetype,
+        position = site.position,
+    })
+    local seed = tostring(site.seed or site.name or "salvage") .. ":" .. kind .. ":" .. tostring(extraSeed or 0)
+    local tpl = Comms.pick(bucket, seed, fallback)
+    return Comms.emit(game, "log", Comms.format(tpl, tokens), {
+        color = { 0.42, 0.90, 0.88 },
+        channelCooldown = 0.0,
+    })
+end
+
+return Comms

@@ -77,6 +77,12 @@ if not okDoctrines then
     io.stderr:write(tostring(doctrines) .. "\n")
     os.exit(1)
 end
+local CommsData = require("Shared.Data.CommsData")
+local okComms, commsErr = pcall(CommsData.load)
+if not okComms then
+    io.stderr:write(tostring(commsErr) .. "\n")
+    os.exit(1)
+end
 local Items, Productions, Fittings, Hulls = reg.Items, reg.Productions, reg.Fittings, reg.Hulls
 
 --- Every item, by id.

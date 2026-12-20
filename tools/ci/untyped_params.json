@@ -182,7 +182,7 @@
     "script/Shared/UserSettings.lua": 1,
     "script/States/App/Meridian.lua": 2,
     "script/States/App/Meridian/HarvestingAndTools.lua": 1,
-    "script/States/App/Meridian/MissionsAndLaw.lua": 2,
+    "script/States/App/Meridian/MissionsAndLaw.lua": 1,
     "script/States/App/Meridian/SensorsAndHud.lua": 1,
     "script/States/App/Meridian/ShipVoiceHooks.lua": 1,
     "script/States/App/Meridian/TargetingAndCombat.lua": 1,
