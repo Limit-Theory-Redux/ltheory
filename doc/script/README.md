@@ -1,4 +1,4 @@
-# LTR Scripting documentation
+# Meridian Scripting documentation
 
 1. [Lua Workers](workers.md)
 1. [Writing Lua the JIT can compile](luajit.md)

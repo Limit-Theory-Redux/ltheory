@@ -14,7 +14,7 @@ Views are the second level of the UI. They contain UI components & UI logic. Vie
 Components parse HmGui code into an object to make them easily reusable and have their own state. They can also have their own functions if needed. Components are updated by their parent view and only are so if the view is active.
 
 # Guide
-An example for the UIRouter is provided with `~Tests/UIRouterTest`. It´s default components can be found in `~UI/HmGui/Components/Default`. The example uses an example page `~UI/HmGui/Pages/Example` and two example views which can be found in `~UI/HmGui/Views/Example`.
+Default components can be found in `script/UI/HmGui/Components/Default`. An example page is provided in `script/UI/HmGui/Pages/Example.lua` with two example views in `script/UI/HmGui/Views/Example/`.
 
 ## Importing the UI Router
 The UI Router can be imported and used like this:

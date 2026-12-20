@@ -1,4 +1,4 @@
-# LTR Lua Workers
+# Meridian Lua Workers
 
 Lua Worker is based on the engine worker and allows to run Lua code in the new Lua state in a separate thread.
 

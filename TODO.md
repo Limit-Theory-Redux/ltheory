@@ -204,7 +204,7 @@ Left over from the wgpu port (`doc/engine/wgpu-migration-gaps.md`, "Left after S
       `engine/lib/phx/script/ffi_gen` or `meta/`.
 - [ ] **Intel Macs:** CI builds arm64 only. Build `x86_64-apple-darwin` too and combine the two
       with `lipo`, or document that Intel Macs are unsupported.
-- [ ] **Cargo manifest warnings:** unused `ltr` workspace dependency, `ltr`'s unused `phx`
+- [ ] **Cargo manifest warnings:** unused `meridian` workspace dependency, `meridian`'s unused `phx`
       dependency (it links `libphx` itself), and `luajit-ffi-gen`'s unused `internal` dependency.
 - [ ] **Duplicate font crates:** `parley` 0.13 and `swash` 0.2 need different `skrifa`,
       `read-fonts` and `font-types` versions. Unify when `swash` accepts `skrifa` 0.49.
@@ -238,7 +238,7 @@ Left over from the wgpu port (`doc/engine/wgpu-migration-gaps.md`, "Left after S
       handler table.
 - [ ] **Separate engine subsystems & `internal`/`luajit-ffi-gen` boundaries:** replace `Engine_*`
       raw pointer callbacks with scoped subsystem borrows (`engine/engine.rs`, `main_loop.rs`),
-      pass `#[repr(C)]` settings across `ltr` -> `phx`, and decouple `luajit-ffi-gen` from
+      pass `#[repr(C)]` settings across `meridian` -> `phx`, and decouple `luajit-ffi-gen` from
       hardcoded `phx` paths/`COPY_TYPES`.
 - [ ] **Decouple generators from `_G`/ECS/GPU for Lua workers:** emit plain vertex/index/data
       buffers from procedural generators and instantiate `Mesh`/`Tex2D`/ECS on the main thread;
