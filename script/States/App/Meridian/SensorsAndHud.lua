@@ -812,27 +812,27 @@ function Meridian:drawNavigation(dt)
         local missing, cost = self:hullRepairQuote()
         local repair = missing > 0 and string.format("hull repair %s on the station screen", PlayerWallet.format(cost))
             or "Hull intact"
-        table.insert(lines, { text = "Docked  ·  " .. repair, color = { 0.6, 0.9, 1.0 } })
+        table.insert(lines, { text = "Docked  ·  " .. repair, color = Color(0.6, 0.9, 1.0, 1.0) })
     elseif self:isTravelGame() then
         if self.driveJump and self.galaxy then
             table.insert(lines, { text = string.format("Jump drive  ·  %s in %ds  ·  J on the galaxy map cancels",
-                self.galaxy.systems[self.driveJump.to].name, math.ceil(self.driveJump.time)), color = { 0.6, 0.9, 1.0 } })
+                self.galaxy.systems[self.driveJump.to].name, math.ceil(self.driveJump.time)), color = Color(0.6, 0.9, 1.0, 1.0) })
         end
         -- (Mining shows on the rock itself, UI/InteractMarkers; what blocks
         -- it goes to the log with the error sound: Meridian:blocked)
     end
     if self.arrivalGrace and not self.docked then
         table.insert(lines, { text = string.format("Arrival cover  %ds  ·  unseen while you hold still",
-            math.ceil(self.arrivalGrace.left)), color = { 0.7, 0.7, 1.0 } })
+            math.ceil(self.arrivalGrace.left)), color = Color(0.7, 0.7, 1.0, 1.0) })
     end
     if self.cloak and self:isTravelGame() then
         local cfg = Config.game.cloak
         if self.cloak.active then
             table.insert(lines, { text = string.format("Cloaked  %.0fs  ·  X: decloak", self.cloak.charge),
-                color = { 0.7, 0.7, 1.0 } })
+                color = Color(0.7, 0.7, 1.0, 1.0) })
         elseif self.cloak.charge < cfg.maxCharge then
             table.insert(lines, { text = string.format("Cloak charging %d%%", math.floor(100 * self.cloak.charge / cfg.maxCharge)),
-                color = { 0.55, 0.55, 0.8 } })
+                color = Color(0.55, 0.55, 0.8, 1.0) })
         end
     end
     -- (the gravity well is on the flight ring: RadialFlightHud)
@@ -840,7 +840,7 @@ function Meridian:drawNavigation(dt)
     if self.course and #self.course > 0 then
         local names = {}
         for _, id in ipairs(self.course) do table.insert(names, self.galaxy.systems[id].name) end
-        table.insert(lines, { text = "Course: " .. table.concat(names, " > "), color = { 0.6, 0.9, 1.0 } })
+        table.insert(lines, { text = "Course: " .. table.concat(names, " > "), color = Color(0.6, 0.9, 1.0, 1.0) })
     end
     -- Fixed non-overlapping vertical zones in the centre column:
     --   1. Center SDF RadialFlightHud (Shield left, Hull right, Speed bottom, Cloak top)
@@ -871,8 +871,9 @@ function Meridian:drawNavigation(dt)
     self.statusLines = function()
         for i = 1, maxStatusLines do
             local line = lines[statusStart + i - 1]
+            local lc = Color.from(line.color)
             DrawEx.TextAlpha(font, line.text, lineSize, 0, top + (i - 1) * lineStep, w, lineStep - 2,
-                line.color[1], line.color[2], line.color[3], 0.95 * (line.alpha or 1), 0.5, 0.5)
+                lc.r, lc.g, lc.b, 0.95 * (line.alpha or 1), 0.5, 0.5)
         end
     end
 

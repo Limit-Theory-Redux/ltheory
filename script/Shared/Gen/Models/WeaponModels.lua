@@ -445,7 +445,8 @@ function WeaponModels.classify(weapon, toolKind)
         if visual and visual.bodyColor then
             glowRGB = { visual.bodyColor.r, visual.bodyColor.g, visual.bodyColor.b }
         elseif visual and visual.color then
-            glowRGB = { visual.color.r or visual.color[1] or 0.4, visual.color.g or visual.color[2] or 0.85, visual.color.b or visual.color[3] or 1.0 }
+            local c = Color.from(visual.color)
+            glowRGB = { c.r, c.g, c.b }
         end
     end
 

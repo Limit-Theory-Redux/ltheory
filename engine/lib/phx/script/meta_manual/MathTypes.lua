@@ -823,6 +823,8 @@ function Color.FromHSL(h, s, l) end
 ---@param gamma? number
 ---@return Color
 function Color.FromTemperature(K, gamma) end
+---@alias ColorLike Color|Vec3f|Vec4f|number[]|{ r?: number, g?: number, b?: number, a?: number, x?: number, y?: number, z?: number, w?: number }
+
 ---@param rng RNG
 ---@param minHue number
 ---@param maxHue number
@@ -832,6 +834,10 @@ function Color.FromTemperature(K, gamma) end
 ---@param maxLum number
 ---@return Color
 function Color.Random(rng, minHue, maxHue, minSat, maxSat, minLum, maxLum) end
+---@param value ColorLike|nil
+---@param alpha? number
+---@return Color
+function Color.from(value, alpha) end
 
 ---@class Box3Base
 ---@field public lowerx number

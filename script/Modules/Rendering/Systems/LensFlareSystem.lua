@@ -8,7 +8,7 @@ local RenderCoreSystem  = require("Modules.Rendering.Systems.RenderCoreSystem")
 local flareState = { vertex = VertexLayout.Fullscreen, blend = BlendMode.Additive }
 local paramsType
 
-local DEFAULT_COLOR = { 1.0, 0.9, 0.7 }
+local DEFAULT_COLOR = Color(1.0, 0.9, 0.7, 1.0)
 
 --- LensFlareSystem — renders screen-space lens flare for a bright light source.
 --- Handles projection, geometric occlusion, distance falloff, and rendering.
@@ -26,7 +26,7 @@ local warnedNaN = false
 local LensFlareSystem = { _smoothing = {} }
 
 ---@class LensFlareOptions
----@field color number[]|nil { r, g, b } tint (default 1.0, 0.9, 0.7)
+---@field color ColorLike|nil tint (default 1.0, 0.9, 0.7)
 ---@field intensity number|nil multiplier on the computed intensity (default 1)
 ---@field maxDist number|nil no flare beyond this distance (default 5000000)
 ---@field occluders table|nil array of { entity = Entity } that can hide the light
@@ -196,14 +196,14 @@ function LensFlareSystem:drawAt(worldPos, opts)
 
     -- Draw lens flare: one additive fullscreen quad in the open pass
     local resX, resY = Window:width(), Window:height()
-    local tint = opts.color or DEFAULT_COLOR
+    local tint = opts.color and Color.from(opts.color) or DEFAULT_COLOR
     local shader = Cache.Shader('fullscreen_ndc', 'filter/lensflare')
     paramsType = paramsType or shader:blockType('Params')
     local pass = Renderer:currentPass()
     pass:setPipeline(Pipelines.get(shader, flareState))
     local p = pass:alloc(paramsType)
     p.lightPos.x, p.lightPos.y = screenU, screenV
-    p.lightColor.x, p.lightColor.y, p.lightColor.z = tint[1], tint[2], tint[3]
+    p.lightColor.x, p.lightColor.y, p.lightColor.z = tint.r, tint.g, tint.b
     p.intensity = intensity
     p.screenSize.x, p.screenSize.y = resX, resY
     p.xStreak = opts.xStreak or Math.Clamp((intensity - 0.2) * 1.6, 0.25, 1.0)

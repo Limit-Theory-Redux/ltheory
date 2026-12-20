@@ -2877,7 +2877,7 @@ inputs = [
 ]
 outputs = [
     { item = "Aether Survey Probe", count = 5 },
-    { item = "Waste", count = 4 },
+    { item = "Industrial Waste", count = 4 },
 ]
 
 [[recipe]]
@@ -2891,7 +2891,7 @@ inputs = [
 ]
 outputs = [
     { item = "Deuterium Slip-Cell", count = 5 },
-    { item = "Waste", count = 2 },
+    { item = "Industrial Waste", count = 2 },
 ]
 
 [[recipe]]
@@ -2906,7 +2906,7 @@ inputs = [
 ]
 outputs = [
     { item = "Helium-3 Singularity Core", count = 4 },
-    { item = "Radioactive Waste", count = 2 },
+    { item = "Radioactive Residue", count = 2 },
 ]
 
 [[recipe]]
@@ -2921,7 +2921,7 @@ inputs = [
 ]
 outputs = [
     { item = "Aegis Flux Cartridge", count = 5 },
-    { item = "Waste", count = 3 },
+    { item = "Industrial Waste", count = 3 },
 ]
 
 # The next free recipe id: 189

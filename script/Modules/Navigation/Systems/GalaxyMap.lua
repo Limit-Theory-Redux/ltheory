@@ -570,7 +570,7 @@ function GalaxyMap:draw(state, x, y, sx, sy)
         local color = routeLinks[link.id] and COLORS.routeLink or COLORS.link
         local ownerA, ownerB = Polities:ownerOf(link.a), Polities:ownerOf(link.b)
         if not routeLinks[link.id] and ownerA and ownerA == ownerB then
-            color = Color(ownerA.color[1], ownerA.color[2], ownerA.color[3], 0.55)
+            color = Color.from(ownerA.color, 0.55)
         end
         DrawEx.Line(ax, ay, bx, by, color)
     end
@@ -1018,7 +1018,7 @@ function GalaxyMap:drawInfo(state, right, y)
 
     local level = hostilityOf(system)
     if level then
-        DrawEx.Circle(x + 4, ty + 9, 4, Color(level.color[1], level.color[2], level.color[3], 1))
+        DrawEx.Circle(x + 4, ty + 9, 4, Color.from(level.color, 1))
         text('Roboto', level.name, 13, x + 16, ty, w, 18, SUB)
         ty = ty + 22
     end

@@ -582,9 +582,9 @@ local LOG_STACK_SECONDS = 60
 --- Record a line in the scrollable message log without pushing a fleeting
 --- bottom-of-screen alert (used for alerts routed to AckAlertsPanel).
 ---@param text string
----@param color table|nil {r, g, b}
+---@param color ColorLike|nil
 function Meridian:logMessage(text, color)
-    local c = color or { 0.9, 0.9, 0.9 }
+    local c = color and Color.from(color, 1.0) or Color(0.9, 0.9, 0.9, 1.0)
     self.messageLog = self.messageLog or {}
     -- The same line again soon after: one line, counted (x3), at the latest time
     local now = self.simTime or 0
@@ -600,7 +600,7 @@ end
 --- A line in the log (status notices and the like). What the player must not
 --- miss goes through `alert`.
 ---@param text string
----@param color table|nil {r, g, b}
+---@param color ColorLike|nil
 function Meridian:notify(text, color)
     self:logMessage(text, color)
 end
@@ -610,7 +610,7 @@ end
 ---@param text string
 function Meridian:blocked(text)
     Sfx.play("ui_error", 0.6)
-    self:logMessage(text, { 1.0, 0.45, 0.38 })
+    self:logMessage(text, Color(1.0, 0.45, 0.38, 1.0))
 end
 
 -- Seconds an alert's banner stays up
@@ -620,9 +620,9 @@ local ALERT_SECONDS = 6.0
 --- (click to clear) and a line in the log.
 ---@param kicker string the banner's heading, short and in capitals
 ---@param text string
----@param color table|nil {r, g, b}
+---@param color ColorLike|nil
 function Meridian:alert(kicker, text, color)
-    local c = color or { 0.9, 0.9, 0.9 }
+    local c = color and Color.from(color, 1.0) or Color(0.9, 0.9, 0.9, 1.0)
     require("UI.HmGui.Components.Hud.UIJuice").banner(kicker, text, c, ALERT_SECONDS)
     self:logMessage(text, c)
 end

@@ -1308,7 +1308,7 @@ function SalvageSites:update(game, dt)
     -- Pushable wreck debris physics (upstream #694): ships physically bump and
     -- spin salvage hulks, with kinetic impact sparks and shield/hull damage at speed.
     local DEBRIS_IMPACT_CFG = { density = 4200, damagePerMJ = 0.015, maxDamage = 45 }
-    local DEBRIS_SPARK = { color = { 1.0, 0.72, 0.35 }, intensity = 4.0, radius = 0.14, duration = 0.22 }
+    local DEBRIS_SPARK = { color = Color(1.0, 0.72, 0.35, 1.0), intensity = 4.0, radius = 0.14, duration = 0.22 }
     local shipEntity = game.playerShip
     local shipRbCmp = shipEntity and shipEntity:isValid() and shipEntity:get(PhysicsComponents.RigidBody)
     local shipRb = shipRbCmp and shipRbCmp:getRigidBody()

@@ -43,7 +43,7 @@ function DebrisImpact.strike(ship, damage, pos, spark)
     sparkSerial = sparkSerial + 1
     require("Modules.Constructs.Entities.ImpactEffectEntity")(sparkSerial, {
         position = pos,
-        color = Color(spark.color[1], spark.color[2], spark.color[3], 1.0),
+        color = Color.from(spark.color),
         intensity = spark.intensity * math.min(2, 0.5 + damage / 40),
         radius = spark.radius,
         duration = spark.duration,

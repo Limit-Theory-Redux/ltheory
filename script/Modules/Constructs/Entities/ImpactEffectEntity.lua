@@ -20,7 +20,7 @@ local glareByEntity = setmetatable({}, { __mode = "k" })
 --- the hit (effect/shieldhit_draw).
 ---@param pass RenderPass
 ---@param shield { of: Entity, dir: Vec3f }
----@param color table
+---@param color Color
 ---@param fade number 1 at the hit, 0 gone
 ---@param eye Position
 local function renderShield(pass, shield, color, fade, eye)
@@ -64,7 +64,7 @@ local function renderShield(pass, shield, color, fade, eye)
     it[8], it[9], it[10], it[11] = fwd.x * irz, fwd.y * irz, fwd.z * irz, 0
     it[12], it[13], it[14], it[15] = 0, 0, 0, 1
     local user = d.drawUser
-    user[0], user[1], user[2], user[3] = color[1], color[2], color[3], shieldFade
+    user[0], user[1], user[2], user[3] = color.r, color.g, color.b, shieldFade
     user[4], user[5], user[6], user[7] = hx, hy, hz, 1 - fade
     pass:drawMesh(shieldMesh)
 end
@@ -100,10 +100,7 @@ local function render(entity, blendMode)
         effect.remaining / math.max(effect.duration, 0.001)))
 
     local color = light:getColor()
-    -- Colors may be Color (r/g/b) or Vec3f (x/y/z) depending on the def.
-    local cr = color.r ~= nil and color.r or color.x
-    local cg = color.g ~= nil and color.g or color.y
-    local cb = color.b ~= nil and color.b or color.z
+    local cr, cg, cb = color.r, color.g, color.b
     local dx, dy, dz = pos.x - eye.x, pos.y - eye.y, pos.z - eye.z
     local distance = math.sqrt(dx * dx + dy * dy + dz * dz)
     local glare = glareByEntity[entity]
@@ -123,16 +120,25 @@ local function render(entity, blendMode)
     pass:drawMesh(impactMesh)
 
     local shield = shields[entity]
-    if shield then renderShield(pass, shield, { cr, cg, cb }, fade, eye) end
+    if shield then renderShield(pass, shield, color, fade, eye) end
 end
+
+---@class ImpactEffectConfig
+---@field position? Position
+---@field color? ColorLike
+---@field intensity? number
+---@field radius? number
+---@field duration? number
+---@field shieldOf? Entity
+---@field targetId? uint64|integer
 
 ---Transient impact effect at a hit position: colored light flash plus a
 ---billboard sprite whose color/size/duration come from the damage source's
 ---impact definition.
----@param seed GameSeed
 --- With `shieldOf` (the ship whose shield took the hit) the shield ripples
 --- round it too, for at least `SHIELD_SECONDS`.
----@param config table {position, color, intensity, radius, duration, shieldOf?, targetId?}
+---@param seed GameSeed
+---@param config ImpactEffectConfig|nil
 ---@return Entity
 return function(seed, config)
     config = config or {}
@@ -151,7 +157,7 @@ return function(seed, config)
         Core.Seed(seed or 0),
         Physics.Transform(),
         Rendering.PointLight(
-            config.color or Vec3f(1, 1, 1),
+            Color.from(config.color),
             radius,
             intensity),
         Rendering.LightEffect(
@@ -169,12 +175,13 @@ return function(seed, config)
     local transform = entity:get(Physics.Transform)
     if transform then transform:setPos(config.position or Position()) end
     local ship = config.shieldOf
-    if ship and ship:isValid() and config.position then
+    local hitPos = config.position
+    if ship and ship:isValid() and hitPos then
         local rbCmp = ship:get(Physics.RigidBody)
         local body = rbCmp and rbCmp:getRigidBody()
         if body then
-            local c, h = body:getPos(), config.position
-            local dx, dy, dz = h.x - c.x, h.y - c.y, h.z - c.z
+            local c = body:getPos()
+            local dx, dy, dz = hitPos.x - c.x, hitPos.y - c.y, hitPos.z - c.z
             local len = math.sqrt(dx * dx + dy * dy + dz * dz)
             if len > 1e-9 then
                 shields[entity] = { of = ship, dir = Vec3f(dx / len, dy / len, dz / len) }

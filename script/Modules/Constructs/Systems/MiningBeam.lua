@@ -34,10 +34,10 @@ end
 -- `width`: times WIDTH; `steady`: one unbroken beam on one spot, no strikes;
 -- `glow`: the cut light's brightness
 local STYLES = {
-    mining  = { color = { 1.00, 0.55, 0.20 }, light = Color(1.0, 0.6, 0.25, 1.0), width = 1, glow = 2.5 },
-    salvage = { color = { 0.20, 0.92, 0.88 }, light = Color(0.25, 0.95, 0.90, 1.0), width = 1, glow = 2.5 },
+    mining  = { color = Color(1.00, 0.55, 0.20, 1.0), light = Color(1.0, 0.6, 0.25, 1.0), width = 1, glow = 2.5 },
+    salvage = { color = Color(0.20, 0.92, 0.88, 1.0), light = Color(0.25, 0.95, 0.90, 1.0), width = 1, glow = 2.5 },
     -- The Lunar Lance: a siege beam, thick and steady, lighting the moon's face
-    lance   = { color = { 0.78, 1.00, 0.86 }, light = Color(0.80, 1.0, 0.90, 1.0), width = 7, glow = 14,
+    lance   = { color = Color(0.78, 1.00, 0.86, 1.0), light = Color(0.80, 1.0, 0.90, 1.0), width = 7, glow = 14,
                 steady = true },
 }
 local WIDTH = 0.004                  -- game units (40 m)
@@ -152,7 +152,7 @@ local function draw(s, blendMode)
     local user = d.drawUser
     local style = STYLES[s.style] or STYLES.mining
     local col = style.color
-    user[0], user[1], user[2], user[3] = col[1], col[2], col[3], a
+    user[0], user[1], user[2], user[3] = col.r, col.g, col.b, a
     user[4], user[5], user[6] = WIDTH * style.width * (0.7 + 0.3 * a), length, s.seed
     pass:drawMesh(beamMesh)
 end

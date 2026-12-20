@@ -18,7 +18,7 @@ local function careerTab(_station, W, H)
 
     local barW = math.floor(W - 96)
     for _, t in ipairs(tracks) do
-        local col = Color(t.color[1] or 0.7, t.color[2] or 0.85, t.color[3] or 1.0, 1.0)
+        local col = Color.from(t.color, 1.0)
         Gui:beginVerticalContainer()
         Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Top)
         Gui:setPadding(px(16), px(12))

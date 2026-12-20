@@ -694,17 +694,17 @@ price = 60
 [[item]]
 id = 50
 name = "Energy Cell"
-group = "Consumables"
+group = "Consumable"
 mass = 1
-volume = 1
+volume = 1.0
 price = 20
 
 [[item]]
 id = 51
 name = "Radioactive Isotopes"
-group = "Components"
+group = "Consumable"
 mass = 9
-volume = 9
+volume = 9.0
 price = 630
 
 # --------------------------------------------------------------------------

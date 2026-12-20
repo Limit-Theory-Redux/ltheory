@@ -548,7 +548,7 @@ local function career(_game)
     for _, name in ipairs(require("Modules.NPC.Ladder").careerRows()) do rows[#rows + 1] = name end
     for n, tr in ipairs(rows) do
         if n == firstName then labels("Combat") end
-        local col = Color(tr.color[1] or 0.7, tr.color[2] or 0.85, tr.color[3] or 1.0, 1.0)
+        local col = Color.from(tr.color, 1.0)
         local expanded = careerExpandedId == tr.id
         local borderCol = expanded and Color(col.r, col.g, col.b, 0.55) or C.hair
         card(INNER, borderCol, function()

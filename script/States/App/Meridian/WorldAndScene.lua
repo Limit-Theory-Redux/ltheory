@@ -1087,7 +1087,7 @@ function Meridian:softenCollisions()
         self._bumpImpactSerial = (self._bumpImpactSerial or 900000) + 1
         ImpactEffectEntity(self._bumpImpactSerial, {
             position = hitPos,
-            color = { 0.35, 0.78, 1.0 },
+            color = Color(0.35, 0.78, 1.0, 1.0),
             intensity = 0.0,
             radius = 0.001,
             duration = 0.55,

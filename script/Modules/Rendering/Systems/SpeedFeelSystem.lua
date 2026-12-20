@@ -104,7 +104,7 @@ function SpeedFeelSystem:setDust(on)
                 cell = layer.cell,
                 count = layer.count,
                 widthPx = layer.widthPx,
-                color = Color(layer.color[1], layer.color[2], layer.color[3], 1),
+                color = Color.from(layer.color, 1),
             }
         end
         self.dustEntity, self.dust = SpaceDustEntity(1234, layers)

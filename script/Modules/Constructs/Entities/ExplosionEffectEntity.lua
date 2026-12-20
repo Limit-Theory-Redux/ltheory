@@ -87,22 +87,32 @@ local function render(entity, blendMode)
     pass:drawMesh(explosionMesh)
 end
 
+---@class ExplosionEffectConfig
+---@field position? Position
+---@field size? number
+---@field duration? number
+---@field loop? boolean
+---@field flare? boolean
+---@field lightColor? ColorLike
+---@field lightIntensity? number
+---@field lightRadius? number
+
 ---Transient death/impact explosion: raymarched volumetric fireball plus an
 ---illuminating point light. Aging, looping and teardown are owned by
 ---ExplosionEffectSystem (call update(dt) once per frame); spawn-and-forget.
 ---@param seed GameSeed
----@param config table {position, size, duration, loop?, flare?, lightColor=Color,
---- lightIntensity, lightRadius}
+---@param config ExplosionEffectConfig|nil
 ---@return Entity
 return function(seed, config)
     config = config or {}
+    local lightColor = config.lightColor and Color.from(config.lightColor) or Color(1.0, 0.55, 0.25, 1.0)
 
     local entity = Entity.Create(
         "ExplosionEffectEntity",
         Core.Seed(seed or 0),
         Physics.Transform(),
         Rendering.PointLight(
-            config.lightColor or Color(1.0, 0.55, 0.25, 1.0),
+            lightColor,
             config.lightRadius or 1.0,
             config.lightIntensity or 3.0),
         ExplosionEffectComponent({
@@ -111,7 +121,7 @@ return function(seed, config)
             duration = config.duration,
             loop = config.loop,
             flare = config.flare,
-            lightColor = config.lightColor,
+            lightColor = lightColor,
             lightIntensity = config.lightIntensity,
             lightRadius = config.lightRadius,
         }),

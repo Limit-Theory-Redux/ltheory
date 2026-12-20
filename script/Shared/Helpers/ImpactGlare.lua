@@ -23,7 +23,7 @@ ImpactGlare.OWN_LIGHT, ImpactGlare.OWN_REACH = 0.015, 0.4
 local BUBBLE_FAR, BUBBLE_NEAR = 4, 0.15
 
 ---Whether `targetId` is the ship the camera follows.
----@param targetId integer|nil
+---@param targetId uint64|integer|nil
 ---@return boolean
 function ImpactGlare.isOwn(targetId)
     if not targetId then return false end

@@ -87,6 +87,10 @@ local function resolveColor(kindOrRgb)
     if type(kindOrRgb) == "string" then
         return UIJuice.COLORS[kindOrRgb] or UIJuice.COLORS.craft
     end
+    if type(kindOrRgb) == "cdata" then
+        local c = Color.from(kindOrRgb)
+        return { c.r, c.g, c.b }
+    end
     if type(kindOrRgb) == "table" then
         return kindOrRgb
     end
@@ -154,7 +158,7 @@ end
 --- out. One shows at a time: while one is up, the next waits its turn.
 ---@param kicker string
 ---@param detail string|nil
----@param kindOrRgb string|number[]|nil
+---@param kindOrRgb string|ColorLike|nil
 ---@param duration number|nil seconds on screen (default 2.2)
 function UIJuice.banner(kicker, detail, kindOrRgb, duration)
     if not kicker or kicker == "" then return end

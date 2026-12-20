@@ -925,8 +925,9 @@ function SystemMap:draw(state, x, y, sx, sy)
                     if outerR * 2 < maxQuadSize then
                         local pad = 4
                         local totalSize = 2 * outerR + 2 * pad
+                        local ec = Color.from(entry.color, 0.25)
                         shapeColor.r, shapeColor.g, shapeColor.b, shapeColor.a =
-                            entry.color[1], entry.color[2], entry.color[3], 0.25
+                            ec.r, ec.g, ec.b, ec.a
                         Imm.Shape(Shape.Annulus, ocx - outerR - pad, ocy - outerR - pad, totalSize, totalSize,
                             shapeColor, innerR, outerR)
                     end

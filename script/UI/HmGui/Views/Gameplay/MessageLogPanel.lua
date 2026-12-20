@@ -47,8 +47,7 @@ local function buildLines(log)
     local font = Cache.Font(FONT_NAME, FONT_SIZE)
     for _, entry in ipairs(log) do
         local stamp = formatTime(entry.at)
-        local c = entry.color or { 0.9, 0.9, 0.9 }
-        local col = Color(c[1], c[2], c[3], 1.0)
+        local col = entry.color and Color.from(entry.color, 1.0) or Color(0.9, 0.9, 0.9, 1.0)
         for i, line in ipairs(RichText.layout(entry, entry.text, font, TEXT_W)) do
             out[#out + 1] = {
                 stamp = i == 1 and stamp or "",

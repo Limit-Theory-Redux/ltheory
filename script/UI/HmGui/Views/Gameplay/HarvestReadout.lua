@@ -155,7 +155,7 @@ function HarvestReadout.render(game)
         return
     end
 
-    local tool = Color(st.color[1], st.color[2], st.color[3], 1)
+    local tool = Color.from(st.color, 1)
     local used, cap = PlayerCargo:getLoad()
     local full = used / math.max(1, cap)
     local holdColor = full >= 0.999 and C.hostile or (full >= 0.85 and C.gold or C.teal)

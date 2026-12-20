@@ -20,12 +20,12 @@ local ARC_WIDTH      = 28
 local RING_WIDTH     = 2.0
 
 local SECTORS = {
-    { id = "attack", label = "ATTACK", sub = "Target",   angle = 0,   color = { 0.96, 0.44, 0.32 } },
-    { id = "escort", label = "ESCORT", sub = "Follow",   angle = 60,  color = { 0.25, 0.86, 0.78 } },
-    { id = "patrol", label = "PATROL", sub = "System",   angle = 120, color = { 0.42, 0.72, 0.98 } },
-    { id = "guard",  label = "GUARD",  sub = "Base",     angle = 180, color = { 0.95, 0.78, 0.36 } },
-    { id = "hold",   label = "HOLD",   sub = "Position", angle = 240, color = { 0.76, 0.80, 0.86 } },
-    { id = "resume", label = "RESUME", sub = "Orders",   angle = 300, color = { 0.44, 0.88, 0.56 } },
+    { id = "attack", label = "ATTACK", sub = "Target",   angle = 0,   color = Color(0.96, 0.44, 0.32, 1.0) },
+    { id = "escort", label = "ESCORT", sub = "Follow",   angle = 60,  color = Color(0.25, 0.86, 0.78, 1.0) },
+    { id = "patrol", label = "PATROL", sub = "System",   angle = 120, color = Color(0.42, 0.72, 0.98, 1.0) },
+    { id = "guard",  label = "GUARD",  sub = "Base",     angle = 180, color = Color(0.95, 0.78, 0.36, 1.0) },
+    { id = "hold",   label = "HOLD",   sub = "Position", angle = 240, color = Color(0.76, 0.80, 0.86, 1.0) },
+    { id = "resume", label = "RESUME", sub = "Orders",   angle = 300, color = Color(0.44, 0.88, 0.56, 1.0) },
 }
 
 local state = {
@@ -41,7 +41,7 @@ local function hudScale()
 end
 
 local function col(rgb, a)
-    return Color(rgb[1], rgb[2], rgb[3], math.max(0, math.min(1, a or 1)))
+    return Color.from(rgb, math.max(0, math.min(1, a or 1)))
 end
 
 local function canOpen(game)

@@ -57,7 +57,7 @@ end
 -- The ignition flash's flare (Jack's explosion testbed settings)
 local FLARE_FLASH_DECAY = 2.6 -- 1/s
 local FLARE_MIN_FLASH = 0.03
-local flareOptions = { color = { 1.0, 0.72, 0.42 }, intensity = 1, ghosts = 0.8, halo = 0.7 }
+local flareOptions = { color = Color(1.0, 0.72, 0.42, 1.0), intensity = 1, ghosts = 0.8, halo = 0.7 }
 
 ---Lens flares for the effects with `flare` set: the ignition flash, fading
 ---out within the first second. Call it while drawing the frame, with the

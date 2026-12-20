@@ -94,4 +94,47 @@ function onDef_Color(t, _mt)
         local lum = rng:getUniformRange(minLum, maxLum)
         return (Color.FromHSL(hue, sat, lum))
     end
+
+    local colorType
+    local vec3fType
+    local vec4fType
+
+    --- Normalize any color representation (`Color`, `Vec3f`, `Vec4f`, `{r, g, b[, a]}`,
+    --- or `{x, y, z[, w]}`) into a `Color`. Uses `ffi.istype` on cdata because reading
+    --- a missing struct field in LuaJIT throws instead of returning `nil`.
+    ---@param value Color|Vec3f|Vec4f|number[]|{ r?: number, g?: number, b?: number, a?: number, x?: number, y?: number, z?: number, w?: number }|nil
+    ---@param alpha? number optional alpha override
+    ---@return Color
+    t.from = function(value, alpha)
+        if value == nil then
+            return Color(1, 1, 1, alpha or 1)
+        end
+        if type(value) == "cdata" then
+            colorType = colorType or ffi.typeof("Color")
+            if ffi.istype(colorType, value) then
+                ---@cast value Color
+                return Color(value.r, value.g, value.b, alpha ~= nil and alpha or value.a)
+            end
+            vec4fType = vec4fType or ffi.typeof("Vec4f")
+            if ffi.istype(vec4fType, value) then
+                ---@cast value Vec4f
+                return Color(value.x, value.y, value.z, alpha ~= nil and alpha or value.w)
+            end
+            vec3fType = vec3fType or ffi.typeof("Vec3f")
+            if ffi.istype(vec3fType, value) then
+                ---@cast value Vec3f
+                return Color(value.x, value.y, value.z, alpha ~= nil and alpha or 1)
+            end
+        elseif type(value) == "table" then
+            local r = value.r ~= nil and value.r or (value.x ~= nil and value.x or value[1])
+            local g = value.g ~= nil and value.g or (value.y ~= nil and value.y or value[2])
+            local b = value.b ~= nil and value.b or (value.z ~= nil and value.z or value[3])
+            local a = alpha
+            if a == nil then
+                a = value.a ~= nil and value.a or (value.w ~= nil and value.w or value[4])
+            end
+            return Color(r or 1, g or 1, b or 1, a or 1)
+        end
+        return Color(1, 1, 1, alpha or 1)
+    end
 end
