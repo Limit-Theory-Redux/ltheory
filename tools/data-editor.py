@@ -710,6 +710,21 @@ class DataEditorHandler(http.server.BaseHTTPRequestHandler):
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
+        self.send_header(
+            "Content-Security-Policy",
+            "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'",
+        )
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _send_js(self, path: Path) -> None:
+        body = path.read_bytes()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/javascript; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
         self.end_headers()
         self.wfile.write(body)
 
@@ -731,6 +746,9 @@ class DataEditorHandler(http.server.BaseHTTPRequestHandler):
         try:
             if path in ("/", "/index.html"):
                 self._send_html(UI_DIR / "index.html")
+                return
+            if path == "/app.js":
+                self._send_js(UI_DIR / "app.js")
                 return
             if path == "/api/data":
                 self._send_json(load_all_data())

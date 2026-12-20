@@ -63,20 +63,16 @@ jobs:
       - name: Set short git commit SHA
         shell: bash
         run: |
-          CALCULATED_SHA=$(git rev-parse --short ${{ github.sha }})
-          echo "SHA_SHORT=$CALCULATED_SHA" >> $GITHUB_ENV
+          CALCULATED_SHA=$(git rev-parse --short "$GITHUB_SHA")
+          echo "SHA_SHORT=$CALCULATED_SHA" >> "$GITHUB_ENV"
       - name: Confirm git commit SHA output
         run: echo $SHA_SHORT
-      - name: Extract branch name
+      - name: Name this build
+        id: build_name
         shell: bash
         run: |
-          BRANCH_NAME=${GITHUB_HEAD_REF:-${GITHUB_REF#refs/heads/}}
-          echo "BRANCH=${BRANCH_NAME/\//\\\/}" >> $GITHUB_ENV
-      - name: Confirm nightly build name
-        id: build_name
-        run: |
-          echo ${NEXT_VERSION}-${BRANCH}-${SHA_SHORT}
-          echo build="${NEXT_VERSION}-${BRANCH}-${SHA_SHORT}" >> $GITHUB_OUTPUT
+          set -euo pipefail
+          python3 tools/ci/build_version.py ci --github-output "$GITHUB_OUTPUT"
 
   build-windows:
     needs: gen-build-version
@@ -88,12 +84,22 @@ jobs:
         with:
           shared-key: "windows"
       - name: Update build number
+        shell: bash
+        env:
+          BUILD_VERSION: ${{ needs.gen-build-version.outputs.build }}
         run: |
-          sed -i 's/Config.gameVersion = \".*\"/Config.gameVersion = \"${{ needs.gen-build-version.outputs.build }}\"/' "${env:GITHUB_WORKSPACE}/script/Config/Version.lua"
+          set -euo pipefail
+          if command -v python3 >/dev/null 2>&1 && python3 --version >/dev/null 2>&1; then
+            PYTHON=python3
+          else
+            PYTHON=python
+          fi
+          "$PYTHON" tools/ci/build_version.py update-lua "${GITHUB_WORKSPACE}/script/Config/Version.lua"
       - name: Build
         shell: bash
+        env:
+          PHX_VERSION: ${{ needs.gen-build-version.outputs.build }}
         run: |
-          export PHX_VERSION="${{ needs.gen-build-version.outputs.build }}"
           ./build.sh --run-tests
       - name: Upload development binaries
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -127,8 +133,9 @@ jobs:
         with:
           shared-key: "macos"
       - name: Build
+        env:
+          PHX_VERSION: ${{ needs.gen-build-version.outputs.build }}
         run: |
-          export PHX_VERSION="${{ needs.gen-build-version.outputs.build }}"
           ./build.sh --run-tests --bundle
       - name: Upload development binaries
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -157,8 +164,9 @@ jobs:
         with:
           shared-key: "linux"
       - name: Build
+        env:
+          PHX_VERSION: ${{ needs.gen-build-version.outputs.build }}
         run: |
-          export PHX_VERSION="${{ needs.gen-build-version.outputs.build }}"
           ./build.sh --run-tests
       - name: Upload development binaries
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

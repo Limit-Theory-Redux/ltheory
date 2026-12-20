@@ -24,6 +24,8 @@ from __future__ import annotations
 
 import argparse
 import concurrent.futures
+import hashlib
+import hmac
 import json
 import os
 import platform
@@ -55,6 +57,15 @@ LUALS_VERSION = "3.19.2"
 LUALS_RELEASE_URL = (
     "https://github.com/LuaLS/lua-language-server/releases/download/{v}/lua-language-server-{v}-{plat}.{ext}"
 )
+# Verified SHA-256 digests for the pinned LUALS_VERSION release archives.
+# Update these whenever LUALS_VERSION is bumped.
+LUALS_SHA256 = {
+    "linux-x64": "93ad326b10f6c00911dd8c450fa098332dbd8f9f45d1052f5636a2d54479b947",
+    "linux-arm64": "17b8e401a874440adeb649e5024c364f2bb9d15156c74a40e56d1ae9a1b2e4f2",
+    "darwin-x64": "6f2174ece5ec63bcd9d5b22b2c902445c1cd9045fafe48c62602448ebf4c09cc",
+    "darwin-arm64": "79149584320a23bd5fcd5bc31f47a1975acd8a4560a0e89036bb1016fa61687f",
+    "win32-x64": "4a3dc851b3b31e7b75a23f645d1ba4a2137579a55f5fa4edbb17a3e2a6254044",
+}
 # LuaLS silently skips files bigger than this (Lua.workspace.preloadFileSize, KB)
 # and stops loading after this many files (Lua.workspace.maxPreload).
 LUALS_PRELOAD_FILE_KB = 500
@@ -395,22 +406,55 @@ def default_luals_dir() -> Path:
     return Path(base or Path.home() / ".cache") / "meridian" / f"lua-language-server-{LUALS_VERSION}"
 
 
+def _extract_zip_safely(zf: zipfile.ZipFile, dest: Path) -> None:
+    dest_root = dest.resolve()
+    for info in zf.infolist():
+        name = info.filename
+        parts = re.split(r"[/\\]", name)
+        member_path = Path(name)
+        if (
+            member_path.is_absolute()
+            or name.startswith(("/", "\\"))
+            or (len(name) >= 2 and name[1] == ":")
+            or ".." in parts
+        ):
+            raise CheckError(f"unsafe path in lua-language-server zip archive: {name!r}")
+        resolved = (dest_root / member_path).resolve()
+        if not resolved.is_relative_to(dest_root):
+            raise CheckError(f"zip archive member escapes extraction directory: {name!r}")
+    zf.extractall(dest)
+
+
 def install_luals(dest: Path) -> Path:
     plat, ext, exe = luals_platform()
     binary = dest / "bin" / exe
     if binary.is_file():
         return binary
+    expected_sha256 = LUALS_SHA256.get(plat)
+    if not expected_sha256:
+        raise CheckError(
+            f"no pinned SHA-256 digest in LUALS_SHA256 for lua-language-server {LUALS_VERSION} platform {plat!r}"
+        )
     url = LUALS_RELEASE_URL.format(v=LUALS_VERSION, plat=plat, ext=ext)
     print(f"Downloading lua-language-server {LUALS_VERSION} ({plat}) into {dest} ...")
     staging = Path(tempfile.mkdtemp(prefix="luals_dl_", dir=dest.parent if dest.parent.exists() else None))
     try:
         archive = staging / f"luals.{ext}"
+        hasher = hashlib.sha256()
         with urllib.request.urlopen(url, timeout=120) as resp, open(archive, "wb") as fh:
-            shutil.copyfileobj(resp, fh)
+            while chunk := resp.read(65536):
+                fh.write(chunk)
+                hasher.update(chunk)
+        actual_sha256 = hasher.hexdigest()
+        if not hmac.compare_digest(actual_sha256, expected_sha256.lower()):
+            raise CheckError(
+                f"SHA-256 mismatch for lua-language-server {LUALS_VERSION} ({plat}) from {url}; "
+                f"expected {expected_sha256.lower()} (from LUALS_SHA256), got {actual_sha256}"
+            )
         unpacked = staging / "unpacked"
         if ext == "zip":
             with zipfile.ZipFile(archive) as zf:
-                zf.extractall(unpacked)
+                _extract_zip_safely(zf, unpacked)
         else:
             with tarfile.open(archive) as tf:
                 if hasattr(tarfile, "data_filter"):
