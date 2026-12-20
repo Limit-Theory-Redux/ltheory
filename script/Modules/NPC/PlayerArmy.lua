@@ -17,6 +17,8 @@ local Items = require("Shared.Registries.Items")
 ---@field nextShipId integer
 ---@field selectedFleetId integer|nil
 ---@field upkeepTimer number
+---@field patrolBudget number|nil
+---@field raidCooldowns table<integer, number>|nil
 
 ---@class PlayerArmy
 local PlayerArmy = {
@@ -26,7 +28,51 @@ local PlayerArmy = {
     nextShipId = 1,
     selectedFleetId = nil, ---@type integer|nil
     upkeepTimer = 0,
+    patrolBudget = 0,
+    ---@type table<integer, number>
+    raidCooldowns = {},
 }
+
+local DEFAULT_ARMY_CFG = {
+    garrisonInterval        = 42.0,
+    patrolInterval          = 42.0,
+    raidInterval            = 34.0,
+    invadeInterval          = 28.0,
+    garrisonFortifyBase     = 0.03,
+    garrisonFortifyMaxBonus = 0.06,
+    garrisonFortifyDivisor  = 3000.0,
+    patrolMinHostility      = 2,
+    patrolBaseRate          = 10.0,
+    patrolHostilityStep     = 0.25,
+    patrolUpkeepCap         = 0.75,
+    patrolHourlyCap         = 8500,
+    patrolAttritionPerHost  = 0.015,
+    raidBaseRate            = 48.0,
+    raidCooldown            = 300.0,
+    raidDrainBase           = 0.06,
+    raidDrainPerRatio       = 0.08,
+    raidDrainMax            = 0.22,
+    raidAttritionFactor     = 0.08,
+    raidAttritionMax        = 0.28,
+    invadeBasePower         = 220.0,
+    invadeControlWeight     = 520.0,
+    invadeHostilityWeight   = 90.0,
+    invadeCoreBonus         = 140.0,
+    invadeMinRatio          = 0.72,
+    invadeDrainBase         = 0.10,
+    invadeDrainPerRatio     = 0.05,
+    invadeDrainMax          = 0.18,
+    invadeCaptureThreshold  = 0.18,
+    invadeAttritionFactor   = 0.14,
+    invadeAttritionMax      = 0.35,
+    invadeRepulsedAttrition = 0.26,
+    invadeRetreatHealthPct  = 28,
+}
+
+local function armyCfg()
+    local cfg = Config and Config.game and Config.game.playerArmy
+    return cfg or DEFAULT_ARMY_CFG
+end
 
 ---@class ArmyShip
 ---@field id integer
@@ -128,6 +174,8 @@ function PlayerArmy:reset()
     self.nextShipId = 1
     self.selectedFleetId = nil
     self.upkeepTimer = 0
+    self.patrolBudget = 0
+    self.raidCooldowns = {}
 end
 
 ---@param fleetId integer|nil
@@ -370,6 +418,13 @@ function PlayerArmy:dispatch(fleetId, targetSystemId, order, galaxy)
     if #fleet.ships == 0 then return false, "fleet has no ships" end
     if not galaxy then return false, "no galaxy" end
 
+    if order == "invade" then
+        local owner = Polities:ownerOf(targetSystemId)
+        if owner and owner.capital == targetSystemId then
+            return false, "a capital is never given up"
+        end
+    end
+
     if fleet.systemId == targetSystemId then
         fleet.order = order
         fleet.targetSystemId = targetSystemId
@@ -425,10 +480,30 @@ local function applyAttrition(fleet, dmgShare)
     return lost
 end
 
+--- Extra garrison power for a realm's core systems (within 1 jump of capital).
+---@param sysId integer
+---@param owner Polity|nil
+---@param cfg table
+---@return number
+local function systemCoreBonus(sysId, owner, cfg)
+    if not owner or not owner.capital then return 0 end
+    local distMap = Polities.capitalDist and Polities.capitalDist[owner.id]
+    if not distMap and Polities.jumpsFrom then
+        distMap = Polities:jumpsFrom(owner.capital)
+        if Polities.capitalDist then Polities.capitalDist[owner.id] = distMap end
+    end
+    local jumps = distMap and distMap[sysId]
+    if jumps and jumps <= 1 then
+        return cfg.invadeCoreBonus or DEFAULT_ARMY_CFG.invadeCoreBonus
+    end
+    return 0
+end
+
 --- Resolve one offscreen engagement / mission tick for a stationed fleet.
 ---@param fleet ArmyFleet
 ---@param game Meridian
 local function resolveFleetOrder(fleet, game)
+    local cfg = armyCfg()
     local sysId = fleet.systemId
     local galaxy = game.galaxy
     local sys = galaxy and galaxy.systems[sysId]
@@ -441,15 +516,58 @@ local function resolveFleetOrder(fleet, game)
 
     local isYours = PlayerFaction:ownsSystem(sysId)
 
-    if fleet.order == "garrison" or fleet.order == "patrol" then
+    if fleet.order == "garrison" then
         if isYours then
-            Polities:fortify(sysId, 0.03 + math.min(0.06, power / 3000))
+            local base = cfg.garrisonFortifyBase or DEFAULT_ARMY_CFG.garrisonFortifyBase
+            local maxBonus = cfg.garrisonFortifyMaxBonus or DEFAULT_ARMY_CFG.garrisonFortifyMaxBonus
+            local divisor = cfg.garrisonFortifyDivisor or DEFAULT_ARMY_CFG.garrisonFortifyDivisor
+            Polities:fortify(sysId, base + math.min(maxBonus, power / divisor))
+            fleet.lastReport = "Fortifying " .. sysName
+        else
+            fleet.lastReport = "Garrisoned in " .. sysName
         end
-        local bounty = math.floor(power * 14 + 0.5)
+        return
+    end
+
+    if fleet.order == "patrol" then
+        local owner = Polities:ownerOf(sysId)
+        local enemy = (owner and owner.kind == "pirate") and "security" or "pirate"
+        local _, rivalPressure = Polities:pressureOn(sysId, enemy)
+        local hostility = (sys and sys.hostility)
+            or (Polities.hold and Polities.hold[sysId] and Polities:hostilityOf(sysId))
+            or 1
+        local minHostility = cfg.patrolMinHostility or DEFAULT_ARMY_CFG.patrolMinHostility
+        if hostility < minHostility and (rivalPressure or 0) <= 0 then
+            fleet.lastReport = string.format("Patrolling %s (sector is quiet)", sysName)
+            return
+        end
+
+        local interval = cfg.patrolInterval or DEFAULT_ARMY_CFG.patrolInterval
+        local ticksPerHour = 3600 / interval
+        local fleetTickUpkeep = PlayerArmy.fleetUpkeep(fleet) / ticksPerHour
+        local upkeepCap = math.floor(fleetTickUpkeep * (cfg.patrolUpkeepCap or DEFAULT_ARMY_CFG.patrolUpkeepCap))
+        local hourlyCap = cfg.patrolHourlyCap or DEFAULT_ARMY_CFG.patrolHourlyCap
+        local globalTickCap = math.floor(hourlyCap / ticksPerHour)
+        local maxTickBounty = math.min(upkeepCap, globalTickCap)
+        local effHostility = math.max(1, hostility)
+        local baseRate = cfg.patrolBaseRate or DEFAULT_ARMY_CFG.patrolBaseRate
+        local hostilityScale = 1 + math.max(0, effHostility - 1) * (cfg.patrolHostilityStep or DEFAULT_ARMY_CFG.patrolHostilityStep)
+        local rawBounty = math.floor(math.sqrt(power) * baseRate * hostilityScale + 0.5)
+        local budgetAvail = math.max(0, math.floor(PlayerArmy.patrolBudget or 0))
+        local bounty = math.min(maxTickBounty, rawBounty, budgetAvail)
         if bounty > 0 then
+            PlayerArmy.patrolBudget = math.max(0, (PlayerArmy.patrolBudget or 0) - bounty)
             PlayerWallet:add(bounty, fleet.name .. " patrol bounties")
         end
-        fleet.lastReport = string.format("Patrolling %s (+%d cr)", sysName, bounty)
+
+        local attritionFactor = cfg.patrolAttritionPerHost or DEFAULT_ARMY_CFG.patrolAttritionPerHost
+        local lost = applyAttrition(fleet, attritionFactor * effHostility)
+        local lostTxt = lost > 0 and string.format(", %d lost", lost) or ""
+        fleet.lastReport = string.format("Patrolling %s (+%d cr%s)", sysName, bounty, lostTxt)
+        if #fleet.ships == 0 then
+            game:alert("FLEET LOST", string.format("%s was wiped out in %s.", fleet.name, sysName), { 1.0, 0.30, 0.28 })
+            fleet.order = "idle"
+        end
         return
     end
 
@@ -462,38 +580,75 @@ local function resolveFleetOrder(fleet, game)
 
     local owner = Polities:ownerOf(sysId)
     local ctrl = Polities:controlOf(sysId)
-    local hostility = (sys and sys.hostility) or 2
-    local enemyPower = 90 + ctrl * 240 + hostility * 32
+    local hostility = (sys and sys.hostility)
+        or (Polities.hold and Polities.hold[sysId] and Polities:hostilityOf(sysId))
+        or 2
+    local coreBonus = systemCoreBonus(sysId, owner, cfg)
+    local enemyPower = (cfg.invadeBasePower or DEFAULT_ARMY_CFG.invadeBasePower)
+        + ctrl * (cfg.invadeControlWeight or DEFAULT_ARMY_CFG.invadeControlWeight)
+        + hostility * (cfg.invadeHostilityWeight or DEFAULT_ARMY_CFG.invadeHostilityWeight)
+        + coreBonus
 
     if fleet.order == "raid" then
         local ratio = power / math.max(40, enemyPower)
-        local drain = math.min(0.22, 0.06 + 0.08 * ratio)
+        local drain = math.min(
+            cfg.raidDrainMax or DEFAULT_ARMY_CFG.raidDrainMax,
+            (cfg.raidDrainBase or DEFAULT_ARMY_CFG.raidDrainBase)
+                + (cfg.raidDrainPerRatio or DEFAULT_ARMY_CFG.raidDrainPerRatio) * ratio)
         Polities:move(sysId, owner and owner.id or "", Polities.PLAYER, drain)
-        local loot = math.floor(power * 34 * math.min(1.5, ratio) + 0.5)
-        PlayerWallet:add(loot, fleet.name .. " raid spoils")
-        local lost = applyAttrition(fleet, math.min(0.28, 0.08 / math.max(0.35, ratio)))
+        local cd = (PlayerArmy.raidCooldowns and PlayerArmy.raidCooldowns[sysId]) or 0
+        local loot = 0
+        if cd <= 0 then
+            local raidBaseRate = cfg.raidBaseRate or DEFAULT_ARMY_CFG.raidBaseRate
+            loot = math.floor(math.sqrt(power) * raidBaseRate * math.min(1.5, ratio) + 0.5)
+            PlayerArmy.raidCooldowns = PlayerArmy.raidCooldowns or {}
+            PlayerArmy.raidCooldowns[sysId] = cfg.raidCooldown or DEFAULT_ARMY_CFG.raidCooldown
+        end
+        if loot > 0 then
+            PlayerWallet:add(loot, fleet.name .. " raid spoils")
+        end
+        local lost = applyAttrition(fleet, math.min(
+            cfg.raidAttritionMax or DEFAULT_ARMY_CFG.raidAttritionMax,
+            (cfg.raidAttritionFactor or DEFAULT_ARMY_CFG.raidAttritionFactor) / math.max(0.35, ratio)))
         local lostTxt = lost > 0 and string.format(", %d lost", lost) or ""
-        fleet.lastReport = string.format("Raided %s: -%d%% share, +%d cr%s",
-            sysName, math.floor(drain * 100 + 0.5), loot, lostTxt)
+        local lootTxt = loot > 0 and string.format("+%d cr", loot) or "lanes already stripped"
+        fleet.lastReport = string.format("Raided %s: -%d%% share, %s%s",
+            sysName, math.floor(drain * 100 + 0.5), lootTxt, lostTxt)
         if lost > 0 then
             game:notify(string.format("%s raided %s and lost %d ship%s (%s taken).",
                 fleet.name, sysName, lost, lost == 1 and "" or "s", require("Modules.Economy.Managers.PlayerWallet").format(loot)),
                 { 1.0, 0.55, 0.30 })
         end
     elseif fleet.order == "invade" then
+        if owner and owner.capital == sysId then
+            fleet.order = "idle"
+            fleet.lastReport = "Cannot invade " .. sysName .. ": a capital is never given up"
+            return
+        end
         local ratio = power / math.max(50, enemyPower)
-        if ratio >= 0.72 then
-            local drain = math.min(0.60, 0.25 + 0.22 * math.min(2.0, ratio))
+        local minRatio = cfg.invadeMinRatio or DEFAULT_ARMY_CFG.invadeMinRatio
+        if ratio >= minRatio then
+            local drain = math.min(
+                cfg.invadeDrainMax or DEFAULT_ARMY_CFG.invadeDrainMax,
+                (cfg.invadeDrainBase or DEFAULT_ARMY_CFG.invadeDrainBase)
+                    + (cfg.invadeDrainPerRatio or DEFAULT_ARMY_CFG.invadeDrainPerRatio) * math.min(2.0, ratio))
             Polities:move(sysId, owner and owner.id or "", Polities.PLAYER, drain)
-            local lost = applyAttrition(fleet, math.min(0.35, 0.14 / math.max(0.45, ratio)))
+            local lost = applyAttrition(fleet, math.min(
+                cfg.invadeAttritionMax or DEFAULT_ARMY_CFG.invadeAttritionMax,
+                (cfg.invadeAttritionFactor or DEFAULT_ARMY_CFG.invadeAttritionFactor) / math.max(0.45, ratio)))
             local newCtrl = Polities:controlOf(sysId)
-            if newCtrl <= 0.18 then
+            local captureThreshold = cfg.invadeCaptureThreshold or DEFAULT_ARMY_CFG.invadeCaptureThreshold
+            if newCtrl <= captureThreshold then
                 if PlayerFaction.founded then
-                    Polities:claimForPlayer(sysId, 0.72)
-                    fleet.order = "garrison"
-                    fleet.lastReport = string.format("CAPTURED %s (%d lost)", sysName, lost)
-                    game:alert("SYSTEM TAKEN", string.format("%s has taken %s for %s.",
-                        fleet.name, sysName, PlayerFaction.name), PlayerFaction:color())
+                    if Polities:claimForPlayer(sysId, 0.72) then
+                        fleet.order = "garrison"
+                        fleet.lastReport = string.format("CAPTURED %s (%d lost)", sysName, lost)
+                        game:alert("SYSTEM TAKEN", string.format("%s has taken %s for %s.",
+                            fleet.name, sysName, PlayerFaction.name), PlayerFaction:color())
+                    else
+                        fleet.order = "idle"
+                        fleet.lastReport = "Cannot capture " .. sysName .. ": a capital is never given up"
+                    end
                 else
                     fleet.order = "patrol"
                     fleet.lastReport = string.format("Broke %s garrison (found faction to claim)", sysName)
@@ -510,12 +665,12 @@ local function resolveFleetOrder(fleet, game)
         else
             -- Outgunned: take heavy attrition and small control dent
             Polities:fortify(sysId, -0.05)
-            local lost = applyAttrition(fleet, 0.26)
+            local lost = applyAttrition(fleet, cfg.invadeRepulsedAttrition or DEFAULT_ARMY_CFG.invadeRepulsedAttrition)
             fleet.lastReport = string.format("Driven back at %s: its garrison is too strong (%d lost)",
                 sysName, lost)
             game:notify(string.format("%s is taking heavy fire in %s: the garrison there is too strong for it.",
                 fleet.name, sysName), { 1.0, 0.38, 0.30 })
-            if PlayerArmy.fleetHealthPct(fleet) < 28 then
+            if PlayerArmy.fleetHealthPct(fleet) < (cfg.invadeRetreatHealthPct or DEFAULT_ARMY_CFG.invadeRetreatHealthPct) then
                 fleet.order = "idle"
                 fleet.lastReport = "Retreated to hold position (" .. sysName .. ")"
             end
@@ -532,6 +687,28 @@ end
 ---@param game Meridian
 ---@param dt number
 function PlayerArmy:update(game, dt)
+    if dt <= 0 then return end
+    local cfg = armyCfg()
+
+    -- Decay per-system raid cooldowns even when no fleets are active
+    if self.raidCooldowns then
+        for sysId, remaining in pairs(self.raidCooldowns) do
+            local nextRem = remaining - dt
+            if nextRem <= 0 then
+                self.raidCooldowns[sysId] = nil
+            else
+                self.raidCooldowns[sysId] = nextRem
+            end
+        end
+    end
+
+    -- Refill global hourly patrol bounty budget (capped to one tick's global share
+    -- so idle periods never stockpile bursts above the hourly cap)
+    local hourlyCap = cfg.patrolHourlyCap or DEFAULT_ARMY_CFG.patrolHourlyCap
+    local patrolInterval = cfg.patrolInterval or DEFAULT_ARMY_CFG.patrolInterval
+    local maxBucket = hourlyCap * (patrolInterval / 3600)
+    self.patrolBudget = math.min(maxBucket, (self.patrolBudget or 0) + hourlyCap * (dt / 3600))
+
     if #self.fleets == 0 then return end
     local galaxy = game.galaxy
 
@@ -571,7 +748,10 @@ function PlayerArmy:update(game, dt)
                     end
                 end
             elseif fleet.order ~= "idle" then
-                local interval = (fleet.order == "invade") and 28 or (fleet.order == "raid" and 34 or 42)
+                local interval = (fleet.order == "invade") and (cfg.invadeInterval or DEFAULT_ARMY_CFG.invadeInterval)
+                    or (fleet.order == "raid" and (cfg.raidInterval or DEFAULT_ARMY_CFG.raidInterval)
+                    or (fleet.order == "garrison" and (cfg.garrisonInterval or DEFAULT_ARMY_CFG.garrisonInterval)
+                    or patrolInterval))
                 fleet.actionTimer = (fleet.actionTimer or 0) + dt
                 if fleet.actionTimer >= interval then
                     fleet.actionTimer = fleet.actionTimer - interval
@@ -606,12 +786,20 @@ function PlayerArmy:snapshot()
             actionTimer = f.actionTimer or 0, lastReport = f.lastReport,
         }
     end
+    local raidCooldowns = {}
+    for sysId, remaining in pairs(self.raidCooldowns or {}) do
+        if type(remaining) == "number" and remaining > 0 then
+            raidCooldowns[sysId] = remaining
+        end
+    end
     return {
         fleets = fleets,
         nextFleetId = self.nextFleetId,
         nextShipId = self.nextShipId,
         selectedFleetId = self.selectedFleetId,
         upkeepTimer = self.upkeepTimer,
+        patrolBudget = self.patrolBudget or 0,
+        raidCooldowns = raidCooldowns,
     }
 end
 
@@ -623,6 +811,15 @@ function PlayerArmy:restore(data)
     self.nextShipId = tonumber(data.nextShipId) or 1
     self.selectedFleetId = data.selectedFleetId
     self.upkeepTimer = tonumber(data.upkeepTimer) or 0
+    self.patrolBudget = tonumber(data.patrolBudget) or 0
+    if type(data.raidCooldowns) == "table" then
+        for sysId, remaining in pairs(data.raidCooldowns) do
+            local num = tonumber(remaining)
+            if num and num > 0 then
+                self.raidCooldowns[sysId] = num
+            end
+        end
+    end
     for _, f in ipairs(data.fleets or {}) do
         if type(f) == "table" and f.id then
             self.fleets[#self.fleets + 1] = {

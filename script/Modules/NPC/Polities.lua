@@ -218,6 +218,7 @@ function Polities:claimForPlayer(systemId, share)
     local h = self.hold[systemId]
     if not player or not h then return false end
     local prev = self.byId[h.owner]
+    if prev and prev.capital == systemId then return false end
     if prev and not prev.isPlayer then self.taken[prev.id] = (self.taken[prev.id] or 0) + (h.shares[prev.id] or 0) end
     local want = share or cfg().flipTo
     local have = h.shares[PLAYER_POLITY_ID] or 0

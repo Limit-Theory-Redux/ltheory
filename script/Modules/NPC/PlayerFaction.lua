@@ -396,6 +396,8 @@ end
 function PlayerFaction:scheduleSiege(systemId)
     if not self.founded then return false, "found your faction first" end
     if self:ownsSystem(systemId) then return false, "you already hold this system" end
+    local owner = Polities:ownerOf(systemId)
+    if owner and owner.capital == systemId then return false, "a capital is never given up" end
     if self.activeSiege and self.activeSiege.systemId == systemId then
         return false, "siege already underway in this system"
     end
