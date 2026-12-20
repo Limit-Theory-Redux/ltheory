@@ -12,20 +12,57 @@ local LoadoutGenerator = Class("LoadoutGenerator", function() end)
 
 
 
+---@class LoadoutEntry
+---@field mountId? string
+---@field generatedKey? string
+---@field weaponId? integer
+---@field weaponRef? ProceduralContentRef
+---@field weapon? WeaponDefinition
+
+---@class LoadoutPolicyRule
+---@field when? table<string, string|number|boolean>
+---@field selector? table<string, string|number|boolean>
+---@field entry? LoadoutEntry
+---@field assignment? LoadoutEntry
+
+---@class LoadoutPolicyQuota
+---@field allowUnpaired? boolean
+---@field generatedKey? string
+---@field minimumPairs? integer
+---@field minimumUnits? integer
+
+---@class LoadoutPolicy
+---@field rules? LoadoutPolicyRule[]
+---@field sizeClassAssignments? table<string, LoadoutEntry[]>
+---@field byMountSizeClass? table<string, LoadoutEntry[]>
+---@field fallback? LoadoutEntry
+---@field mirrorPairs? boolean
+---@field allowAsymmetricOverrides? boolean
+---@field quotas? table<string, LoadoutPolicyQuota>
+
+---@param mount DiscoveredHullMount
+---@param selector table<string, string|number|boolean>|nil
+---@return boolean
 local function matchesAssignmentRule(mount, selector)
     for key, value in pairs(selector or {}) do
         local actual = mount[key]
         if key == "mountSizeClass" then
-            actual = actual and WeaponMountSizing:normalize(actual)
-            value = value and WeaponMountSizing:normalize(value)
-        end
-        if actual ~= value then
+            local normActual = actual and WeaponMountSizing:normalize(actual)
+            local normExpected = value and WeaponMountSizing:normalize(value)
+            if normActual ~= normExpected then
+                return false
+            end
+        elseif actual ~= value then
             return false
         end
     end
     return true
 end
 
+---@param policy LoadoutPolicy
+---@param mount DiscoveredHullMount
+---@param cursors table<string, integer>
+---@return LoadoutEntry|nil
 local function selectPolicyEntry(policy, mount, cursors)
     for _, rule in ipairs(policy.rules or {}) do
         local selector = rule.when or rule.selector or {}
@@ -56,10 +93,10 @@ local function selectPolicyEntry(policy, mount, cursors)
 end
 
 ---Expand explicit entries and deterministic policy assignments over discovered mounts.
----@param mounts table[] Ordered mount records from HullMountDiscovery.
----@param explicitLoadout table[]|nil Explicit mount-to-identity entries.
----@param policy table|nil Mirroring, selector, and size policy.
----@return table<string, table>
+---@param mounts DiscoveredHullMount[] Ordered mount records from HullMountDiscovery.
+---@param explicitLoadout LoadoutEntry[]|nil Explicit mount-to-identity entries.
+---@param policy LoadoutPolicy|nil Mirroring, selector, and size policy.
+---@return table<string, LoadoutEntry>
 function LoadoutGenerator:expand(mounts, explicitLoadout, policy)
     assert(type(mounts) == "table", "loadout expansion requires discovered mounts")
 
@@ -188,9 +225,9 @@ function LoadoutGenerator:expand(mounts, explicitLoadout, policy)
 end
 
 ---Validate role/identity quotas against the resolved loadout.
----@param policy table|nil
----@param mounts table[]
----@param loadoutByMount table<string, table>
+---@param policy LoadoutPolicy|nil
+---@param mounts DiscoveredHullMount[]
+---@param loadoutByMount table<string, LoadoutEntry>
 function LoadoutGenerator:validateQuotas(policy, mounts, loadoutByMount)
     for role, quota in pairs((policy and policy.quotas) or {}) do
         local unitsById = {}
@@ -236,12 +273,12 @@ function LoadoutGenerator:validateQuotas(policy, mounts, loadoutByMount)
 end
 
 ---Resolve identities and enforce physical mount capacity.
----@param mounts table[]
----@param explicitLoadout table[]|nil
----@param policy table|nil
----@param resolver fun(entry: table): table, table
----@param options table|nil {requireAll?: boolean}
----@return table result {loadoutByMount, loadout, rawLoadoutByMount}
+---@param mounts DiscoveredHullMount[]
+---@param explicitLoadout LoadoutEntry[]|nil
+---@param policy LoadoutPolicy|nil
+---@param resolver fun(entry: LoadoutEntry): WeaponDefinition, { weaponId: integer|nil, weaponRef: ProceduralContentRef|nil }
+---@param options { requireAll?: boolean }|nil
+---@return { rawLoadoutByMount: table<string, LoadoutEntry>, loadoutByMount: table<string, LoadoutEntry>, loadout: LoadoutEntry[] }
 function LoadoutGenerator:build(mounts, explicitLoadout, policy, resolver, options)
     assert(type(resolver) == "function", "loadout generation requires an identity resolver")
     options = options or {}

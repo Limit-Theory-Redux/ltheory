@@ -249,6 +249,9 @@ local KIND_RANK = { Star = 1, Planet = 2, Moon = 3, Ring = 4, Belt = 5 }
 ---@param descending boolean
 ---@return fun(a: OverviewEntry, b: OverviewEntry): boolean
 local function comparator(key, descending)
+    ---@param a OverviewEntry
+    ---@param b OverviewEntry
+    ---@return boolean
     local function less(a, b)
         if key == "name" then
             local an, bn = a.name:lower(), b.name:lower()
@@ -340,6 +343,8 @@ end
 local function walkCelestials(root, systemName)
     local found = {}
     local counters = {}
+    ---@param entity Entity
+    ---@param parentName string|nil
     local function walk(entity, parentName)
         if not entity or not entity:isValid() then return end
         local kind = celestialKind(entity)
@@ -414,9 +419,12 @@ function SystemOverview:refresh(game)
         return
     end
 
+    ---@param entry { entity: Entity, name: string, kind: string, category: string, radius?: number, distance?: number }
+    ---@param pos Position|nil
     local function add(entry, pos)
         if not pos then return end
         entry.distance = math.max(0, distanceBetween(here, pos) - (entry.radius or 0))
+        ---@cast entry OverviewEntry
         entries[#entries + 1] = entry
         counts[entry.category] = counts[entry.category] + 1
     end
@@ -683,6 +691,9 @@ function SystemOverview:visible()
     -- Testing (debug.revealShips): hostiles at the top, whatever the sort
     if reveal then
         local base = compare
+        ---@param a OverviewEntry
+        ---@param b OverviewEntry
+        ---@return boolean
         compare = function(a, b)
             if (a.hostile == true) ~= (b.hostile == true) then return a.hostile == true end
             return base(a, b)

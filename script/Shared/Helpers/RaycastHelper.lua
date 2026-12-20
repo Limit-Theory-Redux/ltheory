@@ -64,6 +64,9 @@ local function isIgnoredBody(body, options)
     return false
 end
 
+---@param ray { tMin: number, tMax: number, px: number, py: number, pz: number, dirx: number, diry: number, dirz: number }
+---@param origin Position|Vec3f
+---@param target Position|Vec3f
 local function setRay(ray, origin, target)
     ray.tMin = 0
     ray.tMax = 1

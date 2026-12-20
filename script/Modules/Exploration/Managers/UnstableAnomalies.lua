@@ -37,11 +37,31 @@ local ShipVoice = require("Shared.Audio.ShipVoice")
 ---@field anchorBody RigidBody
 ---@field visualEntity Entity|nil
 
+---@class UnstableAnomalyPersisted
+---@field discovered boolean
+---@field analysed boolean
+---@field remaining number
+---@field collapsed boolean
+
+---@class UnstableAnomalyMapEntry
+---@field entity Entity
+---@field position { x: number, y: number, z: number }
+---@field label string
+---@field color number[]
+---@field anomaly boolean
+---@field discovered boolean|nil
+---@field signature boolean|nil
+---@field resourceZone boolean|nil
+---@field loudness number|nil
+---@field offset { x: number, y: number, z: number }|nil
+---@field uncertainty number|nil
+---@field trackKey string|nil
+
 ---@class UnstableAnomalies
 local UnstableAnomalies = {
     ---@type UnstableAnomaly[] anomalies in the current star system
     anomalies = {},
-    ---@type table<string, table> persisted discovery/stability state keyed by "sysId:id"
+    ---@type table<string, UnstableAnomalyPersisted> persisted discovery/stability state keyed by "sysId:id"
     persisted = {},
     ---@type integer|nil
     currentSystemId = nil,
@@ -67,6 +87,9 @@ local function anomKey(sysId, id)
     return string.format("%d:%d", sysId or 1, id or 1)
 end
 
+---@param a Position|{ x: number, y: number, z: number }
+---@param b Position|{ x: number, y: number, z: number }
+---@return number
 local function distance3(a, b)
     local dx = a.x - b.x
     local dy = a.y - b.y
@@ -85,6 +108,16 @@ local function ensureShaders()
     end
 end
 
+---@param pass RenderPass
+---@param eye Position
+---@param wx number
+---@param wy number
+---@param wz number
+---@param r number
+---@param g number
+---@param b number
+---@param alpha number
+---@param size number
 local function drawBillboard(pass, eye, wx, wy, wz, r, g, b, alpha, size)
     local m = Matrix.Translation(wx - eye.x, wy - eye.y, wz - eye.z)
     local d = pass:alloc(QuadDrawBlock)
@@ -119,6 +152,8 @@ local function diskNormal(seed)
     return x, y, z
 end
 
+---@param anom UnstableAnomaly
+---@return fun(_entity: Entity, blendMode: integer)
 local function makeHoleRenderer(anom)
     return function(_entity, blendMode)
         if anom.collapsed then return end
@@ -175,6 +210,7 @@ function UnstableAnomalies:clear()
     self.anomalies = {}
 end
 
+---@param anom UnstableAnomaly
 function UnstableAnomalies:syncPersisted(anom)
     self.persisted[anom.key] = {
         discovered = anom.discovered,
@@ -211,7 +247,7 @@ end
 
 --- Analysed: its stability, the risk of going through, and the far side.
 ---@param anom UnstableAnomaly
----@param game table
+---@param game Meridian
 ---@return string[]
 function UnstableAnomalies:analyse(anom, game)
     anom.analysed = true
@@ -232,6 +268,9 @@ function UnstableAnomalies:analyse(anom, game)
     return lines
 end
 
+---@param anom UnstableAnomaly|nil
+---@param game Meridian|nil
+---@param silent boolean|nil
 function UnstableAnomalies:discover(anom, game, silent)
     if not anom or anom.discovered or anom.collapsed then return end
     anom.discovered = true
@@ -259,7 +298,7 @@ end
 
 --- Populate 1 (or 2 in Contested/Lawless) Unstable Anomaly in the current system,
 --- preferring a shortcut linking opposite security tiers across the galaxy.
----@param game table
+---@param game Meridian
 function UnstableAnomalies:enterSystem(game)
     self:clear()
     if not game or not game:isTravelGame() or not game.galaxy then return end
@@ -345,6 +384,9 @@ function UnstableAnomalies:inRange(shipPos)
 end
 
 --- Enter an Unstable Anomaly: jumps directly to its linked destination system!
+---@param game Meridian|nil
+---@param anom UnstableAnomaly|nil
+---@return boolean
 function UnstableAnomalies:enter(game, anom)
     if not game or not anom or anom.collapsed then return false end
     local dest = game.galaxy and game.galaxy.systems and game.galaxy.systems[anom.destId]
@@ -371,6 +413,8 @@ function UnstableAnomalies:enter(game, anom)
     return true
 end
 
+---@param game Meridian|nil
+---@param dt number
 function UnstableAnomalies:update(game, dt)
     if not game or not game:isTravelGame() or #self.anomalies == 0 then return end
     self.clock = self.clock + (dt or 0)
@@ -435,6 +479,8 @@ function UnstableAnomalies:mapAreas()
     return out
 end
 
+---@param game Meridian|nil
+---@return UnstableAnomalyMapEntry[]
 function UnstableAnomalies:mapEntries(game)
     local out = {}
     if not game or #self.anomalies == 0 then return out end

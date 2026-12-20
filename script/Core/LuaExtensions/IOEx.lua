@@ -23,6 +23,9 @@ function io.islink(path)
     return mode and mode ~= lfs.symlinkattributes(path, 'mode')
 end
 
+---@param root string
+---@param recurse boolean?
+---@return string[]
 function io.listdir(root, recurse)
     root = root:gsub('/$', '')
     local files = {}
@@ -48,6 +51,8 @@ end
 -- Return two lists, the first of files, the second of (immediate) subdirs
 -- NOTE : Unlike io.listdir, returns name only (not path), since this function
 -- is never recursive
+---@param root string
+---@return string[], string[]
 function io.listdirex(root)
     root = root:gsub('/$', '')
     local files, dirs = {}, {}
@@ -70,6 +75,7 @@ function io.listdirex(root)
     return files, dirs
 end
 
+---@param path string
 function io.mkdir(path)
     path = path
         :gsub('^%./', '')

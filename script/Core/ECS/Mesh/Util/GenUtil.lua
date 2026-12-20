@@ -34,6 +34,9 @@ end
 
 --- Write `value` into the `Params` field `p[name]`: numbers and booleans
 --- directly, vectors component by component (`Vec3f` into a `vec3`, ...).
+---@param p table|ffi.cdata*
+---@param name string
+---@param value number|boolean|Vec2f|Vec3f|Vec4f|Vec2Base|Vec3Base|Vec4Base|table
 local function assignField(p, name, value)
     local t = type(value)
     if t == 'number' then

@@ -72,6 +72,8 @@ end
 ---Draw one billboard flash at the effect position. Color/intensity come
 ---from the damage source's impact definition; alpha fades over the
 ---LightEffect lifetime so the flash decays smoothly.
+---@param entity Entity
+---@param blendMode BlendMode
 local function render(entity, blendMode)
     if blendMode ~= BlendMode.Additive then
         return

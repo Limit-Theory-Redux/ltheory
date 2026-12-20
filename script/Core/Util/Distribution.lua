@@ -48,6 +48,8 @@ function Distribution:refresh()
     self.totalWeight = totalWeight
 end
 
+---@param rng RNG
+---@return unknown
 function Distribution:sample(rng)
     if not self.cdf then self:refresh() end
     local y = rng:getUniform()

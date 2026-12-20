@@ -238,6 +238,8 @@ function Benchmark:onStateInput(_data)
 end
 
 -- Camera rig helpers -------------------------------------------------------
+---@param pos Vec3f
+---@param lookAt Vec3f
 function Benchmark:setCameraPosRot(pos, lookAt)
     local camEntity = CameraManager:getActiveCameraEntity()
     if not camEntity then return end
@@ -293,6 +295,12 @@ end
 -- the planet: any point closer than BENCH_PLANET_CLEAR * planetRadius is
 -- pushed radially out to that distance, so the flight never crosses the
 -- planet. Returns true once the flight is complete.
+---@param from Vec3f
+---@param to Vec3f
+---@param lookFrom Vec3f
+---@param lookTo Vec3f
+---@param duration number
+---@return boolean
 function Benchmark:flyTo(from, to, lookFrom, lookTo, duration)
     local t = math.min(1.0, self.phaseTime / duration)
     local e = self:easeInOutCubic(t)
@@ -512,6 +520,7 @@ function Benchmark:updateBenchCamera(dt)
     end
 end
 
+---@param data EventData
 function Benchmark:onStatePreRender(data)
     local dt = data:deltaTime()
     self.timer:update(dt)
@@ -526,6 +535,7 @@ function Benchmark:onStatePreRender(data)
     end
 end
 
+---@param data EventData
 function Benchmark:onStateSim(data)
     PlanetScene.onStateSim(self, data)
 

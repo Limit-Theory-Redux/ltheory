@@ -122,6 +122,12 @@ local function overviewCategory(entry)
     return nil
 end
 
+---@param occupied number[][]
+---@param x1 number
+---@param y1 number
+---@param x2 number
+---@param y2 number
+---@return boolean
 local function overlapsAny(occupied, x1, y1, x2, y2)
     for i = 1, #occupied do
         local r = occupied[i]

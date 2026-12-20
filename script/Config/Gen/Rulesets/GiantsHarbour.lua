@@ -23,6 +23,10 @@ Ruleset.asteroidRings.aspects.type = PlanetTables.ringRule({ [1] = Ring.Rocky, [
 Ruleset.moons.count = {
     type = Enums.Gen.Rule.Custom,
     default = 0,
+    ---@param rng RNG
+    ---@param _rule table
+    ---@param context table
+    ---@return integer
     fn = function(rng, _rule, context)
         if context:get("planetType") == T.GasGiant then return rng:getInt(4, 6) end
         return rng:getInt(0, 1)

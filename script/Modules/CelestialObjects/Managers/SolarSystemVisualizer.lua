@@ -41,6 +41,8 @@ function SolarSystemVisualizer:materializeEntity(entity, physicsWorld)
     self:_walkEntity(entity, physicsWorld)
 end
 
+---@param entity Entity
+---@param physicsWorld Physics
 function SolarSystemVisualizer:_walkEntity(entity, physicsWorld)
     local name = tostring(entity)
 
@@ -343,6 +345,8 @@ function SolarSystemVisualizer:_materializePlanet(entity, physicsWorld)
     meshAtmo:invert()
 
     -- Generate procedural planet colors
+    ---@param rng RNG
+    ---@return Vec3f
     local genColor = function(rng)
         local h = rng:getUniformRange(0, 0.5)
         local l = Math.Saturate(rng:getUniformRange(0.2, 0.3) + 0.05 * rng:getExp())
@@ -450,6 +454,10 @@ function SolarSystemVisualizer:_materializeMoon(entity, physicsWorld)
     }
     local body = moonRNG:choose(bodies)
 
+    ---@param color Vec3f
+    ---@param rng RNG
+    ---@param amount number
+    ---@return Vec3f
     local function perturbColor(color, rng, amount)
         return Vec3f(
             Math.Clamp(color.x + rng:getUniformRange(-amount, amount), 0, 1),

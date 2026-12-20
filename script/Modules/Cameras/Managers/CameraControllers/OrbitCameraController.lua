@@ -25,6 +25,7 @@ local ShipFraming       = require("Modules.Cameras.ShipFraming")
 ---@overload fun(entity: Entity, config?: table): OrbitCameraController
 local OrbitCameraController = Subclass("OrbitCameraController", CameraController, function(self, entity, config)
     ---@cast self OrbitCameraController
+    ---@cast entity Entity
     self:initController(entity)
 
     config = config or {}

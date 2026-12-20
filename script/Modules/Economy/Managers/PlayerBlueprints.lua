@@ -16,6 +16,8 @@ local PlayerBlueprints = {
     copies = {}, -- recipeId -> integer (remaining BPC runs)
 }
 
+---@param recipe ProductionDefinition
+---@return number
 local function recipeOutputValue(recipe)
     local value = 0
     for _, entry in ipairs(recipe.outputs or {}) do
@@ -72,6 +74,8 @@ function PlayerBlueprints:canBuild(recipeId)
     return self:owns(recipeId) or self:copyRuns(recipeId) > 0
 end
 
+---@param recipe ProductionDefinition
+---@return number
 local function recipeInputValue(recipe)
     local value = 0
     for _, entry in ipairs(recipe.inputs or {}) do
@@ -92,17 +96,40 @@ function PlayerBlueprints.runMargin(recipe)
     return out - recipeInputValue(recipe) - fee
 end
 
+---@param recipe ProductionDefinition
+---@param outValue number
+---@return number
+local function paybackRunsFor(recipe, outValue)
+    local cfg = Config.game.factory.licence
+    local tiers = cfg.paybackTiers
+    if tiers then
+        local bestMin, bestRuns = -1, nil
+        for _, tier in ipairs(tiers) do
+            if outValue >= tier.minOutputValue and tier.minOutputValue > bestMin then
+                local tierRuns = tier[recipe.class] or tier.Factory
+                if tierRuns then
+                    bestMin = tier.minOutputValue
+                    bestRuns = tierRuns
+                end
+            end
+        end
+        if bestRuns then return bestRuns end
+    end
+    return cfg.paybackRuns[recipe.class] or cfg.paybackRuns.Factory
+end
+
 --- Purchase price of a permanent schematic (BPO): what `paybackRuns` runs
---- of it earn at equilibrium prices (Config.game.factory.licence), so every
---- licence pays for itself after the same number of runs of its class. A
---- recipe with a thin margin (or none) is priced off `minMarginShare` of its
---- output instead, so it is never close to free.
+--- of it earn at equilibrium prices (Config.game.factory.licence), scaled
+--- by output value tier (`paybackTiers`). A recipe with a thin margin (or
+--- none) is priced off `minMarginShare` of its output instead, so it is
+--- never close to free.
 ---@param recipe ProductionDefinition
 ---@return integer
 function PlayerBlueprints.licenseCost(recipe)
     local cfg = Config.game.factory.licence
-    local perRun = math.max(PlayerBlueprints.runMargin(recipe), recipeOutputValue(recipe) * cfg.minMarginShare)
-    local runs = cfg.paybackRuns[recipe.class] or cfg.paybackRuns.Factory
+    local outValue = recipeOutputValue(recipe)
+    local perRun = math.max(PlayerBlueprints.runMargin(recipe), outValue * cfg.minMarginShare)
+    local runs = paybackRunsFor(recipe, outValue)
     return math.max(cfg.minimum, math.floor(perRun * runs / 50 + 0.5) * 50)
 end
 
@@ -238,6 +265,7 @@ function PlayerBlueprints:save()
     return { owned = ownedOut, copies = copiesOut }
 end
 
+---@param data { owned: table<string, { runs: integer }>, copies: table<string, integer> }
 function PlayerBlueprints:restore(data)
     self:reset()
     self.owned = {}

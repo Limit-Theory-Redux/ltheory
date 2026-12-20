@@ -61,6 +61,8 @@ DataResearch.PROGRAMS = {
     },
 }
 
+---@param name string
+---@return ItemDefinition|nil
 local function itemDef(name)
     local def = Items:getByName(name)
     if def then return def end

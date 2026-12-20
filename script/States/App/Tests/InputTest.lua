@@ -567,6 +567,7 @@ function InputTest:onInit()
     EventBus:subscribe(Event.Input, self, self.onStateInput)
 end
 
+---@param data EventData
 function InputTest:onStatePreRender(data)
     local dt = data:deltaTime()
     self.time = self.time + dt

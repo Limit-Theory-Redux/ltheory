@@ -133,6 +133,7 @@ function Wanted:snapshot()
     return { heat = out }
 end
 
+---@param state { heat: { system: integer, heat: number }[] }
 function Wanted:restore(state)
     self:reset()
     for _, h in ipairs(state.heat) do self.heat[h.system] = h.heat end

@@ -32,7 +32,7 @@ local WeaponRegistry = require("Shared.Registries.WeaponRegistry")
 ---@class ArmedShipConstruction
 ---@field seed GameSeed
 ---@field streams table { master, content, target } RNG streams from the seed
----@field shipHandle table ConstructManager handle of the ship
+---@field shipHandle ConstructHandle ConstructManager handle of the ship
 ---@field ship Entity
 ---@field shipBody RigidBody
 ---@field shipRadius number
@@ -83,6 +83,35 @@ local function createSeedStreams(seed)
     }
 end
 
+---@class ArmedShipSeedStreams
+---@field master RNG
+---@field content RNG
+---@field target RNG
+
+---@class ProceduralWeaponRecipeEntry
+---@field key string
+---@field args table<string, unknown>
+
+---@class ArmedShipRecipe
+---@field seed GameSeed
+---@field ship? { shipType: ShipType, config?: table<string, unknown>, stats?: ShipStats }
+---@field mountDiscovery? table<string, unknown>
+---@field mountPlacement? table<string, unknown>
+---@field proceduralWeapons? ProceduralWeaponRecipeEntry[]
+---@field tracking? table<string, unknown>|false
+---@field trackingComponent? table<string, unknown>
+---@field control? table<string, unknown>
+---@field capacitors? table<string, unknown>
+---@field targeting? table<string, unknown>
+---@field loadout? LoadoutEntry[]
+---@field loadoutPolicy? LoadoutPolicy
+---@field defaultWeapon? LoadoutEntry
+---@field requireLoadoutForAllMounts? boolean
+
+---@param recipe ArmedShipRecipe
+---@param seed GameSeed
+---@param streams ArmedShipSeedStreams
+---@return { trackingModule: table<string, unknown>|nil, generatedWeapons: table<string, table<string, unknown>> }
 local function generateContent(recipe, seed, streams)
     local contentRng = streams.content
     local trackingModule
@@ -137,7 +166,7 @@ end
 
 ---Build the ship and its armament. Errors (bad recipe, a loadout that does not
 ---fit the hull) are raised after the half-built ship is destroyed again.
----@param recipe table see the file header
+---@param recipe ArmedShipRecipe see the file header
 ---@param options { constructManager: ConstructManager|nil, armamentManager: ShipArmamentManager|nil, shipConfig: table|nil }|nil
 ---shipConfig fields override recipe.ship.config (position, scale, rotation, isKinematic...)
 ---@return ArmedShipConstruction

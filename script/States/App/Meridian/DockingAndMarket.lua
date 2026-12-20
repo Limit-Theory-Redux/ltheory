@@ -92,7 +92,7 @@ end
 ---@field enabled boolean|nil false: shown, but F does not do it (says why)
 ---@field dock StationDock|nil
 ---@field gate JumpGatePlacement|nil
----@field anomaly table|nil an unstable anomaly (UnstableAnomalies)
+---@field anomaly UnstableAnomaly|nil an unstable anomaly (UnstableAnomalies)
 
 --- What the interact key (F) does now, nearest purpose first: undock; jump
 --- through a gate in range; enter an unstable anomaly; dock. nil: nothing.
