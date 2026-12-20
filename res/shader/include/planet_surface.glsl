@@ -266,7 +266,9 @@ void main() {
         PlanetClimate cl, clSea;
         vec3 low = colorLow, high = colorHigh;
         float jitter = 0.0;      // breaks up its climate's edges (-1..1)
-        float plantShare = plants; // how much of its land plants cover here
+        // How much of its land plants cover here: none on a sand sea's dunes.
+        float sandSea = planetSandCover(n0, h, ps);
+        float plantShare = plants * (1.0 - sandSea);
         if (climateHere) {
             // Read a fraction of a cell off, by noise: its cells' straight edges never show in its snow
             // lines and its deserts' edges.
@@ -279,7 +281,7 @@ void main() {
             // Plants where it is warm and wet enough (the palette's ground), elsewhere bare ground: sand and
             // dust where it is dry, the highlands' scrub and tundra where it is cold.
             if (plants > 0.0) {
-                plantShare = plants * plantCover(cl, jitter);
+                plantShare = plants * plantCover(cl, jitter) * (1.0 - sandSea);
                 vec3 bare = mix(colorHigh, dryColor, smoothstep(kMelt + 4.0, kMelt + 14.0, cl.warmest));
                 low = mix(bare, colorLow, plantShare);
                 high = mix(bare * 1.05, colorHigh, plantShare);
