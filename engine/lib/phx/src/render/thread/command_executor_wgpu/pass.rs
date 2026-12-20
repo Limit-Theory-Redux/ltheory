@@ -109,6 +109,7 @@ pub(super) struct PassRt {
     pub set: [Option<(u64, u32)>; 4],
     pub pipeline: Option<PipelineId>,
     pub variant: Option<VariantKey>,
+    pub group_layouts: Option<[Arc<GroupLayout>; 4]>,
     pub layouts: [u32; 4],
     pub viewport: [i32; 4],
     pub scissor: Option<[i32; 4]>,
@@ -144,21 +145,76 @@ fn to_color(c: [f32; 4]) -> wgpu::Color {
     }
 }
 
+/// Encode a [`ViewKey`] into the six bind-group cache key words.
+pub(super) fn view_key_words(key: &ViewKey) -> [u64; 6] {
+    [
+        4,
+        key.tex,
+        key.generation as u64,
+        key.kind as u64,
+        (key.base_mip as u64) << 8 | key.mip_count as u64,
+        key.layer as u64,
+    ]
+}
+
+/// Compute the [`ViewKey`] for sampling `tv` as `dim`, returning `None` if the
+/// texture's dimension is incompatible with `dim`.
+pub(super) fn compute_sampling_view_key(
+    tv: &TexView,
+    desc_dim: crate::render::TexDim,
+    levels: u32,
+    generation: u32,
+    dim: crate::render::TexDim,
+) -> Option<ViewKey> {
+    use crate::render::TexDim;
+    // One face of a cube can be sampled as a 2D texture.
+    let face = match (desc_dim, dim, tv.dim) {
+        (TexDim::Cube, TexDim::D2, ViewDim::CubeFace(face)) => Some(face_layer(face)),
+        _ => None,
+    };
+    if desc_dim != dim && face.is_none() {
+        return None;
+    }
+    let base = (tv.base_mip as u32).min(levels - 1);
+    let count = if tv.mip_count == 0 {
+        levels - base
+    } else {
+        (tv.mip_count as u32).min(levels - base)
+    };
+    let (layer, kind) = match (dim, face) {
+        (TexDim::D2, Some(face)) => (face, 4u8),
+        (TexDim::Cube, _) => (0, 3),
+        (TexDim::D1, _) => (0, 0),
+        (TexDim::D3, _) => (0, 2),
+        (TexDim::D2, None) => (0, 1),
+    };
+    Some(ViewKey {
+        tex: tv.tex.0,
+        generation,
+        kind,
+        base_mip: base as u8,
+        mip_count: count as u8,
+        layer: layer as u16,
+    })
+}
+
 impl WgpuCommandExecutor {
     // =====================================================================
     // Views
     // =====================================================================
 
-    /// A view for sampling `tv` as a texture of the dimension `dim` the shader
-    /// declares, honouring the view's mip range, cube face and layer. The key
-    /// words identify it for the bind group cache.
-    pub(super) fn sampling_view(
+    /// Validate `tv` for sampling as `dim` and compute its view cache key and
+    /// bind-group key words without touching `self.views` or cloning any wgpu
+    /// handles.
+    pub(super) fn sampling_view_key(
         &mut self,
         tv: &TexView,
         dim: crate::render::TexDim,
-    ) -> Option<(wgpu::TextureView, [u64; 6])> {
-        use crate::render::TexDim;
-        let Some((texture, desc)) = self.texture_and_desc(tv.tex) else {
+    ) -> Option<(ViewKey, [u64; 6])> {
+        let Some((desc_dim, levels)) = self.resources.get(&tv.tex).and_then(|r| match r {
+            WgpuResource::Texture { texture, desc } => Some((desc.dim, texture.mip_level_count())),
+            _ => None,
+        }) else {
             // Destroyed (or never created): the caller samples a default
             // texture instead. Say so - it is a lifetime bug.
             self.warn_once(format!(
@@ -167,67 +223,46 @@ impl WgpuCommandExecutor {
             ));
             return None;
         };
-        // One face of a cube can be sampled as a 2D texture.
-        let face = match (desc.dim, dim, tv.dim) {
-            (TexDim::Cube, TexDim::D2, ViewDim::CubeFace(face)) => Some(face_layer(face)),
-            _ => None,
-        };
-        if desc.dim != dim && face.is_none() {
+        let generation = self.generation_of(tv.tex);
+        let Some(key) = compute_sampling_view_key(tv, desc_dim, levels, generation, dim) else {
             self.warn_once(format!(
                 "texture {:?} is a {:?} texture but is bound to a {:?} sampler",
-                tv.tex, desc.dim, dim
+                tv.tex, desc_dim, dim
             ));
             return None;
+        };
+        Some((key, view_key_words(&key)))
+    }
+
+    /// Look up or create the `wgpu::TextureView` for a `ViewKey` validated by
+    /// [`Self::sampling_view_key`]. Called only on bind group cache misses.
+    pub(super) fn resolve_sampling_view(&mut self, key: ViewKey) -> Option<wgpu::TextureView> {
+        if let Some(v) = self.views.get(&key) {
+            return Some(v.clone());
         }
-        let levels = texture.mip_level_count();
-        let base = (tv.base_mip as u32).min(levels - 1);
-        let count = if tv.mip_count == 0 {
-            levels - base
-        } else {
-            (tv.mip_count as u32).min(levels - base)
+        let (view_dimension, layers) = match key.kind {
+            0 => (wgpu::TextureViewDimension::D1, None),
+            1 => (wgpu::TextureViewDimension::D2, None),
+            2 => (wgpu::TextureViewDimension::D3, None),
+            3 => (wgpu::TextureViewDimension::Cube, None),
+            4 => (wgpu::TextureViewDimension::D2, Some(1)),
+            _ => return None,
         };
-        let (view_dimension, layer, layers, kind) = match (dim, face) {
-            (TexDim::D2, Some(face)) => (wgpu::TextureViewDimension::D2, face, Some(1), 4u8),
-            (TexDim::Cube, _) => (wgpu::TextureViewDimension::Cube, 0, None, 3),
-            (TexDim::D1, _) => (wgpu::TextureViewDimension::D1, 0, None, 0),
-            (TexDim::D3, _) => (wgpu::TextureViewDimension::D3, 0, None, 2),
-            (TexDim::D2, None) => (wgpu::TextureViewDimension::D2, 0, None, 1),
+        let Some(WgpuResource::Texture { texture, .. }) = self.resources.get(&ResourceId(key.tex))
+        else {
+            return None;
         };
-        let key = ViewKey {
-            tex: tv.tex.0,
-            generation: self.generation_of(tv.tex),
-            kind,
-            base_mip: base as u8,
-            mip_count: count as u8,
-            layer: layer as u16,
-        };
-        let view = match self.views.get(&key) {
-            Some(v) => v.clone(),
-            None => {
-                let v = texture.create_view(&wgpu::TextureViewDescriptor {
-                    label: Some("phx-sampling-view"),
-                    dimension: Some(view_dimension),
-                    base_mip_level: base,
-                    mip_level_count: Some(count),
-                    base_array_layer: layer,
-                    array_layer_count: layers,
-                    ..Default::default()
-                });
-                self.views.insert(key, v.clone());
-                v
-            }
-        };
-        Some((
-            view,
-            [
-                4,
-                key.tex,
-                key.generation as u64,
-                key.kind as u64,
-                (key.base_mip as u64) << 8 | key.mip_count as u64,
-                key.layer as u64,
-            ],
-        ))
+        let v = texture.create_view(&wgpu::TextureViewDescriptor {
+            label: Some("phx-sampling-view"),
+            dimension: Some(view_dimension),
+            base_mip_level: key.base_mip as u32,
+            mip_level_count: Some(key.mip_count as u32),
+            base_array_layer: key.layer as u32,
+            array_layer_count: layers,
+            ..Default::default()
+        });
+        self.views.insert(key, v.clone());
+        Some(v)
     }
 
     /// The view `tv` renders to (one mip level, one cube face or volume
@@ -364,6 +399,7 @@ impl WgpuCommandExecutor {
             set: [None; 4],
             pipeline: None,
             variant: None,
+            group_layouts: None,
             layouts: [0; 4],
             viewport: [0, 0, extent[0] as i32, extent[1] as i32],
             scissor: None,
@@ -473,6 +509,7 @@ impl WgpuCommandExecutor {
         // A new wgpu pass starts with nothing set.
         pass.set = [None; 4];
         pass.variant = None;
+        pass.group_layouts = None;
         self.recorded = true;
         Self::apply_viewport(pass);
         Self::apply_scissor(pass);
@@ -835,15 +872,20 @@ impl WgpuCommandExecutor {
             flavor,
         };
         let shader_id = desc.shader;
+        let needs_variant = pass.variant.as_ref() != Some(&key);
         // Built (or found) before the wgpu pass opens, as before: a draw
         // whose pipeline cannot be built opens nothing
-        if pass.variant.as_ref() != Some(&key) && self.variant(&key).is_none() {
+        if needs_variant && self.variant(&key).is_none() {
             return false;
         }
-        let groups = match self.resources.get(&shader_id) {
-            Some(WgpuResource::Shader(s)) => s.groups.clone(),
-            _ => return false,
-        };
+        if (needs_variant || pass.group_layouts.is_none())
+            && !matches!(
+                self.resources.get(&shader_id),
+                Some(WgpuResource::Shader(_))
+            )
+        {
+            return false;
+        }
 
         if pass.rpass.is_none() {
             self.open_rpass(pass);
@@ -853,8 +895,17 @@ impl WgpuCommandExecutor {
         }
 
         // Most draws keep the pass's pipeline: only a change (or a pass just
-        // opened, which starts with none) needs the variant itself
-        let variant = if pass.variant.as_ref() == Some(&key) {
+        // opened, which starts with none) needs the variant and group layouts.
+        let needs_variant = pass.variant.as_ref() != Some(&key);
+        if needs_variant || pass.group_layouts.is_none() {
+            let groups = match self.resources.get(&shader_id) {
+                Some(WgpuResource::Shader(s)) => s.groups.clone(),
+                _ => return false,
+            };
+            pass.group_layouts = Some(groups);
+        }
+
+        let variant = if !needs_variant {
             None
         } else {
             match self.variants.get(&key) {
@@ -864,6 +915,7 @@ impl WgpuCommandExecutor {
         };
 
         if let Some(variant) = variant {
+            let groups = pass.group_layouts.as_ref().expect("group layouts");
             // Bind groups below the first group whose layout changed stay valid.
             let first = (0..4)
                 .find(|&g| pass.layouts[g] != groups[g].id)
@@ -877,9 +929,10 @@ impl WgpuCommandExecutor {
             self.frame_counters.pipeline_redundant += 1;
         }
 
+        let group_layouts = pass.group_layouts.as_ref().expect("group layouts");
         for g in 0..4u8 {
-            let layout = &groups[g as usize];
             let gi = g as usize;
+            let layout = &group_layouts[gi];
             if pass.groups[gi].dirty
                 || pass.groups[gi].bound_layout != layout.id
                 || pass.groups[gi].bound.is_none()
@@ -1170,5 +1223,74 @@ impl WgpuCommandExecutor {
                 cache: None,
             });
         Some(pipeline)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::render::{CubeFace, TexDim};
+
+    #[test]
+    fn compute_sampling_view_key_covers_dims_mips_and_cube_face() {
+        let d2 = TexView::full(ResourceId(10), ViewDim::D2, [32, 32]);
+        let key = compute_sampling_view_key(&d2, TexDim::D2, 6, 2, TexDim::D2).unwrap();
+        assert_eq!(
+            key,
+            ViewKey {
+                tex: 10,
+                generation: 2,
+                kind: 1,
+                base_mip: 0,
+                mip_count: 6,
+                layer: 0,
+            }
+        );
+        assert_eq!(view_key_words(&key), [4, 10, 2, 1, 6, 0]);
+
+        // Cube face sampled as 2D texture uses kind 4 and the face layer.
+        let face_view = TexView::new(ResourceId(11), ViewDim::CubeFace(CubeFace::NY), 2, [8, 8]);
+        let face_key =
+            compute_sampling_view_key(&face_view, TexDim::Cube, 5, 1, TexDim::D2).unwrap();
+        assert_eq!(face_key.kind, 4);
+        assert_eq!(face_key.base_mip, 2);
+        assert_eq!(face_key.mip_count, 1);
+        assert_eq!(face_key.layer, face_layer(CubeFace::NY) as u16);
+
+        // Out-of-range base_mip clamps to levels - 1 and mip_count clamps to remaining levels.
+        let mut clamped = TexView::full(ResourceId(12), ViewDim::D3, [4, 4]);
+        clamped.base_mip = 9;
+        clamped.mip_count = 10;
+        let clamped_key =
+            compute_sampling_view_key(&clamped, TexDim::D3, 3, 0, TexDim::D3).unwrap();
+        assert_eq!(clamped_key.kind, 2);
+        assert_eq!(clamped_key.base_mip, 2);
+        assert_eq!(clamped_key.mip_count, 1);
+
+        // Dimension mismatch returns None.
+        assert!(compute_sampling_view_key(&d2, TexDim::D2, 1, 0, TexDim::Cube).is_none());
+        let whole_cube = TexView::full(ResourceId(13), ViewDim::Cube, [8, 8]);
+        assert!(compute_sampling_view_key(&whole_cube, TexDim::Cube, 1, 0, TexDim::D2).is_none());
+    }
+
+    #[test]
+    fn variant_key_distinguishes_pipeline_and_shader_generation() {
+        let base = VariantKey {
+            pipeline: PipelineId(1),
+            shader_generation: 1,
+            colors: [None; MAX_COLOR_ATTACHMENTS],
+            depth: None,
+            flavor: Flavor::Fullscreen,
+        };
+        let other_pipeline = VariantKey {
+            pipeline: PipelineId(2),
+            ..base.clone()
+        };
+        let reloaded_shader = VariantKey {
+            shader_generation: 2,
+            ..base.clone()
+        };
+        assert_ne!(base, other_pipeline);
+        assert_ne!(base, reloaded_shader);
     }
 }
