@@ -15,13 +15,20 @@ local Sfx               = require("Shared.Audio.Sfx")
 ---  * it hides the ships deep in it from sensors.
 --- Holding position (`setHold`) cancels the pull: the ship hangs where it
 --- is over the body, moving with it.
+---@class GravityWellZone
+---@field entity Entity
+---@field parentEntity Entity
+---@field parentName string
+---@field zoneType string
+---@field radius number
+
 ---@class GravityWellSystem
----@field zones table[]
----@field currentZone table|nil
+---@field zones GravityWellZone[]
+---@field currentZone GravityWellZone|nil
 ---@field currentZoneType string
----@field prevBodyPositions table
+---@field prevBodyPositions table<Entity, Position>
 ---@field depth number how deep the ship is in its deepest well, 0..1
----@field deepZone table|nil that well
+---@field deepZone GravityWellZone|nil that well
 ---@field pull number the pull on the ship now, as a share of its thrust
 ---@field hold boolean holding position: the pull is cancelled
 ---@field _interdictAt number|nil
@@ -240,7 +247,7 @@ end
 --- (log scale), and the zone. The deepest well wins.
 ---@param pos Position
 ---@return number depth
----@return table|nil zone
+---@return GravityWellZone|nil zone
 function GravityWellSystem:depthAt(pos)
     local best, bestZone = 0, nil
     for _, zone in ipairs(self.zones) do
@@ -300,7 +307,7 @@ end
 --- within range that can see the ship, while the ship is deep enough in a
 --- well. Its label is the second result.
 ---@param game Meridian
----@return table|nil record, string|nil label
+---@return NpcRecord|nil record, string|nil label
 function GravityWellSystem:interdictor(game)
     local cfg = Config.game.gravityWells.interdiction
     if self.depth < cfg.minDepth then return nil end

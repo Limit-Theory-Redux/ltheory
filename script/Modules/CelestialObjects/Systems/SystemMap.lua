@@ -281,7 +281,7 @@ end
 ---@param state SystemMapState
 ---@param cx number the map's centre on screen
 ---@param cy number
----@param p Position|table {x, z}
+---@param p Position|{ x: number, z: number } {x, z}
 ---@return number, number
 function SystemMap:toScreen(state, cx, cy, p)
     local mx, mz = self:project(state, p.x, p.z)
@@ -358,7 +358,7 @@ end
 ---@param state SystemMapState
 ---@param rootEntity Entity
 ---@param shipEntity Entity|nil
----@param npcEntries table[]|nil the NPC ships ({entity, label, color}), refreshed every call
+---@param npcEntries { entity: Entity, label: string, color?: ColorLike, bounty?: boolean, faction?: string, signature?: boolean, offset?: Vec3f }[]|nil the NPC ships ({entity, label, color}), refreshed every call
 function SystemMap:collectEntities(state, rootEntity, shipEntity, npcEntries)
     -- Full tree walk only on first call or explicit invalidation
     if not state._entityListBuilt then

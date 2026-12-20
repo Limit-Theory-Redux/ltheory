@@ -26,7 +26,7 @@
 
 -- This function takes the class instance `self` and generates a string representation of it in
 -- the form: ClassName{field1: 0, field2: 0}.
----@param self table an instance
+---@param self table<any, any> an instance
 ---@return string
 local function defaulttostring(self)
     local result = {}
@@ -74,7 +74,7 @@ end
 ---@param name string
 ---@param base any
 ---@param ctor? fun(self: any, ...: any)
----@return table
+---@return table<string, any>
 function Subclass(name, base, ctor)
     -- Define the class.
     local cls = {}
@@ -116,7 +116,7 @@ end
 
 --- The class a value is an instance of, or nil (a plain table, or not a table).
 ---@param v any
----@return table|nil
+---@return table<string, any>|nil
 function classOf(v)
     if rawtype(v) ~= "table" then return nil end
     local mt = getmetatable(v)

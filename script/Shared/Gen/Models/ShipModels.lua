@@ -1108,7 +1108,7 @@ local finishes = {
 ---@param dims { length: number, beam: number, height: number }|nil
 ---@return MaterialInstance hull
 ---@return MaterialInstance glow
----@return table palette
+---@return { paint: number[], trim?: number[], glow?: number[], hullTex?: string, trimTex?: string, [string]: unknown } palette
 ---@return MaterialInstance trim
 function ShipModels.materialsFor(archetype, faction, customMaterial, wearSeed, dims)
     local pal = paletteFor(archetype, faction)
@@ -1134,10 +1134,10 @@ local MAX_LAMPS = 4
 --- biggest first, at most MAX_LAMPS. In the engines' space (`z = -zMesh`,
 --- as `toWorldScaled` takes it), each `{ x, y, z, size, r, g, b }`.
 ---@param glow MeshBuilder tracking since before the geometry was emitted
----@param engines table[] the emitted engines
+---@param engines HullEnginePoint[] the emitted engines
 ---@param archetype string
 ---@param faction string|nil
----@return table[]
+---@return HullLampPoint[]
 function ShipModels.lampsOf(glow, engines, archetype, faction)
     local pal = paletteFor(archetype, faction)
     local parts = glow:takeParts()

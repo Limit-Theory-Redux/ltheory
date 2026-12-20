@@ -1247,13 +1247,14 @@ function MeshBuilder:takeParts()
 end
 
 --- Assemble a `MeshWithMaterial[]` list, skipping any empty builder meshes.
----@param entries table[] list of `{ mesh = Mesh|MeshBuilder, material = MaterialInstance }`
+---@param entries { mesh: Mesh|MeshBuilder, material: MaterialInstance }[] list of `{ mesh = Mesh|MeshBuilder, material = MaterialInstance }`
 ---@return MeshWithMaterial[]
 function MeshBuilder.assemble(entries)
     local out = {}
     for _, e in ipairs(entries) do
         local m = e.mesh
         if type(m) == "table" and m.getMesh then m = m:getMesh() end
+        ---@cast m -MeshBuilder
         if m and m:getVertexCount() > 0 and e.material then
             out[#out + 1] = { mesh = m, material = e.material }
         end

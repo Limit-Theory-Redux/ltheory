@@ -71,7 +71,7 @@ local SystemOverview = {
 ---@field category string "celestial", "station", "gate", "ship" or "asteroid"
 ---@field distance number to its surface, in game units
 ---@field radius number
----@field color table|nil { r, g, b } for the name, where it has one (ships: faction)
+---@field color number[]|nil { r, g, b } for the name, where it has one (ships: faction)
 ---@field hostile boolean|nil a ship whose faction is hostile to the player
 ---@field faction string|nil a ship's faction
 ---@field dock StationDock|nil for a station: its dock record
@@ -80,15 +80,15 @@ local SystemOverview = {
 ---@field trackKey string|nil a signal's track (Modules/Sensors/SignalTracker): it can be scanned
 ---@field uncertainty number|nil how far off a signal's place may be, game units
 ---@field estimate Position|nil where the sensors put a signal (not where it is)
----@field offset table|nil { x, y, z } from the thing to where the sensors put it: its estimate, live
+---@field offset { x: number, y: number, z: number }|nil { x, y, z } from the thing to where the sensors put it: its estimate, live
 ---@field lead boolean|nil a last sighting or a suspected place: no live signal
 ---@field bounty boolean|nil a signal of a ship with a bounty on it
 ---@field salvageHulk SalvageHulk|nil for a wreck
 ---@field anomaly UnstableAnomaly|nil for a wormhole
----@field salvageSite table|nil for a charted salvage site
----@field resourceZone table|nil for a charted gas field or radiation zone
----@field salvageCache table|nil for a cargo cache at a salvage site
----@field lootCanister table|nil for a canister of loot floating free (LootSystem)
+---@field salvageSite SalvageSite|nil for a charted salvage site
+---@field resourceZone ResourceZone|nil for a charted gas field or radiation zone
+---@field salvageCache SalvageCache|nil for a cargo cache at a salvage site
+---@field lootCanister LootCanister|nil for a canister of loot floating free (LootSystem)
 ---@field spent boolean|nil a rock with no ore left in it
 ---@field asteroidField AsteroidField|nil for a dense field of a belt (AsteroidFields)
 ---@field arrivalRange number|nil where Approach stops, when not the autopilot's default
@@ -339,7 +339,7 @@ end
 --- rings after their planet, belts numbered.
 ---@param root Entity
 ---@param systemName string|nil the star system's name; nil outside a galaxy
----@return table[] { entity, name, kind }
+---@return { entity: Entity, name: string, kind: string }[] { entity, name, kind }
 local function walkCelestials(root, systemName)
     local found = {}
     local counters = {}

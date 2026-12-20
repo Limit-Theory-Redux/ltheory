@@ -12,12 +12,12 @@ local CompositionComponent = Subclass("CompositionComponent", Component, functio
     self:setComposition(composition)
 end)
 
----@param composition table|nil list of { id = integer, weight = number }
+---@param composition { id: integer, weight: number }[]|nil list of { id = integer, weight = number }
 function CompositionComponent:setComposition(composition)
     self.composition = composition
 end
 
----@return table|nil composition list of { id = integer, weight = number }
+---@return { id: integer, weight: number }[]|nil composition list of { id = integer, weight = number }
 function CompositionComponent:getComposition()
     return self.composition
 end

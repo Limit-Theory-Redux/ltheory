@@ -30,8 +30,8 @@ local Component = require("Core.ECS.Component")
 ---@field _class string|nil
 ---@field _generatedMesh Mesh|nil
 ---@field _generatedMountSockets ShipMountSocket[]
----@field _generatedEngines { x: number, y: number, z: number, radius?: number }[]
----@field _generatedLamps { x: number, y: number, z: number, size?: number, r?: number, g?: number, b?: number }[]
+---@field _generatedEngines HullEnginePoint[]
+---@field _generatedLamps HullLampPoint[]
 ---@field _generationMetadata table<string, unknown>|nil
 ---@overload fun(self: ShipDataComponent, shipType: ShipType, hull: integer|nil): ShipDataComponent subclass internal
 ---@overload fun(shipType: ShipType, hull: integer|nil): ShipDataComponent subclass external

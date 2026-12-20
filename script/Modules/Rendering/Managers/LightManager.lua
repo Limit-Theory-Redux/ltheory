@@ -1,11 +1,25 @@
+---@class PointLightData
+---@field pos Position
+---@field color Vec3f
+---@field radius number
+---@field intensity number
+---@field dir? Vec3f
+---@field dir0? Vec3f
+---@field cone? number
+---@field entityId? integer
+---@field sourceIndex? integer
+---@field sourceCount? integer
+
 ---Holds the point-light list shared between simulation and rendering.
 ---PointLightSystem publishes the collected lights each update; RenderCoreSystem
 ---and the weapon testbed read them back through getPointLights().
 ---@class LightManager
+---@field pointLights PointLightData[]
+---@field sourceLights table<string, PointLightData[]>
 ---@overload fun(): LightManager
 local LightManager = Class("LightManager", function(self)
     self.pointLights = {}
-    ---@type table<string, table[]> lights a system rebuilds as a list each update, by its name
+    ---@type table<string, PointLightData[]> lights a system rebuilds as a list each update, by its name
     self.sourceLights = {}
     self.diagnosticsEnabled = false
 end)
@@ -16,22 +30,22 @@ end)
 --- with `dir`, a spotlight shining that way, `cone` the cosine of its half
 --- angle. PointLightSystem adds them to the frame's lights.
 ---@param source string
----@param lights table[]
+---@param lights PointLightData[]
 function LightManager:setSourceLights(source, lights)
     self.sourceLights[source] = lights
 end
 
----@return table<string, table[]>
+---@return table<string, PointLightData[]>
 function LightManager:getSourceLights()
     return self.sourceLights
 end
 
----@param lights table[]
+---@param lights PointLightData[]
 function LightManager:setPointLights(lights)
     self.pointLights = lights or {}
 end
 
----@return table[]
+---@return PointLightData[]
 function LightManager:getPointLights()
     return self.pointLights
 end

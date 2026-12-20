@@ -28,7 +28,7 @@ local LOD_RANGES = {
 
 --- Expose the LOD ranges (single source of truth) for the belt renderer,
 --- benchmark tooling and the asteroid mesh generator.
----@return table Array of { min, max } raw-unit ranges (LOD 0 first)
+---@return { min: number, max: number }[] Array of { min, max } raw-unit ranges (LOD 0 first)
 function AsteroidMeshPool.getLodRanges()
     return LOD_RANGES
 end

@@ -253,7 +253,7 @@ local function weaponPitch(weapon)
 end
 
 --- Play a weapon firing, placed by its muzzle position.
----@param pos table|nil world muzzle position with x, y, z fields
+---@param pos Position|{ x: number, y: number, z: number }|nil world muzzle position with x, y, z fields
 ---@param weapon WeaponDefinition|nil
 ---@param isPlayer boolean|nil true when fired by the player's own ship
 function Sfx.playWeaponFire(pos, weapon, isPlayer)

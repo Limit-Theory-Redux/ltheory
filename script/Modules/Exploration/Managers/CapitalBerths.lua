@@ -109,9 +109,20 @@ function CapitalBerths.isCapitalHull()
     return false
 end
 
+---@class CapitalBerthRecord
+---@field dock StationDock
+---@field position Position
+---@field airlock Position
+---@field radius number
+---@field captureRadius number
+---@field halfSize number
+---@field right Vec3f
+---@field up Vec3f
+---@field phase number
+
 --- Return the exterior Capital Berth record for a station dock, if any.
----@param dock table
----@return table|nil
+---@param dock StationDock
+---@return CapitalBerthRecord|nil
 function CapitalBerths.berthForDock(dock)
     return CapitalBerths.byDock[dock]
 end

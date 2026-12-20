@@ -29,7 +29,7 @@ local LensFlareSystem = { _smoothing = {} }
 ---@field color ColorLike|nil tint (default 1.0, 0.9, 0.7)
 ---@field intensity number|nil multiplier on the computed intensity (default 1)
 ---@field maxDist number|nil no flare beyond this distance (default 5000000)
----@field occluders table|nil array of { entity = Entity } that can hide the light
+---@field occluders { entity: Entity }[]|nil array of { entity = Entity } that can hide the light
 ---@field ghosts number|nil 0-1, the ghost chain's strength (default 1)
 ---@field halo number|nil 0-1, the iris halo's strength (default 1)
 ---@field xStreak number|nil 0-1, the diagonal streaks (default: from the intensity)
@@ -113,6 +113,7 @@ function LensFlareSystem:drawAt(worldPos, opts)
     for _, entry in ipairs(opts.occluders or {}) do
         local entTransform = entry.entity:get(PhysicsComponents.Transform)
         if entTransform then
+            ---@cast entTransform TransformComponent
             local entPos = entTransform:getPos()
             local tx, ty, tz = entPos.x - cx, entPos.y - cy, entPos.z - cz
             local along = tx * ldx + ty * ldy + tz * ldz
@@ -220,7 +221,7 @@ end
 
 --- Entity-bound wrapper: project the entity's transform position.
 ---@param lightEntity Entity The bright object (star)
----@param occluders table|nil Array of { entity = Entity } entries that can occlude the light
+---@param occluders { entity: Entity }[]|nil Array of { entity = Entity } entries that can occlude the light
 ---@param maxDist number|nil Maximum distance for flare visibility
 ---@param opts LensFlareOptions|nil extra drawAt options (color, intensity, ghosts, halo)
 function LensFlareSystem:draw(lightEntity, occluders, maxDist, opts)
