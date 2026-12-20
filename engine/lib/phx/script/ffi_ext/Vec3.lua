@@ -294,22 +294,22 @@ local function defineVec3_t(t, mt)
 
     ---@param a Vec3Base
     ---@param b Vec3Base
-    ---@param t number
-    function mt.__index.ilerp(a, b, t)
-        a.x = a.x + (b.x - a.x) * t
-        a.y = a.y + (b.y - a.y) * t
-        a.z = a.z + (b.z - a.z) * t
+    ---@param factor number
+    function mt.__index.ilerp(a, b, factor)
+        a.x = a.x + (b.x - a.x) * factor
+        a.y = a.y + (b.y - a.y) * factor
+        a.z = a.z + (b.z - a.z) * factor
     end
 
     ---@param a Vec3Base
     ---@param b Vec3Base
-    ---@param t number
+    ---@param factor number
     ---@return Vec3Base
-    function mt.__index.lerp(a, b, t)
+    function mt.__index.lerp(a, b, factor)
         return (Vec3(
-            a.x + (b.x - a.x) * t,
-            a.y + (b.y - a.y) * t,
-            a.z + (b.z - a.z) * t))
+            a.x + (b.x - a.x) * factor,
+            a.y + (b.y - a.y) * factor,
+            a.z + (b.z - a.z) * factor))
     end
 
     ---@param a Vec3Base

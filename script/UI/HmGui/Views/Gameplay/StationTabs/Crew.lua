@@ -22,6 +22,15 @@ local game, stationKey = S.game, S.stationKey
 ---                  reassign home base, or dismiss/recall.
 
 
+---@class CrewBaseOption
+---@field key string
+---@field name string
+---@field room integer
+---@field systemId integer
+
+---@param unit PlayerUnit
+---@param g Meridian
+---@return string
 local function orderSummary(unit, g)
     local O = PlayerForces.Order
     if unit.kind == PlayerForces.Kind.Miner or unit.kind == PlayerForces.Kind.Harvester
@@ -38,6 +47,9 @@ local function orderSummary(unit, g)
     end
 end
 
+---@param unit PlayerUnit
+---@param bases CrewBaseOption[]
+---@return CrewBaseOption|nil
 local function nextBaseFor(unit, bases)
     if #bases < 2 then return nil end
     local curIdx = 0
@@ -193,6 +205,8 @@ local function drawCrew(_station, W, H)
     local list = {}
     for _, unit in ipairs(st.scope == "all" and allUnits or hereUnits) do list[#list + 1] = unit end
     local rosterSort = StationFrame.sorter("crewRoster", "name")
+    ---@param unit PlayerUnit
+    ---@return string
     local function unitName(unit) return (unit.name or ""):lower() end
     local sortNow = g.simTime or 0
     StationFrame.sortRows(list, rosterSort, {

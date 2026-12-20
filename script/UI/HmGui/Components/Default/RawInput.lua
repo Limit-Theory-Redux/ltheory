@@ -1,12 +1,8 @@
-local meta = {
-    __call = function(cls, ...)
-        return cls:new(...)
-    end
-}
+local ComponentFactory = require("UI.HmGui.UICore.ComponentFactory")
 
 ---@class UIRawInputFactory
 ---@overload fun(args: UIRawInputConstructor): UIRawInput
-local RawInput = setmetatable({}, meta)
+local RawInput = setmetatable({}, ComponentFactory.meta)
 RawInput.__index = RawInput
 
 ---@class UIRawInput: UIComponent

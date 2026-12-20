@@ -214,8 +214,8 @@ jobs:
         run: |
           set -euo pipefail
           if [[ -z "${GAME_SIGNING_PRIVATE_KEY}" ]]; then
-            echo "GAME_SIGNING_PRIVATE_KEY is not configured; skipping Minisign signing and publishing unsigned archives."
-            exit 0
+            echo "GAME_SIGNING_PRIVATE_KEY is not configured; refusing to publish unsigned tagged release archives." >&2
+            exit 1
           fi
           umask 077
           key_path="${RUNNER_TEMP}/game-release.key"
@@ -227,8 +227,20 @@ jobs:
             echo "GAME_SIGNING_PRIVATE_KEY must contain the complete raw Minisign secret key file." >&2
             exit 1
           fi
-          for archive in ./*.zip; do
+          shopt -s nullglob
+          archives=(./*.zip)
+          if [[ ${#archives[@]} -eq 0 ]]; then
+            echo "No release .zip archives found to sign." >&2
+            exit 1
+          fi
+          for archive in "${archives[@]}"; do
             minisign -S -W -s "${key_path}" -m "${archive}" -x "${archive}.minisig" -t "Meridian ${BUILD_VERSION}"
+          done
+          for archive in "${archives[@]}"; do
+            if [[ ! -s "${archive}.minisig" ]]; then
+              echo "Missing or empty Minisign signature for ${archive}: ${archive}.minisig" >&2
+              exit 1
+            fi
           done
       # A nightly always moves the `latest` tag onto the commit it was built
       # from, so the old release and tag are cleared first. There may be
@@ -269,6 +281,23 @@ jobs:
           sha: ${{ github.sha }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Verify release signatures
+        if: needs.gen-build-version.outputs.kind == 'tagged'
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          archives=(./*.zip)
+          if [[ ${#archives[@]} -eq 0 ]]; then
+            echo "No release .zip archives found to publish." >&2
+            exit 1
+          fi
+          for archive in "${archives[@]}"; do
+            if [[ ! -s "${archive}.minisig" ]]; then
+              echo "Missing or empty Minisign signature for ${archive}: ${archive}.minisig" >&2
+              exit 1
+            fi
+          done
       - name: Publish
         uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         env:
@@ -281,6 +310,7 @@ jobs:
           tag_name: ${{ needs.gen-build-version.outputs.tag }}
           draft: false
           prerelease: ${{ needs.gen-build-version.outputs.kind != 'tagged' }}
+          fail_on_unmatched_files: true
           files: |
             ./*.zip
-            ./*.zip.minisig
+            ${{ needs.gen-build-version.outputs.kind == 'tagged' && './*.zip.minisig' || '' }}

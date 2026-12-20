@@ -11,7 +11,6 @@ return {
     WeaponControl     = require("Modules.Constructs.Components.WeaponControlComponent"),
     WeaponCapacitor   = require("Modules.Constructs.Components.WeaponCapacitorComponent"),
     WeaponTracking    = require("Modules.Constructs.Components.WeaponTrackingComponent"),
-    Projectile        = require("Modules.Constructs.Components.ProjectileComponent"),
     Beam              = require("Modules.Constructs.Components.BeamComponent"),
     Loadout           = require("Modules.Constructs.Components.LoadoutComponent"),
     StationPart       = require("Modules.Constructs.Components.StationPartComponent"),

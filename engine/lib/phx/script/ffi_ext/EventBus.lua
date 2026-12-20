@@ -80,7 +80,7 @@ function onDef_EventBus_t(_t, mt)
     end
 
     mt.__index.register = function(self, event, eventName, frameStage, rustPayload)
-        local rustPayload = rustPayload == nil or rustPayload
+        rustPayload = rustPayload == nil or rustPayload
         eventNames[event] = eventName
         -- Log.Debug("Rust payload: " .. tostring(rustPayload))
         libphx.EventBus_Register(self, event, eventName, frameStage, rustPayload)

@@ -75,12 +75,12 @@ function onDef_Math(t, _mt)
         return (sqrt(a * b))
     end
 
-    t.Lerp          = function(a, b, t)
-        return a + (b - a) * t
+    t.Lerp          = function(a, b, factor)
+        return a + (b - a) * factor
     end
 
-    t.LerpSnap      = function(a, b, t)
-        local r = a + (b - a) * t
+    t.LerpSnap      = function(a, b, factor)
+        local r = a + (b - a) * factor
         if abs(a - r) < 1e-3 then r = a end
         if abs(b - r) < 1e-3 then r = b end
         return r
@@ -99,8 +99,8 @@ function onDef_Math(t, _mt)
         local d = b * b - 4.0 * a * c
         if d <= 0 then return nil end
         d = sqrt(d)
-        local t = max((-b - d) / (2.0 * a), (-b + d) / 2.0 * a)
-        return t, pDst + dv:scale(t)
+        local impactTime = max((-b - d) / (2.0 * a), (-b + d) / 2.0 * a)
+        return impactTime, pDst + dv:scale(impactTime)
     end
 
     t.InverseLerp   = function(a, b, v)

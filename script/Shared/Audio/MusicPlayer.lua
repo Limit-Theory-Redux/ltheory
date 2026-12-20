@@ -163,8 +163,7 @@ end
 function MusicPlayer:stopTrack(query)
     local track = self:findTrack(query)
     if track and self.currentlyPlaying == track then
-        track:Pause()
-        track:Rewind()
+        track:stop()
         self.currentlyPlaying = nil
     end
 end
@@ -187,18 +186,18 @@ end
 function MusicPlayer:findMusic()
     for _, fname in ipairs(io.listdirex(Config.paths.soundAmbiance)) do
         local path = Config.paths.soundAmbiance .. fname
-        local fileUnsupported = false
+        local lowerName = string.lower(fname)
+        local isSupported = false
 
         for _, supportedFormat in ipairs(Config.audio.general.supportedFormats) do
-            if string.find(path, supportedFormat) then
-                fileUnsupported = false
+            local suffix = string.lower(supportedFormat)
+            if #suffix > 0 and #lowerName >= #suffix and string.sub(lowerName, -#suffix) == suffix then
+                isSupported = true
                 break
-            else
-                fileUnsupported = true
             end
         end
 
-        if not fileUnsupported then
+        if isSupported then
             self.loadList[fname] = path
 
             -- Track registry for the settings menu (song list).

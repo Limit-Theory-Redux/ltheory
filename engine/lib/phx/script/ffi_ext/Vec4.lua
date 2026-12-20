@@ -208,24 +208,24 @@ local function defineVec4_t(t, mt)
 
     ---@param a Vec4Base
     ---@param b Vec4Base
-    ---@param t number
-    function mt.__index.ilerp(a, b, t)
-        a.x = a.x + (b.x - a.x) * t
-        a.y = a.y + (b.y - a.y) * t
-        a.z = a.z + (b.z - a.z) * t
-        a.w = a.w + (b.w - a.w) * t
+    ---@param factor number
+    function mt.__index.ilerp(a, b, factor)
+        a.x = a.x + (b.x - a.x) * factor
+        a.y = a.y + (b.y - a.y) * factor
+        a.z = a.z + (b.z - a.z) * factor
+        a.w = a.w + (b.w - a.w) * factor
     end
 
     ---@param a Vec4Base
     ---@param b Vec4Base
-    ---@param t number
+    ---@param factor number
     ---@return Vec4Base
-    function mt.__index.lerp(a, b, t)
+    function mt.__index.lerp(a, b, factor)
         return (Vec4(
-            a.x + (b.x - a.x) * t,
-            a.y + (b.y - a.y) * t,
-            a.z + (b.z - a.z) * t,
-            a.w + (b.w - a.w) * t))
+            a.x + (b.x - a.x) * factor,
+            a.y + (b.y - a.y) * factor,
+            a.z + (b.z - a.z) * factor,
+            a.w + (b.w - a.w) * factor))
     end
 
     ---@param v Vec4Base

@@ -17,14 +17,14 @@ function onDef_Color_t(t, mt)
 
     ---@param self Color
     ---@param target Color
-    ---@param t number
+    ---@param factor number
     ---@return Color
-    mt.__index.lerp = function(self, target, t)
+    mt.__index.lerp = function(self, target, factor)
         return Color(
-            (1.0 - t) * self.r + t * target.r,
-            (1.0 - t) * self.g + t * target.g,
-            (1.0 - t) * self.b + t * target.b,
-            (1.0 - t) * self.a + t * target.a)
+            (1.0 - factor) * self.r + factor * target.r,
+            (1.0 - factor) * self.g + factor * target.g,
+            (1.0 - factor) * self.b + factor * target.b,
+            (1.0 - factor) * self.a + factor * target.a)
     end
 
     mt.__index.lum = function(self)

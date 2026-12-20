@@ -1,12 +1,8 @@
-local meta = {
-    __call = function(cls, ...)
-        return cls:new(...)
-    end
-}
+local ComponentFactory = require("UI.HmGui.UICore.ComponentFactory")
 
 ---@class UIComponentTextFactory
 ---@overload fun(args: UIComponentTextConstructor): UIComponentText
-local Text = setmetatable({}, meta)
+local Text = setmetatable({}, ComponentFactory.meta)
 Text.__index = Text
 
 --- From this size (the text's own size, before any UI scale) `outline = true`

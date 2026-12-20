@@ -54,7 +54,7 @@ function TurretHitModel.rangeBand(dist, profile, fallbackRange)
     else return "OUT" end
 end
 
---- Compute hit probability (0.10 .. 0.96) for a shot from `sourceShip` at `targetEntity`.
+--- Compute hit probability (0.00 .. 0.96) for a shot from `sourceShip` at `targetEntity`.
 ---@param sourceShip Entity|nil
 ---@param targetEntity Entity|nil
 ---@param weaponRange number|nil
@@ -99,17 +99,7 @@ function TurretHitModel.hitChance(sourceShip, targetEntity, weaponRange, trackin
     local shroudMult = (tgtFlight and tgtFlight.chaffStrength)
         and math.max(0.25, 1.0 - tgtFlight.chaffStrength) or 1.0
 
-    -- Guided missiles ignore orbit speed; scale application by target hull size
-    if profile and profile.guided then
-        local chance = math.max(0.10, math.min(0.96, (0.5 ^ rangeExp) * shroudMult))
-        local sigScale = math.min(1.18, math.max(0.65, hullProfile))
-        local pct = math.floor(chance * 100 + 0.5)
-        local tag = band == "OUT" and "OUT"
-            or (band == "FALLOFF" and "FALLOFF" or (pct < 65 and "TRACKING" or "LOCK"))
-        return chance, sigScale, tag, band
-    end
-
-    -- Tangential (orbit) speed -> angular velocity
+    -- Tangential (orbit) speed -> used by both guided speed-damping and turret angular tracking
     local ux, uy, uz = dx / dist, dy / dist, dz / dist
     local rvx = (tVel and tVel.x or 0) - (sVel and sVel.x or 0)
     local rvy = (tVel and tVel.y or 0) - (sVel and sVel.y or 0)
@@ -117,6 +107,34 @@ function TurretHitModel.hitChance(sourceShip, targetEntity, weaponRange, trackin
     local radial = rvx * ux + rvy * uy + rvz * uz
     local tx, ty, tz = rvx - ux * radial, rvy - uy * radial, rvz - uz * radial
     local vOrbit = math.sqrt(tx * tx + ty * ty + tz * tz)
+
+    -- Guided ordnance: damped by target tangential speed vs class velocity ref,
+    -- with damage application scaled by per-class signature bounds.
+    if profile and profile.guided then
+        local velRef = math.max(0.10, profile.guidedVelRef or 1.25)
+        local speedRatio = vOrbit / math.max(0.10, velRef * hullProfile)
+        local speedExp = speedRatio * speedRatio * 0.55
+        local rawChance = (0.5 ^ (rangeExp + speedExp)) * shroudMult
+        local chance = rawChance < 0.005 and 0.0 or math.min(0.96, rawChance)
+        local sigMin = profile.sigMin or 0.65
+        local sigMax = profile.sigMax or 1.18
+        local sigScale = math.min(sigMax, math.max(sigMin, hullProfile))
+        local pct = math.floor(chance * 100 + 0.5)
+        local tag
+        if band == "OUT" then
+            tag = "OUT"
+        elseif speedExp > rangeExp and pct < 50 then
+            tag = "EVADING"
+        elseif band == "FALLOFF" then
+            tag = "FALLOFF"
+        elseif pct < 65 then
+            tag = "TRACKING"
+        else
+            tag = "LOCK"
+        end
+        return chance, sigScale, tag, band
+    end
+
     local omega = vOrbit / math.max(dist, 0.55)
 
     -- Agile/smaller attackers track orbiting targets better than heavy capitals
@@ -132,7 +150,8 @@ function TurretHitModel.hitChance(sourceShip, targetEntity, weaponRange, trackin
     local trackRatio = omega / math.max(0.015, effectiveTrack)
     local trackExp = trackRatio * trackRatio * 0.85
 
-    local chance = math.max(0.10, math.min(0.95, (0.5 ^ (rangeExp + trackExp)) * shroudMult))
+    local rawChance = (0.5 ^ (rangeExp + trackExp)) * shroudMult
+    local chance = rawChance < 0.005 and 0.0 or math.min(0.95, rawChance)
     local bonusScale = 1.0
     if profile and profile.antiSwarm and (sizeClass == "small" or sizeClass == Enums.Target.SizeClass.Small) then
         bonusScale = 1.45
@@ -153,15 +172,15 @@ function TurretHitModel.hitChance(sourceShip, targetEntity, weaponRange, trackin
     return chance, bonusScale, tag, band
 end
 
---- Estimate defender's current orbit evasion (0..0.90) against an attacker's
+--- Estimate defender's current orbit evasion (0..1.00) against an attacker's
 --- typical turret tracking, for HUD feedback.
 ---@param defenderShip Entity|nil
 ---@param attackerShip Entity|nil
----@return number evasion 0..0.90
+---@return number evasion 0..1.00
 function TurretHitModel.evasionVs(defenderShip, attackerShip)
     if not defenderShip or not attackerShip then return 0 end
     local chance = TurretHitModel.hitChance(attackerShip, defenderShip, 5.5, 1.25, nil)
-    return math.max(0, math.min(0.90, 1.0 - chance))
+    return math.max(0, math.min(1.00, 1.0 - chance))
 end
 
 --- Roll hit & damage quality multiplier.
@@ -173,6 +192,9 @@ end
 ---@return boolean hit, number damageMult, string quality
 function TurretHitModel.roll(sourceShip, targetEntity, weaponRange, trackingSpeed, profile)
     local chance, bonusScale = TurretHitModel.hitChance(sourceShip, targetEntity, weaponRange, trackingSpeed, profile)
+    if chance <= 0 then
+        return false, 0.0, "miss"
+    end
     local r = math.random()
     if r > chance then
         return false, 0.0, "miss"

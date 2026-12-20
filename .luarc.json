@@ -28,7 +28,7 @@
     ],
     "workspace.checkThirdParty": false,
     "type.castNumberToInteger": false,
-    "type.inferParamType": true,
+    "type.inferParamType": false,
     "type.checkTableShape": true,
     "diagnostics.unusedLocalExclude": [
         "_*"
@@ -195,7 +195,12 @@
         "Vec4u",
         "Vertex"
     ],
+    "diagnostics.globalsRegex": [
+        "^onDef_"
+    ],
     "diagnostics.neededFileStatus": {
+        "lowercase-global": "Any",
+        "redefined-local": "Any",
         "unused-local": "Any",
         "unused-function": "Any",
         "unused-label": "Any",
@@ -206,12 +211,12 @@
         "incomplete-signature-doc": "Any",
         "missing-local-export-doc": "Any"
     },
-    "diagnostics.disable": [
-        "lowercase-global"
-    ],
+    "diagnostics.disable": [],
     "diagnostics.severity": {
         "undefined-field": "Error",
         "undefined-global": "Error",
+        "lowercase-global": "Error",
+        "redefined-local": "Error",
         "need-check-nil": "Error",
         "param-type-mismatch": "Error",
         "assign-type-mismatch": "Error",
@@ -228,14 +233,14 @@
         "duplicate-doc-param": "Error",
         "duplicate-doc-field": "Error",
         "unknown-cast-variable": "Error",
-        "unused-local": "Warning",
-        "unused-function": "Warning",
-        "unused-label": "Warning",
-        "unused-vararg": "Warning",
+        "unused-local": "Error",
+        "unused-function": "Error",
+        "unused-label": "Error",
+        "unused-vararg": "Error",
         "redundant-value": "Error",
         "await-in-sync": "Error",
         "not-yieldable": "Error",
-        "incomplete-signature-doc": "Warning",
-        "missing-local-export-doc": "Warning"
+        "incomplete-signature-doc": "Error",
+        "missing-local-export-doc": "Error"
     }
 }

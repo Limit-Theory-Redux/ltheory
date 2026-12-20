@@ -14,8 +14,8 @@ function onDef_Directory(t, _mt)
             name = ffi.string(name)
             local fullpath = format('%s/%s', path, name)
             if File.IsDir(fullpath) then
-                local root = #root > 0 and (root .. '/' .. name) or name
-                subdirs[#subdirs + 1] = { path = fullpath, root = root }
+                local subRoot = #root > 0 and (root .. '/' .. name) or name
+                subdirs[#subdirs + 1] = { path = fullpath, root = subRoot }
             else
                 fn(root, name, fullpath)
             end
@@ -34,7 +34,7 @@ function onDef_Directory(t, _mt)
     -- returns true. The filter is called with arguments filterFn(root, filename,
     -- fullpath). Note that files are returned as full (relative) paths.
     t.Filter = function(path, filterFn, recurse)
-        local recurse = recurse or true
+        recurse = recurse or true
         local elems = List()
         t.Foreach(path, function(root, filename, fullpath)
             if filterFn(root, filename, fullpath) then elems:add(fullpath) end
@@ -48,7 +48,7 @@ function onDef_Directory(t, _mt)
     ---@param fn fun(root: string, filename: string, fullpath: string)
     ---@param recurse? boolean
     t.ForEach = function(path, fn, recurse)
-        local recurse = recurse or true
+        recurse = recurse or true
         if path:sub(#path, #path) == '/' then path = path:sub(1, #path - 1) end
         walkDirectory(path, '', fn, recurse)
     end
