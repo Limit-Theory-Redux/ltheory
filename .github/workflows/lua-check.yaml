@@ -9,6 +9,7 @@ on:
             - "engine/lib/phx/script/**/*.lua"
             - ".luacheckrc"
             - ".luarc.json"
+            - "res/**"
             - "tools/ci/lua_check.py"
             - "tools/ci/test_lua_check.py"
             - "tools/ci/untyped_params.py"
@@ -18,6 +19,11 @@ on:
             - "tools/ci/save_schema.py"
             - "tools/ci/config_check.py"
             - "tools/ci/test_config_check.py"
+            - "tools/ci/resource_check.py"
+            - "tools/ci/test_resource_check.py"
+            - "tools/ci/test_save_file.lua"
+            - "tools/code-check.lua"
+            - "tools/**/*.lua"
             - "tools/ci/workflow_pin_check.py"
             - "tools/ci/test_workflow_pin_check.py"
             - "script/Shared/Save/schema.lock"
@@ -33,6 +39,7 @@ on:
             - "engine/lib/phx/script/**/*.lua"
             - ".luacheckrc"
             - ".luarc.json"
+            - "res/**"
             - "tools/ci/lua_check.py"
             - "tools/ci/test_lua_check.py"
             - "tools/ci/untyped_params.py"
@@ -42,6 +49,11 @@ on:
             - "tools/ci/save_schema.py"
             - "tools/ci/config_check.py"
             - "tools/ci/test_config_check.py"
+            - "tools/ci/resource_check.py"
+            - "tools/ci/test_resource_check.py"
+            - "tools/ci/test_save_file.lua"
+            - "tools/code-check.lua"
+            - "tools/**/*.lua"
             - "tools/ci/workflow_pin_check.py"
             - "tools/ci/test_workflow_pin_check.py"
             - "script/Shared/Save/schema.lock"
@@ -91,11 +103,26 @@ jobs:
             - name: Game config (distance units, dead settings)
               run: python3 tools/ci/config_check.py
 
+            - name: Test the resource check
+              run: python3 tools/ci/test_resource_check.py
+
+            - name: Resource references, shader includes, and case collisions
+              run: python3 tools/ci/resource_check.py
+
             - name: Test the workflow pin check
               run: python3 tools/ci/test_workflow_pin_check.py
 
             - name: GitHub Actions pinned to commit SHAs
               run: python3 tools/ci/workflow_pin_check.py
+
+            - name: Install LuaJIT
+              run: sudo apt-get update -q && sudo apt-get install -y -q luajit
+
+            - name: SaveFile bounds and decompression tests
+              run: luajit tools/ci/test_save_file.lua
+
+            - name: Lua code-check (type/entity invariants)
+              run: luajit tools/code-check.lua
 
             - name: Run full-repo luacheck
               uses: lunarmodules/luacheck@cc089e3f65acdd1ef8716cc73a3eca24a6b845e4 # v1.2.0
