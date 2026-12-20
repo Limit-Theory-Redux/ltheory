@@ -83,12 +83,53 @@ local GalaxyGenerator = require("Modules.Navigation.Managers.GalaxyGenerator")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 
 local tick = Config.game.polities.tick
-local totals = { flips = 0, hours = 0, realm = 0, clan = 0, guild = 0, samples = 0, claimAt = {}, never = 0 }
+local totals = {
+    flips = 0,
+    hours = 0,
+    realm = 0,
+    clan = 0,
+    guild = 0,
+    samples = 0,
+    claimAt = {},
+    never = 0,
+    systems = 0,
+    zeroFlip = 0,
+    sixPlusFlip = 0,
+    maxFlips = 0,
+    totalClans = 0,
+    zeroClans = 0,
+    keepClansAlive = 0,
+    doctrineRealm = {},
+    doctrineClan = {},
+}
+
+local origTransfer = Polities.transfer
+local origKeepClansAlive = Polities.keepClansAlive
+local inKeepClansAlive = false
+local curSysFlips = nil
+
+Polities.transfer = function(self, systemId, to)
+    if curSysFlips then
+        curSysFlips[systemId] = (curSysFlips[systemId] or 0) + 1
+    end
+    if inKeepClansAlive then
+        totals.keepClansAlive = totals.keepClansAlive + 1
+    end
+    return origTransfer(self, systemId, to)
+end
+
+Polities.keepClansAlive = function(self, rng)
+    inKeepClansAlive = true
+    local ok, err = pcall(origKeepClansAlive, self, rng)
+    inKeepClansAlive = false
+    if not ok then error(err) end
+end
 
 for seed = 1, args.galaxies do
     local galaxy = GalaxyGenerator:generate(seed * 7777, { position = { x = 0, y = 0, z = 0 }, name = "Home" },
         ScaleConfig.universe, Config.game.galaxy)
     local flips = 0
+    curSysFlips = {}
     Polities.announce = function() flips = flips + 1 end
     Polities.pending = nil
     Polities:generate(galaxy, seed, nil, 1)
@@ -101,21 +142,26 @@ for seed = 1, args.galaxies do
         local ids = {}
         for id in pairs(Polities.hold) do ids[#ids + 1] = id end
         table.sort(ids)
+        local fallback
         for _, id in ipairs(ids) do
             local owner = Polities:ownerOf(id)
             if owner and owner.kind == "security" and owner.capital ~= id then
-                local edge = false
+                local nearCap, nearClan = false, false
                 for _, nb in ipairs(Polities.adjacent[id]) do
                     local o = Polities:ownerOf(nb)
-                    if args.core then
-                        if o and o.capital == nb then edge = true end
-                    elseif o and o.kind == "pirate" then
-                        edge = true
-                    end
+                    if o and o.capital == nb then nearCap = true end
+                    if o and o.kind == "pirate" then nearClan = true end
                 end
-                if edge then target = id break end
+                if args.core then
+                    if nearCap and not nearClan then target = id break end
+                    if nearCap and not fallback then fallback = id end
+                else
+                    if nearClan and not nearCap then target = id break end
+                    if nearClan and not fallback then fallback = id end
+                end
             end
         end
+        target = target or fallback
     end
     local claimAt
     Polities.onPlayerLead = function(id) if id == target and not claimAt then claimAt = Polities.rounds end end
@@ -144,6 +190,33 @@ for seed = 1, args.galaxies do
     end
     totals.flips = totals.flips + flips
     totals.hours = totals.hours + args.hours
+
+    for _, sys in ipairs(galaxy.systems) do
+        local f = curSysFlips[sys.id] or 0
+        totals.systems = totals.systems + 1
+        if f == 0 then totals.zeroFlip = totals.zeroFlip + 1 end
+        if f >= 6 then totals.sixPlusFlip = totals.sixPlusFlip + 1 end
+        if f > totals.maxFlips then totals.maxFlips = f end
+    end
+
+    for _, p in ipairs(Polities.list) do
+        local held = Polities:heldBy(p.id)
+        if p.kind == "pirate" then
+            totals.totalClans = totals.totalClans + 1
+            if held == 0 then totals.zeroClans = totals.zeroClans + 1 end
+        end
+        if p.lore and p.lore.id then
+            local bucket = p.kind == "security" and totals.doctrineRealm or totals.doctrineClan
+            local rec = bucket[p.lore.id]
+            if not rec then
+                rec = { title = p.lore.title, systems = 0, count = 0 }
+                bucket[p.lore.id] = rec
+            end
+            rec.systems = rec.systems + held
+            rec.count = rec.count + 1
+        end
+    end
+
     if target then
         if claimAt then
             totals.claimAt[#totals.claimAt + 1] = claimAt * tick / 3600
@@ -158,9 +231,35 @@ for seed = 1, args.galaxies do
     end
 end
 
-print(string.format("\nflips per hour: %.2f   realm-held %.0f%%  clan-held %.0f%%  guild share %.0f%%",
+print(string.format("\nflips per hour: %.2f   realm-held %.0f%%  clan-held %.0f%%  guild share %.1f%%",
     totals.flips / totals.hours, 100 * totals.realm / totals.samples, 100 * totals.clan / totals.samples,
     100 * totals.guild / totals.samples))
+print(string.format("system churn: %d systems, zero-flip %.1f%% (%d), 6+ flips %.1f%% (%d), max flips %d",
+    totals.systems,
+    totals.systems > 0 and (100 * totals.zeroFlip / totals.systems) or 0, totals.zeroFlip,
+    totals.systems > 0 and (100 * totals.sixPlusFlip / totals.systems) or 0, totals.sixPlusFlip,
+    totals.maxFlips))
+print(string.format("clan health: %d/%d zero-system clans (%.1f%%), keepClansAlive triggers: %d (%.2f/galaxy)",
+    totals.zeroClans, totals.totalClans,
+    totals.totalClans > 0 and (100 * totals.zeroClans / totals.totalClans) or 0,
+    totals.keepClansAlive, totals.keepClansAlive / math.max(1, args.galaxies)))
+
+local function printDoctrines(label, bucket)
+    local rows = {}
+    for id, rec in pairs(bucket) do
+        rows[#rows + 1] = { id = id, title = rec.title, avg = rec.systems / rec.count, count = rec.count }
+    end
+    table.sort(rows, function(a, b) return a.avg > b.avg or (a.avg == b.avg and a.id < b.id) end)
+    if #rows == 0 then return end
+    local parts = {}
+    for _, r in ipairs(rows) do
+        parts[#parts + 1] = string.format("%s %.2f (n=%d)", r.title, r.avg, r.count)
+    end
+    print(label .. ": " .. table.concat(parts, " | "))
+end
+printDoctrines("realm doctrines (avg sys)", totals.doctrineRealm)
+printDoctrines("clan doctrines  (avg sys)", totals.doctrineClan)
+
 if args.player then
     table.sort(totals.claimAt)
     local n = #totals.claimAt

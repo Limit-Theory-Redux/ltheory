@@ -533,11 +533,26 @@ function ContractBoard:prune(game, dock, b)
         end
     end
     b.checkedAt = game.simTime or 0
-    -- A hideout posts pirate work
+    -- A hideout posts pirate work; controlling polity doctrine weights the mix
     local weights = dock.hideout and Config.game.hideouts.weights or cfg().weights
+    local factionId = dock.faction
+    if not factionId and game and game.currentSystemId then
+        local owner = Factions.polities():ownerOf(game.currentSystemId)
+        factionId = owner and owner.id or nil
+    end
+    local lore = Factions.lore(factionId)
+    local doctrineWeights = lore and lore.contractWeights
     local kinds, total = {}, 0
-    for kind, w in pairs(weights) do kinds[#kinds + 1] = { kind = kind, w = w }; total = total + w end
+    for kind, w in pairs(weights) do
+        local mult = (doctrineWeights and doctrineWeights[kind]) or 1.0
+        local effective = w * mult
+        if effective > 0 then
+            kinds[#kinds + 1] = { kind = kind, w = effective }
+            total = total + effective
+        end
+    end
     table.sort(kinds, function(a, c) return a.kind < c.kind end)
+    if #kinds == 0 or total <= 0 then return gone end
     -- Slots emptied by an accept wait out their delay
     local now, held = game.simTime or 0, 0
     for i = #(b.waiting or {}), 1, -1 do
