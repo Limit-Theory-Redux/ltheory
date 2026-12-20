@@ -32,7 +32,8 @@
     display: flex; align-items: center; gap: 10px; padding: 10px 16px;
     background: var(--panel); border-bottom: 1px solid var(--border); flex-shrink: 0;
   }
-  .brand { font-weight: 700; letter-spacing: 0.08em; color: var(--teal); font-size: 14px; }
+  header .brand { margin: 0; font-weight: 700; letter-spacing: 0.08em; color: var(--teal); font-size: 14px; line-height: inherit; }
+  .tabs-nav { display: flex; flex-wrap: wrap; }
   .tabs { display: flex; gap: 6px; }
   .tab {
     background: transparent; color: var(--sub); border: 1px solid transparent;
@@ -63,6 +64,7 @@
 
   /* Main split */
   main { flex: 1; display: flex; min-height: 0; overflow: hidden; }
+  .app-tabpanel { flex: 1; display: flex; min-height: 0; overflow: hidden; width: 100%; }
   .list-pane {
     flex: 1; display: flex; flex-direction: column; min-width: 0;
     border-right: 1px solid var(--border);
@@ -161,10 +163,11 @@
   }
 
   /* Weapons grid */
+  .wep-section { flex: 1; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
   .wep-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 12px; padding: 14px; overflow: auto; flex: 1; }
   .wep-card { background: var(--panel); border: 1px solid var(--border); border-radius: 5px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
   .wep-card.dirty { border-color: var(--gold); }
-  .wep-card h4 { margin: 0; color: var(--teal); display: flex; justify-content: space-between; align-items: center; }
+  .wep-card h3 { margin: 0; font-size: 14px; font-weight: 700; color: var(--teal); display: flex; justify-content: space-between; align-items: center; }
 
   /* Raw editor */
   .raw-wrap { flex: 1; display: flex; flex-direction: column; min-height: 0; }
@@ -219,7 +222,7 @@
     display: flex; align-items: center; justify-content: space-between; gap: 8px;
     border-bottom: 1px solid var(--border); padding-bottom: 8px;
   }
-  .doc-card-head h4 { margin: 0; font-size: 13.5px; color: var(--teal); font-family: var(--mono); }
+  .doc-card-head h2, .doc-card-head h3, .doc-card-head h4, .doc-card-head h5, .doc-card-head h6 { margin: 0; font-size: 13.5px; color: var(--teal); font-family: var(--mono); }
   .doc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
   .doc-rows { display: flex; flex-direction: column; gap: 8px; }
   .doc-row {
@@ -252,27 +255,34 @@
   }
   #toast.show { opacity: 1; }
   #toast.err { border-color: var(--red); color: var(--red); }
+
+  .sr-only {
+    position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+    overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+  }
 </style>
 </head>
 <body>
 
 <header style="flex-wrap:wrap;row-gap:6px">
-  <span class="brand">MERIDIAN // DATA EDITOR</span>
-  <div class="tabs" style="flex-wrap:wrap">
-    <button class="tab active" data-tab="items">Items <span id="cnt-items" class="dim"></span></button>
-    <button class="tab" data-tab="modules">Equipment <span id="cnt-modules" class="dim"></span></button>
-    <button class="tab" data-tab="recipes">Recipes <span id="cnt-recipes" class="dim"></span></button>
-    <button class="tab" data-tab="hulls">Ships <span id="cnt-hulls" class="dim"></span></button>
-    <button class="tab" data-tab="weapons">Weapons <span id="cnt-weapons" class="dim"></span></button>
-    <button class="tab" data-tab="doc:loot.toml">Loot <span id="cnt-doc-loot" class="dim"></span></button>
-    <button class="tab" data-tab="doc:ores.toml">Ores <span id="cnt-doc-ores" class="dim"></span></button>
-    <button class="tab" data-tab="doc:zones.toml">Zones <span id="cnt-doc-zones" class="dim"></span></button>
-    <button class="tab" data-tab="doc:salvage.toml">Salvage <span id="cnt-doc-salvage" class="dim"></span></button>
-    <button class="tab" data-tab="doc:missions.toml">Missions <span id="cnt-doc-missions" class="dim"></span></button>
-    <button class="tab" data-tab="doc:npcs.toml">NPCs <span id="cnt-doc-npcs" class="dim"></span></button>
-    <button class="tab" data-tab="doc:professions.toml">Professions <span id="cnt-doc-professions" class="dim"></span></button>
-    <button class="tab" data-tab="raw">Raw TOML <span id="cnt-raw" class="dim"></span></button>
-  </div>
+  <h1 class="brand">MERIDIAN // DATA EDITOR</h1>
+  <nav class="tabs-nav" aria-label="Editor views">
+    <div class="tabs" role="tablist" aria-label="Editor views" style="flex-wrap:wrap">
+      <button type="button" class="tab active" id="tab-items" role="tab" aria-selected="true" aria-controls="app" data-tab="items">Items <span id="cnt-items" class="dim"></span></button>
+      <button type="button" class="tab" id="tab-modules" role="tab" aria-selected="false" aria-controls="app" data-tab="modules">Equipment <span id="cnt-modules" class="dim"></span></button>
+      <button type="button" class="tab" id="tab-recipes" role="tab" aria-selected="false" aria-controls="app" data-tab="recipes">Recipes <span id="cnt-recipes" class="dim"></span></button>
+      <button type="button" class="tab" id="tab-hulls" role="tab" aria-selected="false" aria-controls="app" data-tab="hulls">Ships <span id="cnt-hulls" class="dim"></span></button>
+      <button type="button" class="tab" id="tab-weapons" role="tab" aria-selected="false" aria-controls="app" data-tab="weapons">Weapons <span id="cnt-weapons" class="dim"></span></button>
+      <button type="button" class="tab" id="tab-doc-loot" role="tab" aria-selected="false" aria-controls="app" data-tab="doc:loot.toml">Loot <span id="cnt-doc-loot" class="dim"></span></button>
+      <button type="button" class="tab" id="tab-doc-ores" role="tab" aria-selected="false" aria-controls="app" data-tab="doc:ores.toml">Ores <span id="cnt-doc-ores" class="dim"></span></button>
+      <button type="button" class="tab" id="tab-doc-zones" role="tab" aria-selected="false" aria-controls="app" data-tab="doc:zones.toml">Zones <span id="cnt-doc-zones" class="dim"></span></button>
+      <button type="button" class="tab" id="tab-doc-salvage" role="tab" aria-selected="false" aria-controls="app" data-tab="doc:salvage.toml">Salvage <span id="cnt-doc-salvage" class="dim"></span></button>
+      <button type="button" class="tab" id="tab-doc-missions" role="tab" aria-selected="false" aria-controls="app" data-tab="doc:missions.toml">Missions <span id="cnt-doc-missions" class="dim"></span></button>
+      <button type="button" class="tab" id="tab-doc-npcs" role="tab" aria-selected="false" aria-controls="app" data-tab="doc:npcs.toml">NPCs <span id="cnt-doc-npcs" class="dim"></span></button>
+      <button type="button" class="tab" id="tab-doc-professions" role="tab" aria-selected="false" aria-controls="app" data-tab="doc:professions.toml">Professions <span id="cnt-doc-professions" class="dim"></span></button>
+      <button type="button" class="tab" id="tab-raw" role="tab" aria-selected="false" aria-controls="app" data-tab="raw">Raw TOML <span id="cnt-raw" class="dim"></span></button>
+    </div>
+  </nav>
   <div class="spacer"></div>
   <button class="btn" id="btnSaveAll" onclick="saveAllDrafts()" disabled>Save All (0)</button>
   <button class="btn danger" id="btnDiscardAll" onclick="discardAllDrafts()" style="display:none">Discard</button>
@@ -282,19 +292,23 @@
   <button class="btn" onclick="reloadAll()">Reload</button>
 </header>
 
-<main id="app"></main>
+<main>
+  <div id="app" class="app-tabpanel" role="tabpanel" aria-labelledby="tab-items"></div>
+</main>
 
-<div class="term-drawer" id="termDrawer">
+<aside class="term-drawer" id="termDrawer" aria-labelledby="termTitle">
   <div class="term-resizer" id="termResizer" title="Drag to resize"></div>
   <div class="term-head">
     <span id="termTitle" class="mono">Output</span>
     <button class="btn sm" onclick="document.getElementById('termDrawer').classList.remove('open')">Close</button>
   </div>
   <pre class="term-out" id="termOut"></pre>
-</div>
+</aside>
 
 <datalist id="allItemNames"></datalist>
 <div id="toast"></div>
+<div id="sr-status" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
+<div id="sr-alert" class="sr-only" role="alert" aria-live="assertive" aria-atomic="true"></div>
 
 <script>
 let DB = { files: [], items: [], modules: [], recipes: [], hulls: [], weapons: {}, docs: {}, nextIds: {} };
@@ -367,12 +381,46 @@ function nextAllocId(kind) {
   return mx + 1;
 }
 
+const announce = (() => {
+  const lastByKey = new Map();
+  const queues = { polite: [], assertive: [] };
+  const busy = { polite: false, assertive: false };
+  function flush(kind) {
+    const q = queues[kind];
+    if (!q.length) { busy[kind] = false; return; }
+    busy[kind] = true;
+    const text = q.shift();
+    const node = document.getElementById(kind === 'assertive' ? 'sr-alert' : 'sr-status');
+    if (node) {
+      if (node.textContent === text) {
+        node.textContent = '';
+        requestAnimationFrame(() => { node.textContent = text; });
+      } else {
+        node.textContent = text;
+      }
+    }
+    setTimeout(() => flush(kind), 60);
+  }
+  return function announce(msg, { assertive = false, key = null } = {}) {
+    const text = String(msg ?? '').trim();
+    if (!text) return;
+    if (key !== null) {
+      if (lastByKey.get(key) === text) return;
+      lastByKey.set(key, text);
+    }
+    const kind = assertive ? 'assertive' : 'polite';
+    queues[kind].push(text);
+    if (!busy[kind]) flush(kind);
+  };
+})();
+
 function toast(msg, isErr = false) {
   const el = document.getElementById('toast');
   el.textContent = msg;
   el.className = isErr ? 'show err' : 'show';
   clearTimeout(el._t);
   el._t = setTimeout(() => { el.className = ''; }, 2800);
+  announce(msg, { assertive: Boolean(isErr) });
 }
 
 function esc(s) {
@@ -502,13 +550,16 @@ async function runTool(kind) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ kind }),
     });
-    title.textContent = `${kind} — ${res.ok ? 'PASSED (exit 0)' : 'FAILED (exit ' + res.code + ')'}`;
+    const summary = `${kind} — ${res.ok ? 'PASSED (exit 0)' : 'FAILED (exit ' + res.code + ')'}`;
+    title.textContent = summary;
     title.style.color = res.ok ? 'var(--green)' : 'var(--red)';
     out.textContent = res.output || '(no output)';
+    announce(summary, { assertive: !res.ok });
   } catch (e) {
     title.textContent = `${kind} — ERROR`;
     title.style.color = 'var(--red)';
     out.textContent = e.message;
+    announce(`${kind} error: ${e.message}`, { assertive: true });
   }
 }
 
@@ -545,18 +596,38 @@ async function runTool(kind) {
   });
 })();
 
-document.querySelectorAll('.tab').forEach(btn => {
-  btn.addEventListener('click', async () => {
-    document.querySelectorAll('.tab').forEach(b => b.classList.remove('active'));
-    btn.classList.add('active');
-    STATE.tab = btn.dataset.tab;
-    STATE.filter1 = '';
-    STATE.filter2 = '';
-    STATE.sortKey = 'id';
-    STATE.sortDir = 1;
-    STATE.selectedId = null;
-    if (STATE.tab === 'raw') await loadRawFile(STATE.rawFile);
-    render(true);
+const tabButtons = [...document.querySelectorAll('.tab')];
+async function activateTab(btn) {
+  tabButtons.forEach(b => {
+    b.classList.remove('active');
+    b.setAttribute('aria-selected', 'false');
+  });
+  btn.classList.add('active');
+  btn.setAttribute('aria-selected', 'true');
+  const app = document.getElementById('app');
+  if (app && btn.id) app.setAttribute('aria-labelledby', btn.id);
+  STATE.tab = btn.dataset.tab;
+  STATE.filter1 = '';
+  STATE.filter2 = '';
+  STATE.sortKey = 'id';
+  STATE.sortDir = 1;
+  STATE.selectedId = null;
+  if (STATE.tab === 'raw') await loadRawFile(STATE.rawFile);
+  render(true);
+}
+tabButtons.forEach((btn, idx) => {
+  btn.addEventListener('click', () => activateTab(btn));
+  btn.addEventListener('keydown', e => {
+    let nextIdx = -1;
+    if (e.key === 'ArrowRight') nextIdx = (idx + 1) % tabButtons.length;
+    else if (e.key === 'ArrowLeft') nextIdx = (idx - 1 + tabButtons.length) % tabButtons.length;
+    else if (e.key === 'Home') nextIdx = 0;
+    else if (e.key === 'End') nextIdx = tabButtons.length - 1;
+    if (nextIdx >= 0) {
+      e.preventDefault();
+      tabButtons[nextIdx].focus();
+      activateTab(tabButtons[nextIdx]);
+    }
   });
 });
 
@@ -607,7 +678,8 @@ function renderItems(app) {
   const sel = all.find(i => i.id === STATE.selectedId) || null;
   const nextId = nextAllocId('item');
   app.innerHTML = `
-    <div class="list-pane">
+    <section class="list-pane" aria-labelledby="view-heading">
+      <h2 id="view-heading" class="sr-only">Items</h2>
       <div class="toolbar">
         <input class="search" id="srch" placeholder="Search items by id, name, description..." value="${esc(STATE.search)}">
         <select id="flt1">
@@ -647,8 +719,8 @@ function renderItems(app) {
           </tbody>
         </table>
       </div>
-    </div>
-    <div class="editor-pane" id="itemEditor"></div>
+    </section>
+    <aside class="editor-pane" id="itemEditor" aria-label="Item editor"></aside>
   `;
   bindToolbar();
   document.getElementById('btnNewItem').onclick = () => {
@@ -792,7 +864,8 @@ function renderModules(app) {
   const sel = all.find(m => m.id === STATE.selectedId) || null;
   const nextId = nextAllocId('module');
   app.innerHTML = `
-    <div class="list-pane">
+    <section class="list-pane" aria-labelledby="view-heading">
+      <h2 id="view-heading" class="sr-only">Equipment Modules</h2>
       <div class="toolbar">
         <input class="search" id="srch" placeholder="Search modules by name, slot, description..." value="${esc(STATE.search)}">
         <select id="flt1">
@@ -834,8 +907,8 @@ function renderModules(app) {
           </tbody>
         </table>
       </div>
-    </div>
-    <div class="editor-pane" id="modEditor"></div>
+    </section>
+    <aside class="editor-pane" id="modEditor" aria-label="Module editor"></aside>
   `;
   bindToolbar();
   document.getElementById('btnNewMod').onclick = () => {
@@ -1018,7 +1091,8 @@ function renderRecipes(app) {
   const sel = all.find(r => r.id === STATE.selectedId) || null;
   const nextId = nextAllocId('recipe');
   app.innerHTML = `
-    <div class="list-pane">
+    <section class="list-pane" aria-labelledby="view-heading">
+      <h2 id="view-heading" class="sr-only">Recipes</h2>
       <div class="toolbar">
         <input class="search" id="srch" placeholder="Search recipes by name, input, or output item..." value="${esc(STATE.search)}">
         <select id="flt1">
@@ -1058,8 +1132,8 @@ function renderRecipes(app) {
           </tbody>
         </table>
       </div>
-    </div>
-    <div class="editor-pane" id="recEditor"></div>
+    </section>
+    <aside class="editor-pane" id="recEditor" aria-label="Recipe editor"></aside>
   `;
   bindToolbar();
   document.getElementById('btnNewRec').onclick = () => {
@@ -1184,7 +1258,8 @@ function renderHulls(app) {
   });
   const sel = all.find(h => h.id === STATE.selectedId) || null;
   app.innerHTML = `
-    <div class="list-pane">
+    <section class="list-pane" aria-labelledby="view-heading">
+      <h2 id="view-heading" class="sr-only">Ships</h2>
       <div class="toolbar">
         <input class="search" id="srch" placeholder="Search ships by name, role, item, description..." value="${esc(STATE.search)}">
         <select id="flt1">
@@ -1222,10 +1297,10 @@ function renderHulls(app) {
           </tbody>
         </table>
       </div>
-    </div>
-    <div class="editor-pane" id="hullEditor">
+    </section>
+    <aside class="editor-pane" id="hullEditor" aria-label="Ship editor">
       ${sel ? '' : '<div class="empty">Select a ship hull to edit its attributes, or click <strong>+ New Ship</strong>.</div>'}
-    </div>
+    </aside>
   `;
   bindToolbar();
   document.getElementById('btnNewHull').onclick = () => {
@@ -1618,7 +1693,10 @@ function collectDocSections(doc) {
   return sections;
 }
 
-function renderValueEditor(fname, path, key, val) {
+function renderValueEditor(fname, path, key, val, headingLevel = 3) {
+  const hTag = 'h' + Math.min(6, Math.max(2, headingLevel));
+  const childH = Math.min(6, headingLevel + 1);
+  const grandChildH = Math.min(6, headingLevel + 2);
   const pJson = esc(JSON.stringify(path));
   const meta = getFieldMeta(fname, key);
   const label = meta.label || key;
@@ -1662,7 +1740,7 @@ function renderValueEditor(fname, path, key, val) {
     if (val.every(x => typeof x === 'string')) {
       const useItems = path[0] === 'rarity' || key === 'items' || key === 'modules' || key === 'rare_modules';
       return `<div class="doc-card" style="grid-column:1/-1">
-        <div class="doc-card-head"><h4>${esc(label)} (${val.length})</h4><button class="btn sm" onclick='docAddRow("${esc(fname)}", ${JSON.stringify(path)}, "")'>+ Add</button></div>
+        <div class="doc-card-head"><${hTag}>${esc(label)} (${val.length})</${hTag}><button class="btn sm" onclick='docAddRow("${esc(fname)}", ${JSON.stringify(path)}, "")'>+ Add</button></div>
         ${hintHtml}
         <div class="doc-rows">${val.map((s, idx) => `
           <div class="doc-row">
@@ -1678,7 +1756,7 @@ function renderValueEditor(fname, path, key, val) {
       const sumBar = weightSumBarHtml(val, 'weight') || weightSumBarHtml(val, 'chance');
       if (isCompact) {
         return `<div class="doc-card" style="grid-column:1/-1">
-          <div class="doc-card-head"><h4>${esc(label)} (${val.length})</h4><button class="btn sm" onclick='docAddRow("${esc(fname)}", ${JSON.stringify(path)}, ${esc(JSON.stringify(sample))})'>+ Add Row</button></div>
+          <div class="doc-card-head"><${hTag}>${esc(label)} (${val.length})</${hTag}><button class="btn sm" onclick='docAddRow("${esc(fname)}", ${JSON.stringify(path)}, ${esc(JSON.stringify(sample))})'>+ Add Row</button></div>
           <div class="doc-rows">${val.map((row, idx) => `
             <div class="doc-row">
               ${Object.entries(row).map(([rk, rv]) => {
@@ -1694,14 +1772,14 @@ function renderValueEditor(fname, path, key, val) {
         </div>`;
       }
       return `<div class="doc-card" style="grid-column:1/-1">
-        <div class="doc-card-head"><h4>${esc(label)} (${val.length})</h4><button class="btn sm" onclick='docAddRow("${esc(fname)}", ${JSON.stringify(path)}, ${esc(JSON.stringify(sample))})'>+ Add Entry</button></div>
+        <div class="doc-card-head"><${hTag}>${esc(label)} (${val.length})</${hTag}><button class="btn sm" onclick='docAddRow("${esc(fname)}", ${JSON.stringify(path)}, ${esc(JSON.stringify(sample))})'>+ Add Entry</button></div>
         ${val.map((row, idx) => `
           <div class="doc-card" style="background:var(--bg)">
             <div class="doc-card-head">
-              <h4>#${idx + 1} ${esc(row.name || row.title || row.id || '')}</h4>
+              <h${childH}>#${idx + 1} ${esc(row.name || row.title || row.id || '')}</h${childH}>
               <button class="btn sm danger" onclick="docRemoveAt('${esc(fname)}', ${pJson}, ${idx})">Remove</button>
             </div>
-            <div class="doc-grid">${Object.entries(row).map(([rk, rv]) => renderValueEditor(fname, [...path, idx, rk], rk, rv)).join('')}</div>
+            <div class="doc-grid">${Object.entries(row).map(([rk, rv]) => renderValueEditor(fname, [...path, idx, rk], rk, rv, grandChildH)).join('')}</div>
           </div>
         `).join('')}
         ${sumBar}
@@ -1715,9 +1793,9 @@ function renderValueEditor(fname, path, key, val) {
       ? `<div class="sum-bar"><span>Weight Sum: <strong>${numEntries.reduce((a, b) => a + b, 0).toFixed(2)}</strong></span><span class="pill teal">relative weights</span></div>`
       : '';
     return `<div class="doc-card" style="grid-column:1/-1">
-      <div class="doc-card-head"><h4>${esc(label)}</h4></div>
+      <div class="doc-card-head"><${hTag}>${esc(label)}</${hTag}></div>
       ${hintHtml}
-      <div class="doc-grid">${Object.entries(val).map(([ck, cv]) => renderValueEditor(fname, [...path, ck], ck, cv)).join('')}</div>
+      <div class="doc-grid">${Object.entries(val).map(([ck, cv]) => renderValueEditor(fname, [...path, ck], ck, cv, childH)).join('')}</div>
       ${weightObjSum}
     </div>`;
   }
@@ -1742,7 +1820,7 @@ function renderStructuredDoc(app, fname) {
 
   app.innerHTML = `
     <div class="doc-layout">
-      <div class="doc-nav">
+      <aside class="doc-nav" aria-label="${esc(fname)} sections">
         <div class="toolbar" style="padding:8px">
           <input class="search" id="srch" placeholder="Filter ${esc(fname)}..." value="${esc(STATE.search)}" style="min-width:0">
         </div>
@@ -1751,10 +1829,10 @@ function renderStructuredDoc(app, fname) {
             <span>${esc(s.label)}</span>
           </button>`).join('')}
         </div>
-      </div>
-      <div class="doc-pane">
+      </aside>
+      <section class="doc-pane" aria-labelledby="view-heading">
         <div class="doc-card-head" style="border-bottom:1px solid var(--border);padding-bottom:8px">
-          <h4 style="font-size:14px">${dirty ? '● ' : ''}res/data/${esc(fname)}${active ? ' · [' + esc(active.label) + ']' : ''}</h4>
+          <h2 id="view-heading" style="font-size:14px">${dirty ? '● ' : ''}res/data/${esc(fname)}${active ? ' · [' + esc(active.label) + ']' : ''}</h2>
           <div style="display:flex;gap:6px;align-items:center">
             <span class="pill ${dirty?'gold':'teal'} mono">${dirty ? 'CACHED' : 'Saved'}</span>
             ${dirty ? `<button class="btn sm danger" onclick="revertSingle('docs','${esc(fname)}')">Revert File</button>` : ''}
@@ -1763,10 +1841,10 @@ function renderStructuredDoc(app, fname) {
         </div>
         ${active ? (
           activeVal && typeof activeVal === 'object' && !Array.isArray(activeVal)
-            ? `<div class="doc-grid">${Object.entries(activeVal).map(([k, v]) => renderValueEditor(fname, [...active.path, k], k, v)).join('')}</div>`
-            : `<div class="doc-grid">${renderValueEditor(fname, active.path, active.label, activeVal)}</div>`
+            ? `<div class="doc-grid">${Object.entries(activeVal).map(([k, v]) => renderValueEditor(fname, [...active.path, k], k, v, 3)).join('')}</div>`
+            : `<div class="doc-grid">${renderValueEditor(fname, active.path, active.label, activeVal, 3)}</div>`
         ) : '<div class="empty">No matching sections.</div>'}
-      </div>
+      </section>
     </div>
   `;
   bindToolbar();
@@ -1786,12 +1864,12 @@ function weaponBalanceHtml(shd, arm) {
 
 function renderWeapons(app) {
   const classes = DB.weapons.classes || {};
-  app.innerHTML = `<div class="wep-grid">${Object.entries(classes).map(([key, base]) => {
+  app.innerHTML = `<section class="wep-section" aria-labelledby="view-heading"><h2 id="view-heading" class="sr-only">Weapons</h2><div class="wep-grid">${Object.entries(classes).map(([key, base]) => {
     const c = DRAFT.weapons[key] || base;
     const dirty = Boolean(DRAFT.weapons[key]);
     return `
     <div class="wep-card ${dirty?'dirty':''}" data-wkey="${esc(key)}">
-      <h4><span>${dirty?'● ':''}${esc(c.label || key)}</span><span class="pill ${dirty?'gold':'teal'} mono">${esc(key)}</span></h4>
+      <h3><span>${dirty?'● ':''}${esc(c.label || key)}</span><span class="pill ${dirty?'gold':'teal'} mono">${esc(key)}</span></h3>
       <div class="field"><label>Description</label><textarea class="w_desc" style="min-height:92px" oninput="syncWeaponCard('${esc(key)}', this)">${esc(c.description || '')}</textarea></div>
       <div class="row3">
         <div class="field"><label>Optimal (km)</label><input class="w_opt mono" type="number" step="1" value="${c.optimal_m != null ? +(c.optimal_m / 1000).toFixed(3) : ''}" oninput="syncWeaponCard('${esc(key)}', this)"></div>
@@ -1814,7 +1892,7 @@ function renderWeapons(app) {
         </div>
       </div>
     </div>
-  `;}).join('')}</div>`;
+  `;}).join('')}</div></section>`;
 }
 
 function syncWeaponCard(key, el) {
@@ -1854,7 +1932,8 @@ function renderRaw(app) {
   const dirty = DRAFT.raw[fname] !== undefined;
   const content = dirty ? DRAFT.raw[fname] : (STATE.rawDisk[fname] ?? '');
   app.innerHTML = `
-    <div class="raw-wrap">
+    <section class="raw-wrap" aria-labelledby="view-heading">
+      <h2 id="view-heading" class="sr-only">Raw TOML Editor</h2>
       <div class="toolbar">
         <select id="rawSel">
           ${DB.files.map(f => `<option value="${esc(f)}" ${fname===f?'selected':''}>${DRAFT.raw[f]!==undefined?'● ':''}res/data/${esc(f)}</option>`).join('')}
@@ -1865,7 +1944,7 @@ function renderRaw(app) {
         <button class="btn primary" onclick="saveAllDrafts()">Validate & Save All</button>
       </div>
       <textarea class="raw-text" id="rawText" spellcheck="false">${esc(content)}</textarea>
-    </div>
+    </section>
   `;
   document.getElementById('rawSel').onchange = async e => {
     await loadRawFile(e.target.value);

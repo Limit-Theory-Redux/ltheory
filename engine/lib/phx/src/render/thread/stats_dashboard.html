@@ -90,6 +90,10 @@
     font-size: 11px; text-transform: uppercase; letter-spacing: .05em;
     color: var(--muted); margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center;
   }
+  .panel-title h2 {
+    font-size: inherit; font-weight: inherit; letter-spacing: inherit;
+    text-transform: inherit; color: inherit; margin: 0; display: inline;
+  }
 
   .grid {
     display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
@@ -167,11 +171,15 @@
     padding: 8px 14px; border-radius: 6px; font-size: 12px; display: none; z-index: 1000;
     box-shadow: 0 4px 16px rgba(0,0,0,.45);
   }
+  .sr-only {
+    position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+    overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+  }
 </style>
 </head>
 <body>
 
-<div class="topbar">
+<header class="topbar">
   <h1>
     Meridian Profiler
     <span id="status" class="pill">connecting…</span>
@@ -182,10 +190,12 @@
     <button id="b-copy" onclick="copyAISummary()">Copy AI Report</button>
     <button id="b-export" onclick="exportJSON()">Export JSON</button>
   </div>
-</div>
+</header>
 
+<main>
 <!-- Automatic Bottleneck Diagnosis -->
-<div id="diag-banner" class="banner">
+<section id="diag-banner" class="banner" aria-labelledby="h-diag">
+  <h2 id="h-diag" class="sr-only">Automatic Bottleneck Diagnosis</h2>
   <div class="banner-head">
     <div id="diag-verdict" class="banner-verdict">Waiting for telemetry…</div>
     <div id="diag-quick" class="section-sub"></div>
@@ -193,36 +203,36 @@
   <div id="diag-detail" class="banner-detail">Start the profiler for 5–10 seconds to attribute main-thread Lua &amp; engine CPU scopes.</div>
   <div class="budget-bar" id="budget-bar"></div>
   <div class="budget-legend" id="budget-legend"></div>
-</div>
+</section>
 
 <!-- Hotspots & Spikes -->
 <div class="two-col">
-  <div class="panel">
+  <section class="panel" aria-labelledby="h-hotspots">
     <div class="panel-title">
-      <span>Top CPU Hotspots (Self Time)</span>
+      <h2 id="h-hotspots">Top CPU Hotspots (Self Time)</h2>
       <span id="hot-sub" style="text-transform:none;font-weight:400">what is chewing up CPU</span>
     </div>
     <table id="t-hotspots">
       <thead><tr><th>scope</th><th>self ms/f</th><th>incl ms/f</th><th>calls/f</th><th>self %</th></tr></thead>
       <tbody><tr><td colspan="5" style="color:var(--muted)">Start profiler to capture CPU hotspots</td></tr></tbody>
     </table>
-  </div>
-  <div class="panel">
+  </section>
+  <section class="panel" aria-labelledby="h-spikes">
     <div class="panel-title">
-      <span>Top Frame-Spike / Hitch Offenders</span>
+      <h2 id="h-spikes">Top Frame-Spike / Hitch Offenders</h2>
       <span style="text-transform:none;font-weight:400">max single-frame spike</span>
     </div>
     <table id="t-spikes">
       <thead><tr><th>scope</th><th>max ms</th><th>mean ms</th><th>ratio</th><th>calls/f</th></tr></thead>
       <tbody><tr><td colspan="5" style="color:var(--muted)">Start profiler to detect frame spikes</td></tr></tbody>
     </table>
-  </div>
+  </section>
 </div>
 
 <!-- Interactive Flame Graph -->
-<div class="panel" style="margin-bottom:12px">
+<section class="panel" style="margin-bottom:12px" aria-labelledby="h-flame">
   <div class="panel-title">
-    <span>CPU Flame Graph (Main Thread Hierarchy)</span>
+    <h2 id="h-flame">CPU Flame Graph (Main Thread Hierarchy)</h2>
     <span id="flame-meta" style="text-transform:none;font-weight:400">click any bar to zoom · hover for self vs inclusive</span>
   </div>
   <div class="flame-controls">
@@ -237,75 +247,81 @@
     <div id="flame-empty">Profiler off — click <b>Start Profiler</b> above (or press <b>F10</b> in-game) for ~5–10 s to build the CPU flame graph.</div>
     <canvas id="flame-canvas" style="display:none"></canvas>
   </div>
-</div>
+</section>
 
 <!-- Live Time-Series Graphs -->
-<div class="graphs">
-  <canvas class="spark" id="g-frame"></canvas>
-  <canvas class="spark" id="g-commands"></canvas>
-  <canvas class="spark" id="g-gcmem"></canvas>
-  <canvas class="spark" id="g-procmem"></canvas>
-</div>
+<section aria-labelledby="h-graphs">
+  <h2 id="h-graphs" class="sr-only">Live Time-Series Graphs</h2>
+  <div class="graphs">
+    <canvas class="spark" id="g-frame"></canvas>
+    <canvas class="spark" id="g-commands"></canvas>
+    <canvas class="spark" id="g-gcmem"></canvas>
+    <canvas class="spark" id="g-procmem"></canvas>
+  </div>
+</section>
 
 <!-- Key Metrics Cards -->
-<div class="grid">
-  <div class="card" id="c-fps"><div class="label">FPS (10s avg)</div><div class="value">-</div><div class="sub"></div></div>
-  <div class="card" id="c-frame"><div class="label">Frame Time</div><div class="value">-</div><div class="sub">p50/p95/p99</div></div>
-  <div class="card" id="c-starve"><div class="label">Render Starved (Main CPU)</div><div class="value">-</div><div class="sub">recv wait</div></div>
-  <div class="card" id="c-gpu"><div class="label">GPU Time</div><div class="value">-</div><div class="sub">passes</div></div>
-  <div class="card" id="c-present"><div class="label">Present / VSync Wait</div><div class="value">-</div><div class="sub">ms</div></div>
-  <div class="card" id="c-draws"><div class="label">Draw Calls / Frame</div><div class="value">-</div><div class="sub">mesh / imm / inst</div></div>
-  <div class="card" id="c-verts"><div class="label">Vertices / Frame</div><div class="value">-</div><div class="sub">GPU vertex load</div></div>
-  <div class="card" id="c-commands"><div class="label">Render Commands / f</div><div class="value">-</div><div class="sub"></div></div>
-  <div class="card" id="c-shader"><div class="label">Shader Binds</div><div class="value">-</div><div class="sub">total / redundant / distinct</div></div>
-  <div class="card" id="c-texbind"><div class="label">Texture Binds</div><div class="value">-</div><div class="sub">calls / skipped</div></div>
-  <div class="card" id="c-uniform"><div class="label">Uniform Cache</div><div class="value">-</div><div class="sub">hits / misses</div></div>
-  <div class="card" id="c-procmem"><div class="label">Process Memory</div><div class="value">-</div><div class="sub">growth / virtual</div></div>
-  <div class="card" id="c-gcmem"><div class="label">Lua GC Memory</div><div class="value">-</div><div class="sub">step / emergency</div></div>
-  <div class="card" id="c-sendblock"><div class="label">Channel / Sync</div><div class="value">-</div><div class="sub">high-water / send block</div></div>
-  <div class="card" id="c-mainwait"><div class="label">Main Thread Wait</div><div class="value">-</div><div class="sub">frame-end sync</div></div>
-</div>
+<section aria-labelledby="h-metrics">
+  <h2 id="h-metrics" class="sr-only">Key Metrics</h2>
+  <div class="grid">
+    <div class="card" id="c-fps"><div class="label">FPS (10s avg)</div><div class="value">-</div><div class="sub"></div></div>
+    <div class="card" id="c-frame"><div class="label">Frame Time</div><div class="value">-</div><div class="sub">p50/p95/p99</div></div>
+    <div class="card" id="c-starve"><div class="label">Render Starved (Main CPU)</div><div class="value">-</div><div class="sub">recv wait</div></div>
+    <div class="card" id="c-gpu"><div class="label">GPU Time</div><div class="value">-</div><div class="sub">passes</div></div>
+    <div class="card" id="c-present"><div class="label">Present / VSync Wait</div><div class="value">-</div><div class="sub">ms</div></div>
+    <div class="card" id="c-draws"><div class="label">Draw Calls / Frame</div><div class="value">-</div><div class="sub">mesh / imm / inst</div></div>
+    <div class="card" id="c-verts"><div class="label">Vertices / Frame</div><div class="value">-</div><div class="sub">GPU vertex load</div></div>
+    <div class="card" id="c-commands"><div class="label">Render Commands / f</div><div class="value">-</div><div class="sub"></div></div>
+    <div class="card" id="c-shader"><div class="label">Shader Binds</div><div class="value">-</div><div class="sub">total / redundant / distinct</div></div>
+    <div class="card" id="c-texbind"><div class="label">Texture Binds</div><div class="value">-</div><div class="sub">calls / skipped</div></div>
+    <div class="card" id="c-uniform"><div class="label">Uniform Cache</div><div class="value">-</div><div class="sub">hits / misses</div></div>
+    <div class="card" id="c-procmem"><div class="label">Process Memory</div><div class="value">-</div><div class="sub">growth / virtual</div></div>
+    <div class="card" id="c-gcmem"><div class="label">Lua GC Memory</div><div class="value">-</div><div class="sub">step / emergency</div></div>
+    <div class="card" id="c-sendblock"><div class="label">Channel / Sync</div><div class="value">-</div><div class="sub">high-water / send block</div></div>
+    <div class="card" id="c-mainwait"><div class="label">Main Thread Wait</div><div class="value">-</div><div class="sub">frame-end sync</div></div>
+  </div>
+</section>
 
 <!-- GPU Passes & Render-Thread Categories -->
 <div class="two-col">
-  <div class="panel">
+  <section class="panel" aria-labelledby="h-cats">
     <div class="panel-title">
-      <span>Render-Thread Time by Category</span>
+      <h2 id="h-cats">Render-Thread Time by Category</h2>
       <span id="cat-sub" style="text-transform:none;font-weight:400"></span>
     </div>
     <table id="t-cats">
       <thead><tr><th>category</th><th>count</th><th>ms</th><th style="width:38%">share</th></tr></thead>
       <tbody></tbody>
     </table>
-  </div>
-  <div class="panel">
+  </section>
+  <section class="panel" aria-labelledby="h-gpu">
     <div class="panel-title">
-      <span>GPU Pass Timings</span>
+      <h2 id="h-gpu">GPU Pass Timings</h2>
       <span id="gpu-sub" style="text-transform:none;font-weight:400"></span>
     </div>
     <table id="t-gpu">
       <thead><tr><th>pass</th><th>smooth ms</th><th>last ms</th><th style="width:36%">share</th></tr></thead>
       <tbody><tr><td colspan="4" style="color:var(--muted)">Waiting for GPU timing data…</td></tr></tbody>
     </table>
-  </div>
+  </section>
 </div>
 
 <!-- Lua Memory Census -->
-<div class="panel" style="margin-bottom:12px">
+<section class="panel" style="margin-bottom:12px" aria-labelledby="h-mem">
   <div class="panel-title">
-    <span>Lua Memory Census (/memory.json)</span>
+    <h2 id="h-mem">Lua Memory Census (/memory.json)</h2>
     <span id="mem-sub" style="text-transform:none;font-weight:400">rising category = leak</span>
   </div>
   <table id="t-mem">
     <thead><tr><th>category</th><th>count</th><th>size</th><th style="width:35%">share</th></tr></thead>
     <tbody><tr><td colspan="4" style="color:var(--muted)">No memory census pushed yet</td></tr></tbody>
   </table>
-</div>
+</section>
 
 <!-- Full Producer Scope Table -->
-<div class="panel">
+<section class="panel" aria-labelledby="h-scopes">
   <div class="panel-title">
-    <span>All Main-Thread Profiler Scopes</span>
+    <h2 id="h-scopes">All Main-Thread Profiler Scopes</h2>
     <div style="display:flex;align-items:center;gap:8px">
       <input id="scope-filter" type="text" placeholder="Filter scopes…" oninput="renderScopeTable()">
       <span id="scope-count" style="text-transform:none;font-weight:400"></span>
@@ -327,11 +343,14 @@
     </thead>
     <tbody><tr><td colspan="9" style="color:var(--muted)">Profiler off — click Start Profiler above to record main-thread scopes</td></tr></tbody>
   </table>
-</div>
+</section>
+</main>
 
-<div class="meta" id="meta">waiting for first snapshot…</div>
+<footer class="meta" id="meta">waiting for first snapshot…</footer>
 <div id="flame-tip"></div>
 <div id="toast" class="toast"></div>
+<div id="sr-status" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
+<div id="sr-alert" class="sr-only" role="alert" aria-live="assertive" aria-atomic="true"></div>
 
 <script>
 const POLL_MS = 500;
@@ -364,12 +383,46 @@ function fmtBytes(b) {
 function esc(s) {
   return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }
-function toast(msg) {
+const announce = (() => {
+  const lastByKey = new Map();
+  const queues = { polite: [], assertive: [] };
+  const busy = { polite: false, assertive: false };
+  function flush(kind) {
+    const q = queues[kind];
+    if (!q.length) { busy[kind] = false; return; }
+    busy[kind] = true;
+    const text = q.shift();
+    const node = document.getElementById(kind === 'assertive' ? 'sr-alert' : 'sr-status');
+    if (node) {
+      if (node.textContent === text) {
+        node.textContent = '';
+        requestAnimationFrame(() => { node.textContent = text; });
+      } else {
+        node.textContent = text;
+      }
+    }
+    setTimeout(() => flush(kind), 60);
+  }
+  return function announce(msg, { assertive = false, key = null } = {}) {
+    const text = String(msg ?? '').trim();
+    if (!text) return;
+    if (key !== null) {
+      if (lastByKey.get(key) === text) return;
+      lastByKey.set(key, text);
+    }
+    const kind = assertive ? 'assertive' : 'polite';
+    queues[kind].push(text);
+    if (!busy[kind]) flush(kind);
+  };
+})();
+
+function toast(msg, isErr = false) {
   const el = $('toast');
   el.textContent = msg;
   el.style.display = 'block';
   clearTimeout(toast._t);
   toast._t = setTimeout(() => { el.style.display = 'none'; }, 2400);
+  announce(msg, { assertive: Boolean(isErr) });
 }
 function percentile(sorted, p) {
   if (!sorted.length) return 0;
@@ -597,6 +650,12 @@ function renderDiagnosis() {
     (d.gpuMs !== null ? ` · gpu ${d.gpuMs.toFixed(1)} ms` : '') +
     ` · draws ${fmt(last.draw_calls)}`;
   $('diag-detail').textContent = d.notes.join(' ');
+  const diagMsg = d.severity === 'bad'
+    ? `Critical diagnosis: ${d.verdict}`
+    : d.severity === 'warn'
+      ? `Warning diagnosis: ${d.verdict}`
+      : `Diagnosis: ${d.verdict}`;
+  announce(diagMsg, { key: 'diagnosis', assertive: d.severity === 'bad' });
 
   const segs = [
     { label: 'Main-thread starve', ms: d.starveMs, color: '#f85149' },
@@ -1083,9 +1142,11 @@ async function poll() {
       `frames ${fmt(s.frame_count)} · total commands ${fmt(s.commands_processed)} · total draws ${fmt(s.draw_calls_cumulative)} · total state changes ${fmt(s.state_changes_cumulative)}`;
     $('status').textContent = '● live';
     $('status').className = 'pill live';
+    announce('Profiler telemetry connected (live)', { key: 'connection' });
   } catch (e) {
     $('status').textContent = '● offline';
     $('status').className = 'pill off';
+    announce('Profiler telemetry offline', { key: 'connection', assertive: true });
   }
 }
 
@@ -1098,6 +1159,8 @@ async function toggleProfile() {
     setTimeout(() => { btn.disabled = false; pollProfile(); }, 450);
   } catch (e) { /* offline */ }
 }
+
+let lastProfState = null;
 
 async function pollProfile() {
   try {
@@ -1117,7 +1180,9 @@ async function pollProfile() {
       $('c-gcmem').className = 'card ' + (vals.gc_debug_emergencyTriggered ? 'bad' : mb > 256 ? 'warn' : 'good');
     }
 
+    let nextProfState = 'off';
     if (p.enabled) {
+      nextProfState = 'recording';
       btn.textContent = 'Stop Profiler (F10)';
       btn.className = 'danger';
       pill.textContent = `● recording · ${(p.elapsed_ms / 1000).toFixed(1)}s · ${fmt(p.frame_count)} frames`;
@@ -1126,15 +1191,29 @@ async function pollProfile() {
       btn.textContent = 'Start Profiler (F10)';
       btn.className = 'primary';
       if (p.frozen && p.scopes && p.scopes.length) {
+        nextProfState = 'frozen';
         pill.textContent = `frozen · ${(p.elapsed_ms / 1000).toFixed(1)}s · ${p.scopes.length} scopes`;
         pill.className = 'pill frozen';
       } else if (lastProfReport && lastProfReport.scopes && lastProfReport.scopes.length) {
+        nextProfState = 'frozen';
         pill.textContent = `frozen · ${lastProfReport.scopes.length} scopes`;
         pill.className = 'pill frozen';
       } else {
+        nextProfState = 'off';
         pill.textContent = 'profiler off';
         pill.className = 'pill';
       }
+    }
+    if (nextProfState !== lastProfState) {
+      if (lastProfState !== null || nextProfState !== 'off') {
+        const msg = nextProfState === 'recording'
+          ? 'Profiler recording started'
+          : nextProfState === 'frozen'
+            ? 'Profiler stopped; snapshot frozen'
+            : 'Profiler off';
+        announce(msg, { key: 'profiler' });
+      }
+      lastProfState = nextProfState;
     }
 
     if (p.scopes && p.scopes.length) {
