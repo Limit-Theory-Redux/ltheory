@@ -104,8 +104,7 @@ local function drawPreview()
         view = view, color = COLORS[preview.color].fn,
         points = "small", yaw = preview.yaw, tilt = preview.tilt,
         tiltFlat = true,
-        -- A view that turns is fitted to the galaxy's bounding sphere, so its size holds as it turns, as
-        -- the loading screen's does; the flat topological layout fits its own bounds.
+        -- The topological layout doesn't turn.
         fixedFit = view ~= "topo",
     })
     Imm.Border(1, x, y, w, h, MenuStyle.color.fieldBorder)
@@ -280,7 +279,6 @@ NewgameGalaxyView:addContent(UIComponent.MenuScreen {
     }
 })
 
--- Shows the preview in the view at `index` of its view list (3D map, side, topological, clusters).
 NewgameGalaxyView.setPreviewView = function(index) preview.view = index end
 
 return NewgameGalaxyView
