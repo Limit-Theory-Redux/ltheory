@@ -40,21 +40,6 @@ fn shader_files(root: &Path) -> Vec<PathBuf> {
         .filter(|l| l.ends_with(".glsl"))
         .map(|l| root.join(l))
         .collect();
-    // Documented dead shaders (referenced by no script; both fail to
-    // compile): `uv_metal` has an unbalanced paren at line 30, and
-    // `ptracer` needs an engine-provided `SCENE_DESC` define.
-    let excluded = [
-        "res/shader/fragment/material/uv_metal.glsl",
-        "res/shader/fragment/ptracer.glsl",
-    ];
-    files.retain(|f| {
-        let rel = f
-            .strip_prefix(root)
-            .unwrap_or(f)
-            .to_string_lossy()
-            .replace('\\', "/");
-        !excluded.contains(&rel.as_str())
-    });
     files.sort();
     files
 }
