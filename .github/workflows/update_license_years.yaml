@@ -10,21 +10,28 @@ on:
         description: "Organization name to use in MIT license files (leave empty to use existing)"
         required: false
         default: ""
-permissions:
-  contents: write
-  pull-requests: write
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+permissions: {}
 
 jobs:
   update-license-years:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Update license years
+        shell: bash
         env:
           INPUT_ORG_NAME: ${{ github.event.inputs.org_name }}
         run: |
+          set -euo pipefail
           # Get current year
           CURRENT_YEAR=$(date +"%Y")
           export CURRENT_YEAR

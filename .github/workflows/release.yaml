@@ -196,6 +196,23 @@ jobs:
             archive="${directory%/}.zip"
             (cd "${directory}" && zip -r "../${archive}" .)
           done
+      - name: Generate SHA256SUMS
+        shell: bash
+        run: |
+          set -euo pipefail
+          LC_ALL=C
+          shopt -s nullglob
+          archives=(*.zip)
+          if [[ ${#archives[@]} -eq 0 ]]; then
+            echo "No release .zip archives found to checksum." >&2
+            exit 1
+          fi
+          sha256sum -- "${archives[@]}" > SHA256SUMS
+          if [[ ! -s SHA256SUMS ]]; then
+            echo "SHA256SUMS is missing or empty." >&2
+            exit 1
+          fi
+          sha256sum -c SHA256SUMS
       # Signing is for tagged releases only. A nightly off main is unsigned,
       # so no key is needed to publish one; for a tag the key is required and
       # its absence fails the run rather than shipping something unsigned
@@ -306,6 +323,7 @@ jobs:
           name: ${{ needs.gen-build-version.outputs.kind == 'tagged' && format('Meridian {0}', needs.gen-build-version.outputs.build) || format('Nightly {0}', needs.gen-build-version.outputs.build) }}
           body: |
             Build log: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
+            SHA-256 checksums for all archives are published in `SHA256SUMS` (verify with `sha256sum -c SHA256SUMS`).
             ${{ needs.gen-build-version.outputs.kind == 'tagged' && 'Each archive has a Minisign signature (.minisig) beside it.' || 'A nightly build off main, unsigned. Signed archives come with tagged releases.' }}
           tag_name: ${{ needs.gen-build-version.outputs.tag }}
           draft: false
@@ -313,4 +331,5 @@ jobs:
           fail_on_unmatched_files: true
           files: |
             ./*.zip
+            ./SHA256SUMS
             ${{ needs.gen-build-version.outputs.kind == 'tagged' && './*.zip.minisig' || '' }}
