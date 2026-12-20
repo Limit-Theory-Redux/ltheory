@@ -867,6 +867,14 @@ Config.game = {
         chance         = 0.75,
         revealRange    = Units.km(120),
         fenceRate      = 0.6,
+        -- Per-hideout merchant part resupply cooldowns (seconds) and plunder-backed
+        -- cargo scaling (bonus budget = min(funds * scale, cap)). Without plunder
+        -- revenue, deliveries wait `merchantCooldown`; fenced plunder unlocks
+        -- earlier runs at `merchantPlunderCooldown` with scaled-up cargo.
+        merchantCooldown        = 5400,
+        merchantPlunderCooldown = 600,
+        merchantPlunderScale    = 8.0,
+        merchantPlunderCap      = 32000,
         contrabandSell = 0.85,
         contrabandBuy  = 1.0,
         -- Smugglers' fittings the fence sells (into the hangar; blackMarket in modules.toml)
@@ -1780,7 +1788,7 @@ Config.game = {
         roles = {
             blockadeRunner = { value = { 9000, 18000 }, kinds = { 2, 3 },
                                groups = { "Module", "Weapon", "Refined Materials", "Consumable" } },
-            pirateMerchant = { value = { 6000, 10000 }, pirateParts = true },
+            pirateMerchant = { value = { 4800, 5600 }, pirateParts = true },
         },
     },
 
