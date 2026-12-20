@@ -11,27 +11,43 @@ local wrap     = Math.Wrap
 -- It is assumed that the validPoly function will ASSERT
 -- so that the devs can debug the offending shape.
 
+---@class GenShapeAABB
+---@field lower Vec3d
+---@field upper Vec3d
+
+---@class GenShapeTopology
+---@field v2v table
+---@field v2f table
+
+---@class GenShape
+---@field verts Vec3d[]
+---@field polys integer[][]
+---@overload fun(): GenShape
 local Shape    = {}
 Shape.__index  = Shape
 
 -- Shape
 -- verts: list of Vec3d
 -- polys: list of int indicies, of variable size
-setmetatable(Shape, {
+setmetatable(Shape --[[@as table]], {
     __call = function(_T)
         return setmetatable({
             verts = {},
             polys = {}
-        }, Shape)
+        }, Shape --[[@as table]])
     end
 })
 
+---@param ... GenShape
+---@return GenShape
 function Shape:add(...)
     local args = { ... }
     return self:addList(args)
 end
 
 -- AddList (Shape[])
+---@param others GenShape[]
+---@return GenShape
 function Shape:addList(others)
     for i = 1, #others do
         local other = others[i]
@@ -56,28 +72,45 @@ function Shape:addList(others)
     return self
 end
 
+---@param i0 integer
+---@param i1 integer
+---@param i2 integer
+---@return GenShape
 function Shape:addTri(i0, i1, i2)
     self.polys[#self.polys + 1] = { i0, i1, i2 }
     return self
 end
 
+---@param i0 integer
+---@param i1 integer
+---@param i2 integer
+---@param i3 integer
+---@return GenShape
 function Shape:addQuad(i0, i1, i2, i3)
     self.polys[#self.polys + 1] = { i0, i1, i2, i3 }
     return self
 end
 
 -- Add a poly of arbitrary degree to the mesh; input is a list of indices
+---@param poly integer[]
+---@return GenShape
 function Shape:addPoly(poly)
     assert(#poly >= 3, 'addPoly requires at least three indices')
     self.polys[#self.polys + 1] = poly
     return self
 end
 
+---@param x number
+---@param y number
+---@param z number
+---@return GenShape
 function Shape:addVertex(x, y, z)
     self.verts[#self.verts + 1] = Vec3d(x, y, z)
     return self
 end
 
+---@param rng RNG
+---@return integer[]
 function Shape:getRandomPoly(rng)
     return self.polys[rng:getInt(1, #self.polys)]
 end
@@ -85,6 +118,10 @@ end
 -- Connect(Shape other, int[] otherPoly, int[] myPoly)
 -- Transforms other.verts so that the vertex defined by otherPoly
 -- is attached to myPoly.
+---@param other GenShape
+---@param otherPoly integer[]
+---@param myPoly integer[]
+---@return GenShape
 function Shape:connect(other, otherPoly, myPoly)
     local myJoint = Joint()
     local valid = myJoint:generateFromPoly(self, myPoly)
@@ -112,6 +149,9 @@ function Shape:connect(other, otherPoly, myPoly)
 end
 
 -- AttachPolyToJoint (int[] poly, Joint joint)
+---@param poly integer[]
+---@param joint Joint
+---@return boolean
 function Shape:attachPolyToJoint(poly, joint)
     local myJoint = Joint()
     myJoint:generateFromPoly(self, poly)
@@ -119,6 +159,9 @@ function Shape:attachPolyToJoint(poly, joint)
 end
 
 -- AttachJointToJoint (Joint myJoint, Joint joint)
+---@param myJoint Joint
+---@param joint Joint
+---@return boolean
 function Shape:attachJointToJoint(myJoint, joint)
     -- protect against bad joints
     local valid = myJoint and joint and joint:valid() and myJoint:valid()
@@ -145,6 +188,7 @@ function Shape:attachJointToJoint(myJoint, joint)
 end
 
 -- Compute center of part as average of vertex positions
+---@return Vec3d
 function Shape:getCenter()
     local c = Vec3d(0, 0, 0)
     for i = 1, #self.verts do c:iadd(self.verts[i]) end
@@ -153,6 +197,7 @@ function Shape:getCenter()
 end
 
 -- Compute the center as the center of the bounding box
+---@return number[]
 function Shape:getCenterBB()
     local aabb = self:getAABB()
     return { (aabb.lower.x + aabb.upper.x) / 2,
@@ -161,6 +206,8 @@ function Shape:getCenterBB()
 end
 
 -- Compute poly face center as average of vertex positions
+---@param poly integer[]
+---@return Vec3d
 function Shape:getFaceCenter(poly)
     local c = Vec3d(0, 0, 0)
     for i = 1, #poly do
@@ -171,6 +218,8 @@ function Shape:getFaceCenter(poly)
 end
 
 -- Compute poly face centroid as area-weighted average of face centers
+---@param poly integer[]
+---@return Vec3d
 function Shape:getFaceCentroid(poly)
     local c = Vec3d(0, 0, 0)
     local n = Vec3d(0, 0, 0)
@@ -187,6 +236,8 @@ function Shape:getFaceCentroid(poly)
 end
 
 -- Compute poly face normal as area-weighted average of edge cross-products
+---@param poly integer[]
+---@return Vec3d|nil
 function Shape:getFaceNormal(poly)
     if #poly < 3 then
         assert(#poly >= 3)
@@ -220,6 +271,8 @@ end
 -- returns the first poly found
 -- with a normal = n
 -- or the face with a normal closest to n
+---@param n Vec3d
+---@return integer
 function Shape:getPolyWithNormal(n)
     local polyi
     local closestDiff = 1e10
@@ -236,11 +289,15 @@ function Shape:getPolyWithNormal(n)
             end
         end
     end
+    ---@cast polyi integer
     return polyi
 end
 
 -- Returns a list of all polys (by index)
 -- with the normal n (within the margin of error 'margin')
+---@param n Vec3d
+---@param margin number
+---@return integer[]
 function Shape:getPolysWithNormal(n, margin)
     local polys = {}
     for i = 1, #self.polys do
@@ -255,6 +312,10 @@ function Shape:getPolysWithNormal(n, margin)
     return polys
 end
 
+---@param n Vec3d
+---@param rng RNG
+---@param margin number|nil
+---@return integer
 function Shape:getRandomPolyWithNormal(n, rng, margin)
     margin = margin or 0.001
     local polys = self:getPolysWithNormal(n, margin)
@@ -263,6 +324,10 @@ function Shape:getRandomPolyWithNormal(n, rng, margin)
     return poly
 end
 
+---@param nl Vec3d[]
+---@param rng RNG
+---@param margin number|nil
+---@return integer
 function Shape:getRandomPolyWithNormalList(nl, rng, margin)
     margin = margin or 0.001
 
@@ -280,16 +345,20 @@ function Shape:getRandomPolyWithNormalList(nl, rng, margin)
     return poly
 end
 
+---@param index integer
+---@return Vec3d
 function Shape:getVertex(index)
     return self.verts[index + 1]
 end
 
+---@return integer
 function Shape:getVertexCount()
     return #self.verts
 end
 
 -- Clone ()
 -- Returns new shape with values copied
+---@return GenShape
 function Shape:clone()
     local clone = Shape()
 
@@ -313,6 +382,7 @@ end
 -- operation as the engine's Mesh_GetBound function)
 -- GetAABB ()
 -- Returns {Vec3d min, Vec3d max}
+---@return GenShapeAABB
 function Shape:getAABB()
     local p = self.verts[1]
     local lower = Vec3d(p.x, p.y, p.z)
@@ -330,12 +400,14 @@ function Shape:getAABB()
 end
 
 -- Return the radius of the bounding box
+---@return number
 function Shape:getRadius()
     local bound = self:getAABB()
     return 0.5 * (bound.upper - bound.lower):length()
 end
 
 -- GetTopology ()
+---@return GenShapeTopology|nil
 function Shape:getTopology()
     local v2f = Map(List) -- Vertex -> Connected faces
     local v2v = Map(List) -- Vertex -> Connected vertices
@@ -403,6 +475,7 @@ end
 
 -- InvertPoly (int pi)
 -- Inverts winding order of one poly
+---@param pi integer
 function Shape:invertPoly(pi)
     local poly = self.polys[pi]
     local first = poly[1]
@@ -422,6 +495,12 @@ end
 -- toward centroid (no contraction/expansion if omitted)
 -- Direction defaults to surface normal
 -- Deletes original poly unless specified otherwise in preserveOriginal
+---@param pi integer
+---@param length number|nil
+---@param scale Vec3d|nil
+---@param dir Vec3d|nil
+---@param preserveOriginal boolean|nil
+---@return GenShape|nil
 function Shape:extrudePoly(pi, length, scale, dir, preserveOriginal)
     -- default vals
     length = length or 0.5
@@ -438,6 +517,7 @@ function Shape:extrudePoly(pi, length, scale, dir, preserveOriginal)
     end
 
     dir = dir or self:getFaceNormal(poly)
+    ---@cast dir Vec3d
     if dir:length() < 1e-6 then
         assert(dir:length() > 1e-6)
         return self
@@ -484,6 +564,9 @@ end
 -- Adds a new vertex in the center of poly & creates tris connecting
 -- that center to the existing verticies of the poly
 -- Extrudes the new vertex by length
+---@param pi integer
+---@param length number|nil
+---@param dir Vec3d|nil
 function Shape:triangulatePolyCentroid(pi, length, dir)
     local poly = self.polys[pi]
     if not self:polyValid(poly) then
@@ -494,6 +577,7 @@ function Shape:triangulatePolyCentroid(pi, length, dir)
     local ci = self:getVertexCount()
     local c = self:getFaceCentroid(poly)
     dir = dir or self:getFaceNormal(poly)
+    ---@cast dir Vec3d
     self:addVertex(c.x + length * dir.x,
         c.y + length * dir.y,
         c.z + length * dir.z)
@@ -508,6 +592,9 @@ end
 -- Is useful for applying warps after using,
 -- because preserves tri angles
 -- Adds new verts; uses edgeMap to avoid creating duplicate verts
+---@param pi integer
+---@param edgeMap table<integer, integer>
+---@param vc integer
 function Shape:triangulateTriEven(pi, edgeMap, vc)
     local poly = self.polys[pi]
     if not self:polyValid(poly) then
@@ -537,6 +624,10 @@ function Shape:triangulateTriEven(pi, edgeMap, vc)
 end
 
 -- makes roof shape from quad
+---@param pi integer
+---@param h number
+---@param preserveOriginal boolean|nil
+---@return GenShape|nil
 function Shape:roofQuad(pi, h, preserveOriginal)
     local quad = self.polys[pi]
     if #quad ~= 4 or not self:polyValid(quad) then
@@ -575,6 +666,9 @@ end
 -- TessellateQuad (int pi, int[] edgeMap)
 -- Splits a single quad into 4 quads
 -- Adds new verts; uses edgeMap to avoid creating duplicate verts
+---@param pi integer
+---@param edgeMap table<integer, integer>
+---@param vc integer
 function Shape:tessellateQuad(pi, edgeMap, vc)
     local quad = self.polys[pi]
     if #quad ~= 4 or not self:polyValid(quad) then
@@ -613,6 +707,9 @@ function Shape:tessellateQuad(pi, edgeMap, vc)
     quad[4] = verts[5]
 end
 
+---@param rayOrigin Vec3d
+---@param rayDir Vec3d
+---@param shape GenShape
 function Shape:addAtIntersection(rayOrigin, rayDir, shape)
     local intersection = self:intersectRay(rayOrigin, rayDir)
     if intersection then
@@ -625,6 +722,9 @@ end
 -- returns intersection point, if found; null otherwise
 -- WARNING: fan triangulates the mesh
 -- TODO : Don't triangulate
+---@param rayOrigin Vec3d
+---@param rayDir Vec3d
+---@return Vec3d|nil
 function Shape:intersectRay(rayOrigin, rayDir)
     -- local tBegin = TimeStamp.Now()
     -- triangulate
@@ -648,6 +748,11 @@ function Shape:intersectRay(rayOrigin, rayDir)
     return intersection
 end
 
+---@param rayOrigin Vec3d
+---@param rayDir Vec3d
+---@param tri integer[]
+---@param _oldT number|nil
+---@return number|nil
 function Shape:checkRayIntersectTri(rayOrigin, rayDir, tri, _oldT)
     local p0 = self.verts[tri[1] + 1]
     local p1 = self.verts[tri[2] + 1]
@@ -735,6 +840,7 @@ end
 
 -- Valid ()
 -- Checks that all polys can be operated on.
+---@return boolean
 function Shape:checkValid()
     for i = 1, #self.polys do
         if not self:polyValid(self.polys[i]) then
@@ -748,6 +854,8 @@ end
 -- A poly is invalid if it has:
 -- < 3 indicies
 -- OR normal length < 1e-6
+---@param poly integer[]|nil
+---@return boolean
 function Shape:polyValid(poly)
     if poly == nil then
         assert(poly ~= nil)
@@ -764,6 +872,7 @@ function Shape:polyValid(poly)
 end
 
 -- Convert shape into native triangle mesh for external use
+---@return Mesh
 function Shape:finalize()
     local mesh = Mesh.Create()
     self:triangulateFan()
@@ -794,6 +903,7 @@ function Shape:finalize()
 end
 
 -- PrintPoly ()
+---@param poly integer[]
 function Shape:printPoly(poly)
     for i = 1, #poly do
         Log.Info(i, " = ", poly[i], " = ", self.verts[poly[i]])

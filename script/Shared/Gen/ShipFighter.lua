@@ -81,6 +81,9 @@ Settings.addEnum('genship.standard.tieWingShape', 'Tie Wing Shape', 1, {
 
 -- WARPS [
 
+---@param rng RNG
+---@param shape GenShape
+---@return GenShape
 function ShipFighter.SurfaceDetail(rng, shape)
     local type = Settings.get('genship.global.surface')
     if type == 1 or Settings.get('genship.override') == false then
@@ -128,6 +131,8 @@ end
 
 -- PARTS [
 
+---@param rng RNG
+---@return Mesh
 function ShipFighter.EngineSingle(rng)
     local res = rng:choose({ 3, 4, 6, 8, 10, 20 })
     local engine = BasicShapes.Prism(2, res)
@@ -153,6 +158,8 @@ function ShipFighter.EngineSingle(rng)
     return engine:finalize()
 end
 
+---@param rng RNG
+---@return Mesh
 function ShipFighter.TurretSingle(rng)
     local res = rng:choose({ 3, 4, 6, 8, 10, 20 })
     local r = rng:getUniformRange(0.1, 0.3)
@@ -186,6 +193,8 @@ function ShipFighter.TurretSingle(rng)
     return turret:finalize()
 end
 
+---@param rng RNG
+---@return Mesh
 function ShipFighter.BaySingle(rng)
     local res = rng:choose({ 3, 4, 6, 8, 10, 20 })
     local r = rng:getUniformRange(0.1, 0.3)
@@ -219,6 +228,8 @@ function ShipFighter.BaySingle(rng)
     return bay:finalize()
 end
 
+---@param rng RNG
+---@return Mesh
 function ShipFighter.DroneSingle(rng)
     local res = rng:choose({ 3, 4, 6, 8, 10, 20 })
     local r = rng:getUniformRange(0.4, 0.6)
@@ -252,6 +263,10 @@ function ShipFighter.DroneSingle(rng)
     return drone:finalize()
 end
 
+---@param rng RNG
+---@param bodyAABB GenShapeAABB
+---@param res integer
+---@return GenShape
 function ShipFighter.WingMounts(rng, bodyAABB, res)
     local mount = BasicShapes.Prism(2, res)
     mount:rotate(0, math.pi / 2, 0)
@@ -277,6 +292,9 @@ function ShipFighter.WingMounts(rng, bodyAABB, res)
     return mount
 end
 
+---@param rng RNG
+---@param _hull integer|nil
+---@return GenShape
 function ShipFighter.HullStandard(rng, _hull)
     -- settings
     local length, cxy, r, res
@@ -326,6 +344,7 @@ function ShipFighter.HullStandard(rng, _hull)
         end
         shape:scale(1, 1, length)
     end
+    ---@cast shape GenShape
 
     -- scaling & detail
     shape:scale(r, r, 1)
@@ -337,6 +356,10 @@ function ShipFighter.HullStandard(rng, _hull)
     return shape
 end
 
+---@param rng RNG
+---@param _hull integer|nil
+---@param res integer
+---@return GenShape
 function ShipFighter.HullSurreal(rng, _hull, res)
     local shape
 
@@ -412,6 +435,10 @@ function ShipFighter.HullSurreal(rng, _hull, res)
     return shape
 end
 
+---@param rng RNG
+---@param bodyAABB GenShapeAABB
+---@param ship GenShape
+---@return GenShape
 function ShipFighter.WingsSurreal(rng, bodyAABB, ship)
     local wings = Shape()
 
@@ -462,6 +489,7 @@ function ShipFighter.WingsSurreal(rng, bodyAABB, ship)
             wings:add(baseWing)
             break
         end
+        ---@cast baseWing GenShape
 
         local l, w, h
         if Settings.get('genship.override') then
@@ -560,6 +588,9 @@ function ShipFighter.WingsSurreal(rng, bodyAABB, ship)
     return wings
 end
 
+---@param rng RNG
+---@param bodyAABB GenShapeAABB
+---@return GenShape
 function ShipFighter.WingsStandard(rng, bodyAABB)
     local shape = Shape()
 
@@ -639,6 +670,8 @@ function ShipFighter.WingsStandard(rng, bodyAABB)
     return shape
 end
 
+---@param rng RNG
+---@return GenShape
 function ShipFighter.WingsTie(rng)
     local shape = Shape()
 
@@ -659,6 +692,7 @@ function ShipFighter.WingsTie(rng)
     elseif type == 5 then
         wing = BasicShapes.IrregularPrism(rng, 2, 3)
     end
+    ---@cast wing GenShape
 
     -- make wide, flat shape
     local r, dist, split
@@ -687,6 +721,7 @@ function ShipFighter.WingsTie(rng)
             local ind = rng:getInt(1, #wing.polys)
             local length = 0.5
             local norm = wing:getFaceNormal(wing.polys[ind])
+            ---@cast norm Vec3d
             if norm.y ~= 1 and norm.y ~= -1 then
                 -- don't increase width of wing
                 length = rng:getUniformRange(0.1, 1.0)
@@ -755,6 +790,9 @@ end
 
 -- SHIPS [
 
+---@param rng RNG
+---@param hull integer|nil
+---@return Mesh
 function ShipFighter.Surreal(rng, hull)
     local res = rng:choose({ 3, 4, 6, 8, 10, 20 })
     local shape = ShipFighter.HullSurreal(rng, hull, res)
@@ -770,6 +808,9 @@ function ShipFighter.Surreal(rng, hull)
     return shape:finalize()
 end
 
+---@param rng RNG
+---@param hull integer|nil
+---@return Mesh
 function ShipFighter.Standard(rng, hull)
     -- hull
     local res = rng:choose({ 3, 4, 6, 8, 10, 20 })

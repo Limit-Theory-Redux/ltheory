@@ -16,6 +16,8 @@ local BasicShapes = {}
 -- so that we prevent junk shapes & crashes in release.
 
 -- Box(float resolution)
+---@param res integer|nil
+---@return GenShape
 function BasicShapes.Box(res)
     -- default values
     res = res or 1
@@ -47,6 +49,9 @@ function BasicShapes.Box(res)
 end
 
 -- Prism(int stacks, int slices)
+---@param stacks integer|nil
+---@param slices integer|nil
+---@return GenShape
 function BasicShapes.Prism(stacks, slices)
     -- default values
     stacks = stacks or 2
@@ -106,6 +111,7 @@ function BasicShapes.Prism(stacks, slices)
 end
 
 -- Pyramid (5 faced, rectangle bottom)
+---@return GenShape
 function BasicShapes.Pyramid()
     local self = Shape()
 
@@ -128,6 +134,7 @@ function BasicShapes.Pyramid()
 end
 
 -- Icosahedron (20 sides)
+---@return GenShape
 function BasicShapes.Icosahedron()
     local phi = (1.0 + math.sqrt(5)) / 2.0
     local self = Shape()
@@ -187,6 +194,8 @@ function BasicShapes.Icosahedron()
 end
 
 -- Ellipsoid (int res)
+---@param res integer|nil
+---@return GenShape
 function BasicShapes.Ellipsoid(res)
     -- default values
     res = res or 20
@@ -259,6 +268,13 @@ end
 -- Unliked the rest of the shape fns, the Torus actually takes
 -- size input because warps won't change the ratio
 -- of the size of the segments to the whole torus radius
+---@param outerFn GenParametricFn|nil
+---@param innerFn GenParametricFn|nil
+---@param rOuter number|nil
+---@param rInner number|nil
+---@param stacks integer|nil
+---@param slices integer|nil
+---@return GenShape
 function BasicShapes.Torus(outerFn, innerFn, rOuter, rInner, stacks, slices)
     -- default values
     outerFn = outerFn or Parametric.Circle()
@@ -312,6 +328,10 @@ function BasicShapes.Torus(outerFn, innerFn, rOuter, rInner, stacks, slices)
 end
 
 -- IrregularPrism (RNG rng, int res, int verts [optional])
+---@param rng RNG
+---@param res integer|nil
+---@param numV integer|nil
+---@return GenShape
 function BasicShapes.IrregularPrism(rng, res, numV)
     -- default values
     res = res or 2
@@ -373,6 +393,7 @@ function BasicShapes.IrregularPrism(rng, res, numV)
     local heightPerStack = 1.0 / res
     for _ = 1, res do
         local pi = self:getPolyWithNormal(Vec3d(0, -1, 0))
+        ---@cast pi integer
         self:extrudePoly(pi, heightPerStack, Vec3d(1, 1, 1), Vec3d(0, -1, 0), true)
     end
 

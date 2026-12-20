@@ -13,6 +13,12 @@ local Cluster = {}
 -- Joint joint [optional]
 -- )
 -- Generates on z axis
+---@param style GenStyle
+---@param numShapes number|nil
+---@param spacing number|nil
+---@param shape GenShape|nil
+---@param joint Joint|nil
+---@return GenShape|nil
 function Cluster.GenerateLinear(style, numShapes, spacing, shape, joint)
     numShapes = numShapes or style.rng:getInt(10, 30)
     spacing = spacing or style.rng:getUniformRange(0.0, 3.0)
@@ -35,6 +41,9 @@ function Cluster.GenerateLinear(style, numShapes, spacing, shape, joint)
     return field:createShape(shape, joint)
 end
 
+---@param style GenStyle
+---@param r number
+---@return GenShape|nil
 function Cluster.GenerateParametricSafe(style, r)
     return Cluster.GenerateParametric(style, r, style:getParametricSafe())
 end
@@ -46,6 +55,12 @@ end
 -- Joint joint [optional]
 --)
 -- Generates on x,y plane
+---@param style GenStyle
+---@param r number
+---@param fn GenParametricFn|nil
+---@param shape GenShape|nil
+---@param joint Joint|nil
+---@return GenShape|nil
 function Cluster.GenerateParametric(style, r, fn, shape, joint)
     fn = fn or style:getParametric()
     local numShapes = style.rng:getExp() * 150 + 10
@@ -76,6 +91,11 @@ end
 -- Shape shape [optional]
 -- )
 -- Generates on x,z plane
+---@param style GenStyle
+---@param length number
+---@param shape GenShape|nil
+---@param joint Joint|nil
+---@return GenShape|nil
 function Cluster.GenerateCurve(style, length, shape, joint)
     -- p0, p3 = endpoints
     local p0 = Vec2d(0, 0)
@@ -125,6 +145,14 @@ end
 -- Shape shape, Joint joint
 -- )
 -- Generates on the x,y plane
+---@param style GenStyle
+---@param nX number
+---@param sX number
+---@param nY number
+---@param sY number
+---@param shape GenShape|nil
+---@param joint Joint|nil
+---@return GenShape
 function Cluster.GeneratePlane(style, nX, sX, nY, sY, shape, joint)
     local linearX = assert(Cluster.GenerateLinear(style, nX, sX, shape, joint))
     linearX:rotate(math.pi / 2.0, 0, 0)
@@ -144,6 +172,9 @@ end
 -- RandomRing (Style style, float r [optional])
 -- Generates on x,y plane
 -- Guaruntees safe parametric fn
+---@param style GenStyle
+---@param r number|nil
+---@return GenShape|nil
 function Cluster.GenerateRingSafe(style, r)
     r = r or 1
     local ring
@@ -156,6 +187,10 @@ function Cluster.GenerateRingSafe(style, r)
     return ring
 end
 
+---@param style GenStyle
+---@param r number|nil
+---@param addConnector boolean|nil
+---@return GenShape|nil
 function Cluster.GenerateRing(style, r, addConnector)
     r = r or 1
     local ring
@@ -176,6 +211,9 @@ end
 
 -- RandomColumn (Style style, float l)
 -- Generates on z axis
+---@param style GenStyle
+---@param l number|nil
+---@return GenShape|nil
 function Cluster.GenerateColumn(style, l)
     l = l or 1
     local col
@@ -200,6 +238,11 @@ function Cluster.GenerateColumn(style, l)
 end
 
 -- GenerateSpherical
+---@param style GenStyle
+---@param r number|nil
+---@param shape GenShape|nil
+---@param joint Joint|nil
+---@return GenShape|nil
 function Cluster.GenerateSpherical(style, r, shape, joint)
     r = r or 0.5
 

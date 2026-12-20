@@ -8,6 +8,7 @@ local Joint = {}
 Joint.__index = Joint
 
 -- Joint (Vec3d pos, Vec3d dir, Vec3d scale)
+---@return Joint
 function Joint.Create()
     return setmetatable({
         pos   = nil,
@@ -22,8 +23,12 @@ end
 -- pos = center of tri
 -- dir = surface normal
 -- scale = (1,1,1); intended to be creatively used by caller
+---@param shape GenShape
+---@param poly integer[]
+---@return boolean
 function Joint:generateFromPoly(shape, poly)
     local normal = shape:getFaceNormal(poly)
+    ---@cast normal Vec3d
     -- protect against bad tris
     if normal:length() > 1e-6 then
         self.pos = shape:getFaceCenter(poly)
@@ -36,6 +41,7 @@ function Joint:generateFromPoly(shape, poly)
     return false
 end
 
+---@return boolean
 function Joint:valid()
     return self.dir:length() > 1e-6 and self.up:length() > 1e-6
 end

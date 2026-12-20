@@ -48,6 +48,16 @@ end
 
 --- Add one module pod's geometry into `hull`, `glow`, and `trim` builders at
 --- `(px, py, pz)` scaled by `s` (hull-relative scale) and mirrored if `mirror`.
+---@param hull MeshBuilder
+---@param glow MeshBuilder
+---@param trim MeshBuilder
+---@param kind string
+---@param px number
+---@param py number
+---@param pz number
+---@param s number
+---@param mirror boolean
+---@param isMk2 boolean
 local function emitModule(hull, glow, trim, kind, px, py, pz, s, mirror, isMk2)
     if kind == "cargoPod" then
         -- External strapped octagonal cargo container rack

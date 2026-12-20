@@ -7,6 +7,9 @@ require('Shared.Gen.ShapeLib.Warp')
 
 local ShipBasicHull = {}
 
+---@param rng RNG
+---@param _hull integer|nil
+---@return GenShape
 function ShipBasicHull.Hull(rng, _hull)
     local shape
 

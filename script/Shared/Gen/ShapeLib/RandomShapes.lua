@@ -5,6 +5,9 @@ require('Shared.Gen.ShapeLib.Warp')
 local RandomShapes = {}
 
 -- RandomTorus (RNG rng, float r [optional])
+---@param rng RNG
+---@param r number|nil
+---@return GenShape
 function RandomShapes.RandomTorus(rng, r)
     r = r or 1
     local st = rng:choose({ 3, 4, 5, 6, 7, 8, 20, 30, 40 })
@@ -18,6 +21,9 @@ end
 
 -- RandomTorusRadial (RNG rng, float r [optional])
 -- only returns a torus with raidal symmetry
+---@param rng RNG
+---@param r number|nil
+---@return GenShape
 function RandomShapes.RandomTorusRadial(rng, r)
     r = r or 1
     local st = rng:choose({ 3, 4, 5, 6, 7, 8, 20, 30, 40 })
@@ -30,6 +36,8 @@ function RandomShapes.RandomTorusRadial(rng, r)
 end
 
 -- Random (RNG rng)
+---@param rng RNG
+---@return GenShape|nil
 function RandomShapes.Random(rng)
     local type = rng:getInt(1, 7)
 

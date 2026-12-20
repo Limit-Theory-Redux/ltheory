@@ -6,6 +6,17 @@ local Scaffolding  = require('Shared.Gen.ShapeLib.Scaffolding')
 -- warps
 require('Shared.Gen.ShapeLib.Warp')
 
+---@alias GenWarpFn fun(shape: GenShape): GenShape
+---@alias GenParametricFn fun(t: number): Vec2d
+
+---@class GenStyle
+---@field favoredShapes GenShape[]
+---@field favoredWarps GenWarpFn[]
+---@field favoredParametric GenParametricFn[]
+---@field favoredParametricSafe GenParametricFn[]
+---@field favoredScaffolding GenShape[]
+---@field rng RNG
+---@overload fun(): GenStyle
 local Style = {}
 Style.__index = Style
 
@@ -13,7 +24,7 @@ Style.__index = Style
 -- favoredShapes: list of Shapes
 -- favoredWarps: list of Shape member function*s for warps
 -- rng: cached RNG
-setmetatable(Style, {
+setmetatable(Style --[[@as table]], {
     __call = function(_T)
         return setmetatable({
             favoredShapes         = {},
@@ -22,13 +33,15 @@ setmetatable(Style, {
             favoredParametricSafe = {},
             favoredScaffolding    = {},
             rng                   = nil
-        }, Style)
+        }, Style --[[@as table]])
     end
 })
 
 -- Mostly for testing purposes,
 -- since there are currently no factions personalities
 -- being passed to the generators yet
+---@param rng RNG
+---@return GenStyle
 function Style:generateRandom(rng)
     assert(rng)
     self.rng = rng
@@ -51,44 +64,49 @@ end
 -- & a small chance of returning a completely random function
 
 -- GetShape ()
+---@return GenShape
 function Style:getShape()
     local c = self.rng:getUniform()
     if c < 0.9 then
         return self.rng:choose(self.favoredShapes)
     end
-    return self:randomShape()
+    return self:randomShape() --[[@as GenShape]]
 end
 
 -- GetWarp ()
 -- Call with warpFunction(shape, rng)
+---@return GenWarpFn
 function Style:getWarp()
     local c = self.rng:getUniform()
     if c < 0.9 then
         return self.rng:choose(self.favoredWarps)
     end
-    return self:randomWarp()
+    return self:randomWarp() --[[@as GenWarpFn]]
 end
 
 -- GetParametric ()
+---@return GenParametricFn
 function Style:getParametric()
     local c = self.rng:getUniform()
     if c < 0.9 then
         return self.rng:choose(self.favoredParametric)
     end
-    return Parametric.Random(self.rng)
+    return Parametric.Random(self.rng) --[[@as GenParametricFn]]
 end
 
 -- GetSafeParametric ()
+---@return GenParametricFn
 function Style:getParametricSafe()
     local c = self.rng:getUniform()
     if c < 0.9 then
         return self.rng:choose(self.favoredParametricSafe)
     end
-    return self:randomParametricSafe()
+    return self:randomParametricSafe() --[[@as GenParametricFn]]
 end
 
 -- GetTorus ()
 -- @LINDSEY TODO informed by res!!!
+---@return GenShape
 function Style:getTorus()
     local st = self.rng:choose({ 3, 4, 5, 6, 7, 8, 20, 30, 40 })
     local sl = self.rng:choose({ 3, 4, 5, 6, 7, 8, 20, 30, 40 })
@@ -101,6 +119,7 @@ function Style:getTorus()
 end
 
 -- GetTorusSafe ()
+---@return GenShape
 function Style:getTorusSafe()
     local st = self.rng:choose({ 4, 5, 6, 7, 8, 20, 30, 40 })
     local sl = self.rng:choose({ 4, 5, 6, 7, 8, 20, 30, 40 })
@@ -113,6 +132,7 @@ function Style:getTorusSafe()
 end
 
 -- GetScaffolding ()
+---@return GenShape
 function Style:getScaffolding()
     local c = self.rng:getUniform()
     if c < 0.9 then
@@ -129,6 +149,7 @@ end
 -- @LINDSEY TODO: make this smarter to take style into consideration
 -- for ex, Bevel more useful for smooth, round styles
 -- & Stellate more useful for aggressive styles
+---@return GenWarpFn|nil
 function Style:randomWarp()
     local warpType = self.rng:getInt(1, 2)
 
@@ -144,6 +165,7 @@ function Style:randomWarp()
 end
 
 -- @LINDESY TODO: make this more intelligenty informed by more properties
+---@return GenShape|nil
 function Style:randomShape()
     local type = self.rng:getInt(1, 6)
 
@@ -177,6 +199,7 @@ function Style:randomShape()
 end
 
 -- @LINDESY TODO: make this more intelligenty informed by more properties
+---@return GenParametricFn|nil
 function Style:randomParametricSafe()
     local type = self.rng:getInt(1, 3)
 
@@ -194,6 +217,7 @@ function Style:randomParametricSafe()
 end
 
 -- will have more scaffolding clusters in the future!
+---@return GenShape
 function Style:randomScaffolding()
     return Scaffolding.BasicScaffoldingBlock()
 end

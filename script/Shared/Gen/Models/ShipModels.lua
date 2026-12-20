@@ -96,11 +96,39 @@ end
 -- Distance to the extraction beam's origin, in half-lengths from the centre.
 ShipModels.BOW_MUZZLE = { bakunawa = 1.09, jormungandr = 1.11 }
 
+---@class ShipDims
+---@field length number
+---@field beam number
+---@field height number
+
+---@class ShipEngineSpec
+---@field x number
+---@field y number
+---@field z number
+---@field radius number
+---@field plume? string
+---@field jetLength? number
+---@field skirt? number
+
 -- All profiles are in fractions of the hull's half-extents. Only armor and
 -- load-bearing members go in hull (the collision and weapon seating mesh).
+---@class ShipModelFrame
+---@field driveStyle string
+---@field hull MeshBuilder
+---@field glow MeshBuilder
+---@field trim MeshBuilder
+---@field engines ShipEngineSpec[]
+---@field b number
+---@field h number
+---@field l number
+---@field variant number
 local Frame = {}
 Frame.__index = Frame
 
+---@param x number
+---@param y number
+---@param z number
+---@return number[]
 function Frame:point(x, y, z)
     return { self.b * x, self.h * y, self.l * z }
 end
@@ -108,6 +136,10 @@ end
 -- Stations: distance along the keel, half-width, half-height, elevation,
 -- lateral offset. For wings the station runs outboard, width becomes half
 -- chord and the final offset is the sweep (+ aft).
+---@param mesh MeshBuilder
+---@param rows number[][]
+---@param paired boolean|nil
+---@param wing boolean|nil
 function Frame:profile(mesh, rows, paired, wing)
     local stations = {}
     for i, row in ipairs(rows) do
@@ -126,22 +158,41 @@ function Frame:profile(mesh, rows, paired, wing)
     })
 end
 
+---@param mesh MeshBuilder
+---@param rows number[][]
 function Frame:wing(mesh, rows)
     self:profile(mesh, rows, true, true)
 end
 
+---@param mesh MeshBuilder
+---@param x number
+---@param y number
+---@param z number
+---@param w number
+---@param h number
+---@param l number
+---@param paired boolean|nil
 function Frame:box(mesh, x, y, z, w, h, l, paired)
     mesh:addBox(self:point(x, y, z), self:point(w, h, l), {
         mirror = paired, ao = mesh == self.trim and 0.60 or 0.90,
     })
 end
 
+---@param a number[]
+---@param b number[]
+---@param radius number
 function Frame:brace(a, b, radius)
     self.trim:addStrut(self:point(unpack(a)), self:point(unpack(b)), radius * self.h,
         { mirror = true, sides = 6, ao = 0.73 })
 end
 
 -- Heat exchangers set into a dark bed with crosswise vanes.
+---@param x number
+---@param y number
+---@param z number
+---@param width number
+---@param length number
+---@param count integer
 function Frame:vent(x, y, z, width, length, count)
     self:box(self.trim, x, y, z, width, 0.035, length, x > 0)
     for i = 1, count do
@@ -191,6 +242,16 @@ local drives = {
 
 -- Moving leaves overlap the fixed rim. Encode an outward direction and
 -- hinge distance per vertex for wvp_drive; no per-frame mesh rebuilds.
+---@param mesh MeshBuilder
+---@param cx number
+---@param cy number
+---@param cz number
+---@param rx number
+---@param ry number
+---@param r number
+---@param outer number
+---@param count integer
+---@param reach number
 local function nozzlePetals(mesh, cx, cy, cz, rx, ry, r, outer, count, reach)
     local step = 2 * math.pi / count
     local arm = math.min(0.95, reach * r)
@@ -222,6 +283,11 @@ local function nozzlePetals(mesh, cx, cy, cz, rx, ry, r, outer, count, reach)
     end
 end
 
+---@param x number
+---@param y number
+---@param lip number
+---@param radius number
+---@param style string|nil
 function Frame:drive(x, y, lip, radius, style)
     local cx, cy, cz = unpack(self:point(x, y, lip))
     local r = radius * self.h
@@ -230,6 +296,10 @@ function Frame:drive(x, y, lip, radius, style)
     local design = drives[style]
     local rx, ry = (design.width or 1) * r, (design.height or 1) * r
     local sides = 24
+    ---@param i number
+    ---@param z number
+    ---@param size number
+    ---@return number[]
     local function point(i, z, size)
         local angle = i * math.pi * 2 / sides
         return { cx + math.cos(angle) * rx * size, cy + math.sin(angle) * ry * size, cz + z * r }
@@ -237,6 +307,15 @@ function Frame:drive(x, y, lip, radius, style)
 
     -- The second texture coordinate carries the metal finish on these
     -- surfaces (metal.glsl). Keep the assembly in the existing trim batch.
+    ---@param mesh MeshBuilder
+    ---@param z1 number
+    ---@param a number
+    ---@param z2 number
+    ---@param b number
+    ---@param ao number
+    ---@param startFinish number
+    ---@param endFinish number
+    ---@param segments integer|nil
     local function strip(mesh, z1, a, z2, b, ao, startFinish, endFinish, segments)
         local first, second = point(0, z1, a), point(0, z2, b)
         local finish = { startFinish, startFinish, endFinish, endFinish }
@@ -362,6 +441,10 @@ end
 
 -- Aft pump housing and return lines between paired thrusters. Each pipe
 -- terminates inside a feed duct, well ahead of the converging section.
+---@param z number
+---@param x number
+---@param y number
+---@param ductZ number
 function Frame:manifold(z, x, y, ductZ)
     self.hull:addBeveledBox(self:point(0, 0, z), self:point(0.175, 0.29, 0.052),
         self.h * 0.061, { aftScale = 0.86 })
@@ -385,6 +468,10 @@ end
 
 
 -- Stepped bridge with a narrow ribbon of windows under the brow.
+---@param y number
+---@param z number
+---@param width number
+---@param offset number|nil
 function Frame:bridge(y, z, width, offset)
     local x = offset or 0
     self:profile(self.hull, {
@@ -410,6 +497,8 @@ function Frame:bridge(y, z, width, offset)
 end
 
 -- A framed, low-slung canopy. Only the wraparound sight line is luminous.
+---@param y number
+---@param z number
 function Frame:canopy(y, z)
     self:profile(self.trim, {
         { z - 0.29, 0.063, 0.04, y - 0.10 }, { z - 0.09, 0.165, 0.14, y + 0.07 },
@@ -427,6 +516,8 @@ end
 
 -- Imp, Wraith and raiders. A narrow keel between two intake trunks.
 -- The raised scythes of the raiders reverse the interceptor's sweep.
+---@param f ShipModelFrame
+---@param kind string
 local function interceptor(f, kind)
     local raider = kind == "pirate" or kind == "pirateScout"
     local stealth = kind == "wraith"
@@ -487,6 +578,8 @@ end
 
 -- Harpy and patrol craft. A deep ventral gun carriage below widely
 -- separated outrigger drives, with a second blade above each drive.
+---@param f ShipModelFrame
+---@param kind string
 local function escort(f, kind)
     local patrol = kind == "security"
     local span = patrol and 0.82 or 1.02 + 0.12 * f.variant
@@ -535,6 +628,8 @@ end
 -- Capital ships: a continuous dark waist between a keel and a broken
 -- weather deck. The shoulders widen and move aft with displacement.
 local tiers = { compact = 1, medium = 2, large = 3, capital = 4 }
+---@param f ShipModelFrame
+---@param kind string
 local function naval(f, kind)
     local tier = tiers[kind]
     local bow = 0.09 + 0.055 * tier
@@ -626,6 +721,8 @@ local function naval(f, kind)
 end
 
 -- Freight train with armored saddle tanks and exposed locking bands.
+---@param f ShipModelFrame
+---@param kind string
 local function freighter(f, kind)
     local bulk = kind == "behemoth"
     local fast = kind == "pirateMerchant" or kind == "blockadeRunner"
@@ -660,6 +757,8 @@ local function freighter(f, kind)
 end
 
 -- Salvage tugs and ore cutters have an open maw between hydraulic arms.
+---@param f ShipModelFrame
+---@param kind string
 local function industrial(f, kind)
     local barge = kind == "scarab"
     local tug = kind == "worker" or kind == "hiredWorker"
@@ -708,6 +807,7 @@ local function industrial(f, kind)
 end
 
 -- Phoenix: forward scoops flare into two staggered, ribbed collector sails.
+---@param f ShipModelFrame
 local function harvester(f)
     f:profile(f.hull, {
         { -0.87, 0.12, 0.19, -0.18 }, { -0.32, 0.36, 0.40 },
@@ -732,6 +832,10 @@ end
 
 -- Segmented field coils. Dark continuous conduit behind spaced ceramic
 -- shoes, with a thin luminous inner winding.
+---@param f ShipModelFrame
+---@param z number
+---@param radius number
+---@param count integer
 local function coil(f, z, radius, count)
     local r = radius * f.b
     local c = f:point(0, 0, z)
@@ -750,6 +854,8 @@ local function coil(f, z, radius, count)
     end
 end
 
+---@param f ShipModelFrame
+---@param kind string
 local function extractor(f, kind)
     local planet = kind == "jormungandr"
     local reach = ShipModels.BOW_MUZZLE[kind]
@@ -785,6 +891,8 @@ end
 
 -- Sphinx and the autonomous scout use a faceted sensor head, with an
 -- array of small lenses and articulated feelers around the main optic.
+---@param f ShipModelFrame
+---@param kind string
 local function survey(f, kind)
     local drone = kind == "drone"
     f:profile(f.hull, {
@@ -821,6 +929,8 @@ local function survey(f, kind)
 end
 
 -- Three twin-hull ships, each built around a different payload.
+---@param f ShipModelFrame
+---@param kind string
 local function twin(f, kind)
     local rail = kind == "basilisk"
     local carrier = kind == "titan"
@@ -910,6 +1020,11 @@ local driveStyles = {
     basilisk = "vector", minotaur = "torch", security = "vector",
 }
 
+---@param hull MeshBuilder
+---@param glow MeshBuilder
+---@param trim MeshBuilder
+---@param dims ShipDims
+---@return ShipEngineSpec[]
 local function buildDefensePlatformGeometry(hull, glow, trim, dims)
     local L, B, H = dims.length, dims.beam, dims.height
     local R = math.max(L, B) * 0.42
@@ -956,10 +1071,10 @@ end
 ---@param archetype string
 ---@param hull MeshBuilder
 ---@param glow MeshBuilder
----@param dims table { length, beam, height }
+---@param dims ShipDims
 ---@param rng RNG|nil
 ---@param trim MeshBuilder|nil
----@return table[] engines
+---@return ShipEngineSpec[] engines
 function ShipModels.emitArchetype(archetype, hull, glow, dims, rng, trim)
     if archetype == "defensePlatform" then
         return buildDefensePlatformGeometry(hull, glow, trim or hull, dims)
@@ -1046,6 +1161,8 @@ function ShipModels.lampsOf(glow, engines, archetype, faction)
 end
 
 --- Recommended default dimensions for each ship archetype.
+---@param archetype string
+---@return ShipDims
 function ShipModels.defaultDimensions(archetype)
     if archetype == "solo" or archetype == "fighter" or archetype == "pirateScout" then
         return { length = 4.4, beam = 2.0, height = 1.0 }

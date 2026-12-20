@@ -1,19 +1,34 @@
 
+---@class StationOldGenMesh
+---@field boxMesh BoxMesh
+---@field warps (fun(p: Vec3f): Vec3f)[]
 local GenMesh   = {}
 GenMesh.__index = GenMesh
 
+---@param k number
+---@param t number
+---@return number
 local function ClampExp(k, t)
     return exp(k * max(0.0, t))
 end
 
+---@param p Vec3f
+---@param s Vec3f
+---@param r Vec3f
+---@param b Vec3f
 function GenMesh:add(p, s, r, b)
     self.boxMesh:add(p, s, r, b)
 end
 
+---@param fn fun(p: Vec3f): Vec3f
 function GenMesh:addWarp(fn)
     self.warps[#self.warps + 1] = fn
 end
 
+---@param rng RNG
+---@param h number
+---@param pieces integer
+---@param r number
 function GenMesh:column(rng, h, pieces, r)
     local dh = h / pieces
     for i = 0, pieces - 1 do
@@ -35,6 +50,11 @@ function GenMesh:column(rng, h, pieces, r)
     end
 end
 
+---@param _rng RNG
+---@param h number
+---@param r number
+---@param spokes integer
+---@param th number
 function GenMesh:ring(_rng, h, r, spokes, th)
     local o = Vec3f(0, h, 0)
     for i = 0, spokes - 1 do
@@ -48,6 +68,8 @@ function GenMesh:ring(_rng, h, r, spokes, th)
     end
 end
 
+---@param res integer
+---@return Mesh
 function GenMesh:finalize(res)
     local mesh = self.boxMesh:getMesh(res)
 
@@ -69,6 +91,9 @@ function GenMesh:finalize(res)
     return mesh
 end
 
+---@param center Vec3f
+---@param radius number
+---@return fun(p: Vec3f): Vec3f
 local function pointAttractor(center, radius)
     return function(p)
         local dp = center - p
@@ -76,6 +101,8 @@ local function pointAttractor(center, radius)
     end
 end
 
+---@param seed GameSeed
+---@return Mesh
 local function generateStationOld(seed)
     local rng = RNG.Create(seed)
     local self = setmetatable({

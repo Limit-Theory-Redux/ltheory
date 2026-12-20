@@ -10,6 +10,10 @@ local salvageCacheModel = nil
 -------------------------------------------------------------------------------
 -- 1. SHIP WRECK (torn-in-half fuselage, exposed ribs, snapped wing, scorch AO)
 -------------------------------------------------------------------------------
+---@param hull MeshBuilder
+---@param glow MeshBuilder
+---@param trim MeshBuilder
+---@param rng RNG|nil
 local function buildShipWreck(hull, glow, trim, rng)
     -- Sheared forward nose hull chunk (tilted slightly off-axis)
     hull:addChinedLoft({
@@ -75,6 +79,10 @@ end
 -------------------------------------------------------------------------------
 -- 2. DERELICT VESSEL (split cruiser hulk, exposed bulkheads, tilted bridge)
 -------------------------------------------------------------------------------
+---@param hull MeshBuilder
+---@param glow MeshBuilder
+---@param trim MeshBuilder
+---@param _rng RNG|nil
 local function buildDerelictHulk(hull, glow, trim, _rng)
     -- Forward split cruiser bow section
     hull:addChinedLoft({
@@ -125,6 +133,10 @@ end
 -------------------------------------------------------------------------------
 -- 3. ABANDONED STATION RUIN (shattered partial habitat ring + tilted tower)
 -------------------------------------------------------------------------------
+---@param hull MeshBuilder
+---@param glow MeshBuilder
+---@param trim MeshBuilder
+---@param _rng RNG|nil
 local function buildAbandonedStationRuin(hull, glow, trim, _rng)
     -- Tilted central docking spire with torn top section
     hull:addPrism({ 0, -0.4, 0 }, 8.6, {

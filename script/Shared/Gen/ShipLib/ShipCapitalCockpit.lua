@@ -8,6 +8,8 @@ require('Shared.Gen.ShapeLib.Warp')
 
 local ShipCapitalCockpit = {}
 
+---@param rng RNG
+---@return GenShape
 function ShipCapitalCockpit.CockpitLarge(rng)
     local cockpitSizeMin = 0.2
     local cockpitSizeMax = 0.5

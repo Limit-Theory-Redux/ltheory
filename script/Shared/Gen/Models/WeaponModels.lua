@@ -17,11 +17,19 @@ local WeaponModels = {}
 -- share vertex buffers and material instances across the whole star system.
 local modelCache = {}
 
+---@param v number|nil
+---@return integer
 local function roundColor(v)
     return math.floor((v or 0) * 20 + 0.5)
 end
 
 --- Add a standard armored octagonal turret ring base & swivel yoke.
+---@param hull MeshBuilder
+---@param glow MeshBuilder
+---@param trim MeshBuilder
+---@param radius number
+---@param height number
+---@param isMk2 boolean
 local function addTurretBase(hull, glow, trim, radius, height, isMk2)
     -- Armored mounting ring collar sitting flush on hull pad (dark gunmetal trim)
     trim:addPrism({ 0, -height * 0.62, 0 }, height * 0.42, {
@@ -57,6 +65,10 @@ local function addTurretBase(hull, glow, trim, radius, height, isMk2)
 end
 
 --- 1. Focused Optical Laser Turret (twin crystal lenses + cooling fins)
+---@param hull MeshBuilder
+---@param glow MeshBuilder
+---@param trim MeshBuilder
+---@param isMk2 boolean
 local function buildLaser(hull, glow, trim, isMk2)
     addTurretBase(hull, glow, trim, 0.85, 0.72, isMk2)
     -- Sloped armored emitter housing
@@ -89,6 +101,10 @@ local function buildLaser(hull, glow, trim, isMk2)
 end
 
 --- 2. Point-Defense Laser Bolt Turret (compact dome + quad rapid-fire micro-barrels)
+---@param hull MeshBuilder
+---@param glow MeshBuilder
+---@param trim MeshBuilder
+---@param isMk2 boolean
 local function buildLaserBolt(hull, glow, trim, isMk2)
     addTurretBase(hull, glow, trim, 0.78, 0.65, isMk2)
     -- Compact faceted gun dome
@@ -116,6 +132,10 @@ local function buildLaserBolt(hull, glow, trim, isMk2)
 end
 
 --- 3. Plasma Repeater Turret (armored cowl + twin wide-bore barrels + magnetic rings)
+---@param hull MeshBuilder
+---@param glow MeshBuilder
+---@param trim MeshBuilder
+---@param isMk2 boolean
 local function buildPlasma(hull, glow, trim, isMk2)
     addTurretBase(hull, glow, trim, 0.96, 0.76, isMk2)
     -- Heavy beveled plasma breech & cowl
@@ -146,6 +166,10 @@ local function buildPlasma(hull, glow, trim, isMk2)
 end
 
 --- 4. Flak Cannon (rugged AA mount + twin ribbed barrels + muzzle brakes + ammo drums)
+---@param hull MeshBuilder
+---@param glow MeshBuilder
+---@param trim MeshBuilder
+---@param isMk2 boolean
 local function buildFlak(hull, glow, trim, isMk2)
     addTurretBase(hull, glow, trim, 0.90, 0.70, isMk2)
     -- Rugged boxy AA breech + armored cheek plates
@@ -174,6 +198,10 @@ local function buildFlak(hull, glow, trim, isMk2)
 end
 
 --- 5. Assault Railgun (iconic long twin parallel magnetic rails + glowing induction gap)
+---@param hull MeshBuilder
+---@param glow MeshBuilder
+---@param trim MeshBuilder
+---@param isMk2 boolean
 local function buildRailgun(hull, glow, trim, isMk2)
     addTurretBase(hull, glow, trim, 0.98, 0.76, isMk2)
     -- Armored heavy breech + rear counterweight capacitor block + cooling vent
@@ -197,6 +225,10 @@ local function buildRailgun(hull, glow, trim, isMk2)
 end
 
 --- 6. XL Long-Charge Capital Laser (monumental triple-barrel array + capacitor banks)
+---@param hull MeshBuilder
+---@param glow MeshBuilder
+---@param trim MeshBuilder
+---@param isMk2 boolean
 local function buildXLLaser(hull, glow, trim, isMk2)
     addTurretBase(hull, glow, trim, 1.15, 0.84, isMk2)
     -- Massive beveled turret citadel
@@ -229,6 +261,10 @@ local function buildXLLaser(hull, glow, trim, isMk2)
 end
 
 --- 7. Wasp Swarm Pod (sloped armored 6-cell rocket launcher box)
+---@param hull MeshBuilder
+---@param glow MeshBuilder
+---@param trim MeshBuilder
+---@param isMk2 boolean
 local function buildMissilePod(hull, glow, trim, isMk2)
     addTurretBase(hull, glow, trim, 0.88, 0.68, isMk2)
     -- Sloped armored launcher box + structural reinforcement ribs
@@ -254,6 +290,10 @@ local function buildMissilePod(hull, glow, trim, isMk2)
 end
 
 --- 8. Kraken Torpedo Bay (heavy 4-tube armored torpedo launcher)
+---@param hull MeshBuilder
+---@param glow MeshBuilder
+---@param trim MeshBuilder
+---@param isMk2 boolean
 local function buildTorpedoBay(hull, glow, trim, isMk2)
     addTurretBase(hull, glow, trim, 1.04, 0.78, isMk2)
     -- Heavy armored torpedo pod casing
@@ -273,6 +313,10 @@ local function buildTorpedoBay(hull, glow, trim, isMk2)
 end
 
 --- 9. Mining Laser Mk I Tool (industrial cutter yoke with dual emitter prongs)
+---@param hull MeshBuilder
+---@param glow MeshBuilder
+---@param trim MeshBuilder
+---@param isMk2 boolean
 local function buildMiningTool(hull, glow, trim, isMk2)
     addTurretBase(hull, glow, trim, 0.86, 0.68, isMk2)
     hull:addBeveledBox({ 0, 0.24, 0.14 }, { 0.66, 0.40, 0.72 }, 0.12, { ao = 0.90 })
@@ -287,6 +331,10 @@ local function buildMiningTool(hull, glow, trim, isMk2)
 end
 
 --- 10. Tractor Beam Mk I Tool (twin articulated extractor claws + cyan tractor core)
+---@param hull MeshBuilder
+---@param glow MeshBuilder
+---@param trim MeshBuilder
+---@param isMk2 boolean
 local function buildSalvageTool(hull, glow, trim, isMk2)
     addTurretBase(hull, glow, trim, 0.86, 0.68, isMk2)
     hull:addBeveledBox({ 0, 0.24, 0.16 }, { 0.64, 0.40, 0.68 }, 0.12, { ao = 0.88 })
@@ -299,6 +347,10 @@ local function buildSalvageTool(hull, glow, trim, isMk2)
 end
 
 --- 11. Nebula Siphon Tool (flared hexagonal magnetic ram-scoop intake)
+---@param hull MeshBuilder
+---@param glow MeshBuilder
+---@param trim MeshBuilder
+---@param isMk2 boolean
 local function buildGasScoopTool(hull, glow, trim, isMk2)
     addTurretBase(hull, glow, trim, 0.86, 0.68, isMk2)
     -- Compression canister housing + reinforcement collar
@@ -320,6 +372,10 @@ local function buildGasScoopTool(hull, glow, trim, isMk2)
 end
 
 --- 12. Sunwell Collector Tool (parabolic slatted flux-capture dish + central spire)
+---@param hull MeshBuilder
+---@param glow MeshBuilder
+---@param trim MeshBuilder
+---@param isMk2 boolean
 local function buildCollectorTool(hull, glow, trim, isMk2)
     addTurretBase(hull, glow, trim, 0.86, 0.68, isMk2)
     hull:addBox({ 0, 0.24, 0.25 }, { 0.48, 0.36, 0.54 }, { ao = 0.85 })
