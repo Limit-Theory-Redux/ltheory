@@ -38,6 +38,10 @@ local function defaulttostring(self)
     return typeName(self) .. "{" .. table.concat(result, ", ") .. "}"
 end
 
+--- Define a new OOP class with an optional constructor.
+---@param name string
+---@param ctor? fun(self: any, ...: any)
+---@return any
 function Class(name, ctor)
     -- Define the class.
     local cls = {}
