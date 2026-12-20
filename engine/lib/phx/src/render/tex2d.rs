@@ -126,6 +126,7 @@ impl Tex2D {
         Self::create(r, desc, None)
     }
 
+    #[bind(meta = false)]
     pub fn load(r: &mut Renderer, name: &str) -> Tex2D {
         let path = Resource::get_path(ResourceType::Tex2D, name);
 
@@ -156,6 +157,7 @@ impl Tex2D {
         self.clone()
     }
 
+    #[bind(meta = false)]
     pub fn screen_capture(r: &mut Renderer) -> Tex2D {
         let target = r.target_size();
         let backbuffer = r.backbuffer_size();
@@ -188,6 +190,7 @@ impl Tex2D {
         )
     }
 
+    #[bind(meta = false)]
     pub fn save(&mut self, r: &mut Renderer, path: &str) {
         let size = self.shared.as_ref().size();
         let data: Vec<u8> = self.get_data(r, PixelFormat::RGBA, DataFormat::U8);
@@ -214,6 +217,7 @@ impl Tex2D {
         TexView::new(self.resource_id(), ViewDim::D2, level, [size.x, size.y])
     }
 
+    #[bind(meta = false)]
     pub fn clear(&mut self, r: &mut Renderer, red: f32, green: f32, blue: f32, alpha: f32) {
         let desc = RenderPassDesc::with_color(
             "Tex2D.clear",
@@ -227,6 +231,7 @@ impl Tex2D {
 
     /// A new texture with the same description and contents (every mip
     /// level), copied on the GPU.
+    #[bind(meta = false)]
     pub fn deep_clone(&mut self, r: &mut Renderer) -> Tex2D {
         let desc = self.shared.as_ref().desc;
         let result = Self::create(r, desc, None);
@@ -242,6 +247,7 @@ impl Tex2D {
     }
 
     /// Fill the mip levels below 0 from level 0.
+    #[bind(meta = false)]
     pub fn gen_mipmap(&mut self, r: &mut Renderer) {
         let mut this = self.shared.as_mut();
         let max_dim = this.desc.size[0].max(this.desc.size[1]).max(1);
@@ -249,6 +255,7 @@ impl Tex2D {
         r.generate_mips(this.handle.id());
     }
 
+    #[bind(meta = false)]
     pub fn get_data_bytes(&self, r: &mut Renderer, pf: PixelFormat, df: DataFormat) -> Bytes {
         Bytes::from_vec(self.get_data(r, pf, df))
     }
@@ -273,6 +280,7 @@ impl Tex2D {
         IVec2::new(x as i32, y as i32)
     }
 
+    #[bind(meta = false)]
     pub fn set_data_bytes(
         &mut self,
         r: &mut Renderer,
@@ -283,6 +291,7 @@ impl Tex2D {
         self.set_data(r, data.as_slice(), pf, df);
     }
 
+    #[bind(meta = false)]
     pub fn set_texel(
         &mut self,
         r: &mut Renderer,

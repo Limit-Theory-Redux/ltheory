@@ -38,26 +38,6 @@ function Physics:update(dt) end
 ---@return boolean
 function Physics:getNextCollision(iterator) end
 
----@param ray Ray
----@param result RayCastResult [out]
-function Physics:rayCast(ray, result) end
-
--- Results are unsorted and will include child objects.
---
--- The array stored inside ShapeCastResult is valid until the next call to sphere_cast.
----@param sphere Sphere
----@param result ShapeCastResult [out]
-function Physics:sphereCast(sphere, result) end
-
--- Results are unsorted and will include child objects.
---
--- The array stored inside ShapeCastResult is valid until the next call to box_cast.
----@param pos Vec3f
----@param rot Quat
----@param halfExtents Vec3f
----@param result ShapeCastResult [out]
-function Physics:boxCast(pos, rot, halfExtents, result) end
-
 ---@param sphere Sphere
 ---@return boolean
 function Physics:sphereOverlap(sphere) end
@@ -71,12 +51,3 @@ function Physics:boxOverlap(pos, rot, halfExtents) end
 function Physics:drawBoundingBoxesLocal() end
 
 function Physics:drawBoundingBoxesWorld() end
-
----@param r Renderer
----@param eye Position
-function Physics:drawWireframes(r, eye) end
-
----@param r Renderer
----@param eye Position
----@param maxRange number
-function Physics:drawWireframesInRange(r, eye, maxRange) end

@@ -1051,6 +1051,7 @@ impl Font {
 
 #[luajit_ffi_gen::luajit_ffi]
 impl Font {
+    #[bind(meta = false)]
     pub fn load(_r: &mut Renderer, name: &str, size: u32) -> Self {
         let path = Resource::get_path(ResourceType::Font, name);
         Self::from_file(name, Path::new(&path), size)
@@ -1059,6 +1060,7 @@ impl Font {
     /// Draw `text` with its baseline-relative top-left corner at `x, y`, alpha
     /// blended. Every glyph is a quad of the font's atlas: a string is one
     /// draw per atlas page it touches.
+    #[bind(meta = false)]
     pub fn draw(&self, r: &mut Renderer, text: &str, x: f32, y: f32, color: &Color) {
         let color = [color.r, color.g, color.b, color.a];
         self.draw_atlas(
@@ -1086,6 +1088,7 @@ impl Font {
     /// draws it. (The same atlas holds a glow: see
     /// [`Self::draw_with_outline`].)
     #[allow(clippy::too_many_arguments)]
+    #[bind(meta = false)]
     pub fn draw_outlined(
         &self,
         r: &mut Renderer,
@@ -1111,6 +1114,7 @@ impl Font {
 
     /// The box the glyphs of `text` actually cover (their "ink"), relative to
     /// the start of the line on the baseline: `(x, y, width, height)`, y down.
+    #[bind(meta = false)]
     pub fn get_size(&self, r: &mut Renderer, text: &str, out: &mut IVec4) {
         Profiler::begin("Font_GetSize");
 
@@ -1144,6 +1148,7 @@ impl Font {
     /// `y` the font's line box (ascent + descent). The height is the same for
     /// every text of this font, so descenders fit and lines line up; the
     /// baseline is `ascent()` below the top of the box.
+    #[bind(meta = false)]
     pub fn get_size2(&self, _r: &mut Renderer, text: &str) -> IVec2 {
         Profiler::begin("Font_GetSize2");
 

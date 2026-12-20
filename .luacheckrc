@@ -113,7 +113,6 @@ files["script/States/App/Meridian.lua"] = {
         },
     },
 }
-files["script/Input/InputContext.lua"] = { globals = { "InputContext" } }
 
 -- Namespace population directories
 files["script/UI/HmGui/UICore/*.lua"] = { globals = { "UICore" } }
@@ -324,7 +323,6 @@ read_globals = {
     "Log",
     "CType",
     "GC",
-    "InputContext",
 
     -- Config/Aliases.lua, RequireAll.lua, and Core/LuaExtensions globals
     "insert",
@@ -371,7 +369,7 @@ read_globals = {
     "CStruct", "Ref", "Type", "Wrapper",
 
     -- Render (inlined into _G)
-    "Backdrop", "Cache", "LegacyMaterial", "Pipelines", "PolyMesh",
+    "Backdrop", "Cache", "Pipelines", "PolyMesh",
     "Preload", "ScreenCap", "ShaderHotReload",
 
     -- UI & Gen namespaces

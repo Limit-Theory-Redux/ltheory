@@ -186,12 +186,14 @@ impl Default for Window {
 
 #[luajit_ffi_gen::luajit_ffi]
 impl Window {
+    #[bind(meta = false)]
     pub fn begin_draw(&self, r: &mut Renderer) {
         let size = self.size();
         let desc = RenderPassDesc::new_backbuffer("Window", size.x as i32, size.y as i32);
         r.begin_pass_intern(&desc);
     }
 
+    #[bind(meta = false)]
     pub fn end_draw(&self, r: &mut Renderer) {
         r.end_pass_intern();
     }
