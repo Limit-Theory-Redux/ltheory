@@ -1,3 +1,4 @@
+local Cache = require("Render.Cache")
 local ComponentFactory = require("UI.HmGui.UICore.ComponentFactory")
 
 ---@class UIComponentDropdownFactory
@@ -86,8 +87,10 @@ function Dropdown.new(_, args)
                 Gui:beginStackContainer()
                 Gui:setPadding(5, 5)
 
-                local text = self.state.selections()[selectedIndex]
-                Gui:text(text, Cache.Font(self.state.font().name, self.state.font().size), self.state.color().text)
+                ---@type string[]
+                local selections = self.state.selections()
+                local text = selections[selectedIndex]
+                Gui:text(text, Cache.Font(self.state.font().name, self.state.font().size) --[[@as Font]], self.state.color().text)
 
                 Gui:endContainer()
             end,
@@ -106,8 +109,12 @@ function Dropdown.new(_, args)
 
         -- Set the dropdown text that is displayed when no selection has yet been made
         local selectedText = "--Select--"
-        if self.state.listSelector().selectedIndex then
-            selectedText = self.state.selections()[self.state.listSelector().selectedIndex]
+        ---@type string[]
+        local selections = self.state.selections()
+        ---@type UIComponentListSelector
+        local listSelector = self.state.listSelector()
+        if listSelector.selectedIndex then
+            selectedText = selections[listSelector.selectedIndex]
         end
 
         -- main dropdown area
@@ -124,7 +131,7 @@ function Dropdown.new(_, args)
         Gui:setBackgroundColor(self.state.color().background)
         Gui:setPadding(5, 5)
 
-        Gui:text(selectedText, Cache.Font(self.state.font().name, self.state.font().size), self.state.color().text)
+        Gui:text(selectedText, Cache.Font(self.state.font().name, self.state.font().size) --[[@as Font]], self.state.color().text)
         Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
 
         Gui:endContainer()
@@ -166,7 +173,9 @@ function Dropdown.new(_, args)
         -- dropdown list layer
         if self.isDroppedDown then
             -- TODO: do this at the initialization step
-            self.state.dropdownComponent().state.contents = function() return { self.state.listSelector() } end
+            ---@type UIComponentScrollArea
+            local dropdownComponent = self.state.dropdownComponent()
+            dropdownComponent.state.contents = function() return { self.state.listSelector() } end
 
             Gui:beginLayerBelow()
 

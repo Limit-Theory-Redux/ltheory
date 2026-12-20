@@ -27,13 +27,13 @@ local HULL_BAD = E.color.hostile
 
 local WIDTH = 300
 
----@param str unknown
+---@param str string|number|nil
 ---@param max integer
 ---@return string
 local function clip(str, max)
-    str = tostring(str or "")
-    if #str <= max then return str end
-    return str:sub(1, max - 1) .. "…"
+    local s = tostring(str or "")
+    if #s <= max then return s end
+    return s:sub(1, max - 1) .. "…"
 end
 
 local function formatClock(seconds)
@@ -256,9 +256,11 @@ function StatusPanel.render()
 
     -- The system's contest: a thin bar of its shares, the player's brightest
     local Polities = require("Modules.NPC.Polities")
-    local shares = Polities:sharesOf(game.currentSystemId or 1)
+    local shares = Polities:sharesOf(game.currentSystemId or 1) --[[@as { id: string, share: number }[] ]]
     if #shares > 0 then
-        local barW, used = 220, 0
+        local barW = 220
+        ---@type number
+        local used = 0
         Gui:beginHorizontalContainer()
         Gui:setFixedSize(barW, 3)
         Gui:setSpacing(0)

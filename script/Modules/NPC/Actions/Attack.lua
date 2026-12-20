@@ -1,6 +1,6 @@
 local Action = require("Modules.NPC.Actions.Action")
 local ConstructComponents = require("Modules.Constructs.Components")
-local WeaponClassData = require("Shared.Data.WeaponClassData")
+local LoadoutRangePolicy = require("Shared.Helpers.LoadoutRangePolicy")
 
 --- Fight a ship with role-based orbital & standoff doctrines:
 ---   * Brawler / Interceptor (small hull or pulse/flak): fast tight orbit (16-24 km)
@@ -36,17 +36,19 @@ local function pickDoctrine(npc)
     local isHeavy = (sz == "large" or sz == Enums.Target.SizeClass.Large
         or sz == "capital" or sz == Enums.Target.SizeClass.Capital)
 
-    -- Check primary weapon optimal range if available on battery
-    local bestOpt = 0
-    if npc.battery and npc.battery.weapon then
-        local prof = WeaponClassData.forWeapon(npc.battery.weapon)
-        if prof then bestOpt = math.max(bestOpt, prof.optimal or 0) end
+    -- Evaluate all fitted mounts via shared LoadoutRangePolicy so live NPC
+    -- ships match the headless combat simulator for the same loadout.
+    local weapons = LoadoutRangePolicy.collectBatteryWeapons(npc and npc.battery)
+    local loadout = entity and entity:isValid() and entity:get(ConstructComponents.Loadout)
+    local rangeScale = loadout and loadout:getStat("weaponRange", 1.0) or 1.0
+    local prefRange, weightedOpt = LoadoutRangePolicy.preferredOrbitRange(weapons, rangeScale)
+
+    if prefRange then
+        local isStandoff = weightedOpt >= 7.0 or (isHeavy and weightedOpt >= 5.0)
+        return prefRange, isStandoff, isHeavy
     end
 
-    if bestOpt >= 7.0 or (isHeavy and bestOpt >= 5.0) then
-        -- Sniper / Missile standoff
-        return math.min(9.5, math.max(6.5, bestOpt * 0.82)), true, isHeavy
-    elseif isSmall or (bestOpt > 0 and bestOpt <= 3.2) then
+    if isSmall then
         -- Fast close-in brawler / interceptor
         return 1.85, false, false
     elseif isHeavy then

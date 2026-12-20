@@ -24,6 +24,7 @@ HeadlessEnv.setup({ repoRoot = repoRoot, quietWarn = true })
 
 -- Load real game data
 local WeaponClassData = require("Shared.Data.WeaponClassData")
+local LoadoutRangePolicy = require("Shared.Helpers.LoadoutRangePolicy")
 require("Shared.Definitions.WeaponDefs")
 local WeaponRegistry = require("Shared.Registries.WeaponRegistry")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
@@ -110,9 +111,14 @@ local function calcHitChance(attClass, defClass, dist, vOrbit, w)
     end
 
     local hullProfile = SIZE_PROFILE[defClass] or 1.0
+    local srcTrackBonus = SRC_TRACK_BONUS[attClass] or 1.05
+    if profile.antiSwarm and (attClass == "L" or attClass == "C") then
+        srcTrackBonus = 1.30
+    end
     if profile.guided then
+        local guidedSrcDamp = math.min(1.0, srcTrackBonus)
         local velRef = math.max(0.10, profile.guidedVelRef or 1.25)
-        local speedRatio = vOrbit / math.max(0.10, velRef * hullProfile)
+        local speedRatio = vOrbit / math.max(0.10, velRef * hullProfile * guidedSrcDamp)
         local speedExp = speedRatio * speedRatio * 0.55
         local rawChance = 0.5 ^ (rangeExp + speedExp)
         local chance = rawChance < 0.005 and 0.0 or math.min(0.96, rawChance)
@@ -123,10 +129,6 @@ local function calcHitChance(attClass, defClass, dist, vOrbit, w)
     end
 
     local omega = vOrbit / math.max(dist, 0.55)
-    local srcTrackBonus = SRC_TRACK_BONUS[attClass] or 1.05
-    if profile.antiSwarm and (attClass == "L" or attClass == "C") then
-        srcTrackBonus = 1.30
-    end
     local baseTrack = profile.tracking * TRACK_TO_RAD_S * srcTrackBonus
     local effectiveTrack = baseTrack * hullProfile
     local trackRatio = omega / math.max(0.015, effectiveTrack)
@@ -458,31 +460,16 @@ if not onlyHull then
         local armor = hullBaseArmor(hull) + (mods.armor or 0)
         local def = DefenseComponent(maxHp, maxShd, armor, regen)
         local weapons = {}
-        local minPref = math.huge
-        local minMaxRange = math.huge
-        local minMainPref = math.huge
-        local minMainMaxRange = math.huge
+        local fittedDefs = {}
         local rangeMult = mods.weaponRange or 1
         for _, m in ipairs(mountsSpec) do
             local w = WEAPON_BY_SHORT[m.wep:lower()]
             for _ = 1, (m.count or 2) do
                 weapons[#weapons + 1] = { wep = w, cd = 0 }
-                local pref = w.prefRangeGU * rangeMult
-                if pref < minPref then minPref = pref end
-                local maxR = w.maxRangeGU * rangeMult
-                if maxR < minMaxRange then minMaxRange = maxR end
-                if not w.profile.antiSwarm then
-                    if pref < minMainPref then minMainPref = pref end
-                    if maxR < minMainMaxRange then minMainMaxRange = maxR end
-                end
+                fittedDefs[#fittedDefs + 1] = w.def
             end
         end
-        local prefRangeGU = 4.0
-        if minMainPref < math.huge then
-            prefRangeGU = math.max(0.8, math.min(minMainPref, minMainMaxRange * 0.90))
-        elseif minPref < math.huge then
-            prefRangeGU = math.max(0.8, math.min(minPref, minMaxRange * 0.90))
-        end
+        local prefRangeGU = LoadoutRangePolicy.preferredOrbitRange(fittedDefs, rangeMult) or 4.0
         return {
             hull = hull,
             class = hull.class,
@@ -601,7 +588,7 @@ if not onlyHull then
     local keystones = {
         { name = "AegisCitadel",  mods = { armor = 10, maxShield = 1.45, shieldRegen = 1.30, thrust = 0.72 } },
         { name = "SiegeBastion",  mods = { weaponRange = 1.35, weaponDamage = 1.40, weaponTracking = 0.74, thrust = 0.85 } },
-        { name = "BroadsideOvr",  mods = { armor = -4, weaponTracking = 1.25, weaponDamage = 1.15, weaponRange = 0.70, maxShield = 0.75, thrust = 1.18 } },
+        { name = "BroadsideOvr",  mods = { armor = -3, weaponTracking = 1.25, weaponDamage = 1.16, weaponRange = 0.70, maxShield = 0.75, thrust = 1.21 } },
     }
     for _, kA in ipairs(keystones) do
         local parts, sum, cnt = {}, 0, 0

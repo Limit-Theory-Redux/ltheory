@@ -40,6 +40,9 @@ local function fenceSell(itemId, price, contraband, key, now)
         PlayerWallet.format(credits)), true, "trade_sell")
 end
 
+---@param _station Entity
+---@param W number
+---@param H number
 function StationTabs.fence(_station, W, H)
     local g = game()
     local cfgH = Config.game.hideouts
@@ -56,9 +59,15 @@ function StationTabs.fence(_station, W, H)
 
     -- What the fence will take: hot goods and contraband, from the hold and
     -- the hangar here
-    local rows, seen = {}, {}
-    for _, src in ipairs({ hold, hangar }) do
-        for _, r in ipairs(src and src:list() or {}) do
+    ---@type { item: ItemDefinition, units: integer, contraband: boolean, price: integer }[]
+    local rows = {}
+    ---@type table<integer, boolean>
+    local seen = {}
+    ---@type StockComponent[]
+    local sources = { hold }
+    if hangar then sources[#sources + 1] = hangar end
+    for _, src in ipairs(sources) do
+        for _, r in ipairs(src:list()) do
             local id = r.item.id
             if not seen[id] then
                 seen[id] = true
@@ -116,11 +125,13 @@ function StationTabs.fence(_station, W, H)
     Gui:setSpacing(px(16))
 
     -- Contraband for sale: into the hold
+    ---@type ItemDefinition[]
     local goods = {}
     for _, def in pairs(Items.byName or {}) do
         if StolenGoods.isContraband(def.id) then goods[#goods + 1] = def end
     end
     table.sort(goods, function(a, b) return a.id < b.id end)
+    ---@type ItemDefinition[]
     local fittings = {}
     for _, name in ipairs(cfgH.fittings or {}) do
         local def = Items:getByName(name)
@@ -167,7 +178,7 @@ function StationTabs.fence(_station, W, H)
     local twoBuy, oneBuy = StationFrame.split(buyW, 2, 8), StationFrame.split(buyW, 1)
     ---@param def ItemDefinition
     ---@param note string
-    ---@param price integer
+    ---@param price number
     ---@param buttons fun()
     local function saleRow(def, note, price, buttons)
         Gui:beginHorizontalContainer()
@@ -227,8 +238,10 @@ function StationTabs.fence(_station, W, H)
 
     -- The law, paid off: every system's heat
     local Wanted = require("Modules.NPC.Wanted")
-    local heatRows, total = {}, 0
-    for systemId in pairs(Wanted.heat) do
+    ---@type { name: string, stars: integer, fine: number }[]
+    local heatRows = {}
+    local total = 0
+    for systemId in pairs(Wanted.heat --[[@as table<integer, number>]]) do
         local fine = Wanted:fine(systemId)
         if fine > 0 then
             local s = g.galaxy and g.galaxy.systems[systemId]
@@ -261,7 +274,7 @@ function StationTabs.fence(_station, W, H)
         if button(string.format("BRIBE  ·  %s", StationFrame.credits(bribe)), { kind = "primary",
                 width = StationFrame.split(recW, 1)[1], height = 38, size = 12, enabled = PlayerWallet:has(bribe) }) then
             if PlayerWallet:remove(bribe, "Bribe") then
-                for systemId in pairs(Wanted.heat) do Wanted:clear(systemId) end
+                for systemId in pairs(Wanted.heat --[[@as table<integer, number>]]) do Wanted:clear(systemId) end
                 notify("Paid. Somewhere, records vanish: you are wanted nowhere.", true, "trade_buy")
             end
         end

@@ -81,6 +81,7 @@ function ItemActions.list(item, where)
     local station, key = dockedAt()
     local storage = key and PlayerFactories:hangar(key) or nil
     local hold = PlayerCargo:get()
+    ---@type ContextMenuAction[]
     local actions = {}
     local function add(label, enabled, run)
         actions[#actions + 1] = { label = label, enabled = enabled, run = run }

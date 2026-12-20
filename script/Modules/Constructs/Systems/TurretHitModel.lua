@@ -111,11 +111,25 @@ function TurretHitModel.hitChance(sourceShip, targetEntity, weaponRange, trackin
     local tx, ty, tz = rvx - ux * radial, rvy - uy * radial, rvz - uz * radial
     local vOrbit = math.sqrt(tx * tx + ty * ty + tz * tz)
 
-    -- Guided ordnance: damped by target tangential speed vs class velocity ref,
-    -- with damage application scaled by per-class signature bounds.
+    -- Agile/smaller attackers track orbiting targets better than heavy capitals,
+    -- but dedicated anti-swarm point-defense turrets use fast S-class gimbals
+    -- and are exempt from large/capital hull tracking penalties.
+    local srcTargetable = sourceShip and sourceShip:get(ConstructComponents.Targetable)
+    local srcSize = srcTargetable and srcTargetable:getSizeClass() or "medium"
+    local srcTrackBonus = (srcSize == "small" or srcSize == Enums.Target.SizeClass.Small) and 1.30
+        or ((srcSize == "large" or srcSize == Enums.Target.SizeClass.Large) and 0.78
+        or ((srcSize == "capital" or srcSize == Enums.Target.SizeClass.Capital) and 0.55 or 1.05))
+    if profile and profile.antiSwarm and (srcSize == "large" or srcSize == Enums.Target.SizeClass.Large
+        or srcSize == "capital" or srcSize == Enums.Target.SizeClass.Capital) then
+        srcTrackBonus = 1.30
+    end
+
+    -- Guided ordnance: damped by target tangential speed vs class velocity ref
+    -- and heavy-hull launcher damping, with damage scaled by signature bounds.
     if profile and profile.guided then
+        local guidedSrcDamp = math.min(1.0, srcTrackBonus)
         local velRef = math.max(0.10, profile.guidedVelRef or 1.25)
-        local speedRatio = vOrbit / math.max(0.10, velRef * hullProfile)
+        local speedRatio = vOrbit / math.max(0.10, velRef * hullProfile * guidedSrcDamp)
         local speedExp = speedRatio * speedRatio * 0.55
         local rawChance = (0.5 ^ (rangeExp + speedExp)) * shroudMult
         local chance = rawChance < 0.005 and 0.0 or math.min(0.96, rawChance)
@@ -139,19 +153,6 @@ function TurretHitModel.hitChance(sourceShip, targetEntity, weaponRange, trackin
     end
 
     local omega = vOrbit / math.max(dist, 0.55)
-
-    -- Agile/smaller attackers track orbiting targets better than heavy capitals,
-    -- but dedicated anti-swarm point-defense turrets use fast S-class gimbals
-    -- and are exempt from large/capital hull tracking penalties.
-    local srcTargetable = sourceShip and sourceShip:get(ConstructComponents.Targetable)
-    local srcSize = srcTargetable and srcTargetable:getSizeClass() or "medium"
-    local srcTrackBonus = (srcSize == "small" or srcSize == Enums.Target.SizeClass.Small) and 1.30
-        or ((srcSize == "large" or srcSize == Enums.Target.SizeClass.Large) and 0.78
-        or ((srcSize == "capital" or srcSize == Enums.Target.SizeClass.Capital) and 0.55 or 1.05))
-    if profile and profile.antiSwarm and (srcSize == "large" or srcSize == Enums.Target.SizeClass.Large
-        or srcSize == "capital" or srcSize == Enums.Target.SizeClass.Capital) then
-        srcTrackBonus = 1.30
-    end
 
     local baseTrack = ((profile and profile.tracking) or trackingSpeed or 1.10)
         * TRACK_TO_RAD_S * srcTrackBonus * trackScale

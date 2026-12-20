@@ -28,6 +28,7 @@ function SettingList.new(_, args)
     }
 
     local renderGrid = newList.render
+    ---@type number|nil
     local labelBlockWidth
 
     newList.render = function(self)

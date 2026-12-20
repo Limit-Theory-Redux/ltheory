@@ -33,16 +33,24 @@ local function recipeCategory(recipe)
     return "parts"
 end
 
+---@param entries { item: ItemDefinition, count: number }[]|nil
+---@param station Entity|nil
+---@return integer
 local function recipeValue(entries, station)
     local total = 0
-    for _, e in ipairs(entries or {}) do
-        local p = station and StationTradeSystem:basePrice(station, e.item.id)
-            or e.item.startEquilibriumPrice or Config.game.trade.defaultPrice
-        total = total + p * e.count
+    if entries then
+        for _, e in ipairs(entries) do
+            local p = station and StationTradeSystem:basePrice(station, e.item.id)
+                or e.item.startEquilibriumPrice or Config.game.trade.defaultPrice
+            total = total + p * e.count
+        end
     end
     return math.floor(total + 0.5)
 end
 
+---@param station Entity
+---@param W number
+---@param H number
 function StationTabs.industry(station, W, H)
     local g = game()
     local key = stationKey()
@@ -205,7 +213,7 @@ function StationTabs.industry(station, W, H)
             { qtyW, "ON HAND", RIGHT },
             { actW, "ACTION", RIGHT },
         })
-        local programs = DataResearch.list(key)
+        local programs = DataResearch.list(key) --[[@as { have: integer, def: ItemDefinition, program: { item: string, cost: integer, bpcRuns: integer[], rareModChance: number, label: string, desc: string, revealLead: string, xp: number, summary: string } }[] ]]
         local rowH = 48
         local vis = math.max(3, math.floor((H - 180) / (rowH + 1)))
         local first, last = StationFrame.list("indResearch", #programs, vis, rowH + 1)
@@ -361,6 +369,7 @@ function StationTabs.industry(station, W, H)
 
         local query = StationFrame.query("recipes")
         local sort = StationFrame.sorter("recipes", "name")
+        ---@type IndustryRecipeRow[]
         local filtered = {}
         for _, r in ipairs(allRecipes) do
             local owned = outpost or PlayerBlueprints:canBuild(r.id)
@@ -416,6 +425,7 @@ function StationTabs.industry(station, W, H)
                 local bpcRuns = PlayerBlueprints:copyRuns(r.id)
                 local useCopyRow = (not owned and bpcRuns > 0)
                 local selected = st.recipeId == r.id
+                ---@type string, Color
                 local licLabel, licColor
                 if outpost then
                     licLabel, licColor = "Outpost", C.VALUE
@@ -526,6 +536,7 @@ function StationTabs.industry(station, W, H)
             txt(chosenLabel:upper(), F.HEAD, 20, C.TEXT)
         end
         Gui:endContainer()
+        ---@type string, Color
         local badgeText, badgeColor
         if outpost then
             badgeText, badgeColor = "OUTPOST LINE", C.VALUE
@@ -562,7 +573,8 @@ function StationTabs.industry(station, W, H)
 
         -- Material checklist (hangar + docked ship hold)
         local hold = PlayerCargo:get()
-        local runs = math.max(1, st.runs or 1)
+        local runs = math.max(1, (st.runs or 1) --[[@as integer]])
+        ---@type { item: ItemDefinition, short: integer }[]
         local missingItems = {}
         local totalMissingCost = 0
         txt(string.format("MATERIALS FOR %d RUN%s", runs, runs == 1 and "" or "S"), F.BODY_SEMI, 12, C.DIM)
@@ -693,6 +705,7 @@ function StationTabs.industry(station, W, H)
         local jNameW = rightW - 40 - 32 - barW - stopW
         for i = jFirst, jLast do
             local lease = leases[i]
+            ---@type string
             local statusStr
             if lease.running then
                 statusStr = string.format("Building · %d%%", math.floor(lease.progress * 100))

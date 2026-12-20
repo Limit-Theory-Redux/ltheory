@@ -5,6 +5,7 @@
 --- (`MenuScreen` sets `Gui:setScale`, see `MenuStyle.context`). The widgets that use
 --- this live in
 --- `UI/HmGui/Components/MainMenu/MenuWidgets/` (one file per widget).
+local Cache = require("Render.Cache")
 local MenuStyle = {}
 
 MenuStyle.DESIGN_WIDTH = 2000
@@ -96,7 +97,7 @@ end
 ---@param size number design pixels
 ---@return Font
 function MenuStyle.fontOf(kind, size)
-    return Cache.Font(MenuStyle.font[kind] or MenuStyle.font.light, math.floor(size + 0.5))
+    return Cache.Font(MenuStyle.font[kind] or MenuStyle.font.light, math.floor(size + 0.5)) --[[@as Font]]
 end
 
 ---Begin a stack container at a design position in its parent (`Gui:setPosition`:

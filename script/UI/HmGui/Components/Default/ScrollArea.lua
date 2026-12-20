@@ -143,15 +143,17 @@ function ScrollArea.new(_, args)
         Gui:beginContainer(self.state.layoutType())
         Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
 
-        if #self.state.contents() > 1 then
-            for _, component in ipairs(self.state.contents()) do
+        ---@type (UIComponent|UILayout|fun(): (UIComponent|UILayout))[]
+        local contents = self.state.contents()
+        if #contents > 1 then
+            for _, component in ipairs(contents) do
                 if type(component) == "function" then
                     component = component() -- dynamic components
                 end
                 component:render()
             end
-        elseif #self.state.contents() == 1 then
-            local component = self.state.contents()[1]
+        elseif #contents == 1 then
+            local component = contents[1]
 
             if not component then
                 return
@@ -200,11 +202,14 @@ function ScrollArea.new(_, args)
                 elseif self.scrollbarActivationTime then
                     local elapsedTime = self.scrollbarActivationTime:getDifference(Meridian.lastUpdate) * 1000
 
-                    if elapsedTime <= self.state.scrollbarVisibilityStableTimeMs() then
+                    ---@type number
+                    local stableMs = self.state.scrollbarVisibilityStableTimeMs()
+                    ---@type number
+                    local fadeMs = self.state.scrollbarVisibilityFadeTimeMs()
+                    if elapsedTime <= stableMs then
                         fadeScale = 1
-                    elseif elapsedTime <= self.state.scrollbarVisibilityStableTimeMs() + self.state.scrollbarVisibilityFadeTimeMs() then
-                        fadeScale = 1 - (elapsedTime - self.state.scrollbarVisibilityStableTimeMs())
-                            / self.state.scrollbarVisibilityFadeTimeMs()
+                    elseif elapsedTime <= stableMs + fadeMs then
+                        fadeScale = 1 - (elapsedTime - stableMs) / fadeMs
                     else
                         fadeScale = 0
                     end
@@ -229,7 +234,7 @@ function ScrollArea.new(_, args)
                     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Bottom)
 
                     local knobSize = innerSize.x * (innerSize.x / innerMinSize.x) / scale;
-                    local knobPos = lerp(0, (innerSize.x / scale - knobSize), (innerOffset.x / maxScroll.x));
+                    local knobPos = lerp(0, (innerSize.x / scale - knobSize), (innerOffset.x / maxScroll.x)) --[[@as number]];
 
                     Gui:rect();
                     Gui:setFixedSize(knobPos, sbSize);
@@ -252,7 +257,7 @@ function ScrollArea.new(_, args)
                     Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Stretch)
 
                     local knobSize = innerSize.y * (innerSize.y / innerMinSize.y) / scale;
-                    local knobPos = lerp(0, (innerSize.y / scale - knobSize), (innerOffset.y / maxScroll.y));
+                    local knobPos = lerp(0, (innerSize.y / scale - knobSize), (innerOffset.y / maxScroll.y)) --[[@as number]];
 
                     Gui:rect();
                     Gui:setFixedSize(sbSize, knobPos);

@@ -374,6 +374,23 @@ runTest("regression: Registry:iterEntities does not use a coroutine", function()
     assert(not iterBody:find("%bpairs%b()"), "Registry:iterEntities must not use pairs()")
 end)
 
+runTest("regression: storage.dense has no __len metamethod (LUA52COMPAT JIT safety)", function()
+    local e = Registry:createEntity()
+    Registry:add(e, CompA(1))
+    Registry:add(e, CompB(2))
+
+    for _, compType in ipairs({ CompA, CompB }) do
+        local storage = Registry.components[compType]
+        assert(storage and storage.dense, "expected dense storage to exist")
+        local mt = getmetatable(storage.dense)
+        assert(
+            not (mt and mt.__len),
+            "storage.dense must not have a __len metamethod (causes O(N) pairs() scans and JIT trace aborts under LUA52COMPAT)"
+        )
+        assert(#storage.dense == 1, "expected native #storage.dense == 1")
+    end
+end)
+
 runTest("regression: zero LuaJIT trace aborts in Registry:iterEntities under jit.v", function()
     local handles = {}
     for i = 1, 500 do
