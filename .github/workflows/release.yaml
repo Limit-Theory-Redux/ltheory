@@ -53,120 +53,11 @@ jobs:
           set -euo pipefail
           python3 tools/ci/build_version.py release --github-output "$GITHUB_OUTPUT"
 
-  build-windows:
+  build-platforms:
     needs: gen-build-version
-    name: Build Windows
-    runs-on: windows-2025
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          shared-key: "windows"
-      - name: Update build number
-        shell: bash
-        env:
-          BUILD_VERSION: ${{ needs.gen-build-version.outputs.build }}
-        run: |
-          set -euo pipefail
-          if command -v python3 >/dev/null 2>&1 && python3 --version >/dev/null 2>&1; then
-            PYTHON=python3
-          else
-            PYTHON=python
-          fi
-          "$PYTHON" tools/ci/build_version.py update-lua "${GITHUB_WORKSPACE}/script/Config/Version.lua"
-      - name: Build
-        shell: bash
-        env:
-          PHX_VERSION: ${{ needs.gen-build-version.outputs.build }}
-        run: |
-          ./build.sh --run-tests
-      - name: Upload development binaries
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: dev-binaries-windows
-          path: ${{github.workspace}}/bin/*
-      - name: Upload distributable
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: meridian-windows
-          path: |
-            ${{github.workspace}}/bin/*
-            !${{github.workspace}}/bin/*.pdb
-            ${{github.workspace}}/doc/*
-            ${{github.workspace}}/engine/lib/phx/script/*
-            ${{github.workspace}}/res/*
-            ${{github.workspace}}/script/*
-            ${{github.workspace}}/LICENSE-APACHE-2.0
-            ${{github.workspace}}/LICENSE-MIT
-            ${{github.workspace}}/UNLICENSE-ORIGINAL.txt
-            ${{github.workspace}}/NOTICE
-            ${{github.workspace}}/README.md
-
-  build-macos:
-    needs: gen-build-version
-    name: Build macOS
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          shared-key: "macos"
-      - name: Build
-        env:
-          PHX_VERSION: ${{ needs.gen-build-version.outputs.build }}
-        run: |
-          ./build.sh --run-tests --bundle
-      - name: Upload development binaries
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: dev-binaries-macos
-          path: |
-            ${{github.workspace}}/bin/*
-            !${{github.workspace}}/bin/*.app
-      - name: Upload distributable
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: meridian-macos
-          path: ${{github.workspace}}/bin/*.app
-
-  build-linux:
-    needs: gen-build-version
-    name: Build Linux (Ubuntu 22.04)
-    runs-on: ubuntu-22.04
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Update packages
-        run: sudo apt-get update
-      - name: Install packages
-        run: sudo apt-get install -y libasound2-dev libudev-dev
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          shared-key: "linux"
-      - name: Build
-        env:
-          PHX_VERSION: ${{ needs.gen-build-version.outputs.build }}
-        run: |
-          ./build.sh --run-tests
-      - name: Upload development binaries
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: dev-binaries-linux
-          path: ${{github.workspace}}/bin/*
-      - name: Upload distributable
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: meridian-linux
-          path: |
-            ${{github.workspace}}/bin/*
-            ${{github.workspace}}/doc/*
-            ${{github.workspace}}/engine/lib/phx/script/*
-            ${{github.workspace}}/res/*
-            ${{github.workspace}}/script/*
-            ${{github.workspace}}/LICENSE-APACHE-2.0
-            ${{github.workspace}}/LICENSE-MIT
-            ${{github.workspace}}/UNLICENSE-ORIGINAL.txt
-            ${{github.workspace}}/NOTICE
-            ${{github.workspace}}/README.md
+    uses: ./.github/workflows/_build-platforms.yaml
+    with:
+      build_version: ${{ needs.gen-build-version.outputs.build }}
 
   release:
     name: New release
@@ -177,9 +68,7 @@ jobs:
       contents: write
     needs:
       - gen-build-version
-      - build-windows
-      - build-macos
-      - build-linux
+      - build-platforms
     runs-on: ubuntu-latest
     steps:
       - name: Download artifacts
