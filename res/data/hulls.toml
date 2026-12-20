@@ -40,7 +40,7 @@ scale = 0.014
 stats = { maxHealth = 700, maxShield = 160, shieldRegen = 6 }
 capacitor = { maxCharge = 30, chargeRate = 20 }
 sockets = [
-    { pairId = "ForeOuter", zone = "Fore", surfaceBand = "Top", mountSizeClass = "M", mountRole = "Line", z = 0.75, xFactor = 0.5 },
+    { pairId = "ForeOuter", zone = "Fore", surfaceBand = "Top", mountSizeClass = "S", mountRole = "Line", z = 0.75, xFactor = 0.5 },
     { pairId = "MidPd", zone = "Mid", surfaceBand = "Top", mountSizeClass = "S", mountRole = "PointDefense", z = -0.45, xFactor = 0.55 },
 ]
 

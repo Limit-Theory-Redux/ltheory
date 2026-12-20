@@ -35,7 +35,7 @@ local function laserDefinition(id, name, profileId)
         category = Enums.Weapon.Category.Turret,
         range = range(68000), -- 68 km
         damage = 0,
-        damagePerSecond = profile.damagePerSecond,
+        damagePerSecond = profile.damagePerSecond * 0.855,
         cooldown = 0.08,
         interShotGap = 0,
         capacitorCost = 0.18,
@@ -103,8 +103,8 @@ WeaponDefinition {
     name = "Plasma Turret",
     category = Enums.Weapon.Category.Turret,
     range = range(60000), -- 60 km
-    damage = 39,
-    cooldown = 0.78,
+    damage = 28.5,
+    cooldown = 0.80,
     interShotGap = 0.12,
     capacitorCost = 1.0,
     capacitorGroup = Enums.Weapon.CapacitorGroup.Plasma,
@@ -281,7 +281,7 @@ WeaponDefinition(missileDefinition(
     "M Rocket Launcher",
     Enums.Weapon.MountSizeClass.M,
     1.4,
-    46,
+    39,
     1.75))
 
 WeaponDefinition(missileDefinition(
@@ -289,8 +289,8 @@ WeaponDefinition(missileDefinition(
     "L Torpedo Launcher",
     Enums.Weapon.MountSizeClass.L,
     2.8,
-    120,
-    3.4))
+    116,
+    3.45))
 
 WeaponDefinition {
     id = Enums.Weapon.Type.FlakCannon,
@@ -299,7 +299,7 @@ WeaponDefinition {
     -- Anti-fighter screen: blistering tracking + 1.45x anti-swarm bonus vs S hulls,
     -- lower raw DPS vs armored M/L/C hulls.
     range = range(48000), -- 48 km
-    damage = 7.3,
+    damage = 7.5,
     cooldown = 0.28,
     interShotGap = 0.03,
     capacitorCost = 0.30,
@@ -345,8 +345,8 @@ WeaponDefinition {
     category = Enums.Weapon.Category.Turret,
     -- Anti-armor sniper: heavy hypervelocity slug at long range, slow to track close orbiters.
     range = range(135000), -- 135 km
-    damage = 112,
-    cooldown = 1.65,
+    damage = 84,
+    cooldown = 1.75,
     interShotGap = 0.10,
     capacitorCost = 2.4,
     capacitorGroup = Enums.Weapon.CapacitorGroup.Plasma,
