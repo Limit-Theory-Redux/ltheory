@@ -209,6 +209,9 @@ function TravelDriveSystem:update(dt, shipEntity)
         local hullWarpScale = (sz == "small" or sz == Enums.Target.SizeClass.Small) and 0.80
             or ((sz == "large" or sz == Enums.Target.SizeClass.Large) and 1.45
             or ((sz == "capital" or sz == Enums.Target.SizeClass.Capital) and 2.25 or 1.0))
+        local cargoWarp = (Meridian and Meridian.playerShip == shipEntity)
+            and require("Modules.Economy.Managers.PlayerCargo"):weightPenalty(sz) or nil
+        local chargeWeight = cargoWarp and cargoWarp.warpChargeMult or 1.0
 
         if state == "idle" then
             local blocker = GravityWellSystem:interdictorLabel(Meridian)
@@ -220,7 +223,7 @@ function TravelDriveSystem:update(dt, shipEntity)
             drive:setChargeTime(0)
             state = "charging"
             -- Deep in a well, the drive takes longer: say so
-            local need = GravityWellSystem:chargeTimeAt(rb:getPos()) * hullWarpScale
+            local need = GravityWellSystem:chargeTimeAt(rb:getPos()) * hullWarpScale * chargeWeight
             local zone = GravityWellSystem.deepZone
             if zone and need > cfg.chargeRequired * 1.15 and Meridian and Meridian.notify then
                 Meridian:notify(string.format("Deep in %s's well: the drive needs %.0f s to charge.",
@@ -252,9 +255,11 @@ function TravelDriveSystem:update(dt, shipEntity)
         local hullWarpScale = (sz == "small" or sz == Enums.Target.SizeClass.Small) and 0.80
             or ((sz == "large" or sz == Enums.Target.SizeClass.Large) and 1.45
             or ((sz == "capital" or sz == Enums.Target.SizeClass.Capital) and 2.25 or 1.0))
+        local cargoWarp = (Meridian and Meridian.playerShip == shipEntity)
+            and require("Modules.Economy.Managers.PlayerCargo"):weightPenalty(sz) or nil
         local chargeTime = drive:getChargeTime() + dt
         drive:setChargeTime(chargeTime)
-        local need = GravityWellSystem:chargeTimeAt(rb:getPos()) * hullWarpScale
+        local need = GravityWellSystem:chargeTimeAt(rb:getPos()) * hullWarpScale * (cargoWarp and cargoWarp.warpChargeMult or 1.0)
         drive:setChargeNeeded(need)
         if chargeTime >= need then
             drive:setState("active")
@@ -311,7 +316,11 @@ function TravelDriveSystem:update(dt, shipEntity)
                 currentMult = apTarget
             end
         else
-            local maxSpeed = GravityWellSystem:getMaxDriveSpeed()
+            local targetable = shipEntity:get(ConstructComponents.Targetable)
+            local sz = targetable and targetable:getSizeClass() or "medium"
+            local cargoWarp = (Meridian and Meridian.playerShip == shipEntity)
+                and require("Modules.Economy.Managers.PlayerCargo"):weightPenalty(sz) or nil
+            local maxSpeed = math.max(1.0, GravityWellSystem:getMaxDriveSpeed() * (cargoWarp and cargoWarp.warpSpeedMult or 1.0))
             if currentMult > maxSpeed then
                 currentMult = math.max(maxSpeed,
                     maxSpeed + (currentMult - maxSpeed) * math.exp(-cfg.rampDownSpeed * 2.5 * dt))

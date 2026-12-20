@@ -56,6 +56,20 @@ local function hullTurnScale(shipEntity)
     return 0.95
 end
 
+--- Cargo weight penalty for the player's ship (1.0x when empty or for NPCs).
+---@param shipEntity Entity
+---@return number flightMult, number turnMult
+local function cargoWeightScale(shipEntity)
+    if Meridian and Meridian.playerShip == shipEntity then
+        local PlayerCargo = require("Modules.Economy.Managers.PlayerCargo")
+        local targetable = shipEntity and shipEntity:get(ConstructComponents.Targetable)
+        local sz = targetable and targetable:getSizeClass() or "medium"
+        local w = PlayerCargo:weightPenalty(sz)
+        return w.flightMult, w.turnMult
+    end
+    return 1.0, 1.0
+end
+
 --- How much what is fitted helps the ship turn: a module that helps it, or
 --- armour plate that does not (ShipFittingSystem writes `fitTurnScale`). It
 --- scales how quickly the ship reaches the rate asked for.
@@ -63,8 +77,8 @@ end
 ---@return number
 local function fitTurnScale(shipEntity)
     local flightCtrl = shipEntity:get(ConstructComponents.ShipFlightControl)
-    if not flightCtrl then return 1 end
-    return flightCtrl.fitTurnScale or 1
+    local _, turnMult = cargoWeightScale(shipEntity)
+    return (flightCtrl and flightCtrl.fitTurnScale or 1) * turnMult
 end
 
 --- How much the ship's thrust is scaled by what is fitted: engines up,
@@ -85,7 +99,8 @@ local function thrustScale(shipEntity)
         end
     end
     local brace = flightCtrl.damageBarrierMult and 0.85 or 1
-    return (flightCtrl.fitThrustScale or 1) * (flightCtrl.abilityThrustScale or 1) * tether * brace
+    local flightMult = cargoWeightScale(shipEntity)
+    return (flightCtrl.fitThrustScale or 1) * (flightCtrl.abilityThrustScale or 1) * tether * brace * flightMult
 end
 
 -- LTR_DEBUG_INPUT=1 logs what the mouse is actually telling the game, once a
@@ -148,7 +163,8 @@ local function applySteering(shipEntity, rb, pitch, yaw, roll, dt, rateScale)
     local cfg = Config.game.shipFlight
     local rot = rb:getRot()
     local hullScale = hullTurnScale(shipEntity)
-    local maxRate = (cfg.maxTurnRate or 1.8) * hullScale * (rateScale or 1)
+    local _, cargoTurnMult = cargoWeightScale(shipEntity)
+    local maxRate = (cfg.maxTurnRate or 1.8) * hullScale * cargoTurnMult * (rateScale or 1)
     local rollRate = maxRate * (cfg.rollRateShare or 0.6)
     local gain = cfg.turnRateGain or 6.0
     local step = math.max(dt or 0, 1e-4)

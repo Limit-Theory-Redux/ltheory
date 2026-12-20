@@ -505,14 +505,15 @@ function PlayerFactories:reprocess(station, key, itemId, units)
         return false, "not enough ore on hand"
     end
 
-    -- Check hangar room for outputs
-    local addedMass = 0
+    -- Check hangar room for outputs (by volume)
+    local addedVol = 0
     for _, o in ipairs(preview.outputs) do
-        addedMass = addedMass + o.count * (o.item.mass or 1)
+        addedVol = addedVol + o.count * (o.item.volume or o.item.mass or 1)
     end
     local takenFromHangar = math.min(hangar:count(itemId), preview.consumed)
-    local freedMass = takenFromHangar * ((Items:getDefinition(itemId) and Items:getDefinition(itemId).mass) or 1)
-    if hangar:getFreeMass() + freedMass < addedMass then
+    local srcDef = Items:getDefinition(itemId)
+    local freedVol = takenFromHangar * ((srcDef and (srcDef.volume or srcDef.mass)) or 1)
+    if hangar:getFreeVolume() + freedVol < addedVol then
         return false, "not enough storage space for refined minerals"
     end
 

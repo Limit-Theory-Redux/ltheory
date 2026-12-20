@@ -212,8 +212,8 @@ local function inventory(_)
     E.label("Cargo hold")
     Gui:beginHorizontalContainer()
     Gui:setChildrenAlignment(AlignHorizontal.Right, AlignVertical.Bottom)
-    Gui:text(thousands(used), E.mono(15), C.text)
-    Gui:text(" / " .. thousands(capacity) .. " t", E.mono(12), C.dim)
+    Gui:text(thousands(math.floor(used + 0.5)), E.mono(15), C.text)
+    Gui:text(" / " .. thousands(capacity) .. " m³", E.mono(12), C.dim)
     Gui:endContainer()
     Gui:endContainer()
     Gui:endContainer()
@@ -231,6 +231,17 @@ local function inventory(_)
         Gui:endContainer()
     end
     Gui:endContainer()
+
+    local hull = PlayerFleet.hullOf(PlayerFleet:active())
+    local w = PlayerCargo:weightPenalty(hull and hull.class or "M")
+    if w.mass > 0 then
+        local fPen = math.floor((1 - w.flightMult) * 100 + 0.5)
+        local tPen = math.floor((1 - w.turnMult) * 100 + 0.5)
+        local wPen = math.floor((1 - w.warpSpeedMult) * 100 + 0.5)
+        local wCol = fPen >= 20 and C.gold or C.sub
+        Gui:text(string.format("Weight: %s t  ·  -%d%% Flight  -%d%% Turn  -%d%% Warp",
+            thousands(math.floor(w.mass + 0.5)), fPen, tPen, wPen), E.mono(11), wCol)
+    end
     Gui:endContainer()
 
     E.hairline(INNER)

@@ -687,8 +687,8 @@ function StationTabs.industry(station, W, H)
                 statusStr = "Waiting: no station crew"
             elseif lease.hangarFull then
                 local store = PlayerFactories:hangar(key)
-                statusStr = string.format("Paused: storage full (%s / %s t), see Storage tab",
-                    grouped(store:getUsedMass()), grouped(store:getCapacity() or 0))
+                statusStr = string.format("Paused: storage full (%s / %s m³), see Storage tab",
+                    grouped(math.floor(store:getUsedVolume() + 0.5)), grouped(store:getCapacity() or 0))
             else
                 statusStr = "Waiting: " .. (PlayerFactories:missingFor(key, lease.recipe) or "inputs")
             end

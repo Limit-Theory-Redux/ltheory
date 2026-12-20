@@ -189,13 +189,14 @@ function StationTabs.fence(_station, W, H)
     Gui:setSpacing(px(2))
     for _, def in ipairs(goods) do
         local price = math.max(1, math.floor((def.startEquilibriumPrice or 100) * contrabandBuy))
-        saleRow(def, string.format("%s t a unit  ·  you hold %d", grouped(def.mass or 1), hold:count(def.id)), price,
+        local unitVol = def.volume or def.mass or 1
+        saleRow(def, string.format("%s m³ a unit  ·  you hold %d", grouped(unitVol), hold:count(def.id)), price,
             function()
                 for i, n in ipairs({ 1, 5 }) do
                     if button("BUY " .. n, { width = twoBuy[i], height = 30, size = 11 }) then
                         if not PlayerWallet:has(price * n) then
                             notify("Not enough credits.", false)
-                        elseif hold:getFreeMass() < n * (def.mass or 1) then
+                        elseif hold:getFreeVolume() < n * unitVol then
                             notify("No room in the hold.", false)
                         else
                             PlayerWallet:remove(price * n, "Contraband")

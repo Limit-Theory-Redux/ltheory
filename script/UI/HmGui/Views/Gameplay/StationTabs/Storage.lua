@@ -76,7 +76,7 @@ function StationTabs.storage(station, W, H)
     StationFrame.sortRows(rows, sort, {
         name = name,
         units = function(row) return row.units or 0 end,
-        mass = function(row) return (row.item.mass or 0) * row.units end,
+        mass = function(row) return (row.item.volume or row.item.mass or 0) * row.units end,
         value = function(row) return (priceById[row.item.id] or 0) * row.units end,
     }, name)
 
@@ -84,8 +84,8 @@ function StationTabs.storage(station, W, H)
     Gui:setFixedWidth(px(leftW))
     Gui:setSpacing(px(16))
     StationFrame.panel(leftW, listH)
-    StationFrame.titleBar("STATION STORAGE", string.format("%d stacks  ·  %s / %s t", #all,
-        grouped(store:getUsedMass()), grouped(store:getCapacity() or 0)))
+    StationFrame.titleBar("STATION STORAGE", string.format("%d stacks  ·  %s / %s m³", #all,
+        grouped(math.floor(store:getUsedVolume() + 0.5)), grouped(store:getCapacity() or 0)))
     Gui:beginStackContainer()
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Top)
     Gui:setPadding(px(20), px(12))
@@ -102,7 +102,7 @@ function StationTabs.storage(station, W, H)
         { 36, "" },
         { nameW, "ITEM", nil, "name" },
         { 110, "QTY", RIGHT, "units" },
-        { 110, "MASS", RIGHT, "mass" },
+        { 110, "VOLUME", RIGHT, "mass" },
         { 150, "EST. VALUE", RIGHT, "value" },
     }, nil, sort)
     local visible = math.max(1, math.floor((listH - 62 - 56 - 36 - 50 - 24) / StationFrame.CARD))
@@ -120,7 +120,7 @@ function StationTabs.storage(station, W, H)
         StationFrame.badge(row.item, 36)
         StationFrame.itemTwoLine(nameW, row.item, row.item.group, 30, true)
         cell(110, grouped(row.units), F.MONO, 14, C.TEXT, RIGHT)
-        cell(110, grouped((row.item.mass or 0) * row.units) .. " t", F.MONO, 14, C.SUB, RIGHT)
+        cell(110, grouped(math.floor((row.item.volume or row.item.mass or 0) * row.units + 0.5)) .. " m³", F.MONO, 14, C.SUB, RIGHT)
         cell(150, price and grouped(price * row.units) or "-", F.MONO, 14, price and C.VALUE or C.DIM, RIGHT)
         StationFrame.endRow()
         if click then st.where, st.itemId, st.qty = "storage", row.item.id, nil end

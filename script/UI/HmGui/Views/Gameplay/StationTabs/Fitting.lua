@@ -506,9 +506,9 @@ function StationTabs.fitting(_station, W, H)
         txt("HANGAR", F.HEAD, 15, C.TEXT)
         Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
         local store = key and PlayerFactories:hangar(key)
-        local used, cap = store and store:getUsedMass() or 0, store and store:getCapacity() or 0
-        txt(string.format("%d ship%s · storage %s / %s t", #shipCards,
-            #shipCards == 1 and "" or "s", grouped(used), grouped(cap)), F.BODY, 12,
+        local used, cap = store and store:getUsedVolume() or 0, store and store:getCapacity() or 0
+        txt(string.format("%d ship%s · storage %s / %s m³", #shipCards,
+            #shipCards == 1 and "" or "s", grouped(math.floor(used + 0.5)), grouped(cap)), F.BODY, 12,
             (cap > 0 and used >= cap * 0.9) and C.WARN or C.DIM)
         Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
         Gui:endContainer()

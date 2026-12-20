@@ -89,6 +89,9 @@ def format_item_block(d: dict[str, Any]) -> str:
         f"group = {toml_str(str(d['group']))}",
         f"mass = {toml_val(d.get('mass', 0))}",
     ]
+    vol = d.get("volume")
+    if vol is not None and vol != "":
+        lines.append(f"volume = {toml_val(float(vol))}")
     price = d.get("price")
     if price is not None and price != "" and float(price) > 0:
         p = int(price) if float(price) == int(float(price)) else float(price)

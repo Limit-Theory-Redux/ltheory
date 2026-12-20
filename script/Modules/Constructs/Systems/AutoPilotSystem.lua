@@ -996,6 +996,12 @@ function AutoPilotSystem:update(dt, shipEntity)
         if waypoint then
             cruiseMax = math.min(cruiseMax, math.max(3.0, zoneMax * 0.35))
         end
+        if Meridian and Meridian.playerShip == shipEntity then
+            local targetable = shipEntity:get(ConstructComponents.Targetable)
+            local sz = targetable and targetable:getSizeClass() or "medium"
+            local w = require("Modules.Economy.Managers.PlayerCargo"):weightPenalty(sz)
+            cruiseMax = math.max(1.0, cruiseMax * w.warpSpeedMult)
+        end
 
         -- 1. Smooth log-space ease-in (cubic smoothstep over 4.5s)
         local activeTime = drive:getActiveTime() or 0

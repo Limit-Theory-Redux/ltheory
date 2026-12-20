@@ -18,7 +18,9 @@
 #                   first item does. Code reaches items by group
 #                   (Items.RawMaterials.Siderite), so a group is not renamed
 #                   lightly either.
-#   mass            tonnes per unit: what it costs in a hold or a hangar
+#   mass            tonnes per unit: affects ship flight, turn, and warp speed
+#   volume          cubic metres (m^3) per unit: what it takes in holds and storage
+#                   (defaults to mass if omitted)
 #   price           the base price the markets start from and drift around
 #                   (credits). Leave it out for an item nobody trades.
 #   description     optional flavor or usage text shown on the item's tooltip.
@@ -36,6 +38,7 @@ id = 1
 name = "Credit"
 group = "Currency"
 mass = 0
+volume = 0
 description = "The universal interstellar currency."
 
 # --------------------------------------------------------------------------
@@ -47,6 +50,7 @@ id = 2
 name = "Volatile Circuit"
 group = "Data"
 mass = 0.1
+volume = 0.1
 price = 50
 
 [[item]]
@@ -54,6 +58,7 @@ id = 3
 name = "Encrypted Field Array"
 group = "Data"
 mass = 0.1
+volume = 0.1
 price = 75
 
 [[item]]
@@ -61,6 +66,7 @@ id = 4
 name = "Quantum Entangler"
 group = "Data"
 mass = 0.5
+volume = 0.5
 price = 470
 
 # --------------------------------------------------------------------------
@@ -72,6 +78,7 @@ id = 5
 name = "Desoxene"
 group = "Raw Materials"
 mass = 4
+volume = 2.2
 price = 20
 
 [[item]]
@@ -79,6 +86,7 @@ id = 6
 name = "Siderite"
 group = "Raw Materials"
 mass = 6
+volume = 3.3
 price = 30
 
 [[item]]
@@ -86,6 +94,7 @@ id = 7
 name = "Pyrite"
 group = "Raw Materials"
 mass = 7
+volume = 3.9
 price = 35
 
 [[item]]
@@ -93,6 +102,7 @@ id = 8
 name = "Bauxite"
 group = "Raw Materials"
 mass = 4
+volume = 2.2
 price = 25
 
 [[item]]
@@ -100,6 +110,7 @@ id = 9
 name = "Beronite"
 group = "Raw Materials"
 mass = 4
+volume = 2.2
 price = 40
 
 [[item]]
@@ -107,6 +118,7 @@ id = 10
 name = "Moralite"
 group = "Raw Materials"
 mass = 7
+volume = 3.9
 price = 100
 
 # Carbonaceous chondrite, the carbon ore the refineries need
@@ -115,6 +127,7 @@ id = 52
 name = "Chondrite"
 group = "Raw Materials"
 mass = 6
+volume = 3.3
 price = 28
 
 # Rare: a trace in the standard systems' rocky belts and rings, and nowhere
@@ -124,6 +137,7 @@ id = 71
 name = "Iridite"
 group = "Raw Materials"
 mass = 8
+volume = 4.4
 price = 260
 
 # --------------------------------------------------------------------------
@@ -135,6 +149,7 @@ id = 11
 name = "Iron"
 group = "Refined Materials"
 mass = 5
+volume = 2
 price = 50
 
 [[item]]
@@ -142,6 +157,7 @@ id = 12
 name = "Copper"
 group = "Refined Materials"
 mass = 5
+volume = 2
 price = 75
 
 [[item]]
@@ -149,6 +165,7 @@ id = 13
 name = "Aluminium"
 group = "Refined Materials"
 mass = 3
+volume = 1.2
 price = 55
 
 [[item]]
@@ -156,6 +173,7 @@ id = 14
 name = "Silver"
 group = "Refined Materials"
 mass = 5
+volume = 2
 price = 150
 
 [[item]]
@@ -163,6 +181,7 @@ id = 15
 name = "Gold"
 group = "Refined Materials"
 mass = 6
+volume = 2.4
 price = 200
 
 [[item]]
@@ -170,6 +189,7 @@ id = 16
 name = "Platinum"
 group = "Refined Materials"
 mass = 8
+volume = 3.2
 price = 250
 
 [[item]]
@@ -177,6 +197,7 @@ id = 17
 name = "Steel"
 group = "Refined Materials"
 mass = 7
+volume = 2.8
 price = 160
 
 [[item]]
@@ -184,6 +205,7 @@ id = 18
 name = "Micronite"
 group = "Refined Materials"
 mass = 5
+volume = 2
 price = 165
 
 [[item]]
@@ -191,6 +213,7 @@ id = 19
 name = "Glassiron"
 group = "Refined Materials"
 mass = 11
+volume = 4.4
 price = 280
 
 [[item]]
@@ -198,6 +221,7 @@ id = 20
 name = "Polymer Composite"
 group = "Refined Materials"
 mass = 3
+volume = 1.2
 price = 70
 
 [[item]]
@@ -205,6 +229,7 @@ id = 21
 name = "Thorium"
 group = "Refined Materials"
 mass = 9
+volume = 3.6
 price = 300
 
 # Refinery and factory feedstock: the production chains in
@@ -214,6 +239,7 @@ id = 53
 name = "Silicon"
 group = "Refined Materials"
 mass = 2
+volume = 0.8
 price = 55
 
 [[item]]
@@ -221,6 +247,7 @@ id = 54
 name = "Carbon"
 group = "Refined Materials"
 mass = 2
+volume = 0.8
 price = 60
 
 [[item]]
@@ -228,6 +255,7 @@ id = 55
 name = "Beryllium"
 group = "Refined Materials"
 mass = 2
+volume = 0.8
 price = 65
 
 [[item]]
@@ -235,6 +263,7 @@ id = 56
 name = "Lithium"
 group = "Refined Materials"
 mass = 1
+volume = 0.4
 price = 70
 
 [[item]]
@@ -242,6 +271,7 @@ id = 57
 name = "Boron"
 group = "Refined Materials"
 mass = 2
+volume = 0.8
 price = 50
 
 # Legacy called this Petroleum; it is biomass cracked into fuel and
@@ -251,6 +281,7 @@ id = 58
 name = "Hydrocarbons"
 group = "Refined Materials"
 mass = 6
+volume = 2.4
 price = 55
 
 [[item]]
@@ -258,6 +289,7 @@ id = 72
 name = "Iridium"
 group = "Refined Materials"
 mass = 6
+volume = 2.4
 price = 1350
 
 # --------------------------------------------------------------------------
@@ -269,6 +301,7 @@ id = 22
 name = "Hydrogen"
 group = "Gases"
 mass = 1
+volume = 2
 price = 25
 
 [[item]]
@@ -276,6 +309,7 @@ id = 23
 name = "Helium"
 group = "Gases"
 mass = 1
+volume = 2
 price = 10
 
 [[item]]
@@ -283,6 +317,7 @@ id = 24
 name = "Nitrogen"
 group = "Gases"
 mass = 1
+volume = 2
 price = 12
 
 [[item]]
@@ -290,6 +325,7 @@ id = 25
 name = "Oxygen"
 group = "Gases"
 mass = 1
+volume = 2
 price = 30
 
 # --------------------------------------------------------------------------
@@ -301,6 +337,7 @@ id = 26
 name = "Biomass"
 group = "Consumables"
 mass = 4
+volume = 4
 price = 60
 
 [[item]]
@@ -308,6 +345,7 @@ id = 27
 name = "Ice"
 group = "Consumables"
 mass = 5
+volume = 5
 price = 20
 
 [[item]]
@@ -315,6 +353,7 @@ id = 28
 name = "Water"
 group = "Consumables"
 mass = 4
+volume = 4
 price = 25
 
 # --------------------------------------------------------------------------
@@ -326,6 +365,7 @@ id = 29
 name = "Cogitator Core"
 group = "Equipment"
 mass = 34
+volume = 42.5
 price = 2850
 
 [[item]]
@@ -333,6 +373,7 @@ id = 30
 name = "Oracle's Eye"
 group = "Equipment"
 mass = 27
+volume = 33.8
 price = 3150
 
 [[item]]
@@ -340,6 +381,7 @@ id = 31
 name = "Pulse Drive"
 group = "Equipment"
 mass = 20
+volume = 25
 price = 7400
 
 [[item]]
@@ -347,6 +389,7 @@ id = 32
 name = "Riftwing Impeller"
 group = "Equipment"
 mass = 240
+volume = 300
 price = 4000
 
 [[item]]
@@ -354,6 +397,7 @@ id = 33
 name = "Ember Repeater"
 group = "Equipment"
 mass = 32
+volume = 40
 price = 3200
 
 [[item]]
@@ -361,6 +405,7 @@ id = 34
 name = "Starbolt Turret"
 group = "Equipment"
 mass = 36
+volume = 45
 price = 3600
 
 [[item]]
@@ -368,6 +413,7 @@ id = 35
 name = "Hornet Launcher"
 group = "Equipment"
 mass = 29
+volume = 36.2
 price = 3200
 
 [[item]]
@@ -375,6 +421,7 @@ id = 36
 name = "Ember Battery"
 group = "Equipment"
 mass = 180
+volume = 225
 price = 3000
 
 [[item]]
@@ -382,6 +429,7 @@ id = 37
 name = "Sunspear Array"
 group = "Equipment"
 mass = 205
+volume = 256.2
 price = 14000
 
 [[item]]
@@ -389,6 +437,7 @@ id = 38
 name = "Thunderhead Cannon"
 group = "Equipment"
 mass = 355
+volume = 443.8
 price = 9000
 
 [[item]]
@@ -396,6 +445,7 @@ id = 39
 name = "Hornet Battery"
 group = "Equipment"
 mass = 150
+volume = 187.5
 price = 2500
 
 # Modules a ship can be fitted with (res/data/modules.toml).
@@ -406,6 +456,7 @@ id = 59
 name = "Ward Surge"
 group = "Equipment"
 mass = 29
+volume = 36.2
 price = 1800
 
 [[item]]
@@ -413,6 +464,7 @@ id = 60
 name = "Drakescale Plating"
 group = "Equipment"
 mass = 90
+volume = 112.5
 price = 900
 
 [[item]]
@@ -420,6 +472,7 @@ id = 61
 name = "Aegis Cell"
 group = "Equipment"
 mass = 36
+volume = 45
 price = 1500
 
 [[item]]
@@ -427,6 +480,7 @@ id = 62
 name = "Vault Pod"
 group = "Equipment"
 mass = 65
+volume = 81.2
 price = 1100
 
 [[item]]
@@ -434,6 +488,7 @@ id = 63
 name = "Wyrmfire Burner"
 group = "Equipment"
 mass = 49
+volume = 61.2
 price = 2200
 
 [[item]]
@@ -441,6 +496,7 @@ id = 64
 name = "Wingbeat Thruster"
 group = "Equipment"
 mass = 43
+volume = 53.8
 price = 1400
 
 [[item]]
@@ -448,6 +504,7 @@ id = 65
 name = "Shield Projector"
 group = "Equipment"
 mass = 55
+volume = 68.8
 price = 2600
 
 [[item]]
@@ -455,6 +512,7 @@ id = 66
 name = "Mining Laser Mk I"
 group = "Equipment"
 mass = 45
+volume = 56.2
 price = 1700
 
 [[item]]
@@ -462,6 +520,7 @@ id = 67
 name = "Lodestar Scanner"
 group = "Equipment"
 mass = 24
+volume = 30
 price = 2000
 
 [[item]]
@@ -469,6 +528,7 @@ id = 68
 name = "Tradewind Datalink"
 group = "Equipment"
 mass = 22
+volume = 27.5
 price = 3400
 
 # The mind of an unmanned ship: iridium circuitry, infolytic chips and an
@@ -478,6 +538,7 @@ id = 73
 name = "Familiar Core"
 group = "Equipment"
 mass = 9
+volume = 11.2
 price = 17000
 
 # Hunting sensors (modules.toml): how far off a ship's signature shows, and
@@ -487,6 +548,7 @@ id = 77
 name = "Farseer Array"
 group = "Equipment"
 mass = 41
+volume = 51.2
 price = 7050
 
 [[item]]
@@ -494,6 +556,7 @@ id = 78
 name = "Huntsman Triangulator"
 group = "Equipment"
 mass = 22
+volume = 27.5
 price = 4550
 
 # --------------------------------------------------------------------------
@@ -506,6 +569,7 @@ id = 79
 name = "Starfold Drive"
 group = "Equipment"
 mass = 345
+volume = 431.2
 price = 420000
 
 [[item]]
@@ -513,6 +577,7 @@ id = 40
 name = "Imp Hull"
 group = "Constructs"
 mass = 15000
+volume = 19500
 price = 26500
 
 [[item]]
@@ -520,6 +585,7 @@ id = 41
 name = "Harpy Hull"
 group = "Constructs"
 mass = 32000
+volume = 41600
 price = 30000
 
 [[item]]
@@ -527,6 +593,7 @@ id = 42
 name = "Griffin Hull"
 group = "Constructs"
 mass = 75000
+volume = 97500
 price = 70000
 
 [[item]]
@@ -534,6 +601,7 @@ id = 43
 name = "Manticore Hull"
 group = "Constructs"
 mass = 102500
+volume = 133250
 price = 100000
 
 [[item]]
@@ -541,6 +609,7 @@ id = 44
 name = "Hydra Hull"
 group = "Constructs"
 mass = 237250
+volume = 308425
 price = 200000
 
 [[item]]
@@ -548,6 +617,7 @@ id = 45
 name = "Leviathan Hull"
 group = "Constructs"
 mass = 518000
+volume = 673400
 price = 500000
 
 [[item]]
@@ -555,6 +625,7 @@ id = 46
 name = "Starbase Fabricator"
 group = "Constructs"
 mass = 1550000
+volume = 2015000
 price = 1075000
 
 # Outpost kits: a station's core, prefabricated, that grows the rest
@@ -565,6 +636,7 @@ id = 69
 name = "Refinery Outpost Kit"
 group = "Constructs"
 mass = 2000
+volume = 2600
 price = 455000
 
 [[item]]
@@ -572,6 +644,7 @@ id = 70
 name = "Manufacturing Outpost Kit"
 group = "Constructs"
 mass = 2000
+volume = 2600
 price = 665000
 
 # An unmanned gunship, crated. Launched from an outpost's hangar to guard it
@@ -581,6 +654,7 @@ id = 74
 name = "Assault Drone"
 group = "Constructs"
 mass = 900
+volume = 1170
 price = 69000
 
 # --------------------------------------------------------------------------
@@ -592,6 +666,7 @@ id = 47
 name = "Waste"
 group = "Waste"
 mass = 1
+volume = 1.1
 price = 5
 
 [[item]]
@@ -599,6 +674,7 @@ id = 48
 name = "Radioactive Waste"
 group = "Waste"
 mass = 10
+volume = 11.5
 price = 30
 
 [[item]]
@@ -606,6 +682,7 @@ id = 49
 name = "Anodised Sludge"
 group = "Waste"
 mass = 9
+volume = 10.3
 price = 15
 
 # Salvage: what is left of a ship after a fight. Dropped by wrecks
@@ -615,6 +692,7 @@ id = 75
 name = "Hull Scrap"
 group = "Waste"
 mass = 5
+volume = 5.8
 price = 13
 
 [[item]]
@@ -622,6 +700,7 @@ id = 76
 name = "Salvaged Electronics"
 group = "Waste"
 mass = 2
+volume = 2.3
 price = 60
 
 # --------------------------------------------------------------------------
@@ -633,6 +712,7 @@ id = 50
 name = "Energy Cell"
 group = "Consumables"
 mass = 1
+volume = 1
 price = 20
 
 [[item]]
@@ -640,6 +720,7 @@ id = 51
 name = "Radioactive Isotopes"
 group = "Components"
 mass = 9
+volume = 9
 price = 630
 
 # --------------------------------------------------------------------------
@@ -653,6 +734,7 @@ id = 80
 name = "Ember Repeater Mk II"
 group = "Equipment"
 mass = 32
+volume = 40
 price = 5050
 
 [[item]]
@@ -660,6 +742,7 @@ id = 81
 name = "Starbolt Turret Mk II"
 group = "Equipment"
 mass = 36
+volume = 45
 price = 6500
 
 [[item]]
@@ -667,6 +750,7 @@ id = 82
 name = "Hornet Launcher Mk II"
 group = "Equipment"
 mass = 29
+volume = 36.2
 price = 5750
 
 [[item]]
@@ -674,6 +758,7 @@ id = 83
 name = "Thunderhead Cannon Mk II"
 group = "Equipment"
 mass = 355
+volume = 443.8
 price = 16200
 
 [[item]]
@@ -681,6 +766,7 @@ id = 84
 name = "Sunspear Array Mk II"
 group = "Equipment"
 mass = 205
+volume = 256.2
 price = 25200
 
 [[item]]
@@ -688,6 +774,7 @@ id = 85
 name = "Aegis Cell Mk II"
 group = "Equipment"
 mass = 36
+volume = 45
 price = 2700
 
 [[item]]
@@ -695,6 +782,7 @@ id = 86
 name = "Drakescale Plating Mk II"
 group = "Equipment"
 mass = 85
+volume = 106.2
 price = 1600
 
 [[item]]
@@ -702,6 +790,7 @@ id = 87
 name = "Wingbeat Thruster Mk II"
 group = "Equipment"
 mass = 43
+volume = 53.8
 price = 2500
 
 [[item]]
@@ -709,6 +798,7 @@ id = 88
 name = "Oracle's Eye Mk II"
 group = "Equipment"
 mass = 27
+volume = 33.8
 price = 4500
 
 [[item]]
@@ -716,6 +806,7 @@ id = 89
 name = "Cogitator Core Mk II"
 group = "Equipment"
 mass = 34
+volume = 42.5
 price = 4700
 
 [[item]]
@@ -723,6 +814,7 @@ id = 90
 name = "CMT-20 Drive Mk II"
 group = "Equipment"
 mass = 120
+volume = 150
 price = 12950
 
 [[item]]
@@ -730,6 +822,7 @@ id = 91
 name = "Ward Surge Mk II"
 group = "Equipment"
 mass = 29
+volume = 36.2
 price = 3250
 
 [[item]]
@@ -737,6 +830,7 @@ id = 92
 name = "Wyrmfire Burner Mk II"
 group = "Equipment"
 mass = 49
+volume = 61.2
 price = 3950
 
 [[item]]
@@ -744,6 +838,7 @@ id = 93
 name = "Mining Laser Mk II"
 group = "Equipment"
 mass = 45
+volume = 56.2
 price = 3050
 
 # --------------------------------------------------------------------------
@@ -756,6 +851,7 @@ id = 94
 name = "Sealed Cargo"
 group = "Freight"
 mass = 5
+volume = 5.8
 
 # --------------------------------------------------------------------------
 # Contraband (Config.game.smuggling): no lawful market trades it, a
@@ -768,6 +864,7 @@ id = 95
 name = "Combat Stims"
 group = "Contraband"
 mass = 1
+volume = 1.1
 price = 420
 
 [[item]]
@@ -775,6 +872,7 @@ id = 96
 name = "Unlicensed Arms"
 group = "Contraband"
 mass = 2
+volume = 2.2
 price = 880
 
 [[item]]
@@ -782,6 +880,7 @@ id = 97
 name = "Xeno Relics"
 group = "Contraband"
 mass = 1
+volume = 1.1
 price = 1600
 
 # --------------------------------------------------------------------------
@@ -793,6 +892,7 @@ id = 98
 name = "Tractor Beam Mk I"
 group = "Equipment"
 mass = 41
+volume = 51.2
 price = 1950
 
 [[item]]
@@ -800,6 +900,7 @@ id = 99
 name = "Tractor Beam Mk II"
 group = "Equipment"
 mass = 41
+volume = 51.2
 price = 3600
 
 # --------------------------------------------------------------------------
@@ -811,6 +912,7 @@ id = 100
 name = "Proton Condensate"
 group = "Raw Materials"
 mass = 2
+volume = 1.1
 price = 185
 
 [[item]]
@@ -818,6 +920,7 @@ id = 101
 name = "Neutron Flux"
 group = "Raw Materials"
 mass = 3
+volume = 1.7
 price = 650
 
 [[item]]
@@ -825,6 +928,7 @@ id = 102
 name = "Nebula Siphon"
 group = "Equipment"
 mass = 38
+volume = 47.5
 price = 2100
 
 [[item]]
@@ -832,6 +936,7 @@ id = 103
 name = "Nebula Siphon Mk II"
 group = "Equipment"
 mass = 38
+volume = 47.5
 price = 3850
 
 [[item]]
@@ -839,6 +944,7 @@ id = 104
 name = "Sunwell Collector"
 group = "Equipment"
 mass = 43
+volume = 53.8
 price = 2600
 
 [[item]]
@@ -846,6 +952,7 @@ id = 105
 name = "Sunwell Collector Mk II"
 group = "Equipment"
 mass = 43
+volume = 53.8
 price = 4600
 
 # --------------------------------------------------------------------------
@@ -857,6 +964,7 @@ id = 106
 name = "Cobaltite"
 group = "Raw Materials"
 mass = 7
+volume = 3.9
 price = 165
 
 [[item]]
@@ -864,6 +972,7 @@ id = 107
 name = "Degenerate Matter"
 group = "Raw Materials"
 mass = 10
+volume = 5.5
 price = 420
 
 [[item]]
@@ -871,6 +980,7 @@ id = 108
 name = "Xenon Gas"
 group = "Raw Materials"
 mass = 2
+volume = 1.1
 price = 230
 
 [[item]]
@@ -878,6 +988,7 @@ id = 109
 name = "Fullerene Vapor"
 group = "Raw Materials"
 mass = 3
+volume = 1.7
 price = 440
 
 [[item]]
@@ -885,6 +996,7 @@ id = 110
 name = "Higgs Condensate"
 group = "Raw Materials"
 mass = 3
+volume = 1.7
 price = 980
 
 [[item]]
@@ -892,6 +1004,7 @@ id = 111
 name = "Encrypted Flight Record"
 group = "Data"
 mass = 2
+volume = 2
 price = 850
 
 [[item]]
@@ -899,6 +1012,7 @@ id = 112
 name = "Overcharged Core Fragment"
 group = "Data"
 mass = 4
+volume = 4
 price = 2100
 
 [[item]]
@@ -906,6 +1020,7 @@ id = 113
 name = "Wasp Swarm Pod"
 group = "Equipment"
 mass = 32
+volume = 40
 price = 4400
 
 [[item]]
@@ -913,6 +1028,7 @@ id = 114
 name = "Kraken Torpedo Bay"
 group = "Equipment"
 mass = 275
+volume = 343.8
 price = 14800
 
 # --------------------------------------------------------------------------
@@ -924,6 +1040,7 @@ id = 115
 name = "Shadow Hold"
 group = "Equipment"
 mass = 22
+volume = 27.5
 price = 6500
 
 [[item]]
@@ -931,6 +1048,7 @@ id = 116
 name = "Enhanced Shadow Hold"
 group = "Equipment"
 mass = 60
+volume = 75
 price = 22000
 
 # --------------------------------------------------------------------------
@@ -943,6 +1061,7 @@ id = 117
 name = "Bulwark Plating"
 group = "Equipment"
 mass = 29
+volume = 36.2
 price = 2600
 
 [[item]]
@@ -950,6 +1069,7 @@ id = 118
 name = "Bulwark Shield Lattice"
 group = "Equipment"
 mass = 24
+volume = 30
 price = 3900
 
 [[item]]
@@ -957,6 +1077,7 @@ id = 119
 name = "Bulwark Starbolt Turret"
 group = "Equipment"
 mass = 36
+volume = 45
 price = 8600
 
 [[item]]
@@ -964,6 +1085,7 @@ id = 120
 name = "Bulwark Aegis Projector"
 group = "Equipment"
 mass = 27
+volume = 33.8
 price = 6200
 
 [[item]]
@@ -971,6 +1093,7 @@ id = 121
 name = "Lance Targeting Suite"
 group = "Equipment"
 mass = 16
+volume = 20
 price = 4200
 
 [[item]]
@@ -978,6 +1101,7 @@ id = 122
 name = "Lance Hunter Array"
 group = "Equipment"
 mass = 22
+volume = 27.5
 price = 5600
 
 [[item]]
@@ -985,6 +1109,7 @@ id = 123
 name = "Lance Railgun"
 group = "Equipment"
 mass = 240
+volume = 300
 price = 21500
 
 [[item]]
@@ -992,6 +1117,7 @@ id = 124
 name = "Lance Fire Computer"
 group = "Equipment"
 mass = 13
+volume = 16.2
 price = 6400
 
 [[item]]
@@ -999,6 +1125,7 @@ id = 125
 name = "Vanguard Vectoring Thrusters"
 group = "Equipment"
 mass = 19
+volume = 23.8
 price = 3300
 
 [[item]]
@@ -1006,6 +1133,7 @@ id = 126
 name = "Vanguard Drive"
 group = "Equipment"
 mass = 29
+volume = 36.2
 price = 4600
 
 [[item]]
@@ -1013,6 +1141,7 @@ id = 127
 name = "Vanguard Ember Repeater"
 group = "Equipment"
 mass = 32
+volume = 40
 price = 6800
 
 [[item]]
@@ -1020,6 +1149,7 @@ id = 128
 name = "Vanguard Overburner"
 group = "Equipment"
 mass = 24
+volume = 30
 price = 6000
 
 [[item]]
@@ -1027,6 +1157,7 @@ id = 129
 name = "Reaver Ram Plating"
 group = "Equipment"
 mass = 34
+volume = 42.5
 price = 2400
 
 [[item]]
@@ -1034,6 +1165,7 @@ id = 130
 name = "Reaver Scattergun"
 group = "Equipment"
 mass = 34
+volume = 42.5
 price = 7600
 
 [[item]]
@@ -1041,6 +1173,7 @@ id = 131
 name = "Reaver Hull Welder"
 group = "Equipment"
 mass = 36
+volume = 45
 price = 6600
 
 [[item]]
@@ -1048,6 +1181,7 @@ id = 132
 name = "Reaver Plunder Hold"
 group = "Equipment"
 mass = 45
+volume = 56.2
 price = 7200
 
 [[item]]
@@ -1055,6 +1189,7 @@ id = 133
 name = "Shade Baffled Hold"
 group = "Equipment"
 mass = 19
+volume = 23.8
 price = 5200
 
 [[item]]
@@ -1062,6 +1197,7 @@ id = 134
 name = "Shade Sniffer"
 group = "Equipment"
 mass = 16
+volume = 20
 price = 5000
 
 [[item]]
@@ -1069,6 +1205,7 @@ id = 135
 name = "Shade Needle Rail"
 group = "Equipment"
 mass = 230
+volume = 287.5
 price = 22500
 
 [[item]]
@@ -1076,6 +1213,7 @@ id = 136
 name = "Shade Ghost Engine"
 group = "Equipment"
 mass = 27
+volume = 33.8
 price = 7000
 
 [[item]]
@@ -1083,6 +1221,7 @@ id = 137
 name = "Corsair Gutter Pod"
 group = "Equipment"
 mass = 36
+volume = 45
 price = 2800
 
 [[item]]
@@ -1090,6 +1229,7 @@ id = 138
 name = "Corsair Prospector Rig"
 group = "Equipment"
 mass = 19
+volume = 23.8
 price = 4400
 
 [[item]]
@@ -1097,6 +1237,7 @@ id = 139
 name = "Corsair Burst Laser"
 group = "Equipment"
 mass = 34
+volume = 42.5
 price = 7800
 
 [[item]]
@@ -1104,6 +1245,7 @@ id = 140
 name = "Corsair Fence Link"
 group = "Equipment"
 mass = 13
+volume = 16.2
 price = 6800
 
 # --------------------------------------------------------------------------
@@ -1115,6 +1257,7 @@ id = 141
 name = "Capacitor Cell"
 group = "Components"
 mass = 2
+volume = 2
 price = 190
 
 [[item]]
@@ -1122,6 +1265,7 @@ id = 142
 name = "Cryo-Propellant"
 group = "Components"
 mass = 2
+volume = 2
 price = 140
 
 [[item]]
@@ -1129,6 +1273,7 @@ id = 143
 name = "Superconductor Coil"
 group = "Components"
 mass = 3
+volume = 3
 price = 360
 
 [[item]]
@@ -1136,6 +1281,7 @@ id = 144
 name = "Optics Matrix"
 group = "Components"
 mass = 2
+volume = 2
 price = 290
 
 [[item]]
@@ -1143,6 +1289,7 @@ id = 145
 name = "Plasma Injector"
 group = "Components"
 mass = 3
+volume = 3
 price = 420
 
 [[item]]
@@ -1150,6 +1297,7 @@ id = 146
 name = "Guidance Chip"
 group = "Components"
 mass = 1
+volume = 1
 price = 340
 
 [[item]]
@@ -1157,6 +1305,7 @@ id = 147
 name = "Reinforced Bulkhead"
 group = "Components"
 mass = 8
+volume = 8
 price = 380
 
 [[item]]
@@ -1164,6 +1313,7 @@ id = 148
 name = "Exotic Stabilizer"
 group = "Components"
 mass = 3
+volume = 3
 price = 920
 
 # --------------------------------------------------------------------------
@@ -1175,6 +1325,7 @@ id = 153
 name = "Ore Stripper Co-Processor"
 group = "Equipment"
 mass = 14
+volume = 17.5
 price = 2400
 
 [[item]]
@@ -1182,6 +1333,7 @@ id = 154
 name = "Ore Stripper Co-Processor Mk II"
 group = "Equipment"
 mass = 16
+volume = 20
 price = 6200
 
 [[item]]
@@ -1189,6 +1341,7 @@ id = 155
 name = "Harvester Flow Regulator"
 group = "Equipment"
 mass = 16
+volume = 20
 price = 3200
 
 [[item]]
@@ -1196,6 +1349,7 @@ id = 156
 name = "Vault Pod Mk II"
 group = "Equipment"
 mass = 22
+volume = 27.5
 price = 4800
 
 [[item]]
@@ -1203,6 +1357,7 @@ id = 157
 name = "Lodestar Scanner Mk II"
 group = "Equipment"
 mass = 13
+volume = 16.2
 price = 5200
 
 [[item]]
@@ -1210,6 +1365,7 @@ id = 158
 name = "Shield Projector Mk II"
 group = "Equipment"
 mass = 29
+volume = 36.2
 price = 6800
 
 [[item]]
@@ -1217,6 +1373,7 @@ id = 159
 name = "Starfold Drive Mk II"
 group = "Equipment"
 mass = 365
+volume = 456.2
 price = 485000
 
 [[item]]
@@ -1224,6 +1381,7 @@ id = 160
 name = "Tradewind Datalink Mk II"
 group = "Equipment"
 mass = 11
+volume = 13.8
 price = 4900
 
 [[item]]
@@ -1231,6 +1389,7 @@ id = 161
 name = "Overclocked Thruster Manifold"
 group = "Equipment"
 mass = 17
+volume = 21.2
 price = 3400
 
 [[item]]
@@ -1238,6 +1397,7 @@ id = 162
 name = "Bulkhead Cargo Racks"
 group = "Equipment"
 mass = 29
+volume = 36.2
 price = 3100
 
 [[item]]
@@ -1245,6 +1405,7 @@ id = 163
 name = "Reactive Armor Membrane"
 group = "Equipment"
 mass = 28
+volume = 35
 price = 4100
 
 [[item]]
@@ -1252,6 +1413,7 @@ id = 164
 name = "Capacitor Shield Relay"
 group = "Equipment"
 mass = 16
+volume = 20
 price = 3600
 
 [[item]]
@@ -1259,6 +1421,7 @@ id = 165
 name = "Tracking Computer"
 group = "Equipment"
 mass = 14
+volume = 17.5
 price = 3800
 
 [[item]]
@@ -1266,6 +1429,7 @@ id = 166
 name = "Tracking Computer Mk II"
 group = "Equipment"
 mass = 16
+volume = 20
 price = 7400
 
 [[item]]
@@ -1273,6 +1437,7 @@ id = 167
 name = "Adaptive Shield Hardener"
 group = "Equipment"
 mass = 19
+volume = 23.8
 price = 4200
 
 [[item]]
@@ -1280,6 +1445,7 @@ id = 168
 name = "Adaptive Shield Hardener Mk II"
 group = "Equipment"
 mass = 20
+volume = 25
 price = 8200
 
 [[item]]
@@ -1287,6 +1453,7 @@ id = 169
 name = "ECM Chaff Pod"
 group = "Equipment"
 mass = 14
+volume = 17.5
 price = 3900
 
 [[item]]
@@ -1294,6 +1461,7 @@ id = 170
 name = "Warp Core Stabilizer"
 group = "Equipment"
 mass = 20
+volume = 25
 price = 4600
 
 [[item]]
@@ -1301,6 +1469,7 @@ id = 171
 name = "Drone Control Unit"
 group = "Equipment"
 mass = 22
+volume = 27.5
 price = 5400
 
 # --------------------------------------------------------------------------
@@ -1312,6 +1481,7 @@ id = 172
 name = "Scarab Hull"
 group = "Constructs"
 mass = 420
+volume = 546
 price = 28000
 
 [[item]]
@@ -1319,6 +1489,7 @@ id = 173
 name = "Behemoth Hull"
 group = "Constructs"
 mass = 950
+volume = 1235
 price = 64000
 
 [[item]]
@@ -1326,6 +1497,7 @@ id = 174
 name = "Sphinx Hull"
 group = "Constructs"
 mass = 240
+volume = 312
 price = 34000
 
 [[item]]
@@ -1333,6 +1505,7 @@ id = 175
 name = "Titan Hull"
 group = "Constructs"
 mass = 1280
+volume = 1664
 price = 135000
 
 [[item]]
@@ -1340,6 +1513,7 @@ id = 176
 name = "Phoenix Hull"
 group = "Constructs"
 mass = 440
+volume = 572
 price = 36000
 
 [[item]]
@@ -1347,6 +1521,7 @@ id = 177
 name = "Wraith Hull"
 group = "Constructs"
 mass = 210
+volume = 273
 price = 32000
 
 [[item]]
@@ -1354,6 +1529,7 @@ id = 178
 name = "Basilisk Hull"
 group = "Constructs"
 mass = 520
+volume = 676
 price = 52000
 
 [[item]]
@@ -1361,6 +1537,7 @@ id = 179
 name = "Minotaur Hull"
 group = "Constructs"
 mass = 640
+volume = 832
 price = 56000
 
 # --------------------------------------------------------------------------
@@ -1372,6 +1549,7 @@ id = 180
 name = "Carbon-Titanium Alloy"
 group = "Refined Materials"
 mass = 8
+volume = 3.2
 price = 620
 
 [[item]]
@@ -1379,6 +1557,7 @@ id = 181
 name = "Fullerene Nanoweave"
 group = "Refined Materials"
 mass = 4
+volume = 1.6
 price = 480
 
 [[item]]
@@ -1386,6 +1565,7 @@ id = 182
 name = "Quantum Core Lattice"
 group = "Refined Materials"
 mass = 9
+volume = 3.6
 price = 3150
 
 # --------------------------------------------------------------------------
@@ -1397,6 +1577,7 @@ id = 183
 name = "Structural Hull Frame"
 group = "Components"
 mass = 17
+volume = 17
 price = 1850
 
 [[item]]
@@ -1404,6 +1585,7 @@ id = 184
 name = "Sublight Thruster Assembly"
 group = "Components"
 mass = 12
+volume = 12
 price = 1480
 
 [[item]]
@@ -1411,6 +1593,7 @@ id = 185
 name = "Fusion Reactor Core"
 group = "Components"
 mass = 15
+volume = 15
 price = 2050
 
 [[item]]
@@ -1418,6 +1601,7 @@ id = 186
 name = "Avionics & Sensor Suite"
 group = "Components"
 mass = 8
+volume = 8
 price = 1720
 
 [[item]]
@@ -1425,6 +1609,7 @@ id = 187
 name = "Armored Keel Section"
 group = "Components"
 mass = 23
+volume = 23
 price = 2650
 
 [[item]]
@@ -1432,6 +1617,7 @@ id = 188
 name = "Shield Emitter Matrix"
 group = "Components"
 mass = 11
+volume = 11
 price = 2280
 
 [[item]]
@@ -1439,6 +1625,7 @@ id = 189
 name = "Modular Cargo Bay"
 group = "Components"
 mass = 18
+volume = 18
 price = 1480
 
 [[item]]
@@ -1446,6 +1633,7 @@ id = 190
 name = "Capital Drive Core"
 group = "Components"
 mass = 35
+volume = 35
 price = 9800
 
 # --------------------------------------------------------------------------
@@ -1457,6 +1645,7 @@ id = 191
 name = "Ballistic Overcharger"
 group = "Equipment"
 mass = 16
+volume = 20
 price = 4200
 
 [[item]]
@@ -1464,6 +1653,7 @@ id = 192
 name = "Heavy Gyrostabilizer"
 group = "Equipment"
 mass = 25
+volume = 31.2
 price = 7400
 
 [[item]]
@@ -1471,6 +1661,7 @@ id = 193
 name = "Long-Sight Optics Array"
 group = "Equipment"
 mass = 14
+volume = 17.5
 price = 4600
 
 [[item]]
@@ -1478,6 +1669,7 @@ id = 194
 name = "Overclocked Target Painter"
 group = "Equipment"
 mass = 19
+volume = 23.8
 price = 6200
 
 [[item]]
@@ -1485,6 +1677,7 @@ id = 195
 name = "Inertial Stabilizer"
 group = "Equipment"
 mass = 14
+volume = 17.5
 price = 3800
 
 [[item]]
@@ -1492,6 +1685,7 @@ id = 196
 name = "Microwarp Accelerator"
 group = "Equipment"
 mass = 24
+volume = 30
 price = 6600
 
 [[item]]
@@ -1499,6 +1693,7 @@ id = 197
 name = "Slipstream Spool Coils"
 group = "Equipment"
 mass = 16
+volume = 20
 price = 4800
 
 [[item]]
@@ -1506,6 +1701,7 @@ id = 198
 name = "Featherweight Composite Frame"
 group = "Equipment"
 mass = 17
+volume = 21.2
 price = 5800
 
 [[item]]
@@ -1513,6 +1709,7 @@ id = 199
 name = "Aegis Bastion Field"
 group = "Equipment"
 mass = 30
+volume = 37.5
 price = 7200
 
 [[item]]
@@ -1520,6 +1717,7 @@ id = 200
 name = "Ablative Hull Bulkheads"
 group = "Equipment"
 mass = 36
+volume = 45
 price = 6400
 
 [[item]]
@@ -1527,6 +1725,7 @@ id = 201
 name = "Shield-to-Armor Converter"
 group = "Equipment"
 mass = 20
+volume = 25
 price = 4400
 
 [[item]]
@@ -1534,6 +1733,7 @@ id = 202
 name = "Overcharged Shield Capacitor"
 group = "Equipment"
 mass = 17
+volume = 21.2
 price = 4600
 
 [[item]]
@@ -1541,6 +1741,7 @@ id = 203
 name = "Strip-Mining Overcharger"
 group = "Equipment"
 mass = 23
+volume = 28.8
 price = 5400
 
 [[item]]
@@ -1548,6 +1749,7 @@ id = 204
 name = "Deep-Core Survey Suite"
 group = "Equipment"
 mass = 16
+volume = 20
 price = 5200
 
 [[item]]
@@ -1555,6 +1757,7 @@ id = 205
 name = "Baffled Smuggler Compartments"
 group = "Equipment"
 mass = 17
+volume = 21.2
 price = 5600
 
 [[item]]
@@ -1562,6 +1765,7 @@ id = 206
 name = "Expanded Freight Frame"
 group = "Equipment"
 mass = 55
+volume = 68.8
 price = 9200
 
 # Sovereign gear: the player's own faction's line, researched at its hub
@@ -1572,6 +1776,7 @@ id = 207
 name = "Sovereign Command Plating"
 group = "Equipment"
 mass = 28
+volume = 35
 price = 3400
 
 [[item]]
@@ -1579,6 +1784,7 @@ id = 208
 name = "Sovereign Lattice Drive"
 group = "Equipment"
 mass = 25
+volume = 31.2
 price = 6200
 
 [[item]]
@@ -1586,6 +1792,7 @@ id = 209
 name = "Sovereign Lancer"
 group = "Equipment"
 mass = 36
+volume = 45
 price = 9800
 
 [[item]]
@@ -1593,6 +1800,7 @@ id = 210
 name = "Sovereign Bastion Core"
 group = "Equipment"
 mass = 29
+volume = 36.2
 price = 12500
 
 # Mk II patterns: each realm's and clan's fitting, reverse-engineered at the
@@ -1604,6 +1812,7 @@ id = 211
 name = "Bulwark Plating Mk II"
 group = "Equipment"
 mass = 29
+volume = 36.2
 price = 4200
 
 [[item]]
@@ -1611,6 +1820,7 @@ id = 212
 name = "Bulwark Shield Lattice Mk II"
 group = "Equipment"
 mass = 24
+volume = 30
 price = 6200
 
 [[item]]
@@ -1618,6 +1828,7 @@ id = 213
 name = "Bulwark Starbolt Turret Mk II"
 group = "Equipment"
 mass = 36
+volume = 45
 price = 13800
 
 [[item]]
@@ -1625,6 +1836,7 @@ id = 214
 name = "Bulwark Aegis Projector Mk II"
 group = "Equipment"
 mass = 27
+volume = 33.8
 price = 9900
 
 [[item]]
@@ -1632,6 +1844,7 @@ id = 215
 name = "Lance Targeting Suite Mk II"
 group = "Equipment"
 mass = 16
+volume = 20
 price = 6700
 
 [[item]]
@@ -1639,6 +1852,7 @@ id = 216
 name = "Lance Hunter Array Mk II"
 group = "Equipment"
 mass = 22
+volume = 27.5
 price = 9000
 
 [[item]]
@@ -1646,6 +1860,7 @@ id = 217
 name = "Lance Railgun Mk II"
 group = "Equipment"
 mass = 240
+volume = 300
 price = 34400
 
 [[item]]
@@ -1653,6 +1868,7 @@ id = 218
 name = "Lance Fire Computer Mk II"
 group = "Equipment"
 mass = 13
+volume = 16.2
 price = 10200
 
 [[item]]
@@ -1660,6 +1876,7 @@ id = 219
 name = "Vanguard Vectoring Thrusters Mk II"
 group = "Equipment"
 mass = 19
+volume = 23.8
 price = 5300
 
 [[item]]
@@ -1667,6 +1884,7 @@ id = 220
 name = "Vanguard Drive Mk II"
 group = "Equipment"
 mass = 29
+volume = 36.2
 price = 7400
 
 [[item]]
@@ -1674,6 +1892,7 @@ id = 221
 name = "Vanguard Ember Repeater Mk II"
 group = "Equipment"
 mass = 32
+volume = 40
 price = 10900
 
 [[item]]
@@ -1681,6 +1900,7 @@ id = 222
 name = "Vanguard Overburner Mk II"
 group = "Equipment"
 mass = 24
+volume = 30
 price = 9600
 
 [[item]]
@@ -1688,6 +1908,7 @@ id = 223
 name = "Reaver Ram Plating Mk II"
 group = "Equipment"
 mass = 34
+volume = 42.5
 price = 3800
 
 [[item]]
@@ -1695,6 +1916,7 @@ id = 224
 name = "Reaver Scattergun Mk II"
 group = "Equipment"
 mass = 34
+volume = 42.5
 price = 12200
 
 [[item]]
@@ -1702,6 +1924,7 @@ id = 225
 name = "Reaver Hull Welder Mk II"
 group = "Equipment"
 mass = 36
+volume = 45
 price = 10600
 
 [[item]]
@@ -1709,6 +1932,7 @@ id = 226
 name = "Reaver Plunder Hold Mk II"
 group = "Equipment"
 mass = 45
+volume = 56.2
 price = 11500
 
 [[item]]
@@ -1716,6 +1940,7 @@ id = 227
 name = "Shade Baffled Hold Mk II"
 group = "Equipment"
 mass = 19
+volume = 23.8
 price = 8300
 
 [[item]]
@@ -1723,6 +1948,7 @@ id = 228
 name = "Shade Sniffer Mk II"
 group = "Equipment"
 mass = 16
+volume = 20
 price = 8000
 
 [[item]]
@@ -1730,6 +1956,7 @@ id = 229
 name = "Shade Needle Rail Mk II"
 group = "Equipment"
 mass = 230
+volume = 287.5
 price = 36000
 
 [[item]]
@@ -1737,6 +1964,7 @@ id = 230
 name = "Shade Ghost Engine Mk II"
 group = "Equipment"
 mass = 27
+volume = 33.8
 price = 11200
 
 [[item]]
@@ -1744,6 +1972,7 @@ id = 231
 name = "Corsair Gutter Pod Mk II"
 group = "Equipment"
 mass = 36
+volume = 45
 price = 4500
 
 [[item]]
@@ -1751,6 +1980,7 @@ id = 232
 name = "Corsair Prospector Rig Mk II"
 group = "Equipment"
 mass = 19
+volume = 23.8
 price = 7000
 
 [[item]]
@@ -1758,6 +1988,7 @@ id = 233
 name = "Corsair Burst Laser Mk II"
 group = "Equipment"
 mass = 34
+volume = 42.5
 price = 12500
 
 [[item]]
@@ -1765,6 +1996,7 @@ id = 234
 name = "Corsair Fence Link Mk II"
 group = "Equipment"
 mass = 13
+volume = 16.2
 price = 10900
 
 [[item]]
@@ -1772,6 +2004,7 @@ id = 235
 name = "Helium-3"
 group = "Raw Materials"
 mass = 1
+volume = 0.6
 price = 180
 
 [[item]]
@@ -1779,6 +2012,7 @@ id = 236
 name = "Cryonite"
 group = "Raw Materials"
 mass = 3
+volume = 1.7
 price = 220
 
 [[item]]
@@ -1786,6 +2020,7 @@ id = 237
 name = "Titanite"
 group = "Raw Materials"
 mass = 6
+volume = 3.3
 price = 220
 
 [[item]]
@@ -1793,6 +2028,7 @@ id = 238
 name = "Neodymite"
 group = "Raw Materials"
 mass = 6
+volume = 3.3
 price = 700
 
 [[item]]
@@ -1800,6 +2036,7 @@ id = 239
 name = "Lunar Lance"
 group = "Equipment"
 mass = 220
+volume = 275
 price = 68000
 
 [[item]]
@@ -1807,6 +2044,7 @@ id = 240
 name = "Bakunawa Hull"
 group = "Constructs"
 mass = 1400
+volume = 1820
 price = 145000
 
 # Planetary extraction: the Planetary Lance and the Jormungandr that carries
@@ -1817,6 +2055,7 @@ id = 241
 name = "Planetary Lance"
 group = "Equipment"
 mass = 380
+volume = 475
 price = 236000
 
 [[item]]
@@ -1824,6 +2063,7 @@ id = 242
 name = "Jormungandr Hull"
 group = "Constructs"
 mass = 2600
+volume = 3380
 price = 420000
 
 [[item]]
@@ -1831,6 +2071,7 @@ id = 243
 name = "Diamond"
 group = "Raw Materials"
 mass = 2
+volume = 1.1
 price = 330
 
 [[item]]
@@ -1838,6 +2079,7 @@ id = 244
 name = "Resonant Quartz"
 group = "Raw Materials"
 mass = 3
+volume = 1.7
 price = 460
 
 [[item]]
@@ -1845,6 +2087,7 @@ id = 245
 name = "Lumen Spore"
 group = "Raw Materials"
 mass = 1
+volume = 0.6
 price = 270
 
 [[item]]
@@ -1852,6 +2095,7 @@ id = 246
 name = "Cavern Bore"
 group = "Equipment"
 mass = 85
+volume = 106.2
 price = 48000
 
 [[item]]
@@ -1859,6 +2103,7 @@ id = 247
 name = "Hideout Anchor Kit"
 group = "Constructs"
 mass = 1200
+volume = 1560
 price = 285000
 
 [[item]]
@@ -1866,6 +2111,7 @@ id = 248
 name = "Maelstrom Anchor"
 group = "Equipment"
 mass = 32
+volume = 40
 price = 14500
 
 [[item]]
@@ -1873,6 +2119,7 @@ id = 249
 name = "Mirage Shroud"
 group = "Equipment"
 mass = 24
+volume = 30
 price = 12800
 
 [[item]]
@@ -1880,6 +2127,7 @@ id = 250
 name = "Aether Sightline"
 group = "Equipment"
 mass = 28
+volume = 35
 price = 16200
 
 [[item]]
@@ -1887,6 +2135,7 @@ id = 251
 name = "Fury Conduit"
 group = "Equipment"
 mass = 35
+volume = 43.8
 price = 18500
 
 [[item]]
@@ -1894,6 +2143,7 @@ id = 252
 name = "Aegis Bastion"
 group = "Equipment"
 mass = 40
+volume = 50
 price = 19500
 
 [[item]]
@@ -1901,6 +2151,7 @@ id = 253
 name = "Aegis Citadel Core"
 group = "Equipment"
 mass = 240
+volume = 300
 price = 165000
 
 [[item]]
@@ -1908,6 +2159,7 @@ id = 254
 name = "Siege Gyro-Stabilizer"
 group = "Equipment"
 mass = 140
+volume = 175
 price = 92000
 
 [[item]]
@@ -1915,6 +2167,7 @@ id = 255
 name = "Deep-Core Mining Rig"
 group = "Equipment"
 mass = 48
+volume = 60
 price = 28000
 
 [[item]]
@@ -1922,6 +2175,7 @@ id = 256
 name = "Vortex Siphon Booster"
 group = "Equipment"
 mass = 26
+volume = 32.5
 price = 18500
 
 [[item]]
@@ -1929,6 +2183,7 @@ id = 257
 name = "Salvage Disassembler Rig"
 group = "Equipment"
 mass = 28
+volume = 35
 price = 19500
 
 [[item]]
@@ -1936,6 +2191,7 @@ id = 258
 name = "Graviton Tether Array"
 group = "Equipment"
 mass = 95
+volume = 118.8
 price = 64000
 
 [[item]]
@@ -1943,6 +2199,7 @@ id = 259
 name = "Repair Transfer Drone Bay"
 group = "Equipment"
 mass = 110
+volume = 137.5
 price = 78000
 
 [[item]]
@@ -1950,6 +2207,7 @@ id = 260
 name = "Sensor Relay Beacon"
 group = "Equipment"
 mass = 44
+volume = 55
 price = 34000
 
 [[item]]
@@ -1957,6 +2215,7 @@ id = 261
 name = "Interdiction Pulse Generator"
 group = "Equipment"
 mass = 52
+volume = 65
 price = 42000
 
 [[item]]
@@ -1964,6 +2223,7 @@ id = 262
 name = "Cloaking Field Array"
 group = "Equipment"
 mass = 30
+volume = 37.5
 price = 36000
 
 [[item]]
@@ -1971,6 +2231,7 @@ id = 263
 name = "Siege Bastion Matrix"
 group = "Equipment"
 mass = 260
+volume = 325
 price = 185000
 
 [[item]]
@@ -1978,6 +2239,7 @@ id = 264
 name = "Broadside Overdrive Core"
 group = "Equipment"
 mass = 250
+volume = 312.5
 price = 178000
 
 [[item]]
@@ -1985,6 +2247,7 @@ id = 265
 name = "Sovereign Command Spire"
 group = "Equipment"
 mass = 280
+volume = 350
 price = 210000
 
 [[item]]
@@ -1992,6 +2255,7 @@ id = 266
 name = "Deep-Space Fold Core"
 group = "Equipment"
 mass = 220
+volume = 275
 price = 195000
 
 [[item]]
@@ -1999,6 +2263,7 @@ id = 267
 name = "Orbital Foundry Core"
 group = "Equipment"
 mass = 310
+volume = 387.5
 price = 205000
 
 # The next free item id: 268

@@ -423,7 +423,7 @@ function ItemTiers.describe(itemOrId)
             end
             local baseCargo = hull.cargoCapacity
                 or (Config.game and Config.game.cargo and Config.game.cargo.holdCapacity) or 2400
-            stats[#stats + 1] = { label = "Cargo Hold", value = string.format("%d t", baseCargo),
+            stats[#stats + 1] = { label = "Cargo Hold", value = string.format("%d m³", baseCargo),
                 tone = hull.cargoCapacity and hull.cargoCapacity > 2400 and "good" or "normal" }
             if hull.bonuses then
                 if hull.bonuses.miningRate and hull.bonuses.miningRate ~= 1 then
@@ -484,17 +484,18 @@ function ItemTiers.describe(itemOrId)
         end
     end
 
-    local mass = item.mass or 0
-    local massText
-    if mass >= 100 then
-        -- Whole tonnes, with thousands separators
-        local digits = tostring(math.floor(mass + 0.5)):reverse():gsub("(%d%d%d)", "%1,"):reverse()
-        massText = digits:gsub("^,", "") .. " t"
-    elseif mass > 0 then
-        massText = string.format("%.1f t", mass)
-    else
-        massText = "0 t"
+    local function fmtMeasure(val, unit)
+        if val >= 100 then
+            local digits = tostring(math.floor(val + 0.5)):reverse():gsub("(%d%d%d)", "%1,"):reverse()
+            return digits:gsub("^,", "") .. " " .. unit
+        elseif val > 0 then
+            return string.format("%.1f %s", val, unit)
+        end
+        return "0 " .. unit
     end
+    local vol = item.volume ~= nil and item.volume or (item.mass or 0)
+    local mass = item.mass or 0
+    local massText = fmtMeasure(vol, "m³") .. " · " .. fmtMeasure(mass, "t")
     local priceText = formatCredits(item.startEquilibriumPrice)
 
     return {

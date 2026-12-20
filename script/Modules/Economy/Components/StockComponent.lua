@@ -67,7 +67,28 @@ function StockComponent:isBerthed(itemId)
     return self.berths == true and isHull(Items:getDefinition(itemId))
 end
 
---- The mass of everything held (hulls in berths not counted).
+--- The total volume (m^3) of everything held (hulls in berths not counted).
+---@return number
+function StockComponent:getUsedVolume()
+    local vol = 0
+    for id, units in pairs(self.units) do
+        local def = Items:getDefinition(id)
+        if not (self.berths and isHull(def)) then
+            local v = def and (def.volume ~= nil and def.volume or def.mass) or 0
+            vol = vol + v * units
+        end
+    end
+    return vol
+end
+
+--- The volume (m^3) that still fits, or math.huge without a capacity.
+---@return number
+function StockComponent:getFreeVolume()
+    if not self.capacity then return math.huge end
+    return math.max(0, self.capacity - self:getUsedVolume())
+end
+
+--- The mass (tonnes) of everything held (hulls in berths not counted).
 ---@return number
 function StockComponent:getUsedMass()
     local mass = 0
@@ -80,23 +101,22 @@ function StockComponent:getUsedMass()
     return mass
 end
 
---- The mass that still fits, or math.huge without a capacity.
+--- Backwards-compatible alias for `getFreeVolume()`.
 ---@return number
 function StockComponent:getFreeMass()
-    if not self.capacity then return math.huge end
-    return math.max(0, self.capacity - self:getUsedMass())
+    return self:getFreeVolume()
 end
 
---- How many units of an item would still fit.
+--- How many units of an item would still fit by volume (m^3).
 ---@param itemId integer
 ---@return number
 function StockComponent:getRoomFor(itemId)
     if not self.capacity then return math.huge end
     if self:isBerthed(itemId) then return math.huge end
     local def = Items:getDefinition(itemId)
-    local mass = def and def.mass or 0
-    if mass <= 0 then return math.huge end
-    return math.floor(self:getFreeMass() / mass)
+    local vol = def and (def.volume ~= nil and def.volume or def.mass) or 0
+    if vol <= 0 then return math.huge end
+    return math.floor(self:getFreeVolume() / vol)
 end
 
 --- Put units in, as many as fit.

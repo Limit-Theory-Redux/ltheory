@@ -485,9 +485,10 @@ function renderItems(app) {
           <thead><tr>
             <th onclick="sortBy('id')" style="width:62px">ID</th>
             <th onclick="sortBy('name')">Name</th>
-            <th onclick="sortBy('group')" style="width:140px">Group</th>
-            <th onclick="sortBy('mass')" style="width:74px;text-align:right">Mass</th>
-            <th onclick="sortBy('price')" style="width:96px;text-align:right">Price</th>
+            <th onclick="sortBy('group')" style="width:136px">Group</th>
+            <th onclick="sortBy('volume')" style="width:72px;text-align:right">Vol m³</th>
+            <th onclick="sortBy('mass')" style="width:68px;text-align:right">Mass t</th>
+            <th onclick="sortBy('price')" style="width:92px;text-align:right">Price</th>
             <th>Description</th>
           </tr></thead>
           <tbody>
@@ -498,9 +499,10 @@ function renderItems(app) {
                   <td class="mono dim">${dirty?'<span class="dirty-dot">●</span>':''}${it.id}</td>
                   <td><strong>${esc(it.name || '(unnamed)')}</strong></td>
                   <td><span class="pill">${esc(it.group)}</span></td>
-                  <td class="num">${it.mass ?? 0}</td>
+                  <td class="num">${it.volume ?? it.mass ?? 0}</td>
+                  <td class="num dim">${it.mass ?? 0}</td>
                   <td class="num">${it.price ? Number(it.price).toLocaleString() : '<span class="dim">—</span>'}</td>
-                  <td class="dim" style="max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(it.description || '')}</td>
+                  <td class="dim" style="max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(it.description || '')}</td>
                 </tr>
               `;
             }).join('')}
@@ -513,7 +515,7 @@ function renderItems(app) {
   bindToolbar();
   document.getElementById('btnNewItem').onclick = () => {
     const id = nextAllocId('item');
-    DRAFT.items[id] = { id, name: '', group: STATE.filter1 || 'Equipment', mass: 10, price: 1000, description: '' };
+    DRAFT.items[id] = { id, name: '', group: STATE.filter1 || 'Equipment', mass: 10, volume: 12.5, price: 1000, description: '' };
     STATE.selectedId = id;
     render();
     document.getElementById('f_name')?.focus();
@@ -538,9 +540,10 @@ function renderItemForm(it) {
         <input id="f_group" list="grpList" value="${esc(it.group)}">
         <datalist id="grpList">${groups.map(g => `<option value="${esc(g)}">`).join('')}</datalist>
       </div>
-      <div class="row2">
+      <div class="row3">
+        <div class="field"><label>Volume (m³)</label><input id="f_volume" type="number" step="any" value="${it.volume ?? it.mass ?? 0}"></div>
         <div class="field"><label>Mass (t)</label><input id="f_mass" type="number" step="any" value="${it.mass ?? 0}"></div>
-        <div class="field"><label>Base Price (cr, 0 = untraded)</label><input id="f_price" type="number" step="any" value="${it.price ?? 0}"></div>
+        <div class="field"><label>Price (cr)</label><input id="f_price" type="number" step="any" value="${it.price ?? 0}"></div>
       </div>
       <div class="field"><label>Description (optional — shown on tooltip)</label>
         <textarea id="f_desc" placeholder="Optional lore or usage description...">${esc(it.description || '')}</textarea>
@@ -563,6 +566,7 @@ function renderItemForm(it) {
       id: it.id,
       name: document.getElementById('f_name').value,
       group: document.getElementById('f_group').value,
+      volume: Number(document.getElementById('f_volume').value || 0),
       mass: Number(document.getElementById('f_mass').value || 0),
       price: Number(document.getElementById('f_price').value || 0),
       description: document.getElementById('f_desc').value,
@@ -578,21 +582,23 @@ function renderItemForm(it) {
       tr.children[0].innerHTML = `<span class="dirty-dot">●</span>${updated.id}`;
       tr.children[1].innerHTML = `<strong>${esc(updated.name || '(unnamed)')}</strong>`;
       tr.children[2].innerHTML = `<span class="pill">${esc(updated.group)}</span>`;
-      tr.children[3].textContent = updated.mass;
-      tr.children[4].innerHTML = updated.price ? Number(updated.price).toLocaleString() : '<span class="dim">—</span>';
-      tr.children[5].textContent = updated.description || '';
+      tr.children[3].textContent = updated.volume;
+      tr.children[4].textContent = updated.mass;
+      tr.children[5].innerHTML = updated.price ? Number(updated.price).toLocaleString() : '<span class="dim">—</span>';
+      tr.children[6].textContent = updated.description || '';
     }
   };
   const updatePrev = (u) => {
     const d = (u.description || '').trim();
+    const v = u.volume ?? u.mass ?? 0;
     document.getElementById('ttPrev').innerHTML = `
       <div class="tt-name">${esc(u.name || 'Unnamed Item')}</div>
       <div class="tt-sub">${esc(u.group || 'Item')}</div>
       ${d ? `<div class="tt-desc">${esc(d)}</div>` : ''}
-      <div class="tt-foot"><span>Station Market</span><span>${u.mass} t · ${u.price > 0 ? Number(u.price).toLocaleString() + ' cr' : 'Untraded'}</span></div>
+      <div class="tt-foot"><span>Station Market</span><span>${v} m³ · ${u.mass} t · ${u.price > 0 ? Number(u.price).toLocaleString() + ' cr' : 'Untraded'}</span></div>
     `;
   };
-  ['f_name','f_group','f_mass','f_price','f_desc'].forEach(id => document.getElementById(id).addEventListener('input', syncItem));
+  ['f_name','f_group','f_volume','f_mass','f_price','f_desc'].forEach(id => document.getElementById(id).addEventListener('input', syncItem));
   updatePrev(it);
 }
 
