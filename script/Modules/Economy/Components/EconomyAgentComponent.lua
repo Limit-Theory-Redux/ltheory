@@ -125,12 +125,12 @@ function EconomyAgentComponent:getStats()
     return self.trips, self.earned, self.spent
 end
 
----The standing orders an owner can give its ship's captain, and the planner's code for each (`JobPlanner`
----`Agent.Orders`): any work, trade (sales and trade routes), mining (mining, salvage and sales of what it
----mined), security (patrols, sweeps, escorts) or escorting one ship (`escortWardId`, the owner's own).
 -- How many of its last jobs' earnings an agent keeps (`payouts`).
 EconomyAgentComponent.PAYOUTS = 8
 
+---The standing orders an owner can give its ship's captain, and the planner's code for each (`JobPlanner`
+---`Agent.Orders`): any work, trade (sales and trade routes), mining (mining, salvage and sales of what it
+---mined), security (patrols, sweeps, escorts) or escorting one ship (`escortWardId`, the owner's own).
 EconomyAgentComponent.Orders = { any = 0, trade = 1, mine = 2, security = 3, escort = 4 }
 
 return EconomyAgentComponent

@@ -21,6 +21,8 @@ local SHAPE_GAIN = 1.6 -- how much brighter than its colour HmGui's circle and t
 -- Where a hull size icon's diamonds sit (`HullIconDefs`), and the least gap between them in window pixels,
 -- so small icons don't blur into one
 local CLUSTERS, CLUSTER_GAP_MIN = HullIconDefs.clusters, 2
+-- The least diamond, in window pixels: on the smallest icons it wins over the gap's floor, which would eat it
+local DIAMOND_MIN = 2
 
 local painterCount = 0 -- each painter defines its looks under its own names
 
@@ -208,7 +210,7 @@ function HudPainter.new()
     --- A hull size icon ({ count, group }, from `SensorHudStyle.hullIcon`): `count` diamonds packed
     --- in a cluster about `size` tall at six, centred on x, y so it sits where the contact is.
     local function hull(icon, x, y, size, c, alpha)
-        local step, d = HullIconDefs.measure(size, CLUSTER_GAP_MIN / s)
+        local step, d = HullIconDefs.measure(size, CLUSTER_GAP_MIN / s, DIAMOND_MIN / s)
         for _, p in ipairs(CLUSTERS[icon.count] or CLUSTERS[1]) do
             diamond(x + p[1] * step, y + p[2] * step, d, c, alpha)
         end

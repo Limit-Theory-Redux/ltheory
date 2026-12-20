@@ -262,7 +262,8 @@ SaveSchema.component(Economy.EconomyAgent, {
     fields = {
         kind = "string", orders = "string", trips = "number", joined = "number", earned = "number", spent = "number",
         earnedBy = "any", payouts = "any", escortWardId = "entityId", projectId = "entityId",
-        -- A save from before the payouts were kept: its next job's payout starts from what it has.
+        -- A save from before the payouts were kept: its next job's payout starts from what it has. The
+        -- default reads `earned`, which is loaded first because fields load in sorted order (`SaveSchema`).
         earnedAtTrip = { type = "number", default = function(cmp) return cmp.earned end },
         -- A direct order (`AgentCommands`) stands through a save: it flies again on load.
         command = "string", commandTargetId = "entityId", commandAt = "any", commandIssuedAt = "number",

@@ -184,7 +184,9 @@ local function powerBar(power, width)
         local group = LoadoutLook.ofType(draw.type)
         Style.rect(math.max(1, width * draw.full / most - 1), 6, Group[group] or C.Ink2)
     end
-    if power.output > power.full then Style.rect(width * (power.output - power.full) / most - 1, 6, C.Raise) end
+    if power.output > power.full then
+        Style.rect(math.max(1, width * (power.output - power.full) / most - 1), 6, C.Raise)
+    end
     Gui:endContainer()
 end
 
