@@ -502,6 +502,8 @@ end
 function Meridian:targetReadout()
     local target, ship = self.target, self.playerShip
     if not target or not target:isValid() or not ship then return nil end
+    ---@param entity Entity
+    ---@return Position|nil, number
     local function place(entity)
         local rbCmp = entity:get(PhysicsComponents.RigidBody)
         local body = rbCmp and rbCmp:getRigidBody()

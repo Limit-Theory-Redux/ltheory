@@ -49,6 +49,7 @@ function DebrisImpact.strike(ship, damage, pos, spark)
         intensity = spark.intensity * math.min(2, 0.5 + damage / 40),
         radius = spark.radius,
         duration = spark.duration,
+        targetId = ship and ship.id or nil,
     })
     return absorbed
 end

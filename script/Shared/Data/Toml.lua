@@ -333,6 +333,9 @@ local defined = setmetatable({}, { __mode = "k" })
 local origins = setmetatable({}, { __mode = "k" })
 
 --- Set `parts` (a dotted key) in `tbl` to `value`; a key set twice is an error.
+---@param tbl table
+---@param parts string[]
+---@param value unknown
 function Parser:assign(tbl, parts, value)
     for i = 1, #parts - 1 do
         local part = parts[i]
@@ -353,6 +356,10 @@ end
 
 --- The table a `[header]` or `[[header]]` names, made as needed. Through an
 --- array of tables, a path goes on from its last element.
+---@param root table
+---@param parts string[]
+---@param isArray boolean
+---@return table
 function Parser:tableAt(root, parts, isArray)
     local tbl = root
     for i = 1, #parts do

@@ -157,6 +157,7 @@ function GenTex2D:onInit()
     self:onGenerate()
 end
 
+---@param data EventData
 function GenTex2D:onSim(data)
     local dt = data:deltaTime()
     if Input:isDown(Button.KeyboardControlLeft) and Input:isPressed(Button.KeyboardW) then self:quit() end

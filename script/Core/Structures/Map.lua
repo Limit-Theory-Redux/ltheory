@@ -2,6 +2,9 @@ local Map = Class("Map", function(self, ctor)
     self.__ctor = ctor
 end)
 
+---@param t table
+---@param k unknown
+---@return unknown
 function Map.__index(t, k)
     local method = rawget(Map, k)
     if method ~= nil then

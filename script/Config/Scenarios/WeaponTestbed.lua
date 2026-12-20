@@ -602,6 +602,11 @@ local function collectObstacles(game, center, reach)
 end
 
 --- Free space around a point: the distance to the nearest obstacle's surface.
+---@param x number
+---@param y number
+---@param z number
+---@param obstacles table
+---@return number
 local function clearanceAt(x, y, z, obstacles)
     local clearance = math.huge
     for i = 1, #obstacles do
@@ -657,6 +662,10 @@ local function findAnchor(game)
 end
 
 --- A drone on its orbit around the capital, `time` seconds after it started.
+---@param data table
+---@param drone table
+---@param time number
+---@return Position
 local function dronePosition(data, drone, time)
     local angle = drone.phase + drone.config.orbitSpeed * time
     local anchor = data.anchor
@@ -667,6 +676,8 @@ local function dronePosition(data, drone, time)
 end
 
 --- Build drone `slot` (DRONES[slot]) and put it on its orbit.
+---@param game Meridian
+---@param slot integer
 local function spawnDrone(game, slot)
     local data = game.scenarioData
     local config = DRONES[slot]
@@ -699,6 +710,8 @@ local function spawnDrone(game, slot)
     table.insert(data.drones, drone)
 end
 
+---@param game Meridian
+---@param index integer
 local function removeDrone(game, index)
     local data = game.scenarioData
     local drone = table.remove(data.drones, index)
@@ -706,6 +719,7 @@ local function removeDrone(game, index)
 end
 
 --- All drones back at full health on their starting orbits.
+---@param game Meridian
 local function resetDrones(game)
     local data = game.scenarioData
     for index = #data.drones, 1, -1 do
@@ -722,6 +736,9 @@ local function resetDrones(game)
 end
 
 --- "Fighter drone 150/150 +0" style status of a drone slot.
+---@param data table
+---@param slot integer
+---@return string
 local function droneStatus(data, slot)
     for _, drone in ipairs(data.drones) do
         if drone.slot == slot and drone.entity:isValid() then
@@ -740,6 +757,9 @@ local function droneStatus(data, slot)
 end
 
 --- The drone nearest a point (what an impact hit).
+---@param data table
+---@param position Position
+---@return string
 local function nearestDroneLabel(data, position)
     local best, bestDistance = nil, math.huge
     for _, drone in ipairs(data.drones) do
@@ -756,6 +776,9 @@ local function nearestDroneLabel(data, position)
 end
 
 --- The first few entries of a list, and how many more.
+---@param list table
+---@param count integer
+---@return string
 local function shortList(list, count)
     if #list == 0 then return "-" end
     local shown = {}
@@ -772,6 +795,7 @@ return {
     description = "An armed capital ship fighting target drones.",
     ruleset = Rulesets.SinglePlanetWithBelt,
 
+    ---@param game Meridian
     setup = function(game)
         local data = game.scenarioData
         data.anchor = findAnchor(game)
@@ -813,13 +837,15 @@ return {
         local distances = game:orbitDistances(radius)
         distances.distance = CAMERA_DISTANCE
         game:setOrbitFocus(construction.ship, distances)
-        game.player:getActiveController():setAngles(CAMERA_YAW, CAMERA_PITCH)
+        game.player:getActiveController() --[[@as OrbitCameraController]]:setAngles(CAMERA_YAW, CAMERA_PITCH)
         Log.Info("Weapon Testbed: capital (radius %.3f, %d turrets: %d beam, %d projectile) and %d drones",
             radius, #construction.turrets, construction.beamMountCount,
             construction.projectileMountCount, #data.drones)
     end,
 
     -- Drones along their orbits; destroyed ones come back after a while
+    ---@param game Meridian
+    ---@param dt number
     update = function(game, dt)
         local data = game.scenarioData
         if not data.drones then return end
@@ -847,6 +873,8 @@ return {
         end
     end,
 
+    ---@param game Meridian
+    ---@param dt number
     onInput = function(game, dt)
         local battery = game.scenarioData.battery
         if not battery then return end
@@ -875,6 +903,8 @@ return {
         { keys = "R", action = "Reset the drones" },
     },
 
+    ---@param game Meridian
+    ---@return string[]?
     overlayLines = function(game)
         local data = game.scenarioData
         local battery = data.battery
@@ -910,6 +940,7 @@ return {
         }
     end,
 
+    ---@param game Meridian
     teardown = function(game)
         local data = game.scenarioData
         -- The capital and the drones go with the scene; the battery with it

@@ -83,6 +83,9 @@ pub struct MouseState {
     /// which mouse motion deltas are discarded (flushes OS-queued WM_INPUT
     /// packets and cursor-grab warps from multi-monitor transitions).
     discard_delta_frames: u8,
+    /// Sub-line logical points left over from `update_scroll_pixel` so smooth
+    /// trackpad gestures accumulate across frames into whole `ScrollX`/`ScrollY` lines.
+    scroll_remainder: Vec2,
 }
 
 /// No mouse reports moving this far in a single packet (they arrive at up to
@@ -95,6 +98,9 @@ const RAW_MOTION_SANITY_LIMIT: f32 = 2000.0;
 /// thousands of counts a packet when flung); an absolute stream is oversized
 /// packet after packet.
 const RAW_ABSOLUTE_STREAK: u8 = 3;
+
+/// Logical points of pixel-delta scrolling that equal one mouse-wheel line.
+const POINTS_PER_LINE: f32 = 32.0;
 
 /// A cursor reported this much further along than the last report did not
 /// travel: it was put there (see [`MouseState::update_position`]). Generous,
@@ -137,8 +143,14 @@ impl MouseState {
     // can get several events, and setting the value would keep only the last.
 
     pub fn update_scroll_pixel(&mut self, x: f32, y: f32) -> bool {
+        self.scroll_remainder += Vec2::new(x, y);
+        let lines = (self.scroll_remainder / POINTS_PER_LINE).trunc();
+        self.scroll_remainder -= lines * POINTS_PER_LINE;
+
         self.axis_state.add(MouseControl::ScrollPixelX as _, x)
             && self.axis_state.add(MouseControl::ScrollPixelY as _, y)
+            && self.axis_state.add(MouseControl::ScrollX as _, lines.x)
+            && self.axis_state.add(MouseControl::ScrollY as _, lines.y)
             && self.control_state.update()
     }
 
@@ -321,5 +333,53 @@ impl MouseState {
 
     pub fn in_window(&self) -> bool {
         self.in_window
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn wheel_line_deltas_sum_within_a_frame_and_reset() {
+        let mut mouse = MouseState::default();
+        mouse.update_scroll_line(1.0, -2.0);
+        mouse.update_scroll_line(0.5, 3.0);
+
+        assert_eq!(mouse.scroll(), Vec2::new(1.5, 1.0));
+        assert_eq!(mouse.value(MouseControl::ScrollX), 1.5);
+        assert_eq!(mouse.value(MouseControl::ScrollY), 1.0);
+
+        mouse.reset();
+        assert_eq!(mouse.scroll(), Vec2::ZERO);
+    }
+
+    #[test]
+    fn trackpad_pixel_deltas_accumulate_remainders_into_scroll_lines() {
+        let mut mouse = MouseState::default();
+
+        // Sub-line gesture: pixel axis updates immediately, line axis waits.
+        mouse.update_scroll_pixel(10.0, 20.0);
+        assert_eq!(mouse.scroll_pixel(), Vec2::new(10.0, 20.0));
+        assert_eq!(mouse.scroll(), Vec2::ZERO);
+
+        // Next frame: per-frame axes reset, remainder persists and crosses 32pt.
+        mouse.reset();
+        mouse.update_scroll_pixel(25.0, 44.0);
+        assert_eq!(mouse.scroll_pixel(), Vec2::new(25.0, 44.0));
+        assert_eq!(mouse.scroll(), Vec2::new(1.0, 2.0));
+        assert_eq!(mouse.scroll_remainder, Vec2::new(3.0, 0.0));
+
+        // Negative deltas truncate toward zero and carry negative remainders.
+        mouse.reset();
+        mouse.update_scroll_pixel(-35.0, -40.0);
+        assert_eq!(mouse.scroll(), Vec2::new(-1.0, -1.0));
+        assert_eq!(mouse.scroll_remainder, Vec2::new(0.0, -8.0));
+
+        // Reversing direction cancels out the carried remainder cleanly.
+        mouse.reset();
+        mouse.update_scroll_pixel(0.0, 8.0);
+        assert_eq!(mouse.scroll(), Vec2::ZERO);
+        assert_eq!(mouse.scroll_remainder, Vec2::ZERO);
     }
 }

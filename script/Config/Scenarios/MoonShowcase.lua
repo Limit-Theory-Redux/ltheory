@@ -7,6 +7,7 @@ local SolarSystemVisualizer = require("Modules.CelestialObjects.Managers.SolarSy
 local PhysicsComponents = require("Modules.Physics.Components")
 local Helpers = require("Config.Scenarios.Helpers")
 
+---@param game Meridian
 local function spawnMoon(game)
     -- About the Moon's size next to the planet (Earth-like in the default system)
     local planet = game.planets[1]
@@ -32,6 +33,8 @@ return {
 
     setup = spawnMoon,
 
+    ---@param game Meridian
+    ---@param _dt number
     onInput = function(game, _dt)
         if Input:isPressed(Button.KeyboardPeriod) then
             game:removeSceneEntity(game.scenarioData.moon)

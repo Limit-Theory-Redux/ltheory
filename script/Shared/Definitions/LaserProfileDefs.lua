@@ -4,6 +4,7 @@
 ---into LaserProfileRegistry (loaded first via WeaponDefs).
 -- Types --
 local LaserProfileDefinition = require("Shared.Types.LaserProfileDefinition")
+local Units = require("Shared.Units")
 
 -- Wavelengths are visible-light bands. Photon energies use E[eV] =
 -- 1239.841984 / wavelength[nm]. Strength is a data-defined optical power
@@ -22,11 +23,11 @@ LaserProfileDefinition {
         bodyColor = Color(2.2, 0.04, 0.02, 1.0),
         lightColor = Color(4.0, 0.08, 0.04, 1.0),
         beamWidth = 0.002,
-        lightRadius = 0.0,
+        lightRadius = Units.km(2),
         lightIntensity = 0.18,
         firingLight = {
             color = Color(1.0, 0.03, 0.02, 1.0),
-            radius = 0.0,
+            radius = Units.km(1.2),
             intensity = 0.06,
             muzzleOffset = 0.12,
             duration = 0.10,
@@ -49,11 +50,11 @@ LaserProfileDefinition {
         bodyColor = Color(0.03, 2.2, 0.04, 1.0),
         lightColor = Color(0.06, 4.2, 0.08, 1.0),
         beamWidth = 0.001875,
-        lightRadius = 0.0,
+        lightRadius = Units.km(2),
         lightIntensity = 0.19,
         firingLight = {
             color = Color(0.03, 1.0, 0.04, 1.0),
-            radius = 0.0,
+            radius = Units.km(1.2),
             intensity = 0.06,
             muzzleOffset = 0.12,
             duration = 0.10,
@@ -76,11 +77,11 @@ LaserProfileDefinition {
         bodyColor = Color(0.02, 0.20, 2.3, 1.0),
         lightColor = Color(0.04, 0.40, 4.4, 1.0),
         beamWidth = 0.00175,
-        lightRadius = 0.0,
+        lightRadius = Units.km(2),
         lightIntensity = 0.20,
         firingLight = {
             color = Color(0.02, 0.15, 1.0, 1.0),
-            radius = 0.0,
+            radius = Units.km(1.2),
             intensity = 0.07,
             muzzleOffset = 0.12,
             duration = 0.10,
@@ -103,11 +104,11 @@ LaserProfileDefinition {
         bodyColor = Color(0.45, 0.04, 2.5, 1.0),
         lightColor = Color(0.90, 0.08, 4.8, 1.0),
         beamWidth = 0.001625,
-        lightRadius = 0.0,
+        lightRadius = Units.km(2),
         lightIntensity = 0.21,
         firingLight = {
             color = Color(0.20, 0.03, 1.0, 1.0),
-            radius = 0.0,
+            radius = Units.km(1.2),
             intensity = 0.07,
             muzzleOffset = 0.12,
             duration = 0.10,

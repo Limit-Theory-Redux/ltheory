@@ -28,6 +28,8 @@ local FADE = { centre = 270, visible = 15, gone = 40 }
 
 --- The tape as `HmGuiShapes` builds it, from 25 wedges.
 local function wedgeTape()
+    ---@param args UIComponentWedgeConstructor
+    ---@return unknown
     local function wedge(args)
         args.fade = FADE
         args.align = center

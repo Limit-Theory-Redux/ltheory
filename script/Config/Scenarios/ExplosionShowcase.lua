@@ -29,6 +29,7 @@ local function current(data)
     return comp --[[@as ExplosionEffectComponent|nil]]
 end
 
+---@param data table
 local function clear(data)
     if data.explosion and data.explosion:isValid() then
         Registry:destroyEntity(data.explosion, Registry.DESTROY_MODE.DESTROY_CHILDREN)
@@ -37,6 +38,8 @@ local function clear(data)
 end
 
 -- A new explosion at the anchor, with a seed of its own
+---@param game Meridian
+---@param loop boolean
 local function spawn(game, loop)
     local data = game.scenarioData
     clear(data)
@@ -61,6 +64,7 @@ return {
     description = "A death explosion up close; B sets off a new one, numpad keys tune it.",
     stations = false,
 
+    ---@param game Meridian
     setup = function(game)
         local data = game.scenarioData
         data.seed = game.rng:get31()
@@ -80,6 +84,8 @@ return {
         spawn(game, false)
     end,
 
+    ---@param game Meridian
+    ---@param dt number
     onInput = function(game, dt)
         local data = game.scenarioData
         local effect = current(data)
@@ -150,6 +156,8 @@ return {
         { keys = "Numpad 0", action = "Clear the stage" },
     },
 
+    ---@param game Meridian
+    ---@return string[]
     overlayLines = function(game)
         local data = game.scenarioData
         local effect = current(data)
@@ -169,6 +177,7 @@ return {
         }
     end,
 
+    ---@param game Meridian
     teardown = function(game)
         clear(game.scenarioData)
     end,

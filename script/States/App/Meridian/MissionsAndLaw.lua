@@ -33,6 +33,10 @@ function Meridian:traceNpcLoss()
     local Reg = require("Core.ECS.Registry")
     local original = Reg.destroyEntity
     local game = self
+    ---@param registry Registry
+    ---@param entity Entity
+    ---@param mode integer?
+    ---@return unknown
     Reg.destroyEntity = function(registry, entity, mode)
         local npcs = game.npcs
         if npcs and entity and entity.id then

@@ -90,10 +90,17 @@ local function sensorOf(game)
     return sensor --[[@as SensorComponent|nil]]
 end
 
+---@param game Meridian
+---@return table
 local function currentSetup(game)
     return Setups[game.scenarioData.setupIndex or 1]
 end
 
+---@param game Meridian
+---@param seed integer
+---@param position Position
+---@param scale number
+---@return Entity
 local function newAsteroid(game, seed, position, scale)
     local entity = Entity.Create("AsteroidEntity",
         CoreComponents.Seed(seed),
@@ -121,6 +128,8 @@ end
 --- Scales an entity's rigid body (and so its mesh) to a bounding radius of
 --- `radius` metres. Generated ships and stations come in sizes of their own,
 --- which their scale multiplies.
+---@param entity Entity
+---@param radius number
 local function fitRadius(entity, radius)
     local rb = entity:get(PhysicsComponents.RigidBody):getRigidBody()
     local have = rb:getBoundingRadiusCompound()
@@ -194,6 +203,7 @@ end
 --- Gives a marker its mesh once the ship is close enough to see it. The mesh
 --- is a separate entity at the marker's place, for the eye only: the marker
 --- keeps the signature, so the sensor's views of it stay as they are.
+---@param game Meridian
 local function growModels(game)
     local shipPos = positionOf(game.playerShip)
     for _, object in ipairs(game.scenarioData.objects) do
@@ -208,6 +218,8 @@ local function growModels(game)
 end
 
 --- Sizes the player's ship for a hull, and its signature with it.
+---@param game Meridian
+---@param hull string
 local function fitPlayerShip(game, hull)
     fitRadius(game.playerShip, HULL_RADIUS[hull])
     local signature = game.playerShip:get(SensorComponents.SensorSignature)
@@ -215,6 +227,10 @@ local function fitPlayerShip(game, hull)
 end
 
 --- `v` turned `degrees` round the unit axis `k` (Rodrigues' formula).
+---@param v { x: number, y: number, z: number }
+---@param k Vec3f|{ x: number, y: number, z: number }
+---@param degrees number
+---@return { x: number, y: number, z: number }
 local function turned(v, k, degrees)
     local a = math.rad(degrees)
     local c, s = math.cos(a), math.sin(a)
@@ -264,6 +280,7 @@ local function placeObject(game, spec, pos, forward, right, up)
 end
 
 --- Signatures for the star system's own bodies.
+---@param game Meridian
 local function signCelestials(game)
     local shipPos = positionOf(game.playerShip)
     if game.starEntity then
@@ -302,7 +319,10 @@ local function signBeltRocks()
     end
 end
 
+---@param game Meridian
 local function clearSetup(game)
+    ---@param entity Entity?
+    ---@param handle table?
     local function remove(entity, handle)
         if handle then
             game:removeSceneConstruct(handle)
@@ -319,6 +339,8 @@ end
 
 --- Builds setup `index` around the ship as it is now, with its hull and
 --- surroundings, and clears what the sensor learned.
+---@param game Meridian
+---@param index integer
 local function buildSetup(game, index)
     local data = game.scenarioData
     clearSetup(game)
@@ -337,6 +359,7 @@ local function buildSetup(game, index)
     end
 
     local body = game.playerShip:get(PhysicsComponents.RigidBody)
+    ---@cast body RigidBodyComponent
     local pos, forward, right, up = body:getPos(), body:getForward(), body:getRight(), body:getUp()
     data.wantTarget = nil
     for _, spec in ipairs(setup.objects) do
@@ -360,6 +383,8 @@ end
 
 --- Your ship as others hear it: its power draw, plus the scan's power while
 --- it scans, and the heat scanning builds.
+---@param game Meridian
+---@param sensor SensorComponent
 local function updateOwnSignature(game, sensor)
     local signature = game.playerShip:get(SensorComponents.SensorSignature)
     if not signature then return end
@@ -369,6 +394,8 @@ local function updateOwnSignature(game, sensor)
 end
 
 --- Everything the sensor sees, nearest first: what Tab cycles through.
+---@param sensor SensorComponent
+---@return SensorObject[]
 local function byDistance(sensor)
     local list = {}
     for _, o in ipairs(sensor:getObjects()) do list[#list + 1] = o end
@@ -376,6 +403,7 @@ local function byDistance(sensor)
     return list
 end
 
+---@param sensor SensorComponent
 local function nextTarget(sensor)
     local list = byDistance(sensor)
     if #list == 0 then return end
@@ -387,6 +415,9 @@ local function nextTarget(sensor)
     sensor:setTarget(list[index % #list + 1])
 end
 
+---@param list table
+---@param current unknown
+---@return unknown
 local function nextOf(list, current)
     for i, value in ipairs(list) do
         if value == current then return list[i % #list + 1] end
@@ -395,6 +426,9 @@ local function nextOf(list, current)
 end
 
 --- Words of `str` in lines of at most `chars` characters.
+---@param str string
+---@param chars integer
+---@return string[]
 local function wrap(str, chars)
     local lines, line = {}, ""
     for word in str:gmatch("%S+") do
@@ -411,6 +445,9 @@ end
 
 --- One line per object with a sensor of its own: whether it hears you, and
 --- whether it heard your last pulse.
+---@param game Meridian
+---@param sensor SensorComponent
+---@return string[]
 local function listenerLines(game, sensor)
     local lines = {}
     local state = sensor:getState()
@@ -439,6 +476,9 @@ end
 
 --- The tuning panel's keys: up and down pick a dial, left and right change
 --- it (again and again while held), Backspace puts the hull's values back.
+---@param game Meridian
+---@param sensor SensorComponent
+---@param dt number
 local function tuningInput(game, sensor, dt)
     local data, tuning = game.scenarioData, game.scenarioData.tuning
     local count = #SensorTuning.dials
@@ -472,6 +512,8 @@ return {
     -- Halfway between the first planet's surface and the belt rock nearest to
     -- it (where the game starts the ship otherwise): clear of the belt, so the
     -- setups' own objects are what the sensor sees close by.
+    ---@param game Meridian
+    ---@return Position
     spawnShip = function(game)
         local spawn = game:defaultShipSpawn()
         local planet = game.planets and game.planets[1]
@@ -485,6 +527,7 @@ return {
         return Position(p.x + dx * at, p.y + dy * at, p.z + dz * at)
     end,
 
+    ---@param game Meridian
     setup = function(game)
         signCelestials(game)
         game.playerShip:add(SensorComponents.Sensor(SensorModel.hulls.frigate))
@@ -495,6 +538,8 @@ return {
         tuningPanel:update(nil)
     end,
 
+    ---@param game Meridian
+    ---@param dt number
     update = function(game, dt)
         local data = game.scenarioData
         local sensor = sensorOf(game)
@@ -515,6 +560,7 @@ return {
             end
         end
         local body = game.playerShip:get(PhysicsComponents.RigidBody)
+        ---@cast body RigidBodyComponent
         sensorHud:update(SensorPicture.build(sensor, body:getForward(), body:getRight(), body:getUp()), dt)
         tuningPanel:update(data.tuning.shown
             and { sensor = sensor, hull = data.hull, selected = data.tuning.selected } or nil)
@@ -524,10 +570,13 @@ return {
 
     -- The next setup, built around the ship as it is now (the period key;
     -- SensorSetupsTest)
+    ---@param game Meridian
     nextSetup = function(game)
         buildSetup(game, game.scenarioData.setupIndex % #Setups + 1)
     end,
 
+    ---@param game Meridian
+    ---@param dt number
     onInput = function(game, dt)
         local data = game.scenarioData
         local sensor = sensorOf(game)
@@ -589,6 +638,8 @@ return {
         { keys = "Backspace", action = "Tuning panel: put the hull's dial values back" },
     },
 
+    ---@param game Meridian
+    ---@return string[]
     overlayLines = function(game)
         local data = game.scenarioData
         local sensor = sensorOf(game)

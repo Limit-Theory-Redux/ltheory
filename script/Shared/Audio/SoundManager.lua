@@ -56,6 +56,8 @@ function SoundManager:canSoundPlay(soundGroup)
     return false
 end
 
+---@param instance SoundInstance|nil
+---@param soundGroup string|integer
 function SoundManager:addInstance(instance, soundGroup)
     if not instance then
         Log.Error("Sound instance is nil")
