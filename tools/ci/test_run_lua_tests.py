@@ -23,6 +23,7 @@ EXPECTED_REPO_SUITES = [
     "tools/test-weapon-light-and-debris-glare.lua",
     "tools/test-weapon-los-gating.lua",
     "tools/test_market_intel.lua",
+    "tools/test_tiered_contracts_and_cartographics.lua",
 ]
 
 EXCLUDED_REPO_SCRIPTS = [

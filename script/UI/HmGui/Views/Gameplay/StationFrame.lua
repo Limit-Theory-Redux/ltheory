@@ -1738,6 +1738,9 @@ local function tabStrip(args)
     Gui:setMarginEx(px(14), 0, px(2), 0)
     StationFrame.keycap("Q", 10)
     Gui:endContainer()
+    local tabCount = #(args.tabs or {})
+    local tabPad = tabCount >= 12 and 10 or 14
+    local divMargin = tabCount >= 12 and 4 or 6
     for _, tab in ipairs(args.tabs or {}) do
         local active = tab.id == args.active
         if tab.divider then
@@ -1745,13 +1748,13 @@ local function tabStrip(args)
             Gui:beginStackContainer()
             Gui:setFixedSize(1, px(TABS_H * 0.4))
             Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
-            Gui:setMarginEx(px(6), 0, px(6), 0)
+            Gui:setMarginEx(px(divMargin), 0, px(divMargin), 0)
             Gui:setBackgroundColor(C.RULE)
             Gui:endContainer()
         end
         Gui:beginStackContainer()
         Gui:setFixedHeight(px(TABS_H))
-        Gui:setPadding(px(14), 0)
+        Gui:setPadding(px(tabPad), 0)
         local hover = Gui:isMouseOver(FocusType.Mouse)
         txt(tab.label, F.BODY_SEMI, 13, active and C.TEXT or (hover and C.SUB or C.DIM))
         Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)

@@ -1559,7 +1559,7 @@ Config.game = {
             pirate   = { "Known", "Blooded", "Made", "Bloodsworn" },
         },
         merit = {
-            contract = { courier = 5, procure = 5, mining = 5, salvage = 6, escort = 8,
+            contract = { courier = 5, procure = 5, mining = 5, salvage = 6, survey = 6, escort = 8,
                          smuggle = 7, raid = 8, hit = 10 },
             bounty = 3,
         },
