@@ -20,7 +20,7 @@ local function cfg() return Config.game.economy end
 
 ---@return ItemDefinition|nil
 function Repairs.platingItem()
-    return Items:getByName("Drakescale Plating")
+    return Items:getByName("Hull Scrap")
 end
 
 --- The station's stock, if it is a station that keeps one (not an outpost
@@ -98,11 +98,11 @@ end
 ---@return string
 function Repairs.describe(quote)
     if quote.platedPoints > 0 and quote.dearPoints > 0 then
-        return string.format("%d plating, the rest patched dear (no more on the shelves)", quote.plates)
+        return string.format("%d Hull Scrap, the rest patched dear (no more on the shelves)", quote.plates)
     elseif quote.platedPoints > 0 then
-        return string.format("%d Drakescale Plating from the station's stock", quote.plates)
+        return string.format("%d Hull Scrap from the station's stock", quote.plates)
     end
-    return "no plating on the shelves: patched up dear"
+    return "no Hull Scrap on the shelves: patched up dear"
 end
 
 return Repairs

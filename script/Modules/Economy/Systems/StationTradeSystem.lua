@@ -234,12 +234,70 @@ function StationTradeSystem.importScale(hostility)
     return (hCfg and hCfg.importScale and hCfg.importScale[h]) or 1.0
 end
 
+--- Regional scarcity & trade-corridor price modifiers keyed by system ruleset.
+--- Each region produces local surpluses (cheaper to buy here) and demands
+--- imported goods from other biomes (higher payout when hauled here).
+---@type table<string, table<string, number>>
+local REGIONAL_BY_ITEM = {
+    FrostReach = {
+        ["Water Ice"] = 0.78, ["Hydrogen"] = 0.80, ["Helium"] = 0.82,
+        ["Deuterium Slip-Cell"] = 0.82, ["Helium-3 Singularity Core"] = 0.84,
+        ["Steel"] = 1.24, ["Titanium"] = 1.26, ["Hull Scrap"] = 1.22,
+    },
+    DyingStar = {
+        ["Radioactive Isotopes"] = 0.80, ["Helium-3 Singularity Core"] = 0.82,
+        ["Quantum Chips"] = 0.85, ["Aegis Flux Cartridge"] = 0.84,
+        ["Water Ice"] = 1.32, ["Hydrogen"] = 1.28, ["Deuterium Slip-Cell"] = 1.26,
+    },
+    ShatteredBelt = {
+        ["Iron Ore"] = 0.78, ["Titanium Ore"] = 0.80, ["Steel"] = 0.82,
+        ["Titanium"] = 0.84, ["Hull Scrap"] = 0.80,
+        ["Aether Survey Probe"] = 1.26, ["Aegis Flux Cartridge"] = 1.25,
+        ["Helium-3 Singularity Core"] = 1.28,
+    },
+    GiantsHarbour = {
+        ["Hydrogen"] = 0.78, ["Helium"] = 0.78, ["Deuterium Slip-Cell"] = 0.80,
+        ["Aegis Flux Cartridge"] = 0.85,
+        ["Iron Ore"] = 1.26, ["Titanium"] = 1.24, ["Aether Survey Probe"] = 1.22,
+    },
+    Frontier = {
+        ["Aether Survey Probe"] = 1.22, ["Deuterium Slip-Cell"] = 1.18,
+        ["Hull Scrap"] = 1.15,
+    },
+}
+
+---@type table<string, table<string, number>>
+local REGIONAL_BY_GROUP = {
+    FrostReach    = { ["Gases"] = 0.86, ["Raw Materials"] = 1.16, ["Refined Materials"] = 1.12 },
+    DyingStar     = { ["Data"] = 0.90, ["Gases"] = 1.18, ["Consumables"] = 1.12 },
+    ShatteredBelt = { ["Raw Materials"] = 0.85, ["Refined Materials"] = 0.90, ["Consumables"] = 1.16 },
+    GiantsHarbour = { ["Gases"] = 0.84, ["Raw Materials"] = 1.18, ["Equipment"] = 1.10 },
+    Frontier      = { ["Equipment"] = 1.08, ["Consumables"] = 1.10 },
+}
+
+--- Regional trade-corridor price factor for an item in a system with `rulesetName`.
+---@param rulesetName string|nil
+---@param def ItemDefinition|nil
+---@return number
+function StationTradeSystem.regionalPriceFactor(rulesetName, def)
+    if not rulesetName or not def then return 1.0 end
+    local byItem = REGIONAL_BY_ITEM[rulesetName]
+    if byItem and byItem[def.name] then
+        return byItem[def.name]
+    end
+    local byGroup = REGIONAL_BY_GROUP[rulesetName]
+    if byGroup and def.group and byGroup[def.group] then
+        return byGroup[def.group]
+    end
+    return 1.0
+end
+
 --- What the station reckons an item is worth here: its base value, scaled by
---- frontier risk / hideout black-market pricing, active market events, and how
---- short of its target the shelves are. The station's own orders are posted
---- either side of this; the price anyone actually trades at is the book's.
---- `held` values it as if it held that many (the price a little further
---- down its book: MarketSystem:refreshStation).
+--- frontier risk / hideout black-market pricing, regional biome scarcity,
+--- active market events, and how short of its target the shelves are. The
+--- station's own orders are posted either side of this; the price anyone
+--- actually trades at is the book's. `held` values it as if it held that many
+--- (the price a little further down its book: MarketSystem:refreshStation).
 ---@param station StationEntity
 ---@param itemId integer
 ---@param held number|nil
@@ -249,6 +307,12 @@ function StationTradeSystem:basePrice(station, itemId, held)
     local def = Items:getDefinition(itemId)
     local base = def and def.startEquilibriumPrice or cfg.defaultPrice
     base = base * StationTradeSystem.frontierPriceFactor(station.systemHostility, station.isHideout, def)
+    local rulesetName = station.systemRuleset
+    if not rulesetName and Meridian and Meridian.galaxy and Meridian.currentSystemId then
+        local sys = Meridian.galaxy.systems and Meridian.galaxy.systems[Meridian.currentSystemId]
+        rulesetName = sys and sys.ruleset and sys.ruleset.name or nil
+    end
+    base = base * StationTradeSystem.regionalPriceFactor(rulesetName, def)
     -- A market event in this system (a refinery fire, a mining boom)
     base = base * require("Modules.Economy.Managers.MarketEvents"):liveFactor(itemId)
     local b = book(station)

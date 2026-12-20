@@ -215,6 +215,7 @@ end
 ---@field lunarMineral integer|nil the moon mineral a lunar operation supplies it with (a capital's trade hub: LunarOps)
 ---@field isHideout boolean|nil
 ---@field systemHostility integer|nil
+---@field systemRuleset string|nil
 ---@field marketRefreshedAt number|nil
 local VirtualStation = {}
 VirtualStation.__index = VirtualStation
@@ -284,6 +285,7 @@ function GalaxyEconomy:seedGalaxy(galaxy, currentSystemId, now)
                 station.isTradeHub = (i == 1)
                 station.stationArchetype = archPool[i] or "outpost"
                 station.systemHostility = system.hostility
+                station.systemRuleset = system.ruleset and system.ruleset.name or nil
                 local op = i == 1 and require("Modules.Economy.Managers.LunarOps").at(system.id)
                 station.lunarMineral = op and op.itemId or nil
                 ProductionSystem:assign(station, rng, i == 1 or station.stationArchetype == "shipyard", oreIds, station.stationArchetype)

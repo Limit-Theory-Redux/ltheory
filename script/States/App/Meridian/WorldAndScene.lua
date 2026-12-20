@@ -947,6 +947,7 @@ function Meridian:spawnStations()
         station.isTradeHub = (i == 1)
         local _, hostilityIdx = self:currentHostility()
         station.systemHostility = hostilityIdx
+        station.systemRuleset = system and system.ruleset and system.ruleset.name or nil
         local oreIds = self:systemOreIds()
         local op = i == 1 and LunarOps.at(self.currentSystemId or 1)
         station.lunarMineral = op and op.itemId or nil

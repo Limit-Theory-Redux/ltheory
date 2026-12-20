@@ -972,6 +972,7 @@ inputs = [
     { item = "Radioactive Isotopes", count = 60 },
     { item = "Quantum Entangler", count = 30 },
     { item = "Familiar Core", count = 2 },
+    { item = "Xeno Relics", count = 4 },
 ]
 outputs = [
     { item = "Starfold Drive", count = 1 },
@@ -1454,6 +1455,7 @@ inputs = [
     { item = "Exotic Stabilizer", count = 3 },
     { item = "Proton Condensate", count = 2 },
     { item = "Energy Cell", count = 16 },
+    { item = "Xeno Relics", count = 6 },
 ]
 outputs = [
     { item = "Starfold Drive Mk II", count = 1 },
@@ -2627,6 +2629,7 @@ inputs = [
     { item = "Carbon-Titanium Alloy", count = 8 },
     { item = "Shield Emitter Matrix", count = 3 },
     { item = "Quantum Core Lattice", count = 2 },
+    { item = "Xeno Relics", count = 2 },
 ]
 outputs = [
     { item = "Aegis Citadel Core", count = 1 },
@@ -2787,6 +2790,7 @@ inputs = [
     { item = "Carbon-Titanium Alloy", count = 8 },
     { item = "Optics Matrix", count = 4 },
     { item = "Quantum Core Lattice", count = 2 },
+    { item = "Xeno Relics", count = 2 },
 ]
 outputs = [
     { item = "Siege Bastion Matrix", count = 1 },
@@ -2803,6 +2807,7 @@ inputs = [
     { item = "Carbon-Titanium Alloy", count = 8 },
     { item = "Fusion Reactor Core", count = 2 },
     { item = "Quantum Core Lattice", count = 2 },
+    { item = "Xeno Relics", count = 2 },
 ]
 outputs = [
     { item = "Broadside Overdrive Core", count = 1 },
@@ -2819,6 +2824,7 @@ inputs = [
     { item = "Avionics & Sensor Suite", count = 3 },
     { item = "Shield Emitter Matrix", count = 2 },
     { item = "Quantum Core Lattice", count = 3 },
+    { item = "Xeno Relics", count = 3 },
 ]
 outputs = [
     { item = "Sovereign Command Core", count = 1 },
@@ -2835,6 +2841,7 @@ inputs = [
     { item = "Superconductor Coil", count = 4 },
     { item = "Quantum Entangler", count = 3 },
     { item = "Quantum Core Lattice", count = 2 },
+    { item = "Xeno Relics", count = 3 },
 ]
 outputs = [
     { item = "Deep-Space Fold Core", count = 1 },
@@ -2851,10 +2858,70 @@ inputs = [
     { item = "Carbon-Titanium Alloy", count = 10 },
     { item = "Fusion Reactor Core", count = 2 },
     { item = "Quantum Core Lattice", count = 2 },
+    { item = "Xeno Relics", count = 2 },
 ]
 outputs = [
     { item = "Orbital Foundry Core", count = 1 },
     { item = "Industrial Waste", count = 215 },
 ]
 
-# The next free recipe id: 185
+[[recipe]]
+id = 185
+name = "Aether Survey Probe"
+class = "Factory"
+duration = 45
+inputs = [
+    { item = "Energy Cell", count = 4 },
+    { item = "Silicon", count = 3 },
+    { item = "Optics Matrix", count = 1 },
+]
+outputs = [
+    { item = "Aether Survey Probe", count = 5 },
+    { item = "Waste", count = 4 },
+]
+
+[[recipe]]
+id = 186
+name = "Deuterium Slip-Cell"
+class = "Factory"
+duration = 30
+inputs = [
+    { item = "Energy Cell", count = 3 },
+    { item = "Hydrogen", count = 6 },
+]
+outputs = [
+    { item = "Deuterium Slip-Cell", count = 5 },
+    { item = "Waste", count = 2 },
+]
+
+[[recipe]]
+id = 187
+name = "Helium-3 Singularity Core"
+class = "Factory"
+duration = 60
+inputs = [
+    { item = "Energy Cell", count = 6 },
+    { item = "Helium", count = 6 },
+    { item = "Radioactive Isotopes", count = 2 },
+]
+outputs = [
+    { item = "Helium-3 Singularity Core", count = 4 },
+    { item = "Radioactive Waste", count = 2 },
+]
+
+[[recipe]]
+id = 188
+name = "Aegis Flux Cartridge"
+class = "Factory"
+duration = 40
+inputs = [
+    { item = "Energy Cell", count = 4 },
+    { item = "Nitrogen", count = 4 },
+    { item = "Capacitor Cell", count = 1 },
+]
+outputs = [
+    { item = "Aegis Flux Cartridge", count = 5 },
+    { item = "Waste", count = 3 },
+]
+
+# The next free recipe id: 189

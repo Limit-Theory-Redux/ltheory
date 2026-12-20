@@ -83,6 +83,12 @@ function DefenseComponent:setShieldResist(value)
     self._shieldResist = math.max(0, math.min(0.65, value or 0))
 end
 
+--- Immediately clears the post-combat passive shield recharge delay (e.g. when
+--- an Aegis Flux Cartridge supercharges a shield booster cycle).
+function DefenseComponent:clearShieldRegenDelay()
+    self._shieldRegenDelay = 0
+end
+
 -- DAMAGE MITIGATION
 --- Absorb incoming damage with shields first, then mitigate remaining hull
 --- damage using armor. Optional `profile` (`{ shieldMult, armorMult }` from

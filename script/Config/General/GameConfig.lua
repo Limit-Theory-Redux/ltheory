@@ -237,9 +237,9 @@ Config.game = {
     jumpDrive = {
         spoolTime     = 10,
         cooldown      = 120,
-        fuelItem      = "Radioactive Isotopes",
-        fuelPerRadius = 120,  -- [ratio]
-        minFuel       = 10,
+        fuelItem      = "Helium-3 Singularity Core",
+        fuelPerRadius = 18,   -- [ratio]
+        minFuel       = 2,
     },
 
     -- Jump gates in the played system, one per link of its node.
@@ -1107,7 +1107,7 @@ Config.game = {
         -- a plate, at the station's own valuation of plating (dearer when it
         -- is short). With none on its shelves it repairs at `hullRepairCost`
         -- times `noPlatingMarkup` instead.
-        hullPerPlating  = 500,   -- ~2.3 credits a point at plating's usual price
+        hullPerPlating  = 45,    -- Hull Scrap per 45 hull points repaired at station
         noPlatingMarkup = 2.0,
         bountyIssuer    = "security",
         -- (A pirate's wreck sells for about as much again; with economy-sim
@@ -1577,7 +1577,7 @@ Config.game = {
             { credits = 280000, minutes = 25, systems = 3,
               items = { { "Plasma Injector", 25 }, { "Optics Matrix", 20 }, { "Exotic Stabilizer", 6 } } },
             { credits = 480000, minutes = 40, systems = 5,
-              items = { { "Carbon-Titanium Alloy", 30 }, { "Quantum Core Lattice", 6 }, { "Overcharged Core Fragment", 4 } } },
+              items = { { "Carbon-Titanium Alloy", 30 }, { "Quantum Core Lattice", 6 }, { "Overcharged Core Fragment", 4 }, { "Xeno Relics", 4 } } },
         },
         buildFactor = 0.8,
         -- Projects researched at the hub, one at a time like the ranks
@@ -1627,18 +1627,18 @@ Config.game = {
             { id = "hull_freighter", category = "Hull refit", group = "hull", name = "Freighter Refit",
               text = "Every ship you fly: 35% more hold, and mining 15% faster.",
               credits = 150000, minutes = 15, systems = 2,
-              items = { { "Carbon-Titanium Alloy", 20 }, { "Sublight Thruster Assembly", 4 } },
+              items = { { "Carbon-Titanium Alloy", 20 }, { "Sublight Thruster Assembly", 4 }, { "Xeno Relics", 2 } },
               scale = { holdCapacity = 1.35 }, ship = { scale = { miningRate = 1.15 } } },
             { id = "hull_pathfinder", category = "Hull refit", group = "hull", name = "Pathfinder Refit",
               text = "Every ship you fly: scanners 25% further, signatures 20% further, warp spools 25% "
                   .. "faster, and a jump drive reaches 20% further.",
               credits = 150000, minutes = 15, systems = 2,
-              items = { { "Optics Matrix", 20 }, { "Guidance Chip", 15 } },
+              items = { { "Optics Matrix", 20 }, { "Guidance Chip", 15 }, { "Xeno Relics", 2 } },
               ship = { scale = { scanRange = 1.25, signatureRange = 1.2, warpSpool = 1.25, jumpRange = 1.2 } } },
             { id = "hull_gunship", category = "Hull refit", group = "hull", name = "Gunship Refit",
               text = "Every ship you fly: guns 12% harder, shields 15% deeper, hull 10% stronger.",
               credits = 150000, minutes = 15, systems = 2,
-              items = { { "Plasma Injector", 15 }, { "Capacitor Cell", 25 } },
+              items = { { "Plasma Injector", 15 }, { "Capacitor Cell", 25 }, { "Xeno Relics", 2 } },
               ship = { scale = { weaponDamage = 1.12, maxShield = 1.15, maxHealth = 1.1 } } },
             -- Intelligence
             { id = "scanner_arrays", category = "Intelligence", name = "Scanner Arrays",
@@ -1662,7 +1662,7 @@ Config.game = {
               text = "Quartermasters sell surplus to stations up to the couriers' reach away when they pay "
                   .. "better, after the courier's fee: paid when it lands.",
               credits = 180000, minutes = 15, systems = 2,
-              items = { { "Guidance Chip", 30 }, { "Superconductor Coil", 10 } } },
+              items = { { "Guidance Chip", 30 }, { "Superconductor Coil", 10 }, { "Xeno Relics", 2 } } },
             { id = "pooled_storage", category = "Logistics", name = "Pooled Storage", requires = "station_storage",
               text = "Every station of yours shares one store, half again the size of their storage put "
                   .. "together: what is in one is in all.",

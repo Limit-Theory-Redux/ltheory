@@ -1000,7 +1000,8 @@ function AutoPilotSystem:update(dt, shipEntity)
             local targetable = shipEntity:get(ConstructComponents.Targetable)
             local sz = targetable and targetable:getSizeClass() or "medium"
             local w = require("Modules.Economy.Managers.PlayerCargo"):weightPenalty(sz)
-            cruiseMax = math.max(1.0, cruiseMax * w.warpSpeedMult)
+            local slipMult = getTravelDrive().slipSpeedMult(shipEntity)
+            cruiseMax = math.max(1.0, cruiseMax * w.warpSpeedMult * slipMult)
         end
 
         -- 1. Smooth log-space ease-in (cubic smoothstep over 4.5s)

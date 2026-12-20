@@ -148,11 +148,57 @@ local function setPhased(drive, rb, phased)
     rb:setCollidable(not phased)
 end
 
+--- Per-ship slip-cell state for the current warp cycle:
+---   nil   = idle / not yet latched
+---   true  = Deuterium Slip-Cell burned (+15% warp speed, 0.85x charge time)
+---   false = emergency capacitor warp (0.72x warp speed, 1.20x charge time)
+---@type table<any, boolean>
+local slipFueled = {}
+local emergencyWarpSaid = -math.huge
+
+--- Latch Deuterium Slip-Cell consumption when the player ship enters warp charge.
+---@param shipEntity Entity
+---@return boolean|nil fueled nil for non-player ships
+local function latchSlipFuel(shipEntity)
+    if not (Meridian and Meridian.playerShip == shipEntity) then return nil end
+    local key = shipEntity.id or shipEntity
+    local existing = slipFueled[key]
+    if existing ~= nil then return existing end
+    local Items = require("Shared.Registries.Items")
+    local PlayerCargo = require("Modules.Economy.Managers.PlayerCargo")
+    local cellDef = Items:getByName("Deuterium Slip-Cell")
+    local cellId = cellDef and cellDef.id or nil
+    local hold = cellId and PlayerCargo:get() or nil
+    if cellId and hold and hold:count(cellId) >= 1 and hold:remove(cellId, 1) > 0 then
+        slipFueled[key] = true
+        return true
+    end
+    slipFueled[key] = false
+    local now = Meridian.simTime or 0
+    if now - emergencyWarpSaid >= 20 and Meridian.notify then
+        emergencyWarpSaid = now
+        Meridian:notify("No Deuterium Slip-Cells: emergency capacitor warp (72% speed).", { 1.0, 0.78, 0.4 })
+    end
+    return false
+end
+
+--- Warp speed multiplier from Deuterium Slip-Cell fuel state for this ship.
+---@param shipEntity Entity|nil
+---@return number
+function TravelDriveSystem.slipSpeedMult(shipEntity)
+    if not (shipEntity and Meridian and Meridian.playerShip == shipEntity) then return 1.0 end
+    local fueled = slipFueled[shipEntity.id or shipEntity]
+    if fueled == true then return 1.15 end
+    if fueled == false then return 0.72 end
+    return 1.0
+end
+
 --- The drive off at once, the ship solid again (docking: the drive cannot
 --- be left engaged, or passing through things, inside a station).
 ---@param shipEntity Entity|nil
 function TravelDriveSystem:reset(shipEntity)
     if not shipEntity or not shipEntity:isValid() then return end
+    slipFueled[shipEntity.id or shipEntity] = nil
     local drive = shipEntity:get(ConstructComponents.TravelDrive)
     if not drive then return end
     ---@cast drive TravelDriveComponent
@@ -238,6 +284,7 @@ function TravelDriveSystem:update(dt, shipEntity)
     local currentMult = drive:getCurrentMult()
 
     if state == "idle" then
+        slipFueled[shipEntity.id or shipEntity] = nil
         currentMult = math.max(1.0, currentMult - cfg.rampDownSpeed * dt)
 
     elseif state == "charging" then
@@ -247,9 +294,12 @@ function TravelDriveSystem:update(dt, shipEntity)
             ---@cast drive TravelDriveComponent
             drive:setState("idle")
             drive:setChargeTime(0)
+            slipFueled[shipEntity.id or shipEntity] = nil
             TravelDriveSystem.sayInterdicted(blocker, false)
             return
         end
+        local fueled = latchSlipFuel(shipEntity)
+        local slipCharge = fueled == true and 0.85 or (fueled == false and 1.20 or 1.0)
         local targetable = shipEntity:get(ConstructComponents.Targetable)
         local sz = targetable and targetable:getSizeClass() or "medium"
         local hullWarpScale = (sz == "small" or sz == Enums.Target.SizeClass.Small) and 0.80
@@ -259,7 +309,8 @@ function TravelDriveSystem:update(dt, shipEntity)
             and require("Modules.Economy.Managers.PlayerCargo"):weightPenalty(sz) or nil
         local chargeTime = drive:getChargeTime() + dt
         drive:setChargeTime(chargeTime)
-        local need = GravityWellSystem:chargeTimeAt(rb:getPos()) * hullWarpScale * (cargoWarp and cargoWarp.warpChargeMult or 1.0)
+        local need = GravityWellSystem:chargeTimeAt(rb:getPos()) * hullWarpScale
+            * (cargoWarp and cargoWarp.warpChargeMult or 1.0) * slipCharge
         drive:setChargeNeeded(need)
         if chargeTime >= need then
             drive:setState("active")
@@ -320,7 +371,9 @@ function TravelDriveSystem:update(dt, shipEntity)
             local sz = targetable and targetable:getSizeClass() or "medium"
             local cargoWarp = (Meridian and Meridian.playerShip == shipEntity)
                 and require("Modules.Economy.Managers.PlayerCargo"):weightPenalty(sz) or nil
-            local maxSpeed = math.max(1.0, GravityWellSystem:getMaxDriveSpeed() * (cargoWarp and cargoWarp.warpSpeedMult or 1.0))
+            local slipMult = TravelDriveSystem.slipSpeedMult(shipEntity)
+            local maxSpeed = math.max(1.0, GravityWellSystem:getMaxDriveSpeed()
+                * (cargoWarp and cargoWarp.warpSpeedMult or 1.0) * slipMult)
             if currentMult > maxSpeed then
                 currentMult = math.max(maxSpeed,
                     maxSpeed + (currentMult - maxSpeed) * math.exp(-cfg.rampDownSpeed * 2.5 * dt))

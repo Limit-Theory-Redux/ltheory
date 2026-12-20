@@ -50,15 +50,38 @@ end
 local HANDLERS = {}
 
 --- Shield booster: puts a share of the shield's maximum straight back.
+--- Consumes an Aegis Flux Cartridge from the player's hold when available for
+--- +40% shield restoration and an immediate reset of the combat recharge delay.
 HANDLERS.shieldBoost = function(ship, fitting, game)
     local defense = ship:get(ConstructComponents.Defense)
     if not defense then return false, "no shields to boost" end
     local maximum = defense:getMaxShield()
     local current = defense:getCurrentShield()
     if current >= maximum then return false, "the shield is already full" end
-    local restored = math.min(maximum - current, maximum * (fitting.ability.magnitude or 0.5))
+    local mult = 1.0
+    local overcharged = false
+    if Meridian and Meridian.playerShip == ship then
+        local Items = require("Shared.Registries.Items")
+        local PlayerCargo = require("Modules.Economy.Managers.PlayerCargo")
+        local cartDef = Items:getByName("Aegis Flux Cartridge")
+        local cartId = cartDef and cartDef.id or nil
+        local hold = cartId and PlayerCargo:get() or nil
+        if cartId and hold and hold:count(cartId) >= 1 and hold:remove(cartId, 1) > 0 then
+            mult = 1.40
+            overcharged = true
+            if defense.clearShieldRegenDelay then
+                defense:clearShieldRegenDelay()
+            end
+        end
+    end
+    local restored = math.min(maximum - current, maximum * (fitting.ability.magnitude or 0.5) * mult)
     defense:setCurrentShield(current + restored)
-    game:logMessage(string.format("Shield booster: +%d shield", math.floor(restored)), { 0.6, 0.9, 1.0 })
+    if overcharged then
+        game:logMessage(string.format("Shield booster (Aegis Flux Cartridge): +%d shield, regen unlocked",
+            math.floor(restored)), { 0.45, 0.95, 1.0 })
+    else
+        game:logMessage(string.format("Shield booster: +%d shield", math.floor(restored)), { 0.6, 0.9, 1.0 })
+    end
     return true
 end
 

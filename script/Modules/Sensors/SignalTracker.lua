@@ -777,7 +777,18 @@ function SignalTracker:pulse(game)
     local here = game:shipPosition()
     if not here then return false, "" end
     local pc = cfg().pulse
-    self.pulseReady = now + pc.cooldown
+    local usedProbe = false
+    do
+        local Items = require("Shared.Registries.Items")
+        local PlayerCargo = require("Modules.Economy.Managers.PlayerCargo")
+        local probeDef = Items:getByName("Aether Survey Probe")
+        local probeId = probeDef and probeDef.id or nil
+        local hold = probeId and PlayerCargo:get() or nil
+        if probeId and hold and hold:count(probeId) >= 1 and hold:remove(probeId, 1) > 0 then
+            usedProbe = true
+        end
+    end
+    self.pulseReady = now + pc.cooldown * (usedProbe and 0.5 or 1.0)
     local good = math.sin(math.rad(pc.goodAngle))
     local narrowed, triangulated = 0, 0
     for _, t in pairs(self.tracks) do
@@ -800,6 +811,7 @@ function SignalTracker:pulse(game)
                     if quality >= 0.5 then triangulated = triangulated + 1 end
                 end
             end
+            if usedProbe then f = f * 0.45 end
             t.refined = math.min(t.refined or t.passive, t.sigma) * f
             t.sigma = math.min(t.passive, t.refined)
             t.fix = { x = here.x, y = here.y, z = here.z, t = now }
@@ -813,7 +825,8 @@ function SignalTracker:pulse(game)
             if self:alert(game, record, here) then heard = heard + 1 end
         end
     end
-    local msg = string.format("Pulse: %d signal%s narrowed", narrowed, narrowed == 1 and "" or "s")
+    local prefix = usedProbe and "Aether Survey Probe deployed: " or "Pulse: "
+    local msg = string.format("%s%d signal%s narrowed", prefix, narrowed, narrowed == 1 and "" or "s")
     if triangulated > 0 then msg = msg .. string.format(", %d triangulated", triangulated) end
     if narrowed > 0 and triangulated == 0 then msg = msg .. " (move and pulse again to triangulate)" end
     if heard > 0 then msg = msg .. string.format(". %d hostile ship%s heard it.", heard, heard == 1 and "" or "s") end
