@@ -56,6 +56,9 @@ files["script/Core/Util/RequireAll.lua"] = {
 files["script/States/App/**/Workers/*.lua"] = {
     globals = { "Run" },
 }
+files["script/Shared/Save/SaveWorker.lua"] = {
+    globals = { "Run" },
+}
 
 -- Mutable globals intentionally created/updated by the engine and startup scripts
 globals = {

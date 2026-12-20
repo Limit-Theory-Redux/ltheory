@@ -1112,7 +1112,10 @@ async function toggleProfile() {
   try {
     const btn = $('b-prof');
     btn.disabled = true;
-    await fetch('/profile/toggle');
+    await fetch('/profile/toggle', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+    });
     setTimeout(() => { btn.disabled = false; pollProfile(); }, 450);
   } catch (e) { /* offline */ }
 }

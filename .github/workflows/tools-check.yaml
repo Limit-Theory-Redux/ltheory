@@ -1,0 +1,73 @@
+name: Tools Check
+
+# Fast syntax checks and unit tests for scripts under tools/ (data editor,
+# CI helpers, resource/config/Lua check tests, and workflow hardening checks).
+on:
+  pull_request:
+    paths:
+      - "tools/**"
+      - ".github/workflows/tools-check.yaml"
+      - ".github/workflows/ci.yaml"
+      - ".github/workflows/release.yaml"
+  push:
+    branches:
+      - main
+    paths:
+      - "tools/**"
+      - ".github/workflows/tools-check.yaml"
+      - ".github/workflows/ci.yaml"
+      - ".github/workflows/release.yaml"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  tools-check:
+    name: Python & JS tools checks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Check Python syntax in tools/
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -c '
+          import pathlib
+          files = sorted(pathlib.Path("tools").rglob("*.py"))
+          assert files, "No Python files found under tools/"
+          for path in files:
+              compile(path.read_text(encoding="utf-8"), str(path), "exec")
+          print(f"Syntax OK: {len(files)} Python files in tools/")
+          '
+
+      - name: Check JavaScript syntax in tools/
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t js_files < <(find tools -type f -name '*.js' | sort)
+          for js_file in "${js_files[@]}"; do
+            node --check "${js_file}"
+          done
+          echo "Syntax OK: ${#js_files[@]} JavaScript files in tools/"
+
+      - name: Run Python unit tests in tools/
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t test_files < <(find tools -type f -name 'test_*.py' | sort)
+          if [[ ${#test_files[@]} -eq 0 ]]; then
+            echo "No Python test files found under tools/" >&2
+            exit 1
+          fi
+          for test_file in "${test_files[@]}"; do
+            echo "::group::${test_file}"
+            python3 "${test_file}"
+            echo "::endgroup::"
+          done

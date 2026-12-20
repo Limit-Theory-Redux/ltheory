@@ -4,7 +4,7 @@ use std::path::Path;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use glam::{IVec2, IVec4};
+use glam::{IVec2, IVec4, Vec2};
 use parley::fontique::Blob;
 use parley::style::{FontFamily, FontStyle, FontWeight, FontWidth, StyleProperty};
 use parley::{Layout, PositionedLayoutItem};
@@ -783,9 +783,74 @@ impl FontData {
     }
 }
 
+/// Result of measuring the pixel-space ink bounding box of a text draw.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum TextBounds {
+    /// No visible glyphs (empty string or whitespace-only).
+    Empty,
+    /// Exact axis-aligned pixel bounds `[min, max]` of all rasterized glyph quads.
+    Rect(Vec2, Vec2),
+    /// Exact bounds are unavailable (non-finite position or unrasterized glyph).
+    Unknown,
+}
+
 impl Font {
     pub fn name(&self) -> String {
         self.0.as_ref().name.clone()
+    }
+
+    /// Exact pixel-space bounding box of `text` drawn at `pos` (`outlined` =
+    /// `outline.is_some()`), matching [`Self::draw_atlas`]. Returns
+    /// [`TextBounds::Unknown`] if `pos` is non-finite or any glyph has not yet
+    /// been rasterized into the corresponding atlas.
+    pub(crate) fn text_bounds(&self, text: &str, pos: Vec2, outlined: bool) -> TextBounds {
+        if text.is_empty() {
+            return TextBounds::Empty;
+        }
+        if !pos.is_finite() {
+            return TextBounds::Unknown;
+        }
+
+        let x = pos.x.floor();
+        let y = pos.y.floor();
+        let mut font_data = self.0.as_mut();
+        let line = font_data.shape(text);
+        if line.glyphs.is_empty() {
+            return TextBounds::Empty;
+        }
+
+        let glyphs = if outlined {
+            &font_data.outlined.glyphs
+        } else {
+            &font_data.plain.glyphs
+        };
+
+        let mut min = Vec2::splat(f32::INFINITY);
+        let mut max = Vec2::splat(f32::NEG_INFINITY);
+        let mut any = false;
+
+        for placed in &line.glyphs {
+            let (base_x, step) = snap_x(x + placed.x);
+            let Some(glyph) = glyphs.get(&(placed.face, placed.id, step)) else {
+                return TextBounds::Unknown;
+            };
+            if glyph.page.is_none() {
+                continue;
+            }
+            let x0 = base_x + glyph.x0 as f32;
+            let y0 = (y + placed.y).round() + glyph.y0 as f32;
+            let x1 = x0 + glyph.sx as f32;
+            let y1 = y0 + glyph.sy as f32;
+            min = min.min(Vec2::new(x0, y0));
+            max = max.max(Vec2::new(x1, y1));
+            any = true;
+        }
+
+        if any {
+            TextBounds::Rect(min, max)
+        } else {
+            TextBounds::Empty
+        }
     }
 
     /// Pixels per em: the size the font was loaded at.

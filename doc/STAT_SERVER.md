@@ -48,7 +48,7 @@ cargo build -p meridian --release
 | `/`               | GET    | The dashboard HTML (`stats_dashboard.html`, embedded via include_str!) |
 | `/stats.json`     | GET    | Latest `StatsSnapshot` (render-thread counters) as JSON          |
 | `/profile.json`   | GET    | Lua producer profiler scopes (with nesting parent) as JSON       |
-| `/profile/toggle` | GET    | Enable/disable the producer profiler (picked up on the main thread's next safe point) |
+| `/profile/toggle` | POST   | Enable/disable the producer profiler (picked up on the main thread's next safe point) |
 
 Anything else returns `404`.
 
