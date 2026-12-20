@@ -9,7 +9,7 @@ pub struct ProcessMemory;
 #[luajit_ffi_gen::luajit_ffi]
 impl ProcessMemory {
     /// The memory the process has in RAM now (its working set on Windows, its resident set on
-    /// Linux), in bytes; 0 where it isn't read (other platforms).
+    /// Linux and macOS), in bytes; 0 where it isn't read (other platforms).
     pub fn resident_bytes() -> u64 {
         os::read().map_or(0, |m| m.resident)
     }
@@ -21,7 +21,10 @@ impl ProcessMemory {
 }
 
 /// A reading of the process's memory, in bytes.
-#[cfg_attr(not(any(target_os = "windows", target_os = "linux")), allow(dead_code))]
+#[cfg_attr(
+    not(any(target_os = "windows", target_os = "linux", target_os = "macos")),
+    allow(dead_code)
+)]
 struct Reading {
     resident: u64,
     peak: u64,
@@ -105,7 +108,41 @@ mod os {
     }
 }
 
-#[cfg(not(any(target_os = "windows", target_os = "linux")))]
+#[cfg(target_os = "macos")]
+#[allow(unsafe_code)]
+mod os {
+    use super::Reading;
+
+    // The calling task's port, set before `main` runs: C's `mach_task_self()` is a macro that reads
+    // it. `libc` declares it only as deprecated (in favour of the `mach2` crate), so it is declared
+    // here; it is in libSystem, which every macOS program links.
+    unsafe extern "C" {
+        static mach_task_self_: libc::mach_port_t;
+    }
+
+    pub(super) fn read() -> Option<Reading> {
+        // SAFETY: `mach_task_basic_info` holds only integers, for which all zeroes is a valid value.
+        let mut info: libc::mach_task_basic_info = unsafe { std::mem::zeroed() };
+        let mut count = libc::MACH_TASK_BASIC_INFO_COUNT;
+        // SAFETY: `mach_task_self_` is the process's own task port, valid for as long as it runs.
+        // `task_info` writes at most `count` `natural_t`s into `info`, which is that large
+        // (`MACH_TASK_BASIC_INFO_COUNT` is its size in them) and lives past the call.
+        let result = unsafe {
+            libc::task_info(
+                mach_task_self_,
+                libc::MACH_TASK_BASIC_INFO,
+                (&raw mut info).cast(),
+                &mut count,
+            )
+        };
+        (result == libc::KERN_SUCCESS).then_some(Reading {
+            resident: info.resident_size,
+            peak: info.resident_size_max,
+        })
+    }
+}
+
+#[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
 mod os {
     use super::Reading;
 

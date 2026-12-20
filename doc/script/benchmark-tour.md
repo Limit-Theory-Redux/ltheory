@@ -100,8 +100,8 @@ outside every frame's time; a leg that took 0.1 s or more to set up says how lon
 the new place drawn for the first time, counts as the leg's, and so does its hitch when arriving is
 slow.
 
-The process's memory comes from `ProcessMemory.ResidentBytes()`: the working set on Windows and the
-resident set on Linux. Other platforms report it as 0.
+The process's memory comes from `ProcessMemory.ResidentBytes()`: the working set on Windows, and the
+resident set on Linux and macOS. Other platforms report it as 0.
 
 ## The digest
 

@@ -5,7 +5,7 @@
 ProcessMemory = {}
 
 -- The memory the process has in RAM now (its working set on Windows, its resident set on
--- Linux), in bytes; 0 where it isn't read (other platforms).
+-- Linux and macOS), in bytes; 0 where it isn't read (other platforms).
 ---@return integer
 function ProcessMemory.ResidentBytes() end
 
