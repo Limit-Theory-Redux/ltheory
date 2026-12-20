@@ -1,0 +1,91 @@
+--[[----------------------------------------------------------------------------
+  hold-accounting: shared cargo-hold addition and liquidation helpers for
+  economy-sim actors.
+
+  Routing all cargo additions (primary and secondary drops) and sales through
+  this module guarantees that `actor.harvested` accounts for every unit added
+  to the hold and enforces the invariant `actor.scrapped <= actor.harvested`.
+----------------------------------------------------------------------------]]
+
+local HoldAccounting = {}
+
+--- Add `units` of `itemId` to `actor.hold`, incrementing `actor.harvested`
+--- by the actual number of units that fit.
+---@param actor table
+---@param itemId integer
+---@param units integer
+---@return integer added
+function HoldAccounting.add(actor, itemId, units)
+    if not itemId or not units or units < 1 then return 0 end
+    local added = actor.hold:add(itemId, units)
+    actor.harvested = (actor.harvested or 0) + added
+    return added
+end
+
+--- Resolve `itemName` via `Items:getByName` and add `units` to `actor.hold`.
+---@param actor table
+---@param Items table
+---@param itemName string|nil
+---@param units integer
+---@return integer added, table|nil def
+function HoldAccounting.addByName(actor, Items, itemName, units)
+    if not itemName or not units or units < 1 then return 0, nil end
+    local def = Items:getByName(itemName)
+    if not def then return 0, nil end
+    return HoldAccounting.add(actor, def.id, units), def
+end
+
+--- Sell every item in `actor.hold` at the best bid (or highest basePrice
+--- fallback) across `ctx.homeStations`, updating `actor.earned` and
+--- `actor.scrapped`, and enforcing `actor.scrapped <= actor.harvested`.
+---@param actor table
+---@param ctx table
+---@return integer earnedDelta, integer scrappedDelta
+function HoldAccounting.sellAllAtBest(actor, ctx)
+    local MarketSystem = ctx.MarketSystem
+    local StationTradeSystem = ctx.StationTradeSystem
+    local PlayerWallet = ctx.PlayerWallet
+    local homeStations = ctx.homeStations
+
+    ctx.useStore(actor.hold)
+    local rows = actor.hold:list()
+    local earnedDelta, scrappedDelta = 0, 0
+    for _, row in ipairs(rows) do
+        if row.units > 0 then
+            local best, bestBid, bestBase, bestValue
+            for _, station in ipairs(homeStations) do
+                local bid = MarketSystem:quote(station, row.item.id).bid
+                if bid and (not bestBid or bid > bestBid) then
+                    best, bestBid = station, bid
+                end
+                local value = StationTradeSystem:basePrice(station, row.item.id)
+                if not bestValue or value > bestValue then
+                    bestBase, bestValue = station, value
+                end
+            end
+            best = best or bestBase
+            if best then
+                local before = PlayerWallet:get()
+                local result = MarketSystem:sellAtMarket(best, best.marketKey, row.item.id, row.units)
+                local delta = PlayerWallet:get() - before
+                local scrapped = result.scrapped or 0
+                actor.earned = (actor.earned or 0) + delta
+                actor.scrapped = (actor.scrapped or 0) + scrapped
+                earnedDelta = earnedDelta + delta
+                scrappedDelta = scrappedDelta + scrapped
+            end
+        end
+    end
+    ctx.useStore(nil)
+
+    local harvested = actor.harvested or 0
+    if (actor.scrapped or 0) > harvested then
+        error(string.format(
+            "hold-accounting invariant violated for %s: scrapped (%d) > harvested (%d)",
+            tostring(actor.name or "actor"), actor.scrapped or 0, harvested
+        ))
+    end
+    return earnedDelta, scrappedDelta
+end
+
+return HoldAccounting
