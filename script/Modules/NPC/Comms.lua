@@ -152,6 +152,118 @@ end
 ---@field doctrine? string
 ---@field motto? string
 ---@field ethos? string
+---@field warStatus? string
+---@field shortage? string
+---@field stationEntity? Entity
+
+--- Return the authored `voiceTag` for a faction's polity doctrine, or nil.
+---@param faction string|nil
+---@return string|nil
+function Comms.voiceTag(faction)
+    local lore = Factions.lore(faction)
+    return lore and lore.voiceTag or nil
+end
+
+--- Detect a local shortage item name for `systemId` (from active MarketEvents
+--- spikes or low station stock), returning nil when none is active.
+---@param game Meridian|nil
+---@param systemId integer
+---@param stationEntity Entity|nil
+---@return string|nil
+function Comms.detectShortage(game, systemId, stationEntity)
+    local MarketEvents = package.loaded["Modules.Economy.Managers.MarketEvents"] --[[@as MarketEvents|nil]]
+    if MarketEvents and MarketEvents.affecting then
+        local now = MarketEvents.now or (game and game.simTime) or 0
+        local Items = package.loaded["Shared.Registries.Items"] --[[@as Items|nil]]
+        for _, e in ipairs(MarketEvents:affecting(systemId, nil)) do
+            if e.factor and e.factor > 1.0 and MarketEvents.weight(e, now) > 0.15 then
+                if Items and Items.getDefinition and type(e.items) == "table" then
+                    local bestId = nil
+                    for itemId in pairs(e.items) do
+                        if not bestId or itemId < bestId then bestId = itemId end
+                    end
+                    local def = bestId and Items:getDefinition(bestId) or nil
+                    if def and def.displayName then return def.displayName end
+                end
+                return "critical supplies"
+            end
+        end
+    end
+    local StationTradeSystem = package.loaded["Modules.Economy.Systems.StationTradeSystem"] --[[@as StationTradeSystem|nil]]
+    if StationTradeSystem and StationTradeSystem.listing and StationTradeSystem.targetStock then
+        ---@type Entity[]
+        local stations = (stationEntity and { stationEntity }) or (game and game.stations) or {}
+        local worstRatio, worstName = 0.45, nil
+        for _, st in ipairs(stations) do
+            if st and (not st.isValid or st:isValid()) then
+                for _, row in ipairs(StationTradeSystem:listing(st)) do
+                    local target = StationTradeSystem:targetStock(st, row.item.id)
+                    if target and target > 0 then
+                        local ratio = (row.units or 0) / target
+                        if ratio < worstRatio then
+                            worstRatio = ratio
+                            worstName = row.item.displayName
+                        end
+                    end
+                end
+            end
+        end
+        if worstName then return worstName end
+    end
+    return nil
+end
+
+--- Select the prioritized station hail bucket key and whether a voiceTag
+--- category overlay ("station") should be checked.
+--- Priority: hideout -> hostile -> active border raid -> recent capture ->
+--- local market shortage -> player FactionRanks title -> friendly -> neutral.
+---@param game Meridian|nil
+---@param dock { faction?: string, hideout?: boolean, revealed?: boolean, entity?: Entity }
+---@return string bucketKey, boolean useVoiceOverlay, string|nil shortageName
+function Comms.selectStationHail(game, dock)
+    local systemId = game and game.currentSystemId or 1
+    local faction = dock and dock.faction or nil
+    if dock and dock.hideout and dock.revealed then
+        return "station_hideout", true, nil
+    end
+    local Reputation = package.loaded["Modules.NPC.Reputation"] or require("Modules.NPC.Reputation")
+    if faction and Reputation:isHostile(faction) then
+        return "station_hostile", false, nil
+    end
+    local Polities = package.loaded["Modules.NPC.Polities"] --[[@as Polities|nil]]
+    local MarketEvents = package.loaded["Modules.Economy.Managers.MarketEvents"] --[[@as MarketEvents|nil]]
+    local now = (MarketEvents and MarketEvents.now) or (game and game.simTime) or 0
+    local hasRaidEvent, hasCaptureEvent = false, false
+    if MarketEvents and MarketEvents.affecting then
+        for _, e in ipairs(MarketEvents:affecting(systemId, nil)) do
+            if MarketEvents.weight(e, now) > 0.15 then
+                if e.kind == "war_raid" or e.kind == "raids" then
+                    hasRaidEvent = true
+                elseif e.kind == "war_capture" then
+                    hasCaptureEvent = true
+                end
+            end
+        end
+    end
+    if (Polities and Polities.recentRaid and Polities:recentRaid(systemId)) or hasRaidEvent then
+        return "station_raid", false, Comms.detectShortage(game, systemId, dock and dock.entity or nil)
+    end
+    if (Polities and Polities.recentCapture and Polities:recentCapture(systemId)) or hasCaptureEvent then
+        return "station_captured", false, Comms.detectShortage(game, systemId, dock and dock.entity or nil)
+    end
+    local shortage = Comms.detectShortage(game, systemId, dock and dock.entity or nil)
+    if shortage then
+        return "station_shortage", false, shortage
+    end
+    local FactionRanks = package.loaded["Modules.NPC.FactionRanks"] --[[@as FactionRanks|nil]]
+    if faction and FactionRanks and FactionRanks.rankOf and FactionRanks:rankOf(faction) >= 1 then
+        return "station_ranked", false, nil
+    end
+    if faction and Reputation:isFriendly(faction) then
+        return "station_friendly", true, nil
+    end
+    return "station_neutral", true, nil
+end
 
 --- Build a token context table from live galaxy, polity, and entity state.
 ---@param game Meridian|nil
@@ -179,6 +291,41 @@ function Comms.context(game, opts)
         area = game:areaOf(opts.position)
     end
 
+    local rankTitle = opts.rank
+    if not rankTitle or rankTitle == "" then
+        local FactionRanks = package.loaded["Modules.NPC.FactionRanks"] --[[@as FactionRanks|nil]]
+        if not FactionRanks then
+            local ok, mod = pcall(require, "Modules.NPC.FactionRanks")
+            if ok then FactionRanks = mod end
+        end
+        if FactionRanks and FactionRanks.title and speakerFaction then
+            local ok, title = pcall(FactionRanks.title, FactionRanks, speakerFaction)
+            if ok and type(title) == "string" and title ~= "" then
+                rankTitle = title
+            end
+        end
+    end
+    if not rankTitle or rankTitle == "" then
+        rankTitle = Factions.isPirate(speakerFaction) and "freelancer" or "pilot"
+    end
+
+    local warStatus = opts.warStatus
+    if not warStatus or warStatus == "" then
+        local Polities = package.loaded["Modules.NPC.Polities"] --[[@as Polities|nil]]
+        if Polities and Polities.warStatus then
+            local _, summary = Polities:warStatus(systemId)
+            warStatus = summary
+        end
+    end
+    if not warStatus or warStatus == "" then
+        warStatus = "stable"
+    end
+
+    local shortage = opts.shortage
+    if not shortage or shortage == "" then
+        shortage = Comms.detectShortage(game, systemId, opts.stationEntity) or "essential supplies"
+    end
+
     local defaultDoctrine = Factions.isPirate(speakerFaction) and "Freebooter Code" or "Frontier Charter"
     local defaultMotto = Factions.isPirate(speakerFaction) and "Take what you can hold." or "Keep the lanes clear."
     local defaultEthos = Factions.isPirate(speakerFaction)
@@ -196,6 +343,9 @@ function Comms.context(game, opts)
         doctrine = tostring(opts.doctrine or (lore and lore.title) or defaultDoctrine),
         motto = tostring(opts.motto or (lore and lore.motto) or defaultMotto),
         ethos = tostring(opts.ethos or (lore and lore.ethos) or defaultEthos),
+        rank = tostring(rankTitle),
+        warStatus = tostring(warStatus),
+        shortage = tostring(shortage),
         system = tostring(systemName),
         area = tostring(area or "open space"),
         archetype = tostring(opts.archetype or "salvage site"),
@@ -295,8 +445,9 @@ function Comms.bountyDossier(game, offer)
         wins = offer.nemesis and offer.nemesis.wins or 0,
     })
 
+    local voiceTag = Comms.voiceTag(clanFaction)
     local crimeTpl = Comms.pick(
-        CommsData.bucket("bounty", "crimes"),
+        CommsData.voicedBucket(voiceTag, "bounty", "crimes", nil, nil),
         seed .. ":crime",
         "Wanted for repeated raids against lawful shipping in {system} under {clan} colors."
     )
@@ -344,7 +495,7 @@ function Comms.emitDistress(game, victim, _attacker)
     })
     local seed = tostring(victim.entity and victim.entity.id or victim.label) .. ":" .. tostring(math.floor((game.simTime or 0) / 12))
     local tpl = Comms.pick(
-        CommsData.bucket("distress", bucketKey),
+        CommsData.voicedBucket(Comms.voiceTag(victim.faction), "distress", bucketKey, nil, "distress"),
         seed,
         "{victim}: Mayday! Under hostile fire near {area} in {system}!"
     )
@@ -376,7 +527,7 @@ function Comms.emitResponderDispatch(game, responder, victim)
     local seed = tostring(responder.entity and responder.entity.id or responder.label)
         .. ":" .. tostring(victim.entity and victim.entity.id or victim.label)
     local tpl = Comms.pick(
-        CommsData.bucket("distress", bucketKey),
+        CommsData.voicedBucket(Comms.voiceTag(responder.faction), "distress", bucketKey, nil, nil),
         seed,
         "{responder}: Copy distress from {victim}. Intercept vector set."
     )
@@ -425,7 +576,12 @@ function Comms.emitBountyTaunt(game, record, contract, event, gate)
     })
     ---@type string
     local seed = tostring(contract.tauntKey or contract.callsign or record.label) .. ":" .. event
-    local tpl = Comms.pick(CommsData.bucket("bounty", bucketKey), seed, fallback)
+    local voiceCat = (event == "engage" and not isNemesis) and "bounty" or nil
+    local tpl = Comms.pick(
+        CommsData.voicedBucket(Comms.voiceTag(contract.clanFaction or record.faction), "bounty", bucketKey, nil, voiceCat),
+        seed,
+        fallback
+    )
     ---@type string
     local senderKey = "bounty:" .. tostring(contract.callsign or record.label) .. ":" .. event
     return Comms.emit(game, "comms", Comms.format(tpl, tokens), {
@@ -512,7 +668,8 @@ end
 function Comms.contractBriefing(game, contract)
     if not contract then return "" end
     local kind = contract.kind or "generic"
-    local bucket = CommsData.bucket("contracts", "briefings", kind)
+    local voiceTag = Comms.voiceTag(contract.issuerFaction)
+    local bucket = CommsData.voicedBucket(voiceTag, "contracts", "briefings", kind, "contract")
     if #bucket == 0 then
         bucket = CommsData.bucket("contracts", "briefings", "generic")
     end
@@ -535,7 +692,9 @@ end
 ---@return boolean emitted
 function Comms.emitContractEvent(game, contract, event, opts)
     if not game or not contract then return false end
-    local bucket = CommsData.bucket("contracts", "debriefs", event)
+    local faction = (opts and opts.faction) or contract.issuerFaction
+    local voiceCat = event == "accept" and "contract" or nil
+    local bucket = CommsData.voicedBucket(Comms.voiceTag(faction), "contracts", "debriefs", event, voiceCat)
     local fallback = event == "complete"
         and "{station} Dispatch: {tier} contract verified! {faction} has wired {reward} to your ledger."
         or (event == "fail"
@@ -546,7 +705,6 @@ function Comms.emitContractEvent(game, contract, event, opts)
         tostring(event),
         tostring(math.floor((game.simTime or 0) / 5)))
     local tpl = Comms.pick(bucket, seed, fallback)
-    local faction = (opts and opts.faction) or contract.issuerFaction
     return Comms.emit(game, "comms", Comms.format(tpl, contractTokens(game, contract)), {
         faction = faction,
         color = opts and opts.color or nil,
@@ -568,7 +726,6 @@ end
 function Comms.emitEscortComms(game, contract, event, opts)
     if not game or not contract then return false end
     opts = opts or {}
-    local bucket = CommsData.bucket("escort", event)
     local fallbacks = {
         departure = "Convoy '{convoy}': Thrusters hot and clearing {station} lanes. Stay close, escort.",
         waiting = "Convoy '{convoy}': Holding position — close range so we can resume burn!",
@@ -589,6 +746,8 @@ function Comms.emitEscortComms(game, contract, event, opts)
         faction = isBoss and (boss and boss.faction or Factions.here(Factions.Pirate, game.currentSystemId))
             or contract.issuerFaction or Factions.Trader,
     }
+    local voiceCat = isBoss and "bounty" or nil
+    local bucket = CommsData.voicedBucket(Comms.voiceTag(extra.faction), "escort", event, nil, voiceCat)
     local seed = string.format("escort:%s:%s:%s",
         tostring(contract.id or contract.convoy or ""),
         tostring(event),

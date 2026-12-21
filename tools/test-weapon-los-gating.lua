@@ -11,6 +11,7 @@
 
 local ffi = require("ffi")
 
+---@type string
 local repoRoot = (function()
     local thisFile = debug.getinfo(1, "S").source:gsub("^@", "")
     local dir = thisFile:match("^(.*)[/\\]tools[/\\]test%-weapon%-los%-gating%.lua$")
@@ -53,7 +54,79 @@ rawset(RaycastHelper, "castSegment", function(self, world, origin, target, optio
     return origCastSegment(self, world, origin, target, options)
 end)
 
+---@class TestLosBody
+---@field _pos Position
+---@field getPos fun(self: TestLosBody): Position
+---@field getBoundingRadius fun(): number
+
+---@class TestLosHit
+---@field body TestLosBody|nil
+---@field posx number
+---@field posy number
+---@field posz number
+---@field normx number
+---@field normy number
+---@field normz number
+---@field t number
+
+---@class TestLosWorld
+---@field rayCast fun(self: TestLosWorld, ray: Ray): TestLosHit
+
+---@class TestLosTurret
+---@field mountId? string
+---@field weaponId? integer
+---@field cooldown? number
+---@field burstRemaining? integer
+---@field burstGap? number
+---@field shotGlow? number
+---@field groupDisabled? boolean
+---@field ready? boolean
+---@field inRange? boolean
+---@field hasLineOfSight? boolean|nil
+---@field fireSolution? { position: Position|nil }
+---@field aimPosition? Position|nil
+
+---@class TestLosMount
+---@field mountId string
+---@field body TestLosBody
+---@field component TestLosTurret
+
+---@class TestLosTrackingOpts
+---@field weapon? WeaponDefinition
+---@field noSolution? boolean
+---@field targetPoint? Position
+---@field sourcePosition? Position
+---@field targetBody? TestLosBody
+---@field noAim? boolean
+---@field aimReady? boolean
+
+---@class TestLosTracking
+---@field weapon WeaponDefinition
+---@field solution { position: Position|nil }|nil
+---@field aimPosition Position|nil
+---@field targetPoint Position|nil
+---@field sourcePosition Position|nil
+---@field targetBody TestLosBody|nil
+---@field aim { ready: boolean }|nil
+
+---@class TestLosSpawnRecord
+---@field mountId string
+---@field solution WeaponFireSolution
+---@field weapon WeaponDefinition
+---@field serial integer
+
+---@class TestLosBatteryOpts
+---@field world? TestLosWorld
+---@field targetBody? TestLosBody
+---@field losObstacles? { body: TestLosBody, reason: string }[]
+---@field dt? number
+---@field triggerHeld? boolean
+---@field mode? integer
+---@field interShotGap? number
+
 -- Helper to create mock RigidBody handles (distinct tables with :getPos()).
+---@param pos Position
+---@return TestLosBody
 local function makeBody(pos)
     return {
         _pos = pos,
@@ -63,13 +136,13 @@ local function makeBody(pos)
 end
 
 -- Mock physics world returning a configurable hit body for world:rayCast(ray).
----@param hitBodyProvider fun(ray: Ray): table<string, unknown>?
----@return { rayCast: fun(_: unknown, ray: Ray): table<string, unknown> }
+---@param hitBodyProvider fun(ray: Ray): TestLosBody|nil
+---@return TestLosWorld
 local function makeWorld(hitBodyProvider)
     return {
-        ---@param _ unknown
+        ---@param _ TestLosWorld
         ---@param ray Ray
-        ---@return table<string, unknown>
+        ---@return TestLosHit
         rayCast = function(_, ray)
             local body = hitBodyProvider(ray)
             if not body then
@@ -89,7 +162,7 @@ local function makeWorld(hitBodyProvider)
     }
 end
 
-local TEST_WEAPON = {
+local TEST_WEAPON_RAW = {
     id = 999,
     name = "Test Cannon",
     range = Units.km(10),
@@ -101,12 +174,14 @@ local TEST_WEAPON = {
     combatRole = Enums.Weapon.CombatRole.Line,
     effect = { kind = Enums.Weapon.Effect.Projectile, speed = Units.km(20) },
 }
+local TEST_WEAPON = TEST_WEAPON_RAW --[[@as WeaponDefinition]]
 
 ---@param mountId string
 ---@param pos Position
----@param turretOverrides? table<string, unknown>
----@return { mountId: string, body: table<string, unknown>, component: table<string, unknown> }
+---@param turretOverrides? TestLosTurret
+---@return TestLosMount
 local function makeMount(mountId, pos, turretOverrides)
+    ---@type TestLosTurret
     local turret = {
         mountId = mountId,
         weaponId = TEST_WEAPON.id,
@@ -119,8 +194,11 @@ local function makeMount(mountId, pos, turretOverrides)
         inRange = false,
         hasLineOfSight = nil,
     }
-    for k, v in pairs(turretOverrides or {}) do
-        turret[k] = v
+    if turretOverrides then
+        local dst = turret --[[@as table<string, number|boolean|string|nil>]]
+        for k, v in pairs(turretOverrides --[[@as table<string, number|boolean|string|nil>]]) do
+            dst[k] = v
+        end
     end
     return {
         mountId = mountId,
@@ -130,22 +208,26 @@ local function makeMount(mountId, pos, turretOverrides)
 end
 
 ---@class MockBatteryState : WeaponBattery
----@field spawnedProjectiles table<integer, table<string, unknown>>
----@field spawnedBeams table<integer, table<string, unknown>>
+---@field spawnedProjectiles TestLosSpawnRecord[]
+---@field spawnedBeams TestLosSpawnRecord[]
 
----@param mounts table<number, table<string, unknown>>
----@param trackingByMount table<string, table<string, unknown>>
----@param opts? table<string, unknown>
+---@param mounts TestLosMount[]
+---@param trackingByMount table<string, TestLosTracking>
+---@param opts? TestLosBatteryOpts
 ---@return MockBatteryState
 local function makeBatteryState(mounts, trackingByMount, opts)
     opts = opts or {}
+    ---@type table<string, TestLosMount>
     local turretsById = {}
+    ---@type string[]
     local mountIds = {}
     for _, m in ipairs(mounts) do
         turretsById[m.mountId] = m
         mountIds[#mountIds + 1] = m.mountId
     end
+    ---@type TestLosSpawnRecord[]
     local spawnedProjectiles = {}
+    ---@type TestLosSpawnRecord[]
     local spawnedBeams = {}
     local raw = {
         world = opts.world or makeWorld(function() return opts.targetBody end),
@@ -167,9 +249,9 @@ local function makeBatteryState(mounts, trackingByMount, opts)
         spawnedProjectiles = spawnedProjectiles,
         spawnedBeams = spawnedBeams,
         ---@param self MockBatteryState
-        ---@param mount table<string, unknown>
-        ---@param solution unknown
-        ---@param weapon unknown
+        ---@param mount TestLosMount
+        ---@param solution WeaponFireSolution
+        ---@param weapon WeaponDefinition
         ---@param serial integer
         spawnProjectile = function(self, mount, solution, weapon, serial)
             self.spawnedProjectiles[#self.spawnedProjectiles + 1] = {
@@ -180,9 +262,9 @@ local function makeBatteryState(mounts, trackingByMount, opts)
             }
         end,
         ---@param self MockBatteryState
-        ---@param mount table<string, unknown>
-        ---@param solution unknown
-        ---@param weapon unknown
+        ---@param mount TestLosMount
+        ---@param solution WeaponFireSolution
+        ---@param weapon WeaponDefinition
         ---@param serial integer
         spawnBeam = function(self, mount, solution, weapon, serial)
             self.spawnedBeams[#self.spawnedBeams + 1] = {
@@ -196,8 +278,8 @@ local function makeBatteryState(mounts, trackingByMount, opts)
     return raw --[[@as MockBatteryState]]
 end
 
----@param opts? table<string, unknown>
----@return table<string, unknown>
+---@param opts? TestLosTrackingOpts
+---@return TestLosTracking
 local function makeTracking(opts)
     opts = opts or {}
     return {
@@ -215,10 +297,10 @@ end
 ---@param groupOn boolean
 ---@param firing boolean
 ---@param cooldown number
----@param targetEntity unknown
+---@param targetEntity TestLosBody|nil
 ---@param aiOn boolean
 ---@param triggerHeld boolean
----@param turret table<string, unknown>
+---@param turret TestLosTurret
 ---@return string
 local function classifyHudStatus(groupOn, firing, cooldown, targetEntity, aiOn, triggerHeld, turret)
     if not groupOn then
@@ -467,9 +549,12 @@ local function runBenchmark()
     local targetBody = makeBody(inRangePos)
     local farTargetBody = makeBody(outOfRangePos)
 
+    ---@type MockBatteryState[]
     local batteries = {}
     for s = 1, numShips do
+        ---@type TestLosMount[]
         local mounts = {}
+        ---@type table<string, TestLosTracking>
         local trackingByMount = {}
         -- Realistic mix of fleet states:
         -- 1/3 idle (not triggered), 1/3 out of range, 1/3 actively engaging (cooldowns & aiming)

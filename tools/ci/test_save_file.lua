@@ -4,6 +4,7 @@
 
 local ffi = require("ffi")
 
+---@type string
 local repoRoot = (function()
     local here = debug.getinfo(1, "S").source:match("^@(.*)[/\\]tools[/\\]ci[/\\][^/\\]+$")
     return here or "."
@@ -47,6 +48,7 @@ end
 ---@param s string
 ---@return string
 local function mockCompress(s)
+    ---@type string[]
     local out = {}
     local i = 1
     while i <= #s do
@@ -65,6 +67,7 @@ end
 ---@param maxBytes integer
 ---@return string|nil
 local function mockDecompressBounded(s, maxBytes)
+    ---@type string[]
     local out = {}
     local total = 0
     if #s % 2 ~= 0 then return nil end

@@ -17,6 +17,7 @@
 
 local ffi = require("ffi")
 
+---@type string
 local repoRoot = (function()
     local thisFile = debug.getinfo(1, "S").source:gsub("^@", "")
     local dir = thisFile:match("^(.*)[/\\]tools[/\\]test%-beam%-source%-ship%.lua$")
@@ -169,6 +170,14 @@ local function makeEntity(comps)
     }
 end
 
+---@class TestBeamHealth
+---@field _hp number
+---@field getCurrentHealth fun(self: TestBeamHealth): number
+---@field setCurrentHealth fun(self: TestBeamHealth, v: number)
+---@field isDestroyed fun(self: TestBeamHealth): boolean
+
+---@param hp number
+---@return TestBeamHealth
 local function makeHealth(hp)
     return {
         _hp = hp,
@@ -242,9 +251,11 @@ do
         "BeamComponent:getSourceShip returns sourceShip when set")
 
     -- WeaponBattery:spawnBeam sets sourceShip = self.ship and computes duration
+    ---@type { entity: Entity, component: BeamComponent, sourceBody: RigidBody, weaponId: integer, mountId: string, shotSerial: integer }[]
+    local batteryBeams = {}
     local battery = {
         ship = shipEntity,
-        beams = {},
+        beams = batteryBeams,
         weaponTargetEntity = targetEntity,
         weaponTargetBody = makeBody(Position(3, 0, 0)),
         getMountTarget = WeaponBattery.getMountTarget,

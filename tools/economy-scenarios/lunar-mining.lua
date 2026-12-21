@@ -18,10 +18,25 @@ local LunarMining = {
     multiSeedColumn = "lunar",
 }
 
+---@class LunarMiningActor : EconomySimActor
+---@field name string
+---@field hold StockComponent
+---@field mineralId integer|nil
+---@field mineralName string
+---@field timer number
+---@field opsSupplyTimer number
+---@field opsSupplied integer
+---@field trips integer
+---@field harvested integer
+---@field earned integer
+---@field scrapped integer
+---@field credits number
+
 ---@param ctx EconomySimContext
 ---@return integer[]
 local function registerSystemMoons(ctx)
     local names = Config.game.moons and Config.game.moons.minerals or {}
+    ---@type integer[]
     local ids = {}
     for _, name in ipairs(names) do
         local def = ctx.Items:getByName(name)
@@ -34,7 +49,7 @@ local function registerSystemMoons(ctx)
 end
 
 ---@param ctx EconomySimContext
----@return EconomySimActor
+---@return LunarMiningActor
 function LunarMining.create(ctx)
     local moonIds = registerSystemMoons(ctx)
     local bestId = LunarOps.richest(1) or moonIds[1]
@@ -55,7 +70,7 @@ function LunarMining.create(ctx)
     }
 end
 
----@param actor EconomySimActor
+---@param actor LunarMiningActor
 ---@param dt number
 ---@param ctx EconomySimContext
 function LunarMining.update(actor, dt, ctx)
@@ -69,12 +84,14 @@ function LunarMining.update(actor, dt, ctx)
         local hub = ctx.homeStations[1]
         if hub then
             local stock = hub:get(ctx.StockComponent)
-            local held = stock:count(actor.mineralId)
-            local keep = ctx.StationTradeSystem:targetStock(hub, actor.mineralId)
-            local units = math.floor(LunarOps.supply(held, keep, actor.opsSupplyTimer))
-            if units > 0 then
-                ctx.StationTradeSystem:deliver(hub, actor.mineralId, units)
-                actor.opsSupplied = actor.opsSupplied + units
+            if stock then
+                local held = stock:count(actor.mineralId)
+                local keep = ctx.StationTradeSystem:targetStock(hub, actor.mineralId)
+                local units = math.floor(LunarOps.supply(held, keep, actor.opsSupplyTimer))
+                if units > 0 then
+                    ctx.StationTradeSystem:deliver(hub, actor.mineralId, units)
+                    actor.opsSupplied = actor.opsSupplied + units
+                end
             end
         end
         actor.opsSupplyTimer = 0
@@ -95,7 +112,7 @@ function LunarMining.update(actor, dt, ctx)
     actor.timer = (harvestUnits / math.max(1e-6, ratePerSec)) + ctx.args.trip * 1.5
 end
 
----@param actor EconomySimActor
+---@param actor LunarMiningActor
 ---@param ctx EconomySimContext
 ---@param out fun(fmt: string, ...)
 function LunarMining.report(actor, ctx, out)

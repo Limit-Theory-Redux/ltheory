@@ -36,7 +36,7 @@ Reports**.
 - Transient failures (offline, relay down, rate limited) leave the file in
   `crash/` to retry on the next launch.
 
-The relay endpoint and bearer key come from `LTR_CRASH_URL` and `LTR_CRASH_KEY`
+The relay endpoint and bearer key come from `MERIDIAN_CRASH_URL` and `MERIDIAN_CRASH_KEY`
 at runtime, falling back to the same environment variables at build time (baked
 into release builds). When neither is set, nothing is uploaded. See
 `tools/crash-relay/README.md` for relay setup, API details, and issue grouping.

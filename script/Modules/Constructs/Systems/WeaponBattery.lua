@@ -24,6 +24,7 @@ local WeaponRegistry = require("Shared.Registries.WeaponRegistry")
 local Pulse = require("Modules.Constructs.Effects.Pulse")
 local CombatLog = require("Modules.Constructs.Systems.CombatLog")
 local Sfx = require("Shared.Audio.Sfx")
+local LoadoutRangePolicy = require("Shared.Helpers.LoadoutRangePolicy")
 
 -- Where surface target points wander and how far they may face away from the
 -- shooter (see WeaponSystem:sampleTargetPoint).
@@ -276,6 +277,7 @@ end
 ---@field _aiSeenStamp integer|nil
 ---@field _cachedAIConfig WeaponAIConfig|nil
 ---@field _cachedAIConfigWeapon WeaponDefinition|nil
+---@field _cachedAIConfigRange number|nil
 ---@field weapon WeaponDefinition|nil
 ---@field aiWeaponCombatRole string|nil a Weapon.CombatRole
 ---@field aiConfig WeaponAIConfig|nil
@@ -421,18 +423,8 @@ local WeaponBattery = Class("WeaponBattery", function(self, construction, option
     self.mountTargetByMount = {}
     self.hasMountTargets = false
 
-    local WeaponClassData = require("Shared.Data.WeaponClassData")
-    ---@param w WeaponDefinition|nil
-    ---@return number
-    local function effectiveRange(w)
-        if not w then return 0 end
-        local profile = WeaponClassData.forWeapon(w)
-        local classReach = profile and (profile.optimal + profile.falloff * 1.35) or 0
-        return math.max(w.range or 0, classReach)
-    end
-
     ---@type number
-    local longestRange = effectiveRange(self.weapon)
+    local longestRange = LoadoutRangePolicy.effectiveWeaponRange(self.weapon)
     for i = 1, self.mountCount do
         local turret = self.turrets[i]
         local mountId = turret.mountId
@@ -442,7 +434,7 @@ local WeaponBattery = Class("WeaponBattery", function(self, construction, option
         self.mountWeaponIds[i] = turret.component.weaponId
         self.mountWeaponRefs[i] = turret.component.weaponRef
         self.mountRoles[i] = self.weaponRoleByMount[mountId] or (weapon and weapon.combatRole)
-        local r = effectiveRange(weapon)
+        local r = LoadoutRangePolicy.effectiveWeaponRange(weapon)
         if r > longestRange then longestRange = r end
     end
     self.longestRange = longestRange
@@ -552,6 +544,12 @@ function WeaponBattery:getResolvedWeapon(mountIndex)
     self.mountWeapons[mountIndex] = resolved
     self.mountWeaponIds[mountIndex] = turret.weaponId
     self.mountWeaponRefs[mountIndex] = turret.weaponRef
+    local longestRange = LoadoutRangePolicy.effectiveWeaponRange(self.weapon)
+    for i = 1, self.mountCount do
+        local r = LoadoutRangePolicy.effectiveWeaponRange(self.mountWeapons[i])
+        if r > longestRange then longestRange = r end
+    end
+    self.longestRange = longestRange
     return resolved
 end
 
@@ -799,7 +797,8 @@ function WeaponBattery:assignTargets(dt)
     local mountFocus = self.mountFocus
     local lastMountFocus = self._lastMountFocus
     local focusTargetEntity = self.focusTargetEntity
-    local range = math.max(self.longestRange or 0, self.weapon and self.weapon.range or 0) * 0.95
+    local rangeScale = LoadoutRangePolicy.batteryRangeScale(self)
+    local range = math.max(self.longestRange or 0, self.weapon and self.weapon.range or 0) * 0.95 * rangeScale
     local rangeSquared = range * range
 
     -- Check if we can throttle full per-mount target re-scoring this tick

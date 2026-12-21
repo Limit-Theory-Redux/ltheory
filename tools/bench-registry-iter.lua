@@ -12,6 +12,7 @@
 
 local ffi = require("ffi")
 
+---@type string
 local repoRoot = (function()
     local thisFile = debug.getinfo(1, "S").source:gsub("^@", "")
     local dir = thisFile:match("^(.*)[/\\]tools[/\\]bench%-registry%-iter%.lua$")
@@ -21,11 +22,12 @@ end)()
 package.path = table.concat({
     repoRoot .. "/script/?.lua",
     repoRoot .. "/script/?/__init__.lua",
+    repoRoot .. "/tools/?.lua",
     package.path,
 }, ";")
 
 -- Minimal standalone bootstrap matching the game runtime globals used by Registry.
-local HeadlessEnv = dofile(repoRoot .. "/tools/lib/headless_env.lua")
+local HeadlessEnv = require("lib.headless_env")
 rawset(table, "unpack", table.unpack or unpack)
 HeadlessEnv.setGlobal("insert", table.insert)
 HeadlessEnv.setGlobal("remove", table.remove)
@@ -54,26 +56,34 @@ dofile(repoRoot .. "/script/Core/Util/TableLengthMetamethod.lua")
 local Registry  = require("Core.ECS.Registry")
 local Component = require("Core.ECS.Component")
 
+---@class BenchComp : Component
+---@field v integer
+---@overload fun(v?: integer): BenchComp
+
+---@type BenchComp
 local CompA = Subclass("BenchCompA", Component, function(self, v)
     self:setComponentName("BenchCompA")
     self.v = v or 1
-end)
+end) --[[@as BenchComp]]
 
+---@type BenchComp
 local CompB = Subclass("BenchCompB", Component, function(self, v)
     self:setComponentName("BenchCompB")
     self.v = v or 2
-end)
+end) --[[@as BenchComp]]
 
+---@type BenchComp
 local CompC = Subclass("BenchCompC", Component, function(self, v)
     self:setComponentName("BenchCompC")
     self.v = v or 3
-end)
+end) --[[@as BenchComp]]
 
 local ENTITY_COUNT = 10000
 local WARMUP_RUNS  = 20
 local BENCH_RUNS   = 200
 
 -- Keep entity handles alive (matches real simulation where systems/scenes hold handles).
+---@type Entity[]
 local entities = {}
 for i = 1, ENTITY_COUNT do
     local e = Registry:createEntity()
@@ -88,6 +98,8 @@ for i = 1, ENTITY_COUNT do
 end
 assert(#entities == ENTITY_COUNT)
 
+---@param name string
+---@param fn fun(): integer, integer
 local function benchCase(name, fn)
     -- Warm up JIT
     local checkSum = 0
@@ -126,7 +138,8 @@ print(string.format("Benchmarking Registry:iterEntities on %d entities (%d runs 
 benchCase("1-comp (CompA)", function()
     local acc, n = 0, 0
     for _, a in Registry:iterEntities(CompA) do
-        acc = acc + a.v
+        local ca = a --[[@as BenchComp]]
+        acc = acc + ca.v
         n = n + 1
     end
     return acc, n
@@ -135,7 +148,8 @@ end)
 benchCase("2-comp (CompA, CompB)", function()
     local acc, n = 0, 0
     for _, a, b in Registry:iterEntities(CompA, CompB) do
-        acc = acc + a.v + b.v
+        local ca, cb = a --[[@as BenchComp]], b --[[@as BenchComp]]
+        acc = acc + ca.v + cb.v
         n = n + 1
     end
     return acc, n
@@ -144,7 +158,8 @@ end)
 benchCase("2-comp reversed (CompA, CompC)", function()
     local acc, n = 0, 0
     for _, a, c in Registry:iterEntities(CompA, CompC) do
-        acc = acc + a.v + c.v
+        local ca, cc = a --[[@as BenchComp]], c --[[@as BenchComp]]
+        acc = acc + ca.v + cc.v
         n = n + 1
     end
     return acc, n
@@ -153,7 +168,8 @@ end)
 benchCase("3-comp (CompA, CompB, CompC)", function()
     local acc, n = 0, 0
     for _, a, b, c in Registry:iterEntities(CompA, CompB, CompC) do
-        acc = acc + a.v + b.v + c.v
+        local ca, cb, cc = a --[[@as BenchComp]], b --[[@as BenchComp]], c --[[@as BenchComp]]
+        acc = acc + ca.v + cb.v + cc.v
         n = n + 1
     end
     return acc, n

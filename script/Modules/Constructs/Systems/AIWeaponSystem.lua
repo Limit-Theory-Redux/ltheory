@@ -14,6 +14,7 @@ local ConstructComponents = require("Modules.Constructs.Components")
 local CoreComponents = require("Modules.Core.Components")
 local Registry = require("Core.ECS.Registry")
 local WeaponSystem = require("Modules.Constructs.Systems.WeaponSystem")
+local LoadoutRangePolicy = require("Shared.Helpers.LoadoutRangePolicy")
 
 ---@class AIWeaponSystem
 local AIWeaponSystem = {}
@@ -90,20 +91,28 @@ function AIWeaponSystem:getWeaponAIConfig(state)
     end
 
     local mount = state.turrets and state.turrets[1]
-    if mount then
-        local weapon = state.getResolvedWeapon and state:getResolvedWeapon(1) or resolveWeapon(mount.component)
-        if state._cachedAIConfig and state._cachedAIConfigWeapon == weapon then
+    local weapon = mount
+        and (state.getResolvedWeapon and state:getResolvedWeapon(1) or resolveWeapon(mount.component))
+        or state.weapon
+    local maxRange = LoadoutRangePolicy.batteryMaxRange(state)
+    local targetRange = maxRange > 0 and maxRange or nil
+
+    if weapon or targetRange then
+        if state._cachedAIConfig
+            and state._cachedAIConfigWeapon == weapon
+            and state._cachedAIConfigRange == targetRange
+        then
             return state._cachedAIConfig
         end
-        local weaponAI = weapon.ai or EMPTY
-        local firePolicy = weapon.firePolicy or EMPTY
+        local firePolicy = (weapon and weapon.firePolicy) or EMPTY
         local cfg = {
-            targetRange = weaponAI.targetRange,
+            targetRange = targetRange,
             defaultMode = firePolicy.defaultMode,
             modeBySizeClass = firePolicy.modeBySizeClass,
         }
         state._cachedAIConfig = cfg
         state._cachedAIConfigWeapon = weapon
+        state._cachedAIConfigRange = targetRange
         return cfg
     end
 
@@ -185,9 +194,13 @@ function AIWeaponSystem:update(state, dt)
     end
 
     local aiConfig = self:getWeaponAIConfig(state)
+    local hasExplicitRange = state.aiConfig ~= nil and state.aiConfig.targetRange ~= nil
     local range = aiConfig.targetRange
         or (targeting and targeting:getRange())
         or math.huge
+    if not hasExplicitRange and range < math.huge then
+        range = range * LoadoutRangePolicy.batteryRangeScale(state)
+    end
     local origin = state.capitalBody and state.capitalBody:getPos()
     if not origin and state.turrets and state.turrets[1] then
         origin = state.turrets[1].body:getPos()

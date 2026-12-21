@@ -9,6 +9,9 @@
 #   {doctrine}   - speaker polity's doctrine title (from polity_doctrines.toml)
 #   {motto}      - speaker polity's motto
 #   {ethos}      - speaker polity's ethos summary
+#   {rank}       - player's FactionRanks title with the speaker faction (or pilot/freelancer)
+#   {warStatus}  - local border-war status summary
+#   {shortage}   - active local shortage commodity name
 #   {system}     - star system name
 #   {area}       - local area or nearest landmark
 #   {archetype}  - salvage site archetype label
@@ -22,9 +25,9 @@
 
 [hail]
 station_friendly = [
-    "{callsign} Control: Welcome back, pilot. {faction} docking bays are open and {system} traffic is clear.",
+    "{callsign} Control: Welcome back, {rank}. {faction} docking bays are open and {system} traffic is clear.",
     "{callsign} Control: Good to see a trusted hull on approach. {faction} advisories list {system} as {hostility}.",
-    "{callsign} Traffic: Priority lane cleared for you, captain. Watch the outer lanes for {clan} scouts.",
+    "{callsign} Traffic: Priority lane cleared for you, {rank}. Watch the outer lanes for {clan} scouts.",
     "{callsign} Control: {faction} customs wave you straight through. Markets in {system} are active.",
     "{callsign} Control: {faction} ({doctrine}) welcomes a trusted hull. \"{motto}\"",
 ]
@@ -41,20 +44,56 @@ station_hostile = [
     "{callsign} Control: Your transponder is flagged hostile by {faction}. Alter course or station defenses will fire.",
     "{callsign} Defense: Docking privileges revoked across {faction} space. Clear {callsign} perimeter immediately.",
     "{callsign} Control: Unfriendly hull detected. {faction} guns are tracking your vector.",
+    "{callsign} Tactical: No berth for enemies of {faction} in {system}. Point defenses are hot.",
+    "{callsign} Defense: {doctrine} standing orders bar your hull from {callsign}. Break off at once.",
 ]
 
 station_hideout = [
-    "{callsign} Dockmaster: Keep your transponder low, captain. {clan} buys hot cargo and asks no questions.",
+    "{callsign} Dockmaster: Keep your transponder low, {rank}. {clan} buys hot cargo and asks no questions.",
     "{callsign} Watch: {clan} dock is open if you have credits or a contract to run in {system}.",
     "{callsign} Comms: Word travels fast in {system}. Don't bring {realm} patrols to our doorstep.",
     "{callsign} Dockmaster: {clan} runs by {doctrine} rules out here — \"{motto}\"",
+    "{callsign} Airlock: Cut your running lights and slide in, {rank}. {clan} ethos is simple: {ethos}",
+]
+
+station_raid = [
+    "{callsign} Control: Red alert in {system}! Sector is {warStatus} — {faction} defense grids are cycling hot.",
+    "{callsign} Tactical: Border raid active across {system}, {rank}. {faction} ({doctrine}) is paying wartime rates for {shortage}.",
+    "{callsign} Watch: Raiders probed our outer buoys — {system} is {warStatus}. Keep shields raised on approach.",
+    "{callsign} Defense: {faction} holds the line under {doctrine} orders: \"{motto}\" Expect heavy traffic while {system} is {warStatus}.",
+    "{callsign} Control: Dock fast or join the pickets, {rank}. {ethos} Right now {system} is {warStatus}.",
+]
+
+station_captured = [
+    "{callsign} Control: {faction} now administers {callsign} — {system} is {warStatus}. New customs ledgers are in effect.",
+    "{callsign} Garrison: Welcome to {faction} space, {rank}. Since {system} is {warStatus}, rebuild demand for {shortage} is surging.",
+    "{callsign} Traffic: Banners changed over {system} ({warStatus}). All ships follow {doctrine} port rules: \"{motto}\"",
+    "{callsign} Control: Reconstruction crews are busy across {callsign}. {faction} rules by this code: {ethos}",
+    "{callsign} Command: Transponder re-indexed under {faction} authority. {system} is {warStatus}; expect temporary wartime tariffs.",
+]
+
+station_shortage = [
+    "{callsign} Market Desk: Urgent bay notice for {system}, {rank} — local shelves are critically short on {shortage}.",
+    "{callsign} Quartermaster: {faction} factors are paying top credit for {shortage} at {callsign} right now.",
+    "{callsign} Trade Control: Supply lines into {system} are strained; any hauler bringing {shortage} gets priority berth.",
+    "{callsign} Exchange: Under {doctrine} standards ({ethos}), keeping {shortage} in stock is our first concern today.",
+    "{callsign} Control: Dock and check the order book, {rank}. {shortage} is moving fast across {system}. \"{motto}\"",
+]
+
+station_ranked = [
+    "{callsign} Control: Priority clearance granted, {rank}. {faction} honors your service across {system}.",
+    "{callsign} Traffic: Saluting a {rank} of {faction}. Docking bay reserved and {doctrine} honors logged.",
+    "{callsign} Command: Always good to see a {rank} on approach in {system}. \"{motto}\"",
+    "{callsign} Control: {faction} customs waive routine holds for a {rank}. {ethos}",
+    "{callsign} Quartermaster: Welcome back, {rank}. Faction requisitions and {system} contracts are ready at the desk.",
 ]
 
 security_friendly = [
-    "{callsign}: All quiet on this sweep, captain. {faction} appreciates the extra guns in {system}.",
+    "{callsign}: All quiet on this sweep, {rank}. {faction} appreciates the extra guns in {system}.",
     "{callsign}: Sector status is {hostility}. Stay sharp near {area} — {clan} raiders have been probing the lanes.",
-    "{callsign}: Good hunting out there. {faction} command has bounties posted at local stations.",
-    "{callsign}: {doctrine} patrols hold {system}. \"{motto}\" Good flying, captain.",
+    "{callsign}: Good hunting out there, {rank}. {faction} command has bounties posted at local stations.",
+    "{callsign}: {doctrine} patrols hold {system}. \"{motto}\" Good flying, {rank}.",
+    "{callsign}: Wing telemetry green across {system}. {faction} lives by one rule: {ethos}",
 ]
 
 security_neutral = [
@@ -62,23 +101,31 @@ security_neutral = [
     "{callsign}: Transponder verified. Current {system} advisory is {hostility}; report any {clan} sightings.",
     "{callsign}: Holding station near {area}. Keep weapon locks off lawful vessels.",
     "{callsign}: {faction} {doctrine} picket on sweep in {system}. \"{motto}\"",
+    "{callsign}: Lawful lanes stay open under {faction} watch ({warStatus}). Keep your drive signature steady.",
 ]
 
 security_hostile = [
     "{callsign}: {faction} has standing orders to engage your hull on sight. Break off now.",
     "{callsign}: Hostile transponder confirmed. {faction} patrol moving to intercept.",
+    "{callsign}: Weapons free on hostile contact near {area}! {faction} does not parley with enemies.",
+    "{callsign}: You burned your bridges with {faction} in {system}. Locking fire-control now.",
+    "{callsign}: {doctrine} patrol intercepting hostile hull — \"{motto}\"",
 ]
 
 security_wanted = [
     "{callsign}: Wanted vessel detected! Cut engines and prepare for {faction} enforcement.",
     "{callsign}: Your warrant is live in {system}. {faction} units are converging on your position.",
+    "{callsign}: Kill your drive and submit to {faction} custody near {area}, fugitive.",
+    "{callsign}: Warrant confirmed on transponder scan. {faction} interceptors are closing fast.",
+    "{callsign}: No sanctuary for fugitives in {system}. {doctrine} justice is incoming.",
 ]
 
 trader_friendly = [
-    "{callsign}: Safe flying, friend! {faction} haulers are moving steady freight through {system} today.",
+    "{callsign}: Safe flying, {rank}! {faction} haulers are moving steady freight through {system} today.",
     "{callsign}: Good to see a friendly escort on the {system} lane. {clan} vultures have been circling {area}.",
     "{callsign}: Margins are solid in {system} if you can beat the other freighters to port.",
     "{callsign}: {faction} runs on {doctrine} principles — \"{motto}\" Safe lanes ahead.",
+    "{callsign}: Word on the docks says {shortage} is worth a look in {system}. Good profits, {rank}.",
 ]
 
 trader_neutral = [
@@ -86,11 +133,15 @@ trader_neutral = [
     "{callsign}: Just hauling cargo across {system}. No time to chat — schedules are tight.",
     "{callsign}: Passing through {system} ({hostility}). Hoping the {realm} patrols earn their pay today.",
     "{callsign}: {doctrine} manifest logged for {system}. \"{motto}\"",
+    "{callsign}: Keeping our hold sealed and our burn steady near {area}. Sector reads {warStatus}.",
 ]
 
 trader_hostile = [
     "{callsign}: Stay back! We've logged your transponder with {faction} dispatch.",
     "{callsign}: Don't come any closer — our distress beacon is already armed.",
+    "{callsign}: Hostile hull off our bow near {area}! {faction} security will hear about this!",
+    "{callsign}: Keep your weapons cold and your distance, pirate — we are broadcasting your ID to {system} control.",
+    "{callsign}: We won't roll over easy. Spooling jump capacitors and flagging {realm} pickets.",
 ]
 
 pirate_hostile = [
@@ -98,18 +149,23 @@ pirate_hostile = [
     "{callsign}: Keep talking while I get a firing solution. {clan} doesn't negotiate.",
     "{callsign}: Nice hull. It'll look better stripped for scrap near {area}.",
     "{callsign}: {clan} answers to {doctrine} law out here. \"{motto}\"",
+    "{callsign}: You wandered into {clan} hunting grounds, {rank}. {ethos}",
 ]
 
 pirate_neutral = [
     "{callsign}: {clan} has no quarrel with you today. Don't get between us and the haulers.",
     "{callsign}: You've got nerve hailing a {clan} ship in {system}. Keep your guns stowed.",
     "{callsign}: Remember who flies {doctrine} colors in {system}: \"{motto}\"",
+    "{callsign}: Keep your nose out of {clan} salvage near {area} and we'll stay civil.",
+    "{callsign}: Passing through {system}, {rank}? Pay no mind to our pickets and keep burning.",
 ]
 
 pirate_friendly = [
-    "{callsign}: Good flying, corsair. {clan} sees plenty of fat convoys moving through {system}.",
+    "{callsign}: Good flying, {rank}. {clan} sees plenty of fat convoys moving through {system}.",
     "{callsign}: Always room for another blade under {clan} colors. Watch for {realm} patrols near {area}.",
     "{callsign}: Good to see a friend of {clan}. Under {doctrine} colors: \"{motto}\"",
+    "{callsign}: Respect, {rank}. {clan} remembers who flies straight when {realm} cutters sweep {system}.",
+    "{callsign}: Good hunting near {area}, {rank}. {ethos}",
 ]
 
 bounty = [
@@ -117,22 +173,31 @@ bounty = [
     "{callsign}: You tracked me all the way to {area}? {clan} will pick your wreck clean.",
     "{callsign}: Save the speech, bounty hunter. Only one of us is leaving {system} intact.",
     "{callsign}: {clan} taught me {doctrine} tactics. \"{motto}\" Come try your luck!",
+    "{callsign}: Another lapdog chasing {realm} coin! Let's see how your shields hold in {system}!",
 ]
 
 bounty_nemesis = [
     "{callsign}: Back for another round? I've slipped your net before and I'll do it again.",
     "{callsign}: Thought I recognized that drive signature. {clan} has a bet on how fast you burn.",
     "{callsign}: You never learn, hunter. Let's settle our score right here in {system}.",
+    "{callsign}: {escapes} close calls and you're still on my tail? {clan} is going to frame your hull plates!",
+    "{callsign}: Good — I owed you a rematch in {system}. {doctrine} rules apply: \"{motto}\"",
 ]
 
 mercenary = [
     "{callsign}: Contract escort on duty for {faction}. Keep clear of our charge and we have no business.",
     "{callsign}: Paid to watch the {system} lanes, not chat on open comms.",
+    "{callsign}: Freelance gun under {faction} retainer near {area}. Stay off our firing arcs.",
+    "{callsign}: Credit clears, turrets track — simple work in {system} while things are {warStatus}.",
+    "{callsign}: Copy your hail, {rank}. We keep {faction} freight breathing; stay clear and fly safe.",
 ]
 
 generic = [
     "{callsign}: Copy your hail. Transiting {system} near {area}.",
     "{callsign}: Channel acknowledged. Safe flight through {system}.",
+    "{callsign}: Transponder clear, {rank}. Passing {area} on steady burn.",
+    "{callsign}: Comms check received. Watching the {system} lanes ({hostility}).",
+    "{callsign}: Acknowledged on guard band. Keep clear of debris near {area}.",
 ]
 
 [distress]
@@ -140,27 +205,40 @@ victim_trader = [
     "{victim}: Mayday! {faction} freighter under pirate attack near {area}! Requesting immediate escort!",
     "{victim}: Distress call on all bands! Raiders hitting our hull in {system} — any {realm} patrol respond!",
     "{victim}: Mayday, mayday! Our shields are buckling near {area}! Need security assistance now!",
+    "{victim}: Emergency squawk from {victim}! {clan} interceptors are tearing into our cargo bay in {system}!",
+    "{victim}: Any lawful ship in {system} — {faction} hauler taking heavy fire near {area}, engines failing!",
 ]
 
 victim_miner = [
     "{victim}: Mayday! Mining vessel pinned down by hostiles near {area}!",
     "{victim}: Distress beacon active! We're unarmed riggers taking fire in {system} — send help!",
+    "{victim}: Belt emergency near {area}! Raiders are cutting our thrusters — need {realm} cover!",
+    "{victim}: Mayday from {victim}! Our ore hull won't survive another volley in {system}!",
+    "{victim}: Distress on all channels! Prospecting rig under attack near {area}, shields collapsing!",
 ]
 
 victim_generic = [
     "{victim}: Distress! Under hostile fire near {area} in {system} — requesting immediate aid!",
     "{victim}: Mayday on guard frequency! Taking heavy fire near {area}!",
+    "{victim}: SOS! {victim} losing shield integrity in {system} — any armed ship respond!",
+    "{victim}: Emergency beacon live near {area}! Hostiles have us locked down in {system}!",
+    "{victim}: Mayday! Reactor alarms sounding — {victim} needs immediate relief in {system}!",
 ]
 
 responder_security = [
     "{responder}: Copy distress from {victim}. {faction} interceptors burning to assist.",
     "{responder}: Hold on, {victim} — {faction} patrol inbound at flank speed.",
     "{responder}: Distress acknowledged. {responder} vectoring to relieve {victim}.",
+    "{responder}: {faction} ({doctrine}) picket responding to {victim}! Keep your nose toward us!",
+    "{responder}: Locking intercept course on {victim}'s beacon — {faction} guns arriving shortly. \"{motto}\"",
 ]
 
 responder_mercenary = [
     "{responder}: Signal copied, {victim}. Contract escort diverting to engage your attackers.",
     "{responder}: Hang tight, {victim} — {responder} moving in to clear the hostiles.",
+    "{responder}: Understood, {victim}. Retainer wing swinging hot onto your raiders now.",
+    "{responder}: {responder} inbound on your distress squawk, {victim}. Hold shields for thirty seconds!",
+    "{responder}: Paid to keep these lanes alive — {responder} rolling in to pull heat off {victim}.",
 ]
 
 [bounty]
@@ -179,24 +257,31 @@ taunts_engage = [
     "{callsign}: Locking weapons! {clan} sends its regards, hunter!",
     "{callsign}: You shouldn't have followed me out to {area}. Open fire!",
     "{callsign}: {clan} {doctrine} rules this lane! \"{motto}\"",
+    "{callsign}: Another {realm} voucher chaser in {system}? Let's burn!",
 ]
 
 taunts_flee = [
     "{callsign}: Hull's redlining — burning for the {gate} gate! You won't collect today!",
     "{callsign}: Enough of this! Breaking off for {gate} — catch me if you can!",
     "{callsign}: Escorts, cover my burn to the {gate} gate!",
+    "{callsign}: Too much heat in {system}! Dumping chaff and making for {gate}!",
+    "{callsign}: Not dying for {realm} coin today — {gate} gate, full afterburner!",
 ]
 
 nemesis_engage = [
     "{callsign}: Still chasing me after {escapePhrase}? This ends in {system}!",
     "{callsign}: I remembered your hull signature, hunter. Time to add another notch for {clan}!",
     "{callsign}: You again! {clan} promised a bonus if I bring back your flight recorder!",
+    "{callsign}: Every jump I see your scope ping, hunter. Time to break that streak near {area}!",
+    "{callsign}: {escapes} escapes taught me your firing pattern — let's settle this under {doctrine} rules!",
 ]
 
 nemesis_flee = [
     "{callsign}: Not today, hunter! I'm hitting the {gate} gate — we'll meet again!",
     "{callsign}: Too hot! Slipping out through {gate} — remember my name!",
     "{callsign}: You had your shot! Burning for {gate} before my reactor blows!",
+    "{callsign}: Score stays open, hunter! Crossing {gate} — bring faster drives next time!",
+    "{callsign}: {clan} needs me alive, not heroic — breaking for the {gate} gate!",
 ]
 
 nemesis_dossier = [
@@ -204,6 +289,7 @@ nemesis_dossier = [
     "Last transmission logged by {realm} listening post: \"Still alive, still flying {clan} colors.\"",
     "Flight recorder excerpt: \"That pilot's persistent, I'll give them that. Next time I'll bring heavier guns.\"",
     "Bounty office note: Target mocks {realm} patrols on open frequencies after every narrow escape.",
+    "Signals intelligence: Suspect operates under {doctrine} tactics ({ethos}) and tracks hunters across {system}.",
 ]
 
 [salvage.discover]
@@ -211,55 +297,81 @@ wreck = [
     "Sensor replay: Fresh scorch scoring along the keel suggests a {clan} ambush on a {realm} lane runner in {system}.",
     "Beacon fragment: Automated distress ping cut off mid-burst; hull plating matches a light freighter lost near {area}.",
     "Debris telemetry: Reactor scrammed cleanly before breakup — crew likely evacuated toward {system} inner lanes.",
+    "Hull scan: Stripped cargo ribs and thermal pitting point to a running firefight along the {system} corridor.",
+    "Nav trace: Emergency transponder still echoes a broken flight plan filed before {clan} raiders closed in.",
 ]
 
 derelict = [
     "Transponder ghost: {archetype} drifted off its {system} flight plan weeks ago with life-support cycled down.",
     "Black-box ping: Navigation logs show an unscheduled burn away from {clan} raiders before power failed.",
     "Survey note: External hull intact despite {realm} salvage advisories; internal bulkheads remain depressurized.",
+    "Thermal sweep: Cold drives and silent comms indicate the crew abandoned the {archetype} near {area}.",
+    "Drift telemetry: Orbital decay matches an unlogged transit through {system} during a frontier flare-up.",
 ]
 
 abandoned_station = [
     "Archival broadcast: Former {realm} relay platform vacated during a {system} border flare-up; docking clamps frozen.",
     "Telemetry trace: {archetype} still cycles low-power beacon relays amid scarred superstructure from {clan} raids.",
     "Operations log: Station ledger halted mid-quarter after supply convoys stopped clearing the {system} gate.",
+    "Structural scan: Outer habitat rings are vented, yet auxiliary vaults inside the {archetype} still draw trickle power.",
+    "Traffic archive: Final departure log lists an emergency evacuation convoy bound out of {system}.",
 ]
 
 capital_graveyard = [
     "Battlefield trace: {archetype} marks a decisive clash between {realm} line ships and {clan} heavy raiders in {system}.",
     "Tactical echo: Melted armor ribs and shattered turret rings drift in a cold ring from an old {system} engagement.",
     "Navigational hazard: Massive reactor casings from a lost {realm} task force still emit faint Cherenkov chatter.",
+    "Ordnance survey: Sheared spinal mounts and spent magazine racks litter {area} from a forgotten border siege.",
+    "Fleet telemetry: Broken IFF transponders still broadcast fragmented squadron calls across the {system} graveyard.",
 ]
 
 generic = [
     "Site telemetry: Unclaimed {archetype} drifting in {system} with residual transponder chatter.",
     "Survey log: Structural debris from an unlogged {system} incident; salvageable cores detected.",
+    "Beacon sweep: Faint metallic returns near {area} confirm an unstripped {archetype}.",
+    "Sensor note: No active claim beacons registered on this {archetype} in {system}.",
+    "Recovery ping: Intact bulkheads detected inside the {archetype} debris field near {area}.",
 ]
 
 [salvage.cache]
 wreck = [
     "Black-box excerpt: \"Cargo jettisoned at {area} — {clan} interceptors closing fast. Marking cache for {realm} recovery.\"",
     "Manifest fragment: Sealed courier lockbox routed through {system}; final entry abruptly terminates on hull breach.",
+    "Cargo beacon: Emergency pod auto-ejected intact before the freighter's spine parted in {system}.",
+    "Lockbox header: Insured under {realm} transit seal; tampering alarms drained weeks ago.",
+    "Recovery log: High-density crate recovered from the {area} wreck field with seal codes intact.",
 ]
 
 derelict = [
     "Flight recorder: \"Main bus dead, reserves at four percent. Sealing the vault before we board the pods in {system}.\"",
     "Encrypted log: Crew stashed high-value components in the auxiliary locker prior to abandoning the {archetype}.",
+    "Vault manifest: Cold-storage canister preserved inside the silent {archetype} drift hull.",
+    "Quartermaster tag: Emergency parts locker sealed under manual override near {area}.",
+    "Telemetry extract: Auxiliary battery held the {archetype} lockbox pressurized through years of drift.",
 ]
 
 abandoned_station = [
     "Quartermaster log: \"Evacuation order confirmed by {realm} command. Remaining parts locked in emergency cache.\"",
     "Station archive: Final security override sealed this locker before {clan} scavengers breached the outer ring.",
+    "Vault ledger: Unclaimed dockside inventory left behind when {system} shipping lanes collapsed.",
+    "Depot manifest: Emergency reserve crate tagged for {realm} garrison resupply before abandonment.",
+    "Security trace: Blast doors held long enough to keep this {archetype} cache untouched.",
 ]
 
 capital_graveyard = [
     "CIC black-box: \"All hands abandon ship! Flagship command core sealed — transmit coordinates to {realm} fleet.\"",
     "Fleet ordnance log: Armored munitions locker survived the {system} engagement intact; beacon battery nearly spent.",
+    "Armory trace: Reinforced bulkhead pod ejected clear of the capital hull breakup near {area}.",
+    "Tactical vault: Naval supply canister stamped with pre-war {realm} fleet serials.",
+    "Salvage decrypt: High-grade fleet spares recovered from the shattered {archetype} magazine.",
 ]
 
 generic = [
     "Cache telemetry: Recovered partial manifest from the {archetype} lockbox in {system}.",
     "Black-box fragment: Sealed salvage container decrypted; origin traces back to {system} traffic.",
+    "Vault scan: Intact container pried from {archetype} wreckage near {area}.",
+    "Manifest note: Unclaimed transit crate recovered with salvageable hardware inside.",
+    "Beacon log: Low-power cache transponder silenced after successful recovery in {system}.",
 ]
 
 [contracts.briefings]
@@ -267,115 +379,524 @@ courier = [
     "{faction} Logistics at {station} needs a sealed {tier} dispatch run to {destination}. Keep the lockbox intact — {clan} scouts have been probing the {system} lanes.",
     "Priority {tier} courier manifest from {station}: deliver sealed crates to {destination} before the window closes. {faction} customs have cleared your transponder.",
     "{station} Dispatch: {faction} requires discreet transport to {destination}. Deposit is held against hull loss or tampering.",
+    "Bonded {tier} packet from {station} to {destination}, {rank}. {faction} ({doctrine}) expects clean delivery with no detours.",
+    "{faction} Relay Desk: Time-sensitive {tier} cipher pouch bound for {destination}. Keep your drive hot through {system}.",
 ]
 
 procure = [
     "{station} Quartermaster: {faction} production lines in {system} are running thin. Source the requested materiel and deliver clean stock to our bays.",
     "{tier} procurement order from {station}: {faction} factors will pay above market for timely delivery before the shift ledger closes.",
     "{faction} Supply Desk at {station} has posted an urgent {tier} requisition. Clean manifest only — customs will inspect on dock.",
+    "Bay requisition ({tier}) for {rank}: {station} needs verified stock fast while {system} stands {warStatus}.",
+    "{faction} ({doctrine}) logistics notice: deliver the contracted lot to {station} for full {tier} settlement. \"{motto}\"",
 ]
 
 mining = [
     "{station} Refinery: Our smelters in {system} need fresh ore. {faction} is authorizing a {tier} extraction bonus for pilots who haul it straight to the hopper.",
     "{faction} Ore Desk at {station}: Industrial quotas are behind schedule. Cut the requested tonnage and bring it back to {station} for {tier} pay.",
     "Refinery notice from {station}: {tier} mineral contract open for independent prospectors operating out of {system}.",
+    "{station} Foundry Control: Belt yields in {system} are needed at the furnaces, {rank}. Deliver clean ore for {tier} payout.",
+    "{faction} Extraction Charter ({tier}): Keep {station} smelters fed — {ethos}",
 ]
 
 escort = [
     "{station} Traffic Control: Convoy '{convoy}' is clearing the docking ring bound for {destination}. {clan} raiders are active in {system} — keep them off the freighter's hull.",
     "{faction} Escort Bureau ({tier} rating): '{convoy}' carries high-priority freight through {hostility} space. Stay within sensor leash and clear every ambush wave.",
     "Security brief from {station}: '{convoy}' won't burn without an armed wingman. Expect organized {clan} resistance before it reaches safe warp.",
+    "{faction} Convoy Desk: Ride wing on '{convoy}' to {destination}, {rank}. Under {doctrine} rules: \"{motto}\"",
+    "Armed escort charter ({tier}) out of {station}: Keep '{convoy}' intact through {system} ({warStatus}) and collect {reward}.",
 ]
 
 salvage = [
     "{station} Recovery Office: Long-range probes flagged an unstripped {archetype} in {system}. Strip the target cycles and report back for {tier} salvage pay.",
     "{faction} Salvage Desk ({tier} clearance): A drifting wreck field has been logged in {system}. Clear the priority caches before {clan} scavengers beat us to it.",
     "Beacon lead from {station}: Recover structural cores from the marked site in {system} and return telemetry to {faction} control.",
+    "{faction} Appraisal Office: Unclaimed {archetype} drifting in {system}, {rank}. Pull the priority hardware and log it at {station}.",
+    "Wreck recovery charter ({tier}): {station} will pay {reward} for verified salvage pulled from the {system} site.",
 ]
 
 survey = [
     "{faction} Cartographics at {station}: We need fresh navigational telemetry across {count} frontier systems. Jump in, scan local resources, anomalies, or salvage sites, and upload the ledger here.",
     "{tier} survey charter from {station}: Chart the assigned star systems with active sensor scans — asteroids, anomalies, or salvage wrecks — and return verified sweeps to {faction} analysts before the charter expires.",
     "Cartographic Bureau ({tier}): {faction} fleet planners require updated star charts across {count} sectors. Log active in-system discoveries in each sector for full payout at {station}.",
+    "{faction} Navigators at {station}: {count} frontier sectors need fresh beacon sweeps, {rank}. Complete the circuit for {reward}.",
+    "Astrographic requisition ({tier}): Under {doctrine} standards ({ethos}), {station} needs current telemetry across {count} systems.",
 ]
 
 raid = [
     "{station} Fixer: {clan} wants a rival freighter taken off the {system} lanes. Hit '{target}' hard and report back to collect your {tier} cut.",
     "Underground {tier} contract from {station}: Sink '{target}' before it makes port. Expect armed escorts — don't leave witnesses.",
+    "{clan} Operations at {station}: '{target}' is hauling rich cargo across {system}. Break its hull and {reward} is yours.",
+    "Corsair board ({tier}): Track '{target}' in {system}, {rank}, and leave it drifting. {doctrine} rules: \"{motto}\"",
+    "{station} Shadow Desk: {clan} pays {tier} rates to keep rival hulls off the {system} corridor. Take '{target}' down.",
 ]
 
 hit = [
     "{station} Fixer: {target} has been squeezing {clan} runners in {system}. Put their patrol cutter down and {station} will pay {tier} blood money.",
     "High-heat {tier} bounty from {station}: Eliminate {target} in {system}. {realm} response will be swift once you open fire.",
+    "{clan} Warboard at {station}: {target} is hunting our crews in {system}. Silence their guns and collect {reward}.",
+    "Red-list contract ({tier}): Drop {target} in {system}, {rank}. {clan} lives by one ethos: {ethos}",
+    "{station} Enforcer Desk: Take out {target} before they lock down our {system} lanes. Full {tier} payout on kill confirmation.",
 ]
 
 smuggle = [
     "{station} Dockmaster: Slip this {tier} contraband lot past {realm} customs into {destination}. Keep your transponder quiet and stay out of patrol scan range.",
     "Quiet {tier} run from {station}: Deliver restricted cargo to our contact at {destination}. Lose the shipment to customs and the deposit is ours.",
+    "{clan} Back-Channel at {station}: Move sealed crates to {destination}, {rank}. Dodge {realm} scanners and pocket {reward}.",
+    "Shadow manifest ({tier}): {destination} buyers are waiting on hot goods out of {system}. Remember {doctrine} law: \"{motto}\"",
+    "{station} Broker: No customs declarations, no questions — get this {tier} lot to {destination} clean.",
 ]
 
 generic = [
     "{station} Operations: {faction} has authorized a {tier} contract in {system}. Complete the objective before the deadline and return to claim {reward}.",
     "{faction} Dispatch at {station}: Standard {tier} terms apply. Fulfill the manifest and transmit completion on dock.",
+    "{station} Contract Desk: {tier} assignment open for {rank}. Verify completion with {faction} control for {reward}.",
+    "{faction} ({doctrine}) board posting: Complete the {system} task on schedule — \"{motto}\"",
+    "Port Authority at {station}: Contract ledger open for {tier} work in {system}. Full {reward} upon verification.",
 ]
 
 [contracts.debriefs]
 accept = [
-    "{station} Dispatch: {tier} contract logged, pilot. {faction} tracking is live — good flying in {system}.",
+    "{station} Dispatch: {tier} contract logged, {rank}. {faction} tracking is live — good flying in {system}.",
     "{station} Operations: Telemetry synced for your {tier} assignment. Return on completion for {reward}.",
     "{faction} Control at {station}: Contract signed and sealed. Keep your comms open out there.",
+    "{station} Board: Manifest bound to your transponder, {rank}. {faction} ({doctrine}) expects crisp execution.",
+    "{faction} Desk at {station}: Assignment active in {system}. \"{motto}\"",
 ]
 
 complete = [
-    "{station} Dispatch: {tier} contract verified! {faction} has wired {reward} to your ledger. Pleasure working with you, captain.",
+    "{station} Dispatch: {tier} contract verified! {faction} has wired {reward} to your ledger. Pleasure working with you, {rank}.",
     "{station} Operations: Manifest confirmed and closed. {faction} commends your work in {system} — {reward} credited.",
     "{faction} Control at {station}: Clean execution on that {tier} job. Your standing with us just went up.",
+    "{station} Quartermaster: Payout of {reward} cleared, {rank}. {faction} remembers reliable pilots. \"{motto}\"",
+    "{faction} Ledger Desk: {tier} objective logged complete in {system}. Funds transferred without hold.",
 ]
 
 fail = [
     "{station} Dispatch: Contract terminated — {faction} is closing the file with no payout.",
     "{station} Operations: You missed the terms on that {tier} assignment. Better luck next run.",
+    "{faction} Control at {station}: Manifest voided in {system}. Deposits and bonuses are forfeit.",
+    "{station} Ledger: Unfulfilled {tier} contract closed on your record, {rank}. {faction} expects better.",
+    "{faction} Desk: Objective lost in {system}. File sealed — no credits disbursed.",
 ]
 
 [escort]
 departure = [
-    "Convoy '{convoy}': Thrusters hot and clearing {station} lanes. Stay close on our wing, escort.",
+    "Convoy '{convoy}': Thrusters hot and clearing {station} lanes. Stay close on our wing, {rank}.",
     "Convoy '{convoy}': All freight secured — burning toward {destination}. Keep sensors peeled for {clan} contacts.",
     "Convoy '{convoy}': Copy escort lock. Moving out across {system} at cruise pace.",
+    "Convoy '{convoy}': {faction} cargo manifest sealed for {destination}. Keep our flanks clean, escort.",
+    "Convoy '{convoy}': Clearing approach buoys out of {station}. Stay tight while {system} is {warStatus}.",
 ]
 
 waiting = [
     "Convoy '{convoy}': Holding position — you're pulling too far ahead, escort! Close range so we can resume burn.",
     "Convoy '{convoy}': Cutting drive until you're back within cover distance. Don't leave us hanging out here!",
     "Convoy '{convoy}': Escort is outside leash range. Holding course in {system} until you form up.",
+    "Convoy '{convoy}': Standing by near {area}, {rank} — we don't move into {clan} lanes without your guns beside us!",
+    "Convoy '{convoy}': Main thrusters idled. Form up on our flank so we can make {destination} on time.",
 ]
 
 wave_start = [
     "Convoy '{convoy}': Hostiles dropping out of cruise! Wave {wave} of {totalWaves} inbound — {clan} raiders on intercept!",
     "Convoy '{convoy}': Red alert! Picking up {clan} drive signatures — wave {wave}/{totalWaves} closing fast!",
     "Convoy '{convoy}': Mayday, escort! Wave {wave} of {totalWaves} locking weapons on our hull!",
+    "Convoy '{convoy}': Contact bearing hot! {clan} ambush wave {wave}/{totalWaves} converging in {system}!",
+    "Convoy '{convoy}': Shields up! Wave {wave} of {totalWaves} breaking cover — keep them off our engines, {rank}!",
 ]
 
 wave_boss_taunt = [
     "{callsign}: Your little freighter isn't making it to {destination}. {clan} claims this cargo — open fire!",
-    "{callsign}: Heavy guns on grid! Drop your escort and run, pilot, or burn alongside '{convoy}'!",
+    "{callsign}: Heavy guns on grid! Drop your escort and run, {rank}, or burn alongside '{convoy}'!",
     "{callsign}: {clan} sent the big iron for this {tier} haul. Let's crack that convoy wide open!",
+    "{callsign}: {doctrine} raiders on intercept! \"{motto}\" Strip '{convoy}' to the ribs!",
+    "{callsign}: No {faction} freighter crosses {system} untaxed! Weapons free on '{convoy}'!",
 ]
 
 wave_clear = [
-    "Convoy '{convoy}': Wave {wave} of {totalWaves} neutralized! Nice shooting, escort — resuming burn toward {destination}.",
+    "Convoy '{convoy}': Wave {wave} of {totalWaves} neutralized! Nice shooting, {rank} — resuming burn toward {destination}.",
     "Convoy '{convoy}': Hostiles clear on scope! Spooling main drives back up — stay with us.",
     "Convoy '{convoy}': That's wave {wave}/{totalWaves} down. Hull's holding; pushing on through {system}.",
+    "Convoy '{convoy}': Good kill, escort! Wave {wave} of {totalWaves} broken — back on course for {destination}.",
+    "Convoy '{convoy}': Scope clean after wave {wave}/{totalWaves}. Keep weapons warm until we hit the warp corridor.",
 ]
 
 arrived = [
-    "Convoy '{convoy}': Entering safe warp corridor! Transmitting completion code to {station} — collect your {reward}, captain!",
+    "Convoy '{convoy}': Entering safe warp corridor! Transmitting completion code to {station} — collect your {reward}, {rank}!",
     "Convoy '{convoy}': We're clear of {clan} space! Outstanding escort work — {faction} will hear about this.",
     "Convoy '{convoy}': Warp drive engaged and cargo intact! Thank you, escort — claim your payout at {station}.",
+    "Convoy '{convoy}': {destination} beacon locked! Clean run through {system} — {reward} authorized at {station}.",
+    "Convoy '{convoy}': Safe jump achieved! {faction} ({doctrine}) owes you one, {rank}. \"{motto}\"",
 ]
 
 lost = [
     "Convoy '{convoy}': Hull breach — main reactor failing — abandoning ship! Escort contract lost!",
     "Convoy '{convoy}': Shields gone, taking fatal hits — mayday, mayday — *static*",
+    "Convoy '{convoy}': Drive core ruptured! Pods away — '{convoy}' is breaking up in {system}!",
+    "Convoy '{convoy}': Too many guns — bulkheads failing — telling {station} the cargo is gone!",
+    "Convoy '{convoy}': Main bus dead, fire in every bay — abort escort, '{convoy}' is lost!",
 ]
 
+# ------------------------------------------------------------------------------
+# Polity Doctrine Voice Overlays (all 15 voiceTag archetypes from polity_doctrines.toml)
+# ------------------------------------------------------------------------------
+
+[voice.garrison]
+station = [
+    "{callsign} Bastion Control: {faction} ({doctrine}) holds the gate wall in {system}, {rank}. \"{motto}\" {ethos}",
+    "{callsign} Rampart Watch: Armor grids nominal across {system} ({warStatus}). Docking bay cleared for {rank}.",
+    "{callsign} Garrison Desk: Every bulkhead in {system} answers to {faction}. Stay inside the bastion corridor, {rank}.",
+]
+ship = [
+    "{callsign}: {faction} garrison picket holding the {system} rampart, {rank}. \"{motto}\" {ethos}",
+    "{callsign}: Armored line patrol sweeping {area}. Keep your transponder steady and your guns cold.",
+    "{callsign}: {doctrine} watch stands unbroken in {system}. Report any {clan} probes immediately.",
+]
+distress = [
+    "{victim}: Bastion Mayday! {faction} hull taking heavy fire near {area} — holding the line, request relief! \"{motto}\"",
+    "{victim}: Distress on garrison frequency! {system} perimeter breached near {area} — need reinforcements now!",
+]
+bounty = [
+    "{callsign}: {faction} bastion justice catches up in {system}! \"{motto}\"",
+    "{callsign}: No raider breaks our ramparts and walks away — weapons hot near {area}!",
+]
+contract = [
+    "{station} Garrison Command: {tier} frontier requisition for {rank} under {doctrine} protocol. {ethos} \"{motto}\"",
+    "{station} Bastion Desk: Hold the {system} lanes and deliver on time for {reward}. {faction} rewards iron discipline.",
+]
+
+[voice.charter]
+station = [
+    "{callsign} Charter Control: {faction} ({doctrine}) logs your approach in {system}, {rank}. \"{motto}\" {ethos}",
+    "{callsign} Synod Registry: Astronavigation seal verified for {rank}. Law beacons across {system} read {warStatus}.",
+    "{callsign} Port Court: Comply with {faction} transit articles and dock cleanly at {callsign}.",
+]
+ship = [
+    "{callsign}: {faction} charter flotilla on lawful sweep of {system}, {rank}. \"{motto}\" {ethos}",
+    "{callsign}: Synod compliance cutter near {area}. Keep your manifest sealed and your course lawful.",
+    "{callsign}: {doctrine} jurisdiction is active across {system}. Fly by the chart, {rank}.",
+]
+distress = [
+    "{victim}: Charter distress signal! Unlawful attackers engaging {faction} vessel near {area} in {system}!",
+    "{victim}: Synod emergency band! Hull under hostile fire near {area} — request immediate court intercept!",
+]
+bounty = [
+    "{callsign}: By {doctrine} warrant, your flight ends in {system}! \"{motto}\"",
+    "{callsign}: Synod fleet court has your transponder — stand by to be boarded or burned!",
+]
+contract = [
+    "{station} Charter Registry: {faction} issues a sealed {tier} commission to {rank}. {ethos} \"{motto}\"",
+    "{station} Synod Desk: Fulfill the {system} articles on schedule for {reward} and clean standing.",
+]
+
+[voice.foundry]
+station = [
+    "{callsign} Foundry Control: Drydocks are hot in {system}, {rank}. {faction} ({doctrine}) runs hard: \"{motto}\" {ethos}",
+    "{callsign} Smelter Traffic: Watch the ore barges on approach to {callsign}. {system} stands {warStatus}.",
+    "{callsign} Yardmaster: Good steel and honest tonnage get priority berth at {faction} docks, {rank}.",
+]
+ship = [
+    "{callsign}: {faction} heavy patrol guarding the {system} ore lanes, {rank}. \"{motto}\" {ethos}",
+    "{callsign}: {doctrine} gunboat sweeping {area}. Foundries stay lit while our hulls hold the rim.",
+    "{callsign}: Keep clear of the slag haulers near {area}, {rank}. {faction} iron doesn't yield.",
+]
+distress = [
+    "{victim}: Foundry Mayday! Raiders hammering our hull near {area} in {system} — need heavy iron now!",
+    "{victim}: Drydock distress band! Taking fire on the {system} ore corridor — request immediate cover!",
+]
+bounty = [
+    "{callsign}: {doctrine} armor hits harder than you think! \"{motto}\" Come test our steel!",
+    "{callsign}: We'll melt your hull down for foundry scrap near {area}!",
+]
+contract = [
+    "{station} Foundry Desk: {faction} needs dependable {tier} work in {system}, {rank}. {ethos} \"{motto}\"",
+    "{station} Drydock Office: Bring the job home clean and {reward} hits your ledger at {station}.",
+]
+
+[voice.telemetry]
+station = [
+    "{callsign} Telemetry Control: Signal locked, {rank}. {faction} ({doctrine}) tracks all vectors in {system}. \"{motto}\" {ethos}",
+    "{callsign} Observatory Traffic: Clean transponder signature logged at {callsign}. Sector telemetry reads {warStatus}.",
+    "{callsign} Conclave Relay: Precision docking corridors active in {system}. Maintain nominal burn, {rank}.",
+]
+ship = [
+    "{callsign}: {faction} sensor wing calibrating over {area}, {rank}. \"{motto}\" {ethos}",
+    "{callsign}: {doctrine} interceptors have full lock on {system} traffic. Report anomalous signatures promptly.",
+    "{callsign}: Long-range intel clear near {area}. Keep your IFF crisp in {faction} space.",
+]
+distress = [
+    "{victim}: Priority telemetry distress! Hostile fire degrading our array near {area} in {system}!",
+    "{victim}: Conclave emergency ping! Unidentified raiders jamming relays near {area} — need intercept!",
+]
+bounty = [
+    "{callsign}: We tracked your drive signature three jumps out — {doctrine} precision ends this now! \"{motto}\"",
+    "{callsign}: Telemetry lock complete near {area}. Nowhere to hide in {system}!",
+]
+contract = [
+    "{station} Conclave Relay: {faction} authorizes a measured {tier} directive for {rank}. {ethos} \"{motto}\"",
+    "{station} Telemetry Bureau: Complete the {system} parameters with zero variance for {reward}.",
+]
+
+[voice.convoy]
+station = [
+    "{callsign} Transit Control: Welcome to {faction} ({doctrine}) lanes, {rank}. \"{motto}\" {ethos}",
+    "{callsign} Clearing Desk: Convoy schedules are brisk in {system} ({warStatus}). Docking slot open for {rank}.",
+    "{callsign} Merchant Control: Keep the shipping lanes moving and your weapons cold around {callsign}.",
+]
+ship = [
+    "{callsign}: {faction} convoy escort patrolling {area}, {rank}. \"{motto}\" {ethos}",
+    "{callsign}: {doctrine} picket keeping {system} freight insured and breathing. Fly safe, {rank}.",
+    "{callsign}: Trade lanes stay solvent when raiders stay away from {area}. Watch your flanks.",
+]
+distress = [
+    "{victim}: Convoy Mayday! Insured {faction} freighter taking fire near {area} in {system} — escort needed!",
+    "{victim}: Transit emergency! Raiders hitting the shipping corridor in {system} — any {realm} gun respond!",
+]
+bounty = [
+    "{callsign}: {doctrine} underwriters put a price on your hull — time to collect! \"{motto}\"",
+    "{callsign}: Touch a {faction} convoy in {system} and you answer to our escorts!",
+]
+contract = [
+    "{station} Transit Bureau: {faction} has a bonded {tier} contract for {rank}. {ethos} \"{motto}\"",
+    "{station} Underwriter Desk: Deliver clean results in {system} and collect {reward} on dock.",
+]
+
+[voice.vanguard]
+station = [
+    "{callsign} Vanguard Control: Rim banners flying high in {system}, {rank}! {faction} ({doctrine}): \"{motto}\" {ethos}",
+    "{callsign} Forward Command: {system} reads {warStatus}. Dock fast, rearm, and keep your nose toward the frontier, {rank}.",
+    "{callsign} Crown Traffic: Bold pilots earn quick berths at {callsign}. Welcome to {faction} space.",
+]
+ship = [
+    "{callsign}: {faction} vanguard lance sweeping {area}, {rank}! \"{motto}\" {ethos}",
+    "{callsign}: {doctrine} squadron ready for rapid counter-strike in {system}. Point us at {clan}!",
+    "{callsign}: Rim patrols stay sharp near {area}. Good hunting, {rank}.",
+]
+distress = [
+    "{victim}: Vanguard distress! Engaged outnumbered near {area} in {system} — bring guns fast!",
+    "{victim}: Forward Mayday! Hull taking heavy fire in {system} — holding position until relief arrives!",
+]
+bounty = [
+    "{callsign}: First into the breach, last out! {doctrine} steel meets you in {system}! \"{motto}\"",
+    "{callsign}: Let's see if you can stand against a {faction} vanguard lance near {area}!",
+]
+contract = [
+    "{station} Vanguard Command: {faction} posts a high-tempo {tier} sortie for {rank}. {ethos} \"{motto}\"",
+    "{station} War Desk: Strike clean in {system} and claim {reward} plus frontier honors.",
+]
+
+[voice.corsair]
+station = [
+    "{callsign} Anchorage: Cut your beacon and dock quiet, {rank}. {clan} ({doctrine}): \"{motto}\" {ethos}",
+    "{callsign} Corsair Watch: Open water out in {system} ({warStatus}). Bring full holds or sharp guns.",
+    "{callsign} Dockmaster: {clan} doesn't care whose flag you flew yesterday — pay your berth and fly fast.",
+]
+ship = [
+    "{callsign}: {clan} corsair prowling {area}, {rank}. \"{motto}\" {ethos}",
+    "{callsign}: Fast burn, full hold — {doctrine} wings watch every lane in {system}.",
+    "{callsign}: Stay out of our ambush vector near {area} and we'll let you pass.",
+]
+distress = [
+    "{victim}: Corsair Mayday! Pinched by {realm} guns near {area} in {system} — any {clan} wing break us out!",
+    "{victim}: Hull taking fire in {system}! Dumping chaff near {area} — need backup now!",
+]
+bounty = [
+    "{callsign}: No flag owns the dark, {rank}! {clan} ({doctrine}) takes what drifts in {system}! \"{motto}\" {ethos}",
+    "{callsign}: Fast burn and hot barrels — let's see what your hold drops near {area}!",
+]
+contract = [
+    "{station} Corsair Desk: {clan} has a {tier} run for a quick hull, {rank}. {ethos} \"{motto}\"",
+    "{station} Fixer: Hit fast in {system}, stay ahead of patrols, and {reward} is waiting at {station}.",
+]
+
+[voice.reaver]
+station = [
+    "{callsign} Cinder Dock: Don't waste our air, {rank}. {clan} ({doctrine}) rules {system}: \"{motto}\" {ethos}",
+    "{callsign} Warband Watch: {system} burns {warStatus}. Dock with tribute or keep burning past {callsign}.",
+    "{callsign} Iron Airlock: {clan} respects fire and wreckage — make sure you bring one or the other.",
+]
+ship = [
+    "{callsign}: {clan} reaver pack hunting {area}, {rank}. \"{motto}\" {ethos}",
+    "{callsign}: {doctrine} warbands leave nothing standing in {system}. Keep your shields raised.",
+    "{callsign}: Weak hulls burn fast near {area}. Don't give us an excuse.",
+]
+distress = [
+    "{victim}: Reaver blood-call! Heavy fire near {area} in {system} — bring every gun to the fire!",
+    "{victim}: Hull slagging in {system}! Need {clan} warbands on our grid right now!",
+]
+bounty = [
+    "{callsign}: Leave only cold slag! {clan} ({doctrine}) burns hunters whole in {system}! \"{motto}\" {ethos}",
+    "{callsign}: Your shields won't survive the shock wave near {area}, {rank}!",
+]
+contract = [
+    "{station} Warband Board: {clan} pays {tier} blood coin in {system}, {rank}. {ethos} \"{motto}\"",
+    "{station} Reaver Fixer: Break them hard, bring proof to {station}, and take {reward}.",
+]
+
+[voice.smuggler]
+station = [
+    "{callsign} Shadow Dock: Transponder scrubbed, {rank}. {clan} ({doctrine}) keeps {system} moving: \"{motto}\" {ethos}",
+    "{callsign} Back-Door Control: Quiet manifests only at {callsign}. Sector customs read {warStatus}.",
+    "{callsign} Syndicate Berth: Every blockade has a seam — {clan} keeps the back lanes open in {system}.",
+]
+ship = [
+    "{callsign}: {clan} runner slipping past {area}, {rank}. \"{motto}\" {ethos}",
+    "{callsign}: {doctrine} freight runs dark through {system}. Keep our name off {realm} bands.",
+    "{callsign}: Unseen is unpaid, {rank}. Watch the customs buoys near {area}.",
+]
+distress = [
+    "{victim}: Ghost-band Mayday! Customs trap sprung near {area} in {system} — need a distraction fast!",
+    "{victim}: Shadow runner taking fire in {system}! Cargo hot near {area} — any friendly hull assist!",
+]
+bounty = [
+    "{callsign}: You think a {realm} warrant stops {doctrine} pipelines? \"{motto}\" {ethos}",
+    "{callsign}: Bribes didn't work, so lasers will — weapons hot in {system}, {rank}!",
+]
+contract = [
+    "{station} Shadow Broker: {clan} has a discreet {tier} job for {rank}. {ethos} \"{motto}\"",
+    "{station} Back-Channel: Keep it off {realm} ledgers in {system} and collect {reward} clean.",
+]
+
+[voice.salvager]
+station = [
+    "{callsign} Breaker Yard: Welcome to the scrap ring, {rank}. {clan} ({doctrine}): \"{motto}\" {ethos}",
+    "{callsign} Salvage Berth: Fresh hulls and spare ribs always welcome at {callsign}. {system} stands {warStatus}.",
+    "{callsign} Yard Boss: Nothing goes to waste in {system} — dock up and show us what you stripped.",
+]
+ship = [
+    "{callsign}: {clan} breaker gunship combing {area}, {rank}. \"{motto}\" {ethos}",
+    "{callsign}: {doctrine} crews patch navies out of {system} graveyards. Don't become parts.",
+    "{callsign}: Eyes off our wreck claims near {area}, {rank}.",
+]
+distress = [
+    "{victim}: Breaker Mayday! Hostiles trying to turn us into scrap near {area} in {system}!",
+    "{victim}: Salvage rig under fire in {system}! Shields down near {area} — send gunships!",
+]
+bounty = [
+    "{callsign}: Every wreck pays twice, {rank}! {clan} ({doctrine}) wants your hull plates! \"{motto}\" {ethos}",
+    "{callsign}: Nice reactor you've got there — I'll bolt it onto my keel after {system}!",
+]
+contract = [
+    "{station} Breaker Desk: {clan} posts a {tier} strip-and-haul contract for {rank}. {ethos} \"{motto}\"",
+    "{station} Yard Boss: Bring back the pieces from {system} and {reward} is yours.",
+]
+
+[voice.privateer]
+station = [
+    "{callsign} Marque Control: State your business and pay the toll, {rank}. {clan} ({doctrine}): \"{motto}\" {ethos}",
+    "{callsign} Privateer Customs: Disciplined decks at {callsign}. {system} lanes currently read {warStatus}.",
+    "{callsign} Rim Anchorage: Letters of marque hold in {system} — respect {clan} tolls and dock clean.",
+]
+ship = [
+    "{callsign}: {clan} privateer wing enforcing rim tolls near {area}, {rank}. \"{motto}\" {ethos}",
+    "{callsign}: {doctrine} discipline beats sloppy navies every day in {system}.",
+    "{callsign}: Keep your cannons stowed near {area} unless you're paying in steel.",
+]
+distress = [
+    "{victim}: Privateer distress! Taking disciplined fire near {area} in {system} — request flanking wings!",
+    "{victim}: Marque emergency! Hull damaged in {system} — need {clan} relief on our vector!",
+]
+bounty = [
+    "{callsign}: Letters of marque written in fire, {rank}! {clan} ({doctrine}) collects in {system}! \"{motto}\" {ethos}",
+    "{callsign}: You owe a rim toll in blood or credits — locking guns near {area}!",
+]
+contract = [
+    "{station} Marque Office: {clan} signs a {tier} commission for {rank}. {ethos} \"{motto}\"",
+    "{station} Privateer Desk: Execute with precision in {system} and draw {reward} at {station}.",
+]
+
+[voice.ghost]
+station = [
+    "{callsign} Silent Relay: Whispered clearance granted, {rank}. {clan} ({doctrine}): \"{motto}\" {ethos}",
+    "{callsign} Dark Berth: Kill active pings before docking at {callsign}. {system} reads {warStatus}.",
+    "{callsign} Ghost Watch: No logs kept, no witnesses left. Slip inside {callsign} clean.",
+]
+ship = [
+    "{callsign}: ...signal from sensor shadow near {area}, {rank}. {clan} ({doctrine}): \"{motto}\" {ethos}",
+    "{callsign}: Spoofed IFF steady across {system}. You never saw us.",
+    "{callsign}: Quiet drift near {area}. Keep your scanner sweeps off our vector.",
+]
+distress = [
+    "{victim}: Burst-coded Mayday! Ambush cover blown near {area} in {system} — extracting under fire!",
+    "{victim}: Silent-band SOS! Hull tagged in {system} — need immediate extraction near {area}!",
+]
+bounty = [
+    "{callsign}: Dead transponders tell no lies, {rank}. {clan} ({doctrine}) strikes from the dark! \"{motto}\" {ethos}",
+    "{callsign}: Gone before your distress ping clears {system} — open fire!",
+]
+contract = [
+    "{station} Dead-Drop: {clan} leaves a {tier} shadow task for {rank}. {ethos} \"{motto}\"",
+    "{station} Cipher Desk: Finish the {system} run unseen and {reward} clears automatically.",
+]
+
+[voice.exchange]
+station = [
+    "{callsign} Exchange Control: Neutral bays open to credit, {rank}. {faction} ({doctrine}): \"{motto}\" {ethos}",
+    "{callsign} Clearinghouse: Markets in {system} ({warStatus}) remain open to every solvent hull.",
+    "{callsign} Freeport Desk: Dock at {callsign} for fair quotes and neutral brokerage, {rank}.",
+]
+ship = [
+    "{callsign}: {faction} neutral freighter clearing {area}, {rank}. \"{motto}\" {ethos}",
+    "{callsign}: {doctrine} haulers keep every border supplied in {system}. Safe margins ahead.",
+    "{callsign}: Neutral transponder active near {area}. Keep weapons cold around guild cargo.",
+]
+distress = [
+    "{victim}: Freeport Mayday! Neutral {faction} hull under illegal attack near {area} in {system}!",
+    "{victim}: Clearinghouse distress! Insured freighter taking fire near {area} — request immediate protection!",
+]
+bounty = [
+    "{callsign}: Balances settle faster than fleets — {doctrine} security is closing your account! \"{motto}\"",
+    "{callsign}: Violate neutral lanes in {system} and the guild pays to see you cleared!",
+]
+contract = [
+    "{station} Exchange Desk: {faction} opens a bonded {tier} contract for {rank}. {ethos} \"{motto}\"",
+    "{station} Freeport Broker: Fulfill the {system} manifest and {reward} settles on dock.",
+]
+
+[voice.syndicate]
+station = [
+    "{callsign} Ledger Control: Bay allocation priced and ready, {rank}. {faction} ({doctrine}): \"{motto}\" {ethos}",
+    "{callsign} Syndicate Exchange: Commodity futures in {system} reflect {warStatus} conditions. Dock to trade.",
+    "{callsign} Factor Desk: {faction} finances every hull and smelter across {system}. Welcome, {rank}.",
+]
+ship = [
+    "{callsign}: {faction} bulk hauler on ledger schedule near {area}, {rank}. \"{motto}\" {ethos}",
+    "{callsign}: {doctrine} supply runs win wars before fleets arrive in {system}.",
+    "{callsign}: Futures manifest active near {area}. Keep our corridor clear.",
+]
+distress = [
+    "{victim}: Syndicate Mayday! High-value futures cargo under raid near {area} in {system}!",
+    "{victim}: Ledger distress! {faction} bulk hauler taking heavy hits near {area} — escort required!",
+]
+bounty = [
+    "{callsign}: Coin outlives every empire — and {doctrine} enforcers collect every debt! \"{motto}\"",
+    "{callsign}: Your hull is already written off on the {system} ledger!",
+]
+contract = [
+    "{station} Ledger House: {faction} underwrites a {tier} requisition for {rank}. {ethos} \"{motto}\"",
+    "{station} Syndicate Desk: Close the {system} contract cleanly and draw {reward}.",
+]
+
+[voice.clearing]
+station = [
+    "{callsign} Starlane Control: Jump buoys lit and berths open, {rank}. {faction} ({doctrine}): \"{motto}\" {ethos}",
+    "{callsign} Transit Clearing: Bonded couriers running on the minute in {system} ({warStatus}).",
+    "{callsign} Route Desk: Delayed cargo is lost cargo — slide into {callsign} on final approach, {rank}.",
+]
+ship = [
+    "{callsign}: {faction} bonded courier clipping through {area}, {rank}. \"{motto}\" {ethos}",
+    "{callsign}: {doctrine} relay runner keeping {system} linked to the core.",
+    "{callsign}: Tight jump window near {area} — stay clear of our vector, {rank}.",
+]
+distress = [
+    "{victim}: Starlane Mayday! Bonded {faction} courier pinned near {area} in {system}!",
+    "{victim}: Route emergency! Jump corridor interdicted near {area} — request immediate relief!",
+]
+bounty = [
+    "{callsign}: Every route has its price — {doctrine} patrols are collecting yours in {system}! \"{motto}\"",
+    "{callsign}: Disrupt {faction} jump lanes and we clear you off the chart!",
+]
+contract = [
+    "{station} Starlane Desk: {faction} dispatches a bonded {tier} run to {rank}. {ethos} \"{motto}\"",
+    "{station} Clearing Office: Hit the {system} deadline and {reward} clears on touch-down.",
+]

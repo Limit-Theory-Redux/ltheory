@@ -6,6 +6,7 @@
       luajit tools/test-order-book-expiry.lua
 ----------------------------------------------------------------------------]]
 
+---@type string
 local repoRoot = (function()
     local thisFile = debug.getinfo(1, "S").source:gsub("^@", "")
     local dir = thisFile:match("^(.*)[/\\]tools[/\\]test%-order%-book%-expiry%.lua$")
@@ -22,6 +23,7 @@ package.path = table.concat({
 local HeadlessEnv = require("lib.headless_env")
 HeadlessEnv.setup({ repoRoot = repoRoot, quietWarn = true })
 
+---@type string[]
 local loggedErrors = {}
 HeadlessEnv.setGlobal("Log", {
     Warn = function() end,
@@ -86,16 +88,20 @@ end
 
 ---@class MockStationEntity : Entity
 ---@field marketRefreshedAt number
----@field add fun(self: MockStationEntity, comp: unknown): unknown
 
 ---@return MockStationEntity
 local function makeStation()
+    ---@type table<Component, Component>
     local components = {}
     local station = { marketRefreshedAt = 0 }
     function station:isValid() return true end
+    ---@param cls Component
+    ---@return Component|nil
     function station:get(cls) return components[cls] end
+    ---@param comp Component
+    ---@return Component
     function station:add(comp)
-        components[classOf(comp)] = comp
+        components[classOf(comp) --[[@as Component]]] = comp
         return comp
     end
     station:add(StockComponent())
@@ -104,12 +110,17 @@ local function makeStation()
     return station --[[@as MockStationEntity]]
 end
 
+---@param startingCredits? number
+---@return table<string, StockComponent>
 local function setupPlayer(startingCredits)
     PlayerWallet:reset()
     PlayerWallet.balance = startingCredits or 100000
+    ---@type table<string, StockComponent>
     local hangars = {}
     local cargo = StockComponent()
     MarketSystem:setPlayerAccess({
+        ---@param key string
+        ---@return StockComponent
         hangar = function(key)
             if not hangars[key] then hangars[key] = StockComponent() end
             return hangars[key]
@@ -120,6 +131,7 @@ local function setupPlayer(startingCredits)
 end
 
 -- Pick two real items from the registry
+---@type ItemDefinition[]
 local testItems = {}
 for _, def in pairs(Items.byName) do
     testItems[#testItems + 1] = def

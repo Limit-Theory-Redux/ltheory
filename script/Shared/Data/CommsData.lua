@@ -97,4 +97,43 @@ function CommsData.bucket(section, key, subkey)
     return type(node) == "table" and node or {}
 end
 
+--- Look up a voice-tagged template overlay before falling back to the base
+--- bucket (`CommsData.bucket(section, key, subkey)`).
+--- Checks `voice.<voiceTag>.<key>` first, then `voice.<voiceTag>.<voiceCategory>`
+--- (when `voiceCategory` is provided, e.g. "station", "ship", "distress",
+--- "bounty", "contract"), and falls back cleanly to the base bucket if missing.
+---@param voiceTag string|nil
+---@param section string
+---@param key string
+---@param subkey string|nil
+---@param voiceCategory string|nil
+---@return string[]
+function CommsData.voicedBucket(voiceTag, section, key, subkey, voiceCategory)
+    if type(voiceTag) == "string" and voiceTag ~= "" then
+        local ok, data = pcall(CommsData.load)
+        if ok and type(data) == "table" and type(data.voice) == "table" then
+            local vNode = data.voice[voiceTag] --[[@as table<string, string[]|table<string, string[]>>|nil]]
+            if type(vNode) == "table" then
+                local exact = vNode[key]
+                if type(exact) == "table" and subkey ~= nil then
+                    local nested = (exact --[[@as table<string, string[]>]])[subkey]
+                    if type(nested) == "table" then
+                        exact = nested
+                    end
+                end
+                if type(exact) == "table" and #exact > 0 then
+                    return exact --[[@as string[] ]]
+                end
+                if type(voiceCategory) == "string" and voiceCategory ~= "" then
+                    local cat = vNode[voiceCategory]
+                    if type(cat) == "table" and #cat > 0 then
+                        return cat --[[@as string[] ]]
+                    end
+                end
+            end
+        end
+    end
+    return CommsData.bucket(section, key, subkey)
+end
+
 return CommsData

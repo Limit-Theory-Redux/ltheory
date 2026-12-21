@@ -11,6 +11,82 @@ local MIN_ORBIT_RANGE_GU = 0.8
 local OPTIMAL_ORBIT_FRACTION = 0.80
 local MAX_RANGE_ORBIT_FRACTION = 0.90
 
+---@type { Loadout: LoadoutComponent }|nil
+local cachedConstructComponents = nil
+
+---Compute a single weapon definition's effective combat reach (in GU), taking
+---the greater of `weapon.range` and its `WeaponClassData` optimal + 1.35 * falloff.
+---@param weapon WeaponDefinition|nil
+---@return number
+function LoadoutRangePolicy.effectiveWeaponRange(weapon)
+    if not weapon then return 0 end
+    local profile = WeaponClassData.forWeapon(weapon)
+    local classReach = profile and (profile.optimal + profile.falloff * 1.35) or 0
+    return math.max(weapon.range or 0, classReach)
+end
+
+---Compute the maximum effective weapon range (in GU) across all fitted mounts
+---on a battery. Reuses `battery.longestRange` when already computed; otherwise
+---scans `battery.turrets` and `battery.weapon` with zero table allocations.
+---@param battery WeaponBattery|nil
+---@return number
+function LoadoutRangePolicy.batteryMaxRange(battery)
+    if not battery then return 0 end
+    if battery.longestRange and battery.longestRange > 0 then
+        return battery.longestRange
+    end
+
+    local maxRange = LoadoutRangePolicy.effectiveWeaponRange(battery.weapon)
+    local turrets = battery.turrets
+    if turrets then
+        local mountCount = battery.mountCount or #turrets
+        local getResolved = battery.getResolvedWeapon
+        local weaponSystem = nil
+        for i = 1, mountCount do
+            local mount = turrets[i]
+            if mount and mount.component then
+                ---@type WeaponDefinition|nil
+                local weapon = nil
+                if getResolved then
+                    weapon = getResolved(battery, i)
+                else
+                    if not weaponSystem then
+                        weaponSystem = require("Modules.Constructs.Systems.WeaponSystem")
+                    end
+                    local ok, resolved = pcall(weaponSystem.resolveWeapon, weaponSystem, mount.component)
+                    if ok then weapon = resolved end
+                end
+                local r = LoadoutRangePolicy.effectiveWeaponRange(weapon)
+                if r > maxRange then maxRange = r end
+            end
+        end
+    end
+    return maxRange
+end
+
+---Read the ship's `Loadout` `weaponRange` stat multiplier (default 1.0).
+---Zero-allocation and safe for mock/headless batteries without an ECS ship.
+---@param battery WeaponBattery|nil
+---@return number
+function LoadoutRangePolicy.batteryRangeScale(battery)
+    local ship = battery and battery.ship
+    if not ship or type(ship.get) ~= "function" then
+        return 1.0
+    end
+    if ship.isValid and not ship:isValid() then
+        return 1.0
+    end
+    if not cachedConstructComponents then
+        cachedConstructComponents = require("Modules.Constructs.Components")
+    end
+    local loadout = ship:get(cachedConstructComponents.Loadout)
+    if not loadout or type(loadout.getStat) ~= "function" then
+        return 1.0
+    end
+    local scale = loadout:getStat("weaponRange", 1.0)
+    return (scale and scale > 0) and scale or 1.0
+end
+
 ---Compute a weapon definition's raw DPS for range-weighting.
 ---@param weapon WeaponDefinition|nil
 ---@return number
