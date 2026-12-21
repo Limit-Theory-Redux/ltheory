@@ -34,7 +34,7 @@ outputs = [
 id = 2
 name = "Nuclear Reactor"
 class = "Powerplant"
-duration = 28
+duration = 75
 inputs = [
     { item = "Radioactive Isotopes", count = 1 },
 ]
@@ -47,7 +47,7 @@ outputs = [
 id = 3
 name = "Fusion Reactor"
 class = "Powerplant"
-duration = 18
+duration = 60
 inputs = [
     { item = "Water", count = 15 },
 ]
@@ -186,7 +186,7 @@ outputs = [
 id = 14
 name = "Water Electrolyser"
 class = "Factory"
-duration = 5
+duration = 25
 inputs = [
     { item = "Energy Cell", count = 1 },
     { item = "Water", count = 1 },
@@ -272,7 +272,7 @@ outputs = [
 id = 20
 name = "Plastics"
 class = "Factory"
-duration = 9
+duration = 24
 inputs = [
     { item = "Energy Cell", count = 1 },
     { item = "Hydrocarbons", count = 1 },

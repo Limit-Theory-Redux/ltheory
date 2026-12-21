@@ -686,7 +686,9 @@ function PlayerFactories:update(station, key, dt)
         if recipe then
             lease.crewed = not workforce or workforce:claim(needed)
             local mastery = PlayerBlueprints:mastery(recipe.id)
-            local speedMult = lease.isCopy and PlayerBlueprints.copyBonus().speedMult or (mastery.speedMult or 1.0)
+            local factoryCfg = Config.game.factory
+            local speedMult = (lease.isCopy and PlayerBlueprints.copyBonus().speedMult or (mastery.speedMult or 1.0))
+                * (factoryCfg.playerSpeedBonus or 1.0)
             -- (faster at the player's own stations with Assembly Lines)
             if research().isOwnKey(key) then speedMult = speedMult * research():scale("industrySpeed") end
             -- (its role's lines, and seasoned Foremen's, faster)
@@ -719,7 +721,8 @@ function PlayerFactories:update(station, key, dt)
                         if PlayerStations.isOwnedKey(key) then PlayerStations:recordProduction(key, 1) end
                         require("Modules.Progression.Academy"):note("factoryRun")
                         ProfessionTracks:addXp("industrialist", math.max(2, math.floor(outputValue(recipe) / 500)), Meridian)
-                        local bonusUnit = (mastery.bonusChance or 0) > 0 and math.random() < mastery.bonusChance
+                        local bonusChance = (factoryCfg.playerBonusChance or 0) + (mastery.bonusChance or 0)
+                        local bonusUnit = bonusChance > 0 and math.random() < bonusChance
                         for idx, entry in ipairs(recipe.outputs) do
                             local qty = entry.count + ((idx == 1 and bonusUnit) and 1 or 0)
                             local added = hangar:add(entry.item.id, qty)
