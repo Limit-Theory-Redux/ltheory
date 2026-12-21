@@ -1,73 +1,43 @@
-import os
-import re
-import subprocess
 import sys
-from pathlib import Path
 
-import launch
+from supervisor_runner import ProbeConfig, run_probe_supervisor
 
-backend = sys.argv[1]
-stage = sys.argv[2] if len(sys.argv) > 2 else "baseline"
-workdir = Path(__file__).resolve().parents[2]
-artifact_dir = Path(
-    os.environ.get("MERIDIAN_VALIDATION_ARTIFACT_DIR", workdir / "target" / "render_validation")
-)
-artifact_dir.mkdir(parents=True, exist_ok=True)
-target_dir = Path(os.environ.get("CARGO_TARGET_DIR", workdir / "target"))
-exe = launch.exe(target_dir)
-log_path = artifact_dir / f"indexed-geometry-{stage}-{backend}-latest.log"
-env = os.environ.copy()
-env["INDEXED_GEOMETRY_STAGE"] = stage
-launch.prepare_env(env, backend)
-args = [str(exe), "-e", "./script/Main.lua", "Rendering/IndexedGeometry"]
-timeout_seconds = float(os.environ.get("INDEXED_GEOMETRY_TIMEOUT_SECONDS", "20"))
-
-with log_path.open("w", encoding="utf-8", newline="") as log:
-    proc = subprocess.Popen(
-        args,
-        cwd=workdir,
-        env=env,
-        stdout=log,
-        stderr=subprocess.STDOUT,
-        **launch.POPEN_GROUP,
-    )
-    print(f"backend={backend} pid={proc.pid} log={log_path}", flush=True)
-    try:
-        code = proc.wait(timeout=timeout_seconds)
-    except subprocess.TimeoutExpired:
-        print(f"backend={backend} timeout=true; terminating process tree", flush=True)
-        launch.kill_tree(proc)
-        code = proc.returncode
-        print(f"backend={backend} returncode={code} normal_exit=false", flush=True)
-        sys.exit(124)
-
-text = log_path.read_text(encoding="utf-8", errors="replace")
-marker = re.search(
+MARKER_PATTERN = (
     r"\[IndexedGeometryProbe\].*samples tl=\(([-+0-9.eE]+),([-+0-9.eE]+),([-+0-9.eE]+)\)\s+"
     r"center=\(([-+0-9.eE]+),([-+0-9.eE]+),([-+0-9.eE]+)\)\s+"
-    r"br=\(([-+0-9.eE]+),([-+0-9.eE]+),([-+0-9.eE]+)\)",
-    text,
+    r"br=\(([-+0-9.eE]+),([-+0-9.eE]+),([-+0-9.eE]+)\)"
 )
-print(f"stage={stage} backend={backend} returncode={code} normal_exit={code == 0}", flush=True)
-print("--- probe/log markers ---")
-for line in text.splitlines():
-    if any(key in line for key in ("Application name:", "IndexedGeometryProbe", "Render thread stopped", "All Lua workers", "GL context", "WARN", "ERROR", "panic", "validation")):
-        print(line)
 
-required = ("[IndexedGeometryProbe]", "All Lua workers were stopped")
-if code != 0 or marker is None or not all(item in text for item in required):
-    print(f"indexed_geometry_acceptance=false stage={stage}", flush=True)
-    sys.exit(code if code else 2)
 
-values = [float(item) for item in marker.groups()]
-if len(values) != 9:
-    print(f"indexed_geometry_acceptance=false stage={stage} reason=sample-shape", flush=True)
-    sys.exit(2)
-tl, center, br = values[0:3], values[3:6], values[6:9]
-accepted = center[0] > 0.5 and center[1] > 0.05 and tl[0] < 0.05 and br[0] < 0.05
-print(
-    f"indexed_geometry_samples tl={tuple(tl)} center={tuple(center)} br={tuple(br)}",
-    flush=True,
-)
-print(f"indexed_geometry_acceptance={accepted} stage={stage}", flush=True)
-sys.exit(0 if accepted else 3)
+def evaluate(values: list[float]) -> bool:
+    tl, center, br = values[0:3], values[3:6], values[6:9]
+    print(
+        f"indexed_geometry_samples tl={tuple(tl)} center={tuple(center)} br={tuple(br)}",
+        flush=True,
+    )
+    return center[0] > 0.5 and center[1] > 0.05 and tl[0] < 0.05 and br[0] < 0.05
+
+
+def make_config(stage: str = "baseline") -> ProbeConfig:
+    return ProbeConfig(
+        scene="Rendering/IndexedGeometry",
+        log_prefix=f"indexed-geometry-{stage}",
+        timeout_env="INDEXED_GEOMETRY_TIMEOUT_SECONDS",
+        probe_name="IndexedGeometryProbe",
+        marker_pattern=MARKER_PATTERN,
+        acceptance_name="indexed_geometry_acceptance",
+        evaluate=evaluate,
+        extra_env={"INDEXED_GEOMETRY_STAGE": stage},
+        status_prefix=f"stage={stage} ",
+        acceptance_suffix=f" stage={stage}",
+    )
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = sys.argv[1:] if argv is None else argv
+    stage = args[1] if len(args) > 1 else "baseline"
+    return run_probe_supervisor(make_config(stage), argv=args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

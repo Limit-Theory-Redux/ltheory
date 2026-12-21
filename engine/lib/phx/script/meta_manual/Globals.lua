@@ -578,12 +578,8 @@ UICore = {
 
 ---@class (exact) UILayoutNamespace
 ---@field Grid any
----@field SettingList any
----@field SettingRow any
 UILayout = {
     Grid = require('UI.HmGui.Layouts.Grid'),
-    SettingList = require('UI.HmGui.Layouts.SettingList'),
-    SettingRow = require('UI.HmGui.Layouts.SettingRow'),
 }
 
 local _UIShape = require('UI.HmGui.Components.Default.Shape')
@@ -941,7 +937,6 @@ CType = require('Core.CFFI.CType')
 ---@type boolean
 Ref = true
 Type = require('Core.CFFI.Type')
-Wrapper = require('Core.CFFI.Wrapper')
 
 --------------------------------------------------------------------------------
 -- Inlined Render modules (script/Init.lua:L200-L201)

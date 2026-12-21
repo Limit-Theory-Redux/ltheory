@@ -117,8 +117,8 @@ if echo "$CHANGED_FILES" | grep -qE '^(\.github/workflows/[^/]+\.ya?ml|\.github/
     "$PY_BIN" tools/ci/workflow_hardening_check.py
 fi
 
-# Tools checks: syntax and Python unit tests for scripts under tools/.
-if echo "$CHANGED_FILES" | grep -qE '^tools/'; then
+# Tools checks: syntax, lint, typecheck, and Python unit tests for scripts under tools/.
+if echo "$CHANGED_FILES" | grep -qE '^(tools/|pyproject\.toml$)'; then
     echo "==> [pre-push] Checking Python syntax in tools/..."
     "$PY_BIN" -c '
 import pathlib
@@ -128,6 +128,20 @@ for path in files:
     compile(path.read_text(encoding="utf-8"), str(path), "exec")
 print(f"Syntax OK: {len(files)} Python files in tools/")
 '
+
+    if command -v ruff >/dev/null 2>&1; then
+        echo "==> [pre-push] Linting Python files in tools/ (ruff)..."
+        ruff check tools/
+    else
+        echo "    (ruff not installed; skipping Python lint in tools/ locally - CI still runs it)"
+    fi
+
+    if command -v mypy >/dev/null 2>&1; then
+        echo "==> [pre-push] Typechecking Python files in tools/ci/ (mypy)..."
+        mypy tools/ci/
+    else
+        echo "    (mypy not installed; skipping Python typecheck in tools/ci/ locally - CI still runs it)"
+    fi
 
     if command -v node >/dev/null 2>&1; then
         echo "==> [pre-push] Checking JavaScript syntax in tools/..."

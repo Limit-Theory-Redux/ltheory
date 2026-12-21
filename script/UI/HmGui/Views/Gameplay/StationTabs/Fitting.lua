@@ -287,7 +287,8 @@ function StationTabs.fitting(_station, W, H)
     Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
     Gui:setSpacing(px(16))
     txt(PlayerFleet.describe(flying), F.BODY, 13, C.VALUE)
-    if button("STRIP ALL", { height = 38, size = 13, enabled = PlayerFleet.fittingCount(flying) > 0 }) and flying then
+    if button("STRIP ALL", { height = 38, size = 13, kind = "danger", hold = true,
+            enabled = PlayerFleet.fittingCount(flying) > 0 }) and flying then
         g:stripShip(flying)
     end
     Gui:endContainer()
@@ -603,7 +604,7 @@ function StationTabs.fitting(_station, W, H)
     Gui:setFixedWidth(px(rightW - 40))
     txt("Cargo hold", F.BODY_SEMI, 13, C.DIM)
     Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
-    txt(string.format("%s / %s t", grouped(used), grouped(capacity)), F.BODY, 13, C.TEXT)
+    txt(string.format("%s / %s m³", grouped(used), grouped(capacity)), F.BODY, 13, C.TEXT)
     Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
     Gui:endContainer()
     local frac = capacity > 0 and used / capacity or 0
