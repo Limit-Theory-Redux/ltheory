@@ -24,7 +24,7 @@
 #include planet_material
 #include planet_weather
 
-const float kShutter = 0.02;   // seconds a drop's streak is drawn for
+const float kShutter = 0.03;   // seconds a drop's streak is drawn for
 
 vec3 dropHash(vec2 p) {
   vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
@@ -68,7 +68,7 @@ void main() {
       across = mix(0.004, 0.009, h2.y);
     } else if (falls) {
       v = -up * mix(5.0, 9.0, h2.x) + east * 1.6;
-      across = 0.0016;
+      across = 0.003;
     } else {
       v = east * mix(9.0, 16.0, h2.x) + up * 0.4 * (h2.y - 0.5);
       across = 0.003;
@@ -96,10 +96,10 @@ void main() {
     float over = cloudCover(w.field, w.amount);
     vec3 skyHere = kExposure * (ubo_starLight.xyz / 1.5) * planetSkyShare(mu, beamT);
     vec3 light = cloudedSky(skyHere, star * max(mu, 0.0), over) + 0.25 * star * (1.0 - 0.9 * over);
-    vertNormal = falls ? light * (snow ? 1.0 : 0.75) : light * (plants > 0.0 ? dryColor : colorHigh) * 1.6;
+    vertNormal = falls ? light * (snow ? 1.0 : 1.4) : light * (plants > 0.0 ? dryColor : colorHigh) * 1.6;
     // Paler near the box's sides, and right before the eye.
     float fade = (1.0 - smoothstep(0.35 * box, 0.5 * box, distM)) * smoothstep(0.4, 1.2, distM);
-    float alpha = (snow ? 0.85 : falls ? 0.45 : 0.35) * cover * fade * smoothstep(0.0, 0.05, share);
+    float alpha = (snow ? 0.85 : falls ? 0.8 : 0.35) * cover * fade * smoothstep(0.0, 0.05, share);
     vertPos = vec3(alpha, snow ? 1.0 : 0.0, 0.0);
     gl_Position = mProj * (mView * vec4(pos, 1.0));
   }

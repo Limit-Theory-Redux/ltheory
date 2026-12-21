@@ -88,8 +88,11 @@ void main() {
   // The haze its weather puts before it, as over the ground.
   Weather w = weatherAt(nP, cloudTime, groundM, upL);
   float distM = length(pos - eye) / drawScale.x * radiusM;
+  vec3 eyeP = toLocal * (eye - mWorld[3].xyz);
+  vec3 beamEye, skyEye;
+  hazeLights(eyeP, normalize(toLocal * L), cloudTime, kExposure * (ubo_starLight.xyz / 1.5), beamT, beamEye, skyEye);
   vec4 airborne = weatherHaze(w, max(-dot(pos - eye, up) / drawScale.x * radiusM, 0.0), dot(V, up), distM,
-                              sun * beamT * over.x, skyLit, plants > 0.0 ? dryColor : colorHigh, dot(V, L));
+                              beamEye, skyEye, plants > 0.0 ? dryColor : colorHigh, dot(V, L));
   color = airborne.rgb + color * airborne.a;
 
   FRAGMENT_CORRECT_DEPTH;

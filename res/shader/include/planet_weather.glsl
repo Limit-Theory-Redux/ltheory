@@ -232,11 +232,31 @@ vec3 cloudedSky(vec3 skyLit, vec3 beamLevel, float cover) {
   return mix(skyLit, vec3(0.38 * all) + 0.15 * skyLit, 0.85 * cover);
 }
 
+// The cover over `n`.
+float cloudsOverhead(vec3 n, float t) {
+  if (clouds <= 0.0) return 0.0;
+  float amount = saturate(clouds * (hasClimate > 0.5 ? cloudiness(weatherClimate(n, 0.0)) : 1.0));
+  return cloudCover(cloudField(n, t), amount);
+}
+
 // What the clouds over a point do to its light: x how much of its star's they let through, y the cover over it.
 vec2 cloudsOver(vec3 n, vec3 toStar, float mu, float radiusM, float groundM, float t) {
   if (clouds <= 0.0) return vec2(1.0, 0.0);
   float amount = saturate(clouds * (hasClimate > 0.5 ? cloudiness(weatherClimate(n, 0.0)) : 1.0));
   return vec2(cloudShade(n, toStar, mu, radiusM, groundM, t, amount), cloudCover(cloudField(n, t), amount));
+}
+
+// The light on the air round the eye at `eyeP` (planet radii, planet frame), for its weather's haze: `beam` the
+// star's under the clouds there, `skyLit` the sky's. `star` is the star's light over the air, `beamT` what the air
+// leaves of it at the eye. The ground and the sky take the haze before them from the same, so they meet evenly.
+void hazeLights(vec3 eyeP, vec3 toStar, float t, vec3 star, vec3 beamT, out vec3 beam, out vec3 skyLit) {
+  vec3 up = normalize(eyeP);
+  float mu = dot(up, toStar);
+  float over = cloudsOverhead(up, t);
+  vec3 tint = sky / max(max(sky.x, max(sky.y, sky.z)), 1e-3) * vec3(0.35, 0.6, 1.0);
+  beam = star * beamT;
+  skyLit = cloudedSky(beam * tint * (0.16 * min(air, 1.0) * smoothstep(-0.12, 0.25, mu)), beam * max(mu, 0.0), over);
+  beam *= 1.0 - 0.8 * over;
 }
 
 // A haze's depth along `distM` from `aboveM` over the ground, rising `rise` a metre, thinning over `heightM`.
@@ -262,7 +282,9 @@ vec4 weatherHaze(Weather w, float aboveM, float rise, float distM, vec3 beam, ve
   // Under its own cloud, rain is lit by the sky alone.
   vec3 white = 0.35 * beam * forward + 0.9 * skyLit;
   vec3 grey = 0.1 * beam + 0.9 * skyLit;
-  vec3 light = (a * grey + b * white * dust * 1.6 + c * white) / all;
+  // Mist passes its light round within itself: the sky's evens out the star's.
+  vec3 pale = 0.18 * beam * forward + 1.5 * skyLit;
+  vec3 light = (a * grey + b * white * dust * 1.6 + c * pale) / all;
   float trans = exp(-all);
   return vec4(light * (1.0 - trans), trans);
 }

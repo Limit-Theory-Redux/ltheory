@@ -653,10 +653,14 @@ void main() {
         vec3 upP = normalize(eyeP);
         vec3 skyHere = kExposure * (ubo_starLight.xyz / 1.5) * planetSkyShare(muStar, beamT);
         skyHere = cloudedSky(skyHere, sun * max(muStar, 0.0), overcast);
-        float overM = max(eyeAltM - groundM, 0.0);
-        vec4 airborne = weatherHaze(weather, overM, dot(rdP, upP), distM, sun * broadShadow, skyHere,
-                                    plants > 0.0 ? dryColor : colorHigh, dot(V, L));
-        color = airborne.rgb * cloudsNear + color * mix(1.0, airborne.a, cloudsNear);
+        if (weather.rain + weather.dust + weather.mist > 0.0) {
+            vec3 beamEye, skyEye;
+            hazeLights(eyeP, Lp, time, kExposure * (ubo_starLight.xyz / 1.5),
+                       sunThroughAir(eye - origin, L, rPlanet, rAtmo, sky, haze, air), beamEye, skyEye);
+            vec4 airborne = weatherHaze(weather, max(eyeAltM - groundM, 0.0), dot(rdP, upP), distM, beamEye, skyEye,
+                                        plants > 0.0 ? dryColor : colorHigh, dot(V, L));
+            color = airborne.rgb * cloudsNear + color * mix(1.0, airborne.a, cloudsNear);
+        }
         CloudView cv = cloudsAlong(eyeP, rdP, distM / terrainRadiusM, terrainRadiusM, groundM, time, Lp, sun, skyHere,
                                    2.0 / (mProj[1][1] * ubo_viewport.w), cloudJitter(gl_FragCoord.xy));
         if (cv.trans < 1.0) {

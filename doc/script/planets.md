@@ -390,7 +390,7 @@ Within a few hundred metres, the ground's own material takes over from the far b
   - Rain, dust and mist are haze over the ground in closed form: rain's extinction 0.12 R^0.81 a kilometre at R mm
     an hour, dust to a few hundred metres' sight, mist lying 70 m deep.
   - `PlanetWeather` draws the drops: one mesh of quads in a 22 m box round the eye, placed in its vertex shader,
-    which reads the weather itself. Streaks are as long as the drop moves against the eye in a fiftieth of a
+    which reads the weather itself. Streaks are as long as the drop moves against the eye in a thirtieth of a
     second. Nothing of it touches a ship.
 - **Sea.** On the mesh the sea is where the ground lies at its level, so the coastline is the mesh's
   own. Close up its surface has waves at three scales drifting with the wind, a Fresnel reflection of

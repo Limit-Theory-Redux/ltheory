@@ -57,7 +57,6 @@ vec4 weatherOver(vec4 c, vec3 V, vec3 ro) {
   vec3 sun = kSkyExposure * (ubo_starLight.xyz / 1.5) * beamT;
   vec3 tint = sky / max(max(sky.x, max(sky.y, sky.z)), 1e-3) * vec3(0.35, 0.6, 1.0);
   vec3 skyLit = sun * tint * (0.16 * min(air, 1.0) * smoothstep(-0.12, 0.25, mu));
-  float over = cloudCover(w.field, w.amount);
   // The light at the clouds, higher than the eye: the air there thins the star's light less.
   vec3 cloudAt = up * (1.0 + (cloudBase(groundM) + 0.5 * kCloudDepthM) / radiusM) * rPlanet;
   vec3 beam = kSkyExposure * (ubo_starLight.xyz / 1.5)
@@ -73,9 +72,10 @@ vec4 weatherOver(vec4 c, vec3 V, vec3 ro) {
     light = light * v.trans + cloudColor / 0.9 * v.light * before + light * (1.0 - v.trans) * (1.0 - before);
     trans *= v.trans;
   }
-  vec3 skyHere = cloudedSky(skyLit, sun * max(mu, 0.0), over);
-  vec4 airborne = weatherHaze(w, max(eyeAltM - groundM, 0.0), dot(rd, up), 1e6, sun * (1.0 - 0.8 * over), skyHere,
-                              dustColor, dot(rd, Lp));
+  vec3 beamEye, skyEye;
+  hazeLights(eyeP, Lp, time, kSkyExposure * (ubo_starLight.xyz / 1.5), beamT, beamEye, skyEye);
+  vec4 airborne = weatherHaze(w, max(eyeAltM - groundM, 0.0), dot(rd, up), 1e6, beamEye, skyEye, dustColor,
+                              dot(rd, Lp));
   light = light * airborne.a + airborne.rgb;
   trans *= airborne.a;
   return vec4(mix(c.rgb, light, near), mix(c.a, 1.0 - trans, near));
