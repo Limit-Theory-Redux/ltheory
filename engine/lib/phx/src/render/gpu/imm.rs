@@ -401,7 +401,7 @@ impl Renderer {
 
     /// Append `verts` to the current run, starting a new one if the key
     /// differs.
-    fn imm_push2d(
+    pub(crate) fn imm_push2d(
         &mut self,
         pipeline: PipelineId,
         tex: Option<(TexView, SamplerId)>,
@@ -530,7 +530,7 @@ impl Renderer {
         if let Some(tex) = key.tex {
             let mut inputs = [None; super::MAX_INPUTS];
             inputs[0] = Some(tex);
-            self.data.encoder.push(PassCmd::SetInputs(Box::new(inputs)));
+            self.data.encoder.push_inputs(inputs);
             // The executor now holds the run's texture in slot 0: whatever
             // the caller staged goes out again with their next draw.
             self.data.encoder.inputs_dirty = true;

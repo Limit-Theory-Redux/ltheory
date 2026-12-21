@@ -820,5 +820,96 @@ class LuarcGlobals(unittest.TestCase):
         self.assertEqual(lc.check_luarc_globals(), [])
 
 
+class MetaManualTableAnyGuard(unittest.TestCase):
+    def test_rejects_table_string_any_in_meta_manual(self):
+        text = "---@meta\n---@type table<string, any>\nFoo = {}\n"
+        diags = lc.find_suppressions("engine/lib/phx/script/meta_manual/Globals.lua", text)
+        self.assertEqual([(d.line, d.code) for d in diags], [(2, "suppression")])
+        self.assertIn("table<string, any>", diags[0].message)
+
+    def test_allows_table_string_any_in_script_loaders(self):
+        text = "---@type table<string, any>\nlocal parsed = {}\n"
+        self.assertEqual(lc.find_suppressions("script/Shared/Toml.lua", text), [])
+
+
+class GlobalNamespaceSync(unittest.TestCase):
+    @staticmethod
+    def _make_stub_repo(root: Path) -> None:
+        meta_dir = root / "engine/lib/phx/script/meta_manual"
+        meta_dir.mkdir(parents=True)
+        (meta_dir / "Globals.lua").write_text(
+            "\n".join([
+                "---@meta",
+                "---@class (exact) EnumsNamespace",
+                "---@field GameStates table<string, integer>",
+                "Enums = {}",
+                "---@class (exact) ConfigNamespace",
+                "---@field app string",
+                "Config = {}",
+                "---@class (exact) GameStateNamespace",
+                "---@field paused boolean",
+                "---@field SetState fun(self: GameStateNamespace, s: integer)",
+                "GameState = {}",
+                "---@class (exact) RenderNamespace",
+                "---@field Backdrop unknown",
+                "Render = {}",
+                "---@class (exact) UINamespace",
+                "---@field DrawEx unknown",
+                "---@field HmGui unknown",
+                "UI = {}",
+                "---@class (exact) UICoreNamespace",
+                "---@field View unknown",
+                "UICore = {}",
+                "---@class (exact) UILayoutNamespace",
+                "---@field Grid unknown",
+                "UILayout = {}",
+                "---@class (exact) UIComponentNamespace",
+                "---@field Button unknown",
+                "UIComponent = {}",
+            ]) + "\n",
+            encoding="utf-8",
+        )
+        (root / "script/Enums").mkdir(parents=True)
+        (root / "script/Enums/GameStates.lua").write_text("Enums.GameStates = { InGame = 1 }\n", encoding="utf-8")
+        (root / "script/Config").mkdir(parents=True)
+        (root / "script/Config/App.lua").write_text("Config.app = 'Meridian'\n", encoding="utf-8")
+        (root / "script/Types").mkdir(parents=True)
+        (root / "script/Types/GameState.lua").write_text(
+            "GameState = {\n    paused = false,\n}\nfunction GameState:SetState(s) end\n",
+            encoding="utf-8",
+        )
+        (root / "script/Render").mkdir(parents=True)
+        (root / "script/Render/Backdrop.lua").write_text("return {}\n", encoding="utf-8")
+        (root / "script/UI/HmGui/UICore").mkdir(parents=True)
+        (root / "script/UI/HmGui/Layouts").mkdir(parents=True)
+        (root / "script/UI/HmGui/Components/Default").mkdir(parents=True)
+        (root / "script/UI/DrawEx.lua").write_text("return {}\n", encoding="utf-8")
+        (root / "script/UI/HmGui/UICore/View.lua").write_text("UICore.View = {}\n", encoding="utf-8")
+        (root / "script/UI/HmGui/Layouts/Grid.lua").write_text("UILayout.Grid = {}\n", encoding="utf-8")
+        (root / "script/UI/HmGui/Components/Default/Button.lua").write_text("UIComponent.Button = {}\n", encoding="utf-8")
+
+    def test_clean_when_namespaces_in_sync(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            self._make_stub_repo(root)
+            self.assertEqual(lc.find_namespace_drift(root), [])
+
+    def test_flags_missing_enum_and_render_keys(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            self._make_stub_repo(root)
+            (root / "script/Enums/NewEnum.lua").write_text("Enums.NewEnum = { A = 1 }\n", encoding="utf-8")
+            (root / "script/Render/NewPass.lua").write_text("return {}\n", encoding="utf-8")
+            diags = lc.find_namespace_drift(root)
+            self.assertEqual(len(diags), 2)
+            self.assertEqual([d.code for d in diags], ["namespace-drift", "namespace-drift"])
+            messages = "\n".join(d.message for d in diags)
+            self.assertIn("NewEnum", messages)
+            self.assertIn("NewPass", messages)
+
+    def test_repo_namespaces_are_in_sync(self):
+        self.assertEqual(lc.check_namespace_sync(), [])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)

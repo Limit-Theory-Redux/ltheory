@@ -5,6 +5,10 @@
 local requireAllCache = {}
 
 --- Load Lua modules from the path recursively.
+---@overload fun(path: 'Render'): RenderNamespace
+---@overload fun(path: 'Core.Structures'): CoreStructNamespace
+---@overload fun(path: 'Core.Util'): CoreUtilNamespace
+---@overload fun(path: 'UI'): UINamespace
 ---@param path string
 ---@return table<string, unknown>
 function requireAll(path)

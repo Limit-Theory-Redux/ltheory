@@ -555,23 +555,28 @@ impl WgpuCommandExecutor {
     // Pass commands
     // =====================================================================
 
-    pub(super) fn cmd_pass_commands(&mut self, commands: &mut PassCommands) {
+    pub(super) fn cmd_pass_commands(&mut self, mut commands: Box<PassCommands>) {
         let slot = commands.slot as usize % crate::render::MAX_FRAMES_IN_FLIGHT;
         // Uploads first: everything the commands reference is in these.
         self.upload_ring(slot, &mut commands.uniforms, false);
         self.upload_ring(slot, &mut commands.vertices, true);
-        let Some(mut pass) = self.pass.take() else {
+        if let Some(mut pass) = self.pass.take() {
+            pass.slot = slot;
+            for cmd in &commands.cmds {
+                self.run_pass_cmd(&mut pass, &commands.inputs, cmd);
+            }
+            self.pass = Some(pass);
+        } else {
             self.warn_once("PassCommands outside a render pass".into());
-            return;
-        };
-        pass.slot = slot;
-        for cmd in &commands.cmds {
-            self.run_pass_cmd(&mut pass, cmd);
         }
-        self.pass = Some(pass);
+        commands.cmds.clear();
+        commands.inputs.clear();
+        commands.uniforms.clear();
+        commands.vertices.clear();
+        self.returned.push(ReturnedBuffer::PassCommands(commands));
     }
 
-    fn run_pass_cmd(&mut self, pass: &mut PassRt, cmd: &PassCmd) {
+    fn run_pass_cmd(&mut self, pass: &mut PassRt, inputs_table: &[PassInputs], cmd: &PassCmd) {
         match cmd {
             PassCmd::SetPipeline(id) => {
                 pass.pipeline = Some(*id);
@@ -601,7 +606,8 @@ impl WgpuCommandExecutor {
             PassCmd::SetDraw { at, .. } => {
                 pass.groups[2].set_ring(pass.slot as u8, at.buffer, at.offset);
             }
-            PassCmd::SetInputs(inputs) => {
+            PassCmd::SetInputs(index) => {
+                let inputs = &inputs_table[*index as usize];
                 for (i, input) in inputs.iter().enumerate() {
                     pass.groups[3].set_texture(i, *input);
                 }

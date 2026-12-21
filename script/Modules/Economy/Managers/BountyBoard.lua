@@ -283,6 +283,59 @@ end
 ------------------------------------------------------------------------------
 -- Systems and jumps
 
+--- Cached single-source shortest-path hop counts keyed weakly by galaxy table
+--- so replaced galaxies are garbage-collected without leaking memory.
+---@type table<Galaxy, table<integer, table<integer, integer>>>
+local jumpDistCache = setmetatable({}, { __mode = "k" })
+
+--- Single-source shortest-path hop counts from `from` to every reachable
+--- system in `galaxy` (cached per `(galaxy, from)`).
+---@param galaxy Galaxy|nil
+---@param from integer|nil
+---@return table<integer, integer>|nil
+function BountyBoard.jumpsFrom(galaxy, from)
+    if not galaxy or not from then return nil end
+    local byGalaxy = jumpDistCache[galaxy]
+    if not byGalaxy then
+        byGalaxy = {}
+        jumpDistCache[galaxy] = byGalaxy
+    end
+    local dist = byGalaxy[from]
+    if dist then return dist end
+
+    ---@type table<integer, integer>
+    dist = { [from] = 0 }
+    local systems = galaxy.systems
+    local links = galaxy.links
+    if systems and links then
+        ---@type integer[]
+        local queue = { from }
+        local head, tail = 1, 1
+        while head <= tail do
+            local id = queue[head]
+            head = head + 1
+            local nextHops = dist[id] + 1
+            local system = systems[id]
+            local sysLinks = system and system.links
+            if sysLinks then
+                for i = 1, #sysLinks do
+                    local link = links[sysLinks[i]]
+                    if link then
+                        local other = link.a == id and link.b or link.a
+                        if dist[other] == nil then
+                            dist[other] = nextHops
+                            tail = tail + 1
+                            queue[tail] = other
+                        end
+                    end
+                end
+            end
+        end
+    end
+    byGalaxy[from] = dist
+    return dist
+end
+
 --- How many jumps between two systems through the gate network (nil when
 --- unreachable).
 ---@param galaxy Galaxy|nil
@@ -292,26 +345,8 @@ end
 function BountyBoard.jumpsBetween(galaxy, a, b)
     if not galaxy or not a or not b then return nil end
     if a == b then return 0 end
-    local seen, frontier, hops = { [a] = true }, { a }, 0
-    while #frontier > 0 do
-        hops = hops + 1
-        ---@type integer[]
-        local nextFrontier = {}
-        for _, id in ipairs(frontier) do
-            local system = galaxy.systems[id]
-            for _, linkId in ipairs(system and system.links or {}) do
-                local link = galaxy.links[linkId]
-                local other = link.a == id and link.b or link.a
-                if other == b then return hops end
-                if not seen[other] then
-                    seen[other] = true
-                    nextFrontier[#nextFrontier + 1] = other
-                end
-            end
-        end
-        frontier = nextFrontier
-    end
-    return nil
+    local dist = BountyBoard.jumpsFrom(galaxy, a)
+    return dist and dist[b] or nil
 end
 
 --- The systems next to one.
@@ -339,8 +374,10 @@ function BountyBoard.within(galaxy, id, range)
     ---@type integer[]
     local out = {}
     if not galaxy then return { id } end
+    local dist = BountyBoard.jumpsFrom(galaxy, id)
+    if not dist then return out end
     for other in pairs(galaxy.systems) do
-        local j = BountyBoard.jumpsBetween(galaxy, id, other)
+        local j = dist[other]
         if j and j <= range then out[#out + 1] = other end
     end
     table.sort(out)

@@ -26,12 +26,14 @@ pub struct UIRenderer {
     alpha: f32,
 
     layers: Vec<UIRendererLayer>,
+    layer_items_pool: Vec<Vec<UIRendererItem>>,
     backdrops: Vec<UIRendererBackdrop>,
     images: Vec<UIRendererImage>,
     panels: Vec<UIRendererPanel>,
     rects: Vec<UIRendererRect>,
     shapes: Vec<UIRendererShape>,
     texts: Vec<UIRendererText>,
+    text_pool: Vec<String>,
 }
 
 impl UIRenderer {
@@ -41,12 +43,14 @@ impl UIRenderer {
             backdrop: None,
             alpha: 1.0,
             layers: Vec::new(),
+            layer_items_pool: Vec::new(),
             backdrops: Vec::new(),
             images: Vec::new(),
             panels: Vec::new(),
             rects: Vec::new(),
             shapes: Vec::new(),
             texts: Vec::new(),
+            text_pool: Vec::new(),
         }
     }
 
@@ -54,13 +58,21 @@ impl UIRenderer {
         self.current_layer_id = None;
         self.alpha = 1.0;
 
-        self.layers.clear();
+        self.layer_items_pool.reserve(self.layers.len());
+        for mut layer in self.layers.drain(..).rev() {
+            layer.items.clear();
+            self.layer_items_pool.push(layer.items);
+        }
         self.backdrops.clear();
         self.images.clear();
         self.panels.clear();
         self.rects.clear();
         self.shapes.clear();
-        self.texts.clear();
+        self.text_pool.reserve(self.texts.len());
+        for mut text in self.texts.drain(..).rev() {
+            text.text.clear();
+            self.text_pool.push(text.text);
+        }
 
         let vp = r.target_size();
 
@@ -152,9 +164,11 @@ impl UIRenderer {
     /// at this point of its parent layer, over what the parent drew before.
     pub fn begin_layer(&mut self, pos: Vec2, size: Vec2, clip: bool) {
         let layer_id: UIRendererLayerId = self.layers.len().into();
+        let items = self.layer_items_pool.pop().unwrap_or_default();
 
         self.layers.push(UIRendererLayer {
             parent: self.current_layer_id,
+            items,
             pos,
             size,
             clip,
@@ -320,10 +334,12 @@ impl UIRenderer {
         let id = self.texts.len().into();
         let color = self.faded(color);
         let text_bounds = font.text_bounds(text, pos, outline.is_some());
+        let mut text_buf = self.text_pool.pop().unwrap_or_default();
+        text_buf.push_str(text);
         self.texts.push(UIRendererText {
             pos,
             font: font.clone(),
-            text: text.into(),
+            text: text_buf,
             color,
             outline,
         });
@@ -343,12 +359,14 @@ impl UIRenderer {
             backdrop: None,
             alpha: 1.0,
             layers: Vec::new(),
+            layer_items_pool: Vec::new(),
             backdrops: Vec::new(),
             images: Vec::new(),
             panels: Vec::new(),
             rects: Vec::new(),
             shapes: Vec::new(),
             texts: Vec::new(),
+            text_pool: Vec::new(),
         }
     }
 
@@ -359,6 +377,12 @@ impl UIRenderer {
             .iter()
             .filter(|item| matches!(item, UIRendererItem::Panel(_)))
             .count()
+    }
+
+    /// Number of layers recorded in the current frame.
+    #[cfg(test)]
+    pub(crate) fn layer_count(&self) -> usize {
+        self.layers.len()
     }
 
     /// The items of the current layer, in drawing order.
@@ -921,5 +945,99 @@ mod tests {
         eprintln!(
             "[MARKET_TABLE_BENCH] rows=20 containers_per_row=10 SetScissor={set_scissor_count} imm_flush(DrawImm)={imm_flush_count} avg_draw_us={avg_draw_us:.2}"
         );
+    }
+
+    #[test]
+    fn steady_state_market_table_submission_makes_zero_allocations() {
+        use crate::render::{LoadOp, RenderPassDesc};
+        use crate::test_alloc::count_allocs;
+
+        init_repo_cwd();
+        let mut r = Renderer::without_gpu();
+        let font = load_test_font("Exo2", 12);
+        let mut ui = UIRenderer::new(&mut r);
+
+        let mut desc = RenderPassDesc::new("ui");
+        desc.backbuffer(1280, 960, LoadOp::Load, 0.0, 0.0, 0.0, 0.0);
+
+        // Warm up buffers, pools, shaders, and font shaping/glyph caches across 2 frames:
+        // frame 0 populates layers/texts, frame 1's begin() populates layer_items_pool/text_pool.
+        for _ in 0..2 {
+            let mut pass = r.begin_pass_intern(&desc);
+            record_market_table(&mut ui, &r, &font, 20);
+            ui.draw(&mut r);
+            pass.finish(&mut r);
+        }
+
+        // Measure 100 repeated frames of UIRenderer submission (begin + begin_layer + rect + text + end_layer + end)
+        let frames = 100;
+        let mut completed = 0usize;
+        let mut total_allocs = 0usize;
+        let mut total_ns = 0u128;
+        {
+            let mut pass = r.begin_pass_intern(&desc);
+            while completed < frames {
+                let gen_before = crate::ui::hmgui::font_generation();
+                let t0 = std::time::Instant::now();
+                let (_, allocs) = count_allocs(|| {
+                    record_market_table(&mut ui, &r, &font, 20);
+                });
+                let elapsed = t0.elapsed().as_nanos();
+                if crate::ui::hmgui::font_generation() != gen_before {
+                    // A concurrent font-registration test invalidated the shaping cache; re-warm.
+                    record_market_table(&mut ui, &r, &font, 20);
+                    continue;
+                }
+                total_ns += elapsed;
+                total_allocs += allocs;
+                completed += 1;
+            }
+            pass.finish(&mut r);
+        }
+
+        let avg_us = (total_ns as f64) / (frames as f64 * 1000.0);
+        let allocs_per_frame = total_allocs as f64 / frames as f64;
+        eprintln!(
+            "[MARKET_TABLE_SUBMIT_BENCH] frames={frames} total_allocs={total_allocs} allocs_per_frame={allocs_per_frame:.2} avg_submit_us={avg_us:.2}"
+        );
+
+        assert_eq!(
+            total_allocs, 0,
+            "steady-state UIRenderer submission should perform 0 heap allocations after warmup"
+        );
+    }
+
+    #[test]
+    fn begin_drops_font_handles_when_recycling_text_buffers() {
+        use crate::render::{LoadOp, RenderPassDesc};
+
+        init_repo_cwd();
+        let mut r = Renderer::without_gpu();
+        let font = load_test_font("Exo2", 12);
+        let mut ui = UIRenderer::new(&mut r);
+
+        let mut desc = RenderPassDesc::new("ui");
+        desc.backbuffer(640, 480, LoadOp::Load, 0.0, 0.0, 0.0, 0.0);
+        let mut pass = r.begin_pass_intern(&desc);
+
+        assert_eq!(font.ref_count(), 1);
+        ui.begin(&r);
+        ui.text(&font, "Alpha", Vec2::new(10.0, 20.0), Color::WHITE, None);
+        ui.text(&font, "Beta", Vec2::new(10.0, 40.0), Color::WHITE, None);
+        ui.end();
+        assert_eq!(font.ref_count(), 3);
+
+        // Next frame's begin() must drain texts, drop Font handles, and pool the String buffers.
+        ui.begin(&r);
+        assert_eq!(
+            font.ref_count(),
+            1,
+            "UIRenderer::begin must drop all Font handles from the previous frame"
+        );
+        assert_eq!(ui.text_pool.len(), 2);
+        assert!(ui.text_pool.iter().all(String::is_empty));
+        ui.end();
+
+        pass.finish(&mut r);
     }
 }

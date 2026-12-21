@@ -69,6 +69,8 @@ local resolveWeapon = function(turret)
     return WeaponSystem:resolveWeapon(turret)
 end
 
+local EMPTY = {}
+
 ---@param state WeaponBattery
 ---@return WeaponAIConfig
 function AIWeaponSystem:getWeaponAIConfig(state)
@@ -76,20 +78,25 @@ function AIWeaponSystem:getWeaponAIConfig(state)
         return state.aiConfig
     end
 
-    local mount = (state.turrets or {})[1]
+    local mount = state.turrets and state.turrets[1]
     if mount then
-        local turret = mount.component
-        local weapon = resolveWeapon(turret)
-        local weaponAI = weapon.ai or {}
-        local firePolicy = weapon.firePolicy or {}
-        return {
+        local weapon = state.getResolvedWeapon and state:getResolvedWeapon(1) or resolveWeapon(mount.component)
+        if state._cachedAIConfig and state._cachedAIConfigWeapon == weapon then
+            return state._cachedAIConfig
+        end
+        local weaponAI = weapon.ai or EMPTY
+        local firePolicy = weapon.firePolicy or EMPTY
+        local cfg = {
             targetRange = weaponAI.targetRange,
             defaultMode = firePolicy.defaultMode,
             modeBySizeClass = firePolicy.modeBySizeClass,
         }
+        state._cachedAIConfig = cfg
+        state._cachedAIConfigWeapon = weapon
+        return cfg
     end
 
-    return {}
+    return EMPTY
 end
 
 -- Acquire target candidates from the ECS registry: every live entity with
@@ -110,27 +117,38 @@ function AIWeaponSystem:getCandidatesFromRegistry()
 end
 
 ---Candidate resolution order:
----1. state.mountTargetByMount values (per-mount assignments from an
----   external coordinator) - deduplicated into a candidate set.
+---1. state.mountTargetRecords (dense per-mount assignments from WeaponBattery) - deduplicated.
 ---2. state.targetCandidates (explicit list supplied by the host state).
 ---3. ECS registry scan over Targetable entities.
 ---@param state WeaponBattery
 ---@return (WeaponContact|AITargetRecord)[]
 function AIWeaponSystem:getCandidates(state)
-    -- 1. Per-mount assignments: collect distinct contacts already engaged.
-    ---@type table<EntityId, boolean>
-    local assigned = {}
-    ---@type WeaponContact[]
-    local candidates = {}
-    for _, body in pairs(state.mountTargetByMount or {}) do
-        local candidate = state.contactRecords and state.contactRecords[body]
-        if candidate and not assigned[candidate.id] then
-            assigned[candidate.id] = true
-            candidates[#candidates + 1] = candidate
+    -- 1. Dense per-mount assignments: collect distinct contacts already engaged (zero allocations).
+    local mountTargetRecords = state.mountTargetRecords
+    if mountTargetRecords and state.hasMountTargets then
+        local candidates = state._aiCandidates
+        if not candidates then
+            candidates = {}
+            state._aiCandidates = candidates
         end
-    end
-    if #candidates > 0 then
-        return candidates
+        local seenStamp = (state._aiSeenStamp or 0) + 1
+        state._aiSeenStamp = seenStamp
+        local count = 0
+        local mountCount = state.mountCount or #state.turrets
+        for i = 1, mountCount do
+            local candidate = mountTargetRecords[i]
+            if candidate and candidate._aiSeenStamp ~= seenStamp then
+                candidate._aiSeenStamp = seenStamp
+                count = count + 1
+                candidates[count] = candidate
+            end
+        end
+        for i = #candidates, count + 1, -1 do
+            candidates[i] = nil
+        end
+        if count > 0 then
+            return candidates
+        end
     end
 
     -- 2. Host-supplied explicit list.
@@ -187,13 +205,23 @@ function AIWeaponSystem:update(state, dt)
     end
     local pool = candidates
     if excludeEntity then
-        local filtered = {}
-        for _, candidate in ipairs(candidates) do
+        local filtered = state._aiFilteredCandidates
+        if not filtered then
+            filtered = {}
+            state._aiFilteredCandidates = filtered
+        end
+        local filteredCount = 0
+        for i = 1, #candidates do
+            local candidate = candidates[i]
             if candidate.entity ~= excludeEntity then
-                table.insert(filtered, candidate)
+                filteredCount = filteredCount + 1
+                filtered[filteredCount] = candidate
             end
         end
-        if #filtered > 0 then
+        for i = #filtered, filteredCount + 1, -1 do
+            filtered[i] = nil
+        end
+        if filteredCount > 0 then
             pool = filtered
         end
     end
@@ -203,7 +231,15 @@ function AIWeaponSystem:update(state, dt)
         range,
         state.aiWeaponCombatRole,
         rotate and nil or current)
-    local currentRecord = selected and targetRecord(selected.entity) or nil
+    ---@type WeaponContact|AITargetRecord|nil
+    local currentRecord = nil
+    if selected then
+        if selected.body and selected.sizeClass and isValidTarget(selected.entity) then
+            currentRecord = selected
+        else
+            currentRecord = targetRecord(selected.entity)
+        end
+    end
 
     if not currentRecord then
         if targeting then

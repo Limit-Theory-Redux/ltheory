@@ -43,6 +43,7 @@ local SAMPLE_POINT_FLOATS = 7
 local samplePointOut = ffi.new("float[?]", SAMPLE_POINT_FLOATS)
 local DEFAULT_MOTION_AMPLITUDE = 0.05
 local DEFAULT_MOTION_FREQUENCY = 0.5
+local EMPTY = {}
 
 ---@class TargetPointSampleOptions
 ---@field motionAmplitude number|nil
@@ -56,6 +57,40 @@ local DEFAULT_MOTION_FREQUENCY = 0.5
 ---@field normal Vec3f
 ---@field triangleIndex integer
 
+---Scalar-return surface point sampler for hot tracking loops (zero allocations).
+---@param surface TargetSurface
+---@param seed GameSeed
+---@param time number
+---@param viewX number
+---@param viewY number
+---@param viewZ number
+---@param minFacingDot number
+---@param motionAmplitude number|nil
+---@param motionFrequency number|nil
+---@return number x, number y, number z
+function WeaponSystem:sampleTargetPointScalar(
+    surface,
+    seed,
+    time,
+    viewX,
+    viewY,
+    viewZ,
+    minFacingDot,
+    motionAmplitude,
+    motionFrequency)
+    surface:sample(
+        seed or 0,
+        time or 0,
+        viewX or 0,
+        viewY or 0,
+        viewZ or 0,
+        minFacingDot or 0,
+        motionAmplitude or DEFAULT_MOTION_AMPLITUDE,
+        motionFrequency or DEFAULT_MOTION_FREQUENCY,
+        samplePointOut, SAMPLE_POINT_FLOATS)
+    return samplePointOut[0], samplePointOut[1], samplePointOut[2]
+end
+
 ---@param surface TargetSurface
 ---@param seed GameSeed deterministic mount seed
 ---@param time number smooth sample time
@@ -63,7 +98,7 @@ local DEFAULT_MOTION_FREQUENCY = 0.5
 ---@return TargetPointSample {position, normal, triangleIndex}
 function WeaponSystem:sampleTargetPoint(surface, seed, time, options)
     assert(surface and surface.sample, "target surface needs triangles")
-    options = options or {}
+    options = options or EMPTY
     local view = options.viewDirection
     surface:sample(
         seed or 0,
@@ -423,23 +458,23 @@ function WeaponSystem:sampleTargetMotion(origin, time, motion)
     return { position = position, velocity = velocity, phase = phase }
 end
 
----@param sourcePosition Position|Vec3f
----@param targetPosition Position|Vec3f
+---Scalar-return accuracy perturbation for hot tracking loops (zero allocations).
+---@param sx number
+---@param sy number
+---@param sz number
+---@param tx number
+---@param ty number
+---@param tz number
 ---@param weapon WeaponDefinition
 ---@param seed GameSeed
----@return {position: Position, offset: Vec3f, angles: Vec3f}
-function WeaponSystem:applyAccuracy(sourcePosition, targetPosition, weapon, seed)
-    assert(sourcePosition and targetPosition and weapon)
-    local dx = targetPosition.x - sourcePosition.x
-    local dy = targetPosition.y - sourcePosition.y
-    local dz = targetPosition.z - sourcePosition.z
+---@return number aimX, number aimY, number aimZ, number offX, number offY, number offZ, number angleRight, number angleUp
+function WeaponSystem:applyAccuracyScalar(sx, sy, sz, tx, ty, tz, weapon, seed)
+    local dx = tx - sx
+    local dy = ty - sy
+    local dz = tz - sz
     local distanceSquared = dx * dx + dy * dy + dz * dz
     if distanceSquared < ROOT_EPSILON then
-        return {
-            position = Position(targetPosition.x, targetPosition.y, targetPosition.z),
-            offset = Vec3f(),
-            angles = Vec3f(),
-        }
+        return tx, ty, tz, 0, 0, 0, 0, 0
     end
 
     local distance = math.sqrt(distanceSquared)
@@ -470,7 +505,7 @@ function WeaponSystem:applyAccuracy(sourcePosition, targetPosition, weapon, seed
     local upY = rightZ * lookX - rightX * lookZ
     local upZ = rightX * lookY - rightY * lookX
 
-    local accuracy = weapon.accuracy or {}
+    local accuracy = weapon.accuracy or EMPTY
     local spread = math.max(0, accuracy.spread or 0)
     local trackingJitter = math.max(0, accuracy.trackingJitter or 0)
     -- One generator for every aim, started over from the aim's seed: the values `RNG.Create(seed)`
@@ -487,17 +522,32 @@ function WeaponSystem:applyAccuracy(sourcePosition, targetPosition, weapon, seed
         + (accuracyRng:getUniform() * 2 - 1) * trackingJitter
     local rightOffset = math.tan(angleRight) * distance
     local upOffset = math.tan(angleUp) * distance
-    local offset = Vec3f(
-        rightX * rightOffset + upX * upOffset,
-        rightY * rightOffset + upY * upOffset,
-        rightZ * rightOffset + upZ * upOffset)
+    local offX = rightX * rightOffset + upX * upOffset
+    local offY = rightY * rightOffset + upY * upOffset
+    local offZ = rightZ * rightOffset + upZ * upOffset
 
+    return tx + offX, ty + offY, tz + offZ, offX, offY, offZ, angleRight, angleUp
+end
+
+---@param sourcePosition Position|Vec3f
+---@param targetPosition Position|Vec3f
+---@param weapon WeaponDefinition
+---@param seed GameSeed
+---@return {position: Position, offset: Vec3f, angles: Vec3f}
+function WeaponSystem:applyAccuracy(sourcePosition, targetPosition, weapon, seed)
+    assert(sourcePosition and targetPosition and weapon)
+    local aimX, aimY, aimZ, offX, offY, offZ, angleRight, angleUp = self:applyAccuracyScalar(
+        sourcePosition.x,
+        sourcePosition.y,
+        sourcePosition.z,
+        targetPosition.x,
+        targetPosition.y,
+        targetPosition.z,
+        weapon,
+        seed)
     return {
-        position = Position(
-            targetPosition.x + offset.x,
-            targetPosition.y + offset.y,
-            targetPosition.z + offset.z),
-        offset = offset,
+        position = Position(aimX, aimY, aimZ),
+        offset = Vec3f(offX, offY, offZ),
         angles = Vec3f(angleRight, angleUp, 0),
     }
 end

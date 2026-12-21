@@ -145,7 +145,7 @@ function Application:appInit()
     -- has settled (menu idle, gameplay cruise) stops paying the tax
     -- entirely, while genuine growth (world gen, ship spawning) still
     -- gets collected.
-    self.gcThresholdKB = Config.gc and Config.gc.thresholdKB or 0 -- 0 = adaptive
+    self.gcThresholdKB = 0 -- 0 = adaptive
     self.gcAdaptive = self.gcThresholdKB == 0
     self.gcHighWaterMark = nil -- set on first onPostRender
 

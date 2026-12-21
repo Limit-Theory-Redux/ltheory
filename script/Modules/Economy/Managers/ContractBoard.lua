@@ -427,13 +427,15 @@ local function pickSurveyTargets(game, faction, r)
     local BountyBoard = require("Modules.Economy.Managers.BountyBoard")
     local SystemSurveyLog = require("Modules.Exploration.Managers.SystemSurveyLog")
     local curId = game.currentSystemId or 1
+    local dist = BountyBoard.jumpsFrom(galaxy, curId)
+    if not dist then return {}, 0 end
     ---@type { id: integer, name: string, jumps: integer }[]
     local preferred = {}
     ---@type { id: integer, name: string, jumps: integer }[]
     local fallback = {}
     for _, sys in ipairs(galaxy.systems) do
         if sys.id ~= curId then
-            local jumps = BountyBoard.jumpsBetween(galaxy, curId, sys.id)
+            local jumps = dist[sys.id]
             if jumps and jumps >= 1 and jumps <= range then
                 local rec = SystemSurveyLog:get(sys.id)
                 local unvisited = not (rec and rec.visited)
@@ -903,7 +905,7 @@ function ContractBoard:surveyBoard(game, dock)
         b = { offers = {} }
         self.boards[key] = b
     end
-    if not b.checkedAt or now - b.checkedAt > CHECK_EVERY or #b.offers == 0 then
+    if not b.checkedAt or now - b.checkedAt > CHECK_EVERY then
         for i = #b.offers, 1, -1 do
             if now - (b.offers[i].postedAt or now) > cfg().refresh then
                 table.remove(b.offers, i)

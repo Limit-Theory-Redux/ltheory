@@ -359,8 +359,8 @@ read_globals = {
 
     -- math.* functions copied into _G by Init.lua
     "abs", "acos", "asin", "atan", "atan2", "ceil", "cos", "cosh", "deg",
-    "exp", "floor", "fmod", "frexp", "huge", "ldexp", "log", "log10",
-    "max", "min", "modf", "pi", "pow", "rad", "random", "randomseed",
+    "exp", "floor", "fmod", "frexp", "ldexp", "log", "log10",
+    "max", "min", "modf", "pow", "rad", "random", "randomseed",
     "sin", "sinh", "sqrt", "tan", "tanh",
 
     -- Core.Util (inlined into _G)

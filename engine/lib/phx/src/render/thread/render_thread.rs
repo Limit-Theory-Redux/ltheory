@@ -15,6 +15,13 @@ use crate::window::WgpuStartupBundle;
 /// and the main thread may be blocked on exactly one of them.
 const IDLE_POLL_INTERVAL: Duration = Duration::from_millis(1);
 
+/// Reusable CPU allocations sent back from the render thread to the main thread.
+#[derive(Debug)]
+pub enum ReturnedBuffer {
+    Chunk(ReturnedChunk),
+    PassCommands(Box<PassCommands>),
+}
+
 /// Drives a [`WgpuCommandExecutor`] on a dedicated thread.
 ///
 /// This type owns only the plumbing: it pulls commands off a channel, hands
@@ -30,8 +37,8 @@ pub struct RenderThread {
     pacing_fence_tx: Sender<u64>,
     /// Channel to publish a stats snapshot to the main thread on every frame
     stats_tx: Sender<RenderStats>,
-    /// Channel returning uploaded ring memory to the main thread
-    chunk_return_tx: Sender<ReturnedChunk>,
+    /// Channel returning uploaded ring memory and pass batches to the main thread
+    chunk_return_tx: Sender<ReturnedBuffer>,
     running: Arc<AtomicBool>,
     /// `None` only for a headless renderer (unit tests without a window):
     /// commands are then answered by [`headless_execute`].
@@ -46,7 +53,7 @@ impl RenderThread {
         fence_tx: Sender<u64>,
         pacing_fence_tx: Sender<u64>,
         stats_tx: Sender<RenderStats>,
-        chunk_return_tx: Sender<ReturnedChunk>,
+        chunk_return_tx: Sender<ReturnedBuffer>,
         running: Arc<AtomicBool>,
         bundle: Option<WgpuStartupBundle>,
     ) -> Self {
@@ -185,7 +192,7 @@ impl RenderThread {
 /// What a renderer without a GPU device answers: nothing is drawn, but every
 /// caller blocked on a reply is released (fences, shader creation, readbacks)
 /// and ring memory goes back to the main thread as it would after an upload.
-fn headless_execute(cmd: RenderCommand) -> (CommandReply, Vec<ReturnedChunk>) {
+fn headless_execute(cmd: RenderCommand) -> (CommandReply, Vec<ReturnedBuffer>) {
     let mut returned = Vec::new();
     let reply = match cmd {
         RenderCommand::Fence { fence_id } => CommandReply::Fence(fence_id),
@@ -210,16 +217,22 @@ fn headless_execute(cmd: RenderCommand) -> (CommandReply, Vec<ReturnedChunk>) {
             let _ = reply_tx.send(Vec::new());
             CommandReply::None
         }
-        RenderCommand::PassCommands(commands) => {
-            let PassCommands {
-                uniforms, vertices, ..
-            } = *commands;
-            for (vertex, chunks) in [(false, uniforms), (true, vertices)] {
-                returned.extend(chunks.into_iter().map(|chunk| ReturnedChunk {
-                    vertex,
+        RenderCommand::PassCommands(mut commands) => {
+            for chunk in commands.uniforms.drain(..) {
+                returned.push(ReturnedBuffer::Chunk(ReturnedChunk {
+                    vertex: false,
                     bytes: chunk.bytes,
                 }));
             }
+            for chunk in commands.vertices.drain(..) {
+                returned.push(ReturnedBuffer::Chunk(ReturnedChunk {
+                    vertex: true,
+                    bytes: chunk.bytes,
+                }));
+            }
+            commands.cmds.clear();
+            commands.inputs.clear();
+            returned.push(ReturnedBuffer::PassCommands(commands));
             CommandReply::None
         }
         _ => CommandReply::None,
