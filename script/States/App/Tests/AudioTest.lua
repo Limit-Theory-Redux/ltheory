@@ -23,7 +23,7 @@ local SoundManager = require('Shared.Audio.SoundManager')
 
 local Music = {
     MainTheme = './res/sound/system/audio/music/LTR_Surpassing_The_Limit_Redux_Ambient_Long_Fade.ogg',
-    AltTheme  = './res/sound/system/audio/music/LTR_Parallax_Universe.ogg'
+    AltTheme  = './res/sound/system/audio/music/LTR_Surpassing_The_Limit_Redux_Ambient_Long_Fade.ogg'
 }
 
 function AudioTest:getTitle()
@@ -133,9 +133,9 @@ function AudioTest:onInput()
         if self.lastFireTime:getElapsed() > 0.12 then
             self.lastFireTime = TimeStamp.Now()
 
-            if Config.audio.sounds.pulseFire then
+            if Config.audio.sounds.click then
                 -- Positional sounds take a Position; self.pos is a Vec3f.
-                Config.audio.sounds.pulseFire:play(1.0, Position(self.pos.x, self.pos.y, self.pos.z))
+                Config.audio.sounds.click:play(1.0, Position(self.pos.x, self.pos.y, self.pos.z))
             end
         end
     end

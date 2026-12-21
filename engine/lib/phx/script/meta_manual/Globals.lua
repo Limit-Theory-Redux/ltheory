@@ -358,7 +358,6 @@ _EnumsUI.ScrollDirection = {}
 ---@field ShipType EnumsShipType
 ---@field SoundGroupLimits EnumsSoundGroupLimits
 ---@field SoundGroups EnumsSoundGroups
----@field SoundtrackCount integer|nil
 ---@field SoundtrackNames string[]|nil
 ---@field StationComponents EnumsStationComponents
 ---@field StationHullRoles EnumsStationHullRoles
@@ -433,7 +432,7 @@ Enums = {}
 ---@field effectsVolume number
 ---@field voiceVolume number
 ---@field musicVolume number
----@field menuTheme integer
+---@field menuTheme string
 
 ---@class (exact) GameStateUITrackerDistances
 ---@field Planet number

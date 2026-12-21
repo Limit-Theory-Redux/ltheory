@@ -44,7 +44,10 @@ local function parseSettingValue(var, text, current)
     end
 
     if var == "menuTheme" then
-        for _, name in ipairs(Enums.SoundtrackNames or {}) do
+        local soundtracks = (Enums.SoundtrackNames and #Enums.SoundtrackNames > 0)
+            and Enums.SoundtrackNames
+            or { Config.audio.general.mainMenu }
+        for _, name in ipairs(soundtracks) do
             if withoutExtension(name) == withoutExtension(text) then
                 return name
             end
@@ -383,13 +386,16 @@ function InitFiles:writeUserInits()
                         writeOptions("startupCamera", Enums.CameraModeNames, "The camera mode the game starts up with.")
                     elseif l_Variable == "menuTheme" then
                         l_Value = menuTheme
-                        local cleanSoundtrackNames = {}
-
-                        for _, name in ipairs(Enums.SoundtrackNames or {}) do
-                            local cleanName = name:gsub("(%..-)$", "")
-                            table.insert(cleanSoundtrackNames, cleanName)
+                        if Enums.SoundtrackNames and #Enums.SoundtrackNames > 1 then
+                            local cleanSoundtrackNames = {}
+                            for _, name in ipairs(Enums.SoundtrackNames) do
+                                local cleanName = name:gsub("(%..-)$", "")
+                                table.insert(cleanSoundtrackNames, cleanName)
+                            end
+                            writeOptions("mainMenuTheme", cleanSoundtrackNames, "The soundtrack used in the main menu.")
+                        else
+                            comment { "The soundtrack used in the main menu." }
                         end
-                        writeOptions("mainMenuTheme", cleanSoundtrackNames, "The soundtrack used in the main menu.")
                     end
                     --Log.Debug("writing %s: %s", l_Variable, l_Value)
                     io.write(format("%s=%s", tostring(l_Variable), tostring(l_Value)), "\n")
