@@ -60,7 +60,7 @@ and in the repository secret; builds made before then stop being able to send.
 
 ### 4. The VPS
 
-The image is published to `ghcr.io/modulated/ltr-crash-relay` by
+The image is published to `ghcr.io/modulated/meridian-crash-relay` by
 `.github/workflows/crash-relay.yaml` on each push to main that touches this
 directory (or by running the workflow by hand). If the package is private, log
 in once with a classic token that has `read:packages`:
@@ -81,21 +81,16 @@ curl http://127.0.0.1:8787/healthz   # ok
 The relay keeps its state (signature to issue) and the raw reports in the
 `crash-data` volume. To update: `docker compose pull && docker compose up -d`.
 
-### 5. The Cloudflare tunnel
+### 5. Exposing it
 
-The relay listens on `127.0.0.1:8787` only, so the tunnel is the one way in.
-In the Cloudflare dashboard (Zero Trust > Networks > Tunnels), add a public
-hostname such as `crash.example.com` to your tunnel:
-
-- cloudflared running on the VPS host: service `http://localhost:8787`.
-- cloudflared run by this compose file instead (`TUNNEL_TOKEN` in `.env`,
-  then `docker compose --profile tunnel up -d`): service
-  `http://crash-relay:8787`.
+The relay listens on `127.0.0.1:8787` only. Expose it at a public HTTPS
+hostname (such as `crash.example.com`) with a tunnel or reverse proxy set up
+outside this repository, pointing at `http://127.0.0.1:8787`.
 
 The game is not a browser and cannot pass a challenge, so make sure nothing
-challenges it: if Bot Fight Mode or a WAF rule is on for the zone, add a skip
-rule for the path `/v1/crash` on that hostname. Do not put Cloudflare Access
-in front of it.
+challenges it: on Cloudflare, if Bot Fight Mode or a WAF rule is on for the
+zone, add a skip rule for the path `/v1/crash` on that hostname, and do not
+put Cloudflare Access in front of it.
 
 The relay takes the client address from the `cf-connecting-ip` header that
 Cloudflare sets, for the per-address rate limit.
@@ -110,8 +105,8 @@ Actions, add:
 | `CRASH_UPLOAD_URL` | `https://crash.example.com` (no path) |
 | `CRASH_UPLOAD_KEY` | the upload key from step 3 |
 
-The release workflow passes them to the build as `LTR_CRASH_URL` and
-`LTR_CRASH_KEY`, which the engine bakes in. A build without them (a local
+The release workflow passes them to the build as `MERIDIAN_CRASH_URL` and
+`MERIDIAN_CRASH_KEY`, which the engine bakes in. A build without them (a local
 build, a fork) sends nothing. To test a local build against the relay, set
 the same two variables when running the game.
 
