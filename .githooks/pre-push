@@ -34,7 +34,7 @@ if [ -n "$BASE_REF" ]; then
     CHANGED_FILES="$(git diff --name-only "$BASE_REF"...HEAD 2>/dev/null || git diff --name-only "$BASE_REF" HEAD || true)"
 fi
 
-if echo "$CHANGED_FILES" | grep -qE '^(engine/.*\.rs|Cargo\.toml|Cargo\.lock|engine/(.*/)?Cargo\.toml|rust-toolchain\.toml|rustfmt\.toml|\.cargo/.+)$'; then
+if echo "$CHANGED_FILES" | grep -qE '^(engine/.*\.rs|engine/lib/phx/src/render/thread/stats_dashboard\.html|engine/bin/meridian/src/ltr\.exe\.manifest|Cargo\.toml|Cargo\.lock|engine/(.*/)?Cargo\.toml|rust-toolchain\.toml|rustfmt\.toml|\.cargo/.+)$'; then
     echo "==> [pre-push] Rust files changed; checking Rust formatting (cargo +nightly fmt --check)..."
     # CI formats with nightly rustfmt, which orders imports differently from
     # stable: stable's fmt can pass where CI fails.
@@ -74,7 +74,7 @@ fi
 
 # Lua checks: scripts, the engine's Lua (types the scripts use), resources, or
 # the checker's own config/code changed.
-if echo "$CHANGED_FILES" | grep -qE '^(script/.*\.lua|engine/lib/phx/script/.*\.lua|\.luacheckrc|\.luarc\.json|res/.*|tools/ci/(test_)?lua_check\.py|tools/ci/untyped_params\.(py|json)|tools/ci/loose_tables\.(py|json)|tools/ci/any_annotations\.(py|json)|tools/ci/no_unknown\.(py|json)|tools/ci/save_schema\.py|tools/ci/(test_)?config_check\.py|tools/ci/(test_)?resource_check\.py|tools/ci/(test_)?ui_typography_check\.py|tools/ci/(test_)?run_lua_tests\.py|tools/ci/test_save_file\.lua|tools/code-check\.lua|tools/.*\.lua|script/Shared/Save/schema\.lock)$'; then
+if echo "$CHANGED_FILES" | grep -qE '^(script/.*\.lua|engine/lib/phx/script/.*\.lua|\.luacheckrc|\.luarc\.json|res/.*|tools/ci/(test_)?lua_check\.py|tools/ci/untyped_params\.(py|json)|tools/ci/loose_tables\.(py|json)|tools/ci/any_annotations\.(py|json)|tools/ci/bare_functions\.(py|json)|tools/ci/no_unknown\.(py|json)|tools/ci/save_schema\.py|tools/ci/(test_)?config_check\.py|tools/ci/(test_)?resource_check\.py|tools/ci/(test_)?ui_typography_check\.py|tools/ci/(test_)?run_lua_tests\.py|tools/ci/test_save_file\.lua|tools/code-check\.lua|tools/.*\.lua|script/Shared/Save/schema\.lock)$'; then
     echo "==> [pre-push] Checking the save layout against SaveGame.SCHEMA..."
     "$PY_BIN" tools/ci/save_schema.py
 
@@ -144,8 +144,9 @@ if echo "$CHANGED_FILES" | grep -qE '^(\.github/workflows/[^/]+\.ya?ml|\.github/
     "$PY_BIN" tools/ci/workflow_hardening_check.py
 fi
 
-# Tools checks: syntax, lint, typecheck, and Python unit tests for scripts under tools/.
-if echo "$CHANGED_FILES" | grep -qE '^(tools/|pyproject\.toml$)'; then
+# Tools checks: syntax, lint, typecheck, and Python unit tests for Python/JS scripts under tools/.
+TOOLS_CHANGED_FILES="$(echo "$CHANGED_FILES" | grep -vE '^tools/crash-relay/' || true)"
+if echo "$TOOLS_CHANGED_FILES" | grep -qE '^(tools/.*\.(py|js)|pyproject\.toml)$'; then
     echo "==> [pre-push] Checking Python syntax in tools/..."
     "$PY_BIN" -c '
 import pathlib

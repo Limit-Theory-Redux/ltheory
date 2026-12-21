@@ -5,7 +5,9 @@ name: Tools Check
 on:
   pull_request:
     paths:
-      - "tools/**"
+      - "tools/**/*.py"
+      - "tools/**/*.js"
+      - "!tools/crash-relay/**"
       - "pyproject.toml"
       - ".github/workflows/*.yaml"
       - ".github/workflows/*.yml"
@@ -14,7 +16,9 @@ on:
     branches:
       - main
     paths:
-      - "tools/**"
+      - "tools/**/*.py"
+      - "tools/**/*.js"
+      - "!tools/crash-relay/**"
       - "pyproject.toml"
       - ".github/workflows/*.yaml"
       - ".github/workflows/*.yml"

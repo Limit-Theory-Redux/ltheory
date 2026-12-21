@@ -25,11 +25,15 @@
    - grants `packages: write`, `id-token: write`, and `attestations: write`
      on the `publish` job;
    - runs `actions/attest-build-provenance` with a `subject-digest` input.
+7. `.github/workflows/lua-check.yaml` lists every local Lua ratchet `.py` and
+   `.json` pair imported by `tools/ci/lua_check.py` under both
+   `on.pull_request.paths` and `on.push.paths`.
 
 Exit status 1 with a list of problems, 0 when clean.
 """
 from __future__ import annotations
 
+import ast
 import re
 import sys
 from dataclasses import dataclass
@@ -38,6 +42,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
 WORKFLOWS_DIR = REPO / ".github" / "workflows"
 
+ON_HEADER = re.compile(r"^on:\s*(?:#.*)?$")
 JOBS_HEADER = re.compile(r"^jobs:\s*(?:#.*)?$")
 CONCURRENCY_HEADER = re.compile(r"^concurrency:(.*)$")
 JOB_ID_LINE = re.compile(r"^([A-Za-z0-9_-]+):\s*(?:#.*)?$")
@@ -803,7 +808,142 @@ def _check_crash_relay_invariants(path: str, text: str) -> list[str]:
     return out
 
 
-def check_text(path: str, text: str) -> list[str]:
+def _parse_yaml_scalar(raw: str) -> str:
+    stripped = raw.strip()
+    if len(stripped) >= 2 and stripped[0] in ("'", '"'):
+        quote = stripped[0]
+        end = stripped.find(quote, 1)
+        if end != -1:
+            return stripped[1:end]
+    return _strip_comment(stripped)
+
+
+def _discover_lua_ratchet_modules(repo_root: Path) -> tuple[list[str], str | None]:
+    tools_ci_dir = repo_root / "tools" / "ci"
+    lua_check_path = tools_ci_dir / "lua_check.py"
+    if not lua_check_path.is_file():
+        return ([], "tools/ci/lua_check.py is missing")
+
+    try:
+        tree = ast.parse(
+            lua_check_path.read_text(encoding="utf-8"),
+            filename=str(lua_check_path),
+        )
+    except SyntaxError as exc:
+        return ([], f"failed to parse tools/ci/lua_check.py: {exc}")
+
+    imported: set[str] = set()
+    for node in tree.body:
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                imported.add(alias.name.split(".", 1)[0])
+        elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+            imported.add(node.module.split(".", 1)[0])
+
+    ratchets = sorted(
+        mod
+        for mod in imported
+        if (tools_ci_dir / f"{mod}.py").is_file()
+        and (tools_ci_dir / f"{mod}.json").is_file()
+    )
+    return (ratchets, None)
+
+
+def _parse_on_event_paths(text: str) -> dict[str, tuple[int, set[str]]]:
+    events: dict[str, tuple[int, set[str]]] = {}
+    in_on = False
+    event_indent: int | None = None
+    current_event: str | None = None
+    prop_indent: int | None = None
+    in_paths = False
+    paths_key_indent: int | None = None
+
+    for no, line in enumerate(text.splitlines(), 1):
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+
+        indent = _indent(line)
+        if not in_on:
+            if indent == 0 and ON_HEADER.match(stripped):
+                in_on = True
+                event_indent = None
+                current_event = None
+                prop_indent = None
+                in_paths = False
+                paths_key_indent = None
+            continue
+
+        if indent == 0:
+            break
+
+        if event_indent is None:
+            event_indent = indent
+
+        if indent == event_indent:
+            in_paths = False
+            paths_key_indent = None
+            prop_indent = None
+            m = KEY_VALUE_LINE.match(stripped)
+            current_event = m.group(1) if m else None
+            continue
+
+        if indent < event_indent or current_event not in ("pull_request", "push"):
+            continue
+
+        if in_paths:
+            if paths_key_indent is not None and indent > paths_key_indent:
+                if stripped.startswith("-"):
+                    item = _parse_yaml_scalar(stripped[1:])
+                    if item:
+                        events[current_event][1].add(item)
+                continue
+            in_paths = False
+            paths_key_indent = None
+
+        if prop_indent is None:
+            prop_indent = indent
+
+        if indent == prop_indent:
+            m = KEY_VALUE_LINE.match(stripped)
+            if m and m.group(1) == "paths":
+                in_paths = True
+                paths_key_indent = indent
+                events[current_event] = (no, set())
+
+    return events
+
+
+def _check_lua_check_ratchet_paths(
+    path: str, text: str, repo_root: Path
+) -> list[str]:
+    ratchets, err = _discover_lua_ratchet_modules(repo_root)
+    if err is not None:
+        return [f"{path}:1: cannot verify Lua ratchet paths ({err})"]
+    if not ratchets:
+        return [
+            f"{path}:1: no Lua ratchet modules discovered in tools/ci/lua_check.py"
+        ]
+
+    event_paths = _parse_on_event_paths(text)
+    out: list[str] = []
+    for event in ("pull_request", "push"):
+        if event not in event_paths:
+            out.append(f"{path}:1: lua-check workflow must define 'on.{event}.paths'")
+            continue
+        paths_line, listed = event_paths[event]
+        for mod in ratchets:
+            for ext in (".py", ".json"):
+                expected = f"tools/ci/{mod}{ext}"
+                if expected not in listed:
+                    out.append(
+                        f"{path}:{paths_line}: on.{event}.paths is missing Lua "
+                        f"ratchet file '{expected}' (imported by tools/ci/lua_check.py)"
+                    )
+    return out
+
+
+def check_text(path: str, text: str, repo_root: Path = REPO) -> list[str]:
     """Return a list of hardening problems for a single workflow file."""
     out: list[str] = []
 
@@ -833,6 +973,8 @@ def check_text(path: str, text: str) -> list[str]:
         out.extend(_check_release_invariants(path, text))
     elif Path(path).name == "crash-relay.yaml":
         out.extend(_check_crash_relay_invariants(path, text))
+    elif Path(path).name == "lua-check.yaml":
+        out.extend(_check_lua_check_ratchet_paths(path, text, repo_root))
 
     return out
 
@@ -848,7 +990,7 @@ def problems(workflows_dir: Path = WORKFLOWS_DIR, repo_root: Path = REPO) -> lis
     out: list[str] = []
     for path in files:
         rel = path.relative_to(repo_root).as_posix()
-        out.extend(check_text(rel, path.read_text(encoding="utf-8")))
+        out.extend(check_text(rel, path.read_text(encoding="utf-8"), repo_root=repo_root))
     return out
 
 
