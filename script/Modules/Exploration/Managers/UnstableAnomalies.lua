@@ -10,6 +10,7 @@ local Sfx = require("Shared.Audio.Sfx")
 local FeedbackCue = require("Shared.Audio.FeedbackCue")
 local SignalTracker = require("Modules.Sensors.SignalTracker")
 local ShipVoice = require("Shared.Audio.ShipVoice")
+local Primitive = require("Shared.Gen.Primitive")
 
 --- Unstable Anomalies (Wormholes): temporary deep-space shortcuts linking
 --- distant star systems (often bridging Secure/Guarded <-> Contested/Lawless).
@@ -109,12 +110,12 @@ end
 
 local function ensureShaders()
     if not quadMesh then
-        quadMesh = Gen.Primitive.Billboard(-1, -1, 1, 1)
+        quadMesh = Primitive.Billboard(-1, -1, 1, 1)
         quadShader = Cache.Shader("billboard/quad_draw", "effect/pulsehead_draw")
         QuadDrawBlock = quadShader:blockType("DrawBlock")
     end
     if not beamMesh then
-        beamMesh = Gen.Primitive.Billboard(-1, 0, 1, 1)
+        beamMesh = Primitive.Billboard(-1, 0, 1, 1)
     end
 end
 

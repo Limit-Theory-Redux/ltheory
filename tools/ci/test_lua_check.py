@@ -204,7 +204,9 @@ def cdef_fields() -> dict[str, set[str]]:
 
 def meta_fields() -> dict[str, set[str]]:
     """Data fields (not methods) of each class in meta_manual, parents included."""
-    fields, parents, current = {}, {}, None
+    fields: dict[str, set[str]] = {}
+    parents: dict[str, str] = {}
+    current: str | None = None
     for path in sorted((ENGINE_SCRIPT / "meta_manual").glob("*.lua")):
         for line in path.read_text().splitlines():
             m = re.match(r"---@class ([\w.]+)(?:\s*:\s*(\w+))?", line)
@@ -219,9 +221,10 @@ def meta_fields() -> dict[str, set[str]]:
                 fields[current].add(m.group(1))
             elif not line.startswith("---@field"):
                 current = None
-    resolved = {}
+    resolved: dict[str, set[str]] = {}
     for name in fields:
-        own, cls = set(), name
+        own: set[str] = set()
+        cls: str | None = name
         while cls:
             own |= fields.get(cls, set())
             cls = parents.get(cls)

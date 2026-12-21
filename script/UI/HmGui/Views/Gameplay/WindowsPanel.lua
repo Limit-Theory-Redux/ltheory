@@ -180,8 +180,8 @@ local function inventory(_)
             va = a.units or 0
             vb = b.units or 0
         elseif invSortKey == "mass" then
-            va = (a.item.mass or 0) * a.units
-            vb = (b.item.mass or 0) * b.units
+            va = (a.item.volume or a.item.mass or 0) * a.units
+            vb = (b.item.volume or b.item.mass or 0) * b.units
         elseif invSortKey == "worth" then
             va = (a.item.startEquilibriumPrice or 0) * a.units
             vb = (b.item.startEquilibriumPrice or 0) * b.units
@@ -396,7 +396,7 @@ local function shipTab(game)
     Gui:beginHorizontalContainer()
     Gui:setSpacing(24)
     local used, capacity = PlayerCargo:getLoad()
-    stat("Cargo", thousands(used), " / " .. thousands(capacity) .. " t", capacity > 0 and used / capacity or 0,
+    stat("Cargo", thousands(used), " / " .. thousands(capacity) .. " m³", capacity > 0 and used / capacity or 0,
         C.sub, half)
     local regen = hull and hull.stats.shieldRegen or 0
     stat("Shield regen", string.format("%.1f", regen), " /s", 0, C.sub, half)

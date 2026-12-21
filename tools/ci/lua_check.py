@@ -39,7 +39,7 @@ import urllib.request
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable, Iterable
+from typing import Callable, Iterable, Sequence
 from urllib.parse import unquote, urlparse
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -264,7 +264,7 @@ def check_requires(target_set: set[str] | None) -> list[Diagnostic]:
 # A finding is fixed, not hidden: no checker is told to look away, and no value is
 # typed `any` to get past one. A cast to a real type (`--[[@as Engine]]` on an
 # ffi.cast) states a fact the checker cannot see, and stays allowed.
-SUPPRESSION_PATTERNS = (
+SUPPRESSION_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"---@diagnostic\b"), "a `---@diagnostic` directive hides LuaLS findings: fix them"),
     (re.compile(r"@as\s+any\b"), "`@as any` turns type checking off for a value: give it its real type"),
     (re.compile(r"---@(?:type|cast\s+\w+)\s+any(?:\[\])?\s*$"),
@@ -274,7 +274,7 @@ SUPPRESSION_PATTERNS = (
 
 
 META_MANUAL_DIR = "engine/lib/phx/script/meta_manual"
-META_MANUAL_SUPPRESSION_PATTERNS = (
+META_MANUAL_SUPPRESSION_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (
         re.compile(r"table\s*<\s*string\s*,\s*any\s*>"),
         "`table<string, any>` in meta_manual/ disables LuaLS field and nil checks: "
@@ -1095,7 +1095,7 @@ def write_step_summary(
     luacheck_diags: list[Diagnostic],
     luals_diags: list[Diagnostic],
     failures: list[str],
-    suppression_diags: list[Diagnostic] = (),
+    suppression_diags: Sequence[Diagnostic] = (),
 ) -> None:
     summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
     if not summary_path:
@@ -1218,15 +1218,15 @@ def main() -> int:
     jobs = max(1, args.jobs)
     if args.update_no_unknown_baseline:
         check_preload_limits()
-        luals_bin = resolve_luals(args.luals_bin, luals_dir, not args.no_install)
-        version = luals_version(luals_bin)
-        print(f"lua-language-server {version} ({luals_bin}), {jobs} worker(s)")
-        raw_first = run_luals(luals_bin, None, args.checklevel, jobs)
+        baseline_luals_bin = resolve_luals(args.luals_bin, luals_dir, not args.no_install)
+        version = luals_version(baseline_luals_bin)
+        print(f"lua-language-server {version} ({baseline_luals_bin}), {jobs} worker(s)")
+        raw_first = run_luals(baseline_luals_bin, None, args.checklevel, jobs)
         _, first_by_file = no_unknown.partition_diagnostics(raw_first)
-        raw_second = run_luals(luals_bin, None, args.checklevel, jobs)
+        raw_second = run_luals(baseline_luals_bin, None, args.checklevel, jobs)
         _, second_by_file = no_unknown.partition_diagnostics(raw_second)
-        no_unknown_by_file = no_unknown.intersect_findings(first_by_file, second_by_file)
-        return update_no_unknown_baseline(no_unknown_by_file)
+        confirmed_by_file = no_unknown.intersect_findings(first_by_file, second_by_file)
+        return update_no_unknown_baseline(confirmed_by_file)
 
     target_files: list[str] | None = None
     target_set: set[str] | None = None
@@ -1252,7 +1252,7 @@ def main() -> int:
     else:
         print("Checking all Lua files under script/ and tools/...")
 
-    luals_bin = None
+    luals_bin: str | None = None
     if not args.skip_luals:
         check_preload_limits()
         luals_bin = resolve_luals(args.luals_bin, luals_dir, not args.no_install)
@@ -1270,7 +1270,7 @@ def main() -> int:
     with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
         luacheck_future = None if args.skip_luacheck else pool.submit(run_luacheck, target_files)
         luals_future = (
-            None if args.skip_luals else pool.submit(run_luals, luals_bin, target_set, args.checklevel, jobs)
+            None if luals_bin is None else pool.submit(run_luals, luals_bin, target_set, args.checklevel, jobs)
         )
 
         luacheck_diags: list[Diagnostic] = []
@@ -1334,11 +1334,14 @@ def main() -> int:
     if no_unknown_by_file is not None:
         print("\n=== no-unknown ===")
         try:
-            rerun = (
-                (lambda: run_luals(luals_bin, target_set, args.checklevel, jobs))
-                if luals_bin is not None
-                else None
-            )
+            rerun: Callable[[], list[Diagnostic]] | None = None
+            if luals_bin is not None:
+                confirmed_luals_bin = luals_bin
+
+                def _rerun_luals() -> list[Diagnostic]:
+                    return run_luals(confirmed_luals_bin, target_set, args.checklevel, jobs)
+
+                rerun = _rerun_luals
             no_unknown_diags = confirm_no_unknown(no_unknown_by_file, target_set, rerun_luals=rerun)
         except CheckError as e:
             failures.append(f"lua-language-server (no-unknown confirmation): {e}")

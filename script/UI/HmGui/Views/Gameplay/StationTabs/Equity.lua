@@ -123,7 +123,7 @@ return function(_station, W, H)
             notify(string.format("Sold shares of %s: +%s.", label, PlayerWallet.format(got)), true)
         end
     end
-    if button("SELL ALL", { width = bw[3], height = 34, size = 12, kind = "outline", enabled = held > 0 }) then
+    if button("SELL ALL", { width = bw[3], height = 34, size = 12, kind = "danger", hold = true, enabled = held > 0 }) then
         local got = StationEquity:sell(g, key, held)
         notify(string.format("Sold your stake in %s: +%s.", label, PlayerWallet.format(got)), true)
     end
@@ -184,7 +184,7 @@ return function(_station, W, H)
         if button("+1", { width = 56, height = 30, size = StationFrame.type.caption, enabled = (StationEquity:canBuy(g, e.key)) > 0 }) then
             buy(g, e.key, s.label, 1)
         end
-        if button("SELL ALL", { width = 110, height = 30, size = StationFrame.type.caption, kind = "outline" }) then
+        if button("SELL ALL", { width = 110, height = 30, size = StationFrame.type.caption, kind = "danger", hold = true, popupHold = true }) then
             local got = StationEquity:sell(g, e.key, s.shares)
             notify(string.format("Sold your stake in %s: +%s.", s.label, PlayerWallet.format(got)), true)
         end
