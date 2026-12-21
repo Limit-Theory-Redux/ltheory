@@ -790,6 +790,30 @@ class NoUnknown(unittest.TestCase):
         self.assertEqual([(d.file, d.code) for d in diags], [("script/A.lua", "no-unknown-baseline")])
         rerun_stale.assert_called_once()
 
+    def test_confirm_no_unknown_logs_mismatched_files_before_rerun(self) -> None:
+        logged_before_rerun: list[str] = []
+        buf = io.StringIO()
+
+        def fake_rerun() -> list[lc.Diagnostic]:
+            logged_before_rerun.append(buf.getvalue())
+            return []
+
+        with mock.patch("sys.stdout", buf):
+            diags = lc.confirm_no_unknown(
+                {
+                    "tools/test-camera-impulse.lua": [self._diag("tools/test-camera-impulse.lua", 40)],
+                    "script/A.lua": [self._diag("script/A.lua", 10)],
+                },
+                target_set=None,
+                rerun_luals=fake_rerun,
+                baseline={},
+            )
+
+        self.assertEqual(diags, [])
+        self.assertEqual(len(logged_before_rerun), 1)
+        self.assertIn("script/A.lua, tools/test-camera-impulse.lua", logged_before_rerun[0])
+        self.assertIn("Re-running lua-language-server once to confirm no-unknown findings...", logged_before_rerun[0])
+
     def test_confirm_no_unknown_scoped_ignores_untouched_flakes_without_rerun(self):
         # Untouched file exceeds baseline (or drops below baseline) while touched file matches:
         # must pass without triggering rerun_luals.
