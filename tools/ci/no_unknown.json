@@ -245,7 +245,7 @@
     "tools/polity-sim.lua": 34,
     "tools/save-worker-test.lua": 52,
     "tools/test-beam-source-ship.lua": 6,
-    "tools/test-camera-impulse.lua": 5,
+    "tools/test-camera-impulse.lua": 4,
     "tools/test-feedback-cue.lua": 11,
     "tools/test-fleet-economy-and-capitals.lua": 6,
     "tools/test-order-book-expiry.lua": 9,
