@@ -5,6 +5,7 @@ version.workspace = true
 authors.workspace = true
 license.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 
 [features]
 # Enable FFI wrapper functions call logging
@@ -23,7 +24,7 @@ workspace = true
 proc-macro2.workspace = true
 quote.workspace = true
 serde = { version = "1.0", features = ["derive"] }
-serde_json = "1.0"
+serde_json.workspace = true
 syn.workspace = true
 
 [dev-dependencies]
@@ -33,5 +34,5 @@ syn.workspace = true
 # this crate's source, and Cargo's unused_dependencies lint says so.
 internal.workspace = true
 
-libc = "0.2"
-tracing = "0.1"
+libc.workspace = true
+tracing.workspace = true

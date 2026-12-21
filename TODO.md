@@ -104,9 +104,8 @@ In order: each step builds on the one before.
       (`engine/lib/phx/src/ui/hmgui/gui.rs:178,240,279,287,340`, `container.rs:514`,
       `widget.rs:345`).
 - [ ] **Text:** a texture per large text block costs memory (`hmgui/text/text_data.rs:285`);
-      reuse persistent `Tex2D` on edit when size matches; avoid `Font::wrap` `to_owned()`
-      and `Font::draw_atlas` per-frame `Vec`s (`render/font.rs:592,812`); optimize
-      `Atlas::flush` dirty region (`render/font.rs:339`).
+      reuse persistent `Tex2D` on edit when size matches; optimize `Atlas::flush` dirty region
+      (`render/font.rs:417`).
 - [ ] **Octree:** drop the `Option<Box<>>` nodes (`engine/lib/phx/src/math/octree.rs:4`).
 - [ ] **Distribution sampling** is O(n); use the alias method (`script/Core/Util/Distribution.lua:8`).
 - [ ] **glam `scalar-math`:** check whether SIMD can be turned on without breaking the Lua FFI
@@ -159,7 +158,7 @@ In order: each step builds on the one before.
       vararg formatting bug (`Init.lua:207`).
 - [ ] **Lua FFI `Type` hacks** (`script/Core/CFFI/Type.lua:50,156,176`), `PayloadConverter.Cache`
       unbounded leak (`script/Core/Util/PayloadConverter.lua:4,130,166`), and `StationOld` leaking
-      LuaJIT FFI callbacks (`Legacy/Systems/Gen/StationOld.lua:57`).
+      LuaJIT FFI callbacks (`script/Shared/Gen/StationOld.lua`).
 - [ ] **ECS `DeepClone`:** `DeepClone` aliases native `cdata` (`Registry.lua:209`, `Clone.lua:13`).
 
 ## 4. Rendering (wgpu)
@@ -198,8 +197,6 @@ Left over from the wgpu port (`doc/engine/wgpu-migration-gaps.md`, "Left after S
 ## 5. Build, CI and tooling
 
 - [ ] **Confirm on PR #1's CI:** the macOS bundle's ad-hoc signature is valid.
-- [ ] **Fast CI gate:** one Linux job running `cargo check`, clippy and the
-      `luajit-ffi-gen` tests before the three platform builds.
 - [ ] **Generated-bindings drift check:** fail CI if building `phx` changes
       `engine/lib/phx/script/ffi_gen` or `meta/`.
 - [ ] **Intel Macs:** CI builds arm64 only. Build `x86_64-apple-darwin` too and combine the two
@@ -223,10 +220,9 @@ Left over from the wgpu port (`doc/engine/wgpu-migration-gaps.md`, "Left after S
 - [ ] **Scene teardown & gate sync:** clear player/world refs in `endGame()` (`Meridian.lua:434`)
       and tear down `reputationListening` closures; sync jump gate positions with orbiting
       planets/rings (`JumpGateGenerator.lua:89`, `OrbitalSystem.lua:104`).
-- [ ] **Settings & core Lua utils:** fix `IOEx` `io.mkdir` (`IOEx.lua:83`), `InitFiles:writeUserInits`
-      (`InitFiles.lua:359`), and `EventManager:listenFirst` (`EventManager.lua:40`); remove/hide dead
-      `Settings.lua` HUD/Cursor dropdowns (`Settings.lua:166`) and throttle `MemoryReporter` logging
-      (`MemoryReporter.lua:75`).
+- [ ] **Settings & core Lua utils:** fix `IOEx` `io.mkdir` (`IOEx.lua:83`) and
+      `InitFiles:writeUserInits` (`InitFiles.lua:359`); remove/hide dead `Settings.lua` HUD/Cursor
+      dropdowns (`Settings.lua:166`) and throttle `MemoryReporter` logging (`MemoryReporter.lua:75`).
 - [ ] `PlanetaryRingMotionComponent` and `CloudMotionComponent` subscribe to events themselves;
       move that logic into a system (`script/Modules/CelestialObjects/Components/Simulation/`).
 - [ ] Move `AutoNav`, `ToggleHUD` and `ToggleSensors` to `ShipBindings.lua`

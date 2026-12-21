@@ -5,6 +5,7 @@ version.workspace = true
 authors.workspace = true
 license.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 
 [lints]
 workspace = true
@@ -14,4 +15,4 @@ stats-server = []
 
 [dependencies]
 # external crates
-libc = "0.2.146"
+libc.workspace = true
