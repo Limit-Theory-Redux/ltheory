@@ -12,8 +12,8 @@
 -- - the player is told of the charter, each levy paid, a war the liege enters (as taking their side when
 --   the enemy is theirs) and the independence;
 -- - the docked Factions screen draws, before the charter and once sworn, and fits the window at the
---   layout's scale with this galaxy's many factions (with LTHEORY_DOCKED_SHOTS=<dir> it saves a
---   screenshot of each).
+--   layout's scale with the liege, its colonies and the player's faction (with LTHEORY_DOCKED_SHOTS=<dir>
+--   it saves a screenshot of each).
 -- Logs each failed check and ends with a failure exit code.
 --
 --   LTHEORY_MUTE=1 LTHEORY_BACKGROUND=1 ./bin/ltr Player/PlayerFactionTest
