@@ -518,7 +518,9 @@ function SalvageSites:enterSystem(game)
         -- Cleared long enough ago: something else has come to rest there
         if saved and saved.cleared and respawnDue(key, gen, saved.clearedAt) then
             gen = gen + 1
-            saved = { gen = gen }
+            ---@type SalvageSitePersisted
+            local fresh = { gen = gen }
+            saved = fresh
             self.persisted[key] = saved
         end
         -- Each place draws its site on its own, so one changing leaves the others be
