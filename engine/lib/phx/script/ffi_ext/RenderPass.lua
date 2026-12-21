@@ -50,7 +50,7 @@ function onDef_RenderPass_t(_t, mt)
     end
 
     --- Instanced draw: `instances` is a cdata `InstanceData[?]` array (model
-    --- matrix, color, scale per instance; see `instanced.glsl`). Copied into
+    --- matrix, color, scale per instance). Copied into
     --- the vertex ring, so the array can be reused at once.
     index.drawMeshInstanced = function(self, mesh, instances, count)
         libphx.RenderPass_DrawMeshInstanced(self, Renderer, mesh, instances, count)
