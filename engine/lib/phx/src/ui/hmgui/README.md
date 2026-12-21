@@ -15,7 +15,7 @@ The HmGui layout system is based on the following property assignments:
 1. Layout model of the container: Stack, Horizontal, Vertical
 2. Alignment of child elements.
    - horizontal: Center, Left (default), Right, Expand, Stretch
-   - vertical: Center, Top (default), Right, Expand, Stretch
+   - vertical: Center, Top (default), Bottom, Expand, Stretch
 3. Size specification: Fixed, Percent
 4. Decorations: padding, spacing, margin and border
 
@@ -178,7 +178,7 @@ Other decorations that Containers can have are inner padding (free space) inside
 Example:
 ```lua
 Gui:beginHorizontalContainer()
-Gui:setPadding(10)
+Gui:setPadding(10, 10)
 Gui:setSpacing(5)
 
 Gui:rect()
@@ -226,6 +226,6 @@ Example:
 Gui:textView(textData, true)
 
 if Gui:hasFocus() and Gui:getTextViewChanges(textData) then
-    print(textData.text())
+    print(textData:text())
 end
 ```

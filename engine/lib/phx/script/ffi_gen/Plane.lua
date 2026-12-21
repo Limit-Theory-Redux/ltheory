@@ -22,26 +22,13 @@ function Loader.defineType()
 
     do -- C Definitions
         ffi.cdef [[
-            void                   Plane_Free            (Plane*);
-            PointClassification*   Plane_ClassifyPoint   (Plane const*, Vec3f const* p);
-            PolygonClassification* Plane_ClassifyPolygon (Plane const*, Polygon const* polygon);
-            Error                  Plane_Validate        (Plane const*);
-            Plane*                 Plane_FromPolygon     (Polygon const* polygon);
-            Plane*                 Plane_FromPolygonFast (Polygon const* polygon);
+            void  Plane_Free     (Plane*);
+            Error Plane_Validate (Plane const*);
         ]]
     end
 
     do -- Global Symbol Table
-        Plane = {
-            FromPolygon     = function(polygon)
-                local _instance = libphx.Plane_FromPolygon(polygon)
-                return Core.ManagedObject(_instance, libphx.Plane_Free)
-            end,
-            FromPolygonFast = function(polygon)
-                local _instance = libphx.Plane_FromPolygonFast(polygon)
-                return Core.ManagedObject(_instance, libphx.Plane_Free)
-            end,
-        }
+        Plane = {}
 
         local mt = {
             __call = function(t, ...) return Plane_t(...) end,
@@ -55,16 +42,8 @@ function Loader.defineType()
         local t  = ffi.typeof('Plane')
         local mt = {
             __index = {
-                clone           = function(x) return Plane_t(x) end,
-                classifyPoint   = function(self, p)
-                    local _instance = libphx.Plane_ClassifyPoint(self, p)
-                    return Core.ManagedObject(_instance, libphx.PointClassification_Free)
-                end,
-                classifyPolygon = function(self, polygon)
-                    local _instance = libphx.Plane_ClassifyPolygon(self, polygon)
-                    return Core.ManagedObject(_instance, libphx.PolygonClassification_Free)
-                end,
-                validate        = libphx.Plane_Validate,
+                clone    = function(x) return Plane_t(x) end,
+                validate = libphx.Plane_Validate,
             },
         }
 

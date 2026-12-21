@@ -15,8 +15,6 @@ const RUST_TO_LUA_TYPE_MAP: &[(&str, &str)] = &[
     ("HmGuiPropertyType", "GuiPropertyType"),
     ("HmGuiPropertyValue", "GuiPropertyValue"),
     ("LayoutType", "GuiLayoutType"),
-    ("BspNodeRel", "BSPNodeRel"),
-    ("BspNodeRef", "BSPNodeRef"),
 ];
 
 // TODO: find out different way to mark types as copyable
@@ -67,7 +65,6 @@ const COPY_TYPES: &[&str] = &[
     "FrameStage",
     "PayloadType",
     "TexFormat",
-    "TexFilter",
     "TexWrapMode",
     "PixelFormat",
     "DataFormat",
@@ -76,7 +73,6 @@ const COPY_TYPES: &[&str] = &[
     "CubeFace",
     "BlendMode",
     "CullFace",
-    "BspNodeRel",
     "LoadOp",
     "CompareFn",
     "Topology",

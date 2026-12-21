@@ -92,7 +92,6 @@ In order: each step builds on the one before.
 - [ ] **Text:** a texture per large text block costs memory
       (`engine/lib/phx/src/ui/hmgui/text/text_data.rs`); reuse persistent `Tex2D` on edit when
       size matches; optimize `Atlas::flush` dirty region (`engine/lib/phx/src/render/font.rs`).
-- [ ] **Octree:** drop the `Option<Box<>>` nodes (`engine/lib/phx/src/math/octree.rs`).
 - [ ] **Distribution sampling** is O(n); use the alias method (`script/Core/Util/Distribution.lua`).
 - [ ] **glam `scalar-math`:** check whether SIMD can be turned on without breaking the Lua FFI
       struct layouts (introduce 4-byte-aligned FFI wrapper structs for `Vec4`/`Mat4`/`Quat`).
@@ -139,8 +138,6 @@ In order: each step builds on the one before.
       `Box3::intersects_ray` `inf * 0.0 = NaN`; `Rng::get_int` endpoint bias; `Profiler::sort_by`
       non-transitive comparator; `File::close` doesn't close FD and `write_str` ignores partial writes
       (`engine/lib/phx/src/system/file.rs`).
-- [ ] **BSP:** soft abort on bad meshes, better split heuristics (`engine/lib/phx/src/render/bsp.rs`,
-      `engine/lib/phx/src/render/bsp_build.rs`).
 - [ ] **EventBus:** clean up `frame_stage_requests`/`current_message_request` on Lua error.
 - [ ] **Trigger offsets** go stale when a child moves (`engine/lib/phx/src/physics/trigger.rs`).
 - [ ] **Unimplemented window and touch events** in `engine/lib/phx/src/engine/main_loop.rs`

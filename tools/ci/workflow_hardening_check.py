@@ -25,7 +25,15 @@
    - grants `packages: write`, `id-token: write`, and `attestations: write`
      on the `publish` job;
    - runs `actions/attest-build-provenance` with a `subject-digest` input.
-7. `.github/workflows/lua-check.yaml` lists every local Lua ratchet `.py` and
+7. `.github/workflows/bump-minor.yaml`, `.github/workflows/bump-patch.yaml`, and
+   `.github/workflows/_bump-version.yaml` enforce bump serialization and
+   fail-fast branch guards:
+   - `bump-minor.yaml` and `bump-patch.yaml` declare matching top-level
+     `concurrency.group` expressions (without `github.workflow`) and
+     `cancel-in-progress: false`;
+   - `_bump-version.yaml` keeps the `bump` job runnable on non-main refs and
+     checks `GITHUB_REF` against `refs/heads/main` in its first step.
+8. `.github/workflows/lua-check.yaml` lists every local Lua ratchet `.py` and
    `.json` pair imported by `tools/ci/lua_check.py` under both
    `on.pull_request.paths` and `on.push.paths`.
 
@@ -57,6 +65,8 @@ DELETE_RELEASE = re.compile(
     r"(?:\bDELETE\b.*repos/[^\s\"']+/releases/(?!assets/)|\bgh\s+release\s+delete\b)"
 )
 PATCH_LATEST_TAG = re.compile(r"\bPATCH\b.*git/refs/tags/latest\b")
+NONZERO_EXIT = re.compile(r"\bexit\s+[1-9][0-9]*\b")
+BUMP_DISPATCH_WORKFLOWS = ("bump-minor.yaml", "bump-patch.yaml")
 YAML_BLOCK_SCALAR = {"|", "|-", "|+", ">", ">-", ">+"}
 GHA_EXPR_TOKEN = re.compile(
     r"\s*(?:(&&|\|\||==|!=|[(),!])|'([^']*)'|([A-Za-z_][A-Za-z0-9_.-]*))"
@@ -160,12 +170,19 @@ def _parse_jobs(text: str) -> list[_Job]:
     return jobs
 
 
-def _check_release_concurrency(path: str, text: str) -> list[str]:
-    in_concurrency = False
+@dataclass
+class _TopLevelConcurrency:
     conc_line: int | None = None
-    conc_indent: int | None = None
+    group_line: int | None = None
+    group_value: str | None = None
     cancel_line: int | None = None
     cancel_value: str | None = None
+
+
+def _parse_top_level_concurrency(text: str) -> _TopLevelConcurrency:
+    info = _TopLevelConcurrency()
+    in_concurrency = False
+    conc_indent: int | None = None
 
     for no, line in enumerate(text.splitlines(), 1):
         stripped = line.strip()
@@ -177,7 +194,7 @@ def _check_release_concurrency(path: str, text: str) -> list[str]:
             if indent == 0:
                 m = CONCURRENCY_HEADER.match(stripped)
                 if m:
-                    conc_line = no
+                    info.conc_line = no
                     if _strip_comment(m.group(1)):
                         # Scalar concurrency shorthand does not declare cancel-in-progress.
                         break
@@ -193,26 +210,75 @@ def _check_release_concurrency(path: str, text: str) -> list[str]:
 
         if indent == conc_indent:
             m = KEY_VALUE_LINE.match(stripped)
-            if m and m.group(1) == "cancel-in-progress":
-                cancel_line = no
-                cancel_value = _strip_comment(m.group(2))
+            if m:
+                key, val = m.group(1), _strip_comment(m.group(2))
+                if key == "group":
+                    info.group_line = no
+                    if len(val) >= 2 and val[0] == val[-1] and val[0] in ("'", '"'):
+                        val = val[1:-1].strip()
+                    info.group_value = val or None
+                elif key == "cancel-in-progress":
+                    info.cancel_line = no
+                    info.cancel_value = val
 
-    if conc_line is None:
+    return info
+
+
+def _check_release_concurrency(path: str, text: str) -> list[str]:
+    info = _parse_top_level_concurrency(text)
+
+    if info.conc_line is None:
         return [
             f"{path}:1: release workflow must define top-level 'concurrency:' "
             "with 'cancel-in-progress: false'"
         ]
-    if cancel_value is None:
+    if info.cancel_value is None:
         return [
-            f"{path}:{conc_line}: release workflow concurrency must explicitly "
+            f"{path}:{info.conc_line}: release workflow concurrency must explicitly "
             "set 'cancel-in-progress: false'"
         ]
-    if cancel_value != "false":
+    if info.cancel_value != "false":
         return [
-            f"{path}:{cancel_line}: release workflow must set "
-            f"'cancel-in-progress: false' (found '{cancel_value}')"
+            f"{path}:{info.cancel_line}: release workflow must set "
+            f"'cancel-in-progress: false' (found '{info.cancel_value}')"
         ]
     return []
+
+
+def _check_bump_dispatch_concurrency(path: str, text: str) -> list[str]:
+    info = _parse_top_level_concurrency(text)
+    out: list[str] = []
+
+    if info.conc_line is None:
+        return [
+            f"{path}:1: bump workflow must define top-level 'concurrency:' "
+            "with a shared group and 'cancel-in-progress: false'"
+        ]
+
+    if info.group_value is None:
+        line_no = info.group_line if info.group_line is not None else info.conc_line
+        out.append(
+            f"{path}:{line_no}: bump workflow concurrency must define a non-empty "
+            "'group:' shared across bump workflows"
+        )
+    elif "github.workflow" in info.group_value:
+        out.append(
+            f"{path}:{info.group_line}: bump workflow concurrency group must not "
+            "use 'github.workflow' (minor and patch bumps must share one group)"
+        )
+
+    if info.cancel_value is None:
+        out.append(
+            f"{path}:{info.conc_line}: bump workflow concurrency must explicitly "
+            "set 'cancel-in-progress: false'"
+        )
+    elif info.cancel_value != "false":
+        out.append(
+            f"{path}:{info.cancel_line}: bump workflow must set "
+            f"'cancel-in-progress: false' (found '{info.cancel_value}')"
+        )
+
+    return out
 
 
 def _extract_job_lines(text: str, target_job: str) -> tuple[int | None, list[tuple[int, str]]]:
@@ -808,6 +874,51 @@ def _check_crash_relay_invariants(path: str, text: str) -> list[str]:
     return out
 
 
+def _check_bump_version_invariants(path: str, text: str) -> list[str]:
+    out: list[str] = []
+    job_line, job_lines = _extract_job_lines(text, "bump")
+    if job_line is None:
+        return [f"{path}:1: bump version workflow must define a 'bump' job"]
+
+    bump_if_line, bump_if_expr = _extract_job_if(job_lines)
+    if bump_if_line is not None and bump_if_expr:
+        try:
+            if not _eval_job_if(bump_if_expr, "workflow_dispatch", "refs/heads/feature/test"):
+                out.append(
+                    f"{path}:{bump_if_line}: job 'bump' must remain runnable on "
+                    "non-main refs so off-main dispatches fail fast instead of "
+                    "silently skipping"
+                )
+        except ValueError as exc:
+            out.append(
+                f"{path}:{bump_if_line}: job 'bump' has an unsupported 'if:' guard ({exc})"
+            )
+
+    steps = _split_job_steps(job_lines)
+    if not steps:
+        out.append(
+            f"{path}:{job_line}: job 'bump' must define an explicit fail-fast "
+            "branch guard for 'refs/heads/main'"
+        )
+        return out
+
+    first_step = steps[0]
+    first_step_line = first_step[0][0]
+    first_step_text = "\n".join(_strip_comment(line) for _, line in first_step)
+    has_ref_check = (
+        "GITHUB_REF" in first_step_text
+        and "refs/heads/main" in first_step_text
+        and bool(NONZERO_EXIT.search(first_step_text))
+    )
+    if not has_ref_check:
+        out.append(
+            f"{path}:{first_step_line}: first step of job 'bump' must explicitly "
+            "guard GITHUB_REF against 'refs/heads/main' and exit non-zero on mismatch"
+        )
+
+    return out
+
+
 def _parse_yaml_scalar(raw: str) -> str:
     stripped = raw.strip()
     if len(stripped) >= 2 and stripped[0] in ("'", '"'):
@@ -968,12 +1079,17 @@ def check_text(path: str, text: str, repo_root: Path = REPO) -> list[str]:
 
     out.extend(_check_checkout_credentials(path, text))
 
-    if Path(path).name == "release.yaml":
+    name = Path(path).name
+    if name == "release.yaml":
         out.extend(_check_release_concurrency(path, text))
         out.extend(_check_release_invariants(path, text))
-    elif Path(path).name == "crash-relay.yaml":
+    elif name == "crash-relay.yaml":
         out.extend(_check_crash_relay_invariants(path, text))
-    elif Path(path).name == "lua-check.yaml":
+    elif name in BUMP_DISPATCH_WORKFLOWS:
+        out.extend(_check_bump_dispatch_concurrency(path, text))
+    elif name == "_bump-version.yaml":
+        out.extend(_check_bump_version_invariants(path, text))
+    elif name == "lua-check.yaml":
         out.extend(_check_lua_check_ratchet_paths(path, text, repo_root))
 
     return out
@@ -988,9 +1104,25 @@ def problems(workflows_dir: Path = WORKFLOWS_DIR, repo_root: Path = REPO) -> lis
         if p.is_file() and p.suffix in (".yaml", ".yml")
     )
     out: list[str] = []
+    bump_groups: dict[str, tuple[str, int, str]] = {}
     for path in files:
         rel = path.relative_to(repo_root).as_posix()
-        out.extend(check_text(rel, path.read_text(encoding="utf-8"), repo_root=repo_root))
+        text = path.read_text(encoding="utf-8")
+        out.extend(check_text(rel, text, repo_root=repo_root))
+        if path.name in BUMP_DISPATCH_WORKFLOWS:
+            info = _parse_top_level_concurrency(text)
+            if info.group_value is not None and info.group_line is not None:
+                bump_groups[path.name] = (rel, info.group_line, info.group_value)
+
+    if len(bump_groups) == len(BUMP_DISPATCH_WORKFLOWS):
+        minor_rel, _, minor_group = bump_groups["bump-minor.yaml"]
+        patch_rel, patch_line, patch_group = bump_groups["bump-patch.yaml"]
+        if minor_group != patch_group:
+            out.append(
+                f"{patch_rel}:{patch_line}: bump workflow concurrency group "
+                f"'{patch_group}' must match {minor_rel} ('{minor_group}') "
+                "so minor and patch bumps serialize"
+            )
     return out
 
 
