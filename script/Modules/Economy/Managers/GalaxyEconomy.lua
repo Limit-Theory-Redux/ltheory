@@ -425,6 +425,7 @@ local function ledgerPrice(ledger, itemId)
     scarcity = math.max(trade.minScarcity, math.min(trade.maxScarcity, scarcity))
     return base * scarcity * factor
 end
+GalaxyEconomy.ledgerPrice = ledgerPrice
 
 --- Score and gate a ledger recipe by live profit margin and output shortage.
 ---@param ledger GalaxyLedger

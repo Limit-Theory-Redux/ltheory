@@ -21,6 +21,7 @@ EXPECTED_REPO_SUITES = [
     "tools/test-feedback-cue.lua",
     "tools/test-fleet-economy-and-capitals.lua",
     "tools/test-order-book-expiry.lua",
+    "tools/test-outpost-and-equity-economy.lua",
     "tools/test-registry-iter.lua",
     "tools/test-render-core-fade.lua",
     "tools/test-station-weapon-battery.lua",

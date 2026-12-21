@@ -28,11 +28,19 @@ local Productions = require("Shared.Registries.Productions")
 ---@field stations PlayerStation[]
 ---@field nextId integer
 
+---@class PlayerStationActivity
+---@field tradeVolume number verified trade volume since last economy tick
+---@field completedRuns integer completed production runs since last economy tick
+
 ---@class PlayerStations
 local PlayerStations = {
     ---@type table<integer, PlayerStation>
     stations = {},
     nextId = 1,
+    --- In-memory economy tick accumulator (seconds); intentionally not serialized
+    _economyTimer = 0,
+    ---@type table<integer, PlayerStationActivity> in-memory recent activity by station id
+    _activity = {},
 }
 
 ---@class PlayerStation
@@ -63,6 +71,8 @@ end
 function PlayerStations:reset()
     self.stations = {}
     self.nextId = 1
+    self._economyTimer = 0
+    self._activity = {}
 end
 
 ---@param key string|nil
@@ -187,6 +197,18 @@ function PlayerStations:deploy(kind, systemId, anchor, systemName)
     return station
 end
 
+--- Return (creating if needed) the in-memory activity window for a station.
+---@param stationId integer
+---@return PlayerStationActivity
+function PlayerStations:_activityFor(stationId)
+    local act = self._activity[stationId]
+    if not act then
+        act = { tradeVolume = 0, completedRuns = 0 }
+        self._activity[stationId] = act
+    end
+    return act
+end
+
 --- Note what the owner earned or spent at an outpost's market.
 ---@param key string
 ---@param kind string "taxes", "sales" or "purchases"
@@ -194,7 +216,144 @@ end
 function PlayerStations:recordIncome(key, kind, amount)
     local station = self:byKey(key)
     if not station or not amount or amount == 0 then return end
+    station.income = station.income or { taxes = 0, sales = 0, purchases = 0 }
     station.income[kind] = (station.income[kind] or 0) + amount
+    if amount > 0 and (kind == "sales" or kind == "purchases" or kind == "taxes") then
+        local act = self:_activityFor(station.id)
+        act.tradeVolume = act.tradeVolume + amount
+    end
+end
+
+--- Note completed production runs at an owned outpost for activity-linked
+--- docking bonuses.
+---@param key string
+---@param runs integer|nil
+function PlayerStations:recordProduction(key, runs)
+    local station = self:byKey(key)
+    if not station then return end
+    local n = runs or 1
+    if n <= 0 then return end
+    local act = self:_activityFor(station.id)
+    act.completedRuns = act.completedRuns + n
+end
+
+--- Hourly operating upkeep for one outpost kind.
+---@param kind string
+---@return number
+function PlayerStations.upkeepFor(kind)
+    local up = Config.game.outposts and Config.game.outposts.upkeepPerHour
+    return (up and up[kind]) or 0
+end
+
+--- Tick recurring outpost operating upkeep and activity-linked docking bonuses
+--- on the configured interval (60s). Deducts upkeep without driving PlayerWallet
+--- negative (pausing docking bonuses if unpaid), grants zero public docking
+--- bonus to concealed hideouts (`isHideout = true`), and applies diminishing
+--- returns plus a global hourly cap across all outposts.
+---@param dt number real seconds
+---@return integer totalBonus, integer totalUpkeep
+function PlayerStations:updateEconomy(dt)
+    local cfg = Config.game.outposts and Config.game.outposts.dockingBonus
+    if not cfg or not cfg.interval or cfg.interval <= 0 or not dt or dt <= 0 then
+        return 0, 0
+    end
+    local stations = self:all()
+    if #stations == 0 then
+        self._economyTimer = 0
+        return 0, 0
+    end
+    self._economyTimer = (self._economyTimer or 0) + dt
+    if self._economyTimer < cfg.interval then
+        return 0, 0
+    end
+    local ticks = math.floor(self._economyTimer / cfg.interval)
+    self._economyTimer = self._economyTimer - ticks * cfg.interval
+    local dtTick = ticks * cfg.interval
+    local hours = dtTick / 3600
+
+    local PlayerWallet = require("Modules.Economy.Managers.PlayerWallet")
+    local PlayerFactories = package.loaded["Modules.Economy.Managers.PlayerFactories"]
+        or require("Modules.Economy.Managers.PlayerFactories")
+
+    local totalUpkeep = 0
+    ---@type { station: PlayerStation, raw: number }[]
+    local eligible = {}
+
+    for _, station in ipairs(stations) do
+        local act = self._activity[station.id]
+        local tradeVol = act and act.tradeVolume or 0
+        local completedRuns = act and act.completedRuns or 0
+        if act then
+            act.tradeVolume = 0
+            act.completedRuns = 0
+        end
+
+        local upkeepRate = PlayerStations.upkeepFor(station.kind)
+        local upkeepBill = math.floor(upkeepRate * hours + 0.5)
+        local upkeepPaid = true
+        if upkeepBill > 0 then
+            if PlayerWallet:remove(upkeepBill, station.name .. " upkeep") then
+                totalUpkeep = totalUpkeep + upkeepBill
+            else
+                upkeepPaid = false
+            end
+        end
+
+        local kindCfg = PlayerStations.kindOf(station.kind)
+        local isHideout = kindCfg and kindCfg.isHideout == true
+        local maxHour = (cfg.maxPerOutpostHour and cfg.maxPerOutpostHour[station.kind]) or 0
+        if upkeepPaid and not isHideout and maxHour > 0 then
+            local key = PlayerStations.keyOf(station.id)
+            local activeLines = 0
+            local fRecord = PlayerFactories and PlayerFactories.stations and PlayerFactories.stations[key]
+            if fRecord and fRecord.leases then
+                for _, lease in ipairs(fRecord.leases) do
+                    if lease.running then activeLines = activeLines + 1 end
+                end
+            end
+            local maxLines = math.max(1, self:lines(key))
+            local lineActivity = math.min(maxLines, math.max(activeLines, completedRuns))
+            local tradeBonus = tradeVol * (cfg.tradeRate or 0)
+            local prodBonus = lineActivity * (cfg.perActiveLineHour or 0) * hours
+            local raw = math.min(maxHour * hours, tradeBonus + prodBonus)
+            if raw > 0 then
+                eligible[#eligible + 1] = { station = station, raw = raw }
+            end
+        end
+    end
+
+    -- Diminishing returns per additional active outpost (largest raw bonus first)
+    table.sort(eligible, function(a, b)
+        if a.raw ~= b.raw then return a.raw > b.raw end
+        return a.station.id < b.station.id
+    end)
+    local decay = cfg.diminishingDecay or 1.0
+    ---@type number
+    local decayedTotal = 0
+    for rank, item in ipairs(eligible) do
+        item.raw = item.raw * (decay ^ (rank - 1))
+        decayedTotal = decayedTotal + item.raw
+    end
+
+    -- Global hourly cap across all outposts combined
+    ---@type number
+    local globalCap = (cfg.globalHourlyCap or 0) * hours
+    ---@type number
+    local scale = (globalCap > 0 and decayedTotal > globalCap) and (globalCap / decayedTotal) or 1.0
+
+    local totalBonus = 0
+    for _, item in ipairs(eligible) do
+        local earned = math.floor(item.raw * scale + 0.5)
+        if earned > 0 then
+            local station = item.station
+            PlayerWallet:add(earned, station.name .. " docking bonus")
+            station.income = station.income or { taxes = 0, sales = 0, purchases = 0 }
+            station.income.taxes = (station.income.taxes or 0) + earned
+            totalBonus = totalBonus + earned
+        end
+    end
+
+    return totalBonus, totalUpkeep
 end
 
 ------------------------------------------------------------------------------

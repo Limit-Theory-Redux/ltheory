@@ -61,7 +61,6 @@ return function(_station, W, H)
     local held = StationEquity:sharesIn(key)
     local value = StationEquity:value(g, key)
     local left, why = StationEquity:canBuy(g, key)
-    local c = Config.game.equity
     local gains = Config.game.influence.gains
 
     -- This station
@@ -82,8 +81,9 @@ return function(_station, W, H)
         majority and C.ACCENT or C.TEXT)
     stakeBar(bodyW, 8, held / 100, majority and C.ACCENT or C.GAIN)
     if value then
-        StationFrame.pair(bodyW, "Dividends", string.format("%s an hour",
-            StationFrame.credits(math.floor(value * c.yieldPerHour * held / 100))), C.GAIN)
+        local hourly, capped = StationEquity:hourlyDividend(g, key)
+        StationFrame.pair(bodyW, "Dividends", string.format("%s an hour%s",
+            StationFrame.credits(math.floor(hourly)), capped and " (capped)" or ""), C.GAIN)
     end
     -- The border war's rounds, as hours: what the stake adds to your hold on the system
     local perHour = 3600 / Config.game.polities.tick
