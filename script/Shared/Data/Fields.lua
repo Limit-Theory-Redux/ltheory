@@ -9,13 +9,13 @@ local Toml = require("Shared.Data.Toml")
 --- Unknown fields are an error too, so a misspelt key ("enrgy_density") is
 --- caught rather than silently ignored.
 ---@class Fields
----@field entry table
+---@field entry table<string, any>
 ---@field kind string
 ---@field known table<string, boolean>
 local Fields = {}
 Fields.__index = Fields
 
----@param entry table the parsed entry
+---@param entry table<string, any> the parsed entry
 ---@param kind string "item", "recipe", ...
 ---@param known string[] every field the entry may have
 ---@return Fields
@@ -134,7 +134,7 @@ end
 
 --- A table (an inline table or a sub-table).
 ---@param key string
----@return table
+---@return table<string, any>
 function Fields:tbl(key)
     local v = self.entry[key]
     if type(v) ~= "table" then self:fail("needs `%s`, a table", key) end
@@ -143,7 +143,7 @@ end
 
 --- A table, or nil when there is none.
 ---@param key string
----@return table|nil
+---@return table<string, any>|nil
 function Fields:optTbl(key)
     if self.entry[key] == nil then return nil end
     return self:tbl(key)

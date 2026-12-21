@@ -76,6 +76,10 @@ rawset(_G, 'Gen', requireAll('Shared.Gen'))
 ---@field public jumpFade number|nil
 ---@field public plumeShips { entity?: Entity, team?: string }[]|nil
 ---@field public messageLog { text: string, color?: Color, at: number, count?: integer }[]|nil
+---@field public lunarOp { op: table<string, any>, record: NpcRecord|nil, acc: number }|nil
+---@field public gateSpool { gate: JumpGatePlacement, left: number }|nil
+---@field public driveJump table<string, any>|nil
+---@field public voiceState table<string, any>|nil
 ---@field public scenarioData table<string, any>
 --- A game's seed: a uint64 from the engine's RNG (boxed cdata, not a Lua
 --- number: tonumber it, or keep to + - * %, before maths that need a number),
@@ -147,6 +151,7 @@ local SoundManager = require('Shared.Audio.SoundManager')
 local MusicPlayer = require('Shared.Audio.MusicPlayer')
 local MusicDirector = require('Shared.Audio.MusicDirector')
 local Sfx = require('Shared.Audio.Sfx')
+local FeedbackCue = require('Shared.Audio.FeedbackCue')
 local HudFocus = require("UI.HmGui.Components.Hud.HudFocus")
 local ShipVoice = require('Shared.Audio.ShipVoice')
 local InitFiles = require('Core.Util.InitFiles')
@@ -831,6 +836,7 @@ end
 --- A bounty target down: its voucher, to cash at a station.
 ---@param contract BountyContract
 function Meridian:announceVoucher(contract)
+    FeedbackCue.emit("bounty_voucher")
     ShipVoice.play("bounty_eliminated")
     self:logMessage(string.format("%s '%s' destroyed. Return to any lawful station to redeem your reward.",
         contract.tierName or "Bounty", contract.callsign), { 1.0, 0.85, 0.35 })

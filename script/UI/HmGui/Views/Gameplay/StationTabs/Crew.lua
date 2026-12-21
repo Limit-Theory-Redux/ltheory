@@ -66,7 +66,7 @@ local function nextBaseFor(unit, bases)
     return nil
 end
 
----@param _station StationEntity
+---@param _station Entity
 ---@param W number
 ---@param H number
 local function drawCrew(_station, W, H)
@@ -283,10 +283,8 @@ local function drawCrew(_station, W, H)
                 and string.format("H %d%%  S %d%%  ·  %s", hullPct, shdPct, clip(liveTag, 18))
                 or "In another system"
             local unitNet = math.floor(PlayerForces.unitNetPerHour(unit, simNow) + 0.5)
-            ---@type string
-            local statBot
-            ---@type Color
-            local statBotCol
+            ---@type string, Color
+            local statBot, statBotCol
             if PlayerForces.isCombat(unit.kind) then
                 statBot = wage > 0 and (StationFrame.creditsSigned(-wage) .. "/hr") or "No upkeep"
                 statBotCol = wage > 0 and C.SUB or C.DIM
@@ -449,10 +447,8 @@ local function drawCrew(_station, W, H)
                     whenStr = string.format("%dh %dm ago", math.floor(age / 3600), math.floor((age % 3600) / 60))
                 end
 
-                ---@type string
-                local amtStr
-                ---@type Color
-                local amtCol
+                ---@type string, Color
+                local amtStr, amtCol
                 if (entry.credits or 0) > 0 then
                     amtStr = StationFrame.creditsSigned(math.floor(entry.credits + 0.5))
                     amtCol = C.GAIN

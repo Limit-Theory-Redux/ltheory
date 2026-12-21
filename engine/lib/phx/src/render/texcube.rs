@@ -152,6 +152,7 @@ impl TexCube {
         Self::create(r, desc)
     }
 
+    #[bind(meta = false)]
     pub fn load(r: &mut Renderer, path: &str) -> TexCube {
         let mut size = 0;
         let mut faces: Vec<Vec<u8>> = Vec::with_capacity(6);
@@ -226,6 +227,7 @@ impl TexCube {
         )
     }
 
+    #[bind(meta = false)]
     pub fn clear(&mut self, r: &mut Renderer, red: f32, green: f32, blue: f32, alpha: f32) {
         for i in 0..6 {
             let face = K_FACES[i as usize];
@@ -240,10 +242,12 @@ impl TexCube {
         }
     }
 
+    #[bind(meta = false)]
     pub fn save(&mut self, r: &mut Renderer, path: &str) {
         self.save_level(r, path, 0);
     }
 
+    #[bind(meta = false)]
     pub fn save_level(&mut self, r: &mut Renderer, path: &str, level: i32) {
         let this = self.shared.as_ref();
         let size = this.desc.size[0] as i32 >> level;
@@ -255,14 +259,14 @@ impl TexCube {
             let data: Vec<u8> = self.get_data(r, face, level, TexFormat::RGBA8, DataFormat::U8);
             if let Some(image_buffer) =
                 ImageBuffer::<Rgba<u8>, _>::from_raw(size as u32, size as u32, data)
+                && let Err(e) = image_buffer.save(&face_path)
             {
-                if let Err(e) = image_buffer.save(&face_path) {
-                    tracing::error!("TexCube_Save: Failed to save '{face_path}': {e}");
-                }
+                tracing::error!("TexCube_Save: Failed to save '{face_path}': {e}");
             }
         }
     }
 
+    #[bind(meta = false)]
     pub fn get_data_bytes(
         &mut self,
         r: &mut Renderer,
@@ -284,11 +288,13 @@ impl TexCube {
         this.desc.size[0] as i32
     }
 
+    #[bind(meta = false)]
     pub fn gen_mipmap(&mut self, r: &mut Renderer) {
         let this = self.shared.as_ref();
         r.generate_mips(this.handle.id());
     }
 
+    #[bind(meta = false)]
     pub fn set_data_bytes(
         &mut self,
         r: &mut Renderer,
@@ -301,7 +307,7 @@ impl TexCube {
         self.set_data(r, data.as_slice(), face, level, tf, df);
     }
 
-    #[bind(name = "GenIRMap")]
+    #[bind(name = "GenIRMap", meta = false)]
     pub fn gen_ir_map(&mut self, r: &mut Renderer, sample_count: i32) -> TexCube {
         let mut size = self.get_size();
         let pf = self.get_format();

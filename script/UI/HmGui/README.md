@@ -14,7 +14,7 @@ Views are the second level of the UI. They contain UI components & UI logic. Vie
 Components parse HmGui code into an object to make them easily reusable and have their own state. They can also have their own functions if needed. Components are updated by their parent view and only are so if the view is active.
 
 # Guide
-An example for the UIRouter is provided with `~Tests/UIRouterTest`. It´s default components can be found in `~UI/HmGui/Components/Default`. The example uses an example page `~UI/HmGui/Pages/Example` and two example views which can be found in `~UI/HmGui/Views/Example`.
+Default components can be found in `script/UI/HmGui/Components/Default`. Live router pages (such as `script/UI/HmGui/Pages/MainMenu.lua` and `script/UI/HmGui/Pages/Gameplay.lua`) and their views under `script/UI/HmGui/Views/` demonstrate how pages and views are wired into `UIRouter`.
 
 ## Importing the UI Router
 The UI Router can be imported and used like this:
@@ -44,15 +44,15 @@ local UIRouter = require('UI.HmGui.UICore.UIRouter')
 After you import the UI Router you need to import all pages that you want to use. Then you can set the view you want to display directly on the page, in this case "Main". After this is sorted you can add the page to the router and tell it to render the added page.
 ```lua
 local UIRouter = require('UI.HmGui.UICore.UIRouter')
-local UIPageExample = require('UI.HmGui.Pages.Example')
+local UIPageMainMenu = require('UI.HmGui.Pages.MainMenu')
 
 function AppState:onInit()
     -- set initial view
-    UIPageExample:setView("Main")
+    UIPageMainMenu:setView("Main")
 
     -- add page
-    UIRouter:addPage(UIPageExample)
-    UIRouter:setCurrentPage("Example")
+    UIRouter:addPage(UIPageMainMenu)
+    UIRouter:setCurrentPage("Main_Menu")
 end
 ```
 
@@ -76,16 +76,16 @@ Pages are defined via the `UICore.Page` object which requires a name, and the vi
 
 ```lua
 ---@type UIPage
-local Example = UICore.Page {
-    name = "Example"
+local MainMenu = UICore.Page {
+    name = "Main_Menu"
 }
 
-local OtherView = require("UI.HmGui.Views.Example.OtherView")
-Example:addViewToPage(OtherView)
-local MainView = require("UI.HmGui.Views.Example.Main")
-Example:addViewToPage(MainView)
+local TitleView = require("UI.HmGui.Views.MainMenu.Title")
+MainMenu:addViewToPage(TitleView)
+local MainView = require("UI.HmGui.Views.MainMenu.Main")
+MainMenu:addViewToPage(MainView)
 
-return Example
+return MainMenu
 ```
 
 ### Views

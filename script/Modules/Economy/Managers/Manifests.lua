@@ -64,16 +64,39 @@ local function pirateParts()
     return mix, value
 end
 
+--- Bonus cargo budget and plunder credits to spend for a pirate merchant
+--- supplying `station` from its fenced plunder (`Attrition:fundsAt`).
+---@param station StationEntity|nil
+---@return number bonusBudget
+---@return number subsidy
+function Manifests.plunderBonus(station)
+    if not station then return 0, 0 end
+    local h = Config.game.hideouts
+    local scale = h and h.merchantPlunderScale or 0
+    local cap = h and h.merchantPlunderCap or 0
+    if scale <= 0 or cap <= 0 then return 0, 0 end
+    local Attrition = require("Modules.Economy.Managers.Attrition")
+    local funds = Attrition:fundsAt(station)
+    if funds <= 0 then return 0, 0 end
+    local subsidy = math.min(funds, cap / scale)
+    return subsidy * scale, subsidy
+end
+
 --- A new cargo for a ship of a role, `{ {id, units} }`, or nil for a role that
---- carries none (miners carry their ore in `cargo`).
+--- carries none (miners carry their ore in `cargo`). Optional `bonusBudget`
+--- adds plunder-funded cargo value on top of the role's baseline range.
 ---@param role string
 ---@param rng RNG
+---@param bonusBudget? number
 ---@return ItemStack[]|nil
-function Manifests.roll(role, rng)
+function Manifests.roll(role, rng, bonusBudget)
     local c = cfg()
     local spec = c and c.roles and c.roles[role]
     if not spec then return nil end
     local budget = spec.value[1] + (spec.value[2] - spec.value[1]) * rng:getUniform()
+    if bonusBudget and bonusBudget > 0 then
+        budget = budget + bonusBudget
+    end
     ---@type ItemStack[]
     local out = {}
     if spec.pirateParts then

@@ -1,3 +1,4 @@
+local Cache = require("Render.Cache")
 local UIMouse = require("Input.UIMouse")
 local Hulls = require("Shared.Registries.Hulls")
 local Items = require("Shared.Registries.Items")
@@ -34,8 +35,10 @@ local BUTTON_ON = Color(0.30, 0.18, 0.06, 1.00)
 local WIDTH = 560
 local PAGE = 14
 
+---@param size number
+---@return Font
 local function font(size)
-    return Cache.Font("Unageo-Medium", size)
+    return Cache.Font("Unageo-Medium", size) --[[@as Font]]
 end
 
 local function hudScale()
@@ -148,8 +151,7 @@ local function itemsTab(game)
             end
         end)
     end
-    ---@type ItemDefinition[]
-    local list = g.byGroup[DebugMenu.group] or {}
+    local list = (DebugMenu.group and g.byGroup[DebugMenu.group] or {}) --[[@as ItemDefinition[] ]]
     local pages = math.max(1, math.ceil(#list / PAGE))
     DebugMenu.page = math.max(1, math.min(DebugMenu.page, pages))
     local ItemTooltip = require("UI.HmGui.Components.Hud.ItemTooltip")
@@ -184,9 +186,8 @@ local function worldTab(game)
     label("SPAWN BESIDE YOU", WIDTH - 20, DIM, 11)
     ---@type string[]
     local roles = {}
-    ---@type table<string, any>
-    local roleMap = Config.game.npc.roles or {}
-    for role in pairs(roleMap) do roles[#roles + 1] = role end
+    local roleDefs = (Config.game.npc.roles or {}) --[[@as table<string, table<string, number|string|boolean>>]]
+    for role in pairs(roleDefs) do roles[#roles + 1] = role end
     table.sort(roles)
     for i = 1, #roles, 4 do
         row(function()

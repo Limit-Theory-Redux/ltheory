@@ -17,6 +17,7 @@
 -- 1080 and scaled to the window (`StationFrame.scale`). Drawn straight with
 -- Gui, so borders and colours are exact.
 
+local Cache = require("Render.Cache")
 local RichText = require("UI.HmGui.Components.Hud.RichText")
 local PlayerWallet = require("Modules.Economy.Managers.PlayerWallet")
 local PlayerCargo = require("Modules.Economy.Managers.PlayerCargo")
@@ -177,7 +178,7 @@ end
 ---@param color Color|nil
 -- (names in it -- systems, stations, factions, items -- are links: RichText)
 local function txt(value, name, size, color)
-    RichText.text(value, Cache.Font(name, math.max(8, px(size))), color or C.TEXT)
+    RichText.text(value, Cache.Font(name, math.max(8, px(size))) --[[@as Font]], color or C.TEXT)
 end
 StationFrame.txt = txt
 
@@ -316,6 +317,11 @@ end
 ---@field repeatAt number
 local nav = { cursor = {}, delta = 0, page = 0, enter = false, tab = 0, cycle = 0, shown = false,
     mouseMoved = false, repeatAt = 0 }
+-- Scrolling lists: each list's first row shown
+---@type table<string, integer>
+local scrolls = {}
+-- The lists begun and not yet ended (innermost last), for `endList` (and
+-- for `row`, which counts its rows)
 ---@class StationOpenList
 ---@field id string
 ---@field total integer
@@ -326,12 +332,6 @@ local nav = { cursor = {}, delta = 0, page = 0, enter = false, tab = 0, cycle = 
 ---@field keyed boolean
 ---@field cursor integer
 ---@field row integer
-
--- Scrolling lists: each list's first row shown
----@type table<string, integer>
-local scrolls = {}
--- The lists begun and not yet ended (innermost last), for `endList` (and
--- for `row`, which counts its rows)
 ---@type StationOpenList[]
 local openLists = {}
 -- The lists drawn this frame and last, in order
@@ -683,7 +683,7 @@ function StationFrame.itemTexture(item)
     local tex = itemTextures[item.id]
     if tex == nil then
         local name = "item/" .. item.id
-        tex = Resource.Exists(ResourceType.Tex2D, name) and Cache.Texture(name, true) or false
+        tex = Resource.Exists(ResourceType.Tex2D, name) and (Cache.Texture(name, true) --[[@as Tex2D]]) or false
         itemTextures[item.id] = tex
     end
     return tex or nil
@@ -954,41 +954,32 @@ end
 ---@return T[]
 function StationFrame.sortRows(rows, sort, by, tie)
     local get = by[sort.key]
-    if not get then return rows end
-    ---@type { idx: integer, val: number|string, tie: string }[]
-    local keyed = {}
-    for i = 1, #rows do
+    local n = #rows
+    if not get or n < 2 then return rows end
+    ---@type integer[]
+    local order = {}
+    ---@type (number|string)[]
+    local keys = {}
+    ---@type string[]
+    local ties = {}
+    local copy = { rows[1] }
+    for i = 1, n do
         local r = rows[i]
-        keyed[i] = { idx = i, val = get(r), tie = tie and tie(r) or "" }
+        order[i] = i
+        copy[i] = r
+        keys[i] = get(r)
+        if tie then ties[i] = tie(r) end
     end
-    table.sort(keyed, function(a, b)
-        if a.val == b.val then
-            if tie then return a.tie < b.tie end
-            return a.idx < b.idx
+    table.sort(order, function(a, b)
+        local va, vb = keys[a], keys[b]
+        if va == vb then
+            if tie then return ties[a] < ties[b] end
+            return false
         end
-        if sort.asc then return a.val < b.val end
-        return a.val > b.val
+        if sort.asc then return va < vb end
+        return va > vb
     end)
-    ---@type boolean[]
-    local done = {}
-    for i = 1, #keyed do
-        if not done[i] then
-            ---@type integer
-            local cur = i
-            local tmp = rows[cur]
-            while true do
-                done[cur] = true
-                ---@type integer
-                local nxt = keyed[cur].idx
-                if nxt == i then
-                    rows[cur] = tmp
-                    break
-                end
-                rows[cur] = rows[nxt]
-                cur = nxt
-            end
-        end
-    end
+    for i = 1, n do rows[i] = copy[order[i]] end
     return rows
 end
 
@@ -1018,7 +1009,7 @@ end
 function StationFrame.search(id, width, hint)
     return TextEntry.search(id, {
         width = px(width or 200), height = px(28), hint = hint,
-        font = Cache.Font(F.BODY, px(12)), size = px(13), pad = px(6),
+        font = Cache.Font(F.BODY, px(12)) --[[@as Font]], size = px(13), pad = px(6),
         colors = {
             box = C.TILE, edge = C.RULE, edgeOn = C.VALUE, hint = C.DIM, text = C.TEXT,
             select = C.SELECT, cross = C.SUB, crossOn = C.TEXT,
@@ -1188,35 +1179,31 @@ function StationFrame.list(id, total, visible, rowHeight)
     local height = px(visible * rowHeight)
     Gui:setFixedHeight(height)
     local over = Gui:isMouseOver(FocusType.Scroll)
-    ---@type integer
-    local first = scrolls[id] or 1
+    local state = { first = scrolls[id] or 1 }
     local maxFirst = math.max(1, total - visible + 1)
     if over then
         local wheel = Input:mouse():value(MouseControl.ScrollY)
-        if math.abs(wheel) > 0.01 then first = first - (wheel > 0 and 1 or -1) * math.max(1, math.floor(math.abs(wheel))) end
+        if math.abs(wheel) > 0.01 then state.first = state.first - (wheel > 0 and 1 or -1) * math.max(1, math.floor(math.abs(wheel))) end
     end
     -- The keys: the first list drawn has them unless another does, and the
     -- mouse moving over one gives them to it
     listsNow[#listsNow + 1] = id
     if not nav.list or (over and nav.mouseMoved) then nav.list = id end
     local keyed = nav.list == id
-    ---@type integer
-    local cursor = nav.cursor[id] or first
+    local cursorState = { cursor = nav.cursor[id] or state.first }
     if keyed and total > 0 then
-        local before = cursor
-        cursor = cursor + nav.delta + nav.page * visible
-        if cursor < 1 then cursor = 1 elseif cursor > total then cursor = total end
-        if cursor ~= before then Sfx.play("ui_hover", 0.5, 0.03) end
+        local before = cursorState.cursor
+        cursorState.cursor = math.max(1, math.min(total, cursorState.cursor + nav.delta + nav.page * visible))
+        if cursorState.cursor ~= before then Sfx.play("ui_hover", 0.5, 0.03) end
         -- keep it in view
         if nav.shown and (nav.delta ~= 0 or nav.page ~= 0) then
-            if cursor < first then first = cursor end
-            if cursor > first + visible - 1 then first = cursor - visible + 1 end
+            if cursorState.cursor < state.first then state.first = cursorState.cursor end
+            if cursorState.cursor > state.first + visible - 1 then state.first = cursorState.cursor - visible + 1 end
         end
     end
-    local maxCursor = total > 1 and total or 1
-    if cursor < 1 then cursor = 1 elseif cursor > maxCursor then cursor = maxCursor end
+    local cursor = math.max(1, math.min(math.max(1, total), cursorState.cursor))
     nav.cursor[id] = cursor
-    if first < 1 then first = 1 elseif first > maxFirst then first = maxFirst end
+    local first = math.max(1, math.min(state.first, maxFirst))
     if maxFirst > 1 then
         local pos, size = Gui:containerPos(), Gui:containerSize()
         local hit = px(BAR_HIT) * Gui:containerScale()
@@ -1229,9 +1216,7 @@ function StationFrame.list(id, total, visible, rowHeight)
         height = height, keyed = keyed, cursor = cursor, row = first - 1 }
     Gui:beginVerticalContainer()
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Top)
-    local last = first + visible - 1
-    if last > total then last = total end
-    return first, last
+    return first, math.min(total, first + visible - 1)
 end
 --- End a list begun with `list`, with its scroll bar if it has more rows than fit.
 function StationFrame.endList()
@@ -1282,10 +1267,9 @@ local function wrapLines(value, font, sizePx, widthPx)
     local key = font .. "|" .. sizePx .. "|" .. widthPx .. "|" .. value
     local hit = wrapped[key]
     if hit then return hit end
-    local f = Cache.Font(font, sizePx)
+    local f = Cache.Font(font, sizePx) --[[@as Font]]
     ---@type string[]
     local lines = {}
-    ---@type string
     local line = ""
     for word in value:gmatch("%S+") do
         ---@type string
@@ -1317,7 +1301,7 @@ function StationFrame.para(width, value, size, color, font)
     Gui:beginVerticalContainer()
     Gui:setSpacing(px(3))
     for _, l in ipairs(wrapLines(tostring(value), font, sizePx, px(width))) do
-        Gui:text(l, Cache.Font(font, sizePx), color or C.SUB)
+        Gui:text(l, Cache.Font(font, sizePx) --[[@as Font]], color or C.SUB)
     end
     Gui:endContainer()
 end
@@ -1604,7 +1588,7 @@ function StationFrame.activeShip(width, height, opts)
     }, nil, holdSort)
 
     local rawRows = PlayerCargo:list()
-    ---@type UIStockRow[]
+    ---@type { item: ItemDefinition, units: integer }[]
     local rows = {}
     local value = 0
     for i, row in ipairs(rawRows) do
@@ -1754,6 +1738,9 @@ local function tabStrip(args)
     Gui:setMarginEx(px(14), 0, px(2), 0)
     StationFrame.keycap("Q", 10)
     Gui:endContainer()
+    local tabCount = #(args.tabs or {})
+    local tabPad = tabCount >= 12 and 10 or 14
+    local divMargin = tabCount >= 12 and 4 or 6
     for _, tab in ipairs(args.tabs or {}) do
         local active = tab.id == args.active
         if tab.divider then
@@ -1761,13 +1748,13 @@ local function tabStrip(args)
             Gui:beginStackContainer()
             Gui:setFixedSize(1, px(TABS_H * 0.4))
             Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
-            Gui:setMarginEx(px(6), 0, px(6), 0)
+            Gui:setMarginEx(px(divMargin), 0, px(divMargin), 0)
             Gui:setBackgroundColor(C.RULE)
             Gui:endContainer()
         end
         Gui:beginStackContainer()
         Gui:setFixedHeight(px(TABS_H))
-        Gui:setPadding(px(14), 0)
+        Gui:setPadding(px(tabPad), 0)
         local hover = Gui:isMouseOver(FocusType.Mouse)
         txt(tab.label, F.BODY_SEMI, 13, active and C.TEXT or (hover and C.SUB or C.DIM))
         Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)

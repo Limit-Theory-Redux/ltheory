@@ -74,12 +74,12 @@ function Component:removeEvent(eventName)
     self.events[eventName] = nil
 end
 
----@return table
+---@return { name: string, callback: function }[]
 function Component:getEvents()
     return self.events
 end
 
----@return fun(): integer, table
+---@return fun(): integer, { name: string, callback: function }
 function Component:iterEvents()
     return IteratorIndexed(self.events)
 end

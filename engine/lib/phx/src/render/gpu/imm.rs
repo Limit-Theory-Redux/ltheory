@@ -255,6 +255,11 @@ impl ImmBatcher {
         }
     }
 
+    #[cfg(test)]
+    pub(crate) fn v2(&self) -> &[Imm2DVertex] {
+        &self.v2
+    }
+
     pub fn has_pending(&self) -> bool {
         self.key.is_some()
     }
@@ -334,10 +339,10 @@ impl Renderer {
             .as_ref()
             .expect("shape shader")
             .resource();
-        if let Some((res, id)) = self.data.imm_batch.pipes[i] {
-            if res == resource {
-                return id;
-            }
+        if let Some((res, id)) = self.data.imm_batch.pipes[i]
+            && res == resource
+        {
+            return id;
         }
         let (_, blend, _) = shape.info();
         let mut desc = PipelineDesc::new(resource);
@@ -361,10 +366,10 @@ impl Renderer {
             .as_ref()
             .expect("debug shader")
             .resource();
-        if let Some(&(res, id)) = self.data.imm_batch.debug_pipes.get(&state) {
-            if res == resource {
-                return id;
-            }
+        if let Some(&(res, id)) = self.data.imm_batch.debug_pipes.get(&state)
+            && res == resource
+        {
+            return id;
         }
         let mut desc = PipelineDesc::new(resource);
         desc.vertex = VertexLayout::Imm3D;
@@ -1131,11 +1136,13 @@ pub struct Imm;
 #[luajit_ffi_gen::luajit_ffi]
 impl Imm {
     /// A solid rectangle in pixel coordinates (y down).
+    #[bind(meta = false)]
     pub fn rect(r: &mut Renderer, x: f32, y: f32, w: f32, h: f32, color: &Color) {
         r.imm_rect(x, y, w, h, color);
     }
 
     /// A solid rectangle outline of thickness `s` inside the rectangle.
+    #[bind(meta = false)]
     pub fn border(r: &mut Renderer, s: f32, x: f32, y: f32, w: f32, h: f32, color: &Color) {
         r.imm_rect(x, y, w, s, color);
         r.imm_rect(x, y + h - s, w, s, color);
@@ -1146,6 +1153,7 @@ impl Imm {
     /// A textured rectangle, multiplied by `color`. `sampler` is a
     /// `Samplers.*` value.
     #[allow(clippy::too_many_arguments)]
+    #[bind(meta = false)]
     pub fn image(
         r: &mut Renderer,
         tex: &Tex2D,
@@ -1172,6 +1180,7 @@ impl Imm {
 
     /// An icon: the texture's alpha, tinted by `color`, added to the target.
     #[allow(clippy::too_many_arguments)]
+    #[bind(meta = false)]
     pub fn icon(
         r: &mut Renderer,
         tex: &Tex2D,
@@ -1196,6 +1205,7 @@ impl Imm {
     /// the shape's own padding); `a..d` are the shape's parameters (see
     /// `Shape`).
     #[allow(clippy::too_many_arguments)]
+    #[bind(meta = false)]
     pub fn shape(
         r: &mut Renderer,
         shape: Shape,
@@ -1214,6 +1224,7 @@ impl Imm {
 
     /// A solid triangle.
     #[allow(clippy::too_many_arguments)]
+    #[bind(meta = false)]
     pub fn tri(
         r: &mut Renderer,
         x1: f32,
@@ -1229,6 +1240,7 @@ impl Imm {
 
     /// The soft-edged triangle (`ui/triangle`), additive.
     #[allow(clippy::too_many_arguments)]
+    #[bind(meta = false)]
     pub fn tri_glow(
         r: &mut Renderer,
         x1: f32,
@@ -1244,12 +1256,14 @@ impl Imm {
     }
 
     /// A solid line of `width` pixels.
+    #[bind(meta = false)]
     pub fn line(r: &mut Renderer, x1: f32, y1: f32, x2: f32, y2: f32, color: &Color, width: f32) {
         r.imm_line([x1, y1], [x2, y2], color, width);
     }
 
     /// The soft-edged line of `ui/line`, additive.
     #[allow(clippy::too_many_arguments)]
+    #[bind(meta = false)]
     pub fn line_glow(
         r: &mut Renderer,
         x1: f32,
@@ -1264,6 +1278,7 @@ impl Imm {
     }
 
     /// A solid square point of `size` pixels centered on `x, y`.
+    #[bind(meta = false)]
     pub fn point(r: &mut Renderer, x: f32, y: f32, size: f32, color: &Color) {
         let h = 0.5 * size;
         r.imm_rect(x - h, y - h, size, size, color);
@@ -1271,12 +1286,14 @@ impl Imm {
 
     /// The faces of `b` with the pass's current pipeline (it must use
     /// `VertexLayout.Imm3D`).
+    #[bind(meta = false)]
     pub fn box3(r: &mut Renderer, b: &Box3) {
         r.imm_box3(b);
     }
 
     /// A debug line of `width` pixels (camera-relative positions, alpha
     /// blended, depth tested if `depth`).
+    #[bind(meta = false)]
     pub fn line3(r: &mut Renderer, p1: &Vec3, p2: &Vec3, color: &Color, width: f32, depth: bool) {
         let state = ImmDebugState {
             depth_test: depth,
@@ -1286,6 +1303,7 @@ impl Imm {
     }
 
     /// A debug point of `size` pixels (see `line3`).
+    #[bind(meta = false)]
     pub fn point3(r: &mut Renderer, p: &Vec3, color: &Color, size: f32, depth: bool) {
         let state = ImmDebugState {
             depth_test: depth,

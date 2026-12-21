@@ -74,8 +74,16 @@ local function getRenderOrigin(beltEntity)
     return 0, 0, 0
 end
 
+---@class SpawnedAsteroidEntry
+---@field entity Entity
+---@field label string
+---@field pos Position
+---@field scale number
+---@field field Entity
+---@field asteroid BeltAsteroidRecord
+
 ---@class RockIndexEntry
----@field asteroids table the belt's rock list it was built from
+---@field asteroids BeltAsteroidRecord[] the belt's rock list it was built from
 ---@field index RockIndex
 ---@field reach number the largest rock's size plus its drift: how much wider than its own reach to ask
 
@@ -86,7 +94,7 @@ local rockIndexes = setmetatable({}, { __mode = "k" })
 
 --- The grid of a belt's rocks.
 ---@param beltEntity Entity
----@param asteroids table
+---@param asteroids BeltAsteroidRecord[]
 ---@return RockIndexEntry
 local function rockIndexOf(beltEntity, asteroids)
     local entry = rockIndexes[beltEntity]
@@ -654,7 +662,7 @@ end
 
 --- Update: check distances, spawn/despawn asteroid entities
 ---@param dt number
----@param beltEntities table Array of belt entities with AsteroidBeltComponent
+---@param beltEntities Entity[] Array of belt entities with AsteroidBeltComponent
 ---@param physicsWorld Physics
 ---@param refEntity Entity|nil Entity to measure distance from (player ship).
 function AsteroidFieldSystem:update(dt, beltEntities, physicsWorld, refEntity)
@@ -847,7 +855,7 @@ function AsteroidFieldSystem:updatePositions(dt)
 end
 
 --- Get all currently spawned asteroid entities (for map, labels, etc.)
----@return { entity: Entity, label: string, pos: Position, scale: number, field: Entity, asteroid: table<string, any> }[]
+---@return SpawnedAsteroidEntry[] Array of { entity, label, pos, scale, field, asteroid }
 function AsteroidFieldSystem:getSpawnedEntities()
     local result = {}
     for beltEntity, spawned in pairs(spawnedAsteroids) do
@@ -877,7 +885,7 @@ end
 --- Spawned + depleted asteroid indices for a belt (hidden from AsteroidBeltRenderer
 --- so live entities aren't double-drawn and shattered rocks stay gone).
 ---@param beltEntity Entity
----@return table indices Array of asteroid indices (1-based into asteroid data)
+---@return integer[] indices Array of asteroid indices (1-based into asteroid data)
 function AsteroidFieldSystem:getSpawnedIndices(beltEntity)
     local result = {}
     local seen = {}

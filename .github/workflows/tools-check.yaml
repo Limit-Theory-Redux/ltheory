@@ -8,6 +8,7 @@ on:
       - "tools/**"
       - ".github/workflows/*.yaml"
       - ".github/workflows/*.yml"
+      - ".github/actions/**"
   push:
     branches:
       - main
@@ -15,6 +16,7 @@ on:
       - "tools/**"
       - ".github/workflows/*.yaml"
       - ".github/workflows/*.yml"
+      - ".github/actions/**"
   workflow_dispatch:
 
 concurrency:
@@ -28,6 +30,7 @@ jobs:
   tools-check:
     name: Python & JS tools checks
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -72,3 +75,6 @@ jobs:
 
       - name: GitHub Actions pinned to commit SHAs
         run: python3 tools/ci/workflow_pin_check.py
+
+      - name: GitHub Actions workflow timeouts and release concurrency
+        run: python3 tools/ci/workflow_hardening_check.py

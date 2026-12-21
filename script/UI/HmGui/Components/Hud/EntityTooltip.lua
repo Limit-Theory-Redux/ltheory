@@ -2,6 +2,8 @@
 --- (RichText): what it is, who holds it, how far, what it means to you.
 --- Drawn after everything else (`renderOverlay`), beside the cursor, in the
 --- look of the item card (ItemTooltip).
+local Cache = require("Render.Cache")
+
 ---@class EntityTooltip
 local EntityTooltip = {}
 
@@ -42,7 +44,6 @@ local ARCHETYPES = { tradeHub = "Trade hub", refinery = "Refinery", shipyard = "
 ---@param systemId integer|nil
 ---@return string
 local function distance(systemId)
-    ---@type Meridian|nil
     local g = rawget(_G, "Meridian")
     if not (g and g.galaxy and systemId) then return "?" end
     if systemId == g.currentSystemId then return "You are here" end
@@ -53,8 +54,7 @@ end
 ---@param systemId integer
 ---@return string
 local function systemName(systemId)
-    ---@type Meridian|nil
-    local g = rawget(_G, "Meridian")
+    local g = rawget(_G, "Meridian") --[[@as Meridian|nil]]
     local s = g and g.galaxy and g.galaxy.systems[systemId]
     return s and s.name or "?"
 end
@@ -71,8 +71,7 @@ end
 ---@return EntityCard|nil
 function EntityTooltip.describe(ref)
     local Polities = require("Modules.NPC.Polities")
-    ---@type Meridian|nil
-    local g = rawget(_G, "Meridian")
+    local g = rawget(_G, "Meridian") --[[@as Meridian|nil]]
     if ref.kind == "system" then
         local id = math.floor(tonumber(ref.id) or 0)
         if id <= 0 then return nil end
@@ -85,8 +84,7 @@ function EntityTooltip.describe(ref)
         }
         local mine = Polities:shareOf(id, Polities.PLAYER)
         if mine >= 0.005 then rows[#rows + 1] = { "Your share", string.format("%d%%", math.floor(mine * 100 + 0.5)), GOOD_COL } end
-        ---@type MarketEvents|nil
-        local MarketEvents = package.loaded["Modules.Economy.Managers.MarketEvents"]
+        local MarketEvents = package.loaded["Modules.Economy.Managers.MarketEvents"] --[[@as MarketEvents|nil]]
         local event = MarketEvents and MarketEvents:affecting(id)[1]
         local note = event and (event.title .. ". " .. event.text .. ".") or nil
         return { title = system and system.name or ref.name, color = Color(0.56, 0.80, 1.00, 1),
@@ -132,8 +130,7 @@ function EntityTooltip.describe(ref)
         }
         if owner and not hideout then rows[#rows + 1] = { "Held by", owner.name, rgb(owner.color) } end
         if ledger and ledger.archetype then rows[#rows + 1] = { "Kind", ARCHETYPES[ledger.archetype] or "Station" } end
-        ---@type StationEquity|nil
-        local StationEquity = package.loaded["Modules.Economy.Managers.StationEquity"]
+        local StationEquity = package.loaded["Modules.Economy.Managers.StationEquity"] --[[@as StationEquity|nil]]
         local shares = ref.key and StationEquity and StationEquity:sharesIn(ref.key) or 0
         if shares > 0 then rows[#rows + 1] = { "Your shares", string.format("%.1f of 100", shares), GOOD_COL } end
         return { title = ref.name, color = Color(0.60, 0.92, 0.84, 1), pill = hideout and "HIDEOUT" or "STATION",
@@ -146,10 +143,9 @@ end
 ---@param width number
 ---@return string[]
 local function wrap(text, width)
-    local font = Cache.Font(ROW_FONT, ROW_SIZE)
+    local font = Cache.Font(ROW_FONT, ROW_SIZE) --[[@as Font]]
     ---@type string[]
     local lines = {}
-    ---@type string
     local line = ""
     for word in text:gmatch("%S+") do
         ---@type string
@@ -208,14 +204,14 @@ function EntityTooltip.renderOverlay()
     Gui:setFixedWidth(CARD_W - 3)
     Gui:setPadding(11, 8)
     Gui:setBackgroundColor(Color(card.color.r, card.color.g, card.color.b, 0.08))
-    Gui:text(card.title, Cache.Font(NAME_FONT, NAME_SIZE), card.color)
+    Gui:text(card.title, Cache.Font(NAME_FONT, NAME_SIZE) --[[@as Font]], card.color)
     Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
     Gui:beginStackContainer()
     Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
     Gui:setPadding(5, 1)
     Gui:setBorderWidth(1)
     Gui:setBorderColor(Color(card.color.r, card.color.g, card.color.b, 0.5))
-    Gui:text(card.pill, Cache.Font(PILL_FONT, PILL_SIZE), card.color)
+    Gui:text(card.pill, Cache.Font(PILL_FONT, PILL_SIZE) --[[@as Font]], card.color)
     Gui:endContainer()
     Gui:endContainer()
     Gui:beginStackContainer()
@@ -230,9 +226,9 @@ function EntityTooltip.renderOverlay()
     for _, row in ipairs(card.rows) do
         Gui:beginStackContainer()
         Gui:setFixedSize(INNER_W, ROW_H)
-        Gui:text(row[1], Cache.Font(ROW_FONT, ROW_SIZE), LABEL_COL)
+        Gui:text(row[1], Cache.Font(ROW_FONT, ROW_SIZE) --[[@as Font]], LABEL_COL)
         Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
-        Gui:text(row[2], Cache.Font("TitilliumWebSemiBold", ROW_SIZE), row[3] or VALUE_COL)
+        Gui:text(row[2], Cache.Font("TitilliumWebSemiBold", ROW_SIZE) --[[@as Font]], row[3] or VALUE_COL)
         Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
         Gui:endContainer()
     end
@@ -243,7 +239,7 @@ function EntityTooltip.renderOverlay()
         for _, l in ipairs(note) do
             Gui:beginStackContainer()
             Gui:setFixedSize(INNER_W, NOTE_H)
-            Gui:text(l, Cache.Font(ROW_FONT, ROW_SIZE), NOTE_COL)
+            Gui:text(l, Cache.Font(ROW_FONT, ROW_SIZE) --[[@as Font]], NOTE_COL)
             Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
             Gui:endContainer()
         end

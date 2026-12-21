@@ -2,6 +2,7 @@
 -- strip, no box (the Edge look). Replaces the large circular SensorHud
 -- stand-in during live Meridian flight; hidden when nothing is targeted.
 
+local Cache             = require("Render.Cache")
 local SensorModel       = require("Modules.Sensors.SensorModel")
 local Motion            = require("UI.HmGui.Components.Motion")
 local SensorText        = require("Modules.Sensors.SensorText")
@@ -96,8 +97,11 @@ local function hudScale()
     return math.max(0.7, math.min(1.3, Window:height() / 1080)) * GameState.ui.hudScale
 end
 
+---@param name string
+---@param size number
+---@return Font
 local function font(name, size)
-    return Cache.Font(name, size)
+    return Cache.Font(name, size) --[[@as Font]]
 end
 
 ---@param str string|nil
@@ -183,8 +187,7 @@ local Holo = {
     },
     turnRate = 2.0,
     flash = 0.30,
-    ---@type table<any, Mesh[]>
-    meshLists = setmetatable({}, { __mode = "k" }),
+    meshLists = setmetatable({}, { __mode = "k" }) --[[@as table<MeshWithMaterial[], Mesh[]>]],
     state = nil,
 }
 
@@ -196,10 +199,8 @@ local function meshesOf(o)
     local rend = entity:get(RenderComp)
     local list = rend and rend:getMeshes()
     if not list or #list == 0 then return nil end
-    ---@type Mesh[]|nil
     local meshes = Holo.meshLists[list]
     if not meshes then
-        ---@type Mesh[]
         meshes = {}
         for i, entry in ipairs(list) do meshes[i] = entry.mesh end
         Holo.meshLists[list] = meshes
@@ -218,7 +219,7 @@ local function attitudeOf(o, frame)
     local q = rb:getRot()
     local theirs = { q:getRight(), q:getUp(), q:getForward() }
     local ours = { frame.right, frame.up, frame.forward }
-    ---@type UIRotationMatrix3x3
+    ---@type number[]
     local m = {}
     for i = 1, 3 do
         for j = 1, 3 do
@@ -236,26 +237,32 @@ end
 local function partway(m, t)
     if not m or t <= 0.001 then return nil end
     if t >= 0.999 then return m end
-    ---@type number, number, number, number
-    local w, x, y, z
+    ---@type number
+    local w0
+    ---@type number
+    local x0
+    ---@type number
+    local y0
+    ---@type number
+    local z0
     local trace = m[1] + m[5] + m[9]
     if trace > 0 then
         local k = math.sqrt(trace + 1) * 2
-        w, x, y, z = 0.25 * k, (m[8] - m[6]) / k, (m[3] - m[7]) / k, (m[4] - m[2]) / k
+        w0, x0, y0, z0 = 0.25 * k, (m[8] - m[6]) / k, (m[3] - m[7]) / k, (m[4] - m[2]) / k
     elseif m[1] > m[5] and m[1] > m[9] then
         local k = math.sqrt(1 + m[1] - m[5] - m[9]) * 2
-        w, x, y, z = (m[8] - m[6]) / k, 0.25 * k, (m[2] + m[4]) / k, (m[3] + m[7]) / k
+        w0, x0, y0, z0 = (m[8] - m[6]) / k, 0.25 * k, (m[2] + m[4]) / k, (m[3] + m[7]) / k
     elseif m[5] > m[9] then
         local k = math.sqrt(1 + m[5] - m[1] - m[9]) * 2
-        w, x, y, z = (m[3] - m[7]) / k, (m[2] + m[4]) / k, 0.25 * k, (m[6] + m[8]) / k
+        w0, x0, y0, z0 = (m[3] - m[7]) / k, (m[2] + m[4]) / k, 0.25 * k, (m[6] + m[8]) / k
     else
         local k = math.sqrt(1 + m[9] - m[1] - m[5]) * 2
-        w, x, y, z = (m[4] - m[2]) / k, (m[3] + m[7]) / k, (m[6] + m[8]) / k, 0.25 * k
+        w0, x0, y0, z0 = (m[4] - m[2]) / k, (m[3] + m[7]) / k, (m[6] + m[8]) / k, 0.25 * k
     end
-    if w < 0 then w, x, y, z = -w, -x, -y, -z end
-    w, x, y, z = 1 + (w - 1) * t, x * t, y * t, z * t
-    local len = math.sqrt(w * w + x * x + y * y + z * z)
-    w, x, y, z = w / len, x / len, y / len, z / len
+    local sign = w0 < 0 and -1 or 1
+    local w1, x1, y1, z1 = 1 + (w0 * sign - 1) * t, x0 * sign * t, y0 * sign * t, z0 * sign * t
+    local len = math.sqrt(w1 * w1 + x1 * x1 + y1 * y1 + z1 * z1)
+    local w, x, y, z = w1 / len, x1 / len, y1 / len, z1 / len
     return {
         1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y),
         2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x),
@@ -383,19 +390,19 @@ local function drawScanState(game, t)
     end
     local wait = SignalTracker:pulseWait(game.simTime or 0)
     ---@type string
-    local hint
+    local baseHint
     if stage == "ANALYSED" then
-        hint = "Fully analysed"
+        baseHint = "Fully analysed"
     elseif scanning then
-        hint = "G: stop scan"
+        baseHint = "G: stop scan"
     elseif stage == "IDENTIFIED" then
-        hint = "G: analyse"
+        baseHint = "G: analyse"
     else
-        hint = "G: scan"
+        baseHint = "G: scan"
     end
-    if not t.identified then
-        hint = hint .. (wait > 0 and string.format("  ·  Z in %ds", math.ceil(wait)) or "  ·  Z: pulse")
-    end
+    local hint = not t.identified
+        and (baseHint .. (wait > 0 and string.format("  ·  Z in %ds", math.ceil(wait)) or "  ·  Z: pulse"))
+        or baseHint
     if not scanning and SignalTracker.status and not t.identified then
         Gui:text(clip(SignalTracker.status, 44), font("Roboto", 11), DIM)
     end

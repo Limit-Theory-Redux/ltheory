@@ -40,7 +40,7 @@ local function fenceSell(itemId, price, contraband, key, now)
         PlayerWallet.format(credits)), true, "trade_sell")
 end
 
----@param _station StationEntity
+---@param _station Entity
 ---@param W number
 ---@param H number
 function StationTabs.fence(_station, W, H)
@@ -63,8 +63,11 @@ function StationTabs.fence(_station, W, H)
     local rows = {}
     ---@type table<integer, boolean>
     local seen = {}
-    for _, src in ipairs({ hold, hangar }) do
-        for _, r in ipairs(src and src:list() or {}) do
+    ---@type StockComponent[]
+    local sources = { hold }
+    if hangar then sources[#sources + 1] = hangar end
+    for _, src in ipairs(sources) do
+        for _, r in ipairs(src:list()) do
             local id = r.item.id
             if not seen[id] then
                 seen[id] = true
@@ -175,7 +178,7 @@ function StationTabs.fence(_station, W, H)
     local twoBuy, oneBuy = StationFrame.split(buyW, 2, 8), StationFrame.split(buyW, 1)
     ---@param def ItemDefinition
     ---@param note string
-    ---@param price integer
+    ---@param price number
     ---@param buttons fun()
     local function saleRow(def, note, price, buttons)
         Gui:beginHorizontalContainer()
@@ -217,7 +220,7 @@ function StationTabs.fence(_station, W, H)
     end
     -- Smugglers' fittings: into the hangar, to fit on the SHIP FITTING tab
     for _, def in ipairs(fittings) do
-        local price = math.floor(def.startEquilibriumPrice or 5000)
+        local price = def.startEquilibriumPrice or 5000
         saleRow(def, string.format("a module  ·  in your storage %d", hangar and hangar:count(def.id) or 0), price,
             function()
                 if button("BUY", { width = oneBuy[1], height = 30, size = 11,

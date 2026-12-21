@@ -1,3 +1,4 @@
+local Cache = require("Render.Cache")
 local S = require("UI.HmGui.Views.Gameplay.StationTabs.Shared")
 local ItemTooltip = require("UI.HmGui.Components.Hud.ItemTooltip")
 local PlayerWallet, PlayerCargo = S.PlayerWallet, S.PlayerCargo
@@ -171,7 +172,7 @@ end
 local function newsFeed(width, height, feed, now)
     local padX, timeW, gapW = 20, 44, 12
     local textW = px(width - 2 * padX - timeW - gapW)
-    local font = Cache.Font(F.BODY, math.max(8, px(13)))
+    local font = Cache.Font(F.BODY, math.max(8, px(13))) --[[@as Font]]
     local lineH = px(19)
     Gui:beginStackContainer()
     Gui:setFixedSize(px(width), px(height))
@@ -240,7 +241,7 @@ local function newsFeed(width, height, feed, now)
     Gui:endContainer()
 end
 
----@param _station StationEntity
+---@param _station Entity
 ---@param W number
 ---@param H number
 function StationTabs.nearby(_station, W, H)
@@ -274,7 +275,7 @@ function StationTabs.nearby(_station, W, H)
     ---@type { e: MarketEvent, j: integer }[]
     local news = {}
     if galaxy then
-        for _, e in ipairs(MarketEvents.events) do
+        for _, e in ipairs(MarketEvents.events --[[@as MarketEvent[] ]]) do
             local j = BountyBoard.jumpsBetween(galaxy, systemId, e.systemId)
             if j and j <= Config.game.marketEvents.newsRange then
                 news[#news + 1] = { e = e, j = j }

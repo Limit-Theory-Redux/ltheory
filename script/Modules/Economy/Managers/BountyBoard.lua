@@ -121,6 +121,8 @@ local Reputation = require("Modules.NPC.Reputation")
 ---@field quiet boolean|nil log only
 
 ---@class BountyBoard
+---@field drawnSystem integer|nil
+---@field checkedAt number|nil
 local BountyBoard = {
     ---@type BountyContract[]
     offers = {},

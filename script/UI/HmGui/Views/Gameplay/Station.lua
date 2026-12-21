@@ -64,25 +64,23 @@ end
 --- The name of the tab of the region's goings-on (StationTabs/Nearby)
 local NEARBY_LABEL = "Sector"
 
----@alias StationTabDef { id: string, label: string, divider?: boolean }
-
 --- The tabs, in the strip's order, in groups (a divider before each
 --- group's first): trade, the ship, work, making and keeping things, the
 --- powers that be, then the Academy.
----@return StationTabDef[]
+---@return { id: string, label: string, divider: boolean }[]
 local function tabList()
     local dock = Meridian.docked
     local npc = not PlayerStations.isOwnedKey(stationKey())
     local hideout = dock and dock.hideout
-    ---@type StationTabDef[][]
+    ---@type { id: string, label: string, divider?: boolean }[][]
     local groups = {}
-    ---@param tabs StationTabDef[]
+    ---@param tabs { id: string, label: string, divider?: boolean }[]
     local function group(tabs)
         if #tabs > 0 then groups[#groups + 1] = tabs end
     end
 
     -- Trade: the market, a hideout's fence, the region's goings-on
-    ---@type StationTabDef[]
+    ---@type { id: string, label: string, divider?: boolean }[]
     local trade = { { id = "market", label = "Market" } }
     if dock and (hideout or require("Modules.NPC.PirateLord"):ownsFence(dock)) then
         trade[#trade + 1] = { id = "fence", label = "Fence" }
@@ -93,16 +91,17 @@ local function tabList()
     group({ { id = "hangar", label = "Hangar" }, { id = "refit", label = "Fitting" }, { id = "crew", label = "Crew" } })
 
     -- Work: the boards at NPC stations (a hideout has jobs, no bounties)
-    ---@type StationTabDef[]
+    ---@type { id: string, label: string, divider?: boolean }[]
     local work = {}
     if npc then
         work[#work + 1] = { id = "contracts", label = hideout and "Jobs" or "Contracts" }
         if not hideout then work[#work + 1] = { id = "bounties", label = "Bounties" } end
+        work[#work + 1] = { id = "cartographics", label = "Cartographics" }
     end
     group(work)
 
     -- Making and keeping things
-    ---@type StationTabDef[]
+    ---@type { id: string, label: string, divider?: boolean }[]
     local industry = { { id = "storage", label = "Storage" }, { id = "factory", label = "Industry" } }
     local key = stationKey()
     if key and not npc and PlayerStations:lines(key) > 0 then
@@ -114,7 +113,7 @@ local function tabList()
     group(industry)
 
     -- The realms and clans: their gear and rank, and appeals for relief
-    ---@type StationTabDef[]
+    ---@type { id: string, label: string, divider?: boolean }[]
     local powers = {}
     if npc and dock and not dock.outpost then powers[#powers + 1] = { id = "factions", label = "Factions" } end
     if npc and not hideout then powers[#powers + 1] = { id = "relief", label = "Relief" } end
@@ -128,18 +127,20 @@ local function tabList()
         group({ { id = "academy", label = "Academy" } })
     end
 
-    ---@type StationTabDef[]
+    ---@type { id: string, label: string, divider: boolean }[]
     local list = {}
     for g, tabs in ipairs(groups) do
         for i, tab in ipairs(tabs) do
-            tab.divider = g > 1 and i == 1
-            list[#list + 1] = tab
+            list[#list + 1] = { id = tab.id, label = tab.label, divider = g > 1 and i == 1 }
         end
     end
     return list
 end
 
 --- Draw the current tab into the main area (W x H design pixels).
+---@param station Entity|nil
+---@param W number
+---@param H number
 local function drawTab(station, W, H)
     if not station then
         StationTabs.panelled("NOT DOCKED", nil, nil, W, H)
@@ -157,6 +158,8 @@ local function drawTab(station, W, H)
         StationTabs.crew(station, W, H)
     elseif Station.tab == "contracts" and not owned then
         StationTabs.contracts(station, W, H)
+    elseif Station.tab == "cartographics" and not owned then
+        StationTabs.cartographics(station, W, H)
     elseif Station.tab == "fence" and Meridian.docked
         and (Meridian.docked.hideout or require("Modules.NPC.PirateLord"):ownsFence(Meridian.docked)) then
         StationTabs.fence(station, W, H)

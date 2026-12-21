@@ -41,6 +41,7 @@ return function(MeridianClass, D)
     local LootSystem = D.LootSystem
     local GalaxyMap = D.GalaxyMap
     local Reputation = D.Reputation
+    local Polities = D.Polities
     local EnginePlumeSystem = D.EnginePlumeSystem
     local PlayerWallet = D.PlayerWallet
     local PlayerCargo = D.PlayerCargo
@@ -912,6 +913,182 @@ function Meridian:replacePlayerShip(shipType, hullIdx, seed, archetype)
     self.player:setShip(self.playerShip)
 end
 
+local STATION_BASE_TURRETS = {
+    tradeHub = 4,
+    shipyard = 4,
+    refinery = 3,
+    hideout = 3,
+    miningOutpost = 2,
+    outpost = 2,
+}
+
+--- Attach a lightweight kinematic WeaponBattery to a spawned station.
+--- Scales turret count by stationArchetype and systemHostility, and sets
+--- team/hostileTeams from Polities:ownerOf(self.currentSystemId).
+---@param station Entity
+---@param stationLabel string
+---@param hostilityIdx integer|nil
+---@return WeaponBattery|nil
+function Meridian:attachStationWeaponBattery(station, stationLabel, hostilityIdx)
+    if not self.weaponCombat then return nil end
+    local rbCmp = station:get(PhysicsComponents.RigidBody)
+    local body = rbCmp and rbCmp:getRigidBody()
+    local hardpoints = station.turretHardpoints
+    if not rbCmp or not body or not hardpoints or #hardpoints == 0 then return nil end
+
+    local owner = Polities:ownerOf(self.currentSystemId)
+    ---@type string
+    local team
+    if station.stationArchetype == "hideout" then
+        team = Factions.here(Factions.Pirate, self.currentSystemId)
+    elseif owner and owner.isPlayer then
+        team = Factions.Player
+    elseif owner and owner.id then
+        team = owner.id
+    else
+        team = Factions.Security
+    end
+
+    local targetable = station:get(ConstructComponents.Targetable)
+    if targetable then
+        targetable:setTeam(team)
+    end
+    local hostileTeams = Factions.hostileTeams(team)
+
+    local WeaponRegistry = require("Shared.Registries.WeaponRegistry")
+    ---@type integer
+    local weaponId
+    if team == Factions.Player then
+        weaponId = Enums.Weapon.Type.LaserGreen
+    elseif Factions.isPirate(team) then
+        weaponId = Enums.Weapon.Type.Laser
+    else
+        weaponId = Enums.Weapon.Type.LaserBlue
+    end
+    local weapon = WeaponRegistry:get(weaponId)
+    if not weapon then
+        local ids = WeaponRegistry:getIds()
+        weaponId = ids and ids[1]
+        weapon = weaponId and WeaponRegistry:get(weaponId) or nil
+    end
+    if not weapon then return nil end
+
+    local baseCount = STATION_BASE_TURRETS[station.stationArchetype or "outpost"] or 2
+    local hostilityBonus = math.max(0, math.floor(((hostilityIdx or 1) - 1) * 0.75))
+    local turretCount = math.max(1, math.min(#hardpoints, baseCount + hostilityBonus))
+
+    local TurretEntity = require("Modules.Constructs.Entities.TurretEntity")
+    local WeaponModels = require("Shared.Gen.Models.WeaponModels")
+    local okMesh, turretMeshes = pcall(WeaponModels.getTurretMeshes, weapon)
+    local meshes = okMesh and turretMeshes or {}
+    local identityRot = Quat and Quat.Identity and Quat.Identity() or { x = 0, y = 0, z = 0, w = 1 }
+    local turretScale = math.max(weapon.turretScale or 1, (self.cfg and self.cfg.stationScale or 1) * 0.6)
+
+    local radius = rbCmp.getRadius and rbCmp:getRadius() or (body.getBoundingRadius and body:getBoundingRadius()) or 1.0
+    local bodyScale = math.max((body.getScale and body:getScale()) or (self.cfg and self.cfg.stationScale) or 1.0, 0.0001)
+    local minLocalDist = (radius / bodyScale) * 1.06
+
+    ---@type string[]
+    local mountIds = {}
+    ---@type WeaponMount[]
+    local turrets = {}
+    ---@type table<string, WeaponMount>
+    local turretsById = {}
+    ---@type { mountId: string, weapon: WeaponDefinition }[]
+    local loadout = {}
+    for idx = 1, turretCount do
+        local hp = hardpoints[idx]
+        local lp = hp.localPosition
+        local lpDist = math.sqrt(lp.x * lp.x + lp.y * lp.y + lp.z * lp.z)
+        local bodyLocalPos = lp
+        if lpDist > 0.0001 and lpDist < minLocalDist then
+            local s = minLocalDist / lpDist
+            bodyLocalPos = Position(lp.x * s, lp.y * s, lp.z * s)
+        end
+        local worldPos = rbCmp.toWorldScaled and rbCmp:toWorldScaled(bodyLocalPos) or body:getPos()
+        local turretEnt = TurretEntity(hp.mountId, bodyLocalPos, meshes, {
+            position = worldPos,
+            localRotation = identityRot,
+            scale = turretScale,
+            weaponId = weaponId,
+            weaponRef = weapon.weaponRef,
+            mountSizeClass = hp.mountSizeClass or "M",
+            mountRole = hp.mountRole or "point_defense",
+            traverseRate = weapon.tracking and weapon.tracking.traverseRate,
+        })
+        Registry:attachEntity(station, turretEnt)
+        local turretCmp = turretEnt:get(ConstructComponents.Turret)
+        local turretRbCmp = turretEnt:get(PhysicsComponents.RigidBody)
+        local turretBody = turretRbCmp and turretRbCmp:getRigidBody()
+        if turretCmp and turretBody then
+            ---@type WeaponMount
+            local mountRecord = {
+                mountId = hp.mountId,
+                entity = turretEnt,
+                component = turretCmp --[[@as TurretComponent]],
+                body = turretBody,
+                localPosition = Vec3f(bodyLocalPos.x, bodyLocalPos.y, bodyLocalPos.z),
+                bodyLocalPosition = bodyLocalPos,
+                localRotation = identityRot,
+                surfaceNormal = hp.surfaceNormal,
+                mountSizeClass = hp.mountSizeClass or "M",
+                mountRole = hp.mountRole or "point_defense",
+                parentBody = body,
+                weaponId = weaponId,
+                weaponRef = weapon.weaponRef,
+            }
+            mountIds[#mountIds + 1] = hp.mountId
+            turrets[#turrets + 1] = mountRecord
+            turretsById[hp.mountId] = mountRecord
+            loadout[#loadout + 1] = { mountId = hp.mountId, weapon = weapon }
+        end
+    end
+    if #mountIds == 0 then return nil end
+
+    local fireMode = (weapon.firePolicy and weapon.firePolicy.defaultMode) or Enums.Weapon.FireMode.Volley
+    local control = station:add(ConstructComponents.WeaponControl(fireMode, mountIds))
+    local capacitor = station:add(ConstructComponents.WeaponCapacitor({
+        banks = {
+            {
+                id = "station_defense",
+                maxCharge = 80.0 * turretCount,
+                chargeRate = 24.0 * turretCount,
+            },
+        },
+    }))
+    local trackingCmp = station:add(ConstructComponents.WeaponTracking({}))
+    local targeting = station:add(ConstructComponents.Targeting(weapon.range))
+    if targeting then
+        targeting:setAutoAcquireEnabled(true)
+    end
+
+    local construction = {
+        ship = station,
+        shipHandle = { root = station, rigidBody = body, bodyComponent = rbCmp },
+        shipBody = body,
+        shipRadius = radius,
+        control = control,
+        capacitor = capacitor,
+        weaponTrackingComponent = trackingCmp,
+        targeting = targeting,
+        turrets = turrets,
+        turretsById = turretsById,
+        mountIds = mountIds,
+        loadout = loadout,
+        defaultWeapon = weapon,
+    }
+
+    ---@cast construction ArmedShipConstruction
+    local battery = self.weaponCombat:addBattery(WeaponBattery(construction, {
+        name = (stationLabel or "Station") .. " battery",
+        aiActive = true,
+        team = team,
+        hostileTeams = hostileTeams,
+    }))
+    station.weaponBattery = battery
+    return battery
+end
+
 --- Spawn stations near planets.
 function Meridian:spawnStations()
     self.stations = {}
@@ -985,6 +1162,7 @@ function Meridian:spawnStations()
             fallbackSeed = self.seed,
             used = usedNames,
         })
+        self:attachStationWeaponBattery(station, stationLabel, hostilityIdx)
         table.insert(self.labeledEntities, { entity = station, label = stationLabel, category = "station" })
         ---@type { tick?: fun(p?: number) }|nil
         local ls = package.loaded["UI.LoadingScreen"]

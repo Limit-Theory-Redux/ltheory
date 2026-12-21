@@ -85,6 +85,7 @@ local Hulls = require("Shared.Registries.Hulls")
 ---@field battery WeaponBattery|nil a gunship's weapons
 ---@field cargo NpcCargo
 ---@field manifest ItemStack[]|nil what it carries (its wreck drops some)
+---@field plunderSubsidy number|nil hideout plunder credits committed to this merchant's load
 ---@field plunder ItemStack[]|nil what a pirate took from haulers
 ---@field label string
 ---@field plainLabel string|nil its label before it became a convoy
@@ -530,6 +531,7 @@ function NpcSystem:oreWanted(npc)
     local isPirate = Factions.isPirate(npc.faction)
     local surplusAt = Config.game.mining.surplusAt
     local ores = self.mining:ores()
+    ---@type table<integer, boolean>
     local wanted = {}
     for _, dock in ipairs(self.places.docks or {}) do
         local st = dock.entity
@@ -574,6 +576,7 @@ function NpcSystem:oreDemand(npc)
     local StationTradeSystem = require("Modules.Economy.Systems.StationTradeSystem")
     local Items = require("Shared.Registries.Items")
     local isPirate = npc ~= nil and Factions.isPirate(npc.faction)
+    ---@type table<integer, number>
     local demand = {}
     for _, dock in ipairs(self.places.docks or {}) do
         local st = dock.entity

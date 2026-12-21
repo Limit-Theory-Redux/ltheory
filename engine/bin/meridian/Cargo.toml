@@ -8,9 +8,9 @@ edition.workspace = true
 
 # The workspace's lints, copied (keep in sync with [workspace.lints] in the
 # root Cargo.toml): a package that inherits them can't add a lint of its own,
-# and ltr needs one. It depends on phx only so that Cargo builds libphx first;
+# and meridian needs one. It depends on phx only so that Cargo builds libphx first;
 # it links the library itself (see the `#[link]` in main.rs) and must not use
-# a Rust item from phx, which would link the whole engine into ltr statically.
+# a Rust item from phx, which would link the whole engine into meridian statically.
 # So Cargo's unused_dependencies lint is off here.
 [lints.cargo]
 unused_dependencies = "allow"
@@ -67,7 +67,7 @@ fn_to_numeric_cast_any = "warn"
 # harness links libphx the way the real binary does (the `#[link]` in
 # main.rs). It cannot: Cargo only uplifts the dylib next to the binary for a
 # real build, so the test executable's link step has nowhere to find it, and
-# the ltr binary has no tests to run anyway. The engine's tests live in phx.
+# the meridian binary has no tests to run anyway. The engine's tests live in phx.
 [[bin]]
 name = "meridian"
 path = "src/main.rs"
@@ -75,7 +75,7 @@ test = false
 bench = false
 
 [features]
-# Forward the internal and phx stats-server feature so `cargo run -p ltr --features stats-server` works.
+# Forward the internal and phx stats-server feature so `cargo run -p meridian --features stats-server` works.
 stats-server = ["internal/stats-server", "phx/stats-server"]
 
 [dependencies]

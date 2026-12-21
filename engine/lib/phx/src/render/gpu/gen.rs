@@ -308,6 +308,7 @@ pub struct TexGen;
 impl TexGen {
     /// A new cube map of `size` and `format` with `mips` levels (0 = the full
     /// chain, the caller then generates it), generated with `desc`.
+    #[bind(meta = false)]
     pub fn cube(
         r: &mut Renderer,
         desc: &GenDesc,
@@ -334,11 +335,13 @@ impl TexGen {
     }
 
     /// Regenerate an existing cube map (ping-pong generation).
+    #[bind(meta = false)]
     pub fn cube_into(r: &mut Renderer, desc: &GenDesc, cube: &TexCube) {
         r.generate_cube(desc, cube);
     }
 
     /// A new `size`^3 volume of `format`, generated with `desc`.
+    #[bind(meta = false)]
     pub fn volume(r: &mut Renderer, desc: &GenDesc, size: i32, format: TexFormat) -> Tex3D {
         let volume = Tex3D::new(r, size, size, size, format);
         r.generate_volume(desc, &volume, size);

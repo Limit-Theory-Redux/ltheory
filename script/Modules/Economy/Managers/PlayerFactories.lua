@@ -226,10 +226,32 @@ function PlayerFactories:freeLines(key, station)
     return math.max(0, lines - #self:leases(key))
 end
 
+--- Whether a recipe can be rented on an NPC station manufacturing line:
+--- non-waste Powerplant, Factory, or Drydock recipes that take inputs.
+---@param recipe ProductionDefinition|nil
+---@return boolean
+function PlayerFactories.isRentable(recipe)
+    if not recipe then return false end
+    local Class = ProductionDefinition.Class
+    if recipe.class ~= Class.Factory
+        and recipe.class ~= Class.Drydock
+        and recipe.class ~= Class.Powerplant then
+        return false
+    end
+    local inputs = recipe.inputs
+    if not inputs or #inputs == 0 then return false end
+    local isWasteRecycle = recipe.class == Class.Powerplant
+        and #inputs == 1
+        and inputs[1].item ~= nil
+        and inputs[1].item.group == "Waste"
+    return not isWasteRecycle
+end
+
 --- All manufacturable blueprints available to run at this station.
 --- Removes the old 6,000 CR input cap and random 6-recipe restriction: any
---- station with manufacturing lines can run any Factory or Drydock blueprint
---- you have unlocked (or buy the permanent schematic right in the Industry tab).
+--- station with manufacturing lines can run any rentable Powerplant (non-waste,
+--- with inputs), Factory, or Drydock blueprint you have unlocked (or buy the
+--- permanent schematic right in the Industry tab).
 ---@param station Entity
 ---@param key string|nil the station key (an outpost offers its whole specialisation)
 ---@return ProductionDefinition[]
@@ -243,12 +265,7 @@ function PlayerFactories:offered(station, key)
     local offers = {}
     local Class = ProductionDefinition.Class
     for _, recipe in ipairs(Productions:getAll()) do
-        local isWasteRecycle = recipe.class == Class.Powerplant
-            and #recipe.inputs == 1
-            and recipe.inputs[1].item
-            and recipe.inputs[1].item.group == "Waste"
-        if (recipe.class == Class.Factory or recipe.class == Class.Drydock or recipe.class == Class.Powerplant)
-            and #recipe.inputs > 0 and not isWasteRecycle then
+        if PlayerFactories.isRentable(recipe) then
             offers[#offers + 1] = recipe
         end
     end
@@ -366,14 +383,16 @@ function PlayerFactories:release(key, index)
 end
 
 --- What a finished run is worth, at equilibrium prices: what the station's
---- cut is taken from.
+--- cut is taken from (excluding Waste-group byproducts).
 ---@param recipe ProductionDefinition
 ---@return number
 local function outputValue(recipe)
     local value = 0
     for _, entry in ipairs(recipe.outputs) do
-        local price = entry.item.startEquilibriumPrice or Config.game.trade.defaultPrice
-        value = value + price * entry.count
+        if entry.item.group ~= "Waste" then
+            local price = entry.item.startEquilibriumPrice or Config.game.trade.defaultPrice
+            value = value + price * entry.count
+        end
     end
     return value
 end

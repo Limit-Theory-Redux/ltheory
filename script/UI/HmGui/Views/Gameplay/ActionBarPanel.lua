@@ -53,7 +53,7 @@ end
 ---@field [string] unknown
 
 ---@param index integer
----@param info ActionSlotState|ActionBarSlotInfo|nil
+---@param info ActionSlotState|nil
 ---@param highlight boolean being dragged over
 ---@return boolean
 local function drawSlot(index, info, highlight)

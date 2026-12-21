@@ -22,6 +22,7 @@ local Hulls = require("Shared.Registries.Hulls")
 local StationFrame = require("UI.HmGui.Views.Gameplay.StationFrame")
 local TextEntry = require("UI.HmGui.Components.TextEntry")
 local Sfx = require("Shared.Audio.Sfx")
+local FeedbackCue = require("Shared.Audio.FeedbackCue")
 local UIJuice = require("UI.HmGui.Components.Hud.UIJuice")
 
 local C, _ = StationFrame.C, StationFrame.F
@@ -49,27 +50,46 @@ local Shared = {
     Hulls = Hulls,
     StationFrame = StationFrame,
     Sfx = Sfx,
+    FeedbackCue = FeedbackCue,
     UIJuice = UIJuice,
 }
 
 -- What each tab has picked, kept while the screen is open
 Shared.state = {
     storage = {
-        where = nil, itemId = nil, qty = nil, filter = "all",
+        where = nil --[[@as string|nil]],
+        itemId = nil --[[@as integer|nil]],
+        qty = nil --[[@as integer|nil]],
+        filter = "all",
     },
     market = {
-        itemId = nil, side = "buy", qty = 1, price = nil, filter = "all", view = "book",
-        ---@type table<string, boolean>
-        collapsed = {},
+        itemId = nil --[[@as integer|nil]],
+        side = "buy",
+        qty = 1,
+        price = nil --[[@as number|nil]],
+        filter = "all",
+        view = "book",
+        kinds = {} --[[@as table<string, boolean>]],
+        collapsed = {} --[[@as table<string, boolean>]],
+        shoppingOnly = false,
+        topSection = nil --[[@as string|nil]],
     },
-    fitting = { slot = nil, filter = "slot" },
+    fitting = {
+        slot = nil --[[@as string|integer|nil]],
+        filter = "slot",
+    },
     bounty = { index = 1 },
     contracts = { index = 1 },
-    industry = { mode = "manufacture", filter = "all", recipeId = nil, runs = 1 },
+    cartographics = { index = 1, offerIndex = 1, filter = "unsubmitted", focus = "ledger" },
+    industry = {
+        mode = "manufacture",
+        filter = "all",
+        recipeId = nil --[[@as string|nil]],
+        runs = 1,
+    },
     crew = {
         scope = "here",
-        ---@type integer|nil
-        selectedUnitId = nil,
+        selectedUnitId = nil --[[@as string|nil]],
     },
 }
 
@@ -277,7 +297,7 @@ end
 --- What filling `units` at the market would cost (buying) or bring
 --- (selling): walks the book's best orders. Returns credits, units filled.
 ---@param station Entity
----@param side "buy"|"sell"|string
+---@param side "buy"|"sell"
 ---@param itemId integer
 ---@param units integer
 ---@return number credits, integer filled
@@ -291,22 +311,16 @@ function Shared.marketFill(station, side, itemId, units)
         if side == "buy" then return a.price < b.price end
         return a.price > b.price
     end)
-    ---@type number
-    local credits = 0
-    ---@type integer
-    local filled = 0
+    local acc = { credits = 0, filled = 0 }
     for _, o in ipairs(sorted) do
-        if filled >= units then break end
+        if acc.filled >= units then break end
         if o.owner ~= "player" then
-            ---@type integer
-            local rem = units - filled
-            ---@type integer
-            local take = rem < o.units and rem or o.units
-            credits = credits + take * o.price
-            filled = filled + take
+            local take = math.min(units - acc.filled, o.units)
+            acc.credits = acc.credits + take * o.price
+            acc.filled = acc.filled + take
         end
     end
-    return credits, filled
+    return acc.credits, acc.filled
 end
 
 --- Who an order is from, in a word

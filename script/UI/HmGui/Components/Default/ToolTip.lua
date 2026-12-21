@@ -1,3 +1,4 @@
+local Cache = require("Render.Cache")
 local ComponentFactory = require("UI.HmGui.UICore.ComponentFactory")
 
 ---@class UIComponentToolTipFactory
@@ -65,11 +66,12 @@ function ToolTip.new(_, args)
             return
         end
 
-        local font = Cache.Font(self.state.font(), self.state.size())
-        ---@type { [1]: number, [2]: number }
+        local font = Cache.Font(self.state.font(), self.state.size()) --[[@as Font]]
+        ---@type number[]
         local padding = self.state.padding()
         ---@type number
         local borderWidth = self.state.borderWidth()
+        ---@type UIAlign
         local align = self.state.align()
 
         -- A text widget draws a single line, so every "\n" starts a text widget

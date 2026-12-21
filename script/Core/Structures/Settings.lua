@@ -1,3 +1,5 @@
+---@class Settings
+---@field [string] any
 local Settings = {}
 local varMap   = {}
 local varList  = {}
@@ -56,6 +58,8 @@ function Settings.exists(key)
     return varMap[key] ~= nil
 end
 
+---@param key string
+---@return any
 function Settings.get(key)
     local self = varMap[key]
     if not self then Log.Error('Attempting to get nonexistent setting <%s>', key) end

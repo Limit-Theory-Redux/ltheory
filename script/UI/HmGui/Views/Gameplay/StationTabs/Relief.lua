@@ -54,18 +54,15 @@ local function progressBar(width, height, a)
     Gui:setFixedSize(px(width), px(height))
     Gui:setBackgroundColor(C.TILE)
     Gui:setSpacing(0)
-    ---@type number
-    local used = 0
+    local acc = { used = 0 }
     for _, p in ipairs(parts) do
-        local rem = width - used
-        local want = math.floor(width * p[1] + 0.5)
-        local pw = want < rem and want or rem
+        local pw = math.min(width - acc.used, math.floor(width * p[1] + 0.5))
         if pw > 0 then
             Gui:beginStackContainer()
             Gui:setFixedSize(px(pw), px(height))
             Gui:setBackgroundColor(p[2])
             Gui:endContainer()
-            used = used + pw
+            acc.used = acc.used + pw
         end
     end
     Gui:endContainer()

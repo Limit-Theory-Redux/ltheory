@@ -457,7 +457,7 @@ local TOOL_PAINT = {
 --- Classify a WeaponDefinition (or mounted tool kind) into a turret archetype key.
 ---@param weapon WeaponDefinition|nil
 ---@param toolKind string|nil "mining"|"moon"|"planet"|"salvage"|"scoop"|"collector"
----@return string archetype, boolean isMk2, table glowRGB, table|nil hullPaint
+---@return string archetype, boolean isMk2, number[] glowRGB, number[]|nil hullPaint
 function WeaponModels.classify(weapon, toolKind)
     if toolKind and BUILDERS[toolKind] then
         return toolKind, false, TOOL_COLORS[toolKind] or { 0.4, 0.9, 1.0 }, TOOL_PAINT[toolKind]
@@ -515,7 +515,7 @@ function WeaponModels.classify(weapon, toolKind)
 end
 
 --- Return cached `MeshWithMaterial[]` and primary `bodyMesh` for a turret.
----@param weapon table|nil WeaponDefinition
+---@param weapon WeaponDefinition|nil WeaponDefinition
 ---@param toolKind string|nil
 ---@return MeshWithMaterial[] meshes, Mesh bodyMesh
 function WeaponModels.getTurretMeshes(weapon, toolKind)

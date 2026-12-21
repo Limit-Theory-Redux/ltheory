@@ -5,7 +5,7 @@ local value, makeToolTip, widget = Common.value, Common.makeToolTip, Common.widg
 
 ---A dropdown: the choice in a field, a dark box with a white triangle at its
 ---right end, and the list below it when open.
----@param args { x: number, y: number, w: number, selections: string[]|function, getIndex: function, setIndex: function, enabled: function|nil, toolTip: string|function|nil }
+---@param args { x: number, y: number, w: number, selections: string[]|(fun(): string[]), getIndex: (fun(): integer), setIndex: (fun(index: integer)), enabled: (fun(): boolean)|nil, toolTip: string|(fun(): string)|nil }
 ---@return MenuWidget
 local function Dropdown(args)
     local toolTip = makeToolTip(args.toolTip)
@@ -16,7 +16,7 @@ local function Dropdown(args)
     ---field, or wider when a choice's name needs it.
     ---@param w number
     ---@param selections string[]
-    ---@param index integer|nil
+    ---@param index integer
     local function renderList(w, selections, index)
         local listFont = MenuStyle.fontOf("light", 24)
         Gui:beginLayerBelow()
@@ -62,9 +62,7 @@ local function Dropdown(args)
 
     return widget(function(_, ctx)
         local enabled = not args.enabled or args.enabled()
-        ---@type string[]
-        local selections = value(args.selections) or {}
-        ---@type integer|nil
+        local selections = (value(args.selections) or {}) --[[@as string[] ]]
         local index = args.getIndex()
         local w = args.w
 

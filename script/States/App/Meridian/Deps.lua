@@ -11,6 +11,7 @@ local Deps = {
     MusicPlayer = require('Shared.Audio.MusicPlayer'),
     MusicDirector = require('Shared.Audio.MusicDirector'),
     Sfx = require('Shared.Audio.Sfx'),
+    FeedbackCue = require('Shared.Audio.FeedbackCue'),
     ShipVoice = require('Shared.Audio.ShipVoice'),
     InitFiles = require('Core.Util.InitFiles'),
     UserSettings = require('Shared.UserSettings'),

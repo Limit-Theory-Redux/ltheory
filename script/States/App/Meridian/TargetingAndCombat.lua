@@ -432,7 +432,6 @@ end
 --- one that has not. The battery is rebuilt with the ship (an undock, a
 --- jump, a change of ship), so this is set every frame rather than once.
 function Meridian:updateTargeting()
-    require("HitProbe").tick(self, 1 / 60)
     self:pruneTargets()
     if self.target and (not self.target:isValid() or self.docked or self.jump) then
         local name = self.targetName

@@ -9,8 +9,8 @@ local BeamRegistry = require("Shared.Registries.BeamRegistry")
 ---@field id integer
 ---@field kind integer|nil Enums.Weapon.Effect, set by the constructor
 ---@field name string
----@field visual table
----@field impact table|nil
+---@field visual table<string, any>
+---@field impact table<string, any>|nil
 ---@field duration number|nil
 ---@field burst { count: integer, gap: number }|nil
 ---@field generatedRef ProceduralContentIdentity|nil
@@ -19,7 +19,7 @@ local BeamRegistry = require("Shared.Registries.BeamRegistry")
 
 ---@class BeamDefinitionConstructor: WeaponEffectDefinition
 ---@field tickInterval number
----@field sway table|nil
+---@field sway table<string, any>|nil
 
 ---@class BeamDefinition: BeamDefinitionConstructor
 ---@overload fun(args: BeamDefinitionConstructor): BeamDefinition

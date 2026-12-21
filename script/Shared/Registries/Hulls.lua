@@ -26,9 +26,9 @@ Hulls.all = {}
 ---@field keystoneSlots? integer dedicated Capital Keystone (K) slots (Capital-only, default 1 on C, 0 otherwise)
 ---@field class string size class: "S", "M", "L" or "C" (what modules it takes)
 ---@field scale number how big the generated hull is
----@field stats table { maxHealth, maxShield, shieldRegen }
----@field capacitor table { maxCharge, chargeRate }
----@field sockets table[] the mirrored weapon socket pairs the hull carries
+---@field stats { maxHealth: number, maxShield: number, shieldRegen: number, armor?: number }
+---@field capacitor { maxCharge: number, chargeRate: number }
+---@field sockets table<string, unknown>[] the mirrored weapon socket pairs the hull carries
 ---@field role? string specialization role label ("Mining Barge", "Bulk Freighter", etc.)
 ---@field cargoCapacity? integer base cargo hold capacity in tonnes (overrides default)
 ---@field bonuses? table<string, number> built-in role multipliers (miningRate, scanRange, warpSpool, etc.)

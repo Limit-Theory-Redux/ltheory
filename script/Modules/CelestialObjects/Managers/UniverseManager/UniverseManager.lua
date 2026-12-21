@@ -235,7 +235,7 @@ end
 --- gap is `{ orbit, width }` in AU: its middle (geometric) and how wide a
 --- belt may be there without reaching either planet.
 ---@param orbits number[] the planets' orbits, ascending
----@return table[]
+---@return { orbit: number, width: number }[]
 function UniverseManager:_beltGaps(orbits)
     local gaps = {}
     for i = 1, #orbits - 1 do

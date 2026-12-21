@@ -62,10 +62,6 @@ ScrollArea.__index = ScrollArea
 ---@class UIComponentScrollAreaColors
 ---@field background Color|nil
 
----@param a number
----@param b number
----@param t number
----@return number
 local function lerp(a, b, t) return a * (1 - t) + b * t end
 
 ---returns a scroll area object
@@ -147,7 +143,7 @@ function ScrollArea.new(_, args)
         Gui:beginContainer(self.state.layoutType())
         Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
 
-        ---@type (UIComponent|fun(): UIComponent)[]
+        ---@type (UIComponent|UILayout|fun(): (UIComponent|UILayout))[]
         local contents = self.state.contents()
         if #contents > 1 then
             for _, component in ipairs(contents) do
@@ -238,7 +234,7 @@ function ScrollArea.new(_, args)
                     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Bottom)
 
                     local knobSize = innerSize.x * (innerSize.x / innerMinSize.x) / scale;
-                    local knobPos = lerp(0, (innerSize.x / scale - knobSize), (innerOffset.x / maxScroll.x));
+                    local knobPos = lerp(0, (innerSize.x / scale - knobSize), (innerOffset.x / maxScroll.x)) --[[@as number]];
 
                     Gui:rect();
                     Gui:setFixedSize(knobPos, sbSize);
@@ -261,7 +257,7 @@ function ScrollArea.new(_, args)
                     Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Stretch)
 
                     local knobSize = innerSize.y * (innerSize.y / innerMinSize.y) / scale;
-                    local knobPos = lerp(0, (innerSize.y / scale - knobSize), (innerOffset.y / maxScroll.y));
+                    local knobPos = lerp(0, (innerSize.y / scale - knobSize), (innerOffset.y / maxScroll.y)) --[[@as number]];
 
                     Gui:rect();
                     Gui:setFixedSize(sbSize, knobPos);

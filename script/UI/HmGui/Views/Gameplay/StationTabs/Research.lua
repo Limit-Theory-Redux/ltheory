@@ -306,10 +306,8 @@ local function patternsPanel(width, height, hangar)
         local captured = hangar and e.from.itemId and hangar:count(e.from.itemId) or 0
         StationFrame.itemTwoLine(nameW, id, string.format("from the %s%s", e.from.displayName,
             captured > 0 and string.format("  ·  %d captured here", captured) or ""), 40)
-        ---@type string
-        local word
-        ---@type Color
-        local color
+        ---@type string, Color
+        local word, color
         if a and a.pattern == id then
             word, color = "Researching " .. clock(a.left), C.ACCENT
         elseif SovereignResearch:knows(e.pattern) then
@@ -336,7 +334,7 @@ local function patternDetail(width, height, hangar)
     local dock = game().docked
     local inner = width - 2 * StationFrame.BODY_PAD
     ---@type { pattern: FittingDefinition, from: FittingDefinition }|nil
-    local entry
+    local entry = nil
     for _, e in ipairs(SovereignResearch.allPatterns()) do
         if e.pattern.itemId == ui.pattern then entry = e end
     end

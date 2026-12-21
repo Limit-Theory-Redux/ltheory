@@ -6,6 +6,8 @@
 -- New lines come in at the bottom and push the older ones up; each fades
 -- out a few seconds after its last hit. The mouse passes through it.
 
+local Cache = require("Render.Cache")
+
 local BattleTextPanel = {}
 
 local OUT = Color(1.00, 0.85, 0.55, 1.00)   -- the player's hits
@@ -25,7 +27,7 @@ end
 ---@param size number
 ---@return Font
 local function font(size)
-    return Cache.Font("Unageo-Medium", size)
+    return Cache.Font("Unageo-Medium", size) --[[@as Font]]
 end
 
 ---@param n number
@@ -69,7 +71,7 @@ end
 
 function BattleTextPanel.render()
     local game = Meridian
-    local log = game and game.battleLog
+    local log = (game and game.battleLog) --[[@as BattleLogEntry[]|nil]]
     if not log or #log == 0 or not game.playerShip or game.docked or game.hudHidden
         or (game.mapMode or 0) ~= 0 or game.pauseMenuOpen then
         return

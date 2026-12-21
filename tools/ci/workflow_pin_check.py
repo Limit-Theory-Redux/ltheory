@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Checks that every GitHub Action in `.github/workflows/` is pinned to a full
-40-character lowercase commit SHA rather than a mutable tag or branch name.
+"""Checks that every GitHub Action in `.github/workflows/` and `.github/actions/`
+is pinned to a full 40-character lowercase commit SHA rather than a mutable tag
+or branch name.
 
 Local actions/workflows starting with `./` live in this repository and are
 exempt. Any other `uses:` reference must end with `@<40-hex-sha>` (or, for
@@ -16,6 +17,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 WORKFLOWS_DIR = REPO / ".github" / "workflows"
+ACTIONS_DIR = REPO / ".github" / "actions"
 
 USES_LINE = re.compile(r"^\s*(?:-\s*)?uses:\s*(.+)$")
 PINNED_SHA = re.compile(r"^[^@\s]+@[0-9a-f]{40}$")
@@ -57,16 +59,25 @@ def check_text(path: str, text: str) -> list[str]:
     return out
 
 
-def problems(workflows_dir: Path = WORKFLOWS_DIR, repo_root: Path = REPO) -> list[str]:
-    """Check all `.yaml` and `.yml` workflow files under `workflows_dir`."""
-    if not workflows_dir.is_dir():
-        return []
-    files = sorted(
-        p for p in workflows_dir.iterdir()
-        if p.is_file() and p.suffix in (".yaml", ".yml")
-    )
+def problems(
+    workflows_dir: Path = WORKFLOWS_DIR,
+    repo_root: Path = REPO,
+    actions_dir: Path | None = ACTIONS_DIR,
+) -> list[str]:
+    """Check all `.yaml` and `.yml` files under `workflows_dir` and recursively under `actions_dir`."""
+    files: list[Path] = []
+    if workflows_dir.is_dir():
+        files.extend(
+            p for p in workflows_dir.iterdir()
+            if p.is_file() and p.suffix in (".yaml", ".yml")
+        )
+    if actions_dir is not None and actions_dir.is_dir():
+        files.extend(
+            p for p in actions_dir.rglob("*")
+            if p.is_file() and p.suffix in (".yaml", ".yml")
+        )
     out = []
-    for path in files:
+    for path in sorted(files):
         rel = path.relative_to(repo_root).as_posix()
         out.extend(check_text(rel, path.read_text(encoding="utf-8")))
     return out

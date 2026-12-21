@@ -206,19 +206,17 @@ local function sharesBar(width, height, systemId)
     Gui:beginHorizontalContainer()
     Gui:setFixedSize(px(width), px(height))
     Gui:setSpacing(0)
-    ---@type number
-    local used = 0
-    local list = Polities:sharesOf(systemId)
+    local acc = { used = 0 }
+    local list = Polities:sharesOf(systemId) --[[@as { id: string, share: number }[] ]]
     for i, s in ipairs(list) do
-        ---@type number
-        local w = i == #list and (width - used) or math.floor(width * s.share + 0.5)
+        local w = i == #list and (width - acc.used) or math.floor(width * s.share + 0.5)
         if w > 0 then
             local _, col = Polities:holderName(s.id)
             Gui:beginStackContainer()
             Gui:setFixedSize(px(w), px(height))
             Gui:setBackgroundColor(Color(col[1], col[2], col[3], s.id == Polities.PLAYER and 1 or 0.7))
             Gui:endContainer()
-            used = used + w
+            acc.used = acc.used + w
         end
     end
     Gui:endContainer()
@@ -238,8 +236,10 @@ local function ledgerText(systemId)
     local l = Polities.ledger[systemId]
     ---@type { why: string, v: number }[]
     local list = {}
-    for why, v in pairs(l or {}) do
-        if v >= 0.001 then list[#list + 1] = { why = why, v = v } end
+    if l then
+        for why, v in pairs(l) do
+            if v >= 0.001 then list[#list + 1] = { why = why, v = v } end
+        end
     end
     table.sort(list, function(a, b) return a.v > b.v end)
     ---@type string[]
@@ -358,7 +358,7 @@ local function renderEmpire(W, H)
         end
         StationFrame.gap(14, 1)
         -- The path's own ladder: infamy for the Black Flag, renown for a charter
-        local ladder = (pirate and require("Modules.NPC.Infamy") or require("Modules.NPC.Renown")) --[[@as { points: number, rank: fun(self: any): ({ name: string, at: number }, { name: string, at: number }|nil) }]]
+        local ladder = pirate and require("Modules.NPC.Infamy") or require("Modules.NPC.Renown")
         local rank, nextRank = ladder:rank()
         StationFrame.label(pirate and "Infamy" or "Renown")
         txt(rank.name, F.BODY_SEMI, 14, pirate and C.WARN or C.ACCENT)

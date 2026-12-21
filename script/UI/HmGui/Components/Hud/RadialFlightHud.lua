@@ -12,6 +12,7 @@
 -- shaders instead of immediate-mode line segments, so arcs stay razor-sharp and
 -- smoothly antialiased at every resolution and HUD scale.
 
+local Cache               = require("Render.Cache")
 local CoreComponents      = require("Modules.Core.Components")
 local ConstructComponents = require("Modules.Constructs.Components")
 local ShipFlightSystem    = require("Modules.Constructs.Systems.ShipFlightSystem")
@@ -74,6 +75,7 @@ local SCALED_LOOK_PARAMS = { coreWidth = true, glowWidth = true, haloWidth = tru
 
 ---@type table<string, string>
 local lookNames = {}
+---@type number|nil
 local definedScale = nil
 
 -- Smoothly damped display fractions (prevents jitter on discrete shield/hull ticks)
@@ -86,6 +88,7 @@ local clock      = 0.0
 -- quicken as the charge fills without jumping (sin(clock * rate) with a
 -- changing rate strobes: the phase races)
 local warpPhase  = 0.0
+---@type number|nil
 local lastTime   = nil
 
 ---@param x number
@@ -116,6 +119,7 @@ local function col(rgb, a)
     return Color(rgb[1], rgb[2], rgb[3], clamp(a or 1, 0, 1))
 end
 
+---@return number
 local function hudScale()
     return math.max(0.7, math.min(1.3, Window:height() / 1080)) * GameState.ui.hudScale
 end
@@ -143,7 +147,7 @@ end
 ---@param width number
 ---@param rgb UIRgbColor
 ---@param alpha number
----@param look string|nil
+---@param look? string
 ---@param s number
 local function drawArc(cx, cy, r, startDeg, sweepDeg, width, rgb, alpha, look, s)
     if sweepDeg <= 0.15 then return end
@@ -160,7 +164,7 @@ end
 ---@param width number
 ---@param rgb UIRgbColor
 ---@param alpha number
----@param look string|nil
+---@param look? string
 ---@param s number
 local function drawLine(x0, y0, x1, y1, width, rgb, alpha, look, s)
     local pad = (width + 4) * s
@@ -197,7 +201,7 @@ end
 ---@param width number
 ---@param rgb UIRgbColor
 ---@param alpha number
----@param look string|nil
+---@param look? string
 ---@param s number
 local function drawRing(cx, cy, rPx, width, rgb, alpha, look, s)
     if rPx < 2 then return end
@@ -214,7 +218,7 @@ end
 ---@param fontName string
 ---@param rgb UIRgbColor
 ---@param alpha number
----@param align string
+---@param align? string
 ---@param s number
 local function drawText(str, x, y, size, fontName, rgb, alpha, align, s)
     local px = math.max(9, math.floor(size * s + 0.5))
@@ -231,7 +235,7 @@ local function drawText(str, x, y, size, fontName, rgb, alpha, align, s)
     Gui:setPosition(left, y - boxH * 0.5)
     Gui:textOutlined(
         str,
-        Cache.Font(fontName, px),
+        Cache.Font(fontName, px) --[[@as Font]],
         col(rgb, alpha),
         NO_OUTLINE,
         Color(HALO_COL.r, HALO_COL.g, HALO_COL.b, HALO_COL.a * clamp(alpha, 0, 1))
@@ -490,10 +494,10 @@ function RadialFlightHud.render()
         Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
         Gui:setChildrenAlignment(AlignHorizontal.Center, AlignVertical.Center)
         Gui:setSpacing(math.floor(2 * s))
-        Gui:text("Warp Interdicted", Cache.Font(LABEL_FONT, math.max(12, math.floor(15 * s))),
+        Gui:text("Warp Interdicted", Cache.Font(LABEL_FONT, math.max(12, math.floor(15 * s))) --[[@as Font]],
             Color(1.0, 0.30, 0.26, 1.0))
         Gui:text(tostring(interdict.who or "Hostile"),
-            Cache.Font(VALUE_FONT, math.max(10, math.floor(12 * s))),
+            Cache.Font(VALUE_FONT, math.max(10, math.floor(12 * s))) --[[@as Font]],
             Color(1.0, 0.84, 0.80, 0.96))
         Gui:endContainer()
         Gui:endContainer()

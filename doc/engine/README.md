@@ -1,4 +1,4 @@
-# LTR Engine documentation
+# Meridian Engine documentation
 
 1. [Phx](../../engine/lib/phx/README.md)
 2. [HmGui](../../engine/lib/phx/src/ui/hmgui/README.md)

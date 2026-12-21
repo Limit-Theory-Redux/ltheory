@@ -326,20 +326,20 @@ Config.game = {
         regen = 0.3,                  -- toward the owner's target, per round
         realmTarget = { perJump = 0.12, min = 0.55 }, -- 1 at the capital, less per jump from it
         clanTarget = 0.8,
-        raid = 0.06,                  -- a realm system loses, per clan system's control next door
-        patrol = 0.045,               -- a clan system loses, per realm system's control next door
+        raid = 0.09,                  -- a realm system loses, per clan system's control next door
+        patrol = 0.075,               -- a clan system loses, per realm system's control next door
         support = 0.02,               -- a realm system gains, per realm system's control next door
         noise = 0.06,
         -- Each round, each clan may raid a realm system next to one of its
         -- own, each realm purge a clan system next to one of its own: a
         -- hit to its control (times 0.5..1 by the striker's own control),
         -- `focus` of the time on the weakest there (a campaign follows through)
-        raids  = { chance = 0.55, hit = { 0.25, 0.45 }, focus = 0.5 },
-        purges = { chance = 0.3, hit = { 0.25, 0.4 }, focus = 0.5 },
+        raids  = { chance = 0.86, hit = { 0.30, 0.48 }, focus = 0.12 },
+        purges = { chance = 0.74, hit = { 0.30, 0.48 }, focus = 0.12 },
         flipMargin = 0.12,            -- a rival's share past the owner's by this...
         flipRounds = 3,               -- ...this many rounds in a row takes the system
-        flipTo = 0.5,                 -- the new owner's share at least
-        grace = 2,                    -- rounds a system just taken is left alone
+        flipTo = 0.66,                -- the new owner's share at least
+        grace = 42,                   -- rounds a system just taken is left alone
         capitalFloor = 0.5,
         minClanSystems = 1,           -- below this, a clan rises in the weakest realm system
         -- The player's doings, in the system being played
@@ -374,7 +374,7 @@ Config.game = {
             plunder = 0.03,           -- a ship that gave up its cargo
         },
         spill = 0.25,                 -- of a gain, to each system next door
-        resist = { perJump = 0.18, fringe = 4, min = 0.3, clan = 0.8 },
+        resist = { perJump = 0.43, fringe = 3, min = 0.14, clan = 0.90 },
         decay = 0.04,                 -- of your share, each round you did nothing there
         guildTarget = 0.12,           -- the guild's share drifts toward this...
         guildRegen = 0.15,            -- ...by this much of the gap each round
@@ -867,6 +867,14 @@ Config.game = {
         chance         = 0.75,
         revealRange    = Units.km(120),
         fenceRate      = 0.6,
+        -- Per-hideout merchant part resupply cooldowns (seconds) and plunder-backed
+        -- cargo scaling (bonus budget = min(funds * scale, cap)). Without plunder
+        -- revenue, deliveries wait `merchantCooldown`; fenced plunder unlocks
+        -- earlier runs at `merchantPlunderCooldown` with scaled-up cargo.
+        merchantCooldown        = 5400,
+        merchantPlunderCooldown = 600,
+        merchantPlunderScale    = 8.0,
+        merchantPlunderCap      = 32000,
         contrabandSell = 0.85,
         contrabandBuy  = 1.0,
         -- Smugglers' fittings the fence sells (into the hangar; blackMarket in modules.toml)
@@ -1113,7 +1121,7 @@ Config.game = {
         -- (A pirate's wreck sells for about as much again; with economy-sim
         -- --hunter at 600/300/200 hunting paid ~14k an hour)
         bounties        = {
-            pirate = 400, pirateMerchant = 250, pirateMiner = 200, pirateScout = 150,
+            pirate = 300, pirateMerchant = 200, pirateMiner = 200, pirateScout = 150,
             pirateRaider = 650, pirateDestroyer = 1200, pirateCruiser = 2400,
             pirateBattleship = 5500, pirateDreadnought = 12000,
         },
@@ -1172,14 +1180,14 @@ Config.game = {
         salesTax       = 0.03,   -- of what a sale brings in
         orderLifetime  = 3600.0, -- game seconds an order stands for
         refreshInterval = 45.0,  -- game seconds between a station re-posting its orders
-        stationMargin  = 0.10,   -- how far a station's own orders sit either side of its valuation
-                                 -- (with the export budget, 0.12 left hauling under 1k an hour
-                                 -- and 0.08 let it pay 6.5k)
+        stationMargin  = 0.07,   -- how far a station's own orders sit either side of its valuation
+                                 -- (tightened so intra-system trading clears bid-ask + salesTax)
         orderShare     = 0.5,    -- the share of its shortfall or surplus it puts on the book at once
         depth          = 4,      -- ...in this many steps, each at its valuation after the ones before
         reserveShare   = 0.5,    -- the share of its target it keeps back rather than offering
-        scrapFactor    = 0.1,    -- what a station pays for something nobody bid for (a last
-                                 -- resort: at 0.25 dumping one ore paid ~10k an hour)
+        scrapFactor    = 0.04,   -- what a station pays for something nobody bid for (a last
+                                 -- resort: low enough that dumping never out-earns active markets)
+        scrapMaxPrice  = 12,     -- cap on per-unit scrap buyout for high-value anomalies/goods
         remoteJumps    = 3,      -- jumps away whose books can still be read (a module may raise it)
     },
 
@@ -1240,7 +1248,7 @@ Config.game = {
     -- outputs back in it; the station takes a cut of each finished run.
     factory = {
         rentableLines     = 3,     -- lines a station will rent out
-        rentShare         = 0.12,  -- the station's cut of what a run is worth
+        rentShare         = 0.05,  -- the station's cut of what a run's non-waste outputs are worth
         rentMinFee        = 5,     -- ...but never less than this
         -- A permanent schematic (Managers/PlayerBlueprints.lua licenseCost)
         -- costs what this many runs of it earn at equilibrium prices, scaled
@@ -1249,12 +1257,12 @@ Config.game = {
         -- 15 to 45 real minutes of production to pay back while starter
         -- schematics stay affordable.
         licence = {
-            paybackRuns    = { Factory = 8, Drydock = 3 },
+            paybackRuns    = { Factory = 8, Drydock = 3, Powerplant = 1100 },
             paybackTiers   = {
-                { minOutputValue = 350000, Factory = 1.5, Drydock = 1.5 },
-                { minOutputValue = 150000, Factory = 2,   Drydock = 2   },
-                { minOutputValue =  40000, Factory = 8,   Drydock = 4   },
-                { minOutputValue =  10000, Factory = 10,  Drydock = 4   },
+                { minOutputValue = 350000, Factory = 1.5, Drydock = 1.5, Powerplant = 10  },
+                { minOutputValue = 150000, Factory = 2,   Drydock = 2,   Powerplant = 20  },
+                { minOutputValue =  40000, Factory = 8,   Drydock = 4,   Powerplant = 60  },
+                { minOutputValue =  10000, Factory = 10,  Drydock = 4,   Powerplant = 150 },
             },
             minMarginShare = 0.08, -- a thin-margin recipe is priced off this share of its output a run
             minimum        = 400,
@@ -1551,7 +1559,7 @@ Config.game = {
             pirate   = { "Known", "Blooded", "Made", "Bloodsworn" },
         },
         merit = {
-            contract = { courier = 5, procure = 5, mining = 5, salvage = 6, escort = 8,
+            contract = { courier = 5, procure = 5, mining = 5, salvage = 6, survey = 6, escort = 8,
                          smuggle = 7, raid = 8, hit = 10 },
             bounty = 3,
         },
@@ -1780,7 +1788,7 @@ Config.game = {
         roles = {
             blockadeRunner = { value = { 9000, 18000 }, kinds = { 2, 3 },
                                groups = { "Module", "Weapon", "Refined Materials", "Consumable" } },
-            pirateMerchant = { value = { 6000, 10000 }, pirateParts = true },
+            pirateMerchant = { value = { 4800, 5600 }, pirateParts = true },
         },
     },
 
@@ -1967,6 +1975,49 @@ Config.game = {
         moveSpeed      = 1.0,
         fastMultiplier = 100.0,
         mouseSensitivity = 0.003,
+    },
+
+    -- Offscreen fleet command (Modules/NPC/PlayerArmy.lua): tick intervals,
+    -- threat-gated patrol bounty offsets, raid cooldowns, attrition, and
+    -- invasion garrison defence weights.
+    playerArmy = {
+        garrisonInterval        = 42.0,   -- seconds between garrison ticks
+        patrolInterval          = 42.0,   -- seconds between patrol ticks
+        raidInterval            = 34.0,   -- seconds between raid ticks
+        invadeInterval          = 28.0,   -- seconds between invasion ticks
+
+        garrisonFortifyBase     = 0.03,
+        garrisonFortifyMaxBonus = 0.06,
+        garrisonFortifyDivisor  = 3000.0,
+
+        patrolMinHostility      = 2,      -- minimum system hostility when no rival borders the system
+        patrolBaseRate          = 10.0,   -- sqrt(power) * baseRate * hostilityScale
+        patrolHostilityStep     = 0.25,   -- hostilityScale = 1 + (hostility - 1) * step
+        patrolUpkeepCap         = 0.75,   -- [ratio] max share of per-tick fleet upkeep offset by patrol bounties
+        patrolHourlyCap         = 8500,   -- max credits/hour across all patrolling fleets (< 9,100 active hunting)
+        patrolAttritionPerHost  = 0.015,  -- hull attrition share per hostility level on active patrol ticks
+
+        raidBaseRate            = 48.0,   -- sqrt(power) * raidBaseRate * min(1.5, ratio)
+        raidCooldown            = 300.0,  -- seconds per system before another raid yields full loot
+        raidDrainBase           = 0.06,
+        raidDrainPerRatio       = 0.08,
+        raidDrainMax            = 0.22,
+        raidAttritionFactor     = 0.08,
+        raidAttritionMax        = 0.28,
+
+        invadeBasePower         = 220.0,
+        invadeControlWeight     = 520.0,
+        invadeHostilityWeight   = 90.0,
+        invadeCoreBonus         = 140.0,  -- extra garrison power for realm core systems (<= 1 jump from capital)
+        invadeMinRatio          = 0.72,
+        invadeDrainBase         = 0.10,
+        invadeDrainPerRatio     = 0.05,
+        invadeDrainMax          = 0.18,   -- caps drain at 0.18/tick (>= 5 ticks / 140s to break full control)
+        invadeCaptureThreshold  = 0.18,
+        invadeAttritionFactor   = 0.14,
+        invadeAttritionMax      = 0.35,
+        invadeRepulsedAttrition = 0.26,
+        invadeRetreatHealthPct  = 28,
     },
 
     -- Texture quality (cube map resolution for planet/moon surfaces). The game sets

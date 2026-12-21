@@ -7,7 +7,7 @@ local value, widget = Common.value, Common.widget
 ---(or hovered) one lit by a teal bar at its left edge and a faint wash.
 ---An item with `enabled` (a function) that answers false is drawn dimmed and
 ---cannot be clicked.
----@param args { y: number, items: { title: string, callback: function, enabled: function|nil }[], selected: integer|function|nil, align: string|nil, itemHeight: number|nil, size: number|nil, indent: number|nil }
+---@param args { y: number, items: { title: string, callback: fun(), enabled: (fun(): boolean)|nil }[], selected: integer|(fun(): integer|nil)|nil, align: string|nil, itemHeight: number|nil, size: number|nil, indent: number|nil }
 ---@return MenuWidget
 local function Nav(args)
     local itemHeight = args.itemHeight or 56

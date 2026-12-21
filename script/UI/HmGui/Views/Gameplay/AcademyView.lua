@@ -16,7 +16,7 @@ local TEAL_WASH = Color(0.25, 0.82, 0.75, 0.14)
 -- The chapter opened out (by id); nil picks the first with work left
 local selected = nil
 -- Cached rich-text layouts, by task id
----@type table<string, table<string, any>>
+---@type table<string, RichTextHolder>
 local holders = {}
 
 --- A claim: the reward, or why not.
@@ -72,8 +72,10 @@ local function chapterRow(ch, width, active)
     end
     if Academy:chapterDone(ch) and not Academy.claimed[ch.id] then waiting = waiting + 1 end
 
-    ---@type string, Color
-    local status, statusColor
+    ---@type string
+    local status
+    ---@type Color
+    local statusColor
     if Academy.claimed[ch.id] then
         status, statusColor = "Complete", C.friendly
     elseif not open then

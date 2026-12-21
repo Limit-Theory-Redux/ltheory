@@ -709,7 +709,7 @@ impl WgpuCommandExecutor {
 
 /// `bytes` rounded up to the 4-byte multiple `write_buffer` needs.
 pub(super) fn pad4(bytes: &[u8]) -> std::borrow::Cow<'_, [u8]> {
-    if bytes.len() % 4 == 0 {
+    if bytes.len().is_multiple_of(4) {
         std::borrow::Cow::Borrowed(bytes)
     } else {
         let mut v = bytes.to_vec();
@@ -874,8 +874,10 @@ mod tests {
             });
             rx.recv()
                 .unwrap()
-                .chunks_exact(4)
-                .map(|b| f32::from_le_bytes(b.try_into().unwrap()))
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|b| f32::from_le_bytes(*b))
                 .collect()
         };
         assert_eq!(read_f32(&mut ex, 2, &data_desc), values, "stored");

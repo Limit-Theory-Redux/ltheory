@@ -106,6 +106,12 @@ local function new(_, args)
         local function Y(y) return oy + y * s end
 
         -- Shapes, at places within the panel (1080p pixels)
+        ---@param c UIRgbColor
+        ---@param alpha number
+        ---@param x number
+        ---@param y number
+        ---@param w number
+        ---@param h number
         local function rect(c, alpha, x, y, w, h)
             Gui:rect()
             Gui:setBackgroundColor(color(c, alpha))
@@ -113,6 +119,11 @@ local function new(_, args)
             Gui:setPosition(X(x), Y(y))
         end
 
+        ---@param c UIRgbColor
+        ---@param alpha number
+        ---@param x number
+        ---@param y number
+        ---@param r number
         local function circle(c, alpha, x, y, r)
             Gui:circle(color(c, alpha), false)
             Gui:setFixedSize(2 * r * s, 2 * r * s)
@@ -120,6 +131,12 @@ local function new(_, args)
         end
 
         --- A box's outline, one pixel wide.
+        ---@param c UIRgbColor
+        ---@param alpha number
+        ---@param x number
+        ---@param y number
+        ---@param w number
+        ---@param h number
         local function frame(c, alpha, x, y, w, h)
             rect(c, alpha, x, y, w, 1)
             rect(c, alpha, x, y + h - 1, w, 1)
@@ -155,7 +172,7 @@ local function new(_, args)
         ---@param align? string
         ---@param bold? boolean
         local function text(str, x, y, size, c, alpha, align, bold)
-            local font = Cache.Font(bold and FONT_BOLD or FONT, math.max(8, math.floor(size * s + 0.5)))
+            local font = require("Render.Cache").Font(bold and FONT_BOLD or FONT, math.max(8, math.floor(size * s + 0.5))) --[[@as Font]]
             local w, h = 440 * s, size * 1.6 * s
             local left = X(x)
             if align == "right" then left = left - w elseif align == "center" then left = left - w / 2 end
@@ -171,6 +188,10 @@ local function new(_, args)
         end
 
         --- A row's bar: a faint track, and its fill up to `at` (0 to 1).
+        ---@param c UIRgbColor
+        ---@param alpha number
+        ---@param y number
+        ---@param at number
         local function bar(c, alpha, y, at)
             rect(c, 0.12, COL.bar, y - BAR_H / 2, COL.barW, BAR_H)
             if at > 0 then rect(c, alpha, COL.bar, y - BAR_H / 2, at * COL.barW, BAR_H) end

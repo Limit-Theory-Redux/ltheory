@@ -89,12 +89,21 @@ shield_drain = 14
 hull_burn = 5
 
 [[radiation.types]]
+name = "Corona Discharge"
+item = "Energy Cell"
+secondary = "Helium"
+color = [1, 0.72, 0.35]
+weight = 0.5
+min_hostility = 1
+max_hostility = 2
+
+[[radiation.types]]
 name = "Solar Flare Vent"
 item = "Radioactive Isotopes"
 secondary = "Energy Cell"
 color = [1, 0.52, 0.85]
 weight = 0.45
-min_hostility = 1
+min_hostility = 2
 
 [[radiation.types]]
 name = "Pulsar Micro-Jet"

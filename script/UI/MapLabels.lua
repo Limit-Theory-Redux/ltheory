@@ -109,7 +109,7 @@ end
 ---@field anchor number|nil half the marker's size: labels keep clear of it (default 4)
 ---@field priority number|nil higher is placed first (default 0)
 ---@field always boolean|nil shown even when it overlaps (the selection)
----@field color table { r, g, b[, a] } or a Color
+---@field color Color|UIRgbColor|number[] { r, g, b[, a] } or a Color
 ---@field size number|nil font size (default 10)
 ---@field order integer|nil insertion order (set by MapLabels.add)
 

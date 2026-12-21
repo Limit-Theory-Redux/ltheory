@@ -5,6 +5,7 @@
 --- Text is Roboto; numbers and keys are FiraMono. Small caps labels are
 --- `EdgeStyle.label` (upper case, dim). Sizes are design pixels at 1080p:
 --- callers scale their root container with `EdgeStyle.hudScale()`.
+local Cache = require("Render.Cache")
 local Sfx = require("Shared.Audio.Sfx")
 local ScrollBar = require("UI.HmGui.Components.ScrollBar")
 local Motion = require("UI.HmGui.Components.Motion")
@@ -53,7 +54,7 @@ local FACE = {
 ---@param weight string|nil
 ---@return Font
 function EdgeStyle.font(size, weight)
-    return Cache.Font(FACE[weight or "regular"] or FACE.regular, size)
+    return Cache.Font(FACE[weight or "regular"] or FACE.regular, size) --[[@as Font]]
 end
 
 --- FiraMono at `size`, for numbers, keys and the log.
@@ -61,7 +62,7 @@ end
 ---@param medium boolean|nil
 ---@return Font
 function EdgeStyle.mono(size, medium)
-    return Cache.Font(medium and "FiraMonoMedium" or "FiraMono", size)
+    return Cache.Font(medium and "FiraMonoMedium" or "FiraMono", size) --[[@as Font]]
 end
 
 --- The HUD's scale: the window's height against 1080p, times the player's

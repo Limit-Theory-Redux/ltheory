@@ -12,9 +12,9 @@ label       = "LASER"
 description = "Mid-range precision beam. Shreds shields reliably at 60 km, slightly weaker against heavy hull armor."
 optimal_m   = 62000
 falloff_m   = 30000
-tracking    = 1.35
-shield_mult = 1.45
-armor_mult  = 0.90
+tracking    = 1.55
+shield_mult = 1.16
+armor_mult  = 0.94
 guided      = false
 anti_swarm  = false
 
@@ -34,9 +34,9 @@ label       = "RAIL"
 description = "Long-range hyper-velocity sniper. Pierces heavy armor from afar, slow to track fast close orbiters."
 optimal_m   = 115000
 falloff_m   = 45000
-tracking    = 0.45
-shield_mult = 0.72
-armor_mult  = 1.45
+tracking    = 0.48
+shield_mult = 0.70
+armor_mult  = 1.30
 guided      = false
 anti_swarm  = false
 
@@ -62,22 +62,22 @@ armor_mult  = 1.15
 guided      = true
 anti_swarm  = false
 sig_min     = 0.62
-sig_max     = 1.15
+sig_max     = 1.44
 guided_vel_ref = 1.25
 
 [classes.torpedo]
 label       = "TORPEDO"
 description = "Heavy anti-capital guided ordnance. Scales up against large and capital hulls; poor application against agile escorts."
-optimal_m   = 50000
-falloff_m   = 30000
+optimal_m   = 48000
+falloff_m   = 26000
 tracking    = 1.00
-shield_mult = 0.68
-armor_mult  = 1.30
+shield_mult = 0.80
+armor_mult  = 1.10
 guided      = true
 anti_swarm  = false
 sig_min     = 0.42
-sig_max     = 1.80
-guided_vel_ref = 0.56
+sig_max     = 1.60
+guided_vel_ref = 0.58
 
 [classes.flak]
 label       = "FLAK"
@@ -85,8 +85,8 @@ description = "Close point-defense screen. Blistering tracking with bonus damage
 optimal_m   = 22000
 falloff_m   = 14000
 tracking    = 2.40
-shield_mult = 0.85
-armor_mult  = 0.70
+shield_mult = 0.88
+armor_mult  = 0.72
 guided      = false
 anti_swarm  = true
 
@@ -96,7 +96,7 @@ description = "Capital-class beam lance. Devastating shield & standoff output ag
 optimal_m   = 95000
 falloff_m   = 38000
 tracking    = 0.30
-shield_mult = 1.35
+shield_mult = 1.30
 armor_mult  = 0.82
 guided      = false
 anti_swarm  = false

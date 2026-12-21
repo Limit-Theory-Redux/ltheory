@@ -18,8 +18,6 @@ local FIT_FILTERS = {
     { id = "slot", label = "COMPATIBLE" }, -- what the selected slot takes
     { id = "all", label = "ALL" },
 }
----@alias FittableStockRow { fitting: FittingDefinition, units: integer }
-
 ---@class FittingSlotRow
 ---@field kind "mount"|"module"|"auxiliary"|"keystone"
 ---@field id string
@@ -32,6 +30,7 @@ local FIT_FILTERS = {
 ---@field key string
 ---@field label string
 ---@field color Color
+---@field title? string
 ---@field order integer
 ---@field slots FittingSlotRow[]
 ---@field continued? boolean
@@ -91,7 +90,7 @@ local function attributeRows(fitting, width)
     Gui:endContainer()
 end
 
----@param _station StationEntity
+---@param _station Entity
 ---@param W number
 ---@param H number
 function StationTabs.fitting(_station, W, H)
@@ -148,10 +147,8 @@ function StationTabs.fitting(_station, W, H)
     ---@param def FittingDefinition
     ---@param s FittingSlotRow
     local function fitInto(def, s)
-        ---@type boolean
-        local ok
-        ---@type string|nil
-        local reason
+        ---@type boolean, string|nil
+        local ok, reason
         if s.kind == "mount" then
             ok, reason = ShipFittingSystem:fitWeapon(ship, hangar, s.mountId, def)
             if ok and not def:isTool() then require("Modules.Progression.Academy"):note("fitGun") end
@@ -183,7 +180,7 @@ function StationTabs.fitting(_station, W, H)
     local midW = W - leftW - rightW - 48
 
     -- Modules in the hangar
-    ---@type FittableStockRow[]
+    ---@type { fitting: FittingDefinition, units: integer }[]
     local avail = {}
     local query = StationFrame.query("fitAvail")
     for _, row in ipairs(ShipFittingSystem:fittableFrom(ship, hangar)) do
@@ -400,14 +397,8 @@ function StationTabs.fitting(_station, W, H)
     ---@type table<string, FittingSlotGroup>
     local byKey = {}
     for _, s in ipairs(slots) do
-        ---@type string
-        local gk
-        ---@type string
-        local label
-        ---@type Color
-        local color
-        ---@type integer
-        local order
+        ---@type string, string, Color, integer
+        local gk, label, color, order
         if s.kind == "mount" then
             gk = "mount:" .. tostring(s.size)
             label = string.format("%s MOUNTS", sizeLetter(s.size))
@@ -455,7 +446,8 @@ function StationTabs.fitting(_station, W, H)
     ---@return number
     local function heightOf(grp) return 50 + #grp.slots * 60 end
     local function balance()
-        columns, heights = { {}, {} }, { 0, 0 }
+        columns = { {}, {} }
+        heights = { 0, 0 }
         for _, grp in ipairs(groups) do
             local c = heights[1] <= heights[2] and 1 or 2
             table.insert(columns[c], grp)

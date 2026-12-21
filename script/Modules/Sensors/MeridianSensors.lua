@@ -21,6 +21,7 @@ local SalvageSites        = require("Modules.Exploration.Managers.SalvageSites")
 local UnstableAnomalies   = require("Modules.Exploration.Managers.UnstableAnomalies")
 local SignalTracker       = require("Modules.Sensors.SignalTracker")
 local Sfx                 = require("Shared.Audio.Sfx")
+local FeedbackCue         = require("Shared.Audio.FeedbackCue")
 local GravityWellSystem   = require("Modules.Physics.Systems.GravityWellSystem")
 
 local MeridianSensors = {
@@ -28,6 +29,8 @@ local MeridianSensors = {
     ---@type UIComponentSensorHud|nil
     hud = nil,
     lastPicture = nil,
+    ---@type SensorPictureData|nil
+    _picture = nil,
     syncTimer = 0,
     baseDials = nil,
     lastShipId = nil,
@@ -374,7 +377,7 @@ function MeridianSensors:handleInput(game, dt)
         if fired then
             if sensor then sensor:requestPulse() end
             WorldLabelRenderSystem.pulse()
-            if Sfx and Sfx.play then Sfx.play("sonar_ping", 0.8) end
+            FeedbackCue.emit("sensor_pulse")
             -- Active pulse briefly breaks stealth emission discipline
             if game.cloak and game.cloak.active then msg = msg .. " Cloak given away for a moment." end
             game:notify(msg, { 1.0, 0.85, 0.40 })
@@ -482,7 +485,8 @@ function MeridianSensors:update(game, dt)
     local rb = rbCmp and rbCmp:getRigidBody()
     local rot = rb and rb:getRot()
     if rot then
-        local picture = SensorPicture.build(sensor, rot:getForward(), rot:getRight(), rot:getUp())
+        local picture = SensorPicture.build(sensor, rot:getForward(), rot:getRight(), rot:getUp(), self._picture)
+        self._picture = picture
         self.lastPicture = picture
         self.hud:update(picture, dt)
     else
@@ -497,6 +501,7 @@ function MeridianSensors:reset()
         self.hud:setFocused(false)
     end
     self.lastPicture = nil
+    self._picture = nil
     self.managedByScenario = false
     self.syncTimer = 0
     self.baseDials = nil

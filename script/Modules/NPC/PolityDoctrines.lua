@@ -11,13 +11,27 @@ local PolityDoctrines = {}
 ---@field loss string[]
 ---@field raid string[]
 
+---@class PolityModifiers
+---@field regenMult number
+---@field raidMult number
+---@field patrolMult number
+---@field supportMult number
+---@field strikeChanceMult number
+---@field strikeHitMult number
+---@field strikeFocusMult number
+---@field targetDelta number
+---@field guildProtection number
+
 ---@class PolityArchetype
 ---@field id string
 ---@field title string
+---@field voiceTag string
 ---@field mottoes string[]
 ---@field ethos string
 ---@field origin string
 ---@field news PolityNewsTemplates
+---@field modifiers PolityModifiers
+---@field contractWeights table<string, number>
 
 ---@class PolityDoctrinesConfig
 ---@field realms PolityArchetype[]
@@ -28,10 +42,13 @@ local PolityDoctrines = {}
 ---@class PolityLore
 ---@field id string
 ---@field title string
+---@field voiceTag string
 ---@field motto string
 ---@field ethos string
 ---@field origin string
 ---@field news PolityNewsTemplates
+---@field modifiers PolityModifiers
+---@field contractWeights table<string, number>
 
 local MIN_COUNTS = {
     realms = 6,
@@ -39,8 +56,45 @@ local MIN_COUNTS = {
     guilds = 3,
 }
 
+local MODIFIER_BOUNDS = {
+    regenMult        = { default = 1.0, min = 0.75, max = 1.30 },
+    raidMult         = { default = 1.0, min = 0.75, max = 1.30 },
+    patrolMult       = { default = 1.0, min = 0.75, max = 1.30 },
+    supportMult      = { default = 1.0, min = 0.75, max = 1.30 },
+    strikeChanceMult = { default = 1.0, min = 0.75, max = 1.30 },
+    strikeHitMult    = { default = 1.0, min = 0.75, max = 1.30 },
+    strikeFocusMult  = { default = 1.0, min = 0.75, max = 1.30 },
+    targetDelta      = { default = 0.0, min = -0.08, max = 0.08 },
+    guildProtection  = { default = 1.0, min = 0.75, max = 1.30 },
+}
+
+local CONTRACT_WEIGHT_BOUNDS = { min = 0.50, max = 2.00 }
+
+---@type PolityModifiers
+local DEFAULT_MODIFIERS = {
+    regenMult = 1.0,
+    raidMult = 1.0,
+    patrolMult = 1.0,
+    supportMult = 1.0,
+    strikeChanceMult = 1.0,
+    strikeHitMult = 1.0,
+    strikeFocusMult = 1.0,
+    targetDelta = 0.0,
+    guildProtection = 1.0,
+}
+
 ---@type PolityDoctrinesConfig|nil
 local cfgCache = nil
+
+---@param v number
+---@param lo number
+---@param hi number
+---@return number
+local function clamp(v, lo, hi)
+    if v < lo then return lo end
+    if v > hi then return hi end
+    return v
+end
 
 ---@param list any
 ---@param label string
@@ -51,6 +105,48 @@ local function expectStringList(list, label)
         assert(type(v) == "string" and v ~= "", string.format("%s[%d] must be a non-empty string", label, i))
     end
     return list
+end
+
+---@param raw any
+---@param where string
+---@return PolityModifiers
+local function validateModifiers(raw, where)
+    ---@type PolityModifiers
+    local out = {
+        regenMult = DEFAULT_MODIFIERS.regenMult,
+        raidMult = DEFAULT_MODIFIERS.raidMult,
+        patrolMult = DEFAULT_MODIFIERS.patrolMult,
+        supportMult = DEFAULT_MODIFIERS.supportMult,
+        strikeChanceMult = DEFAULT_MODIFIERS.strikeChanceMult,
+        strikeHitMult = DEFAULT_MODIFIERS.strikeHitMult,
+        strikeFocusMult = DEFAULT_MODIFIERS.strikeFocusMult,
+        targetDelta = DEFAULT_MODIFIERS.targetDelta,
+        guildProtection = DEFAULT_MODIFIERS.guildProtection,
+    }
+    if raw == nil then return out end
+    assert(type(raw) == "table", where .. ".modifiers must be a table")
+    for k, v in pairs(raw) do
+        local bound = MODIFIER_BOUNDS[k]
+        assert(bound ~= nil, string.format("%s.modifiers: unknown modifier '%s'", where, tostring(k)))
+        assert(type(v) == "number", string.format("%s.modifiers.%s must be a number", where, tostring(k)))
+        out[k] = clamp(v, bound.min, bound.max)
+    end
+    return out
+end
+
+---@param raw any
+---@param where string
+---@return table<string, number>
+local function validateContractWeights(raw, where)
+    local out = {} ---@type table<string, number>
+    if raw == nil then return out end
+    assert(type(raw) == "table", where .. ".contractWeights must be a table")
+    for k, v in pairs(raw) do
+        assert(type(k) == "string" and k ~= "", where .. ".contractWeights keys must be non-empty strings")
+        assert(type(v) == "number" and v > 0, string.format("%s.contractWeights.%s must be a positive number", where, k))
+        out[k] = clamp(v, CONTRACT_WEIGHT_BOUNDS.min, CONTRACT_WEIGHT_BOUNDS.max)
+    end
+    return out
 end
 
 ---@param raw any
@@ -71,15 +167,22 @@ local function validateGroup(raw, group, byId)
         assert(type(entry.title) == "string" and entry.title ~= "", where .. ".title must be a non-empty string")
         assert(type(entry.ethos) == "string" and entry.ethos ~= "", where .. ".ethos must be a non-empty string")
         assert(type(entry.origin) == "string" and entry.origin ~= "", where .. ".origin must be a non-empty string")
+        if entry.voiceTag ~= nil then
+            assert(type(entry.voiceTag) == "string" and entry.voiceTag ~= "",
+                where .. ".voiceTag must be a non-empty string")
+        end
         local mottoes = expectStringList(entry.mottoes, where .. ".mottoes")
         assert(type(entry.news) == "table", where .. ".news must be a table")
         local capture = expectStringList(entry.news.capture, where .. ".news.capture")
         local loss = expectStringList(entry.news.loss, where .. ".news.loss")
         local raid = expectStringList(entry.news.raid, where .. ".news.raid")
+        local modifiers = validateModifiers(entry.modifiers, where)
+        local contractWeights = validateContractWeights(entry.contractWeights, where)
         ---@type PolityArchetype
         local arch = {
             id = entry.id,
             title = entry.title,
+            voiceTag = entry.voiceTag or entry.id,
             mottoes = mottoes,
             ethos = entry.ethos,
             origin = entry.origin,
@@ -88,11 +191,19 @@ local function validateGroup(raw, group, byId)
                 loss = loss,
                 raid = raid,
             },
+            modifiers = modifiers,
+            contractWeights = contractWeights,
         }
         byId[arch.id] = arch
         out[#out + 1] = arch
     end
     return out
+end
+
+--- Neutral default doctrine modifiers (used when a polity has no lore, e.g. player polity).
+---@return PolityModifiers
+function PolityDoctrines.defaultModifiers()
+    return DEFAULT_MODIFIERS
 end
 
 --- Load and validate `res/data/polity_doctrines.toml` (cached).
@@ -133,10 +244,13 @@ function PolityDoctrines.buildLore(archetype, rng, vars)
     return {
         id = archetype.id,
         title = archetype.title,
+        voiceTag = archetype.voiceTag,
         motto = motto,
         ethos = archetype.ethos,
         origin = PolityDoctrines.format(archetype.origin, vars),
         news = archetype.news,
+        modifiers = archetype.modifiers,
+        contractWeights = archetype.contractWeights,
     }
 end
 

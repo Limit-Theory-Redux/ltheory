@@ -50,7 +50,7 @@ end
 local function levelNames()
     ---@type string[]
     local names = {}
-    local levels = Config.game.hostility.levels
+    local levels = Config.game.hostility.levels --[[@as table<integer, { name: string, description?: string }>]]
     local level = 0
     while levels[level] do
         names[level + 1] = marked(levels[level].name, level == Custom.defaults.homeLevel)
@@ -96,8 +96,7 @@ local function textToSeed(text)
         return nil
     end
     if text:match("^%d+$") then
-        ---@type GameSeed
-        local seed = 0ULL
+        local seed = 0ULL --[[@as integer]]
         for i = 1, #text do
             local digit = (text:byte(i) or 48) - 48
             if seed > (MAX_SEED - digit) / 10ULL then
@@ -282,8 +281,8 @@ NewgameView:addContent(UIComponent.MenuScreen {
                         UIComponent.MenuLabel {
                             x = 665, y = 638, h = 30, size = 19, font = "regular", color = MenuStyle.color.dim,
                             text = function()
-                                ---@type { name: string, description: string }|nil
-                                local level = Config.game.hostility.levels[custom.homeLevel]
+                                local levels = Config.game.hostility.levels --[[@as table<integer, { name: string, description?: string }>]]
+                                local level = levels[custom.homeLevel]
                                 return level and level.description or ""
                             end
                         },

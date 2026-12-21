@@ -100,7 +100,7 @@ local function priceChart(W, H, samples, _at, color)
     local slots = cfgH.samples
     local colW = math.max(2, math.floor(chartW / slots))
     ---@type integer|nil
-    local hovered
+    local hovered = nil
 
     Gui:beginHorizontalContainer()
     Gui:setSpacing(px(8))
@@ -245,18 +245,23 @@ local function historyPanel(_station, item, W, H)
     StationFrame.endPanel()
 end
 
----@class MarketListRow
----@field item? ItemDefinition
----@field bid? number|nil
----@field ask? number|nil
----@field last? number|nil
+---@class MarketRow
+---@field item ItemDefinition
+---@field bid number|nil
+---@field ask number|nil
+---@field last number|nil
 ---@field kind? string
 ---@field section? string
 ---@field classLabel? string
 ---@field isFit? boolean
 ---@field shopNeed? { needed: integer, have: integer, missing: integer }|nil
----@field header? string
----@field count? integer
+---@field header? nil
+---@field count? nil
+
+---@class MarketHeaderLine
+---@field header string
+---@field count integer
+---@field section? nil
 
 ---@param station Entity
 ---@param W number
@@ -273,7 +278,7 @@ function StationTabs.market(station, W, H)
     if not hasShopList then st.shoppingOnly = false end
 
     -- Everything traded here (what the market here doesn't trade isn't listed)
-    ---@type MarketListRow[]
+    ---@type MarketRow[]
     local rows = {}
     ---@type table<integer, boolean>
     local seen = {}
@@ -281,11 +286,9 @@ function StationTabs.market(station, W, H)
         seen[row.item.id] = true
         rows[#rows + 1] = { item = row.item, bid = row.bid, ask = row.ask, last = row.last }
     end
-    st.kinds = st.kinds or {} --[[@as table<string, boolean>]]       -- kind id -> true when switched off
-    ---@type table<string, boolean>
-    local collapsed = st.collapsed or {}
-    st.collapsed = collapsed -- section -> true when folded
-    ---@type MarketListRow[]
+    st.kinds = st.kinds or {}       -- kind id -> true when switched off
+    st.collapsed = st.collapsed or {} -- section -> true when folded
+    ---@type MarketRow[]
     local shown = {}
     local query = StationFrame.query("market")
     for _, row in ipairs(rows) do
@@ -311,26 +314,23 @@ function StationTabs.market(station, W, H)
         return (a.item.displayName or "") < (b.item.displayName or "")
     end)
     -- The list's lines: a header for each section (click to fold it), then its goods
-    ---@type MarketListRow[]
+    ---@type (MarketRow|MarketHeaderLine)[]
     local lines = {}
     ---@type table<string, integer>
     local counts = {}
     for _, row in ipairs(shown) do
-        local sec = row.section
-        if sec then
-            local prev = counts[sec] or 0
-            counts[sec] = prev + 1
-        end
+        local sec = row.section or ""
+        counts[sec] = (counts[sec] or 0) + 1
     end
     ---@type string|nil
-    local lastSection
+    local lastSection = nil
     for _, row in ipairs(shown) do
         if row.section ~= lastSection then
             lastSection = row.section
             lines[#lines + 1] = { header = row.section, count = counts[row.section] }
         end
         -- Auto-expand sections while actively searching or filtering by build list
-        if query ~= "" or st.shoppingOnly or not collapsed[row.section] then lines[#lines + 1] = row end
+        if query ~= "" or st.shoppingOnly or not st.collapsed[row.section] then lines[#lines + 1] = row end
     end
     if not st.itemId or not seen[st.itemId] then st.itemId = rows[1] and rows[1].item.id or nil end
 
@@ -389,6 +389,7 @@ function StationTabs.market(station, W, H)
     local COL = 96
     -- The name column is headed by the section at the top of the list (as it
     -- scrolled last frame): Ores, Modules, Weapons...
+    ---@type UIStationColumnDef[]
     local cols = { { 0, st.topSection or "Commodity" } }
     if showClass then
         cols[#cols + 1] = { CLASS_W, "Class", RIGHT }
@@ -428,6 +429,7 @@ function StationTabs.market(station, W, H)
         used, last = used + h, i
         local header = line.header
         if header then
+            local collapsed = st.collapsed --[[@as table<string, boolean>]]
             local folded = collapsed[header]
             local keyed, enter = StationFrame.navSlot()
             Gui:beginStackContainer()
@@ -440,7 +442,7 @@ function StationTabs.market(station, W, H)
                 Gui:setBorderWidth(1)
                 Gui:setBorderColor(C.ACCENT)
             end
-            txt(string.format("%s  %s", folded and "+" or "-", line.header:upper()), F.BODY_SEMI, 10,
+            txt(string.format("%s  %s", folded and "+" or "-", header:upper()), F.BODY_SEMI, 10,
                 hover and C.TEXT or C.DIM)
             Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
             txt(tostring(line.count), F.MONO, 11, C.DIM)
@@ -448,7 +450,7 @@ function StationTabs.market(station, W, H)
             Gui:endContainer()
             rule(C.ROW_RULE)
             if enter or (mouseOver and Input:mouse():isPressed(MouseControl.Left)) then
-                if folded then collapsed[header] = nil else collapsed[header] = true end
+                collapsed[header] = not folded or nil
             end
         else
             local row = line

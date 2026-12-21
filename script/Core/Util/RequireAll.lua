@@ -4,7 +4,9 @@
 
 local requireAllCache = {}
 
--- Load Lua modules from the path recursively
+--- Load Lua modules from the path recursively.
+---@param path string
+---@return table<string, unknown>
 function requireAll(path)
     -- NOTE : It may be more idiomatic to use package.searchers to handle this
     if requireAllCache[path] then return requireAllCache[path] end
@@ -14,12 +16,12 @@ function requireAll(path)
         function(p, results) requireAllCache[p] = results end)
 end
 
--- Loads generated Lua modules from the path recursively. Calls `declareType` function of each module loader.
--- Returns:
--- @results - path to subfolder or module loader table
--- @genFiles - Lua file path to loader table. Used fo later calling of `defineType` functions
--- @opaques - array of opaque type names
--- @structs - array of struct/transparent type names
+--- Loads generated Lua modules from the path recursively. Calls `declareType` function of each module loader.
+---@param path string
+---@return table<string, unknown> results path to subfolder or module loader table
+---@return table<string, unknown>? genFiles Lua file path to loader table, used for later calling of `defineType` functions
+---@return string[]? opaques array of opaque type names
+---@return string[]? structs array of struct/transparent type names
 function requireAllGenerated(path)
     -- NOTE : It may be more idiomatic to use package.searchers to handle this
     if requireAllCache[path] then return requireAllCache[path] end

@@ -197,8 +197,8 @@ local function newShape(args, draw)
     return shape
 end
 
----@param draw fun(state: UIComponentState, color: Color, glow: boolean) draws the shape
----@return fun(args: table<string, any>): UIComponentShape|nil
+---@param draw function draws the shape
+---@return fun(args: table<string, unknown>): UIComponentShape|nil
 local function component(draw)
     return function(args) return newShape(args, draw) end
 end
@@ -237,10 +237,8 @@ end)
 
 ---@type fun(args: UIComponentLineConstructor): UIComponentShape|nil
 UIComponent.Line = component(function(state, color, glow)
-    ---@type { [1]: number, [2]: number }
-    local from = state.from()
-    ---@type { [1]: number, [2]: number }
-    local to = state.to()
+    ---@type number[], number[]
+    local from, to = state.from(), state.to()
     Gui:line(color, from[1], from[2], to[1], to[2], glow)
 end)
 
@@ -251,16 +249,14 @@ end)
 
 ---@type fun(args: UIComponentStrokeBetweenConstructor): UIComponentShape|nil
 UIComponent.StrokeBetween = component(function(state, color)
-    ---@type { [1]: number, [2]: number }
-    local from = state.from()
-    ---@type { [1]: number, [2]: number }
-    local to = state.to()
+    ---@type number[], number[]
+    local from, to = state.from(), state.to()
     Gui:strokeBetween(color, from[1], from[2], to[1], to[2], state.bend(), state.thickness())
 end)
 
 ---@type fun(args: UIComponentStrokeBentConstructor): UIComponentShape|nil
 UIComponent.StrokeBent = component(function(state, color)
-    ---@type { [1]: number, [2]: number }
+    ---@type number[]
     local at = state.at()
     Gui:strokeBent(color, at[1], at[2], state.direction(), state.length(), state.bend(), state.thickness())
 end)

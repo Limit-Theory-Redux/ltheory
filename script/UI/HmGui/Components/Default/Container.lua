@@ -143,7 +143,7 @@ function Container.new(_, args)
             Gui:setPercentHeight(height)
         end
 
-        ---@type (UIComponent|fun(): UIComponent)[]
+        ---@type (UIComponent|UILayout|fun(): (UIComponent|UILayout))[]
         local contents = self.state.contents()
         if #contents > 1 then
             for _, component in ipairs(contents) do

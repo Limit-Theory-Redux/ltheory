@@ -6,7 +6,7 @@ local Toml = require("Shared.Data.Toml")
 ---@class CommsData
 local CommsData = {}
 
----@type table|nil
+---@type table<string, table<string, any>>|nil
 local cached = nil
 
 ---@param list any
@@ -58,7 +58,7 @@ local function validateSection(tbl, prefix)
 end
 
 --- Load and cache `res/data/comms.toml`.
----@return table
+---@return table<string, table<string, any>>
 function CommsData.load()
     if cached then return cached end
     local raw = Toml.load("comms.toml")

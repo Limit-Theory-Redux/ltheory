@@ -37,7 +37,7 @@ end
 -- screen opened or Save was last pressed: Back offers to save the changes or to
 -- undo them (back to `savedSettings`) when they differ.
 ---@type SettingsSnapshot|nil
-local savedSettings
+local savedSettings = nil
 local confirmBack = false
 
 function SettingsView:onInput() end
@@ -126,7 +126,7 @@ local function flatten(rows)
         if row.render then
             list[#list + 1] = row --[[@as MenuWidget]]
         else
-            for _, w in ipairs(row) do list[#list + 1] = w end
+            for _, w in ipairs(row --[[@as MenuWidget[] ]]) do list[#list + 1] = w end
         end
     end
     return list
@@ -446,7 +446,8 @@ local audioTab = flatten {
 -- scrollbar sits in the space right of the last column.
 local KEY_COLUMNS = { { x = 0, w = 318 }, { x = 320, w = 396 }, { x = 718, w = 372 } }
 local KEY_TABLE_W, KEY_TABLE_H = 1110, 760
-local KEY_ROW_H, KEY_GROUP_H = 24, 32
+local KEY_ROW_H = 24
+local KEY_GROUP_H = 32
 
 local function keybindingTableHeight()
     local height = 0
@@ -464,19 +465,18 @@ local function keybindingRows(ctx)
     Gui:beginStackContainer()
     Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Top)
     Gui:setFixedSize(KEY_COLUMNS[3].x + KEY_COLUMNS[3].w, keybindingTableHeight())
-    ---@type number
-    local y = 0
+    local cursor = { y = 0 }
     for _, group in ipairs(ControlsHelp.groups()) do
-        MenuStyle.beginAt(ctx, 0, y, KEY_COLUMNS[3].x + KEY_COLUMNS[3].w, KEY_GROUP_H)
+        MenuStyle.beginAt(ctx, 0, cursor.y, KEY_COLUMNS[3].x + KEY_COLUMNS[3].w, KEY_GROUP_H)
         Gui:text(group.title, MenuStyle.fontOf("medium", 20), C.heading)
         Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Bottom)
         Gui:setMarginEx(2, 0, 0, 3)
         Gui:endContainer()
-        y = y + KEY_GROUP_H
+        cursor.y = cursor.y + KEY_GROUP_H
         for _, row in ipairs(group.rows) do
             local cells = { row.action, row.keys, row.gamepad }
             for column, cell in ipairs(cells) do
-                MenuStyle.beginAt(ctx, KEY_COLUMNS[column].x, y, KEY_COLUMNS[column].w, KEY_ROW_H - 1)
+                MenuStyle.beginAt(ctx, KEY_COLUMNS[column].x, cursor.y, KEY_COLUMNS[column].w, KEY_ROW_H - 1)
                 if column == 1 then
                     Gui:rect()
                     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Bottom)
@@ -491,8 +491,7 @@ local function keybindingRows(ctx)
                 Gui:setMaxWidth(KEY_COLUMNS[column].w - 12) -- a longer text ends with "…"
                 Gui:endContainer()
             end
-            ---@cast y number
-            y = y + KEY_ROW_H
+            cursor.y = cursor.y + KEY_ROW_H
         end
     end
     Gui:endContainer()

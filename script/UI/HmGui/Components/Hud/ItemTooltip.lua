@@ -3,6 +3,7 @@
 --- tinted header wash, tier pill, scannable stat rows, active
 --- ability callout, and origin + mass/value footer).
 
+local Cache = require("Render.Cache")
 local ItemTiers = require("Shared.Definitions.ItemTiers")
 
 ---@class ItemTooltip
@@ -82,9 +83,9 @@ function ItemTooltip.link(itemOrId, opts)
     Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
     Gui:setBackgroundColor(style.bg)
     if opts.brackets ~= false then
-        Gui:text("[", Cache.Font(fontName, fontSize), style.color)
+        Gui:text("[", Cache.Font(fontName, fontSize) --[[@as Font]], style.color)
     end
-    Gui:text(display .. (opts.brackets ~= false and "]" or ""), Cache.Font(fontName, fontSize), style.color)
+    Gui:text(display .. (opts.brackets ~= false and "]" or ""), Cache.Font(fontName, fontSize) --[[@as Font]], style.color)
     local isOver = Gui:isMouseOver(FocusType.Mouse)
     Gui:endContainer()
 
@@ -112,7 +113,7 @@ function ItemTooltip.renderTextWithLinks(text, fontName, size, baseColor)
     baseColor = baseColor or VALUE_COL
 
     if not str:find("%[.-%]") then
-        Gui:text(str, Cache.Font(fontName, size), baseColor)
+        Gui:text(str, Cache.Font(fontName, size) --[[@as Font]], baseColor)
         return
     end
 
@@ -127,18 +128,18 @@ function ItemTooltip.renderTextWithLinks(text, fontName, size, baseColor)
         if not s then
             local tail = str:sub(pos)
             if #tail > 0 then
-                Gui:text(tail, Cache.Font(fontName, size), baseColor)
+                Gui:text(tail, Cache.Font(fontName, size) --[[@as Font]], baseColor)
             end
             break
         end
         if s > pos then
-            Gui:text(str:sub(pos, s - 1), Cache.Font(fontName, size), baseColor)
+            Gui:text(str:sub(pos, s - 1), Cache.Font(fontName, size) --[[@as Font]], baseColor)
         end
         local item = ItemTiers.resolveItem(token)
         if item then
             ItemTooltip.link(item, { font = "TitilliumWebSemiBold", size = size })
         else
-            Gui:text("[" .. token .. "]", Cache.Font(fontName, size), baseColor)
+            Gui:text("[" .. token .. "]", Cache.Font(fontName, size) --[[@as Font]], baseColor)
         end
         pos = e + 1
     end
@@ -150,19 +151,19 @@ end
 -- at scale 1 and scaled as a whole, so widths measured with the font at its
 -- nominal size are the widths it draws at.
 ---@param fontName string
----@param size integer
+---@param size number
 ---@param text string|nil
 ---@return number
 local function textWidth(fontName, size, text)
     if text == nil or text == "" then return 0 end
-    return Cache.Font(fontName, size):getSize2(text).x
+    return (Cache.Font(fontName, size) --[[@as Font]]):getSize2(text).x
 end
 
 ---@param fontName string
----@param size integer
+---@param size number
 ---@return number
 local function lineHeight(fontName, size)
-    return Cache.Font(fontName, size):getLineHeight()
+    return (Cache.Font(fontName, size) --[[@as Font]]):getLineHeight()
 end
 
 --- `text` cut to fit `maxW` pixels, with an ellipsis when cut.
@@ -178,7 +179,7 @@ local function fitText(text, fontName, size, maxW)
     -- (the text goes to the engine, which wants valid UTF-8)
     ---@type integer[]
     local ends = {}
-    for at in text:gmatch("[%z\1-\127\194-\244][\128-\191]*()") do ends[#ends + 1] = at - 1 end
+    for at in text:gmatch("[%z\1-\127\194-\244][\128-\191]*()") do ends[#ends + 1] = (at --[[@as integer]]) - 1 end
     local lo, hi = 0, #ends
     while lo < hi do -- the most characters that fit with the ellipsis
         local mid = math.floor((lo + hi + 1) / 2)
@@ -195,24 +196,22 @@ end
 ---@param fontName string
 ---@param size integer
 ---@param maxW number
----@param maxLines integer|nil
+---@param maxLines? integer
 ---@return string[]
 local function wrapText(text, fontName, size, maxW, maxLines)
     ---@type string[]
     local lines = {}
-    ---@type string
-    local line = ""
+    local cur = { line = "" }
     for word in tostring(text or ""):gmatch("%S+") do
-        ---@type string
-        local candidate = line == "" and word or (line .. " " .. word)
+        local candidate = cur.line == "" and word or (cur.line .. " " .. word)
         if textWidth(fontName, size, candidate) <= maxW then
-            line = candidate
+            cur.line = candidate
         else
-            if line ~= "" then lines[#lines + 1] = line end
-            line = fitText(word, fontName, size, maxW)
+            if cur.line ~= "" then lines[#lines + 1] = cur.line end
+            cur.line = fitText(word, fontName, size, maxW)
         end
     end
-    if line ~= "" then lines[#lines + 1] = line end
+    if cur.line ~= "" then lines[#lines + 1] = cur.line end
     if maxLines and #lines > maxLines then
         ---@type string[]
         local kept = {}
@@ -323,28 +322,23 @@ local function layout(data, style)
     ---@type number
     local h = 8 + math.max(ICON, rows) + 8       -- header
     h = h + 1                                    -- divider
-    ---@type number
-    local body = 0
-    ---@type integer
-    local items = 0
+    ---@type { body: number, items: integer }
+    local acc = { body = 0, items = 0 }
     for _, row in ipairs(L.stats) do
-        body = body + (row.below and (small + value11) or math.max(small, value11))
-        items = items + 1
+        acc.body = acc.body + (row.below and (small + value11) or math.max(small, value11))
+        acc.items = acc.items + 1
     end
-    ---@cast body number
-    ---@cast items integer
     if L.ability then
-        body = body + 10 + #L.ability * lineHeight(ABIL_FONT, 11)
-        items = items + 1
+        acc.body = acc.body + 10 + #L.ability * lineHeight(ABIL_FONT, 11)
+        acc.items = acc.items + 1
     end
     if L.description then
-        body = body + 1 + #L.description * small
-        items = items + 2
+        acc.body = acc.body + 1 + #L.description * small
+        acc.items = acc.items + 2
     end
-    body = body + 1 + (L.footerStacked and 2 * value10 or value10)
-    items = items + 2
-    ---@cast h number
-    h = h + 8 + body + math.max(0, items - 1) * 5 + 8 + 2 -- body padding, spacing, border
+    acc.body = acc.body + 1 + (L.footerStacked and 2 * value10 or value10)
+    acc.items = acc.items + 2
+    h = h + 8 + acc.body + math.max(0, acc.items - 1) * 5 + 8 + 2 -- body padding, spacing, border
     L.height = h
     return L
 end
@@ -358,7 +352,7 @@ local function textLines(lines, fontName, size, color)
     Gui:beginVerticalContainer()
     Gui:setSpacing(0)
     for _, line in ipairs(lines) do
-        Gui:text(line, Cache.Font(fontName, size), color)
+        Gui:text(line, Cache.Font(fontName, size) --[[@as Font]], color)
     end
     Gui:endContainer()
 end

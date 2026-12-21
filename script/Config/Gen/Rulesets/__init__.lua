@@ -25,7 +25,7 @@ return {
 ---@field max? number
 ---@field value? any
 ---@field values? { value: any, weight: number }[]
----@field types? table
+---@field types? table<integer|string, unknown>
 ---@field fn? fun(rng: RNG, rule: Rule, context: GenerationContext): any
 ---@field parentKey? string for a ByType rule: the context key holding the type to look up (e.g. "beltType")
 ---@field condition? Condition
@@ -33,7 +33,7 @@ return {
 
 ---@class Condition
 ---@field type GenCondition
----@field criteria? table
+---@field criteria? table<string, unknown>
 ---@field ranges? { min: number, max: number, minSize?: number, maxSize?: number, minTemp?: number, maxTemp?: number, minGravity?: number, maxGravity?: number, minWidth?: number, maxWidth?: number, minDensity?: number, maxDensity?: number, minDistance?: number, maxDistance?: number, minLuminosity?: number, maxLuminosity?: number, weights?: table<integer, number>, itemWeights?: table<integer, table<string, number>>, value?: any }[]
 ---@field types? table<integer, { min?: number, max?: number, chance?: number, value?: any, weights?: table<integer, number> }>
 

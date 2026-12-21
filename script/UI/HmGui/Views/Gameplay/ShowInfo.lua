@@ -105,7 +105,7 @@ end
 ---@param h number
 local function sparkline(samples, w, h)
     local lo, hi = math.huge, -math.huge
-    ---@type [integer, number][]
+    ---@type { [1]: integer, [2]: number }[]
     local pts = {}
     for i, v in ipairs(samples) do
         if v then
@@ -139,8 +139,7 @@ end
 ---@return (number|false)[]|nil samples, string|nil station name
 local function priceSeries(itemId)
     local PriceHistory = require("Modules.Economy.Managers.PriceHistory")
-    ---@type Meridian|nil
-    local g = rawget(_G, "Meridian")
+    local g = rawget(_G, "Meridian") --[[@as Meridian|nil]]
     if g and g.docked and g.docked.key then
         local s = PriceHistory:get(g.docked.key, itemId)
         if s then return s, g.docked.label end
@@ -244,11 +243,10 @@ end
 
 ---@param ref RichRef
 local function shipBody(ref)
-    ---@type Meridian|nil
-    local g = rawget(_G, "Meridian")
+    local g = rawget(_G, "Meridian") --[[@as Meridian|nil]]
     local entity = ref.entity
     local record = entity and g and g.npcs and g.npcs:recordOf(entity) or nil
-    if not record then
+    if not g or not record then
         line("Out of sensor range.", 13, C.dim)
         return
     end
@@ -261,7 +259,7 @@ local function shipBody(ref)
             Reputation:isHostile(record.faction) and C.hostile or (Reputation:isFriendly(record.faction) and C.friendly or nil))
     end
     if record.role then row("Role", tostring(record.role):sub(1, 1):upper() .. tostring(record.role):sub(2)) end
-    local here = g and g:shipPosition()
+    local here = g:shipPosition()
     if here and entity and entity:isValid() then
         local PhysicsComponents = require("Modules.Physics.Components")
         local tf = entity:get(PhysicsComponents.Transform)

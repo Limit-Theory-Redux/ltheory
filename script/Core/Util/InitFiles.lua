@@ -126,7 +126,7 @@ function InitFiles:readUserInits()
     ---is GameState.ui.trackerBracketingRenderDistances).
     local function readSection(name)
         sectionName = name
-        ---@type table|nil
+        ---@type table<string, unknown>|nil
         local found = GameState
         for part in string.gmatch(name, "[^%.]+") do
             if found == nil or not isPlainTable(found) then

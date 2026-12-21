@@ -1,3 +1,4 @@
+local Cache = require("Render.Cache")
 local Sfx = require("Shared.Audio.Sfx")
 
 local ComponentFactory = require("UI.HmGui.UICore.ComponentFactory")
@@ -16,7 +17,6 @@ Slider.__index = Slider
 ---@field sound SFXObject|nil
 ---@field color UIComponentSliderColors
 ---@field callback function
----@field lastValue? number
 ---@field render fun(self: UIComponentSlider) renders the button
 
 ---@class UIComponentSliderConstructor
@@ -87,6 +87,9 @@ function Slider.new(_, args)
         callback = args.callback or function() Log.Warn("undefined slider callback function: " .. tostring(args.title)) end
     }
 
+    ---@type number|nil
+    local lastValue
+
     newSlider.render = function(self)
         if not self.state.visible() then
             return
@@ -96,7 +99,7 @@ function Slider.new(_, args)
         Gui:setAlignment(self.state.align()[1], self.state.align()[2])
 
         if self.state.title and self.state.title() then
-            Gui:text(self.state.title(), Cache.Font(self.state.font().name, self.state.font().size),
+            Gui:text(self.state.title(), Cache.Font(self.state.font().name, self.state.font().size) --[[@as Font]],
                 self.state.color().text)
             Gui:setAlignment(self.state.textAlign()[1], self.state.textAlign()[2])
         end
@@ -179,12 +182,12 @@ function Slider.new(_, args)
 
             local newOuterValue = internalValue / 100 * (maxValue - minValue) + minValue
 
-            if not self.lastValue then
-                self.lastValue = outerValue
+            if not lastValue then
+                lastValue = outerValue
             end
 
-            if newOuterValue ~= self.lastValue then
-                self.lastValue = self.state.currentValue()
+            if newOuterValue ~= lastValue then
+                lastValue = self.state.currentValue()
                 self.state.currentValue = function() return newOuterValue end
 
                 if self.state.sound then
@@ -238,8 +241,10 @@ function Slider.new(_, args)
             sliderValueText = string.format("%.0f", outerValue * 100) -- display as percentage
         end
 
+        ---@type number
+        local barHeight = self.state.size().y or self.state.height()
         Gui:text(sliderValueText,
-            Cache.Font(self.state.font().name, floor((self.state.size().y or self.state.height()) / 1.1)), -- calculate interior text size from slider bar height
+            Cache.Font(self.state.font().name, math.floor(barHeight / 1.1)) --[[@as Font]], -- calculate interior text size from slider bar height
             self.state.color().text)
         Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
 
@@ -251,7 +256,7 @@ function Slider.new(_, args)
         Gui:endContainer()
 
         -- callback
-        if self.lastValue and self.state.currentValue() ~= self.lastValue then
+        if lastValue and self.state.currentValue() ~= lastValue then
             self.state.callback(self.state.currentValue())
         end
     end

@@ -21,7 +21,7 @@ function Controls:onViewOpen(_isPageOpen)
     -- The keys of the scenario being played, as a group of their own
     local scenario = Meridian.scenario
     if scenario and scenario.controls then
-        ---@type { action: string, keys: string, gamepad: string }[]
+        ---@type ControlsHelpRow[]
         local rows = {}
         for _, row in ipairs(scenario.controls) do
             rows[#rows + 1] = { action = row.action, keys = row.keys, gamepad = "" }

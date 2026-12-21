@@ -1,6 +1,6 @@
 # Render validation
 
-Each script launches `ltr` with one `script/States/App/Rendering/*` scene,
+Each script launches `meridian` with one `script/States/App/Rendering/*` scene,
 waits for it to exit, and checks the probe values the scene logs (pixel
 readbacks) against expected thresholds.
 
@@ -13,7 +13,7 @@ artifacts, and anything but `wgpu` is rejected. Every run sets
 `MERIDIAN_WGPU_FATAL=1`, so the first wgpu validation error fails the scene.
 `WGPU_BACKEND` (`vulkan`, `metal`, `dx12`) overrides the platform's native API.
 
-Build `ltr` first. Logs go to `target/render_validation/`. Override the binary
+Build `meridian` first. Logs go to `target/render_validation/`. Override the binary
 with `MERIDIAN_EXE` or `CARGO_TARGET_DIR`. Exit code 0 means the scene passed.
 A run that times out is killed together with its process group
 (`launch.py`), on every platform.

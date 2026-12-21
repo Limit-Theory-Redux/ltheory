@@ -264,16 +264,17 @@ impl HmGuiContainer {
     fn widget_percent_size<const DIM: usize>(widget: &mut HmGuiWidget, size: f32) {
         // Child docking stretch has priority over fixed/percentage size
         // that in turn has higher priority than children stretch.
-        if size > 0.0 && !widget.alignment[DIM].is_extend() {
-            if let Length::Percent(percent) = widget.default_size[DIM] {
-                let widget_size = size * percent / 100.0;
+        if size > 0.0
+            && !widget.alignment[DIM].is_extend()
+            && let Length::Percent(percent) = widget.default_size[DIM]
+        {
+            let widget_size = size * percent / 100.0;
 
-                widget.min_size[DIM] = widget_size;
-                widget.inner_min_size[DIM] = widget_size
-                    - widget.border_width * 2.0
-                    - widget.margin_upper[DIM]
-                    - widget.margin_lower[DIM];
-            }
+            widget.min_size[DIM] = widget_size;
+            widget.inner_min_size[DIM] = widget_size
+                - widget.border_width * 2.0
+                - widget.margin_upper[DIM]
+                - widget.margin_lower[DIM];
         }
     }
 

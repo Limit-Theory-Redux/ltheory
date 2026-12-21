@@ -170,21 +170,19 @@ local function inventory(_)
     end
 
     table.sort(rows, function(a, b)
-        if invSortKey ~= "units" and invSortKey ~= "mass" and invSortKey ~= "worth" then
-            local sa = string.lower(a.item.displayName or "")
-            local sb = string.lower(b.item.displayName or "")
-            if sa == sb then return false end
-            if invSortAsc then return sa < sb else return sa > sb end
+        if invSortKey == "name" then
+            local na = string.lower(a.item.displayName or "")
+            local nb = string.lower(b.item.displayName or "")
+            if invSortAsc then return na < nb else return na > nb end
         end
-        ---@type number, number
-        local va, vb
+        local va, vb = 0, 0
         if invSortKey == "units" then
             va = a.units or 0
             vb = b.units or 0
         elseif invSortKey == "mass" then
             va = (a.item.mass or 0) * a.units
             vb = (b.item.mass or 0) * b.units
-        else
+        elseif invSortKey == "worth" then
             va = (a.item.startEquilibriumPrice or 0) * a.units
             vb = (b.item.startEquilibriumPrice or 0) * b.units
         end
@@ -334,9 +332,8 @@ local function inventory(_)
                 menuFor = r
             end
         end
-        ---@type string
-        local name = r.item.displayName
-        if #name > 26 then name = string.sub(name, 1, 24) .. ".." end
+        local rawName = r.item.displayName
+        local name = #rawName > 26 and (rawName:sub(1, 24) .. "..") or rawName
         local tierCol = ItemTiers.colorOf(r.item) or C.text
         local rowVol = math.floor((r.item.volume or r.item.mass or 0) * r.units + 0.5)
         E.cell(name, nameW, E.font(13), tierCol)
@@ -436,9 +433,8 @@ local function shipTab(game)
             local s = slots[j]
             card(cardW, s.name and (s.weapon and C.tealSoft or C.edge) or C.hairSoft, function()
                 E.label(s.label, s.name and s.weapon and C.teal or C.dim)
-                ---@type string
-                local name = s.name or "Empty"
-                if #name > 22 then name = string.sub(name, 1, 20) .. ".." end
+                local rawName = s.name or "Empty"
+                local name = #rawName > 22 and (rawName:sub(1, 20) .. "..") or rawName
                 Gui:text(name, E.font(14, s.name and "medium" or "regular"), s.name and C.text or C.dim)
             end)
         end

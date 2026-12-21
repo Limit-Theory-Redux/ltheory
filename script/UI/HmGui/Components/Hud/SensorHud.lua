@@ -240,7 +240,7 @@ local radar = { x = RADAR.compact.x, y = RADAR.compact.y, r = RADAR.compact.r, t
 --- to focused. Returns the eased focus, how much bigger the marks round its
 --- contacts are, and how much smaller your ship and heat are in radar radii.
 ---@param focus number
----@return number eased, number grow, number shrink
+---@return number, number, number
 local function focusRadar(focus)
     local t = focus * focus * (3 - 2 * focus)
     for _, key in ipairs({ "x", "y", "r", "tilt" }) do
@@ -255,7 +255,7 @@ end
 ---@param x number
 ---@param y number
 ---@param h? number
----@return number px, number py
+---@return number, number
 local function onRadar(x, y, h)
     h = h or 0
     local ct, st = math.cos(radar.tilt), math.sin(radar.tilt)
@@ -323,13 +323,13 @@ local SILHOUETTES = {
         lines = { { -0.35, -0.2, 0.35, -0.2 }, { -0.4, 0.3, 0.4, 0.3 } },
     },
 }
----@type UIPoint2D[]
-local stationOutline = {}
+---@type number[][]
+local stationOutline = {} -- a hexagon, its spokes corner to corner
 for i = 0, 5 do
     local a = (i * 60 + 30) * DEG
     stationOutline[i + 1] = { 0.9 * math.cos(a), 0.9 * math.sin(a) }
 end
-SILHOUETTES.station.outline = stationOutline -- a hexagon, its spokes corner to corner
+SILHOUETTES.station.outline = stationOutline
 
 --- What a full-scan line is about, as an icon; the words before its colon
 --- are left out then.
@@ -358,7 +358,7 @@ local TargetHologram = {
     },
     turnRate = 2, -- how quickly it turns to how it lies (and back), per second
     flash = 0.3,  -- a hit's flash, seconds
-    meshLists = setmetatable({}, { __mode = "k" }) --[[@as table<MeshWithMaterial[], Mesh[]>]],
+    meshLists = setmetatable({}, { __mode = "k" }) --[[@as table<any, Mesh[]>]],
 }
 
 --- The meshes of a sensor object's entity; nil when it has none (an object
@@ -373,7 +373,6 @@ function TargetHologram.meshesOf(o)
     if not list or #list == 0 then return nil end
     local meshes = TargetHologram.meshLists[list]
     if not meshes then
-        ---@type Mesh[]
         meshes = {}
         for i, entry in ipairs(list) do meshes[i] = entry.mesh end
         TargetHologram.meshLists[list] = meshes
@@ -395,7 +394,7 @@ function TargetHologram.attitudeOf(o, frame)
     local q = rb:getRot()
     local theirs = { q:getRight(), q:getUp(), q:getForward() }
     local ours = { frame.right, frame.up, frame.forward }
-    ---@type number[]
+    ---@type UIRotationMatrix3x3
     local m = {}
     for i = 1, 3 do
         for j = 1, 3 do
@@ -582,7 +581,8 @@ local function new(_, args)
 
         -- 1080p places to window pixels: the radar from the bottom centre,
         -- the target panel from the bottom right, the view from the top left.
-        local ax, ay = 0, 0 -- this anchor's offsets
+        ---@type number, number
+        local ax, ay -- this anchor's offsets
         local function anchorBottomCentre()
             local oy = focus.offsetY + (focus.focusedOffsetY - focus.offsetY) * fe
             ax, ay = W / 2 - 960 * s, H - 1080 * s + oy * s
@@ -657,11 +657,15 @@ local function new(_, args)
         ---@param dash? UIDashPattern
         local function radarCurve(c, alpha, width, radiusAt, segments, look, from, to, dash)
             from, to = from or 0, to or (2 * math.pi)
+            ---@param a number
+            ---@return number, number
             local function at(a)
                 local r = radiusAt(a)
                 return onRadar(r * math.sin(a), r * math.cos(a))
             end
             local step = (to - from) / segments
+            ---@param a number
+            ---@return number
             local function heading(a) -- screen direction of the curve at a, degrees (y down: clockwise grows)
                 local x0, y0 = at(a - 0.05 * step)
                 local x1, y1 = at(a + 0.05 * step)
@@ -690,7 +694,11 @@ local function new(_, args)
             local left, top = X(math.min(x0, x1, x2)), Y(math.min(y0, y1, y2))
             local w = math.max(1, (math.max(x0, x1, x2) - math.min(x0, x1, x2)) * s)
             local h = math.max(1, (math.max(y0, y1, y2) - math.min(y0, y1, y2)) * s)
+            ---@param x number
+            ---@return number
             local function fx(x) return (X(x) - left) / w end
+            ---@param y number
+            ---@return number
             local function fy(y) return (Y(y) - top) / h end
             Gui:triangle(color(c, alpha), fx(x0), fy(y0), fx(x1), fy(y1), fx(x2), fy(y2), false)
             Gui:setFixedSize(w, h)
@@ -716,6 +724,12 @@ local function new(_, args)
             end
         end
 
+        ---@param c UIRgbColor
+        ---@param alpha number
+        ---@param x number
+        ---@param y number
+        ---@param w number
+        ---@param h number
         local function rect(c, alpha, x, y, w, h)
             Gui:rect()
             Gui:setBackgroundColor(color(c, alpha))
@@ -724,6 +738,13 @@ local function new(_, args)
         end
 
         --- A round shape (`Gui:circle` or `ring`) of radius r around x, y.
+        ---@param shape "circle"|"ring"
+        ---@param c UIRgbColor
+        ---@param alpha number
+        ---@param x number
+        ---@param y number
+        ---@param r number
+        ---@param glow? boolean
         local function round(shape, c, alpha, x, y, r, glow)
             Gui[shape](Gui, color(c, alpha), glow == true)
             Gui:setFixedSize(2 * r * s, 2 * r * s)
@@ -732,6 +753,11 @@ local function new(_, args)
 
         --- An unresolved signal: a soft blob, brightest in the middle (two
         --- soft-edged discs and a glowing core on top of each other).
+        ---@param c UIRgbColor
+        ---@param alpha number
+        ---@param x number
+        ---@param y number
+        ---@param r number
         local function blob(c, alpha, x, y, r)
             round("circle", c, 0.25 * alpha, x, y, r)
             round("circle", c, 0.4 * alpha, x, y, 0.55 * r)
@@ -758,7 +784,9 @@ local function new(_, args)
             if dash then Gui:setStrokeDash(dash[1] * s, dash[2] * s, (dash[3] or 0) * s) end
         end
 
-        local function font(size) return Cache.Font(FONT, math.max(FONT_MIN, math.floor(size * s + 0.5))) end
+        ---@param size number
+        ---@return Font
+        local function font(size) return require("Render.Cache").Font(FONT, math.max(FONT_MIN, math.floor(size * s + 0.5))) --[[@as Font]] end
 
         --- Text with a dark halo, its baseline at y; align "left", "right" or "center".
         ---@param str string
@@ -818,7 +846,17 @@ local function new(_, args)
 
         --- A map icon centred on x, y, its longer side `size`, tinted `c`;
         --- `glow` (0 to 1) draws its soft glow under it.
+        ---@param name string
+        ---@param x number
+        ---@param y number
+        ---@param size number
+        ---@param c UIRgbColor
+        ---@param alpha number
+        ---@param glow? number
         local function mapIcon(name, x, y, size, c, alpha, glow)
+            ---@param tex Tex2D
+            ---@param box number
+            ---@param a number
             local function image(tex, box, a)
                 Gui:image(tex)
                 Gui:setImageColor(color(c, a))
@@ -831,6 +869,12 @@ local function new(_, args)
         end
 
         --- Small icons in a box of size `z` round x, y.
+        ---@param kind string
+        ---@param x number
+        ---@param y number
+        ---@param z number
+        ---@param c UIRgbColor
+        ---@param alpha number
         local function icon(kind, x, y, z, c, alpha)
             local w = 1.4
             if kind == "bolt" then
@@ -917,6 +961,9 @@ local function new(_, args)
 
         --- A tier's look for the echo meter's notches: T3 a filled triangle,
         --- T4 one with a bright core.
+        ---@param tier integer
+        ---@param x number
+        ---@param y number
         local function tierIcon(tier, x, y)
             shape({ { 0, -1 }, { 0.92, 0.7 }, { -0.92, 0.7 } }, x, y, 5, style.pale, 0.95, 1.3, 0.8)
             if tier >= 4 then round("circle", style.core, 1, x, y + 0.5, 1.6, true) end
@@ -970,7 +1017,7 @@ local function new(_, args)
                 ---@param side number
                 ---@param lift number
                 ---@param inset number
-                ---@return number ex, number ey, number ux, number uy
+                ---@return number, number, number, number
                 local function edgePoint(px, py, depth, side, lift, inset)
                     ---@type number, number
                     local ux, uy
@@ -1018,19 +1065,14 @@ local function new(_, args)
                         and c.distance <= HOSTILE_SHOW
                     -- sensed (a lost one only as the target's ghost); planets and stars only as the target
                     local sensed = c.world and (r.tier >= 1 or c.ghost or threat) and (isTarget or not c.ghost)
-                    if sensed and (isTarget or (o.kind ~= "planet" and o.kind ~= "star")) then
-                        local dx = (c.world.x --[[@as number]]) - (camPos.x --[[@as number]])
-                        local dy = (c.world.y --[[@as number]]) - (camPos.y --[[@as number]])
-                        local dz = (c.world.z --[[@as number]]) - (camPos.z --[[@as number]])
+                    if sensed and c.world and (isTarget or (o.kind ~= "planet" and o.kind ~= "star")) then
+                        local world = c.world --[[@as { x: number, y: number, z: number }]]
+                        local dx, dy, dz = world.x - camPos.x, world.y - camPos.y, world.z - camPos.z
                         local depth = dx * fwd.x + dy * fwd.y + dz * fwd.z
                         local side = dx * rgt.x + dy * rgt.y + dz * rgt.z
                         local lift = dx * upv.x + dy * upv.y + dz * upv.z
-                        ---@type number|nil
-                        local px
-                        ---@type number|nil
-                        local py
-                        ---@type number|nil
-                        local size
+                        ---@type number|nil, number|nil, number|nil
+                        local px, py, size
                         if depth > 0 then
                             px = cx + side / (depth * tanHalf) * cy -- the same scale both ways: square pixels
                             py = cy - lift / (depth * tanHalf) * cy
@@ -1047,7 +1089,7 @@ local function new(_, args)
                         if onScreen and px and py and isTarget and not reticled then
                             -- brackets, its icon inside while it's small on screen, its
                             -- distance under them and its name over them once it's identified
-                            local half, arm = math.max(BRACKET.half, size + 8), BRACKET.arm
+                            local half, arm = math.max(BRACKET.half, (size or 0) + 8), BRACKET.arm
                             for _, sgn in ipairs({ { -1, -1 }, { 1, -1 }, { 1, 1 }, { -1, 1 } }) do
                                 local sx, sy = sgn[1], sgn[2]
                                 polyline(style.pale, 0.85 * alpha, 1.4, {
@@ -1067,8 +1109,8 @@ local function new(_, args)
                             if shown >= 3 and o.name then
                                 text(o.name, px - half, py - half - 11, 12, style.pale, 0.95 * alpha, "left")
                             end
-                            text(SensorText.distance(c.distance or 0), px, py + half + 17, 11, style.pale, 0.8 * alpha, "center")
-                        elseif small and not reticled and not ((o.kind == "station" or o.labelled) and placeLabels) then
+                            text(SensorText.distance(c.distance), px, py + half + 17, 11, style.pale, 0.8 * alpha, "center")
+                        elseif small and px and py and not reticled and not ((o.kind == "station" or o.labelled) and placeLabels) then
                             -- (a station's, and a named ship's, icon comes from the world's labels)
                             if shown <= 1 then
                                 blob(style.unknown, 0.9, px, py, MARKER_BLOB * 0.8)
@@ -1186,7 +1228,7 @@ local function new(_, args)
 
             do -- where signals come from: a bulge per heard object, as wide as the sensor is coarse
                 local width = 2 + 12 * math.sqrt(picture.dials.resolution)
-                ---@type UIPoint2D[]
+                ---@type number[][]
                 local bumps = {}
                 for _, c in ipairs(picture.objects) do
                     local p = c.reading.passive

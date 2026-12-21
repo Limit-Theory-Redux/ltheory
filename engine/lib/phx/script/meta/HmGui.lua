@@ -9,15 +9,6 @@ HmGui = {}
 ---@param sy number
 function HmGui:beginGui(sx, sy) end
 
--- Finish GUI declaration, calculate hierarchy widgets sizes and layout.
----@param r Renderer
----@param input Input
-function HmGui:endGui(r, input) end
-
--- Pass information about widgets to the renderer and draw them.
----@param r Renderer
-function HmGui:draw(r) end
-
 -- The blurred scene behind the UI, for the frosted backgrounds of the
 -- next `draw` (`set_backdrop_blur`): set each frame a scene is drawn,
 -- as it is forgotten after drawing. `image` is the scene's size or a

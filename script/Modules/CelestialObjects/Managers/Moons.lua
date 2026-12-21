@@ -50,7 +50,7 @@ end
 --- Whether a moon is worth showing from `here`: near enough its planet,
 --- within `showWithin` of its orbit. A moon with no planet always is.
 ---@param moon Entity
----@param here Position|table|nil {x, y, z}
+---@param here Position|{ x: number, y: number, z: number }|nil {x, y, z}
 ---@return boolean
 function Moons.shown(moon, here)
     if not here then return true end

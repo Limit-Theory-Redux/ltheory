@@ -151,6 +151,7 @@ function GalaxyMap:open(state, galaxy, currentId, course)
     state.rDownX, state.rDownY, state.rDragged = nil, nil, false
     if Meridian then SystemSurveyLog:recordSystemVisit(Meridian) end
 
+    ---@type number, number, number, number
     local minX, maxX, minZ, maxZ = math.huge, -math.huge, math.huge, -math.huge
     for _, system in ipairs(galaxy.systems) do
         local p = system.position
@@ -159,6 +160,7 @@ function GalaxyMap:open(state, galaxy, currentId, course)
     end
     state.centerX, state.centerZ = (minX + maxX) / 2, (minZ + maxZ) / 2
     state.panX, state.panY = 0, 0
+    ---@type number
     local span = math.max(maxX - minX, maxZ - minZ, 1)
     state.zoom = math.min(Window:width(), Window:height()) * 0.8 / span
     state.zoomTarget = state.zoom
@@ -189,7 +191,7 @@ end
 
 --- A system's hostility level (Config.game.hostility.levels), or nil.
 ---@param system GalaxySystem
----@return table|nil
+---@return { name?: string, color?: number[], [string]: unknown }|nil
 local function hostilityOf(system)
     return system.hostility and Config.game.hostility.levels[system.hostility] or nil
 end
@@ -468,10 +470,13 @@ local function ensureBgStars()
     ---@type integer
     local v = 13371
     for i = 1, 95 do
+        ---@type integer
         local v1 = (v * 1103515245 + 12345) % 2147483648
         local nx = (v1 % 10000) / 10000
+        ---@type integer
         local v2 = (v1 * 1103515245 + 12345) % 2147483648
         local ny = (v2 % 10000) / 10000
+        ---@type integer
         local v3 = (v2 * 1103515245 + 12345) % 2147483648
         local a = 0.08 + ((v3 % 22) / 100)
         v = v3
@@ -592,6 +597,7 @@ function GalaxyMap:draw(state, x, y, sx, sy)
     end
 
     -- Where the bounty contracts' targets are (the hardest one per system)
+    ---@type table<integer, BountyContract>
     local bountyIn = {}
     for _, k in ipairs(BountyBoard.contracts) do
         if k.systemId and not k.revenge and (not bountyIn[k.systemId] or k.tier > bountyIn[k.systemId].tier) then
@@ -600,6 +606,7 @@ function GalaxyMap:draw(state, x, y, sx, sy)
     end
 
     -- Where station contracts are to be handed in (the first per system)
+    ---@type table<integer, Contract>
     local contractIn = {}
     for _, k in ipairs(ContractBoard.contracts) do
         local _, _, system = ContractBoard.handInAt(k)
@@ -848,6 +855,7 @@ function GalaxyMap:drawLegend(x, y, state)
     for _, p in ipairs(Polities.list) do
         if Polities:heldBy(p.id) > 0 then powers[#powers + 1] = p end
     end
+    ---@type table<integer, { name: string, color: number[] }>
     local levels = Config.game.hostility.levels
     local first = 1
     if levels[0] and state and state.galaxy then
@@ -916,6 +924,7 @@ function GalaxyMap:drawSearchAndFilters(state, x, y, filterActive, matchCount, t
     local py = y + boxH + 8
     local px = x
     local pillH = 22
+    ---@type { x: number, y: number, w: number, h: number, id: string }[]
     local rects = {}
     local active = state.filter or "all"
     for _, pill in ipairs(FILTER_PILLS) do
@@ -995,6 +1004,7 @@ function GalaxyMap:drawInfo(state, right, y)
 
     local system = galaxy.systems[id]
     if not system then return end
+    ---@type integer[]|nil
     local route
     if previewing then
         route = id ~= state.currentId and GalaxyGenerator:route(galaxy, state.currentId, id) or nil
@@ -1045,6 +1055,7 @@ function GalaxyMap:drawInfo(state, right, y)
         local bx, used = x, 0
         local list = Polities:sharesOf(id)
         for i, sh in ipairs(list) do
+            ---@type number
             local sw = i == #list and (w - used) or math.floor(w * sh.share + 0.5)
             local _, c = Polities:holderName(sh.id)
             if sw > 0 then DrawEx.SimpleRect(bx, ty + 2, sw, 5, Color(c[1], c[2], c[3], sh.id == Polities.PLAYER and 1 or 0.7)) end
@@ -1053,14 +1064,17 @@ function GalaxyMap:drawInfo(state, right, y)
         ---@cast ty number
         ty = ty + 12
         text('Roboto', Polities:sharesLine(id, 3), 11, x, ty, w, 18, SUB)
+        ---@cast ty number
         ty = ty + 20
     end
     if #obsFactions > 0 then
+        ---@type string[]
         local fnames = {}
         for _, fid in ipairs(obsFactions) do
             fnames[#fnames + 1] = Factions.name(fid)
         end
         text('Roboto', "Factions: " .. table.concat(fnames, ", "), 11, x, ty, w, 18, SUB)
+        ---@cast ty number
         ty = ty + 20
     end
 
@@ -1171,6 +1185,7 @@ function GalaxyMap:drawInfo(state, right, y)
             require("Modules.Economy.Managers.PlayerWallet").format(PlayerFaction:claimCost(id))),
             12, btn.x, btn.y, btn.w, btn.h, TEXT, 0.5)
         state.claimBtnRect = btn
+        ---@cast ty number
         ty = ty + 30
     end
 
@@ -1210,6 +1225,7 @@ function GalaxyMap:drawContextMenu(state)
         canJump = ok == true
     end
 
+    ---@type { label: string, enabled: boolean, action: fun() }[]
     local entries = {}
     entries[#entries + 1] = {
         label = id == state.currentId and "Set Destination (here)" or (route and "Set Destination" or "Set Destination (no route)"),
@@ -1302,6 +1318,7 @@ function GalaxyMap:drawContextMenu(state)
     cy = cy + 6
 
     local mp = Input:mouse():position()
+    ---@type { x: number, y: number, w: number, h: number, enabled: boolean, action: fun() }[]
     local hitList = {}
     for _, e in ipairs(entries) do
         local r = { x = mx + 4, y = cy, w = menuW - 8, h = itemH, enabled = e.enabled, action = e.action }

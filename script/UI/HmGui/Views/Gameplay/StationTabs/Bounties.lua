@@ -46,7 +46,7 @@ function StationTabs.cashVouchers(g)
         { 1.0, 0.85, 0.35 })
 end
 
----@param _station StationEntity
+---@param _station Entity
 ---@param W number
 ---@param H number
 function StationTabs.bounties(_station, W, H)
@@ -79,7 +79,7 @@ function StationTabs.bounties(_station, W, H)
         reward = function(o) return o.reward or 0 end,
     }, target)
     local contracts = BountyBoard.contracts
-    local maxC = (Config.game.bounties.maxContracts or 3) --[[@as integer]]
+    local maxC = Config.game.bounties.maxContracts --[[@as integer]]
     local detailW = 460
     local leftW = W - detailW - 24
     st.index = math.max(1, math.min(st.index or 1, math.max(1, #offers)))

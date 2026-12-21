@@ -4,6 +4,7 @@ local CreditsView = UICore.View {
     noDarken = true -- the modal carries its own background
 }
 
+local Cache = require("Render.Cache")
 ---@type UIRouter
 local UIRouter = require("UI.HmGui.UICore.UIRouter")
 local MenuStyle = require("UI.HmGui.Styles.MenuStyle")
@@ -21,6 +22,7 @@ end
 -- run of people with the same role under that role as a subheading.
 local headerOrder = { "BASED ON THE IDEAS & WORKS OF", "MAINTAINERS", "CONTRIBUTORS" }
 
+---@return { kind: string, text: string }[]
 local function creditLines()
     ---@type string[]
     local headers = {}
@@ -45,10 +47,9 @@ local function creditLines()
     for _, header in ipairs(headers) do
         lines[#lines + 1] = { kind = "heading", text = MenuStyle.sentenceCase(header) }
         ---@type string|nil
-        local lastRole
-        ---@type { name: string, teams?: string }[]
-        local people = Config.credits[header]
-        for _, person in ipairs(people) do
+        local lastRole = nil
+        local group = Config.credits[header] --[[@as { name: string, teams?: string }[] ]]
+        for _, person in ipairs(group) do
             if person.teams and person.teams ~= lastRole then
                 lines[#lines + 1] = { kind = "role", text = person.teams }
                 lastRole = person.teams
@@ -101,7 +102,7 @@ CreditsView:addContent(UIComponent.MenuScreen {
                         Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Center)
                         Gui:setChildrenAlignment(AlignHorizontal.Center, AlignVertical.Center)
                         Gui:setSpacing(8)
-                        Gui:text("M E R I D I A N", Cache.Font("RobotoLight", 52), Color(0.95, 0.96, 0.97, 1.0))
+                        Gui:text("M E R I D I A N", Cache.Font("RobotoLight", 52) --[[@as Font]], Color(0.95, 0.96, 0.97, 1.0))
                         Gui:beginStackContainer()
                         Gui:setFixedSize(220, 2)
                         Gui:setBackgroundColor(Color(0.25, 0.82, 0.75, 1.0))

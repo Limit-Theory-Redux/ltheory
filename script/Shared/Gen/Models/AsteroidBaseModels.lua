@@ -275,7 +275,7 @@ end
 ---@param seed GameSeed
 ---@param archetype string "hideout"|"miningOutpost"
 ---@param config { material?: MaterialInstance, paintColor?: number[] }|nil { material?, paintColor? }
----@return table { mesh: Mesh, meshes: MeshWithMaterial[], archetype: string, parts: table[], cave: AsteroidCaveGeom }
+---@return { mesh: Mesh, meshes: MeshWithMaterial[], archetype: string, parts: table<string, unknown>[], cave: AsteroidCaveGeom }
 function AsteroidBaseModels.generate(seed, archetype, config)
     config = config or {}
     archetype = (archetype == "miningOutpost") and "miningOutpost" or "hideout"

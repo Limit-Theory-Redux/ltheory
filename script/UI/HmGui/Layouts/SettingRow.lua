@@ -1,3 +1,4 @@
+local Cache = require("Render.Cache")
 local ComponentFactory = require("UI.HmGui.UICore.ComponentFactory")
 
 ---@class UILayoutSettingRowFactory
@@ -29,8 +30,7 @@ function SettingRow.new(_, args)
 
     ---@return number
     local function measureLabel()
-        local sz = type(labelSize) == "function" and labelSize() or labelSize
-        return Cache.Font(labelFont, sz --[[@as number]]):getSize2(args.label).x
+        return (Cache.Font(labelFont, labelSize) --[[@as Font]]):getSize2(args.label).x
     end
 
     -- set by `UILayout.SettingList` once the row is in one

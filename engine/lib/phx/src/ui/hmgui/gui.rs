@@ -89,7 +89,7 @@ impl HmGui {
         if self.caret.0 != hash || self.caret.1 != pos {
             self.caret = (hash, pos, now);
         }
-        (now - self.caret.2).as_millis() / BLINK_MS % 2 == 0
+        ((now - self.caret.2).as_millis() / BLINK_MS).is_multiple_of(2)
     }
 
     pub fn clipboard_get_text(&mut self) -> String {
@@ -117,10 +117,10 @@ impl HmGui {
             }
         }
 
-        if let Some(clipboard) = self.clipboard.as_mut() {
-            if let Err(err) = clipboard.set_text(text) {
-                warn!("Cannot set clipboard text. Error: {err}");
-            }
+        if let Some(clipboard) = self.clipboard.as_mut()
+            && let Err(err) = clipboard.set_text(text)
+        {
+            warn!("Cannot set clipboard text. Error: {err}");
         }
     }
 
@@ -364,11 +364,11 @@ impl HmGui {
         let widget = widget_rf.as_ref();
         let is_mouse_over = widget.contains_point(self.focus_pos);
 
-        if let WidgetItem::Container(container) = &widget.item {
-            if !container.clip || is_mouse_over {
-                for widget_rf in container.children.iter().rev() {
-                    self.check_mouse_over(widget_rf.clone());
-                }
+        if let WidgetItem::Container(container) = &widget.item
+            && (!container.clip || is_mouse_over)
+        {
+            for widget_rf in container.children.iter().rev() {
+                self.check_mouse_over(widget_rf.clone());
             }
         }
 
@@ -408,6 +408,7 @@ impl HmGui {
 
     /// Finish GUI declaration, calculate hierarchy widgets sizes and layout.
     // TODO: do not calculate layout for the widgets that go out of the screen. If possible.
+    #[bind(meta = false)]
     pub fn end_gui(&mut self, r: &mut Renderer, input: &Input) {
         Profiler::begin("HmGui_End");
 
@@ -461,6 +462,7 @@ impl HmGui {
 
     /// Pass information about widgets to the renderer and draw them.
     // TODO: optimize - do not pass to the renderer widgets that are outside of the rendering region
+    #[bind(meta = false)]
     pub fn draw(&mut self, r: &mut Renderer) {
         Profiler::begin("HmGui_Draw");
 
@@ -1073,10 +1075,10 @@ impl HmGui {
 
         if focused {
             self.active_widget = Some(widget.hash);
-        } else if let Some(hash) = self.active_widget {
-            if widget.hash == hash {
-                self.active_widget = None;
-            }
+        } else if let Some(hash) = self.active_widget
+            && widget.hash == hash
+        {
+            self.active_widget = None;
         }
     }
 
@@ -1094,12 +1096,11 @@ impl HmGui {
 
     /// Returns true if there is an editable text view in focus.
     pub fn has_active_input(&self) -> bool {
-        if let Some(hash) = self.active_widget {
-            if let Some(data) = self.data(hash) {
-                if let Some(text_view) = &data.text_view {
-                    return text_view.is_editable();
-                }
-            }
+        if let Some(hash) = self.active_widget
+            && let Some(data) = self.data(hash)
+            && let Some(text_view) = &data.text_view
+        {
+            return text_view.is_editable();
         }
 
         false

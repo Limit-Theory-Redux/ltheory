@@ -3,6 +3,7 @@ local TitleView = UICore.View {
     name = "Title"
 }
 
+local Cache = require("Render.Cache")
 ---@type UIRouter
 local UIRouter = require("UI.HmGui.UICore.UIRouter")
 local MusicPlayer = require('Shared.Audio.MusicPlayer')
@@ -109,13 +110,18 @@ end
 local LOGO_ASPECT = 674 / 4096
 -- and a soft dark shadow of it, drawn under it so it reads over a bright
 -- planet in the background
-local logoTexture, shadowTexture = nil, nil
+---@type Tex2D|nil
+local logoTexture = nil
+---@type Tex2D|nil
+local shadowTexture = nil
+---@return Tex2D
 local function logo()
-    logoTexture = logoTexture or Cache.Texture("ui/meridian_wordmark", true)
+    logoTexture = logoTexture or (Cache.Texture("ui/meridian_wordmark", true) --[[@as Tex2D]])
     return logoTexture
 end
+---@return Tex2D
 local function logoShadow()
-    shadowTexture = shadowTexture or Cache.Texture("ui/meridian_wordmark_shadow", true)
+    shadowTexture = shadowTexture or (Cache.Texture("ui/meridian_wordmark_shadow", true) --[[@as Tex2D]])
     return shadowTexture
 end
 
@@ -161,7 +167,7 @@ local textContainer = UIComponent.Container {
             Gui:setFixedSize(8 * sc, 8 * sc)
             Gui:circle(Color(0.25, 0.82, 0.75, textOpacity), false)
             Gui:endContainer()
-            Gui:text("P R E S S   A N Y   K E Y   T O   C O N T I N U E", Cache.Font("RobotoMedium", math.floor(13 * sc + 0.5)),
+            Gui:text("P R E S S   A N Y   K E Y   T O   C O N T I N U E", Cache.Font("RobotoMedium", math.floor(13 * sc + 0.5)) --[[@as Font]],
                 Color(0.89, 0.91, 0.93, textOpacity))
             Gui:endContainer()
         end }
@@ -176,7 +182,7 @@ local versionContainer = UIComponent.Container {
     layoutType = GuiLayoutType.Vertical,
     contents = {
         UIComponent.RawInput { fn = function()
-            Gui:text("v" .. tostring(Config.gameVersion), Cache.Font("FiraMono", 13), Color(0.55, 0.58, 0.62, 1.0))
+            Gui:text("v" .. tostring(Config.gameVersion), Cache.Font("FiraMono", 13) --[[@as Font]], Color(0.55, 0.58, 0.62, 1.0))
         end }
     }
 }

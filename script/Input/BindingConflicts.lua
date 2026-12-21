@@ -16,10 +16,21 @@ local LIVE_APP_KEYS = {
     "Pause", "ToggleHUD", "ToggleWireframe",
 }
 
+---@class BindingSource
+---@field name string
+---@field table table<string, ActionBinding|integer|unknown>
+---@field raw? boolean
+
+---@class BindingConflict
+---@field context string
+---@field chord string
+---@field key string
+---@field actions string[]
+
 --- Which binding tables are live together. Flight and the free camera are
 --- separate (the free camera moves the camera, not the ship), as is the map.
 --- App-level keys (pause, screenshot, debug toggles) are live everywhere.
----@return table<string, table[]> context name -> { { name, table, isRaw } }
+---@return table<string, BindingSource[]> context name -> { { name, table, raw } }
 local function contexts()
     local Ship = require("Input.ActionBindings.ShipActions")
     local General = require("Input.ActionBindings.GeneralActions")
@@ -38,7 +49,7 @@ end
 
 --- The chords one binding of an action uses: a key, a pair's two keys, a
 --- combo's keys together. Each as a stable string ("57", "41+70").
----@param bind table|integer a Control (Input/Control.lua) or a raw button
+---@param bind ControlBind|integer a Control (Input/Control.lua) or a raw button
 ---@param out string[]
 local function chordsOf(bind, out)
     if type(bind) == "number" then
@@ -68,7 +79,7 @@ local function chordsOf(bind, out)
 end
 
 --- Every (chord, action) a context uses.
----@param sources table[]
+---@param sources BindingSource[]
 ---@return table<string, string[]> chord -> actions using it ("Ship.Roll")
 local function usage(sources)
     local byChord = {}
@@ -118,7 +129,7 @@ function BindingConflicts.describe(chord)
 end
 
 --- Every clash: { context, chord, key (readable), actions }, sorted.
----@return table[]
+---@return BindingConflict[]
 function BindingConflicts.find()
     local found = {}
     for contextName, sources in pairs(contexts()) do

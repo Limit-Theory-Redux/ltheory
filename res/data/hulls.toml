@@ -5,7 +5,7 @@
 #
 # `class`: S (frigate/corvette), M (cruiser/destroyer), L (battleship/freighter), C (capital).
 # `sockets`: mirrored weapon-mount pairs (each entry generates a left/right pair).
-#   pairId: ForeOuter | ForeHeavy | MidOuter | MidHeavy | MidPd
+#   pairId: ForeOuter | ForeHeavy | MidOuter | MidHeavy | MidPd | AftPd
 #   zone: Fore | Mid | Aft
 #   surfaceBand: Top | Bottom
 #   mountSizeClass: S | M | L | C
@@ -40,7 +40,7 @@ scale = 0.014
 stats = { maxHealth = 700, maxShield = 160, shieldRegen = 6 }
 capacitor = { maxCharge = 30, chargeRate = 20 }
 sockets = [
-    { pairId = "ForeOuter", zone = "Fore", surfaceBand = "Top", mountSizeClass = "M", mountRole = "Line", z = 0.75, xFactor = 0.5 },
+    { pairId = "ForeOuter", zone = "Fore", surfaceBand = "Top", mountSizeClass = "S", mountRole = "Line", z = 0.75, xFactor = 0.5 },
     { pairId = "MidPd", zone = "Mid", surfaceBand = "Top", mountSizeClass = "S", mountRole = "PointDefense", z = -0.45, xFactor = 0.55 },
 ]
 
@@ -86,10 +86,11 @@ item = "Hydra Hull"
 moduleSlots = 7
 scale = 0.034
 stats = { maxHealth = 22000, maxShield = 8500, shieldRegen = 65, armor = 18 }
-capacitor = { maxCharge = 105, chargeRate = 52 }
+capacitor = { maxCharge = 130, chargeRate = 64 }
 sockets = [
     { pairId = "ForeHeavy", zone = "Fore", surfaceBand = "Top", mountSizeClass = "L", mountRole = "Heavy", z = 0.95, xFactor = 0.45 },
     { pairId = "MidHeavy", zone = "Mid", surfaceBand = "Top", mountSizeClass = "L", mountRole = "Heavy", z = -0.5, xFactor = 0.55 },
+    { pairId = "MidPd", zone = "Mid", surfaceBand = "Top", mountSizeClass = "S", mountRole = "PointDefense", z = 0.05, xFactor = 0.65 },
 ]
 
 [[hull]]
@@ -102,10 +103,12 @@ item = "Leviathan Hull"
 moduleSlots = 8
 scale = 0.05
 stats = { maxHealth = 62000, maxShield = 30000, shieldRegen = 170, armor = 25 }
-capacitor = { maxCharge = 170, chargeRate = 80 }
+capacitor = { maxCharge = 220, chargeRate = 105 }
 sockets = [
     { pairId = "ForeHeavy", zone = "Fore", surfaceBand = "Top", mountSizeClass = "C", mountRole = "Heavy", z = 0.95, xFactor = 0.42 },
     { pairId = "MidHeavy", zone = "Mid", surfaceBand = "Top", mountSizeClass = "L", mountRole = "Heavy", z = -0.6, xFactor = 0.55 },
+    { pairId = "MidPd", zone = "Mid", surfaceBand = "Top", mountSizeClass = "S", mountRole = "PointDefense", z = 0.1, xFactor = 0.64 },
+    { pairId = "AftPd", zone = "Aft", surfaceBand = "Top", mountSizeClass = "S", mountRole = "PointDefense", z = -0.85, xFactor = 0.52 },
 ]
 
 [[hull]]
@@ -179,10 +182,12 @@ cargoCapacity = 4200
 bonuses = { scanRange = 1.25 }
 scale = 0.046
 stats = { maxHealth = 32000, maxShield = 20000, shieldRegen = 150, armor = 18 }
-capacitor = { maxCharge = 160.0, chargeRate = 76.0 }
+capacitor = { maxCharge = 210.0, chargeRate = 100.0 }
 sockets = [
     { pairId = "ForeHeavy", zone = "Fore", surfaceBand = "Top", mountSizeClass = "L", mountRole = "Heavy", z = 0.9, xFactor = 0.46 },
     { pairId = "MidOuter", zone = "Mid", surfaceBand = "Top", mountSizeClass = "M", mountRole = "Line", z = -0.48, xFactor = 0.58 },
+    { pairId = "MidPd", zone = "Mid", surfaceBand = "Top", mountSizeClass = "S", mountRole = "PointDefense", z = 0.12, xFactor = 0.64 },
+    { pairId = "AftPd", zone = "Aft", surfaceBand = "Top", mountSizeClass = "S", mountRole = "PointDefense", z = -0.82, xFactor = 0.54 },
 ]
 
 [[hull]]

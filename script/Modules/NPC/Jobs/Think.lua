@@ -367,17 +367,28 @@ local function transportJob(npc, ctx)
         local run = blockadeRunJob(npc, ctx, dockable)
         if run then return run end
     elseif stats.stops == "hideouts" then
-        -- A new load of parts for each run (it came in from outside)
+        local Attrition = require("Modules.Economy.Managers.Attrition")
+        local Manifests = require("Modules.Economy.Managers.Manifests")
+        local now = (ctx.game and ctx.game.simTime) or 0
+        local hideoutDock
+        for _, dock in ipairs(places.docks or {}) do
+            if dock.hideout and ctx:canDock(npc, dock) then hideoutDock = dock break end
+        end
+        local ready = hideoutDock ~= nil and Attrition:canResupply(hideoutDock.entity, now)
+        -- A new load of parts for each run (it came in from outside); when the
+        -- hideout is ready for resupply, fenced plunder scales up the load.
         if not npc.manifest or #npc.manifest == 0 then
-            npc.manifest = require("Modules.Economy.Managers.Manifests").roll(npc.role, rng)
+            local bonus, subsidy = 0, 0
+            if ready then
+                bonus, subsidy = Manifests.plunderBonus(hideoutDock.entity)
+            end
+            npc.manifest = Manifests.roll(npc.role, rng, bonus)
+            npc.plunderSubsidy = subsidy > 0 and subsidy or nil
         end
         for _, gate in ipairs(places.gates) do pool[#pool + 1] = gate.position end
         for _, p in ipairs(places.pointsOfInterest) do pool[#pool + 1] = p end
-        -- The system's hideout, if it has one: every run calls there (to
-        -- unload the parts its rebuilds want: Transport, Attrition:supply)
-        for _, dock in ipairs(places.docks or {}) do
-            if dock.hideout and ctx:canDock(npc, dock) then hideout = { dock = dock } break end
-        end
+        -- Only call at the hideout when its per-hideout resupply cooldown is ready
+        if ready then hideout = { dock = hideoutDock } end
     else
         -- Stations it may dock at; try a real profit/shortage trade route first
         local dockable = {}

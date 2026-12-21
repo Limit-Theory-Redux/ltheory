@@ -152,7 +152,7 @@ function ExplorationData.salvage()
     local p = raw.pools or {}
 
     ---@param section string
-    ---@param list table[]|nil
+    ---@param list table<string, any>[]|nil
     ---@return SalvageDropEntry[]
     local function parseDrops(section, list)
         local out = {}
@@ -229,7 +229,7 @@ function ExplorationData.zones()
     local r = raw.radiation or {}
 
     ---@param section string
-    ---@param list table[]|nil the TOML's types
+    ---@param list table<string, any>[]|nil the TOML's types
     ---@return ZoneType[]
     local function parseTypes(section, list)
         local out = {}

@@ -7,9 +7,9 @@ View.__index = View
 
 ---@class UIView
 ---@field name string
----@field contents table<integer, UIComponent|UILayout|function> components, or functions that return one (built each frame)
+---@field contents table<integer, UIComponent|UILayout|(fun(): UIComponent|UILayout)> components, or functions that return one (built each frame)
 ---@field noDarken boolean Opt out of the UIRouter scene-darken overlay
----@field addContent fun(self: UIView, component: UIComponent|UILayout|function)
+---@field addContent fun(self: UIView, component: UIComponent|UILayout|(fun(): UIComponent|UILayout))
 ---@field input fun(self: UIView)
 ---@field update fun(self: UIView, dt: integer)
 ---@field open fun(self: UIView, isPageOpen?: boolean)
@@ -21,13 +21,13 @@ View.__index = View
 
 ---@class UIViewConstructor
 ---@field name string
----@field contents? table<integer, UIComponent|UILayout|function>
+---@field contents? table<integer, UIComponent|UILayout|(fun(): UIComponent|UILayout)>
 ---@field noDarken? boolean
 
 --- Renders a view's or page's contents in order: a function entry is called
 --- for the component to draw this frame, and a component whose `visible`
 --- getter returns false is skipped.
----@param contents table<integer, UIComponent|UILayout|function>
+---@param contents table<integer, UIComponent|UILayout|(fun(): UIComponent|UILayout)>
 function View.renderContents(contents)
     for _, entry in ipairs(contents) do
         local component = entry

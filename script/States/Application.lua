@@ -324,7 +324,7 @@ function Application:onPostRender(data)
     self.prevMem = currentMem
 
     -- Expose debug values to profiler/UI
-    Profiler.SetValue('gc_debug_stepSize', math.floor(GC.debug.stepSize))
+    Profiler.SetValue('gc_debug_stepSize', GC.debug.stepSize)
     Profiler.SetValue('gc_debug_lastMem', math.floor(GC.debug.lastMem))
     Profiler.SetValue('gc_debug_emergencyTriggered', GC.debug.emergencyTriggered and 1 or 0)
     Profiler.SetValue('gc_debug_spreadFrames', GC.debug.spreadFrames)

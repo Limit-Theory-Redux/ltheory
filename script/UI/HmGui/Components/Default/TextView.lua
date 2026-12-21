@@ -212,9 +212,8 @@ local function buildTextData(args)
         local section_text = ""
         for _, section in ipairs(text) do
             if type(section) == "table" then
-                if type(section[1]) == "string" and section[2] then
-                    ---@type string
-                    local part = section[1]
+                local part = section[1] --[[@as string|nil]]
+                if type(part) == "string" and section[2] then
                     table.insert(sections, {
                         startPos = #section_text,
                         endPos = #section_text + #part,

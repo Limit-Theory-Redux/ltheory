@@ -31,9 +31,9 @@ local WIDTH = 300
 ---@param max integer
 ---@return string
 local function clip(str, max)
-    str = tostring(str or "")
-    if #str <= max then return str end
-    return str:sub(1, max - 1) .. "…"
+    local s = tostring(str or "")
+    if #s <= max then return s end
+    return s:sub(1, max - 1) .. "…"
 end
 
 local function formatClock(seconds)
@@ -71,6 +71,10 @@ local function contractStatus(game, k)
             return "Target active in system", HULL_BAD
         end
         return "Locate target in system", HULL_LOW
+    elseif k.kind == "survey" then
+        local prog = k.progress or 0
+        local goal = k.goal or #(k.surveySystems or {})
+        return string.format("Survey %d / %d systems · %s", prog, goal, clip(k.issuerLabel or "?", 18)), SHIELD
     elseif ContractBoard.carries(k.kind) then
         local hold = PlayerCargo:get()
         local have = k.itemId and hold:count(k.itemId) or 0
@@ -256,7 +260,7 @@ function StatusPanel.render()
 
     -- The system's contest: a thin bar of its shares, the player's brightest
     local Polities = require("Modules.NPC.Polities")
-    local shares = Polities:sharesOf(game.currentSystemId or 1)
+    local shares = Polities:sharesOf(game.currentSystemId or 1) --[[@as { id: string, share: number }[] ]]
     if #shares > 0 then
         local barW = 220
         ---@type number

@@ -8,6 +8,7 @@ return function(MeridianClass, D)
     ---@class Meridian
     local Meridian = MeridianClass
     local Sfx = D.Sfx
+    local FeedbackCue = D.FeedbackCue
     local ShipVoice = D.ShipVoice
     local UIPageGameplay = D.UIPageGameplay
     local DrawEx = D.DrawEx
@@ -407,7 +408,7 @@ end
 function Meridian:undockPlayer()
     local dock = self.docked
     if not dock or self.dockFade then return end
-    if Sfx and Sfx.play then Sfx.play("ui_confirm", 0.65) end
+    FeedbackCue.emit("undock")
     self:startDockFade("undock", dock.label or "Station", function()
         self:completeUndockPlayer()
     end)
@@ -444,6 +445,7 @@ function Meridian:setCloak(active)
     if self.playerBattery then self.playerBattery:setAIActive(not active) end
     self:updatePlayerVisibility()
     if active ~= wasActive and not self.docked and not self.playerDead then
+        FeedbackCue.emit(active and "cloak_engage" or "cloak_disengage")
         ShipVoice.play(active and "cloak_active" or "cloak_disengaged")
     end
 end

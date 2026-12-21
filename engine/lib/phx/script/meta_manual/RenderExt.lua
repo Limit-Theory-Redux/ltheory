@@ -210,7 +210,7 @@
 ---@field size? integer
 ---@field format? TexFormat
 ---@field params? ffi.cdata*
----@field inputs? table[]
+---@field inputs? table<integer, any>[]
 ---@field label? string
 ---@field mips? boolean
 
@@ -278,10 +278,6 @@
 
 ---@class Sound
 ---@field public set3DPos fun(self: Sound, pos: Vec3f, vel?: Vec3f)
-
----@class WindowMode
----@field public Resizable integer
----@field public Shown integer
 
 ---@class Time
 ---@field public second integer

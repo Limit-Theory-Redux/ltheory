@@ -1,3 +1,5 @@
+local Cache = require("Render.Cache")
+
 ---@class UILayoutGridModule
 ---@overload fun(args: UILayoutGridConstructor): UILayoutGrid
 local Grid = {}
@@ -206,16 +208,10 @@ function Grid.new(_, args)
             Gui:setBorderWidth(2)
             Gui:setBorderColor(self.state.showGridColor())
 
-            Gui:text(tostring(index), Cache.Font("Exo2", 14), self.state.showGridColor())
+            Gui:text(tostring(index), Cache.Font("Exo2", 14) --[[@as Font]], self.state.showGridColor())
         end
 
-        ---@type UIComponent|UILayout|nil
-        local resolved
-        if type(child) == "function" then
-            resolved = child() -- dynamic components
-        else
-            resolved = child
-        end
+        local resolved = type(child) == "function" and (child() --[[@as UIComponent|UILayout|nil]]) or (child --[[@as UIComponent|UILayout|nil]])
 
         if resolved then
             local cellAlign = self.state.cellAlign and self.state.cellAlign()
@@ -270,7 +266,7 @@ function Grid.new(_, args)
         end
 
         local cells = self.state.cells and self.state.cells()
-        ---@type (UIComponent|(fun(): UIComponent))[]
+        ---@type (UIComponent|UILayout|fun(): (UIComponent|UILayout))[]
         local contents = self.state.contents()
 
         for index, child in ipairs(contents) do

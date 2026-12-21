@@ -393,18 +393,18 @@ impl Engine {
         }
 
         // === Handle cursor position ===
-        if self.window.physical_cursor_position() != self.cache.window.physical_cursor_position() {
-            if let Some(physical_position) = self.window.physical_cursor_position() {
-                let inner_size = winit_window.window().inner_size();
+        if self.window.physical_cursor_position() != self.cache.window.physical_cursor_position()
+            && let Some(physical_position) = self.window.physical_cursor_position()
+        {
+            let inner_size = winit_window.window().inner_size();
 
-                let position = PhysicalPosition::new(
-                    physical_position.x,
-                    inner_size.height as f32 - physical_position.y,
-                );
+            let position = PhysicalPosition::new(
+                physical_position.x,
+                inner_size.height as f32 - physical_position.y,
+            );
 
-                if let Err(err) = winit_window.window().set_cursor_position(position) {
-                    error!("Could not set cursor position: {:?}", err);
-                }
+            if let Err(err) = winit_window.window().set_cursor_position(position) {
+                error!("Could not set cursor position: {:?}", err);
             }
         }
 
@@ -468,17 +468,16 @@ impl Engine {
                 .set_cursor_visible(self.window.cursor.visible);
         }
 
-        if self.window.cursor.hit_test != self.cache.window.cursor.hit_test {
-            if let Err(err) = winit_window
+        if self.window.cursor.hit_test != self.cache.window.cursor.hit_test
+            && let Err(err) = winit_window
                 .window()
                 .set_cursor_hittest(self.window.cursor.hit_test)
-            {
-                self.window.cursor.hit_test = self.cache.window.cursor.hit_test;
-                warn!(
-                    "Could not set cursor hit test for window {:?}: {:?}",
-                    self.window.title, err
-                );
-            }
+        {
+            self.window.cursor.hit_test = self.cache.window.cursor.hit_test;
+            warn!(
+                "Could not set cursor hit test for window {:?}: {:?}",
+                self.window.title, err
+            );
         }
 
         // === Handle decorations & resizable ===
@@ -521,22 +520,21 @@ impl Engine {
         // === Handle window position for windowed mode only ===
         if self.window.mode == WindowMode::Windowed
             && self.window.position != self.cache.window.position
-        {
-            if let Some(position) = winit_window_position(
+            && let Some(position) = winit_window_position(
                 &self.window.position,
                 &self.window.resolution,
                 winit_window.window().available_monitors(),
                 winit_window.window().primary_monitor(),
                 winit_window.window().current_monitor(),
-            ) {
-                let should_set = match winit_window.window().outer_position() {
-                    Ok(current_position) => current_position != position,
-                    _ => true,
-                };
+            )
+        {
+            let should_set = match winit_window.window().outer_position() {
+                Ok(current_position) => current_position != position,
+                _ => true,
+            };
 
-                if should_set {
-                    winit_window.window().set_outer_position(position);
-                }
+            if should_set {
+                winit_window.window().set_outer_position(position);
             }
         }
 

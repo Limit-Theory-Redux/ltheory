@@ -74,7 +74,7 @@ function WeaponRegistry:getLaserProfile(weapon)
 end
 
 ---@param weapon WeaponDefinition
----@return table|nil
+---@return table<string, any>|nil
 function WeaponRegistry:getPresentation(weapon)
     local profile = self:getLaserProfile(weapon)
     if profile then

@@ -1,3 +1,4 @@
+local Cache = require("Render.Cache")
 local UIMouse = require("Input.UIMouse")
 local ControlsHelp = require("Input.ControlsHelp")
 local GeneralActions = require("Input.ActionBindings.GeneralActions")
@@ -82,7 +83,7 @@ local function hudScale()
 end
 
 ---@type TimeStamp|nil
-local clock
+local clock = nil
 ---@return number seconds
 local function now()
     clock = clock or TimeStamp.Now()
@@ -95,11 +96,12 @@ local lastClick = { entity = nil, time = -1 }
 local scroll = 0
 --- The knob being dragged: where the cursor and the list were when it was
 --- grabbed, or nil.
----@type { y: number, scroll: number }|nil
+---@type { y: number, scroll: integer }|nil
 local drag = nil
 --- A filter button pressed: { category, x, y (screen pixels), moved }. It
 --- becomes a drag once the cursor has moved DRAG_START pixels; let go
 --- without moving and it was a click.
+---@type { category: string, x: number, y: number, moved: boolean }|nil
 local chipDrag = nil
 
 local same = SystemOverview.same
@@ -141,7 +143,7 @@ end
 ---@param name string|nil
 ---@return Font
 local function font(size, name)
-    return Cache.Font(name or "Roboto", size)
+    return Cache.Font(name or "Roboto", size) --[[@as Font]]
 end
 
 --- A text in a column of fixed width, aligned in it. The width is on a
@@ -788,16 +790,16 @@ function OverviewPanel.render()
 
     -- Where the list is, and what it leaves out
     ---@type string
-    local footer
+    local baseFooter
     if total > rows then
-        footer = string.format("%d-%d of %d  ·  wheel or drag to scroll", scroll + 1, math.min(total, scroll + rows), total)
+        baseFooter = string.format("%d-%d of %d  ·  wheel or drag to scroll", scroll + 1, math.min(total, scroll + rows), total)
     else
-        footer = string.format("%d listed", total)
+        baseFooter = string.format("%d listed", total)
     end
-    if SystemOverview.filters.asteroid then
-        footer = footer .. string.format("  ·  asteroids within %s",
-            UniverseScaleConfig:formatDistance(cfg.asteroidRange or 10))
-    end
+    local footer = SystemOverview.filters.asteroid
+        and (baseFooter .. string.format("  ·  asteroids within %s",
+            UniverseScaleConfig:formatDistance(cfg.asteroidRange or 10)))
+        or baseFooter
     cell(footer, WIDTH - 16, DIM, 11)
 
     Gui:endContainer()

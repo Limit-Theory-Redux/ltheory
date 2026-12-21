@@ -30,6 +30,7 @@
 --   UIComponent.SpeedTape.style.normal = Color(1.0, 0.6, 0.1, 1.0)
 --   tape.style = { looks = { tape = { glow = 0 } }, tag = { travel = Color(1, 1, 0, 1) } }
 
+local Cache = require("Render.Cache")
 local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
 
 ---@class SpeedTapeInput
@@ -55,11 +56,11 @@ local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
 ---@field minor Color
 ---@field tag SpeedTapeTagStyle
 ---@field looks table<string, table<string, number>>
----@field [string] any
+---@field [string] unknown
 
 ---@class UIComponentSpeedTape: UIComponent
 ---@field state UIComponentState
----@field style table<string, any>|nil this tape's own colours and looks, on top of `UIComponent.SpeedTape.style`
+---@field style table<string, unknown>|nil this tape's own colours and looks, on top of `UIComponent.SpeedTape.style`
 ---@field update fun(self: UIComponentSpeedTape, input: SpeedTapeInput, dt: number|nil) takes this frame's values; dt nil = no blending
 ---@field render fun(self: UIComponentSpeedTape) renders the tape
 
@@ -67,7 +68,7 @@ local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
 ---@field visible? boolean|(fun(): boolean)
 ---@field centre? (fun(): number, number) the reticle's screen position; default the window's centre
 ---@field scale? number|(fun(): number) sizes relative to 1080p; default window height / 1080
----@field style? table<string, any> this tape's own colours and looks: only the values that differ from `UIComponent.SpeedTape.style`
+---@field style? table<string, unknown> this tape's own colours and looks: only the values that differ from `UIComponent.SpeedTape.style`
 
 -- Geometry, in pixels at 1080p.
 local RADIUS = 408           -- the arc around the reticle (0.38 x the screen height)
@@ -154,13 +155,11 @@ local SCALED_LOOK_PARAMS = { coreWidth = true, glowWidth = true, haloWidth = tru
 local function merged(base, own)
     if own == nil or not isPlainTable(own) then return base end
     ---@type table<string, any>
-    local baseMap = base
-    ---@type table<string, any>
     local result = {}
-    for key, value in pairs(baseMap) do result[key] = value end
-    for key, value in pairs(own) do
-        if isPlainTable(value) and isPlainTable(baseMap[key]) then
-            result[key] = merged(baseMap[key], value)
+    for key, value in pairs(base --[[@as table<string, any>]]) do result[key] = value end
+    for key, value in pairs(own --[[@as table<string, any>]]) do
+        if isPlainTable(value) and isPlainTable(base[key]) then
+            result[key] = merged(base[key], value)
         else
             result[key] = value
         end
@@ -253,12 +252,13 @@ local function new(_, args)
 
     --- The style now: the shared one with this tape's own values on top. A
     --- replaced shared style only needs the values that differ, too.
+    ---@return SpeedTapeStyle
     local function currentStyle()
         local shared = UIComponent.SpeedTape.style
         if shared ~= STYLE then
-            return merged(merged(STYLE, shared), tape.style)
+            return merged(merged(STYLE, shared), tape.style) --[[@as SpeedTapeStyle]]
         end
-        return merged(shared, tape.style)
+        return merged(shared, tape.style) --[[@as SpeedTapeStyle]]
     end
 
     --- (Re)defines this tape's looks from the style at this scale, each only
@@ -282,10 +282,8 @@ local function new(_, args)
 
     ---@type SpeedTapeInput|nil
     local input
-    ---@type UIRgbColor|nil
-    local color
-    ---@type number|nil, number|nil
-    local glow, logTravelTop -- blended
+    ---@type UIRgbColor|nil, number|nil, number|nil
+    local color, glow, logTravelTop -- blended
 
     ---@param newInput SpeedTapeInput
     ---@param dt number|nil
@@ -331,7 +329,7 @@ local function new(_, args)
     end
 
     function tape:render()
-        if not input or not color or not self.state.visible() then
+        if not input or not self.state.visible() then
             return
         end
 
@@ -345,7 +343,11 @@ local function new(_, args)
 
         -- Angles: 0 = up, clockwise; the tag is at the arc's leftmost point
         -- (270) and higher speeds lie clockwise from it (upwards).
+        ---@param px number
+        ---@return number
         local function angleAt(px) return 270 + math.deg((px - here) / RADIUS) end
+        ---@param px number
+        ---@return number
         local function degrees(px) return math.deg(px / RADIUS) end
         local fadeVisible, fadeGone = degrees(FADE_VISIBLE), degrees(FADE_GONE)
 
@@ -448,7 +450,7 @@ local function new(_, args)
         -- Names beside their parts, scrolling and fading with them, and
         -- stepping aside near the tag, which is outside the arc too.
         local labelSize = math.max(LABEL_FONT_MIN, math.floor(LABEL_FONT_SIZE * scale + 0.5))
-        local labelFont = Cache.Font(LABEL_FONT, labelSize)
+        local labelFont = Cache.Font(LABEL_FONT, labelSize) --[[@as Font]]
         ---@param text string
         ---@param at number
         ---@param col Color
@@ -470,11 +472,12 @@ local function new(_, args)
         -- The tag `167 m/s >`: one text just outside the line, its pointer a
         -- glyph of it, so it has the text's size, weight, halo and glow.
         local tagSize = math.max(LABEL_FONT_MIN, math.floor(TAG_FONT_SIZE * scale + 0.5))
-        local tagFont = Cache.Font(TAG_FONT, tagSize)
-        local tint = mix(color, { 1, 1, 1 }, style.tag.textTint)
+        local tagFont = Cache.Font(TAG_FONT, tagSize) --[[@as Font]]
+        local tagColor = color or rgb(style.tag.stopped)
+        local tint = mix(tagColor, { 1, 1, 1 }, style.tag.textTint)
         textAt(UniverseScaleConfig:formatSpeed(input.speed) .. " " .. TAG_POINTER, tagFont, tagSize,
             Color(tint[1], tint[2], tint[3], 1.0), cx - r - TAG_TIP_GAP * scale, cy,
-            tagFont:getSize2(TAG_WIDEST_TEXT).x, TAG_HEIGHT * scale, Color(color[1], color[2], color[3], glow))
+            tagFont:getSize2(TAG_WIDEST_TEXT).x, TAG_HEIGHT * scale, Color(tagColor[1], tagColor[2], tagColor[3], glow))
 
         -- All the neon first, then every core line on top of it (see STYLE).
         for _, piece in ipairs(pieces) do

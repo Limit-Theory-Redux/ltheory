@@ -1,0 +1,171 @@
+--[[----------------------------------------------------------------------------
+  player-outposts: Player outpost deployment & fee-free manufacturing loop.
+
+  Uses live `Modules.Economy.Managers.PlayerStations` and `PlayerFactories` to
+  deploy a Refinery Outpost, run its fee-free lines using inputs bought from
+  local stations, sell outputs into the best bids, and track kit payback.
+----------------------------------------------------------------------------]]
+
+local PlayerStations = require("Modules.Economy.Managers.PlayerStations")
+local PlayerFactories = require("Modules.Economy.Managers.PlayerFactories")
+local PlayerBlueprints = require("Modules.Economy.Managers.PlayerBlueprints")
+
+local PlayerOutposts = {
+    id = "player-outposts",
+    flag = "--outpost",
+    argField = "outpost",
+    help = "deploy a player outpost (PlayerStations) and run fee-free production lines",
+    multiSeedColumn = "outpost",
+}
+
+local function pickBestRecipe(key, ctx)
+    local recipes = PlayerStations:recipes(key)
+    local best, bestRate = nil, nil
+    for _, recipe in ipairs(recipes) do
+        local cost, worth = 0, 0
+        local ok = true
+        for _, entry in ipairs(recipe.inputs) do
+            local _, ask = ctx.bestQuote(entry.item.id, "ask")
+            if not ask then ok = false break end
+            cost = cost + ask * entry.count
+        end
+        if ok then
+            for _, entry in ipairs(recipe.outputs) do
+                local _, bid = ctx.bestQuote(entry.item.id, "bid")
+                worth = worth + (bid or 0) * entry.count
+            end
+            local rate = (worth - cost) / math.max(1, recipe.duration)
+            if not bestRate or rate > bestRate then
+                best, bestRate = recipe, rate
+            end
+        end
+    end
+    return best
+end
+
+function PlayerOutposts.create(ctx)
+    PlayerStations:reset()
+    local kind = "refinery"
+    local kit = PlayerStations.kitOf(kind)
+    local kitCost = kit and (kit.startEquilibriumPrice or Config.game.trade.defaultPrice) or 100000
+    local anchor = { id = "o:1:1", kind = "orbit", position = { x = 100, y = 0, z = 0 } }
+    local record = PlayerStations:deploy(kind, 1, anchor, "S1")
+    local key = record and PlayerStations.keyOf(record.id) or "p:1"
+
+    -- Create a headless entity backing the outpost so PlayerFactories:update
+    -- can read its workforce (outposts are self-crewed).
+    local outpostEntity = ctx.makeEntity(record and record.name or "Player Outpost")
+    outpostEntity:add(ctx.SeedStub(99991))
+    outpostEntity:add(ctx.StockComponent())
+    outpostEntity:add(ctx.WorkforceComponent(Config.game.production.workersPerLine * math.max(1, PlayerStations:lines(key))))
+    outpostEntity:add(ctx.OrderBookComponent())
+    outpostEntity.marketKey = key
+
+    return {
+        name = "Player Outpost",
+        kind = kind,
+        record = record,
+        entity = outpostEntity,
+        key = key,
+        kitCost = kitCost,
+        recipe = nil,
+        retryAt = 0,
+        elapsed = 0,
+        spent = 0,
+        earned = 0,
+        runs = 0,
+        credits = Config.game.economy.startingCredits + kitCost,
+        startCredits = Config.game.economy.startingCredits + kitCost,
+    }
+end
+
+local function startOutpostLine(actor, ctx)
+    local best = pickBestRecipe(actor.key, ctx)
+    if not best then return end
+    if not PlayerBlueprints:owns(best.id) then
+        PlayerBlueprints.owned[best.id] = { runs = 0 }
+    end
+    local ok = PlayerFactories:lease(actor.key, best.id)
+    if ok then
+        actor.recipe = best
+    end
+end
+
+function PlayerOutposts.update(actor, dt, ctx)
+    actor.elapsed = actor.elapsed + dt
+    if not actor.recipe and actor.elapsed >= actor.retryAt then
+        startOutpostLine(actor, ctx)
+        actor.retryAt = actor.elapsed + 1800
+    end
+    if not actor.recipe then return end
+
+    local hangar = PlayerFactories:hangar(actor.key)
+    ctx.useStore(hangar)
+
+    local before = ctx.PlayerWallet:get()
+    for _, entry in ipairs(actor.recipe.inputs) do
+        local short = entry.count * 2 - hangar:count(entry.item.id)
+        local seller = short > 0 and ctx.bestQuote(entry.item.id, "ask")
+        if seller then
+            ctx.MarketSystem:buyAtMarket(seller, seller.marketKey, entry.item.id, short)
+        end
+    end
+    actor.spent = actor.spent + (before - ctx.PlayerWallet:get())
+
+    local madeBefore = {}
+    for _, entry in ipairs(actor.recipe.outputs) do
+        madeBefore[entry.item.id] = hangar:count(entry.item.id)
+    end
+    PlayerFactories:update(actor.entity, actor.key, dt)
+    for _, entry in ipairs(actor.recipe.outputs) do
+        if hangar:count(entry.item.id) > (madeBefore[entry.item.id] or 0) then
+            actor.runs = actor.runs + 1
+            break
+        end
+    end
+
+    before = ctx.PlayerWallet:get()
+    for _, entry in ipairs(actor.recipe.outputs) do
+        local held = hangar:count(entry.item.id)
+        if held > 0 then
+            local buyer = ctx.bestQuote(entry.item.id, "bid") or ctx.homeStations[1]
+            ctx.MarketSystem:sellAtMarket(buyer, buyer.marketKey, entry.item.id, held)
+        end
+    end
+    local rev = ctx.PlayerWallet:get() - before
+    actor.earned = actor.earned + rev
+    PlayerStations:recordIncome(actor.key, "sales", rev)
+    ctx.useStore(nil)
+end
+
+function PlayerOutposts.report(actor, ctx, out)
+    local profit = actor.credits - actor.startCredits
+    local crPerHour = profit / ctx.args.hours
+    local payback = crPerHour > 0 and string.format("%.1fh", actor.kitCost / crPerHour) or "never"
+    out("Player Outpost (%s): %s, %d runs, kit %d cr, spent %d, sold %d, profit %d (%.0f credits/hour, payback %s)",
+        actor.record and actor.record.name or actor.kind,
+        actor.recipe and actor.recipe.displayName or "none",
+        actor.runs, actor.kitCost, actor.spent, actor.earned, profit, crPerHour, payback)
+end
+
+function PlayerOutposts.parseMultiSeed(text)
+    return tonumber(text:match("Player Outpost.-%((%-?%d+) credits/hour")) or 0
+end
+
+function PlayerOutposts.selftest(ctx, check)
+    PlayerFactories:reset()
+    PlayerBlueprints:reset()
+    local actor = PlayerOutposts.create(ctx)
+    check(actor.record ~= nil and PlayerStations.isOwnedKey(actor.key),
+        "player-outposts: deployed outpost " .. tostring(actor.key))
+    check(PlayerStations:lines(actor.key) > 0,
+        string.format("player-outposts: %d production lines available", PlayerStations:lines(actor.key)))
+    ctx.withWallet(actor, function()
+        PlayerOutposts.update(actor, 60, ctx)
+    end)
+    check(actor.recipe ~= nil, "player-outposts: leased fee-free recipe " .. tostring(actor.recipe and actor.recipe.displayName))
+    PlayerStations:reset()
+    PlayerFactories:reset()
+end
+
+return PlayerOutposts

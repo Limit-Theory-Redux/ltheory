@@ -1,3 +1,4 @@
+local Cache = require("Render.Cache")
 local ItemTiers = require("Shared.Definitions.ItemTiers")
 
 --- Text with its names picked out: the systems, factions, stations and items
@@ -34,23 +35,10 @@ local PRIORITY = { system = 4, faction = 3, station = 2, item = 1 }
 
 ---@type table<string, {name: string, ref: RichRef}[]>|nil by first word, longest first
 local index = nil
+---@type string|nil
 local indexSig = nil
 --- Bumped when the index is rebuilt: cached parses older than it are redone
 RichText.version = 0
-
----@class RichTextLineCache
----@field version integer
----@field tokens RichToken[]|nil
-
----@class RichTextLayoutCache
----@field version integer
----@field width number
----@field font Font
----@field text string
----@field lines RichToken[][]
-
----@class RichTextHolder
----@field _rich RichTextLayoutCache|nil
 
 --- What the index is built from, in a few numbers: any change, a rebuild.
 ---@return string
@@ -107,12 +95,16 @@ local function rebuild()
         end
     end
     local docks = g and g.npcs and g.npcs.places and g.npcs.places.docks
-    for _, dock in ipairs(docks or {}) do
-        add(list, dock.label, "station", nil, dock.key, g and g.currentSystemId or nil)
+    if docks and g then
+        for _, dock in ipairs(docks) do
+            add(list, dock.label, "station", nil, dock.key, g.currentSystemId)
+        end
     end
-    local Items = package.loaded["Shared.Registries.Items"] --[[@as { byName?: table<string, ItemDefinition> }|nil]]
-    for _, def in pairs(Items and Items.byName or {}) do
-        if def.displayName and #def.displayName >= 4 then add(list, def.displayName, "item", def.id) end
+    local Items = package.loaded["Shared.Registries.Items"] --[[@as Items|nil]]
+    if Items and Items.byName then
+        for _, def in pairs(Items.byName) do
+            if def.displayName and #def.displayName >= 4 then add(list, def.displayName, "item", def.id) end
+        end
     end
 
     -- By first word; in a bucket the longest first, then the stronger kind
@@ -184,6 +176,7 @@ function RichText.parse(text)
             space = true
             pos = pos + 1
         else
+            ---@type { len: integer, ref: RichRef, text: string }|nil
             local matched = nil
             local atWordStart = not isWordChar(s:sub(pos - 1, pos - 1))
             if c == "[" then
@@ -191,19 +184,28 @@ function RichText.parse(text)
                 local close = s:find("]", pos + 1, true)
                 local inner = close and s:sub(pos + 1, close - 1)
                 local item = inner and ItemTiers.resolveItem(inner)
-                if item then
+                if item and close then
                     matched = { len = close - pos + 1,
                         ref = { kind = "item", id = item.id, name = item.displayName }, text = item.displayName }
                 end
             elseif atWordStart and index then
                 -- The bucket of its first word, with an apostrophe in it
                 -- ("Corsair's Hold") or without ("Elalan's warlord")
-                for _, first in ipairs({ s:match("^[%w']+", pos), s:match("^%w+", pos) }) do
-                    for _, e in ipairs(index[first] or {}) do
-                        local n = #e.name
-                        if s:sub(pos, pos + n - 1) == e.name and not isWordChar(s:sub(pos + n, pos + n)) then
-                            matched = { len = n, ref = e.ref, text = e.name }
-                            break
+                ---@type string[]
+                local candidates = {}
+                local m1 = s:match("^[%w']+", pos)
+                if m1 then candidates[#candidates + 1] = m1 end
+                local m2 = s:match("^%w+", pos)
+                if m2 then candidates[#candidates + 1] = m2 end
+                for _, first in ipairs(candidates) do
+                    local bucket = index[first]
+                    if bucket then
+                        for _, e in ipairs(bucket) do
+                            local n = #e.name
+                            if s:sub(pos, pos + n - 1) == e.name and not isWordChar(s:sub(pos + n, pos + n)) then
+                                matched = { len = n, ref = e.ref, text = e.name }
+                                break
+                            end
                         end
                     end
                     if matched then break end
@@ -231,6 +233,7 @@ end
 ------------------------------------------------------------------------------
 -- Colour and hover
 
+---@type Polities|nil
 local Polities = nil
 ---@param ref RichRef
 ---@param base Color
@@ -243,9 +246,9 @@ function RichText.colorOf(ref, base)
         Polities = Polities or require("Modules.NPC.Polities")
         local _, c = Polities:holderName(tostring(ref.id))
         -- A dark faction colour is lifted toward white to read on the panels
-        local r = (c[1] or 0) + 0
-        local g = (c[2] or 0) + 0
-        local b = (c[3] or 0) + 0
+        local r = c[1]
+        local g = c[2]
+        local b = c[3]
         local lum = 0.3 * r + 0.59 * g + 0.11 * b
         if lum < 0.45 then
             local k = (0.45 - lum) / 0.45 * 0.6
@@ -318,19 +321,21 @@ function RichText.actions(ref)
         local id = math.floor(tonumber(ref.id) or 0)
         action(id == here and "You are here" or "Set course", function() course(id) end, id ~= here)
     elseif ref.kind == "station" then
-        local docks = g.npcs and g.npcs.places and g.npcs.places.docks or {}
-        ---@type StationDock|nil
+        local docks = g.npcs and g.npcs.places and g.npcs.places.docks
         local dock = nil
-        for _, d in ipairs(docks) do
-            if d.key == ref.key then dock = d break end
+        if docks then
+            for _, d in ipairs(docks) do
+                if d.key == ref.key then dock = d break end
+            end
         end
         if dock and (not ref.systemId or ref.systemId == here) then
             local isHere = g.docked and g.docked.key == dock.key
             action(isHere and "Docked here" or "Approach and dock", function() g:dockAt(dock) end,
                 not isHere and not g.docked)
         elseif ref.systemId and ref.systemId ~= here then
-            local s = g.galaxy.systems[ref.systemId]
-            action("Set course to " .. (s and s.name or "its system"), function() course(ref.systemId) end)
+            local targetSystemId = ref.systemId --[[@as integer]]
+            local s = g.galaxy.systems[targetSystemId]
+            action("Set course to " .. (s and s.name or "its system"), function() course(targetSystemId) end)
         end
     elseif ref.kind == "faction" then
         action("Show standings", function() g.drawerTab = "standings" end, not g.docked)
@@ -346,7 +351,7 @@ function RichText.openMenu(ref)
 end
 
 -- One-line texts by text and font: their tokens, and whether any is a name
----@type table<string, RichTextLineCache>
+---@type table<string, { version: integer, tokens: RichToken[]|nil }>
 local lineCache = {}
 local lineCount = 0
 
@@ -398,29 +403,26 @@ function RichText.wrap(tokens, font, width)
     local lines = {}
     ---@type RichToken[]
     local line = {}
-    local used = 0
-    -- Glue: a token and the unspaced ones after it ("Rodole" + ".") move as one
-    ---@type integer
-    local i = 1
-    while i <= #tokens do
-        ---@type integer
-        local j = i
-        local w = font:getSize(tokens[i].text).z
-        while tokens[j + 1] and not tokens[j + 1].space do
-            j = j + 1
-            w = w + font:getSize(tokens[j].text).z
+    local cur = { i = 1, used = 0 }
+    while cur.i <= #tokens do
+        local group = { j = cur.i, w = font:getSize(tokens[cur.i].text).z }
+        while tokens[group.j + 1] and not tokens[group.j + 1].space do
+            group.j = group.j + 1
+            group.w = group.w + font:getSize(tokens[group.j].text).z
         end
-        local lead = (#line > 0 and tokens[i].space) and spaceW or 0
-        if #line > 0 and used + lead + w > width then
+        local lead = (#line > 0 and tokens[cur.i].space) and spaceW or 0
+        if #line > 0 and cur.used + lead + group.w > width then
             lines[#lines + 1] = line
-            line, used, lead = {}, 0, 0
+            line = {}
+            cur.used = 0
+            lead = 0
         end
-        for k = i, j do
+        for k = cur.i, group.j do
             local t = tokens[k]
-            line[#line + 1] = (k == i and #line == 0 and t.space) and { text = t.text, ref = t.ref, space = false } or t
+            line[#line + 1] = (k == cur.i and #line == 0 and t.space) and { text = t.text, ref = t.ref, space = false } or t
         end
-        used = used + lead + w
-        i = j + 1
+        cur.used = cur.used + lead + group.w
+        cur.i = group.j + 1
     end
     if #line > 0 then lines[#lines + 1] = line end
     if #lines == 0 then lines[1] = {} end
@@ -469,8 +471,17 @@ function RichText.renderLine(line, font, color)
     Gui:endContainer()
 end
 
+---@class RichTextCache
+---@field version integer
+---@field width number
+---@field font Font
+---@field text string
+---@field lines RichToken[][]
+
+---@alias RichTextHolder { _rich?: RichTextCache }
+
 --- Wrapped, cached on a table you keep (a log entry): the lines of `text`.
----@param holder RichTextHolder|table<string, any> where the layout is cached
+---@param holder RichTextHolder where the layout is cached
 ---@param text string
 ---@param font Font
 ---@param width number
@@ -499,7 +510,7 @@ local sharedCount = 0
 ---@param width number
 ---@param holder RichTextHolder|nil a table to cache the layout on (else a shared cache)
 function RichText.paragraph(text, fontName, size, color, width, holder)
-    local font = Cache.Font(fontName, size)
+    local font = Cache.Font(fontName, size) --[[@as Font]]
     if not holder then
         local key = text .. "|" .. width .. "|" .. fontName .. size
         holder = sharedByText[key]
