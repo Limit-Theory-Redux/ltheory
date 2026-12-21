@@ -110,11 +110,17 @@
 ---@field public getBound fun(self: Mesh): Box3f
 ---@field public getCenter fun(self: Mesh): Vec3f
 ---@field public computeAO fun(self: Mesh, radius: number)
+---@field public aoJob fun(self: Mesh, radius: number): MeshBakeJob
 ---@field public computeOcclusion fun(self: Mesh, tex: Tex3D, radius: number)
+---@field public occlusionJob fun(self: Mesh, tex: Tex3D, radius: number): MeshBakeJob
 ---@field public resourceId fun(self: Mesh): integer
 ---@field public drawNormals fun(self: Mesh, scale: number)
 ---@field public lockVertexData fun(self: Mesh, fn: (fun(vertices: ffi.cdata*, vertexCount: integer))|ffi.cdata*)
 ---@field public lockIndexData fun(self: Mesh, fn: (fun(indices: ffi.cdata*, indexCount: integer))|ffi.cdata*)
+
+---@class MeshBakeJob
+---@field public step fun(self: MeshBakeJob, budget?: number): boolean
+---@field public finish fun(self: MeshBakeJob)
 
 ---@class Font
 ---@field public Load fun(name: string, size: integer): Font

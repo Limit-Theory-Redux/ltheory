@@ -1,13 +1,16 @@
 use std::cell::{Ref, RefMut};
+use std::collections::VecDeque;
 use std::io::BufReader;
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 
 use glam::{Vec2, Vec3, Vec4};
 use rapier3d_f64::prelude as rp;
 use tobj::LoadError;
 
 use super::{
-    Color, DataFormat, ImmDebugState, LoadOp, PassCmd, PipelineDesc, PixelFormat, RenderPassDesc,
-    Samplers, Tex2D, Tex3D, TexFormat, TexView, VertexLayout,
+    Color, DataFormat, ImmDebugState, LoadOp, PassCmd, PipelineDesc, PipelineId, PixelFormat,
+    ReadSource, ReadbackTicket, RenderPassDesc, Samplers, Tex2D, Tex3D, TexFormat, TexView,
+    VertexLayout, bytes_to_vec, view_region,
 };
 use crate::error::Error;
 use crate::math::{Box3, Matrix, Triangle, validate_vec2, validate_vec3};
@@ -16,44 +19,453 @@ use crate::render::{Renderer, ResourceHandle, ResourceId, Shader, VertexFormat};
 use crate::rf::Rf;
 use crate::system::*;
 
-/// One fullscreen pass of the compute-style mesh baking shaders: `inputs` are
-/// sampled with nearest filtering (they hold data, not images), `params` fill
-/// the shader's `Params` block, the result is written to `output`.
-fn compute_pass(
-    r: &mut Renderer,
-    shader: &Shader,
-    output: &Tex2D,
-    inputs: &[TexView],
-    params: &[u8],
-) {
-    let mut pipeline = PipelineDesc::for_shader(shader);
-    pipeline.vertex = VertexLayout::Fullscreen;
-    let pipeline = r.get_pipeline(&pipeline);
+/// Number of SDF samples taken per vertex in `fragment/compute/occlusion_sdf.glsl`.
+const OCCLUSION_SDF_SAMPLES: u64 = 1024;
+/// Upper bound on shader loop iterations in one GPU submit so large bakes do not
+/// trigger driver TDR resets.
+const BAKE_STEPS_PER_SUBMIT: u64 = 1 << 28;
+/// Maximum number of scissored row bands kept in flight on the GPU at once.
+const BAKE_BANDS_IN_FLIGHT: usize = 2;
+/// Minimum shader loop iterations required for a bake to be timed for calibration.
+const BAKE_CALIBRATION_STEPS: u64 = 1 << 25;
+/// Lower bound on a plausible GPU throughput measurement (steps / second).
+/// Measurements below this usually reflect shader compilation or OS preemption.
+const BAKE_PLAUSIBLE_RATE: f64 = 1e8;
+/// Maximum number of calibration measurements attempted if rates look implausible.
+const BAKE_CALIBRATIONS: u32 = 3;
 
-    let pass_desc =
-        RenderPassDesc::with_color("Mesh.compute", output.view(), LoadOp::DontCare, [0.0; 4]);
-    r.begin_pass_intern(&pass_desc);
-    r.pass_record("setPipeline", PassCmd::SetPipeline(pipeline));
-    for (slot, view) in inputs.iter().enumerate() {
-        r.data
-            .encoder
-            .set_input(slot, Some((*view, Samplers::Point.id())));
+/// Estimated GPU throughput in shader loop iterations per second (`f64::to_bits`).
+static BAKE_RATE: AtomicU64 = AtomicU64::new(0);
+/// Number of calibration timing attempts completed so far.
+static BAKE_CALIBRATION_TRIES: AtomicU32 = AtomicU32::new(0);
+
+fn bake_rate() -> f64 {
+    f64::from_bits(BAKE_RATE.load(Ordering::Relaxed))
+}
+
+/// Monotonically raise the estimated bake rate when `measured` is finite and
+/// higher than `current`.
+fn raised_rate(current: f64, measured: f64) -> f64 {
+    if measured.is_finite() && measured > current {
+        measured
+    } else {
+        current
+    }
+}
+
+/// Record a measured bake rate (steps / second), retaining the highest finite
+/// value observed across calibrations.
+fn raise_bake_rate(measured: f64) {
+    if !measured.is_finite() || measured <= 0.0 {
+        return;
+    }
+    let mut cur = BAKE_RATE.load(Ordering::Relaxed);
+    loop {
+        let next = raised_rate(f64::from_bits(cur), measured).to_bits();
+        if next == cur {
+            break;
+        }
+        match BAKE_RATE.compare_exchange_weak(cur, next, Ordering::Relaxed, Ordering::Relaxed) {
+            Ok(_) => break,
+            Err(actual) => cur = actual,
+        }
+    }
+}
+
+/// Whether the bake-rate estimator still needs a calibration pass: true while
+/// fewer than `BAKE_CALIBRATIONS` tries have run and the current rate is
+/// uncalibrated, non-finite, or below `BAKE_PLAUSIBLE_RATE`.
+fn needs_calibration(rate: f64, tries: u32) -> bool {
+    tries < BAKE_CALIBRATIONS && (!rate.is_finite() || rate < BAKE_PLAUSIBLE_RATE)
+}
+
+/// Copy baked scalar occlusion values into `vertices[i].uv.x`, replacing
+/// non-finite values (NaN / Inf) and any missing tail from a short readback
+/// with `1.0` (unoccluded).
+fn store_bake(vertices: &mut [Vertex], values: &[f32]) {
+    for (i, v) in vertices.iter_mut().enumerate() {
+        let val = values.get(i).copied().unwrap_or(1.0);
+        v.uv.x = if val.is_finite() { val } else { 1.0 };
+    }
+}
+
+/// Slices a fullscreen mesh compute-bake pass into scissor-bounded row bands
+/// capped by `BAKE_STEPS_PER_SUBMIT`, tracking up to `BAKE_BANDS_IN_FLIGHT`
+/// bands on the GPU via non-blocking `ReadbackTicket` sentinels.
+struct BakeBands {
+    pipeline: PipelineId,
+    output: Tex2D,
+    inputs: Vec<TexView>,
+    params: Vec<u8>,
+    block_size: u32,
+    dim: i32,
+    steps_per_row: u64,
+    next_row: i32,
+    rows_per_submit: i32,
+    in_flight: VecDeque<ReadbackTicket>,
+}
+
+impl BakeBands {
+    fn new(
+        r: &mut Renderer,
+        shader: &Shader,
+        output: Tex2D,
+        inputs: &[TexView],
+        params: Vec<u8>,
+        dim: i32,
+        steps_per_row: u64,
+    ) -> Self {
+        let mut desc = PipelineDesc::for_shader(shader);
+        desc.vertex = VertexLayout::Fullscreen;
+        let pipeline = r.get_pipeline(&desc);
+
+        let block_size = shader.block_size("Params");
+        if block_size > 0 {
+            assert!(
+                params.len() <= block_size as usize,
+                "mesh compute shader: {} bytes of params for a {block_size}-byte `Params` block",
+                params.len()
+            );
+        }
+
+        let rows_per_submit =
+            (BAKE_STEPS_PER_SUBMIT / steps_per_row.max(1)).clamp(1, dim.max(1) as u64) as i32;
+
+        Self {
+            pipeline,
+            output,
+            inputs: inputs.to_vec(),
+            params,
+            block_size,
+            dim,
+            steps_per_row: steps_per_row.max(1),
+            next_row: 0,
+            rows_per_submit,
+            in_flight: VecDeque::with_capacity(BAKE_BANDS_IN_FLIGHT),
+        }
     }
 
-    let block_size = shader.block_size("Params") as usize;
-    assert!(
-        params.len() <= block_size,
-        "mesh compute shader: {} bytes of params for a {block_size}-byte `Params` block",
-        params.len()
-    );
-    let ptr = r.pass_alloc(block_size as u32);
-    #[allow(unsafe_code)]
-    // SAFETY: `pass_alloc` returns `block_size` writable bytes of ring staging.
-    unsafe {
-        std::ptr::copy_nonoverlapping(params.as_ptr(), ptr, params.len());
+    fn draw_band(&self, r: &mut Renderer, y: i32, rows: i32) {
+        let saved_clip = std::mem::take(&mut r.data.clip_rect);
+
+        let load = if y == 0 { LoadOp::Clear } else { LoadOp::Load };
+        let pass_desc =
+            RenderPassDesc::with_color("Mesh.compute", self.output.view(), load, [0.0; 4]);
+        r.begin_pass_intern(&pass_desc);
+        r.pass_set_scissor(Some([0, y, self.dim, rows]));
+        r.pass_record("setPipeline", PassCmd::SetPipeline(self.pipeline));
+        for (slot, view) in self.inputs.iter().enumerate() {
+            r.data
+                .encoder
+                .set_input(slot, Some((*view, Samplers::Point.id())));
+        }
+
+        if self.block_size > 0 {
+            let ptr = r.pass_alloc(self.block_size);
+            #[allow(unsafe_code)]
+            // SAFETY: `pass_alloc` returns `block_size` writable bytes of ring staging,
+            // and `self.params.len() <= self.block_size as usize` was checked at construction.
+            unsafe {
+                std::ptr::copy_nonoverlapping(self.params.as_ptr(), ptr, self.params.len());
+            }
+        }
+        r.pass_draw(PassCmd::DrawFullscreen);
+        r.end_pass_intern();
+
+        r.data.clip_rect = saved_clip;
     }
-    r.pass_draw(PassCmd::DrawFullscreen);
-    r.end_pass_intern();
+
+    /// Time a sufficiently large calibration band after a 1-row warm-up pass
+    /// (excluding shader compilation) so future `step_timed` calls know how
+    /// many rows fit inside a frame budget. Returns `true` if a calibration
+    /// pass ran.
+    fn calibrate(&mut self, r: &mut Renderer) -> bool {
+        let remaining = self.dim - self.next_row;
+        if remaining < 2 {
+            return false;
+        }
+        let remaining_after_warmup = (remaining - 1) as u64;
+        if remaining_after_warmup.saturating_mul(self.steps_per_row) < BAKE_CALIBRATION_STEPS {
+            return false;
+        }
+
+        // 1-row warm-up pass to exclude first-use shader/pipeline compilation.
+        self.draw_band(r, self.next_row, 1);
+        self.next_row += 1;
+        if !r.wait_for_gpu() {
+            return true;
+        }
+
+        let cal_rows = BAKE_CALIBRATION_STEPS
+            .div_ceil(self.steps_per_row)
+            .clamp(1, (self.dim - self.next_row) as u64)
+            .min(self.rows_per_submit as u64) as i32;
+
+        let started = TimeStamp::now();
+        self.draw_band(r, self.next_row, cal_rows);
+        let ok = r.wait_for_gpu();
+        self.next_row += cal_rows;
+
+        if ok {
+            let elapsed = started.get_elapsed();
+            if elapsed > 0.0 {
+                let steps = cal_rows as f64 * self.steps_per_row as f64;
+                raise_bake_rate(steps / elapsed);
+            }
+            BAKE_CALIBRATION_TRIES.fetch_add(1, Ordering::Relaxed);
+        }
+        true
+    }
+
+    /// Submit at most one band sized to `budget` seconds of estimated GPU work
+    /// without blocking on GPU completion. Returns `true` once every row has
+    /// been submitted.
+    fn step_timed(&mut self, r: &mut Renderer, budget: f64) -> bool {
+        if self.next_row >= self.dim {
+            return true;
+        }
+
+        while self.in_flight.front().is_some_and(|t| t.ready()) {
+            self.in_flight.pop_front();
+        }
+        if self.in_flight.len() >= BAKE_BANDS_IN_FLIGHT {
+            return false;
+        }
+
+        if needs_calibration(bake_rate(), BAKE_CALIBRATION_TRIES.load(Ordering::Relaxed))
+            && self.calibrate(r)
+        {
+            return self.next_row >= self.dim;
+        }
+
+        let remaining = (self.dim - self.next_row) as u64;
+        let rate = bake_rate();
+        let target_rows = if rate > 0.0 {
+            let budget_steps = (budget.max(0.0) * rate) as u64;
+            let capped_steps = budget_steps.min(BAKE_STEPS_PER_SUBMIT);
+            (capped_steps / self.steps_per_row).max(1)
+        } else {
+            self.rows_per_submit as u64
+        };
+        let rows = target_rows
+            .min(self.rows_per_submit as u64)
+            .min(remaining)
+            .max(1) as i32;
+
+        let y = self.next_row;
+        self.draw_band(r, y, rows);
+
+        // Enqueue a 1x1 sentinel readback so we can poll band completion without
+        // blocking the main thread.
+        let sentinel_region = view_region(&self.output.view(), 0, y, 1, 1);
+        let ticket = r.read_texture_async(
+            ReadSource::Texture(self.output.resource_id()),
+            sentinel_region,
+            TexFormat::R32F,
+        );
+        self.in_flight.push_back(ticket);
+        self.next_row += rows;
+
+        self.next_row >= self.dim
+    }
+
+    /// Submit any remaining bands synchronously (bounded by `rows_per_submit`
+    /// per GPU flush to avoid TDR timeouts) and read back the full `R32F`
+    /// output texture.
+    fn finish(mut self, r: &mut Renderer) -> Vec<f32> {
+        while self.next_row < self.dim {
+            let rows = self.rows_per_submit.min(self.dim - self.next_row);
+            self.draw_band(r, self.next_row, rows);
+            self.next_row += rows;
+            if self.next_row < self.dim {
+                r.wait_for_gpu();
+            }
+        }
+        self.output.get_data(r, PixelFormat::Red, DataFormat::Float)
+    }
+
+    fn progress(&self) -> f32 {
+        if self.dim <= 0 {
+            1.0
+        } else {
+            (self.next_row as f32 / self.dim as f32).clamp(0.0, 1.0)
+        }
+    }
+}
+
+enum BakeJobState {
+    Banding {
+        bands: BakeBands,
+        _inputs_2d: Vec<Tex2D>,
+        _input_3d: Option<Tex3D>,
+    },
+    Reading {
+        bands: BakeBands,
+        _inputs_2d: Vec<Tex2D>,
+        _input_3d: Option<Tex3D>,
+        ticket: ReadbackTicket,
+    },
+    Done,
+}
+
+/// A non-blocking GPU mesh occlusion/AO bake job stepped across frames within
+/// a per-frame time budget (`Mesh:aoJob`, `Mesh:occlusionJob`).
+pub struct MeshBakeJob {
+    mesh: Mesh,
+    state: BakeJobState,
+}
+
+impl MeshBakeJob {
+    fn done(mesh: Mesh) -> Self {
+        Self {
+            mesh,
+            state: BakeJobState::Done,
+        }
+    }
+
+    fn new(mesh: Mesh, bands: BakeBands, inputs_2d: Vec<Tex2D>, input_3d: Option<Tex3D>) -> Self {
+        Self {
+            mesh,
+            state: BakeJobState::Banding {
+                bands,
+                _inputs_2d: inputs_2d,
+                _input_3d: input_3d,
+            },
+        }
+    }
+
+    fn store_values(&self, values: &[f32]) {
+        self.mesh.apply_bake_values(values);
+    }
+}
+
+#[luajit_ffi_gen::luajit_ffi]
+impl MeshBakeJob {
+    /// Advance the bake by up to `budget` seconds of estimated GPU work
+    /// without blocking on GPU completion. Returns `true` once the baked
+    /// occlusion values have been written into the mesh.
+    #[bind(meta = false)]
+    pub fn step(&mut self, r: &mut Renderer, budget: f64) -> bool {
+        let state = std::mem::replace(&mut self.state, BakeJobState::Done);
+        match state {
+            BakeJobState::Done => true,
+            BakeJobState::Banding {
+                mut bands,
+                _inputs_2d,
+                _input_3d,
+            } => {
+                if bands.step_timed(r, budget) {
+                    let view = bands.output.view();
+                    let region = view_region(&view, 0, 0, bands.dim, bands.dim);
+                    let ticket = r.read_texture_async(
+                        ReadSource::Texture(bands.output.resource_id()),
+                        region,
+                        TexFormat::R32F,
+                    );
+                    self.state = BakeJobState::Reading {
+                        bands,
+                        _inputs_2d,
+                        _input_3d,
+                        ticket,
+                    };
+                    // Check immediately in case a synchronous/null executor already completed it.
+                    self.poll_reading(r)
+                } else {
+                    self.state = BakeJobState::Banding {
+                        bands,
+                        _inputs_2d,
+                        _input_3d,
+                    };
+                    false
+                }
+            }
+            BakeJobState::Reading {
+                bands,
+                _inputs_2d,
+                _input_3d,
+                ticket,
+            } => {
+                self.state = BakeJobState::Reading {
+                    bands,
+                    _inputs_2d,
+                    _input_3d,
+                    ticket,
+                };
+                self.poll_reading(r)
+            }
+        }
+    }
+
+    /// Complete any remaining bands synchronously and store the result.
+    #[bind(meta = false)]
+    pub fn finish(&mut self, r: &mut Renderer) {
+        let state = std::mem::replace(&mut self.state, BakeJobState::Done);
+        match state {
+            BakeJobState::Done => {}
+            BakeJobState::Banding {
+                bands,
+                _inputs_2d,
+                _input_3d,
+            } => {
+                let values = bands.finish(r);
+                self.store_values(&values);
+            }
+            BakeJobState::Reading {
+                bands,
+                _inputs_2d,
+                _input_3d,
+                mut ticket,
+            } => {
+                ticket.release();
+                let values = bands.finish(r);
+                self.store_values(&values);
+            }
+        }
+    }
+
+    /// Fraction of bake work completed, in `[0.0, 1.0]`.
+    pub fn progress(&self) -> f32 {
+        match &self.state {
+            BakeJobState::Banding { bands, .. } => (bands.progress() * 0.99).clamp(0.0, 0.99),
+            BakeJobState::Reading { .. } => 0.99,
+            BakeJobState::Done => 1.0,
+        }
+    }
+}
+
+impl MeshBakeJob {
+    fn poll_reading(&mut self, r: &mut Renderer) -> bool {
+        let ready_and_failed = match &self.state {
+            BakeJobState::Reading { ticket, .. } => {
+                if !ticket.ready() {
+                    return false;
+                }
+                ticket.failed()
+            }
+            BakeJobState::Done => return true,
+            BakeJobState::Banding { .. } => return false,
+        };
+
+        if ready_and_failed {
+            self.finish(r);
+            return true;
+        }
+
+        let state = std::mem::replace(&mut self.state, BakeJobState::Done);
+        if let BakeJobState::Reading {
+            bands,
+            _inputs_2d,
+            _input_3d,
+            ticket,
+        } = state
+        {
+            let bytes = ticket.data();
+            let count = (bands.dim as usize).saturating_mul(bands.dim as usize);
+            let values: Vec<f32> = bytes_to_vec(bytes.as_slice(), count);
+            self.store_values(&values);
+        }
+        true
+    }
 }
 
 #[derive(Clone)]
@@ -230,6 +642,143 @@ impl Mesh {
     pub fn resource_and_index_count(&mut self, r: &mut Renderer) -> (ResourceId, u32) {
         let id = self.ensure_resource(r);
         (id, self.shared.as_ref().index.len() as u32)
+    }
+
+    fn apply_bake_values(&self, values: &[f32]) {
+        let this = &mut *self.shared.as_mut();
+        store_bake(&mut this.vertex, values);
+        // Drop any cached GPU vertex buffer so the next draw uploads the new
+        // `uv.x` values without bumping `version` (which would invalidate
+        // cached collision shapes in `ShapeCache`).
+        if this.handle.is_some() {
+            this.handle = None;
+        }
+    }
+
+    fn build_ao_bake(&self, r: &mut Renderer, radius: f32) -> Option<(BakeBands, Vec<Tex2D>)> {
+        let this = self.shared.as_ref();
+        if this.vertex.is_empty() || this.index.len() < 3 {
+            return None;
+        }
+
+        let s_dim = f64::ceil(f64::sqrt((this.index.len() / 3) as f64)) as usize;
+        let v_dim = f64::ceil(f64::sqrt(this.vertex.len() as f64)) as usize;
+        let surfels = s_dim * s_dim;
+        let vertices = v_dim * v_dim;
+        let buf_size = usize::max(surfels, vertices);
+
+        let mut point_buffer = vec![Vec4::ZERO; buf_size];
+        let mut normal_buffer = vec![Vec4::ZERO; buf_size];
+
+        for i in (0..this.index.len()).step_by(3) {
+            let v1 = &this.vertex[this.index[i] as usize];
+            let v2 = &this.vertex[this.index[i + 1] as usize];
+            let v3 = &this.vertex[this.index[i + 2] as usize];
+            let mut normal = Vec3::cross(v3.p - v1.p, v2.p - v1.p);
+            let length = normal.length();
+            let area = 0.5f32 * length / std::f32::consts::PI;
+            if f64::abs(length as f64) > 1e-6f64 {
+                normal /= length;
+            } else {
+                normal = Vec3::X;
+            }
+            let center = (v1.p + v2.p + v3.p) / 3.0f32;
+            point_buffer[i / 3] = Vec4::new(center.x, center.y, center.z, area);
+            normal_buffer[i / 3] = Vec4::new(normal.x, normal.y, normal.z, 0.0f32);
+        }
+
+        let mut tex_spoints = Tex2D::new(r, s_dim as i32, s_dim as i32, TexFormat::RGBA32F);
+        let mut tex_snormals = Tex2D::new(r, s_dim as i32, s_dim as i32, TexFormat::RGBA32F);
+        tex_spoints.set_data(r, &point_buffer, PixelFormat::RGBA, DataFormat::Float);
+        tex_snormals.set_data(r, &normal_buffer, PixelFormat::RGBA, DataFormat::Float);
+
+        point_buffer.clear();
+        point_buffer.resize(buf_size, Vec4::ZERO);
+        normal_buffer.clear();
+        normal_buffer.resize(buf_size, Vec4::ZERO);
+        for (i, v) in this.vertex.iter().enumerate() {
+            point_buffer[i] = Vec4::new(v.p.x, v.p.y, v.p.z, 0.0);
+            normal_buffer[i] = Vec4::new(v.n.x, v.n.y, v.n.z, 0.0);
+        }
+
+        let mut tex_vpoints = Tex2D::new(r, v_dim as i32, v_dim as i32, TexFormat::RGBA32F);
+        let mut tex_vnormals = Tex2D::new(r, v_dim as i32, v_dim as i32, TexFormat::RGBA32F);
+        tex_vpoints.set_data(r, &point_buffer, PixelFormat::RGBA, DataFormat::Float);
+        tex_vnormals.set_data(r, &normal_buffer, PixelFormat::RGBA, DataFormat::Float);
+
+        let tex_output = Tex2D::new(r, v_dim as i32, v_dim as i32, TexFormat::R32F);
+
+        let shader = r.data.ao_shader.take().unwrap_or_else(|| {
+            Shader::load(r, "vertex/fullscreen_ndc", "fragment/compute/occlusion")
+        });
+
+        // Params { int sDim; float radius; }
+        let mut params = Vec::with_capacity(8);
+        params.extend_from_slice(&(s_dim as i32).to_ne_bytes());
+        params.extend_from_slice(&radius.to_ne_bytes());
+        let steps_per_row = (v_dim as u64).saturating_mul(surfels as u64);
+        let bands = BakeBands::new(
+            r,
+            &shader,
+            tex_output,
+            &[
+                tex_spoints.view(),
+                tex_snormals.view(),
+                tex_vpoints.view(),
+                tex_vnormals.view(),
+            ],
+            params,
+            v_dim as i32,
+            steps_per_row,
+        );
+
+        r.data.ao_shader = Some(shader);
+        Some((
+            bands,
+            vec![tex_spoints, tex_snormals, tex_vpoints, tex_vnormals],
+        ))
+    }
+
+    fn build_occlusion_bake(
+        &self,
+        r: &mut Renderer,
+        sdf: &Tex3D,
+        radius: f32,
+    ) -> Option<(BakeBands, Vec<Tex2D>)> {
+        let this = self.shared.as_ref();
+        if this.vertex.is_empty() {
+            return None;
+        }
+
+        let v_dim = f64::ceil(f64::sqrt(this.vertex.len() as f64)) as i32;
+        let mut tex_points = Tex2D::new(r, v_dim, v_dim, TexFormat::RGBA32F);
+        let tex_output = Tex2D::new(r, v_dim, v_dim, TexFormat::R32F);
+
+        let mut point_buffer = vec![Vec3::ZERO; (v_dim * v_dim) as usize];
+        for (i, point) in point_buffer.iter_mut().enumerate().take(this.vertex.len()) {
+            *point = this.vertex[i].p;
+        }
+
+        tex_points.set_data(r, &point_buffer, PixelFormat::RGB, DataFormat::Float);
+
+        let shader = r.data.occlusion_shader.take().unwrap_or_else(|| {
+            Shader::load(r, "vertex/fullscreen_ndc", "fragment/compute/occlusion_sdf")
+        });
+
+        // Params { float radius; }
+        let steps_per_row = (v_dim as u64).saturating_mul(OCCLUSION_SDF_SAMPLES);
+        let bands = BakeBands::new(
+            r,
+            &shader,
+            tex_output,
+            &[tex_points.view(), sdf.view()],
+            radius.to_ne_bytes().to_vec(),
+            v_dim,
+            steps_per_row,
+        );
+
+        r.data.occlusion_shader = Some(shader);
+        Some((bands, vec![tex_points]))
     }
 }
 
@@ -753,118 +1302,241 @@ impl Mesh {
 
     #[bind(name = "ComputeAO", meta = false)]
     pub fn compute_ao(&mut self, r: &mut Renderer, radius: f32) {
-        let this = &mut *self.shared.as_mut();
+        let Some((bands, _inputs)) = self.build_ao_bake(r, radius) else {
+            self.apply_bake_values(&[]);
+            return;
+        };
+        let values = bands.finish(r);
+        self.apply_bake_values(&values);
+    }
 
-        let s_dim = f64::ceil(f64::sqrt((this.index.len() / 3) as f64)) as usize;
-        let v_dim = f64::ceil(f64::sqrt(this.vertex.len() as f64)) as usize;
-        let surfels = s_dim * s_dim;
-        let vertices = v_dim * v_dim;
-        let buf_size = usize::max(surfels, vertices);
-
-        let mut point_buffer = vec![Vec4::ZERO; buf_size];
-        let mut normal_buffer = vec![Vec4::ZERO; buf_size];
-
-        for i in (0..this.index.len()).step_by(3) {
-            let v1 = &this.vertex[this.index[i] as usize];
-            let v2 = &this.vertex[this.index[i + 1] as usize];
-            let v3 = &this.vertex[this.index[i + 2] as usize];
-            let mut normal = Vec3::cross(v3.p - v1.p, v2.p - v1.p);
-            let length = normal.length();
-            let area = 0.5f32 * length / std::f32::consts::PI;
-            if f64::abs(length as f64) > 1e-6f64 {
-                normal /= length;
-            } else {
-                normal = Vec3::X;
-            }
-            let center = (v1.p + v2.p + v3.p) / 3.0f32;
-            point_buffer[i / 3] = Vec4::new(center.x, center.y, center.z, area);
-            normal_buffer[i / 3] = Vec4::new(normal.x, normal.y, normal.z, 0.0f32);
-        }
-
-        let mut tex_spoints = Tex2D::new(r, s_dim as i32, s_dim as i32, TexFormat::RGBA32F);
-        let mut tex_snormals = Tex2D::new(r, s_dim as i32, s_dim as i32, TexFormat::RGBA32F);
-        tex_spoints.set_data(r, &point_buffer, PixelFormat::RGBA, DataFormat::Float);
-        tex_snormals.set_data(r, &normal_buffer, PixelFormat::RGBA, DataFormat::Float);
-
-        point_buffer.clear();
-        point_buffer.resize(buf_size as usize, Vec4::ZERO);
-        normal_buffer.clear();
-        normal_buffer.resize(buf_size as usize, Vec4::ZERO);
-        for i in 0..this.vertex.len() {
-            let v = &this.vertex[i];
-            point_buffer[i] = Vec4::new(v.p.x, v.p.y, v.p.z, 0.0);
-            normal_buffer[i] = Vec4::new(v.n.x, v.n.y, v.n.z, 0.0);
-        }
-
-        let mut tex_vpoints = Tex2D::new(r, v_dim as i32, v_dim as i32, TexFormat::RGBA32F);
-        let mut tex_vnormals = Tex2D::new(r, v_dim as i32, v_dim as i32, TexFormat::RGBA32F);
-        tex_vpoints.set_data(r, &point_buffer, PixelFormat::RGBA, DataFormat::Float);
-        tex_vnormals.set_data(r, &normal_buffer, PixelFormat::RGBA, DataFormat::Float);
-
-        let tex_output = Tex2D::new(r, v_dim as i32, v_dim as i32, TexFormat::R32F);
-
-        let shader = r.data.ao_shader.take().unwrap_or_else(|| {
-            Shader::load(r, "vertex/fullscreen_ndc", "fragment/compute/occlusion")
-        });
-
-        // Params { int sDim; float radius; }
-        let mut params = Vec::with_capacity(8);
-        params.extend_from_slice(&(s_dim as i32).to_ne_bytes());
-        params.extend_from_slice(&radius.to_ne_bytes());
-        compute_pass(
-            r,
-            &shader,
-            &tex_output,
-            &[
-                tex_spoints.view(),
-                tex_snormals.view(),
-                tex_vpoints.view(),
-                tex_vnormals.view(),
-            ],
-            &params,
-        );
-
-        r.data.ao_shader = Some(shader);
-
-        let result = tex_output.get_data(r, PixelFormat::Red, DataFormat::Float);
-        for (i, result_uv_value) in result.iter().enumerate().take(this.vertex.len()) {
-            this.vertex[i].uv.x = *result_uv_value;
-        }
+    #[bind(name = "AOJob", meta = false)]
+    pub fn ao_job(&mut self, r: &mut Renderer, radius: f32) -> MeshBakeJob {
+        let Some((bands, inputs)) = self.build_ao_bake(r, radius) else {
+            self.apply_bake_values(&[]);
+            return MeshBakeJob::done(self.clone());
+        };
+        MeshBakeJob::new(self.clone(), bands, inputs, None)
     }
 
     #[bind(meta = false)]
     pub fn compute_occlusion(&mut self, r: &mut Renderer, sdf: &mut Tex3D, radius: f32) {
-        let this = &mut *self.shared.as_mut();
+        let Some((bands, _inputs)) = self.build_occlusion_bake(r, sdf, radius) else {
+            self.apply_bake_values(&[]);
+            return;
+        };
+        let values = bands.finish(r);
+        self.apply_bake_values(&values);
+    }
 
-        let v_dim = f64::ceil(f64::sqrt(this.vertex.len() as f64)) as i32;
-        let mut tex_points = Tex2D::new(r, v_dim, v_dim, TexFormat::RGBA32F);
-        let tex_output = Tex2D::new(r, v_dim, v_dim, TexFormat::R32F);
+    #[bind(name = "OcclusionJob", meta = false)]
+    pub fn occlusion_job(&mut self, r: &mut Renderer, sdf: &mut Tex3D, radius: f32) -> MeshBakeJob {
+        let Some((bands, inputs)) = self.build_occlusion_bake(r, sdf, radius) else {
+            self.apply_bake_values(&[]);
+            return MeshBakeJob::done(self.clone());
+        };
+        MeshBakeJob::new(self.clone(), bands, inputs, Some(sdf.clone()))
+    }
+}
 
-        let mut point_buffer = vec![Vec3::ZERO; (v_dim * v_dim) as usize];
-        for (i, point) in point_buffer.iter_mut().enumerate().take(this.vertex.len()) {
-            *point = this.vertex[i].p;
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn test_vertices(count: usize) -> Vec<Vertex> {
+        (0..count)
+            .map(|i| Vertex {
+                p: Vec3::new(i as f32, 0.0, 0.0),
+                n: Vec3::Y,
+                uv: Vec2::new(-1.0, 0.25),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn store_bake_sanitizes_nan_inf_and_short_reads() {
+        let mut verts = test_vertices(6);
+        let values = [0.25, f32::NAN, f32::INFINITY, f32::NEG_INFINITY];
+        store_bake(&mut verts, &values);
+
+        assert_eq!(verts[0].uv.x, 0.25);
+        assert_eq!(verts[1].uv.x, 1.0);
+        assert_eq!(verts[2].uv.x, 1.0);
+        assert_eq!(verts[3].uv.x, 1.0);
+        // Short read tail defaults to 1.0 while leaving uv.y untouched.
+        assert_eq!(verts[4].uv.x, 1.0);
+        assert_eq!(verts[5].uv.x, 1.0);
+        for v in &verts {
+            assert_eq!(v.uv.y, 0.25);
         }
+    }
 
-        tex_points.set_data(r, &point_buffer, PixelFormat::RGB, DataFormat::Float);
+    #[test]
+    fn store_bake_ignores_excess_values_and_handles_empty() {
+        let mut verts = test_vertices(2);
+        store_bake(&mut verts, &[0.4, 0.8, 0.1, 0.2]);
+        assert_eq!(verts[0].uv.x, 0.4);
+        assert_eq!(verts[1].uv.x, 0.8);
 
-        let shader = r.data.occlusion_shader.take().unwrap_or_else(|| {
-            Shader::load(r, "vertex/fullscreen_ndc", "fragment/compute/occlusion_sdf")
-        });
+        store_bake(&mut verts, &[]);
+        assert_eq!(verts[0].uv.x, 1.0);
+        assert_eq!(verts[1].uv.x, 1.0);
+    }
 
-        // Params { float radius; }
-        compute_pass(
-            r,
-            &shader,
-            &tex_output,
-            &[tex_points.view(), sdf.view()],
-            &radius.to_ne_bytes(),
+    #[test]
+    fn raised_rate_is_monotonic_and_rejects_non_finite() {
+        assert_eq!(raised_rate(0.0, 2e8), 2e8);
+        assert_eq!(raised_rate(2e8, 5e8), 5e8);
+        // Never lowers an existing rate.
+        assert_eq!(raised_rate(5e8, 1e8), 5e8);
+        assert_eq!(raised_rate(5e8, 0.0), 5e8);
+        assert_eq!(raised_rate(5e8, -1e9), 5e8);
+        // Rejects NaN and +/-Inf.
+        assert_eq!(raised_rate(5e8, f64::NAN), 5e8);
+        assert_eq!(raised_rate(5e8, f64::INFINITY), 5e8);
+        assert_eq!(raised_rate(5e8, f64::NEG_INFINITY), 5e8);
+        assert_eq!(raised_rate(0.0, f64::NAN), 0.0);
+    }
+
+    #[test]
+    fn needs_calibration_handles_implausible_rates_and_retry_limit() {
+        // Uncalibrated
+        assert!(needs_calibration(0.0, 0));
+        // Implausible rate (< 1e8) retries up to BAKE_CALIBRATIONS (3) times
+        assert!(needs_calibration(BAKE_PLAUSIBLE_RATE * 0.5, 0));
+        assert!(needs_calibration(BAKE_PLAUSIBLE_RATE * 0.5, 1));
+        assert!(needs_calibration(BAKE_PLAUSIBLE_RATE * 0.5, 2));
+        assert!(!needs_calibration(
+            BAKE_PLAUSIBLE_RATE * 0.5,
+            BAKE_CALIBRATIONS
+        ));
+        // Plausible rate stops calibration immediately
+        assert!(!needs_calibration(BAKE_PLAUSIBLE_RATE, 0));
+        assert!(!needs_calibration(BAKE_PLAUSIBLE_RATE * 10.0, 1));
+        // Non-finite rate needs calibration until retries are exhausted
+        assert!(needs_calibration(f64::NAN, 0));
+        assert!(!needs_calibration(f64::NAN, BAKE_CALIBRATIONS));
+    }
+
+    #[test]
+    fn empty_mesh_bake_jobs_complete_immediately() {
+        let mut r = Renderer::without_gpu();
+        let mut mesh = Mesh::new();
+        let mut job = mesh.ao_job(&mut r, 1.0);
+        assert_eq!(job.progress(), 1.0);
+        assert!(job.step(&mut r, 0.004));
+
+        let mut sdf = Tex3D::new(&mut r, 4, 4, 4, TexFormat::R32F);
+        let mut occ_job = mesh.occlusion_job(&mut r, &mut sdf, 0.1);
+        assert_eq!(occ_job.progress(), 1.0);
+        assert!(occ_job.step(&mut r, 0.004));
+    }
+
+    #[test]
+    fn bake_bands_preserve_clip_rect_and_respect_in_flight_limit() {
+        use glam::IVec2;
+
+        use crate::render::{ClipRect, ReadbackSlot, ScissorUpdate, TexRegion};
+
+        let mut r = Renderer::without_gpu();
+        let vp = IVec2::new(800, 600);
+        ClipRect::push(&mut r, 10.0, 20.0, 100.0, 200.0);
+        let before = r.data.clip_rect.desired(vp);
+        assert_eq!(
+            before,
+            ScissorUpdate::Set {
+                x: 10,
+                y: 380,
+                width: 100,
+                height: 200,
+            }
         );
 
-        r.data.occlusion_shader = Some(shader);
+        let output = Tex2D::new(&mut r, 4, 4, TexFormat::R32F);
+        let mut bands = BakeBands {
+            pipeline: crate::render::PipelineId(1),
+            output,
+            inputs: Vec::new(),
+            params: Vec::new(),
+            block_size: 0,
+            dim: 4,
+            // Small enough to skip calibration so we test direct band submission.
+            steps_per_row: 1024,
+            next_row: 0,
+            rows_per_submit: 1,
+            in_flight: VecDeque::with_capacity(BAKE_BANDS_IN_FLIGHT),
+        };
 
-        let result = tex_output.get_data(r, PixelFormat::Red, DataFormat::Float);
-        for (i, result_uv_value) in result.iter().enumerate().take(this.vertex.len()) {
-            this.vertex[i].uv.x = *result_uv_value;
+        // Pre-fill in-flight queue with BAKE_BANDS_IN_FLIGHT pending tickets;
+        // step_timed must not submit another band or block.
+        let slot1 = ReadbackSlot::new();
+        let slot2 = ReadbackSlot::new();
+        let region = TexRegion::rect(0, 0, 1, 1);
+        bands
+            .in_flight
+            .push_back(ReadbackTicket::new(slot1.clone(), &region));
+        bands
+            .in_flight
+            .push_back(ReadbackTicket::new(slot2.clone(), &region));
+        assert!(!bands.step_timed(&mut r, 0.004));
+        assert_eq!(bands.next_row, 0);
+
+        // Complete one sentinel ticket; now step_timed submits 1 row band and
+        // preserves r.data.clip_rect.
+        slot1.complete(vec![0, 0, 0, 0]);
+        assert!(!bands.step_timed(&mut r, 0.004));
+        assert_eq!(bands.next_row, 1);
+        assert_eq!(r.data.clip_rect.desired(vp), before);
+
+        // Finish remaining bands synchronously; clip_rect remains untouched.
+        let _ = bands.finish(&mut r);
+        assert_eq!(r.data.clip_rect.desired(vp), before);
+    }
+
+    #[test]
+    fn failed_readback_ticket_falls_back_to_finish() {
+        use crate::render::{ReadbackSlot, TexRegion};
+
+        let mut r = Renderer::without_gpu();
+        let mut mesh = Mesh::new();
+        mesh.add_vertex(0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0);
+        mesh.add_vertex(1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0);
+        mesh.add_vertex(0.0, 0.0, 1.0, 0.0, 1.0, 0.0, 0.0, 0.0);
+        mesh.add_tri(0, 1, 2);
+        assert_eq!(mesh.get_vertex_count(), 3);
+
+        let output = Tex2D::new(&mut r, 8, 8, TexFormat::R32F);
+        let bands = BakeBands {
+            pipeline: crate::render::PipelineId(1),
+            output,
+            inputs: Vec::new(),
+            params: Vec::new(),
+            block_size: 0,
+            dim: 8,
+            steps_per_row: 1,
+            next_row: 8,
+            rows_per_submit: 8,
+            in_flight: VecDeque::new(),
+        };
+        let failed_slot = ReadbackSlot::new();
+        failed_slot.fail();
+        let ticket = ReadbackTicket::new(failed_slot, &TexRegion::rect(0, 0, 8, 8));
+
+        let mut job = MeshBakeJob {
+            mesh: mesh.clone(),
+            state: BakeJobState::Reading {
+                bands,
+                _inputs_2d: Vec::new(),
+                _input_3d: None,
+                ticket,
+            },
+        };
+        assert_eq!(job.progress(), 0.99);
+        assert!(job.step(&mut r, 0.004));
+        assert_eq!(job.progress(), 1.0);
+        // Without a GPU, fallback finish() reads zeros -> finite 0.0 values stored cleanly.
+        for v in mesh.get_vertex_data().iter() {
+            assert!(v.uv.x.is_finite());
         }
     }
 }

@@ -59,11 +59,11 @@ local PALETTES = {
 ---@field phase number
 ---@field rate number
 
---- Build the carved host asteroid mesh from sdf/asteroid_cave.glsl.
+--- Build the unbaked host asteroid mesh and SDF volume from sdf/asteroid_cave.glsl.
 ---@param rng RNG
 ---@param archetype string "hideout"|"miningOutpost"
----@return Mesh rockMesh, AsteroidCaveGeom caveGeom
-local function buildCarvedRock(rng, archetype)
+---@return Mesh rockMesh, Tex3D density, AsteroidCaveGeom caveGeom
+local function buildCarvedRockUnbaked(rng, archetype)
     local isMining = (archetype == "miningOutpost")
     local seed = rng:getUniformRange(1.0, 999.0)
 
@@ -94,8 +94,6 @@ local function buildCarvedRock(rng, archetype)
     local field = SDF.FromTex3D(density)
     field:computeNormals()
     local mesh = field:toMesh()
-    mesh:computeOcclusion(density, 0.12)
-    mesh:scaleUniform(ROCK_SCALE)
 
     ---@type AsteroidCaveGeom
     local caveGeom = {
@@ -112,6 +110,17 @@ local function buildCarvedRock(rng, archetype)
         hasShaft = shaftR > 0.005,
         seed     = seed,
     }
+    return mesh, density, caveGeom
+end
+
+--- Build the carved host asteroid mesh from sdf/asteroid_cave.glsl synchronously.
+---@param rng RNG
+---@param archetype string "hideout"|"miningOutpost"
+---@return Mesh rockMesh, AsteroidCaveGeom caveGeom
+local function buildCarvedRock(rng, archetype)
+    local mesh, density, caveGeom = buildCarvedRockUnbaked(rng, archetype)
+    mesh:computeOcclusion(density, 0.12)
+    mesh:scaleUniform(ROCK_SCALE)
     return mesh, caveGeom
 end
 
@@ -271,18 +280,22 @@ local function buildMiningOutpostKit(hull, glow, beacon, trim, cave, parts)
     }
 end
 
---- Generate a carved-cave asteroid base model bundle matching StationModels.generate's return shape.
----@param seed GameSeed
+---@class AsteroidBaseModelResult
+---@field mesh Mesh
+---@field meshes MeshWithMaterial[]
+---@field archetype string
+---@field parts { meshes: MeshWithMaterial[], pivot: Vec3f, axis: Vec3f, sign: number, phase: number, rate: number }[]
+---@field cave AsteroidCaveGeom
+
+--- Assemble interior structures, surface kits, materials, and animated parts
+--- around a finished carved rock mesh.
+---@param rockMesh Mesh
+---@param cave AsteroidCaveGeom
 ---@param archetype string "hideout"|"miningOutpost"
----@param config { material?: MaterialInstance, paintColor?: number[] }|nil { material?, paintColor? }
----@return { mesh: Mesh, meshes: MeshWithMaterial[], archetype: string, parts: table<string, unknown>[], cave: AsteroidCaveGeom }
-function AsteroidBaseModels.generate(seed, archetype, config)
-    config = config or {}
-    archetype = (archetype == "miningOutpost") and "miningOutpost" or "hideout"
-    local rng = RNG.Create(seed or 1)
-
-    local rockMesh, cave = buildCarvedRock(rng, archetype)
-
+---@param rng RNG
+---@param config { material?: MaterialInstance, paintColor?: number[] }
+---@return AsteroidBaseModelResult
+local function assembleAsteroidBase(rockMesh, cave, archetype, rng, config)
     local hull = MeshBuilder.new()
     local trim = MeshBuilder.new()
     local glow = MeshBuilder.new()
@@ -318,7 +331,7 @@ function AsteroidBaseModels.generate(seed, archetype, config)
         { mesh = beacon,   material = beaconMat },
     })
 
-    ---@type { meshes: MeshWithMaterial[], pivot: number[], axis: Vec3f, sign: number, phase: number, rate: number }[]
+    ---@type { meshes: MeshWithMaterial[], pivot: Vec3f, axis: Vec3f, sign: number, phase: number, rate: number }[]
     local parts = {}
     for _, rp in ipairs(rawParts) do
         ---@type { mesh: Mesh|MeshBuilder, material: MaterialInstance }[]
@@ -347,6 +360,107 @@ function AsteroidBaseModels.generate(seed, archetype, config)
         parts     = parts,
         cave      = cave,
     }
+end
+
+---@class AsteroidBaseModelJob
+---@field result AsteroidBaseModelResult|nil
+---@field _rockMesh Mesh|nil
+---@field _density Tex3D|nil
+---@field _cave AsteroidCaveGeom
+---@field _archetype string
+---@field _rng RNG
+---@field _config { material?: MaterialInstance, paintColor?: number[] }
+---@field _bakeJob MeshBakeJob|nil
+local AsteroidBaseModelJob = {}
+AsteroidBaseModelJob.__index = AsteroidBaseModelJob
+
+function AsteroidBaseModelJob:_finalizeAssembly()
+    if self.result then
+        return
+    end
+    local rockMesh = self._rockMesh
+    if rockMesh then
+        rockMesh:scaleUniform(ROCK_SCALE)
+        self.result = assembleAsteroidBase(rockMesh, self._cave, self._archetype, self._rng, self._config)
+    end
+    self._rockMesh = nil
+    self._density = nil
+    self._bakeJob = nil
+end
+
+--- Advance carved-rock SDF occlusion baking by up to `budget` seconds of
+--- estimated GPU work without blocking. Returns `true` once `self.result` is ready.
+---@param budget? number
+---@return boolean
+function AsteroidBaseModelJob:step(budget)
+    if self.result then
+        return true
+    end
+    local job = self._bakeJob
+    if not job or job:step(budget or 0.004) then
+        self:_finalizeAssembly()
+        return true
+    end
+    return false
+end
+
+---@return number
+function AsteroidBaseModelJob:progress()
+    if self.result then
+        return 1.0
+    end
+    local job = self._bakeJob
+    return job and (job:progress() * 0.95) or 0.0
+end
+
+--- Finish any remaining occlusion baking synchronously and return the model bundle.
+---@return AsteroidBaseModelResult
+function AsteroidBaseModelJob:finish()
+    if not self.result then
+        local job = self._bakeJob
+        if job then
+            job:finish()
+        end
+        self:_finalizeAssembly()
+    end
+    return assert(self.result, "AsteroidBaseModelJob:finish produced no result")
+end
+
+--- Start a non-blocking carved-cave asteroid base generation job.
+---@param seed GameSeed
+---@param archetype string "hideout"|"miningOutpost"
+---@param config { material?: MaterialInstance, paintColor?: number[] }|nil { material?, paintColor? }
+---@return AsteroidBaseModelJob
+function AsteroidBaseModels.generateJob(seed, archetype, config)
+    local resolvedConfig = config or {}
+    local resolvedArchetype = (archetype == "miningOutpost") and "miningOutpost" or "hideout"
+    local rng = RNG.Create(seed or 1)
+    local rockMesh, density, cave = buildCarvedRockUnbaked(rng, resolvedArchetype)
+    local bakeJob = rockMesh:occlusionJob(density, 0.12)
+    return setmetatable({
+        result     = nil,
+        _rockMesh  = rockMesh,
+        _density   = density,
+        _cave      = cave,
+        _archetype = resolvedArchetype,
+        _rng       = rng,
+        _config    = resolvedConfig,
+        _bakeJob   = bakeJob,
+    }, AsteroidBaseModelJob)
+end
+
+--- Generate a carved-cave asteroid base model bundle matching StationModels.generate's return shape.
+---@param seed GameSeed
+---@param archetype string "hideout"|"miningOutpost"
+---@param config { material?: MaterialInstance, paintColor?: number[] }|nil { material?, paintColor? }
+---@return AsteroidBaseModelResult
+function AsteroidBaseModels.generate(seed, archetype, config)
+    local resolvedConfig = config or {}
+    local resolvedArchetype = (archetype == "miningOutpost") and "miningOutpost" or "hideout"
+    local rng = RNG.Create(seed or 1)
+
+    local rockMesh, cave = buildCarvedRock(rng, resolvedArchetype)
+    return assembleAsteroidBase(rockMesh, cave, resolvedArchetype, rng, resolvedConfig)
 end
 
 return AsteroidBaseModels
