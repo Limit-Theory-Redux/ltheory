@@ -41,6 +41,10 @@ package.loaded["Core.ECS.Words"] = { getCoolName = function()
     return "System " .. nameCount
 end }
 package.loaded["Modules.CelestialObjects.Managers.UniverseManager.PositionCalculator"] = {
+    ---@param rng HeadlessRNG
+    ---@param _ unknown
+    ---@param radius number
+    ---@return { x: number, y: number, z: number }
     universePosition = function(rng, _, radius)
         local d = rng:getDir3()
         local r = radius * rng:getUniform() ^ (1 / 3)
@@ -50,6 +54,7 @@ package.loaded["Modules.CelestialObjects.Managers.UniverseManager.PositionCalcul
 package.loaded["Shared.Audio.Sfx"] = setmetatable({}, { __index = function() return function() end end })
 
 -- Options
+---@type { hours: number, galaxies: integer, contracts: number, trade: number, set: string[], player?: boolean, core?: boolean, [string]: unknown }
 local args = { hours = 12, galaxies = 10, contracts = 5, trade = 100000, set = {} }
 do
     local i = 1
@@ -70,11 +75,11 @@ do
 end
 for _, kv in ipairs(args.set) do
     local path, value = kv:match("^([^=]+)=(.+)$")
-    local t, last = Config.game, nil
+    local t = Config.game
     local parts = {}
     for part in path:gmatch("[^%.]+") do parts[#parts + 1] = part end
     for k = 1, #parts - 1 do t = t[parts[k]] end
-    last = parts[#parts]
+    local last = parts[#parts]
     t[last] = tonumber(value) or value
 end
 
@@ -126,7 +131,7 @@ Polities.keepClansAlive = function(self, rng)
 end
 
 for seed = 1, args.galaxies do
-    local galaxy = GalaxyGenerator:generate(seed * 7777, { position = { x = 0, y = 0, z = 0 }, name = "Home" },
+    local galaxy = GalaxyGenerator:generate(seed * 7777, { position = Position(0, 0, 0), name = "Home" },
         ScaleConfig.universe, Config.game.galaxy)
     local flips = 0
     curSysFlips = {}

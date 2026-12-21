@@ -3,13 +3,12 @@
 
 std = "luajit"
 
--- Exclude vendored LuaJIT standard/profiler scripts, generated engine FFI files, build outputs, and standalone tools
+-- Exclude vendored LuaJIT standard/profiler scripts, generated engine FFI files, and build outputs
 exclude_files = {
     "script/jit/**/*.lua",
     "engine/**/*.lua",
     "res/**/*.lua",
     "target/**/*.lua",
-    "tools/**/*.lua",
 }
 
 -- Focus on correctness and real bugs rather than line wrapping or whitespace
@@ -282,6 +281,15 @@ files["script/UI/HmGui/Views/MainMenu/Background.lua"] = {
     },
 }
 files["script/UI/HmGui/Views/MainMenu/Settings.lua"] = { globals = { "GameState" } }
+
+-- Shared headless LuaJIT bootstrap that initializes engine shims for tools/
+files["tools/lib/headless_env.lua"] = {
+    globals = {
+        "Log", "Math", "SetLengthMetamethod", "rawtype", "Guid",
+        "Color", "Vec3f", "Vec3d", "Vec2f", "Position", "Ray",
+        "Enums", "RNG", "Config",
+    },
+}
 
 -- Read-only globals injected at startup via Globals, Main, Init, Namespace.Inline, Aliases, LuaExtensions, ffi_common, and engine meta
 read_globals = {

@@ -105,7 +105,7 @@ jobs:
             - name: Run full-repo luacheck
               uses: lunarmodules/luacheck@cc089e3f65acdd1ef8716cc73a3eca24a6b845e4 # v1.2.0
               with:
-                  args: script --config .luacheckrc --no-color --codes
+                  args: script tools --config .luacheckrc --no-color --codes
 
             # The pinned LuaLS version lives in lua_check.py alone; the script
             # downloads it on a cache miss.

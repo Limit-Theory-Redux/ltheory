@@ -18,6 +18,9 @@ local PlayerOutposts = {
     multiSeedColumn = "outpost",
 }
 
+---@param key string
+---@param ctx EconomySimContext
+---@return ProductionDefinition|nil
 local function pickBestRecipe(key, ctx)
     local recipes = PlayerStations:recipes(key)
     local best, bestRate = nil, nil
@@ -43,6 +46,8 @@ local function pickBestRecipe(key, ctx)
     return best
 end
 
+---@param ctx EconomySimContext
+---@return EconomySimActor
 function PlayerOutposts.create(ctx)
     PlayerStations:reset()
     local kind = "refinery"
@@ -68,7 +73,7 @@ function PlayerOutposts.create(ctx)
         entity = outpostEntity,
         key = key,
         kitCost = kitCost,
-        recipe = nil,
+        recipe = nil --[[@as ProductionDefinition|nil]],
         retryAt = 0,
         elapsed = 0,
         spent = 0,
@@ -79,6 +84,8 @@ function PlayerOutposts.create(ctx)
     }
 end
 
+---@param actor EconomySimActor
+---@param ctx EconomySimContext
 local function startOutpostLine(actor, ctx)
     local best = pickBestRecipe(actor.key, ctx)
     if not best then return end
@@ -91,6 +98,9 @@ local function startOutpostLine(actor, ctx)
     end
 end
 
+---@param actor EconomySimActor
+---@param dt number
+---@param ctx EconomySimContext
 function PlayerOutposts.update(actor, dt, ctx)
     actor.elapsed = actor.elapsed + dt
     if not actor.recipe and actor.elapsed >= actor.retryAt then
@@ -138,6 +148,9 @@ function PlayerOutposts.update(actor, dt, ctx)
     ctx.useStore(nil)
 end
 
+---@param actor EconomySimActor
+---@param ctx EconomySimContext
+---@param out fun(fmt: string, ...)
 function PlayerOutposts.report(actor, ctx, out)
     local profit = actor.credits - actor.startCredits
     local crPerHour = profit / ctx.args.hours
@@ -148,10 +161,14 @@ function PlayerOutposts.report(actor, ctx, out)
         actor.runs, actor.kitCost, actor.spent, actor.earned, profit, crPerHour, payback)
 end
 
+---@param text string
+---@return number
 function PlayerOutposts.parseMultiSeed(text)
     return tonumber(text:match("Player Outpost.-%((%-?%d+) credits/hour")) or 0
 end
 
+---@param ctx EconomySimContext
+---@param check fun(cond: boolean, msg: string)
 function PlayerOutposts.selftest(ctx, check)
     PlayerFactories:reset()
     PlayerBlueprints:reset()

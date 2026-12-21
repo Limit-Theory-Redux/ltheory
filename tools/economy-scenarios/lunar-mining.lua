@@ -18,6 +18,8 @@ local LunarMining = {
     multiSeedColumn = "lunar",
 }
 
+---@param ctx EconomySimContext
+---@return integer[]
 local function registerSystemMoons(ctx)
     local names = Config.game.moons and Config.game.moons.minerals or {}
     local ids = {}
@@ -31,6 +33,8 @@ local function registerSystemMoons(ctx)
     return ids
 end
 
+---@param ctx EconomySimContext
+---@return EconomySimActor
 function LunarMining.create(ctx)
     local moonIds = registerSystemMoons(ctx)
     local bestId = LunarOps.richest(1) or moonIds[1]
@@ -51,6 +55,9 @@ function LunarMining.create(ctx)
     }
 end
 
+---@param actor EconomySimActor
+---@param dt number
+---@param ctx EconomySimContext
 function LunarMining.update(actor, dt, ctx)
     if not actor.mineralId then return end
     local def = ctx.Items:getDefinition(actor.mineralId)
@@ -88,16 +95,23 @@ function LunarMining.update(actor, dt, ctx)
     actor.timer = (harvestUnits / math.max(1e-6, ratePerSec)) + ctx.args.trip * 1.5
 end
 
+---@param actor EconomySimActor
+---@param ctx EconomySimContext
+---@param out fun(fmt: string, ...)
 function LunarMining.report(actor, ctx, out)
     out("Lunar Mining: %d loads of %s (%d units extracted, %d capital ops supplied), %d units sold as scrap,",
         actor.trips, actor.mineralName, actor.harvested, actor.opsSupplied, actor.scrapped)
     out("        earned %d (%.0f credits/hour)", actor.earned, actor.earned / ctx.args.hours)
 end
 
+---@param text string
+---@return number
 function LunarMining.parseMultiSeed(text)
     return tonumber(text:match("Lunar Mining:.-%((%-?%d+) credits/hour%)")) or 0
 end
 
+---@param ctx EconomySimContext
+---@param check fun(cond: boolean, msg: string)
 function LunarMining.selftest(ctx, check)
     local actor = LunarMining.create(ctx)
     check(actor.mineralId ~= nil, "lunar-mining: resolved richest moon mineral " .. tostring(actor.mineralName))

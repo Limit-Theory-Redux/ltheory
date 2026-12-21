@@ -77,7 +77,30 @@ class LuaLSInterpretation(unittest.TestCase):
         self.assertTrue(lc.is_checked_path("engine/lib/phx/script/meta/Quat.lua"))
         self.assertTrue(lc.is_checked_path("engine/lib/phx/script/meta_manual/FfiStructs.lua"))
         self.assertTrue(lc.is_checked_path("engine/lib/phx/script/ffi_ext/BSP.lua"))
+        self.assertTrue(lc.is_checked_path("tools/economy-sim.lua"))
+        self.assertTrue(lc.is_checked_path("tools/lib/headless_env.lua"))
         self.assertFalse(lc.is_checked_path("engine/lib/phx/script/lfs_ffi.lua"))
+
+    def test_reports_tools_diagnostics_and_changed_filtering(self):
+        tools_report = json.dumps({
+            f"{ROOT_URI}/tools/economy-sim.lua": [diag(368, 1, "need-check-nil")],
+            f"{ROOT_URI}/tools/polity-sim.lua": [diag(60, 2, "assign-type-mismatch")],
+        })
+        all_diags = self.interpret(report=tools_report)
+        self.assertEqual([(d.file, d.line, d.code) for d in all_diags], [
+            ("tools/economy-sim.lua", 368, "need-check-nil"),
+            ("tools/polity-sim.lua", 60, "assign-type-mismatch"),
+        ])
+        filtered = self.interpret(report=tools_report, targets={"tools/economy-sim.lua"})
+        self.assertEqual([(d.file, d.line, d.code) for d in filtered], [
+            ("tools/economy-sim.lua", 368, "need-check-nil"),
+        ])
+        self.assertEqual(self.interpret(report=tools_report, targets={"script/Main.lua"}), [])
+
+    def test_list_checked_lua_files_includes_tools(self):
+        rels = {lc.normalize_rel_path(p) for p in lc.list_checked_lua_files()}
+        self.assertIn("tools/lib/headless_env.lua", rels)
+        self.assertIn("tools/economy-sim.lua", rels)
 
     def test_checklevel_filters(self):
         self.assertEqual(len(self.interpret(level="Error")), 1)
@@ -272,6 +295,26 @@ class MissingRequires(unittest.TestCase):
             'obj:require("Not.A.Module")',
         ])
         self.assertEqual(self.found(text), [])
+
+    def test_resolves_tools_modules(self):
+        self.assertTrue(lc.module_exists("lib.headless_env"))
+        self.assertEqual(
+            lc.find_missing_requires(
+                "tools/economy-sim.lua",
+                'local HeadlessEnv = require("lib.headless_env")\nlocal Bad = require("lib.does_not_exist")\n',
+            ),
+            [
+                lc.Diagnostic(
+                    "require-check",
+                    "tools/economy-sim.lua",
+                    2,
+                    13,
+                    "error",
+                    "missing-require",
+                    "module 'lib.does_not_exist' not found on Lua search path",
+                )
+            ],
+        )
 
     def test_tree_has_none(self):
         self.assertEqual(lc.check_requires(None), [])

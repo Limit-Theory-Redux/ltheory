@@ -79,6 +79,8 @@ do
     local doubleBox = ffi.new("double[1]")
     local byteView = ffi.cast("uint8_t*", doubleBox)
 
+    ---@param out string[]
+    ---@param n integer
     local function writeVarint(out, n)
         repeat
             local byte = n % 128
@@ -95,6 +97,11 @@ do
         return a < b
     end
 
+    ---@param out string[]
+    ---@param value unknown
+    ---@param strings { index: table<string, integer>, count: integer }
+    ---@param seen table<table<unknown, unknown>, boolean>
+    ---@param path string
     local function writeValue(out, value, strings, seen, path)
         local kind = type(value)
         if value == nil then
@@ -298,7 +305,7 @@ if okZ then
         local destLen = ffi.new("unsigned long[1]", bound)
         local rc = zlib.compress2(dest, destLen, ffi.cast("const uint8_t*", data), srcLen, 6)
         assert(rc == 0, "zlib compress2 failed: " .. tostring(rc))
-        return ffi.string(dest, tonumber(destLen[0]))
+        return ffi.string(dest, math.floor(assert(tonumber(destLen[0]))))
     end
     SaveFile.decompress = function(data)
         local cap = math.max(#data * 8, 65536)
@@ -307,7 +314,7 @@ if okZ then
             local destLen = ffi.new("unsigned long[1]", cap)
             local rc = zlib.uncompress(dest, destLen, ffi.cast("const uint8_t*", data), #data)
             if rc == 0 then
-                return ffi.string(dest, tonumber(destLen[0]))
+                return ffi.string(dest, math.floor(assert(tonumber(destLen[0]))))
             elseif rc == -5 then -- Z_BUF_ERROR
                 cap = cap * 2
             else
@@ -413,15 +420,15 @@ do
 
     local okRun, runErr = xpcall(function()
     -- Set up minimal globals required to load SaveWorker.lua and SaveGame.lua standalone
-    _G.ffi = ffi
-    _G.Log = {
+    rawset(_G, "ffi", ffi)
+    rawset(_G, "Log", {
         Info = function() end,
         Warn = function() end,
         Error = function(fmt, ...)
             io.stderr:write("LOG ERROR: " .. string.format(fmt, ...) .. "\n")
         end,
-    }
-    _G.Config = { paths = { files = tempDir .. "/" }, gameVersion = "0.7.1" }
+    })
+    rawset(_G, "Config", { paths = { files = tempDir .. "/" }, gameVersion = "0.7.1" })
 
     -- Capture SaveWorker's processSave function via stubbed Init & WorkerFunction
     local capturedProcessSave = nil
@@ -439,7 +446,9 @@ do
     -- Payload.FromString truncates at first NUL byte (like C cstr), whereas
     -- Payload.FromU8Array copies exact bytes and decodes to 1-based byte array
     -- just like PayloadConverter:payloadToValue!
-    _G.Payload = {
+    rawset(_G, "Payload", {
+        ---@param s string
+        ---@return { kind: string, value: string }
         FromString = function(s)
             local nul = s:find("\0", 1, true)
             local truncated = nul and s:sub(1, nul - 1) or s
@@ -450,11 +459,13 @@ do
             local copied = len > 0 and ffi.string(ptr, len) or ""
             return { kind = "u8array", raw = copied }
         end,
+        ---@param tbl { fields: table<string, unknown> }
+        ---@return { kind: string, value: table<string, unknown> }
         FromTable = function(tbl)
             return { kind = "table", value = tbl.fields }
         end,
-    }
-    _G.PayloadTable = {
+    })
+    rawset(_G, "PayloadTable", {
         Create = function()
             local t = { fields = {} }
             function t:add(name, payload)
@@ -462,7 +473,7 @@ do
             end
             return t
         end,
-    }
+    })
 
     local mockQueue = {}
     local mockResults = {}
@@ -470,18 +481,22 @@ do
     local workerStarted = false
     local workerStopped = false
 
+    ---@param p { kind: string, value?: unknown, raw?: string }
+    ---@return unknown
     local function decodeMockPayload(p)
         if p.kind == "string" then return p.value end
         if p.kind == "u8array" then
             -- Mirrors PayloadConverter:payloadToValue on the worker thread
-            local s = p.raw
+            local s = p.raw or ""
             local bytes = {}
             for i = 1, #s do bytes[i] = s:byte(i) end
             return bytes
         end
         if p.kind == "table" then
             local out = {}
-            for k, v in pairs(p.value) do out[k] = decodeMockPayload(v) end
+            for k, v in pairs(p.value --[[@as table<string, { kind: string, value?: unknown, raw?: string }>]]) do
+                out[k] = decodeMockPayload(v)
+            end
             return out
         end
         return p.value
@@ -500,7 +515,7 @@ do
         return true
     end
 
-    _G.TaskQueue = {
+    rawset(_G, "TaskQueue", {
         startWorker = function(_self, name, scriptPath, instances)
             assert(name == "SaveWorker")
             assert(scriptPath == "script/Shared/Save/SaveWorker.lua")
@@ -536,7 +551,7 @@ do
             if not r then return nil end
             return r.id, r.result, r.err
         end,
-    }
+    })
 
     -- Stub game manager modules required at top of SaveGame.lua
     for _, mod in ipairs({
@@ -569,11 +584,14 @@ do
     local path = SaveGame.path(slot)
     os.remove(path); os.remove(path .. ".bak"); os.remove(path .. ".tmp")
 
+    local rawMeridian = { labeledEntities = {}, resX = 0, resY = 0 }
+    local stubMeridian = rawMeridian --[[@as Meridian]]
+
     -- Test 3 + 4: Enqueue 12 rapid back-to-back async autosaves (all queued before flushing)
     local total = 12
     for i = 1, total do
         currentIter = i
-        local ok, problem = SaveGame.saveAsync({}, slot)
+        local ok, problem = SaveGame.saveAsync(stubMeridian, slot)
         assert(ok, "saveAsync failed: " .. tostring(problem))
     end
     assert(workerStarted, "SaveWorker should have started")
@@ -588,7 +606,7 @@ do
     assert(not fromBackup, "Expected primary save, not backup")
     assert(meta.name == "Cmdr Vance #" .. total, "Expected latest meta name, got " .. tostring(meta.name))
     assert(state.wallet.balance == 1245800 + total * 1000, "Expected latest wallet balance")
-    assert(state.game.binaryTag == "bin\0zero\0\0iter" .. total,
+    assert(rawget(state.game, "binaryTag") == "bin\0zero\0\0iter" .. total,
         "Embedded NUL bytes did not survive SaveWorker U8Array transfer")
 
     -- Backup should hold save #(total - 1)
@@ -603,15 +621,15 @@ do
     -- Test 5: Fallback when TaskQueue is unavailable
     SaveGame.stopWorker()
     assert(workerStopped, "SaveGame.stopWorker should stop the worker")
-    local savedTQ = _G.TaskQueue
-    _G.TaskQueue = nil
+    local savedTQ = rawget(_G, "TaskQueue")
+    rawset(_G, "TaskQueue", nil)
     currentIter = 99
-    local okSync, errSync = SaveGame.saveAsync({}, slot)
+    local okSync, errSync = SaveGame.saveAsync(stubMeridian, slot)
     assert(okSync, "Sync fallback failed: " .. tostring(errSync))
     local syncMeta, syncState = SaveGame.read(slot)
-    assert(syncMeta and syncMeta.name == "Cmdr Vance #99" and syncState.wallet.balance == 1245800 + 99000,
+    assert(syncMeta and syncMeta.name == "Cmdr Vance #99" and syncState and syncState.wallet.balance == 1245800 + 99000,
         "Sync fallback did not write latest save")
-    _G.TaskQueue = savedTQ
+    rawset(_G, "TaskQueue", savedTQ)
     print("PASS Test 5: Synchronous SaveFile.writeEncoded fallback works when TaskQueue is unavailable")
 
     --------------------------------------------------------------------------

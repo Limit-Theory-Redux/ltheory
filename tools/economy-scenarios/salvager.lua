@@ -20,10 +20,10 @@ local Salvager = {
 
 --- Roll a flat drop table (`sCfg.hulkDrops` or `sCfg.cacheDrops`), aligned with
 --- `SalvageSites:rollLoot`.
----@param tableDrops table[]|nil
+---@param tableDrops { item: string, minTier?: integer, chance?: number, tierChance?: number, min?: integer, max?: integer, scaleByTier?: boolean }[]|nil
 ---@param tier integer
 ---@param tierMult integer
----@param rng table
+---@param rng HeadlessRNG
 ---@param onDrop fun(itemName: string, count: integer)
 function Salvager.rollDropTable(tableDrops, tier, tierMult, rng, onDrop)
     for _, entry in ipairs(tableDrops or {}) do
@@ -42,6 +42,8 @@ function Salvager.rollDropTable(tableDrops, tier, tierMult, rng, onDrop)
     end
 end
 
+---@param ctx EconomySimContext
+---@return EconomySimActor
 function Salvager.create(ctx)
     return {
         name = "Salvager",
@@ -59,6 +61,9 @@ function Salvager.create(ctx)
     }
 end
 
+---@param actor EconomySimActor
+---@param dt number
+---@param ctx EconomySimContext
 function Salvager.update(actor, dt, ctx)
     actor.timer = actor.timer - dt
     if actor.timer > 0 then return end
@@ -137,16 +142,23 @@ function Salvager.update(actor, dt, ctx)
     actor.timer = ctx.args.trip * 1.8 + totalCycles * 5.0 + caches * sCfg.cacheScanTime + guardTime
 end
 
+---@param actor EconomySimActor
+---@param ctx EconomySimContext
+---@param out fun(fmt: string, ...)
 function Salvager.report(actor, ctx, out)
     out("Salvager: %d sites cleared (%d cycles, %d units salvaged, %d modules, %d BPCs), %d units sold as scrap,",
         actor.sites, actor.cycles, actor.harvested, actor.modules, actor.bpcs, actor.scrapped)
     out("        earned %d (%.0f credits/hour)", actor.earned, actor.earned / ctx.args.hours)
 end
 
+---@param text string
+---@return number
 function Salvager.parseMultiSeed(text)
     return tonumber(text:match("Salvager:.-%((%-?%d+) credits/hour%)")) or 0
 end
 
+---@param ctx EconomySimContext
+---@param check fun(cond: boolean, msg: string)
 function Salvager.selftest(ctx, check)
     local sCfg = ExplorationData.salvage()
     check(sCfg.hulkDrops and #sCfg.hulkDrops > 0, "salvager: salvage.toml hulkDrops loaded")

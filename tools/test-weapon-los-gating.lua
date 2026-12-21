@@ -20,6 +20,7 @@ end)()
 package.path = table.concat({
     repoRoot .. "/script/?.lua",
     repoRoot .. "/script/?/__init__.lua",
+    repoRoot .. "/tools/?.lua",
     package.path,
 }, ";")
 
@@ -28,39 +29,16 @@ ffi.cdef[[
     typedef struct RigidBody { int id; } RigidBody;
 ]]
 
-dofile(repoRoot .. "/script/Core/Structures/Class.lua")
-Log = {
-    Warn = function() end,
-    Error = function(fmt, ...) io.stderr:write("ERROR " .. string.format(fmt, ...) .. "\n") end,
-    Info = function() end,
-    Debug = function() end,
-}
-Math = {
-    Round = function(x) return math.floor(x + 0.5) end,
-    Clamp = function(x, lo, hi) return math.max(lo, math.min(hi, x)) end,
-}
-function SetLengthMetamethod(_) end
-rawtype = type
-local _nextGuid = 0
-Guid = { Create = function() _nextGuid = _nextGuid + 1; return _nextGuid end }
-function Color(r, g, b, a) return { r = r or 1, g = g or 1, b = b or 1, a = a or 1 } end
-function Vec3f(x, y, z) return { x = x or 0, y = y or 0, z = z or 0 } end
-function Position(x, y, z) return { x = x or 0, y = y or 0, z = z or 0 } end
-function Ray()
-    return { tMin = 0, tMax = 1, px = 0, py = 0, pz = 0, dirx = 0, diry = 0, dirz = 0 }
-end
-
-Enums = {}
-dofile(repoRoot .. "/script/Enums/WeaponEnums.lua")
-require("Shared.Data.Toml").addSearchPath(repoRoot .. "/res/data/")
+local HeadlessEnv = require("lib.headless_env")
+HeadlessEnv.setup({ repoRoot = repoRoot, quietWarn = true })
 
 -- Stub engine-only modules referenced by WeaponSystem.lua
-package.preload["Modules.Constructs.Entities.PointLightEffectEntity"] = function()
+HeadlessEnv.setPreload("Modules.Constructs.Entities.PointLightEffectEntity", function()
     return function(serial, cfg) return { serial = serial, cfg = cfg } end
-end
-package.preload["Modules.Physics.Components"] = function()
+end)
+HeadlessEnv.setPreload("Modules.Physics.Components", function()
     return { RigidBody = "RigidBody" }
-end
+end)
 
 local Units = require("Shared.Units")
 local RaycastHelper = require("Shared.Helpers.RaycastHelper")
@@ -70,10 +48,10 @@ local WeaponSystem = require("Modules.Constructs.Systems.WeaponSystem")
 -- executing the real RaycastHelper:castSegment implementation (allocations & all).
 local raycastCount = 0
 local origCastSegment = RaycastHelper.castSegment
-function RaycastHelper:castSegment(world, origin, target, options)
+rawset(RaycastHelper, "castSegment", function(self, world, origin, target, options)
     raycastCount = raycastCount + 1
     return origCastSegment(self, world, origin, target, options)
-end
+end)
 
 -- Helper to create mock RigidBody handles (distinct tables with :getPos()).
 local function makeBody(pos)
@@ -85,8 +63,13 @@ local function makeBody(pos)
 end
 
 -- Mock physics world returning a configurable hit body for world:rayCast(ray).
+---@param hitBodyProvider fun(ray: Ray): table<string, unknown>?
+---@return { rayCast: fun(_: unknown, ray: Ray): table<string, unknown> }
 local function makeWorld(hitBodyProvider)
     return {
+        ---@param _ unknown
+        ---@param ray Ray
+        ---@return table<string, unknown>
         rayCast = function(_, ray)
             local body = hitBodyProvider(ray)
             if not body then
@@ -119,6 +102,10 @@ local TEST_WEAPON = {
     effect = { kind = Enums.Weapon.Effect.Projectile, speed = Units.km(20) },
 }
 
+---@param mountId string
+---@param pos Position
+---@param turretOverrides? table<string, unknown>
+---@return { mountId: string, body: table<string, unknown>, component: table<string, unknown> }
 local function makeMount(mountId, pos, turretOverrides)
     local turret = {
         mountId = mountId,
@@ -142,6 +129,14 @@ local function makeMount(mountId, pos, turretOverrides)
     }
 end
 
+---@class MockBatteryState : WeaponBattery
+---@field spawnedProjectiles table<integer, table<string, unknown>>
+---@field spawnedBeams table<integer, table<string, unknown>>
+
+---@param mounts table<number, table<string, unknown>>
+---@param trackingByMount table<string, table<string, unknown>>
+---@param opts? table<string, unknown>
+---@return MockBatteryState
 local function makeBatteryState(mounts, trackingByMount, opts)
     opts = opts or {}
     local turretsById = {}
@@ -152,7 +147,7 @@ local function makeBatteryState(mounts, trackingByMount, opts)
     end
     local spawnedProjectiles = {}
     local spawnedBeams = {}
-    return {
+    local raw = {
         world = opts.world or makeWorld(function() return opts.targetBody end),
         weaponTargetBody = opts.targetBody,
         turrets = mounts,
@@ -171,6 +166,11 @@ local function makeBatteryState(mounts, trackingByMount, opts)
         },
         spawnedProjectiles = spawnedProjectiles,
         spawnedBeams = spawnedBeams,
+        ---@param self MockBatteryState
+        ---@param mount table<string, unknown>
+        ---@param solution unknown
+        ---@param weapon unknown
+        ---@param serial integer
         spawnProjectile = function(self, mount, solution, weapon, serial)
             self.spawnedProjectiles[#self.spawnedProjectiles + 1] = {
                 mountId = mount.mountId,
@@ -179,6 +179,11 @@ local function makeBatteryState(mounts, trackingByMount, opts)
                 serial = serial,
             }
         end,
+        ---@param self MockBatteryState
+        ---@param mount table<string, unknown>
+        ---@param solution unknown
+        ---@param weapon unknown
+        ---@param serial integer
         spawnBeam = function(self, mount, solution, weapon, serial)
             self.spawnedBeams[#self.spawnedBeams + 1] = {
                 mountId = mount.mountId,
@@ -188,8 +193,11 @@ local function makeBatteryState(mounts, trackingByMount, opts)
             }
         end,
     }
+    return raw --[[@as MockBatteryState]]
 end
 
+---@param opts? table<string, unknown>
+---@return table<string, unknown>
 local function makeTracking(opts)
     opts = opts or {}
     return {
@@ -204,6 +212,14 @@ local function makeTracking(opts)
 end
 
 -- Mirrors script/States/App/Meridian/HarvestingAndTools.lua:L1513-L1531
+---@param groupOn boolean
+---@param firing boolean
+---@param cooldown number
+---@param targetEntity unknown
+---@param aiOn boolean
+---@param triggerHeld boolean
+---@param turret table<string, unknown>
+---@return string
 local function classifyHudStatus(groupOn, firing, cooldown, targetEntity, aiOn, triggerHeld, turret)
     if not groupOn then
         return "disabled"

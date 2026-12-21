@@ -28,17 +28,17 @@ package.path = table.concat({
 
 local HeadlessEnv = require("lib.headless_env")
 HeadlessEnv.setup({ repoRoot = repoRoot, loadGameConfig = true, quietWarn = true })
-local origCreateRNG = _G.RNG.Create
-_G.RNG.Create = function(seed)
+local origCreateRNG = RNG.Create
+rawset(RNG, "Create", function(seed)
     local r = origCreateRNG(seed)
     if not r.reseed then
-        function r:reseed(_) end
+        rawset(r, "reseed", function() end)
     end
     if not r.rewind then
-        function r:rewind() end
+        rawset(r, "rewind", function() end)
     end
     return r
-end
+end)
 
 local nameCount = 0
 package.loaded["Core.ECS.Words"] = { getCoolName = function()
@@ -46,6 +46,10 @@ package.loaded["Core.ECS.Words"] = { getCoolName = function()
     return "System " .. nameCount
 end }
 package.loaded["Modules.CelestialObjects.Managers.UniverseManager.PositionCalculator"] = {
+    ---@param rng HeadlessRNG
+    ---@param _ unknown
+    ---@param radius number
+    ---@return { x: number, y: number, z: number }
     universePosition = function(rng, _, radius)
         local d = rng:getDir3()
         local r = radius * rng:getUniform() ^ (1 / 3)
@@ -54,6 +58,10 @@ package.loaded["Modules.CelestialObjects.Managers.UniverseManager.PositionCalcul
 }
 
 -- Vector / Position / Quat / RigidBody shims for headless WeaponCombatSystem
+---@class MockVec3
+---@field x number
+---@field y number
+---@field z number
 local VecMT = {}
 VecMT.__index = VecMT
 function VecMT:length() return math.sqrt(self.x * self.x + self.y * self.y + self.z * self.z) end
@@ -63,7 +71,11 @@ function VecMT:normalize()
     if l < 1e-9 then return setmetatable({ x = 0, y = 0, z = 1 }, VecMT) end
     return setmetatable({ x = self.x / l, y = self.y / l, z = self.z / l }, VecMT)
 end
+---@param o MockVec3
+---@return number
 function VecMT:dot(o) return self.x * o.x + self.y * o.y + self.z * o.z end
+---@param o MockVec3
+---@return MockVec3
 function VecMT:cross(o)
     return setmetatable({
         x = self.y * o.z - self.z * o.y,
@@ -71,14 +83,22 @@ function VecMT:cross(o)
         z = self.x * o.y - self.y * o.x,
     }, VecMT)
 end
+---@param o MockVec3
+---@return MockVec3
 function VecMT:__add(o) return setmetatable({ x = self.x + o.x, y = self.y + o.y, z = self.z + o.z }, VecMT) end
+---@param o MockVec3
+---@return MockVec3
 function VecMT:__sub(o) return setmetatable({ x = self.x - o.x, y = self.y - o.y, z = self.z - o.z }, VecMT) end
+---@param s number
+---@return MockVec3
 function VecMT:__mul(s) return setmetatable({ x = self.x * s, y = self.y * s, z = self.z * s }, VecMT) end
 
-_G.insert = table.insert
-_G.remove = table.remove
-table.unpack = table.unpack or unpack
-_G.Color = setmetatable({
+HeadlessEnv.setGlobal("insert", table.insert)
+HeadlessEnv.setGlobal("remove", table.remove)
+rawset(table, "unpack", table.unpack or rawget(_G, "unpack"))
+HeadlessEnv.setGlobal("Color", setmetatable({
+    ---@param c table<string|number, number>
+    ---@return { r: number, g: number, b: number, a: number }
     from = function(c)
         if type(c) == "table" then
             return { r = c.r or c[1] or 1, g = c.g or c[2] or 1, b = c.b or c[3] or 1, a = c.a or c[4] or 1 }
@@ -89,16 +109,23 @@ _G.Color = setmetatable({
     __call = function(_, r, g, b, a)
         return { r = r or 1, g = g or 1, b = b or 1, a = a or 1 }
     end,
-})
-_G.Vec3f = function(x, y, z) return setmetatable({ x = x or 0, y = y or 0, z = z or 0 }, VecMT) end
-_G.Position = setmetatable({
+}))
+HeadlessEnv.setGlobal("Vec3f", function(x, y, z) return setmetatable({ x = x or 0, y = y or 0, z = z or 0 }, VecMT) end)
+HeadlessEnv.setGlobal("Position", setmetatable({
     New = function(x, y, z) return setmetatable({ x = x or 0, y = y or 0, z = z or 0 }, VecMT) end,
 }, {
     __call = function(_, x, y, z) return setmetatable({ x = x or 0, y = y or 0, z = z or 0 }, VecMT) end,
-})
+}))
 
+---@class MockQuat
+---@field x number
+---@field y number
+---@field z number
+---@field w number
 local QuatMT = {}
 QuatMT.__index = QuatMT
+---@param o MockQuat
+---@return MockQuat
 function QuatMT:__mul(o)
     return setmetatable({
         x = self.w * o.x + self.x * o.w + self.y * o.z - self.z * o.y,
@@ -107,20 +134,22 @@ function QuatMT:__mul(o)
         w = self.w * o.w - self.x * o.x - self.y * o.y - self.z * o.z,
     }, QuatMT)
 end
+---@param v MockVec3
+---@return Vec3f
 function QuatMT:mulV(v) return Vec3f(v.x, v.y, v.z) end
 function QuatMT:getForward() return Vec3f(0, 0, 1) end
 function QuatMT:getUp() return Vec3f(0, 1, 0) end
 function QuatMT:getRight() return Vec3f(1, 0, 0) end
 function QuatMT:inverse() return setmetatable({ x = -self.x, y = -self.y, z = -self.z, w = self.w }, QuatMT) end
 
-_G.Quat = {
+HeadlessEnv.setGlobal("Quat", {
     Identity = function() return setmetatable({ x = 0, y = 0, z = 0, w = 1 }, QuatMT) end,
     FromLookUp = function() return setmetatable({ x = 0, y = 0, z = 0, w = 1 }, QuatMT) end,
     FromAxisAngle = function() return setmetatable({ x = 0, y = 0, z = 0, w = 1 }, QuatMT) end,
     FromEuler = function() return setmetatable({ x = 0, y = 0, z = 0, w = 1 }, QuatMT) end,
-}
+})
 
-_G.ShotField = {
+HeadlessEnv.setGlobal("ShotField", {
     Create = function()
         local nextSlot = 0
         return {
@@ -137,12 +166,15 @@ _G.ShotField = {
             setPos = function() end,
         }
     end,
-}
+})
 
-_G.Ray = function()
+HeadlessEnv.setGlobal("Ray", function()
     return { tMin = 0, tMax = 1, px = 0, py = 0, pz = 0, dirx = 0, diry = 0, dirz = 0 }
-end
+end)
 
+---@param pos? Position|MockVec3
+---@param radius? number
+---@return table<string, unknown>
 local function makeRigidBody(pos, radius)
     local rb = {
         _pos = pos or Position(0, 0, 0),
@@ -156,6 +188,7 @@ local function makeRigidBody(pos, radius)
     }
     function rb:setKinematic(v) self._kinematic = v end
     function rb:setCollidable(v) self._collidable = v end
+    ---@param p Position|MockVec3
     function rb:setPos(p) self._pos = Position(p.x, p.y, p.z) end
     function rb:getPos() return Position(self._pos.x, self._pos.y, self._pos.z) end
     function rb:setRot(r) self._rot = r end
@@ -166,6 +199,8 @@ local function makeRigidBody(pos, radius)
     function rb:getVelocityA() return self._angVel end
     function rb:getAngularVelocity() return self._angVel end
     function rb:getBoundingRadius() return self._radius * self._scale end
+    ---@param p Position|MockVec3
+    ---@return Position
     function rb:toWorldScaled(p)
         return Position(
             self._pos.x + p.x * self._scale,
@@ -175,12 +210,12 @@ local function makeRigidBody(pos, radius)
     return rb
 end
 
-_G.RigidBody = {
+HeadlessEnv.setGlobal("RigidBody", {
     CreateBox = function() return makeRigidBody(Position(0, 0, 0), 0.01) end,
-}
+})
 
 -- Intercept FFI shim for WeaponTrackingSystem
-_G.Intercept = {
+HeadlessEnv.setGlobal("Intercept", {
     StepTrack = function(...)
         local n = select("#", ...)
         local out = select(n - 1, ...)
@@ -205,44 +240,44 @@ _G.Intercept = {
         out[4] = t
         return true
     end,
-}
+})
 
 -- Preload minimal engine/render stubs so WeaponCombatSystem & WorldAndScene run headless
-package.preload["Shared.Audio.Sfx"] = function()
+HeadlessEnv.setPreload("Shared.Audio.Sfx", function()
     return {
         playWeaponFire = function() end,
         playExplosion = function() end,
         playImpact = function() end,
     }
-end
-package.preload["Modules.Cameras.Managers.CameraManager"] = function()
+end)
+HeadlessEnv.setPreload("Modules.Cameras.Managers.CameraManager", function()
     return { getEye = function() return Position(0, 0, 0) end }
-end
-package.preload["Modules.Cameras.Managers.CameraImpulse"] = function()
+end)
+HeadlessEnv.setPreload("Modules.Cameras.Managers.CameraImpulse", function()
     return { emit = function() end }
-end
-package.preload["Modules.Constructs.Effects.Pulse"] = function()
+end)
+HeadlessEnv.setPreload("Modules.Constructs.Effects.Pulse", function()
     return {
         new = function() return {} end,
         Render = function() end,
     }
-end
-package.preload["Shared.Gen.Models.WeaponModels"] = function()
+end)
+HeadlessEnv.setPreload("Shared.Gen.Models.WeaponModels", function()
     return { getTurretMeshes = function() return {}, nil end }
-end
-package.preload["Modules.Constructs.Entities.PointLightEffectEntity"] = function()
+end)
+HeadlessEnv.setPreload("Modules.Constructs.Entities.PointLightEffectEntity", function()
     return function()
         return { isValid = function() return true end }
     end
-end
-package.preload["Modules.Constructs.Entities.ExplosionEffectEntity"] = function()
+end)
+HeadlessEnv.setPreload("Modules.Constructs.Entities.ExplosionEffectEntity", function()
     return function()
         return { isValid = function() return true end }
     end
-end
-package.preload["Modules.Constructs.Systems.CombatLog"] = function()
+end)
+HeadlessEnv.setPreload("Modules.Constructs.Systems.CombatLog", function()
     return { report = function() end }
-end
+end)
 
 local Registry = require("Core.ECS.Registry")
 local Entity = require("Core.ECS.Entity")
@@ -253,14 +288,13 @@ local EconomyComponents = require("Modules.Economy.Components")
 local SpaceStationEntity = require("Modules.Constructs.Entities.SpaceStationEntity")
 local WeaponCombatSystem = require("Modules.Constructs.Systems.WeaponCombatSystem")
 local WeaponBattery = require("Modules.Constructs.Systems.WeaponBattery")
-local WeaponRegistry = require("Shared.Registries.WeaponRegistry")
 local Units = require("Shared.Units")
 local Polities = require("Modules.NPC.Polities")
 local Factions = require("Modules.NPC.Factions")
 local GalaxyGenerator = require("Modules.Navigation.Managers.GalaxyGenerator")
 
 -- Load weapon definitions into WeaponRegistry
-Config.weapons = Config.weapons or {}
+rawset(Config, "weapons", Config.weapons or {})
 require("Config.Weapons.WeaponConfig")
 require("Shared.Definitions.WeaponDefs")
 
@@ -299,6 +333,7 @@ do
     local st = SpaceStationEntity(1234, {}, nil)
     local targetable = st:get(ConstructComponents.Targetable)
     check(targetable ~= nil, "SpaceStationEntity has Targetable component")
+    assert(targetable)
     check(targetable:getTeam() == "neutral", "default station team is neutral")
     check(targetable:getSizeClass() == "capital", "default station sizeClass is capital")
     check(type(st.turretHardpoints) == "table" and #st.turretHardpoints >= 4,
@@ -313,7 +348,7 @@ end
 print("Test 2: Meridian:spawnStations battery attachment, combat firing, and cleanup")
 do
     local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
-    local galaxy = GalaxyGenerator:generate(77, { position = { x = 0, y = 0, z = 0 }, name = "Home" }, ScaleConfig.universe, Config.game.galaxy)
+    local galaxy = GalaxyGenerator:generate(77, { position = Position(0, 0, 0), name = "Home" }, ScaleConfig.universe, Config.game.galaxy)
     Polities:generate(galaxy, 77, 1, 1)
 
     -- Attach WorldAndScene methods onto a mock Meridian class
@@ -328,14 +363,18 @@ do
         Factions = Factions,
         WeaponBattery = WeaponBattery,
         StationGenerator = {
+            ---@param _ unknown
+            ---@param seed integer
+            ---@param cfg table<string, unknown>
+            ---@return Entity
             createStation = function(_, seed, cfg)
                 local st = SpaceStationEntity(seed, {}, nil)
-                st.stationArchetype = cfg.archetype
-                local rb = makeRigidBody(cfg.position, 9.5)
-                rb:setScale(cfg.scale or 0.01)
-                local rbCmp = st:get(PhysicsComponents.RigidBody)
-                rbCmp:setRigidBody(rb)
-                rbCmp.toWorldScaled = function(_, p) return rb:toWorldScaled(p) end
+                st.stationArchetype = cfg.archetype --[[@as string?]]
+                local rb = makeRigidBody(cfg.position --[[@as Position?]], 9.5)
+                rb:setScale((cfg.scale --[[@as number?]]) or 0.01)
+                local rbCmp = assert(st:get(PhysicsComponents.RigidBody))
+                rbCmp:setRigidBody(rb --[[@as RigidBody]])
+                rbCmp.toWorldScaled = function(_, p) return rb:toWorldScaled(p --[[@as Position]]) end
                 rbCmp.getRadius = function() return rb:getBoundingRadius() end
                 return st
             end,
@@ -352,15 +391,14 @@ do
         PlayerStations = { inSystem = function() return {} end },
     }
     local attachWorldAndScene = require("States.App.Meridian.WorldAndScene")
-    attachWorldAndScene(MockMeridian, mockDeps)
+    attachWorldAndScene(MockMeridian --[[@as Meridian]], mockDeps)
 
     local function makePlanet(pos)
         local e = Entity.Create("PlanetEntity")
-        e._pos = pos
-        e.get = function(self, cmp)
+        e.get = function(_, cmp)
             if cmp == PhysicsComponents.Transform then
                 return {
-                    getPos = function() return self._pos end,
+                    getPos = function() return pos end,
                     getScale = function() return 1.0 end,
                 }
             end
@@ -369,9 +407,9 @@ do
         return e
     end
 
-    local weaponCombat = WeaponCombatSystem(mockWorld)
+    local weaponCombat = WeaponCombatSystem(mockWorld --[[@as Physics]])
     local sysId = 1
-    local owner = Polities:ownerOf(sysId)
+    local owner = assert(Polities:ownerOf(sysId))
     local hostilityLevel = 1
 
     local game = setmetatable({
@@ -432,7 +470,7 @@ do
         CoreComponents.Health(500),
         ConstructComponents.Targetable(pirateTeam, "small"))
     local raiderRb = makeRigidBody(Position(hubPos.x + Units.km(2), hubPos.y, hubPos.z), 0.02)
-    raider:get(PhysicsComponents.RigidBody):setRigidBody(raiderRb)
+    raider:get(PhysicsComponents.RigidBody):setRigidBody(raiderRb --[[@as RigidBody]])
     mockWorld.hitTargetBody = raiderRb
 
     local fired = false

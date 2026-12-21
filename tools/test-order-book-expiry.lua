@@ -15,42 +15,29 @@ end)()
 package.path = table.concat({
     repoRoot .. "/script/?.lua",
     repoRoot .. "/script/?/__init__.lua",
+    repoRoot .. "/tools/?.lua",
     package.path,
 }, ";")
 
-dofile(repoRoot .. "/script/Core/Structures/Class.lua")
-require("Shared.Data.Toml").addSearchPath(repoRoot .. "/res/data/")
+local HeadlessEnv = require("lib.headless_env")
+HeadlessEnv.setup({ repoRoot = repoRoot, quietWarn = true })
 
 local loggedErrors = {}
-Log = {
+HeadlessEnv.setGlobal("Log", {
     Warn = function() end,
     Error = function(fmt, ...)
         loggedErrors[#loggedErrors + 1] = string.format(fmt, ...)
     end,
     Info = function() end,
     Debug = function() end,
-}
-Math = { Round = function(x) return math.floor(x + 0.5) end }
-rawtype = type
-function SetLengthMetamethod(_) end
-function Color(r, g, b, a) return { r = r, g = g, b = b, a = a } end
-function Vec3f(x, y, z) return { x = x, y = y, z = z } end
-function Vec2f(x, y) return { x = x, y = y } end
-Enums = setmetatable({}, {
-    __index = function(t, k)
-        local v = setmetatable({}, { __index = function() return 1 end })
-        t[k] = v
-        return v
-    end
 })
-dofile(repoRoot .. "/script/Enums/WeaponEnums.lua")
 
 local ComponentStub = Class("Component", function() end)
 function ComponentStub:setComponentName(name) self.componentName = name end
 function ComponentStub:getComponentName() return self.componentName end
 package.loaded["Core.ECS.Component"] = ComponentStub
 
-Config = { gen = {}, game = {} }
+HeadlessEnv.setGlobal("Config", { gen = {}, game = {} })
 require("Config.General.GameConfig")
 
 require("Shared.Definitions.ItemDefs")
@@ -97,6 +84,11 @@ local function test(name, fn)
     end
 end
 
+---@class MockStationEntity : Entity
+---@field marketRefreshedAt number
+---@field add fun(self: MockStationEntity, comp: unknown): unknown
+
+---@return MockStationEntity
 local function makeStation()
     local components = {}
     local station = { marketRefreshedAt = 0 }
@@ -109,7 +101,7 @@ local function makeStation()
     station:add(StockComponent())
     station:add(ProductionComponent())
     station:add(OrderBookComponent())
-    return station
+    return station --[[@as MockStationEntity]]
 end
 
 local function setupPlayer(startingCredits)
@@ -143,6 +135,7 @@ local ITEM_B = testItems[2]
 test("non-expiring station orders are not tracked in expiring index", function()
     local station = makeStation()
     local book = station:get(OrderBookComponent)
+    assert(book ~= nil)
     assert(#book.expiring == 0)
     assert(book.nextExpiry == math.huge)
     assert(book:collectExpired(0) == nil)
@@ -171,8 +164,8 @@ test("expiring player buy and sell limit orders lapse with escrow release", func
     local hangars = setupPlayer(50000)
     local station = makeStation()
     local key = "1:1"
-    local book = station:get(OrderBookComponent)
-    local hangar = hangars[key] or MarketSystem:playerStore(key)
+    local book = assert(station:get(OrderBookComponent)) --[[@as OrderBookComponent]]
+    local hangar = assert(hangars[key] or MarketSystem:playerStore(key))
     hangar:add(ITEM_B.id, 15)
 
     local lifetime = Config.game.market.orderLifetime
@@ -180,7 +173,7 @@ test("expiring player buy and sell limit orders lapse with escrow release", func
 
     local buyRes = MarketSystem:placeOrder(station, key, "buy", ITEM_A.id, 10, 200)
     assert(buyRes.resting, "buy order should rest")
-    local buyOrder = buyRes.resting
+    local buyOrder = assert(buyRes.resting)
     local expectedExpiry = 100 + lifetime
     assert(buyOrder.expiresAt == expectedExpiry)
     assert(#book.expiring == 1)
@@ -191,7 +184,7 @@ test("expiring player buy and sell limit orders lapse with escrow release", func
     MarketSystem.now = 110
     local sellRes = MarketSystem:placeOrder(station, key, "sell", ITEM_B.id, 5, 500)
     assert(sellRes.resting, "sell order should rest")
-    local sellOrder = sellRes.resting
+    local sellOrder = assert(sellRes.resting)
     assert(sellOrder.expiresAt == 110 + lifetime)
     assert(#book.expiring == 2)
     assert(book.nextExpiry == expectedExpiry, "nextExpiry must stay earliest")
@@ -231,18 +224,18 @@ test("multiple orders expiring in the same tick all lapse safely", function()
     local hangars = setupPlayer(100000)
     local station = makeStation()
     local key = "1:2"
-    local book = station:get(OrderBookComponent)
-    local hangar = hangars[key] or MarketSystem:playerStore(key)
+    local book = assert(station:get(OrderBookComponent)) --[[@as OrderBookComponent]]
+    local hangar = assert(hangars[key] or MarketSystem:playerStore(key))
     hangar:add(ITEM_A.id, 10)
     hangar:add(ITEM_B.id, 10)
 
     local lifetime = Config.game.market.orderLifetime
     MarketSystem.now = 50
-    local o1 = MarketSystem:placeOrder(station, key, "buy", ITEM_A.id, 2, 100).resting
-    local o2 = MarketSystem:placeOrder(station, key, "sell", ITEM_A.id, 3, 400).resting
-    local o3 = MarketSystem:placeOrder(station, key, "sell", ITEM_B.id, 4, 300).resting
+    local o1 = assert(MarketSystem:placeOrder(station, key, "buy", ITEM_A.id, 2, 100).resting)
+    local o2 = assert(MarketSystem:placeOrder(station, key, "sell", ITEM_A.id, 3, 400).resting)
+    local o3 = assert(MarketSystem:placeOrder(station, key, "sell", ITEM_B.id, 4, 300).resting)
     MarketSystem.now = 200
-    local o4 = MarketSystem:placeOrder(station, key, "buy", ITEM_B.id, 2, 50).resting
+    local o4 = assert(MarketSystem:placeOrder(station, key, "buy", ITEM_B.id, 2, 50).resting)
 
     assert(#book.expiring == 4)
     assert(book.nextExpiry == 50 + lifetime)
@@ -265,15 +258,15 @@ test("cancelled and filled orders are cleaned from expiring and recompute nextEx
     setupPlayer(100000)
     local station = makeStation()
     local key = "1:3"
-    local book = station:get(OrderBookComponent)
+    local book = assert(station:get(OrderBookComponent)) --[[@as OrderBookComponent]]
     local lifetime = Config.game.market.orderLifetime
 
     MarketSystem.now = 10
-    local earliest = MarketSystem:placeOrder(station, key, "buy", ITEM_A.id, 5, 1000).resting
+    local earliest = assert(MarketSystem:placeOrder(station, key, "buy", ITEM_A.id, 5, 1000).resting)
     MarketSystem.now = 20
-    local middle = MarketSystem:placeOrder(station, key, "buy", ITEM_B.id, 4, 2000).resting
+    local middle = assert(MarketSystem:placeOrder(station, key, "buy", ITEM_B.id, 4, 2000).resting)
     MarketSystem.now = 30
-    local latest = MarketSystem:placeOrder(station, key, "buy", ITEM_A.id, 3, 500).resting
+    local latest = assert(MarketSystem:placeOrder(station, key, "buy", ITEM_A.id, 3, 500).resting)
 
     assert(#book.expiring == 3)
     assert(book.nextExpiry == 10 + lifetime)
@@ -339,13 +332,13 @@ test("park and unpark preserve expiresAt and re-index restored orders", function
     setupPlayer(100000)
     local oldStation = makeStation()
     local key = "2:1"
-    local oldBook = oldStation:get(OrderBookComponent)
+    local oldBook = assert(oldStation:get(OrderBookComponent)) --[[@as OrderBookComponent]]
     local lifetime = Config.game.market.orderLifetime
 
     MarketSystem.now = 40
-    local o1 = MarketSystem:placeOrder(oldStation, key, "buy", ITEM_A.id, 4, 250).resting
+    local o1 = assert(MarketSystem:placeOrder(oldStation, key, "buy", ITEM_A.id, 4, 250).resting)
     MarketSystem.now = 80
-    local o2 = MarketSystem:placeOrder(oldStation, key, "buy", ITEM_B.id, 2, 300).resting
+    local o2 = assert(MarketSystem:placeOrder(oldStation, key, "buy", ITEM_B.id, 2, 300).resting)
 
     assert(#oldBook.expiring == 2)
     assert(oldBook.nextExpiry == 40 + lifetime)
@@ -359,7 +352,7 @@ test("park and unpark preserve expiresAt and re-index restored orders", function
 
     -- New station after jumping back
     local newStation = makeStation()
-    local newBook = newStation:get(OrderBookComponent)
+    local newBook = assert(newStation:get(OrderBookComponent)) --[[@as OrderBookComponent]]
     local restoredCount = MarketSystem:unpark(newStation, key)
     assert(restoredCount == 2)
     assert(#newBook.expiring == 2, "unparked orders must be indexed in expiring")

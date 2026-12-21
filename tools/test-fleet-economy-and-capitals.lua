@@ -35,6 +35,10 @@ package.loaded["Core.ECS.Words"] = { getCoolName = function()
     return "System " .. nameCount
 end }
 package.loaded["Modules.CelestialObjects.Managers.UniverseManager.PositionCalculator"] = {
+    ---@param rng HeadlessRNG
+    ---@param _ unknown
+    ---@param radius number
+    ---@return { x: number, y: number, z: number }
     universePosition = function(rng, _, radius)
         local d = rng:getDir3()
         local r = radius * rng:getUniform() ^ (1 / 3)
@@ -62,8 +66,10 @@ local function check(cond, msg)
     end
 end
 
+---@param galaxy Galaxy
+---@return Meridian
 local function makeMockGame(galaxy)
-    return {
+    local mock = {
         galaxy = galaxy,
         currentSystemId = 1,
         alerts = {},
@@ -79,6 +85,19 @@ local function makeMockGame(galaxy)
             self.notifies[#self.notifies + 1] = text
         end,
     }
+    return mock --[[@as Meridian]]
+end
+
+local origWalletAdd = PlayerWallet.add
+---@param onAdd fun(amount: number)
+---@param fn fun()
+local function withWalletSpy(onAdd, fn)
+    rawset(PlayerWallet, "add", function(self, amount, reason)
+        onAdd(amount)
+        return origWalletAdd(self, amount, reason)
+    end)
+    fn()
+    rawset(PlayerWallet, "add", origWalletAdd)
 end
 
 local function buildCappedCarrierArmy(sysId, order, galaxy)
@@ -99,7 +118,7 @@ end
 
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 -- Build a deterministic galaxy and polities once
-local galaxy = GalaxyGenerator:generate(42, { position = { x = 0, y = 0, z = 0 }, name = "Home" }, ScaleConfig.universe, Config.game.galaxy)
+local galaxy = GalaxyGenerator:generate(42, { position = Position(0, 0, 0), name = "Home" }, ScaleConfig.universe, Config.game.galaxy)
 Polities:generate(galaxy, 42, 1, 1)
 SovereignResearch:reset()
 
@@ -117,11 +136,11 @@ assert(founderSys, "expected at least one non-capital system")
 PlayerFaction:reset()
 PlayerStations:reset()
 PlayerWallet.balance = 1e9
-local outpostKind = next(Config.game.outposts.kinds)
+local outpostKind = assert(next(Config.game.outposts.kinds), "expected at least one outpost kind")
 PlayerStations:restore({
     nextId = 2,
     stations = {
-        { id = 1, kind = outpostKind, systemId = founderSys, name = "Test Hub", position = { x = 0, y = 0, z = 0 } },
+        { id = 1, kind = outpostKind, systemId = founderSys, name = "Test Hub", anchorId = "test:1", position = { x = 0, y = 0, z = 0 }, income = {} },
     },
 })
 local foundedOk, foundedErr = PlayerFaction:found("Test Vanguard", 1, founderSys, "lawful")
@@ -135,16 +154,12 @@ do
     local game = makeMockGame(galaxy)
     buildCappedCarrierArmy(founderSys, "garrison", galaxy)
     local earned = 0
-    local origAdd = PlayerWallet.add
-    PlayerWallet.add = function(self, amount, reason)
-        earned = earned + amount
-        return origAdd(self, amount, reason)
-    end
-    -- Step 24 simulated hours in 42s increments
-    for _ = 1, math.floor(86400 / 42) do
-        PlayerArmy:update(game, 42)
-    end
-    PlayerWallet.add = origAdd
+    withWalletSpy(function(amount) earned = earned + amount end, function()
+        -- Step 24 simulated hours in 42s increments
+        for _ = 1, math.floor(86400 / 42) do
+            PlayerArmy:update(game, 42)
+        end
+    end)
     check(earned == 0, string.format("garrison earned 0 credits over 24h (got %d)", earned))
     check(Polities:controlOf(founderSys) >= 0.72, "garrison fortified owned system")
 end
@@ -157,7 +172,7 @@ do
     local game = makeMockGame(galaxy)
     -- Construct a quiet system (hostility = 1, no rival neighbors)
     local quietSysId = 999
-    galaxy.systems[quietSysId] = { id = quietSysId, name = "Quiet Core", hostility = 1 }
+    galaxy.systems[quietSysId] = { id = quietSysId, name = "Quiet Core", hostility = 1, seed = 999, position = Position(0, 0, 0), links = {} }
     Polities.adjacent[quietSysId] = {}
     Polities.hold[quietSysId] = {
         owner = Polities.list[1].id,
@@ -166,15 +181,11 @@ do
     buildCappedCarrierArmy(quietSysId, "patrol", galaxy)
     local startHp = PlayerArmy.fleetHealthPct(PlayerArmy.fleets[1])
     local earned = 0
-    local origAdd = PlayerWallet.add
-    PlayerWallet.add = function(self, amount, reason)
-        earned = earned + amount
-        return origAdd(self, amount, reason)
-    end
-    for _ = 1, math.floor(86400 / 42) do
-        PlayerArmy:update(game, 42)
-    end
-    PlayerWallet.add = origAdd
+    withWalletSpy(function(amount) earned = earned + amount end, function()
+        for _ = 1, math.floor(86400 / 42) do
+            PlayerArmy:update(game, 42)
+        end
+    end)
     check(earned == 0, string.format("quiet patrol earned 0 credits over 24h (got %d)", earned))
     check(PlayerArmy.fleets[1].lastReport and PlayerArmy.fleets[1].lastReport:find("quiet"),
         "quiet patrol reports sector is quiet: " .. tostring(PlayerArmy.fleets[1].lastReport))
@@ -191,7 +202,7 @@ print("Test 3: 24-hour hostile-system patrol test (6x12 Dreadnought Carriers)")
 do
     local game = makeMockGame(galaxy)
     local hostileSysId = 998
-    galaxy.systems[hostileSysId] = { id = hostileSysId, name = "Blood Fringe", hostility = 5 }
+    galaxy.systems[hostileSysId] = { id = hostileSysId, name = "Blood Fringe", hostility = 5, seed = 998, position = Position(0, 0, 0), links = {} }
     Polities.adjacent[hostileSysId] = {}
     Polities.hold[hostileSysId] = {
         owner = Polities.list[1].id,
@@ -201,27 +212,23 @@ do
     local totalUpkeepHr = PlayerArmy:totalUpkeepPerHour()
     local earned = 0
     local attritionObserved = false
-    local origAdd = PlayerWallet.add
-    PlayerWallet.add = function(self, amount, reason)
-        earned = earned + amount
-        return origAdd(self, amount, reason)
-    end
     -- Simulate 24 hours; top up ship HP after checking attrition so all 6x12
     -- carriers stay alive continuously for the worst-case income ceiling check.
     local step = 42
     local steps = math.floor(86400 / step)
-    for _ = 1, steps do
-        PlayerArmy:update(game, step)
-        for _, f in ipairs(PlayerArmy.fleets) do
-            for _, s in ipairs(f.ships) do
-                if s.hp < s.maxHp then
-                    attritionObserved = true
-                    s.hp = s.maxHp
+    withWalletSpy(function(amount) earned = earned + amount end, function()
+        for _ = 1, steps do
+            PlayerArmy:update(game, step)
+            for _, f in ipairs(PlayerArmy.fleets) do
+                for _, s in ipairs(f.ships) do
+                    if s.hp < s.maxHp then
+                        attritionObserved = true
+                        s.hp = s.maxHp
+                    end
                 end
             end
         end
-    end
-    PlayerWallet.add = origAdd
+    end)
     local earnedPerHr = earned / 24.0
     check(earnedPerHr > 0, string.format("hostile patrol earns > 0 cr/hr (got %.1f)", earnedPerHr))
     check(earnedPerHr < 9100, string.format("hostile patrol < 9,100 cr/hr globally (got %.1f)", earnedPerHr))
@@ -237,15 +244,12 @@ do
     assert(PlayerArmy:dispatch(smallFleet.id, hostileSysId, "patrol", galaxy))
     local smallUpkeep = PlayerArmy.fleetUpkeep(smallFleet)
     local smallEarned = 0
-    PlayerWallet.add = function(self, amount, reason)
-        smallEarned = smallEarned + amount
-        return origAdd(self, amount, reason)
-    end
-    for _ = 1, math.floor(3600 / 42) do
-        PlayerArmy:update(game, 42)
-        for _, s in ipairs(smallFleet.ships) do s.hp = s.maxHp end
-    end
-    PlayerWallet.add = origAdd
+    withWalletSpy(function(amount) smallEarned = smallEarned + amount end, function()
+        for _ = 1, math.floor(3600 / 42) do
+            PlayerArmy:update(game, 42)
+            for _, s in ipairs(smallFleet.ships) do s.hp = s.maxHp end
+        end
+    end)
     check(smallEarned <= smallUpkeep * 0.75,
         string.format("single interceptor patrol <= 75%% upkeep (%d <= %.1f)", smallEarned, smallUpkeep * 0.75))
 
@@ -276,32 +280,28 @@ do
     assert(PlayerArmy:dispatch(f.id, targetSys, "raid", galaxy))
 
     local lootEvents = {}
-    local origAdd = PlayerWallet.add
-    PlayerWallet.add = function(self, amount, reason)
-        lootEvents[#lootEvents + 1] = amount
-        return origAdd(self, amount, reason)
-    end
-    -- Tick 1: should loot and set cooldown
-    PlayerArmy:update(game, 34)
-    local firstLoot = lootEvents[1] or 0
-    check(firstLoot > 0 and firstLoot < 5000,
-        string.format("first raid pays diminishing-returns loot (%d cr)", firstLoot))
-    check((PlayerArmy.raidCooldowns[targetSys] or 0) > 0, "raid sets per-system cooldown")
-    -- Tick 2 (within cooldown): should yield 0 loot
-    local countBefore = #lootEvents
-    PlayerArmy:update(game, 34)
-    check(#lootEvents == countBefore, "second raid within cooldown yields 0 loot")
-    -- Snapshot/restore round-trip preserves cooldown
-    local snap = PlayerArmy:snapshot()
-    PlayerArmy:restore(snap)
-    check((PlayerArmy.raidCooldowns[targetSys] or 0) > 0, "snapshot/restore preserves raidCooldowns")
-    -- Legacy save without raidCooldowns or patrolBudget restores cleanly
-    snap.raidCooldowns = nil
-    snap.patrolBudget = nil
-    PlayerArmy:restore(snap)
-    check(PlayerArmy.patrolBudget == 0 and next(PlayerArmy.raidCooldowns) == nil,
-        "legacy save without new fields restores cleanly with defaults")
-    PlayerWallet.add = origAdd
+    withWalletSpy(function(amount) lootEvents[#lootEvents + 1] = amount end, function()
+        -- Tick 1: should loot and set cooldown
+        PlayerArmy:update(game, 34)
+        local firstLoot = lootEvents[1] or 0
+        check(firstLoot > 0 and firstLoot < 5000,
+            string.format("first raid pays diminishing-returns loot (%d cr)", firstLoot))
+        check((PlayerArmy.raidCooldowns[targetSys] or 0) > 0, "raid sets per-system cooldown")
+        -- Tick 2 (within cooldown): should yield 0 loot
+        local countBefore = #lootEvents
+        PlayerArmy:update(game, 34)
+        check(#lootEvents == countBefore, "second raid within cooldown yields 0 loot")
+        -- Snapshot/restore round-trip preserves cooldown
+        local snap = PlayerArmy:snapshot()
+        PlayerArmy:restore(snap)
+        check((PlayerArmy.raidCooldowns[targetSys] or 0) > 0, "snapshot/restore preserves raidCooldowns")
+        -- Legacy save without raidCooldowns or patrolBudget restores cleanly
+        snap.raidCooldowns = nil
+        snap.patrolBudget = nil
+        PlayerArmy:restore(snap)
+        check(PlayerArmy.patrolBudget == 0 and next(PlayerArmy.raidCooldowns) == nil,
+            "legacy save without new fields restores cleanly with defaults")
+    end)
 end
 
 --------------------------------------------------------------------------------
@@ -313,7 +313,7 @@ do
     local capitalsTested = 0
     for _, polity in ipairs(Polities.list) do
         if polity.capital and not polity.isPlayer then
-            local capId = polity.capital
+            local capId = assert(polity.capital)
             local origOwner = Polities:ownerOf(capId)
             capitalsTested = capitalsTested + 1
 
@@ -354,7 +354,7 @@ do
     local game = makeMockGame(galaxy)
     local invSys = 997
     local rivalPolity = Polities.list[1]
-    galaxy.systems[invSys] = { id = invSys, name = "Fortress Bastion", hostility = 5 }
+    galaxy.systems[invSys] = { id = invSys, name = "Fortress Bastion", hostility = 5, seed = 997, position = Position(0, 0, 0), links = {} }
     Polities.adjacent[invSys] = {}
     Polities.hold[invSys] = {
         owner = rivalPolity.id,
@@ -372,7 +372,7 @@ do
 
     local capturedBefore5 = false
     local attritionEveryTick = true
-    for tick = 1, 4 do
+    for _ = 1, 4 do
         local prevHp = 0
         for _, s in ipairs(twoCarriers.ships) do prevHp = prevHp + s.hp end
         PlayerArmy:update(game, 28)

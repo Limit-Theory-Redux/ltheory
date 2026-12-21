@@ -18,38 +18,31 @@ end)()
 package.path = table.concat({
     repoRoot .. "/script/?.lua",
     repoRoot .. "/script/?/__init__.lua",
+    repoRoot .. "/tools/?.lua",
     package.path,
 }, ";")
 
 -- Minimal engine shims
-dofile(repoRoot .. "/script/Core/Structures/Class.lua")
-Log = {
-    Warn = function() end,
-    Error = function(fmt, ...) io.stderr:write("ERROR " .. string.format(fmt, ...) .. "\n") end,
-    Info = function() end,
-    Debug = function() end,
-}
-Math = {
-    Round = function(x) return math.floor(x + 0.5) end,
-    Clamp = function(x, lo, hi) return math.max(lo, math.min(hi, x)) end,
-}
-rawtype = type
-Color = {
+local HeadlessEnv = require("lib.headless_env")
+HeadlessEnv.setup({ repoRoot = repoRoot, quietWarn = true })
+
+HeadlessEnv.setGlobal("Color", {
+    ---@param c number[]
+    ---@param a? number
+    ---@return { r: number, g: number, b: number, a: number }
     from = function(c, a) return { r = c[1] or 1, g = c[2] or 1, b = c[3] or 1, a = a or 1 } end,
-}
-function Vec3f(x, y, z) return { x = x or 0, y = y or 0, z = z or 0 } end
-function Position(x, y, z) return { x = x or 0, y = y or 0, z = z or 0 } end
-Enums = { CameraMode = { FirstPerson = 1, ThirdPerson = 2 } }
-PresentMode = { Vsync = 1, NoVsync = 2 }
+})
+HeadlessEnv.setGlobal("Enums", { CameraMode = { FirstPerson = 1, ThirdPerson = 2 } })
+HeadlessEnv.setGlobal("PresentMode", { Vsync = 1, NoVsync = 2 })
 
 -- Controllable clock for Engine:getTime()
 local simClock = 10.0
-Engine = {
+HeadlessEnv.setGlobal("Engine", {
     getTime = function() return simClock end,
-}
+})
 
 -- Minimal Config table populated by real SpeedFeelConfig.lua
-Config = {
+local mockConfig = {
     render = {
         general = { vsync = false, superSampleRate = 1, brightness = 0.5, textureQuality = 2 },
         camera = { fov = 70, zNear = 1e-4, zFar = 1e10 },
@@ -75,6 +68,7 @@ Config = {
         travelDrive = { maxSpeedByZone = { openSpace = 100.0 } },
     },
 }
+HeadlessEnv.setGlobal("Config", mockConfig)
 
 dofile(repoRoot .. "/script/Config/Render/SpeedFeelConfig.lua")
 
@@ -90,83 +84,83 @@ local mockRot = {
     getUp = function() return { x = 0, y = 1, z = 0 } end,
 }
 
-package.preload["Modules.Cameras.Managers.CameraManager"] = function()
+HeadlessEnv.setPreload("Modules.Cameras.Managers.CameraManager", function()
     return {
         getShake = function() return mockShake end,
         getEye = function() return mockEye end,
         getActiveCameraName = function() return mockActiveCamera end,
         setFovOffset = function(_, deg) mockFovOffset = deg end,
-        getFov = function() return Config.render.camera.fov + mockFovOffset end,
+        getFov = function() return mockConfig.render.camera.fov + mockFovOffset end,
         getViewRot = function() return mockRot end,
     }
-end
+end)
 
 -- Stubs for SpeedFeelSystem, UserSettings, DebrisImpact
-Window = {
+HeadlessEnv.setGlobal("Window", {
     width = function() return 1920 end,
     height = function() return 1080 end,
     setFullscreen = function() end,
     setSize = function() end,
     setCenteredPosition = function() end,
     setPresentMode = function() end,
-}
-Event = { PreRender = "PreRender" }
-EventBus = { subscribe = function() return {} end }
+})
+HeadlessEnv.setGlobal("Event", { PreRender = "PreRender" })
+HeadlessEnv.setGlobal("EventBus", { subscribe = function() return {} end })
 
-package.preload["Core.ECS.Registry"] = function() return { destroyEntity = function() end } end
-package.preload["Modules.Constructs.Components"] = function()
+HeadlessEnv.setPreload("Core.ECS.Registry", function() return { destroyEntity = function() end } end)
+HeadlessEnv.setPreload("Modules.Constructs.Components", function()
     return { TravelDrive = "TravelDrive", Defense = "Defense" }
-end
-package.preload["Modules.Core.Components"] = function()
+end)
+HeadlessEnv.setPreload("Modules.Core.Components", function()
     return { Health = "Health" }
-end
-package.preload["Modules.Physics.Components"] = function()
+end)
+HeadlessEnv.setPreload("Modules.Physics.Components", function()
     return { RigidBody = "RigidBody" }
-end
+end)
 local mockShipSpeed = 1.0
-package.preload["Modules.Constructs.Systems.ShipFlightSystem"] = function()
+HeadlessEnv.setPreload("Modules.Constructs.Systems.ShipFlightSystem", function()
     return { getSpeed = function() return mockShipSpeed end }
-end
+end)
 local mockMotionFx = {
     aberration = 0, vignette = 0, radialBlur = 0, travelDrive = 0,
     travelFlash = 0, blurClearRadius = 0,
 }
-package.preload["Modules.Rendering.Systems.RenderCoreSystem"] = function()
+HeadlessEnv.setPreload("Modules.Rendering.Systems.RenderCoreSystem", function()
     return { motionFx = mockMotionFx }
-end
-package.preload["Modules.Rendering.Entities.SpaceDustEntity"] = function()
+end)
+HeadlessEnv.setPreload("Modules.Rendering.Entities.SpaceDustEntity", function()
     return function()
         return { isValid = function() return false end }, { layers = {}, bubble = {} }
     end
-end
+end)
 local mockBoostKey = 0
-package.preload["Input.ActionBindings.ShipActions"] = function()
+HeadlessEnv.setPreload("Input.ActionBindings.ShipActions", function()
     return { Boost = { get = function() return mockBoostKey end } }
-end
-package.preload["Modules.Constructs.Systems.AutoPilotSystem"] = function()
+end)
+HeadlessEnv.setPreload("Modules.Constructs.Systems.AutoPilotSystem", function()
     return { isActive = function() return false end }
-end
-package.preload["Modules.Physics.Systems.GravityWellSystem"] = function()
+end)
+HeadlessEnv.setPreload("Modules.Physics.Systems.GravityWellSystem", function()
     return { depth = 0 }
-end
-package.preload["Shared.Rendering.Looks"] = function()
+end)
+HeadlessEnv.setPreload("Shared.Rendering.Looks", function()
     return { apply = function() end }
-end
-package.preload["Shared.Audio.MusicPlayer"] = function()
+end)
+HeadlessEnv.setPreload("Shared.Audio.MusicPlayer", function()
     return { setGlobalVolume = function() end }
-end
-package.preload["Shared.Audio.ShipVoice"] = function()
+end)
+HeadlessEnv.setPreload("Shared.Audio.ShipVoice", function()
     return { refreshVolume = function() end }
-end
-package.preload["Shared.Audio.Sfx"] = function()
+end)
+HeadlessEnv.setPreload("Shared.Audio.Sfx", function()
     return { play = function() end }
-end
-package.preload["Modules.Constructs.Entities.ImpactEffectEntity"] = function()
+end)
+HeadlessEnv.setPreload("Modules.Constructs.Entities.ImpactEffectEntity", function()
     return function() end
-end
+end)
 
 -- GameState defaults matching script/Types/GameState.lua
-GameState = {
+local mockGameState = {
     paused = false,
     render = {
         fullscreen = true,
@@ -200,8 +194,10 @@ GameState = {
         cursorStyle = 1, hudStyle = 1, hudPopupTime = 5, hudFade = true,
     },
 }
+HeadlessEnv.setGlobal("GameState", mockGameState)
 
-Meridian = { playerShip = nil, docked = nil }
+local mockMeridian = { playerShip = nil, docked = nil }
+HeadlessEnv.setGlobal("Meridian", mockMeridian)
 
 local Units = require("Shared.Units")
 local CameraImpulse = require("Modules.Cameras.Managers.CameraImpulse")
@@ -220,11 +216,11 @@ end
 
 local function resetAll()
     simClock = simClock + 5.0
-    GameState.paused = false
-    GameState.render.speedShake = true
-    GameState.render.speedIntensity = 1.0
-    GameState.render.shakeIntensity = 1.0
-    Meridian.docked = nil
+    mockGameState.paused = false
+    mockGameState.render.speedShake = true
+    mockGameState.render.speedIntensity = 1.0
+    mockGameState.render.shakeIntensity = 1.0
+    mockMeridian.docked = nil
     mockEye = { x = 0, y = 0, z = 0 }
     mockActiveCamera = "main"
     CameraImpulse.reset(true)
@@ -247,7 +243,7 @@ check("hull hit scales with damage", hullHeavy > hullLight, hullLight .. " vs " 
 
 -- 2. Explosions: sizeClass ordering, distance falloff, cutoff = 0, out-of-range doesn't eat cooldown
 resetAll()
-local posNear = { x = Units.km(100), y = 0, z = 0 }
+local posNear = Position(Units.km(100), 0, 0)
 local expSmall = CameraImpulse.emit("explosion", nil, posNear, "small")
 resetAll()
 local expMed = CameraImpulse.emit("explosion", nil, posNear, "medium")
@@ -260,9 +256,9 @@ check("explosion sizeClass monotonic small < medium < large < capital",
     string.format("%.4f < %.4f < %.4f < %.4f", expSmall, expMed, expLarge, expCap))
 
 resetAll()
-local posClose = { x = Units.km(50), y = 0, z = 0 }
-local posMid = { x = Units.km(400), y = 0, z = 0 }
-local posFar = { x = Units.km(1400), y = 0, z = 0 }
+local posClose = Position(Units.km(50), 0, 0)
+local posMid = Position(Units.km(400), 0, 0)
+local posFar = Position(Units.km(1400), 0, 0)
 local tClose = CameraImpulse.emit("explosion", nil, posClose, "large")
 resetAll()
 local tMid = CameraImpulse.emit("explosion", nil, posMid, "large")
@@ -294,9 +290,9 @@ local function makeShip()
         end,
     }
 end
-local playerShip = makeShip()
-local npcShip = makeShip()
-Meridian.playerShip = playerShip
+local playerShip = makeShip() --[[@as Entity]]
+local npcShip = makeShip() --[[@as Entity]]
+mockMeridian.playerShip = playerShip
 local spark = { color = { 1, 0.8, 0.5 }, intensity = 1, radius = 0.2, duration = 0.2 }
 
 DebrisImpact.strike(npcShip, 35, Position(0, 0, 0), spark)
@@ -305,7 +301,7 @@ check("debris impact on NPC ship produces zero trauma", mockShake.trauma == 0, m
 DebrisImpact.strike(playerShip, 10, Position(0, 0, 0), spark)
 local debrisLow = mockShake.trauma
 resetAll()
-Meridian.playerShip = playerShip
+mockMeridian.playerShip = playerShip
 DebrisImpact.strike(playerShip, 40, Position(0, 0, 0), spark)
 local debrisHigh = mockShake.trauma
 check("debris impact on playerShip emits damage-scaled trauma",
@@ -322,28 +318,28 @@ check("jumpArrive emits trauma", jArr > 0 and mockShake.trauma > 0, jArr)
 
 -- Docked suppresses impulses
 resetAll()
-Meridian.docked = { label = "Test Station" }
+mockMeridian.docked = { label = "Test Station" }
 check("docked suppresses impulses", CameraImpulse.emit("hullHit", 50) == 0)
 
 -- Paused suppresses impulses
 resetAll()
-GameState.paused = true
+mockGameState.paused = true
 check("paused suppresses impulses", CameraImpulse.emit("hullHit", 50) == 0)
 
 -- 5. Independent shakeIntensity & speedShake gating (CameraImpulse + SpeedFeelSystem)
 resetAll()
-GameState.render.speedShake = false
-GameState.render.shakeIntensity = 1.0
+mockGameState.render.speedShake = false
+mockGameState.render.shakeIntensity = 1.0
 check("speedShake=false suppresses CameraImpulse", CameraImpulse.emit("hullHit", 50) == 0)
 
 resetAll()
-GameState.render.speedShake = true
-GameState.render.shakeIntensity = 0
+mockGameState.render.speedShake = true
+mockGameState.render.shakeIntensity = 0
 check("shakeIntensity=0 suppresses CameraImpulse", CameraImpulse.emit("hullHit", 50) == 0)
 
 resetAll()
-GameState.render.speedShake = true
-GameState.render.shakeIntensity = nil -- older user.ini fallback
+mockGameState.render.speedShake = true
+mockGameState.render.shakeIntensity = nil -- older user.ini fallback
 check("shakeIntensity=nil defaults to 1.0 in CameraImpulse", CameraImpulse.getIntensity() == 1.0)
 check("shakeIntensity=nil defaults to 1.0 in SpeedFeelSystem", SpeedFeelSystem:getShakeIntensity() == 1.0)
 check("shakeIntensity=nil still emits trauma", CameraImpulse.emit("shieldHit", 30) > 0)
@@ -368,16 +364,17 @@ local mockShipEntity = {
         return nil
     end,
 }
-local mockGame = { playerShip = mockShipEntity, mapMode = 0, player = nil }
+local rawGame = { playerShip = mockShipEntity, mapMode = 0, player = nil }
+local mockGame = rawGame --[[@as Meridian]]
 SpeedFeelSystem:enable(mockGame)
 local fakeEvent = { deltaTime = function() return 0.05 end }
 
 -- Case A: shakeIntensity = 0, speedIntensity = 1.0 -> shake is 0, FOV/aberration active
 mockShipSpeed = 1.5
 mockBoostKey = 1.0
-GameState.render.speedShake = true
-GameState.render.shakeIntensity = 0
-GameState.render.speedIntensity = 1.0
+mockGameState.render.speedShake = true
+mockGameState.render.shakeIntensity = 0
+mockGameState.render.speedIntensity = 1.0
 mockShake:addTrauma(0.5)
 SpeedFeelSystem:onPreRender(fakeEvent)
 check("SpeedFeelSystem resets shake when shakeIntensity=0",
@@ -392,9 +389,9 @@ resetAll()
 SpeedFeelSystem:resetState()
 mockShipSpeed = 1.5
 mockBoostKey = 1.0
-GameState.render.speedShake = true
-GameState.render.speedIntensity = 0
-GameState.render.shakeIntensity = 1.0
+mockGameState.render.speedShake = true
+mockGameState.render.speedIntensity = 0
+mockGameState.render.shakeIntensity = 1.0
 SpeedFeelSystem:onPreRender(fakeEvent)
 check("SpeedFeelSystem keeps rumble active when speedIntensity=0 and shakeIntensity=1",
     mockShake.rumble > 0, mockShake.rumble)
@@ -411,7 +408,7 @@ check("SpeedFeelSystem preserves event-driven trauma during normal frames",
     string.format("before=%.4f after=%.4f", hitTrauma, mockShake.trauma))
 
 -- Case D: pause resets active trauma
-GameState.paused = true
+mockGameState.paused = true
 SpeedFeelSystem:onPreRender(fakeEvent)
 check("SpeedFeelSystem resets active trauma when paused",
     mockShake.trauma == 0 and mockShake.rumble == 0)
@@ -429,7 +426,7 @@ end
 
 resetAll()
 local hullCap = Config.render.speedFeel.impulses.hullHit.cap
-GameState.render.shakeIntensity = 2.0 -- even at 200% intensity, rapid fire stays bounded
+mockGameState.render.shakeIntensity = 2.0 -- even at 200% intensity, rapid fire stays bounded
 for i = 1, 50 do
     simClock = simClock + 0.02
     CameraImpulse.emit("hullHit", 60)
@@ -440,15 +437,15 @@ end
 
 -- 7. UserSettings snapshot / differsFrom / restore / reset("graphics")
 resetAll()
-GameState.render.shakeIntensity = 1.0
+mockGameState.render.shakeIntensity = 1.0
 local snap = UserSettings.snapshot()
 check("UserSettings.snapshot captures shakeIntensity", snap.values["render.shakeIntensity"] == 1.0)
-GameState.render.shakeIntensity = 0.35
+mockGameState.render.shakeIntensity = 0.35
 check("UserSettings.differsFrom detects shakeIntensity change", UserSettings.differsFrom(snap) == true)
 UserSettings.restore(snap)
-check("UserSettings.restore restores shakeIntensity", GameState.render.shakeIntensity == 1.0)
-GameState.render.shakeIntensity = 1.75
+check("UserSettings.restore restores shakeIntensity", mockGameState.render.shakeIntensity == 1.0)
+mockGameState.render.shakeIntensity = 1.75
 UserSettings.reset("graphics")
-check("UserSettings.reset('graphics') resets shakeIntensity to 1.0", GameState.render.shakeIntensity == 1.0)
+check("UserSettings.reset('graphics') resets shakeIntensity to 1.0", mockGameState.render.shakeIntensity == 1.0)
 
 print(string.format("test-camera-impulse: ALL %d CHECKS PASSED.", passed))
