@@ -377,12 +377,13 @@ function TradeDeliver:onUpdate(npc, ctx, _dt)
     local dock = self.dock
     local cargo = ensureCargo(npc)
     local units = cargo.count or 0
-    if unit and units > 0 and cargo.itemId and dock and dock.entity and dock.entity:isValid() and npc.pilot.docked == dock then
-        local sellPrice = self.sellPrice or itemUnitPrice(dock.entity, cargo.itemId, dock.outpost)
+    local itemId = cargo.itemId
+    if unit and units > 0 and itemId and dock and dock.entity and dock.entity:isValid() and npc.pilot.docked == dock then
+        local sellPrice = self.sellPrice or itemUnitPrice(dock.entity, itemId, dock.outpost)
         if self.dstLedger then
-            self.dstLedger.stock[cargo.itemId] = (self.dstLedger.stock[cargo.itemId] or 0) + units
+            self.dstLedger.stock[itemId] = (self.dstLedger.stock[itemId] or 0) + units
         elseif not dock.outpost then
-            StationTradeSystem:deliver(dock.entity, cargo.itemId, units)
+            StationTradeSystem:deliver(dock.entity, itemId, units)
             dock.entity.marketRefreshedAt = nil
         end
         local buyPrice = cargo.buyPrice or math.floor(sellPrice * 0.85)
