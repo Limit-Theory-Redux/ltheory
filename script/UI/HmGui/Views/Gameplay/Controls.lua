@@ -4,6 +4,7 @@ local Controls = UICore.View {
 }
 
 local ControlsHelp = require("Input.ControlsHelp")
+local KeybindingsTable = require("UI.HmGui.Components.KeybindingsTable")
 local E = require("UI.HmGui.Styles.EdgeStyle")
 local C = E.color
 
@@ -40,40 +41,10 @@ local SCROLLBAR_PAD = 20
 local ROW_W = ACTION_W + COL_GAP + KEYS_W + COL_GAP + GAMEPAD_W
 local CONTENT_W = ROW_W + SCROLLBAR_PAD
 
---- A fixed-width column header cell.
----@param title string
----@param width number
-local function headerCell(title, width)
-    Gui:beginStackContainer()
-    Gui:setFixedWidth(width)
-    Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
-    E.label(title, C.dim)
-    Gui:endContainer()
-end
-
---- A fixed-width wrapped text cell using EdgeStyle.para so multi-line rows
---- report their true height inside the scroll pane.
----@param value string
----@param width number
----@param font Font
----@param color Color
-local function paraCell(value, width, font, color)
-    Gui:beginStackContainer()
-    Gui:setFixedWidth(width)
-    Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Top)
-    if value ~= "" then
-        E.para(value, font, color, width)
-    end
-    Gui:endContainer()
-end
-
 local function render()
     local s = E.screenScale()
     local viewH = Window:height() / s
     local paneH = math.max(200, math.floor(viewH - 280))
-    local actionFont = E.font(14)
-    local keyFont = E.mono(13)
-    local groupFont = E.font(16, "medium")
     local closeClicked = false
 
     Gui:beginStackContainer()
@@ -97,46 +68,17 @@ local function render()
     Gui:text("CONTROLS", E.font(36, "light"), C.text)
     E.gap(1, 14)
 
-    -- Fixed column headers above the scroll pane
-    Gui:beginHorizontalContainer()
-    Gui:setSpacing(COL_GAP)
-    Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
-    headerCell("ACTION", ACTION_W)
-    headerCell("KEYBOARD & MOUSE", KEYS_W)
-    headerCell("GAMEPAD", GAMEPAD_W)
-    Gui:endContainer()
-    E.gap(1, 6)
-    E.hairline(ROW_W, C.edge)
-    E.gap(1, 6)
-
-    -- Scrollable bindings list
-    E.scrollPane("controls", paneH, function()
-        for _, group in ipairs(Controls.groups) do
-            Gui:beginVerticalContainer()
-            Gui:setFixedWidth(ROW_W)
-            Gui:setSpacing(6)
-            Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Top)
-
-            Gui:text(group.title, groupFont, C.teal)
-            E.hairline(ROW_W, C.tealSoft)
-            E.gap(1, 2)
-
-            for _, row in ipairs(group.rows) do
-                Gui:beginHorizontalContainer()
-                Gui:setSpacing(COL_GAP)
-                Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Top)
-                paraCell(row.action, ACTION_W, actionFont, C.sub)
-                paraCell(row.keys, KEYS_W, keyFont, C.text)
-                paraCell(row.gamepad, GAMEPAD_W, keyFont, C.text)
-                Gui:endContainer()
-            end
-
-            Gui:endContainer()
-        end
-    end, {
-        width = CONTENT_W,
-        paddingY = 10,
-        spacing = 18,
+    -- Fixed column headers and scrollable bindings list
+    KeybindingsTable.render({
+        id = "controls",
+        groups = Controls.groups,
+        height = paneH,
+        actionWidth = ACTION_W,
+        keysWidth = KEYS_W,
+        gamepadWidth = GAMEPAD_W,
+        colGap = COL_GAP,
+        scrollbarPad = SCROLLBAR_PAD,
+        scale = s,
         resetKey = tostring(openSeq),
     })
 
