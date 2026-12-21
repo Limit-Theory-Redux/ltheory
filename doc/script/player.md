@@ -202,10 +202,23 @@ refineries, ore works and power plants.
 
 `PlayerFleet` is the player's ships beyond the one they fly:
 
-- **Buying**: a shipyard sells the player haulers, miners and fighters (`offers`, `buy`) at its hull's
-  asking price, when it has one in stock (`SpawnerSystem:sellShip`); in a system with no shipyard
-  every market sells them at `shipCost`. The ship is crewed by the player's employees, owned by the
-  player, and joins the economy as an AI captain's: what it earns goes to the player's account.
+- **Buying**: a shipyard sells the player haulers, miners and fighters ready to fly
+  (`PlayerShipyard`: `offers`, `buy`; `PlayerFleet:buy` goes through it) while it has a hull in
+  stock; in a system with no shipyard every market sells them, from afar. Each kind is offered on the
+  design the player's next ship of it is built on: their ships of a kind take its designs in turn
+  (`designOf`, `SpawnerSystem:designsOf`), and the ship bought is built on that design's seed, so it
+  is the ship shown. Its price is its hull's (the yard's asking price, or `shipCost` from afar) plus
+  its parts' (`ShipPrices`): the guns on its mounts (the design's, the same on every ship of it), its
+  mining laser and the modules in its slots. A part is priced as other goods are
+  (`ShipPrices.partPrice`): a base price by its type and size, moved by the station's market. Each
+  part type follows one good, the item it is (a ship computer, sensor or thruster) or the hub
+  intermediate it is mostly made of (circuitry, structural alloy), and its price moves as that good's
+  asking price there does, with the same demand and supply modifiers (`marketFactor`). A Build ship
+  project pays the same for the ship it orders, at the yard's market. The hull a kind is built from
+  (`hullItemOf`, its hull class's) and what a part costs are one function each, so either can change
+  on its own. The ship is crewed by the player's employees,
+  owned by the player, and joins the economy as an AI captain's: what it earns goes to the player's
+  account.
 - **Standing orders** (`setOrders`; `EconomyAgentComponent.Orders`): `any` work, `trade`
   (sales and trade routes), `mine` (mining, salvage, sales), `security` (patrols, sweeps, escorts), or
   `escort`: a fighter escorts the ship the player flies for as long as the orders stand, unpaid. The
@@ -218,11 +231,10 @@ refineries, ore works and power plants.
   too, wait until the project ends. An independent's armed ship (the player's fighters too) takes
   the security contracts open to it as a faction's does.
 - **The list** (`ships`): each ship's name, kind, activity, orders, earnings and cargo; its hull
-  (`Enums.ShipHulls`) and hull health, its hold by mass and what it holds most of, what its last
+  (`Enums.ShipHulls`, its kind's hull class) and hull health, its hold by mass and what it holds most of, what its last
   jobs earned (`EconomyAgentComponent.payouts`), its captain's state, job and direct order, and what
-  it carries for its orders (a mining laser, weapons). Docked, the
-  HUD's station panel shows the shipyard's offers with buy buttons and the fleet with an orders
-  button that cycles them.
+  it carries for its orders (a mining laser, weapons). Docked, the Shipyard screen shows the
+  offers and the Fleets screen the fleet (`docked-screens.md`).
 - **Groups** (`assignGroup`, `group`, `groupsOf`, `setInGroup`; `FleetGroupComponent`): ten groups,
   0 to 9, the classic way (`FleetGroupKeys`, the `ShipActions.FleetGroup0`-`9` bindings). Ctrl+digit
   makes group n the ships picked now (none picked: it empties the group), a digit picks group n, and

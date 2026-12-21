@@ -11,6 +11,7 @@ local FactionManager = require("Modules.Factions.Managers.FactionManager")
 local NameComponent = require("Modules.Core.Components.NameComponent")
 local HullStyles = require("Shared.Definitions.HullStyleDefs")
 local ShipKinds = require("Shared.Definitions.ShipKindDefs")
+local HullClasses = require("Shared.Economy.HullClasses")
 local StationEconomies = require("Shared.Definitions.StationEconomyDefs")
 local Items = require("Shared.Registries.Items")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
@@ -162,7 +163,7 @@ SaveArchetypes.define("spawner.ship", {
             ctx:missingContent("shipKind", tostring(recipe.kind))
             return nil
         end
-        local hull = kind.hull or Enums.ShipHulls.Solo
+        local hull = HullClasses:sizeOf(kindName)
         local generation = nil
         if not recipe.legacy then
             generation = HullStyles.generationOf(HullStyles.forFactionType(recipe.factionType), kind.name)

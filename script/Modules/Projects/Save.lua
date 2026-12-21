@@ -19,11 +19,16 @@ SaveSchema.component(Projects.Project, {
         nextSpec = projectData, method = "string", tried = "any", fundFromOwner = "boolean",
         escrow = "number", spent = "number", takers = "string", status = "string", createdAt = "number",
         endedAt = "number", note = "string",
+        -- A Build ship order: when it started, the design it drew and what that design's parts cost, so
+        -- it pays for the ship it gets.
+        orderSince = "number", design = "number", partsPrice = "number",
     },
     -- A condition that reads the project's target (an Explore's `Seen`, a Recover's `Recovered`)
-    -- holds the target itself, not the copy the save read back for it.
+    -- holds the target itself, not the copy the save read back for it. A ship order from a save that
+    -- didn't keep its start counts as waited out.
     afterLoad = function(cmp)
         if cmp.condition and cmp.condition.target then cmp.condition.target = cmp.target end
+        if cmp.method == "OrderAtShipyard" and not cmp.orderSince then cmp.orderSince = 0 end
     end,
 })
 

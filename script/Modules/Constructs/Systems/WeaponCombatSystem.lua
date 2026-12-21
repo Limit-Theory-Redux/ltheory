@@ -24,11 +24,9 @@
 ---ages its explosions and removes them when they are done, so the game loop
 ---must run it.
 ---Nothing runs while the game is paused (dt = 0).
-local Entity = require("Core.ECS.Entity")
 local PhysicsComponents = require("Modules.Physics.Components")
 local CoreComponents = require("Modules.Core.Components")
 local ConstructComponents = require("Modules.Constructs.Components")
-local RenderingComponents = require("Modules.Rendering.Components")
 local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 local AIWeaponSystem = require("Modules.Constructs.Systems.AIWeaponSystem")
 local WeaponTrackingSystem = require("Modules.Constructs.Systems.WeaponTrackingSystem")
@@ -42,10 +40,9 @@ local ContactIndex = require("Modules.Constructs.Systems.ContactIndex")
 local SubscriberProfile = require("Shared.Tools.SubscriberProfile")
 
 -- The sections' clock: read only while subscribers are profiled (a clock read a battery a section
--- is a real cost in a large battle).
-local PROFILING = SubscriberProfile.enabled
+-- is a real cost in a large battle), which can start after this file loads.
 local function clock()
-    return PROFILING and Engine:getTime() or 0
+    return SubscriberProfile.enabled and Engine:getTime() or 0
 end
 
 ---@class WeaponCombatSystem
@@ -458,7 +455,7 @@ function WeaponCombatSystem:update(dt)
     -- rate is the weapons', and the cost is spread. Its turrets follow its ship every frame.
     self.weaponFrame = (self.weaponFrame or 0) + 1
     WeaponTrackingSystem:advance(dt)
-    local eye = require("Modules.Cameras.Managers.CameraManager"):getEye()
+    local eye = CameraManager:getEye()
     local seenRange = ScaleConfig:toGameUnits(TURRET_SEEN_M, "starSystem")
     for index, battery in ipairs(self.batteries) do
         local t = clock()
