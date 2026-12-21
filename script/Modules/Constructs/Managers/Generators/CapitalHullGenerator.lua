@@ -144,10 +144,10 @@ end
 ---@param source T
 ---@return T
 local function copyTable(source)
-    ---@type table<any, any>
+    ---@type table<string|integer|LuaTableValue, TableValue>
     local result = {}
     if type(source) == "table" then
-        for key, value in pairs(source --[[@as table<any, any>]]) do
+        for key, value in pairs(source --[[@as table<string|integer|LuaTableValue, TableValue>]]) do
             if isPlainTable(value) then
                 result[key] = copyTable(value)
             else

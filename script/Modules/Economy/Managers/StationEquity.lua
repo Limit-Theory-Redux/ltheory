@@ -82,8 +82,9 @@ local function liveDock(game, key)
     return nil
 end
 
---- A station's worth: what it keeps of each good it trades and what is on
---- its shelves, at base prices (times `valueMult`). The live station's, else
+--- A station's worth: its standing trade targets at base prices plus its
+--- shelf stock (each item capped at its target stock and valued at live
+--- scarcity-adjusted prices), times `valueMult`. The live station's, else
 --- its ledger's, else what it was last seen worth.
 ---@param game Meridian
 ---@param key string
@@ -98,7 +99,13 @@ function StationEquity:value(game, key)
         local stock = dock.entity:get(Economy.Stock)
         ---@type number
         local stockVal = 0
-        for _, row in ipairs(stock and stock:list() or {}) do stockVal = stockVal + row.units * priceOf(row.item.id) end
+        for _, row in ipairs(stock and stock:list() or {}) do
+            local target = StationTradeSystem:targetStock(dock.entity, row.item.id) or 0
+            local valuedUnits = math.min(row.units, math.max(0, target))
+            if valuedUnits > 0 then
+                stockVal = stockVal + valuedUnits * StationTradeSystem:basePrice(dock.entity, row.item.id)
+            end
+        end
         ---@type number
         local targetVal = 0
         for _, row in ipairs(StationTradeSystem:listing(dock.entity)) do
@@ -107,11 +114,18 @@ function StationEquity:value(game, key)
         end
         total = stockVal + targetVal
     else
-        local ledger = require("Modules.Economy.Managers.GalaxyEconomy").stations[key]
+        local GalaxyEconomy = require("Modules.Economy.Managers.GalaxyEconomy")
+        local ledger = GalaxyEconomy.stations[key]
         if ledger then
             ---@type number
             local stockVal = 0
-            for id, units in pairs(ledger.stock) do stockVal = stockVal + units * priceOf(id) end
+            for id, units in pairs(ledger.stock) do
+                local target = GalaxyEconomy.keepOf(ledger, id) or 0
+                local valuedUnits = math.min(units, math.max(0, target))
+                if valuedUnits > 0 then
+                    stockVal = stockVal + valuedUnits * GalaxyEconomy.ledgerPrice(ledger, id)
+                end
+            end
             ---@type number
             local targetVal = 0
             for id, units in pairs(ledger.target --[[@as table<integer, number>]]) do
@@ -348,6 +362,31 @@ function StationEquity:list()
     return out
 end
 
+--- Effective hourly dividend for the player's stake at `key`, accounting for
+--- the portfolio-wide `maxDividendsPerHour` cap.
+---@param game Meridian
+---@param key string
+---@return number hourly, boolean capped
+function StationEquity:hourlyDividend(game, key)
+    local held = self:sharesIn(key)
+    if held <= 0 then return 0, false end
+    local c = cfg()
+    local v = self:value(game, key) or (self.stakes[key] and self.stakes[key].value) or 0
+    local raw = v * c.yieldPerHour * held / 100
+    if raw <= 0 then return 0, false end
+    local cap = c.maxDividendsPerHour
+    if not cap or cap <= 0 then return raw, false end
+    local rawTotal = 0
+    for k, s in pairs(self.stakes) do
+        local sv = (k == key) and v or (self:value(game, k) or s.value or 0)
+        rawTotal = rawTotal + sv * c.yieldPerHour * s.shares / 100
+    end
+    if rawTotal > cap then
+        return raw * (cap / rawTotal), true
+    end
+    return raw, false
+end
+
 ---@param game Meridian
 ---@param dt number
 function StationEquity:update(game, dt)
@@ -356,12 +395,28 @@ function StationEquity:update(game, dt)
     self.timer = self.timer + dt
     if self.timer >= c.dividendEvery then
         self.timer = self.timer - c.dividendEvery
-        local total = 0
+        ---@type { stake: EquityStake, raw: number }[]
+        local payouts = {}
+        local rawTotal = 0
         for key, s in pairs(self.stakes) do
             local v = self:value(game, key) or s.value
-            local pay = math.floor(v * c.yieldPerHour * c.dividendEvery / 3600 * s.shares / 100)
+            local raw = v * c.yieldPerHour * c.dividendEvery / 3600 * s.shares / 100
+            if raw > 0 then
+                payouts[#payouts + 1] = { stake = s, raw = raw }
+                rawTotal = rawTotal + raw
+            end
+        end
+        local scale = 1.0
+        local capPerTick = (c.maxDividendsPerHour and c.maxDividendsPerHour > 0)
+            and (c.maxDividendsPerHour * c.dividendEvery / 3600) or 0
+        if capPerTick > 0 and rawTotal > capPerTick then
+            scale = capPerTick / rawTotal
+        end
+        local total = 0
+        for _, entry in ipairs(payouts) do
+            local pay = math.floor(entry.raw * scale)
             if pay > 0 then
-                s.earned = s.earned + pay
+                entry.stake.earned = entry.stake.earned + pay
                 total = total + pay
             end
         end
@@ -386,7 +441,7 @@ end
 
 ---@return StationEquitySave
 function StationEquity:snapshot()
-    ---@type table<string, any>[]
+    ---@type EquityStakeSave[]
     local stakes = {}
     for key, s in pairs(self.stakes) do
         stakes[#stakes + 1] = { key = key, shares = s.shares, systemId = s.systemId, label = s.label,

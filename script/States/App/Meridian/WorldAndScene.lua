@@ -268,7 +268,9 @@ end
 
 --- Run the scenario's setup (after the scene and the player controller exist).
 function Meridian:setupScenario()
-    self.scenarioData = {}
+    local scenarioData = {}
+    ---@cast scenarioData MeridianScenarioData
+    self.scenarioData = scenarioData
     -- The speed effects, as Settings has them (a scenario may try others)
     require('Modules.Rendering.Systems.SpeedFeelSystem'):enable(self)
     if self.scenario.setup then
@@ -856,9 +858,9 @@ function Meridian:armedConstruction(construction)
         return nil
     end
     if #turrets == #(construction.turrets or {}) then return construction end
-    ---@type table<string, any>
+    ---@type table<string, TableValue>
     local armed = {}
-    for key, value in pairs(construction --[[@as table<string, any>]]) do armed[key] = value end
+    for key, value in pairs(construction --[[@as table<string, TableValue>]]) do armed[key] = value end
     armed.turrets = turrets
     armed.turretsById = turretsById
     armed.mountIds = mountIds
@@ -1240,7 +1242,7 @@ function Meridian:beforeCollisions()
     local rb = rbCmp and rbCmp:getRigidBody()
     local pre = self.preStep or {}
     self.preStep = pre
-    pre.rb = rb
+    pre.rb = rb or nil
     if not rb then return end
     pre.spin = rb:getVelocityA(pre.spin)
     pre.vel = rb:getVelocity(pre.vel)
@@ -1254,7 +1256,9 @@ end
 function Meridian:softenCollisions()
     local pre = self.preStep
     local rb = pre and pre.rb
-    if not rb or not pre or not pre.spin then return end
+    local spin0 = pre and pre.spin
+    local v0 = pre and pre.vel
+    if not rb or not spin0 or not v0 then return end
     ---@cast rb RigidBody
     local me = addressOf(rb)
     local touched = false
@@ -1320,10 +1324,8 @@ function Meridian:softenCollisions()
         local k = limit / len
         return Vec3f(before.x + dx * k, before.y + dy * k, before.z + dz * k)
     end
-    ---@cast pre table<string, any>
-    local spin = held(pre.spin, rb:getVelocityA(), cfg.bumpSpin or 0.35)
+    local spin = held(spin0, rb:getVelocityA(), cfg.bumpSpin or 0.35)
     if spin then rb:setVelocityA(spin) end
-    local v0 = pre.vel
     local speed0 = math.sqrt(v0.x * v0.x + v0.y * v0.y + v0.z * v0.z)
     local vel = held(v0, rb:getVelocity(),
         math.max(cfg.bumpSpeedMin or 0.05, speed0 * (cfg.bumpSpeedShare or 0.6)))

@@ -42,8 +42,9 @@ end
 ---@field label? string
 
 ---@param entity Entity|nil
+---@param out AITargetRecord|nil
 ---@return AITargetRecord|nil
-local function targetRecord(entity)
+local function targetRecord(entity, out)
     if not entity or not isValidTarget(entity) then
         return nil
     end
@@ -55,6 +56,16 @@ local function targetRecord(entity)
     end
 
     local targetable = assert(entity:get(ConstructComponents.Targetable), "a valid target is targetable")
+    if out then
+        out.id = entity.id
+        out.entity = entity
+        out.body = body
+        out.position = body:getPos()
+        out.enabled = targetable:isEnabled()
+        out.sizeClass = targetable:getSizeClass()
+        out.label = nil
+        return out
+    end
     return {
         id = entity.id,
         entity = entity,
@@ -233,11 +244,17 @@ function AIWeaponSystem:update(state, dt)
         rotate and nil or current)
     ---@type WeaponContact|AITargetRecord|nil
     local currentRecord = nil
-    if selected then
-        if selected.body and selected.sizeClass and isValidTarget(selected.entity) then
+    if selected and isValidTarget(selected.entity) then
+        if selected.body and selected.sizeClass then
             currentRecord = selected
         else
-            currentRecord = targetRecord(selected.entity)
+            local scratch = state._aiTargetRecordScratch
+            if scratch then
+                currentRecord = targetRecord(selected.entity, scratch)
+            else
+                currentRecord = targetRecord(selected.entity)
+                state._aiTargetRecordScratch = currentRecord
+            end
         end
     end
 

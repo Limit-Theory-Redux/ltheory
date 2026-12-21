@@ -11,8 +11,9 @@ local TWO_PI = math.pi * 2
 ---@param sourcePosition Position|Vec3f
 ---@param targetPosition Position|Vec3f
 ---@param previousBasis BeamSwayBasis|nil
+---@param outBasis BeamSwayBasis|nil
 ---@return BeamSwayBasis|nil
-local function getBasis(sourcePosition, targetPosition, previousBasis)
+local function getBasis(sourcePosition, targetPosition, previousBasis, outBasis)
     local dx = targetPosition.x - sourcePosition.x
     local dy = targetPosition.y - sourcePosition.y
     local dz = targetPosition.z - sourcePosition.z
@@ -61,28 +62,37 @@ local function getBasis(sourcePosition, targetPosition, previousBasis)
         rightZ = rightZ / rightLength
     end
 
-    return {
-        distance = distance,
-        lookX = lookX,
-        lookY = lookY,
-        lookZ = lookZ,
-        rightX = rightX,
-        rightY = rightY,
-        rightZ = rightZ,
-        upX = rightY * lookZ - rightZ * lookY,
-        upY = rightZ * lookX - rightX * lookZ,
-        upZ = rightX * lookY - rightY * lookX,
-    }
+    local basis = outBasis or {}
+    basis.distance = distance
+    basis.lookX = lookX
+    basis.lookY = lookY
+    basis.lookZ = lookZ
+    basis.rightX = rightX
+    basis.rightY = rightY
+    basis.rightZ = rightZ
+    basis.upX = rightY * lookZ - rightZ * lookY
+    basis.upY = rightZ * lookX - rightX * lookZ
+    basis.upZ = rightX * lookY - rightY * lookX
+    return basis
 end
 
 ---@param sourcePosition Position|Vec3f
 ---@param targetPosition Position|Vec3f
 ---@param previousBasis BeamSwayBasis|nil
+---@param outBasis BeamSwayBasis|nil
 ---@return BeamSwayBasis|nil
-function BeamAimHelper.getBasis(sourcePosition, targetPosition, previousBasis)
+function BeamAimHelper.getBasis(sourcePosition, targetPosition, previousBasis, outBasis)
     assert(sourcePosition and targetPosition)
-    return getBasis(sourcePosition, targetPosition, previousBasis)
+    return getBasis(sourcePosition, targetPosition, previousBasis, outBasis)
 end
+
+---@type BeamSwayBasis
+local endpointBasisScratch = {
+    distance = 0,
+    lookX = 0, lookY = 0, lookZ = 0,
+    rightX = 0, rightY = 0, rightZ = 0,
+    upX = 0, upY = 0, upZ = 0,
+}
 
 ---@param sourcePosition Position|Vec3f
 ---@param targetPosition Position|Vec3f
@@ -91,6 +101,7 @@ end
 ---@param phase number
 ---@param aimAngles Vec3f|nil angular right/up offsets in radians
 ---@param previousBasis BeamSwayBasis|nil
+---@param outPosition Position|nil
 ---@return Position the endpoint (double precision, like the world positions)
 function BeamAimHelper.computeEndpoint(
     sourcePosition,
@@ -99,16 +110,22 @@ function BeamAimHelper.computeEndpoint(
     time,
     phase,
     aimAngles,
-    previousBasis)
+    previousBasis,
+    outPosition)
     assert(sourcePosition and targetPosition)
-    local basis = getBasis(sourcePosition, targetPosition, previousBasis)
+    local basis = getBasis(sourcePosition, targetPosition, previousBasis, endpointBasisScratch)
     if not basis then
+        if outPosition then
+            outPosition.x = targetPosition.x
+            outPosition.y = targetPosition.y
+            outPosition.z = targetPosition.z
+            return outPosition
+        end
         return Position(targetPosition.x, targetPosition.y, targetPosition.z)
     end
 
-    aimAngles = aimAngles or Vec3f()
-    local angleRight = aimAngles.x or 0
-    local angleUp = aimAngles.y or 0
+    local angleRight = aimAngles and aimAngles.x or 0
+    local angleUp = aimAngles and aimAngles.y or 0
     local sway = type(effect) == "table" and (effect --[[@as table]]).sway or nil
     if sway then
         local amplitude = math.max(0, sway.amplitude or 0)
@@ -129,10 +146,16 @@ function BeamAimHelper.computeEndpoint(
 
     local rightOffset = math.tan(angleRight) * basis.distance
     local upOffset = math.tan(angleUp) * basis.distance
-    return Position(
-        targetPosition.x + basis.rightX * rightOffset + basis.upX * upOffset,
-        targetPosition.y + basis.rightY * rightOffset + basis.upY * upOffset,
-        targetPosition.z + basis.rightZ * rightOffset + basis.upZ * upOffset)
+    local ex = targetPosition.x + basis.rightX * rightOffset + basis.upX * upOffset
+    local ey = targetPosition.y + basis.rightY * rightOffset + basis.upY * upOffset
+    local ez = targetPosition.z + basis.rightZ * rightOffset + basis.upZ * upOffset
+    if outPosition then
+        outPosition.x = ex
+        outPosition.y = ey
+        outPosition.z = ez
+        return outPosition
+    end
+    return Position(ex, ey, ez)
 end
 
 ---Update `outBasis` in place from scalar source and target coordinates (zero allocations).

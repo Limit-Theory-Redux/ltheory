@@ -160,7 +160,7 @@ end
 ---   nil   = idle / not yet latched
 ---   true  = Deuterium Slip-Cell burned (+15% warp speed, 0.85x charge time)
 ---   false = emergency capacitor warp (0.72x warp speed, 1.20x charge time)
----@type table<any, boolean>
+---@type table<EntityId|Entity, boolean>
 local slipFueled = {}
 local emergencyWarpSaid = -math.huge
 

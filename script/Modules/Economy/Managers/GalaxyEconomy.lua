@@ -212,7 +212,7 @@ end
 --- components and the economy's fields, for the economy's systems to stock
 --- and run. It is in no registry, so it has no id.
 ---@class VirtualStation
----@field comps table<any, any> component type -> component
+---@field comps table<LuaTableValue, TableValue> component type -> component
 ---@field stationArchetype string|nil
 ---@field isTradeHub boolean|nil
 ---@field lunarMineral integer|nil the moon mineral a lunar operation supplies it with (a capital's trade hub: LunarOps)
@@ -425,6 +425,7 @@ local function ledgerPrice(ledger, itemId)
     scarcity = math.max(trade.minScarcity, math.min(trade.maxScarcity, scarcity))
     return base * scarcity * factor
 end
+GalaxyEconomy.ledgerPrice = ledgerPrice
 
 --- Score and gate a ledger recipe by live profit margin and output shortage.
 ---@param ledger GalaxyLedger
