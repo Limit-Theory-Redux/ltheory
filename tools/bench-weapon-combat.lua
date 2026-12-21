@@ -585,10 +585,14 @@ local function runScene(shipCount, mountsPerShip, ticks)
     }
 end
 
+---@type integer
 local ticks = 100
 for i = 1, #arg do
     if arg[i] == "--ticks" and arg[i + 1] then
-        ticks = tonumber(arg[i + 1]) or ticks
+        local parsed = tonumber(arg[i + 1])
+        if parsed then
+            ticks = math.floor(parsed)
+        end
     end
 end
 
