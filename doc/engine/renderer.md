@@ -371,7 +371,12 @@ How the EV is chosen (`Config.render.postFx.autoExposure`):
   goes from `coverageLo` to `coverageHi`. Space (the backdrop, the stars, glows over them, ships and their
   explosions in a small part of the view) keeps the tonemap's own exposure: the black of space is no dark scene,
   and a fireball in it no bright one.
-- Of a brightening the eye manages `darkAdaptation` (a night stays darker than a day).
+- Of a brightening the eye manages all while the surfaces in view are bright enough for the cones
+  (`photopicLuminance` cd/m^2 and over: a dusk, a shadowed valley), down to `darkAdaptation` of it once they are as
+  dim as `dimLuminance` (a night stays darker than a day); the night look comes in only as dim. Scene luminance is
+  put in cd/m^2 by `luminance` (the Sun's light 1.5 is 128 klx over the air). The backdrop is left out of it: a
+  night sky's glow lights no ground. A night side's ground sits near 3 cd/m^2, so the ramp starts above it (CIE
+  191:2010 has the cones seeing fully from 5).
 - The local exposure (`localExposure`), after the bilateral grid's base layer (Chen, Paris & Durand 2007) and
   Unreal Engine's local exposure, with the depth buffer's surface/backdrop split as its range: a cell's base
   sitting more than `headroom` EV off the metered level has the excess scaled by `highlightContrast` above it and

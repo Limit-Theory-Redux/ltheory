@@ -2,8 +2,10 @@
 --- Feeds the meter uniform scenes (the scene buffer and the linear depth cleared to one value) at a fixed time
 --- step and reads the adapted state back every frame. Checks:
 ---   - a surface at the key's luminance asks for 0 EV;
----   - a dark surface asks for more (darkAdaptation of what it needs) and the exposure stops at evMax, with the
----     night look full;
+---   - a surface as dim as a night's asks for more (darkAdaptation of what it needs) and the exposure stops at
+---     evMax, with the night look full;
+---   - a surface as bright as a dusk's (cones seeing fully: over photopicLuminance) asks for all it needs, with no
+---     night look;
 ---   - a bright surface stops at evMin;
 ---   - the backdrop alone (no depth: space) keeps 0 EV however dark it is;
 ---   - the exposure adapts faster toward a brighter scene than toward a darker one (the time to go most
@@ -34,11 +36,14 @@ local cfg -- Config.render.postFx.autoExposure, at init
 local function phases()
     return {
         { name = 'key', lum = 0, surface = true, frames = 30, reset = true },
-        { name = 'dark', lum = -12, surface = true, frames = 1200 },
+        -- Under dimLuminance (cd/m^2): a night
+        { name = 'dark', lum = -16, surface = true, frames = 1200 },
         { name = 'bright', lum = 8, surface = true, frames = 300 },
         { name = 'neutral', lum = 0, surface = true, frames = 600 },
         { name = 'space', lum = -10, surface = false, frames = 30, reset = true },
         { name = 'compensated', lum = 0, surface = true, frames = 30, reset = true, compensation = 1 },
+        -- Over photopicLuminance: a dusk
+        { name = 'dusk', lum = -4, surface = true, frames = 30, reset = true },
         -- The upper half backdrop SPLIT_SKY EV over the key, the lower half a surface SPLIT_GROUND EV under it
         { name = 'split', split = true, frames = 60, reset = true },
     }
@@ -156,6 +161,9 @@ function AutoExposure:eventLoop()
         { 'bright is day', r.bright.night < 0.01 },
         { 'space keeps 0 EV', near(r.space.ev, 0, 0.05) },
         { 'compensation adds 1 EV', near(r.compensated.ev, 1, 0.1) },
+        -- (the highlights' level falls a little over the mean in its histogram bin: a few tenths short of 4)
+        { 'dusk asks for all it needs', near(r.dusk.ev, 4, 0.3) },
+        { 'dusk is day', r.dusk.night < 0.01 },
         { 'adapts to bright in about tauBright', near(r.bright.settle, cfg.tauBright, 0.3 * cfg.tauBright + 0.1) },
         { 'adapts to dark in about tauDark', near(r.neutral.settle, cfg.tauDark, 0.3 * cfg.tauDark + 0.1) },
     }

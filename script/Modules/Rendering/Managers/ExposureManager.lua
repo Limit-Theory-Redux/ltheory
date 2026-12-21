@@ -232,6 +232,9 @@ function ExposureManager:update(scene, depth, w, h, dt)
         p.localKnee = cfg.headroom
         p.localHighlightContrast = localOn and lcfg.highlightContrast or 1
         p.localMaxDrop = localOn and lcfg.maxDrop or 0
+        p.luminanceLog2 = math.log(cfg.luminance) / math.log(2)
+        p.photopicLog2 = math.log(cfg.photopicLuminance) / math.log(2)
+        p.dimLog2 = math.log(cfg.dimLuminance) / math.log(2)
         pass:drawFullscreen()
         pass:finish()
     end

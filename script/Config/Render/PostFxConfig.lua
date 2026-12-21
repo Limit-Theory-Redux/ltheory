@@ -93,7 +93,17 @@ Config.render.postFx = {
         highCut        = 0.03,  -- the brightest share it leaves out
         highlightShare = 0.08,  -- the brightest share of the view (backdrop and all) that caps the exposure..
         headroom       = 1.5,   -- ..at this many EV over the key (the tonemap whites out near 3)
-        darkAdaptation = 0.6,   -- the share of the brightening a dark view asks for that the eye manages
+        darkAdaptation = 0.6,   -- the share of the brightening a dim view asks for that the eye manages..
+        -- ..once its surfaces are as dim as `dimLuminance` (cd/m^2); from `photopicLuminance` on it manages all of it
+        -- and sees no night look. The cones see fully from 5 cd/m^2 (CIE 191:2010's photopic range), but a night
+        -- side's ground, lit by the sky's backdrop, sits near 3 cd/m^2 (a real night's is under 0.005, below the
+        -- meter's reach): up to 5 the night is left as it was set, and the eye adapts fully from 20 (a dusk's ground
+        -- is some hundreds)
+        photopicLuminance = 20.0,
+        dimLuminance   = 5.0,
+        -- The cd/m^2 a scene luminance of 1 is: the Sun's light (1.5, material/planet's kExposure) is its
+        -- 128 klx over the air, a white surface under it 128000 / pi cd/m^2
+        luminance      = 128000 / math.pi / 1.5,
         coverageLo     = 0.03,  -- the share of the view on surfaces where the meter starts to count (the
         coverageHi     = 0.25,  -- backdrop alone, space, keeps the tonemap's own exposure), and where it counts fully
         skyWeight      = 0.1,   -- the weight of the backdrop's luminance in the mean against a surface's
