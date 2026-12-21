@@ -4,7 +4,9 @@ local Nav = require("UI.HmGui.Components.MainMenu.MenuWidgets.Nav")
 ---The main menu's nav (Continue, New Game … Exit Game), shared by the Main,
 ---New Game and Load Game screens. Continue loads the most recent save in any
 ---slot, and is dimmed when there is none.
----@param args { y: number|nil, selected: integer|nil }
+---@alias MenuMainNavArgs { y: number|nil, selected: integer|nil }
+
+---@param args MenuMainNavArgs
 ---@return MenuWidget
 local function MainNav(args)
     local function goTo(view)

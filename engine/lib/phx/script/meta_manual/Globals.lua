@@ -12,28 +12,28 @@
 -- Top-level namespaces & application globals (script/Globals.lua, script/Main.lua)
 
 ---@class (exact) CoreStructNamespace
----@field Class fun(name: string, ctor?: fun(self: any, ...: any)): any
----@field List any
----@field Map any
----@field Settings any
+---@field Class fun(name: string, ctor?: function): unknown
+---@field List List
+---@field Map Map
+---@field Settings Settings
 
 ---@class (exact) CoreUtilNamespace
 ---@field Clone boolean
----@field Converter any
----@field Distribution any
----@field ErrorHandler any
----@field GC any
----@field GlobalRestrict any
----@field InitFiles any
----@field Inspect any
----@field Iterator fun(t: table<any, any>): fun(): any
----@field Jit any
----@field Log any
----@field Namespace any
----@field PayloadConverter any
+---@field Converter Converter
+---@field Distribution Distribution
+---@field ErrorHandler fun(e: unknown)
+---@field GC GC
+---@field GlobalRestrict GlobalRestrict
+---@field InitFiles InitFiles
+---@field Inspect Inspect
+---@field Iterator fun(t: table<unknown, unknown>): fun(): unknown
+---@field Jit Jit
+---@field Log Log
+---@field Namespace Namespace
+---@field PayloadConverter PayloadConverter
 ---@field RequireAll boolean
 ---@field TableLengthMetamethod boolean
----@field WorkerFunction any
+---@field WorkerFunction WorkerFunction
 
 ---@class CoreFFINamespace
 local _CoreFFI = {}
@@ -53,56 +53,19 @@ _CoreFFI.Engine = Engine
 ---@field Util CoreUtilNamespace
 ---@field FFI CoreFFINamespace
 ---@field Call fun(fn: function, ...: unknown): unknown
----@field ManagedObject fun(instance: any, free_func: function): any
-Core = {
-    Struct = {
-        Class = Class,
-        List = require('Core.Structures.List'),
-        Map = require('Core.Structures.Map'),
-        Settings = require('Core.Structures.Settings'),
-    },
-    Util = {
-        Clone = true,
-        Converter = require('Core.Util.Converter'),
-        Distribution = require('Core.Util.Distribution'),
-        ErrorHandler = require('Core.Util.ErrorHandler'),
-        GC = require('Core.Util.GC'),
-        GlobalRestrict = require('Core.Util.GlobalRestrict'),
-        InitFiles = require('Core.Util.InitFiles'),
-        Inspect = require('Core.Util.Inspect'),
-        Iterator = Iterator,
-        Jit = require('Core.Util.Jit'),
-        Log = require('Core.Util.Log'),
-        Namespace = require('Core.Util.Namespace'),
-        PayloadConverter = require('Core.Util.PayloadConverter'),
-        RequireAll = true,
-        TableLengthMetamethod = true,
-        WorkerFunction = require('Core.Util.WorkerFunction'),
-    },
-    FFI = _CoreFFI,
-    Call = function(fn, ...) end,
-    ManagedObject = function(instance, free_func) end,
-}
+---@field ManagedObject fun(instance: unknown, free_func: function): unknown
+Core = {}
 
 ---@class (exact) RenderNamespace
----@field Backdrop any
----@field Cache any
----@field Hologram any
----@field Pipelines any
----@field PolyMesh any
----@field Preload any
----@field ScreenCap any
----@field ShaderHotReload any
-Render = {
-    Backdrop = require('Render.Backdrop'),
-    Cache = require('Render.Cache'),
-    Hologram = require('Render.Hologram'),
-    Pipelines = require('Render.Pipelines'),
-    PolyMesh = require('Render.PolyMesh'),
-    Preload = require('Render.Preload'),
-    ScreenCap = require('Render.ScreenCap'),
-    ShaderHotReload = require('Render.ShaderHotReload'),
-}
+---@field Backdrop Backdrop
+---@field Cache Cache
+---@field Hologram Hologram
+---@field Pipelines Pipelines
+---@field PolyMesh fun(): PolyMesh
+---@field Preload Preload
+---@field ScreenCap fun()
+---@field ShaderHotReload ShaderHotReload
+Render = {}
 
 ---@class ConfigOrgInfo
 ---@field repository string
@@ -563,122 +526,65 @@ Enums = {}
 GameState = {}
 
 ---@class (exact) UICoreNamespace
----@field ComponentFactory any
----@field ComponentState any
----@field Look any
----@field Page any
----@field View any
-UICore = {
-    ComponentFactory = require('UI.HmGui.UICore.ComponentFactory'),
-    ComponentState = require('UI.HmGui.UICore.ComponentState'),
-    Look = require('UI.HmGui.UICore.Look'),
-    Page = require('UI.HmGui.UICore.Page'),
-    View = require('UI.HmGui.UICore.View'),
-}
+---@field ComponentFactory UIComponentFactoryModule
+---@field ComponentState UIComponentStateFactory
+---@field Look UICoreLook
+---@field Page UIPageFactory
+---@field View UIViewFactory
+UICore = {}
 
 ---@class (exact) UILayoutNamespace
----@field Grid any
-UILayout = {
-    Grid = require('UI.HmGui.Layouts.Grid'),
-}
-
-local _UIShape = require('UI.HmGui.Components.Default.Shape')
+---@field Grid UILayoutGridModule
+UILayout = {}
 
 ---@class (exact) UIComponentNamespace
----@field Annulus any
----@field Arc any
----@field Button any
----@field Button_MainMenu any
----@field Checkbox any
----@field Circle any
----@field Container any
----@field Divider any
----@field Dropdown any
----@field Line any
----@field ListSelector any
----@field MenuButton any
----@field MenuCheckbox any
----@field MenuClose any
----@field MenuDropdown any
----@field MenuGroup any
----@field MenuImage any
----@field MenuLabel any
----@field MenuMainNav any
----@field MenuNav any
----@field MenuOverlay any
----@field MenuPanel any
----@field MenuRaw any
----@field MenuScreen any
----@field MenuSegmented any
----@field MenuSidebar any
----@field MenuSlider any
----@field MenuVersion any
----@field Point any
----@field ProgressBar any
----@field RawInput any
----@field Ring any
----@field ScrollArea any
----@field SensorHud any
----@field SensorTuningPanel any
----@field Slider any
----@field Spacer any
----@field SpeedTape any
----@field StrokeBent any
----@field StrokeBetween any
----@field Switch any
----@field Text any
----@field TextView any
----@field ToolTip any
----@field Triangle any
----@field Wedge any
-UIComponent = {
-    Annulus = _UIShape.Annulus,
-    Arc = _UIShape.Arc,
-    Button = require('UI.HmGui.Components.Default.Button'),
-    Button_MainMenu = require('UI.HmGui.Components.MainMenu.Button_MainMenu'),
-    Checkbox = require('UI.HmGui.Components.Default.Checkbox'),
-    Circle = _UIShape.Circle,
-    Container = require('UI.HmGui.Components.Default.Container'),
-    Divider = require('UI.HmGui.Components.Default.Divider'),
-    Dropdown = require('UI.HmGui.Components.Default.Dropdown'),
-    Line = _UIShape.Line,
-    ListSelector = require('UI.HmGui.Components.Default.ListSelector'),
-    MenuButton = require('UI.HmGui.Components.MainMenu.MenuWidgets.Button'),
-    MenuCheckbox = require('UI.HmGui.Components.MainMenu.MenuWidgets.Checkbox'),
-    MenuClose = require('UI.HmGui.Components.MainMenu.MenuWidgets.Close'),
-    MenuDropdown = require('UI.HmGui.Components.MainMenu.MenuWidgets.Dropdown'),
-    MenuGroup = require('UI.HmGui.Components.MainMenu.MenuWidgets.Group'),
-    MenuImage = require('UI.HmGui.Components.MainMenu.MenuWidgets.Image'),
-    MenuLabel = require('UI.HmGui.Components.MainMenu.MenuWidgets.Label'),
-    MenuMainNav = require('UI.HmGui.Components.MainMenu.MenuWidgets.MainNav'),
-    MenuNav = require('UI.HmGui.Components.MainMenu.MenuWidgets.Nav'),
-    MenuOverlay = require('UI.HmGui.Components.MainMenu.MenuWidgets.Overlay'),
-    MenuPanel = require('UI.HmGui.Components.MainMenu.MenuWidgets.Panel'),
-    MenuRaw = require('UI.HmGui.Components.MainMenu.MenuWidgets.Raw'),
-    MenuScreen = require('UI.HmGui.Components.MainMenu.MenuWidgets.Screen'),
-    MenuSegmented = require('UI.HmGui.Components.MainMenu.MenuWidgets.Segmented'),
-    MenuSidebar = require('UI.HmGui.Components.MainMenu.MenuWidgets.Sidebar'),
-    MenuSlider = require('UI.HmGui.Components.MainMenu.MenuWidgets.Slider'),
-    MenuVersion = require('UI.HmGui.Components.MainMenu.MenuWidgets.Version'),
-    Point = _UIShape.Point,
-    ProgressBar = require('UI.HmGui.Components.Default.ProgressBar'),
-    RawInput = require('UI.HmGui.Components.Default.RawInput'),
-    Ring = _UIShape.Ring,
-    ScrollArea = require('UI.HmGui.Components.Default.ScrollArea'),
-    SensorHud = require('UI.HmGui.Components.Hud.SensorHud'),
-    SensorTuningPanel = require('UI.HmGui.Components.Hud.SensorTuningPanel'),
-    Slider = require('UI.HmGui.Components.Default.Slider'),
-    Spacer = require('UI.HmGui.Components.Default.Spacer'),
-    SpeedTape = require('UI.HmGui.Components.Hud.SpeedTape'),
-    StrokeBent = _UIShape.StrokeBent,
-    StrokeBetween = _UIShape.StrokeBetween,
-    Switch = require('UI.HmGui.Components.Default.Switch'),
-    Text = require('UI.HmGui.Components.Default.Text'),
-    TextView = require('UI.HmGui.Components.Default.TextView'),
-    ToolTip = require('UI.HmGui.Components.Default.ToolTip'),
-    Triangle = _UIShape.Triangle,
-    Wedge = _UIShape.Wedge,
-}
+---@field Annulus fun(args: UIComponentBandConstructor): UIComponentShape|nil
+---@field Arc fun(args: UIComponentArcConstructor): UIComponentShape|nil
+---@field Button UIComponentButtonFactory
+---@field Button_MainMenu UIComponentMainMenuButtonFactory
+---@field Checkbox UIComponentCheckboxFactory
+---@field Circle fun(args: UIComponentRoundShapeConstructor): UIComponentShape|nil
+---@field Container UIComponentContainerFactory
+---@field Divider UIComponentDividerFactory
+---@field Dropdown UIComponentDropdownFactory
+---@field Line fun(args: UIComponentLineConstructor): UIComponentShape|nil
+---@field ListSelector UIComponentListSelectorFactory
+---@field MenuButton fun(args: MenuButtonArgs): MenuWidget
+---@field MenuCheckbox fun(args: MenuCheckboxArgs): MenuWidget
+---@field MenuClose fun(args: MenuCloseArgs): MenuWidget
+---@field MenuDropdown fun(args: MenuDropdownArgs): MenuWidget
+---@field MenuGroup fun(args: MenuGroupArgs): MenuWidget
+---@field MenuImage fun(args: MenuImageArgs): MenuWidget
+---@field MenuLabel fun(args: MenuLabelArgs): MenuWidget
+---@field MenuMainNav fun(args: MenuMainNavArgs): MenuWidget
+---@field MenuNav fun(args: MenuNavArgs): MenuWidget
+---@field MenuOverlay fun(args: MenuOverlayArgs): MenuWidget
+---@field MenuPanel fun(args: MenuPanelArgs): MenuWidget
+---@field MenuRaw fun(args: MenuRawArgs): MenuWidget
+---@field MenuScreen fun(args: MenuScreenArgs): UIComponent
+---@field MenuSegmented fun(args: MenuSegmentedArgs): MenuWidget
+---@field MenuSidebar fun(args: MenuSidebarArgs): MenuWidget
+---@field MenuSlider fun(args: MenuSliderArgs): MenuWidget
+---@field MenuVersion fun(): MenuWidget
+---@field Point fun(args: UIComponentRoundShapeConstructor): UIComponentShape|nil
+---@field ProgressBar UIComponentProgressBarFactory
+---@field RawInput UIRawInputFactory
+---@field Ring fun(args: UIComponentRoundShapeConstructor): UIComponentShape|nil
+---@field ScrollArea UIComponentScrollAreaFactory
+---@field SensorHud UIComponentSensorHudFactory
+---@field SensorTuningPanel UIComponentSensorTuningPanelFactory
+---@field Slider UIComponentSliderFactory
+---@field Spacer UIComponentSpacerFactory
+---@field SpeedTape UIComponentSpeedTapeFactory
+---@field StrokeBent fun(args: UIComponentStrokeBentConstructor): UIComponentShape|nil
+---@field StrokeBetween fun(args: UIComponentStrokeBetweenConstructor): UIComponentShape|nil
+---@field Switch UIComponentSwitchFactory
+---@field Text UIComponentTextFactory
+---@field TextView UIComponentTextViewFactory
+---@field ToolTip UIComponentToolTipFactory
+---@field Triangle fun(args: UIComponentTriangleConstructor): UIComponentShape|nil
+---@field Wedge fun(args: UIComponentWedgeConstructor): UIComponentShape|nil
+UIComponent = {}
 
 ---@class UIHmGuiNamespace
 ---@field Components table<string, unknown>
@@ -689,40 +595,19 @@ UIComponent = {
 ---@field Views table<string, unknown>
 
 ---@class (exact) UINamespace
----@field BountyBadge any
----@field DrawEx any
+---@field BountyBadge BountyBadge
+---@field DrawEx DrawEx
 ---@field HmGui UIHmGuiNamespace
----@field InteractMarkers any
----@field InteractPrompt any
----@field LoadingScreen any
----@field MapFrame any
----@field MapLabels any
----@field OrbitSpinner any
----@field PoiIcons any
----@field TargetBrackets any
----@field WorldMarker any
-UI = {
-    BountyBadge = require('UI.BountyBadge'),
-    DrawEx = require('UI.DrawEx'),
-    ---@type UIHmGuiNamespace
-    HmGui = {
-        Components = {},
-        Layouts = {},
-        Pages = {},
-        Styles = {},
-        UICore = {},
-        Views = {},
-    },
-    InteractMarkers = require('UI.InteractMarkers'),
-    InteractPrompt = require('UI.InteractPrompt'),
-    LoadingScreen = require('UI.LoadingScreen'),
-    MapFrame = require('UI.MapFrame'),
-    MapLabels = require('UI.MapLabels'),
-    OrbitSpinner = require('UI.OrbitSpinner'),
-    PoiIcons = require('UI.PoiIcons'),
-    TargetBrackets = require('UI.TargetBrackets'),
-    WorldMarker = require('UI.WorldMarker'),
-}
+---@field InteractMarkers InteractMarkers
+---@field InteractPrompt InteractPrompt
+---@field LoadingScreen LoadingScreen
+---@field MapFrame MapFrame
+---@field MapLabels MapLabels
+---@field OrbitSpinner OrbitSpinner
+---@field PoiIcons PoiIcons
+---@field TargetBrackets TargetBrackets
+---@field WorldMarker WorldMarker
+UI = {}
 
 UIRouter = require('UI.HmGui.UICore.UIRouter')
 
@@ -730,7 +615,7 @@ UIRouter = require('UI.HmGui.UICore.UIRouter')
 function AppInit() end
 --- Application main event loop hook populated by script/Main.lua.
 function AppEventLoop() end
----@type table<integer, fun(eventData: EventData, payload: any)>
+---@type table<integer, fun(eventData: EventData, payload: unknown)>
 EventTunnels = {}
 --- Application shutdown hook populated by script/Main.lua.
 function AppClose() end
@@ -823,7 +708,7 @@ function traceFn() end
 function requireAll(path) end
 
 ---@param path string
----@return table<string, unknown>, table<string, { defineType: fun(): any }>?, string[]?, string[]?
+---@return table<string, unknown>, table<string, { defineType: fun(): table<string, unknown>|nil }>?, string[]?, string[]?
 function requireAllGenerated(path) end
 
 ---@param path string
@@ -863,8 +748,8 @@ function DeepClone(obj, seen) end
 ---@param tbl table<unknown, unknown>
 function SetLengthMetamethod(tbl) end
 
----@generic V
----@param t table<any, V>
+---@generic K, V
+---@param t table<K, V>
 ---@return fun(): integer, V
 function IteratorIndexed(t) end
 
@@ -892,8 +777,8 @@ GlobalRestrict = require('Core.Util.GlobalRestrict')
 InitFiles = require('Core.Util.InitFiles')
 Inspect = require('Core.Util.Inspect')
 
----@generic V
----@param t table<any, V>
+---@generic K, V
+---@param t table<K, V>
 ---@return fun(): V
 function Iterator(t) end
 
@@ -909,15 +794,17 @@ WorkerFunction = require('Core.Util.WorkerFunction')
 --------------------------------------------------------------------------------
 -- Inlined Core.Structures modules (script/Init.lua:L61, L64)
 
+---@generic T
 ---@param name string
----@param ctor? fun(self: any, ...: any)
----@return any
+---@param ctor? function
+---@return T
 function Class(name, ctor) end
 
+---@generic T
 ---@param name string
 ---@param base unknown
----@param ctor? fun(self: any, ...: any)
----@return any
+---@param ctor? function
+---@return T
 function Subclass(name, base, ctor) end
 
 List = require('Core.Structures.List')

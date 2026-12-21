@@ -23,6 +23,7 @@
 --- `Gui:setStrokeLookParam`). The built-in looks `annulus`, `ring`, `wedge`,
 --- `line` and their `*Glow` twins are what those shape calls draw with;
 --- redefining one restyles all of them.
+---@class UICoreLook
 local Look = {}
 
 ---@param name string

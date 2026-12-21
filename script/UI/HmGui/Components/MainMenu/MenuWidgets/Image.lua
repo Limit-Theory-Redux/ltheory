@@ -3,7 +3,9 @@ local Common = require("UI.HmGui.Components.MainMenu.MenuWidgets.Common")
 local widget = Common.widget
 
 ---An image at a design position and width (height from the image's aspect).
----@param args { x: number, y: number, w: number, image: Tex2D }
+---@alias MenuImageArgs { x: number, y: number, w: number, image: Tex2D }
+
+---@param args MenuImageArgs
 ---@return MenuWidget
 local function Image(args)
     local size = args.image:getSize()

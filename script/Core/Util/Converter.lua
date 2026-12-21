@@ -1,3 +1,4 @@
+---@class Converter
 local Converter = {}
 
 function Converter.ToValuePtr(value, type)
