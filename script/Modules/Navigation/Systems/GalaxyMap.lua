@@ -53,6 +53,10 @@ local SEARCH_ID = "galaxyMap"
 ---@field hoveredId integer|nil
 ---@field route integer[]|nil route to the selection (systems after the current one)
 ---@field course integer[]|nil the route the ship is following
+---@field previewRouteGalaxy Galaxy|nil galaxy for which previewRoute was computed
+---@field previewRouteFrom integer|nil origin system id for previewRoute
+---@field previewRouteTo integer|nil target system id for previewRoute
+---@field previewRoute integer[]|nil cached preview route for (previewRouteGalaxy, previewRouteFrom, previewRouteTo)
 ---@field contextMenu {systemId: integer, x: number, y: number}|nil
 ---@field menuItems GalaxyMapMenuItem[]|nil hit rects from drawContextMenu
 ---@field destBtnRect GalaxyMapButton|nil SET DESTINATION on the info card
@@ -104,9 +108,13 @@ function GalaxyMap:create()
         visited       = {},
         selectedId    = nil,
         hoveredId     = nil,
-        route         = nil,
-        course        = nil,
-        contextMenu   = nil,
+        route              = nil,
+        course             = nil,
+        previewRouteGalaxy = nil,
+        previewRouteFrom   = nil,
+        previewRouteTo     = nil,
+        previewRoute       = nil,
+        contextMenu        = nil,
         menuItems     = nil,
         destBtnRect   = nil,
         claimBtnRect  = nil,
@@ -132,6 +140,47 @@ function GalaxyMap:create()
     }
 end
 
+---@param state GalaxyMapState
+local function clearPreviewRouteCache(state)
+    state.previewRouteGalaxy = nil
+    state.previewRouteFrom = nil
+    state.previewRouteTo = nil
+    state.previewRoute = nil
+end
+
+---@param state GalaxyMapState
+---@param galaxy Galaxy
+---@param from integer
+---@param to integer
+---@return integer[]|nil
+local function previewRoute(state, galaxy, from, to)
+    if from == to then return nil end
+    if state.previewRouteGalaxy == galaxy
+        and state.previewRouteFrom == from
+        and state.previewRouteTo == to
+    then
+        return state.previewRoute
+    end
+    local route = GalaxyGenerator:route(galaxy, from, to)
+    state.previewRouteGalaxy = galaxy
+    state.previewRouteFrom = from
+    state.previewRouteTo = to
+    state.previewRoute = route
+    return route
+end
+
+---@param route integer[]|nil
+---@return integer[]|nil
+local function copyRoute(route)
+    if not route then return nil end
+    ---@type integer[]
+    local copy = {}
+    for i = 1, #route do
+        copy[i] = route[i]
+    end
+    return copy
+end
+
 --- Show the galaxy, centred and fitted to the window.
 ---@param state GalaxyMapState
 ---@param galaxy Galaxy
@@ -145,6 +194,7 @@ function GalaxyMap:open(state, galaxy, currentId, course)
     state.selectedId = nil
     state.hoveredId = nil
     state.route = nil
+    clearPreviewRouteCache(state)
     state.contextMenu = nil
     state.menuItems = nil
     state.destBtnRect = nil
@@ -176,6 +226,7 @@ function GalaxyMap:reset(state)
     state.visited = {}
     state.course = nil
     state.contextMenu = nil
+    clearPreviewRouteCache(state)
     TextEntry.clearSearch(SEARCH_ID)
     state.filter = "all"
 end
@@ -227,9 +278,11 @@ local function setDestination(state, route)
     if not route or #route == 0 then return end
     local game = Meridian
     if not game then return end
+    local course = copyRoute(route)
+    if not course then return end
     Sfx.play("ui_confirm", 0.75)
-    game:setCourse(route)
-    state.course = route
+    game:setCourse(course)
+    state.course = course
     state.contextMenu = nil
     game.mapMode = 0
     state.enabled = false
@@ -1012,7 +1065,7 @@ function GalaxyMap:drawInfo(state, right, y)
     ---@type integer[]|nil
     local route
     if previewing then
-        route = id ~= state.currentId and GalaxyGenerator:route(galaxy, state.currentId, id) or nil
+        route = previewRoute(state, galaxy, state.currentId, id)
     elseif state.selectedId then
         route = state.route
     else
@@ -1236,7 +1289,7 @@ function GalaxyMap:drawContextMenu(state)
     end
 
     local id = menu.systemId
-    local route = id ~= state.currentId and GalaxyGenerator:route(state.galaxy, state.currentId, id) or nil
+    local route = previewRoute(state, state.galaxy, state.currentId, id)
     local game = Meridian
     local canJump = false
     if game and game.canDriveJump then
@@ -1268,7 +1321,7 @@ function GalaxyMap:drawContextMenu(state)
         action = function()
             Sfx.play("ui_click", 0.65)
             state.selectedId = id
-            state.route = route
+            state.route = copyRoute(route)
             state.contextMenu = nil
         end,
     }
