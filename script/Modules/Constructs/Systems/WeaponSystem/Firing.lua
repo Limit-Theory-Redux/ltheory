@@ -11,6 +11,7 @@ return function(WeaponSystemClass, D)
     local PointLightEffectEntity = D.PointLightEffectEntity
     local PhysicsComponents = D.PhysicsComponents
     local ROOT_EPSILON = D.ROOT_EPSILON
+    local EMPTY = {}
 
 local MODEL_NAME_BY_CODE = {
     [1] = "intercept",
@@ -372,46 +373,59 @@ function WeaponSystem:updateFromTracking(state)
 
     local control = state.control
     local targetBody = state.weaponTargetBody
-    local trackingByMount = state.trackingByMount or {}
-    ---@type table<string, boolean>
-    local readyByMount = {}
-    ---@type table<string, WeaponDefinition>
-    local weaponByMount = {}
+    local turrets = state.turrets or EMPTY
+    local turretCount = #turrets
 
     if not targetBody then
         self:releaseStateCapacitorReservation(state)
         control.interShotGap = 0
-        for _, mount in ipairs(state.turrets or {}) do
-            mount.component.burstRemaining = 0
-            mount.component.burstGap = 0
-            mount.component.fireSolution = nil
-            mount.component.aimPosition = nil
-            mount.component.inRange = false
-            mount.component.hasLineOfSight = false
-            mount.component.ready = false
+        for i = 1, turretCount do
+            local turret = turrets[i].component
+            turret.burstRemaining = 0
+            turret.burstGap = 0
+            turret.fireSolution = nil
+            turret.aimPosition = nil
+            turret.inRange = false
+            turret.hasLineOfSight = false
+            turret.ready = false
         end
         return
     end
 
-    for _, mount in ipairs(state.turrets or {}) do
+    local trackingByMount = state.trackingByMount or EMPTY
+    local readyByMount = state._readyByMountScratch
+    if not readyByMount then
+        readyByMount = {}
+        state._readyByMountScratch = readyByMount
+    end
+    local weaponByMount = state._weaponByMountScratch
+    if not weaponByMount then
+        weaponByMount = {}
+        state._weaponByMountScratch = weaponByMount
+    end
+
+    local deltaTime = state.deltaTime or 0
+    for i = 1, turretCount do
+        local mount = turrets[i]
+        local mountId = mount.mountId
         local turret = mount.component
-        local tracking = trackingByMount[mount.mountId] or {}
+        local tracking = trackingByMount[mountId] or EMPTY
         local weapon = tracking.weapon or self:resolveWeapon(turret)
         assert(weapon, "unregistered weapon: " .. tostring(turret.weaponId))
-        weaponByMount[mount.mountId] = weapon
-        turret.burstGap = math.max(0, (turret.burstGap or 0) - (state.deltaTime or 0))
-        turret.cooldown = math.max(0, (turret.cooldown or 0) - (state.deltaTime or 0))
-        turret.shotGlow = math.max(0, (turret.shotGlow or 0) - (state.deltaTime or 0) * 4)
+        weaponByMount[mountId] = weapon
+        turret.burstGap = math.max(0, (turret.burstGap or 0) - deltaTime)
+        turret.cooldown = math.max(0, (turret.cooldown or 0) - deltaTime)
+        turret.shotGlow = math.max(0, (turret.shotGlow or 0) - deltaTime * 4)
 
         local solution = tracking.solution
         local aimPosition = tracking.aimPosition or targetBody:getPos()
         local targetPoint = tracking.targetPoint or targetBody:getPos()
         local sourcePosition = tracking.sourcePosition or mount.body:getPos()
         local aim = tracking.aim
-        local distance = math.sqrt(
-            (sourcePosition.x - targetPoint.x) ^ 2
-            + (sourcePosition.y - targetPoint.y) ^ 2
-            + (sourcePosition.z - targetPoint.z) ^ 2)
+        local dx = sourcePosition.x - targetPoint.x
+        local dy = sourcePosition.y - targetPoint.y
+        local dz = sourcePosition.z - targetPoint.z
+        local distance = math.sqrt(dx * dx + dy * dy + dz * dz)
         local inRange = distance <= weapon.range
         turret.fireSolution = solution
         turret.aimPosition = aimPosition
@@ -441,12 +455,12 @@ function WeaponSystem:updateFromTracking(state)
                 state.losObstacles)
         end
         turret.hasLineOfSight = hasSight
-        readyByMount[mount.mountId] = canFire and hasSight == true
+        readyByMount[mountId] = canFire and hasSight == true
     end
 
     local hasBurstPending = false
-    for _, mount in ipairs(state.turrets or {}) do
-        if (mount.component.burstRemaining or 0) > 0 then
+    for i = 1, turretCount do
+        if (turrets[i].component.burstRemaining or 0) > 0 then
             hasBurstPending = true
             break
         end
@@ -460,32 +474,57 @@ function WeaponSystem:updateFromTracking(state)
     -- new starts (otherwise every new burst shot keeps the battery firing).
     local fireable = readyByMount
     if not control.triggerHeld then
-        fireable = {}
-        for _, mount in ipairs(state.turrets or {}) do
+        fireable = state._fireableScratch
+        if not fireable then
+            fireable = {}
+            state._fireableScratch = fireable
+        end
+        for i = 1, turretCount do
+            local mount = turrets[i]
             local mountId = mount.mountId
-            fireable[mountId] = readyByMount[mountId] == true and (mount.component.burstRemaining or 0) > 0
+            fireable[mountId] = readyByMount[mountId] == true
+                and (mount.component.burstRemaining or 0) > 0
         end
     end
 
     -- Point-defense mounts bypass the shared battery cadence: each fires on
     -- its own cooldown as long as it holds a solution, so PD coverage is a
     -- continuous stream instead of one round-robin slot among all mounts.
-    ---@type string[]
-    local pdShots = {}
-    for _, mount in ipairs(state.turrets or {}) do
-        local weapon = weaponByMount[mount.mountId]
-        if weapon and weapon.combatRole == Enums.Weapon.CombatRole.PointDefense
-            and fireable[mount.mountId]
+    local pdShots = state._pdShotsScratch
+    if not pdShots then
+        pdShots = {}
+        state._pdShotsScratch = pdShots
+    else
+        for i = #pdShots, 1, -1 do
+            pdShots[i] = nil
+        end
+    end
+    local pdRole = Enums.Weapon.CombatRole.PointDefense
+    for i = 1, turretCount do
+        local mount = turrets[i]
+        local mountId = mount.mountId
+        local weapon = weaponByMount[mountId]
+        if weapon and weapon.combatRole == pdRole
+            and fireable[mountId]
             and (mount.component.cooldown or 0) <= 0
             and mount.component.fireSolution
         then
-            table.insert(pdShots, mount.mountId)
+            pdShots[#pdShots + 1] = mountId
         end
     end
     if #pdShots > 0 then
-        local pdPlan = { shots = pdShots, nextIndex = control.sequenceIndex }
+        local pdPlan = state._pdPlanScratch
+        if not pdPlan then
+            pdPlan = { shots = pdShots, nextIndex = control.sequenceIndex, startIndex = control.sequenceIndex }
+            state._pdPlanScratch = pdPlan
+        else
+            pdPlan.shots = pdShots
+            pdPlan.nextIndex = control.sequenceIndex
+            pdPlan.startIndex = control.sequenceIndex
+        end
         if self:fundStateFirePlan(state, Enums.Weapon.FireMode.Volley, pdPlan, weaponByMount) then
-            for _, mountId in ipairs(pdPlan.shots) do
+            for i = 1, #pdShots do
+                local mountId = pdShots[i]
                 local mount = state.turretsById[mountId]
                 local weapon = weaponByMount[mountId]
                 if mount and mount.component.fireSolution then
@@ -507,15 +546,22 @@ function WeaponSystem:updateFromTracking(state)
     end
 
     local order = control.mode == Enums.Weapon.FireMode.Sequence and control.sequence or state.mountIds
-    local plan = self:planFire(control.mode, order, fireable, control.sequenceIndex)
+    local firePlanScratch = state._firePlanScratch
+    if not firePlanScratch then
+        firePlanScratch = { shots = {}, nextIndex = 1, startIndex = 1 }
+        state._firePlanScratch = firePlanScratch
+    end
+    local plan = self:planFire(control.mode, order, fireable, control.sequenceIndex, firePlanScratch)
     if not self:fundStateFirePlan(state, control.mode, plan, weaponByMount) then
         return
     end
-    if #plan.shots == 0 then
+    local shotCount = #plan.shots
+    if shotCount == 0 then
         return
     end
 
-    for _, mountId in ipairs(plan.shots) do
+    for i = 1, shotCount do
+        local mountId = plan.shots[i]
         local mount = state.turretsById[mountId]
         local weapon = weaponByMount[mountId]
         if mount and mount.component.fireSolution then
@@ -536,7 +582,17 @@ function WeaponSystem:updateFromTracking(state)
 
     control.sequenceIndex = plan.nextIndex
     control.interShotGap = weaponByMount[plan.shots[1]].interShotGap
-    state.lastShotOrder = plan.shots
+    local lastShotOrder = state.lastShotOrder
+    if not lastShotOrder then
+        lastShotOrder = {}
+        state.lastShotOrder = lastShotOrder
+    end
+    for i = 1, shotCount do
+        lastShotOrder[i] = plan.shots[i]
+    end
+    for i = #lastShotOrder, shotCount + 1, -1 do
+        lastShotOrder[i] = nil
+    end
 end
 
 ---@param state WeaponBattery
