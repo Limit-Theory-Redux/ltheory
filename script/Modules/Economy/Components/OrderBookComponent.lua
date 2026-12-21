@@ -19,6 +19,7 @@ local Component = require("Core.ECS.Component")
 ---@field expiring MarketOrder[]
 ---@field nextExpiry number
 ---@field nextId integer
+---@field version integer
 ---@overload fun(self: OrderBookComponent): OrderBookComponent subclass internal
 ---@overload fun(): OrderBookComponent subclass external
 local OrderBookComponent = Subclass("OrderBookComponent", Component, function(self)
@@ -35,6 +36,7 @@ local OrderBookComponent = Subclass("OrderBookComponent", Component, function(se
     --- earliest `expiresAt` across `self.expiring`, or `math.huge` when none
     self.nextExpiry = math.huge
     self.nextId = 1
+    self.version = 0
 end)
 
 ---@param self OrderBookComponent
@@ -119,6 +121,7 @@ function OrderBookComponent:insert(order)
             self.nextExpiry = expiresAt
         end
     end
+    self.version = self.version + 1
     return order
 end
 
@@ -143,6 +146,7 @@ function OrderBookComponent:remove(order)
                 end
                 recomputeNextExpiry(self)
             end
+            self.version = self.version + 1
             return true
         end
     end
@@ -177,6 +181,9 @@ function OrderBookComponent:removeOwner(owner)
             end
         end
         recomputeNextExpiry(self)
+    end
+    if #removed > 0 then
+        self.version = self.version + 1
     end
     return removed
 end
@@ -241,6 +248,7 @@ end
 function OrderBookComponent:recordTrade(itemId, price, units, at)
     self.lastTrade[itemId] = { price = price, at = at }
     self.volume[itemId] = (self.volume[itemId] or 0) + units
+    self.version = self.version + 1
 end
 
 ---@param itemId integer
