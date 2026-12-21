@@ -34,7 +34,7 @@ local owner, ownerTier, usedAt, tick = {}, {}, {}, 0
 local function atlasTex()
     if not atlas then
         atlas = Tex2D.CreateDesc(Renderer, PER_ROW * TILE, ROWS * TILE, TexFormat.RGBA32F, 1,
-            bit.bor(TexUsage.Attachment, TexUsage.Sampled))
+            bit.bor(TexUsage.Attachment, TexUsage.Sampled, TexUsage.CopySrc))
         atlasDesc = RenderPassDesc.Create("Terrain.rocks")
         atlasDesc:color(0, atlas:view(), LoadOp.Load, 0, 0, 0, 0)
     end
