@@ -197,7 +197,7 @@ end
 ---@field findAbility fun(self: MockLoadout, k: string): table<string, unknown>|nil
 ---@field listAbilities fun(): { slot: integer, fitting: table<string, unknown> }[]
 
----@class MockShipOpts
+---@class PdMockShipOpts
 ---@field pos? Position
 ---@field maxHp? number
 ---@field curHp? number
@@ -206,19 +206,19 @@ end
 ---@field sizeClass? string
 ---@field loadout? MockLoadout
 
----@class MockShip
+---@class PdMockShip
 ---@field id integer
 ---@field _health MockHealth
 ---@field _defense DefenseComponent
 ---@field _flight MockFlight
 ---@field _pos Position
 ---@field isValid fun(): boolean
----@field setValid fun(self: MockShip, v: boolean)
----@field get fun(self: MockShip, key: string): unknown
+---@field setValid fun(self: PdMockShip, v: boolean)
+---@field get fun(self: PdMockShip, key: string): unknown
 
 ---@param id integer
----@param opts? MockShipOpts
----@return MockShip
+---@param opts? PdMockShipOpts
+---@return PdMockShip
 local function makeMockShip(id, opts)
     opts = opts or {}
     local pos = opts.pos or Position(0, 0, 0)
@@ -536,11 +536,11 @@ do
             getUniformRange = function(_self, a) return a end,
         },
         ---@param _self table<string, unknown>
-        ---@param ent MockShip
+        ---@param ent PdMockShip
         ---@return Position
         positionOf = function(_self, ent) return ent._pos end,
         ---@param _self table<string, unknown>
-        ---@param ent MockShip
+        ---@param ent PdMockShip
         ---@return boolean
         isAlive = function(_self, ent) return not ent._health:isDestroyed() end,
         canSee = function() return true end,
