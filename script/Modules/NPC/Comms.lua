@@ -394,7 +394,9 @@ end
 function Comms.emitBountyTaunt(game, record, contract, event, gate)
     if not game or not record or not contract then return false end
     local isNemesis = contract.nemesis ~= nil
+    ---@type string
     local bucketKey
+    ---@type string
     local fallback
     if event == "flee" then
         bucketKey = isNemesis and "nemesis_flee" or "taunts_flee"
@@ -414,8 +416,10 @@ function Comms.emitBountyTaunt(game, record, contract, event, gate)
         escapes = contract.nemesis and contract.nemesis.escapes or 0,
         wins = contract.nemesis and contract.nemesis.wins or 0,
     })
+    ---@type string
     local seed = tostring(contract.tauntKey or contract.callsign or record.label) .. ":" .. event
     local tpl = Comms.pick(CommsData.bucket("bounty", bucketKey), seed, fallback)
+    ---@type string
     local senderKey = "bounty:" .. tostring(contract.callsign or record.label) .. ":" .. event
     return Comms.emit(game, "comms", Comms.format(tpl, tokens), {
         faction = record.faction,
@@ -449,6 +453,7 @@ function Comms.emitSalvageLog(game, site, kind, extraSeed)
         archetype = site.archetypeLabel or archetype,
         position = site.position,
     })
+    ---@type string
     local seed = tostring(site.seed or site.name or "salvage") .. ":" .. kind .. ":" .. tostring(extraSeed or 0)
     local tpl = Comms.pick(bucket, seed, fallback)
     return Comms.emit(game, "log", Comms.format(tpl, tokens), {

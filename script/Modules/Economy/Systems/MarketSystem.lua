@@ -576,10 +576,11 @@ function MarketSystem:sellAtMarket(station, key, itemId, units)
     if PlayerStations.isOwnedKey(key) then return result end
 
     local cfg = Config.game.market
+    ---@type integer
     local price = math.max(1, math.floor(StationTradeSystem:basePrice(station, itemId)
         * cfg.scrapFactor))
-    if cfg.scrapMaxPrice then
-        price = math.min(price, cfg.scrapMaxPrice)
+    if cfg.scrapMaxPrice and cfg.scrapMaxPrice < price then
+        price = cfg.scrapMaxPrice
     end
     local taken = hangar:remove(itemId, left)
     if taken <= 0 then return result end
