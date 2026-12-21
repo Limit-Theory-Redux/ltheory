@@ -384,7 +384,7 @@ files["engine/lib/phx/script/ffi_ext/*.lua"] = {
     ignore = { "111/^onDef_" },
 }
 files["engine/lib/phx/script/ffi_ext/EventBus.lua"] = {
-    globals = { "Event", "EventTunnels" },
+    globals = { "Event", "EventTunnels", "EventTunnelNames" },
 }
 files["engine/lib/phx/script/ffi_ext/TaskQueue.lua"] = {
     globals = { "WorkerId" },
