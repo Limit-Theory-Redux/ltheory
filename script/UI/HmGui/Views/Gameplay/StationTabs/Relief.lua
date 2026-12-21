@@ -47,8 +47,8 @@ local function progressBar(width, height, a)
     local coming = 0
     for _, cv in ipairs(a.convoys) do coming = coming + cv.units end
     local parts = {
-        { Relief.progress(a), E.color.ok },
-        { math.min(1, coming / math.max(1, a.need)), E.alpha(E.color.ok, 0.35) },
+        { Relief.progress(a), E.color.friendly },
+        { math.min(1, coming / math.max(1, a.need)), E.alpha(E.color.friendly, 0.35) },
         { a.rivals, E.alpha(E.color.sub, 0.8) },
     }
     Gui:beginHorizontalContainer()
