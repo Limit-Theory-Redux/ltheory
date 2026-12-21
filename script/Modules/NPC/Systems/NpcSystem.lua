@@ -853,9 +853,8 @@ end
 ---@param seed GameSeed
 ---@param role string
 ---@param stats NpcRoleStats the role's (Config.game.npc.roles)
----@param doctrine string|nil polity doctrine archetype id (`res/data/polity_doctrines.toml`)
 ---@return ArmedShipRecipe
-local function gunshipRecipe(seed, role, stats, doctrine)
+local function gunshipRecipe(seed, role, stats)
     ---@type GunshipStats
     local recipeStats = {
         maxHealth = stats.maxHealth,
@@ -866,7 +865,6 @@ local function gunshipRecipe(seed, role, stats, doctrine)
         archetype = stats.archetype,
         role = role,
         offenseTier = stats.offenseTier,
-        doctrine = doctrine,
     }
     local hull = stats.hull and Hulls:get(stats.hull) or nil
     return GunshipRecipe.build(seed, Factions.kind(stats.faction), recipeStats, hull)
@@ -899,8 +897,6 @@ function NpcSystem:spawn(role, position, seed, overrides)
     local kind = Factions.kind(stats.faction)
     local named = overrides and overrides.faction
     local faction = (named and Factions.polity(named)) and named or Factions.here(kind)
-    local polity = Factions.polity(faction)
-    local doctrine = polity and polity.lore and polity.lore.id or nil
     local game = self.game
     local sizeClass = HullSizeClass.resolve(stats.sizeClass)
     -- A ship arriving mid-flight works its collision shape out off the main
@@ -913,7 +909,7 @@ function NpcSystem:spawn(role, position, seed, overrides)
         local record = { faction = faction, role = role,
             toughness = (stats.maxHealth or 0) + (stats.maxShield or 0) }
         if stats.gunship then
-            local construction = ArmedShipBuilder:build(gunshipRecipe(seed, role, stats, doctrine), {
+            local construction = ArmedShipBuilder:build(gunshipRecipe(seed, role, stats), {
                 constructManager = game.constructManager,
                 shipConfig = {
                     position = Position(position.x, position.y, position.z),

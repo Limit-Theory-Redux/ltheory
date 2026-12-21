@@ -107,13 +107,10 @@ Attack.isAttack = true
 
 function Attack:getName() return "Attacking" end
 
-local CLOSING_BURST_DURATION = 4.5
-local CLOSING_BURST_COOLDOWN = 8.5
-
---- Pick an NPC's preferred combat engagement bands (in GU) and doctrine flags
---- based on hull size class and fitted weapons via shared LoadoutRangePolicy.
+--- Pick an NPC's preferred combat orbit radius (in GU) and whether it kites
+--- away when rushed, based on hull size class and fitted weapons.
 ---@param npc NpcRecord
----@return number openingRadius, number innerRadius, boolean isStandoff, boolean isBrawler, boolean isHeavy
+---@return number orbitRadius, boolean isStandoff, boolean isHeavy
 local function pickDoctrine(npc)
     local entity = npc and npc.entity
     local targetable = entity and entity:isValid() and entity:get(ConstructComponents.Targetable)
@@ -127,34 +124,29 @@ local function pickDoctrine(npc)
     local weapons = LoadoutRangePolicy.collectBatteryWeapons(npc and npc.battery)
     local loadout = entity and entity:isValid() and entity:get(ConstructComponents.Loadout)
     local rangeScale = loadout and loadout:getStat("weaponRange", 1.0) or 1.0
-    local openingRange, innerRange, weightedOpt, isBrawler, isStandoff =
-        LoadoutRangePolicy.engagementBands(weapons, rangeScale)
+    local prefRange, weightedOpt = LoadoutRangePolicy.preferredOrbitRange(weapons, rangeScale)
 
-    if openingRange and innerRange then
-        local heavyStandoff = (not isBrawler) and (isStandoff or (isHeavy and weightedOpt >= 5.5))
-        return openingRange, innerRange, heavyStandoff, isBrawler, isHeavy
+    if prefRange then
+        local isStandoff = weightedOpt >= 7.0 or (isHeavy and weightedOpt >= 5.0)
+        return prefRange, isStandoff, isHeavy
     end
 
     if isSmall then
         -- Fast close-in brawler / interceptor
-        return 1.85, 1.85, false, true, false
+        return 1.85, false, false
     elseif isHeavy then
         -- Heavy broadside cruiser / capital
-        return 4.8, 4.8, false, false, true
+        return 4.8, false, true
     else
         -- Mid-range laser skirmisher
-        return 4.2, 4.2, false, false, false
+        return 4.2, false, false
     end
 end
 
 ---@param npc NpcRecord
 ---@param ctx NpcSystem
 function Attack:onStart(npc, ctx)
-    self.openingRadius, self.innerRadius, self.isStandoff, self.isBrawler, self.isHeavy = pickDoctrine(npc)
-    self.orbitRadius = self.innerRadius
-    self.engagedOpening = (self.innerRadius >= self.openingRadius - 1e-3)
-    self.closingBurstActive = 0
-    self.closingBurstCd = 0
+    self.orbitRadius, self.isStandoff, self.isHeavy = pickDoctrine(npc)
     self.orbitDir = (ctx.rng:getUniform() < 0.5) and 1 or -1
     self.elevPhase = ctx.rng:getUniform() * math.pi * 2
     self.rethink = 0
@@ -278,26 +270,7 @@ function Attack:onUpdate(npc, ctx, dt)
         end
     end
 
-    -- Two-band engagement transition: mixed loadouts open fire at openingRadius
-    -- and then close into innerRadius so shorter-range main weapons fire too.
-    if not self.engagedOpening and dist <= self.openingRadius * 1.05 then
-        self.engagedOpening = true
-    end
-    local desiredR = self.engagedOpening and self.innerRadius or self.openingRadius
-    self.orbitRadius = desiredR
-
-    -- Periodic range-closing burst for brawlers & mixed loadouts stuck outside inner range
-    if self.closingBurstActive > 0 then
-        self.closingBurstActive = math.max(0, self.closingBurstActive - dt)
-    elseif self.closingBurstCd > 0 then
-        self.closingBurstCd = math.max(0, self.closingBurstCd - dt)
-    end
-    if self.isBrawler and dist > desiredR * 1.18 and self.closingBurstActive <= 0 and self.closingBurstCd <= 0 then
-        self.closingBurstActive = CLOSING_BURST_DURATION
-        self.closingBurstCd = CLOSING_BURST_DURATION + CLOSING_BURST_COOLDOWN
-    end
-
-    -- Smooth tangential orbit steering around targetPos at desiredR
+    -- Smooth tangential orbit steering around targetPos at self.orbitRadius
     local horiz = math.sqrt(dx * dx + dz * dz)
     ---@type number, number
     local rx, rz
@@ -308,22 +281,18 @@ function Attack:onUpdate(npc, ctx, dt)
     end
     -- Tangent vector around target in XZ plane
     local tx, tz = -rz * self.orbitDir, rx * self.orbitDir
+    local desiredR = self.orbitRadius
+    -- Standoff ships pull back aggressively when rushed inside 72% of preferred range
     local radialBias = 0
-    local tangentWeight = 1.0
-    if self.closingBurstActive > 0 and dist > desiredR * 1.05 then
-        -- Commit forward thrust to close inside sniper standoff range
-        radialBias = -1.35
-        tangentWeight = 0.55
-    elseif self.isStandoff and dist < desiredR * 0.72 then
-        -- Standoff ships pull back when rushed inside 72% of preferred range
-        radialBias = 1.05
+    if self.isStandoff and dist < desiredR * 0.72 then
+        radialBias = 1.35
     elseif dist > desiredR * 1.15 then
         radialBias = -0.65
     end
     local leadStep = math.max(1.2, desiredR * 0.55)
-    local gx = targetPos.x + rx * (desiredR + radialBias * leadStep) + tx * leadStep * tangentWeight
+    local gx = targetPos.x + rx * (desiredR + radialBias * leadStep) + tx * leadStep
     local gy = targetPos.y + math.sin(self.elevPhase) * math.min(1.6, desiredR * 0.24)
-    local gz = targetPos.z + rz * (desiredR + radialBias * leadStep) + tz * leadStep * tangentWeight
+    local gz = targetPos.z + rz * (desiredR + radialBias * leadStep) + tz * leadStep
 
     npc.pilot:setGoal({ x = gx, y = gy, z = gz }, 0.45)
 

@@ -13,118 +13,7 @@ local MountRole = Weapon.MountRole
 local MountSizeClass = Weapon.MountSizeClass
 local ProceduralKey = Weapon.ProceduralKey
 
-local WeaponRegistry = require("Shared.Registries.WeaponRegistry")
-
 local GunshipRecipe = {}
-
--- Polity doctrine archetype -> Class C capital weapon key (res/data/polity_doctrines.toml).
--- Realms, pirate clans, and guilds each map to one of the four Class C combat doctrines.
----@type table<string, string>
-local CAPITAL_WEAPON_BY_DOCTRINE = {
-    -- Brawler doctrines: close-quarters Helios Broadside Battery
-    vanguard_crown    = "CapitalPlasma",
-    cinder_reavers    = "CapitalPlasma",
-    scrap_barons      = "CapitalPlasma",
-    -- Artillery / sniper doctrines: long-range Goliath Siege Driver
-    iron_compact      = "CapitalRailgun",
-    ghost_cartel      = "CapitalRailgun",
-    red_privateers    = "CapitalRailgun",
-    charter_syndicate = "CapitalRailgun",
-    -- Bastion / siege ordnance doctrines: Maelstrom Torpedo Bank
-    fortress_republic = "CapitalTorpedo",
-    charter_league    = "CapitalTorpedo",
-    dusk_smugglers    = "CapitalTorpedo",
-    freeport_exchange = "CapitalTorpedo",
-    -- Precision beam doctrines: Sunspear Array
-    starward_synod    = "CapitalBeam",
-    astral_conclave   = "CapitalBeam",
-    void_corsairs     = "CapitalBeam",
-    starlane_clearing = "CapitalBeam",
-}
-
---- Resolve the Class C capital weapon type name (`CapitalBeam`, `CapitalRailgun`,
---- `CapitalPlasma`, or `CapitalTorpedo`) for a polity doctrine archetype id.
----@param doctrine string|nil
----@return string
-function GunshipRecipe.capitalWeaponForDoctrine(doctrine)
-    return (doctrine and CAPITAL_WEAPON_BY_DOCTRINE[doctrine]) or "CapitalBeam"
-end
-
----@param weaponName string
----@param heavyDmgMult number|nil
----@return { key: string, args: table<string, unknown> }
-local function buildCapitalWeaponEntry(weaponName, heavyDmgMult)
-    local dmgMult = heavyDmgMult or 1.0
-    if weaponName == "CapitalRailgun" then
-        local base = WeaponRegistry:get(Weapon.Type.CapitalRailgun)
-        return {
-            key = ProceduralKey.CapitalRailgun,
-            args = {
-                family = Weapon.Family.Plasma,
-                variant = Weapon.Variant.FastSmall,
-                baseWeaponId = Weapon.Type.CapitalRailgun,
-                mountSizeClass = MountSizeClass.C,
-                combatRole = Weapon.CombatRole.CapitalHeavy,
-                fireMode = Weapon.FireMode.Volley,
-                speedMultiplier = 1.0,
-                scaleMultiplier = 1.0,
-                cooldown = base and base.cooldown or 4.2,
-                interShotGap = base and base.interShotGap or 0.16,
-                damageMultiplier = dmgMult,
-            },
-        }
-    elseif weaponName == "CapitalPlasma" then
-        local base = WeaponRegistry:get(Weapon.Type.CapitalPlasma)
-        return {
-            key = ProceduralKey.CapitalPlasma,
-            args = {
-                family = Weapon.Family.Plasma,
-                variant = Weapon.Variant.FastSmall,
-                baseWeaponId = Weapon.Type.CapitalPlasma,
-                mountSizeClass = MountSizeClass.C,
-                combatRole = Weapon.CombatRole.CapitalHeavy,
-                fireMode = Weapon.FireMode.Volley,
-                speedMultiplier = 1.0,
-                scaleMultiplier = 1.0,
-                cooldown = base and base.cooldown or 2.0,
-                interShotGap = base and base.interShotGap or 0.14,
-                damageMultiplier = dmgMult,
-            },
-        }
-    elseif weaponName == "CapitalTorpedo" then
-        local base = WeaponRegistry:get(Weapon.Type.CapitalTorpedo)
-        local baseDmg = base and base.damage or 1480
-        return {
-            key = ProceduralKey.CapitalTorpedo,
-            args = {
-                family = Weapon.Family.Missile,
-                variant = Weapon.Variant.Torpedo,
-                baseWeaponId = Weapon.Type.CapitalTorpedo,
-                mountSizeClass = MountSizeClass.C,
-                combatRole = Weapon.CombatRole.CapitalHeavy,
-                launcherFamilyId = Weapon.LauncherFamily.Missile,
-                fireMode = Weapon.FireMode.Volley,
-                capacitorCost = base and base.capacitorCost or 96.0,
-                damage = baseDmg * dmgMult,
-                cooldown = base and base.cooldown or 4.6,
-                interShotGap = base and base.interShotGap or 0.18,
-            },
-        }
-    end
-    return {
-        key = ProceduralKey.CapitalBeam,
-        args = {
-            family = Weapon.Family.Laser,
-            variant = Weapon.Variant.LongCharge,
-            baseWeaponId = Weapon.Type.CapitalBeam,
-            mountSizeClass = MountSizeClass.C,
-            fireMode = Weapon.FireMode.Volley,
-            laserProfileId = Weapon.LaserProfile.Violet,
-            duration = 1.0,
-            damageMultiplier = heavyDmgMult,
-        },
-    }
-end
 
 -- Each faction's laser colour: you see whose shots are whose
 local LASER_BY_FACTION = {
@@ -153,13 +42,11 @@ local function hasHeavySockets(sockets)
 end
 
 --- The weapons and the capacitor bank of those sockets: M-class plasma on heavy
---- sockets (fits M and L mounts alike), and the doctrine-matched Class C weapon
---- on C mounts.
+--- sockets (fits M and L mounts alike), and the long-charge laser on C mounts.
 ---@param recipe ArmedShipRecipe
 ---@param heavyDmgMult number|nil
 ---@param hull HullDefinition|nil
----@param capitalWeaponName string
-local function addHeavyArmament(recipe, heavyDmgMult, hull, capitalWeaponName)
+local function addHeavyArmament(recipe, heavyDmgMult, hull)
     local weapons = recipe.proceduralWeapons
     for _, weapon in ipairs({
         {
@@ -172,7 +59,19 @@ local function addHeavyArmament(recipe, heavyDmgMult, hull, capitalWeaponName)
                 damageMultiplier = heavyDmgMult,
             },
         },
-        buildCapitalWeaponEntry(capitalWeaponName, heavyDmgMult),
+        {
+            key = ProceduralKey.CapitalBeam,
+            args = {
+                family = Weapon.Family.Laser,
+                variant = Weapon.Variant.LongCharge,
+                baseWeaponId = Weapon.Type.CapitalBeam,
+                mountSizeClass = MountSizeClass.C,
+                fireMode = Weapon.FireMode.Volley,
+                laserProfileId = Weapon.LaserProfile.Violet,
+                duration = 1.10,
+                damageMultiplier = heavyDmgMult,
+            },
+        },
     }) do
         weapons[#weapons + 1] = weapon
     end
@@ -230,7 +129,6 @@ local HULL_ARCHETYPE_BY_ID = {
 ---@field archetype? string a model archetype that overrides the hull's and the faction's
 ---@field role? string the NPC role (`pirateScout`, `pirate`, ...)
 ---@field offenseTier? integer pirate weapon offense scaling tier (1..6)
----@field doctrine? string polity doctrine archetype id (`res/data/polity_doctrines.toml`)
 
 ---@param faction string
 ---@param stats GunshipStats|nil
@@ -313,8 +211,6 @@ function GunshipRecipe.build(seed, faction, stats, hull)
     local pirateBoltCd = offense and offense.boltCd or nil
     local beamDuration = offense and offense.duration or 0.30
     local heavyDmgMult = offense and offense.heavyDmg or nil
-    local capitalWeaponName = GunshipRecipe.capitalWeaponForDoctrine(stats and stats.doctrine)
-    local capitalKey = ProceduralKey[capitalWeaponName] or ProceduralKey.CapitalBeam
     local recipe = {
         seed = seed,
         defaultWeapon = { generatedKey = laser.key },
@@ -420,11 +316,11 @@ function GunshipRecipe.build(seed, faction, stats, hull)
                     when = { mountRole = MountRole.Line },
                     entry = { generatedKey = laser.key },
                 },
-                -- Heavy sockets: doctrine-matched Class C weapon on a C socket,
+                -- Heavy sockets: the capital beam on a C socket,
                 -- plasma on the rest; a capital socket the same
                 {
                     when = { mountSizeClass = MountSizeClass.C },
-                    entry = { generatedKey = capitalKey },
+                    entry = { generatedKey = ProceduralKey.CapitalBeam },
                 },
                 {
                     when = { mountRole = MountRole.Heavy },
@@ -442,7 +338,7 @@ function GunshipRecipe.build(seed, faction, stats, hull)
         },
     }
     if hasHeavySockets(sockets) then
-        addHeavyArmament(recipe, heavyDmgMult, hull, capitalWeaponName)
+        addHeavyArmament(recipe, heavyDmgMult, hull)
     end
     return recipe
 end
