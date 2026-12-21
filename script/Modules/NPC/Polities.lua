@@ -130,6 +130,9 @@ local SHELTER_PLAYER_GUILD = { [PLAYER_POLITY_ID] = true, [GUILD] = true }
 ---@field leader string|nil the rival whose share passes the owner's
 ---@field lead integer|nil rounds in a row `leader` has led
 ---@field playerLead integer|nil rounds in a row the player's share has been the largest
+---@field lastRaidRound integer|nil the round a campaign strike last hit this system
+---@field lastRaidAttacker string|nil polity id of the last campaign strike attacker
+---@field prevOwner string|nil polity id that held this system before the last transfer
 
 local SECURITY, PIRATE = "security", "pirate"
 
@@ -462,8 +465,17 @@ function Polities:restoreHolds(saved)
             string.format("the save's hold of system %s by %s does not fit this galaxy", tostring(s.id), tostring(s.owner)))
         assert(type(s.shares) == "table",
             string.format("the save's hold of system %s has no shares (a save of an older layout)", tostring(s.id)))
-        self.hold[s.id] = { owner = s.owner, shares = s.shares, since = s.since, lead = s.lead, leader = s.leader,
-            playerLead = s.playerLead }
+        self.hold[s.id] = {
+            owner = s.owner,
+            shares = s.shares,
+            since = s.since,
+            lead = s.lead,
+            leader = s.leader,
+            playerLead = s.playerLead,
+            lastRaidRound = s.lastRaidRound,
+            lastRaidAttacker = s.lastRaidAttacker,
+            prevOwner = s.prevOwner,
+        }
     end
     if type(saved.diplomacy) == "table" then
         self.diplomacy = {}
@@ -1282,6 +1294,72 @@ function Polities:say(text, color, systemId, urgent)
     Log.Info("Polities: %s", text)
 end
 
+--- Return recent border-raid metadata for `systemId` if hit within `maxRounds`
+--- (default 6) of `self.rounds`, or nil.
+---@param systemId integer
+---@param maxRounds integer|nil
+---@return { round: integer, attacker: string|nil, attackerName: string|nil, age: integer }|nil
+function Polities:recentRaid(systemId, maxRounds)
+    local h = self.hold[systemId]
+    if not h or not h.lastRaidRound then return nil end
+    local age = self.rounds - h.lastRaidRound
+    if age < 0 or age > (maxRounds or 6) then return nil end
+    local att = h.lastRaidAttacker and self.byId[h.lastRaidAttacker] or nil
+    return {
+        round = h.lastRaidRound,
+        attacker = h.lastRaidAttacker,
+        attackerName = att and att.name or nil,
+        age = age,
+    }
+end
+
+--- Return recent territory-capture metadata for `systemId` if transferred within
+--- `maxRounds` (default 8) of `self.rounds`, or nil.
+---@param systemId integer
+---@param maxRounds integer|nil
+---@return { round: integer, prevOwner: string|nil, prevOwnerName: string|nil, owner: string, age: integer }|nil
+function Polities:recentCapture(systemId, maxRounds)
+    local h = self.hold[systemId]
+    if not h or not h.since then return nil end
+    local age = self.rounds - h.since
+    if age < 0 or age > (maxRounds or 8) then return nil end
+    local prev = h.prevOwner and self.byId[h.prevOwner] or nil
+    return {
+        round = h.since,
+        prevOwner = h.prevOwner,
+        prevOwnerName = prev and prev.name or nil,
+        owner = h.owner,
+        age = age,
+    }
+end
+
+--- Summarize the current border-war state of `systemId` for comms and UI.
+---@param systemId integer
+---@return "raided"|"captured"|"contested"|"peaceful" tag, string summary
+function Polities:warStatus(systemId)
+    local raid = self:recentRaid(systemId)
+    if raid then
+        local by = raid.attackerName and (" by " .. raid.attackerName) or ""
+        return "raided", "under border raid" .. by
+    end
+    local cap = self:recentCapture(systemId)
+    if cap then
+        local from = cap.prevOwnerName and (" from " .. cap.prevOwnerName) or ""
+        return "captured", "recently captured" .. from
+    end
+    local h = self.hold[systemId]
+    if h then
+        if h.leader ~= nil or self:hostilityOf(systemId) == 3 then
+            return "contested", "contested border front"
+        end
+        local hostile = self:pressureOn(systemId, "hostile")
+        if hostile ~= nil then
+            return "contested", "active frontier watch"
+        end
+    end
+    return "peaceful", "stable"
+end
+
 --- A system changes hands: the new owner holds at least `flipTo` of it.
 ---@param systemId integer
 ---@param to Polity
@@ -1290,9 +1368,18 @@ function Polities:transfer(systemId, to)
     local from = self.byId[h.owner]
     local have = h.shares[to.id] or 0
     if have < cfg().flipTo then self:influence(systemId, to.id, cfg().flipTo - have, SHELTER_PLAYER_GUILD) end
+    h.prevOwner = from and from.id or nil
     h.owner, h.since, h.leader, h.lead = to.id, self.rounds, nil, nil
     self.cache = {}
     local name = self.galaxy and self.galaxy.systems[systemId].name or ("system " .. systemId)
+    local marketEvents = package.loaded["Modules.Economy.Managers.MarketEvents"] --[[@as MarketEvents|nil]]
+    if marketEvents and marketEvents.triggerPolityWar then
+        marketEvents:triggerPolityWar(systemId, "capture", {
+            systemName = name,
+            ownerName = to.name,
+            prevOwnerName = from and from.name or nil,
+        })
+    end
     local idx = systemId + self.rounds
     local captureLine = PolityDoctrines.dispatch(to.lore, "capture", idx, {
         polity = to.name,
@@ -1648,16 +1735,27 @@ function Polities:tick(rng)
                 local watched = targetOwner.isPlayer and Research:hasArray(t.id)
                 if targetOwner.isPlayer then hit = hit * Research:borderLoss(t.id) end
                 hit = self:move(t.id, targetOwner.id, polity.id, hit)
+                local sysName = self.galaxy and self.galaxy.systems[t.id].name or tostring(t.id)
                 if hit > 0 then
+                    local th = self.hold[t.id]
+                    th.lastRaidRound = self.rounds
+                    th.lastRaidAttacker = polity.id
                     self:addExhaustion(polity.id, dc.exhaustionStrikeAttacker)
                     self:addExhaustion(targetOwner.id, dc.exhaustionStrikeDefender)
+                    local marketEvents = package.loaded["Modules.Economy.Managers.MarketEvents"] --[[@as MarketEvents|nil]]
+                    if marketEvents and marketEvents.triggerPolityWar then
+                        marketEvents:triggerPolityWar(t.id, "raid", {
+                            systemName = sysName,
+                            attackerName = polity.name,
+                            ownerName = targetOwner and targetOwner.name or nil,
+                        })
+                    end
                 end
                 -- The fighting may leave wreckage there to find
                 local salvageSites = package.loaded["Modules.Exploration.Managers.SalvageSites"]
                 if salvageSites and salvageSites.recordBattle then
                     salvageSites:recordBattle(t.id, rng)
                 end
-                local sysName = self.galaxy and self.galaxy.systems[t.id].name or tostring(t.id)
                 local raidLine = PolityDoctrines.dispatch(polity.lore, "raid", t.id + self.rounds, {
                     polity = polity.name,
                     name = polity.name,
@@ -1839,8 +1937,18 @@ function Polities:snapshot()
         ---@type table<string, number>
         local shares = {}
         for k, s in pairs(h.shares) do shares[k] = s end
-        systems[#systems + 1] = { id = id, owner = h.owner, shares = shares, since = h.since,
-            leader = h.leader, lead = h.lead, playerLead = h.playerLead }
+        systems[#systems + 1] = {
+            id = id,
+            owner = h.owner,
+            shares = shares,
+            since = h.since,
+            leader = h.leader,
+            lead = h.lead,
+            playerLead = h.playerLead,
+            lastRaidRound = h.lastRaidRound,
+            lastRaidAttacker = h.lastRaidAttacker,
+            prevOwner = h.prevOwner,
+        }
     end
     table.sort(systems, function(a, b) return a.id < b.id end)
     local pp = self.byId[PLAYER_POLITY_ID]

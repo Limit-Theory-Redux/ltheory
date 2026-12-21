@@ -1211,6 +1211,80 @@ end
 -- The roles in the order a system is filled and topped up
 local ROLES = { "security", "trader", "blockadeRunner", "miner", "pirate", "pirateScout", "pirateMerchant", "pirateMiner" }
 
+--- Compute the desired live NPC count for `role` in `systemId`, combining the
+--- hostility level's base count with owning polity doctrine modifiers
+--- (`patrolMult`, `raidMult`, `guildProtection`), recent border-raid or
+--- capture bonuses, and active `MarketEvents:liveRoleBonus`, strictly capped
+--- per role to prevent frame drops or unwinnable gate camps.
+---@param role string
+---@param systemId integer|nil
+---@return integer
+function NpcSystem:desiredCount(role, systemId)
+    local level = self.level
+    if not level then return 0 end
+    local base = GameRules:npcCount(role, level.npcs[role] or 0)
+    local sysId = systemId or self.systemId or (self.game and self.game.currentSystemId)
+    local delta = 0
+
+    local Polities = package.loaded["Modules.NPC.Polities"] --[[@as Polities|nil]]
+    if Polities and sysId and Polities.ownerOf then
+        local owner = Polities:ownerOf(sysId)
+        if owner and Polities.modifiersOf then
+            local mod = Polities:modifiersOf(owner)
+            if role == "security" and base > 0 then
+                local scaled = math.floor(base * mod.patrolMult + 0.5)
+                if scaled == base then
+                    if mod.patrolMult >= 1.15 then
+                        scaled = base + 1
+                    elseif mod.patrolMult <= 0.85 and base > 1 then
+                        scaled = base - 1
+                    end
+                end
+                delta = delta + (scaled - base)
+            elseif (role == "pirate" or role == "pirateScout") and base > 0 then
+                local scaled = math.floor(base * mod.raidMult + 0.5)
+                if scaled == base then
+                    if mod.raidMult >= 1.15 then
+                        scaled = base + 1
+                    elseif mod.raidMult <= 0.85 and base > 1 then
+                        scaled = base - 1
+                    end
+                end
+                delta = delta + (scaled - base)
+            elseif (role == "trader" or role == "blockadeRunner") and base > 0 then
+                if mod.guildProtection >= 1.15 then
+                    delta = delta + 1
+                elseif mod.guildProtection <= 0.85 and base > 1 then
+                    delta = delta - 1
+                end
+            end
+        end
+
+        local raid = Polities.recentRaid and Polities:recentRaid(sysId) or nil
+        if raid then
+            if role == "pirate" or role == "security" then
+                delta = delta + 1
+            end
+        else
+            local cap = Polities.recentCapture and Polities:recentCapture(sysId) or nil
+            if cap and owner then
+                if owner.kind == "pirate" and role == "pirate" then
+                    delta = delta + 1
+                elseif owner.kind ~= "pirate" and role == "security" then
+                    delta = delta + 1
+                end
+            end
+        end
+    end
+
+    local MarketEvents = package.loaded["Modules.Economy.Managers.MarketEvents"] --[[@as { liveRoleBonus?: fun(self: unknown, role: string): integer }|nil]]
+    local eventBonus = (MarketEvents and MarketEvents.liveRoleBonus) and MarketEvents:liveRoleBonus(role) or 0
+    local totalExtra = delta + eventBonus
+    local maxExtra = base > 0 and 3 or 1
+    if totalExtra > maxExtra then totalExtra = maxExtra end
+    return math.max(0, base + totalExtra)
+end
+
 --- Fill the system with the NPCs its hostility level calls for.
 ---@param level NpcHostilityLevel Config.game.hostility.levels[n]
 ---@param seed GameSeed the system's seed
@@ -1220,15 +1294,16 @@ function NpcSystem:populate(level, seed, systemId, now)
     self.rng = RNG.Create(seed + 3)
     self.mining:build(self.places.belts or {}, seed + 4, systemId, now)
     self.level = level
+    self.systemId = systemId
     self.replenish = Config.game.npc.replenishInterval
     local totalWanted = 0
-    for _, role in ipairs(ROLES) do totalWanted = totalWanted + GameRules:npcCount(role, level.npcs[role] or 0) end
+    for _, role in ipairs(ROLES) do totalWanted = totalWanted + self:desiredCount(role, systemId) end
     local spawned = 0
     local ls = package.loaded["UI.LoadingScreen"] --[[@as { tick?: fun(progress: number) }|nil]]
     self.populating = true
     self:prebuildHulls()
     for _, role in ipairs(ROLES) do
-        for _ = 1, GameRules:npcCount(role, level.npcs[role] or 0) do
+        for _ = 1, self:desiredCount(role, systemId) do
             local spot = self:startingSpot(role)
             if spot then self:spawnWithEscorts(role, spot) end
             spawned = spawned + 1
@@ -1280,14 +1355,12 @@ function NpcSystem:replenishOne()
     -- A ship shot down is not replaced until its station has built it again
     -- (Attrition); one that left through a gate is
     local Attrition = require("Modules.Economy.Managers.Attrition")
-    local MarketEvents = package.loaded["Modules.Economy.Managers.MarketEvents"] --[[@as { liveRoleBonus?: fun(self: unknown, role: string): integer }|nil]]
     local needsParts = Config.game.attrition and Config.game.attrition.respawnNeedsParts
     ---@type table<string, integer>
     local desiredOf = {}
     for _, role in ipairs({ "pirate", "pirateScout", "pirateMerchant", "pirateMiner", "blockadeRunner", "trader", "miner", "security" }) do
         local building = needsParts and Attrition:open(role) or 0
-        local eventBonus = (MarketEvents and MarketEvents.liveRoleBonus) and MarketEvents:liveRoleBonus(role) or 0
-        local desired = GameRules:npcCount(role, level.npcs[role] or 0) + eventBonus
+        local desired = self:desiredCount(role, self.systemId)
         desiredOf[role] = desired
         local have = self:count(role) + building
         local spawnAs = role
