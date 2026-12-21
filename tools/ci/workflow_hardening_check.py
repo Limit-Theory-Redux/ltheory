@@ -5,10 +5,12 @@
    at job level so stalled runners cannot fall back to the 360-minute default.
 2. Reusable workflow caller jobs (`uses:` without `runs-on:`) do not set
    `timeout-minutes` (unsupported by GitHub Actions).
-3. `.github/workflows/release.yaml` sets `cancel-in-progress: false` in its
+3. Every `actions/checkout` step explicitly sets `persist-credentials: false`
+   in its `with:` block so `GITHUB_TOKEN` is not persisted into `.git/config`.
+4. `.github/workflows/release.yaml` sets `cancel-in-progress: false` in its
    top-level `concurrency:` block so concurrent release runs queue instead of
    cancelling an active publish during tag rotation.
-4. `.github/workflows/release.yaml` enforces release integrity and availability:
+5. `.github/workflows/release.yaml` enforces release integrity and availability:
    - grants `id-token: write` and `attestations: write` on the `release` job
      and runs `actions/attest-build-provenance` over `.zip` archives and
      `SHA256SUMS` for both tagged and nightly builds;
@@ -33,6 +35,7 @@ CONCURRENCY_HEADER = re.compile(r"^concurrency:(.*)$")
 JOB_ID_LINE = re.compile(r"^([A-Za-z0-9_-]+):\s*(?:#.*)?$")
 KEY_VALUE_LINE = re.compile(r"^([A-Za-z0-9_-]+):(.*)$")
 POSITIVE_INT = re.compile(r"^[1-9][0-9]*$")
+CHECKOUT_USES = re.compile(r"^(?:-\s*)?uses:\s*['\"]?actions/checkout@")
 ATTEST_USES = re.compile(r"^(?:-\s*)?uses:\s*['\"]?actions/attest-build-provenance@")
 GH_RELEASE_USES = re.compile(r"^(?:-\s*)?uses:\s*['\"]?softprops/action-gh-release@")
 MINISIGN_SHA256SUMS = re.compile(r"\bminisign\b.*SHA256SUMS\.minisig")
@@ -378,6 +381,85 @@ def _check_release_invariants(path: str, text: str) -> list[str]:
     return out
 
 
+def _check_checkout_credentials(path: str, text: str) -> list[str]:
+    """Ensure every `actions/checkout@` step sets `persist-credentials: false`."""
+    out: list[str] = []
+    for job in _parse_jobs(text):
+        _, job_lines = _extract_job_lines(text, job.name)
+        for step in _split_job_steps(job_lines):
+            if not step:
+                continue
+
+            _, first_line = step[0]
+            first_after_dash = first_line.lstrip(" ")[1:]
+            first_stripped = first_after_dash.lstrip()
+            if first_stripped:
+                step_key_indent: int | None = (
+                    _indent(first_line)
+                    + 1
+                    + (len(first_after_dash) - len(first_stripped))
+                )
+            else:
+                step_key_indent = _indent(step[1][1]) if len(step) > 1 else None
+
+            checkout_line: int | None = None
+            in_with = False
+            with_child_indent: int | None = None
+            persist_line: int | None = None
+            persist_value: str | None = None
+
+            for idx, (no, line) in enumerate(step):
+                if idx == 0:
+                    if not first_stripped:
+                        continue
+                    stripped = first_stripped
+                    is_step_key = True
+                else:
+                    indent = _indent(line)
+                    stripped = line.strip()
+                    if in_with:
+                        if step_key_indent is None or indent <= step_key_indent:
+                            in_with = False
+                        else:
+                            if with_child_indent is None:
+                                with_child_indent = indent
+                            if indent == with_child_indent:
+                                m = KEY_VALUE_LINE.match(stripped)
+                                if m and m.group(1) == "persist-credentials":
+                                    persist_line = no
+                                    persist_value = _strip_comment(m.group(2))
+                            continue
+                    is_step_key = step_key_indent is not None and indent == step_key_indent
+
+                if not is_step_key:
+                    continue
+
+                m = KEY_VALUE_LINE.match(stripped)
+                if not m:
+                    continue
+                key, rest = m.group(1), m.group(2)
+                if key == "uses" and CHECKOUT_USES.match(stripped):
+                    checkout_line = no
+                elif key == "with":
+                    if not _strip_comment(rest):
+                        in_with = True
+                        with_child_indent = None
+
+            if checkout_line is None:
+                continue
+            if persist_value is None:
+                out.append(
+                    f"{path}:{checkout_line}: job '{job.name}' checkout step must "
+                    "set 'persist-credentials: false' in 'with:'"
+                )
+            elif persist_value != "false":
+                out.append(
+                    f"{path}:{persist_line}: job '{job.name}' checkout step must "
+                    f"set 'persist-credentials: false' (found '{persist_value}')"
+                )
+    return out
+
+
 def check_text(path: str, text: str) -> list[str]:
     """Return a list of hardening problems for a single workflow file."""
     out: list[str] = []
@@ -400,6 +482,8 @@ def check_text(path: str, text: str) -> list[str]:
                 f"{path}:{job.timeout_line}: reusable workflow caller job "
                 f"'{job.name}' must not set 'timeout-minutes'"
             )
+
+    out.extend(_check_checkout_credentials(path, text))
 
     if Path(path).name == "release.yaml":
         out.extend(_check_release_concurrency(path, text))
