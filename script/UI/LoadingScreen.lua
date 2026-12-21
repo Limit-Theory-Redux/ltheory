@@ -19,6 +19,7 @@ local OrbitSpinner = require("UI.OrbitSpinner")
 --- jumping), the title and a subtitle in the destination's colour, the orbit
 --- spinner (UI/OrbitSpinner.lua, the busy cursor's moon and orbit), a
 --- progress bar with what is being done, and a tip.
+---@class LoadingScreen
 local LoadingScreen = {
     current = nil, -- { kind, title, subtitle, color, minTime, shown, finished }
 }
@@ -51,6 +52,7 @@ local TIPS = {
 }
 
 --- A small fixed starfield: { x, y (-1..1 about the centre), b (brightness), s (speed) }.
+---@type { a: number, dx: number, dy: number, r: number, b: number, s: number }[]|nil
 local stars = nil
 local function starfield()
     if stars then return stars end

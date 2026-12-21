@@ -8,7 +8,9 @@ local makeToolTip, widget = Common.makeToolTip, Common.widget
 ---A slider with its label above and its value to the right of the bar. Drag
 ---anywhere on the bar; the value snaps to `increment`. While `enabled` says
 ---no, it shows its value greyed and does not move.
----@param args { x: number, y: number, label: string, min: number, max: number, increment: number|nil, get: function, set: function, format: function|nil, enabled: function|nil, toolTip: string|function|nil }
+---@alias MenuSliderArgs { x: number, y: number, label: string, min: number, max: number, increment: number|nil, get: function, set: function, format: function|nil, enabled: function|nil, toolTip: string|function|nil }
+
+---@param args MenuSliderArgs
 ---@return MenuWidget
 local function Slider(args)
     local toolTip = makeToolTip(args.toolTip)

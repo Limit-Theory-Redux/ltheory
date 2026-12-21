@@ -69,8 +69,7 @@ local function createUVMap(mesh, res)
         end)
     end
 
-    ---@type UVTriList
-    local tris = List()
+    local tris = List() --[[@as UVTriList]]
     ---@type number
     local totalArea = 0
     local totalSX = 0
@@ -162,8 +161,7 @@ local function createUVMap(mesh, res)
 
     tris:sort(sortHeight)
 
-    ---@type UVBinList
-    local bins = List()
+    local bins = List() --[[@as UVBinList]]
 
     -- Average-Total-Area heuristic achieves consistently-high fill %
     local maxWidth = sqrt((texelScale * totalSX + #tris) * (texelScale * totalSY + #tris) / #tris)

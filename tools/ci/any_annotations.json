@@ -3,7 +3,6 @@
   "files": {
     "engine/lib/phx/script/ffi_ext/EventBus.lua": 3,
     "engine/lib/phx/script/ffi_ext/TaskQueue.lua": 3,
-    "engine/lib/phx/script/meta_manual/Globals.lua": 99,
     "engine/lib/phx/script/meta_manual/MathTypes.lua": 1,
     "engine/lib/phx/script/meta_manual/RenderExt.lua": 3,
     "engine/lib/phx/script/meta_manual/ScriptGlobals.lua": 1,
