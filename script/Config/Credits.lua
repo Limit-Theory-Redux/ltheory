@@ -9,9 +9,7 @@ Config.credits = {
         { name = "IllustrisJack", teams = "Scripting, UI/UX & Game Design" },
         { name = "BFett",         teams = "UI/UX, Concept Art & Game Design" }
     },
-    ["CONTRIBUTORS"] = {
-        { name = "Your Name Here", teams = "Pull list from GitHub" },
-    }
+    ["CONTRIBUTORS"] = {}
 }
 
 local header_order = {
@@ -27,10 +25,13 @@ local styleTeams = { font = { size = 10, family = "Unageo" }, brush = Color(1, 1
 function Config.credits:formatted()
     local formattedTbl = {}
     for _, creditorType in ipairs(header_order) do
-        table.insert(formattedTbl, { creditorType .. "\n", styleHeader })
-        for _, creditor in ipairs(Config.credits[creditorType]) do
-            table.insert(formattedTbl, { creditor.name .. "\n", styleName })
-            table.insert(formattedTbl, { creditor.teams .. "\n\n", styleTeams })
+        local group = Config.credits[creditorType]
+        if type(group) == "table" and #group > 0 then
+            table.insert(formattedTbl, { creditorType .. "\n", styleHeader })
+            for _, creditor in ipairs(group) do
+                table.insert(formattedTbl, { creditor.name .. "\n", styleName })
+                table.insert(formattedTbl, { creditor.teams .. "\n\n", styleTeams })
+            end
         end
     end
     return formattedTbl

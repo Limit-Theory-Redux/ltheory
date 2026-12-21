@@ -29,7 +29,7 @@ local function creditLines()
     ---@type table<string, boolean>
     local listed = {}
     for _, header in ipairs(headerOrder) do
-        if type(Config.credits[header]) == "table" then
+        if type(Config.credits[header]) == "table" and #Config.credits[header] > 0 then
             headers[#headers + 1] = header
             listed[header] = true
         end
@@ -37,7 +37,7 @@ local function creditLines()
     ---@type string[]
     local others = {}
     for header, people in pairs(Config.credits) do
-        if type(people) == "table" and not listed[header] then others[#others + 1] = header end
+        if type(people) == "table" and #people > 0 and not listed[header] then others[#others + 1] = header end
     end
     table.sort(others)
     for _, header in ipairs(others) do headers[#headers + 1] = header end

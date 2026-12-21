@@ -38,6 +38,22 @@ return function(MeridianClass, D)
     local setGameScale = D.setGameScale
     local reputationListening = false
 
+    local PHASE_BLOCK_REASONS = {
+        [Phase.Menu] = "not available from the main menu",
+        [Phase.Starting] = "not available while starting a game",
+        [Phase.Loading] = "not available while loading",
+        [Phase.InSystem] = "not available while in flight",
+        [Phase.Docked] = "not available while docked",
+        [Phase.Jumping] = "not available while jumping",
+        [Phase.Dead] = "not available after ship destruction",
+    }
+
+    ---@param phase string|nil
+    ---@return string
+    local function phaseBlockReason(phase)
+        return (phase and PHASE_BLOCK_REASONS[phase]) or "not available right now"
+    end
+
 ------------------------------------------------------------------------------
 -- Saving and loading (Shared/Save/SaveGame.lua: what is kept and how)
 ------------------------------------------------------------------------------
@@ -52,7 +68,7 @@ function Meridian:saveGame(slot, quiet, async)
     if not self.playerShip or not self.playerShip:isValid() then return false, "no game to save" end
     -- (A death is saved as it is settled: Meridian:settleDeath)
     if not self.flow:is(Phase.InSystem, Phase.Docked) and not self.playerDead then
-        return false, "not now (" .. self.flow.phase .. ")"
+        return false, phaseBlockReason(self.flow and self.flow.phase)
     end
     ---@type boolean
     local ok
@@ -86,7 +102,7 @@ function Meridian:loadGame(slot)
     Log.Info("Load of %s asked for (phase %s)%s", tostring(slot), self.flow and self.flow.phase or "?",
         (debug.traceback("", 2):gsub("\n%s*", " <- "):sub(1, 400)))
     if not self.flow:can(Phase.Loading) then
-        return false, "not now (" .. self.flow.phase .. ")"
+        return false, phaseBlockReason(self.flow and self.flow.phase)
     end
     local meta, state, fromBackup = SaveGame.read(slot)
     -- No meta: `state` is the problem
