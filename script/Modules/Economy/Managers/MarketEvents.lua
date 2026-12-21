@@ -29,11 +29,13 @@ local Sfx = require("Shared.Audio.Sfx")
 ---@field now number|nil
 ---@field liveSystem integer|nil
 ---@field liveChanged boolean|nil
+---@field warCooldown table<integer, number>
 local MarketEvents = {
     events = {},
     nextId = 1,
     timer = nil,
     liveSystem = nil, -- the system whose stations are live (set by the game)
+    warCooldown = {},
 }
 
 ---@return table<string, any>
@@ -57,6 +59,7 @@ function MarketEvents:reset()
     self.now = nil
     self.liveSystem = nil
     self.liveChanged = nil
+    self.warCooldown = {}
 end
 
 ---@class MarketEvent
@@ -140,7 +143,9 @@ function MarketEvents:liveRoleBonus(role)
     local bonus = 0
     for _, e in ipairs(self.events) do
         if e.systemId == self.liveSystem and MarketEvents.weight(e, now) > 0.15 then
-            if e.kind == "raids" and (role == "pirate" or role == "security" or role == "blockadeRunner") then
+            if (e.kind == "raids" or e.kind == "war_raid") and (role == "pirate" or role == "security" or role == "blockadeRunner") then
+                bonus = bonus + 1
+            elseif e.kind == "war_capture" and (role == "security" or role == "trader" or role == "blockadeRunner") then
                 bonus = bonus + 1
             elseif e.kind == "boom" and (role == "trader" or role == "miner") then
                 bonus = bonus + 1
@@ -204,6 +209,90 @@ local function findKind(kindId)
         if k.id == kindId then return k end
     end
     return nil
+end
+
+--- Trigger a bounded wartime market event in `systemId` in response to a
+--- polity border-war campaign strike ("raid") or territory flip ("capture").
+--- Respects per-system deduplication, per-system cooldowns, and a global cap
+--- so simultaneous border strikes never stack unbounded price multipliers.
+---@param systemId integer
+---@param eventType "raid"|"capture"
+---@param opts { systemName?: string, attackerName?: string, ownerName?: string, prevOwnerName?: string, now?: number }|nil
+---@return MarketEvent|nil
+function MarketEvents:triggerPolityWar(systemId, eventType, opts)
+    if not systemId then return nil end
+    local c = cfg()
+    if not c then return nil end
+    opts = opts or {}
+    local now = opts.now or self.now or 0
+    -- Per-system deduplication: never stack two active events in the same system
+    for _, e in ipairs(self.events) do
+        if e.systemId == systemId and now < e.endsAt then return nil end
+    end
+    -- Per-system wartime cooldown
+    local coolUntil = self.warCooldown and self.warCooldown[systemId]
+    if coolUntil and now < coolUntil then return nil end
+    -- Bounded global cap
+    local maxTotal = (c.maxActive or 4) + 2
+    if #self.events >= maxTotal then return nil end
+
+    local isCapture = eventType == "capture"
+    local groups = isCapture
+        and { "Refined Materials", "Module", "Consumable" }
+        or { "Module", "Weapon", "Refined Materials" }
+    local goods = goodsOf(groups)
+    if #goods == 0 then return nil end
+
+    local r = random()
+    local pickCount = math.min(#goods, r:getInt(2, 3))
+    ---@type table<integer, boolean>
+    local items = {}
+    ---@type string[]
+    local names = {}
+    for _ = 1, pickCount do
+        ---@type ItemDefinition
+        local def
+        repeat def = goods[r:getInt(1, #goods)] until not items[def.id]
+        items[def.id] = true
+        names[#names + 1] = def.displayName
+    end
+
+    local factorRange = isCapture and { 1.45, 1.90 } or { 1.35, 1.75 }
+    local durRange = isCapture and { 1200, 1800 } or { 900, 1500 }
+    local dur = between(r, durRange)
+    local ramp = math.max(1, dur * (c.ramp or 0.15))
+    -- Start halfway through ease-in so the wartime shock is felt immediately
+    local startsAt = now - ramp * 0.5
+    local endsAt = now + dur
+    local sysName = opts.systemName or ("System " .. tostring(systemId))
+    local title, text
+    if isCapture then
+        title = string.format("Wartime transition in %s", sysName)
+        text = string.format("Post-capture reconstruction: %s in urgent demand", formatNames(names))
+    else
+        title = string.format("Border raid in %s", sysName)
+        text = string.format("Garrison re-arming: %s prices spiking", formatNames(names))
+    end
+    ---@type MarketEvent
+    local event = {
+        id = self.nextId,
+        kind = isCapture and "war_capture" or "war_raid",
+        systemId = systemId,
+        items = items,
+        factor = between(r, factorRange),
+        startsAt = startsAt,
+        endsAt = endsAt,
+        title = title,
+        text = text,
+    }
+    self.nextId = self.nextId + 1
+    self.events[#self.events + 1] = event
+    self.warCooldown = self.warCooldown or {}
+    self.warCooldown[systemId] = now + 600
+    if systemId == self.liveSystem then
+        self.liveChanged = true
+    end
+    return event
 end
 
 --- Attempt to trigger a live-system market event directly from real world

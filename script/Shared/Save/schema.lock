@@ -1,5 +1,5 @@
 {
-  "schema": 26,
+  "schema": 27,
   "functions": {
     "Modules/Constructs/Managers/PlayerFleet.lua:PlayerFleet:restore": "5e0174ebe1ed6d2c",
     "Modules/Economy/Components/StockComponent.lua:StockComponent:restore": "71c750ea25078a19",
@@ -52,8 +52,8 @@
     "Modules/NPC/PlayerFaction.lua:PlayerFaction:restore": "3f466cae4f610545",
     "Modules/NPC/PlayerFaction.lua:PlayerFaction:snapshot": "3812b5f8601d3042",
     "Modules/NPC/Polities.lua:Polities:restore": "30aa44dd2a409af0",
-    "Modules/NPC/Polities.lua:Polities:restoreHolds": "7b2242c348a1bc21",
-    "Modules/NPC/Polities.lua:Polities:snapshot": "12dec934015f4497",
+    "Modules/NPC/Polities.lua:Polities:restoreHolds": "8dbf1ab3900eebab",
+    "Modules/NPC/Polities.lua:Polities:snapshot": "4924e126d6174161",
     "Modules/NPC/SovereignResearch.lua:SovereignResearch:restore": "259add8eddc5f6ee",
     "Modules/NPC/SovereignResearch.lua:SovereignResearch:snapshot": "478f52d1c924ec2e",
     "Modules/NPC/Wanted.lua:Wanted:restore": "4a7ee89f618e7d60",

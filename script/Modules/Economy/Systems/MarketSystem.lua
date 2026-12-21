@@ -242,9 +242,11 @@ end
 --- What the player pays at a station's market: sales tax and broker fee
 --- (none at their own outpost, nor where they hold the majority stake),
 --- times the tariff its polity charges for the share the player has taken
---- from it lately; and whether it trades with the player at all.
+--- from it lately, bounded owning-polity doctrine traits, and temporary
+--- blockade or post-capture surcharges; and whether it trades with the
+--- player at all.
 ---@param key string
----@return {tax: number, fee: number, tariff: number, embargo: boolean, faction: string|nil}
+---@return {tax: number, fee: number, tariff: number, embargo: boolean, faction: string|nil, doctrineTariff: number|nil, warSurcharge: number|nil}
 function MarketSystem.playerRates(key)
     local cfg = Config.game.market
     local free = PlayerStations.isOwnedKey(key)
@@ -256,14 +258,51 @@ function MarketSystem.playerRates(key)
     local faction = holder
     local ic = Config.game.influence
     local tariff, embargo = 1, false
+    local doctrineTariff, warSurcharge = 1.0, 0.0
     if faction then
         local Polities = require("Modules.NPC.Polities")
-        tariff = math.min(ic.tariff.max, 1 + ic.tariff.perTaken * (Polities.taken[faction] or 0))
+        local takenTariff = 1 + ic.tariff.perTaken * (Polities.taken[faction] or 0)
+        local owner = Polities.byId[faction]
+        if owner and Polities.modifiersOf then
+            local mod = Polities:modifiersOf(owner)
+            doctrineTariff = 1.0 + (1.0 - mod.guildProtection) * 0.45 + (mod.patrolMult - 1.0) * 0.20
+            if doctrineTariff < 0.85 then doctrineTariff = 0.85 end
+            if doctrineTariff > 1.25 then doctrineTariff = 1.25 end
+        end
+        local digits = key:match("^(%d+):")
+        local systemId = digits and math.floor(tonumber(digits) or 0) or nil
+        if systemId then
+            if Polities.recentRaid and Polities:recentRaid(systemId) then
+                warSurcharge = 0.15
+            elseif Polities.recentCapture and Polities:recentCapture(systemId) then
+                warSurcharge = 0.12
+            end
+            local MarketEvents = package.loaded["Modules.Economy.Managers.MarketEvents"] --[[@as MarketEvents|nil]]
+            if MarketEvents and MarketEvents.affecting then
+                local now = MarketEvents.now or 0
+                for _, e in ipairs(MarketEvents:affecting(systemId, nil)) do
+                    if (e.kind == "war_raid" or e.kind == "war_capture" or e.kind == "raids")
+                        and MarketEvents.weight(e, now) > 0.15 then
+                        warSurcharge = math.max(warSurcharge, 0.10)
+                        break
+                    end
+                end
+            end
+            if warSurcharge > 0.25 then warSurcharge = 0.25 end
+        end
+        tariff = math.min(ic.tariff.max, takenTariff * doctrineTariff + warSurcharge)
         embargo = require("Modules.NPC.Reputation"):get(faction) < ic.embargoBelow
     end
     local discount = ProfessionTracks:discountMultiplier("industrialist")
-    return { tax = cfg.salesTax * tariff * discount, fee = cfg.brokerFee * tariff * discount, tariff = tariff,
-        embargo = embargo, faction = faction }
+    return {
+        tax = cfg.salesTax * tariff * discount,
+        fee = cfg.brokerFee * tariff * discount,
+        tariff = tariff,
+        embargo = embargo,
+        faction = faction,
+        doctrineTariff = doctrineTariff,
+        warSurcharge = warSurcharge,
+    }
 end
 
 ------------------------------------------------------------------------------
