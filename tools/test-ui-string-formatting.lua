@@ -652,9 +652,9 @@ end
 --------------------------------------------------------------------------------
 do
     -- Load real StationFrame with minimal mocked UI dependencies
-    package.loaded["UI.HmGui.Views.Gameplay.StationFrame"] = nil
-    package.preload["UI.HmGui.Views.Gameplay.StationFrame"] = nil
-    package.loaded["UI.HmGui.Styles.EdgeStyle"] = nil
+    rawset(package.loaded, "UI.HmGui.Views.Gameplay.StationFrame", nil)
+    rawset(package.preload, "UI.HmGui.Views.Gameplay.StationFrame", nil)
+    rawset(package.loaded, "UI.HmGui.Styles.EdgeStyle", nil)
     HeadlessEnv.setGlobal("Color", function(r, g, b, a) return { r = r, g = g, b = b, a = a } end)
     HeadlessEnv.setGlobal("TimeStamp", { Now = function() return { getDifference = function() return 0 end } end })
     HeadlessEnv.setPreload("UI.HmGui.Styles.EdgeStyle", function()
@@ -718,10 +718,11 @@ do
     check("StationFrame.plural supports custom plural", StationFrame.plural(2, "entry", "entries") == "2 entries")
 
     -- 7c. ShowInfo.roleLabel
-    package.loaded["UI.HmGui.Views.Gameplay.ShowInfo"] = nil
+    rawset(package.loaded, "UI.HmGui.Views.Gameplay.ShowInfo", nil)
     local ShowInfo = require("UI.HmGui.Views.Gameplay.ShowInfo")
     local roleCount = 0
-    for roleKey, roleDef in pairs(Config.game.npc.roles) do
+    local npcRoles = Config.game.npc.roles --[[@as table<string, { label?: string }>]]
+    for roleKey, roleDef in pairs(npcRoles) do
         roleCount = roleCount + 1
         local got = ShowInfo.roleLabel(roleKey)
         check(
