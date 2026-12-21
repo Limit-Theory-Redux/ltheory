@@ -149,7 +149,9 @@ return {
     -- The spines and nodes: a spine's half width, the step its bays stand at, how far a block stands off it,
     -- the gap between blocks, a core's radius, a second core's and a hall's (shares of it), a knuckle's.
     frame = { spine = 0.013, step = 0.02, standoff = 0.012, gap = 0.008, core = range(0.07, 0.095), hall = 1.9,
-        knuckle = 0.02 },
+        knuckle = 0.02,
+        -- A power spine is at most this many times as long as what it carries, but no shorter than a boom.
+        room = 1.7, boom = 0.24 },
     -- A block's size overall, drawn once a station.
     size = range(1.2, 1.55),
     -- The search: how many moves it makes, from how hot to how cold, how often a design is drawn again when
