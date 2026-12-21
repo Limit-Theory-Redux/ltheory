@@ -92,7 +92,7 @@
     "script/Modules/CelestialObjects/Managers/UniverseManager/RulesetValidator.lua": 6,
     "script/Modules/CelestialObjects/Managers/UniverseManager/UniverseManager.lua": 11,
     "script/Modules/CelestialObjects/Systems/AsteroidBeltRenderer.lua": 72,
-    "script/Modules/CelestialObjects/Systems/AsteroidFieldSystem.lua": 108,
+    "script/Modules/CelestialObjects/Systems/AsteroidFieldSystem.lua": 94,
     "script/Modules/CelestialObjects/Systems/AsteroidMeshPool.lua": 7,
     "script/Modules/CelestialObjects/Systems/SystemMap.lua": 17,
     "script/Modules/Core/Components/TagComponent.lua": 13,
