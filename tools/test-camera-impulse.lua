@@ -36,9 +36,10 @@ HeadlessEnv.setGlobal("Enums", { CameraMode = { FirstPerson = 1, ThirdPerson = 2
 HeadlessEnv.setGlobal("PresentMode", { Vsync = 1, NoVsync = 2 })
 
 -- Controllable clock for Engine:getTime()
-local simClock = 10.0
+---@type { t: number }
+local clock = { t = 10.0 }
 HeadlessEnv.setGlobal("Engine", {
-    getTime = function() return simClock end,
+    getTime = function() return clock.t end,
 })
 
 -- Minimal Config table populated by real SpeedFeelConfig.lua
@@ -215,7 +216,7 @@ local function check(name, cond, detail)
 end
 
 local function resetAll()
-    simClock = simClock + 5.0
+    clock.t = clock.t + 5.0
     mockGameState.paused = false
     mockGameState.render.speedShake = true
     mockGameState.render.speedIntensity = 1.0
@@ -417,7 +418,7 @@ check("SpeedFeelSystem resets active trauma when paused",
 resetAll()
 local shieldCap = Config.render.speedFeel.impulses.shieldHit.cap
 for i = 1, 50 do
-    simClock = simClock + 0.02 -- 50 Hz rapid fire
+    clock.t = clock.t + 0.02 -- 50 Hz rapid fire
     CameraImpulse.emit("shieldHit", 60)
     check("rapid shield fire bounded by cap",
         mockShake.trauma <= shieldCap + 1e-6 and mockShake.trauma < 1.0,
@@ -428,7 +429,7 @@ resetAll()
 local hullCap = Config.render.speedFeel.impulses.hullHit.cap
 mockGameState.render.shakeIntensity = 2.0 -- even at 200% intensity, rapid fire stays bounded
 for i = 1, 50 do
-    simClock = simClock + 0.02
+    clock.t = clock.t + 0.02
     CameraImpulse.emit("hullHit", 60)
     check("rapid hull fire at 200% bounded by cap (< 1.0)",
         mockShake.trauma <= hullCap + 1e-6 and mockShake.trauma < 1.0,

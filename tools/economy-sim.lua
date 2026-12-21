@@ -1591,13 +1591,15 @@ local function shipOut(sys, orders)
     end
     local above = Config.game.freight.exportAbove
     for _, o in ipairs(orders) do
+        ---@type integer
         local left = o.units
         for _, station in ipairs(there.stations) do
             if left > 0 and not station.isHideout and StationTradeSystem:trades(station, o.id) then
                 local room = math.floor(StationTradeSystem:targetStock(station, o.id) * above
                     - station:get(StockComponent):count(o.id))
                 if room > 0 then
-                    local units = math.min(room, left)
+                    ---@type integer
+                    local units = room < left and room or left
                     StationTradeSystem:deliver(station, o.id, units)
                     left = left - units
                     sys.exported = sys.exported + units * unitWorth(o.id)
