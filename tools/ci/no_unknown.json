@@ -254,7 +254,6 @@
     "tools/test-weapon-light-and-debris-glare.lua": 10,
     "tools/test-weapon-los-gating.lua": 110,
     "tools/test_market_intel.lua": 47,
-    "tools/test_tiered_contracts_and_cartographics.lua": 4,
     "tools/weapon-duel-sim.lua": 53
   }
 }
