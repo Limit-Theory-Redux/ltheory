@@ -98,10 +98,56 @@ local function research() return require("Modules.NPC.SovereignResearch") end
 ---@return Logistics
 local function logistics() return require("Modules.Economy.Managers.Logistics") end
 
+---@type ProductionDefinition[]|nil
+local offeredCache = nil
+
+local reprocessOresCache = {
+    valid = false,
+    ---@type Entity|nil
+    station = nil,
+    ---@type string|nil
+    key = nil,
+    ---@type StockComponent|nil
+    hangar = nil,
+    hangarVersion = -1,
+    ---@type StockComponent|nil
+    hold = nil,
+    holdVersion = -1,
+    yield = -1,
+    taxRate = -1,
+    ---@type ReprocessableOreRow[]
+    rows = {},
+}
+
+local reprocessCountCache = {
+    valid = false,
+    ---@type string|nil
+    key = nil,
+    ---@type StockComponent|nil
+    hangar = nil,
+    hangarVersion = -1,
+    ---@type StockComponent|nil
+    hold = nil,
+    holdVersion = -1,
+    count = 0,
+}
+
 --- A new game: no hangars, no leases, starter blueprints only.
 function PlayerFactories:reset()
     self.stations = {}
     self.pool = nil
+    offeredCache = nil
+    reprocessOresCache.valid = false
+    reprocessOresCache.station = nil
+    reprocessOresCache.key = nil
+    reprocessOresCache.hangar = nil
+    reprocessOresCache.hold = nil
+    reprocessOresCache.rows = {}
+    reprocessCountCache.valid = false
+    reprocessCountCache.key = nil
+    reprocessCountCache.hangar = nil
+    reprocessCountCache.hold = nil
+    reprocessCountCache.count = 0
     PlayerBlueprints:reset()
 end
 
@@ -261,6 +307,7 @@ function PlayerFactories:offered(station, key)
         record.rentableLines = self:totalLines(key, station)
     end
     if key and PlayerStations.isOwnedKey(key) then return PlayerStations:recipes(key) end
+    if offeredCache then return offeredCache end
     ---@type ProductionDefinition[]
     local offers = {}
     local Class = ProductionDefinition.Class
@@ -275,6 +322,7 @@ function PlayerFactories:offered(station, key)
         if oa ~= ob then return oa < ob end
         return a.id < b.id
     end)
+    offeredCache = offers
     return offers
 end
 
@@ -505,14 +553,64 @@ function PlayerFactories:reprocessRates(station, key)
     return yield, taxRate
 end
 
+--- Number of distinct reprocessable ore types currently held in the station
+--- hangar + active ship hold (cached without building reprocess previews).
+---@param key string
+---@return integer
+function PlayerFactories:reprocessableOreCount(key)
+    local hangar = self:hangar(key)
+    local hold = PlayerCargo:get()
+    local hangarVersion = hangar and (hangar.version or 0) or -1
+    local holdVersion = hold and (hold.version or 0) or -1
+    if reprocessCountCache.valid
+        and reprocessCountCache.key == key
+        and reprocessCountCache.hangar == hangar
+        and reprocessCountCache.hangarVersion == hangarVersion
+        and reprocessCountCache.hold == hold
+        and reprocessCountCache.holdVersion == holdVersion
+    then
+        return reprocessCountCache.count
+    end
+    local tbl = reprocessTable()
+    local count = 0
+    for itemId in pairs(tbl) do
+        if (hangar and hangar:count(itemId) or 0) + (hold and hold:count(itemId) or 0) > 0 then
+            count = count + 1
+        end
+    end
+    reprocessCountCache.valid = true
+    reprocessCountCache.key = key
+    reprocessCountCache.hangar = hangar
+    reprocessCountCache.hangarVersion = hangarVersion
+    reprocessCountCache.hold = hold
+    reprocessCountCache.holdVersion = holdVersion
+    reprocessCountCache.count = count
+    return count
+end
+
 --- All reprocessable ores currently held in the station hangar + active ship hold.
 ---@param station Entity|nil
 ---@param key string
 ---@return ReprocessableOreRow[]
 function PlayerFactories:reprocessableOres(station, key)
-    local tbl = reprocessTable()
     local hangar = self:hangar(key)
     local hold = PlayerCargo:get()
+    local hangarVersion = hangar and (hangar.version or 0) or -1
+    local holdVersion = hold and (hold.version or 0) or -1
+    local yield, taxRate = self:reprocessRates(station, key)
+    if reprocessOresCache.valid
+        and reprocessOresCache.station == station
+        and reprocessOresCache.key == key
+        and reprocessOresCache.hangar == hangar
+        and reprocessOresCache.hangarVersion == hangarVersion
+        and reprocessOresCache.hold == hold
+        and reprocessOresCache.holdVersion == holdVersion
+        and reprocessOresCache.yield == yield
+        and reprocessOresCache.taxRate == taxRate
+    then
+        return reprocessOresCache.rows
+    end
+    local tbl = reprocessTable()
     ---@type ReprocessableOreRow[]
     local rows = {}
     for itemId, info in pairs(tbl) do
@@ -532,6 +630,16 @@ function PlayerFactories:reprocessableOres(station, key)
         end
     end
     table.sort(rows, function(a, b) return a.item.id < b.item.id end)
+    reprocessOresCache.valid = true
+    reprocessOresCache.station = station
+    reprocessOresCache.key = key
+    reprocessOresCache.hangar = hangar
+    reprocessOresCache.hangarVersion = hangarVersion
+    reprocessOresCache.hold = hold
+    reprocessOresCache.holdVersion = holdVersion
+    reprocessOresCache.yield = yield
+    reprocessOresCache.taxRate = taxRate
+    reprocessOresCache.rows = rows
     return rows
 end
 

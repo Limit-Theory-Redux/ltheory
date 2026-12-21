@@ -2,8 +2,11 @@ local S = require("UI.HmGui.Views.Gameplay.StationTabs.Shared")
 local PlayerWallet, PlayerCargo = S.PlayerWallet, S.PlayerCargo
 local MarketSystem, StationTradeSystem = S.MarketSystem, S.StationTradeSystem
 local PlayerStations, PlayerFactories, PlayerBlueprints = S.PlayerStations, S.PlayerFactories, S.PlayerBlueprints
-local ProductionDefinition = S.ProductionDefinition
+local ProductionDefinition, MarketEvents = S.ProductionDefinition, S.MarketEvents
 local StationFrame, state = S.StationFrame, S.state
+local Economy = require("Modules.Economy.Components")
+local ShoppingList = require("Modules.Economy.Managers.ShoppingList")
+local ProfessionTracks = require("Modules.Progression.ProfessionTracks")
 local ItemTooltip = require("UI.HmGui.Components.Hud.ItemTooltip")
 local TextEntry = require("UI.HmGui.Components.TextEntry")
 local C, F = StationFrame.C, StationFrame.F
@@ -22,6 +25,96 @@ local StationTabs = {}
 ---@field recipe ProductionDefinition
 ---@field canRuns integer
 ---@field profit number
+
+local RECIPE_FILTERS = {
+    { id = "all", label = "ALL" },
+    { id = "owned", label = "OWNED" },
+    { id = "parts", label = "PARTS" },
+    { id = "gear", label = "GEAR" },
+    { id = "ships", label = "SHIPS" },
+}
+
+---@param e IndustryRecipeRow
+---@return string
+local function recipeNameKey(e)
+    return (e.recipe.displayName or ""):lower()
+end
+
+---@param e IndustryRecipeRow
+---@return number
+local function recipeProfitKey(e)
+    return e.profit
+end
+
+---@param e IndustryRecipeRow
+---@return integer
+local function recipeRunsKey(e)
+    return e.canRuns
+end
+
+local RECIPE_SORT_BY = {
+    name = recipeNameKey,
+    profit = recipeProfitKey,
+    runs = recipeRunsKey,
+}
+
+---@return integer count, number sig, integer|nil liveSystem
+local function marketEventSignature()
+    local liveSystem = MarketEvents.liveSystem
+    if not liveSystem then return 0, 0, nil end
+    local events = MarketEvents.events
+    if not events or #events == 0 then return 0, 0, liveSystem end
+    local now = MarketEvents.now or 0
+    local count = 0
+    local sig = 0
+    for i = 1, #events do
+        local e = events[i]
+        if e.systemId == liveSystem then
+            count = count + 1
+            local w = MarketEvents.weight(e, now)
+            sig = sig + (e.id or i) * 1009 + (e.factor or 1) * 31 + w * 1000003
+        end
+    end
+    return count, sig, liveSystem
+end
+
+local recipeViewCache = {
+    valid = false,
+    ---@type Entity|nil
+    station = nil,
+    ---@type string|nil
+    stationKey = nil,
+    outpost = false,
+    ---@type ProductionDefinition[]|nil
+    allRecipes = nil,
+    blueprintVersion = -1,
+    ---@type StockComponent|nil
+    hangar = nil,
+    hangarVersion = -1,
+    ---@type StockComponent|nil
+    hold = nil,
+    holdVersion = -1,
+    shoppingVersion = -1,
+    ---@type string|nil
+    filter = nil,
+    buildableOnly = false,
+    buildListOnly = false,
+    ---@type string|nil
+    query = nil,
+    ---@type string|nil
+    sortKey = nil,
+    sortAsc = false,
+    discountMult = -1,
+    ---@type StockComponent|nil
+    stationStock = nil,
+    stationStockVersion = -1,
+    marketEventCount = -1,
+    marketEventSig = 0,
+    ---@type integer|nil
+    marketEventSystem = nil,
+    ---@type IndustryRecipeRow[]
+    rows = {},
+}
 
 ---@param recipe ProductionDefinition
 ---@return "ships"|"gear"|"parts"
@@ -59,13 +152,12 @@ function StationTabs.industry(station, W, H)
         return
     end
     local st = state.industry
-    local ShoppingList = require("Modules.Economy.Managers.ShoppingList")
     local shopReq = ShoppingList:requirements(key)
     local shopCount = ShoppingList:count()
     local outpost = PlayerStations.isOwnedKey(key)
     local hangar = PlayerFactories:hangar(key)
     local allRecipes = PlayerFactories:offered(station, key)
-    local ores = PlayerFactories:reprocessableOres(station, key)
+    local oreCount = PlayerFactories:reprocessableOreCount(key)
     local yield, taxRate = PlayerFactories:reprocessRates(station, key)
 
     local gap = 24
@@ -87,7 +179,7 @@ function StationTabs.industry(station, W, H)
                     kind = st.mode == "buildlist" and "primary" or nil }) then
                 st.mode = "buildlist"
             end
-            local oreLabel = #ores > 0 and string.format("REPROCESS (%d)", #ores) or "REPROCESS"
+            local oreLabel = oreCount > 0 and string.format("REPROCESS (%d)", oreCount) or "REPROCESS"
             if button(oreLabel, { height = 28, size = 12, pad = 10,
                     kind = st.mode == "reprocess" and "primary" or nil }) then
                 st.mode = "reprocess"
@@ -245,6 +337,7 @@ function StationTabs.industry(station, W, H)
         StationFrame.endList()
         StationFrame.more(#programs, last, 20)
     elseif st.mode == "reprocess" then
+        local ores = PlayerFactories:reprocessableOres(station, key)
         -- Direct Ore Reprocessing view
         -- Material and product share what the number columns leave, the
         -- material a little more (its name is the row's subject); each
@@ -334,13 +427,7 @@ function StationTabs.industry(station, W, H)
         Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Top)
         Gui:setPadding(px(20), px(9))
         Gui:setSpacing(px(8))
-        for _, f in ipairs({
-            { id = "all", label = "ALL" },
-            { id = "owned", label = "OWNED" },
-            { id = "parts", label = "PARTS" },
-            { id = "gear", label = "GEAR" },
-            { id = "ships", label = "SHIPS" },
-        }) do
+        for _, f in ipairs(RECIPE_FILTERS) do
             if button(f.label, { height = 26, size = 12, pad = 10,
                     kind = st.filter == f.id and "primary" or nil }) then
                 st.filter = f.id
@@ -369,41 +456,100 @@ function StationTabs.industry(station, W, H)
 
         local query = StationFrame.query("recipes")
         local sort = StationFrame.sorter("recipes", "name")
-        ---@type IndustryRecipeRow[]
-        local filtered = {}
-        for _, r in ipairs(allRecipes) do
-            local owned = outpost or PlayerBlueprints:canBuild(r.id)
-            local cat = recipeCategory(r)
-            local catOk = st.filter == "all"
-                or (st.filter == "owned" and owned)
-                or st.filter == cat
-            local blOk = (not st.buildListOnly) or (shopReq.relevantRecipes[r.id] == true)
-            if catOk and blOk and StationFrame.matches(query, r.displayName) then
-                local canRuns = PlayerFactories:runsPossible(key, r, true)
-                if not st.buildableOnly or canRuns >= 1 then
-                    -- (the profit, priced off the market, only when sorting on it)
-                    local profit = 0
-                    if sort.key == "profit" then
-                        local copy = not (outpost or PlayerBlueprints:owns(r.id)) and PlayerBlueprints:copyRuns(r.id) > 0
-                        profit = recipeValue(r.outputs, station) - recipeValue(r.inputs, station)
-                            - PlayerFactories:feeFor(r, key, copy)
+        local hold = PlayerCargo:get()
+        local blueprintVersion = PlayerBlueprints.version or 0
+        local hangarVersion = hangar and (hangar.version or 0) or -1
+        local holdVersion = hold and (hold.version or 0) or -1
+        local shoppingVersion = ShoppingList.version or 0
+        local buildableOnly = st.buildableOnly == true
+        local buildListOnly = st.buildListOnly == true
+        local sortAsc = sort.asc == true
+        local discountMult = ProfessionTracks:discountMultiplier("industrialist")
+        local sortProfit = sort.key == "profit"
+        local stationStock = sortProfit and station and station:get(Economy.Stock) or nil
+        local stationStockVersion = stationStock and (stationStock.version or 0) or -1
+        local evCount, evSig, evSystem = 0, 0, nil
+        if sortProfit then
+            evCount, evSig, evSystem = marketEventSignature()
+        end
+
+        local cacheHit = recipeViewCache.valid
+            and recipeViewCache.station == station
+            and recipeViewCache.stationKey == key
+            and recipeViewCache.outpost == outpost
+            and recipeViewCache.allRecipes == allRecipes
+            and recipeViewCache.blueprintVersion == blueprintVersion
+            and recipeViewCache.hangar == hangar
+            and recipeViewCache.hangarVersion == hangarVersion
+            and recipeViewCache.hold == hold
+            and recipeViewCache.holdVersion == holdVersion
+            and recipeViewCache.shoppingVersion == shoppingVersion
+            and recipeViewCache.filter == st.filter
+            and recipeViewCache.buildableOnly == buildableOnly
+            and recipeViewCache.buildListOnly == buildListOnly
+            and recipeViewCache.query == query
+            and recipeViewCache.sortKey == sort.key
+            and recipeViewCache.sortAsc == sortAsc
+            and recipeViewCache.discountMult == discountMult
+            and (not sortProfit or (
+                recipeViewCache.stationStock == stationStock
+                and recipeViewCache.stationStockVersion == stationStockVersion
+                and recipeViewCache.marketEventCount == evCount
+                and recipeViewCache.marketEventSig == evSig
+                and recipeViewCache.marketEventSystem == evSystem
+            ))
+
+        if not cacheHit then
+            ---@type IndustryRecipeRow[]
+            local filtered = {}
+            for _, r in ipairs(allRecipes) do
+                local owned = outpost or PlayerBlueprints:canBuild(r.id)
+                local cat = recipeCategory(r)
+                local catOk = st.filter == "all"
+                    or (st.filter == "owned" and owned)
+                    or st.filter == cat
+                local blOk = (not buildListOnly) or (shopReq.relevantRecipes[r.id] == true)
+                if catOk and blOk and StationFrame.matches(query, r.displayName) then
+                    local canRuns = PlayerFactories:runsPossible(key, r, true)
+                    if not buildableOnly or canRuns >= 1 then
+                        -- (the profit, priced off the market, only when sorting on it)
+                        local profit = 0
+                        if sortProfit then
+                            local copy = not (outpost or PlayerBlueprints:owns(r.id)) and PlayerBlueprints:copyRuns(r.id) > 0
+                            profit = recipeValue(r.outputs, station) - recipeValue(r.inputs, station)
+                                - PlayerFactories:feeFor(r, key, copy)
+                        end
+                        filtered[#filtered + 1] = { recipe = r, canRuns = canRuns, profit = profit }
                     end
-                    filtered[#filtered + 1] = { recipe = r, canRuns = canRuns, profit = profit }
                 end
             end
+            StationFrame.sortRows(filtered, sort, RECIPE_SORT_BY, recipeNameKey)
+            recipeViewCache.valid = true
+            recipeViewCache.station = station
+            recipeViewCache.stationKey = key
+            recipeViewCache.outpost = outpost
+            recipeViewCache.allRecipes = allRecipes
+            recipeViewCache.blueprintVersion = blueprintVersion
+            recipeViewCache.hangar = hangar
+            recipeViewCache.hangarVersion = hangarVersion
+            recipeViewCache.hold = hold
+            recipeViewCache.holdVersion = holdVersion
+            recipeViewCache.shoppingVersion = shoppingVersion
+            recipeViewCache.filter = st.filter
+            recipeViewCache.buildableOnly = buildableOnly
+            recipeViewCache.buildListOnly = buildListOnly
+            recipeViewCache.query = query
+            recipeViewCache.sortKey = sort.key
+            recipeViewCache.sortAsc = sortAsc
+            recipeViewCache.discountMult = discountMult
+            recipeViewCache.stationStock = stationStock
+            recipeViewCache.stationStockVersion = stationStockVersion
+            recipeViewCache.marketEventCount = evCount
+            recipeViewCache.marketEventSig = evSig
+            recipeViewCache.marketEventSystem = evSystem
+            recipeViewCache.rows = filtered
         end
-        ---@param e IndustryRecipeRow
-        ---@return string
-        local function recipeName(e) return (e.recipe.displayName or ""):lower() end
-        StationFrame.sortRows(filtered, sort, {
-            name = recipeName,
-            ---@param e IndustryRecipeRow
-            ---@return number
-            profit = function(e) return e.profit end,
-            ---@param e IndustryRecipeRow
-            ---@return integer
-            runs = function(e) return e.canRuns end,
-        }, recipeName)
+        local filtered = recipeViewCache.rows
 
         local profitW, statusW = 88, 96
         local bpW = math.max(200, leftW - 28 - 48 - profitW - statusW - 20)

@@ -2,7 +2,7 @@
   "schema": 28,
   "functions": {
     "Modules/Constructs/Managers/PlayerFleet.lua:PlayerFleet:restore": "bacf81dd754f3b32",
-    "Modules/Economy/Components/StockComponent.lua:StockComponent:restore": "71c750ea25078a19",
+    "Modules/Economy/Components/StockComponent.lua:StockComponent:restore": "1aae443f59ab9afc",
     "Modules/Economy/Managers/BountyBoard.lua:BountyBoard:restore": "45be2ecca5740f87",
     "Modules/Economy/Managers/BountyBoard.lua:BountyBoard:snapshot": "4fbbae69fb6f6530",
     "Modules/Economy/Managers/ContractBoard.lua:ContractBoard:restore": "d59ff04e1faf80c1",
@@ -28,7 +28,7 @@
     "Modules/Economy/Managers/Relief.lua:Relief:snapshot": "649375cdab7be50f",
     "Modules/Economy/Managers/ShipInsurance.lua:ShipInsurance:restore": "91c81dc2d88d0849",
     "Modules/Economy/Managers/ShipInsurance.lua:ShipInsurance:snapshot": "a54902de3e8e6cf8",
-    "Modules/Economy/Managers/ShoppingList.lua:ShoppingList:restore": "ac50a9f980591dda",
+    "Modules/Economy/Managers/ShoppingList.lua:ShoppingList:restore": "fd3ee0fa6cc8a7f7",
     "Modules/Economy/Managers/ShoppingList.lua:ShoppingList:snapshot": "1ffe4841a690f59c",
     "Modules/Economy/Managers/StationEquity.lua:StationEquity:restore": "66d7ce5b618b8c86",
     "Modules/Economy/Managers/StationEquity.lua:StationEquity:snapshot": "b7dadbe82da04216",

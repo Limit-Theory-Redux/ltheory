@@ -21,12 +21,14 @@ local Items = require("Shared.Registries.Items")
 ---@field platingCredit number|nil
 ---@field berths boolean|nil
 ---@field hot table<integer, { units: integer, coolsAt: number }[]>|nil
+---@field version integer
 ---@overload fun(self: StockComponent, capacity: number|nil): StockComponent subclass internal
 ---@overload fun(capacity: number|nil): StockComponent subclass external
 local StockComponent = Subclass("StockComponent", Component, function(self, capacity)
     self:setComponentName("EconomyStock")
     self.units = {}
     self.capacity = capacity -- nil: no limit
+    self.version = 0
 end)
 
 ---@param capacity number|nil mass the hold takes, nil for no limit
@@ -132,6 +134,7 @@ function StockComponent:add(itemId, units)
     if room < units then units = math.floor(room) end
     if units <= 0 then return 0 end
     self.units[itemId] = (self.units[itemId] or 0) + units
+    self.version = self.version + 1
     return units
 end
 
@@ -145,6 +148,7 @@ function StockComponent:restore(itemId, units)
     units = math.floor(units or 0)
     if units <= 0 then return 0 end
     self.units[itemId] = (self.units[itemId] or 0) + units
+    self.version = self.version + 1
     return units
 end
 
@@ -160,6 +164,7 @@ function StockComponent:remove(itemId, units)
     if units <= 0 then return 0 end
     held = held - units
     self.units[itemId] = held > 0 and held or nil
+    self.version = self.version + 1
     -- Clean units went first: the hot ones go only once nothing else is left
     self:clampHot(itemId)
     return units
@@ -303,7 +308,11 @@ end
 ---@param units integer
 function StockComponent:set(itemId, units)
     units = math.floor(units or 0)
-    self.units[itemId] = units > 0 and units or nil
+    local nextUnits = units > 0 and units or nil
+    if self.units[itemId] ~= nextUnits then
+        self.units[itemId] = nextUnits
+        self.version = self.version + 1
+    end
     self:clampHot(itemId)
 end
 
@@ -335,7 +344,10 @@ function StockComponent:getTotalUnits()
 end
 
 function StockComponent:clear()
-    self.units = {}
+    if next(self.units) ~= nil then
+        self.units = {}
+        self.version = self.version + 1
+    end
     self.hot = nil
 end
 
