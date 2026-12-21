@@ -565,7 +565,9 @@ function StationFrame.button(label, opts)
         Gui:setBorderColor(Motion.mix((on and enabled) and C.ACCENT or C.DASH, PRESS_EDGE, glow))
         color = not enabled and C.DIM or (on and C.ACCENT or C.TEXT)
     end
-    local progress, fired, tapped = 0, false, false
+    ---@type number
+    local progress = 0
+    local fired, tapped = false, false
     if opts.hold and enabled then
         progress, fired, tapped = holdState(index .. "|" .. label, hover)
         -- Held on the keyboard instead (its key): the ring shows that too
