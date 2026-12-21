@@ -144,7 +144,7 @@ function StationTabs.contracts(_station, W, H)
     StationFrame.titleBar("STATION CONTRACTS", string.format("%d posted", #posted), function()
         StationFrame.search("contracts", 180, "Search contracts")
         txt(string.format("DONE %d", ContractBoard.completed), F.MONO, 13, C.SUB)
-        if dock and button("REFRESH", { kind = "outline", height = 30, size = 11, pad = 10 }) then
+        if dock and button("REFRESH", { kind = "outline", height = 30, size = StationFrame.type.caption, pad = 10 }) then
             local n = ContractBoard:redraw(g, dock)
             notify(n > 0 and string.format("%d new contract%s posted.", n, n == 1 and "" or "s")
                 or "No new contracts.")

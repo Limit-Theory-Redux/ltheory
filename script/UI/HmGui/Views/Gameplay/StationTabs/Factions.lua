@@ -162,7 +162,7 @@ local function standingLine(faction)
     local cost = Reputation:reparations(faction)
     if cost and not held then
         if button("REPARATIONS " .. StationFrame.credits(cost), {
-                height = 26, size = 11, pad = 10 }) then
+                height = 26, size = StationFrame.type.caption, pad = 10 }) then
             if PlayerWallet:remove(cost, "Reparations (" .. Factions.name(faction) .. ")") then
                 Reputation:payReparations(faction)
                 notify(string.format("Reparations paid: %s is no longer hostile.", Factions.name(faction)), true,
@@ -193,12 +193,12 @@ local function diplomacyLine(polityId)
             or ((st.stance == "pact" or st.stance == "alliance") and C.GAIN)
             or (st.stance == "truce" and C.ACCENT)
             or C.SUB
-        txt(stLabel, F.BODY_SEMI, 11, stCol)
-        txt(string.format("·  Exhaustion %d%%", exPct), F.BODY, 11, C.DIM)
+        txt(stLabel, F.BODY_SEMI, StationFrame.type.label, stCol)
+        txt(string.format("·  Exhaustion %d%%", exPct), F.BODY, StationFrame.type.caption, C.DIM)
         if st.canTruce then
             local afford = PlayerWallet.balance >= st.truceCost
             if button("TRUCE " .. StationFrame.credits(st.truceCost), {
-                    height = 24, size = 10, pad = 8, enabled = afford }) then
+                    height = 26, size = StationFrame.type.caption, pad = 8, enabled = afford }) then
                 local ok, err = PlayerFaction:signTruce(polityId)
                 notify(ok and string.format("Signed a timed truce with %s.", Factions.name(polityId))
                     or ("Cannot sign truce: " .. (err or "no")), ok, ok and "trade_buy" or nil)
@@ -207,21 +207,21 @@ local function diplomacyLine(polityId)
         if st.canPact then
             local afford = PlayerWallet.balance >= st.pactCost
             if button("PACT " .. StationFrame.credits(st.pactCost), {
-                    height = 24, size = 10, pad = 8, kind = afford and "primary" or nil, enabled = afford }) then
+                    height = 26, size = StationFrame.type.caption, pad = 8, kind = afford and "primary" or nil, enabled = afford }) then
                 local ok, err = PlayerFaction:signPact(polityId)
                 notify(ok and string.format("Signed a trade pact with %s.", Factions.name(polityId))
                     or ("Cannot sign pact: " .. (err or "no")), ok, ok and "trade_buy" or nil)
             end
         end
         if st.canDeclareWar then
-            if button("WAR", { height = 24, size = 10, pad = 8, kind = "danger", hold = true, popupHold = true }) then
+            if button("WAR", { height = 26, size = StationFrame.type.caption, pad = 8, kind = "danger", hold = true, popupHold = true }) then
                 local ok, err = PlayerFaction:declareWar(polityId)
                 notify(ok and string.format("Declared war on %s!", Factions.name(polityId))
                     or ("Cannot declare war: " .. (err or "no")), ok)
             end
         end
     else
-        txt(string.format("War exhaustion %d%%", exPct), F.BODY, 11, C.DIM)
+        txt(string.format("War exhaustion %d%%", exPct), F.BODY, StationFrame.type.caption, C.DIM)
     end
     Gui:endContainer()
 end
@@ -345,17 +345,17 @@ local function influenceList(width, height, here)
         Gui:beginHorizontalContainer()
         Gui:setSpacing(px(8))
         txt(name, F.BODY_SEMI, 14, held and rgbColor(PlayerFaction:color()) or C.TEXT)
-        if held then txt("HELD", F.BODY_SEMI, 10, C.GAIN) end
-        if e.id == here then txt("HERE", F.BODY_SEMI, 10, C.VALUE) end
+        if held then txt("HELD", F.BODY_SEMI, StationFrame.type.label, C.GAIN) end
+        if e.id == here then txt("HERE", F.BODY_SEMI, StationFrame.type.label, C.VALUE) end
         Gui:endContainer()
         sharesBar(width - 170, 6, e.id)
         txt(sharesText(e.id), F.BODY, 12, C.SUB)
-        txt(ledgerText(e.id), F.BODY, 11, C.DIM)
+        txt(ledgerText(e.id), F.BODY, StationFrame.type.caption, C.DIM)
         Gui:endContainer()
         local can = PlayerFaction:canClaim(e.id)
         if can then
             local cost = PlayerFaction:claimCost(e.id)
-            if button("CLAIM " .. StationFrame.credits(cost), { width = 120, height = 30, size = 11, pad = 6,
+            if button("CLAIM " .. StationFrame.credits(cost), { width = 128, height = 30, size = StationFrame.type.caption, pad = 6,
                     kind = "primary", enabled = PlayerWallet.balance >= cost }) then
                 game():confirmStandingCost("Claiming " .. name, PlayerFaction:claimStanding(e.id), function()
                     local ok, err = PlayerFaction:claim(e.id)
@@ -363,7 +363,7 @@ local function influenceList(width, height, here)
                 end)
             end
         elseif e.id ~= here and galaxy then
-            if button("COURSE", { width = 120, height = 30, size = 11 }) then
+            if button("COURSE", { width = 128, height = 30, size = StationFrame.type.caption }) then
                 local route = GalaxyGenerator:route(galaxy, here, e.id)
                 if route and #route > 0 then
                     g:setCourse(route)
@@ -441,7 +441,7 @@ local function renderEmpire(W, H)
         for idx, swatch in ipairs(PlayerFaction.COLORS) do
             local sel = (uiState.draftColor == idx)
             if button(swatch.name:upper(), {
-                    height = 30, size = 11, pad = 12,
+                    height = 30, size = StationFrame.type.caption, pad = 12,
                     kind = sel and "primary" or nil,
                 }) then
                 uiState.draftColor = idx
@@ -673,7 +673,7 @@ local function renderArmy(W, H)
     for _, f in ipairs(PlayerArmy.fleets) do
         local isSel = fleet ~= nil and f.id == fleet.id
         if button(string.format("%s (%d)", f.name, #f.ships), {
-                height = 30, size = 11, pad = 10,
+                height = 30, size = StationFrame.type.caption, pad = 10,
                 kind = isSel and "primary" or nil,
             }) then
             PlayerArmy.selectedFleetId = f.id
@@ -681,7 +681,7 @@ local function renderArmy(W, H)
         end
     end
     if #PlayerArmy.fleets < PlayerArmy.MAX_FLEETS then
-        if button("+ NEW FLEET", { height = 30, size = 11, pad = 10 }) then
+        if button("+ NEW FLEET", { height = 30, size = StationFrame.type.caption, pad = 10 }) then
             local created, err = PlayerArmy:createFleet(nil, sysId)
             if created then
                 fleet = created
@@ -722,19 +722,19 @@ local function renderArmy(W, H)
         Gui:beginHorizontalContainer()
         Gui:setSpacing(px(24))
         Gui:beginVerticalContainer()
-        txt("COMBAT POWER", F.MONO, 10, C.DIM)
+        txt("COMBAT POWER", F.MONO, StationFrame.type.label, C.DIM)
         txt(tostring(power), F.HEAD, 22, C.VALUE)
         Gui:endContainer()
         Gui:beginVerticalContainer()
-        txt("FLEET HULL", F.MONO, 10, C.DIM)
+        txt("FLEET HULL", F.MONO, StationFrame.type.label, C.DIM)
         txt(string.format("%d%%", hpPct), F.HEAD, 22, hpPct < 50 and C.WARN or C.GAIN)
         Gui:endContainer()
         Gui:beginVerticalContainer()
-        txt("SHIPS", F.MONO, 10, C.DIM)
+        txt("SHIPS", F.MONO, StationFrame.type.label, C.DIM)
         txt(string.format("%d / %d", #fleet.ships, PlayerArmy.MAX_SHIPS_PER_FLEET), F.HEAD, 22, C.TEXT)
         Gui:endContainer()
         Gui:beginVerticalContainer()
-        txt("UPKEEP", F.MONO, 10, C.DIM)
+        txt("UPKEEP", F.MONO, StationFrame.type.label, C.DIM)
         txt(StationFrame.credits(upkeep) .. "/hr", F.HEAD, 22, C.VALUE)
         Gui:endContainer()
         Gui:endContainer()
@@ -751,7 +751,7 @@ local function renderArmy(W, H)
         if repCost > 0 then
             local canRep = (not inTransit) and PlayerWallet.balance >= repCost
             if button(string.format("REPAIR FLEET (%s)", StationFrame.credits(repCost)), {
-                    height = 30, size = 11, pad = 12,
+                    height = 30, size = StationFrame.type.caption, pad = 12,
                     kind = canRep and "primary" or nil,
                     enabled = canRep,
                 }) then
@@ -761,12 +761,12 @@ local function renderArmy(W, H)
             end
         end
         if fleet.order ~= "idle" and not inTransit then
-            if button("HOLD / IDLE", { height = 30, size = 11, pad = 12 }) then
+            if button("HOLD / IDLE", { height = 30, size = StationFrame.type.caption, pad = 12 }) then
                 fleet.order = "idle"
                 fleet.lastReport = "Holding position in " .. locName
             end
         end
-        if button("DISBAND FLEET", { height = 30, size = 11, pad = 12, kind = "danger", hold = true }) then
+        if button("DISBAND FLEET", { height = 30, size = StationFrame.type.caption, pad = 12, kind = "danger", hold = true }) then
             local name = fleet.name
             PlayerArmy:disbandFleet(fleet.id)
             if g.syncArmyShips then g:syncArmyShips() end
@@ -797,7 +797,7 @@ local function renderArmy(W, H)
                 s.commissioned and C.VALUE or C.TEXT, F.BODY_SEMI)
             cell(110, tostring(s.power), F.MONO, 13, C.VALUE, RIGHT)
             cell(110, string.format("%d%%", sPct), F.MONO, 13, sPct < 45 and C.WARN or C.GAIN, RIGHT)
-            cell(90, StationFrame.credits(s.upkeep) .. "/h", F.MONO, 11, C.DIM, RIGHT)
+            cell(90, StationFrame.credits(s.upkeep) .. "/h", F.MONO, StationFrame.type.mono, C.DIM, RIGHT)
             StationFrame.endRow()
         end
         StationFrame.endList()
@@ -820,11 +820,11 @@ local function renderArmy(W, H)
         local spec = PlayerArmy.SQUADRONS[cKey]
         local canHire = PlayerWallet.balance >= spec.cost
         StationFrame.row(58, false, 16, 10)
-        StationFrame.twoLine(sideW - 32 - 20 - 72 - 80 - 8, spec.name,
+        StationFrame.twoLine(sideW - 32 - 20 - 72 - 86 - 8, spec.name,
             string.format("Pwr %d  ·  %s/hr upkeep", spec.power, StationFrame.credits(spec.upkeep)),
             C.TEXT, F.BODY_SEMI)
         cell(72, StationFrame.credits(spec.cost), F.MONO, 12, canHire and C.VALUE or C.DIM, RIGHT)
-        if button("RECRUIT", { width = 80, pad = 8, height = 28, size = 11, kind = canHire and "primary" or nil, enabled = canHire }) then
+        if button("RECRUIT", { width = 86, pad = 8, height = 28, size = StationFrame.type.caption, kind = canHire and "primary" or nil, enabled = canHire }) then
             local ok, err = PlayerArmy:recruitSquadron(fleet and fleet.id or nil, cKey, sysId)
             if ok and g.syncArmyShips then g:syncArmyShips() end
             local failMsg = (err ~= nil and tostring(err) ~= "") and ("Cannot recruit: " .. tostring(err)) or "Cannot recruit squadron."
@@ -869,7 +869,7 @@ local function renderArmy(W, H)
             StationFrame.twoLine(sideW - 216, string.format("%s  (×%d)", hull.name, entry.qty),
                 string.format("Class %s  ·  Crew fee %s", hull.class or "S", StationFrame.credits(crewFee)),
                 C.VALUE, F.BODY_SEMI)
-            if button("COMMISSION", { width = 104, height = 28, size = 11, kind = canCom and "primary" or nil, enabled = canCom }) then
+            if button("COMMISSION", { width = 112, height = 28, size = StationFrame.type.caption, kind = canCom and "primary" or nil, enabled = canCom }) then
                 local ok, err = PlayerArmy:commissionHull(fleet and fleet.id or nil, hull, hangar, sysId)
                 if ok and g.syncArmyShips then g:syncArmyShips() end
                 local failMsg = (err ~= nil and tostring(err) ~= "") and ("Cannot commission: " .. tostring(err)) or "Cannot commission hull."
@@ -928,7 +928,7 @@ local function factions(_station, W, H)
         Gui:setBorderColor(C.EDGE)
         Gui:setBackgroundColor(Color(1, 1, 1, 0.04))
         Gui:setPaddingEx(px(8), px(3), px(8), px(3))
-        txt(lore.title:upper(), F.BODY_SEMI, 11, factionColor(faction))
+        txt(lore.title:upper(), F.BODY_SEMI, StationFrame.type.label, factionColor(faction))
         Gui:endContainer()
         txt('"' .. lore.motto .. '"', F.BODY_SEMI, 13, C.TEXT)
         Gui:endContainer()

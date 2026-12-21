@@ -166,6 +166,9 @@ HeadlessEnv.setPreload("UI.HmGui.Components.ScrollBar", function()
 end)
 HeadlessEnv.setPreload("UI.HmGui.Styles.EdgeStyle", function()
     return {
+        MIN_DESIGN_PX = 12,
+        MIN_EFFECTIVE_PX = 11,
+        type = { caption = 12, label = 12, mono = 12, body = 13, title = 14, value = 15, display = 18 },
         color = {
             none = Color(0, 0, 0, 0),
             tealWash = Color(0.25, 0.82, 0.75, 0.10),

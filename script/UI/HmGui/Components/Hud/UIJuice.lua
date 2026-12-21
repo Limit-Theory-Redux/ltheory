@@ -297,7 +297,7 @@ function UIJuice.renderGains(dt, s, winW, winH)
         and math.min(defaultBottom, math.floor(reservedTop - 12 * s + 0.5))
         or defaultBottom
     bottom = math.max(cardH + math.floor(16 * s + 0.5), bottom)
-    local noteFont = require("Render.Cache").Font("RobotoMedium", math.max(9, math.floor(10 * s + 0.5))) --[[@as Font]]
+    local noteFont = require("Render.Cache").Font("RobotoMedium", math.max(11, math.floor(12 * s + 0.5))) --[[@as Font]]
     local figureFont = require("Render.Cache").Font("RobotoMedium", math.max(14, math.floor(21 * s + 0.5))) --[[@as Font]]
     local labelFont = require("Render.Cache").Font("Roboto", math.max(11, math.floor(13 * s + 0.5))) --[[@as Font]]
     local stripe = math.max(2, math.floor(3 * s + 0.5))
@@ -434,7 +434,7 @@ function UIJuice.renderBanners(dt, s, winW)
     local alpha = math.max(0, math.min(1, fadeIn * fadeOut))
     local c = b.color
 
-    local kickFont = require("Render.Cache").Font("RobotoMedium", math.max(10, math.floor(11 * s + 0.5))) --[[@as Font]]
+    local kickFont = require("Render.Cache").Font("RobotoMedium", math.max(11, math.floor(12 * s + 0.5))) --[[@as Font]]
     local detFont = require("Render.Cache").Font("Roboto", math.max(12, math.floor(13 * s + 0.5))) --[[@as Font]]
     local maxTextW = 560 * s
     local kickText = (b.count or 1) > 1 and string.format("%s  ×%d", b.kicker, b.count) or b.kicker

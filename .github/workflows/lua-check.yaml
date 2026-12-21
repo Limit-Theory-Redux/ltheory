@@ -22,6 +22,7 @@ on:
             - "tools/ci/save_schema.py"
             - "tools/ci/config_check.py"
             - "tools/ci/resource_check.py"
+            - "tools/ci/ui_typography_check.py"
             - "tools/ci/run_lua_tests.py"
             - "tools/ci/test_save_file.lua"
             - "tools/code-check.lua"
@@ -53,6 +54,7 @@ on:
             - "tools/ci/save_schema.py"
             - "tools/ci/config_check.py"
             - "tools/ci/resource_check.py"
+            - "tools/ci/ui_typography_check.py"
             - "tools/ci/run_lua_tests.py"
             - "tools/ci/test_save_file.lua"
             - "tools/code-check.lua"
@@ -99,6 +101,9 @@ jobs:
 
             - name: Resource references, shader includes, and case collisions
               run: python3 tools/ci/resource_check.py
+
+            - name: HmGui typography minimum size and text contrast guardrails
+              run: python3 tools/ci/ui_typography_check.py
 
             - name: Setup LuaJIT
               uses: ./.github/actions/setup-luajit
