@@ -154,7 +154,7 @@ function WeaponsPanel.drawSlot(info, size)
     if showLivePct then
         local pctStr = info.lockTag == "OUT" and "OUT" or string.format("%d%%", info.hitPct)
         local txtCol = info.firing and C.text or arcCol
-        Gui:text(pctStr, Cache.Font("FiraMono", 11) --[[@as Font]], txtCol)
+        Gui:text(pctStr, E.mono(E.type.mono), txtCol)
         Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
     end
 
@@ -166,7 +166,7 @@ function WeaponsPanel.drawSlot(info, size)
     Gui:setBackgroundColor(Color(0.03, 0.05, 0.09, 0.90))
     Gui:setBorderWidth(1)
     Gui:setBorderColor(disabled and C.dim or arcCol)
-    Gui:text(tostring(gIdx), Cache.Font("FiraMono", 10) --[[@as Font]], disabled and C.dim or C.text)
+    Gui:text(tostring(gIdx), E.mono(E.type.mono), disabled and C.dim or C.text)
     Gui:endContainer()
 
     Gui:endContainer()

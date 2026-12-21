@@ -16,11 +16,29 @@ local PRESS_EDGE = Color(0.85, 1.00, 0.97, 1.0)
 
 local EdgeStyle = {}
 
+EdgeStyle.MIN_DESIGN_PX = 12
+EdgeStyle.MIN_EFFECTIVE_PX = 11
+
+--- Semantic type scale (design pixels at 1080p, 1.0x HUD scale).
+--- Every role is at least 12px; `EdgeStyle.effectiveSize` also enforces an
+--- 11px on-screen floor when `GameState.ui.hudScale` shrinks the HUD.
+EdgeStyle.type = {
+    caption = 12, -- secondary metadata, badges, timestamps, keycaps
+    label   = 12, -- uppercase section and field kickers (medium weight)
+    mono    = 12, -- tabular numbers, counters, distances, shortcuts
+    body    = 13, -- standard body copy, row labels, buttons
+    title   = 14, -- panel and card headers
+    value   = 15, -- primary numeric readouts
+    display = 18, -- hero stats and large numeric figures
+}
+
 EdgeStyle.color = {
     text     = Color(0.89, 0.91, 0.93, 1.00),
     sub      = Color(0.76, 0.79, 0.82, 1.00),
     dim      = Color(0.55, 0.58, 0.62, 1.00),
-    faint    = Color(0.55, 0.58, 0.62, 0.55),
+    muted    = Color(0.60, 0.63, 0.67, 0.85), -- secondary text labels/counters (AA contrast on HUD bg)
+    disabled = Color(0.56, 0.59, 0.63, 0.80), -- disabled controls and locked states (AA contrast on HUD bg)
+    faint    = Color(0.55, 0.58, 0.62, 0.55), -- decorative non-text bars only (never for text widgets)
     teal     = Color(0.25, 0.82, 0.75, 1.00),
     tealSoft = Color(0.25, 0.82, 0.75, 0.40),
     tealWash = Color(0.25, 0.82, 0.75, 0.10),
@@ -49,20 +67,70 @@ local FACE = {
     thin = "RobotoThin",
 }
 
---- Roboto at `size` (weight "regular", "light", "medium", "bold" or "thin").
----@param size number
----@param weight string|nil
----@return Font
-function EdgeStyle.font(size, weight)
-    return Cache.Font(FACE[weight or "regular"] or FACE.regular, size) --[[@as Font]]
+--- Resolve a design pixel size (or semantic role name from `EdgeStyle.type`)
+--- while enforcing the 12px design floor and the 11px effective on-screen
+--- pixel floor for `scale` (defaults to `EdgeStyle.hudScale()`).
+---@param size number|string
+---@param scale number|nil
+---@return number
+function EdgeStyle.effectiveSize(size, scale)
+    local base = type(size) == "string" and (EdgeStyle.type[size] or EdgeStyle.type.body) or size
+    ---@cast base number
+    base = math.max(EdgeStyle.MIN_DESIGN_PX, base)
+    local s = scale
+    if s == nil and Window and GameState and GameState.ui then
+        s = EdgeStyle.hudScale()
+    end
+    if s and s > 0 and base * s < EdgeStyle.MIN_EFFECTIVE_PX then
+        return math.ceil(EdgeStyle.MIN_EFFECTIVE_PX / s)
+    end
+    return base
 end
 
---- FiraMono at `size`, for numbers, keys and the log.
----@param size number
----@param medium boolean|nil
+--- Ratio by which minimum-size text is boosted above its design size at
+--- `scale` (1.0 whenever `MIN_DESIGN_PX * scale >= MIN_EFFECTIVE_PX`).
+---@param scale number|nil
+---@return number
+function EdgeStyle.textBoost(scale)
+    local s = scale
+    if s == nil and Window and GameState and GameState.ui then
+        s = EdgeStyle.hudScale()
+    end
+    if not s or s <= 0 then return 1 end
+    local floorDesign = EdgeStyle.MIN_EFFECTIVE_PX / s
+    if floorDesign <= EdgeStyle.MIN_DESIGN_PX then return 1 end
+    return floorDesign / EdgeStyle.MIN_DESIGN_PX
+end
+
+--- Scale a tight fixed design width/height so boosted minimum-size text
+--- still fits cleanly at low HUD scales without growing larger on screen
+--- than its 1080p 1.0x footprint.
+---@param designPx number
+---@param scale number|nil
+---@return number
+function EdgeStyle.fitWidth(designPx, scale)
+    local boost = EdgeStyle.textBoost(scale)
+    if boost <= 1 then return designPx end
+    return math.ceil(designPx * boost)
+end
+
+--- Roboto at `size` (number or semantic role; weight "regular", "light",
+--- "medium", "bold" or "thin").
+---@param size number|string
+---@param weight string|nil
+---@param scale number|nil
 ---@return Font
-function EdgeStyle.mono(size, medium)
-    return Cache.Font(medium and "FiraMonoMedium" or "FiraMono", size) --[[@as Font]]
+function EdgeStyle.font(size, weight, scale)
+    return Cache.Font(FACE[weight or "regular"] or FACE.regular, EdgeStyle.effectiveSize(size, scale)) --[[@as Font]]
+end
+
+--- FiraMono at `size` (number or semantic role), for numbers, keys and the log.
+---@param size number|string
+---@param medium boolean|nil
+---@param scale number|nil
+---@return Font
+function EdgeStyle.mono(size, medium, scale)
+    return Cache.Font(medium and "FiraMonoMedium" or "FiraMono", EdgeStyle.effectiveSize(size, scale)) --[[@as Font]]
 end
 
 --- The HUD's scale: the window's height against 1080p, times the player's
@@ -75,9 +143,9 @@ end
 --- A small upper-case label, dim unless `color` is given.
 ---@param s string
 ---@param color Color|nil
----@param size number|nil
+---@param size number|string|nil
 function EdgeStyle.label(s, color, size)
-    Gui:text(string.upper(s), EdgeStyle.font(size or 10, "medium"), color or EdgeStyle.color.dim)
+    Gui:text(string.upper(s), EdgeStyle.font(size or EdgeStyle.type.label, "medium"), color or EdgeStyle.color.dim)
 end
 
 --- Text in a box `width` wide, aligned left, centre or right.
@@ -228,8 +296,8 @@ function EdgeStyle.button(label, width, primary, enabled)
         Gui:setBackgroundColor(Motion.mix(hover and C.hover or C.none, PRESS_FILL, glow * 0.8))
         Gui:setBorderColor(Motion.mix(hover and C.teal or C.edge, PRESS_EDGE, glow))
     end
-    Gui:text(label, EdgeStyle.font(13, "medium"),
-        not enabled and C.faint or (primary and hover and C.bgSolid or (hover and C.text or C.sub)))
+    Gui:text(label, EdgeStyle.font(EdgeStyle.type.body, "medium"),
+        not enabled and C.disabled or (primary and hover and C.bgSolid or (hover and C.text or C.sub)))
     Gui:endContainer()
     return hover and Input:mouse():isPressed(MouseControl.Left) or false
 end
@@ -259,8 +327,8 @@ function EdgeStyle.rowButton(label, width, primary, enabled, height)
         Gui:setBackgroundColor(Motion.mix(hover and C.hover or C.none, PRESS_FILL, glow * 0.8))
         Gui:setBorderColor(Motion.mix(hover and C.teal or C.edge, PRESS_EDGE, glow))
     end
-    Gui:text(label, EdgeStyle.font(11, "medium"),
-        not enabled and C.faint or (primary and hover and C.bgSolid or (hover and C.text or C.sub)))
+    Gui:text(label, EdgeStyle.font(EdgeStyle.type.caption, "medium"),
+        not enabled and C.disabled or (primary and hover and C.bgSolid or (hover and C.text or C.sub)))
     Gui:endContainer()
     return hover and Input:mouse():isPressed(MouseControl.Left) or false
 end
@@ -339,7 +407,7 @@ function EdgeStyle.keycap(key)
     Gui:setPadding(6, 1)
     Gui:setBorderWidth(1)
     Gui:setBorderColor(EdgeStyle.color.edge)
-    Gui:text(key, EdgeStyle.mono(11), EdgeStyle.color.dim)
+    Gui:text(key, EdgeStyle.mono(EdgeStyle.type.mono), EdgeStyle.color.dim)
     Gui:endContainer()
 end
 

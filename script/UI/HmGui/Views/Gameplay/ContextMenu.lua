@@ -61,7 +61,7 @@ end
 ---@param size number
 ---@return Font
 local function font(size)
-    return Cache.Font("Unageo-Medium", size) --[[@as Font]]
+    return Cache.Font("Unageo-Medium", E.effectiveSize(size)) --[[@as Font]]
 end
 
 --- Open a menu: `actions` is the list, or a function giving it (called each
@@ -120,7 +120,7 @@ local function quantityRow(m)
         Gui:setPadding(6, 2)
         local hover = Gui:isMouseOver(FocusType.Mouse)
         Gui:setBackgroundColor(hover and C.tealWash or C.none)
-        Gui:text(label, font(11), hover and C.text or C.sub)
+        Gui:text(label, font(E.type.caption), hover and C.text or C.sub)
         Gui:endContainer()
         if hover and Input:mouse():isPressed(MouseControl.Left) then
             m.qty = value -- the box shows it afresh
@@ -184,7 +184,7 @@ function ContextMenu.render()
         Gui:setPadding(8, 0)
         local hover = Gui:isMouseOver(FocusType.Mouse)
         Gui:setBackgroundColor(hover and enabled and C.tealWash or C.none)
-        Gui:text(action.label, font(14), enabled and (hover and C.text or C.sub) or C.faint)
+        Gui:text(action.label, font(E.type.title), enabled and (hover and C.text or C.sub) or C.disabled)
         Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
         if action.key then
             Gui:beginStackContainer()

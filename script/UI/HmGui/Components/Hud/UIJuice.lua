@@ -290,7 +290,7 @@ end
 function UIJuice.renderGains(dt, s, winW, winH)
     local cardH, gap, right = math.floor(58 * s + 0.5), math.floor(8 * s + 0.5), math.floor(28 * s + 0.5)
     local bottom = math.floor(winH * 0.78)
-    local noteFont = require("Render.Cache").Font("RobotoMedium", math.max(9, math.floor(10 * s + 0.5))) --[[@as Font]]
+    local noteFont = require("Render.Cache").Font("RobotoMedium", math.max(11, math.floor(12 * s + 0.5))) --[[@as Font]]
     local figureFont = require("Render.Cache").Font("RobotoMedium", math.max(14, math.floor(21 * s + 0.5))) --[[@as Font]]
     local labelFont = require("Render.Cache").Font("Roboto", math.max(11, math.floor(13 * s + 0.5))) --[[@as Font]]
     local stripe = math.max(2, math.floor(3 * s + 0.5))
@@ -447,7 +447,7 @@ function UIJuice.renderOverlay()
             local alpha = math.max(0, math.min(1, fadeIn * fadeOut))
             local c = b.color
 
-            local kickFont = require("Render.Cache").Font("RobotoMedium", math.max(10, math.floor(11 * s + 0.5))) --[[@as Font]]
+            local kickFont = require("Render.Cache").Font("RobotoMedium", math.max(11, math.floor(12 * s + 0.5))) --[[@as Font]]
             local detFont = require("Render.Cache").Font("Roboto", math.max(12, math.floor(13 * s + 0.5))) --[[@as Font]]
             local maxTextW = 560 * s
             local kickText = (b.count or 1) > 1 and string.format("%s  ×%d", b.kicker, b.count) or b.kicker

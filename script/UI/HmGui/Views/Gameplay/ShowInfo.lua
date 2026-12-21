@@ -95,7 +95,7 @@ end
 ---@param title string
 local function section(title)
     E.gap(1, 6)
-    E.label(title, C.dim, 10)
+    E.label(title, C.dim)
     E.hairline(INNER)
 end
 

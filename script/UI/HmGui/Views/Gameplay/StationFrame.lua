@@ -48,7 +48,10 @@ end
 --- you act on, VALUE a figure worth reading, GAIN and WARN profit and
 --- trouble, ERROR a failed action. What kind a thing is (a crew, a module)
 --- is told by its icon, not a colour.
-local EC = require("UI.HmGui.Styles.EdgeStyle").color
+local EdgeStyle = require("UI.HmGui.Styles.EdgeStyle")
+local EC = EdgeStyle.color
+StationFrame.type = EdgeStyle.type
+StationFrame.MIN_EFFECTIVE_PX = EdgeStyle.MIN_EFFECTIVE_PX
 StationFrame.C = {
     BG = hex("#06080C"),        -- the screen
     HEAD = hex("#090C11"),      -- the header bar
@@ -171,14 +174,17 @@ end
 ------------------------------------------------------------------------------
 -- Pieces
 
---- Text in a font at a design size
+--- Text in a font at a design size (or semantic role from `StationFrame.type`).
 ---@param value string|number
 ---@param name string the font
----@param size number
+---@param size number|string
 ---@param color Color|nil
 -- (names in it -- systems, stations, factions, items -- are links: RichText)
 local function txt(value, name, size, color)
-    RichText.text(value, Cache.Font(name, math.max(8, px(size))) --[[@as Font]], color or C.TEXT)
+    local base = type(size) == "string" and (StationFrame.type[size] or StationFrame.type.body) or size
+    ---@cast base number
+    local design = math.max(StationFrame.type.caption, base)
+    RichText.text(value, Cache.Font(name, math.max(StationFrame.MIN_EFFECTIVE_PX, px(design))) --[[@as Font]], color or C.TEXT)
 end
 StationFrame.txt = txt
 
@@ -186,7 +192,7 @@ StationFrame.txt = txt
 ---@param value string
 ---@param color Color|nil
 local function kicker(value, color)
-    txt(tostring(value):upper(), F.BODY_SEMI, 10, color or C.DIM)
+    txt(tostring(value):upper(), F.BODY_SEMI, StationFrame.type.label, color or C.DIM)
 end
 StationFrame.label = kicker
 
@@ -224,7 +230,7 @@ local function figureTxt(value, name, size, color)
     Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Bottom)
     Gui:setSpacing(px(math.max(2, size * 0.25)))
     txt(num, name, size, color)
-    txt(unit, F.BODY, math.max(9, size * 0.72), C.DIM)
+    txt(unit, F.BODY, math.max(StationFrame.type.caption, math.floor(size * 0.72 + 0.5)), C.DIM)
     Gui:endContainer()
 end
 StationFrame.figureTxt = figureTxt
@@ -290,7 +296,7 @@ function StationFrame.keycap(key, size)
     Gui:setPadding(px(5), px(1))
     Gui:setBorderWidth(1)
     Gui:setBorderColor(C.DASH)
-    txt(key, F.MONO, size or 11, C.DIM)
+    txt(key, F.MONO, size or StationFrame.type.mono, C.DIM)
     Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
     Gui:endContainer()
 end
@@ -527,8 +533,8 @@ function StationFrame.button(label, opts)
         Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
         Gui:setChildrenAlignment(AlignHorizontal.Center, AlignVertical.Center)
         Gui:setSpacing(px(8))
-        txt(StationFrame.sentence(label), opts.font or F.BODY_SEMI, math.max(12, opts.size or 13), color)
-        if opts.key then StationFrame.keycap(opts.key, 10) end
+        txt(StationFrame.sentence(label), opts.font or F.BODY_SEMI, math.max(StationFrame.type.caption, opts.size or StationFrame.type.body), color)
+        if opts.key then StationFrame.keycap(opts.key, StationFrame.type.mono) end
         if opts.hold then
             local d = px(12)
             Gui:beginStackContainer()
@@ -894,7 +900,7 @@ function StationFrame.columns(cols, padX, sortState)
             Gui:setChildrenAlignment(align, AlignVertical.Center)
             local hover = Gui:isMouseOver(FocusType.Mouse)
             if hover then Gui:setBackgroundColor(C.HOVER) end
-            txt(label, F.BODY_SEMI, 10, active and C.VALUE or (hover and C.TEXT or C.DIM))
+            txt(label, F.BODY_SEMI, StationFrame.type.label, active and C.VALUE or (hover and C.TEXT or C.DIM))
             Gui:setAlignment(align, AlignVertical.Center)
             Gui:endContainer()
             if clicked(hover) then
@@ -907,7 +913,7 @@ function StationFrame.columns(cols, padX, sortState)
                 end
             end
         else
-            cell(c[1], tostring(c[2]):upper(), F.BODY_SEMI, 10, C.DIM, c[3])
+            cell(c[1], tostring(c[2]):upper(), F.BODY_SEMI, StationFrame.type.label, C.DIM, c[3])
         end
     end
     Gui:endContainer()
@@ -1297,7 +1303,7 @@ end
 ---@param font string|nil (F.BODY)
 function StationFrame.para(width, value, size, color, font)
     font = font or F.BODY
-    local sizePx = math.max(8, px(size or 14))
+    local sizePx = math.max(StationFrame.MIN_EFFECTIVE_PX, px(math.max(StationFrame.type.caption, size or 14)))
     Gui:beginVerticalContainer()
     Gui:setSpacing(px(3))
     for _, l in ipairs(wrapLines(tostring(value), font, sizePx, px(width))) do
@@ -1315,7 +1321,7 @@ end
 function StationFrame.pair(width, label, value, color)
     Gui:beginStackContainer()
     Gui:setFixedWidth(px(width))
-    txt(tostring(label):upper(), F.BODY_SEMI, 11, C.DIM)
+    txt(tostring(label):upper(), F.BODY_SEMI, StationFrame.type.label, C.DIM)
     Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
     figureTxt(value, F.BODY_SEMI, 14, flashed(label, value, color or C.TEXT))
     Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
@@ -1689,7 +1695,7 @@ local function header(args)
         Gui:beginHorizontalContainer()
         Gui:setSpacing(px(8))
         Gui:setChildrenAlignment(AlignHorizontal.Right, AlignVertical.Center)
-        if note and noteColor then txt(note, F.BODY_SEMI, 11, noteColor) end
+        if note and noteColor then txt(note, F.BODY_SEMI, StationFrame.type.caption, noteColor) end
         kicker(label)
         Gui:endContainer()
         Gui:beginHorizontalContainer()
@@ -1736,7 +1742,7 @@ local function tabStrip(args)
     -- Q and E step through the tabs: their caps at the strip's ends
     Gui:beginStackContainer()
     Gui:setMarginEx(px(14), 0, px(2), 0)
-    StationFrame.keycap("Q", 10)
+    StationFrame.keycap("Q", StationFrame.type.mono)
     Gui:endContainer()
     local tabCount = #(args.tabs or {})
     local tabPad = tabCount >= 12 and 10 or 14
@@ -1773,7 +1779,7 @@ local function tabStrip(args)
     end
     Gui:beginStackContainer()
     Gui:setMarginEx(px(2), 0, 0, 0)
-    StationFrame.keycap("E", 10)
+    StationFrame.keycap("E", StationFrame.type.mono)
     Gui:endContainer()
     Gui:endContainer()
 

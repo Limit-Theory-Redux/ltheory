@@ -110,7 +110,7 @@ function StationTabs.fence(_station, W, H)
         Gui:beginStackContainer()
         Gui:setFixedWidth(px(130))
         Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
-        if button("SELL ALL", { width = StationFrame.split(110, 1)[1], height = 30, size = 11, kind = "primary" }) then
+        if button("SELL ALL", { width = StationFrame.split(110, 1)[1], height = 30, size = StationFrame.type.caption, kind = "primary" }) then
             fenceSell(r.item.id, r.price, r.contraband, key, now)
         end
         Gui:endContainer()
@@ -204,7 +204,7 @@ function StationTabs.fence(_station, W, H)
         saleRow(def, string.format("%s m³ a unit  ·  you hold %d", grouped(unitVol), hold:count(def.id)), price,
             function()
                 for i, n in ipairs({ 1, 5 }) do
-                    if button("BUY " .. n, { width = twoBuy[i], height = 30, size = 11 }) then
+                    if button("BUY " .. n, { width = twoBuy[i], height = 30, size = StationFrame.type.caption }) then
                         if not PlayerWallet:has(price * n) then
                             notify("Not enough credits.", false)
                         elseif hold:getFreeVolume() < n * unitVol then
@@ -223,7 +223,7 @@ function StationTabs.fence(_station, W, H)
         local price = def.startEquilibriumPrice or 5000
         saleRow(def, string.format("a module  ·  in your storage %d", hangar and hangar:count(def.id) or 0), price,
             function()
-                if button("BUY", { width = oneBuy[1], height = 30, size = 11,
+                if button("BUY", { width = oneBuy[1], height = 30, size = StationFrame.type.caption,
                         enabled = hangar ~= nil and PlayerWallet:has(price) }) then
                     if hangar and PlayerWallet:remove(price, def.displayName) then
                         hangar:add(def.id, 1)

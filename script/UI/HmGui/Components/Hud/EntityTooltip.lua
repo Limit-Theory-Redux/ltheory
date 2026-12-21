@@ -19,7 +19,7 @@ local BAD_COL     = Color(1.00, 0.45, 0.42, 1.00)
 local CARD_W = 280
 local INNER_W = CARD_W - 26
 local NAME_FONT, NAME_SIZE = "TitilliumWebSemiBold", 15
-local PILL_FONT, PILL_SIZE = "TitilliumWebSemiBold", 10
+local PILL_FONT, PILL_SIZE = "TitilliumWebSemiBold", 12
 local ROW_FONT, ROW_SIZE = "TitilliumWeb", 12
 local ROW_H, NOTE_H = 18, 16
 

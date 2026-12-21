@@ -181,10 +181,10 @@ return function(_station, W, H)
         Gui:setFixedWidth(px(190))
         Gui:setSpacing(px(8))
         Gui:setChildrenAlignment(AlignHorizontal.Right, AlignVertical.Center)
-        if button("+1", { width = 56, height = 30, size = 11, enabled = (StationEquity:canBuy(g, e.key)) > 0 }) then
+        if button("+1", { width = 56, height = 30, size = StationFrame.type.caption, enabled = (StationEquity:canBuy(g, e.key)) > 0 }) then
             buy(g, e.key, s.label, 1)
         end
-        if button("SELL ALL", { width = 110, height = 30, size = 11, kind = "outline" }) then
+        if button("SELL ALL", { width = 110, height = 30, size = StationFrame.type.caption, kind = "outline" }) then
             local got = StationEquity:sell(g, e.key, s.shares)
             notify(string.format("Sold your stake in %s: +%s.", s.label, PlayerWallet.format(got)), true)
         end

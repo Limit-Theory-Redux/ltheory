@@ -245,7 +245,7 @@ function StationTabs.cartographics(_station, W, H)
                 and string.format("SELL ALL (%s)", StationFrame.credits(unsubmittedTotal))
                 or "NOTHING TO SELL", {
             kind = unsubmittedCount > 0 and "primary" or nil,
-            height = 30, size = 11, pad = 10,
+            height = 30, size = StationFrame.type.caption, pad = 10,
             enabled = unsubmittedCount > 0 and buyerFaction ~= nil,
         }) then
             local count, credits = SystemSurveyLog:sellAllTo(g, buyerFaction)

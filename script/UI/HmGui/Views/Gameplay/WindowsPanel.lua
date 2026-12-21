@@ -143,7 +143,7 @@ local function invSortHeader(label, key, width, align)
     local hover = Gui:isMouseOver(FocusType.Mouse) and not ScrollBar.anyHovered()
     if hover then Gui:setBackgroundColor(C.hover) end
     local col = active and C.teal or (hover and C.text or C.dim)
-    Gui:text(text, E.font(10, "medium"), col)
+    Gui:text(text, E.font(E.type.label, "medium"), col)
     Gui:setAlignment(align or AlignHorizontal.Left, AlignVertical.Center)
     Gui:endContainer()
     if hover and Input:mouse():isPressed(MouseControl.Left) then
@@ -262,8 +262,8 @@ local function inventory(_)
         Gui:beginHorizontalContainer()
         Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
         Gui:setSpacing(6)
-        Gui:text(thousands(math.floor(w.mass + 0.5)) .. " t", E.mono(12), C.text)
-        Gui:text(tag, E.mono(11), wCol)
+        Gui:text(thousands(math.floor(w.mass + 0.5)) .. " t", E.mono(E.type.mono), C.text)
+        Gui:text(tag, E.mono(E.type.mono), wCol)
         Gui:endContainer()
         Gui:endContainer()
 
@@ -290,11 +290,11 @@ local function inventory(_)
         Gui:setSpacing(6)
         for _, label in ipairs(chips) do
             Gui:beginStackContainer()
-            Gui:setFixedSize(chipW, 20)
+            Gui:setFixedSize(chipW, E.fitWidth(22))
             Gui:setBackgroundColor(Color(1.0, 1.0, 1.0, 0.035))
             Gui:setBorderWidth(1)
             Gui:setBorderColor(Color(wCol.r, wCol.g, wCol.b, 0.35))
-            Gui:text(label, E.mono(11), wCol)
+            Gui:text(label, E.mono(E.type.mono), wCol)
             Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
             Gui:endContainer()
         end
@@ -305,13 +305,14 @@ local function inventory(_)
 
     E.hairline(INNER)
 
-    local nameW = INNER - 3 * 64
+    local numColW = math.min(92, E.fitWidth(68))
+    local nameW = INNER - 3 * numColW
     Gui:beginHorizontalContainer()
     Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
     invSortHeader("ITEM", "name", nameW, AlignHorizontal.Left)
-    invSortHeader("UNITS", "units", 64, AlignHorizontal.Right)
-    invSortHeader("VOLUME", "mass", 64, AlignHorizontal.Right)
-    invSortHeader("WORTH", "worth", 64, AlignHorizontal.Right)
+    invSortHeader("UNITS", "units", numColW, AlignHorizontal.Right)
+    invSortHeader("VOLUME", "mass", numColW, AlignHorizontal.Right)
+    invSortHeader("WORTH", "worth", numColW, AlignHorizontal.Right)
     Gui:endContainer()
     if #rows == 0 then
         empty("The hold is empty", 120)
@@ -336,10 +337,10 @@ local function inventory(_)
         local name = #rawName > 26 and (rawName:sub(1, 24) .. "..") or rawName
         local tierCol = ItemTiers.colorOf(r.item) or C.text
         local rowVol = math.floor((r.item.volume or r.item.mass or 0) * r.units + 0.5)
-        E.cell(name, nameW, E.font(13), tierCol)
-        E.cell(thousands(r.units), 64, E.mono(12), C.sub, AlignHorizontal.Right)
-        E.cell(thousands(rowVol) .. " m³", 64, E.mono(12), C.sub, AlignHorizontal.Right)
-        E.cell(thousands((r.item.startEquilibriumPrice or 0) * r.units), 64, E.mono(12), C.sub,
+        E.cell(name, nameW, E.font(E.type.body), tierCol)
+        E.cell(thousands(r.units), numColW, E.mono(E.type.mono), C.sub, AlignHorizontal.Right)
+        E.cell(thousands(rowVol) .. " m³", numColW, E.mono(E.type.mono), C.sub, AlignHorizontal.Right)
+        E.cell(thousands((r.item.startEquilibriumPrice or 0) * r.units), numColW, E.mono(E.type.mono), C.sub,
             AlignHorizontal.Right)
         Gui:endContainer()
     end
@@ -525,7 +526,7 @@ local function standings(_game)
             E.mono(12), col)
         Gui:beginStackContainer()
         Gui:setFixedWidth(INNER)
-        Gui:text(r.note, E.font(11), C.dim)
+        Gui:text(r.note, E.font(E.type.caption), C.dim)
         Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
         E.label(state, col)
         Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
@@ -533,16 +534,17 @@ local function standings(_game)
         standingTrack(value, col)
         Gui:endContainer()
     end
-    row("Hostile: shot on sight", "Friendly: welcome at their docks", INNER, E.font(11), C.dim, E.font(11), C.dim)
+    row("Hostile: shot on sight", "Friendly: welcome at their docks", INNER, E.font(E.type.caption), C.dim, E.font(E.type.caption), C.dim)
     E.hairline(INNER)
+    local stateW = math.min(110, E.fitWidth(78))
     for _, state in ipairs({ "hostile", "neutral", "friendly" }) do
         Gui:beginHorizontalContainer()
-        E.cell(string.upper(state), 70, E.font(10, "medium"), stateColor(state))
-        E.cell(WHAT_IT_MEANS[state], INNER - 70, E.font(11), C.dim)
+        E.cell(string.upper(state), stateW, E.font(E.type.label, "medium"), stateColor(state))
+        E.cell(WHAT_IT_MEANS[state], INNER - stateW, E.font(E.type.caption), C.dim)
         Gui:endContainer()
     end
-    Gui:text("Shooting a faction's ships costs standing with it;", E.font(11), C.dim)
-    Gui:text("killing its enemies earns standing with it.", E.font(11), C.dim)
+    Gui:text("Shooting a faction's ships costs standing with it;", E.font(E.type.caption), C.dim)
+    Gui:text("killing its enemies earns standing with it.", E.font(E.type.caption), C.dim)
 end
 
 ------------------------------------------------------------------------------
@@ -580,7 +582,7 @@ local function career(_game)
             Gui:setSpacing(6)
             Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
             Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
-            Gui:text(expanded and "▾" or "▸", E.font(11), expanded and col or C.dim)
+            Gui:text(expanded and "▾" or "▸", E.font(E.type.caption), expanded and col or C.dim)
             Gui:text(tr.name, E.font(14, "medium"), C.text)
             Gui:endContainer()
             Gui:beginHorizontalContainer()
@@ -605,7 +607,7 @@ local function career(_game)
             Gui:text(tr.title, E.font(12), col)
             Gui:text(string.format(" · rank %d of %d", tr.rank, tr.maxRank), E.font(12), C.dim)
             Gui:endContainer()
-            Gui:text(xpText, E.mono(11), C.dim)
+            Gui:text(xpText, E.mono(E.type.mono), C.dim)
             Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
             Gui:endContainer()
             local f = tr.nextXp and tr.xp / math.max(1, tr.nextXp) or 1
@@ -620,7 +622,7 @@ local function career(_game)
 
                 if tr.description ~= "" then
                     E.label("How to earn")
-                    E.para(tr.description, E.font(11), C.sub, INNER - 24)
+                    E.para(tr.description, E.font(E.type.caption), C.sub, INNER - 24)
                 end
 
                 if tr.bountyPrice and tr.bountyPrice > 0 then
@@ -649,14 +651,14 @@ local function career(_game)
                         Gui:beginHorizontalContainer()
                         Gui:setSpacing(5)
                         Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
-                        Gui:text(mark, E.mono(11), titleCol)
-                        Gui:text(string.format("%d. %s", rd.rank, rd.title), E.font(11, isCur and "medium" or nil), titleCol)
+                        Gui:text(mark, E.mono(E.type.mono), titleCol)
+                        Gui:text(string.format("%d. %s", rd.rank, rd.title), E.font(E.type.caption, isCur and "medium" or nil), titleCol)
                         Gui:endContainer()
-                        Gui:text(string.format("%s %s", thousands(rd.xp), unit), E.mono(10), isCur and col or C.dim)
+                        Gui:text(string.format("%s %s", thousands(rd.xp), unit), E.mono(E.type.mono), isCur and col or C.dim)
                         Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
                         Gui:endContainer()
                         if rd.perk and rd.perk ~= "" then
-                            E.para("   " .. rd.perk, E.font(10), perkCol, INNER - 24)
+                            E.para("   " .. rd.perk, E.font(E.type.caption), perkCol, INNER - 24)
                         end
                         Gui:endContainer()
                     end
