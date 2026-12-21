@@ -607,5 +607,450 @@ rawset(SystemSurveyLog, "appraisal", origAppraisal)
 rawset(SystemSurveyLog, "resourcesIn", origResourcesIn)
 rawset(table, "sort", origSort)
 
+------------------------------------------------------------------------------
+-- 10. Tier scaling across all 9 contract kinds, career XP, and rank access
+------------------------------------------------------------------------------
+
+-- 10a. Rank-aware lawful tier access (Hostility 1 hubs)
+local eH1R0 = ContractBoard.eligibleTiers(1, 0)
+check(#eH1R0 == 2 and eH1R0[#eH1R0] == 2, "Hostility 1 & rank 0 unlocks Tiers 1-2")
+local eH1R2 = ContractBoard.eligibleTiers(1, 2)
+check(#eH1R2 == 3 and eH1R2[#eH1R2] == 3, "Rank 2 pilot at Hostility 1 hub unlocks up to Tier 3")
+local eH1R3 = ContractBoard.eligibleTiers(1, 3)
+check(#eH1R3 == 4 and eH1R3[#eH1R3] == 4, "Rank 3 pilot at Hostility 1 hub unlocks up to Tier 4 (no Tier 5)")
+local eH3R3 = ContractBoard.eligibleTiers(3, 3)
+check(#eH3R3 == 5 and eH3R3[#eH3R3] == 5, "Rank 3 pilot in Hostility 3+ unlocks Tier 5 Black Ops")
+
+-- 10b. Monotonic tier config parameters in missions.toml
+---@type ContractTierConfig[]
+local contractTiers = cc.tiers
+for t = 1, 4 do
+    local a, b = contractTiers[t], contractTiers[t + 1]
+    check((b.xp or 0) > (a.xp or 0), string.format("Tier %d XP > Tier %d XP", t + 1, t))
+    check((b.deadlineMult or 1) < (a.deadlineMult or 1), string.format("Tier %d deadline compresses vs Tier %d", t + 1, t))
+    check((b.packageMult or 1) > (a.packageMult or 1), string.format("Tier %d packageMult > Tier %d", t + 1, t))
+    check((b.procureUnitMult or 1) > (a.procureUnitMult or 1), string.format("Tier %d procureUnitMult > Tier %d", t + 1, t))
+    check((b.miningUnitMult or 1) > (a.miningUnitMult or 1), string.format("Tier %d miningUnitMult > Tier %d", t + 1, t))
+    check((b.smuggleUnitMult or 1) > (a.smuggleUnitMult or 1), string.format("Tier %d smuggleUnitMult > Tier %d", t + 1, t))
+    check((b.scanCadenceMult or 1) > (a.scanCadenceMult or 1), string.format("Tier %d scanCadenceMult > Tier %d", t + 1, t))
+    check((b.salvageCycleMult or 1) > (a.salvageCycleMult or 1), string.format("Tier %d salvageCycleMult > Tier %d", t + 1, t))
+    check((b.markHullMult or 1) > (a.markHullMult or 1), string.format("Tier %d markHullMult > Tier %d", t + 1, t))
+    check((b.markShieldMult or 1) > (a.markShieldMult or 1), string.format("Tier %d markShieldMult > Tier %d", t + 1, t))
+end
+
+-- 10c. All 9 contract kinds scale mechanically from Tier 1 to Tier 5 via ContractBoard:draw
+local GalaxyEconomy = require("Modules.Economy.Managers.GalaxyEconomy")
+local origStations = GalaxyEconomy.stations
+local rawTestStations = {
+    st_remote_2 = { systemId = 2, label = "Kestrel Hub" },
+    st_remote_3 = { systemId = 3, label = "Vanguard Port" },
+    st_remote_4 = { systemId = 4, label = "Nyx Outpost" },
+}
+GalaxyEconomy.stations = rawTestStations --[[@as table<string, GalaxyLedger>]]
+
+-- Mock station entity with Production and Stock for procure & mining
+local Items = require("Shared.Registries.Items")
+local Economy = require("Modules.Economy.Components")
+---@type ItemDefinition|nil
+local sampleGood = nil
+for _, def in pairs(Items.byName or {}) do
+    if def.group ~= "Waste" and def.group ~= "Currency" and def.group ~= "Ore"
+        and def.group ~= "Raw Materials" and def.startEquilibriumPrice and def.startEquilibriumPrice <= 400 then
+        sampleGood = def
+        break
+    end
+end
+assert(sampleGood ~= nil, "Expected a non-ore trade good in Items")
+local rawMockStationEntity = {
+    isValid = function() return true end,
+    get = function(_, comp)
+        if comp == Economy.Production then
+            return { getRecipes = function() return { { inputs = { { item = sampleGood } }, outputs = {} } } end }
+        elseif comp == Economy.Stock then
+            return { count = function() return 0 end, list = function() return {} end }
+        end
+        return nil
+    end,
+}
+local rawTestDock = {
+    key = "st_test", label = "Solis Prime", faction = "p1",
+    position = Position(0, 0, 0), entity = rawMockStationEntity,
+}
+local testDock = rawTestDock --[[@as StationDock]]
+rawGame.currentSystemId = 1
+
+-- Courier: units scale up, deadline compresses, interceptorChance scales 0 -> 1.0
+local courUnitsT1, courUnitsT5, courDurRatioT1, courDurRatioT5 = 0, 0, 0, 0
+---@type Contract|nil, Contract|nil
+local courT1Sample, courT5Sample
+---@type { base: number, perJump: number }
+local courTimeCfg = cc.courier.time
+for _ = 1, 10 do
+    local o1 = ContractBoard:draw(game, testDock, "courier", 1)
+    local o5 = ContractBoard:draw(game, testDock, "courier", 5)
+    assert(o1 and o5)
+    courT1Sample, courT5Sample = o1, o5
+    courUnitsT1 = courUnitsT1 + (o1.units or 0)
+    courUnitsT5 = courUnitsT5 + (o5.units or 0)
+    local base1 = courTimeCfg.base + courTimeCfg.perJump * (o1.jumps or 0)
+    local base5 = courTimeCfg.base + courTimeCfg.perJump * (o5.jumps or 0)
+    courDurRatioT1 = courDurRatioT1 + (o1.duration or 0) / base1
+    courDurRatioT5 = courDurRatioT5 + (o5.duration or 0) / base5
+end
+assert(courT1Sample and courT5Sample)
+check(courUnitsT5 > courUnitsT1, "Tier 5 courier carries more packages than Tier 1")
+check(courDurRatioT5 < courDurRatioT1, "Tier 5 courier has tighter deadline than Tier 1")
+check((courT1Sample.interceptorChance or 0) == 0 and (courT5Sample.interceptorChance or 0) == 1.0,
+    "Tier 5 courier has 100% interceptor risk vs 0% at Tier 1")
+
+-- Procure: units scale up, deadline compresses
+local procUnitsT1, procUnitsT5, procDurT1, procDurT5 = 0, 0, 0, 0
+for _ = 1, 10 do
+    local o1 = ContractBoard:draw(game, testDock, "procure", 1)
+    local o5 = ContractBoard:draw(game, testDock, "procure", 5)
+    assert(o1 and o5)
+    procUnitsT1 = procUnitsT1 + (o1.units or 0)
+    procUnitsT5 = procUnitsT5 + (o5.units or 0)
+    procDurT1 = procDurT1 + (o1.duration or 0)
+    procDurT5 = procDurT5 + (o5.duration or 0)
+end
+check(procUnitsT5 > procUnitsT1, "Tier 5 procure requests more units than Tier 1")
+check(procDurT5 < procDurT1, "Tier 5 procure has tighter deadline than Tier 1")
+
+-- Mining: units scale up, Tier 5 prefers rare ores, deadline compresses
+local mineUnitsT1, mineUnitsT5, mineDurT1, mineDurT5 = 0, 0, 0, 0
+local mineT5Rare = true
+for _ = 1, 10 do
+    local o1 = ContractBoard:draw(game, testDock, "mining", 1)
+    local o5 = ContractBoard:draw(game, testDock, "mining", 5)
+    assert(o1 and o5)
+    mineUnitsT1 = mineUnitsT1 + (o1.units or 0)
+    mineUnitsT5 = mineUnitsT5 + (o5.units or 0)
+    mineDurT1 = mineDurT1 + (o1.duration or 0)
+    mineDurT5 = mineDurT5 + (o5.duration or 0)
+    if not o5.rare then mineT5Rare = false end
+end
+check(mineUnitsT5 > mineUnitsT1, "Tier 5 mining requests more ore units than Tier 1")
+check(mineDurT5 < mineDurT1, "Tier 5 mining has tighter deadline than Tier 1")
+check(mineT5Rare, "Tier 5 mining prefers rare off-system ores")
+
+-- Smuggle: units scale up, scanCadenceMult & scanRangeMult scale up, deadline compresses
+local smugUnitsT1, smugUnitsT5, smugDurRatioT1, smugDurRatioT5 = 0, 0, 0, 0
+---@type Contract|nil, Contract|nil
+local smugT1Sample, smugT5Sample
+---@type { base: number, perJump: number }
+local smugTimeCfg = Config.game.hideouts.smuggle.time
+for _ = 1, 10 do
+    local o1 = ContractBoard:draw(game, testDock, "smuggle", 1)
+    local o5 = ContractBoard:draw(game, testDock, "smuggle", 5)
+    assert(o1 and o5)
+    smugT1Sample, smugT5Sample = o1, o5
+    smugUnitsT1 = smugUnitsT1 + (o1.units or 0)
+    smugUnitsT5 = smugUnitsT5 + (o5.units or 0)
+    local base1 = smugTimeCfg.base + smugTimeCfg.perJump * (o1.jumps or 0)
+    local base5 = smugTimeCfg.base + smugTimeCfg.perJump * (o5.jumps or 0)
+    smugDurRatioT1 = smugDurRatioT1 + (o1.duration or 0) / base1
+    smugDurRatioT5 = smugDurRatioT5 + (o5.duration or 0) / base5
+end
+assert(smugT1Sample and smugT5Sample)
+check(smugUnitsT5 > smugUnitsT1, "Tier 5 smuggle carries more contraband than Tier 1")
+check(smugDurRatioT5 < smugDurRatioT1, "Tier 5 smuggle has tighter deadline than Tier 1")
+check((smugT5Sample.scanCadenceMult or 1) > (smugT1Sample.scanCadenceMult or 1)
+    and (smugT5Sample.scanRangeMult or 1) > (smugT1Sample.scanRangeMult or 1),
+    "Tier 5 smuggle escalates customs scan cadence and range")
+
+-- Raid & Hit: escort counts scale up, deadlines compress
+local raidT1 = ContractBoard:draw(game, testDock, "raid", 1)
+local raidT5 = ContractBoard:draw(game, testDock, "raid", 5)
+local hitT1 = ContractBoard:draw(game, testDock, "hit", 1)
+local hitT5 = ContractBoard:draw(game, testDock, "hit", 5)
+assert(raidT1 and raidT5 and hitT1 and hitT5)
+check((raidT5.escorts or 0) > (raidT1.escorts or 0) and (raidT5.duration or 0) < (raidT1.duration or 0),
+    "Tier 5 raid has more escorts and tighter deadline than Tier 1")
+check((hitT5.escorts or 0) > (hitT1.escorts or 0) and (hitT5.duration or 0) < (hitT1.duration or 0),
+    "Tier 5 hit has more escorts and tighter deadline than Tier 1")
+
+-- Salvage: site tier preference, cycle goal scaling, and Tier 3+ defenders
+local SalvageSites = require("Modules.Exploration.Managers.SalvageSites")
+SalvageSites.currentSystemId = 1
+local rawAnchorEntity = { isValid = function() return true end }
+local rawSalvageSites = {
+    { id = 101, key = "1:101", systemId = 1, seed = 101, tier = 1, name = "Drift Wreck", archetype = "wreck", archetypeLabel = "Wreck",
+      position = Position(1, 0, 0), cleared = false, discovered = false, hasGuards = false, guardCount = 0, hulks = {}, caches = {} },
+    { id = 102, key = "1:102", systemId = 1, seed = 102, tier = 2, name = "Hulk Field", archetype = "derelict", archetypeLabel = "Derelict",
+      position = Position(2, 0, 0), cleared = false, discovered = false, hasGuards = false, guardCount = 0, hulks = {}, caches = {} },
+    { id = 103, key = "1:103", systemId = 1, seed = 103, tier = 3, name = "Vault Station", archetype = "abandoned_station", archetypeLabel = "Abandoned Station",
+      position = Position(3, 0, 0), cleared = false, discovered = false, hasGuards = false, guardCount = 0, hulks = {}, caches = {},
+      anchorEntity = rawAnchorEntity },
+}
+SalvageSites.sites = rawSalvageSites --[[@as SalvageSite[] ]]
+local salvT1 = ContractBoard:draw(game, testDock, "salvage", 1)
+local salvT5 = ContractBoard:draw(game, testDock, "salvage", 5)
+assert(salvT1 and salvT5)
+check(salvT5.siteId == 103 and salvT5.siteTier == 3, "Tier 5 salvage prefers Tier 3 salvage site")
+check((salvT5.goal or 0) > (salvT1.goal or 0), "Tier 5 salvage requires more cycles than Tier 1")
+check((salvT1.defenders or 0) == 0 and (salvT5.defenders or 0) >= 3, "Tier 5 salvage specifies 3+ site defenders vs 0 at Tier 1")
+
+-- Verify revealSite arms defenders and spawnGuards spawns contractDefenderRoles
+---@type string[]
+local spawnedDefenders = {}
+local rawMockGuardGame = {
+    npcs = {
+        ---@param role string
+        ---@return { role: string }
+        spawn = function(_, role)
+            spawnedDefenders[#spawnedDefenders + 1] = role
+            return { role = role }
+        end,
+    },
+    notify = noop,
+}
+local mockGuardGame = rawMockGuardGame --[[@as Meridian]]
+local revealedSite = SalvageSites:revealSite(1, 103, mockGuardGame, salvT5)
+check(revealedSite ~= nil and revealedSite.hasGuards == true and (revealedSite.guardCount or 0) >= 3,
+    "revealSite arms Tier 5 salvage site defenders")
+assert(revealedSite)
+SalvageSites:spawnGuards(revealedSite, mockGuardGame)
+check(#spawnedDefenders >= 3 and spawnedDefenders[1] == "pirateDestroyer",
+    "SalvageSites:spawnGuards spawns Tier 5 contract defender roles")
+
+-- Survey: Tier 5 picks more targets, prefers deeper/hostile systems, and requires active scans
+SystemSurveyLog:reset()
+local survT1 = ContractBoard:draw(game, testDock, "survey", 1)
+local survT5 = ContractBoard:draw(game, testDock, "survey", 5)
+assert(survT1 and survT5)
+check(#(survT5.surveySystems or {}) > #(survT1.surveySystems or {}),
+    "Tier 5 survey requires more target systems than Tier 1")
+check((survT1.minScans or 0) == 0 and (survT5.minScans or 0) >= 2,
+    "Tier 5 survey requires >= 2 scans per target system vs 0 at Tier 1")
+
+-- Verify Tier 3+ survey does NOT complete on visit alone, and completes once scans are logged
+ContractBoard:reset()
+SystemSurveyLog:reset()
+local survT3 = ContractBoard:draw(game, testDock, "survey", 3)
+assert(survT3 and survT3.surveySystems and #survT3.surveySystems >= 1)
+check((survT3.minScans or 0) >= 1, "Tier 3 survey requires at least 1 scan per system")
+ContractBoard.contracts[#ContractBoard.contracts + 1] = survT3
+local firstTargetId = survT3.surveySystems[1].id
+rawGame.currentSystemId = firstTargetId
+SystemSurveyLog:recordSystemVisit(game)
+check(not survT3.surveySystems[1].visited and (survT3.progress or 0) == 0,
+    "Tier 3 survey target is not completed by jump-only visit without scans")
+SystemSurveyLog:recordResource(firstTargetId, 1, "ore", 5, game)
+check(survT3.surveySystems[1].visited == true and (survT3.progress or 0) == 1,
+    "Logging a resource scan via SystemSurveyLog completes Tier 3 survey target")
+for i = 2, #survT3.surveySystems do
+    local tid = survT3.surveySystems[i].id
+    SystemSurveyLog:recordAnomaly(tid, { key = "anom_" .. tid, destId = 1, destName = "Solis" }, game)
+end
+check(survT3.ready == true, "Logging scans in all Tier 3 survey targets marks expedition ready")
+rawGame.currentSystemId = 1
+
+-- 10d. Meridian:spawnMark scales hull role, stats, and escort composition from Tier 1 to Tier 5
+---@return table<string, function>
+local function loadMissionsAndLaw()
+    local attach = require("States.App.Meridian.MissionsAndLaw")
+    ---@type table<string, function>
+    local rawStubMeridian = {}
+    local rawDeps = {
+        ShipVoice = { play = noop },
+        FeedbackCue = { emit = noop },
+        CoreComponents = { Health = "Health" },
+        PhysicsComponents = {},
+        ConstructComponents = { Defense = "Defense" },
+        StationNames = { forHideout = function() return "Hideout" end },
+        BountyBoard = BountyBoard,
+        ContractBoard = ContractBoard,
+        Wanted = { stars = function() return 0 end, crime = noop },
+        StolenGoods = require("Modules.Economy.Managers.StolenGoods"),
+        Actions = { Attack = function(t) return { kind = "attack", target = t } end },
+        LootSystem = { describe = function() return "goods" end },
+        LootData = {},
+        Items = Items,
+        Reputation = Reputation,
+        PlayerWallet = PlayerWallet,
+        PlayerCargo = require("Modules.Economy.Managers.PlayerCargo"),
+        Factions = Factions,
+        Comms = Comms,
+    }
+    attach(rawStubMeridian --[[@as Meridian]], rawDeps --[[@as MeridianDeps]])
+    return rawStubMeridian
+end
+local MeridianMethods = loadMissionsAndLaw()
+
+---@class MockSpawnCall
+---@field role string
+---@field overrides { maxHealth?: number, maxShield?: number, armor?: number }|nil
+---@field labelEntry { label?: string }
+
+---@param offer Contract
+---@return MockSpawnCall|nil, MockSpawnCall[]
+local function runSpawnMark(offer)
+    ---@type MockSpawnCall[]
+    local calls = {}
+    local mockSelf = {
+        seed = 42,
+        npcs = {
+            places = {
+                docks = { { key = "st_1", label = "Solis Prime", position = Position(0, 0, 0) } },
+                gates = { { position = Position(10, 0, 0), radius = 1 } },
+            },
+            ---@param d { position: Position }
+            ---@return Position
+            dockingPoint = function(_, d) return d.position end,
+            near = function(_, p) return p end,
+            ---@param role string
+            ---@param _pos Position
+            ---@param _seed number
+            ---@param overrides { maxHealth?: number, maxShield?: number, armor?: number }|nil
+            ---@return MockSpawnCall
+            spawn = function(_, role, _pos, _seed, overrides)
+                ---@type MockSpawnCall
+                local rec = { role = role, overrides = overrides, labelEntry = {} }
+                calls[#calls + 1] = rec
+                return rec
+            end,
+            assignGuard = noop,
+        },
+    }
+    local mark = MeridianMethods.spawnMark(mockSelf, offer) --[[@as MockSpawnCall|nil]]
+    return mark, calls
+end
+
+local raidMarkT1, raidCallsT1 = runSpawnMark(raidT1)
+local raidMarkT5, raidCallsT5 = runSpawnMark(raidT5)
+check(raidMarkT1 ~= nil and raidMarkT5 ~= nil, "Meridian:spawnMark spawns Tier 1 and Tier 5 raid marks")
+assert(raidMarkT1 and raidMarkT5 and raidMarkT1.overrides and raidMarkT5.overrides)
+check(raidMarkT1.role == "trader" and raidMarkT5.role == "blockadeRunner",
+    "Tier 5 raid upgrades mark hull role from trader to blockadeRunner")
+check((raidMarkT5.overrides.maxHealth or 0) > (raidMarkT1.overrides.maxHealth or 0) * 2,
+    "Tier 5 raid mark has >2x hull HP of Tier 1")
+check(#raidCallsT5 > #raidCallsT1 and raidCallsT5[2].role == "security",
+    "Tier 5 raid spawns stronger and larger escort wing than Tier 1")
+
+local hitMarkT1, hitCallsT1 = runSpawnMark(hitT1)
+local hitMarkT5, hitCallsT5 = runSpawnMark(hitT5)
+check(hitMarkT1 ~= nil and hitMarkT5 ~= nil, "Meridian:spawnMark spawns Tier 1 and Tier 5 hit marks")
+assert(hitMarkT1 and hitMarkT5 and hitMarkT1.overrides and hitMarkT5.overrides)
+check((hitMarkT5.overrides.maxHealth or 0) > (hitMarkT1.overrides.maxHealth or 0) * 2
+    and (hitMarkT5.overrides.armor or 0) > (hitMarkT1.overrides.armor or 0),
+    "Tier 5 hit mark has >2x hull HP and higher armor than Tier 1")
+check(#hitCallsT5 > #hitCallsT1, "Tier 5 hit spawns larger escort wing than Tier 1")
+
+-- 10e. Smuggle customs scan cadence & courier jump-in interceptors
+ContractBoard:reset()
+local baseCadence, baseRange = ContractBoard:activeSmuggleRisk()
+check(baseCadence == 1.0 and baseRange == 1.0, "Baseline smuggle scan risk is 1.0x")
+ContractBoard.contracts[#ContractBoard.contracts + 1] = smugT5Sample
+local highCadence, highRange = ContractBoard:activeSmuggleRisk()
+check(highCadence == 2.0 and highRange > 1.0, "Active Tier 5 smuggle contract doubles customs scan cadence and widens range")
+
+-- Verify updateScans triggers faster with Tier 5 smuggle active (scanTime = 4.0 / 2.0 = 2.0s)
+local scanFinished = false
+local mockScanner = {
+    faction = "p1", label = "Vespera Patrol",
+    body = { getPos = function() return Position(1, 0, 0) end },
+}
+local mockScanSelf = {
+    simTime = 1000,
+    npcs = { records = { mockScanner } },
+    isTravelGame = function() return true end,
+    shipPosition = function() return Position(0, 0, 0) end,
+    fitStat = function() return 0 end,
+    notify = function(_, msg) if tostring(msg):find("Scan") then scanFinished = true end end,
+}
+MeridianMethods.updateScans(mockScanSelf, 2.1)
+check(scanFinished == true, "Meridian:updateScans completes in 2.1s under Tier 5 smuggle (vs 4.0s baseline)")
+
+-- Verify courier jump-in interceptor spawn at Tier 5
+ContractBoard:reset()
+local intercepted = 0
+---@type string[]
+local interceptorRolesSpawned = {}
+local rawMockInterceptorGame = {
+    currentSystemId = courT5Sample.destSystem,
+    simTime = 200,
+    seed = 77,
+    playerShip = {},
+    npcs = {
+        places = { docks = {} },
+        near = function(_, p) return p end,
+        ---@param role string
+        ---@return { role: string }
+        spawn = function(_, role)
+            interceptorRolesSpawned[#interceptorRolesSpawned + 1] = role
+            return { role = role }
+        end,
+    },
+    shipPosition = function() return Position(0, 0, 0) end,
+    alert = noop,
+    ---@param self Meridian
+    ---@param k Contract
+    ---@return integer
+    spawnCourierInterceptors = function(self, k)
+        intercepted = MeridianMethods.spawnCourierInterceptors(self, k) --[[@as integer]]
+        return intercepted
+    end,
+}
+local mockInterceptorGame = rawMockInterceptorGame --[[@as Meridian]]
+ContractBoard.contracts[#ContractBoard.contracts + 1] = courT5Sample
+ContractBoard:enterSystem(mockInterceptorGame)
+check(intercepted >= 2 and courT5Sample.interceptorSpawned == true
+    and interceptorRolesSpawned[1] == "pirateDestroyer",
+    "Tier 5 courier jump-in spawns pirateDestroyer + pirateRaider interceptors")
+
+-- 10f. ProfessionTracks XP grant on ContractBoard:finish + rank-up alert
+package.loaded["Modules.Progression.ProfessionTracks"] = nil
+local RealProfessionTracks = require("Modules.Progression.ProfessionTracks")
+RealProfessionTracks:reset()
+---@type { title: string, msg: string }[]
+local rankUpAlerts = {}
+local rawXpAlertGame = {
+    notify = noop,
+    ---@param title string
+    ---@param msg string
+    alert = function(_, title, msg)
+        rankUpAlerts[#rankUpAlerts + 1] = { title = title, msg = msg }
+    end,
+}
+local xpAlertGame = rawXpAlertGame --[[@as Meridian]]
+
+-- Verify every one of the 9 kinds maps to a valid ProfessionTracks track and scales T1 -> T5
+---@type ContractKind[]
+local allKinds = { "mining", "salvage", "survey", "courier", "procure", "smuggle", "escort", "raid", "hit" }
+for _, kind in ipairs(allKinds) do
+    local rawT1 = { kind = kind, tier = 1 }
+    local rawT5 = { kind = kind, tier = 5 }
+    local t1Track, t1Xp = ContractBoard.xpReward(rawT1 --[[@as Contract]])
+    local t5Track, t5Xp = ContractBoard.xpReward(rawT5 --[[@as Contract]])
+    check(t1Track ~= nil and t1Track == t5Track and t5Xp > t1Xp and t1Xp > 0,
+        string.format("Contract kind '%s' awards positive tier-scaled XP on track '%s' (%d -> %d)",
+            kind, tostring(t1Track), t1Xp, t5Xp))
+end
+
+-- Completing a Tier 4 mining contract (130 XP >= 100 XP threshold) triggers Prospector rank-up alert!
+local mineT4 = ContractBoard:draw(game, testDock, "mining", 4)
+assert(mineT4)
+ContractBoard.contracts[#ContractBoard.contracts + 1] = mineT4
+ContractBoard:finish(mineT4, true, "p1", xpAlertGame)
+local prospRank, _, prospXp = RealProfessionTracks:status("prospector")
+check(prospXp == 130 and prospRank == 2,
+    string.format("Completing Tier 4 mining awards 130 prospector XP and reaches Rank 2 (got xp=%d, rank=%d)", prospXp, prospRank))
+check(#rankUpAlerts == 1 and rankUpAlerts[1].title == "RANK UP",
+    "Crossing profession XP threshold via contract completion triggers RANK UP alert")
+
+-- 10g. Snapshot/restore preserves new tier-difficulty fields & defaults legacy saves cleanly
+ContractBoard:reset()
+ContractBoard.contracts[#ContractBoard.contracts + 1] = survT5
+ContractBoard.contracts[#ContractBoard.contracts + 1] = salvT5
+local snapNew = ContractBoard:snapshot()
+ContractBoard:reset()
+ContractBoard:restore(snapNew)
+check(#ContractBoard.contracts == 2 and ContractBoard.contracts[1].minScans == survT5.minScans
+    and ContractBoard.contracts[2].defenders == salvT5.defenders,
+    "Snapshot/restore preserves survey minScans and salvage defenders")
+
+GalaxyEconomy.stations = origStations
+
 print(string.format("test_tiered_contracts_and_cartographics: %d passed, %d failed", passed, failed))
 if failed > 0 then os.exit(1) end

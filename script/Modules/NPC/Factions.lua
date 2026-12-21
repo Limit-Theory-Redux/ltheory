@@ -103,8 +103,9 @@ end
 
 --- Whether ships of faction `a` attack ships of faction `b`. Between the
 --- player and a faction it is the player's standing with that faction
---- (Reputation); between NPC factions, their kinds (Config.game.factions),
---- and rival pirate clans fight each other.
+--- (Reputation); between two generated NPC polities it follows their
+--- pairwise `Polities` stance (`war`); before galaxy generation or for the
+--- guild it falls back to kind hostility (Config.game.factions).
 ---@param a string
 ---@param b string
 ---@return boolean
@@ -117,6 +118,17 @@ function Factions.isHostile(a, b)
     end
     if b == Factions.Player then
         return Factions.reputation():isHostile(a) or require("Modules.NPC.Wanted"):hostileToPlayer(a)
+    end
+    local polities = Factions.polities()
+    local pa, pb = polities.byId[a], polities.byId[b]
+    if pa and pb then
+        if pa.isPlayer then
+            return Factions.reputation():isHostile(b) or polities:isAtWar(a, b)
+        end
+        if pb.isPlayer then
+            return Factions.reputation():isHostile(a) or polities:isAtWar(a, b)
+        end
+        return polities:isAtWar(a, b)
     end
     local ka, kb = Factions.kind(a), Factions.kind(b)
     if ka == Factions.Pirate and kb == Factions.Pirate then return true end

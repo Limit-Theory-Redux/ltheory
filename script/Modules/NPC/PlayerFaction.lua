@@ -62,6 +62,11 @@ PlayerFaction.FORTIFY_GAIN = 0.15
 PlayerFaction.TAX_INTERVAL = 60
 --- What winning a siege costs with the system's old owner
 PlayerFaction.SIEGE_STANDING = 0.25
+--- Diplomatic treaty costs and duration
+PlayerFaction.TRUCE_COST = 45000
+PlayerFaction.TRUCE_ROUNDS = 20
+PlayerFaction.PACT_COST = 60000
+PlayerFaction.PACT_MIN_STANDING = 0.0
 
 --- High-contrast, colorblind-friendly territory palette.
 PlayerFaction.COLORS = {
@@ -257,6 +262,17 @@ function PlayerFaction:found(name, colorIndex, preferredSystemId, path)
         for _, polity in ipairs(Polities.list) do
             if polity.kind == Factions.Security and not polity.isPlayer then
                 Reputation:set(polity.id, math.min(Reputation:get(polity.id), hostile))
+                Polities:setStance(self.POLITY_ID, polity.id, "war")
+            end
+        end
+    else
+        for _, polity in ipairs(Polities.list) do
+            if not polity.isPlayer then
+                if polity.kind == Factions.Pirate or Reputation:isHostile(polity.id) then
+                    Polities:setStance(self.POLITY_ID, polity.id, "war")
+                else
+                    Polities:setStance(self.POLITY_ID, polity.id, "pact")
+                end
             end
         end
     end
@@ -264,12 +280,133 @@ function PlayerFaction:found(name, colorIndex, preferredSystemId, path)
 end
 
 --- Whether a faction's grudge against the player holds (never cools, no
---- reparations taken): the realms, while the player flies the Black Flag.
+--- reparations taken): the realms, while the player flies the Black Flag
+--- without an active truce.
 ---@param faction string
 ---@return boolean
 function PlayerFaction:heldGrudge(faction)
     local Factions = require("Modules.NPC.Factions")
-    return self:isPirate() and Factions.kind(faction) == Factions.Security
+    if not self:isPirate() or Factions.kind(faction) ~= Factions.Security then
+        return false
+    end
+    return not Polities:isTruce(self.POLITY_ID, faction)
+end
+
+---@class PlayerDiplomacyStatus
+---@field stance DiplomacyStance
+---@field truceRemaining integer
+---@field exhaustion number
+---@field canTruce boolean
+---@field truceCost number
+---@field truceReason string|nil
+---@field canPact boolean
+---@field pactCost number
+---@field pactReason string|nil
+---@field canDeclareWar boolean
+---@field warReason string|nil
+
+--- Bilateral diplomacy summary and action eligibility between the player's
+--- founded faction and an NPC polity.
+---@param polityId string
+---@return PlayerDiplomacyStatus|nil
+function PlayerFaction:diplomacyStatus(polityId)
+    if not self.founded then return nil end
+    local target = Polities.byId[polityId]
+    if not target or target.isPlayer then return nil end
+    local stance = Polities:stance(self.POLITY_ID, polityId)
+    local truceRem = Polities:truceRemaining(self.POLITY_ID, polityId)
+    local ex = Polities:exhaustionOf(polityId)
+
+    local canTruce, truceReason = false, nil
+    if stance == "war" or stance == "rivalry" then
+        canTruce = true
+    elseif stance == "truce" then
+        truceReason = "truce already active"
+    else
+        truceReason = "already in a pact"
+    end
+
+    local canPact, pactReason = false, nil
+    if stance == "pact" or stance == "alliance" then
+        pactReason = "pact already active"
+    elseif stance == "war" then
+        pactReason = "sign a truce first"
+    elseif self:isPirate() and target.kind == "security" then
+        pactReason = "realms refuse pacts with the Black Flag"
+    elseif Reputation:get(polityId) < self.PACT_MIN_STANDING then
+        pactReason = "standing too low"
+    else
+        canPact = true
+    end
+
+    local canWar = stance ~= "war"
+    local warReason = canWar and nil or "already at war"
+
+    return {
+        stance = stance,
+        truceRemaining = truceRem,
+        exhaustion = ex,
+        canTruce = canTruce,
+        truceCost = self.TRUCE_COST,
+        truceReason = truceReason,
+        canPact = canPact,
+        pactCost = self.PACT_COST,
+        pactReason = pactReason,
+        canDeclareWar = canWar,
+        warReason = warReason,
+    }
+end
+
+--- Sign a timed ceasefire truce with an NPC polity.
+---@param polityId string
+---@return boolean ok, string|nil reason
+function PlayerFaction:signTruce(polityId)
+    local st = self:diplomacyStatus(polityId)
+    if not st then return false, "found your faction first" end
+    if not st.canTruce then return false, st.truceReason or "cannot sign truce" end
+    local target = Polities.byId[polityId]
+    if not PlayerWallet:remove(st.truceCost, "Truce (" .. target.name .. ")") then
+        return false, "not enough credits"
+    end
+    local untilRound = Polities.rounds + self.TRUCE_ROUNDS
+    Polities:setStance(self.POLITY_ID, polityId, "truce", untilRound)
+    Reputation:applyTruce(polityId)
+    Polities:say(string.format("%s signed a timed truce with %s (%d rounds).",
+        self.name, target.name, self.TRUCE_ROUNDS), self:color(), nil)
+    return true, nil
+end
+
+--- Sign a non-aggression / trade pact with an NPC polity.
+---@param polityId string
+---@return boolean ok, string|nil reason
+function PlayerFaction:signPact(polityId)
+    local st = self:diplomacyStatus(polityId)
+    if not st then return false, "found your faction first" end
+    if not st.canPact then return false, st.pactReason or "cannot sign pact" end
+    local target = Polities.byId[polityId]
+    if not PlayerWallet:remove(st.pactCost, "Trade Pact (" .. target.name .. ")") then
+        return false, "not enough credits"
+    end
+    Polities:setStance(self.POLITY_ID, polityId, "pact")
+    Reputation:applyPact(polityId)
+    Polities:say(string.format("%s signed a non-aggression pact with %s.",
+        self.name, target.name), self:color(), nil)
+    return true, nil
+end
+
+--- Declare war on an NPC polity.
+---@param polityId string
+---@return boolean ok, string|nil reason
+function PlayerFaction:declareWar(polityId)
+    local st = self:diplomacyStatus(polityId)
+    if not st then return false, "found your faction first" end
+    if not st.canDeclareWar then return false, st.warReason or "already at war" end
+    local target = Polities.byId[polityId]
+    Polities:setStance(self.POLITY_ID, polityId, "war")
+    Reputation:applyWar(polityId)
+    Polities:say(string.format("%s declared war on %s!", self.name, target.name),
+        { 1.0, 0.38, 0.30 }, nil, true)
+    return true, nil
 end
 
 --- What claiming a system costs: a base plus its tariffs for

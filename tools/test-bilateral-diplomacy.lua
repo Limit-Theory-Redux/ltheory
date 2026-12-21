@@ -1,0 +1,351 @@
+--[[----------------------------------------------------------------------------
+  test-bilateral-diplomacy.lua
+  Headless LuaJIT test suite for the bilateral diplomacy state machine,
+  Factions.isHostile alignment, guildProtection territorial defense,
+  player diplomatic treaties, and save/restore compatibility.
+----------------------------------------------------------------------------]]
+
+---@type string
+local repoRoot = (function()
+    local thisFile = debug.getinfo(1, "S").source:gsub("^@", "")
+    local dir = thisFile:match("^(.*)[/\\]tools[/\\]test%-bilateral%-diplomacy%.lua$")
+    return dir or "."
+end)()
+
+---@type { setup: fun(opts: { repoRoot: string, loadGameConfig: boolean }) }
+local HeadlessEnv = dofile(repoRoot .. "/tools/lib/headless_env.lua")
+HeadlessEnv.setup({ repoRoot = repoRoot, loadGameConfig = true })
+
+local nameCount = 0
+package.loaded["Core.ECS.Words"] = {
+    getCoolName = function()
+        nameCount = nameCount + 1
+        return "System " .. nameCount
+    end,
+}
+package.loaded["Modules.CelestialObjects.Managers.UniverseManager.PositionCalculator"] = {
+    ---@param rng HeadlessRNG
+    ---@param _ integer|nil
+    ---@param radius number
+    ---@return { x: number, y: number, z: number }
+    universePosition = function(rng, _, radius)
+        local d = rng:getDir3()
+        local r = radius * rng:getUniform() ^ (1 / 3)
+        return { x = d.x * r, y = d.y * r, z = d.z * r }
+    end,
+}
+package.loaded["Shared.Audio.Sfx"] = setmetatable({}, { __index = function() return function() end end })
+
+local Polities = require("Modules.NPC.Polities")
+local Factions = require("Modules.NPC.Factions")
+local Reputation = require("Modules.NPC.Reputation")
+local PlayerFaction = require("Modules.NPC.PlayerFaction")
+local PlayerWallet = require("Modules.Economy.Managers.PlayerWallet")
+local PlayerStations = require("Modules.Economy.Managers.PlayerStations")
+local GalaxyGenerator = require("Modules.Navigation.Managers.GalaxyGenerator")
+local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
+
+local passed, failed = 0, 0
+---@param cond boolean
+---@param msg string
+local function check(cond, msg)
+    if cond then
+        passed = passed + 1
+        print("  PASS  " .. msg)
+    else
+        failed = failed + 1
+        print("  FAIL  " .. msg)
+    end
+end
+
+---@param seed integer
+---@return Galaxy
+local function makeGalaxy(seed)
+    return GalaxyGenerator:generate(seed * 7777, { position = Position(0, 0, 0), name = "Home" },
+        ScaleConfig.universe, Config.game.galaxy)
+end
+
+-- ---------------------------------------------------------------------------
+-- Test 1: Pre-galaxy Factions.isHostile fallback
+-- ---------------------------------------------------------------------------
+print("Test 1: Pre-galaxy Factions.isHostile fallback")
+Polities:reset()
+Reputation:reset()
+check(Factions.isHostile(Factions.Security, Factions.Pirate) == true, "pre-galaxy security vs pirate is hostile")
+check(Factions.isHostile(Factions.Pirate, Factions.Pirate) == false, "same faction id is never hostile to itself")
+check(Factions.isHostile(Factions.Security, Factions.Trader) == false, "pre-galaxy security vs trader is peaceful")
+check(Factions.isHostile(Factions.Pirate, Factions.Trader) == true, "pre-galaxy pirate vs trader is hostile")
+
+-- ---------------------------------------------------------------------------
+-- Test 2: Deterministic diplomacy seeding & Factions.isHostile alignment
+-- ---------------------------------------------------------------------------
+print("Test 2: Deterministic diplomacy seeding & Factions.isHostile alignment")
+local g1 = makeGalaxy(7)
+Polities:generate(g1, 7, nil, 1)
+local snap1 = Polities:snapshot()
+
+-- Re-generate with same seed and confirm identical diplomacy table
+local g1b = makeGalaxy(7)
+Polities:generate(g1b, 7, nil, 1)
+local snap1b = Polities:snapshot()
+
+local sameSeedMatch = true
+for k, rel in pairs(snap1.diplomacy) do
+    local other = snap1b.diplomacy[k]
+    if not other or other.stance ~= rel.stance then
+        sameSeedMatch = false
+    end
+end
+check(sameSeedMatch, "identical galaxy seed produces identical initial diplomacy stances")
+
+local validSeeded = true
+local hostileDiscrepancies = 0
+for i = 1, #Polities.list do
+    local a = Polities.list[i]
+    for j = i + 1, #Polities.list do
+        local b = Polities.list[j]
+        local st = Polities:stance(a.id, b.id)
+        if a.kind ~= b.kind and st ~= "war" then validSeeded = false end
+        if a.kind == "pirate" and b.kind == "pirate" and st ~= "war" and st ~= "rivalry" then validSeeded = false end
+        if a.kind == "security" and b.kind == "security" and st ~= "pact" and st ~= "rivalry" then validSeeded = false end
+        if Factions.isHostile(a.id, b.id) ~= (st == "war") then
+            hostileDiscrepancies = hostileDiscrepancies + 1
+        end
+    end
+end
+check(validSeeded, "initial stances follow kind rules (opposite=war, clan-clan=war/rivalry, realm-realm=pact/rivalry)")
+check(hostileDiscrepancies == 0, "zero discrepancies between Factions.isHostile and Polities stance == war")
+
+-- Verify all 5 stances explicitly against Factions.isHostile
+local pA, pB = Polities.list[1], Polities.list[2]
+for _, st in ipairs({ "war", "rivalry", "truce", "pact", "alliance" }) do
+    local untilRound = st == "truce" and (Polities.rounds + 10) or nil
+    Polities:setStance(pA.id, pB.id, st, untilRound)
+    local expected = (st == "war")
+    check(Factions.isHostile(pA.id, pB.id) == expected and Factions.isHostile(pB.id, pA.id) == expected,
+        "Factions.isHostile matches stance='" .. st .. "' symmetrically")
+end
+
+-- ---------------------------------------------------------------------------
+-- Test 3: Friendly support & truce blocking raids/strikes
+-- ---------------------------------------------------------------------------
+print("Test 3: Friendly support & truce blocking raids/strikes")
+local g3 = makeGalaxy(3)
+Polities:generate(g3, 3, nil, 1)
+Polities.currentId = 0
+
+-- Find two bordering systems owned by different polities
+---@type integer|nil
+local sysA = nil
+---@type integer|nil
+local sysB = nil
+---@type Polity|nil
+local ownerA = nil
+---@type Polity|nil
+local ownerB = nil
+for id, h in pairs(Polities.hold) do
+    for _, nb in ipairs(Polities.adjacent[id] or {}) do
+        local nh = Polities.hold[nb]
+        if nh and nh.owner ~= h.owner then
+            local oa, ob = Polities.byId[h.owner], Polities.byId[nh.owner]
+            if oa.capital ~= id and oa.seat ~= id and ob.capital ~= nb and ob.seat ~= nb then
+                sysA, sysB, ownerA, ownerB = id, nb, oa, ob
+                break
+            end
+        end
+    end
+    if sysA then break end
+end
+check(sysA ~= nil, "found bordering non-capital/non-seat systems for stance pressure test")
+
+if sysA and sysB and ownerA and ownerB then
+    -- Put all neighbors of sysA into pact except ownerB -> test hostile vs truce vs pact
+    for _, nb in ipairs(Polities.adjacent[sysA]) do
+        local nh = Polities.hold[nb]
+        if nh and nh.owner ~= ownerA.id then
+            Polities:setStance(ownerA.id, nh.owner, "rivalry")
+        end
+    end
+    local _, hostRiv = Polities:pressureOn(sysA, "hostile")
+    check(hostRiv == 0, "rivalry produces zero hostile border pressure")
+
+    Polities:setStance(ownerA.id, ownerB.id, "war")
+    local atk, hostWar = Polities:pressureOn(sysA, "hostile")
+    check(atk ~= nil and atk.id == ownerB.id and hostWar > 0, "war produces active hostile border pressure")
+
+    Polities:setStance(ownerA.id, ownerB.id, "truce", Polities.rounds + 5)
+    local _, hostTruce = Polities:pressureOn(sysA, "hostile")
+    check(hostTruce == 0, "active truce blocks hostile border pressure")
+    check(Polities:isTruce(ownerA.id, ownerB.id) == true, "isTruce returns true during active truce")
+
+    -- Verify friendly border support only counts pact/alliance (plus own neighbors)
+    Polities:setStance(ownerA.id, ownerB.id, "rivalry")
+    local _, friendRiv = Polities:pressureOn(sysA, "friendly")
+    Polities:setStance(ownerA.id, ownerB.id, "pact")
+    local _, friendPact = Polities:pressureOn(sysA, "friendly")
+    Polities:setStance(ownerA.id, ownerB.id, "alliance")
+    local _, friendAll = Polities:pressureOn(sysA, "friendly")
+    check(friendPact > friendRiv, "pact adds friendly border support over rivalry")
+    check(friendAll > friendPact, "alliance provides stronger friendly border support than pact")
+end
+
+-- ---------------------------------------------------------------------------
+-- Test 4: War exhaustion, AI truce transition, voiced dispatch, and expiry
+-- ---------------------------------------------------------------------------
+print("Test 4: War exhaustion, AI truce transition, voiced dispatch, and expiry")
+---@type string[]
+local dispatches = {}
+---@param text string
+Polities.announce = function(text) dispatches[#dispatches + 1] = text end
+if ownerA and ownerB then
+    Polities:setStance(ownerA.id, ownerB.id, "war")
+    Polities.warExhaustion[ownerA.id] = 0.95
+    Polities.warExhaustion[ownerB.id] = 0.95
+    local enteredTruce = false
+    for r = 1, 20 do
+        Polities.warExhaustion[ownerA.id] = 0.95
+        Polities.warExhaustion[ownerB.id] = 0.95
+        Polities:tick(RNG.Create(500 + r))
+        if Polities:stance(ownerA.id, ownerB.id) == "truce" then
+            enteredTruce = true
+            break
+        end
+    end
+    check(enteredTruce, "exhausted AI war pair transitions into a timed truce")
+    check(#dispatches > 0, "AI truce transition emits a voiced dispatch line")
+    local rem = Polities:truceRemaining(ownerA.id, ownerB.id)
+    check(rem > 0, "active truce reports positive rounds remaining (" .. tostring(rem) .. ")")
+    -- Advance past truce expiry
+    local rel = Polities:relation(ownerA.id, ownerB.id)
+    if rel and rel.truceUntil then
+        Polities.rounds = rel.truceUntil - 1
+        Polities:tick(RNG.Create(999))
+        check(Polities:stance(ownerA.id, ownerB.id) ~= "truce", "truce expires once rounds reach truceUntil")
+    end
+end
+
+-- ---------------------------------------------------------------------------
+-- Test 5: guildProtection territorial defense and regeneration boost
+-- ---------------------------------------------------------------------------
+print("Test 5: guildProtection territorial defense and regeneration boost")
+local testSys = 1
+Polities.hold[testSys].shares[Polities.GUILD] = 0.15
+local PolityDoctrines = require("Modules.NPC.PolityDoctrines")
+---@param gp number
+---@return PolityModifiers
+local function modsWithGuild(gp)
+    local d = PolityDoctrines.defaultModifiers()
+    return {
+        regenMult = d.regenMult,
+        raidMult = d.raidMult,
+        patrolMult = d.patrolMult,
+        supportMult = d.supportMult,
+        strikeChanceMult = d.strikeChanceMult,
+        strikeHitMult = d.strikeHitMult,
+        strikeFocusMult = d.strikeFocusMult,
+        targetDelta = d.targetDelta,
+        guildProtection = gp,
+    }
+end
+local lowLoss, lowRegen = Polities:guildDefense(testSys, modsWithGuild(0.90))
+local midLoss, midRegen = Polities:guildDefense(testSys, modsWithGuild(1.00))
+local highLoss, highRegen = Polities:guildDefense(testSys, modsWithGuild(1.28))
+check(lowLoss == 1.0 and midLoss == 1.0, "guildProtection <= 1.0 gives neutral 1.0 loss multiplier")
+check(highLoss < 0.80, "high guildProtection reduces incoming raid/strike loss (" .. string.format("%.2f", highLoss) .. ")")
+check(highRegen > 1.20 and lowRegen == 1.0 and midRegen == 1.0,
+    "high guildProtection boosts positive regeneration (" .. string.format("%.2f", highRegen) .. ")")
+
+-- ---------------------------------------------------------------------------
+-- Test 6: Player diplomacy actions & save/restore round-trip (including old save)
+-- ---------------------------------------------------------------------------
+print("Test 6: Player diplomacy actions & save/restore round-trip")
+local g6 = makeGalaxy(11)
+Polities:generate(g6, 11, nil, 1)
+Reputation:reset()
+PlayerFaction:reset()
+PlayerStations:reset()
+PlayerWallet.balance = 1000000
+
+-- Deploy an outpost so player can found a lawful faction
+PlayerStations.stations = {
+    [1] = {
+        id = 1,
+        systemId = 2,
+        name = "Test Outpost",
+        kind = "outpost",
+        anchorId = "anchor_1",
+        position = { x = 0, y = 0, z = 0 },
+        income = { taxes = 0, sales = 0, purchases = 0 },
+    },
+}
+local okFound, foundErr = PlayerFaction:found("Meridian Freeholders", 1, 2, "lawful")
+check(okFound == true, "player founded lawful faction" .. (foundErr and (" (" .. foundErr .. ")") or ""))
+
+-- Pick a pirate clan (starts at war) and a realm (starts in pact)
+---@type Polity|nil
+local clan = nil
+---@type Polity|nil
+local realm = nil
+for _, p in ipairs(Polities.list) do
+    if not p.isPlayer then
+        if p.kind == "pirate" and not clan then clan = p end
+        if p.kind == "security" and not realm then realm = p end
+    end
+end
+check(clan ~= nil and realm ~= nil, "found NPC clan and realm for player diplomacy test")
+
+if clan and realm then
+    check(Polities:stance(PlayerFaction.POLITY_ID, clan.id) == "war", "lawful player starts at war with pirate clan")
+    check(Polities:stance(PlayerFaction.POLITY_ID, realm.id) == "pact", "lawful player starts in pact with realm")
+
+    -- Sign timed truce with clan
+    local okTruce, errTruce = PlayerFaction:signTruce(clan.id)
+    check(okTruce == true, "player signed timed truce with clan" .. (errTruce and (" (" .. errTruce .. ")") or ""))
+    check(Polities:isTruce(PlayerFaction.POLITY_ID, clan.id) == true, "truce is active in Polities")
+    check(Reputation:isHostile(clan.id) == false, "truce lifts hostile reputation with clan")
+
+    -- Sign pact with clan (now that standing is >= 0 and not at war)
+    Reputation:set(clan.id, 0.05)
+    local okPact, errPact = PlayerFaction:signPact(clan.id)
+    check(okPact == true, "player signed pact with clan" .. (errPact and (" (" .. errPact .. ")") or ""))
+    check(Polities:stance(PlayerFaction.POLITY_ID, clan.id) == "pact", "pact stance recorded in Polities")
+
+    -- Declare war on realm
+    local okWar, errWar = PlayerFaction:declareWar(realm.id)
+    check(okWar == true, "player declared war on realm" .. (errWar and (" (" .. errWar .. ")") or ""))
+    check(Polities:isAtWar(PlayerFaction.POLITY_ID, realm.id) == true, "war stance recorded in Polities")
+    check(Reputation:isHostile(realm.id) == true, "war declaration drops reputation below hostile")
+
+    -- Snapshot and restore full diplomacy state
+    Polities.warExhaustion[realm.id] = 0.42
+    local saved = Polities:snapshot()
+    local pfSaved = PlayerFaction:snapshot()
+
+    Polities:reset()
+    PlayerFaction:reset()
+    Polities:restore(saved)
+    Polities:generate(makeGalaxy(11), 11, nil, 1)
+    PlayerFaction:restore(pfSaved)
+
+    check(Polities:stance(PlayerFaction.POLITY_ID, clan.id) == "pact", "player pact survives save and reload")
+    check(Polities:stance(PlayerFaction.POLITY_ID, realm.id) == "war", "player war survives save and reload")
+    check(math.abs(Polities:exhaustionOf(realm.id) - 0.42) < 1e-6, "warExhaustion survives save and reload")
+
+    -- Backward-compatible restore of an older save missing diplomacy and warExhaustion
+    local oldSave = {
+        clock = saved.clock,
+        rounds = saved.rounds,
+        systems = saved.systems,
+        playerPolity = saved.playerPolity,
+    }
+    Polities:reset()
+    Polities:restore(oldSave)
+    Polities:generate(makeGalaxy(11), 11, nil, 1)
+    check(Polities:stance(PlayerFaction.POLITY_ID, clan.id) == "war",
+        "older save without diplomacy initializes deterministic player/clan defaults")
+    check(Polities:exhaustionOf(realm.id) == 0,
+        "older save without warExhaustion defaults exhaustion to 0")
+end
+
+print(string.format("\ntest-bilateral-diplomacy: %d passed, %d failed", passed, failed))
+os.exit(failed == 0 and 0 or 1)
