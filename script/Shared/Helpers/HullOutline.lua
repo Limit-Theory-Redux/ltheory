@@ -1,6 +1,5 @@
--- Blueprint outlines of a construct (a ship, a station, an asteroid base): its meshes read into one geometry in
--- metres, and flat views of it (side and top) filled into cells, with the spans to draw them by. The scale
--- chart (`Testbeds/ScaleChart`) draws its designs with them; a screen that shows a hull's class can too.
+-- Outlines of a construct (a ship, a station, an asteroid base): its meshes read into one geometry in metres,
+-- and flat views of it (side and top) filled into cells, with the spans to draw them by.
 
 local CoreComponents    = require("Modules.Core.Components")
 local PhysicsComponents = require("Modules.Physics.Components")
@@ -9,14 +8,34 @@ local MeshIndexData     = require("Shared.Helpers.MeshIndexData")
 local ScaleConfig       = require("Config.Gen.UniverseScaleConfig")
 local ffi               = require("ffi")
 
-local Blueprint = {}
+local HullOutline = {}
 
 local function metres(m) return ScaleConfig:toGameUnits(m, "starSystem") end
 
----The design's geometry in metres, centred on its body: every mesh of its root and of its children (its
+---@class HullOutlineGeometry
+---@field x ffi.cdata* Each vertex's x (beam), in metres
+---@field y ffi.cdata* Each vertex's y (height)
+---@field z ffi.cdata* Each vertex's z (length)
+---@field tris ffi.cdata* Vertex indices, three a triangle
+---@field vertices integer
+---@field triangles integer
+---@field lo number[] The least x, y and z
+---@field hi number[] The greatest x, y and z
+
+---A flat view: its size in cells, how many are filled, and its rows' spans, each a flat list of
+---{ row, first column, cells }.
+---@class HullOutlineView
+---@field w integer
+---@field h integer
+---@field fill integer[] The filled cells
+---@field edge integer[] The filled cells next to an empty one
+---@field cells integer
+
+---A construct's geometry in metres, centred on its body: every mesh of its root and of its children (its
 ---station parts), placed by its body's transform.
----@return table { x, y, z: number[] (ffi, by vertex), tris: integer[] (ffi, 3 by triangle), vertices, triangles }
-function Blueprint.geometryOf(handle)
+---@param handle table The construct's handle: its `root` entity and its `rigidBody`
+---@return HullOutlineGeometry
+function HullOutline.geometryOf(handle)
     local entities = { handle.root }
     local children = handle.root:get(CoreComponents.Children)
     if children then
@@ -83,10 +102,12 @@ end
 -- length across, beam (x) up.
 local VIEWS = { side = { u = "z", v = "y", ui = 3, vi = 2 }, top = { u = "z", v = "x", ui = 3, vi = 1 } }
 
----A view of the geometry filled into cells, `scale` cells a metre: its width and height in cells and the
----rows' spans of filled cells and of edge cells (filled ones next to an empty one), each a flat list of
----{ row, first column, cells }.
-function Blueprint.rasterize(g, viewName, scale)
+---A view of the geometry filled into cells.
+---@param g HullOutlineGeometry
+---@param viewName string "side" or "top"
+---@param scale number Cells a metre
+---@return HullOutlineView
+function HullOutline.rasterize(g, viewName, scale)
     local view = VIEWS[viewName]
     local us, vs = g[view.u], g[view.v]
     local u0, v1 = g.lo[view.ui], g.hi[view.vi]
@@ -148,15 +169,15 @@ function Blueprint.rasterize(g, viewName, scale)
 end
 
 ---The solid area of a view in square metres (`cells` cells across its longest side, 512 by default).
----@param g table `geometryOf`'s
+---@param g HullOutlineGeometry
 ---@param viewName string "side" or "top"
 ---@param cells integer|nil
 ---@return number
-function Blueprint.area(g, viewName, cells)
+function HullOutline.area(g, viewName, cells)
     local view = VIEWS[viewName]
     local across = math.max(g.hi[view.ui] - g.lo[view.ui], g.hi[view.vi] - g.lo[view.vi], 1e-6)
     local scale = (cells or 512) / across
-    return Blueprint.rasterize(g, viewName, scale).cells / scale ^ 2
+    return HullOutline.rasterize(g, viewName, scale).cells / scale ^ 2
 end
 
-return Blueprint
+return HullOutline

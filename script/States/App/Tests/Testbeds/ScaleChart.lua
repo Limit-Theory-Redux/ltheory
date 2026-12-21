@@ -1,9 +1,10 @@
--- Scale chart: one of each ship kind and station kind, each built as the game spawns it and at that size,
--- drawn as a 2D blueprint at true relative scale. Each design gets a side view (length across, height up)
--- over a top view (length across, beam up), filled from its meshes' triangles, its station parts included,
--- and labelled with its kind and its largest size in metres. There are three bands, each at its own scale
--- with a scale bar and known lengths beside it: the stations (at the midpoint of their `radiusM`), an
--- asteroid base and the largest ships; the big ships and capital hulls; and the small ships, zoomed in.
+-- Scale chart: one of each ship kind, drone kind, station kind and asteroid base type, each built as the game
+-- spawns it and at that size, drawn as a flat outline at true relative scale. Each design gets a side view
+-- (length across, height up) over a top view (length across, beam up), filled from its meshes' triangles, its
+-- station parts included, and labelled with its kind and its largest size in metres. There are three bands,
+-- each at its own scale with a scale bar and known lengths beside it: the stations (at the midpoint of their
+-- `radiusM`), the asteroid bases and the largest ship; the big ships and capital hulls; and the small ships and
+-- drones, zoomed in. A resize lays the chart out again.
 -- Every design's sizes go to the log as well.
 --
 -- LTHEORY_SCALE_SHOT=<png> saves the chart and quits; LTHEORY_SCALE_STYLE=<style> builds every design in
@@ -22,8 +23,10 @@ local CameraDataComponent   = require("Modules.Cameras.Components.CameraDataComp
 local OrbitCameraController = require("Modules.Cameras.Managers.CameraControllers.OrbitCameraController")
 local HullStyles            = require("Shared.Definitions.HullStyleDefs")
 local ShipKinds             = require("Shared.Definitions.ShipKindDefs")
+local DroneKinds            = require("Shared.Definitions.DroneKindDefs")
 local StationEconomies      = require("Shared.Definitions.StationEconomyDefs")
-local Blueprint             = require("Modules.Constructs.Managers.Blueprint")
+local HullOutline           = require("Shared.Helpers.HullOutline")
+local SpawnerSystem         = require("Modules.Spawning.Systems.SpawnerSystem")
 local Rulesets              = require("Config.Gen.Rulesets")
 local ScaleConfig           = require("Config.Gen.UniverseScaleConfig")
 
@@ -38,7 +41,6 @@ local STYLE = os.getenv("LTHEORY_SCALE_STYLE")
 local READ_FRAME, SHOT_FRAME = 5, 30
 -- Raster cells per screen pixel, for a sharp chart on a high-density screen.
 local CELLS = 2
-local SMALL_KINDS = { "Fighter", "Bomber", "Hauler", "Miner", "Frigate" }
 local FONT, FONT_SIZE, LABEL_SIZE = "Unageo-Medium", 15, 11
 local PAPER = Color(0.05, 0.13, 0.25, 1)
 local GRID = Color(0.30, 0.50, 0.75, 0.10)
@@ -51,6 +53,14 @@ local DIM = { 0.60, 0.74, 0.90, 1 }
 
 local function metres(m) return ScaleConfig:toGameUnits(m, "starSystem") end
 local function midpoint(range) return (range[1] + range[2]) / 2 end
+
+---A table's keys, sorted, so the chart's designs and their seeds are the same every run.
+local function namesOf(t)
+    local names = {}
+    for name in pairs(t) do names[#names + 1] = name end
+    table.sort(names)
+    return names
+end
 
 ---A length in metres as the chart writes it: "1,234 m", or "3.2 km" from 10 km.
 local function lengthText(m)
@@ -93,35 +103,40 @@ function ScaleChartTestbed:onInit()
         end
     end
 
-    -- The ships as SpawnerSystem builds them (`buildHull`): the kind's hull size, or a big hull's own
-    -- size (the midpoint of its `radiusM`), in the style.
-    local function ship(kindName, band)
-        local kind = ShipKinds[kindName]
-        local generation = HullStyles.generationOf(style, kind and kind.style or kindName)
-        -- A kind's hull, Solo by default; a big hull without a kind (the constructor) is large.
-        local hull = kind and (kind.hull or Enums.ShipHulls.Solo) or Enums.ShipHulls.Large
-        local params = generation and generation.params
-        local radius = params and params.radiusM and metres(midpoint(params.radiusM))
-            or Config.game.shipHulls.scale[hull]
-        add({ label = kindName, band = band, spawnRadiusM = radius / metres(1) }, function()
+    -- A ship's hull at the size the game gives this design of it (`SpawnerSystem.scaleOf`), or at `scale`.
+    -- Hulls of the large size and up go in the big ships' band.
+    local hullScale = Config.game.shipHulls.scale
+    local function ship(label, loadout, kind, generation, scale)
+        local seed = SEED + #self.designs * 7919
+        local config = { hull = kind.hull or Enums.ShipHulls.Solo, position = nextPosition(), isKinematic = true,
+            generation = generation, sizeClass = kind.sizeClass, loadout = loadout,
+            flightProfile = Enums.FlightProfile[kind.flightProfile or "Solo"] }
+        config.scale = scale or SpawnerSystem.scaleOf(config, seed)
+        local band = hullScale[config.hull] >= hullScale[Enums.ShipHulls.Large] and "big" or "small"
+        add({ label = label, band = band, spawnRadiusM = config.scale / metres(1) }, function()
             return self.constructs:createShip({
-                seed = SEED + #self.designs * 7919,
+                seed = seed,
                 shipType = generation and generation.id == HullGenerators.Legacy.Basic and Enums.ShipType.Basic
                     or Enums.ShipType.Fighter,
-                config = { hull = hull, position = nextPosition(), isKinematic = true, generation = generation,
-                    scale = radius, sizeClass = kind and kind.sizeClass, loadout = kindName,
-                    flightProfile = Enums.FlightProfile[kind and kind.flightProfile or "Solo"] },
+                config = config,
             })
         end)
     end
-    for _, kindName in ipairs(SMALL_KINDS) do ship(kindName, "small") end
-    ship("Battleship", "big")
-    for _, kindName in ipairs(HullStyles.BIG_KIND_ORDER) do ship(kindName, "big") end
+    -- The ships as `SpawnerSystem:buildHull` builds them.
+    for _, name in ipairs(namesOf(ShipKinds)) do
+        local kind = ShipKinds[name]
+        ship(name, name, kind, HullStyles.generationOf(style, kind.style or name))
+    end
+    -- The drones as `DroneSystem:launch` builds them: the industrial style's where the style has none.
+    for _, name in ipairs(namesOf(DroneKinds)) do
+        local kind = DroneKinds[name]
+        ship(name .. " drone", nil, kind, HullStyles.generationOf(style, "Drone")
+            or HullStyles.generationOf(HullStyles.styles.Industrial, "Drone"), kind.scale)
+    end
 
     -- The stations as `SpawnerSystem:spawnStation` builds them: the body rescaled to the radius asked for,
     -- here the midpoint of the kind's `radiusM`.
-    local kinds = {}
-    for kind in pairs(StationEconomies) do kinds[#kinds + 1] = kind end
+    local kinds = namesOf(StationEconomies)
     table.sort(kinds, function(a, b)
         local ma, mb = midpoint(StationEconomies[a].radiusM), midpoint(StationEconomies[b].radiusM)
         if ma ~= mb then return ma < mb end
@@ -140,31 +155,43 @@ function ScaleChartTestbed:onInit()
             return handle
         end)
     end
-    -- An asteroid base, as large as its rock (`SpawnerSystem:buildBase`).
-    local types = {}
-    for name in pairs(Rulesets.Bases.Standard.types) do types[#types + 1] = name end
-    table.sort(types)
-    add({ label = "Asteroid base (" .. tostring(types[1]) .. ")", band = "stations", station = true }, function()
-        local base = AsteroidBaseGenerator:generate(SEED + 31, types[1], self.styleName, "Outpost")
-        return self.constructs:createAsteroidBase({ base = base, position = nextPosition() })
-    end)
+    -- An asteroid base of each type, of the type's own station kind, as large as its rock
+    -- (`SpawnerSystem:buildBase`).
+    for i, name in ipairs(namesOf(Rulesets.Bases.Standard.types)) do
+        add({ label = "Base: " .. name, band = "stations", station = true }, function()
+            local base = AsteroidBaseGenerator:generate(SEED + i * 31, name, self.styleName)
+            return self.constructs:createAsteroidBase({ base = base, position = nextPosition() })
+        end)
+    end
     self.frames = 0
 end
 
----Reads every design's meshes, measures it and lays out the chart for a screen this size.
+---Reads every design's meshes and measures it.
 function ScaleChartTestbed:readDesigns()
     Log.Info("ScaleChart: %s style; sizes in metres (length along z, beam x, height y)", self.styleName)
     Log.Info("ScaleChart: %-24s %9s %9s %9s %9s %12s %9s", "design", "length", "beam", "height", "largest",
         "spawn radius", "triangles")
     for _, d in ipairs(self.designs) do
-        local g = Blueprint.geometryOf(d.handle)
+        local g = HullOutline.geometryOf(d.handle)
         d.geometry = g
         d.length, d.beam, d.height = g.hi[3] - g.lo[3], g.hi[1] - g.lo[1], g.hi[2] - g.lo[2]
         d.largest = math.max(d.length, d.beam, d.height)
-        d.sideArea = Blueprint.area(g, "side")
+        d.sideArea = HullOutline.area(g, "side")
         Log.Info("ScaleChart: %-24s %9.0f %9.0f %9.0f %9.0f %12s %9d", d.label, d.length, d.beam, d.height, d.largest,
             d.spawnRadiusM and string.format("%.0f", d.spawnRadiusM) or "-", g.triangles)
     end
+    -- How solid each design is: its side view's area, the share of its length x height box that fills, and
+    -- the side of a square of that area.
+    Log.Info("ScaleChart: %-24s %12s %8s %10s", "design", "side area", "filled", "solid side")
+    for _, d in ipairs(self.designs) do
+        Log.Info("ScaleChart: %-24s %10.0f m2 %7.0f%% %8.0f m", d.label, d.sideArea,
+            100 * d.sideArea / math.max(d.length * d.height, 1e-6), math.sqrt(d.sideArea))
+    end
+    self.measured = true
+end
+
+---Lays the chart out for a screen this size.
+function ScaleChartTestbed:layOut()
     local byLabel = {}
     for _, d in ipairs(self.designs) do byLabel[d.label] = d end
     local function band(name)
@@ -186,11 +213,11 @@ function ScaleChartTestbed:readDesigns()
     local y = top
     self.bands = {}
     local specs = {
-        { title = "Stations at the midpoint of their size, an asteroid base, the largest ship and a fighter",
+        { title = "Stations at the midpoint of their size, asteroid bases, the largest ship and a fighter",
             items = stations, refs = { { "ISS", 109 }, { "1 km", 1000 }, { "Star Destroyer", 1600 } } },
         { title = "Big ships and capital hulls, with a frigate", items = big,
             refs = { { "ISS", 109 }, { "1 km", 1000 } } },
-        { title = "Small ships, zoomed in", items = small, refs = { { "Boeing 747", 71 }, { "ISS", 109 } } },
+        { title = "Small ships and drones, zoomed in", items = small, refs = { { "Boeing 747", 71 }, { "ISS", 109 } } },
     }
     for i, spec in ipairs(specs) do
         for _, ref in ipairs(spec.refs) do
@@ -201,15 +228,11 @@ function ScaleChartTestbed:readDesigns()
         self.bands[i] = self:layoutBand(spec, 24, y, W - 48, h)
         y = y + h
     end
-    -- How solid each design is: its side view's area, the share of its length x height box that fills, and
-    -- the side of a square of that area.
-    Log.Info("ScaleChart: %-24s %12s %8s %10s", "design", "side area", "filled", "solid side")
-    for _, d in ipairs(self.designs) do
-        if d.sideArea then
-            Log.Info("ScaleChart: %-24s %10.0f m2 %7.0f%% %8.0f m", d.label, d.sideArea,
-                100 * d.sideArea / math.max(d.length * d.height, 1e-6), math.sqrt(d.sideArea))
-        end
-    end
+end
+
+---The bands follow the window: every design keeps its geometry, so only the layout runs again.
+function ScaleChartTestbed:onResize(sx, sy)
+    if self.measured then self:layOut() end
 end
 
 -- Space a card takes beyond its views: the gap after it, between its views and for its two label lines; the
@@ -263,8 +286,8 @@ function ScaleChartTestbed:layoutBand(spec, x, y, w, h)
         for _, d in ipairs(row.items) do
             local card = { design = d, x = cx, y = cy, rowH = row.h }
             if not d.ref then
-                card.side = Blueprint.rasterize(d.geometry, "side", scale * CELLS)
-                card.top = Blueprint.rasterize(d.geometry, "top", scale * CELLS)
+                card.side = HullOutline.rasterize(d.geometry, "side", scale * CELLS)
+                card.top = HullOutline.rasterize(d.geometry, "top", scale * CELLS)
             end
             band.cards[#band.cards + 1] = card
             cx = cx + (cardSize(d, scale))
@@ -332,7 +355,10 @@ end
 function ScaleChartTestbed:onRender(data)
     self.frames = self.frames + 1
     StationMotionSystem:update()
-    if self.frames == READ_FRAME then self:readDesigns() end
+    if self.frames == READ_FRAME then
+        self:readDesigns()
+        self:layOut()
+    end
     self:immediateUI(function()
         DrawEx.SimpleRect(0, 0, self.resX, self.resY, PAPER)
         for gx = 0, self.resX, 40 do DrawEx.SimpleRect(gx, 0, 1, self.resY, GRID) end
