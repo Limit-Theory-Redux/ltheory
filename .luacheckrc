@@ -182,7 +182,7 @@ files["script/Shared/Audio/MusicPlayer.lua"] = {
     read_globals = {
         Enums = {
             other_fields = true,
-            fields = { SoundtrackCount = { read_only = false }, SoundtrackNames = { read_only = false } },
+            fields = { SoundtrackNames = { read_only = false } },
         },
         GameState = {
             other_fields = true,
@@ -384,7 +384,7 @@ files["engine/lib/phx/script/ffi_ext/*.lua"] = {
     ignore = { "111/^onDef_" },
 }
 files["engine/lib/phx/script/ffi_ext/EventBus.lua"] = {
-    globals = { "Event", "EventTunnels" },
+    globals = { "Event", "EventTunnels", "EventTunnelNames" },
 }
 files["engine/lib/phx/script/ffi_ext/TaskQueue.lua"] = {
     globals = { "WorkerId" },
