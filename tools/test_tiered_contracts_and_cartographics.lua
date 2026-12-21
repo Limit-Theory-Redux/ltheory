@@ -901,7 +901,7 @@ local function runSpawnMark(offer)
             near = function(_, p) return p end,
             ---@param role string
             ---@param _pos NpcPoint|Position
-            ---@param _seed GameSeed
+            ---@param _seed GameSeed|integer
             ---@param overrides { maxHealth?: number, maxShield?: number, armor?: number }|nil
             ---@return MockSpawnCall
             spawn = function(_, role, _pos, _seed, overrides)

@@ -387,7 +387,7 @@ local function makeBattery(shipPos, weapons)
     shipRbCmp.toWorldScaled = function(_, p) return shipRb:toWorldScaled(p --[[@as Position]]) end
     local ship = Entity.Create("TestArmedShip", shipRbCmp, CoreComponents.Health(5000))
 
-    ---@class TestWeaponAllocTurretEntry
+    ---@class TestAllocationTurret
     ---@field mountId string
     ---@field entity Entity
     ---@field component TurretComponent
@@ -396,9 +396,9 @@ local function makeBattery(shipPos, weapons)
     ---@field localPosition Position
     ---@field localRotation TestQuat
 
-    ---@type TestWeaponAllocTurretEntry[]
+    ---@type TestAllocationTurret[]
     local turrets = {}
-    ---@type table<string, TestWeaponAllocTurretEntry>
+    ---@type table<string, TestAllocationTurret>
     local turretsById = {}
     ---@type string[]
     local mountIds = {}
@@ -418,7 +418,7 @@ local function makeBattery(shipPos, weapons)
         })
         local mountEntity = Entity.Create("Mount_" .. mountId, turretCmp)
         local mountBody = makeRigidBody(shipPos, Units.m(5))
-        ---@type TestWeaponAllocTurretEntry
+        ---@type TestAllocationTurret
         local turret = {
             mountId = mountId,
             entity = mountEntity,

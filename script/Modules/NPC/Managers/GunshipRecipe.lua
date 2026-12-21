@@ -27,7 +27,7 @@ local LASER_BY_FACTION = {
 ---@field mountRole? integer
 ---@field [string] unknown
 
---- Whether a socket list has mounts bigger than M (the heavy and capital guns).
+--- Whether a socket list has heavy or capital weapon sockets (M/L/C heavy bays).
 ---@param sockets WeaponSocketSpec[]|nil
 ---@return boolean
 local function hasHeavySockets(sockets)
@@ -41,8 +41,8 @@ local function hasHeavySockets(sockets)
     return false
 end
 
---- The weapons and the capacitor bank of those sockets: plasma on L, the
---- long-charge laser on XL (the policy's rules pick them by size and role).
+--- The weapons and the capacitor bank of those sockets: M-class plasma on heavy
+--- sockets (fits M and L mounts alike), and the long-charge laser on C mounts.
 ---@param recipe ArmedShipRecipe
 ---@param heavyDmgMult number|nil
 ---@param hull HullDefinition|nil
@@ -55,7 +55,7 @@ local function addHeavyArmament(recipe, heavyDmgMult, hull)
                 family = Weapon.Family.Plasma,
                 variant = Weapon.Variant.FastSmall,
                 baseWeaponId = Weapon.Type.Plasma,
-                mountSizeClass = MountSizeClass.L,
+                mountSizeClass = MountSizeClass.M,
                 damageMultiplier = heavyDmgMult,
             },
         },
