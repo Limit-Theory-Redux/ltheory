@@ -424,18 +424,48 @@ local function failureFor(index, label)
 end
 
 -- Words kept in capitals when a label is put in sentence case
-local ACRONYMS = { ai = "AI", hq = "HQ", xl = "XL", id = "ID", ok = "OK", eta = "ETA" }
+local ACRONYMS = {
+    ai = "AI", hq = "HQ", xl = "XL", id = "ID", ok = "OK", eta = "ETA",
+    ii = "II", iii = "III", iv = "IV",
+}
+
+---@param sp string
+---@param unit string
+---@return string
+local function stripNumericUnit(sp, unit)
+    local clean = unit:match("^([^%)%,%;%!%?]+)")
+    if clean and UNITS[clean] then return "" end
+    return sp .. unit
+end
+
+---@param tok string
+---@return string
+local function lowerSentenceToken(tok)
+    if tok:find("^%d") then return tok end
+    local low = tok:lower()
+    return ACRONYMS[low] or low
+end
+
+---@param pre string
+---@param c string
+---@return string
+local function capitalizeLeading(pre, c)
+    return pre .. c:upper()
+end
 
 --- A label written in capitals, in sentence case ("THIS BASE (3)" ->
---- "This base (3)"): capitals are for the small section labels only
---- (`label`, `columns`, `pair`). Text with any lower case is left as is.
+--- "This base (3)", "WAR" -> "War", "PACT 5k cr" -> "Pact 5k cr"):
+--- capitals are for the small section labels only (`label`, `columns`,
+--- `pair`). Genuine mixed-case text is left as is.
 ---@param s string
 ---@return string
 function StationFrame.sentence(s)
     s = tostring(s or "")
-    if s:find("%l") or #s <= 3 then return s end
-    local out = s:lower():gsub("%a+", function(w) return ACRONYMS[w] or w end)
-    return (out:gsub("^(%W*)(%l)", function(pre, c) return pre .. c:upper() end))
+    if not s:find("%u") then return s end
+    local probe = s:gsub("[%+%-%(]?%d[%d,%.]*[kMB]?(%s*)(%S*)", stripNumericUnit)
+    if probe:find("%l") then return s end
+    local out = s:gsub("[%d%a]+", lowerSentenceToken)
+    return (out:gsub("^(%W*)(%l)", capitalizeLeading))
 end
 
 -- Hold-to-confirm: the button pressed and held (its key), and since when
@@ -472,7 +502,8 @@ end
 local holdPopup = nil
 
 --- A button. opts: kind "primary" (accent fill), "outline" (accent edge),
---- "on" (selected: accent on slate), else plain; width, height, size,
+--- "on" (selected: accent on slate), "danger" (destructive: error red),
+--- else plain; width, height, size,
 --- enabled; hold (held for a moment to go off, a ring filling: for what
 --- is hard to take back); popupHold (show hold hint as a floating popup
 --- instead of shifting adjacent controls). Returns whether it was clicked
@@ -507,6 +538,20 @@ function StationFrame.button(label, opts)
         Gui:setBorderWidth(1)
         Gui:setBorderColor(enabled and Motion.mix(hover and C.ACCENT_HI or C.ACCENT, PRESS_EDGE, glow) or C.RULE)
         color = enabled and C.TEXT or C.DIM
+    elseif opts.kind == "danger" then
+        Gui:setBackgroundColor(enabled
+            and Motion.mix(
+                hover and Color(C.ERROR.r, C.ERROR.g, C.ERROR.b, 0.24)
+                    or Color(C.ERROR.r, C.ERROR.g, C.ERROR.b, 0.10),
+                Color(C.ERROR.r, C.ERROR.g, C.ERROR.b, 0.45), glow)
+            or C.NONE)
+        Gui:setBorderWidth(1)
+        Gui:setBorderColor(enabled
+            and Motion.mix(
+                hover and C.ERROR or Color(C.ERROR.r, C.ERROR.g, C.ERROR.b, 0.65),
+                C.ERROR, glow)
+            or C.RULE)
+        color = enabled and C.ERROR or C.DIM
     else
         local on = opts.kind == "on"
         Gui:setBackgroundColor(Motion.mix((on or hover) and C.SELECT or C.NONE, PRESS_FILL, glow * 0.8))
@@ -536,7 +581,7 @@ function StationFrame.button(label, opts)
             Gui:arc(enabled and C.DASH or C.RULE, math.max(1, px(1.5)), 0, 360)
             Gui:setFixedSize(d, d)
             if progress > 0 then
-                Gui:arc(C.ACCENT_HI, math.max(1.5, px(2)), 0, 360 * progress)
+                Gui:arc(opts.kind == "danger" and C.ERROR or C.ACCENT_HI, math.max(1.5, px(2)), 0, 360 * progress)
                 Gui:setFixedSize(d, d)
             end
             Gui:endContainer()
