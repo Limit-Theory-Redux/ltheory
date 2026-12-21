@@ -441,10 +441,12 @@ local function measureBorderPressure(ownerKind, attackerKind, ownerOverrides, at
 
     local captured = 0
     local origMove = Polities.move
-    local origRaidsChance = Config.game.polities.raids.chance
-    local origPurgesChance = Config.game.polities.purges.chance
-    Config.game.polities.raids.chance = 0
-    Config.game.polities.purges.chance = 0
+    local raidsCfg = Config.game.polities.raids
+    local purgesCfg = Config.game.polities.purges
+    local origRaidsChance = raidsCfg.chance
+    local origPurgesChance = purgesCfg.chance
+    rawset(raidsCfg, "chance", 0)
+    rawset(purgesCfg, "chance", 0)
     ---@param self Polities
     ---@param sysId integer
     ---@param fromId string
@@ -459,8 +461,8 @@ local function measureBorderPressure(ownerKind, attackerKind, ownerOverrides, at
     end
     Polities:tick(RNG.Create(42))
     Polities.move = origMove
-    Config.game.polities.raids.chance = origRaidsChance
-    Config.game.polities.purges.chance = origPurgesChance
+    rawset(raidsCfg, "chance", origRaidsChance)
+    rawset(purgesCfg, "chance", origPurgesChance)
     return captured
 end
 
