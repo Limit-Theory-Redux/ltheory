@@ -81,21 +81,16 @@ curl http://127.0.0.1:8787/healthz   # ok
 The relay keeps its state (signature to issue) and the raw reports in the
 `crash-data` volume. To update: `docker compose pull && docker compose up -d`.
 
-### 5. The Cloudflare tunnel
+### 5. Exposing it
 
-The relay listens on `127.0.0.1:8787` only, so the tunnel is the one way in.
-In the Cloudflare dashboard (Zero Trust > Networks > Tunnels), add a public
-hostname such as `crash.example.com` to your tunnel:
-
-- cloudflared running on the VPS host: service `http://localhost:8787`.
-- cloudflared run by this compose file instead (`TUNNEL_TOKEN` in `.env`,
-  then `docker compose --profile tunnel up -d`): service
-  `http://crash-relay:8787`.
+The relay listens on `127.0.0.1:8787` only. Expose it at a public HTTPS
+hostname (such as `crash.example.com`) with a tunnel or reverse proxy set up
+outside this repository, pointing at `http://127.0.0.1:8787`.
 
 The game is not a browser and cannot pass a challenge, so make sure nothing
-challenges it: if Bot Fight Mode or a WAF rule is on for the zone, add a skip
-rule for the path `/v1/crash` on that hostname. Do not put Cloudflare Access
-in front of it.
+challenges it: on Cloudflare, if Bot Fight Mode or a WAF rule is on for the
+zone, add a skip rule for the path `/v1/crash` on that hostname, and do not
+put Cloudflare Access in front of it.
 
 The relay takes the client address from the `cf-connecting-ip` header that
 Cloudflare sets, for the per-address rate limit.

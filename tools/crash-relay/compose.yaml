@@ -1,8 +1,8 @@
-# The crash relay on a VPS, reached through a Cloudflare tunnel.
+# The crash relay on a VPS. It listens on 127.0.0.1:8787 only: expose it
+# through a tunnel or reverse proxy set up outside this repository.
 #
 #   cp .env.example .env    # then fill it in
-#   docker compose up -d                      # cloudflared already on the host
-#   docker compose --profile tunnel up -d     # or run cloudflared here too
+#   docker compose up -d
 #
 # See README.md.
 services:
@@ -12,22 +12,9 @@ services:
     env_file: .env
     volumes:
       - crash-data:/data
-    # Only on the VPS itself, for a cloudflared running on the host; the
-    # tunnel is the only way in from outside.
+    # Only on the VPS itself: whatever exposes it runs on the host.
     ports:
       - "127.0.0.1:8787:8787"
-
-  # A tunnel run from this compose file instead (profile "tunnel"): point
-  # its public hostname at http://crash-relay:8787 in the Cloudflare dashboard.
-  cloudflared:
-    profiles: ["tunnel"]
-    image: cloudflare/cloudflared:latest
-    restart: unless-stopped
-    command: tunnel --no-autoupdate run
-    environment:
-      TUNNEL_TOKEN: ${TUNNEL_TOKEN}
-    depends_on:
-      - crash-relay
 
 volumes:
   crash-data:
