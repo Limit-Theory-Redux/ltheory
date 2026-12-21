@@ -79,7 +79,8 @@ curl http://127.0.0.1:8787/healthz   # ok
 ```
 
 The relay keeps its state (signature to issue) and the raw reports in the
-`crash-data` volume. To update: `docker compose pull && docker compose up -d`.
+`crash-relay-data` volume (container `crash-relay`, network
+`crash-relay-network`). To update: `docker compose pull && docker compose up -d`.
 
 ### 5. Exposing it
 
