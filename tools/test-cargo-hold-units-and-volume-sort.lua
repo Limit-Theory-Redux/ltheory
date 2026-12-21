@@ -246,12 +246,16 @@ local mockMeridian = {
 }
 HeadlessEnv.setGlobal("Meridian", mockMeridian)
 
+local stubFont = {
+    getSize = function(_, s) return { x = 0, y = 0, z = #tostring(s) * 8, w = 14 } end,
+}
 local stubColor = Color(1, 1, 1, 1)
 local stubEdgeColors = setmetatable({}, { __index = function() return stubColor end })
 local stubEdgeStyle = {
     color = stubEdgeColors,
-    font = function() return "font" end,
-    mono = function() return "mono" end,
+    font = function() return stubFont end,
+    mono = function() return stubFont end,
+    truncate = function(text) return tostring(text or "") end,
     label = function(text) drawnTexts[#drawnTexts + 1] = tostring(text) end,
     cell = function(text) drawnTexts[#drawnTexts + 1] = tostring(text) end,
     hairline = noop,
@@ -333,9 +337,6 @@ HeadlessEnv.setPreload("UI.HmGui.Components.ScrollBar", function()
         hovered = function() return false end,
     }
 end)
-local stubFont = {
-    getSize = function(_, s) return { x = 0, y = 0, z = #tostring(s) * 8, w = 14 } end,
-}
 HeadlessEnv.setPreload("Render.Cache", function()
     return { Font = function() return stubFont end }
 end)
