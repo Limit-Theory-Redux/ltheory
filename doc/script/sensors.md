@@ -36,6 +36,11 @@ sets up a scenario (`SensorSystem:enable(game)`) and off when the scene goes
   (sensors aren't saved, see `Save.lua`), a regenerate, a new ship.
   `SensorSystem:dialsFor(ship)` picks its dials: the frigate's preset, whatever
   the hull.
+- That sensor targets what you target (Tab, or a click: `PlayerAim`), and lets
+  go when you drop the target or it is gone. A sensor's target is an entity
+  (`SensorComponent:setTargetEntity`): its object once the sensor has one, and
+  until then it reads as no contact. A scenario can set the target itself
+  instead (`picksSensorTarget`), as the Sensor Testbed does.
 - A sensor works the model out once per its interval
   (`SensorComponent:setInterval`, 1 second by default), stepping it by the
   time since it last did, and at once for a requested pulse. Where its objects
@@ -53,8 +58,9 @@ sets up a scenario (`SensorSystem:enable(game)`) and off when the scene goes
   (below). With nothing signed, that is an empty radar with your own heard ring
   and heat arc.
 
-There are no sensor keys in normal play: scanning, pulses, picking a target and
-focusing the radar are the Sensor Testbed's.
+There are no sensor keys in normal play: the sensor's target is the one you
+pick to aim at, and scanning, pulses and focusing the radar are the Sensor
+Testbed's.
 
 ## Trying it: the Sensor Testbed
 
@@ -219,8 +225,9 @@ hud:update(HudFeeds.sensor, dt)
 ```
 
 Each of its parts is a HUD element (see [HUD elements](hud-elements.md)) and
-shows as the [HUD profile](hud-profile.md) says, at the place it gives. In the
-Full preset they always show. In the Limited preset the radar shows in Scanning
+shows as the [HUD profile](hud-profile.md) says, at the place it gives. The
+target panel has nothing to show without a target, and doesn't draw then. In
+the Full preset they always show. In the Limited preset the radar shows in Scanning
 and Combat; in Roaming the radar, the target panel and the contacts in view pop
 up with news (something heard or known better, a new target, a scan, a pulse),
 and the radar shows while it's focused. A scenario with keys of its own for it
@@ -249,16 +256,17 @@ with the game's HUD while the scenario runs.
   kind, size (the entity's bounding radius unless given), power draw,
   activity, standing (the HUD shows it from T2), and what a T3 read (name,
   shields) and a T4 read show.
-- `Components/SensorComponent.lua`: on a ship: the dials and the sensor's
-  state (scan target and progress, reads, pulse echoes, its own heat), the
-  last readings, and how often it works the model out.
+- `Components/SensorComponent.lua`: on a ship: the dials, the entity it
+  targets and the sensor's state (scan target and progress, reads, pulse
+  echoes, its own heat), the last readings, and how often it works the model
+  out.
 - `SensorSignatures.lua`: the signature table by kind, and `sign`, which gives
   every entity of a kind the table lists its signature.
 - `Systems/SensorSystem.lua`: runs in the game (see [In the game](#in-the-game)).
   `SensorSystem:update(dt)` places every signature relative to every sensor (in
-  real metres) and keeps where each contact was last seen; when a sensor is
-  due, it fires a requested pulse, evaluates the model and moves the sensor's
-  state on.
+  real metres), points each sensor's target at its target entity's object, and
+  keeps where each contact was last seen; when a sensor is due, it fires a
+  requested pulse, evaluates the model and moves the sensor's state on.
 
 Giving an entity a signature and a ship a sensor:
 

@@ -68,7 +68,7 @@ a HUD element that pops up when it has news (see [HUD elements](hud-elements.md)
 | `camera` | the camera mode changed |
 | `contact` | the sensor hears something it didn't |
 | `tier` | the sensor knows something better (a tier from 2 up that it hadn't had) |
-| `target` | a new target |
+| `target` | a new target, heard or not |
 | `scan` | the sensor scans |
 | `pulse` | the sensor sent a pulse |
 | `fire` | the trigger is held on the ship's weapons |

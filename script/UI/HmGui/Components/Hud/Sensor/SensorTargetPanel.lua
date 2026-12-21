@@ -126,11 +126,11 @@ local function staticDots(ctx, x, y, r, n, alpha)
     end
 end
 
---- No contact (or no target): static, and a dashed ring that flashes while
---- a scan has nothing to aim at.
+--- A target that is no contact (not heard, or not yet): static, and a
+--- dashed ring that flashes while a scan has nothing to aim at.
 local function drawNoContact(ctx)
     local style, x, y, R = ctx.style, PANEL.x, PANEL.y, PANEL.r
-    local scanningNothing = ctx.picture.scanning and ctx.target ~= nil
+    local scanningNothing = ctx.picture.scanning
     ctx.painter.arc(scanningNothing and style.white or style.hud,
         scanningNothing and (0.6 + 0.3 * math.sin(ctx.clock * 8)) or 0.35, 1.2, x, y, R, 0, 360, "line", { 3, 7 })
     staticDots(ctx, x, y, R, 40, 0.55)
