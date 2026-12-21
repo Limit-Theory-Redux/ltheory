@@ -174,9 +174,18 @@ Namespace.Inject(Core.FFI, 'Core.FFI', Core.FFI.Base, 'Core.FFI.Base')
 
 --- Generated objects
 
--- Load type definitions
+-- Load type definitions. A function the engine binary lacks means it is
+-- older than these scripts (pulled, not rebuilt): say so, not where.
 for k, v in pairs(genFiles or {}) do
-    local obj = v.defineType()
+    local ok, obj = pcall(v.defineType)
+    if not ok then
+        local symbol = string.match(tostring(obj), "cannot resolve symbol '([%w_]+)'")
+        if symbol then
+            error(string.format("Stale build: the engine binary has no %s, so it is older than the scripts. "
+                .. "Rebuild it (./build.sh) after pulling.", symbol), 0)
+        end
+        error(obj, 0)
+    end
     if obj then
         genObjects[k] = obj
     end
