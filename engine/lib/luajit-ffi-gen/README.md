@@ -350,10 +350,11 @@ Under the hood proc macro on the `enum` block saves all necessary information in
 
 ### bind
 - **name** [string] - set user defined name of the function.
-- **role** [enum: constructor, to_string] - set function role.
-- **constructor** - function won't appear in the metatype section.
-- **to_string** - will generate a binding in the metatype section.
-- **out_param** - return value via an out parameter at the end of the function signature.
+- **role** [enum: to_string] - set function role.
+  - **to_string** - will generate a binding in the metatype section.
+- **lua_ffi** [bool, default = true] - specify if the function should be added to the generated Lua FFI file.
+- **meta** [bool, default = true] - specify if the function should be added to the generated Lua meta stub file. Set to `false` to omit the method from Lua meta stubs when `ffi_ext/*.lua` overrides its signature so meta stubs do not conflict.
+- **out_param** [bool, default = false] - return value via an out parameter at the end of the function signature.
 
 ## Macro expansion
 
@@ -362,9 +363,9 @@ Install **cargo-expand**:
 cargo install cargo-expand
 ```
 
-To expand attribute macro and see i.e. window.rs expansion, run:
+To expand attribute macro and see i.e. window/mod.rs expansion, run:
 ```bash
-cargo expand -p phx system::window
+cargo expand -p phx window
 ```
 
 for test:
@@ -467,7 +468,7 @@ When the Rust code expects a FnOnce/Fn/FnMut trait object, the generated C API e
 
 Procedural macro also generates [Lua definition files](https://luals.github.io/wiki/definition-files/) to support Language Server.
 
-By default all definition files go the **engine/lib/phx/script/meta** folder. This can be changed by setting **LUAJIT_FFI_GEN_DIR** environment variable during compilation.
+By default all definition files go the **engine/lib/phx/script/meta** folder. This can be changed by setting **LUAJIT_FFI_META_DIR** environment variable during compilation.
 
 Path to the definition files is configured in **.luarc.json** file.
 
