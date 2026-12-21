@@ -1,6 +1,7 @@
 local Hulls = require("Shared.Registries.Hulls")
 local Fittings = require("Shared.Registries.Fittings")
 local WeaponMountSizing = require("Shared.Helpers.WeaponMountSizing")
+local HullSizeClass = require("Shared.Helpers.HullSizeClass")
 local ConstructComponents = require("Modules.Constructs.Components")
 local ShipFittingSystem = require("Modules.Constructs.Systems.ShipFittingSystem")
 
@@ -345,6 +346,10 @@ function PlayerFleet:restore(entity, turrets, spare)
     loadout:setKeystoneSlots(keystoneSlots)
     -- What size of module the hull takes (S, M, L, C)
     loadout.hullClass = hull and hull.class or nil
+    local targetable = entity:get(ConstructComponents.Targetable)
+    if targetable then
+        targetable:setSizeClass(HullSizeClass.forHull(hull))
+    end
     ShipFittingSystem:setMounts(entity, turrets)
     if ship then PlayerFleet.recordMountSizes(ship, entity) end
     if not ship then

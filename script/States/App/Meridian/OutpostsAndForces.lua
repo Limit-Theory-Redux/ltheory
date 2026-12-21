@@ -34,17 +34,12 @@ return function(MeridianClass, D)
     local GunshipRecipe = D.GunshipRecipe
     local ArmedShipBuilder = D.ArmedShipBuilder
     local WeaponBattery = D.WeaponBattery
+    local HullSizeClass = require("Shared.Helpers.HullSizeClass")
 
 ------------------------------------------------------------------------------
 -- An outpost's defences: an armed platform beside it. The station is safe;
 -- its guns can fall, and are repaired or rebuilt at the station.
 ------------------------------------------------------------------------------
-
-local DEFENSE_SIZE_CLASS = {
-    small = Enums.Target.SizeClass.Small,
-    medium = Enums.Target.SizeClass.Medium,
-    large = Enums.Target.SizeClass.Large,
-}
 
 --- Build an outpost's defence platform, unless it was shot down (then it
 --- waits for a rebuild). Its hull and shields are the record's, as saved.
@@ -80,7 +75,7 @@ function Meridian:buildOutpostDefense(entry)
     construction.shipBody:setCollidable(true)
     local ship = construction.ship
     ship:add(ConstructComponents.Targetable(Factions.Player,
-        DEFENSE_SIZE_CLASS[cfg.sizeClass] or Enums.Target.SizeClass.Large))
+        HullSizeClass.resolve(cfg.sizeClass, Enums.Target.SizeClass.Large)))
     local battery = self.weaponCombat:addBattery(WeaponBattery(construction, {
         name = record.name .. " defenses",
         aiActive = true,
