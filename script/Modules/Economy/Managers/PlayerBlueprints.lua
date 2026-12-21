@@ -13,9 +13,11 @@ local PlayerWallet = require("Modules.Economy.Managers.PlayerWallet")
 ---@class PlayerBlueprints
 ---@field owned table<integer, { runs: integer }>
 ---@field copies table<integer, integer>
+---@field version integer
 local PlayerBlueprints = {
     owned = {},  -- recipeId -> { runs = integer }
     copies = {}, -- recipeId -> integer (remaining BPC runs)
+    version = 0,
 }
 
 ---@param recipe ProductionDefinition
@@ -37,6 +39,7 @@ local function progression() return Config.game.progression end
 function PlayerBlueprints:reset()
     self.owned = {}
     self.copies = {}
+    self.version = self.version + 1
     local starter = progression().starterSchematics
     ---@type table<string, boolean>
     local classes = {}
@@ -151,6 +154,7 @@ function PlayerBlueprints:buyLicense(recipe)
     end
     PlayerWallet:remove(cost, "License: " .. recipe.displayName)
     self.owned[recipe.id] = { runs = 0 }
+    self.version = self.version + 1
     require("Modules.Progression.Academy"):note("unlock")
     return true
 end
@@ -162,6 +166,7 @@ function PlayerBlueprints:grantCopy(recipeId, runs)
     self:ensureInit()
     runs = math.max(1, math.floor(runs or 1))
     self.copies[recipeId] = (self.copies[recipeId] or 0) + runs
+    self.version = self.version + 1
 end
 
 --- Consume 1 BPC run if using a copy (returns true if a copy run was used).
@@ -175,6 +180,7 @@ function PlayerBlueprints:consumeCopy(recipeId)
     else
         self.copies[recipeId] = rem - 1
     end
+    self.version = self.version + 1
     return true
 end
 
@@ -185,6 +191,7 @@ function PlayerBlueprints:recordCompletion(recipeId)
     local entry = self.owned[recipeId]
     if entry then
         entry.runs = (entry.runs or 0) + 1
+        self.version = self.version + 1
     end
 end
 
