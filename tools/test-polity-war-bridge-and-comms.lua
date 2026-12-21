@@ -6,8 +6,8 @@
        to StationTradeSystem and GalaxyEconomy
     3. NpcSystem doctrine & raid role budgets with per-role spawn caps
     4. MarketSystem.playerRates bounded doctrine tariffs & wartime surcharges
-    5. All 15 polity voiceTag archetypes, {ethos}/{rank}/{warStatus}/{shortage}
-       rendering, and CommsData.voicedBucket fallback
+    5. All 15 polity voiceTag archetypes, {rankAddress}/{rankObject}/{warStatus}/{shortage}
+       rendering, zero verbatim codex ethos paste, and CommsData.voicedBucket fallback
     6. Situational station hail priority (raid, capture, shortage, rank)
     7. res/data/comms.toml validation: all base buckets >= 5 templates, zero
        unresolved braces or "unknown" tokens
@@ -358,9 +358,63 @@ check(#allArchs == 15, string.format("polity_doctrines.toml defines 15 archetype
 local testPolity = Polities.list[1]
 local savedTestLore = testPolity.lore
 local allVoiceOk = true
-local allEthosRendered = true
+local noEthosPasted = true
 local allRankRendered = true
 local voiceCategories = { "station", "ship", "distress", "bounty", "contract" }
+
+-- Verify typed spoken rank tokens ({rankAddress}, {rankObject}) for unranked + all 8 ranked titles
+local securityPolity, piratePolity = nil, nil
+for _, p in ipairs(Polities.list) do
+    if p.kind == "security" and not securityPolity then securityPolity = p end
+    if p.kind == "pirate" and not piratePolity then piratePolity = p end
+end
+check(securityPolity ~= nil and piratePolity ~= nil, "found security and pirate polities for rank token tests")
+
+local rankMatrixOk = true
+if securityPolity and piratePolity then
+    local rankGame = ({ currentSystemId = 1, galaxy = g1, simTime = 100 }) --[[@as Meridian]]
+    local unrankedSec = Comms.context(rankGame, { faction = securityPolity.id })
+    if unrankedSec.rank ~= "pilot" or unrankedSec.rankAddress ~= "pilot" or unrankedSec.rankObject ~= "a pilot" then
+        rankMatrixOk = false
+        print(string.format("    bad unranked security tokens: rank=%s addr=%s obj=%s",
+            unrankedSec.rank, unrankedSec.rankAddress, unrankedSec.rankObject))
+    end
+    local unrankedPir = Comms.context(rankGame, { faction = piratePolity.id })
+    if unrankedPir.rank ~= "freelancer" or unrankedPir.rankAddress ~= "freelancer" or unrankedPir.rankObject ~= "a freelancer" then
+        rankMatrixOk = false
+        print(string.format("    bad unranked pirate tokens: rank=%s addr=%s obj=%s",
+            unrankedPir.rank, unrankedPir.rankAddress, unrankedPir.rankObject))
+    end
+
+    local expectedSecurity = {
+        { title = "Recognised", addr = "Recognised pilot", obj = "a Recognised pilot" },
+        { title = "Trusted",    addr = "Trusted pilot",    obj = "a Trusted pilot" },
+        { title = "Honoured",   addr = "Honoured pilot",   obj = "an Honoured pilot" },
+        { title = "Sworn",      addr = "Sworn pilot",      obj = "a Sworn pilot" },
+    }
+    for _, exp in ipairs(expectedSecurity) do
+        local c = Comms.context(rankGame, { faction = securityPolity.id, rank = exp.title })
+        if c.rank ~= exp.title or c.rankAddress ~= exp.addr or c.rankObject ~= exp.obj then
+            rankMatrixOk = false
+            print(string.format("    bad security rank '%s': addr=%s obj=%s", exp.title, c.rankAddress, c.rankObject))
+        end
+    end
+
+    local expectedPirate = {
+        { title = "Known",      addr = "Known freelancer",      obj = "a Known freelancer" },
+        { title = "Blooded",    addr = "Blooded freelancer",    obj = "a Blooded freelancer" },
+        { title = "Made",       addr = "Made freelancer",       obj = "a Made freelancer" },
+        { title = "Bloodsworn", addr = "Bloodsworn freelancer", obj = "a Bloodsworn freelancer" },
+    }
+    for _, exp in ipairs(expectedPirate) do
+        local c = Comms.context(rankGame, { faction = piratePolity.id, rank = exp.title })
+        if c.rank ~= exp.title or c.rankAddress ~= exp.addr or c.rankObject ~= exp.obj then
+            rankMatrixOk = false
+            print(string.format("    bad pirate rank '%s': addr=%s obj=%s", exp.title, c.rankAddress, c.rankObject))
+        end
+    end
+end
+check(rankMatrixOk, "Comms.context populates {rankAddress} and {rankObject} with correct a/an articles across unranked and all 8 ranked titles")
 
 -- Give player rank 1 with testPolity so FactionRanks:title resolves to a real title
 FactionRanks:addMerit(testPolity.id, Config.game.factionGear.ranks[1])
@@ -368,6 +422,72 @@ local expectedRankTitle = FactionRanks:title(testPolity.id)
 check(type(expectedRankTitle) == "string" and expectedRankTitle ~= "",
     "FactionRanks:title resolves for ranked player (" .. tostring(expectedRankTitle) .. ")")
 
+local allWarStatuses = {
+    "stable",
+    "under border raid by Iron Wolves",
+    "recently captured from Free League",
+    "a contested border front",
+    "under active frontier watch",
+}
+local sampleRanks = {
+    "",
+    "Recognised",
+    "Trusted",
+    "Honoured",
+    "Sworn",
+    "Known",
+    "Blooded",
+    "Made",
+    "Bloodsworn",
+}
+
+local bareRankTitles = {
+    "Recognised", "Trusted", "Honoured", "Sworn",
+    "Known", "Blooded", "Made", "Bloodsworn",
+}
+
+---@param rendered string
+---@return string|nil err
+local function checkSpokenGrammar(rendered)
+    if rendered:find("{", 1, true) or rendered:find("}", 1, true) then
+        return "unresolved brace"
+    end
+    if rendered:lower():find("unknown", 1, true) then
+        return "contains 'unknown'"
+    end
+    if rendered:find("touch%-down") then
+        return "contains 'touch-down'"
+    end
+    if rendered:find("%sa Honoured") or rendered:find("%sA Honoured") then
+        return "wrong article before Honoured"
+    end
+    if rendered:find("%sfor pilot[%p%s]") or rendered:find("%sto pilot[%p%s]")
+        or rendered:find("%sfor freelancer[%p%s]") or rendered:find("%sto freelancer[%p%s]") then
+        return "articleless unranked noun after for/to"
+    end
+    for _, title in ipairs(bareRankTitles) do
+        if rendered:find("%sfor " .. title .. "[%.,!:]")
+            or rendered:find("%sto " .. title .. "[%.,!:]")
+            or rendered:find("%sa " .. title .. " of%s")
+            or rendered:find("%sa " .. title .. " on%s")
+            or rendered:find("%sa " .. title .. "[%.,!]") then
+            return "bare adjectival rank '" .. title .. "'"
+        end
+    end
+    for _, ws in ipairs(allWarStatuses) do
+        local esc = ws:gsub("([%(%)%.%%%+%-%*%?%[%]%^%$])", "%%%1")
+        if rendered:find("stands " .. esc)
+            or rendered:find("reads? " .. esc)
+            or rendered:find("burns " .. esc)
+            or rendered:find("things are " .. esc)
+            or rendered:find("reflect " .. esc .. " conditions") then
+            return "incompatible verb before warStatus"
+        end
+    end
+    return nil
+end
+
+local voiceGrammarOk = true
 for _, arch in ipairs(allArchs) do
     testPolity.lore = PolityDoctrines.buildLore(arch, RNG.Create(9), { name = "Test Polity", short = "Test", capital = "Prime", trooper = "Warden" })
     local vt = Comms.voiceTag(testPolity.id)
@@ -388,7 +508,6 @@ for _, arch in ipairs(allArchs) do
     if ctx.rank ~= expectedRankTitle then
         allRankRendered = false
     end
-    local sawEthos = false
     for _, cat in ipairs(voiceCategories) do
         local bucket = CommsData.voicedBucket(vt, "hail", "station_neutral", nil, cat)
         if type(bucket) ~= "table" or #bucket == 0 then
@@ -396,24 +515,54 @@ for _, arch in ipairs(allArchs) do
             print("    empty voice bucket for " .. vt .. "." .. cat)
         else
             for _, tpl in ipairs(bucket) do
+                if tpl:find("{ethos}", 1, true) then
+                    noEthosPasted = false
+                    print("    raw {ethos} token in " .. vt .. "." .. cat .. ": " .. tpl)
+                end
                 local rendered = Comms.format(tpl, ctx)
-                if rendered:find("{", 1, true) or rendered:find("}", 1, true) or rendered:lower():find("unknown", 1, true) then
+                local err = checkSpokenGrammar(rendered)
+                if err then
                     allVoiceOk = false
-                    print("    bad render for " .. vt .. "." .. cat .. ": " .. rendered)
+                    print("    bad render (" .. err .. ") for " .. vt .. "." .. cat .. ": " .. rendered)
                 end
                 if rendered:find(arch.ethos, 1, true) then
-                    sawEthos = true
+                    noEthosPasted = false
+                    print("    verbatim codex ethos rendered for " .. vt .. "." .. cat .. ": " .. rendered)
+                end
+                -- Matrix check across warStatus states and rank states
+                for _, ws in ipairs(allWarStatuses) do
+                    for _, rk in ipairs(sampleRanks) do
+                        local mCtx = Comms.context(voiceGame, {
+                            faction = testPolity.id,
+                            callsign = "Vanguard-1",
+                            station = "Alpha Hub",
+                            victim = "Hauler-7",
+                            responder = "Patrol-2",
+                            target = "Corsair-9",
+                            destination = "Beta Gate",
+                            warStatus = ws,
+                            rank = rk ~= "" and rk or nil,
+                        })
+                        if rk == "" then
+                            mCtx.rank = "pilot"
+                            mCtx.rankAddress = "pilot"
+                            mCtx.rankObject = "a pilot"
+                        end
+                        local mOut = Comms.format(tpl, mCtx)
+                        local mErr = checkSpokenGrammar(mOut)
+                        if mErr then
+                            voiceGrammarOk = false
+                            print("    matrix grammar error (" .. mErr .. ") for " .. vt .. "." .. cat .. ": " .. mOut)
+                        end
+                    end
                 end
             end
         end
     end
-    if not sawEthos then
-        allEthosRendered = false
-        print("    ethos never rendered for " .. vt)
-    end
 end
 check(allVoiceOk, "all 15 voiceTag archetypes have valid voice buckets across all 5 categories with zero raw braces or 'unknown'")
-check(allEthosRendered, "all 15 voiceTag archetypes actively render {ethos}")
+check(noEthosPasted, "zero spoken voice templates contain {ethos} or render verbatim arch.ethos codex blurbs")
+check(voiceGrammarOk, "all 15 voiceTag archetypes render grammatically across all rank and warStatus combinations")
 check(allRankRendered, "Comms.context populates {rank} from FactionRanks:title")
 
 -- Verify fallback for missing voiceTag
@@ -498,6 +647,8 @@ local baseBucketCount = 0
 ---@type string[]
 local thinBuckets = {}
 local badTemplateCount = 0
+local baseEthosTokenCount = 0
+local baseGrammarErrors = 0
 local checkCtx = Comms.context(mockGame, {
     faction = testPolity.id,
     callsign = "Scout-4",
@@ -522,10 +673,41 @@ local function walkBase(tbl, prefix)
                     thinBuckets[#thinBuckets + 1] = string.format("%s (%d)", path, #list)
                 end
                 for _, tpl in ipairs(list) do
+                    if tpl:find("{ethos}", 1, true) then
+                        baseEthosTokenCount = baseEthosTokenCount + 1
+                        print("    raw {ethos} token in " .. path .. ": " .. tpl)
+                    end
                     local out = Comms.format(tpl, checkCtx)
                     if out:find("{", 1, true) or out:find("}", 1, true) or out:lower():find("unknown", 1, true) then
                         badTemplateCount = badTemplateCount + 1
                         print("    bad base template in " .. path .. ": " .. out)
+                    end
+                    for _, ws in ipairs(allWarStatuses) do
+                        for _, rk in ipairs(sampleRanks) do
+                            local mCtx = Comms.context(mockGame, {
+                                faction = testPolity.id,
+                                callsign = "Scout-4",
+                                station = "Drydock Seven",
+                                victim = "Barge-2",
+                                responder = "Warden-1",
+                                target = "Raider-8",
+                                destination = "Core Gate",
+                                shortage = "Titanium",
+                                warStatus = ws,
+                                rank = rk ~= "" and rk or nil,
+                            })
+                            if rk == "" then
+                                mCtx.rank = "pilot"
+                                mCtx.rankAddress = "pilot"
+                                mCtx.rankObject = "a pilot"
+                            end
+                            local mOut = Comms.format(tpl, mCtx)
+                            local mErr = checkSpokenGrammar(mOut)
+                            if mErr then
+                                baseGrammarErrors = baseGrammarErrors + 1
+                                print("    base grammar error (" .. mErr .. ") in " .. path .. ": " .. mOut)
+                            end
+                        end
                     end
                 end
             else
@@ -545,6 +727,8 @@ check(baseBucketCount >= 63, string.format("comms.toml contains all 59 original 
 check(#thinBuckets == 0, "all base buckets contain >= 5 templates"
     .. (#thinBuckets > 0 and (" (thin: " .. table.concat(thinBuckets, ", ") .. ")") or ""))
 check(badTemplateCount == 0, "zero base templates render raw braces or 'unknown'")
+check(baseEthosTokenCount == 0, "zero base templates contain {ethos}")
+check(baseGrammarErrors == 0, "all base templates render grammatically across all rank and warStatus states")
 
 print(string.format("\ntest-polity-war-bridge-and-comms: %d passed, %d failed", passed, failed))
 if failed > 0 then os.exit(1) end

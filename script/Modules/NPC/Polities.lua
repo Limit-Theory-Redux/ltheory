@@ -1350,11 +1350,11 @@ function Polities:warStatus(systemId)
     local h = self.hold[systemId]
     if h then
         if h.leader ~= nil or self:hostilityOf(systemId) == 3 then
-            return "contested", "contested border front"
+            return "contested", "a contested border front"
         end
         local hostile = self:pressureOn(systemId, "hostile")
         if hostile ~= nil then
-            return "contested", "active frontier watch"
+            return "contested", "under active frontier watch"
         end
     end
     return "peaceful", "stable"
