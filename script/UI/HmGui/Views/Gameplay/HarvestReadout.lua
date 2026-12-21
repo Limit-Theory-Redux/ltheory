@@ -175,7 +175,7 @@ function HarvestReadout.render(game)
         string.format("%s %s left", thousands(st.left), st.kind == "WRECK" and "charges" or clip(st.item, 14)), a)
     ring(st, tool, a, done)
     side(AlignHorizontal.Left, "HOLD", string.format("%d%%", math.floor(full * 100 + 0.5)), full, holdColor,
-        string.format("%s / %s t", thousands(used), thousands(cap)), a)
+        string.format("%s / %s m³", thousands(used), thousands(cap)), a)
 
     Gui:endContainer()
 end
