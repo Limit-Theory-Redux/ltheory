@@ -93,6 +93,7 @@ local DebrisImpact = require("Shared.Helpers.DebrisImpact")
 ---@field clearedAt number|nil the game clock when it was cleared
 ---@field battle boolean|nil wreckage the border war left
 ---@field guardCount integer|nil
+---@field contractDefenderRoles string[]|nil
 ---@field streamed boolean|nil hulks and caches spawned
 ---@field anchorEntity Entity|nil
 ---@field anchorBody RigidBody|nil
@@ -722,8 +723,9 @@ end
 ---@param systemId integer
 ---@param siteId integer
 ---@param game Meridian|nil
+---@param contract Contract|nil optional salvage contract specifying defender escalation
 ---@return SalvageSite|nil
-function SalvageSites:revealSite(systemId, siteId, game)
+function SalvageSites:revealSite(systemId, siteId, game, contract)
     local key = siteKey(systemId, siteId)
     local p = self.persisted[key] or {}
     p.discovered = true
@@ -731,6 +733,13 @@ function SalvageSites:revealSite(systemId, siteId, game)
     if self.currentSystemId == systemId then
         for _, site in ipairs(self.sites) do
             if site.id == siteId then
+                if contract and (contract.defenders or 0) > 0 and not site.guardsSpawned then
+                    site.hasGuards = true
+                    site.guardCount = math.max(site.guardCount or 0, contract.defenders)
+                    if type(contract.defenderRoles) == "table" and #contract.defenderRoles > 0 then
+                        site.contractDefenderRoles = contract.defenderRoles
+                    end
+                end
                 self:discoverSite(site, game, true)
                 return site
             end
@@ -740,13 +749,40 @@ function SalvageSites:revealSite(systemId, siteId, game)
 end
 
 --- Pick an uncleared salvage site in the current system for a Salvage Lead contract.
+--- When `minSiteTier` is provided, prefers sites at or above that tier, falling back
+--- to the highest-tier uncleared sites available.
 ---@param rng RNG|nil
+---@param minSiteTier integer|nil
 ---@return SalvageSite|nil
-function SalvageSites:pickContractSite(rng)
-    local candidates = {}
+function SalvageSites:pickContractSite(rng, minSiteTier)
+    local wantTier = tonumber(minSiteTier) or 1
+    ---@type SalvageSite[]
+    local preferred = {}
+    ---@type SalvageSite[]
+    local all = {}
+    local maxTier = 0
     for _, site in ipairs(self.sites) do
         if not site.cleared then
-            candidates[#candidates + 1] = site
+            all[#all + 1] = site
+            local t = site.tier or 1
+            if t > maxTier then maxTier = t end
+            if t >= wantTier then
+                preferred[#preferred + 1] = site
+            end
+        end
+    end
+    local candidates = preferred
+    if #candidates == 0 then
+        if #all == 0 then return nil end
+        if wantTier > 1 then
+            candidates = {}
+            for _, site in ipairs(all) do
+                if (site.tier or 1) >= maxTier then
+                    candidates[#candidates + 1] = site
+                end
+            end
+        else
+            candidates = all
         end
     end
     if #candidates == 0 then return nil end
@@ -834,7 +870,9 @@ function SalvageSites:spawnGuards(site, game)
             site.position.y + (rng:getUniform() * 2 - 1) * 0.4,
             site.position.z + math.sin(ang) * dist
         )
-        local role = (site.tier >= 2 and i == 1) and "pirate" or "pirateScout"
+        local roles = site.contractDefenderRoles
+        local role = (roles and (roles[i] or roles[#roles]))
+            or ((site.tier >= 2 and i == 1) and "pirate" or "pirateScout")
         local rec = game.npcs:spawn(role, pos, site.seed + 900 + i)
         if rec then spawned = spawned + 1 end
     end
