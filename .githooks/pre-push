@@ -34,7 +34,8 @@ if [ -n "$BASE_REF" ]; then
     CHANGED_FILES="$(git diff --name-only "$BASE_REF"...HEAD 2>/dev/null || git diff --name-only "$BASE_REF" HEAD || true)"
 fi
 
-if echo "$CHANGED_FILES" | grep -qE '(\.rs$|Cargo\.toml$|Cargo\.lock$|rustfmt\.toml$|rust-toolchain\.toml$)'; then
+ENGINE_CHANGED_FILES="$(echo "$CHANGED_FILES" | grep -vE '^tools/crash-relay/' || true)"
+if echo "$ENGINE_CHANGED_FILES" | grep -qE '(\.rs$|Cargo\.toml$|Cargo\.lock$|rustfmt\.toml$|rust-toolchain\.toml$)'; then
     echo "==> [pre-push] Rust files changed; checking Rust formatting (cargo +nightly fmt --check)..."
     # CI formats with nightly rustfmt, which orders imports differently from
     # stable: stable's fmt can pass where CI fails.
@@ -52,9 +53,22 @@ if echo "$CHANGED_FILES" | grep -qE '(\.rs$|Cargo\.toml$|Cargo\.lock$|rustfmt\.t
     cargo clippy --workspace --all-targets -- -D warnings
 fi
 
+if echo "$CHANGED_FILES" | grep -qE '^tools/crash-relay/'; then
+    echo "==> [pre-push] Crash relay files changed; checking formatting, clippy, and tests in tools/crash-relay..."
+    (
+        cd tools/crash-relay
+        if ! cargo fmt --check; then
+            echo "error: crash-relay formatting differs from rustfmt. Fix it with ./format.sh and commit." >&2
+            exit 1
+        fi
+        cargo clippy --locked --all-targets -- -D warnings
+        cargo test --locked
+    )
+fi
+
 # Lua checks: scripts, the engine's Lua (types the scripts use), resources, or
 # the checker's own config/code changed.
-if echo "$CHANGED_FILES" | grep -qE '^(script/.*\.lua|engine/lib/phx/script/.*\.lua|\.luacheckrc|\.luarc\.json|res/.*|tools/ci/(test_)?lua_check\.py|tools/ci/untyped_params\.(py|json)|tools/ci/loose_tables\.(py|json)|tools/ci/save_schema\.py|tools/ci/(test_)?config_check\.py|tools/ci/(test_)?resource_check\.py|tools/ci/(test_)?ui_typography_check\.py|tools/ci/(test_)?run_lua_tests\.py|tools/ci/test_save_file\.lua|tools/code-check\.lua|tools/.*\.lua|script/Shared/Save/schema\.lock)$'; then
+if echo "$CHANGED_FILES" | grep -qE '^(script/.*\.lua|engine/lib/phx/script/.*\.lua|\.luacheckrc|\.luarc\.json|res/.*|tools/ci/(test_)?lua_check\.py|tools/ci/untyped_params\.(py|json)|tools/ci/loose_tables\.(py|json)|tools/ci/any_annotations\.(py|json)|tools/ci/no_unknown\.(py|json)|tools/ci/save_schema\.py|tools/ci/(test_)?config_check\.py|tools/ci/(test_)?resource_check\.py|tools/ci/(test_)?ui_typography_check\.py|tools/ci/(test_)?run_lua_tests\.py|tools/ci/test_save_file\.lua|tools/code-check\.lua|tools/.*\.lua|script/Shared/Save/schema\.lock)$'; then
     echo "==> [pre-push] Checking the save layout against SaveGame.SCHEMA..."
     "$PY_BIN" tools/ci/save_schema.py
 
