@@ -5,6 +5,7 @@ use winit::dpi::{LogicalSize, PhysicalPosition};
 use winit::monitor::MonitorHandle;
 
 use super::{CursorGrabMode, PresentMode, Window, WindowMode, WindowPosition, WindowResolution};
+use crate::engine::run_in_background;
 
 #[derive(Debug)]
 pub struct WinitWindow {
@@ -19,8 +20,11 @@ impl WinitWindow {
 
         let mut window_attributes = winit::window::Window::default_attributes();
 
-        // Hide window until it is properly initialized
-        window_attributes = window_attributes.with_visible(false);
+        // Hide window until it is properly initialized; in background runs also
+        // keep it inactive so showing it does not steal focus.
+        window_attributes = window_attributes
+            .with_visible(false)
+            .with_active(!run_in_background());
         window_attributes = match window.mode {
             WindowMode::BorderlessFullscreen => window_attributes.with_fullscreen(Some(
                 winit::window::Fullscreen::Borderless(event_loop.primary_monitor()),
@@ -97,12 +101,14 @@ impl WinitWindow {
             .create_window(window_attributes)
             .expect("Cannot create window");
 
-        // Do not set the grab mode on window creation if it's none, this can fail on mobile
-        if window.cursor.grab_mode != CursorGrabMode::None {
-            attempt_grab(&winit_window, window.cursor.grab_mode);
-        }
+        if !run_in_background() {
+            // Do not set the grab mode on window creation if it's none, this can fail on mobile
+            if window.cursor.grab_mode != CursorGrabMode::None {
+                attempt_grab(&winit_window, window.cursor.grab_mode);
+            }
 
-        winit_window.set_cursor_visible(window.cursor.visible);
+            winit_window.set_cursor_visible(window.cursor.visible);
+        }
 
         // Do not set the cursor hittest on window creation if it's false, as it will always fail on some
         // platforms and log an unfixable warning.
