@@ -5,7 +5,8 @@
 -- - a tile's altitudes read back for its bounds are the lowest and highest of its vertices';
 -- - the ground stays within the relief the terrain is drawn with;
 -- - a patch's vertices are the ground the CPU reads back (`PlanetHeight`) at their directions, on a world carved by
---   its drainage's valleys (`PlanetDrainage`) as closely as on the others.
+--   its drainage's valleys (`PlanetDrainage`) as closely as on the others;
+-- - a carved valley's wall climbs evenly from vertex to vertex at the finest spacing, without steps.
 -- Vertices are paired by their direction, worked out in double precision from the patches' places.
 local Application   = require('States.Application')
 local PlanetTerrain = require('Modules.CelestialObjects.PlanetTerrain')
@@ -51,6 +52,39 @@ local PATCHES = {
     child = { 1, 8, 81, 100 },
     root = { 3, 0, 0, 0 },
 }
+
+-- The finest level on an Earth-sized world (its vertices about half a metre apart), and the most a valley's wall
+-- may bend from vertex to vertex there, as a share of how much it climbs: an even slope bends little, one that
+-- climbs in steps as much as it climbs.
+local FINEST_LEVEL = 19
+local WALL_BEND = 0.25
+
+---The finest patch on the wall of `look`'s deepest valley: beside its channel at a cell's centre, where the
+---channel passes whatever its bends.
+---@return table|nil patch as `PATCHES`'
+local function wallPatch(look)
+    local map = PlanetDrainage.prepare(look)
+    if not map then return nil end
+    local grid = PlanetDrainage.grid(map.n)
+    local perFace = map.n * map.n
+    local best, deepest = nil, 0
+    for c = 0, map.count - 1 do
+        local to = map.channelTo[c]
+        if to >= 0 and math.floor(to / perFace) == math.floor(c / perFace) and map.depth[c] > deepest then
+            best, deepest = c, map.depth[c]
+        end
+    end
+    if not best then return nil end
+    local face = PlanetHeight.FACES[math.floor(best / perFace) + 1]
+    local a = Vec3f(grid.x[best], grid.y[best], grid.z[best]):normalize()
+    local to = map.channelTo[best]
+    local b = Vec3f(grid.x[to], grid.y[to], grid.z[to]):normalize()
+    local d = (a + a:cross(b - a):normalize() * (0.6 * map.halfWidth[best])):normalize()
+    local right = face.up:cross(face.look):normalize()
+    local ahead, tiles = d:dot(face.look), 2 ^ FINEST_LEVEL
+    return { math.floor(best / perFace) + 1, FINEST_LEVEL,
+        math.floor((d:dot(right) / ahead + 1) * 0.5 * tiles), math.floor((-d:dot(face.up) / ahead + 1) * 0.5 * tiles) }
+end
 
 function PlanetTerrainTest:onInit()
     self.passed, self.failed = 0, 0
@@ -119,6 +153,11 @@ function PlanetTerrainTest:makeAll()
             terrain:queueTile(p[1], p[2], p[3], p[4], 0)
             keys[name] = PlanetTerrain.keyOf(p[1], p[2], p[3], p[4])
         end
+        local wall = look.rain and wallPatch(look)
+        if wall then
+            terrain:queueTile(wall[1], wall[2], wall[3], wall[4], 0)
+            keys.wall = PlanetTerrain.keyOf(wall[1], wall[2], wall[3], wall[4])
+        end
         terrain:generate()
         self.terrains[#self.terrains + 1] = { look = look, terrain = terrain, keys = keys }
     end
@@ -157,6 +196,26 @@ function PlanetTerrainTest:checkTiles(entry)
     self:check(lowest >= -0.6 * relief and highest <= 0.6 * relief and highest > lowest,
         "%s: a face's ground spans %.3g..%.3g radii, within the relief's +-%.3g", name, lowest, highest,
         0.5 * relief)
+end
+
+---A valley's wall at the finest spacing: how much its ground bends from vertex to vertex over how much it climbs.
+function PlanetTerrainTest:checkWall(entry)
+    local tile = entry.keys.wall and entry.terrain:readTile(entry.keys.wall)
+    if not self:check(tile ~= nil, "%s: a patch on a valley's wall is made", entry.look.name) then return end
+    local h, side = tile.altitude, tile.size
+    local bend, climb = 0, 0
+    for j = tile.border, side - tile.border - 1 do
+        for i = tile.border, side - tile.border - 1 do
+            local k = j * side + i + 1
+            for _, step in ipairs({ 1, side }) do
+                bend = bend + math.abs(h[k + step] - 2 * h[k] + h[k - step])
+                climb = climb + 0.5 * math.abs(h[k + step] - h[k - step])
+            end
+        end
+    end
+    self:check(climb > 0 and bend <= WALL_BEND * climb,
+        "%s: a valley's wall climbs evenly (it bends %.3f of its climb from vertex to vertex)", entry.look.name,
+        climb > 0 and bend / climb or math.huge)
 end
 
 ---The largest gap (radii) between the root patch's vertices and the ground read back at their directions.
@@ -202,6 +261,7 @@ function PlanetTerrainTest:onInput(data)
         local uncarved, carved = 0, nil
         for _, entry in ipairs(self.terrains) do
             self:checkTiles(entry)
+            if entry.look.rain then self:checkWall(entry) end
             local gap = self:readGap(entry)
             Log.Info("PlanetTerrainTest: %s: the patch and the read-back ground differ by up to %.3g radii (%.3g m)",
                 entry.look.name, gap, gap * EARTH_M)
