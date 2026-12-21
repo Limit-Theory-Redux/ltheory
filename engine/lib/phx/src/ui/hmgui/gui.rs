@@ -34,7 +34,7 @@ pub struct HmGui {
 
     /// Fonts at the sizes scaled texts are drawn at (`set_scale`), by name
     /// and pixels per em; they outlive frames.
-    scaled_fonts: HashMap<(String, u32), Font>,
+    scaled_fonts: HashMap<String, HashMap<u32, Font>>,
 
     /// `None` when no clipboard backend is available, e.g. on a headless Linux CI runner
     /// without an X11/Wayland connection.
@@ -170,10 +170,24 @@ impl HmGui {
             return font.clone();
         }
 
+        let name_owned = {
+            let name = font.name_ref();
+            if let Some(scaled) = self
+                .scaled_fonts
+                .get(&*name)
+                .and_then(|by_size| by_size.get(&size))
+            {
+                return scaled.clone();
+            }
+            name.to_owned()
+        };
+
+        let scaled = Font::load(r, &name_owned, size);
         self.scaled_fonts
-            .entry((font.name(), size))
-            .or_insert_with(|| Font::load(r, &font.name(), size))
-            .clone()
+            .entry(name_owned)
+            .or_default()
+            .insert(size, scaled.clone());
+        scaled
     }
 
     /// The UI scale of a widget of the current layer: its own `set_scale`
