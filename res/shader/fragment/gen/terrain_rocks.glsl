@@ -61,12 +61,13 @@ float rockShare(PlanetPoint pp, vec3 dir, float h, float steep, PlanetSurface s)
   float broad = groundNoiseValue(pp, 700.0, relief.y, 0.0, salt);
   float patchy = groundNoiseValue(pp, 45.0, relief.y, 0.0, salt + 1u);
   float close = groundNoiseValue(pp, 6.0, relief.y, 0.0, salt + 2u);
-  float scree = smoothstep(0.3, 0.65, steep);
+  float scree = smoothstep(0.25, 0.5, steep);
   float blocky = smoothstep(0.15, 0.7, broad + 0.35 * patchy);
   float k = mix(sizes.z, sizes.w, saturate(scree + 0.6 * blocky));
   // They lie in clusters and lines, with bare ground between.
   k *= mix(0.15, 1.8, smoothstep(-0.5, 0.6, patchy + 0.5 * close));
-  k *= 1.0 - smoothstep(1.0, 1.5, steep);
+  // Loose rock rests on slopes up to about 35 degrees.
+  k *= 1.0 - smoothstep(0.55, 0.8, steep);
   k *= 1.0 - 0.98 * planetErg(dir, h, planetSeedOffset(s.seed), s);
   if (ocean > 0.0) k *= mix(0.25, 1.0, smoothstep(0.5005, 0.503, h));
   return k;
