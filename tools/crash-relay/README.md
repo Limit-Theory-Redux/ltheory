@@ -35,7 +35,7 @@ it for the next launch otherwise.
 
 ### 1. The crash repository
 
-Create a **private** repository, e.g. `modulated/limit_theory_redux-crashes`.
+Create the **private** repository `modulated/meridian-crashes`.
 Give it a `crash` label and a `regression` label (the relay asks for them on
 each issue, and GitHub creates them if they are missing, but with no colour).
 
