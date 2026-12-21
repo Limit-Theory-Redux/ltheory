@@ -232,6 +232,7 @@ function EnginePlumeSystem:update(dt, ships)
                 local accel = dt > 0 and (speed - st.lastSpeed) / dt or 0
                 st.lx, st.ly, st.lz = pos.x, pos.y, pos.z
                 st.lastSpeed = speed
+                ---@type number
                 local target = clamp(accel / CFG.refAccel, 0, 1)
 
                 -- The player's own thrust key, as pressed
@@ -239,7 +240,9 @@ function EnginePlumeSystem:update(dt, ships)
                 local pushed = 0
                 if ctrl and ctrl.thrustInput then
                     pushed = math.max(0, ctrl.thrustInput) * (1 + (ctrl.boostInput or 0) * 0.6)
-                    target = math.max(target, pushed)
+                    if pushed > target then
+                        target = pushed
+                    end
                     ctrl.thrustInput, ctrl.boostInput = nil, nil
                 end
                 local drive = entity:get(ConstructComponents.TravelDrive)
