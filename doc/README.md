@@ -23,3 +23,4 @@
    - [Co-op: implementation plan](coop-plan.md)
 1. [Refactor roadmap](refactor-roadmap.md)
 1. [Control keys](GameControlKeys.txt)
+1. [Versions and releases](releasing.md)

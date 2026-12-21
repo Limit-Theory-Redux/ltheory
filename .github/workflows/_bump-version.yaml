@@ -1,0 +1,68 @@
+name: Bump version (reusable)
+
+# Called by bump-patch.yaml and bump-minor.yaml. Bumps the version in
+# Cargo.toml and Cargo.lock (tools/ci/bump_version.py) on a `version/v<new>`
+# branch and opens a pull request for it. Merging that pull request is what
+# changes the version; Actions > Release > "signed" then releases it.
+#
+# Needs Settings > Actions > General > "Allow GitHub Actions to create and
+# approve pull requests". GitHub starts no workflows for a pull request a
+# workflow opened, so its checks do not run on their own.
+
+on:
+  workflow_call:
+    inputs:
+      part:
+        description: "patch or minor"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  bump:
+    name: Bump ${{ inputs.part }} version
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Bump and open a pull request
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          PART: ${{ inputs.part }}
+        run: |
+          set -euo pipefail
+          old="$(awk -F '"' '/^version =/ { print $2; exit }' Cargo.toml)"
+          new="$(python3 tools/ci/bump_version.py "${PART}")"
+          branch="version/v${new}"
+          if gh api "repos/${REPO}/git/ref/tags/v${new}" >/dev/null 2>&1; then
+            echo "Tag v${new} already exists: ${new} was released already." >&2
+            exit 1
+          fi
+          if gh api "repos/${REPO}/git/ref/heads/${branch}" >/dev/null 2>&1; then
+            echo "Branch ${branch} already exists: merge or delete its pull request first." >&2
+            exit 1
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "${branch}"
+          git commit -am "Bump version to ${new}"
+          gh auth setup-git
+          git push origin "HEAD:refs/heads/${branch}"
+          body="Bumps the game's version from ${old} to ${new} (\`Cargo.toml\` and the workspace crates in \`Cargo.lock\`).
+
+          After merging, release it: Actions > Release > Run workflow > **signed**. That builds, signs and publishes \`v${new}\`.
+
+          Opened by the Bump ${PART} version workflow. GitHub runs no checks on a pull request a workflow opened."
+          url="$(gh api "repos/${REPO}/pulls" -f title="Bump version to ${new}" -f head="${branch}" -f base=main -f body="${body}" --jq .html_url)"
+          echo "Opened ${url}"
+          echo "Version ${old} -> ${new}: ${url}" >> "${GITHUB_STEP_SUMMARY}"
