@@ -19,6 +19,12 @@
 ---
 ---A module may be both passive and active (an afterburner's thrust is a
 ---scale, its burn is an ability).
+---@class FittingAbility
+---@field key string
+---@field cooldown number
+---@field duration? number
+---@field magnitude? number
+
 ---@class FittingDefinition
 ---@field id integer permanent, written by hand in res/data/modules.toml
 ---@field name string the lookup key, the plain letters of the name
@@ -31,7 +37,7 @@
 ---@field itemId integer|nil the registry item id (populated by Fittings:add)
 ---@field weaponId integer|nil the weapon it mounts (Enums.Weapon.Type)
 ---@field effects { add?: table<string, number>, scale?: table<string, number> }|nil
----@field ability { key: string, cooldown: number, duration?: number, magnitude?: number, [string]: unknown }|nil
+---@field ability FittingAbility|nil
 ---@field tool { kind: string, cycle: number, units: integer }|nil a mounted tool (not a gun)
 ---@field prize boolean|nil
 ---@field blackMarket boolean|nil
@@ -86,7 +92,7 @@ FittingDefinition.Stat = {
 ---@field itemName string
 ---@field weaponId? integer
 ---@field effects? { add?: table<string, number>, scale?: table<string, number> }
----@field ability? { key: string, cooldown: number, duration?: number, magnitude?: number }
+---@field ability? FittingAbility
 ---@field tool? { kind: string, cycle: number, units: integer }
 ---@field prize? boolean
 ---@field blackMarket? boolean
