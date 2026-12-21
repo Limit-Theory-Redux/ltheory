@@ -14,6 +14,8 @@ local HologramStyle     = require("UI.HmGui.Styles.HologramStyle")
 local CoreComponents    = require("Modules.Core.Components")
 local PhysicsComponents = require("Modules.Physics.Components")
 local RenderComp        = require("Modules.Rendering.Components").Render
+local ControlsHelp      = require("Input.ControlsHelp")
+local GeneralActions    = require("Input.ActionBindings.GeneralActions")
 
 local TargetSensorPanel = {}
 local HudLanes = require("UI.HmGui.Components.Hud.HudLanes")
@@ -390,19 +392,22 @@ local function drawScanState(game, t)
         Gui:text(clip(status, 44), font("Roboto", 11), SCAN_COL)
     end
     local wait = SignalTracker:pulseWait(game.simTime or 0)
+    local scanKey = ControlsHelp.keyOf(GeneralActions.SensorScan) or "G"
+    local pulseKey = ControlsHelp.keyOf(GeneralActions.SensorPulse) or "Z"
     ---@type string
     local baseHint
     if stage == "ANALYSED" then
         baseHint = "Fully analysed"
     elseif scanning then
-        baseHint = "G: stop scan"
+        baseHint = string.format("%s: stop scan", scanKey)
     elseif stage == "IDENTIFIED" then
-        baseHint = "G: analyse"
+        baseHint = string.format("%s: analyse", scanKey)
     else
-        baseHint = "G: scan"
+        baseHint = string.format("%s: scan", scanKey)
     end
     local hint = not t.identified
-        and (baseHint .. (wait > 0 and string.format("  ·  Z in %ds", math.ceil(wait)) or "  ·  Z: pulse"))
+        and (baseHint .. (wait > 0 and string.format("  ·  %s in %ds", pulseKey, math.ceil(wait))
+            or string.format("  ·  %s: pulse", pulseKey)))
         or baseHint
     if not scanning and SignalTracker.status and not t.identified then
         Gui:text(clip(SignalTracker.status, 44), font("Roboto", 11), DIM)
@@ -637,7 +642,9 @@ function TargetSensorPanel.render()
         end
         Gui:endContainer()
     elseif shown == 1 then
-        Gui:text("Unclassified passive signature — close in or pulse (Z)", font("Roboto", 11), DIM)
+        local pulseKey = ControlsHelp.keyOf(GeneralActions.SensorPulse) or "Z"
+        Gui:text(string.format("Unclassified passive signature — close in or pulse (%s)", pulseKey),
+            font("Roboto", 11), DIM)
     end
 
     -- The scan (SignalTracker) and the echo the sensor model reads

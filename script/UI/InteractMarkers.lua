@@ -36,6 +36,8 @@ local PlayerFleet = require("Modules.Constructs.Managers.PlayerFleet")
 local ExplorationData = require("Shared.Data.ExplorationData")
 local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local DrawEx = require("UI.DrawEx")
+local ControlsHelp = require("Input.ControlsHelp")
+local GeneralActions = require("Input.ActionBindings.GeneralActions")
 
 ---@class InteractMarkers
 local InteractMarkers = {}
@@ -138,7 +140,8 @@ local function describe(game, e)
         return keyHint(mount, gas and "scoop" or "collect", tool), color
     elseif e.anomaly then
         if d > FAR then return nil end
-        return "Fly in, then F to enter", VIOLET
+        local interactKey = ControlsHelp.keyOf(GeneralActions.Interact) or "F"
+        return string.format("Fly in, then %s to enter", interactKey), VIOLET
     end
     return nil
 end
