@@ -88,7 +88,7 @@ function DeathPanel.render()
         Gui:beginHorizontalContainer()
         Gui:setSpacing(12)
         over = Gui:isMouseOver(FocusType.Mouse)
-        if E.button("RESPAWN", 240, true) then game:respawnAfterDeath() end
+        if button("RESPAWN", true) then game:respawnAfterDeath() end
         if button("MAIN MENU", false) then game:returnToMainMenu() end
         Gui:endContainer()
     end
@@ -100,8 +100,9 @@ function DeathPanel.render()
     Gui:setMarginEx(0, 0, 0, 48)
     Gui:setSpacing(8)
     Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
+    Gui:setAlpha(fade)
     E.keycap("Right mouse")
-    Gui:text("hold to look around", E.font(13), faded(C.dim, fade))
+    Gui:text("hold to look around", E.font(13), C.dim)
     Gui:endContainer()
 
     Gui:endContainer()

@@ -136,10 +136,14 @@ end
 function NewgameView:onInput() end
 function NewgameView:onUpdate(_dt) end
 function NewgameView:onViewOpen(_isPageOpen) rollSeed() end
-function NewgameView:onViewClose(_isPageClose) end
+function NewgameView:onViewClose(_isPageClose) TextEntry.blur() end
 
 local function switchToMainScreen()
     UIRouter:getCurrentPage():setView("Main")
+end
+
+function NewgameView:onBack()
+    switchToMainScreen()
 end
 
 local function startNewGame()
@@ -181,6 +185,7 @@ NewgameView:addContent(UIComponent.MenuScreen {
             contents = {
                 UIComponent.MenuLabel { x = 0, y = 88, w = MenuStyle.SIDEBAR_WIDTH, h = 70, size = 54, align = "center", text = "NEW GAME", color = MenuStyle.color.text },
                 UIComponent.MenuMainNav { selected = 2 },
+                UIComponent.MenuVersion(),
             }
         },
         UIComponent.MenuPanel {

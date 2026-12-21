@@ -18,6 +18,7 @@ View.__index = View
 ---@field onUpdate fun(self: UIView, dt: integer)
 ---@field onViewClose fun(self: UIView, isPageClose: boolean)
 ---@field onViewOpen fun(self: UIView, isPageOpen: boolean)
+---@field onBack (fun(self: UIView))|nil
 
 ---@class UIViewConstructor
 ---@field name string

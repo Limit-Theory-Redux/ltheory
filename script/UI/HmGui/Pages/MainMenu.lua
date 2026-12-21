@@ -5,6 +5,9 @@ local MainMenu = UICore.Page {
 
 ---@type UIRouter
 
+local ApplicationBindings = require("States.ApplicationBindings")
+local TextEntry = require("UI.HmGui.Components.TextEntry")
+
 local TitleView = require("UI.HmGui.Views.MainMenu.Title")
 MainMenu:addViewToPage(TitleView)
 local MainView = require("UI.HmGui.Views.MainMenu.Main")
@@ -21,16 +24,20 @@ local CreditsView = require("UI.HmGui.Views.MainMenu.Credits")
 MainMenu:addViewToPage(CreditsView)
 
 function MainMenu:onInput()
-    if Input:isPressed(Button.MouseRight) then
-        ---@type UIView|nil
-        local lastView = MainMenu:getLastView()
-        local currentView = MainMenu:getCurrentView()
+    local isEscape = Input:isPressed(ApplicationBindings.Escape)
+    local isRightClick = Input:isPressed(Button.MouseRight)
+    if not (isEscape or isRightClick) then return end
 
-        if lastView and currentView and lastView ~= currentView and currentView.name ~= "Main" then --todo: maybe introduce view hierarchies?
-            MainMenu:setView(lastView.name)
-        elseif lastView and currentView and lastView ~= currentView and currentView.name == "Main" then
-            MainMenu:setView("Background")
-        end
+    if TextEntry.typing() then
+        TextEntry.blur()
+        return
+    end
+
+    local currentView = MainMenu:getCurrentView()
+    if currentView and currentView.onBack then
+        currentView:onBack()
+    elseif isRightClick and currentView and currentView.name == "Main" then
+        MainMenu:setView("Background")
     end
 end
 
