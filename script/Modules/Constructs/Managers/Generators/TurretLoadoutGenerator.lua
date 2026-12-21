@@ -26,9 +26,9 @@ local TurretLoadoutGenerator = Class("TurretLoadoutGenerator", function() end)
 ---@field surfaceBand? string
 ---@field zoneMatch? boolean
 ---@field sideMatch? boolean
----@field weaponRef? table<string, any>
+---@field weaponRef? ProceduralContentRef
 ---@field weaponId? integer
----@field trackingModuleRef? table<string, any>
+---@field trackingModuleRef? ProceduralContentRef
 ---@field trackingModuleStats? table<string, number>
 
 ---@param parent Entity

@@ -22,7 +22,7 @@ local self = {
     CameraOrbit       = Button.KeyboardF3,
     Exit              = Button.SystemExit, -- Modifier.Ctrl + Button.W or Modifier.Alt + Button.Q
 
-    ---@type { get: fun(self: any): number }
+    ---@type { get: fun(self: table<string, TableVal>): number }
     All = Control.Or(
             Control.Key(Button.KeyboardA),
             Control.Key(Button.KeyboardB),

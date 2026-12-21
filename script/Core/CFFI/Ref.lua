@@ -25,7 +25,7 @@ local freeList = {}
 local nextID = 1
 
 --- Increment the reference count for a Lua value and return its integer ID.
----@param t any
+---@param t RefValue
 ---@return integer
 function IncRef(t)
     local data = refData[t]
@@ -54,7 +54,7 @@ end
 
 --- Look up the Lua value referenced by an integer ID.
 ---@param id integer
----@return any
+---@return RefValue|nil
 function Deref(id)
     return refTable[id]
 end

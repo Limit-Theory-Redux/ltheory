@@ -487,7 +487,7 @@ end
 --- Parse TOML text. Errors (raised) read "source:line: what is wrong".
 ---@param text string
 ---@param source string|nil the file name, for errors
----@return table<string, any>
+---@return table<string, TableVal>
 function Toml.parse(text, source)
     -- A byte order mark is allowed at the start
     if sub(text, 1, 3) == "\239\187\191" then text = sub(text, 4) end
@@ -496,7 +496,8 @@ end
 
 --- Where a table from a header (`[x]`, `[[x]]`) began: "file:line", or the
 --- `fallback` when it did not come from one.
----@param tbl table<any, any>
+---@generic T: table
+---@param tbl T
 ---@param fallback string|nil
 ---@return string
 function Toml.where(tbl, fallback)
@@ -535,7 +536,7 @@ end
 --- does not parse stops the game with the reason: data the game cannot read
 --- is not something to carry on without.
 ---@param name string
----@return table<string, any>
+---@return table<string, TableVal>
 function Toml.load(name)
     local path = Toml.find(name)
     if not path then error("data file res/data/" .. name .. " not found", 0) end

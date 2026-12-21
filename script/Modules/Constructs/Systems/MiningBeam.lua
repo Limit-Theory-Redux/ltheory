@@ -167,8 +167,7 @@ local function draw(s, blendMode)
     ---@cast DrawBlock ShaderBlockType
     ---@cast beamMesh Mesh
     pass:setPipeline(Pipelines.get(beamShader, Pipelines.Additive))
-    ---@type DrawBlockData
-    local d = pass:alloc(DrawBlock)
+    local d = pass:alloc(DrawBlock) --[[@as DrawBlockData]]
     ffi.copy(d.mWorld, matrix, 64)
     local user = d.drawUser
     local style = STYLES[s.style] or STYLES.mining

@@ -14,7 +14,7 @@ local LaserProfileRegistry = require("Shared.Registries.LaserProfileRegistry")
 ---@field strength number
 ---@field baseDamagePerSecond number
 ---@field damagePerSecond number|nil
----@field presentation table<string, any>
+---@field presentation WeaponVisual
 
 ---@class LaserProfileDefinition: LaserProfileDefinitionConstructor
 ---@field kind integer|nil Enums.Weapon.Effect, set by the constructor

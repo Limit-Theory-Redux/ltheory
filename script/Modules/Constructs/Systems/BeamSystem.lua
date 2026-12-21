@@ -346,7 +346,7 @@ function BeamSystem:update(state, dt)
             state.lastBeamImpact = {
                 shotSerial = beam.shotSerial,
                 mountId = beam.mountId,
-                position = hitPosition or targetPoint or (targetBody and targetBody:getPos()),
+                position = (hitPosition or targetPoint or (targetBody and targetBody:getPos())) --[[@as Position|nil]],
             }
             if targetHealth:isDestroyed() and not destroyedTargets[target] then
                 destroyedTargets[target] = true

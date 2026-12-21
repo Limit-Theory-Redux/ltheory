@@ -137,7 +137,7 @@ local function drawStickVisualizer(label, xValue, yValue, x, y, size, font, font
         Color(0.2 + math.abs(xValue) * 0.6, 0.8 - math.abs(yValue) * 0.4, 0.2, 1.0))
 end
 
----@param lineDefs (string|{ label: string, getValue: fun(): any })[]
+---@param lineDefs (string|{ label: string, getValue: fun(): string|number|boolean|nil })[]
 ---@param startX number?
 ---@param startY number?
 ---@param lineHeight number?

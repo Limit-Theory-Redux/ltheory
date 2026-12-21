@@ -67,7 +67,7 @@ function ToolTip.new(_, args)
             return
         end
 
-        local font = Cache.Font(self.state.font(), self.state.size()) --[[@as Font]]
+        local font = Cache.Font(self.state.font() --[[@as string]], self.state.size() --[[@as number]]) --[[@as Font]]
         ---@type number[]
         local padding = self.state.padding()
         ---@type number
@@ -114,7 +114,7 @@ function ToolTip.new(_, args)
 
         Gui:beginVerticalContainer()
         for _, line in ipairs(lines) do
-            Gui:text(line, font, self.state.color())
+            Gui:text(line, font, self.state.color() --[[@as Color]])
             Gui:setAlignment(align[1], align[2])
         end
         Gui:endContainer()

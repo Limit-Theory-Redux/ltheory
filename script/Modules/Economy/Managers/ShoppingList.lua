@@ -36,9 +36,26 @@ local ShoppingList = {
     version = 0,
 }
 
+local reqCache = {
+    valid = false,
+    ---@type string|nil
+    stationKey = nil,
+    listVersion = -1,
+    ---@type StockComponent|nil
+    hangar = nil,
+    hangarVersion = -1,
+    ---@type StockComponent|nil
+    hold = nil,
+    holdVersion = -1,
+    ---@type ShoppingListSummary|nil
+    summary = nil,
+}
+
 function ShoppingList:reset()
     self.entries = {}
     self.version = self.version + 1
+    reqCache.valid = false
+    reqCache.summary = nil
 end
 
 ---@return { entries: ShoppingListEntry[] }
@@ -146,12 +163,11 @@ local function producerFor(itemId)
     return producerByItem[itemId]
 end
 
----@param stationKey string|nil
+---@param hangar StockComponent|nil
+---@param hold StockComponent|nil
 ---@param itemId integer
 ---@return integer
-local function stockOf(stationKey, itemId)
-    local hangar = stationKey and PlayerFactories:hangar(stationKey) or nil
-    local hold = PlayerCargo:get()
+local function stockOf(hangar, hold, itemId)
     return (hangar and hangar:count(itemId) or 0) + (hold and hold:count(itemId) or 0)
 end
 
@@ -159,11 +175,41 @@ end
 ---@param stationKey string|nil
 ---@return ShoppingListSummary
 function ShoppingList:requirements(stationKey)
+    local hangar = stationKey and PlayerFactories:hangar(stationKey) or nil
+    local hold = PlayerCargo:get()
+    local hangarVersion = hangar and (hangar.version or 0) or -1
+    local holdVersion = hold and (hold.version or 0) or -1
+    if reqCache.valid
+        and reqCache.stationKey == stationKey
+        and reqCache.listVersion == self.version
+        and reqCache.hangar == hangar
+        and reqCache.hangarVersion == hangarVersion
+        and reqCache.hold == hold
+        and reqCache.holdVersion == holdVersion
+        and reqCache.summary
+    then
+        return reqCache.summary
+    end
+
     local items = {} ---@type table<integer, ShoppingListNeed>
     local relevantRecipes = {} ---@type table<integer, boolean>
 
     if #self.entries == 0 then
-        return { items = items, list = {}, relevantRecipes = relevantRecipes, totalMissingTypes = 0 }
+        local emptySummary = {
+            items = items,
+            list = {},
+            relevantRecipes = relevantRecipes,
+            totalMissingTypes = 0,
+        }
+        reqCache.valid = true
+        reqCache.stationKey = stationKey
+        reqCache.listVersion = self.version
+        reqCache.hangar = hangar
+        reqCache.hangarVersion = hangarVersion
+        reqCache.hold = hold
+        reqCache.holdVersion = holdVersion
+        reqCache.summary = emptySummary
+        return emptySummary
     end
 
     -- Track how much of each item's on-hand stock has already been reserved
@@ -182,7 +228,7 @@ function ShoppingList:requirements(stationKey)
         local prod = producerFor(id)
         local row = items[id]
         if not row then
-            local have = stockOf(stationKey, id)
+            local have = stockOf(hangar, hold, id)
             row = {
                 item = item,
                 needed = 0,
@@ -239,12 +285,21 @@ function ShoppingList:requirements(stationKey)
         return (a.item.displayName or "") < (b.item.displayName or "")
     end)
 
-    return {
+    local summary = {
         items = items,
         list = list,
         relevantRecipes = relevantRecipes,
         totalMissingTypes = totalMissingTypes,
     }
+    reqCache.valid = true
+    reqCache.stationKey = stationKey
+    reqCache.listVersion = self.version
+    reqCache.hangar = hangar
+    reqCache.hangarVersion = hangarVersion
+    reqCache.hold = hold
+    reqCache.holdVersion = holdVersion
+    reqCache.summary = summary
+    return summary
 end
 
 --- Look up the build-list requirement for a single item (for tooltips and row highlights).

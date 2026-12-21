@@ -9,7 +9,7 @@
 ----------------------------------------------------------------------------]]
 
 ---@class Distribution
----@field values any[]
+---@field values TableVal[]
 ---@field weights number[]
 ---@field cdf number[]|nil
 ---@field totalWeight number|nil
@@ -20,7 +20,7 @@ local Distribution = Class("Distribution", function(self)
 end)
 
 -- Add a single value, weight pair to the distribution
----@param value any
+---@param value TableVal
 ---@param weight number
 ---@return Distribution
 function Distribution:add(value, weight)
@@ -33,7 +33,7 @@ end
 
 -- Add an entire table of value, weight pairs to the distribution
 -- The table must be in the form { value1 = weight1, value2 = weight2, ... }
----@param weightTable table<any, number>
+---@param weightTable table<TableVal, number>
 ---@return Distribution
 function Distribution:addTable(weightTable)
     for value, weight in pairs(weightTable) do
@@ -66,7 +66,7 @@ function Distribution:refresh()
 end
 
 ---@param rng RNG
----@return any
+---@return TableVal
 function Distribution:sample(rng)
     if not self.cdf then self:refresh() end
     local y = rng:getUniform()

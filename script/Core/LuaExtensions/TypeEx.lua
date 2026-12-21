@@ -9,7 +9,7 @@
 rawtype = type
 
 --- What a value is, in words: its class's name for a class instance.
----@param v any
+---@param v TableVal|nil
 ---@return string
 function typeName(v)
     local mt = rawtype(v) == "table" and getmetatable(v) or nil

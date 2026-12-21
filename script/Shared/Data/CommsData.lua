@@ -6,10 +6,10 @@ local Toml = require("Shared.Data.Toml")
 ---@class CommsData
 local CommsData = {}
 
----@type table<string, table<string, any>>|nil
+---@type table<string, table<string, TableVal>>|nil
 local cached = nil
 
----@param list any
+---@param list TableVal
 ---@param path string
 ---@return string[]
 local function validateBucket(list, path)
@@ -27,9 +27,9 @@ local function validateBucket(list, path)
     return out
 end
 
----@param tbl any
+---@param tbl TableVal
 ---@param prefix string
----@return table<string, any>
+---@return table<string, TableVal>
 local function validateSection(tbl, prefix)
     if type(tbl) ~= "table" then return {} end
     ---@type table<string, string[]|table<string, TableVal>>
@@ -60,7 +60,7 @@ local function validateSection(tbl, prefix)
 end
 
 --- Load and cache `res/data/comms.toml`.
----@return table<string, table<string, any>>
+---@return table<string, table<string, TableVal>>
 function CommsData.load()
     if cached then return cached end
     local raw = Toml.load("comms.toml")
@@ -92,13 +92,13 @@ function CommsData.bucket(section, key, subkey)
     if not ok or type(data) ~= "table" then return {} end
     local node = data[section]
     if type(node) ~= "table" then return {} end
-    node = node[key]
+    local subNode = node[key]
     if subkey ~= nil then
-        if type(node) ~= "table" then return {} end
-        local sub = (node --[[@as table<string, TableVal>]])[subkey]
+        if type(subNode) ~= "table" then return {} end
+        local sub = (subNode --[[@as table<string, TableVal>]])[subkey]
         return type(sub) == "table" and (sub --[[@as string[] ]]) or {}
     end
-    return type(node) == "table" and (node --[[@as string[] ]]) or {}
+    return type(subNode) == "table" and (subNode --[[@as string[] ]]) or {}
 end
 
 --- Look up a voice-tagged template overlay before falling back to the base
