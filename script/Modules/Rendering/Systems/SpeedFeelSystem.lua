@@ -25,15 +25,21 @@ local ShipActions        = require("Input.ActionBindings.ShipActions")
 --- only to the camera manager (field of view offset, shake) and to
 --- RenderCoreSystem.motionFx, and puts everything back on `disable()`.
 ---@class SpeedFeelSystem
+---@overload fun(): SpeedFeelSystem
 ---@field settingsCues table<string, boolean>
+---@field game Meridian|nil
+---@field subscription integer|nil
+---@field dustEntity Entity|nil
+---@field dust SpaceDustState|nil
+---@field travelOverlaySmooth number
 local SpeedFeelSystem = Class("SpeedFeelSystem", function(self)
+    ---@cast self SpeedFeelSystem
     self.settingsCues = {} -- reused: the cues as Settings has them this frame
     self.game = nil
     self.subscription = nil
     self:resetState()
 end)
 
----@private
 function SpeedFeelSystem:resetState()
     self:resetEasing()
     self.lastBoosting = 0
@@ -107,6 +113,7 @@ end
 function SpeedFeelSystem:setDust(on)
     if on and not self.dustEntity then
         local cfg = Config.render.speedFeel.dust
+        ---@type { cell: number, count: integer, widthPx: number, color: Color }[]
         local layers = {}
         for i, layer in ipairs(cfg.layers) do
             layers[i] = {
@@ -164,6 +171,10 @@ end
 -- A point on screen (0..1, y down) from a camera-relative direction or
 -- position, the way the drawn view projects it, and its depth along the view;
 -- nil when behind the camera.
+---@param x number
+---@param y number
+---@param z number
+---@return number|nil u, number|nil v, number|nil depth
 local function project(x, y, z)
     local rot = CameraManager:getViewRot()
     local fwd, right, up = rot:getForward(), rot:getRight(), rot:getUp()
@@ -176,11 +187,17 @@ local function project(x, y, z)
     return (sx + 1) * 0.5, (1 - sy) * 0.5, depth
 end
 
+---@param x number
+---@return number
 local function clamp01(x)
     return math.max(0, math.min(1, x))
 end
 
 -- 0 below a, 1 above b, smooth in between (b < a fades the other way)
+---@param x number
+---@param a number
+---@param b number
+---@return number
 local function band(x, a, b)
     local t = clamp01((x - a) / (b - a))
     return t * t * (3 - 2 * t)
@@ -196,7 +213,7 @@ function SpeedFeelSystem:readShip(ship)
     -- The ship's max speed, as the HUD's speed tape has it: the ship's flight
     -- profile where there is one (the navigation work replaces
     -- Config.game.shipFlight with per-ship profiles), else the config
-    local profile = ConstructComponents.FlightProfile
+    local profile = (ConstructComponents --[[@as { FlightProfile?: { ProfileOf: fun(ship: Entity): { maxSpeed: number } } }]]).FlightProfile
     d.maxSpeed = profile and profile.ProfileOf(ship).maxSpeed or Config.game.shipFlight.maxSpeedGame
     d.speed = ShipFlightSystem:getSpeed(ship)
 
@@ -221,7 +238,6 @@ function SpeedFeelSystem:readShip(ship)
     return true
 end
 
----@private
 ---@param e EventData
 function SpeedFeelSystem:onPreRender(e)
     local game = self.game
@@ -278,6 +294,7 @@ function SpeedFeelSystem:onPreRender(e)
         local ex = cfg.travelExit
         local t = self.exitT
         local k = clamp01(t / ex.duration)
+        ---@type boolean
         local done
         if self:getExitStyle() == "collapse" then
             exitScale = (1 - k) ^ 2
@@ -330,7 +347,7 @@ function SpeedFeelSystem:onPreRender(e)
     local headU, headV = 0.5, 0.5
     if d.speed > 1e-9 then
         local u, w = project(v.x, v.y, v.z)
-        if u then headU, headV = clamp01(u), clamp01(w) end
+        if u and w then headU, headV = clamp01(u), clamp01(w) end
     end
     -- How squarely the view looks along the ship's motion: the radial
     -- effects (blur, the drive's tunnel) only make sense then; seen from the
@@ -358,7 +375,7 @@ function SpeedFeelSystem:onPreRender(e)
         local eye = CameraManager:getEye()
         local shipPos = rb:getPos()
         local u, w = project(shipPos.x - eye.x, shipPos.y - eye.y, shipPos.z - eye.z)
-        if u then srcU, srcV = clamp01(u), clamp01(w) end
+        if u and w then srcU, srcV = clamp01(u), clamp01(w) end
     end
     -- The blur streaks out from where the ship is heading (the perspective
     -- vanishing point), so it agrees with the dust
@@ -423,6 +440,7 @@ function SpeedFeelSystem:onPreRender(e)
         if fp then targetOverlay = targetOverlay * fp.travelDrive end
         targetOverlay = targetOverlay * facing
     end
+    ---@type number
     local curOverlay = self.travelOverlaySmooth or 0
     local rate = targetOverlay >= curOverlay and 5.0 or 2.4
     local kOverlay = 1.0 - math.exp(-rate * step)

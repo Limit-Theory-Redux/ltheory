@@ -30,7 +30,7 @@ function SettingRow.new(_, args)
 
     ---@return number
     local function measureLabel()
-        return (Cache.Font(labelFont, labelSize) --[[@as Font]]):getSize2(args.label).x
+        return (Cache.Font(labelFont, labelSize --[[@as number]]) --[[@as Font]]):getSize2(args.label).x
     end
 
     -- set by `UILayout.SettingList` once the row is in one

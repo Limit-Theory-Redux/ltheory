@@ -77,6 +77,7 @@ local function addHeavyArmament(recipe, heavyDmgMult, hull)
     end
     local capMax = hull and hull.capacitor and math.max(24.0, hull.capacitor.maxCharge * 0.5) or 24.0
     local capRate = hull and hull.capacitor and math.max(6.0, hull.capacitor.chargeRate * 0.4) or 6.0
+    ---@type { id: string, groupId: integer, supportedSizeClasses: string[], maxCharge: number, chargeRate: number }[]
     local banks = recipe.capacitors.banks
     banks[#banks + 1] = {
         id = "plasma_heavy",

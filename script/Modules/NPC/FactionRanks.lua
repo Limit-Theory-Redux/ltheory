@@ -24,6 +24,7 @@ local FactionRanks = {
     merit = {},
     ---@type table<string, integer> faction id -> the highest rank whose fitting was handed over
     awarded = {},
+    ---@type (fun(faction: string, rank: integer))[]
     listeners = {},
 }
 
@@ -53,6 +54,7 @@ end
 ---@param line string|nil
 ---@return FittingDefinition[]
 function FactionRanks.gearOf(line)
+    ---@type FittingDefinition[]
     local out = {}
     if not line then return out end
     for _, f in ipairs(Fittings:getAll()) do
@@ -138,6 +140,7 @@ end
 ---@param faction string
 ---@return FittingDefinition[]
 function FactionRanks:owed(faction)
+    ---@type FittingDefinition[]
     local out = {}
     local rank, given = self:rankOf(faction), self.awarded[faction] or 0
     for _, f in ipairs(FactionRanks.gear(faction)) do
@@ -152,6 +155,7 @@ end
 ---@param hangar StockComponent|nil
 ---@return FittingDefinition[] given
 function FactionRanks:handOver(faction, hangar)
+    ---@type FittingDefinition[]
     local given = {}
     if not hangar then return given end
     for _, f in ipairs(self:owed(faction)) do
@@ -234,7 +238,10 @@ end
 
 ---@return FactionRanksSave
 function FactionRanks:snapshot()
-    local merit, awarded = {}, {}
+    ---@type table<string, number>
+    local merit = {}
+    ---@type table<string, integer>
+    local awarded = {}
     for k, v in pairs(self.merit) do merit[k] = v end
     for k, v in pairs(self.awarded) do awarded[k] = v end
     return { merit = merit, awarded = awarded }

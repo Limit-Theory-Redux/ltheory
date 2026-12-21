@@ -95,13 +95,25 @@ local ResourceZones = {
     radWarnTimer = 0,
     ---@type boolean whether the "outer band is safe" note was given since entering
     radSafeSaid = false,
+    ---@type Entity|nil
+    siphonVisualEntity = nil,
 }
 
-local quadMesh, quadShader, QuadDrawBlock
-local beamMesh, beamShader, BeamDrawBlock
+---@type Mesh
+local quadMesh
+---@type Shader
+local quadShader
+---@type ShaderBlockType
+local QuadDrawBlock
+---@type Mesh
+local beamMesh
+---@type Shader
+local beamShader
+---@type ShaderBlockType
+local BeamDrawBlock
+---@type Mesh
 local gasSphereMesh
----@type table<Entity, ResourceZone>
-local gasZonesByEntity = setmetatable({}, { __mode = "k" })
+local gasZonesByEntity = setmetatable({}, { __mode = "k" }) --[[@as table<Entity, ResourceZone>]]
 
 --- Seconds a zone takes to fade away once it's harvested dry.
 local FADE_TIME = 2.8
@@ -124,6 +136,7 @@ local function gasStageAndScale(remaining, capacity)
         return 4, 0.22
     end
     local frac = math.max(0, math.min(1, remaining / math.max(1, capacity or 1)))
+    ---@type integer
     local stage
     if frac <= 0.25 then
         stage = 3
@@ -175,6 +188,9 @@ local function respawnDelay(key, gen)
     return range[1] + rng:getUniform() * (range[2] - range[1])
 end
 
+---@param systemId integer|nil
+---@param zoneId integer|nil
+---@return string
 local function zoneKey(systemId, zoneId)
     return string.format("%d:%d", systemId or 1, zoneId or 1)
 end
@@ -223,7 +239,7 @@ end
 ---@param size number
 local function drawBillboard(pass, eye, wx, wy, wz, r, g, b, alpha, size)
     local m = Matrix.Translation(wx - eye.x, wy - eye.y, wz - eye.z)
-    local d = pass:alloc(QuadDrawBlock)
+    local d = pass:alloc(QuadDrawBlock) --[[@as DrawBlockData]]
     ffi.copy(d.mWorld, m, 64)
     local u = d.drawUser
     u[0], u[1], u[2], u[3] = r, g, b, alpha
@@ -250,7 +266,7 @@ local function drawJet(pass, eye, ox, oy, oz, dx, dy, dz, length, width, r, g, b
     local startRel = Vec3f(ox - eye.x, oy - eye.y, oz - eye.z)
     local dir = Vec3f(dx, dy, dz):normalize()
     local m = Matrix.LookUp(startRel, -dir, Math.OrthoVector(dir))
-    local d = pass:alloc(BeamDrawBlock)
+    local d = pass:alloc(BeamDrawBlock) --[[@as DrawBlockData]]
     ffi.copy(d.mWorld, m, 64)
     local u = d.drawUser
     u[0], u[1], u[2], u[3] = r, g, b, alpha
@@ -258,6 +274,20 @@ local function drawJet(pass, eye, ox, oy, oz, dx, dy, dz, length, width, r, g, b
     pass:drawMesh(beamMesh)
 end
 
+---@param pass RenderPass
+---@param eye Position
+---@param ax number
+---@param ay number
+---@param az number
+---@param bx number
+---@param by number
+---@param bz number
+---@param width number
+---@param r number
+---@param g number
+---@param b number
+---@param alpha number
+---@param seed number
 local function drawSegmentBeam(pass, eye, ax, ay, az, bx, by, bz, width, r, g, b, alpha, seed)
     local dx, dy, dz = bx - ax, by - ay, bz - az
     local len = math.sqrt(dx * dx + dy * dy + dz * dz)
@@ -276,7 +306,9 @@ end
 local function makeRadiationRenderer(zone)
     local phase = tonumber(zone.seed % 65536) or 0
     -- Deterministic tilted spin axis for this pulsar/anomaly
+    ---@type number
     local tiltA = 0.35 + ((zone.seed % 100) / 100) * 0.45
+    ---@type number
     local tiltAz = ((zone.seed % 360) / 360) * math.pi * 2
     local ax = math.sin(tiltA) * math.cos(tiltAz)
     local ay = math.cos(tiltA)
@@ -359,6 +391,7 @@ local function makeRadiationRenderer(zone)
             local rot = t * (ring == 1 and 0.55 or 0.24) + phase + ring * 1.1
             local segW = zone.coreRadius * (ring == 1 and 0.085 or 0.055) * fade
             local segA = (ring == 1 and 0.36 or 0.20) * fill * fade
+            ---@type number, number, number
             local prevX, prevY, prevZ
             for s = 0, segs do
                 local ang = rot + (s / segs) * math.pi * 2
@@ -383,6 +416,7 @@ local function makeRadiationRenderer(zone)
             local dx = ux * math.cos(loopAz) + vx * math.sin(loopAz)
             local dy = uy * math.cos(loopAz) + vy * math.sin(loopAz)
             local dz = uz * math.cos(loopAz) + vz * math.sin(loopAz)
+            ---@type number, number, number
             local prevX, prevY, prevZ
             for s = 0, loopSteps do
                 local theta = (s / loopSteps) * math.pi
@@ -415,6 +449,8 @@ end
 --- Additive vacuum-vortex renderer for active Nebula Siphon gas harvesting:
 --- draws inward-spiraling luminous gas tendrils and accelerating mist motes
 --- being vacuumed from the cloud straight into the player's siphon mount.
+---@param _entity Entity
+---@param blendMode BlendMode
 local function renderGasSiphonVortex(_entity, blendMode)
     if blendMode ~= BlendMode.Additive then return end
     local game = Meridian
@@ -453,6 +489,7 @@ local function renderGasSiphonVortex(_entity, blendMode)
     local segs = 5
     for s = 0, streams - 1 do
         local baseAng = (s / streams) * math.pi * 2 + t * 2.2
+        ---@type number, number, number
         local prevX, prevY, prevZ
         for k = 0, segs do
             -- u = 0 at intake nozzle, u = 1 out in the cloud
@@ -494,6 +531,10 @@ local function renderGasSiphonVortex(_entity, blendMode)
     end
 end
 
+---@param pos { x: number, y: number, z: number }
+---@param avoid { pos: Position|{ x: number, y: number, z: number }, radius: number }[]
+---@param existing ResourceZone[]
+---@return boolean
 local function isClear(pos, avoid, existing)
     for _, a in ipairs(avoid) do
         if distance3(pos, a.pos) < a.radius then return false end
@@ -520,6 +561,7 @@ local function pickZonePosition(game, rng, existing, isRadiation)
     -- Gas clouds gather preferentially at planetary L4/L5 Trojan Lagrange points
     -- (+/- 60 deg ahead or behind a planet along its orbital ring, upstream #788 concept).
     if not isRadiation and game.planets and #game.planets > 0 then
+        ---@type { x: number, y: number, z: number }[]
         local candidates = {}
         local cos60, sin60 = 0.5, 0.8660254
         for _, planet in ipairs(game.planets) do
@@ -635,6 +677,7 @@ end
 ---@return { x: number, y: number, z: number }
 function ResourceZones:placeFor(game, baseSeed, zone, id, gen, kind, pos)
     if gen <= 0 then return pos end
+    ---@type ResourceZone[]
     local others = {}
     for _, z in ipairs(self.zones) do
         if z ~= zone then others[#others + 1] = z end
@@ -710,6 +753,7 @@ function ResourceZones:spawnVisuals(zone)
     local lightRadius = curRad * 1.45
     local lightIntensity = zone.kind == "gas" and 2.6 or 4.5
 
+    ---@type Entity
     local entity
     if zone.kind == "gas" then
         if not gasSphereMesh then
@@ -839,9 +883,10 @@ end
 
 ---@param zone ResourceZone
 function ResourceZones:despawnVisuals(zone)
-    if zone.visualEntity and zone.visualEntity:isValid() then
-        gasZonesByEntity[zone.visualEntity] = nil
-        Registry:destroyEntity(zone.visualEntity, Enums.Registry.EntityDestroyMode.DestroyChildren)
+    local ve = zone.visualEntity
+    if ve and ve:isValid() then
+        gasZonesByEntity[ve] = nil
+        Registry:destroyEntity(ve, Enums.Registry.EntityDestroyMode.DestroyChildren)
     end
     zone.visualEntity = nil
     zone.visualBody = nil
@@ -957,6 +1002,8 @@ function ResourceZones:enterSystem(game)
 end
 
 --- Return the Gas Field the ship is currently inside (plus 0..1 core depth).
+---@param shipPos Position|nil
+---@return ResourceZone|nil, number
 function ResourceZones:activeGasZone(shipPos)
     if not shipPos then return nil, 0 end
     for _, z in ipairs(self.zones) do
@@ -974,6 +1021,8 @@ function ResourceZones:activeGasZone(shipPos)
 end
 
 --- Return the Radiation Anomaly the ship is currently inside (plus 1..maxYieldMult intensity and 0..1 heat).
+---@param shipPos Position|nil
+---@return ResourceZone|nil, number, number
 function ResourceZones:activeRadiationZone(shipPos)
     if not shipPos then return nil, 1, 0 end
     local rc = cfg().radiation
@@ -1182,6 +1231,7 @@ end
 ---@return MapArea[]
 function ResourceZones:mapAreas()
     local MapAreas = require("Modules.Exploration.MapAreas")
+    ---@type MapArea[]
     local out = {}
     for _, z in ipairs(self.zones) do
         if not z.discovered and not spent(z) then
@@ -1196,6 +1246,7 @@ end
 ---@param game Meridian|nil
 ---@return ResourceZoneMapEntry[]
 function ResourceZones:mapEntries(game)
+    ---@type ResourceZoneMapEntry[]
     local out = {}
     if not game or #self.zones == 0 then return out end
     local here = game:shipPosition()
@@ -1253,7 +1304,10 @@ function ResourceZones:mapEntries(game)
 end
 
 --- Overview entries for discovered gas fields & radiation anomalies.
+---@param shipPos Position|nil
+---@return OverviewEntry[]
 function ResourceZones:overviewEntries(shipPos)
+    ---@type OverviewEntry[]
     local out = {}
     if not shipPos then return out end
     for _, z in ipairs(self.zones) do
@@ -1276,7 +1330,9 @@ function ResourceZones:overviewEntries(shipPos)
     return out
 end
 
+---@return table<string, ResourceZonePersisted>
 function ResourceZones:save()
+    ---@type table<string, ResourceZonePersisted>
     local out = {}
     for k, v in pairs(self.persisted) do
         out[k] = {
@@ -1289,6 +1345,7 @@ function ResourceZones:save()
     return out
 end
 
+---@param data table<string, { discovered: boolean, remaining: number|nil, spentAt: number|nil, gen: integer|nil }>
 function ResourceZones:restore(data)
     self.persisted = {}
     for k, v in pairs(data) do

@@ -490,6 +490,7 @@ end
 ---@param systemId integer
 ---@return ArmyFleet[]
 function PlayerArmy:fleetsInSystem(systemId)
+    ---@type ArmyFleet[]
     local out = {}
     for _, f in ipairs(self.fleets) do
         if f.systemId == systemId and (not f.route or #f.route == 0) and #f.ships > 0 then
@@ -809,6 +810,7 @@ function PlayerArmy:snapshot()
                 archetype = s.archetype, sizeClass = s.sizeClass, commissioned = s.commissioned,
             }
         end
+        ---@type integer[]|nil
         local routeCopy = nil
         if f.route then
             routeCopy = {}
@@ -821,6 +823,7 @@ function PlayerArmy:snapshot()
             actionTimer = f.actionTimer or 0, lastReport = f.lastReport,
         }
     end
+    ---@type table<integer, number>
     local raidCooldowns = {}
     for sysId, remaining in pairs(self.raidCooldowns or {}) do
         if type(remaining) == "number" and remaining > 0 then

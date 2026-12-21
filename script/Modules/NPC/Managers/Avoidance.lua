@@ -10,6 +10,7 @@ local TravelDriveSystem = require("Modules.Constructs.Systems.TravelDriveSystem"
 ---@class NpcAvoidance
 local Avoidance = {}
 
+---@return { bodyMargin: number, stationMargin: number, minClearance: number }
 local function cfg() return Config.game.npc.avoidance end
 
 --- List what the system's ships path round now in `flight` (NpcFlight):

@@ -11,8 +11,11 @@ local LightManager = require("Modules.Rendering.Managers.LightManager")
 local Pipelines = require("Render.Pipelines")
 local Units = require("Shared.Units")
 
+---@type Mesh
 local pointLightMarkerMesh
+---@type Shader
 local pointLightMarkerShader
+---@type ShaderBlockType
 local DrawBlock
 
 ---@param entity Entity|nil
@@ -96,6 +99,7 @@ function PointLightSystem:advance(dt)
         return
     end
 
+    ---@type Entity[]
     local expired = {}
     for entity, effect in Registry:view(Rendering.LightEffect) do
         if entity:isValid() then
@@ -126,6 +130,7 @@ end
 
 ---@return PointLightData[]
 function PointLightSystem:collect()
+    ---@type PointLightData[]
     local lights = {}
     for entity, component in Registry:view(Rendering.PointLight) do
         local enabled = component.isEnabled
@@ -193,7 +198,7 @@ function PointLightSystem:renderDiagnostics(blendMode, eye)
         local position = light.pos:relativeTo(eye)
         local markerSize = math.max(0.12, math.min(0.35, (light.radius or 0.18) * 0.85))
         for layer = 1, 2 do
-            local d = pass:alloc(DrawBlock)
+            local d = pass:alloc(DrawBlock) --[[@as DrawBlockData]]
             local m = d.mWorld
             m[0], m[5], m[10], m[15] = 1, 1, 1, 1
             m[12], m[13], m[14] = position.x, position.y, position.z

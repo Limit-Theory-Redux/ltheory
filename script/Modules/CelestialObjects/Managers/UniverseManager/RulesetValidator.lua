@@ -127,6 +127,7 @@ local conditionHandlers = {
         local systemMetallicity = context:get("systemMetallicity") or 0.01
         for _, range in ipairs(rule.condition.ranges) do
             if systemMetallicity >= range.min and systemMetallicity <= range.max then
+                ---@type { value: unknown, weight: number }[]
                 local weights = {}
                 for _, v in ipairs(rule.values) do
                     local key = type(v.value) == "table" and v.value.type or v.value
@@ -149,9 +150,11 @@ local conditionHandlers = {
         return nil
     end,
     [Enums.Gen.Condition.Combined] = function(rng, rule, context)
-        for _, criterion in ipairs(rule.condition.criteria) do
+        local criteria = rule.condition.criteria --[[@as { conditions: { type: integer, min: number, max: number, types?: table<string|integer, boolean> }[], weights?: table<integer, number>, value?: unknown }[] ]]
+        for _, criterion in ipairs(criteria) do
             local allConditionsMet = true
             for _, cond in ipairs(criterion.conditions) do
+                ---@type number|string|integer|nil
                 local value
                 if cond.type == Enums.Gen.Condition.SystemAge then
                     value = context:get("systemAge")
@@ -284,14 +287,19 @@ function RuleEvaluator.evaluate(rng, rule, context)
     elseif rule.type == Enums.Gen.Rule.Count then
         local min = math.floor(rule.min or 0)
         local max = math.floor(rule.max or 0)
-        if min > max then min, max = max, min end
+        if min > max then
+            local tmp = min
+            min = max
+            max = tmp
+        end
         return rng:getInt(min, max)
     elseif rule.type == Enums.Gen.Rule.ByType then
         if not rule.types or type(rule.types) ~= "table" then
             Log.Error("ByType rule requires a 'types' table")
             return false
         end
-        for typeKey, values in pairs(rule.types) do
+        local ruleTypes = rule.types --[[@as table<string|integer, { id?: string, weight?: number }[]>]]
+        for typeKey, values in pairs(ruleTypes) do
             if type(values) ~= "table" or #values == 0 then
                 Log.Error("ByType rule '%s' has invalid values for type '%s'", tostring(rule.name), tostring(typeKey))
                 return false

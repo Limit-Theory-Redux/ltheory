@@ -375,6 +375,10 @@ end
 --- Station Crew shift while docked at home station (NpcSystem:dock registers
 --- `hiredWorker` on `WorkforceComponent`, providing +1 active hand).
 ---@class PlayerCrewShift: NpcAction
+---@field seconds number
+---@field left number
+---@overload fun(self: PlayerCrewShift, seconds: number): PlayerCrewShift
+---@overload fun(seconds: number): PlayerCrewShift
 local CrewShift = Subclass("PlayerCrewShift", Action, function(self, seconds)
     self.seconds = seconds
     self.left = seconds
@@ -497,6 +501,7 @@ end
 ---@param _unit PlayerUnit
 ---@return PlayerProfitRun|nil
 local function pickProfitRun(npc, ctx, _unit)
+    ---@type StationDock[]
     local docks = {}
     for _, dock in ipairs(ctx.places.docks or {}) do
         if dock.entity and dock.entity:isValid() and not dock.outpost and not dock.hideout and ctx:canDock(npc, dock) then
@@ -560,11 +565,12 @@ local function pickHarvestTarget(npc, ctx, unit)
     -- 1. Live ResourceZones (gas clouds / radiation vents) or SalvageSites
     ---@type PlayerHarvestTarget[]
     local targets = {}
-    local zonesMod = package.loaded["Modules.Exploration.Managers.ResourceZones"]
+    local zonesMod = package.loaded["Modules.Exploration.Managers.ResourceZones"] --[[@as ResourceZones|nil]]
     if zonesMod and zonesMod.zones then
         for _, z in ipairs(zonesMod.zones) do
             if z.position and (z.remaining or 0) > 0 then
-                local def = z.itemName and Items:getByName(z.itemName) or pickTierHarvest(h, seed)
+                local zoneItemName = (z --[[@as { itemName?: string }]]).itemName
+                local def = zoneItemName and Items:getByName(zoneItemName) or pickTierHarvest(h, seed)
                 targets[#targets + 1] = {
                     position = z.position,
                     radius = (z.radius or 0.5) * 0.5 + 0.2,
@@ -574,7 +580,7 @@ local function pickHarvestTarget(npc, ctx, unit)
             end
         end
     end
-    local salvageMod = package.loaded["Modules.Exploration.Managers.SalvageSites"]
+    local salvageMod = package.loaded["Modules.Exploration.Managers.SalvageSites"] --[[@as SalvageSites|nil]]
     if salvageMod and salvageMod.sites then
         for _, site in ipairs(salvageMod.sites) do
             if site.position and not site.cleared then
@@ -589,6 +595,7 @@ local function pickHarvestTarget(npc, ctx, unit)
     end
     -- A Crew chief's pick: the zones with it, else it from any target
     if unit.focus and #targets > 0 then
+        ---@type PlayerHarvestTarget[]
         local focused = {}
         for _, t in ipairs(targets) do
             if t.item and t.item.id == unit.focus then focused[#focused + 1] = t end
@@ -647,7 +654,11 @@ end
 ---@param _ctx NpcSystem
 ---@return NpcAction|nil
 return function(_npc, _ctx)
-    local job = Actions.Repeat(function(worker, system)
+    local job = Actions.Repeat(
+        ---@param worker NpcRecord
+        ---@param system NpcSystem
+        ---@return NpcAction[]|nil
+        function(worker, system)
         local unit = worker.unit
         if not unit then return nil end
         -- A Lunar Extraction Crew holds its post off its moon; what it cuts
@@ -693,6 +704,7 @@ return function(_npc, _ctx)
             local dock = (unit.order == PlayerForces.Order.Deposit and homeDock)
                 or system:sellDock(worker, rock.itemId, cargo.capacity or 1)
                 or homeDock
+            ---@type NpcAction[]
             local list = {
                 Actions.MoveTo(rock.position, rock.radius * 1.5 + 0.1, "Flying to belt"),
                 Actions.MineAt(rock, Config.game.mining.timePerUnit * OreData.cutTime(rock.itemId)),
@@ -774,6 +786,7 @@ return function(_npc, _ctx)
             local dock = (unit.order == PlayerForces.Order.Deposit and homeDock)
                 or system:sellDock(worker, target.item.id, target.units)
                 or homeDock
+            ---@type NpcAction[]
             local list = {
                 Actions.MoveTo(target.position, target.radius, "Flying to harvest site"),
                 Actions.Wait(22, target.label),

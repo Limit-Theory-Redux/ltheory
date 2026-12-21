@@ -86,6 +86,7 @@ end
 ---@param shipPos Position
 ---@return OverviewEntry[]
 function AsteroidFields:overviewEntries(shipPos)
+    ---@type OverviewEntry[]
     local out = {}
     if not shipPos then return out end
     for _, place in ipairs(self.places) do
