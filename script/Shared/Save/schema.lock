@@ -37,7 +37,7 @@
     "Modules/Exploration/Managers/SalvageSites.lua:SalvageSites:restore": "85093607c1c8a1f9",
     "Modules/Exploration/Managers/SalvageSites.lua:SalvageSites:restoreBattles": "8198c3ffe6dea2b6",
     "Modules/Exploration/Managers/SalvageSites.lua:SalvageSites:save": "a90535e08c4784e9",
-    "Modules/Exploration/Managers/SystemSurveyLog.lua:SystemSurveyLog:restore": "ff17d43691960f6f",
+    "Modules/Exploration/Managers/SystemSurveyLog.lua:SystemSurveyLog:restore": "b37e63681b06ff18",
     "Modules/Exploration/Managers/SystemSurveyLog.lua:SystemSurveyLog:snapshot": "a2ce47e390603b81",
     "Modules/Exploration/Managers/UnstableAnomalies.lua:UnstableAnomalies:restore": "ac3d7331a0c98d42",
     "Modules/Exploration/Managers/UnstableAnomalies.lua:UnstableAnomalies:save": "ce2cdf53ea609f6c",

@@ -11,12 +11,88 @@ local game, notify = S.game, S.notify
 
 local SystemSurveyLog = require("Modules.Exploration.Managers.SystemSurveyLog")
 local Factions = require("Modules.NPC.Factions")
+local Polities = require("Modules.NPC.Polities")
 local Comms = require("Modules.NPC.Comms")
 
 local StationTabs = {}
 ------------------------------------------------------------------------------
 -- Cartographics: browse system survey logs, sell faction-valued intel
 -- selectively or in bulk, and sign multi-system survey expeditions.
+
+---@alias CartographicsLedgerRow { systemId: integer, name: string, appraisal: SystemSurveyAppraisal, ownerId: string|nil, hostility: integer }
+
+---@param a CartographicsLedgerRow
+---@param b CartographicsLedgerRow
+---@return boolean
+local function cmpLedgerRow(a, b)
+    if a.appraisal.alreadySold ~= b.appraisal.alreadySold then
+        return not a.appraisal.alreadySold
+    end
+    if a.appraisal.credits ~= b.appraisal.credits then
+        return a.appraisal.credits > b.appraisal.credits
+    end
+    return a.name < b.name
+end
+
+local ledgerCache = {
+    valid = false,
+    revision = 0,
+    ---@type Galaxy|nil
+    galaxy = nil,
+    ---@type integer|nil
+    currentSystemId = nil,
+    ---@type string|nil
+    buyerFaction = nil,
+    surveyVersion = -1,
+    ---@type table<string, Polity|false>|nil
+    polityCacheRef = nil,
+    ---@type CartographicsLedgerRow[]
+    allRows = {},
+    unsubmittedCount = 0,
+    unsubmittedTotal = 0,
+}
+
+local viewCache = {
+    valid = false,
+    ledgerRevision = -1,
+    ---@type string|nil
+    filter = nil,
+    ---@type string|nil
+    query = nil,
+    ---@type CartographicsLedgerRow[]
+    rows = {},
+}
+
+local dossierCache = {
+    valid = false,
+    ---@type integer|nil
+    systemId = nil,
+    surveyVersion = -1,
+    ---@type { item: ItemDefinition, kind: string, count: integer }[]
+    resources = {},
+    ---@type SystemStationEntry[]
+    stations = {},
+    ---@type SystemAnomalyEntry[]
+    anomalies = {},
+    ---@type string|nil
+    resourceSummary = nil,
+}
+
+---@param rows CartographicsLedgerRow[]
+---@return boolean
+local function polityStateMatches(rows)
+    if not Polities then return true end
+    if ledgerCache.polityCacheRef ~= Polities.cache then return false end
+    for i = 1, #rows do
+        local row = rows[i]
+        local owner = Polities.ownerOf and Polities:ownerOf(row.systemId) or nil
+        local ownerId = owner and owner.id or nil
+        if ownerId ~= row.ownerId then return false end
+        local hostility = Polities.hostilityOf and Polities:hostilityOf(row.systemId) or 0
+        if hostility ~= row.hostility then return false end
+    end
+    return true
+end
 
 local FILTERS = {
     { id = "unsubmitted", label = "Unsubmitted" },
@@ -60,48 +136,82 @@ function StationTabs.cartographics(_station, W, H)
     local buyerName = buyerFaction and Factions.name(buyerFaction) or "Local Authority"
 
     -- Collect visited systems from SystemSurveyLog with appraisals for this station's faction
-    ---@type { systemId: integer, name: string, appraisal: SystemSurveyAppraisal }[]
-    local allRows = {}
-    local unsubmittedCount, unsubmittedTotal = 0, 0
-    for sysId, rec in pairs(SystemSurveyLog.systems or {}) do
-        if rec.visited then
-            local info = SystemSurveyLog:appraisal(g, sysId, buyerFaction)
-            if info then
-                local sys = g.galaxy and g.galaxy.systems and g.galaxy.systems[sysId]
-                local name = sys and sys.name or ("System " .. tostring(sysId))
-                if not info.alreadySold then
-                    unsubmittedCount = unsubmittedCount + 1
-                    unsubmittedTotal = unsubmittedTotal + info.credits
+    -- (cached across steady-state frames until galaxy, system, buyer, survey log, or polity state changes)
+    local surveyVersion = SystemSurveyLog.version or 0
+    if not ledgerCache.valid
+        or ledgerCache.galaxy ~= g.galaxy
+        or ledgerCache.currentSystemId ~= g.currentSystemId
+        or ledgerCache.buyerFaction ~= buyerFaction
+        or ledgerCache.surveyVersion ~= surveyVersion
+        or not polityStateMatches(ledgerCache.allRows)
+    then
+        ---@type CartographicsLedgerRow[]
+        local allRows = {}
+        local unsubmittedCount, unsubmittedTotal = 0, 0
+        for sysId, rec in pairs(SystemSurveyLog.systems or {}) do
+            if rec.visited then
+                local info = SystemSurveyLog:appraisal(g, sysId, buyerFaction)
+                if info then
+                    local sys = g.galaxy and g.galaxy.systems and g.galaxy.systems[sysId]
+                    local name = sys and sys.name or ("System " .. tostring(sysId))
+                    local owner = (Polities and Polities.ownerOf) and Polities:ownerOf(sysId) or nil
+                    local ownerId = owner and owner.id or nil
+                    local hostility = (Polities and Polities.hostilityOf) and Polities:hostilityOf(sysId) or 0
+                    if not info.alreadySold then
+                        unsubmittedCount = unsubmittedCount + 1
+                        unsubmittedTotal = unsubmittedTotal + info.credits
+                    end
+                    allRows[#allRows + 1] = {
+                        systemId = sysId,
+                        name = name,
+                        appraisal = info,
+                        ownerId = ownerId,
+                        hostility = hostility,
+                    }
                 end
-                allRows[#allRows + 1] = {
-                    systemId = sysId,
-                    name = name,
-                    appraisal = info,
-                }
             end
         end
+        ledgerCache.valid = true
+        ledgerCache.revision = ledgerCache.revision + 1
+        ledgerCache.galaxy = g.galaxy
+        ledgerCache.currentSystemId = g.currentSystemId
+        ledgerCache.buyerFaction = buyerFaction
+        ledgerCache.surveyVersion = surveyVersion
+        ledgerCache.polityCacheRef = Polities and Polities.cache or nil
+        ledgerCache.allRows = allRows
+        ledgerCache.unsubmittedCount = unsubmittedCount
+        ledgerCache.unsubmittedTotal = unsubmittedTotal
     end
 
+    local allRows = ledgerCache.allRows
+    local unsubmittedCount = ledgerCache.unsubmittedCount
+    local unsubmittedTotal = ledgerCache.unsubmittedTotal
+
     local query = StationFrame.query("cartographics")
-    ---@type { systemId: integer, name: string, appraisal: SystemSurveyAppraisal }[]
-    local rows = {}
-    for _, row in ipairs(allRows) do
-        local keep = st.filter == "all"
-            or (st.filter == "unsubmitted" and not row.appraisal.alreadySold)
-            or (st.filter == "submitted" and row.appraisal.alreadySold)
-        if keep and StationFrame.matches(query, row.name, row.appraisal.rivalryReason) then
-            rows[#rows + 1] = row
+    if not viewCache.valid
+        or viewCache.ledgerRevision ~= ledgerCache.revision
+        or viewCache.filter ~= st.filter
+        or viewCache.query ~= query
+    then
+        ---@type CartographicsLedgerRow[]
+        local rows = {}
+        for i = 1, #allRows do
+            local row = allRows[i]
+            local keep = st.filter == "all"
+                or (st.filter == "unsubmitted" and not row.appraisal.alreadySold)
+                or (st.filter == "submitted" and row.appraisal.alreadySold)
+            if keep and StationFrame.matches(query, row.name, row.appraisal.rivalryReason) then
+                rows[#rows + 1] = row
+            end
         end
+        table.sort(rows, cmpLedgerRow)
+        viewCache.valid = true
+        viewCache.ledgerRevision = ledgerCache.revision
+        viewCache.filter = st.filter
+        viewCache.query = query
+        viewCache.rows = rows
     end
-    table.sort(rows, function(a, b)
-        if a.appraisal.alreadySold ~= b.appraisal.alreadySold then
-            return not a.appraisal.alreadySold
-        end
-        if a.appraisal.credits ~= b.appraisal.credits then
-            return a.appraisal.credits > b.appraisal.credits
-        end
-        return a.name < b.name
-    end)
+    local rows = viewCache.rows
 
     local surveyOffers = dock and ContractBoard:surveyBoard(g, dock) or {}
     ---@type Contract[]
@@ -368,15 +478,35 @@ function StationTabs.cartographics(_station, W, H)
             info.rivalryMult > 1.0 and C.ACCENT or C.SUB)
         pair("BASE TELEMETRY", StationFrame.credits(info.baseCredits))
         rule()
-        local resources = SystemSurveyLog:resourcesIn(row.systemId)
-        local stations = SystemSurveyLog:stationsIn(row.systemId)
-        local anomalies = SystemSurveyLog:anomaliesIn(row.systemId)
+        if not dossierCache.valid
+            or dossierCache.systemId ~= row.systemId
+            or dossierCache.surveyVersion ~= surveyVersion
+        then
+            local resources = SystemSurveyLog:resourcesIn(row.systemId)
+            local stations = SystemSurveyLog:stationsIn(row.systemId)
+            local anomalies = SystemSurveyLog:anomaliesIn(row.systemId)
+            ---@type string|nil
+            local resourceSummary = nil
+            if #resources > 0 then
+                ---@type string[]
+                local rNames = {}
+                for i = 1, math.min(4, #resources) do rNames[#rNames + 1] = resources[i].item.displayName end
+                resourceSummary = table.concat(rNames, ", ") .. (#resources > 4 and ", ..." or "")
+            end
+            dossierCache.valid = true
+            dossierCache.systemId = row.systemId
+            dossierCache.surveyVersion = surveyVersion
+            dossierCache.resources = resources
+            dossierCache.stations = stations
+            dossierCache.anomalies = anomalies
+            dossierCache.resourceSummary = resourceSummary
+        end
+        local resources = dossierCache.resources
+        local stations = dossierCache.stations
+        local anomalies = dossierCache.anomalies
         pair("RESOURCES LOGGED", tostring(#resources), C.VALUE)
-        if #resources > 0 then
-            ---@type string[]
-            local rNames = {}
-            for i = 1, math.min(4, #resources) do rNames[#rNames + 1] = resources[i].item.displayName end
-            StationFrame.para(detailW - 48, table.concat(rNames, ", ") .. (#resources > 4 and ", ..." or ""), 12, C.SUB)
+        if dossierCache.resourceSummary then
+            StationFrame.para(detailW - 48, dossierCache.resourceSummary, 12, C.SUB)
         end
         pair("STATIONS OBSERVED", tostring(#stations), C.VALUE)
         pair("ANOMALIES SCANNED", tostring(#anomalies), #anomalies > 0 and C.ACCENT or C.SUB)

@@ -100,7 +100,7 @@
     "script/Modules/Exploration/Managers/CapitalBerths.lua": 123,
     "script/Modules/Exploration/Managers/ResourceZones.lua": 56,
     "script/Modules/Exploration/Managers/SalvageSites.lua": 32,
-    "script/Modules/Exploration/Managers/SystemSurveyLog.lua": 27,
+    "script/Modules/Exploration/Managers/SystemSurveyLog.lua": 21,
     "script/Modules/Exploration/Managers/UnstableAnomalies.lua": 42,
     "script/Modules/NPC/Actions/Attack.lua": 2,
     "script/Modules/NPC/FactionNames.lua": 6,
