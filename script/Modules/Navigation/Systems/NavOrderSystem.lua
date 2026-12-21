@@ -418,8 +418,11 @@ local function ensurePlan(world, head, spec)
     if PlanFlight.onArc(plan) then return end
     if not driveIdle(head.ship) then
         -- A ship under the drive may have left the path the planner cleared (a drive's turn ends off it)
-        -- and fly at a body: a plan with late corners is better than none.
-        if leavesClearPath(head, plan, shipPos) then requestRefresh(head, flight, true) end
+        -- and fly at a body: a plan with late corners is better than none. The turn also leaves the
+        -- ship off the plan's last leg, which a new plan from where it is then shows as it is flown.
+        if leavesClearPath(head, plan, shipPos) or PlanFlight.leftLastLeg(plan) then
+            requestRefresh(head, flight, true)
+        end
         return
     end
     local announce = changed or flight.plannedDrift ~= head.drift or flight.replanDue

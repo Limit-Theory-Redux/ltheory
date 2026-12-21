@@ -30,6 +30,9 @@ local BODY_STRIDE = SystemPlanner.BODY_STRIDE
 -- A point this far outside a body's safe sphere (a share of its radius) counts as on it, as the
 -- planner counts an end (`ENDPOINT_TOUCH`), with room for a stand-off that lies on the sphere.
 local SAFE_END_REACH = 1.05
+-- The share of the last leg's length by which a ship that has turned onto it may lie off its line
+-- before the plan is made again (`leftLastLeg`).
+local LAST_LEG_OFFSET_SHARE = 0.005
 
 ---The phases of a flight. `Planning`: the request is out, and the ship steers straight to the
 ---goal in normal flight. `Plan`: the corners of the plan are flown. `Final`: the way to the
@@ -53,6 +56,7 @@ local FLYABLE = { [Status.Ok] = true, [Status.GoalNotSettled] = true, [Status.Dr
 ---@field follower PlanFollower|nil
 ---@field listener table|nil
 ---@field released integer|nil The corner whose drive run was released
+---@field lastLegChecked boolean|nil Whether `leftLastLeg` has judged the last leg
 ---@field legs integer How many times the follower has gone on to its next leg (a corner or an arc's end)
 
 ---@class PlanFlight
@@ -418,6 +422,21 @@ function PlanFlight.crossesBody(plan, from, to)
         end
     end
     return false
+end
+
+---Whether the ship, with its velocity settled onto the course to the plan's last point, lies off the
+---last leg's line by more than `LAST_LEG_OFFSET_SHARE` of the leg's length: the leg the plan holds is
+---then not the one it flies. Judged once per plan, at the first such moment, so a plan made from where
+---the ship is does not ask again for the same leg.
+---@param plan PlanFlightState
+---@return boolean
+function PlanFlight.leftLastLeg(plan)
+    local follower = plan.phase == Phase.Plan and plan.follower
+    if not follower or plan.lastLegChecked then return false end
+    local offset, length, settled = follower:lastLegOffset()
+    if not settled then return false end
+    plan.lastLegChecked = true
+    return offset > length * LAST_LEG_OFFSET_SHARE
 end
 
 ---Whether the plan's follower is on an arc, where the speed cap of the corner is set.
