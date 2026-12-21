@@ -7,7 +7,8 @@
         "./script/?.lua",
         "./script/?/__init__.lua",
         "./script/?.ext.lua",
-        "./script/?.ffi.lua"
+        "./script/?.ffi.lua",
+        "./tools/?.lua"
     ],
     "workspace.library": [
         "engine/lib/phx/script/meta",
@@ -23,8 +24,7 @@
         "engine/lib/phx/script/ffi_gen",
         "res",
         "script/jit",
-        "target",
-        "/tools"
+        "target"
     ],
     "workspace.checkThirdParty": false,
     "type.castNumberToInteger": false,

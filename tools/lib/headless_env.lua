@@ -9,6 +9,31 @@
 
 local HeadlessEnv = {}
 
+---@class HeadlessRNG
+---@field getUniform fun(self: HeadlessRNG): number
+---@field getUniformRange fun(self: HeadlessRNG, lo: number, hi: number): number
+---@field getInt fun(self: HeadlessRNG, lo: integer, hi: integer): integer
+---@field getGaussian fun(self: HeadlessRNG): number
+---@field getDir3 fun(self: HeadlessRNG): { x: number, y: number, z: number }
+---@field get31 fun(self: HeadlessRNG): integer
+---@field get64 fun(self: HeadlessRNG): integer
+
+--- Install a headless engine shim into `_G` without polluting workspace-wide
+--- LuaLS global type definitions or triggering read-only global warnings.
+---@param name string
+---@param value unknown
+function HeadlessEnv.setGlobal(name, value)
+    rawset(_G, name, value)
+end
+
+--- Register a `package.preload` module mock without triggering cross-file
+--- `duplicate-set-field` collisions in LuaLS.
+---@param name string
+---@param loader fun(): unknown
+function HeadlessEnv.setPreload(name, loader)
+    package.preload[name] = loader
+end
+
 --- Resolve the repository root from this module's path.
 ---@return string
 local function defaultRepoRoot()
@@ -18,26 +43,28 @@ end
 
 --- Create a deterministic 31-bit Lehmer RNG implementing the engine's RNG interface.
 ---@param seed integer|nil
----@return table
+---@return HeadlessRNG
 function HeadlessEnv.createRNG(seed)
     local state = (seed or 1) * 2654435761 % 0x7FFFFFFF
     if state == 0 then state = 1 end
-    local rng = {}
     local function nextValue()
         state = (state * 48271) % 0x7FFFFFFF
         return state
     end
-    function rng:getUniform() return nextValue() / 0x7FFFFFFF end
-    function rng:getUniformRange(lo, hi) return lo + (hi - lo) * self:getUniform() end
-    function rng:getInt(lo, hi) return lo + math.floor(self:getUniform() * (hi - lo + 1 - 1e-12)) end
-    function rng:getGaussian() return (self:getUniform() + self:getUniform() + self:getUniform() - 1.5) * 2 end
-    function rng:getDir3()
-        local x, y, z = self:getGaussian(), self:getGaussian(), self:getGaussian()
-        local l = math.sqrt(x * x + y * y + z * z)
-        return { x = x / l, y = y / l, z = z / l }
-    end
-    function rng:get31() return nextValue() end
-    function rng:get64() return nextValue() end
+    ---@type HeadlessRNG
+    local rng = {
+        getUniform = function() return nextValue() / 0x7FFFFFFF end,
+        getUniformRange = function(self, lo, hi) return lo + (hi - lo) * self:getUniform() end,
+        getInt = function(self, lo, hi) return lo + math.floor(self:getUniform() * (hi - lo + 1 - 1e-12)) end,
+        getGaussian = function(self) return (self:getUniform() + self:getUniform() + self:getUniform() - 1.5) * 2 end,
+        getDir3 = function(self)
+            local x, y, z = self:getGaussian(), self:getGaussian(), self:getGaussian()
+            local l = math.sqrt(x * x + y * y + z * z)
+            return { x = x / l, y = y / l, z = z / l }
+        end,
+        get31 = function() return nextValue() end,
+        get64 = function() return nextValue() end,
+    }
     return rng
 end
 
@@ -67,62 +94,84 @@ function HeadlessEnv.setup(opts)
         }, ";")
     end
 
-    if not _G.Class then
+    if not rawget(_G, "Class") then
         dofile(repoRoot .. "/script/Core/Structures/Class.lua")
     end
 
     require("Shared.Data.Toml").addSearchPath(repoRoot .. "/res/data/")
 
-    _G.Log = {
+    HeadlessEnv.setGlobal("Log", {
         Warn = opts.quietWarn
             and function() end
             or function(fmt, ...) io.stderr:write("WARN  " .. string.format(fmt, ...) .. "\n") end,
         Error = function(fmt, ...) io.stderr:write("ERROR " .. string.format(fmt, ...) .. "\n") end,
         Info = function() end,
         Debug = function() end,
-    }
+    })
 
-    _G.Math = {
+    HeadlessEnv.setGlobal("Math", {
         Round = function(x) return math.floor(x + 0.5) end,
         Clamp = function(x, lo, hi) return math.max(lo, math.min(hi, x)) end,
-    }
+    })
 
-    _G.SetLengthMetamethod = function(_) end
-    _G.rawtype = type
+    HeadlessEnv.setGlobal("SetLengthMetamethod", function(_) end)
+    HeadlessEnv.setGlobal("rawtype", type)
 
     local nextGuid = 0
-    _G.Guid = {
+    HeadlessEnv.setGlobal("Guid", {
         Create = function()
             nextGuid = nextGuid + 1
             return nextGuid
         end,
-    }
+    })
 
-    _G.Color = function(r, g, b, a) return { r = r or 1, g = g or 1, b = b or 1, a = a or 1 } end
-    _G.Vec3f = function(x, y, z) return { x = x or 0, y = y or 0, z = z or 0 } end
-    _G.Vec3d = function(x, y, z) return { x = x or 0, y = y or 0, z = z or 0 } end
-    _G.Vec2f = function(x, y) return { x = x or 0, y = y or 0 } end
-    _G.Position = { New = function(x, y, z) return { x = x or 0, y = y or 0, z = z or 0 } end }
+    HeadlessEnv.setGlobal("Color", function(r, g, b, a) return { r = r or 1, g = g or 1, b = b or 1, a = a or 1 } end)
+    HeadlessEnv.setGlobal("Vec3f", function(x, y, z) return { x = x or 0, y = y or 0, z = z or 0 } end)
+    HeadlessEnv.setGlobal("Vec3d", function(x, y, z) return { x = x or 0, y = y or 0, z = z or 0 } end)
+    HeadlessEnv.setGlobal("Vec2f", function(x, y) return { x = x or 0, y = y or 0 } end)
+
+    local function newPosition(x, y, z)
+        return { x = x or 0, y = y or 0, z = z or 0 }
+    end
+    HeadlessEnv.setGlobal("Position", setmetatable({ New = newPosition }, {
+        __call = function(_, x, y, z) return newPosition(x, y, z) end,
+    }))
+
+    HeadlessEnv.setGlobal("Ray", function(px, py, pz, dirx, diry, dirz, tMin, tMax)
+        return {
+            tMin = tMin or 0,
+            tMax = tMax or 1,
+            px = px or 0,
+            py = py or 0,
+            pz = pz or 0,
+            dirx = dirx or 0,
+            diry = diry or 0,
+            dirz = dirz or 0,
+        }
+    end)
 
     -- Load real weapon and combat enums (used by Sfx, WeaponDefs, TurretHitModel, etc.)
     -- with a fallback metatable for unshimmed engine enum namespaces.
-    _G.Enums = setmetatable({}, {
+    HeadlessEnv.setGlobal("Enums", setmetatable({}, {
+        ---@param t table<string, table<string, integer>>
+        ---@param k string
+        ---@return table<string, integer>
         __index = function(t, k)
             local v = setmetatable({}, { __index = function() return 1 end })
             t[k] = v
             return v
         end,
-    })
+    }))
     dofile(repoRoot .. "/script/Enums/WeaponEnums.lua")
     dofile(repoRoot .. "/script/Enums/CombatEnums.lua")
 
-    _G.RNG = {
+    HeadlessEnv.setGlobal("RNG", {
         Create = HeadlessEnv.createRNG,
         FromTime = function() return HeadlessEnv.createRNG(os.time()) end,
-    }
+    })
 
     if opts.loadGameConfig then
-        _G.Config = { gen = {}, game = {} }
+        HeadlessEnv.setGlobal("Config", { gen = {}, game = {} })
         require("Config.General.GameConfig")
     end
 

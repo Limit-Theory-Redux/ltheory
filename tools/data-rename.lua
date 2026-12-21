@@ -71,6 +71,9 @@ local function writeFile(path, s)
 end
 
 --- id -> name, for each [[<kind>]] entry of a TOML file's text.
+---@param text string|nil
+---@param kind string
+---@return table<integer, string>
 local function namesById(text, kind)
     local out = {}
     if not text then return out end
@@ -125,6 +128,8 @@ for _, spec in ipairs({ { "items.toml", "item" }, { "modules.toml", "module" } }
 end
 
 --- The Lua key of a name (as ItemDefs makes it).
+---@param name string
+---@return string
 local function keyOf(name) return (name:gsub("[^%w]", "")) end
 
 -- What to look for: the names, and in Lua the keys too. Longest first, so
@@ -135,6 +140,9 @@ for was, now in pairs(renames) do
     local k1, k2 = keyOf(was), keyOf(now)
     if k1 ~= was and k1 ~= k2 then keyRules[#keyRules + 1] = { k1, k2 } end
 end
+---@param a string[]
+---@param b string[]
+---@return boolean
 local function longestFirst(a, b) return #a[1] > #b[1] or (#a[1] == #b[1] and a[1] < b[1]) end
 table.sort(nameRules, longestFirst)
 table.sort(keyRules, longestFirst)
@@ -153,6 +161,9 @@ local nameBuckets, keyBuckets = bucket(nameRules), bucket(keyRules)
 
 --- A whole name ends here: not inside a longer word or a hyphenated name.
 --- (Keys stop at word characters only.)
+---@param c string|nil
+---@param hyphen boolean
+---@return boolean
 local function isBoundary(c, hyphen)
     if not c then return true end
     if c:match("[%w_]") then return false end
@@ -161,6 +172,10 @@ end
 
 --- One pass over a text: each place an old name stands whole, in order.
 --- Returns the rewritten text and the hits { line, old, new }.
+---@param text string
+---@param buckets table<integer, string[][]>
+---@param hyphen boolean
+---@return string, { line: integer, old: string, new: string }[]
 local function scan(text, buckets, hyphen)
     local out, hits = {}, {}
     local i, n, line, last = 1, #text, 1, 1

@@ -12,6 +12,29 @@
 
 local HeadlessEconomy = {}
 
+---@class HeadlessEntity : Entity
+---@field name string
+---@field comps table<unknown, unknown>
+---@field marketKey? string
+---@field isHideout? boolean
+---@field system? table<string, unknown>
+---@field add fun(self: HeadlessEntity, component: unknown): unknown
+---@field get fun(self: HeadlessEntity, cls: unknown): unknown
+---@field isValid fun(self: HeadlessEntity): boolean
+
+---@class HeadlessEconomyEnv
+---@field repoRoot string
+---@field HeadlessEnv table<string, unknown>
+---@field ComponentStub unknown
+---@field SeedStub unknown
+---@field Items unknown
+---@field Productions unknown
+---@field StockComponent unknown
+---@field ProductionComponent unknown
+---@field WorkforceComponent unknown
+---@field OrderBookComponent unknown
+---@field makeEntity fun(name?: string): HeadlessEntity
+
 --- Resolve the repository root from this module's path.
 ---@return string
 local function defaultRepoRoot()
@@ -21,7 +44,7 @@ end
 
 --- Create a lightweight stand-in ECS entity (a bag of components keyed by class).
 ---@param name? string
----@return table
+---@return HeadlessEntity
 function HeadlessEconomy.makeEntity(name)
     local entity = { name = name or "Entity", comps = {} }
     function entity:add(component)
@@ -30,12 +53,12 @@ function HeadlessEconomy.makeEntity(name)
     end
     function entity:get(cls) return self.comps[cls] end
     function entity:isValid() return true end
-    return entity
+    return entity --[[@as HeadlessEntity]]
 end
 
 --- Initialize the headless economy environment and return bootstrapped handles.
 ---@param opts? { repoRoot?: string, quietWarn?: boolean }
----@return table env
+---@return HeadlessEconomyEnv env
 function HeadlessEconomy.setup(opts)
     opts = opts or {}
     local repoRoot = opts.repoRoot or defaultRepoRoot()

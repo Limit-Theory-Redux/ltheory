@@ -30,29 +30,8 @@ local repoRoot = (function()
     return dir or "."
 end)()
 
-package.path = table.concat({
-    repoRoot .. "/script/?.lua",
-    repoRoot .. "/script/?/__init__.lua",
-    package.path,
-}, ";")
-
-dofile(repoRoot .. "/script/Core/Structures/Class.lua")
-Log = {
-    Warn = function(fmt, ...) io.stderr:write("WARN  " .. string.format(fmt, ...) .. "\n") end,
-    Error = function(fmt, ...) io.stderr:write("ERROR " .. string.format(fmt, ...) .. "\n") end,
-    Info = function() end,
-    Debug = function() end,
-}
-Math = { Round = function(x) return math.floor(x + 0.5) end }
-function SetLengthMetamethod(_) end
-function Color(r, g, b, a) return { r = r, g = g, b = b, a = a } end
-function Vec3f(x, y, z) return { x = x, y = y, z = z } end
-function Vec2f(x, y) return { x = x, y = y } end
-Enums = {}
-dofile(repoRoot .. "/script/Enums/WeaponEnums.lua")
-Config = { gen = {}, game = {} }
-require("Config.General.GameConfig")
-require("Shared.Data.Toml").addSearchPath(repoRoot .. "/res/data/")
+local HeadlessEnv = dofile(repoRoot .. "/tools/lib/headless_env.lua")
+HeadlessEnv.setup({ repoRoot = repoRoot, loadGameConfig = true })
 
 local args = { ... }
 local csv
@@ -100,18 +79,22 @@ local function allItems()
     return list
 end
 
+---@param def ItemDefinition|nil
+---@return number
 local function price(def)
-    return def.startEquilibriumPrice or 0
+    return def and def.startEquilibriumPrice or 0
 end
 
 ------------------------------------------------------------------------------
 -- CSV
 ------------------------------------------------------------------------------
 
+---@param v unknown
+---@return string
 local function field(v)
-    v = tostring(v == nil and "" or v)
-    if v:find('[,"\n]') then v = '"' .. v:gsub('"', '""') .. '"' end
-    return v
+    local s = tostring(v == nil and "" or v)
+    if s:find('[,"\n]') then s = '"' .. s:gsub('"', '""') .. '"' end
+    return s
 end
 local function row(...)
     local parts = {}
@@ -149,7 +132,7 @@ elseif csv == "modules" then
     end
     for _, f in ipairs(Fittings:getAll()) do
         local item = Items:getDefinition(f.itemId)
-        row(f.id, f.displayName, item.displayName, f.slot, f.sizeClass, f.weaponId,
+        row(f.id, f.displayName, item and item.displayName or "", f.slot, f.sizeClass, f.weaponId,
             kv(f.effects and f.effects.add), kv(f.effects and f.effects.scale),
             f.ability and f.ability.key, f.ability and f.ability.cooldown, price(item))
     end
@@ -180,12 +163,13 @@ for _, key in ipairs(OreData.keys()) do addOres(OreData.composition(key)) end
 -- Wrecks are a source too (res/data/loot.toml)
 local salvaged = {}
 for _, role in ipairs(LootData.roles()) do
-    for _, drop in ipairs(LootData.drops(role)) do salvaged[drop.id] = true end
+    for _, drop in ipairs(LootData.drops(role) or {}) do salvaged[drop.id] = true end
 end
 -- Gas clouds & radiation anomalies are harvestable sources too (res/data/zones.toml)
 local harvested = {}
 local okZones, zones = pcall(require("Shared.Data.Toml").load, "zones.toml")
 if okZones and type(zones) == "table" then
+    ---@param group { types?: table<integer, table<string, string>> }|nil
     local function addZoneGroup(group)
         for _, entry in ipairs((group and group.types) or {}) do
             for _, fieldName in ipairs({ "item", "secondary" }) do
@@ -260,9 +244,9 @@ for _, f in ipairs(Fittings:getAll()) do moduleIds[#moduleIds + 1] = f.id end
 -- What the wrecks give: salvage should be something a recipe turns back
 -- into materials, or it is only ever sold
 for _, role in ipairs(LootData.roles()) do
-    for _, drop in ipairs(LootData.drops(role)) do
+    for _, drop in ipairs(LootData.drops(role) or {}) do
         local def = Items:getDefinition(drop.id)
-        if def.group == "Waste" and not used[drop.id] and def.id ~= 47 then
+        if def and def.group == "Waste" and not used[drop.id] and def.id ~= 47 then
             warnings[#warnings + 1] = string.format("loot for %s drops %s, which no recipe recycles",
                 role, def.displayName)
         end

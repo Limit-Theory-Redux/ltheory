@@ -16,29 +16,20 @@ end)()
 package.path = table.concat({
     repoRoot .. "/script/?.lua",
     repoRoot .. "/script/?/__init__.lua",
+    repoRoot .. "/tools/?.lua",
     package.path,
 }, ";")
 
 -- Minimal engine globals required by Items / MarketIntel / Nearby
-dofile(repoRoot .. "/script/Core/Structures/Class.lua")
-Log = {
-    Warn = function() end,
-    Error = function(fmt, ...) io.stderr:write("ERROR " .. string.format(fmt, ...) .. "\n") end,
-    Info = function() end,
-    Debug = function() end,
-}
-Math = { Round = function(x) return math.floor(x + 0.5) end }
-function SetLengthMetamethod(_) end
-Enums = {}
-dofile(repoRoot .. "/script/Enums/WeaponEnums.lua")
-require("Shared.Data.Toml").addSearchPath(repoRoot .. "/res/data/")
+local HeadlessEnv = require("lib.headless_env")
+HeadlessEnv.setup({ repoRoot = repoRoot, quietWarn = true })
 
-Config = {
+HeadlessEnv.setGlobal("Config", {
     game = {
         market = { remoteJumps = 4 },
         marketEvents = { newsRange = 4 },
     },
-}
+})
 
 local defs = require("Shared.Definitions")
 local Items = defs.Items
@@ -71,6 +62,8 @@ local ALL_ITEM_IDS = loadAllItemIds()
 assert(#ALL_ITEM_IDS >= 250, "expected at least 250 items in res/data/items.toml, got " .. #ALL_ITEM_IDS)
 
 --- Build a connected galaxy of `numSystems` systems.
+---@param numSystems integer
+---@return Galaxy
 local function buildGalaxy(numSystems)
     local systems = {}
     local links = {}
@@ -92,23 +85,47 @@ local function buildGalaxy(numSystems)
     if numSystems >= 10 then addLink(4, 10) end
     if numSystems >= 12 then addLink(6, 12) end
     if numSystems >= 14 then addLink(8, numSystems) end
-    return { systems = systems, links = links }
+    local raw = { systems = systems, links = links }
+    return raw --[[@as Galaxy]]
 end
 
 --- Minimal mock OrderBookComponent for MarketIntel:record.
+---@param quoteMap table<integer, { ask?: number, bid?: number, last?: number }>
+---@return OrderBookComponent
 local function makeBook(quoteMap)
     local itemIds = {}
     for id in pairs(quoteMap) do itemIds[#itemIds + 1] = id end
     table.sort(itemIds)
-    return {
+    local raw = {
         items = function() return itemIds end,
         bid = function(_, id) return quoteMap[id] and quoteMap[id].bid end,
         ask = function(_, id) return quoteMap[id] and quoteMap[id].ask end,
         last = function(_, id) return quoteMap[id] and quoteMap[id].last end,
     }
+    return raw --[[@as OrderBookComponent]]
 end
 
+---@class TestSpreadEntry
+---@field item ItemDefinition
+---@field buyAt { key: string }
+---@field sellAt { key: string }
+---@field buyPrice number
+---@field sellPrice number
+---@field margin number
+---@field roi number
+---@field units integer
+---@field tripProfit number
+---@field jumps integer
+---@field age number
+
 --- Reference brute-force O(S^2 * I) implementation matching the original MarketIntel:bestSpreads.
+---@param intel MarketIntel
+---@param galaxy Galaxy
+---@param fromId integer
+---@param now number
+---@param limit? integer
+---@param opts? table<string, unknown>
+---@return TestSpreadEntry[]
 local function bruteForceBestSpreads(intel, galaxy, fromId, now, limit, opts)
     opts = opts or {}
     local nearby = intel:nearby(galaxy, fromId, now)
@@ -198,6 +215,10 @@ local function bruteForceBestSpreads(intel, galaxy, fromId, now, limit, opts)
 end
 
 --- Compare two spread lists for exact per-item equivalence and sort-key order.
+---@param actual TestSpreadEntry[]
+---@param expected TestSpreadEntry[]
+---@param sortBy string
+---@param ctx string
 local function assertSpreadsEquivalent(actual, expected, sortBy, ctx)
     assertEq(#actual, #expected, ctx .. " count")
     -- Verify sort order keys match at every position
@@ -292,14 +313,14 @@ local function testEquivalenceEdgeCases()
     local nearbyRows = MarketIntel:nearby(galaxy, 1, now)
     local origNearby = MarketIntel.nearby
     local nearbyCalls = 0
-    MarketIntel.nearby = function(...)
+    rawset(MarketIntel, "nearby", function(...)
         nearbyCalls = nearbyCalls + 1
         return origNearby(...)
-    end
+    end)
     local viaPrecomputed = MarketIntel:bestSpreads(galaxy, 1, now, 100, {
         nearby = nearbyRows, sortBy = "trip", maxBudget = 5000, cargoCapacity = 200,
     })
-    MarketIntel.nearby = origNearby
+    rawset(MarketIntel, "nearby", origNearby)
     assertEq(nearbyCalls, 0, "opts.nearby should bypass MarketIntel:nearby")
     local viaDirect = MarketIntel:bestSpreads(galaxy, 1, now, 100, {
         sortBy = "trip", maxBudget = 5000, cargoCapacity = 200,
@@ -358,15 +379,16 @@ end
 --------------------------------------------------------------------------------
 local function testNearbyCachingAndInvalidation()
     -- Stub UI globals and dependencies needed by StationTabs/Nearby.lua
-    AlignHorizontal = { Left = 1, Center = 2, Right = 3, Stretch = 4 }
-    AlignVertical = { Top = 1, Center = 2, Bottom = 3, Stretch = 4 }
-    FocusType = { Scroll = 1 }
-    MouseControl = { ScrollY = 1 }
-    Color = function(r, g, b, a) return { r, g, b, a } end
-    Cache = { Font = function() return {} end }
-    package.loaded["Render.Cache"] = Cache
-    Input = { mouse = function() return { value = function() return 0 end } end }
-    Gui = setmetatable({}, {
+    HeadlessEnv.setGlobal("AlignHorizontal", { Left = 1, Center = 2, Right = 3, Stretch = 4 })
+    HeadlessEnv.setGlobal("AlignVertical", { Top = 1, Center = 2, Bottom = 3, Stretch = 4 })
+    HeadlessEnv.setGlobal("FocusType", { Scroll = 1 })
+    HeadlessEnv.setGlobal("MouseControl", { ScrollY = 1 })
+    HeadlessEnv.setGlobal("Color", function(r, g, b, a) return { r, g, b, a } end)
+    local mockCache = { Font = function() return {} end }
+    HeadlessEnv.setGlobal("Cache", mockCache)
+    package.loaded["Render.Cache"] = mockCache
+    HeadlessEnv.setGlobal("Input", { mouse = function() return { value = function() return 0 end } end })
+    HeadlessEnv.setGlobal("Gui", setmetatable({}, {
         __index = function(_, k)
             if k == "isMouseOver" then return function() return false end end
             if k == "containerPos" then return function() return { x = 0, y = 0 } end end
@@ -374,7 +396,7 @@ local function testNearbyCachingAndInvalidation()
             if k == "containerScale" then return function() return 1 end end
             return function() end
         end,
-    })
+    }))
 
     local renderedAges = {}
     local renderedGoods = {}
@@ -401,6 +423,11 @@ local function testNearbyCachingAndInvalidation()
         query = function() return "" end,
         matches = function() return true end,
         sorter = function() return { key = "dist", asc = true } end,
+        ---@param rows table<integer, unknown>
+        ---@param sort { key: string, asc: boolean }
+        ---@param by table<string, fun(row: unknown): unknown>
+        ---@param tie? fun(row: unknown): unknown
+        ---@return table<integer, unknown>
         sortRows = function(rows, sort, by, tie)
             local get = by[sort.key]
             if not get then return rows end
@@ -432,7 +459,7 @@ local function testNearbyCachingAndInvalidation()
         end,
     }
 
-    package.loaded["Render.Cache"] = Cache
+    package.loaded["Render.Cache"] = mockCache
     package.loaded["UI.HmGui.Views.Gameplay.StationTabs.Shared"] = {
         PlayerWallet = { get = function() return mockState.wallet end },
         PlayerCargo = { getLoad = function() return 0, mockState.cargoCap end },
@@ -442,7 +469,7 @@ local function testNearbyCachingAndInvalidation()
         StationFrame = mockStationFrame,
         game = function() return mockState end,
     }
-    package.loaded["Render.Cache"] = Cache
+    package.loaded["Render.Cache"] = mockCache
     package.loaded["UI.HmGui.Components.Hud.ItemTooltip"] = { link = function() end }
     package.loaded["Modules.Economy.Managers.MarketNews"] = { near = function() return {} end }
     package.loaded["UI.HmGui.Components.Hud.RichText"] = { layout = function() return {} end, renderLine = function() end }
@@ -469,20 +496,21 @@ local function testNearbyCachingAndInvalidation()
     local nearbyCalls, spreadCalls, passedNearbyCount = 0, 0, 0
     local origNearby = MarketIntel.nearby
     local origBestSpreads = MarketIntel.bestSpreads
-    MarketIntel.nearby = function(self, ...)
+    rawset(MarketIntel, "nearby", function(self, ...)
         nearbyCalls = nearbyCalls + 1
         return origNearby(self, ...)
-    end
-    MarketIntel.bestSpreads = function(self, galaxy, fromId, now, limit, opts)
+    end)
+    rawset(MarketIntel, "bestSpreads", function(self, galaxy, fromId, now, limit, opts)
         spreadCalls = spreadCalls + 1
         if opts and opts.nearby then passedNearbyCount = passedNearbyCount + 1 end
         return origBestSpreads(self, galaxy, fromId, now, limit, opts)
-    end
+    end)
 
+    local noStation = rawget({}, "none") --[[@as Entity]]
     local function drawFrame()
         renderedAges = {}
         renderedGoods = {}
-        nearbyTab(nil, 1280, 800)
+        nearbyTab(noStation, 1280, 800)
     end
 
     -- Frame 1: initial population (1 nearby call, 1 bestSpreads call using opts.nearby)
@@ -556,8 +584,8 @@ local function testNearbyCachingAndInvalidation()
     assertEq(nearbyCalls, 6, "systemId change should invalidate nearby")
     assertEq(spreadCalls, 9, "systemId change should invalidate spreads")
 
-    MarketIntel.nearby = origNearby
-    MarketIntel.bestSpreads = origBestSpreads
+    rawset(MarketIntel, "nearby", origNearby)
+    rawset(MarketIntel, "bestSpreads", origBestSpreads)
 end
 
 --------------------------------------------------------------------------------
@@ -577,7 +605,7 @@ local function runBenchmark()
             local quotes = {}
             for _, itemId in ipairs(ALL_ITEM_IDS) do
                 local def = Items:getDefinition(itemId)
-                local base = (def and def.baseValue) or 100
+                local base = (def and (rawget(def, "baseValue") --[[@as number?]])) or 100
                 local ask = math.max(1, math.floor(base * (0.85 + math.random() * 0.35)))
                 local bid = math.max(1, math.floor(base * (0.75 + math.random() * 0.45)))
                 quotes[itemId] = { ask = ask, bid = bid, last = base }

@@ -27,7 +27,6 @@ local WeaponClassData = require("Shared.Data.WeaponClassData")
 local LoadoutRangePolicy = require("Shared.Helpers.LoadoutRangePolicy")
 require("Shared.Definitions.WeaponDefs")
 local WeaponRegistry = require("Shared.Registries.WeaponRegistry")
-local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local DefenseComponent = require("Modules.Constructs.Components.DefenseComponent")
 
 -- Load hulls (via Shared.Definitions)
@@ -45,6 +44,57 @@ local SRC_TRACK_BONUS = { S = 1.30, M = 1.05, L = 0.78, C = 0.55 }
 local HULL_COMBAT_SPEED = { S = 0.85, M = 0.60, L = 0.40, C = 0.24 }
 -- Base hull armor fallback by class when hull.stats.armor is unset
 local HULL_BASE_ARMOR = { S = 1.5, M = 4.0, L = 18.0, C = 25.0 }
+---@class DuelWeaponEntry
+---@field key? string
+---@field short? string
+---@field size? string
+---@field enumId? integer
+---@field def? WeaponDefinition
+---@field profile WeaponClassProfile
+---@field isBeam? boolean
+---@field cycleTime? number
+---@field beamDuration? number
+---@field shotDamage? number
+---@field rawDps? number
+---@field capPerSec? number
+---@field optimalGU number
+---@field falloffGU number
+---@field maxRangeGU? number
+---@field prefRangeGU? number
+
+---@class DuelShipState
+---@field hull HullDefinition
+---@field class string
+---@field wep DuelWeaponEntry
+---@field mounts integer
+---@field hp number
+---@field def DefenseComponent
+---@field cap number
+---@field capMax number
+---@field capRate number
+---@field speed number
+---@field cooldown number
+---@field shots integer
+---@field hits integer
+---@field totalDmg number
+
+---@class FleetShipState
+---@field hull HullDefinition
+---@field class string
+---@field hp number
+---@field def DefenseComponent
+---@field cap number
+---@field capMax number
+---@field capRate number
+---@field speed number
+---@field dmgMult number
+---@field rangeMult number
+---@field trackMult number
+---@field prefRangeGU number
+---@field weapons { wep: DuelWeaponEntry, cd: number }[]
+
+---@param hull HullDefinition
+---@return number
 local function hullBaseArmor(hull)
     return (hull.stats and hull.stats.armor) or HULL_BASE_ARMOR[hull.class] or 2
 end
@@ -100,6 +150,12 @@ for _, w in ipairs(WEAPON_CATALOG) do
 end
 
 -- Exact TurretHitModel hit chance + roll (mirrored from TurretHitModel.lua)
+---@param attClass string
+---@param defClass string
+---@param dist number
+---@param vOrbit number
+---@param w DuelWeaponEntry
+---@return number, number
 local function calcHitChance(attClass, defClass, dist, vOrbit, w)
     local profile = w.profile
     local optimal = w.optimalGU
@@ -166,6 +222,8 @@ local function getHullByClass(classLetter)
     error("Hull not found for class: " .. tostring(classLetter))
 end
 
+---@param hull HullDefinition
+---@return integer
 local function maxMountSizeForHull(hull)
     local best = 1
     for _, s in ipairs(hull.sockets or {}) do
@@ -178,11 +236,22 @@ end
 --- Simulate one 1v1 duel between (hullA, wepA) and (hullB, wepB).
 --- Both ships start at `startDistGU` and maneuver toward their weapon's
 --- preferred orbit range while orbiting tangentially at their combat speed.
+---@param hullA HullDefinition
+---@param wepA DuelWeaponEntry
+---@param hullB HullDefinition
+---@param wepB DuelWeaponEntry
+---@param verbose? boolean
+---@param startDistGU? number
+---@return string, number
 local function simulateDuel(hullA, wepA, hullB, wepB, verbose, startDistGU)
     local dt = 0.05
     local maxTime = 180.0
     local mountsA, mountsB = 2, 2 -- 1 symmetric pair of the tested weapon
 
+    ---@param hull HullDefinition
+    ---@param wep DuelWeaponEntry
+    ---@param mounts integer
+    ---@return DuelShipState
     local function makeShip(hull, wep, mounts)
         local def = DefenseComponent(
             hull.stats.maxHealth,
@@ -215,6 +284,8 @@ local function simulateDuel(hullA, wepA, hullB, wepB, verbose, startDistGU)
     local t = 0
     local sumDist, steps = 0, 0
 
+    ---@param att DuelShipState
+    ---@param tgt DuelShipState
     local function stepFire(att, tgt)
         att.cooldown = att.cooldown - dt
         if att.cooldown > 0 then return end
@@ -452,6 +523,10 @@ if not onlyHull then
     end
 
     -- 4. Multi-mount / Keystone / N-vs-1 Fleet Simulator
+    ---@param hull HullDefinition
+    ---@param mountsSpec { wep: string, count?: integer }[]
+    ---@param mods? table<string, number>
+    ---@return FleetShipState
     local function makeFleetShip(hull, mountsSpec, mods)
         mods = mods or {}
         local maxHp = hull.stats.maxHealth * (mods.maxHealth or 1)
@@ -499,6 +574,8 @@ if not onlyHull then
             for _, s in ipairs(team) do if s.hp > 0 then return s end end
             return nil
         end
+        ---@param att FleetShipState
+        ---@param tgt FleetShipState
         local function fireShip(att, tgt)
             local vOrbit = math.sqrt(tgt.speed * tgt.speed + (att.speed * 0.45) ^ 2)
             for _, slot in ipairs(att.weapons) do
@@ -523,7 +600,7 @@ if not onlyHull then
                             optimalGU = slot.wep.optimalGU * att.rangeMult,
                             falloffGU = slot.wep.falloffGU * att.rangeMult,
                         }
-                        local ch, bonus = calcHitChance(att.class, tgt.class, dist, vOrbit, effW)
+                        local ch, bonus = calcHitChance(att.class, tgt.class, dist, vOrbit, effW --[[@as DuelWeaponEntry]])
                         local hit, mult = rollQuality(ch, bonus)
                         if hit then
                             local raw = slot.wep.shotDamage * att.dmgMult * mult

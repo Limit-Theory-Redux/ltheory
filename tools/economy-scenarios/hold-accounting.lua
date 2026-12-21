@@ -9,9 +9,38 @@
 
 local HoldAccounting = {}
 
+---@class EconomySimActor
+---@field name? string
+---@field hold? StockComponent
+---@field harvested? integer
+---@field earned? integer
+---@field scrapped? integer
+---@field credits? number
+---@field recipe? ProductionDefinition
+---@field [string] unknown
+
+---@class EconomySimContext
+---@field args table<string, unknown>
+---@field systems table<integer, table<string, unknown>>
+---@field homeStations HeadlessEntity[]
+---@field Items Items
+---@field OreData table<string, unknown>
+---@field MarketSystem MarketSystem
+---@field StationTradeSystem StationTradeSystem
+---@field PlayerWallet PlayerWallet
+---@field StockComponent StockComponent
+---@field SeedStub unknown
+---@field WorkforceComponent unknown
+---@field OrderBookComponent unknown
+---@field makeEntity fun(name?: string): HeadlessEntity
+---@field useStore fun(store: StockComponent|nil)
+---@field bestQuote fun(itemId: integer, side: string): HeadlessEntity|nil, number|nil
+---@field cutSeconds fun(itemId: integer, units: integer): number
+---@field withWallet fun(actor: EconomySimActor, fn: fun())
+
 --- Add `units` of `itemId` to `actor.hold`, incrementing `actor.harvested`
 --- by the actual number of units that fit.
----@param actor table
+---@param actor EconomySimActor
 ---@param itemId integer
 ---@param units integer
 ---@return integer added
@@ -23,11 +52,11 @@ function HoldAccounting.add(actor, itemId, units)
 end
 
 --- Resolve `itemName` via `Items:getByName` and add `units` to `actor.hold`.
----@param actor table
----@param Items table
+---@param actor EconomySimActor
+---@param Items Items
 ---@param itemName string|nil
 ---@param units integer
----@return integer added, table|nil def
+---@return integer added, ItemDefinition|nil def
 function HoldAccounting.addByName(actor, Items, itemName, units)
     if not itemName or not units or units < 1 then return 0, nil end
     local def = Items:getByName(itemName)
@@ -38,8 +67,8 @@ end
 --- Sell every item in `actor.hold` at the best bid (or highest basePrice
 --- fallback) across `ctx.homeStations`, updating `actor.earned` and
 --- `actor.scrapped`, and enforcing `actor.scrapped <= actor.harvested`.
----@param actor table
----@param ctx table
+---@param actor EconomySimActor
+---@param ctx EconomySimContext
 ---@return integer earnedDelta, integer scrappedDelta
 function HoldAccounting.sellAllAtBest(actor, ctx)
     local MarketSystem = ctx.MarketSystem

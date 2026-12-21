@@ -29,20 +29,9 @@ package.path = table.concat({
     package.path,
 }, ";")
 
--- Minimal engine shims
-dofile(repoRoot .. "/script/Core/Structures/Class.lua")
-Log = {
-    Warn = function() end,
-    Error = function(fmt, ...) io.stderr:write("ERROR " .. string.format(fmt, ...) .. "\n") end,
-    Info = function() end,
-    Debug = function() end,
-}
-Math = {
-    Round = function(x) return math.floor(x + 0.5) end,
-    Clamp = function(x, lo, hi) return math.max(lo, math.min(hi, x)) end,
-}
-function SetLengthMetamethod(_) end
-rawtype = type
+-- Shared headless engine shims
+local HeadlessEnv = dofile(repoRoot .. "/tools/lib/headless_env.lua")
+HeadlessEnv.setup({ repoRoot = repoRoot, quietWarn = true })
 
 local function makeColor(r, g, b, a)
     local c = { r = r or 1, g = g or 1, b = b or 1, a = a or 1 }
@@ -52,7 +41,10 @@ local function makeColor(r, g, b, a)
     return c
 end
 
-Color = setmetatable({
+HeadlessEnv.setGlobal("Color", setmetatable({
+    ---@param c table<integer|string, number>
+    ---@param a? number
+    ---@return { r: number, g: number, b: number, a: number }
     from = function(c, a)
         if type(c) == "table" and c.r ~= nil then
             return makeColor(c.r, c.g, c.b, a or c.a or 1)
@@ -65,14 +57,7 @@ Color = setmetatable({
     __call = function(_, r, g, b, a)
         return makeColor(r, g, b, a)
     end,
-})
-
-function Vec3f(x, y, z) return { x = x or 0, y = y or 0, z = z or 0 } end
-function Position(x, y, z) return { x = x or 0, y = y or 0, z = z or 0 } end
-
-Enums = {}
-dofile(repoRoot .. "/script/Enums/WeaponEnums.lua")
-require("Shared.Data.Toml").addSearchPath(repoRoot .. "/res/data/")
+}))
 
 -- Load real weapon/projectile/laser/beam definitions
 local Units = require("Shared.Units")
@@ -96,7 +81,7 @@ local COMP = {
 local registryEntries = {}
 local createdEntities = {}
 
-package.preload["Core.ECS.Registry"] = function()
+HeadlessEnv.setPreload("Core.ECS.Registry", function()
     return {
         DESTROY_MODE = { DESTROY_CHILDREN = 1 },
         view = function(_, compType)
@@ -112,10 +97,10 @@ package.preload["Core.ECS.Registry"] = function()
         end,
         destroyEntity = function() end,
     }
-end
+end)
 
 local nextEntityId = 100
-package.preload["Core.ECS.Entity"] = function()
+HeadlessEnv.setPreload("Core.ECS.Entity", function()
     return {
         Create = function(name, ...)
             nextEntityId = nextEntityId + 1
@@ -137,20 +122,20 @@ package.preload["Core.ECS.Entity"] = function()
             return entity
         end,
     }
-end
+end)
 
-package.preload["Modules.Core.Components"] = function()
+HeadlessEnv.setPreload("Modules.Core.Components", function()
     return {
         Health = COMP.Health,
         Seed = function(seed) return { _compType = COMP.Seed, seed = seed } end,
     }
-end
+end)
 
-package.preload["Modules.Constructs.Components"] = function()
+HeadlessEnv.setPreload("Modules.Constructs.Components", function()
     return { Defense = COMP.Defense }
-end
+end)
 
-package.preload["Modules.Physics.Components"] = function()
+HeadlessEnv.setPreload("Modules.Physics.Components", function()
     return {
         RigidBody = COMP.RigidBody,
         Transform = setmetatable({}, {
@@ -164,12 +149,12 @@ package.preload["Modules.Physics.Components"] = function()
             end,
         }),
     }
-end
+end)
 -- Allow Transform table itself as component lookup key
 local PhysicsComponents = require("Modules.Physics.Components")
 COMP.Transform = PhysicsComponents.Transform
 
-package.preload["Modules.Rendering.Components"] = function()
+HeadlessEnv.setPreload("Modules.Rendering.Components", function()
     local PointLightKey = {}
     setmetatable(PointLightKey, {
         __call = function(_, color, radius, intensity)
@@ -210,39 +195,40 @@ package.preload["Modules.Rendering.Components"] = function()
         LightEffect = LightEffectKey,
         Render = RenderKey,
     }
-end
+end)
 local RenderingComponents = require("Modules.Rendering.Components")
 
 local mockFollowed = nil
-package.preload["Modules.Cameras.Managers.CameraManager"] = function()
+HeadlessEnv.setPreload("Modules.Cameras.Managers.CameraManager", function()
     return {
         getFollowed = function() return mockFollowed end,
         getEye = function() return Position(0, 0, 0) end,
         getFov = function() return 70 end,
     }
-end
+end)
 
 local publishedLights = nil
-package.preload["Modules.Rendering.Managers.LightManager"] = function()
+HeadlessEnv.setPreload("Modules.Rendering.Managers.LightManager", function()
     return {
         getSourceLights = function() return {} end,
         setPointLights = function(_, lights) publishedLights = lights end,
         getPointLights = function() return publishedLights or {} end,
         isDiagnosticsEnabled = function() return false end,
     }
-end
+end)
 
-package.preload["Render.Pipelines"] = function()
+HeadlessEnv.setPreload("Render.Pipelines", function()
     return { Additive = "Additive", get = function() return nil end }
-end
-package.preload["Shared.Audio.Sfx"] = function()
+end)
+HeadlessEnv.setPreload("Shared.Audio.Sfx", function()
     return { play = function() end }
-end
-package.preload["Modules.Cameras.Managers.CameraImpulse"] = function()
+end)
+HeadlessEnv.setPreload("Modules.Cameras.Managers.CameraImpulse", function()
     return { emit = function() end }
-end
+end)
 
-Meridian = { playerShip = nil }
+local mockMeridian = { playerShip = nil --[[@as unknown]] }
+HeadlessEnv.setGlobal("Meridian", mockMeridian)
 
 local PointLightSystem = require("Modules.Rendering.Systems.PointLightSystem")
 local ImpactGlare = require("Shared.Helpers.ImpactGlare")
@@ -391,7 +377,7 @@ do
     local playerShip = makeShip(42)
     local npcShip = makeShip(99)
     local idlessShip = makeShip(nil)
-    Meridian.playerShip = playerShip
+    mockMeridian.playerShip = playerShip
     mockFollowed = playerShip
 
     local spark = { color = { 1.0, 0.7, 0.3 }, intensity = 4.0, radius = 0.25, duration = 0.3 }

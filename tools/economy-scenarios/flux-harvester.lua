@@ -17,6 +17,8 @@ local FluxHarvester = {
     multiSeedColumn = "flux",
 }
 
+---@param ctx EconomySimContext
+---@return EconomySimActor
 function FluxHarvester.create(ctx)
     return {
         name = "Flux Harvester",
@@ -31,6 +33,9 @@ function FluxHarvester.create(ctx)
     }
 end
 
+---@param actor EconomySimActor
+---@param dt number
+---@param ctx EconomySimContext
 function FluxHarvester.update(actor, dt, ctx)
     actor.timer = actor.timer - dt
     if actor.timer > 0 then return end
@@ -50,8 +55,12 @@ function FluxHarvester.update(actor, dt, ctx)
     end
 
     local def = ctx.Items:getByName(pick.item)
+    if not def then
+        actor.timer = 600
+        return
+    end
     local sec = pick.secondary and ctx.Items:getByName(pick.secondary) or nil
-    actor.itemLabel = def and def.displayName or pick.item
+    actor.itemLabel = def.displayName or pick.item
 
     local intensity = 1.6 -- realistic sustainable proximity without losing shields
     local unitsPerCycle = math.max(1, math.floor(2 * intensity + 0.5))
@@ -73,6 +82,9 @@ function FluxHarvester.update(actor, dt, ctx)
     actor.timer = cycles * cycleSec * 1.35 + ctx.args.trip * 1.5
 end
 
+---@param actor EconomySimActor
+---@param ctx EconomySimContext
+---@param out fun(fmt: string, ...)
 function FluxHarvester.report(actor, ctx, out)
     if actor.trips == 0 then
         out("Flux Harvester: no radiation anomalies at --level %d (0 credits/hour)",
@@ -84,10 +96,14 @@ function FluxHarvester.report(actor, ctx, out)
     end
 end
 
+---@param text string
+---@return number
 function FluxHarvester.parseMultiSeed(text)
     return tonumber(text:match("Flux Harvester:.-%((%-?%d+) credits/hour%)")) or 0
 end
 
+---@param ctx EconomySimContext
+---@param check fun(cond: boolean, msg: string)
 function FluxHarvester.selftest(ctx, check)
     local savedLevel = ctx.args.level
     ctx.args.level = 3

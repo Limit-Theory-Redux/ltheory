@@ -44,6 +44,8 @@ end
 
 -- Simple deterministic RLE mock for Bytes (compresses runs of repeated bytes)
 -- so this test can run standalone under luajit without loading libphx.
+---@param s string
+---@return string
 local function mockCompress(s)
     local out = {}
     local i = 1
@@ -59,6 +61,9 @@ local function mockCompress(s)
     return table.concat(out)
 end
 
+---@param s string
+---@param maxBytes integer
+---@return string|nil
 local function mockDecompressBounded(s, maxBytes)
     local out = {}
     local total = 0
@@ -106,11 +111,11 @@ local function makeMockBytes(str)
     return obj
 end
 
-_G.Bytes = {
+rawset(_G, "Bytes", {
     FromData = function(ptr, len)
         return makeMockBytes(ffi.string(ptr, len))
     end,
-}
+})
 
 local passed = 0
 local function test(name, fn)

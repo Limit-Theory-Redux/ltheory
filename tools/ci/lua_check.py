@@ -50,6 +50,7 @@ import untyped_params  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPT_DIR = "script"
+TOOLS_DIR = "tools"
 META_LUA_DIR = "engine/lib/phx/script/meta"
 # Engine Lua checked by LuaLS: hand-written wrappers/stubs (ffi_ext,
 # meta_manual) plus auto-generated FFI type stubs (meta). Vendored libraries
@@ -59,7 +60,7 @@ ENGINE_LUA_DIRS = (
     "engine/lib/phx/script/meta_manual",
     META_LUA_DIR,
 )
-CHECKED_DIRS = (SCRIPT_DIR, *ENGINE_LUA_DIRS)
+CHECKED_DIRS = (SCRIPT_DIR, TOOLS_DIR, *ENGINE_LUA_DIRS)
 LUALS_VERSION = "3.19.2"
 LUALS_RELEASE_URL = (
     "https://github.com/LuaLS/lua-language-server/releases/download/{v}/lua-language-server-{v}-{plat}.{ext}"
@@ -164,6 +165,7 @@ def list_script_lua_files() -> list[Path]:
 
 def list_checked_lua_files() -> list[Path]:
     files = list_script_lua_files()
+    files.extend((REPO_ROOT / TOOLS_DIR).rglob("*.lua"))
     for extra in ENGINE_LUA_DIRS:
         files.extend((REPO_ROOT / extra).rglob("*.lua"))
     return sorted(files)
@@ -205,6 +207,7 @@ REQUIRE_SEARCH_PATTERNS = (
     "engine/lib/phx/script/ffi_ext/{m}.lua",
     "engine/lib/phx/script/ffi_gen/{m}.lua",
     "engine/lib/phx/script/ffi_common/{m}.lua",
+    "tools/{m}.lua",
 )
 BUILTIN_LUA_MODULES = frozenset({
     "ffi", "jit", "bit", "string", "table", "math", "io", "os", "debug",
@@ -554,7 +557,7 @@ def run_luacheck(target_files: list[str] | None) -> list[Diagnostic]:
         if not targets:
             return []
     else:
-        targets = [SCRIPT_DIR]
+        targets = [SCRIPT_DIR, TOOLS_DIR]
     cmd = [
         luacheck_bin,
         "--config",
@@ -830,7 +833,7 @@ def write_step_summary(
     all_diags = luacheck_diags + luals_diags + list(suppression_diags)
     errors = sum(1 for d in all_diags if d.severity == "error")
     warnings = len(all_diags) - errors
-    scope_desc = f"{len(target_files)} changed Lua file(s)" if target_files is not None else "all files in `script/`"
+    scope_desc = f"{len(target_files)} changed Lua file(s)" if target_files is not None else "all files in `script/` and `tools/`"
 
     lines = [
         "## Lua Static & Type Analysis",
@@ -969,7 +972,7 @@ def main() -> int:
         for f in target_files:
             print(f"  - {f}")
     else:
-        print("Checking all Lua files under script/...")
+        print("Checking all Lua files under script/ and tools/...")
 
     luals_bin = None
     if not args.skip_luals:
