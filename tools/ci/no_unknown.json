@@ -163,7 +163,6 @@
     "script/Types/SFXObject.lua": 1,
     "script/UI/DrawEx.lua": 57,
     "script/UI/InteractMarkers.lua": 9,
-    "script/UI/LoadingScreen.lua": 12,
     "script/UI/MapFrame.lua": 4,
     "script/UI/MapLabels.lua": 1,
     "script/UI/PoiIcons.lua": 5,
