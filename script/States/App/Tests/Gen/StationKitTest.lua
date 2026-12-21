@@ -14,6 +14,7 @@ local HullBuilder = require('Shared.Generation.Hulls.HullBuilder')
 local HullGenerators = require('Modules.Constructs.Managers.Generators.HullGenerators')
 local StationKit = require('Shared.Generation.Hulls.StationKit')
 local MeshDigest = require('Shared.Tools.MeshDigest')
+local MeshSilhouette = require('Shared.Tools.MeshSilhouette')
 local HullStyleDefs = require('Shared.Definitions.HullStyleDefs')
 local HullMaterials = require('Shared.Helpers.HullMaterials')
 local Rulesets = require('Config.Gen.Rulesets')
@@ -335,44 +336,6 @@ function StationKitTest:checkPieces()
     end
 end
 
----A station's silhouettes, down its axis (x, y) and across it (x, z), as sets of filled cells: each vertex
----marks its cell, the views scaled to the station's largest extent and centred on its bounds.
-local function silhouette(mesh)
-    local n = mesh:getVertexCount()
-    local lo, hi = { math.huge, math.huge, math.huge }, { -math.huge, -math.huge, -math.huge }
-    for i = 0, n - 1 do
-        local v = mesh:getVertex(i)
-        lo[1], hi[1] = math.min(lo[1], v.px), math.max(hi[1], v.px)
-        lo[2], hi[2] = math.min(lo[2], v.py), math.max(hi[2], v.py)
-        lo[3], hi[3] = math.min(lo[3], v.pz), math.max(hi[3], v.pz)
-    end
-    local size = math.max(hi[1] - lo[1], hi[2] - lo[2], hi[3] - lo[3], 1e-9)
-    local c = VARIETY.cells
-    local cells = {}
-    local function cell(view, a, b, k1, k2)
-        local i = math.floor(((a - (lo[k1] + hi[k1]) / 2) / size + 0.5) * (c - 1e-6))
-        local j = math.floor(((b - (lo[k2] + hi[k2]) / 2) / size + 0.5) * (c - 1e-6))
-        cells[view * c * c + i * c + j] = true
-    end
-    for i = 0, n - 1 do
-        local v = mesh:getVertex(i)
-        cell(0, v.px, v.py, 1, 2)
-        cell(1, v.px, v.pz, 1, 3)
-    end
-    return cells
-end
-
----How far apart two silhouettes are: 1 minus the share of their filled cells they share (0 the same).
-local function apart(a, b)
-    local both, either = 0, 0
-    for k in pairs(a) do
-        either = either + 1
-        if b[k] then both = both + 1 end
-    end
-    for k in pairs(b) do if not a[k] then either = either + 1 end end
-    return either == 0 and 0 or 1 - both / either
-end
-
 ---Stations vary by seed and by style: shapes, then paint, plates and wear.
 function StationKitTest:checkVariety()
     local grown = Rulesets.Stations.Standard.grammar
@@ -382,12 +345,12 @@ function StationKitTest:checkVariety()
             for _, form in ipairs(FORMS) do
                 local shapes = {}
                 for _, seed in ipairs(VARIETY.seeds) do
-                    shapes[#shapes + 1] = silhouette(build(form, kind, seed).mesh)
+                    shapes[#shapes + 1] = MeshSilhouette.of(build(form, kind, seed).mesh, VARIETY.cells)
                 end
                 local sum, count, nearest = 0, 0, math.huge
                 for i = 1, #shapes do
                     for j = i + 1, #shapes do
-                        local d = apart(shapes[i], shapes[j])
+                        local d = MeshSilhouette.apart(shapes[i], shapes[j])
                         sum, count, nearest = sum + d, count + 1, math.min(nearest, d)
                     end
                 end

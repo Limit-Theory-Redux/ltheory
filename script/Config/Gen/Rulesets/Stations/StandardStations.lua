@@ -78,6 +78,8 @@ return {
         spread = 0.06,
     },
     grammars = require("Config.Gen.Rulesets.Stations.StationGrammars"),
+    -- What a modular station is laid out by: its blocks, shape families, styles and scores (`StationLayout`).
+    layouts = require("Config.Gen.Rulesets.Stations.StationLayouts"),
     -- The bulk: how far out from the spire it reaches, in the spire's lengths (an outpost's, short, more),
     -- and how many columns stand round it.
     bulk = {

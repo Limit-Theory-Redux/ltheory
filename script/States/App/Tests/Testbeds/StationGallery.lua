@@ -11,6 +11,8 @@
 --   LTHEORY_GALLERY_SEEDS=<n>       seeds per style (5 by default)
 --   LTHEORY_GALLERY_STYLES=<a,b>    the styles, comma-separated (every style with stations by default)
 --   LTHEORY_STATION_GRAMMAR=<name>  every station grown from one grammar (`StationHull`)
+--   LTHEORY_STATION_LAYOUT=<name>   every station laid out in modules in one shape family (`StationLayout`), or each
+--                                   in its own with `1`
 --
 --   LTHEORY_CAPTURE=gallery.png LTHEORY_CAPTURE_FRAME=600 ./bin/ltr Testbeds/StationGallery
 
@@ -23,6 +25,7 @@ local WeatherSystem       = require('Modules.Weather.Systems.WeatherSystem')
 local HullStyles          = require('Shared.Definitions.HullStyleDefs')
 local StationEconomies    = require('Shared.Definitions.StationEconomyDefs')
 local StationHull         = require('Shared.Generation.Hulls.Generators.StationHull')
+local StationLayout       = require('Shared.Generation.Hulls.StationLayout')
 local ScaleConfig         = require('Config.Gen.UniverseScaleConfig')
 local Scenarios           = require('Config.Scenarios')
 local Game                = require('States.App.LTheoryRedux')
@@ -63,6 +66,15 @@ local function stylesShown()
         if style and style.stations then styles[#styles + 1] = style end
     end
     return styles
+end
+
+---What a station is built by: its grammar, or its shape family where it is laid out in modules.
+local function designOf(seed, form)
+    local layout = os.getenv('LTHEORY_STATION_LAYOUT')
+    if layout and layout ~= '0' then
+        return "layout " .. (layout ~= '1' and layout or StationLayout:familyOf(seed, KIND, form or "industrial"))
+    end
+    return "grammar " .. tostring(os.getenv('LTHEORY_STATION_GRAMMAR') or StationHull:grammarOf(seed, KIND) or "spire")
 end
 
 scenario.setup = function(game)
@@ -106,8 +118,8 @@ local function build(game)
             })
             local body = handle.rigidBody
             body:setScale(body:getScale() * radius / body:getBoundingRadius())
-            Log.Info("[StationGallery] row %d %s, column %d: seed %d, grammar %s", row, style.name, col, seed,
-                tostring(os.getenv('LTHEORY_STATION_GRAMMAR') or StationHull:grammarOf(seed, KIND) or "spire"))
+            Log.Info("[StationGallery] row %d %s, column %d: seed %d, %s", row, style.name, col, seed,
+                designOf(seed, generation.params.form))
         end
     end
     -- The camera on the star's side, off its light enough for relief, as near as the grid fits the frame.

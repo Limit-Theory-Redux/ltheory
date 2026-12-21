@@ -40,6 +40,9 @@ kind's grown stations keep their silhouettes apart over seeds in every form, eac
 and paint, plates and wear spread. `Testbeds/StationGallery` lays one kind out in every style from several
 seeds, for the eye.
 
+Stations can also be laid out in modules, by what they run ([Station layouts](station-layouts.md)). That path is
+opt-in, and its modules are stand-in blocks.
+
 ## What a station is made of
 
 A station is a stacked spire ending in antenna needles, decks stacked round its hub like a wedding

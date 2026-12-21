@@ -29,6 +29,8 @@ local HullParts = require("Shared.Generation.Hulls.HullParts")
 local StationKit = require("Shared.Generation.Hulls.StationKit")
 local RuleEvaluator = require("Modules.CelestialObjects.Managers.UniverseManager.RuleEvaluator")
 local HullGrammar = require("Shared.Generation.Hulls.StationParts")
+local StationLayout = require("Shared.Generation.Hulls.StationLayout")
+local StationBlocks = require("Shared.Generation.Hulls.StationBlocks")
 
 local pick, section, tube, girthOf = HullForms.pick, HullForms.section, HullForms.tube, HullForms.girthOf
 
@@ -59,6 +61,9 @@ function StationHull:generate(seed, params)
         for k, v in pairs(params) do copy[k] = v end
         copy.form, params = forcedForm, copy
     end
+    -- Or laid out in modules (`LTHEORY_STATION_LAYOUT=1`, or a shape family's name), of stand-in blocks.
+    local layout = os.getenv("LTHEORY_STATION_LAYOUT")
+    if layout and layout ~= "0" then return self:modular(seed, params, layout) end
     local name = grammar.grammars[forced or ""] and forced or self:grammarOf(seed, params.kind or "Outpost")
     if name and forced ~= "0" then
         return self:grow(seed, params, grammar.grammars[name])
@@ -445,6 +450,28 @@ function StationHull:grow(seed, params, grammar)
     -- `flat`: grown flat across its axis (a flight deck), so it is laid in its system's plane.
     return { mesh = mesh, sockets = sockets, exhausts = builder:getExhausts(), ports = builder:getPorts(),
         parts = builder:getParts(), generator = generator, flat = grammar.flat or nil }
+end
+
+---A modular station: laid out first (`StationLayout`), then built of stand-in blocks (`StationBlocks`), in
+---metres, finished to its radius as the grown stations are.
+---@param seed integer
+---@param params table as `generate`'s
+---@param family string|nil a shape family to lay it out in, whatever its kind
+---@return table {mesh, sockets, ports, generator, flat, layout}
+function StationHull:modular(seed, params, family)
+    local form = params.form or "industrial"
+    local unit = params.radiusM and (params.radiusM[1] + params.radiusM[2]) / 2 or 1000
+    local layout = StationLayout:lay(seed, params, unit, MOUTH_M, family)
+    local builder = HullBuilder()
+    local ctx = StationKit:context(builder, RNG.Create(seed), form, unit, unit * 0.03)
+    ctx.unit, ctx.mouth = unit, MOUTH_M
+    StationBlocks:build(ctx, layout)
+    local mesh, sockets = builder:finish(params.radius, true, params.smoothAngle or 30)
+    local generator = HullCommon:record(self.id, seed, { albedo = params.albedo or 0.15 }, sockets)
+    generator.aoReach = 0.025
+    return { mesh = mesh, sockets = sockets, exhausts = builder:getExhausts(), ports = builder:getPorts(),
+        parts = builder:getParts(), generator = generator, flat = true, layout = layout,
+        transform = builder.finishedTransform }
 end
 
 return StationHull()
