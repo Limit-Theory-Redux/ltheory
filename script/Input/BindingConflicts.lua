@@ -36,7 +36,8 @@ local function contexts()
     local General = require("Input.ActionBindings.GeneralActions")
     local Camera = require("Input.ActionBindings.CameraActions")
     local Map = require("Input.ActionBindings.MapActions")
-    local App = require("States.ApplicationBindings")
+    local App = require("States.ApplicationBindings") --[[@as table<string, integer|unknown>]]
+    ---@type table<string, ActionBinding|integer|unknown>
     local live = {}
     for _, key in ipairs(LIVE_APP_KEYS) do live[key] = App[key] end
     local app = { name = "App", table = live, raw = true }
@@ -64,6 +65,7 @@ local function chordsOf(bind, out)
         if type(bind.positive) == "number" then out[#out + 1] = tostring(bind.positive) end
         if type(bind.negative) == "number" then out[#out + 1] = tostring(bind.negative) end
     elseif kind == Enums.ControlType.Combo then
+        ---@type integer[]
         local keys = {}
         for _, key in ipairs(bind.keys or {}) do
             -- A button held while the mouse moves is a drag gesture, not a
@@ -72,8 +74,10 @@ local function chordsOf(bind, out)
             keys[#keys + 1] = key
         end
         table.sort(keys)
-        for i, key in ipairs(keys) do keys[i] = tostring(key) end
-        if #keys > 0 then out[#out + 1] = table.concat(keys, "+") end
+        ---@type string[]
+        local keyStrs = {}
+        for i, key in ipairs(keys) do keyStrs[i] = tostring(key) end
+        if #keyStrs > 0 then out[#out + 1] = table.concat(keyStrs, "+") end
     end
     -- Axes and mouse motion are not keys
 end
@@ -82,7 +86,10 @@ end
 ---@param sources BindingSource[]
 ---@return table<string, string[]> chord -> actions using it ("Ship.Roll")
 local function usage(sources)
+    ---@type table<string, string[]>
     local byChord = {}
+    ---@param chord string
+    ---@param who string
     local function add(chord, who)
         local list = byChord[chord] or {}
         for _, existing in ipairs(list) do
@@ -99,8 +106,10 @@ local function usage(sources)
                 if type(binding) == "number" then add(tostring(binding), who) end
             elseif type(binding) == "table" and binding.deviceBindings
                 and not binding.deviceBindings.hidden then
+                local devMap = binding.deviceBindings --[[@as table<string, (ControlBind|Button)[]|nil>]]
                 for _, device in ipairs({ "keyboard", "mouse", "gamepad" }) do
-                    for _, bind in ipairs(binding.deviceBindings[device] or {}) do
+                    for _, bind in ipairs(devMap[device] or {}) do
+                        ---@type string[]
                         local chords = {}
                         chordsOf(bind, chords)
                         for _, chord in ipairs(chords) do add(chord, who) end
@@ -116,6 +125,7 @@ end
 ---@param chord string
 ---@return string
 function BindingConflicts.describe(chord)
+    ---@type string[]
     local names = {}
     for value in chord:gmatch("[^+]+") do
         local n = tonumber(value)
@@ -131,6 +141,7 @@ end
 --- Every clash: { context, chord, key (readable), actions }, sorted.
 ---@return BindingConflict[]
 function BindingConflicts.find()
+    ---@type BindingConflict[]
     local found = {}
     for contextName, sources in pairs(contexts()) do
         for chord, actions in pairs(usage(sources)) do
@@ -164,7 +175,9 @@ end
 ---@param action string "Ship.Roll"
 ---@return string[] the other actions on that key
 function BindingConflicts.whoUses(button, action)
+    ---@type string[]
     local others = {}
+    ---@type table<string, boolean>
     local seen = {}
     for _, sources in pairs(contexts()) do
         local inContext = false
@@ -187,6 +200,7 @@ end
 --- The actions that clash, as a set ("General.Mine" -> true), for marking.
 ---@return table<string, boolean>
 function BindingConflicts.clashingActions()
+    ---@type table<string, boolean>
     local set = {}
     for _, c in ipairs(BindingConflicts.find()) do
         for _, who in ipairs(c.actions) do set[who] = true end

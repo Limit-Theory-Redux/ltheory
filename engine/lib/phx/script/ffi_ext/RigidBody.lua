@@ -15,6 +15,7 @@ function onDef_RigidBody_t(_t, mt)
     -- force or velocity spreads to the body's position and rotation the next
     -- step, and from there to everything that follows or draws it. Each
     -- refusal is logged once from where it was asked, the lead to the bug.
+    ---@type table<string, boolean>
     local reported = {}
     ---@param x number
     ---@return boolean
@@ -36,10 +37,11 @@ function onDef_RigidBody_t(_t, mt)
             end
         end
     end
+    local index = mt.__index --[[@as table<string, fun(self: RigidBody, v: Vec3Base|Quat)>]]
     for _, name in ipairs({ "applyForce", "applyTorque", "setVelocity", "setVelocityA",
         "setPos", "setPosLocal", "setRot", "setRotLocal" }) do
-        local raw = mt.__index[name]
-        if raw then mt.__index[name] = guarded(name, raw) end
+        local raw = index[name]
+        if raw then index[name] = guarded(name, raw) end
     end
 
     function mt.__index.getPos(self, out)

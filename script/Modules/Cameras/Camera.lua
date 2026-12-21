@@ -1,3 +1,22 @@
+---@class Camera
+---@field x number
+---@field y number
+---@field sx number
+---@field sy number
+---@field pos Position
+---@field rot Quat
+---@field posT Position
+---@field rotT Quat
+---@field posOffset Position
+---@field rotOffset Quat
+---@field zNear number
+---@field zFar number
+---@field mView Matrix
+---@field mProj Matrix
+---@field mViewInv Matrix
+---@field mProjInv Matrix
+---@field starDir Vec3f
+---@overload fun(): Camera
 local Camera = Class("Camera", function(self)
     self.x         = 0
     self.y         = 0
@@ -18,6 +37,7 @@ local Camera = Class("Camera", function(self)
     self.starDir   = Vec3f(0, 1, 0)
 end)
 
+---@type Camera[]
 local stack = {}
 
 ---Set the star (primary light) direction used by the Camera UBO
@@ -98,6 +118,8 @@ function Camera:ndcToView(ndc)
     return vs
 end
 
+---@param vs Vec3f
+---@return Position
 function Camera:viewToWorld(vs)
     local ws = self.mViewInv:mulPoint(vs) + self.pos
     return ws
@@ -238,6 +260,7 @@ function Camera:setViewport(x, y, sx, sy)
     self.sy = sy
 end
 
+---@return Camera
 function Camera.get()
     return stack[#stack]
 end

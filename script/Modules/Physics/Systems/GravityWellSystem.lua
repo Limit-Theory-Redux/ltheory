@@ -36,10 +36,12 @@ local Sfx               = require("Shared.Audio.Sfx")
 ---@overload fun(): GravityWellSystem
 local GravityWellSystem = Class("GravityWellSystem", function(self)
     self.zones = {}           -- collected zones: { entity, parentEntity, parentName, zoneType, radius }
+    ---@type GravityWellZone|nil
     self.currentZone = nil    -- the zone the ship is currently in
     self.currentZoneType = "openSpace"
     self.prevBodyPositions = {} -- for velocity matching
     self.depth = 0
+    ---@type GravityWellZone|nil
     self.deepZone = nil
     self.pull = 0
     self.hold = false
@@ -320,7 +322,10 @@ function GravityWellSystem:interdictor(game)
     if not here then return nil end
     local Factions = require("Modules.NPC.Factions")
     local range = ScaleConfig:toGameUnits(cfg.range, "starSystem")
-    local best, bestD
+    ---@type NpcRecord|nil
+    local best
+    ---@type number|nil
+    local bestD
     for _, record in ipairs(npcs.records) do
         if record.battery and not record.dead and not record.removed
             and record.entity and record.entity:isValid()

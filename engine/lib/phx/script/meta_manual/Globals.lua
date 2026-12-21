@@ -717,20 +717,24 @@ function requireAllGenerated(path) end
 ---@return table<string, unknown>
 function collectAllLuaFiles(path, processFile, processResults) end
 
----@param v unknown
+---@generic T
+---@param v T
 ---@return string
 function typeName(v) end
 
----@param v unknown
+---@generic T
+---@param v T
 ---@return table<unknown, unknown>|nil
 function classOf(v) end
 
----@param v unknown
----@param cls unknown
+---@generic T, C
+---@param v T
+---@param cls C
 ---@return boolean
 function isInstance(v, cls) end
 
----@param v unknown
+---@generic T
+---@param v T
 ---@return boolean
 function isPlainTable(v) end
 
@@ -753,7 +757,8 @@ function SetLengthMetamethod(tbl) end
 ---@return fun(): integer, V
 function IteratorIndexed(t) end
 
----@param t unknown
+---@generic T
+---@param t T
 ---@return integer
 function IncRef(t) end
 
@@ -800,9 +805,9 @@ WorkerFunction = require('Core.Util.WorkerFunction')
 ---@return T
 function Class(name, ctor) end
 
----@generic T
+---@generic T, B
 ---@param name string
----@param base unknown
+---@param base B
 ---@param ctor? fun(...)
 ---@return T
 function Subclass(name, base, ctor) end

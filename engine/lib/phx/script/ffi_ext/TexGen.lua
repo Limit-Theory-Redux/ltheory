@@ -51,6 +51,7 @@ function onDef_TexGen(t, _mt)
     ---@return TexCube
     t.Cube = function(opts)
         local desc = describe(opts)
+        ---@type TexCube
         local cube
         local pause = t.pause
         if pause then
@@ -58,6 +59,7 @@ function onDef_TexGen(t, _mt)
             while not job:step(Renderer, t.sliceBudget) do pause() end
             cube = job:cube()
         else
+            ---@type ffi.cdata*?
             local _instance = libphx.TexGen_Cube(Renderer, desc, opts.size, opts.format, opts.mips and 0 or 1)
             -- ffi knows only the C type: say which Lua class it is
             cube = assert(Core.ManagedObject(_instance, libphx.TexCube_Free)) --[[@as TexCube]]
@@ -76,6 +78,7 @@ function onDef_TexGen(t, _mt)
     ---@return Tex3D
     t.Volume = function(opts)
         local desc = describe(opts)
+        ---@type ffi.cdata*?
         local _instance = libphx.TexGen_Volume(Renderer, desc, opts.size, opts.format)
         return Core.ManagedObject(_instance, libphx.Tex3D_Free) --[[@as Tex3D]]
     end

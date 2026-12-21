@@ -256,6 +256,7 @@ function InteractMarkers.draw(game, w, h)
 
     local mouse = Input:mouse()
     local cursor = CursorManager:isVisible()
+    ---@type number|nil, number|nil
     local mx, my
     if cursor then
         local mp = mouse:position()
@@ -283,6 +284,7 @@ function InteractMarkers.draw(game, w, h)
             local depth = rx * fwd.x + ry * fwd.y + rz * fwd.z
             local sx = rx * rt.x + ry * rt.y + rz * rt.z
             local sy = rx * up.x + ry * up.y + rz * up.z
+            ---@type number|nil, number|nil, number|nil
             local px, py, k
             if depth > 0 then
                 k = cy / (depth * tanHalf)
@@ -360,6 +362,7 @@ function InteractMarkers.draw(game, w, h)
     end
 
     -- The one nearest the crosshair shows what to do with it (cursor hidden)
+    ---@type InteractMarkerItem|nil
     local teach
     if not cursor then
         local best = (h * 0.18) ^ 2
@@ -389,6 +392,7 @@ function InteractMarkers.draw(game, w, h)
         if item ~= hovered and not item.pinned then order[#order + 1] = item end
     end
 
+    ---@type number[][]
     local placed = {}
     for _, r in ipairs(WorldLabelRenderSystem:occupied() or {}) do placed[#placed + 1] = r end
     local lineH, clearance = WorldMarker.lineH(s), WorldMarker.clearance(s)
@@ -485,7 +489,7 @@ function InteractMarkers.draw(game, w, h)
     if hovered then
         UIMouse.overMarker = true
         CursorManager:want("interact")
-        if mouse:isPressed(MouseControl.Right) then
+        if mouse:isPressed(MouseControl.Right) and mx and my then
             require("UI.HmGui.Views.Gameplay.OverviewPanel").openMenu(hovered.e, mx, my)
         end
     end

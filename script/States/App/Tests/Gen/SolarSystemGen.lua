@@ -86,11 +86,13 @@ function SolarSystemGenTest:processEntityHierarchy(entity, prefix, isLast)
         -- Orbit radius
         if orbitCmp then
             local orbitRadius = orbitCmp:getOrbitRadius()
-            ---@type number
-            local realMeters = UniverseScaleConfig:toRealMeters(orbitRadius)
-            Log.Info("%sOrbit Radius (scaled): %.2f m", propPrefix, orbitRadius)
-            Log.Info("%sOrbit Radius (real, km): %.2f", propPrefix, realMeters / 1000)
-            Log.Info("%sOrbit Radius (real, AU): %.2f", propPrefix, UniverseScaleConfig:metersToAU(realMeters))
+            if orbitRadius then
+                ---@type number
+                local realMeters = UniverseScaleConfig:toRealMeters(orbitRadius)
+                Log.Info("%sOrbit Radius (scaled): %.2f m", propPrefix, orbitRadius)
+                Log.Info("%sOrbit Radius (real, km): %.2f", propPrefix, realMeters / 1000)
+                Log.Info("%sOrbit Radius (real, AU): %.2f", propPrefix, UniverseScaleConfig:metersToAU(realMeters))
+            end
         end
 
         -- Planet radius
@@ -123,10 +125,11 @@ function SolarSystemGenTest:processEntityHierarchy(entity, prefix, isLast)
         -- Orbit radius
         if orbitCmp then
             local orbitRadius = orbitCmp:getOrbitRadius()
-
-            Log.Info("%sOrbit Radius (scaled): %.2f m", propPrefix, orbitRadius)
-            Log.Info("%sOrbit Radius (real, meters): %.2f", propPrefix, UniverseScaleConfig:toRealMeters(orbitRadius))
-            Log.Info("%sOrbit Radius (real, km): %.2f", propPrefix, UniverseScaleConfig:toRealMeters(orbitRadius) / 1000)
+            if orbitRadius then
+                Log.Info("%sOrbit Radius (scaled): %.2f m", propPrefix, orbitRadius)
+                Log.Info("%sOrbit Radius (real, meters): %.2f", propPrefix, UniverseScaleConfig:toRealMeters(orbitRadius))
+                Log.Info("%sOrbit Radius (real, km): %.2f", propPrefix, UniverseScaleConfig:toRealMeters(orbitRadius) / 1000)
+            end
         end
 
         -- Moon radius

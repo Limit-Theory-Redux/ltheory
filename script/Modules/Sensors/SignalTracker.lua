@@ -341,6 +341,7 @@ end
 ---@return SignalTrack|nil
 function SignalTracker:subject(game)
     if self.selected then
+        ---@type SignalTrack|nil
         local t = self.tracks[self.selected]
         if t and t.entity and t.entity:isValid() then return t end
         self.selected = nil
@@ -395,6 +396,7 @@ end
 ---@param now number
 ---@return SignalTrack[]
 function SignalTracker:heard(now)
+    ---@type SignalTrack[]
     local list = {}
     for _, t in pairs(self.tracks) do
         if not t.identified and t.truth and now - t.seenAt <= 1.0 and t.entity:isValid() then
@@ -721,6 +723,7 @@ end
 ---@param record NpcRecord
 ---@return string[]
 function SignalTracker:readShip(game, record)
+    ---@type string[]
     local lines = {}
     if record.faction then lines[#lines + 1] = "faction: " .. (Factions.name(record.faction) or record.faction) end
     if record.role then lines[#lines + 1] = "role: " .. tostring(record.role) end

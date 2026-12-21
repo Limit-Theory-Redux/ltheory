@@ -120,6 +120,7 @@ end
 ---@param max integer
 ---@return { chapter: AcademyChapter, task: AcademyTask }[]
 function Academy:nextTasks(max)
+    ---@type { chapter: AcademyChapter, task: AcademyTask }[]
     local out = {}
     for _, ch in ipairs(cfg().chapters) do
         if self:isOpen(ch) then
@@ -216,6 +217,7 @@ end
 ---@param blueprintRuns integer|nil
 ---@return string
 function Academy.rewardText(credits, items, blueprintRuns)
+    ---@type string[]
     local parts = {}
     if credits and credits > 0 then parts[#parts + 1] = PlayerWallet.format(credits) end
     for _, it in ipairs(items or {}) do
@@ -234,6 +236,7 @@ end
 ---@param items { name: string, count: integer }[]|nil
 ---@return boolean ok, string|nil why
 local function payOut(game, label, credits, items)
+    ---@type StockComponent|nil
     local hangar
     if items and #items > 0 then
         local dock = game and game.docked
@@ -311,6 +314,7 @@ function Academy.graduationHulls() return cfg().graduation.hulls end
 ---@return boolean ok, string|nil why
 function Academy:graduate(game, hullName)
     if not self:canGraduate() then return false, "Not yet" end
+    ---@type { hull: string, role: string, note: string, items: { name: string, count: integer }[] }|nil
     local pick
     for _, h in ipairs(cfg().graduation.hulls) do
         if h.hull == hullName then pick = h end
@@ -331,6 +335,7 @@ end
 
 ---@return AcademySave
 function Academy:snapshot()
+    ---@type integer[][]
     local bought = {}
     for itemId, sys in pairs(self.bought) do bought[#bought + 1] = { itemId, sys } end
     return { progress = self.progress, claimed = self.claimed, graduated = self.graduated, bought = bought,

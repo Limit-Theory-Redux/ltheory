@@ -55,6 +55,7 @@ end
 ---@param _mt FfiMetatable<Color>
 function onDef_Color(t, _mt)
     t.FromHSL = function(h, s, l)
+        ---@type number
         local q
         if l < 0.5 then
             q = l * (1 + s)
@@ -72,6 +73,7 @@ function onDef_Color(t, _mt)
     t.FromTemperature = function(K, gamma)
         K = K / 100
         gamma = gamma or 2.2
+        ---@type number, number, number
         local r, g, b
 
         if K <= 66 then
@@ -115,8 +117,11 @@ function onDef_Color(t, _mt)
         return (Color.FromHSL(hue, sat, lum))
     end
 
+    ---@type ffi.ctype*?
     local colorType
+    ---@type ffi.ctype*?
     local vec3fType
+    ---@type ffi.ctype*?
     local vec4fType
 
     --- Normalize any color representation (`Color`, `Vec3f`, `Vec4f`, `{r, g, b[, a]}`,

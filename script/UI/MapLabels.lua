@@ -156,6 +156,7 @@ function MapLabels.draw(layout, x, y, w, h)
         return a.order < b.order
     end)
 
+    ---@type MapLabelBox[]
     local placed = {}
     for _, rect in ipairs(layout.reserved) do table.insert(placed, rect) end
     for _, label in ipairs(items) do
@@ -172,6 +173,7 @@ function MapLabels.draw(layout, x, y, w, h)
 
         local chosen = nil
         for _, spot in ipairs(spots) do
+            ---@type MapLabelBox
             local rect = { x = spot.x, y = spot.y, w = tw, h = th }
             local inside = rect.x >= x and rect.y >= y and rect.x + tw <= x + w and rect.y + th <= y + h
             if inside then

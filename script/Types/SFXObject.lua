@@ -67,6 +67,7 @@ function SFXObject:play(volume, pos)
             if not sound then
                 return nil
             end
+            ---@type SoundInstance
             local instance
             if pos then
                 instance = GameState.audio.manager:play3d(sound, vol, 0, pos)

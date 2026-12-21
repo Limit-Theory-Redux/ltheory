@@ -1,5 +1,14 @@
 local CameraController = require("Modules.Cameras.Managers").CameraController
 
+---@class CinematicCameraConfig
+---@field initialPosition Vec3f|nil
+---@field initialRotation Quat|nil
+---@field initialFocusPoint Vec3f|nil
+---@field useFocusPoint boolean|nil
+---@field positionSmoothing number|nil
+---@field rotationSmoothing number|nil
+---@field focusSmoothing number|nil
+
 ---@class CinematicCameraController : CameraController
 ---@field targetPosition Vec3f The target camera position in world coordinates
 ---@field currentPosition Vec3f The current smoothed camera position
@@ -14,6 +23,7 @@ local CameraController = require("Modules.Cameras.Managers").CameraController
 local CinematicCameraController = Subclass("CinematicCameraController", CameraController, function(self, entity, cfg)
     self:initController(entity)
 
+    ---@type CinematicCameraConfig
     cfg = cfg or {}
 
     -- Position
