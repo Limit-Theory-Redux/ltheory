@@ -15,6 +15,7 @@ pub enum SfxKind {
     UiCredits,
     ShieldHit,
     ShieldFizz,
+    ShieldBreak,
     HullHit,
     PlayerHitRumble,
     WarpCharge,
@@ -28,13 +29,22 @@ pub enum SfxKind {
     IndustryReprocess,
     SalvoWarning,
     DockEngage,
+    UndockRelease,
+    CloakEngage,
+    CloakDisengage,
     JumpSpool,
     JumpTransit,
+    JumpArrive,
     HarvestEngage,
     HarvestCycle,
     DiscoveryChime,
     RankFanfare,
     MarketAlert,
+    AbilitySurge,
+    AbilityPulse,
+    AbilityBarrier,
+    HazardAlarm,
+    AlertChime,
 }
 
 /// Synthesis route for any name accepted by `Audio::play_sfx`.
@@ -53,6 +63,7 @@ pub const ALL_SFX_NAMES: &[&str] = &[
     "ui_credits",
     "shield_hit",
     "shield_fizz",
+    "shield_break",
     "hull_hit",
     "player_hit",
     "warp_charge",
@@ -66,13 +77,22 @@ pub const ALL_SFX_NAMES: &[&str] = &[
     "industry_reprocess",
     "salvo_warning",
     "dock_engage",
+    "undock_release",
+    "cloak_engage",
+    "cloak_disengage",
     "jump_spool",
     "jump_transit",
+    "jump_arrive",
     "harvest_engage",
     "harvest_cycle",
     "discovery_chime",
     "rank_fanfare",
     "market_alert",
+    "ability_surge",
+    "ability_pulse",
+    "ability_barrier",
+    "hazard_alarm",
+    "alert_chime",
     "sonar_ping",
 ];
 
@@ -94,6 +114,7 @@ impl SfxKind {
             "ui_credits" => Some(Self::UiCredits),
             "shield_hit" => Some(Self::ShieldHit),
             "shield_fizz" => Some(Self::ShieldFizz),
+            "shield_break" => Some(Self::ShieldBreak),
             "hull_hit" => Some(Self::HullHit),
             "player_hit" => Some(Self::PlayerHitRumble),
             "warp_charge" => Some(Self::WarpCharge),
@@ -107,13 +128,22 @@ impl SfxKind {
             "industry_reprocess" => Some(Self::IndustryReprocess),
             "salvo_warning" => Some(Self::SalvoWarning),
             "dock_engage" => Some(Self::DockEngage),
+            "undock_release" => Some(Self::UndockRelease),
+            "cloak_engage" => Some(Self::CloakEngage),
+            "cloak_disengage" => Some(Self::CloakDisengage),
             "jump_spool" => Some(Self::JumpSpool),
             "jump_transit" => Some(Self::JumpTransit),
+            "jump_arrive" => Some(Self::JumpArrive),
             "harvest_engage" => Some(Self::HarvestEngage),
             "harvest_cycle" => Some(Self::HarvestCycle),
             "discovery_chime" => Some(Self::DiscoveryChime),
             "rank_fanfare" => Some(Self::RankFanfare),
             "market_alert" => Some(Self::MarketAlert),
+            "ability_surge" => Some(Self::AbilitySurge),
+            "ability_pulse" => Some(Self::AbilityPulse),
+            "ability_barrier" => Some(Self::AbilityBarrier),
+            "hazard_alarm" => Some(Self::HazardAlarm),
+            "alert_chime" => Some(Self::AlertChime),
             _ => None,
         }
     }
@@ -127,6 +157,7 @@ impl SfxKind {
             Self::UiCredits => 0.55,
             Self::ShieldHit => 0.08,
             Self::ShieldFizz => 0.22,
+            Self::ShieldBreak => 0.52,
             Self::HullHit => 0.13,
             Self::PlayerHitRumble => 0.34,
             Self::WarpCharge => 0.50,
@@ -140,13 +171,22 @@ impl SfxKind {
             Self::IndustryReprocess => 0.46,
             Self::SalvoWarning => 0.48,
             Self::DockEngage => 0.42,
+            Self::UndockRelease => 0.46,
+            Self::CloakEngage => 0.58,
+            Self::CloakDisengage => 0.48,
             Self::JumpSpool => 0.56,
             Self::JumpTransit => 0.85,
+            Self::JumpArrive => 0.72,
             Self::HarvestEngage => 0.24,
             Self::HarvestCycle => 0.16,
             Self::DiscoveryChime => 0.46,
             Self::RankFanfare => 0.62,
             Self::MarketAlert => 0.34,
+            Self::AbilitySurge => 0.38,
+            Self::AbilityPulse => 0.40,
+            Self::AbilityBarrier => 0.44,
+            Self::HazardAlarm => 0.52,
+            Self::AlertChime => 0.32,
         }
     }
 
@@ -162,19 +202,29 @@ impl SfxKind {
             Self::TradeBuy | Self::TradeSell => (1.15, 0.45, 2.2, 1.08),
             Self::IndustryCraft | Self::IndustryReprocess => (1.42, 0.30, 3.0, 1.18),
             Self::ShieldHit | Self::HullHit | Self::PlayerHitRumble => (1.75, 0.24, 4.2, 1.30),
+            Self::ShieldBreak => (1.72, 0.24, 4.0, 1.28),
             // Clean and quiet: a hiss, not a hit
             Self::ShieldFizz => (1.0, 0.50, 2.0, 1.0),
             Self::WarpCharge | Self::WarpEngage => (1.38, 0.32, 3.2, 1.18),
             // Soft and clean: felt more than heard
             Self::WellEnter | Self::WellExit | Self::WellThrum => (1.05, 0.50, 2.0, 1.0),
             Self::DockEngage => (1.32, 0.34, 2.8, 1.14),
+            Self::UndockRelease => (1.24, 0.36, 2.6, 1.12),
+            Self::CloakEngage => (1.12, 0.46, 2.2, 1.08),
+            Self::CloakDisengage => (1.16, 0.44, 2.3, 1.10),
             Self::JumpSpool => (1.26, 0.36, 2.6, 1.12),
             Self::JumpTransit => (1.34, 0.32, 3.0, 1.16),
+            Self::JumpArrive => (1.32, 0.34, 2.9, 1.16),
             Self::HarvestEngage => (1.24, 0.38, 2.4, 1.10),
             Self::HarvestCycle => (1.12, 0.48, 2.1, 1.06),
             Self::DiscoveryChime => (1.10, 0.50, 2.0, 1.05),
             Self::RankFanfare => (1.14, 0.46, 2.2, 1.08),
             Self::MarketAlert => (1.16, 0.44, 2.2, 1.08),
+            Self::AbilitySurge => (1.36, 0.32, 3.0, 1.18),
+            Self::AbilityPulse => (1.32, 0.34, 2.8, 1.15),
+            Self::AbilityBarrier => (1.22, 0.38, 2.5, 1.12),
+            Self::HazardAlarm => (1.28, 0.36, 2.8, 1.16),
+            Self::AlertChime => (1.12, 0.48, 2.1, 1.06),
         }
     }
 }
@@ -390,6 +440,27 @@ impl ProceduralSfxSound {
                 self.phase_a = (self.phase_a + hz * dt_f) % 1.0;
                 let thump = (self.phase_a * TAU).sin() * 0.55 * (-t * 11.0).exp();
                 (thump + self.lp_state * 0.35) * env * 0.12
+            }
+            SfxKind::ShieldBreak => {
+                // Catastrophic shield collapse: crisp capacitor shatter transient,
+                // downward FM discharge whine, and a heavy sub-bass drop.
+                let attack = (t / 0.004).min(1.0);
+                let env = attack * (1.0 - norm).powf(1.5);
+                let sweep_hz = 640.0 * (-t * 5.8).exp() + 54.0;
+                self.phase_a = (self.phase_a + sweep_hz * dt_f) % 1.0;
+                self.phase_b = (self.phase_b + sweep_hz * 2.73 * dt_f) % 1.0;
+                let fm = (self.phase_b * TAU).sin() * 1.8 * (-t * 7.5).exp();
+                let collapse = ((self.phase_a * TAU) + fm).sin() * 0.62;
+                let nl = self.white();
+                let nr = self.white_r();
+                let cut = 3400.0 * (-t * 7.0).exp() + 260.0;
+                let alpha = (dt_f * cut * TAU).min(0.88);
+                self.lp_state += (nl - self.lp_state) * alpha;
+                self.lp_state_r += (nr - self.lp_state_r) * (alpha * 0.94);
+                let shatter = (-t * 18.0).exp() * 0.72;
+                let left = (collapse + self.lp_state * shatter) * env * 0.72;
+                let right = (collapse + self.lp_state_r * shatter) * env * 0.72;
+                return self.apply_bus(left, right, dt_f);
             }
             SfxKind::HullHit => {
                 // Heavy metallic hull crunch + sub impact thump
@@ -739,6 +810,183 @@ impl ProceduralSfxSound {
                 };
                 (p1 * 0.50 + p2 * 0.60) * 0.44
             }
+            SfxKind::UndockRelease => {
+                // Mechanical clamp release: sharp unbolt click + rising pneumatic vent
+                // + warm ascending thruster clearing hum (opposing DockEngage).
+                let nl = self.white();
+                let nr = self.white_r();
+                let cut = 520.0 + 1600.0 * (1.0 - norm * 0.65);
+                let alpha = (dt_f * cut * TAU).min(0.60);
+                self.lp_state += (nl - self.lp_state) * alpha;
+                self.lp_state_r += (nr - self.lp_state_r) * alpha;
+                let vent_env = (t / 0.015).min(1.0) * (1.0 - norm).powf(1.4) * 0.42;
+
+                // Quick latch unbolt pop at t = 0.01s
+                let unbolt_env = (-t * 36.0).exp() * (t / 0.003).min(1.0);
+                let unbolt_hz = 160.0 + 90.0 * (t / 0.08).min(1.0);
+                self.phase_a = (self.phase_a + unbolt_hz * dt_f) % 1.0;
+                let unbolt = (self.phase_a * TAU).sin() * unbolt_env * 0.62;
+
+                // Ascending clearing hum after release
+                let t2 = (t - 0.07).max(0.0);
+                let hum_env = if t >= 0.07 {
+                    (t2 / 0.06).min(1.0) * (1.0 - norm).powf(1.3)
+                } else {
+                    0.0
+                };
+                let hum_hz = 78.0 + 68.0 * norm;
+                self.phase_b = (self.phase_b + hum_hz * dt_f) % 1.0;
+                let hum = ((self.phase_b * TAU).sin() * 0.68
+                    + (self.phase_b * TAU * 1.5).sin() * 0.24)
+                    * hum_env
+                    * 0.52;
+
+                let left = (unbolt + hum + self.lp_state * vent_env) * 0.56;
+                let right = (unbolt + hum + self.lp_state_r * vent_env) * 0.56;
+                return self.apply_bus(left, right, dt_f);
+            }
+            SfxKind::CloakEngage => {
+                // Stealth field phase-in: downward harmonic phase-shift + silky stereo air veil
+                let env = (t / 0.035).min(1.0) * (1.0 - norm).powf(1.6);
+                let hz = 520.0 * (-t * 3.6).exp() + 110.0;
+                self.phase_a = (self.phase_a + hz * dt_f) % 1.0;
+                self.phase_b = (self.phase_b + (hz * 1.498) * dt_f) % 1.0;
+                let nl = self.white();
+                let nr = self.white_r();
+                let cut = 2200.0 * (1.0 - norm * 0.78) + 220.0;
+                let alpha = (dt_f * cut * TAU).min(0.70);
+                self.lp_state += (nl - self.lp_state) * alpha;
+                self.lp_state_r += (nr - self.lp_state_r) * (alpha * 0.92);
+                let shimmer = (self.phase_a * TAU).sin() * 0.52 + (self.phase_b * TAU).sin() * 0.34;
+                let left = (shimmer + self.lp_state * 0.38) * env * 0.48;
+                let right = (shimmer + self.lp_state_r * 0.38) * env * 0.48;
+                return self.apply_bus(left, right, dt_f);
+            }
+            SfxKind::CloakDisengage => {
+                // Stealth field phase-out: brisk upward harmonic sweep + crisp capacitor snap
+                let env = (t / 0.020).min(1.0) * (1.0 - norm).powf(1.4);
+                let hz = 140.0 + 480.0 * norm * norm;
+                self.phase_a = (self.phase_a + hz * dt_f) % 1.0;
+                self.phase_b = (self.phase_b + (hz * 1.5) * dt_f) % 1.0;
+                let nl = self.white();
+                let nr = self.white_r();
+                let cut = 480.0 + 2400.0 * norm;
+                let alpha = (dt_f * cut * TAU).min(0.75);
+                self.lp_state += (nl - self.lp_state) * alpha;
+                self.lp_state_r += (nr - self.lp_state_r) * (alpha * 0.94);
+                let snap = (-t * 28.0).exp() * 0.34;
+                let sweep = (self.phase_a * TAU).sin() * 0.54 + (self.phase_b * TAU).sin() * 0.32;
+                let left = (sweep + self.lp_state * (0.28 + snap)) * env * 0.50;
+                let right = (sweep + self.lp_state_r * (0.28 + snap)) * env * 0.50;
+                return self.apply_bus(left, right, dt_f);
+            }
+            SfxKind::JumpArrive => {
+                // Inter-system arrival snap: crisp spatial compression thump + bright harmonic settle
+                let attack = (t / 0.008).min(1.0);
+                let env = attack * (1.0 - norm).powf(1.5);
+                let sub_hz = 135.0 * (-t * 6.5).exp() + 46.0;
+                self.phase_a = (self.phase_a + sub_hz * dt_f) % 1.0;
+                let chime_hz = 440.0 + 220.0 * (-t * 4.5).exp();
+                self.phase_b = (self.phase_b + chime_hz * dt_f) % 1.0;
+                let nl = self.white();
+                let nr = self.white_r();
+                let cut = 2600.0 * (-t * 4.8).exp() + 240.0;
+                let alpha = (dt_f * cut * TAU).min(0.82);
+                self.lp_state += (nl - self.lp_state) * alpha;
+                self.lp_state_r += (nr - self.lp_state_r) * (alpha * 0.93);
+                let thump = (self.phase_a * TAU).sin() * (-t * 4.2).exp() * 0.78;
+                let bloom = (self.phase_b * TAU).sin() * (-t * 3.2).exp() * 0.34;
+                let air = (-t * 5.0).exp() * 0.24;
+                let left = (thump + bloom + self.lp_state * air) * env * 0.62;
+                let right = (thump + bloom + self.lp_state_r * air) * env * 0.62;
+                return self.apply_bus(left, right, dt_f);
+            }
+            SfxKind::AbilitySurge => {
+                // Energetic module/burner ignition: fast rising turbine fifth + crisp stereo jet rush
+                let env = (t / 0.014).min(1.0) * (1.0 - norm).powf(1.45);
+                let hz = 130.0 + 360.0 * norm.sqrt();
+                self.phase_a = (self.phase_a + hz * dt_f) % 1.0;
+                self.phase_b = (self.phase_b + hz * 1.5 * dt_f) % 1.0;
+                let nl = self.white();
+                let nr = self.white_r();
+                let cut = 600.0 + 1900.0 * (1.0 - norm * 0.5);
+                let alpha = (dt_f * cut * TAU).min(0.78);
+                self.lp_state += (nl - self.lp_state) * alpha;
+                self.lp_state_r += (nr - self.lp_state_r) * alpha;
+                let tone = (self.phase_a * TAU).sin() * 0.54 + (self.phase_b * TAU).sin() * 0.34;
+                let left = (tone + self.lp_state * 0.44) * env * 0.56;
+                let right = (tone + self.lp_state_r * 0.44) * env * 0.56;
+                return self.apply_bus(left, right, dt_f);
+            }
+            SfxKind::AbilityPulse => {
+                // Tactical field/grav/ECM pulse: punchy resonant sub-mid thump + descending ring pulse
+                let env = (t / 0.008).min(1.0) * (1.0 - norm).powf(1.6);
+                let hz = 240.0 * (-t * 6.0).exp() + 68.0;
+                self.phase_a = (self.phase_a + hz * dt_f) % 1.0;
+                self.phase_b = (self.phase_b + (hz * 2.25) * dt_f) % 1.0;
+                let mod_sig = 0.65 + 0.35 * (self.phase_b * TAU).sin();
+                let body = (self.phase_a * TAU).sin() * mod_sig * 0.76;
+                let n = self.white();
+                self.lp_state += (n - self.lp_state) * (dt_f * 1400.0 * TAU).min(0.75);
+                let transient = self.lp_state * (-t * 26.0).exp() * 0.38;
+                (body + transient) * env * 0.58
+            }
+            SfxKind::AbilityBarrier => {
+                // Defensive barrier/shield boost: crystalline fifth lock-in + warm sub-bass anchor
+                let env = (t / 0.012).min(1.0) * (1.0 - norm).powf(1.4);
+                let hz = 220.0 + 110.0 * (t / 0.14).min(1.0);
+                self.phase_a = (self.phase_a + hz * dt_f) % 1.0;
+                self.phase_b = (self.phase_b + hz * 1.5 * dt_f) % 1.0;
+                let sub = (t * 92.0 * TAU).sin() * (-t * 8.0).exp() * 0.46;
+                let chord = ((self.phase_a * TAU).sin() * 0.52
+                    + (self.phase_b * TAU).sin() * 0.36
+                    + (self.phase_b * TAU * 2.0).sin() * 0.16)
+                    * 0.72;
+                (sub + chord) * env * 0.54
+            }
+            SfxKind::HazardAlarm => {
+                // Urgent dual-tone cockpit hazard klaxon (two crisp high-contrast alternating pulses)
+                let period = 0.26;
+                let local = t % period;
+                let on_dur = 0.17;
+                if local < on_dur {
+                    let attack = (local / 0.008).min(1.0);
+                    let release = ((on_dur - local) / 0.022).min(1.0);
+                    let env = attack * release;
+                    let hi = local < (on_dur * 0.5);
+                    let hz = if hi { 880.0 } else { 622.25 };
+                    self.phase_a = (self.phase_a + hz * dt_f) % 1.0;
+                    self.phase_b = (self.phase_b + (hz * 1.5) * dt_f) % 1.0;
+                    ((self.phase_a * TAU).sin() * 0.74 + (self.phase_b * TAU).sin() * 0.26)
+                        * env
+                        * 0.54
+                } else {
+                    0.0
+                }
+            }
+            SfxKind::AlertChime => {
+                // Clean two-note cockpit advisory chime (A5 -> E6, soft telemetry ping)
+                let split = 0.085;
+                let e1 = (-t * 20.0).exp() * (t / 0.004).min(1.0);
+                let t2 = (t - split).max(0.0);
+                let e2 = if t >= split {
+                    (-t2 * 13.0).exp() * (t2 / 0.004).min(1.0)
+                } else {
+                    0.0
+                };
+                self.phase_a = (self.phase_a + 880.0 * dt_f) % 1.0;
+                let a = ((self.phase_a * TAU).sin() * 0.78
+                    + (self.phase_a * TAU * 2.0).sin() * 0.16)
+                    * e1;
+                let b = if t >= split {
+                    self.phase_b = (self.phase_b + 1318.5 * dt_f) % 1.0;
+                    ((self.phase_b * TAU).sin() * 0.78 + (self.phase_b * TAU * 2.0).sin() * 0.16)
+                        * e2
+                } else {
+                    0.0
+                };
+                (a * 0.48 + b * 0.56) * 0.44
+            }
         };
 
         self.apply_bus(sig, sig, dt_f)
@@ -787,7 +1035,7 @@ mod tests {
             assert!(peak > 0.02, "{name} should produce audible output");
             assert!(sfx.finished(), "{name} should finish");
         }
-        assert_eq!(tested, 27, "all 27 SfxKind variants should be tested");
+        assert_eq!(tested, 37, "all 37 SfxKind variants should be tested");
     }
 
     #[test]

@@ -28,6 +28,8 @@ return function(MeridianClass, D)
     local Factions = D.Factions
     local Comms = D.Comms
     local CommsData = require("Shared.Data.CommsData")
+    local Units = require("Shared.Units")
+    local SensorText = require("Modules.Sensors.SensorText")
 
 function Meridian:traceNpcLoss()
     if not (Config.game.debug and Config.game.debug.traceNpcLoss) or self.npcLossHooked then return end
@@ -819,7 +821,7 @@ function Meridian:hailTarget(demandCargo)
         local d = pos and math.sqrt((here.x - pos.x) ^ 2 + (here.y - pos.y) ^ 2 + (here.z - pos.z) ^ 2) or math.huge
         local maxRange = cfg.hailRange + (dock.radius or 0)
         if d > maxRange then
-            self:notify(string.format("Too far to hail %s: close to %.0f.", dock.label, cfg.hailRange), { 0.8, 0.8, 0.8 })
+            self:notify(string.format("Too far to hail %s: close to %s.", dock.label, SensorText.distance(Units.toM(cfg.hailRange))), { 0.8, 0.8, 0.8 })
             return
         end
         local bucketKey = "station_neutral"
@@ -861,7 +863,7 @@ function Meridian:hailTarget(demandCargo)
     local there = record.body:getPos()
     local d = math.sqrt((here.x - there.x) ^ 2 + (here.y - there.y) ^ 2 + (here.z - there.z) ^ 2)
     if d > cfg.hailRange then
-        self:notify(string.format("Too far to hail %s: close to %.0f.", record.label, cfg.hailRange), { 0.8, 0.8, 0.8 })
+        self:notify(string.format("Too far to hail %s: close to %s.", record.label, SensorText.distance(Units.toM(cfg.hailRange))), { 0.8, 0.8, 0.8 })
         return
     end
 
@@ -945,7 +947,7 @@ function Meridian:demandCargo()
     local there = record.body:getPos()
     local d = here and math.sqrt((here.x - there.x) ^ 2 + (here.y - there.y) ^ 2 + (here.z - there.z) ^ 2) or math.huge
     if d > cfg.hailRange then
-        self:notify(string.format("Too far to hail %s: close to %.0f.", record.label, cfg.hailRange), { 0.8, 0.8, 0.8 })
+        self:notify(string.format("Too far to hail %s: close to %s.", record.label, SensorText.distance(Units.toM(cfg.hailRange))), { 0.8, 0.8, 0.8 })
         return
     end
     record.hailed = true

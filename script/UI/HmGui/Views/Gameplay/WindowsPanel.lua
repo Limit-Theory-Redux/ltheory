@@ -18,6 +18,7 @@ local ProfessionTracks = require("Modules.Progression.ProfessionTracks")
 local ItemTooltip = require("UI.HmGui.Components.Hud.ItemTooltip")
 local ItemTiers = require("Shared.Definitions.ItemTiers")
 local ScrollBar = require("UI.HmGui.Components.ScrollBar")
+local StationNames = require("Shared.Generation.StationNames")
 
 -- The drawer: one window on the left edge of the screen, its tabs opened
 -- and closed by key (Meridian:toggleWindow):
@@ -48,6 +49,33 @@ local TABS_H = 40        -- the tab strip and its hairline
 ---@type string|nil
 local lastTab = nil
 
+
+--- Resolve a parked ship's `stationKey` ("systemId:index") to a player-facing station name.
+---@param game Meridian|nil
+---@param stationKey string|nil
+---@return string
+function WindowsPanel.resolveStationName(game, stationKey)
+    if type(stationKey) ~= "string" or stationKey == "" then
+        return "Unknown station"
+    end
+    local docks = game and game.npcs and game.npcs.places and game.npcs.places.docks
+    if type(docks) == "table" then
+        for _, dock in ipairs(docks) do
+            if dock.key == stationKey and type(dock.label) == "string" and dock.label ~= "" then
+                return dock.label
+            end
+        end
+    end
+    local sysStr, idxStr = stationKey:match("^(%d+):(%d+)$")
+    local sysId, idx = tonumber(sysStr), tonumber(idxStr)
+    if sysId and idx and idx >= 1 then
+        local targetSystem = game and game.galaxy and game.galaxy.systems and game.galaxy.systems[math.floor(sysId)]
+        if targetSystem then
+            return StationNames.forStation(targetSystem, math.floor(idx), { fallbackSeed = game and game.seed })
+        end
+    end
+    return "Unknown station"
+end
 
 local function thousands(n)
     local s = tostring(math.floor(n + 0.5))
@@ -719,7 +747,7 @@ local function holdings(game)
             end
             Gui:endContainer()
             local where = flown and ("in flight" .. (system and (" · " .. system.name) or ""))
-                or ("parked · " .. tostring(ship.stationKey or "?"))
+                or ("parked · " .. WindowsPanel.resolveStationName(game, ship.stationKey))
             Gui:text(string.format("%s · %s", hull and hull.displayName or "?", where), E.font(12), C.dim)
         end)
     end

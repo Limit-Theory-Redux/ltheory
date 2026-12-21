@@ -1502,7 +1502,7 @@ function ContractBoard:finish(contract, success, faction, game)
         self.completed = self.completed + 1
         require("Modules.Progression.Academy"):note(contract.kind)
         FeedbackCue.emit("contract_complete")
-        ShipVoice.play("contract_complete")
+        ShipVoice.play("contract_complete", { skipCue = true })
         local trackId, xpAmount = ContractBoard.xpReward(contract)
         if trackId and xpAmount > 0 then
             require("Modules.Progression.ProfessionTracks"):addXp(trackId, xpAmount, game)
