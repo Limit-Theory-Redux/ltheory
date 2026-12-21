@@ -6,11 +6,11 @@ local PeopleManager = require("Modules.People.Managers.PeopleManager")
 local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 local ConstructComponents = require("Modules.Constructs.Components")
 local PlayerComponents = require("Modules.Player.Components")
-local ShipKinds = require("Shared.Definitions.ShipKindDefs")
+local HullClasses = require("Shared.Economy.HullClasses")
 
 -- Design: doc/script/player.md
 
----The player's fleet: the ships they buy at a shipyard (`SpawnerSystem:sellShip`), crewed by the
+---The player's fleet: the ships they buy at a shipyard (`PlayerShipyard`), crewed by the
 ---player's employees, whose captains work for the player (what they earn goes to the player's
 ---account through the ship's ownership), and the standing orders the player gives each captain
 ---(`EconomyAgentComponent.Orders`): any work, trade, mining, security, or escorting the player's ship.
@@ -29,38 +29,18 @@ end)
 -- Groups 0 to 9, one for each digit key.
 PlayerFleet.GROUPS = 10
 
--- The kinds a shipyard sells the player.
-PlayerFleet.Kinds = { "Hauler", "Miner", "Fighter" }
-
 ---@return table Spawner (`SpawnerSystem`)
 local function spawner()
     return require("Modules.Spawning.Systems.SpawnerSystem")
 end
 
----The ships a station sells the player, with the price and whether a hull is in stock now: none at
----a station that sells none.
----@param station Entity|nil
----@return { kind: string, price: number, inStock: boolean }[]
-function PlayerFleet:offers(station)
-    if not station or not Registry:hasEntity(station) then return {} end
-    local price, inStock = spawner():shipPriceAt(station)
-    if not price then return {} end
-    local offers = {}
-    for _, kind in ipairs(PlayerFleet.Kinds) do
-        offers[#offers + 1] = { kind = kind, price = math.floor(price), inStock = inStock }
-    end
-    return offers
-end
-
----Buys a ship of `kind` at the station for the player. Nil when it can't be had (none sold there,
----no hull in stock, not enough credits).
+---Buys a ship of `kind` at the station for the player (`PlayerShipyard:buy`): it joins the fleet. Nil
+---when it can't be had.
 ---@param station Entity
 ---@param kind string
 ---@return Entity|nil ship
 function PlayerFleet:buy(station, kind)
-    local player = PlayerManager:getPlayer()
-    if not player then return nil end
-    return spawner():sellShip(player, kind, station)
+    return (require("Modules.Player.Managers.PlayerShipyard"):buy(station, kind))
 end
 
 ---@param ship Entity
@@ -112,8 +92,7 @@ end
 local function addDetail(row, agent)
     local ship = row.ship
     local defense = ship:get(ConstructComponents.Defense)
-    local kind = ShipKinds[row.kind]
-    row.hull = kind and kind.hull or Enums.ShipHulls.Solo
+    row.hull = HullClasses:sizeOf(row.kind)
     row.health = defense and defense:getCurrentHealth() or nil
     row.maxHealth = defense and defense:getMaxHealth() or nil
     row.cargoMass, row.cargoCapacity, row.cargoWhat = holdOf(ship:get(Economy.Inventory))

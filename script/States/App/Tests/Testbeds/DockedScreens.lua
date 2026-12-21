@@ -1,26 +1,29 @@
--- Docked screens testbed: starts the game into the default scenario with its economy, docks the
--- player's ship at the shipyard with credits to spend, buys a hauler and a fighter (the test stocks the
--- yard's hulls) and some cargo, then opens each built docked screen in turn (Commodities, Cargo hold,
--- Fleets, Projects, Contracts, Shipyard, Factions, Finances, Ship overview, Loadout, Global market,
--- Data & intel, Cartographic Agency), drawing each for a while, and checks that each draws (no Lua
--- error ends the run), fits the window at the layout's scale (so the docked frame keeps one scale from
--- screen to screen) and shows what it should; the Contracts screen is drawn with a patrol taken, so its
--- panel shows over the list, and a long message in the top strip; the Factions screen with more
--- factions than it has room for, one with a long name; the Loadout screen draws a mount's card, the
--- reactor's and the mining laser's; the Ship overview reads the power, the capacitor's banks, each gun's weapon
--- group and what the hold sells for. An operation whose step names the hauler assigns it while it runs,
--- the ledger books the ships bought, the finances add up the net worth, book the period and keep the
--- moves, the price history samples the markets and a course plotted while docked is kept; the Cargo
--- hold's sale sells part of a stack (the hold, the credits and the ledger follow); the operation's
--- project report books its escrow as funds, and a harbour fee its ship paid, a contractor its step paid
--- and a hit on its ship as its own; an Escort task fails when the ship is lost, and an emptied
--- operations library isn't seeded again. With LTHEORY_DOCKED_SHOTS=<dir> it saves a screenshot of each
--- screen there (and of the reactor's card).
+-- Docked screens testbed: starts the game into the default scenario with its economy, docks the player's
+-- ship at the shipyard with credits to spend, buys a hauler and a fighter (the test stocks the yard's
+-- hulls) and some cargo, then opens each built docked screen in turn (Commodities, Cargo hold, Fleets,
+-- Projects, Contracts, Shipyard, Factions, Finances, Ship overview, Loadout, Global market, Data &
+-- intel, Cartographic Agency), drawing each for a while, and checks that each draws (no Lua error ends
+-- the run), fits the window at the layout's scale (so the docked frame keeps one scale from screen to
+-- screen) and shows what it should; the Contracts screen is drawn with a patrol taken, so its panel
+-- shows over the list, and a long message in the top strip; the Factions screen with more factions than
+-- it has room for, one with a long name; the Loadout screen draws a mount's card, the reactor's and the
+-- mining laser's; the Ship overview reads the power, the capacitor's banks, each gun's weapon group and
+-- what the hold sells for; the Shipyard prices each ship as its hull plus its modules, charges that,
+-- names a fighter's guns (the fighter bought carries them), offers the kind's next design after a sale,
+-- counts the yard's hulls, asks before a Buy and works a design out again for another player. An
+-- operation whose step names the hauler assigns it while it runs, the ledger books the ships bought, the
+-- finances add up the net worth, book the period and keep the moves, the price history samples the
+-- markets and a course plotted while docked is kept; the Cargo hold's sale sells part of a stack (the
+-- hold, the credits and the ledger follow); the operation's project report books its escrow as funds,
+-- and a harbour fee its ship paid, a contractor its step paid and a hit on its ship as its own; an
+-- Escort task fails when the ship is lost, and an emptied operations library isn't seeded again. With
+-- LTHEORY_DOCKED_SHOTS=<dir> it saves a screenshot of each screen there (and of the reactor's card).
 --
 --   LTHEORY_BACKGROUND=1 LTHEORY_DOCKED_SHOTS=/tmp/docked ./bin/ltr.exe Testbeds/DockedScreens
 --
 -- Design: doc/script/docked-screens.md
 
+local Registry            = require('Core.ECS.Registry')
 local PhysicsComponents   = require('Modules.Physics.Components')
 local Scenarios           = require('Config.Scenarios')
 local SpawnerSystem       = require('Modules.Spawning.Systems.SpawnerSystem')
@@ -29,6 +32,7 @@ local Items               = require('Shared.Registries.Items')
 local InventoryManager    = require('Modules.Economy.Managers.InventoryManager')
 local PlayerManager       = require('Modules.Player.Managers.PlayerManager')
 local PlayerFleet         = require('Modules.Player.Managers.PlayerFleet')
+local PlayerShipyard      = require('Modules.Player.Managers.PlayerShipyard')
 local PlayerTrade         = require('Modules.Player.Managers.PlayerTrade')
 local PlayerContracts     = require('Modules.Player.Managers.PlayerContracts')
 local PlayerDockingSystem = require('Modules.Player.Systems.PlayerDockingSystem')
@@ -50,9 +54,10 @@ local CargoHold           = require('UI.HmGui.Views.Gameplay.Docked.CargoHold')
 local ShipOverviewHold    = require('UI.HmGui.Views.Gameplay.Docked.ShipOverviewHold')
 local Finances            = require('UI.HmGui.Views.Gameplay.Docked.Finances')
 local Fleets              = require('UI.HmGui.Views.Gameplay.Docked.Fleets')
+local Shipyard            = require('UI.HmGui.Views.Gameplay.Docked.Shipyard')
 local FleetsLook          = require('UI.HmGui.Views.Gameplay.Docked.FleetsLook')
 local HullIconDefs        = require('Shared.Definitions.HullIconDefs')
-local ShipKinds           = require('Shared.Definitions.ShipKindDefs')
+local HullClasses         = require('Shared.Economy.HullClasses')
 local SensorHudStyle      = require('UI.HmGui.Components.Hud.Sensor.SensorHudStyle')
 local Game                = require('States.App.LTheoryRedux')
 
@@ -169,13 +174,109 @@ function DockedScreensTest:fleetsPopup(frame)
     end
 end
 
+---The Shipyard screen: a hull put in stock, then the miner's Buy, which asks first; shot and closed.
+function DockedScreensTest:shipyardAsk(frame)
+    if frame == 2 then
+        InventoryManager:add(self.yard:get(Economy.Inventory), Items.Constructs["ShipHull,Solo"].id, 1)
+    end
+    if frame == 12 then Shipyard.state().asking = "Miner" end
+    if frame == 22 and SHOTS then self.shotPending = "Shipyard confirm" end
+    if frame == 24 then
+        self:check(Shipyard.state().asking == "Miner", "the shipyard asks before a ship is bought")
+        Shipyard.state().asking = nil
+    end
+end
+
+---A hauler bought at the shipyard: it costs its offer's price (its hull and its modules), is built on
+---the design shown, takes a hull from the yard's stock, and the next is offered on the kind's next design.
+---@return Entity|nil hauler
+function DockedScreensTest:buyHauler()
+    local offer = PlayerShipyard.offerOf(self.yard, "Hauler", true)
+    local credits = PlayerManager:credits()
+    local hauler = PlayerFleet:buy(self.yard, "Hauler")
+    self:check(hauler ~= nil, "a hauler is bought")
+    local paid = credits - PlayerManager:credits()
+    self:check(offer.price ~= nil and offer.price > offer.hull.price and paid == offer.price,
+        "a hauler costs its offer's price: its hull and its modules")
+    local built = nil
+    for _, agent in ipairs(SpawnerSystem.agents) do
+        if agent.entity == hauler then built = agent.seed end
+    end
+    self:check(built == offer.design.seed, "the hauler bought is built on the design its offer showed")
+    local next = PlayerShipyard.offerOf(self.yard, "Hauler")
+    self:check(next.stock == offer.stock - 1 and next.design.index == offer.design.index % offer.design.of + 1,
+        "a sale takes a hull from the yard's stock, and the next hauler is offered on the kind's next design")
+    return hauler
+end
+
+---A fighter bought at the shipyard carries the guns its offer named: a design fixes its guns.
+function DockedScreensTest:buyFighter()
+    local offer = PlayerShipyard.offerOf(self.yard, "Fighter", true)
+    local named = {}
+    for _, part in ipairs(offer and offer.parts or {}) do
+        if part.type == "weapon" then named[part.name] = true end
+    end
+    local fighter = PlayerFleet:buy(self.yard, "Fighter")
+    self:check(fighter ~= nil, "a fighter is bought")
+    local battery = fighter and require("Modules.Presence").DormantShips:batteryOf(fighter)
+    local WeaponSystem = require("Modules.Constructs.Systems.WeaponSystem")
+    local carries = battery ~= nil and #battery.turrets > 0 and next(named) ~= nil
+    for _, turret in ipairs(battery and battery.turrets or {}) do
+        local weapon = turret.component and WeaponSystem:resolveWeapon(turret.component)
+        carries = carries and weapon ~= nil and named[weapon.name] == true
+    end
+    self:check(carries, "a fighter bought carries the guns its offer named")
+end
+
+---The Shipyard's offers: each priced as its hull plus its parts, a miner's mining laser and a fighter's
+---guns among them, each kind at its own price.
+function DockedScreensTest:checkShipyard()
+    local offers, byKind = PlayerShipyard:offers(self.yard), {}
+    local summed = #offers == 3
+    for _, offer in ipairs(offers) do
+        byKind[offer.kind] = offer
+        local total = offer.hull.price
+        for _, part in ipairs(offer.parts or {}) do total = total + part.price end
+        summed = summed and offer.parts ~= nil and offer.price == total
+    end
+    self:check(summed, "the shipyard prices each ship as its hull plus its modules")
+    local function has(offer, partType)
+        for _, part in ipairs(offer and offer.parts or {}) do
+            if part.type == partType then return true end
+        end
+        return false
+    end
+    self:check(has(byKind.Miner, "mining-laser") and has(byKind.Fighter, "weapon") and not has(byKind.Hauler, "weapon"),
+        "a miner comes with its mining laser and a fighter with its guns")
+    self:check(byKind.Hauler and byKind.Fighter and byKind.Hauler.price ~= byKind.Fighter.price,
+        "each kind costs its own price")
+    self:checkDesignOwner()
+end
+
+---A design worked out for one player is not another's: a new or loaded game's player, whose hull config
+---may differ, gets the design worked out again, even on the same seed.
+function DockedScreensTest:checkDesignOwner()
+    local mine = PlayerShipyard.designOf("Hauler", true)
+    local player, other = PlayerManager.player, Registry:createEntity()
+    -- The other player's one hauler design is the player's, its hull made when asked.
+    local key = other.id .. ":Hauler"
+    SpawnerSystem.designs[key], SpawnerSystem.designHulls[key] = { mine.seed }, {}
+    PlayerManager.player = other
+    local theirs = PlayerShipyard.designOf("Hauler", true)
+    PlayerManager.player = player
+    SpawnerSystem.designs[key], SpawnerSystem.designHulls[key] = nil, nil
+    Registry:destroyEntity(other)
+    self:check(theirs ~= nil and theirs.seed == mine.seed and theirs ~= mine,
+        "another player's design is worked out again, even on the same seed")
+end
+
 ---The Fleets screen's data: each ship's hull icon and what it carries (read from the ship, not its
 ---kind), the warning for orders it lacks the equipment for, an agent's payouts per job, and the hull
 ---icons the HUD and the docked screens share.
 function DockedScreensTest:checkFleets()
     local hauler, fighter = PlayerFleet:ships()[1], PlayerFleet:ships()[2]
     if not (hauler and fighter) then return end
-    self:check(hauler.hull == ShipKinds.Hauler.hull and fighter.armed and not hauler.armed and not hauler.mines,
+    self:check(hauler.hull == HullClasses:sizeOf("Hauler") and fighter.armed and not hauler.armed and not hauler.mines,
         "the fleet reads each ship's hull and what it carries")
     local onMine = setmetatable({ orders = "mine", command = nil }, { __index = hauler })
     self:check(not FleetsLook.can(hauler, FleetsLook.order("mine")) and FleetsLook.doing(onMine).icon
@@ -292,9 +393,12 @@ end
 ---for anyone, for the Contracts screen's Take.
 function DockedScreensTest:setUpDocked()
     if not PlayerDockingSystem:isDocked() then return end
-    InventoryManager:add(self.yard:get(Economy.Inventory), Items.Constructs["ShipHull,Solo"].id, 2)
-    self:check(PlayerFleet:buy(self.yard, "Hauler") ~= nil, "a hauler is bought")
-    self:check(PlayerFleet:buy(self.yard, "Fighter") ~= nil, "a fighter is bought")
+    local hull = Items.Constructs["ShipHull,Solo"].id
+    InventoryManager:add(self.yard:get(Economy.Inventory), hull, 2)
+    self:buyHauler()
+    self:buyFighter()
+    -- Each kind's design made now, for the Shipyard screen's shot.
+    for _, kind in ipairs(PlayerShipyard.Kinds) do PlayerShipyard.designOf(kind, true) end
     self:stockHold()
     local hauler = PlayerFleet:ships()[1]
     local task = PlayerOperations:newTask("Guard")
@@ -324,6 +428,7 @@ function DockedScreensTest:checkScreenData()
     self:checkFinances()
     self:checkReports()
     self:checkShipOverview()
+    self:checkShipyard()
     local priced = 0
     for _, row in ipairs(PlayerIntel:market()) do
         if row.bestBid and row.bestAsk then priced = priced + 1 end
@@ -392,6 +497,7 @@ function DockedScreensTest:showScreens()
     if SCREENS[self.screenIndex] == "Fleets" then self:fleetsPopup(self.stepFrames % SCREEN_FRAMES) end
     if SCREENS[self.screenIndex] == "Contracts" then self:takenContract(self.stepFrames % SCREEN_FRAMES) end
     if SCREENS[self.screenIndex] == "Factions" then self:manyFactions(self.stepFrames % SCREEN_FRAMES) end
+    if SCREENS[self.screenIndex] == "Shipyard" then self:shipyardAsk(self.stepFrames % SCREEN_FRAMES) end
     if self.stepFrames % SCREEN_FRAMES ~= 1 then
         if self.stepFrames % SCREEN_FRAMES == SCREEN_FRAMES - 5 then
             if SHOTS then self.shotPending = SCREENS[self.screenIndex] end
