@@ -60,7 +60,7 @@ and in the repository secret; builds made before then stop being able to send.
 
 ### 4. The VPS
 
-The image is published to `ghcr.io/modulated/ltr-crash-relay` by
+The image is published to `ghcr.io/modulated/meridian-crash-relay` by
 `.github/workflows/crash-relay.yaml` on each push to main that touches this
 directory (or by running the workflow by hand). If the package is private, log
 in once with a classic token that has `read:packages`:
@@ -110,8 +110,8 @@ Actions, add:
 | `CRASH_UPLOAD_URL` | `https://crash.example.com` (no path) |
 | `CRASH_UPLOAD_KEY` | the upload key from step 3 |
 
-The release workflow passes them to the build as `LTR_CRASH_URL` and
-`LTR_CRASH_KEY`, which the engine bakes in. A build without them (a local
+The release workflow passes them to the build as `MERIDIAN_CRASH_URL` and
+`MERIDIAN_CRASH_KEY`, which the engine bakes in. A build without them (a local
 build, a fork) sends nothing. To test a local build against the relay, set
 the same two variables when running the game.
 

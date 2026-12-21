@@ -6,7 +6,7 @@
 //! goes to `crash/rejected/`; anything else (offline, relay down, rate
 //! limited) leaves it for the launch after.
 //!
-//! The relay's address and key come from `LTR_CRASH_URL` and `LTR_CRASH_KEY`
+//! The relay's address and key come from `MERIDIAN_CRASH_URL` and `MERIDIAN_CRASH_KEY`
 //! at run time, else from the same names at build time (the release build
 //! bakes them in). With neither, nothing is sent.
 
@@ -29,12 +29,12 @@ fn endpoint() -> Option<(String, String)> {
             .map(|v| v.trim().to_owned())
     };
     let url = pick(
-        std::env::var("LTR_CRASH_URL").ok(),
-        option_env!("LTR_CRASH_URL"),
+        std::env::var("MERIDIAN_CRASH_URL").ok(),
+        option_env!("MERIDIAN_CRASH_URL"),
     )?;
     let key = pick(
-        std::env::var("LTR_CRASH_KEY").ok(),
-        option_env!("LTR_CRASH_KEY"),
+        std::env::var("MERIDIAN_CRASH_KEY").ok(),
+        option_env!("MERIDIAN_CRASH_KEY"),
     )?;
     Some((format!("{}/v1/crash", url.trim_end_matches('/')), key))
 }
@@ -220,7 +220,7 @@ mod tests {
 
     #[test]
     fn only_crash_files_are_pending() {
-        let dir = std::env::temp_dir().join(format!("ltr-crash-test-{}", random_hex32()));
+        let dir = std::env::temp_dir().join(format!("meridian-crash-test-{}", random_hex32()));
         std::fs::create_dir_all(dir.join("sent")).unwrap();
         for name in [
             "crash-20260102-000000.txt",

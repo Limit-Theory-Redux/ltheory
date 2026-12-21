@@ -7,7 +7,7 @@
 # See README.md.
 services:
   crash-relay:
-    image: ghcr.io/modulated/ltr-crash-relay:latest
+    image: ghcr.io/modulated/meridian-crash-relay:latest
     restart: unless-stopped
     env_file: .env
     volumes:
