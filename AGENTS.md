@@ -20,6 +20,11 @@ This file is the single source of truth for repository conventions, planning doc
   python3 tools/ci/save_schema.py --update
   ```
 
+### Lua Type Ratchets and Test Suite Registration
+- `tools/ci/lua_check.py` enforces per-file ratchets for `untyped_params`, `loose_tables`, `any_annotations`, and `no_unknown` (baselines live in `tools/ci/*.json`). You may lower or keep existing counts, never raise them; refresh baselines after reducing findings with `--update-untyped-baseline`, `--update-loose-table-baseline`, `--update-any-baseline`, or `--update-no-unknown-baseline`.
+- Keep `.luarc.json` (`Lua.workspace.preloadFileSize` and `Lua.workspace.maxPreload`) in sync with `LUALS_PRELOAD_FILE_KB` and `LUALS_MAX_PRELOAD` in `tools/ci/lua_check.py`, which fails closed if files approach or exceed those limits.
+- When adding or removing a headless Lua test suite discovered by `tools/ci/run_lua_tests.py`, update `EXPECTED_REPO_SUITES` in `tools/ci/test_run_lua_tests.py` (exact equality is asserted during `tools-check.yaml`).
+
 ### Rust Formatting and Lints
 - Engine code uses **nightly** `rustfmt` (`cargo +nightly fmt` or `./format.sh`). Stable `cargo fmt` orders imports differently and will fail CI.
 - Workspace lints are defined in `[workspace.lints]` in the root `Cargo.toml` and inherited via `[lints] workspace = true` (mirrored in `engine/bin/meridian/Cargo.toml`—update both together).
@@ -43,37 +48,41 @@ cargo clippy --profile ci-test --workspace --all-targets -- -D warnings
 cargo test --profile ci-test --no-fail-fast
 ```
 
-### Lua Static Analysis, Tests, Config, Save Schema, and Workflow Checks (`.github/workflows/lua-check.yaml`, `.githooks/pre-push`)
+### Crash Relay (`.github/workflows/crash-relay.yaml`, `.githooks/pre-push`)
+```bash
+(cd tools/crash-relay && cargo test --locked && cargo clippy --locked --all-targets -- -D warnings)
+```
+
+### Lua Static Analysis, Tests, Config, and Save Schema Checks (`.github/workflows/lua-check.yaml`, `.githooks/pre-push`)
 ```bash
 python3 tools/ci/run_lua_tests.py
 luajit tools/code-check.lua
 python3 tools/ci/lua_check.py --mode all --checklevel Warning
-luacheck script --config .luacheckrc --no-color --codes
+luacheck script tools --config .luacheckrc --no-color --codes
 python3 tools/ci/config_check.py
 python3 tools/ci/resource_check.py
 python3 tools/ci/save_schema.py
-python3 tools/ci/workflow_pin_check.py
-python3 tools/ci/workflow_hardening_check.py
 ```
 To run the optional 30-iteration save-worker latency benchmark locally, pass `--bench`:
 ```bash
 luajit tools/save-worker-test.lua --bench
 ```
 
-### Game Data and Headless Simulation Checks (`.github/workflows/data-check.yaml`)
+### Game Data and Headless Simulation Checks (`.github/workflows/data-check.yaml`, `.githooks/pre-push`)
 ```bash
 luajit tools/data-check.lua
 luajit tools/data-rename.lua --since <base> --check
 ```
 Headless simulation smoke tests:
 ```bash
+luajit tools/bench-market-update.lua
 luajit tools/economy-sim.lua --selftest
 luajit tools/polity-sim.lua --hours 12 --galaxies 10
 luajit tools/weapon-duel-sim.lua --hull M --trials 5
-luajit tools/economy-sim.lua --hours 2 --prospector --trader --quiet
+luajit tools/economy-sim.lua --hours 2 --prospector --trader --salvager --gas-miner --flux-harvester --outpost --equity --tariffs --events --lunar --hull-curve --quiet
 ```
 
-### Python and JavaScript Tool Checks (`.github/workflows/tools-check.yaml`, `.githooks/pre-push`)
+### Python, JavaScript, and Workflow Checks (`.github/workflows/tools-check.yaml`, `.githooks/pre-push`)
 Run Python unit tests under `tools/`:
 ```bash
 python3 tools/ci/test_lua_check.py
@@ -84,6 +93,11 @@ python3 tools/ci/test_build_version.py
 python3 tools/ci/test_resource_check.py
 python3 tools/ci/test_run_lua_tests.py
 python3 tools/test_data_editor.py
+```
+Check GitHub Actions workflow pinning and hardening:
+```bash
+python3 tools/ci/workflow_pin_check.py
+python3 tools/ci/workflow_hardening_check.py
 ```
 Check Python and JavaScript syntax across `tools/`:
 ```bash

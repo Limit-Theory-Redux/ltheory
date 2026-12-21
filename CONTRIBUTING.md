@@ -140,6 +140,7 @@ This will build the engine code and place it in the `bin` directory. `build.sh` 
 
 - `--debug`: disable optimizations for the engine and incorporate debug symbols (dependencies stay optimized).
 - `--fast`: an optimized build that compiles much faster than the default, by using thin LTO and parallel code generation. It runs nearly as fast as the default build; use it for play-testing, and the default for anything you ship.
+- `--profile-server`: a `--fast` build with the live stats/profiler server compiled in (it starts with the game at `http://127.0.0.1:8777`, or pass `--stats-server <port>`).
 - `--run-tests`: also run clippy and the unit tests. Optimized builds test in the `ci-test` profile (optimized, without LTO), so tests don't repeat the slow shipping build.
 - `--bundle`: on macOS, also assemble `bin/Meridian.app`, signed ad hoc.
 
@@ -260,7 +261,7 @@ Engine code uses `cargo +nightly fmt` to format its code. If you get a linting e
 
 ## Git hooks
 
-`.githooks/pre-push` runs CI's checks scoped to what changed before a push leaves your machine: nightly rustfmt and clippy when Rust files change; Lua static and type analysis alongside `tools/ci/save_schema.py`, `tools/ci/config_check.py`, `tools/ci/resource_check.py`, `tools/code-check.lua`, and `tools/ci/test_save_file.lua` when Lua, resources, or checker files change; `tools/data-check.lua` when game data or Lua scripts change; `tools/ci/workflow_pin_check.py` when workflows change; and `tools/` syntax and Python unit tests when `tools/` changes. Turn it on once per clone:
+`.githooks/pre-push` runs CI's checks scoped to what changed before a push leaves your machine: nightly rustfmt, `cargo clippy --profile ci-test`, and `cargo test --profile ci-test` when engine Rust files change; `cargo test --locked` and `cargo clippy --locked --all-targets -- -D warnings` in `tools/crash-relay` when crash-relay files change; Lua static and type analysis alongside `tools/ci/save_schema.py`, `tools/ci/config_check.py`, `tools/ci/resource_check.py`, `tools/code-check.lua`, and `tools/ci/run_lua_tests.py` when Lua, resources, or checker files change; `tools/data-check.lua`, `tools/data-rename.lua`, and the headless simulation smoke checks when game data, Lua scripts, or simulation tools change; `tools/ci/workflow_pin_check.py` and `tools/ci/workflow_hardening_check.py` when workflows change; and `tools/` syntax and Python unit tests when `tools/` changes. Turn it on once per clone:
 
 ```
 git config core.hooksPath .githooks
