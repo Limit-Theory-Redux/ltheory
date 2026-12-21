@@ -34,7 +34,7 @@ HeadlessEnv.setGlobal("Log", {
     Debug = function() end,
 })
 
-local ComponentStub = Class("Component", function() end)
+local ComponentStub = Class("Component", function() end) --[[@as Component]]
 function ComponentStub:setComponentName(name) self.componentName = name end
 function ComponentStub:getComponentName() return self.componentName end
 package.loaded["Core.ECS.Component"] = ComponentStub

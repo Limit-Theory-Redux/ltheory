@@ -1,6 +1,4 @@
 {
   "_comment": "Explicit `any` type annotations per file, from before the rule (tools/ci/any_annotations.py). Counts only go down: replace `any` with a concrete `---@class`, inline record, generic, or `unknown`, then run python3 tools/ci/lua_check.py --update-any-baseline",
-  "files": {
-    "script/Core/Structures/Class.lua": 4
-  }
+  "files": {}
 }

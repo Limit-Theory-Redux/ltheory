@@ -390,6 +390,9 @@ function HeadlessWorld.setup(opts)
         function PointLight:setIntensity(intensity) self.intensity = intensity end
         function PointLight:getIntensity() return self.intensity end
 
+        ---@class StubRenderComponent : Component
+        ---@field meshes table<string, number|string|boolean>[]|nil
+        ---@field visible? boolean
         local Render = Subclass("StubRenderComponent", Component, function(self, meshes)
             self:setComponentName("Render")
             self.meshes = meshes or {}
@@ -517,6 +520,8 @@ function HeadlessWorld.setup(opts)
                 self:setComponentName("Density")
                 self.density = d or 1.0
             end)
+            ---@class StubRigidBodyComponent : Component
+            ---@field rigidBody RigidBody|nil
             local RigidBodyComp = Subclass("StubRigidBodyComponent", Component, function(self, rb)
                 self:setComponentName("PhysicsRigidBody")
                 self.rigidBody = rb
