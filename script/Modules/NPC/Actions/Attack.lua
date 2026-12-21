@@ -1,6 +1,9 @@
 local Action = require("Modules.NPC.Actions.Action")
 local ConstructComponents = require("Modules.Constructs.Components")
+local CoreComponents = require("Modules.Core.Components")
 local LoadoutRangePolicy = require("Shared.Helpers.LoadoutRangePolicy")
+local AbilitySystem = require("Modules.Constructs.Systems.AbilitySystem")
+local ProjectileSystem = require("Modules.Constructs.Systems.ProjectileSystem")
 
 --- Fight a ship with role-based orbital & standoff doctrines:
 ---   * Brawler / Interceptor (small hull or pulse/flak): fast tight orbit (16-24 km)
@@ -24,6 +27,80 @@ local BRACE_DURATION = 4.0
 local BRACE_DAMAGE_MULT = 0.65
 local BRACE_COOLDOWN_MIN = 18.0
 local BRACE_COOLDOWN_MAX = 24.0
+
+-- Lightweight tactical combat abilities used by heavy (L) and capital (C) NPCs.
+-- Cooldowns and durations mirror res/data/modules.toml so live NPC engagements
+-- feel dynamic without stalling fights.
+local NPC_ABILITIES = {
+    shieldBoost = {
+        displayName = "Shield Booster",
+        ability = { key = "shieldBoost", cooldown = 26, duration = 0, magnitude = 0.32 },
+    },
+    chaff = {
+        displayName = "Mirage Shroud",
+        ability = { key = "chaff", cooldown = 22, duration = 6, magnitude = 0.45 },
+    },
+    damageBarrier = {
+        displayName = "Aegis Bastion",
+        ability = { key = "damageBarrier", cooldown = 28, duration = 5, magnitude = 0.50 },
+    },
+    weaponOverclock = {
+        displayName = "Fury Conduit",
+        ability = { key = "weaponOverclock", cooldown = 18, duration = 3.0, magnitude = 0.65 },
+    },
+}
+
+--- Evaluate tactical defensive & offensive combat ability triggers for heavy/capital NPCs.
+---@param npc NpcRecord
+---@param ctx NpcSystem
+---@param target Entity
+---@param dist number
+---@param orbitRadius number
+---@param braceActive number
+local function updateHeavyNpcAbilities(npc, ctx, target, dist, orbitRadius, braceActive)
+    local entity = npc and npc.entity
+    if not entity or not entity:isValid() then return end
+    local game = ctx and ctx.game or Meridian
+
+    local defense = entity:get(ConstructComponents.Defense)
+    local health = entity:get(CoreComponents.Health)
+    local shdMax = defense and defense:getMaxShield() or 0
+    local shdCur = defense and defense:getCurrentShield() or 0
+    local shdFrac = shdMax > 0 and (shdCur / shdMax) or 0
+    local hpMax = health and health:getMaxHealth() or 0
+    local hpCur = health and health:getCurrentHealth() or 0
+    local hpFrac = hpMax > 0 and (hpCur / hpMax) or 1
+
+    -- Pop chaff when guided torpedoes approach or shields are under steady fire
+    if AbilitySystem:isReady(entity, "chaff") then
+        local incomingGuided = ProjectileSystem:hasIncomingGuided(entity, 4.0)
+        if incomingGuided or (shdMax > 0 and shdFrac < 0.75) then
+            AbilitySystem:trigger(entity, "chaff", game, NPC_ABILITIES.chaff)
+        end
+    end
+
+    -- Trigger shield booster when shields drop below 45%
+    if shdMax > 0 and shdFrac < 0.45 and AbilitySystem:isReady(entity, "shieldBoost") then
+        AbilitySystem:trigger(entity, "shieldBoost", game, NPC_ABILITIES.shieldBoost)
+    end
+
+    -- Raise damage barrier when shields are nearly depleted or hull is taking damage
+    if braceActive <= 0
+        and ((shdMax > 0 and shdFrac < 0.15) or hpFrac < 0.65)
+        and AbilitySystem:isReady(entity, "damageBarrier")
+    then
+        AbilitySystem:trigger(entity, "damageBarrier", game, NPC_ABILITIES.damageBarrier)
+    end
+
+    -- Engage weapon overclock burst when fighting non-player hostiles in range
+    -- (against the player, the telegraphed heavy salvo below drives weaponOverclock)
+    if (not game or game.playerShip ~= target)
+        and dist <= orbitRadius * 1.5
+        and AbilitySystem:isReady(entity, "weaponOverclock")
+    then
+        AbilitySystem:trigger(entity, "weaponOverclock", game, NPC_ABILITIES.weaponOverclock)
+    end
+end
 
 -- NpcSystem:isFighting looks for this on the stack
 Attack.isAttack = true
@@ -120,20 +197,25 @@ function Attack:onUpdate(npc, ctx, dt)
     end
     self.elevPhase = self.elevPhase + dt * 0.35
 
-    -- Heavy ship defensive brace cycle when shields drop below 35%
+    -- Heavy and capital NPC tactical combat abilities (shieldBoost, chaff, damageBarrier, weaponOverclock)
     if self.isHeavy then
+        updateHeavyNpcAbilities(npc, ctx, self.target, dist, self.orbitRadius, self.braceActive)
+
+        -- Heavy ship defensive brace cycle when shields drop below 35%
         local flight = npc.entity:get(ConstructComponents.ShipFlightControl)
         if self.braceActive > 0 then
             self.braceActive = self.braceActive - dt
             if self.braceActive <= 0 then
                 self.braceActive = 0
-                if flight then flight.damageBarrierMult = nil end
+                if flight and not AbilitySystem:isActive(npc.entity, "damageBarrier") then
+                    flight.damageBarrierMult = nil
+                end
             end
         else
             if self.braceCd > 0 then
                 self.braceCd = math.max(0, self.braceCd - dt)
             end
-            if self.braceCd <= 0 and flight then
+            if self.braceCd <= 0 and flight and not AbilitySystem:isActive(npc.entity, "damageBarrier") then
                 local defense = npc.entity:get(ConstructComponents.Defense)
                 local maxShield = defense and defense:getMaxShield() or 0
                 local curShield = defense and defense:getCurrentShield() or 0
@@ -151,15 +233,10 @@ function Attack:onUpdate(npc, ctx, dt)
         end
     end
 
-    -- Heavy ship telegraphed salvo cycle against the player
-    if self.isHeavy and Meridian and Meridian.playerShip == self.target and dist <= self.orbitRadius * 1.5 then
-        local flight = npc.entity:get(ConstructComponents.ShipFlightControl)
-        if self.volleyActive > 0 then
-            self.volleyActive = self.volleyActive - dt
-            if self.volleyActive <= 0 and flight then
-                flight.weaponOverclockDmg = nil
-            end
-        elseif self.volleyCharge > 0 then
+    -- Heavy ship telegraphed salvo cycle against the player (driven via AbilitySystem.weaponOverclock)
+    local game = ctx and ctx.game or Meridian
+    if self.isHeavy and game and game.playerShip == self.target and dist <= self.orbitRadius * 1.5 then
+        if self.volleyCharge > 0 then
             local prev = self.volleyCharge
             self.volleyCharge = self.volleyCharge - dt
             if prev > 0.85 and self.volleyCharge <= 0.85 then
@@ -167,17 +244,24 @@ function Attack:onUpdate(npc, ctx, dt)
                 if Sfx and Sfx.play then Sfx.play("salvo_warning", 0.85, 0.25) end
             end
             if self.volleyCharge <= 0 then
-                self.volleyActive = 3.0
-                if flight then flight.weaponOverclockDmg = 1.65 end
+                if AbilitySystem:trigger(npc.entity, "weaponOverclock", game, NPC_ABILITIES.weaponOverclock) then
+                    self.volleyActive = NPC_ABILITIES.weaponOverclock.ability.duration
+                end
             end
-        else
+        elseif self.volleyActive > 0 then
+            self.volleyActive = self.volleyActive - dt
+            if self.volleyActive <= 0 then
+                self.volleyActive = 0
+                AbilitySystem:expire(npc.entity, "weaponOverclock")
+            end
+        elseif not AbilitySystem:isActive(npc.entity, "weaponOverclock") then
             self.volleyCd = self.volleyCd - dt
-            if self.volleyCd <= 0 then
+            if self.volleyCd <= 0 and AbilitySystem:isReady(npc.entity, "weaponOverclock") then
                 self.volleyCharge = 2.5
                 self.volleyCd = ctx.rng:getUniformRange(16, 22)
-                if Meridian.notify then
+                if game.notify then
                     local label = npc.label or "Heavy hostile"
-                    Meridian:notify(string.format("%s charging heavy salvo — brace or evade!", label),
+                    game:notify(string.format("%s charging heavy salvo — brace or evade!", label),
                         { 1.0, 0.58, 0.25 })
                 end
                 local Sfx = require("Shared.Audio.Sfx")

@@ -1,5 +1,9 @@
 -- General Purpose Component Object
 ---@class Component
+---@field guid uint64
+---@field entityId EntityId
+---@field componentName string|nil
+---@field events table<string|integer, { name: string, callback: function }>
 ---@field onDestroy? fun(self: Component, entityId?: EntityId)
 local Component = Class("Component", function(self)
     ---@cast self Component
@@ -70,6 +74,7 @@ function Component:addEvents()
     self.events = {}
 end
 
+---@param eventName string|integer
 function Component:removeEvent(eventName)
     self.events[eventName] = nil
 end

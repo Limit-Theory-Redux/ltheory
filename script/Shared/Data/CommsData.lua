@@ -16,8 +16,9 @@ local function validateBucket(list, path)
     if type(list) ~= "table" then
         error(string.format("comms.toml: '%s' must be an array of strings", path), 0)
     end
+    ---@type string[]
     local out = {}
-    for i, entry in ipairs(list) do
+    for i, entry in ipairs(list --[[@as TableVal[] ]]) do
         if type(entry) ~= "string" then
             error(string.format("comms.toml: '%s[%d]' must be a string", path, i), 0)
         end
@@ -31,15 +32,16 @@ end
 ---@return table<string, any>
 local function validateSection(tbl, prefix)
     if type(tbl) ~= "table" then return {} end
+    ---@type table<string, string[]|table<string, TableVal>>
     local out = {}
-    for key, val in pairs(tbl) do
+    for key, val in pairs(tbl --[[@as table<string, TableVal>]]) do
         local path = prefix .. "." .. tostring(key)
-        if type(val) == "table" and val[1] ~= nil then
+        if type(val) == "table" and (val --[[@as TableVal[] ]])[1] ~= nil then
             out[key] = validateBucket(val, path)
         elseif type(val) == "table" then
             -- Either an empty array or a nested sub-table (e.g. salvage.discover)
             local hasStringKeys = false
-            for k in pairs(val) do
+            for k in pairs(val --[[@as table<TableKey, TableVal>]]) do
                 if type(k) == "string" then
                     hasStringKeys = true
                     break
@@ -62,6 +64,7 @@ end
 function CommsData.load()
     if cached then return cached end
     local raw = Toml.load("comms.toml")
+    ---@type table<string, table<string, TableVal>>
     local data = {}
     for section, tbl in pairs(raw) do
         if type(tbl) == "table" then
@@ -92,9 +95,10 @@ function CommsData.bucket(section, key, subkey)
     node = node[key]
     if subkey ~= nil then
         if type(node) ~= "table" then return {} end
-        node = node[subkey]
+        local sub = (node --[[@as table<string, TableVal>]])[subkey]
+        return type(sub) == "table" and (sub --[[@as string[] ]]) or {}
     end
-    return type(node) == "table" and node or {}
+    return type(node) == "table" and (node --[[@as string[] ]]) or {}
 end
 
 --- Look up a voice-tagged template overlay before falling back to the base

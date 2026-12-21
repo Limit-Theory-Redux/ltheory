@@ -585,6 +585,7 @@ local function runScene(shipCount, mountsPerShip, ticks)
     }
 end
 
+---@type integer
 local ticks = 100
 for i = 1, #arg do
     if arg[i] == "--ticks" and arg[i + 1] then

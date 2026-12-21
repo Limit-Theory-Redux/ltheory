@@ -42,17 +42,23 @@ function Distribution:addTable(weightTable)
     return self
 end
 
+---@param self Distribution
 function Distribution:refresh()
+    ---@type number[]
+    local weights = self.weights
+    ---@type number
     local totalWeight = 0
-    for i = 1, #self.weights do
-        totalWeight = totalWeight + self.weights[i]
+    for i = 1, #weights do
+        totalWeight = totalWeight + weights[i]
     end
     assert(totalWeight > 0, "Distribution has 0 total weight")
 
     self.cdf = {}
+    ---@type number
     local cumulative = 0
-    for i = 1, #self.weights do
-        local weightNorm = self.weights[i] / totalWeight
+    for i = 1, #weights do
+        ---@type number
+        local weightNorm = (weights[i] --[[@as number]]) / (totalWeight --[[@as number]])
         cumulative = cumulative + weightNorm
         self.cdf[i] = cumulative
     end

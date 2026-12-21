@@ -9,6 +9,9 @@ local ProceduralCatalog = require("Shared.Content.ProceduralCatalog")
 local WeaponRegistry = require("Shared.Registries.WeaponRegistry")
 local LaserProfileRegistry = require("Shared.Registries.LaserProfileRegistry")
 
+---@param enum table<string, TableVal>
+---@param value TableVal
+---@return boolean
 local function isEnumValue(enum, value)
     for _, candidate in pairs(enum) do
         if candidate == value then
@@ -29,8 +32,9 @@ local function copyTable(value)
     if rawtype(value) ~= "table" then
         return value
     end
+    ---@type table<TableKey, TableVal>
     local result = {}
-    for key, entry in pairs(value) do
+    for key, entry in pairs(value --[[@as table<TableKey, TableVal>]]) do
         result[key] = copyTable(entry)
     end
     return result
@@ -50,14 +54,18 @@ local function cloneEffect(effect)
         sway = copyTable(effect.sway),
         visual = copyTable(effect.visual),
     }
-    for key, value in pairs(effect) do
-        if result[key] == nil then
-            result[key] = copyTable(value)
+    for key, value in pairs(effect --[[@as table<string, TableVal>]]) do
+        if (result --[[@as table<string, TableVal>]])[key] == nil then
+            (result --[[@as table<string, TableVal>]])[key] = copyTable(value)
         end
     end
     return result
 end
 
+---@param value number
+---@param minimum number
+---@param maximum number
+---@return number
 local function clamp(value, minimum, maximum)
     return math.max(minimum, math.min(maximum, value))
 end

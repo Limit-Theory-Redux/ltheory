@@ -3,20 +3,30 @@ local CPointer   = require('Core.CFFI.CPointer')
 local CReference = require('Core.CFFI.CReference')
 local CStruct    = require('Core.CFFI.CStruct')
 
+---@class CTypeModule
+---@field [string] CFFIType
 local CType      = {}
 
+---@param T CFFIType
+---@return CFFIType
 function CType.Array(T)
     return CArray(T)
 end
 
+---@param T CFFIType
+---@return CFFIType
 function CType.Pointer(T)
     return CPointer(T)
 end
 
+---@param T CFFIType
+---@return CFFIType
 function CType.Reference(T)
     return CReference(T)
 end
 
+---@param name string
+---@return CFFIType
 function CType.Struct(name)
     local self = CStruct(name)
     CType[name] = self

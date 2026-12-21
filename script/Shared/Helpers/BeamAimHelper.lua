@@ -27,8 +27,11 @@ local function getBasis(sourcePosition, targetPosition, previousBasis, outBasis)
     local lookX = dx * invDistance
     local lookY = dy * invDistance
     local lookZ = dz * invDistance
+    ---@type number|nil
     local rightX
+    ---@type number
     local rightY
+    ---@type number
     local rightZ
     if previousBasis then
         local projection = previousBasis.rightX * lookX

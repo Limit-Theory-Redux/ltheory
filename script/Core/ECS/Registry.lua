@@ -32,8 +32,12 @@ end)
 -- false and a table keyed by a handle (NPC records, the combat log) never
 -- found the entity a projectile hit. Keyed like the registry's own tables
 -- (by the id value it hands out); weak, so a handle nothing holds goes.
+---@type table<EntityId, Entity>
 local handles = setmetatable({}, { __mode = "v" })
+---@type fun(id: EntityId): Entity
 local newHandle = Entity.new
+---@param id EntityId
+---@return Entity
 function Entity.new(id)
     local handle = handles[id]
     if handle then return handle end
@@ -158,6 +162,7 @@ function Registry:destroyEntity(entity, mode)
     -- resources (Mesh/Tex2D cdata - which the Lua GC can NEVER finalize,
     -- see CReference docs) declare `onDestroy(self, entityId)` for
     -- deterministic release. Fired after full teardown below.
+    ---@type Component[]
     local destroyHooks = {}
     for componentArchetype in pairs(entityComponentIndex) do
         local store = self.components[componentArchetype]
@@ -307,6 +312,9 @@ function Registry:detachEntity(parentEntity, childEntity)
     return true
 end
 
+---@param self Registry
+---@param componentType table<string, unknown>
+---@return ComponentStorage
 local function ensureDenseStorage(self, componentType)
     local storage = self.components[componentType]
     if not storage then
@@ -336,7 +344,7 @@ end
 --- Attach a component to an entity. If the entity already has a component of
 --- the same type, it is replaced in place so every lookup (`get`, `view`, `each`)
 --- returns the new instance.
----@generic T
+---@generic T: Component
 ---@param entity Entity
 ---@param component T
 ---@return T|nil
@@ -344,13 +352,14 @@ function Registry:add(entity, component)
     local entityId = entity.id
     -- A component class given where an instance belongs (`add(Empty)` for
     -- `add(Empty())`): made into one, as was meant
-    if rawtype(component) == "table" and rawget(component, "__type") == component then
-        component = component()
+    local inst = component
+    if rawtype(inst) == "table" and rawget(inst --[[@as table<string, TableVal>]], "__type") == inst then
+        inst = (inst --[[@as fun(): Component]])()
     end
-    local archetype = classOf(component)
+    local archetype = classOf(inst)
     if not archetype then
         error(string.format("Registry:add: %s is not a component (an instance of a component class)",
-            typeName(component)), 2)
+            typeName(inst)), 2)
     end
 
     local entityComponentIndex = self.entities[entityId]
@@ -364,15 +373,15 @@ function Registry:add(entity, component)
 
     local index = entityMap[entityId]
     if index then
-        dense[index] = component
+        dense[index] = inst
     else
-        table.insert(dense, component)
+        table.insert(dense, inst)
         entityMap[entityId] = #dense
     end
 
-    sparse[entityId] = component
-    component:setEntityId(entityId)
-    return component
+    sparse[entityId] = inst
+    inst:setEntityId(entityId)
+    return inst
 end
 
 ---@param entity Entity
@@ -653,9 +662,11 @@ function Registry:iterEntities(t1, t2, t3, t4, t5, ...)
 
     -- General fallback for 6+ component queries: dense backwards scan,
     -- no coroutine, no pairs, and a single iterator-scoped result buffer.
-    local n = 5 + extraCount
+    local n = 5 + (extraCount --[[@as integer]])
     local types = { t1, t2, t3, t4, t5, ... }
+    ---@type table<EntityId, Component>[]
     local sparses = {}
+    ---@type Component[]
     local dense
     local minLen = math.huge
     for k = 1, n do
@@ -675,6 +686,7 @@ function Registry:iterEntities(t1, t2, t3, t4, t5, ...)
         end
     end
 
+    ---@type Component[]
     local results = {}
     local i = minLen + 1
     local function step()
@@ -728,19 +740,23 @@ end
 -- Alias
 Registry.iterComponentsByType = Registry.view
 
----@generic T
+---@generic T: Component
 ---@param componentType T
 ---@param callback fun(entity: Entity, component: T)
 function Registry:each(componentType, callback)
-    for entity, comp in self:view(componentType) do
+    ---@type fun(): Entity|nil, Component|nil
+    local iter = self:view(componentType)
+    for entity, comp in iter do
         callback(entity, comp)
     end
 end
 
+---@return integer
 function Registry:getEntityCount()
     return #self.entities
 end
 
+---@return integer
 function Registry:getComponentCount()
     local count = 0
     for _, store in pairs(self.components) do
@@ -749,7 +765,11 @@ function Registry:getComponentCount()
     return count
 end
 
+---@param entity Entity
 function Registry:printHierarchy(entity)
+    ---@param ent Entity
+    ---@param prefix string
+    ---@param isLast boolean
     local function printEntity(ent, prefix, isLast)
         local linePrefix = prefix .. (isLast and "└── " or "├── ")
         Log.Info("%s%s", linePrefix, tostring(ent))

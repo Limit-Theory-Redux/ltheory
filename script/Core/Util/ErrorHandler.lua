@@ -6,7 +6,10 @@ local function engine()
     return rawget(_G, "Core") and Core.FFI and Core.FFI.Engine or nil
 end
 
+---@param ... integer|string
+---@return fun(s: string)
 local function style(...)
+    ---@type (integer|string)[]
     local args = { ... }
     for i = 1, #args do args[i] = tostring(args[i]) end
     local code = table.concat(args, ';')
@@ -57,6 +60,7 @@ local function ErrorHandler(e)
 
     for i = bottomFrame, topFrame do
         local info = debug.getinfo(i)
+        ---@type string[]|nil
         local lines = nil
 
         if info.source:beginsWith('@') then

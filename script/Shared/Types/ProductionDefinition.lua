@@ -51,8 +51,11 @@ end
 --- The recipe in one line, e.g. "Iron Refinery: Energy Cell x5, Siderite x7 -> Iron x1, Waste x4".
 ---@return string
 function ProductionDefinition:describe()
+    ---@param entries RecipeEntry[]
+    ---@return string
     local function list(entries)
         if #entries == 0 then return "nothing" end
+        ---@type string[]
         local parts = {}
         for _, entry in ipairs(entries) do
             parts[#parts + 1] = string.format("%s ×%d", entry.item.displayName, entry.count)

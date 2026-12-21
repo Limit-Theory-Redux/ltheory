@@ -2,6 +2,8 @@
 ---Filled by Shared/Definitions/ProjectileDefs.lua; definitions are linked
 ---onto base weapons by WeaponDefs.
 ---@class ProjectileRegistry
+---@field _definitions table<integer, ProjectileDefinition>
+---@field _order integer[]
 local ProjectileRegistry = {
     _definitions = {},
     _order = {},
@@ -38,8 +40,12 @@ function ProjectileRegistry:getIds()
 end
 
 setmetatable(ProjectileRegistry, {
+    ---@param self ProjectileRegistry
+    ---@param id integer|string
+    ---@return ProjectileDefinition|TableVal|nil
     __index = function(self, id)
-        local definition = rawget(self, "_definitions")[id]
+        local defs = rawget(self, "_definitions") --[[@as table<integer, ProjectileDefinition>]]
+        local definition = defs[id --[[@as integer]]]
         if definition then
             return definition
         end

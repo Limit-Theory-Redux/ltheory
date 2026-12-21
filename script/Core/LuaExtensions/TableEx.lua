@@ -1,8 +1,14 @@
----@param t table<unknown, unknown>
+---@alias TableKey string|number|boolean|table<unknown, unknown>|function|userdata|thread
+---@alias TableVal string|number|boolean|table<unknown, unknown>|function|userdata|thread|ffi.cdata*
+
+---@generic K, V
+---@param t table<K, V>
 function table.clear(t)
     for i = #t, 1, -1 do t[i] = nil end
 end
 
+---@param v TableVal|nil
+---@return string
 local function safeToString(v)
     local tv = type(v)
     if tv == "cdata" then
@@ -15,9 +21,9 @@ local function safeToString(v)
     end
 end
 
----@param tbl unknown
+---@param tbl TableVal|nil
 ---@param recurse boolean?
----@param visited table<unknown, boolean>?
+---@param visited table<table<TableKey, TableVal>, boolean>?
 ---@param depth integer?
 ---@return string
 function table.tostring(tbl, recurse, visited, depth)
@@ -30,15 +36,17 @@ function table.tostring(tbl, recurse, visited, depth)
         return safeToString(tbl)
     end
 
-    if visited[tbl] then
+    local tblMap = tbl --[[@as table<TableKey, TableVal>]]
+    if visited[tblMap] then
         return "<cycle>"
     end
-    visited[tbl] = true
+    visited[tblMap] = true
 
     local indent = string.rep("  ", depth)
+    ---@type string[]
     local parts = {}
 
-    for k, v in pairs(tbl) do
+    for k, v in pairs(tblMap) do
         local keyStr = safeToString(k)
         local valType = type(v)
 
@@ -54,12 +62,12 @@ function table.tostring(tbl, recurse, visited, depth)
         end
     end
 
-    visited[tbl] = nil
+    visited[tblMap] = nil
     return table.concat(parts, "\n")
 end
 
----@param o1 unknown
----@param o2 unknown
+---@param o1 TableVal|nil
+---@param o2 TableVal|nil
 ---@param ignore_mt boolean?
 ---@return boolean
 function table.equal(o1, o2, ignore_mt)
@@ -75,18 +83,21 @@ function table.equal(o1, o2, ignore_mt)
         return false
     end
 
+    local t1 = o1 --[[@as table<TableKey, TableVal>]]
+    local t2 = o2 --[[@as table<TableKey, TableVal>]]
     if not ignore_mt then
-        local mt1 = getmetatable(o1)
+        local mt1 = getmetatable(t1)
         if mt1 and mt1.__eq then
             --compare using built in method
-            return o1 == o2
+            return t1 == t2
         end
     end
 
+    ---@type table<TableKey, boolean>
     local keySet = {}
 
-    for key1, value1 in pairs(o1) do
-        local value2 = o2[key1]
+    for key1, value1 in pairs(t1) do
+        local value2 = t2[key1]
         if value2 == nil then
             -- Log.Warn("Missing key: " .. tostring(key1))
             return false
@@ -98,7 +109,7 @@ function table.equal(o1, o2, ignore_mt)
         keySet[key1] = true
     end
 
-    for key2, _ in pairs(o2) do
+    for key2, _ in pairs(t2) do
         if not keySet[key2] then
             -- Log.Warn("Tables have different key: " .. tostring(key2))
             return false
@@ -107,37 +118,53 @@ function table.equal(o1, o2, ignore_mt)
     return true
 end
 
+---@generic T
+---@param t T[]
+---@param value T
 function table.removeValue(t, value)
-    for i, v in ipairs(t) do
+    for i = 1, #t do
+        local v = t[i]
         if v == value then
             table.remove(t, i)
             return
         end
     end
-    for i, v in ipairs(t) do
-        print(tostring(i) .. ": " .. tostring(v))
+    for i = 1, #t do
+        print(tostring(i) .. ": " .. tostring(t[i]))
     end
     Log.Error("Cannot find table value " .. tostring(value))
 end
 
+---@generic T
+---@param t T
+---@return T
 function table.copy(t)
+    ---@type table<TableKey, TableVal>
     local copy = {}
-    for k, v in pairs(t) do
+    for k, v in pairs(t --[[@as table<TableKey, TableVal>]]) do
         copy[k] = v
     end
     return copy
 end
 
+---@generic T
+---@param list T[]
+---@return table<T, boolean>
 function table.toSet(list)
+    ---@type table<TableKey, boolean>
     local set = {}
-    for _, item in ipairs(list) do
-        set[item] = true
+    for i = 1, #list do
+        set[list[i]] = true
     end
     return set
 end
 
+---@generic K, V
+---@param tbl table<K, V>
+---@param element V
+---@return boolean
 function table.contains(tbl, element)
-    for _, value in pairs(tbl) do
+    for _, value in pairs(tbl --[[@as table<TableKey, TableVal>]]) do
         if value == element then
             return true
         end

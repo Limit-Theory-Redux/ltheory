@@ -44,7 +44,7 @@ local function load()
     if cache then return cache end
     local raw = Toml.load("weapons.toml")
     local classes = {} ---@type table<string, WeaponClassProfile>
-    for key, c in pairs(raw.classes or {}) do
+    for key, c in pairs((raw.classes or {}) --[[@as table<string, { label?: string, description?: string, optimal_m?: number, falloff_m?: number, tracking?: number, shield_mult?: number, armor_mult?: number, guided?: boolean, anti_swarm?: boolean, sig_min?: number, sig_max?: number, guided_vel_ref?: number }>]]) do
         classes[key] = {
             key        = key,
             label      = c.label or key:upper(),
@@ -64,8 +64,8 @@ local function load()
         }
     end
     local byTypeId = {} ---@type table<integer, WeaponClassProfile>
-    local enumTypes = Enums and Enums.Weapon and Enums.Weapon.Type or {}
-    for typeName, classKey in pairs(raw.weapon_map or {}) do
+    local enumTypes = (Enums and Enums.Weapon and Enums.Weapon.Type or {}) --[[@as table<string, integer>]]
+    for typeName, classKey in pairs((raw.weapon_map or {}) --[[@as table<string, string>]]) do
         local id = enumTypes[typeName]
         if id ~= nil and classes[classKey] then
             byTypeId[id] = classes[classKey]

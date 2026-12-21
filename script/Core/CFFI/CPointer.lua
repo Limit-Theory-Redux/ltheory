@@ -1,4 +1,5 @@
 local Type  = require('Core.CFFI.Type')
+---@type table<string, CFFIType>
 local cache = {}
 
 ---@param ElemT CFFIType

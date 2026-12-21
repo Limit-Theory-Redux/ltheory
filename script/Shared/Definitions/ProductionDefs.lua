@@ -33,7 +33,7 @@ local function entries(f, key)
     local out = {} ---@type RecipeEntry[]
     for i, entry in ipairs(list) do
         if type(entry) ~= "table" then f:fail("%s, entry %d is not { item = ..., count = ... }", key, i) end
-        for k in pairs(entry) do
+        for k in pairs(entry --[[@as table<string, TableVal>]]) do
             if k ~= "item" and k ~= "count" then f:fail("%s, entry %d has an unknown field '%s'", key, i, tostring(k)) end
         end
         local item = Items:getByName(entry.item)
@@ -49,8 +49,11 @@ local function entries(f, key)
     return out
 end
 
-local ids, names = {}, {}
-for _, entry in ipairs(file.recipe) do
+---@type table<integer, string>
+local ids = {}
+---@type table<string, string>
+local names = {}
+for _, entry in ipairs(file.recipe --[[@as table<string, TableVal>[] ]]) do
     local f = Fields.of(entry, "recipe", FIELDS)
     local id = f:id()
     f:unique(ids, id)

@@ -40,6 +40,11 @@ end
 ---@field effect? Pulse
 ---@field shaderKey? string|nil
 
+---@class PointDefenseDefender
+---@field entity Entity
+---@field mountCount integer
+---@field rangeGU number
+
 ---@class ProjectileSystem
 ---@field shots WeaponProjectile[]
 ---@field lights ProjectileLight[]
@@ -47,13 +52,69 @@ end
 ---@field shotOf table<integer, WeaponProjectile>
 ---@field contacts { entity: Entity, position: Position, radius: number, health: HealthComponent|nil }[]
 ---@field contactById table<integer, { entity: Entity, position: Position, radius: number, health: HealthComponent|nil }>
+---@field pdDefenders table<integer|string, PointDefenseDefender>
+---@field pdCooldowns table<integer|string, number[]>
 ---@overload fun(): ProjectileSystem
 local ProjectileSystem = Class("ProjectileSystem", function(self)
     self.shots = {}
     self.lights = {}
+    self.pdDefenders = {}
+    self.pdCooldowns = {}
 end)
 
 local EPSILON = 0.000001
+local PD_RANGE_GU = 2.8 -- 28 km flak point-defense screen envelope
+local PD_COOLDOWN = 1.6 -- seconds between intercept attempts per flak mount
+local PD_INTERCEPT_CHANCE = 0.45 -- per ready flak mount attempt against guided ordnance
+
+ProjectileSystem.PD_CONFIG = {
+    rangeGU = PD_RANGE_GU,
+    cooldown = PD_COOLDOWN,
+    interceptChance = PD_INTERCEPT_CHANCE,
+}
+
+---@param entity Entity|nil
+---@return integer|string|nil
+local function entityKey(entity)
+    if not entity or entity.id == nil then
+        return nil
+    end
+    local n = tonumber(entity.id)
+    if n then return math.floor(n) end
+    return tostring(entity.id)
+end
+
+---@alias FlakImpactVisual { impact?: { shield?: { color?: Color, intensity?: number, radius?: number, duration?: number }, hull?: { color?: Color, intensity?: number, radius?: number, duration?: number } } }
+
+---@type FlakImpactVisual|nil
+local cachedFlakVisual = nil
+
+---@return FlakImpactVisual
+local function getFlakImpactVisual()
+    if cachedFlakVisual then
+        return cachedFlakVisual
+    end
+    local okReg, ProjectileRegistry = pcall(require, "Shared.Registries.ProjectileRegistry")
+    local flakId = Enums and Enums.Weapon and Enums.Weapon.Projectile and Enums.Weapon.Projectile.Flak
+    if okReg and ProjectileRegistry and flakId then
+        local def = ProjectileRegistry:get(flakId)
+        if def and def.visual and def.visual.impact then
+            cachedFlakVisual = def.visual
+            return cachedFlakVisual
+        end
+    end
+    cachedFlakVisual = {
+        impact = {
+            hull = {
+                color = Color and Color(2.4, 1.6, 0.5, 1.0) or { r = 2.4, g = 1.6, b = 0.5, a = 1.0 },
+                intensity = 8.0,
+                radius = 0.16,
+                duration = 0.28,
+            },
+        },
+    }
+    return cachedFlakVisual
+end
 
 ---@param startPosition Position|Vec3f
 ---@param endPosition Position|Vec3f
@@ -377,6 +438,8 @@ function ProjectileSystem:clear()
     for i = #lights, 1, -1 do
         lights[i] = nil
     end
+    self.pdDefenders = {}
+    self.pdCooldowns = {}
     LightManager:setSourceLights("projectiles", lights)
 end
 
@@ -410,11 +473,83 @@ function ProjectileSystem:flown(record)
     return record.slot and self.shotField and self.shotField:getFlown(record.slot)
 end
 
+---Indexes active `antiSwarm` (point-defense) mounts per living ship battery.
+---@param batteries WeaponBattery[]|nil
+function ProjectileSystem:refreshPointDefense(batteries)
+    ---@type table<integer|string, PointDefenseDefender>
+    local defenders = {}
+    if batteries then
+        local WeaponSystem = require("Modules.Constructs.Systems.WeaponSystem")
+        for _, battery in ipairs(batteries) do
+            local ship = battery and battery.ship
+            local shipValid = ship and (not ship.isValid or ship:isValid())
+            local batteryValid = battery and (not battery.isValid or battery:isValid())
+            if shipValid and batteryValid then
+                local health = ship.get and ship:get(CoreComponents.Health)
+                if not (health and health:isDestroyed()) then
+                    local mountCount = 0
+                    local maxRangeGU = 0
+                    if battery.turrets and #battery.turrets > 0 then
+                        for _, mount in ipairs(battery.turrets) do
+                            if mount and mount.component and not mount.component.groupDisabled then
+                                local ok, spec = pcall(WeaponSystem.resolveWeapon, WeaponSystem, mount.component)
+                                local profile = ok and spec and WeaponClassData.forWeapon(spec) or nil
+                                if profile and profile.antiSwarm then
+                                    mountCount = mountCount + 1
+                                    local r = (spec and spec.range and spec.range > 0)
+                                        and math.min(spec.range, PD_RANGE_GU)
+                                        or PD_RANGE_GU
+                                    if r > maxRangeGU then maxRangeGU = r end
+                                end
+                            end
+                        end
+                    elseif battery.construction and battery.construction.loadout then
+                        for _, entry in ipairs(battery.construction.loadout) do
+                            local spec = entry and entry.weapon
+                            local profile = spec and WeaponClassData.forWeapon(spec) or nil
+                            if profile and profile.antiSwarm then
+                                mountCount = mountCount + 1
+                                local r = (spec and spec.range and spec.range > 0)
+                                    and math.min(spec.range, PD_RANGE_GU)
+                                    or PD_RANGE_GU
+                                if r > maxRangeGU then maxRangeGU = r end
+                            end
+                        end
+                    end
+                    if mountCount > 0 then
+                        local key = entityKey(ship)
+                        if key ~= nil then
+                            defenders[key] = {
+                                entity = ship,
+                                mountCount = mountCount,
+                                rangeGU = maxRangeGU > 0 and maxRangeGU or PD_RANGE_GU,
+                            }
+                            local cds = self.pdCooldowns[key]
+                            if not cds or #cds ~= mountCount then
+                                cds = {}
+                                for m = 1, mountCount do cds[m] = 0 end
+                                self.pdCooldowns[key] = cds
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+    self.pdDefenders = defenders
+    for key in pairs(self.pdCooldowns) do
+        if not defenders[key] then
+            self.pdCooldowns[key] = nil
+        end
+    end
+end
+
 ---Gathers the live Targetable contacts shots can hit this frame: each one's position,
 ---velocity, radius and health, read once a frame after the physics step, and hands them
 ---to the Rust `ShotField`.
+---@param batteries? WeaponBattery[]
 ---@return { entity: Entity, position: Position, radius: number, health: HealthComponent|nil }[] contacts
-function ProjectileSystem:refreshContacts()
+function ProjectileSystem:refreshContacts(batteries)
     local constructComps = getConstructComponents()
     local field = self:field()
     field:clearContacts()
@@ -453,6 +588,9 @@ function ProjectileSystem:refreshContacts()
     end
     self.contacts = contacts
     self.contactById = byId
+    if batteries ~= nil then
+        self:refreshPointDefense(batteries)
+    end
     return contacts
 end
 
@@ -548,10 +686,188 @@ local function strikeContact(self, field, eventIndex, record, entity)
     return true, false
 end
 
+---@param entity Entity|nil
+---@param byId table<integer, { entity: Entity, position: Position, radius: number, health: HealthComponent|nil }>
+---@return Position|nil pos, number radius
+local function defenderKinematics(entity, byId)
+    if not entity then return nil, 0 end
+    local numericId = tonumber(entity.id)
+    local contact = numericId and byId[numericId --[[@as integer]]] or nil
+    if contact and contact.position then
+        return contact.position, contact.radius or 0
+    end
+    if entity.isValid and not entity:isValid() then return nil, 0 end
+    local rbComp = entity.get and entity:get(PhysicsComponents.RigidBody)
+    if rbComp then
+        local body = rbComp:getRigidBody()
+        if body then
+            return body:getPos(), (rbComp.getRadius and rbComp:getRadius()) or 0
+        end
+    end
+    local tr = entity.get and entity:get(PhysicsComponents.Transform)
+    return tr and tr:getPos() or nil, 0
+end
+
+---Point-defense interception pass for incoming guided ordnance near ships with
+---active `antiSwarm` mounts (`FlakCannon`). Runs in Lua before `ShotField:step`
+---so intercepted torpedoes detonate in flight with zero hull or shield damage.
+---@param dt number
+---@return integer interceptedCount
+function ProjectileSystem:runPointDefense(dt)
+    local cooldowns = self.pdCooldowns
+    if cooldowns then
+        for _, cds in pairs(cooldowns) do
+            for m = 1, #cds do
+                if cds[m] > 0 then
+                    cds[m] = math.max(0, cds[m] - dt)
+                end
+            end
+        end
+    end
+
+    local defenders = self.pdDefenders
+    local field = self.shotField
+    local shotOf = self.shotOf
+    if not defenders or not next(defenders) or not field or not shotOf then
+        return 0
+    end
+
+    local byId = self.contactById or {}
+    ---@type { record: WeaponProjectile, pos: Position }[]
+    local intercepted = {}
+
+    for slot, record in pairs(shotOf) do
+        if record and not record.dissipating and not record._pdChecked then
+            local profile = WeaponClassData.forWeaponId(record.weaponId)
+            if profile and profile.guided then
+                field:getPos(slot, scratchHitPos)
+                local sx, sy, sz = scratchHitPos.x, scratchHitPos.y, scratchHitPos.z
+                local srcKey = entityKey(record.sourceShip)
+                local tgtKey = entityKey(record.targetEntity)
+
+                ---@type integer|string|nil
+                local chosenKey = nil
+                ---@type PointDefenseDefender|nil
+                local chosenDef = nil
+
+                if tgtKey ~= nil and tgtKey ~= srcKey and defenders[tgtKey] then
+                    local def = defenders[tgtKey]
+                    local dPos, dRad = defenderKinematics(def.entity, byId)
+                    if dPos then
+                        local dx, dy, dz = sx - dPos.x, sy - dPos.y, sz - dPos.z
+                        local lim = def.rangeGU + dRad
+                        if (dx * dx + dy * dy + dz * dz) <= lim * lim then
+                            chosenKey = tgtKey
+                            chosenDef = def
+                        end
+                    end
+                else
+                    local bestDistSq = math.huge
+                    for defKey, def in pairs(defenders) do
+                        if defKey ~= srcKey then
+                            local dPos, dRad = defenderKinematics(def.entity, byId)
+                            if dPos then
+                                local dx, dy, dz = sx - dPos.x, sy - dPos.y, sz - dPos.z
+                                local dSq = dx * dx + dy * dy + dz * dz
+                                local lim = def.rangeGU + dRad
+                                if dSq <= lim * lim and dSq < bestDistSq then
+                                    bestDistSq = dSq
+                                    chosenKey = defKey
+                                    chosenDef = def
+                                end
+                            end
+                        end
+                    end
+                end
+
+                if chosenKey ~= nil and chosenDef then
+                    local cds = cooldowns[chosenKey]
+                    local readyIdx = nil
+                    if cds then
+                        for m = 1, #cds do
+                            if cds[m] <= 0 then
+                                readyIdx = m
+                                break
+                            end
+                        end
+                    end
+                    if readyIdx then
+                        record._pdChecked = true
+                        cds[readyIdx] = PD_COOLDOWN
+                        if math.random() < PD_INTERCEPT_CHANCE then
+                            intercepted[#intercepted + 1] = {
+                                record = record,
+                                pos = Position(sx, sy, sz),
+                            }
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    if #intercepted > 0 then
+        local flakVisual = getFlakImpactVisual()
+        for _, hit in ipairs(intercepted) do
+            local record = hit.record
+            record.position.x = hit.pos.x
+            record.position.y = hit.pos.y
+            record.position.z = hit.pos.z
+            if record.battery then
+                self:spawnImpactEffect(record.battery, flakVisual, hit.pos, false, nil)
+            end
+            stopShot(self, record)
+        end
+    end
+
+    return #intercepted
+end
+
+---Returns true if any live guided projectile is approaching `targetEntity` within `rangeGU`.
+---@param targetEntity Entity|nil
+---@param rangeGU? number
+---@return boolean
+function ProjectileSystem:hasIncomingGuided(targetEntity, rangeGU)
+    local field = self.shotField
+    local shotOf = self.shotOf
+    if not targetEntity or not field or not shotOf then
+        return false
+    end
+    local tgtKey = entityKey(targetEntity)
+    if tgtKey == nil then
+        return false
+    end
+    local limit = rangeGU or (PD_RANGE_GU * 1.4)
+    local limitSq = limit * limit
+    local tPos = defenderKinematics(targetEntity, self.contactById or {})
+    if not tPos then
+        return false
+    end
+    for slot, record in pairs(shotOf) do
+        if record and not record.dissipating then
+            local profile = WeaponClassData.forWeaponId(record.weaponId)
+            if profile and profile.guided and entityKey(record.sourceShip) ~= tgtKey then
+                local shotTgtKey = entityKey(record.targetEntity)
+                if shotTgtKey == tgtKey or shotTgtKey == nil then
+                    field:getPos(slot, scratchHitPos)
+                    local dx = scratchHitPos.x - tPos.x
+                    local dy = scratchHitPos.y - tPos.y
+                    local dz = scratchHitPos.z - tPos.z
+                    if (dx * dx + dy * dy + dz * dz) <= limitSq then
+                        return true
+                    end
+                end
+            end
+        end
+    end
+    return false
+end
+
 ---Steps every shot in flight `dt` seconds as one batch in Rust, after the physics step
 ---(`refreshContacts` first): hits and expiries come back as events.
 ---@param dt number
 function ProjectileSystem:step(dt)
+    self:runPointDefense(dt)
     local field = self:field()
     local n = field:step(dt)
     if n == 0 then

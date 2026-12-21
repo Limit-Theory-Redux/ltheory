@@ -75,7 +75,27 @@ FittingDefinition.Stat = {
     FleetAura = "fleetAura",           -- add: passive combat bonus aura for nearby player fleet (0..0.5)
 }
 
----@param args table<string, unknown>
+---@class FittingDefinitionArgs
+---@field id integer
+---@field name string
+---@field displayName? string
+---@field description? string
+---@field slot string
+---@field sizeClass? string
+---@field moduleClass? string
+---@field itemName string
+---@field weaponId? integer
+---@field effects? { add?: table<string, number>, scale?: table<string, number> }
+---@field ability? { key: string, cooldown: number, duration?: number, magnitude?: number }
+---@field tool? { kind: string, cycle: number, units: integer }
+---@field prize? boolean
+---@field blackMarket? boolean
+---@field line? string
+---@field rank? integer
+---@field pattern? string
+---@field keystone? boolean
+
+---@param args FittingDefinitionArgs
 ---@return FittingDefinition
 function FittingDefinition.new(args)
     assert(args.name, "FittingDefinition needs a name")
@@ -313,12 +333,14 @@ end
 --- is "good" and a fall "warn".
 ---@return FittingAttribute[]
 function FittingDefinition:attributes()
+    ---@type FittingAttribute[]
     local out = {}
     local add = self.effects and self.effects.add or {}
     local scale = self.effects and self.effects.scale or {}
     for _, stat in ipairs(FittingDefinition.STATS) do
         local v = add[stat.key]
         if type(v) == "number" and v ~= 0 then
+            ---@type string
             local amount
             if stat.percent then
                 amount = string.format("%d%%", math.floor(math.abs(v) * 100 + 0.5))
@@ -338,10 +360,12 @@ function FittingDefinition:attributes()
         end
     end
     -- Stats the list above doesn't know yet still show, by their key
+    ---@type table<string, boolean>
     local known = {}
     for _, stat in ipairs(FittingDefinition.STATS) do known[stat.key] = true end
     for _, kind in ipairs({ "add", "scale" }) do
         local t = kind == "add" and add or scale
+        ---@type string[]
         local keys = {}
         for k in pairs(t) do if not known[k] then keys[#keys + 1] = k end end
         table.sort(keys)
@@ -370,6 +394,7 @@ end
 --- stat).
 ---@return string
 function FittingDefinition:describeEffects()
+    ---@type string[]
     local parts = {}
     for _, attr in ipairs(self:attributes()) do
         if attr.label ~= "Cooldown" then

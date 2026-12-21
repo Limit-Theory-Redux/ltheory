@@ -1490,7 +1490,11 @@ function Meridian:onStateSim(data)
     self:updateMining(dt)
     self:updateSalvage(dt)
     self:updateResourceHarvesting(dt)
-    if not self.playerDead then AbilitySystem:update(self.playerShip, dt) end
+    if not self.playerDead then
+        AbilitySystem:update(self.playerShip, dt)
+    elseif self.playerShip then
+        AbilitySystem:clearShip(self.playerShip)
+    end
     self:updateRevenge(dt)
     self:updateWanted(dt)
     -- Hot goods age on read inside StockComponent

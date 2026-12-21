@@ -14,8 +14,9 @@ local function toBytes(data)
     local n = #data
     if n == 0 then return "" end
     local buf = ffi.new("uint8_t[?]", n)
+    local bufArr = buf --[[@as table<integer, integer>]]
     for i = 1, n do
-        buf[i - 1] = data[i]
+        bufArr[i - 1] = data[i]
     end
     return ffi.string(buf, n)
 end

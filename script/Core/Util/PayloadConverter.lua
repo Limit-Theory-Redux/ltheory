@@ -1,4 +1,12 @@
+---@class PayloadArrayInfo
+---@field getter string|nil
+---@field ctype string|nil
+---@field convert? "bool"|"number"
+
 ---@class PayloadConverter
+---@field Cache table<integer, TableVal>
+---@field CacheIndex integer
+---@field ArrayTypes table<PayloadType, PayloadArrayInfo>|nil
 local PayloadConverter = {
     Cache = {},
     CacheIndex = 1, -- TODO: reusable indices/cache slots
@@ -13,6 +21,10 @@ end
 -- payload type -> element access description (built lazily: PayloadType is a runtime global)
 PayloadConverter.ArrayTypes = nil
 local function initArrayTypes()
+    ---@param getter string|nil
+    ---@param ctype string|nil
+    ---@param convert? "bool"|"number"
+    ---@return PayloadArrayInfo
     local function info(getter, ctype, convert)
         return { getter = getter, ctype = ctype, convert = convert }
     end
@@ -36,7 +48,7 @@ end
 -- Returns the element kind ("boolean" | "number" | "string") and the length for a proper non-empty
 -- sequence (keys are exactly 1..n, all elements of the same kind), "mixed" for a sequence with
 -- mixed/unsupported element types and nil for anything else (empty or has other keys).
----@param value table<unknown, unknown>
+---@param value table<TableKey, TableVal>
 ---@return string? kind
 ---@return integer? count
 function PayloadConverter.SequenceKind(value)
@@ -65,7 +77,7 @@ function PayloadConverter.SequenceKind(value)
 end
 
 -- Convert Lua table into payload one
----@param value table<string, unknown>
+---@param value table<string, TableVal>
 ---@return PayloadTable
 function PayloadConverter:valueToPayloadTable(value)
     local result = PayloadTable.Create()
@@ -139,6 +151,7 @@ end
 ---@param payloadTable PayloadTable
 ---@return table<string, any> fields the payload's fields, by name
 function PayloadConverter:tablePayloadToValue(payloadTable)
+    ---@type table<string, TableVal>
     local result = {}
     local fieldsCount = tonumber(payloadTable:len())
     for index = 0, fieldsCount - 1 do
@@ -186,6 +199,7 @@ function PayloadConverter:payloadToValue(payload)
     local arrayInfo = PayloadConverter.ArrayTypes[payloadType]
     if arrayInfo ~= nil then
         local count = math.floor(tonumber(payload:arrayLen()) or 0)
+        ---@type (string|boolean|number)[]
         local result = newTable(count, 0)
         if count == 0 then
             return result
@@ -196,11 +210,11 @@ function PayloadConverter:payloadToValue(payload)
             end
             return result
         end
-        local ptr = ffi.cast(arrayInfo.ctype, payload[arrayInfo.getter](payload))
+        local ptr = ffi.cast(arrayInfo.ctype, payload[arrayInfo.getter](payload)) --[[@as { [integer]: number }]]
         if arrayInfo.convert == "bool" then
             for i = 0, count - 1 do result[i + 1] = ptr[i] ~= 0 end
         elseif arrayInfo.convert == "number" then
-            for i = 0, count - 1 do result[i + 1] = tonumber(ptr[i]) end
+            for i = 0, count - 1 do result[i + 1] = tonumber(ptr[i]) --[[@as number]] end
         else
             for i = 0, count - 1 do result[i + 1] = ptr[i] end
         end

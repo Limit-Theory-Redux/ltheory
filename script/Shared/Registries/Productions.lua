@@ -9,12 +9,16 @@
 ---@class Productions
 local Productions = {}
 ---@private
+---@type table<integer, ProductionDefinition>
 Productions.byId = {}
 ---@private
+---@type table<string, ProductionDefinition>
 Productions.byName = {}
 ---@private
+---@type table<string, ProductionDefinition[]>
 Productions.byClass = {}
 ---@private
+---@type ProductionDefinition[]
 Productions.all = {}
 
 --- Register one recipe (called by `ProductionDefs.lua` through `Productions:add`).

@@ -19,9 +19,15 @@ if type(file.item) ~= "table" or #file.item == 0 then
     error("res/data/items.toml has no [[item]] entries", 0)
 end
 
-local groups, order = {}, {}
-local ids, names = {}, {}
-for _, entry in ipairs(file.item) do
+---@type table<string, ItemDefinition[]>
+local groups = {}
+---@type string[]
+local order = {}
+---@type table<integer, string>
+local ids = {}
+---@type table<string, string>
+local names = {}
+for _, entry in ipairs(file.item --[[@as table<string, TableVal>[] ]]) do
     local f = Fields.of(entry, "item", FIELDS)
     local id = f:id()
     f:unique(ids, id)

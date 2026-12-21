@@ -40,8 +40,9 @@ local function needEnum(tbl, key, label, f)
     return val
 end
 
+---@type table<integer, string>
 local ids = {}
-for _, entry in ipairs(file.hull) do
+for _, entry in ipairs(file.hull --[[@as { sockets?: { pairId: string, zone: string, surfaceBand: string, mountSizeClass: string, mountRole: string, z?: number, xFactor?: number }[], auxiliarySlots?: number, keystoneSlots?: number, cargoCapacity?: number, bonuses?: table<string, number>, lanceFrame?: boolean, planetFrame?: boolean, stats?: table<string, number>, capacitor?: table<string, number> }[] ]]) do
     local f = Fields.of(entry, "hull", FIELDS)
     local id = f:id()
     f:unique(ids, id)
@@ -51,6 +52,7 @@ for _, entry in ipairs(file.hull) do
     if not itemDef then
         f:fail("names no item '%s' (names are as in items.toml)", itemName)
     end
+    ---@type table<string, TableVal>[]
     local sockets = {}
     for _, s in ipairs(entry.sockets or {}) do
         sockets[#sockets + 1] = {

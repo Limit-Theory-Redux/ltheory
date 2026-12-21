@@ -128,7 +128,9 @@ end
 ---@return { [1]: integer, [2]: integer }[] sizes
 function UserSettings.resolutions()
     local resX, resY = GameState.render.resX, GameState.render.resY
-    local sizes, hasCurrent = {}, false
+    ---@type { [1]: integer, [2]: integer }[]
+    local sizes = {}
+    local hasCurrent = false
     for _, size in ipairs(standardResolutions) do
         sizes[#sizes + 1] = { size[1], size[2] }
         if size[1] == resX and size[2] == resY then hasCurrent = true end
@@ -282,10 +284,12 @@ local groups = {
 ---size), to compare with later (`differsFrom`) or to go back to (`restore`).
 ---@return SettingsSnapshot snapshot
 function UserSettings.snapshot()
+    ---@type table<string, SettingValue>
     local values = {}
+    local gs = GameState --[[@as table<string, table<string, SettingValue>>]]
     for _, entries in pairs(groups) do
         for _, entry in ipairs(entries) do
-            values[entry[1] .. "." .. entry[2]] = GameState[entry[1]][entry[2]]
+            values[entry[1] .. "." .. entry[2]] = gs[entry[1]][entry[2]]
         end
     end
     return { values = values, resX = GameState.render.resX, resY = GameState.render.resY }
@@ -318,9 +322,10 @@ end
 ---and apply them (the Settings screen's "Undo changes").
 ---@param snapshot SettingsSnapshot from `UserSettings.snapshot`
 function UserSettings.restore(snapshot)
+    local gs = GameState --[[@as table<string, table<string, SettingValue>>]]
     for _, entries in pairs(groups) do
         for _, entry in ipairs(entries) do
-            GameState[entry[1]][entry[2]] = snapshot.values[entry[1] .. "." .. entry[2]]
+            gs[entry[1]][entry[2]] = snapshot.values[entry[1] .. "." .. entry[2]]
         end
     end
     UserSettings.applyAll()
@@ -334,9 +339,11 @@ end
 ---Put one Settings tab's values back to their defaults and apply them.
 ---@param group "interface"|"hud"|"graphics"|"audio"
 function UserSettings.reset(group)
+    local gs = GameState --[[@as table<string, table<string, SettingValue>>]]
+    local defs = defaults --[[@as table<string, table<string, SettingValue>>]]
     for _, entry in ipairs(groups[group] or {}) do
         local category, key = entry[1], entry[2]
-        GameState[category][key] = defaults[category][key]
+        gs[category][key] = defs[category][key]
     end
 
     if group == "graphics" then
