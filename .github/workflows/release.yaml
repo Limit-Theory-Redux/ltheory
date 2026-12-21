@@ -47,6 +47,7 @@ jobs:
 
   build-platforms:
     needs: gen-build-version
+    if: (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
     uses: ./.github/workflows/_build-platforms.yaml
     with:
       build_version: ${{ needs.gen-build-version.outputs.build }}
@@ -56,6 +57,7 @@ jobs:
 
   release:
     name: New release
+    if: (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
     # The environment is where the signing key lives. A nightly reads nothing
     # from it; a tagged release needs GAME_SIGNING_PRIVATE_KEY to be set here.
     environment: game-release-signing
