@@ -896,6 +896,83 @@ mod tests {
         assert!(l.room("ip:b", 3, now));
     }
 
+    #[tokio::test]
+    async fn persisted_report_redacts_windows_and_macos_usernames() {
+        let dir = std::env::temp_dir().join(format!(
+            "crash-relay-pii-test-{}-{}",
+            std::process::id(),
+            chrono::Utc::now().timestamp_nanos_opt().unwrap_or_default()
+        ));
+        let app = Arc::new(App {
+            upload_key: KEY.to_string(),
+            github: GitHub::new("unused".into(), "owner/unused".into()),
+            store: Mutex::new(Store::open(&dir)),
+            data_dir: dir.clone(),
+            limits: Mutex::new(Limiter::default()),
+            bad_limits: Mutex::new(BadKeyLimiter::default()),
+            trusted_proxies: Vec::new(),
+            in_flight: std::sync::Mutex::new(HashMap::new()),
+            body_read_timeout: BODY_READ_TIMEOUT,
+            rate_per_hour: 30,
+            global_per_hour: 300,
+            new_crashes_per_hour: 20,
+        });
+        let report_body = "\
+Crash report, 2026-12-21 10:00:00 UTC
+Build: meridian 0.7.0 (git v0.7.0, built 2026-12-21)
+OS: windows x86_64
+
+Error: test failure
+
+Last 6 log lines:
+C:\\Users\\Alpha Beta\\AppData\\Local\\meridian\\user.ini
+/Users/Gamma Delta/Library/Application Support/meridian/user.ini
+C:\\\\Users\\\\EpsilonUser\\\\AppData\\\\meridian\\\\user.ini
+c:/users/ZetaUser/AppData/meridian/user.ini
+/home/ControlLinux/.local/share/meridian/user.ini
+C:\\Users\\ControlWin\\AppData\\meridian\\user.ini
+";
+        let payload = json!({
+            "install": "0123456789abcdef",
+            "report": report_body,
+        })
+        .to_string();
+
+        // Offline: GitHub API call fails after the scrubbed report is persisted to disk.
+        let _ = post(&app, KEY, "application/json", &payload).await;
+
+        let reports_root = dir.join("reports");
+        let mut saved_files = Vec::new();
+        for sig_entry in std::fs::read_dir(&reports_root).unwrap() {
+            let sig_dir = sig_entry.unwrap().path();
+            for file_entry in std::fs::read_dir(&sig_dir).unwrap() {
+                saved_files.push(file_entry.unwrap().path());
+            }
+        }
+        assert_eq!(saved_files.len(), 1);
+        let saved = std::fs::read_to_string(&saved_files[0]).unwrap();
+        for leaked in [
+            "Alpha",
+            "Beta",
+            "Gamma",
+            "Delta",
+            "EpsilonUser",
+            "ZetaUser",
+            "ControlLinux",
+            "ControlWin",
+        ] {
+            assert!(!saved.contains(leaked), "{leaked} leaked in:\n{saved}");
+        }
+        assert!(saved.contains("~\\AppData\\Local\\meridian\\user.ini"));
+        assert!(saved.contains("~/Library/Application Support/meridian/user.ini"));
+        assert!(saved.contains("~\\\\AppData\\\\meridian\\\\user.ini"));
+        assert!(saved.contains("~/AppData/meridian/user.ini"));
+        assert!(saved.contains("~/.local/share/meridian/user.ini"));
+        assert!(saved.contains("~\\AppData\\meridian\\user.ini"));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     async fn spawn_test_server(app: Arc<App>) -> SocketAddr {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
