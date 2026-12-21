@@ -221,7 +221,7 @@ end
 ---@param align? string
 ---@param s number
 local function drawText(str, x, y, size, fontName, rgb, alpha, align, s)
-    local px = math.max(9, math.floor(size * s + 0.5))
+    local px = math.max(11, math.floor(size * s + 0.5))
     local boxW, boxH = 180 * s, size * 1.6 * s
     local left = x
     if align == "right" then
@@ -497,7 +497,7 @@ function RadialFlightHud.render()
         Gui:text("Warp Interdicted", Cache.Font(LABEL_FONT, math.max(12, math.floor(15 * s))) --[[@as Font]],
             Color(1.0, 0.30, 0.26, 1.0))
         Gui:text(tostring(interdict.who or "Hostile"),
-            Cache.Font(VALUE_FONT, math.max(10, math.floor(12 * s))) --[[@as Font]],
+            Cache.Font(VALUE_FONT, math.max(11, math.floor(12 * s))) --[[@as Font]],
             Color(1.0, 0.84, 0.80, 0.96))
         Gui:endContainer()
         Gui:endContainer()

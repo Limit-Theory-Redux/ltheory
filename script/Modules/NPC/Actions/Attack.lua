@@ -19,6 +19,12 @@ end)
 local GIVE_UP_RANGE = 24.0 -- game units (240 km)
 local GIVE_UP_TIME = 18.0  -- seconds out of reach before breaking off
 
+local BRACE_SHIELD_THRESHOLD = 0.35
+local BRACE_DURATION = 4.0
+local BRACE_DAMAGE_MULT = 0.65
+local BRACE_COOLDOWN_MIN = 18.0
+local BRACE_COOLDOWN_MAX = 24.0
+
 -- NpcSystem:isFighting looks for this on the stack
 Attack.isAttack = true
 
@@ -71,6 +77,8 @@ function Attack:onStart(npc, ctx)
     self.volleyCd = self.isHeavy and ctx.rng:getUniformRange(10, 16) or 999
     self.volleyCharge = 0
     self.volleyActive = 0
+    self.braceCd = 0
+    self.braceActive = 0
     if ctx.game and ctx.game.playerShip and self.target == ctx.game.playerShip and ctx.game.onBountyEngaged then
         ctx.game:onBountyEngaged(npc)
     end
@@ -111,6 +119,37 @@ function Attack:onUpdate(npc, ctx, dt)
         if ctx.rng:getUniform() < 0.30 then self.orbitDir = -self.orbitDir end
     end
     self.elevPhase = self.elevPhase + dt * 0.35
+
+    -- Heavy ship defensive brace cycle when shields drop below 35%
+    if self.isHeavy then
+        local flight = npc.entity:get(ConstructComponents.ShipFlightControl)
+        if self.braceActive > 0 then
+            self.braceActive = self.braceActive - dt
+            if self.braceActive <= 0 then
+                self.braceActive = 0
+                if flight then flight.damageBarrierMult = nil end
+            end
+        else
+            if self.braceCd > 0 then
+                self.braceCd = math.max(0, self.braceCd - dt)
+            end
+            if self.braceCd <= 0 and flight then
+                local defense = npc.entity:get(ConstructComponents.Defense)
+                local maxShield = defense and defense:getMaxShield() or 0
+                local curShield = defense and defense:getCurrentShield() or 0
+                if maxShield > 0 and curShield < maxShield * BRACE_SHIELD_THRESHOLD then
+                    self.braceActive = BRACE_DURATION
+                    self.braceCd = ctx.rng:getUniformRange(BRACE_COOLDOWN_MIN, BRACE_COOLDOWN_MAX)
+                    flight.damageBarrierMult = BRACE_DAMAGE_MULT
+                    if Meridian and Meridian.playerShip == self.target and Meridian.notify then
+                        local label = npc.label or "Heavy hostile"
+                        Meridian:notify(string.format("%s raising defensive brace!", label),
+                            { 0.45, 0.78, 1.0 })
+                    end
+                end
+            end
+        end
+    end
 
     -- Heavy ship telegraphed salvo cycle against the player
     if self.isHeavy and Meridian and Meridian.playerShip == self.target and dist <= self.orbitRadius * 1.5 then
@@ -178,6 +217,21 @@ function Attack:onUpdate(npc, ctx, dt)
         if self.outOfReach > GIVE_UP_TIME then self:finish(npc) end
     else
         self.outOfReach = 0
+    end
+end
+
+---@param npc NpcRecord
+function Attack:onStop(npc)
+    self.braceActive = 0
+    self.volleyActive = 0
+    self.volleyCharge = 0
+    local entity = npc and npc.entity
+    if entity and (not entity.isValid or entity:isValid()) then
+        local flight = entity:get(ConstructComponents.ShipFlightControl)
+        if flight then
+            flight.damageBarrierMult = nil
+            flight.weaponOverclockDmg = nil
+        end
     end
 end
 

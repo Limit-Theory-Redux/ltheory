@@ -2,7 +2,9 @@
 --- (RichText): what it is, who holds it, how far, what it means to you.
 --- Drawn after everything else (`renderOverlay`), beside the cursor, in the
 --- look of the item card (ItemTooltip).
+local HoverIntent = require("UI.HmGui.Components.HoverIntent")
 local Cache = require("Render.Cache")
+local E = require("UI.HmGui.Styles.EdgeStyle")
 
 ---@class EntityTooltip
 local EntityTooltip = {}
@@ -19,7 +21,7 @@ local BAD_COL     = Color(1.00, 0.45, 0.42, 1.00)
 local CARD_W = 280
 local INNER_W = CARD_W - 26
 local NAME_FONT, NAME_SIZE = "TitilliumWebSemiBold", 15
-local PILL_FONT, PILL_SIZE = "TitilliumWebSemiBold", 10
+local PILL_FONT, PILL_SIZE = "TitilliumWebSemiBold", 12
 local ROW_FONT, ROW_SIZE = "TitilliumWeb", 12
 local ROW_H, NOTE_H = 18, 16
 
@@ -162,11 +164,17 @@ local function wrap(text, width)
 end
 
 --- Draw the card of the name hovered this frame, if any.
+---@type HoverIntentState<RichRef>
+local intent = HoverIntent.new()
+
 function EntityTooltip.renderOverlay()
-    local ref = hovered
+    local now = hovered
     hovered = nil
+    if require("UI.HmGui.Views.Gameplay.ContextMenu").isOpen() then now = nil end
+    -- Shown after a short hover and faded in and out (HoverIntent)
+    local key = now and string.format("%s:%s:%s:%s", now.kind, tostring(now.id), tostring(now.key), now.name) or nil
+    local ref, alpha = HoverIntent.step(intent, now, key)
     if not ref then return end
-    if require("UI.HmGui.Views.Gameplay.ContextMenu").isOpen() then return end
     local card = EntityTooltip.describe(ref)
     if not card then return end
     local note = card.note and wrap(card.note, INNER_W) or nil
@@ -185,6 +193,7 @@ function EntityTooltip.renderOverlay()
 
     Gui:beginLayerAtPos(Vec2f(x, y))
     Gui:beginHorizontalContainer()
+    Gui:setAlpha(alpha)
     Gui:setScale(s)
     Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Top)
     Gui:setBackgroundColor(CARD_BG)
@@ -200,18 +209,23 @@ function EntityTooltip.renderOverlay()
     Gui:beginVerticalContainer()
     Gui:setFixedWidth(CARD_W - 3)
     -- Header: the name and what it is
+    local nameFont = Cache.Font(NAME_FONT, NAME_SIZE) --[[@as Font]]
+    local pillFont = Cache.Font(PILL_FONT, PILL_SIZE) --[[@as Font]]
+    local pillW = pillFont:getSize(card.pill).z + 12
+    local titleMaxW = math.max(20, INNER_W - pillW - 8)
     Gui:beginStackContainer()
     Gui:setFixedWidth(CARD_W - 3)
     Gui:setPadding(11, 8)
+    Gui:setClipping(true)
     Gui:setBackgroundColor(Color(card.color.r, card.color.g, card.color.b, 0.08))
-    Gui:text(card.title, Cache.Font(NAME_FONT, NAME_SIZE) --[[@as Font]], card.color)
+    Gui:text(E.truncate(card.title, nameFont, titleMaxW), nameFont, card.color)
     Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
     Gui:beginStackContainer()
     Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
     Gui:setPadding(5, 1)
     Gui:setBorderWidth(1)
     Gui:setBorderColor(Color(card.color.r, card.color.g, card.color.b, 0.5))
-    Gui:text(card.pill, Cache.Font(PILL_FONT, PILL_SIZE) --[[@as Font]], card.color)
+    Gui:text(card.pill, pillFont, card.color)
     Gui:endContainer()
     Gui:endContainer()
     Gui:beginStackContainer()
@@ -220,15 +234,20 @@ function EntityTooltip.renderOverlay()
     Gui:endContainer()
 
     -- The facts
+    local labelFont = Cache.Font(ROW_FONT, ROW_SIZE) --[[@as Font]]
+    local valueFont = Cache.Font("TitilliumWebSemiBold", ROW_SIZE) --[[@as Font]]
     Gui:beginVerticalContainer()
     Gui:setPadding(11, 8)
     Gui:setSpacing(0)
     for _, row in ipairs(card.rows) do
+        local labelW = labelFont:getSize(row[1]).z
+        local valMaxW = math.max(20, INNER_W - labelW - 10)
         Gui:beginStackContainer()
         Gui:setFixedSize(INNER_W, ROW_H)
-        Gui:text(row[1], Cache.Font(ROW_FONT, ROW_SIZE) --[[@as Font]], LABEL_COL)
+        Gui:setClipping(true)
+        Gui:text(row[1], labelFont, LABEL_COL)
         Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
-        Gui:text(row[2], Cache.Font("TitilliumWebSemiBold", ROW_SIZE) --[[@as Font]], row[3] or VALUE_COL)
+        Gui:text(E.truncate(row[2], valueFont, valMaxW), valueFont, row[3] or VALUE_COL)
         Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
         Gui:endContainer()
     end

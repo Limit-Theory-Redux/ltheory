@@ -23,14 +23,19 @@ DIAGNOSTIC_CODE = "no-unknown"
 
 
 class _HasFileAndCode(Protocol):
-    file: str
-    code: str
+    @property
+    def file(self) -> str: ...
+    @property
+    def code(self) -> str: ...
 
 
 class _HasLocation(Protocol):
-    file: str
-    line: int
-    col: int
+    @property
+    def file(self) -> str: ...
+    @property
+    def line(self) -> int: ...
+    @property
+    def col(self) -> int: ...
 
 
 T = TypeVar("T", bound=_HasFileAndCode)

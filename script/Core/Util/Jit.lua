@@ -5,6 +5,7 @@ local jv     = require('jit.v')
 local jd     = require('jit.dump')
 local bc     = require('jit.bc')
 
+---@class Jit
 local Jit    = {}
 
 function Jit.GetBytecode(fn)

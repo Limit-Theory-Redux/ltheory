@@ -8,6 +8,7 @@ local Sfx = require("Shared.Audio.Sfx")
 local E = require("UI.HmGui.Styles.EdgeStyle")
 local Items = require("Shared.Registries.Items")
 local ItemTooltip = require("UI.HmGui.Components.Hud.ItemTooltip")
+local HudLanes = require("UI.HmGui.Components.Hud.HudLanes")
 
 ---@class AckAlertItem
 ---@field id integer
@@ -152,7 +153,7 @@ function AckAlertsPanel.render()
 
     -- Compact header strip: count + DISMISS ALL
     Gui:beginStackContainer()
-    Gui:setFixedSize(WIDTH, 22)
+    Gui:setFixedSize(WIDTH, E.fitWidth(24))
     Gui:setPadding(10, 0)
     Gui:setBackgroundColor(Color(0.03, 0.04, 0.055, 0.88))
     Gui:setBorderWidth(1)
@@ -162,9 +163,9 @@ function AckAlertsPanel.render()
     Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
     Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
     Gui:setSpacing(6)
-    Gui:text(string.format("ALERTS (%d)", #alerts), E.font(10, "medium"), C.sub)
+    Gui:text(string.format("ALERTS (%d)", #alerts), E.font(E.type.label, "medium"), C.sub)
     if #alerts > MAX_VISIBLE then
-        Gui:text(string.format("+%d queued", #alerts - MAX_VISIBLE), E.font(10), C.dim)
+        Gui:text(string.format("+%d queued", #alerts - MAX_VISIBLE), E.font(E.type.caption), C.dim)
     end
     Gui:endContainer()
 
@@ -176,7 +177,7 @@ function AckAlertsPanel.render()
         anyOver = true
         Gui:setBackgroundColor(C.hover)
     end
-    Gui:text("DISMISS ALL", E.font(10, "medium"), allHover and C.teal or C.dim)
+    Gui:text("DISMISS ALL", E.font(E.type.label, "medium"), allHover and C.teal or C.dim)
     Gui:endContainer()
     if allHover and mousePressed then
         dismissAll = true
@@ -217,7 +218,7 @@ function AckAlertsPanel.render()
         -- Top row: kicker + dismiss [x]
         Gui:beginStackContainer()
         Gui:setFixedWidth(WIDTH - 23)
-        Gui:text(a.kicker, E.font(10, "medium"), Color(c[1], c[2], c[3], 0.92 * fade))
+        Gui:text(a.kicker, E.font(E.type.label, "medium"), Color(c[1], c[2], c[3], 0.92 * fade))
         Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
 
         Gui:beginStackContainer()
@@ -228,7 +229,7 @@ function AckAlertsPanel.render()
             anyOver = true
             Gui:setBackgroundColor(C.hover)
         end
-        Gui:text("OK  ×", E.font(10, "medium"), xHover and C.teal or C.dim)
+        Gui:text("OK  ×", E.font(E.type.label, "medium"), xHover and C.teal or C.dim)
         Gui:endContainer()
         if xHover and mousePressed then
             dismissId = a.id
@@ -248,7 +249,7 @@ function AckAlertsPanel.render()
                 Gui:endContainer()
             end
             if a.extra and a.extra ~= "" then
-                Gui:text(a.extra, E.font(11), C.gold)
+                Gui:text(a.extra, E.font(E.type.caption), C.gold)
             end
         end
 
@@ -260,6 +261,12 @@ function AckAlertsPanel.render()
             dismissId = a.id
         end
     end
+
+    local stackPos, stackSize = Gui:containerPos(), Gui:containerSize()
+    local bottomY = (stackSize.y > 0)
+        and (stackPos.y + stackSize.y)
+        or ((topY + 22 + shown * 54) * s)
+    HudLanes.reserveTopCenter(bottomY)
 
     Gui:endContainer()
     Gui:endContainer()

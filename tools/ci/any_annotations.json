@@ -3,10 +3,8 @@
   "files": {
     "engine/lib/phx/script/ffi_ext/EventBus.lua": 3,
     "engine/lib/phx/script/ffi_ext/TaskQueue.lua": 3,
-    "engine/lib/phx/script/meta_manual/Globals.lua": 99,
     "engine/lib/phx/script/meta_manual/MathTypes.lua": 1,
     "engine/lib/phx/script/meta_manual/RenderExt.lua": 3,
-    "engine/lib/phx/script/meta_manual/ScriptGlobals.lua": 1,
     "script/Config/Aliases.lua": 1,
     "script/Config/Gen/Rulesets/__init__.lua": 7,
     "script/Config/Scenarios/Custom.lua": 1,
@@ -29,7 +27,6 @@
     "script/Modules/Constructs/Systems/WeaponBattery.lua": 2,
     "script/Modules/Economy/Managers/BountyBoard.lua": 1,
     "script/Modules/Economy/Managers/ContractBoard.lua": 2,
-    "script/Modules/Economy/Managers/MarketEvents.lua": 1,
     "script/Modules/Economy/Managers/PlayerStations.lua": 1,
     "script/Modules/Economy/Systems/LootSystem.lua": 1,
     "script/Modules/NPC/Comms.lua": 5,

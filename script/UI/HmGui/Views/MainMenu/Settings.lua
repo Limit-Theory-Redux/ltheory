@@ -15,7 +15,7 @@ local UserSettings = require("Shared.UserSettings")
 local ControlsHelp = require("Input.ControlsHelp")
 local MenuStyle = require("UI.HmGui.Styles.MenuStyle")
 
--- The tabs follow the start menu mockups: Interface, Graphics, Audio, Keybinding,
+-- The tabs follow the start menu mockups: Interface, Graphics, Audio, Keybindings,
 -- in the menu style (UI/HmGui/Styles/MenuStyle.lua), with HUD (when each HUD
 -- element shows, after the HUD modes mock) after Interface. Only settings the
 -- game acts on are shown. Positions are design pixels inside the panel.
@@ -39,6 +39,9 @@ end
 ---@type SettingsSnapshot|nil
 local savedSettings = nil
 local confirmBack = false
+---@type TimeStamp|nil
+local savedAt = nil
+local SAVE_CONFIRM_SECONDS = 2
 
 function SettingsView:onInput() end
 function SettingsView:onUpdate(_dt) end
@@ -46,17 +49,19 @@ function SettingsView:onUpdate(_dt) end
 function SettingsView:onViewOpen(_isPageOpen)
     savedSettings = UserSettings.snapshot()
     confirmBack = false
+    savedAt = nil
 end
 
 --- Leaving the Settings screen saves the settings to user.ini, so they are kept
 --- however the game is closed afterwards (not only through the Exit button).
 function SettingsView:onViewClose(_isPageClose)
     confirmBack = false
+    savedAt = nil
     InitFiles:writeUserInits()
 end
 
 local settingsCategory = 1
-local settingsCategoryNames = { "Interface", "HUD", "Graphics", "Audio", "Keybinding" }
+local settingsCategoryNames = { "Interface", "HUD", "Graphics", "Audio", "Keybindings" }
 
 --- Show one of the settings tabs (1 = Interface … `getCategoryCount()`), as its
 --- nav item does. Used by the menu smoke test (`States/App/Tests/MenuSmokeTest.lua`).
@@ -170,7 +175,7 @@ local interfaceTab = flatten {
         function() return GameState.input.invertPitch end,
         function(v) GameState.input.invertPitch = v end),
     checkRow(378, 162, "Draw HUD",
-        "Shows the HUD when a game starts.\nV hides and shows it during a game.",
+        "Shows the HUD when a game starts.\nF9 hides and shows it during a game.",
         function() return GameState.ui.drawHud end,
         function(v) GameState.ui.drawHud = v end),
     checkRow(378, 220, "Show HUD Indicator Names",
@@ -207,7 +212,7 @@ local function hudRow(y, name, about, control)
     return {
         UIComponent.MenuLabel { x = HUD_COLUMNS.element, y = y, h = 40, text = name },
         UIComponent.MenuLabel {
-            x = HUD_COLUMNS.element, y = y + 40, h = 30, size = 20, font = "regular", color = MenuStyle.color.dim,
+            x = HUD_COLUMNS.element, y = y + 40, h = 52, size = 20, font = "regular", color = MenuStyle.color.dim,
             text = about
         },
         control,
@@ -215,11 +220,7 @@ local function hudRow(y, name, about, control)
 end
 
 local hudTab = flatten {
-    UIComponent.MenuLabel { x = HUD_COLUMNS.element, y = 80, size = 34, text = "ELEMENT", color = MenuStyle.color.text },
-    UIComponent.MenuLabel {
-        x = HUD_COLUMNS.shows, y = 80, w = HUD_COLUMNS.showsW, size = 34, align = "center", text = "SHOWS",
-        color = MenuStyle.color.text
-    },
+    UIComponent.MenuLabel { x = HUD_COLUMNS.element, y = 80, size = 34, text = "HUD", color = MenuStyle.color.text },
     UIComponent.MenuRaw {
         x = HUD_COLUMNS.element, y = 140, w = HUD_COLUMNS.right - HUD_COLUMNS.element, h = 4,
         ---@param ctx MenuContext
@@ -229,15 +230,15 @@ local hudTab = flatten {
             Gui:setBackgroundColor(MenuStyle.color.rule)
         end
     },
-    hudRow(176, "Popup time", "How long a popup stays after its news.", UIComponent.MenuSlider {
+    hudRow(176, "Popup Time", "How long HUD popups stay visible after an alert.", UIComponent.MenuSlider {
         x = HUD_COLUMNS.shows, y = 146, label = "",
-        toolTip = "How long a HUD element that pops up stays after its news.",
+        toolTip = "How long HUD popups stay visible after an alert.",
         min = 1, max = 15, increment = 1,
         format = function(v) return string.format("%d s", math.floor(v + 0.5)) end,
         get = function() return GameState.ui.hudPopupTime end,
         set = function(v) GameState.ui.hudPopupTime = v end
     }),
-    hudRow(276, "Fade when idle", "Dims after a few quiet seconds, then hides; combat, a hit,\na target or a key brings it back.", UIComponent.MenuCheckbox {
+    hudRow(276, "Fade When Idle", "Dims after a few quiet seconds, then hides; combat, a hit,\na target or a key brings it back.", UIComponent.MenuCheckbox {
         x = HUD_COLUMNS.shows + HUD_COLUMNS.showsW / 2 - 20, y = 276,
         toolTip = "The HUD dims after 4 s with nothing happening and hides after 10 s.",
         get = function() return GameState.ui.hudFade end,
@@ -365,7 +366,7 @@ local graphicsTab = flatten {
     speedRow(290, "Field of View", "speedFov",
         "The view widens as you speed up, with a short push when boost\nstarts and when warp speed engages."),
     speedRow(344, "Camera Shake", "speedShake",
-        "Camera shake from flight rumble, travel drive kicks, incoming hits,\nnearby explosions, debris impacts, and system jumps."),
+        "Camera shake from flight rumble, warp speed kicks, incoming hits,\nnearby explosions, debris impacts, and system jumps."),
     speedRow(398, "Motion Blur", "speedBlur",
         "Blur streaking out from your ship when boosting and at warp speed."),
     speedRow(452, "Chromatic Aberration", "speedAberration",
@@ -547,6 +548,20 @@ end
 local function save()
     InitFiles:writeUserInits()
     savedSettings = UserSettings.snapshot()
+    savedAt = TimeStamp.Now()
+end
+
+---@return string
+local function saveButtonTitle()
+    if savedAt then
+        if savedAt:getElapsed() >= SAVE_CONFIRM_SECONDS
+            or (savedSettings and UserSettings.differsFrom(savedSettings)) then
+            savedAt = nil
+        else
+            return "Saved"
+        end
+    end
+    return "Save"
 end
 
 ---Back: straight to the main menu, or first ask about unsaved changes.
@@ -617,7 +632,7 @@ SettingsView:addContent(UIComponent.MenuScreen {
                 UIComponent.MenuNav { y = 288, items = navItems, align = "left", itemHeight = 55, size = 28, selected = function() return settingsCategory end },
                 UIComponent.MenuButton { x = 30, y = 1006, w = 112, h = 36, title = "Back", callback = back },
                 UIComponent.MenuButton {
-                    x = 191, y = 1006, w = 112, h = 36, title = "Save",
+                    x = 191, y = 1006, w = 112, h = 36, title = saveButtonTitle,
                     toolTip = "Saves the settings.",
                     callback = save
                 },

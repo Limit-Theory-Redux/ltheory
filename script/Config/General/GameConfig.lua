@@ -625,12 +625,12 @@ Config.game = {
         importBelow    = 0.35,
         importTo       = 0.6,
         exportAbove    = 1.0,
-        galaxyDepth    = 1.0,
-        galaxyHours    = 12,
+        galaxyDepth    = 2.5,
+        galaxyHours    = 3.0,
         minExportWorth = 1500,
         exportChance   = 0.5,
-        budget         = { 6000, 14000 },
-        maxLines       = 6,
+        budget         = { 12000, 28000 },
+        maxLines       = 8,
     },
 
     -- What the goods are for (Modules/Economy/Managers/Demand.lua). Every
@@ -716,11 +716,18 @@ Config.game = {
     -- (easing in and out over `ramp` of the time). Posted as news within
     -- `newsRange` jumps. Each kind picks `count` goods of its `groups`.
     marketEvents = {
-        interval  = { 240, 480 },   -- seconds between events
-        maxActive = 4,
-        range     = 3,  -- [jumps]
-        newsRange = 3,  -- [jumps]
-        ramp      = 0.15,
+        interval         = { 240, 480 },   -- seconds between events
+        maxActive        = 4,
+        range            = 3,  -- [jumps]
+        newsRange        = 3,  -- [jumps]
+        ramp             = 0.15,
+        systemCooldown   = 480,  -- seconds after an event ends before the same system can fire again
+        kindCooldown     = 1800, -- seconds for a recently fired/ended event kind to recover full weight
+        kindPenalty      = 0.2,  -- minimum weight multiplier immediately after a kind fires or ends
+        famineStockRatio = 0.40, -- consumable stock below this share of target boosts famine
+        -- Hard caps and per-signal steps for live-system world-state weight multipliers
+        worldBoosts    = { raids = 2.5, boom = 2.0, famine = 2.5 },
+        worldBoostStep = { raids = 0.5, boom = 0.35, famine = 0.5 },
         kinds = {
             { id = "fire", weight = 3, groups = { "Refined Materials" }, count = { 1, 2 },
               factor = { 1.6, 2.4 }, duration = { 900, 1800 },
@@ -1171,12 +1178,30 @@ Config.game = {
     -- Retune with the tool, not by eye.
     trade = {
         targetValue     = 12000, -- credits' worth of each thing a station likes to keep
+        moonMineralTargetValue = 72000, -- deeper target book for high-value moon minerals
+        targetValueByGroup = {
+            ["Ore"]               = 12000,
+            ["Gases"]             = 12000,
+            ["Raw Materials"]     = 18000,
+            ["Consumable"]        = 12000,
+            ["Refined Materials"] = 12000,
+            ["Components"]        = 12000,
+        },
         minTargetUnits  = 4,     -- ...but at least this many units of it
         priceSoftness   = 25,    -- units added to both sides of the scarcity ratio
         minScarcity     = 0.35,  -- a glut never takes the price below this much of equilibrium
         maxScarcity     = 2.5,   -- ...nor a shortage above this much
         spread          = 0.09,  -- the house's cut either side of the price
         buyCeiling      = 4.0,   -- a station stops buying a thing at this many targets
+        buyCeilingByGroup = {
+            ["Ore"]               = 60.0,
+            ["Gases"]             = 70.0,
+            ["Raw Materials"]     = 50.0,
+            ["Consumable"]        = 50.0,
+            ["Refined Materials"] = 12.0,
+            ["Components"]        = 8.0,
+            ["Data"]              = 8.0,
+        },
         defaultPrice    = 100,   -- for an item with no equilibrium price
         startStockMin   = 0.4,   -- a new station opens with this fraction of target...
         startStockMax   = 1.4,   -- ...to this much
@@ -1211,10 +1236,10 @@ Config.game = {
         orderShare     = 0.5,    -- the share of its shortfall or surplus it puts on the book at once
         depth          = 4,      -- ...in this many steps, each at its valuation after the ones before
         reserveShare   = 0.5,    -- the share of its target it keeps back rather than offering
-        scrapFactor    = 0.04,   -- what a station pays for something nobody bid for (a last
-                                 -- resort: low enough that dumping never out-earns active markets)
-        scrapMaxPrice  = 12,     -- cap on per-unit scrap buyout for high-value anomalies/goods
-        remoteJumps    = 3,      -- jumps away whose books can still be read (a module may raise it)
+        scrapFactor           = 0.04, -- what a station pays for untraded junk / waste nobody bid for
+        scrapMaxPrice         = 12,   -- cap on per-unit scrap buyout for untraded junk / waste
+        bulkLiquidationFactor = 0.22, -- overflow buyout share of live station valuation for traded commodities
+        remoteJumps           = 3,    -- jumps away whose books can still be read (a module may raise it)
     },
 
     -- Stations making things (Modules/Economy/Systems/ProductionSystem.lua).
@@ -1274,8 +1299,10 @@ Config.game = {
     -- outputs back in it; the station takes a cut of each finished run.
     factory = {
         rentableLines     = 3,     -- lines a station will rent out
-        rentShare         = 0.05,  -- the station's cut of what a run's non-waste outputs are worth
-        rentMinFee        = 5,     -- ...but never less than this
+        rentShare         = 0.03,  -- the station's cut of what a run's non-waste outputs are worth
+        rentMinFee        = 3,     -- ...but never less than this
+        playerSpeedBonus  = 1.25,  -- throughput multiplier on player-leased and player-owned lines
+        playerBonusChance = 0.08,  -- base chance per run of +1 primary output unit on player lines
         -- A permanent schematic (Managers/PlayerBlueprints.lua licenseCost)
         -- costs what this many runs of it earn at equilibrium prices, scaled
         -- by output value tier (`paybackTiers`, checked highest threshold

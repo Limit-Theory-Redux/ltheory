@@ -176,7 +176,7 @@ local function drawCrew(_station, W, H)
         Gui:setFixedWidth(px(costW))
         Gui:setChildrenAlignment(AlignHorizontal.Right, AlignVertical.Center)
         txt(e.costTop, F.MONO, 13, e.canAct and C.TEXT or C.DIM)
-        txt(e.costSub, F.MONO, 11, C.SUB)
+        txt(e.costSub, F.MONO, StationFrame.type.mono, C.SUB)
         Gui:endContainer()
         Gui:beginHorizontalContainer()
         Gui:setFixedWidth(px(actW))
@@ -341,7 +341,7 @@ local function drawCrew(_station, W, H)
             -- Home base reassignment (non-drones, or drones stay at their outpost)
             if unit.kind ~= PlayerForces.Kind.Drone then
                 local nextBase = nextBaseFor(unit, bases)
-                if button("MOVE BASE", { height = 26, size = 11, pad = 8, enabled = nextBase ~= nil }) and nextBase then
+                if button("MOVE BASE", { height = 26, size = StationFrame.type.caption, pad = 8, enabled = nextBase ~= nil }) and nextBase then
                     g:reassignUnit(unit, nextBase.systemId, nextBase.key)
                     controlClicked = true
                 end
@@ -350,7 +350,7 @@ local function drawCrew(_station, W, H)
             -- Recall / Dismiss
             local isDrone = unit.kind == PlayerForces.Kind.Drone
             local canRelease = (not isDrone) or (unit.homeKey == key and status.here)
-            if button(isDrone and "RECALL" or "DISMISS", { height = 26, size = 11, pad = 8, hold = not isDrone,
+            if button(isDrone and "RECALL" or "DISMISS", { height = 26, size = StationFrame.type.caption, pad = 8, hold = not isDrone,
                     kind = "danger", enabled = canRelease }) then
                 g:releaseUnit(unit)
                 if st.selectedUnitId == unit.id then st.selectedUnitId = nil end
@@ -392,7 +392,7 @@ local function drawCrew(_station, W, H)
             selectedUnit.name:upper() .. "  ·  LEDGER",
             string.format("%s  ·  %s", uLive, orderSummary(selectedUnit, g)),
             function()
-                if button("CLOSE", { height = 26, size = 11, pad = 10 }) then
+                if button("CLOSE", { height = 26, size = StationFrame.type.caption, pad = 10 }) then
                     st.selectedUnitId = nil
                 end
             end)
@@ -464,7 +464,7 @@ local function drawCrew(_station, W, H)
                 end
 
                 StationFrame.row(ledRowH, false)
-                StationFrame.cell(timeW, whenStr, F.MONO, 11, C.DIM)
+                StationFrame.cell(timeW, whenStr, F.MONO, StationFrame.type.mono, C.DIM)
                 StationFrame.cell(actColW, clip(entry.text or "", math.floor(actColW / 7)), F.BODY, 12, C.TEXT)
                 StationFrame.cell(amtW, amtStr, F.MONO, 12, amtCol, RIGHT)
                 StationFrame.endRow()

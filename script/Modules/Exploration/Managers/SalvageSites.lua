@@ -185,6 +185,14 @@ local CALLSIGNS = {
     "Harrow", "Vesper", "Aethel", "Sable", "Kestrel", "Orpheus",
     "Cinder", "Talon", "Merrow", "Vigil", "Halcyon", "Bramble",
     "Solstice", "Warden", "Nadir", "Caldera", "Dusk", "Osprey",
+    "Albatross", "Anvil", "Arbiter", "Ardent", "Aurora", "Bastion",
+    "Beacon", "Borealis", "Calyx", "Cassia", "Corsair", "Covenant",
+    "Daybreak", "Dirge", "Ember", "Equinox", "Fathom", "Fidelity",
+    "Galleon", "Gossamer", "Hearth", "Heron", "Ibis", "Jubilee",
+    "Lantern", "Larkspur", "Lodestar", "Magnolia", "Marrow", "Marigold",
+    "Nocturne", "Oriole", "Paragon", "Pilgrim", "Quarry", "Requiem",
+    "Reverie", "Salvo", "Sentinel", "Sparrow", "Tempest", "Thistle",
+    "Tidewater", "Umbra", "Valiant", "Wayfarer", "Whitecap", "Zenith",
 }
 
 local cacheModelCache = nil
@@ -738,9 +746,15 @@ function SalvageSites:discoverSite(site, game, silent)
     site.discovered = true
     self:ensureAnchor(site)
     self:syncPersisted(site)
+    if not site.transient then
+        local sysId = site.systemId or (game and game.currentSystemId) or self.currentSystemId
+        if sysId then
+            require("Modules.Exploration.Managers.SystemSurveyLog"):recordSalvageSite(sysId, site, game)
+        end
+    end
     if not silent and game then
         if Sfx and Sfx.cue then Sfx.cue("discovery_salvage") end
-        ShipVoice.play("salvage_detected")
+        ShipVoice.play("salvage_detected", { skipCue = true })
         require("Modules.Progression.ProfessionTracks"):addXp("explorer", 15, game)
         game:notify(string.format("Salvage site discovered: %s (%s)", site.name, site.archetypeLabel),
             { 0.25, 0.92, 0.85 })
@@ -1038,6 +1052,10 @@ function SalvageSites:checkCleared(site, game)
     if site.transient then return true end
     site.clearedAt = now()
     self:syncPersisted(site)
+    local sysId = site.systemId or (game and game.currentSystemId) or self.currentSystemId
+    if sysId then
+        require("Modules.Exploration.Managers.SystemSurveyLog"):recordSalvageSite(sysId, site, game)
+    end
     -- Gone from the HUD, the overview and the map
     if game then
         game:notify(string.format("Salvage site cleared: %s", site.name), { 0.45, 0.95, 0.65 })

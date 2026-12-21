@@ -1549,7 +1549,7 @@ slot = "keystone"
 class = "C"
 description = "Fortress Keystone: massively reinforces shield matrix and hull armor at the cost of sublight agility."
 effects.add = { armor = 10 }
-effects.scale = { maxShield = 1.45, shieldRegen = 1.30, thrust = 0.72, turn = 0.90 }
+effects.scale = { maxShield = 1.40, shieldRegen = 1.30, thrust = 0.76, turn = 0.90 }
 
 [[module]]
 id = 152
@@ -1557,8 +1557,8 @@ name = "Siege Bastion Matrix"
 item = "Siege Bastion Matrix"
 slot = "keystone"
 class = "C"
-description = "Artillery Keystone: extends weapon range (+35%) and firepower (+40%) for capital-scale sniping, at -26% tracking and -15% thrust."
-effects.scale = { weaponRange = 1.35, weaponDamage = 1.40, weaponTracking = 0.74, thrust = 0.85 }
+description = "Artillery Keystone: extends weapon range (+35%) and firepower (+55%) for capital-scale sniping, at -22% tracking and -15% thrust."
+effects.scale = { weaponRange = 1.35, weaponDamage = 1.55, weaponTracking = 0.78, thrust = 0.85 }
 
 [[module]]
 id = 153
@@ -1566,9 +1566,9 @@ name = "Broadside Overdrive Core"
 item = "Broadside Overdrive Core"
 slot = "keystone"
 class = "C"
-description = "Brawler Keystone: overclocks turret tracking (+25%), damage (+16%), and thrust (+21%) for close broadsides, sacrificing range (-30%), shield buffer (-25%), and hull armor."
-effects.add = { armor = -3 }
-effects.scale = { weaponTracking = 1.25, weaponDamage = 1.16, weaponRange = 0.70, maxShield = 0.75, thrust = 1.21 }
+description = "Brawler Keystone: overclocks turret tracking (+25%) and thrust (+12%) for close broadsides, sacrificing range (-30%), shield buffer (-50%), and hull armor."
+effects.add = { armor = -10 }
+effects.scale = { weaponTracking = 1.25, weaponDamage = 0.95, weaponRange = 0.70, maxShield = 0.50, thrust = 1.12 }
 
 [[module]]
 id = 154

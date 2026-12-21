@@ -29,6 +29,9 @@ local FeedbackCue = require("Shared.Audio.FeedbackCue")
 ---@field id integer
 ---@field name string
 ---@field visited boolean
+---@field required integer|nil required active discoveries for this target system
+---@field discoveries integer|nil active discoveries logged for this target system
+---@field baseline integer|nil discoveries already logged in SystemSurveyLog before acceptance
 
 --- Where an escort goes: a station here, or out through a gate.
 ---@class ContractEscortTarget
@@ -508,6 +511,98 @@ local function hostilityOf(game, systemId)
     return 0
 end
 
+--- Count logged active discoveries (resources, anomalies, salvage sites) in `systemId`.
+---@param systemId integer
+---@return integer
+local function surveyDiscoveryCount(systemId)
+    local okLog, SystemSurveyLog = pcall(require, "Modules.Exploration.Managers.SystemSurveyLog")
+    if not okLog or not SystemSurveyLog or not SystemSurveyLog.get then return 0 end
+    ---@type SystemSurveyRecord|nil
+    local rec = SystemSurveyLog:get(systemId)
+    if not rec then return 0 end
+    local count = 0
+    if rec.resources then
+        for _ in pairs(rec.resources) do count = count + 1 end
+    end
+    if rec.anomalies then
+        for _ in pairs(rec.anomalies) do count = count + 1 end
+    end
+    if rec.salvageSites then
+        for _ in pairs(rec.salvageSites) do count = count + 1 end
+    end
+    return count
+end
+
+--- Conservative lower bound on discoverable objects (belts/ores, anomalies, salvage sites)
+--- in `sysId` so target discovery quotas never exceed what the system can provide.
+---@param game Meridian|nil
+---@param sysId integer
+---@return integer
+local function guaranteedDiscoverables(game, sysId)
+    local sys = game and game.galaxy and game.galaxy.systems and game.galaxy.systems[sysId]
+    if type(sys) == "table" then
+        local explicit = rawget(sys, "discoverables")
+        if type(explicit) == "number" then
+            return math.max(1, math.floor(explicit))
+        end
+        local b = rawget(sys, "belts")
+        local a = rawget(sys, "anomalies")
+        local s = rawget(sys, "salvageSites")
+        if b ~= nil or a ~= nil or s ~= nil then
+            return math.max(1, math.floor((tonumber(b) or 0) + (tonumber(a) or 0) + (tonumber(s) or 0)))
+        end
+    end
+    local minSalvage = 3
+    local okExp, ExplorationData = pcall(require, "Shared.Data.ExplorationData")
+    if okExp and ExplorationData and ExplorationData.salvage then
+        local sc = ExplorationData.salvage()
+        if sc and type(sc.sitesPerSystem) == "table" and tonumber(sc.sitesPerSystem[1]) then
+            minSalvage = math.max(0, math.floor(tonumber(sc.sitesPerSystem[1]) or 3))
+        end
+    end
+    return math.max(1, minSalvage + 1)
+end
+
+--- Build a target entry with tier-scaled discovery quota capped to the system's discoverables.
+---@param game Meridian|nil
+---@param id integer
+---@param name string
+---@param wantScans integer
+---@return ContractSurveyTarget
+local function makeSurveyTarget(game, id, name, wantScans)
+    local baseCount = surveyDiscoveryCount(id)
+    local available = guaranteedDiscoverables(game, id)
+    local remaining = math.max(1, available - baseCount)
+    local req = math.max(1, math.min(wantScans, available, remaining))
+    return {
+        id = id,
+        name = name,
+        visited = false,
+        required = req,
+        discoveries = 0,
+        baseline = baseCount,
+    }
+end
+
+--- Refresh per-target discovery baselines when a survey contract is accepted.
+---@param game Meridian|nil
+---@param offer Contract
+local function initSurveyTargetsOnAccept(game, offer)
+    if offer.kind ~= "survey" or type(offer.surveySystems) ~= "table" then return end
+    local wantScans = math.max(1, offer.minScans or 1)
+    for _, target in ipairs(offer.surveySystems) do
+        local baseCount = surveyDiscoveryCount(target.id)
+        local available = guaranteedDiscoverables(game, target.id)
+        local remaining = math.max(1, available - baseCount)
+        target.baseline = baseCount
+        target.required = math.max(1, math.min(wantScans, available, remaining))
+        target.discoveries = 0
+        target.visited = false
+    end
+    offer.progress = 0
+    offer.ready = nil
+end
+
 --- Pick reachable star systems for a multi-system survey expedition, preferring
 --- unvisited or unsubmitted systems within `cfg().survey.maxRange` jumps.
 --- At higher contract tiers, prefers higher-hostility or deeper-jump systems.
@@ -521,6 +616,7 @@ local function pickSurveyTargets(game, faction, r, tierCfg)
     local range = sc.maxRange or 4
     local bounds = (tierCfg and tierCfg.surveySystems) or sc.systems or { 2, 3 }
     local want = r:getInt(bounds[1] or 2, bounds[2] or 3)
+    local wantScans = math.max(1, (tierCfg and tierCfg.surveyMinScans) or 1)
     local minHostility = (tierCfg and tierCfg.surveyMinHostility) or 0
     local minJumps = (tierCfg and tierCfg.surveyMinJumps) or 1
     local wantDeep = minHostility > 0 or minJumps > 1
@@ -597,14 +693,14 @@ local function pickSurveyTargets(game, faction, r, tierCfg)
         for _ = 1, count do
             local idx = r:getInt(1, #front)
             local item = table.remove(front, idx)
-            picked[#picked + 1] = { id = item.id, name = item.name, visited = false }
+            picked[#picked + 1] = makeSurveyTarget(game, item.id, item.name, wantScans)
             totalJumps = totalJumps + (item.jumps or 1)
         end
     else
         for _ = 1, count do
             local idx = r:getInt(1, #pool)
             local item = table.remove(pool, idx)
-            picked[#picked + 1] = { id = item.id, name = item.name, visited = false }
+            picked[#picked + 1] = makeSurveyTarget(game, item.id, item.name, wantScans)
             totalJumps = totalJumps + (item.jumps or 1)
         end
     end
@@ -719,18 +815,19 @@ function ContractBoard:draw(game, dock, kind, tierOverride)
             offer.title = string.format("Bring %d %s here", units, item.displayName)
         end
         -- At a premium on what the station values it at now (short of it,
-        -- dearer), not its base value: bought cheap elsewhere, the haul is
-        -- the profit, as trading
-        local price = item.startEquilibriumPrice or Config.game.trade.defaultPrice
+        -- dearer), capped against base equilibrium value so shortage spikes
+        -- cannot compound unchecked with rebuildPremium and tier creditMult
+        local basePrice = item.startEquilibriumPrice or Config.game.trade.defaultPrice
+        local price = basePrice
         if dock.entity and dock.entity:isValid() then
             local StationTradeSystem = require("Modules.Economy.Systems.StationTradeSystem")
             if StationTradeSystem:trades(dock.entity, item.id) then
-                price = StationTradeSystem:basePrice(dock.entity, item.id)
+                price = math.min(StationTradeSystem:basePrice(dock.entity, item.id), basePrice * 1.10)
             end
         end
         offer.itemId, offer.units = item.id, units
         local basePay = units * price * premium
-        local bonusShare = math.max(0, (tierCfg.creditMult or 1.0) - 1.0) * 0.25
+        local bonusShare = math.max(0, (tierCfg.creditMult or 1.0) - 1.0) * 0.15
         offer.reward = math.max(50, roundTo(basePay * (1 + bonusShare), 50))
         offer.duration = math.max(240, roundTo(between(r, c.procure.time) * (tierCfg.deadlineMult or 1.0), 30))
     elseif kind == "mining" then
@@ -785,7 +882,7 @@ function ContractBoard:draw(game, dock, kind, tierOverride)
         offer.itemId, offer.units, offer.rare = item.id, units, rare
         offer.shortage = cap ~= nil or nil
         local basePay = units * price * between(r, rare and c.mining.rarePremium or c.mining.localPremium)
-        local bonusShare = math.max(0, (tierCfg.creditMult or 1.0) - 1.0) * 0.30
+        local bonusShare = math.max(0, (tierCfg.creditMult or 1.0) - 1.0) * 0.20
         offer.reward = roundTo(basePay * (1 + bonusShare), 50)
         offer.duration = math.max(300, roundTo(between(r, c.mining.time) * (tierCfg.deadlineMult or 1.0), 30))
         offer.title = string.format("Bring %d %s here%s", units, item.displayName,
@@ -893,7 +990,7 @@ function ContractBoard:draw(game, dock, kind, tierOverride)
         local targets, totalJumps = pickSurveyTargets(game, dock.faction, r, tierCfg)
         if #targets == 0 then return nil end
         offer.surveySystems = targets
-        offer.minScans = tierCfg.surveyMinScans or 0
+        offer.minScans = math.max(1, tierCfg.surveyMinScans or 1)
         offer.goal = #targets
         offer.progress = 0
         local basePay = (sc.base or 1800) + (sc.perSystem or 1400) * #targets + (sc.perJump or 450) * totalJumps
@@ -1078,7 +1175,16 @@ function ContractBoard:surveyBoard(game, dock)
         for i = #(b.waiting or {}), 1, -1 do
             if b.waiting[i] > now then held = held + 1 else table.remove(b.waiting, i) end
         end
-        local targetCount = (cfg().survey and cfg().survey.offersPerStation) or 3
+        local baseCount = (cfg().survey and cfg().survey.offersPerStation) or 3
+        ---@type string?
+        local factionId = dock.faction
+        if not factionId and game and game.currentSystemId then
+            local owner = Factions.polities():ownerOf(game.currentSystemId)
+            if owner then factionId = owner.id end
+        end
+        local lore = Factions.lore(factionId)
+        local surveyMult = (lore and lore.contractWeights and lore.contractWeights.survey) or 1.0
+        local targetCount = math.max(1, math.min(5, math.floor(baseCount * surveyMult + 0.5)))
         local hasT1 = false
         for _, o in ipairs(b.offers) do if (o.tier or 1) == 1 then hasT1 = true break end end
         local tries = 0
@@ -1113,6 +1219,7 @@ function ContractBoard:acceptSurvey(game, dock, offer)
     offer.id = self.nextId
     self.nextId = self.nextId + 1
     offer.expiresAt = (game.simTime or 0) + (offer.duration or 1800)
+    initSurveyTargetsOnAccept(game, offer)
     self.contracts[#self.contracts + 1] = offer
     return true
 end
@@ -1151,6 +1258,8 @@ function ContractBoard:accept(game, dock, offer)
     elseif offer.kind == "salvage" then
         local SalvageSites = require("Modules.Exploration.Managers.SalvageSites")
         SalvageSites:revealSite(offer.siteSystem, offer.siteId, game, offer)
+    elseif offer.kind == "survey" then
+        initSurveyTargetsOnAccept(game, offer)
     end
     table.remove(b.offers, index)
     -- The slot stays empty a while: a board that refills at once is a
@@ -1297,50 +1406,38 @@ function ContractBoard:onSalvageProgress(game, site, amount)
     end
 end
 
---- Count logged resource and anomaly scans in `systemId` from SystemSurveyLog.
----@param systemId integer
----@return integer
-local function surveyScanCount(systemId)
-    local okLog, SystemSurveyLog = pcall(require, "Modules.Exploration.Managers.SystemSurveyLog")
-    if not okLog or not SystemSurveyLog or not SystemSurveyLog.get then return 0 end
-    ---@type SystemSurveyRecord|nil
-    local rec = SystemSurveyLog:get(systemId)
-    if not rec then return 0 end
-    local count = 0
-    if rec.resources then
-        for _ in pairs(rec.resources) do count = count + 1 end
-    end
-    if rec.anomalies then
-        for _ in pairs(rec.anomalies) do count = count + 1 end
-    end
-    return count
-end
-
---- Record a visited or scanned system for any active multi-system Survey expedition contract.
---- Tier 3+ expeditions require logging `minScans` resource or anomaly scans per target system.
+--- Record an active discovery in `systemId` for any active multi-system Survey expedition contract.
+--- Each target system requires `target.required` newly logged resources, anomalies, or salvage sites.
 ---@param game Meridian|nil
 ---@param systemId integer
 function ContractBoard:onSystemSurveyed(game, systemId)
     if not systemId then return end
+    local total = surveyDiscoveryCount(systemId)
     for _, k in ipairs(self.contracts) do
         if k.kind == "survey" and type(k.surveySystems) == "table" and not k.ready then
-            local minScans = k.minScans or 0
-            local scans = minScans > 0 and surveyScanCount(systemId) or 0
-            local changed = false
-            local needsScanNotice = nil
+            local defaultReq = math.max(1, k.minScans or 1)
+            local completedTarget = false
+            local progressNoticeName = nil
+            local progressCur, progressReq = 0, defaultReq
             local done = 0
             for _, target in ipairs(k.surveySystems) do
                 if target.id == systemId and not target.visited then
-                    if minScans <= 0 or scans >= minScans then
+                    local req = math.max(1, target.required or defaultReq)
+                    local base = target.baseline or 0
+                    local count = math.max(0, total - base)
+                    local prev = target.discoveries or 0
+                    target.discoveries = math.min(req, count)
+                    if count >= req then
                         target.visited = true
-                        changed = true
-                    else
-                        needsScanNotice = target.name
+                        completedTarget = true
+                    elseif target.discoveries > prev then
+                        progressNoticeName = target.name
+                        progressCur, progressReq = target.discoveries, req
                     end
                 end
                 if target.visited then done = done + 1 end
             end
-            if changed then
+            if completedTarget then
                 local goal = k.goal or #k.surveySystems
                 k.progress = math.min(goal, done)
                 if k.progress >= goal then
@@ -1354,9 +1451,9 @@ function ContractBoard:onSystemSurveyed(game, systemId)
                     game:notify(string.format("Survey telemetry logged (%d/%d systems).", k.progress, goal),
                         { 0.40, 0.88, 0.96 })
                 end
-            elseif needsScanNotice and game and game.notify then
-                game:notify(string.format("Survey target %s reached: log %d resource or anomaly scan%s (%d/%d).",
-                    needsScanNotice, minScans, minScans == 1 and "" or "s", scans, minScans), { 0.40, 0.88, 0.96 })
+            elseif progressNoticeName and game and game.notify then
+                game:notify(string.format("Survey progress in %s: %d/%d discoveries logged.",
+                    progressNoticeName, progressCur, progressReq), { 0.40, 0.88, 0.96 })
             end
         end
     end
@@ -1406,7 +1503,7 @@ function ContractBoard:finish(contract, success, faction, game)
         self.completed = self.completed + 1
         require("Modules.Progression.Academy"):note(contract.kind)
         FeedbackCue.emit("contract_complete")
-        ShipVoice.play("contract_complete")
+        ShipVoice.play("contract_complete", { skipCue = true })
         local trackId, xpAmount = ContractBoard.xpReward(contract)
         if trackId and xpAmount > 0 then
             require("Modules.Progression.ProfessionTracks"):addXp(trackId, xpAmount, game)
@@ -1507,7 +1604,6 @@ function ContractBoard:enterSystem(game)
             end
         end
     end
-    self:onSystemSurveyed(game, game.currentSystemId)
 end
 
 --- Leaving a system: an escort under way there fails (its trader goes
@@ -1544,7 +1640,14 @@ function ContractBoard:snapshot()
             if type(k.surveySystems) == "table" then
                 surveyCopy = {}
                 for _, t in ipairs(k.surveySystems) do
-                    surveyCopy[#surveyCopy + 1] = { id = t.id, name = t.name, visited = t.visited == true }
+                    surveyCopy[#surveyCopy + 1] = {
+                        id = t.id,
+                        name = t.name,
+                        visited = t.visited == true,
+                        required = t.required,
+                        discoveries = t.discoveries,
+                        baseline = t.baseline,
+                    }
                 end
             end
             out[#out + 1] = { ---@type Contract
@@ -1581,15 +1684,25 @@ function ContractBoard:restore(state)
     for _, k in ipairs(state.contracts) do
         local tierIdx = int(k.tier) or 1
         local tierCfg = ContractBoard.tier(tierIdx)
+        local minScans = k.kind == "survey"
+            and math.max(1, int(k.minScans) or (tierCfg.surveyMinScans or 1))
+            or nil
         ---@type ContractSurveyTarget[]|nil
         local surveySystems = nil
         if type(k.surveySystems) == "table" then
             surveySystems = {}
             for _, t in ipairs(k.surveySystems) do
+                local req = math.max(1, int(t.required) or minScans or 1)
+                local visited = t.visited == true
+                local disc = int(t.discoveries)
+                if disc == nil then disc = visited and req or 0 end
                 surveySystems[#surveySystems + 1] = {
                     id = int(t.id) or 1,
                     name = t.name or "?",
-                    visited = t.visited == true,
+                    visited = visited,
+                    required = req,
+                    discoveries = math.max(0, math.min(req, disc)),
+                    baseline = math.max(0, int(t.baseline) or 0),
                 }
             end
         end
@@ -1601,7 +1714,7 @@ function ContractBoard:restore(state)
             meritBonus = int(k.meritBonus) or tierCfg.meritBonus or 0,
             briefing = k.briefing,
             surveySystems = surveySystems,
-            minScans = int(k.minScans) or (k.kind == "survey" and (tierCfg.surveyMinScans or 0) or nil),
+            minScans = minScans,
             scanCadenceMult = tonumber(k.scanCadenceMult) or (k.kind == "smuggle" and (tierCfg.scanCadenceMult or 1.0) or nil),
             scanRangeMult = tonumber(k.scanRangeMult) or (k.kind == "smuggle" and (tierCfg.scanRangeMult or 1.0) or nil),
             interceptorChance = tonumber(k.interceptorChance) or (k.kind == "courier" and (tierCfg.courierInterceptorChance or 0) or nil),

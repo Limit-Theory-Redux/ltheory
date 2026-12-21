@@ -2,6 +2,8 @@ local E = require("UI.HmGui.Styles.EdgeStyle")
 local Sfx = require("Shared.Audio.Sfx")
 local RichText = require("UI.HmGui.Components.Hud.RichText")
 local Academy = require("Modules.Progression.Academy")
+local ControlsHelp = require("Input.ControlsHelp")
+local GeneralActions = require("Input.ActionBindings.GeneralActions")
 
 -- the Academy (Modules/Progression/Academy.lua) on screen: the
 -- chapters as a list, the one picked opened out with its tasks and claim
@@ -79,7 +81,7 @@ local function chapterRow(ch, width, active)
     if Academy.claimed[ch.id] then
         status, statusColor = "Complete", C.friendly
     elseif not open then
-        status, statusColor = "Opens after " .. Academy.chapters()[1].title, C.faint
+        status, statusColor = "Opens after " .. Academy.chapters()[1].title, C.disabled
     elseif waiting > 0 then
         status, statusColor = string.format("%d to claim", waiting), C.teal
     else
@@ -122,7 +124,7 @@ end
 ---@param open boolean
 local function taskRow(game, t, width, open)
     local n, done, isClaimed = Academy:taskState(t)
-    local btnW = 64
+    local btnW = 68
     Gui:beginVerticalContainer()
     Gui:setFixedWidth(width)
     Gui:setSpacing(3)
@@ -138,7 +140,7 @@ local function taskRow(game, t, width, open)
     Gui:setBackgroundColor(isClaimed and C.friendly or (done and C.teal or C.track))
     Gui:endContainer()
     Gui:text(t.text, E.font(13, done and "regular" or "medium"), isClaimed and C.dim or C.text)
-    if t.goal > 1 and not done then Gui:text(string.format("%d / %d", n, t.goal), E.mono(11), C.dim) end
+    if t.goal > 1 and not done then Gui:text(string.format("%d / %d", n, t.goal), E.mono(E.type.mono), C.dim) end
     Gui:endContainer()
     if done and not isClaimed and open then
         Gui:beginStackContainer()
@@ -162,7 +164,7 @@ local function taskRow(game, t, width, open)
     Gui:beginVerticalContainer()
     Gui:setPaddingLeft(18)
     Gui:setSpacing(2)
-    Gui:text("Reward: " .. Academy.rewardText(t.credits, t.items), E.font(11), C.dim)
+    Gui:text("Reward: " .. Academy.rewardText(t.credits, t.items), E.font(E.type.caption), C.dim)
     if not done and t.hint and open then
         holders[t.id] = holders[t.id] or {}
         RichText.paragraph(t.hint, "Roboto", 12, C.sub, width - 18, holders[t.id])
@@ -211,7 +213,7 @@ function AcademyView.chapterDetail(game, width)
         Gui:beginStackContainer()
         Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
         local ready = open and Academy:chapterDone(ch)
-        if E.rowButton("CLAIM", 64, ready, ready) and ready then
+        if E.rowButton("CLAIM", 68, ready, ready) and ready then
             local ok, why = Academy:claimChapter(game, ch.id)
             claimed(game, ok, why, Academy.rewardText(ch.reward.credits, ch.reward.items, ch.reward.blueprintRuns))
         end
@@ -266,12 +268,12 @@ function AcademyView.graduation(game, width, compact)
         E.label(h.role, ready and C.teal or C.dim)
         Gui:endContainer()
         para(h.note, E.font(12), C.dim, width - 130)
-        Gui:text("Kit: " .. Academy.rewardText(nil, h.items), E.font(11), C.dim)
+        Gui:text("Kit: " .. Academy.rewardText(nil, h.items), E.font(E.type.caption), C.dim)
         Gui:endContainer()
         if ready then
             Gui:beginStackContainer()
             Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
-            if E.rowButton("TAKE", 64, true) then
+            if E.rowButton("TAKE", 68, true) then
                 local ok, why = Academy:graduate(game, h.hull)
                 claimed(game, ok, why, "the " .. h.hull)
             end
@@ -339,7 +341,7 @@ function AcademyView.tracker(width)
     Gui:setSpacing(8)
     Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
     E.label("Academy")
-    E.keycap("B")
+    E.keycap(ControlsHelp.keyOf(GeneralActions.Academy) or "B")
     if waiting > 0 then Gui:text(string.format("%d to claim", waiting), E.font(12, "medium"), C.teal) end
     Gui:endContainer()
     for _, e in ipairs(next) do

@@ -188,6 +188,7 @@ local function historyPanel(_station, item, W, H)
     StationFrame.panel(W, H)
     local samples, at = nil, nil
     if item and key then samples, at = PriceHistory:get(key, item.id) end
+    ---@type number, number, number|nil, number|nil
     local lo, hi, first, latest = math.huge, -math.huge, nil, nil
     if samples then
         for i = 1, #samples do
@@ -442,10 +443,10 @@ function StationTabs.market(station, W, H)
                 Gui:setBorderWidth(1)
                 Gui:setBorderColor(C.ACCENT)
             end
-            txt(string.format("%s  %s", folded and "+" or "-", header:upper()), F.BODY_SEMI, 10,
+            txt(string.format("%s  %s", folded and "+" or "-", header:upper()), F.BODY_SEMI, StationFrame.type.label,
                 hover and C.TEXT or C.DIM)
             Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
-            txt(tostring(line.count), F.MONO, 11, C.DIM)
+            txt(tostring(line.count), F.MONO, StationFrame.type.mono, C.DIM)
             Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
             Gui:endContainer()
             rule(C.ROW_RULE)
@@ -600,11 +601,11 @@ function StationTabs.market(station, W, H)
             Gui:beginHorizontalContainer()
             Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
             Gui:setSpacing(px(10))
-            cell(sideW, "SIDE", F.BODY_SEMI, 10, C.DIM)
-            cell(itemW, "ITEM", F.BODY_SEMI, 10, C.DIM)
-            cell(unitsW, "UNITS", F.BODY_SEMI, 10, C.DIM, RIGHT)
-            cell(priceW, "cr", F.BODY_SEMI, 10, C.DIM, RIGHT)
-            cell(actW, "", F.BODY_SEMI, 10, C.DIM, RIGHT)
+            cell(sideW, "SIDE", F.BODY_SEMI, StationFrame.type.label, C.DIM)
+            cell(itemW, "ITEM", F.BODY_SEMI, StationFrame.type.label, C.DIM)
+            cell(unitsW, "UNITS", F.BODY_SEMI, StationFrame.type.label, C.DIM, RIGHT)
+            cell(priceW, "cr", F.BODY_SEMI, StationFrame.type.label, C.DIM, RIGHT)
+            cell(actW, "", F.BODY_SEMI, StationFrame.type.label, C.DIM, RIGHT)
             Gui:endContainer()
             local fit = math.max(1, math.floor((viewH - 22) / 34))
             for i, order in ipairs(mine) do
@@ -650,9 +651,9 @@ function StationTabs.market(station, W, H)
             Gui:setFixedSize(px(colW), px(22))
             Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
             Gui:setSpacing(px(6))
-            cell(ownerW, side == "sell" and "SELLERS" or "BUYERS", F.BODY_SEMI, 10, C.DIM)
-            cell(unitsW, "UNITS", F.BODY_SEMI, 10, C.DIM, RIGHT)
-            cell(priceW, "cr", F.BODY_SEMI, 10, C.DIM, RIGHT)
+            cell(ownerW, side == "sell" and "SELLERS" or "BUYERS", F.BODY_SEMI, StationFrame.type.label, C.DIM)
+            cell(unitsW, "UNITS", F.BODY_SEMI, StationFrame.type.label, C.DIM, RIGHT)
+            cell(priceW, "cr", F.BODY_SEMI, StationFrame.type.label, C.DIM, RIGHT)
             Gui:endContainer()
             if #orders == 0 then txt("None.", F.BODY, 13, C.DIM) end
             for i, o in ipairs(orders) do

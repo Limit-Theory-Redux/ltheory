@@ -24,14 +24,8 @@ local GeneralActions = {
 
     ---@type ActionBinding
     OrbitTarget = ActionBinding({
-        label = "Toggle orbit locked target", group = "Flight",
+        label = "Orbit target at optimal range (again to stop)", group = "Flight",
         keyboard = { Control.Single(Button.KeyboardO) },
-    }),
-
-    ---@type ActionBinding
-    OrbitHold = ActionBinding({
-        label = "Hold to orbit locked target (optimal weapon range)", group = "Flight",
-        keyboard = { Control.Single(Button.KeyboardV) },
     }),
 
     ---@type ActionBinding

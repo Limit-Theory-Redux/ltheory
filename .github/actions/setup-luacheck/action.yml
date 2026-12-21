@@ -1,0 +1,66 @@
+name: Setup luacheck
+description: Install native luacheck with an Ubuntu-versioned apt package cache.
+
+runs:
+  using: composite
+  steps:
+    - name: Detect Ubuntu version
+      id: os
+      shell: bash
+      run: |
+        set -euo pipefail
+        VERSION_ID="unknown"
+        if [[ -r /etc/os-release ]]; then
+          # shellcheck disable=SC1091
+          source /etc/os-release
+          VERSION_ID="${VERSION_ID:-unknown}"
+        fi
+        echo "version_id=${VERSION_ID}" >> "$GITHUB_OUTPUT"
+
+    - name: Cache luacheck packages
+      id: cache-luacheck
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/luacheck-debs
+        key: luacheck-debs-${{ runner.os }}-${{ runner.arch }}-${{ steps.os.outputs.version_id }}-v1
+
+    - name: Install luacheck
+      shell: bash
+      env:
+        VERSION_ID: ${{ steps.os.outputs.version_id }}
+      run: |
+        set -euo pipefail
+        verify_luacheck() {
+          local ver
+          ver="$(luacheck --version)"
+          echo "$ver"
+          if ! grep -qE '^Luacheck: 1\.' <<< "$ver"; then
+            echo "error: expected Luacheck 1.x, got: $ver" >&2
+            return 1
+          fi
+        }
+
+        mkdir -p ~/.cache/luacheck-debs
+        shopt -s nullglob
+        debs=(~/.cache/luacheck-debs/*.deb)
+        if [[ ${#debs[@]} -gt 0 ]] && sudo dpkg -i "${debs[@]}"; then
+          verify_luacheck
+          exit 0
+        fi
+        rm -f ~/.cache/luacheck-debs/*.deb
+        sudo rm -rf /tmp/luacheck-debs
+        sudo mkdir -p /tmp/luacheck-debs/partial
+        pkg="lua-check"
+        if [[ "$VERSION_ID" == "24.04" ]]; then
+          pkg="lua-check=1.1.2-*"
+        fi
+        sudo apt-get update -q
+        sudo apt-get install -y -q -f \
+          -o Dir::Cache::archives=/tmp/luacheck-debs \
+          -o APT::Keep-Downloaded-Packages=true \
+          "$pkg"
+        downloaded=(/tmp/luacheck-debs/*.deb)
+        if [[ ${#downloaded[@]} -gt 0 ]]; then
+          cp "${downloaded[@]}" ~/.cache/luacheck-debs/
+        fi
+        verify_luacheck

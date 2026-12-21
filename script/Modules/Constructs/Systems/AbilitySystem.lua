@@ -1,5 +1,6 @@
 local ConstructComponents = require("Modules.Constructs.Components")
 local CoreComponents = require("Modules.Core.Components")
+local FeedbackCue = require("Shared.Audio.FeedbackCue")
 
 --- The modules that do something on command.
 ---
@@ -137,6 +138,16 @@ HANDLERS.surveyScan = function(_ship, fitting, game)
     local AsteroidOre = require("Shared.Helpers.AsteroidOre")
     if game.markSurveyed then game:markSurveyed(info) end
     if info.moon then require("Modules.Progression.Academy"):note("moonSurvey", 1) end
+    ---@type integer|nil
+    local itemId = info.rock and info.rock.itemId or nil
+    if not itemId and info.entity then
+        local ore = AsteroidOre.ofEntity(info.entity)
+        itemId = ore and ore.id or nil
+    end
+    if itemId and game and game.currentSystemId then
+        require("Modules.Exploration.Managers.SystemSurveyLog"):recordResource(
+            game.currentSystemId, itemId, "ore", 0, game)
+    end
     local found = info.lance and string.format("%s ×%d (%s)", info.rock.item, math.floor(info.rock.yield), info.lance)
         or AsteroidOre.describeEntity(info.entity)
     game:notify(string.format("Survey: %s", found),
@@ -406,6 +417,27 @@ end
 -- Driving them
 ------------------------------------------------------------------------------
 
+--- FeedbackCue event emitted when each active ability fires.
+---@type table<string, string>
+local ABILITY_CUES = {
+    shieldBoost     = "ability_shield_boost",
+    afterburner     = "ability_afterburner",
+    repairPulse     = "ability_repair_pulse",
+    surveyScan      = "ability_survey_scan",
+    chaff           = "ability_chaff",
+    gravTether      = "ability_grav_tether",
+    fireControl     = "ability_fire_control",
+    weaponOverclock = "ability_weapon_overclock",
+    damageBarrier   = "ability_damage_barrier",
+    gravField       = "ability_grav_field",
+    repairDrone     = "ability_repair_drone",
+    interdictPulse  = "ability_interdict_pulse",
+    cloakField      = "ability_cloak_field",
+    onboardRefine   = "ability_onboard_refine",
+}
+
+AbilitySystem.CUES = ABILITY_CUES
+
 --- Fire an ability, if one is fitted for it and it is not cooling down.
 ---@param ship Entity
 ---@param abilityKey string
@@ -428,6 +460,10 @@ function AbilitySystem:trigger(ship, abilityKey, game)
     if not fired then return false, reason end
     entry.timer = fitting.ability.cooldown or 0
     entry.active = fitting.ability.duration or 0
+    local cue = ABILITY_CUES[abilityKey]
+    if cue then
+        FeedbackCue.emit(cue)
+    end
     return true
 end
 

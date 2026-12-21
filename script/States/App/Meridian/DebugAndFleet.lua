@@ -167,7 +167,7 @@ function Meridian:processShipChange()
 
     local ok, reason = PlayerFleet:setActive(ship, dock.key)
     if not ok then
-        self:notify("Cannot take that ship: " .. (reason or "no"), { 1.0, 0.4, 0.3 })
+        self:notify("Cannot take that ship: " .. (reason or "unable to switch to that ship"), { 1.0, 0.4, 0.3 })
         return false
     end
 
@@ -200,7 +200,7 @@ function Meridian:stripShip(ship)
     if ship.id == (PlayerFleet.activeId or -1) then PlayerFleet:record(self.playerShip) end
     local taken, reason = PlayerFleet:strip(ship, hangar, self.playerShip)
     if taken < 1 then
-        self:notify("Nothing came off: " .. (reason or "no"), { 1.0, 0.7, 0.3 })
+        self:notify("Nothing came off: " .. (reason or "no fittings could be removed"), { 1.0, 0.7, 0.3 })
         return false
     end
     if ship.id == (PlayerFleet.activeId or -1) then self:applyFitToShip() end
@@ -219,7 +219,7 @@ function Meridian:decommissionShip(ship)
     local hangar = dock.key and PlayerFactories:hangar(dock.key)
     local ok, reason = PlayerFleet:decommission(ship, hangar)
     if not ok then
-        self:notify("Cannot break that ship up: " .. (reason or "no"), { 1.0, 0.4, 0.3 })
+        self:notify("Cannot break that ship up: " .. (reason or "unable to decommission that ship"), { 1.0, 0.4, 0.3 })
         return false
     end
     self:notify(string.format("%s broken up: the hull is in the hangar.", ship.name),

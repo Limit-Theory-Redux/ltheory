@@ -27,6 +27,7 @@ local ShowInfo = {}
 local WIDTH = 380
 local PAD = 22
 local INNER = WIDTH - 2 * PAD
+local HEADER_TEXT_W = INNER - 40 - 12 - 22 - 8
 local MAX_RECIPES = 6
 local PANEL_BG = Color(0.03, 0.05, 0.08, 0.90)
 
@@ -34,6 +35,8 @@ local PANEL_BG = Color(0.03, 0.05, 0.08, 0.90)
 local shown = nil
 --- Opened this frame: the click that opened it does not close it
 local fresh = false
+--- Incremented on each ShowInfo.open call so scroll position resets to top
+local openSeq = 0
 
 --- Whether the cursor was over the pane last frame.
 ShowInfo.over = false
@@ -43,6 +46,7 @@ ShowInfo.over = false
 function ShowInfo.open(ref)
     shown = ref
     fresh = true
+    openSeq = openSeq + 1
 end
 
 --- Close it. Returns whether it was open.
@@ -95,7 +99,7 @@ end
 ---@param title string
 local function section(title)
     E.gap(1, 6)
-    E.label(title, C.dim, 10)
+    E.label(title, C.dim)
     E.hairline(INNER)
 end
 
@@ -372,8 +376,11 @@ function ShowInfo.render()
     Gui:endContainer()
     Gui:beginVerticalContainer()
     Gui:setSpacing(2)
-    Gui:text(ref.name or "?", E.font(17, "medium"), ref.kind == "item" and ItemTiers.colorOf(ref.id) or C.text)
-    Gui:text(kindOf(ref), E.font(12), C.dim)
+    local nameFont = E.font(17, "medium")
+    local kindFont = E.font(12)
+    Gui:text(E.truncate(ref.name or "?", nameFont, HEADER_TEXT_W), nameFont,
+        ref.kind == "item" and ItemTiers.colorOf(ref.id) or C.text)
+    Gui:text(E.truncate(kindOf(ref), kindFont, HEADER_TEXT_W), kindFont, C.dim)
     Gui:endContainer()
     Gui:endContainer()
     Gui:beginStackContainer()
@@ -391,13 +398,21 @@ function ShowInfo.render()
     E.hairline(INNER)
     E.gap(1, 2)
 
-    if ref.kind == "item" then
-        itemBody(ref)
-    elseif ref.kind == "ship" then
-        shipBody(ref)
-    else
-        entityBody(ref)
-    end
+    local bodyH = math.max(120, Window:height() / s - 64 - 72 - 116)
+    E.scrollPane("showInfo", bodyH, function()
+        if ref.kind == "item" then
+            itemBody(ref)
+        elseif ref.kind == "ship" then
+            shipBody(ref)
+        else
+            entityBody(ref)
+        end
+    end, {
+        width = INNER,
+        spacing = 6,
+        over = over,
+        resetKey = tostring(openSeq),
+    })
 
     Gui:endContainer()
     Gui:endContainer()

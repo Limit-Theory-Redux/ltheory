@@ -172,7 +172,7 @@ local function new(_, args)
         ---@param align? string
         ---@param bold? boolean
         local function text(str, x, y, size, c, alpha, align, bold)
-            local font = require("Render.Cache").Font(bold and FONT_BOLD or FONT, math.max(8, math.floor(size * s + 0.5))) --[[@as Font]]
+            local font = require("Render.Cache").Font(bold and FONT_BOLD or FONT, math.max(11, math.floor(size * s + 0.5))) --[[@as Font]]
             local w, h = 440 * s, size * 1.6 * s
             local left = X(x)
             if align == "right" then left = left - w elseif align == "center" then left = left - w / 2 end

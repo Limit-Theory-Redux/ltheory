@@ -52,7 +52,7 @@ local PlayerCargo = require("Modules.Economy.Managers.PlayerCargo")
 local PlayerFleet = require("Modules.Constructs.Managers.PlayerFleet")
 
 local MENU_W = 400
-local SEPARATOR_BEFORE = 6 -- a rule above "Back to Main Menu"
+local SEPARATOR_BEFORE = 4 -- a rule above "Back to Main Menu"
 
 local function thousands(n)
     local s = tostring(math.floor(n + 0.5))
@@ -87,7 +87,7 @@ local function session(game)
     row("Ship", ship and ship.name or "-")
     row("Credits", PlayerWallet.format(PlayerWallet:get()), true)
     local used, capacity = PlayerCargo:getLoad()
-    row("Cargo", string.format("%s / %s t", thousands(used), thousands(capacity)), true)
+    row("Cargo", string.format("%s / %s m³", thousands(used), thousands(capacity)), true)
     local t = game.simTime or 0
     row("Played", string.format("%dh %02dm", math.floor(t / 3600), math.floor(t % 3600 / 60)), true)
     Gui:endContainer()

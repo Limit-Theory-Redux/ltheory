@@ -135,12 +135,12 @@ def env(D, rough=None, sharp=1.0):
     y = D[:, 1]
     base = 0.015 + 0.07 * np.clip(y, 0, 1) ** 0.7
     out = np.repeat(base[:, None], 3, 1) * np.array([0.8, 0.88, 1.0])
-    for c, col, I, k in LIGHTS:
+    for c, col, intensity, k in LIGHTS:
         kk = k * sharp
         if rough is not None:
             kk = kk / (1 + 60 * rough ** 2)
         lobe = np.exp((dot(D, c) - 1) * kk)
-        Ie = (I * (kk / (k * sharp)) ** 0.6)[:, None] if rough is not None else I
+        Ie = (intensity * (kk / (k * sharp)) ** 0.6)[:, None] if rough is not None else intensity
         out = out + lobe[:, None] * col * Ie * 1.6
     # a floor bounce, dim
     out = out + (np.clip(-y, 0, 1) * 0.02)[:, None]
@@ -169,7 +169,9 @@ def march(scene, ro, rd, tmax=12.0, steps=170):
 
 
 def normal(scene, P, e=1.2e-3):
-    ex = np.array([e, 0, 0]); ey = np.array([0, e, 0]); ez = np.array([0, 0, e])
+    ex = np.array([e, 0, 0])
+    ey = np.array([0, e, 0])
+    ez = np.array([0, 0, e])
     g = np.stack([scene.dist(P + ex) - scene.dist(P - ex), scene.dist(P + ey) - scene.dist(P - ey),
                   scene.dist(P + ez) - scene.dist(P - ez)], -1)
     return norm(g)
@@ -216,11 +218,11 @@ def shade(scene, P, V, N, mid):
             ndv = np.clip(dot(nn, v), 1e-4, 1)
             F = F0 + (1 - F0) * ((1 - ndv) ** 5)[:, None]
             c = np.zeros_like(p)
-            for L, lc, I, _ in LIGHTS:
+            for L, lc, intensity, _ in LIGHTS:
                 ndl = np.clip(dot(nn, L), 0, 1)
                 if not ndl.any():
                     continue
-                sh = softshadow(scene, p + nn * 2e-3, L) if I > 1 else 1.0
+                sh = softshadow(scene, p + nn * 2e-3, L) if intensity > 1 else 1.0
                 H = norm(L + v)
                 ndh = np.clip(dot(nn, H), 0, 1)
                 a2 = rough ** 4
@@ -229,7 +231,7 @@ def shade(scene, P, V, N, mid):
                 G = (ndl / (ndl * (1 - k) + k)) * (ndv / (ndv * (1 - k) + k))
                 spec = (D * G / (4 * ndl * ndv + 1e-4))[:, None] * F
                 diff = alb * (1 - metal)[:, None] / np.pi * 0.55
-                c = c + (diff + spec) * (lc * I * 2.2) * (ndl * sh)[:, None]
+                c = c + (diff + spec) * (lc * intensity * 2.2) * (ndl * sh)[:, None]
             R = norm(2 * dot(nn, v)[:, None] * nn - v)
             envr = env(R, rough)
             c = c + envr * F * oc[:, None] * 0.9
@@ -252,20 +254,21 @@ def glass(scene, p, v, nn, props):
     F = 0.04 + 0.96 * (1 - ndv) ** 5
     R = norm(2 * ndv[:, None] * nn - v)
     out = env(R, None, sharp=props.get('sharp', 1.0)) * F[:, None]
-    I = -v
+    incident = -v
     res = np.zeros_like(p)
     for ch, eta in enumerate([ior - disp, ior, ior + disp]):
         k = 1 / eta
-        c = dot(-nn, I)
+        c = dot(-nn, incident)
         sq = 1 - k * k * (1 - c * c)
-        T = norm(k * I + (k * c - np.sqrt(np.clip(sq, 0, 1)))[:, None] * nn)
+        T = norm(k * incident + (k * c - np.sqrt(np.clip(sq, 0, 1)))[:, None] * nn)
         # a second internal facet bend, faked: the exit normal is the view-mirrored one
         nb = props.get('facets')
         if nb is not None:
             T = norm(T + nb(p) * 0.9)
         e = env(T, None, sharp=props.get('sharp', 1.0))[:, ch]
         if props.get('spots'):
-            az = np.arctan2(T[:, 2], T[:, 0]); el = np.arcsin(np.clip(T[:, 1], -1, 1))
+            az = np.arctan2(T[:, 2], T[:, 0])
+            el = np.arcsin(np.clip(T[:, 1], -1, 1))
             ph = (ch - 1) * 0.35 if props.get('fire', True) else 0.0
             spot = np.clip((np.sin(az * 5 + 1 + ph) * np.sin(el * 6 + 0.5 + ph * 0.7) - 0.15) * 3.0, 0, 1)
             e = np.mean(env(T, None), -1) * 0.5 + 0.03 + spot * 3.0 * (0.6 + 0.4 * np.clip(T[:, 1] + 0.6, 0, 1))

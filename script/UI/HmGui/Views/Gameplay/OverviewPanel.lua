@@ -152,35 +152,35 @@ end
 ---@type fun(marker: string, entry: OverviewEntry, maxChars: integer, width: number, color: Color, size: number)
 local nameCell
 local function cell(value, width, color, size, align)
-    Gui:beginStackContainer()
-    Gui:setFixedWidth(width)
-    Gui:setChildrenAlignment(align or AlignHorizontal.Left, AlignVertical.Center)
-    Gui:text(value, font(size), color)
-    Gui:setAlignment(align or AlignHorizontal.Left, AlignVertical.Center)
-    Gui:endContainer()
+    E.cell(value, width, font(size), color, align)
 end
 
 --- The name column: what is pointed at it, then (a ship with a bounty on
 --- it) the bounty badge, then its name.
 ---@param marker string
 ---@param entry OverviewEntry an overview entry
----@param maxChars integer
+---@param _maxChars integer
 ---@param width number
 ---@param color Color
 ---@param size number
-nameCell = function(marker, entry, maxChars, width, color, size)
+nameCell = function(marker, entry, _maxChars, width, color, size)
     local badge = BountyBadge.of(entry.entity)
     if not badge then
-        cell(marker .. clip(entry.name, maxChars), width, color, size)
+        cell(marker .. entry.name, width, color, size)
         return
     end
+    local f = font(size)
+    local markerW = marker ~= "" and (f:getSize(marker).z + 4) or 0
+    local badgeW = (size + 2) + 4
+    local availW = math.max(16, width - markerW - badgeW)
     Gui:beginHorizontalContainer()
     Gui:setFixedWidth(width)
+    Gui:setClipping(true)
     Gui:setSpacing(4)
     Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
-    if marker ~= "" then Gui:text(marker, font(size), color) end
+    if marker ~= "" then Gui:text(marker, f, color) end
     BountyBadge.gui(size + 2, badge)
-    Gui:text(clip(entry.name, maxChars - 2), font(size), color)
+    Gui:text(E.truncate(entry.name, f, availW), f, color)
     Gui:endContainer()
 end
 
@@ -222,13 +222,15 @@ local function actionsFor(entry)
                 add("Attack", function() game:attackTarget(entry.entity, entry.name, entry.faction) end)
             end
         end
-        local optRange = game.optimalCombatRange and game:optimalCombatRange() or 3.5
-        add(string.format("Orbit at optimal (%s)", UniverseScaleConfig:formatDistance(optRange)), function()
-            local AutoPilotSystem = require("Modules.Constructs.Systems.AutoPilotSystem")
-            if game.playerShip and game.playerShip:isValid() then
-                AutoPilotSystem:engageOrbit(game.playerShip, entry.entity, optRange)
-            end
-        end)
+        -- (the O key does the same for the locked target)
+        local orbitKey = ControlsHelp.keyOf(GeneralActions.OrbitTarget)
+        if game:isOrbitingEntity(entry.entity) then
+            add("Stop orbiting", function() game:orbitAtOptimal(entry.entity) end, true, orbitKey)
+        else
+            add(string.format("Orbit at optimal (%s)",
+                UniverseScaleConfig:formatDistance(game:orbitRangeFor(entry.entity))),
+                function() game:orbitAtOptimal(entry.entity) end, true, orbitKey)
+        end
     end
 
     -- Rocks, moons and planets: the mining laser's or a lance's target (a
@@ -493,7 +495,7 @@ local function heading(label, key, width, align)
     Gui:setChildrenAlignment(align or AlignHorizontal.Left, AlignVertical.Center)
     local hover = Gui:isMouseOver(FocusType.Mouse)
     Gui:setBackgroundColor(hover and ROW_HOVER or NO_COLOR)
-    Gui:text(string.upper(label) .. arrow, E.font(10, "medium"), active and WHITE or DIM)
+    Gui:text(string.upper(label) .. arrow, E.font(E.type.label, "medium"), active and WHITE or DIM)
     Gui:setAlignment(align or AlignHorizontal.Left, AlignVertical.Center)
     Gui:endContainer()
     if hover and Input:mouse():isPressed(MouseControl.Left) then
@@ -537,7 +539,7 @@ local function drawRow(entry, apTarget)
     nameCell(marker, entry, 28, COL_NAME,
         targeted and GOLD or (entry.hostile and HOSTILE or (isHome and homeCol or C.text)), 13)
     local kindLabel = isHome and "Home Station" or (entry.typeLabel or (entry.kind:sub(1, 1):upper() .. entry.kind:sub(2)))
-    cell(kindLabel, COL_KIND, isHome and homeCol or DIM, 11)
+    cell(kindLabel, COL_KIND, isHome and homeCol or DIM, E.type.caption)
     Gui:beginStackContainer()
     Gui:setFixedWidth(COL_DIST)
     Gui:text(UniverseScaleConfig:formatDistance(entry.distance), E.mono(12), GREY)
@@ -640,8 +642,8 @@ drawBrief = function()
     Gui:beginHorizontalContainer()
     Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
     Gui:setSpacing(10)
-    Gui:text("OVERVIEW", E.font(13, "medium"), WHITE)
-    Gui:text("R", E.mono(10), DIM)
+    Gui:text("OVERVIEW", E.font(E.type.body, "medium"), WHITE)
+    Gui:text(ControlsHelp.keyOf(GeneralActions.Overview) or "R", E.mono(E.type.mono), DIM)
     Gui:endContainer()
     E.gap(1, 4)
     for i = 1, math.min(#list, BRIEF_ROWS) do
@@ -755,8 +757,8 @@ function OverviewPanel.render()
     Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
     Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
     Gui:setSpacing(10)
-    Gui:text("OVERVIEW", E.font(13, "medium"), WHITE)
-    Gui:text("R", E.mono(10), DIM)
+    Gui:text("OVERVIEW", E.font(E.type.body, "medium"), WHITE)
+    Gui:text(ControlsHelp.keyOf(GeneralActions.Overview) or "R", E.mono(E.type.mono), DIM)
     Gui:endContainer()
     Gui:endContainer()
 
@@ -800,7 +802,7 @@ function OverviewPanel.render()
         and (baseFooter .. string.format("  ·  asteroids within %s",
             UniverseScaleConfig:formatDistance(cfg.asteroidRange or 10)))
         or baseFooter
-    cell(footer, WIDTH - 16, DIM, 11)
+    cell(footer, WIDTH - 16, DIM, E.type.caption)
 
     Gui:endContainer()
     Gui:endContainer()

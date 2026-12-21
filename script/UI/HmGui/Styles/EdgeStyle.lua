@@ -16,11 +16,29 @@ local PRESS_EDGE = Color(0.85, 1.00, 0.97, 1.0)
 
 local EdgeStyle = {}
 
+EdgeStyle.MIN_DESIGN_PX = 12
+EdgeStyle.MIN_EFFECTIVE_PX = 11
+
+--- Semantic type scale (design pixels at 1080p, 1.0x HUD scale).
+--- Every role is at least 12px; `EdgeStyle.effectiveSize` also enforces an
+--- 11px on-screen floor when `GameState.ui.hudScale` shrinks the HUD.
+EdgeStyle.type = {
+    caption = 12, -- secondary metadata, badges, timestamps, keycaps
+    label   = 12, -- uppercase section and field kickers (medium weight)
+    mono    = 12, -- tabular numbers, counters, distances, shortcuts
+    body    = 13, -- standard body copy, row labels, buttons
+    title   = 14, -- panel and card headers
+    value   = 15, -- primary numeric readouts
+    display = 18, -- hero stats and large numeric figures
+}
+
 EdgeStyle.color = {
     text     = Color(0.89, 0.91, 0.93, 1.00),
     sub      = Color(0.76, 0.79, 0.82, 1.00),
     dim      = Color(0.55, 0.58, 0.62, 1.00),
-    faint    = Color(0.55, 0.58, 0.62, 0.55),
+    muted    = Color(0.60, 0.63, 0.67, 0.85), -- secondary text labels/counters (AA contrast on HUD bg)
+    disabled = Color(0.56, 0.59, 0.63, 0.80), -- disabled controls and locked states (AA contrast on HUD bg)
+    faint    = Color(0.55, 0.58, 0.62, 0.55), -- decorative non-text bars only (never for text widgets)
     teal     = Color(0.25, 0.82, 0.75, 1.00),
     tealSoft = Color(0.25, 0.82, 0.75, 0.40),
     tealWash = Color(0.25, 0.82, 0.75, 0.10),
@@ -49,20 +67,70 @@ local FACE = {
     thin = "RobotoThin",
 }
 
---- Roboto at `size` (weight "regular", "light", "medium", "bold" or "thin").
----@param size number
----@param weight string|nil
----@return Font
-function EdgeStyle.font(size, weight)
-    return Cache.Font(FACE[weight or "regular"] or FACE.regular, size) --[[@as Font]]
+--- Resolve a design pixel size (or semantic role name from `EdgeStyle.type`)
+--- while enforcing the 12px design floor and the 11px effective on-screen
+--- pixel floor for `scale` (defaults to `EdgeStyle.hudScale()`).
+---@param size number|string
+---@param scale number|nil
+---@return number
+function EdgeStyle.effectiveSize(size, scale)
+    local base = type(size) == "string" and (EdgeStyle.type[size] or EdgeStyle.type.body) or size
+    ---@cast base number
+    base = math.max(EdgeStyle.MIN_DESIGN_PX, base)
+    local s = scale
+    if s == nil and Window and GameState and GameState.ui then
+        s = EdgeStyle.hudScale()
+    end
+    if s and s > 0 and base * s < EdgeStyle.MIN_EFFECTIVE_PX then
+        return math.ceil(EdgeStyle.MIN_EFFECTIVE_PX / s)
+    end
+    return base
 end
 
---- FiraMono at `size`, for numbers, keys and the log.
----@param size number
----@param medium boolean|nil
+--- Ratio by which minimum-size text is boosted above its design size at
+--- `scale` (1.0 whenever `MIN_DESIGN_PX * scale >= MIN_EFFECTIVE_PX`).
+---@param scale number|nil
+---@return number
+function EdgeStyle.textBoost(scale)
+    local s = scale
+    if s == nil and Window and GameState and GameState.ui then
+        s = EdgeStyle.hudScale()
+    end
+    if not s or s <= 0 then return 1 end
+    local floorDesign = EdgeStyle.MIN_EFFECTIVE_PX / s
+    if floorDesign <= EdgeStyle.MIN_DESIGN_PX then return 1 end
+    return floorDesign / EdgeStyle.MIN_DESIGN_PX
+end
+
+--- Scale a tight fixed design width/height so boosted minimum-size text
+--- still fits cleanly at low HUD scales without growing larger on screen
+--- than its 1080p 1.0x footprint.
+---@param designPx number
+---@param scale number|nil
+---@return number
+function EdgeStyle.fitWidth(designPx, scale)
+    local boost = EdgeStyle.textBoost(scale)
+    if boost <= 1 then return designPx end
+    return math.ceil(designPx * boost)
+end
+
+--- Roboto at `size` (number or semantic role; weight "regular", "light",
+--- "medium", "bold" or "thin").
+---@param size number|string
+---@param weight string|nil
+---@param scale number|nil
 ---@return Font
-function EdgeStyle.mono(size, medium)
-    return Cache.Font(medium and "FiraMonoMedium" or "FiraMono", size) --[[@as Font]]
+function EdgeStyle.font(size, weight, scale)
+    return Cache.Font(FACE[weight or "regular"] or FACE.regular, EdgeStyle.effectiveSize(size, scale)) --[[@as Font]]
+end
+
+--- FiraMono at `size` (number or semantic role), for numbers, keys and the log.
+---@param size number|string
+---@param medium boolean|nil
+---@param scale number|nil
+---@return Font
+function EdgeStyle.mono(size, medium, scale)
+    return Cache.Font(medium and "FiraMonoMedium" or "FiraMono", EdgeStyle.effectiveSize(size, scale)) --[[@as Font]]
 end
 
 --- The HUD's scale: the window's height against 1080p, times the player's
@@ -75,9 +143,67 @@ end
 --- A small upper-case label, dim unless `color` is given.
 ---@param s string
 ---@param color Color|nil
----@param size number|nil
+---@param size number|string|nil
 function EdgeStyle.label(s, color, size)
-    Gui:text(string.upper(s), EdgeStyle.font(size or 10, "medium"), color or EdgeStyle.color.dim)
+    Gui:text(string.upper(s), EdgeStyle.font(size or EdgeStyle.type.label, "medium"), color or EdgeStyle.color.dim)
+end
+
+---@type table<string, string>
+local truncated = {}
+local truncatedCount = 0
+
+--- Clamp `text` to `maxWidth` pixels in `font`, appending "…" when truncated.
+--- Results are cached in a bounded table.
+---@param text string
+---@param font Font
+---@param maxWidth number
+---@return string
+function EdgeStyle.truncate(text, font, maxWidth)
+    if not text or text == "" or maxWidth <= 0 then return "" end
+    local key = tostring(font) .. "|" .. tostring(maxWidth) .. "|" .. text
+    local cached = truncated[key]
+    if cached ~= nil then return cached end
+
+    ---@type string
+    local result
+    if font:getSize(text).z <= maxWidth then
+        result = text
+    else
+        -- Collect UTF-8 codepoint end byte indices so we never split a multi-byte char
+        ---@type integer[]
+        local ends = {}
+        local i, len = 1, #text
+        while i <= len do
+            local b = text:byte(i) or 0
+            local step = b >= 240 and 4 or (b >= 224 and 3 or (b >= 192 and 2 or 1))
+            i = math.min(len + 1, i + step)
+            ends[#ends + 1] = i - 1
+        end
+        local best = 0
+        local lo, hi = 1, #ends
+        while lo <= hi do
+            local mid = math.floor((lo + hi) * 0.5)
+            local candidate = text:sub(1, ends[mid]) .. "…"
+            if font:getSize(candidate).z <= maxWidth then
+                best = mid
+                lo = mid + 1
+            else
+                hi = mid - 1
+            end
+        end
+        if best > 0 then
+            result = text:sub(1, ends[best]):gsub("%s+$", "") .. "…"
+        elseif font:getSize("…").z <= maxWidth then
+            result = "…"
+        else
+            result = ""
+        end
+    end
+
+    truncatedCount = truncatedCount + 1
+    if truncatedCount > 400 then truncated, truncatedCount = {}, 1 end
+    truncated[key] = result
+    return result
 end
 
 --- Text in a box `width` wide, aligned left, centre or right.
@@ -89,8 +215,9 @@ end
 function EdgeStyle.cell(s, width, font, color, align)
     Gui:beginStackContainer()
     Gui:setFixedWidth(width)
+    Gui:setClipping(true)
     Gui:setChildrenAlignment(align or AlignHorizontal.Left, AlignVertical.Center)
-    Gui:text(s, font, color)
+    Gui:text(EdgeStyle.truncate(s, font, width), font, color)
     Gui:setAlignment(align or AlignHorizontal.Left, AlignVertical.Center)
     Gui:endContainer()
 end
@@ -228,8 +355,8 @@ function EdgeStyle.button(label, width, primary, enabled)
         Gui:setBackgroundColor(Motion.mix(hover and C.hover or C.none, PRESS_FILL, glow * 0.8))
         Gui:setBorderColor(Motion.mix(hover and C.teal or C.edge, PRESS_EDGE, glow))
     end
-    Gui:text(label, EdgeStyle.font(13, "medium"),
-        not enabled and C.faint or (primary and hover and C.bgSolid or (hover and C.text or C.sub)))
+    Gui:text(label, EdgeStyle.font(EdgeStyle.type.body, "medium"),
+        not enabled and C.disabled or (primary and hover and C.bgSolid or (hover and C.text or C.sub)))
     Gui:endContainer()
     return hover and Input:mouse():isPressed(MouseControl.Left) or false
 end
@@ -259,8 +386,8 @@ function EdgeStyle.rowButton(label, width, primary, enabled, height)
         Gui:setBackgroundColor(Motion.mix(hover and C.hover or C.none, PRESS_FILL, glow * 0.8))
         Gui:setBorderColor(Motion.mix(hover and C.teal or C.edge, PRESS_EDGE, glow))
     end
-    Gui:text(label, EdgeStyle.font(11, "medium"),
-        not enabled and C.faint or (primary and hover and C.bgSolid or (hover and C.text or C.sub)))
+    Gui:text(label, EdgeStyle.font(EdgeStyle.type.caption, "medium"),
+        not enabled and C.disabled or (primary and hover and C.bgSolid or (hover and C.text or C.sub)))
     Gui:endContainer()
     return hover and Input:mouse():isPressed(MouseControl.Left) or false
 end
@@ -339,7 +466,96 @@ function EdgeStyle.keycap(key)
     Gui:setPadding(6, 1)
     Gui:setBorderWidth(1)
     Gui:setBorderColor(EdgeStyle.color.edge)
-    Gui:text(key, EdgeStyle.mono(11), EdgeStyle.color.dim)
+    Gui:text(key, EdgeStyle.mono(EdgeStyle.type.mono), EdgeStyle.color.dim)
+    Gui:endContainer()
+end
+
+---@class EdgeScrollPaneOpts
+---@field width number|nil fixed width (default: stretch horizontally)
+---@field paddingX number|nil inner horizontal padding (default 0)
+---@field paddingY number|nil inner vertical padding (default 0)
+---@field spacing number|nil vertical spacing between children (default 0)
+---@field wheelStep number|nil pixels per mouse wheel notch (default 40)
+---@field barWidth number|nil scrollbar visual width in design pixels (default 4)
+---@field over boolean|nil whether wheel scrolling is active (default: FocusType.Scroll on the pane)
+---@field reset boolean|nil when true, reset scroll position to top
+---@field resetKey string|nil when changed since last frame for `id`, reset scroll position to top
+
+---@type table<string, string>
+local scrollResetKeys = {}
+
+--- A fixed-height scrollable vertical pane with mouse-wheel scrolling and a
+--- draggable right-edge scrollbar (matching WindowsPanel's ScrollBar pattern).
+---@param id string unique scrollbar id
+---@param height number fixed height in design pixels
+---@param content fun() renders the pane's children
+---@param opts EdgeScrollPaneOpts|nil
+function EdgeStyle.scrollPane(id, height, content, opts)
+    local width = opts and opts.width or nil
+    local paddingX = opts and opts.paddingX or 0
+    local paddingY = opts and opts.paddingY or 0
+    local spacing = opts and opts.spacing or 0
+    local wheelStep = opts and opts.wheelStep or 40
+    local barWidth = opts and opts.barWidth or 4
+
+    Gui:beginStackContainer()
+    if width then
+        Gui:setFixedWidth(width)
+        Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Top)
+    else
+        Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Top)
+    end
+    Gui:setFixedHeight(height)
+    Gui:setClipping(true)
+    ---@type boolean
+    local paneOver
+    if opts and opts.over ~= nil then
+        paneOver = opts.over
+    else
+        paneOver = Gui:isMouseOver(FocusType.Scroll)
+    end
+    local panePos, paneScale = Gui:containerPos(), Gui:containerScale()
+
+    Gui:beginVerticalContainer()
+    Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
+    Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Top)
+    Gui:setClipping(true)
+    if paddingX ~= 0 or paddingY ~= 0 then Gui:setPadding(paddingX, paddingY) end
+    if spacing ~= 0 then Gui:setSpacing(spacing) end
+    content()
+    local size, need = Gui:containerSize(), Gui:containerMinSize()
+    local maxOffset = math.max(0, need.y - size.y)
+    local offset = Gui:updateContainerOffset(Vec2f(0, maxOffset)).y
+    Gui:endContainer()
+
+    local shouldReset = (opts and opts.reset) and true or false
+    if opts and opts.resetKey ~= nil then
+        if scrollResetKeys[id] ~= opts.resetKey then
+            scrollResetKeys[id] = opts.resetKey
+            shouldReset = true
+        end
+    end
+    if shouldReset then
+        Gui:updateElementOffset(Vec2f(0, 1e6))
+        offset = 0
+    elseif paneOver and maxOffset > 0 then
+        local wheel = Input:mouse():scroll()
+        if math.abs(wheel.y) > 0.01 then
+            Gui:updateElementOffset(Vec2f(0, wheel.y * wheelStep))
+        end
+    end
+
+    if maxOffset > 0 and need.y > 0 and paneScale > 0 then
+        local shown = size.y / need.y
+        local hit = 16 * paneScale
+        local f = ScrollBar.drag(id, panePos.x + size.x - hit, panePos.y, hit, size.y, offset / maxOffset, shown)
+        if f then
+            Gui:updateElementOffset(Vec2f(0, offset - f * maxOffset))
+            offset = f * maxOffset
+        end
+        ScrollBar.draw(barWidth, size.y / paneScale, offset / maxOffset, shown,
+            ScrollBar.dragging(id), ScrollBar.hovered(id))
+    end
     Gui:endContainer()
 end
 

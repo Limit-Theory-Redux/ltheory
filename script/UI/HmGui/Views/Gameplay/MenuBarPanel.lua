@@ -3,6 +3,7 @@ local MessageLogPanel = require("UI.HmGui.Views.Gameplay.MessageLogPanel")
 local Sfx = require("Shared.Audio.Sfx")
 local E = require("UI.HmGui.Styles.EdgeStyle")
 local ControlsHelp = require("Input.ControlsHelp")
+local GeneralActions = require("Input.ActionBindings.GeneralActions")
 
 -- The bottom of the flight HUD: the strip that darkens the bottom edge so
 -- the log, the action bar and the sensor read over any background
@@ -15,7 +16,7 @@ local MenuBarPanel = {}
 local C = E.color
 
 --- The height of the row, design pixels, and its distance from the bottom.
-MenuBarPanel.HEIGHT = 18
+MenuBarPanel.HEIGHT = 20
 MenuBarPanel.BOTTOM = 22
 
 ---@return Meridian|nil
@@ -44,8 +45,8 @@ local function item(key, label, active)
     Gui:setSpacing(5)
     Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
     local hover = Gui:isMouseOver(FocusType.Mouse)
-    Gui:text(key, E.mono(10, true), active and C.teal or C.sub)
-    Gui:text(label, E.font(11, "medium"), (active or hover) and C.text or C.sub)
+    Gui:text(key, E.mono(E.type.mono, true), active and C.teal or C.sub)
+    Gui:text(label, E.font(E.type.caption, "medium"), (active or hover) and C.text or C.sub)
     Gui:endContainer()
     return hover, hover and Input:mouse():isPressed(MouseControl.Left)
 end
@@ -75,10 +76,13 @@ function MenuBarPanel.render()
         items[#items + 1] = { key = ControlsHelp.keyOf(t.binding) or "", label = t.label, active = tab == t.id,
             fn = function() game:toggleWindow(t.id) end }
     end
-    items[#items + 1] = { key = "R", label = "Overview", active = game.overviewShown == true,
+    items[#items + 1] = { key = ControlsHelp.keyOf(GeneralActions.Overview) or "R", label = "Overview",
+        active = game.overviewShown == true,
         fn = function() game:setOverview(not game.overviewShown) end }
-    items[#items + 1] = { key = "M", label = "Map", active = false, fn = function() game:setMapMode(1) end }
-    items[#items + 1] = { key = "L", label = "Log", active = MessageLogPanel.shown,
+    items[#items + 1] = { key = ControlsHelp.keyOf(GeneralActions.CycleMapMode) or "M", label = "Map",
+        active = false, fn = function() game:setMapMode(1) end }
+    items[#items + 1] = { key = ControlsHelp.keyOf(GeneralActions.MessageLog) or "L", label = "Log",
+        active = MessageLogPanel.shown,
         fn = function() MessageLogPanel.toggle() end }
 
     for _, it in ipairs(items) do
