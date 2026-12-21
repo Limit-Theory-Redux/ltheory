@@ -756,7 +756,7 @@ function SalvageSites:discoverSite(site, game, silent)
     end
     if not silent and game then
         if Sfx and Sfx.cue then Sfx.cue("discovery_salvage") end
-        ShipVoice.play("salvage_detected")
+        ShipVoice.play("salvage_detected", { skipCue = true })
         require("Modules.Progression.ProfessionTracks"):addXp("explorer", 15, game)
         game:notify(string.format("Salvage site discovered: %s (%s)", site.name, site.archetypeLabel),
             { 0.25, 0.92, 0.85 })
