@@ -362,24 +362,40 @@ function StationEquity:list()
     return out
 end
 
+--- Whether a stake's system currently has a valid non-pirate owner. Pirate
+--- capture or an unowned system suspends dividends and influence until
+--- liberated without deleting the player's stake.
+---@param stake EquityStake|nil
+---@return boolean
+local function stakeActive(stake)
+    if not stake or not stake.systemId then return false end
+    local owner = Polities:ownerOf(stake.systemId)
+    if not owner then return false end
+    local Factions = require("Modules.NPC.Factions")
+    return owner.kind ~= Factions.Pirate
+end
+
 --- Effective hourly dividend for the player's stake at `key`, accounting for
 --- the portfolio-wide `maxDividendsPerHour` cap.
 ---@param game Meridian
 ---@param key string
 ---@return number hourly, boolean capped
 function StationEquity:hourlyDividend(game, key)
-    local held = self:sharesIn(key)
-    if held <= 0 then return 0, false end
+    local stake = self.stakes[key]
+    local held = stake and stake.shares or 0
+    if held <= 0 or not stakeActive(stake) then return 0, false end
     local c = cfg()
-    local v = self:value(game, key) or (self.stakes[key] and self.stakes[key].value) or 0
+    local v = self:value(game, key) or (stake and stake.value) or 0
     local raw = v * c.yieldPerHour * held / 100
     if raw <= 0 then return 0, false end
     local cap = c.maxDividendsPerHour
     if not cap or cap <= 0 then return raw, false end
     local rawTotal = 0
     for k, s in pairs(self.stakes) do
-        local sv = (k == key) and v or (self:value(game, k) or s.value or 0)
-        rawTotal = rawTotal + sv * c.yieldPerHour * s.shares / 100
+        if stakeActive(s) then
+            local sv = (k == key) and v or (self:value(game, k) or s.value or 0)
+            rawTotal = rawTotal + sv * c.yieldPerHour * s.shares / 100
+        end
     end
     if rawTotal > cap then
         return raw * (cap / rawTotal), true
@@ -399,11 +415,13 @@ function StationEquity:update(game, dt)
         local payouts = {}
         local rawTotal = 0
         for key, s in pairs(self.stakes) do
-            local v = self:value(game, key) or s.value
-            local raw = v * c.yieldPerHour * c.dividendEvery / 3600 * s.shares / 100
-            if raw > 0 then
-                payouts[#payouts + 1] = { stake = s, raw = raw }
-                rawTotal = rawTotal + raw
+            if stakeActive(s) then
+                local v = self:value(game, key) or s.value
+                local raw = v * c.yieldPerHour * c.dividendEvery / 3600 * s.shares / 100
+                if raw > 0 then
+                    payouts[#payouts + 1] = { stake = s, raw = raw }
+                    rawTotal = rawTotal + raw
+                end
             end
         end
         local scale = 1.0
@@ -429,8 +447,10 @@ function StationEquity:update(game, dt)
         if not first then
             local g = Config.game.influence.gains
             for key, s in pairs(self.stakes) do
-                local amount = g.equityPer10 * s.shares / 10 + (self:isMajority(key) and g.majority or 0)
-                Polities:gain(s.systemId, amount, "equity")
+                if stakeActive(s) then
+                    local amount = g.equityPer10 * s.shares / 10 + (self:isMajority(key) and g.majority or 0)
+                    Polities:gain(s.systemId, amount, "equity")
+                end
             end
         end
     end

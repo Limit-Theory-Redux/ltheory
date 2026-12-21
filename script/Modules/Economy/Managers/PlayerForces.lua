@@ -752,6 +752,205 @@ function PlayerForces:workSystem(systemId, now)
     return self:workUnits(list, now)
 end
 
+---@class OffscreenLedgerEntry
+---@field key string
+---@field ledger GalaxyLedger
+---@field jumps integer
+
+local MAX_TRADE_LEDGERS = 10
+local MAX_ITEMS_PER_LEDGER = 32
+local MAX_OFFSCREEN_CARGO = 32
+local MAX_TRADE_CYCLES_PER_TICK = 6
+
+--- Index all non-hideout, non-embargoed GalaxyEconomy ledgers by systemId,
+--- sorted deterministically by station key within each system.
+---@return table<integer, OffscreenLedgerEntry[]>
+local function buildEligibleLedgerIndex()
+    local GalaxyEconomy = require("Modules.Economy.Managers.GalaxyEconomy")
+    local MarketSystem = require("Modules.Economy.Systems.MarketSystem")
+    ---@type table<integer, OffscreenLedgerEntry[]>
+    local bySystem = {}
+    for key, ledger in pairs(GalaxyEconomy.stations) do
+        if ledger.systemId and not ledger.isHideout and not MarketSystem.playerRates(key).embargo then
+            local list = bySystem[ledger.systemId]
+            if not list then
+                list = {}
+                bySystem[ledger.systemId] = list
+            end
+            list[#list + 1] = { key = key, ledger = ledger, jumps = 0 }
+        end
+    end
+    for _, list in pairs(bySystem) do
+        table.sort(list, function(a, b) return a.key < b.key end)
+    end
+    return bySystem
+end
+
+--- Compute realistic per-cycle yield aligned with GameConfig forces limits.
+---@param basePerCycle number
+---@param bonus number
+---@param cycles integer
+---@return integer
+local function cappedCycleUnits(basePerCycle, bonus, cycles)
+    local maxPerCycle = math.min(MAX_OFFSCREEN_CARGO, math.ceil(basePerCycle * 1.5))
+    local perCycle = math.min(maxPerCycle, math.floor(basePerCycle * (1 + bonus)))
+    return math.max(0, perCycle * cycles)
+end
+
+--- Price an offscreen extracted item against local GalaxyEconomy ledgers and
+--- MarketEvents:factor instead of flat equilibrium * riskMult. Returns the
+--- unit price and the local ledger (if any) to absorb sold stock.
+---@param ledgerIndex table<integer, OffscreenLedgerEntry[]>
+---@param systemId integer
+---@param homeKey string|nil
+---@param itemDef ItemDefinition
+---@param hostility integer
+---@param fallbackBase number
+---@param now number
+---@return integer unitPrice, GalaxyLedger|nil sellLedger
+local function offscreenSaleQuote(ledgerIndex, systemId, homeKey, itemDef, hostility, fallbackBase, now)
+    local GalaxyEconomy = require("Modules.Economy.Managers.GalaxyEconomy")
+    local MarketEvents = require("Modules.Economy.Managers.MarketEvents")
+    local StationTradeSystem = require("Modules.Economy.Systems.StationTradeSystem")
+    local itemId = itemDef.id
+    local entries = ledgerIndex[systemId]
+    ---@type GalaxyLedger|nil
+    local chosenLedger = nil
+    local chosenPrice = 0
+    if entries then
+        for _, entry in ipairs(entries) do
+            if entry.key == homeKey then
+                chosenLedger = entry.ledger
+                chosenPrice = GalaxyEconomy.ledgerPrice(entry.ledger, itemId)
+                break
+            end
+            local p = GalaxyEconomy.ledgerPrice(entry.ledger, itemId)
+            if p > chosenPrice then
+                chosenLedger = entry.ledger
+                chosenPrice = p
+            end
+        end
+    end
+    if chosenLedger and chosenPrice > 0 then
+        local eventAtNow = MarketEvents:factor(systemId, itemId, now)
+        local eventCurrent = MarketEvents:factor(systemId, itemId)
+        if eventCurrent > 0 and eventAtNow ~= eventCurrent then
+            chosenPrice = chosenPrice * (eventAtNow / eventCurrent)
+        end
+        return math.max(1, math.floor(chosenPrice + 0.5)), chosenLedger
+    end
+    local base = itemDef.startEquilibriumPrice or fallbackBase
+    local frontier = StationTradeSystem.frontierPriceFactor(hostility, false, itemDef)
+    local eventFactor = MarketEvents:factor(systemId, itemId, now)
+    return math.max(1, math.floor(base * frontier * eventFactor + 0.5)), nil
+end
+
+--- Execute bounded GalaxyEconomy-coupled arbitrage for an offscreen trader
+--- across non-hideout, non-embargoed station ledgers in `systemId` or 1-jump
+--- neighbors, updating ledger stock on each executed cycle.
+---@param ledgerIndex table<integer, OffscreenLedgerEntry[]>
+---@param aroundCache table<integer, { id: integer, jumps: integer }[]>
+---@param systemId integer
+---@param cycles integer
+---@param kc table<string, unknown>|nil
+---@param profitScale number
+---@return integer totalProfit, integer totalUnits, string|nil lastItemName
+local function runOffscreenTrade(ledgerIndex, aroundCache, systemId, cycles, kc, profitScale)
+    local GalaxyEconomy = require("Modules.Economy.Managers.GalaxyEconomy")
+    local reach = aroundCache[systemId]
+    if not reach then
+        reach = PlayerForces.around(systemId, 1)
+        aroundCache[systemId] = reach
+    end
+    ---@type OffscreenLedgerEntry[]
+    local entries = {}
+    for _, sys in ipairs(reach) do
+        local list = ledgerIndex[sys.id]
+        if list then
+            for _, entry in ipairs(list) do
+                if #entries >= MAX_TRADE_LEDGERS then break end
+                entries[#entries + 1] = { key = entry.key, ledger = entry.ledger, jumps = sys.jumps }
+            end
+        end
+        if #entries >= MAX_TRADE_LEDGERS then break end
+    end
+    if #entries < 2 then return 0, 0, nil end
+
+    local cfgProfit = (kc and kc.profitPerCycle --[[@as number|nil]]) or 2400
+    local cfgBudget = (kc and kc.supplyBudget --[[@as number|nil]]) or 4500
+    local maxProfitPerCycle = math.max(1, math.floor(cfgProfit * profitScale))
+    local budget = math.max(1, math.floor(cfgBudget * profitScale))
+    local totalProfit = 0
+    local totalUnits = 0
+    ---@type string|nil
+    local lastItemName = nil
+    local runs = math.min(cycles, MAX_TRADE_CYCLES_PER_TICK)
+
+    for _ = 1, runs do
+        local bestProfit = 0
+        local bestQty = 0
+        ---@type integer|nil
+        local bestItemId = nil
+        ---@type GalaxyLedger|nil
+        local bestSrc = nil
+        ---@type GalaxyLedger|nil
+        local bestDst = nil
+
+        for _, src in ipairs(entries) do
+            local checked = 0
+            for itemId, rawUnits in pairs(src.ledger.stock) do
+                if checked >= MAX_ITEMS_PER_LEDGER then break end
+                local srcUnits = math.floor(rawUnits or 0)
+                if srcUnits >= 2 and src.ledger.target[itemId] then
+                    checked = checked + 1
+                    local _, ask = GalaxyEconomy:quote(src.ledger, itemId)
+                    if ask and ask > 0 and ask <= budget then
+                        for _, dst in ipairs(entries) do
+                            if dst ~= src and dst.ledger.target[itemId] then
+                                local bid = GalaxyEconomy:quote(dst.ledger, itemId)
+                                local minRatio = (src.jumps > 0 or dst.jumps > 0) and 1.05 or 1.0
+                                if bid and bid > ask * minRatio then
+                                    local dstTarget = dst.ledger.target[itemId] or 0
+                                    local dstStock = dst.ledger.stock[itemId] or 0
+                                    local dstWant = math.floor(dstTarget * 1.5 - dstStock)
+                                    if dstWant >= 1 then
+                                        local qty = math.min(
+                                            MAX_OFFSCREEN_CARGO,
+                                            math.floor(srcUnits * 0.4),
+                                            dstWant,
+                                            math.floor(budget / ask)
+                                        )
+                                        if qty >= 1 then
+                                            local profit = math.min(maxProfitPerCycle, math.floor((bid - ask) * qty))
+                                            if profit > bestProfit then
+                                                bestProfit = profit
+                                                bestQty = qty
+                                                bestItemId = itemId
+                                                bestSrc = src.ledger
+                                                bestDst = dst.ledger
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+
+        if bestProfit <= 0 or not bestItemId or not bestSrc or not bestDst then break end
+        bestSrc.stock[bestItemId] = math.max(0, (bestSrc.stock[bestItemId] or 0) - bestQty)
+        bestDst.stock[bestItemId] = (bestDst.stock[bestItemId] or 0) + bestQty
+        totalProfit = totalProfit + bestProfit
+        totalUnits = totalUnits + bestQty
+        local def = Items:getDefinition(bestItemId)
+        lastItemName = (def and def.displayName) or lastItemName
+    end
+
+    return totalProfit, totalUnits, lastItemName
+end
+
 --- The background work of some units, each where it works (a harvester's
 --- trip out and back added to every cycle).
 ---@param list PlayerUnit[]
@@ -762,15 +961,26 @@ function PlayerForces:workUnits(list, now)
     local events = {}
     local PlayerFactories = require("Modules.Economy.Managers.PlayerFactories")
     local Productions = require("Shared.Registries.Productions")
+    local Logistics = require("Modules.Economy.Managers.Logistics")
+    ---@type table<integer, OffscreenLedgerEntry[]>|nil
+    local ledgerIndex = nil
+    ---@type table<integer, { id: integer, jumps: integer }[]>
+    local aroundCache = {}
+
+    ---@return table<integer, OffscreenLedgerEntry[]>
+    local function getLedgerIndex()
+        if not ledgerIndex then ledgerIndex = buildEligibleLedgerIndex() end
+        return ledgerIndex
+    end
 
     for _, unit in ipairs(list) do
         local systemId = unit.awaySystemId or unit.systemId
         local h = systemOf(systemId)
-        local riskMult = ({ [0] = 0.95, [1] = 1.0, [2] = 1.15, [3] = 1.45, [4] = 1.80 })[h] or 1.0
         if not PlayerForces.isCombat(unit.kind) and unit.kind ~= PlayerForces.Kind.Worker then
             local kc = PlayerForces.configOf(unit.kind)
-            local cycle = ((kc and kc.cycleSeconds) or 180)
-                + 2 * (unit.awayJumps or 0) * ((kc and kc.travelPerJump) or 0)
+            local baseCycle = (kc and kc.cycleSeconds --[[@as number|nil]]) or 180
+            local travelPerJump = (kc and kc.travelPerJump --[[@as number|nil]]) or 0
+            local cycle = baseCycle + 2 * (unit.awayJumps or 0) * travelPerJump
             local last = unit.lastTick or now
             local elapsed = math.max(0, now - last)
             local cycles = math.floor(elapsed / cycle)
@@ -788,10 +998,11 @@ function PlayerForces:workUnits(list, now)
                 if unit.kind == PlayerForces.Kind.Miner then
                     local ore = unit.focus and Items:getDefinition(unit.focus)
                         or pickOffscreenOre(systemId, h, unit.id * 31 + unit.cycles)
-                    local units = math.floor(cycles * ((kc and kc.unitsPerCycle) or 18)
-                        * (1 + require("Modules.Economy.Managers.Logistics"):crewBonus(unit)))
+                    local baseUnits = (kc and kc.unitsPerCycle --[[@as number|nil]]) or 18
+                    local units = cappedCycleUnits(baseUnits, Logistics:crewBonus(unit), cycles)
                     if ore and units > 0 then
-                        local unitPrice = math.max(1, math.floor((ore.startEquilibriumPrice or 15) * riskMult))
+                        local unitPrice, sellLedger = offscreenSaleQuote(
+                            getLedgerIndex(), systemId, unit.homeKey, ore, h, 15, now)
                         if unit.order == PlayerForces.Order.Deposit then
                             local added = hangar:add(ore.id, units)
                             unit.delivered = (unit.delivered or 0) + added
@@ -802,6 +1013,9 @@ function PlayerForces:workUnits(list, now)
                             end
                             local overflow = units - added
                             if overflow > 0 then
+                                if sellLedger then
+                                    sellLedger.stock[ore.id] = (sellLedger.stock[ore.id] or 0) + overflow
+                                end
                                 local cr = overflow * unitPrice
                                 PlayerWallet:add(cr, unit.name .. " ore overflow")
                                 unit.earned = (unit.earned or 0) + cr
@@ -812,6 +1026,9 @@ function PlayerForces:workUnits(list, now)
                                 text = string.format("%s mined %d %s into storage.", unit.name, added, ore.displayName),
                             }
                         else
+                            if sellLedger then
+                                sellLedger.stock[ore.id] = (sellLedger.stock[ore.id] or 0) + units
+                            end
                             local cr = units * unitPrice
                             PlayerWallet:add(cr, unit.name .. " ore sales")
                             unit.earned = (unit.earned or 0) + cr
@@ -828,10 +1045,11 @@ function PlayerForces:workUnits(list, now)
                     -- the mineral of its system's moons that pays best at home, now
                     local best = LunarOps.best(systemId, unit.homeKey, unit.id)
                     local item = best and Items:getDefinition(best)
-                    local units = math.floor(cycles * ((kc and kc.unitsPerCycle) or 14)
-                        * (1 + require("Modules.Economy.Managers.Logistics"):crewBonus(unit)))
+                    local baseUnits = (kc and kc.unitsPerCycle --[[@as number|nil]]) or 14
+                    local units = cappedCycleUnits(baseUnits, Logistics:crewBonus(unit), cycles)
                     if item and units > 0 then
-                        local unitPrice = math.max(1, math.floor((item.startEquilibriumPrice or 200) * riskMult))
+                        local unitPrice, sellLedger = offscreenSaleQuote(
+                            getLedgerIndex(), systemId, unit.homeKey, item, h, 200, now)
                         if unit.order == PlayerForces.Order.Deposit then
                             local added = hangar:add(item.id, units)
                             unit.delivered = (unit.delivered or 0) + added
@@ -842,6 +1060,9 @@ function PlayerForces:workUnits(list, now)
                             end
                             local overflow = units - added
                             if overflow > 0 then
+                                if sellLedger then
+                                    sellLedger.stock[item.id] = (sellLedger.stock[item.id] or 0) + overflow
+                                end
                                 local cr = overflow * unitPrice
                                 PlayerWallet:add(cr, unit.name .. " mineral overflow")
                                 unit.earned = (unit.earned or 0) + cr
@@ -852,6 +1073,9 @@ function PlayerForces:workUnits(list, now)
                                 text = string.format("%s shuttled %d %s into storage.", unit.name, added, item.displayName),
                             }
                         else
+                            if sellLedger then
+                                sellLedger.stock[item.id] = (sellLedger.stock[item.id] or 0) + units
+                            end
                             local cr = units * unitPrice
                             PlayerWallet:add(cr, unit.name .. " mineral sales")
                             unit.earned = (unit.earned or 0) + cr
@@ -869,10 +1093,11 @@ function PlayerForces:workUnits(list, now)
                     local item = unit.focus and Items:getDefinition(unit.focus)
                         or (#here > 0 and Items:getDefinition(here[(unit.id * 47 + unit.cycles) % #here + 1]))
                         or pickOffscreenHarvest(h, unit.id * 47 + unit.cycles)
-                    local units = math.floor(cycles * ((kc and kc.unitsPerCycle) or 6)
-                        * (1 + require("Modules.Economy.Managers.Logistics"):crewBonus(unit)))
+                    local baseUnits = (kc and kc.unitsPerCycle --[[@as number|nil]]) or 6
+                    local units = cappedCycleUnits(baseUnits, Logistics:crewBonus(unit), cycles)
                     if item and units > 0 then
-                        local unitPrice = math.max(1, math.floor((item.startEquilibriumPrice or 60) * riskMult))
+                        local unitPrice, sellLedger = offscreenSaleQuote(
+                            getLedgerIndex(), systemId, unit.homeKey, item, h, 60, now)
                         if unit.order == PlayerForces.Order.Deposit then
                             local added = hangar:add(item.id, units)
                             unit.delivered = (unit.delivered or 0) + added
@@ -883,6 +1108,9 @@ function PlayerForces:workUnits(list, now)
                             end
                             local overflow = units - added
                             if overflow > 0 then
+                                if sellLedger then
+                                    sellLedger.stock[item.id] = (sellLedger.stock[item.id] or 0) + overflow
+                                end
                                 local cr = overflow * unitPrice
                                 PlayerWallet:add(cr, unit.name .. " salvage overflow")
                                 unit.earned = (unit.earned or 0) + cr
@@ -893,6 +1121,9 @@ function PlayerForces:workUnits(list, now)
                                 text = string.format("%s harvested %d %s into storage.", unit.name, added, item.displayName),
                             }
                         else
+                            if sellLedger then
+                                sellLedger.stock[item.id] = (sellLedger.stock[item.id] or 0) + units
+                            end
                             local cr = units * unitPrice
                             PlayerWallet:add(cr, unit.name .. " salvage sales")
                             unit.earned = (unit.earned or 0) + cr
@@ -908,7 +1139,7 @@ function PlayerForces:workUnits(list, now)
                 elseif unit.kind == PlayerForces.Kind.Trader then
                     if unit.order == PlayerForces.Order.Deposit then
                         -- Supply Home Hangar: buy missing inputs for active leases at homeKey
-                        local budget = cycles * ((kc and kc.supplyBudget) or 4500)
+                        local budget = cycles * ((kc and kc.supplyBudget --[[@as number|nil]]) or 4500)
                         local boughtUnits = 0
                         local spent = 0
                         for _, lease in ipairs(PlayerFactories:leases(unit.homeKey)) do
@@ -938,20 +1169,28 @@ function PlayerForces:workUnits(list, now)
                                 text = string.format("%s stocked %d factory input unit(s) into storage.", unit.name, boughtUnits),
                             }
                         else
-                            -- Nothing needed by factories: earn baseline trade profit instead
-                            local cr = math.floor(cycles * ((kc and kc.profitPerCycle) or 2400) * riskMult * 0.75)
+                            -- Nothing needed by factories: run bounded market arbitrage instead
+                            local cr, tradedUnits, tradedName = runOffscreenTrade(
+                                getLedgerIndex(), aroundCache, systemId, cycles, kc, 0.75)
                             if cr > 0 then
                                 PlayerWallet:add(cr, unit.name .. " trade profit")
                                 unit.earned = (unit.earned or 0) + cr
-                                PlayerForces.recordLedger(unit, now, "trade", "Trade arbitrage profit", cr)
+                                PlayerForces.recordLedger(unit, now, "trade",
+                                    tradedName and string.format("Traded %d %s", tradedUnits, tradedName)
+                                        or "Trade arbitrage profit",
+                                    cr, tradedUnits)
                             end
                         end
                     else
-                        local cr = math.floor(cycles * ((kc and kc.profitPerCycle) or 2400) * riskMult)
+                        local cr, tradedUnits, tradedName = runOffscreenTrade(
+                            getLedgerIndex(), aroundCache, systemId, cycles, kc, 1.0)
                         if cr > 0 then
                             PlayerWallet:add(cr, unit.name .. " trade profit")
                             unit.earned = (unit.earned or 0) + cr
-                            PlayerForces.recordLedger(unit, now, "trade", "Trade arbitrage profit", cr)
+                            PlayerForces.recordLedger(unit, now, "trade",
+                                tradedName and string.format("Traded %d %s", tradedUnits, tradedName)
+                                    or "Trade arbitrage profit",
+                                cr, tradedUnits)
                             events[#events + 1] = {
                                 text = string.format("%s earned %s trading.", unit.name, PlayerWallet.format(cr)),
                             }

@@ -10,6 +10,7 @@ local Items = require("Shared.Registries.Items")
 local OreData = require("Shared.Data.OreData")
 local Productions = require("Shared.Registries.Productions")
 local LunarOps = require("Modules.Economy.Managers.LunarOps")
+local Logistics = require("Modules.Economy.Managers.Logistics")
 
 --- Autonomous in-system job runner for player-hired industrial & economic crew:
 ---   * `miner`     -- mines asteroid rocks, then deposits ore into home hangar
@@ -124,6 +125,12 @@ function DeliverCargo:onUpdate(npc, ctx, _dt)
     local units = cargo.count or 0
     local itemId = cargo.itemId
     if unit and units > 0 and itemId then
+        if unit.kind == PlayerForces.Kind.Miner then
+            local bonus = Logistics:crewBonus(unit)
+            if bonus > 0 then
+                units = math.floor(units * (1 + bonus))
+            end
+        end
         local dock = npc.pilot and npc.pilot.docked
         local station = dock and dock.entity
         local unitPrice = itemUnitPrice(station, itemId, dock and dock.outpost)
@@ -185,10 +192,15 @@ local CollectHarvest = Subclass("PlayerCollectHarvest", Action, function(self, i
     self.units = units
 end)
 function CollectHarvest:getName() return "Securing haul" end
+---@param npc NpcRecord
+---@param _ctx NpcSystem
+---@param _dt number
 function CollectHarvest:onUpdate(npc, _ctx, _dt)
     local cargo = ensureCargo(npc)
     if self.itemId and self.units and self.units > 0 then
-        local take = math.min(self.units, cargo.capacity or self.units)
+        local bonus = npc.unit and Logistics:crewBonus(npc.unit) or 0
+        local boosted = math.floor(self.units * (1 + bonus))
+        local take = math.min(boosted, cargo.capacity or boosted)
         cargo.itemId = self.itemId
         cargo.item = self.itemName
         cargo.count = take
@@ -298,12 +310,14 @@ end
 ---@field qty integer
 ---@field srcPrice number what it cost a unit
 ---@field itemName string
-local TradeLoad = Subclass("PlayerTradeLoad", Action, function(self, dock, itemId, qty, srcPrice, itemName)
+---@field srcLedger GalaxyLedger|nil optional offscreen neighbor ledger for fallback trade
+local TradeLoad = Subclass("PlayerTradeLoad", Action, function(self, dock, itemId, qty, srcPrice, itemName, srcLedger)
     self.dock = dock
     self.itemId = itemId
     self.qty = qty
     self.srcPrice = srcPrice
     self.itemName = itemName
+    self.srcLedger = srcLedger
 end)
 function TradeLoad:getName() return "Loading trade cargo" end
 ---@param npc NpcRecord
@@ -313,18 +327,30 @@ function TradeLoad:onUpdate(npc, _ctx, _dt)
     local dock = self.dock
     local cargo = ensureCargo(npc)
     if dock and dock.entity and dock.entity:isValid() and npc.pilot.docked == dock then
-        local stockCmp = dock.entity:get(EconomyComponents.Stock)
-        if stockCmp then
-            local avail = stockCmp:count(self.itemId)
+        if self.srcLedger then
+            local avail = math.floor(self.srcLedger.stock[self.itemId] or 0)
             local take = math.min(self.qty, avail)
             if take > 0 then
-                local removed = stockCmp:remove(self.itemId, take)
-                if removed > 0 then
-                    dock.entity.marketRefreshedAt = nil
-                    cargo.itemId = self.itemId
-                    cargo.item = self.itemName
-                    cargo.count = removed
-                    cargo.buyPrice = self.srcPrice
+                self.srcLedger.stock[self.itemId] = math.max(0, (self.srcLedger.stock[self.itemId] or 0) - take)
+                cargo.itemId = self.itemId
+                cargo.item = self.itemName
+                cargo.count = take
+                cargo.buyPrice = self.srcPrice
+            end
+        else
+            local stockCmp = dock.entity:get(EconomyComponents.Stock)
+            if stockCmp then
+                local avail = stockCmp:count(self.itemId)
+                local take = math.min(self.qty, avail)
+                if take > 0 then
+                    local removed = stockCmp:remove(self.itemId, take)
+                    if removed > 0 then
+                        dock.entity.marketRefreshedAt = nil
+                        cargo.itemId = self.itemId
+                        cargo.item = self.itemName
+                        cargo.count = removed
+                        cargo.buyPrice = self.srcPrice
+                    end
                 end
             end
         end
@@ -335,8 +361,12 @@ end
 --- Hired trader delivers arbitrage cargo and credits net profit to PlayerWallet.
 ---@class PlayerTradeDeliver: NpcAction
 ---@field dock StationDock
-local TradeDeliver = Subclass("PlayerTradeDeliver", Action, function(self, dock)
+---@field dstLedger GalaxyLedger|nil optional offscreen neighbor ledger for fallback trade
+---@field sellPrice number|nil optional quoted destination price for fallback trade
+local TradeDeliver = Subclass("PlayerTradeDeliver", Action, function(self, dock, dstLedger, sellPrice)
     self.dock = dock
+    self.dstLedger = dstLedger
+    self.sellPrice = sellPrice
 end)
 function TradeDeliver:getName() return "Selling trade cargo" end
 ---@param npc NpcRecord
@@ -348,14 +378,18 @@ function TradeDeliver:onUpdate(npc, ctx, _dt)
     local cargo = ensureCargo(npc)
     local units = cargo.count or 0
     if unit and units > 0 and cargo.itemId and dock and dock.entity and dock.entity:isValid() and npc.pilot.docked == dock then
-        local sellPrice = itemUnitPrice(dock.entity, cargo.itemId, dock.outpost)
-        if not dock.outpost then
+        local sellPrice = self.sellPrice or itemUnitPrice(dock.entity, cargo.itemId, dock.outpost)
+        if self.dstLedger then
+            self.dstLedger.stock[cargo.itemId] = (self.dstLedger.stock[cargo.itemId] or 0) + units
+        elseif not dock.outpost then
             StationTradeSystem:deliver(dock.entity, cargo.itemId, units)
             dock.entity.marketRefreshedAt = nil
         end
         local buyPrice = cargo.buyPrice or math.floor(sellPrice * 0.85)
         local spread = math.max(1, sellPrice - buyPrice)
-        local profit = math.max(1, math.floor(spread * units))
+        local kc = PlayerForces.configOf(unit.kind)
+        local maxProfit = (kc and kc.profitPerCycle --[[@as number|nil]]) or 2400
+        local profit = math.max(1, math.min(math.floor(maxProfit), math.floor(spread * units)))
         local now = nowOf(ctx)
         PlayerWallet:add(profit, unit.name .. " trade profit")
         unit.earned = (unit.earned or 0) + profit
@@ -417,7 +451,8 @@ end
 ---@field itemName string
 ---@field qty integer
 
---- A trade between two of the system's stations.
+--- A trade between two of the system's stations (or a bounded outpost /
+--- adjacent-system fallback when fewer than two NPC stations exist).
 ---@class PlayerProfitRun
 ---@field srcDock StationDock
 ---@field dstDock StationDock
@@ -428,6 +463,10 @@ end
 ---@field srcUnits integer
 ---@field score number
 ---@field qty integer|nil set once picked
+---@field fallback boolean|nil
+---@field srcLedger GalaxyLedger|nil
+---@field dstLedger GalaxyLedger|nil
+---@field sellPrice number|nil
 
 --- Where a harvester works a cycle.
 ---@class PlayerHarvestTarget
@@ -496,19 +535,171 @@ local function pickSupplyRun(npc, ctx, unit, homeDock)
     return nil
 end
 
+--- Bounded fallback arbitrage for single-station or player-outpost systems
+--- using player outpost markets or adjacent non-embargoed GalaxyEconomy ledgers.
 ---@param npc NpcRecord
 ---@param ctx NpcSystem
----@param _unit PlayerUnit
+---@param unit PlayerUnit
+---@param npcDocks StationDock[]
+---@param outposts StationDock[]
 ---@return PlayerProfitRun|nil
-local function pickProfitRun(npc, ctx, _unit)
-    ---@type StationDock[]
-    local docks = {}
-    for _, dock in ipairs(ctx.places.docks or {}) do
-        if dock.entity and dock.entity:isValid() and not dock.outpost and not dock.hideout and ctx:canDock(npc, dock) then
-            docks[#docks + 1] = dock
+local function pickFallbackProfitRun(npc, ctx, unit, npcDocks, outposts)
+    local anchor = npcDocks[1] or outposts[1]
+    if not anchor then return nil end
+
+    local GalaxyEconomy = require("Modules.Economy.Managers.GalaxyEconomy")
+    local MarketSystem = require("Modules.Economy.Systems.MarketSystem")
+    local systemId = unit.systemId or (ctx.game and ctx.game.currentSystemId) or 1
+    if ctx.game and ctx.game.galaxy and not PlayerForces.galaxy then
+        PlayerForces.galaxy = ctx.game.galaxy
+    end
+
+    ---@type { key: string, ledger: GalaxyLedger }[]
+    local neighborLedgers = {}
+    for _, sys in ipairs(PlayerForces.around(systemId, 1)) do
+        if sys.jumps > 0 then
+            for ledgerKey, ledger in pairs(GalaxyEconomy.stations) do
+                if ledger.systemId == sys.id and not ledger.isHideout
+                    and not MarketSystem.playerRates(ledgerKey).embargo then
+                    neighborLedgers[#neighborLedgers + 1] = { key = ledgerKey, ledger = ledger }
+                    if #neighborLedgers >= 8 then break end
+                end
+            end
+        end
+        if #neighborLedgers >= 8 then break end
+    end
+    table.sort(neighborLedgers, function(a, b) return a.key < b.key end)
+
+    ---@type PlayerProfitRun[]
+    local candidates = {}
+
+    -- 1. Single NPC dock: sell surplus to a player outpost or adjacent GalaxyEconomy market
+    if #npcDocks == 1 then
+        local srcDock = npcDocks[1]
+        local dstOutpost = outposts[1]
+        for _, row in ipairs(StationTradeSystem:listing(srcDock.entity)) do
+            local id = row.item.id
+            if row.units >= 2 and row.value > 0 then
+                local srcPrice = row.value
+                if dstOutpost then
+                    local outpostPrice = itemUnitPrice(dstOutpost.entity, id, dstOutpost.outpost)
+                    if outpostPrice > srcPrice * 1.05 then
+                        local margin = (outpostPrice - srcPrice) / math.max(1, srcPrice)
+                        candidates[#candidates + 1] = {
+                            srcDock = srcDock,
+                            dstDock = dstOutpost,
+                            itemId = id,
+                            itemName = row.item.displayName or "cargo",
+                            srcPrice = srcPrice,
+                            dstPrice = outpostPrice,
+                            srcUnits = row.units,
+                            score = margin * math.min(row.units, 30),
+                            fallback = true,
+                            sellPrice = outpostPrice,
+                        }
+                    end
+                end
+                for _, nb in ipairs(neighborLedgers) do
+                    if nb.ledger.target[id] then
+                        local bid = GalaxyEconomy:quote(nb.ledger, id)
+                        local want = math.floor((nb.ledger.target[id] or 0) * 1.5 - (nb.ledger.stock[id] or 0))
+                        if bid and bid > srcPrice * 1.05 and want >= 1 then
+                            local margin = (bid - srcPrice) / math.max(1, srcPrice)
+                            candidates[#candidates + 1] = {
+                                srcDock = srcDock,
+                                dstDock = dstOutpost or srcDock,
+                                itemId = id,
+                                itemName = row.item.displayName or "cargo",
+                                srcPrice = srcPrice,
+                                dstPrice = bid,
+                                srcUnits = math.min(row.units, want),
+                                score = margin * math.min(row.units, want, 30),
+                                fallback = true,
+                                dstLedger = nb.ledger,
+                                sellPrice = bid,
+                            }
+                        end
+                    end
+                end
+            end
         end
     end
-    if #docks < 2 then return nil end
+
+    -- 2. Outpost-only or no local NPC surplus: bounded 1-jump neighbor GalaxyEconomy arbitrage
+    if #candidates == 0 and #neighborLedgers >= 2 then
+        for _, src in ipairs(neighborLedgers) do
+            local checked = 0
+            for id, rawUnits in pairs(src.ledger.stock) do
+                if checked >= 24 then break end
+                local srcUnits = math.floor(rawUnits or 0)
+                if srcUnits >= 2 and src.ledger.target[id] then
+                    checked = checked + 1
+                    local _, ask = GalaxyEconomy:quote(src.ledger, id)
+                    if ask and ask > 0 then
+                        for _, dst in ipairs(neighborLedgers) do
+                            if dst ~= src and dst.ledger.target[id] then
+                                local bid = GalaxyEconomy:quote(dst.ledger, id)
+                                local want = math.floor((dst.ledger.target[id] or 0) * 1.5 - (dst.ledger.stock[id] or 0))
+                                if bid and bid > ask * 1.05 and want >= 1 then
+                                    local def = Items:getDefinition(id)
+                                    local margin = (bid - ask) / math.max(1, ask)
+                                    candidates[#candidates + 1] = {
+                                        srcDock = anchor,
+                                        dstDock = anchor,
+                                        itemId = id,
+                                        itemName = (def and def.displayName) or "cargo",
+                                        srcPrice = ask,
+                                        dstPrice = bid,
+                                        srcUnits = math.min(srcUnits, want),
+                                        score = margin * math.min(srcUnits, want, 30),
+                                        fallback = true,
+                                        srcLedger = src.ledger,
+                                        dstLedger = dst.ledger,
+                                        sellPrice = bid,
+                                    }
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    if #candidates == 0 then return nil end
+    table.sort(candidates, function(a, b) return a.score > b.score end)
+    local topN = math.min(3, #candidates)
+    local idx = ctx.rng and ctx.rng:getInt(1, topN) or 1
+    local pick = candidates[idx]
+    local kc = PlayerForces.configOf(unit.kind)
+    local budget = (kc and kc.supplyBudget --[[@as number|nil]]) or 4500
+    local cap = ensureCargo(npc).capacity or 32
+    local qty = math.max(1, math.min(cap, math.floor(pick.srcUnits * 0.4), math.floor(budget / math.max(1, pick.srcPrice))))
+    pick.qty = qty
+    return pick
+end
+
+---@param npc NpcRecord
+---@param ctx NpcSystem
+---@param unit PlayerUnit
+---@return PlayerProfitRun|nil
+local function pickProfitRun(npc, ctx, unit)
+    ---@type StationDock[]
+    local docks = {}
+    ---@type StationDock[]
+    local outposts = {}
+    for _, dock in ipairs(ctx.places.docks or {}) do
+        if dock.entity and dock.entity:isValid() and not dock.hideout and ctx:canDock(npc, dock) then
+            if dock.outpost then
+                outposts[#outposts + 1] = dock
+            else
+                docks[#docks + 1] = dock
+            end
+        end
+    end
+    if #docks < 2 then
+        return pickFallbackProfitRun(npc, ctx, unit, docks, outposts)
+    end
 
     ---@type PlayerProfitRun[]
     local candidates = {}
@@ -737,16 +928,27 @@ return function(_npc, _ctx)
             end
             local route = pickProfitRun(worker, system, unit)
             if route then
-                return {
+                ---@type NpcAction[]
+                local list = {
                     Actions.DockAt(route.srcDock),
                     Actions.Wait(4, "Loading " .. route.itemName),
-                    TradeLoad(route.srcDock, route.itemId, route.qty, route.srcPrice, route.itemName),
-                    Actions.Undock(),
-                    Actions.DockAt(route.dstDock),
-                    Actions.Wait(4, "Selling " .. route.itemName),
-                    TradeDeliver(route.dstDock),
+                    TradeLoad(route.srcDock, route.itemId, route.qty, route.srcPrice, route.itemName, route.srcLedger),
                     Actions.Undock(),
                 }
+                if route.fallback and route.srcDock == route.dstDock then
+                    local gates = system.places and system.places.gates
+                    if gates and #gates > 0 and gates[1].position then
+                        list[#list + 1] = Actions.MoveTo(gates[1].position, 0.8, "Flying to jumpgate")
+                        list[#list + 1] = Actions.Wait(15, "Inter-system trade transit")
+                    else
+                        list[#list + 1] = Actions.Wait(25, "Inter-system trade transit")
+                    end
+                end
+                list[#list + 1] = Actions.DockAt(route.dstDock)
+                list[#list + 1] = Actions.Wait(4, "Selling " .. route.itemName)
+                list[#list + 1] = TradeDeliver(route.dstDock, route.dstLedger, route.sellPrice)
+                list[#list + 1] = Actions.Undock()
+                return list
             end
             return { Actions.Wait(15, "Checking markets") }
 
