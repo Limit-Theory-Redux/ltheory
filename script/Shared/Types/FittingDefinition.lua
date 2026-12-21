@@ -174,7 +174,7 @@ FittingDefinition.STATS = {
     { key = "turn",              label = "Turn Rate" },
     { key = "warpSpool",         label = "Warp Spool" },
     { key = "cargoMass",         label = "Cargo Hold",     unit = " m³", thousands = true },
-    { key = "hiddenCargo",       label = "Hidden Hold",    unit = " t", thousands = true },
+    { key = "hiddenCargo",       label = "Hidden Hold",    unit = " m³", thousands = true },
     { key = "miningRate",        label = "Mining Speed" },
     { key = "scanRange",         label = "Scan Range" },
     { key = "signatureRange",    label = "Signature Range" },

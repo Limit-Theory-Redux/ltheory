@@ -128,7 +128,7 @@ local function drawCrew(_station, W, H)
             label = "Assault Drone",
             desc = string.format("Built, not hired (%d in storage here). No hourly wage.", drones),
             costTop = "FROM STORAGE",
-            costSub = "0 cr/hr",
+            costSub = StationFrame.creditsPerHour(0),
             canAct = drones > 0 and room > 0,
             icon = "drone",
             actionLabel = "LAUNCH",
@@ -142,7 +142,7 @@ local function drawCrew(_station, W, H)
         local canHire = room > 0 and PlayerWallet:has(fee)
         -- A crew that is hired with gear (a Bakunawa Hull and Lunar Lance)
         -- needs it in this station's storage
-        local costSub = StationFrame.credits(wage) .. "/hr"
+        local costSub = StationFrame.creditsPerHour(wage)
         local gear = PlayerForces.gearOf(kind)
         if #gear > 0 then
             local hangar = PlayerFactories:hangar(key)
@@ -194,8 +194,8 @@ local function drawCrew(_station, W, H)
     local simNow = g.simTime or 0
     local netHr = math.floor(PlayerForces:fleetNetPerHour(simNow) + 0.5)
     local footerVal = wageBill > 0
-        and string.format("%s/hr  ·  NET %s/hr", PlayerWallet.format(wageBill), StationFrame.creditsSigned(netHr))
-        or "0 cr/hr"
+        and string.format("%s  ·  NET %s", StationFrame.creditsPerHour(wageBill), StationFrame.creditsPerHourSigned(netHr))
+        or StationFrame.creditsPerHour(0)
     local footerCol = netHr > 0 and C.GAIN or (wageBill > 0 and C.WARN or C.DIM)
     StationFrame.footer("PAYROLL · P&L", footerVal, footerCol)
     StationFrame.endPanel()
@@ -286,17 +286,17 @@ local function drawCrew(_station, W, H)
             ---@type string, Color
             local statBot, statBotCol
             if PlayerForces.isCombat(unit.kind) then
-                statBot = wage > 0 and (StationFrame.creditsSigned(-wage) .. "/hr") or "No upkeep"
+                statBot = wage > 0 and StationFrame.creditsPerHourSigned(-wage) or "No upkeep"
                 statBotCol = wage > 0 and C.SUB or C.DIM
             elseif unit.kind == PlayerForces.Kind.Worker then
-                statBot = string.format("%s  ·  %s/hr", StationFrame.plural(unit.cycles or 0, "shift"), StationFrame.creditsSigned(-wage))
+                statBot = string.format("%s  ·  %s", StationFrame.plural(unit.cycles or 0, "shift"), StationFrame.creditsPerHourSigned(-wage))
                 statBotCol = C.SUB
             else
                 ---@type string[]
                 local parts = {}
                 if (unit.earned or 0) > 0 then parts[#parts + 1] = StationFrame.creditsSigned(math.floor(unit.earned)) end
                 if (unit.delivered or 0) > 0 then parts[#parts + 1] = tostring(unit.delivered) .. "u" end
-                parts[#parts + 1] = StationFrame.creditsSigned(unitNet) .. "/hr"
+                parts[#parts + 1] = StationFrame.creditsPerHourSigned(unitNet)
                 statBot = table.concat(parts, "  ·  ")
                 statBotCol = unitNet > 0 and C.GAIN or (unitNet < 0 and C.WARN or C.DIM)
             end

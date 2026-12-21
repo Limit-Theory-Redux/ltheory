@@ -305,7 +305,7 @@ local function staffPanel(width, height, key)
     StationFrame.pair(inner, "Lines they may run", string.format("%d of %d", Logistics:foremanLines(key),
         PlayerStations:lines(key)), C.TEXT)
     StationFrame.pair(inner, "Wages", foremen > 0
-        and (StationFrame.credits(foremen * c.foreman.wagePerHour) .. " / hr") or "none", C.VALUE)
+        and StationFrame.creditsPerHour(foremen * c.foreman.wagePerHour) or "none", C.VALUE)
     if record and record.unpaid then
         StationFrame.para(inner, "Unpaid: they stopped work until wages are met.", 13, C.ERROR)
     end
@@ -322,8 +322,8 @@ local function staffPanel(width, height, key)
         notify("A Foreman is let go.", true)
     end
     Gui:endContainer()
-    txt(string.format("Hiring: %s, then %s an hour each", StationFrame.credits(c.foreman.hire),
-        StationFrame.credits(c.foreman.wagePerHour)), F.BODY, 12, C.DIM)
+    txt(string.format("Hiring: %s, then %s each", StationFrame.credits(c.foreman.hire),
+        StationFrame.creditsPerHour(c.foreman.wagePerHour)), F.BODY, 12, C.DIM)
     StationFrame.rule()
     txt("STATION ROLE", F.BODY_SEMI, 12, C.SUB)
     local role = record and record.role
@@ -391,8 +391,8 @@ local function quartermasterPanel(width, height, key)
             notify(ok and "A Quartermaster is hired here." or StationFrame.failureText("Cannot hire", why), ok,
                 ok and "trade_buy" or nil)
         end
-        txt(string.format("Hiring: %s, then %s an hour", StationFrame.credits(q.hire),
-            StationFrame.credits(q.wagePerHour)), F.BODY, 12, C.DIM)
+        txt(string.format("Hiring: %s, then %s", StationFrame.credits(q.hire),
+            StationFrame.creditsPerHour(q.wagePerHour)), F.BODY, 12, C.DIM)
         StationFrame.endBody()
         StationFrame.endPanel()
         return
@@ -508,8 +508,8 @@ local function crewsPanel(width, height, key)
             notify(ok and "A Crew chief is hired here." or StationFrame.failureText("Cannot hire", why), ok,
                 ok and "trade_buy" or nil)
         end
-        txt(string.format("Hiring: %s, then %s an hour", StationFrame.credits(c.hire),
-            StationFrame.credits(c.wagePerHour)), F.BODY, 12, C.DIM)
+        txt(string.format("Hiring: %s, then %s", StationFrame.credits(c.hire),
+            StationFrame.creditsPerHour(c.wagePerHour)), F.BODY, 12, C.DIM)
     else
         if record then rankRow(inner, record, "crewChief") end
         if button("DISMISS", { width = 150, height = 32, size = 12, hold = true }) then
@@ -564,8 +564,8 @@ local function securityPanel(width, height, key)
             notify(ok and "A Security chief is hired here." or StationFrame.failureText("Cannot hire", why), ok,
                 ok and "trade_buy" or nil)
         end
-        txt(string.format("Hiring: %s, then %s an hour", StationFrame.credits(c.hire),
-            StationFrame.credits(c.wagePerHour)), F.BODY, 12, C.DIM)
+        txt(string.format("Hiring: %s, then %s", StationFrame.credits(c.hire),
+            StationFrame.creditsPerHour(c.wagePerHour)), F.BODY, 12, C.DIM)
         StationFrame.endBody()
         StationFrame.endPanel()
         return

@@ -204,6 +204,10 @@ HeadlessEnv.setPreload("UI.HmGui.Views.Gameplay.StationFrame", function()
             uiLog.cells[#uiLog.cells + 1] = tostring(s)
         end,
         grouped = function(n) return tostring(n) end,
+        credits = function(n) return tostring(n) .. " cr" end,
+        creditsExact = function(n) return tostring(n) .. " cr" end,
+        volume = function(n) return tostring(n) .. " m³" end,
+        figureTxt = noop,
         clip = function(s) return tostring(s or "") end,
         button = function() return false end,
         rule = noop,
@@ -561,7 +565,7 @@ test("cache layers immediately invalidate on book mutation, search, kinds, colla
     for _, t in ipairs(uiLog.tiles) do
         if t.label == "Buy at" then buyAtTile = t.value end
     end
-    assert(buyAtTile == "175", "expected updated best ask 175 after insert, got " .. tostring(buyAtTile))
+    assert(buyAtTile == "175 cr", "expected updated best ask 175 cr after insert, got " .. tostring(buyAtTile))
 
     -- Player order placement updates "Your orders N" tab label immediately
     local orderRes = MarketSystem:placeOrder(stationA, keyA, "buy", ITEM_ORE.id, 2, 50)

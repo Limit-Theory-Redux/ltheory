@@ -284,6 +284,25 @@ local mockStationFrame = {
     ---@param n number
     ---@return string
     credits = function(n) return tostring(math.floor(n + 0.5)) .. " cr" end,
+    ---@param n number
+    ---@return string
+    creditsExact = function(n) return tostring(math.floor(n + 0.5)) .. " cr" end,
+    ---@param n number
+    ---@return string
+    creditsPerHour = function(n) return tostring(math.floor(n + 0.5)) .. " cr/h" end,
+    ---@param n number
+    ---@return string
+    creditsPerHourSigned = function(n)
+        local v = math.floor(n + 0.5)
+        return (v >= 0 and "+" or "") .. tostring(v) .. " cr/h"
+    end,
+    ---@param n number
+    ---@return string
+    volume = function(n) return tostring(math.floor(n + 0.5)) .. " m³" end,
+    ---@param text string
+    figureTxt = function(text)
+        capture.texts[#capture.texts + 1] = tostring(text)
+    end,
     panel = function() end,
     endPanel = function() end,
     body = function() end,
