@@ -184,7 +184,8 @@ void main() {
     float shadow = 1.0;   // its clouds' and mountains' shadow
     float cloudAmount = clouds; // its cloud cover here: its climate's (`cloudiness`), else its look's
     vec3 cityLight = vec3(0.0); // its settlements' lights here
-    float skyView = 0.0;  // how much of the sky the ground sees (terrain under air)
+    float skyView = 0.0;  // how much of the sky the ground sees; the rest of its view is ground (terrain)
+    float broadShadow = 1.0; // the shadow of its clouds and ash, which lies on the ground round it as well
     vec3 water = vec3(0.0);           // the sea's colour beneath its surface
     float meshAltM = 1e9;             // on the terrain's mesh, its altitude over the sea's level (metres)
     PlanetPoint pp = planetPoint(n0); // the point, precisely on the terrain's mesh (below)
@@ -263,7 +264,8 @@ void main() {
         }
         vec3 nb = normalize(nLocal - k * (grad.x * t1 + grad.y * t2));
         Nb = normalize(mat3(mWorldIT) * nb);
-        skyView = 0.6 + 0.4 * dot(nb, n0);
+        // A plane tilted by an angle sees the sky over (1 + cos) / 2 of its view, ground over the rest.
+        skyView = 0.5 + 0.5 * dot(nb, n0);
         // The ground's steepness (rise over run / 3, as the far body's exaggerated relief gives it).
         float slope = length(grad) * 0.004;
         // The slope snow lies by: the ground's large forms (on the terrain's mesh, its own normal), not the
@@ -500,7 +502,7 @@ void main() {
     if (cloudAmount > 0.0) {
         cover = cloudDensity(n0, time, cloudAmount);
         float shade = cloudDensity(normalize(n0 + Lp * 0.012), time, cloudAmount);
-        shadow *= 1.0 - 0.55 * shade * (1.0 - cover);
+        broadShadow *= 1.0 - 0.55 * shade * (1.0 - cover);
     }
 
     // Ash from its volcanoes, and the ash's shadow toward the star.
@@ -509,8 +511,9 @@ void main() {
     if (volcanoes > 0.0 && style < 0.5) {
         ash = ashAt(n0, time, detailFade(length(fwidth(n0)), 300.0));
         ashToward = ashAt(normalize(n0 + Lp * 0.01), time, 0.0).x;
-        shadow *= 1.0 - 0.6 * ashToward * (1.0 - ash.x);
+        broadShadow *= 1.0 - 0.6 * ashToward * (1.0 - ash.x);
     }
+    shadow *= broadShadow;
 
     // What stands between the point and the star (the including material's: the terrain's own shadow).
     shadow *= planetSunShadow(pos, N, L);
@@ -539,13 +542,25 @@ void main() {
     // What the air leaves of it here: a low star's light reddened.
     vec3 beamT = sunThroughAir(pos - origin, L, rPlanet, rAtmo, sky, haze, air);
     vec3 color = albedo * lit * shadow * sun * beamT;
-    // The sky's light, as bright and as blue as the sky drawn over the ground (gen/planet_sky_light, by the star's
-    // height), on as much of the sky as the ground faces; after sunset it fades with the air still lit overhead.
-    // Shadowed ground is lit by it alone, so it is blue.
-    if (air > 0.0 && skyView > 0.0) {
+    if (skyView > 0.0) {
         float mu = dot(n0, Lp);
-        vec3 skyLit = planetSkyLight(mu) * smoothstep(-0.1, 0.0, mu);
-        color += albedo * (sun / kExposure) * skyLit * skyView * (1.0 - sea);
+        // The sky's light, as bright and as blue as the sky drawn over the ground (gen/planet_sky_light, by the
+        // star's height); after sunset it fades with the air still lit overhead. The ground and the air trade
+        // light: of what the ground sends up, the air sends its spherical albedo back down, again and again,
+        // more of it over bright ground and in blue (Bruneton and Neyret's ground term).
+        vec3 skyLit = vec3(0.0);
+        if (air > 0.0) {
+            vec3 airAlbedo = planetAirAlbedo(rPlanet, rAtmo, sky, haze, air);
+            skyLit = planetSkyLight(mu) * smoothstep(-0.1, 0.0, mu) / (1.0 - albedo * airAlbedo);
+        }
+        // Level ground's light round it: the star's (through the air, under the clouds' and ash's shadow) and
+        // the sky's, as a white surface shows it.
+        vec3 levelLit = sun * beamT * max(mu, 0.0) * broadShadow + (sun / kExposure) * skyLit;
+        // The ground faces the sky over `skyView` of its view and is lit by it there; over the rest it faces the
+        // ground round it, taken to be as bright as itself and as lit as level ground, and is lit by the light
+        // that ground sends back: a shadowed slope by the sunlit ground before it, most over snow, ice and sand,
+        // and on an airless world the only light a shadow gets.
+        color += albedo * (sun / kExposure * skyLit * skyView + albedo * levelLit * (1.0 - skyView)) * (1.0 - sea);
     }
     sun *= beamT;
 
