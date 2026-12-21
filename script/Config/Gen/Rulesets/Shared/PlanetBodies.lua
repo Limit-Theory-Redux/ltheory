@@ -229,7 +229,7 @@ return {
             rocks = fixed(0.1), rocksRough = fixed(0.4),
             rainy = fixed(0), dusty = fixed(0.5), misty = fixed(0),
             clouds = range(0, 0.15), cloudColor = fixed({ 0.1, 0.09, 0.08 }),
-            air = range(0.1, 0.35), sky = fixed({ 1.0, 0.5, 0.15 }), haze = range(0.05, 0.2),
+            air = range(0.1, 0.35), sky = fixed({ 1.0, 0.5, 0.15 }), haze = range(0.35, 0.6),
             airMass = fixed(64), -- sulphur dioxide
             relief = range(0.9, 1.3), craters = NO, bands = NO, storms = NO,
         },
