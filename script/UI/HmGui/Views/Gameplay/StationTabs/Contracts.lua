@@ -312,14 +312,15 @@ function StationTabs.contracts(_station, W, H)
             pair("TARGET THREAT", string.format("x%.2f hull/shield", tierCfg.markHullMult), C.WARN)
         end
     elseif ContractBoard.carries(o.kind) then
-        local tonnes = o.units * (item and item.mass or 5)
+        local unitVol = item and (item.volume ~= nil and item.volume or item.mass) or 5
+        local volume = o.units * unitVol
         pair("TO", string.format("%s%s", o.destLabel or "?", o.jumps > 0 and string.format(", %d jump%s", o.jumps,
             o.jumps == 1 and "" or "s") or ", this system"))
-        pair("CARGO", o.kind == "smuggle" and string.format("%d %s, %d t", o.units, item and item.displayName or "?", tonnes)
-            or string.format("%d packages, %d t", o.units, tonnes))
+        pair("CARGO", o.kind == "smuggle" and string.format("%d %s, %s", o.units, item and item.displayName or "?", StationFrame.volume(volume))
+            or string.format("%d packages, %s", o.units, StationFrame.volume(volume)))
         pair("DEPOSIT", StationFrame.credits(o.collateral), C.VALUE)
         local free = PlayerCargo:get():getFreeMass()
-        pair("ROOM IN YOUR HOLD", string.format("%d t", math.floor(free)), free >= tonnes and C.GAIN or C.WARN)
+        pair("ROOM IN YOUR HOLD", StationFrame.volume(math.floor(free)), free >= volume and C.GAIN or C.WARN)
         if o.kind == "courier" and (o.interceptorChance or 0) > 0 then
             pair("HAZARD", string.format("%d%% pirate intercept risk", math.floor(o.interceptorChance * 100 + 0.5)), C.WARN)
         elseif o.kind == "smuggle" and (o.scanCadenceMult or 1.0) > 1.0 then
@@ -369,12 +370,14 @@ function StationTabs.contracts(_station, W, H)
     if #contracts >= maxC then
         blockReason = string.format("Contract limit reached (%d / %d active).", #contracts, maxC)
     elseif ContractBoard.carries(o.kind) then
-        local tonnes = o.units * (item and item.mass or 5)
+        local unitVol = item and (item.volume ~= nil and item.volume or item.mass) or 5
+        local volume = o.units * unitVol
         local free = PlayerCargo:get():getFreeMass()
         if not PlayerWallet:has(o.collateral or 0) then
             blockReason = string.format("Need %s for the deposit.", StationFrame.credits(o.collateral or 0))
-        elseif free < tonnes then
-            blockReason = string.format("Not enough hold space (%d t needed, %d t free).", tonnes, math.floor(free))
+        elseif free < volume then
+            blockReason = string.format("Not enough hold space (%s needed, %s free).",
+                StationFrame.volume(volume), StationFrame.volume(math.floor(free)))
         end
     end
     if blockReason then

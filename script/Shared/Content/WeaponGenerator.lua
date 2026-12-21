@@ -140,7 +140,7 @@ function WeaponGenerator:generate(args)
     })
     local existing = ProceduralCatalog:resolve(identity.canonicalKey)
     if existing then
-        return existing
+        return existing --[[@as WeaponDefinition]]
     end
 
     local identityRng = RNG.FromStr(identity.canonicalKey)

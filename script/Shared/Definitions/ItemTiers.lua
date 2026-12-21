@@ -228,13 +228,19 @@ end
 --- built on first use (the enums load after this file can be required)
 ---@type table<integer, string>|nil
 local weaponNames = nil
+local ROMAN_NUMERALS = { "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X" }
 ---@param id integer
 ---@return string|nil
 local function weaponName(id)
     if not weaponNames then
         weaponNames = {}
         for name, typeId in pairs(Enums.Weapon.Type) do
-            weaponNames[typeId] = (name:gsub("(%l)(%u)", "%1 %2"))
+            local spaced = name:gsub("(%l)(%u)", "%1 %2")
+            spaced = spaced:gsub("Mk(%d+)$", function(digits)
+                local n = tonumber(digits)
+                return "Mk " .. ((n and ROMAN_NUMERALS[n]) or digits)
+            end)
+            weaponNames[typeId] = spaced
         end
     end
     return weaponNames[id]
@@ -311,7 +317,7 @@ function ItemTiers.describe(itemOrId)
                         local dps = WeaponRegistry:getDamagePerSecond(w)
                         stats[#stats + 1] = {
                             label = "Beam DPS",
-                            value = string.format("%.0f /s", dps),
+                            value = string.format("%.0f", dps),
                             tone = "good",
                         }
                     else
@@ -327,7 +333,7 @@ function ItemTiers.describe(itemOrId)
                         if dmg > 0 and cd > 0 then
                             stats[#stats + 1] = {
                                 label = "DPS",
-                                value = string.format("%.1f /s", dmg / cd),
+                                value = string.format("%.1f", dmg / cd),
                                 tone = "good",
                             }
                             stats[#stats + 1] = {

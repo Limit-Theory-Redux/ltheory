@@ -89,8 +89,7 @@ local function render(entity, blendMode)
     ---@cast DrawBlock ShaderBlockType
     ---@cast beamMesh Mesh
     pass:setPipeline(Pipelines.get(beamShader, Pipelines.Additive))
-    ---@type DrawBlockData
-    local d = pass:alloc(DrawBlock)
+    local d = pass:alloc(DrawBlock) --[[@as DrawBlockData]]
     ffi.copy(d.mWorld, matrix, 64)
     local user = d.drawUser
     user[0], user[1], user[2], user[3] = color.r, color.g, color.b, 1.0 -- color, alpha

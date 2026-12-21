@@ -17,8 +17,7 @@ local function Nav(args)
     local indent = args.indent or 28
     return widget(function(_self, ctx)
         local width = MenuStyle.SIDEBAR_WIDTH
-        ---@type integer|nil
-        local selected = value(args.selected)
+        local selected = value(args.selected) --[[@as integer|nil]]
         for index, item in ipairs(args.items) do
             MenuStyle.beginAt(ctx, 0, args.y + (index - 1) * itemHeight, width, itemHeight)
             local enabled = not item.enabled or item.enabled()

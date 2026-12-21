@@ -1,12 +1,12 @@
 ---@class Iterator
 ---@generic T
 
----@generic V
----@param t table<any, V>
+---@generic K: TableKey, V: TableVal
+---@param t table<K, V>
 ---@return fun(): V
 function Iterator(t)
     local keys = {}
-    for key in pairs(t) do
+    for key in pairs(t --[[@as table<TableKey, TableVal>]]) do
         table.insert(keys, key)
     end
     local i = 0
@@ -20,12 +20,12 @@ end
 ---@class IteratorIndexed
 ---@generic T
 
----@generic V
----@param t table<any, V>
----@return fun(): integer, V
+---@generic K: TableKey, V: TableVal
+---@param t table<K, V>
+---@return fun(): K, V
 function IteratorIndexed(t)
     local keys = {}
-    for key in pairs(t) do
+    for key in pairs(t --[[@as table<TableKey, TableVal>]]) do
         table.insert(keys, key)
     end
     local i = 0

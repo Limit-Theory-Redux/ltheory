@@ -63,8 +63,7 @@ local function renderShield(pass, shield, color, fade, eye)
     ---@cast ShieldBlock ShaderBlockType
     ---@cast shieldMesh Mesh
     pass:setPipeline(Pipelines.get(shieldShader, Pipelines.Additive))
-    ---@type DrawBlockData
-    local d = pass:alloc(ShieldBlock)
+    local d = pass:alloc(ShieldBlock) --[[@as DrawBlockData]]
     local m = d.mWorld
     m[0], m[1], m[2], m[3] = rt.x * rx, rt.y * rx, rt.z * rx, 0
     m[4], m[5], m[6], m[7] = up.x * ry, up.y * ry, up.z * ry, 0
@@ -128,8 +127,7 @@ local function render(entity, blendMode)
     ---@cast DrawBlock ShaderBlockType
     ---@cast impactMesh Mesh
     pass:setPipeline(Pipelines.get(impactShader, Pipelines.Additive))
-    ---@type DrawBlockData
-    local d = pass:alloc(DrawBlock)
+    local d = pass:alloc(DrawBlock) --[[@as DrawBlockData]]
     local m = d.mWorld
     m[0], m[5], m[10], m[15] = 1, 1, 1, 1
     m[12], m[13], m[14] = dx, dy, dz

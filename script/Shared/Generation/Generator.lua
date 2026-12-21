@@ -16,7 +16,7 @@ local function Get(type, rng)
     if not generators[type] then
         Log.Error("No generators for asset type '%s' are loaded", type)
     end
-    return generators[type]:sample(rng)
+    return generators[type]:sample(rng) --[[@as function]]
 end
 
 return {

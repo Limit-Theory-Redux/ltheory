@@ -240,7 +240,7 @@ local function itemBody(ref)
     else
         line("No price record here yet.", 12, C.dim)
     end
-    row("Mass", d.massText)
+    row("Volume / Mass", d.massText)
     if d.origin then row("From", d.origin) end
     recipes(item)
 end

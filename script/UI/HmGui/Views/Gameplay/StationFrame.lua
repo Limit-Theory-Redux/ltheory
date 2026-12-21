@@ -129,6 +129,51 @@ function StationFrame.creditsSigned(n)
     return (n >= 0 and "+" or "") .. PlayerWallet.format(n)
 end
 
+--- Full-precision grouped credit formatting ("9,500 cr", "125,400 cr")
+---@param n number
+---@return string
+function StationFrame.creditsExact(n)
+    return grouped(n or 0) .. " cr"
+end
+
+--- Cargo hold / item volume formatting ("400 m³", "1,200 m³")
+---@param n number
+---@return string
+function StationFrame.volume(n)
+    return grouped(n or 0) .. " m³"
+end
+
+--- Signed cargo hold volume delta formatting ("+400 m³", "-150 m³")
+---@param n number
+---@return string
+function StationFrame.volumeSigned(n)
+    n = tonumber(n) or 0
+    return (n >= 0 and "+" or "") .. grouped(n) .. " m³"
+end
+
+--- Hourly rate formatting for a value ("40 /h", "+2.5% /h")
+---@param value string|number
+---@return string
+function StationFrame.perHour(value)
+    local s = type(value) == "number" and grouped(value) or tostring(value or 0)
+    return s .. " /h"
+end
+
+--- Compact hourly credit rate ("9,500 cr/h", "102k cr/h", "0 cr/h")
+---@param n number
+---@return string
+function StationFrame.creditsPerHour(n)
+    return PlayerWallet.formatNumber(n or 0) .. " cr/h"
+end
+
+--- Signed compact hourly credit rate ("+102k cr/h", "-12.5k cr/h")
+---@param n number
+---@return string
+function StationFrame.creditsPerHourSigned(n)
+    n = tonumber(n) or 0
+    return (n >= 0 and "+" or "") .. PlayerWallet.formatNumber(n) .. " cr/h"
+end
+
 --- Cut a name to fit
 ---@param s string|nil
 ---@param n integer
@@ -221,7 +266,7 @@ local UNITS = {
 ---@return string|nil number, string|nil unit
 local function splitUnit(value)
     if type(value) ~= "string" then return nil, nil end
-    local num, unit = value:match("^([%+%-]?%d[%d,%.]*[kMB]?)%s+(%S+)$")
+    local num, unit = value:match("^([%+%-]?%d[%d,%.]*[kMB%%]?)%s+(%S+)$")
     if not num or not UNITS[unit] then return nil, nil end
     return num, unit
 end
@@ -259,7 +304,7 @@ end
 
 --- `color`, lit for a moment when `value` changes (keyed by `label`)
 ---@param label string
----@param value any
+---@param value number|string|boolean|nil
 ---@param color Color
 ---@return Color
 local function flashed(label, value, color)

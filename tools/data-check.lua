@@ -204,8 +204,8 @@ if okZones and type(zones) == "table" then
             end
         end
     end
-    addZoneGroup(zones.gas)
-    addZoneGroup(zones.radiation)
+    addZoneGroup(zones.gas --[[@as { types?: table<integer, table<string, string>> }|nil]])
+    addZoneGroup(zones.radiation --[[@as { types?: table<integer, table<string, string>> }|nil]])
 end
 
 for _, f in ipairs(Fittings:getAll()) do

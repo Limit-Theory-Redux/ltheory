@@ -164,9 +164,9 @@ function StockComponent:remove(itemId, units)
     if units <= 0 then return 0 end
     held = held - units
     self.units[itemId] = held > 0 and held or nil
+    self.version = self.version + 1
     -- Clean units went first: the hot ones go only once nothing else is left
     self:clampHot(itemId)
-    self.version = self.version + 1
     return units
 end
 
@@ -308,9 +308,12 @@ end
 ---@param units integer
 function StockComponent:set(itemId, units)
     units = math.floor(units or 0)
-    self.units[itemId] = units > 0 and units or nil
+    local nextUnits = units > 0 and units or nil
+    if self.units[itemId] ~= nextUnits then
+        self.units[itemId] = nextUnits
+        self.version = self.version + 1
+    end
     self:clampHot(itemId)
-    self.version = self.version + 1
 end
 
 --- Every item held, as a list of `{ item = ItemDefinition, units = integer }`,
@@ -341,9 +344,11 @@ function StockComponent:getTotalUnits()
 end
 
 function StockComponent:clear()
-    self.units = {}
+    if next(self.units) ~= nil then
+        self.units = {}
+        self.version = self.version + 1
+    end
     self.hot = nil
-    self.version = self.version + 1
 end
 
 return StockComponent

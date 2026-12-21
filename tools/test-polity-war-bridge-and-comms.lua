@@ -719,7 +719,7 @@ end
 
 for section, tbl in pairs(commsData) do
     if section ~= "voice" then
-        walkBase(tbl, tostring(section))
+        walkBase(tbl --[[@as table<string, string[]|table<string, string[]>>]], tostring(section))
     end
 end
 

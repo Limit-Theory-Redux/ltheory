@@ -284,6 +284,25 @@ local mockStationFrame = {
     ---@param n number
     ---@return string
     credits = function(n) return tostring(math.floor(n + 0.5)) .. " cr" end,
+    ---@param n number
+    ---@return string
+    creditsExact = function(n) return tostring(math.floor(n + 0.5)) .. " cr" end,
+    ---@param n number
+    ---@return string
+    creditsPerHour = function(n) return tostring(math.floor(n + 0.5)) .. " cr/h" end,
+    ---@param n number
+    ---@return string
+    creditsPerHourSigned = function(n)
+        local v = math.floor(n + 0.5)
+        return (v >= 0 and "+" or "") .. tostring(v) .. " cr/h"
+    end,
+    ---@param n number
+    ---@return string
+    volume = function(n) return tostring(math.floor(n + 0.5)) .. " m³" end,
+    ---@param text string
+    figureTxt = function(text)
+        capture.texts[#capture.texts + 1] = tostring(text)
+    end,
     panel = function() end,
     endPanel = function() end,
     body = function() end,
@@ -511,7 +530,12 @@ end)
 -- Market book with a high instant-fill credit cost (50000 cr) to expose the
 -- old bug where fill credits were passed as `now` to StolenGoods timers.
 local mockBook = {
+    version = 1,
+    items = function() return { mockItem.id } end,
     listed = function() return { mockItem.id } end,
+    bid = function() return 45000 end,
+    ask = function() return 50000 end,
+    last = function() return 50000 end,
     quote = function() return { ask = 50000, bid = 45000, last = 50000 } end,
     ---@param _self MockObject
     ---@param side string

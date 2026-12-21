@@ -81,7 +81,7 @@ Custom.defaults = {
 }
 
 ---An index within 1..count, else `fallback`.
----@param value any a saved or picked index
+---@param value TableVal|nil a saved or picked index
 ---@param count integer
 ---@param fallback integer
 ---@return integer

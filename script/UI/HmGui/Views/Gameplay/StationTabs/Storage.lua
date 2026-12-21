@@ -137,8 +137,9 @@ function StationTabs.storage(station, W, H)
         StationFrame.badge(row.item, 36)
         StationFrame.itemTwoLine(nameW, row.item, row.item.group, 30, true)
         cell(110, grouped(row.units), F.MONO, 14, C.TEXT, RIGHT)
-        cell(110, grouped(math.floor((row.item.volume or row.item.mass or 0) * row.units + 0.5)) .. " m³", F.MONO, 14, C.SUB, RIGHT)
-        cell(150, price and grouped(price * row.units) or "-", F.MONO, 14, price and C.VALUE or C.DIM, RIGHT)
+        local rowVol = (row.item.volume ~= nil and row.item.volume or (row.item.mass or 0)) * row.units
+        cell(110, StationFrame.volume(rowVol), F.MONO, 14, C.SUB, RIGHT)
+        cell(150, price and StationFrame.credits(price * row.units) or "-", F.MONO, 14, price and C.VALUE or C.DIM, RIGHT)
         StationFrame.endRow()
         if click then st.where, st.itemId, st.qty = "storage", row.item.id, nil end
         if hover and Input:mouse():isPressed(MouseControl.Right) then menuFor = row end

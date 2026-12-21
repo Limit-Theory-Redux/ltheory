@@ -47,7 +47,7 @@ end
 
 --- Write `value` into the parameter field `p[name]`: numbers directly, vectors
 --- component by component (`Vec3f` into a `vec3`, ...).
----@param p any the shader's MaterialParams block (fields reflected from the shader)
+---@param p ffi.cdata* the shader's MaterialParams block (fields reflected from the shader)
 ---@param name string
 ---@param value MaterialParamValue
 local function assignField(p, name, value)
@@ -108,13 +108,13 @@ end)
 
 --- The typed `MaterialParams` struct (`shader:blockType('MaterialParams')`):
 --- write its fields, then `commit()`. Errors if the shader has no such block.
----@return any params the shader's MaterialParams block: its fields are the shader's (reflected at run time)
+---@return ShaderParams params the shader's MaterialParams block: its fields are the shader's (reflected at run time)
 function Material:params()
     local p = self.paramsPtr
     if not p then
         error(string.format("Material %s: its shader has no MaterialParams block", tostring(self.type.name)), 2)
     end
-    return p
+    return p --[[@as ShaderParams]]
 end
 
 --- Bind `tex` to the shader sampler `name` (type-checked against the shader's

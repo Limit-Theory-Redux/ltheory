@@ -582,7 +582,7 @@ function StationTabs.fitting(_station, W, H)
     local used, capacity = PlayerCargo:getLoad()
     local stats = loadout.stats or {}
     local cargoDelta = stats.cargoMass or 0
-    local cargoText = string.format("%s%s t", cargoDelta < 0 and "-" or "+", grouped(math.abs(cargoDelta)))
+    local cargoText = StationFrame.volumeSigned(cargoDelta)
     ---@type { name: string, dps: number, km: number }[]
     local guns = {}
     local totalDps = 0
