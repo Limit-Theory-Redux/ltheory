@@ -42,7 +42,7 @@ SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 REPO_ROOT = os.path.dirname(SCRIPT_DIR)
 DEFAULT_SOURCE = os.path.join(
     REPO_ROOT,
-    "res/sound/system/audio/ElevenLabs_2026-12-01T22_52_45_Virginia - British female e-learning_pvc_s50_sim75_v4.mp3",
+    "tools/voice-sources/ElevenLabs_2026-12-01T22_52_45_Virginia - British female e-learning_pvc_s50_sim75_v4.mp3",
 )
 DEFAULT_OUT_DIR = os.path.join(REPO_ROOT, "res/sound/system/audio/voice")
 
@@ -97,9 +97,9 @@ CLIPS = [
     (92.02, 93.53, "job_complete",         "Manufacturing job complete."),
 ]
 
-# Lines recorded later, one take a file in res/sound/system/audio/source/:
+# Lines recorded later, one take a file in tools/voice-sources/:
 # (file, start_s, end_s, key, transcript). Same processing as the master's lines.
-PICKUP_DIR = os.path.join(REPO_ROOT, "res/sound/system/audio/source")
+PICKUP_DIR = os.path.join(REPO_ROOT, "tools/voice-sources")
 PICKUPS = [
     ("destination_reached.mp3", 0.00, 1.76, "destination_reached", "Destination reached."),
 ]
@@ -292,10 +292,6 @@ def export_clip(args, fx_chain, raw_wav, tmp_fx_wav, s0, s1, key):
 def main():
     args = parse_args()
 
-    for bin_name in ("ffmpeg", "ffprobe"):
-        if not shutil.which(bin_name):
-            sys.exit(f"Error: '{bin_name}' not found on PATH.")
-
     if not os.path.isfile(args.source):
         sys.exit(f"Error: source audio file not found: {args.source}")
 
@@ -308,14 +304,25 @@ def main():
     else:
         selected = all_keys
 
+    for name, _, _, key, _ in PICKUPS:
+        if key in selected:
+            pickup_path = os.path.join(PICKUP_DIR, name)
+            if not os.path.isfile(pickup_path):
+                sys.exit(f"Error: pickup audio file not found: {pickup_path}")
+
     fx_chain = build_filter_chain(args)
     if args.dry_run:
         print("Source: ", args.source)
+        print("Pickups:", PICKUP_DIR)
         print("Out dir:", args.out_dir)
         print("Filter: ", fx_chain)
         keys = [k for _, _, k, _ in CLIPS] + [k for _, _, _, k, _ in PICKUPS]
         print(f"Clips ({len(selected)}/{len(keys)}):", ", ".join(k for k in keys if k in selected))
         return
+
+    for bin_name in ("ffmpeg", "ffprobe"):
+        if not shutil.which(bin_name):
+            sys.exit(f"Error: '{bin_name}' not found on PATH.")
 
     os.makedirs(args.out_dir, exist_ok=True)
     src_duration = probe_duration(args.source)

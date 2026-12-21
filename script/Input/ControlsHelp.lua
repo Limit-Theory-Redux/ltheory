@@ -18,7 +18,7 @@ local BINDING_TABLES = { ShipActions, CameraActions, GeneralActions, MapActions 
 local TABLE_NAMES = { "Ship", "Camera", "General", "Map" }
 
 --- Groups in screen order; any other group follows, "Other" comes last.
-local GROUP_ORDER = { "Flight", "Sensors", "Camera", "Map", "General", "Debug" }
+local GROUP_ORDER = { "Flight", "Combat", "Sensors", "Camera", "Map", "General", "Debug" }
 
 --- App-level keys that still live in the legacy ApplicationBindings (plain
 --- buttons, not ActionBindings). Listed by hand, only the ones that work in game.
@@ -81,7 +81,7 @@ local function keyName(button, inCombo)
     if not name then return "?" end
     if inCombo and SIDELESS[name] then return SIDELESS[name] end
     if KEY_NAMES[name] then return KEY_NAMES[name] end
-    local short = name:gsub("^Keyboard", ""):gsub("^Gamepad", ""):gsub("^Digit", "")
+    local short = name:gsub("^Keyboard", ""):gsub("^Gamepad", ""):gsub("^Digit", ""):gsub("^Key(%d+)$", "%1")
     return splitName(short)
 end
 

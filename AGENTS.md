@@ -65,7 +65,10 @@ python3 tools/ci/save_schema.py
 python3 tools/ci/workflow_pin_check.py
 python3 tools/ci/workflow_hardening_check.py
 ```
-(Omit `--skip-luacheck` on `tools/ci/lua_check.py` to run `luacheck` and `lua-language-server` together in a single command.)
+Omit `--skip-luacheck` on `tools/ci/lua_check.py` to run `luacheck` and `lua-language-server` concurrently in a single command (pass `--skip-luacheck` when running `luacheck` separately or when `luacheck` is not installed locally). To match pull-request CI—checking all diagnostics repository-wide while scoping the `no-unknown` ratchet to changed Lua files—pass `--no-unknown-scope changed` (optionally with `--base-ref <ref>`):
+```bash
+python3 tools/ci/lua_check.py --mode all --no-unknown-scope changed --checklevel Warning
+```
 To run the optional 30-iteration save-worker latency benchmark locally, pass `--bench`:
 ```bash
 luajit tools/save-worker-test.lua --bench

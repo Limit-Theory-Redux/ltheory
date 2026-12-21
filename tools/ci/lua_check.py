@@ -510,6 +510,25 @@ def confirm_no_unknown(
     ]
 
 
+def resolve_no_unknown_targets(
+    mode: str,
+    no_unknown_scope: str | None,
+    target_set: set[str] | None,
+    base_ref: str | None,
+    get_changed_files: Callable[[str | None], list[str]] | None = None,
+) -> tuple[str, set[str] | None]:
+    """Resolve the effective `(scope, target_set)` for `confirm_no_unknown`."""
+    effective_scope = no_unknown_scope or mode
+    if mode == "changed":
+        if effective_scope == "all":
+            raise ValueError("--no-unknown-scope all cannot be combined with --mode changed")
+        return "changed", target_set
+    if effective_scope == "changed":
+        finder = get_changed_lua_files if get_changed_files is None else get_changed_files
+        return "changed", set(finder(base_ref))
+    return "all", None
+
+
 def update_no_unknown_baseline(
     no_unknown_by_file: dict[str, list[Diagnostic]],
     baseline_path: Path = no_unknown.BASELINE_PATH,
@@ -1101,6 +1120,7 @@ def write_step_summary(
     luals_diags: list[Diagnostic],
     failures: list[str],
     suppression_diags: Sequence[Diagnostic] = (),
+    no_unknown_scope: str | None = None,
 ) -> None:
     summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
     if not summary_path:
@@ -1110,11 +1130,14 @@ def write_step_summary(
     errors = sum(1 for d in all_diags if d.severity == "error")
     warnings = len(all_diags) - errors
     scope_desc = f"{len(target_files)} changed Lua file(s)" if target_files is not None else "all files in `script/` and `tools/`"
+    scope_flags = f"`--mode {mode}`"
+    if no_unknown_scope and no_unknown_scope != mode:
+        scope_flags += f", `--no-unknown-scope {no_unknown_scope}`"
 
     lines = [
         "## Lua Static & Type Analysis",
         "",
-        f"- **Scope:** {scope_desc} (`--mode {mode}`)",
+        f"- **Scope:** {scope_desc} ({scope_flags})",
         f"- **luacheck:** {len(luacheck_diags)} issue(s)",
         f"- **lua-language-server:** {len(luals_diags)} issue(s)",
         f"- **suppressions, untyped parameters, loose tables, any annotations, and no-unknown:** {len(suppression_diags)}",
@@ -1143,10 +1166,20 @@ def write_step_summary(
 # --------------------------------------------------------------------------- main
 
 
-def main() -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run luacheck and lua-language-server checks.")
     parser.add_argument("--mode", choices=["changed", "all"], default="changed")
-    parser.add_argument("--base-ref", default=None, help="Git base ref/SHA for --mode changed")
+    parser.add_argument(
+        "--no-unknown-scope",
+        choices=["changed", "all"],
+        default=None,
+        help="Scope for the no-unknown ratchet and confirmation pass (default: matches --mode)",
+    )
+    parser.add_argument(
+        "--base-ref",
+        default=None,
+        help="Git base ref/SHA for --mode changed or --no-unknown-scope changed",
+    )
     parser.add_argument("--checklevel", choices=list(CHECKLEVEL_MAX_SEVERITY), default="Warning")
     parser.add_argument(
         "--luals-bin",
@@ -1185,7 +1218,7 @@ def main() -> int:
     )
     parser.add_argument("--skip-luacheck", action="store_true")
     parser.add_argument("--skip-luals", action="store_true")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     if args.print_luals_version:
         print(LUALS_VERSION)
@@ -1256,6 +1289,21 @@ def main() -> int:
             print(f"  - {f}")
     else:
         print("Checking all Lua files under script/ and tools/...")
+
+    try:
+        no_unknown_scope, no_unknown_target_set = resolve_no_unknown_targets(
+            args.mode, args.no_unknown_scope, target_set, args.base_ref
+        )
+    except ValueError as e:
+        parser.error(str(e))
+    if args.mode == "all" and no_unknown_scope == "changed":
+        assert no_unknown_target_set is not None
+        if no_unknown_target_set:
+            print(f"Scoping no-unknown ratchet to {len(no_unknown_target_set)} changed Lua file(s):")
+            for f in sorted(no_unknown_target_set):
+                print(f"  - {f}")
+        else:
+            print("Scoping no-unknown ratchet to 0 changed Lua file(s).")
 
     luals_bin: str | None = None
     if not args.skip_luals:
@@ -1344,10 +1392,10 @@ def main() -> int:
                 confirmed_luals_bin = luals_bin
 
                 def _rerun_luals() -> list[Diagnostic]:
-                    return run_luals(confirmed_luals_bin, target_set, args.checklevel, jobs)
+                    return run_luals(confirmed_luals_bin, no_unknown_target_set, args.checklevel, jobs)
 
                 rerun = _rerun_luals
-            no_unknown_diags = confirm_no_unknown(no_unknown_by_file, target_set, rerun_luals=rerun)
+            no_unknown_diags = confirm_no_unknown(no_unknown_by_file, no_unknown_target_set, rerun_luals=rerun)
         except CheckError as e:
             failures.append(f"lua-language-server (no-unknown confirmation): {e}")
             print(f"lua-language-server confirmation pass did not complete: {e}", file=sys.stderr)
@@ -1384,7 +1432,15 @@ def main() -> int:
     for failure in failures:
         if os.environ.get("GITHUB_ACTIONS") == "true":
             print(f"::error title=Lua check did not complete::{escape_gh_message(failure)}")
-    write_step_summary(args.mode, target_files, luacheck_diags, luals_diags, failures, suppression_diags)
+    write_step_summary(
+        args.mode,
+        target_files,
+        luacheck_diags,
+        luals_diags,
+        failures,
+        suppression_diags,
+        no_unknown_scope=no_unknown_scope,
+    )
 
     if failures:
         print(f"\nLua static analysis could NOT COMPLETE ({len(failures)} tool failure(s)).", file=sys.stderr)
