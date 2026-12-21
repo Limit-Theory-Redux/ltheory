@@ -1,0 +1,166 @@
+-- The weather of a terrain world (include/planet_weather), read back over its whole globe (gen/planet_weather_probe)
+-- from the one function its ground, its sky and its drops take it from:
+-- - rain falls only from cloud, over a part of the world at a time, and as much of it as its climate has in a year;
+-- - it falls as snow where it is freezing and nowhere warm;
+-- - a world without seas has no rain, one without dust in its rules no storms, a dry one with it some;
+-- - mist thins as the star climbs;
+-- - clouds shade the ground under them and nowhere else, and a world without clouds has neither shade nor rain;
+-- - the weather holds from one second to the next and has moved on after days.
+local Application     = require('States.Application')
+local Cache           = require('Render.Cache')
+local Pipelines       = require('Render.Pipelines')
+local Materials       = require('Shared.Registries.Materials')
+local PlanetLook      = require('Modules.CelestialObjects.PlanetLook')
+local PlanetMaterials = require('Shared.Rendering.PlanetMaterials')
+
+---@class PlanetWeatherTest: Application
+local PlanetWeatherTest = Subclass('PlanetWeatherTest', Application)
+
+local EARTH_M = 6371e3
+local WIDTH, HEIGHT = 256, 128
+local SURFACE_RES = 256
+-- The hours of a year, for a year's rain at a rate an hour.
+local YEAR = 8766
+local DAY = 86400
+
+---The look of a terrain world with `over`'s values.
+local function world(over)
+    local look = {
+        name = "Weather", seed = 0.21, style = 0, craters = 0, bands = 0, storms = 0, ocean = 0.62, cracks = 0,
+        maria = 0, rays = 0, lava = 0, volcanoes = 0, relief = 1, ice = 0, clouds = 0.5, air = 1, haze = 0.2,
+        atmoScale = 1.02, low = Vec3f(0.2, 0.2, 0.1), high = Vec3f(0.3, 0.25, 0.2), peak = Vec3f(0.4, 0.4, 0.4),
+        oceanColor = Vec3f(0.02, 0.05, 0.1), cloudColor = Vec3f(1, 1, 1), sky = Vec3f(1, 1, 1),
+    }
+    for k, v in pairs(over) do look[k] = v end
+    return look
+end
+
+function PlanetWeatherTest:onInit()
+    self.passed, self.failed = 0, 0
+    self.frame = 0
+end
+
+function PlanetWeatherTest:check(ok, fmt, ...)
+    local text = string.format(fmt, ...)
+    if ok then
+        self.passed = self.passed + 1
+        Log.Info("PlanetWeatherTest: ok: %s", text)
+    else
+        self.failed = self.failed + 1
+        Log.Warn("PlanetWeatherTest: FAILED: %s", text)
+    end
+end
+
+---A world's material with its surface's map, as its body is given it.
+local function materialOf(look)
+    local material = Materials.PlanetSurface:instance()
+    material:setTexture("surface", PlanetLook.bake(look, SURFACE_RES))
+    PlanetMaterials.planet(material, nil, look)
+    return material
+end
+
+---The weather of `material`'s world at `time`, its star at the sine `mu` of its elevation: a list of places.
+local function weather(material, time, mu)
+    local shader = Cache.Shader('fullscreen_ndc', 'gen/planet_weather_probe')
+    local places = {}
+    for part = 0, 1 do
+        local tex = Tex2D.Create(WIDTH, HEIGHT, TexFormat.RGBA32F)
+        local desc = RenderPassDesc.Create("Test.weather")
+        desc:color(0, tex:view(), LoadOp.Clear, 0, 0, 0, 0)
+        local pass = Renderer:beginPass(desc)
+        pass:setPipeline(Pipelines.get(shader, { vertex = VertexLayout.Fullscreen }))
+        pass:setMaterial(material.handle)
+        local p = pass:alloc(shader:blockType('Params'))
+        p.size.x, p.size.y = WIDTH, HEIGHT
+        p.time, p.mu, p.part, p.radiusM = time, mu, part, EARTH_M
+        pass:drawFullscreen()
+        pass:finish()
+        local bytes = Renderer:readSync(tex:view(), 0, 0, WIDTH, HEIGHT, TexFormat.RGBA32F)
+        bytes:rewind()
+        for k = 1, WIDTH * HEIGHT do
+            local a, b, c, d = bytes:readF32(), bytes:readF32(), bytes:readF32(), bytes:readF32()
+            if part == 0 then
+                places[k] = { rain = a, snow = b, dust = c, mist = d }
+            else
+                local w = places[k]
+                w.cover, w.temperature, w.lit, w.yearly = a, b, c, d
+            end
+        end
+    end
+    return places
+end
+
+---The mean over `places` of `value`.
+local function mean(places, value)
+    local sum = 0
+    for _, w in ipairs(places) do sum = sum + value(w) end
+    return sum / #places
+end
+
+local function share(places, is)
+    return mean(places, function(w) return is(w) and 1 or 0 end)
+end
+
+function PlanetWeatherTest:run()
+    local wet = materialOf(world({}))
+    -- Over some weeks, so a storm more or less at one time doesn't count.
+    local rain, yearly, raining, dry, cold, warm, dusty = 0, 0, 0, 0, 0, 0, 0
+    local TIMES = 6
+    for k = 0, TIMES - 1 do
+        local at = weather(wet, k * 9 * DAY, 0.6)
+        rain = rain + mean(at, function(w) return w.rain end) * YEAR / TIMES
+        yearly = yearly + mean(at, function(w) return w.yearly end) / TIMES
+        raining = raining + share(at, function(w) return w.rain > 0.1 end) / TIMES
+        dry = math.max(dry, share(at, function(w) return w.rain > 0.1 and w.cover < 0.5 end))
+        cold = math.max(cold, share(at, function(w) return w.temperature < 271 and w.snow < 0.99 end))
+        warm = math.max(warm, share(at, function(w) return w.temperature > 277 and w.snow > 0.01 end))
+        dusty = math.max(dusty, share(at, function(w) return w.dust > 0 end))
+    end
+    self:check(raining > 0.01 and raining < 0.2, "it rains over %.3f of a wet world at a time", raining)
+    self:check(rain > 0.5 * yearly and rain < 2 * yearly, "as much falls in a year as its climate has: %.0f mm (%.0f)",
+        rain, yearly)
+    self:check(dry == 0, "rain falls only from cloud (%.4f of the world without)", dry)
+    self:check(cold == 0 and warm == 0, "it is snow where it freezes and nowhere warm (%.4f and %.4f else)", cold, warm)
+    self:check(dusty == 0, "no dust storms without dust in its rules (%.4f)", dusty)
+
+    local low, high = weather(wet, 0, 0.05), weather(wet, 0, 0.7)
+    local mistLow = mean(low, function(w) return w.mist end)
+    local mistHigh = mean(high, function(w) return w.mist end)
+    self:check(mistLow > 0 and mistHigh < 0.5 * mistLow, "mist thins as the star climbs: %.4f to %.4f", mistLow,
+        mistHigh)
+
+    local under, open = 0, 1
+    for _, w in ipairs(high) do
+        if w.cover > 0 then under = math.max(under, 1 - w.lit) end
+    end
+    local clearSky = weather(materialOf(world({ clouds = 0 })), 0, 0.7)
+    for _, w in ipairs(clearSky) do open = math.min(open, w.lit) end
+    self:check(under > 0.5, "thick cloud takes %.2f of the star's light", under)
+    self:check(open == 1 and share(clearSky, function(w) return w.rain > 0 or w.cover > 0 end) == 0,
+        "a world without clouds has no shade and no rain")
+
+    local second, week = weather(wet, 1, 0.7), weather(wet, 7 * DAY, 0.7)
+    local step, moved = 0, 0
+    for k, w in ipairs(high) do
+        step = math.max(step, math.abs(second[k].rain - w.rain))
+        moved = moved + math.abs(week[k].cover - w.cover) / #high
+    end
+    self:check(step < 0.1, "the rain changes by %.4f mm an hour in a second at most", step)
+    self:check(moved > 0.05, "a week later the clouds have moved (cover off by %.3f on the mean)", moved)
+
+    local desert = weather(materialOf(world({ ocean = 0, dusty = 1 })), 0, 0.6)
+    local storms = share(desert, function(w) return w.dust > 0.1 end)
+    self:check(share(desert, function(w) return w.rain > 0 end) == 0, "a world without seas has no rain")
+    self:check(storms > 0.005 and storms < 0.25, "dust storms blow over %.3f of a dry one", storms)
+end
+
+function PlanetWeatherTest:onInput(data)
+    Application.onInput(self, data)
+    self.frame = self.frame + 1
+    if self.frame ~= 3 then return end
+    self:run()
+    Log.Info("PlanetWeatherTest: %d checks passed, %d failed", self.passed, self.failed)
+    self:quit()
+end
+
+return PlanetWeatherTest
