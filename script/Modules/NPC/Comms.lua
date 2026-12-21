@@ -226,7 +226,7 @@ function Comms.selectStationHail(game, dock)
     if dock and dock.hideout and dock.revealed then
         return "station_hideout", true, nil
     end
-    local Reputation = package.loaded["Modules.NPC.Reputation"] or require("Modules.NPC.Reputation")
+    local Reputation = (package.loaded["Modules.NPC.Reputation"] --[[@as Reputation|nil]]) or require("Modules.NPC.Reputation")
     if faction and Reputation:isHostile(faction) then
         return "station_hostile", false, nil
     end
