@@ -51,7 +51,11 @@ local SCAN_INTERVAL = 0.5
 ---@param _ctx NpcSystem
 ---@return NpcAction|nil
 return function(_npc, _ctx)
-    local job = Actions.Repeat(function(miner, system)
+    local job = Actions.Repeat(
+        ---@param miner NpcRecord
+        ---@param system NpcSystem
+        ---@return NpcAction[]|nil
+        function(miner, system)
         -- Let go of the last rock; take the nearest free one with ore
         if miner.rock and miner.rock.claimed == miner then miner.rock.claimed = nil end
         -- Ore still aboard (an outpost took only part of it): sell that

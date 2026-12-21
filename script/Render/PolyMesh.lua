@@ -1,3 +1,20 @@
+---@class PolyMeshFaceRef
+---@field ref integer[]
+---@field face integer
+---@field index integer
+
+---@class PolyMeshFaceList
+---@field [integer] PolyMeshFaceRef
+---@field add fun(self: PolyMeshFaceList, v: PolyMeshFaceRef)
+
+---@class PolyMeshIntList
+---@field [integer] integer
+---@field add fun(self: PolyMeshIntList, v: integer)
+
+---@class PolyMeshTopology
+---@field v2v table<integer, PolyMeshIntList>
+---@field v2f table<integer, PolyMeshFaceList>
+
 ---@class PolyMesh
 ---@field verts Vec3d[]
 ---@field polys integer[][]
@@ -24,6 +41,7 @@ function PolyMesh:add(other)
 
     for i = 1, #other.polys do
         local poly = other.polys[i]
+        ---@type integer[]
         local copy = {}
         for j = 1, #poly do
             copy[#copy + 1] = poly[j] + base
@@ -58,6 +76,7 @@ end
 function PolyMesh:bevel(t)
     local result = PolyMesh.Create()
     local top = self:getTopology()
+    ---@type table<integer, { [1]: integer[], [2]: integer }>
     local e2v = {} -- Directed Edge to Bevel Corner { ref, subindex }
     local vc = self:getVertexCount()
 
@@ -65,6 +84,7 @@ function PolyMesh:bevel(t)
     for i = 1, #self.verts do
         local v = self.verts[i]
         local faces = top.v2f[i - 1]
+        ---@type integer[]
         local newFace = {}
         for j = 1, #faces do
             local face = faces[j]
@@ -98,6 +118,7 @@ function PolyMesh:bevel(t)
     -- Re-connect original faces
     for i = 1, #self.polys do
         local face = self.polys[i]
+        ---@type integer[]
         local newFace = {}
         for j = 1, #face do
             local v1 = face[j]
@@ -137,6 +158,7 @@ end
 ---@param length number
 ---@param scale number
 function PolyMesh:extrudeFace(poly, length, scale)
+    ---@type integer[]
     local newPoly = {}
     local c = self:getFaceCentroid(poly)
     local n = self:getFaceNormal(poly)
@@ -195,6 +217,7 @@ function PolyMesh:getDual()
     end
 
     for i = 1, #self.verts do
+        ---@type integer[]
         local poly = {}
         local faces = top.v2f[i - 1]
         for j = 1, #faces do
@@ -271,9 +294,10 @@ function PolyMesh:getMesh()
     return mesh
 end
 
+---@return PolyMeshTopology
 function PolyMesh:getTopology()
-    local v2f = Map(List) -- Vertex -> Connected faces
-    local v2v = Map(List) -- Vertex -> Connected vertices
+    local v2f = Map(List) --[[@as table<integer, PolyMeshFaceList>]] -- Vertex -> Connected faces
+    local v2v = Map(List) --[[@as table<integer, PolyMeshIntList>]] -- Vertex -> Connected vertices
 
     -- Add faces to vertex -> face list
     for i = 1, #self.polys do
@@ -324,11 +348,13 @@ end
 
 function PolyMesh:tessellate(_fn)
     self:triangulateCentroid()
+    ---@type table<integer, integer>
     local edgeMap = {}
     local vc = self:getVertexCount()
 
     for i = 1, #self.polys do
         local poly = self.polys[i]
+        ---@type integer[]
         local verts = {}
         for j1 = 1, #poly do
             local j2 = j1 % #poly + 1
@@ -376,6 +402,7 @@ function PolyMesh:selectFace(modIndex)
 end
 
 function PolyMesh:selectSubset(fn)
+    ---@type integer[][]
     local newSelection = {}
     for i = 1, #self.selected do
         if fn(self.selected[i]) then

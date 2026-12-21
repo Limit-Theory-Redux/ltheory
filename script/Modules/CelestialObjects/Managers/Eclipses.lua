@@ -11,8 +11,7 @@ local Moons = require("Modules.CelestialObjects.Managers.Moons")
 --- they are far too small to see from a planet's distance, and a shadow
 --- map for them would cost every frame.
 local Eclipses = {
-    ---@type table<Entity, { ring: Entity, inner: number, outer: number }> each ringed planet's ring
-    rings = setmetatable({}, { __mode = "k" }),
+    rings = setmetatable({}, { __mode = "k" }) --[[@as table<Entity, { ring: Entity, inner: number, outer: number }>]],
 }
 
 --- The most shadow casters one body's draw takes (drawUser slots)
@@ -28,7 +27,16 @@ local function sphereOf(entity)
     return nil, 0
 end
 
+---@class EclipseCandidate
+---@field entity Entity
+---@field d number
+---@field x number
+---@field y number
+---@field z number
+---@field r number
+
 -- Reused candidate lists (perDraw runs for every drawn body every frame)
+---@type EclipseCandidate[]
 local candidates = {}
 
 ---@class EclipseMoonList
@@ -37,8 +45,7 @@ local candidates = {}
 
 -- Each planet's moons, listed from its children once (and again when its
 -- children come or go), not walked for every draw
----@type table<Entity, EclipseMoonList>
-local moonLists = setmetatable({}, { __mode = "k" })
+local moonLists = setmetatable({}, { __mode = "k" }) --[[@as table<Entity, EclipseMoonList>]]
 
 --- A planet's moons.
 ---@param planet Entity
@@ -48,6 +55,7 @@ local function moonsOf(planet)
     local count = kids and #kids.children or 0
     local list = moonLists[planet]
     if list and list.count == count then return list.moons end
+    ---@type Entity[]
     local moons = {}
     if kids then
         for _, child in ipairs(kids.children) do
@@ -64,7 +72,18 @@ end
 local function nearerFirst(a, b) return a.d < b.d end
 
 -- The body being drawn, for `consider`
-local drawnEntity, drawnX, drawnY, drawnZ, drawnRadius, starDir
+---@type Entity|nil
+local drawnEntity
+---@type number
+local drawnX = 0
+---@type number
+local drawnY = 0
+---@type number
+local drawnZ = 0
+---@type number
+local drawnRadius = 0
+---@type Vec3f|nil
+local starDir
 local found = 0
 
 --- Note `other` as a caster when it stands between the drawn body and the
@@ -75,6 +94,7 @@ local function consider(other)
     local at, r = sphereOf(other)
     if not at or r <= 0 then return end
     local star = starDir
+    if not star then return end
     local dx, dy, dz = at.x - drawnX, at.y - drawnY, at.z - drawnZ
     local along = dx * star.x + dy * star.y + dz * star.z
     if along <= 0 then return end
@@ -84,10 +104,11 @@ local function consider(other)
     found = found + 1
     local c = candidates[found]
     if not c then
-        c = {}
+        c = { entity = other, d = along, x = at.x, y = at.y, z = at.z, r = r }
         candidates[found] = c
+    else
+        c.entity, c.d, c.x, c.y, c.z, c.r = other, along, at.x, at.y, at.z, r
     end
-    c.entity, c.d, c.x, c.y, c.z, c.r = other, along, at.x, at.y, at.z, r
 end
 
 --- Note a planet's ring, whose shadow falls across the planet (the ring's
@@ -105,7 +126,7 @@ end
 --- plane's normal, w its inner radius, and `user[slot + 1].x` its outer
 --- radius (w = 0: no ring).
 ---@param planet Entity
----@param user ffi.cdata* drawUser (Vec4f[7])
+---@param user table<integer, Vec4f> drawUser (Vec4f[7])
 ---@param slot integer
 function Eclipses.fillRing(planet, user, slot)
     user[slot].w = 0
@@ -124,7 +145,7 @@ end
 --- the nearest first. A caster counts when it is on the star's side of the
 --- body and its shadow can reach it.
 ---@param entity Entity the planet or moon being drawn
----@param user ffi.cdata* drawUser (Vec4f[7])
+---@param user table<integer, Vec4f> drawUser (Vec4f[7])
 ---@param first integer the first slot
 function Eclipses.fill(entity, user, first)
     for i = first, first + Eclipses.MAX - 1 do user[i].w = 0 end

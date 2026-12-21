@@ -77,6 +77,7 @@ dofile(repoRoot .. "/script/Config/Render/SpeedFeelConfig.lua")
 -- Real CameraShake + lightweight CameraManager stub
 local CameraShake = require("Modules.Cameras.Managers.CameraShake")
 local mockEye = { x = 0, y = 0, z = 0 }
+---@type CameraShake
 local mockShake = CameraShake()
 local mockFovOffset = 0
 local mockActiveCamera = "main"

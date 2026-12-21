@@ -12,9 +12,13 @@ local Factions = require("Modules.NPC.Factions")
 --- Each crime also earns a little standing with the pirates: the way into
 --- the hideouts.
 ---@class Wanted
+---@field quiet? boolean
 local Wanted = {
+    ---@type table<integer, number>
     heat = {},         -- system id -> heat
+    ---@type integer|nil
     systemId = nil,    -- the system being played (set by the game)
+    ---@type (fun(systemId: integer, oldStars: integer, newStars: integer))[]
     listeners = {},
 }
 
@@ -25,6 +29,7 @@ function Wanted:reset()
 end
 
 --- Called with (systemId, oldStars, newStars) when a system's stars change.
+---@param fn fun(systemId: integer, oldStars: integer, newStars: integer)
 function Wanted:onChange(fn)
     table.insert(self.listeners, fn)
 end
@@ -61,6 +66,9 @@ function Wanted:fine(systemId)
     return math.floor(heat * cfg().finePerHeat / 50 + 0.5) * 50
 end
 
+---@param self Wanted
+---@param systemId integer
+---@param before integer
 local function changed(self, systemId, before)
     local after = self:stars(systemId)
     if after ~= before then
@@ -69,6 +77,8 @@ local function changed(self, systemId, before)
 end
 
 --- Set a system's heat (clamped), telling the listeners if the stars moved.
+---@param systemId integer|nil
+---@param heat number
 function Wanted:setHeat(systemId, heat)
     if not systemId then return end
     local before = self:stars(systemId)
@@ -127,7 +137,9 @@ end
 ------------------------------------------------------------------------------
 -- Saving
 
+---@return { heat: { system: integer, heat: number }[] }
 function Wanted:snapshot()
+    ---@type { system: integer, heat: number }[]
     local out = {}
     for systemId, heat in pairs(self.heat) do out[#out + 1] = { system = systemId, heat = heat } end
     return { heat = out }

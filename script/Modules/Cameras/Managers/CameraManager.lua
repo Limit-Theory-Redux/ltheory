@@ -273,6 +273,13 @@ function CameraManager:getEye()
     return self.activeCameraTransform:getPos()
 end
 
+---The active camera's position, or nil while no camera is active (at start-up,
+---before the game's camera exists), for per-frame code that can do without it.
+---@return Position|nil position
+function CameraManager:findEye()
+    return self.activeCameraTransform and self.activeCameraTransform:getPos() or nil
+end
+
 ---Get the active camera's view matrix (camera-relative - position zeroed, see `updateViewMatrix`)
 ---@return Matrix
 function CameraManager:getViewMatrix()

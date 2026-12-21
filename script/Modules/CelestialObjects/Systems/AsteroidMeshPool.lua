@@ -4,6 +4,7 @@
 ---@class AsteroidMeshPool
 local AsteroidMeshPool = {}
 
+---@type LodMesh[]
 local pool = {}
 local poolSize = 0
 
@@ -28,7 +29,7 @@ local LOD_RANGES = {
 
 --- Expose the LOD ranges (single source of truth) for the belt renderer,
 --- benchmark tooling and the asteroid mesh generator.
----@return { min: number, max: number }[] Array of { min, max } raw-unit ranges (LOD 0 first)
+---@return { [1]: number, [2]: number }[] Array of { min, max } raw-unit ranges (LOD 0 first)
 function AsteroidMeshPool.getLodRanges()
     return LOD_RANGES
 end
@@ -85,7 +86,7 @@ function AsteroidMeshPool:init(count, baseSeed)
             end
             Log.Info("  Variant %d: saved to cache", i)
         end
-        local ls = package.loaded["UI.LoadingScreen"]
+        local ls = package.loaded["UI.LoadingScreen"] --[[@as { tick?: fun() }|nil]]
         if ls and ls.tick then ls.tick() end
     end
 
@@ -110,6 +111,7 @@ function AsteroidMeshPool:getFromSeed(seed)
     return pool[idx]
 end
 
+---@type table<number, Mesh>
 local lodCache = {}
 
 --- Get a cached Mesh for a pool variant at a specific 0-based LOD level

@@ -157,6 +157,7 @@ end
 --- realm's capital.
 ---@return {systemId: integer}[]
 function PlayerFaction:dens()
+    ---@type { systemId: integer }[]
     local out = {}
     for _, den in ipairs(require("Modules.NPC.PirateLord"):dens()) do out[#out + 1] = den end
     for _, st in ipairs(PlayerStations:all()) do
@@ -445,6 +446,7 @@ end
 --- The systems the player may claim now, sorted.
 ---@return integer[]
 function PlayerFaction:claimable()
+    ---@type integer[]
     local out = {}
     if not self.founded then return out end
     for id in pairs(Polities.hold) do
@@ -478,6 +480,7 @@ end
 ---@param path string "lawful" or "pirate"
 ---@return StandingChange[]
 function PlayerFaction:foundStanding(path)
+    ---@type StandingChange[]
     local out = {}
     if path ~= "pirate" then return out end
     local Factions = require("Modules.NPC.Factions")
@@ -552,7 +555,7 @@ function PlayerFaction:launchSiegeFleet(game, systemId)
     local owner = Polities:ownerOf(systemId)
     local ownerName = owner and owner.name or "Local Defence"
     local ownerId = owner and owner.id or "pirate"
-    local base = Config.game.npc.roles.pirate
+    local base = Config.game.npc.roles.pirate --[[@as NpcRoleStats|nil]]
     if not base then return end
 
     local rng = RNG.Create((game.seed or 1) + systemId * 409 + math.floor((game.simTime or 0) * 10))
@@ -564,6 +567,7 @@ function PlayerFaction:launchSiegeFleet(game, systemId)
         z = shipPos.z + math.sin(angle) * dist,
     }
 
+    ---@type NpcRecord[]
     local records = {}
     -- (weaker against a Vanguard Doctrine)
     local weak = research():scale("siegeDefenders")
@@ -645,6 +649,7 @@ function PlayerFaction:update(game, dt)
     if self.influenceTimer >= self.TAX_INTERVAL then
         local minutes = self.influenceTimer / 60
         self.influenceTimer = 0
+        ---@type integer[]
         local where = {}
         for _, st in ipairs(PlayerStations:all()) do where[#where + 1] = st.systemId end
         for _, den in ipairs(require("Modules.NPC.PirateLord"):dens()) do where[#where + 1] = den.systemId end
