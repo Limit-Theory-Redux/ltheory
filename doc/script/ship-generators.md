@@ -348,25 +348,23 @@ sizes of a running game.
 
 ### Scale chart
 
-`Testbeds/ScaleChart` builds one of each ship kind and station kind as the game spawns them, in one style
-(`LTHEORY_SCALE_STYLE`, the independents' by default): ships at their hull class's radius (a big hull at
-the midpoint of its `radiusM`), stations rescaled to the midpoint of their kind's `radiusM` as
-`SpawnerSystem:spawnStation` does, and one asteroid base. It draws each design as a blueprint, a side view
-over a top view, at true relative scale, labelled with its largest size. There are three bands, each at its
+`Testbeds/ScaleChart` builds one of each ship kind, drone kind, station kind and asteroid base type as the
+game spawns them, in one style (`LTHEORY_SCALE_STYLE`, the independents' by default): ships at the size
+`SpawnerSystem.scaleOf` gives the design, stations rescaled to the midpoint of their kind's `radiusM` as
+`SpawnerSystem:spawnStation` does, and each base as large as its rock. It draws each design's outline, a side
+view over a top view, at true relative scale, labelled with its largest size. There are three bands, each at its
 own scale with a scale bar and known lengths drawn at that scale (the ISS, a Boeing 747, 1 km, a Star
 Destroyer):
 
-- stations, the base, the largest ship and a fighter;
+- stations, the bases, the largest ship and a fighter;
 - big ships and capital hulls, with a frigate;
-- small ships, zoomed in.
+- small ships and drones, zoomed in.
 
 It logs each design's length, beam, height, spawn radius and how much of its side view is solid.
 `LTHEORY_SCALE_SHOT=<png>` saves the chart and quits.
 
-The outlines come from `Modules/Constructs/Managers/Blueprint.lua`:
+The outlines come from `Shared/Helpers/HullOutline.lua`:
 
 - `geometryOf` reads a construct's meshes, its station parts included, into one geometry in metres;
 - `rasterize` fills a side or top view into cells, giving the spans to draw it with;
 - `area` gives a view's solid area.
-
-A screen that shows a hull's class can draw the same outline.
