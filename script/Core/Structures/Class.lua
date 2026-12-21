@@ -40,8 +40,8 @@ end
 
 --- Define a new OOP class with an optional constructor.
 ---@param name string
----@param ctor? fun(self: any, ...: any)
----@return any
+---@param ctor? fun(...)
+---@return table<string, TableVal>
 function Class(name, ctor)
     -- Define the class.
     local cls = {}
@@ -74,8 +74,8 @@ end
 ---@generic T: table
 ---@param name string
 ---@param base T
----@param ctor? fun(self: any, ...: any)
----@return table<string, any>
+---@param ctor? fun(...)
+---@return table<string, TableVal>
 function Subclass(name, base, ctor)
     -- Define the class.
     local cls = {}

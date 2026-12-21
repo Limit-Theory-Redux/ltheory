@@ -127,6 +127,8 @@ function Control.Delta:getRaw()
     return curr - last
 end
 
+---@class LegacyControlGamepadAxis : LegacyControlT
+---@field axis Button
 Control.GamepadAxis = Subclass("GamepadAxis", ControlT, function(self, axis)
     self.axis = axis
 end)
@@ -139,6 +141,8 @@ function Control.GamepadAxis:getRaw()
     return Input:getValue(self.axis)
 end
 
+---@class LegacyControlGamepadButton : LegacyControlT
+---@field button Button
 Control.GamepadButton = Subclass("GamepadButton", ControlT, function(self, button)
     if not button then error() end
     self.button = button
@@ -152,6 +156,8 @@ function Control.GamepadButton:getRaw()
     return Input:getValue(self.button)
 end
 
+---@class LegacyControlGamepadButtonPressed : LegacyControlT
+---@field button Button
 Control.GamepadButtonPressed = Subclass("GamepadButtonPressed", ControlT, function(self, button)
     if not button then error() end
     self.button = button
@@ -165,6 +171,8 @@ function Control.GamepadButtonPressed:getRaw()
     return Input:isPressed(self.button) and 1.0 or 0.0
 end
 
+---@class LegacyControlGamepadButtonReleased : LegacyControlT
+---@field button Button
 Control.GamepadButtonReleased = Subclass("GamepadButtonReleased", ControlT, function(self, button)
     if not button then error() end
     self.button = button
@@ -178,6 +186,8 @@ function Control.GamepadButtonReleased:getRaw()
     return Input:isReleased(self.button) and 1.0 or 0.0
 end
 
+---@class LegacyControlKey : LegacyControlT
+---@field key Button
 Control.Key = Subclass("Key", ControlT, function(self, key)
     if not key then error() end
     self.key = key
@@ -229,6 +239,8 @@ function Control.MouseDY:getRaw()
     return md.y
 end
 
+---@class LegacyControlMouseButton : LegacyControlT
+---@field button Button
 Control.MouseButton = Subclass("MouseButton", ControlT, function(self, button)
     self.button = button
 end)
@@ -254,6 +266,9 @@ function Control.Null:getRaw()
     return 0
 end
 
+---@class LegacyControlPair : LegacyControlT
+---@field pos LegacyControlT
+---@field neg LegacyControlT
 Control.Pair = Subclass("Pair", ControlT, function(self, pos, neg)
     self.pos = pos
     self.neg = neg
