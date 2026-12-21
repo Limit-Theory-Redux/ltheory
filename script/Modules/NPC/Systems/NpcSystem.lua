@@ -20,6 +20,8 @@ local NpcWarp = require("Modules.NPC.Managers.NpcWarp")
 local Demand = require("Modules.Economy.Managers.Demand")
 local Hulls = require("Shared.Registries.Hulls")
 local AbilitySystem = require("Modules.Constructs.Systems.AbilitySystem")
+local FlightModifierHelper = require("Modules.Constructs.Systems.FlightModifierHelper")
+local CombatStatusHelper = require("Modules.Constructs.Systems.CombatStatusHelper")
 
 --- A station a ship can dock at. Meridian makes one for each of the
 --- system's stations, and one for each of the player's outposts.
@@ -929,9 +931,6 @@ function NpcSystem:spawn(role, position, seed, overrides)
             record.entity = construction.ship
             record.body = construction.shipBody
             record.entity:add(ConstructComponents.Targetable(faction, sizeClass))
-            if not record.entity:get(ConstructComponents.ShipFlightControl) then
-                record.entity:add(ConstructComponents.ShipFlightControl())
-            end
             record.battery = game.weaponCombat:addBattery(WeaponBattery(construction, {
                 name = (stats.label or role) .. " " .. self.spawnCount,
                 aiActive = true,
@@ -959,6 +958,11 @@ function NpcSystem:spawn(role, position, seed, overrides)
             })
             record.entity = record.handle.root
             record.body = record.handle.rigidBody
+        end
+        -- Unified post-spawn component attachment across all NPC archetypes
+        -- (gunships, traders, miners, haulers).
+        if not record.entity:get(ConstructComponents.ShipFlightControl) then
+            record.entity:add(ConstructComponents.ShipFlightControl())
         end
         record.pilot = NpcComponents.Pilot(faction, stats)
         record.entity:add(record.pilot)
@@ -996,6 +1000,7 @@ end
 --- guns still firing back (its escorts stay and fight).
 ---@param record NpcRecord
 function NpcSystem:checkFlee(record)
+    if CombatStatusHelper.isInterdicted(record) then return end
     local health = record.entity:isValid() and record.entity:get(CoreComponents.Health)
     if not health or health:getMaxHealth() <= 0 then return end
     if health:getCurrentHealth() / health:getMaxHealth() > record.fleeAt then return end
@@ -1425,8 +1430,9 @@ local function steer(flight, record, dt)
     local pilot = record.pilot
     local stats, v, goal = pilot.stats, pilot.velocity, pilot.goal
     if goal then
+        local speedMult = FlightModifierHelper.abilitySpeedMultiplier(record.entity)
         flight:steer(record.entity.id, record.body, true, goal.x, goal.y, goal.z, goal.range,
-            stats.maxSpeed * goal.speedFactor, stats.accel, stats.turnRate, v.x, v.y, v.z, dt)
+            stats.maxSpeed * goal.speedFactor * speedMult, stats.accel, stats.turnRate, v.x, v.y, v.z, dt)
     else
         flight:steer(record.entity.id, record.body, false, 0, 0, 0, 0, 0, stats.accel, stats.turnRate,
             v.x, v.y, v.z, dt)
