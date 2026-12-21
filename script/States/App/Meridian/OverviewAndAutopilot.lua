@@ -498,6 +498,7 @@ end
 --- Config.game.outposts.order: { kind, name, source }.
 ---@return { kind: string, name: string, source: OutpostKitSource }[]
 function Meridian:deployableKinds()
+    ---@type { kind: string, name: string, source: OutpostKitSource }[]
     local list = {}
     if not self:isTravelGame() then return list end
     for _, kind in ipairs(Config.game.outposts.order) do

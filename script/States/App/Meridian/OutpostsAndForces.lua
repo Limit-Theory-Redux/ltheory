@@ -189,6 +189,7 @@ end
 ---@return Position|nil position, number radius, StationDock|nil dock
 function Meridian:basePlace(key)
     if not key then return nil, 0, nil end
+    ---@type StationDock|nil
     local dockMatch
     for _, dock in ipairs(self.npcs and self.npcs.places and self.npcs.places.docks or {}) do
         if dock.key == key and dock.entity and dock.entity:isValid() then
@@ -228,7 +229,10 @@ end
 --- the current system plus all player-owned outposts across the galaxy).
 ---@return { key: string, systemId: integer, label: string, isOutpost: boolean, room: integer }[]
 function Meridian:availableBases()
-    local list, seen = {}, {}
+    ---@type { key: string, systemId: integer, label: string, isOutpost: boolean, room: integer }[]
+    local list = {}
+    ---@type table<string, boolean>
+    local seen = {}
     local curSys = self.currentSystemId or 1
     for _, dock in ipairs(self.npcs and self.npcs.places and self.npcs.places.docks or {}) do
         if dock.key and not seen[dock.key] and dock.entity and dock.entity:isValid() then
@@ -269,7 +273,10 @@ end
 ---@param unit PlayerUnit
 ---@return NpcPoint[] positions
 function Meridian:unitNodes(unit)
+    ---@type NpcPoint[]
     local nodes = {}
+    ---@param key string
+    ---@param reach number
     local function around(key, reach)
         local p, radius = self:basePlace(key)
         if not p then return end
@@ -281,7 +288,8 @@ function Meridian:unitNodes(unit)
         end
     end
     -- Sent with a crew by a Security chief: around that crew's ship
-    local ward = unit.ward and self.forceRecords and self.forceRecords[unit.ward]
+    local wardId = unit.ward --[[@as integer|nil]]
+    local ward = wardId and self.forceRecords and self.forceRecords[wardId]
     if ward and not ward.removed and ward.entity:isValid() then
         local rbCmp = ward.entity:get(PhysicsComponents.RigidBody)
         local body = rbCmp and rbCmp:getRigidBody()
@@ -400,6 +408,7 @@ function Meridian:spawnPlayerForces()
     self:crewEvents(PlayerForces:workSystem(sysId, now))
     PlayerForces:markLive(sysId, now)
 
+    ---@type table<integer, boolean>
     local spawned = {}
     for _, unit in ipairs(PlayerForces:inSystem(sysId)) do
         spawned[unit.id] = true
@@ -425,10 +434,12 @@ function Meridian:syncArmyShips()
     local sysId = self.currentSystemId or 1
     self.armyRecords = self.armyRecords or {}
 
+    ---@type table<integer, boolean>
     local activeIds = {}
     local fleets = PlayerArmy:fleetsInSystem(sysId)
     local namePrefix = PlayerFaction.founded and (PlayerFaction.name .. " ") or ""
     local anchorPos = self:shipPosition() or { x = 0, y = 0, z = 0 }
+    ---@type integer
     local count = 0
     local MAX_LIVE = 8
 
@@ -439,11 +450,12 @@ function Meridian:syncArmyShips()
                 activeIds[ship.id] = true
                 local existing = self.armyRecords[ship.id]
                 if not existing or existing.removed or not (existing.entity and existing.entity:isValid()) then
-                    local angle = (count * 2.39996)
-                    local dist = 1.6 + (count % 3) * 0.5
+                    local c = count --[[@as integer]]
+                    local angle = (c * 2.39996)
+                    local dist = 1.6 + (c % 3) * 0.5
                     local spot = {
                         x = anchorPos.x + math.cos(angle) * dist,
-                        y = anchorPos.y + ((count % 2 == 0) and 0.15 or -0.15),
+                        y = anchorPos.y + ((c % 2 == 0) and 0.15 or -0.15),
                         z = anchorPos.z + math.sin(angle) * dist,
                     }
                     local scale = 0.025
@@ -476,7 +488,7 @@ function Meridian:syncArmyShips()
     for sid, rec in pairs(self.armyRecords) do
         if not activeIds[sid] then
             if rec and not rec.removed then
-                self.npcs:remove(rec, "fleet departed")
+                self.npcs:remove(rec --[[@as NpcRecord]], "fleet departed")
             end
             self.armyRecords[sid] = nil
         end
@@ -530,7 +542,7 @@ function Meridian:updatePlayerForces(dt)
                         local uPos = body:getPos()
                         local dx, dy, dz = uPos.x - p.x, uPos.y - p.y, uPos.z - p.z
                         if dx * dx + dy * dy + dz * dz > 64.0 then -- > 8.0 game units (80 km) behind: warp-catchup
-                            local a = unit.id * 2.1
+                            local a = (unit.id --[[@as integer]]) * 2.1
                             body:setPos(Position(p.x + math.cos(a) * 0.55, p.y + 0.08, p.z + math.sin(a) * 0.55))
                         end
                     end
@@ -645,6 +657,7 @@ function Meridian:pillage(victim, cargo)
     local pirate = victim.killer
     if not pirate or pirate.dead or pirate.removed or not Factions.isPirate(pirate.faction) then return false end
     if Factions.isPirate(victim.faction) or not pirate.entity:isValid() then return false end
+    ---@type StationDock|nil
     local home
     for _, dock in ipairs(self.npcs.places and self.npcs.places.docks or {}) do
         if dock.hideout and self.npcs:canDock(pirate, dock) then home = dock break end
@@ -663,10 +676,12 @@ end
 ---@param pirate boolean
 ---@return Entity[]
 function Meridian:rebuildStations(pirate)
+    ---@type table<Entity, boolean>
     local hideout = {}
     for _, dock in ipairs(self.npcs and self.npcs.places and self.npcs.places.docks or {}) do
         if dock.hideout and dock.entity then hideout[dock.entity] = true end
     end
+    ---@type Entity[]
     local out = {}
     for _, station in ipairs(self.stations or {}) do
         if (hideout[station] == true) == pirate then out[#out + 1] = station end
@@ -682,6 +697,7 @@ function Meridian:onShipLost(record)
     local pirate = Factions.isPirate(record.faction)
     local order = Attrition:lose(record.role, self:rebuildStations(pirate), record.label)
     if not order then return end
+    ---@type StationDock|nil
     local where
     -- Its contract board is drawn again on the next look, with the parts
     for _, dock in ipairs(self.npcs and self.npcs.places and self.npcs.places.docks or {}) do
@@ -702,6 +718,7 @@ end
 ---@param dt number
 function Meridian:updateLoot(dt)
     if #LootSystem.canisters == 0 then return end
+    ---@type Position|nil
     local shipPos
     if self.playerShip and not self.docked and not self.jump then
         local rbCmp = self.playerShip:get(PhysicsComponents.RigidBody)
@@ -753,6 +770,7 @@ function Meridian:unitStatus(unit)
         docked = record and record.pilot and record.pilot.docked ~= nil or false,
     }
     local role = PlayerForces.roleOf(unit.kind)
+    ---@type { maxHealth: number, maxShield: number }
     local stats = Config.game.npc.roles[role] or Config.game.npc.roles.hiredMercenary
     status.maxHull, status.maxShield = stats.maxHealth, stats.maxShield
     status.hull, status.shield = unit.hull or stats.maxHealth, unit.shield or stats.maxShield
@@ -888,6 +906,7 @@ function Meridian:releaseUnit(unit)
     else
         local gear = PlayerForces.gearOf(unit.kind)
         if #gear > 0 then
+            ---@type string[]
             local names = {}
             for _, def in ipairs(gear) do names[#names + 1] = def.displayName end
             local back = PlayerForces.returnGear(unit)
@@ -1024,9 +1043,14 @@ end
 --- deal in besides what they make.
 ---@return integer[]
 function Meridian:systemOreIds()
-    local seen, ids = {}, {}
+    ---@type table<integer, boolean>
+    local seen = {}
+    ---@type integer[]
+    local ids = {}
     for _, belt in ipairs(self.beltEntities or {}) do
-        for _, ore in ipairs(AsteroidOre.forField(belt)) do
+        ---@type { def: { id: integer } }[]
+        local ores = AsteroidOre.forField(belt)
+        for _, ore in ipairs(ores) do
             if not seen[ore.def.id] then
                 seen[ore.def.id] = true
                 ids[#ids + 1] = ore.def.id

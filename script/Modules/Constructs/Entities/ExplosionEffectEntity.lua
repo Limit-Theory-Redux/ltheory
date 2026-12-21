@@ -12,10 +12,13 @@ local Primitive = require("Shared.Gen.Primitive")
 ---Volumetric fireball: procedural raymarch on a view-aligned billboard
 ---(vertex/billboard/explosion_draw.glsl x fragment/effect/explosion_volume_draw.glsl).
 ---No textures/assets; density is fbm noise inside an expanding sphere.
+---@type Mesh|nil
 local explosionMesh
+---@type Shader|nil
 local explosionShader
 -- The fireball's march steps (explosion_volume_draw's MAX_STEPS is the most)
 local MIN_STEPS, MAX_STEPS = 14, 42
+---@type ShaderBlockType|nil
 local DrawBlock
 
 local function ensureAssets()
@@ -70,7 +73,11 @@ local function render(entity, blendMode)
     -- One draw in the additive pass: the pipeline sets the state, the draw
     -- block (group 2) carries the shader's parameters (slots in the shaders).
     local pass = Renderer:currentPass()
+    ---@cast explosionShader Shader
+    ---@cast DrawBlock ShaderBlockType
+    ---@cast explosionMesh Mesh
     pass:setPipeline(Pipelines.get(explosionShader, Pipelines.Additive))
+    ---@type DrawBlockData
     local d = pass:alloc(DrawBlock)
     local m = d.mWorld
     m[0], m[5], m[10], m[15] = 1, 1, 1, 1

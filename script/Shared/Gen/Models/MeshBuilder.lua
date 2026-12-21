@@ -394,6 +394,10 @@ function MeshBuilder:addBeveledBox(center, half, bevel, opts)
     local m = (opts.yaw or opts.pitch or opts.roll)
         and rotMatrixYPR(opts.yaw, opts.pitch, opts.roll) or nil
 
+    ---@param z number
+    ---@param sx number
+    ---@param sy number
+    ---@return number[][]
     local function ring(z, sx, sy)
         local x0, x1 = (hx - bx) * sx, hx * sx
         local y0, y1 = (hy - by) * sy, hy * sy
@@ -407,6 +411,7 @@ function MeshBuilder:addBeveledBox(center, half, bevel, opts)
             { -x1, -y0, z },
             { -x1,  y0, z },
         }
+        ---@type number[][]
         local out = {}
         for i = 1, 8 do
             local rx, ry, rz = applyRot(m, raw[i][1], raw[i][2], raw[i][3])
@@ -436,6 +441,7 @@ function MeshBuilder:addBeveledBox(center, half, bevel, opts)
     end
 
     -- Fore cap (-Z normal)
+    ---@type number[]
     local fc = { applyRot(m, 0, 0, -hz) }
     fc[1], fc[2], fc[3] = cx + fc[1], cy + fc[2], cz + fc[3]
     for i = 1, 8 do
@@ -443,6 +449,7 @@ function MeshBuilder:addBeveledBox(center, half, bevel, opts)
         self:addTriSym(fc, r0[i], r0[j], ao * 0.94, mirror)
     end
     -- Aft cap (+Z normal)
+    ---@type number[]
     local ac = { applyRot(m, 0, 0, hz) }
     ac[1], ac[2], ac[3] = cx + ac[1], cy + ac[2], cz + ac[3]
     for i = 1, 8 do
@@ -473,6 +480,7 @@ function MeshBuilder:addWedge(center, half, slope, opts)
         return { cx + rx, cy + ry, cz + rz }
     end
 
+    ---@type number[], number[], number[], number[], number[], number[], number[], number[]
     local fTL, fTR, fBL, fBR, aTL, aTR, aBL, aBR
     if slope == "aft" then
         fTL = pt(-hx,  hy, -hz); fTR = pt( hx,  hy, -hz)
@@ -523,6 +531,10 @@ function MeshBuilder:addPrism(center, length, opts)
     local m = (opts.yaw or opts.pitch or opts.roll)
         and rotMatrixYPR(opts.yaw, opts.pitch, opts.roll) or nil
 
+    ---@param u number
+    ---@param v number
+    ---@param w number
+    ---@return number, number, number
     local function toLocal(u, v, w)
         if axis == "y" then
             return u, w, -v
@@ -533,6 +545,10 @@ function MeshBuilder:addPrism(center, length, opts)
         end
     end
 
+    ---@param u number
+    ---@param v number
+    ---@param w number
+    ---@return number[]
     local function pt(u, v, w)
         local lx, ly, lz = toLocal(u, v, w)
         local rx, ry, rz = applyRot(m, lx, ly, lz)
@@ -541,6 +557,7 @@ function MeshBuilder:addPrism(center, length, opts)
 
     -- Ring A at -halfL, Ring B at +halfL.
     -- Angle runs clockwise around +w so (ringA[i], ringB[i], ringB[j], ringA[j]) faces outward.
+    ---@type number[][], number[][]
     local ringA, ringB = {}, {}
     for i = 0, sides - 1 do
         local ang = phase - (i / sides) * 2 * pi
@@ -581,6 +598,7 @@ function MeshBuilder:addChinedLoft(stations, opts)
     local ao = opts.ao or 0.90
     local closeFore = opts.closeFore ~= false
     local closeAft = opts.closeAft ~= false
+    ---@type number[][][]
     local rings = {}
 
     local function point(x, y, z)
@@ -613,6 +631,7 @@ function MeshBuilder:addChinedLoft(stations, opts)
 
     -- Ship armor: uv.y runs across each facet, independent of its taper.
     -- Negative ranges distinguish keel and wing profiles from plain parts.
+    ---@type number[]|nil
     local across
     if opts.panelUV then
         local start = opts.axis == "x" and -4 or -2
@@ -740,6 +759,7 @@ function MeshBuilder:addStrut(p1, p2, radius, opts)
     local mirror = opts.mirror == true
     local phase = opts.phase or (pi / sides)
 
+    ---@type number[][], number[][]
     local ringA, ringB = {}, {}
     for i = 0, sides - 1 do
         local ang = phase - (i / sides) * 2 * pi
@@ -783,16 +803,19 @@ function MeshBuilder:addTorus(center, majorR, minorRx, opts)
     local ao = opts.ao or 0.88
     local tubePhase = opts.tubePhase or (pi / tubeSegs)
 
+    ---@type number[][][]
     local rings = {}
     for i = 0, ringSegs do
         if fullLoop and i == ringSegs then break end
         local t = i / ringSegs
         local u = arcStart + t * (arcEnd - arcStart)
         local cu, su = cos(u), sin(u)
+        ---@type number[][]
         local ring = {}
         for j = 0, tubeSegs - 1 do
             local v = tubePhase + (j / tubeSegs) * 2 * pi
             local cv, sv = cos(v), sin(v)
+            ---@type number, number, number
             local px, py, pz
             if axis == "z" then
                 -- Ring in XY plane around Z axis
@@ -832,6 +855,7 @@ function MeshBuilder:addTorus(center, majorR, minorRx, opts)
         ---@param flip boolean
         local function capRing(ring, u, flip)
             local cu, su = cos(u), sin(u)
+            ---@type number[]
             local c
             if axis == "z" then
                 c = { cx + majorR * cu, cy + majorR * su, cz }
@@ -1037,7 +1061,7 @@ local function applyMetalTextureSet(mat, texSet)
     local texCache = Cache
     if not texCache or not texCache.Texture then
         local ok, mod = pcall(require, "Render.Cache")
-        if ok and mod and mod.Texture then texCache = mod end
+        if ok and mod and mod.Texture then texCache = mod --[[@as Cache]] end
     end
     if not texCache or not texCache.Texture then return false end
     local okD, td = pcall(texCache.Texture, set.d)
@@ -1125,7 +1149,8 @@ function MeshBuilder.emissiveMaterial(r, g, b, intensity, materialType)
     local mat = (materialType or Materials.DebugColor):instance()
     local k = intensity or 1
     if mat and mat.params then
-        local c = mat:params().color
+        local p = mat:params() --[[@as { color?: Vec3f }]]
+        local c = p.color
         if c then
             c.x, c.y, c.z = (r or 0.3) * k, (g or 0.85) * k, (b or 1.0) * k
             mat:commit()
@@ -1143,7 +1168,8 @@ function MeshBuilder.beaconMaterial(r, g, b)
     local Materials = require("Shared.Registries.Materials")
     local mat = Materials.Beacon:instance()
     if mat and mat.params then
-        local c = mat:params().color
+        local p = mat:params() --[[@as { color?: Vec3f }]]
+        local c = p.color
         if c then
             c.x, c.y, c.z = r or 1.0, g or 0.85, b or 0.4
             mat:commit()
@@ -1200,11 +1226,12 @@ end
 --- part as its two pieces). `takeParts` hands them over. The ship models use
 --- it to put lights at their glowing parts.
 function MeshBuilder:trackParts()
+    ---@type MeshPart[]
     self.parts = {}
     local depth = 0
-    for name, fn in pairs(MeshBuilder) do
+    for name, fn in pairs(MeshBuilder --[[@as table<string, fun(builder: MeshBuilder, ...)>]]) do
         if type(fn) == "function" and name:match("^add") and not name:match("^add[TQ]") then
-            self[name] = function(builder, ...)
+            (self --[[@as table<string, fun(builder: MeshBuilder, ...)>]])[name] = function(builder, ...)
                 depth = depth + 1
                 local outer = depth == 1
                 if outer then
@@ -1220,17 +1247,22 @@ function MeshBuilder:trackParts()
                 if outer then
                     local t = builder.track
                     builder.track = nil
-                    local apart = t.mirror and t.pos[1] > 1e-3 and t.neg[4] < -1e-3
-                    if apart then
-                        builder.parts[#builder.parts + 1] = partOf(t.pos)
-                        builder.parts[#builder.parts + 1] = partOf(t.neg)
-                    else
-                        local b, n = t.pos, t.neg
-                        if n[1] <= n[4] then
-                            grow(b, { n[1], n[2], n[3] })
-                            grow(b, { n[4], n[5], n[6] })
+                    if t then
+                        local apart = t.mirror and t.pos[1] > 1e-3 and t.neg[4] < -1e-3
+                        if apart then
+                            local p1 = partOf(t.pos)
+                            if p1 then builder.parts[#builder.parts + 1] = p1 end
+                            local p2 = partOf(t.neg)
+                            if p2 then builder.parts[#builder.parts + 1] = p2 end
+                        else
+                            local b, n = t.pos, t.neg
+                            if n[1] <= n[4] then
+                                grow(b, { n[1], n[2], n[3] })
+                                grow(b, { n[4], n[5], n[6] })
+                            end
+                            local p = partOf(b)
+                            if p then builder.parts[#builder.parts + 1] = p end
                         end
-                        builder.parts[#builder.parts + 1] = partOf(b)
                     end
                 end
             end
@@ -1250,11 +1282,15 @@ end
 ---@param entries { mesh: Mesh|MeshBuilder, material: MaterialInstance }[] list of `{ mesh = Mesh|MeshBuilder, material = MaterialInstance }`
 ---@return MeshWithMaterial[]
 function MeshBuilder.assemble(entries)
+    ---@type MeshWithMaterial[]
     local out = {}
     for _, e in ipairs(entries) do
         local m = e.mesh
-        if type(m) == "table" and m.getMesh then m = m:getMesh() end
-        ---@cast m -MeshBuilder
+        if type(m) == "table" then
+            ---@cast m MeshBuilder
+            if m.getMesh then m = m:getMesh() end
+        end
+        ---@cast m Mesh
         if m and m:getVertexCount() > 0 and e.material then
             out[#out + 1] = { mesh = m, material = e.material }
         end

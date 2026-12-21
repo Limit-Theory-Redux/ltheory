@@ -13,6 +13,7 @@ return function(WeaponSystemClass, D)
     local ROOT_EPSILON = D.ROOT_EPSILON
 
 -- Cached per hull mesh (ships of a design share their hull mesh).
+---@type table<Mesh, TargetSurface>
 local surfaceOfMesh = setmetatable({}, { __mode = "k" })
 
 ---The sampleable triangles of a target's hull: aim points for the weapons
@@ -262,6 +263,7 @@ function WeaponSystem:solveIntercept(
     local b = 2 * (rx * vx + ry * vy + rz * vz)
     local c = rx * rx + ry * ry + rz * rz
 
+    ---@type number|nil
     local time
 
     if math.abs(a) < ROOT_EPSILON then
@@ -340,6 +342,7 @@ function WeaponSystem:sampleTargetMotion(origin, time, motion)
 
         local plane = motion.plane or "xz"
         local axisA = { x = 1, y = 0, z = 0 }
+        ---@type { x: number, y: number, z: number }
         local axisB
         if plane == "xz" or plane == "horizontal" then
             axisB = { x = 0, y = 0, z = 1 }
@@ -444,8 +447,11 @@ function WeaponSystem:applyAccuracy(sourcePosition, targetPosition, weapon, seed
     local lookX = dx * invDistance
     local lookY = dy * invDistance
     local lookZ = dz * invDistance
+    ---@type number
     local rightX
+    ---@type number
     local rightY
+    ---@type number
     local rightZ
     if math.abs(lookY) < 0.9 then
         rightX = -lookZ

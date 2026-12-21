@@ -28,6 +28,11 @@ local Entity              = require("Core.ECS.Entity")
 local Registry            = require("Core.ECS.Registry")
 local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
 
+---@class Benchmark: PlanetScene
+---@field ring Entity|nil
+---@field moons { entity: Entity }[]|nil
+---@field planetPos Vec3f
+---@field planetRadius number
 local Benchmark = Subclass("Benchmark", PlanetScene)
 
 -- Deterministic path. Tune to stress the render path.
@@ -64,10 +69,12 @@ local BENCH_BELT_DRAWN    = 100000    -- max belt-rendered asteroids per frame (
 --- AFTER the parent builds the scene, then drop the ring + moons so onInit
 --- rebuilds them at the realistic radius (their geometry derives from the
 --- planet radius at creation).
+---@param seed integer
 function Benchmark:createPlanet(seed)
     PlanetScene.createPlanet(self, seed)
 
     local planetRb = self.planet:get(PhysicsComponents.RigidBody)
+    ---@cast planetRb RigidBodyComponent
     local earthRadius = UniverseScaleConfig:earthRadiiToGameUnits(1)
     planetRb:setScale(earthRadius)
 
@@ -110,7 +117,8 @@ function Benchmark:onInit()
     local benchResY = tonumber(os.getenv("BENCH_RES_Y")) or 1080
     -- Captures use a fixed windowed size (see Application:getDefaultSize)
     if self.captureMode then
-        benchResX, benchResY = self:getDefaultSize()
+        local defX, defY = self:getDefaultSize()
+        benchResX, benchResY = defX, defY
     end
     Window:setSize(benchResX, benchResY)
     if not self.captureMode then
@@ -222,6 +230,7 @@ function Benchmark:onInit()
 end
 
 -- Wrap PlanetScene's ring creation so the belt can match its geometry.
+---@param seed integer
 function Benchmark:createPlanetRing(seed)
     PlanetScene.createPlanetRing(self, seed)
 
@@ -266,6 +275,8 @@ end
 --- plane to keep the rocks around the camera instead of above/below it.
 --- This puts thousands of asteroids on screen at once (the orbit camera
 --- at 1.6x ring outer made realistic 1-50 km rocks sub-pixel dots).
+---@param angle number
+---@return Vec3f
 function Benchmark:ringFlyCamPos(angle)
     local r = self.beltRadius or 1500
     local tilt = self.beltTilt or 0
@@ -279,6 +290,8 @@ end
 --- Look-at point for the fly-through: a point on the ring AHEAD of the
 --- camera (same radius, same tilt) so the view direction runs along the
 --- band and the ring recedes into the distance.
+---@param angle number
+---@return Vec3f
 function Benchmark:ringFlyLookAt(angle)
     local r = self.beltRadius or 1500
     local tilt = self.beltTilt or 0
@@ -312,12 +325,12 @@ function Benchmark:flyTo(from, to, lookFrom, lookTo, duration)
     )
 
     -- Arc around the planet: radial push-out for points inside the clearance
-    local r = pos - self.planetPos
+    local r = (pos - self.planetPos) --[[@as Vec3f]]
     local len = r:length()
     local minDist = self.planetRadius * BENCH_PLANET_CLEAR
     if len < minDist and len > 0.0001 then
-        r = r * (minDist / len)
-        pos = self.planetPos + r
+        r = (r * (minDist / len)) --[[@as Vec3f]]
+        pos = (self.planetPos + r) --[[@as Vec3f]]
     end
 
     -- Blended look target: planet -> asteroid during the flight
@@ -383,6 +396,7 @@ end
 -- Phase "look":   slow orbit around the asteroid (see the mesh from angles)
 -- Phase "return": fly back to the orbit ring
 -- Then the same zoom/look/return cycle for the moon, then back to orbit.
+---@param dt number
 function Benchmark:updateBenchCamera(dt)
     self.phaseTime = self.phaseTime + dt
 

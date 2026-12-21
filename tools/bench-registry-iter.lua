@@ -25,25 +25,26 @@ package.path = table.concat({
 }, ";")
 
 -- Minimal standalone bootstrap matching the game runtime globals used by Registry.
-table.unpack = table.unpack or unpack
-insert = table.insert
-remove = table.remove
-format = string.format
+local HeadlessEnv = dofile(repoRoot .. "/tools/lib/headless_env.lua")
+rawset(table, "unpack", table.unpack or unpack)
+HeadlessEnv.setGlobal("insert", table.insert)
+HeadlessEnv.setGlobal("remove", table.remove)
+HeadlessEnv.setGlobal("format", string.format)
 
-Log = {
+HeadlessEnv.setGlobal("Log", {
     Warn = function() end,
     Error = function(fmt, ...) io.stderr:write("ERROR " .. string.format(fmt, ...) .. "\n") end,
     Info = function() end,
     Debug = function() end,
-}
+})
 
 local nextGuid = 0
-Guid = {
+HeadlessEnv.setGlobal("Guid", {
     Create = function()
         nextGuid = nextGuid + 1
         return ffi.new("uint64_t", nextGuid)
     end,
-}
+})
 
 dofile(repoRoot .. "/script/Core/LuaExtensions/TypeEx.lua")
 dofile(repoRoot .. "/script/Core/Structures/Class.lua")
@@ -85,6 +86,7 @@ for i = 1, ENTITY_COUNT do
         Registry:add(e, CompC(i * 3))
     end
 end
+assert(#entities == ENTITY_COUNT)
 
 local function benchCase(name, fn)
     -- Warm up JIT

@@ -8,6 +8,9 @@ local BeamAimHelper = require("Shared.Helpers.BeamAimHelper")
 local ProceduralCatalog = require("Shared.Content.ProceduralCatalog")
 
 ---@class WeaponTrackingSystem
+---@field time number|nil
+---@field frame integer|nil
+---@field shared table<string, table<string, ContactTrack>>|nil
 ---@overload fun(): WeaponTrackingSystem
 local WeaponTrackingSystem = Class("WeaponTrackingSystem", function() end)
 
@@ -17,8 +20,10 @@ local DEFAULT_VELOCITY_RESPONSE = 0.75
 local DEFAULT_ACCELERATION_RESPONSE = 0.35
 local DEFAULT_PREDICTION_HORIZON = 8.0
 -- The intercept solver's result (`Intercept.Solve`): time, point, next warm time.
+---@type number[]
 local interceptOut = require("ffi").new("double[5]")
 -- A track step's result (`Intercept.StepTrack`): position, velocity, acceleration, confidence.
+---@type number[]
 local stepOut = require("ffi").new("double[10]")
 
 local EMPTY = {}
@@ -125,6 +130,7 @@ end
 
 -- A turret's merged tracking config, while its weapon, its own module stats and its component's
 -- stay the same tables: merging them anew for every mount each frame was a large share of tracking.
+---@type table<TurretComponent, { weapon: WeaponDefinition, component: WeaponTrackingComponent, moduleStats: table<string, number>|nil, turretStats: table<string, number>|nil, config: WeaponTrackingConfig }>
 local configCache = setmetatable({}, { __mode = "k" })
 
 ---@param weapon WeaponDefinition
@@ -134,13 +140,17 @@ local configCache = setmetatable({}, { __mode = "k" })
 local function buildTrackingConfig(weapon, turret, component)
     ---@type table<string, number>
     local merged = {}
-    for key, value in pairs(weapon.tracking or {}) do
-        merged[key] = value
+    if weapon.tracking then
+        for key, value in pairs(weapon.tracking --[[@as table<string, number>]]) do
+            merged[key] = value
+        end
     end
     local moduleRecord = turret.trackingModuleRef
         and ProceduralCatalog:resolve(turret.trackingModuleRef)
-    for key, value in pairs(moduleRecord and moduleRecord.stats or {}) do
-        merged[key] = value
+    if moduleRecord and moduleRecord.stats then
+        for key, value in pairs(moduleRecord.stats --[[@as table<string, number>]]) do
+            merged[key] = value
+        end
     end
     for key, value in pairs(turret.trackingModuleStats or {}) do
         merged[key] = value
@@ -335,7 +345,8 @@ end
 ---A contact is gone: its shared tracks go.
 ---@param contactKey string
 function WeaponTrackingSystem:forgetContact(contactKey)
-    for _, tracks in pairs(self.shared or {}) do tracks[contactKey] = nil end
+    if not self.shared then return end
+    for _, tracks in pairs(self.shared) do tracks[contactKey] = nil end
 end
 
 ---Drops every shared track and starts the clock over (a new scene).
@@ -414,6 +425,7 @@ function WeaponTrackingSystem:solveIntercept(
     local offset = scale(targetPointLocal, targetScale)
     if track.rotation then offset = track.rotation:mulV(offset) end
     local p, v, a, w = track.position, track.velocity, track.acceleration, track.angularVelocity
+    ---@type table<integer, number>
     local out = interceptOut
     local kind = Intercept.Solve(origin.x, origin.y, origin.z, originVelocity.x, originVelocity.y, originVelocity.z,
         p.x, p.y, p.z, v.x, v.y, v.z, a.x, a.y, a.z, offset.x, offset.y, offset.z,
@@ -525,6 +537,7 @@ function WeaponTrackingSystem:update(state, dt)
     state.aimStep = (state.aimStep or 0) + 1
     state.beamSwayBasisByMount = state.beamSwayBasisByMount or {}
 
+    ---@type table<string, WeaponMountTracking>
     local trackingByMount = {}
     -- Fixed seeds: each turn draws the same values; contacts vary them by their own point seed
     local targetPointRng = streamOf(state, "targetPoint", 0)
@@ -573,6 +586,7 @@ function WeaponTrackingSystem:update(state, dt)
             and mountTargetBody:getScale() or 1
         local solution ---@type WeaponIntercept|nil
         local beamSwayPhase = 0
+        ---@type BeamSwayBasis|nil
         local beamSwayBasis
         if effect.kind == Enums.Weapon.Effect.Beam then
             beamSwayPhase = beamSwayRng:getUniform() * math.pi * 2

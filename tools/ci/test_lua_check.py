@@ -77,7 +77,30 @@ class LuaLSInterpretation(unittest.TestCase):
         self.assertTrue(lc.is_checked_path("engine/lib/phx/script/meta/Quat.lua"))
         self.assertTrue(lc.is_checked_path("engine/lib/phx/script/meta_manual/FfiStructs.lua"))
         self.assertTrue(lc.is_checked_path("engine/lib/phx/script/ffi_ext/BSP.lua"))
+        self.assertTrue(lc.is_checked_path("tools/economy-sim.lua"))
+        self.assertTrue(lc.is_checked_path("tools/lib/headless_env.lua"))
         self.assertFalse(lc.is_checked_path("engine/lib/phx/script/lfs_ffi.lua"))
+
+    def test_reports_tools_diagnostics_and_changed_filtering(self):
+        tools_report = json.dumps({
+            f"{ROOT_URI}/tools/economy-sim.lua": [diag(368, 1, "need-check-nil")],
+            f"{ROOT_URI}/tools/polity-sim.lua": [diag(60, 2, "assign-type-mismatch")],
+        })
+        all_diags = self.interpret(report=tools_report)
+        self.assertEqual([(d.file, d.line, d.code) for d in all_diags], [
+            ("tools/economy-sim.lua", 368, "need-check-nil"),
+            ("tools/polity-sim.lua", 60, "assign-type-mismatch"),
+        ])
+        filtered = self.interpret(report=tools_report, targets={"tools/economy-sim.lua"})
+        self.assertEqual([(d.file, d.line, d.code) for d in filtered], [
+            ("tools/economy-sim.lua", 368, "need-check-nil"),
+        ])
+        self.assertEqual(self.interpret(report=tools_report, targets={"script/Main.lua"}), [])
+
+    def test_list_checked_lua_files_includes_tools(self):
+        rels = {lc.normalize_rel_path(p) for p in lc.list_checked_lua_files()}
+        self.assertIn("tools/lib/headless_env.lua", rels)
+        self.assertIn("tools/economy-sim.lua", rels)
 
     def test_checklevel_filters(self):
         self.assertEqual(len(self.interpret(level="Error")), 1)
@@ -273,6 +296,26 @@ class MissingRequires(unittest.TestCase):
         ])
         self.assertEqual(self.found(text), [])
 
+    def test_resolves_tools_modules(self):
+        self.assertTrue(lc.module_exists("lib.headless_env"))
+        self.assertEqual(
+            lc.find_missing_requires(
+                "tools/economy-sim.lua",
+                'local HeadlessEnv = require("lib.headless_env")\nlocal Bad = require("lib.does_not_exist")\n',
+            ),
+            [
+                lc.Diagnostic(
+                    "require-check",
+                    "tools/economy-sim.lua",
+                    2,
+                    13,
+                    "error",
+                    "missing-require",
+                    "module 'lib.does_not_exist' not found on Lua search path",
+                )
+            ],
+        )
+
     def test_tree_has_none(self):
         self.assertEqual(lc.check_requires(None), [])
 
@@ -412,6 +455,151 @@ class LooseTables(unittest.TestCase):
         self.assertEqual(r.stale, {"under.lua": (1, 2), "cleared.lua": (0, 1)})
         r_scoped = lc.loose_tables.ratchet({"over.lua": 4}, {"over.lua": 2}, files={"other.lua"})
         self.assertEqual((r_scoped.over, r_scoped.stale), ({}, {}))
+
+
+class NoUnknown(unittest.TestCase):
+    @staticmethod
+    def _diag(file: str, line: int, code: str = "no-unknown", message: str = "Cannot infer type of variable.") -> lc.Diagnostic:
+        return lc.Diagnostic("lua-language-server", file, line, 5, "error", code, message)
+
+    def test_partitions_no_unknown_from_other_luals_diagnostics(self):
+        diags = [
+            self._diag("script/A.lua", 10, "need-check-nil", "Need check nil."),
+            self._diag("script/A.lua", 12, "no-unknown"),
+            self._diag("script/B.lua", 20, "no-unknown"),
+            self._diag("script/B.lua", 25, "undefined-field", "Undefined field."),
+        ]
+        other, by_file = lc.no_unknown.partition_diagnostics(diags)
+        self.assertEqual([(d.file, d.line, d.code) for d in other], [
+            ("script/A.lua", 10, "need-check-nil"),
+            ("script/B.lua", 25, "undefined-field"),
+        ])
+        self.assertEqual(lc.no_unknown.count_by_file(by_file), {
+            "script/A.lua": 1,
+            "script/B.lua": 1,
+        })
+
+    def test_ratchet_failures_stale_baselines_and_unlisted_files(self):
+        r = lc.no_unknown.ratchet(
+            {"same.lua": 3, "over.lua": 4, "under.lua": 1, "new.lua": 1},
+            {"same.lua": 3, "over.lua": 2, "under.lua": 2, "cleared.lua": 1},
+        )
+        self.assertEqual(r.over, {"over.lua": (4, 2), "new.lua": (1, 0)})
+        self.assertEqual(r.stale, {"under.lua": (1, 2), "cleared.lua": (0, 1)})
+        r_scoped = lc.no_unknown.ratchet({"over.lua": 4}, {"over.lua": 2}, files={"other.lua"})
+        self.assertEqual((r_scoped.over, r_scoped.stale), ({}, {}))
+
+    def test_check_no_unknown_emits_over_and_stale_diagnostics(self):
+        by_file = {
+            "script/Over.lua": [self._diag("script/Over.lua", 7), self._diag("script/Over.lua", 9)],
+            "script/New.lua": [self._diag("script/New.lua", 3)],
+            "script/Under.lua": [self._diag("script/Under.lua", 4)],
+            "script/Same.lua": [self._diag("script/Same.lua", 2)],
+        }
+        baseline = {
+            "script/Over.lua": 1,
+            "script/Under.lua": 3,
+            "script/Same.lua": 1,
+            "script/Cleared.lua": 2,
+        }
+        diags = lc.check_no_unknown(by_file, None, baseline=baseline)
+        self.assertEqual([(d.file, d.line, d.code) for d in diags], [
+            ("script/New.lua", 3, "no-unknown"),
+            ("script/Over.lua", 7, "no-unknown"),
+            ("script/Over.lua", 9, "no-unknown"),
+            ("script/Cleared.lua", 1, "no-unknown-baseline"),
+            ("script/Under.lua", 1, "no-unknown-baseline"),
+        ])
+        self.assertIn("may have 0 such, it has 1", diags[0].message)
+        self.assertIn("--update-no-unknown-baseline", diags[3].message)
+
+    def test_update_no_unknown_baseline_allows_decrease_and_blocks_increase(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = Path(tmpdir) / "no_unknown.json"
+            # Initial write when file does not exist yet
+            rc = lc.update_no_unknown_baseline(
+                {"script/A.lua": [self._diag("script/A.lua", 1), self._diag("script/A.lua", 2)]},
+                baseline_path=path,
+            )
+            self.assertEqual(rc, 0)
+            self.assertEqual(lc.no_unknown.load_baseline(path), {"script/A.lua": 2})
+
+            # Refuses to raise an existing file or add an unlisted file
+            rc_over = lc.update_no_unknown_baseline(
+                {
+                    "script/A.lua": [self._diag("script/A.lua", 1), self._diag("script/A.lua", 2)],
+                    "script/New.lua": [self._diag("script/New.lua", 5)],
+                },
+                baseline_path=path,
+            )
+            self.assertEqual(rc_over, 1)
+            self.assertEqual(lc.no_unknown.load_baseline(path), {"script/A.lua": 2})
+
+            # Lowers baseline when count drops
+            rc_lower = lc.update_no_unknown_baseline(
+                {"script/A.lua": [self._diag("script/A.lua", 1)]},
+                baseline_path=path,
+            )
+            self.assertEqual(rc_lower, 0)
+            self.assertEqual(lc.no_unknown.load_baseline(path), {"script/A.lua": 1})
+
+            # Reaches empty baseline and still refuses to raise from 0
+            rc_zero = lc.update_no_unknown_baseline({}, baseline_path=path)
+            self.assertEqual(rc_zero, 0)
+            self.assertEqual(lc.no_unknown.load_baseline(path), {})
+            rc_regress = lc.update_no_unknown_baseline(
+                {"script/A.lua": [self._diag("script/A.lua", 1)]},
+                baseline_path=path,
+            )
+            self.assertEqual(rc_regress, 1)
+
+    def test_intersect_findings_filters_transient_sites(self):
+        d1 = lc.Diagnostic("lua-language-server", "script/A.lua", 10, 5, "error", "no-unknown", "Cannot infer type.")
+        d2 = lc.Diagnostic("lua-language-server", "script/A.lua", 20, 9, "error", "no-unknown", "Cannot infer type.")
+        d3 = lc.Diagnostic("lua-language-server", "script/A.lua", 40, 2, "error", "no-unknown", "Cannot infer type.")
+        first = {
+            "script/A.lua": [d1, d2],
+            "script/Flaky.lua": [self._diag("script/Flaky.lua", 30)],
+        }
+        second = {
+            "script/A.lua": [d1, d3],
+            "script/Other.lua": [self._diag("script/Other.lua", 50)],
+        }
+        confirmed = lc.no_unknown.intersect_findings(first, second)
+        self.assertEqual(list(confirmed.keys()), ["script/A.lua"])
+        self.assertEqual([(d.line, d.col) for d in confirmed["script/A.lua"]], [(10, 5)])
+
+    def test_confirm_no_unknown_skips_rerun_when_clean(self):
+        rerun = mock.Mock()
+        diags = lc.confirm_no_unknown(
+            {"script/A.lua": [self._diag("script/A.lua", 10)]},
+            target_set=None,
+            rerun_luals=rerun,
+            baseline={"script/A.lua": 1},
+        )
+        self.assertEqual(diags, [])
+        rerun.assert_not_called()
+
+    def test_confirm_no_unknown_filters_transient_flake_and_keeps_real_regression(self):
+        # Transient flake disappears on confirmation pass -> passes.
+        flaky_first = {"script/Clean.lua": [self._diag("script/Clean.lua", 10)]}
+        rerun_clean = mock.Mock(return_value=[])
+        diags = lc.confirm_no_unknown(flaky_first, target_set=None, rerun_luals=rerun_clean, baseline={})
+        self.assertEqual(diags, [])
+        rerun_clean.assert_called_once()
+
+        # Real regression reproduces on confirmation pass -> still fails.
+        real_diag = self._diag("script/Clean.lua", 10)
+        rerun_real = mock.Mock(return_value=[real_diag])
+        diags = lc.confirm_no_unknown(
+            {"script/Clean.lua": [real_diag]},
+            target_set=None,
+            rerun_luals=rerun_real,
+            baseline={},
+        )
+        self.assertEqual(len(diags), 1)
+        self.assertEqual(diags[0].code, "no-unknown")
+        rerun_real.assert_called_once()
 
 
 class InstallLuaLS(unittest.TestCase):

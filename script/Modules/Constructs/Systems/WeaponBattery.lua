@@ -38,8 +38,10 @@ local ENGAGEMENT_RANGE_FACTOR = 2.0
 -- Pulse effect structs come from a memory pool and are never freed by the
 -- projectile code (Pulse's destructor expects a reference-counted source),
 -- so spent ones are kept here and reused.
+---@type Pulse[]
 local freePulses = {}
 
+---@return Pulse
 local function acquirePulse()
     local count = #freePulses
     if count > 0 then
@@ -50,6 +52,7 @@ local function acquirePulse()
     return Pulse:new()
 end
 
+---@param pulse Pulse|nil
 local function releasePulse(pulse)
     if pulse then
         freePulses[#freePulses + 1] = pulse
@@ -245,6 +248,8 @@ end
 ---@field engagementRange number
 ---@field manualTrigger boolean
 ---@field weaponRoleByMount table<string, string> mount id -> its weapon's Weapon.CombatRole
+---@field lastImpact? table<string, any>
+---@field lastBeamImpact? table<string, any>
 ---@overload fun(construction: ArmedShipConstruction, options: WeaponBatteryOptions|nil): WeaponBattery
 local WeaponBattery = Class("WeaponBattery", function(self, construction, options)
     ---@cast self WeaponBattery
@@ -328,10 +333,12 @@ local WeaponBattery = Class("WeaponBattery", function(self, construction, option
         return math.max(w.range or 0, classReach)
     end
 
+    ---@type number
     local longestRange = effectiveRange(self.weapon)
     for _, turret in ipairs(self.turrets) do
         local weapon = WeaponSystem:resolveWeapon(turret.component)
-        longestRange = math.max(longestRange, effectiveRange(weapon))
+        local r = effectiveRange(weapon)
+        if r > longestRange then longestRange = r end
     end
     self.longestRange = longestRange
     self.engagementRange = options.engagementRange or longestRange * ENGAGEMENT_RANGE_FACTOR
@@ -491,8 +498,11 @@ function WeaponBattery:assignTargets()
     end
 
     -- body -> candidate record, read by AIWeaponSystem and the tracking
+    ---@type table<RigidBody, WeaponContact>
     local mountTargetEntities = {}
+    ---@type table<RigidBody, string>
     local contactTrackKeys = {}
+    ---@type table<string, boolean>
     local liveTrackKeys = {}
     for _, candidate in ipairs(candidates) do
         local key = tostring(candidate.id)
@@ -510,8 +520,11 @@ function WeaponBattery:assignTargets()
         end
     end
 
+    ---@type table<string, RigidBody>
     local mountTargetByMount = {}
+    ---@type table<string, TargetSurface>
     local mountSurfaces = {}
+    ---@type table<string, integer>
     local mountTargetPointSeeds = {}
     local range = math.max(self.longestRange or 0, self.weapon and self.weapon.range or 0) * 0.95
     for _, mountId in ipairs(self.mountIds) do

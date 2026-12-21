@@ -106,6 +106,7 @@ function AsteroidVisuals.shapeOf(rotSeed, fractureStage)
     local u2 = hash01(rotSeed, 157)
     local u3 = hash01(rotSeed, 191)
 
+    ---@type number, number, number
     local sx, sy, sz
     if pick < 0.28 then
         -- Classic lumpy boulder / potato
@@ -147,7 +148,7 @@ function AsteroidVisuals.shapeOf(rotSeed, fractureStage)
     local vol = sx * sy * sz
     if vol > 1e-6 then
         local inv = 1.0 / (vol ^ (1.0 / 3.0))
-        sx, sy, sz = sx * inv, sy * inv, sz * inv
+        return clamp(sx * inv, 0.35, 2.25), clamp(sy * inv, 0.35, 2.25), clamp(sz * inv, 0.35, 2.25)
     end
     return clamp(sx, 0.35, 2.25), clamp(sy, 0.35, 2.25), clamp(sz, 0.35, 2.25)
 end
@@ -216,6 +217,7 @@ function AsteroidVisuals.stageForFraction(frac, unitsLeft)
 end
 
 -- Weak-keyed entity -> AsteroidVisualState table read by Materials.Asteroid.perDraw.
+---@type table<Entity, AsteroidVisualState>
 local entityStates = setmetatable({}, { __mode = "k" })
 
 ---@param entity Entity

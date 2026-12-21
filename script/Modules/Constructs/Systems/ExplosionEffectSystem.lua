@@ -22,6 +22,7 @@ function ExplosionEffectSystem:update(dt)
 
     -- Two-phase like PointLightSystem: destroying inside Registry:view
     -- would swap-remove from the dense storage being iterated.
+    ---@type Entity[]
     local expired = {}
 
     for entity, effect in Registry:view(ExplosionEffectComponent) do

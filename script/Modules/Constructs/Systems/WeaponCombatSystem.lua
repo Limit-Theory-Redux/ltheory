@@ -49,8 +49,15 @@ local Sfx = require("Shared.Audio.Sfx")
 ---@class WeaponCombatSystem
 ---@field world Physics
 ---@field batteries WeaponBattery[]
+---@field batteryCount integer
+---@field riders TurretRider[]
 ---@field targets table<EntityId, WeaponContact> entity id -> its contact record
 ---@field liveScratch WeaponContact[]|nil
+---@field frame integer
+---@field renderEntity Entity|nil
+---@field projectileScratch WeaponProjectile[]
+---@field explosions Entity[]
+---@field explosionCount integer
 ---@overload fun(world: Physics): WeaponCombatSystem
 local WeaponCombatSystem = Class("WeaponCombatSystem", function(self, world)
     ---@cast self WeaponCombatSystem
@@ -110,6 +117,7 @@ end
 function WeaponCombatSystem:addRiders(construction, skipMountIds)
     local handle = construction and construction.shipHandle
     if not handle then return nil end
+    ---@type WeaponMount[]
     local turrets = {}
     for _, turret in ipairs(construction.turrets or {}) do
         local mountId = turret.mountId
@@ -296,12 +304,14 @@ local function selectCandidates(battery, live)
     -- A contact the battery was told to attack whatever its team (the
     -- player attacking a ship that is not hostile: WeaponBattery.attackEntity)
     local attackId = battery.attackEntity and battery.attackEntity.id
+    ---@type table<string, boolean>|nil
     local attackIds = nil
     if battery.attackEntities and #battery.attackEntities > 0 then
         attackIds = {}
         for _, e in ipairs(battery.attackEntities) do attackIds[tostring(e.id)] = true end
     end
     for _, record in ipairs(live) do
+        ---@type boolean
         local engages
         if battery.hostileTeams then
             engages = battery.hostileTeams[record.team] == true
@@ -398,6 +408,7 @@ end
 ---it is now (its body is still there: whoever owns the contact removes it
 ---later). Each contact explodes once.
 function WeaponCombatSystem:explodeDestroyedTargets()
+    ---@type WeaponContact[]|nil
     local dead
     for _, record in pairs(self.targets) do
         if not record.exploded and record.entity:isValid() then

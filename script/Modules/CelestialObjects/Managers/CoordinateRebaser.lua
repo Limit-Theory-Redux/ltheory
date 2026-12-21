@@ -20,7 +20,8 @@ function CoordinateRebaser:rebaseStarSystem(universeEntity)
         local name = tostring(child)
         if name:find("StarSystemEntity") then
             local transform = child:get(PhysicsComponents.Transform)
-            origin = transform:getPos()
+            ---@cast transform TransformComponent
+        origin = transform:getPos()
 
             self:_rebaseEntity(child, origin)
             Log.Info("Rebased star system from (%.0f, %.0f, %.0f) to local origin",

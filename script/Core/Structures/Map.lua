@@ -18,12 +18,18 @@ function Map.__index(t, k)
 end
 
 -- Return a shallow copy of the map
+---@param self table<any, any>
+---@return table<any, any>
 function Map:clone()
+    ---@type table<any, any>
     local clone = Map(self.__ctor)
     for k, v in pairs(self) do clone[k] = v end
     return clone
 end
 
+---@param self table<any, any>
+---@param other table<any, any>
+---@return table<any, any>
 function Map:iMerge(other)
     for k, v in pairs(other) do self[k] = v end
     return self

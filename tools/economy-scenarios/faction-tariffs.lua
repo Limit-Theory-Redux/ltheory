@@ -24,16 +24,16 @@ local function ensureReputationStub()
         local standings = {}
         rep = {
             standings = standings,
-            modify = function(self, faction, delta)
+            modify = function(_self, faction, delta)
                 standings[faction] = (standings[faction] or 0) + (delta or 0)
             end,
-            get = function(self, faction)
+            get = function(_self, faction)
                 return standings[faction] or 0
             end,
-            set = function(self, faction, val)
+            set = function(_self, faction, val)
                 standings[faction] = val
             end,
-            isHostile = function(self, faction)
+            isHostile = function(_self, faction)
                 return (standings[faction] or 0) < (Config.game.influence.embargoBelow or -0.15)
             end,
         }
@@ -49,7 +49,8 @@ local function ensureTariffPolity()
     Polities.taken = Polities.taken or {}
     Polities.list = Polities.list or {}
     if not Polities.byId[id] then
-        local p = { id = id, name = "Tariff Polity", kind = Factions.Security, capital = 900, isPlayer = false }
+        local raw = { id = id, name = "Tariff Polity", short = "Tariff", color = { 0.5, 0.5, 0.5 }, kind = Factions.Security, capital = 900, isPlayer = false }
+        local p = raw --[[@as Polity]]
         Polities.byId[id] = p
         Polities.list[#Polities.list + 1] = p
     end
@@ -58,7 +59,7 @@ local function ensureTariffPolity()
     return id, "99:1"
 end
 
-function FactionTariffs.create(ctx)
+function FactionTariffs.create(_ctx)
     local rep = ensureReputationStub()
     local polityId, stationKey = ensureTariffPolity()
     return {
@@ -77,6 +78,9 @@ function FactionTariffs.create(ctx)
     }
 end
 
+---@param actor EconomySimActor
+---@param dt number
+---@param ctx EconomySimContext
 function FactionTariffs.update(actor, dt, ctx)
     actor.timer = actor.timer + dt
     if actor.timer < 3600 then return end
@@ -113,6 +117,9 @@ function FactionTariffs.update(actor, dt, ctx)
     Polities.taken[actor.polityId] = savedTaken
 end
 
+---@param actor EconomySimActor
+---@param ctx EconomySimContext
+---@param out fun(fmt: string, ...)
 function FactionTariffs.report(actor, ctx, out)
     local overhead = actor.tariffTaxPaid - actor.baseTaxPaid
     out("Faction Tariffs: %d hourly samples, max tariff %.2fx, base fees %.0f cr, tariffed fees %.0f cr (+%.0f cr/h overhead), embargo=%s",
@@ -120,6 +127,8 @@ function FactionTariffs.report(actor, ctx, out)
         overhead / math.max(1, ctx.args.hours), tostring(actor.embargoTriggered))
 end
 
+---@param text string
+---@return number
 function FactionTariffs.parseMultiSeed(text)
     return tonumber(text:match("Faction Tariffs:.-%+(%-?%d+) cr/h overhead")) or 0
 end

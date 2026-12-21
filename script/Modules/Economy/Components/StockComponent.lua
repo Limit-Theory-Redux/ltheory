@@ -19,6 +19,8 @@ local Items = require("Shared.Registries.Items")
 ---@field capacity number|nil
 ---@field tradeBook { traded: table<integer, boolean>, target: table<integer, number> }|nil
 ---@field platingCredit number|nil
+---@field berths boolean|nil
+---@field hot table<integer, { units: integer, coolsAt: number }[]>|nil
 ---@overload fun(self: StockComponent, capacity: number|nil): StockComponent subclass internal
 ---@overload fun(capacity: number|nil): StockComponent subclass external
 local StockComponent = Subclass("StockComponent", Component, function(self, capacity)
@@ -42,7 +44,7 @@ end
 ---@return boolean
 local function isHull(def)
     if not def then return false end
-    local Hulls = package.loaded["Shared.Registries.Hulls"]
+    local Hulls = package.loaded["Shared.Registries.Hulls"] --[[@as { forItem?: fun(self: any, id: integer): any }|nil]]
     if Hulls and Hulls.forItem and Hulls:forItem(def.id) then return true end
     -- The registry is not loaded everywhere (the headless tools): the hulls
     -- are the "... Hull" constructs
@@ -186,7 +188,7 @@ end
 ---@param itemId integer
 ---@param now number|nil
 function StockComponent:clampHot(itemId, now)
-    local lots = self.hot and self.hot[itemId]
+    local lots = self.hot and self.hot[itemId] --[[@as { units: integer, coolsAt: number }[]|nil]]
     if not lots then return end
     if now then
         for i = #lots, 1, -1 do
@@ -195,15 +197,17 @@ function StockComponent:clampHot(itemId, now)
     end
     local total = 0
     for _, lot in ipairs(lots) do total = total + lot.units end
+    ---@type integer
     local excess = total - (self.units[itemId] or 0)
     local i = 1
     while excess > 0 and lots[i] do
+        ---@type integer
         local k = math.min(excess, lots[i].units)
         lots[i].units = lots[i].units - k
         excess = excess - k
         if lots[i].units <= 0 then table.remove(lots, i) else i = i + 1 end
     end
-    if #lots == 0 then self.hot[itemId] = nil end
+    if #lots == 0 and self.hot then self.hot[itemId] = nil end
 end
 
 --- How many units of an item here are hot now.
@@ -233,18 +237,22 @@ end
 ---@param now number the game clock
 function StockComponent:removeHotFirst(itemId, units, now)
     local hot = self:hotCount(itemId, now)
-    local lots = self.hot and self.hot[itemId]
+    local lots = self.hot and self.hot[itemId] --[[@as { units: integer, coolsAt: number }[]|nil]]
     local hotTaken = math.min(units, hot)
     -- The hot lots shrink first (furthest from cooling first) ...
+    ---@type integer
     local left = hotTaken
-    for i = #(lots or {}), 1, -1 do
-        if left <= 0 then break end
-        local k = math.min(left, lots[i].units)
-        lots[i].units = lots[i].units - k
-        left = left - k
-        if lots[i].units <= 0 then table.remove(lots, i) end
+    if lots then
+        for i = #lots, 1, -1 do
+            if left <= 0 then break end
+            ---@type integer
+            local k = math.min(left, lots[i].units)
+            lots[i].units = lots[i].units - k
+            left = left - k
+            if lots[i].units <= 0 then table.remove(lots, i) end
+        end
+        if #lots == 0 and self.hot then self.hot[itemId] = nil end
     end
-    if lots and #lots == 0 then self.hot[itemId] = nil end
     -- ... then the units themselves go
     local removed = self:remove(itemId, units)
     return removed, math.min(hotTaken, removed)
@@ -264,10 +272,14 @@ function StockComponent:moveTo(to, itemId, units, now)
     if units <= 0 then return 0 end
     -- The lots that go, furthest from cooling first
     self:hotCount(itemId, now)
-    local going, left = {}, units
-    local lots = self.hot and self.hot[itemId] or {}
+    ---@type { units: integer, coolsAt: number }[]
+    local going = {}
+    ---@type integer
+    local left = units
+    local lots = (self.hot and self.hot[itemId] or {}) --[[@as { units: integer, coolsAt: number }[] ]]
     for i = #lots, 1, -1 do
         if left <= 0 then break end
+        ---@type integer
         local k = math.min(left, lots[i].units)
         going[#going + 1] = { units = k, coolsAt = lots[i].coolsAt }
         lots[i].units = lots[i].units - k
@@ -299,6 +311,7 @@ end
 --- in a stable order (by item id) so a list on screen does not jump about.
 ---@return { item: ItemDefinition, units: integer }[]
 function StockComponent:list()
+    ---@type { item: ItemDefinition, units: integer }[]
     local rows = {}
     for id, units in pairs(self.units) do
         local def = Items:getDefinition(id)

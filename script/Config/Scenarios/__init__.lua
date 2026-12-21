@@ -117,7 +117,7 @@ Scenarios.default = Scenarios[1]
 ---The scenario with this id (its file name), or nil. Custom is the one made
 ---from `settings` (its defaults without).
 ---@param id string|nil
----@param settings table<string, unknown>|nil a Custom game's choices
+---@param settings CustomSettings|CustomSettingsInput|table<string, unknown>|nil a Custom game's choices
 ---@return Scenario|nil
 function Scenarios.find(id, settings)
     if id == "Custom" then

@@ -8,8 +8,11 @@ local Pipelines = require("Render.Pipelines")
 
 local ffi = require("ffi")
 
+---@type Mesh|nil
 local beamMesh
+---@type Shader|nil
 local beamShader
+---@type ShaderBlockType|nil
 local DrawBlock
 
 -- World positions stay in double precision (a Vec3f is kilometres off this far
@@ -81,7 +84,11 @@ local function render(entity, blendMode)
     -- One draw in the additive pass: the pipeline sets the state, the draw
     -- block (group 2) carries the transform and the effect parameters.
     local pass = Renderer:currentPass()
+    ---@cast beamShader Shader
+    ---@cast DrawBlock ShaderBlockType
+    ---@cast beamMesh Mesh
     pass:setPipeline(Pipelines.get(beamShader, Pipelines.Additive))
+    ---@type DrawBlockData
     local d = pass:alloc(DrawBlock)
     ffi.copy(d.mWorld, matrix, 64)
     local user = d.drawUser

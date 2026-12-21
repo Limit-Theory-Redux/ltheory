@@ -85,6 +85,7 @@ end
 
 -- The steps, each a function run once; it returns the frames to wait before
 -- the next one, or `wait` to be called again next frame.
+---@type { name: string, fn: fun(): (integer|boolean|string|nil), done?: boolean }[]
 local steps = {}
 ---@class JumpTestState
 ---@field target integer|nil the system the course goes to
@@ -101,6 +102,8 @@ local steps = {}
 ---@field flyCross (fun(t: number): Position)|nil the point `t` along the gate's axis, off its centre
 local state = {}
 
+---@param name string
+---@param fn fun(): (integer|boolean|string|nil)
 local function step(name, fn)
     steps[#steps + 1] = { name = name, fn = fn }
 end
@@ -282,7 +285,7 @@ local function advance()
     local result = steps[current].fn()
     if result == "wait" then return end
     steps[current].done = true
-    waitFrames = result or 0
+    waitFrames = type(result) == "number" and result or 0
 end
 
 -- After the game's own onInit

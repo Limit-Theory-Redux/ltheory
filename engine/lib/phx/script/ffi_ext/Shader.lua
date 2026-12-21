@@ -39,7 +39,7 @@ function onDef_Shader_t(_t, mt)
             blockType = ffi.typeof(decl)
             blockTypes[key] = blockType
         end
-        return blockType
+        return blockType --[[@as ShaderBlockType]]
     end
 
     mt.__index.reload = function(self)

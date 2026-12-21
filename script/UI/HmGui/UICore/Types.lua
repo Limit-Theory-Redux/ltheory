@@ -90,8 +90,6 @@
 ---@field actions? UIStationTabAction[]
 
 --- A row returned by `StockComponent:list()` / `PlayerCargo:list()`.
----@class UIStockRow
----@field item ItemDefinition
----@field units integer
+---@alias UIStockRow { item: ItemDefinition, units: integer }
 
 return {}

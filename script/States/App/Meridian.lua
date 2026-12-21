@@ -57,6 +57,30 @@ rawset(_G, 'Gen', requireAll('Shared.Gen'))
 ---@field public windowFocused boolean|nil
 ---@field public playerStationEntities OutpostEntry[]|nil the outposts in this system
 ---@field public lastProblem string|nil
+---@field public planets Entity[]|nil
+---@field public starSystem Entity|nil
+---@field public travelBodies { entity: Entity, kind?: string, name?: string, [string]: any }[]|nil
+---@field public targets { entity: Entity, [string]: any }[]|nil
+---@field public weaponGroups table<string, integer>|nil
+---@field public battleLog BattleLogEntry[]|nil
+---@field public forceRecords table<integer, NpcRecord>|nil
+---@field public armyRecords table<integer, NpcRecord>|nil
+---@field public lunarBeams table<any, MiningBeam>|nil
+---@field public sceneEntities { entity: Entity, ownsBody?: boolean }[]|nil
+---@field public sceneConstructs ConstructHandle[]|nil
+---@field public preStep table<string, any>|nil
+---@field public _outpostIncomeTimer number|nil
+---@field public revealedHideouts table<string, boolean>|nil
+---@field public hostilityAccepted table<string, boolean>|nil
+---@field public surveyedRocks table<any, boolean>|nil
+---@field public jumpFade number|nil
+---@field public plumeShips { entity?: Entity, team?: string }[]|nil
+---@field public messageLog { text: string, color?: Color, at: number, count?: integer }[]|nil
+---@field public lunarOp { op: table<string, any>, record: NpcRecord|nil, acc: number }|nil
+---@field public gateSpool { gate: JumpGatePlacement, left: number }|nil
+---@field public driveJump table<string, any>|nil
+---@field public voiceState table<string, any>|nil
+---@field public scenarioData table<string, any>
 --- A game's seed: a uint64 from the engine's RNG (boxed cdata, not a Lua
 --- number: tonumber it, or keep to + - * %, before maths that need a number),
 --- or a plain number (a fixed test seed). SaveGame.packSeed keeps it exactly.
@@ -420,6 +444,7 @@ function Meridian:cleanupMenuBackground()
 
     if self.universe then
         -- Bodies must leave the physics world before their entities die.
+        ---@type { entity: Entity, rb: RigidBody }[]
         local bodies = {}
         for entity, rbCmp in Registry:iterEntities(PhysicsComponents.RigidBody) do
             local rb = rbCmp and rbCmp:getRigidBody()
@@ -656,6 +681,9 @@ end
 
 --- A standing changed: who shoots whom changes with it, and the log says so
 --- (nothing on screen to dismiss: kills change standings all the time).
+---@param faction string
+---@param old number
+---@param new number
 function Meridian:onReputationChanged(faction, old, new)
     self:refreshHostilities()
     -- A crime's few points with the pirates go unannounced
@@ -677,6 +705,9 @@ end
 
 --- Wanted stars changed in a system: security turns on the player (or
 --- stops), and the player hears about it.
+---@param systemId integer
+---@param old integer
+---@param new integer
 function Meridian:onWantedChanged(systemId, old, new)
     if systemId ~= self.currentSystemId then return end
     self:refreshHostilities()
@@ -697,6 +728,7 @@ end
 function Meridian:refreshHostilities()
     if self.npcs then self.npcs:refreshHostility() end
     if self.playerBattery then
+        ---@type table<string, boolean>
         local set = {}
         for _, team in ipairs(Factions.hostileTeams(Factions.Player)) do set[team] = true end
         self.playerBattery.hostileTeams = set
@@ -705,6 +737,7 @@ function Meridian:refreshHostilities()
     for _, entry in ipairs(self.playerStationEntities or {}) do
         local battery = entry.defense and entry.defense.battery
         if battery then
+            ---@type table<string, boolean>
             local set = {}
             for _, team in ipairs(Factions.hostileTeams(Factions.Player)) do set[team] = true end
             battery.hostileTeams = set
@@ -1127,7 +1160,7 @@ function Meridian:onInput(data)
     -- read where they are used (UPDATED_ELSEWHERE) and the action bar's
     -- (below). An action left out of both never fires: B (the Academy), K, P
     -- and H once did nothing for that.
-    for name, binding in pairs(GeneralActions) do
+    for name, binding in pairs(GeneralActions --[[@as table<string, { update: fun(self: table<string, any>, dt: number) }>]]) do
         if not UPDATED_ELSEWHERE[name] and not name:match("^Module%d$") then binding:update(dt) end
     end
     for slot, binding in ipairs({ GeneralActions.Module1, GeneralActions.Module2,

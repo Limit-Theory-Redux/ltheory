@@ -275,6 +275,7 @@ function ShipFighter.WingMounts(rng, bodyAABB, res)
     local gunScale = Vec3d(r, r, l)
     mount:scale(gunScale.x, gunScale.y, gunScale.z)
 
+    ---@type number
     local xPos
     if Settings.get('genship.override') then
         xPos = Settings.get('genship.standard.wingDist')
@@ -297,6 +298,7 @@ end
 ---@return GenShape
 function ShipFighter.HullStandard(rng, _hull)
     -- settings
+    ---@type number, number[], number, integer
     local length, cxy, r, res
     if Settings.get('genship.override') then
         r = Settings.get('genship.standard.hullRadius')
@@ -312,6 +314,7 @@ function ShipFighter.HullStandard(rng, _hull)
     end
 
     -- basic shape
+    ---@type GenShape|nil, integer
     local shape, type
 
     type = Settings.get('genship.standard.hullType')
@@ -361,8 +364,10 @@ end
 ---@param res integer
 ---@return GenShape
 function ShipFighter.HullSurreal(rng, _hull, res)
+    ---@type GenShape
     local shape
 
+    ---@type Vec3d
     local hullSize
     if Settings.get('genship.override') then
         res = math.floor(Settings.get('genship.surreal.hullRes'))
@@ -442,6 +447,7 @@ end
 function ShipFighter.WingsSurreal(rng, bodyAABB, ship)
     local wings = Shape()
 
+    ---@type integer
     local n
     if Settings.get('genship.override') then
         n = math.floor(Settings.get('genship.surreal.numWings'))
@@ -451,6 +457,7 @@ function ShipFighter.WingsSurreal(rng, bodyAABB, ship)
 
     for _ = 1, n do
         -- wing shape type
+        ---@type GenShape|nil
         local baseWing
 
         -- shape type
@@ -491,6 +498,7 @@ function ShipFighter.WingsSurreal(rng, bodyAABB, ship)
         end
         ---@cast baseWing GenShape
 
+        ---@type number, number, number
         local l, w, h
         if Settings.get('genship.override') then
             l = Settings.get('genship.surreal.wingLength')
@@ -549,6 +557,7 @@ function ShipFighter.WingsSurreal(rng, bodyAABB, ship)
         wing1:translate(x, y, z)
 
         -- choose number of wings in this set
+        ---@type integer
         local numWings
         if type ~= 6 then
             local dist = Distribution()
@@ -594,6 +603,7 @@ end
 function ShipFighter.WingsStandard(rng, bodyAABB)
     local shape = Shape()
 
+    ---@type number
     local n
     if Settings.get('genship.override') then
         n = math.floor(Settings.get('genship.standard.numWings'))
@@ -604,6 +614,7 @@ function ShipFighter.WingsStandard(rng, bodyAABB)
     for _ = 1, n do
         local wing1 = BasicShapes.Box(0)
 
+        ---@type number, number, number
         local l, w, point
         if Settings.get('genship.override') then
             l = Settings.get('genship.standard.wingLength')
@@ -641,6 +652,7 @@ function ShipFighter.WingsStandard(rng, bodyAABB)
         end
 
         -- rotate & position
+        ---@type number
         local xPos
         if Settings.get('genship.override') then
             xPos = Settings.get('genship.standard.wingDist')
@@ -681,6 +693,7 @@ function ShipFighter.WingsTie(rng)
         type = rng:choose({ 2, 3, 4, 5 })
     end
 
+    ---@type GenShape|nil
     local wing
     if type == 2 then
         wing = BasicShapes.Prism(2, rng:choose({ 4, 5, 6, 8 }))
@@ -695,6 +708,7 @@ function ShipFighter.WingsTie(rng)
     ---@cast wing GenShape
 
     -- make wide, flat shape
+    ---@type number, number, boolean
     local r, dist, split
     if Settings.get('genship.override') then
         r = Settings.get('genship.standard.wingLength')

@@ -15,6 +15,7 @@ local UserSettings = {}
 
 -- The tonemap exposure that Brightness 50% stands for, taken before
 -- `applyBrightness` changes it.
+---@type number
 local baseExposure = Config.render.postFx.tonemap.exposure
 
 ---Planet and moon surface texture sizes for the Texture Quality setting

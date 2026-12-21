@@ -5,6 +5,9 @@ local SaveGame = require("Shared.Save.SaveGame")
 ---@class SaveWorkerTestState : Application
 local SaveWorkerTest = require('States.Application')
 
+---@param iter integer
+---@param zeroText string
+---@return table<string, any>
 local function makeMinimalState(iter, zeroText)
     local state = {
         schema = SaveGame.SCHEMA,

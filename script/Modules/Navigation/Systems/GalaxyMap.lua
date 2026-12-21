@@ -151,14 +151,18 @@ function GalaxyMap:open(state, galaxy, currentId, course)
     state.rDownX, state.rDownY, state.rDragged = nil, nil, false
     if Meridian then SystemSurveyLog:recordSystemVisit(Meridian) end
 
+    ---@type number, number, number, number
     local minX, maxX, minZ, maxZ = math.huge, -math.huge, math.huge, -math.huge
     for _, system in ipairs(galaxy.systems) do
         local p = system.position
-        minX, maxX = math.min(minX, p.x), math.max(maxX, p.x)
-        minZ, maxZ = math.min(minZ, p.z), math.max(maxZ, p.z)
+        if p.x < minX then minX = p.x end
+        if p.x > maxX then maxX = p.x end
+        if p.z < minZ then minZ = p.z end
+        if p.z > maxZ then maxZ = p.z end
     end
     state.centerX, state.centerZ = (minX + maxX) / 2, (minZ + maxZ) / 2
     state.panX, state.panY = 0, 0
+    ---@type number
     local span = math.max(maxX - minX, maxZ - minZ, 1)
     state.zoom = math.min(Window:width(), Window:height()) * 0.8 / span
     state.zoomTarget = state.zoom
@@ -260,9 +264,11 @@ end
 local function shareArcs(px, py, rad, systemId, alpha)
     local segs = 40
     local a0 = -math.pi / 2
+    ---@type integer
     local done = 0
     local list = Polities:sharesOf(systemId)
     for i, sh in ipairs(list) do
+        ---@type integer
         local n = i == #list and (segs - done) or math.floor(sh.share * segs + 0.5)
         if n > 0 then
             local _, c = Polities:holderName(sh.id)
@@ -459,18 +465,25 @@ local function shownRoute(state)
     return state.course
 end
 
+---@type { nx: number, ny: number, a: number, sz: number }[]|nil
 local BG_STARS = nil
+---@return { nx: number, ny: number, a: number, sz: number }[]
 local function ensureBgStars()
     if BG_STARS then return BG_STARS end
     BG_STARS = {}
+    ---@type integer
     local v = 13371
     for i = 1, 95 do
-        v = (v * 1103515245 + 12345) % 2147483648
-        local nx = (v % 10000) / 10000
-        v = (v * 1103515245 + 12345) % 2147483648
-        local ny = (v % 10000) / 10000
-        v = (v * 1103515245 + 12345) % 2147483648
-        local a = 0.08 + ((v % 22) / 100)
+        ---@type integer
+        local v1 = (v * 1103515245 + 12345) % 2147483648
+        local nx = (v1 % 10000) / 10000
+        ---@type integer
+        local v2 = (v1 * 1103515245 + 12345) % 2147483648
+        local ny = (v2 % 10000) / 10000
+        ---@type integer
+        local v3 = (v2 * 1103515245 + 12345) % 2147483648
+        local a = 0.08 + ((v3 % 22) / 100)
+        v = v3
         BG_STARS[i] = { nx = nx, ny = ny, a = a, sz = (i % 5 == 0) and 2.0 or 1.2 }
     end
     return BG_STARS
@@ -518,6 +531,7 @@ function GalaxyMap:draw(state, x, y, sx, sy)
 
     -- Which systems and links are on the shown route
     local route = shownRoute(state)
+    ---@type table<integer, boolean>, table<integer, boolean>
     local onRoute, routeLinks = {}, {}
     if route then
         local from = state.currentId
@@ -587,14 +601,17 @@ function GalaxyMap:draw(state, x, y, sx, sy)
     end
 
     -- Where the bounty contracts' targets are (the hardest one per system)
+    ---@type table<integer, BountyContract>
     local bountyIn = {}
     for _, k in ipairs(BountyBoard.contracts) do
-        if k.systemId and not k.revenge and (not bountyIn[k.systemId] or k.tier > bountyIn[k.systemId].tier) then
-            bountyIn[k.systemId] = k
+        local sid = k.systemId
+        if sid and not k.revenge and (not bountyIn[sid] or k.tier > bountyIn[sid].tier) then
+            bountyIn[sid] = k
         end
     end
 
     -- Where station contracts are to be handed in (the first per system)
+    ---@type table<integer, Contract>
     local contractIn = {}
     for _, k in ipairs(ContractBoard.contracts) do
         local _, _, system = ContractBoard.handInAt(k)
@@ -604,6 +621,7 @@ function GalaxyMap:draw(state, x, y, sx, sy)
     -- Active search / filter matching
     local query = TextEntry.query(SEARCH_ID)
     local filterActive = (query ~= "") or ((state.filter or "all") ~= "all")
+    ---@type table<integer, boolean>
     local matchedById = {}
     local matchCount = 0
     if filterActive then
@@ -617,6 +635,7 @@ function GalaxyMap:draw(state, x, y, sx, sy)
 
     -- Systems; geometric markers: diamond for capitals, square for visited, hollow ring for uncharted
     local labels = MapLabels.begin()
+    ---@type number|nil, number|nil
     local hereX, hereY
     for _, system in ipairs(galaxy.systems) do
         local px, py = toScreen(state, system, cx, cy)
@@ -739,7 +758,7 @@ function GalaxyMap:draw(state, x, y, sx, sy)
     end
 
     -- Where you are: the same cross as the system map, over everything
-    if hereX then
+    if hereX and hereY then
         MapLabels.playerMarker(labels, hereX, hereY, x, y + MapFrame.barHeight, sx, sy - MapFrame.barHeight)
     end
     MapLabels.draw(labels, x, y + MapFrame.barHeight, sx, sy - MapFrame.barHeight)
@@ -784,6 +803,7 @@ end
 function GalaxyMap:drawFleetTelemetry(state, x, y, sx)
     state.fleetRects = nil
     local PlayerArmy = require("Modules.NPC.PlayerArmy")
+    ---@type ArmyFleet[]
     local active = {}
     for _, f in ipairs(PlayerArmy.fleets) do
         if #f.ships > 0 then active[#active + 1] = f end
@@ -797,6 +817,7 @@ function GalaxyMap:drawFleetTelemetry(state, x, y, sx)
     local pillW, pillH, gap = 236, 28, 10
     local totalW = shown * pillW + (shown - 1) * gap
     local startX = x + (sx - totalW) / 2
+    ---@type GalaxyMapFleetPill[]
     local rects = {}
 
     for i = 1, shown do
@@ -821,8 +842,8 @@ function GalaxyMap:drawFleetTelemetry(state, x, y, sx)
             local secs = math.max(1, math.floor((#f.route - (f.legProgress or 0)) * PlayerArmy.JUMP_TIME + 0.5))
             eta = string.format(" (%ds)", secs)
         end
-        local lbl = string.format("%s · %s %s%s", f.name, f.order:upper(), sName, eta)
-        if #lbl > 34 then lbl = lbl:sub(1, 33) .. "…" end
+        local rawLbl = string.format("%s · %s %s%s", f.name, f.order:upper(), sName, eta)
+        local lbl = #rawLbl > 34 and (rawLbl:sub(1, 33) .. "…") or rawLbl
         text('FiraMono', lbl, 10, r.x + 8, r.y, r.w - 16, r.h, isSel and TEXT or ac, 0.5)
         rects[#rects + 1] = r
     end
@@ -834,10 +855,12 @@ end
 ---@param y number
 ---@param state GalaxyMapState|nil
 function GalaxyMap:drawLegend(x, y, state)
+    ---@type Polity[]
     local powers = {}
     for _, p in ipairs(Polities.list) do
         if Polities:heldBy(p.id) > 0 then powers[#powers + 1] = p end
     end
+    ---@type table<integer, { name: string, color: number[] }>
     local levels = Config.game.hostility.levels
     local first = 1
     if levels[0] and state and state.galaxy then
@@ -852,29 +875,30 @@ function GalaxyMap:drawLegend(x, y, state)
         + (20 + hostCount * 22)
     drawGlassPanel(x, y, panelW, panelH)
 
-    local ix, ty = x + 14, y + 12
+    local ix = x + 14
+    local baseY = y + 12
     if #powers > 0 then
-        text('RobotoMedium', "TERRITORY", 10, ix, ty, panelW - 28, 14, TEAL)
-        ty = ty + 20
-        for _, p in ipairs(powers) do
+        text('RobotoMedium', "TERRITORY", 10, ix, baseY, panelW - 28, 14, TEAL)
+        local rowStart = baseY + 20
+        for i, p in ipairs(powers) do
+            local rowY = rowStart + (i - 1) * 22
             local c = p.color
-            DrawEx.Circle(ix + 4, ty + 10, 4, Color(c[1], c[2], c[3], 1))
-            text('Roboto', p.short, 12, ix + 15, ty, 120, 20, SUB)
-            text('FiraMono', tostring(Polities:heldBy(p.id)), 12, ix + 15, ty, panelW - 44, 20, TEXT, 1)
-            ty = ty + 22
+            DrawEx.Circle(ix + 4, rowY + 10, 4, Color(c[1], c[2], c[3], 1))
+            text('Roboto', p.short, 12, ix + 15, rowY, 120, 20, SUB)
+            text('FiraMono', tostring(Polities:heldBy(p.id)), 12, ix + 15, rowY, panelW - 44, 20, TEXT, 1)
         end
-        ty = ty + 10
-        DrawEx.SimpleRect(ix, ty - 5, panelW - 28, 1, Color(1, 1, 1, 0.08))
+        baseY = rowStart + #powers * 22 + 10
+        DrawEx.SimpleRect(ix, baseY - 5, panelW - 28, 1, Color(1, 1, 1, 0.08))
     end
 
-    text('RobotoMedium', "HOSTILITY", 10, ix, ty, panelW - 28, 14, DIM)
-    ty = ty + 20
+    text('RobotoMedium', "HOSTILITY", 10, ix, baseY, panelW - 28, 14, DIM)
+    local hostStart = baseY + 20
     for i = first, #levels do
+        local rowY = hostStart + (i - first) * 22
         local level = levels[i]
         local c = level.color
-        DrawEx.SimpleRect(ix, ty + 6, 8, 8, Color(c[1], c[2], c[3], 1))
-        text('Roboto', level.name, 12, ix + 15, ty, 150, 20, SUB)
-        ty = ty + 22
+        DrawEx.SimpleRect(ix, rowY + 6, 8, 8, Color(c[1], c[2], c[3], 1))
+        text('Roboto', level.name, 12, ix + 15, rowY, 150, 20, SUB)
     end
 end
 
@@ -905,6 +929,7 @@ function GalaxyMap:drawSearchAndFilters(state, x, y, filterActive, matchCount, t
     local py = y + boxH + 8
     local px = x
     local pillH = 22
+    ---@type { x: number, y: number, w: number, h: number, id: string }[]
     local rects = {}
     local active = state.filter or "all"
     for _, pill in ipairs(FILTER_PILLS) do
@@ -984,6 +1009,7 @@ function GalaxyMap:drawInfo(state, right, y)
 
     local system = galaxy.systems[id]
     if not system then return end
+    ---@type integer[]|nil
     local route
     if previewing then
         route = id ~= state.currentId and GalaxyGenerator:route(galaxy, state.currentId, id) or nil
@@ -1007,61 +1033,65 @@ function GalaxyMap:drawInfo(state, right, y)
         + ((route and id ~= state.currentId) and 48 or 0) + 32 + (claimable(id) and 40 or 0)
     local maxH = math.max(360, Window:height() - y - 24)
     local x, w = MapFrame.sidePanel(right, y - 24, math.min(maxH, estH))
-    local ty = y
+    ---@type { y: number }
+    local cursor = { y = y }
 
     local kicker = previewing and "SYSTEM" or (state.selectedId and "SELECTED" or "COURSE")
-    text('RobotoMedium', kicker, 10, x, ty, w, 14, TEAL)
-    text('FiraMono', isVisited and "VISITED" or "UNCHARTED", 10, x, ty, w, 14, isVisited and TEAL or DIM, 1)
-    ty = ty + 20
-    text('RobotoMedium', system.name, 24, x, ty, w, 32, TEXT)
-    ty = ty + 34
+    text('RobotoMedium', kicker, 10, x, cursor.y, w, 14, TEAL)
+    text('FiraMono', isVisited and "VISITED" or "UNCHARTED", 10, x, cursor.y, w, 14, isVisited and TEAL or DIM, 1)
+    cursor.y = cursor.y + 20
+    text('RobotoMedium', system.name, 24, x, cursor.y, w, 32, TEXT)
+    cursor.y = cursor.y + 34
 
     local level = hostilityOf(system)
     if level then
-        DrawEx.Circle(x + 4, ty + 9, 4, Color.from(level.color, 1))
-        text('Roboto', level.name, 13, x + 16, ty, w, 18, SUB)
-        ty = ty + 22
+        DrawEx.Circle(x + 4, cursor.y + 9, 4, Color.from(level.color, 1))
+        text('Roboto', level.name, 13, x + 16, cursor.y, w, 18, SUB)
+        cursor.y = cursor.y + 22
     end
     local held, heldColor = Polities:describe(id)
     if held then
-        text('Roboto', held, 12, x, ty, w, 18, heldColor or DIM)
-        ty = ty + 20
+        text('Roboto', held, 12, x, cursor.y, w, 18, heldColor or DIM)
+        cursor.y = cursor.y + 20
     end
     -- The contest: a bar of the shares, and the top three
     do
+        ---@type number, number
         local bx, used = x, 0
         local list = Polities:sharesOf(id)
         for i, sh in ipairs(list) do
+            ---@type number
             local sw = i == #list and (w - used) or math.floor(w * sh.share + 0.5)
             local _, c = Polities:holderName(sh.id)
-            if sw > 0 then DrawEx.SimpleRect(bx, ty + 2, sw, 5, Color(c[1], c[2], c[3], sh.id == Polities.PLAYER and 1 or 0.7)) end
+            if sw > 0 then DrawEx.SimpleRect(bx, cursor.y + 2, sw, 5, Color(c[1], c[2], c[3], sh.id == Polities.PLAYER and 1 or 0.7)) end
             bx, used = bx + sw, used + sw
         end
-        ty = ty + 12
-        text('Roboto', Polities:sharesLine(id, 3), 11, x, ty, w, 18, SUB)
-        ty = ty + 20
+        cursor.y = cursor.y + 12
+        text('Roboto', Polities:sharesLine(id, 3), 11, x, cursor.y, w, 18, SUB)
+        cursor.y = cursor.y + 20
     end
     if #obsFactions > 0 then
+        ---@type string[]
         local fnames = {}
         for _, fid in ipairs(obsFactions) do
             fnames[#fnames + 1] = Factions.name(fid)
         end
-        text('Roboto', "Factions: " .. table.concat(fnames, ", "), 11, x, ty, w, 18, SUB)
-        ty = ty + 20
+        text('Roboto', "Factions: " .. table.concat(fnames, ", "), 11, x, cursor.y, w, 18, SUB)
+        cursor.y = cursor.y + 20
     end
 
-    ty = ty + 4
-    DrawEx.SimpleRect(x, ty, w, 1, Color(1, 1, 1, 0.08))
-    ty = ty + 10
+    cursor.y = cursor.y + 4
+    DrawEx.SimpleRect(x, cursor.y, w, 1, Color(1, 1, 1, 0.08))
+    cursor.y = cursor.y + 10
 
     local function row(label, value, color)
-        text('Roboto', label, 12, x, ty, w, 20, SUB)
-        text('FiraMono', value, 12, x, ty, w, 20, color or TEXT, 1)
-        ty = ty + 22
+        text('Roboto', label, 12, x, cursor.y, w, 20, SUB)
+        text('FiraMono', value, 12, x, cursor.y, w, 20, color or TEXT, 1)
+        cursor.y = cursor.y + 22
     end
     local function note(s, color)
-        text('Roboto', s, 12, x, ty, w, 18, color or DIM)
-        ty = ty + 20
+        text('Roboto', s, 12, x, cursor.y, w, 18, color or DIM)
+        cursor.y = cursor.y + 20
     end
 
     local here = galaxy.systems[state.currentId]
@@ -1091,11 +1121,11 @@ function GalaxyMap:drawInfo(state, right, y)
     if driveText then note(driveText, driveColor) end
 
     -- Stations section
-    ty = ty + 6
-    DrawEx.SimpleRect(x, ty, w, 1, Color(1, 1, 1, 0.08))
-    ty = ty + 10
-    text('RobotoMedium', "STATIONS", 10, x, ty, w, 14, DIM)
-    ty = ty + 18
+    cursor.y = cursor.y + 6
+    DrawEx.SimpleRect(x, cursor.y, w, 1, Color(1, 1, 1, 0.08))
+    cursor.y = cursor.y + 10
+    text('RobotoMedium', "STATIONS", 10, x, cursor.y, w, 14, DIM)
+    cursor.y = cursor.y + 18
     if not isVisited and #stations == 0 then
         note("Uncharted — visit system to scan")
     elseif #stations == 0 then
@@ -1105,9 +1135,9 @@ function GalaxyMap:drawInfo(state, right, y)
         for i = 1, shown do
             local st = stations[i]
             local tag = st.archetype and ARCHETYPE_LABEL[st.archetype] or (st.hideout and "Hideout" or "Station")
-            text('Roboto', st.name or "Station", 12, x, ty, w - 76, 18, TEXT)
-            text('FiraMono', tag, 10, x, ty, w, 18, DIM, 1)
-            ty = ty + 20
+            text('Roboto', st.name or "Station", 12, x, cursor.y, w - 76, 18, TEXT)
+            text('FiraMono', tag, 10, x, cursor.y, w, 18, DIM, 1)
+            cursor.y = cursor.y + 20
         end
         if #stations > shown then
             note(string.format("+%d more stations", #stations - shown))
@@ -1115,11 +1145,11 @@ function GalaxyMap:drawInfo(state, right, y)
     end
 
     -- Logged Resources section
-    ty = ty + 6
-    DrawEx.SimpleRect(x, ty, w, 1, Color(1, 1, 1, 0.08))
-    ty = ty + 10
-    text('RobotoMedium', "LOGGED RESOURCES", 10, x, ty, w, 14, DIM)
-    ty = ty + 18
+    cursor.y = cursor.y + 6
+    DrawEx.SimpleRect(x, cursor.y, w, 1, Color(1, 1, 1, 0.08))
+    cursor.y = cursor.y + 10
+    text('RobotoMedium', "LOGGED RESOURCES", 10, x, cursor.y, w, 14, DIM)
+    cursor.y = cursor.y + 18
     if #resources == 0 then
         note(isVisited and "No resources logged yet" or "Uncharted — harvest to log")
     else
@@ -1130,9 +1160,9 @@ function GalaxyMap:drawInfo(state, right, y)
             local rgb = col and { col.r, col.g, col.b } or TEXT
             local tag = KIND_LABEL[r.kind] or r.kind
             local rightTxt = r.count > 0 and string.format("%s · %d", tag, r.count) or tag
-            text('RobotoMedium', r.item.displayName, 12, x, ty, w - 80, 18, rgb)
-            text('FiraMono', rightTxt, 10, x, ty, w, 18, SUB, 1)
-            ty = ty + 20
+            text('RobotoMedium', r.item.displayName, 12, x, cursor.y, w - 80, 18, rgb)
+            text('FiraMono', rightTxt, 10, x, cursor.y, w, 18, SUB, 1)
+            cursor.y = cursor.y + 20
         end
         if #resources > shown then
             note(string.format("+%d more resources", #resources - shown))
@@ -1143,9 +1173,9 @@ function GalaxyMap:drawInfo(state, right, y)
     state.claimBtnRect = nil
     if claimable(id) then
         local PlayerFaction = require("Modules.NPC.PlayerFaction")
-        ty = ty + 10
+        cursor.y = cursor.y + 10
         local mp = Input:mouse():position()
-        local btn = { x = x, y = ty, w = w, h = 28, id = id }
+        local btn = { x = x, y = cursor.y, w = w, h = 28, id = id }
         local hover = inRect(mp.x, mp.y, btn)
         DrawEx.SimpleRect(btn.x, btn.y, btn.w, btn.h, Color(1.0, 0.82, 0.22, hover and 0.34 or 0.2))
         DrawEx.SimpleBorder(1, btn.x, btn.y, btn.w, btn.h, Color(1.0, 0.82, 0.22, hover and 1.0 or 0.85))
@@ -1153,14 +1183,14 @@ function GalaxyMap:drawInfo(state, right, y)
             require("Modules.Economy.Managers.PlayerWallet").format(PlayerFaction:claimCost(id))),
             12, btn.x, btn.y, btn.w, btn.h, TEXT, 0.5)
         state.claimBtnRect = btn
-        ty = ty + 30
+        cursor.y = cursor.y + 30
     end
 
     -- Clickable Set Destination button + hint
     if route and id ~= state.currentId then
-        ty = ty + 10
+        cursor.y = cursor.y + 10
         local mp = Input:mouse():position()
-        local btn = { x = x, y = ty, w = w, h = 28, route = route, id = id }
+        local btn = { x = x, y = cursor.y, w = w, h = 28, route = route, id = id }
         local hover = inRect(mp.x, mp.y, btn)
         DrawEx.SimpleRect(btn.x, btn.y, btn.w, btn.h,
             Color(0.25, 0.82, 0.75, hover and 0.34 or 0.20))
@@ -1192,6 +1222,7 @@ function GalaxyMap:drawContextMenu(state)
         canJump = ok == true
     end
 
+    ---@type { label: string, enabled: boolean, action: fun() }[]
     local entries = {}
     entries[#entries + 1] = {
         label = id == state.currentId and "Set Destination (here)" or (route and "Set Destination" or "Set Destination (no route)"),
@@ -1284,6 +1315,7 @@ function GalaxyMap:drawContextMenu(state)
     cy = cy + 6
 
     local mp = Input:mouse():position()
+    ---@type { x: number, y: number, w: number, h: number, enabled: boolean, action: fun() }[]
     local hitList = {}
     for _, e in ipairs(entries) do
         local r = { x = mx + 4, y = cy, w = menuW - 8, h = itemH, enabled = e.enabled, action = e.action }

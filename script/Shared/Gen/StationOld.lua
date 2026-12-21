@@ -74,6 +74,7 @@ function GenMesh:finalize(res)
     local mesh = self.boxMesh:getMesh(res)
 
     mesh:lockVertexData(function(vData, vCount)
+        ---@cast vData table<integer, Vertex>
         for i = 0, tonumber(vCount) - 1 do
             local p = Vec3f(vData[i].px, vData[i].py, vData[i].pz)
             local dp = Vec3f(0, 0, 0)

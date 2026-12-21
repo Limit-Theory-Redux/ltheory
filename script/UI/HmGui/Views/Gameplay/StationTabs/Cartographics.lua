@@ -60,6 +60,7 @@ function StationTabs.cartographics(_station, W, H)
     local buyerName = buyerFaction and Factions.name(buyerFaction) or "Local Authority"
 
     -- Collect visited systems from SystemSurveyLog with appraisals for this station's faction
+    ---@type { systemId: integer, name: string, appraisal: SystemSurveyAppraisal }[]
     local allRows = {}
     local unsubmittedCount, unsubmittedTotal = 0, 0
     for sysId, rec in pairs(SystemSurveyLog.systems or {}) do
@@ -82,6 +83,7 @@ function StationTabs.cartographics(_station, W, H)
     end
 
     local query = StationFrame.query("cartographics")
+    ---@type { systemId: integer, name: string, appraisal: SystemSurveyAppraisal }[]
     local rows = {}
     for _, row in ipairs(allRows) do
         local keep = st.filter == "all"
@@ -102,6 +104,7 @@ function StationTabs.cartographics(_station, W, H)
     end)
 
     local surveyOffers = dock and ContractBoard:surveyBoard(g, dock) or {}
+    ---@type Contract[]
     local activeSurveys = {}
     for _, k in ipairs(ContractBoard.contracts) do
         if k.kind == "survey" then activeSurveys[#activeSurveys + 1] = k end
@@ -206,6 +209,7 @@ function StationTabs.cartographics(_station, W, H)
     StationFrame.panel(leftW, bottomH)
     StationFrame.titleBar("SURVEY EXPEDITIONS",
         string.format("%d offered  ·  %d active", #surveyOffers, #activeSurveys), nil, 17)
+    ---@type { active: boolean, contract?: Contract, offer?: Contract, offerIdx?: integer }[]
     local combined = {}
     for _, k in ipairs(activeSurveys) do combined[#combined + 1] = { active = true, contract = k } end
     for idx, o in ipairs(surveyOffers) do combined[#combined + 1] = { active = false, offer = o, offerIdx = idx } end
@@ -219,8 +223,8 @@ function StationTabs.cartographics(_station, W, H)
     local expTitleW = leftW - 32 - 24 - 140 - 150 - 24
     for i = ef, el do
         local entry = combined[i]
-        if entry.active then
-            local k = entry.contract
+        local k = entry.active and entry.contract or nil
+        if k then
             local can = ContractBoard:canDeliver(g, dock, k)
             Gui:beginHorizontalContainer()
             Gui:setFixedSize(px(leftW - 32), px(rowH))
@@ -265,6 +269,7 @@ function StationTabs.cartographics(_station, W, H)
             Gui:endContainer()
         else
             local o = entry.offer
+            if o then
             local isSel = (st.focus == "expedition") and (st.offerIndex == entry.offerIdx)
             local _, click = StationFrame.row(rowH, isSel)
             StationFrame.twoLine(expTitleW, clip(o.title, 56),
@@ -276,6 +281,7 @@ function StationTabs.cartographics(_station, W, H)
             if click then
                 st.offerIndex = entry.offerIdx
                 st.focus = "expedition"
+            end
             end
         end
     end
@@ -367,6 +373,7 @@ function StationTabs.cartographics(_station, W, H)
         local anomalies = SystemSurveyLog:anomaliesIn(row.systemId)
         pair("RESOURCES LOGGED", tostring(#resources), C.VALUE)
         if #resources > 0 then
+            ---@type string[]
             local rNames = {}
             for i = 1, math.min(4, #resources) do rNames[#rNames + 1] = resources[i].item.displayName end
             StationFrame.para(detailW - 48, table.concat(rNames, ", ") .. (#resources > 4 and ", ..." or ""), 12, C.SUB)

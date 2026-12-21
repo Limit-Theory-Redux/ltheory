@@ -38,6 +38,7 @@ local function cfg() return Config.game.freight end
 ---@param stations StationEntity[]
 ---@return table<integer, boolean>
 function Freight.madeIn(stations)
+    ---@type table<integer, boolean>
     local made = {}
     for _, station in ipairs(stations) do
         local productionCmp = station:isValid() and station:get(Economy.Production)
@@ -68,6 +69,7 @@ local function fill(lines, budget)
         if a.worth ~= b.worth then return a.worth > b.worth end
         return a.id < b.id
     end)
+    ---@type CargoOrder[]
     local orders = {}
     for _, line in ipairs(lines) do
         if budget <= 0 or #orders >= cfg().maxLines then break end
@@ -85,7 +87,7 @@ end
 ---@param id integer
 ---@return boolean
 local function rebuildWants(station, id)
-    local Attrition = package.loaded["Modules.Economy.Managers.Attrition"]
+    local Attrition = package.loaded["Modules.Economy.Managers.Attrition"] --[[@as Attrition|nil]]
     return Attrition ~= nil and Attrition:wanted(station, id) > 0
 end
 
@@ -120,7 +122,9 @@ function Freight.importRun(stations, rng, localOres)
         if lawful(station) then
             local stock = station:get(Economy.Stock)
             ---@cast stock StockComponent
-            local lines, empty = {}, 0
+            ---@type { id: integer, units: integer, worth: number, need?: number }[]
+            local lines = {}
+            local empty = 0
             for _, row in ipairs(StationTradeSystem:listing(station)) do
                 local id = row.item.id
                 -- (not a part a rebuild order is waiting for: the order
@@ -185,7 +189,9 @@ function Freight.exportRun(stations, rng)
         if lawful(station) then
             local stock = station:get(Economy.Stock)
             ---@cast stock StockComponent
-            local lines, worth = {}, 0
+            ---@type { id: integer, units: integer, worth: number, need?: number }[]
+            local lines = {}
+            local worth = 0
             for _, row in ipairs(StationTradeSystem:listing(station)) do
                 local id = row.item.id
                 local spare = math.floor(math.min(Freight.galaxyTakes(id),
@@ -209,7 +215,8 @@ end
 ---@param systemId integer|nil
 ---@return GalaxyLedger[]
 local function ledgersOf(systemId)
-    local GalaxyEconomy = package.loaded["Modules.Economy.Managers.GalaxyEconomy"]
+    local GalaxyEconomy = package.loaded["Modules.Economy.Managers.GalaxyEconomy"] --[[@as GalaxyEconomy|nil]]
+    ---@type GalaxyLedger[]
     local out = {}
     if not GalaxyEconomy or not systemId then return out end
     for _, ledger in pairs(GalaxyEconomy.stations) do
@@ -263,6 +270,7 @@ function Freight.departFrom(systemId, orders)
             local target = ledger.target[order.id]
             local held = ledger.stock[order.id] or 0
             local spare = target and not ledger.isHideout and math.floor(held - target * cfg().exportAbove) or 0
+            ---@type integer
             local take = math.min(spare, need)
             if take > 0 then
                 ledger.stock[order.id] = held - take

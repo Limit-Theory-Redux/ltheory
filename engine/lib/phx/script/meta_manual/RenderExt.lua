@@ -35,10 +35,13 @@
 --------------------------------------------------------------------------------
 -- Shader (ffi_ext/Shader.lua)
 
+---@class ShaderBlockType: ffi.ctype*
+---@overload fun(): any
+
 ---@class Shader
 ---@field public Create fun(vs: string, fs: string): Shader
 ---@field public Load fun(vsName: string, fsName: string): Shader
----@field public blockType fun(self: Shader, name: string): ffi.ctype*
+---@field public blockType fun(self: Shader, name: string): ShaderBlockType
 ---@field public reload fun(self: Shader): boolean
 
 --------------------------------------------------------------------------------

@@ -97,6 +97,7 @@ end
 ---@param book OrderBookComponent
 ---@param now number the game clock
 function MarketIntel:record(key, systemId, label, book, now)
+    ---@type table<integer, MarketIntelQuote>
     local quotes = {}
     for _, itemId in ipairs(book:items()) do
         local last = book:last(itemId)
@@ -124,6 +125,7 @@ local function withinJumps(galaxy, fromId, range)
     local distance = { [fromId] = 0 }
     local frontier = { fromId }
     for jumps = 1, range do
+        ---@type integer[]
         local next = {}
         for _, id in ipairs(frontier) do
             local system = galaxy.systems[id]
@@ -199,7 +201,7 @@ local function computeSpreadMetrics(ask, bid, def, maxBudget, cargoCap)
     local mass = def.mass or 1
     if cargoCap and cargoCap > 0 and mass > 0 then
         local maxByHold = math.max(1, math.floor(cargoCap / mass))
-        units = math.min(units, maxByHold)
+        if maxByHold < units then units = maxByHold end
     end
     return margin, roi, units, units * margin
 end
@@ -219,6 +221,7 @@ end
 ---@param now number the game clock
 ---@return MarketIntelNearbyRow[] rows
 function MarketIntel:nearby(galaxy, fromId, now)
+    ---@type MarketIntelNearbyRow[]
     local rows = {}
     local distance = galaxy and withinJumps(galaxy, fromId, self:getRange()) or { [fromId] = 0 }
     for key, record in pairs(self.stations) do
@@ -252,6 +255,7 @@ end
 ---@param now number
 ---@return MarketIntelItemRow[] rows
 function MarketIntel:forItem(galaxy, fromId, itemId, now)
+    ---@type MarketIntelItemRow[]
     local rows = {}
     for _, record in ipairs(self:nearby(galaxy, fromId, now)) do
         local quote = record.quotes[itemId]
@@ -288,6 +292,7 @@ function MarketIntel:bestSpreads(galaxy, fromId, now, limit, opts)
     local sortBy = opts.sortBy or "margin"
     local uniqueItems = opts.uniqueItems ~= false
 
+    ---@type MarketIntelSpreadRow[]
     local best = {}
 
     if uniqueItems then
@@ -295,6 +300,7 @@ function MarketIntel:bestSpreads(galaxy, fromId, now, limit, opts)
         -- stations and the two highest valid bid stations. Since margin, roi,
         -- and tripProfit are all monotonically decreasing in ask and increasing
         -- in bid, the optimal distinct-station pair must come from these two.
+        ---@type table<integer, { minAsk1?: MarketIntelNearbyRow, minAsk1Price?: number, minAsk1Idx?: integer, minAsk2?: MarketIntelNearbyRow, minAsk2Price?: number, minAsk2Idx?: integer, maxBid1?: MarketIntelNearbyRow, maxBid1Price?: number, maxBid2?: MarketIntelNearbyRow, maxBid2Price?: number }>
         local byItem = {}
         for idx, st in ipairs(nearby) do
             for itemId, quote in pairs(st.quotes) do
@@ -335,12 +341,28 @@ function MarketIntel:bestSpreads(galaxy, fromId, now, limit, opts)
             if a1 and b1 then
                 local def = Items:getDefinition(itemId)
                 if def then
-                    local winFrom, winAsk, winTo, winBid
-                    local winMargin, winRoi, winUnits, winTrip, winScore
+                    ---@type MarketIntelNearbyRow|nil
+                    local winFrom
+                    ---@type number|nil
+                    local winAsk
+                    ---@type MarketIntelNearbyRow|nil
+                    local winTo
+                    ---@type number|nil
+                    local winBid
+                    ---@type number|nil
+                    local winMargin
+                    ---@type number|nil
+                    local winRoi
+                    ---@type integer|nil
+                    local winUnits
+                    ---@type number|nil
+                    local winTrip
+                    ---@type number|nil
+                    local winScore
 
                     if a1.key ~= b1.key then
                         local ask, bid = ext.minAsk1Price, ext.maxBid1Price
-                        if bid > ask then
+                        if ask and bid and bid > ask then
                             winFrom, winAsk, winTo, winBid = a1, ask, b1, bid
                             winMargin, winRoi, winUnits, winTrip =
                                 computeSpreadMetrics(ask, bid, def, maxBudget, cargoCap)
@@ -351,9 +373,23 @@ function MarketIntel:bestSpreads(galaxy, fromId, now, limit, opts)
                         -- order so tie-breaking matches the brute-force scan.
                         local a2 = ext.minAsk2
                         local b2 = ext.maxBid2
-                        local f1, pAsk1, t1, pBid1
-                        local f2, pAsk2, t2, pBid2
-                        if a2 and ext.minAsk2Idx < ext.minAsk1Idx then
+                        ---@type MarketIntelNearbyRow|nil
+                        local f1
+                        ---@type number|nil
+                        local pAsk1
+                        ---@type MarketIntelNearbyRow|nil
+                        local t1
+                        ---@type number|nil
+                        local pBid1
+                        ---@type MarketIntelNearbyRow|nil
+                        local f2
+                        ---@type number|nil
+                        local pAsk2
+                        ---@type MarketIntelNearbyRow|nil
+                        local t2
+                        ---@type number|nil
+                        local pBid2
+                        if a2 and ext.minAsk2Idx and ext.minAsk1Idx and ext.minAsk2Idx < ext.minAsk1Idx then
                             f1, pAsk1, t1, pBid1 = a2, ext.minAsk2Price, b1, ext.maxBid1Price
                             f2, pAsk2, t2, pBid2 = a1, ext.minAsk1Price, b2, ext.maxBid2Price
                         else
@@ -361,13 +397,13 @@ function MarketIntel:bestSpreads(galaxy, fromId, now, limit, opts)
                             f2, pAsk2, t2, pBid2 = a2, ext.minAsk2Price, b1, ext.maxBid1Price
                         end
 
-                        if f1 and t1 and t1.key ~= f1.key and pBid1 > pAsk1 then
+                        if f1 and t1 and t1.key ~= f1.key and pAsk1 and pBid1 and pBid1 > pAsk1 then
                             local m, r, u, tp = computeSpreadMetrics(pAsk1, pBid1, def, maxBudget, cargoCap)
                             winFrom, winAsk, winTo, winBid = f1, pAsk1, t1, pBid1
                             winMargin, winRoi, winUnits, winTrip = m, r, u, tp
                             winScore = sortBy == "trip" and tp or (sortBy == "roi" and r or m)
                         end
-                        if f2 and t2 and t2.key ~= f2.key and pBid2 > pAsk2 then
+                        if f2 and t2 and t2.key ~= f2.key and pAsk2 and pBid2 and pBid2 > pAsk2 then
                             local m, r, u, tp = computeSpreadMetrics(pAsk2, pBid2, def, maxBudget, cargoCap)
                             local score = sortBy == "trip" and tp or (sortBy == "roi" and r or m)
                             if not winScore or score > winScore then
@@ -377,7 +413,7 @@ function MarketIntel:bestSpreads(galaxy, fromId, now, limit, opts)
                         end
                     end
 
-                    if winFrom then
+                    if winFrom and winTo and winAsk and winBid and winMargin and winRoi and winUnits and winTrip then
                         best[#best + 1] = {
                             item = def,
                             buyAt = winFrom, buyPrice = winAsk,

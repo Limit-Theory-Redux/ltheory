@@ -7,7 +7,13 @@
 --- live system's stations are read from their order books, the others from
 --- their ledgers (GalaxyEconomy), so a series runs on across jumps. A sample
 --- missing (nothing quoted then) is `false`.
+---@class PriceSeries
+---@field at number|nil
+---@field [integer] number|false
+
 ---@class PriceHistory
+---@field series table<string, table<integer, PriceSeries>>
+---@field timer number
 local PriceHistory = {
     series = {},  -- station key -> item id -> { at = last sample time, [1..n] = price|false }
     timer = 0,
@@ -72,6 +78,7 @@ function PriceHistory:update(game, dt, now)
     local stations, keys = game:marketStations()
     for _, station in ipairs(stations) do
         local key = keys[station]
+        ---@type table<integer, boolean>
         local seen = {}
         for _, row in ipairs(StationTradeSystem:listing(station)) do
             local q = MarketSystem:quote(station, row.item.id)
@@ -106,10 +113,13 @@ end
 -- Saving
 
 function PriceHistory:snapshot()
+    ---@type table<string, { id: integer, at: number|nil, values: number[] }[]>
     local out = {}
     for key, byItem in pairs(self.series) do
+        ---@type { id: integer, at: number|nil, values: number[] }[]
         local items = {}
         for itemId, s in pairs(byItem) do
+            ---@type number[]
             local values = {}
             for i = 1, #s do values[i] = s[i] or -1 end
             items[#items + 1] = { id = itemId, at = s.at, values = values }
@@ -123,14 +133,17 @@ end
 function PriceHistory:restore(state)
     self:reset()
     for key, items in pairs(state.series) do
+        ---@type table<integer, PriceSeries>
         local byItem = {}
         for _, it in ipairs(items) do
+            ---@type PriceSeries
             local s = { at = tonumber(it.at) }
             for i, v in ipairs(it.values) do
                 local n = tonumber(v)
                 s[i] = (n and n >= 0) and n or false
             end
-            byItem[tonumber(it.id)] = s
+            local id = tonumber(it.id)
+            if id then byItem[math.floor(id)] = s end
         end
         self.series[key] = byItem
     end

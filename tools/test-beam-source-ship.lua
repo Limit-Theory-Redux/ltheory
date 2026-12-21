@@ -26,6 +26,7 @@ end)()
 package.path = table.concat({
     repoRoot .. "/script/?.lua",
     repoRoot .. "/script/?/__init__.lua",
+    repoRoot .. "/tools/?.lua",
     package.path,
 }, ";")
 
@@ -34,34 +35,11 @@ ffi.cdef[[
     typedef struct RigidBody { int id; } RigidBody;
 ]]
 
-dofile(repoRoot .. "/script/Core/Structures/Class.lua")
-Log = {
-    Warn = function() end,
-    Error = function(fmt, ...) io.stderr:write("ERROR " .. string.format(fmt, ...) .. "\n") end,
-    Info = function() end,
-    Debug = function() end,
-}
-Math = {
-    Round = function(x) return math.floor(x + 0.5) end,
-    Clamp = function(x, lo, hi) return math.max(lo, math.min(hi, x)) end,
-}
-function SetLengthMetamethod(_) end
-rawtype = type
-local _nextGuid = 0
-Guid = { Create = function() _nextGuid = _nextGuid + 1; return _nextGuid end }
-function Color(r, g, b, a) return { r = r or 1, g = g or 1, b = b or 1, a = a or 1 } end
-function Vec3f(x, y, z) return { x = x or 0, y = y or 0, z = z or 0 } end
-function Position(x, y, z) return { x = x or 0, y = y or 0, z = z or 0 } end
-function Ray()
-    return { tMin = 0, tMax = 1, px = 0, py = 0, pz = 0, dirx = 0, diry = 0, dirz = 0 }
-end
-
-Enums = {}
-dofile(repoRoot .. "/script/Enums/WeaponEnums.lua")
-Enums.Target = {
+local HeadlessEnv = require("lib.headless_env")
+HeadlessEnv.setup({ repoRoot = repoRoot, quietWarn = true })
+rawset(Enums, "Target", {
     SizeClass = { Small = "small", Medium = "medium", Large = "large", Capital = "capital" },
-}
-require("Shared.Data.Toml").addSearchPath(repoRoot .. "/res/data/")
+})
 
 -- Load real data definitions and BeamComponent
 require("Shared.Definitions.WeaponDefs")
@@ -83,22 +61,22 @@ local COMP = {
     Targetable = "Targetable",
 }
 
-package.preload["Core.ECS.Registry"] = function()
+HeadlessEnv.setPreload("Core.ECS.Registry", function()
     return {
         DESTROY_MODE = { DESTROY_CHILDREN = 1 },
         destroyEntity = function() end,
     }
-end
-package.preload["Modules.Core.Components"] = function()
+end)
+HeadlessEnv.setPreload("Modules.Core.Components", function()
     return { Health = COMP.Health }
-end
-package.preload["Modules.Physics.Components"] = function()
+end)
+HeadlessEnv.setPreload("Modules.Physics.Components", function()
     return { RigidBody = COMP.RigidBody, Transform = COMP.Transform }
-end
-package.preload["Modules.Rendering.Components"] = function()
+end)
+HeadlessEnv.setPreload("Modules.Rendering.Components", function()
     return { PointLight = COMP.PointLight }
-end
-package.preload["Modules.Constructs.Components"] = function()
+end)
+HeadlessEnv.setPreload("Modules.Constructs.Components", function()
     return {
         Beam = COMP.Beam,
         Defense = COMP.Defense,
@@ -106,23 +84,27 @@ package.preload["Modules.Constructs.Components"] = function()
         ShipFlightControl = COMP.ShipFlightControl,
         Targetable = COMP.Targetable,
     }
-end
-package.preload["Modules.Constructs.Entities"] = function()
+end)
+HeadlessEnv.setPreload("Modules.Constructs.Entities", function()
     return {
+        ---@param _serial number
+        ---@param _meshes table<string, unknown>
+        ---@param config table<string, unknown>
+        ---@return table<string, unknown>
         Beam = function(_serial, _meshes, config)
             local beamCmp = BeamComponent(
-                config.source,
-                config.target,
-                config.effect,
-                config.damagePerSecond or 0,
-                config.duration or 0,
-                config.targetPoint,
-                config.visual,
-                config.targetPointLocal,
-                config.aimAngles,
-                config.swayPhase,
-                config.swayTime,
-                config.swayBasis
+                config.source --[[@as Entity]],
+                config.target --[[@as Entity]],
+                config.effect --[[@as BeamDefinition]],
+                (config.damagePerSecond --[[@as number?]]) or 0,
+                (config.duration --[[@as number?]]) or 0,
+                config.targetPoint --[[@as Position?]],
+                config.visual --[[@as table<string, unknown>?]],
+                config.targetPointLocal --[[@as Vec3f?]],
+                config.aimAngles --[[@as Vec3f?]],
+                config.swayPhase --[[@as number?]],
+                config.swayTime --[[@as number?]],
+                config.swayBasis --[[@as BeamSwayBasis?]]
             )
             return {
                 id = Guid.Create(),
@@ -132,22 +114,22 @@ package.preload["Modules.Constructs.Entities"] = function()
             }
         end,
     }
-end
-package.preload["Modules.Constructs.Entities.PointLightEffectEntity"] = function()
+end)
+HeadlessEnv.setPreload("Modules.Constructs.Entities.PointLightEffectEntity", function()
     return function(serial, cfg) return { serial = serial, cfg = cfg } end
-end
-package.preload["Modules.Constructs.Systems.ProjectileSystem"] = function()
+end)
+HeadlessEnv.setPreload("Modules.Constructs.Systems.ProjectileSystem", function()
     return { launch = function() end }
-end
-package.preload["Modules.Constructs.Effects.Pulse"] = function()
+end)
+HeadlessEnv.setPreload("Modules.Constructs.Effects.Pulse", function()
     return { new = function() return {} end }
-end
-package.preload["Modules.Constructs.Systems.CombatLog"] = function()
+end)
+HeadlessEnv.setPreload("Modules.Constructs.Systems.CombatLog", function()
     return {}
-end
-package.preload["Shared.Audio.Sfx"] = function()
+end)
+HeadlessEnv.setPreload("Shared.Audio.Sfx", function()
     return { playWeaponFire = function() end }
-end
+end)
 
 local TurretHitModel = require("Modules.Constructs.Systems.TurretHitModel")
 local BeamSystem = require("Modules.Constructs.Systems.BeamSystem")
@@ -202,6 +184,8 @@ local function makeTargetable(sizeClass)
     }
 end
 
+---@param stats table<string, number>
+---@return { getStat: fun(_: unknown, name: string, default: unknown): unknown }
 local function makeLoadout(stats)
     return {
         getStat = function(_, name, default)
@@ -269,7 +253,7 @@ do
     local solution = { targetPoint = Position(3, 0, 0), position = Position(3, 0, 0) }
 
     local xl = assert(WeaponRegistry:get(Enums.Weapon.Type.XLLongChargeLaser))
-    WeaponBattery.spawnBeam(battery, mount, solution, xl, 1)
+    WeaponBattery.spawnBeam(battery --[[@as WeaponBattery]], mount --[[@as WeaponMount]], solution --[[@as WeaponFireSolution]], xl, 1)
     local xlBeam = battery.beams[1]
     check(xlBeam ~= nil, "spawnBeam inserts XLLongChargeLaser beam record")
     check(xlBeam.component:getSource() == mountEntity,
@@ -281,7 +265,7 @@ do
     check(xlBeam.sourceBody == mountBody, "XLLongChargeLaser beam keeps sourceBody = mount.body")
 
     local laser = assert(WeaponRegistry:get(Enums.Weapon.Type.Laser))
-    WeaponBattery.spawnBeam(battery, mount, solution, laser, 2)
+    WeaponBattery.spawnBeam(battery --[[@as WeaponBattery]], mount --[[@as WeaponMount]], solution --[[@as WeaponFireSolution]], laser, 2)
     local laserBeam = battery.beams[2]
     check(laserBeam ~= nil, "spawnBeam inserts continuous Laser beam record")
     check(laserBeam.component:getSource() == mountEntity,
@@ -298,7 +282,7 @@ end
 do
     local origRandom = math.random
     -- Force a deterministic 1.00x "hit" roll (r / chance in [0.35, 0.82))
-    math.random = function() return 0.40 end
+    rawset(math, "random", function() return 0.40 end)
 
     local shipBody = makeBody(Position(0, 0, 0), Vec3f(0, 0, 0))
     local mountBody = makeBody(Position(0, 0, 0), Vec3f(0, 0, 0))
@@ -338,7 +322,7 @@ do
         } },
         removeBeam = function(self, idx) table.remove(self.beams, idx) end,
     }
-    BeamSystem:update(state, 0.08)
+    BeamSystem:update(state --[[@as WeaponBattery]], 0.08)
     local expectedDmg = 480 * 0.08 * 1.5 * 1.2
     local actualDmg = 10000 - targetHealth:getCurrentHealth()
     check(approx(actualDmg, expectedDmg, 1e-4),
@@ -365,7 +349,7 @@ do
         } },
         removeBeam = function(self, idx) table.remove(self.beams, idx) end,
     }
-    BeamSystem:update(state2, 0.08)
+    BeamSystem:update(state2 --[[@as WeaponBattery]], 0.08)
     local actualDmg2 = 10000 - targetHealth2:getCurrentHealth()
     check(approx(actualDmg2, expectedDmg, 1e-4),
         string.format("BeamSystem falls back to state.ship before mount: expected %.3f, got %.3f",
@@ -390,13 +374,13 @@ do
         } },
         removeBeam = function(self, idx) table.remove(self.beams, idx) end,
     }
-    BeamSystem:update(state3, 0.08)
+    BeamSystem:update(state3 --[[@as WeaponBattery]], 0.08)
     local actualDmg3 = 10000 - targetHealth3:getCurrentHealth()
     check(approx(actualDmg3, 480 * 0.08, 1e-4),
         string.format("BeamSystem isolated fallback deals base damage: expected %.3f, got %.3f",
             480 * 0.08, actualDmg3))
 
-    math.random = origRandom
+    rawset(math, "random", origRandom)
 end
 
 -- ---------------------------------------------------------------------------
@@ -440,7 +424,7 @@ do
     -- pick a random roll strictly between capChance and mountChance; capital must MISS!
     local midRoll = (capChance + mountChance) * 0.5
     local origRandom = math.random
-    math.random = function() return midRoll end
+    rawset(math, "random", function() return midRoll end)
 
     local effect = assert(BeamRegistry:get(Enums.Weapon.Beam.Laser))
     local cmp = BeamComponent(bareMount, orbitTarget, effect, 480, 1.1, Position(3.0, 0, 0))
@@ -457,14 +441,14 @@ do
         } },
         removeBeam = function(self, idx) table.remove(self.beams, idx) end,
     }
-    BeamSystem:update(state, 0.08)
+    BeamSystem:update(state --[[@as WeaponBattery]], 0.08)
     check(cmp._rpgResolved == true and cmp._rpgHit == false,
         string.format("BeamSystem roll at %.3f (capChance=%.3f, mountChance=%.3f) must miss using capital tracking",
             midRoll, capChance, mountChance))
     check(cmp.hitValidated == false and cmp.hitReason == "miss",
         "BeamSystem marks rolled capital miss as hitValidated=false, hitReason='miss'")
 
-    math.random = origRandom
+    rawset(math, "random", origRandom)
 end
 
 print(string.format("test-beam-source-ship: %d passed, %d failed", passed, failed))

@@ -522,6 +522,7 @@ return {
         local planet = game.planets and game.planets[1]
         if not planet then return spawn end
         local transform = planet:get(PhysicsComponents.Transform)
+        ---@cast transform TransformComponent
         local p, radius = transform:getPos(), transform:getScale()
         local dx, dy, dz = spawn.x - p.x, spawn.y - p.y, spawn.z - p.z
         local d = math.sqrt(dx * dx + dy * dy + dz * dz)

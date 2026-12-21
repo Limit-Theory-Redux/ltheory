@@ -18,7 +18,9 @@ function WeaponSystem:updateFromTracking(state)
     local control = state.control
     local targetBody = state.weaponTargetBody
     local trackingByMount = state.trackingByMount or {}
+    ---@type table<string, boolean>
     local readyByMount = {}
+    ---@type table<string, WeaponDefinition>
     local weaponByMount = {}
 
     if not targetBody then
@@ -113,6 +115,7 @@ function WeaponSystem:updateFromTracking(state)
     -- Point-defense mounts bypass the shared battery cadence: each fires on
     -- its own cooldown as long as it holds a solution, so PD coverage is a
     -- continuous stream instead of one round-robin slot among all mounts.
+    ---@type string[]
     local pdShots = {}
     for _, mount in ipairs(state.turrets or {}) do
         local weapon = weaponByMount[mount.mountId]
@@ -194,6 +197,7 @@ function WeaponSystem:spawnFiringLight(state, mount, weapon, shotSerial)
     end
 
     local origin = mount.body:getPos()
+    ---@type Vec3f|nil
     local direction
     local aimPosition = mount.component and mount.component.aimPosition
     if aimPosition then
@@ -208,7 +212,7 @@ function WeaponSystem:spawnFiringLight(state, mount, weapon, shotSerial)
     if not direction and mount.entity then
         local rigidBodyComponent = mount.entity:get(PhysicsComponents.RigidBody)
         if rigidBodyComponent then
-            direction = rigidBodyComponent:getForward()
+            direction = rigidBodyComponent:getForward() --[[@as Vec3f|nil]]
         end
     end
 

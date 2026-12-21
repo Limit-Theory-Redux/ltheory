@@ -130,10 +130,11 @@ local function syncSignatures(game)
 
     -- Star (strong glow across the whole system; causes star glare)
     if game.starEntity and game.starEntity:isValid() then
+        local starSys = game.starSystem --[[@as { name?: string }|nil]]
         local obj = ensureSignature(game.starEntity, {
             kind = "star",
             label = "Star",
-            name = (game.starSystem and game.starSystem.name or "System") .. " Star",
+            name = (starSys and starSys.name or "System") .. " Star",
             glow = 1e20,
             standing = "neutral",
         })
@@ -154,10 +155,11 @@ local function syncSignatures(game)
     -- Planets and moons (act as real line-of-sight sensor occluders)
     for _, planet in ipairs(game.planets or {}) do
         if planet and planet:isValid() then
+            local pName = (planet --[[@as { name?: string }]]).name or "Planet"
             ensureSignature(planet, {
                 kind = "planet",
-                label = planet.name or "Planet",
-                name = planet.name or "Planet",
+                label = pName,
+                name = pName,
                 standing = "neutral",
             })
         end

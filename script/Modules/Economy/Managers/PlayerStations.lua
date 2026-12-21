@@ -76,6 +76,7 @@ end
 ---@param systemId integer
 ---@return PlayerStation[]
 function PlayerStations:inSystem(systemId)
+    ---@type PlayerStation[]
     local list = {}
     for _, station in pairs(self.stations) do
         if station.systemId == systemId then list[#list + 1] = station end
@@ -87,6 +88,7 @@ end
 --- All of them, by id.
 ---@return PlayerStation[]
 function PlayerStations:all()
+    ---@type PlayerStation[]
     local list = {}
     for _, station in pairs(self.stations) do list[#list + 1] = station end
     table.sort(list, function(a, b) return a.id < b.id end)
@@ -99,7 +101,7 @@ end
 
 --- A kind's configuration.
 ---@param kind string
----@return table<string, unknown>|nil
+---@return { kit?: string, lines?: integer, classes?: string[], [string]: any }|nil
 function PlayerStations.kindOf(kind)
     return Config.game.outposts.kinds[kind]
 end
@@ -129,8 +131,10 @@ function PlayerStations:recipes(key)
     local station = self:byKey(key)
     local cfg = station and PlayerStations.kindOf(station.kind)
     if not cfg then return {} end
+    ---@type table<string, boolean>
     local classes = {}
     for _, class in ipairs(cfg.classes or {}) do classes[class] = true end
+    ---@type ProductionDefinition[]
     local list = {}
     for _, recipe in ipairs(Productions:getAll()) do
         if classes[recipe.class] and #recipe.inputs > 0 then list[#list + 1] = recipe end
@@ -229,9 +233,11 @@ end
 function PlayerStations:anchors(game)
     local cfg = Config.game.outposts
     local sceneCfg = game.cfg or {}
+    ---@type OutpostAnchor[]
     local anchors = {}
 
     -- What a slot must keep clear of
+    ---@type ({ x: number, y: number, z: number }|Position)[]
     local occupied = {}
     for _, station in ipairs(game.stations or {}) do
         local pos = placeOf(station)
@@ -271,16 +277,18 @@ function PlayerStations:anchors(game)
     end
 
     -- Along each belt, around the star
+    ---@type { x: number, y: number, z: number }|Position
     local starPos = placeOf(game.starEntity) or { x = 0, y = 0, z = 0 }
+    local sx, sy, sz = starPos.x --[[@as number]], starPos.y --[[@as number]], starPos.z --[[@as number]]
     local CelestialComponents = require("Modules.CelestialObjects.Components")
     for beltIndex, belt in ipairs(game.beltEntities or {}) do
         local beltCmp = belt:isValid() and belt:get(CelestialComponents.AsteroidBelt)
-        local ring = beltCmp and beltCmp:getOrbitRadius()
+        local ring = beltCmp and (beltCmp:getOrbitRadius() --[[@as number|nil]])
         if ring and ring > 0 then
             for slot = 1, cfg.beltSlots do
                 local angle = (slot - 1) * 2 * math.pi / cfg.beltSlots
-                local pos = { x = starPos.x + math.cos(angle) * ring, y = starPos.y,
-                              z = starPos.z + math.sin(angle) * ring }
+                local pos = { x = sx + math.cos(angle) * ring, y = sy,
+                              z = sz + math.sin(angle) * ring }
                 anchors[#anchors + 1] = {
                     id = string.format("b:%d:%d", beltIndex, slot),
                     kind = "belt", parent = belt, parentIndex = beltIndex,
@@ -314,6 +322,7 @@ end
 
 ---@return PlayerStationsSave
 function PlayerStations:snapshot()
+    ---@type PlayerStation[]
     local stations = {}
     for id, station in pairs(self.stations) do
         stations[#stations + 1] = { ---@type PlayerStation

@@ -4,6 +4,7 @@ local MeshBuilder = require("Shared.Gen.Models.MeshBuilder")
 
 local PropModels = {}
 
+---@type table<string, MeshWithMaterial[]>
 local canisterCache = {}
 local salvageCacheModel = nil
 
@@ -197,6 +198,7 @@ function PropModels.buildWreck(archetype, seed)
     local trim = MeshBuilder.new()
     local glow = MeshBuilder.new()
 
+    ---@type number[], number[], string, string
     local paint, glowRGB, hullTex, trimTex
     if archetype == "abandoned_station" then
         buildAbandonedStationRuin(hull, glow, trim, rng)

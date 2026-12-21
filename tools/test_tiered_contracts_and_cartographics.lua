@@ -20,48 +20,16 @@ end)()
 package.path = table.concat({
     repoRoot .. "/script/?.lua",
     repoRoot .. "/script/?/__init__.lua",
+    repoRoot .. "/tools/?.lua",
     package.path,
 }, ";")
 
-dofile(repoRoot .. "/script/Core/Structures/Class.lua")
-Log = {
-    Warn = function() end,
-    Error = function(fmt, ...) io.stderr:write("ERROR " .. string.format(fmt, ...) .. "\n") end,
-    Info = function() end,
-    Debug = function() end,
-}
-Math = { Round = function(x) return math.floor(x + 0.5) end }
-function SetLengthMetamethod(_) end
-function Color(r, g, b, a) return { r = r, g = g, b = b, a = a } end
-function Vec3f(x, y, z) return { x = x, y = y, z = z } end
-function Vec2f(x, y, z) return { x = x, y = y, z = z } end
-function Position(x, y, z) return { x = x, y = y, z = z } end
-Enums = {}
-dofile(repoRoot .. "/script/Enums/WeaponEnums.lua")
-
--- Deterministic RNG shim for headless testing
-RNG = {}
-function RNG.Create(seed)
-    local s = tonumber(seed) or 12345
-    local self = {}
-    function self:getUniform()
-        s = (s * 1103515245 + 12345) % 2147483648
-        return s / 2147483648
-    end
-    function self:getInt(a, b)
-        if b <= a then return a end
-        return a + math.floor(self:getUniform() * (b - a + 1))
-    end
-    function self:get64()
-        return self:getInt(1, 1000000)
-    end
-    return self
-end
-function RNG.FromTime() return RNG.Create(42) end
-
-Config = { gen = {}, game = {} }
-require("Shared.Data.Toml").addSearchPath(repoRoot .. "/res/data/")
-require("Config.General.GameConfig")
+local HeadlessEnv = require("lib.headless_env")
+HeadlessEnv.setup({
+    repoRoot = repoRoot,
+    loadGameConfig = true,
+    quietWarn = true,
+})
 require("Shared.Definitions")
 
 local passed, failed = 0, 0
@@ -131,7 +99,7 @@ Polities.list = {
     { id = "p1", kind = Factions.Security, name = "Vespera Concord", short = "Vespera", color = { 0.3, 0.7, 1.0 }, line = "bulwark" },
     { id = "p2", kind = Factions.Security, name = "Aurelian Directorate", short = "Aurelian", color = { 0.9, 0.7, 0.3 }, line = "lance" },
     { id = "p3", kind = Factions.Pirate,   name = "Crimson Fleet", short = "Crimson", color = { 1.0, 0.3, 0.3 }, line = "reaver" },
-}
+} --[[@as Polity[] ]]
 for _, p in ipairs(Polities.list) do Polities.byId[p.id] = p end
 Polities.hold = {
     [1] = { owner = "p1", shares = { p1 = 0.85, p3 = 0.15 } },
@@ -140,17 +108,17 @@ Polities.hold = {
     [4] = { owner = "p3", shares = { p3 = 0.85, p1 = 0.15 } },
 }
 local mockHostility = { [1] = 0, [2] = 2, [3] = 3, [4] = 4 }
-Polities.hostilityOf = function(_, sysId) return mockHostility[sysId] or 0 end
-Polities.ownerOf = function(_, sysId)
+rawset(Polities, "hostilityOf", function(_, sysId) return mockHostility[sysId] or 0 end)
+rawset(Polities, "ownerOf", function(_, sysId)
     local h = Polities.hold[sysId]
     return h and Polities.byId[h.owner] or nil
-end
-Polities.present = function(_, kind, sysId)
+end)
+rawset(Polities, "present", function(_, kind, sysId)
     if kind == Factions.Pirate then return Polities.byId.p3 end
     local owner = Polities:ownerOf(sysId or 1)
     if owner and owner.kind == kind then return owner end
     return Polities.byId.p1
-end
+end)
 
 local galaxy = {
     systems = {
@@ -168,7 +136,7 @@ local galaxy = {
 
 local logged = {}
 local notifications = {}
-local game = {
+local rawGame = {
     currentSystemId = 1,
     simTime = 100,
     galaxy = galaxy,
@@ -194,6 +162,7 @@ local game = {
         notifications[#notifications + 1] = { text = text, color = color }
     end,
 }
+local game = rawGame --[[@as Meridian]]
 
 ------------------------------------------------------------------------------
 -- 4. Verify ContractBoard:draw scaling, briefings, and finish rewards
@@ -207,6 +176,7 @@ local dock = game.npcs.places.docks[1]
 local escortT1 = ContractBoard:draw(game, dock, "escort", 1)
 local escortT5 = ContractBoard:draw(game, dock, "escort", 5)
 check(escortT1 ~= nil and escortT5 ~= nil, "Escort offers draw cleanly for Tier 1 and Tier 5")
+assert(escortT1 and escortT5)
 check(escortT5.reward > escortT1.reward * 5, "Tier 5 escort pays dramatically more than Tier 1")
 check(escortT1.standing == 0.03 and escortT5.standing == 0.24, "Tier standing matches missions.toml")
 check(escortT1.briefing ~= nil and #escortT1.briefing > 10 and not escortT1.briefing:find("{"),
@@ -233,8 +203,9 @@ check(Comms.emitContractEvent(game, escortT5, "complete"), "emitContractEvent('c
 check(Comms.emitContractEvent(game, escortT5, "fail"), "emitContractEvent('fail') emits")
 for _, ev in ipairs({ "departure", "waiting", "wave_start", "wave_boss_taunt", "wave_clear", "arrived", "lost" }) do
     game.simTime = game.simTime + 30
+    local rawBoss = { label = "Crimson Cruiser", faction = "p3" }
     local ok = Comms.emitEscortComms(game, escortT5, ev, {
-        wave = 2, totalWaves = 3, boss = { label = "Crimson Cruiser", faction = "p3" },
+        wave = 2, totalWaves = 3, boss = rawBoss --[[@as NpcRecord]],
     })
     check(ok, "emitEscortComms('" .. ev .. "') emits")
 end
@@ -267,6 +238,7 @@ local app1 = SystemSurveyLog:appraisal(game, 1, "p1")
 local app3 = SystemSurveyLog:appraisal(game, 3, "p1")
 local app4 = SystemSurveyLog:appraisal(game, 4, "p1")
 check(app1 ~= nil and app3 ~= nil and app4 ~= nil, "Appraisals computed for all visited systems")
+assert(app1 and app3 and app4)
 check(app3.rivalryMult > 1.0 and app3.distanceMult > 1.0, "Rival distant system gets distance + rivalry bonuses")
 check(app4.credits > app3.credits and app3.credits > app1.credits,
     "Hostile frontier system with anomaly pays more than closer rival system and local system")
@@ -275,6 +247,7 @@ check(app4.credits > app3.credits and app3.credits > app1.credits,
 local walletBefore = PlayerWallet:get()
 local okSell, infoSell = SystemSurveyLog:sellTo(game, 4, "p1")
 check(okSell == true and type(infoSell) == "table", "First sale of system 4 to p1 succeeds")
+assert(type(infoSell) == "table")
 check(PlayerWallet:get() == walletBefore + infoSell.credits, "Wallet credited exact appraisal amount")
 local okDup, dupReason = SystemSurveyLog:sellTo(game, 4, "p1")
 check(okDup == false and tostring(dupReason):find("already"), "Duplicate sale to same faction is blocked")
@@ -316,14 +289,16 @@ check(SystemSurveyLog:isSoldTo(4, "p1") and SystemSurveyLog:isSoldTo(4, "p2") an
     "SystemSurveyLog snapshot/restore preserves per-faction soldTo flags and anomalies")
 
 -- Legacy save without tier/standing/meritBonus or soldTo/anomalies
+local rawLegacyContract = { id = 1, kind = "courier", title = "Legacy", reward = 500, issuerSystem = 1 }
 ContractBoard:restore({
     nextId = 5, completed = 2,
-    contracts = { { id = 1, kind = "courier", title = "Legacy", reward = 500, issuerSystem = 1 } },
+    contracts = { rawLegacyContract --[[@as Contract]] },
 })
 check(ContractBoard.contracts[1].tier == 1 and ContractBoard.contracts[1].tierName == "Local",
     "Legacy contract save loads cleanly with Tier 1 default")
+local rawLegacySurvey = { visited = true, firstVisited = 10, resources = {}, stations = {}, factions = {} }
 SystemSurveyLog:restore({
-    [2] = { visited = true, firstVisited = 10, resources = {}, stations = {}, factions = {} },
+    [2] = rawLegacySurvey --[[@as SystemSurveyRecord]],
 })
 check(not SystemSurveyLog:isSoldTo(2, "p1") and #SystemSurveyLog:anomaliesIn(2) == 0,
     "Legacy SystemSurveyLog save loads cleanly with unsubmitted & empty anomaly defaults")

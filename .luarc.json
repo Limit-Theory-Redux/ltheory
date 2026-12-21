@@ -7,7 +7,8 @@
         "./script/?.lua",
         "./script/?/__init__.lua",
         "./script/?.ext.lua",
-        "./script/?.ffi.lua"
+        "./script/?.ffi.lua",
+        "./tools/?.lua"
     ],
     "workspace.library": [
         "engine/lib/phx/script/meta",
@@ -23,8 +24,7 @@
         "engine/lib/phx/script/ffi_gen",
         "res",
         "script/jit",
-        "target",
-        "/tools"
+        "target"
     ],
     "workspace.checkThirdParty": false,
     "type.castNumberToInteger": false,
@@ -49,6 +49,7 @@
         "not-yieldable": "Any",
         "incomplete-signature-doc": "Any",
         "missing-local-export-doc": "Any",
+        "no-unknown": "Any",
         "redundant-return": "Any",
         "empty-block": "Any",
         "code-after-break": "Any",
@@ -108,6 +109,7 @@
         "not-yieldable": "Error",
         "incomplete-signature-doc": "Error",
         "missing-local-export-doc": "Error",
+        "no-unknown": "Error",
         "redundant-return": "Error",
         "empty-block": "Error",
         "code-after-break": "Error",

@@ -4,6 +4,7 @@ local ProbePaths = require("States.App.Rendering.ProbePaths")
 local ProbeRead = require("States.App.Rendering.ProbeRead")
 
 ---@class RenderingIndexedBatch: Application
+---@field indices ffi.cdata*|nil
 local RenderingIndexedBatch = Subclass("RenderingIndexedBatch", Application)
 
 local TARGET_W = 192

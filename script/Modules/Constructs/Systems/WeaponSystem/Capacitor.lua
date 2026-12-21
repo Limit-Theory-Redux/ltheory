@@ -210,11 +210,13 @@ function WeaponSystem:dischargeCapacitors(capacitor, cost)
     if available + ROOT_EPSILON < cost then
         return false
     end
+    ---@type number
     local remaining = cost
     for _, bank in ipairs(banks) do
         local free = math.max(0,
             (bank.charge or 0) - reservedAmount(ledger, bank.id))
-        local used = math.min(free, remaining)
+        ---@type number
+        local used = free < remaining and free or remaining
         bank.charge = bank.charge - used
         remaining = remaining - used
         if remaining <= ROOT_EPSILON then
@@ -367,6 +369,7 @@ function WeaponSystem:reserveFirePlan(mode, plan, weaponByMount, capacitor, requ
                 - reservedAmount(ledger, bankId)
                 - (allocatedByBank[bankId] or 0))
             if free > ROOT_EPSILON then
+                ---@type number
                 local amount = math.min(free, remaining)
                 table.insert(allocations, {
                     mountId = demand.mountId,
@@ -431,10 +434,12 @@ function WeaponSystem:commitFireReservation(capacitor, requestId, ownerKey)
         return false
     end
     local banks = capacitor:getBanks()
+    ---@type table<string, CapacitorBank>
     local bankById = {}
     for _, bank in ipairs(banks) do
         bankById[tostring(bank.id)] = bank
     end
+    ---@type table<string, number>
     local requiredByBank = {}
     for _, allocation in ipairs(reservation.allocations or {}) do
         local bankId = tostring(allocation.bankId)

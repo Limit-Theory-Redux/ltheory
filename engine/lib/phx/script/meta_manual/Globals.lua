@@ -13,27 +13,27 @@
 
 ---@class (exact) CoreStructNamespace
 ---@field Class fun(name: string, ctor?: fun(self: any, ...: any)): any
----@field List unknown
----@field Map unknown
----@field Settings unknown
+---@field List any
+---@field Map any
+---@field Settings any
 
 ---@class (exact) CoreUtilNamespace
 ---@field Clone boolean
----@field Converter unknown
----@field Distribution unknown
----@field ErrorHandler unknown
----@field GC unknown
----@field GlobalRestrict unknown
----@field InitFiles unknown
----@field Inspect unknown
+---@field Converter any
+---@field Distribution any
+---@field ErrorHandler any
+---@field GC any
+---@field GlobalRestrict any
+---@field InitFiles any
+---@field Inspect any
 ---@field Iterator fun(t: table<any, any>): fun(): any
----@field Jit unknown
----@field Log unknown
----@field Namespace unknown
----@field PayloadConverter unknown
+---@field Jit any
+---@field Log any
+---@field Namespace any
+---@field PayloadConverter any
 ---@field RequireAll boolean
 ---@field TableLengthMetamethod boolean
----@field WorkerFunction unknown
+---@field WorkerFunction any
 
 ---@class CoreFFINamespace
 local _CoreFFI = {}
@@ -85,14 +85,14 @@ Core = {
 }
 
 ---@class (exact) RenderNamespace
----@field Backdrop unknown
----@field Cache unknown
----@field Hologram unknown
----@field Pipelines unknown
----@field PolyMesh unknown
----@field Preload unknown
----@field ScreenCap unknown
----@field ShaderHotReload unknown
+---@field Backdrop any
+---@field Cache any
+---@field Hologram any
+---@field Pipelines any
+---@field PolyMesh any
+---@field Preload any
+---@field ScreenCap any
+---@field ShaderHotReload any
 Render = {
     Backdrop = require('Render.Backdrop'),
     Cache = require('Render.Cache'),
@@ -160,7 +160,7 @@ _ConfigJit.tune = {}
 ---@class ConfigObjectInfoEntry
 ---@field ID string
 ---@field name string
----@field elems table<integer, table<integer, unknown>>
+---@field elems { [1]: integer, [2]: string, [3]?: string }[]
 
 ---@class ConfigRenderBelt
 ---@class ConfigRenderCamera
@@ -213,7 +213,7 @@ _ConfigUI.general = {}
 ---@class ConfigWeaponsDeathExplosion
 ---@class ConfigWeapons
 local _ConfigWeapons = {}
----@type table<string, unknown>
+---@type table<string, table<string, number>>
 _ConfigWeapons.targetPriorityByRole = {}
 ---@type ConfigWeaponsDeathExplosion
 _ConfigWeapons.deathExplosion = {}
@@ -229,8 +229,8 @@ _ConfigWeapons.deathExplosion = {}
 ---@field gameVersion string
 ---@field gen ConfigGen
 ---@field getCurrentTimestamp fun(): integer
----@field getObjectInfo fun(self: ConfigNamespace, objIDname: string, objtypenum: integer): unknown
----@field getObjectSubInfo fun(self: ConfigNamespace, objIDname: string, objtypenum: integer, objsubtypenum: integer): unknown
+---@field getObjectInfo fun(self: ConfigNamespace, objIDname: string, objtypenum: integer): string|nil
+---@field getObjectSubInfo fun(self: ConfigNamespace, objIDname: string, objtypenum: integer, objsubtypenum: integer): string|nil
 ---@field getObjectTypeByIDVal fun(self: ConfigNamespace, objIDnum: integer, objtypename: string): integer
 ---@field getObjectTypeByName fun(self: ConfigNamespace, objIDname: string, objtypename: string): integer
 ---@field getObjectTypeIndex fun(self: ConfigNamespace, objIDname: string): integer
@@ -563,11 +563,11 @@ Enums = {}
 GameState = {}
 
 ---@class (exact) UICoreNamespace
----@field ComponentFactory unknown
----@field ComponentState unknown
----@field Look unknown
----@field Page unknown
----@field View unknown
+---@field ComponentFactory any
+---@field ComponentState any
+---@field Look any
+---@field Page any
+---@field View any
 UICore = {
     ComponentFactory = require('UI.HmGui.UICore.ComponentFactory'),
     ComponentState = require('UI.HmGui.UICore.ComponentState'),
@@ -577,9 +577,9 @@ UICore = {
 }
 
 ---@class (exact) UILayoutNamespace
----@field Grid unknown
----@field SettingList unknown
----@field SettingRow unknown
+---@field Grid any
+---@field SettingList any
+---@field SettingRow any
 UILayout = {
     Grid = require('UI.HmGui.Layouts.Grid'),
     SettingList = require('UI.HmGui.Layouts.SettingList'),
@@ -589,52 +589,52 @@ UILayout = {
 local _UIShape = require('UI.HmGui.Components.Default.Shape')
 
 ---@class (exact) UIComponentNamespace
----@field Annulus unknown
----@field Arc unknown
----@field Button unknown
----@field Button_MainMenu unknown
----@field Checkbox unknown
----@field Circle unknown
----@field Container unknown
----@field Divider unknown
----@field Dropdown unknown
----@field Line unknown
----@field ListSelector unknown
----@field MenuButton unknown
----@field MenuCheckbox unknown
----@field MenuClose unknown
----@field MenuDropdown unknown
----@field MenuGroup unknown
----@field MenuImage unknown
----@field MenuLabel unknown
----@field MenuMainNav unknown
----@field MenuNav unknown
----@field MenuOverlay unknown
----@field MenuPanel unknown
----@field MenuRaw unknown
----@field MenuScreen unknown
----@field MenuSegmented unknown
----@field MenuSidebar unknown
----@field MenuSlider unknown
----@field MenuVersion unknown
----@field Point unknown
----@field ProgressBar unknown
----@field RawInput unknown
----@field Ring unknown
----@field ScrollArea unknown
----@field SensorHud unknown
----@field SensorTuningPanel unknown
----@field Slider unknown
----@field Spacer unknown
----@field SpeedTape unknown
----@field StrokeBent unknown
----@field StrokeBetween unknown
----@field Switch unknown
----@field Text unknown
----@field TextView unknown
----@field ToolTip unknown
----@field Triangle unknown
----@field Wedge unknown
+---@field Annulus any
+---@field Arc any
+---@field Button any
+---@field Button_MainMenu any
+---@field Checkbox any
+---@field Circle any
+---@field Container any
+---@field Divider any
+---@field Dropdown any
+---@field Line any
+---@field ListSelector any
+---@field MenuButton any
+---@field MenuCheckbox any
+---@field MenuClose any
+---@field MenuDropdown any
+---@field MenuGroup any
+---@field MenuImage any
+---@field MenuLabel any
+---@field MenuMainNav any
+---@field MenuNav any
+---@field MenuOverlay any
+---@field MenuPanel any
+---@field MenuRaw any
+---@field MenuScreen any
+---@field MenuSegmented any
+---@field MenuSidebar any
+---@field MenuSlider any
+---@field MenuVersion any
+---@field Point any
+---@field ProgressBar any
+---@field RawInput any
+---@field Ring any
+---@field ScrollArea any
+---@field SensorHud any
+---@field SensorTuningPanel any
+---@field Slider any
+---@field Spacer any
+---@field SpeedTape any
+---@field StrokeBent any
+---@field StrokeBetween any
+---@field Switch any
+---@field Text any
+---@field TextView any
+---@field ToolTip any
+---@field Triangle any
+---@field Wedge any
 UIComponent = {
     Annulus = _UIShape.Annulus,
     Arc = _UIShape.Arc,
@@ -693,18 +693,18 @@ UIComponent = {
 ---@field Views table<string, unknown>
 
 ---@class (exact) UINamespace
----@field BountyBadge unknown
----@field DrawEx unknown
+---@field BountyBadge any
+---@field DrawEx any
 ---@field HmGui UIHmGuiNamespace
----@field InteractMarkers unknown
----@field InteractPrompt unknown
----@field LoadingScreen unknown
----@field MapFrame unknown
----@field MapLabels unknown
----@field OrbitSpinner unknown
----@field PoiIcons unknown
----@field TargetBrackets unknown
----@field WorldMarker unknown
+---@field InteractMarkers any
+---@field InteractPrompt any
+---@field LoadingScreen any
+---@field MapFrame any
+---@field MapLabels any
+---@field OrbitSpinner any
+---@field PoiIcons any
+---@field TargetBrackets any
+---@field WorldMarker any
 UI = {
     BountyBadge = require('UI.BountyBadge'),
     DrawEx = require('UI.DrawEx'),
@@ -734,7 +734,7 @@ UIRouter = require('UI.HmGui.UICore.UIRouter')
 function AppInit() end
 --- Application main event loop hook populated by script/Main.lua.
 function AppEventLoop() end
----@type table<integer, fun(...: unknown)>
+---@type table<integer, fun(eventData: EventData, payload: any)>
 EventTunnels = {}
 --- Application shutdown hook populated by script/Main.lua.
 function AppClose() end
@@ -827,7 +827,7 @@ function traceFn() end
 function requireAll(path) end
 
 ---@param path string
----@return table<string, unknown>, table<string, unknown>?, string[]?, string[]?
+---@return table<string, unknown>, table<string, { defineType: fun(): any }>?, string[]?, string[]?
 function requireAllGenerated(path) end
 
 ---@param path string

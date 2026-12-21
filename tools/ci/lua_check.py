@@ -39,16 +39,18 @@ import urllib.request
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Iterable
+from typing import Callable, Iterable
 from urllib.parse import unquote, urlparse
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import loose_tables  # noqa: E402
+import no_unknown  # noqa: E402
 import untyped_params  # noqa: E402
 
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPT_DIR = "script"
+TOOLS_DIR = "tools"
 META_LUA_DIR = "engine/lib/phx/script/meta"
 # Engine Lua checked by LuaLS: hand-written wrappers/stubs (ffi_ext,
 # meta_manual) plus auto-generated FFI type stubs (meta). Vendored libraries
@@ -58,7 +60,7 @@ ENGINE_LUA_DIRS = (
     "engine/lib/phx/script/meta_manual",
     META_LUA_DIR,
 )
-CHECKED_DIRS = (SCRIPT_DIR, *ENGINE_LUA_DIRS)
+CHECKED_DIRS = (SCRIPT_DIR, TOOLS_DIR, *ENGINE_LUA_DIRS)
 LUALS_VERSION = "3.19.2"
 LUALS_RELEASE_URL = (
     "https://github.com/LuaLS/lua-language-server/releases/download/{v}/lua-language-server-{v}-{plat}.{ext}"
@@ -163,6 +165,7 @@ def list_script_lua_files() -> list[Path]:
 
 def list_checked_lua_files() -> list[Path]:
     files = list_script_lua_files()
+    files.extend((REPO_ROOT / TOOLS_DIR).rglob("*.lua"))
     for extra in ENGINE_LUA_DIRS:
         files.extend((REPO_ROOT / extra).rglob("*.lua"))
     return sorted(files)
@@ -204,6 +207,7 @@ REQUIRE_SEARCH_PATTERNS = (
     "engine/lib/phx/script/ffi_ext/{m}.lua",
     "engine/lib/phx/script/ffi_gen/{m}.lua",
     "engine/lib/phx/script/ffi_common/{m}.lua",
+    "tools/{m}.lua",
 )
 BUILTIN_LUA_MODULES = frozenset({
     "ffi", "jit", "bit", "string", "table", "math", "io", "os", "debug",
@@ -374,6 +378,69 @@ def check_loose_tables(target_set: set[str] | None) -> list[Diagnostic]:
             f"{n} bare `table` annotation(s), down from {allowed}: lower the allowance with "
             "`python3 tools/ci/lua_check.py --update-loose-table-baseline`"))
     return diags
+
+
+# --------------------------------------------------------------------------- no-unknown
+
+
+def check_no_unknown(
+    no_unknown_by_file: dict[str, list[Diagnostic]],
+    target_set: set[str] | None,
+    baseline: dict[str, int] | None = None,
+) -> list[Diagnostic]:
+    """The ratchet (no_unknown.py): a file over its allowance fails with
+    its findings; a file under it fails until the allowance is lowered."""
+    counts = no_unknown.count_by_file(no_unknown_by_file)
+    base = no_unknown.load_baseline() if baseline is None else baseline
+    result = no_unknown.ratchet(counts, base, target_set)
+    diags: list[Diagnostic] = []
+    for rel, (n, allowed) in result.over.items():
+        for hit in no_unknown_by_file.get(rel, []):
+            msg = hit.message.splitlines()[0] if hit.message else "Cannot infer type of expression."
+            diags.append(Diagnostic(
+                "no-unknown", rel, hit.line, hit.col, "error", "no-unknown",
+                f"{msg} (this file may have {allowed} such, it has {n})"))
+    for rel, (n, allowed) in result.stale.items():
+        diags.append(Diagnostic(
+            "no-unknown", rel, 1, 1, "error", "no-unknown-baseline",
+            f"{n} `no-unknown` diagnostic(s), down from {allowed}: lower the allowance with "
+            "`python3 tools/ci/lua_check.py --update-no-unknown-baseline`"))
+    return diags
+
+
+def confirm_no_unknown(
+    no_unknown_by_file: dict[str, list[Diagnostic]],
+    target_set: set[str] | None,
+    rerun_luals: Callable[[], list[Diagnostic]] | None = None,
+    baseline: dict[str, int] | None = None,
+) -> list[Diagnostic]:
+    """Run `check_no_unknown`, re-verifying once on failure to filter LuaLS hash-order flakes."""
+    diags = check_no_unknown(no_unknown_by_file, target_set, baseline=baseline)
+    if not diags or rerun_luals is None:
+        return diags
+    print("Re-running lua-language-server once to confirm no-unknown findings...", flush=True)
+    _, second_by_file = no_unknown.partition_diagnostics(rerun_luals())
+    confirmed = no_unknown.intersect_findings(no_unknown_by_file, second_by_file)
+    return check_no_unknown(confirmed, target_set, baseline=baseline)
+
+
+def update_no_unknown_baseline(
+    no_unknown_by_file: dict[str, list[Diagnostic]],
+    baseline_path: Path = no_unknown.BASELINE_PATH,
+) -> int:
+    """Rewrite no_unknown.json from current findings, never raising an existing file's count."""
+    counts = no_unknown.count_by_file(no_unknown_by_file)
+    if baseline_path.exists():
+        old = no_unknown.load_baseline(baseline_path)
+        raised = {f: (n, old.get(f, 0)) for f, n in counts.items() if n > old.get(f, 0)}
+        if raised:
+            for f, (n, allowed) in sorted(raised.items()):
+                print(f"{f}: {n} `no-unknown` diagnostic(s), allowed {allowed}", file=sys.stderr)
+            print("The allowance only goes down: annotate unknown expressions with concrete types.", file=sys.stderr)
+            return 1
+    no_unknown.write_baseline(counts, baseline_path)
+    print(f"Wrote {baseline_path.name}: {sum(counts.values())} in {len(counts)} file(s).")
+    return 0
 
 
 # --------------------------------------------------------------------------- .luarc.json globals
@@ -680,7 +747,7 @@ def run_luacheck(target_files: list[str] | None) -> list[Diagnostic]:
         if not targets:
             return []
     else:
-        targets = [SCRIPT_DIR]
+        targets = [SCRIPT_DIR, TOOLS_DIR]
     cmd = [
         luacheck_bin,
         "--config",
@@ -956,7 +1023,7 @@ def write_step_summary(
     all_diags = luacheck_diags + luals_diags + list(suppression_diags)
     errors = sum(1 for d in all_diags if d.severity == "error")
     warnings = len(all_diags) - errors
-    scope_desc = f"{len(target_files)} changed Lua file(s)" if target_files is not None else "all files in `script/`"
+    scope_desc = f"{len(target_files)} changed Lua file(s)" if target_files is not None else "all files in `script/` and `tools/`"
 
     lines = [
         "## Lua Static & Type Analysis",
@@ -964,7 +1031,7 @@ def write_step_summary(
         f"- **Scope:** {scope_desc} (`--mode {mode}`)",
         f"- **luacheck:** {len(luacheck_diags)} issue(s)",
         f"- **lua-language-server:** {len(luals_diags)} issue(s)",
-        f"- **suppressions, untyped parameters, and loose tables:** {len(suppression_diags)}",
+        f"- **suppressions, untyped parameters, loose tables, and no-unknown:** {len(suppression_diags)}",
         f"- **Total:** {errors} error(s), {warnings} warning(s)",
         "",
     ]
@@ -1020,6 +1087,11 @@ def main() -> int:
         action="store_true",
         help="Rewrite tools/ci/loose_tables.json from today's findings, never raising a file's count, and exit",
     )
+    parser.add_argument(
+        "--update-no-unknown-baseline",
+        action="store_true",
+        help="Rewrite tools/ci/no_unknown.json from today's LuaLS findings, never raising a file's count, and exit",
+    )
     parser.add_argument("--skip-luacheck", action="store_true")
     parser.add_argument("--skip-luals", action="store_true")
     args = parser.parse_args()
@@ -1056,6 +1128,17 @@ def main() -> int:
         print(install_luals(luals_dir))
         return 0
     jobs = max(1, args.jobs)
+    if args.update_no_unknown_baseline:
+        check_preload_limits()
+        luals_bin = resolve_luals(args.luals_bin, luals_dir, not args.no_install)
+        version = luals_version(luals_bin)
+        print(f"lua-language-server {version} ({luals_bin}), {jobs} worker(s)")
+        raw_first = run_luals(luals_bin, None, args.checklevel, jobs)
+        _, first_by_file = no_unknown.partition_diagnostics(raw_first)
+        raw_second = run_luals(luals_bin, None, args.checklevel, jobs)
+        _, second_by_file = no_unknown.partition_diagnostics(raw_second)
+        no_unknown_by_file = no_unknown.intersect_findings(first_by_file, second_by_file)
+        return update_no_unknown_baseline(no_unknown_by_file)
 
     target_files: list[str] | None = None
     target_set: set[str] | None = None
@@ -1079,7 +1162,7 @@ def main() -> int:
         for f in target_files:
             print(f"  - {f}")
     else:
-        print("Checking all Lua files under script/...")
+        print("Checking all Lua files under script/ and tools/...")
 
     luals_bin = None
     if not args.skip_luals:
@@ -1115,10 +1198,12 @@ def main() -> int:
                 print(f"luacheck did not complete: {e}", file=sys.stderr)
 
         luals_diags: list[Diagnostic] = []
+        no_unknown_by_file: dict[str, list[Diagnostic]] | None = None
         if luals_future is not None:
             print("\n=== lua-language-server ===", flush=True)
             try:
-                luals_diags = luals_future.result()
+                raw_luals_diags = luals_future.result()
+                luals_diags, no_unknown_by_file = no_unknown.partition_diagnostics(raw_luals_diags)
                 for d in luals_diags:
                     first_line = d.message.splitlines()[0] if d.message else ""
                     print(f"{d.file}:{d.line}:{d.col}: [{d.severity.upper()}] ({d.code}) {first_line}")
@@ -1151,6 +1236,23 @@ def main() -> int:
         print(f"{d.file}:{d.line}:{d.col}: [ERROR] ({d.code}) {d.message}")
     print(f"found {len(loose_table_diags)} issue(s) over the allowance (tools/ci/loose_tables.json).")
 
+    no_unknown_diags: list[Diagnostic] = []
+    if no_unknown_by_file is not None:
+        print("\n=== no-unknown ===")
+        try:
+            rerun = (
+                (lambda: run_luals(luals_bin, target_set, args.checklevel, jobs))
+                if luals_bin is not None
+                else None
+            )
+            no_unknown_diags = confirm_no_unknown(no_unknown_by_file, target_set, rerun_luals=rerun)
+        except CheckError as e:
+            failures.append(f"lua-language-server (no-unknown confirmation): {e}")
+            print(f"lua-language-server confirmation pass did not complete: {e}", file=sys.stderr)
+        for d in no_unknown_diags:
+            print(f"{d.file}:{d.line}:{d.col}: [ERROR] ({d.code}) {d.message}")
+        print(f"found {len(no_unknown_diags)} issue(s) over the allowance (tools/ci/no_unknown.json).")
+
     print("\n=== .luarc.json globals ===")
     luarc_global_diags = check_luarc_globals()
     for d in luarc_global_diags:
@@ -1164,8 +1266,13 @@ def main() -> int:
     print(f"found {len(namespace_sync_diags)} global namespace drift issue(s).")
 
     suppression_diags = (
-        require_diags + suppression_diags + untyped_diags + loose_table_diags
-        + luarc_global_diags + namespace_sync_diags
+        require_diags
+        + suppression_diags
+        + untyped_diags
+        + loose_table_diags
+        + no_unknown_diags
+        + luarc_global_diags
+        + namespace_sync_diags
     )
 
     all_diags = sorted(luacheck_diags + luals_diags + suppression_diags,

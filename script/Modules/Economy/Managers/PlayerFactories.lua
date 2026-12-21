@@ -205,7 +205,7 @@ function PlayerFactories:totalLines(key, station)
     local record = key and self.stations[key]
     if station and station.stationArchetype then
         local map = Config.game.production and Config.game.production.archetypes
-        local profile = map and map[station.stationArchetype]
+        local profile = (map and map[station.stationArchetype]) --[[@as { rentableLines?: integer }|nil]]
         if profile and profile.rentableLines then
             if record then record.rentableLines = profile.rentableLines end
             return profile.rentableLines
@@ -261,6 +261,7 @@ function PlayerFactories:offered(station, key)
         record.rentableLines = self:totalLines(key, station)
     end
     if key and PlayerStations.isOwnedKey(key) then return PlayerStations:recipes(key) end
+    ---@type ProductionDefinition[]
     local offers = {}
     local Class = ProductionDefinition.Class
     for _, recipe in ipairs(Productions:getAll()) do
@@ -279,6 +280,7 @@ end
 
 --- Move any inputs missing from `hangar` for `runs` of `recipe` out of the
 --- player's ship hold (`PlayerCargo`) into `hangar` (while docked).
+---@param self PlayerFactories
 ---@param key string
 ---@param recipe ProductionDefinition
 ---@param runs integer
@@ -359,13 +361,14 @@ end
 function PlayerFactories:runsPossible(key, recipe, includeHold)
     local hangar = self:hangar(key)
     local hold = includeHold and PlayerCargo and PlayerCargo.get and PlayerCargo:get() or nil
-    local runs = math.huge
+    ---@type integer|nil
+    local runs = nil
     for _, entry in ipairs(recipe.inputs) do
         local have = hangar:count(entry.item.id) + (hold and hold:count(entry.item.id) or 0)
-        runs = math.min(runs, math.floor(have / entry.count))
+        local canRun = math.floor(have / entry.count)
+        if runs == nil or canRun < runs then runs = canRun end
     end
-    if runs == math.huge then return 0 end
-    return runs
+    return runs or 0
 end
 
 --- Give a line back. Whatever a run in progress had taken is lost, as it
@@ -414,12 +417,20 @@ end
 ------------------------------------------------------------------------------
 -- Direct Ore Reprocessing (miner -> mineral career loop)
 
+---@class ReprocessEntry
+---@field oreItem ItemDefinition
+---@field orePerBatch integer
+---@field outputs { item: ItemDefinition, count: integer }[]
+
+---@type table<integer, ReprocessEntry>|nil
 local reprocessCache = nil
 
 --- Build map: raw ore itemId -> { orePerBatch, outputs = { { item, count } } }
 --- derived directly from `Refinery` recipes (excluding Energy Cells & Waste).
+---@return table<integer, ReprocessEntry>
 local function reprocessTable()
     if reprocessCache then return reprocessCache end
+    ---@type table<integer, ReprocessEntry>
     reprocessCache = {}
     for _, recipe in ipairs(Productions:ofClass(ProductionDefinition.Class.Refinery)) do
         local oreEntry = nil
@@ -430,6 +441,7 @@ local function reprocessTable()
             end
         end
         if oreEntry then
+            ---@type { item: ItemDefinition, count: integer }[]
             local outs = {}
             for _, out in ipairs(recipe.outputs) do
                 if out.item.group ~= "Waste" then
@@ -449,6 +461,7 @@ local function reprocessTable()
     for _, recipe in ipairs(Productions:ofClass(ProductionDefinition.Class.Powerplant)) do
         if #recipe.inputs == 1 and recipe.inputs[1].item and recipe.inputs[1].item.group == "Waste" then
             local inp = recipe.inputs[1]
+            ---@type { item: ItemDefinition, count: integer }[]
             local outs = {}
             for _, out in ipairs(recipe.outputs) do
                 if out.item.group ~= "Waste" then
@@ -500,6 +513,7 @@ function PlayerFactories:reprocessableOres(station, key)
     local tbl = reprocessTable()
     local hangar = self:hangar(key)
     local hold = PlayerCargo:get()
+    ---@type ReprocessableOreRow[]
     local rows = {}
     for itemId, info in pairs(tbl) do
         local inHangar = hangar:count(itemId)
@@ -535,6 +549,7 @@ function PlayerFactories:reprocessPreview(station, key, itemId, units)
     if batches <= 0 then
         return { batches = 0, consumed = 0, outputs = {}, tax = 0, yield = yield }
     end
+    ---@type { item: ItemDefinition, count: integer }[]
     local outs = {}
     local outVal = 0
     for _, o in ipairs(info.outputs) do
@@ -598,6 +613,7 @@ function PlayerFactories:reprocess(station, key, itemId, units)
         hold:remove(itemId, rem)
     end
 
+    ---@type string[]
     local parts = {}
     for _, o in ipairs(preview.outputs) do
         hangar:add(o.item.id, o.count)
@@ -650,6 +666,7 @@ end
 ---@param dt number real seconds
 ---@return PlayerFactoryEvent[] events for the player to be told about
 function PlayerFactories:update(station, key, dt)
+    ---@type PlayerFactoryEvent[]
     local events = {}
     local record = self.stations[key]
     if not record or #record.leases == 0 then return events end
@@ -789,6 +806,7 @@ end
 ---@param dt number game seconds
 ---@return PlayerFactoryEvent[] events
 function PlayerFactories:runOutposts(dt)
+    ---@type PlayerFactoryEvent[]
     local events = {}
     for _, outpost in ipairs(PlayerStations:all()) do
         local key = PlayerStations.keyOf(outpost.id)
@@ -812,6 +830,7 @@ end
 ---@param key string
 ---@return PlayerFactoryLeaseStatus[]
 function PlayerFactories:status(key)
+    ---@type PlayerFactoryLeaseStatus[]
     local rows = {}
     for index, lease in ipairs(self:leases(key)) do
         local recipe = Productions:getDefinition(lease.id)
@@ -840,6 +859,7 @@ end
 ---@return string|nil
 function PlayerFactories:missingFor(key, recipe)
     local hangar = self:hangar(key)
+    ---@type string[]
     local parts = {}
     for _, entry in ipairs(recipe.inputs) do
         local short = entry.count - hangar:count(entry.item.id)
@@ -855,6 +875,7 @@ end
 ---@return integer stations, integer units
 function PlayerFactories:totals()
     local count, units = 0, 0
+    ---@type table<StockComponent, boolean>
     local seen = {}
     for _, record in pairs(self.stations) do
         -- (the pooled store once, however many stations share it)

@@ -115,7 +115,10 @@ function GenTex2D:DrawRect1(_tex)
     local lineWidth = 2
     local numRows = 10
     local rowHeight = kTexSize / numRows
-    local x, y
+    ---@type number
+    local x
+    ---@type number
+    local y
     for i = 0, numRows - 1 do
         x = 0
         y = rowHeight * i
@@ -124,6 +127,7 @@ function GenTex2D:DrawRect1(_tex)
         for j = 1, numCols do
             Imm.Border(lineWidth, x, y, columnWidths[j], rowHeight, dark)
             -- vertical box subdivision
+            ---@type integer
             local sub = rng:choose({ 0, 0, 0, 1, 2, 3, 4, 5 })
             local subHeight = rowHeight / sub
             for k = 0, sub - 1 do

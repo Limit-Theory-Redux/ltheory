@@ -20,6 +20,8 @@ local StationEquityScenario = {
 
 --- Build a headless game facade with numeric station keys ("1:1", "1:2", ...)
 --- as required by `StationEquity:value` and `StationEquity:canBuy`.
+---@param ctx EconomySimContext
+---@return Meridian, { key: string, label: string, entity: unknown, faction: string }[]
 local function buildEquityGame(ctx)
     local docks = {}
     for idx, station in ipairs(ctx.homeStations) do
@@ -30,22 +32,26 @@ local function buildEquityGame(ctx)
             faction = "sim_polity",
         }
     end
-    return {
+    local rawGame = {
         currentSystemId = 1,
         npcs = { places = { docks = docks } },
-    }, docks
+    }
+    return rawGame --[[@as Meridian]], docks
 end
 
 local function ensureHeadlessPolity()
     if not Polities:ownerOf(1) then
-        local polity = {
+        local rawPolity = {
             id = "sim_polity",
             name = "Sim Concord",
+            short = "Sim",
+            color = { 0.5, 0.5, 0.5 },
             kind = Factions.Security,
             capital = 999, -- non-capital so up to 100 shares can be tested
             isPlayer = false,
             systems = { [1] = true },
         }
+        local polity = rawPolity --[[@as Polity]]
         Polities.list = Polities.list or {}
         Polities.list[#Polities.list + 1] = polity
         Polities.byId = Polities.byId or {}
@@ -84,6 +90,9 @@ function StationEquityScenario.create(ctx)
     return actor
 end
 
+---@param actor EconomySimActor
+---@param dt number
+---@param ctx EconomySimContext
 function StationEquityScenario.update(actor, dt, ctx)
     if not actor.bought and actor.docks[1] then
         local ok = StationEquity:buy(actor.game, actor.targetKey, actor.targetLabel, 25)
@@ -103,6 +112,9 @@ function StationEquityScenario.update(actor, dt, ctx)
     end
 end
 
+---@param actor EconomySimActor
+---@param ctx EconomySimContext
+---@param out fun(fmt: string, ...)
 function StationEquityScenario.report(actor, ctx, out)
     local stake = StationEquity.stakes[actor.targetKey]
     local shares = stake and stake.shares or actor.shares
@@ -113,10 +125,14 @@ function StationEquityScenario.report(actor, ctx, out)
         actor.targetLabel, shares, paid, earned, earned / ctx.args.hours, yieldPct)
 end
 
+---@param text string
+---@return number
 function StationEquityScenario.parseMultiSeed(text)
     return tonumber(text:match("Station Equity.-%((%-?%d+) credits/hour")) or 0
 end
 
+---@param ctx EconomySimContext
+---@param check fun(cond: boolean, msg: string)
 function StationEquityScenario.selftest(ctx, check)
     local actor = StationEquityScenario.create(ctx)
     ctx.withWallet(actor, function()

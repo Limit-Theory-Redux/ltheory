@@ -35,14 +35,23 @@ Pulse:add(CType.Float32, 'life')
 Pulse:add(CType.Float32, 'dist')
 Pulse:add(CType.Matrix, 'matrix')
 
+---@type Mesh|nil
 local meshHead
+---@type Mesh|nil
 local meshTail
+---@type Shader|nil
 local shaderHead
+---@type Shader|nil
 local shaderTail
+---@type Shader|nil
 local shaderMissileHead
+---@type Shader|nil
 local shaderMissileTail
+---@type Shader|nil
 local shaderLaserBoltHead
+---@type Shader|nil
 local shaderLaserBoltTail
+---@type ShaderBlockType|nil
 local DrawBlock
 
 Preload.Add(function()
@@ -98,13 +107,15 @@ end
 ---@param mesh Mesh
 ---@param projectiles WeaponProjectile[]
 ---@param want fun(proj: WeaponProjectile): boolean
----@param fillSize fun(user: number[], proj: WeaponProjectile, pulse: Pulse)
+---@param fillSize fun(user: table<integer, number>, proj: WeaponProjectile, pulse: Pulse)
 local function drawSprites(pass, shader, mesh, projectiles, want, fillSize)
+    ---@cast DrawBlock ShaderBlockType
     pass:setPipeline(Pipelines.get(shader, Pipelines.Additive))
     for i = 1, #projectiles do
         local proj = projectiles[i]
         if want(proj) then
             local pulse = proj.effect
+            ---@type DrawBlockData
             local d = pass:alloc(DrawBlock)
             ffi.copy(d.mWorld, pulse.matrix.m, 64)
             local user = d.drawUser
@@ -130,12 +141,12 @@ function Pulse.Render(projectiles, state)
 
         local pass = Renderer:currentPass()
 
-        ---@param user number[]
+        ---@param user table<integer, number>
         ---@param proj WeaponProjectile
         local function headSize(user, proj)
             user[4] = proj.pulseHeadSize or state.headSize or 16
         end
-        ---@param user number[]
+        ---@param user table<integer, number>
         ---@param proj WeaponProjectile
         ---@param pulse Pulse
         local function tailSize(user, proj, pulse)
@@ -143,6 +154,15 @@ function Pulse.Render(projectiles, state)
             user[5] = min(proj.pulseTailLength or state.tailLength or Config.gen.compTurretPulseStats.size,
                 1.5 * pulse.dist)
         end
+
+        ---@cast meshHead Mesh
+        ---@cast meshTail Mesh
+        ---@cast shaderHead Shader
+        ---@cast shaderTail Shader
+        ---@cast shaderMissileHead Shader
+        ---@cast shaderMissileTail Shader
+        ---@cast shaderLaserBoltHead Shader
+        ---@cast shaderLaserBoltTail Shader
 
         do -- Heads
             Profiler.Begin('Pulse.RenderAdditive.Head')

@@ -16,6 +16,8 @@ local MarketEventsScenario = {
     multiSeedColumn = "events",
 }
 
+---@param ctx EconomySimContext
+---@return Meridian
 local function buildEventGame(ctx)
     local galaxy = { systems = {}, links = {} }
     for _, sys in ipairs(ctx.systems) do
@@ -34,12 +36,13 @@ local function buildEventGame(ctx)
             end
         end
     end
-    return {
+    local raw = {
         currentSystemId = 1,
         galaxy = galaxy,
         stations = ctx.homeStations,
         currentHostility = function() return nil, ctx.args.level or 1 end,
     }
+    return raw --[[@as Meridian]]
 end
 
 function MarketEventsScenario.create(ctx)
@@ -58,6 +61,9 @@ function MarketEventsScenario.create(ctx)
     }
 end
 
+---@param actor EconomySimActor
+---@param dt number
+---@param _ctx EconomySimContext
 function MarketEventsScenario.update(actor, dt, _ctx)
     actor.elapsed = actor.elapsed + dt
     MarketEvents:update(actor.game, actor.elapsed)
@@ -75,6 +81,9 @@ function MarketEventsScenario.update(actor, dt, _ctx)
     end
 end
 
+---@param actor EconomySimActor
+---@param ctx EconomySimContext
+---@param out fun(fmt: string, ...)
 function MarketEventsScenario.report(actor, ctx, out)
     local kinds = {}
     for k, n in pairs(actor.byKind) do
@@ -87,6 +96,8 @@ function MarketEventsScenario.report(actor, ctx, out)
         actor.totalEvents, kindStr, activePct, actor.minFactor, actor.maxFactor)
 end
 
+---@param text string
+---@return number
 function MarketEventsScenario.parseMultiSeed(text)
     return tonumber(text:match("Market Events: (%d+) triggered")) or 0
 end

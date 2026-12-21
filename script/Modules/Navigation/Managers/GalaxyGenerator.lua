@@ -84,7 +84,8 @@ local function placeSystems(rng, systems, count, universe, cfg)
                 universe.gridSpacing, universe.gridJitter, id)
             local gap = math.huge
             for _, other in ipairs(systems) do
-                gap = math.min(gap, distance(candidate, other.position))
+                local d = distance(candidate, other.position)
+                if d < gap then gap = d end
             end
             -- Keep the roomiest candidate, in case none clears minDist
             if gap > bestGap then

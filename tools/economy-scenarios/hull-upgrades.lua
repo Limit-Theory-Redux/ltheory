@@ -48,6 +48,8 @@ local function loadHullLadder()
     return ladder
 end
 
+---@param ctx EconomySimContext
+---@return EconomySimActor
 function HullUpgrades.create(ctx)
     local ladder = loadHullLadder()
     local first = ladder[1] or {
@@ -75,6 +77,9 @@ function HullUpgrades.create(ctx)
     }
 end
 
+---@param actor EconomySimActor
+---@param dt number
+---@param ctx EconomySimContext
 function HullUpgrades.update(actor, dt, ctx)
     actor.elapsed = actor.elapsed + dt
     actor.timer = actor.timer - dt
@@ -116,6 +121,9 @@ function HullUpgrades.update(actor, dt, ctx)
     actor.timer = cutTime + tripTime
 end
 
+---@param actor EconomySimActor
+---@param ctx EconomySimContext
+---@param out fun(fmt: string, ...)
 function HullUpgrades.report(actor, ctx, out)
     local milestones = {}
     for _, u in ipairs(actor.upgrades) do
@@ -127,10 +135,14 @@ function HullUpgrades.report(actor, ctx, out)
     out("        earned %d (%.0f credits/hour)", actor.earned, actor.earned / ctx.args.hours)
 end
 
+---@param text string
+---@return number
 function HullUpgrades.parseMultiSeed(text)
     return tonumber(text:match("Hull Curve:.-%((%-?%d+) credits/hour%)")) or 0
 end
 
+---@param ctx EconomySimContext
+---@param check fun(cond: boolean, msg: string)
 function HullUpgrades.selftest(ctx, check)
     local actor = HullUpgrades.create(ctx)
     check(#actor.ladder >= 4, string.format("hull-upgrades: loaded %d hulls in progression ladder", #actor.ladder))

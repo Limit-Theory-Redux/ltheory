@@ -25,8 +25,10 @@ end
 ---@return number[]
 local function readAll(bytes, read, count)
     bytes:rewind()
+    ---@type number[]
     local out = {}
-    for i = 1, count do out[i] = bytes[read](bytes) end
+    local reader = (bytes --[[@as table<string, fun(b: Bytes): number>]])[read]
+    for i = 1, count do out[i] = reader(bytes) end
     return out
 end
 
@@ -65,8 +67,12 @@ end
 --- Readbacks through the format-agnostic API (render API v2, S8): `Renderer:readSync` on views (levels, rectangles,
 --- cube faces, volume layers) in formats other than the texture's own, and `Renderer:readAsync` tickets that
 --- resolve a few frames later (see `TexKinds:eventLoop`).
+---@type { name: string, ticket: any, verify: fun(bytes: Bytes): boolean }[]
 local pending = {}
 
+---@param name string
+---@param ticket any
+---@param verify fun(bytes: Bytes): boolean
 local function checkAsync(name, ticket, verify)
     pending[#pending + 1] = { name = name, ticket = ticket, verify = verify }
 end
@@ -75,6 +81,7 @@ local function readbackChecks()
     -- Levels and sub-rectangles of a 2D RGBA8 texture, and the same data through a ticket.
     do
         local tex = Tex2D.Create(8, 8, TexFormat.RGBA8, { mips = true })
+        ---@type integer[]
         local px = {}
         for i = 0, 63 do
             px[#px + 1] = i * 4; px[#px + 1] = 255 - i * 4; px[#px + 1] = i; px[#px + 1] = 255
@@ -87,6 +94,7 @@ local function readbackChecks()
 
         -- 3 x 2 texels at (2, 3): rows of the image, tightly packed.
         local rect = readAll(Renderer:readSync(tex:view(), 2, 3, 3, 2, TexFormat.RGBA8), 'readU8', 24)
+        ---@type integer[]
         local expect = {}
         for y = 3, 4 do
             for x = 2, 4 do
@@ -99,6 +107,7 @@ local function readbackChecks()
         -- Level 1 is 4 x 4; a box filter averages 2 x 2 texels (GL and wgpu may round differently by one).
         local level1 = Renderer:readSync(tex:mipView(1), 0, 0, 4, 4, TexFormat.RGBA8)
         local l1 = readAll(level1, 'readU8', 64)
+        ---@type number[]
         local want = {}
         for c = 0, 3 do
             local sum = 0
@@ -121,6 +130,7 @@ local function readbackChecks()
         local back = readAll(Renderer:readSync(tex:view(), 0, 0, 4, 1, TexFormat.RGBA32F), 'readF32', 16)
         check('RGBA16F as RGBA32F', sameList(back, floats, 1e-3), table.concat(back, ','))
         local bytes = readAll(Renderer:readSync(tex:view(), 0, 0, 4, 1, TexFormat.RGBA8), 'readU8', 16)
+        ---@type integer[]
         local expect = {}
         for i, v in ipairs(floats) do expect[i] = math.floor(math.max(0, math.min(1, v)) * 255 + 0.5) end
         check('RGBA16F as RGBA8', sameList(bytes, expect, 1), table.concat(bytes, ','))
@@ -142,6 +152,7 @@ local function readbackChecks()
         local cube = TexCube.Create(4, TexFormat.RGBA8)
         local okAll = true
         for f = 0, 5 do
+            ---@type integer[]
             local px = {}
             for i = 0, 15 do
                 px[#px + 1] = f * 40; px[#px + 1] = i * 16; px[#px + 1] = 255 - i * 16; px[#px + 1] = 255
@@ -161,15 +172,18 @@ local function readbackChecks()
             end)
 
         local vol = Tex3D.Create(4, 4, 4, TexFormat.R8)
+        ---@type integer[]
         local px = {}
         for i = 0, 63 do px[#px + 1] = i * 4 end
         vol:setDataBytes(writeU8s(px), PixelFormat.Red, DataFormat.U8)
         local layer = readAll(Renderer:readSync(vol:layerView(2), 0, 0, 4, 4, TexFormat.R8), 'readU8', 16)
+        ---@type integer[]
         local expect = {}
         for i = 32, 47 do expect[#expect + 1] = i * 4 end
         check('readSync 3D layerView', sameList(layer, expect))
 
         local lut = Tex1D.Create(8, TexFormat.R8)
+        ---@type integer[]
         local lutPx = {}
         for i = 0, 7 do lutPx[#lutPx + 1] = i * 30 end
         lut:setDataBytes(writeU8s(lutPx), PixelFormat.Red, DataFormat.U8)
@@ -179,12 +193,13 @@ local function readbackChecks()
 end
 
 function TexKinds:onInit()
-    check('RGB8 is gone', (TexFormat --[[@as table]]).RGB8 == nil)
+    check('RGB8 is gone', (TexFormat --[[@as table<string, any>]]).RGB8 == nil)
     check('TexUsage bits', TexUsage.Sampled == 1 and TexUsage.CopyDst == 8)
 
     -- 2D, full chain, RGBA8 bytes in the texture's own layout.
     do
         local tex = Tex2D.Create(8, 8, TexFormat.RGBA8, { mips = true })
+        ---@type integer[]
         local px = {}
         for i = 0, 63 do
             px[#px + 1] = i * 4; px[#px + 1] = 255 - i * 4; px[#px + 1] = i; px[#px + 1] = 255
@@ -198,6 +213,7 @@ function TexKinds:onInit()
     -- 2D, RG8 (it used to be created as GL_RGB), RG bytes.
     do
         local tex = Tex2D.Create(4, 4, TexFormat.RG8)
+        ---@type integer[]
         local px = {}
         for i = 0, 15 do px[#px + 1] = i * 16; px[#px + 1] = 255 - i * 16 end
         tex:setDataBytes(writeU8s(px), PixelFormat.RG, DataFormat.U8)
@@ -226,11 +242,13 @@ function TexKinds:onInit()
     -- 1D with mips, float RGB LUT data (what ColorLUT uploads).
     do
         local tex = Tex1D.Create(8, TexFormat.RGBA8, { mips = true })
+        ---@type number[]
         local floats = {}
         for i = 0, 7 do floats[#floats + 1] = i / 7; floats[#floats + 1] = 0.5; floats[#floats + 1] = 1 - i / 7 end
         tex:setDataBytes(writeF32s(floats), PixelFormat.RGB, DataFormat.Float)
         tex:genMipmap()
         local back = readAll(tex:getDataBytes(PixelFormat.RGBA, DataFormat.U8), 'readU8', 32)
+        ---@type integer[]
         local expect = {}
         for i = 0, 7 do
             expect[#expect + 1] = math.floor(i / 7 * 255 + 0.5); expect[#expect + 1] = 128
@@ -242,6 +260,7 @@ function TexKinds:onInit()
     -- 3D with mips.
     do
         local tex = Tex3D.Create(4, 4, 4, TexFormat.R8, { mips = true })
+        ---@type integer[]
         local px = {}
         for i = 0, 63 do px[#px + 1] = i * 4 end
         tex:setDataBytes(writeU8s(px), PixelFormat.Red, DataFormat.U8)
@@ -255,6 +274,7 @@ function TexKinds:onInit()
         local tex = TexCube.Create(4, TexFormat.RGBA8, { mips = true })
         local okAll = true
         for f = 0, 5 do
+            ---@type integer[]
             local px = {}
             for i = 0, 15 do
                 px[#px + 1] = f * 40; px[#px + 1] = i * 16; px[#px + 1] = 255 - i * 16; px[#px + 1] = 255
@@ -286,6 +306,7 @@ function TexKinds:eventLoop()
     self.frames = self.frames + 1
 
     -- Tickets resolve a few frames after they were issued.
+    ---@type { name: string, ticket: any, verify: fun(bytes: Bytes): boolean }[]
     local waiting = {}
     for _, p in ipairs(pending) do
         if p.ticket:ready() then

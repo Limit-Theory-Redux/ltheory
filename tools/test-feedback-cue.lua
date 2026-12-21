@@ -22,28 +22,22 @@ package.path = table.concat({
     package.path,
 }, ";")
 
--- Minimal engine shims
-dofile(repoRoot .. "/script/Core/Structures/Class.lua")
+-- Shared headless engine shims
+local HeadlessEnv = dofile(repoRoot .. "/tools/lib/headless_env.lua")
+HeadlessEnv.setup({ repoRoot = repoRoot })
 
 local warnMessages = {}
-Log = {
+HeadlessEnv.setGlobal("Log", {
     Warn = function(fmt, ...)
         warnMessages[#warnMessages + 1] = string.format(fmt, ...)
     end,
     Error = function(fmt, ...) io.stderr:write("ERROR " .. string.format(fmt, ...) .. "\n") end,
     Info = function() end,
     Debug = function() end,
-}
-Math = {
-    Round = function(x) return math.floor(x + 0.5) end,
-    Clamp = function(x, lo, hi) return math.max(lo, math.min(hi, x)) end,
-}
-rawtype = type
-function Vec3f(x, y, z) return { x = x or 0, y = y or 0, z = z or 0 } end
-function Position(x, y, z) return { x = x or 0, y = y or 0, z = z or 0 } end
+})
 
 -- Minimal Enums required by Sfx.lua module-level tables
-Enums = {
+HeadlessEnv.setGlobal("Enums", {
     Weapon = {
         MountSizeClass = { S = 1, M = 2, L = 3, C = 4 },
         LauncherFamily = { Missile = 1 },
@@ -51,21 +45,21 @@ Enums = {
         Effect = { Beam = 1 },
         Projectile = { LaserBolt = 1, Flak = 2, RailSlug = 3, Plasma = 4 },
     },
-}
+})
 
 -- Controllable clock for Engine:getTime()
 local simClock = 100.0
-Engine = {
+HeadlessEnv.setGlobal("Engine", {
     getTime = function() return simClock end,
-}
+})
 
 -- Load real SpeedFeelConfig.lua
-Config = {
+HeadlessEnv.setGlobal("Config", {
     render = {},
     audio = {
         general = { soundEnabled = true, masterVolume = 1, musicVolume = 1, effectsVolume = 1, voiceVolume = 1 },
     },
-}
+})
 dofile(repoRoot .. "/script/Config/Render/SpeedFeelConfig.lua")
 
 -- Real CameraShake + lightweight CameraManager stub
@@ -74,27 +68,28 @@ local mockEye = { x = 0, y = 0, z = 0 }
 local mockShake = CameraShake()
 local mockActiveCamera = "main"
 
-package.preload["Modules.Cameras.Managers.CameraManager"] = function()
+HeadlessEnv.setPreload("Modules.Cameras.Managers.CameraManager", function()
     return {
         getShake = function() return mockShake end,
         getEye = function() return mockEye end,
         getRight = function() return { x = 1, y = 0, z = 0 } end,
         getActiveCameraName = function() return mockActiveCamera end,
     }
-end
+end)
 
 -- Mock audio sink on Meridian
 local playedSfx = {}
-Meridian = {
-    docked = nil,
+local mockMeridian = {
+    docked = nil --[[@as table<string, unknown>|nil]],
     audio = {
         playSfx = function(_, kind, vol)
             playedSfx[#playedSfx + 1] = { kind = kind, vol = vol }
         end,
     },
 }
+HeadlessEnv.setGlobal("Meridian", mockMeridian)
 
-GameState = {
+local mockGameState = {
     paused = false,
     audio = {
         soundEnabled = true,
@@ -106,6 +101,7 @@ GameState = {
         shakeIntensity = 1.0,
     },
 }
+HeadlessEnv.setGlobal("GameState", mockGameState)
 
 local Sfx = require("Shared.Audio.Sfx")
 local CameraImpulse = require("Modules.Cameras.Managers.CameraImpulse")
@@ -130,13 +126,13 @@ local function resetState(t)
     mockShake:reset()
     CameraImpulse.reset(true)
     FeedbackCue.reset()
-    Meridian.docked = nil
-    GameState.paused = false
-    GameState.audio.soundEnabled = true
-    GameState.audio.masterVolume = 1.0
-    GameState.audio.effectsVolume = 1.0
-    GameState.render.speedShake = true
-    GameState.render.shakeIntensity = 1.0
+    mockMeridian.docked = nil
+    mockGameState.paused = false
+    mockGameState.audio.soundEnabled = true
+    mockGameState.audio.masterVolume = 1.0
+    mockGameState.audio.effectsVolume = 1.0
+    mockGameState.render.speedShake = true
+    mockGameState.render.shakeIntensity = 1.0
 end
 
 --------------------------------------------------------------------------------
@@ -279,19 +275,19 @@ check("shield_break deduplicates both channels inside minGap", sb1 == true and t
 -- 6. Independent audio and camera shake settings guards
 --------------------------------------------------------------------------------
 resetState(800.0)
-GameState.audio.soundEnabled = false
+mockGameState.audio.soundEnabled = false
 local mutedOk, mutedTrauma = FeedbackCue.emit("shield_break")
 check("soundEnabled=false mutes audio", mutedOk == true and #playedSfx == 0)
 check("soundEnabled=false still allows camera shake", mutedTrauma > 0 and mockShake.trauma > 0)
 
 resetState(810.0)
-GameState.render.speedShake = false
+mockGameState.render.speedShake = false
 local noShakeOk, noShakeTrauma = FeedbackCue.emit("shield_break")
 check("speedShake=false suppresses camera trauma", noShakeOk == true and noShakeTrauma == 0 and mockShake.trauma == 0)
 check("speedShake=false preserves audio cue", #playedSfx == 1 and playedSfx[1].kind == "shield_fizz")
 
 resetState(820.0)
-Meridian.docked = { label = "Station" }
+mockMeridian.docked = { label = "Station" }
 local dockedOk, dockedTrauma = FeedbackCue.emit("shield_break")
 check("docked suppresses camera trauma while preserving audio", dockedOk == true and dockedTrauma == 0 and #playedSfx == 1)
 
@@ -302,7 +298,7 @@ resetState(900.0)
 -- Use a non-allocating mock audio sink and disable JIT trace compilation
 -- during the measurement window so collectgarbage("count") measures pure Lua
 -- heap allocations (tables, strings, closures) without JIT buffer noise.
-Meridian.audio.playSfx = function() end
+mockMeridian.audio.playSfx = function() end
 if jit and jit.off then jit.off() end
 FeedbackCue.emit("shield_break")
 simClock = simClock + 1.0

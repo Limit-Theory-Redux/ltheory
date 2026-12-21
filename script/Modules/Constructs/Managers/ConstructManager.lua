@@ -57,6 +57,7 @@ function ConstructManager:createShip(args)
     assert(isKnownShipType(args.shipType),
         "ship construction requires a known Enums.ShipType value")
     local scope = ConstructionScope(self.registry, self.physicsWorld)
+    ---@type boolean, ConstructHandle|string
     local ok, result = xpcall(function()
         local root = ShipGenerator:create(args.seed, args.shipType, args.config, args.stats)
         local bodyComponent = root:get(PhysicsComponents.RigidBody)
@@ -82,6 +83,7 @@ function ConstructManager:createShip(args)
         scope:rollback()
         error(result, 0)
     end
+    ---@cast result ConstructHandle
     table.insert(self.handles, result)
     return result
 end
@@ -97,6 +99,7 @@ function ConstructManager:createTarget(args)
     assert(isKnownShipType(args.shipType),
         "target construction requires a known Enums.ShipType value")
     local scope = ConstructionScope(self.registry, self.physicsWorld)
+    ---@type boolean, ConstructHandle|string
     local ok, result = xpcall(function()
         local target = TargetGenerator:create(args.seed, args)
         scope:trackEntity(target.entity, true)
@@ -120,6 +123,7 @@ function ConstructManager:createTarget(args)
         scope:rollback()
         error(result, 0)
     end
+    ---@cast result ConstructHandle
     table.insert(self.handles, result)
     return result
 end

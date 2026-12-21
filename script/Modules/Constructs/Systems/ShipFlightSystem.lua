@@ -175,6 +175,10 @@ local function applySteering(shipEntity, rb, pitch, yaw, roll, dt, rateScale)
 
     --- The new rate about one axis: toward the rate asked for, by the gain's
     --- share of the difference, at most the acceleration limit this step.
+    ---@param input number
+    ---@param current number
+    ---@param limit number
+    ---@return number
     local function axisRate(input, current, limit)
         local desired = Math.Clamp(input, -1, 1) * limit
         local change = (desired - current) * math.min(1, gain * step)
@@ -444,7 +448,10 @@ function ShipFlightSystem:steerToward(shipEntity, course, dt)
     local sinA = math.sqrt(yawPart * yawPart + pitchPart * pitchPart)
     local cosA = fwd.x * course.x + fwd.y * course.y + fwd.z * course.z
     local angle = math.atan2(sinA, cosA)
-    local yaw, pitch
+    ---@type number
+    local yaw
+    ---@type number
+    local pitch
     if sinA > 1e-6 then
         yaw, pitch = angle * yawPart / sinA, angle * pitchPart / sinA
     elseif cosA < 0 then

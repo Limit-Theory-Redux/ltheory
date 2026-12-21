@@ -79,6 +79,7 @@ function BasicShapes.Prism(stacks, slices)
 
     -- Polys
     do -- Top Cap
+        ---@type integer[]
         local poly = {}
         for i = 0, slices - 1 do
             poly[#poly + 1] = i % slices
@@ -87,6 +88,7 @@ function BasicShapes.Prism(stacks, slices)
     end
 
     do -- Bottom Cap
+        ---@type integer[]
         local poly = {}
         local offset = (stacks - 1) * slices
         -- NOTE : Bottom winding must be opposite top
@@ -363,6 +365,7 @@ function BasicShapes.IrregularPrism(rng, res, numV)
         table.insert(angles, angles2[j])
         j = j + 1
     end
+    ---@type number[]
     local radii = {}
     for i = 1, #angles do
         radii[i] = rng:getUniformRange(maxRadius / 2.0, maxRadius)
@@ -383,6 +386,7 @@ function BasicShapes.IrregularPrism(rng, res, numV)
     end
 
     -- create poly for base face
+    ---@type integer[]
     local face = {}
     for i = 0, #self.verts - 1 do
         face[#face + 1] = i

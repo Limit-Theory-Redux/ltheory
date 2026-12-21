@@ -269,6 +269,7 @@ function StatusPanel.render()
         Gui:setFixedSize(barW, 3)
         Gui:setSpacing(0)
         for i, sh in ipairs(shares) do
+            ---@type number
             local sw = i == #shares and (barW - used) or math.floor(barW * sh.share + 0.5)
             if sw > 0 then
                 local _, col = Polities:holderName(sh.id)

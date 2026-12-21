@@ -36,6 +36,7 @@ return function(MeridianClass, D)
 function Meridian:handOverFactionGear(quiet)
     local dock = self.docked
     if not dock or dock.outpost or not dock.key then return {} end
+    ---@type string[]
     local names = {}
     for _, f in ipairs(FactionRanks:handOver(dock.faction, PlayerFactories:hangar(dock.key))) do
         names[#names + 1] = f.displayName
@@ -109,6 +110,7 @@ function Meridian:interaction()
     if gate then
         local dest = gate.destination
         local levels = Config.game.hostility.levels
+        ---@type { name: string, color: number[] }
         local level = levels[dest.hostility] or levels[1]
         local held, heldColor = require("Modules.NPC.Polities"):describe(dest.id)
         local slow = self:slowEnoughForGate()
@@ -341,7 +343,10 @@ end
 --- This system's stations by key, for the market and the player's lines.
 ---@return Entity[] stations, table<Entity, string> keys
 function Meridian:marketStations()
-    local stations, keys = {}, {}
+    ---@type Entity[]
+    local stations = {}
+    ---@type table<Entity, string>
+    local keys = {}
     local places = self.npcs and self.npcs.places
     for _, dock in ipairs(places and places.docks or {}) do
         if dock.key and dock.entity:isValid() then

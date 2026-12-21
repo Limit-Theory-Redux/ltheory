@@ -60,7 +60,10 @@ end
 ---@return boolean changed
 function ActionBar.sync(ship, refs)
     local bar = ActionBar.of(ship)
-    local present, onBar = {}, {}
+    ---@type table<string, boolean>
+    local present = {}
+    ---@type table<string, boolean>
+    local onBar = {}
     for _, ref in ipairs(refs) do present[ref] = true end
     local changed = false
     for slot, ref in pairs(bar) do

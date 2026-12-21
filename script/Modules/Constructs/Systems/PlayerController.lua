@@ -1,6 +1,6 @@
 local CameraEntity            = require("Modules.Cameras.Entities").Camera
 local CameraManager           = require("Modules.Cameras.Managers.CameraManager")
-local _                       = require("Modules.Cameras.Systems.CameraSystem") -- subscribes to Input + PreRender
+require("Modules.Cameras.Systems.CameraSystem") -- subscribes to Input + PreRender
 local CameraDataComponent     = require("Modules.Cameras.Components.CameraDataComponent")
 local ChaseCameraController   = require("Modules.Cameras.Managers.CameraControllers.ChaseCameraController")
 local OrbitCameraController   = require("Modules.Cameras.Managers.CameraControllers.OrbitCameraController")
@@ -27,10 +27,10 @@ local ShipFraming             = require("Modules.Cameras.ShipFraming")
 ---@class PlayerControllerConfig
 ---@field cycleModes? integer[]
 ---@field chase? { posRel?: Vec3f, lookAtRel?: Vec3f }
----@field firstPerson? table<string, unknown>
----@field orbit? table<string, unknown>
----@field free? table<string, unknown>
----@field rts? table<string, unknown>
+---@field firstPerson? table<string, number>
+---@field orbit? table<string, number>
+---@field free? table<string, number>
+---@field rts? table<string, number>
 
 ---@class PlayerController
 ---@field public ship Entity
@@ -326,7 +326,7 @@ function PlayerController:update(dt)
     if self.dead then return end
     -- Travel drive always updates (even with map open — ship keeps moving)
     local ShipActions = require("Input.ActionBindings.ShipActions")
-    for _, binding in pairs(ShipActions) do
+    for _, binding in pairs(ShipActions --[[@as table<string, { update: fun(self: table<string, any>, dt: number) }>]]) do
         binding:update(dt)
     end
     TravelDriveSystem:update(dt, self.ship)
@@ -441,8 +441,9 @@ end
 function PlayerController:shipOrbitRange()
     local base = self.shipOrbitDistances
     local r = ShipFraming.radius(self.ship)
+    ---@type table<string, number>
     local range = {}
-    for k, v in pairs(base) do range[k] = v end
+    for k, v in pairs(base --[[@as table<string, number>]]) do range[k] = v end
     range.minDistance = math.max(base.minDistance, r * ShipFraming.CLEARANCE)
     range.distance = math.max(base.distance, r * 3.0)
     range.maxDistance = math.max(base.maxDistance, r * 60.0)

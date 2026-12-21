@@ -11,6 +11,11 @@ local MeshBuilder = require("Shared.Gen.Models.MeshBuilder")
 --- logistics lanes around nearby stations (`SpaceStationEntity`). Purely visual
 --- (no physics, no AI, zero heap churn per frame).
 ---@class StationDroneSystem
+---@field drones Entity[]
+---@field stations { entity: Entity, first: integer, count: integer }[]
+---@field untilPick number
+---@field simTime number
+---@field subscribed boolean
 local StationDroneSystem = {
     drones = {},
     stations = {},
@@ -81,6 +86,7 @@ end
 ---@param eye Position
 ---@return integer
 function StationDroneSystem:pickStations(eye)
+    ---@type { entity: Entity, dist: number }[]
     local found = {}
     for entity in Registry:iterEntities(Physics.RigidBody) do
         local nameCmp = entity:get(Core.Name)
@@ -98,7 +104,9 @@ function StationDroneSystem:pickStations(eye)
         end
     end
     table.sort(found, function(a, b) return a.dist < b.dist end)
-    local kept, used = {}, 0
+    ---@type { entity: Entity, first: integer, count: integer }[]
+    local kept = {}
+    local used = 0
     for _, f in ipairs(found) do
         local count = math.min(PER_STATION, MAX_DRONES - used)
         if count <= 0 then break end
@@ -126,6 +134,7 @@ function StationDroneSystem:onPreRender(e)
     end
 
     local t = self.simTime
+    ---@type integer
     local usedCount = 0
 
     for _, st in ipairs(self.stations) do
@@ -141,7 +150,7 @@ function StationDroneSystem:onPreRender(e)
 
                 for k = 1, st.count do
                     local slot = st.first + k - 1
-                    usedCount = math.max(usedCount, slot)
+                    if slot > usedCount then usedCount = slot end
                     local drone = self:getDrone(slot)
                     local drb = drone:get(Physics.RigidBody):getRigidBody()
                     local rend = drone:get(Rendering.Render)

@@ -44,6 +44,9 @@ local HULL_TABLE = {
 -- The reference scene, top down: distance (m) and bearing (degrees) from the
 -- sensor, in its plane.
 local function referenceScene()
+    ---@param dist number
+    ---@param bearing number
+    ---@return { x: number, y: number, z: number }
     local function at(dist, bearing)
         return { x = dist * math.sin(bearing * DEG), y = 0, z = dist * math.cos(bearing * DEG) }
     end
@@ -139,8 +142,12 @@ local ECHOES = {
     capital = "Star scan=0 (0.00) pulse=0.00; Planet scan=0 (2.13) pulse=9.26e+5; Station scan=0 (667) pulse=1.81e+6; Freighter scan=3 (5.00e+3) pulse=4.88e+5; Fighter scan=0 (646) pulse=1.44e+3; Asteroid scan=0 (444) pulse=1.21e+7; Asteroid scan=0 (132) pulse=1.07e+6; Wreck scan=4 (5.00e+5) pulse=1.10e+10",
 }
 
+---@type string[]
 local failures = {}
 
+---@param ok any
+---@param fmt string
+---@param ... any
 local function check(ok, fmt, ...)
     if not ok then failures[#failures + 1] = string.format(fmt, ...) end
 end
@@ -155,7 +162,10 @@ local function close(actual, reference)
     return math.abs(actual - reference) <= 0.006 * math.abs(reference)
 end
 
+---@param line string
+---@return string[]
 local function split(line)
+    ---@type string[]
     local parts = {}
     for part in (line .. "; "):gmatch("(.-); ") do parts[#parts + 1] = part end
     return parts
@@ -190,7 +200,8 @@ local function checkScene()
         if options.resolutionRule then state.resolutionRule = options.resolutionRule end
         if options.merge ~= nil then state.merge = options.merge end
         if options.fighter then
-            for key, value in pairs(options.fighter) do state.objects[5][key] = value end
+            local fighterObj = state.objects[5] --[[@as table<string, any>]]
+            for key, value in pairs(options.fighter --[[@as table<string, any>]]) do fighterObj[key] = value end
         end
         local results = SensorModel.evaluate(state)
         local name = string.format("%s in %s%s", hull, surroundings,

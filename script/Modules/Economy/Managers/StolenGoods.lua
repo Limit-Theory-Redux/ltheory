@@ -85,6 +85,7 @@ end
 ---@param hidden number|nil tonnes a scan cannot see
 ---@return { itemId: integer, units: integer, contraband: boolean }[] found, { id: integer, units: integer }[] concealed
 function StolenGoods.scan(hold, now, hidden)
+    ---@type { itemId: integer, units: integer, contraband: boolean, mass: number, worth: number }[]
     local illegal = {}
     for _, entry in ipairs(hold:list()) do
         local id = entry.item.id
@@ -98,7 +99,10 @@ function StolenGoods.scan(hold, now, hidden)
     end
     table.sort(illegal, function(a, b) return a.worth > b.worth end)
     local room = hidden or 0
-    local found, concealed = {}, {}
+    ---@type { itemId: integer, units: integer, contraband: boolean }[]
+    local found = {}
+    ---@type { id: integer, units: integer }[]
+    local concealed = {}
     for _, f in ipairs(illegal) do
         local hide = math.min(f.units, math.floor(room / f.mass + 1e-9))
         if hide > 0 then

@@ -99,12 +99,15 @@ function ShipFittingSystem:computeStats(ship)
 
     local fitted = loadout:listAll()
     for _, def in ipairs(fitted) do
-        for stat, value in pairs(def.effects and def.effects.add or {}) do
-            if value > 0 then
-                addPos[stat] = addPos[stat] or {}
-                addPos[stat][#addPos[stat] + 1] = value
-            else
-                stats[stat] = (stats[stat] or 0) + value
+        local addEffects = def.effects and def.effects.add
+        if addEffects then
+            for stat, value in pairs(addEffects --[[@as table<string, number>]]) do
+                if value > 0 then
+                    addPos[stat] = addPos[stat] or {}
+                    addPos[stat][#addPos[stat] + 1] = value
+                else
+                    stats[stat] = (stats[stat] or 0) + value
+                end
             end
         end
     end
@@ -117,12 +120,15 @@ function ShipFittingSystem:computeStats(ship)
     end
 
     for _, def in ipairs(fitted) do
-        for stat, value in pairs(def.effects and def.effects.scale or {}) do
-            if value > 1 then
-                scalePos[stat] = scalePos[stat] or {}
-                scalePos[stat][#scalePos[stat] + 1] = value
-            else
-                stats[stat] = (stats[stat] or 1) * value
+        local scaleEffects = def.effects and def.effects.scale
+        if scaleEffects then
+            for stat, value in pairs(scaleEffects --[[@as table<string, number>]]) do
+                if value > 1 then
+                    scalePos[stat] = scalePos[stat] or {}
+                    scalePos[stat][#scalePos[stat] + 1] = value
+                else
+                    stats[stat] = (stats[stat] or 1) * value
+                end
             end
         end
     end
@@ -216,6 +222,7 @@ function ShipFittingSystem:apply(ship)
         if rend then
             if not ship._baseRenderMeshes then
                 local existing = rend:getMeshes() or {}
+                ---@type MeshWithMaterial[]
                 local base = {}
                 for i = 1, #existing do base[i] = existing[i] end
                 ship._baseRenderMeshes = base
@@ -225,6 +232,7 @@ function ShipFittingSystem:apply(ship)
             local dims = meta and meta.dimensions or nil
             local ModuleModels = require("Shared.Gen.Models.ModuleModels")
             local ok, modMeshes = pcall(ModuleModels.buildForLoadout, loadout, dims)
+            ---@type MeshWithMaterial[]
             local combined = {}
             for i = 1, #ship._baseRenderMeshes do
                 combined[#combined + 1] = ship._baseRenderMeshes[i]
@@ -274,7 +282,12 @@ local MOUNT_TOKEN = {
 ---@return string
 function ShipFittingSystem.formatMountName(mountId)
     if not mountId or mountId == "" then return "Weapon Mount" end
-    local side, surface, parts = nil, nil, {}
+    ---@type string|nil
+    local side = nil
+    ---@type string|nil
+    local surface = nil
+    ---@type string[]
+    local parts = {}
     for tok in tostring(mountId):lower():gmatch("[^_%-%s]+") do
         if MOUNT_SIDE[tok] then
             side = MOUNT_SIDE[tok]
@@ -284,6 +297,7 @@ function ShipFittingSystem.formatMountName(mountId)
             parts[#parts + 1] = MOUNT_TOKEN[tok] or (tok:sub(1, 1):upper() .. tok:sub(2))
         end
     end
+    ---@type string[]
     local out = {}
     if side then out[#out + 1] = side end
     if surface then out[#out + 1] = surface end
@@ -296,19 +310,23 @@ end
 ---@param ship Entity
 ---@return { mountId: string, sizeClass: string|nil, turret: TurretComponent, entity: Entity|nil, body: RigidBody|nil, minimumTurretScale: number|nil }[]
 function ShipFittingSystem:mounts(ship)
+    ---@type { mountId: string, sizeClass: string|nil, turret: TurretComponent, entity: Entity|nil, body: RigidBody|nil, minimumTurretScale: number|nil }[]
     local rows = {}
+    ---@type WeaponMount[]|nil
     local handle = ship.turretHandles or ship.turrets
-    for _, turret in ipairs(handle or {}) do
-        local component = turret.component or turret
-        if component and component.getMountId then
-            rows[#rows + 1] = {
-                mountId = component:getMountId(),
-                sizeClass = component.mountSizeClass,
-                turret = component,
-                entity = turret.entity,
-                body = turret.body,
-                minimumTurretScale = turret.minimumTurretScale,
-            }
+    if handle then
+        for _, turret in ipairs(handle) do
+            local component = turret.component or turret
+            if component and component.getMountId then
+                rows[#rows + 1] = {
+                    mountId = component:getMountId(),
+                    sizeClass = component.mountSizeClass,
+                    turret = component,
+                    entity = turret.entity,
+                    body = turret.body,
+                    minimumTurretScale = turret.minimumTurretScale,
+                }
+            end
         end
     end
     table.sort(rows, function(a, b) return a.mountId < b.mountId end)
@@ -343,6 +361,7 @@ end
 function ShipFittingSystem:fitWeapon(ship, store, mountId, def)
     local loadout = ship:get(ConstructComponents.Loadout)
     if not loadout then return false, "this ship cannot be refitted" end
+    ---@type { mountId: string, sizeClass: string|nil, turret: TurretComponent, entity: Entity|nil, body: RigidBody|nil, minimumTurretScale: number|nil }|nil
     local mount
     for _, candidate in ipairs(self:mounts(ship)) do
         if candidate.mountId == mountId then mount = candidate end
@@ -536,6 +555,7 @@ end
 ---@param store StockComponent
 ---@return { fitting: FittingDefinition, units: integer }[]
 function ShipFittingSystem:fittableFrom(_ship, store)
+    ---@type { fitting: FittingDefinition, units: integer }[]
     local rows = {}
     if not store then return rows end
     for _, row in ipairs(store:list()) do

@@ -285,18 +285,27 @@ end
 function WeaponSystem:aimTurret(turret, origin, target, dt, weapon, baseRotation, trackingConfig)
     assert(turret and origin and target and dt >= 0 and weapon)
 
-    local dx, dy, dz = target.x - origin.x, target.y - origin.y, target.z - origin.z
+    local dx = target.x - origin.x
+    local dy = target.y - origin.y
+    local dz = target.z - origin.z
+    local adx, ady, adz = dx, dy, dz
     if baseRotation then
         -- Into the mount's axes: the base rotation's inverse (its conjugate, a unit quaternion).
-        local qx, qy, qz, qw = -baseRotation.x, -baseRotation.y, -baseRotation.z, baseRotation.w
-        local tx, ty, tz = 2 * (qy * dz - qz * dy), 2 * (qz * dx - qx * dz), 2 * (qx * dy - qy * dx)
-        dx, dy, dz = dx + qw * tx + (qy * tz - qz * ty), dy + qw * ty + (qz * tx - qx * tz),
-            dz + qw * tz + (qx * ty - qy * tx)
+        local qx = -baseRotation.x
+        local qy = -baseRotation.y
+        local qz = -baseRotation.z
+        local qw = baseRotation.w
+        local tx = 2 * (qy * dz - qz * dy)
+        local ty = 2 * (qz * dx - qx * dz)
+        local tz = 2 * (qx * dy - qy * dx)
+        adx = dx + qw * tx + (qy * tz - qz * ty)
+        ady = dy + qw * ty + (qz * tx - qx * tz)
+        adz = dz + qw * tz + (qx * ty - qy * tx)
     end
     local rawDesiredYaw, rawDesiredPitch = 0, 0
-    local horizontal = math.sqrt(dx * dx + dz * dz)
-    if horizontal >= ROOT_EPSILON or math.abs(dy) >= ROOT_EPSILON then
-        rawDesiredYaw, rawDesiredPitch = math.atan2(-dx, -dz), math.atan2(dy, horizontal)
+    local horizontal = math.sqrt(adx * adx + adz * adz)
+    if horizontal >= ROOT_EPSILON or math.abs(ady) >= ROOT_EPSILON then
+        rawDesiredYaw, rawDesiredPitch = math.atan2(-adx, -adz), math.atan2(ady, horizontal)
     end
     local desiredYaw = clamp(rawDesiredYaw, turret.yawMin, turret.yawMax)
     local desiredPitch = clamp(rawDesiredPitch, turret.pitchMin, turret.pitchMax)

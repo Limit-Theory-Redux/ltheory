@@ -177,6 +177,7 @@ end
 ---@return GenShape|nil
 function Cluster.GenerateRingSafe(style, r)
     r = r or 1
+    ---@type GenShape|nil
     local ring
     local ringType = style.rng:getInt(1, 2)
     if ringType == 1 then
@@ -193,6 +194,7 @@ end
 ---@return GenShape|nil
 function Cluster.GenerateRing(style, r, addConnector)
     r = r or 1
+    ---@type GenShape|nil
     local ring
     local ringType = style.rng:getInt(1, 2)
     if ringType == 1 then
@@ -216,6 +218,7 @@ end
 ---@return GenShape|nil
 function Cluster.GenerateColumn(style, l)
     l = l or 1
+    ---@type GenShape|nil
     local col
 
     local colType = style.rng:getInt(1, 4)

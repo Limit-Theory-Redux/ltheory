@@ -92,9 +92,11 @@ function Meridian:populateSystem()
     -- Pirates lie in wait among a belt's rocks instead: Think.lurkSpot.)
     -- Nothing in the star's radiation (StarHazard.keepOut)
     local StarHazard = require("Modules.Exploration.Managers.StarHazard")
-    for i, p in ipairs(places.pointsOfInterest) do
+    ---@type Position[]
+    local pois = places.pointsOfInterest
+    for i, p in ipairs(pois) do
         local safe = StarHazard.keepOut(self, p)
-        places.pointsOfInterest[i] = Position(safe.x, safe.y, safe.z)
+        pois[i] = Position(safe.x, safe.y, safe.z)
     end
     -- Stations are docks (Legacy Dockable), owned by Config.game.docking.owner
     local system = self.galaxy and self.galaxy.systems[self.currentSystemId]
@@ -642,6 +644,7 @@ function Meridian:defaultShipSpawn()
 
         local bestIdx, bestDistSq = 1, math.huge
         for i = 1, #asteroids do
+            ---@type { px: number, py: number, pz: number, scale: number }
             local a = asteroids[i]
             local dx = (ox + a.px) - planetPos.x
             local dy = (oy + a.py) - planetPos.y
@@ -650,13 +653,19 @@ function Meridian:defaultShipSpawn()
             if d < bestDistSq then bestDistSq = d; bestIdx = i end
         end
 
+        ---@type { px: number, py: number, pz: number, scale: number }|nil
         local a = asteroids[bestIdx]
         if a then
             -- Just off the rock's surface, on the side away from the planet
             local ax, ay, az = ox + a.px, oy + a.py, oz + a.pz
             local clearDist = a.scale * 2.0
             local px, py, pz = planetPos.x, planetPos.y, planetPos.z
-            local nx, ny, nz = ax - px, ay - py, az - pz
+            ---@type number
+            local nx = ax - px
+            ---@type number
+            local ny = ay - py
+            ---@type number
+            local nz = az - pz
             local len = math.sqrt(nx * nx + ny * ny + nz * nz)
             if len > 1e-9 then nx, ny, nz = nx / len, ny / len, nz / len end
             return Position(ax + nx * clearDist, ay + ny * clearDist, az + nz * clearDist)
@@ -672,7 +681,12 @@ function Meridian:defaultShipSpawn()
                 sx, sy, sz = p.x, p.y, p.z
             end
         end
-        local nx, ny, nz = planetPos.x - sx, planetPos.y - sy, planetPos.z - sz
+        ---@type number
+        local nx = planetPos.x - sx
+        ---@type number
+        local ny = planetPos.y - sy
+        ---@type number
+        local nz = planetPos.z - sz
         local len = math.sqrt(nx * nx + ny * ny + nz * nz)
         if len > 1e-9 then nx, ny, nz = nx / len, ny / len, nz / len else nx, ny, nz = 1, 0, 0 end
         local d = radius * cfg.shipSpawnOffset
@@ -754,6 +768,7 @@ function Meridian:createPlayerShip(position, shipType, hullIdx, seed, archetype)
     if gunship then
         -- Turn like the fighter: torque scaled by the size difference
         local turnScaleCfg = Config.game.playerGunship.turnScale
+        ---@type number
         local turnScale
         if turnScaleCfg == "auto" then
             local ratio = rb:getBoundingRadius() / hullCfg.radius[hullIdx]
@@ -798,6 +813,7 @@ function Meridian:createPlayerShip(position, shipType, hullIdx, seed, archetype)
         -- ones, or all of them when unarmed) still have to ride the ship,
         -- or they hang where it spawned
         if self.playerTurretRiders then self.weaponCombat:removeRiders(self.playerTurretRiders) end
+        ---@type table<string, boolean>
         local batteryMounts = {}
         for _, mountId in ipairs(armed and armed.mountIds or {}) do batteryMounts[mountId] = true end
         self.playerTurretRiders = self.weaponCombat:addRiders(gunship, batteryMounts)
@@ -819,7 +835,12 @@ function Meridian:armedConstruction(construction)
     if not construction then return nil end
     local loadout = self.playerShip and self.playerShip:get(ConstructComponents.Loadout)
     if not loadout then return construction end
-    local turrets, turretsById, mountIds = {}, {}, {}
+    ---@type WeaponMount[]
+    local turrets = {}
+    ---@type table<string, WeaponMount>
+    local turretsById = {}
+    ---@type string[]
+    local mountIds = {}
     for _, turret in ipairs(construction.turrets or {}) do
         local mountId = turret.component and turret.component:getMountId() or turret.mountId
         -- A gun, not a tool: the mining laser's mount is not in the battery
@@ -835,8 +856,9 @@ function Meridian:armedConstruction(construction)
         return nil
     end
     if #turrets == #(construction.turrets or {}) then return construction end
+    ---@type table<string, any>
     local armed = {}
-    for key, value in pairs(construction) do armed[key] = value end
+    for key, value in pairs(construction --[[@as table<string, any>]]) do armed[key] = value end
     armed.turrets = turrets
     armed.turretsById = turretsById
     armed.mountIds = mountIds
@@ -915,6 +937,7 @@ function Meridian:attachStationWeaponBattery(station, stationLabel, hostilityIdx
     if not rbCmp or not body or not hardpoints or #hardpoints == 0 then return nil end
 
     local owner = Polities:ownerOf(self.currentSystemId)
+    ---@type string
     local team
     if station.stationArchetype == "hideout" then
         team = Factions.here(Factions.Pirate, self.currentSystemId)
@@ -933,6 +956,7 @@ function Meridian:attachStationWeaponBattery(station, stationLabel, hostilityIdx
     local hostileTeams = Factions.hostileTeams(team)
 
     local WeaponRegistry = require("Shared.Registries.WeaponRegistry")
+    ---@type integer
     local weaponId
     if team == Factions.Player then
         weaponId = Enums.Weapon.Type.LaserGreen
@@ -964,9 +988,13 @@ function Meridian:attachStationWeaponBattery(station, stationLabel, hostilityIdx
     local bodyScale = math.max((body.getScale and body:getScale()) or (self.cfg and self.cfg.stationScale) or 1.0, 0.0001)
     local minLocalDist = (radius / bodyScale) * 1.06
 
+    ---@type string[]
     local mountIds = {}
+    ---@type WeaponMount[]
     local turrets = {}
+    ---@type table<string, WeaponMount>
     local turretsById = {}
+    ---@type { mountId: string, weapon: WeaponDefinition }[]
     local loadout = {}
     for idx = 1, turretCount do
         local hp = hardpoints[idx]
@@ -1075,6 +1103,7 @@ function Meridian:spawnStations()
     for i = 1, numStations do
         local planet = self.planets[i]
         local transform = planet:get(PhysicsComponents.Transform)
+        ---@cast transform TransformComponent
         local planetPos = transform:getPos()
         local planetScale = transform:getScale()
 
@@ -1087,6 +1116,7 @@ function Meridian:spawnStations()
         )
 
         local hasHideout = self.systemHasHideout and self:systemHasHideout(numStations)
+        ---@type string
         local stationArchetype
         if i == 1 then
             stationArchetype = "tradeHub"
@@ -1134,6 +1164,7 @@ function Meridian:spawnStations()
         })
         self:attachStationWeaponBattery(station, stationLabel, hostilityIdx)
         table.insert(self.labeledEntities, { entity = station, label = stationLabel, category = "station" })
+        ---@type { tick?: fun(p?: number) }|nil
         local ls = package.loaded["UI.LoadingScreen"]
         if ls and ls.tick and numStations > 0 then
             ls.tick(0.65 + 0.08 * (i / numStations))
@@ -1147,6 +1178,7 @@ end
 --- `self.stations`, whose keys are their places in the generated list.
 function Meridian:spawnPlayerStations()
     self.playerStationEntities = self.playerStationEntities or {}
+    ---@type { tick?: fun(p?: number) }|nil
     local ls = package.loaded["UI.LoadingScreen"]
     for _, record in ipairs(PlayerStations:inSystem(self.currentSystemId or 1)) do
         self:buildPlayerStation(record)
@@ -1222,9 +1254,11 @@ end
 function Meridian:softenCollisions()
     local pre = self.preStep
     local rb = pre and pre.rb
-    if not rb or not pre.spin then return end
+    if not rb or not pre or not pre.spin then return end
+    ---@cast rb RigidBody
     local me = addressOf(rb)
     local touched = false
+    ---@type RigidBody|nil
     local otherBody = nil
     local collision = Collision()
     while self.world:getNextCollision(collision) do
@@ -1247,7 +1281,12 @@ function Meridian:softenCollisions()
     if self.playerShip and self.playerShip:isValid() and now - (self._lastBumpShieldAt or -10) >= 0.45 then
         self._lastBumpShieldAt = now
         local shipPos = rb:getPos()
-        local dx, dy, dz = 0, 0, 1
+        ---@type number
+        local dx = 0
+        ---@type number
+        local dy = 0
+        ---@type number
+        local dz = 1
         if otherBody then
             local oPos = otherBody:getPos()
             dx, dy, dz = oPos.x - shipPos.x, oPos.y - shipPos.y, oPos.z - shipPos.z
@@ -1281,6 +1320,7 @@ function Meridian:softenCollisions()
         local k = limit / len
         return Vec3f(before.x + dx * k, before.y + dy * k, before.z + dz * k)
     end
+    ---@cast pre table<string, any>
     local spin = held(pre.spin, rb:getVelocityA(), cfg.bumpSpin or 0.35)
     if spin then rb:setVelocityA(spin) end
     local v0 = pre.vel

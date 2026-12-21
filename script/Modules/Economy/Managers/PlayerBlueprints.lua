@@ -11,6 +11,8 @@ local PlayerWallet = require("Modules.Economy.Managers.PlayerWallet")
 ---     bounties or wrecks) that build faster and with a smaller station fee
 ---     (Config.game.progression.copies).
 ---@class PlayerBlueprints
+---@field owned table<integer, { runs: integer }>
+---@field copies table<integer, integer>
 local PlayerBlueprints = {
     owned = {},  -- recipeId -> { runs = integer }
     copies = {}, -- recipeId -> integer (remaining BPC runs)
@@ -36,7 +38,10 @@ function PlayerBlueprints:reset()
     self.owned = {}
     self.copies = {}
     local starter = progression().starterSchematics
-    local classes, named = {}, {}
+    ---@type table<string, boolean>
+    local classes = {}
+    ---@type table<string, boolean>
+    local named = {}
     for _, class in ipairs(starter.classes or {}) do classes[class] = true end
     for _, name in ipairs(starter.include or {}) do named[name] = true end
     for _, recipe in ipairs(Productions:getAll()) do
@@ -192,6 +197,7 @@ function PlayerBlueprints.masteryLadder(recipe)
     local cfg = progression().mastery
     local duration = recipe and recipe.duration or cfg.refSeconds
     local scale = (cfg.refSeconds / math.max(1, duration)) ^ cfg.exponent
+    ---@type { tier: string, need: integer, speed: number, fee: number, bonusChance: number }[]
     local ladder = {}
     local above = math.huge
     for _, level in ipairs(cfg.tiers) do
@@ -217,7 +223,10 @@ function PlayerBlueprints:mastery(recipeId)
     local entry = self.owned[recipeId]
     local runs = entry and (entry.runs or 0) or 0
     local ladder = PlayerBlueprints.masteryLadder(Productions:getDefinition(recipeId))
-    local best, nextUp
+    ---@type { tier: string, need: integer, speed: number, fee: number, bonusChance: number }|nil
+    local best
+    ---@type { tier: string, need: integer, speed: number, fee: number, bonusChance: number }|nil
+    local nextUp
     for _, level in ipairs(ladder) do
         if runs >= level.need then best = level break end
         nextUp = level
@@ -238,6 +247,7 @@ end
 ---@param rng RNG|nil
 ---@return ProductionDefinition|nil
 function PlayerBlueprints:randomDrop(rng)
+    ---@type ProductionDefinition[]
     local pool = {}
     local minValue = progression().copyDrops.minOutputValue
     for _, recipe in ipairs(Productions:getAll()) do
@@ -255,7 +265,10 @@ end
 
 function PlayerBlueprints:save()
     self:ensureInit()
-    local ownedOut, copiesOut = {}, {}
+    ---@type table<string, { runs: integer }>
+    local ownedOut = {}
+    ---@type table<string, integer>
+    local copiesOut = {}
     for id, data in pairs(self.owned) do
         ownedOut[tostring(id)] = { runs = data.runs or 0 }
     end
@@ -270,11 +283,13 @@ function PlayerBlueprints:restore(data)
     self:reset()
     self.owned = {}
     for id, entry in pairs(data.owned) do
-        self.owned[tonumber(id) or id] = { runs = entry.runs }
+        local key = (tonumber(id) or id) --[[@as integer]]
+        self.owned[key] = { runs = entry.runs }
     end
     self.copies = {}
     for id, runs in pairs(data.copies) do
-        self.copies[tonumber(id) or id] = runs
+        local key = (tonumber(id) or id) --[[@as integer]]
+        self.copies[key] = runs
     end
 end
 

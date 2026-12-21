@@ -60,12 +60,16 @@ local WeaponRegistry = require("Shared.Registries.WeaponRegistry")
 ---@overload fun(): ArmedShipBuilder
 local ArmedShipBuilder = Class("ArmedShipBuilder", function() end)
 
+---@generic T
+---@param source T
+---@return T
 local function copyTable(source)
     if rawtype(source) ~= "table" then
         return source
     end
+    ---@type table<any, any>
     local result = {}
-    for key, value in pairs(source) do
+    for key, value in pairs(source --[[@as table<any, any>]]) do
         result[key] = copyTable(value)
     end
     return result
@@ -90,19 +94,19 @@ end
 
 ---@class ProceduralWeaponRecipeEntry
 ---@field key string
----@field args table<string, unknown>
+---@field args table<string, any>
 
 ---@class ArmedShipRecipe
 ---@field seed GameSeed
----@field ship? { shipType: ShipType, config?: table<string, unknown>, stats?: ShipStats }
----@field mountDiscovery? table<string, unknown>
----@field mountPlacement? table<string, unknown>
+---@field ship? { shipType: ShipType, config?: table<string, any>, stats?: ShipStats }
+---@field mountDiscovery? table<string, any>
+---@field mountPlacement? table<string, any>
 ---@field proceduralWeapons? ProceduralWeaponRecipeEntry[]
----@field tracking? table<string, unknown>|false
----@field trackingComponent? table<string, unknown>
----@field control? table<string, unknown>
----@field capacitors? table<string, unknown>
----@field targeting? table<string, unknown>
+---@field tracking? table<string, any>|false
+---@field trackingComponent? table<string, any>
+---@field control? table<string, any>
+---@field capacitors? table<string, any>
+---@field targeting? table<string, any>
 ---@field loadout? LoadoutEntry[]
 ---@field loadoutPolicy? LoadoutPolicy
 ---@field defaultWeapon? LoadoutEntry
@@ -111,23 +115,27 @@ end
 ---@param recipe ArmedShipRecipe
 ---@param seed GameSeed
 ---@param streams ArmedShipSeedStreams
----@return { trackingModule: table<string, unknown>|nil, generatedWeapons: table<string, table<string, unknown>> }
+---@return { trackingModule: table<string, any>|nil, generatedWeapons: table<string, WeaponDefinition> }
 local function generateContent(recipe, seed, streams)
     local contentRng = streams.content
+    ---@type table<string, any>|nil
     local trackingModule
     if recipe.tracking ~= false then
+        ---@type table<string, any>
         local trackingArgs = copyTable(recipe.tracking or {})
         trackingArgs.universeSeed = trackingArgs.universeSeed or seed
         trackingArgs.contentSeed = trackingArgs.contentSeed or contentRng:get64()
         trackingModule = TrackingModuleGenerator:generate(trackingArgs)
     end
 
+    ---@type table<string, WeaponDefinition>
     local generatedWeapons = {}
     for index, entry in ipairs(recipe.proceduralWeapons or {}) do
         assert(type(entry.key) == "string" and #entry.key > 0,
             "procedural weapon recipe " .. tostring(index) .. " requires a key")
         assert(not generatedWeapons[entry.key],
             "procedural weapon recipe duplicates key " .. entry.key)
+        ---@type table<string, any>
         local generatorArgs = copyTable(entry.args)
         generatorArgs.universeSeed = generatorArgs.universeSeed or seed
         generatorArgs.contentSeed = generatorArgs.contentSeed or contentRng:get64()
@@ -150,9 +158,10 @@ function ArmedShipBuilder:resolveWeaponEntry(entry, generatedWeapons)
     local weaponId = entry.weaponId
     local weaponRef = entry.weaponRef
     if entry.generatedKey then
+        ---@type WeaponDefinition|nil
         local generated = nil
         if generatedWeapons then
-            generated = generatedWeapons[entry.generatedKey]
+            generated = generatedWeapons[entry.generatedKey --[[@as string]]]
         end
         assert(generated,
             "loadout references an unknown procedural weapon key: " .. tostring(entry.generatedKey))
@@ -182,13 +191,16 @@ function ArmedShipBuilder:build(recipe, options)
     local armamentManager = options.armamentManager or ShipArmamentManager()
     local streams = createSeedStreams(seed)
     local content = generateContent(recipe, seed, streams)
+    ---@type ConstructHandle|nil
     local shipHandle
 
     local succeeded, result = xpcall(function()
         local shipSpec = copyTable(recipe.ship or {})
         shipSpec.config = shipSpec.config or {}
-        for key, value in pairs(options.shipConfig or {}) do
-            shipSpec.config[key] = value
+        if options.shipConfig then
+            for key, value in pairs(options.shipConfig --[[@as table<string, any>]]) do
+                shipSpec.config[key] = value
+            end
         end
         shipHandle = constructManager:createShip({
             seed = seed,
@@ -213,6 +225,7 @@ function ArmedShipBuilder:build(recipe, options)
             end,
             requireAll = recipe.requireLoadoutForAllMounts ~= false,
         })
+        ---@type WeaponDefinition|nil
         local defaultWeapon
         if recipe.defaultWeapon then
             defaultWeapon = self:resolveWeaponEntry(recipe.defaultWeapon, content.generatedWeapons)

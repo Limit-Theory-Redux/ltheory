@@ -11,7 +11,9 @@ local function normalizeSupportedSizes(value)
         value = { value }
     end
     assert(type(value) == "table", "capacitor supportedSizeClasses must be a table or size string")
+    ---@type string[]
     local result = {}
+    ---@type table<string, boolean>
     local seen = {}
     for _, sizeClass in ipairs(value) do
         local normalized = assert(WeaponMountSizing:normalize(sizeClass))
@@ -86,8 +88,10 @@ end
 ---@field policies table<integer, { id: integer }> by fire mode
 ---@overload fun(config?: table): WeaponCapacitorComponent
 local WeaponCapacitorComponent = Subclass("WeaponCapacitorComponent", Component, function(self, config)
+    ---@cast self WeaponCapacitorComponent
     self:setComponentName("WeaponCapacitor")
     config = config or {}
+    ---@type { id?: string|number, groupId?: integer, supportedSizeClasses?: string|string[], charge?: number, maxCharge?: number, chargeRate?: number }[]
     local bankSpecs = config.banks or config
     self.banks = {}
     self.banksById = {}
@@ -121,13 +125,14 @@ local WeaponCapacitorComponent = Subclass("WeaponCapacitorComponent", Component,
             chargeRate = math.max(0, spec.chargeRate or 0),
             declarationIndex = index,
         }
-        if bank.groupId ~= nil then
-            assert(type(bank.groupId) == "number" and bank.groupId > 0,
+        local groupId = bank.groupId
+        if groupId ~= nil then
+            assert(type(groupId) == "number" and groupId > 0,
                 "capacitor bank groupId must be a positive integer enum")
-            assert(math.floor(bank.groupId) == bank.groupId,
+            assert(math.floor(groupId) == groupId,
                 "capacitor bank groupId must be a positive integer enum")
-            self.banksByGroup[bank.groupId] = self.banksByGroup[bank.groupId] or {}
-            table.insert(self.banksByGroup[bank.groupId], bank)
+            self.banksByGroup[groupId] = self.banksByGroup[groupId] or {}
+            table.insert(self.banksByGroup[groupId], bank)
         end
         self.banksById[id] = bank
         table.insert(self.banks, bank)

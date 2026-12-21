@@ -16,7 +16,9 @@ local StationMotionSystem = {
 local TAU = 2 * math.pi
 local SEEN_DIST_SQ = 120 * 120 -- ~120 GU (~1,200 km)
 local SPIN_DOWN_S = 45
+---@type table<Entity, { [1]: number, [2]: number, [3]: number, [4]: number, [5]: boolean }>
 local placedFrom = setmetatable({}, { __mode = "k" })
+---@type table<Entity, number>
 local lostAtByStation = setmetatable({}, { __mode = "k" })
 
 ---A part's angle about its axis at `t`: turning at its rate, or, since `lostAt`
@@ -55,6 +57,7 @@ end
 function StationMotionSystem:update()
     local t = self.simTime
     local eye = CameraManager:getEye()
+    ---@type Entity[]|nil
     local orphans
 
     for entity, part in Registry:iterEntities(Constructs.StationPart) do
