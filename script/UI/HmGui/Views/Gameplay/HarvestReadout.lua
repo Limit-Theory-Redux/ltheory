@@ -12,9 +12,9 @@ local E = require("UI.HmGui.Styles.EdgeStyle")
 local C = E.color
 local PlayerCargo = require("Modules.Economy.Managers.PlayerCargo")
 
-local SIDE_W = 150 -- each side column, HUD pixels at 1080p
+local SIDE_W = 168 -- each side column, HUD pixels at 1080p
 local BAR_H = 4
-local RING = 64
+local RING = 72
 local LINGER = 2.5 -- seconds the last reading stays after the tool stops
 
 local DISC_BG = Color(0.025, 0.042, 0.072, 0.84)
@@ -44,11 +44,12 @@ end
 ---@param color Color
 ---@param fromRight boolean
 ---@param a number
-local function bar(frac, color, fromRight, a)
+---@param sideW number
+local function bar(frac, color, fromRight, a, sideW)
     Gui:beginStackContainer()
-    Gui:setFixedSize(SIDE_W, BAR_H)
+    Gui:setFixedSize(sideW, BAR_H)
     Gui:setBackgroundColor(fade(C.track, a))
-    local w = math.floor(SIDE_W * math.max(0, math.min(1, frac)) + 0.5)
+    local w = math.floor(sideW * math.max(0, math.min(1, frac)) + 0.5)
     if w > 0 then
         Gui:beginStackContainer()
         Gui:setFixedSize(w, BAR_H)
@@ -68,13 +69,14 @@ end
 ---@param foot string
 ---@param a number
 local function side(align, head, name, frac, color, foot, a)
-    local headFont = E.mono(10, true)
-    local nameFont = E.font(12, "medium")
-    local footFont = E.mono(11)
+    local sideW = E.fitWidth(SIDE_W)
+    local headFont = E.mono(E.type.mono, true)
+    local nameFont = E.font(E.type.caption, "medium")
+    local footFont = E.mono(E.type.mono)
     local headW = head ~= "" and (headFont:getSize(head).z + 6) or 0
-    local nameW = math.max(16, SIDE_W - headW)
+    local nameW = math.max(16, sideW - headW)
     Gui:beginVerticalContainer()
-    Gui:setFixedWidth(SIDE_W)
+    Gui:setFixedWidth(sideW)
     Gui:setChildrenAlignment(align, AlignVertical.Center)
     Gui:setSpacing(5)
     Gui:beginHorizontalContainer()
@@ -83,8 +85,8 @@ local function side(align, head, name, frac, color, foot, a)
     if head ~= "" then Gui:text(head, headFont, fade(C.sub, a)) end
     Gui:text(E.truncate(name, nameFont, nameW), nameFont, fade(C.text, a))
     Gui:endContainer()
-    bar(frac, color, align == AlignHorizontal.Right, a)
-    Gui:text(E.truncate(foot, footFont, SIDE_W), footFont, fade(C.dim, a))
+    bar(frac, color, align == AlignHorizontal.Right, a, sideW)
+    Gui:text(E.truncate(foot, footFont, sideW), footFont, fade(C.dim, a))
     Gui:endContainer()
 end
 
@@ -94,10 +96,11 @@ end
 ---@param a number
 ---@param done boolean the tool has stopped (the lingering reading)
 local function ring(st, tool, a, done)
-    local arcD = RING - 8
+    local ringD = E.fitWidth(RING)
+    local arcD = ringD - 8
     Gui:beginStackContainer()
     Gui:setClipping(false)
-    Gui:setFixedSize(RING, RING)
+    Gui:setFixedSize(ringD, ringD)
 
     Gui:arc(fade(DISC_BG, a), arcD * 0.42, 0, 360)
     Gui:setFixedSize(arcD - 4, arcD - 4)
@@ -120,7 +123,7 @@ local function ring(st, tool, a, done)
     Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
     Gui:setChildrenAlignment(AlignHorizontal.Center, AlignVertical.Center)
     Gui:setSpacing(1)
-    Gui:text("+" .. tostring(st.gained), E.mono(15, true), fade(C.text, a))
+    Gui:text("+" .. tostring(st.gained), E.mono(E.type.value, true), fade(C.text, a))
     ---@type string
     local note
     if done then
@@ -130,7 +133,7 @@ local function ring(st, tool, a, done)
     else
         note = string.format("%ds", math.ceil(st.remaining))
     end
-    Gui:text(note, E.mono(9), fade(st.charging and C.gold or C.sub, a))
+    Gui:text(note, E.mono(E.type.mono), fade(st.charging and C.gold or C.sub, a))
     Gui:endContainer()
 
     Gui:endContainer()
@@ -172,7 +175,7 @@ function HarvestReadout.render(game)
         string.format("%s %s left", thousands(st.left), st.kind == "WRECK" and "charges" or st.item), a)
     ring(st, tool, a, done)
     side(AlignHorizontal.Left, "HOLD", string.format("%d%%", math.floor(full * 100 + 0.5)), full, holdColor,
-        string.format("%s / %s t", thousands(used), thousands(cap)), a)
+        string.format("%s / %s m³", thousands(used), thousands(cap)), a)
 
     Gui:endContainer()
 end

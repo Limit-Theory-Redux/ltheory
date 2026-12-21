@@ -114,7 +114,7 @@ local function renderContracts(game)
     Gui:setSpacing(8)
     Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
     E.label("Contracts")
-    Gui:text(tostring(#contracts), E.mono(10), DIM)
+    Gui:text(tostring(#contracts), E.mono(E.type.mono), DIM)
     Gui:endContainer()
 
     for _, k in ipairs(contracts) do
@@ -129,11 +129,11 @@ local function renderContracts(game)
 
         Gui:beginStackContainer()
         Gui:setFixedWidth(WIDTH)
-        Gui:text(clip(k.title or "Contract", 34), E.font(13, "medium"), titleColor)
+        Gui:text(clip(k.title or "Contract", 30), E.font(E.type.body, "medium"), titleColor)
         Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
         if left then
             local tc = left < 120 and HULL_BAD or (left < 300 and HULL_LOW or DIM)
-            Gui:text(formatClock(left), E.mono(11), tc)
+            Gui:text(formatClock(left), E.mono(E.type.mono), tc)
             Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
         end
         Gui:endContainer()
@@ -189,7 +189,7 @@ local function renderBounties(game)
     Gui:setSpacing(8)
     Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
     E.label("Bounties")
-    Gui:text(tostring(#bounties), E.mono(10), DIM)
+    Gui:text(tostring(#bounties), E.mono(E.type.mono), DIM)
     Gui:endContainer()
 
     for _, k in ipairs(bounties) do
@@ -208,11 +208,11 @@ local function renderBounties(game)
         Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
         Gui:setSpacing(6)
         BountyBadge.gui(13, k.tier)
-        Gui:text(clip(string.format("'%s'", k.callsign or "?"), 30), E.font(13, "medium"), Color(tc[1], tc[2], tc[3], 1))
+        Gui:text(clip(string.format("'%s'", k.callsign or "?"), 28), E.font(E.type.body, "medium"), Color(tc[1], tc[2], tc[3], 1))
         Gui:endContainer()
         if left then
             local lc = left < 120 and HULL_BAD or (left < 300 and HULL_LOW or DIM)
-            Gui:text(formatClock(left), E.mono(11), lc)
+            Gui:text(formatClock(left), E.mono(E.type.mono), lc)
             Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
         end
         Gui:endContainer()
@@ -283,7 +283,7 @@ function StatusPanel.render()
         Gui:endContainer()
         local mine = Polities:shareOf(game.currentSystemId or 1, Polities.PLAYER)
         if mine >= 0.005 then
-            Gui:text(string.format("System Influence: %d%%", math.floor(mine * 100 + 0.5)), E.font(11), E.color.dim)
+            Gui:text(string.format("System Influence: %d%%", math.floor(mine * 100 + 0.5)), E.font(E.type.caption), E.color.dim)
         end
     end
 
@@ -309,7 +309,7 @@ function StatusPanel.render()
         if homeHover or game.pendingHomeDock then
             Gui:setBackgroundColor(Color(0.25, 0.82, 0.75, homeHover and 0.22 or 0.12))
         end
-        Gui:text("Home", E.mono(10, true), (homeHover or game.pendingHomeDock) and E.color.teal or E.color.sub)
+        Gui:text("Home", E.mono(E.type.mono, true), (homeHover or game.pendingHomeDock) and E.color.teal or E.color.sub)
         Gui:text(tostring(game.homeStation.name), E.font(12, "medium"),
             (homeHover or game.pendingHomeDock) and E.color.text or E.color.sub)
         Gui:endContainer()

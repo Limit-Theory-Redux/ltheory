@@ -38,7 +38,7 @@ HeadlessEnv.setPreload("Modules.Constructs.Entities.ImpactEffectEntity", functio
     end
 end)
 HeadlessEnv.setPreload("Shared.Audio.Sfx", function()
-    return { play = function() end }
+    return { play = function() end, cue = function() end }
 end)
 HeadlessEnv.setPreload("Modules.Physics.Components", function()
     return { RigidBody = "RigidBody", Transform = "Transform" }

@@ -5,8 +5,9 @@ use kira::{AudioManager, AudioManagerSettings, Tween};
 
 use super::convert::{amplitude_to_decibels, linear_tween};
 use super::{
-    Heard, ProceduralMusicData, ProceduralMusicHandle, ProceduralSfxData, SfxTarget, Sound,
-    SoundInstance, VoiceData, WeaponFamily, resolve_sfx_name,
+    Heard, ProceduralFlightData, ProceduralFlightHandle, ProceduralMusicData,
+    ProceduralMusicHandle, ProceduralSfxData, SfxTarget, Sound, SoundInstance, VoiceData,
+    WeaponFamily, resolve_sfx_name,
 };
 use crate::math::*;
 
@@ -25,6 +26,7 @@ pub struct Audio {
     listener_rot: Quat,
     audio_origin: Position,
     procedural_music: Option<ProceduralMusicHandle>,
+    procedural_flight: Option<ProceduralFlightHandle>,
 }
 
 #[luajit_ffi_gen::luajit_ffi]
@@ -60,6 +62,7 @@ impl Audio {
             listener_rot: orientation,
             audio_origin: Position::ZERO,
             procedural_music: None,
+            procedural_flight: None,
         }
     }
 
@@ -257,6 +260,60 @@ impl Audio {
         }
     }
 
+    /// Start the continuous procedural flight and docked hangar soundscape (idempotent).
+    pub fn start_flight_audio(&mut self, volume: f32) -> bool {
+        if let Some(handle) = &self.procedural_flight {
+            handle.params.set_volume(volume);
+            return true;
+        }
+        let Some(backend) = &mut self.backend else {
+            return false;
+        };
+        let (data, handle) = ProceduralFlightData::new();
+        handle.params.set_volume(volume);
+        match backend.audio_manager.play(data) {
+            Ok(_) => {
+                self.procedural_flight = Some(handle);
+                true
+            }
+            Err(e) => {
+                tracing::warn!("Audio::start_flight_audio failed: {e}");
+                false
+            }
+        }
+    }
+
+    /// Fade out and stop the continuous procedural flight soundscape.
+    pub fn stop_flight_audio(&mut self) {
+        if let Some(handle) = self.procedural_flight.take() {
+            handle.params.stop();
+        }
+    }
+
+    /// Set the continuous flight soundscape volume (0..1.5).
+    pub fn set_flight_audio_volume(&mut self, volume: f32) {
+        if let Some(handle) = &self.procedural_flight {
+            handle.params.set_volume(volume);
+        }
+    }
+
+    /// Update the continuous flight soundscape's live ship-state parameters.
+    pub fn set_flight_audio_state(
+        &mut self,
+        flight: f32,
+        boost: f32,
+        charge: f32,
+        travel: f32,
+        well: f32,
+        docked: f32,
+    ) {
+        if let Some(handle) = &self.procedural_flight {
+            handle
+                .params
+                .set_state(flight, boost, charge, travel, well, docked);
+        }
+    }
+
     /// Play a procedural one-shot UI, exploration, harvesting, travel, or combat
     /// SFX (`ui_click`, `ui_confirm`, `ui_error`, `ui_hover`, `ui_credits`,
     /// `shield_hit`, `hull_hit`, `player_hit`, `warp_charge`, `warp_engage`,
@@ -396,11 +453,22 @@ mod tests {
             listener_rot: Quat::IDENTITY,
             audio_origin: Position::ZERO,
             procedural_music: None,
+            procedural_flight: None,
         };
 
         tracing::subscriber::with_default(subscriber, || {
             audio.play_sfx("sonar_ping", 0.8);
             audio.play_sfx("dock_engage", 0.7);
+            audio.play_sfx("shield_break", 0.8);
+            audio.play_sfx("undock_release", 0.7);
+            audio.play_sfx("cloak_engage", 0.7);
+            audio.play_sfx("cloak_disengage", 0.7);
+            audio.play_sfx("jump_arrive", 0.7);
+            audio.play_sfx("ability_surge", 0.7);
+            audio.play_sfx("ability_pulse", 0.7);
+            audio.play_sfx("ability_barrier", 0.7);
+            audio.play_sfx("hazard_alarm", 0.8);
+            audio.play_sfx("alert_chime", 0.7);
             audio.play_sfx("totally_unknown_sfx", 0.8);
         });
 
@@ -415,5 +483,23 @@ mod tests {
             "warning should mention the unknown SFX name, got: {}",
             captured[0]
         );
+    }
+
+    #[test]
+    fn flight_audio_methods_are_safe_noops_without_backend() {
+        let mut audio = Audio {
+            backend: None,
+            listener_pos: Position::ZERO,
+            listener_rot: Quat::IDENTITY,
+            audio_origin: Position::ZERO,
+            procedural_music: None,
+            procedural_flight: None,
+        };
+
+        assert!(!audio.start_flight_audio(0.8));
+        audio.set_flight_audio_volume(0.5);
+        audio.set_flight_audio_state(0.6, 0.8, 0.2, 0.5, 0.3, 0.0);
+        audio.stop_flight_audio();
+        assert!(audio.procedural_flight.is_none());
     }
 }

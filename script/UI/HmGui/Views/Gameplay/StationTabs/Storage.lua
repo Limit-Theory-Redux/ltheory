@@ -179,7 +179,7 @@ function StationTabs.storage(station, W, H)
         Gui:setSpacing(px(4))
         if button("1", { width = 34, height = 30, size = 12, pad = 2 }) then st.qty = 1 end
         if button("1/2", { width = 34, height = 30, size = 12, pad = 2 }) then st.qty = math.max(1, math.floor(have / 2)) end
-        if button("ALL", { width = 34, height = 30, size = 11, pad = 2 }) then st.qty = have end
+        if button("ALL", { width = 38, height = 30, size = StationFrame.type.caption, pad = 2 }) then st.qty = have end
         Gui:endContainer()
     else
         txt("Pick a row", F.BODY, 13, C.DIM)

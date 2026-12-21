@@ -4,7 +4,9 @@ local C = MenuStyle.color
 local widget = Common.widget
 
 ---The × in a modal's top right corner.
----@param args { x: number, y: number, callback: function }
+---@alias MenuCloseArgs { x: number, y: number, callback: function }
+
+---@param args MenuCloseArgs
 ---@return MenuWidget
 local function Close(args)
     return widget(function(_self, ctx)

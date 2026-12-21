@@ -33,7 +33,7 @@ local HOVER_RING  = Color(1.0, 1.0, 1.0, 0.65)
 local TIP_BG      = Color(0.025, 0.045, 0.080, 0.96)
 local TIP_BORDER  = Color(0.38, 0.56, 0.74, 0.45)
 local TIP_W       = 212
-local TIP_H       = 82
+local TIP_H       = 90
 
 -- The clock the dials animate by
 local clock = TimeStamp.Now()
@@ -106,11 +106,11 @@ local function drawTooltip(info, gIdx, disabled, arcCol)
     Gui:setBorderWidth(1)
     Gui:setBorderColor(TIP_BORDER)
 
-    Gui:text(weaponName, E.font(12, "medium"), C.text)
-    Gui:text(string.format("Group %d  ·  %s", gIdx, stateLabel), E.mono(10), disabled and C.dim or arcCol)
+    Gui:text(weaponName, E.font(E.type.caption, "medium"), C.text)
+    Gui:text(string.format("Group %d  ·  %s", gIdx, stateLabel), E.mono(E.type.mono), disabled and C.dim or arcCol)
     E.hairline(TIP_W - 20)
-    Gui:text(string.format("LMB: %s Group %d", disabled and "Enable" or "Disable", gIdx), E.font(11), C.sub)
-    Gui:text(string.format("RMB: Move to Group %d", nextGroup), E.font(11), C.sub)
+    Gui:text(string.format("LMB: %s Group %d", disabled and "Enable" or "Disable", gIdx), E.font(E.type.caption), C.sub)
+    Gui:text(string.format("RMB: Move to Group %d", nextGroup), E.font(E.type.caption), C.sub)
 
     Gui:endContainer()
     Gui:endLayer()
@@ -220,7 +220,7 @@ function WeaponsPanel.drawSlot(info, size)
     if showLivePct then
         local pctStr = info.lockTag == "OUT" and "OUT" or string.format("%d%%", info.hitPct)
         local txtCol = info.firing and C.text or arcCol
-        Gui:text(pctStr, Cache.Font("FiraMono", 11) --[[@as Font]], txtCol)
+        Gui:text(pctStr, E.mono(E.type.mono), txtCol)
         Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
     end
 
@@ -232,7 +232,7 @@ function WeaponsPanel.drawSlot(info, size)
     Gui:setBackgroundColor(Color(0.03, 0.05, 0.09, 0.90))
     Gui:setBorderWidth(1)
     Gui:setBorderColor(disabled and C.dim or arcCol)
-    Gui:text(tostring(gIdx), Cache.Font("FiraMono", 10) --[[@as Font]], disabled and C.dim or C.text)
+    Gui:text(tostring(gIdx), E.mono(E.type.mono), disabled and C.dim or C.text)
     Gui:endContainer()
 
     Gui:endContainer()

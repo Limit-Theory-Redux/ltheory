@@ -4,6 +4,7 @@
 ----------------------------------------------------------------------------]]
 --
 ---@class List: { [integer]: unknown }
+---@overload fun(...: unknown): List
 local List = Class("List", function(self, ...)
     local args = { ... }
     for i = 1, #args do

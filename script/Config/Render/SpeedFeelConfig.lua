@@ -102,6 +102,26 @@ Config.render.speedFeel = {
             minGap = 0.5,
             cap    = 0.75,
         },
+        abilityKick = {
+            trauma = 0.24,
+            minGap = 0.25,
+            cap    = 0.50,
+        },
+        abilityPulse = {
+            trauma = 0.28,
+            minGap = 0.25,
+            cap    = 0.55,
+        },
+        abilityLight = {
+            trauma = 0.14,
+            minGap = 0.25,
+            cap    = 0.40,
+        },
+        hazardPulse = {
+            trauma = 0.22,
+            minGap = 0.50,
+            cap    = 0.55,
+        },
     },
     -- The radial effects (blur, the travel drive's tunnel, the dust parting
     -- round its ring) fade in as the view turns to look along the ship's

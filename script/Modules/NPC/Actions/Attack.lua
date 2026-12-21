@@ -46,7 +46,7 @@ local NPC_ABILITIES = {
     },
     weaponOverclock = {
         displayName = "Fury Conduit",
-        ability = { key = "weaponOverclock", cooldown = 18, duration = 4.5, magnitude = 0.65 },
+        ability = { key = "weaponOverclock", cooldown = 18, duration = 3.0, magnitude = 0.65 },
     },
 }
 
@@ -244,7 +244,15 @@ function Attack:onUpdate(npc, ctx, dt)
                 if Sfx and Sfx.play then Sfx.play("salvo_warning", 0.85, 0.25) end
             end
             if self.volleyCharge <= 0 then
-                AbilitySystem:trigger(npc.entity, "weaponOverclock", game, NPC_ABILITIES.weaponOverclock)
+                if AbilitySystem:trigger(npc.entity, "weaponOverclock", game, NPC_ABILITIES.weaponOverclock) then
+                    self.volleyActive = NPC_ABILITIES.weaponOverclock.ability.duration
+                end
+            end
+        elseif self.volleyActive > 0 then
+            self.volleyActive = self.volleyActive - dt
+            if self.volleyActive <= 0 then
+                self.volleyActive = 0
+                AbilitySystem:expire(npc.entity, "weaponOverclock")
             end
         elseif not AbilitySystem:isActive(npc.entity, "weaponOverclock") then
             self.volleyCd = self.volleyCd - dt
