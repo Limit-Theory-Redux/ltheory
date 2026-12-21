@@ -19,8 +19,9 @@ local WIDTH = 380
 local LINE_H = 17
 local COMPACT_LINES = 4
 local EXPANDED_LINES = 13
--- The text's width: the panel less the scrollbar (10), the time (36) and its gap
-local TEXT_W = WIDTH - 10 - 36 - 8
+local STAMP_W = 52
+-- The text's width: the panel less the scrollbar (10), the time (STAMP_W) and its gap
+local TEXT_W = WIDTH - 10 - STAMP_W - 8
 local FONT_NAME, FONT_SIZE = "Roboto", 12
 local HEADER_H = 18
 -- Above the menu row (MenuBarPanel: 22 from the bottom, 18 high) and a gap
@@ -185,7 +186,7 @@ function MessageLogPanel.render()
             Gui:setSpacing(8)
             Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
             Gui:beginStackContainer()
-            Gui:setFixedWidth(36)
+            Gui:setFixedWidth(STAMP_W)
             if row.stamp ~= "" then
                 Gui:text(row.stamp, E.mono(10), C.dim)
                 Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)

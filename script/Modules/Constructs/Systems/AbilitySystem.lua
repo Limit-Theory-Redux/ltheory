@@ -41,7 +41,8 @@ local NPC_NOTIFY_COOLDOWN = 4.0 -- minimum seconds between HUD notifications per
 ---@param ship Entity|nil
 ---@return integer|string|nil
 local function shipStateKey(ship)
-    if not ship or ship.id == nil then return nil end
+    if not ship then return nil end
+    if ship.id == nil then return tostring(ship) end
     local n = tonumber(ship.id)
     if n then return math.floor(n) end
     return tostring(ship.id)
@@ -199,7 +200,7 @@ local HANDLERS = {}
 ---@return boolean, string|nil
 HANDLERS.shieldBoost = function(ship, fitting, game)
     local defense = ship:get(ConstructComponents.Defense)
-    if not defense then return false, "no shields to boost" end
+    if not defense or not defense.setCurrentShield then return false, "no shields to boost" end
     local maximum = defense:getMaxShield()
     local current = defense:getCurrentShield()
     if current >= maximum then return false, "the shield is already full" end
@@ -290,6 +291,16 @@ HANDLERS.surveyScan = function(_ship, fitting, game)
     local AsteroidOre = require("Shared.Helpers.AsteroidOre")
     if game.markSurveyed then game:markSurveyed(info) end
     if info.moon then require("Modules.Progression.Academy"):note("moonSurvey", 1) end
+    ---@type integer|nil
+    local itemId = info.rock and info.rock.itemId or nil
+    if not itemId and info.entity then
+        local ore = AsteroidOre.ofEntity(info.entity)
+        itemId = ore and ore.id or nil
+    end
+    if itemId and game and game.currentSystemId then
+        require("Modules.Exploration.Managers.SystemSurveyLog"):recordResource(
+            game.currentSystemId, itemId, "ore", 0, game)
+    end
     local found = info.lance and string.format("%s ×%d (%s)", info.rock.item, math.floor(info.rock.yield), info.lance)
         or AsteroidOre.describeEntity(info.entity)
     game:notify(string.format("Survey: %s", found),

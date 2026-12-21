@@ -38,6 +38,8 @@ local Hulls = require("Shared.Registries.Hulls")
 -- Combat model constants (matching TurretHitModel.lua & ShipFlightSystem.lua)
 -- ---------------------------------------------------------------------------
 local TRACK_TO_RAD_S = 0.14
+local PD_MITIGATION_PER_MOUNT = 0.15
+local PD_MITIGATION_MAX = 0.45
 local SIZE_PROFILE = { S = 0.72, M = 1.00, L = 1.48, C = 2.15 }
 local SRC_TRACK_BONUS = { S = 1.30, M = 1.05, L = 0.78, C = 0.55 }
 -- Typical combat cruise/orbit speeds in GU/s (1 GU = 10 km; so 0.85 = 8.5 km/s scaled)
@@ -92,10 +94,9 @@ local HULL_BASE_ARMOR = { S = 1.5, M = 4.0, L = 18.0, C = 25.0 }
 ---@field rangeMult number
 ---@field trackMult number
 ---@field prefRangeGU number
+---@field antiSwarmCount integer
 ---@field weapons { wep: DuelWeaponEntry, cd: number }[]
 ---@field pdCds number[]
----@field burstCd number
----@field burstActive number
 
 ---@param hull HullDefinition
 ---@return number
@@ -159,8 +160,9 @@ end
 ---@param dist number
 ---@param vOrbit number
 ---@param w DuelWeaponEntry
+---@param defAntiSwarmCount? integer
 ---@return number, number
-local function calcHitChance(attClass, defClass, dist, vOrbit, w)
+local function calcHitChance(attClass, defClass, dist, vOrbit, w, defAntiSwarmCount)
     local profile = w.profile
     local optimal = w.optimalGU
     local falloff = w.falloffGU
@@ -180,7 +182,9 @@ local function calcHitChance(attClass, defClass, dist, vOrbit, w)
         local velRef = math.max(0.10, profile.guidedVelRef or 1.25)
         local speedRatio = vOrbit / math.max(0.10, velRef * hullProfile * guidedSrcDamp)
         local speedExp = speedRatio * speedRatio * 0.55
-        local rawChance = 0.5 ^ (rangeExp + speedExp)
+        local pdMounts = defAntiSwarmCount or 0
+        local pdMult = 1.0 - math.min(PD_MITIGATION_MAX, pdMounts * PD_MITIGATION_PER_MOUNT)
+        local rawChance = (0.5 ^ (rangeExp + speedExp)) * pdMult
         local chance = rawChance < 0.005 and 0.0 or math.min(0.96, rawChance)
         local sigMin = profile.sigMin or 0.65
         local sigMax = profile.sigMax or 1.18
@@ -302,7 +306,8 @@ local function simulateDuel(hullA, wepA, hullB, wepB, verbose, startDistGU)
 
         -- Relative tangential speed: both orbit, with partial angular cancellation
         local vOrbit = math.sqrt(tgt.speed * tgt.speed + (att.speed * 0.45) ^ 2)
-        local chance, bonusScale = calcHitChance(att.class, tgt.class, dist, vOrbit, att.wep)
+        local tgtPdMounts = tgt.wep.profile.antiSwarm and tgt.mounts or 0
+        local chance, bonusScale = calcHitChance(att.class, tgt.class, dist, vOrbit, att.wep, tgtPdMounts)
 
         for _ = 1, att.mounts do
             att.shots = att.shots + 1
@@ -577,10 +582,6 @@ if not onlyHull then
     -- Point-defense interception model (mirrored from ProjectileSystem.PD_CONFIG)
     local PD_COOLDOWN = 1.6
     local PD_INTERCEPT_CHANCE = 0.45
-    -- Capital combat overclock burst window (mirrored from NPC/player weaponOverclock)
-    local CAP_BURST_COOLDOWN = 12.0
-    local CAP_BURST_DURATION = 6.0
-    local CAP_BURST_DMG_MULT = 1.85
 
     ---@param hull HullDefinition
     ---@param mountsSpec { wep: string, count?: integer }[]
@@ -598,6 +599,7 @@ if not onlyHull then
         local fittedDefs = {}
         ---@type number[]
         local pdCds = {}
+        local antiSwarmCount = 0
         local rangeMult = mods.weaponRange or 1
         for _, m in ipairs(mountsSpec) do
             ---@type DuelWeaponEntry
@@ -605,8 +607,9 @@ if not onlyHull then
             for _ = 1, (m.count or 2) do
                 weapons[#weapons + 1] = { wep = w, cd = 0 }
                 fittedDefs[#fittedDefs + 1] = w.def
-                if w.profile.antiSwarm then
+                if w.profile and w.profile.antiSwarm then
                     pdCds[#pdCds + 1] = 0
+                    antiSwarmCount = antiSwarmCount + 1
                 end
             end
         end
@@ -624,10 +627,9 @@ if not onlyHull then
             rangeMult = rangeMult,
             trackMult = mods.weaponTracking or 1,
             prefRangeGU = prefRangeGU,
+            antiSwarmCount = antiSwarmCount,
             weapons = weapons,
             pdCds = pdCds,
-            burstCd = (hull.class == "C") and 6.0 or 9999,
-            burstActive = 0,
         }
     end
 
@@ -650,17 +652,6 @@ if not onlyHull then
                     s.pdCds[m] = math.max(0, s.pdCds[m] - dt)
                 end
             end
-            if s.class == "C" then
-                if s.burstActive > 0 then
-                    s.burstActive = math.max(0, s.burstActive - dt)
-                else
-                    s.burstCd = s.burstCd - dt
-                    if s.burstCd <= 0 then
-                        s.burstActive = CAP_BURST_DURATION
-                        s.burstCd = CAP_BURST_COOLDOWN
-                    end
-                end
-            end
         end
         ---@param tgt FleetShipState
         ---@return boolean intercepted
@@ -679,7 +670,6 @@ if not onlyHull then
         ---@param tgt FleetShipState
         local function fireShip(att, tgt)
             local vOrbit = math.sqrt(tgt.speed * tgt.speed + (att.speed * 0.45) ^ 2)
-            local burstMult = (att.burstActive > 0) and CAP_BURST_DMG_MULT or 1.0
             for _, slot in ipairs(att.weapons) do
                 slot.cd = slot.cd - dt
                 if slot.cd <= 0 and dist <= slot.wep.maxRangeGU * att.rangeMult then
@@ -706,10 +696,10 @@ if not onlyHull then
                                 optimalGU = slot.wep.optimalGU * att.rangeMult,
                                 falloffGU = slot.wep.falloffGU * att.rangeMult,
                             }
-                            local ch, bonus = calcHitChance(att.class, tgt.class, dist, vOrbit, effW --[[@as DuelWeaponEntry]])
+                            local ch, bonus = calcHitChance(att.class, tgt.class, dist, vOrbit, effW --[[@as DuelWeaponEntry]], tgt.antiSwarmCount)
                             local hit, mult = rollQuality(ch, bonus)
                             if hit then
-                                local raw = slot.wep.shotDamage * att.dmgMult * burstMult * mult
+                                local raw = slot.wep.shotDamage * att.dmgMult * mult
                                 local hullDmg = tgt.def:applyDamage(raw, slot.wep.profile)
                                 tgt.hp = tgt.hp - hullDmg
                             end
@@ -772,9 +762,9 @@ if not onlyHull then
     local levHull = getHullByClass("C")
     local levFit = { { wep = "Sunspr", count = 2 }, { wep = "Rail", count = 2 }, { wep = "Flak", count = 4 } }
     local keystones = {
-        { name = "AegisCitadel",  mods = { armor = 12, maxShield = 1.30, shieldRegen = 1.15, weaponTracking = 1.40, weaponDamage = 1.50, weaponRange = 0.85, thrust = 0.72 } },
-        { name = "SiegeBastion",  mods = { weaponRange = 1.40, weaponDamage = 2.25, weaponTracking = 0.80, thrust = 0.85 } },
-        { name = "BroadsideOvr",  mods = { armor = -5, weaponTracking = 1.38, weaponDamage = 1.65, weaponRange = 0.72, maxShield = 0.70, thrust = 1.24 } },
+        { name = "AegisCitadel",  mods = { armor = 10, maxShield = 1.40, shieldRegen = 1.30, thrust = 0.76 } },
+        { name = "SiegeBastion",  mods = { weaponRange = 1.35, weaponDamage = 1.55, weaponTracking = 0.78, thrust = 0.85 } },
+        { name = "BroadsideOvr",  mods = { armor = -10, weaponTracking = 1.25, weaponDamage = 0.95, weaponRange = 0.70, maxShield = 0.50, thrust = 1.12 } },
     }
     for _, kA in ipairs(keystones) do
         local parts, sum, cnt = {}, 0, 0

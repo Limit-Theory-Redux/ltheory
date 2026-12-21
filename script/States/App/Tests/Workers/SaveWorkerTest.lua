@@ -130,6 +130,31 @@ function SaveWorkerTest:onInit()
     SaveGame.remove(testSlot)
     os.remove(path .. ".tmp")
 
+    -- 3. MarketEvents snapshot/restore with new cooldown fields and legacy snapshots
+    local MarketEvents = require("Modules.Economy.Managers.MarketEvents")
+    MarketEvents:reset()
+    MarketEvents.nextId = 5
+    MarketEvents.now = 2400.0
+    MarketEvents.liveSystem = 1
+    MarketEvents.lastSystemAt = { [1] = 2100.0 }
+    MarketEvents.lastKindAt = { boom = 2200.0 }
+    local meSnap = SaveCodec.decode(SaveCodec.encode(MarketEvents:snapshot()))
+    MarketEvents:reset()
+    MarketEvents:restore(meSnap)
+    assert(MarketEvents.lastSystemAt[1] == 2100.0 and MarketEvents.lastKindAt.boom == 2200.0,
+        "MarketEvents cooldown timestamps did not survive SaveCodec round-trip")
+    local legacyMe = SaveCodec.decode(SaveCodec.encode({
+        events = {},
+        nextId = 2,
+        timer = 120.0,
+        now = 500.0,
+        liveSystem = 1,
+    }))
+    MarketEvents:restore(legacyMe)
+    assert(MarketEvents.nextId == 2 and next(MarketEvents.lastSystemAt) == nil and next(MarketEvents.lastKindAt) == nil,
+        "Legacy MarketEvents snapshot without cooldown fields failed to restore cleanly")
+    MarketEvents:reset()
+
     Log.Info("SaveWorkerTest:onInit: End (all checks passed)")
     self.done = true
 end

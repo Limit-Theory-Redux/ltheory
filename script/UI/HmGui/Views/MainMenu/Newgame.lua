@@ -219,7 +219,7 @@ NewgameView:addContent(UIComponent.MenuScreen {
                 UIComponent.MenuLabel { x = (PANEL_W - 600) / 2, y = PANEL_H - 140, w = 600, h = 40, size = 17,
                     font = "regular", align = "center",
                     text = function() return Meridian and Meridian.newGameProblem or "" end,
-                    color = MenuStyle.color.dim },
+                    color = MenuStyle.color.error },
                 UIComponent.MenuButton {
                     x = PANEL_W / 2 - BUTTON_W - BUTTON_GAP / 2, y = PANEL_H - 92, w = BUTTON_W, h = 52,
                     title = "Back", callback = switchToMainScreen,
@@ -243,7 +243,7 @@ NewgameView:addContent(UIComponent.MenuScreen {
                             setIndex = function(index) custom.system = index end
                         },
                         UIComponent.MenuLabel {
-                            x = 665, y = 450, h = 30, size = 19, font = "regular", color = MenuStyle.color.dim,
+                            x = 665, y = 458, h = 30, size = 19, font = "regular", color = MenuStyle.color.dim,
                             text = function() return Custom.systems[custom.system].description end
                         },
                         UIComponent.MenuLabel { x = 100, y = 512, h = 40, text = "Galaxy Size" },

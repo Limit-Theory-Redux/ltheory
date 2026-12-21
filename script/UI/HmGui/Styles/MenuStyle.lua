@@ -63,6 +63,7 @@ MenuStyle.color = {
     cell         = Color(1.00, 1.00, 1.00, 0.03),
     cellRule     = Color(1.00, 1.00, 1.00, 0.08),
     ink          = Color(0.016, 0.024, 0.04, 1.00), -- text on teal
+    error        = Color(0.95, 0.34, 0.30, 1.00),
 }
 
 ---@class MenuContext
