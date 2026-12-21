@@ -64,6 +64,11 @@ function AsteroidMotion.of(a)
     return m
 end
 
+---@type ffi.namespace*|nil
+local libphx = nil
+---@type Quat|nil
+local scratchSpin = nil
+
 --- Where a rock is now, as an offset from its resting place, and how it is
 --- turned: the shader's sums.
 ---@param a BeltAsteroidRecord|{ motion?: AsteroidMotionParams } a belt asteroid
@@ -74,6 +79,23 @@ function AsteroidMotion.at(a)
     -- The tumble first (in the rock's own frame), then its resting turn
     local rot = m.rot * Quat.FromAxisAngle(m.axis, m.spin * AsteroidMotion.clock)
     return dx, dy, dz, rot
+end
+
+--- Allocation-free variant of `AsteroidMotion.at`: writes the rock's current
+--- orientation into `outRot` using a module-local scratch quaternion.
+---@param a BeltAsteroidRecord|{ motion?: AsteroidMotionParams } a belt asteroid
+---@param outRot Quat destination quaternion mutated in place
+---@return number dx, number dy, number dz
+function AsteroidMotion.atInto(a, outRot)
+    local dx, dy, dz, m = AsteroidMotion.offset(a)
+    if not libphx or not scratchSpin then
+        libphx = require("libphx").lib
+        scratchSpin = Quat.Identity()
+    end
+    -- The tumble first (in the rock's own frame), then its resting turn
+    libphx.Quat_FromAxisAngle(m.axis, m.spin * AsteroidMotion.clock, scratchSpin)
+    libphx.Quat_Mul(m.rot, scratchSpin, outRot)
+    return dx, dy, dz
 end
 
 --- Only where a rock's drift has it now, as an offset from its resting

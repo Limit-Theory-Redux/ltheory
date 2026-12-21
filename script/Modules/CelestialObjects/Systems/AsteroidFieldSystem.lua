@@ -154,14 +154,116 @@ local function clearOfRocks(beltEntities, x, y, z, r)
     return x, y, z, moved
 end
 
+---@class SpawnedRockEntry
+---@field idx integer
+---@field entity Entity
+---@field asteroid BeltAsteroidRecord
+---@field pos Position
+---@field rot Quat
+---@field transform TransformComponent
+---@field rb RigidBody
+---@field visState AsteroidVisualState
+---@field maxUnits integer
+---@field lastUnits integer
+---@field activeMining boolean
+---@field entryIndex integer
+
+---@class SpawnedBeltRecord
+---@field beltEntity Entity
+---@field beltIndex integer
+---@field entries SpawnedRockEntry[]
+---@field byIdx table<integer, SpawnedRockEntry>
+---@field byEntity table<Entity, SpawnedRockEntry>
+
 local spawnedAsteroids = {}  -- [beltEntity] = { [asteroidIndex] = entity }
+---@type SpawnedBeltRecord[]
+local spawnedBelts = {}      -- dense 1-based list of active belts with spawned rocks
+---@type table<Entity, SpawnedBeltRecord>
+local spawnedBeltsByEntity = {}
 local depletedAsteroids = {} -- [beltEntity] = { [asteroidIndex] = true }
 local activeFragments = {}   -- array of flying 3D fracture chunk states
+---@type ffi.namespace*|nil
+local fragLibphx = nil
+---@type Quat|nil
+local fragSpinQuat = nil
 local fragRng = RNG.Create(90421)
 local timeSinceUpdate = 0
 local wasWarping = false     -- the drive engaged at the last update
 local clearedFor = nil       -- the warp destination already moved clear of the rocks
 local totalSpawned = 0       -- Global count across all belts/rings
+
+--- Register a newly spawned rock entry in both `spawnedAsteroids` and the dense `spawnedBelts` array.
+---@param beltEntity Entity
+---@param entry SpawnedRockEntry
+local function addSpawnedEntry(beltEntity, entry)
+    local spawned = spawnedAsteroids[beltEntity]
+    if not spawned then
+        spawned = {}
+        spawnedAsteroids[beltEntity] = spawned
+    end
+    spawned[entry.idx] = entry.entity
+
+    local beltRec = spawnedBeltsByEntity[beltEntity]
+    if not beltRec then
+        local beltIndex = #spawnedBelts + 1
+        beltRec = {
+            beltEntity = beltEntity,
+            beltIndex = beltIndex,
+            entries = {},
+            byIdx = {},
+            byEntity = {},
+        }
+        spawnedBelts[beltIndex] = beltRec
+        spawnedBeltsByEntity[beltEntity] = beltRec
+    end
+
+    local entries = beltRec.entries
+    local posIdx = #entries + 1
+    entry.entryIndex = posIdx
+    entries[posIdx] = entry
+    beltRec.byIdx[entry.idx] = entry
+    beltRec.byEntity[entry.entity] = entry
+end
+
+--- Remove a spawned rock entry by belt and asteroid index using O(1) swap-remove.
+---@param beltEntity Entity
+---@param idx integer
+local function removeSpawnedEntry(beltEntity, idx)
+    local spawned = spawnedAsteroids[beltEntity]
+    if spawned then
+        spawned[idx] = nil
+    end
+
+    local beltRec = spawnedBeltsByEntity[beltEntity]
+    if not beltRec then return end
+    local entry = beltRec.byIdx[idx]
+    if not entry then return end
+
+    beltRec.byIdx[idx] = nil
+    beltRec.byEntity[entry.entity] = nil
+
+    local entries = beltRec.entries
+    local lastIdx = #entries
+    local removeIdx = entry.entryIndex
+    if removeIdx ~= lastIdx then
+        local swapped = entries[lastIdx]
+        entries[removeIdx] = swapped
+        swapped.entryIndex = removeIdx
+    end
+    entries[lastIdx] = nil
+
+    if #entries == 0 then
+        local lastBeltIdx = #spawnedBelts
+        local removeBeltIdx = beltRec.beltIndex
+        if removeBeltIdx ~= lastBeltIdx then
+            local swappedBelt = spawnedBelts[lastBeltIdx]
+            spawnedBelts[removeBeltIdx] = swappedBelt
+            swappedBelt.beltIndex = removeBeltIdx
+        end
+        spawnedBelts[lastBeltIdx] = nil
+        spawnedBeltsByEntity[beltEntity] = nil
+    end
+end
 
 -- Reused across calls (and across belts within one `update()`).
 local candidateIdx = {}
@@ -277,6 +379,7 @@ local function spawnFragments(origin, radius, visState, stage, minerPos)
 
             activeFragments[#activeFragments + 1] = {
                 entity = fragEnt,
+                transform = tr,
                 rb = fragRb,
                 vis = fragVis,
                 pos = startPos,
@@ -298,6 +401,10 @@ end
 ---@param dt number
 local function updateFragments(dt)
     if #activeFragments == 0 or dt <= 0 then return end
+    if not fragLibphx or not fragSpinQuat then
+        fragLibphx = require("libphx").lib
+        fragSpinQuat = Quat.Identity()
+    end
     for i = #activeFragments, 1, -1 do
         local f = activeFragments[i]
         f.age = f.age + dt
@@ -308,8 +415,12 @@ local function updateFragments(dt)
             end
             table.remove(activeFragments, i)
         else
-            f.pos = Position(f.pos.x + f.vx * dt, f.pos.y + f.vy * dt, f.pos.z + f.vz * dt)
-            f.rot = f.rot * Quat.FromAxisAngle(f.spinAxis, f.spinSpeed * dt)
+            local pos = f.pos
+            pos.x = pos.x + f.vx * dt
+            pos.y = pos.y + f.vy * dt
+            pos.z = pos.z + f.vz * dt
+            fragLibphx.Quat_FromAxisAngle(f.spinAxis, f.spinSpeed * dt, fragSpinQuat)
+            fragLibphx.Quat_IMul(f.rot, fragSpinQuat)
             -- Gentle drag so chunks feel weighty in space dust
             local drag = math.exp(-0.22 * dt)
             f.vx, f.vy, f.vz = f.vx * drag, f.vy * drag, f.vz * drag
@@ -320,13 +431,13 @@ local function updateFragments(dt)
             local scaleFactor = rem < fadeWindow and math.max(0.001, rem / fadeWindow) or 1.0
             local liveScale = f.baseScale * scaleFactor
             if f.rb then
-                f.rb:setPos(f.pos)
+                f.rb:setPos(pos)
                 f.rb:setRot(f.rot)
                 f.rb:setScale(liveScale)
             end
-            local tr = f.entity:get(PhysicsComponents.Transform)
+            local tr = f.transform or f.entity:get(PhysicsComponents.Transform)
             if tr then
-                tr:setPos(f.pos)
+                tr:setPos(pos)
                 tr:setRot(f.rot)
                 tr:setScale(liveScale)
             end
@@ -342,12 +453,17 @@ end
 ---@param dt number
 ---@param worldPos Position|nil
 ---@param minerPos Position|nil
-local function syncMiningState(beltEntity, idx, a, entity, dt, worldPos, minerPos)
+---@param entry SpawnedRockEntry|nil
+---@return boolean stillActive true while scale easing or crack glow decay is still running
+local function syncMiningState(beltEntity, idx, a, entity, dt, worldPos, minerPos, entry)
     local units = AsteroidOre.unitsLeft(beltEntity, a)
-    local maxUnits = math.max(1, AsteroidOre.units(a))
+    if entry then
+        entry.lastUnits = units
+    end
+    local maxUnits = entry and entry.maxUnits or math.max(1, AsteroidOre.units(a))
     local newStage, targetMult = AsteroidVisuals.stageForFraction(units / maxUnits, units)
     local prevStage = a.mineStage or 0
-    local visState = AsteroidVisuals.getEntityState(entity)
+    local visState = entry and entry.visState or AsteroidVisuals.getEntityState(entity)
 
     if newStage ~= prevStage then
         a.mineStage = newStage
@@ -363,14 +479,17 @@ local function syncMiningState(beltEntity, idx, a, entity, dt, worldPos, minerPo
         end
 
         local rend = entity:get(RenderComp)
-        local rbCmp = entity:get(PhysicsComponents.RigidBody)
-        local rb = rbCmp and rbCmp:getRigidBody()
+        local rb = entry and entry.rb
+        if not rb then
+            local rbCmp = entity:get(PhysicsComponents.RigidBody)
+            rb = rbCmp and rbCmp:getRigidBody() or nil
+        end
 
         if newStage > prevStage then
             -- Quarter-threshold fracture or final shatter!
             local origin = worldPos
             if not origin then
-                local tr = entity:get(PhysicsComponents.Transform)
+                local tr = entry and entry.transform or entity:get(PhysicsComponents.Transform)
                 origin = tr and tr:getPos() or nil
             end
             if origin then
@@ -417,22 +536,34 @@ local function syncMiningState(beltEntity, idx, a, entity, dt, worldPos, minerPo
     -- Smoothly ease visual & collider scale toward target stage scale
     local target = a.mineTargetScale ~= nil and a.mineTargetScale or targetMult
     local cur = a.mineScale ~= nil and a.mineScale or target
+    local scaleActive = false
     if math.abs(cur - target) > 0.001 then
         local step = dt > 0 and (1.0 - math.exp(-7.5 * dt)) or 1.0
         cur = cur + (target - cur) * step
-        if math.abs(cur - target) < 0.002 then cur = target end
+        if math.abs(cur - target) < 0.002 then
+            cur = target
+        else
+            scaleActive = true
+        end
         a.mineScale = cur
         local effScale = math.max(0.01, a.scale * cur)
-        local tr = entity:get(PhysicsComponents.Transform)
+        local tr = entry and entry.transform or entity:get(PhysicsComponents.Transform)
         if tr then tr:setScale(effScale) end
-        local rbCmp = entity:get(PhysicsComponents.RigidBody)
-        local rb = rbCmp and rbCmp:getRigidBody()
+        local rb = entry and entry.rb
+        if not rb then
+            local rbCmp = entity:get(PhysicsComponents.RigidBody)
+            rb = rbCmp and rbCmp:getRigidBody() or nil
+        end
         if rb then rb:setScale(effScale) end
     end
 
+    local glowActive = false
     if visState and (visState.crackGlow or 0) > 0 then
         visState.crackGlow = math.max(0.0, visState.crackGlow - 1.7 * dt)
+        glowActive = visState.crackGlow > 0
     end
+
+    return scaleActive or glowActive
 end
 
 --- Immediate hook called when the player's mining laser extracts ore so
@@ -443,23 +574,34 @@ end
 ---@param minerPos Position|nil
 function AsteroidFieldSystem:onAsteroidMined(beltEntity, asteroid, entity, minerPos)
     if not beltEntity or not asteroid or not entity or not entity:isValid() then return end
-    local spawned = spawnedAsteroids[beltEntity]
-    local foundIdx = nil
-    if spawned then
-        for idx, ent in pairs(spawned) do
-            if ent == entity then
-                foundIdx = idx
-                break
+    local beltRec = spawnedBeltsByEntity[beltEntity]
+    local entry = beltRec and beltRec.byEntity[entity] or nil
+    local foundIdx = entry and entry.idx or nil
+    if not foundIdx then
+        local spawned = spawnedAsteroids[beltEntity]
+        if spawned then
+            for idx, ent in pairs(spawned) do
+                if ent == entity then
+                    foundIdx = idx
+                    break
+                end
             end
         end
     end
-    local tr = entity:get(PhysicsComponents.Transform)
-    local pos = tr and tr:getPos() or nil
+    local tr = entry and entry.transform or entity:get(PhysicsComponents.Transform)
+    local pos = entry and entry.pos or (tr and tr:getPos() or nil)
+    local units = AsteroidOre.unitsLeft(beltEntity, asteroid)
+    if entry then
+        entry.lastUnits = units
+    end
     local qtyCmp = entity:get(EconomyComponents.Quantity)
     if qtyCmp then
-        qtyCmp:setQuantity(AsteroidOre.unitsLeft(beltEntity, asteroid))
+        qtyCmp:setQuantity(units)
     end
-    syncMiningState(beltEntity, foundIdx, asteroid, entity, 0.016, pos, minerPos)
+    local active = syncMiningState(beltEntity, foundIdx, asteroid, entity, 0.016, pos, minerPos, entry)
+    if entry then
+        entry.activeMining = active
+    end
 end
 
 --- Find the `k` nearest in-range, not-yet-spawned candidates of a belt,
@@ -521,12 +663,16 @@ end
 ---@return number farthestDistSq
 local function findFarthestSpawned(refX, refY, refZ)
     local farBelt, farIdx, farDistSq = nil, nil, -1
-    for beltEntity, spawned in pairs(spawnedAsteroids) do
+    for b = 1, #spawnedBelts do
+        local beltRec = spawnedBelts[b]
+        local beltEntity = beltRec.beltEntity
         local beltCmp = beltEntity:get(CelestialComponents.AsteroidBelt)
         if beltCmp then
             local asteroids = beltCmp:getAsteroidData()
             local bx, by, bz = getRenderOrigin(beltEntity)
-            for idx in pairs(spawned) do
+            local entries = beltRec.entries
+            for i = 1, #entries do
+                local idx = entries[i].idx
                 local a = asteroids[idx]
                 if a then
                     local dx, dy, dz = bx + a.px - refX, by + a.py - refY, bz + a.pz - refZ
@@ -564,7 +710,6 @@ local function spawnAsteroid(beltEntity, idx, physicsWorld)
     local beltCmp = beltEntity:get(CelestialComponents.AsteroidBelt)
     local a = beltCmp and beltCmp:getAsteroidData()[idx]
     if not beltCmp or not a then return false end
-    local spawned = spawnedAsteroids[beltEntity]
     local beltPosX, beltPosY, beltPosZ = getRenderOrigin(beltEntity)
     local worldX = beltPosX + a.px
     local worldY = beltPosY + a.py
@@ -592,18 +737,21 @@ local function spawnAsteroid(beltEntity, idx, physicsWorld)
     -- Ore-matched mineral tint + non-uniform 3-axis shape proportions
     local r, g, b, rough = AsteroidVisuals.oreColor(ore and ore.displayName, a.rotSeed)
     local sx, sy, sz = AsteroidVisuals.shapeOf(a.rotSeed, stage)
-    AsteroidVisuals.setEntityState(entity, {
+    ---@type AsteroidVisualState
+    local visState = {
         r = r, g = g, b = b, roughness = rough,
         sx = sx, sy = sy, sz = sz,
         crackGlow = 0.0,
-    })
+    }
+    AsteroidVisuals.setEntityState(entity, visState)
 
     -- Where its drift has it now, turned as the far rock was drawn
     local effScale = math.max(0.01, a.scale * scaleMult)
     local mx, my, mz, rot = AsteroidMotion.at(a)
     worldX, worldY, worldZ = worldX + mx, worldY + my, worldZ + mz
-    local transform = assert(entity:get(PhysicsComponents.Transform))
-    transform:setPos(Position(worldX, worldY, worldZ))
+    local pos = Position(worldX, worldY, worldZ)
+    local transform = assert(entity:get(PhysicsComponents.Transform)) --[[@as TransformComponent]]
+    transform:setPos(pos)
     transform:setRot(rot)
     transform:setScale(effScale)
 
@@ -631,7 +779,7 @@ local function spawnAsteroid(beltEntity, idx, physicsWorld)
     -- Sphere collider scaled to current intact/mined size
     local rb = RigidBody.CreateSphere()
     rb:setKinematic(true)
-    rb:setPos(Position(worldX, worldY, worldZ))
+    rb:setPos(pos)
     rb:setRot(rot)
     rb:setScale(effScale)
     -- Something to bump against, not a trampoline: no friction to
@@ -648,7 +796,20 @@ local function spawnAsteroid(beltEntity, idx, physicsWorld)
     -- Attach to belt entity so map/label systems find it
     Registry:attachEntity(beltEntity, entity)
 
-    spawned[idx] = entity
+    addSpawnedEntry(beltEntity, {
+        idx = idx,
+        entity = entity,
+        asteroid = a,
+        pos = pos,
+        rot = rot,
+        transform = transform,
+        rb = rb,
+        visState = visState,
+        maxUnits = maxUnits,
+        lastUnits = units,
+        activeMining = false,
+        entryIndex = 0,
+    })
     a.spawned = true
     totalSpawned = totalSpawned + 1
 
@@ -748,34 +909,46 @@ function AsteroidFieldSystem:update(dt, beltEntities, physicsWorld, refEntity)
 
         -- Despawn distant, update positions for rings
         local spawnedCount = 0
-        for idx, entity in pairs(spawned) do
-            local a = asteroids[idx]
-            if a then
-                local dx = beltPosX + a.px - refX
-                local dy = beltPosY + a.py - refY
-                local dz = beltPosZ + a.pz - refZ
-                local distSq = dx*dx + dy*dy + dz*dz
+        local beltRec = spawnedBeltsByEntity[beltEntity]
+        if beltRec then
+            local entries = beltRec.entries
+            for i = #entries, 1, -1 do
+                local entry = entries[i]
+                local idx = entry.idx
+                local entity = entry.entity
+                local a = asteroids[idx]
+                if a then
+                    local dx = beltPosX + a.px - refX
+                    local dy = beltPosY + a.py - refY
+                    local dz = beltPosZ + a.pz - refZ
+                    local distSq = dx*dx + dy*dy + dz*dz
 
-                local onShip = false
-                if landed and clear and not a.depleted then
-                    local cx = beltPosX + a.px - clear.x
-                    local cy = beltPosY + a.py - clear.y
-                    local cz = beltPosZ + a.pz - clear.z
-                    local reach = clear.r + (a.scale or 0) * (a.mineScale or 1.0)
-                    onShip = cx * cx + cy * cy + cz * cz < reach * reach
-                end
-                if onShip or distSq > despawnRadius * despawnRadius then
-                    despawnAsteroid(entity, physicsWorld)
-                    spawned[idx] = nil
-                    totalSpawned = totalSpawned - 1
-                    a.spawned = false
-                else
-                    spawnedCount = spawnedCount + 1
-                    -- What is left of the rock, in case miners have been
-                    -- working it since it was spawned
-                    local quantityCmp = entity:get(EconomyComponents.Quantity)
-                    if quantityCmp then
-                        quantityCmp:setQuantity(AsteroidOre.unitsLeft(beltEntity, a))
+                    local onShip = false
+                    if landed and clear and not a.depleted then
+                        local cx = beltPosX + a.px - clear.x
+                        local cy = beltPosY + a.py - clear.y
+                        local cz = beltPosZ + a.pz - clear.z
+                        local reach = clear.r + (a.scale or 0) * (a.mineScale or 1.0)
+                        onShip = cx * cx + cy * cy + cz * cz < reach * reach
+                    end
+                    if onShip or distSq > despawnRadius * despawnRadius then
+                        despawnAsteroid(entity, physicsWorld)
+                        removeSpawnedEntry(beltEntity, idx)
+                        totalSpawned = totalSpawned - 1
+                        a.spawned = false
+                    else
+                        spawnedCount = spawnedCount + 1
+                        -- What is left of the rock, in case miners have been
+                        -- working it since it was spawned
+                        local units = AsteroidOre.unitsLeft(beltEntity, a)
+                        local quantityCmp = entity:get(EconomyComponents.Quantity)
+                        if quantityCmp then
+                            quantityCmp:setQuantity(units)
+                        end
+                        if units ~= entry.lastUnits then
+                            entry.lastUnits = units
+                            entry.activeMining = true
+                        end
                     end
                 end
             end
@@ -808,7 +981,7 @@ function AsteroidFieldSystem:update(dt, beltEntities, physicsWorld, refEntity)
             if not farBelt or not farIdx or farDistSq <= cand.distSq * (1.0 / EVICT_GAP_SQ) then break end
             local farSpawned = spawnedAsteroids[farBelt]
             despawnAsteroid(farSpawned[farIdx], physicsWorld)
-            farSpawned[farIdx] = nil
+            removeSpawnedEntry(farBelt, farIdx)
             totalSpawned = totalSpawned - 1
             local farCmp = farBelt:get(CelestialComponents.AsteroidBelt)
             local farA = farCmp and farCmp:getAsteroidData()[farIdx]
@@ -827,30 +1000,39 @@ function AsteroidFieldSystem:updatePositions(dt)
     local stepDt = dt or 0
     AsteroidMotion.advance(stepDt)
     updateFragments(stepDt)
-    for beltEntity, spawned in pairs(spawnedAsteroids) do
+    for b = 1, #spawnedBelts do
+        local beltRec = spawnedBelts[b]
+        local beltEntity = beltRec.beltEntity
         local beltCmp = beltEntity:get(CelestialComponents.AsteroidBelt)
-        if not beltCmp then goto next_pos end
-        local asteroids = beltCmp:getAsteroidData()
-        local bx, by, bz = getRenderOrigin(beltEntity)
-        for idx, entity in pairs(spawned) do
-            local a = asteroids[idx]
-            if a and entity:isValid() then
-                local mx, my, mz, rot = AsteroidMotion.at(a)
-                local worldPos = Position(bx + a.px + mx, by + a.py + my, bz + a.pz + mz)
-                local t = entity:get(PhysicsComponents.Transform)
-                if t then
-                    t:setPos(worldPos)
-                    t:setRot(rot)
+        if beltCmp then
+            local bx, by, bz = getRenderOrigin(beltEntity)
+            local entries = beltRec.entries
+            for i = 1, #entries do
+                local entry = entries[i]
+                local entity = entry.entity
+                if entity:isValid() then
+                    local a = entry.asteroid
+                    local mx, my, mz = AsteroidMotion.atInto(a, entry.rot)
+                    local pos = entry.pos
+                    pos.x = bx + a.px + mx
+                    pos.y = by + a.py + my
+                    pos.z = bz + a.pz + mz
+                    local t = entry.transform
+                    if t then
+                        t:setPos(pos)
+                        t:setRot(entry.rot)
+                    end
+                    local rb = entry.rb
+                    if rb then
+                        rb:setPos(pos)
+                        rb:setRot(entry.rot)
+                    end
+                    if entry.activeMining then
+                        entry.activeMining = syncMiningState(beltEntity, entry.idx, a, entity, stepDt, pos, nil, entry)
+                    end
                 end
-                local rbCmp = entity:get(PhysicsComponents.RigidBody)
-                if rbCmp and rbCmp:getRigidBody() then
-                    rbCmp:getRigidBody():setPos(worldPos)
-                    rbCmp:getRigidBody():setRot(rot)
-                end
-                syncMiningState(beltEntity, idx, a, entity, stepDt, worldPos, nil)
             end
         end
-        ::next_pos::
     end
 end
 
@@ -928,6 +1110,8 @@ function AsteroidFieldSystem:cleanup(physicsWorld)
     end
     activeFragments = {}
     spawnedAsteroids = {}
+    spawnedBelts = {}
+    spawnedBeltsByEntity = {}
     depletedAsteroids = {}
     totalSpawned = 0
 end

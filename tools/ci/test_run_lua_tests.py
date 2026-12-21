@@ -15,6 +15,7 @@ import run_lua_tests  # noqa: E402
 EXPECTED_REPO_SUITES = [
     "tools/ci/test_save_file.lua",
     "tools/save-worker-test.lua",
+    "tools/test-asteroid-update-positions.lua",
     "tools/test-beam-source-ship.lua",
     "tools/test-camera-impulse.lua",
     "tools/test-feedback-cue.lua",
