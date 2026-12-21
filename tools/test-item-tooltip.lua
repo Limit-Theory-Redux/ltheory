@@ -28,7 +28,7 @@ HeadlessEnv.setup({ repoRoot = repoRoot, quietWarn = true })
 
 ---@alias TooltipColor { r: number, g: number, b: number, a: number }
 ---@alias TooltipVec2 { x: number, y: number }
----@alias MockFont { name: string, size: number, getSize2: fun(self: MockFont, text: string): TooltipVec2, getLineHeight: fun(self: MockFont): number }
+---@alias TooltipMockFont { name: string, size: number, getSize2: fun(self: TooltipMockFont, text: string): TooltipVec2, getLineHeight: fun(self: TooltipMockFont): number }
 ---@alias FontCallLog { phase: string, op: string, fontName: string, fontSize: number, text?: string }
 ---@alias DrawnTextLog { text: string, fontName: string, fontSize: number, color: TooltipColor, container: string }
 ---@alias MockItemDef { id: string, displayName: string }
@@ -152,7 +152,7 @@ HeadlessEnv.setGlobal("Gui", {
     image = function() end,
     isMouseOver = function() return false end,
     ---@param str string
-    ---@param font MockFont
+    ---@param font TooltipMockFont
     ---@param color TooltipColor
     text = function(_, str, font, color)
         drawnTexts[#drawnTexts + 1] = {
@@ -169,7 +169,7 @@ HeadlessEnv.setPreload("Render.Cache", function()
     return {
         ---@param name string
         ---@param size number
-        ---@return MockFont
+        ---@return TooltipMockFont
         Font = function(name, size)
             local phase = inLayer and "render" or "layout"
             fontLog[#fontLog + 1] = {
@@ -181,7 +181,7 @@ HeadlessEnv.setPreload("Render.Cache", function()
             return {
                 name = name,
                 size = size,
-                ---@param _self MockFont
+                ---@param _self TooltipMockFont
                 ---@param text string
                 ---@return TooltipVec2
                 getSize2 = function(_self, text)

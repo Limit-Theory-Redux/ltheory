@@ -25,39 +25,12 @@
 ---@field public hits RigidBody[]
 ---@field public hits_len integer
 
----@class TriangleTest
----@field public triangle Triangle
----@field public hit boolean
-
 ---@class InstanceData
 ---@field public model_matrix number[]
 ---@field public color number[]
 ---@field public scale number
 
----@class IntersectSphereProfiling
----@field public nodes integer
----@field public leaves integer
----@field public triangles integer
----@field public triangleTests_size integer
----@field public triangleTests_capacity integer
----@field public triangleTests_data TriangleTest[]
-
 -- Plain C typedefs and hand-written enum tables from libphx.lua / ffi_common/.
 
 ---@alias GamepadId uint64
 ---@alias Error integer
-
----@enum PointClassification
-PointClassification = {
-    InFront = 1,
-    Behind = 2,
-    Coplanar = 3,
-}
-
----@enum PolygonClassification
-PolygonClassification = {
-    InFront = 1,
-    Behind = 2,
-    Coplanar = 3,
-    Straddling = 4,
-}

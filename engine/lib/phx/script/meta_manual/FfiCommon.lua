@@ -11,10 +11,6 @@
 ---@overload fun(...: unknown): Collision
 Collision = {}
 
----@class IntersectSphereProfiling
----@overload fun(...: unknown): IntersectSphereProfiling
-IntersectSphereProfiling = {}
-
 ---@class RayCastResult
 ---@overload fun(...: unknown): RayCastResult
 RayCastResult = {}
@@ -22,10 +18,6 @@ RayCastResult = {}
 ---@class ShapeCastResult
 ---@overload fun(...: unknown): ShapeCastResult
 ShapeCastResult = {}
-
----@class TriangleTest
----@overload fun(...: unknown): TriangleTest
-TriangleTest = {}
 
 ---@class Vertex
 ---@overload fun(px?: number, py?: number, pz?: number, nx?: number, ny?: number, nz?: number, uvx?: number, uvy?: number): Vertex

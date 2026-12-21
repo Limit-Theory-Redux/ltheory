@@ -76,7 +76,7 @@ class LuaLSInterpretation(unittest.TestCase):
     def test_is_checked_path_includes_generated_meta(self):
         self.assertTrue(lc.is_checked_path("engine/lib/phx/script/meta/Quat.lua"))
         self.assertTrue(lc.is_checked_path("engine/lib/phx/script/meta_manual/FfiStructs.lua"))
-        self.assertTrue(lc.is_checked_path("engine/lib/phx/script/ffi_ext/BSP.lua"))
+        self.assertTrue(lc.is_checked_path("engine/lib/phx/script/ffi_ext/Mesh.lua"))
         self.assertTrue(lc.is_checked_path("tools/economy-sim.lua"))
         self.assertTrue(lc.is_checked_path("tools/lib/headless_env.lua"))
         self.assertFalse(lc.is_checked_path("engine/lib/phx/script/lfs_ffi.lua"))
@@ -189,8 +189,8 @@ class Helpers(unittest.TestCase):
 ENGINE_SCRIPT = lc.REPO_ROOT / "engine" / "lib" / "phx" / "script"
 # Structs whose LuaLS class must list exactly the cdef's fields
 FFI_STRUCTS = (
-    "Vertex", "Collision", "ShapeCastResult", "TriangleTest", "InstanceData",
-    "IntersectSphereProfiling", "Time", "RayCastResult", "Box3d", "Box3f", "Box3i",
+    "Vertex", "Collision", "ShapeCastResult", "InstanceData",
+    "Time", "RayCastResult", "Box3d", "Box3f", "Box3i",
 )
 
 
