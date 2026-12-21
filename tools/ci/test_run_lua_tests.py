@@ -24,6 +24,7 @@ EXPECTED_REPO_SUITES = [
     "tools/test-registry-iter.lua",
     "tools/test-render-core-fade.lua",
     "tools/test-station-weapon-battery.lua",
+    "tools/test-weapon-combat-allocations.lua",
     "tools/test-weapon-combat-flat-buffers.lua",
     "tools/test-weapon-light-and-debris-glare.lua",
     "tools/test-weapon-los-gating.lua",

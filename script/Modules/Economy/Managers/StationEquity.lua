@@ -386,7 +386,7 @@ end
 
 ---@return StationEquitySave
 function StationEquity:snapshot()
-    ---@type table<string, any>[]
+    ---@type EquityStakeSave[]
     local stakes = {}
     for key, s in pairs(self.stakes) do
         stakes[#stakes + 1] = { key = key, shares = s.shares, systemId = s.systemId, label = s.label,

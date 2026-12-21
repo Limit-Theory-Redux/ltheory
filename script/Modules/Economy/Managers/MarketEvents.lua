@@ -21,6 +21,20 @@ local Sfx = require("Shared.Audio.Sfx")
 ---@field count integer[]
 ---@field offscreenOnly boolean|nil
 
+---@class MarketEventsConfig
+---@field interval number[]
+---@field maxActive integer
+---@field range integer
+---@field newsRange integer
+---@field ramp number
+---@field systemCooldown number|nil
+---@field kindCooldown number|nil
+---@field kindPenalty number|nil
+---@field famineStockRatio number|nil
+---@field worldBoosts table<string, number>|nil
+---@field worldBoostStep table<string, number>|nil
+---@field kinds MarketEventKindConfig[]
+
 ---@class MarketEvents
 ---@field events MarketEvent[]
 ---@field nextId integer
@@ -40,7 +54,7 @@ local MarketEvents = {
     lastKindAt = {}, -- kindId -> simTime when last event of this kind started or ended
 }
 
----@return table<string, any>
+---@return MarketEventsConfig
 local function cfg() return Config.game.marketEvents end
 
 local rng = nil
@@ -215,7 +229,7 @@ end
 --- and economy-grounded item lists. Only called when the event timer expires
 --- and the live system is eligible to host a new event.
 ---@param game Meridian
----@param c table<string, any>
+---@param c MarketEventsConfig
 ---@return MarketEventWorldSignals
 local function evaluateLiveWorldSignals(game, c)
     ---@type MarketEventWorldSignals
@@ -328,7 +342,7 @@ end
 --- `kindCooldown` seconds.
 ---@param kindId string
 ---@param now number
----@param c table<string, any>
+---@param c MarketEventsConfig
 ---@return number
 function MarketEvents:kindRecencyMult(kindId, now, c)
     local lastAt = self.lastKindAt and self.lastKindAt[kindId]

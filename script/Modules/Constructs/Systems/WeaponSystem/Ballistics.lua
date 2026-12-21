@@ -95,8 +95,9 @@ end
 ---@param seed GameSeed deterministic mount seed
 ---@param time number smooth sample time
 ---@param options TargetPointSampleOptions|nil {motionAmplitude, motionFrequency, viewDirection, minFacingDot}
+---@param out TargetPointSample|nil optional scratch output table reused in place
 ---@return TargetPointSample {position, normal, triangleIndex}
-function WeaponSystem:sampleTargetPoint(surface, seed, time, options)
+function WeaponSystem:sampleTargetPoint(surface, seed, time, options, out)
     assert(surface and surface.sample, "target surface needs triangles")
     options = options or EMPTY
     local view = options.viewDirection
@@ -110,6 +111,22 @@ function WeaponSystem:sampleTargetPoint(surface, seed, time, options)
         options.motionAmplitude or DEFAULT_MOTION_AMPLITUDE,
         options.motionFrequency or DEFAULT_MOTION_FREQUENCY,
         samplePointOut, SAMPLE_POINT_FLOATS)
+    if out then
+        local pos = out.position
+        if pos then
+            pos.x, pos.y, pos.z = samplePointOut[0], samplePointOut[1], samplePointOut[2]
+        else
+            out.position = Vec3f(samplePointOut[0], samplePointOut[1], samplePointOut[2])
+        end
+        local norm = out.normal
+        if norm then
+            norm.x, norm.y, norm.z = samplePointOut[3], samplePointOut[4], samplePointOut[5]
+        else
+            out.normal = Vec3f(samplePointOut[3], samplePointOut[4], samplePointOut[5])
+        end
+        out.triangleIndex = math.floor(samplePointOut[6])
+        return out
+    end
     return {
         position = Vec3f(samplePointOut[0], samplePointOut[1], samplePointOut[2]),
         normal = Vec3f(samplePointOut[3], samplePointOut[4], samplePointOut[5]),
@@ -533,8 +550,9 @@ end
 ---@param targetPosition Position|Vec3f
 ---@param weapon WeaponDefinition
 ---@param seed GameSeed
+---@param out {position: Position, offset: Vec3f, angles: Vec3f}|nil optional scratch output table reused in place
 ---@return {position: Position, offset: Vec3f, angles: Vec3f}
-function WeaponSystem:applyAccuracy(sourcePosition, targetPosition, weapon, seed)
+function WeaponSystem:applyAccuracy(sourcePosition, targetPosition, weapon, seed, out)
     assert(sourcePosition and targetPosition and weapon)
     local aimX, aimY, aimZ, offX, offY, offZ, angleRight, angleUp = self:applyAccuracyScalar(
         sourcePosition.x,
@@ -545,6 +563,27 @@ function WeaponSystem:applyAccuracy(sourcePosition, targetPosition, weapon, seed
         targetPosition.z,
         weapon,
         seed)
+    if out then
+        local pos = out.position
+        if pos then
+            pos.x, pos.y, pos.z = aimX, aimY, aimZ
+        else
+            out.position = Position(aimX, aimY, aimZ)
+        end
+        local off = out.offset
+        if off then
+            off.x, off.y, off.z = offX, offY, offZ
+        else
+            out.offset = Vec3f(offX, offY, offZ)
+        end
+        local ang = out.angles
+        if ang then
+            ang.x, ang.y, ang.z = angleRight, angleUp, 0
+        else
+            out.angles = Vec3f(angleRight, angleUp, 0)
+        end
+        return out
+    end
     return {
         position = Position(aimX, aimY, aimZ),
         offset = Vec3f(offX, offY, offZ),

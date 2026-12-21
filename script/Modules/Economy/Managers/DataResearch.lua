@@ -13,6 +13,7 @@ local Sfx = require("Shared.Audio.Sfx")
 ---@class DataResearch
 local DataResearch = {}
 
+---@type DataResearchProgram[]
 DataResearch.PROGRAMS = {
     {
         item = "Volatile Circuit",
@@ -92,11 +93,13 @@ local function consume(stationKey, itemId, count)
     return need <= 0
 end
 
+---@alias DataResearchProgram { item: string, cost: integer, bpcRuns: integer[], rareModChance: number, label?: string, desc?: string, revealLead?: string, xp?: number, summary?: string }
+
 --- List all decode programs with current available counts.
 ---@param stationKey string|nil
----@return { program: table<string, any>, def: ItemDefinition, have: integer }[]
+---@return { program: DataResearchProgram, def: ItemDefinition, have: integer }[]
 function DataResearch.list(stationKey)
-    ---@type { program: table<string, any>, def: ItemDefinition, have: integer }[]
+    ---@type { program: DataResearchProgram, def: ItemDefinition, have: integer }[]
     local out = {}
     for _, p in ipairs(DataResearch.PROGRAMS) do
         local def = itemDef(p.item)
@@ -114,7 +117,7 @@ end
 --- Execute a reverse-engineering decode. Returns ok, message.
 ---@param game Meridian
 ---@param stationKey string|nil
----@param program { item: string, cost: integer, bpcRuns: integer[], rareModChance: number, label?: string, desc?: string, revealLead?: string, xp?: number }
+---@param program DataResearchProgram
 ---@return boolean, string
 function DataResearch.decode(game, stationKey, program)
     local def = itemDef(program.item)

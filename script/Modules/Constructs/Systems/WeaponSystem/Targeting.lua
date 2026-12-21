@@ -18,26 +18,46 @@ return function(WeaponSystemClass, D)
 ---@param mountIds string[] the firing order
 ---@param readyByMount table<string, boolean>
 ---@param sequenceIndex integer|nil where the sequence goes on from
+---@param outPlan WeaponFirePlan|nil optional scratch plan table reused in place
 ---@return WeaponFirePlan
-function WeaponSystem:planFire(mode, mountIds, readyByMount, sequenceIndex)
+function WeaponSystem:planFire(mode, mountIds, readyByMount, sequenceIndex, outPlan)
     local fireModes = Enums.Weapon.FireMode
     assert(mode == fireModes.Volley or mode == fireModes.Sequence, "unsupported weapon fire mode")
     assert(mountIds and readyByMount)
 
-    local plan = {
-        shots = {},
-        nextIndex = sequenceIndex or 1,
-        startIndex = sequenceIndex or 1,
-    }
+    local plan = outPlan
+    ---@type string[]
+    local shots
+    if plan then
+        shots = plan.shots
+        if shots then
+            for i = #shots, 1, -1 do
+                shots[i] = nil
+            end
+        else
+            shots = {}
+            plan.shots = shots
+        end
+        plan.nextIndex = sequenceIndex or 1
+        plan.startIndex = sequenceIndex or 1
+    else
+        shots = {}
+        plan = {
+            shots = shots,
+            nextIndex = sequenceIndex or 1,
+            startIndex = sequenceIndex or 1,
+        }
+    end
 
     if #mountIds == 0 then
         return plan
     end
 
     if mode == Enums.Weapon.FireMode.Volley then
-        for _, mountId in ipairs(mountIds) do
+        for i = 1, #mountIds do
+            local mountId = mountIds[i]
             if readyByMount[mountId] then
-                table.insert(plan.shots, mountId)
+                shots[#shots + 1] = mountId
             end
         end
         return plan
@@ -49,7 +69,7 @@ function WeaponSystem:planFire(mode, mountIds, readyByMount, sequenceIndex)
         local candidateIndex = ((index + offset - 1) % #mountIds) + 1
         local mountId = mountIds[candidateIndex]
         if readyByMount[mountId] then
-            table.insert(plan.shots, mountId)
+            shots[#shots + 1] = mountId
             plan.nextIndex = (candidateIndex % #mountIds) + 1
             break
         end
@@ -78,8 +98,8 @@ end
 ---@param aiConfig WeaponAIConfig|nil
 ---@return integer
 function WeaponSystem:selectFireMode(sizeClass, aiConfig)
-    aiConfig = aiConfig or {}
-    local modeBySizeClass = aiConfig.modeBySizeClass or {}
+    aiConfig = aiConfig or EMPTY
+    local modeBySizeClass = aiConfig.modeBySizeClass or EMPTY
     local mode = modeBySizeClass[sizeClass or "small"]
         or aiConfig.defaultMode
         or Enums.Weapon.FireMode.Sequence
@@ -342,8 +362,9 @@ end
 ---@param weapon WeaponDefinition
 ---@param baseRotation Quat|nil
 ---@param trackingConfig WeaponTrackingConfig|nil
+---@param out TurretAimResult|nil optional scratch output table reused in place
 ---@return TurretAimResult
-function WeaponSystem:aimTurret(turret, origin, target, dt, weapon, baseRotation, trackingConfig)
+function WeaponSystem:aimTurret(turret, origin, target, dt, weapon, baseRotation, trackingConfig, out)
     assert(turret and origin and target and dt >= 0 and weapon)
 
     local dx = target.x - origin.x
@@ -387,6 +408,19 @@ function WeaponSystem:aimTurret(turret, origin, target, dt, weapon, baseRotation
     turret.ready = ready
     turret.aimError = aimError
     turret.withinAimLimits = withinLimits
+
+    if out then
+        out.yaw = turret.yaw
+        out.pitch = turret.pitch
+        out.desiredYaw = desiredYaw
+        out.desiredPitch = desiredPitch
+        out.rawDesiredYaw = rawDesiredYaw
+        out.rawDesiredPitch = rawDesiredPitch
+        out.aimError = aimError
+        out.withinLimits = withinLimits
+        out.ready = ready
+        return out
+    end
 
     return {
         yaw = turret.yaw,

@@ -28,6 +28,8 @@ local interceptOut = require("ffi").new("double[5]")
 local stepOut = require("ffi").new("double[10]")
 
 local EMPTY = {}
+---@type Quat|nil
+local identityQuat = nil
 
 ---A contact's filtered motion (`Intercept.StepTrack`), kept per battery or shared by filter settings.
 ---@class ContactTrack
@@ -108,13 +110,6 @@ end
 ---@return Position
 local function copyPosition(value)
     return Position(value.x, value.y, value.z)
-end
-
----@param value Vec3f
----@param amount number
----@return Vec3f
-local function scale(value, amount)
-    return Vec3f(value.x * amount, value.y * amount, value.z * amount)
 end
 
 ---@param body RigidBody
@@ -240,8 +235,12 @@ local function stepTrack(track, contactBody, dt, config)
     track.confidence = out[9]
     track.rotation = contactBody:getRot()
     local av = contactBody:getVelocityA()
-    local tav = track.angularVelocity
-    tav.x, tav.y, tav.z = av.x, av.y, av.z
+    local trackAv = track.angularVelocity
+    if trackAv then
+        trackAv.x, trackAv.y, trackAv.z = av.x, av.y, av.z
+    else
+        track.angularVelocity = copyVector(av)
+    end
     track.age = 0
     track.samples = (track.samples or 1) + 1
 end
@@ -273,6 +272,12 @@ function WeaponTrackingSystem:updateContactTrack(state, contactBody, contactKey,
         track = newTrack(contactBody)
         track.frameSerial = frameSerial
         store[contactKey] = track
+        local keyList = state.contactTrackKeyList
+        if not keyList then
+            keyList = {}
+            state.contactTrackKeyList = keyList
+        end
+        keyList[#keyList + 1] = contactKey
         return track
     end
     stepTrack(track, contactBody, dt, config)
@@ -408,6 +413,7 @@ end
 ---@param config WeaponTrackingConfig
 ---@param range number|nil
 ---@param warm WeaponInterceptWarm|nil
+---@param out WeaponIntercept|nil optional scratch intercept table reused in place
 ---@return WeaponIntercept|nil
 function WeaponTrackingSystem:solveIntercept(
     origin,
@@ -418,29 +424,48 @@ function WeaponTrackingSystem:solveIntercept(
     projectileSpeed,
     config,
     range,
-    warm)
+    warm,
+    out)
     assert(origin and originVelocity and track and targetPointLocal and config)
     if projectileSpeed == nil or projectileSpeed <= ROOT_EPSILON then
         return nil
     end
 
     -- The aimed point off the track's centre, in world axes (its spin carries it round, `Intercept`).
-    local offset = scale(targetPointLocal, targetScale)
-    if track.rotation then offset = track.rotation:mulV(offset) end
+    local ox = targetPointLocal.x * targetScale
+    local oy = targetPointLocal.y * targetScale
+    local oz = targetPointLocal.z * targetScale
+    local q = track.rotation
+    if q then
+        ox, oy, oz = rotate(q.x, q.y, q.z, q.w, ox, oy, oz)
+    end
     local p, v, a, w = track.position, track.velocity, track.acceleration, track.angularVelocity
     ---@type table<integer, number>
-    local out = interceptOut
+    local solveOut = interceptOut
     local kind = Intercept.Solve(origin.x, origin.y, origin.z, originVelocity.x, originVelocity.y, originVelocity.z,
-        p.x, p.y, p.z, v.x, v.y, v.z, a.x, a.y, a.z, offset.x, offset.y, offset.z,
+        p.x, p.y, p.z, v.x, v.y, v.z, a.x, a.y, a.z, ox, oy, oz,
         w and w.x or 0, w and w.y or 0, w and w.z or 0, projectileSpeed, config.predictionHorizon, range or 0,
-        config.turnRateFloor, config.turnRateLimit, config.predictionDamping, warm and warm.time or 0, out, 5)
+        config.turnRateFloor, config.turnRateLimit, config.predictionDamping, warm and warm.time or 0, solveOut, 5)
     if kind == 0 then return nil end
-    if warm then warm.time = out[4] > 0 and out[4] or nil end
+    if warm then warm.time = solveOut[4] > 0 and solveOut[4] or nil end
+    local model = kind == 1 and "intercept" or "closest-approach"
+    if out then
+        out.time = solveOut[0]
+        local pos = out.position
+        if pos then
+            pos.x, pos.y, pos.z = solveOut[1], solveOut[2], solveOut[3]
+        else
+            out.position = Position(solveOut[1], solveOut[2], solveOut[3])
+        end
+        out.confidence = track.confidence
+        out.model = model
+        return out
+    end
     return {
-        time = out[0],
-        position = Position(out[1], out[2], out[3]),
+        time = solveOut[0],
+        position = Position(solveOut[1], solveOut[2], solveOut[3]),
         confidence = track.confidence,
-        model = kind == 1 and "intercept" or "closest-approach",
+        model = model,
     }
 end
 
@@ -452,8 +477,11 @@ end
 ---@param time number
 ---@param surfaceOverride TargetSurface|nil
 ---@param _cache table<string, unknown>|nil
+---@param outSample TargetPointSample|nil optional scratch sample table reused in place
+---@param outWorldPoint Position|nil optional scratch world Position reused in place
 ---@return Position worldPoint, Vec3f|nil localPoint, TargetPointSample|nil sample
-function WeaponTrackingSystem:getTargetPoint(state, sourcePosition, targetPosition, targetBody, seed, time, surfaceOverride, _cache)
+function WeaponTrackingSystem:getTargetPoint(
+    state, sourcePosition, targetPosition, targetBody, seed, time, surfaceOverride, _cache, outSample, outWorldPoint)
     local surface = surfaceOverride
     if not surface then
         -- No known surface: aim at body center.
@@ -483,12 +511,18 @@ function WeaponTrackingSystem:getTargetPoint(state, sourcePosition, targetPositi
     else
         options.viewDirection = nil
     end
-    local sample = WeaponSystem:sampleTargetPoint(surface, seed, time, options)
+    local sample = WeaponSystem:sampleTargetPoint(surface, seed, time, options, outSample)
     -- Into the world: scaled, turned with the target, from its centre.
     local p = sample.position
     local s = targetBody.getScale and targetBody:getScale() or 1
     local wx, wy, wz = p.x * s, p.y * s, p.z * s
     if q then wx, wy, wz = rotate(q.x, q.y, q.z, q.w, wx, wy, wz) end
+    if outWorldPoint then
+        outWorldPoint.x = targetPosition.x + wx
+        outWorldPoint.y = targetPosition.y + wy
+        outWorldPoint.z = targetPosition.z + wz
+        return outWorldPoint, p, sample
+    end
     return Position(targetPosition.x + wx, targetPosition.y + wy, targetPosition.z + wz), p, sample
 end
 
@@ -777,6 +811,9 @@ function WeaponTrackingSystem:update(state, dt)
     local getResolvedWeapon = state.getResolvedWeapon
     local beamEffectKind = Enums.Weapon.Effect.Beam
     local twoPi = math.pi * 2
+    if not identityQuat then
+        identityQuat = Quat.Identity()
+    end
 
     -- Fixed seeds: each turn draws the same values; contacts vary them by their own point seed
     local targetPointRng = streamOf(state, "targetPoint", 0)
@@ -941,7 +978,7 @@ function WeaponTrackingSystem:update(state, dt)
             bufSwayPhase[mountIndex] = beamSwayPhase
             bufSwayTime[mountIndex] = targetPointTime
 
-            local parentRotation = mount.parentBody and mount.parentBody:getRot() or Quat.Identity()
+            local parentRotation = mount.parentBody and mount.parentBody:getRot() or identityQuat
             local mountRotation = parentRotation * turret:getLocalRotation()
             local yaw, pitch, aimReady = WeaponSystem:aimTurretScalar(
                 turret,
@@ -962,6 +999,7 @@ function WeaponTrackingSystem:update(state, dt)
             bufAimY[mountIndex] = tpy
             bufAimZ[mountIndex] = tpz
             turret.ready = false
+            turret.fireSolution = nil
             turret.aimError = math.huge
         end
         ::continue::

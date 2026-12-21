@@ -522,7 +522,7 @@ function WeaponCombatSystem:preUpdate(dt)
     for i = 1, #self.batteries do
         local battery = self.batteries[i]
         selectCandidates(contactIndex, battery, live)
-        battery:assignTargets()
+        battery:assignTargets(dt)
         battery:syncTurretTransforms()
     end
 end
