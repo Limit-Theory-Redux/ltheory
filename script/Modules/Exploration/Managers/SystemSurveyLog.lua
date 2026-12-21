@@ -60,10 +60,101 @@ local Items = require("Shared.Registries.Items")
 local SystemSurveyLog = {
     ---@type table<integer, SystemSurveyRecord>
     systems = {},
+    version = 0,
 }
+
+---@type BountyBoard|false|nil
+local cachedBountyBoard
+---@type Factions|nil
+local cachedFactions
+---@type Polities|false|nil
+local cachedPolities
+
+---@return BountyBoard|nil
+local function getBountyBoard()
+    if cachedBountyBoard == nil then
+        local ok, mod = pcall(require, "Modules.Economy.Managers.BountyBoard")
+        cachedBountyBoard = (ok and mod) or false
+    end
+    return cachedBountyBoard or nil
+end
+
+---@return Factions
+local function getFactions()
+    if not cachedFactions then
+        cachedFactions = require("Modules.NPC.Factions")
+    end
+    return cachedFactions
+end
+
+---@return Polities|nil
+local function getPolities()
+    if cachedPolities == nil then
+        local ok, mod = pcall(require, "Modules.NPC.Polities")
+        cachedPolities = (ok and mod) or false
+    end
+    return cachedPolities or nil
+end
+
+---@type { item: ItemDefinition, kind: string, count: integer }[]
+local EMPTY_RESOURCES = {}
+---@type SystemStationEntry[]
+local EMPTY_STATIONS = {}
+---@type string[]
+local EMPTY_FACTIONS = {}
+---@type SystemAnomalyEntry[]
+local EMPTY_ANOMALIES = {}
+
+local dossierCacheVersion = -1
+---@type table<integer, { resources?: { item: ItemDefinition, kind: string, count: integer }[], stations?: SystemStationEntry[], factions?: string[], anomalies?: SystemAnomalyEntry[] }>
+local dossierCache = {}
+
+---@param self SystemSurveyLog
+local function bumpVersion(self)
+    self.version = (self.version or 0) + 1
+end
+
+---@param self SystemSurveyLog
+---@param systemId integer
+---@return { resources?: { item: ItemDefinition, kind: string, count: integer }[], stations?: SystemStationEntry[], factions?: string[], anomalies?: SystemAnomalyEntry[] }
+local function getDossierCache(self, systemId)
+    if dossierCacheVersion ~= self.version then
+        dossierCache = {}
+        dossierCacheVersion = self.version
+    end
+    local entry = dossierCache[systemId]
+    if not entry then
+        entry = {}
+        dossierCache[systemId] = entry
+    end
+    return entry
+end
+
+---@param a { item: ItemDefinition, kind: string, count: integer }
+---@param b { item: ItemDefinition, kind: string, count: integer }
+---@return boolean
+local function cmpResource(a, b)
+    if a.kind ~= b.kind then return a.kind < b.kind end
+    return (a.item.displayName or "") < (b.item.displayName or "")
+end
+
+---@param a SystemStationEntry
+---@param b SystemStationEntry
+---@return boolean
+local function cmpStation(a, b)
+    return (a.name or "") < (b.name or "")
+end
+
+---@param a SystemAnomalyEntry
+---@param b SystemAnomalyEntry
+---@return boolean
+local function cmpAnomaly(a, b)
+    return (a.destName or "") < (b.destName or "")
+end
 
 function SystemSurveyLog:reset()
     self.systems = {}
+    bumpVersion(self)
 end
 
 ---@param systemId integer
@@ -120,6 +211,7 @@ function SystemSurveyLog:recordSystemVisit(game)
             end
         end
     end
+    bumpVersion(self)
     local okCb, ContractBoard = pcall(require, "Modules.Economy.Managers.ContractBoard")
     if okCb and ContractBoard and ContractBoard.onSystemSurveyed then
         ContractBoard:onSystemSurveyed(game, sysId)
@@ -144,6 +236,7 @@ function SystemSurveyLog:recordAnomaly(systemId, anom, game)
         destHostility = anom.destHostilityName,
         firstSeen = (rec.anomalies[key] and rec.anomalies[key].firstSeen) or (game and game.simTime or 0),
     }
+    bumpVersion(self)
     return isNew
 end
 
@@ -176,6 +269,7 @@ function SystemSurveyLog:recordResource(systemId, itemId, kind, units, game)
             require("Modules.Progression.Academy"):note(kind, units)
         end
     end
+    bumpVersion(self)
     if isNew and game and game.notify then
         local def = Items:getDefinition(itemId)
         local sys = game.galaxy and game.galaxy.systems and game.galaxy.systems[systemId]
@@ -187,12 +281,14 @@ function SystemSurveyLog:recordResource(systemId, itemId, kind, units, game)
     return isNew
 end
 
---- Sorted list of resources logged in `systemId`.
+--- Sorted list of resources logged in `systemId` (cached per version; treat as read-only).
 ---@param systemId integer
 ---@return { item: ItemDefinition, kind: string, count: integer }[]
 function SystemSurveyLog:resourcesIn(systemId)
     local rec = self.systems[systemId]
-    if not rec then return {} end
+    if not rec then return EMPTY_RESOURCES end
+    local cache = getDossierCache(self, systemId)
+    if cache.resources then return cache.resources end
     local out = {}
     for itemId, entry in pairs(rec.resources) do
         local def = Items:getDefinition(itemId)
@@ -200,52 +296,59 @@ function SystemSurveyLog:resourcesIn(systemId)
             out[#out + 1] = { item = def, kind = entry.kind or "ore", count = entry.count or 0 }
         end
     end
-    table.sort(out, function(a, b)
-        if a.kind ~= b.kind then return a.kind < b.kind end
-        return (a.item.displayName or "") < (b.item.displayName or "")
-    end)
+    table.sort(out, cmpResource)
+    cache.resources = out
     return out
 end
 
---- Sorted list of known stations in `systemId`.
+--- Sorted list of known stations in `systemId` (cached per version; treat as read-only).
 ---@param systemId integer
 ---@return SystemStationEntry[]
 function SystemSurveyLog:stationsIn(systemId)
     local rec = self.systems[systemId]
-    if not rec then return {} end
+    if not rec then return EMPTY_STATIONS end
+    local cache = getDossierCache(self, systemId)
+    if cache.stations then return cache.stations end
     local out = {}
     for _, st in pairs(rec.stations) do
         out[#out + 1] = st
     end
-    table.sort(out, function(a, b) return (a.name or "") < (b.name or "") end)
+    table.sort(out, cmpStation)
+    cache.stations = out
     return out
 end
 
---- Sorted list of observed faction ids in `systemId`.
+--- Sorted list of observed faction ids in `systemId` (cached per version; treat as read-only).
 ---@param systemId integer
 ---@return string[]
 function SystemSurveyLog:factionsIn(systemId)
     local rec = self.systems[systemId]
-    if not rec then return {} end
+    if not rec then return EMPTY_FACTIONS end
+    local cache = getDossierCache(self, systemId)
+    if cache.factions then return cache.factions end
     local out = {}
     for fid in pairs(rec.factions) do
         out[#out + 1] = fid
     end
     table.sort(out)
+    cache.factions = out
     return out
 end
 
---- Sorted list of scanned anomalies in `systemId`.
+--- Sorted list of scanned anomalies in `systemId` (cached per version; treat as read-only).
 ---@param systemId integer
 ---@return SystemAnomalyEntry[]
 function SystemSurveyLog:anomaliesIn(systemId)
     local rec = self.systems[systemId]
-    if not rec or not rec.anomalies then return {} end
+    if not rec or not rec.anomalies then return EMPTY_ANOMALIES end
+    local cache = getDossierCache(self, systemId)
+    if cache.anomalies then return cache.anomalies end
     local out = {}
     for _, a in pairs(rec.anomalies) do
         out[#out + 1] = a
     end
-    table.sort(out, function(a, b) return (a.destName or "") < (b.destName or "") end)
+    table.sort(out, cmpAnomaly)
+    cache.anomalies = out
     return out
 end
 
@@ -267,6 +370,7 @@ function SystemSurveyLog:markSoldTo(systemId, factionId, simTime)
     if not systemId or not factionId then return end
     local rec = self:ensure(systemId, simTime)
     rec.soldTo[factionId] = simTime or 0
+    bumpVersion(self)
 end
 
 local function cartoCfg()
@@ -306,8 +410,8 @@ function SystemSurveyLog:appraisal(game, systemId, buyerFaction)
 
     local jumps = 0
     if game and game.galaxy and game.currentSystemId and game.currentSystemId ~= systemId then
-        local okBb, BountyBoard = pcall(require, "Modules.Economy.Managers.BountyBoard")
-        if okBb and BountyBoard and BountyBoard.jumpsBetween then
+        local BountyBoard = getBountyBoard()
+        if BountyBoard and BountyBoard.jumpsBetween then
             jumps = BountyBoard.jumpsBetween(game.galaxy, game.currentSystemId, systemId) or 1
         end
     end
@@ -315,11 +419,11 @@ function SystemSurveyLog:appraisal(game, systemId, buyerFaction)
 
     local rivalryMult = 1.0
     local rivalryReason = jumps == 0 and "Local sector" or "Frontier intel"
-    local Factions = require("Modules.NPC.Factions")
-    local okPol, Polities = pcall(require, "Modules.NPC.Polities")
-    local owner = (okPol and Polities and Polities.ownerOf) and Polities:ownerOf(systemId) or nil
+    local Factions = getFactions()
+    local Polities = getPolities()
+    local owner = (Polities and Polities.ownerOf) and Polities:ownerOf(systemId) or nil
     local ownerId = owner and owner.id or nil
-    local sysHostility = (okPol and Polities and Polities.hostilityOf) and Polities:hostilityOf(systemId) or 0
+    local sysHostility = (Polities and Polities.hostilityOf) and Polities:hostilityOf(systemId) or 0
 
     local hasRival = false
     if buyerFaction then
@@ -457,6 +561,7 @@ end
 ---@param data SystemSurveySave|nil
 function SystemSurveyLog:restore(data)
     self.systems = {}
+    bumpVersion(self)
     if type(data) ~= "table" then return end
     for sysId, rec in pairs(data) do
         local id = tonumber(sysId) or sysId

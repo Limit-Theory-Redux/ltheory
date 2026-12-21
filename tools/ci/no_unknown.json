@@ -100,7 +100,7 @@
     "script/Modules/Exploration/Managers/CapitalBerths.lua": 123,
     "script/Modules/Exploration/Managers/ResourceZones.lua": 56,
     "script/Modules/Exploration/Managers/SalvageSites.lua": 32,
-    "script/Modules/Exploration/Managers/SystemSurveyLog.lua": 27,
+    "script/Modules/Exploration/Managers/SystemSurveyLog.lua": 21,
     "script/Modules/Exploration/Managers/UnstableAnomalies.lua": 42,
     "script/Modules/NPC/Actions/Attack.lua": 2,
     "script/Modules/NPC/FactionNames.lua": 6,
@@ -254,7 +254,6 @@
     "tools/test-weapon-light-and-debris-glare.lua": 10,
     "tools/test-weapon-los-gating.lua": 110,
     "tools/test_market_intel.lua": 47,
-    "tools/test_tiered_contracts_and_cartographics.lua": 4,
     "tools/weapon-duel-sim.lua": 53
   }
 }
