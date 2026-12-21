@@ -1,8 +1,9 @@
 name: Crash relay
 
-# Validates the crash relay (tools/crash-relay) on pull requests and pushes to
-# main, and publishes its image to ghcr.io/modulated/meridian-crash-relay on main or
-# manual dispatch. See tools/crash-relay/README.md.
+# Validates the crash relay (tools/crash-relay) on pull requests, pushes to
+# main, and manual dispatches, and publishes its image to
+# ghcr.io/modulated/meridian-crash-relay only from main. See
+# tools/crash-relay/README.md.
 on:
   pull_request:
     paths:
@@ -58,7 +59,7 @@ jobs:
   publish:
     name: Publish
     needs: check
-    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch'
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
