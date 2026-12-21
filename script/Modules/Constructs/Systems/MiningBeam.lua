@@ -4,6 +4,7 @@ local Physics = require("Modules.Physics.Components")
 local Rendering = require("Modules.Rendering.Components")
 local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 local Pipelines = require("Render.Pipelines")
+local Primitive = require("Shared.Gen.Primitive")
 local ffi = require("ffi")
 
 --- The mining laser, seen: while the laser runs, a beam from the laser's
@@ -151,7 +152,7 @@ local function draw(s, blendMode)
     if length ~= length or length <= 1e-6 then return end
 
     if not beamMesh then
-        beamMesh = Gen.Primitive.Billboard(-1, 0, 1, 1)
+        beamMesh = Primitive.Billboard(-1, 0, 1, 1)
         beamShader = Cache.Shader("billboard/axis_draw", "effect/beam_draw")
         DrawBlock = beamShader:blockType("DrawBlock")
     end

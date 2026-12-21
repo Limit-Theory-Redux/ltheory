@@ -42,7 +42,6 @@
     "script/Core/CFFI/CType.lua": 2,
     "script/Core/CFFI/Ref.lua": 13,
     "script/Core/CFFI/Type.lua": 12,
-    "script/Core/CFFI/Wrapper.lua": 11,
     "script/Core/ECS/Component.lua": 1,
     "script/Core/ECS/Mesh/Util/GenUtil.lua": 4,
     "script/Core/ECS/Registry.lua": 23,

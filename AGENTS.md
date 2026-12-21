@@ -87,15 +87,22 @@ luajit tools/economy-sim.lua --hours 2 --prospector --trader --salvager --gas-mi
 ```
 
 ### Python, JavaScript, and Workflow Checks (`.github/workflows/tools-check.yaml`, `.githooks/pre-push`)
+Lint and typecheck Python scripts under `tools/` (configured in `pyproject.toml`):
+```bash
+ruff check tools/
+mypy tools/ci/
+```
 Run Python unit tests under `tools/`:
 ```bash
 python3 tools/ci/test_lua_check.py
 python3 tools/ci/test_config_check.py
+python3 tools/ci/test_save_schema.py
 python3 tools/ci/test_workflow_pin_check.py
 python3 tools/ci/test_workflow_hardening_check.py
 python3 tools/ci/test_build_version.py
 python3 tools/ci/test_resource_check.py
 python3 tools/ci/test_run_lua_tests.py
+python3 tools/render_validation/test_supervisor_runner.py
 python3 tools/test_data_editor.py
 ```
 Check GitHub Actions workflow pinning and hardening:
