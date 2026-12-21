@@ -1,11 +1,11 @@
--- Station gallery testbed: one station kind built in every hull style from several seeds, stood up in a
--- grid facing the default scenario's star and seen from the star's side (every station lit, none behind
--- another): a row for each style, a column for each seed. For judging variety by eye, between styles (their generators, shapes and paint)
--- and within one (its seeds: grammar, layout, paint tone, wear, plate size). Each station is built as the
--- spawner builds it (`HullStyleDefs.stationGenerationOf`, its material included), at the midpoint of its
--- kind's size; it is a hull only, with no economy. The HUD and the berths' holograms are hidden, and
--- the weather is off: ion storms form between close stations (`WeatherSystem`) and would hang in the grid. The rows, from the camera outward,
--- and each station's grammar go to the log as `[StationGallery]` lines.
+-- Station gallery testbed: one station kind built in every hull style from several seeds, stood up in a grid facing the
+-- default scenario's star and seen from the star's side (every station lit, none behind another): a row for each style,
+-- a column for each seed. For judging variety by eye, between styles (their generators, shapes and paint) and within
+-- one (its seeds: grammar, layout, paint tone, wear, plate size). Each station is built as the spawner builds it
+-- (`HullStyleDefs.stationGenerationOf`, its material included), at the midpoint of its kind's size; it is a hull only,
+-- with no economy. The HUD and the berths' holograms are hidden, and the weather is off: ion storms form between close
+-- stations (`WeatherSystem`) and would hang in the grid. The rows, from the camera outward, and each station's grammar
+-- go to the log as `[StationGallery]` lines.
 --
 --   LTHEORY_GALLERY_KIND=<kind>     the station kind (Fabricator by default; `StationEconomyDefs` keys)
 --   LTHEORY_GALLERY_SEEDS=<n>       seeds per style (5 by default)
