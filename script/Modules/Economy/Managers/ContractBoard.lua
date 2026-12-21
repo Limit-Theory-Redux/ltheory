@@ -346,8 +346,30 @@ local HIT_NAMES = { "Varga", "Oyelaran", "Kessler", "Mbeki", "Sorensen", "Achebe
 local CALL_A = { "Steady", "Bright", "Patient", "Honest", "Swift", "Golden", "Quiet", "Far" }
 local CALL_B = { "Mule", "Barge", "Heron", "Ox", "Lark", "Tortoise", "Pelican", "Drover" }
 
----@return table<string, any>
-local function cfg() return Config.game.contracts end
+---@class ContractBoardConfig
+---@field offersPerStation integer
+---@field refillDelay number
+---@field refresh number
+---@field maxActive integer
+---@field range integer
+---@field standing number
+---@field weights table<string, number>
+---@field courier { packages: integer[], base: number, perJump: number, perTonne: number, collateral: number, time: { base: number, perJump: number } }
+---@field procure { value: number[], premium: number[], time: number[], rebuildPremium: number[] }
+---@field mining { units: integer[], localPremium: number[], rarePremium: number[], time: number[] }
+---@field escort { base: number, perAmbush: number, ambushes: integer[], pirates: integer[], traderHealth: number, cruiseSpeed: number, maxDistance: number, leash: number, leashSeconds: number, time: number }
+---@field salvage { base: number, perSiteTier: number, cyclesPerSiteTier: number, minCycles: number, time: number }
+---@field survey? { systems: integer[], base: number, perSystem: number, perJump: number, maxRange: number, offersPerStation?: integer, time: { base: number, perSystem: number }, cartographics: table<string, number> }
+---@field smuggle? table<string, TableVal>
+---@field raid? table<string, TableVal>
+---@field hit? table<string, TableVal>
+---@field xpTracks? table<string, string>
+---@field xpMultByKind? table<string, number>
+---@field tiers? ContractTierConfig[]
+---@field [string] TableVal
+
+---@return ContractBoardConfig
+local function cfg() return Config.game.contracts --[[@as ContractBoardConfig]] end
 
 ---@type RNG|nil
 local rng = nil
@@ -969,7 +991,7 @@ function ContractBoard:draw(game, dock, kind, tierOverride)
         local minCycles = sal.minCycles or 2
         local perTier = sal.cyclesPerSiteTier or 2
         local cycleMult = tierCfg.salvageCycleMult or 1.0
-        local goal = math.max(minCycles, math.floor((site.tier or 1) * perTier * cycleMult + 0.5))
+        local goal = math.floor(math.max(minCycles, math.floor((site.tier or 1) * perTier * cycleMult + 0.5)))
         offer.siteId = site.id
         offer.siteSystem = site.systemId
         offer.siteName = site.name
@@ -1675,7 +1697,7 @@ function ContractBoard:restore(state)
     self:reset()
     self.nextId = math.floor(tonumber(state.nextId) or 1)
     self.completed = math.floor(tonumber(state.completed) or 0)
-    ---@param v any
+    ---@param v number|string|nil
     ---@return integer|nil
     local function int(v)
         local n = tonumber(v)

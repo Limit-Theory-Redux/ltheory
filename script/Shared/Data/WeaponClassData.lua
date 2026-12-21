@@ -71,7 +71,7 @@ local function load()
             byTypeId[id] = classes[classKey]
         end
     end
-    cache = { classes = classes, byTypeId = byTypeId, map = raw.weapon_map or {} }
+    cache = { classes = classes, byTypeId = byTypeId, map = (raw.weapon_map --[[@as table<string, string>|nil]]) or {} }
     return cache
 end
 

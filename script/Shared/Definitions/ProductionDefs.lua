@@ -33,18 +33,19 @@ local function entries(f, key)
     local out = {} ---@type RecipeEntry[]
     for i, entry in ipairs(list) do
         if type(entry) ~= "table" then f:fail("%s, entry %d is not { item = ..., count = ... }", key, i) end
-        for k in pairs(entry --[[@as table<string, TableVal>]]) do
+        local e = entry --[[@as { item?: string, count?: number }]]
+        for k in pairs(e --[[@as table<string, TableVal>]]) do
             if k ~= "item" and k ~= "count" then f:fail("%s, entry %d has an unknown field '%s'", key, i, tostring(k)) end
         end
-        local item = Items:getByName(entry.item)
+        local item = Items:getByName(e.item --[[@as string]])
         if not item then
-            f:fail("%s, entry %d names no item '%s' (names are as in items.toml)", key, i, tostring(entry.item))
+            f:fail("%s, entry %d names no item '%s' (names are as in items.toml)", key, i, tostring(e.item))
         end
-        if type(entry.count) ~= "number" or entry.count < 1 or entry.count % 1 ~= 0 then
-            f:fail("%s, entry %d (%s) needs a whole `count` of at least 1", key, i, entry.item)
+        if type(e.count) ~= "number" or e.count < 1 or e.count % 1 ~= 0 then
+            f:fail("%s, entry %d (%s) needs a whole `count` of at least 1", key, i, e.item)
         end
         assert(item)
-        out[#out + 1] = { item = item, count = entry.count }
+        out[#out + 1] = { item = item, count = math.floor(e.count) }
     end
     return out
 end

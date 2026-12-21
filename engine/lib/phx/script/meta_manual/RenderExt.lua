@@ -15,6 +15,11 @@
 --------------------------------------------------------------------------------
 -- RenderPass (ffi_ext/RenderPass.lua)
 
+---@alias ShaderUniformValue number|integer|boolean|Vec2f|Vec3f|Vec4f|Vec2i|Vec3i|Vec4i|Vec2u|Vec3u|Vec4u|Matrix|Color|ffi.cdata*
+
+---@class ShaderParams: ffi.cdata*
+---@field [string] ShaderUniformValue
+
 ---@class RenderPass
 ---@field public finish fun(self: RenderPass)
 ---@field public setPipeline fun(self: RenderPass, pipeline: Pipeline|integer)
@@ -30,13 +35,13 @@
 ---@field public setScissor fun(self: RenderPass, x: number, y: number, width: number, height: number)
 ---@field public clearScissor fun(self: RenderPass)
 ---@field public setUiTransform fun(self: RenderPass, transform: Matrix)
----@field public alloc fun(self: RenderPass, T: ffi.ctype*): any a `T` for this draw's uniforms: its fields are the shader's (reflected at run time, so not typed here)
+---@field public alloc fun(self: RenderPass, T: ffi.ctype*): ShaderParams a `T` for this draw's uniforms: its fields are the shader's (reflected at run time)
 
 --------------------------------------------------------------------------------
 -- Shader (ffi_ext/Shader.lua)
 
 ---@class ShaderBlockType: ffi.ctype*
----@overload fun(): ffi.cdata*
+---@overload fun(): ShaderParams
 
 ---@class Shader
 ---@field public Create fun(vs: string, fs: string): Shader
@@ -212,7 +217,7 @@
 ---@field size? integer
 ---@field format? TexFormat
 ---@field params? ffi.cdata*
----@field inputs? table<integer, any>[]
+---@field inputs? { [1]: TexView, [2]: integer }[]
 ---@field label? string
 ---@field mips? boolean
 
@@ -257,9 +262,18 @@
 --------------------------------------------------------------------------------
 -- SceneList (ffi_ext/SceneList.lua)
 
+---@class SceneTransform: ffi.cdata*
+---@field public world Matrix
+---@field public cx number
+---@field public cy number
+---@field public cz number
+---@field public scale number
+---@field public index integer
+---@field public fade number
+
 ---@class SceneList
 ---@field public reset fun(self: SceneList)
----@field public addTransform fun(self: SceneList): any
+---@field public addTransform fun(self: SceneList): SceneTransform
 ---@field public addItem fun(self: SceneList, transform: integer, mesh: Mesh, material: MaterialInstance, entity?: Entity): integer
 ---@field public submit fun(self: SceneList, pass: RenderPass, blend: BlendMode, cull?: boolean)
 

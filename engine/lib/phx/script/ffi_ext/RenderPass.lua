@@ -94,6 +94,6 @@ function onDef_RenderPass_t(_t, mt)
             pointerType = ffi.typeof('$ *', T)
             pointerTypes[T] = pointerType
         end
-        return ffi.cast(pointerType, libphx.RenderPass_Alloc(self, Renderer, ffi.sizeof(T)))
+        return ffi.cast(pointerType, libphx.RenderPass_Alloc(self, Renderer, ffi.sizeof(T))) --[[@as ShaderParams]]
     end
 end

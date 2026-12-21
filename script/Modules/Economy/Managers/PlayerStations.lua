@@ -111,7 +111,7 @@ end
 
 --- A kind's configuration.
 ---@param kind string
----@return { kit?: string, lines?: integer, classes?: string[], [string]: any }|nil
+---@return { name?: string, kit?: string, lines?: integer, classes?: string[], isHideout?: boolean, description?: string }|nil
 function PlayerStations.kindOf(kind)
     return Config.game.outposts.kinds[kind]
 end

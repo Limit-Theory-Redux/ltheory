@@ -115,8 +115,7 @@ local function drawSprites(pass, shader, mesh, projectiles, want, fillSize)
         local proj = projectiles[i]
         if want(proj) then
             local pulse = proj.effect
-            ---@type DrawBlockData
-            local d = pass:alloc(DrawBlock)
+            local d = pass:alloc(DrawBlock) --[[@as DrawBlockData]]
             ffi.copy(d.mWorld, pulse.matrix.m, 64)
             local user = d.drawUser
             user[0], user[1], user[2] = proj.pColorR, proj.pColorG, proj.pColorB

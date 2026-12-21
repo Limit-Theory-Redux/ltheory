@@ -149,11 +149,11 @@ function ExplorationData.salvage()
     if salvageCache then return salvageCache end
     local file = "salvage.toml"
     local raw = Toml.load(file)
-    local s = raw.settings or {}
-    local p = raw.pools or {}
+    local s = (raw.settings or {}) --[[@as { sites_per_system?: integer[], detect_range?: number, identify_range?: number, stream_range?: number, salvage_range?: number, cache_scan_range?: number, cache_scan_time?: number, scan_interval?: number, guard_spawn_range?: number, respawn_after?: number[], battle_chance?: number, battles_per_system?: integer, battle_lifetime?: number }]]
+    local p = (raw.pools or {}) --[[@as { modules?: string[], rare_modules?: string[] }]]
 
     ---@param section string
-    ---@param list table<string, any>[]|nil
+    ---@param list { item?: string, chance?: number, min?: number, max?: number, min_tier?: number, scale_by_tier?: boolean, tier_chance?: number }[]|nil
     ---@return SalvageDropEntry[]
     local function parseDrops(section, list)
         ---@type SalvageDropEntry[]
@@ -210,8 +210,8 @@ function ExplorationData.salvage()
         battleChance    = s.battle_chance or 0.6,
         battlesPerSystem = s.battles_per_system or 2,
         battleLifetime  = s.battle_lifetime or 10800,
-        hulkDrops       = parseDrops("hulk_drops", raw.hulk_drops and raw.hulk_drops.drops),
-        cacheDrops      = parseDrops("cache_drops", raw.cache_drops and raw.cache_drops.drops),
+        hulkDrops       = parseDrops("hulk_drops", type(raw.hulk_drops) == "table" and (raw.hulk_drops --[[@as { drops?: { item?: string, chance?: number, min?: number, max?: number, min_tier?: number, scale_by_tier?: boolean, tier_chance?: number }[] }]]).drops or nil),
+        cacheDrops      = parseDrops("cache_drops", type(raw.cache_drops) == "table" and (raw.cache_drops --[[@as { drops?: { item?: string, chance?: number, min?: number, max?: number, min_tier?: number, scale_by_tier?: boolean, tier_chance?: number }[] }]]).drops or nil),
         archetypes      = archetypes,
         archetypeOrder  = archetypeOrder,
         modulePool      = checkItemList(file, "[pools].modules", p.modules),
@@ -226,12 +226,12 @@ function ExplorationData.zones()
     if zonesCache then return zonesCache end
     local file = "zones.toml"
     local raw = Toml.load(file)
-    local s = raw.settings or {}
-    local g = raw.gas or {}
-    local r = raw.radiation or {}
+    local s = (raw.settings or {}) --[[@as { detect_range?: number, identify_range?: number, stream_range?: number, scan_interval?: number, respawn_after?: number[] }]]
+    local g = (raw.gas or {}) --[[@as { per_system?: integer[], radius?: number[], capacity?: number[], move_speed_bonus?: number, types?: { name?: string, item?: string, secondary?: string, color?: number[], accent?: number[], weight?: number, min_hostility?: integer, max_hostility?: integer }[] }]]
+    local r = (raw.radiation or {}) --[[@as { per_system?: integer[], radius?: number[], core_radius?: number, capacity?: number[], max_yield_mult?: number, safe_heat?: number, shield_drain?: number, hull_burn?: number, types?: { name?: string, item?: string, secondary?: string, color?: number[], accent?: number[], weight?: number, min_hostility?: integer, max_hostility?: integer }[] }]]
 
     ---@param section string
-    ---@param list table<string, any>[]|nil the TOML's types
+    ---@param list { name?: string, item?: string, secondary?: string, color?: number[], accent?: number[], weight?: number, min_hostility?: integer, max_hostility?: integer }[]|nil the TOML's types
     ---@return ZoneType[]
     local function parseTypes(section, list)
         ---@type ZoneType[]

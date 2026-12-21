@@ -109,6 +109,7 @@ end
 ---@field targetBody RigidBody the contact this mount engages
 
 ---@class ProjectileGuidance
+---@field kind? string
 ---@field fuelLifetime? number
 ---@field turnRate? number
 ---@field leadFactor? number
@@ -321,8 +322,8 @@ end
 ---@field engagementRange number
 ---@field manualTrigger boolean
 ---@field weaponRoleByMount table<string, string> mount id -> its weapon's Weapon.CombatRole
----@field lastImpact? table<string, any>
----@field lastBeamImpact? table<string, any>
+---@field lastImpact? { shotSerial?: integer, mountId?: string, position?: Position }
+---@field lastBeamImpact? { shotSerial?: integer, mountId?: string, position?: Position }
 ---@field contactTrackKeyList string[]|nil
 ---@field _assignStamp integer
 ---@field _rescoreTimer number

@@ -640,7 +640,16 @@ function MarketEvents:snapshot()
     }
 end
 
----@param state { events: { id: integer, kind: string, systemId: integer, items: integer[], factor: number, startsAt: number, endsAt: number, title: string, text: string }[]|nil, nextId: integer|nil, timer: number|nil, now: number|nil, liveSystem: integer|nil, lastSystemAt: table<integer, number>|nil, lastKindAt: table<string, number>|nil }|nil
+---@class MarketEventsSnapshot
+---@field events { id: integer, kind: string, systemId: integer, items: integer[], factor: number, startsAt: number, endsAt: number, title: string, text: string }[]|nil
+---@field nextId integer|nil
+---@field timer number|nil
+---@field now number|nil
+---@field liveSystem integer|nil
+---@field lastSystemAt table<integer, number>|nil
+---@field lastKindAt table<string, number>|nil
+
+---@param state MarketEventsSnapshot|nil
 function MarketEvents:restore(state)
     self:reset()
     if type(state) ~= "table" then return end

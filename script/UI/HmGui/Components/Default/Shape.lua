@@ -144,13 +144,14 @@ local function newShape(args, draw)
             return
         end
 
-        draw(self.state, self.state.color(), self.state.glow() == true)
+        draw(self.state, self.state.color() --[[@as Color]], self.state.glow() == true)
 
         local size = self.state.size()
         if type(size) == "table" then
             Gui:setFixedSize(size[1], size[2])
         else
-            Gui:setFixedSize(size, size)
+            local s = size --[[@as number]]
+            Gui:setFixedSize(s, s)
         end
 
         local align = self.state.align()
@@ -260,7 +261,7 @@ end)
 UIComponent.StrokeBent = component(function(state, color)
     ---@type number[]
     local at = state.at()
-    Gui:strokeBent(color, at[1], at[2], state.direction(), state.length(), state.bend(), state.thickness())
+    Gui:strokeBent(color, at[1], at[2], (state.direction() --[[@as number]]), state.length(), state.bend(), state.thickness())
 end)
 
 return {

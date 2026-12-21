@@ -187,9 +187,27 @@ local TIER_COLORS = {
 ---@field health number|nil
 ---@field shield number|nil
 
----@return table<string, any>
+---@class BountyBoardConfig
+---@field maxOffers integer
+---@field maxContracts integer
+---@field refillDelay number
+---@field refresh? number
+---@field chaseBonus number
+---@field range integer
+---@field postRange integer
+---@field postHereChance number
+---@field warnAt number
+---@field nemesisPostChance number
+---@field time { base: number, perTier: number }
+---@field wander { interval: number, chance: number }
+---@field requisitionPrice table<string, integer>
+---@field revenge { minHostility: integer, interval: { min: number, max: number }, distance: number }
+---@field tiersByHostility table<integer, integer[]>
+---@field tiers BountyTierConfig[]
+
+---@return BountyBoardConfig
 local function cfg()
-    return Config.game.bounties
+    return Config.game.bounties --[[@as BountyBoardConfig]]
 end
 
 --- A tier's settings by index (1 Petty .. 7 Dreadnought)

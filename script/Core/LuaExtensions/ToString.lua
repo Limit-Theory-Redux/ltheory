@@ -10,7 +10,7 @@ local rawtype = rawtype or type -- the built-in: this file loads before TypeEx
 -- JIT note: numbers and strings (track keys, log arguments) return through the built-in first, which LuaJIT
 -- compiles. `debug.getinfo` and `ffi.string` don't compile, so the branches that use them stay off hot paths.
 --- Convert a value to a string, with debug info for functions and C string conversion for cdata.
----@param x any
+---@param x TableVal|nil
 ---@return string
 function tostring(x)
     local raw = rawtype(x)
@@ -20,7 +20,7 @@ function tostring(x)
     ---@type string|nil
     local result
     if raw == 'function' then
-        local info = debug.getinfo(x)
+        local info = debug.getinfo(x --[[@as function]])
         if info.what == 'Lua' then
             if info.linedefined == -1 then
                 result = format('[Lua function @ %p %s]', x, info.short_src)
