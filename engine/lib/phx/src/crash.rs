@@ -82,11 +82,23 @@ pub fn record_panic(message: &str, backtrace: &str) {
     if let Ok(mut p) = PANIC.lock()
         && p.is_none()
     {
-        *p = Some(format!(
-            "{message}\n\nEngine backtrace:\n{}",
-            trim_backtrace(backtrace)
-        ));
+        let frames = trim_backtrace(backtrace);
+        *p = Some(if names_engine_code(&frames) {
+            format!("{message}\n\nEngine backtrace:\n{frames}")
+        } else {
+            message.to_string()
+        });
     }
+}
+
+/// Whether a trimmed backtrace names any of the engine's own functions. A
+/// release build has no symbols, so its frames take the names of whatever
+/// exported function lies nearest (`TaskQueue_WaitTaskResult` ...): noise.
+fn names_engine_code(frames: &str) -> bool {
+    frames.lines().any(|l| {
+        let name = l.trim_start().split_once(": ").map_or("", |(_, n)| n);
+        name.starts_with("phx::") || name.starts_with("<phx::")
+    })
 }
 
 /// The frames of a Rust backtrace that are the engine's or the game's own,
@@ -173,11 +185,12 @@ pub fn write_report(message: &str, lua_trace: &str) -> Option<PathBuf> {
     {
         return Some(path.clone());
     }
-    let now = chrono::Local::now();
+    // UTC, like the log lines and the build time
+    let now = chrono::Utc::now();
     let mut text = String::new();
     text.push_str(&format!(
         "Crash report, {}\n",
-        now.format("%Y-%m-%d %H:%M:%S")
+        now.format("%Y-%m-%d %H:%M:%S UTC")
     ));
     if let Ok(b) = BUILD.lock() {
         text.push_str(&format!("Build: {}\n", if b.is_empty() { "?" } else { &b }));
@@ -187,7 +200,8 @@ pub fn write_report(message: &str, lua_trace: &str) -> Option<PathBuf> {
         std::env::consts::OS,
         std::env::consts::ARCH
     ));
-    text.push_str(&format!("Error: {message}\n"));
+    // Log.Error colours its text for the console
+    text.push_str(&format!("Error: {}\n", strip_ansi(message)));
 
     let facts = FACTS.lock().map(|f| f.clone()).unwrap_or_default();
     if let Some(cmd) = repro_command(&facts) {
@@ -234,6 +248,7 @@ pub fn write_report(message: &str, lua_trace: &str) -> Option<PathBuf> {
     match written {
         Ok(()) => {
             eprintln!("Crash report written to {}", path.display());
+            crate::crash_upload::prune(&dir, crate::crash_upload::KEPT_PER_FOLDER);
             if let Ok(mut w) = WRITTEN.lock() {
                 *w = Some(path.clone());
             }
@@ -307,6 +322,19 @@ mod tests {
         assert!(t.contains("shape_cache.rs:99"));
         assert!(!t.contains("std::panicking"));
         assert!(!t.contains("unwrap_failed"));
+    }
+
+    #[test]
+    fn a_backtrace_without_engine_names_is_noise() {
+        assert!(names_engine_code(
+            "   1: phx::physics::shape_cache::ShapeCache::get\n"
+        ));
+        assert!(names_engine_code(
+            "   3: <phx::audio::Audio as Drop>::drop\n"
+        ));
+        assert!(!names_engine_code(
+            "   0: TaskQueue_WaitTaskResult\n   1: WorkerId_ToString\n  13: <unknown>\n"
+        ));
     }
 
     #[test]

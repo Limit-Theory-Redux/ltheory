@@ -3,7 +3,8 @@
 ## Crash reports
 
 A crash writes one report a run to `crash/crash-YYYYmmdd-HHMMSS.txt` (next to
-`log/`), and the console says where. It holds:
+`log/`; the time is UTC, as in the report and the log lines), and the console
+says where. It holds:
 
 - the build (version, git, build time) and the OS;
 - the error;
@@ -15,7 +16,9 @@ A crash writes one report a run to `crash/crash-YYYYmmdd-HHMMSS.txt` (next to
   failed, e.g. `ship physics: type 2, hull 3, seed 123...`);
 - the Lua traceback;
 - for an engine panic, its message and the engine's own backtrace frames (std,
-  core and the panic machinery left out);
+  core and the panic machinery left out). A build without symbols (release)
+  leaves the backtrace out: its frames only carry the names of nearby exported
+  functions;
 - the last 300 log lines, without colour codes.
 
 From Lua: `Core.FFI.Engine.SetCrashFact(key, value)` ("" removes it), and
@@ -35,6 +38,9 @@ Reports**.
 - Refused reports (HTTP 400, 401, or 413) move to `crash/rejected/`.
 - Transient failures (offline, relay down, rate limited) leave the file in
   `crash/` to retry on the next launch.
+- `crash/`, `crash/sent/` and `crash/rejected/` each keep their newest 50
+  reports; older ones are deleted at launch and when a report is written, with
+  uploads on or off.
 
 The relay endpoint and bearer key come from `MERIDIAN_CRASH_URL` and `MERIDIAN_CRASH_KEY`
 at runtime, falling back to the same environment variables at build time (baked
