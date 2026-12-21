@@ -303,24 +303,20 @@ end
 ---@return number credits, integer filled
 function Shared.marketFill(station, side, itemId, units)
     local book = MarketSystem:book(station)
+    -- OrderBookComponent:insert already keeps asks ascending and bids descending.
     local orders = book:orders(side == "buy" and "sell" or "buy", itemId)
-    ---@type MarketOrder[]
-    local sorted = {}
-    for _, o in ipairs(orders) do sorted[#sorted + 1] = o end
-    table.sort(sorted, function(a, b)
-        if side == "buy" then return a.price < b.price end
-        return a.price > b.price
-    end)
-    local acc = { credits = 0, filled = 0 }
-    for _, o in ipairs(sorted) do
-        if acc.filled >= units then break end
+    local credits, filled = 0, 0
+    for i = 1, #orders do
+        if filled >= units then break end
+        local o = orders[i]
         if o.owner ~= "player" then
-            local take = math.min(units - acc.filled, o.units)
-            acc.credits = acc.credits + take * o.price
-            acc.filled = acc.filled + take
+            local take = units - filled
+            if o.units < take then take = o.units end
+            credits = credits + take * o.price
+            filled = filled + take
         end
     end
-    return acc.credits, acc.filled
+    return credits, filled
 end
 
 --- Who an order is from, in a word

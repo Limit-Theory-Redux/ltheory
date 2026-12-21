@@ -18,10 +18,30 @@ local marketFill, ownerName = S.marketFill, S.ownerName
 local ItemTiers = require("Shared.Definitions.ItemTiers")
 local ItemTooltip = require("UI.HmGui.Components.Hud.ItemTooltip")
 local Factions = require("Modules.NPC.Factions")
+local ShoppingList = require("Modules.Economy.Managers.ShoppingList")
 
 local StationTabs = {}
 ------------------------------------------------------------------------------
 -- MARKET
+
+local ACTION_SIDES = { "buy", "sell" }
+local TRADE_SIDES = { "sell", "buy" }
+
+---@type ShoppingListSummary
+local EMPTY_SHOP_REQ = {
+    items = {},
+    list = {},
+    relevantRecipes = {},
+    totalMissingTypes = 0,
+}
+
+---@class MarketQuoteView
+---@field bid number|nil
+---@field ask number|nil
+---@field last number|nil
+
+---@type MarketQuoteView
+local EMPTY_QUOTE = {}
 
 --- The broad kinds of goods, in the order the list shows them; each can be
 --- switched off. Inside each, the goods are in sections (`sectionOf`).
@@ -253,11 +273,12 @@ end
 ---@field bid number|nil
 ---@field ask number|nil
 ---@field last number|nil
----@field kind? string
----@field section? string
----@field classLabel? string
----@field isFit? boolean
----@field shopNeed? { needed: integer, have: integer, missing: integer }|nil
+---@field kind string
+---@field section string
+---@field classLabel string
+---@field isFit boolean
+---@field searchHay string
+---@field shopNeed? ShoppingListNeed|nil
 ---@field header? nil
 ---@field count? nil
 
@@ -266,75 +287,320 @@ end
 ---@field count integer
 ---@field section? nil
 
+---@class MarketTabCache
+---@field station Entity|nil
+---@field book OrderBookComponent|nil
+---@field bookVersion integer
+---@field baseRev integer
+---@field rows MarketRow[]
+---@field seen table<integer, boolean>
+---@field byItemId table<integer, MarketRow>
+---@field shopEmpty boolean
+---@field shopKey string|nil
+---@field shopListVersion integer
+---@field shopStore StockComponent|nil
+---@field shopStoreVersion integer
+---@field shopHold StockComponent|nil
+---@field shopHoldVersion integer
+---@field shopRev integer
+---@field shopReq ShoppingListSummary
+---@field shownBaseRev integer
+---@field shownShopRev integer
+---@field shownQuery string
+---@field shownKindsMask integer
+---@field shownShoppingOnly boolean
+---@field shownRev integer
+---@field shown MarketRow[]
+---@field showClass boolean
+---@field linesShownRev integer
+---@field collapsedSnap table<string, boolean>
+---@field lines (MarketRow|MarketHeaderLine)[]
+---@field playerOrdersStation Entity|nil
+---@field playerOrdersBook OrderBookComponent|nil
+---@field playerOrdersVersion integer
+---@field playerOrders MarketOrder[]
+
+---@type MarketTabCache
+local marketCache = {
+    station = nil,
+    book = nil,
+    bookVersion = -1,
+    baseRev = 0,
+    rows = {},
+    seen = {},
+    byItemId = {},
+    shopEmpty = true,
+    shopKey = nil,
+    shopListVersion = -1,
+    shopStore = nil,
+    shopStoreVersion = -1,
+    shopHold = nil,
+    shopHoldVersion = -1,
+    shopRev = 0,
+    shopReq = EMPTY_SHOP_REQ,
+    shownBaseRev = -1,
+    shownShopRev = -1,
+    shownQuery = "",
+    shownKindsMask = -1,
+    shownShoppingOnly = false,
+    shownRev = 0,
+    shown = {},
+    showClass = false,
+    linesShownRev = -1,
+    collapsedSnap = {},
+    lines = {},
+    playerOrdersStation = nil,
+    playerOrdersBook = nil,
+    playerOrdersVersion = -1,
+    playerOrders = {},
+}
+
+---@param a MarketRow
+---@param b MarketRow
+---@return boolean
+local function compareMarketRows(a, b)
+    if a.kind ~= b.kind then return KIND_ORDER[a.kind] < KIND_ORDER[b.kind] end
+    if a.section ~= b.section then return a.section < b.section end
+    return (a.item.displayName or "") < (b.item.displayName or "")
+end
+
+---@param kinds table<string, boolean>
+---@return integer
+local function computeKindsMask(kinds)
+    return (kinds.ore and 1 or 0)
+        + (kinds.refined and 2 or 0)
+        + (kinds.equipment and 4 or 0)
+        + (kinds.goods and 8 or 0)
+end
+
+---@param collapsed table<string, boolean>
+---@param snap table<string, boolean>
+---@return boolean
+local function collapsedDiffers(collapsed, snap)
+    for k, v in pairs(collapsed) do
+        if (v == true) ~= (snap[k] == true) then return true end
+    end
+    for k, v in pairs(snap) do
+        if (collapsed[k] == true) ~= (v == true) then return true end
+    end
+    return false
+end
+
+---@param collapsed table<string, boolean>
+---@param snap table<string, boolean>
+local function syncCollapsedSnap(collapsed, snap)
+    for k in pairs(snap) do
+        if not collapsed[k] then snap[k] = nil end
+    end
+    for k, v in pairs(collapsed) do
+        if v then snap[k] = true end
+    end
+end
+
+---@param cache MarketTabCache
+---@param station Entity
+---@param book OrderBookComponent
+local function refreshBaseListing(cache, station, book)
+    local bookVer = book.version or 0
+    if cache.station == station and cache.book == book and cache.bookVersion == bookVer then
+        return
+    end
+    ---@type MarketRow[]
+    local rows = {}
+    ---@type table<integer, boolean>
+    local seen = {}
+    ---@type table<integer, MarketRow>
+    local byItemId = {}
+    for _, itemId in ipairs(book:items()) do
+        local def = Items:getDefinition(itemId)
+        if def then
+            local kind, section = sectionOf(def)
+            local classLabel, isFit = fitClassLabel(def)
+            local last = book:last(itemId)
+            local searchHay = (tostring(def.displayName or "")
+                .. " " .. tostring(section or "")
+                .. " " .. tostring(classLabel or "")):lower()
+            ---@type MarketRow
+            local row = {
+                item = def,
+                bid = book:bid(itemId),
+                ask = book:ask(itemId),
+                last = last,
+                kind = kind,
+                section = section,
+                classLabel = classLabel,
+                isFit = isFit,
+                searchHay = searchHay,
+            }
+            seen[itemId] = true
+            byItemId[itemId] = row
+            rows[#rows + 1] = row
+        end
+    end
+    cache.station = station
+    cache.book = book
+    cache.bookVersion = bookVer
+    cache.rows = rows
+    cache.seen = seen
+    cache.byItemId = byItemId
+    cache.baseRev = cache.baseRev + 1
+end
+
+---@param cache MarketTabCache
+---@param key string|nil
+---@param store StockComponent|nil
+---@param hold StockComponent|nil
+---@return ShoppingListSummary shopReq, boolean hasShopList
+local function refreshShopReq(cache, key, store, hold)
+    if ShoppingList:isEmpty() then
+        if not cache.shopEmpty then
+            cache.shopEmpty = true
+            cache.shopReq = EMPTY_SHOP_REQ
+            cache.shopRev = cache.shopRev + 1
+        end
+        return cache.shopReq, false
+    end
+    local listVer = ShoppingList.version or 0
+    local storeVer = store and store.version or 0
+    local holdVer = hold and hold.version or 0
+    if cache.shopEmpty
+        or cache.shopKey ~= key
+        or cache.shopListVersion ~= listVer
+        or cache.shopStore ~= store
+        or cache.shopStoreVersion ~= storeVer
+        or cache.shopHold ~= hold
+        or cache.shopHoldVersion ~= holdVer then
+        cache.shopEmpty = false
+        cache.shopKey = key
+        cache.shopListVersion = listVer
+        cache.shopStore = store
+        cache.shopStoreVersion = storeVer
+        cache.shopHold = hold
+        cache.shopHoldVersion = holdVer
+        cache.shopReq = ShoppingList:requirements(key)
+        cache.shopRev = cache.shopRev + 1
+    end
+    return cache.shopReq, true
+end
+
+---@param cache MarketTabCache
+---@param query string
+---@param kinds table<string, boolean>
+---@param shoppingOnly boolean
+local function refreshShown(cache, query, kinds, shoppingOnly)
+    local kindsMask = computeKindsMask(kinds)
+    if cache.shownBaseRev == cache.baseRev
+        and cache.shownShopRev == cache.shopRev
+        and cache.shownQuery == query
+        and cache.shownKindsMask == kindsMask
+        and cache.shownShoppingOnly == shoppingOnly then
+        return
+    end
+    local shopItems = cache.shopReq.items
+    local rows = cache.rows
+    ---@type MarketRow[]
+    local shown = {}
+    local showClass = false
+    for i = 1, #rows do
+        local row = rows[i]
+        row.shopNeed = shopItems[row.item.id]
+        local matchesSearch = query == "" or row.searchHay:find(query, 1, true) ~= nil
+        local matchesShop = (not shoppingOnly) or (row.shopNeed ~= nil)
+        if not kinds[row.kind] and matchesSearch and matchesShop then
+            shown[#shown + 1] = row
+            if row.isFit then showClass = true end
+        end
+    end
+    -- Kind, then section, then name
+    table.sort(shown, compareMarketRows)
+    cache.shown = shown
+    cache.showClass = showClass
+    cache.shownBaseRev = cache.baseRev
+    cache.shownShopRev = cache.shopRev
+    cache.shownQuery = query
+    cache.shownKindsMask = kindsMask
+    cache.shownShoppingOnly = shoppingOnly
+    cache.shownRev = cache.shownRev + 1
+end
+
+---@param cache MarketTabCache
+---@param query string
+---@param shoppingOnly boolean
+---@param collapsed table<string, boolean>
+local function refreshLines(cache, query, shoppingOnly, collapsed)
+    if cache.linesShownRev == cache.shownRev and not collapsedDiffers(collapsed, cache.collapsedSnap) then
+        return
+    end
+    local shown = cache.shown
+    -- The list's lines: a header for each section (click to fold it), then its goods
+    ---@type (MarketRow|MarketHeaderLine)[]
+    local lines = {}
+    ---@type table<string, integer>
+    local counts = {}
+    for i = 1, #shown do
+        local sec = shown[i].section or ""
+        counts[sec] = (counts[sec] or 0) + 1
+    end
+    local autoExpand = query ~= "" or shoppingOnly
+    ---@type string|nil
+    local lastSection = nil
+    for i = 1, #shown do
+        local row = shown[i]
+        if row.section ~= lastSection then
+            lastSection = row.section
+            lines[#lines + 1] = { header = row.section, count = counts[row.section] }
+        end
+        -- Auto-expand sections while actively searching or filtering by build list
+        if autoExpand or not collapsed[row.section] then lines[#lines + 1] = row end
+    end
+    syncCollapsedSnap(collapsed, cache.collapsedSnap)
+    cache.lines = lines
+    cache.linesShownRev = cache.shownRev
+end
+
+---@param cache MarketTabCache
+---@param station Entity
+---@param book OrderBookComponent
+---@return MarketOrder[]
+local function refreshPlayerOrders(cache, station, book)
+    local bookVer = book.version or 0
+    if cache.playerOrdersStation ~= station
+        or cache.playerOrdersBook ~= book
+        or cache.playerOrdersVersion ~= bookVer then
+        cache.playerOrders = MarketSystem:playerOrders(station)
+        cache.playerOrdersStation = station
+        cache.playerOrdersBook = book
+        cache.playerOrdersVersion = bookVer
+    end
+    return cache.playerOrders
+end
+
 ---@param station Entity
 ---@param W number
 ---@param H number
 function StationTabs.market(station, W, H)
     local st = state.market
     local key = stationKey()
-    local store = key and PlayerFactories:hangar(key)
+    local store = key and PlayerFactories:hangar(key) or nil
     local hold = PlayerCargo:get()
+    local book = MarketSystem:book(station)
 
-    local ShoppingList = require("Modules.Economy.Managers.ShoppingList")
-    local shopReq = ShoppingList:requirements(key)
-    local hasShopList = not ShoppingList:isEmpty()
+    local shopReq, hasShopList = refreshShopReq(marketCache, key, store, hold)
     if not hasShopList then st.shoppingOnly = false end
 
     -- Everything traded here (what the market here doesn't trade isn't listed)
-    ---@type MarketRow[]
-    local rows = {}
-    ---@type table<integer, boolean>
-    local seen = {}
-    for _, row in ipairs(MarketSystem:listing(station)) do
-        seen[row.item.id] = true
-        rows[#rows + 1] = { item = row.item, bid = row.bid, ask = row.ask, last = row.last }
-    end
-    st.kinds = st.kinds or {}       -- kind id -> true when switched off
+    refreshBaseListing(marketCache, station, book)
+    local rows = marketCache.rows
+    local seen = marketCache.seen
+
+    st.kinds = st.kinds or {}         -- kind id -> true when switched off
     st.collapsed = st.collapsed or {} -- section -> true when folded
-    ---@type MarketRow[]
-    local shown = {}
     local query = StationFrame.query("market")
-    for _, row in ipairs(rows) do
-        row.kind, row.section = sectionOf(row.item)
-        row.classLabel, row.isFit = fitClassLabel(row.item)
-        row.shopNeed = shopReq.items[row.item.id]
-        local matchesSearch = true
-        if query ~= "" then
-            local hay = (tostring(row.item.displayName or "")
-                .. " " .. tostring(row.section or "")
-                .. " " .. tostring(row.classLabel or "")):lower()
-            matchesSearch = hay:find(query, 1, true) ~= nil
-        end
-        local matchesShop = (not st.shoppingOnly) or (row.shopNeed ~= nil)
-        if not st.kinds[row.kind] and matchesSearch and matchesShop then
-            shown[#shown + 1] = row
-        end
-    end
-    -- Kind, then section, then name
-    table.sort(shown, function(a, b)
-        if a.kind ~= b.kind then return KIND_ORDER[a.kind] < KIND_ORDER[b.kind] end
-        if a.section ~= b.section then return a.section < b.section end
-        return (a.item.displayName or "") < (b.item.displayName or "")
-    end)
-    -- The list's lines: a header for each section (click to fold it), then its goods
-    ---@type (MarketRow|MarketHeaderLine)[]
-    local lines = {}
-    ---@type table<string, integer>
-    local counts = {}
-    for _, row in ipairs(shown) do
-        local sec = row.section or ""
-        counts[sec] = (counts[sec] or 0) + 1
-    end
-    ---@type string|nil
-    local lastSection = nil
-    for _, row in ipairs(shown) do
-        if row.section ~= lastSection then
-            lastSection = row.section
-            lines[#lines + 1] = { header = row.section, count = counts[row.section] }
-        end
-        -- Auto-expand sections while actively searching or filtering by build list
-        if query ~= "" or st.shoppingOnly or not st.collapsed[row.section] then lines[#lines + 1] = row end
-    end
+    local shoppingOnly = st.shoppingOnly == true
+
+    refreshShown(marketCache, query, st.kinds, shoppingOnly)
+    refreshLines(marketCache, query, shoppingOnly, st.collapsed)
+    local lines = marketCache.lines
     if not st.itemId or not seen[st.itemId] then st.itemId = rows[1] and rows[1].item.id or nil end
 
     local tradeW = math.min(560, math.floor(W * 0.34))
@@ -384,10 +650,7 @@ function StationTabs.market(station, W, H)
     -- Text search box for filtering commodities, its hint inside it while empty
     StationFrame.search("market", 180, "Search goods")
     Gui:endContainer()
-    local showClass = false
-    for _, row in ipairs(shown) do
-        if row.isFit then showClass = true break end
-    end
+    local showClass = marketCache.showClass
     local CLASS_W = showClass and 72 or 0
     local COL = 96
     -- The name column is headed by the section at the top of the list (as it
@@ -491,7 +754,7 @@ function StationTabs.market(station, W, H)
     Gui:endContainer()
 
     local item = st.itemId and Items:getDefinition(st.itemId)
-    local quote = item and MarketSystem:quote(station, item.id) or {}
+    local quote = item and marketCache.byItemId[item.id] or EMPTY_QUOTE
     local inH = item and store and store:count(item.id) or 0
     local inC = item and hold:count(item.id) or 0
 
@@ -522,7 +785,7 @@ function StationTabs.market(station, W, H)
     Gui:beginHorizontalContainer()
     Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Top)
     Gui:setSpacing(px(6))
-    for _, side in ipairs({ "buy", "sell" }) do
+    for _, side in ipairs(ACTION_SIDES) do
         if button(side == "buy" and "Buy" or "Sell", { kind = st.side == side and "on" or nil, width = 72, height = 32,
                 size = 13 }) and st.side ~= side then
             st.side, st.price = side, nil
@@ -541,7 +804,7 @@ function StationTabs.market(station, W, H)
     Gui:endContainer()
 
     -- The view: the order book, the price history, the item, your orders
-    local mine = MarketSystem:playerOrders(station)
+    local mine = refreshPlayerOrders(marketCache, station, book)
     st.view = st.view or "book"
     Gui:beginHorizontalContainer()
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Top)
@@ -632,21 +895,15 @@ function StationTabs.market(station, W, H)
         end
     else
         -- Sellers and buyers side by side; clicking one trades against it at its price
-        local book = MarketSystem:book(station)
         local colW = math.floor((tradeW - 24) / 2)
         local unitsW, priceW = 58, 66
         local ownerW = math.max(60, colW - unitsW - priceW - 12)
         local fit = math.max(1, math.floor((viewH - 24) / 26))
         Gui:beginHorizontalContainer()
         Gui:setSpacing(px(24))
-        for _, side in ipairs({ "sell", "buy" }) do
-            ---@type MarketOrder[]
-            local orders = {}
-            for _, o in ipairs(book:orders(side, item.id) or {}) do orders[#orders + 1] = o end
-            table.sort(orders, function(a, b)
-                if side == "sell" then return a.price < b.price end
-                return a.price > b.price
-            end)
+        for _, side in ipairs(TRADE_SIDES) do
+            -- OrderBookComponent:insert already keeps asks ascending and bids descending.
+            local orders = book:orders(side, item.id)
             Gui:beginVerticalContainer()
             Gui:setFixedWidth(px(colW))
             Gui:beginHorizontalContainer()
@@ -658,8 +915,9 @@ function StationTabs.market(station, W, H)
             cell(priceW, "cr", F.BODY_SEMI, StationFrame.type.label, C.DIM, RIGHT)
             Gui:endContainer()
             if #orders == 0 then txt("None.", F.BODY, 13, C.DIM) end
-            for i, o in ipairs(orders) do
-                if i > fit then break end
+            local limit = #orders < fit and #orders or fit
+            for i = 1, limit do
+                local o = orders[i]
                 Gui:beginHorizontalContainer()
                 Gui:setFixedSize(px(colW), px(26))
                 Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
