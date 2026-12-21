@@ -36,11 +36,14 @@ local nextFreeWorkerId
 ---@param workerName string
 ---@return integer
 local function workerIdFor(workerName)
+    ---@type integer|nil
     local id = WorkerId[workerName]
     if id == nil then
-        id = nextFreeWorkerId or WorkerId.EngineWorkersCount
-        WorkerId[workerName] = id
-        nextFreeWorkerId = id + 1
+        ---@type integer
+        local fresh = nextFreeWorkerId or WorkerId.EngineWorkersCount
+        WorkerId[workerName] = fresh
+        nextFreeWorkerId = fresh + 1
+        return fresh
     end
     return id
 end
