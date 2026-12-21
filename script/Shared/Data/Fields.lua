@@ -36,7 +36,8 @@ function Fields:fail(message, ...)
     local entry = type(self.entry) == "table" and self.entry or {}
     local label = self.kind
     if entry.id ~= nil then label = label .. " " .. tostring(entry.id) end
-    if type(entry.name) == "string" then label = label .. " (" .. entry.name .. ")" end
+    local entryName = entry.name
+    if type(entryName) == "string" then label = label .. " (" .. (entryName --[[@as string]]) .. ")" end
     error(string.format("%s: %s: %s", Toml.where(entry), label, string.format(message, ...)), 0)
 end
 
@@ -110,11 +111,12 @@ end
 
 --- One of a set of strings.
 ---@param key string
----@param choices table<string, unknown> the allowed values as keys
+---@param choices table<string, TableVal> the allowed values as keys
 ---@return string
 function Fields:oneOf(key, choices)
     local v = self.entry[key]
     if choices[v] == nil then
+        ---@type string[]
         local names = {}
         for name in pairs(choices) do names[#names + 1] = name end
         table.sort(names)
@@ -125,7 +127,7 @@ end
 
 --- One of a set of strings, or nil when there is none.
 ---@param key string
----@param choices table<string, unknown>
+---@param choices table<string, TableVal>
 ---@return string|nil
 function Fields:optOneOf(key, choices)
     if self.entry[key] == nil then return nil end

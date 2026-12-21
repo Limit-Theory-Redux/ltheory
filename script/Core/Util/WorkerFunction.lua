@@ -27,6 +27,7 @@ function WorkerFunction.Create(f)
         -- 'forget' about payload before sending it to the Rust
         ffi.gc(outPayloadPtr --[[@as ffi.cdata*]], nil)
         -- encode exact 64-bit pointer bytes (avoiding f64 53-bit truncation)
+        ---@type ffi.cdata*
         local ptrBuf = ffi.new("uintptr_t[1]", ffi.cast("uintptr_t", outPayloadPtr))
         return ffi.string(ptrBuf, ffi.sizeof("uintptr_t"))
     end

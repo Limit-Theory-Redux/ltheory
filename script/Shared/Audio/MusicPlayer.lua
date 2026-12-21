@@ -1,4 +1,13 @@
 ---@class MusicPlayer
+---@field volume number
+---@field lastVolume number
+---@field _initialized boolean|nil
+---@field _eventsRegistered boolean|nil
+---@field trackList MusicObject[]
+---@field queue MusicObject[]
+---@field currentlyPlaying MusicObject|nil
+---@field currentTrackNum integer
+---@field loadList table<string, string>
 ---@overload fun(): MusicPlayer
 local MusicPlayer = Class("MusicPlayer")
 
@@ -111,6 +120,9 @@ function MusicPlayer:playAmbient()
     end
 end
 
+---@param query string|integer|MusicObject
+---@param clearQueue boolean|nil
+---@return MusicObject|nil
 function MusicPlayer:queueTrack(query, clearQueue)
     local track = self:findTrack(query)
 
@@ -136,6 +148,7 @@ function MusicPlayer:clearQueue()
     end
 end
 
+---@param query string|integer|MusicObject
 function MusicPlayer:clearQueueTrack(query)
     if #self.queue > 0 then
         if self.currentlyPlaying and self.currentlyPlaying == query then
@@ -151,6 +164,8 @@ function MusicPlayer:clearQueueTrack(query)
     end
 end
 
+---@param query string|integer|MusicObject
+---@param fadeInMS integer|nil
 function MusicPlayer:startTrack(query, fadeInMS)
     local track = self:findTrack(query)
     if track and self.currentlyPlaying ~= track then
@@ -160,6 +175,7 @@ function MusicPlayer:startTrack(query, fadeInMS)
     end
 end
 
+---@param query string|integer|MusicObject
 function MusicPlayer:stopTrack(query)
     local track = self:findTrack(query)
     if track and self.currentlyPlaying == track then
@@ -168,6 +184,8 @@ function MusicPlayer:stopTrack(query)
     end
 end
 
+---@param query string|integer|MusicObject
+---@return MusicObject|nil
 function MusicPlayer:findTrack(query)
     for _, soundObject in pairs(self.trackList) do
         if type(query) == "string" then

@@ -15,13 +15,16 @@ local Pipelines = require("Render.Pipelines")
 --- A value for a `MaterialParams` field: a scalar, or a vector for a `vecN`.
 ---@alias MaterialParamValue number|boolean|Vec2f|Vec3f|Vec4f
 
+--- Per-draw user buffer (`drawUser`, a `Vec4f[7]` cdata array) passed to `perDraw`.
+---@alias DrawUserBuffer table<integer, Vec4f>
+
 ---@class MaterialTypeConstructor
 ---@field name string
 ---@field shader string[]                          { vertex, fragment } shader names for `Cache.Shader`
 ---@field state MaterialTypeState
 ---@field defaults table<string, MaterialParamValue>|nil `MaterialParams` fields every instance starts with
 ---@field textures table<string, MaterialTextureSpec>|nil
----@field perDraw fun(entity: Entity, user: ffi.cdata*)|nil
+---@field perDraw fun(entity: Entity, user: DrawUserBuffer)|nil
 ---                  fills `drawUser` (a `Vec4f[7]`) of each drawn mesh; called for the meshes that survive culling
 ---@field timedPass string|nil  profiling: with `Config.render.debug.timedPasses` on, its draws go in a
 ---                  scene pass of their own, labelled `<bucket pass>.<timedPass>`, so its GPU time shows apart
@@ -32,7 +35,7 @@ local Pipelines = require("Render.Pipelines")
 ---@field state MaterialTypeState  with the scene-pass defaults filled in
 ---@field defaults table<string, MaterialParamValue>
 ---@field textures table<string, MaterialTextureSpec>
----@field perDraw fun(entity: Entity, user: ffi.cdata*)|nil
+---@field perDraw fun(entity: Entity, user: DrawUserBuffer)|nil
 ---@field timedPass string|nil
 ---@field paramsType ffi.ctype*|nil  the LuaJIT type of the shader's `MaterialParams` block (see `regenerate`)
 ---@field paramsHash integer         `shader:blockHash('MaterialParams')` the type was made from
@@ -61,7 +64,11 @@ function MaterialType.new(args)
     end
 
     -- Fixed-function state: what the scene pass of the bucket used to push.
-    local scene = Pipelines.Scene[args.state.blend] or Pipelines.Alpha
+    local scene = (Pipelines.Scene[args.state.blend] or Pipelines.Alpha) --[[@as { cull: CullFace, depthTest: boolean, depthWrite: boolean }]]
+    ---@generic T
+    ---@param value T|nil
+    ---@param default T
+    ---@return T
     local function pick(value, default)
         if value ~= nil then return value end
         return default

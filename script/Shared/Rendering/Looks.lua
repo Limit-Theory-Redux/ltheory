@@ -13,15 +13,15 @@ local PLAYER_FIELDS = {
     },
 }
 
----@type { [1]: table<string, unknown>, [2]: string, [3]: any }[]|nil
+---@type { [1]: table<string, TableVal>, [2]: string, [3]: TableVal }[]|nil
 local defaults = nil
 ---@type string|nil
 local current = nil
 
 ---@param section string
----@param config table<string, unknown>
----@param values table<string, unknown>
----@param fn fun(config: table<string, unknown>, key: string, value: unknown, path: string)
+---@param config table<string, TableVal>
+---@param values table<string, TableVal>
+---@param fn fun(config: table<string, TableVal>, key: string, value: TableVal, path: string)
 ---@param prefix string?
 local function eachField(section, config, values, fn, prefix)
     for key, value in pairs(values) do
@@ -31,27 +31,34 @@ local function eachField(section, config, values, fn, prefix)
             Log.Warn("Looks: %s.%s is not in the config, skipped", section, path)
         elseif PLAYER_FIELDS[section] and PLAYER_FIELDS[section][path] then
             Log.Warn("Looks: %s.%s is a player setting, skipped", section, path)
-        elseif type(value) == "table" and value[1] == nil and type(own) == "table" then
-            eachField(section, own, value, fn, path)
+        elseif type(value) == "table" and (value --[[@as table<TableKey, TableVal>]])[1] == nil and type(own) == "table" then
+            eachField(section, own --[[@as table<string, TableVal>]], value --[[@as table<string, TableVal>]], fn, path)
         else
             fn(config, key, value, path)
         end
     end
 end
 
+---@param look table<string, table<string, TableVal>>
+---@param fn fun(config: table<string, TableVal>, key: string, value: TableVal, path: string)
 local function eachLookField(look, fn)
+    local renderCfg = Config.render --[[@as table<string, TableVal>]]
     for section, values in pairs(look) do
-        local config = Config.render[section]
+        local config = renderCfg[section]
         if type(config) == "table" then
-            eachField(section, config, values, fn)
+            eachField(section, config --[[@as table<string, TableVal>]], values, fn)
         end
     end
 end
 
+---@return { [1]: table<string, TableVal>, [2]: string, [3]: TableVal }[]
 local function readDefaults()
+    ---@type { [1]: table<string, TableVal>, [2]: string, [3]: TableVal }[]
     local list = {}
+    ---@type table<table<string, TableVal>, table<string, boolean>>
     local seen = {}
-    for _, look in pairs(Config.render.looks.presets) do
+    local presets = Config.render.looks.presets --[[@as table<string, table<string, table<string, TableVal>>>]]
+    for _, look in pairs(presets) do
         eachLookField(look, function(config, key)
             seen[config] = seen[config] or {}
             if not seen[config][key] then
@@ -68,7 +75,8 @@ end
 ---@param name string|nil
 function Looks.apply(name)
     local cfg = Config.render.looks
-    if not cfg.presets[name] then
+    local presets = cfg.presets --[[@as table<string, table<string, table<string, TableVal>>>]]
+    if not name or not presets[name] then
         if name ~= nil then
             Log.Warn("Looks: no look '%s', using '%s'", tostring(name), cfg.default)
         end
@@ -78,7 +86,7 @@ function Looks.apply(name)
     for _, d in ipairs(defs) do
         d[1][d[2]] = d[3]
     end
-    eachLookField(cfg.presets[name], function(config, key, value)
+    eachLookField(presets[name], function(config, key, value)
         config[key] = value
     end)
     if name ~= current then

@@ -58,7 +58,7 @@ end
 
 --- Write `drawUser[1]` for `Materials.Metal` / `Materials.DriveMetal`.
 ---@param entity Entity|nil
----@param user ffi.cdata*
+---@param user DrawUserBuffer
 function CloakVisuals.fillDrawUser(entity, user)
     local st = entity and states[tostring(entity.id)]
     if st and st.phase > 0.001 then

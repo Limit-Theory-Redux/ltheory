@@ -1,43 +1,52 @@
 ---@class Converter
 local Converter = {}
 
+---@param value number|boolean|ffi.cdata*|nil
+---@param type string
+---@return ffi.cdata*|nil
 function Converter.ToValuePtr(value, type)
+    ---@type ffi.cdata*|nil
     local valuePtr = nil
     if value then
-        valuePtr = ffi.new(type .. "[1]") -- convert to pointer since we use rust option
-        valuePtr[0] = value
+        local ptr = ffi.new(type .. "[1]") --[[@as { [integer]: number|boolean|ffi.cdata* }]] -- convert to pointer since we use rust option
+        ptr[0] = value
+        valuePtr = ptr --[[@as ffi.cdata*]]
     end
     return valuePtr
 end
 
+---@param tbl TableVal|nil
+---@param indent? integer
+---@return string
 function Converter.TableToString(tbl, indent)
     if not isPlainTable(tbl) then
         return tostring(tbl)
     end
     if not indent then indent = 0 end
-    local toprint = "{\r\n"
+    ---@type string[]
+    local parts = { "{\r\n" }
     indent = indent + 2
-    for k, v in pairs(tbl) do
-        toprint = toprint .. string.rep(" ", indent)
+    for k, v in pairs(tbl --[[@as table<TableKey, TableVal>]]) do
+        parts[#parts + 1] = string.rep(" ", indent)
         if (type(k) == "number") then
-            toprint = toprint .. "[" .. k .. "] = "
+            parts[#parts + 1] = "[" .. tostring(k) .. "] = "
         elseif (type(k) == "string") then
-            toprint = toprint .. k .. " = "
+            parts[#parts + 1] = (k --[[@as string]]) .. " = "
         end
         if (type(v) == "number") then
-            toprint = toprint .. v .. "/number,\r\n"
+            parts[#parts + 1] = tostring(v) .. "/number,\r\n"
         elseif (type(v) == "string") then
-            toprint = toprint .. v .. "/string,\r\n"
+            parts[#parts + 1] = (v --[[@as string]]) .. "/string,\r\n"
         elseif isPlainTable(v) then
-            toprint = toprint .. Converter.TableToString(v, indent + 2) .. ",\r\n"
+            parts[#parts + 1] = Converter.TableToString(v, indent + 2) .. ",\r\n"
         elseif (type(v) == "boolean") then
-            toprint = toprint .. tostring(v) .. "/boolean,\r\n"
+            parts[#parts + 1] = tostring(v) .. "/boolean,\r\n"
         else
-            toprint = toprint .. "\"" .. tostring(v) .. "\",\r\n"
+            parts[#parts + 1] = "\"" .. tostring(v) .. "\",\r\n"
         end
     end
-    toprint = toprint .. string.rep(" ", indent - 2) .. "}"
-    return toprint
+    parts[#parts + 1] = string.rep(" ", indent - 2) .. "}"
+    return table.concat(parts)
 end
 
 return Converter

@@ -10,7 +10,12 @@
 ----------------------------------------------------------------------------]]
 --
 local Type = require('Core.CFFI.Type')
+---@type table<string, CFFIType>
 local cache = {}
+
+---@class CReferenceInstance: CFFIObject
+---@field p CFFIObject|nil
+---@field set fun(self: CReferenceInstance, elem: CFFIObject|nil)
 
 ---@param ElemT CFFIType
 ---@return CFFIType
@@ -41,6 +46,7 @@ local function CreateCReference(ElemT)
         return self.p ~= nil
     end
 
+    ---@param self CReferenceInstance
     ---@param elem CFFIObject?
     function mt.__index:set(elem)
         if self.p ~= nil then
@@ -57,10 +63,13 @@ local function CreateCReference(ElemT)
         end
     end
 
+    ---@param self CReferenceInstance
     function mt.__gc(self)
         self:set(nil)
     end
 
+    ---@param self CReferenceInstance
+    ---@return string
     function mt.__tostring(self)
         if self.p ~= nil then
             return format('Reference<%s>[%p]', ElemT.niceName, self.p)

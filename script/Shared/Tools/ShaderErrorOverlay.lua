@@ -64,10 +64,13 @@ function ShaderErrorOverlay:setAutoShow(enabled)
 end
 
 -- Safely convert a (possibly-null) cstr FFI pointer to a Lua string.
+---@param ptr string|ffi.cdata*|nil
+---@param default string
+---@return string
 local function safeString(ptr, default)
     if ptr == nil then return default end
     local ok, result = pcall(ffi.string, ptr)
-    return ok and result or default
+    return ok and (result --[[@as string]]) or default
 end
 
 --- Draw the error banner. Caller must already have the backbuffer open
@@ -93,10 +96,8 @@ function ShaderErrorOverlay:draw()
     local errorType = safeString(ShaderError.GetErrorType(errorCount - 1), "error")
     local message = safeString(ShaderError.GetMessage(errorCount - 1), "Unknown error")
 
-    local firstLine = message:match("^[^\n]+") or message
-    if #firstLine > 100 then
-        firstLine = firstLine:sub(1, 97) .. "..."
-    end
+    local firstLine = (message:match("^[^\n]+") or message) --[[@as string]]
+    local displayLine = #firstLine > 100 and (firstLine:sub(1, 97) .. "...") or firstLine
 
     local bannerHeight = self.lineHeight * 3 + self.padding * 2
     local bannerWidth = resX - self.margin * 2
@@ -129,7 +130,7 @@ function ShaderErrorOverlay:draw()
     textY = textY + self.lineHeight
 
     DrawEx.TextAlpha(
-        self.font, firstLine, 12,
+        self.font, displayLine, 12,
         textX, textY, bannerWidth - self.padding * 2, self.lineHeight,
         colors.error.r, colors.error.g, colors.error.b, colors.error.a,
         0, 0.5

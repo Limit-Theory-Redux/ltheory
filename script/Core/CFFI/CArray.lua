@@ -1,5 +1,11 @@
 local Type = require('Core.CFFI.Type')
+---@type table<string, CFFIType>
 local cache = {}
+
+---@class CArrayInstance: CFFIObject
+---@field size integer
+---@field capacity integer
+---@field data { [integer]: ffi.cdata*|number|boolean }
 
 ---@param ElemT CFFIType
 ---@return CFFIType
@@ -18,6 +24,8 @@ local function CreateCArray(ElemT)
     local mt = T:getMetatable()
     local elemSize = ElemT:getSize()
 
+    ---@param self CArrayInstance
+    ---@param elem ffi.cdata*|number|boolean
     function mt.__index:add(elem)
         if self.capacity == self.size then
             self.capacity = max(self.capacity * 2, 1)
@@ -27,66 +35,96 @@ local function CreateCArray(ElemT)
         self.size = self.size + 1
     end
 
+    ---@param self CArrayInstance
+    ---@return ffi.cdata*
     function mt.__index:back()
-        return self.data + (self.size - 1)
+        return (self.data --[[@as ffi.cdata*]]) + (self.size - 1)
     end
 
+    ---@param self CArrayInstance
     ---@param rng RNG
-    ---@return unknown
+    ---@return ffi.cdata*|number|boolean
     function mt.__index:choose(rng)
         return self.data[rng:getInt(0, self.size - 1)]
     end
 
+    ---@param self CArrayInstance
     function mt.__index:clear()
         self.size = 0
     end
 
+    ---@param self CArrayInstance
+    ---@return { [integer]: ffi.cdata*|number|boolean }
     function mt.__index:front()
         return self.data
     end
 
+    ---@param self CArrayInstance
+    ---@param i integer
+    ---@return ffi.cdata*|number|boolean
     function mt.__index:get(i)
         return self.data[i - 1]
     end
 
+    ---@param self CArrayInstance
+    ---@param i integer
+    ---@return ffi.cdata*
     function mt.__index:getPtr(i)
-        return self.data + (i - 1)
+        return (self.data --[[@as ffi.cdata*]]) + (i - 1)
     end
 
+    ---@param self CArrayInstance
+    ---@return integer
     function mt.__index:getSize()
         return self.size
     end
 
+    ---@param self CArrayInstance
+    ---@return integer
     function mt.__index:getCapacity()
         return self.capacity
     end
 
+    ---@param self CArrayInstance
+    ---@return { [integer]: ffi.cdata*|number|boolean }
     function mt.__index:getData()
         return self.data
     end
 
+    ---@param self CArrayInstance
+    ---@param i integer
     function mt.__index:removeAt(i)
         self.size = self.size - 1
-        Memory.MemMove(self.data + i - 1, self.data + i, elemSize * (self.size - i + 1))
+        Memory.MemMove((self.data --[[@as ffi.cdata*]]) + i - 1, (self.data --[[@as ffi.cdata*]]) + i, elemSize * (self.size - i + 1))
     end
 
+    ---@param self CArrayInstance
+    ---@param i integer
     function mt.__index:removeAtFast(i)
         self.size = self.size - 1
         self.data[i - 1] = self.data[self.size]
     end
 
+    ---@param self CArrayInstance
+    ---@param i integer
+    ---@param v ffi.cdata*|number|boolean
     function mt.__index:set(i, v)
         self.data[i - 1] = v
     end
 
+    ---@param self CArrayInstance
     function mt:__gc()
-        Memory.Free(self.data)
+        Memory.Free(self.data --[[@as ffi.cdata*]])
     end
 
+    ---@param self CArrayInstance
+    ---@return integer
     function mt:__len()
         return self.size
     end
 
+    ---@param self CArrayInstance
+    ---@return string
     function mt:__tostring()
         local lines = { format('%s @ %p', T.niceName, self) }
         table.insert(lines, format('  size:     %d', self.size))

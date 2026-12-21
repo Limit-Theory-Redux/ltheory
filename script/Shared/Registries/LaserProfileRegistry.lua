@@ -2,6 +2,8 @@
 ---Filled by Shared/Definitions/LaserProfileDefs.lua; read by BeamDefs,
 ---WeaponDefs and WeaponGenerator for color, strength and DPS.
 ---@class LaserProfileRegistry
+---@field _definitions table<integer, LaserProfileDefinition>
+---@field _order integer[]
 local LaserProfileRegistry = {
     _definitions = {},
     _order = {},
@@ -44,8 +46,12 @@ function LaserProfileRegistry:getIds()
 end
 
 setmetatable(LaserProfileRegistry, {
+    ---@param self LaserProfileRegistry
+    ---@param id integer|string
+    ---@return LaserProfileDefinition|TableVal|nil
     __index = function(self, id)
-        local definition = rawget(self, "_definitions")[id]
+        local defs = rawget(self, "_definitions") --[[@as table<integer, LaserProfileDefinition>]]
+        local definition = defs[id --[[@as integer]]]
         if definition then
             return definition
         end

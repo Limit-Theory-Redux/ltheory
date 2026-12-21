@@ -39,7 +39,6 @@
     "script/Shared/Data/Toml.lua": 3,
     "script/Shared/Definitions/HullDefs.lua": 3,
     "script/Shared/Registries/WeaponRegistry.lua": 1,
-    "script/Shared/Rendering/Looks.lua": 1,
     "script/Shared/Rendering/Material.lua": 2,
     "script/Shared/Save/SaveCodec.lua": 8,
     "script/Shared/Save/SaveFile.lua": 1,

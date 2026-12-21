@@ -28,6 +28,7 @@ end
 ---@return string[]
 function io.listdir(root, recurse)
     root = root:gsub('/$', '')
+    ---@type string[]
     local files = {}
     local ok, iter, dir_obj = pcall(lfs.dir, root)
     if not ok then return files end
@@ -55,6 +56,7 @@ end
 ---@return string[], string[]
 function io.listdirex(root)
     root = root:gsub('/$', '')
+    ---@type string[], string[]
     local files, dirs = {}, {}
     local result, iter, dir_obj = pcall(lfs.dir, root)
     if not result then return files, dirs end

@@ -24,8 +24,9 @@ end
 function GameRules:galaxyConfig()
     local cfg = Config.game.galaxy
     if not self.systemCount then return cfg end
+    ---@type table<string, TableVal>
     local copy = {}
-    for k, v in pairs(cfg) do copy[k] = v end
+    for k, v in pairs(cfg --[[@as table<string, TableVal>]]) do copy[k] = v end
     copy.systemCount = self.systemCount
     return copy --[[@as GalaxyGenConfig]]
 end

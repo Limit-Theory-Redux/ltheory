@@ -94,8 +94,12 @@ function WeaponRegistry:getDamagePerSecond(weapon)
 end
 
 setmetatable(WeaponRegistry, {
+    ---@param self WeaponRegistry
+    ---@param id integer|string
+    ---@return WeaponDefinition|TableVal|nil
     __index = function(self, id)
-        local definition = rawget(self, "_definitions")[id]
+        local defs = rawget(self, "_definitions") --[[@as table<integer, WeaponDefinition>]]
+        local definition = defs[id --[[@as integer]]]
         if definition then
             return definition
         end

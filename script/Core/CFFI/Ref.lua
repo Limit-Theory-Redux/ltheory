@@ -10,8 +10,17 @@
 ----------------------------------------------------------------------------]]
 --
 
+---@alias RefValue table<unknown, unknown>|function|userdata|thread|string|number|boolean
+
+---@class RefEntry
+---@field refCount integer
+---@field id integer
+
+---@type table<RefValue, RefEntry>
 local refData = {}
+---@type table<integer, RefValue>
 local refTable = {}
+---@type integer[]
 local freeList = {}
 local nextID = 1
 
@@ -25,6 +34,7 @@ function IncRef(t)
         return data.id
     end
 
+    ---@type integer
     local id
     if #freeList > 0 then
         id = freeList[#freeList]

@@ -10,17 +10,24 @@ local ProceduralCatalog = require("Shared.Content.ProceduralCatalog")
 ---@overload fun(): TrackingModuleGenerator
 local TrackingModuleGenerator = Class("TrackingModuleGenerator", function() end)
 
+---@param value number
+---@param minimum number
+---@param maximum number
+---@return number
 local function clamp(value, minimum, maximum)
     return math.max(minimum, math.min(maximum, value))
 end
 
+---@param value number
+---@param places integer|nil
+---@return number
 local function round(value, places)
     local scale = 10 ^ (places or 6)
     return math.floor(value * scale + 0.5) / scale
 end
 
 ---@param args { universeSeed: GameSeed, contentSeed: GameSeed, generatorId?: string, generatorVersion?: integer, ordinal?: integer, tier?: integer, manufacturerBias?: number }
----@return table<string, unknown>
+---@return table<string, TableVal>
 function TrackingModuleGenerator:generate(args)
     assert(type(args) == "table")
     local universeSeed = args.universeSeed

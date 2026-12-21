@@ -29,18 +29,30 @@ ffi.cdef [[
   } MultiArray;
 ]]
 
+---@class MultiArrayNode
+---@field size integer
+---@field capacity integer
+---@field data ffi.cdata*|nil
+---@field tid integer
+
+---@class MultiArrayInstance: CFFIObject
+---@field size integer
+---@field capacity integer
+---@field data { [integer]: MultiArrayNode }
+
 local mt = T:getMetatable()
 local elemSize = ffi.sizeof('void*')
 local nodeSize = ffi.sizeof('MultiArray_Node')
 
----@param arr { data: ffi.cdata*, size: integer }
----@param elem unknown
+---@param arr MultiArrayNode
+---@param elem CFFIObject
 local function arrayAdd(arr, elem)
     libphx.CArray_Grow(ffi.cast('CArray*', arr), elemSize)
-    local pData = ffi.cast('void**', arr.data)
+    local pData = ffi.cast('void**', arr.data) --[[@as { [integer]: CFFIObject }]]
     pData[arr.size - 1] = elem
 end
 
+---@param self MultiArrayInstance
 ---@param elem CFFIObject
 function mt.__index:add(elem)
     local tid = elem:getType().id
@@ -60,6 +72,7 @@ function mt.__index:add(elem)
     arrayAdd(arr, elem)
 end
 
+---@param self MultiArrayInstance
 function mt.__index:clear()
     for i = 0, self.size - 1 do
         libphx.CArray_Clear(ffi.cast('CArray*', self.data[i]))
@@ -67,6 +80,7 @@ function mt.__index:clear()
     libphx.CArray_Clear(ffi.cast('CArray*', self))
 end
 
+---@param self MultiArrayInstance
 function mt.__index:free()
     for i = 0, self.size - 1 do
         libphx.CArray_Free(ffi.cast('CArray*', self.data[i]))
@@ -74,41 +88,59 @@ function mt.__index:free()
     libphx.CArray_Free(ffi.cast('CArray*', self))
 end
 
+---@param self MultiArrayInstance
+---@param index integer
+---@return ffi.cdata*
 function mt.__index:get(index)
     local arr = self.data[index - 1]
     local ArrayT = CArray(CPointer(Type.GetByID(arr.tid)))
-    return ArrayT:cast(self.data + index - 1)
+    return ArrayT:cast((self.data --[[@as ffi.cdata*]]) + index - 1)
 end
 
+---@param self MultiArrayInstance
+---@param index integer
+---@return CFFIType
 function mt.__index:getType(index)
     local arr = self.data[index - 1]
     return Type.GetByID(arr.tid)
 end
 
+---@param self MultiArrayInstance
+---@param typeName string
+---@return ffi.cdata*|nil
 function mt.__index:getByType(typeName)
     local elemT = Type.Get(typeName)
     for i = 1, #self do
         local arr = self.data[i - 1]
         if arr.tid == elemT.id then
             local ArrayT = CArray(CPointer(elemT))
-            return ArrayT:cast(self.data + i - 1)
+            return ArrayT:cast((self.data --[[@as ffi.cdata*]]) + i - 1)
         end
     end
     return nil
 end
 
+---@param self MultiArrayInstance
+---@param index integer
+---@return CFFIType
 function mt.__index:getElemType(index)
     return Type.GetByID(self.data[index - 1].tid)
 end
 
+---@param self MultiArrayInstance
+---@return integer
 function mt.__index:getSize()
     return self.size
 end
 
+---@param self MultiArrayInstance
+---@return integer
 function mt:__len()
     return self.size
 end
 
+---@param self MultiArrayInstance
+---@return string
 function mt:__tostring()
     local lines = { 'MultiArray:' }
     for i = 0, self.size - 1 do

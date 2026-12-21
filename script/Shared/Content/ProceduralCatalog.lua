@@ -23,8 +23,9 @@ local function copyTable(value)
     if rawtype(value) ~= "table" then
         return value
     end
+    ---@type table<TableKey, TableVal>
     local result = {}
-    for key, entry in pairs(value) do
+    for key, entry in pairs(value --[[@as table<TableKey, TableVal>]]) do
         result[key] = copyTable(entry)
     end
     return result
@@ -65,6 +66,7 @@ end
 
 ---@return string[]
 function ProceduralCatalog:getKeys()
+    ---@type string[]
     local keys = {}
     for index, key in ipairs(self._order) do
         keys[index] = key

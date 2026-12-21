@@ -14,8 +14,14 @@ ffi.cdef [[
   } MultiPointer;
 ]]
 
+---@class MultiPointerInstance: CFFIObject
+---@field p ffi.cdata*|nil
+---@field tid integer
+
 local mt = T:getMetatable()
 
+---@param self MultiPointerInstance
+---@return ffi.cdata*|nil
 function mt.__index:get()
     if self.p == nil then
         return nil
@@ -25,14 +31,19 @@ function mt.__index:get()
     end
 end
 
+---@param self MultiPointerInstance
+---@return boolean
 function mt.__index:isNull()
     return self.p == nil
 end
 
+---@param self MultiPointerInstance
+---@return boolean
 function mt.__index:notNull()
     return self.p ~= nil
 end
 
+---@param self MultiPointerInstance
 ---@param elem CFFIObject?
 function mt.__index:set(elem)
     if elem == nil then
@@ -44,6 +55,8 @@ function mt.__index:set(elem)
     end
 end
 
+---@param self MultiPointerInstance
+---@return string
 function mt:__tostring()
     if self.p ~= nil then
         local tp = Type.GetByID(self.tid)

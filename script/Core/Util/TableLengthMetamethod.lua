@@ -1,3 +1,5 @@
+---@param tbl table<TableKey, TableVal>
+---@return integer
 local function countKeys(tbl)
     local count = 0
     for _ in pairs(tbl) do

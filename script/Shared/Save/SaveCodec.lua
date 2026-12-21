@@ -53,6 +53,7 @@ local CHAR_TABLE = BYTES[TAG_TABLE]
 local MAX_EXACT = 2 ^ 53
 
 local doubleBox = ffi.new("double[1]")
+local doubleArr = doubleBox --[[@as table<integer, number>]]
 local byteView = ffi.cast("uint8_t*", doubleBox)
 
 ------------------------------------------------------------------------------
@@ -129,7 +130,7 @@ local function writeValue(out, value, strings, seen, pathKeys, pathIsIndex, dept
                 writeVarint(out, math.floor(-value))
             end
         else
-            doubleBox[0] = value
+            doubleArr[0] = value
             out[#out + 1] = CHAR_F64 .. ffi.string(byteView, 8)
         end
     elseif kind == "string" then
@@ -222,6 +223,7 @@ end
 ---@param value any
 ---@return string bytes
 function SaveCodec.encode(value)
+    ---@type string[]
     local out = {}
     writeValue(out, value, { index = {}, count = 0 }, {}, {}, {}, 0)
     return table.concat(out)
@@ -239,12 +241,15 @@ end
 function SaveCodec.decode(bytes)
     local pos = 1
     local size = #bytes
+    ---@type string[]
     local strings = {}
 
+    ---@param what string
     local function fail(what)
         error(string.format("SaveCodec: %s at byte %d of %d", what, pos - 1, size), 0)
     end
 
+    ---@return integer
     local function readByte()
         if pos > size then fail("ran out of data") end
         local b = bytes:byte(pos)
@@ -252,6 +257,7 @@ function SaveCodec.decode(bytes)
         return b
     end
 
+    ---@return integer
     local function readVarint()
         local n, scale = 0, 1
         while true do
@@ -263,6 +269,7 @@ function SaveCodec.decode(bytes)
         end
     end
 
+    ---@type fun(depth: integer): TableVal|nil
     local readValue
     readValue = function(depth)
         if depth > 200 then fail("data nested too deep") end
@@ -276,7 +283,7 @@ function SaveCodec.decode(bytes)
             if pos + 7 > size then fail("ran out of data in a number") end
             ffi.copy(byteView, bytes:sub(pos, pos + 7), 8)
             pos = pos + 8
-            return doubleBox[0]
+            return doubleArr[0]
         end
         if tag == TAG_STR then
             local length = readVarint()
@@ -293,6 +300,7 @@ function SaveCodec.decode(bytes)
             return value
         end
         if tag == TAG_TABLE then
+            ---@type table<TableKey, TableVal>
             local result = {}
             local n = readVarint()
             for i = 1, n do result[i] = readValue(depth + 1) end
@@ -301,7 +309,7 @@ function SaveCodec.decode(bytes)
                 local key = readValue(depth + 1)
                 if key == nil then fail("a nil key") end
                 assert(key ~= nil)
-                result[key] = readValue(depth + 1)
+                result[key --[[@as TableKey]]] = readValue(depth + 1)
             end
             return result
         end

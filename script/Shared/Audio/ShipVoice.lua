@@ -81,17 +81,21 @@ local INTER_CLIP_GAP = 0.18 -- brief breath between consecutive announcements
 local STALE_AFTER_S  = 4.5  -- drop lower-priority queued lines if delayed too long
 local PREEMPT_FADE_MS = 70  -- smooth crossfade cut when a critical line interrupts
 
+---@type table<string, Sound|false>
 local soundCache = {}       -- key -> Sound userdata (or false if missing/failed)
 ---@type table<string, number>
 local lastPlayed = {}       -- key -> clock seconds when last started
 local clock = 0
+---@type { key: string, prio: integer, instance: SoundInstance }|nil
 local current = nil         -- { key, prio, instance }
 local gapTimer = 0
+---@type { key: string, prio: integer, queuedAt: number }[]
 local queue = {}            -- array of { key, prio, queuedAt }
 
 --- Exposed list of valid clip keys (useful for tests/verification).
 ShipVoice.CLIPS = CLIP_SPEC
 
+---@return string
 local function voiceDir()
     if Config and Config.paths and Config.paths.soundVoice then
         return Config.paths.soundVoice
@@ -99,6 +103,7 @@ local function voiceDir()
     return "./res/sound/system/audio/voice/"
 end
 
+---@return number
 local function effectiveVolume()
     if not GameState or not GameState.audio or not GameState.audio.soundEnabled then
         return 0
@@ -110,6 +115,7 @@ local function effectiveVolume()
     return math.max(0, math.min(1.5, voice * master))
 end
 
+---@return Audio|nil
 local function getAudioManager()
     if GameState and GameState.audio and GameState.audio.manager then
         return GameState.audio.manager
@@ -117,6 +123,8 @@ local function getAudioManager()
     return nil
 end
 
+---@param key string
+---@return Sound|nil
 local function loadClip(key)
     local cached = soundCache[key]
     if cached ~= nil then
@@ -136,6 +144,9 @@ local function loadClip(key)
     return nil
 end
 
+---@param key string
+---@param prio integer
+---@return boolean
 local function startClip(key, prio)
     local manager = getAudioManager()
     if not manager or not manager.play then return false end
@@ -154,6 +165,7 @@ local function startClip(key, prio)
     return true
 end
 
+---@param fadeMs integer|nil
 local function stopCurrent(fadeMs)
     if current and current.instance then
         pcall(current.instance.stop, current.instance, fadeMs or 0)
@@ -161,6 +173,7 @@ local function stopCurrent(fadeMs)
     current = nil
 end
 
+---@return boolean
 local function isCurrentPlaying()
     if not current or not current.instance then return false end
     local ok, playing = pcall(current.instance.isPlaying, current.instance)

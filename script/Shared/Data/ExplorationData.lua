@@ -135,6 +135,7 @@ end
 ---@param list string[]|nil
 ---@return string[]
 local function checkItemList(file, where, list)
+    ---@type string[]
     local out = {}
     for i, name in ipairs(list or {}) do
         out[#out + 1] = checkItem(file, string.format("%s[%d]", where, i), name)
@@ -155,6 +156,7 @@ function ExplorationData.salvage()
     ---@param list table<string, any>[]|nil
     ---@return SalvageDropEntry[]
     local function parseDrops(section, list)
+        ---@type SalvageDropEntry[]
         local out = {}
         for i, d in ipairs(list or {}) do
             local where = string.format("[%s].drops[%d]", section, i)
@@ -174,7 +176,7 @@ function ExplorationData.salvage()
 
     local archetypes = {} ---@type table<string, SalvageArchetype>
     local archetypeOrder = {} ---@type string[]
-    for key, a in pairs(raw.archetypes or {}) do
+    for key, a in pairs((raw.archetypes or {}) --[[@as table<string, { label?: string, tier?: integer, weight?: number, min_hostility?: integer, max_hostility?: integer, hulks?: integer[], caches?: integer[], charges?: integer[], guard_chance?: number, guard_count?: integer[], module_chance?: number, bpc_chance?: number }>]]) do
         archetypeOrder[#archetypeOrder + 1] = key
         archetypes[key] = {
             key          = key,
@@ -232,6 +234,7 @@ function ExplorationData.zones()
     ---@param list table<string, any>[]|nil the TOML's types
     ---@return ZoneType[]
     local function parseTypes(section, list)
+        ---@type ZoneType[]
         local out = {}
         for i, t in ipairs(list or {}) do
             local where = string.format("[%s.types][%d]", section, i)
@@ -286,8 +289,11 @@ end
 ---@return T[]
 function ExplorationData.filterByHostility(list, hostility)
     local h = tonumber(hostility) or 0
+    ---@type (ZoneType|SalvageArchetype)[]
     local out = {}
-    for _, entry in ipairs(list or {}) do
+    if not list then return out end
+    for i = 1, #list do
+        local entry = list[i]
         local minH = entry.minHostility or 0
         local maxH = entry.maxHostility or 99
         if h >= minH and h <= maxH then

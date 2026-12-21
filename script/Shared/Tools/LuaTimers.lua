@@ -74,6 +74,7 @@ end
 ---@return number frameMs the mean whole frame
 ---@return integer frames in the report
 function LuaTimers.report(top)
+    ---@type LuaTimerRow[]
     local rows = {}
     if not timers then return rows, 0, 0 end
     for s = 0, timers:getSlotCount() - 1 do

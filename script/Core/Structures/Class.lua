@@ -86,6 +86,7 @@ function Subclass(name, base, ctor)
     -- Define the default constructor.
     -- This just invokes ctor on an instance of base() if it is not nil.
     function cls.new(...)
+        ---@type table<string, unknown>
         local self = base()
         setmetatable(self, cls)
         if ctor then ctor(self, ...) end

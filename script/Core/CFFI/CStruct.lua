@@ -23,6 +23,8 @@ local function add(self, T, name)
     return self
 end
 
+---@param self CFFIType
+---@return CFFIType
 local function define(self)
     local lines = { format('typedef struct %s {', self.name) }
     for i = 1, #self.fields do
@@ -45,6 +47,9 @@ local function define(self)
     -- When a new entry is added to a finalized type descriptor, copy and push it
     -- into the instance metatable (so that methods, static fields, and static
     -- functions can be all accessed from the instance itself)
+    ---@param t CFFIType
+    ---@param k string
+    ---@param v CFFIMetaValue
     function self.__newindex(t, k, v)
         rawset(t, k, v)
         mt.__index[k] = v
@@ -71,6 +76,7 @@ local function define(self)
         end
 
         -- Rearrange constructors so that base class constructors are called first
+        ---@type fun(instance: ffi.cdata*)[]
         local ctors = {}
         for i = 1, #parent.onConstruct do ctors[#ctors + 1] = parent.onConstruct[i] end
         for i = 1, #self.onConstruct do ctors[#ctors + 1] = self.onConstruct[i] end

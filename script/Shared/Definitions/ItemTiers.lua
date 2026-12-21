@@ -226,7 +226,10 @@ end
 
 --- Weapon type id -> a readable name ("MissileTorpedo" -> "Missile Torpedo"),
 --- built on first use (the enums load after this file can be required)
+---@type table<integer, string>|nil
 local weaponNames = nil
+---@param id integer
+---@return string|nil
 local function weaponName(id)
     if not weaponNames then
         weaponNames = {}
@@ -237,6 +240,8 @@ local function weaponName(id)
     return weaponNames[id]
 end
 
+---@param n number|nil
+---@return string
 local function formatCredits(n)
     if not n or n <= 0 then return "—" end
     local PlayerWallet = require("Modules.Economy.Managers.PlayerWallet")
@@ -246,11 +251,13 @@ end
 ---@param hull { sockets?: { mountSizeClass?: string }[] }
 ---@return string
 local function hullMountSummary(hull)
+    ---@type table<string, integer>
     local sizes = {}
     for _, socket in ipairs(hull.sockets or {}) do
         local label = ItemTiers.classLabel(socket.mountSizeClass or "S")
         sizes[label] = (sizes[label] or 0) + 2
     end
+    ---@type string[]
     local parts = {}
     for _, label in ipairs({ "Capital", "Large", "Mid", "Small" }) do
         if sizes[label] then

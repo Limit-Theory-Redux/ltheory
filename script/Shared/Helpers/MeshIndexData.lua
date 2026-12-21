@@ -9,12 +9,14 @@ local ffi = require("ffi")
 
 local MeshIndexData = {}
 
+---@type (fun(indices: ffi.cdata*, count: integer))|nil
 local reader
+---@type string|nil
 local readError
 
 local callback = ffi.cast("void (*)(int*, uint64)", function(indices, count)
     -- No Lua error may unwind through the engine's C frames: keep it for later
-    local ok, err = pcall(reader, indices, count)
+    local ok, err = pcall(reader --[[@as fun(indices: ffi.cdata*, count: integer)]], indices, count)
     if not ok then
         readError = err
     end
@@ -31,6 +33,7 @@ function MeshIndexData.read(mesh, fn)
     mesh:lockIndexData(callback)
     reader = nil
     if readError then
+        ---@type string
         local err = readError
         readError = nil
         error(err, 0)
