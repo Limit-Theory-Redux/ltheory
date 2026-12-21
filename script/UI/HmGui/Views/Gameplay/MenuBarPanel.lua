@@ -16,7 +16,7 @@ local MenuBarPanel = {}
 local C = E.color
 
 --- The height of the row, design pixels, and its distance from the bottom.
-MenuBarPanel.HEIGHT = 18
+MenuBarPanel.HEIGHT = 20
 MenuBarPanel.BOTTOM = 22
 
 ---@return Meridian|nil
@@ -45,8 +45,8 @@ local function item(key, label, active)
     Gui:setSpacing(5)
     Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
     local hover = Gui:isMouseOver(FocusType.Mouse)
-    Gui:text(key, E.mono(10, true), active and C.teal or C.sub)
-    Gui:text(label, E.font(11, "medium"), (active or hover) and C.text or C.sub)
+    Gui:text(key, E.mono(E.type.mono, true), active and C.teal or C.sub)
+    Gui:text(label, E.font(E.type.caption, "medium"), (active or hover) and C.text or C.sub)
     Gui:endContainer()
     return hover, hover and Input:mouse():isPressed(MouseControl.Left)
 end

@@ -92,6 +92,7 @@ HeadlessEnv.setPreload("Modules.Cameras.Managers.CameraManager", function()
         getShake = function() return mockShake end,
         getEye = function() return mockEye end,
         getActiveCameraName = function() return mockActiveCamera end,
+        ---@param deg number
         setFovOffset = function(_, deg) mockFovOffset = deg end,
         getFov = function() return mockConfig.render.camera.fov + mockFovOffset end,
         getViewRot = function() return mockRot end,
@@ -209,6 +210,9 @@ local UserSettings = require("Shared.UserSettings")
 local DebrisImpact = require("Shared.Helpers.DebrisImpact")
 
 local passed = 0
+---@param name string
+---@param cond boolean
+---@param detail? string|number
 local function check(name, cond, detail)
     if not cond then
         io.stderr:write("FAIL: " .. name .. (detail and (" (" .. tostring(detail) .. ")") or "") .. "\n")
@@ -276,16 +280,31 @@ check("out-of-range explosion does not consume cooldown", tAfterFar > 0, tAfterF
 
 -- 3. DebrisImpact.strike: playerShip emits damage-scaled trauma, NPC emits 0
 resetAll()
+---@class TestCameraImpulseDefenseStub
+---@field applyDamage fun(self: TestCameraImpulseDefenseStub, dmg: number): number, number
+
+---@class TestCameraImpulseHealthStub
+---@field isDestroyed fun(): boolean
+---@field getCurrentHealth fun(): number
+---@field setCurrentHealth fun(self: TestCameraImpulseHealthStub, v: number)
+
 local function makeShip()
     local hp = 500
     return {
+        ---@param cmp string
+        ---@return TestCameraImpulseDefenseStub|TestCameraImpulseHealthStub|nil
         get = function(_, cmp)
             if cmp == "Defense" then
-                return { applyDamage = function(_, dmg) return dmg * 0.5, dmg * 0.5 end }
+                return {
+                    ---@param dmg number
+                    ---@return number, number
+                    applyDamage = function(_, dmg) return dmg * 0.5, dmg * 0.5 end,
+                }
             elseif cmp == "Health" then
                 return {
                     isDestroyed = function() return false end,
                     getCurrentHealth = function() return hp end,
+                    ---@param v number
                     setCurrentHealth = function(_, v) hp = v end,
                 }
             end
@@ -349,8 +368,19 @@ check("shakeIntensity=nil still emits trauma", CameraImpulse.emit("shieldHit", 3
 
 -- Test SpeedFeelSystem:onPreRender with shakeIntensity=0 vs speedIntensity=1.0
 resetAll()
+---@class TestCameraImpulseRigidBodyHandle
+---@field getVelocity fun(): { x: number, y: number, z: number }
+---@field getPos fun(): { x: number, y: number, z: number }
+---@field getRot fun(): { getForward: fun(): { x: number, y: number, z: number }, getRight: fun(): { x: number, y: number, z: number }, getUp: fun(): { x: number, y: number, z: number } }
+
+---@class TestCameraImpulseRigidBodyComponent
+---@field getRigidBody fun(): TestCameraImpulseRigidBodyHandle
+---@field getRadius fun(): number
+
 local mockShipEntity = {
     isValid = function() return true end,
+    ---@param cmp string
+    ---@return TestCameraImpulseRigidBodyComponent|nil
     get = function(_, cmp)
         if cmp == "RigidBody" then
             return {

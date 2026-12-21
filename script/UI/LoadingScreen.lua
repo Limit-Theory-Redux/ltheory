@@ -44,6 +44,7 @@ local PoiIcons = require("UI.PoiIcons")
 ---@field share number the bar as drawn, easing toward the target
 ---@field drawnAt number
 
+---@class LoadingScreen
 local LoadingScreen = {
     ---@type LoadingScreenCurrent|nil
     current = nil,

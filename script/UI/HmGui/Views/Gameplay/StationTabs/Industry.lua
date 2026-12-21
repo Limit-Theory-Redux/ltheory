@@ -109,7 +109,7 @@ function StationTabs.industry(station, W, H)
         if shopCount > 0 then
             Gui:beginStackContainer()
             Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
-            if button("CLEAR ALL", { height = 26, size = 11, pad = 10 }) then
+            if button("CLEAR ALL", { height = 26, size = StationFrame.type.caption, pad = 10 }) then
                 ShoppingList:clear()
                 notify("Cleared build list.", true)
             end
@@ -153,7 +153,7 @@ function StationTabs.industry(station, W, H)
                     if button("+", { height = 24, width = 24, size = 12 }) then
                         ShoppingList:setQty(r.id, entry.qty + 1)
                     end
-                    if button("×", { height = 24, width = 24, size = 11 }) then
+                    if button("×", { height = 24, width = 26, size = StationFrame.type.caption }) then
                         ShoppingList:removeRecipe(r.id)
                     end
                     Gui:endContainer()
@@ -183,12 +183,12 @@ function StationTabs.industry(station, W, H)
                 Gui:setSpacing(px(6))
                 ItemTooltip.link(m.item, { font = F.BODY_SEMI, size = px(13), maxChars = 26 })
                 if m.isIntermediate then
-                    txt("CRAFT", F.MONO, 10, C.ACCENT)
+                    txt("CRAFT", F.MONO, StationFrame.type.mono, C.ACCENT)
                 end
                 Gui:endContainer()
                 cell(needW, string.format("%s / %s", grouped(m.have), grouped(m.needed)), F.MONO, 12,
                     m.missing > 0 and C.WARN or C.GAIN, RIGHT)
-                cell(statusW, m.missing > 0 and ("SHORT " .. grouped(m.missing)) or "READY", F.BODY_SEMI, 11,
+                cell(statusW, m.missing > 0 and ("SHORT " .. grouped(m.missing)) or "READY", F.BODY_SEMI, StationFrame.type.caption,
                     m.missing > 0 and C.WARN or C.GAIN, RIGHT)
                 StationFrame.endRow()
             end
@@ -228,7 +228,7 @@ function StationTabs.industry(station, W, H)
                 Gui:beginVerticalContainer()
                 Gui:setFixedWidth(px(nameW))
                 txt(string.format("%s  (uses %d)", row.def.displayName, row.program.cost), F.BODY_SEMI, 14, canRun and C.TEXT or C.DIM)
-                txt(row.program.summary, F.BODY, 11, C.SUB)
+                txt(row.program.summary, F.BODY, StationFrame.type.caption, C.SUB)
                 Gui:endContainer()
                 cell(qtyW, tostring(row.have), F.MONO, 14, canRun and C.GAIN or C.DIM, RIGHT)
                 Gui:beginHorizontalContainer()
@@ -452,15 +452,15 @@ function StationTabs.industry(station, W, H)
                 if outItem and outItem.item then
                     ItemTooltip.link(outItem.item, { font = F.BODY_SEMI, size = px(13), maxChars = math.floor(bpW / 8) - 6 })
                     if (outItem.count or 1) > 1 then
-                        txt("×" .. grouped(outItem.count), F.MONO, 11, C.DIM)
+                        txt("×" .. grouped(outItem.count), F.MONO, StationFrame.type.mono, C.DIM)
                     end
                 else
                     txt(clip(r.displayName, 26), F.BODY_SEMI, 13, (owned or bpcRuns > 0) and C.TEXT or C.SUB)
                 end
                 if queuedQty > 0 then
-                    txt("★×" .. tostring(queuedQty), F.MONO, 11, C.VALUE)
+                    txt("★×" .. tostring(queuedQty), F.MONO, StationFrame.type.mono, C.VALUE)
                 elseif outNeed and outNeed.missing > 0 then
-                    txt("★NEED " .. grouped(outNeed.missing), F.MONO, 10, C.WARN)
+                    txt("★NEED " .. grouped(outNeed.missing), F.MONO, StationFrame.type.mono, C.WARN)
                 end
                 Gui:endContainer()
                 cell(profitW, StationFrame.creditsSigned(rowProfit), F.MONO, 12,
@@ -729,7 +729,7 @@ function StationTabs.industry(station, W, H)
             Gui:beginStackContainer()
             Gui:setFixedWidth(px(stopW))
             Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
-            if button("STOP", { height = 28, size = 11, pad = 10 }) then
+            if button("STOP", { height = 28, size = StationFrame.type.caption, pad = 10 }) then
                 PlayerFactories:release(key, lease.index)
                 notify("Job stopped.")
             end

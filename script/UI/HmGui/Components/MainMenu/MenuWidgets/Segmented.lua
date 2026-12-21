@@ -6,7 +6,9 @@ local makeToolTip, widget = Common.makeToolTip, Common.widget
 ---A row of choices in one field, side by side; the chosen one is filled blue.
 ---Click one to choose it. For a few short choices that all fit (a dropdown
 ---holds more).
----@param args { x: number, y: number, w: number, h: number|nil, choices: string[], getIndex: (fun(): integer), setIndex: (fun(index: integer)), size: number|nil, toolTip: string|(fun(): string)|nil }
+---@alias MenuSegmentedArgs { x: number, y: number, w: number, h: number|nil, choices: string[], getIndex: (fun(): integer), setIndex: (fun(index: integer)), size: number|nil, toolTip: string|(fun(): string)|nil }
+
+---@param args MenuSegmentedArgs
 ---@return MenuWidget
 local function Segmented(args)
     local toolTip = makeToolTip(args.toolTip)

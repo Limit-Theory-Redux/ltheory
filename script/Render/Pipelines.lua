@@ -19,6 +19,12 @@
 ---@field topology Topology|nil    default Triangles
 ---@field vertex VertexLayout|nil  default Mesh
 
+---@class Pipelines
+---@field Opaque PipelineState
+---@field Additive PipelineState
+---@field Alpha PipelineState
+---@field OpaqueBackdrop PipelineState
+---@field Scene table<BlendMode, PipelineState>
 local Pipelines = {}
 
 -- The scene states are built on first use: this module is loaded by

@@ -435,6 +435,8 @@ local function testNearbyCachingAndInvalidation()
     }
 
     local mockStationFrame = {
+        type = { caption = 12, label = 12, mono = 12, body = 13, title = 14, value = 15, display = 18 },
+        MIN_EFFECTIVE_PX = 11,
         C = { TEXT = 1, SUB = 2, DIM = 3, VALUE = 4, ACCENT = 5, GAIN = 6, WARN = 7 },
         F = { BODY = 1, BODY_SEMI = 2, MONO = 3, MONO_MED = 4 },
         CARD = 48,

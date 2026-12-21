@@ -315,7 +315,7 @@ function StationTabs.fitting(_station, W, H)
         Gui:setSpacing(px(8))
         if not policy then
             if button(string.format("INSURE HULL (%s)", StationFrame.credits(cost)),
-                { height = 30, size = 11, enabled = PlayerWallet.balance >= cost }) then
+                { height = 30, size = StationFrame.type.caption, enabled = PlayerWallet.balance >= cost }) then
                 local ok, err = ShipInsurance:buy(flying, "hull")
                 notify(ok and "Hull covered: if it is lost, a new one waits for you."
                     or ("Insurance failed: " .. (err or "no")), ok)
@@ -334,7 +334,7 @@ function StationTabs.fitting(_station, W, H)
         Gui:setFixedWidth(px(midW - 32))
         Gui:setSpacing(px(8))
         Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
-        txt("SAVED FITS", F.BODY_SEMI, 11, C.DIM)
+        txt("SAVED FITS", F.BODY_SEMI, StationFrame.type.label, C.DIM)
         Gui:beginStackContainer()
         Gui:setFixedSize(px(170), px(30))
         Gui:setBackgroundColor(C.TILE)
@@ -353,7 +353,7 @@ function StationTabs.fitting(_station, W, H)
             Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
         end
         Gui:endContainer()
-        if button("SAVE FIT", { height = 30, size = 11, pad = 10, kind = "primary" }) then
+        if button("SAVE FIT", { height = 30, size = StationFrame.type.caption, pad = 10, kind = "primary" }) then
             local ok, why = PlayerFleet:savePreset(ship, st.presetName)
             if ok then
                 notify(string.format("Saved '%s' for %s", st.presetName, flying.name), true)
@@ -370,7 +370,7 @@ function StationTabs.fitting(_station, W, H)
             Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
             for idx = 1, math.min(#presets, 6) do
                 local p = presets[idx]
-                if button(clip(p.name, 16), { height = 28, size = 11, pad = 10 }) then
+                if button(clip(p.name, 16), { height = 28, size = StationFrame.type.caption, pad = 10 }) then
                     local ok, fitted, missing = PlayerFleet:loadPreset(ship, hangar, p)
                     if ok then
                         refresh()
@@ -382,7 +382,7 @@ function StationTabs.fitting(_station, W, H)
                         end
                     end
                 end
-                if button("×", { height = 28, width = 24, size = 11 }) then
+                if button("×", { height = 28, width = 26, size = StationFrame.type.caption }) then
                     PlayerFleet:deletePreset(flying.hullId, p.name)
                     notify("Deleted preset '" .. p.name .. "'", true)
                 end

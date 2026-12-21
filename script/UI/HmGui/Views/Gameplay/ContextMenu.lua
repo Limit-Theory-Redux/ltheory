@@ -61,7 +61,7 @@ end
 ---@param size number
 ---@return Font
 local function font(size)
-    return Cache.Font("Unageo-Medium", size) --[[@as Font]]
+    return Cache.Font("Unageo-Medium", E.effectiveSize(size)) --[[@as Font]]
 end
 
 --- Open a menu: `actions` is the list, or a function giving it (called each
@@ -121,7 +121,7 @@ local function quantityRow(m, menuW)
         Gui:setPadding(6, 2)
         local hover = Gui:isMouseOver(FocusType.Mouse)
         Gui:setBackgroundColor(hover and C.tealWash or C.none)
-        Gui:text(label, font(11), hover and C.text or C.sub)
+        Gui:text(label, font(E.type.caption), hover and C.text or C.sub)
         Gui:endContainer()
         if hover and Input:mouse():isPressed(MouseControl.Left) then
             m.qty = value -- the box shows it afresh
@@ -154,14 +154,13 @@ function ContextMenu.render()
     local hasQty = m.max ~= nil and m.max > 1
     local menuW = WIDTH
     if hasQty then
-        local f12 = font(12)
-        local f11 = font(11)
+        local f12 = font(E.type.caption)
         local qtyW = 16 + 24
             + f12:getSize("Qty").z
             + 72
             + f12:getSize("of " .. tostring(m.max)).z
-            + (12 + f11:getSize("1").z)
-            + (12 + f11:getSize("ALL").z)
+            + (12 + f12:getSize("1").z)
+            + (12 + f12:getSize("ALL").z)
             + 8
         menuW = math.max(WIDTH, math.ceil(qtyW))
     end
@@ -193,8 +192,8 @@ function ContextMenu.render()
 
     if hasQty then quantityRow(m, menuW) end
 
-    local actionFont = font(14)
-    local keyFont = E.mono(11)
+    local actionFont = font(E.type.title)
+    local keyFont = E.mono(E.type.mono)
     local clicked = nil
     for _, action in ipairs(actions) do
         local enabled = action.enabled ~= false
@@ -207,7 +206,7 @@ function ContextMenu.render()
         local hover = Gui:isMouseOver(FocusType.Mouse)
         Gui:setBackgroundColor(hover and enabled and C.tealWash or C.none)
         Gui:text(E.truncate(action.label, actionFont, labelMaxW), actionFont,
-            enabled and (hover and C.text or C.sub) or C.faint)
+            enabled and (hover and C.text or C.sub) or C.disabled)
         Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
         if action.key then
             Gui:beginStackContainer()

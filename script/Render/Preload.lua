@@ -5,6 +5,7 @@
   due to lazy loading.
 ----------------------------------------------------------------------------]]
 --
+---@class Preload
 local Preload = {}
 ---@type (fun())[]
 local fns = {}

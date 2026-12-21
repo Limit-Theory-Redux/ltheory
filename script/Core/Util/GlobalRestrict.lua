@@ -3,6 +3,7 @@
   (presumably-accidental) reading from or writing to global variables.
 ----------------------------------------------------------------------------]]
 
+---@class GlobalRestrict
 local GlobalRestrict = {}
 
 local GlobalMT = {}
