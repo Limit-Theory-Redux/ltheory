@@ -225,8 +225,8 @@ local function historyPanel(_station, item, W, H)
     local change = first and latest and first > 0 and (latest - first) / first or nil
     StationFrame.titleBar("PRICE HISTORY", item and item.displayName or nil, function()
         if latest then
-            txt(string.format("LOW %s", grouped(math.floor(lo + 0.5))), F.MONO, 13, C.SUB)
-            txt(string.format("HIGH %s", grouped(math.floor(hi + 0.5))), F.MONO, 13, C.SUB)
+            txt(string.format("LOW %s", StationFrame.credits(math.floor(lo + 0.5))), F.MONO, 13, C.SUB)
+            txt(string.format("HIGH %s", StationFrame.credits(math.floor(hi + 0.5))), F.MONO, 13, C.SUB)
             txt(string.format("%+.1f%%", (change or 0) * 100), F.MONO, 13,
                 (change or 0) > 0.005 and C.GAIN or ((change or 0) < -0.005 and C.WARN or C.SUB))
         end
@@ -663,7 +663,7 @@ function StationTabs.market(station, W, H)
     cols[#cols + 1] = { COL, "Buy at", RIGHT }
     cols[#cols + 1] = { COL, "Sell at", RIGHT }
     cols[#cols + 1] = { COL, "You have", RIGHT }
-    cols[#cols + 1] = { COL, "Mass", RIGHT }
+    cols[#cols + 1] = { COL, "Volume", RIGHT }
     local nameW = listW - 28 - CLASS_W - 4 * COL - (#cols - 1) * 16
     cols[1][1] = nameW
     StationFrame.columns(cols)
@@ -734,11 +734,12 @@ function StationTabs.market(station, W, H)
             if showClass then
                 cell(CLASS_W, row.isFit and (row.classLabel or "") or "", F.MONO, 12, C.VALUE, RIGHT)
             end
-            cell(COL, row.ask and grouped(row.ask) or "-", F.MONO, 13, C.TEXT, RIGHT)
-            cell(COL, row.bid and grouped(row.bid) or "-", F.MONO, 13, C.SUB, RIGHT)
+            cell(COL, row.ask and StationFrame.credits(row.ask) or "-", F.MONO, 13, C.TEXT, RIGHT)
+            cell(COL, row.bid and StationFrame.credits(row.bid) or "-", F.MONO, 13, C.SUB, RIGHT)
             cell(COL, have > 0 and grouped(have) or "-", F.MONO, 13,
                 need and (need.missing > 0 and C.WARN or C.GAIN) or (have > 0 and C.VALUE or C.DIM), RIGHT)
-            cell(COL, grouped(row.item.mass or 0) .. " t", F.MONO, 13, C.DIM, RIGHT)
+            local rowVol = row.item.volume ~= nil and row.item.volume or (row.item.mass or 0)
+            cell(COL, StationFrame.volume(rowVol), F.MONO, 13, C.DIM, RIGHT)
             StationFrame.endRow()
             if click and st.itemId ~= row.item.id then st.itemId, st.price = row.item.id, nil end
         end
@@ -779,8 +780,9 @@ function StationTabs.market(station, W, H)
     Gui:setSpacing(px(6))
     StationFrame.label("Selected", C.ACCENT)
     ItemTooltip.link(item, { font = F.BODY_SEMI, size = px(26), maxChars = 26 })
-    txt(string.format("%s  ·  %s t per unit  ·  storage %s  ·  cargo %s", item.group or style.label,
-        grouped(item.mass or 0), grouped(inH), grouped(inC)), F.BODY, 12, C.DIM)
+    local itemVol = item.volume ~= nil and item.volume or (item.mass or 0)
+    txt(string.format("%s  ·  %s per unit  ·  storage %s  ·  cargo %s", item.group or style.label,
+        StationFrame.volume(itemVol), grouped(inH), grouped(inC)), F.BODY, 12, C.DIM)
     Gui:endContainer()
     Gui:beginHorizontalContainer()
     Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Top)
@@ -798,9 +800,9 @@ function StationTabs.market(station, W, H)
     local cellW = math.floor((tradeW - 2) / 3)
     Gui:beginHorizontalContainer()
     Gui:setSpacing(0)
-    StationFrame.tile(cellW, "Buy at", quote.ask and grouped(quote.ask) or "-", C.TEXT)
-    StationFrame.tile(cellW, "Sell at", quote.bid and grouped(quote.bid) or "-", C.TEXT)
-    StationFrame.tile(cellW, "Last", quote.last and grouped(quote.last) or "-", C.DIM)
+    StationFrame.tile(cellW, "Buy at", quote.ask and StationFrame.credits(quote.ask) or "-", C.TEXT)
+    StationFrame.tile(cellW, "Sell at", quote.bid and StationFrame.credits(quote.bid) or "-", C.TEXT)
+    StationFrame.tile(cellW, "Last", quote.last and StationFrame.credits(quote.last) or "-", C.DIM)
     Gui:endContainer()
 
     -- The view: the order book, the price history, the item, your orders
@@ -998,21 +1000,21 @@ function StationTabs.market(station, W, H)
         Gui:setFixedSize(px(tradeW), px(20))
         txt(name, F.BODY, size or 13, C.SUB)
         Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
-        txt(value, F.MONO, size or 13, color or C.TEXT)
+        StationFrame.figureTxt(value, F.MONO, size or 13, color or C.TEXT)
         Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
         Gui:endContainer()
     end
-    line("Market now", fillUnits > 0 and string.format("%s for %s", grouped(fillUnits), grouped(fillCredits)) or "no one",
+    line("Market now", fillUnits > 0 and string.format("%s for %s", grouped(fillUnits), StationFrame.creditsExact(fillCredits)) or "no one",
         fillUnits > 0 and C.TEXT or C.DIM)
-    line(string.format("Order %s  ·  fee %.1f%%%s", grouped(orderValue), rates.fee * 100,
-        buying and "" or string.format("  ·  tax %.1f%%", rates.tax * 100)), grouped(fee + tax), C.DIM)
+    line(string.format("Order %s  ·  fee %.1f%%%s", StationFrame.creditsExact(orderValue), rates.fee * 100,
+        buying and "" or string.format("  ·  tax %.1f%%", rates.tax * 100)), StationFrame.creditsExact(fee + tax), C.DIM)
     if rates.embargo then
         line("EMBARGO", (Factions.name(rates.faction or "")) .. " won't trade with you", C.WARN)
     elseif rates.tariff > 1.005 then
         line(string.format("%s tariff", Factions.name(rates.faction or "")),
             string.format("+%d%%", math.floor((rates.tariff - 1) * 100 + 0.5)), C.WARN)
     end
-    line(buying and "Order total" or "Order nets", grouped(total) .. " cr", C.TEXT, 16)
+    line(buying and "Order total" or "Order nets", StationFrame.creditsExact(total), C.TEXT, 16)
 
     -- Do it
     local canNow = buying and (quote.ask ~= nil) or (avail > 0)
@@ -1023,7 +1025,7 @@ function StationTabs.market(station, W, H)
         if buying then buyNow(station, item.id, st.qty) else sellNow(station, item.id, math.min(st.qty, avail)) end
     end
     local canOrder = buying and PlayerWallet:has(orderValue + fee) or (not buying and avail >= st.qty and PlayerWallet:has(fee))
-    if button(string.format("Place %s order at %s", buying and "buy" or "sell", grouped(st.price)),
+    if button(string.format("Place %s order at %s", buying and "buy" or "sell", StationFrame.creditsExact(st.price)),
             { width = tradeW, height = 38, size = 13, enabled = canOrder }) then
         placeOrder(station, st.side, item.id, st.qty, st.price)
     end

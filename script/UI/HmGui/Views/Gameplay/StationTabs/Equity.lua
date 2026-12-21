@@ -82,13 +82,13 @@ return function(_station, W, H)
     stakeBar(bodyW, 8, held / 100, majority and C.ACCENT or C.GAIN)
     if value then
         local hourly, capped = StationEquity:hourlyDividend(g, key)
-        StationFrame.pair(bodyW, "Dividends", string.format("%s an hour%s",
-            StationFrame.credits(math.floor(hourly)), capped and " (capped)" or ""), C.GAIN)
+        local divText = StationFrame.creditsPerHour(math.floor(hourly))
+        StationFrame.pair(bodyW, "Dividends", capped and (divText .. " (capped)") or divText, C.GAIN)
     end
     -- The border war's rounds, as hours: what the stake adds to your hold on the system
     local perHour = 3600 / Config.game.polities.tick
-    StationFrame.pair(bodyW, "Sway in the system", string.format("+%.1f%% an hour", (gains.equityPer10 * held / 10
-        + (majority and gains.majority or 0)) * Polities:resist(g.currentSystemId) * 100 * perHour), C.GAIN)
+    StationFrame.pair(bodyW, "Sway in the system", StationFrame.perHour(string.format("+%.1f%%", (gains.equityPer10 * held / 10
+        + (majority and gains.majority or 0)) * Polities:resist(g.currentSystemId) * 100 * perHour)), C.GAIN)
     StationFrame.gap(1, 4)
 
     -- Buy and sell: three to a row, filling the width

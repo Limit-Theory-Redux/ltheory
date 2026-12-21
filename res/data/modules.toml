@@ -115,7 +115,7 @@ id = 8
 name = "Vault Pod"
 item = "Vault Pod"
 slot = "module"
-description = "External cargo pod expanding hold capacity (+400 t and +35%) at the cost of agility."
+description = "External cargo pod expanding hold capacity (+400 m³ and +35%) at the cost of agility."
 effects.add = { cargoMass = 400 }
 effects.scale = { cargoMass = 1.35, thrust = 0.94, turn = 0.92 }
 
@@ -468,7 +468,7 @@ name = "Shadow Hold"
 item = "Shadow Hold"
 blackMarket = true
 slot = "module"
-description = "A shielded compartment: 40 t of the hold a security scan does not see."
+description = "A shielded compartment: 40 m³ of the hold a security scan does not see."
 effects.add = { hiddenCargo = 40 }
 
 [[module]]
@@ -478,7 +478,7 @@ item = "Enhanced Shadow Hold"
 blackMarket = true
 slot = "module"
 class = "L"
-description = "A false bulkhead the length of the hold: 250 t a scan does not see, and a little less room."
+description = "A false bulkhead the length of the hold: 250 m³ a scan does not see, and a little less room."
 effects.add = { hiddenCargo = 250, cargoMass = -150 }
 
 # Faction gear: each realm and clan has one line of four (`line`), awarded
@@ -667,7 +667,7 @@ item = "Shade Baffled Hold"
 line = "shade"
 rank = 1
 slot = "module"
-description = "A baffled compartment: 70 t of the hold a security scan does not see."
+description = "A baffled compartment: 70 m³ of the hold a security scan does not see."
 effects.add = { hiddenCargo = 70 }
 
 [[module]]
@@ -769,7 +769,7 @@ id = 73
 name = "Harvester Flow Regulator"
 item = "Harvester Flow Regulator"
 slot = "module"
-description = "Compressor manifold for prospectors: faster extraction and 600 t extra hold, heavier turn."
+description = "Compressor manifold for prospectors: faster extraction and 600 m³ extra hold, heavier turn."
 effects.scale = { miningRate = 1.18, turn = 0.92 }
 effects.add = { cargoMass = 600 }
 
@@ -782,7 +782,7 @@ id = 74
 name = "Vault Pod Mk II"
 item = "Vault Pod Mk II"
 slot = "module"
-description = "Composite high-volume cargo pod: expands hold capacity (+600 t and +50%) with minimal handling drag."
+description = "Composite high-volume cargo pod: expands hold capacity (+600 m³ and +50%) with minimal handling drag."
 effects.add = { cargoMass = 600 }
 effects.scale = { cargoMass = 1.50, thrust = 0.97, turn = 0.97 }
 
@@ -843,7 +843,7 @@ name = "Bulkhead Cargo Racks"
 item = "Bulkhead Cargo Racks"
 class = "M"
 slot = "module"
-description = "Heavy structural cargo racks: 1,800 t hold expansion that weighs the hull down."
+description = "Heavy structural cargo racks: 1,800 m³ hold expansion that weighs the hull down."
 effects.add = { cargoMass = 1800 }
 effects.scale = { thrust = 0.90, turn = 0.88 }
 
@@ -1073,7 +1073,7 @@ id = 104
 name = "Baffled Smuggler Compartments"
 item = "Baffled Smuggler Compartments"
 slot = "module"
-description = "Craftable shielded hold baffles: 140 t hidden space and faster warp spool, costing open hold and hull."
+description = "Craftable shielded hold baffles: 140 m³ hidden space and faster warp spool, costing open hold and hull."
 effects.add = { hiddenCargo = 140, cargoMass = -400 }
 effects.scale = { warpSpool = 1.25, maxHealth = 0.90 }
 
@@ -1083,7 +1083,7 @@ name = "Expanded Freight Frame"
 item = "Expanded Freight Frame"
 class = "L"
 slot = "module"
-description = "Heavy freighter gantry: adds 3,600 t cargo capacity with severe thrust, turn, and shield penalties."
+description = "Heavy freighter gantry: adds 3,600 m³ cargo capacity with severe thrust, turn, and shield penalties."
 effects.add = { cargoMass = 3600 }
 effects.scale = { thrust = 0.84, turn = 0.84, maxShield = 0.88 }
 
@@ -1596,7 +1596,7 @@ name = "Orbital Foundry Core"
 item = "Orbital Foundry Core"
 slot = "keystone"
 class = "C"
-description = "Industrial Flagship Keystone: boosts extraction (+40%) and cargo hold (+50%) and enables mobile onboard ore refining (75% yield penalty vs stations), at -25% weapon damage and -15% turn."
+description = "Industrial Flagship Keystone: boosts extraction (+40%) and cargo hold (+50%) and enables mobile onboard ore refining (75% yield vs stations), at -25% weapon damage and -15% turn."
 effects.scale = { miningRate = 1.40, cargoMass = 1.50, weaponDamage = 0.75, turn = 0.85 }
 ability = { key = "onboardRefine", cooldown = 12, magnitude = 0.75 }
 

@@ -5,7 +5,7 @@ local BountyBoard = S.BountyBoard
 local StationFrame, state = S.StationFrame, S.state
 local C, F = StationFrame.C, StationFrame.F
 local px, txt, cell = StationFrame.px, StationFrame.txt, StationFrame.cell
-local grouped, clip = StationFrame.grouped, StationFrame.clip
+local clip = StationFrame.clip
 local button, rule = StationFrame.button, StationFrame.rule
 local RIGHT = AlignHorizontal.Right
 local game, stationKey, notify = S.game, S.stationKey, S.notify
@@ -155,7 +155,7 @@ function StationTabs.bounties(_station, W, H)
             o.nemesis and ("NEMESIS  ·  " .. shipClass) or shipClass,
             C.TEXT, F.HEAD_SEMI)
         cell(300, clip(o.area or "-", 38), F.BODY, 14, C.SUB)
-        cell(140, grouped(o.reward), F.MONO, 15, C.VALUE, RIGHT)
+        cell(140, StationFrame.credits(o.reward), F.MONO, 15, C.VALUE, RIGHT)
         StationFrame.endRow()
         if click then st.index = i end
     end

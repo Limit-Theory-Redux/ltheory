@@ -516,7 +516,7 @@ local function renderEmpire(W, H)
     ---@type { [1]: string, [2]: string, [3]?: Color|nil }[]
     local figures = {
         { "Systems held", tostring(#owned), fCol },
-        { pirateFaction and "Tribute" or "Tariff income", StationFrame.credits(PlayerFaction:totalTariffPerHour()) .. " / h",
+        { pirateFaction and "Tribute" or "Tariff income", StationFrame.creditsPerHour(PlayerFaction:totalTariffPerHour()),
             C.GAIN },
         { pirateFaction and "Lifetime tribute" or "Lifetime tariffs", StationFrame.credits(PlayerFaction.totalTaxEarned or 0),
             C.TEXT },
@@ -579,8 +579,8 @@ local function renderEmpire(W, H)
 
     if isYoursHere then
         local tariffHr = PlayerFaction:systemTariffPerMin(sysId) * 60
-        txt(string.format(PlayerFaction:isPirate() and "Tribute here: +%s/hr" or "System tariff yield: +%s/hr",
-            StationFrame.credits(tariffHr)), F.BODY_SEMI, 14, C.GAIN)
+        txt(string.format(PlayerFaction:isPirate() and "Tribute here: %s" or "System tariff yield: %s",
+            StationFrame.creditsPerHourSigned(tariffHr)), F.BODY_SEMI, 14, C.GAIN)
         local canFort = ctrlHere < 0.99 and PlayerWallet.balance >= PlayerFaction:fortifyCost()
         local gainPct = math.floor(PlayerFaction:fortifyGain() * 100 + 0.5 + 1e-9)
         if button(string.format("FORTIFY  +%d%% SHARE  (%s)", gainPct, StationFrame.credits(PlayerFaction:fortifyCost())), {
@@ -660,7 +660,7 @@ local function renderArmy(W, H)
     -- LEFT PANEL: FLEET SELECTOR, STATUS, AND WARSHIP ROSTER
     StationFrame.panel(mainW, H)
     StationFrame.titleBar("FLEET COMMAND",
-        string.format("Upkeep %s/hr", StationFrame.credits(PlayerArmy:totalUpkeepPerHour())),
+        string.format("Upkeep %s", StationFrame.creditsPerHour(PlayerArmy:totalUpkeepPerHour())),
         modeSwitcher)
 
     Gui:beginVerticalContainer()
@@ -736,7 +736,7 @@ local function renderArmy(W, H)
         Gui:endContainer()
         Gui:beginVerticalContainer()
         txt("UPKEEP", F.MONO, StationFrame.type.label, C.DIM)
-        txt(StationFrame.credits(upkeep) .. "/hr", F.HEAD, 22, C.VALUE)
+        StationFrame.figureTxt(StationFrame.creditsPerHour(upkeep), F.HEAD, 22, C.VALUE)
         Gui:endContainer()
         Gui:endContainer()
 
@@ -798,7 +798,7 @@ local function renderArmy(W, H)
                 s.commissioned and C.VALUE or C.TEXT, F.BODY_SEMI)
             cell(110, tostring(s.power), F.MONO, 13, C.VALUE, RIGHT)
             cell(110, string.format("%d%%", sPct), F.MONO, 13, sPct < 45 and C.WARN or C.GAIN, RIGHT)
-            cell(90, StationFrame.credits(s.upkeep) .. "/h", F.MONO, StationFrame.type.mono, C.DIM, RIGHT)
+            cell(90, StationFrame.creditsPerHour(s.upkeep), F.MONO, StationFrame.type.mono, C.DIM, RIGHT)
             StationFrame.endRow()
         end
         StationFrame.endList()
@@ -822,7 +822,7 @@ local function renderArmy(W, H)
         local canHire = PlayerWallet.balance >= spec.cost
         StationFrame.row(58, false, 16, 10)
         StationFrame.twoLine(sideW - 32 - 20 - 72 - 86 - 8, spec.name,
-            string.format("Pwr %d  ·  %s/hr upkeep", spec.power, StationFrame.credits(spec.upkeep)),
+            string.format("Pwr %d  ·  %s upkeep", spec.power, StationFrame.creditsPerHour(spec.upkeep)),
             C.TEXT, F.BODY_SEMI)
         cell(72, StationFrame.credits(spec.cost), F.MONO, 12, canHire and C.VALUE or C.DIM, RIGHT)
         if button("RECRUIT", { width = 86, pad = 8, height = 28, size = StationFrame.type.caption, kind = canHire and "primary" or nil, enabled = canHire }) then

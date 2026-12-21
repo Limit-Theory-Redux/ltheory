@@ -789,7 +789,9 @@ function ContractBoard:draw(game, dock, kind, tierOverride)
         offer.reward = roundTo(basePay * mult, 50)
         offer.collateral = roundTo(offer.reward * cc.collateral, 100)
         offer.duration = math.max(180, roundTo((cc.time.base + cc.time.perJump * d.jumps) * (tierCfg.deadlineMult or 1.0), 30))
-        offer.title = string.format("Carry %d t of sealed cargo to %s%s", tonnes, d.label,
+        local unitVol = item.volume ~= nil and item.volume or (item.mass or 5)
+        local volume = units * unitVol
+        offer.title = string.format("Carry %d m³ of sealed cargo to %s%s", volume, d.label,
             d.jumps > 0 and (" in " .. systemName(game, d.systemId)) or "")
     elseif kind == "procure" then
         -- What the station is really after, if anything: the first want not
