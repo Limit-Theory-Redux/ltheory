@@ -10,6 +10,7 @@ local PolityDoctrines = {}
 ---@field capture string[]
 ---@field loss string[]
 ---@field raid string[]
+---@field truce string[]
 
 ---@class PolityModifiers
 ---@field regenMult number
@@ -176,6 +177,7 @@ local function validateGroup(raw, group, byId)
         local capture = expectStringList(entry.news.capture, where .. ".news.capture")
         local loss = expectStringList(entry.news.loss, where .. ".news.loss")
         local raid = expectStringList(entry.news.raid, where .. ".news.raid")
+        local truce = expectStringList(entry.news.truce, where .. ".news.truce")
         local modifiers = validateModifiers(entry.modifiers, where)
         local contractWeights = validateContractWeights(entry.contractWeights, where)
         ---@type PolityArchetype
@@ -190,6 +192,7 @@ local function validateGroup(raw, group, byId)
                 capture = capture,
                 loss = loss,
                 raid = raid,
+                truce = truce,
             },
             modifiers = modifiers,
             contractWeights = contractWeights,
@@ -254,10 +257,10 @@ function PolityDoctrines.buildLore(archetype, rng, vars)
     }
 end
 
---- Format a voiced border-war dispatch line for `event` ("capture"|"loss"|"raid").
+--- Format a voiced border-war dispatch line for `event` ("capture"|"loss"|"raid"|"truce").
 --- Picks deterministically via `index` so the border-war RNG stream is untouched.
 ---@param lore PolityLore|nil
----@param event "capture"|"loss"|"raid"
+---@param event "capture"|"loss"|"raid"|"truce"
 ---@param index integer
 ---@param vars table<string, string>
 ---@return string|nil

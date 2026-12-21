@@ -45,6 +45,10 @@ news.raid = [
     "{polity} {trooper} squadrons launched a punitive sweep into {system}.",
     "Armored {short} pickets probed {system}'s perimeter defenses.",
 ]
+news.truce = [
+    "{polity} sealed its border ramparts and signed a timed truce with {rival}.",
+    "Exhausted {short} garrisons stood down under a ceasefire accord with {rival}.",
+]
 
 [[realms]]
 id = "starward_synod"
@@ -70,6 +74,10 @@ news.loss = [
 news.raid = [
     "{polity} {trooper} cutters conducted a compliance sweep through {system}.",
     "Sanction patrols from {polity} interdicted traffic across {system}.",
+]
+news.truce = [
+    "{polity} ratified a temporary armistice with {rival}, suspending border patrols.",
+    "The {short} court gazetted a ceasefire charter with {rival} to regroup its flotillas.",
 ]
 
 [[realms]]
@@ -97,6 +105,10 @@ news.raid = [
     "{polity} {trooper} gunboats hammered {system}'s orbital depots.",
     "A {short} strike wing raided {system}'s supply lanes.",
 ]
+news.truce = [
+    "{polity} halted offensive operations and inked a repair truce with {rival}.",
+    "With drydocks strained, {polity} agreed to a ceasefire along its border with {rival}.",
+]
 
 [[realms]]
 id = "astral_conclave"
@@ -123,12 +135,16 @@ news.raid = [
     "{polity} {trooper} interceptors executed a precision strike in {system}.",
     "Recon wings from {polity} disrupted patrols across {system}.",
 ]
+news.truce = [
+    "{polity} brokered a measured ceasefire with {rival} to recalibrate its frontier nets.",
+    "Envoys from {polity} and {rival} established a timed demilitarized truce.",
+]
 
 [[realms]]
 id = "charter_league"
 title = "Charter League"
 voiceTag = "convoy"
-modifiers = { regenMult = 0.92, raidMult = 1.12, patrolMult = 0.90, supportMult = 1.00, strikeChanceMult = 0.85, strikeHitMult = 0.90, strikeFocusMult = 0.95, targetDelta = -0.05, guildProtection = 1.25 }
+modifiers = { regenMult = 0.96, raidMult = 1.02, patrolMult = 0.96, supportMult = 1.08, strikeChanceMult = 0.88, strikeHitMult = 0.94, strikeFocusMult = 0.98, targetDelta = -0.02, guildProtection = 1.25 }
 contractWeights = { courier = 1.55, escort = 1.50, procure = 1.20, mining = 0.85, salvage = 0.80 }
 mottoes = [
     "Safe lanes enrich every dock.",
@@ -148,6 +164,10 @@ news.loss = [
 news.raid = [
     "{polity} {trooper} escorts mounted an anti-raider sweep in {system}.",
     "Armed {short} pickets struck {system}'s staging anchorages.",
+]
+news.truce = [
+    "{polity} negotiated a commercial ceasefire with {rival} to reopen stalled shipping.",
+    "Merchant underwriters backed a timed truce between {polity} and {rival}.",
 ]
 
 [[realms]]
@@ -174,6 +194,10 @@ news.loss = [
 news.raid = [
     "{polity} {trooper} lances charged deep into {system}.",
     "Vanguard squadrons from {polity} struck {system}'s outposts.",
+]
+news.truce = [
+    "{polity} called a reluctant halt to its offensive, signing a timed truce with {rival}.",
+    "Battered {short} lances withdrew under a temporary armistice with {rival}.",
 ]
 
 # ------------------------------------------------------------------------------
@@ -205,6 +229,10 @@ news.raid = [
     "{polity} corsairs ambushed convoys across {system}.",
     "Fast {short} raiders hit {system}'s shipping lanes.",
 ]
+news.truce = [
+    "{polity} cut a temporary non-interference truce with {rival} to refit its raiders.",
+    "Tired of costly skirmishes, {polity} and {rival} agreed to a brief ceasefire.",
+]
 
 [[clans]]
 id = "cinder_reavers"
@@ -231,12 +259,16 @@ news.raid = [
     "{polity} reavers tore into {system}'s outer stations.",
     "Raiders of {polity} scorched {system}'s patrol beacons.",
 ]
+news.truce = [
+    "{polity} paused its border raids under a cold truce with {rival}.",
+    "Burned-out {short} warbands struck a temporary ceasefire with {rival}.",
+]
 
 [[clans]]
 id = "dusk_smugglers"
 title = "Dusk Smugglers"
 voiceTag = "smuggler"
-modifiers = { regenMult = 0.90, raidMult = 0.80, patrolMult = 0.95, supportMult = 1.00, strikeChanceMult = 0.80, strikeHitMult = 0.85, strikeFocusMult = 0.90, targetDelta = -0.05, guildProtection = 1.25 }
+modifiers = { regenMult = 1.22, raidMult = 1.06, patrolMult = 0.78, supportMult = 1.15, strikeChanceMult = 1.04, strikeHitMult = 1.04, strikeFocusMult = 1.15, targetDelta = 0.04, guildProtection = 1.30 }
 contractWeights = { smuggle = 1.70, procure = 1.25, raid = 0.70, hit = 0.75 }
 mottoes = [
     "Quiet manifests, heavy coffers.",
@@ -256,6 +288,10 @@ news.loss = [
 news.raid = [
     "{polity} crews hijacked customs tenders across {system}.",
     "Covert {short} gunrunners struck {system}'s patrol grids.",
+]
+news.truce = [
+    "{polity} brokered a quiet back-channel truce with {rival} to keep contraband moving.",
+    "Shadow syndicates of {polity} bought a timed ceasefire from {rival}.",
 ]
 
 [[clans]]
@@ -283,6 +319,10 @@ news.raid = [
     "{polity} salvage raiders tore into {system}'s perimeter.",
     "Patched {short} gunships swarmed {system}'s depots.",
 ]
+news.truce = [
+    "{polity} called a salvage truce with {rival} while both sides haul in the wrecks.",
+    "Breaker crews of {polity} agreed to a temporary ceasefire with {rival}.",
+]
 
 [[clans]]
 id = "red_privateers"
@@ -309,6 +349,10 @@ news.raid = [
     "{polity} privateers shook down traffic throughout {system}.",
     "Disciplined {short} wings struck {system}'s guard posts.",
 ]
+news.truce = [
+    "{polity} suspended its letters of marque against {rival} under a timed truce.",
+    "Captains of {polity} and {rival} signed a brief armistice along the rim.",
+]
 
 [[clans]]
 id = "ghost_cartel"
@@ -334,6 +378,10 @@ news.loss = [
 news.raid = [
     "{polity} ambush wings struck out of sensor shadow in {system}.",
     "Unmarked {short} raiders hit {system}'s relay lanes.",
+]
+news.truce = [
+    "{polity} went dark on its border with {rival} under a quiet ceasefire.",
+    "Relay brokers confirmed a timed truce between {polity} and {rival}.",
 ]
 
 # ------------------------------------------------------------------------------
@@ -362,6 +410,9 @@ news.loss = [
 news.raid = [
     "{polity} underwriters raised war-risk premiums across {system}.",
 ]
+news.truce = [
+    "{polity} clearinghouses welcomed the ceasefire with {rival}.",
+]
 
 [[guilds]]
 id = "charter_syndicate"
@@ -385,6 +436,9 @@ news.loss = [
 news.raid = [
     "{polity} brokers posted hazard surcharges for ships bound to {system}.",
 ]
+news.truce = [
+    "{polity} syndics eased war-risk rates following the truce with {rival}.",
+]
 
 [[guilds]]
 id = "starlane_clearing"
@@ -407,4 +461,7 @@ news.loss = [
 ]
 news.raid = [
     "{polity} dispatchers issued a lane-disruption advisory for {system}.",
+]
+news.truce = [
+    "{polity} couriers resumed direct transit after the truce with {rival}.",
 ]
