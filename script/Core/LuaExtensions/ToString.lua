@@ -20,7 +20,7 @@ function tostring(x)
     ---@type string|nil
     local result
     if raw == 'function' then
-        local info = debug.getinfo(x --[[@as function]])
+        local info = debug.getinfo(x --[[@as fun(...: unknown): unknown]])
         if info.what == 'Lua' then
             if info.linedefined == -1 then
                 result = format('[Lua function @ %p %s]', x, info.short_src)

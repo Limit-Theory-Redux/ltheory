@@ -60,7 +60,7 @@ local SIDELESS = {
 -- Button number -> enum name ("KeyboardW"), from the Button table.
 ---@type table<integer, string>
 local buttonNames = {}
-for name, value in pairs(Button --[[@as table<string, integer|function>]]) do
+for name, value in pairs(Button --[[@as table<string, integer|fun(...: unknown): unknown>]]) do
     if type(value) == "number" then buttonNames[value] = name end
 end
 
