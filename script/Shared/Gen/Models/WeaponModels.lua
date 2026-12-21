@@ -225,12 +225,12 @@ local function buildRailgun(hull, glow, trim, isMk2)
     glow:addBox({ 0.37, 0.26, -0.95 }, { 0.03, 0.08, 0.65 }, { mirror = true })
 end
 
---- 6. XL Long-Charge Capital Laser (monumental triple-barrel array + capacitor banks)
+--- 6. Capital Beam (monumental triple-barrel array + capacitor banks)
 ---@param hull MeshBuilder
 ---@param glow MeshBuilder
 ---@param trim MeshBuilder
 ---@param isMk2 boolean
-local function buildXLLaser(hull, glow, trim, isMk2)
+local function buildCapitalBeam(hull, glow, trim, isMk2)
     addTurretBase(hull, glow, trim, 1.15, 0.84, isMk2)
     -- Massive beveled turret citadel
     hull:addBeveledBox({ 0, 0.36, 0.22 }, { 0.98, 0.62, 1.05 }, 0.20, { ao = 0.90, foreScale = 0.86 })
@@ -405,15 +405,15 @@ local BUILDERS = {
     laserBolt  = buildLaserBolt,
     plasma     = buildPlasma,
     flak       = buildFlak,
-    railgun    = buildRailgun,
-    xlLaser    = buildXLLaser,
-    missile    = buildMissilePod,
-    torpedo    = buildTorpedoBay,
-    mining     = buildMiningTool,
+    railgun     = buildRailgun,
+    capitalBeam = buildCapitalBeam,
+    missile     = buildMissilePod,
+    torpedo     = buildTorpedoBay,
+    mining      = buildMiningTool,
     -- The Lunar Lance: the capital array's citadel and barrels
-    moon       = buildXLLaser,
+    moon        = buildCapitalBeam,
     -- The Planetary Lance: the same, bigger (its mount scales it)
-    planet     = buildXLLaser,
+    planet      = buildCapitalBeam,
     salvage    = buildSalvageTool,
     scoop      = buildGasScoopTool,
     collector  = buildCollectorTool,
@@ -426,9 +426,9 @@ local WEAPON_TEX = {
     scoop      = "02_gray",
     collector  = "02_gray",
     plasma     = "01",
-    flak       = "01",
-    xlLaser    = "01",
-    torpedo    = "01",
+    flak        = "01",
+    capitalBeam = "01",
+    torpedo     = "01",
     missile    = "02_green",
     mining     = "02_tan",
     moon       = "01",
@@ -467,13 +467,13 @@ function WeaponModels.classify(weapon, toolKind)
     local id = weapon and (weapon.baseWeaponId or weapon.id) or 0
     local name = weapon and tostring(weapon.name or ""):lower() or ""
     local isMk2 = (id == W.PlasmaMk2 or id == W.LaserBoltMk2 or id == W.FlakCannonMk2
-        or id == W.RailgunMk2 or id == W.XLLongChargeLaserMk2 or name:find("mk ii", 1, true) ~= nil)
+        or id == W.RailgunMk2 or id == W.CapitalBeamMk2 or name:find("mk ii", 1, true) ~= nil)
 
     local archetype = "laser"
-    if id == W.XLLongChargeLaser or id == W.XLLongChargeLaserMk2
+    if id == W.CapitalBeam or id == W.CapitalBeamMk2
         or (weapon and weapon.combatRole == (Enums.Weapon and Enums.Weapon.CombatRole.CapitalHeavy))
     then
-        archetype = "xlLaser"
+        archetype = "capitalBeam"
     elseif id == W.Railgun or id == W.RailgunMk2 or id == W.LanceRail or id == W.ShadeRail
         or id == W.LanceRailMk2 or id == W.ShadeRailMk2
         or name:find("railgun", 1, true) then

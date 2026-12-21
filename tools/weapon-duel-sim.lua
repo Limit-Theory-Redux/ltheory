@@ -120,7 +120,7 @@ local WEAPON_CATALOG_RAW = {
     { key = "MissileRocket",     short = "Rocket",  size = "m", enumId = Enums.Weapon.Type.MissileRocket },
     { key = "Railgun",           short = "Rail",    size = "l", enumId = Enums.Weapon.Type.Railgun },
     { key = "MissileTorpedo",    short = "Torp",    size = "l", enumId = Enums.Weapon.Type.MissileTorpedo },
-    { key = "XLLongChargeLaser", short = "Sunspr",  size = "c", enumId = Enums.Weapon.Type.XLLongChargeLaser },
+    { key = "CapitalBeam",       short = "Sunspr",  size = "c", enumId = Enums.Weapon.Type.CapitalBeam },
 }
 ---@type DuelWeaponEntry[]
 local WEAPON_CATALOG = WEAPON_CATALOG_RAW --[[@as DuelWeaponEntry[] ]]

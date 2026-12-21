@@ -17,6 +17,10 @@
    - signs and publishes `SHA256SUMS.minisig` for tagged releases;
    - updates `refs/tags/latest` in place via `PATCH` without deleting the
      `latest` tag or release beforehand.
+6. `.github/workflows/crash-relay.yaml` enforces container image provenance:
+   - grants `packages: write`, `id-token: write`, and `attestations: write`
+     on the `publish` job;
+   - runs `actions/attest-build-provenance` with a `subject-digest` input.
 
 Exit status 1 with a list of problems, 0 when clean.
 """
@@ -460,6 +464,51 @@ def _check_checkout_credentials(path: str, text: str) -> list[str]:
     return out
 
 
+def _check_crash_relay_invariants(path: str, text: str) -> list[str]:
+    out: list[str] = []
+    job_line, job_lines = _extract_job_lines(text, "publish")
+    if job_line is None:
+        return [f"{path}:1: crash-relay workflow must define a 'publish' job"]
+
+    perms = _parse_job_permissions(job_lines)
+    for perm in ("packages", "id-token", "attestations"):
+        if perms.get(perm) != "write":
+            out.append(
+                f"{path}:{job_line}: publish job must grant '{perm}: write' "
+                "in its permissions block"
+            )
+
+    steps = _split_job_steps(job_lines)
+
+    attest_step: list[tuple[int, str]] | None = None
+    for step in steps:
+        if any(ATTEST_USES.match(line.strip()) for _, line in step):
+            attest_step = step
+            break
+
+    if attest_step is None:
+        out.append(
+            f"{path}:{job_line}: publish job must run "
+            "'actions/attest-build-provenance' for the pushed container image"
+        )
+    else:
+        attest_line = attest_step[0][0]
+        has_subject_digest = False
+        for _, line in attest_step:
+            stripped = line.strip()
+            m = KEY_VALUE_LINE.match(stripped)
+            if m and m.group(1) == "subject-digest" and _strip_comment(m.group(2)):
+                has_subject_digest = True
+                break
+        if not has_subject_digest:
+            out.append(
+                f"{path}:{attest_line}: build provenance attestation step must "
+                "set 'subject-digest'"
+            )
+
+    return out
+
+
 def check_text(path: str, text: str) -> list[str]:
     """Return a list of hardening problems for a single workflow file."""
     out: list[str] = []
@@ -488,6 +537,8 @@ def check_text(path: str, text: str) -> list[str]:
     if Path(path).name == "release.yaml":
         out.extend(_check_release_concurrency(path, text))
         out.extend(_check_release_invariants(path, text))
+    elif Path(path).name == "crash-relay.yaml":
+        out.extend(_check_crash_relay_invariants(path, text))
 
     return out
 

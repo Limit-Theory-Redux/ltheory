@@ -266,7 +266,7 @@ print("Test 4: Weapon capacitor draw scaling across reactor classes")
 do
     local rail = assert(WeaponRegistry:get(Enums.Weapon.Type.Railgun))
     local torp = assert(WeaponRegistry:get(Enums.Weapon.Type.MissileTorpedo))
-    local sunspr = assert(WeaponRegistry:get(Enums.Weapon.Type.XLLongChargeLaser))
+    local sunspr = assert(WeaponRegistry:get(Enums.Weapon.Type.CapitalBeam))
     local hydra = assert(Hulls:getByName("Hydra"))
     local leviathan = assert(Hulls:getByName("Leviathan"))
     local griffin = assert(Hulls:getByName("Griffin"))
