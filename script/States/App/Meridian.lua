@@ -355,6 +355,9 @@ function Meridian:onInit()
     self.flow = GameFlow.new()
     self:traceNpcLoss()
     -- Expose the scene builder to the main menu (New Game button)
+    ---@param seed GameSeed|nil
+    ---@param scenario Scenario|nil
+    ---@param name string
     GameState.startGame = function(seed, scenario, name) self:requestNewGame(seed, scenario, name) end
 
     -- Presentation: borderless fullscreen with VSync off, unless user.ini says
