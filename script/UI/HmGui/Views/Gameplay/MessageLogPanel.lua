@@ -1,3 +1,4 @@
+local ffi = require("ffi")
 local UIMouse = require("Input.UIMouse")
 
 -- Bottom-left scrollable message log: boxless lines over the bottom strip,
@@ -27,6 +28,26 @@ local BOTTOM = 22 + 20 + 12
 local scrollBack = 0 -- lines scrolled up from the newest line (0 = pinned to bottom)
 local lastCount = 0
 
+---@alias MessageLogEntry { at?: number, text: string, color?: ColorLike, count?: integer, _rich?: RichTextCache }
+---@alias MessageLogDisplayLine { stamp: string, line: RichToken[], color: Color, count: integer }
+
+---@type MessageLogEntry[]
+local EMPTY_LOG = {}
+---@type MessageLogDisplayLine[]|nil
+local cachedLines = nil
+---@type MessageLogEntry[]|nil
+local cachedLog = nil
+---@type integer|nil
+local cachedLogVersion = nil
+---@type integer|nil
+local cachedRichVersion = nil
+---@type Font|nil
+local cachedFont = nil
+---@type number|nil
+local cachedTextW = nil
+---@type ffi.ctype*|false|nil
+local colorCType = nil
+
 local hudScale = E.hudScale
 
 local function formatTime(seconds)
@@ -39,18 +60,38 @@ local function formatTime(seconds)
     return string.format("%02d:%02d", m, s)
 end
 
+---@param c ColorLike|nil
+---@return Color
+local function resolveEntryColor(c)
+    if not c then return C.text end
+    local tc = type(c)
+    if tc == "userdata" then
+        return c --[[@as Color]]
+    end
+    if tc == "cdata" then
+        if colorCType == nil then
+            local ok, ct = pcall(ffi.typeof, "Color")
+            colorCType = ok and (ct --[[@as ffi.ctype*]]) or false
+        end
+        if colorCType and ffi.istype(colorCType, c) then
+            return c --[[@as Color]]
+        end
+    end
+    return Color.from(c, 1.0)
+end
+
 --- Flatten `messageLog` into display lines: each message's names picked
 --- out (RichText) and wrapped to the panel, its time on its first line.
----@param log { at?: number, text: string, color?: number[], count?: integer, _rich?: RichTextCache }[]
+---@param log MessageLogEntry[]
+---@param font Font
 ---@param textW number
----@return { stamp: string, line: RichToken[], color: Color, count: integer }[]
-local function buildLines(log, textW)
-    ---@type { stamp: string, line: RichToken[], color: Color, count: integer }[]
+---@return MessageLogDisplayLine[]
+local function buildLines(log, font, textW)
+    ---@type MessageLogDisplayLine[]
     local out = {}
-    local font = E.font(FONT_SIZE)
     for _, entry in ipairs(log) do
         local stamp = formatTime(entry.at)
-        local col = entry.color and Color.from(entry.color, 1.0) or C.text
+        local col = resolveEntryColor(entry.color)
         for i, line in ipairs(RichText.layout(entry, entry.text, font, textW)) do
             out[#out + 1] = {
                 stamp = i == 1 and stamp or "",
@@ -92,8 +133,25 @@ function MessageLogPanel.render()
     local lineH = E.fitWidth(LINE_H, s)
     local headerH = E.fitWidth(HEADER_H, s)
     local textW = math.max(120, WIDTH - 10 - stampW - 8)
-    local log = game.messageLog or {}
-    local lines = buildLines(log, textW)
+    local font = E.font(FONT_SIZE)
+    RichText.refresh()
+    local log = game.messageLog or EMPTY_LOG
+    local logVersion = game.messageLogVersion or 0
+    local richVersion = RichText.version
+    if not cachedLines
+        or cachedLog ~= log
+        or cachedLogVersion ~= logVersion
+        or cachedRichVersion ~= richVersion
+        or cachedFont ~= font
+        or cachedTextW ~= textW then
+        cachedLines = buildLines(log, font, textW)
+        cachedLog = log
+        cachedLogVersion = logVersion
+        cachedRichVersion = RichText.version
+        cachedFont = font
+        cachedTextW = textW
+    end
+    local lines = cachedLines
     local total = #lines
     local visible = MessageLogPanel.expanded and EXPANDED_LINES or COMPACT_LINES
     local maxScroll = math.max(0, total - visible)
@@ -196,7 +254,7 @@ function MessageLogPanel.render()
                 Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
             end
             Gui:endContainer()
-            RichText.renderLine(row.line, E.font(FONT_SIZE), row.color)
+            RichText.renderLine(row.line, font, row.color)
             -- the same line again: how many times
             if row.count > 1 then Gui:text("×" .. row.count, E.mono(E.type.mono), C.teal) end
             Gui:endContainer()
