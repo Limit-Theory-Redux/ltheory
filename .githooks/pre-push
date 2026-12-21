@@ -34,7 +34,8 @@ if [ -n "$BASE_REF" ]; then
     CHANGED_FILES="$(git diff --name-only "$BASE_REF"...HEAD 2>/dev/null || git diff --name-only "$BASE_REF" HEAD || true)"
 fi
 
-if echo "$CHANGED_FILES" | grep -qE '(\.rs$|Cargo\.toml$|Cargo\.lock$|rustfmt\.toml$|rust-toolchain\.toml$)'; then
+ENGINE_CHANGED_FILES="$(echo "$CHANGED_FILES" | grep -vE '^tools/crash-relay/' || true)"
+if echo "$ENGINE_CHANGED_FILES" | grep -qE '(\.rs$|Cargo\.toml$|Cargo\.lock$|rustfmt\.toml$|rust-toolchain\.toml$)'; then
     echo "==> [pre-push] Rust files changed; checking Rust formatting (cargo +nightly fmt --check)..."
     # CI formats with nightly rustfmt, which orders imports differently from
     # stable: stable's fmt can pass where CI fails.
@@ -50,6 +51,19 @@ if echo "$CHANGED_FILES" | grep -qE '(\.rs$|Cargo\.toml$|Cargo\.lock$|rustfmt\.t
 
     echo "==> [pre-push] Running cargo clippy..."
     cargo clippy --workspace --all-targets -- -D warnings
+fi
+
+if echo "$CHANGED_FILES" | grep -qE '^tools/crash-relay/'; then
+    echo "==> [pre-push] Crash relay files changed; checking formatting, clippy, and tests in tools/crash-relay..."
+    (
+        cd tools/crash-relay
+        if ! cargo fmt --check; then
+            echo "error: crash-relay formatting differs from rustfmt. Fix it with ./format.sh and commit." >&2
+            exit 1
+        fi
+        cargo clippy --locked --all-targets -- -D warnings
+        cargo test --locked
+    )
 fi
 
 # Lua checks: scripts, the engine's Lua (types the scripts use), resources, or

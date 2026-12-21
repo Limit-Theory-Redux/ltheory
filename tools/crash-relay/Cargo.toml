@@ -9,6 +9,56 @@ license = "MIT OR Apache-2.0"
 # Not part of the engine's workspace: its own build, lockfile and checks.
 [workspace]
 
+# Safety lints mirrored from [workspace.lints] in the root Cargo.toml
+# (keep in sync when updating root workspace lints).
+[lints.rust]
+unsafe_code = "deny"
+unsafe_op_in_unsafe_fn = "deny"    # an unsafe fn's body is not one big unsafe block
+meta_variable_misuse = "warn"      # macro_rules! variables used wrongly
+unit_bindings = "warn"             # `let x = f();` where f returns ()
+non_ascii_idents = "deny"
+
+[lints.clippy]
+# Unfinished or debugging code left in
+dbg_macro = "warn"
+todo = "warn"
+unimplemented = "warn"
+# Values that are wrong or lost
+lossy_float_literal = "warn"
+suspicious_xor_used_as_pow = "warn"
+mixed_read_write_in_expression = "warn"
+checked_conversions = "warn"
+implicit_saturating_sub = "warn"
+unchecked_time_subtraction = "warn"
+match_wild_err_arm = "warn"
+fallible_impl_from = "warn"
+unwrap_in_result = "warn"
+path_buf_push_overwrite = "warn"
+same_name_method = "warn"
+debug_assert_with_mut_call = "warn"
+# Determinism: hash map iteration order changes from run to run
+iter_over_hash_type = "warn"
+# Resources and locks
+mem_forget = "warn"
+empty_drop = "warn"
+significant_drop_in_scrutinee = "warn"
+mutex_atomic = "warn"
+mutex_integer = "warn"
+rc_mutex = "warn"
+large_stack_arrays = "warn"
+infinite_loop = "warn"
+exit = "warn"
+# Borrows that claim more than they use
+mut_mut = "warn"
+needless_pass_by_ref_mut = "warn"
+# Pointer casts that can change type, mutability or alignment unnoticed
+ptr_as_ptr = "warn"
+ptr_cast_constness = "warn"
+borrow_as_ptr = "warn"
+as_ptr_cast_mut = "warn"
+cast_ptr_alignment = "warn"
+fn_to_numeric_cast_any = "warn"
+
 [dependencies]
 axum = "0.8"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
