@@ -46,7 +46,7 @@ end
 ---@return boolean
 local function isHull(def)
     if not def then return false end
-    local Hulls = package.loaded["Shared.Registries.Hulls"] --[[@as { forItem?: fun(self: any, id: integer): any }|nil]]
+    local Hulls = package.loaded["Shared.Registries.Hulls"] --[[@as { forItem?: fun(self: unknown, id: integer): unknown }|nil]]
     if Hulls and Hulls.forItem and Hulls:forItem(def.id) then return true end
     -- The registry is not loaded everywhere (the headless tools): the hulls
     -- are the "... Hull" constructs

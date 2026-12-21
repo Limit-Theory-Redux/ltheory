@@ -40,7 +40,7 @@ function ItemDefinition.new(args)
     end
 
     ---@class ItemDefinition
-    local self = setmetatable({}, ItemDefinition --[[@as table]])
+    local self = setmetatable({}, ItemDefinition --[[@as table<string, unknown>]])
     self.id = args.id
     self.name = args.name
     self.displayName = args.displayName or args.name

@@ -6,9 +6,10 @@ as `any`, `any?`, `any[]`, `table<..., any>`, `{ [string]: any }`, or
 `fun(...): any`. Replacing `any` with a concrete `---@class`, inline record,
 generic (`---@generic T`), or `unknown` restores static checking.
 
-This module scans `---@param`, `---@return`, `---@field`, `---@type`, and
-`---@cast` tags for standalone `any` tokens inside type expressions while
-ignoring prose descriptions and string literal types (`"any"` / `'any'`).
+This module scans `---@param`, `---@return`, `---@field`, `---@type`,
+`---@cast`, `---@overload`, `---@alias`, and inline `--[[@as ...]]` annotations
+for standalone `any` tokens inside type expressions while ignoring prose
+descriptions and string literal types (`"any"` / `'any'`).
 
 Existing `any` annotations outside migrated domains are tracked per file in
 `any_annotations.json` as a ratchet: a file may not gain any, an unlisted file
@@ -25,14 +26,17 @@ from pathlib import Path
 
 BASELINE_PATH = Path(__file__).resolve().parent / "any_annotations.json"
 
-_TAG_RE = re.compile(r"^(\s*)---@(param|return|field|type|cast)\b(.*)$")
+_TAG_RE = re.compile(r"^(\s*)---@(param|return|field|type|cast|overload|alias)\b(.*)$")
 _PARAM_HEAD_RE = re.compile(r"^(?:[A-Za-z_][A-Za-z0-9_]*|\.\.\.)\??\s+")
 _FIELD_HEAD_RE = re.compile(
     r"^(?:(?:public|private|protected|package)\s+)?"
     r"(?:(?P<bracket>\[[^\]]+\])|[A-Za-z_][A-Za-z0-9_]*)\??\s+"
 )
 _CAST_HEAD_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_.\[\]]*\s+(?:[+-]\s*)?")
+_ALIAS_HEAD_RE = re.compile(r"^(?P<name>[A-Za-z_][A-Za-z0-9_]*)\s+")
 _IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*\??")
+_LONG_OPEN_RE = re.compile(r"\[(=*)\[")
+_INLINE_AS_HEAD_RE = re.compile(r"^\s*(@as)\b")
 _STRING_LIT_RE = re.compile(r'"[^"]*"|\'[^\']*\'')
 _ANY_TOKEN_RE = re.compile(r"(?<![\w.])any(?![\w.])")
 
@@ -137,7 +141,15 @@ def _type_spans(tag: str, rest: str, base_offset: int) -> list[tuple[int, int]]:
         end = _scan_one_type(rest, i)
         return [(base_offset + i, base_offset + end)] if end > i else []
 
-    if tag == "type":
+    if tag == "alias":
+        m = _ALIAS_HEAD_RE.match(rest[i:])
+        if not m:
+            return []
+        i += m.end()
+        end = _scan_one_type(rest, i)
+        return [(base_offset + i, base_offset + end)] if end > i else []
+
+    if tag in ("type", "overload"):
         spans = []
         while i < n:
             while i < n and rest[i].isspace():
@@ -188,29 +200,91 @@ def _type_spans(tag: str, rest: str, base_offset: int) -> list[tuple[int, int]]:
     return spans
 
 
+def _inline_as_spans(line: str) -> list[tuple[int, int, int]]:
+    """Return (at_offset, start, end) offsets of type expressions inside inline `--[[@as ...]]` casts."""
+    spans: list[tuple[int, int, int]] = []
+    n = len(line)
+    i = 0
+    while i < n:
+        ch = line[i]
+        if ch in "\"'":
+            quote = ch
+            i += 1
+            while i < n and line[i] != quote:
+                if line[i] == "\\" and i + 1 < n:
+                    i += 2
+                else:
+                    i += 1
+            if i < n:
+                i += 1
+        elif ch == "-" and i + 1 < n and line[i + 1] == "-":
+            m_open = _LONG_OPEN_RE.match(line, i + 2)
+            if not m_open:
+                break
+            close_tok = "]" + m_open.group(1) + "]"
+            inner_start = m_open.end()
+            close_pos = line.find(close_tok, inner_start)
+            if close_pos == -1:
+                break
+            inner = line[inner_start:close_pos]
+            m_as = _INLINE_AS_HEAD_RE.match(inner)
+            if m_as:
+                at_offset = inner_start + m_as.start(1)
+                t_start = m_as.end(1)
+                while t_start < len(inner) and inner[t_start].isspace():
+                    t_start += 1
+                t_end = _scan_one_type(inner, t_start)
+                if t_end > t_start:
+                    spans.append((at_offset, inner_start + t_start, inner_start + t_end))
+            i = close_pos + len(close_tok)
+        else:
+            i += 1
+    return spans
+
+
 def _mask_string_literals(segment: str) -> str:
     """Replace quoted string literal types with spaces of equal length."""
     return _STRING_LIT_RE.sub(lambda m: " " * len(m.group(0)), segment)
 
 
+def find_inline_as_any(line: str) -> int | None:
+    """Return 1-based column of `@as` if `line` has an inline `--[[@as ...]]` containing `any`."""
+    for at_offset, start, end in _inline_as_spans(line):
+        segment = _mask_string_literals(line[start:end])
+        if _ANY_TOKEN_RE.search(segment):
+            return at_offset + 1
+    return None
+
+
 def scan(text: str) -> list[AnyAnnotation]:
-    """Every `---@param`, `---@return`, `---@field`, `---@type`, or `---@cast` with an `any` type."""
+    """Every `---@param`, `---@return`, `---@field`, `---@type`, `---@cast`, `---@overload`, `---@alias`, or `--[[@as ...]]` with an `any` type."""
     found: list[AnyAnnotation] = []
     for line_no, line in enumerate(text.splitlines(), start=1):
         m = _TAG_RE.match(line)
-        if not m:
+        if m:
+            tag = m.group(2)
+            rest = m.group(3)
+            base_offset = m.start(3)
+            for start, end in _type_spans(tag, rest, base_offset):
+                segment = _mask_string_literals(line[start:end])
+                hit = _ANY_TOKEN_RE.search(segment)
+                if hit:
+                    found.append(AnyAnnotation(
+                        line=line_no,
+                        col=start + hit.start() + 1,
+                        tag=tag,
+                        snippet=line.strip(),
+                    ))
+                    break
             continue
-        tag = m.group(2)
-        rest = m.group(3)
-        base_offset = m.start(3)
-        for start, end in _type_spans(tag, rest, base_offset):
+        for _at_offset, start, end in _inline_as_spans(line):
             segment = _mask_string_literals(line[start:end])
             hit = _ANY_TOKEN_RE.search(segment)
             if hit:
                 found.append(AnyAnnotation(
                     line=line_no,
                     col=start + hit.start() + 1,
-                    tag=tag,
+                    tag="as",
                     snippet=line.strip(),
                 ))
                 break

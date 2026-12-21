@@ -26,6 +26,14 @@ local function isFiniteQuat(q)
         and isFiniteNumber(q.z) and isFiniteNumber(q.w)
 end
 
+---@class ChaseCameraConfig
+---@field posRel? Vec3f
+---@field lookAtRel? Vec3f
+---@field radius? number
+---@field minRadius? number
+---@field maxRadius? number
+---@field zoomSpeed? number
+
 --- Chase camera — follows behind the ship, smoothly interpolating.
 --- Direct port of Legacy CameraChase into ECS controller pattern.
 ---@class ChaseCameraController : CameraController
@@ -38,7 +46,7 @@ end
 ---@field maxRadius number
 ---@field zoomSpeed number
 ---@field offsetSmooth { x: number, y: number, z: number }
----@overload fun(entity: Entity, config?: table): ChaseCameraController
+---@overload fun(entity: Entity, config?: ChaseCameraConfig): ChaseCameraController
 local ChaseCameraController = Subclass("ChaseCameraController", CameraController, function(self, entity, config)
     ---@cast self ChaseCameraController
     ---@cast entity Entity

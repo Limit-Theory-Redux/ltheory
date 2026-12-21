@@ -129,7 +129,9 @@ function BeamAimHelper.computeEndpoint(
 
     local angleRight = aimAngles and aimAngles.x or 0
     local angleUp = aimAngles and aimAngles.y or 0
-    local sway = type(effect) == "table" and (effect --[[@as table]]).sway or nil
+    local sway = type(effect) == "table"
+        and (effect --[[@as { sway?: { amplitude?: number, frequency?: number, secondaryFrequency?: number, secondaryAmplitude?: number } }]]).sway
+        or nil
     if sway then
         local amplitude = math.max(0, sway.amplitude or 0)
         if amplitude > 0 then
@@ -265,7 +267,9 @@ function BeamAimHelper.computeEndpointScalar(
 
     local aRight = angleRight or 0
     local aUp = angleUp or 0
-    local sway = type(effect) == "table" and (effect --[[@as table]]).sway or nil
+    local sway = type(effect) == "table"
+        and (effect --[[@as { sway?: { amplitude?: number, frequency?: number, secondaryFrequency?: number, secondaryAmplitude?: number } }]]).sway
+        or nil
     if sway then
         local amplitude = math.max(0, sway.amplitude or 0)
         if amplitude > 0 then

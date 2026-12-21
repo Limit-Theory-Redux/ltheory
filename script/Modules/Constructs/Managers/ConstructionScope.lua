@@ -16,7 +16,7 @@ local CoreComponents = require("Modules.Core.Components")
 ---@field rigidBodyIds table<RigidBody, boolean>
 ---@field root Entity|nil
 ---@field closed boolean
----@overload fun(registry?: Registry, physicsWorld?: table): ConstructionScope
+---@overload fun(registry?: Registry, physicsWorld?: Physics): ConstructionScope
 local ConstructionScope = Class("ConstructionScope", function(self, registry, physicsWorld)
     ---@cast self ConstructionScope
     ---@cast registry Registry|nil

@@ -387,7 +387,7 @@ end
 --- new one, written and checked before the swap; else the old one, the
 --- backup. A damaged file falls back the same way.
 ---@param path string
----@return { path: string, fromBackup: boolean }[]
+---@return { path: string, fromBackup: boolean, onlyIfMissing?: boolean }[]
 local function candidates(path)
     return {
         { path = path, fromBackup = false },
@@ -405,7 +405,7 @@ local function readBest(path, unpack)
     ---@type string|nil
     local firstProblem = nil
     for _, c in ipairs(candidates(path)) do
-        if not (c --[[@as table]]).onlyIfMissing or missing then
+        if not c.onlyIfMissing or missing then
             local bytes = readAll(c.path)
             if bytes then
                 local a, b = unpack(bytes)

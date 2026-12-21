@@ -89,7 +89,7 @@ function MaterialType.new(args)
         textures = args.textures or {},
         perDraw = args.perDraw,
         timedPass = args.timedPass,
-    }, MaterialType --[[@as table]])
+    }, MaterialType --[[@as table<string, unknown>]])
 
     self:regenerate()
 

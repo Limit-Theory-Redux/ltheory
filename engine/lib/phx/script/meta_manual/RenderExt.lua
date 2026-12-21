@@ -36,7 +36,7 @@
 -- Shader (ffi_ext/Shader.lua)
 
 ---@class ShaderBlockType: ffi.ctype*
----@overload fun(): any
+---@overload fun(): ffi.cdata*
 
 ---@class Shader
 ---@field public Create fun(vs: string, fs: string): Shader
