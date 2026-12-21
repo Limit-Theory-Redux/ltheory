@@ -363,7 +363,7 @@ async fn file(app: &App, install: &str, report: &str) -> Result<(u64, String), N
                 inline(&report::headline(&report), 120)
             );
             let mut body = format!(
-                "**Signature:** `{signature}`  \n**Build:** {build}  \n**Install:** `{}`\n",
+                "**Signature:** `{signature}`  \n**Build:** {build}  \n**Install:** `{}`  \n",
                 &install[..8]
             );
             if let Some(repro) = report::repro_line(&report) {

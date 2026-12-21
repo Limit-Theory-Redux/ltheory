@@ -9,7 +9,10 @@ then:
 
 - strips home directories and user names from the report;
 - groups it with earlier reports of the same crash, by a signature made of the
-  error text (numbers and addresses masked) and the game's own top stack frames;
+  error text (numbers and addresses masked) and the game's own top stack frames.
+  Paths count with `/` on every OS, so a crash on Windows and on Linux is one
+  crash; for an engine panic, the error text is its message and the file it
+  panicked in, not the line number;
 - opens an issue in the private crash repository for a new signature, comments
   on the open issue for a known one, and reopens a closed issue (with a
   `regression` label) when its crash comes back;

@@ -4,7 +4,9 @@
 //! what is there, on a background thread, and moves each file it sent to
 //! `crash/sent/`. A file the relay refuses (bad key, too large, malformed)
 //! goes to `crash/rejected/`; anything else (offline, relay down, rate
-//! limited) leaves it for the launch after.
+//! limited) leaves it for the launch after. Each of the three folders keeps
+//! its newest `KEPT_PER_FOLDER` reports; older ones are deleted at launch
+//! and when a new report is written, so the cap holds with uploads off.
 //!
 //! The relay's address and key come from `MERIDIAN_CRASH_URL` and `MERIDIAN_CRASH_KEY`
 //! at run time, else from the same names at build time (the release build
@@ -18,6 +20,8 @@ use tracing::{debug, info, warn};
 
 /// At most this many reports a launch; the rest wait for the next.
 const MAX_PER_LAUNCH: usize = 10;
+/// Reports kept in each of `crash/`, `crash/sent/` and `crash/rejected/`.
+pub(crate) const KEPT_PER_FOLDER: usize = 50;
 /// A report larger than this is cut (the relay takes 256 KB a request).
 const MAX_REPORT_BYTES: usize = 200 * 1024;
 
@@ -43,6 +47,11 @@ fn endpoint() -> Option<(String, String)> {
 /// install id, a random name for this install that lets the relay tell
 /// "one player, ten crashes" from "ten players".
 pub fn upload_pending(pref_dir: &str) {
+    // Whether or not anything is sent, old reports must not fill the drive
+    let dir = Path::new("crash");
+    for folder in [dir.to_path_buf(), dir.join("sent"), dir.join("rejected")] {
+        prune(&folder, KEPT_PER_FOLDER);
+    }
     let Some((url, key)) = endpoint() else {
         debug!("Crash upload: no relay configured");
         return;
@@ -62,6 +71,24 @@ pub fn upload_pending(pref_dir: &str) {
 
 /// The reports waiting in `dir`, oldest first.
 fn pending_reports(dir: &Path) -> Vec<PathBuf> {
+    let mut files = reports_in(dir);
+    files.truncate(MAX_PER_LAUNCH);
+    files
+}
+
+/// Delete all but the newest `keep` reports in `dir`.
+pub(crate) fn prune(dir: &Path, keep: usize) {
+    let files = reports_in(dir);
+    let extra = files.len().saturating_sub(keep);
+    for path in &files[..extra] {
+        if let Err(e) = std::fs::remove_file(path) {
+            warn!("Crash reports: could not delete {}: {e}", path.display());
+        }
+    }
+}
+
+/// The crash reports in `dir` (`crash-*.txt`), oldest first.
+fn reports_in(dir: &Path) -> Vec<PathBuf> {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return Vec::new();
     };
@@ -77,7 +104,6 @@ fn pending_reports(dir: &Path) -> Vec<PathBuf> {
         .collect();
     // The names carry the time, so by name is by age.
     files.sort();
-    files.truncate(MAX_PER_LAUNCH);
     files
 }
 
@@ -238,6 +264,32 @@ mod tests {
             names,
             ["crash-20260101-000000.txt", "crash-20260102-000000.txt"]
         );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn prune_keeps_the_newest_reports() {
+        let dir = std::env::temp_dir().join(format!("meridian-crash-test-{}", random_hex32()));
+        std::fs::create_dir_all(&dir).unwrap();
+        for day in 1..=5 {
+            std::fs::write(dir.join(format!("crash-2026010{day}-000000.txt")), "x").unwrap();
+        }
+        std::fs::write(dir.join("notes.txt"), "x").unwrap();
+        prune(&dir, 2);
+        let mut left: Vec<String> = std::fs::read_dir(&dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        left.sort();
+        assert_eq!(
+            left,
+            [
+                "crash-20260104-000000.txt",
+                "crash-20260105-000000.txt",
+                "notes.txt"
+            ]
+        );
+        prune(&dir.join("missing"), 2);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }
