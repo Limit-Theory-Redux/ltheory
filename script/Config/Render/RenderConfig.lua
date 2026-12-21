@@ -38,6 +38,17 @@ Config.render.fade = {
     seconds = 0.25,
 }
 
+-- Screen-space dot substitution for distant rigid-body meshes (`SceneList`).
+Config.render.farDots = {
+    enabled    = true,
+    belowPx    = 1.5,
+    abovePx    = 2.25,
+    cullPx     = 0.15,
+    minPx      = 1.0,
+    footprint  = 0.5,
+    brightness = 0.7,
+}
+
 --[[
 Both showBuffers and cullFace potentially Depricated
 ]]                               --

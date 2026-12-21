@@ -16,10 +16,16 @@
 //! per-draw callbacks (Lua) run between them without a C-to-Lua call:
 //! `ffi_ext/SceneList.lua` provides `list:submit(pass, blend, cull)`.
 
+use std::collections::HashSet;
+
 use glam::{Mat4, Vec3};
 
-use super::{BindGroupId, DRAW_USER_FLOATS, DrawBlock, Material, PassCmd, PipelineId};
-use crate::render::{BlendMode, CameraRenderData, Mesh, Renderer, ResourceId};
+use super::{
+    BindGroupId, DRAW_USER_FLOATS, DrawBlock, ImmDebugState, Material, PassCmd, PipelineId,
+};
+use crate::math::Position;
+use crate::physics::RigidBody;
+use crate::render::{BlendMode, CameraRenderData, Color, Mesh, Renderer, ResourceId};
 use crate::system::Metric;
 
 /// One entity's transform. `repr(C)`: Lua writes it through a pointer
@@ -67,6 +73,27 @@ pub struct SceneStats {
     pub culled: u32,
 }
 
+/// Screen-space pixel thresholds for replacing distant bodies with dots.
+/// `below_px <= 0.0` disables dot substitution.
+#[derive(Debug, Clone, Copy, Default)]
+struct DotRule {
+    /// Projected radius below this (in pixels) turns a body into a dot.
+    below_px: f32,
+    /// A body that was a dot last frame stays a dot until its projected radius
+    /// exceeds this (hysteresis; clamped to at least `below_px`).
+    above_px: f32,
+    /// Projected radius below this skips drawing even the dot.
+    cull_px: f32,
+    /// Pixels per radian: `viewport_height / (2 * tan(fov_y / 2))`.
+    px_per_rad: f32,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct FarDot {
+    pos: Vec3,
+    px: f32,
+}
+
 pub struct SceneList {
     transforms: Vec<SceneTransform>,
     items: Vec<SceneItem>,
@@ -83,6 +110,14 @@ pub struct SceneList {
     world_it: Vec<[f32; 16]>,
     world_it_ready: Vec<bool>,
     stats: SceneStats,
+    /// Screen-space dot substitution rule for far bodies.
+    dot_rule: DotRule,
+    /// Dots queued to draw this frame (those with `px >= cull_px`).
+    dots: Vec<FarDot>,
+    /// Entity IDs turned into dots this frame (including tiny ones skipped by `cull_px`).
+    dotted: HashSet<u64>,
+    /// Entity IDs turned into dots last frame, for hysteresis.
+    dotted_last: HashSet<u64>,
 }
 
 impl SceneList {
@@ -97,6 +132,10 @@ impl SceneList {
             world_it: Vec::new(),
             world_it_ready: Vec::new(),
             stats: SceneStats::default(),
+            dot_rule: DotRule::default(),
+            dots: Vec::new(),
+            dotted: HashSet::new(),
+            dotted_last: HashSet::new(),
         }
     }
 
@@ -110,6 +149,79 @@ impl SceneList {
         self.visible.clear();
         self.order.clear();
         self.stats = SceneStats::default();
+        std::mem::swap(&mut self.dotted, &mut self.dotted_last);
+        self.dotted.clear();
+        self.dots.clear();
+    }
+
+    /// Test whether a body at camera-relative `pos` with world-space bounding
+    /// `radius` should be replaced by a screen-space dot. Returns `true` if
+    /// replaced (the caller should skip submitting its meshes).
+    pub fn far_dot(&mut self, id: u64, pos: Vec3, radius: f32) -> bool {
+        if self.dot_rule.below_px <= 0.0 || radius <= 0.0 {
+            return false;
+        }
+        let dist = pos.length();
+        // Never convert a body into a dot when the camera is inside its bounding sphere.
+        if dist <= radius {
+            return false;
+        }
+        let px = (radius / dist) * self.dot_rule.px_per_rad;
+        let threshold = if self.dotted_last.contains(&id) {
+            self.dot_rule.above_px
+        } else {
+            self.dot_rule.below_px
+        };
+        if px < threshold {
+            self.dotted.insert(id);
+            if px >= self.dot_rule.cull_px {
+                self.dots.push(FarDot { pos, px });
+            }
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Add a rigid body's transform to the list unless its bounding sphere is
+    /// behind the camera or replaced by a far-body dot.
+    pub fn add_body(
+        &mut self,
+        r: &Renderer,
+        rb: &RigidBody,
+        scale: f32,
+        eye: &Position,
+        local_radius: f32,
+        id: u64,
+    ) -> Option<&mut SceneTransform> {
+        let p = rb.get_position();
+        let pos = Vec3::new(
+            (p.v.x - eye.v.x) as f32,
+            (p.v.y - eye.v.y) as f32,
+            (p.v.z - eye.v.z) as f32,
+        );
+        let world_radius = if scale >= 0.0 && local_radius > 0.0 {
+            local_radius * scale
+        } else {
+            0.0
+        };
+        if world_radius > 0.0 {
+            let view_z = r.data.camera.view.transform_point3(pos).z;
+            if view_z > world_radius {
+                return None;
+            }
+            if self.far_dot(id, pos, world_radius) {
+                return None;
+            }
+        }
+        let world = rb.get_to_world_matrix(eye).to_cols_array();
+        let t = self.push_transform();
+        t.world = world;
+        t.cx = pos.x;
+        t.cy = pos.y;
+        t.cz = pos.z;
+        t.scale = scale;
+        Some(t)
     }
 
     pub fn push_transform(&mut self) -> &mut SceneTransform {
@@ -384,6 +496,71 @@ impl SceneList {
     pub fn get_culled(&self) -> u32 {
         self.stats.culled
     }
+
+    /// Configure screen-space far-body dot substitution.
+    /// `below_px <= 0` or `px_per_rad <= 0` disables dot substitution.
+    pub fn set_dots(&mut self, below_px: f32, above_px: f32, cull_px: f32, px_per_rad: f32) {
+        if below_px <= 0.0 || px_per_rad <= 0.0 {
+            self.dot_rule = DotRule::default();
+        } else {
+            self.dot_rule = DotRule {
+                below_px,
+                above_px: above_px.max(below_px),
+                cull_px: cull_px.max(0.0),
+                px_per_rad,
+            };
+        }
+    }
+
+    /// Bodies turned into far dots since the last reset (including tiny ones skipped by `cull_px`).
+    pub fn get_dotted_count(&self) -> u32 {
+        self.dotted.len() as u32
+    }
+
+    /// Far dots queued to draw since the last reset.
+    pub fn get_dot_count(&self) -> u32 {
+        self.dots.len() as u32
+    }
+
+    /// Draw queued far dots into the open pass as camera-facing squares.
+    #[allow(clippy::too_many_arguments)]
+    pub fn draw_dots(
+        &self,
+        r: &mut Renderer,
+        cr: f32,
+        cg: f32,
+        cb: f32,
+        min_px: f32,
+        footprint: f32,
+    ) {
+        if self.dots.is_empty() {
+            return;
+        }
+        let state = ImmDebugState {
+            blend: BlendMode::Alpha,
+            depth_test: true,
+            wireframe: false,
+        };
+        let min_px = min_px.max(0.0);
+        let scale = 2.0 * footprint.max(0.0);
+        for dot in &self.dots {
+            let raw = dot.px * scale;
+            let size = raw.max(min_px);
+            let alpha = if size > 0.0 && raw < size {
+                let ratio = raw / size;
+                ratio * ratio
+            } else {
+                1.0
+            };
+            let color = Color {
+                r: cr,
+                g: cg,
+                b: cb,
+                a: alpha,
+            };
+            r.imm_debug_point3(state, dot.pos, &color, size);
+        }
+    }
 }
 
 /// `list:addTransform()` backend: a zeroed transform with its `index` set.
@@ -393,6 +570,25 @@ impl SceneList {
 #[unsafe(no_mangle)]
 pub extern "C" fn SceneList_AddTransform(list: &mut SceneList) -> *mut SceneTransform {
     list.push_transform() as *mut SceneTransform
+}
+
+/// `list:addBody(...)` backend: rejects behind-camera and far-dot bodies
+/// (returning null), otherwise pushes and fills a `SceneTransform`.
+#[allow(unsafe_code, non_snake_case, improper_ctypes_definitions)]
+#[unsafe(no_mangle)]
+pub extern "C" fn SceneList_AddBody(
+    list: &mut SceneList,
+    r: &Renderer,
+    rb: &RigidBody,
+    scale: f32,
+    eye: &Position,
+    local_radius: f32,
+    id: u64,
+) -> *mut SceneTransform {
+    match list.add_body(r, rb, scale, eye, local_radius, id) {
+        Some(t) => t as *mut SceneTransform,
+        None => std::ptr::null_mut(),
+    }
 }
 
 /// Survivor flags (one byte per item) of the last `prepareBucket`.
@@ -533,5 +729,66 @@ mod tests {
         list.reset();
         assert_eq!((list.item_count(), list.transform_count()), (0, 0));
         assert_eq!(list.prepare(BlendMode::Disabled, true, &camera()), 0);
+    }
+
+    #[test]
+    fn far_bodies_become_dots_with_hysteresis() {
+        let mut list = SceneList::new();
+        // px_per_rad = 100.0 => at radius 1.0, px = 100.0 / dist.
+        list.set_dots(1.5, 2.25, 0.15, 100.0);
+
+        // Frame 1: dist = 100 => px = 1.0 < below_px (1.5) -> becomes dot.
+        assert!(list.far_dot(1, Vec3::new(0.0, 0.0, -100.0), 1.0));
+        // Inside bounding sphere (dist <= radius) must never become a dot.
+        assert!(!list.far_dot(2, Vec3::new(0.0, 0.0, -0.5), 1.0));
+        assert!(!list.far_dot(3, Vec3::new(0.0, 0.0, -1.0), 1.0));
+        assert_eq!((list.get_dotted_count(), list.get_dot_count()), (1, 1));
+
+        // Frame 2: reset swaps dotted into dotted_last.
+        list.reset();
+        // dist = 50 => px = 2.0, between below_px (1.5) and above_px (2.25):
+        // id 1 was dotted last frame so it stays a dot; id 4 was not so it stays a mesh.
+        assert!(list.far_dot(1, Vec3::new(0.0, 0.0, -50.0), 1.0));
+        assert!(!list.far_dot(4, Vec3::new(0.0, 0.0, -50.0), 1.0));
+        assert_eq!((list.get_dotted_count(), list.get_dot_count()), (1, 1));
+
+        // Frame 3: id 1 moves closer (dist = 40 => px = 2.5 >= above_px) -> becomes mesh.
+        list.reset();
+        assert!(!list.far_dot(1, Vec3::new(0.0, 0.0, -40.0), 1.0));
+        assert_eq!((list.get_dotted_count(), list.get_dot_count()), (0, 0));
+
+        // Frame 4: id 1 moves back into hysteresis band (px = 2.0) -> stays mesh.
+        list.reset();
+        assert!(!list.far_dot(1, Vec3::new(0.0, 0.0, -50.0), 1.0));
+
+        // Clamping: above_px < below_px is clamped to below_px.
+        list.set_dots(2.0, 1.0, 0.15, 100.0);
+        assert!(list.far_dot(9, Vec3::new(0.0, 0.0, -100.0), 1.0)); // px = 1.0 < 2.0
+        list.reset();
+        assert!(list.far_dot(9, Vec3::new(0.0, 0.0, -60.0), 1.0)); // px = 1.67 < clamped 2.0
+        list.reset();
+        assert!(!list.far_dot(9, Vec3::new(0.0, 0.0, -40.0), 1.0)); // px = 2.5 >= clamped 2.0
+    }
+
+    #[test]
+    fn tiny_dots_are_not_drawn_and_dots_are_off_by_default() {
+        let mut list = SceneList::new();
+        // Off by default: even very far bodies stay meshes.
+        assert!(!list.far_dot(1, Vec3::new(0.0, 0.0, -10_000.0), 1.0));
+        assert_eq!((list.get_dotted_count(), list.get_dot_count()), (0, 0));
+
+        // Enable with cull_px = 0.15, px_per_rad = 100.0.
+        list.set_dots(1.5, 2.25, 0.15, 100.0);
+        // dist = 1000 => px = 0.1 < cull_px (0.15): dotted (mesh skipped), but dot not queued.
+        assert!(list.far_dot(1, Vec3::new(0.0, 0.0, -1000.0), 1.0));
+        // dist = 100 => px = 1.0 >= cull_px: dotted and dot queued.
+        assert!(list.far_dot(2, Vec3::new(0.0, 0.0, -100.0), 1.0));
+        assert_eq!((list.get_dotted_count(), list.get_dot_count()), (2, 1));
+
+        // Disabling via set_dots(0, 0, 0, 0) turns dot substitution back off.
+        list.reset();
+        list.set_dots(0.0, 0.0, 0.0, 0.0);
+        assert!(!list.far_dot(1, Vec3::new(0.0, 0.0, -10_000.0), 1.0));
+        assert_eq!((list.get_dotted_count(), list.get_dot_count()), (0, 0));
     }
 }

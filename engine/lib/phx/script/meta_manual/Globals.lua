@@ -133,6 +133,7 @@ _ConfigJit.tune = {}
 ---@class ConfigRenderWindow
 ---@class ConfigRenderShipLights
 ---@class ConfigRenderFade
+---@class ConfigRenderFarDots
 ---@class ConfigRenderDebug
 ---@class ConfigRenderState
 ---@class ConfigRenderSpeedFeel
@@ -154,6 +155,8 @@ _ConfigRender.window = {}
 _ConfigRender.shipLights = {}
 ---@type ConfigRenderFade
 _ConfigRender.fade = {}
+---@type ConfigRenderFarDots
+_ConfigRender.farDots = {}
 ---@type ConfigRenderDebug
 _ConfigRender.debug = {}
 ---@type ConfigRenderState

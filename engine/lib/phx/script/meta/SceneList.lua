@@ -51,3 +51,28 @@ function SceneList:getVisible() end
 -- Items culled since the last reset.
 ---@return integer
 function SceneList:getCulled() end
+
+-- Configure screen-space far-body dot substitution.
+-- `below_px <= 0` or `px_per_rad <= 0` disables dot substitution.
+---@param belowPx number
+---@param abovePx number
+---@param cullPx number
+---@param pxPerRad number
+function SceneList:setDots(belowPx, abovePx, cullPx, pxPerRad) end
+
+-- Bodies turned into far dots since the last reset (including tiny ones skipped by `cull_px`).
+---@return integer
+function SceneList:getDottedCount() end
+
+-- Far dots queued to draw since the last reset.
+---@return integer
+function SceneList:getDotCount() end
+
+-- Draw queued far dots into the open pass as camera-facing squares.
+---@param r Renderer
+---@param cr number
+---@param cg number
+---@param cb number
+---@param minPx number
+---@param footprint number
+function SceneList:drawDots(r, cr, cg, cb, minPx, footprint) end
