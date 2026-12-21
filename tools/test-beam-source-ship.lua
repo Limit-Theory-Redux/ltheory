@@ -1,10 +1,10 @@
 --[[----------------------------------------------------------------------------
   test-beam-source-ship: headless regression test verifying:
-    1. WeaponDefs beamDuration & cooldown for XLLongChargeLaser,
-       XLLongChargeLaserMk2, and continuous Laser (plus Beam.Laser omitting duration).
+    1. WeaponDefs beamDuration & cooldown for CapitalBeam,
+       CapitalBeamMk2, and continuous Laser (plus Beam.Laser omitting duration).
     2. WeaponBattery:spawnBeam keeps source = mount.entity, attaches
        sourceShip = self.ship on BeamComponent, and selects 1.1s duration for
-       XLLongChargeLaser vs 0.08s for continuous Laser.
+       CapitalBeam vs 0.08s for continuous Laser.
     3. BeamSystem:update resolves ship Loadout & ShipFlightControl modifiers
        and TurretHitModel capital tracking (0.55 vs medium 1.05) from
        sourceShip rather than mount.entity, with state.ship and source fallbacks.
@@ -215,18 +215,18 @@ do
     check(laser.beamDuration == nil, "Laser must omit beamDuration")
     check(approx(laser.cooldown, 0.08), "Laser cooldown must be 0.08s")
 
-    local xl = assert(WeaponRegistry:get(Enums.Weapon.Type.XLLongChargeLaser))
-    check(approx(xl.beamDuration, 1.1), "XLLongChargeLaser beamDuration must be 1.1s")
-    check(approx(xl.cooldown, 3.2), "XLLongChargeLaser cooldown must be 3.2s")
-    check(approx(xl.damagePerSecond, 3500), "XLLongChargeLaser damagePerSecond must be 3500")
-    local rawDps = xl.damagePerSecond * xl.beamDuration / xl.cooldown
+    local cap = assert(WeaponRegistry:get(Enums.Weapon.Type.CapitalBeam))
+    check(approx(cap.beamDuration, 1.1), "CapitalBeam beamDuration must be 1.1s")
+    check(approx(cap.cooldown, 3.2), "CapitalBeam cooldown must be 3.2s")
+    check(approx(cap.damagePerSecond, 3500), "CapitalBeam damagePerSecond must be 3500")
+    local rawDps = cap.damagePerSecond * cap.beamDuration / cap.cooldown
     check(approx(rawDps, 3500 * 1.1 / 3.2, 1e-4),
-        string.format("XLLongChargeLaser effective DPS expected ~1203.13, got %.4f", rawDps))
+        string.format("CapitalBeam effective DPS expected ~1203.13, got %.4f", rawDps))
 
-    local xlMk2 = assert(WeaponRegistry:get(Enums.Weapon.Type.XLLongChargeLaserMk2))
-    check(approx(xlMk2.beamDuration, 1.1), "XLLongChargeLaserMk2 must inherit beamDuration = 1.1s")
-    check(approx(xlMk2.cooldown, 2.88), "XLLongChargeLaserMk2 cooldown must be 2.88s")
-    check(xlMk2.cooldown > xlMk2.beamDuration, "XLLongChargeLaserMk2 cooldown must exceed beamDuration")
+    local capMk2 = assert(WeaponRegistry:get(Enums.Weapon.Type.CapitalBeamMk2))
+    check(approx(capMk2.beamDuration, 1.1), "CapitalBeamMk2 must inherit beamDuration = 1.1s")
+    check(approx(capMk2.cooldown, 2.88), "CapitalBeamMk2 cooldown must be 2.88s")
+    check(capMk2.cooldown > capMk2.beamDuration, "CapitalBeamMk2 cooldown must exceed beamDuration")
 end
 
 -- ---------------------------------------------------------------------------
@@ -263,17 +263,17 @@ do
     local mount = { mountId = "ForeHeavy_L", entity = mountEntity, body = mountBody }
     local solution = { targetPoint = Position(3, 0, 0), position = Position(3, 0, 0) }
 
-    local xl = assert(WeaponRegistry:get(Enums.Weapon.Type.XLLongChargeLaser))
-    WeaponBattery.spawnBeam(battery --[[@as WeaponBattery]], mount --[[@as WeaponMount]], solution --[[@as WeaponFireSolution]], xl, 1)
-    local xlBeam = battery.beams[1]
-    check(xlBeam ~= nil, "spawnBeam inserts XLLongChargeLaser beam record")
-    check(xlBeam.component:getSource() == mountEntity,
-        "XLLongChargeLaser beam keeps source = mount.entity for visuals")
-    check(xlBeam.component.sourceShip == shipEntity and xlBeam.component:getSourceShip() == shipEntity,
-        "XLLongChargeLaser beam sets sourceShip = self.ship")
-    check(approx(xlBeam.component.duration, 1.1),
-        string.format("XLLongChargeLaser beam duration expected 1.1, got %.4f", xlBeam.component.duration))
-    check(xlBeam.sourceBody == mountBody, "XLLongChargeLaser beam keeps sourceBody = mount.body")
+    local cap = assert(WeaponRegistry:get(Enums.Weapon.Type.CapitalBeam))
+    WeaponBattery.spawnBeam(battery --[[@as WeaponBattery]], mount --[[@as WeaponMount]], solution --[[@as WeaponFireSolution]], cap, 1)
+    local capBeam = battery.beams[1]
+    check(capBeam ~= nil, "spawnBeam inserts CapitalBeam beam record")
+    check(capBeam.component:getSource() == mountEntity,
+        "CapitalBeam beam keeps source = mount.entity for visuals")
+    check(capBeam.component.sourceShip == shipEntity and capBeam.component:getSourceShip() == shipEntity,
+        "CapitalBeam beam sets sourceShip = self.ship")
+    check(approx(capBeam.component.duration, 1.1),
+        string.format("CapitalBeam beam duration expected 1.1, got %.4f", capBeam.component.duration))
+    check(capBeam.sourceBody == mountBody, "CapitalBeam beam keeps sourceBody = mount.body")
 
     local laser = assert(WeaponRegistry:get(Enums.Weapon.Type.Laser))
     WeaponBattery.spawnBeam(battery --[[@as WeaponBattery]], mount --[[@as WeaponMount]], solution --[[@as WeaponFireSolution]], laser, 2)
@@ -327,7 +327,7 @@ do
             entity = makeEntity(),
             component = cmp,
             sourceBody = mountBody,
-            weaponId = Enums.Weapon.Type.XLLongChargeLaser,
+            weaponId = Enums.Weapon.Type.CapitalBeam,
             mountId = "ForeHeavy_L",
             shotSerial = 1,
         } },
@@ -354,7 +354,7 @@ do
             entity = makeEntity(),
             component = cmp2,
             sourceBody = mountBody,
-            weaponId = Enums.Weapon.Type.XLLongChargeLaser,
+            weaponId = Enums.Weapon.Type.CapitalBeam,
             mountId = "ForeHeavy_L",
             shotSerial = 2,
         } },
@@ -379,7 +379,7 @@ do
             entity = makeEntity(),
             component = cmp3,
             sourceBody = mountBody,
-            weaponId = Enums.Weapon.Type.XLLongChargeLaser,
+            weaponId = Enums.Weapon.Type.CapitalBeam,
             mountId = "ForeHeavy_L",
             shotSerial = 3,
         } },
@@ -398,7 +398,7 @@ end
 -- 4. Capital tracking (0.55 vs medium 1.05) in BeamSystem -> TurretHitModel.roll
 -- ---------------------------------------------------------------------------
 do
-    local profile = assert(WeaponClassData.forWeaponId(Enums.Weapon.Type.XLLongChargeLaser))
+    local profile = assert(WeaponClassData.forWeaponId(Enums.Weapon.Type.CapitalBeam))
     local shipBody = makeBody(Position(0, 0, 0), Vec3f(0, 0, 0))
     local mountBody = makeBody(Position(0, 0, 0), Vec3f(0, 0, 0))
     -- Medium orbiter at 3.0 GU moving tangentially at 0.12 GU/s (omega = 0.04 rad/s)
@@ -446,7 +446,7 @@ do
             entity = makeEntity(),
             component = cmp,
             sourceBody = mountBody,
-            weaponId = Enums.Weapon.Type.XLLongChargeLaser,
+            weaponId = Enums.Weapon.Type.CapitalBeam,
             mountId = "ForeHeavy_L",
             shotSerial = 10,
         } },

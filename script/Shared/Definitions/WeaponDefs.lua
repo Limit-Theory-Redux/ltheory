@@ -188,8 +188,8 @@ WeaponDefinition {
 }
 
 WeaponDefinition {
-    id = Enums.Weapon.Type.XLLongChargeLaser,
-    name = "Capital Long-Charge Laser",
+    id = Enums.Weapon.Type.CapitalBeam,
+    name = "Capital Beam",
     category = Enums.Weapon.Category.Turret,
     range = range(110000), -- 110 km
     damage = 0,
@@ -388,7 +388,7 @@ local MARK_II = {
     { base = Enums.Weapon.Type.LaserBolt, id = Enums.Weapon.Type.LaserBoltMk2 },
     { base = Enums.Weapon.Type.FlakCannon, id = Enums.Weapon.Type.FlakCannonMk2 },
     { base = Enums.Weapon.Type.Railgun, id = Enums.Weapon.Type.RailgunMk2 },
-    { base = Enums.Weapon.Type.XLLongChargeLaser, id = Enums.Weapon.Type.XLLongChargeLaserMk2 },
+    { base = Enums.Weapon.Type.CapitalBeam, id = Enums.Weapon.Type.CapitalBeamMk2 },
 }
 local MK2_DAMAGE, MK2_COOLDOWN, MK2_RANGE = 1.2, 0.9, 1.1
 for _, v in ipairs(MARK_II) do
