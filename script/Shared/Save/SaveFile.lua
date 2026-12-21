@@ -1,6 +1,8 @@
 local ffi = require("ffi")
 local bit = require("bit")
 local SaveCodec = require("Shared.Save.SaveCodec")
+local SaveError = require("Shared.Save.SaveError")
+local Code = SaveError.Code
 
 --- A saved game on disk: a fixed header, a small metadata block, and the
 --- state, compressed.
@@ -214,9 +216,10 @@ end
 ---@param bytes string
 ---@return SaveHeader|nil header
 ---@return string|nil problem
+---@return SaveErrorCode|nil code
 local function header(bytes)
-    if #bytes < SaveFile.HEADER_SIZE then return nil, "too short to be a save" end
-    if bytes:sub(1, 8) ~= SaveFile.MAGIC then return nil, "not a save file" end
+    if #bytes < SaveFile.HEADER_SIZE then return nil, "too short to be a save", Code.UnreadableHeader end
+    if bytes:sub(1, 8) ~= SaveFile.MAGIC then return nil, "not a save file", Code.UnreadableHeader end
     local h = {
         version = readU16(bytes, 9),
         flags = readU16(bytes, 11),
@@ -228,19 +231,19 @@ local function header(bytes)
     }
     if h.version > SaveFile.FORMAT_VERSION then
         return nil, string.format("saved by a newer version (format %d; this reads up to %d)",
-            h.version, SaveFile.FORMAT_VERSION)
+            h.version, SaveFile.FORMAT_VERSION), Code.NewerFormat
     end
     if h.metaLength > SaveFile.MAX_META_LENGTH then
         return nil, string.format("damaged: metadata length %d exceeds limit %d",
-            h.metaLength, SaveFile.MAX_META_LENGTH)
+            h.metaLength, SaveFile.MAX_META_LENGTH), Code.CorruptPayload
     end
     if h.rawLength > SaveFile.MAX_RAW_LENGTH then
         return nil, string.format("damaged: uncompressed length %d exceeds limit %d",
-            h.rawLength, SaveFile.MAX_RAW_LENGTH)
+            h.rawLength, SaveFile.MAX_RAW_LENGTH), Code.CorruptPayload
     end
     local expected = SaveFile.HEADER_SIZE + h.metaLength + h.payloadLength
     if expected ~= #bytes then
-        return nil, string.format("damaged: %d bytes where the header says %d", #bytes, expected)
+        return nil, string.format("damaged: %d bytes where the header says %d", #bytes, expected), Code.CorruptPayload
     end
     return h
 end
@@ -249,13 +252,16 @@ end
 ---@param bytes string
 ---@return SaveMeta|nil meta
 ---@return string|nil problem
+---@return SaveErrorCode|nil code
 function SaveFile.unpackMeta(bytes)
-    local h, problem = header(bytes)
-    if not h then return nil, problem end
+    local h, problem, code = header(bytes)
+    if not h then return nil, problem, code end
     local metaBytes = bytes:sub(SaveFile.HEADER_SIZE + 1, SaveFile.HEADER_SIZE + h.metaLength)
-    if SaveFile.crc32(metaBytes) ~= h.metaCrc then return nil, "damaged (the summary's checksum)" end
+    if SaveFile.crc32(metaBytes) ~= h.metaCrc then
+        return nil, "damaged (the summary's checksum)", Code.CorruptPayload
+    end
     local ok, meta = pcall(SaveCodec.decode, metaBytes)
-    if not ok then return nil, "damaged (" .. tostring(meta) .. ")" end
+    if not ok then return nil, "damaged (" .. tostring(meta) .. ")", Code.CorruptPayload end
     return meta --[[@as SaveMeta|nil]]
 end
 
@@ -263,26 +269,30 @@ end
 ---@param bytes string
 ---@return SaveMeta|nil meta
 ---@return SaveGameState|table<string, unknown>|string|nil state -- or the problem
+---@return SaveErrorCode|nil code
 function SaveFile.unpack(bytes)
-    local meta, problem = SaveFile.unpackMeta(bytes)
-    if not meta then return nil, problem end
-    local h = header(bytes)
-    if not h then return nil, "damaged" end
+    local meta, problem, code = SaveFile.unpackMeta(bytes)
+    if not meta then return nil, problem, code end
+    local h, hProblem, hCode = header(bytes)
+    if not h then return nil, hProblem or "damaged", hCode or Code.CorruptPayload end
     local start = SaveFile.HEADER_SIZE + h.metaLength + 1
     local payload = bytes:sub(start, start + h.payloadLength - 1)
     -- The checksum first: the decompressor is not to see damaged data
-    if SaveFile.crc32(payload) ~= h.payloadCrc then return nil, "damaged (the game's checksum)" end
+    if SaveFile.crc32(payload) ~= h.payloadCrc then
+        return nil, "damaged (the game's checksum)", Code.CorruptPayload
+    end
     local raw = payload
     if bit.band(h.flags, FLAG_COMPRESSED) ~= 0 then
         local ok, unpacked = pcall(SaveFile.decompress, payload, h.rawLength)
-        if not ok or not unpacked then return nil, "could not be decompressed" end
+        if not ok or not unpacked then return nil, "could not be decompressed", Code.DecompressFailed end
         raw = unpacked
     end
     if #raw ~= h.rawLength then
-        return nil, string.format("damaged: %d bytes unpacked where %d were saved", #raw, h.rawLength)
+        return nil, string.format("damaged: %d bytes unpacked where %d were saved", #raw, h.rawLength),
+            Code.CorruptPayload
     end
     local ok, state = pcall(SaveCodec.decode, raw)
-    if not ok then return nil, "damaged (" .. tostring(state) .. ")" end
+    if not ok then return nil, "damaged (" .. tostring(state) .. ")", Code.CorruptPayload end
     return meta, state --[[@as SaveGameState|table<string, unknown>|nil]]
 end
 
@@ -313,28 +323,29 @@ end
 ---@param bytes string
 ---@return boolean ok
 ---@return string|nil problem
+---@return SaveErrorCode|nil code
 function SaveFile.writeBytes(path, bytes)
     local temp = path .. ".tmp"
     local file, openProblem = io.open(temp, "wb")
-    if not file then return false, "cannot write " .. temp .. ": " .. tostring(openProblem) end
+    if not file then return false, "cannot write " .. temp .. ": " .. tostring(openProblem), Code.WriteFailed end
     local okWrite, writeProblem = file:write(bytes)
     if not okWrite then
         file:close()
         os.remove(temp)
-        return false, "writing failed: " .. tostring(writeProblem)
+        return false, "writing failed: " .. tostring(writeProblem), Code.WriteFailed
     end
     local okFlush, flushProblem = file:flush()
     if not okFlush then
         file:close()
         os.remove(temp)
-        return false, "flushing failed: " .. tostring(flushProblem)
+        return false, "flushing failed: " .. tostring(flushProblem), Code.WriteFailed
     end
     -- Verify the full byte count reached disk before replacing the live save
     local writtenSize = file:seek("end")
     file:close()
     if writtenSize ~= #bytes then
         os.remove(temp)
-        return false, string.format("short write: %s of %d bytes", tostring(writtenSize), #bytes)
+        return false, string.format("short write: %s of %d bytes", tostring(writtenSize), #bytes), Code.WriteFailed
     end
 
     -- The old save steps aside (Windows will not rename onto an existing
@@ -346,14 +357,14 @@ function SaveFile.writeBytes(path, bytes)
         local moved, moveProblem = os.rename(path, backup)
         if not moved then
             os.remove(temp)
-            return false, "cannot move the old save aside: " .. tostring(moveProblem)
+            return false, "cannot move the old save aside: " .. tostring(moveProblem), Code.WriteFailed
         end
     end
     local renamed, renameProblem = os.rename(temp, path)
     if not renamed then
         if hadOld then os.rename(backup, path) end
         os.remove(temp)
-        return false, "cannot put the new save in place: " .. tostring(renameProblem)
+        return false, "cannot put the new save in place: " .. tostring(renameProblem), Code.WriteFailed
     end
     return true
 end
@@ -364,9 +375,10 @@ end
 ---@param raw string
 ---@return boolean ok
 ---@return string|nil problem
+---@return SaveErrorCode|nil code
 function SaveFile.writeEncoded(path, metaBytes, raw)
     local okPack, bytes = pcall(SaveFile.packEncoded, metaBytes, raw)
-    if not okPack then return false, tostring(bytes) end
+    if not okPack then return false, tostring(bytes), Code.EncodeFailed end
     return SaveFile.writeBytes(path, bytes)
 end
 
@@ -376,9 +388,10 @@ end
 ---@param state SaveGameState|table<string, unknown>
 ---@return boolean ok
 ---@return string|nil problem
+---@return SaveErrorCode|nil code
 function SaveFile.write(path, meta, state)
     local okPack, bytes = pcall(SaveFile.pack, meta, state)
-    if not okPack then return false, tostring(bytes) end
+    if not okPack then return false, tostring(bytes), Code.EncodeFailed end
     return SaveFile.writeBytes(path, bytes)
 end
 
@@ -399,32 +412,42 @@ end
 --- The first candidate that reads with `unpack`.
 ---@generic T
 ---@param path string
----@param unpack fun(bytes: string): SaveMeta|nil, T|nil
----@return SaveMeta|nil first, T|string|nil second, boolean|nil fromBackup
+---@param unpack fun(bytes: string): SaveMeta|nil, T|nil, SaveErrorCode|nil
+---@return SaveMeta|nil first, T|string|nil second, boolean|nil fromBackup, SaveErrorCode|nil code
 local function readBest(path, unpack)
     local missing = not SaveFile.exists(path)
     ---@type string|nil
     local firstProblem = nil
+    ---@type SaveErrorCode|nil
+    local firstCode = nil
     for _, c in ipairs(candidates(path)) do
         if not c.onlyIfMissing or missing then
             local bytes = readAll(c.path)
             if bytes then
-                local a, b = unpack(bytes)
-                if a then return a, b, c.fromBackup end
-                firstProblem = firstProblem or (b --[[@as string|nil]])
+                local a, b, code = unpack(bytes)
+                if a then return a, b, c.fromBackup, nil end
+                if not firstProblem then
+                    firstProblem = b --[[@as string|nil]]
+                    firstCode = code
+                end
             end
         end
     end
-    return nil, firstProblem or "no file"
+    if firstProblem then
+        return nil, firstProblem, nil, firstCode or Code.CorruptPayload
+    end
+    return nil, "no file", nil, Code.NotFound
 end
 
 --- Read a save's summary (for a list of saves).
 ---@param path string
 ---@return SaveMeta|nil meta
 ---@return string|nil problem
+---@return SaveErrorCode|nil code
 function SaveFile.readMeta(path)
-    local meta, problem = readBest(path, SaveFile.unpackMeta)
-    return meta, meta and nil or problem
+    local meta, problem, _, code = readBest(path, SaveFile.unpackMeta)
+    if meta then return meta, nil, nil end
+    return nil, problem --[[@as string|nil]], code
 end
 
 --- Read a whole save. A damaged file is reported, never half-loaded; when the
@@ -434,9 +457,11 @@ end
 ---@return SaveMeta|nil meta
 ---@return SaveGameState|table<string, unknown>|string state -- or the problem
 ---@return boolean|nil fromBackup
+---@return SaveErrorCode|nil code
 function SaveFile.read(path)
-    local meta, state, fromBackup = readBest(path, SaveFile.unpack)
-    return meta, state or "damaged", fromBackup
+    local meta, state, fromBackup, code = readBest(path, SaveFile.unpack)
+    if meta then return meta, state --[[@as SaveGameState|table<string, unknown>]], fromBackup, nil end
+    return nil, (state --[[@as string|nil]]) or "damaged", nil, code or Code.CorruptPayload
 end
 
 return SaveFile

@@ -31,7 +31,7 @@ end
 
 --- The slot at a row of the list (SaveGame.SLOTS order), read when shown.
 ---@param index integer
----@return { slot: string, exists?: boolean, [string]: unknown }|nil row
+---@return SaveSlotEntry|nil row
 local function slotRow(index)
     return SaveGame.listCached()[index]
 end
@@ -90,7 +90,7 @@ local function rowWidgets(i)
             text = function()
                 local r = slotRow(i)
                 if r and isArmed(r.slot) then return "Click Confirm to permanently delete this pilot." end
-                if r and r.problem then return "Unreadable: " .. r.problem end
+                if r and r.problem then return r.problem end
                 if r and r.incompatibleReason then return r.incompatibleReason end
                 return (summary(r and r.meta))
             end,
@@ -141,7 +141,7 @@ for i = 1, #SaveGame.SLOTS do
     for _, w in ipairs(rowWidgets(i)) do panelContents[#panelContents + 1] = w end
 end
 panelContents[#panelContents + 1] = UIComponent.MenuLabel { x = 28, y = 740, w = MODAL_W - 56, h = 24, size = 16, font = "regular", align = "center",
-    text = function() return SaveGame.lastProblem and ("Could not load " .. SaveGame.lastProblem) or "" end,
+    text = function() return SaveGame.lastProblem or "" end,
     color = MenuStyle.color.error }
 panelContents[#panelContents + 1] = UIComponent.MenuButton { x = 229, y = 782, w = 132, h = 44, size = 26, title = "Close", callback = switchToMainScreen }
 
