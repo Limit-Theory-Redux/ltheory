@@ -194,6 +194,7 @@ GameState = {
     },
     audio = { soundEnabled = true, masterVolume = 1, musicVolume = 1, effectsVolume = 1, voiceVolume = 1 },
     input = { invertPitch = false, mouseSensitivity = 0.5 },
+    privacy = { sendCrashReports = true },
     ui = {
         drawHud = true, showIndicatorNames = true, hudScale = 1,
         cursorStyle = 1, hudStyle = 1, hudPopupTime = 5, hudFade = true,

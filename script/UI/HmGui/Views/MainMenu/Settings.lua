@@ -177,6 +177,10 @@ local interfaceTab = flatten {
         "Shows the names next to planets, stations and asteroids.",
         function() return GameState.ui.showIndicatorNames end,
         function(v) GameState.ui.showIndicatorNames = v end),
+    checkRow(378, 278, "Send Crash Reports",
+        "After a crash, the next launch sends the crash report to the developers.\nIt holds the error, the game's log and your system type, not your name or files.",
+        function() return GameState.privacy.sendCrashReports end,
+        function(v) GameState.privacy.sendCrashReports = v end),
     UIComponent.MenuSlider {
         x = 790, y = 92, label = "Mouse Sensitivity",
         toolTip = "How far the ship and the free and map cameras turn when you move the mouse.\n50% is the default.",

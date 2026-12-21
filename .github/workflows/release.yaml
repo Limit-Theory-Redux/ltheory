@@ -46,6 +46,9 @@ jobs:
     uses: ./.github/workflows/_build-platforms.yaml
     with:
       build_version: ${{ needs.gen-build-version.outputs.build }}
+    secrets:
+      CRASH_UPLOAD_URL: ${{ secrets.CRASH_UPLOAD_URL }}
+      CRASH_UPLOAD_KEY: ${{ secrets.CRASH_UPLOAD_KEY }}
 
   release:
     name: New release
