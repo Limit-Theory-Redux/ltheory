@@ -21,7 +21,31 @@ end
 
 local minDistance = 50 -- pixel
 
+---@type KeyboardButton[]
+local KEYBOARD_BUTTONS = {}
+for _, value in pairs(KeyboardButton --[[@as table<string, KeyboardButton>]]) do
+    if type(value) == "number" then
+        KEYBOARD_BUTTONS[#KEYBOARD_BUTTONS + 1] = value
+    end
+end
+
+local function switchToMainScreen()
+    UIRouter:getCurrentPage():setView("Main")
+end
+
+function BackgroundView:onBack()
+    switchToMainScreen()
+end
+
 function BackgroundView:onInput()
+    local kb = Input:keyboard()
+    for _, key in ipairs(KEYBOARD_BUTTONS) do
+        if kb:isPressed(key) then
+            switchToMainScreen()
+            return
+        end
+    end
+
     local mousePos = Input:mouse():position()
 
     if distance(mousePos.x, mousePos.y, lastMousePos.x, lastMousePos.y) > minDistance then
@@ -60,10 +84,6 @@ end
 
 local function getMenuVisible()
     return menuVisible
-end
-
-local function switchToMainScreen()
-    UIRouter:getCurrentPage():setView("Main")
 end
 
 local function toggleClock()
@@ -140,7 +160,7 @@ local backgroundGrid = UILayout.Grid {
 
                     contents = {
                         UIComponent.Text {
-                            text = Config.gameVersion,
+                            text = "v" .. tostring(Config.gameVersion),
                             align = { AlignHorizontal.Center, AlignVertical.Center },
                             font = "FiraMono",
                             size = 12

@@ -384,7 +384,7 @@ function StationTabs.cartographics(_station, W, H)
                         Comms.emitContractEvent(g, k, "complete")
                         notify(string.format("Survey expedition complete: +%s.", PlayerWallet.format(k.reward or 0)))
                     else
-                        notify("Cannot hand in: " .. (err or "no"), false)
+                        notify(StationFrame.failureText("Cannot hand in", err), false)
                     end
                 else
                     k.expiresAt = g.simTime or 0
@@ -482,7 +482,7 @@ function StationTabs.cartographics(_station, W, H)
                 Comms.emitContractEvent(g, o, "accept")
                 notify("Survey expedition accepted: " .. (o.title or "Survey"))
             else
-                notify("Cannot accept expedition: " .. (why or "no"), false)
+                notify(StationFrame.failureText("Cannot accept expedition", why), false)
             end
         end
     elseif rows[st.index] then
@@ -554,7 +554,7 @@ function StationTabs.cartographics(_station, W, H)
                 })
                 notify(string.format("Sold %s survey to %s for %s.", row.name, buyerName, PlayerWallet.format(res.credits)))
             else
-                notify("Cannot sell survey: " .. tostring(res or "no"), false)
+                notify(StationFrame.failureText("Cannot sell survey", type(res) == "string" and res or nil), false)
             end
         end
     else

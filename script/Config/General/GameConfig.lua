@@ -662,7 +662,7 @@ Config.game = {
                 { "Polymer Composite", 0.5 },
                 -- Metal goods (tools, fittings, appliances) wear out and
                 -- are replaced: a steady draw on the ores behind them
-                { "Aluminium", 8 }, { "Iron", 6 }, { "Copper", 6 }, { "Steel", 6 },
+                { "Aluminum", 8 }, { "Iron", 6 }, { "Copper", 6 }, { "Steel", 6 },
             },
             room   = 1.1,
             grow   = 0.005,
@@ -685,10 +685,10 @@ Config.game = {
             maxWait = 24,
             projects = {
                 { name = "Habitat ring", room = 0.25, bill = {
-                    { "Steel", 150 }, { "Aluminium", 200 }, { "Glassiron", 40 }, { "Polymer Composite", 150 },
+                    { "Steel", 150 }, { "Aluminum", 200 }, { "Glassiron", 40 }, { "Polymer Composite", 150 },
                     { "Silicon", 100 } } },
                 { name = "Docking arm", room = 0.15, bill = {
-                    { "Steel", 200 }, { "Iron", 150 }, { "Copper", 100 }, { "Micronite", 40 }, { "Aluminium", 100 } } },
+                    { "Steel", 200 }, { "Iron", 150 }, { "Copper", 100 }, { "Micronite", 40 }, { "Aluminum", 100 } } },
                 { name = "Fabrication bay", room = 0.2, bill = {
                     { "Steel", 120 }, { "Micronite", 60 }, { "Silicon", 120 }, { "Copper", 120 }, { "Platinum", 20 },
                     { "Cogitator Core", 2 } } },
@@ -839,7 +839,7 @@ Config.game = {
                     share = 0.3, standing = 0.3, infamy = 150, distance = 2.6 },
         fence   = { rate = 0.85, contrabandSell = 1.0, contrabandBuy = 0.8 },
         plunder = { every = 600, perSystem = 1500, perBorder = 1000,
-                    goods = { "Steel", "Copper", "Aluminium", "Energy Cell", "Polymer Composite", "Micronite" } },
+                    goods = { "Steel", "Copper", "Aluminum", "Energy Cell", "Polymer Composite", "Micronite" } },
         hunters = { interval = 900, perRank = 150, minInterval = 360,
                     squad = 2, maxSquad = 5, distance = 3.0, healthPerRank = 0.15 },
     },

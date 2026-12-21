@@ -44,7 +44,7 @@ local function buy(g, key, label, n)
     local ok, why = StationEquity:buy(g, key, label, n)
     if ok then S.Sfx.play("trade_buy", 0.75) end
     notify(ok and string.format("Bought %d share%s of %s.", n, n == 1 and "" or "s", label)
-        or ("Cannot buy: " .. (why or "no")), ok)
+        or StationFrame.failureText("Cannot buy", why), ok)
 end
 
 ---@param _station Entity
@@ -142,7 +142,7 @@ return function(_station, W, H)
                 height = 38, size = 12, kind = "outline", enabled = PlayerWallet:has(q.cost) }) then
             local ok, err = StationEquity:invest(g, key, label)
             notify(ok and string.format("Investment made: %s at %s.", q.plan.name, label)
-                or ("Cannot invest: " .. (err or "no")), ok)
+                or StationFrame.failureText("Cannot invest", err), ok)
         end
     else
         txt(qwhy or "Not now.", F.BODY, 13, C.DIM)

@@ -370,7 +370,7 @@ local graphicsTab = flatten {
     speedRow(398, "Motion Blur", "speedBlur",
         "Blur streaking out from your ship when boosting and at warp speed."),
     speedRow(452, "Chromatic Aberration", "speedAberration",
-        "A red and blue color split towards the edges when boosting and at warp speed."),
+        "A red and blue color split toward the edges when boosting and at warp speed."),
     speedRow(506, "Speed Vignette", "speedVignette",
         "Darker, round screen edges when boosting and at warp speed."),
     speedRow(560, "Warp Speed Effect", "speedTravelDrive",
@@ -580,6 +580,10 @@ function SettingsView.back()
         return
     end
     back()
+end
+
+function SettingsView:onBack()
+    SettingsView.back()
 end
 
 -- The "unsaved changes" modal, centred.

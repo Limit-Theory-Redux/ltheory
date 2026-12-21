@@ -9,7 +9,7 @@ local Action = require("Modules.NPC.Actions.Action")
 local MoveTo = Subclass("NpcMoveTo", Action, function(self, target, range, name, speedFactor)
     self.target = target -- {x, y, z}, or an Entity to follow
     self.range = range
-    self.name = name or "Travelling"
+    self.name = name or "Traveling"
     self.speedFactor = speedFactor
 end)
 

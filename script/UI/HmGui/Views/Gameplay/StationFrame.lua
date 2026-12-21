@@ -139,6 +139,29 @@ function StationFrame.clip(s, n)
     return s:sub(1, n - 1) .. "."
 end
 
+--- Format a station action failure message with an optional reason.
+--- When `reason` is missing or blank, returns a plain fallback sentence.
+---@param prefix string
+---@param reason string|nil
+---@return string
+function StationFrame.failureText(prefix, reason)
+    local detail = type(reason) == "string" and reason:match("^%s*(.-)%s*$") or ""
+    if detail ~= "" then
+        return prefix .. ": " .. detail
+    end
+    return prefix .. ". Action unavailable."
+end
+
+--- Format a count with its singular or plural noun ("1 stack", "0 stacks", "3 rounds").
+---@param n number
+---@param singular string
+---@param plural? string
+---@return string
+function StationFrame.plural(n, singular, plural)
+    local count = tonumber(n) or 0
+    return string.format("%d %s", count, count == 1 and singular or (plural or (singular .. "s")))
+end
+
 local ItemTiers = require("Shared.Definitions.ItemTiers")
 local ItemTooltip = require("UI.HmGui.Components.Hud.ItemTooltip")
 

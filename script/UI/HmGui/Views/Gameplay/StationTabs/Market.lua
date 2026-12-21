@@ -625,7 +625,7 @@ function StationTabs.market(station, W, H)
                 cell(priceW, PlayerWallet.formatNumber(order.price), F.MONO, 13, C.TEXT, RIGHT)
                 if button("Cancel", { width = actW, height = 28, size = 12, pad = 8 }) and key then
                     MarketSystem:cancel(station, key, order)
-                    notify("Order cancelled; the broker keeps the fee.")
+                    notify("Order canceled; the broker keeps the fee.")
                 end
                 Gui:endContainer()
             end
@@ -787,7 +787,7 @@ function StationTabs.market(station, W, H)
         StationFrame.para(tradeW, text, 12, C.WARN)
     else
         StationFrame.para(tradeW, buying
-            and "Bought goods go to your storage here. Credits for an order are held until it fills, is cancelled or lapses."
+            and "Bought goods go to your storage here. Credits for an order are held until it fills, is canceled or lapses."
             or "Sells from station storage and your ship's hold. Goods for an order are held until it fills.",
             11, C.DIM)
     end

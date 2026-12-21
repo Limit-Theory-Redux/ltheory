@@ -249,7 +249,7 @@ function TravelDriveSystem:update(dt, shipEntity)
                 Meridian.course = nil
                 if Meridian.clearArrivalAction then Meridian:clearArrivalAction() end
                 if Meridian.notify then
-                    Meridian:notify(wasWarp and "Warp & approach cancelled." or "Approach cancelled.",
+                    Meridian:notify(wasWarp and "Warp & approach canceled." or "Approach canceled.",
                         { 0.75, 0.85, 1.0 })
                 end
             end

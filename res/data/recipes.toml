@@ -112,7 +112,7 @@ outputs = [
 
 [[recipe]]
 id = 9
-name = "Aluminium"
+name = "Aluminum"
 class = "Refinery"
 duration = 15
 inputs = [
@@ -120,7 +120,7 @@ inputs = [
     { item = "Bauxite", count = 1 },
 ]
 outputs = [
-    { item = "Aluminium", count = 1 },
+    { item = "Aluminum", count = 1 },
     { item = "Industrial Waste", count = 5 },
 ]
 
@@ -306,7 +306,7 @@ duration = 13
 inputs = [
     { item = "Energy Cell", count = 1 },
     { item = "Silicon", count = 1 },
-    { item = "Aluminium", count = 1 },
+    { item = "Aluminum", count = 1 },
 ]
 outputs = [
     { item = "Micronite", count = 1 },
@@ -852,7 +852,7 @@ inputs = [
 ]
 outputs = [
     { item = "Iron", count = 5 },
-    { item = "Aluminium", count = 3 },
+    { item = "Aluminum", count = 3 },
     { item = "Copper", count = 1 },
     { item = "Industrial Waste", count = 4 },
 ]
@@ -991,7 +991,7 @@ duration = 560
 inputs = [
     { item = "Energy Cell", count = 4 },
     { item = "Glassiron", count = 2 },
-    { item = "Aluminium", count = 4 },
+    { item = "Aluminum", count = 4 },
     { item = "Silicon", count = 1 },
     { item = "Quantum Entangler", count = 1 },
 ]
@@ -1124,7 +1124,7 @@ duration = 720
 inputs = [
     { item = "Energy Cell", count = 8 },
     { item = "Steel", count = 6 },
-    { item = "Aluminium", count = 5 },
+    { item = "Aluminum", count = 5 },
     { item = "Quantum Entangler", count = 3 },
 ]
 outputs = [
@@ -1486,7 +1486,7 @@ class = "Factory"
 duration = 120
 inputs = [
     { item = "Reinforced Bulkhead", count = 4 },
-    { item = "Aluminium", count = 6 },
+    { item = "Aluminum", count = 6 },
     { item = "Energy Cell", count = 6 },
 ]
 outputs = [
@@ -1589,7 +1589,7 @@ duration = 180
 inputs = [
     { item = "Encrypted Field Array", count = 3 },
     { item = "Guidance Chip", count = 3 },
-    { item = "Aluminium", count = 5 },
+    { item = "Aluminum", count = 5 },
     { item = "Energy Cell", count = 10 },
 ]
 outputs = [
@@ -2911,61 +2911,4 @@ outputs = [
     { item = "Industrial Waste", count = 3 },
 ]
 
-[[recipe]]
-id = 189
-name = "Goliath Siege Driver Weapon Works"
-class = "Factory"
-duration = 2700
-inputs = [
-    { item = "Energy Cell", count = 20 },
-    { item = "Glassiron", count = 12 },
-    { item = "Micronite", count = 8 },
-    { item = "Gold", count = 4 },
-    { item = "Platinum", count = 2 },
-    { item = "Thorium", count = 1 },
-    { item = "Quantum Entangler", count = 6 },
-]
-outputs = [
-    { item = "Goliath Siege Driver", count = 1 },
-    { item = "Industrial Waste", count = 260 },
-]
-
-[[recipe]]
-id = 190
-name = "Helios Broadside Battery Weapon Works"
-class = "Factory"
-duration = 2700
-inputs = [
-    { item = "Energy Cell", count = 20 },
-    { item = "Glassiron", count = 10 },
-    { item = "Micronite", count = 8 },
-    { item = "Gold", count = 4 },
-    { item = "Platinum", count = 2 },
-    { item = "Thorium", count = 1 },
-    { item = "Quantum Entangler", count = 6 },
-]
-outputs = [
-    { item = "Helios Broadside Battery", count = 1 },
-    { item = "Industrial Waste", count = 260 },
-]
-
-[[recipe]]
-id = 191
-name = "Maelstrom Torpedo Bank Weapon Works"
-class = "Factory"
-duration = 2700
-inputs = [
-    { item = "Energy Cell", count = 18 },
-    { item = "Glassiron", count = 10 },
-    { item = "Micronite", count = 9 },
-    { item = "Gold", count = 4 },
-    { item = "Platinum", count = 2 },
-    { item = "Thorium", count = 1 },
-    { item = "Quantum Entangler", count = 6 },
-]
-outputs = [
-    { item = "Maelstrom Torpedo Bank", count = 1 },
-    { item = "Industrial Waste", count = 260 },
-]
-
-# The next free recipe id: 192
+# The next free recipe id: 189

@@ -289,7 +289,7 @@ local function drawCrew(_station, W, H)
                 statBot = wage > 0 and (StationFrame.creditsSigned(-wage) .. "/hr") or "No upkeep"
                 statBotCol = wage > 0 and C.SUB or C.DIM
             elseif unit.kind == PlayerForces.Kind.Worker then
-                statBot = string.format("%d shift(s)  ·  %s/hr", unit.cycles or 0, StationFrame.creditsSigned(-wage))
+                statBot = string.format("%s  ·  %s/hr", StationFrame.plural(unit.cycles or 0, "shift"), StationFrame.creditsSigned(-wage))
                 statBotCol = C.SUB
             else
                 ---@type string[]
@@ -389,7 +389,7 @@ local function drawCrew(_station, W, H)
 
         StationFrame.panel(rightW, ledgerH)
         StationFrame.titleBar(
-            selectedUnit.name:upper() .. "  ·  LEDGER",
+            selectedUnit.name .. "  ·  Ledger",
             string.format("%s  ·  %s", uLive, orderSummary(selectedUnit, g)),
             function()
                 if button("CLOSE", { height = 26, size = StationFrame.type.caption, pad = 10 }) then

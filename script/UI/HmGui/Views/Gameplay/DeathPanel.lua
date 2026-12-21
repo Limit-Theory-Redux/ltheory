@@ -72,7 +72,7 @@ function DeathPanel.render()
     if dead.nemesis then
         Gui:text(dead.nemesis, E.font(14), faded(C.hostile, fade))
     end
-    local station = dead.dock and dead.dock.label or "the system's centre"
+    local station = dead.dock and dead.dock.label or "the system's center"
     Gui:text(string.format("%s waits at %s", dead.hullReplaced
         and string.format("Your insured %s", dead.newHull or "hull")
         or string.format("A basic %s", dead.newHull or "ship"), station),
@@ -88,7 +88,7 @@ function DeathPanel.render()
         Gui:beginHorizontalContainer()
         Gui:setSpacing(12)
         over = Gui:isMouseOver(FocusType.Mouse)
-        if E.button("RESPAWN", 240, true) then game:respawnAfterDeath() end
+        if button("RESPAWN", true) then game:respawnAfterDeath() end
         if button("MAIN MENU", false) then game:returnToMainMenu() end
         Gui:endContainer()
     end
@@ -100,8 +100,9 @@ function DeathPanel.render()
     Gui:setMarginEx(0, 0, 0, 48)
     Gui:setSpacing(8)
     Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
+    Gui:setAlpha(fade)
     E.keycap("Right mouse")
-    Gui:text("hold to look around", E.font(13), faded(C.dim, fade))
+    Gui:text("hold to look around", E.font(13), C.dim)
     Gui:endContainer()
 
     Gui:endContainer()
