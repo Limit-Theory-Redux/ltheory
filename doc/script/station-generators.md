@@ -22,16 +22,23 @@ equator.
 
 ## Stations grown from a grammar
 
-A station kind with grammars (`Rulesets.Stations.Standard.grammar`: the works and factories, Colony and
-PowerPlant) is grown from one of them, drawn by weight from its seed (`StationHull:grow`;
-doc/script/hull-grammars.md). The grammars (`StationGrammars`) build from archetypes: a core with
-wheels (Wheel), a hub with pylons (Hub), a stack of modules (Stack), a reactor with radiators (Reactor)
-and a flat flight deck with booms ending in hangars, landing rings or sensor arrays (Deck). Each builds
-rough or elegant by its style's finish (`finish`), in the style's shape language. A deck is laid in its
-system's plane. The station is built in metres, so its hangars fit the ships that dock there; each
-hangar reserves its way in and is a port with green guides. A test grows every station from one
-grammar with `LTHEORY_STATION_GRAMMAR=<name>`, or from none with `0`. The scale chart draws these
-stations in plan view (looking down their axis).
+A station kind with grammars (`Rulesets.Stations.Standard.grammar`: the works and factories, Colony and PowerPlant) is
+grown from one of them, drawn by weight from its seed (`StationHull:grow`; doc/script/hull-grammars.md). The grammars
+(`StationGrammars`) build from archetypes: a core with wheels (Wheel), a hub with pylons (Hub), a stack of wheels
+(Stack), two great wheels on one core (Twin), a reactor with radiators (Reactor) and a flat flight deck with booms
+ending in hangars, landing rings or sensor arrays (Deck). Each builds rough or elegant by its style's finish (`finish`),
+in the style's shape language. A deck is laid in its system's plane. The station is built in metres, so its hangars fit
+the ships that dock there; each hangar reserves its way in and is a port with green guides. A test grows every station
+from one grammar with `LTHEORY_STATION_GRAMMAR=<name>`, or from none with `0`. The scale chart draws these stations in
+plan view (looking down their axis).
+
+Stations of one style differ by seed in more than shape: the ship ruleset's station rules
+(`Config.Gen.ShipRulesets.StandardShips`, `stations`) roll each one's paint tone and warmth and its plate
+size round its style's, and its kind's rules (`stationKinds`) how grimy and how brightly lit it is, ore
+works and dens worn, colonies kept clean and lit on more decks. `StationKitTest` checks the variety: a
+kind's grown stations keep their silhouettes apart over seeds in every form, each form builds a seed apart,
+and paint, plates and wear spread. `Testbeds/StationGallery` lays one kind out in every style from several
+seeds, for the eye.
 
 ## What a station is made of
 

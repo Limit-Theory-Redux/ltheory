@@ -112,6 +112,15 @@ function HullMaterials.of(seed, generation)
     -- A station's windows: decks stacked along its axis; its engine-tagged parts are its lights.
     p.pattern.w = generation.station and 1 or 0
     local features = HullMaterials.featuresOf(seed, generation.features)
+    -- Its own paint within its style: brighter or darker (`tone`), warmer or cooler (`warmth`); and its
+    -- plates larger or smaller (`plateScale`).
+    if features.tone or features.warmth then
+        local t, w, c = features.tone or 1, features.warmth or 0, p.hullColor
+        c.x = math.min(1, c.x * t * (1 + w))
+        c.y = math.min(1, c.y * t)
+        c.z = math.min(1, c.z * t * (1 - w))
+    end
+    if features.plateScale then p.panel.x = p.panel.x * features.plateScale end
     if features.windows == false then p.windows.w = 0 end
     if features.litShare then p.windows.y = features.litShare end
     if features.decks then p.windows.z = features.decks end

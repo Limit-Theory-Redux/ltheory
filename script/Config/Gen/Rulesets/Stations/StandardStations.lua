@@ -57,8 +57,8 @@ return {
         Refinery = { { "Wheel", 2 }, { "Hub", 1 }, { "Stack", 1 }, { "Deck", 1 } },
         Fabricator = { { "Wheel", 2 }, { "Deck", 2 }, { "Stack", 1 }, { "Hub", 1 } },
         PartsFactory = { { "Hub", 2 }, { "Deck", 2 }, { "Wheel", 1 } },
-        Colony = { { "Stack", 3 }, { "Wheel", 2 } },
-        PowerPlant = { { "Reactor", 1 } },
+        Colony = { { "Stack", 3 }, { "Twin", 2 }, { "Wheel", 2 } },
+        PowerPlant = { { "Reactor", 3 }, { "Hub", 1 } },
     },
     -- What a grown station keeps round its core, by kind (`stores`, `StationParts`): containers where
     -- none is given.
