@@ -251,7 +251,7 @@ function Shared.placeOrder(station, side, itemId, units, price)
     elseif result.reason == "Not enough credits" then
         Shared.notify("Not enough credits.", false)
     else
-        Shared.notify("Order refused: " .. (result.reason or "no"), false)
+        Shared.notify("Order refused: " .. (result.reason or "unable to complete order"), false)
     end
 end
 

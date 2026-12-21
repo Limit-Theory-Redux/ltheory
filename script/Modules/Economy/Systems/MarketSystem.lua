@@ -355,7 +355,7 @@ local function stationCapacity(station, order)
         return stock:count(order.itemId)
     end
     local ceiling = math.floor(StationTradeSystem:targetStock(station, order.itemId)
-        * Config.game.trade.buyCeiling)
+        * StationTradeSystem.buyCeiling(order.itemId))
     return math.max(0, ceiling - stock:count(order.itemId))
 end
 
@@ -576,11 +576,20 @@ function MarketSystem:sellAtMarket(station, key, itemId, units)
     if PlayerStations.isOwnedKey(key) then return result end
 
     local cfg = Config.game.market
+    local def = Items:getDefinition(itemId)
+    local isTradedCommodity = StationTradeSystem:trades(station, itemId)
+        and (not def or def.group ~= "Waste")
     ---@type integer
-    local price = math.max(1, math.floor(StationTradeSystem:basePrice(station, itemId)
-        * cfg.scrapFactor))
-    if cfg.scrapMaxPrice and cfg.scrapMaxPrice < price then
-        price = cfg.scrapMaxPrice
+    local price
+    if isTradedCommodity and cfg.bulkLiquidationFactor then
+        price = math.max(1, math.floor(StationTradeSystem:basePrice(station, itemId)
+            * cfg.bulkLiquidationFactor))
+    else
+        price = math.max(1, math.floor(StationTradeSystem:basePrice(station, itemId)
+            * cfg.scrapFactor))
+        if cfg.scrapMaxPrice and cfg.scrapMaxPrice < price then
+            price = cfg.scrapMaxPrice
+        end
     end
     local taken = hangar:remove(itemId, left)
     if taken <= 0 then return result end
@@ -981,7 +990,7 @@ function MarketSystem:refreshStation(station, now)
         local target = StationTradeSystem:targetStock(station, itemId)
         local held = stock:count(itemId)
         local base = StationTradeSystem:basePrice(station, itemId)
-        local ceiling = math.floor(target * Config.game.trade.buyCeiling)
+        local ceiling = math.floor(target * StationTradeSystem.buyCeiling(itemId))
 
         -- It bids for anything it deals in until it is sitting on all it
         -- wants. The price is its own valuation less a margin, and that

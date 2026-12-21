@@ -1,5 +1,6 @@
 local ConstructComponents = require("Modules.Constructs.Components")
 local CoreComponents = require("Modules.Core.Components")
+local FeedbackCue = require("Shared.Audio.FeedbackCue")
 
 --- The modules that do something on command.
 ---
@@ -416,6 +417,27 @@ end
 -- Driving them
 ------------------------------------------------------------------------------
 
+--- FeedbackCue event emitted when each active ability fires.
+---@type table<string, string>
+local ABILITY_CUES = {
+    shieldBoost     = "ability_shield_boost",
+    afterburner     = "ability_afterburner",
+    repairPulse     = "ability_repair_pulse",
+    surveyScan      = "ability_survey_scan",
+    chaff           = "ability_chaff",
+    gravTether      = "ability_grav_tether",
+    fireControl     = "ability_fire_control",
+    weaponOverclock = "ability_weapon_overclock",
+    damageBarrier   = "ability_damage_barrier",
+    gravField       = "ability_grav_field",
+    repairDrone     = "ability_repair_drone",
+    interdictPulse  = "ability_interdict_pulse",
+    cloakField      = "ability_cloak_field",
+    onboardRefine   = "ability_onboard_refine",
+}
+
+AbilitySystem.CUES = ABILITY_CUES
+
 --- Fire an ability, if one is fitted for it and it is not cooling down.
 ---@param ship Entity
 ---@param abilityKey string
@@ -438,6 +460,10 @@ function AbilitySystem:trigger(ship, abilityKey, game)
     if not fired then return false, reason end
     entry.timer = fitting.ability.cooldown or 0
     entry.active = fitting.ability.duration or 0
+    local cue = ABILITY_CUES[abilityKey]
+    if cue then
+        FeedbackCue.emit(cue)
+    end
     return true
 end
 

@@ -252,6 +252,9 @@ local stubFont = {
 local stubColor = Color(1, 1, 1, 1)
 local stubEdgeColors = setmetatable({}, { __index = function() return stubColor end })
 local stubEdgeStyle = {
+    MIN_DESIGN_PX = 12,
+    MIN_EFFECTIVE_PX = 11,
+    type = { caption = 12, label = 12, mono = 12, body = 13, title = 14, value = 15, display = 18 },
     color = stubEdgeColors,
     font = function() return stubFont end,
     mono = function() return stubFont end,
@@ -265,6 +268,8 @@ local stubEdgeStyle = {
     gap = noop,
     keycap = noop,
     screenScale = function() return 1 end,
+    hudScale = function() return 1 end,
+    fitWidth = function(w) return w end,
     menuItem = function() return false, false end,
     tab = function() return false, false end,
 }

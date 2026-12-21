@@ -4,7 +4,9 @@ local renderChildren = Common.renderChildren
 
 ---The whole window as a stack container, scaled to the window (the design area
 ---fits it, `MenuStyle.context`); its contents are placed in it in design pixels.
----@param args { contents: MenuWidget[]|function }
+---@alias MenuScreenArgs { contents: MenuWidget[]|function }
+
+---@param args MenuScreenArgs
 ---@return UIComponent
 local function Screen(args)
     ---@param ctx MenuContext|nil the parent's, when it is inside another widget

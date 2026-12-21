@@ -7,6 +7,7 @@
 -- out a few seconds after its last hit. The mouse passes through it.
 
 local Cache = require("Render.Cache")
+local E = require("UI.HmGui.Styles.EdgeStyle")
 
 local BattleTextPanel = {}
 
@@ -19,15 +20,10 @@ local LIFE = 4.0 -- seconds a line stays after its last hit
 local FADE = 1.2 -- of which the last are a fade
 local LINES = 9
 
----@return number
-local function hudScale()
-    return math.max(0.7, math.min(1.3, Window:height() / 1080)) * GameState.ui.hudScale
-end
-
 ---@param size number
 ---@return Font
 local function font(size)
-    return Cache.Font("Unageo-Medium", size) --[[@as Font]]
+    return Cache.Font("Unageo-Medium", E.effectiveSize(size)) --[[@as Font]]
 end
 
 ---@param n number
@@ -82,12 +78,13 @@ function BattleTextPanel.render()
     if #log == 0 then return end
 
     local first = math.max(1, #log - LINES + 1)
+    local s = E.hudScale()
     Gui:beginStackContainer()
-    Gui:setScale(hudScale())
+    Gui:setScale(s)
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
     Gui:setChildrenAlignment(AlignHorizontal.Right, AlignVertical.Center)
     -- Right of the crosshair, clear of the overview on the right edge
-    Gui:setPadding(math.floor(Window:width() * 0.18 / hudScale()), 0)
+    Gui:setPadding(math.floor(Window:width() * 0.18 / s), 0)
     Gui:beginVerticalContainer()
     Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Bottom)
     Gui:setSpacing(2)
@@ -99,8 +96,21 @@ function BattleTextPanel.render()
             local alpha = math.min(1, left / FADE)
             -- A fresh hit is a little larger, settling in a moment
             local fresh = math.max(0, 1 - (now - e.updated) / 0.25)
-            Gui:text(text, font(e.kill and 15 or math.floor(13 + 2 * fresh)),
-                Color(color.r, color.g, color.b, alpha))
+            local size = e.kill and E.type.value or math.floor(E.type.body + 2 * fresh)
+            -- Subtle fading dark scrim + halo-backed outlined glyphs stay legible
+            -- over bright 3D scenes without ever intercepting mouse input.
+            Gui:beginStackContainer()
+            Gui:setClipping(false)
+            Gui:setPadding(6, 2)
+            Gui:setBackgroundColor(Color(0.01, 0.015, 0.025, 0.40 * alpha))
+            Gui:textOutlined(
+                text,
+                font(size),
+                Color(color.r, color.g, color.b, alpha),
+                Color(0, 0, 0, 0.65 * alpha),
+                Color(0, 0, 0, 0.90 * alpha)
+            )
+            Gui:endContainer()
         end
     end
     Gui:endContainer()

@@ -4,6 +4,7 @@
 ---@class UIComponentFactoryClass
 ---@field new fun(self: UIComponentFactoryClass, ...): unknown
 
+---@class UIComponentFactoryModule
 local ComponentFactory = {}
 
 --- Shared metatable forwarding `Factory(...)` calls to `Factory:new(...)`.

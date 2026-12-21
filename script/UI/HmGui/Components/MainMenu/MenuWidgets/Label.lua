@@ -8,7 +8,9 @@ local value, widget = Common.value, Common.widget
 ---left edge at x (and cuts it at `w`, if given), "right" its right edge at x
 ---(within `w` to the left of x, default: from the parent's left edge), and
 ---"center" centres it in `w` from x. A text longer than its box ends with "…".
----@param args { x: number, y: number, text: string|(fun(): string), size: number|nil, font: string|nil, color: Color|(fun(): Color)|nil, align: string|nil, w: number|nil, h: number|nil, visible: (fun(): boolean)|nil }
+---@alias MenuLabelArgs { x: number, y: number, text: string|(fun(): string), size: number|nil, font: string|nil, color: Color|(fun(): Color)|nil, align: string|nil, w: number|nil, h: number|nil, visible: (fun(): boolean)|nil }
+
+---@param args MenuLabelArgs
 ---@return MenuWidget
 local function Label(args)
     local align = args.align or "left"

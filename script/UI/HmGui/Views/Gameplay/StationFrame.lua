@@ -48,7 +48,10 @@ end
 --- you act on, VALUE a figure worth reading, GAIN and WARN profit and
 --- trouble, ERROR a failed action. What kind a thing is (a crew, a module)
 --- is told by its icon, not a colour.
-local EC = require("UI.HmGui.Styles.EdgeStyle").color
+local EdgeStyle = require("UI.HmGui.Styles.EdgeStyle")
+local EC = EdgeStyle.color
+StationFrame.type = EdgeStyle.type
+StationFrame.MIN_EFFECTIVE_PX = EdgeStyle.MIN_EFFECTIVE_PX
 StationFrame.C = {
     BG = hex("#06080C"),        -- the screen
     HEAD = hex("#090C11"),      -- the header bar
@@ -171,14 +174,17 @@ end
 ------------------------------------------------------------------------------
 -- Pieces
 
---- Text in a font at a design size
+--- Text in a font at a design size (or semantic role from `StationFrame.type`).
 ---@param value string|number
 ---@param name string the font
----@param size number
+---@param size number|string
 ---@param color Color|nil
 -- (names in it -- systems, stations, factions, items -- are links: RichText)
 local function txt(value, name, size, color)
-    RichText.text(value, Cache.Font(name, math.max(8, px(size))) --[[@as Font]], color or C.TEXT)
+    local base = type(size) == "string" and (StationFrame.type[size] or StationFrame.type.body) or size
+    ---@cast base number
+    local design = math.max(StationFrame.type.caption, base)
+    RichText.text(value, Cache.Font(name, math.max(StationFrame.MIN_EFFECTIVE_PX, px(design))) --[[@as Font]], color or C.TEXT)
 end
 StationFrame.txt = txt
 
@@ -186,7 +192,7 @@ StationFrame.txt = txt
 ---@param value string
 ---@param color Color|nil
 local function kicker(value, color)
-    txt(tostring(value):upper(), F.BODY_SEMI, 10, color or C.DIM)
+    txt(tostring(value):upper(), F.BODY_SEMI, StationFrame.type.label, color or C.DIM)
 end
 StationFrame.label = kicker
 
@@ -224,7 +230,7 @@ local function figureTxt(value, name, size, color)
     Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Bottom)
     Gui:setSpacing(px(math.max(2, size * 0.25)))
     txt(num, name, size, color)
-    txt(unit, F.BODY, math.max(9, size * 0.72), C.DIM)
+    txt(unit, F.BODY, math.max(StationFrame.type.caption, math.floor(size * 0.72 + 0.5)), C.DIM)
     Gui:endContainer()
 end
 StationFrame.figureTxt = figureTxt
@@ -290,7 +296,7 @@ function StationFrame.keycap(key, size)
     Gui:setPadding(px(5), px(1))
     Gui:setBorderWidth(1)
     Gui:setBorderColor(C.DASH)
-    txt(key, F.MONO, size or 11, C.DIM)
+    txt(key, F.MONO, size or StationFrame.type.mono, C.DIM)
     Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
     Gui:endContainer()
 end
@@ -424,18 +430,48 @@ local function failureFor(index, label)
 end
 
 -- Words kept in capitals when a label is put in sentence case
-local ACRONYMS = { ai = "AI", hq = "HQ", xl = "XL", id = "ID", ok = "OK", eta = "ETA" }
+local ACRONYMS = {
+    ai = "AI", hq = "HQ", xl = "XL", id = "ID", ok = "OK", eta = "ETA",
+    ii = "II", iii = "III", iv = "IV",
+}
+
+---@param sp string
+---@param unit string
+---@return string
+local function stripNumericUnit(sp, unit)
+    local clean = unit:match("^([^%)%,%;%!%?]+)")
+    if clean and UNITS[clean] then return "" end
+    return sp .. unit
+end
+
+---@param tok string
+---@return string
+local function lowerSentenceToken(tok)
+    if tok:find("^%d") then return tok end
+    local low = tok:lower()
+    return ACRONYMS[low] or low
+end
+
+---@param pre string
+---@param c string
+---@return string
+local function capitalizeLeading(pre, c)
+    return pre .. c:upper()
+end
 
 --- A label written in capitals, in sentence case ("THIS BASE (3)" ->
---- "This base (3)"): capitals are for the small section labels only
---- (`label`, `columns`, `pair`). Text with any lower case is left as is.
+--- "This base (3)", "WAR" -> "War", "PACT 5k cr" -> "Pact 5k cr"):
+--- capitals are for the small section labels only (`label`, `columns`,
+--- `pair`). Genuine mixed-case text is left as is.
 ---@param s string
 ---@return string
 function StationFrame.sentence(s)
     s = tostring(s or "")
-    if s:find("%l") or #s <= 3 then return s end
-    local out = s:lower():gsub("%a+", function(w) return ACRONYMS[w] or w end)
-    return (out:gsub("^(%W*)(%l)", function(pre, c) return pre .. c:upper() end))
+    if not s:find("%u") then return s end
+    local probe = s:gsub("[%+%-%(]?%d[%d,%.]*[kMB]?(%s*)(%S*)", stripNumericUnit)
+    if probe:find("%l") then return s end
+    local out = s:gsub("[%d%a]+", lowerSentenceToken)
+    return (out:gsub("^(%W*)(%l)", capitalizeLeading))
 end
 
 -- Hold-to-confirm: the button pressed and held (its key), and since when
@@ -472,7 +508,8 @@ end
 local holdPopup = nil
 
 --- A button. opts: kind "primary" (accent fill), "outline" (accent edge),
---- "on" (selected: accent on slate), else plain; width, height, size,
+--- "on" (selected: accent on slate), "danger" (destructive: error red),
+--- else plain; width, height, size,
 --- enabled; hold (held for a moment to go off, a ring filling: for what
 --- is hard to take back); popupHold (show hold hint as a floating popup
 --- instead of shifting adjacent controls). Returns whether it was clicked
@@ -507,6 +544,20 @@ function StationFrame.button(label, opts)
         Gui:setBorderWidth(1)
         Gui:setBorderColor(enabled and Motion.mix(hover and C.ACCENT_HI or C.ACCENT, PRESS_EDGE, glow) or C.RULE)
         color = enabled and C.TEXT or C.DIM
+    elseif opts.kind == "danger" then
+        Gui:setBackgroundColor(enabled
+            and Motion.mix(
+                hover and Color(C.ERROR.r, C.ERROR.g, C.ERROR.b, 0.24)
+                    or Color(C.ERROR.r, C.ERROR.g, C.ERROR.b, 0.10),
+                Color(C.ERROR.r, C.ERROR.g, C.ERROR.b, 0.45), glow)
+            or C.NONE)
+        Gui:setBorderWidth(1)
+        Gui:setBorderColor(enabled
+            and Motion.mix(
+                hover and C.ERROR or Color(C.ERROR.r, C.ERROR.g, C.ERROR.b, 0.65),
+                C.ERROR, glow)
+            or C.RULE)
+        color = enabled and C.ERROR or C.DIM
     else
         local on = opts.kind == "on"
         Gui:setBackgroundColor(Motion.mix((on or hover) and C.SELECT or C.NONE, PRESS_FILL, glow * 0.8))
@@ -514,7 +565,9 @@ function StationFrame.button(label, opts)
         Gui:setBorderColor(Motion.mix((on and enabled) and C.ACCENT or C.DASH, PRESS_EDGE, glow))
         color = not enabled and C.DIM or (on and C.ACCENT or C.TEXT)
     end
-    local progress, fired, tapped = 0, false, false
+    ---@type number
+    local progress = 0
+    local fired, tapped = false, false
     if opts.hold and enabled then
         progress, fired, tapped = holdState(index .. "|" .. label, hover)
         -- Held on the keyboard instead (its key): the ring shows that too
@@ -527,8 +580,8 @@ function StationFrame.button(label, opts)
         Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
         Gui:setChildrenAlignment(AlignHorizontal.Center, AlignVertical.Center)
         Gui:setSpacing(px(8))
-        txt(StationFrame.sentence(label), opts.font or F.BODY_SEMI, math.max(12, opts.size or 13), color)
-        if opts.key then StationFrame.keycap(opts.key, 10) end
+        txt(StationFrame.sentence(label), opts.font or F.BODY_SEMI, math.max(StationFrame.type.caption, opts.size or StationFrame.type.body), color)
+        if opts.key then StationFrame.keycap(opts.key, StationFrame.type.mono) end
         if opts.hold then
             local d = px(12)
             Gui:beginStackContainer()
@@ -536,7 +589,7 @@ function StationFrame.button(label, opts)
             Gui:arc(enabled and C.DASH or C.RULE, math.max(1, px(1.5)), 0, 360)
             Gui:setFixedSize(d, d)
             if progress > 0 then
-                Gui:arc(C.ACCENT_HI, math.max(1.5, px(2)), 0, 360 * progress)
+                Gui:arc(opts.kind == "danger" and C.ERROR or C.ACCENT_HI, math.max(1.5, px(2)), 0, 360 * progress)
                 Gui:setFixedSize(d, d)
             end
             Gui:endContainer()
@@ -894,7 +947,7 @@ function StationFrame.columns(cols, padX, sortState)
             Gui:setChildrenAlignment(align, AlignVertical.Center)
             local hover = Gui:isMouseOver(FocusType.Mouse)
             if hover then Gui:setBackgroundColor(C.HOVER) end
-            txt(label, F.BODY_SEMI, 10, active and C.VALUE or (hover and C.TEXT or C.DIM))
+            txt(label, F.BODY_SEMI, StationFrame.type.label, active and C.VALUE or (hover and C.TEXT or C.DIM))
             Gui:setAlignment(align, AlignVertical.Center)
             Gui:endContainer()
             if clicked(hover) then
@@ -907,7 +960,7 @@ function StationFrame.columns(cols, padX, sortState)
                 end
             end
         else
-            cell(c[1], tostring(c[2]):upper(), F.BODY_SEMI, 10, C.DIM, c[3])
+            cell(c[1], tostring(c[2]):upper(), F.BODY_SEMI, StationFrame.type.label, C.DIM, c[3])
         end
     end
     Gui:endContainer()
@@ -1297,7 +1350,7 @@ end
 ---@param font string|nil (F.BODY)
 function StationFrame.para(width, value, size, color, font)
     font = font or F.BODY
-    local sizePx = math.max(8, px(size or 14))
+    local sizePx = math.max(StationFrame.MIN_EFFECTIVE_PX, px(math.max(StationFrame.type.caption, size or 14)))
     Gui:beginVerticalContainer()
     Gui:setSpacing(px(3))
     for _, l in ipairs(wrapLines(tostring(value), font, sizePx, px(width))) do
@@ -1315,7 +1368,7 @@ end
 function StationFrame.pair(width, label, value, color)
     Gui:beginStackContainer()
     Gui:setFixedWidth(px(width))
-    txt(tostring(label):upper(), F.BODY_SEMI, 11, C.DIM)
+    txt(tostring(label):upper(), F.BODY_SEMI, StationFrame.type.label, C.DIM)
     Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
     figureTxt(value, F.BODY_SEMI, 14, flashed(label, value, color or C.TEXT))
     Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
@@ -1689,7 +1742,7 @@ local function header(args)
         Gui:beginHorizontalContainer()
         Gui:setSpacing(px(8))
         Gui:setChildrenAlignment(AlignHorizontal.Right, AlignVertical.Center)
-        if note and noteColor then txt(note, F.BODY_SEMI, 11, noteColor) end
+        if note and noteColor then txt(note, F.BODY_SEMI, StationFrame.type.caption, noteColor) end
         kicker(label)
         Gui:endContainer()
         Gui:beginHorizontalContainer()
@@ -1736,7 +1789,7 @@ local function tabStrip(args)
     -- Q and E step through the tabs: their caps at the strip's ends
     Gui:beginStackContainer()
     Gui:setMarginEx(px(14), 0, px(2), 0)
-    StationFrame.keycap("Q", 10)
+    StationFrame.keycap("Q", StationFrame.type.mono)
     Gui:endContainer()
     local tabCount = #(args.tabs or {})
     local tabPad = tabCount >= 12 and 10 or 14
@@ -1773,7 +1826,7 @@ local function tabStrip(args)
     end
     Gui:beginStackContainer()
     Gui:setMarginEx(px(2), 0, 0, 0)
-    StationFrame.keycap("E", 10)
+    StationFrame.keycap("E", StationFrame.type.mono)
     Gui:endContainer()
     Gui:endContainer()
 

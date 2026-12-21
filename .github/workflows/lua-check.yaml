@@ -22,6 +22,7 @@ on:
             - "tools/ci/save_schema.py"
             - "tools/ci/config_check.py"
             - "tools/ci/resource_check.py"
+            - "tools/ci/ui_typography_check.py"
             - "tools/ci/run_lua_tests.py"
             - "tools/ci/test_save_file.lua"
             - "tools/code-check.lua"
@@ -29,6 +30,7 @@ on:
             - "script/Shared/Save/schema.lock"
             - ".github/workflows/lua-check.yaml"
             - ".github/actions/setup-luajit/**"
+            - ".github/actions/setup-luacheck/**"
     push:
         branches:
             - main
@@ -52,6 +54,7 @@ on:
             - "tools/ci/save_schema.py"
             - "tools/ci/config_check.py"
             - "tools/ci/resource_check.py"
+            - "tools/ci/ui_typography_check.py"
             - "tools/ci/run_lua_tests.py"
             - "tools/ci/test_save_file.lua"
             - "tools/code-check.lua"
@@ -59,6 +62,7 @@ on:
             - "script/Shared/Save/schema.lock"
             - ".github/workflows/lua-check.yaml"
             - ".github/actions/setup-luajit/**"
+            - ".github/actions/setup-luacheck/**"
     workflow_dispatch:
         inputs:
             scope:
@@ -77,16 +81,13 @@ permissions:
     contents: read
 
 jobs:
-    lua-check:
-        name: luacheck & lua-language-server
+    lua-fast-checks:
+        name: Lua fast checks & luacheck
         runs-on: ubuntu-latest
-        timeout-minutes: 20
+        timeout-minutes: 10
         steps:
             - name: Checkout
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-              with:
-                  # Full-tree checks need no history; --mode changed diffs HEAD~1.
-                  fetch-depth: 2
 
             # A save layout change with no SaveGame.SCHEMA bump: old saves
             # would load and break at runtime, where lint cannot see.
@@ -101,6 +102,9 @@ jobs:
             - name: Resource references, shader includes, and case collisions
               run: python3 tools/ci/resource_check.py
 
+            - name: HmGui typography minimum size and text contrast guardrails
+              run: python3 tools/ci/ui_typography_check.py
+
             - name: Setup LuaJIT
               uses: ./.github/actions/setup-luajit
 
@@ -110,10 +114,22 @@ jobs:
             - name: Lua code-check (type/entity invariants)
               run: luajit tools/code-check.lua
 
+            - name: Setup luacheck
+              uses: ./.github/actions/setup-luacheck
+
             - name: Run full-repo luacheck
-              uses: lunarmodules/luacheck@cc089e3f65acdd1ef8716cc73a3eca24a6b845e4 # v1.2.0
+              run: luacheck script tools --config .luacheckrc --no-color --codes
+
+    lua-typecheck:
+        name: Lua type analysis (lua-language-server)
+        runs-on: ubuntu-latest
+        timeout-minutes: 20
+        steps:
+            - name: Checkout
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
-                  args: script tools --config .luacheckrc --no-color --codes
+                  # Full-tree checks need no history; --mode changed diffs HEAD~1.
+                  fetch-depth: 2
 
             # The pinned LuaLS version lives in lua_check.py alone; the script
             # downloads it on a cache miss.
@@ -129,6 +145,41 @@ jobs:
 
             - name: Run Lua type analysis (lua-language-server)
               shell: bash
+              env:
+                  EVENT_NAME: ${{ github.event_name }}
+                  INPUT_SCOPE: ${{ inputs.scope }}
+                  PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
               run: |
-                  MODE="${{ github.event_name == 'workflow_dispatch' && inputs.scope || 'all' }}"
-                  python3 tools/ci/lua_check.py --mode "$MODE" --checklevel Warning --skip-luacheck
+                  MODE="all"
+                  NO_UNKNOWN_SCOPE="all"
+                  if [[ "$EVENT_NAME" == "workflow_dispatch" && -n "$INPUT_SCOPE" ]]; then
+                      MODE="$INPUT_SCOPE"
+                      NO_UNKNOWN_SCOPE="$INPUT_SCOPE"
+                  elif [[ "$EVENT_NAME" == "pull_request" ]]; then
+                      NO_UNKNOWN_SCOPE="changed"
+                  fi
+                  ARGS=(--mode "$MODE" --no-unknown-scope "$NO_UNKNOWN_SCOPE" --checklevel Warning --skip-luacheck)
+                  if [[ "$EVENT_NAME" == "pull_request" && -n "$PR_BASE_SHA" ]]; then
+                      ARGS+=(--base-ref "$PR_BASE_SHA")
+                  fi
+                  python3 tools/ci/lua_check.py "${ARGS[@]}"
+
+    lua-check:
+        name: luacheck & lua-language-server
+        needs: [lua-fast-checks, lua-typecheck]
+        if: always()
+        runs-on: ubuntu-latest
+        timeout-minutes: 5
+        steps:
+            - name: Verify parallel Lua check jobs
+              shell: bash
+              env:
+                  FAST_RESULT: ${{ needs.lua-fast-checks.result }}
+                  TYPECHECK_RESULT: ${{ needs.lua-typecheck.result }}
+              run: |
+                  echo "lua-fast-checks: ${FAST_RESULT}"
+                  echo "lua-typecheck: ${TYPECHECK_RESULT}"
+                  if [ "${FAST_RESULT}" != "success" ] || [ "${TYPECHECK_RESULT}" != "success" ]; then
+                      echo "Lua static analysis gate failed (lua-fast-checks=${FAST_RESULT}, lua-typecheck=${TYPECHECK_RESULT})." >&2
+                      exit 1
+                  fi

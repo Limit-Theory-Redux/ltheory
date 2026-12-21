@@ -5,7 +5,9 @@ local value, makeToolTip, widget = Common.value, Common.makeToolTip, Common.widg
 
 ---A dropdown: the choice in a field, a dark box with a white triangle at its
 ---right end, and the list below it when open.
----@param args { x: number, y: number, w: number, selections: string[]|(fun(): string[]), getIndex: (fun(): integer), setIndex: (fun(index: integer)), enabled: (fun(): boolean)|nil, toolTip: string|(fun(): string)|nil }
+---@alias MenuDropdownArgs { x: number, y: number, w: number, selections: string[]|(fun(): string[]), getIndex: (fun(): integer), setIndex: (fun(index: integer)), enabled: (fun(): boolean)|nil, toolTip: string|(fun(): string)|nil }
+
+---@param args MenuDropdownArgs
 ---@return MenuWidget
 local function Dropdown(args)
     local toolTip = makeToolTip(args.toolTip)

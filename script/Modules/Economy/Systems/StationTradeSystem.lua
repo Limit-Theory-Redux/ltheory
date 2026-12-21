@@ -82,12 +82,15 @@ local function tradedItems(station)
     end
 
     local isHub = station.isTradeHub == true
-    -- Moon minerals: only the hubs deal in them (Config.game.moons)
-    if isHub then
+    -- Moon minerals: every lawful station deals in moon minerals so lunar
+    -- extractors are not forced onto the scrap floor at non-hub docks.
+    if not station.isHideout then
         for _, name in ipairs(Config.game.moons.minerals) do
             local def = Items:getByName(name)
             if def then traded[def.id] = true end
         end
+    end
+    if isHub then
         for _, name in ipairs(Config.game.planets.minerals) do
             local def = Items:getByName(name)
             if def then traded[def.id] = true end
@@ -100,10 +103,10 @@ local function tradedItems(station)
             local name = def.displayName or ""
             -- Prizes and faction gear are won or awarded, not traded
             local isMk2 = name:find("Mk II", 1, true) ~= nil or def.prize == true
-            if g == "Refined Materials" or def.id == 50 then
+            if g == "Refined Materials" or g == "Gases" or g == "Raw Materials" or g == "Components" or def.id == 50 then
                 traded[def.id] = true
             elseif isHub then
-                if g == "Consumable" or g == "Data" or g == "Gases" then
+                if g == "Consumable" or g == "Data" then
                     traded[def.id] = true
                 elseif (g == "Module" or g == "Weapon") and not isMk2 then
                     traded[def.id] = true
@@ -117,6 +120,37 @@ local function tradedItems(station)
         end
     end
     return traded
+end
+
+--- Target credit depth for an item definition, honoring moon mineral and category-aware overrides.
+---@param def ItemDefinition|nil
+---@return number
+local function targetValueFor(def)
+    local cfg = Config.game.trade
+    if def and cfg.moonMineralTargetValue then
+        local name = def.displayName or def.name
+        for _, m in ipairs(Config.game.moons.minerals) do
+            if m == name then return cfg.moonMineralTargetValue end
+        end
+    end
+    local byGroup = cfg.targetValueByGroup
+    if byGroup and def and def.group and byGroup[def.group] then
+        return byGroup[def.group]
+    end
+    return cfg.targetValue
+end
+
+--- Buy ceiling multiple for an item id, honoring category-aware overrides.
+---@param itemId integer
+---@return number
+function StationTradeSystem.buyCeiling(itemId)
+    local cfg = Config.game.trade
+    local byGroup = cfg.buyCeilingByGroup
+    local def = byGroup and Items:getDefinition(itemId) or nil
+    if byGroup and def and def.group and byGroup[def.group] then
+        return byGroup[def.group]
+    end
+    return cfg.buyCeiling
 end
 
 --- The station's price table, made on demand and kept on the entity.
@@ -135,7 +169,7 @@ local function book(station)
         -- A target by value: a station keeps about as much *worth* of each
         -- thing, so it is not sitting on a thousand ship computers.
         local price = def and def.startEquilibriumPrice or cfg.defaultPrice
-        target[id] = math.max(cfg.minTargetUnits, math.floor(cfg.targetValue / math.max(1, price)))
+        target[id] = math.max(cfg.minTargetUnits, math.floor(targetValueFor(def) / math.max(1, price)))
     end
     cmp.tradeBook = { traded = traded, target = target }
     return cmp.tradeBook
@@ -162,7 +196,7 @@ function StationTradeSystem:targetStock(station, itemId)
     if target then return target + wantedExtra(station, itemId) end
     local def = Items:getDefinition(itemId)
     local price = def and def.startEquilibriumPrice or cfg.defaultPrice
-    return math.max(cfg.minTargetUnits, math.floor(cfg.targetValue / math.max(1, price)))
+    return math.max(cfg.minTargetUnits, math.floor(targetValueFor(def) / math.max(1, price)))
 end
 
 --- Does this station deal in the item at all?
@@ -392,7 +426,7 @@ function StationTradeSystem:stock(station, rng, oreIds)
         local def = Items:getDefinition(id)
         if def then
             local price = def.startEquilibriumPrice or cfg.defaultPrice
-            local target = math.max(cfg.minTargetUnits, math.floor(cfg.targetValue / math.max(1, price)))
+            local target = math.max(cfg.minTargetUnits, math.floor(targetValueFor(def) / math.max(1, price)))
             stockCmp:set(id, math.floor(target * rng:getUniformRange(cfg.startStockMin, cfg.startStockMax)))
         end
     end

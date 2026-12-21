@@ -8,7 +8,7 @@ local InGame = UICore.View {
     noDarken = true -- in-game overlay: never dim the game view
 }
 
-local Cache               = require("Render.Cache")
+local E                   = require("UI.HmGui.Styles.EdgeStyle")
 local ShipFlightSystem    = require("Modules.Constructs.Systems.ShipFlightSystem")
 local AutoPilotSystem     = require("Modules.Constructs.Systems.AutoPilotSystem")
 local GravityWellSystem   = require("Modules.Physics.Systems.GravityWellSystem")
@@ -358,15 +358,15 @@ local travelBlock = UIComponent.Container {
                 Gui:setChildrenAlignment(AlignHorizontal.Center, AlignVertical.Center)
 
                 -- Kicker line
-                Gui:text(hud.apKicker, Cache.Font("RobotoBold", 10) --[[@as Font]], AP_KICKER)
+                Gui:text(hud.apKicker, E.font(E.type.label, "bold"), AP_KICKER)
 
                 -- Destination + telemetry line
                 Gui:beginHorizontalContainer()
                 Gui:setSpacing(2)
                 Gui:setChildrenAlignment(AlignHorizontal.Center, AlignVertical.Center)
-                Gui:text(hud.apTarget, Cache.Font("RobotoMedium", 14) --[[@as Font]], AP_TARGET)
+                Gui:text(hud.apTarget, E.font(E.type.title, "medium"), AP_TARGET)
                 if hud.apMeta ~= "" then
-                    Gui:text(hud.apMeta, Cache.Font("FiraMono", 12) --[[@as Font]], AP_META)
+                    Gui:text(hud.apMeta, E.mono(E.type.mono), AP_META)
                 end
                 Gui:endContainer()
 
@@ -374,16 +374,16 @@ local travelBlock = UIComponent.Container {
                 Gui:beginHorizontalContainer()
                 Gui:setSpacing(4)
                 Gui:setChildrenAlignment(AlignHorizontal.Center, AlignVertical.Center)
-                Gui:text("Press", Cache.Font("Roboto", 11) --[[@as Font]], AP_META)
+                Gui:text("Press", E.font(E.type.caption), AP_META)
                 Gui:beginStackContainer()
                 Gui:setBackgroundColor(AP_KEY_BG)
                 Gui:setBorderWidth(1)
                 Gui:setBorderColor(AP_KEY_BRD)
                 Gui:setPadding(5, 1)
                 Gui:setChildrenAlignment(AlignHorizontal.Center, AlignVertical.Center)
-                Gui:text(hud.apCancelKey, Cache.Font("FiraMono", 10) --[[@as Font]], AP_KEY_TXT)
+                Gui:text(hud.apCancelKey, E.mono(E.type.mono), AP_KEY_TXT)
                 Gui:endContainer()
-                Gui:text("to " .. hud.apCancelVerb, Cache.Font("Roboto", 11) --[[@as Font]], AP_META)
+                Gui:text("to " .. hud.apCancelVerb, E.font(E.type.caption), AP_META)
                 Gui:endContainer()
 
                 Gui:endContainer()
@@ -418,7 +418,7 @@ local travelBlock = UIComponent.Container {
             visible = function() return hud.evadeText ~= "" end,
             text = function() return hud.evadeText end,
             font = "FiraMono",
-            size = 11,
+            size = E.type.mono,
             color = function()
                 if hud.evadeLevel >= 45 then return Color(0.32, 0.92, 0.85, 0.92)
                 elseif hud.evadeLevel >= 22 then return Color(0.75, 0.84, 0.92, 0.85)

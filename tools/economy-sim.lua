@@ -923,8 +923,8 @@ if args.selftest then
         "GameConfig factory.licence defines explicit Powerplant paybackRuns and paybackTiers")
 
     -- Recipe balance bounds: markup and credit-per-hour ceilings
-    -- Ceiling reflects factory.rentShare = 0.05 (raised from 400k at rentShare = 0.12)
-    local RECIPE_BALANCE_LIMITS = { maxMarkup = 2.0, maxCrPerHour = 750000 }
+    -- Ceiling reflects factory.rentShare = 0.03 (raised from 750k at rentShare = 0.05)
+    local RECIPE_BALANCE_LIMITS = { maxMarkup = 2.0, maxCrPerHour = 820000 }
     ---@param recipeList ProductionDefinition[]
     ---@param limits { maxMarkup: number, maxCrPerHour: number }
     ---@return string[]
@@ -2031,6 +2031,7 @@ end
 local crafter = {
     spent = 0, earned = 0, runs = 0, recipe = nil, key = "sim:factory",
     credits = Config.game.economy.startingCredits, failure = nil, candidates = 0,
+    stalledSec = 0,
 }
 
 --- The station with the cheapest ask (`side` "ask") or the best bid ("bid")
@@ -2049,13 +2050,12 @@ function bestQuote(itemId, side)
     return best, price
 end
 
-local function startCrafter()
-    PlayerFactories:reset()
+---@param station SimStation
+---@return ProductionDefinition|nil
+local function pickBestCrafterRecipe(station)
     local PlayerBlueprints = require("Modules.Economy.Managers.PlayerBlueprints")
-    PlayerBlueprints:reset()
-    local station = homeStations[1]
-    -- What a run is worth at the system's prices right now: the inputs at
-    -- the cheapest ask, the outputs at the best bid, less the station's cut
+    local tax = MarketSystem.playerRates(crafter.key).tax
+    local budget = PlayerWallet:get()
     ---@param recipe ProductionDefinition
     ---@return number|nil
     local function runMargin(recipe)
@@ -2067,20 +2067,35 @@ local function startCrafter()
         end
         for _, entry in ipairs(recipe.outputs) do
             local _, bid = bestQuote(entry.item.id, "bid")
-            worth = worth + (bid or 0) * entry.count
+            worth = worth + (bid or 0) * entry.count * (1 - tax)
         end
-        return (worth - cost - PlayerFactories:feeFor(recipe, crafter.key)) / recipe.duration
+        local fee = PlayerFactories:feeFor(recipe, crafter.key)
+        if cost + fee > budget then return nil end
+        return (worth - cost - fee) / recipe.duration
     end
     local best, bestMargin
     for _, recipe in ipairs(PlayerFactories:offered(station, crafter.key)) do
         if args.ownAll or PlayerBlueprints:owns(recipe.id) then
             crafter.candidates = crafter.candidates + 1
             local margin = runMargin(recipe)
-            if margin and (not bestMargin or margin > bestMargin) then
+            if margin and margin > 0 and (not bestMargin or margin > bestMargin) then
                 best, bestMargin = recipe, margin
             end
         end
     end
+    return best
+end
+
+local function startCrafter()
+    PlayerFactories:reset()
+    local PlayerBlueprints = require("Modules.Economy.Managers.PlayerBlueprints")
+    PlayerBlueprints:reset()
+    local station = homeStations[1]
+    ---@type ProductionDefinition|nil
+    local best
+    withWallet(crafter, function()
+        best = pickBestCrafterRecipe(station)
+    end)
     if not best then
         crafter.failure = string.format("none of the %d schematics owned has every input on sale in the system",
             crafter.candidates)
@@ -2095,6 +2110,7 @@ local function startCrafter()
         return
     end
     crafter.recipe = best
+    crafter.stalledSec = 0
 end
 
 ---@param dt number
@@ -2123,15 +2139,34 @@ local function updateCrafterInner(dt)
     end
     local fee = PlayerFactories:feeFor(crafter.recipe, crafter.key)
     if canBuy and liveWorth > liveCost + fee then
+        crafter.stalledSec = 0
+        local targetRuns = PlayerWallet:get() >= liveCost * 2 + fee and 2 or 1
         local before = PlayerWallet:get()
         for _, entry in ipairs(crafter.recipe.inputs) do
-            local short = entry.count * 2 - hangar:count(entry.item.id)
+            local short = entry.count * targetRuns - hangar:count(entry.item.id)
             local seller = short > 0 and bestQuote(entry.item.id, "ask")
             if seller then
                 MarketSystem:buyAtMarket(seller, crafter.key, entry.item.id, short)
             end
         end
         crafter.spent = crafter.spent + (before - PlayerWallet:get())
+    else
+        crafter.stalledSec = (crafter.stalledSec or 0) + dt
+        local retoolCooldown = (Config.game.production and Config.game.production.flexRetoolCooldown) or 300
+        if crafter.stalledSec >= retoolCooldown then
+            crafter.stalledSec = 0
+            local alt = pickBestCrafterRecipe(station)
+            if alt and alt.id ~= crafter.recipe.id then
+                local PlayerBlueprints = require("Modules.Economy.Managers.PlayerBlueprints")
+                if args.ownAll and not PlayerBlueprints:owns(alt.id) then
+                    PlayerBlueprints.owned[alt.id] = { runs = 0 }
+                end
+                PlayerFactories:release(crafter.key, 1)
+                if PlayerFactories:lease(crafter.key, alt.id) then
+                    crafter.recipe = alt
+                end
+            end
+        end
     end
 
     local made = {}
