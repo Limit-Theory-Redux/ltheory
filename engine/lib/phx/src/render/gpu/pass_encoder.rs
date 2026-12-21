@@ -16,6 +16,8 @@ use crate::render::ResourceId;
 
 /// Commands recorded between flushes.
 pub const PASS_FLUSH_LIMIT: usize = 512;
+/// Recycled `PassCommands` batches kept in `PassEncoder`'s spare pool.
+pub const PASS_BATCH_POOL_LIMIT: usize = 64;
 /// Pass-input slots (group 3 texture units 12..15).
 pub const MAX_INPUTS: usize = 4;
 
@@ -45,8 +47,8 @@ pub enum PassCmd {
         at: RingOffset,
         size: u32,
     },
-    /// Group 3 textures (pass inputs).
-    SetInputs(Box<PassInputs>),
+    /// Group 3 textures (pass inputs), indexed into `PassCommands::inputs`.
+    SetInputs(u32),
     SetViewport([i32; 4]),
     SetScissor(Option<[i32; 4]>),
     DrawMesh {
@@ -107,6 +109,8 @@ pub struct PassCommands {
     pub uniforms: Vec<RingChunk>,
     /// Vertex-ring uploads (instance data, instanced index lists).
     pub vertices: Vec<RingChunk>,
+    /// Side array for `PassCmd::SetInputs(index)`.
+    pub inputs: Vec<PassInputs>,
     pub cmds: Vec<PassCmd>,
 }
 
@@ -114,6 +118,13 @@ pub struct PassCommands {
 #[derive(Default)]
 pub struct PassEncoder {
     pub(crate) cmds: Vec<PassCmd>,
+    /// Recorded `SetInputs` payloads for the current batch.
+    pub(crate) recorded_inputs: Vec<PassInputs>,
+    /// Recycled `PassCommands` batches returned by the executor.
+    // Preserves the `Box` allocation required by `RenderCommand::PassCommands`
+    // so recycled batches avoid re-boxing on every flush.
+    #[allow(clippy::vec_box)]
+    spare: Vec<Box<PassCommands>>,
     /// Staged group-3 inputs; sent as one `SetInputs` before the next draw.
     pub(crate) inputs: PassInputs,
     pub(crate) inputs_dirty: bool,
@@ -129,6 +140,8 @@ impl PassEncoder {
     pub fn new() -> Self {
         Self {
             cmds: Vec::with_capacity(PASS_FLUSH_LIMIT + 8),
+            recorded_inputs: Vec::new(),
+            spare: Vec::new(),
             inputs: Default::default(),
             inputs_dirty: false,
             #[cfg(test)]
@@ -161,6 +174,14 @@ impl PassEncoder {
         self.cmds.push(cmd);
     }
 
+    /// Record a `SetInputs` command, storing `inputs` in the batch's side array.
+    pub fn push_inputs(&mut self, inputs: PassInputs) {
+        let index = u32::try_from(self.recorded_inputs.len())
+            .expect("PassEncoder::push_inputs: input index overflow");
+        self.recorded_inputs.push(inputs);
+        self.push(PassCmd::SetInputs(index));
+    }
+
     #[cfg(test)]
     pub(crate) fn reset_test_counters(&mut self) {
         self.total_set_scissor = 0;
@@ -168,8 +189,51 @@ impl PassEncoder {
         self.recorded_scissors.clear();
     }
 
-    pub fn take(&mut self) -> Vec<PassCmd> {
-        std::mem::replace(&mut self.cmds, Vec::with_capacity(PASS_FLUSH_LIMIT + 8))
+    /// Return a finished `PassCommands` batch to the spare pool for reuse.
+    /// Excess batches beyond [`PASS_BATCH_POOL_LIMIT`] are dropped.
+    pub fn recycle(&mut self, mut batch: Box<PassCommands>) {
+        batch.cmds.clear();
+        batch.inputs.clear();
+        batch.uniforms.clear();
+        batch.vertices.clear();
+        if self.spare.len() < PASS_BATCH_POOL_LIMIT {
+            self.spare.push(batch);
+        }
+    }
+
+    /// Package the recorded commands and inputs with the given ring uploads
+    /// into a `Box<PassCommands>`, reusing a pooled batch when available.
+    pub fn take_batch(
+        &mut self,
+        slot: u8,
+        uniforms: Vec<RingChunk>,
+        vertices: Vec<RingChunk>,
+    ) -> Box<PassCommands> {
+        if let Some(mut batch) = self.spare.pop() {
+            batch.cmds.clear();
+            batch.inputs.clear();
+            batch.slot = slot;
+            batch.uniforms = uniforms;
+            batch.vertices = vertices;
+            std::mem::swap(&mut self.cmds, &mut batch.cmds);
+            std::mem::swap(&mut self.recorded_inputs, &mut batch.inputs);
+            batch
+        } else {
+            let cmds = std::mem::replace(&mut self.cmds, Vec::with_capacity(PASS_FLUSH_LIMIT + 8));
+            let inputs = std::mem::take(&mut self.recorded_inputs);
+            Box::new(PassCommands {
+                slot,
+                uniforms,
+                vertices,
+                inputs,
+                cmds,
+            })
+        }
+    }
+
+    /// Recycled `PassCommands` batches currently on hand.
+    pub fn spare_batches(&self) -> usize {
+        self.spare.len()
     }
 
     /// Stage input `slot`; `None` clears it.
