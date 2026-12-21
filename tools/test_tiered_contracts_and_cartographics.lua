@@ -865,10 +865,15 @@ check(survT3.ready == true, "Logging required discoveries in all Tier 3 survey t
 rawGame.currentSystemId = 1
 
 -- 10d. Meridian:spawnMark scales hull role, stats, and escort composition from Tier 1 to Tier 5
----@return table<string, function>
+---@class TestMissionsAndLawMethods
+---@field spawnMark fun(self: unknown, offer: Contract): MockSpawnCall|nil
+---@field updateScans fun(self: unknown, dt: number)
+---@field spawnCourierInterceptors fun(self: unknown, contract: Contract): integer
+
+---@return TestMissionsAndLawMethods
 local function loadMissionsAndLaw()
     local attach = require("States.App.Meridian.MissionsAndLaw")
-    ---@type table<string, function>
+    ---@type table<string, unknown>
     local rawStubMeridian = {}
     local rawDeps = {
         ShipVoice = { play = noop },
@@ -892,7 +897,7 @@ local function loadMissionsAndLaw()
         Comms = Comms,
     }
     attach(rawStubMeridian --[[@as Meridian]], rawDeps --[[@as MeridianDeps]])
-    return rawStubMeridian
+    return rawStubMeridian --[[@as TestMissionsAndLawMethods]]
 end
 local MeridianMethods = loadMissionsAndLaw()
 

@@ -91,8 +91,10 @@ do
         Polities = Polities,
         Factions = Factions,
         WeaponBattery = WeaponBattery,
+        ---@class TestMockStationGenerator
+        ---@field createStation fun(self: TestMockStationGenerator, seed: integer, cfg: { archetype?: string, position?: Position, scale?: number }): Entity
         StationGenerator = {
-            ---@param _ table<string, function>
+            ---@param _ TestMockStationGenerator
             ---@param seed integer
             ---@param cfg { archetype?: string, position?: Position, scale?: number }
             ---@return Entity

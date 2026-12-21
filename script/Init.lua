@@ -212,7 +212,7 @@ end
 --- on it once nothing refers to it. A nil (failed create) stays nil.
 ---@generic T
 ---@param instance T|nil
----@param free_func function
+---@param free_func fun(instance: T)
 ---@return T|nil
 function Core.ManagedObject(instance, free_func)
     if instance == nil then

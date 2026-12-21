@@ -17,7 +17,7 @@ Button.__index = Button
 ---@field color UIComponentButtonColors
 ---@field font UIComponentFont
 ---@field focused boolean|(fun(): boolean)|nil
----@field callback function
+---@field callback fun()
 ---@field render fun(self: UIComponentButton) renders the button
 
 ---@class UIComponentMainMenuButtonConstructor
@@ -33,7 +33,7 @@ Button.__index = Button
 ---@field color? UIComponentButtonColors
 ---@field font? UIComponentFont|(fun(): UIComponentFont)
 ---@field focused? boolean|(fun(): boolean)
----@field callback? function
+---@field callback? fun()
 
 ---@class UIComponentMainMenuButtonColors
 ---@field text Color|nil

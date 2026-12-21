@@ -15,7 +15,7 @@ Checkbox.__index = Checkbox
 ---@field sound SFXObject|nil
 ---@field color UIComponentCheckboxColors
 ---@field font UIComponentFont
----@field callback function
+---@field callback fun(checked: boolean)
 ---@field render fun(self: UIComponentCheckbox) renders the checkbox
 
 ---@class UIComponentCheckboxConstructor
@@ -32,7 +32,7 @@ Checkbox.__index = Checkbox
 ---@field font? UIComponentFont|(fun(): UIComponentFont)
 ---@field color? UIComponentCheckboxColors
 ---@field sound? SFXObject|(fun(): SFXObject)
----@field callback? function
+---@field callback? fun(checked: boolean)
 
 ---@class UIComponentCheckboxColors
 ---@field text Color|nil

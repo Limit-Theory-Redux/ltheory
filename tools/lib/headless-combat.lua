@@ -418,18 +418,25 @@ function HeadlessCombat.setup(opts)
         )
 
         if shipOpts.mounts then
-            ---@type { mountId: string, component: table<string, string|integer|function|nil> }[]
+            ---@class HeadlessMockTurretComponent
+            ---@field mountId string
+            ---@field mountSizeClass string|integer|nil
+            ---@field weaponId string|nil
+            ---@field weaponRef table<string, unknown>|nil
+            ---@field getMountId fun(self: HeadlessMockTurretComponent): string
+
+            ---@type { mountId: string, component: HeadlessMockTurretComponent }[]
             local handles = {}
             for _, m in ipairs(shipOpts.mounts) do
                 local mountId = m.mountId
-                ---@type table<string, string|integer|function|nil>
+                ---@type HeadlessMockTurretComponent
                 local turretComp = {
                     mountId = mountId,
                     mountSizeClass = m.sizeClass,
                     weaponId = m.weaponId,
                     weaponRef = nil,
-                    ---@param self table<string, string|integer|function|nil>
-                    ---@return string|integer|function|nil
+                    ---@param self HeadlessMockTurretComponent
+                    ---@return string
                     getMountId = function(self) return self.mountId end,
                 }
                 handles[#handles + 1] = {

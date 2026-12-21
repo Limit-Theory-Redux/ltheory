@@ -203,7 +203,7 @@ Price is `startEquilibriumPrice`.
 | Tradewind Datalink | 60 | 3400 |
 
 Every one of these is a *fitting* as well as a good: see section 8. The weapon prices follow the
-mount size classes — a medium turret costs a few thousand, an L or XL bay weapon a multiple of
+mount size classes — a medium turret costs a few thousand, an L or C bay weapon a multiple of
 that — so a hull with heavy mounts is worth flying to.
 
 ### Constructs (hulls and stations)
@@ -602,7 +602,7 @@ many module slots it has, and the hull and shield it starts from.
 | Griffin | 2xL 2xS | 5 | 1200 | 300 | 70000 |
 | Manticore | 2xL 2xM | 6 | 2200 | 600 | 100000 |
 | Hydra | 4xL | 7 | 4200 | 1100 | 200000 |
-| Leviathan | 2xXL 2xL | 8 | 9500 | 2600 | 500000 |
+| Leviathan | 2xC 2xL | 8 | 9500 | 2600 | 500000 |
 
 **A fitting** is either a weapon, which goes in a mount of its own size class or larger, or a
 module, which goes in a slot. A module either changes a stat or does something on command:

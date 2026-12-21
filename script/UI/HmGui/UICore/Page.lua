@@ -5,10 +5,12 @@ local ComponentFactory = require("UI.HmGui.UICore.ComponentFactory")
 local Page = setmetatable({}, ComponentFactory.meta)
 Page.__index = Page
 
+---@alias UIPageContent UIComponent|UILayout|(fun(): UIComponent|UILayout|nil)
+
 ---@class UIPage
 ---@field name string
 ---@field views table<string, UIView>
----@field contents table<integer, UIComponent|UILayout|function> components, or functions that return one (built each frame)
+---@field contents table<integer, UIPageContent> components, or functions that return one (built each frame)
 ---@field currentView UIView|nil
 ---@field lastView UIView|nil
 ---@field addViewToPage fun(self: UIPage, view: UIView)
@@ -16,7 +18,7 @@ Page.__index = Page
 ---@field getLastView fun(self: UIPage): UIView|nil
 ---@field getCurrentView fun(self: UIPage): UIView|nil
 ---@field getAvailableViews fun(self: UIPage): string[]
----@field addContent fun(self: UIPage, component: UIComponent|UILayout|function)
+---@field addContent fun(self: UIPage, component: UIPageContent)
 ---@field input fun(self: UIPage)
 ---@field update fun(self: UIPage, dt: integer)
 ---@field open fun(self: UIPage)
@@ -29,7 +31,7 @@ Page.__index = Page
 ---@class UIPageConstructor
 ---@field name string
 ---@field views? table<string, UIView>
----@field contents? table<integer, UIComponent|UILayout|function>
+---@field contents? table<integer, UIPageContent>
 
 ---returns a page object
 ---@param args UIPageConstructor
