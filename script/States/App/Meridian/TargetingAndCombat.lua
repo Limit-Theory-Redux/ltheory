@@ -120,8 +120,8 @@ function Meridian:addTarget(entry)
     local list = self:targetList()
     local existing = self:findTarget(entry.entity)
     if existing then
-        local dst = existing --[[@as table<string, any>]]
-        for k, v in pairs(entry --[[@as table<string, any>]]) do dst[k] = v end
+        local dst = existing --[[@as table<string, TableValue>]]
+        for k, v in pairs(entry --[[@as table<string, TableValue>]]) do dst[k] = v end
         return existing
     end
     local max = self:maxTargets()
@@ -254,7 +254,7 @@ function Meridian:targetNearestHostile()
     local rbCmp = self.playerShip:get(PhysicsComponents.RigidBody)
     local here = rbCmp and rbCmp:getRigidBody() and rbCmp:getRigidBody():getPos()
     if not here then return end
-    ---@type { npc: table<string, any>, d: number }[]
+    ---@type { npc: MeridianMapEntry, d: number }[]
     local hostiles = {}
     -- Only what the sensors have identified (a signature is not a target yet)
     for _, npc in ipairs(self:mapNpcs()) do
