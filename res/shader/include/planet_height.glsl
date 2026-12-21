@@ -496,11 +496,10 @@ const float kPlanetDetailStep = 2.07;
 
 // A frequency of the ground's detail (cycles a radian on an Earth) on a world of `size` Earth radii: the same
 // size in metres on every world (hills, dunes and rocks are as large on a small world as on a large one),
-// rounded to 12 significant bits (so its product with a point's high part stays exact, `planetLattice`).
+// rounded to 12 significant bits (so its product with a point's high part stays exact, `planetLattice`): the
+// low 12 of a float's 24 dropped.
 float planetSized(float freq, float size) {
-  float f = freq * size;
-  float unit = exp2(floor(log2(f)) - 11.0);
-  return round(f / unit) * unit;
+  return uintBitsToFloat((floatBitsToUint(freq * size) + 0x800u) & 0xfffff000u);
 }
 
 // The detail's first octave on a world of `size` Earth radii (`kPlanetDetailFreq`'s index, below 0 coarser
@@ -514,7 +513,9 @@ int planetDetailFirstOctave(float size) {
 // continued past its ends at its ratio.
 float planetDetailOctaveFreq(int j, float size) {
   int k = clamp(j, 0, kPlanetDetailOctaves - 1);
-  return planetSized(kPlanetDetailFreq[k] * pow(kPlanetDetailStep, float(j - k)), size);
+  float freq = kPlanetDetailFreq[k];
+  if (j != k) freq *= pow(kPlanetDetailStep, float(j - k));
+  return planetSized(freq, size);
 }
 
 // The mean of a detail octave's ridge, (1 - |gradNoise|)^2, alone (the first) and weighted by the crest
