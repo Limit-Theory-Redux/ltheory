@@ -529,7 +529,8 @@ InGame:addContent(pausedText)
 
 -- The panels: each claims the mouse while the cursor is on it (Input/UIMouse),
 -- and the answer is published after the last one
-InGame:addContent({ render = function() UIMouse.beginFrame(); dimmed() end })
+local HudLanes = require("UI.HmGui.Components.Hud.HudLanes")
+InGame:addContent({ render = function() UIMouse.beginFrame(); HudLanes.beginFrame(); dimmed() end })
 
 -- The action bar, bottom centre (the number keys), the guns after it
 local ActionBarPanel = require("UI.HmGui.Views.Gameplay.ActionBarPanel")

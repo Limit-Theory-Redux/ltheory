@@ -16,6 +16,7 @@ local PhysicsComponents = require("Modules.Physics.Components")
 local RenderComp        = require("Modules.Rendering.Components").Render
 
 local TargetSensorPanel = {}
+local HudLanes = require("UI.HmGui.Components.Hud.HudLanes")
 
 local E          = require("UI.HmGui.Styles.EdgeStyle")
 local WHITE      = E.color.text
@@ -480,6 +481,9 @@ local function drawSignalCard(game, t)
     end
 
     Gui:endContainer()
+    local cardPos, cardSize = Gui:containerPos(), Gui:containerSize()
+    local topY = (cardSize.y > 0) and cardPos.y or (Window:height() - (28 + 140) * s)
+    HudLanes.reserveBottomRight(topY)
     Gui:endContainer()
     Gui:endContainer()
 end
@@ -667,6 +671,9 @@ function TargetSensorPanel.render()
     end
 
     Gui:endContainer()
+    local panelPos, panelSize = Gui:containerPos(), Gui:containerSize()
+    local topY = (panelSize.y > 0) and panelPos.y or (Window:height() - (28 + 220) * s)
+    HudLanes.reserveBottomRight(topY)
     Gui:endContainer()
     Gui:endContainer()
 end
