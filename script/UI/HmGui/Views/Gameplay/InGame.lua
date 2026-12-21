@@ -14,6 +14,9 @@ local AutoPilotSystem     = require("Modules.Constructs.Systems.AutoPilotSystem"
 local GravityWellSystem   = require("Modules.Physics.Systems.GravityWellSystem")
 local ConstructComponents = require("Modules.Constructs.Components")
 local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
+local ControlsHelp        = require("Input.ControlsHelp")
+local GeneralActions      = require("Input.ActionBindings.GeneralActions")
+local ShipActions         = require("Input.ActionBindings.ShipActions")
 
 -- NOTE: in-game input (pause, map, camera, autopilot) is owned by
 -- Meridian:onInput and the PlayerController; the In_Game view only
@@ -111,7 +114,8 @@ local function updateDrive(ship, dt)
         hud.driveAlpha = 0
         driveFadeLeft = 0
     elseif state == "active" then
-        hud.driveText = AutoPilotSystem:isActive(ship) and "Warp" or "Warp  [T]"
+        local driveKey = ControlsHelp.keyOf(ShipActions.TravelDrive) or "T"
+        hud.driveText = AutoPilotSystem:isActive(ship) and "Warp" or string.format("Warp  [%s]", driveKey)
         hud.driveProgress = 1
         hud.driveCharging = false
         hud.driveAlpha = 0.88
@@ -164,7 +168,7 @@ local function updateAutopilot(ship)
             hud.apKicker = "HOLDING POSITION"
             hud.apTarget = zone.parentName or "Local Body"
             hud.apMeta = ""
-            hud.apCancelKey = "Backspace"
+            hud.apCancelKey = ControlsHelp.keyOf(GeneralActions.HoldPosition) or "Backspace"
             hud.apCancelVerb = "release"
         else
             hud.apActive = false
@@ -180,7 +184,7 @@ local function updateAutopilot(ship)
     local dist = UniverseScaleConfig:formatDistance(cmp and cmp.distance or 0)
     hud.apActive = true
     hud.apTarget = targetName(AutoPilotSystem:getTargetName(ship))
-    hud.apCancelKey = "T"
+    hud.apCancelKey = ControlsHelp.keyOf(ShipActions.TravelDrive) or "T"
     hud.apCancelVerb = "cancel"
     if cmp and cmp._mode == "orbit" then
         hud.apKicker = "ORBIT ENGAGED"
@@ -214,8 +218,9 @@ local function updateCamera(player, dt)
     local name = CAMERA_NAMES[player:getModeName()] or player:getModeName()
     if not player:isPiloting() then
         local hint = CAMERA_HINTS[player:getModeName()]
-        hud.cameraText = string.format("%s CAMERA  ·  ship not controlled  ·  %sC to switch", name:upper(),
-            hint and (hint .. "  ·  ") or "")
+        local camKey = ControlsHelp.keyOf(GeneralActions.CycleCamera) or "C"
+        hud.cameraText = string.format("%s CAMERA  ·  ship not controlled  ·  %s%s to switch", name:upper(),
+            hint and (hint .. "  ·  ") or "", camKey)
         hud.cameraAlpha = 1
     elseif switchMessageLeft > 0 then
         switchMessageLeft = math.max(0, switchMessageLeft - dt)
@@ -519,7 +524,6 @@ InGame:addContent({ render = function() MenuBarPanel.strip() end })
 local RadialFlightHud = require("UI.HmGui.Components.Hud.RadialFlightHud")
 local FleetOrderWheel = require("UI.HmGui.Components.Hud.FleetOrderWheel")
 InGame:addContent({ render = function() RadialFlightHud.render() end })
-InGame:addContent({ render = function() FleetOrderWheel.render() end })
 InGame:addContent({ render = solid })
 InGame:addContent(scenarioHud)
 InGame:addContent(travelBlock)
@@ -571,6 +575,9 @@ InGame:addContent({
         solid()
     end
 })
+
+-- Fleet order radial wheel (hold middle mouse in flight): after UIMouse.beginFrame() and under solid()
+InGame:addContent({ render = function() solid(); FleetOrderWheel.render() end })
 
 -- The galaxy map's search box, over the map (the map is drawn under the UI)
 local GalaxyMap = require("Modules.Navigation.Systems.GalaxyMap")
