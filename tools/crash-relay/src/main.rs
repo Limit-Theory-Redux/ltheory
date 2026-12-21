@@ -12,19 +12,20 @@
 //!
 //! Configuration is all environment variables (see README.md):
 //! `UPLOAD_KEY`, `GITHUB_TOKEN`, `CRASH_REPO`, and optionally `BIND`,
-//! `DATA_DIR`, `RATE_PER_HOUR`, `GLOBAL_PER_HOUR`, `NEW_CRASHES_PER_HOUR`.
+//! `DATA_DIR`, `RATE_PER_HOUR`, `GLOBAL_PER_HOUR`, `NEW_CRASHES_PER_HOUR`,
+//! `TRUSTED_PROXIES`.
 
 mod github;
 mod report;
 mod state;
 
-use std::collections::HashMap;
-use std::net::SocketAddr;
+use std::collections::{HashMap, VecDeque};
+use std::net::{IpAddr, SocketAddr};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use axum::extract::{DefaultBodyLimit, Request, State};
+use axum::extract::{ConnectInfo, DefaultBodyLimit, Request, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
@@ -64,12 +65,121 @@ struct App {
     data_dir: PathBuf,
     store: Mutex<Store>,
     limits: Mutex<Limiter>,
+    bad_limits: Mutex<BadKeyLimiter>,
+    trusted_proxies: Vec<IpCidr>,
     /// Reports one install, and one address, may send an hour.
     rate_per_hour: usize,
     /// Reports all senders together may send an hour.
     global_per_hour: usize,
     /// New crashes (new issues) an hour.
     new_crashes_per_hour: usize,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum IpCidr {
+    V4 { network: u32, prefix: u8 },
+    V6 { network: u128, prefix: u8 },
+}
+
+impl IpCidr {
+    fn parse(raw: &str) -> Result<Self, String> {
+        let s = raw.trim();
+        if let Some((addr_str, prefix_str)) = s.split_once('/') {
+            let addr: IpAddr = addr_str
+                .trim()
+                .parse()
+                .map_err(|_| format!("invalid IP address in TRUSTED_PROXIES: '{s}'"))?;
+            let prefix: u8 = prefix_str
+                .trim()
+                .parse()
+                .map_err(|_| format!("invalid CIDR prefix in TRUSTED_PROXIES: '{s}'"))?;
+            match addr {
+                IpAddr::V4(v4) => {
+                    if prefix > 32 {
+                        return Err(format!("IPv4 CIDR prefix out of range (0..=32): '{s}'"));
+                    }
+                    let mask = if prefix == 0 {
+                        0
+                    } else {
+                        !0u32 << (32 - prefix)
+                    };
+                    Ok(Self::V4 {
+                        network: u32::from(v4) & mask,
+                        prefix,
+                    })
+                }
+                IpAddr::V6(v6) => {
+                    if prefix > 128 {
+                        return Err(format!("IPv6 CIDR prefix out of range (0..=128): '{s}'"));
+                    }
+                    let mask = if prefix == 0 {
+                        0
+                    } else {
+                        !0u128 << (128 - prefix)
+                    };
+                    Ok(Self::V6 {
+                        network: u128::from(v6) & mask,
+                        prefix,
+                    })
+                }
+            }
+        } else {
+            let addr: IpAddr = s
+                .parse()
+                .map_err(|_| format!("invalid IP address in TRUSTED_PROXIES: '{s}'"))?;
+            match canonical_ip(addr) {
+                IpAddr::V4(v4) => Ok(Self::V4 {
+                    network: u32::from(v4),
+                    prefix: 32,
+                }),
+                IpAddr::V6(v6) => Ok(Self::V6 {
+                    network: u128::from(v6),
+                    prefix: 128,
+                }),
+            }
+        }
+    }
+
+    fn contains(self, ip: IpAddr) -> bool {
+        match (self, canonical_ip(ip)) {
+            (Self::V4 { network, prefix }, IpAddr::V4(v4)) => {
+                let mask = if prefix == 0 {
+                    0
+                } else {
+                    !0u32 << (32 - prefix)
+                };
+                (u32::from(v4) & mask) == network
+            }
+            (Self::V6 { network, prefix }, IpAddr::V6(v6)) => {
+                let mask = if prefix == 0 {
+                    0
+                } else {
+                    !0u128 << (128 - prefix)
+                };
+                (u128::from(v6) & mask) == network
+            }
+            _ => false,
+        }
+    }
+}
+
+fn canonical_ip(ip: IpAddr) -> IpAddr {
+    match ip {
+        IpAddr::V6(v6) => v6.to_ipv4_mapped().map_or(IpAddr::V6(v6), IpAddr::V4),
+        IpAddr::V4(v4) => IpAddr::V4(v4),
+    }
+}
+
+fn parse_trusted_proxies(raw: &str) -> Result<Vec<IpCidr>, String> {
+    raw.split(',')
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(IpCidr::parse)
+        .collect()
+}
+
+fn is_trusted_proxy(peer: IpAddr, trusted_proxies: &[IpCidr]) -> bool {
+    trusted_proxies.iter().any(|cidr| cidr.contains(peer))
 }
 
 #[derive(Deserialize)]
@@ -79,19 +189,27 @@ struct Upload {
     report: String,
 }
 
-/// Sliding one-hour windows of hits, by key ("ip:...", "install:...").
+fn is_global_key(key: &str) -> bool {
+    matches!(key, "all" | "new")
+}
+
+/// Sliding one-hour windows of hits, by key ("ip:...", "install:...", "all", "new").
 #[derive(Default)]
 struct Limiter {
     hits: HashMap<String, Vec<Instant>>,
 }
 
 impl Limiter {
-    /// Whether `key` has room for one more hit under `max` an hour. A key
-    /// not yet tracked is refused while the limiter is full of live keys.
+    /// Whether `key` has room for one more hit under `max` an hour. Global
+    /// keys ("all", "new") are always tracked; other keys not yet tracked are
+    /// refused while the limiter is full of live keys.
     fn room(&mut self, key: &str, max: usize, now: Instant) -> bool {
         if let Some(hits) = self.hits.get_mut(key) {
             hits.retain(|t| now.duration_since(*t) < HOUR);
             return hits.len() < max;
+        }
+        if is_global_key(key) {
+            return max > 0;
         }
         if self.hits.len() >= MAX_TRACKED {
             self.hits.retain(|_, hits| {
@@ -104,6 +222,69 @@ impl Limiter {
 
     fn record(&mut self, key: &str, now: Instant) {
         self.hits.entry(key.to_string()).or_default().push(now);
+    }
+}
+
+/// Bounded sliding-window tracker for unauthenticated wrong-key attempts.
+/// Isolated from authenticated `Limiter` buckets so wrong-key floods cannot
+/// starve valid clients or trigger a global lockout.
+struct BadKeyLimiter {
+    max_tracked: usize,
+    hits: HashMap<String, Vec<Instant>>,
+    order: VecDeque<String>,
+}
+
+impl Default for BadKeyLimiter {
+    fn default() -> Self {
+        Self::with_capacity(MAX_TRACKED)
+    }
+}
+
+impl BadKeyLimiter {
+    fn with_capacity(max_tracked: usize) -> Self {
+        Self {
+            max_tracked,
+            hits: HashMap::new(),
+            order: VecDeque::new(),
+        }
+    }
+
+    /// Whether `ip` is currently locked out for exceeding `BAD_KEYS_PER_HOUR`.
+    /// Untracked IPs are never locked out even when the map is at capacity.
+    fn is_locked_out(&mut self, ip: &str, now: Instant) -> bool {
+        let Some(hits) = self.hits.get_mut(ip) else {
+            return false;
+        };
+        hits.retain(|t| now.duration_since(*t) < HOUR);
+        if hits.is_empty() {
+            self.hits.remove(ip);
+            return false;
+        }
+        hits.len() >= BAD_KEYS_PER_HOUR
+    }
+
+    /// Records a wrong-key attempt for `ip`, evicting the oldest tracked entry
+    /// when at capacity.
+    fn record(&mut self, ip: &str, now: Instant) {
+        if self.max_tracked == 0 {
+            return;
+        }
+        if let Some(hits) = self.hits.get_mut(ip) {
+            hits.retain(|t| now.duration_since(*t) < HOUR);
+            hits.push(now);
+            return;
+        }
+        while self.hits.len() >= self.max_tracked {
+            let Some(oldest) = self.order.pop_front() else {
+                break;
+            };
+            self.hits.remove(&oldest);
+        }
+        if self.order.len() > self.max_tracked.saturating_mul(2) {
+            self.order.retain(|k| self.hits.contains_key(k));
+        }
+        self.hits.insert(ip.to_string(), vec![now]);
+        self.order.push_back(ip.to_string());
     }
 }
 
@@ -160,12 +341,18 @@ async fn main() {
         upload_key.len() >= 32,
         "UPLOAD_KEY must be at least 32 characters (openssl rand -hex 32)"
     );
+    let trusted_proxies = match std::env::var("TRUSTED_PROXIES") {
+        Ok(raw) => parse_trusted_proxies(&raw).unwrap_or_else(|e| panic!("{e}")),
+        Err(_) => Vec::new(),
+    };
     let app = Arc::new(App {
         upload_key,
         github: GitHub::new(env("GITHUB_TOKEN"), env("CRASH_REPO")),
         store: Mutex::new(Store::open(&data_dir)),
         data_dir,
         limits: Mutex::new(Limiter::default()),
+        bad_limits: Mutex::new(BadKeyLimiter::default()),
+        trusted_proxies,
         rate_per_hour: env_or("RATE_PER_HOUR", 30),
         global_per_hour: env_or("GLOBAL_PER_HOUR", 300),
         new_crashes_per_hour: env_or("NEW_CRASHES_PER_HOUR", 20),
@@ -177,12 +364,15 @@ async fn main() {
         .expect("BIND as host:port");
     info!("crash-relay listening on {bind}");
     let listener = tokio::net::TcpListener::bind(bind).await.expect("the port");
-    axum::serve(listener, router(app))
-        .with_graceful_shutdown(async {
-            let _ = tokio::signal::ctrl_c().await;
-        })
-        .await
-        .expect("the server");
+    axum::serve(
+        listener,
+        router(app).into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .with_graceful_shutdown(async {
+        let _ = tokio::signal::ctrl_c().await;
+    })
+    .await
+    .expect("the server");
 }
 
 /// Constant-time comparison, so the key cannot be guessed byte by byte.
@@ -200,16 +390,19 @@ fn answer(status: StatusCode, error: &str) -> Response {
     (status, Json(json!({ "error": error }))).into_response()
 }
 
-/// The sender's address: the header Cloudflare sets (behind the tunnel
-/// every connection comes from cloudflared), else "direct" (only the host
-/// and the shared network can reach the relay without the tunnel).
-fn client_ip(headers: &HeaderMap) -> String {
-    headers
-        .get("cf-connecting-ip")
-        .and_then(|v| v.to_str().ok())
-        .map(|v| v.trim().chars().take(64).collect())
-        .filter(|v: &String| !v.is_empty())
-        .unwrap_or_else(|| "direct".to_string())
+/// The sender's address: `cf-connecting-ip` (parsed as an `IpAddr`) when the
+/// TCP peer matches `TRUSTED_PROXIES`, else the canonical peer socket IP.
+fn client_ip(headers: &HeaderMap, peer: IpAddr, trusted_proxies: &[IpCidr]) -> String {
+    let peer = canonical_ip(peer);
+    if is_trusted_proxy(peer, trusted_proxies)
+        && let Some(forwarded) = headers
+            .get("cf-connecting-ip")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.trim().parse::<IpAddr>().ok())
+    {
+        return canonical_ip(forwarded).to_string();
+    }
+    peer.to_string()
 }
 
 /// Why a report was not filed.
@@ -225,18 +418,21 @@ impl From<String> for NotFiled {
     }
 }
 
-async fn upload(State(app): State<Arc<App>>, req: Request) -> Response {
+async fn upload(
+    State(app): State<Arc<App>>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    req: Request,
+) -> Response {
     let (parts, body) = req.into_parts();
-    let ip = client_ip(&parts.headers);
+    let ip = client_ip(&parts.headers, peer.ip(), &app.trusted_proxies);
 
     // An address that keeps sending wrong keys is shut out first, and the
     // key is checked before the body is read
-    let bad = format!("bad:{ip}");
-    if !app
-        .limits
+    if app
+        .bad_limits
         .lock()
         .await
-        .room(&bad, BAD_KEYS_PER_HOUR, Instant::now())
+        .is_locked_out(&ip, Instant::now())
     {
         return answer(StatusCode::TOO_MANY_REQUESTS, "too many requests");
     }
@@ -247,7 +443,7 @@ async fn upload(State(app): State<Arc<App>>, req: Request) -> Response {
         .and_then(|v| v.strip_prefix("Bearer "))
         .unwrap_or("");
     if !same(key, &app.upload_key) {
-        app.limits.lock().await.record(&bad, Instant::now());
+        app.bad_limits.lock().await.record(&ip, Instant::now());
         warn!("wrong key from {ip}");
         return answer(StatusCode::UNAUTHORIZED, "unauthorized");
     }
@@ -482,6 +678,10 @@ mod tests {
     const KEY: &str = "0123456789abcdef0123456789abcdef";
 
     fn app() -> Arc<App> {
+        app_with_proxies(Vec::new())
+    }
+
+    fn app_with_proxies(trusted_proxies: Vec<IpCidr>) -> Arc<App> {
         let dir = std::env::temp_dir().join(format!("crash-relay-test-{}", std::process::id()));
         Arc::new(App {
             upload_key: KEY.to_string(),
@@ -489,20 +689,43 @@ mod tests {
             store: Mutex::new(Store::open(&dir)),
             data_dir: dir,
             limits: Mutex::new(Limiter::default()),
+            bad_limits: Mutex::new(BadKeyLimiter::default()),
+            trusted_proxies,
             rate_per_hour: 30,
             global_per_hour: 300,
             new_crashes_per_hour: 20,
         })
     }
 
-    async fn post(app: &Arc<App>, key: &str, content_type: &str, body: &str) -> StatusCode {
-        let req = Request::post("/v1/crash")
+    async fn post_from(
+        app: &Arc<App>,
+        peer: SocketAddr,
+        cf_ip: Option<&str>,
+        key: &str,
+        content_type: &str,
+        body: &str,
+    ) -> StatusCode {
+        let mut builder = Request::post("/v1/crash")
             .header(header::AUTHORIZATION, format!("Bearer {key}"))
             .header(header::CONTENT_TYPE, content_type)
-            .header("cf-connecting-ip", "203.0.113.7")
-            .body(Body::from(body.to_string()))
-            .unwrap();
+            .extension(ConnectInfo(peer));
+        if let Some(ip) = cf_ip {
+            builder = builder.header("cf-connecting-ip", ip);
+        }
+        let req = builder.body(Body::from(body.to_string())).unwrap();
         router(app.clone()).oneshot(req).await.unwrap().status()
+    }
+
+    async fn post(app: &Arc<App>, key: &str, content_type: &str, body: &str) -> StatusCode {
+        post_from(
+            app,
+            SocketAddr::from(([127, 0, 0, 1], 40000)),
+            Some("203.0.113.7"),
+            key,
+            content_type,
+            body,
+        )
+        .await
     }
 
     #[tokio::test]
@@ -647,5 +870,196 @@ mod tests {
         assert_eq!(build.chars().count(), 120);
         let summary = format_summary_comment(10, &build);
         assert!(summary.contains(&format!("latest build `{build}`.")));
+    }
+
+    #[test]
+    fn global_keys_are_never_blocked_by_max_tracked() {
+        let mut l = Limiter::default();
+        let now = Instant::now();
+        for i in 0..MAX_TRACKED {
+            l.record(&format!("ip:198.51.100.{i}"), now);
+        }
+        // Per-IP new keys are refused while full, but "all" and "new" stay open
+        assert!(!l.room("ip:fresh", 30, now));
+        assert!(l.room("all", 300, now));
+        assert!(l.room("new", 20, now));
+        assert!(!l.room("all", 0, now));
+        assert!(!l.room("new", 0, now));
+    }
+
+    #[test]
+    fn trusted_proxies_parse_and_match_ips_and_cidrs() {
+        let proxies =
+            parse_trusted_proxies("127.0.0.1, 172.18.0.0/16, ::1, fd00::/8").expect("valid cidrs");
+        assert!(is_trusted_proxy("127.0.0.1".parse().unwrap(), &proxies));
+        assert!(is_trusted_proxy(
+            "::ffff:127.0.0.1".parse().unwrap(),
+            &proxies
+        ));
+        assert!(is_trusted_proxy("172.18.0.42".parse().unwrap(), &proxies));
+        assert!(!is_trusted_proxy("172.19.0.1".parse().unwrap(), &proxies));
+        assert!(is_trusted_proxy("::1".parse().unwrap(), &proxies));
+        assert!(is_trusted_proxy("fd12::34".parse().unwrap(), &proxies));
+        assert!(!is_trusted_proxy("203.0.113.7".parse().unwrap(), &proxies));
+
+        assert!(parse_trusted_proxies("").unwrap().is_empty());
+        assert!(parse_trusted_proxies("not-an-ip").is_err());
+        assert!(parse_trusted_proxies("127.0.0.1/33").is_err());
+        assert!(parse_trusted_proxies("::1/129").is_err());
+    }
+
+    #[test]
+    fn client_ip_validates_header_and_falls_back_to_peer_ip() {
+        let trusted = parse_trusted_proxies("172.18.0.0/16").unwrap();
+        let proxy_peer: IpAddr = "172.18.0.5".parse().unwrap();
+        let direct_peer: IpAddr = "198.51.100.20".parse().unwrap();
+
+        let mut headers = HeaderMap::new();
+        headers.insert("cf-connecting-ip", "203.0.113.7".parse().unwrap());
+
+        // Untrusted peer cannot spoof cf-connecting-ip
+        assert_eq!(client_ip(&headers, direct_peer, &trusted), "198.51.100.20");
+        // Trusted proxy uses validated cf-connecting-ip
+        assert_eq!(client_ip(&headers, proxy_peer, &trusted), "203.0.113.7");
+
+        // Malformed header from trusted proxy falls back to peer IP, not "direct"
+        let mut bad_headers = HeaderMap::new();
+        bad_headers.insert("cf-connecting-ip", "not-an-ip".parse().unwrap());
+        assert_eq!(client_ip(&bad_headers, proxy_peer, &trusted), "172.18.0.5");
+
+        // Missing header falls back to peer IP, not "direct"
+        let empty = HeaderMap::new();
+        assert_eq!(client_ip(&empty, direct_peer, &trusted), "198.51.100.20");
+    }
+
+    #[tokio::test]
+    async fn untrusted_peer_cannot_spoof_cf_connecting_ip_to_bypass_lockout() {
+        let app = app();
+        let peer = SocketAddr::from(([198, 51, 100, 50], 50000));
+        for i in 1..=BAD_KEYS_PER_HOUR {
+            let spoofed = format!("203.0.113.{i}");
+            assert_eq!(
+                post_from(
+                    &app,
+                    peer,
+                    Some(&spoofed),
+                    "wrong",
+                    "application/json",
+                    "{}"
+                )
+                .await,
+                StatusCode::UNAUTHORIZED
+            );
+        }
+        // Request 11 from the same untrusted peer with yet another spoofed IP must be 429
+        assert_eq!(
+            post_from(
+                &app,
+                peer,
+                Some("203.0.113.99"),
+                "wrong",
+                "application/json",
+                "{}"
+            )
+            .await,
+            StatusCode::TOO_MANY_REQUESTS
+        );
+    }
+
+    #[tokio::test]
+    async fn direct_peers_are_tracked_by_socket_ip_not_shared_direct() {
+        let app = app();
+        let peer_a = SocketAddr::from(([198, 51, 100, 1], 50001));
+        let peer_b = SocketAddr::from(([198, 51, 100, 2], 50002));
+        for _ in 0..BAD_KEYS_PER_HOUR {
+            assert_eq!(
+                post_from(&app, peer_a, None, "wrong", "application/json", "{}").await,
+                StatusCode::UNAUTHORIZED
+            );
+        }
+        assert_eq!(
+            post_from(&app, peer_a, None, "wrong", "application/json", "{}").await,
+            StatusCode::TOO_MANY_REQUESTS
+        );
+        // A different direct peer must not be locked out
+        assert_eq!(
+            post_from(&app, peer_b, None, KEY, "application/json", "{}").await,
+            StatusCode::BAD_REQUEST
+        );
+    }
+
+    #[tokio::test]
+    async fn trusted_proxy_isolates_clients_by_cf_connecting_ip() {
+        let app = app_with_proxies(parse_trusted_proxies("172.18.0.0/16").unwrap());
+        let proxy = SocketAddr::from(([172, 18, 0, 2], 50003));
+        for _ in 0..BAD_KEYS_PER_HOUR {
+            assert_eq!(
+                post_from(
+                    &app,
+                    proxy,
+                    Some("198.51.100.10"),
+                    "wrong",
+                    "application/json",
+                    "{}"
+                )
+                .await,
+                StatusCode::UNAUTHORIZED
+            );
+        }
+        assert_eq!(
+            post_from(
+                &app,
+                proxy,
+                Some("198.51.100.10"),
+                "wrong",
+                "application/json",
+                "{}"
+            )
+            .await,
+            StatusCode::TOO_MANY_REQUESTS
+        );
+        // Different client behind the same trusted proxy is unaffected
+        assert_eq!(
+            post_from(
+                &app,
+                proxy,
+                Some("198.51.100.11"),
+                KEY,
+                "application/json",
+                "{}"
+            )
+            .await,
+            StatusCode::BAD_REQUEST
+        );
+    }
+
+    #[tokio::test]
+    async fn filling_bad_limits_does_not_lock_out_fresh_valid_key_client() {
+        let app = app_with_proxies(parse_trusted_proxies("127.0.0.1").unwrap());
+        let proxy = SocketAddr::from(([127, 0, 0, 1], 50004));
+        {
+            let mut bad = app.bad_limits.lock().await;
+            let now = Instant::now();
+            for i in 0..MAX_TRACKED + 50 {
+                bad.record(
+                    &format!("10.{}.{}.{}", (i >> 16) & 0xff, (i >> 8) & 0xff, i & 0xff),
+                    now,
+                );
+            }
+            assert_eq!(bad.hits.len(), MAX_TRACKED);
+        }
+        // Fresh valid-key client must reach JSON validation (400), not 429
+        assert_eq!(
+            post_from(
+                &app,
+                proxy,
+                Some("203.0.113.99"),
+                KEY,
+                "application/json",
+                "{}"
+            )
+            .await,
+            StatusCode::BAD_REQUEST
+        );
     }
 }
