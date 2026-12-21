@@ -56,6 +56,10 @@ const MAX_TRACKED: usize = 20_000;
 /// Requests handled at once, and how long one may take (GitHub calls
 /// included: each has its own 20 s timeout).
 const CONCURRENCY: usize = 32;
+/// Concurrent uploads handled at once from a single client address.
+const MAX_IN_FLIGHT_PER_IP: usize = 4;
+/// How long reading an upload body (at most 256 KB) may take.
+const BODY_READ_TIMEOUT: Duration = Duration::from_secs(10);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(60);
 const HOUR: Duration = Duration::from_secs(3600);
 
@@ -67,12 +71,46 @@ struct App {
     limits: Mutex<Limiter>,
     bad_limits: Mutex<BadKeyLimiter>,
     trusted_proxies: Vec<IpCidr>,
+    in_flight: std::sync::Mutex<HashMap<String, usize>>,
+    body_read_timeout: Duration,
     /// Reports one install, and one address, may send an hour.
     rate_per_hour: usize,
     /// Reports all senders together may send an hour.
     global_per_hour: usize,
     /// New crashes (new issues) an hour.
     new_crashes_per_hour: usize,
+}
+
+/// Releases a per-IP in-flight upload slot when dropped (including on
+/// cancelled futures, client disconnects, or timeouts).
+struct InFlightGuard {
+    app: Arc<App>,
+    ip: String,
+}
+
+impl Drop for InFlightGuard {
+    fn drop(&mut self) {
+        let mut map = self.app.in_flight.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(count) = map.get_mut(&self.ip) {
+            *count = count.saturating_sub(1);
+            if *count == 0 {
+                map.remove(&self.ip);
+            }
+        }
+    }
+}
+
+fn acquire_in_flight(app: &Arc<App>, ip: &str) -> Option<InFlightGuard> {
+    let mut map = app.in_flight.lock().unwrap_or_else(|e| e.into_inner());
+    let current = map.get(ip).copied().unwrap_or(0);
+    if current >= MAX_IN_FLIGHT_PER_IP {
+        return None;
+    }
+    map.insert(ip.to_string(), current + 1);
+    Some(InFlightGuard {
+        app: Arc::clone(app),
+        ip: ip.to_string(),
+    })
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -288,6 +326,19 @@ impl BadKeyLimiter {
     }
 }
 
+/// Whether every one of `keys` currently has room under its limit, without
+/// recording a hit yet.
+async fn has_room(app: &App, keys: &[(&str, usize)]) -> bool {
+    let mut limits = app.limits.lock().await;
+    let now = Instant::now();
+    keys.iter().all(|(k, max)| limits.room(k, *max, now))
+}
+
+/// Records a single rate-limit hit for `key`.
+async fn record_hit(app: &App, key: &str) {
+    app.limits.lock().await.record(key, Instant::now());
+}
+
 /// Whether every one of `keys` has room under its limit; if so, counts a
 /// hit on each (all or none).
 async fn admit(app: &App, keys: &[(String, usize)]) -> bool {
@@ -314,8 +365,7 @@ fn env_or(name: &str, default: usize) -> usize {
 }
 
 fn router(app: Arc<App>) -> Router {
-    Router::new()
-        .route("/healthz", get(|| async { "ok" }))
+    let crash = Router::new()
         .route("/v1/crash", post(upload))
         .layer(DefaultBodyLimit::max(MAX_BODY))
         .layer(TimeoutLayer::with_status_code(
@@ -323,7 +373,11 @@ fn router(app: Arc<App>) -> Router {
             REQUEST_TIMEOUT,
         ))
         .layer(ConcurrencyLimitLayer::new(CONCURRENCY))
-        .with_state(app)
+        .with_state(app);
+
+    Router::new()
+        .route("/healthz", get(|| async { "ok" }))
+        .merge(crash)
 }
 
 #[tokio::main]
@@ -353,6 +407,8 @@ async fn main() {
         limits: Mutex::new(Limiter::default()),
         bad_limits: Mutex::new(BadKeyLimiter::default()),
         trusted_proxies,
+        in_flight: std::sync::Mutex::new(HashMap::new()),
+        body_read_timeout: BODY_READ_TIMEOUT,
         rate_per_hour: env_or("RATE_PER_HOUR", 30),
         global_per_hour: env_or("GLOBAL_PER_HOUR", 300),
         new_crashes_per_hour: env_or("NEW_CRASHES_PER_HOUR", 20),
@@ -456,10 +512,37 @@ async fn upload(
     if !json {
         return answer(StatusCode::UNSUPPORTED_MEDIA_TYPE, "json expected");
     }
-    let Ok(bytes) = axum::body::to_bytes(body, MAX_BODY).await else {
-        return answer(StatusCode::PAYLOAD_TOO_LARGE, "too large");
+
+    let ip_key = format!("ip:{ip}");
+    if !has_room(
+        &app,
+        &[(&ip_key, app.rate_per_hour), ("all", app.global_per_hour)],
+    )
+    .await
+    {
+        return answer(StatusCode::TOO_MANY_REQUESTS, "too many requests");
+    }
+    let Some(_in_flight) = acquire_in_flight(&app, &ip) else {
+        return answer(StatusCode::TOO_MANY_REQUESTS, "too many requests");
     };
+
+    let bytes =
+        match tokio::time::timeout(app.body_read_timeout, axum::body::to_bytes(body, MAX_BODY))
+            .await
+        {
+            Ok(Ok(bytes)) => bytes,
+            Ok(Err(_)) => {
+                record_hit(&app, &ip_key).await;
+                return answer(StatusCode::PAYLOAD_TOO_LARGE, "too large");
+            }
+            Err(_) => {
+                record_hit(&app, &ip_key).await;
+                warn!("body read timed out from {ip}");
+                return answer(StatusCode::REQUEST_TIMEOUT, "request timeout");
+            }
+        };
     let Ok(up) = serde_json::from_slice::<Upload>(&bytes) else {
+        record_hit(&app, &ip_key).await;
         return answer(StatusCode::BAD_REQUEST, "bad request");
     };
     let install: String = up
@@ -470,12 +553,13 @@ async fn upload(
         .collect();
     // A report the game wrote has its Build line
     if install.len() < 8 || !up.report.lines().any(|l| l.starts_with("Build: ")) {
+        record_hit(&app, &ip_key).await;
         return answer(StatusCode::BAD_REQUEST, "bad request");
     }
 
     let limits = [
         (format!("install:{install}"), app.rate_per_hour),
-        (format!("ip:{ip}"), app.rate_per_hour),
+        (ip_key, app.rate_per_hour),
         ("all".to_string(), app.global_per_hour),
     ];
     if !admit(&app, &limits).await {
@@ -682,6 +766,14 @@ mod tests {
     }
 
     fn app_with_proxies(trusted_proxies: Vec<IpCidr>) -> Arc<App> {
+        app_with(trusted_proxies, 30, BODY_READ_TIMEOUT)
+    }
+
+    fn app_with(
+        trusted_proxies: Vec<IpCidr>,
+        rate_per_hour: usize,
+        body_read_timeout: Duration,
+    ) -> Arc<App> {
         let dir = std::env::temp_dir().join(format!("crash-relay-test-{}", std::process::id()));
         Arc::new(App {
             upload_key: KEY.to_string(),
@@ -691,7 +783,9 @@ mod tests {
             limits: Mutex::new(Limiter::default()),
             bad_limits: Mutex::new(BadKeyLimiter::default()),
             trusted_proxies,
-            rate_per_hour: 30,
+            in_flight: std::sync::Mutex::new(HashMap::new()),
+            body_read_timeout,
+            rate_per_hour,
             global_per_hour: 300,
             new_crashes_per_hour: 20,
         })
@@ -800,6 +894,156 @@ mod tests {
         }
         assert!(!l.room("ip:a", 3, now));
         assert!(l.room("ip:b", 3, now));
+    }
+
+    async fn spawn_test_server(app: Arc<App>) -> SocketAddr {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let _ = axum::serve(
+                listener,
+                router(app).into_make_service_with_connect_info::<SocketAddr>(),
+            )
+            .await;
+        });
+        addr
+    }
+
+    async fn read_status_line(stream: &mut tokio::net::TcpStream) -> String {
+        use tokio::io::AsyncReadExt;
+
+        let mut buf = [0u8; 512];
+        let n = tokio::time::timeout(Duration::from_secs(2), stream.read(&mut buf))
+            .await
+            .expect("response timed out")
+            .expect("read failed");
+        let text = String::from_utf8_lossy(&buf[..n]);
+        text.lines().next().unwrap_or("").to_string()
+    }
+
+    async fn send_partial_upload(addr: SocketAddr, ip: &str) -> tokio::net::TcpStream {
+        use tokio::io::AsyncWriteExt;
+
+        let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
+        let req = format!(
+            "POST /v1/crash HTTP/1.1\r\nHost: {addr}\r\nAuthorization: Bearer {KEY}\r\nContent-Type: application/json\r\ncf-connecting-ip: {ip}\r\nContent-Length: 64\r\n\r\n{{\"install\":\""
+        );
+        stream.write_all(req.as_bytes()).await.unwrap();
+        stream.flush().await.unwrap();
+        stream
+    }
+
+    #[tokio::test]
+    async fn per_ip_concurrency_cap_returns_429_and_allows_other_ips() {
+        use tokio::io::AsyncWriteExt;
+
+        let app = app_with(
+            parse_trusted_proxies("127.0.0.1").unwrap(),
+            30,
+            Duration::from_secs(5),
+        );
+        let addr = spawn_test_server(app.clone()).await;
+
+        let mut stalled = Vec::new();
+        for _ in 0..MAX_IN_FLIGHT_PER_IP {
+            stalled.push(send_partial_upload(addr, "203.0.113.10").await);
+        }
+
+        // Wait until all stalled connections have acquired their per-IP slots.
+        tokio::time::timeout(Duration::from_secs(2), async {
+            loop {
+                let count = app
+                    .in_flight
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .get("203.0.113.10")
+                    .copied()
+                    .unwrap_or(0);
+                if count == MAX_IN_FLIGHT_PER_IP {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .expect("stalled uploads did not enter handler");
+
+        // Excess concurrent upload from the same IP is rejected immediately with 429.
+        let mut excess = send_partial_upload(addr, "203.0.113.10").await;
+        assert!(read_status_line(&mut excess).await.contains("429"));
+
+        // A request from another IP still gets handled immediately without blocking.
+        let mut other = tokio::net::TcpStream::connect(addr).await.unwrap();
+        let body = r#"{"install":"0123456789abcdef","report":"no build line"}"#;
+        let req = format!(
+            "POST /v1/crash HTTP/1.1\r\nHost: {addr}\r\nAuthorization: Bearer {KEY}\r\nContent-Type: application/json\r\ncf-connecting-ip: 198.51.100.42\r\nContent-Length: {}\r\n\r\n{body}",
+            body.len()
+        );
+        other.write_all(req.as_bytes()).await.unwrap();
+        assert!(read_status_line(&mut other).await.contains("400"));
+
+        // /healthz remains responsive and isolated.
+        let mut health = tokio::net::TcpStream::connect(addr).await.unwrap();
+        health
+            .write_all(format!("GET /healthz HTTP/1.1\r\nHost: {addr}\r\n\r\n").as_bytes())
+            .await
+            .unwrap();
+        assert!(read_status_line(&mut health).await.contains("200"));
+
+        // Dropping stalled sockets releases all per-IP slots.
+        drop(stalled);
+        tokio::time::timeout(Duration::from_secs(2), async {
+            loop {
+                let empty = app
+                    .in_flight
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .is_empty();
+                if empty {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .expect("in-flight slots were not released after disconnect");
+    }
+
+    #[tokio::test]
+    async fn slow_body_times_out_and_records_ip_rate_limit_hit() {
+        let app = app_with(
+            parse_trusted_proxies("127.0.0.1").unwrap(),
+            2,
+            Duration::from_millis(100),
+        );
+        let addr = spawn_test_server(app).await;
+
+        for _ in 0..2 {
+            let mut stream = send_partial_upload(addr, "203.0.113.20").await;
+            assert!(read_status_line(&mut stream).await.contains("408"));
+        }
+
+        // After two timed-out bodies, the IP has exhausted its hourly budget and is
+        // rejected with 429 before reading the body.
+        let mut third = send_partial_upload(addr, "203.0.113.20").await;
+        assert!(read_status_line(&mut third).await.contains("429"));
+    }
+
+    #[tokio::test]
+    async fn malformed_json_records_ip_rate_limit_hit() {
+        let app = app_with(Vec::new(), 2, BODY_READ_TIMEOUT);
+        assert_eq!(
+            post(&app, KEY, "application/json", "{not json").await,
+            StatusCode::BAD_REQUEST
+        );
+        assert_eq!(
+            post(&app, KEY, "application/json", "{still bad").await,
+            StatusCode::BAD_REQUEST
+        );
+        assert_eq!(
+            post(&app, KEY, "application/json", "{}").await,
+            StatusCode::TOO_MANY_REQUESTS
+        );
     }
 
     #[test]
