@@ -269,9 +269,9 @@ end
 
 --- Return the English indefinite article ("a" or "an") for `phrase`.
 ---@param phrase string
----@return "a"|"an"
+---@return string
 local function indefiniteArticle(phrase)
-    local word = tostring(phrase or ""):match("^%s*([%a]+)")
+    local word = tostring(phrase or ""):match("^%s*([%a]+)") --[[@as string|nil]]
     if not word then return "a" end
     local lower = word:lower()
     if lower:match("^honour") or lower:match("^honor")
