@@ -833,6 +833,7 @@ local function exportRun(ledgers, neighbours)
     end
     if not best or not bestLines or bestWorth < f.minExportWorth then return false end
     for _, order in ipairs(fill(bestLines, budget(best))) do
+        ---@type number
         local left = take(best, order.id, order.units)
         for _, there in ipairs(neighbours) do
             if left <= 0 then break end
@@ -840,7 +841,8 @@ local function exportRun(ledgers, neighbours)
             if target and not there.isHideout then
                 local room = target * f.exportAbove - (there.stock[order.id] or 0)
                 if room >= 1 then
-                    local units = math.min(room, left)
+                    ---@type number
+                    local units = room < left and room or left
                     put(there, order.id, units)
                     left = left - units
                     GalaxyEconomy.stats.toNeighbours = GalaxyEconomy.stats.toNeighbours + units * priceOf(order.id)
