@@ -38,7 +38,10 @@ Reports**.
   while starting up still sends its reports. It reads the setting itself, from
   `sendCrashReports` in the `[privacy]` section of `user.ini`. Headless runs
   send nothing.
-- One info log line says what happened, e.g. `Crash upload: 2 sent, 0 refused,
+- A game that ends while the upload is still going (for example one that dies
+  while starting up) waits up to 10 s for it at exit. Whatever has not been sent
+  by then goes on the next launch.
+- One info log line says what happened, e.g. `Crash upload: sending 2 report(s) in the background`, then `Crash upload: 2 sent, 0 refused,
   0 left for the next launch`, `Crash upload: no reports waiting` or `Crash
   upload: turned off in settings, nothing sent`.
 
