@@ -6,7 +6,7 @@ local Paused = UICore.View {
 -- NOTE: Escape handling is owned by Meridian:onInput (single
 -- toggle point); the Paused view only provides the buttons. Pausing and the
 -- cursor are owned by Meridian too (open/closePauseMenu), so
--- switching to the Controls, Options or save screens and back doesn't
+-- switching to the Controls, Settings or save screens and back doesn't
 -- unpause the game.
 --
 -- The menu answers the keyboard as well as the mouse: Up and Down move the
@@ -14,7 +14,7 @@ local Paused = UICore.View {
 
 local ENTRIES = {
     { title = "Return to Game", run = function() Meridian:closePauseMenu() end },
-    { title = "Options", run = function() Meridian:openSettings() end },
+    { title = "Settings", run = function() Meridian:openSettings() end },
     { title = "Controls", run = function() Meridian:openControls() end },
     { title = "Back to Main Menu", run = function() Meridian:returnToMainMenu() end },
     -- Run the pre-exit operations, then exit

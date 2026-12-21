@@ -59,7 +59,7 @@ MainView:addContent(UIComponent.MenuScreen {
                 UIComponent.MenuMainNav {},
                 UIComponent.MenuNav {
                     y = 980, size = 26, itemHeight = 60,
-                    items = { { title = "Background", callback = switchToBackgroundView } }
+                    items = { { title = "Screensaver", callback = switchToBackgroundView } }
                 },
                 UIComponent.MenuVersion(),
             }

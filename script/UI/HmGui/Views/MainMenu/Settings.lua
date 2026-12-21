@@ -13,6 +13,7 @@ local ShipVoice = require("Shared.Audio.ShipVoice")
 local InitFiles = require("Core.Util.InitFiles")
 local UserSettings = require("Shared.UserSettings")
 local ControlsHelp = require("Input.ControlsHelp")
+local KeybindingsTable = require("UI.HmGui.Components.KeybindingsTable")
 local MenuStyle = require("UI.HmGui.Styles.MenuStyle")
 
 -- The tabs follow the start menu mockups: Interface, Graphics, Audio, Keybindings,
@@ -42,6 +43,9 @@ local confirmBack = false
 ---@type TimeStamp|nil
 local savedAt = nil
 local SAVE_CONFIRM_SECONDS = 2
+---@type ControlsHelpGroup[]
+local cachedKeybindingGroups = {}
+local keybindingsOpenSeq = 0
 
 function SettingsView:onInput() end
 function SettingsView:onUpdate(_dt) end
@@ -50,6 +54,8 @@ function SettingsView:onViewOpen(_isPageOpen)
     savedSettings = UserSettings.snapshot()
     confirmBack = false
     savedAt = nil
+    cachedKeybindingGroups = ControlsHelp.groups()
+    keybindingsOpenSeq = keybindingsOpenSeq + 1
 end
 
 --- Leaving the Settings screen saves the settings to user.ini, so they are kept
@@ -446,90 +452,35 @@ local audioTab = flatten {
     resetButton("audio"),
 }
 
--- KEYBINDING: the bindings as a table, the same list as the in-game Controls
--- screen (Input/ControlsHelp.lua). Read-only for now: rebinding needs bindings
--- that can be changed and saved, which they can't yet.
-
--- Columns: x inside the table and width, design pixels. The table scrolls; the
--- scrollbar sits in the space right of the last column.
-local KEY_COLUMNS = { { x = 0, w = 318 }, { x = 320, w = 396 }, { x = 718, w = 372 } }
-local KEY_TABLE_W, KEY_TABLE_H = 1110, 760
-local KEY_ROW_H = 24
-local KEY_GROUP_H = 32
-
-local function keybindingTableHeight()
-    local height = 0
-    for _, group in ipairs(ControlsHelp.groups()) do
-        height = height + KEY_GROUP_H + #group.rows * KEY_ROW_H
-    end
-    return height
-end
-
----All rows, placed in a container as tall as the table.
----@param ctx MenuContext
-local function keybindingRows(ctx)
-    local C = MenuStyle.color
-    local font = MenuStyle.fontOf("regular", 18)
-    Gui:beginStackContainer()
-    Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Top)
-    Gui:setFixedSize(KEY_COLUMNS[3].x + KEY_COLUMNS[3].w, keybindingTableHeight())
-    local cursor = { y = 0 }
-    for _, group in ipairs(ControlsHelp.groups()) do
-        MenuStyle.beginAt(ctx, 0, cursor.y, KEY_COLUMNS[3].x + KEY_COLUMNS[3].w, KEY_GROUP_H)
-        Gui:text(group.title, MenuStyle.fontOf("medium", 20), C.heading)
-        Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Bottom)
-        Gui:setMarginEx(2, 0, 0, 3)
-        Gui:endContainer()
-        cursor.y = cursor.y + KEY_GROUP_H
-        for _, row in ipairs(group.rows) do
-            local cells = { row.action, row.keys, row.gamepad }
-            for column, cell in ipairs(cells) do
-                MenuStyle.beginAt(ctx, KEY_COLUMNS[column].x, cursor.y, KEY_COLUMNS[column].w, KEY_ROW_H - 1)
-                if column == 1 then
-                    Gui:rect()
-                    Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Bottom)
-                    Gui:setFixedHeight(MenuStyle.line(1, ctx.s))
-                    Gui:setBackgroundColor(C.cellRule)
-                else
-                    Gui:setBackgroundColor(C.cell)
-                end
-                Gui:text(cell or "", font, column == 1 and C.label or C.text)
-                Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
-                Gui:setMarginEx(column == 1 and 2 or 8, 0, 0, 0)
-                Gui:setMaxWidth(KEY_COLUMNS[column].w - 12) -- a longer text ends with "…"
-                Gui:endContainer()
-            end
-            cursor.y = cursor.y + KEY_ROW_H
-        end
-    end
-    Gui:endContainer()
-end
-
--- Made once, so it keeps its scroll position.
-local keyScale = 1 -- the menu's UI scale, for the table's rule lines
-local keybindingScroll = UIComponent.ScrollArea {
-    width = KEY_TABLE_W,
-    height = KEY_TABLE_H,
-    scrollDirection = Enums.UI.ScrollDirection.Vertical,
-    scrollbarFading = false,
-    scrollbarSize = 8,
-    scrollbarBackgroundColor = MenuStyle.color.track,
-    scrollbarKnobColor = MenuStyle.color.fill,
-    contents = {
-        { render = function() keybindingRows({ s = keyScale, ox = 0, oy = 0 }) end }
-    }
-}
+-- KEYBINDING: the bindings as a table, sharing KeybindingsTable with the
+-- in-game Controls screen (Input/ControlsHelp.lua). Read-only for now:
+-- rebinding needs bindings that can be changed and saved, which they can't yet.
+local KEY_TABLE_W, KEY_TABLE_H = 1110, 830
+local KEY_SCROLL_H = 770
 
 local keybindingTab = {
-    UIComponent.MenuLabel { x = 101, y = 80, w = 318, size = 34, align = "center", text = "FUNCTION", color = MenuStyle.color.text },
-    UIComponent.MenuLabel { x = 421, y = 80, w = 396, size = 34, align = "center", text = "KEYBOARD & MOUSE", color = MenuStyle.color.text },
-    UIComponent.MenuLabel { x = 819, y = 80, w = 372, size = 34, align = "center", text = "GAMEPAD", color = MenuStyle.color.text },
     UIComponent.MenuRaw {
-        x = 101, y = 150, w = KEY_TABLE_W, h = KEY_TABLE_H,
+        x = 101, y = 80, w = KEY_TABLE_W, h = KEY_TABLE_H,
         ---@param ctx MenuContext
         fn = function(ctx)
-            keyScale = ctx.s
-            keybindingScroll:render()
+            Gui:beginVerticalContainer()
+            Gui:setFixedWidth(KEY_TABLE_W)
+            Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Top)
+            KeybindingsTable.render({
+                id = "settings_keybindings",
+                groups = cachedKeybindingGroups,
+                height = KEY_SCROLL_H,
+                actionWidth = 370,
+                keysWidth = 400,
+                gamepadWidth = 280,
+                actionFontSize = 16,
+                keyFontSize = 15,
+                groupFontSize = 18,
+                headerFontSize = 14,
+                scale = ctx.s,
+                resetKey = tostring(keybindingsOpenSeq),
+            })
+            Gui:endContainer()
         end
     },
 }

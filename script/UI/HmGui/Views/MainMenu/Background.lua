@@ -6,10 +6,9 @@ local BackgroundView = UICore.View {
 
 ---@type UIRouter
 local UIRouter = require("UI.HmGui.UICore.UIRouter")
-local ResponsiveSize = require("Types.ResponsiveSize")
+local Cache = require("Render.Cache")
 local CursorManager = require("Input.CursorManager")
-local E = require("UI.HmGui.Styles.EdgeStyle")
-local C = E.color
+local MenuStyle = require("UI.HmGui.Styles.MenuStyle")
 
 local lastMousePos = Vec2f(0, 0)
 local lastMoved = TimeStamp.Now()
@@ -74,133 +73,66 @@ function BackgroundView:onViewClose(_isPageClose)
     CursorManager:free() -- reset
 end
 
-local function getLayoutContainerWidthPercentage() --todo: needs replacement with a more sophisticated layout system
-    return GameState.render.resX / 1600 * 170 * 2 / GameState.render.resX
-end
-
-local function getRemainingWidthPercentage()
-    return 1 - getLayoutContainerWidthPercentage()
-end
-
 local function getMenuVisible()
     return menuVisible
 end
 
-local function toggleClock()
-    GameState.ui.backgroundClockEnabled = not GameState.ui.backgroundClockEnabled
+local function isClockEnabled()
+    return GameState.ui.backgroundClockEnabled == true
 end
 
-local backgroundGrid = UILayout.Grid {
-    align = { AlignHorizontal.Stretch, AlignVertical.Stretch },
-    padding = { 125, 0 },
-    margin = { 0, 0 },
-    stackDirection = GuiLayoutType.Horizontal,
+BackgroundView:addContent(UIComponent.MenuScreen {
     contents = {
-        UILayout.Grid {
-            visible = getMenuVisible, -- the side panel hides when the mouse rests; the clock stays
-            align = { AlignHorizontal.Stretch, AlignVertical.Stretch },
-            padding = { 0, 0 },
-            margin = { 0, 0 },
-            widthInLayout = getLayoutContainerWidthPercentage,
-            layoutType = GuiLayoutType.Vertical,
-            color = {
-                background = E.alpha(C.scrim, 0.30)
-            },
+        UIComponent.MenuGroup {
+            visible = getMenuVisible, -- the sidebar hides when the mouse rests; the clock stays
             contents = {
-                UIComponent.Container {
-                    visible = getMenuVisible,
-                    align = { AlignHorizontal.Stretch, AlignVertical.Stretch },
-                    childrenAlign = { AlignHorizontal.Center, AlignVertical.Center },
-                    padding = { 0, 10 },
-                    margin = { 0, 0 },
-                    layoutType = GuiLayoutType.Vertical,
-                    heightInLayout = 2 / 10,
-
+                UIComponent.MenuSidebar {
                     contents = {
-                        UIComponent.Text {
-                            text = "SCREENSAVER",
-                            size = 40,
-                            font = "RobotoMedium"
-                        }
-                    }
-                },
-                UIComponent.Container {
-                    visible = getMenuVisible,
-                    align = { AlignHorizontal.Stretch, AlignVertical.Top },
-                    padding = { 0, 50 },
-                    margin = { 0, 0 },
-                    layoutType = GuiLayoutType.Vertical,
-                    heightInLayout = 7 / 10,
-
-                    contents = {
-                        UIComponent.Button_MainMenu {
-                            title = "Toggle Clock",
-                            size = ResponsiveSize(300, 60, true),
-                            font = { name = "RobotoMedium", size = 24 },
-                            callback = toggleClock,
-                            align = { AlignHorizontal.Center, AlignVertical.Center }
+                        UIComponent.MenuLabel {
+                            x = 0, y = 88, w = MenuStyle.SIDEBAR_WIDTH, h = 70,
+                            size = 44, align = "center", text = "SCREENSAVER",
+                            color = MenuStyle.color.text
                         },
-                        UIComponent.Button_MainMenu {
+                        UIComponent.MenuLabel {
+                            x = 24, y = 260, w = 225, h = 40,
+                            text = "Show Clock"
+                        },
+                        UIComponent.MenuCheckbox {
+                            x = 269, y = 260,
+                            toolTip = "Show or hide the clock on the screensaver.",
+                            get = isClockEnabled,
+                            set = function(v) GameState.ui.backgroundClockEnabled = v end
+                        },
+                        UIComponent.MenuButton {
+                            x = 24, y = 332, w = 285, h = 52, size = 23,
                             title = "Back to Main Menu",
-                            size = ResponsiveSize(300, 60, true),
-                            font = { name = "RobotoMedium", size = 24 },
-                            callback = switchToMainScreen,
-                            align = { AlignHorizontal.Center, AlignVertical.Center }
+                            callback = switchToMainScreen
                         },
+                        UIComponent.MenuVersion(),
                     }
                 },
-                UIComponent.Container {
-                    visible = getMenuVisible,
-                    align = { AlignHorizontal.Stretch, AlignVertical.Stretch },
-                    childrenAlign = { AlignHorizontal.Center, AlignVertical.Center },
-                    padding = { 0, 0 },
-                    margin = { 0, 0 },
-                    heightInLayout = 1 / 10,
-                    layoutType = GuiLayoutType.Vertical,
-
-                    contents = {
-                        UIComponent.Text {
-                            text = "v" .. tostring(Config.gameVersion),
-                            align = { AlignHorizontal.Center, AlignVertical.Center },
-                            font = "FiraMono",
-                            size = 12
-                        }
-                    }
-                }
             }
         },
-        UIComponent.Container {
-            align = { AlignHorizontal.Stretch, AlignVertical.Stretch },
-            childrenAlign = { AlignHorizontal.Center, AlignVertical.Center },
-            padding = { 0, 10 },
-            margin = { 0, 0 },
-            widthInLayout = getRemainingWidthPercentage,
-            layoutType = GuiLayoutType.Vertical,
+        UIComponent.MenuGroup {
+            visible = isClockEnabled,
             contents = {
-                UIComponent.Text {
-                    visible = function() return GameState.ui.backgroundClockEnabled end,
-                    text = function() return tostring(os.date("%H:%M")) end,
-                    size = 64,
-                    font = "FiraMonoMedium",
-                    align = { AlignHorizontal.Right, AlignVertical.Center },
-                },
-                UIComponent.Text {
-                    visible = function() return GameState.ui.backgroundClockEnabled end,
-                    text = function()
+                UIComponent.MenuRaw {
+                    x = 1200, y = 480, w = 720, h = 165,
+                    fn = function(_ctx)
                         local currentDate = os.date("%B %d %Y")
                         ---@cast currentDate string
-                        currentDate = string.upper(currentDate)
-                        return currentDate
-                    end,
-                    size = 32,
-                    font = "RobotoMedium",
-                    align = { AlignHorizontal.Right, AlignVertical.Center },
-                }
+                        Gui:beginVerticalContainer()
+                        Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
+                        Gui:setChildrenAlignment(AlignHorizontal.Right, AlignVertical.Center)
+                        Gui:setSpacing(6)
+                        Gui:text(tostring(os.date("%H:%M")), Cache.Font("FiraMonoMedium", 72) --[[@as Font]], MenuStyle.color.text)
+                        Gui:text(string.upper(currentDate), MenuStyle.fontOf("medium", 34), MenuStyle.color.label)
+                        Gui:endContainer()
+                    end
+                },
             }
-        }
+        },
     }
-}
-
-BackgroundView:addContent(backgroundGrid)
+})
 
 return BackgroundView
