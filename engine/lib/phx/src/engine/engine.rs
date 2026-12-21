@@ -703,6 +703,12 @@ impl Engine {
             .unwrap_or_default()
     }
 
+    /// Send the crash reports left by earlier runs to the crash relay, on a
+    /// background thread; `pref_dir` keeps this install's random id.
+    pub fn upload_crash_reports(pref_dir: &str) {
+        crate::crash_upload::upload_pending(pref_dir);
+    }
+
     /// Whether the GPU device was lost: nothing drawn reaches the screen
     /// any more, and only a restart brings it back.
     pub fn gpu_lost() -> bool {

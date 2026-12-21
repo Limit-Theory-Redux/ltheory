@@ -911,6 +911,11 @@ mod tests {
             };
             for (lineno, line) in content.lines().enumerate() {
                 let code = line.split("--").next().unwrap_or("");
+                // sonar_ping is played through a cue (`sfx = "sonar_ping"`)
+                // or an NPC hail's `sfx` field as well as by Sfx.play.
+                if code.contains("\"sonar_ping\"") {
+                    saw_sonar_ping_call = true;
+                }
                 for name in extract_quoted_first_arg(code, "Sfx.play(") {
                     play_count += 1;
                     if name == "sonar_ping" {
@@ -937,9 +942,6 @@ mod tests {
 
         assert!(play_count > 0, "expected Sfx.play call sites in script/");
         assert!(cue_count > 0, "expected Sfx.cue call sites in script/");
-        assert!(
-            saw_sonar_ping_call,
-            "expected sonar_ping call site in script/"
-        );
+        assert!(saw_sonar_ping_call, "expected a sonar_ping use in script/");
     }
 }

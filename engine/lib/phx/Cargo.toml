@@ -58,6 +58,9 @@ parley = { version = "0.13", default-features = false, features = ["std"] }
 swash = "0.2"
 rapier3d-f64 = { version = "0.22", features = ["simd-stable", "debug-render"] }
 regex = "1.13"
+# Crash report upload to the relay (crash_upload.rs): JSON body, rustls TLS.
+serde_json = "1"
+ureq = { version = "3", default-features = false, features = ["rustls"] }
 # A fast non-cryptographic hasher for the render thread's per-draw lookups
 rustc-hash = "2.1"
 thiserror = "2.0"

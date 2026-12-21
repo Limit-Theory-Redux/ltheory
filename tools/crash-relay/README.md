@@ -1,0 +1,143 @@
+# Crash relay
+
+A small service that turns Meridian crash reports into GitHub issues.
+
+When the game dies it writes `crash/crash-*.txt`. On the next launch the
+engine (`engine/lib/phx/src/crash_upload.rs`) sends those reports here, unless
+the player turned off **Settings > Interface > Send Crash Reports**. The relay
+then:
+
+- strips home directories and user names from the report;
+- groups it with earlier reports of the same crash, by a signature made of the
+  error text (numbers and addresses masked) and the game's own top stack frames;
+- opens an issue in the private crash repository for a new signature, comments
+  on the open issue for a known one, and reopens a closed issue (with a
+  `regression` label) when its crash comes back;
+- keeps a raw copy of every report under `/data/reports/<signature>/`.
+
+The issue title ends in `[<signature>]`, so an agent that has the crash
+repository can find every report of a crash and the issue that tracks it.
+
+## The API
+
+| Route | |
+| --- | --- |
+| `GET /healthz` | `ok` |
+| `POST /v1/crash` | JSON `{"install": "<32 hex>", "report": "<text>"}` with `Authorization: Bearer <UPLOAD_KEY>` |
+
+`/v1/crash` answers 202 when the report is filed, 401 for a wrong key, 400
+for a malformed body, 413 for one over 256 KB, 429 past the hourly limit (per
+install and per address) and 502 when GitHub fails. The game moves a report to
+`crash/sent/` on 2xx and to `crash/rejected/` on 400, 401 or 413, and keeps
+it for the next launch otherwise.
+
+## Setting it up
+
+### 1. The crash repository
+
+Create a **private** repository, e.g. `modulated/limit_theory_redux-crashes`.
+Give it a `crash` label and a `regression` label (the relay asks for them on
+each issue, and GitHub creates them if they are missing, but with no colour).
+
+### 2. The GitHub token
+
+Make a fine-grained personal access token (GitHub > Settings > Developer
+settings > Fine-grained tokens):
+
+- Repository access: only the crash repository.
+- Permissions: **Issues: Read and write**. Nothing else.
+
+### 3. The upload key
+
+```sh
+openssl rand -hex 32
+```
+
+This key can only send reports. It is built into the released game, so treat
+it as public: it is there to keep out drive-by traffic, not determined abuse.
+The rate limit is the real guard. To change it, set the new value on the VPS
+and in the repository secret; builds made before then stop being able to send.
+
+### 4. The VPS
+
+The image is published to `ghcr.io/modulated/ltr-crash-relay` by
+`.github/workflows/crash-relay.yaml` on each push to main that touches this
+directory (or by running the workflow by hand). If the package is private, log
+in once with a classic token that has `read:packages`:
+
+```sh
+echo <token> | docker login ghcr.io -u <github-user> --password-stdin
+```
+
+Then, in a directory holding `compose.yaml` and `.env.example`:
+
+```sh
+cp .env.example .env    # fill in UPLOAD_KEY, GITHUB_TOKEN, CRASH_REPO
+docker compose pull
+docker compose up -d
+curl http://127.0.0.1:8787/healthz   # ok
+```
+
+The relay keeps its state (signature to issue) and the raw reports in the
+`crash-data` volume. To update: `docker compose pull && docker compose up -d`.
+
+### 5. The Cloudflare tunnel
+
+The relay listens on `127.0.0.1:8787` only, so the tunnel is the one way in.
+In the Cloudflare dashboard (Zero Trust > Networks > Tunnels), add a public
+hostname such as `crash.example.com` to your tunnel:
+
+- cloudflared running on the VPS host: service `http://localhost:8787`.
+- cloudflared run by this compose file instead (`TUNNEL_TOKEN` in `.env`,
+  then `docker compose --profile tunnel up -d`): service
+  `http://crash-relay:8787`.
+
+The game is not a browser and cannot pass a challenge, so make sure nothing
+challenges it: if Bot Fight Mode or a WAF rule is on for the zone, add a skip
+rule for the path `/v1/crash` on that hostname. Do not put Cloudflare Access
+in front of it.
+
+The relay takes the client address from the `cf-connecting-ip` header that
+Cloudflare sets, for the per-address rate limit.
+
+### 6. The game repository's secrets
+
+In `modulated/limit_theory_redux` > Settings > Secrets and variables >
+Actions, add:
+
+| Secret | Value |
+| --- | --- |
+| `CRASH_UPLOAD_URL` | `https://crash.example.com` (no path) |
+| `CRASH_UPLOAD_KEY` | the upload key from step 3 |
+
+The release workflow passes them to the build as `LTR_CRASH_URL` and
+`LTR_CRASH_KEY`, which the engine bakes in. A build without them (a local
+build, a fork) sends nothing. To test a local build against the relay, set
+the same two variables when running the game.
+
+### 7. Agents
+
+Add the crash repository to the agent sessions that should fix crashes. An
+issue holds the build, the repro command when there is one, and the full
+report; later reports of the same crash are comments on it.
+
+## Configuration
+
+| Variable | Default | |
+| --- | --- | --- |
+| `UPLOAD_KEY` | (required) | The key the game sends |
+| `GITHUB_TOKEN` | (required) | Issues read/write on the crash repository |
+| `CRASH_REPO` | (required) | `owner/name` of the crash repository |
+| `BIND` | `0.0.0.0:8787` | Listen address inside the container |
+| `DATA_DIR` | `/data` | State and raw reports |
+| `RATE_PER_HOUR` | `30` | Reports per install, and per address, an hour |
+
+## Development
+
+```sh
+cargo test
+cargo clippy --all-targets -- -D warnings
+UPLOAD_KEY=dev GITHUB_TOKEN=... CRASH_REPO=you/scratch DATA_DIR=./data cargo run
+```
+
+It has its own Cargo workspace, apart from the engine's.
