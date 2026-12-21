@@ -415,9 +415,11 @@ Config.game = {
     -- next one's price; selling back loses `sellCut`. A realm sells at most
     -- `capitalMax` shares of a station in its capital; past `takenFrom`
     -- shares, each share bought counts `takenWeight` / 100 as share taken
-    -- from the owner. Dividends: `yieldPerHour` of the worth, paid every
-    -- `dividendEvery` seconds. Investing pays `investLabour` times the
-    -- materials of an expansion (Config.game.demand.construction).
+    -- from the owner. Dividends: `yieldPerHour` of the scarcity-adjusted
+    -- capped-stock worth, paid every `dividendEvery` seconds and bounded
+    -- across all stakes by `maxDividendsPerHour`. Investing pays
+    -- `investLabour` times the materials of an expansion
+    -- (Config.game.demand.construction).
     equity = {
         valueMult = 0.08,
         premium = 0.01,
@@ -425,7 +427,8 @@ Config.game = {
         capitalMax = 49,
         takenFrom = 25,
         takenWeight = 0.5,
-        yieldPerHour = 0.02,
+        yieldPerHour = 0.005,
+        maxDividendsPerHour = 4000,
         dividendEvery = 600,
         investLabour = 0.6,
     },
@@ -1349,13 +1352,29 @@ Config.game = {
         -- trades: the system's miners bring this many units an hour into
         -- each bid for one of its belt ores, and traders call this often
         offscreen = { minerUnitsPerHour = 240, traderVisitsPerHour = 3 },
-        -- Passive NPC docking & brokerage fees earned per interval (seconds)
-        passiveIncome = {
-            interval      = 60,
-            trading       = 850,
-            manufacturing = 550,
-            refinery      = 450,
-            hideout       = 350,
+        -- Activity-linked NPC docking & brokerage bonuses earned per interval
+        -- (seconds) from verified trade volume and active production lines,
+        -- with diminishing returns per additional outpost and a global cap.
+        -- Concealed hideouts (isHideout = true) earn zero public docking bonus.
+        dockingBonus = {
+            interval          = 60,
+            tradeRate         = 0.04,
+            perActiveLineHour = 350,
+            maxPerOutpostHour = {
+                trading       = 2400,
+                manufacturing = 1800,
+                refinery      = 1500,
+                hideout       = 0,
+            },
+            diminishingDecay  = 0.70,
+            globalHourlyCap   = 4500,
+        },
+        -- Recurring operating upkeep per hour (deducted every dockingBonus.interval)
+        upkeepPerHour = {
+            trading       = 1000,
+            manufacturing = 800,
+            refinery      = 600,
+            hideout       = 300,
         },
         -- An outpost's size, as a share of a generated station's
         scale = 0.8,
