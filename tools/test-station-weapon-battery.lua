@@ -14,6 +14,7 @@ ffi.cdef[[
     typedef struct RigidBody { int id; } RigidBody;
 ]]
 
+---@type string
 local repoRoot = (function()
     local thisFile = debug.getinfo(1, "S").source:gsub("^@", "")
     return thisFile:match("^(.*)[/\\]tools[/\\]test%-station%-weapon%-battery%.lua$") or "."
@@ -47,7 +48,7 @@ package.loaded["Core.ECS.Words"] = { getCoolName = function()
 end }
 package.loaded["Modules.CelestialObjects.Managers.UniverseManager.PositionCalculator"] = {
     ---@param rng HeadlessRNG
-    ---@param _ unknown
+    ---@param _ integer|nil
     ---@param radius number
     ---@return { x: number, y: number, z: number }
     universePosition = function(rng, _, radius)
@@ -218,9 +219,20 @@ HeadlessEnv.setGlobal("RigidBody", {
 HeadlessEnv.setGlobal("Intercept", {
     StepTrack = function(...)
         local n = select("#", ...)
+        ---@type table<integer, number>
         local out = select(n - 1, ...)
-        local cx, cy, cz = select(11, ...)
-        local mx, my, mz = select(14, ...)
+        ---@type number
+        local cx = select(11, ...)
+        ---@type number
+        local cy = select(12, ...)
+        ---@type number
+        local cz = select(13, ...)
+        ---@type number
+        local mx = select(14, ...)
+        ---@type number
+        local my = select(15, ...)
+        ---@type number
+        local mz = select(16, ...)
         out[0], out[1], out[2] = cx, cy, cz
         out[3], out[4], out[5] = mx, my, mz
         out[6], out[7], out[8] = 0, 0, 0
@@ -228,9 +240,21 @@ HeadlessEnv.setGlobal("Intercept", {
     end,
     Solve = function(...)
         local n = select("#", ...)
+        ---@type table<integer, number>
         local out = select(n - 1, ...)
-        local sx, sy, sz = select(1, ...)
-        local tx, ty, tz = select(7, ...)
+        ---@type number
+        local sx = select(1, ...)
+        ---@type number
+        local sy = select(2, ...)
+        ---@type number
+        local sz = select(3, ...)
+        ---@type number
+        local tx = select(7, ...)
+        ---@type number
+        local ty = select(8, ...)
+        ---@type number
+        local tz = select(9, ...)
+        ---@type number|nil
         local speed = select(16, ...)
         local dx, dy, dz = tx - sx, ty - sy, tz - sz
         local dist = math.sqrt(dx * dx + dy * dy + dz * dz)
@@ -311,19 +335,22 @@ end
 
 -- Mock physics world (clear LOS)
 local mockWorld = {
-    bodies = {},
-    hitTargetBody = nil,
-    addRigidBody = function(self, rb) self.bodies[rb] = true end,
-    removeRigidBody = function(self, rb) self.bodies[rb] = nil end,
-    rayCast = function(self)
-        return {
-            body = self.hitTargetBody,
-            posx = 0, posy = 0, posz = 0,
-            normx = 0, normy = 1, normz = 0,
-            t = 1,
-        }
-    end,
+    bodies = {} --[[@as table<RigidBody, boolean>]],
+    hitTargetBody = nil --[[@as RigidBody|nil]],
 }
+---@param rb RigidBody
+function mockWorld:addRigidBody(rb) self.bodies[rb] = true end
+---@param rb RigidBody
+function mockWorld:removeRigidBody(rb) self.bodies[rb] = nil end
+---@return { body: RigidBody|nil, posx: number, posy: number, posz: number, normx: number, normy: number, normz: number, t: number }
+function mockWorld:rayCast()
+    return {
+        body = self.hitTargetBody,
+        posx = 0, posy = 0, posz = 0,
+        normx = 0, normy = 1, normz = 0,
+        t = 1,
+    }
+end
 
 --------------------------------------------------------------------------------
 -- 1. SpaceStationEntity has Targetable and turretHardpoints
@@ -363,15 +390,15 @@ do
         Factions = Factions,
         WeaponBattery = WeaponBattery,
         StationGenerator = {
-            ---@param _ unknown
+            ---@param _ table<string, function>
             ---@param seed integer
-            ---@param cfg table<string, unknown>
+            ---@param cfg { archetype?: string, position?: Position, scale?: number }
             ---@return Entity
             createStation = function(_, seed, cfg)
                 local st = SpaceStationEntity(seed, {}, nil)
-                st.stationArchetype = cfg.archetype --[[@as string?]]
-                local rb = makeRigidBody(cfg.position --[[@as Position?]], 9.5)
-                rb:setScale((cfg.scale --[[@as number?]]) or 0.01)
+                st.stationArchetype = cfg.archetype
+                local rb = makeRigidBody(cfg.position, 9.5)
+                rb:setScale(cfg.scale or 0.01)
                 local rbCmp = assert(st:get(PhysicsComponents.RigidBody))
                 rbCmp:setRigidBody(rb --[[@as RigidBody]])
                 rbCmp.toWorldScaled = function(_, p) return rb:toWorldScaled(p --[[@as Position]]) end
@@ -395,6 +422,8 @@ do
 
     local function makePlanet(pos)
         local e = Entity.Create("PlanetEntity")
+        ---@param cmp Component
+        ---@return { getPos: fun(): Vec3d, getScale: fun(): number }|nil
         e.get = function(_, cmp)
             if cmp == PhysicsComponents.Transform then
                 return {
@@ -412,6 +441,9 @@ do
     local owner = assert(Polities:ownerOf(sysId))
     local hostilityLevel = 1
 
+    ---@class TestStationWithBattery : Entity
+    ---@field weaponBattery WeaponBattery
+
     local game = setmetatable({
         cfg = { maxStations = 4, stationOrbitMult = 2.0, stationScale = 0.01 },
         galaxy = galaxy,
@@ -420,6 +452,7 @@ do
         rng = RNG.Create(77),
         world = mockWorld,
         weaponCombat = weaponCombat,
+        stations = {} --[[@as TestStationWithBattery[] ]],
         planets = {
             makePlanet(Position(0, 0, 0)),
             makePlanet(Position(50, 0, 0)),

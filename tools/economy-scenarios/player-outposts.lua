@@ -18,13 +18,31 @@ local PlayerOutposts = {
     multiSeedColumn = "outpost",
 }
 
+---@class PlayerOutpostsActor : EconomySimActor
+---@field name string
+---@field kind string
+---@field record PlayerStation|nil
+---@field entity HeadlessEntity
+---@field key string
+---@field kitCost number
+---@field recipe ProductionDefinition|nil
+---@field retryAt number
+---@field elapsed number
+---@field spent number
+---@field earned number
+---@field runs integer
+---@field credits number
+---@field startCredits number
+
 ---@param key string
 ---@param ctx EconomySimContext
 ---@return ProductionDefinition|nil
 local function pickBestRecipe(key, ctx)
-    local recipes = PlayerStations:recipes(key)
+    local recipes = PlayerStations:recipes(key) --[[@as ProductionDefinition[] ]]
+    ---@type ProductionDefinition|nil, number|nil
     local best, bestRate = nil, nil
     for _, recipe in ipairs(recipes) do
+        ---@type number, number
         local cost, worth = 0, 0
         local ok = true
         for _, entry in ipairs(recipe.inputs) do
@@ -37,7 +55,8 @@ local function pickBestRecipe(key, ctx)
                 local _, bid = ctx.bestQuote(entry.item.id, "bid")
                 worth = worth + (bid or 0) * entry.count
             end
-            local rate = (worth - cost) / math.max(1, recipe.duration)
+            ---@type number
+            local rate = (worth - cost) / math.max(1, recipe.duration or 1)
             if not bestRate or rate > bestRate then
                 best, bestRate = recipe, rate
             end
@@ -47,7 +66,7 @@ local function pickBestRecipe(key, ctx)
 end
 
 ---@param ctx EconomySimContext
----@return EconomySimActor
+---@return PlayerOutpostsActor
 function PlayerOutposts.create(ctx)
     PlayerStations:reset()
     local kind = "refinery"
@@ -66,14 +85,15 @@ function PlayerOutposts.create(ctx)
     outpostEntity:add(ctx.OrderBookComponent())
     outpostEntity.marketKey = key
 
-    return {
+    ---@type PlayerOutpostsActor
+    local actor = {
         name = "Player Outpost",
         kind = kind,
         record = record,
         entity = outpostEntity,
         key = key,
         kitCost = kitCost,
-        recipe = nil --[[@as ProductionDefinition|nil]],
+        recipe = nil,
         retryAt = 0,
         elapsed = 0,
         spent = 0,
@@ -82,9 +102,10 @@ function PlayerOutposts.create(ctx)
         credits = Config.game.economy.startingCredits + kitCost,
         startCredits = Config.game.economy.startingCredits + kitCost,
     }
+    return actor
 end
 
----@param actor EconomySimActor
+---@param actor PlayerOutpostsActor
 ---@param ctx EconomySimContext
 local function startOutpostLine(actor, ctx)
     local best = pickBestRecipe(actor.key, ctx)
@@ -98,7 +119,7 @@ local function startOutpostLine(actor, ctx)
     end
 end
 
----@param actor EconomySimActor
+---@param actor PlayerOutpostsActor
 ---@param dt number
 ---@param ctx EconomySimContext
 function PlayerOutposts.update(actor, dt, ctx)
@@ -122,6 +143,7 @@ function PlayerOutposts.update(actor, dt, ctx)
     end
     actor.spent = actor.spent + (before - ctx.PlayerWallet:get())
 
+    ---@type table<integer, integer>
     local madeBefore = {}
     for _, entry in ipairs(actor.recipe.outputs) do
         madeBefore[entry.item.id] = hangar:count(entry.item.id)
@@ -148,7 +170,7 @@ function PlayerOutposts.update(actor, dt, ctx)
     ctx.useStore(nil)
 end
 
----@param actor EconomySimActor
+---@param actor PlayerOutpostsActor
 ---@param ctx EconomySimContext
 ---@param out fun(fmt: string, ...)
 function PlayerOutposts.report(actor, ctx, out)

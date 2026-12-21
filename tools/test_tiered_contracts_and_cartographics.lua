@@ -11,6 +11,7 @@
     - Station tab bar 1920x1080 width budget with Cartographics included
 -----------------------------------------------------------------------------]=]
 
+---@type string
 local repoRoot = (function()
     local thisFile = debug.getinfo(1, "S").source:gsub("^@", "")
     local dir = thisFile:match("^(.*)[/\\]tools[/\\]test_tiered_contracts_and_cartographics%.lua$")
@@ -134,7 +135,9 @@ local galaxy = {
     },
 }
 
+---@type { line: string, color: Color|nil }[]
 local logged = {}
+---@type { text: string, color: Color|nil }[]
 local notifications = {}
 local rawGame = {
     currentSystemId = 1,

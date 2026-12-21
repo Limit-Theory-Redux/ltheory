@@ -10,6 +10,7 @@
   Exit status 1 on any assertion failure.
 ------------------------------------------------------------------------------]]
 
+---@type string
 local repoRoot = (function()
     local thisFile = debug.getinfo(1, "S").source:gsub("^@", "")
     local dir = thisFile:match("^(.*)[/\\]tools[/\\]test%-feedback%-cue%.lua$")
@@ -19,13 +20,15 @@ end)()
 package.path = table.concat({
     repoRoot .. "/script/?.lua",
     repoRoot .. "/script/?/__init__.lua",
+    repoRoot .. "/tools/?.lua",
     package.path,
 }, ";")
 
 -- Shared headless engine shims
-local HeadlessEnv = dofile(repoRoot .. "/tools/lib/headless_env.lua")
+local HeadlessEnv = require("lib.headless_env")
 HeadlessEnv.setup({ repoRoot = repoRoot })
 
+---@type string[]
 local warnMessages = {}
 HeadlessEnv.setGlobal("Log", {
     Warn = function(fmt, ...)
@@ -65,6 +68,7 @@ dofile(repoRoot .. "/script/Config/Render/SpeedFeelConfig.lua")
 -- Real CameraShake + lightweight CameraManager stub
 local CameraShake = require("Modules.Cameras.Managers.CameraShake")
 local mockEye = { x = 0, y = 0, z = 0 }
+---@type CameraShake
 local mockShake = CameraShake()
 local mockActiveCamera = "main"
 
@@ -78,6 +82,7 @@ HeadlessEnv.setPreload("Modules.Cameras.Managers.CameraManager", function()
 end)
 
 -- Mock audio sink on Meridian
+---@type { kind: string, vol: number|nil }[]
 local playedSfx = {}
 local mockMeridian = {
     docked = nil --[[@as table<string, unknown>|nil]],
@@ -143,7 +148,9 @@ local f = assert(io.open(sfxRsPath, "r"), "unable to open " .. sfxRsPath)
 local sfxRs = f:read("*a")
 f:close()
 
+---@type table<string, boolean>
 local rustVoices = {}
+---@type string|nil
 local allBlock = sfxRs:match("pub const ALL_SFX_NAMES:%s*&%[&str%]%s*=%s*&%[(.-)%];")
 check("parsed ALL_SFX_NAMES from sfx.rs", allBlock ~= nil)
 if allBlock then
@@ -165,7 +172,9 @@ for eventName, spec in pairs(FeedbackCue.EVENTS) do
         )
     end
     if spec.impulse then
-        local prof = Config.render.speedFeel.impulses[spec.impulse]
+        ---@type table<string, { cap: number }>
+        local impulses = Config.render.speedFeel.impulses --[[@as table<string, { cap: number }>]]
+        local prof = impulses[spec.impulse --[[@as string]]]
         check("FeedbackCue.EVENTS." .. eventName .. " maps to valid impulse profile", prof ~= nil)
     end
 end

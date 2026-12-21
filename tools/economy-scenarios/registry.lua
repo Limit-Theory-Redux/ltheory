@@ -5,18 +5,20 @@
 
 local Registry = {}
 
+---@type EconomySimPlugin[]
 Registry.plugins = {
-    require("economy-scenarios.salvager"),
-    require("economy-scenarios.gas-miner"),
-    require("economy-scenarios.flux-harvester"),
-    require("economy-scenarios.player-outposts"),
-    require("economy-scenarios.station-equity"),
-    require("economy-scenarios.faction-tariffs"),
-    require("economy-scenarios.market-events"),
-    require("economy-scenarios.lunar-mining"),
-    require("economy-scenarios.hull-upgrades"),
+    require("economy-scenarios.salvager") --[[@as EconomySimPlugin]],
+    require("economy-scenarios.gas-miner") --[[@as EconomySimPlugin]],
+    require("economy-scenarios.flux-harvester") --[[@as EconomySimPlugin]],
+    require("economy-scenarios.player-outposts") --[[@as EconomySimPlugin]],
+    require("economy-scenarios.station-equity") --[[@as EconomySimPlugin]],
+    require("economy-scenarios.faction-tariffs") --[[@as EconomySimPlugin]],
+    require("economy-scenarios.market-events") --[[@as EconomySimPlugin]],
+    require("economy-scenarios.lunar-mining") --[[@as EconomySimPlugin]],
+    require("economy-scenarios.hull-upgrades") --[[@as EconomySimPlugin]],
 }
 
+---@type table<string, EconomySimPlugin>
 Registry.byId = {}
 for _, plugin in ipairs(Registry.plugins) do
     Registry.byId[plugin.id] = plugin

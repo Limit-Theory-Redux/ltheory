@@ -7,6 +7,7 @@
       luajit tools/test_market_intel.lua --bench   -- run tests + benchmark
 ------------------------------------------------------------------------------]]
 
+---@type string
 local repoRoot = (function()
     local thisFile = debug.getinfo(1, "S").source:gsub("^@", "")
     local dir = thisFile:match("^(.*)[/\\]tools[/\\]test_market_intel%.lua$")
@@ -48,7 +49,9 @@ local function assertNear(actual, expected, eps, msg)
 end
 
 --- Collect all defined item IDs from res/data/items.toml
+---@return integer[]
 local function loadAllItemIds()
+    ---@type integer[]
     local ids = {}
     for id = 1, 10000 do
         if Items:getDefinition(id) then
@@ -65,11 +68,15 @@ assert(#ALL_ITEM_IDS >= 250, "expected at least 250 items in res/data/items.toml
 ---@param numSystems integer
 ---@return Galaxy
 local function buildGalaxy(numSystems)
+    ---@type { id: integer, name: string, links: integer[] }[]
     local systems = {}
+    ---@type { a: integer, b: integer }[]
     local links = {}
     for i = 1, numSystems do
         systems[i] = { id = i, name = "System " .. i, links = {} }
     end
+    ---@param a integer
+    ---@param b integer
     local function addLink(a, b)
         local id = #links + 1
         links[id] = { a = a, b = b }
@@ -93,6 +100,7 @@ end
 ---@param quoteMap table<integer, { ask?: number, bid?: number, last?: number }>
 ---@return OrderBookComponent
 local function makeBook(quoteMap)
+    ---@type integer[]
     local itemIds = {}
     for id in pairs(quoteMap) do itemIds[#itemIds + 1] = id end
     table.sort(itemIds)
@@ -118,13 +126,20 @@ end
 ---@field jumps integer
 ---@field age number
 
+---@class TestSpreadOpts
+---@field maxBudget? number
+---@field cargoCapacity? number
+---@field affordableOnly? boolean
+---@field sortBy? string
+---@field uniqueItems? boolean
+
 --- Reference brute-force O(S^2 * I) implementation matching the original MarketIntel:bestSpreads.
 ---@param intel MarketIntel
 ---@param galaxy Galaxy
 ---@param fromId integer
 ---@param now number
 ---@param limit? integer
----@param opts? table<string, unknown>
+---@param opts? TestSpreadOpts
 ---@return TestSpreadEntry[]
 local function bruteForceBestSpreads(intel, galaxy, fromId, now, limit, opts)
     opts = opts or {}
@@ -135,7 +150,9 @@ local function bruteForceBestSpreads(intel, galaxy, fromId, now, limit, opts)
     local sortBy = opts.sortBy or "margin"
     local uniqueItems = opts.uniqueItems ~= false
 
+    ---@type TestSpreadEntry[]
     local best = {}
+    ---@type table<integer, TestSpreadEntry>
     local bestByItem = {}
 
     for _, from in ipairs(nearby) do
@@ -159,6 +176,7 @@ local function bruteForceBestSpreads(intel, galaxy, fromId, now, limit, opts)
                                     units = math.min(units, maxByHold)
                                 end
                                 local tripProfit = units * margin
+                                ---@type TestSpreadEntry
                                 local entry = {
                                     item = def,
                                     buyAt = from, buyPrice = quote.ask,
@@ -167,8 +185,8 @@ local function bruteForceBestSpreads(intel, galaxy, fromId, now, limit, opts)
                                     roi = roi,
                                     units = units,
                                     tripProfit = tripProfit,
-                                    jumps = math.max(from.jumps, to.jumps),
-                                    age = math.max(from.age, to.age),
+                                    jumps = math.max(from.jumps or 0, to.jumps or 0),
+                                    age = math.max(from.age or 0, to.age or 0),
                                 }
                                 if uniqueItems then
                                     local prev = bestByItem[itemId]
@@ -235,6 +253,7 @@ local function assertSpreadsEquivalent(actual, expected, sortBy, ctx)
         end
     end
     -- When limit is large enough to include all items, verify exact item -> route match
+    ---@type table<integer, TestSpreadEntry>
     local byId = {}
     for _, e in ipairs(expected) do byId[e.item.id] = e end
     for _, a in ipairs(actual) do
@@ -330,6 +349,7 @@ end
 
 local function testEquivalenceRandomized()
     local galaxy = buildGalaxy(8)
+    ---@type integer[]
     local sampleItems = {}
     for i = 1, 40 do sampleItems[i] = ALL_ITEM_IDS[i] end
 
@@ -339,6 +359,7 @@ local function testEquivalenceRandomized()
         MarketIntel:setRange(3)
         for s = 1, 12 do
             local sysId = ((s - 1) % 8) + 1
+            ---@type table<integer, { ask?: number, bid?: number }>
             local quotes = {}
             for _, itemId in ipairs(sampleItems) do
                 if math.random() < 0.75 then
@@ -398,8 +419,11 @@ local function testNearbyCachingAndInvalidation()
         end,
     }))
 
+    ---@type string[]
     local renderedAges = {}
+    ---@type string[]
     local renderedGoods = {}
+    ---@type string|nil
     local nextPickedMode = nil
     local mockState = {
         galaxy = buildGalaxy(6),
@@ -423,14 +447,17 @@ local function testNearbyCachingAndInvalidation()
         query = function() return "" end,
         matches = function() return true end,
         sorter = function() return { key = "dist", asc = true } end,
-        ---@param rows table<integer, unknown>
+        ---@param rows table<string, number|string|boolean>[]
         ---@param sort { key: string, asc: boolean }
-        ---@param by table<string, fun(row: unknown): unknown>
-        ---@param tie? fun(row: unknown): unknown
-        ---@return table<integer, unknown>
+        ---@param by table<string, fun(row: table<string, number|string|boolean>): number|string>
+        ---@param tie? fun(row: table<string, number|string|boolean>): number|string
+        ---@return table<string, number|string|boolean>[]
         sortRows = function(rows, sort, by, tie)
             local get = by[sort.key]
             if not get then return rows end
+            ---@param a table<string, number|string|boolean>
+            ---@param b table<string, number|string|boolean>
+            ---@return boolean
             table.sort(rows, function(a, b)
                 local va, vb = get(a), get(b)
                 if va == vb then return tie and tie(a) < tie(b) or false end
@@ -479,7 +506,7 @@ local function testNearbyCachingAndInvalidation()
         dragging = function() return false end,
         hovered = function() return false end,
     }
-    package.loaded["UI.HmGui.Views.Gameplay.StationTabs.Nearby"] = nil
+    rawset(package.loaded, "UI.HmGui.Views.Gameplay.StationTabs.Nearby", nil)
     local nearbyTab = require("UI.HmGui.Views.Gameplay.StationTabs.Nearby")
 
     MarketIntel:reset()
@@ -602,6 +629,7 @@ local function runBenchmark()
     for sysId = 1, numSystems do
         for k = 1, stationsPerSystem do
             local key = string.format("sys%02d_st%d", sysId, k)
+            ---@type table<integer, { ask?: number, bid?: number, last?: number }>
             local quotes = {}
             for _, itemId in ipairs(ALL_ITEM_IDS) do
                 local def = Items:getDefinition(itemId)
@@ -623,6 +651,10 @@ local function runBenchmark()
         uniqueItems = true,
     }
 
+    ---@param label string
+    ---@param iters integer
+    ---@param fn fun()
+    ---@return number, number
     local function measure(label, iters, fn)
         -- Warmup
         for _ = 1, 3 do fn() end
@@ -684,7 +716,7 @@ local function runBenchmark()
             local rec = cachedNearby[i]
             sum = sum + (rec.quoteCount or 0) + math.max(0, now - rec.at)
         end
-        return sum + #cachedSpreads
+        assert(sum + #cachedSpreads >= 0)
     end)
 
     print(string.rep("-", 78))

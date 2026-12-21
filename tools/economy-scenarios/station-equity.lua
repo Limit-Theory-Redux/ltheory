@@ -18,11 +18,32 @@ local StationEquityScenario = {
     multiSeedColumn = "equity",
 }
 
+---@class StationEquityDock
+---@field key string
+---@field label string
+---@field entity HeadlessEntity
+---@field faction string
+
+---@class StationEquityActor : EconomySimActor
+---@field name string
+---@field game Meridian
+---@field docks StationEquityDock[]
+---@field createdPolity boolean
+---@field targetKey string
+---@field targetLabel string
+---@field bought boolean
+---@field shares number
+---@field paid number
+---@field dividends number
+---@field credits number
+---@field startCredits number
+
 --- Build a headless game facade with numeric station keys ("1:1", "1:2", ...)
 --- as required by `StationEquity:value` and `StationEquity:canBuy`.
 ---@param ctx EconomySimContext
----@return Meridian, { key: string, label: string, entity: unknown, faction: string }[]
+---@return Meridian, StationEquityDock[]
 local function buildEquityGame(ctx)
+    ---@type StationEquityDock[]
     local docks = {}
     for idx, station in ipairs(ctx.homeStations) do
         docks[#docks + 1] = {
@@ -39,6 +60,7 @@ local function buildEquityGame(ctx)
     return rawGame --[[@as Meridian]], docks
 end
 
+---@return boolean
 local function ensureHeadlessPolity()
     if not Polities:ownerOf(1) then
         local rawPolity = {
@@ -65,6 +87,8 @@ local function ensureHeadlessPolity()
     return false
 end
 
+---@param ctx EconomySimContext
+---@return StationEquityActor
 function StationEquityScenario.create(ctx)
     StationEquity:reset()
     local createdPolity = ensureHeadlessPolity()
@@ -73,6 +97,7 @@ function StationEquityScenario.create(ctx)
     local targetKey = docks[1] and docks[1].key or "1:1"
     local estCost = StationEquity:cost(game, targetKey, 25) or 0
     local startBudget = math.max(Config.game.economy.startingCredits, 500000, math.ceil(estCost * 1.25))
+    ---@type StationEquityActor
     local actor = {
         name = "Station Equity",
         game = game,
@@ -90,7 +115,7 @@ function StationEquityScenario.create(ctx)
     return actor
 end
 
----@param actor EconomySimActor
+---@param actor StationEquityActor
 ---@param dt number
 ---@param ctx EconomySimContext
 function StationEquityScenario.update(actor, dt, ctx)
@@ -98,6 +123,7 @@ function StationEquityScenario.update(actor, dt, ctx)
         local ok = StationEquity:buy(actor.game, actor.targetKey, actor.targetLabel, 25)
         if ok then
             actor.bought = true
+            ---@type { shares: number, paid: number, earned: number }|nil
             local stake = StationEquity.stakes[actor.targetKey]
             actor.shares = stake and stake.shares or 0
             actor.paid = stake and stake.paid or 0
@@ -112,10 +138,11 @@ function StationEquityScenario.update(actor, dt, ctx)
     end
 end
 
----@param actor EconomySimActor
+---@param actor StationEquityActor
 ---@param ctx EconomySimContext
 ---@param out fun(fmt: string, ...)
 function StationEquityScenario.report(actor, ctx, out)
+    ---@type { shares: number, paid: number, earned: number }|nil
     local stake = StationEquity.stakes[actor.targetKey]
     local shares = stake and stake.shares or actor.shares
     local paid = stake and stake.paid or actor.paid

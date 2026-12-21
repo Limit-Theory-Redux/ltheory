@@ -9,6 +9,7 @@
   Exit status 1 on any assertion failure.
 ------------------------------------------------------------------------------]]
 
+---@type string
 local repoRoot = (function()
     local thisFile = debug.getinfo(1, "S").source:gsub("^@", "")
     local dir = thisFile:match("^(.*)[/\\]tools[/\\]test%-camera%-impulse%.lua$")
@@ -76,6 +77,7 @@ dofile(repoRoot .. "/script/Config/Render/SpeedFeelConfig.lua")
 -- Real CameraShake + lightweight CameraManager stub
 local CameraShake = require("Modules.Cameras.Managers.CameraShake")
 local mockEye = { x = 0, y = 0, z = 0 }
+---@type CameraShake
 local mockShake = CameraShake()
 local mockFovOffset = 0
 local mockActiveCamera = "main"
@@ -202,6 +204,13 @@ HeadlessEnv.setGlobal("Meridian", mockMeridian)
 
 local Units = require("Shared.Units")
 local CameraImpulse = require("Modules.Cameras.Managers.CameraImpulse")
+---@class TestSpeedFeelSystem
+---@field getShakeIntensity fun(self: TestSpeedFeelSystem): number
+---@field enable fun(self: TestSpeedFeelSystem, game: Meridian)
+---@field onPreRender fun(self: TestSpeedFeelSystem, ev: { deltaTime: fun(): number })
+---@field resetState fun(self: TestSpeedFeelSystem)
+
+---@type TestSpeedFeelSystem
 local SpeedFeelSystem = require("Modules.Rendering.Systems.SpeedFeelSystem")
 local UserSettings = require("Shared.UserSettings")
 local DebrisImpact = require("Shared.Helpers.DebrisImpact")
@@ -429,7 +438,7 @@ resetAll()
 local hullCap = Config.render.speedFeel.impulses.hullHit.cap
 mockGameState.render.shakeIntensity = 2.0 -- even at 200% intensity, rapid fire stays bounded
 for i = 1, 50 do
-    simClock = simClock + 0.02
+    simClock = (simClock --[[@as number]]) + 0.02
     CameraImpulse.emit("hullHit", 60)
     check("rapid hull fire at 200% bounded by cap (< 1.0)",
         mockShake.trauma <= hullCap + 1e-6 and mockShake.trauma < 1.0,
