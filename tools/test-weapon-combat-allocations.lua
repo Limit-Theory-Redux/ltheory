@@ -163,7 +163,7 @@ HeadlessEnv.setGlobal("TargetSurface", {
     Create = function()
         return {
             getTriangleCount = function() return 12 end,
-            ---@param _ { getTriangleCount: fun(): integer }
+            ---@param _ TargetSurface
             ---@param seed GameSeed
             ---@param time number
             ---@param vx number
@@ -387,18 +387,18 @@ local function makeBattery(shipPos, weapons)
     shipRbCmp.toWorldScaled = function(_, p) return shipRb:toWorldScaled(p --[[@as Position]]) end
     local ship = Entity.Create("TestArmedShip", shipRbCmp, CoreComponents.Health(5000))
 
-    ---@class TestAllocationTurretMount
+    ---@class TestAllocationTurret
     ---@field mountId string
     ---@field entity Entity
     ---@field component TurretComponent
     ---@field body TestRigidBody
     ---@field parentBody TestRigidBody
     ---@field localPosition Position
-    ---@field localRotation Quat|{ x: number, y: number, z: number, w: number }
+    ---@field localRotation TestQuat
 
-    ---@type TestAllocationTurretMount[]
+    ---@type TestAllocationTurret[]
     local turrets = {}
-    ---@type table<string, TestAllocationTurretMount>
+    ---@type table<string, TestAllocationTurret>
     local turretsById = {}
     ---@type string[]
     local mountIds = {}
@@ -418,6 +418,7 @@ local function makeBattery(shipPos, weapons)
         })
         local mountEntity = Entity.Create("Mount_" .. mountId, turretCmp)
         local mountBody = makeRigidBody(shipPos, Units.m(5))
+        ---@type TestAllocationTurret
         local turret = {
             mountId = mountId,
             entity = mountEntity,

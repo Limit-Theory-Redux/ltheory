@@ -56,7 +56,7 @@ scale = 0.019
 stats = { maxHealth = 1200, maxShield = 300, shieldRegen = 9 }
 capacitor = { maxCharge = 48, chargeRate = 28 }
 sockets = [
-    { pairId = "ForeHeavy", zone = "Fore", surfaceBand = "Top", mountSizeClass = "L", mountRole = "Heavy", z = 0.8, xFactor = 0.45 },
+    { pairId = "ForeHeavy", zone = "Fore", surfaceBand = "Top", mountSizeClass = "M", mountRole = "Heavy", z = 0.8, xFactor = 0.45 },
     { pairId = "MidPd", zone = "Mid", surfaceBand = "Top", mountSizeClass = "S", mountRole = "PointDefense", z = -0.55, xFactor = 0.6 },
 ]
 
@@ -72,7 +72,7 @@ scale = 0.026
 stats = { maxHealth = 2200, maxShield = 600, shieldRegen = 14 }
 capacitor = { maxCharge = 70.0, chargeRate = 38.0 }
 sockets = [
-    { pairId = "ForeHeavy", zone = "Fore", surfaceBand = "Top", mountSizeClass = "L", mountRole = "Heavy", z = 0.9, xFactor = 0.45 },
+    { pairId = "ForeHeavy", zone = "Fore", surfaceBand = "Top", mountSizeClass = "M", mountRole = "Heavy", z = 0.9, xFactor = 0.45 },
     { pairId = "MidOuter", zone = "Mid", surfaceBand = "Top", mountSizeClass = "M", mountRole = "Line", z = -0.45, xFactor = 0.6 },
 ]
 
@@ -243,7 +243,7 @@ scale = 0.025
 stats = { maxHealth = 1850, maxShield = 560, shieldRegen = 15 }
 capacitor = { maxCharge = 92.0, chargeRate = 48.0 }
 sockets = [
-    { pairId = "ForeHeavy", zone = "Fore", surfaceBand = "Top", mountSizeClass = "L", mountRole = "Heavy", z = 0.92, xFactor = 0.36 },
+    { pairId = "ForeHeavy", zone = "Fore", surfaceBand = "Top", mountSizeClass = "M", mountRole = "Heavy", z = 0.92, xFactor = 0.36 },
     { pairId = "MidPd", zone = "Mid", surfaceBand = "Top", mountSizeClass = "S", mountRole = "PointDefense", z = -0.5, xFactor = 0.54 },
 ]
 
@@ -260,7 +260,7 @@ scale = 0.026
 stats = { maxHealth = 2950, maxShield = 920, shieldRegen = 20 }
 capacitor = { maxCharge = 76.0, chargeRate = 42.0 }
 sockets = [
-    { pairId = "ForeHeavy", zone = "Fore", surfaceBand = "Top", mountSizeClass = "L", mountRole = "Heavy", z = 0.8, xFactor = 0.58 },
+    { pairId = "ForeHeavy", zone = "Fore", surfaceBand = "Top", mountSizeClass = "M", mountRole = "Heavy", z = 0.8, xFactor = 0.58 },
     { pairId = "MidOuter", zone = "Mid", surfaceBand = "Top", mountSizeClass = "M", mountRole = "Line", z = -0.35, xFactor = 0.62 },
 ]
 

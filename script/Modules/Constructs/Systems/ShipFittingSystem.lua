@@ -1,5 +1,6 @@
 local Fittings = require("Shared.Registries.Fittings")
 local FittingDefinition = require("Shared.Types.FittingDefinition")
+local WeaponMountSizing = require("Shared.Helpers.WeaponMountSizing")
 local ConstructComponents = require("Modules.Constructs.Components")
 local CoreComponents = require("Modules.Core.Components")
 
@@ -25,10 +26,6 @@ local CoreComponents = require("Modules.Core.Components")
 local ShipFittingSystem = {}
 
 local Stat = FittingDefinition.Stat
-
---- How big a mount is, in order, so a weapon can be put in anything at least
---- as large.
-local SIZE_ORDER = { s = 1, m = 2, l = 3, c = 4 }
 
 --- Hull and module size classes, smallest first.
 local CLASS_ORDER = { S = 1, M = 2, L = 3, C = 4 }
@@ -348,7 +345,10 @@ end
 function ShipFittingSystem:weaponFits(def, sizeClass)
     if not def or not def:isWeapon() then return false end
     if not sizeClass or not def.sizeClass then return true end
-    return (SIZE_ORDER[sizeClass] or 0) >= (SIZE_ORDER[def.sizeClass] or 0)
+    if not WeaponMountSizing:isValid(sizeClass) or not WeaponMountSizing:isValid(def.sizeClass) then
+        return false
+    end
+    return WeaponMountSizing:fits(sizeClass, def.sizeClass)
 end
 
 --- Fit a weapon into a mount, out of `store`. Whatever was there goes back

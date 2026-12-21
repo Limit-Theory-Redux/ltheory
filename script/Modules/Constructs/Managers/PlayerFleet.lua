@@ -1,5 +1,6 @@
 local Hulls = require("Shared.Registries.Hulls")
 local Fittings = require("Shared.Registries.Fittings")
+local WeaponMountSizing = require("Shared.Helpers.WeaponMountSizing")
 local ConstructComponents = require("Modules.Constructs.Components")
 local ShipFittingSystem = require("Modules.Constructs.Systems.ShipFittingSystem")
 
@@ -366,7 +367,12 @@ function PlayerFleet:restore(entity, turrets, spare)
     for mountId, id in pairs(ship.weapons or {}) do
         local def = Fittings:get(id)
         local mount = mounts[mountId]
-        if def and mount and ShipFittingSystem:weaponFits(def, mount.sizeClass) then
+        local fitsSize = mount and def
+            and (not mount.sizeClass or not def.sizeClass
+                or (WeaponMountSizing:isValid(mount.sizeClass)
+                    and WeaponMountSizing:isValid(def.sizeClass)
+                    and WeaponMountSizing:fits(mount.sizeClass, def.sizeClass)))
+        if def and mount and fitsSize and ShipFittingSystem:weaponFits(def, mount.sizeClass) then
             loadout:setWeapon(mountId, def)
         elseif def then
             handBack(def)
@@ -385,7 +391,13 @@ function PlayerFleet:restore(entity, turrets, spare)
             local def = Fittings:get(id)
             local placed = false
             for _, mount in ipairs(ordered) do
-                if def and not loadout:getWeapon(mount.mountId) and ShipFittingSystem:weaponFits(def, mount.sizeClass) then
+                local fitsSize = def
+                    and (not mount.sizeClass or not def.sizeClass
+                        or (WeaponMountSizing:isValid(mount.sizeClass)
+                            and WeaponMountSizing:isValid(def.sizeClass)
+                            and WeaponMountSizing:fits(mount.sizeClass, def.sizeClass)))
+                if def and not loadout:getWeapon(mount.mountId) and fitsSize
+                    and ShipFittingSystem:weaponFits(def, mount.sizeClass) then
                     loadout:setWeapon(mount.mountId, def)
                     placed = true
                     break

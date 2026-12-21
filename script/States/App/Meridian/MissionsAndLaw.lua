@@ -6,6 +6,7 @@
 return function(MeridianClass, D)
     -- Declared here so the methods below extend the class
     ---@class Meridian
+    ---@field scan? { record: NpcRecord, t: number }
     local Meridian = MeridianClass
     local ShipVoice = D.ShipVoice
     local FeedbackCue = D.FeedbackCue

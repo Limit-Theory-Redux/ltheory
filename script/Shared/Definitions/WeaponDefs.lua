@@ -35,10 +35,10 @@ local function laserDefinition(id, name, profileId)
         category = Enums.Weapon.Category.Turret,
         range = range(68000), -- 68 km
         damage = 0,
-        damagePerSecond = profile.damagePerSecond * 0.855,
+        damagePerSecond = profile.damagePerSecond * 1.625,
         cooldown = 0.08,
         interShotGap = 0,
-        capacitorCost = 0.18,
+        capacitorCost = 0.32,
         capacitorGroup = Enums.Weapon.CapacitorGroup.Laser,
         turretScale = 0.0005,
         mountSizeClass = Enums.Weapon.MountSizeClass.M,
@@ -103,10 +103,10 @@ WeaponDefinition {
     name = "Plasma Turret",
     category = Enums.Weapon.Category.Turret,
     range = range(60000), -- 60 km
-    damage = 28.5,
+    damage = 57.6,
     cooldown = 0.80,
     interShotGap = 0.12,
-    capacitorCost = 1.0,
+    capacitorCost = 3.0,
     capacitorGroup = Enums.Weapon.CapacitorGroup.Plasma,
     turretScale = 0.00075,
     mountSizeClass = Enums.Weapon.MountSizeClass.M,
@@ -149,11 +149,11 @@ WeaponDefinition {
     name = "Laser Bolt Turret",
     category = Enums.Weapon.Category.Turret,
     range = range(64000), -- 64 km
-    damage = 7.0,
+    damage = 14.0,
     -- Point defense / light skirmisher: rapid, steady cycling.
     cooldown = 0.20,
     interShotGap = 0.02,
-    capacitorCost = 0.22,
+    capacitorCost = 0.26,
     capacitorGroup = Enums.Weapon.CapacitorGroup.Laser,
     turretScale = 0.00045,
     mountSizeClass = Enums.Weapon.MountSizeClass.S,
@@ -200,7 +200,7 @@ WeaponDefinition {
     beamDuration = 1.1,
     cooldown = 3.2,
     interShotGap = 0,
-    capacitorCost = 4.2,
+    capacitorCost = 70.0,
     capacitorGroup = Enums.Weapon.CapacitorGroup.Laser,
     turretScale = 0.00125,
     mountSizeClass = Enums.Weapon.MountSizeClass.C,
@@ -280,16 +280,16 @@ WeaponDefinition(missileDefinition(
     Enums.Weapon.Type.MissileRocket,
     "M Rocket Launcher",
     Enums.Weapon.MountSizeClass.M,
-    1.4,
-    39,
+    5.6,
+    73.0,
     1.75))
 
 WeaponDefinition(missileDefinition(
     Enums.Weapon.Type.MissileTorpedo,
     "L Torpedo Launcher",
     Enums.Weapon.MountSizeClass.L,
-    2.8,
-    510,
+    32.0,
+    374,
     3.4))
 
 WeaponDefinition {
@@ -299,10 +299,10 @@ WeaponDefinition {
     -- Anti-fighter screen: blistering tracking + 1.45x anti-swarm bonus vs S hulls,
     -- lower raw DPS vs armored M/L/C hulls.
     range = range(48000), -- 48 km
-    damage = 7.5,
+    damage = 14.0,
     cooldown = 0.28,
     interShotGap = 0.03,
-    capacitorCost = 0.30,
+    capacitorCost = 0.35,
     capacitorGroup = Enums.Weapon.CapacitorGroup.Plasma,
     turretScale = 0.0005,
     mountSizeClass = Enums.Weapon.MountSizeClass.S,
@@ -345,10 +345,10 @@ WeaponDefinition {
     category = Enums.Weapon.Category.Turret,
     -- Anti-armor sniper: heavy hypervelocity slug at long range, slow to track close orbiters.
     range = range(135000), -- 135 km
-    damage = 405,
+    damage = 235,
     cooldown = 1.65,
     interShotGap = 0.10,
-    capacitorCost = 2.4,
+    capacitorCost = 18.0,
     capacitorGroup = Enums.Weapon.CapacitorGroup.Plasma,
     turretScale = 0.0007,
     mountSizeClass = Enums.Weapon.MountSizeClass.L,

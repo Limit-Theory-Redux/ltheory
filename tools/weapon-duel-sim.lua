@@ -25,6 +25,7 @@ HeadlessEnv.setup({ repoRoot = repoRoot, quietWarn = true })
 -- Load real game data
 local WeaponClassData = require("Shared.Data.WeaponClassData")
 local LoadoutRangePolicy = require("Shared.Helpers.LoadoutRangePolicy")
+local WeaponMountSizing = require("Shared.Helpers.WeaponMountSizing")
 require("Shared.Definitions.WeaponDefs")
 local WeaponRegistry = require("Shared.Registries.WeaponRegistry")
 local DefenseComponent = require("Modules.Constructs.Components.DefenseComponent")
@@ -523,11 +524,59 @@ if not onlyHull then
     end
 
     -- 4. Multi-mount / Keystone / N-vs-1 Fleet Simulator
+    --- Assert that every weapon in `mountsSpec` legally fits an available socket
+    --- on `hull` according to `WeaponMountSizing:fits` (each mirrored socket
+    --- pair provides 2 physical mounts).
+    ---@param hull HullDefinition
+    ---@param mountsSpec { wep: string, count?: integer }[]
+    local function assertLoadoutFitsHull(hull, mountsSpec)
+        ---@type string[]
+        local available = {}
+        for _, s in ipairs(hull.sockets or {}) do
+            available[#available + 1] = s.mountSizeClass
+            available[#available + 1] = s.mountSizeClass
+        end
+        table.sort(available, function(a, b)
+            return (WeaponMountSizing:order(a) or 0) < (WeaponMountSizing:order(b) or 0)
+        end)
+        ---@type { wep: DuelWeaponEntry, size: string }[]
+        local requested = {}
+        for _, m in ipairs(mountsSpec) do
+            ---@type DuelWeaponEntry
+            local w = assert(WEAPON_BY_SHORT[m.wep:lower()], "Unknown weapon in fleet spec: " .. tostring(m.wep))
+            ---@type string
+            local wSize = w.def.mountSizeClass or w.size or "s"
+            for _ = 1, (m.count or 2) do
+                requested[#requested + 1] = { wep = w, size = wSize }
+            end
+        end
+        -- Assign largest weapons first so greedy matching is exact for a total order.
+        table.sort(requested, function(a, b)
+            return (WeaponMountSizing:order(a.size) or 0) > (WeaponMountSizing:order(b.size) or 0)
+        end)
+        ---@type boolean[]
+        local used = {}
+        for _, req in ipairs(requested) do
+            local placed = false
+            for idx, mountSize in ipairs(available) do
+                if not used[idx] and WeaponMountSizing:fits(mountSize, req.size) then
+                    used[idx] = true
+                    placed = true
+                    break
+                end
+            end
+            assert(placed, string.format(
+                "Illegal loadout on %s (%s): weapon %s (size %s) does not fit any available socket",
+                hull.name, hull.class, req.wep.short, tostring(req.size)))
+        end
+    end
+
     ---@param hull HullDefinition
     ---@param mountsSpec { wep: string, count?: integer }[]
     ---@param mods? table<string, number>
     ---@return FleetShipState
     local function makeFleetShip(hull, mountsSpec, mods)
+        assertLoadoutFitsHull(hull, mountsSpec)
         mods = mods or {}
         local maxHp = hull.stats.maxHealth * (mods.maxHealth or 1)
         local maxShd = hull.stats.maxShield * (mods.maxShield or 1)
@@ -704,26 +753,26 @@ if not onlyHull then
     local manticoreHull = getHullByClass("M")
     local ratios = {
         {
-            label = "S Harpies (2×Plasma + 2×Bolt) vs 1× L Hydra (2×Rail + 2×Beam + 2×Flak PD)",
-            hA = harpyHull, specA = { { wep = "Plasma", count = 2 }, { wep = "Bolt", count = 2 } },
-            hB = hydraHull, specB = { { wep = "Rail", count = 2 },   { wep = "Beam", count = 2 }, { wep = "Flak", count = 2 } },
-            ns = { 4, 6, 8, 10, 12 },
+            label = "S Harpies (2×Bolt + 2×Flak) vs 1× L Hydra (2×Rail + 2×Beam + 2×Flak PD)",
+            hA = harpyHull, specA = { { wep = "Bolt", count = 2 }, { wep = "Flak", count = 2 } },
+            hB = hydraHull, specB = { { wep = "Rail", count = 2 }, { wep = "Beam", count = 2 }, { wep = "Flak", count = 2 } },
+            ns = { 6, 8, 10, 12, 14 },
         },
         {
-            label = "M Manticores (2×Rail + 2×Beam) vs 1× L Hydra (2×Rail + 2×Beam + 2×Flak PD)",
-            hA = manticoreHull, specA = { { wep = "Rail", count = 2 }, { wep = "Beam", count = 2 } },
-            hB = hydraHull,     specB = { { wep = "Rail", count = 2 }, { wep = "Beam", count = 2 }, { wep = "Flak", count = 2 } },
+            label = "M Manticores (2×Plasma + 2×Beam) vs 1× L Hydra (2×Rail + 2×Beam + 2×Flak PD)",
+            hA = manticoreHull, specA = { { wep = "Plasma", count = 2 }, { wep = "Beam", count = 2 } },
+            hB = hydraHull,     specB = { { wep = "Rail", count = 2 },   { wep = "Beam", count = 2 }, { wep = "Flak", count = 2 } },
             ns = { 1, 2, 3, 4, 5 },
         },
         {
-            label = "S Harpies (2×Plasma + 2×Bolt) vs 1× C Leviathan (2×Sunspr + 2×Rail + 4×Flak PD)",
-            hA = harpyHull, specA = { { wep = "Plasma", count = 2 }, { wep = "Bolt", count = 2 } },
+            label = "S Harpies (2×Bolt + 2×Flak) vs 1× C Leviathan (2×Sunspr + 2×Rail + 4×Flak PD)",
+            hA = harpyHull, specA = { { wep = "Bolt", count = 2 },   { wep = "Flak", count = 2 } },
             hB = levHull,   specB = { { wep = "Sunspr", count = 2 }, { wep = "Rail", count = 2 }, { wep = "Flak", count = 4 } },
-            ns = { 10, 14, 16, 18, 20 },
+            ns = { 16, 20, 22, 24, 28 },
         },
         {
-            label = "M Manticores (2×Rail + 2×Beam) vs 1× C Leviathan (2×Sunspr + 2×Rail + 4×Flak PD)",
-            hA = manticoreHull, specA = { { wep = "Rail", count = 2 },   { wep = "Beam", count = 2 } },
+            label = "M Manticores (2×Plasma + 2×Beam) vs 1× C Leviathan (2×Sunspr + 2×Rail + 4×Flak PD)",
+            hA = manticoreHull, specA = { { wep = "Plasma", count = 2 }, { wep = "Beam", count = 2 } },
             hB = levHull,       specB = { { wep = "Sunspr", count = 2 }, { wep = "Rail", count = 2 }, { wep = "Flak", count = 4 } },
             ns = { 4, 6, 8, 10, 12 },
         },
