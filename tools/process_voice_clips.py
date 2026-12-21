@@ -4,7 +4,11 @@
 Requires `ffmpeg` (built with librubberband and libvorbis) and `ffprobe` on PATH.
 
 Default DSP chain (matches the committed clips in res/sound/system/audio/voice/):
-  1. Per-clip slice from lossless 44.1 kHz mono WAV (+140 ms tail pad for FX decay)
+  1. Per-clip slice from lossless 44.1 kHz mono WAV. The end found for each
+     line is searched on for up to 0.5 s (--tail-extend) for where the voice
+     really stops (the first 60 ms below -50 dB of the line's peak, plus
+     200 ms of decay), never past 60 ms before the next line starts, so a
+     clipped last word is kept whole (+140 ms tail pad for FX decay)
   2. Pitch shift +2.0 semitones with preserved vocal formants (rubberband)
   3. High-pass @ 240 Hz (2-pole), low-pass @ 11 kHz, upper presence boost
      (+4.0 dB @ 2.9 kHz, +3.5 dB @ 6.8 kHz)
@@ -31,12 +35,15 @@ Examples:
 """
 
 import argparse
+import array
+import math
 import os
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
+import wave
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 REPO_ROOT = os.path.dirname(SCRIPT_DIR)
@@ -163,6 +170,13 @@ def parse_args():
     g_out.add_argument("--no-fx", action="store_true", help="Bypass all AI FX (clean sliced/normalized clips only).")
     g_out.add_argument("--peak-db", type=float, default=-2.5, help="Target peak normalization ceiling in dBFS.")
     g_out.add_argument("--tail-pad", type=float, default=0.14, help="Trailing silence pad in seconds for FX decay.")
+    g_out.add_argument(
+        "--tail-extend",
+        type=float,
+        default=0.5,
+        help="How far past a line's listed end to look for where the voice really stops, in seconds (0: cut at the "
+        "listed end).",
+    )
     g_out.add_argument("--fade-in", type=float, default=0.006, help="Fade-in duration in seconds.")
     g_out.add_argument("--fade-out", type=float, default=0.040, help="Fade-out duration in seconds.")
     g_out.add_argument("--sample-rate", type=int, default=44100, help="Output sample rate in Hz.")
@@ -250,6 +264,45 @@ def to_wav(args, source, wav):
     )
 
 
+def read_wav(path):
+    """A mono 16-bit WAV's samples and rate."""
+    with wave.open(path, "rb") as w:
+        assert w.getnchannels() == 1 and w.getsampwidth() == 2, path
+        samples = array.array("h", w.readframes(w.getnframes()))
+        if sys.byteorder == "big":
+            samples.byteswap()
+        return samples, w.getframerate()
+
+
+def find_tail(samples, rate, t0, t1, limit, extend, frame=0.010, quiet_db=-50.0, quiet_run=0.060, decay=0.200):
+    """Where the line [t0, t1] really ends: searching on from t1 (at most
+    `extend` seconds, never past `limit`), the first `quiet_run` of frames
+    below `quiet_db` of the line's peak, plus `decay` for the word's release.
+    With no such quiet, the search's end."""
+    end = min(t1 + extend, limit)
+    if end <= t1:
+        return t1
+    n = int(frame * rate)
+    peak = max((abs(v) for v in samples[int(t0 * rate):int(t1 * rate)]), default=0)
+    if peak <= 0:
+        return t1
+    floor = peak * 10 ** (quiet_db / 20)
+    need = max(1, round(quiet_run / frame))
+    run = 0
+    i = int(t1 * rate)
+    stop = int(end * rate)
+    while i + n <= stop:
+        chunk = samples[i:i + n]
+        rms = math.sqrt(sum(v * v for v in chunk) / n)
+        run = run + 1 if rms < floor else 0
+        if run >= need:
+            quiet_from = (i + n) / rate - need * frame
+            return min(end, quiet_from + decay)
+        i += n
+    return end
+
+
+
 def export_clip(args, fx_chain, raw_wav, tmp_fx_wav, s0, s1, key):
     """Slice [s0, s1] of raw_wav, run the chain, normalise, write <key>.ogg."""
     subprocess.run(
@@ -332,6 +385,7 @@ def main():
         tmp_fx_wav = os.path.join(tmpdir, "clip_fx.wav")
 
         to_wav(args, args.source, raw_wav)
+        raw_samples, raw_rate = read_wav(raw_wav)
 
         exported = 0
         total_bytes = 0
@@ -341,12 +395,13 @@ def main():
             prev_end = CLIPS[idx - 2][1] if idx > 1 else 0.0
             next_start = CLIPS[idx][0] if idx < len(CLIPS) else src_duration
             s0 = max(prev_end + 0.04 if idx > 1 else 0.0, t0 - 0.020)
-            s1 = min(next_start - 0.04 if idx < len(CLIPS) else src_duration, t1 + 0.045)
+            limit = next_start - 0.06 if idx < len(CLIPS) else src_duration
+            s1 = min(limit, max(t1 + 0.045, find_tail(raw_samples, raw_rate, t0, t1, limit, args.tail_extend)))
 
             dur, sz = export_clip(args, fx_chain, raw_wav, tmp_fx_wav, s0, s1, key)
             total_bytes += sz
             exported += 1
-            print(f"{idx:2d}. {key:22s} {dur:4.2f}s  {sz/1024:5.1f} KB  | {txt}")
+            print(f"{idx:2d}. {key:22s} {dur:4.2f}s  +{s1 - t1:.2f}s  {sz/1024:5.1f} KB  | {txt}")
 
         for idx, (name, t0, t1, key, txt) in enumerate(PICKUPS, len(CLIPS) + 1):
             if key not in selected:
@@ -354,11 +409,13 @@ def main():
             pickup_wav = os.path.join(tmpdir, "pickup_raw.wav")
             to_wav(args, os.path.join(PICKUP_DIR, name), pickup_wav)
             s0 = max(0.0, t0 - 0.020)
-            s1 = min(probe_duration(pickup_wav), t1 + 0.045)
+            pickup_samples, pickup_rate = read_wav(pickup_wav)
+            limit = len(pickup_samples) / pickup_rate
+            s1 = min(limit, max(t1 + 0.045, find_tail(pickup_samples, pickup_rate, t0, t1, limit, args.tail_extend)))
             dur, sz = export_clip(args, fx_chain, pickup_wav, tmp_fx_wav, s0, s1, key)
             total_bytes += sz
             exported += 1
-            print(f"{idx:2d}. {key:22s} {dur:4.2f}s  {sz/1024:5.1f} KB  | {txt}")
+            print(f"{idx:2d}. {key:22s} {dur:4.2f}s  +{s1 - t1:.2f}s  {sz/1024:5.1f} KB  | {txt}")
 
     print(f"\nExported {exported} OGG clip(s) to {args.out_dir} ({total_bytes/1024:.1f} KB total)")
 
