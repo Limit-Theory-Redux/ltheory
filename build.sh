@@ -102,8 +102,8 @@ if [[ $run_tests == true ]]; then
     else
         test_profile="ci-test"
     fi
-    cargo clippy --profile "$test_profile" --workspace --all-targets -- -D warnings
-    cargo test --profile "$test_profile" --no-fail-fast --color auto
+    cargo clippy --profile "$test_profile" --workspace --all-targets "${features[@]}" -- -D warnings
+    cargo test --profile "$test_profile" "${features[@]}" --no-fail-fast --color auto
 fi
 
 # Re-populate the 'bin' directory.

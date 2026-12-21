@@ -51,6 +51,9 @@ if echo "$CHANGED_FILES" | grep -qE '^(engine/.*\.rs|Cargo\.toml|Cargo\.lock|eng
     echo "==> [pre-push] Running cargo clippy (--profile ci-test)..."
     cargo clippy --profile ci-test --workspace --all-targets -- -D warnings
 
+    echo "==> [pre-push] Running cargo clippy (--profile ci-test, stats-server)..."
+    cargo clippy --profile ci-test -p phx -p meridian -p internal --all-targets --features stats-server -- -D warnings
+
     echo "==> [pre-push] Running cargo test (--profile ci-test)..."
     cargo test --profile ci-test --no-fail-fast
 fi
