@@ -39,7 +39,7 @@ import urllib.request
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable, Iterable
+from typing import Callable, Iterable, Sequence
 from urllib.parse import unquote, urlparse
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -264,7 +264,7 @@ def check_requires(target_set: set[str] | None) -> list[Diagnostic]:
 # A finding is fixed, not hidden: no checker is told to look away, and no value is
 # typed `any` to get past one. A cast to a real type (`--[[@as Engine]]` on an
 # ffi.cast) states a fact the checker cannot see, and stays allowed.
-SUPPRESSION_PATTERNS = (
+SUPPRESSION_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"---@diagnostic\b"), "a `---@diagnostic` directive hides LuaLS findings: fix them"),
     (re.compile(r"@as\s+any\b"), "`@as any` turns type checking off for a value: give it its real type"),
     (re.compile(r"---@(?:type|cast\s+\w+)\s+any(?:\[\])?\s*$"),
@@ -274,7 +274,7 @@ SUPPRESSION_PATTERNS = (
 
 
 META_MANUAL_DIR = "engine/lib/phx/script/meta_manual"
-META_MANUAL_SUPPRESSION_PATTERNS = (
+META_MANUAL_SUPPRESSION_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (
         re.compile(r"table\s*<\s*string\s*,\s*any\s*>"),
         "`table<string, any>` in meta_manual/ disables LuaLS field and nil checks: "
@@ -503,6 +503,25 @@ def confirm_no_unknown(
         if d.code != "no-unknown-baseline"
         or max(first_counts.get(d.file, 0), second_counts.get(d.file, 0)) < base.get(d.file, 0)
     ]
+
+
+def resolve_no_unknown_targets(
+    mode: str,
+    no_unknown_scope: str | None,
+    target_set: set[str] | None,
+    base_ref: str | None,
+    get_changed_files: Callable[[str | None], list[str]] | None = None,
+) -> tuple[str, set[str] | None]:
+    """Resolve the effective `(scope, target_set)` for `confirm_no_unknown`."""
+    effective_scope = no_unknown_scope or mode
+    if mode == "changed":
+        if effective_scope == "all":
+            raise ValueError("--no-unknown-scope all cannot be combined with --mode changed")
+        return "changed", target_set
+    if effective_scope == "changed":
+        finder = get_changed_lua_files if get_changed_files is None else get_changed_files
+        return "changed", set(finder(base_ref))
+    return "all", None
 
 
 def update_no_unknown_baseline(
@@ -1095,7 +1114,8 @@ def write_step_summary(
     luacheck_diags: list[Diagnostic],
     luals_diags: list[Diagnostic],
     failures: list[str],
-    suppression_diags: list[Diagnostic] = (),
+    suppression_diags: Sequence[Diagnostic] = (),
+    no_unknown_scope: str | None = None,
 ) -> None:
     summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
     if not summary_path:
@@ -1105,11 +1125,14 @@ def write_step_summary(
     errors = sum(1 for d in all_diags if d.severity == "error")
     warnings = len(all_diags) - errors
     scope_desc = f"{len(target_files)} changed Lua file(s)" if target_files is not None else "all files in `script/` and `tools/`"
+    scope_flags = f"`--mode {mode}`"
+    if no_unknown_scope and no_unknown_scope != mode:
+        scope_flags += f", `--no-unknown-scope {no_unknown_scope}`"
 
     lines = [
         "## Lua Static & Type Analysis",
         "",
-        f"- **Scope:** {scope_desc} (`--mode {mode}`)",
+        f"- **Scope:** {scope_desc} ({scope_flags})",
         f"- **luacheck:** {len(luacheck_diags)} issue(s)",
         f"- **lua-language-server:** {len(luals_diags)} issue(s)",
         f"- **suppressions, untyped parameters, loose tables, any annotations, and no-unknown:** {len(suppression_diags)}",
@@ -1138,10 +1161,20 @@ def write_step_summary(
 # --------------------------------------------------------------------------- main
 
 
-def main() -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run luacheck and lua-language-server checks.")
     parser.add_argument("--mode", choices=["changed", "all"], default="changed")
-    parser.add_argument("--base-ref", default=None, help="Git base ref/SHA for --mode changed")
+    parser.add_argument(
+        "--no-unknown-scope",
+        choices=["changed", "all"],
+        default=None,
+        help="Scope for the no-unknown ratchet and confirmation pass (default: matches --mode)",
+    )
+    parser.add_argument(
+        "--base-ref",
+        default=None,
+        help="Git base ref/SHA for --mode changed or --no-unknown-scope changed",
+    )
     parser.add_argument("--checklevel", choices=list(CHECKLEVEL_MAX_SEVERITY), default="Warning")
     parser.add_argument(
         "--luals-bin",
@@ -1180,7 +1213,7 @@ def main() -> int:
     )
     parser.add_argument("--skip-luacheck", action="store_true")
     parser.add_argument("--skip-luals", action="store_true")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     if args.print_luals_version:
         print(LUALS_VERSION)
@@ -1218,15 +1251,15 @@ def main() -> int:
     jobs = max(1, args.jobs)
     if args.update_no_unknown_baseline:
         check_preload_limits()
-        luals_bin = resolve_luals(args.luals_bin, luals_dir, not args.no_install)
-        version = luals_version(luals_bin)
-        print(f"lua-language-server {version} ({luals_bin}), {jobs} worker(s)")
-        raw_first = run_luals(luals_bin, None, args.checklevel, jobs)
+        baseline_luals_bin = resolve_luals(args.luals_bin, luals_dir, not args.no_install)
+        version = luals_version(baseline_luals_bin)
+        print(f"lua-language-server {version} ({baseline_luals_bin}), {jobs} worker(s)")
+        raw_first = run_luals(baseline_luals_bin, None, args.checklevel, jobs)
         _, first_by_file = no_unknown.partition_diagnostics(raw_first)
-        raw_second = run_luals(luals_bin, None, args.checklevel, jobs)
+        raw_second = run_luals(baseline_luals_bin, None, args.checklevel, jobs)
         _, second_by_file = no_unknown.partition_diagnostics(raw_second)
-        no_unknown_by_file = no_unknown.intersect_findings(first_by_file, second_by_file)
-        return update_no_unknown_baseline(no_unknown_by_file)
+        confirmed_by_file = no_unknown.intersect_findings(first_by_file, second_by_file)
+        return update_no_unknown_baseline(confirmed_by_file)
 
     target_files: list[str] | None = None
     target_set: set[str] | None = None
@@ -1252,7 +1285,22 @@ def main() -> int:
     else:
         print("Checking all Lua files under script/ and tools/...")
 
-    luals_bin = None
+    try:
+        no_unknown_scope, no_unknown_target_set = resolve_no_unknown_targets(
+            args.mode, args.no_unknown_scope, target_set, args.base_ref
+        )
+    except ValueError as e:
+        parser.error(str(e))
+    if args.mode == "all" and no_unknown_scope == "changed":
+        assert no_unknown_target_set is not None
+        if no_unknown_target_set:
+            print(f"Scoping no-unknown ratchet to {len(no_unknown_target_set)} changed Lua file(s):")
+            for f in sorted(no_unknown_target_set):
+                print(f"  - {f}")
+        else:
+            print("Scoping no-unknown ratchet to 0 changed Lua file(s).")
+
+    luals_bin: str | None = None
     if not args.skip_luals:
         check_preload_limits()
         luals_bin = resolve_luals(args.luals_bin, luals_dir, not args.no_install)
@@ -1270,7 +1318,7 @@ def main() -> int:
     with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
         luacheck_future = None if args.skip_luacheck else pool.submit(run_luacheck, target_files)
         luals_future = (
-            None if args.skip_luals else pool.submit(run_luals, luals_bin, target_set, args.checklevel, jobs)
+            None if luals_bin is None else pool.submit(run_luals, luals_bin, target_set, args.checklevel, jobs)
         )
 
         luacheck_diags: list[Diagnostic] = []
@@ -1334,12 +1382,15 @@ def main() -> int:
     if no_unknown_by_file is not None:
         print("\n=== no-unknown ===")
         try:
-            rerun = (
-                (lambda: run_luals(luals_bin, target_set, args.checklevel, jobs))
-                if luals_bin is not None
-                else None
-            )
-            no_unknown_diags = confirm_no_unknown(no_unknown_by_file, target_set, rerun_luals=rerun)
+            rerun: Callable[[], list[Diagnostic]] | None = None
+            if luals_bin is not None:
+                confirmed_luals_bin = luals_bin
+
+                def _rerun_luals() -> list[Diagnostic]:
+                    return run_luals(confirmed_luals_bin, no_unknown_target_set, args.checklevel, jobs)
+
+                rerun = _rerun_luals
+            no_unknown_diags = confirm_no_unknown(no_unknown_by_file, no_unknown_target_set, rerun_luals=rerun)
         except CheckError as e:
             failures.append(f"lua-language-server (no-unknown confirmation): {e}")
             print(f"lua-language-server confirmation pass did not complete: {e}", file=sys.stderr)
@@ -1376,7 +1427,15 @@ def main() -> int:
     for failure in failures:
         if os.environ.get("GITHUB_ACTIONS") == "true":
             print(f"::error title=Lua check did not complete::{escape_gh_message(failure)}")
-    write_step_summary(args.mode, target_files, luacheck_diags, luals_diags, failures, suppression_diags)
+    write_step_summary(
+        args.mode,
+        target_files,
+        luacheck_diags,
+        luals_diags,
+        failures,
+        suppression_diags,
+        no_unknown_scope=no_unknown_scope,
+    )
 
     if failures:
         print(f"\nLua static analysis could NOT COMPLETE ({len(failures)} tool failure(s)).", file=sys.stderr)

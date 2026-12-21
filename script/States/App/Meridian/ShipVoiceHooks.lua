@@ -78,7 +78,7 @@ return function(MeridianClass, D)
         local health = ship:get(CoreComponentsAll.Health)
         local drive = ship:get(ConstructComponents.TravelDrive)
         local driveState = drive and drive:getState() or "idle"
-        local apActive = AutoPilotSystem:isActive(ship) and not self.holdOrbitActive
+        local apActive = AutoPilotSystem:isActive(ship)
 
         local maxShield = defense and defense:getMaxShield() or 0
         local curShield = defense and defense:getCurrentShield() or 0

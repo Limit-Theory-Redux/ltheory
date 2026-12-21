@@ -18,6 +18,7 @@ local ProfessionTracks = require("Modules.Progression.ProfessionTracks")
 local ItemTooltip = require("UI.HmGui.Components.Hud.ItemTooltip")
 local ItemTiers = require("Shared.Definitions.ItemTiers")
 local ScrollBar = require("UI.HmGui.Components.ScrollBar")
+local StationNames = require("Shared.Generation.StationNames")
 
 -- The drawer: one window on the left edge of the screen, its tabs opened
 -- and closed by key (Meridian:toggleWindow):
@@ -48,6 +49,33 @@ local TABS_H = 40        -- the tab strip and its hairline
 ---@type string|nil
 local lastTab = nil
 
+
+--- Resolve a parked ship's `stationKey` ("systemId:index") to a player-facing station name.
+---@param game Meridian|nil
+---@param stationKey string|nil
+---@return string
+function WindowsPanel.resolveStationName(game, stationKey)
+    if type(stationKey) ~= "string" or stationKey == "" then
+        return "Unknown station"
+    end
+    local docks = game and game.npcs and game.npcs.places and game.npcs.places.docks
+    if type(docks) == "table" then
+        for _, dock in ipairs(docks) do
+            if dock.key == stationKey and type(dock.label) == "string" and dock.label ~= "" then
+                return dock.label
+            end
+        end
+    end
+    local sysStr, idxStr = stationKey:match("^(%d+):(%d+)$")
+    local sysId, idx = tonumber(sysStr), tonumber(idxStr)
+    if sysId and idx and idx >= 1 then
+        local targetSystem = game and game.galaxy and game.galaxy.systems and game.galaxy.systems[math.floor(sysId)]
+        if targetSystem then
+            return StationNames.forStation(targetSystem, math.floor(idx), { fallbackSeed = game and game.seed })
+        end
+    end
+    return "Unknown station"
+end
 
 local function thousands(n)
     local s = tostring(math.floor(n + 0.5))
@@ -180,8 +208,8 @@ local function inventory(_)
             va = a.units or 0
             vb = b.units or 0
         elseif invSortKey == "mass" then
-            va = (a.item.mass or 0) * a.units
-            vb = (b.item.mass or 0) * b.units
+            va = (a.item.volume or a.item.mass or 0) * a.units
+            vb = (b.item.volume or b.item.mass or 0) * b.units
         elseif invSortKey == "worth" then
             va = (a.item.startEquilibriumPrice or 0) * a.units
             vb = (b.item.startEquilibriumPrice or 0) * b.units
@@ -395,7 +423,7 @@ local function shipTab(game)
     Gui:beginHorizontalContainer()
     Gui:setSpacing(24)
     local used, capacity = PlayerCargo:getLoad()
-    stat("Cargo", thousands(used), " / " .. thousands(capacity) .. " t", capacity > 0 and used / capacity or 0,
+    stat("Cargo", thousands(used), " / " .. thousands(capacity) .. " m³", capacity > 0 and used / capacity or 0,
         C.sub, half)
     local regen = hull and hull.stats.shieldRegen or 0
     stat("Shield regen", string.format("%.1f", regen), " /s", 0, C.sub, half)
@@ -717,7 +745,7 @@ local function holdings(game)
             end
             Gui:endContainer()
             local where = flown and ("in flight" .. (system and (" · " .. system.name) or ""))
-                or ("parked · " .. tostring(ship.stationKey or "?"))
+                or ("parked · " .. WindowsPanel.resolveStationName(game, ship.stationKey))
             Gui:text(string.format("%s · %s", hull and hull.displayName or "?", where), E.font(12), C.dim)
         end)
     end

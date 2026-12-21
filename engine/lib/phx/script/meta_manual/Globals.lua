@@ -535,8 +535,6 @@ UICore = {}
 
 ---@class (exact) UILayoutNamespace
 ---@field Grid UILayoutGridModule
----@field SettingList UILayoutSettingListFactory
----@field SettingRow UILayoutSettingRowFactory
 UILayout = {}
 
 ---@class (exact) UIComponentNamespace
@@ -826,7 +824,6 @@ CType = require('Core.CFFI.CType')
 ---@type boolean
 Ref = true
 Type = require('Core.CFFI.Type')
-Wrapper = require('Core.CFFI.Wrapper')
 
 --------------------------------------------------------------------------------
 -- Inlined Render modules (script/Init.lua:L200-L201)

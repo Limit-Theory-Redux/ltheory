@@ -58,12 +58,15 @@ docker build .
 python3 tools/ci/run_lua_tests.py
 luajit tools/code-check.lua
 python3 tools/ci/lua_check.py --mode all --checklevel Warning
-luacheck script --config .luacheckrc --no-color --codes
 python3 tools/ci/config_check.py
 python3 tools/ci/resource_check.py
 python3 tools/ci/save_schema.py
 python3 tools/ci/workflow_pin_check.py
 python3 tools/ci/workflow_hardening_check.py
+```
+`tools/ci/lua_check.py` runs `luacheck` and `lua-language-server` concurrently (pass `--skip-luacheck` only when `luacheck` is not installed locally). To match pull-request CI—checking all diagnostics repository-wide while scoping the `no-unknown` ratchet to changed Lua files—pass `--no-unknown-scope changed` (optionally with `--base-ref <ref>`):
+```bash
+python3 tools/ci/lua_check.py --mode all --no-unknown-scope changed --checklevel Warning
 ```
 To run the optional 30-iteration save-worker latency benchmark locally, pass `--bench`:
 ```bash
@@ -84,15 +87,22 @@ luajit tools/economy-sim.lua --hours 2 --prospector --trader --quiet
 ```
 
 ### Python and JavaScript Tool Checks (`.github/workflows/tools-check.yaml`, `.githooks/pre-push`)
+Lint and typecheck Python scripts under `tools/` (configured in `pyproject.toml`):
+```bash
+ruff check tools/
+mypy tools/ci/
+```
 Run Python unit tests under `tools/`:
 ```bash
 python3 tools/ci/test_lua_check.py
 python3 tools/ci/test_config_check.py
+python3 tools/ci/test_save_schema.py
 python3 tools/ci/test_workflow_pin_check.py
 python3 tools/ci/test_workflow_hardening_check.py
 python3 tools/ci/test_build_version.py
 python3 tools/ci/test_resource_check.py
 python3 tools/ci/test_run_lua_tests.py
+python3 tools/render_validation/test_supervisor_runner.py
 python3 tools/test_data_editor.py
 ```
 Check Python and JavaScript syntax across `tools/`:

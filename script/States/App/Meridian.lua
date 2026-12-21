@@ -2,7 +2,6 @@
 -- -> startGame(seed) builds the scene through UniverseManager + Rulesets
 -- + SolarSystemVisualizer, then renders via RenderCoreSystem with HUD,
 -- system maps, and player ship control.
-rawset(_G, 'Gen', requireAll('Shared.Gen'))
 
 ---@class Meridian : Application
 ---@field public npcs NpcSystem|nil
@@ -304,7 +303,6 @@ local LoadingScreen = require('UI.LoadingScreen')
 local GameFlow = require('States.App.GameFlow')
 local Phase = GameFlow.Phase
 local MapFrame = require('UI.MapFrame')
-local UniverseScaleConfig = require('Config.Gen.UniverseScaleConfig')
 local ExplosionEffectSystem = require('Modules.Constructs.Systems.ExplosionEffectSystem')
 local CameraImpulse = require('Modules.Cameras.Managers.CameraImpulse')
 
@@ -1318,21 +1316,10 @@ function Meridian:onInput(data)
         self.player:setInputBlocked(false)
     end
 
+    -- O: orbit the locked target at optimal range, or stop (as the right-click
+    -- "Orbit at optimal" does)
     if GeneralActions.OrbitTarget:isPressed() and not self.docked and self.mapMode == 0 and self.playerShip then
-        self.holdOrbitActive = false
-        if AutoPilotSystem:isOrbiting(self.playerShip) then
-            AutoPilotSystem:disengage(self.playerShip)
-            self:notify("Orbit disengaged.", { 0.75, 0.85, 1.0 })
-        elseif self.target and self.target:isValid() then
-            self.course = nil
-            self:clearArrivalAction()
-            local opt = AutoPilotSystem:optimalOrbitRange(self.playerShip, self.target, self.playerBattery)
-            AutoPilotSystem:engageOrbit(self.playerShip, self.target, opt)
-            self:notify(string.format("Orbiting target at %s (O to cancel).",
-                UniverseScaleConfig:formatDistance(opt)), { 0.51, 0.92, 1.0 })
-        else
-            self:notify("Lock a target first to orbit it.", { 1.0, 0.75, 0.35 })
-        end
+        self:orbitAtOptimal(nil)
     end
 
     -- Hold position in a gravity well: the pull cancelled, hanging over the body
@@ -1349,33 +1336,10 @@ function Meridian:onInput(data)
         end
     end
 
-    -- Hold V to orbit locked target at optimal weapon range; release to resume manual flight
     if not self.docked and self.mapMode == 0 and self.playerShip then
         if GeneralActions.ToggleWeaponGroup1:isPressed() then self:toggleWeaponGroup(1) end
         if GeneralActions.ToggleWeaponGroup2:isPressed() then self:toggleWeaponGroup(2) end
         if GeneralActions.ToggleWeaponGroup3:isPressed() then self:toggleWeaponGroup(3) end
-        if GeneralActions.OrbitHold:isDown() then
-            if self.target and self.target:isValid() then
-                local ap = self.playerShip:get(ConstructComponents.AutoPilot)
-                if not self.holdOrbitActive or not AutoPilotSystem:isOrbiting(self.playerShip)
-                    or (ap and ap:getTargetEntity() ~= self.target) then
-                    self.course = nil
-                    self:clearArrivalAction()
-                    local opt = AutoPilotSystem:optimalOrbitRange(self.playerShip, self.target, self.playerBattery)
-                    AutoPilotSystem:engageOrbit(self.playerShip, self.target, opt)
-                    self.holdOrbitActive = true
-                end
-            elseif GeneralActions.OrbitHold:isPressed() then
-                self:notify("Lock a target first (Tab or click) to orbit it.", { 1.0, 0.75, 0.35 })
-            end
-        elseif self.holdOrbitActive then
-            self.holdOrbitActive = false
-            if AutoPilotSystem:isOrbiting(self.playerShip) then
-                AutoPilotSystem:disengage(self.playerShip)
-            end
-        end
-    elseif self.holdOrbitActive then
-        self.holdOrbitActive = false
     end
 
     for _, w in ipairs({ { GeneralActions.Inventory, "inventory" }, { GeneralActions.Ship, "ship" },

@@ -14,6 +14,7 @@ local ExplorationData = require("Shared.Data.ExplorationData")
 local PlayerCargo = require("Modules.Economy.Managers.PlayerCargo")
 local Sfx = require("Shared.Audio.Sfx")
 local ShipVoice = require("Shared.Audio.ShipVoice")
+local Primitive = require("Shared.Gen.Primitive")
 
 --- Non-asteroid Resource Zones:
 ---   * Gas Fields: luminous nebulous clouds harvested with a Nebula Siphon while
@@ -216,12 +217,12 @@ end
 
 local function ensureShaders()
     if not quadMesh then
-        quadMesh = Gen.Primitive.Billboard(-1, -1, 1, 1)
+        quadMesh = Primitive.Billboard(-1, -1, 1, 1)
         quadShader = Cache.Shader("billboard/quad_draw", "effect/pulsehead_draw")
         QuadDrawBlock = quadShader:blockType("DrawBlock")
     end
     if not beamMesh then
-        beamMesh = Gen.Primitive.Billboard(-1, 0, 1, 1)
+        beamMesh = Primitive.Billboard(-1, 0, 1, 1)
         beamShader = Cache.Shader("billboard/axis_draw", "effect/beam_draw")
         BeamDrawBlock = beamShader:blockType("DrawBlock")
     end
@@ -757,7 +758,6 @@ function ResourceZones:spawnVisuals(zone)
     local entity
     if zone.kind == "gas" then
         if not gasSphereMesh then
-            local Primitive = require("Shared.Gen.Primitive")
             gasSphereMesh = Primitive.IcoSphere(3, 1.0)
         end
         local Materials = require("Shared.Registries.Materials")

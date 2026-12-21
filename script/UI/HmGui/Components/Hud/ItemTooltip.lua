@@ -3,6 +3,7 @@
 --- tinted header wash, tier pill, scannable stat rows, active
 --- ability callout, and origin + mass/value footer).
 
+local HoverIntent = require("UI.HmGui.Components.HoverIntent")
 local Cache = require("Render.Cache")
 local ItemTiers = require("Shared.Definitions.ItemTiers")
 
@@ -387,11 +388,19 @@ function ItemTooltip.openOnMarket(item)
     openItemOnMarket(item)
 end
 
+---@type HoverIntentState<ItemRef>
+local intent = HoverIntent.new()
+
 function ItemTooltip.renderOverlay()
     linkWasOver, linkOver = linkOver, false
-    local target = hoveredItem
+    local hovered = hoveredItem
     hoveredItem = nil
-    if require("UI.HmGui.Views.Gameplay.ContextMenu").isOpen() then return end
+    if require("UI.HmGui.Views.Gameplay.ContextMenu").isOpen() then hovered = nil end
+    -- Shown after a short hover and faded in and out (HoverIntent), keyed by
+    -- the item so a fitting or a row redrawn each frame counts as the same
+    local def = hovered and ItemTiers.resolveItem(hovered)
+    local key = def and tostring(def.id) or (hovered and tostring(hovered)) or nil
+    local target, alpha = HoverIntent.step(intent, hovered, key)
     if not target then return end
 
     local data = ItemTiers.describe(target)
@@ -428,6 +437,7 @@ function ItemTooltip.renderOverlay()
 
     -- Tooltip card with 3 px tier left accent stripe
     Gui:beginHorizontalContainer()
+    Gui:setAlpha(alpha)
     Gui:setScale(s)
     Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Top)
     Gui:setBackgroundColor(CARD_BG)
