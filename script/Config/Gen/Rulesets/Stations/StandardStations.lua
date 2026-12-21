@@ -49,6 +49,35 @@ return {
         AssemblyHall = "smelter",
         Drydock = "frame",
     },
+    -- The grammars a station of a kind may be grown from (`StationGrammars`), where it has any, by weight
+    -- (drawn from its seed): built of `HullGrammar` parts in place of the spire, decks and bulk.
+    grammar = {
+        OreWorks = { { "Wheel", 2 }, { "Hub", 2 }, { "Stack", 1 }, { "Deck", 1 } },
+        Foundry = { { "Hub", 2 }, { "Wheel", 2 }, { "Stack", 1 } },
+        Refinery = { { "Wheel", 2 }, { "Hub", 1 }, { "Stack", 1 }, { "Deck", 1 } },
+        Fabricator = { { "Wheel", 2 }, { "Deck", 2 }, { "Stack", 1 }, { "Hub", 1 } },
+        PartsFactory = { { "Hub", 2 }, { "Deck", 2 }, { "Wheel", 1 } },
+        Colony = { { "Stack", 3 }, { "Wheel", 2 } },
+        PowerPlant = { { "Reactor", 1 } },
+    },
+    -- What a grown station keeps round its core, by kind (`stores`, `StationParts`): containers where
+    -- none is given.
+    stores = {
+        OreWorks = "hoppers",
+        Foundry = "smelter",
+        Refinery = "tanks",
+        PowerPlant = "tanks",
+    },
+    -- How finished a style builds, 0 rough (bolted together, patched) .. 1 elegant (designed whole), by
+    -- form, and how far a station's seed moves it either way (`StationParts`).
+    finish = {
+        industrial = 0.15,
+        ancient = 0.5,
+        crystalline = 0.8,
+        organic = 0.9,
+        spread = 0.06,
+    },
+    grammars = require("Config.Gen.Rulesets.Stations.StationGrammars"),
     -- The bulk: how far out from the spire it reaches, in the spire's lengths (an outpost's, short, more),
     -- and how many columns stand round it.
     bulk = {

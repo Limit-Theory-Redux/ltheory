@@ -529,9 +529,10 @@ void main() {
       : windows.y * (1.0 - 0.6 * worn);
     vec2 perPixel = station ? fwidth(wc) : vec2(0.0);
     if (max(perPixel.x, perPixel.y) > 0.7) {
-      // Blocks of 2^k panes round and 2^j decks along, each as coarse as a pixel needs that way; each lit as
-      // likely as a pane is (a sixth of its cell is glass, 7 runs in 10 are windowed, `share` of those lit).
-      vec2 k = clamp(ceil(log2(max(perPixel, vec2(1e-4)))), vec2(0.0), vec2(8.0));
+      // Blocks of 2^k panes round and 2^j decks along, each as coarse as a pixel needs that way and eight
+      // times longer round the deck: lit runs along a deck, not lone dots that glitter. Each is lit as likely
+      // as a pane is (a sixth of its cell is glass, 7 runs in 10 are windowed, `share` of those lit).
+      vec2 k = clamp(ceil(log2(max(perPixel, vec2(1e-4)))), vec2(0.0), vec2(8.0)) + vec2(3.0, 0.0);
       vec2 block = floor(wc / exp2(k));
       lit = seam < 0.5 && noise(block * 1.37 + k * vec2(17.3, 11.9) + panel.w * 5.1) < 0.16 * 0.7 * share;
     } else {

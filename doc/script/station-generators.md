@@ -20,6 +20,19 @@ equator.
 - **The registry**: `HullGenerators` holds the station generators beside the ships' (`station`); the
   old generator stays registered as `legacy-station`.
 
+## Stations grown from a grammar
+
+A station kind with grammars (`Rulesets.Stations.Standard.grammar`: the works and factories, Colony and
+PowerPlant) is grown from one of them, drawn by weight from its seed (`StationHull:grow`;
+doc/script/hull-grammars.md). The grammars (`StationGrammars`) build from archetypes: a core with
+wheels (Wheel), a hub with pylons (Hub), a stack of modules (Stack), a reactor with radiators (Reactor)
+and a flat flight deck with booms ending in hangars, landing rings or sensor arrays (Deck). Each builds
+rough or elegant by its style's finish (`finish`), in the style's shape language. A deck is laid in its
+system's plane. The station is built in metres, so its hangars fit the ships that dock there; each
+hangar reserves its way in and is a port with green guides. A test grows every station from one
+grammar with `LTHEORY_STATION_GRAMMAR=<name>`, or from none with `0`. The scale chart draws these
+stations in plan view (looking down their axis).
+
 ## What a station is made of
 
 A station is a stacked spire ending in antenna needles, decks stacked round its hub like a wedding

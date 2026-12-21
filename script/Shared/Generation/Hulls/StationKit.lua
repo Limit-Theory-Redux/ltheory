@@ -284,9 +284,15 @@ end
 
 ---The moving part of a habitat ring `hab` {z, r, tr, th}, number `k`: it turns on its spokes about the spire
 ---(a moving part: `StationMotionSystem` spins it), how hard it pulls at its rim (g) and which way from the
----station's seed (no draw of the generator's own). Sets `hab.part`.
+---station's seed (no draw of the generator's own). Sets `hab.part`; none for a square ring, which stands still.
 function StationKit:habitatPart(ctx, seed, k, hab)
     local h = RNG.Create(seed + 7919 * k):getUniform()
+    -- Only a round ring turns: spin gravity needs a floor that stays level as it turns. A square one
+    -- stands still (no part: it is built into the hull).
+    if ctx.style.squareRing then
+        hab.part = nil
+        return nil
+    end
     hab.part = ctx.builder:part({ 0, 0, hab.z }, { 0, 0, 1 },
         { kind = "ring", gravity = 0.3 + 0.7 * h, sign = h < 0.5 and 1 or -1 })
     return hab.part

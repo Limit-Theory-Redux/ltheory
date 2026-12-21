@@ -28,6 +28,7 @@ local HullForms = require("Shared.Generation.Hulls.HullForms")
 local HullParts = require("Shared.Generation.Hulls.HullParts")
 local StationKit = require("Shared.Generation.Hulls.StationKit")
 local RuleEvaluator = require("Modules.CelestialObjects.Managers.UniverseManager.RuleEvaluator")
+local HullGrammar = require("Shared.Generation.Hulls.StationParts")
 
 local pick, section, tube, girthOf = HullForms.pick, HullForms.section, HullForms.tube, HullForms.girthOf
 
@@ -48,6 +49,20 @@ local MOUTH_M = { w = 90, h = 60, d = 130 }
 ---@return table {mesh, sockets, ports, generator}
 function StationHull:generate(seed, params)
     params = params or {}
+    local grammar = require("Config.Gen.Rulesets").Stations.Standard
+    -- A test may grow every station from one grammar (`LTHEORY_STATION_GRAMMAR=<name>`), or none (`0`).
+    local forced = os.getenv("LTHEORY_STATION_GRAMMAR")
+    -- And in one form's shapes (`LTHEORY_STATION_FORM=crystalline`), whatever its style.
+    local forcedForm = os.getenv("LTHEORY_STATION_FORM")
+    if forcedForm then
+        local copy = {}
+        for k, v in pairs(params) do copy[k] = v end
+        copy.form, params = forcedForm, copy
+    end
+    local name = grammar.grammars[forced or ""] and forced or self:grammarOf(seed, params.kind or "Outpost")
+    if name and forced ~= "0" then
+        return self:grow(seed, params, grammar.grammars[name])
+    end
     local rng = RNG.Create(seed)
     local form, kind = params.form or "industrial", params.kind or "Outpost"
     local outpost, colony = kind == "Outpost", kind == "Colony"
@@ -383,6 +398,53 @@ function StationHull:generate(seed, params)
     generator.aoReach = 0.025
     return { mesh = mesh, sockets = sockets, exhausts = builder:getExhausts(), ports = builder:getPorts(),
         parts = builder:getParts(), generator = generator }
+end
+
+---The grammar a station of `kind` is grown from, drawn by weight from its seed (on a stream of its own), or
+---nil for a kind with none.
+---@param seed integer
+---@param kind string
+---@return string|nil
+function StationHull:grammarOf(seed, kind)
+    local choices = require("Config.Gen.Rulesets").Stations.Standard.grammar[kind]
+    if type(choices) ~= "table" then return choices end
+    local total = 0
+    for _, c in ipairs(choices) do total = total + c[2] end
+    local roll = RNG.Create(seed + 4241):getUniform() * total
+    for _, c in ipairs(choices) do
+        roll = roll - c[2]
+        if roll <= 0 then return c[1] end
+    end
+    return choices[#choices][1]
+end
+
+---A station grown from a grammar (`HullGrammar`) in metres: its parts, their docking cradles' ports and
+---green guides, finished to its radius as the spire stations are.
+---@return table {mesh, sockets, ports, generator}
+function StationHull:grow(seed, params, grammar)
+    local rng = RNG.Create(seed)
+    local form = params.form or "industrial"
+    local builder = HullBuilder()
+    builder.mountForm = params.form
+    builder.mountAxis = { 0, 0, 1 }
+    -- In metres: the middle of the radii it is spawned at (its range), 1 km without them.
+    local unit = params.radiusM and (params.radiusM[1] + params.radiusM[2]) / 2 or 1000
+    local ctx = StationKit:context(builder, rng, form, unit, unit * 0.03)
+    ctx.unit, ctx.mouth = unit, MOUTH_M
+    -- What it is built for and how finished: its kind's stores, its style's finish moved a little by its seed.
+    local rules = require("Config.Gen.Rulesets").Stations.Standard
+    local finish = rules.finish
+    ctx.seed, ctx.kind, ctx.stores = seed, params.kind, rules.stores[params.kind or ""]
+    ctx.finish = (finish[form] or 0.5) + (RNG.Create(seed + 6151):getUniform() * 2 - 1) * (finish.spread or 0)
+    HullGrammar:build(ctx, grammar)
+    StationKit:bayLights(ctx)
+    local mesh, sockets = builder:finish(params.radius, true, params.smoothAngle or 30, { x = 0 })
+    local generator = HullCommon:record(self.id, seed, { albedo = params.albedo or 0.15 }, sockets)
+    generator.aoReach = 0.025
+    if ctx.dropped then Log.Debug("StationHull: %d part sets kept out of reserved space", ctx.dropped) end
+    -- `flat`: grown flat across its axis (a flight deck), so it is laid in its system's plane.
+    return { mesh = mesh, sockets = sockets, exhausts = builder:getExhausts(), ports = builder:getPorts(),
+        parts = builder:getParts(), generator = generator, flat = grammar.flat or nil }
 end
 
 return StationHull()
