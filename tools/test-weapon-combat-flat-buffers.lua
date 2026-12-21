@@ -964,6 +964,10 @@ do
     mirror.consideredCount = 0
     mirror.queryCount = 0
 
+    -- Disable JIT trace compilation during the measurement window so
+    -- collectgarbage("count") measures pure Lua heap allocations (tables,
+    -- strings, closures) without LuaJIT GCtrace/IR buffer noise.
+    if jit and jit.off then jit.off() end
     collectgarbage("collect")
     collectgarbage("collect")
     collectgarbage("stop")
@@ -975,6 +979,7 @@ do
     end
     local memAfter = collectgarbage("count")
     collectgarbage("restart")
+    if jit and jit.on then jit.on() end
 
     local kbPerTick = (memAfter - memBefore) / ticks
     local avgConsidered = mirror.consideredCount / math.max(1, mirror.queryCount)
