@@ -162,7 +162,7 @@ return function(seed, config)
     config = config or {}
     ---@type number
     local duration = config.duration or 0.3
-    if config.shieldOf then duration = math.max(duration, 0.5) end
+    if config.shieldOf and duration < 0.5 then duration = 0.5 end
     local targetId = config.targetId or (config.shieldOf and config.shieldOf.id or nil)
     local own = ImpactGlare.isOwn(targetId)
     local radius = config.radius or 0.08

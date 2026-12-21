@@ -794,24 +794,25 @@ end
 ---@param position NpcPoint|Position {x, y, z}
 ---@return NpcPoint {x, y, z}
 function NpcSystem:clearSpawnPosition(position)
+    ---@type number, number, number
     local px, py, pz = position.x, position.y, position.z
     local TravelDriveSystem = require("Modules.Constructs.Systems.TravelDriveSystem")
     for _, b in ipairs(TravelDriveSystem.bodies or {}) do
         local bPos, bRadius = TravelDriveSystem.bodyPlace(b.entity)
         if bPos and bRadius > 0 then
+            ---@type number, number, number
             local dx, dy, dz = px - bPos.x, py - bPos.y, pz - bPos.z
             local dist = math.sqrt(dx * dx + dy * dy + dz * dz)
             local minClear = bRadius * 1.40 + 2.0
             if dist < minClear then
-                ---@type number, number, number
-                local nx, ny, nz
+                local nx, ny, nz = 1.0, 0.0, 0.0
                 if dist > 1e-6 then
                     nx, ny, nz = dx / dist, dy / dist, dz / dist
                 else
                     local dir = self.rng:getDir3()
                     local rx, ry, rz = dir.x, dir.y * 0.25, dir.z
                     local len = math.sqrt(rx * rx + ry * ry + rz * rz)
-                    if len > 1e-6 then nx, ny, nz = rx / len, ry / len, rz / len else nx, ny, nz = 1, 0, 0 end
+                    if len > 1e-6 then nx, ny, nz = rx / len, ry / len, rz / len end
                 end
                 local safe = bRadius * 1.55 + 2.5
                 px, py, pz = bPos.x + nx * safe, bPos.y + ny * safe, bPos.z + nz * safe
@@ -822,16 +823,14 @@ function NpcSystem:clearSpawnPosition(position)
         local dp = dock.position
         local dr = dock.radius or 0.5
         if dp then
+            ---@type number, number, number
             local dx, dy, dz = px - dp.x, py - dp.y, pz - dp.z
             local dist = math.sqrt(dx * dx + dy * dy + dz * dz)
             local minClear = dr * 1.8 + 0.6
             if dist < minClear then
-                ---@type number, number, number
-                local nx, ny, nz
+                local nx, ny, nz = 0.0, 1.0, 0.0
                 if dist > 1e-6 then
                     nx, ny, nz = dx / dist, dy / dist, dz / dist
-                else
-                    nx, ny, nz = 0, 1, 0
                 end
                 local safe = dr * 2.2 + 1.0
                 px, py, pz = dp.x + nx * safe, dp.y + ny * safe, dp.z + nz * safe

@@ -773,9 +773,11 @@ function SensorModel.step(state, results, dt)
             if r.tier > m.tier then m.tier = r.tier end
             -- What it knows is current while it senses that much now, or a scan
             -- on it could read that much; older than that, it ages
+            ---@type number
             local now = r.sensed
             if o == state.target and state.scanning then
-                now = math.max(now, SensorModel.scanEcho(state, r.passive).level)
+                local echoLevel = SensorModel.scanEcho(state, r.passive).level
+                if echoLevel > now then now = echoLevel end
             end
             if now >= m.tier then m.age = 0 else m.age = m.age + dt end
             m.lost = 0

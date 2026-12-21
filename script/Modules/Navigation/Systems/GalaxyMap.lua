@@ -870,7 +870,9 @@ function GalaxyMap:drawLegend(x, y, state)
         + (20 + hostCount * 22)
     drawGlassPanel(x, y, panelW, panelH)
 
-    local ix, ty = x + 14, y + 12
+    local ix = x + 14
+    ---@type number
+    local ty = y + 12
     if #powers > 0 then
         text('RobotoMedium', "TERRITORY", 10, ix, ty, panelW - 28, 14, TEAL)
         ty = ty + 20
@@ -881,7 +883,6 @@ function GalaxyMap:drawLegend(x, y, state)
             text('FiraMono', tostring(Polities:heldBy(p.id)), 12, ix + 15, ty, panelW - 44, 20, TEXT, 1)
             ty = ty + 22
         end
-        ---@cast ty number
         ty = ty + 10
         DrawEx.SimpleRect(ix, ty - 5, panelW - 28, 1, Color(1, 1, 1, 0.08))
     end
