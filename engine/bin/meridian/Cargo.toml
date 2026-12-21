@@ -5,6 +5,7 @@ version.workspace = true
 authors.workspace = true
 license.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 
 # The workspace's lints, copied (keep in sync with [workspace.lints] in the
 # root Cargo.toml): a package that inherits them can't add a lint of its own,
@@ -87,7 +88,6 @@ phx.workspace = true
 build-time = "0.1"
 clap = { version = "4.6", features = ["derive"] }
 git-version = "0.3"
-libc = "0.2"
 
 [build-dependencies]
 winres = "0.1"

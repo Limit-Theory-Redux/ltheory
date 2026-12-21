@@ -24,6 +24,7 @@ EXPECTED_REPO_SUITES = [
     "tools/test-hull-sockets-and-fleet-load.lua",
     "tools/test-order-book-expiry.lua",
     "tools/test-outpost-and-equity-economy.lua",
+    "tools/test-polity-war-bridge-and-comms.lua",
     "tools/test-registry-iter.lua",
     "tools/test-render-core-fade.lua",
     "tools/test-station-weapon-battery.lua",
@@ -31,6 +32,7 @@ EXPECTED_REPO_SUITES = [
     "tools/test-weapon-combat-flat-buffers.lua",
     "tools/test-weapon-light-and-debris-glare.lua",
     "tools/test-weapon-los-gating.lua",
+    "tools/test_market_events.lua",
     "tools/test_market_intel.lua",
     "tools/test_tiered_contracts_and_cartographics.lua",
 ]

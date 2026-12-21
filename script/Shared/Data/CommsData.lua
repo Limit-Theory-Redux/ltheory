@@ -112,19 +112,22 @@ function CommsData.voicedBucket(voiceTag, section, key, subkey, voiceCategory)
     if type(voiceTag) == "string" and voiceTag ~= "" then
         local ok, data = pcall(CommsData.load)
         if ok and type(data) == "table" and type(data.voice) == "table" then
-            local vNode = data.voice[voiceTag]
+            local vNode = data.voice[voiceTag] --[[@as table<string, string[]|table<string, string[]>>|nil]]
             if type(vNode) == "table" then
                 local exact = vNode[key]
-                if type(exact) == "table" and subkey ~= nil and type(exact[subkey]) == "table" then
-                    exact = exact[subkey]
+                if type(exact) == "table" and subkey ~= nil then
+                    local nested = (exact --[[@as table<string, string[]>]])[subkey]
+                    if type(nested) == "table" then
+                        exact = nested
+                    end
                 end
                 if type(exact) == "table" and #exact > 0 then
-                    return exact
+                    return exact --[[@as string[] ]]
                 end
                 if type(voiceCategory) == "string" and voiceCategory ~= "" then
                     local cat = vNode[voiceCategory]
                     if type(cat) == "table" and #cat > 0 then
-                        return cat
+                        return cat --[[@as string[] ]]
                     end
                 end
             end

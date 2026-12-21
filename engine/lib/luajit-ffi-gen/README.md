@@ -12,7 +12,7 @@ pub struct MyStruct {
     val_u32: u32,
 }
 
-#[luajit_ffi_gen::luajit_ffi(name = "My_Struct", meta = true)]
+#[luajit_ffi_gen::luajit_ffi(name = "My_Struct")]
 impl MyStruct {
     pub fn set_u32(&mut self, val: u32) {
         self.val_u32 = val;
@@ -82,7 +82,7 @@ By default function names are converted to camel case but it is possible to set 
 
 If same structure needs other methods that should not be exposed as C API, just put them in another **impl** block.
 
-There are 2 lists in [src/method_info.rs] file that contain additional configuration:
+There are 2 lists in [src/impl_item/type_info.rs](src/impl_item/type_info.rs) that contain additional configuration:
 - **RUST_TO_LUA_TYPE_MAP** - maps Rust types to Lua ones
 - **COPY_TYPES** - types that are passed as is in and out of C function bindings
 
@@ -369,7 +369,7 @@ cargo expand -p phx system::window
 
 for test:
 ```bash
-cargo expand -p luajit-ffi-gen --test test_impl
+cargo expand -p luajit-ffi-gen --test test_impl_plain
 ```
 
 ## Supported types

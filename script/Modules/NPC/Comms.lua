@@ -191,12 +191,7 @@ function Comms.detectShortage(game, systemId, stationEntity)
     local StationTradeSystem = package.loaded["Modules.Economy.Systems.StationTradeSystem"] --[[@as StationTradeSystem|nil]]
     if StationTradeSystem and StationTradeSystem.listing and StationTradeSystem.targetStock then
         ---@type Entity[]
-        local stations = {}
-        if stationEntity then
-            stations[1] = stationEntity
-        elseif game and game.stations then
-            stations = game.stations
-        end
+        local stations = (stationEntity and { stationEntity }) or (game and game.stations) or {}
         local worstRatio, worstName = 0.45, nil
         for _, st in ipairs(stations) do
             if st and (not st.isValid or st:isValid()) then

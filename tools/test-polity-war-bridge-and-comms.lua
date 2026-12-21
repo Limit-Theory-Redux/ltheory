@@ -122,31 +122,34 @@ end
 MarketEvents:reset()
 MarketEvents.now = 1000
 MarketEvents.liveSystem = flipSysId
-Polities:transfer(flipSysId, newOwner)
-local cap = Polities:recentCapture(flipSysId)
-check(cap ~= nil and cap.prevOwner == oldOwner.id and cap.owner == newOwner.id,
-    "transfer records prevOwner and recentCapture metadata")
+check(oldOwner ~= nil and newOwner ~= nil, "found distinct old and new polities for transfer test")
+if oldOwner and newOwner then
+    Polities:transfer(flipSysId, newOwner)
+    local cap = Polities:recentCapture(flipSysId)
+    check(cap ~= nil and cap.prevOwner == oldOwner.id and cap.owner == newOwner.id,
+        "transfer records prevOwner and recentCapture metadata")
 
--- Verify snapshot/restore round-trip preserves raid/capture metadata
-local snap = Polities:snapshot()
-local g1b = makeGalaxy(11)
-Polities:restore(snap)
-Polities:generate(g1b, 11, nil, 1)
-local restoredCap = Polities:recentCapture(flipSysId)
-check(restoredCap ~= nil and restoredCap.prevOwner == oldOwner.id,
-    "snapshot/restore preserves prevOwner and since metadata")
+    -- Verify snapshot/restore round-trip preserves raid/capture metadata
+    local snap = Polities:snapshot()
+    local g1b = makeGalaxy(11)
+    Polities:restore(snap)
+    Polities:generate(g1b, 11, nil, 1)
+    local restoredCap = Polities:recentCapture(flipSysId)
+    check(restoredCap ~= nil and restoredCap.prevOwner == oldOwner.id,
+        "snapshot/restore preserves prevOwner and since metadata")
 
--- Verify backward compatibility with older saves lacking raid/capture fields
-for _, s in ipairs(snap.systems) do
-    s.lastRaidRound = nil
-    s.lastRaidAttacker = nil
-    s.prevOwner = nil
+    -- Verify backward compatibility with older saves lacking raid/capture fields
+    for _, s in ipairs(snap.systems) do
+        s.lastRaidRound = nil
+        s.lastRaidAttacker = nil
+        s.prevOwner = nil
+    end
+    local g1c = makeGalaxy(11)
+    Polities:restore(snap)
+    Polities:generate(g1c, 11, nil, 1)
+    check(Polities.hold[flipSysId].prevOwner == nil and Polities.hold[flipSysId].lastRaidRound == nil,
+        "older save without raid/capture metadata restores cleanly with nil defaults")
 end
-local g1c = makeGalaxy(11)
-Polities:restore(snap)
-Polities:generate(g1c, 11, nil, 1)
-check(Polities.hold[flipSysId].prevOwner == nil and Polities.hold[flipSysId].lastRaidRound == nil,
-    "older save without raid/capture metadata restores cleanly with nil defaults")
 
 -- ---------------------------------------------------------------------------
 -- Test 2: MarketEvents wartime triggers, dedup, cooldown & price propagation
@@ -171,16 +174,16 @@ if spikedItemId then
     check(f > 1.05 and f <= 1.90, string.format("MarketEvents:factor rises within bounds (%.2f)", f))
 
     local mockStock = StockComponent()
-    local mockStation = {
+    local mockStation = ({
         systemHostility = 2,
         isHideout = false,
         get = function(_, cmp)
             if cmp == StockComponent then return mockStock end
             return nil
         end,
-    }
+    }) --[[@as VirtualStation]]
     local priceWithEvent = StationTradeSystem:basePrice(mockStation, spikedItemId)
-    local ledger = { systemId = flipSysId, hostility = 2, isHideout = false, stock = {}, target = {} }
+    local ledger = ({ systemId = flipSysId, hostility = 2, isHideout = false, stock = {}, target = {} }) --[[@as GalaxyLedger]]
     local galaxyPriceWithEvent = GalaxyEconomy.ledgerPrice(ledger, spikedItemId)
 
     -- Compare against baseline without event
@@ -204,7 +207,8 @@ end
 -- Test 3: NpcSystem doctrine & raid role budgets + spawn caps
 -- ---------------------------------------------------------------------------
 print("Test 3: NpcSystem doctrine & raid role budgets")
-package.loaded["Modules.NPC.Systems.NpcSystem"] = nil
+local loaded = package.loaded --[[@as table<string, table|nil>]]
+loaded["Modules.NPC.Systems.NpcSystem"] = nil
 -- Provide minimal stubs for engine/rendering dependencies of NpcSystem.lua
 for _, mod in ipairs({
     "Modules.Physics.Components",
@@ -225,16 +229,17 @@ for _, mod in ipairs({
     "Modules.Economy.Managers.Demand",
     "Shared.Registries.Hulls",
 }) do
-    package.loaded[mod] = package.loaded[mod] or {}
+    loaded[mod] = loaded[mod] or {}
 end
-package.loaded["Modules.Rendering.Components"] = package.loaded["Modules.Rendering.Components"] or { Render = {} }
-package.loaded["Shared.GameRules"] = {
+loaded["Modules.Rendering.Components"] = loaded["Modules.Rendering.Components"] or { Render = {} }
+loaded["Shared.GameRules"] = {
     npcCount = function(_, _, n) return n end,
 }
 
-local okNpc, NpcSystem = pcall(require, "Modules.NPC.Systems.NpcSystem")
-check(okNpc and type(NpcSystem.desiredCount) == "function", "NpcSystem.desiredCount loads cleanly")
-if okNpc then
+local okNpc, npcMod = pcall(require, "Modules.NPC.Systems.NpcSystem")
+local NpcSystem = okNpc and (npcMod --[[@as NpcSystem]]) or nil
+check(okNpc and NpcSystem ~= nil and type(NpcSystem.desiredCount) == "function", "NpcSystem.desiredCount loads cleanly")
+if okNpc and NpcSystem then
     local doctrines = PolityDoctrines.all()
     local sysId = 3
     local h = Polities.hold[sysId]
@@ -245,11 +250,11 @@ if okNpc then
     h.since = nil
     MarketEvents:reset()
 
-    local fakeNpc = {
-        level = Config.game.hostility.levels[3], -- Contested: security=1, pirate=3, trader=1
+    local level3 = Config.game.hostility.levels[3] --[[@as { npcs: table<string, integer> }]]
+    local fakeNpc = setmetatable({
+        level = level3, -- Contested: security=1, pirate=3, trader=1
         systemId = sysId,
-    }
-    setmetatable(fakeNpc, { __index = NpcSystem })
+    }, { __index = NpcSystem }) --[[@as NpcSystem]]
 
     -- High patrol doctrine vs low patrol doctrine
     owner.lore = PolityDoctrines.buildLore(doctrines.byId["vanguard_crown"], RNG.Create(1), { name = "V", short = "V", capital = "C", trooper = "T" })
@@ -370,7 +375,8 @@ for _, arch in ipairs(allArchs) do
         allVoiceOk = false
         print("    mismatch voiceTag for " .. arch.id)
     end
-    local ctx = Comms.context({ currentSystemId = 1, galaxy = g1, simTime = 100 }, {
+    local voiceGame = ({ currentSystemId = 1, galaxy = g1, simTime = 100 }) --[[@as Meridian]]
+    local ctx = Comms.context(voiceGame, {
         faction = testPolity.id,
         callsign = "Vanguard-1",
         station = "Alpha Hub",
@@ -427,7 +433,7 @@ FactionRanks:reset()
 local hailSysId = 5
 local hailHold = Polities.hold[hailSysId]
 local hailFaction = hailHold.owner
-local mockGame = { currentSystemId = hailSysId, galaxy = g1, simTime = 500 }
+local mockGame = ({ currentSystemId = hailSysId, galaxy = g1, simTime = 500 }) --[[@as Meridian]]
 local dock = { faction = hailFaction, label = "Frontier Port", key = hailSysId .. ":1" }
 
 -- Clean state -> station_neutral
@@ -443,23 +449,26 @@ check(kRanked == "station_ranked", "ranked player selects station_ranked over st
 
 -- Market shortage -> station_shortage (higher priority than rank)
 local shortageItem = Items:getDefinition(1)
-MarketEvents.now = 500
-MarketEvents.events = {
-    {
-        id = 99,
-        kind = "famine",
-        systemId = hailSysId,
-        items = { [shortageItem.id] = true },
-        factor = 2.0,
-        startsAt = 0,
-        endsAt = 2000,
-        title = "Supply crisis",
-        text = "Shortage",
-    },
-}
-local kShortage, _, shortageName = Comms.selectStationHail(mockGame, dock)
-check(kShortage == "station_shortage" and shortageName == shortageItem.displayName,
-    "market shortage selects station_shortage with item name (" .. tostring(shortageName) .. ")")
+check(shortageItem ~= nil, "item definition 1 exists for shortage test")
+if shortageItem then
+    MarketEvents.now = 500
+    MarketEvents.events = {
+        {
+            id = 99,
+            kind = "famine",
+            systemId = hailSysId,
+            items = { [shortageItem.id] = true },
+            factor = 2.0,
+            startsAt = 0,
+            endsAt = 2000,
+            title = "Supply crisis",
+            text = "Shortage",
+        },
+    }
+    local kShortage, _, shortageName = Comms.selectStationHail(mockGame, dock)
+    check(kShortage == "station_shortage" and shortageName == shortageItem.displayName,
+        "market shortage selects station_shortage with item name (" .. tostring(shortageName) .. ")")
+end
 
 -- Recent capture -> station_captured (higher priority than shortage)
 hailHold.since = Polities.rounds
@@ -486,6 +495,7 @@ check(kHideout == "station_hideout", "revealed hideout selects station_hideout")
 print("Test 7: res/data/comms.toml bucket coverage and validation")
 local commsData = CommsData.reload()
 local baseBucketCount = 0
+---@type string[]
 local thinBuckets = {}
 local badTemplateCount = 0
 local checkCtx = Comms.context(mockGame, {
@@ -499,23 +509,28 @@ local checkCtx = Comms.context(mockGame, {
     shortage = "Titanium",
 })
 
+---@param tbl table<string, string[]|table<string, string[]>>
+---@param prefix string
 local function walkBase(tbl, prefix)
     for k, v in pairs(tbl) do
         local path = prefix .. "." .. tostring(k)
-        if type(v) == "table" and type(v[1]) == "string" then
-            baseBucketCount = baseBucketCount + 1
-            if #v < 5 then
-                thinBuckets[#thinBuckets + 1] = string.format("%s (%d)", path, #v)
-            end
-            for _, tpl in ipairs(v) do
-                local out = Comms.format(tpl, checkCtx)
-                if out:find("{", 1, true) or out:find("}", 1, true) or out:lower():find("unknown", 1, true) then
-                    badTemplateCount = badTemplateCount + 1
-                    print("    bad base template in " .. path .. ": " .. out)
+        if type(v) == "table" then
+            local list = v --[[@as string[] ]]
+            if type(list[1]) == "string" then
+                baseBucketCount = baseBucketCount + 1
+                if #list < 5 then
+                    thinBuckets[#thinBuckets + 1] = string.format("%s (%d)", path, #list)
                 end
+                for _, tpl in ipairs(list) do
+                    local out = Comms.format(tpl, checkCtx)
+                    if out:find("{", 1, true) or out:find("}", 1, true) or out:lower():find("unknown", 1, true) then
+                        badTemplateCount = badTemplateCount + 1
+                        print("    bad base template in " .. path .. ": " .. out)
+                    end
+                end
+            else
+                walkBase(v --[[@as table<string, string[]|table<string, string[]>>]], path)
             end
-        elseif type(v) == "table" then
-            walkBase(v, path)
         end
     end
 end
