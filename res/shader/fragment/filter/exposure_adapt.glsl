@@ -22,7 +22,12 @@
    their explosions over it: space) it stays the tonemap's own, the black of
    space is no dark scene and a fireball in it no bright one. Of the brightening
    a dark view asks for the eye manages `darkAdaptation`: a night stays darker
-   than a day. The
+   than a day. With the local exposure on (filter/exposure_local) the highlights
+   are darkened by it as far as it takes them (`localKnee`,
+   `localHighlightContrast`, `localMaxDrop`; `localMaxDrop` 0 with it off), so
+   they cap the exposure that much later, and that much of the brightening is
+   not held back by `darkAdaptation`: a twilight sky over dark ground is
+   exposed for the ground and the sky held down locally. The
    level adapts faster toward a brighter scene (`tauBright`) than toward a darker
    one (`tauDark`), as an eye does. */
 
@@ -47,6 +52,9 @@ layout(std140) uniform Params {
     float tauDark;
     float nightLo;        // the adapted level (EV) where the night look starts..
     float nightHi;        // ..and where it is full
+    float localKnee;              // the local exposure's (filter/exposure_local): EV off the level kept as is..
+    float localHighlightContrast; // ..the share of a brighter base's distance past it kept..
+    float localMaxDrop;           // ..and the most EV it darkens by (0: off)
 };
 #group 3
 uniform sampler2D histogram;
@@ -97,8 +105,12 @@ void main() {
     }
     float level = weight > 0.0 ? sum / weight : key;
 
-    float target = min(key - level, key + headroom - light);
-    if (target > 0.0) target = min(target, max(key - light, 0.0)) * darkAdaptation;
+    // How far the local exposure darkens the highlights: their light that much less
+    float relief = min(max(light - level - localKnee, 0.0) * (1.0 - localHighlightContrast), localMaxDrop);
+    float target = min(key - level, key + headroom + relief - light);
+    // Of a brightening the eye manages `darkAdaptation`, but all that the local exposure pays for by holding the
+    // highlights down: the sky it darkens stays about as bright as without it
+    if (target > 0.0) target = min(target * darkAdaptation, max(key - light, 0.0) * darkAdaptation + relief);
     target = everything > 0.0 ? smoothstep(coverageLo, coverageHi, coverage) * target : 0.0;
     target = clamp(target, evMin - 1.0, max(evMax, nightHi) + 1.0);
 

@@ -112,6 +112,17 @@ Config.render.postFx = {
         coneHi         = 1.0,   -- ..and where they see it fully
         grid           = 64,    -- the meter's cells across (down by the view's aspect)
         bands          = 16,    -- rows of the histogram (each sums a band of the meter's rows)
+        -- The local exposure (filter/exposure_local): on the meter's grid, how far a cell's surfaces' or backdrop's
+        -- light sits off the metered level past `headroom` EV is compressed, so a twilight sky over dark ground
+        -- reads with both: the frame is exposed for the ground and the sky held down where it is
+        localExposure = {
+            enable            = true,
+            highlightContrast = 0.5,  -- the share of a brighter cell's distance past the headroom kept (1: none)
+            shadowContrast    = 0.85, -- the share of a darker one's kept: shadows lift little, a night side stays dark
+            maxDrop           = 1.5,  -- most EV a cell is darkened by
+            maxLift           = 1.0,  -- most EV a cell's surfaces are brightened by (the backdrop never is)
+            tau               = 0.15, -- seconds to follow the view most of the way, both ways
+        },
     },
     colorgrade = {
         enable      = true,
