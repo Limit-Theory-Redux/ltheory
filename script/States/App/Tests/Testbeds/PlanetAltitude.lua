@@ -20,7 +20,8 @@
 --   the site's cube face those look round (0.2; 1 the whole face).
 --   LTHEORY_ALTITUDE_RIVER=<share> stands over the world's largest river (`PlanetDrainage`) where it drains that
 --   share of its mouth's area (0.3: well down its course; 1 its mouth), wherever on the world it is.
---   LTHEORY_ALTITUDE_VALLEY=1 stands over the world's deepest carved valley, on a river, looking down it.
+--   LTHEORY_ALTITUDE_VALLEY=1 stands over the world's deepest carved valley, on a river, looking down it;
+--   LTHEORY_ALTITUDE_VALLEY=gorge over the one with the steepest walls.
 --   LTHEORY_ALTITUDE_ALONG=<x,y,z> turns the world so the camera looks along that direction (in the planet's
 --   frame) from the site.
 --   LTHEORY_ALTITUDE_PORTRAIT=1 makes each height a distance from the ground under the site (a summit, with
@@ -125,7 +126,8 @@ function PlanetAltitudeTestbed:onInit()
     if os.getenv("LTHEORY_ALTITUDE_PEAK") == "1" then self:findLand(nil, nil, true) end
     local river = tonumber(os.getenv("LTHEORY_ALTITUDE_RIVER"))
     if river then self:findRiver(river) end
-    if os.getenv("LTHEORY_ALTITUDE_VALLEY") == "1" then self:findValley() end
+    local valley = os.getenv("LTHEORY_ALTITUDE_VALLEY")
+    if valley == "1" or valley == "gorge" then self:findValley(valley == "gorge") end
     self:placePlanet()
     -- The ground under the camera (game units over the sphere), as the terrain has it.
     self.ground = 0
@@ -168,19 +170,24 @@ function PlanetAltitudeTestbed:drawLook()
     return PlanetLook.draw(rng, PlanetLook.body(nil, self.planetType).look or {}, context, self.planetType)
 end
 
----Moves `SITE` over the world's deepest carved valley on a river (a channel's cell, outside lakes).
-function PlanetAltitudeTestbed:findValley()
+---Moves `SITE` over the world's deepest carved valley on a river (a channel's cell, outside lakes), or with
+---`gorge` over the one whose walls climb the most over their run.
+---@param gorge boolean
+function PlanetAltitudeTestbed:findValley(gorge)
     local map = PlanetDrainage.prepare(self:drawLook())
     if not map then
         Log.Warn("PlanetAltitude: a %s world has no rivers", self.planetType)
         return
     end
     local channelArea = 8 * 4 * math.pi / map.count -- a channel: 8 cells' rain or more
-    local c, deepest = -1, 0
+    local radii = 0.012 * (self:drawLook().relief or 1) -- planet radii a unit of its heights
+    local c, best = -1, 0
     for o = 0, map.ordered - 1 do
         local k = map.order[o]
-        if map.lake[k] == 0 and map.area[k] >= channelArea and map.depth[k] > deepest then
-            c, deepest = k, map.depth[k]
+        if map.lake[k] == 0 and map.area[k] >= channelArea and map.depth[k] > 0 then
+            local score = map.depth[k]
+            if gorge then score = score / map.halfWidth[k] end
+            if score > best then c, best = k, score end
         end
     end
     if c < 0 then return end
@@ -188,10 +195,10 @@ function PlanetAltitudeTestbed:findValley()
     SITE = Vec3f(grid.x[c], grid.y[c], grid.z[c]):normalize()
     local r = map.receiver[c]
     ALONG = (Vec3f(grid.x[r], grid.y[r], grid.z[r]):normalize() - SITE):normalize()
-    Log.Info("PlanetAltitude: over the deepest valley, %.0f m (a river draining %.0f km2, on an Earth) "
+    Log.Info("PlanetAltitude: over a valley %.0f m deep and %.0f m across (a river draining %.0f km2, on an Earth) "
         .. "(LTHEORY_ALTITUDE_SITE=%.6f,%.6f,%.6f LTHEORY_ALTITUDE_ALONG=%.6f,%.6f,%.6f)",
-        deepest * 0.012 * (self:drawLook().relief or 1) * 6371000, map.area[c] * 6371 ^ 2, SITE.x, SITE.y, SITE.z,
-        ALONG.x, ALONG.y, ALONG.z)
+        map.depth[c] * radii * 6371000, 2 * map.halfWidth[c] * 6371000, map.area[c] * 6371 ^ 2,
+        SITE.x, SITE.y, SITE.z, ALONG.x, ALONG.y, ALONG.z)
 end
 
 ---Moves `SITE` over the largest river's course where it drains `share` of the area at its mouth: up from its
