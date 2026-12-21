@@ -293,9 +293,6 @@
 ---@class ReadbackTicket
 ---@field public free fun(self: ReadbackTicket)
 
----@class BoxMesh
----@field public free fun(self: BoxMesh)
-
 ---@class TimeStamp
 ---@field public getElapsed fun(self: TimeStamp): number
 
@@ -332,9 +329,3 @@
 
 ---@class Renderer
 ---@field public updateCameraUbo fun(self: Renderer, mView: Matrix, mProj: Matrix, ex: number, ey: number, ez: number, sx: number, sy: number, sz: number)
-
----@class BSP
----@field public drawNode fun(self: BSP, nodeRef: BSPNodeRef, color: Color)
----@field public drawNodeSplit fun(self: BSP, nodeRef: BSPNodeRef)
----@field public drawLineSegment fun(self: BSP, lineSegment: LineSegment, eye: Position)
----@field public drawSphere fun(self: BSP, sphere: Sphere)

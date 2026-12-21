@@ -14,13 +14,10 @@ do -- Basic Typedefs
         typedef int32          Modifier;
         typedef uint8          PhysicsType;
         typedef int32          PixelFormat;
-        typedef uint8          PointClassification;
-        typedef uint8          PolygonClassification;
         typedef int32          ResourceType;
         typedef int32          SocketType;
         typedef uint8          SoundState;
         typedef int32          State;
-        typedef int32          TexFilter;
         typedef int32          TexFormat;
         typedef int32          TexWrapMode;
         typedef struct InstanceData {
@@ -85,15 +82,6 @@ do -- Transparent Structs
             RigidBody* body0;
             RigidBody* body1;
         } Collision;
-
-        typedef struct IntersectSphereProfiling {
-            int32                nodes;
-            int32                leaves;
-            int32                triangles;
-            int32                triangleTests_size;
-            int32                triangleTests_capacity;
-            struct TriangleTest* triangleTests_data;
-        } IntersectSphereProfiling;
 
         typedef struct RayCastResult {
             RigidBody* body;
@@ -217,11 +205,6 @@ do -- Transparent Structs
             double y;
             double z;
         } Position;
-
-        typedef struct TriangleTest {
-          struct Triangle* triangle;
-          bool             hit;
-        } TriangleTest;
     ]]
 
     libphx.Structs = {
@@ -229,7 +212,6 @@ do -- Transparent Structs
         'Box3f',
         'Box3i',
         'Collision',
-        'IntersectSphereProfiling',
         'RayCastResult',
         'ShapeCastResult',
         'Vec2d',
@@ -244,7 +226,6 @@ do -- Transparent Structs
         'Vertex',
         'Color',
         'Position',
-        'TriangleTest',
     }
 end
 
