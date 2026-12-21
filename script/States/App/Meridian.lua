@@ -237,6 +237,7 @@ local ShipVoice = require('Shared.Audio.ShipVoice')
 local InitFiles = require('Core.Util.InitFiles')
 local UserSettings = require('Shared.UserSettings')
 local SaveGame = require('Shared.Save.SaveGame')
+local SaveError = require('Shared.Save.SaveError')
 local Repro = require('Shared.Tools.Repro')
 local GameRules = require('Shared.GameRules')
 
@@ -1129,9 +1130,12 @@ end
 
 ---@param data EventData
 function Meridian:onInput(data)
-    local saveProblem = SaveGame.pollAsync()
-    if saveProblem and self.playerShip then
-        self:notify("Could not save: " .. tostring(saveProblem), { 1.0, 0.4, 0.3 })
+    local saveProblem, saveCode = SaveGame.pollAsync()
+    if saveProblem then
+        Log.Error("Async save failed (%s): %s", tostring(saveCode or SaveError.Code.Unknown), tostring(saveProblem))
+        if self.playerShip then
+            self:notify(SaveError.format(saveCode, { action = "save" }), { 1.0, 0.4, 0.3 })
+        end
     end
     ShipVoice.update(data and data:deltaTime() or 0)
     -- LTR_PROBE: a test or diagnosis script's look at the game, every frame,

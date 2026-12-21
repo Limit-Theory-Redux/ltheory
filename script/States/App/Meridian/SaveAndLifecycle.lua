@@ -9,6 +9,7 @@ return function(MeridianClass, D)
     local Meridian = MeridianClass
     local Repro = require('Shared.Tools.Repro')
     local GameRules = require('Shared.GameRules')
+    local SaveError = require('Shared.Save.SaveError')
     local MusicDirector = D.MusicDirector
     local UIRouter = D.UIRouter
     local UIPageGameplay = D.UIPageGameplay
@@ -64,6 +65,7 @@ return function(MeridianClass, D)
 ---@param async boolean|nil offload compression and disk I/O to SaveWorker
 ---@return boolean ok
 ---@return string|nil problem
+---@return SaveErrorCode|nil code
 function Meridian:saveGame(slot, quiet, async)
     if not self.playerShip or not self.playerShip:isValid() then return false, "no game to save" end
     -- (A death is saved as it is settled: Meridian:settleDeath)
@@ -74,20 +76,22 @@ function Meridian:saveGame(slot, quiet, async)
     local ok
     ---@type string|nil
     local problem
+    ---@type SaveErrorCode|nil
+    local code
     if async then
-        ok, problem = SaveGame.saveAsync(self, slot)
+        ok, problem, code = SaveGame.saveAsync(self, slot)
     else
-        ok, problem = SaveGame.save(self, slot)
+        ok, problem, code = SaveGame.save(self, slot)
     end
     if ok then
         if not quiet then
             self:notify(string.format("Saved: %s", self.pilotName or slot), { 0.6, 0.9, 1.0 })
         end
     else
-        Log.Error("Save to %s failed: %s", slot, tostring(problem))
-        self:notify("Could not save: " .. tostring(problem), { 1.0, 0.4, 0.3 })
+        Log.Error("Save to %s failed (%s): %s", slot, tostring(code or SaveError.Code.Unknown), tostring(problem))
+        self:notify(SaveError.format(code, { action = "save" }), { 1.0, 0.4, 0.3 })
     end
-    return ok, problem
+    return ok, problem, code
 end
 
 --- Load a slot: the game in progress (if any) ends, and the saved one is
@@ -95,6 +99,7 @@ end
 ---@param slot string
 ---@return boolean ok
 ---@return string|nil problem
+---@return SaveErrorCode|nil code
 function Meridian:loadGame(slot)
     SaveGame.flushAsync()
     -- Who asked (a menu button, a key, the death screen): in the log, so a
@@ -104,14 +109,15 @@ function Meridian:loadGame(slot)
     if not self.flow:can(Phase.Loading) then
         return false, phaseBlockReason(self.flow and self.flow.phase)
     end
-    local meta, state, fromBackup = SaveGame.read(slot)
+    local meta, state, fromBackup, code = SaveGame.read(slot)
     -- No meta: `state` is the problem
     if not meta or type(state) ~= "table" then
         local problem = tostring(state)
-        Log.Warn("Load of %s failed: %s", slot, problem)
-        SaveGame.lastProblem = string.format("%s: %s", SaveGame.nameOf(slot), problem)
-        if self.playerShip then self:notify("Could not load: " .. problem, { 1.0, 0.4, 0.3 }) end
-        return false, problem
+        Log.Warn("Load of %s failed (%s): %s", slot, tostring(code or SaveError.Code.Unknown), problem)
+        local playerMessage = SaveError.format(code, { action = "load", pilot = SaveGame.nameOf(slot) })
+        SaveGame.lastProblem = playerMessage
+        if self.playerShip then self:notify(playerMessage, { 1.0, 0.4, 0.3 }) end
+        return false, problem, code
     end
     SaveGame.lastProblem = nil
 

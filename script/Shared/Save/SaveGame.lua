@@ -1,6 +1,7 @@
 local ffi = require("ffi")
 local SaveCodec = require("Shared.Save.SaveCodec")
 local SaveFile = require("Shared.Save.SaveFile")
+local SaveError = require("Shared.Save.SaveError")
 local Reputation = require("Modules.NPC.Reputation")
 local PlayerWallet = require("Modules.Economy.Managers.PlayerWallet")
 local PlayerCargo = require("Modules.Economy.Managers.PlayerCargo")
@@ -270,6 +271,7 @@ end
 ---@field compatible boolean
 ---@field incompatibleReason string|nil
 ---@field problem string|nil
+---@field problemCode SaveErrorCode|nil
 
 --- Everything a save keeps of a game: each manager's section is what its
 --- own snapshot writes and its restore reads.
@@ -437,13 +439,16 @@ end
 ---@param state table<string, TableVal>
 ---@return boolean ok
 ---@return string|nil problem
+---@return SaveErrorCode|nil code
 function SaveGame.check(state)
     if state.schema ~= SaveGame.SCHEMA then
         return false, string.format("made by another build (schema %s; this build reads schema %d only)",
-            tostring(state.schema), SaveGame.SCHEMA)
+            tostring(state.schema), SaveGame.SCHEMA), SaveError.Code.IncompatibleSchema
     end
     for _, key in ipairs(SaveGame.SECTIONS) do
-        if type(state[key]) ~= "table" then return false, "the save has no " .. key end
+        if type(state[key]) ~= "table" then
+            return false, "the save has no " .. key, SaveError.Code.MissingSection
+        end
     end
     return true
 end
@@ -597,9 +602,10 @@ local function stringToU8Payload(s)
 end
 
 ---@param taskId integer
----@param result { ok?: boolean, problem?: string }|boolean|string|nil
+---@param result { ok?: boolean, problem?: string, code?: SaveErrorCode }|boolean|string|nil
 ---@param err string|nil
 ---@return string|nil problem
+---@return SaveErrorCode|nil code
 local function handleWorkerResult(taskId, result, err)
     local slot = pendingSaveTasks[taskId]
     if slot ~= nil then
@@ -610,53 +616,66 @@ local function handleWorkerResult(taskId, result, err)
     if err ~= nil then
         local problem = tostring(err)
         Log.Error("SaveGame: async save to %s failed: %s", tostring(slot or "?"), problem)
-        return problem
+        return problem, SaveError.Code.WorkerFailed
     end
     if type(result) == "table" and not result.ok then
         local problem = tostring(result.problem or "unknown save error")
-        Log.Error("SaveGame: async save to %s failed: %s", tostring(slot or "?"), problem)
-        return problem
+        local code = SaveError.isKnown(result.code) and result.code or SaveError.Code.WorkerFailed
+        Log.Error("SaveGame: async save to %s failed (%s): %s", tostring(slot or "?"), code, problem)
+        return problem, code
     end
-    return nil
+    return nil, nil
 end
 
 --- Poll completed background save tasks without blocking.
 ---@return string|nil problem error from the most recently failed save, if any
+---@return SaveErrorCode|nil code
 function SaveGame.pollAsync()
     if not saveWorkerId or not TaskQueue or not TaskQueue.nextTaskResult then
-        return nil
+        return nil, nil
     end
+    ---@type string|nil
     local lastProblem = nil
+    ---@type SaveErrorCode|nil
+    local lastCode = nil
     while true do
         local taskId, result, err = TaskQueue:nextTaskResult(saveWorkerId)
         if taskId == nil then break end
-        local problem = handleWorkerResult(taskId --[[@as integer]], result, err)
-        if problem then lastProblem = problem end
+        local problem, code = handleWorkerResult(taskId --[[@as integer]], result, err)
+        if problem then
+            lastProblem = problem
+            lastCode = code
+        end
     end
-    return lastProblem
+    return lastProblem, lastCode
 end
 
 --- Wait for all queued background save tasks to finish.
 ---@param timeoutMs integer|nil per-task wait timeout in milliseconds
 ---@return boolean ok
 ---@return string|nil problem
+---@return SaveErrorCode|nil code
 function SaveGame.flushAsync(timeoutMs)
-    local lastProblem = SaveGame.pollAsync()
+    local lastProblem, lastCode = SaveGame.pollAsync()
     if not saveWorkerId or not TaskQueue or not TaskQueue.waitTaskResult then
-        return lastProblem == nil, lastProblem
+        return lastProblem == nil, lastProblem, lastCode
     end
     local waitMs = timeoutMs or SAVE_FLUSH_TIMEOUT_MS
     while pendingSaveCount > 0 do
         local taskId, result, err = TaskQueue:waitTaskResult(saveWorkerId, waitMs)
         if taskId == nil then
             lastProblem = "timed out waiting for background save"
+            lastCode = SaveError.Code.AsyncTimeout
             Log.Error("SaveGame: %s (%d pending)", lastProblem, pendingSaveCount)
             break
         end
-        local problem = handleWorkerResult(taskId --[[@as integer]], result, err)
-        if problem then lastProblem = problem end
+        local problem, code = handleWorkerResult(taskId --[[@as integer]], result, err)
+        if problem then
+            lastProblem = problem
+            lastCode = code
+        end
     end
-    return lastProblem == nil, lastProblem
+    return lastProblem == nil, lastProblem, lastCode
 end
 
 --- Stop the background save worker (after flushing pending saves).
@@ -678,17 +697,20 @@ end
 ---@param slot string
 ---@return boolean ok
 ---@return string|nil problem
+---@return SaveErrorCode|nil code
 function SaveGame.saveAsync(game, slot)
     local okCapture, state = pcall(SaveGame.capture, game)
-    if not okCapture then return false, "could not gather the game: " .. tostring(state) end
+    if not okCapture then
+        return false, "could not gather the game: " .. tostring(state), SaveError.Code.CaptureFailed
+    end
     local meta = SaveGame.summary(game, slot)
     local path = SaveGame.path(slot)
     SaveGame.invalidate()
 
     local okMeta, metaBytes = pcall(SaveCodec.encode, meta or {})
-    if not okMeta then return false, tostring(metaBytes) end
+    if not okMeta then return false, tostring(metaBytes), SaveError.Code.EncodeFailed end
     local okRaw, raw = pcall(SaveCodec.encode, state)
-    if not okRaw then return false, tostring(raw) end
+    if not okRaw then return false, tostring(raw), SaveError.Code.EncodeFailed end
 
     local workerId = ensureSaveWorker()
     if workerId then
@@ -714,10 +736,13 @@ end
 ---@param slot string
 ---@return boolean ok
 ---@return string|nil problem
+---@return SaveErrorCode|nil code
 function SaveGame.save(game, slot)
     SaveGame.flushAsync()
     local okCapture, state = pcall(SaveGame.capture, game)
-    if not okCapture then return false, "could not gather the game: " .. tostring(state) end
+    if not okCapture then
+        return false, "could not gather the game: " .. tostring(state), SaveError.Code.CaptureFailed
+    end
     SaveGame.invalidate()
     return SaveFile.write(SaveGame.path(slot), SaveGame.summary(game, slot), state)
 end
@@ -727,14 +752,17 @@ end
 ---@return SaveMeta|nil meta
 ---@return SaveGameState|string|nil state or the problem
 ---@return boolean|nil fromBackup
+---@return SaveErrorCode|nil code
 function SaveGame.read(slot)
     SaveGame.flushAsync()
-    local meta, state, fromBackup = SaveFile.read(SaveGame.path(slot))
-    if not meta or type(state) ~= "table" then return nil, type(state) == "string" and state or nil end
-    local ok, problem = SaveGame.check(state)
-    if not ok then return nil, problem end
+    local meta, state, fromBackup, readCode = SaveFile.read(SaveGame.path(slot))
+    if not meta or type(state) ~= "table" then
+        return nil, type(state) == "string" and state or nil, nil, readCode or SaveError.Code.CorruptPayload
+    end
+    local ok, problem, checkCode = SaveGame.check(state)
+    if not ok then return nil, problem, nil, checkCode end
     -- Checked: this build's schema, every section there
-    return meta, state --[[@as SaveGameState]], fromBackup
+    return meta, state --[[@as SaveGameState]], fromBackup, nil
 end
 
 ---@class SaveGameMeta
@@ -760,7 +788,7 @@ function SaveGame.list()
     ---@type SaveSlotEntry[]
     local rows = {}
     for _, slot in ipairs(SaveGame.SLOTS) do
-        local meta, problem = SaveFile.readMeta(SaveGame.path(slot))
+        local meta, problem, code = SaveFile.readMeta(SaveGame.path(slot))
         local compatible = SaveGame.isCompatible(meta)
         local incompatibleReason = nil
         if meta and not compatible then
@@ -768,14 +796,21 @@ function SaveGame.list()
                 and string.format("Incompatible with game version (saved in v%s)", tostring(meta.gameVersion))
                 or "Incompatible with game version"
         end
+        local unreadable = meta == nil and code ~= SaveError.Code.NotFound
+        local problemMessage = nil
+        if unreadable then
+            Log.Warn("SaveGame: slot %s is unreadable (%s): %s", slot, tostring(code or SaveError.Code.Unknown),
+                tostring(problem))
+            problemMessage = SaveError.format(code, { action = "slot" })
+        end
         rows[#rows + 1] = {
             slot = slot,
-            name = meta and meta.name or (meta == nil and problem ~= "no file" and "Unreadable pilot")
-                or "Empty slot",
+            name = meta and meta.name or (unreadable and "Unreadable pilot") or "Empty slot",
             meta = meta,
             compatible = compatible,
             incompatibleReason = incompatibleReason,
-            problem = meta == nil and problem ~= "no file" and problem or nil,
+            problem = problemMessage,
+            problemCode = unreadable and (code or SaveError.Code.Unknown) or nil,
         }
     end
     return rows
