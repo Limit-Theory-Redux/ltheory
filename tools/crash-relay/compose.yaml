@@ -1,7 +1,9 @@
-# The crash relay on a VPS. It listens on 127.0.0.1:8787 only: expose it
-# through a tunnel or reverse proxy set up outside this repository.
+# The crash relay on a VPS. Expose it through a tunnel set up outside this
+# repository: a cloudflared container on the shared network reaches it at
+# http://crash-relay:8787; the host itself at http://127.0.0.1:8787.
 #
-#   cp .env.example .env    # then fill it in
+#   docker network create crash-relay-network   # once, shared with the tunnel
+#   cp .env.example .env                        # then fill it in
 #   docker compose up -d
 #
 # See README.md.
@@ -17,13 +19,15 @@ services:
       - crash-relay-data:/data
     networks:
       - crash-relay-network
-    # Only on the VPS itself: whatever exposes it runs on the host.
+    # On the host only, for checks (curl http://127.0.0.1:8787/healthz)
     ports:
       - "127.0.0.1:8787:8787"
 
+# Made once with `docker network create crash-relay-network`, outside either
+# stack, so the relay and the tunnel can start in any order
 networks:
   crash-relay-network:
-    name: crash-relay-network
+    external: true
 
 volumes:
   crash-relay-data:

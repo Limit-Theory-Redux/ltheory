@@ -72,6 +72,7 @@ echo <token> | docker login ghcr.io -u <github-user> --password-stdin
 Then, in a directory holding `compose.yaml` and `.env.example`:
 
 ```sh
+docker network create crash-relay-network   # once; the tunnel joins it too
 cp .env.example .env    # fill in UPLOAD_KEY, GITHUB_TOKEN, CRASH_REPO
 docker compose pull
 docker compose up -d
@@ -84,9 +85,28 @@ The relay keeps its state (signature to issue) and the raw reports in the
 
 ### 5. Exposing it
 
-The relay listens on `127.0.0.1:8787` only. Expose it at a public HTTPS
-hostname (such as `crash.example.com`) with a tunnel or reverse proxy set up
-outside this repository, pointing at `http://127.0.0.1:8787`.
+Expose the relay at a public HTTPS hostname (such as `crash.example.com`)
+with a tunnel set up outside this repository. Its port is published on the
+host's `127.0.0.1:8787` only, for checks.
+
+A cloudflared container on the same machine joins the external
+`crash-relay-network` and points the hostname at `http://crash-relay:8787`.
+In its own compose file:
+
+```yaml
+services:
+  cloudflared:
+    # ...
+    networks:
+      - crash-relay-network
+
+networks:
+  crash-relay-network:
+    external: true
+```
+
+A cloudflared installed on the host itself points at `http://127.0.0.1:8787`
+instead.
 
 The game is not a browser and cannot pass a challenge, so make sure nothing
 challenges it: on Cloudflare, if Bot Fight Mode or a WAF rule is on for the
