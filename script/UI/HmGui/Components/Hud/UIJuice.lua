@@ -37,6 +37,8 @@
 
 local UIMouse = require("Input.UIMouse")
 local Sfx = require("Shared.Audio.Sfx")
+local E = require("UI.HmGui.Styles.EdgeStyle")
+local HudLanes = require("UI.HmGui.Components.Hud.HudLanes")
 
 ---@class UIJuice
 local UIJuice = {}
@@ -289,7 +291,12 @@ end
 ---@param winH number
 function UIJuice.renderGains(dt, s, winW, winH)
     local cardH, gap, right = math.floor(58 * s + 0.5), math.floor(8 * s + 0.5), math.floor(28 * s + 0.5)
-    local bottom = math.floor(winH * 0.78)
+    local defaultBottom = math.floor(winH * 0.78)
+    local reservedTop = HudLanes.bottomRightTop()
+    local bottom = reservedTop
+        and math.min(defaultBottom, math.floor(reservedTop - 12 * s + 0.5))
+        or defaultBottom
+    bottom = math.max(cardH + math.floor(16 * s + 0.5), bottom)
     local noteFont = require("Render.Cache").Font("RobotoMedium", math.max(9, math.floor(10 * s + 0.5))) --[[@as Font]]
     local figureFont = require("Render.Cache").Font("RobotoMedium", math.max(14, math.floor(21 * s + 0.5))) --[[@as Font]]
     local labelFont = require("Render.Cache").Font("Roboto", math.max(11, math.floor(13 * s + 0.5))) --[[@as Font]]
@@ -330,18 +337,7 @@ function UIJuice.renderGains(dt, s, winW, winH)
             -- One width for every card, so they line up as a column
             local w = math.floor(CARD_W * s + 0.5)
             local room = w - stripe - 2 * pad - figureFont:getSize(figure).z - 10 * s
-            local label = rawLabel
-            if rawLabel ~= "" and labelFont:getSize(rawLabel).z > room then
-                local best = { cut = rawLabel:sub(1, 1) }
-                for n = #rawLabel - 1, 1, -1 do
-                    local candidate = rawLabel:sub(1, n)
-                    if labelFont:getSize(candidate .. "…").z <= room then
-                        best.cut = candidate
-                        break
-                    end
-                end
-                label = best.cut .. "…"
-            end
+            local label = rawLabel ~= "" and E.truncate(rawLabel, labelFont, room) or ""
             local x = math.floor(winW - right - w + (1 - enter) * 48 * s + leave * 24 * s + 0.5)
             local y = math.floor(g.y + 0.5)
             -- Freshly gained: the card and its stripe lit, fading over a third of a second
@@ -419,6 +415,94 @@ function UIJuice.renderGains(dt, s, winW, winH)
     end
 end
 
+--- Render the top-center milestone banner below any reserved top-center lane.
+---@param dt number
+---@param s number scale
+---@param winW number
+function UIJuice.renderBanners(dt, s, winW)
+    if not activeBanner then return end
+    local b = activeBanner
+    b.t = b.t + dt
+    if b.t >= b.duration or b.dismissed then
+        activeBanner = table.remove(queuedBanners, 1)
+        return
+    end
+    local u = b.t / b.duration
+    local slideIn = easeOutCubic(math.min(1, b.t / 0.18))
+    local fadeIn = math.min(1, b.t / 0.14)
+    local fadeOut = u > 0.78 and (1 - (u - 0.78) / 0.22) or 1
+    local alpha = math.max(0, math.min(1, fadeIn * fadeOut))
+    local c = b.color
+
+    local kickFont = require("Render.Cache").Font("RobotoMedium", math.max(10, math.floor(11 * s + 0.5))) --[[@as Font]]
+    local detFont = require("Render.Cache").Font("Roboto", math.max(12, math.floor(13 * s + 0.5))) --[[@as Font]]
+    local maxTextW = 560 * s
+    local kickText = (b.count or 1) > 1 and string.format("%s  ×%d", b.kicker, b.count) or b.kicker
+    local kw = kickFont:getSize(kickText).z
+    local lines = b.detail ~= "" and wrapLines(detFont, b.detail, maxTextW) or {}
+    local dw = 0
+    for _, line in ipairs(lines) do dw = math.max(dw, detFont:getSize(line).z) end
+    local innerW = math.max(220 * s, math.min(maxTextW + 32 * s, math.max(kw, dw) + 32 * s))
+    local barH = (32 + 17 * #lines) * s
+    local x = math.floor((winW - innerW) * 0.5 + 0.5)
+    local defaultTop = 144 * s
+    local reservedBottom = HudLanes.topCenterBottom()
+    local baseTop = reservedBottom
+        and math.max(defaultTop, reservedBottom + 10 * s)
+        or defaultTop
+    local y = math.floor(baseTop - (1 - slideIn) * 12 * s + 0.5)
+
+    Gui:beginLayerAtPos(Vec2f(x, y))
+    Gui:beginVerticalContainer()
+    Gui:setFixedWidth(innerW)
+    -- Claim mouse on hover; a left click clears it
+    if Gui:isMouseOver(FocusType.Mouse) then
+        UIMouse.claim()
+        if Input:mouse():isPressed(MouseControl.Left) then
+            b.dismissed = true
+        end
+    end
+    Gui:setBackgroundColor(Color(0.035, 0.048, 0.065, 0.94 * alpha))
+    Gui:setBorderWidth(1)
+    Gui:setBorderColor(Color(c[1], c[2], c[3], 0.36 * alpha))
+
+    Gui:beginHorizontalContainer()
+    Gui:setFixedWidth(innerW)
+
+    -- Left accent stripe
+    Gui:beginStackContainer()
+    Gui:setFixedSize(math.max(3, math.floor(3 * s + 0.5)), barH)
+    Gui:setBackgroundColor(Color(c[1], c[2], c[3], 0.95 * alpha))
+    Gui:endContainer()
+
+    Gui:beginVerticalContainer()
+    Gui:setFixedWidth(innerW - math.max(3, math.floor(3 * s + 0.5)))
+    Gui:setFixedHeight(barH)
+    Gui:setPadding(math.floor(14 * s + 0.5), math.floor(6 * s + 0.5))
+    Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
+    Gui:setSpacing(math.floor(2 * s + 0.5))
+    Gui:text(kickText, kickFont, Color(c[1], c[2], c[3], 0.95 * alpha))
+    for _, line in ipairs(lines) do
+        Gui:text(line, detFont, Color(0.89, 0.91, 0.93, 0.92 * alpha))
+    end
+    Gui:endContainer()
+
+    Gui:endContainer()
+
+    -- Thin decay progress hairline along the bottom
+    local remFrac = math.max(0, 1 - u)
+    local progW = math.floor(innerW * remFrac + 0.5)
+    if progW > 0 then
+        Gui:beginStackContainer()
+        Gui:setFixedSize(progW, math.max(1, math.floor(2 * s + 0.5)))
+        Gui:setBackgroundColor(Color(c[1], c[2], c[3], 0.55 * alpha))
+        Gui:endContainer()
+    end
+
+    Gui:endContainer()
+    Gui:endLayer()
+end
+
 --- Render all active UI juice overlays in window-pixel coordinates.
 function UIJuice.renderOverlay()
     local dt = stepDt()
@@ -432,82 +516,7 @@ function UIJuice.renderOverlay()
     local s = math.max(0.75, math.min(1.25, winH / 1080)) * (GameState and GameState.ui and GameState.ui.hudScale or 1)
 
     UIJuice.renderGains(dt, s, winW, winH)
-
-    -- The milestone banner, top centre
-    if activeBanner then
-        local b = activeBanner
-        b.t = b.t + dt
-        if b.t >= b.duration or b.dismissed then
-            activeBanner = table.remove(queuedBanners, 1)
-        else
-            local u = b.t / b.duration
-            local slideIn = easeOutCubic(math.min(1, b.t / 0.18))
-            local fadeIn = math.min(1, b.t / 0.14)
-            local fadeOut = u > 0.78 and (1 - (u - 0.78) / 0.22) or 1
-            local alpha = math.max(0, math.min(1, fadeIn * fadeOut))
-            local c = b.color
-
-            local kickFont = require("Render.Cache").Font("RobotoMedium", math.max(10, math.floor(11 * s + 0.5))) --[[@as Font]]
-            local detFont = require("Render.Cache").Font("Roboto", math.max(12, math.floor(13 * s + 0.5))) --[[@as Font]]
-            local maxTextW = 560 * s
-            local kickText = (b.count or 1) > 1 and string.format("%s  ×%d", b.kicker, b.count) or b.kicker
-            local kw = kickFont:getSize(kickText).z
-            local lines = b.detail ~= "" and wrapLines(detFont, b.detail, maxTextW) or {}
-            local dw = 0
-            for _, line in ipairs(lines) do dw = math.max(dw, detFont:getSize(line).z) end
-            local innerW = math.max(220 * s, math.min(maxTextW + 32 * s, math.max(kw, dw) + 32 * s))
-            local barH = (32 + 17 * #lines) * s
-            local x = math.floor((winW - innerW) * 0.5 + 0.5)
-            local y = math.floor((144 - (1 - slideIn) * 12) * s + 0.5)
-
-            Gui:beginLayerAtPos(Vec2f(x, y))
-            Gui:beginVerticalContainer()
-            Gui:setFixedWidth(innerW)
-            -- A click clears it
-            if Gui:isMouseOver(FocusType.Mouse) and Input:mouse():isPressed(MouseControl.Left) then
-                b.dismissed = true
-            end
-            Gui:setBackgroundColor(Color(0.035, 0.048, 0.065, 0.94 * alpha))
-            Gui:setBorderWidth(1)
-            Gui:setBorderColor(Color(c[1], c[2], c[3], 0.36 * alpha))
-
-            Gui:beginHorizontalContainer()
-            Gui:setFixedWidth(innerW)
-
-            -- Left accent stripe
-            Gui:beginStackContainer()
-            Gui:setFixedSize(math.max(3, math.floor(3 * s + 0.5)), barH)
-            Gui:setBackgroundColor(Color(c[1], c[2], c[3], 0.95 * alpha))
-            Gui:endContainer()
-
-            Gui:beginVerticalContainer()
-            Gui:setFixedWidth(innerW - math.max(3, math.floor(3 * s + 0.5)))
-            Gui:setFixedHeight(barH)
-            Gui:setPadding(math.floor(14 * s + 0.5), math.floor(6 * s + 0.5))
-            Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
-            Gui:setSpacing(math.floor(2 * s + 0.5))
-            Gui:text(kickText, kickFont, Color(c[1], c[2], c[3], 0.95 * alpha))
-            for _, line in ipairs(lines) do
-                Gui:text(line, detFont, Color(0.89, 0.91, 0.93, 0.92 * alpha))
-            end
-            Gui:endContainer()
-
-            Gui:endContainer()
-
-            -- Thin decay progress hairline along the bottom
-            local remFrac = math.max(0, 1 - u)
-            local progW = math.floor(innerW * remFrac + 0.5)
-            if progW > 0 then
-                Gui:beginStackContainer()
-                Gui:setFixedSize(progW, math.max(1, math.floor(2 * s + 0.5)))
-                Gui:setBackgroundColor(Color(c[1], c[2], c[3], 0.55 * alpha))
-                Gui:endContainer()
-            end
-
-            Gui:endContainer()
-            Gui:endLayer()
-        end
-    end
+    UIJuice.renderBanners(dt, s, winW)
 end
 
 return UIJuice

@@ -15,10 +15,19 @@ local SaveGame = require("Shared.Save.SaveGame")
 -- seconds; frees the slot for a new game). The slots are read when the
 -- screen opens (SaveGame.listCached), not every frame.
 
+-- A slot armed for deleting: { slot, untilTime }
+local armed = nil
+local clock = TimeStamp.Now()
+
 function LoadgameView:onInput() end
 function LoadgameView:onUpdate(_dt) end
-function LoadgameView:onViewOpen(_isPageOpen) SaveGame.invalidate() end
-function LoadgameView:onViewClose(_isPageClose) end
+function LoadgameView:onViewOpen(_isPageOpen)
+    armed = nil
+    SaveGame.invalidate()
+end
+function LoadgameView:onViewClose(_isPageClose)
+    armed = nil
+end
 
 --- The slot at a row of the list (SaveGame.SLOTS order), read when shown.
 ---@param index integer
@@ -33,10 +42,6 @@ local summary = SaveGame.describeLines
 local function switchToMainScreen()
     UIRouter:getCurrentPage():setView("Main")
 end
-
--- A slot armed for deleting: { slot, untilTime }
-local armed = nil
-local clock = TimeStamp.Now()
 
 ---@param slot string
 ---@return boolean
@@ -61,7 +66,6 @@ local MODAL_W = 590
 local HEADER_BAND = 104
 local ROW_TOP = 124
 local ROW_STEP = 122
-local ERROR_RED = Color(0.95, 0.34, 0.30, 1.0)
 
 --- The widgets of row `i`: the pilot, where and what, Load and Delete.
 ---@param i integer
@@ -78,24 +82,29 @@ local function rowWidgets(i)
         UIComponent.MenuLabel { x = 28, y = y + 32, w = 414, h = 24, size = 16, font = "regular",
             text = function()
                 local r = slotRow(i)
-                if r and isArmed(r.slot) then return "Click Delete again: this pilot is gone for good" end
+                if r and isArmed(r.slot) then return "Click Confirm to permanently delete this pilot." end
                 if r and r.problem then return "Unreadable: " .. r.problem end
                 if r and r.incompatibleReason then return r.incompatibleReason end
                 return (summary(r and r.meta))
             end,
             color = function()
                 local r = slotRow(i)
-                if r and (r.incompatibleReason or r.problem) and not isArmed(r.slot) then return ERROR_RED end
+                if r and (isArmed(r.slot) or r.incompatibleReason or r.problem) then return MenuStyle.color.error end
                 return MenuStyle.color.dim
             end },
         UIComponent.MenuLabel { x = 28, y = y + 56, w = 414, h = 24, size = 16, font = "regular",
-            text = function() local r = slotRow(i); local _, second = summary(r and r.meta); return second end,
+            text = function()
+                local r = slotRow(i)
+                if r and isArmed(r.slot) then return "" end
+                local _, second = summary(r and r.meta)
+                return second
+            end,
             color = MenuStyle.color.dim },
         UIComponent.MenuButton { x = 456, y = y + 4, w = 106, h = 40, size = 22, title = "Load",
             enabled = function() local r = slotRow(i); return r ~= nil and r.meta ~= nil and r.compatible == true end,
             callback = function() local r = slotRow(i); if r and r.compatible then Meridian:loadGame(r.slot) end end },
         UIComponent.MenuButton { x = 456, y = y + 50, w = 106, h = 34, size = 17,
-            title = function() local r = slotRow(i); return r and isArmed(r.slot) and "Sure?" or "Delete" end,
+            title = function() local r = slotRow(i); return r and isArmed(r.slot) and "Confirm" or "Delete" end,
             enabled = function() local r = slotRow(i); return r ~= nil and (r.meta ~= nil or r.problem ~= nil) end,
             callback = function() deleteRow(i) end },
     }
@@ -110,7 +119,7 @@ for i = 1, #SaveGame.SLOTS do
 end
 panelContents[#panelContents + 1] = UIComponent.MenuLabel { x = 28, y = 740, w = MODAL_W - 56, h = 24, size = 16, font = "regular", align = "center",
     text = function() return SaveGame.lastProblem and ("Could not load " .. SaveGame.lastProblem) or "" end,
-    color = ERROR_RED }
+    color = MenuStyle.color.error }
 panelContents[#panelContents + 1] = UIComponent.MenuButton { x = 229, y = 782, w = 132, h = 44, size = 26, title = "Close", callback = switchToMainScreen }
 
 LoadgameView:addContent(UIComponent.MenuScreen {

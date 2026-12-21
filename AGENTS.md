@@ -20,14 +20,14 @@ This file is the single source of truth for repository conventions, planning doc
   python3 tools/ci/save_schema.py --update
   ```
 
-### Lua Type Ratchets and Test Suite Registration
+### Lua Type Ratchets and Preload Limits
 - `tools/ci/lua_check.py` enforces per-file ratchets for `untyped_params`, `loose_tables`, `any_annotations`, and `no_unknown` (baselines live in `tools/ci/*.json`). You may lower or keep existing counts, never raise them; refresh baselines after reducing findings with `--update-untyped-baseline`, `--update-loose-table-baseline`, `--update-any-baseline`, or `--update-no-unknown-baseline`.
 - Keep `.luarc.json` (`Lua.workspace.preloadFileSize` and `Lua.workspace.maxPreload`) in sync with `LUALS_PRELOAD_FILE_KB` and `LUALS_MAX_PRELOAD` in `tools/ci/lua_check.py`, which fails closed if files approach or exceed those limits.
-- When adding or removing a headless Lua test suite discovered by `tools/ci/run_lua_tests.py`, update `EXPECTED_REPO_SUITES` in `tools/ci/test_run_lua_tests.py` (exact equality is asserted during `tools-check.yaml`).
 
 ### Rust Formatting and Lints
 - Engine code uses **nightly** `rustfmt` (`cargo +nightly fmt` or `./format.sh`). Stable `cargo fmt` orders imports differently and will fail CI.
-- Workspace lints are defined in `[workspace.lints]` in the root `Cargo.toml` and inherited via `[lints] workspace = true` (mirrored in `engine/bin/meridian/Cargo.toml`—update both together).
+- `tools/crash-relay` is an isolated Cargo workspace formatted with stable `cargo fmt` (also handled by `./format.sh`).
+- Workspace lints are defined in `[workspace.lints]` in the root `Cargo.toml` and inherited via `[lints] workspace = true` (mirrored in `engine/bin/meridian/Cargo.toml` and `tools/crash-relay/Cargo.toml`—update all three together).
 - Silence individual lints with `#[allow(clippy::name)]` and an explanatory comment.
 
 ### Planning Document Ownership
@@ -50,7 +50,11 @@ cargo test --profile ci-test --no-fail-fast
 
 ### Crash Relay (`.github/workflows/crash-relay.yaml`, `.githooks/pre-push`)
 ```bash
-(cd tools/crash-relay && cargo test --locked && cargo clippy --locked --all-targets -- -D warnings)
+cd tools/crash-relay
+cargo fmt --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked
+docker build .
 ```
 
 ### Lua Static Analysis, Tests, Config, and Save Schema Checks (`.github/workflows/lua-check.yaml`, `.githooks/pre-push`)

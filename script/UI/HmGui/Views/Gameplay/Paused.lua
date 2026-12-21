@@ -52,7 +52,7 @@ local PlayerCargo = require("Modules.Economy.Managers.PlayerCargo")
 local PlayerFleet = require("Modules.Constructs.Managers.PlayerFleet")
 
 local MENU_W = 400
-local SEPARATOR_BEFORE = 6 -- a rule above "Back to Main Menu"
+local SEPARATOR_BEFORE = 4 -- a rule above "Back to Main Menu"
 
 local function thousands(n)
     local s = tostring(math.floor(n + 0.5))

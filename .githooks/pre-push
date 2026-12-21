@@ -57,11 +57,15 @@ fi
 
 # Crash relay checks: standalone Rust crate under tools/crash-relay/.
 if echo "$CHANGED_FILES" | grep -qE '^tools/crash-relay/'; then
-    echo "==> [pre-push] Crash relay files changed; running cargo test and clippy in tools/crash-relay..."
+    echo "==> [pre-push] Crash relay files changed; checking formatting, clippy, and tests in tools/crash-relay..."
     (
         cd tools/crash-relay
-        cargo test --locked
+        if ! cargo fmt --check; then
+            echo "error: crash-relay formatting differs from rustfmt. Fix it with ./format.sh and commit." >&2
+            exit 1
+        fi
         cargo clippy --locked --all-targets -- -D warnings
+        cargo test --locked
     )
 fi
 
