@@ -237,7 +237,7 @@ function StationTabs.bounties(_station, W, H)
         if click and hangar then
             local ok, why = BountyBoard:requisition(f, hangar)
             notify(ok and string.format("%s requisitioned: in your storage here.", f.displayName)
-                or ("Cannot requisition it: " .. (why or "no")), ok)
+                or StationFrame.failureText("Cannot requisition it", why), ok)
         end
     end
     StationFrame.endList()
@@ -273,7 +273,9 @@ function StationTabs.bounties(_station, W, H)
         o.nemesis and ("NEMESIS  ·  " .. shipClass:upper()) or shipClass:upper()), F.HEAD, 16, tc)
     txt("'" .. o.callsign .. "'", F.HEAD, 30, C.TEXT)
     if o.nemesis then
-        txt(string.format("Escaped you %d time(s), beaten you %d", o.nemesis.escapes or 0, o.nemesis.wins or 0),
+        txt(string.format("Escaped you %s, beaten you %s",
+            StationFrame.plural(o.nemesis.escapes or 0, "time"),
+            StationFrame.plural(o.nemesis.wins or 0, "time")),
             F.BODY_SEMI, 13, C.ACCENT)
     end
     -- Dossier: clan affiliation, crime summary, and nemesis remark
@@ -365,9 +367,9 @@ function StationTabs.bounties(_station, W, H)
             S.Sfx.play("ui_error", 0.7)
         end
         g:notify(ok and string.format("Contract taken: %s '%s' -- tracked in gold on the HUD and the maps.",
-            t.name, o.callsign) or ("Cannot take it: " .. (why or "no")),
+            t.name, o.callsign) or StationFrame.failureText("Cannot take it", why),
             ok and { 1.0, 0.85, 0.35 } or { 1.0, 0.4, 0.3 })
-        if not ok then StationFrame.failed("Cannot take it: " .. (why or "no")) end
+        if not ok then StationFrame.failed(StationFrame.failureText("Cannot take it", why)) end
     end
     StationFrame.endPanel()
 end

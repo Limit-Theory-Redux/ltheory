@@ -1,6 +1,8 @@
 local ConstructComponents = require("Modules.Constructs.Components")
 local CoreComponents = require("Modules.Core.Components")
+local CombatStatusHelper = require("Modules.Constructs.Systems.CombatStatusHelper")
 local FeedbackCue = require("Shared.Audio.FeedbackCue")
+local Units = require("Shared.Units")
 
 --- The modules that do something on command.
 ---
@@ -451,16 +453,16 @@ HANDLERS.gravField = function(ship, fitting, game)
     return true
 end
 
---- Repair Transfer Drone Bay (A · L): restores hull & shields on self (and
---- nearby allied ships when present).
----@param ship Entity
----@param fitting FittingDefinition
----@param game Meridian
----@return boolean, string|nil
-HANDLERS.repairDrone = function(ship, fitting, game)
-    local health = ship:get(CoreComponents.Health)
-    local defense = ship:get(ConstructComponents.Defense)
-    local hullFrac = fitting.ability.magnitude or 0.18
+local REPAIR_DRONE_RADIUS = Units.km(25) -- 2.5 GU
+
+--- Restore a fraction of hull and shields on `ent`.
+---@param ent Entity
+---@param hullFrac number
+---@param shieldFrac number
+---@return number hullRep, number shdRep
+local function repairEntity(ent, hullFrac, shieldFrac)
+    local health = ent:get(CoreComponents.Health)
+    local defense = ent:get(ConstructComponents.Defense)
     local hullRep, shdRep = 0, 0
     if health then
         local cur, mx = health:getCurrentHealth(), health:getMaxHealth()
@@ -472,16 +474,44 @@ HANDLERS.repairDrone = function(ship, fitting, game)
     if defense then
         local cur, mx = defense:getCurrentShield(), defense:getMaxShield()
         if cur < mx then
-            shdRep = math.min(mx - cur, mx * 0.25)
+            shdRep = math.min(mx - cur, mx * shieldFrac)
             defense:setCurrentShield(cur + shdRep)
         end
     end
-    if hullRep <= 0 and shdRep <= 0 then
+    return hullRep, shdRep
+end
+
+--- Repair Transfer Drone Bay (A · L): restores hull & shields on self and
+--- damaged nearby allied NPCs within 25 km (2.5 GU).
+---@param ship Entity
+---@param fitting FittingDefinition
+---@param game Meridian
+---@return boolean, string|nil
+HANDLERS.repairDrone = function(ship, fitting, game)
+    local hullFrac = fitting.ability.magnitude or 0.18
+    local hullRep, shdRep = repairEntity(ship, hullFrac, 0.25)
+    local alliesRepaired = 0
+    for _, ally in ipairs(CombatStatusHelper.findNearbyAllies(ship, game, REPAIR_DRONE_RADIUS)) do
+        local aHull, aShd = repairEntity(ally.entity, hullFrac, 0.25)
+        if aHull > 0 or aShd > 0 then
+            alliesRepaired = alliesRepaired + 1
+        end
+    end
+    if hullRep <= 0 and shdRep <= 0 and alliesRepaired == 0 then
         return false, "hull and shields are already full"
     end
+    ---@type string
+    local msg
+    if alliesRepaired > 0 then
+        msg = string.format("Repair Transfer Drones: +%d hull, +%d shield (+%d allied ship%s repaired)",
+            math.floor(hullRep + 0.5), math.floor(shdRep + 0.5),
+            alliesRepaired, alliesRepaired == 1 and "" or "s")
+    else
+        msg = string.format("Repair Transfer Drones: +%d hull, +%d shield",
+            math.floor(hullRep + 0.5), math.floor(shdRep + 0.5))
+    end
     emitAbilityFeedback(ship, game,
-        string.format("Repair Transfer Drones: +%d hull, +%d shield",
-            math.floor(hullRep + 0.5), math.floor(shdRep + 0.5)),
+        msg,
         { 0.55, 0.95, 0.72 },
         "repair drones active",
         { 0.55, 0.95, 0.72 })

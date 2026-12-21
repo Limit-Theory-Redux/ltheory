@@ -1,7 +1,9 @@
 //! Sending crash reports to the crash relay (`tools/crash-relay`).
 //!
 //! A report is written in `crash/` when the game dies; the next launch sends
-//! what is there, on a background thread, and moves each file it sent to
+//! what is there, on a background thread started before any script runs (a
+//! game that dies while starting up must not keep its reports from ever
+//! going out), and moves each file it sent to
 //! `crash/sent/`. A file the relay refuses (bad key, too large, malformed)
 //! goes to `crash/rejected/`; anything else (offline, relay down, rate
 //! limited) leaves it for the launch after. Each of the three folders keeps
@@ -18,6 +20,12 @@ use std::time::Duration;
 
 use regex::{NoExpand, RegexBuilder};
 use tracing::{debug, info, warn};
+
+/// Where the game keeps its settings and this install's id: the folder Lua
+/// knows as `Directory.GetPrefPath(Config.org, Config.app)` (see
+/// `script/Config/App.lua`).
+const PREF_ORG: &str = "Meridian";
+const PREF_APP: &str = "Meridian";
 
 /// At most this many reports a launch; the rest wait for the next.
 const MAX_PER_LAUNCH: usize = 10;
@@ -44,24 +52,36 @@ fn endpoint() -> Option<(String, String)> {
     Some((format!("{}/v1/crash", url.trim_end_matches('/')), key))
 }
 
-/// Send the reports in `crash/` on a background thread. `pref_dir` holds the
-/// install id, a random name for this install that lets the relay tell
-/// "one player, ten crashes" from "ten players".
-pub fn upload_pending(pref_dir: &str) {
+/// At launch, before any script runs: send the reports in `crash/` on a
+/// background thread, unless the player turned crash reports off.
+pub fn upload_at_launch() {
     // Whether or not anything is sent, old reports must not fill the drive
     let dir = Path::new("crash");
     for folder in [dir.to_path_buf(), dir.join("sent"), dir.join("rejected")] {
         prune(&folder, KEPT_PER_FOLDER);
     }
     let Some((url, key)) = endpoint() else {
-        debug!("Crash upload: no relay configured");
+        info!("Crash upload: no relay configured, nothing sent");
         return;
     };
-    let pending = pending_reports(Path::new("crash"));
-    if pending.is_empty() {
+    let Some(pref_dir) = crate::system::Directory::get_pref_path(PREF_ORG, PREF_APP) else {
+        warn!("Crash upload: no settings folder, nothing sent");
+        return;
+    };
+    let pref_dir = PathBuf::from(pref_dir);
+    let settings = std::fs::read_to_string(pref_dir.join("user.ini")).unwrap_or_default();
+    if !reports_allowed(&settings) {
+        info!("Crash upload: turned off in settings, nothing sent");
         return;
     }
-    let install = install_id(Path::new(pref_dir));
+    let pending = pending_reports(dir);
+    if pending.is_empty() {
+        info!("Crash upload: no reports waiting");
+        return;
+    }
+    // The install id: a random name for this install that lets the relay
+    // tell "one player, ten crashes" from "ten players"
+    let install = install_id(&pref_dir);
     let spawned = std::thread::Builder::new()
         .name("crash-upload".into())
         .spawn(move || send_all(&url, &key, &install, pending));
@@ -106,6 +126,26 @@ fn reports_in(dir: &Path) -> Vec<PathBuf> {
     // The names carry the time, so by name is by age.
     files.sort();
     files
+}
+
+/// Whether user.ini lets crash reports go out: `sendCrashReports` in its
+/// `[privacy]` section (as `script/Core/Util/InitFiles.lua` writes it). On
+/// unless it says otherwise, as in the game's defaults.
+fn reports_allowed(user_ini: &str) -> bool {
+    let mut in_privacy = false;
+    for line in user_ini.lines() {
+        let line = line.trim();
+        if let Some(section) = line.strip_prefix('[').and_then(|l| l.strip_suffix(']')) {
+            in_privacy = section.trim().eq_ignore_ascii_case("privacy");
+        } else if in_privacy
+            && let Some((key, value)) = line.split_once('=')
+            && key.trim().eq_ignore_ascii_case("sendCrashReports")
+        {
+            let value = value.trim().to_ascii_lowercase();
+            return !matches!(value.as_str(), "false" | "0" | "no" | "off");
+        }
+    }
+    true
 }
 
 fn install_id(pref_dir: &Path) -> String {
@@ -202,6 +242,16 @@ enum Outcome {
 }
 
 fn send_all(url: &str, key: &str, install: &str, reports: Vec<PathBuf>) {
+    let waiting = reports.len();
+    let (sent, refused) = send_each(url, key, install, reports);
+    let left = waiting - sent - refused;
+    info!("Crash upload: {sent} sent, {refused} refused, {left} left for the next launch");
+}
+
+/// Send the reports in order; how many were sent and how many refused. The
+/// first that cannot go now (offline, relay down) stops the rest.
+fn send_each(url: &str, key: &str, install: &str, reports: Vec<PathBuf>) -> (usize, usize) {
+    let (mut sent, mut refused) = (0, 0);
     let config = ureq::Agent::config_builder()
         .timeout_global(Some(Duration::from_secs(20)))
         .http_status_as_error(false)
@@ -236,20 +286,23 @@ fn send_all(url: &str, key: &str, install: &str, reports: Vec<PathBuf>) {
         };
         match outcome {
             Outcome::Sent => {
-                info!("Crash report sent: {}", path.display());
+                debug!("Crash report sent: {}", path.display());
                 move_into(&path, "sent");
+                sent += 1;
             }
             Outcome::Rejected(code) => {
                 warn!("Crash report refused ({code}): {}", path.display());
                 move_into(&path, "rejected");
+                refused += 1;
             }
             Outcome::Later(why) => {
                 // The relay is down or out of reach: the rest would fail too.
-                debug!("Crash upload: will try again next launch ({why})");
-                return;
+                info!("Crash upload: relay not reached ({why})");
+                break;
             }
         }
     }
+    (sent, refused)
 }
 
 fn move_into(path: &Path, sub: &str) {
@@ -299,6 +352,18 @@ mod tests {
             ["crash-20260101-000000.txt", "crash-20260102-000000.txt"]
         );
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn user_ini_can_turn_reports_off() {
+        assert!(reports_allowed(""));
+        assert!(reports_allowed("[privacy]\nsendCrashReports=true\n"));
+        assert!(!reports_allowed(
+            "[ui]\nx=1\n\n[privacy]\nsendCrashReports=false\n"
+        ));
+        assert!(!reports_allowed("[Privacy]\n  SendCrashReports = 0\n"));
+        // The same key in another section is not the setting
+        assert!(reports_allowed("[ui]\nsendCrashReports=false\n"));
     }
 
     #[test]

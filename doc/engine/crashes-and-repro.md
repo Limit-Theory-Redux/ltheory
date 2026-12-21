@@ -34,6 +34,14 @@ launch, oldest first, scrubbed of home directories and usernames, and truncated
 at 200 KB) unless the player turns off **Settings > Interface > Send Crash
 Reports**.
 
+- The engine starts the upload before any script runs, so a game that dies
+  while starting up still sends its reports. It reads the setting itself, from
+  `sendCrashReports` in the `[privacy]` section of `user.ini`. Headless runs
+  send nothing.
+- One info log line says what happened, e.g. `Crash upload: 2 sent, 0 refused,
+  0 left for the next launch`, `Crash upload: no reports waiting` or `Crash
+  upload: turned off in settings, nothing sent`.
+
 - Sent reports (HTTP 2xx) move to `crash/sent/`.
 - Refused reports (HTTP 400, 401, or 413) move to `crash/rejected/`.
 - Transient failures (offline, relay down, rate limited) leave the file in

@@ -1,12 +1,8 @@
 ---@class ControlsView: UIView
----@field exit fun()|nil
----@field screenScale number
----@field screen UILayoutGrid|nil built for `screenScale`
 local Controls = UICore.View {
     name = "Controls"
 }
 
-local ResponsiveSize = require("Types.ResponsiveSize")
 local ControlsHelp = require("Input.ControlsHelp")
 local E = require("UI.HmGui.Styles.EdgeStyle")
 local C = E.color
@@ -17,6 +13,8 @@ local C = E.color
 -- Built from the bindings each time the view opens.
 ---@type ControlsHelpGroup[]
 Controls.groups = {}
+
+local openSeq = 0
 
 function Controls:onViewOpen(_isPageOpen)
     self.groups = ControlsHelp.groups()
@@ -30,176 +28,150 @@ function Controls:onViewOpen(_isPageOpen)
         end
         table.insert(self.groups, { title = scenario.name, rows = rows })
     end
-    self.screen = nil -- rebuilt on the next render
+    openSeq = openSeq + 1
 end
 
-local Grid = UILayout.Grid
+-- Design widths at 1080p (scaled with EdgeStyle.screenScale()).
+local ACTION_W = 460
+local KEYS_W = 300
+local GAMEPAD_W = 200
+local COL_GAP = 20
+local SCROLLBAR_PAD = 20
+local ROW_W = ACTION_W + COL_GAP + KEYS_W + COL_GAP + GAMEPAD_W
+local CONTENT_W = ROW_W + SCROLLBAR_PAD
 
-local WHITE = C.text
-local GREY = C.sub
-local DIM = C.dim
-local ACCENT = C.teal
-local RULE = C.tealSoft
-
--- Column widths at 1920 px window width; scaled down on smaller windows.
-local ACTION_WIDTH, KEYS_WIDTH, GAMEPAD_WIDTH, COLUMN_GAP = 320, 260, 190, 80
-
----@return number
-local function scale()
-    return math.max(0.7, math.min(1.0, Window:width() / 1920))
+--- A fixed-width column header cell.
+---@param title string
+---@param width number
+local function headerCell(title, width)
+    Gui:beginStackContainer()
+    Gui:setFixedWidth(width)
+    Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
+    E.label(title, C.dim)
+    Gui:endContainer()
 end
 
---- One left-aligned line of text.
----@return UIComponentText
+--- A fixed-width wrapped text cell using EdgeStyle.para so multi-line rows
+--- report their true height inside the scroll pane.
 ---@param value string
----@param font string
----@param size number
+---@param width number
+---@param font Font
 ---@param color Color
-local function text(value, font, size, color)
-    return UIComponent.Text {
-        text = value,
-        font = font,
-        size = size,
-        color = color,
-        align = { AlignHorizontal.Left, AlignVertical.Center }
-    }
-end
-
---- Split the groups over two columns of about equal height (in rows).
----@param groups ControlsHelpGroup[]
----@return ControlsHelpGroup[] left, ControlsHelpGroup[] right
-local function splitColumns(groups)
-    local total = 0
-    for _, group in ipairs(groups) do total = total + #group.rows + 2 end -- + header and rule
-    ---@type ControlsHelpGroup[]
-    local left = {}
-    ---@type ControlsHelpGroup[]
-    local right = {}
-    local used = 0
-    for _, group in ipairs(groups) do
-        if used < total / 2 then
-            left[#left + 1] = group
-            used = used + #group.rows + 2
-        else
-            right[#right + 1] = group
-        end
+local function paraCell(value, width, font, color)
+    Gui:beginStackContainer()
+    Gui:setFixedWidth(width)
+    Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Top)
+    if value ~= "" then
+        E.para(value, font, color, width)
     end
-    return left, right
+    Gui:endContainer()
 end
 
---- One column: the column headers, then each group as a title, a rule and a table
---- of action / keyboard & mouse / gamepad rows.
----@param groups ControlsHelpGroup[]
----@param s number scale
----@return UILayoutGrid
-local function column(groups, s)
-    local columns = { Grid.Fixed(ACTION_WIDTH * s), Grid.Fixed(KEYS_WIDTH * s), Grid.Fixed(GAMEPAD_WIDTH * s) }
-    local headerSize = math.floor(14 * s)
-    local groupSize = math.floor(22 * s)
-    local rowSize = math.floor(17 * s)
-    local spacing = math.floor(2 * s)
+local function render()
+    local s = E.screenScale()
+    local viewH = Window:height() / s
+    local paneH = math.max(200, math.floor(viewH - 280))
+    local actionFont = E.font(14)
+    local keyFont = E.mono(13)
+    local groupFont = E.font(16, "medium")
+    local closeClicked = false
 
-    local contents = {
-        Grid {
-            cells = columns,
-            contents = {
-                text("", "RobotoMedium", headerSize, DIM),
-                text("KEYBOARD & MOUSE", "RobotoMedium", headerSize, DIM),
-                text("GAMEPAD", "RobotoMedium", headerSize, DIM)
-            }
-        }
-    }
+    Gui:beginStackContainer()
+    Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
+    Gui:setBackgroundColor(E.alpha(C.bgDeep, 0.55))
+    E.frost()
 
-    for _, group in ipairs(groups) do
-        ---@type UILayoutGrid[]
-        local rows = {}
-        for _, row in ipairs(group.rows) do
-            rows[#rows + 1] = Grid {
-                fixedHeight = math.floor(23 * s), -- the row pitch; the text is centred in it
-                cells = columns,
-                contents = {
-                    text(row.action, "Roboto", rowSize, GREY),
-                    text(row.keys, "FiraMono", rowSize, WHITE),
-                    text(row.gamepad, "FiraMono", rowSize, WHITE)
-                }
-            }
+    Gui:beginStackContainer()
+    Gui:setScale(s)
+    Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
+    Gui:setChildrenAlignment(AlignHorizontal.Center, AlignVertical.Center)
+
+    Gui:beginVerticalContainer()
+    Gui:setFixedWidth(CONTENT_W)
+    Gui:setPadding(0, 40)
+    Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Top)
+
+    -- Fixed header
+    E.label("Keybindings", C.teal)
+    E.gap(1, 4)
+    Gui:text("CONTROLS", E.font(36, "light"), C.text)
+    E.gap(1, 14)
+
+    -- Fixed column headers above the scroll pane
+    Gui:beginHorizontalContainer()
+    Gui:setSpacing(COL_GAP)
+    Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
+    headerCell("ACTION", ACTION_W)
+    headerCell("KEYBOARD & MOUSE", KEYS_W)
+    headerCell("GAMEPAD", GAMEPAD_W)
+    Gui:endContainer()
+    E.gap(1, 6)
+    E.hairline(ROW_W, C.edge)
+    E.gap(1, 6)
+
+    -- Scrollable bindings list
+    E.scrollPane("controls", paneH, function()
+        for _, group in ipairs(Controls.groups) do
+            Gui:beginVerticalContainer()
+            Gui:setFixedWidth(ROW_W)
+            Gui:setSpacing(6)
+            Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Top)
+
+            Gui:text(group.title, groupFont, C.teal)
+            E.hairline(ROW_W, C.tealSoft)
+            E.gap(1, 2)
+
+            for _, row in ipairs(group.rows) do
+                Gui:beginHorizontalContainer()
+                Gui:setSpacing(COL_GAP)
+                Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Top)
+                paraCell(row.action, ACTION_W, actionFont, C.sub)
+                paraCell(row.keys, KEYS_W, keyFont, C.text)
+                paraCell(row.gamepad, GAMEPAD_W, keyFont, C.text)
+                Gui:endContainer()
+            end
+
+            Gui:endContainer()
         end
-        contents[#contents + 1] = Grid {
-            layoutType = GuiLayoutType.Vertical,
-            padding = { 0, math.floor(12 * s) + spacing, 0, 0 },
-            spacing = spacing,
-            cells = Grid.Fit(),
-            contents = {
-                text(group.title, "RobotoMedium", groupSize, ACCENT),
-                UIComponent.Divider { color = RULE },
-                Grid {
-                    layoutType = GuiLayoutType.Vertical,
-                    padding = { 0, math.floor(4 * s) + spacing, 0, 0 },
-                    spacing = spacing,
-                    cells = Grid.Fit(),
-                    contents = rows
-                }
-            }
-        }
+    end, {
+        width = CONTENT_W,
+        paddingY = 10,
+        spacing = 18,
+        resetKey = tostring(openSeq),
+    })
+
+    -- Fixed footer
+    E.gap(1, 10)
+    E.hairline(ROW_W, C.edge)
+    E.gap(1, 14)
+
+    Gui:beginStackContainer()
+    Gui:setFixedWidth(ROW_W)
+    Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
+
+    Gui:beginStackContainer()
+    Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
+    if E.button("Back", 160, false) then closeClicked = true end
+    Gui:endContainer()
+
+    Gui:beginHorizontalContainer()
+    Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
+    Gui:setSpacing(8)
+    Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
+    E.keycap("Esc")
+    Gui:text("return to pause menu", E.font(12), C.dim)
+    Gui:endContainer()
+
+    Gui:endContainer() -- footer bar
+    Gui:endContainer() -- main column
+    Gui:endContainer() -- scaled root
+    Gui:endContainer() -- backdrop
+
+    if closeClicked then
+        Meridian:closeControls()
     end
-
-    return Grid {
-        layoutType = GuiLayoutType.Vertical,
-        spacing = spacing,
-        cells = Grid.Fit(),
-        contents = contents
-    }
 end
 
-local backButton = UIComponent.Button_MainMenu {
-    title = "Back",
-    size = ResponsiveSize(200, 40, true),
-    font = { name = "RobotoMedium", size = 20 },
-    align = { AlignHorizontal.Center, AlignVertical.Center },
-    callback = function() Meridian:closeControls() end
-}
-
---- The whole screen: title, the groups in two columns, Back button.
----@param groups ControlsHelpGroup[]
----@param s number scale
----@return UILayoutGrid
-local function screen(groups, s)
-    local left, right = splitColumns(groups)
-
-    return Grid {
-        layoutType = GuiLayoutType.Vertical,
-        align = { AlignHorizontal.Stretch, AlignVertical.Stretch },
-        childrenAlign = { AlignHorizontal.Center, AlignVertical.Center },
-        cellAlign = { AlignHorizontal.Center, AlignVertical.Center },
-        color = { background = C.scrim },
-        padding = { 0, math.floor(40 * s) },
-        spacing = math.floor(28 * s),
-        cells = Grid.Fit(),
-        contents = {
-            text("Controls", "RobotoMedium", math.floor(40 * s), WHITE),
-            Grid {
-                spacing = COLUMN_GAP * s,
-                cells = Grid.Fit(),
-                contents = { column(left, s), column(right, s) }
-            },
-            backButton
-        }
-    }
-end
-
--- Built on the first render after the view opens, and again when the window size
--- changes the scale.
-Controls:addContent({
-    render = function()
-        local s = scale()
-        if not Controls.screen or Controls.screenScale ~= s then
-            Controls.screen = screen(Controls.groups, s)
-            Controls.screenScale = s
-        end
-        if Controls.screen then
-            Controls.screen:render()
-        end
-    end
-})
+Controls:addContent({ render = render })
 
 return Controls

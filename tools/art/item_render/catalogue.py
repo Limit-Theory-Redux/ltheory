@@ -35,7 +35,7 @@ METALS = {
     # colour, roughness, shape
     'Iron': ((0.42, 0.42, 0.44), 0.35, 'trapezoid'),
     'Copper': ((0.95, 0.55, 0.36), 0.2, 'trapezoid'),
-    'Aluminium': ((0.88, 0.89, 0.92), 0.25, 'trapezoid'),
+    'Aluminum': ((0.88, 0.89, 0.92), 0.25, 'trapezoid'),
     'Silver': ((0.96, 0.95, 0.93), 0.12, 'trapezoid'),
     'Gold': ((1.0, 0.76, 0.33), 0.12, 'trapezoid'),
     'Platinum': ((0.82, 0.8, 0.76), 0.14, 'trapezoid'),

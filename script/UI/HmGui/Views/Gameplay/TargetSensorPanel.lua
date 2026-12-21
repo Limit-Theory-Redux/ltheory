@@ -374,7 +374,7 @@ local function drawScanState(game, t)
             drawBar("FIX", located / math.max(located, t.sigma), scanning and SCAN_COL or GREY,
                 string.format("%d%%", math.floor(100 * located / math.max(located, t.sigma) + 0.5)), false)
         else
-            drawBar(stage == "LOCATED" and "ID" or "ANALYSE", progress, scanning and SCAN_COL or HULL_OK,
+            drawBar(stage == "LOCATED" and "ID" or "ANALYZE", progress, scanning and SCAN_COL or HULL_OK,
                 string.format("%d%%", math.floor(progress * 100 + 0.5)), false)
         end
     end
@@ -388,11 +388,11 @@ local function drawScanState(game, t)
     ---@type string
     local baseHint
     if stage == "ANALYSED" then
-        baseHint = "Fully analysed"
+        baseHint = "Fully analyzed"
     elseif scanning then
         baseHint = string.format("%s: stop scan", scanKey)
     elseif stage == "IDENTIFIED" then
-        baseHint = string.format("%s: analyse", scanKey)
+        baseHint = string.format("%s: analyze", scanKey)
     else
         baseHint = string.format("%s: scan", scanKey)
     end

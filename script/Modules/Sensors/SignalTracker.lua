@@ -454,7 +454,7 @@ function SignalTracker:toggleScan(game)
         return
     end
     if t.analysed then
-        self.status = "Fully analysed"
+        self.status = "Fully analyzed"
         return
     end
     self.scanning = true
@@ -613,13 +613,13 @@ function SignalTracker:update(game, dt)
     -- Named: analysed from close enough
     local analyseAt = t.identifyAt * sc.analyseReach * game:fitStat("scanRange", 1)
     if t.distance > analyseAt then
-        self.status = "Close to " .. UniverseScaleConfig:formatDistance(analyseAt) .. " to analyse"
+        self.status = "Close to " .. UniverseScaleConfig:formatDistance(analyseAt) .. " to analyze"
         return
     end
     local time = sc.analyseTime[t.kind] or 6
     local power = math.min(2, analyseAt / math.max(t.distance, 1e-3)) * (0.25 + 0.75 * t.loudness)
     t.analysis = math.min(1, t.analysis + dt * power / time)
-    self.status = "Analysing"
+    self.status = "Analyzing"
     if t.analysis >= 1 then
         self:analyse(game, t)
         self.scanning = false

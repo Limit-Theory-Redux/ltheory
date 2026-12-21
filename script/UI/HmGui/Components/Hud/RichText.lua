@@ -37,28 +37,20 @@ local PRIORITY = { system = 4, faction = 3, station = 2, item = 1 }
 
 ---@type table<string, {name: string, ref: RichRef}[]>|nil by first word, longest first
 local index = nil
----@type string|nil
-local indexSig = nil
+---@type Galaxy|nil
+local lastGalaxy = nil
+---@type integer
+local lastPolityCount = -1
+---@type string
+local lastPlayerName = ""
+---@type integer
+local lastEconomyEpoch = -1
+---@type integer
+local lastDockCount = -1
+---@type StationDock[]|nil
+local lastDocks = nil
 --- Bumped when the index is rebuilt: cached parses older than it are redone
 RichText.version = 0
-
---- What the index is built from, in a few numbers: any change, a rebuild.
----@return string
-local function signature()
-    local g = rawget(_G, "Meridian") --[[@as Meridian|nil]]
-    local Polities = package.loaded["Modules.NPC.Polities"] --[[@as Polities|nil]]
-    local GalaxyEconomy = package.loaded["Modules.Economy.Managers.GalaxyEconomy"] --[[@as GalaxyEconomy|nil]]
-    local docks = g and g.npcs and g.npcs.places and g.npcs.places.docks
-    local player = Polities and Polities.byId and Polities.byId[Polities.PLAYER]
-    return table.concat({
-        tostring(g and g.galaxy),
-        Polities and #Polities.list or 0,
-        player and player.name or "",
-        GalaxyEconomy and GalaxyEconomy.epoch or 0,
-        docks and #docks or 0,
-        tostring(docks),
-    }, "|")
-end
 
 ---@param list {name: string, ref: RichRef}[]
 ---@param name string|nil
@@ -139,9 +131,29 @@ end
 
 --- Make sure the index is current (cheap when nothing changed).
 function RichText.refresh()
-    local sig = signature()
-    if sig ~= indexSig or not index then
-        indexSig = sig
+    local g = rawget(_G, "Meridian") --[[@as Meridian|nil]]
+    local Polities = package.loaded["Modules.NPC.Polities"] --[[@as Polities|nil]]
+    local GalaxyEconomy = package.loaded["Modules.Economy.Managers.GalaxyEconomy"] --[[@as GalaxyEconomy|nil]]
+    local galaxy = g and g.galaxy or nil
+    local polityCount = Polities and #Polities.list or 0
+    local player = Polities and Polities.byId and Polities.byId[Polities.PLAYER]
+    local playerName = player and player.name or ""
+    local economyEpoch = GalaxyEconomy and GalaxyEconomy.epoch or 0
+    local docks = g and g.npcs and g.npcs.places and g.npcs.places.docks or nil
+    local dockCount = docks and #docks or 0
+    if not index
+        or galaxy ~= lastGalaxy
+        or polityCount ~= lastPolityCount
+        or playerName ~= lastPlayerName
+        or economyEpoch ~= lastEconomyEpoch
+        or dockCount ~= lastDockCount
+        or docks ~= lastDocks then
+        lastGalaxy = galaxy
+        lastPolityCount = polityCount
+        lastPlayerName = playerName
+        lastEconomyEpoch = economyEpoch
+        lastDockCount = dockCount
+        lastDocks = docks
         rebuild()
     end
 end
@@ -352,7 +364,7 @@ function RichText.openMenu(ref)
         { info = ref })
 end
 
--- One-line texts by text and font: their tokens, and whether any is a name
+-- One-line texts by text: their tokens, and whether any is a name
 ---@type table<string, { version: integer, tokens: RichToken[]|nil }>
 local lineCache = {}
 local lineCount = 0
@@ -370,18 +382,19 @@ function RichText.text(value, font, color)
         return
     end
     RichText.refresh()
-    local key = tostring(font) .. "|" .. text
-    local c = lineCache[key]
+    local c = lineCache[text]
     if not c or c.version ~= RichText.version then
         local tokens = RichText.parse(text)
         local named = false
         for _, t in ipairs(tokens) do
             if t.ref then named = true break end
         end
-        lineCount = lineCount + 1
-        if lineCount > 1500 then lineCache, lineCount = {}, 1 end
+        if not c then
+            lineCount = lineCount + 1
+            if lineCount > 1500 then lineCache, lineCount = {}, 1 end
+        end
         c = { version = RichText.version, tokens = named and tokens or nil }
-        lineCache[key] = c
+        lineCache[text] = c
     end
     if not c.tokens then
         Gui:text(text, font, color)

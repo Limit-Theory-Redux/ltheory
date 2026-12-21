@@ -188,7 +188,7 @@ local function diplomacyLine(polityId)
     if st then
         local stLabel = st.stance:upper()
         if st.stance == "truce" and st.truceRemaining > 0 then
-            stLabel = string.format("TRUCE (%dr)", st.truceRemaining)
+            stLabel = string.format("TRUCE (%s)", StationFrame.plural(st.truceRemaining, "round"))
         end
         local stCol = (st.stance == "war" and C.WARN)
             or ((st.stance == "pact" or st.stance == "alliance") and C.GAIN)
@@ -202,7 +202,7 @@ local function diplomacyLine(polityId)
                     height = 26, size = StationFrame.type.caption, pad = 8, enabled = afford }) then
                 local ok, err = PlayerFaction:signTruce(polityId)
                 notify(ok and string.format("Signed a timed truce with %s.", Factions.name(polityId))
-                    or ("Cannot sign truce: " .. (err or "no")), ok, ok and "trade_buy" or nil)
+                    or StationFrame.failureText("Cannot sign truce", err), ok, ok and "trade_buy" or nil)
             end
         end
         if st.canPact then
@@ -211,14 +211,14 @@ local function diplomacyLine(polityId)
                     height = 26, size = StationFrame.type.caption, pad = 8, kind = afford and "primary" or nil, enabled = afford }) then
                 local ok, err = PlayerFaction:signPact(polityId)
                 notify(ok and string.format("Signed a trade pact with %s.", Factions.name(polityId))
-                    or ("Cannot sign pact: " .. (err or "no")), ok, ok and "trade_buy" or nil)
+                    or StationFrame.failureText("Cannot sign pact", err), ok, ok and "trade_buy" or nil)
             end
         end
         if st.canDeclareWar then
             if button("WAR", { height = 26, size = StationFrame.type.caption, pad = 8, kind = "danger", hold = true, popupHold = true }) then
                 local ok, err = PlayerFaction:declareWar(polityId)
                 notify(ok and string.format("Declared war on %s!", Factions.name(polityId))
-                    or ("Cannot declare war: " .. (err or "no")), ok)
+                    or StationFrame.failureText("Cannot declare war", err), ok)
             end
         end
     else
@@ -360,7 +360,7 @@ local function influenceList(width, height, here)
                     kind = "primary", enabled = PlayerWallet.balance >= cost }) then
                 game():confirmStandingCost("Claiming " .. name, PlayerFaction:claimStanding(e.id), function()
                     local ok, err = PlayerFaction:claim(e.id)
-                    notify(ok and (name .. " joins " .. PlayerFaction.name .. "!") or ("Cannot claim: " .. (err or "no")), ok)
+                    notify(ok and (name .. " joins " .. PlayerFaction.name .. "!") or StationFrame.failureText("Cannot claim", err), ok)
                 end)
             end
         elseif e.id ~= here and galaxy then
@@ -477,7 +477,7 @@ local function renderEmpire(W, H)
                     local ok, err = PlayerFaction:found(uiState.draftName, uiState.draftColor, sysId, path)
                     notify(ok and string.format(pirate and "%s flies the Black Flag. The realms will hunt you."
                         or "%s founded! Territory claimed on the galaxy map.",
-                        PlayerFaction.name) or ("Cannot found: " .. (err or "no")), ok)
+                        PlayerFaction.name) or StationFrame.failureText("Cannot found", err), ok)
                 end)
         end
 
@@ -571,7 +571,7 @@ local function renderEmpire(W, H)
                     { width = 360, height = 34, size = 12 }) then
                 local ok, why = SovereignResearch:postArray(sysId, hangar)
                 notify(ok and string.format("Scanner array posted in %s.", sysName)
-                    or ("Cannot post it: " .. (why or "no")), ok, ok and "trade_buy" or nil)
+                    or StationFrame.failureText("Cannot post it", why), ok, ok and "trade_buy" or nil)
             end
             txt("Also takes " .. table.concat(parts, ", ") .. " from storage here.", F.BODY, 12, C.DIM)
         end
@@ -591,7 +591,7 @@ local function renderEmpire(W, H)
             local ok, err, appliedGain = PlayerFaction:fortify(sysId)
             local appliedPct = appliedGain and math.floor(appliedGain * 100 + 0.5 + 1e-9) or gainPct
             notify(ok and string.format("%s fortified (+%d%% share).", sysName, appliedPct)
-                or ("Cannot fortify: " .. (err or "no")), ok)
+                or StationFrame.failureText("Cannot fortify", err), ok)
         end
     else
         local canClaim, why = PlayerFaction:canClaim(sysId)
@@ -610,7 +610,7 @@ local function renderEmpire(W, H)
             game():confirmStandingCost("Claiming " .. sysName, PlayerFaction:claimStanding(sysId), function()
                 local ok, err = PlayerFaction:claim(sysId)
                 notify(ok and string.format("%s joins %s!", sysName, PlayerFaction.name)
-                    or ("Cannot claim: " .. (err or "no")), ok)
+                    or StationFrame.failureText("Cannot claim", err), ok)
             end)
         end
 
@@ -623,7 +623,7 @@ local function renderEmpire(W, H)
             game():confirmStandingCost("Laying siege to " .. sysName, PlayerFaction:siegeStanding(sysId), function()
                 local ok, err = PlayerFaction:scheduleSiege(sysId)
                 notify(ok and ("Military Siege armed for " .. sysName .. " — undock to engage the defense fleet!")
-                    or ("Cannot siege: " .. (err or "no")), ok)
+                    or StationFrame.failureText("Cannot siege", err), ok)
             end)
         end
         Gui:endContainer()
@@ -968,7 +968,7 @@ local function factions(_station, W, H)
                 elseif button("BUY", { width = 130, height = 30, size = 12, enabled = can and hangar ~= nil }) then
                     local ok, reason = FactionRanks:buy(faction, f, hangar)
                     notify(ok and string.format("%s bought: in your storage here.", f.displayName)
-                        or ("Cannot buy it: " .. (reason or "no")), ok, ok and "trade_buy" or nil)
+                        or StationFrame.failureText("Cannot buy it", reason), ok, ok and "trade_buy" or nil)
                 end
             end
             StationFrame.endRow()

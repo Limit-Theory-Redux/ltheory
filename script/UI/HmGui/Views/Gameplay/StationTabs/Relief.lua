@@ -231,7 +231,8 @@ return function(_station, W, H)
                 width = StationFrame.split(bodyW, 1)[1], height = 38, size = 12, kind = "outline", enabled = enough }) then
             local ok, err = Relief:fund(g, a)
             notify(ok and string.format("%s under way: %d in %s.", a.kind == "blockade" and "Hired guns" or "Convoy",
-                q.units, clock(q.eta)) or ("Cannot: " .. (err or "no")), ok)
+                q.units, clock(q.eta)) or StationFrame.failureText(
+                a.kind == "blockade" and "Cannot hire guns" or "Cannot fund convoy", err), ok)
         end
         txt(string.format("%d %s  ·  arrives in %s  ·  %d%% risk  ·  counts %d%%", q.units,
             a.kind == "blockade" and "kills" or "units", clock(q.eta), math.floor(q.loss * 100 + 0.5),

@@ -612,7 +612,7 @@ function StationTabs.industry(station, W, H)
                     kind = "primary", height = 40, size = 14, pad = 18, enabled = canBuy }) then
                 local ok, why = PlayerBlueprints:buyLicense(chosen)
                 if ok then S.UIJuice.gain("research", { title = chosenLabel, note = "LICENSE ACQUIRED" }) end
-                notify(ok and ("Licensed: " .. chosenLabel) or ("Cannot license: " .. (why or "no")),
+                notify(ok and ("Licensed: " .. chosenLabel) or StationFrame.failureText("Cannot license", why),
                     ok, ok and "trade_buy" or nil)
             end
             if button("+ BUILD LIST", { height = 36, size = 12, pad = 12 }) then
@@ -682,7 +682,7 @@ function StationTabs.industry(station, W, H)
             if button(startLabel, { kind = "primary", height = 36, size = 13, pad = 16, enabled = canStart }) then
                 local ok, why = PlayerFactories:lease(key, chosen.id, runs, useCopy, true)
                 notify(ok and string.format("Started %s (%d run%s).", chosenLabel, runs, runs == 1 and "" or "s")
-                    or ("Cannot start job: " .. (why or "no")), ok, ok and "industry_craft" or nil)
+                    or StationFrame.failureText("Cannot start job", why), ok, ok and "industry_craft" or nil)
             end
             Gui:endContainer()
         end

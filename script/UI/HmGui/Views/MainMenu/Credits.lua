@@ -18,6 +18,10 @@ local function switchToMainScreen()
     UIRouter:getCurrentPage():setView("Main")
 end
 
+function CreditsView:onBack()
+    switchToMainScreen()
+end
+
 -- The credits (Config/Credits.lua) as lines: a heading per group, then each
 -- run of people with the same role under that role as a subheading.
 local headerOrder = { "BASED ON THE IDEAS & WORKS OF", "MAINTAINERS", "CONTRIBUTORS" }

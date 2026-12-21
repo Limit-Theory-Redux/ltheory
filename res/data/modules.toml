@@ -1566,9 +1566,9 @@ name = "Broadside Overdrive Core"
 item = "Broadside Overdrive Core"
 slot = "keystone"
 class = "C"
-description = "Brawler Keystone: overclocks turret tracking (+15%) and thrust (+12%) for aggressive close broadsides with lighter armor (-6), shorter range (-28%), and trimmed shields (-44%)."
-effects.add = { armor = -6 }
-effects.scale = { weaponTracking = 1.15, weaponDamage = 0.92, weaponRange = 0.72, maxShield = 0.56, thrust = 1.12 }
+description = "Brawler Keystone: overclocks turret tracking (+25%) and thrust (+12%) for close broadsides, sacrificing range (-30%), shield buffer (-50%), and hull armor."
+effects.add = { armor = -10 }
+effects.scale = { weaponTracking = 1.25, weaponDamage = 0.95, weaponRange = 0.70, maxShield = 0.50, thrust = 1.12 }
 
 [[module]]
 id = 154
@@ -1600,61 +1600,4 @@ description = "Industrial Flagship Keystone: boosts extraction (+40%) and cargo 
 effects.scale = { miningRate = 1.40, cargoMass = 1.50, weaponDamage = 0.75, turn = 0.85 }
 ability = { key = "onboardRefine", cooldown = 12, magnitude = 0.75 }
 
-[[module]]
-id = 157
-name = "Goliath Siege Driver"
-item = "Goliath Siege Driver"
-slot = "weapon"
-size = "C"
-weapon = "CapitalRailgun"
-description = "Capital siege railgun: extreme standoff range and armor-piercing slugs, slow to track close orbiters."
-
-[[module]]
-id = 158
-name = "Helios Broadside Battery"
-item = "Helios Broadside Battery"
-slot = "weapon"
-size = "C"
-weapon = "CapitalPlasma"
-description = "Capital close-quarters plasma broadside: crushing thermal volleys and responsive tracking inside 40 km."
-
-[[module]]
-id = 159
-name = "Maelstrom Torpedo Bank"
-item = "Maelstrom Torpedo Bank"
-slot = "weapon"
-size = "C"
-weapon = "CapitalTorpedo"
-description = "Capital guided siege torpedo bank: high-yield anti-capital warheads vulnerable to dense flak screens."
-
-[[module]]
-id = 160
-name = "Goliath Siege Driver Mk II"
-item = "Goliath Siege Driver Mk II"
-prize = true
-slot = "weapon"
-size = "C"
-weapon = "CapitalRailgunMk2"
-description = "A tuned Goliath Siege Driver: heavier slugs, quicker coil cycling, and longer standoff reach."
-
-[[module]]
-id = 161
-name = "Helios Broadside Battery Mk II"
-item = "Helios Broadside Battery Mk II"
-prize = true
-slot = "weapon"
-size = "C"
-weapon = "CapitalPlasmaMk2"
-description = "A tuned Helios Broadside Battery: harder-hitting thermal volleys, faster cycling, and extended reach."
-
-[[module]]
-id = 162
-name = "Maelstrom Torpedo Bank Mk II"
-item = "Maelstrom Torpedo Bank Mk II"
-prize = true
-slot = "weapon"
-size = "C"
-weapon = "CapitalTorpedoMk2"
-description = "A tuned Maelstrom Torpedo Bank: heavier warheads, shorter salvo reload, and extended guidance reach."
-
-# The next free module id: 163
+# The next free module id: 157

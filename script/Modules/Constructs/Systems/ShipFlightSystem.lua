@@ -1,7 +1,8 @@
-local PhysicsComponents   = require("Modules.Physics.Components")
-local ConstructComponents = require("Modules.Constructs.Components")
-local ShipActions         = require("Input.ActionBindings.ShipActions")
-local UserSettings        = require("Shared.UserSettings")
+local PhysicsComponents    = require("Modules.Physics.Components")
+local ConstructComponents  = require("Modules.Constructs.Components")
+local FlightModifierHelper = require("Modules.Constructs.Systems.FlightModifierHelper")
+local ShipActions          = require("Input.ActionBindings.ShipActions")
+local UserSettings         = require("Shared.UserSettings")
 
 --- Ship flight system — direct port of Legacy ThrustController into ECS.
 --- Raw input -> forces/torques each frame. Physics handles the rest.
@@ -89,18 +90,10 @@ end
 local function thrustScale(shipEntity)
     local flightCtrl = shipEntity:get(ConstructComponents.ShipFlightControl)
     if not flightCtrl then return 1 end
-    local tether = 1
-    if flightCtrl.gravTetherScale then
-        if flightCtrl.gravTetherUntil and Engine:getTime() > flightCtrl.gravTetherUntil then
-            flightCtrl.gravTetherScale = nil
-            flightCtrl.gravTetherUntil = nil
-        else
-            tether = flightCtrl.gravTetherScale
-        end
-    end
-    local brace = flightCtrl.damageBarrierMult and 0.85 or 1
     local flightMult = cargoWeightScale(shipEntity)
-    return (flightCtrl.fitThrustScale or 1) * (flightCtrl.abilityThrustScale or 1) * tether * brace * flightMult
+    return (flightCtrl.fitThrustScale or 1)
+        * FlightModifierHelper.abilitySpeedMultiplier(shipEntity)
+        * flightMult
 end
 
 -- LTR_DEBUG_INPUT=1 logs what the mouse is actually telling the game, once a

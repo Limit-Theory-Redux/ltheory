@@ -284,7 +284,7 @@ function Meridian:updateJumps(dt)
         if dx * dx + dy * dy + dz * dz > (cfg.activationRange * 1.6) ^ 2 then
             self.gateSpool = nil
             fsm:to(JumpPhase.Idle, "left gate field")
-            self:notify("Left the gate's field: jump cancelled.", { 1.0, 0.75, 0.35 })
+            self:notify("Left the gate's field: jump canceled.", { 1.0, 0.75, 0.35 })
             ShipVoice.play("jump_aborted")
         else
             spool.left = spool.left - (dt or 0)
@@ -425,7 +425,7 @@ function Meridian:engageJumpDrive(targetId)
     if self.driveJump then
         self.driveJump = nil
         fsm:to(JumpPhase.Idle, "jump drive cancelled")
-        self:notify("Jump drive charge cancelled.", { 0.75, 0.8, 0.85 })
+        self:notify("Jump drive charge canceled.", { 0.75, 0.8, 0.85 })
         ShipVoice.play("jump_aborted")
         return
     end
@@ -962,7 +962,7 @@ function Meridian:respawnAfterDeath()
     end
     self:autosave()
     self:notify(string.format("Back at %s in %s %s. Your wreck is where you fell.",
-        dock and dock.label or "the system's centre", dead.hullReplaced and "your insured" or "a basic",
+        dock and dock.label or "the system's center", dead.hullReplaced and "your insured" or "a basic",
         dead.newHull or "ship"), { 0.45, 0.92, 0.85 })
 end
 

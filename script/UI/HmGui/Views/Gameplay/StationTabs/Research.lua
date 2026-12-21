@@ -115,7 +115,7 @@ local function gearPanel(width, height, atHub, hangar)
                 enabled = hangar ~= nil and PlayerWallet:has(price) }) then
             local ok, why = SovereignResearch:build(dock, f, hangar)
             notify(ok and string.format("%s built: in your storage here.", f.displayName)
-                or ("Cannot build it: " .. (why or "no")), ok, ok and "trade_buy" or nil)
+                or StationFrame.failureText("Cannot build it", why), ok, ok and "trade_buy" or nil)
         end
         StationFrame.endRow()
     end
@@ -151,7 +151,7 @@ local function hubPanel(width, height, hangar)
         if button("START RESEARCH", { kind = "primary", width = 240, height = 38, size = 13, enabled = can }) then
             local ok, reason = SovereignResearch:startResearch(dock, hangar)
             notify(ok and string.format("Research started: %s.", f and f.displayName or "the next rank")
-                or ("Cannot research: " .. (reason or "no")), ok)
+                or StationFrame.failureText("Cannot research", reason), ok)
         end
         if not can and why then txt(why, F.BODY, 13, C.WARN) end
     end
@@ -182,7 +182,8 @@ local function designatePanel(width, height, hangar)
         if button(SovereignResearch.hubLabel and "MOVE THE HUB HERE" or "MAKE THIS THE HUB",
                 { kind = "primary", width = 240, height = 38, size = 13, enabled = can }) then
             local ok, reason = SovereignResearch:designate(dock, hangar)
-            notify(ok and "This station is your research hub." or ("Cannot: " .. (reason or "no")), ok)
+            notify(ok and "This station is your research hub."
+                or StationFrame.failureText(SovereignResearch.hubLabel and "Cannot move research hub" or "Cannot set research hub", reason), ok)
         end
         if not can and why then txt(why, F.BODY, 13, C.WARN) end
     end
@@ -255,7 +256,7 @@ local function projectDetail(width, height, hangar)
         if running then StationFrame.rule() end
         StationFrame.para(inner, p.text, 14, C.SUB)
         if p.group then
-            StationFrame.para(inner, "One of three to specialise in: researching it shuts the other two.", 13, C.ACCENT)
+            StationFrame.para(inner, "One of three to specialize in: researching it shuts the other two.", 13, C.ACCENT)
         end
         if SovereignResearch:has(p.id) then
             StationFrame.para(inner, "Researched: in force across your faction.", 14, C.GAIN)
@@ -270,7 +271,7 @@ local function projectDetail(width, height, hangar)
             if button("RESEARCH", { kind = "primary", width = 240, height = 38, size = 13, enabled = can }) then
                 local ok, reason = SovereignResearch:startProject(dock, hangar, p)
                 notify(ok and string.format("Research started: %s.", p.name)
-                    or ("Cannot research: " .. (reason or "no")), ok)
+                    or StationFrame.failureText("Cannot research", reason), ok)
             end
             if not can and why then txt(why, F.BODY, 13, C.WARN) end
         end
@@ -356,7 +357,7 @@ local function patternDetail(width, height, hangar)
             if button("BUILD ONE", { kind = "primary", width = 240, height = 38, size = 13, enabled = can }) then
                 local ok, why = SovereignResearch:build(dock, f, hangar)
                 notify(ok and string.format("%s built: in your storage here.", f.displayName)
-                    or ("Cannot build it: " .. (why or "no")), ok, ok and "trade_buy" or nil)
+                    or StationFrame.failureText("Cannot build it", why), ok, ok and "trade_buy" or nil)
             end
             if not can then
                 local reason = not atHub and "Built at the hub."
@@ -376,7 +377,7 @@ local function patternDetail(width, height, hangar)
             if button("REVERSE-ENGINEER", { kind = "primary", width = 240, height = 38, size = 13, enabled = can }) then
                 local ok, reason = SovereignResearch:startPattern(dock, hangar, from)
                 notify(ok and string.format("Reverse-engineering the %s.", from.displayName)
-                    or ("Cannot: " .. (reason or "no")), ok)
+                    or StationFrame.failureText("Cannot reverse-engineer", reason), ok)
             end
             if not can and why then txt(why, F.BODY, 13, C.WARN) end
         end

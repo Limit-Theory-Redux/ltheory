@@ -60,11 +60,6 @@ function Engine.SetCrashFact(key, value) end
 ---@return string
 function Engine.WriteCrashReport(message, luaTrace) end
 
--- Send the crash reports left by earlier runs to the crash relay, on a
--- background thread; `pref_dir` keeps this install's random id.
----@param prefDir string
-function Engine.UploadCrashReports(prefDir) end
-
 -- Whether the GPU device was lost: nothing drawn reaches the screen
 -- any more, and only a restart brings it back.
 ---@return boolean

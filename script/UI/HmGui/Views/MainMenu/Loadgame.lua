@@ -11,13 +11,13 @@ local MenuStyle = require("UI.HmGui.Styles.MenuStyle")
 local SaveGame = require("Shared.Save.SaveGame")
 
 -- The pilots: one character per slot, what each has, Load (resumes that
--- character where it last saved) and Delete (a second click within a few
--- seconds; frees the slot for a new game). The slots are read when the
--- screen opens (SaveGame.listCached), not every frame.
+-- character where it last saved) and Delete (arms confirmation with a danger
+-- Confirm button and explicit Cancel; frees the slot for a new game). The
+-- slots are read when the screen opens (SaveGame.listCached), not every frame.
 
--- A slot armed for deleting: { slot, untilTime }
+-- The slot currently armed for deleting, or nil.
+---@type string|nil
 local armed = nil
-local clock = TimeStamp.Now()
 
 function LoadgameView:onInput() end
 function LoadgameView:onUpdate(_dt) end
@@ -43,11 +43,18 @@ local function switchToMainScreen()
     UIRouter:getCurrentPage():setView("Main")
 end
 
+function LoadgameView:onBack()
+    if armed ~= nil then
+        armed = nil
+        return
+    end
+    switchToMainScreen()
+end
+
 ---@param slot string
 ---@return boolean
 local function isArmed(slot)
-    if armed and clock:getElapsed() > armed.untilTime then armed = nil end
-    return armed ~= nil and armed.slot == slot
+    return armed ~= nil and armed == slot
 end
 
 ---@param index integer
@@ -58,7 +65,7 @@ local function deleteRow(index)
         armed = nil
         SaveGame.remove(r.slot)
     else
-        armed = { slot = r.slot, untilTime = clock:getElapsed() + 3 }
+        armed = r.slot
     end
 end
 
@@ -67,7 +74,7 @@ local HEADER_BAND = 104
 local ROW_TOP = 124
 local ROW_STEP = 122
 
---- The widgets of row `i`: the pilot, where and what, Load and Delete.
+--- The widgets of row `i`: the pilot, where and what, Load/Cancel and Delete/Confirm.
 ---@param i integer
 ---@return MenuWidget[]
 local function rowWidgets(i)
@@ -95,16 +102,32 @@ local function rowWidgets(i)
         UIComponent.MenuLabel { x = 28, y = y + 56, w = 414, h = 24, size = 16, font = "regular",
             text = function()
                 local r = slotRow(i)
-                if r and isArmed(r.slot) then return "" end
+                if r and isArmed(r.slot) then return "Click Cancel or press Esc to keep this pilot." end
                 local _, second = summary(r and r.meta)
                 return second
             end,
             color = MenuStyle.color.dim },
-        UIComponent.MenuButton { x = 456, y = y + 4, w = 106, h = 40, size = 22, title = "Load",
-            enabled = function() local r = slotRow(i); return r ~= nil and r.meta ~= nil and r.compatible == true end,
-            callback = function() local r = slotRow(i); if r and r.compatible then Meridian:loadGame(r.slot) end end },
+        UIComponent.MenuButton { x = 456, y = y + 4, w = 106, h = 40, size = 22,
+            title = function() local r = slotRow(i); return r and isArmed(r.slot) and "Cancel" or "Load" end,
+            enabled = function()
+                local r = slotRow(i)
+                if r and isArmed(r.slot) then return true end
+                return r ~= nil and r.meta ~= nil and r.compatible == true
+            end,
+            callback = function()
+                local r = slotRow(i)
+                if r and isArmed(r.slot) then
+                    armed = nil
+                    return
+                end
+                if r and r.compatible then
+                    armed = nil
+                    Meridian:loadGame(r.slot)
+                end
+            end },
         UIComponent.MenuButton { x = 456, y = y + 50, w = 106, h = 34, size = 17,
             title = function() local r = slotRow(i); return r and isArmed(r.slot) and "Confirm" or "Delete" end,
+            style = function() local r = slotRow(i); return r and isArmed(r.slot) and "danger" or nil end,
             enabled = function() local r = slotRow(i); return r ~= nil and (r.meta ~= nil or r.problem ~= nil) end,
             callback = function() deleteRow(i) end },
     }
