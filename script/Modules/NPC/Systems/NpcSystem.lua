@@ -19,6 +19,7 @@ local Avoidance = require("Modules.NPC.Managers.Avoidance")
 local NpcWarp = require("Modules.NPC.Managers.NpcWarp")
 local Demand = require("Modules.Economy.Managers.Demand")
 local Hulls = require("Shared.Registries.Hulls")
+local HullSizeClass = require("Shared.Helpers.HullSizeClass")
 local AbilitySystem = require("Modules.Constructs.Systems.AbilitySystem")
 
 --- A station a ship can dock at. Meridian makes one for each of the
@@ -204,13 +205,6 @@ local NpcSystem = Class("NpcSystem", function(self, game)
     self.mining = MiningField()
     self.byEntity = {} -- entity -> record
 end)
-
-local SIZE_CLASS = {
-    small = Enums.Target.SizeClass.Small,
-    medium = Enums.Target.SizeClass.Medium,
-    large = Enums.Target.SizeClass.Large,
-    capital = Enums.Target.SizeClass.Capital,
-}
 
 -------------------------------------------------------------------------------
 -- The world the pilots see
@@ -904,7 +898,7 @@ function NpcSystem:spawn(role, position, seed, overrides)
     local named = overrides and overrides.faction
     local faction = (named and Factions.polity(named)) and named or Factions.here(kind)
     local game = self.game
-    local sizeClass = SIZE_CLASS[stats.sizeClass] or Enums.Target.SizeClass.Medium
+    local sizeClass = HullSizeClass.resolve(stats.sizeClass)
     -- A ship arriving mid-flight works its collision shape out off the main
     -- thread (ShipGenerator); the loading screen can wait for it
     local deferShape = not self.populating
