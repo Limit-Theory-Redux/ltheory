@@ -180,7 +180,10 @@ HeadlessEnv.setPreload("Modules.Constructs.Components", function() return mockCo
 HeadlessEnv.setPreload("Modules.Core.Components", function() return mockCoreComponents end)
 HeadlessEnv.setPreload("Modules.Physics.Components", function() return mockPhysicsComponents end)
 HeadlessEnv.setPreload("Shared.Helpers.AsteroidOre", function()
-    return { describeEntity = function() return "Iron Ore" end }
+    return {
+        describeEntity = function() return "Iron Ore" end,
+        ofEntity = function() return { id = 1 } end,
+    }
 end)
 HeadlessEnv.setPreload("Shared.Registries.Items", function()
     return {

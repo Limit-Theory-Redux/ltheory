@@ -1571,7 +1571,7 @@ function StationFrame.activeShip(width, height, opts)
     Gui:beginHorizontalContainer()
     Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
     txt(grouped(used), F.MONO, 14, C.TEXT)
-    txt(" / " .. grouped(capacity) .. " t", F.MONO, 14, C.DIM)
+    txt(" / " .. grouped(capacity) .. " m³", F.MONO, 14, C.DIM)
     Gui:endContainer()
     Gui:endContainer()
     local frac = capacity > 0 and used / capacity or 0
@@ -1584,7 +1584,7 @@ function StationFrame.activeShip(width, height, opts)
         { 36, "" },
         { nameW, "ITEM", nil, "name" },
         { 90, "QTY", AlignHorizontal.Right, "units" },
-        { 80, "MASS", AlignHorizontal.Right, "mass" },
+        { 80, "VOLUME", AlignHorizontal.Right, "mass" },
     }, nil, holdSort)
 
     local rawRows = PlayerCargo:list()
@@ -1606,7 +1606,7 @@ function StationFrame.activeShip(width, height, opts)
         units = function(row) return row.units or 0 end,
         ---@param row UIStockRow
         ---@return number
-        mass = function(row) return (row.item.mass or 0) * row.units end,
+        mass = function(row) return (row.item.volume or row.item.mass or 0) * row.units end,
     }, name)
     local visible = math.max(1, opts.rows or 6)
     local first, last = StationFrame.list("hold", #rows, visible, StationFrame.CARD)
@@ -1620,7 +1620,7 @@ function StationFrame.activeShip(width, height, opts)
         badge(row.item, 36)
         StationFrame.itemTwoLine(nameW, row.item, row.item.group, 26, true)
         cell(90, grouped(row.units), F.MONO, 14, C.TEXT, AlignHorizontal.Right)
-        cell(80, grouped((row.item.mass or 0) * row.units) .. " t", F.MONO, 14, C.SUB, AlignHorizontal.Right)
+        cell(80, grouped((row.item.volume or row.item.mass or 0) * row.units) .. " m³", F.MONO, 14, C.SUB, AlignHorizontal.Right)
         StationFrame.endRow()
         if click and opts.onPick then opts.onPick(row.item.id) end
     end
@@ -1703,7 +1703,7 @@ local function header(args)
     end, deltaText, deltaCol)
     figure("Cargo", function()
         txt(grouped(used), F.BODY_SEMI, 18, C.TEXT)
-        txt(" / " .. grouped(capacity) .. " t", F.BODY_SEMI, 18, C.DIM)
+        txt(" / " .. grouped(capacity) .. " m³", F.BODY_SEMI, 18, C.DIM)
     end)
     figure("Ship", function()
         txt(ship and ship.name or "-", F.BODY_SEMI, 18, C.TEXT)

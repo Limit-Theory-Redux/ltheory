@@ -374,14 +374,14 @@ read_globals = {
 
     -- Core.CFFI (inlined into _G)
     "CArray", "CMultiArray", "CMultiPointer", "CPointer", "CReference",
-    "CStruct", "Ref", "Type", "Wrapper",
+    "CStruct", "Ref", "Type",
 
     -- Render (inlined into _G)
     "Backdrop", "Cache", "Pipelines", "PolyMesh",
     "Preload", "ScreenCap", "ShaderHotReload",
 
-    -- UI & Gen namespaces
-    "UI", "UIRouter", "Gen",
+    -- UI namespaces
+    "UI", "UIRouter",
 
     -- LuaJIT 5.2-compat & Core/LuaExtensions stdlib methods
     io = { fields = { "abspath", "exists", "isdir", "islink", "listdir", "listdirex", "mkdir" } },

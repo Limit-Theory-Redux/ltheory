@@ -23,6 +23,24 @@ From Lua: `Core.FFI.Engine.SetCrashFact(key, value)` ("" removes it), and
 call. A breadcrumb is popped when the call returns; one whose call raised an
 error that something caught stays until the next pop.
 
+## Crash upload
+
+On the next launch after a crash, `engine/lib/phx/src/crash_upload.rs` uploads
+pending `crash/crash-*.txt` files on a background thread (up to 10 reports per
+launch, oldest first, scrubbed of home directories and usernames, and truncated
+at 200 KB) unless the player turns off **Settings > Interface > Send Crash
+Reports**.
+
+- Sent reports (HTTP 2xx) move to `crash/sent/`.
+- Refused reports (HTTP 400, 401, or 413) move to `crash/rejected/`.
+- Transient failures (offline, relay down, rate limited) leave the file in
+  `crash/` to retry on the next launch.
+
+The relay endpoint and bearer key come from `LTR_CRASH_URL` and `LTR_CRASH_KEY`
+at runtime, falling back to the same environment variables at build time (baked
+into release builds). When neither is set, nothing is uploaded. See
+`tools/crash-relay/README.md` for relay setup, API details, and issue grouping.
+
 ## Engine errors
 
 A panic in engine code no longer calls into Lua from the panic hook (the VM

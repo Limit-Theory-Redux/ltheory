@@ -1,5 +1,6 @@
 local PhysicsComponents = require("Modules.Physics.Components")
 local ConstructComponents = require("Modules.Constructs.Components")
+local WeaponClassData = require("Shared.Data.WeaponClassData")
 
 --- Tactical turret hit & damage-quality calculation.
 ---
@@ -29,6 +30,46 @@ local SIZE_PROFILE = {
 -- (0.05..0.28 rad/s) so orbiting at speed genuinely slashes incoming hit rates
 -- while sitting stationary at 0 m/s exposes you to full accuracy.
 local TRACK_TO_RAD_S = 0.14
+
+-- Passive point-defense flak mitigation against guided ordnance (torpedoes/rockets).
+-- Each fitted antiSwarm mount reduces incoming guided hit chance, capped at 45%.
+TurretHitModel.PD_MITIGATION_PER_MOUNT = 0.15
+TurretHitModel.PD_MITIGATION_MAX = 0.45
+
+--- Count fitted anti-swarm point-defense mounts on `entity`.
+---@param entity Entity|nil
+---@return integer
+local function countAntiSwarmMounts(entity)
+    if not entity or (entity.isValid and not entity:isValid()) then return 0 end
+    local count = 0
+    local handle = entity.turretHandles or entity.turrets
+    if handle and #handle > 0 then
+        for _, mount in ipairs(handle) do
+            local component = mount.component or mount
+            local weaponId = component and (component.getWeaponId and component:getWeaponId() or component.weaponId)
+            if weaponId then
+                local wProfile = WeaponClassData.forWeaponId(weaponId)
+                if wProfile and wProfile.antiSwarm then
+                    count = count + 1
+                end
+            end
+        end
+        return count
+    end
+    local loadout = entity.get and entity:get(ConstructComponents.Loadout)
+    if loadout and loadout.weapons and loadout.getWeapon then
+        for mountId in pairs(loadout.weapons) do
+            local def = loadout:getWeapon(mountId)
+            if def and def.weaponId then
+                local wProfile = WeaponClassData.forWeaponId(def.weaponId)
+                if wProfile and wProfile.antiSwarm then
+                    count = count + 1
+                end
+            end
+        end
+    end
+    return count
+end
 
 ---@param entity Entity|nil
 ---@return Position|nil pos, Vec3f|nil vel
@@ -124,14 +165,20 @@ function TurretHitModel.hitChance(sourceShip, targetEntity, weaponRange, trackin
         srcTrackBonus = 1.30
     end
 
-    -- Guided ordnance: damped by target tangential speed vs class velocity ref
-    -- and heavy-hull launcher damping, with damage scaled by signature bounds.
+    -- Guided ordnance: damped by target tangential speed vs class velocity ref,
+    -- heavy-hull launcher damping, and target passive point-defense flak mounts,
+    -- with damage scaled by signature bounds.
     if profile and profile.guided then
         local guidedSrcDamp = math.min(1.0, srcTrackBonus)
         local velRef = math.max(0.10, profile.guidedVelRef or 1.25)
         local speedRatio = vOrbit / math.max(0.10, velRef * hullProfile * guidedSrcDamp)
         local speedExp = speedRatio * speedRatio * 0.55
-        local rawChance = (0.5 ^ (rangeExp + speedExp)) * shroudMult
+        local pdMounts = countAntiSwarmMounts(targetEntity)
+        local pdMult = 1.0 - math.min(
+            TurretHitModel.PD_MITIGATION_MAX,
+            pdMounts * TurretHitModel.PD_MITIGATION_PER_MOUNT
+        )
+        local rawChance = (0.5 ^ (rangeExp + speedExp)) * shroudMult * pdMult
         local chance = rawChance < 0.005 and 0.0 or math.min(0.96, rawChance)
         local sigMin = profile.sigMin or 0.65
         local sigMax = profile.sigMax or 1.18

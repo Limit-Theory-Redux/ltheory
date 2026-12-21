@@ -1,6 +1,7 @@
 local Cache = require("Render.Cache")
 local UIMouse = require("Input.UIMouse")
 local Motion = require("UI.HmGui.Components.Motion")
+local E = require("UI.HmGui.Styles.EdgeStyle")
 
 -- A question in the middle of the screen with two answers: whatever the game
 -- has put in Meridian.confirmation ({ title, lines, confirm,
@@ -88,9 +89,13 @@ function ConfirmDialog.render()
     Gui:setSpacing(6)
     Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Top)
 
-    Gui:text(question.title or "Are you sure?", font(22, "Unageo-Semibold"), WARN)
+    E.para(question.title or "Are you sure?", font(22, "Unageo-Semibold"), WARN, WIDTH - 40)
     for _, line in ipairs(question.lines or {}) do
-        Gui:text(line, font(14), GREY)
+        if line == "" then
+            E.gap(1, 8)
+        else
+            E.para(line, font(14), GREY, WIDTH - 40)
+        end
     end
 
     Gui:beginHorizontalContainer()

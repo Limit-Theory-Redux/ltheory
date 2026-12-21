@@ -5,6 +5,7 @@ local Rendering = require("Modules.Rendering.Components")
 local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 local Pipelines = require("Render.Pipelines")
 local ImpactGlare = require("Shared.Helpers.ImpactGlare")
+local Primitive = require("Shared.Gen.Primitive")
 
 ---@type Mesh|nil
 local impactMesh
@@ -38,7 +39,7 @@ local function renderShield(pass, shield, color, fade, eye)
     local body = rbCmp and rbCmp:getRigidBody()
     if not body then return end
     if not shieldMesh then
-        shieldMesh = Gen.Primitive.IcoSphere(3, 1.0)
+        shieldMesh = Primitive.IcoSphere(3, 1.0)
         shieldShader = Cache.Shader("effect/shieldhit_vert", "effect/shieldhit_draw")
         ShieldBlock = shieldShader:blockType("DrawBlock")
     end
@@ -98,7 +99,7 @@ local function render(entity, blendMode)
     end
 
     if not impactMesh then
-        impactMesh = Gen.Primitive.Billboard(-1, -1, 1, 1)
+        impactMesh = Primitive.Billboard(-1, -1, 1, 1)
         impactShader = Cache.Shader("billboard/quad_draw", "effect/pulsehead_draw")
         DrawBlock = impactShader:blockType("DrawBlock")
     end
