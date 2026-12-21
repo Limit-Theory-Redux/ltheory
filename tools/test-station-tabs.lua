@@ -377,10 +377,10 @@ local mockStationFrame = {
     empty = function() end,
     iconKind = function() return "cargo" end,
     failed = function() end,
-    ---@param _n number
+    ---@param n number
     ---@param word string
     ---@return string
-    plural = function(_n, word) return tostring(_n) .. " " .. word end,
+    plural = function(n, word) return tostring(n) .. " " .. word end,
     ---@param prefix string
     ---@param err string|nil
     ---@return string
