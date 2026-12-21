@@ -8,6 +8,13 @@
 3. `.github/workflows/release.yaml` sets `cancel-in-progress: false` in its
    top-level `concurrency:` block so concurrent release runs queue instead of
    cancelling an active publish during tag rotation.
+4. `.github/workflows/release.yaml` enforces release integrity and availability:
+   - grants `id-token: write` and `attestations: write` on the `release` job
+     and runs `actions/attest-build-provenance` over `.zip` archives and
+     `SHA256SUMS` for both tagged and nightly builds;
+   - signs and publishes `SHA256SUMS.minisig` for tagged releases;
+   - updates `refs/tags/latest` in place via `PATCH` without deleting the
+     `latest` tag or release beforehand.
 
 Exit status 1 with a list of problems, 0 when clean.
 """
@@ -26,6 +33,14 @@ CONCURRENCY_HEADER = re.compile(r"^concurrency:(.*)$")
 JOB_ID_LINE = re.compile(r"^([A-Za-z0-9_-]+):\s*(?:#.*)?$")
 KEY_VALUE_LINE = re.compile(r"^([A-Za-z0-9_-]+):(.*)$")
 POSITIVE_INT = re.compile(r"^[1-9][0-9]*$")
+ATTEST_USES = re.compile(r"^(?:-\s*)?uses:\s*['\"]?actions/attest-build-provenance@")
+GH_RELEASE_USES = re.compile(r"^(?:-\s*)?uses:\s*['\"]?softprops/action-gh-release@")
+MINISIGN_SHA256SUMS = re.compile(r"\bminisign\b.*SHA256SUMS\.minisig")
+DELETE_LATEST_TAG = re.compile(r"\bDELETE\b.*git/refs?/tags/latest\b")
+DELETE_RELEASE = re.compile(
+    r"(?:\bDELETE\b.*repos/[^\s\"']+/releases/(?!assets/)|\bgh\s+release\s+delete\b)"
+)
+PATCH_LATEST_TAG = re.compile(r"\bPATCH\b.*git/refs/tags/latest\b")
 
 
 @dataclass
@@ -158,6 +173,211 @@ def _check_release_concurrency(path: str, text: str) -> list[str]:
     return []
 
 
+def _extract_job_lines(text: str, target_job: str) -> tuple[int | None, list[tuple[int, str]]]:
+    """Return (job_header_line, [(line_no, line), ...]) for `target_job` under `jobs:`."""
+    in_jobs = False
+    job_indent: int | None = None
+    in_target = False
+    target_line: int | None = None
+    collected: list[tuple[int, str]] = []
+
+    for no, line in enumerate(text.splitlines(), 1):
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+
+        indent = _indent(line)
+        if not in_jobs:
+            if indent == 0 and JOBS_HEADER.match(stripped):
+                in_jobs = True
+                job_indent = None
+            continue
+
+        if indent == 0:
+            break
+
+        if job_indent is None:
+            job_indent = indent
+
+        if indent == job_indent:
+            if in_target:
+                break
+            m = JOB_ID_LINE.match(stripped)
+            if m and m.group(1) == target_job:
+                in_target = True
+                target_line = no
+        elif in_target and indent > job_indent:
+            collected.append((no, line))
+
+    return target_line, collected
+
+
+def _parse_job_permissions(job_lines: list[tuple[int, str]]) -> dict[str, str]:
+    """Extract key/value pairs from a job's `permissions:` mapping."""
+    perms: dict[str, str] = {}
+    if not job_lines:
+        return perms
+
+    prop_indent = _indent(job_lines[0][1])
+    in_perms = False
+    perm_indent: int | None = None
+
+    for _, line in job_lines:
+        indent = _indent(line)
+        stripped = line.strip()
+        if not in_perms:
+            if indent == prop_indent:
+                m = KEY_VALUE_LINE.match(stripped)
+                if m and m.group(1) == "permissions":
+                    if not _strip_comment(m.group(2)):
+                        in_perms = True
+                        perm_indent = None
+            continue
+
+        if indent <= prop_indent:
+            break
+        if perm_indent is None:
+            perm_indent = indent
+        if indent == perm_indent:
+            m = KEY_VALUE_LINE.match(stripped)
+            if m:
+                perms[m.group(1)] = _strip_comment(m.group(2))
+
+    return perms
+
+
+def _split_job_steps(job_lines: list[tuple[int, str]]) -> list[list[tuple[int, str]]]:
+    """Split a job's `steps:` block into a list of per-step `(line_no, line)` lists."""
+    if not job_lines:
+        return []
+
+    prop_indent = _indent(job_lines[0][1])
+    in_steps = False
+    step_indent: int | None = None
+    steps: list[list[tuple[int, str]]] = []
+    current: list[tuple[int, str]] = []
+
+    for no, line in job_lines:
+        indent = _indent(line)
+        stripped = line.strip()
+        if not in_steps:
+            if indent == prop_indent:
+                m = KEY_VALUE_LINE.match(stripped)
+                if m and m.group(1) == "steps":
+                    in_steps = True
+                    step_indent = None
+            continue
+
+        if indent <= prop_indent:
+            break
+        if step_indent is None:
+            step_indent = indent
+        if indent == step_indent and stripped.startswith("-"):
+            if current:
+                steps.append(current)
+            current = [(no, line)]
+        elif current:
+            current.append((no, line))
+
+    if current:
+        steps.append(current)
+    return steps
+
+
+def _check_release_invariants(path: str, text: str) -> list[str]:
+    out: list[str] = []
+    job_line, job_lines = _extract_job_lines(text, "release")
+    if job_line is None:
+        return [f"{path}:1: release workflow must define a 'release' job"]
+
+    perms = _parse_job_permissions(job_lines)
+    for perm in ("contents", "id-token", "attestations"):
+        if perms.get(perm) != "write":
+            out.append(
+                f"{path}:{job_line}: release job must grant '{perm}: write' "
+                "in its permissions block"
+            )
+
+    steps = _split_job_steps(job_lines)
+
+    # 1. SLSA build provenance attestation for both tagged and nightly builds.
+    attest_step: list[tuple[int, str]] | None = None
+    for step in steps:
+        if any(ATTEST_USES.match(line.strip()) for _, line in step):
+            attest_step = step
+            break
+
+    if attest_step is None:
+        out.append(
+            f"{path}:{job_line}: release job must run "
+            "'actions/attest-build-provenance' for both tagged and nightly builds"
+        )
+    else:
+        attest_line = attest_step[0][0]
+        step_text = "\n".join(line for _, line in attest_step)
+        for no, line in attest_step:
+            stripped = line.strip()
+            if stripped.startswith("- "):
+                stripped = stripped[2:].lstrip()
+            m = KEY_VALUE_LINE.match(stripped)
+            if m and m.group(1) == "if" and "outputs.kind" in _strip_comment(m.group(2)):
+                out.append(
+                    f"{path}:{no}: build provenance attestation step must run "
+                    "for both tagged and nightly builds (remove kind guard)"
+                )
+        if ".zip" not in step_text or "SHA256SUMS" not in step_text:
+            out.append(
+                f"{path}:{attest_line}: build provenance attestation step must "
+                "cover both .zip archives and SHA256SUMS"
+            )
+
+    # 2. SHA256SUMS.minisig signing and publishing on tagged releases.
+    has_minisign_sums = any(
+        MINISIGN_SHA256SUMS.search(line) for _, line in job_lines
+    )
+    if not has_minisign_sums:
+        out.append(
+            f"{path}:{job_line}: release job must sign SHA256SUMS to "
+            "SHA256SUMS.minisig with minisign"
+        )
+
+    publish_step: list[tuple[int, str]] | None = None
+    for step in steps:
+        if any(GH_RELEASE_USES.match(line.strip()) for _, line in step):
+            publish_step = step
+            break
+
+    if publish_step is None or not any(
+        "SHA256SUMS.minisig" in line for _, line in publish_step
+    ):
+        publish_line = publish_step[0][0] if publish_step is not None else job_line
+        out.append(
+            f"{path}:{publish_line}: release publish step must upload "
+            "SHA256SUMS.minisig"
+        )
+
+    # 3. Atomic in-place `latest` tag/release rotation (no delete-before-create).
+    for no, line in job_lines:
+        if DELETE_LATEST_TAG.search(line):
+            out.append(
+                f"{path}:{no}: release workflow must not delete refs/tags/latest "
+                "(update in place via PATCH instead)"
+            )
+        if DELETE_RELEASE.search(line):
+            out.append(
+                f"{path}:{no}: release workflow must not delete the latest release "
+                "before publishing (update in place and prune stale assets after)"
+            )
+
+    if not any(PATCH_LATEST_TAG.search(line) for _, line in job_lines):
+        out.append(
+            f"{path}:{job_line}: release workflow must update refs/tags/latest "
+            "in place via PATCH"
+        )
+
+    return out
+
+
 def check_text(path: str, text: str) -> list[str]:
     """Return a list of hardening problems for a single workflow file."""
     out: list[str] = []
@@ -183,6 +403,7 @@ def check_text(path: str, text: str) -> list[str]:
 
     if Path(path).name == "release.yaml":
         out.extend(_check_release_concurrency(path, text))
+        out.extend(_check_release_invariants(path, text))
 
     return out
 

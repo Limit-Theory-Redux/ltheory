@@ -29,6 +29,7 @@ on:
             - "script/Shared/Save/schema.lock"
             - ".github/workflows/lua-check.yaml"
             - ".github/actions/setup-luajit/**"
+            - ".github/actions/setup-luacheck/**"
     push:
         branches:
             - main
@@ -59,6 +60,7 @@ on:
             - "script/Shared/Save/schema.lock"
             - ".github/workflows/lua-check.yaml"
             - ".github/actions/setup-luajit/**"
+            - ".github/actions/setup-luacheck/**"
     workflow_dispatch:
         inputs:
             scope:
@@ -110,10 +112,8 @@ jobs:
             - name: Lua code-check (type/entity invariants)
               run: luajit tools/code-check.lua
 
-            - name: Run full-repo luacheck
-              uses: lunarmodules/luacheck@cc089e3f65acdd1ef8716cc73a3eca24a6b845e4 # v1.2.0
-              with:
-                  args: script tools --config .luacheckrc --no-color --codes
+            - name: Setup luacheck
+              uses: ./.github/actions/setup-luacheck
 
             # The pinned LuaLS version lives in lua_check.py alone; the script
             # downloads it on a cache miss.
@@ -127,8 +127,23 @@ jobs:
                   path: ~/.cache/meridian/lua-language-server-${{ steps.luals.outputs.version }}
                   key: luals-${{ runner.os }}-${{ steps.luals.outputs.version }}
 
-            - name: Run Lua type analysis (lua-language-server)
+            - name: Run Lua static & type analysis (luacheck + lua-language-server)
               shell: bash
+              env:
+                  EVENT_NAME: ${{ github.event_name }}
+                  INPUT_SCOPE: ${{ inputs.scope }}
+                  PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
               run: |
-                  MODE="${{ github.event_name == 'workflow_dispatch' && inputs.scope || 'all' }}"
-                  python3 tools/ci/lua_check.py --mode "$MODE" --checklevel Warning --skip-luacheck
+                  MODE="all"
+                  NO_UNKNOWN_SCOPE="all"
+                  if [[ "$EVENT_NAME" == "workflow_dispatch" && -n "$INPUT_SCOPE" ]]; then
+                      MODE="$INPUT_SCOPE"
+                      NO_UNKNOWN_SCOPE="$INPUT_SCOPE"
+                  elif [[ "$EVENT_NAME" == "pull_request" ]]; then
+                      NO_UNKNOWN_SCOPE="changed"
+                  fi
+                  ARGS=(--mode "$MODE" --no-unknown-scope "$NO_UNKNOWN_SCOPE" --checklevel Warning)
+                  if [[ "$EVENT_NAME" == "pull_request" && -n "$PR_BASE_SHA" ]]; then
+                      ARGS+=(--base-ref "$PR_BASE_SHA")
+                  fi
+                  python3 tools/ci/lua_check.py "${ARGS[@]}"

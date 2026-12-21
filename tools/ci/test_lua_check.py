@@ -790,6 +790,141 @@ class NoUnknown(unittest.TestCase):
         self.assertEqual([(d.file, d.code) for d in diags], [("script/A.lua", "no-unknown-baseline")])
         rerun_stale.assert_called_once()
 
+    def test_confirm_no_unknown_scoped_ignores_untouched_flakes_without_rerun(self):
+        # Untouched file exceeds baseline (or drops below baseline) while touched file matches:
+        # must pass without triggering rerun_luals.
+        untouched = "tools/test-camera-impulse.lua"
+        touched = "script/Touched.lua"
+        by_file = {
+            untouched: [self._diag(untouched, i) for i in range(1, 7)],
+            touched: [self._diag(touched, 10)],
+        }
+        baseline = {untouched: 5, touched: 1, "script/UntouchedStale.lua": 3}
+        rerun = mock.Mock()
+        diags = lc.confirm_no_unknown(
+            by_file,
+            target_set={touched},
+            rerun_luals=rerun,
+            baseline=baseline,
+        )
+        self.assertEqual(diags, [])
+        rerun.assert_not_called()
+
+        # Empty changed set (e.g., PR only touched non-Lua files) skips rerun too.
+        diags_empty = lc.confirm_no_unknown(
+            by_file,
+            target_set=set(),
+            rerun_luals=rerun,
+            baseline=baseline,
+        )
+        self.assertEqual(diags_empty, [])
+        rerun.assert_not_called()
+
+    def test_confirm_no_unknown_scoped_catches_touched_regression(self):
+        untouched = "tools/test-camera-impulse.lua"
+        touched = "script/Touched.lua"
+        touched_diag = self._diag(touched, 12)
+        by_file = {
+            untouched: [self._diag(untouched, 1)],
+            touched: [touched_diag],
+        }
+        rerun = mock.Mock(return_value=[touched_diag])
+        diags = lc.confirm_no_unknown(
+            by_file,
+            target_set={touched},
+            rerun_luals=rerun,
+            baseline={},
+        )
+        self.assertEqual([(d.file, d.line, d.code) for d in diags], [(touched, 12, "no-unknown")])
+        rerun.assert_called_once()
+
+    def test_resolve_no_unknown_targets(self):
+        changed_fn = mock.Mock(return_value=["script/A.lua", "tools/B.lua"])
+        # Default scope matches --mode.
+        self.assertEqual(lc.resolve_no_unknown_targets("all", None, None, "abc", changed_fn), ("all", None))
+        changed_fn.assert_not_called()
+        self.assertEqual(
+            lc.resolve_no_unknown_targets("changed", None, {"script/A.lua"}, "abc", changed_fn),
+            ("changed", {"script/A.lua"}),
+        )
+        # --mode all --no-unknown-scope changed resolves changed files via base_ref.
+        self.assertEqual(
+            lc.resolve_no_unknown_targets("all", "changed", None, "abc", changed_fn),
+            ("changed", {"script/A.lua", "tools/B.lua"}),
+        )
+        changed_fn.assert_called_once_with("abc")
+        # Empty changed list produces empty set (not None).
+        self.assertEqual(
+            lc.resolve_no_unknown_targets("all", "changed", None, "abc", lambda _: []),
+            ("changed", set()),
+        )
+        # Widening --mode changed with --no-unknown-scope all is rejected.
+        with self.assertRaises(ValueError):
+            lc.resolve_no_unknown_targets("changed", "all", {"script/A.lua"}, "abc", changed_fn)
+
+    def test_main_mode_all_with_changed_no_unknown_scope_skips_rerun_on_untouched_flake(self):
+        untouched = "tools/test-camera-impulse.lua"
+        touched = "script/Touched.lua"
+        luals_call_targets: list[set[str] | None] = []
+
+        def fake_run_luals(_bin, target_set, _level, _jobs):
+            luals_call_targets.append(target_set)
+            return [self._diag(untouched, 42, "no-unknown")]
+
+        with (
+            mock.patch.object(lc, "check_preload_limits"),
+            mock.patch.object(lc, "resolve_luals", return_value="/fake/luals"),
+            mock.patch.object(lc, "luals_version", return_value=lc.LUALS_VERSION),
+            mock.patch.object(lc, "run_luacheck", return_value=[]) as mock_luacheck,
+            mock.patch.object(lc, "run_luals", side_effect=fake_run_luals),
+            mock.patch.object(lc, "get_changed_lua_files", return_value=[touched]) as mock_changed,
+            mock.patch.object(lc, "check_requires", return_value=[]),
+            mock.patch.object(lc, "check_suppressions", return_value=[]),
+            mock.patch.object(lc, "check_untyped_params", return_value=[]),
+            mock.patch.object(lc, "check_loose_tables", return_value=[]),
+            mock.patch.object(lc, "check_any_annotations", return_value=[]),
+            mock.patch.object(lc, "check_luarc_globals", return_value=[]),
+            mock.patch.object(lc, "check_namespace_sync", return_value=[]),
+            mock.patch.object(lc.no_unknown, "load_baseline", return_value={}),
+            mock.patch.object(lc, "emit_annotations"),
+            mock.patch.object(lc, "write_step_summary"),
+        ):
+            rc = lc.main(["--mode", "all", "--no-unknown-scope", "changed", "--base-ref", "main"])
+
+        self.assertEqual(rc, 0)
+        mock_changed.assert_called_once_with("main")
+        mock_luacheck.assert_called_once_with(None)
+        # Only a single full-repo LuaLS pass ran; no confirmation rerun was triggered.
+        self.assertEqual(luals_call_targets, [None])
+
+    def test_main_mode_all_with_changed_no_unknown_scope_still_fails_repo_wide_non_no_unknown(self):
+        untouched = "script/Untouched.lua"
+        touched = "script/Touched.lua"
+        non_no_unknown = self._diag(untouched, 15, "need-check-nil", "Need check nil.")
+
+        with (
+            mock.patch.object(lc, "check_preload_limits"),
+            mock.patch.object(lc, "resolve_luals", return_value="/fake/luals"),
+            mock.patch.object(lc, "luals_version", return_value=lc.LUALS_VERSION),
+            mock.patch.object(lc, "run_luacheck", return_value=[]),
+            mock.patch.object(lc, "run_luals", return_value=[non_no_unknown]) as mock_luals,
+            mock.patch.object(lc, "get_changed_lua_files", return_value=[touched]),
+            mock.patch.object(lc, "check_requires", return_value=[]),
+            mock.patch.object(lc, "check_suppressions", return_value=[]),
+            mock.patch.object(lc, "check_untyped_params", return_value=[]),
+            mock.patch.object(lc, "check_loose_tables", return_value=[]),
+            mock.patch.object(lc, "check_any_annotations", return_value=[]),
+            mock.patch.object(lc, "check_luarc_globals", return_value=[]),
+            mock.patch.object(lc, "check_namespace_sync", return_value=[]),
+            mock.patch.object(lc.no_unknown, "load_baseline", return_value={}),
+            mock.patch.object(lc, "emit_annotations"),
+            mock.patch.object(lc, "write_step_summary"),
+        ):
+            rc = lc.main(["--mode", "all", "--no-unknown-scope", "changed", "--base-ref", "main"])
+
+        self.assertEqual(rc, 1)
+        mock_luals.assert_called_once()
+
 
 class InstallLuaLS(unittest.TestCase):
     @staticmethod
