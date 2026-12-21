@@ -8,6 +8,8 @@ local BackgroundView = UICore.View {
 local UIRouter = require("UI.HmGui.UICore.UIRouter")
 local ResponsiveSize = require("Types.ResponsiveSize")
 local CursorManager = require("Input.CursorManager")
+local E = require("UI.HmGui.Styles.EdgeStyle")
+local C = E.color
 
 local lastMousePos = Vec2f(0, 0)
 local lastMoved = TimeStamp.Now()
@@ -82,7 +84,7 @@ local backgroundGrid = UILayout.Grid {
             widthInLayout = getLayoutContainerWidthPercentage,
             layoutType = GuiLayoutType.Vertical,
             color = {
-                background = Color(0, 0, 0, 0.3)
+                background = E.alpha(C.scrim, 0.30)
             },
             contents = {
                 UIComponent.Container {
@@ -98,7 +100,7 @@ local backgroundGrid = UILayout.Grid {
                         UIComponent.Text {
                             text = "SCREENSAVER",
                             size = 40,
-                            font = "Unageo-Medium"
+                            font = "RobotoMedium"
                         }
                     }
                 },
@@ -114,14 +116,14 @@ local backgroundGrid = UILayout.Grid {
                         UIComponent.Button_MainMenu {
                             title = "Toggle Clock",
                             size = ResponsiveSize(300, 60, true),
-                            font = { name = "Unageo-Medium", size = 24 },
+                            font = { name = "RobotoMedium", size = 24 },
                             callback = toggleClock,
                             align = { AlignHorizontal.Center, AlignVertical.Center }
                         },
                         UIComponent.Button_MainMenu {
                             title = "Back to Main Menu",
                             size = ResponsiveSize(300, 60, true),
-                            font = { name = "Unageo-Medium", size = 24 },
+                            font = { name = "RobotoMedium", size = 24 },
                             callback = switchToMainScreen,
                             align = { AlignHorizontal.Center, AlignVertical.Center }
                         },
@@ -140,7 +142,7 @@ local backgroundGrid = UILayout.Grid {
                         UIComponent.Text {
                             text = Config.gameVersion,
                             align = { AlignHorizontal.Center, AlignVertical.Center },
-                            font = "Exo2",
+                            font = "FiraMono",
                             size = 12
                         }
                     }
@@ -159,7 +161,7 @@ local backgroundGrid = UILayout.Grid {
                     visible = function() return GameState.ui.backgroundClockEnabled end,
                     text = function() return tostring(os.date("%H:%M")) end,
                     size = 64,
-                    font = "Unageo-Semibold",
+                    font = "FiraMonoMedium",
                     align = { AlignHorizontal.Right, AlignVertical.Center },
                 },
                 UIComponent.Text {
@@ -171,7 +173,7 @@ local backgroundGrid = UILayout.Grid {
                         return currentDate
                     end,
                     size = 32,
-                    font = "Unageo-Semibold",
+                    font = "RobotoMedium",
                     align = { AlignHorizontal.Right, AlignVertical.Center },
                 }
             }

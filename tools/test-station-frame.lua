@@ -173,16 +173,42 @@ HeadlessEnv.setPreload("UI.HmGui.Styles.EdgeStyle", function()
             none = Color(0, 0, 0, 0),
             tealWash = Color(0.25, 0.82, 0.75, 0.10),
             hover = Color(1, 1, 1, 0.05),
+            hoverSoft = Color(1, 1, 1, 0.04),
             hair = Color(1, 1, 1, 0.08),
             hairSoft = Color(1, 1, 1, 0.05),
             edge = Color(1, 1, 1, 0.12),
+            edgeBright = Color(1, 1, 1, 0.22),
             text = Color(0.89, 0.91, 0.93, 1.00),
+            textBright = Color(0.95, 0.97, 0.99, 1.00),
             sub = Color(0.76, 0.79, 0.82, 1.00),
             dim = Color(0.55, 0.58, 0.62, 1.00),
             teal = Color(0.25, 0.82, 0.75, 1.00),
+            accent = Color(0.25, 0.82, 0.75, 1.00),
+            accentHi = Color(0.45, 0.92, 0.85, 1.00),
             hostile = Color(0.94, 0.54, 0.29, 1.00),
+            error = Color(0.92, 0.34, 0.30, 1.00),
+            warn = Color(1.00, 0.78, 0.28, 1.00),
+            gold = Color(0.94, 0.78, 0.36, 1.00),
+            value = Color(0.95, 0.80, 0.36, 1.00),
+            info = Color(0.55, 0.80, 0.96, 0.94),
+            ok = Color(0.32, 0.84, 0.58, 1.00),
             friendly = Color(0.48, 0.85, 0.55, 1.00),
+            white = Color(1, 1, 1, 1),
+            black = Color(0, 0, 0, 1),
+            panel = Color(0.03, 0.04, 0.055, 0.94),
+            bgDeep = Color(0.016, 0.024, 0.04, 1.00),
+            ink = Color(0.02, 0.03, 0.04, 1.00),
+            pressFill = Color(0.25, 0.82, 0.75, 0.16),
+            pressEdge = Color(0.25, 0.82, 0.75, 0.55),
         },
+        ---@param c Color
+        ---@param a number
+        ---@return Color
+        alpha = function(c, a) return Color(c.r, c.g, c.b, a) end,
+        ---@param t number[]
+        ---@param a? number
+        ---@return Color
+        rgb = function(t, a) return Color(t[1], t[2], t[3], a or 1) end,
     }
 end)
 HeadlessEnv.setPreload("Shared.Definitions.ItemTiers", function()

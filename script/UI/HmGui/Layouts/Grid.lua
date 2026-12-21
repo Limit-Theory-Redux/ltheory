@@ -208,7 +208,7 @@ function Grid.new(_, args)
             Gui:setBorderWidth(2)
             Gui:setBorderColor(self.state.showGridColor())
 
-            Gui:text(tostring(index), Cache.Font("Exo2", 14) --[[@as Font]], self.state.showGridColor())
+            Gui:text(tostring(index), Cache.Font("Roboto", 14) --[[@as Font]], self.state.showGridColor())
         end
 
         local resolved = type(child) == "function" and (child() --[[@as UIComponent|UILayout|nil]]) or (child --[[@as UIComponent|UILayout|nil]])

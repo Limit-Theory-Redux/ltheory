@@ -25,7 +25,7 @@ local WHITE      = E.color.text
 local GREY       = E.color.sub
 local DIM        = E.color.dim
 local ACCENT     = E.color.teal
-local HEADER_BG  = Color(0, 0, 0, 0)
+local HEADER_BG  = E.color.none
 local RULE       = E.color.hair
 local TROUGH     = E.color.track
 local SHIELD_COL = E.color.teal
@@ -96,10 +96,6 @@ local function iconNameFor(o)
     return KIND_ICONS[o.kind] or "beacon"
 end
 
-local function hudScale()
-    return math.max(0.7, math.min(1.3, Window:height() / 1080)) * GameState.ui.hudScale
-end
-
 ---@param name string
 ---@param size number
 ---@return Font
@@ -116,12 +112,7 @@ local function clip(str, max)
     return str:sub(1, max - 1) .. "…"
 end
 
----@param c Color
----@param a number
----@return Color
-local function withAlpha(c, a)
-    return Color(c.r, c.g, c.b, a)
-end
+local withAlpha = E.alpha
 
 ---@param label string
 ---@param frac number|nil
@@ -430,7 +421,7 @@ local function drawSignalCard(game, t)
     local d = (here and est) and math.sqrt((est.x - here.x) ^ 2 + (est.y - here.y) ^ 2 + (est.z - here.z) ^ 2)
         or t.distance
 
-    local s = hudScale()
+    local s = E.hudScale()
     Gui:beginStackContainer()
     Gui:setScale(s)
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
@@ -561,7 +552,7 @@ function TargetSensorPanel.render()
     if ghost then standingText = "LAST KNOWN POSITION" end
     local badgeText = ghost and "GHOST" or (stale and string.format("T%d · STALE", shown) or string.format("T%d", shown))
 
-    local s = hudScale()
+    local s = E.hudScale()
     Gui:beginStackContainer()
     Gui:setScale(s)
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)

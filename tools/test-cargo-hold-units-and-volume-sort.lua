@@ -256,6 +256,14 @@ local stubEdgeStyle = {
     MIN_EFFECTIVE_PX = 11,
     type = { caption = 12, label = 12, mono = 12, body = 13, title = 14, value = 15, display = 18 },
     color = stubEdgeColors,
+    ---@param c Color
+    ---@param a number
+    ---@return Color
+    alpha = function(c, a) return Color(c.r, c.g, c.b, a) end,
+    ---@param t number[]
+    ---@param a? number
+    ---@return Color
+    rgb = function(t, a) return Color(t[1], t[2], t[3], a or 1) end,
     font = function() return stubFont end,
     mono = function() return stubFont end,
     truncate = function(text) return tostring(text or "") end,

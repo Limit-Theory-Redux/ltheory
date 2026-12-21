@@ -1,5 +1,6 @@
 local Cache = require("Render.Cache")
 local ComponentFactory = require("UI.HmGui.UICore.ComponentFactory")
+local C = require("UI.HmGui.Styles.EdgeStyle").color
 
 ---@class UIComponentButtonFactory
 ---@overload fun(args: UIComponentButtonConstructor): UIComponentButton
@@ -62,11 +63,11 @@ function Button.new(_, args)
         align = args.align or { AlignHorizontal.Default, AlignVertical.Default },
         textAlign = args.textAlign or { AlignHorizontal.Center, AlignVertical.Center },
         color = {
-            text = args.color and args.color.text or Color(1.0, 1.0, 1.0, 1.0),
-            background = args.color and args.color.background or Color(0.0, 0.0, 0.0, 1.0),
-            highlight = args.color and args.color.highlight or Color(0.3, 0.3, 0.3, 1.0)
+            text = args.color and args.color.text or C.text,
+            background = args.color and args.color.background or C.panel,
+            highlight = args.color and args.color.highlight or C.hover
         },
-        font = args.font or { name = "Exo2", size = 12 },
+        font = args.font or { name = "Roboto", size = 12 },
         toolTip = UIComponent.ToolTip { text = args.toolTip },
         sound = args.sound,
         callback = args.callback or function() Log.Warn("undefined button callback function: " .. tostring(args.title)) end

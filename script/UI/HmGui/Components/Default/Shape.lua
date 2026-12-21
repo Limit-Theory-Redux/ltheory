@@ -1,3 +1,5 @@
+local C = require("UI.HmGui.Styles.EdgeStyle").color
+
 -- Shape components: one widget per engine shape (`Gui:annulus`, `Gui:circle`,
 -- `Gui:point`, `Gui:ring`, `Gui:wedge`, `Gui:triangle`, `Gui:line`) and the
 -- bendable strokes (`Gui:arc`, `Gui:strokeBetween`, `Gui:strokeBent`).
@@ -114,7 +116,7 @@ local function newShape(args, draw)
     shape.state = UICore.ComponentState {
         visible = args.visible,
         size = args.size or 20,
-        color = args.color or Color(1, 1, 1, 1),
+        color = args.color or C.white,
         glow = args.glow or false,
         align = args.align or { AlignHorizontal.Default, AlignVertical.Default },
         margin = args.margin,

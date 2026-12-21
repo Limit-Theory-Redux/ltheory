@@ -21,13 +21,13 @@ local BUTTONS_AT = 2.0 -- seconds before the buttons show
 
 local E = require("UI.HmGui.Styles.EdgeStyle")
 local C = E.color
-local TITLE = Color(0.96, 0.70, 0.55, 1.0)
+local TITLE = C.hostile
 
 ---@param c Color
 ---@param a number
 ---@return Color
 local function faded(c, a)
-    return Color(c.r, c.g, c.b, c.a * a)
+    return E.alpha(c, c.a * a)
 end
 
 local function button(label, primary)
@@ -43,7 +43,7 @@ function DeathPanel.render()
 
     Gui:beginStackContainer()
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
-    Gui:setBackgroundColor(Color(0.016, 0.024, 0.04, FADE_TO * fade))
+    Gui:setBackgroundColor(E.alpha(C.bgDeep, FADE_TO * fade))
     Gui:setChildrenAlignment(AlignHorizontal.Center, AlignVertical.Center)
 
     Gui:beginStackContainer()
@@ -76,11 +76,11 @@ function DeathPanel.render()
     Gui:text(string.format("%s waits at %s", dead.hullReplaced
         and string.format("Your insured %s", dead.newHull or "hull")
         or string.format("A basic %s", dead.newHull or "ship"), station),
-        E.font(15, "medium"), faded(Color(0.30, 0.90, 0.72, 1.0), fade))
+        E.font(15, "medium"), faded(C.teal, fade))
     if (dead.wreckItems or 0) > 0 then
         Gui:text(string.format("Your wreck holds your cargo and fittings (%d stack%s): find it before someone else does",
             dead.wreckItems, dead.wreckItems == 1 and "" or "s"),
-            E.font(14), faded(Color(1.0, 0.84, 0.30, 1.0), fade))
+            E.font(14), faded(C.warn, fade))
     end
     local over = false
     if t >= BUTTONS_AT then

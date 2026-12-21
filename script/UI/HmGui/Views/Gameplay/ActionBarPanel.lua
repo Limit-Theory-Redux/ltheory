@@ -19,7 +19,7 @@ local ActionBarPanel = {}
 
 local E = require("UI.HmGui.Styles.EdgeStyle")
 local C = E.color
-local GHOST_BG = Color(0.03, 0.04, 0.055, 0.92)
+local GHOST_BG = E.alpha(C.panel, 0.92)
 
 local W = 84         -- a slot, HUD pixels at 1080p
 local H = 46

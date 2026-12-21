@@ -5,24 +5,25 @@
 local HoverIntent = require("UI.HmGui.Components.HoverIntent")
 local Cache = require("Render.Cache")
 local E = require("UI.HmGui.Styles.EdgeStyle")
+local C = E.color
 
 ---@class EntityTooltip
 local EntityTooltip = {}
 
-local CARD_BG     = Color(0.025, 0.045, 0.080, 0.96)
-local CARD_BORDER = Color(0.38, 0.56, 0.74, 0.36)
-local RULE_COL    = Color(0.45, 0.62, 0.80, 0.20)
-local LABEL_COL   = Color(0.56, 0.66, 0.76, 1.00)
-local VALUE_COL   = Color(0.90, 0.94, 0.98, 1.00)
-local NOTE_COL    = Color(0.62, 0.70, 0.79, 1.00)
-local GOOD_COL    = Color(0.40, 0.92, 0.60, 1.00)
-local BAD_COL     = Color(1.00, 0.45, 0.42, 1.00)
+local CARD_BG     = C.bgSolid
+local CARD_BORDER = C.edgeBright
+local RULE_COL    = C.hair
+local LABEL_COL   = C.dim
+local VALUE_COL   = C.text
+local NOTE_COL    = C.sub
+local GOOD_COL    = C.friendly
+local BAD_COL     = C.error
 
 local CARD_W = 280
 local INNER_W = CARD_W - 26
-local NAME_FONT, NAME_SIZE = "TitilliumWebSemiBold", 15
-local PILL_FONT, PILL_SIZE = "TitilliumWebSemiBold", 12
-local ROW_FONT, ROW_SIZE = "TitilliumWeb", 12
+local NAME_FONT, NAME_SIZE = "RobotoMedium", 15
+local PILL_FONT, PILL_SIZE = "RobotoMedium", 12
+local ROW_FONT, ROW_SIZE = "Roboto", 12
 local ROW_H, NOTE_H = 18, 16
 
 ---@type RichRef|nil
@@ -37,7 +38,7 @@ end
 ---@param c number[]
 ---@return Color
 local function rgb(c)
-    return Color(c[1], c[2], c[3], 1)
+    return E.rgb(c, 1)
 end
 
 local LEVEL_NAMES = { [0] = "Peaceful", "Secure", "Guarded", "Contested", "Lawless", "Interdicted" }
@@ -89,7 +90,7 @@ function EntityTooltip.describe(ref)
         local MarketEvents = package.loaded["Modules.Economy.Managers.MarketEvents"] --[[@as MarketEvents|nil]]
         local event = MarketEvents and MarketEvents:affecting(id)[1]
         local note = event and (event.title .. ". " .. event.text .. ".") or nil
-        return { title = system and system.name or ref.name, color = Color(0.56, 0.80, 1.00, 1),
+        return { title = system and system.name or ref.name, color = C.info,
             pill = owner and owner.capital == id and "CAPITAL" or "SYSTEM", rows = rows, note = note }
     elseif ref.kind == "faction" then
         local id = tostring(ref.id)
@@ -135,7 +136,7 @@ function EntityTooltip.describe(ref)
         local StationEquity = package.loaded["Modules.Economy.Managers.StationEquity"] --[[@as StationEquity|nil]]
         local shares = ref.key and StationEquity and StationEquity:sharesIn(ref.key) or 0
         if shares > 0 then rows[#rows + 1] = { "Your shares", string.format("%.1f of 100", shares), GOOD_COL } end
-        return { title = ref.name, color = Color(0.60, 0.92, 0.84, 1), pill = hideout and "HIDEOUT" or "STATION",
+        return { title = ref.name, color = C.value, pill = hideout and "HIDEOUT" or "STATION",
             rows = rows }
     end
     return nil
@@ -217,14 +218,14 @@ function EntityTooltip.renderOverlay()
     Gui:setFixedWidth(CARD_W - 3)
     Gui:setPadding(11, 8)
     Gui:setClipping(true)
-    Gui:setBackgroundColor(Color(card.color.r, card.color.g, card.color.b, 0.08))
+    Gui:setBackgroundColor(E.alpha(card.color, 0.08))
     Gui:text(E.truncate(card.title, nameFont, titleMaxW), nameFont, card.color)
     Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
     Gui:beginStackContainer()
     Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
     Gui:setPadding(5, 1)
     Gui:setBorderWidth(1)
-    Gui:setBorderColor(Color(card.color.r, card.color.g, card.color.b, 0.5))
+    Gui:setBorderColor(E.alpha(card.color, 0.5))
     Gui:text(card.pill, pillFont, card.color)
     Gui:endContainer()
     Gui:endContainer()
@@ -235,7 +236,7 @@ function EntityTooltip.renderOverlay()
 
     -- The facts
     local labelFont = Cache.Font(ROW_FONT, ROW_SIZE) --[[@as Font]]
-    local valueFont = Cache.Font("TitilliumWebSemiBold", ROW_SIZE) --[[@as Font]]
+    local valueFont = Cache.Font("RobotoMedium", ROW_SIZE) --[[@as Font]]
     Gui:beginVerticalContainer()
     Gui:setPadding(11, 8)
     Gui:setSpacing(0)

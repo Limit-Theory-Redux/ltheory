@@ -12,6 +12,8 @@ local PlayerForces  = require("Modules.Economy.Managers.PlayerForces")
 local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 local Sfx           = require("Shared.Audio.Sfx")
 local UIMouse       = require("Input.UIMouse")
+local E             = require("UI.HmGui.Styles.EdgeStyle")
+local C             = E.color
 
 local FleetOrderWheel = {}
 
@@ -22,12 +24,12 @@ local ARC_WIDTH      = 28
 local RING_WIDTH     = 2.0
 
 local SECTORS = {
-    { id = "attack", label = "ATTACK", sub = "Target",   angle = 0,   color = Color(0.96, 0.44, 0.32, 1.0) },
-    { id = "escort", label = "ESCORT", sub = "Follow",   angle = 60,  color = Color(0.25, 0.86, 0.78, 1.0) },
-    { id = "patrol", label = "PATROL", sub = "System",   angle = 120, color = Color(0.42, 0.72, 0.98, 1.0) },
-    { id = "guard",  label = "GUARD",  sub = "Base",     angle = 180, color = Color(0.95, 0.78, 0.36, 1.0) },
-    { id = "hold",   label = "HOLD",   sub = "Position", angle = 240, color = Color(0.76, 0.80, 0.86, 1.0) },
-    { id = "resume", label = "RESUME", sub = "Orders",   angle = 300, color = Color(0.44, 0.88, 0.56, 1.0) },
+    { id = "attack", label = "ATTACK", sub = "Target",   angle = 0,   color = C.hostile },
+    { id = "escort", label = "ESCORT", sub = "Follow",   angle = 60,  color = C.teal },
+    { id = "patrol", label = "PATROL", sub = "System",   angle = 120, color = C.info },
+    { id = "guard",  label = "GUARD",  sub = "Base",     angle = 180, color = C.gold },
+    { id = "hold",   label = "HOLD",   sub = "Position", angle = 240, color = C.sub },
+    { id = "resume", label = "RESUME", sub = "Orders",   angle = 300, color = C.friendly },
 }
 
 local state = {
@@ -38,12 +40,8 @@ local state = {
     prevHovered = nil,
 }
 
-local function hudScale()
-    return math.max(0.75, math.min(1.3, Window:height() / 1080)) * (GameState.ui.hudScale or 1.0)
-end
-
 local function col(rgb, a)
-    return Color.from(rgb, math.max(0, math.min(1, a or 1)))
+    return E.alpha(rgb, math.max(0, math.min(1, a or 1)))
 end
 
 ---@param game Meridian|nil
@@ -241,7 +239,7 @@ function FleetOrderWheel.render()
     end
     UIMouse.claim()
 
-    local s = hudScale()
+    local s = E.hudScale()
     local cx, cy = state.cx, state.cy
     local dx, dy = mx - cx, my - cy
     local dist = math.sqrt(dx * dx + dy * dy)
@@ -262,13 +260,13 @@ function FleetOrderWheel.render()
     local outerR = WHEEL_RADIUS * s
 
     -- Dark translucent backing ring
-    Gui:arc(Color(0.03, 0.05, 0.08, 0.72), (ARC_WIDTH + 12) * s, 0, 360)
+    Gui:arc(E.alpha(C.bgSolid, 0.72), (ARC_WIDTH + 12) * s, 0, 360)
     Gui:setFixedSize(2 * outerR, 2 * outerR)
     Gui:setPosition(cx - outerR, cy - outerR)
 
     -- Subtle inner & outer boundary rings
     local innerR = (WHEEL_RADIUS - ARC_WIDTH * 0.5 - 6) * s
-    Gui:arc(Color(0.65, 0.76, 0.85, 0.28), RING_WIDTH * s, 0, 360)
+    Gui:arc(E.alpha(C.sub, 0.28), RING_WIDTH * s, 0, 360)
     Gui:setFixedSize(2 * innerR, 2 * innerR)
     Gui:setPosition(cx - innerR, cy - innerR)
 
@@ -289,18 +287,18 @@ function FleetOrderWheel.render()
         local ly = cy - math.cos(rad) * outerR
         local txtAlpha = isHot and 1.0 or 0.78
         drawTextCentered(lx, ly - 5 * s, sec.label, "RobotoMedium", math.floor(13 * s),
-            isHot and Color(1, 1, 1, 1) or col(sec.color, txtAlpha))
+            isHot and C.white or col(sec.color, txtAlpha))
         drawTextCentered(lx, ly + 9 * s, sec.sub, "RobotoMedium", math.floor(11 * s),
-            Color(0.75, 0.82, 0.88, isHot and 0.95 or 0.58))
+            E.alpha(C.sub, isHot and 0.95 or 0.58))
     end
 
     -- Center hub status
     local hubTitle = #units > 0 and string.format("FLEET (%d)", #units) or "NO FLEET"
     local hubSub = hovered and "Release to order" or "Cancel"
     drawTextCentered(cx, cy - 7 * s, hubTitle, "RobotoMedium", math.floor(13 * s),
-        Color(0.88, 0.93, 0.96, 0.92))
+        E.alpha(C.text, 0.92))
     drawTextCentered(cx, cy + 9 * s, hubSub, "RobotoMedium", math.floor(11 * s),
-        Color(0.55, 0.65, 0.72, 0.82))
+        E.alpha(C.dim, 0.82))
 end
 
 --- Whether the Fleet Order Wheel is currently open (used to suppress conflicting actions).

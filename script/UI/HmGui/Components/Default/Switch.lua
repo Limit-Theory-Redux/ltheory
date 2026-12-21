@@ -1,5 +1,6 @@
 local Cache = require("Render.Cache")
 local ComponentFactory = require("UI.HmGui.UICore.ComponentFactory")
+local C = require("UI.HmGui.Styles.EdgeStyle").color
 
 ---@class UIComponentSwitchFactory
 ---@overload fun(args: UIComponentSwitchConstructor): UIComponentSwitch
@@ -63,16 +64,16 @@ function Switch.new(_, args)
         padding = args.padding,
         margin = args.margin or { 0, 10 },
         borderWidth = args.borderWidth or 2,
-        borderColor = args.borderColor or Color(0.0, 0.0, 0.0, 1.0),
+        borderColor = args.borderColor or C.edge,
         align = args.align or { AlignHorizontal.Default, AlignVertical.Default },
         textAlign = args.textAlign or { AlignHorizontal.Center, AlignVertical.Center },
         color = {
-            text = args.color and args.color.text or Color(0.7, 0.7, 0.7, 1.0),
-            background = args.color and args.color.background or Color(0.3, 0.3, 0.3, 0.7),
-            highlight = args.color and args.color.highlight or Color(0.95, 0.95, 0.95, 1.0),
-            thumb = args.color and args.color.thumb or Color(1.0, 1.0, 1.0, 1.0)
+            text = args.color and args.color.text or C.sub,
+            background = args.color and args.color.background or C.track,
+            highlight = args.color and args.color.highlight or C.teal,
+            thumb = args.color and args.color.thumb or C.text
         },
-        font = args.font or { name = "Unageo-Medium", size = 12 },
+        font = args.font or { name = "RobotoMedium", size = 12 },
         toolTip = UIComponent.ToolTip { text = args.toolTip },
         sound = args.sound,
         currentValue = args.currentValue or false,
