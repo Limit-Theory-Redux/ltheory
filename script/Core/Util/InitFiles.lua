@@ -1,3 +1,4 @@
+---@class InitFiles
 local InitFiles = {}
 
 ---@param commentTable string[]

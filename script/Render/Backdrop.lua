@@ -4,6 +4,7 @@
 --- (`Renderer:setEnvironment`).
 local Pipelines = require("Render.Pipelines")
 
+---@class Backdrop
 local Backdrop = {}
 
 ---@class StarBackgroundParams

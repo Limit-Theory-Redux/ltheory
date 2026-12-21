@@ -421,7 +421,7 @@ function Meridian:completeUndockPlayer()
     local position = Position(p.x, p.y + dock.radius * 1.5 + 0.05, p.z + dock.radius * 0.5)
     self.flow:to(Phase.InSystem, "undocked")
     self.docked = nil
-    ShipVoice.play("undocking")
+    ShipVoice.play("undocking", { skipCue = true })
     UIPageGameplay:setView("In_Game")
     self:respawnPlayerShip(position, Vec3f(0, 0, -1))
     self.player:setShip(self.playerShip)
@@ -446,7 +446,7 @@ function Meridian:setCloak(active)
     self:updatePlayerVisibility()
     if active ~= wasActive and not self.docked and not self.playerDead then
         FeedbackCue.emit(active and "cloak_engage" or "cloak_disengage")
-        ShipVoice.play(active and "cloak_active" or "cloak_disengaged")
+        ShipVoice.play(active and "cloak_active" or "cloak_disengaged", { skipCue = true })
     end
 end
 

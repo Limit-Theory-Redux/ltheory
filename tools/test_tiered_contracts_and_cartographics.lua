@@ -464,6 +464,8 @@ local cartoState = {
 ---@type { count: integer }
 local renderedRows = { count = 0 }
 local mockStationFrame = {
+    type = { caption = 12, label = 12, mono = 12, body = 13, title = 14, value = 15, display = 18 },
+    MIN_EFFECTIVE_PX = 11,
     C = setmetatable({}, { __index = function() return { r = 1, g = 1, b = 1, a = 1 } end }),
     F = setmetatable({}, { __index = function() return "Roboto" end }),
     CARD = 64,

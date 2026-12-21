@@ -4,7 +4,9 @@ local C = MenuStyle.color
 local makeToolTip, widget = Common.makeToolTip, Common.widget
 
 ---A checkbox: a dark square with a blue square inside when on.
----@param args { x: number, y: number, get: function, set: function, toolTip: string|function|nil }
+---@alias MenuCheckboxArgs { x: number, y: number, get: function, set: function, toolTip: string|function|nil }
+
+---@param args MenuCheckboxArgs
 ---@return MenuWidget
 local function Checkbox(args)
     local toolTip = makeToolTip(args.toolTip)

@@ -2,6 +2,7 @@
 --- (RichText): what it is, who holds it, how far, what it means to you.
 --- Drawn after everything else (`renderOverlay`), beside the cursor, in the
 --- look of the item card (ItemTooltip).
+local HoverIntent = require("UI.HmGui.Components.HoverIntent")
 local Cache = require("Render.Cache")
 local E = require("UI.HmGui.Styles.EdgeStyle")
 
@@ -20,7 +21,7 @@ local BAD_COL     = Color(1.00, 0.45, 0.42, 1.00)
 local CARD_W = 280
 local INNER_W = CARD_W - 26
 local NAME_FONT, NAME_SIZE = "TitilliumWebSemiBold", 15
-local PILL_FONT, PILL_SIZE = "TitilliumWebSemiBold", 10
+local PILL_FONT, PILL_SIZE = "TitilliumWebSemiBold", 12
 local ROW_FONT, ROW_SIZE = "TitilliumWeb", 12
 local ROW_H, NOTE_H = 18, 16
 
@@ -163,11 +164,17 @@ local function wrap(text, width)
 end
 
 --- Draw the card of the name hovered this frame, if any.
+---@type HoverIntentState<RichRef>
+local intent = HoverIntent.new()
+
 function EntityTooltip.renderOverlay()
-    local ref = hovered
+    local now = hovered
     hovered = nil
+    if require("UI.HmGui.Views.Gameplay.ContextMenu").isOpen() then now = nil end
+    -- Shown after a short hover and faded in and out (HoverIntent)
+    local key = now and string.format("%s:%s:%s:%s", now.kind, tostring(now.id), tostring(now.key), now.name) or nil
+    local ref, alpha = HoverIntent.step(intent, now, key)
     if not ref then return end
-    if require("UI.HmGui.Views.Gameplay.ContextMenu").isOpen() then return end
     local card = EntityTooltip.describe(ref)
     if not card then return end
     local note = card.note and wrap(card.note, INNER_W) or nil
@@ -186,6 +193,7 @@ function EntityTooltip.renderOverlay()
 
     Gui:beginLayerAtPos(Vec2f(x, y))
     Gui:beginHorizontalContainer()
+    Gui:setAlpha(alpha)
     Gui:setScale(s)
     Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Top)
     Gui:setBackgroundColor(CARD_BG)

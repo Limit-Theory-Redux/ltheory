@@ -9,6 +9,7 @@
 ----------------------------------------------------------------------------]]
 --
 
+---@class Namespace
 local Namespace = {}
 
 ---@type table<table<string, TableVal>, table<string, string>>

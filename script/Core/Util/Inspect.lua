@@ -9,6 +9,8 @@ local _tl_compat; if (tonumber((_VERSION or ''):match('[%d.]*$')) or 0) < 5.3 th
 end
 ; local math = _tl_compat and _tl_compat.math or math; local string = _tl_compat and _tl_compat.string or string; local table =
     _tl_compat and _tl_compat.table or table
+    ---@class Inspect
+    ---@overload fun(root: unknown, options?: table<string, unknown>): string
     local inspect = { Options = {}, }
 
 ---@alias InspectVal string|number|boolean|table<unknown, unknown>|function|userdata|thread|ffi.cdata*|nil
@@ -394,7 +396,7 @@ function inspect.inspect(root, options)
     return table.concat(inspector.buf)
 end
 
-setmetatable(inspect, {
+setmetatable(inspect --[[@as table<string, unknown>]], {
     __call = function(_, root, options)
         return inspect.inspect(root, options)
     end,

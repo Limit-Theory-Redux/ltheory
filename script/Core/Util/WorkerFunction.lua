@@ -1,3 +1,4 @@
+---@class WorkerFunction
 local WorkerFunction = {}
 
 -- Wrap worker function in another one with payload FFI GC management.

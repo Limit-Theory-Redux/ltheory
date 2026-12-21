@@ -22,7 +22,7 @@ cache_scan_range = 0.8        # close-range cargo cache scan distance (8 km)
 cache_scan_time  = 3.0        # seconds in range to unlock a cache
 scan_interval    = 0.35
 guard_spawn_range = 12000
-respawn_after    = [3600, 7200]  # game seconds before a cleared site's place holds a new site
+respawn_after    = [4800, 9600]  # game seconds before a cleared site's place holds a new site
 battle_chance    = 0.6           # chance a raid or purge in the border war leaves wreckage behind
 battles_per_system = 2           # battle wreckage sites a system keeps at most (oldest drift off)
 battle_lifetime  = 10800         # game seconds unvisited battle wreckage lasts
@@ -30,19 +30,19 @@ battle_lifetime  = 10800         # game seconds unvisited battle wreckage lasts
 # Flat drop tables for salvage hulks and cargo caches (items named as in items.toml).
 [hulk_drops]
 drops = [
-    { item = "Hull Scrap", chance = 1.0, min = 5, max = 11, scale_by_tier = true },
-    { item = "Salvaged Electronics", chance = 0.75, min = 1, max = 3, scale_by_tier = true },
-    { item = "Volatile Circuit", chance = 0.25, min = 1, max = 2, tier_chance = 0.12 },
+    { item = "Hull Scrap", chance = 1.0, min = 1, max = 2, scale_by_tier = true },
+    { item = "Salvaged Electronics", chance = 0.18, min = 1, max = 1 },
+    { item = "Volatile Circuit", chance = 0.04, min = 1, max = 1, tier_chance = 0.015 },
 ]
 
 [cache_drops]
 drops = [
-    { item = "Salvaged Electronics", chance = 1.0, min = 3, max = 7, scale_by_tier = true },
-    { item = "Volatile Circuit", chance = 1.0, min = 1, max = 3, scale_by_tier = true },
-    { item = "Encrypted Field Array", chance = 1.0, min = 1, max = 3, min_tier = 2 },
-    { item = "Encrypted Flight Record", chance = 0.55, min = 1, max = 1, min_tier = 3 },
-    { item = "Xeno Relics", chance = 0.40, min = 1, max = 2, min_tier = 3 },
-    { item = "Overcharged Core Fragment", chance = 0.55, min = 1, max = 1, min_tier = 4 },
+    { item = "Salvaged Electronics", chance = 0.50, min = 1, max = 1 },
+    { item = "Volatile Circuit", chance = 0.30, min = 1, max = 1 },
+    { item = "Encrypted Field Array", chance = 0.18, min = 1, max = 1, min_tier = 2 },
+    { item = "Encrypted Flight Record", chance = 0.08, min = 1, max = 1, min_tier = 3 },
+    { item = "Xeno Relics", chance = 0.06, min = 1, max = 1, min_tier = 3 },
+    { item = "Overcharged Core Fragment", chance = 0.10, min = 1, max = 1, min_tier = 4 },
 ]
 
 [archetypes.wreck]
@@ -52,12 +52,12 @@ weight        = 0.50
 min_hostility = 0
 max_hostility = 5
 hulks         = [2, 3]
-caches        = [1, 2]
-charges       = [3, 5]
+caches        = [1, 1]
+charges       = [3, 4]
 guard_chance  = 0.25
 guard_count   = [1, 2]
-module_chance = 0.03
-bpc_chance    = 0.04
+module_chance = 0.005
+bpc_chance    = 0.012
 
 [archetypes.derelict]
 label         = "Derelict Vessel"
@@ -66,12 +66,12 @@ weight        = 0.32
 min_hostility = 1
 max_hostility = 5
 hulks         = [1, 2]
-caches        = [1, 2]
-charges       = [4, 6]
+caches        = [1, 1]
+charges       = [3, 5]
 guard_chance  = 0.45
 guard_count   = [2, 3]
-module_chance = 0.05
-bpc_chance    = 0.06
+module_chance = 0.008
+bpc_chance    = 0.018
 
 [archetypes.abandoned_station]
 label         = "Abandoned Station"
@@ -80,12 +80,12 @@ weight        = 0.22
 min_hostility = 3
 max_hostility = 5
 hulks         = [2, 3]
-caches        = [2, 3]
-charges       = [5, 8]
+caches        = [1, 2]
+charges       = [4, 5]
 guard_chance  = 0.65
 guard_count   = [2, 4]
-module_chance = 0.08
-bpc_chance    = 0.09
+module_chance = 0.010
+bpc_chance    = 0.025
 
 [archetypes.capital_graveyard]
 label         = "Capital Graveyard"
@@ -93,13 +93,13 @@ tier          = 4
 weight        = 0.16
 min_hostility = 4
 max_hostility = 5
-hulks         = [2, 4]
-caches        = [2, 3]
-charges       = [6, 9]
+hulks         = [2, 3]
+caches        = [1, 2]
+charges       = [4, 6]
 guard_chance  = 0.85
 guard_count   = [3, 4]
-module_chance = 0.12
-bpc_chance    = 0.14
+module_chance = 0.015
+bpc_chance    = 0.035
 
 # Intact modules/weapons dropped from wrecks and cargo caches (names from items.toml).
 [pools]

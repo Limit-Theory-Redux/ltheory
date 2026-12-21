@@ -290,7 +290,7 @@ function Meridian:completeDockPlayer(dock)
     self.docked = dock
     -- What was picked up out there stays out there: the loot cards close
     require("UI.HmGui.Views.Gameplay.AckAlertsPanel").clear()
-    ShipVoice.play("docking_complete")
+    ShipVoice.play("docking_complete", { skipCue = true })
     self:updatePlayerVisibility()
     self:setOrbitFocus(dock.entity, self:orbitDistances(dock.radius))
     -- (not as a game starts or loads in a dock: the welcome comes first)

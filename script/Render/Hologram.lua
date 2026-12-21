@@ -23,6 +23,7 @@ local ffi = require("ffi")
 local Cache = require("Render.Cache")
 local Pipelines = require("Render.Pipelines")
 
+---@class Hologram
 local Hologram = {}
 Hologram.__index = Hologram
 

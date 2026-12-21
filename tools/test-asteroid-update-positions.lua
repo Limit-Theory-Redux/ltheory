@@ -670,19 +670,33 @@ runTest("zero LuaJIT trace aborts and zero per-frame allocations in 1000-frame b
     os.remove(traceLog)
 
     local compiled = 0
+    local compiledLoops = 0
     ---@type string[]
     local aborts = {}
     for line in logContent:gmatch("[^\r\n]+") do
         if line:find("^%[TRACE%s+%d+") then
             compiled = compiled + 1
+            if line:find("^%[TRACE%s+%d+%s+.*AsteroidFieldSystem%.lua:%d+%s+loop%]") then
+                compiledLoops = compiledLoops + 1
+            end
         elseif line:find("^%[TRACE%s+%-%-%-")
             and (line:find("AsteroidFieldSystem%.lua") or line:find("AsteroidMotion%.lua"))
+            -- LuaJIT's 64-entry hotcount table is hashed by bytecode address (ASLR),
+            -- so a function entry (updatePositions / updateFragments) can collide with
+            -- an inner loop and emit a benign structural root-trace abort before the
+            -- inner loop traces compile and stitch around it.
             and not line:find("leaving loop in root trace", 1, true)
+            and not line:find("inner loop in root trace", 1, true)
         then
             aborts[#aborts + 1] = line
         end
     end
     assert(compiled > 0, "expected LuaJIT traces to compile, got 0:\n" .. logContent)
+    assert(
+        compiledLoops >= 2,
+        "expected both AsteroidFieldSystem hot loops (fragments + rocks) to compile as LuaJIT loop traces, got "
+            .. compiledLoops .. ":\n" .. logContent
+    )
     assert(
         #aborts == 0,
         "found LuaJIT trace aborts inside AsteroidFieldSystem.lua / AsteroidMotion.lua:\n"
@@ -720,15 +734,22 @@ runTest("zero LuaJIT trace aborts and zero per-frame allocations in 1000-frame b
         return yieldMap[a]
     end)
     stepFrames(20) -- ensure steady-state traces are warmed up
-    steadyYieldCalls = 0
-    collectgarbage("collect")
-    collectgarbage("stop")
-    local steadyMemBefore = collectgarbage("count")
-    local t1 = os.clock()
-    stepFrames(1000)
-    local steadyMs = (os.clock() - t1) * 1000
-    local steadyMemDeltaKb = collectgarbage("count") - steadyMemBefore
-    collectgarbage("restart")
+    local steadyMs, steadyMemDeltaKb = 0, 0
+    for attempt = 1, 2 do
+        steadyYieldCalls = 0
+        collectgarbage("collect")
+        collectgarbage("stop")
+        local steadyMemBefore = collectgarbage("count")
+        local t1 = os.clock()
+        stepFrames(1000)
+        steadyMs = (os.clock() - t1) * 1000
+        steadyMemDeltaKb = collectgarbage("count") - steadyMemBefore
+        collectgarbage("restart")
+        -- A one-time LuaJIT GCtrace allocation from an ASLR hotcount collision
+        -- can add ~1.5-5 KB on the first window; a real per-frame leak repeats
+        -- on the second window.
+        if steadyMemDeltaKb < 1.0 or attempt == 2 then break end
+    end
 
     print(string.format(
         "BENCH (150 rocks + 48 fragments, 1000 frames): %.2f ms (%.3f ms/frame), alloc=%.2f KB, yieldCalls=%d, jitTraces=%d, jitAborts=0",

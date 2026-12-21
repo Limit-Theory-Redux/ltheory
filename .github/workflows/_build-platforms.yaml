@@ -45,8 +45,8 @@ jobs:
         shell: bash
         env:
           PHX_VERSION: ${{ inputs.build_version }}
-          LTR_CRASH_URL: ${{ secrets.CRASH_UPLOAD_URL }}
-          LTR_CRASH_KEY: ${{ secrets.CRASH_UPLOAD_KEY }}
+          MERIDIAN_CRASH_URL: ${{ secrets.CRASH_UPLOAD_URL }}
+          MERIDIAN_CRASH_KEY: ${{ secrets.CRASH_UPLOAD_KEY }}
         run: |
           ./build.sh --run-tests
       - name: Upload development binaries
@@ -90,8 +90,8 @@ jobs:
       - name: Build
         env:
           PHX_VERSION: ${{ inputs.build_version }}
-          LTR_CRASH_URL: ${{ secrets.CRASH_UPLOAD_URL }}
-          LTR_CRASH_KEY: ${{ secrets.CRASH_UPLOAD_KEY }}
+          MERIDIAN_CRASH_URL: ${{ secrets.CRASH_UPLOAD_URL }}
+          MERIDIAN_CRASH_KEY: ${{ secrets.CRASH_UPLOAD_KEY }}
         run: |
           ./build.sh --run-tests --bundle
       - name: Upload development binaries
@@ -130,8 +130,8 @@ jobs:
       - name: Build
         env:
           PHX_VERSION: ${{ inputs.build_version }}
-          LTR_CRASH_URL: ${{ secrets.CRASH_UPLOAD_URL }}
-          LTR_CRASH_KEY: ${{ secrets.CRASH_UPLOAD_KEY }}
+          MERIDIAN_CRASH_URL: ${{ secrets.CRASH_UPLOAD_URL }}
+          MERIDIAN_CRASH_KEY: ${{ secrets.CRASH_UPLOAD_KEY }}
         run: |
           ./build.sh --run-tests
       - name: Upload development binaries

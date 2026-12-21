@@ -1,3 +1,4 @@
+---@class Converter
 local Converter = {}
 
 ---@param value number|boolean|ffi.cdata*|nil

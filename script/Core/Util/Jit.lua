@@ -6,6 +6,7 @@ local jd     = require('jit.dump') --[[@as { on: fun(mode: string, out: string),
 ---@type { targets: fun(fn: function): table<integer, boolean>, line: fun(fn: function, pc: integer, prefix: string|false|nil): string|nil }
 local bc     = require('jit.bc')
 
+---@class Jit
 local Jit    = {}
 
 ---@param fn function

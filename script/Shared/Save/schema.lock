@@ -72,6 +72,7 @@
     "Shared/Save/SaveGame.lua:SaveGame.invalidate": "13c6240faf25fc88",
     "Shared/Save/SaveGame.lua:SaveGame.isCompatible": "20f19670d39c5014",
     "Shared/Save/SaveGame.lua:SaveGame.latest": "bf5d5185d16942c3",
+    "Shared/Save/SaveGame.lua:SaveGame.launchFacts": "82f1de8dc925ce22",
     "Shared/Save/SaveGame.lua:SaveGame.list": "ccdab14e2c840e4a",
     "Shared/Save/SaveGame.lua:SaveGame.listCached": "fb18a197bda28893",
     "Shared/Save/SaveGame.lua:SaveGame.nameOf": "3220fc7703726a49",

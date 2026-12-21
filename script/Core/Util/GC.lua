@@ -1,3 +1,4 @@
+---@class GC
 local GC        = {}
 
 local passes    = 0

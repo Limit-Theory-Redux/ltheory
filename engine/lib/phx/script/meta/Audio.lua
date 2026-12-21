@@ -82,6 +82,27 @@ function Audio:setProceduralMusicVolume(volume) end
 ---@param seed integer
 function Audio:setProceduralMusicState(intensity, warp, docked, hostility, seed) end
 
+-- Start the continuous procedural flight and docked hangar soundscape (idempotent).
+---@param volume number
+---@return boolean
+function Audio:startFlightAudio(volume) end
+
+-- Fade out and stop the continuous procedural flight soundscape.
+function Audio:stopFlightAudio() end
+
+-- Set the continuous flight soundscape volume (0..1.5).
+---@param volume number
+function Audio:setFlightAudioVolume(volume) end
+
+-- Update the continuous flight soundscape's live ship-state parameters.
+---@param flight number
+---@param boost number
+---@param charge number
+---@param travel number
+---@param well number
+---@param docked number
+function Audio:setFlightAudioState(flight, boost, charge, travel, well, docked) end
+
 -- Play a procedural one-shot UI, exploration, harvesting, travel, or combat
 -- SFX (`ui_click`, `ui_confirm`, `ui_error`, `ui_hover`, `ui_credits`,
 -- `shield_hit`, `hull_hit`, `player_hit`, `warp_charge`, `warp_engage`,

@@ -100,7 +100,7 @@ function StationTabs.bounties(_station, W, H)
         StationFrame.figure("Vouchers", count > 0 and string.format("%d  ·  %s", count, StationFrame.credits(owed))
             or "none", count > 0 and C.ACCENT or C.DIM)
         if count > 0 then
-            if button("CLAIM REWARDS", { kind = "primary", width = 150, height = 30, size = 11 }) then
+            if button("CLAIM REWARDS", { kind = "primary", width = 156, height = 30, size = StationFrame.type.caption }) then
                 StationTabs.cashVouchers(g)
             end
             StationFrame.gap(10, 1)
@@ -113,7 +113,7 @@ function StationTabs.bounties(_station, W, H)
         if Renown:level() >= Config.game.fame.huntedFrom then
             StationFrame.figure("Clan bounty", StationFrame.credits(Renown:price()), C.WARN)
         end
-        if button("REFRESH", { kind = "outline", width = 96, height = 30, size = 11 }) then
+        if button("REFRESH", { kind = "outline", width = 96, height = 30, size = StationFrame.type.caption }) then
             local n = BountyBoard:redraw(g)
             notify(n > 0 and string.format("%d new bount%s posted.", n, n == 1 and "y" or "ies")
                 or "No new bounties.")
@@ -206,7 +206,7 @@ function StationTabs.bounties(_station, W, H)
         if not c.revenge then
             Gui:beginStackContainer()
             Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
-            if button("ABANDON", { height = 30, size = 11, pad = 8 }) then BountyBoard:abandon(c) end
+            if button("ABANDON", { height = 30, size = StationFrame.type.caption, pad = 8 }) then BountyBoard:abandon(c) end
             Gui:endContainer()
         end
         Gui:endContainer()
@@ -288,7 +288,7 @@ function StationTabs.bounties(_station, W, H)
     Gui:setBorderColor(Color(cr, cg, cb, 0.35))
     Gui:beginStackContainer()
     Gui:setFixedWidth(px(detailW - 68))
-    txt("CLAN AFFILIATION", F.BODY_SEMI, 11, C.DIM)
+    txt("CLAN AFFILIATION", F.BODY_SEMI, StationFrame.type.label, C.DIM)
     Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
     txt(o.clanName or "Independent", F.BODY_SEMI, 13, clanColor)
     Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)

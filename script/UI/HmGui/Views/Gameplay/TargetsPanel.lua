@@ -1,4 +1,6 @@
 local UIMouse = require("Input.UIMouse")
+local ControlsHelp = require("Input.ControlsHelp")
+local GeneralActions = require("Input.ActionBindings.GeneralActions")
 local ContextMenu = require("UI.HmGui.Views.Gameplay.ContextMenu")
 local SystemOverview = require("Modules.Navigation.Systems.SystemOverview")
 local PhysicsComponents = require("Modules.Physics.Components")
@@ -24,8 +26,7 @@ local TargetsPanel = {}
 local E = require("UI.HmGui.Styles.EdgeStyle")
 local C = E.color
 
-local CARD_W, CARD_H = 220, 50
-local BAR_W = (CARD_W - 4) / 2
+local CARD_W, CARD_H = 220, 54
 
 
 ---@param value string
@@ -63,14 +64,16 @@ end
 ---@param game Meridian
 ---@param entry TargetListEntry
 ---@param dim boolean
-local function drawStatus(game, entry, dim)
+---@param cardW number
+local function drawStatus(game, entry, dim, cardW)
+    local barW = (cardW - 4) / 2
     if entry.kind == "rock" then
         local rock = entry.rock and entry.rock.rock
         local mining = game.miningJob and game.miningJob.rock
             and SystemOverview.same(game.miningJob.rock.entity, entry.entity)
-        E.bar(1, CARD_W, mining and C.teal or (dim and C.faint or C.rock))
+        E.bar(1, cardW, mining and C.teal or (dim and C.faint or C.rock))
         Gui:beginStackContainer()
-        Gui:setFixedWidth(CARD_W)
+        Gui:setFixedWidth(cardW)
         E.label(mining and "Mining" or "Rock", mining and C.teal or C.dim)
         Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
         E.label(rock and string.format("%d units", math.floor(rock.yield)) or "-")
@@ -84,11 +87,11 @@ local function drawStatus(game, entry, dim)
     local hu = health and health:getMaxHealth() > 0 and health:getCurrentHealth() / health:getMaxHealth() or 0
     Gui:beginHorizontalContainer()
     Gui:setSpacing(4)
-    E.bar(sh, BAR_W, dim and C.faint or C.teal)
-    E.bar(hu, BAR_W, dim and C.faint or (hu < 0.35 and C.hostile or C.sub))
+    E.bar(sh, barW, dim and C.faint or C.teal)
+    E.bar(hu, barW, dim and C.faint or (hu < 0.35 and C.hostile or C.sub))
     Gui:endContainer()
     Gui:beginStackContainer()
-    Gui:setFixedWidth(CARD_W)
+    Gui:setFixedWidth(cardW)
     E.label(string.format("Shield %d", math.floor(sh * 100 + 0.5)))
     Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
     E.label(string.format("Hull %d", math.floor(hu * 100 + 0.5)))
@@ -106,9 +109,11 @@ local function drawCard(game, entry)
     local active = game:isActiveTarget(entry)
     local attacking = entry.kind == "ship" and (entry.attack or (active and game.attacking))
     local clicked = nil
+    local cardW = E.fitWidth(CARD_W)
+    local cardH = E.fitWidth(CARD_H)
 
     Gui:beginStackContainer()
-    Gui:setFixedSize(CARD_W + 16, CARD_H)
+    Gui:setFixedSize(cardW + 16, cardH)
     Gui:setPadding(8, 4)
     local hover = Gui:isMouseOver(FocusType.Mouse)
     Gui:setBackgroundColor(hover and C.hover or C.none)
@@ -119,16 +124,16 @@ local function drawCard(game, entry)
     local nameColor = (attacking or (entry.kind == "ship" and game:isHostileFaction(entry.faction))) and C.hostile
         or (entry.kind == "rock" and C.rock or C.text)
     Gui:beginStackContainer()
-    Gui:setFixedWidth(CARD_W)
-    Gui:text(clip(entry.name or "target", 22), E.font(14, active and "medium" or "regular"),
+    Gui:setFixedWidth(cardW)
+    Gui:text(clip(entry.name or "target", 20), E.font(E.type.title, active and "medium" or "regular"),
         active and nameColor or C.dim)
     Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
     if not hover then
-        Gui:text(distanceText(game, entry), E.mono(11), C.dim)
+        Gui:text(distanceText(game, entry), E.mono(E.type.mono), C.dim)
         Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
     end
     Gui:endContainer()
-    drawStatus(game, entry, not active)
+    drawStatus(game, entry, not active, cardW)
     Gui:endContainer()
 
     -- The x, top right in place of the distance, while the cursor is on it
@@ -137,7 +142,7 @@ local function drawCard(game, entry)
     Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Top)
     local overX = Gui:isMouseOver(FocusType.Mouse)
     if hover or overX then
-        Gui:text("x", E.mono(11), overX and C.hostile or C.dim)
+        Gui:text("x", E.mono(E.type.mono), overX and C.hostile or C.dim)
         Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
     end
     Gui:endContainer()
@@ -162,7 +167,10 @@ end
 local function actionsFor(game, entry)
     ---@type ContextMenuAction[]
     local items = {}
-    local function add(label, run) items[#items + 1] = { label = label, run = run } end
+    ---@param label string
+    ---@param run fun()
+    ---@param key string|nil
+    local function add(label, run, key) items[#items + 1] = { label = label, run = run, key = key } end
     local active = game:isActiveTarget(entry)
 
     if entry.kind == "ship" then
@@ -172,6 +180,15 @@ local function actionsFor(game, entry)
             add("Hold fire", function() game:holdFire(entry) end)
         elseif not game:isHostileFaction(entry.faction) then
             add("Attack", function() game:attackTarget(entry.entity, entry.name, entry.faction) end)
+        end
+        -- Orbit at optimal: what the O key does for the locked target
+        local orbitKey = ControlsHelp.keyOf(GeneralActions.OrbitTarget)
+        if game:isOrbitingEntity(entry.entity) then
+            add("Stop orbiting", function() game:orbitAtOptimal(entry.entity) end, orbitKey)
+        else
+            add(string.format("Orbit at optimal (%s)",
+                UniverseScaleConfig:formatDistance(game:orbitRangeFor(entry.entity))),
+                function() game:orbitAtOptimal(entry.entity) end, orbitKey)
         end
     else
         if not active then add("Make mining target", function() game:activateTarget(entry) end) end
@@ -239,7 +256,7 @@ function TargetsPanel.render()
         end
     end
     Gui:endContainer()
-    E.label(string.format("%d / %d locked", #list, game:maxTargets()), C.faint, 9)
+    E.label(string.format("%d / %d locked", #list, game:maxTargets()), C.muted)
     Gui:endContainer()
     Gui:endContainer()
 

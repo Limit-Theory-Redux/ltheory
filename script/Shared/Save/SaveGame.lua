@@ -850,6 +850,22 @@ function SaveGame.describeLines(meta)
     return where, table.concat(parts, "  ·  ")
 end
 
+--- A pilot's facts for the relaunch screen: where they are, their credits
+--- and how long they have flown.
+---@param meta SaveMeta|nil
+---@return string[]
+function SaveGame.launchFacts(meta)
+    if not meta then return {} end
+    ---@type string[]
+    local facts = {}
+    if meta.system then facts[#facts + 1] = meta.system end
+    if meta.docked then facts[#facts + 1] = "Docked at " .. meta.docked end
+    if meta.credits then facts[#facts + 1] = PlayerWallet.format(meta.credits) end
+    local t = meta.playTime or 0
+    facts[#facts + 1] = string.format("%dh %02dm flown", math.floor(t / 3600), math.floor(t / 60) % 60)
+    return facts
+end
+
 --- A save's summary in one line.
 ---@param meta SaveMeta|nil
 ---@return string
