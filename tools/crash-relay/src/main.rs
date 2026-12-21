@@ -2,9 +2,17 @@
 //! GitHub issues in a private crash repository, one issue per kind of crash
 //! (its signature), with every later report of it as a comment.
 //!
+//! It sits behind a Cloudflare tunnel with Cloudflare's bot and WAF checks
+//! skipped for its path (the game cannot pass a challenge), so it guards
+//! itself: the key is checked before the body is read, an address that keeps
+//! sending wrong keys is shut out, reports are limited per install, per
+//! address and overall, new crashes (new issues) are limited per hour, and
+//! what goes into an issue outside the report's code block cannot mention or
+//! format anything.
+//!
 //! Configuration is all environment variables (see README.md):
 //! `UPLOAD_KEY`, `GITHUB_TOKEN`, `CRASH_REPO`, and optionally `BIND`,
-//! `DATA_DIR`, `RATE_PER_HOUR`.
+//! `DATA_DIR`, `RATE_PER_HOUR`, `GLOBAL_PER_HOUR`, `NEW_CRASHES_PER_HOUR`.
 
 mod github;
 mod report;
@@ -16,8 +24,9 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use axum::extract::{DefaultBodyLimit, State};
-use axum::http::{HeaderMap, StatusCode};
+use axum::extract::{DefaultBodyLimit, Request, State};
+use axum::http::{HeaderMap, StatusCode, header};
+use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use github::GitHub;
@@ -25,6 +34,8 @@ use serde::Deserialize;
 use serde_json::json;
 use state::{Crash, Store};
 use tokio::sync::Mutex;
+use tower::limit::ConcurrencyLimitLayer;
+use tower_http::timeout::TimeoutLayer;
 use tracing::{error, info, warn};
 
 /// The largest report taken (a report with its log tail is ~20 KB).
@@ -35,14 +46,30 @@ const MAX_REPORT_IN_ISSUE: usize = 60_000;
 /// note every `NOTE_EVERY` reports, so a common crash does not flood it.
 const FULL_COMMENTS: u64 = 20;
 const NOTE_EVERY: u64 = 10;
+/// Wrong keys one address may send an hour before it is shut out.
+const BAD_KEYS_PER_HOUR: usize = 10;
+/// Reports of one crash kept on disk; later ones are only counted.
+const KEPT_PER_CRASH: usize = 50;
+/// The most addresses and installs the rate limiter remembers at once.
+const MAX_TRACKED: usize = 20_000;
+/// Requests handled at once, and how long one may take (GitHub calls
+/// included: each has its own 20 s timeout).
+const CONCURRENCY: usize = 32;
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(60);
+const HOUR: Duration = Duration::from_secs(3600);
 
 struct App {
     upload_key: String,
     github: GitHub,
     data_dir: PathBuf,
     store: Mutex<Store>,
-    limits: Mutex<HashMap<String, Vec<Instant>>>,
+    limits: Mutex<Limiter>,
+    /// Reports one install, and one address, may send an hour.
     rate_per_hour: usize,
+    /// Reports all senders together may send an hour.
+    global_per_hour: usize,
+    /// New crashes (new issues) an hour.
+    new_crashes_per_hour: usize,
 }
 
 #[derive(Deserialize)]
@@ -52,8 +79,70 @@ struct Upload {
     report: String,
 }
 
+/// Sliding one-hour windows of hits, by key ("ip:...", "install:...").
+#[derive(Default)]
+struct Limiter {
+    hits: HashMap<String, Vec<Instant>>,
+}
+
+impl Limiter {
+    /// Whether `key` has room for one more hit under `max` an hour. A key
+    /// not yet tracked is refused while the limiter is full of live keys.
+    fn room(&mut self, key: &str, max: usize, now: Instant) -> bool {
+        if let Some(hits) = self.hits.get_mut(key) {
+            hits.retain(|t| now.duration_since(*t) < HOUR);
+            return hits.len() < max;
+        }
+        if self.hits.len() >= MAX_TRACKED {
+            self.hits.retain(|_, hits| {
+                hits.retain(|t| now.duration_since(*t) < HOUR);
+                !hits.is_empty()
+            });
+        }
+        max > 0 && self.hits.len() < MAX_TRACKED
+    }
+
+    fn record(&mut self, key: &str, now: Instant) {
+        self.hits.entry(key.to_string()).or_default().push(now);
+    }
+}
+
+/// Whether every one of `keys` has room under its limit; if so, counts a
+/// hit on each (all or none).
+async fn admit(app: &App, keys: &[(String, usize)]) -> bool {
+    let mut limits = app.limits.lock().await;
+    let now = Instant::now();
+    if !keys.iter().all(|(k, max)| limits.room(k, *max, now)) {
+        return false;
+    }
+    for (k, _) in keys {
+        limits.record(k, now);
+    }
+    true
+}
+
 fn env(name: &str) -> String {
     std::env::var(name).unwrap_or_else(|_| panic!("{name} must be set"))
+}
+
+fn env_or(name: &str, default: usize) -> usize {
+    std::env::var(name)
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(default)
+}
+
+fn router(app: Arc<App>) -> Router {
+    Router::new()
+        .route("/healthz", get(|| async { "ok" }))
+        .route("/v1/crash", post(upload))
+        .layer(DefaultBodyLimit::max(MAX_BODY))
+        .layer(TimeoutLayer::with_status_code(
+            StatusCode::REQUEST_TIMEOUT,
+            REQUEST_TIMEOUT,
+        ))
+        .layer(ConcurrencyLimitLayer::new(CONCURRENCY))
+        .with_state(app)
 }
 
 #[tokio::main]
@@ -66,23 +155,21 @@ async fn main() {
 
     let data_dir = PathBuf::from(std::env::var("DATA_DIR").unwrap_or_else(|_| "/data".into()));
     std::fs::create_dir_all(data_dir.join("reports")).expect("a writable DATA_DIR");
+    let upload_key = env("UPLOAD_KEY");
+    assert!(
+        upload_key.len() >= 32,
+        "UPLOAD_KEY must be at least 32 characters (openssl rand -hex 32)"
+    );
     let app = Arc::new(App {
-        upload_key: env("UPLOAD_KEY"),
+        upload_key,
         github: GitHub::new(env("GITHUB_TOKEN"), env("CRASH_REPO")),
         store: Mutex::new(Store::open(&data_dir)),
         data_dir,
-        limits: Mutex::new(HashMap::new()),
-        rate_per_hour: std::env::var("RATE_PER_HOUR")
-            .ok()
-            .and_then(|v| v.parse().ok())
-            .unwrap_or(30),
+        limits: Mutex::new(Limiter::default()),
+        rate_per_hour: env_or("RATE_PER_HOUR", 30),
+        global_per_hour: env_or("GLOBAL_PER_HOUR", 300),
+        new_crashes_per_hour: env_or("NEW_CRASHES_PER_HOUR", 20),
     });
-
-    let router = Router::new()
-        .route("/healthz", get(|| async { "ok" }))
-        .route("/v1/crash", post(upload))
-        .layer(DefaultBodyLimit::max(MAX_BODY))
-        .with_state(app);
 
     let bind: SocketAddr = std::env::var("BIND")
         .unwrap_or_else(|_| "0.0.0.0:8787".into())
@@ -90,25 +177,12 @@ async fn main() {
         .expect("BIND as host:port");
     info!("crash-relay listening on {bind}");
     let listener = tokio::net::TcpListener::bind(bind).await.expect("the port");
-    axum::serve(listener, router)
+    axum::serve(listener, router(app))
         .with_graceful_shutdown(async {
             let _ = tokio::signal::ctrl_c().await;
         })
         .await
         .expect("the server");
-}
-
-/// Whether `key` may send one more report this hour (sliding window).
-async fn allow(app: &App, key: String) -> bool {
-    let mut limits = app.limits.lock().await;
-    let now = Instant::now();
-    let hits = limits.entry(key).or_default();
-    hits.retain(|t| now.duration_since(*t) < Duration::from_secs(3600));
-    if hits.len() >= app.rate_per_hour {
-        return false;
-    }
-    hits.push(now);
-    true
 }
 
 /// Constant-time comparison, so the key cannot be guessed byte by byte.
@@ -120,61 +194,126 @@ fn same(a: &str, b: &str) -> bool {
             == 0
 }
 
-async fn upload(
-    State(app): State<Arc<App>>,
-    headers: HeaderMap,
-    Json(up): Json<Upload>,
-) -> (StatusCode, Json<serde_json::Value>) {
-    let key = headers
-        .get("authorization")
+/// A short answer: the status and a fixed word or two, nothing about the
+/// relay's insides.
+fn answer(status: StatusCode, error: &str) -> Response {
+    (status, Json(json!({ "error": error }))).into_response()
+}
+
+/// The sender's address: the header Cloudflare sets (behind the tunnel
+/// every connection comes from cloudflared), else "direct" (only the host
+/// and the shared network can reach the relay without the tunnel).
+fn client_ip(headers: &HeaderMap) -> String {
+    headers
+        .get("cf-connecting-ip")
+        .and_then(|v| v.to_str().ok())
+        .map(|v| v.trim().chars().take(64).collect())
+        .filter(|v: &String| !v.is_empty())
+        .unwrap_or_else(|| "direct".to_string())
+}
+
+/// Why a report was not filed.
+enum NotFiled {
+    /// Too many new crashes this hour: try again later.
+    Limited,
+    GitHub(String),
+}
+
+impl From<String> for NotFiled {
+    fn from(e: String) -> Self {
+        Self::GitHub(e)
+    }
+}
+
+async fn upload(State(app): State<Arc<App>>, req: Request) -> Response {
+    let (parts, body) = req.into_parts();
+    let ip = client_ip(&parts.headers);
+
+    // An address that keeps sending wrong keys is shut out first, and the
+    // key is checked before the body is read
+    let bad = format!("bad:{ip}");
+    if !app
+        .limits
+        .lock()
+        .await
+        .room(&bad, BAD_KEYS_PER_HOUR, Instant::now())
+    {
+        return answer(StatusCode::TOO_MANY_REQUESTS, "too many requests");
+    }
+    let key = parts
+        .headers
+        .get(header::AUTHORIZATION)
         .and_then(|v| v.to_str().ok())
         .and_then(|v| v.strip_prefix("Bearer "))
         .unwrap_or("");
     if !same(key, &app.upload_key) {
-        return (
-            StatusCode::UNAUTHORIZED,
-            Json(json!({ "error": "bad key" })),
-        );
+        app.limits.lock().await.record(&bad, Instant::now());
+        warn!("wrong key from {ip}");
+        return answer(StatusCode::UNAUTHORIZED, "unauthorized");
     }
+
+    let json = parts
+        .headers
+        .get(header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| v.starts_with("application/json"));
+    if !json {
+        return answer(StatusCode::UNSUPPORTED_MEDIA_TYPE, "json expected");
+    }
+    let Ok(bytes) = axum::body::to_bytes(body, MAX_BODY).await else {
+        return answer(StatusCode::PAYLOAD_TOO_LARGE, "too large");
+    };
+    let Ok(up) = serde_json::from_slice::<Upload>(&bytes) else {
+        return answer(StatusCode::BAD_REQUEST, "bad request");
+    };
     let install: String = up
         .install
         .chars()
         .filter(char::is_ascii_hexdigit)
         .take(32)
         .collect();
-    if install.len() < 8 || up.report.trim().is_empty() {
-        return (
-            StatusCode::BAD_REQUEST,
-            Json(json!({ "error": "install id and report needed" })),
-        );
+    // A report the game wrote has its Build line
+    if install.len() < 8 || !up.report.lines().any(|l| l.starts_with("Build: ")) {
+        return answer(StatusCode::BAD_REQUEST, "bad request");
     }
-    // Behind the Cloudflare tunnel every request comes from cloudflared:
-    // the caller's address is the header Cloudflare sets
-    let ip = headers
-        .get("cf-connecting-ip")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("direct")
-        .to_string();
-    if !allow(&app, format!("install:{install}")).await || !allow(&app, format!("ip:{ip}")).await {
-        return (
-            StatusCode::TOO_MANY_REQUESTS,
-            Json(json!({ "error": "too many reports" })),
-        );
+
+    let limits = [
+        (format!("install:{install}"), app.rate_per_hour),
+        (format!("ip:{ip}"), app.rate_per_hour),
+        ("all".to_string(), app.global_per_hour),
+    ];
+    if !admit(&app, &limits).await {
+        return answer(StatusCode::TOO_MANY_REQUESTS, "too many requests");
     }
 
     match file(&app, &install, &up.report).await {
         Ok((issue, signature)) => (
             StatusCode::ACCEPTED,
             Json(json!({ "issue": issue, "signature": signature })),
-        ),
-        Err(e) => {
+        )
+            .into_response(),
+        Err(NotFiled::Limited) => {
+            warn!("new crash refused: the hour's limit of new crashes is reached");
+            answer(StatusCode::TOO_MANY_REQUESTS, "too many requests")
+        }
+        Err(NotFiled::GitHub(e)) => {
             error!("{e}");
-            (
-                StatusCode::BAD_GATEWAY,
-                Json(json!({ "error": "could not file the report" })),
-            )
+            answer(StatusCode::BAD_GATEWAY, "could not file the report")
         }
     }
+}
+
+/// Text from the report for an issue's title or header, outside the code
+/// block: one line, no backticks (which would end inline code), no
+/// mentions (an `@name` would notify someone), at most `max` characters.
+fn inline(text: &str, max: usize) -> String {
+    let line: String = text
+        .chars()
+        .filter(|c| !c.is_control())
+        .map(|c| if c == '`' { '\'' } else { c })
+        .take(max)
+        .collect();
+    line.replace('@', "@\u{200B}")
 }
 
 /// The report in a fenced block, cut to what an issue can hold.
@@ -188,17 +327,23 @@ fn fenced(report: &str) -> String {
 
 /// Keep the report on disk, then file it: a new issue for a new crash, a
 /// comment on its issue (opened again if it was closed) for a known one.
-async fn file(app: &App, install: &str, report: &str) -> Result<(u64, String), String> {
+async fn file(app: &App, install: &str, report: &str) -> Result<(u64, String), NotFiled> {
     let report = report::scrub(report);
     let signature = report::signature(&report);
-    let build = report::build_line(&report);
+    let build = inline(&report::build_line(&report), 120);
     let stamp = chrono::Utc::now().format("%Y%m%d-%H%M%S");
 
+    // The first reports of each crash are kept whole on disk; later ones
+    // only counted, so one crash cannot fill the volume
     let dir = app.data_dir.join("reports").join(&signature);
-    let saved = std::fs::create_dir_all(&dir)
-        .and_then(|_| std::fs::write(dir.join(format!("{stamp}-{}.txt", &install[..8])), &report));
-    if let Err(e) = saved {
-        warn!("could not keep the report on disk: {e}");
+    let kept = std::fs::read_dir(&dir).map_or(0, |d| d.count());
+    if kept < KEPT_PER_CRASH {
+        let saved = std::fs::create_dir_all(&dir).and_then(|_| {
+            std::fs::write(dir.join(format!("{stamp}-{}.txt", &install[..8])), &report)
+        });
+        if let Err(e) = saved {
+            warn!("could not keep the report on disk: {e}");
+        }
     }
 
     // One report at a time: two of a new crash must not open two issues
@@ -210,13 +355,19 @@ async fn file(app: &App, install: &str, report: &str) -> Result<(u64, String), S
 
     let issue = match known {
         None => {
-            let title = format!("Crash: {} [{signature}]", report::headline(&report));
+            if !admit(app, &[("new".to_string(), app.new_crashes_per_hour)]).await {
+                return Err(NotFiled::Limited);
+            }
+            let title = format!(
+                "Crash: {} [{signature}]",
+                inline(&report::headline(&report), 120)
+            );
             let mut body = format!(
                 "**Signature:** `{signature}`  \n**Build:** {build}  \n**Install:** `{}`\n",
                 &install[..8]
             );
             if let Some(repro) = report::repro_line(&report) {
-                body.push_str(&format!("**Repro:** `{repro}`\n"));
+                body.push_str(&format!("**Repro:** `{}`\n", inline(&repro, 300)));
             }
             body.push_str(&format!("\n{}\n", fenced(&report)));
             let n = app.github.create_issue(&title, &body, &["crash"]).await?;
@@ -279,4 +430,112 @@ async fn file(app: &App, install: &str, report: &str) -> Result<(u64, String), S
         warn!("could not save the relay's state: {e}");
     }
     Ok((issue, signature))
+}
+
+#[cfg(test)]
+mod tests {
+    use axum::body::Body;
+    use tower::ServiceExt;
+
+    use super::*;
+
+    const KEY: &str = "0123456789abcdef0123456789abcdef";
+
+    fn app() -> Arc<App> {
+        let dir = std::env::temp_dir().join(format!("crash-relay-test-{}", std::process::id()));
+        Arc::new(App {
+            upload_key: KEY.to_string(),
+            github: GitHub::new("unused".into(), "owner/unused".into()),
+            store: Mutex::new(Store::open(&dir)),
+            data_dir: dir,
+            limits: Mutex::new(Limiter::default()),
+            rate_per_hour: 30,
+            global_per_hour: 300,
+            new_crashes_per_hour: 20,
+        })
+    }
+
+    async fn post(app: &Arc<App>, key: &str, content_type: &str, body: &str) -> StatusCode {
+        let req = Request::post("/v1/crash")
+            .header(header::AUTHORIZATION, format!("Bearer {key}"))
+            .header(header::CONTENT_TYPE, content_type)
+            .header("cf-connecting-ip", "203.0.113.7")
+            .body(Body::from(body.to_string()))
+            .unwrap();
+        router(app.clone()).oneshot(req).await.unwrap().status()
+    }
+
+    #[tokio::test]
+    async fn a_wrong_key_is_refused_before_the_body_is_read() {
+        let app = app();
+        // Not JSON, wrong type: still only "unauthorized", nothing about the body
+        assert_eq!(
+            post(&app, "wrong", "text/plain", "junk").await,
+            StatusCode::UNAUTHORIZED
+        );
+        assert_eq!(
+            post(&app, "", "application/json", "{}").await,
+            StatusCode::UNAUTHORIZED
+        );
+    }
+
+    #[tokio::test]
+    async fn an_address_sending_wrong_keys_is_shut_out() {
+        let app = app();
+        for _ in 0..BAD_KEYS_PER_HOUR {
+            assert_eq!(
+                post(&app, "wrong", "application/json", "{}").await,
+                StatusCode::UNAUTHORIZED
+            );
+        }
+        assert_eq!(
+            post(&app, "wrong", "application/json", "{}").await,
+            StatusCode::TOO_MANY_REQUESTS
+        );
+        // Even with the right key, until the hour is up
+        assert_eq!(
+            post(&app, KEY, "application/json", "{}").await,
+            StatusCode::TOO_MANY_REQUESTS
+        );
+    }
+
+    #[tokio::test]
+    async fn with_the_key_bad_bodies_get_short_answers() {
+        let app = app();
+        assert_eq!(
+            post(&app, KEY, "text/plain", "{}").await,
+            StatusCode::UNSUPPORTED_MEDIA_TYPE
+        );
+        assert_eq!(
+            post(&app, KEY, "application/json", "{}").await,
+            StatusCode::BAD_REQUEST
+        );
+        // Not a report the game wrote: no Build line
+        let fake = r#"{"install":"0123456789abcdef","report":"hello @someone"}"#;
+        assert_eq!(
+            post(&app, KEY, "application/json", fake).await,
+            StatusCode::BAD_REQUEST
+        );
+    }
+
+    #[test]
+    fn inline_text_cannot_mention_or_break_out() {
+        let t = inline("boom @alice `x`\nnext", 100);
+        assert!(!t.contains("@a"));
+        assert!(!t.contains('`'));
+        assert!(!t.contains('\n'));
+        assert_eq!(inline(&"y".repeat(500), 120).chars().count(), 120);
+    }
+
+    #[test]
+    fn the_limiter_counts_per_key_and_stays_bounded() {
+        let mut l = Limiter::default();
+        let now = Instant::now();
+        for _ in 0..3 {
+            assert!(l.room("ip:a", 3, now));
+            l.record("ip:a", now);
+        }
+        assert!(!l.room("ip:a", 3, now));
+        assert!(l.room("ip:b", 3, now));
+    }
 }

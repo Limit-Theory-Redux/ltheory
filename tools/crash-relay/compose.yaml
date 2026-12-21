@@ -15,6 +15,22 @@ services:
     container_name: crash-relay
     restart: unless-stopped
     env_file: .env
+    # Locked down: nothing to write but the data volume, no Linux
+    # capabilities, no privilege gain, bounded memory, processes and logs
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+    pids_limit: 64
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     volumes:
       - crash-relay-data:/data
     networks:
