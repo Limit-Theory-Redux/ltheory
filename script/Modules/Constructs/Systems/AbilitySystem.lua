@@ -137,6 +137,16 @@ HANDLERS.surveyScan = function(_ship, fitting, game)
     local AsteroidOre = require("Shared.Helpers.AsteroidOre")
     if game.markSurveyed then game:markSurveyed(info) end
     if info.moon then require("Modules.Progression.Academy"):note("moonSurvey", 1) end
+    ---@type integer|nil
+    local itemId = info.rock and info.rock.itemId or nil
+    if not itemId and info.entity then
+        local ore = AsteroidOre.ofEntity(info.entity)
+        itemId = ore and ore.id or nil
+    end
+    if itemId and game and game.currentSystemId then
+        require("Modules.Exploration.Managers.SystemSurveyLog"):recordResource(
+            game.currentSystemId, itemId, "ore", 0, game)
+    end
     local found = info.lance and string.format("%s ×%d (%s)", info.rock.item, math.floor(info.rock.yield), info.lance)
         or AsteroidOre.describeEntity(info.entity)
     game:notify(string.format("Survey: %s", found),

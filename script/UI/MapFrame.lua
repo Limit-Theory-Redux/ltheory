@@ -1,4 +1,6 @@
 local DrawEx = require("UI.DrawEx")
+local ControlsHelp = require("Input.ControlsHelp")
+local GeneralActions = require("Input.ActionBindings.GeneralActions")
 
 --- The frame every map draws over itself, in the Edge look, so it is plain
 --- that a map is open and why the ship's keys don't fly the ship: a dark
@@ -17,10 +19,10 @@ local TEXT = { 0.89, 0.91, 0.93 }
 local DIM = { 0.55, 0.58, 0.62 }
 local SUB_KEY = { 0.76, 0.79, 0.82 }
 
---- The maps in M's order: tab name and each map's own controls.
+--- The maps in M's order: tab name and each map's own controls format (%s = autopilot key).
 local MAPS = {
-    { tab = "System", controls = "Click: select  ·  N: autopilot to it  ·  Wheel: zoom  ·  Right drag: pan  ·  Amber: unidentified signatures" },
-    { tab = "Galaxy", controls = "Click: plot a route  ·  N: set course  ·  Wheel: zoom  ·  Right drag: pan" },
+    { tab = "System", controlsFmt = "Click: select  ·  %s: autopilot to it  ·  Wheel: zoom  ·  Right drag: pan  ·  Amber: unidentified signatures" },
+    { tab = "Galaxy", controlsFmt = "Click: plot a route  ·  %s: set course  ·  Wheel: zoom  ·  Right drag: pan" },
 }
 
 --- Height of the top bar: what a map keeps clear at the top of its area.
@@ -147,9 +149,12 @@ function MapFrame.draw(mode, mapCount, x, y, w, h)
     end
 
     -- Right: how to leave
+    local mapKey = ControlsHelp.keyOf(GeneralActions.CycleMapMode) or "M"
+    local topKeys = { mapKey, "Esc" }
+    local topLabels = { "switch map", "close" }
     local rx = x + w - 44
     for i = 2, 1, -1 do
-        local key, what = ({ "M", "Esc" })[i], ({ "switch map", "close" })[i]
+        local key, what = topKeys[i], topLabels[i]
         local ww = width(FONT, 12, what)
         rx = rx - ww
         text(FONT, what, 12, rx, cy - 9, ww + 4, 18, DIM)
@@ -161,7 +166,9 @@ function MapFrame.draw(mode, mapCount, x, y, w, h)
     end
 
     -- Bottom: the map's controls, and why the ship doesn't respond
-    text(FONT, map.controls .. "   ·   Ship controls paused: the autopilot keeps flying", 12,
+    local apKey = ControlsHelp.keyOf(GeneralActions.AutoPilotToggle) or "N"
+    local controls = string.format(map.controlsFmt, apKey)
+    text(FONT, controls .. "   ·   Ship controls paused: the autopilot keeps flying", 12,
         x, y + h - 34, w, 18, DIM, 1, 0.5)
 end
 

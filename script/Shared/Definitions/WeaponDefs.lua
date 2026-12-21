@@ -193,7 +193,7 @@ WeaponDefinition {
     category = Enums.Weapon.Category.Turret,
     range = range(110000), -- 110 km
     damage = 0,
-    damagePerSecond = 910,
+    damagePerSecond = 3500,
     beamDuration = 1.1,
     cooldown = 3.2,
     interShotGap = 0,
@@ -284,7 +284,7 @@ WeaponDefinition(missileDefinition(
     "L Torpedo Launcher",
     Enums.Weapon.MountSizeClass.L,
     32.0,
-    374,
+    335,
     3.4))
 
 WeaponDefinition {
