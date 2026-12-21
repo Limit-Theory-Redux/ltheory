@@ -41,7 +41,7 @@ void main() {
         vec3 rd = vec3(sinT * cos(phi), cosT, sinT * sin(phi));
         vec3 trans;
         sum += atmosphereSpan(rd, ro, 1e30, L, kPlanetAirSun, 1.0, atmoScale, k.kRlh, k.kMie, k.shRlh,
-                              k.shMie, pMie, trans).xyz;
+                              k.shMie, k.g, trans).xyz;
       }
     }
   }
