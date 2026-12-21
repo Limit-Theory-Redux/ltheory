@@ -582,15 +582,15 @@ local function renderEmpire(W, H)
         txt(string.format(PlayerFaction:isPirate() and "Tribute here: +%s/hr" or "System tariff yield: +%s/hr",
             StationFrame.credits(tariffHr)), F.BODY_SEMI, 14, C.GAIN)
         local canFort = ctrlHere < 0.99 and PlayerWallet.balance >= PlayerFaction:fortifyCost()
-        local gain = math.floor(PlayerFaction.FORTIFY_GAIN
-            * require("Modules.NPC.SovereignResearch"):scale("fortifyGain") * 100 + 0.5)
-        if button(string.format("FORTIFY  +%d%% SHARE  (%s)", gain, StationFrame.credits(PlayerFaction:fortifyCost())), {
+        local gainPct = math.floor(PlayerFaction:fortifyGain() * 100 + 0.5 + 1e-9)
+        if button(string.format("FORTIFY  +%d%% SHARE  (%s)", gainPct, StationFrame.credits(PlayerFaction:fortifyCost())), {
                 width = 320, height = 38, size = 13,
                 kind = canFort and "primary" or nil,
                 enabled = canFort,
             }) then
-            local ok, err = PlayerFaction:fortify(sysId)
-            notify(ok and string.format("%s fortified (+15%% share).", sysName)
+            local ok, err, appliedGain = PlayerFaction:fortify(sysId)
+            local appliedPct = appliedGain and math.floor(appliedGain * 100 + 0.5 + 1e-9) or gainPct
+            notify(ok and string.format("%s fortified (+%d%% share).", sysName, appliedPct)
                 or ("Cannot fortify: " .. (err or "no")), ok)
         end
     else
