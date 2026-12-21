@@ -20,7 +20,7 @@ Dropdown.__index = Dropdown
 ---@field color UIComponentDropdownColors
 ---@field sound SFXObject|nil
 ---@field toolTip UIComponentToolTip
----@field callback function
+---@field callback fun(selectedIndex: number)
 ---@field render fun(self: UIComponentDropdown) renders the dropdown
 
 ---@class UIComponentDropdownConstructor
@@ -38,7 +38,7 @@ Dropdown.__index = Dropdown
 ---@field toolTip? string|(fun(): string) shown while the mouse is over it
 ---@field color? UIComponentDropdownColors
 ---@field sound? SFXObject|(fun(): SFXObject)
----@field callback? function
+---@field callback? fun(selectedIndex: number)
 
 ---@class UIComponentDropdownColors
 ---@field text Color|nil

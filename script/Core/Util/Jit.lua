@@ -3,19 +3,19 @@ local Config = require('Config.JIT')
 local jp     = require('jit.p') --[[@as { start: fun(mode: string, out: string), stop: fun() }]]
 local jv     = require('jit.v') --[[@as { on: fun(out: string), off: fun() }]]
 local jd     = require('jit.dump') --[[@as { on: fun(mode: string, out: string), off: fun() }]]
----@type { targets: fun(fn: function): table<integer, boolean>, line: fun(fn: function, pc: integer, prefix: string|false|nil): string|nil }
+---@type { targets: fun(fn: (fun(...))): table<integer, boolean>, line: fun(fn: (fun(...)), pc: integer, prefix: string|false|nil): string|nil }
 local bc     = require('jit.bc')
 
 ---@class Jit
 local Jit    = {}
 
----@param fn function
+---@param fn fun(...)
 ---@return string
 function Jit.GetBytecode(fn)
     ---@type string[]
     local lines = {}
     local target = bc.targets(fn)
-    local bcLine = (bc --[[@as table<string, fun(fn: function, pc: integer, prefix: string|false|nil): string|nil>]]).line
+    local bcLine = (bc --[[@as table<string, fun(fn: (fun(...)), pc: integer, prefix: string|false|nil): string|nil>]]).line
     for pc = 1, 1000000000 do
         local s = bcLine(fn, pc, target[pc] and '=>')
         if not s then break end

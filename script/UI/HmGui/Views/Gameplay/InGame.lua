@@ -2,7 +2,7 @@
 ---@field hudShown boolean
 ---@field overlayLines string[]|(fun(): string[]|nil)|nil
 ---@field player PlayerController|nil
----@field scenarioHud table<integer, UIComponent|UILayout|function>|nil
+---@field scenarioHud table<integer, UIPageContent>|nil
 local InGame = UICore.View {
     name = "In_Game",
     noDarken = true -- in-game overlay: never dim the game view
