@@ -82,12 +82,53 @@ pub struct Engine {
     /// reconciled against `inner_size()` on the next frame in case the window
     /// manager declined or clamped the request.
     size_request: Option<PhysicalSize<u32>>,
+    /// Last cursor grab mode actually applied to winit (may differ from
+    /// `window.cursor.grab_mode` while unfocused in a background run).
+    applied_grab: CursorGrabMode,
+    /// Last cursor visibility actually applied to winit (may differ from
+    /// `window.cursor.visible` while unfocused in a background run).
+    applied_cursor_visible: bool,
 }
 
 // This thread local variable contains a ref counted instance of the current Lua VM.
 // This is used by the panic hook to tell the Lua VM to generate backtrace.
 thread_local! {
     static CURRENT_LUA_CTX: RefCell<Option<Rf<Lua>>> = const { RefCell::new(None) };
+}
+
+fn is_background_flag_enabled(value: Option<&str>) -> bool {
+    value.is_some_and(|v| !v.is_empty() && v != "0")
+}
+
+fn run_in_background_from_env(meridian: Option<&str>, ltheory: Option<&str>) -> bool {
+    is_background_flag_enabled(meridian) || is_background_flag_enabled(ltheory)
+}
+
+/// Whether this run should stay out of the user's way: keep the window
+/// inactive and windowed, and leave the cursor alone until the window is
+/// focused. Opt-in via `MERIDIAN_BACKGROUND` (or `LTHEORY_BACKGROUND` for
+/// upstream compatibility) set to any non-empty value other than `"0"`.
+pub(crate) fn run_in_background() -> bool {
+    run_in_background_from_env(
+        std::env::var("MERIDIAN_BACKGROUND").ok().as_deref(),
+        std::env::var("LTHEORY_BACKGROUND").ok().as_deref(),
+    )
+}
+
+fn should_leave_cursor_alone(background: bool, has_focus: bool) -> bool {
+    background && !has_focus
+}
+
+fn desired_cursor_grab(requested: CursorGrabMode, leave_cursor_alone: bool) -> CursorGrabMode {
+    if leave_cursor_alone {
+        CursorGrabMode::None
+    } else {
+        requested
+    }
+}
+
+fn desired_cursor_visible(requested: bool, leave_cursor_alone: bool) -> bool {
+    if leave_cursor_alone { true } else { requested }
 }
 
 #[cfg(target_os = "windows")]
@@ -99,7 +140,16 @@ fn build_event_loop() -> EventLoop<()> {
         .expect("Failed to build event loop")
 }
 
-#[cfg(not(target_os = "windows"))]
+#[cfg(target_os = "macos")]
+fn build_event_loop() -> EventLoop<()> {
+    use winit::platform::macos::EventLoopBuilderExtMacOS;
+    EventLoop::builder()
+        .with_activate_ignoring_other_apps(!run_in_background())
+        .build()
+        .expect("Failed to build event loop")
+}
+
+#[cfg(not(any(target_os = "windows", target_os = "macos")))]
 fn build_event_loop() -> EventLoop<()> {
     EventLoop::builder()
         .build()
@@ -206,6 +256,8 @@ impl Engine {
             present_mode_override_logged: false,
             custom_cursors: Vec::new(),
             size_request: None,
+            applied_grab: CursorGrabMode::None,
+            applied_cursor_visible: true,
         }
     }
 
@@ -297,6 +349,82 @@ impl Engine {
         self.renderer.try_resize(size.width, size.height);
     }
 
+    /// Apply changes to `self.window.mode`, keeping background runs windowed.
+    fn apply_window_mode(&mut self, winit_window: &WinitWindow) {
+        if self.window.mode == self.cache.window.mode {
+            return;
+        }
+
+        if run_in_background() && self.window.mode != WindowMode::Windowed {
+            info!(
+                "Ignoring script's {:?} request - keeping window windowed in background mode",
+                self.window.mode
+            );
+            self.window.mode = WindowMode::Windowed;
+            return;
+        }
+
+        match self.window.mode {
+            WindowMode::BorderlessFullscreen => {
+                // Choose the monitor explicitly (primary monitor recommended)
+                let monitor = winit_window.window().primary_monitor();
+                if let Some(monitor) = monitor {
+                    // Apply borderless fullscreen
+                    let fullscreen = winit::window::Fullscreen::Borderless(Some(monitor.clone()));
+                    winit_window.window().set_fullscreen(Some(fullscreen));
+
+                    // Force correct position at monitor origin
+                    let pos = monitor.position();
+                    winit_window.window().set_outer_position(pos);
+                }
+            }
+            WindowMode::Fullscreen => {
+                let monitor = winit_window
+                    .window()
+                    .current_monitor()
+                    .or_else(|| winit_window.window().primary_monitor());
+                let fullscreen = monitor
+                    .as_ref()
+                    .and_then(get_best_videomode)
+                    .map(winit::window::Fullscreen::Exclusive)
+                    .unwrap_or_else(|| winit::window::Fullscreen::Borderless(monitor));
+                winit_window.window().set_fullscreen(Some(fullscreen));
+            }
+            WindowMode::SizedFullscreen => {
+                let monitor = winit_window
+                    .window()
+                    .current_monitor()
+                    .or_else(|| winit_window.window().primary_monitor());
+                let fullscreen = monitor
+                    .as_ref()
+                    .and_then(|m| {
+                        get_fitting_videomode(
+                            m,
+                            self.window.width() as u32,
+                            self.window.height() as u32,
+                        )
+                    })
+                    .map(winit::window::Fullscreen::Exclusive)
+                    .unwrap_or_else(|| winit::window::Fullscreen::Borderless(monitor));
+                winit_window.window().set_fullscreen(Some(fullscreen));
+            }
+            WindowMode::Windowed => {
+                winit_window.window().set_fullscreen(None);
+
+                // Restore cached position for windowed mode
+                if let Some(position) = winit_window_position(
+                    &self.window.position,
+                    &self.window.resolution,
+                    winit_window.window().available_monitors(),
+                    winit_window.window().primary_monitor(),
+                    winit_window.window().current_monitor(),
+                ) {
+                    winit_window.window().set_outer_position(position);
+                }
+            }
+        }
+    }
+
     // Apply user changes, and then detect changes to the window and update the winit window accordingly.
     pub fn changed_window(&mut self, event_loop: &ActiveEventLoop) {
         self.apply_user_changes();
@@ -311,74 +439,17 @@ impl Engine {
             return;
         };
 
+        let background = run_in_background();
+        let leave_cursor_alone =
+            should_leave_cursor_alone(background, winit_window.window().has_focus());
+
         // Update title
         if self.window.title != self.cache.window.title {
             winit_window.window().set_title(self.window.title.as_str());
         }
 
         // === Handle window mode changes ===
-        if self.window.mode != self.cache.window.mode {
-            match self.window.mode {
-                WindowMode::BorderlessFullscreen => {
-                    // Choose the monitor explicitly (primary monitor recommended)
-                    let monitor = winit_window.window().primary_monitor();
-                    if let Some(monitor) = monitor {
-                        // Apply borderless fullscreen
-                        let fullscreen =
-                            winit::window::Fullscreen::Borderless(Some(monitor.clone()));
-                        winit_window.window().set_fullscreen(Some(fullscreen));
-
-                        // Force correct position at monitor origin
-                        let pos = monitor.position();
-                        winit_window.window().set_outer_position(pos);
-                    }
-                }
-                WindowMode::Fullscreen => {
-                    let monitor = winit_window
-                        .window()
-                        .current_monitor()
-                        .or_else(|| winit_window.window().primary_monitor());
-                    let fullscreen = monitor
-                        .as_ref()
-                        .and_then(get_best_videomode)
-                        .map(winit::window::Fullscreen::Exclusive)
-                        .unwrap_or_else(|| winit::window::Fullscreen::Borderless(monitor));
-                    winit_window.window().set_fullscreen(Some(fullscreen));
-                }
-                WindowMode::SizedFullscreen => {
-                    let monitor = winit_window
-                        .window()
-                        .current_monitor()
-                        .or_else(|| winit_window.window().primary_monitor());
-                    let fullscreen = monitor
-                        .as_ref()
-                        .and_then(|m| {
-                            get_fitting_videomode(
-                                m,
-                                self.window.width() as u32,
-                                self.window.height() as u32,
-                            )
-                        })
-                        .map(winit::window::Fullscreen::Exclusive)
-                        .unwrap_or_else(|| winit::window::Fullscreen::Borderless(monitor));
-                    winit_window.window().set_fullscreen(Some(fullscreen));
-                }
-                WindowMode::Windowed => {
-                    winit_window.window().set_fullscreen(None);
-
-                    // Restore cached position for windowed mode
-                    if let Some(position) = winit_window_position(
-                        &self.window.position,
-                        &self.window.resolution,
-                        winit_window.window().available_monitors(),
-                        winit_window.window().primary_monitor(),
-                        winit_window.window().current_monitor(),
-                    ) {
-                        winit_window.window().set_outer_position(position);
-                    }
-                }
-            }
-        }
+        self.apply_window_mode(&winit_window);
 
         // === Handle resolution changes ===
         if self.window.resolution != self.cache.window.resolution {
@@ -403,7 +474,9 @@ impl Engine {
         }
 
         // === Handle cursor position ===
-        if self.window.physical_cursor_position() != self.cache.window.physical_cursor_position()
+        if !leave_cursor_alone
+            && self.window.physical_cursor_position()
+                != self.cache.window.physical_cursor_position()
             && let Some(physical_position) = self.window.physical_cursor_position()
         {
             let inner_size = winit_window.window().inner_size();
@@ -455,11 +528,12 @@ impl Engine {
             }
         }
 
-        if self.window.cursor.grab_mode != self.cache.window.cursor.grab_mode {
-            if !winit_window.window().has_focus() {
-                winit_window.window().focus_window();
-            }
-            if self.window.cursor.grab_mode != CursorGrabMode::None {
+        let target_grab = desired_cursor_grab(self.window.cursor.grab_mode, leave_cursor_alone);
+        if target_grab != self.applied_grab {
+            if target_grab != CursorGrabMode::None {
+                if !background && !winit_window.window().has_focus() {
+                    winit_window.window().focus_window();
+                }
                 let inner_size = winit_window.window().inner_size();
                 let center = PhysicalPosition::new(
                     inner_size.width as f64 / 2.0,
@@ -469,13 +543,14 @@ impl Engine {
                     warn!("Could not center cursor before grab: {err}");
                 }
             }
-            attempt_grab(winit_window.window(), self.window.cursor.grab_mode);
+            attempt_grab(winit_window.window(), target_grab);
+            self.applied_grab = target_grab;
         }
 
-        if self.window.cursor.visible != self.cache.window.cursor.visible {
-            winit_window
-                .window()
-                .set_cursor_visible(self.window.cursor.visible);
+        let target_visible = desired_cursor_visible(self.window.cursor.visible, leave_cursor_alone);
+        if target_visible != self.applied_cursor_visible {
+            winit_window.window().set_cursor_visible(target_visible);
+            self.applied_cursor_visible = target_visible;
         }
 
         if self.window.cursor.hit_test != self.cache.window.cursor.hit_test
@@ -558,7 +633,11 @@ impl Engine {
         }
 
         // === Handle internal cursor position requests ===
-        if let Some(position) = self.window.internal.take_cursor_position_request() {
+        // Always drain pending warps so stale startup requests do not fire
+        // later when the user clicks the window.
+        if let Some(position) = self.window.internal.take_cursor_position_request()
+            && !leave_cursor_alone
+        {
             winit_window
                 .window()
                 .set_cursor_position(PhysicalPosition::new(position.x, position.y))
@@ -568,7 +647,7 @@ impl Engine {
         }
 
         // === Focus ===
-        if self.window.focused != self.cache.window.focused && self.window.focused {
+        if !background && self.window.focused != self.cache.window.focused && self.window.focused {
             winit_window.window().focus_window();
         }
 
@@ -623,8 +702,8 @@ impl Engine {
     /// Force the next `changed_window` pass to re-apply the cursor's grab mode
     /// and visibility after regaining focus.
     pub(crate) fn reapply_cursor(&mut self) {
-        self.cache.window.cursor.grab_mode = CursorGrabMode::None;
-        self.cache.window.cursor.visible = !self.window.cursor.visible;
+        self.applied_grab = CursorGrabMode::None;
+        self.applied_cursor_visible = !self.window.cursor.visible;
     }
 }
 
@@ -742,5 +821,86 @@ impl Engine {
         Profiler::begin("Engine_Update");
         Metric::reset();
         Profiler::end();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn background_env_parsing() {
+        assert!(!run_in_background_from_env(None, None));
+        assert!(!run_in_background_from_env(Some(""), None));
+        assert!(!run_in_background_from_env(Some("0"), None));
+        assert!(!run_in_background_from_env(None, Some("")));
+        assert!(!run_in_background_from_env(None, Some("0")));
+        assert!(!run_in_background_from_env(Some("0"), Some("0")));
+        assert!(!run_in_background_from_env(Some(""), Some("0")));
+
+        assert!(run_in_background_from_env(Some("1"), None));
+        assert!(run_in_background_from_env(Some("true"), None));
+        assert!(run_in_background_from_env(None, Some("1")));
+        assert!(run_in_background_from_env(None, Some("yes")));
+        assert!(run_in_background_from_env(Some("0"), Some("1")));
+        assert!(run_in_background_from_env(Some("1"), Some("0")));
+    }
+
+    #[test]
+    fn cursor_decisions_background_unfocused() {
+        let leave_alone = should_leave_cursor_alone(true, false);
+        assert!(leave_alone);
+        assert_eq!(
+            desired_cursor_grab(CursorGrabMode::Locked, leave_alone),
+            CursorGrabMode::None
+        );
+        assert_eq!(
+            desired_cursor_grab(CursorGrabMode::Confined, leave_alone),
+            CursorGrabMode::None
+        );
+        assert_eq!(
+            desired_cursor_grab(CursorGrabMode::None, leave_alone),
+            CursorGrabMode::None
+        );
+        assert!(desired_cursor_visible(false, leave_alone));
+        assert!(desired_cursor_visible(true, leave_alone));
+    }
+
+    #[test]
+    fn cursor_decisions_background_focused() {
+        let leave_alone = should_leave_cursor_alone(true, true);
+        assert!(!leave_alone);
+        assert_eq!(
+            desired_cursor_grab(CursorGrabMode::Locked, leave_alone),
+            CursorGrabMode::Locked
+        );
+        assert_eq!(
+            desired_cursor_grab(CursorGrabMode::Confined, leave_alone),
+            CursorGrabMode::Confined
+        );
+        assert_eq!(
+            desired_cursor_grab(CursorGrabMode::None, leave_alone),
+            CursorGrabMode::None
+        );
+        assert!(!desired_cursor_visible(false, leave_alone));
+        assert!(desired_cursor_visible(true, leave_alone));
+    }
+
+    #[test]
+    fn cursor_decisions_foreground() {
+        for has_focus in [false, true] {
+            let leave_alone = should_leave_cursor_alone(false, has_focus);
+            assert!(!leave_alone);
+            assert_eq!(
+                desired_cursor_grab(CursorGrabMode::Locked, leave_alone),
+                CursorGrabMode::Locked
+            );
+            assert_eq!(
+                desired_cursor_grab(CursorGrabMode::Confined, leave_alone),
+                CursorGrabMode::Confined
+            );
+            assert!(!desired_cursor_visible(false, leave_alone));
+            assert!(desired_cursor_visible(true, leave_alone));
+        }
     }
 }
