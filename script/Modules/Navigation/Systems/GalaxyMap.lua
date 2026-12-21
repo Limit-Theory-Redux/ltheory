@@ -1139,11 +1139,16 @@ function GalaxyMap:drawInfo(state, right, y)
     DrawEx.SimpleRect(x, cursor.y, w, 1, Color(1, 1, 1, 0.08))
     cursor.y = cursor.y + 10
 
+    ---@param label string
+    ---@param value string
+    ---@param color? number[]
     local function row(label, value, color)
         text('Roboto', label, 12, x, cursor.y, w, 20, SUB)
         text('FiraMono', value, 12, x, cursor.y, w, 20, color or TEXT, 1)
         cursor.y = cursor.y + 22
     end
+    ---@param s string
+    ---@param color? number[]
     local function note(s, color)
         text('Roboto', s, 12, x, cursor.y, w, 18, color or DIM)
         cursor.y = cursor.y + 20
@@ -1165,7 +1170,7 @@ function GalaxyMap:drawInfo(state, right, y)
             if h and (not worst or h > worst) then worst = h end
         end
         local worstLevel = worst and Config.game.hostility.levels[worst]
-        if worstLevel and #route > 1 then row("Worst stop", worstLevel.name, worstLevel.color) end
+        if worstLevel and worstLevel.name and #route > 1 then row("Worst stop", worstLevel.name, worstLevel.color) end
     end
     row("Gate links", tostring(#system.links))
 

@@ -1,5 +1,4 @@
 local ffi = require('ffi')
-local jit = require('jit')
 
 local libphx = {}
 do -- Basic Typedefs
