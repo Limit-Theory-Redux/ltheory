@@ -150,6 +150,7 @@ local function bruteForceBestSpreads(intel, galaxy, fromId, now, limit, opts)
                             if def then
                                 local margin = other.bid - quote.ask
                                 local roi = margin / quote.ask
+                                ---@type number
                                 local units = 1
                                 if maxBudget and maxBudget > 0 then
                                     units = math.max(1, math.floor(maxBudget / quote.ask))
