@@ -239,6 +239,7 @@ local function modsWithGuild(gp)
         regenMult = d.regenMult,
         raidMult = d.raidMult,
         patrolMult = d.patrolMult,
+        defenseMult = d.defenseMult,
         supportMult = d.supportMult,
         strikeChanceMult = d.strikeChanceMult,
         strikeHitMult = d.strikeHitMult,
@@ -254,6 +255,11 @@ check(lowLoss == 1.0 and midLoss == 1.0, "guildProtection <= 1.0 gives neutral 1
 check(highLoss < 0.80, "high guildProtection reduces incoming raid/strike loss (" .. string.format("%.2f", highLoss) .. ")")
 check(highRegen > 1.20 and lowRegen == 1.0 and midRegen == 1.0,
     "high guildProtection boosts positive regeneration (" .. string.format("%.2f", highRegen) .. ")")
+Polities.hold[testSys].shares[Polities.GUILD] = 0.25
+local capLoss, capRegen = Polities:guildDefense(testSys, modsWithGuild(1.30))
+check(capLoss >= 0.78 and capRegen <= 1.22,
+    "guildDefense caps combined loss reduction and regen boost (" ..
+    string.format("loss=%.2f, regen=%.2f", capLoss, capRegen) .. ")")
 
 -- ---------------------------------------------------------------------------
 -- Test 6: Player diplomacy actions & save/restore round-trip (including old save)
@@ -346,6 +352,151 @@ if clan and realm then
     check(Polities:exhaustionOf(realm.id) == 0,
         "older save without warExhaustion defaults exhaustion to 0")
 end
+
+-- ---------------------------------------------------------------------------
+-- Test 7: Non-inversion border pressure & defenseMult validation
+-- ---------------------------------------------------------------------------
+print("Test 7: Non-inversion border pressure & defenseMult validation")
+local allDoctrines = PolityDoctrines.all()
+local allDefenseBounded = true
+for _, arch in ipairs(allDoctrines.realms) do
+    local dm = arch.modifiers.defenseMult
+    if type(dm) ~= "number" or dm < 0.75 or dm > 1.30 then allDefenseBounded = false end
+end
+for _, arch in ipairs(allDoctrines.clans) do
+    local dm = arch.modifiers.defenseMult
+    if type(dm) ~= "number" or dm < 0.75 or dm > 1.30 then allDefenseBounded = false end
+end
+local guildsDefaultDefense = true
+for _, arch in ipairs(allDoctrines.guilds) do
+    if arch.modifiers.defenseMult ~= 1.0 then guildsDefaultDefense = false end
+end
+check(allDefenseBounded, "all realm and clan doctrines define defenseMult within [0.75, 1.30]")
+check(guildsDefaultDefense, "doctrines omitting defenseMult default to 1.0")
+
+---@param ownerKind "security"|"pirate"
+---@param attackerKind "security"|"pirate"
+---@param ownerOverrides table<string, number|boolean|nil>
+---@param attackerOverrides table<string, number|boolean|nil>
+---@return number
+local function measureBorderPressure(ownerKind, attackerKind, ownerOverrides, attackerOverrides)
+    local d = PolityDoctrines.defaultModifiers()
+    ---@param ov table<string, number|boolean|nil>
+    ---@return PolityModifiers
+    local function makeMod(ov)
+        ---@type PolityModifiers
+        local m = {
+            regenMult = d.regenMult,
+            raidMult = d.raidMult,
+            patrolMult = d.patrolMult,
+            defenseMult = d.defenseMult,
+            supportMult = d.supportMult,
+            strikeChanceMult = d.strikeChanceMult,
+            strikeHitMult = d.strikeHitMult,
+            strikeFocusMult = d.strikeFocusMult,
+            targetDelta = d.targetDelta,
+            guildProtection = d.guildProtection,
+        }
+        local map = m --[[@as table<string, number|nil>]]
+        for k, v in pairs(ov) do
+            if type(v) == "number" then
+                map[k] = v
+            elseif v == false then
+                map[k] = nil
+            end
+        end
+        return m
+    end
+
+    Polities:reset()
+    Polities.currentId = 0
+    local pOwner = Polities:add(ownerKind, {
+        name = "Defender", short = "Def", color = { 1, 1, 1 },
+        capital = ownerKind == "security" and 99 or nil,
+        seat = ownerKind == "pirate" and 99 or nil,
+    })
+    local pAttacker = Polities:add(attackerKind, {
+        name = "Attacker", short = "Atk", color = { 1, 0, 0 },
+        capital = attackerKind == "security" and 98 or nil,
+        seat = attackerKind == "pirate" and 98 or nil,
+    })
+    pOwner.lore = {
+        id = "def", title = "Def", voiceTag = "def", motto = "m", ethos = "e", origin = "o",
+        news = { capture = { "c" }, loss = { "l" }, raid = { "r" }, truce = { "t" } },
+        modifiers = makeMod(ownerOverrides),
+        contractWeights = {},
+    }
+    pAttacker.lore = {
+        id = "atk", title = "Atk", voiceTag = "atk", motto = "m", ethos = "e", origin = "o",
+        news = { capture = { "c" }, loss = { "l" }, raid = { "r" }, truce = { "t" } },
+        modifiers = makeMod(attackerOverrides),
+        contractWeights = {},
+    }
+    Polities.adjacent = { [1] = { 2 }, [2] = { 1 } }
+    Polities.hold = {
+        [1] = { owner = pOwner.id, shares = { [pOwner.id] = 0.70, [pAttacker.id] = 0.18, [Polities.GUILD] = 0.12 }, since = -100 },
+        [2] = { owner = pAttacker.id, shares = { [pAttacker.id] = 0.80, [pOwner.id] = 0.08, [Polities.GUILD] = 0.12 }, since = -100 },
+    }
+    Polities:setStance(pOwner.id, pAttacker.id, "war")
+
+    local captured = 0
+    local origMove = Polities.move
+    local origRaidsChance = Config.game.polities.raids.chance
+    local origPurgesChance = Config.game.polities.purges.chance
+    Config.game.polities.raids.chance = 0
+    Config.game.polities.purges.chance = 0
+    ---@param self Polities
+    ---@param sysId integer
+    ---@param fromId string
+    ---@param toId string
+    ---@param amount number
+    ---@return number
+    Polities.move = function(self, sysId, fromId, toId, amount)
+        if sysId == 1 and fromId == pOwner.id and toId == pAttacker.id then
+            captured = captured + amount
+        end
+        return origMove(self, sysId, fromId, toId, amount)
+    end
+    Polities:tick(RNG.Create(42))
+    Polities.move = origMove
+    Config.game.polities.raids.chance = origRaidsChance
+    Config.game.polities.purges.chance = origPurgesChance
+    return captured
+end
+
+-- Realm defending against pirate raid: owner's raidMult/patrolMult must not increase damage taken
+local realmVsPirateLow = measureBorderPressure("security", "pirate", { raidMult = 0.80, patrolMult = 0.80 }, { raidMult = 1.00 })
+local realmVsPirateHigh = measureBorderPressure("security", "pirate", { raidMult = 1.30, patrolMult = 1.30 }, { raidMult = 1.00 })
+local realmVsPirateAtkHi = measureBorderPressure("security", "pirate", {}, { raidMult = 1.25 })
+local realmVsPirateDefHi = measureBorderPressure("security", "pirate", { defenseMult = 1.25 }, { raidMult = 1.00 })
+local realmVsPirateNilDef = measureBorderPressure("security", "pirate", { defenseMult = false }, { raidMult = 1.00 })
+check(realmVsPirateLow > 0 and math.abs(realmVsPirateHigh - realmVsPirateLow) < 1e-9,
+    "realm defense against pirate raid is unaffected by owner raidMult/patrolMult")
+check(realmVsPirateAtkHi > realmVsPirateLow,
+    "higher attacker raidMult increases border pressure on realm system")
+check(realmVsPirateDefHi < realmVsPirateLow,
+    "higher owner defenseMult reduces border pressure on realm system")
+check(math.abs(realmVsPirateNilDef - realmVsPirateLow) < 1e-9,
+    "omitted defenseMult on realm falls back cleanly to 1.0")
+
+-- Clan defending against realm patrol & rival clan raid: owner's raidMult/patrolMult must not increase damage taken
+local clanVsRealmLow = measureBorderPressure("pirate", "security", { raidMult = 0.80, patrolMult = 0.80 }, { patrolMult = 1.00 })
+local clanVsRealmHigh = measureBorderPressure("pirate", "security", { raidMult = 1.30, patrolMult = 1.30 }, { patrolMult = 1.00 })
+local clanVsRealmAtkHi = measureBorderPressure("pirate", "security", {}, { patrolMult = 1.25 })
+local clanVsRealmDefHi = measureBorderPressure("pirate", "security", { defenseMult = 1.25 }, { patrolMult = 1.00 })
+local clanVsClanLow = measureBorderPressure("pirate", "pirate", { raidMult = 0.80, patrolMult = 0.80 }, { raidMult = 1.00 })
+local clanVsClanHigh = measureBorderPressure("pirate", "pirate", { raidMult = 1.30, patrolMult = 1.30 }, { raidMult = 1.00 })
+local clanVsRealmNilDef = measureBorderPressure("pirate", "security", { defenseMult = false }, { patrolMult = 1.00 })
+check(clanVsRealmLow > 0 and math.abs(clanVsRealmHigh - clanVsRealmLow) < 1e-9,
+    "clan defense against realm patrol is unaffected by owner raidMult/patrolMult")
+check(clanVsClanLow > 0 and math.abs(clanVsClanHigh - clanVsClanLow) < 1e-9,
+    "clan defense against rival clan raid is unaffected by owner raidMult/patrolMult")
+check(clanVsRealmAtkHi > clanVsRealmLow,
+    "higher attacker patrolMult increases border pressure on clan system")
+check(clanVsRealmDefHi < clanVsRealmLow,
+    "higher owner defenseMult reduces border pressure on clan system")
+check(math.abs(clanVsRealmNilDef - clanVsRealmLow) < 1e-9,
+    "omitted defenseMult on clan falls back cleanly to 1.0")
 
 print(string.format("\ntest-bilateral-diplomacy: %d passed, %d failed", passed, failed))
 os.exit(failed == 0 and 0 or 1)
