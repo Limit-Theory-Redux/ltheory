@@ -429,6 +429,30 @@ local ACRONYMS = {
     ii = "II", iii = "III", iv = "IV",
 }
 
+---@param sp string
+---@param unit string
+---@return string
+local function stripNumericUnit(sp, unit)
+    local clean = unit:match("^([^%)%,%;%!%?]+)")
+    if clean and UNITS[clean] then return "" end
+    return sp .. unit
+end
+
+---@param tok string
+---@return string
+local function lowerSentenceToken(tok)
+    if tok:find("^%d") then return tok end
+    local low = tok:lower()
+    return ACRONYMS[low] or low
+end
+
+---@param pre string
+---@param c string
+---@return string
+local function capitalizeLeading(pre, c)
+    return pre .. c:upper()
+end
+
 --- A label written in capitals, in sentence case ("THIS BASE (3)" ->
 --- "This base (3)", "WAR" -> "War", "PACT 5k cr" -> "Pact 5k cr"):
 --- capitals are for the small section labels only (`label`, `columns`,
@@ -438,18 +462,10 @@ local ACRONYMS = {
 function StationFrame.sentence(s)
     s = tostring(s or "")
     if not s:find("%u") then return s end
-    local probe = s:gsub("[%+%-%(]?%d[%d,%.]*[kMB]?(%s*)(%S*)", function(sp, unit)
-        local clean = unit:match("^([^%)%,%;%!%?]+)")
-        if clean and UNITS[clean] then return "" end
-        return sp .. unit
-    end)
+    local probe = s:gsub("[%+%-%(]?%d[%d,%.]*[kMB]?(%s*)(%S*)", stripNumericUnit)
     if probe:find("%l") then return s end
-    local out = s:gsub("[%d%a]+", function(tok)
-        if tok:find("^%d") then return tok end
-        local low = tok:lower()
-        return ACRONYMS[low] or low
-    end)
-    return (out:gsub("^(%W*)(%l)", function(pre, c) return pre .. c:upper() end))
+    local out = s:gsub("[%d%a]+", lowerSentenceToken)
+    return (out:gsub("^(%W*)(%l)", capitalizeLeading))
 end
 
 -- Hold-to-confirm: the button pressed and held (its key), and since when

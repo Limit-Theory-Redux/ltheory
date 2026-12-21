@@ -8,14 +8,25 @@
   Exit status 1 on any assertion failure.
 ------------------------------------------------------------------------------]]
 
+---@type string
 local repoRoot = (function()
     local thisFile = debug.getinfo(1, "S").source:gsub("^@", "")
     local dir = thisFile:match("^(.*)[/\\]tools[/\\]test%-station%-frame%.lua$")
     return dir or "."
 end)()
 
-local HeadlessEnv = dofile(repoRoot .. "/tools/lib/headless_env.lua")
+package.path = table.concat({
+    repoRoot .. "/script/?.lua",
+    repoRoot .. "/script/?/__init__.lua",
+    repoRoot .. "/tools/?.lua",
+    package.path,
+}, ";")
+
+local HeadlessEnv = require("lib.headless_env")
 HeadlessEnv.setup({ repoRoot = repoRoot, quietWarn = true })
+
+---@alias MockTimeStamp { _t: number }
+---@alias TestColor { r: number, g: number, b: number, a: number }
 
 local nowClock = 10.0
 
@@ -23,6 +34,8 @@ HeadlessEnv.setGlobal("TimeStamp", {
     Now = function()
         local captured = nowClock
         return {
+            ---@param other MockTimeStamp
+            ---@return number
             getDifference = function(_, other)
                 return captured - (other._t or 0)
             end,
@@ -68,6 +81,7 @@ HeadlessEnv.setGlobal("Input", {
     isKeyboardShiftDown = function() return false end,
 })
 
+---@type { bg: TestColor[], border: TestColor[], arcs: { color: TestColor, thickness: number, startDeg: number, sweepDeg: number }[], texts: { text: string, color: TestColor }[] }
 local drawLog = { bg = {}, border = {}, arcs = {}, texts = {} }
 local function resetDrawLog()
     drawLog.bg = {}
@@ -92,8 +106,14 @@ HeadlessEnv.setGlobal("Gui", {
     setChildrenAlignment = function() end,
     setBorderWidth = function() end,
     setAlpha = function() end,
+    ---@param c TestColor
     setBackgroundColor = function(_, c) drawLog.bg[#drawLog.bg + 1] = c end,
+    ---@param c TestColor
     setBorderColor = function(_, c) drawLog.border[#drawLog.border + 1] = c end,
+    ---@param c TestColor
+    ---@param thickness number
+    ---@param startDeg number
+    ---@param sweepDeg number
     arc = function(_, c, thickness, startDeg, sweepDeg)
         drawLog.arcs[#drawLog.arcs + 1] = {
             color = c,
@@ -111,6 +131,9 @@ HeadlessEnv.setPreload("Render.Cache", function()
 end)
 HeadlessEnv.setPreload("UI.HmGui.Components.Hud.RichText", function()
     return {
+        ---@param value string|number
+        ---@param _font { name: string, size: number }|nil
+        ---@param color TestColor
         text = function(value, _font, color)
             drawLog.texts[#drawLog.texts + 1] = { text = tostring(value), color = color }
         end,
@@ -185,9 +208,13 @@ local function checkEq(actual, expected, label)
     end
 end
 
+---@param a TestColor|nil
+---@param b TestColor|nil
+---@param eps? number
+---@return boolean
 local function colorClose(a, b, eps)
     eps = eps or 1e-4
-    return a and b
+    return a ~= nil and b ~= nil
         and math.abs(a.r - b.r) <= eps
         and math.abs(a.g - b.g) <= eps
         and math.abs(a.b - b.b) <= eps
