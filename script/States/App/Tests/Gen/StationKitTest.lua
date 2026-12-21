@@ -2,7 +2,10 @@
 -- x every station kind x three seeds is built and hashed (the mesh's vertex positions, normals and
 -- indices, the moving parts' meshes, and the sockets, ports, exhausts and parts' records) to a digest
 -- that is compared with the golden table below; and each kit piece builds alone with a footprint. A
--- change to how stations look takes new digests (the dump below).
+-- change to how stations look takes new digests (the dump below). Stations vary: a station grown from a
+-- grammar keeps its shape apart from the same kind's other seeds in each form (their silhouettes'
+-- overlap, `VARIETY`), the forms build each design apart, and a style's paint, plates and wear spread
+-- over its seeds and kinds (`HullMaterials`' features).
 --
 --   LTHEORY_STATION_KIT_DUMP=<path>   write the digests as a Lua table to <path> (and the full
 --                                     precision values to <path>.full) instead of comparing them
@@ -12,6 +15,8 @@ local HullGenerators = require('Modules.Constructs.Managers.Generators.HullGener
 local StationKit = require('Shared.Generation.Hulls.StationKit')
 local MeshDigest = require('Shared.Tools.MeshDigest')
 local HullStyleDefs = require('Shared.Definitions.HullStyleDefs')
+local HullMaterials = require('Shared.Helpers.HullMaterials')
+local Rulesets = require('Config.Gen.Rulesets')
 
 ---@class StationKitTest: Application
 local StationKitTest = Subclass('StationKitTest', Application)
@@ -24,6 +29,10 @@ local SEEDS = { 11, 4242, 987654 }
 local PARTS = { greebles = 60, plates = 40 }
 
 local DUMP = os.getenv('LTHEORY_STATION_KIT_DUMP')
+-- Variety: more seeds for the stations grown from grammars; how far apart their silhouettes stay at least
+-- (1 minus the overlap of their filled cells), on average over a kind's seeds in a form and for its two
+-- nearest; the cells across a silhouette.
+local VARIETY = { seeds = { 11, 4242, 987654, 31337, 271828 }, mean = 0.22, nearest = 0.05, cells = 24 }
 
 -- The golden digests, by `form/kind/seed`.
 local GOLDEN = {
@@ -186,6 +195,8 @@ function StationKitTest:checkGoldens()
                 local result = build(form, kind, seed)
                 built = built + 1
                 local digest = digestOfStation(result)
+                self.digests = self.digests or {}
+                self.digests[key] = digest
                 if DUMP then
                     dump[#dump + 1] = string.format("    [\"%s\"] = \"%s\",", key, digest)
                     full:write("== ", key, "\n", table.concat(stationLines(result, FULL), "\n"), "\n")
@@ -324,12 +335,119 @@ function StationKitTest:checkPieces()
     end
 end
 
+---A station's silhouettes, down its axis (x, y) and across it (x, z), as sets of filled cells: each vertex
+---marks its cell, the views scaled to the station's largest extent and centred on its bounds.
+local function silhouette(mesh)
+    local n = mesh:getVertexCount()
+    local lo, hi = { math.huge, math.huge, math.huge }, { -math.huge, -math.huge, -math.huge }
+    for i = 0, n - 1 do
+        local v = mesh:getVertex(i)
+        lo[1], hi[1] = math.min(lo[1], v.px), math.max(hi[1], v.px)
+        lo[2], hi[2] = math.min(lo[2], v.py), math.max(hi[2], v.py)
+        lo[3], hi[3] = math.min(lo[3], v.pz), math.max(hi[3], v.pz)
+    end
+    local size = math.max(hi[1] - lo[1], hi[2] - lo[2], hi[3] - lo[3], 1e-9)
+    local c = VARIETY.cells
+    local cells = {}
+    local function cell(view, a, b, k1, k2)
+        local i = math.floor(((a - (lo[k1] + hi[k1]) / 2) / size + 0.5) * (c - 1e-6))
+        local j = math.floor(((b - (lo[k2] + hi[k2]) / 2) / size + 0.5) * (c - 1e-6))
+        cells[view * c * c + i * c + j] = true
+    end
+    for i = 0, n - 1 do
+        local v = mesh:getVertex(i)
+        cell(0, v.px, v.py, 1, 2)
+        cell(1, v.px, v.pz, 1, 3)
+    end
+    return cells
+end
+
+---How far apart two silhouettes are: 1 minus the share of their filled cells they share (0 the same).
+local function apart(a, b)
+    local both, either = 0, 0
+    for k in pairs(a) do
+        either = either + 1
+        if b[k] then both = both + 1 end
+    end
+    for k in pairs(b) do if not a[k] then either = either + 1 end end
+    return either == 0 and 0 or 1 - both / either
+end
+
+---Stations vary by seed and by style: shapes, then paint, plates and wear.
+function StationKitTest:checkVariety()
+    local grown = Rulesets.Stations.Standard.grammar
+    self:checkPaint()
+    for _, kind in ipairs(KINDS) do
+        if grown[kind] then
+            for _, form in ipairs(FORMS) do
+                local shapes = {}
+                for _, seed in ipairs(VARIETY.seeds) do
+                    shapes[#shapes + 1] = silhouette(build(form, kind, seed).mesh)
+                end
+                local sum, count, nearest = 0, 0, math.huge
+                for i = 1, #shapes do
+                    for j = i + 1, #shapes do
+                        local d = apart(shapes[i], shapes[j])
+                        sum, count, nearest = sum + d, count + 1, math.min(nearest, d)
+                    end
+                end
+                local mean = sum / count
+                collectgarbage("collect") -- its meshes: forty stations' worth would pile up
+                self:check(mean >= VARIETY.mean and nearest >= VARIETY.nearest,
+                    "%s/%s: %d seeds' silhouettes %.2f apart on average, the nearest two %.2f", form, kind,
+                    #shapes, mean, nearest)
+            end
+        end
+        -- Each design built apart in every form.
+        for _, seed in ipairs(SEEDS) do
+            local seen, distinct = {}, 0
+            for _, form in ipairs(FORMS) do
+                local d = self.digests[string.format("%s/%s/%d", form, kind, seed)]
+                if d and not seen[d] then seen[d], distinct = true, distinct + 1 end
+            end
+            self:check(distinct == #FORMS, "%s/%d: %d forms build %d different designs", kind, seed, #FORMS,
+                distinct)
+        end
+    end
+end
+
+---A style's paint, plates and wear spread over its seeds, and heavy works are grimier than colonies.
+function StationKitTest:checkPaint()
+    local style = HullStyleDefs.styles.Industrial
+    local function features(kind, seed)
+        return HullMaterials.featuresOf(seed, HullStyleDefs.stationGenerationOf(style, kind).features)
+    end
+    local function spread(kind, name)
+        local lo, hi, sum = math.huge, -math.huge, 0
+        for seed = 1, 16 do
+            local v = features(kind, seed * 7919)[name] or 0
+            lo, hi, sum = math.min(lo, v), math.max(hi, v), sum + v
+        end
+        return hi - lo, sum / 16
+    end
+    for _, q in ipairs({ { "tone", 0.12 }, { "warmth", 0.04 }, { "plateScale", 0.25 } }) do
+        local width = spread("Fabricator", q[1])
+        self:check(width >= q[2], "a style's stations spread in %s over 16 seeds: %.2f (at least %.2f)", q[1],
+            width, q[2])
+    end
+    -- Industrial has no rules of its own in the ruleset's `styles`: the station rules still reach it.
+    self:check(features("Fabricator", 1).windows == true, "a style with no rules of its own: its stations "
+        .. "still take the station rules (windows on)")
+    local _, works = spread("OreWorks", "weathering")
+    local _, colony = spread("Colony", "weathering")
+    self:check(works > colony + 0.15, "ore works are grimier than colonies: weathering %.2f against %.2f", works,
+        colony)
+end
+
 function StationKitTest:onInput(data)
     Application.onInput(self, data)
     self.frame = self.frame + 1
     if self.frame == 3 then
         self:checkGoldens()
-        if not DUMP then self:checkPieces() end
+        if not DUMP then
+            self:checkPieces()
+            self:checkVariety()
+        end
         Log.Info("StationKitTest: %d checks passed, %d failed", self.passed, self.failed)
         self:quit(self.failed == 0 and Core.ExitCode.Success or Core.ExitCode.Failure)
     end
