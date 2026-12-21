@@ -280,6 +280,9 @@ function PlanetAltitudeTestbed:placePlanet()
     local air = body.atmosphere
         and RuleEvaluator.evaluate(rng, body.atmosphere, context, self.planetType .. ".atmosphere")
     if not air then PlanetLook.withoutAir(look) end
+    -- As dense as an Earth, so its gravity goes by its size.
+    local radii = self.radius / ScaleConfig:earthRadiiToGameUnits(1)
+    PlanetLook.setAir(look, radii, radii, 260)
     self.look = look
 
     local entity = CelestialEntities.Planet(self.seed)

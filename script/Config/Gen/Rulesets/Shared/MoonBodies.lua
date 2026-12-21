@@ -104,6 +104,7 @@ return {
             clouds = NO, cloudColor = WHITE,
             -- Its haze scatters red and orange far more than blue (Rayleigh's own order turned round).
             air = range(0.8, 1.2), sky = fixed({ 1.0, 0.3, 0.06 }), haze = range(0.6, 0.9),
+            airMass = fixed(28), -- nitrogen
             relief = NO, craters = NO, bands = NO, storms = NO, maria = NO, rays = NO, lumpy = NO,
         },
     },

@@ -25,6 +25,8 @@
 -- - `clouds` (cover, 0..1) and `cloudColor`;
 -- - `air` (how thick its atmosphere looks, 0 none), `sky` (its scattering by colour, Earth's 1, 1, 1)
 --   and `haze` (dust and droplets: a paler, whiter limb);
+-- - `airMass` (what its air is made of, grams a mole; an Earth's 29 without it): with its gravity and its
+--   temperature, how high its air reaches (`PlanetLook.setAir`);
 -- - `relief` (its shadows' depth), `craters` (0..1), `bands` (belts round a giant) and `storms` (0..1);
 -- - `plants` (0..1): how much of its ground plants cover where its climate is warm and wet enough
 --   (`PlanetClimate`); a fixed rule, so it draws nothing from its RNG; `plantColor` (theirs, seen close up).
@@ -83,6 +85,7 @@ return {
             lava = NO, lavaHeat = NO,
             clouds = range(0.1, 0.5), cloudColor = WHITE_CLOUDS,
             air = range(0.4, 1.0), sky = EARTH_SKY, haze = range(0.1, 0.4),
+            airMass = fixed(44), -- carbon dioxide
             relief = range(0.7, 1.2), craters = range(0, 0.2), bands = NO, storms = NO,
             -- Worn low where water ran (from 250 K, where it holds seas); a cold world keeps most of its
             -- relief, as Mars does; a hot dry one lies in plains, as Venus does.
@@ -163,6 +166,7 @@ return {
             lava = NO, lavaHeat = NO,
             clouds = range(0, 0.1), cloudColor = fixed({ 0.85, 0.78, 0.68 }),
             air = range(0.15, 0.5), sky = fixed({ 0.6, 0.55, 0.5 }), haze = range(0.5, 0.9),
+            airMass = fixed(44), -- carbon dioxide
             relief = range(0.8, 1.3), craters = range(0, 0.3), bands = NO, storms = NO,
             lowlands = fixed(0.4),
             -- Rare storms: dry beds that run now and then, ending in closed basins' playas.
@@ -210,6 +214,7 @@ return {
             -- the dark crust seen through it.
             clouds = range(0, 0.15), cloudColor = fixed({ 0.1, 0.09, 0.08 }),
             air = range(0.1, 0.35), sky = fixed({ 1.0, 0.5, 0.15 }), haze = range(0.05, 0.2),
+            airMass = fixed(64), -- sulphur dioxide
             relief = range(0.9, 1.3), craters = NO, bands = NO, storms = NO,
         },
     },
@@ -228,6 +233,7 @@ return {
             ocean = NO, oceanColor = DEEP_WATER, ice = NO, lava = NO, lavaHeat = NO,
             clouds = range(0.8, 1), cloudColor = fixed({ 0.8, 0.72, 0.5 }),
             air = range(1.3, 1.8), sky = fixed({ 0.8, 0.65, 0.35 }), haze = range(0.7, 1),
+            airMass = fixed(44), -- carbon dioxide
             relief = NO, craters = NO, bands = range(3, 6), storms = range(0, 0.3),
         },
     },
@@ -247,6 +253,7 @@ return {
             lava = NO, lavaHeat = NO,
             clouds = range(0, 0.1), cloudColor = WHITE_CLOUDS,
             air = range(0, 0.4), sky = fixed({ 0.8, 0.9, 1.0 }), haze = range(0.1, 0.3),
+            airMass = fixed(28), -- nitrogen
             relief = range(0.5, 0.9), craters = range(0.1, 0.5), bands = NO, storms = NO,
         },
     },
@@ -265,6 +272,7 @@ return {
             ocean = NO, oceanColor = DEEP_WATER, ice = NO, lava = NO, lavaHeat = NO,
             clouds = range(0, 0.15), cloudColor = WHITE_CLOUDS,
             air = range(0.5, 0.8), sky = fixed({ 0.7, 0.9, 1.0 }), haze = range(0.2, 0.4),
+            airMass = fixed(2.6), -- hydrogen, helium and methane
             relief = NO, craters = NO, bands = range(4, 9), storms = range(0, 0.3),
         },
     },
@@ -285,6 +293,7 @@ return {
             ocean = NO, oceanColor = DEEP_WATER, ice = NO, lava = NO, lavaHeat = NO,
             clouds = NO, cloudColor = WHITE_CLOUDS,
             air = range(0.35, 0.55), sky = fixed({ 0.75, 0.7, 0.6 }), haze = range(0.3, 0.5),
+            airMass = fixed(2.3), -- hydrogen and helium
             relief = NO, craters = NO, bands = range(8, 16), storms = range(0.3, 1),
         },
     },
