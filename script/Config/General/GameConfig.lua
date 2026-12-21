@@ -716,11 +716,18 @@ Config.game = {
     -- (easing in and out over `ramp` of the time). Posted as news within
     -- `newsRange` jumps. Each kind picks `count` goods of its `groups`.
     marketEvents = {
-        interval  = { 240, 480 },   -- seconds between events
-        maxActive = 4,
-        range     = 3,  -- [jumps]
-        newsRange = 3,  -- [jumps]
-        ramp      = 0.15,
+        interval         = { 240, 480 },   -- seconds between events
+        maxActive        = 4,
+        range            = 3,  -- [jumps]
+        newsRange        = 3,  -- [jumps]
+        ramp             = 0.15,
+        systemCooldown   = 480,  -- seconds after an event ends before the same system can fire again
+        kindCooldown     = 1800, -- seconds for a recently fired/ended event kind to recover full weight
+        kindPenalty      = 0.2,  -- minimum weight multiplier immediately after a kind fires or ends
+        famineStockRatio = 0.40, -- consumable stock below this share of target boosts famine
+        -- Hard caps and per-signal steps for live-system world-state weight multipliers
+        worldBoosts    = { raids = 2.5, boom = 2.0, famine = 2.5 },
+        worldBoostStep = { raids = 0.5, boom = 0.35, famine = 0.5 },
         kinds = {
             { id = "fire", weight = 3, groups = { "Refined Materials" }, count = { 1, 2 },
               factor = { 1.6, 2.4 }, duration = { 900, 1800 },

@@ -30,6 +30,16 @@ local Items = require("Shared.Registries.Items")
 ---@field destHostility string|nil
 ---@field firstSeen number simTime
 
+---@class SystemSalvageSiteEntry
+---@field key string
+---@field siteId integer|nil
+---@field name string
+---@field archetype string|nil
+---@field archetypeLabel string|nil
+---@field tier integer
+---@field cleared boolean
+---@field firstSeen number simTime
+
 ---@class SystemSurveyRecord
 ---@field visited boolean
 ---@field firstVisited number
@@ -37,6 +47,7 @@ local Items = require("Shared.Registries.Items")
 ---@field stations table<string, SystemStationEntry>
 ---@field factions table<string, boolean>
 ---@field anomalies table<string, SystemAnomalyEntry>
+---@field salvageSites table<string, SystemSalvageSiteEntry>
 ---@field soldTo table<string, number> factionId -> simTime turned in
 
 ---@class SystemSurveyAppraisal
@@ -53,6 +64,7 @@ local Items = require("Shared.Registries.Items")
 ---@field resourceCount integer
 ---@field stationCount integer
 ---@field anomalyCount integer
+---@field salvageSiteCount integer
 
 ---@alias SystemSurveySave table<integer, SystemSurveyRecord>
 
@@ -104,9 +116,11 @@ local EMPTY_STATIONS = {}
 local EMPTY_FACTIONS = {}
 ---@type SystemAnomalyEntry[]
 local EMPTY_ANOMALIES = {}
+---@type SystemSalvageSiteEntry[]
+local EMPTY_SALVAGE_SITES = {}
 
 local dossierCacheVersion = -1
----@type table<integer, { resources?: { item: ItemDefinition, kind: string, count: integer }[], stations?: SystemStationEntry[], factions?: string[], anomalies?: SystemAnomalyEntry[] }>
+---@type table<integer, { resources?: { item: ItemDefinition, kind: string, count: integer }[], stations?: SystemStationEntry[], factions?: string[], anomalies?: SystemAnomalyEntry[], salvageSites?: SystemSalvageSiteEntry[] }>
 local dossierCache = {}
 
 ---@param self SystemSurveyLog
@@ -116,7 +130,7 @@ end
 
 ---@param self SystemSurveyLog
 ---@param systemId integer
----@return { resources?: { item: ItemDefinition, kind: string, count: integer }[], stations?: SystemStationEntry[], factions?: string[], anomalies?: SystemAnomalyEntry[] }
+---@return { resources?: { item: ItemDefinition, kind: string, count: integer }[], stations?: SystemStationEntry[], factions?: string[], anomalies?: SystemAnomalyEntry[], salvageSites?: SystemSalvageSiteEntry[] }
 local function getDossierCache(self, systemId)
     if dossierCacheVersion ~= self.version then
         dossierCache = {}
@@ -152,6 +166,13 @@ local function cmpAnomaly(a, b)
     return (a.destName or "") < (b.destName or "")
 end
 
+---@param a SystemSalvageSiteEntry
+---@param b SystemSalvageSiteEntry
+---@return boolean
+local function cmpSalvageSite(a, b)
+    return (a.name or "") < (b.name or "")
+end
+
 function SystemSurveyLog:reset()
     self.systems = {}
     bumpVersion(self)
@@ -171,11 +192,13 @@ function SystemSurveyLog:ensure(systemId, simTime)
             stations = {},
             factions = {},
             anomalies = {},
+            salvageSites = {},
             soldTo = {},
         }
         self.systems[id] = rec
     else
         rec.anomalies = rec.anomalies or {}
+        rec.salvageSites = rec.salvageSites or {}
         rec.soldTo = rec.soldTo or {}
     end
     return rec
@@ -212,10 +235,36 @@ function SystemSurveyLog:recordSystemVisit(game)
         end
     end
     bumpVersion(self)
+end
+
+--- Record a discovered or cleared salvage site in `systemId`.
+---@param systemId integer
+---@param site { key?: string, id?: integer, name?: string, archetype?: string, archetypeLabel?: string, tier?: integer, cleared?: boolean, transient?: boolean }
+---@param game Meridian|nil
+---@return boolean isNew
+function SystemSurveyLog:recordSalvageSite(systemId, site, game)
+    if not systemId or not site or site.transient then return false end
+    local rec = self:ensure(systemId, game and game.simTime or 0)
+    rec.visited = true
+    local key = tostring(site.key or (tostring(systemId) .. ":" .. tostring(site.id or site.name or "salvage")))
+    local existing = rec.salvageSites[key]
+    local isNew = (existing == nil)
+    rec.salvageSites[key] = {
+        key = key,
+        siteId = site.id or (existing and existing.siteId) or nil,
+        name = site.name or (existing and existing.name) or "Salvage Site",
+        archetype = site.archetype or (existing and existing.archetype) or nil,
+        archetypeLabel = site.archetypeLabel or (existing and existing.archetypeLabel) or nil,
+        tier = site.tier or (existing and existing.tier) or 1,
+        cleared = (site.cleared == true) or (existing ~= nil and existing.cleared == true) or false,
+        firstSeen = (existing and existing.firstSeen) or (game and game.simTime or 0),
+    }
+    bumpVersion(self)
     local okCb, ContractBoard = pcall(require, "Modules.Economy.Managers.ContractBoard")
     if okCb and ContractBoard and ContractBoard.onSystemSurveyed then
-        ContractBoard:onSystemSurveyed(game, sysId)
+        ContractBoard:onSystemSurveyed(game, systemId)
     end
+    return isNew
 end
 
 --- Record a discovered unstable anomaly in `systemId`.
@@ -364,6 +413,24 @@ function SystemSurveyLog:anomaliesIn(systemId)
     return out
 end
 
+--- Sorted list of discovered salvage sites in `systemId` (cached per version; treat as read-only).
+---@param systemId integer
+---@return SystemSalvageSiteEntry[]
+function SystemSurveyLog:salvageSitesIn(systemId)
+    local rec = self.systems[systemId]
+    if not rec or not rec.salvageSites then return EMPTY_SALVAGE_SITES end
+    local cache = getDossierCache(self, systemId)
+    if cache.salvageSites then return cache.salvageSites end
+    ---@type SystemSalvageSiteEntry[]
+    local out = {}
+    for _, s in pairs(rec.salvageSites) do
+        out[#out + 1] = s
+    end
+    table.sort(out, cmpSalvageSite)
+    cache.salvageSites = out
+    return out
+end
+
 --- Whether `systemId`'s survey data has already been sold to `factionId`.
 ---@param systemId integer
 ---@param factionId string|nil
@@ -388,10 +455,11 @@ end
 local function cartoCfg()
     local c = Config and Config.game and Config.game.contracts
     return (c and c.survey and c.survey.cartographics) or {
-        baseVisit = 450,
-        perResource = 350,
-        perStation = 200,
-        perAnomaly = 900,
+        baseVisit = 100,
+        perResource = 550,
+        perStation = 75,
+        perAnomaly = 1200,
+        perSalvageSite = 750,
         perJumpBonus = 0.12,
         maxJumpBonus = 1.20,
         rivalBonus = 0.45,
@@ -416,14 +484,18 @@ function SystemSurveyLog:appraisal(game, systemId, buyerFaction)
     local stCount = 0
     ---@type integer
     local anomCount = 0
+    ---@type integer
+    local salvageCount = 0
     for _ in pairs(rec.resources or {}) do resCount = resCount + 1 end
     for _ in pairs(rec.stations or {}) do stCount = stCount + 1 end
     for _ in pairs(rec.anomalies or {}) do anomCount = anomCount + 1 end
+    for _ in pairs(rec.salvageSites or {}) do salvageCount = salvageCount + 1 end
 
-    local baseCredits = (cc.baseVisit or 450)
-        + resCount * (cc.perResource or 350)
-        + stCount * (cc.perStation or 200)
-        + anomCount * (cc.perAnomaly or 900)
+    local baseCredits = (cc.baseVisit or 100)
+        + resCount * (cc.perResource or 550)
+        + stCount * (cc.perStation or 75)
+        + anomCount * (cc.perAnomaly or 1200)
+        + salvageCount * (cc.perSalvageSite or 750)
 
     local jumps = 0
     if game and game.galaxy and game.currentSystemId and game.currentSystemId ~= systemId then
@@ -485,6 +557,7 @@ function SystemSurveyLog:appraisal(game, systemId, buyerFaction)
         resourceCount = resCount,
         stationCount = stCount,
         anomalyCount = anomCount,
+        salvageSiteCount = salvageCount,
     }
     return result
 end
@@ -555,6 +628,8 @@ function SystemSurveyLog:snapshot()
         local facs = {}
         ---@type table<string, SystemAnomalyEntry>
         local anoms = {}
+        ---@type table<string, SystemSalvageSiteEntry>
+        local salv = {}
         ---@type table<string, number>
         local sold = {}
         for itemId, e in pairs(rec.resources) do
@@ -572,6 +647,13 @@ function SystemSurveyLog:snapshot()
                 destHostility = a.destHostility, firstSeen = a.firstSeen,
             }
         end
+        for k, s in pairs(rec.salvageSites or {}) do
+            salv[k] = {
+                key = s.key, siteId = s.siteId, name = s.name, archetype = s.archetype,
+                archetypeLabel = s.archetypeLabel, tier = s.tier, cleared = s.cleared == true,
+                firstSeen = s.firstSeen,
+            }
+        end
         for fid, t in pairs(rec.soldTo or {}) do
             sold[fid] = t
         end
@@ -582,6 +664,7 @@ function SystemSurveyLog:snapshot()
             stations = sts,
             factions = facs,
             anomalies = anoms,
+            salvageSites = salv,
             soldTo = sold,
         }
     end
@@ -603,6 +686,8 @@ function SystemSurveyLog:restore(data)
         local facs = {}
         ---@type table<string, SystemAnomalyEntry>
         local anoms = {}
+        ---@type table<string, SystemSalvageSiteEntry>
+        local salv = {}
         ---@type table<string, number>
         local sold = {}
         for itemId, e in pairs(rec.resources or {}) do
@@ -621,6 +706,18 @@ function SystemSurveyLog:restore(data)
                 destHostility = a.destHostility, firstSeen = a.firstSeen or 0,
             }
         end
+        for k, s in pairs(rec.salvageSites or {}) do
+            salv[k] = {
+                key = s.key or k,
+                siteId = (tonumber(s.siteId) or s.siteId) --[[@as integer|nil]],
+                name = s.name or "Salvage Site",
+                archetype = s.archetype,
+                archetypeLabel = s.archetypeLabel,
+                tier = (tonumber(s.tier) or 1) --[[@as integer]],
+                cleared = s.cleared == true,
+                firstSeen = s.firstSeen or 0,
+            }
+        end
         for fid, t in pairs(rec.soldTo or {}) do
             sold[fid] = tonumber(t) or 0
         end
@@ -631,6 +728,7 @@ function SystemSurveyLog:restore(data)
             stations = sts,
             factions = facs,
             anomalies = anoms,
+            salvageSites = salv,
             soldTo = sold,
         }
     end
