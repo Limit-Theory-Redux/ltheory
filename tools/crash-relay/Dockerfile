@@ -1,9 +1,22 @@
+# syntax=docker/dockerfile:1
+
 # Build: a release binary of the relay.
 FROM rust:1-bookworm AS build
 WORKDIR /src
+
+# Pre-build dependencies so source-only edits reuse this layer.
 COPY Cargo.toml Cargo.lock ./
+RUN mkdir src && echo "fn main() {}" > src/main.rs
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/usr/local/cargo/git \
+    cargo build --release --locked \
+    && rm -rf src target/release/crash-relay target/release/deps/crash_relay*
+
+# Build the actual relay binary.
 COPY src ./src
-RUN cargo build --release --locked && mkdir /data-empty
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/usr/local/cargo/git \
+    touch src/main.rs && cargo build --release --locked && mkdir -p /data-empty
 
 # Run: a minimal image (TLS roots are built into the binary), as non-root.
 FROM gcr.io/distroless/cc-debian12:nonroot
