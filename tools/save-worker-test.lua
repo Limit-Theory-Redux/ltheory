@@ -52,6 +52,7 @@ local function createTempDir()
     local base = (isWindows
         and (os.getenv("TEMP") or os.getenv("TMP") or ".")
         or (os.getenv("TMPDIR") or "/tmp")):gsub("[/\\]+$", "")
+    ---@type integer
     local pid = isWindows and ffi.C._getpid() or ffi.C.getpid()
     local stamp = os.time()
     for attempt = 1, 100 do
@@ -70,14 +71,20 @@ end
 ------------------------------------------------------------------------------
 -- Reference (pre-optimization) SaveCodec.encode for byte-identity verification
 ------------------------------------------------------------------------------
+---@class SaveTable
+---@alias SaveKey string|number|boolean
+---@alias SaveValue nil|boolean|number|string|SaveTable|function
+
+---@type fun(value: SaveValue): string
 local refEncode
 do
     local TAG_NIL, TAG_FALSE, TAG_TRUE = 0, 1, 2
     local TAG_UINT, TAG_NINT, TAG_F64 = 3, 4, 5
     local TAG_STR, TAG_STRREF, TAG_TABLE = 6, 7, 8
     local MAX_EXACT = 2 ^ 53
-    local doubleBox = ffi.new("double[1]")
-    local byteView = ffi.cast("uint8_t*", doubleBox)
+    local doubleBoxRaw = ffi.new("double[1]")
+    local doubleBox = doubleBoxRaw --[[@as table<integer, number>]]
+    local byteView = ffi.cast("uint8_t*", doubleBoxRaw)
 
     ---@param out string[]
     ---@param n integer
@@ -90,17 +97,20 @@ do
         until n == 0
     end
 
+    ---@param a SaveKey
+    ---@param b SaveKey
+    ---@return boolean
     local function keyLess(a, b)
         local ta, tb = type(a), type(b)
         if ta ~= tb then return ta < tb end
-        if ta == "boolean" then return (not a) and b end
-        return a < b
+        if ta == "boolean" then return (not a) and (b --[[@as boolean]]) end
+        return (a --[[@as number|string]]) < (b --[[@as number|string]])
     end
 
     ---@param out string[]
-    ---@param value unknown
+    ---@param value SaveValue
     ---@param strings { index: table<string, integer>, count: integer }
-    ---@param seen table<table<unknown, unknown>, boolean>
+    ---@param seen table<SaveTable, boolean>
     ---@param path string
     local function writeValue(out, value, strings, seen, path)
         local kind = type(value)
@@ -109,50 +119,55 @@ do
         elseif kind == "boolean" then
             out[#out + 1] = string.char(value and TAG_TRUE or TAG_FALSE)
         elseif kind == "number" then
-            if value == math.floor(value) and value > -MAX_EXACT and value < MAX_EXACT
-                and not (value == 0 and 1 / value < 0) then
-                if value >= 0 then
+            local num = value --[[@as number]]
+            if num == math.floor(num) and num > -MAX_EXACT and num < MAX_EXACT
+                and not (num == 0 and 1 / num < 0) then
+                if num >= 0 then
                     out[#out + 1] = string.char(TAG_UINT)
-                    writeVarint(out, math.floor(value))
+                    writeVarint(out, math.floor(num))
                 else
                     out[#out + 1] = string.char(TAG_NINT)
-                    writeVarint(out, math.floor(-value))
+                    writeVarint(out, math.floor(-num))
                 end
             else
-                doubleBox[0] = value
+                doubleBox[0] = num
                 out[#out + 1] = string.char(TAG_F64) .. ffi.string(byteView, 8)
             end
         elseif kind == "string" then
-            local index = strings.index[value]
+            local str = value --[[@as string]]
+            local index = strings.index[str]
             if index then
                 out[#out + 1] = string.char(TAG_STRREF)
                 writeVarint(out, index)
             else
                 strings.count = strings.count + 1
-                strings.index[value] = strings.count
+                strings.index[str] = strings.count
                 out[#out + 1] = string.char(TAG_STR)
-                writeVarint(out, #value)
-                out[#out + 1] = value
+                writeVarint(out, #str)
+                out[#out + 1] = str
             end
         elseif kind == "table" then
-            local mt = getmetatable(value)
+            local tbl = value --[[@as table<SaveKey, SaveValue>]]
+            local tblKey = value --[[@as SaveTable]]
+            local mt = getmetatable(tbl)
             local cls = type(mt) == "table" and rawget(mt, "__type") or nil
             if cls then
                 error(string.format("SaveCodec: %s is a %s object, which cannot be saved", path, tostring(cls)), 0)
             end
-            if seen[value] then
+            if seen[tblKey] then
                 error(string.format("SaveCodec: %s contains itself", path), 0)
             end
-            seen[value] = true
+            seen[tblKey] = true
             local n = 0
-            while value[n + 1] ~= nil do n = n + 1 end
+            while tbl[n + 1] ~= nil do n = n + 1 end
             out[#out + 1] = string.char(TAG_TABLE)
             writeVarint(out, n)
             for i = 1, n do
-                writeValue(out, value[i], strings, seen, path .. "[" .. i .. "]")
+                writeValue(out, tbl[i], strings, seen, path .. "[" .. i .. "]")
             end
+            ---@type SaveKey[]
             local keys = {}
-            for key in pairs(value) do
+            for key in pairs(tbl) do
                 local isArray = type(key) == "number" and key >= 1 and key <= n and key == math.floor(key)
                 if not isArray then
                     local keyKind = type(key)
@@ -166,15 +181,16 @@ do
             writeVarint(out, #keys)
             for _, key in ipairs(keys) do
                 writeValue(out, key, strings, seen, path)
-                writeValue(out, value[key], strings, seen, path .. "." .. tostring(key))
+                writeValue(out, tbl[key], strings, seen, path .. "." .. tostring(key))
             end
-            seen[value] = nil
+            seen[tblKey] = nil
         else
             error(string.format("SaveCodec: %s is a %s, which cannot be saved", path, kind), 0)
         end
     end
 
     refEncode = function(value)
+        ---@type string[]
         local out = {}
         writeValue(out, value, { index = {}, count = 0 }, {}, "save")
         return table.concat(out)
@@ -184,15 +200,30 @@ end
 ------------------------------------------------------------------------------
 -- Populate a realistic 16-system campaign save
 ------------------------------------------------------------------------------
+---@param iter? integer
+---@return SaveTable, SaveTable
 local function buildCampaignSave(iter)
-    iter = iter or 1
+    local n = iter or 1
+    ---@type table<string, { seenAt: integer, prices: table<integer, { buy: integer, sell: integer, stock: integer }>, name: string }>
     local intel = {}
+    ---@type table<string, table<integer, integer[]>>
     local priceHistory = {}
-    local galaxyEconomy = { systems = {}, routes = {}, tick = 48200 + iter }
+    local galaxyEconomy = {
+        systems = {} --[[@as table<integer, { prosperity: number, demand: table<integer, integer>, supply: table<integer, integer> }>]],
+        routes = {},
+        tick = 48200 + n,
+    }
+    ---@type table<string, { remaining: integer, depletedAt: integer, ore: string }>
     local asteroids = {}
+    ---@type table<string, { cleared: boolean, lootLeft: integer, x: number, y: number, z: number }>
     local salvageSites = {}
-    local systemSurvey = { visited = {}, bodies = {} }
+    local systemSurvey = {
+        visited = {} --[[@as table<integer, { firstSeen: integer, scans: integer }>]],
+        bodies = {},
+    }
+    ---@type table<string, { hangar: { units: table<integer, integer>, capacity: integer }, leases: { recipe: string, progress: number, active: boolean }[], lastTick: integer }>
     local factories = {}
+    ---@type table<string, { item: integer, qty: integer, price: integer, side: string, escrow: integer }[]>
     local orders = {}
 
     for s = 1, 16 do
@@ -205,7 +236,9 @@ local function buildCampaignSave(iter)
         end
         for st = 1, 4 do
             local key = string.format("sys%d_st%d", s, st)
+            ---@type table<integer, { buy: integer, sell: integer, stock: integer }>
             local prices = {}
+            ---@type table<integer, integer[]>
             local hist = {}
             for item = 1, 35 do
                 prices[item] = { buy = 100 + item * 12 + st * 5, sell = 95 + item * 12 + st * 5, stock = 200 + item * 7 }
@@ -235,12 +268,12 @@ local function buildCampaignSave(iter)
 
     local meta = {
         slot = "slot1",
-        name = "Cmdr Vance #" .. iter,
-        savedAt = 1766230000 + iter,
-        playTime = 54321 + iter * 5,
+        name = "Cmdr Vance #" .. n,
+        savedAt = 1766230000 + n,
+        playTime = 54321 + n * 5,
         system = "System-7",
         docked = "System-7 Station 1",
-        credits = 1245800 + iter * 1000,
+        credits = 1245800 + n * 1000,
         ship = "Valiant Frigate",
         gameVersion = "0.7.1",
         schema = 27,
@@ -251,14 +284,14 @@ local function buildCampaignSave(iter)
             scenario = "standard",
             seed = { hi = 123456, lo = 789012 },
             system = 7,
-            time = 54321.5 + iter,
-            pilotName = "Cmdr Vance #" .. iter,
+            time = 54321.5 + n,
+            pilotName = "Cmdr Vance #" .. n,
             hostilityAccepted = {},
             revealedHideouts = {},
-            binaryTag = "bin\0zero\0\0iter" .. iter,
+            binaryTag = "bin\0zero\0\0iter" .. n,
         },
         player = { docked = "sys7_st1", position = { x = 12.5, y = -3.25, z = 88.125 }, forward = { x = 0, y = 0, z = 1 } },
-        wallet = { balance = 1245800 + iter * 1000 },
+        wallet = { balance = 1245800 + n * 1000 },
         cargo = { units = { [1] = 40, [4] = 12, [9] = 5 }, capacity = 120 },
         fleet = { ships = { [1] = { id = 1, hull = "frigate", name = "Valiant Frigate", hullHp = 100, shieldHp = 100 } }, nextId = 2, activeId = 1 },
         reputation = { federation = 0.65, guild = 0.42, syndicate = -0.3 },
@@ -300,9 +333,12 @@ if okZ then
     ]]
     SaveFile.compress = function(data)
         local srcLen = #data
-        local bound = tonumber(zlib.compressBound(srcLen))
+        local bound = math.floor(assert(tonumber(zlib.compressBound(srcLen))))
+        ---@type ffi.cdata*
         local dest = ffi.new("uint8_t[?]", bound)
+        ---@type ffi.cdata*
         local destLen = ffi.new("unsigned long[1]", bound)
+        ---@type integer
         local rc = zlib.compress2(dest, destLen, ffi.cast("const uint8_t*", data), srcLen, 6)
         assert(rc == 0, "zlib compress2 failed: " .. tostring(rc))
         return ffi.string(dest, math.floor(assert(tonumber(destLen[0]))))
@@ -310,8 +346,11 @@ if okZ then
     SaveFile.decompress = function(data)
         local cap = math.max(#data * 8, 65536)
         while true do
+            ---@type ffi.cdata*
             local dest = ffi.new("uint8_t[?]", cap)
+            ---@type ffi.cdata*
             local destLen = ffi.new("unsigned long[1]", cap)
+            ---@type integer
             local rc = zlib.uncompress(dest, destLen, ffi.cast("const uint8_t*", data), #data)
             if rc == 0 then
                 return ffi.string(dest, math.floor(assert(tonumber(destLen[0]))))
@@ -329,6 +368,7 @@ end
 ------------------------------------------------------------------------------
 do
     local meta, state = buildCampaignSave(1)
+    ---@type SaveValue[]
     local cases = {
         nil,
         true,
@@ -383,7 +423,7 @@ do
     directCycle.self = directCycle
     assertSameError("direct cycle", directCycle)
 
-    local nestedCycle = { items = { { name = "x" } } }
+    local nestedCycle = { items = { { name = "x" } --[[@as table<string, SaveValue>]] } }
     nestedCycle.items[1].back = nestedCycle
     assertSameError("nested array+hash cycle", nestedCycle)
 
@@ -430,10 +470,18 @@ do
     })
     rawset(_G, "Config", { paths = { files = tempDir .. "/" }, gameVersion = "0.7.1" })
 
+    ---@class TestMockPayload
+    ---@field kind string
+    ---@field value? string|table<string, TestMockPayload>
+    ---@field raw? string
+
     -- Capture SaveWorker's processSave function via stubbed Init & WorkerFunction
+    ---@type (fun(payload: SaveValue): string)|nil
     local capturedProcessSave = nil
     package.loaded["Init"] = true
     package.loaded["Core.Util.WorkerFunction"] = {
+        ---@param fn fun(payload: SaveValue): string
+        ---@return fun(payload: SaveValue): string
         Create = function(fn)
             capturedProcessSave = fn
             return fn
@@ -448,26 +496,31 @@ do
     -- just like PayloadConverter:payloadToValue!
     rawset(_G, "Payload", {
         ---@param s string
-        ---@return { kind: string, value: string }
+        ---@return TestMockPayload
         FromString = function(s)
             local nul = s:find("\0", 1, true)
             local truncated = nul and s:sub(1, nul - 1) or s
             return { kind = "string", value = truncated }
         end,
+        ---@param ptr ffi.cdata*
+        ---@param len integer
+        ---@return TestMockPayload
         FromU8Array = function(ptr, len)
             -- Real engine Payload.FromU8Array copies raw bytes in Rust (memcpy into Vec<u8>)
             local copied = len > 0 and ffi.string(ptr, len) or ""
             return { kind = "u8array", raw = copied }
         end,
-        ---@param tbl { fields: table<string, unknown> }
-        ---@return { kind: string, value: table<string, unknown> }
+        ---@param tbl { fields: table<string, TestMockPayload> }
+        ---@return TestMockPayload
         FromTable = function(tbl)
             return { kind = "table", value = tbl.fields }
         end,
     })
     rawset(_G, "PayloadTable", {
         Create = function()
-            local t = { fields = {} }
+            local t = { fields = {} --[[@as table<string, TestMockPayload>]] }
+            ---@param name string
+            ---@param payload TestMockPayload
             function t:add(name, payload)
                 self.fields[name] = payload
             end
@@ -475,40 +528,44 @@ do
         end,
     })
 
+    ---@type { id: integer, payload: TestMockPayload }[]
     local mockQueue = {}
+    ---@type { id: integer, result: string|nil, err: string|nil }[]
     local mockResults = {}
     local nextTaskId = 1
     local workerStarted = false
     local workerStopped = false
 
-    ---@param p { kind: string, value?: unknown, raw?: string }
-    ---@return unknown
+    ---@param p TestMockPayload
+    ---@return SaveValue
     local function decodeMockPayload(p)
-        if p.kind == "string" then return p.value end
+        if p.kind == "string" then return p.value --[[@as string]] end
         if p.kind == "u8array" then
             -- Mirrors PayloadConverter:payloadToValue on the worker thread
             local s = p.raw or ""
+            ---@type integer[]
             local bytes = {}
             for i = 1, #s do bytes[i] = s:byte(i) end
-            return bytes
+            return bytes --[[@as SaveTable]]
         end
         if p.kind == "table" then
+            ---@type table<string, SaveValue>
             local out = {}
-            for k, v in pairs(p.value --[[@as table<string, { kind: string, value?: unknown, raw?: string }>]]) do
+            for k, v in pairs(p.value --[[@as table<string, TestMockPayload>]]) do
                 out[k] = decodeMockPayload(v)
             end
-            return out
+            return out --[[@as SaveTable]]
         end
-        return p.value
+        return p.value --[[@as SaveValue]]
     end
 
     local function runOneMockTask()
         local item = table.remove(mockQueue, 1)
         if not item then return false end
         local decoded = decodeMockPayload(item.payload)
-        local ok, res = pcall(capturedProcessSave, decoded)
+        local ok, res = pcall(assert(capturedProcessSave), decoded)
         if ok then
-            mockResults[#mockResults + 1] = { id = item.id, result = res, err = nil }
+            mockResults[#mockResults + 1] = { id = item.id, result = res --[[@as string|nil]], err = nil }
         else
             mockResults[#mockResults + 1] = { id = item.id, result = tostring(res), err = tostring(res) }
         end
@@ -567,7 +624,7 @@ do
         "Modules.Economy.Managers.PlayerStations",
         "Modules.Economy.Managers.PlayerForces",
     }) do
-        package.loaded[mod] = {}
+        rawset(package.loaded, mod, {})
     end
 
     local SaveGame = require("Shared.Save.SaveGame")
@@ -721,6 +778,9 @@ do
         end
 
         -- Baseline (old synchronous path: refEncode + compress + crc32 + write + readAll + rename)
+        ---@param p string
+        ---@param m SaveValue
+        ---@param s SaveValue
         local function baselineSyncWrite(p, m, s)
             local mb = refEncode(m)
             local raw = refEncode(s)
@@ -743,9 +803,9 @@ do
             local mb = SaveCodec.encode(m)
             local raw = SaveCodec.encode(s)
             local tbl = PayloadTable.Create()
-            tbl:add("path", Payload.FromString(p))
-            tbl:add("metaBytes", Payload.FromU8Array(ffi.cast("const uint8_t*", mb), #mb))
-            tbl:add("raw", Payload.FromU8Array(ffi.cast("const uint8_t*", raw), #raw))
+            tbl:add("path", Payload.FromString(p) --[[@as Payload]])
+            tbl:add("metaBytes", Payload.FromU8Array(ffi.cast("const uint8_t*", mb), #mb) --[[@as Payload]])
+            tbl:add("raw", Payload.FromU8Array(ffi.cast("const uint8_t*", raw), #raw) --[[@as Payload]])
             return Payload.FromTable(tbl)
         end
 
@@ -756,7 +816,10 @@ do
         end
 
         local N = 30
-        local beforeSamples, afterSamples = {}, {}
+        ---@type number[]
+        local beforeSamples = {}
+        ---@type number[]
+        local afterSamples = {}
         for i = 1, N do
             local t0 = os.clock()
             baselineSyncWrite(benchPath, benchMeta, benchState)

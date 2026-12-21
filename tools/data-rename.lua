@@ -27,6 +27,7 @@
   Run it from anywhere in the repository; it needs git.
 ------------------------------------------------------------------------------]]
 
+---@type string[]
 local args = { ... }
 local since, mode = "HEAD", "list"
 for i = 1, #args do
@@ -75,6 +76,7 @@ end
 ---@param kind string
 ---@return table<integer, string>
 local function namesById(text, kind)
+    ---@type table<integer, string>
     local out = {}
     if not text then return out end
     -- Each entry runs from its header to the next header of any kind
@@ -85,15 +87,21 @@ local function namesById(text, kind)
         if not s then break end
         local nextHeader = text:find("\n%s*%[", e + 1) or (#text + 1)
         local body = text:sub(e + 1, nextHeader - 1)
+        ---@type string|nil
         local id = body:match("\n%s*id%s*=%s*(%d+)")
+        ---@type string|nil
         local name = body:match('\n%s*name%s*=%s*"(.-)"')
-        if id and name then out[tonumber(id)] = name end
+        local idNum = id and tonumber(id)
+        if idNum and name then out[math.floor(idNum)] = name end
         pos = nextHeader
     end
     return out
 end
 
-local renames, removed = {}, {}
+---@type table<string, string>
+local renames = {}
+---@type string[]
+local removed = {}
 for _, spec in ipairs({ { "items.toml", "item" }, { "modules.toml", "module" } }) do
     local file, kind = spec[1], spec[2]
     local path = "res/data/" .. file
@@ -109,11 +117,15 @@ for _, spec in ipairs({ { "items.toml", "item" }, { "modules.toml", "module" } }
     -- still used as an item group, e.g. item "Waste" -> "Industrial Waste"
     -- while group = "Waste" stays) cannot be blindly word-replaced;
     -- data-check.lua still catches any stale item reference.
+    ---@type table<string, boolean>
     local still = {}
     for _, name in pairs(after) do still[name] = true end
     if file == "items.toml" and afterText then
-        for grp in afterText:gmatch('\n%s*group%s*=%s*"(.-)"') do still[grp] = true end
+        for grp in (afterText:gmatch('\n%s*group%s*=%s*"(.-)"') --[[@as fun(): string?]]) do
+            still[grp] = true
+        end
     end
+    ---@type integer[]
     local ids = {}
     for id in pairs(before) do ids[#ids + 1] = id end
     table.sort(ids)
@@ -134,6 +146,7 @@ local function keyOf(name) return (name:gsub("[^%w]", "")) end
 
 -- What to look for: the names, and in Lua the keys too. Longest first, so
 -- "Rockrender Beam Mk II" is taken whole before "Rockrender Beam".
+---@type string[][], string[][]
 local nameRules, keyRules = {}, {}
 for was, now in pairs(renames) do
     nameRules[#nameRules + 1] = { was, now }
@@ -148,7 +161,10 @@ table.sort(nameRules, longestFirst)
 table.sort(keyRules, longestFirst)
 
 --- Rules bucketed by their first byte, for the scan.
+---@param rules string[][]
+---@return table<integer, string[][]>
 local function bucket(rules)
+    ---@type table<integer, string[][]>
     local b = {}
     for _, r in ipairs(rules) do
         local c = r[1]:byte(1)
@@ -170,19 +186,25 @@ local function isBoundary(c, hyphen)
     return not (hyphen and c == "-")
 end
 
+---@alias DataRenameHit { [1]: integer, [2]: string, [3]: string }
+
 --- One pass over a text: each place an old name stands whole, in order.
 --- Returns the rewritten text and the hits { line, old, new }.
 ---@param text string
 ---@param buckets table<integer, string[][]>
 ---@param hyphen boolean
----@return string, { line: integer, old: string, new: string }[]
+---@return string, DataRenameHit[]
 local function scan(text, buckets, hyphen)
-    local out, hits = {}, {}
+    ---@type string[]
+    local out = {}
+    ---@type DataRenameHit[]
+    local hits = {}
     local i, n, line, last = 1, #text, 1, 1
     while i <= n do
         local c = text:byte(i)
         if c == 10 then line = line + 1 end
         local rules = buckets[c]
+        ---@type string[]|nil
         local matched
         if rules and isBoundary(i > 1 and text:sub(i - 1, i - 1) or nil, hyphen) then
             for _, r in ipairs(rules) do
@@ -224,10 +246,14 @@ local function scan(text, buckets, hyphen)
     return table.concat(out), hits
 end
 
+---@type string[][]
 local wasNames = {}
 for _, r in ipairs(nameRules) do wasNames[#wasNames + 1] = r end
 if #wasNames > 0 then
     print(string.format("Renamed since %s:", since))
+    ---@param a string[]
+    ---@param b string[]
+    ---@return boolean
     table.sort(wasNames, function(a, b) return a[1] < b[1] end)
     for _, r in ipairs(wasNames) do print(string.format("  %-28s -> %s", r[1], r[2])) end
 end

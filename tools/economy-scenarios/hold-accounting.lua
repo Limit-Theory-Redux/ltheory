@@ -9,29 +9,61 @@
 
 local HoldAccounting = {}
 
+---@class EconomySimArgs
+---@field hours number
+---@field dt number
+---@field seed integer
+---@field stations integer
+---@field systems integer
+---@field level? integer
+---@field trip number
+---@field quiet boolean
+---@field selftest boolean
+---@field balanceRecipes? boolean
+---@field markup? number
+---@field [string] boolean|number|string|nil
+
+---@class EconomySimPlugin
+---@field id string
+---@field flag string
+---@field argField string
+---@field help string
+---@field multiSeedColumn? string
+---@field create fun(ctx: EconomySimContext): EconomySimActor
+---@field update fun(actor: EconomySimActor, dt: number, ctx: EconomySimContext)
+---@field report fun(actor: EconomySimActor, ctx: EconomySimContext, out: fun(fmt: string, ...))
+---@field parseMultiSeed? fun(text: string): number
+---@field selftest? fun(ctx: EconomySimContext, check: fun(cond: boolean, msg: string))
+
 ---@class EconomySimActor
 ---@field name? string
+---@field itemLabel? string
 ---@field hold? StockComponent
 ---@field harvested? integer
 ---@field earned? integer
 ---@field scrapped? integer
 ---@field credits? number
+---@field startCredits? number
+---@field spent? number
+---@field paid? number
+---@field trips? integer
+---@field cycles? integer
+---@field timer? number
 ---@field recipe? ProductionDefinition
----@field [string] unknown
 
 ---@class EconomySimContext
----@field args table<string, unknown>
----@field systems table<integer, table<string, unknown>>
+---@field args EconomySimArgs
+---@field systems HeadlessSystemRef[]
 ---@field homeStations HeadlessEntity[]
 ---@field Items Items
----@field OreData table<string, unknown>
+---@field OreData OreData
 ---@field MarketSystem MarketSystem
 ---@field StationTradeSystem StationTradeSystem
 ---@field PlayerWallet PlayerWallet
 ---@field StockComponent StockComponent
----@field SeedStub unknown
----@field WorkforceComponent unknown
----@field OrderBookComponent unknown
+---@field SeedStub HeadlessSeedComponent
+---@field WorkforceComponent WorkforceComponent
+---@field OrderBookComponent OrderBookComponent
 ---@field makeEntity fun(name?: string): HeadlessEntity
 ---@field useStore fun(store: StockComponent|nil)
 ---@field bestQuote fun(itemId: integer, side: string): HeadlessEntity|nil, number|nil
@@ -81,6 +113,7 @@ function HoldAccounting.sellAllAtBest(actor, ctx)
     local earnedDelta, scrappedDelta = 0, 0
     for _, row in ipairs(rows) do
         if row.units > 0 then
+            ---@type HeadlessEntity|nil, number|nil, HeadlessEntity|nil, number|nil
             local best, bestBid, bestBase, bestValue
             for _, station in ipairs(homeStations) do
                 local bid = MarketSystem:quote(station, row.item.id).bid

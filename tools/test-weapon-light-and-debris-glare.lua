@@ -17,6 +17,7 @@
   Exit status 1 on any assertion failure.
 ------------------------------------------------------------------------------]]
 
+---@type string
 local repoRoot = (function()
     local thisFile = debug.getinfo(1, "S").source:gsub("^@", "")
     local dir = thisFile:match("^(.*)[/\\]tools[/\\]test%-weapon%-light%-and%-debris%-glare%.lua$")
@@ -26,11 +27,12 @@ end)()
 package.path = table.concat({
     repoRoot .. "/script/?.lua",
     repoRoot .. "/script/?/__init__.lua",
+    repoRoot .. "/tools/?.lua",
     package.path,
 }, ";")
 
 -- Shared headless engine shims
-local HeadlessEnv = dofile(repoRoot .. "/tools/lib/headless_env.lua")
+local HeadlessEnv = require("lib.headless_env")
 HeadlessEnv.setup({ repoRoot = repoRoot, quietWarn = true })
 
 local function makeColor(r, g, b, a)
@@ -78,7 +80,33 @@ local COMP = {
     Render = "Render",
 }
 
+---@class TestMockPointLight
+---@field _compType PointLightComponent|Component|table<string, function>|string
+---@field enabled boolean
+---@field _color { r: number, g: number, b: number, a: number }
+---@field _radius number
+---@field _intensity number
+---@field isEnabled fun(self: TestMockPointLight): boolean
+---@field getColor fun(self: TestMockPointLight): { r: number, g: number, b: number, a: number }
+---@field getRadius fun(self: TestMockPointLight): number
+---@field getIntensity fun(self: TestMockPointLight): number
+---@field setIntensity fun(self: TestMockPointLight, v: number)
+---@field getSources? fun(): { pos: Position, radius: number, intensity: number, color: { r: number, g: number, b: number, a: number } }[]
+
+---@class TestMockEntity
+---@field id integer
+---@field name? string
+---@field _components? table<PointLightComponent|Component|table<string, function>|string, TestMockPointLight>
+---@field isValid fun(): boolean
+---@field get fun(self: TestMockEntity, key: PointLightComponent|Component|table<string, function>|string): TestMockPointLight|nil
+
+---@class TestRegistryEntry
+---@field entity TestMockEntity
+---@field component TestMockPointLight
+
+---@type table<PointLightComponent|Component|table<string, function>|string, TestRegistryEntry[]>
 local registryEntries = {}
+---@type TestMockEntity[]
 local createdEntities = {}
 
 HeadlessEnv.setPreload("Core.ECS.Registry", function()
@@ -104,9 +132,10 @@ HeadlessEnv.setPreload("Core.ECS.Entity", function()
     return {
         Create = function(name, ...)
             nextEntityId = nextEntityId + 1
+            ---@type table<table<string, function>|string, TestMockPointLight>
             local comps = {}
             for i = 1, select("#", ...) do
-                local c = select(i, ...)
+                local c = select(i, ...) --[[@as TestMockPointLight]]
                 if type(c) == "table" and c._compType then
                     comps[c._compType] = c
                 end
@@ -260,6 +289,12 @@ do
         string.format("PointLightSystem.UNBOUNDED_REACH expected %.4f, got %s",
             expectedFallback, tostring(PointLightSystem.UNBOUNDED_REACH)))
 
+    ---@param id integer
+    ---@param pos Position
+    ---@param radius number
+    ---@param intensity number
+    ---@param sources? { pos: Position, radius: number, intensity: number, color: { r: number, g: number, b: number, a: number } }[]
+    ---@return TestRegistryEntry
     local function makeLightEntity(id, pos, radius, intensity, sources)
         local transform = PhysicsComponents.Transform()
         transform:setPos(pos)
@@ -276,10 +311,11 @@ do
                 return nil
             end,
         }
-        return { entity = entity, component = lightCmp }
+        return { entity = entity --[[@as TestMockEntity]], component = lightCmp --[[@as TestMockPointLight]] }
     end
 
-    registryEntries[RenderingComponents.PointLight] = {
+    local pointLightKey = RenderingComponents.PointLight --[[@as Component]]
+    registryEntries[pointLightKey] = {
         makeLightEntity(1, Position(1, 0, 0), 0.0, 0.5),
         makeLightEntity(2, Position(2, 0, 0), -1.0, 0.5),
         makeLightEntity(3, Position(3, 0, 0), 0.75, 0.5),
@@ -384,11 +420,12 @@ do
     local damage = 40
     local expectedBaseIntensity = spark.intensity * math.min(2, 0.5 + damage / 40)
 
+    local pointLightKey = RenderingComponents.PointLight --[[@as Component]]
     -- 3a: Followed player ship gets ImpactGlare.isOwn attenuation
     createdEntities = {}
     DebrisImpact.strike(playerShip, damage, Position(1, 2, 3), spark)
     check(#createdEntities == 1, "DebrisImpact.strike spawns one ImpactEffectEntity for playerShip")
-    local playerLight = createdEntities[1]:get(RenderingComponents.PointLight)
+    local playerLight = assert(createdEntities[1]:get(pointLightKey))
     check(approx(playerLight:getRadius(), spark.radius * ImpactGlare.OWN_REACH),
         string.format("followed ship debris radius expected %.4f, got %.4f",
             spark.radius * ImpactGlare.OWN_REACH, playerLight:getRadius()))
@@ -400,7 +437,7 @@ do
     createdEntities = {}
     DebrisImpact.strike(npcShip, damage, Position(1, 2, 3), spark)
     check(#createdEntities == 1, "DebrisImpact.strike spawns one ImpactEffectEntity for npcShip")
-    local npcLight = createdEntities[1]:get(RenderingComponents.PointLight)
+    local npcLight = assert(createdEntities[1]:get(pointLightKey))
     check(approx(npcLight:getRadius(), spark.radius),
         string.format("other ship debris radius expected %.4f, got %.4f",
             spark.radius, npcLight:getRadius()))
@@ -412,7 +449,7 @@ do
     createdEntities = {}
     DebrisImpact.strike(idlessShip, damage, Position(1, 2, 3), spark)
     check(#createdEntities == 1, "DebrisImpact.strike spawns one ImpactEffectEntity for id-less ship")
-    local idlessLight = createdEntities[1]:get(RenderingComponents.PointLight)
+    local idlessLight = assert(createdEntities[1]:get(pointLightKey))
     check(approx(idlessLight:getRadius(), spark.radius),
         string.format("id-less ship debris radius expected %.4f, got %.4f",
             spark.radius, idlessLight:getRadius()))

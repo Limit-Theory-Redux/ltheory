@@ -18,21 +18,57 @@ local FactionTariffs = {
     multiSeedColumn = "tariffs",
 }
 
+---@class FactionTariffsRepStub
+---@field standings table<string, number>
+---@field modify fun(self: FactionTariffsRepStub, faction: string, delta?: number)
+---@field get fun(self: FactionTariffsRepStub, faction: string): number
+---@field set? fun(self: FactionTariffsRepStub, faction: string, val: number)
+---@field isHostile fun(self: FactionTariffsRepStub, faction: string): boolean
+
+---@class FactionTariffsActor : EconomySimActor
+---@field name string
+---@field rep FactionTariffsRepStub
+---@field polityId string
+---@field stationKey string
+---@field timer number
+---@field samples integer
+---@field grossVolume number
+---@field baseTaxPaid number
+---@field tariffTaxPaid number
+---@field maxTariff number
+---@field embargoTriggered boolean
+---@field credits number
+
+---@return FactionTariffsRepStub
 local function ensureReputationStub()
+    ---@type FactionTariffsRepStub|nil
     local rep = package.loaded["Modules.NPC.Reputation"]
     if not rep or not rep.get or not rep.isHostile then
+        ---@type table<string, number>
         local standings = {}
         rep = {
             standings = standings,
+            ---@param _self FactionTariffsRepStub
+            ---@param faction string
+            ---@param delta? number
             modify = function(_self, faction, delta)
                 standings[faction] = (standings[faction] or 0) + (delta or 0)
             end,
+            ---@param _self FactionTariffsRepStub
+            ---@param faction string
+            ---@return number
             get = function(_self, faction)
                 return standings[faction] or 0
             end,
+            ---@param _self FactionTariffsRepStub
+            ---@param faction string
+            ---@param val number
             set = function(_self, faction, val)
                 standings[faction] = val
             end,
+            ---@param _self FactionTariffsRepStub
+            ---@param faction string
+            ---@return boolean
             isHostile = function(_self, faction)
                 return (standings[faction] or 0) < (Config.game.influence.embargoBelow or -0.15)
             end,
@@ -42,6 +78,7 @@ local function ensureReputationStub()
     return rep
 end
 
+---@return string, string
 local function ensureTariffPolity()
     local id = "tariff_polity"
     Polities.byId = Polities.byId or {}
@@ -59,6 +96,8 @@ local function ensureTariffPolity()
     return id, "99:1"
 end
 
+---@param _ctx EconomySimContext
+---@return FactionTariffsActor
 function FactionTariffs.create(_ctx)
     local rep = ensureReputationStub()
     local polityId, stationKey = ensureTariffPolity()
@@ -78,7 +117,7 @@ function FactionTariffs.create(_ctx)
     }
 end
 
----@param actor EconomySimActor
+---@param actor FactionTariffsActor
 ---@param dt number
 ---@param ctx EconomySimContext
 function FactionTariffs.update(actor, dt, ctx)
@@ -87,17 +126,19 @@ function FactionTariffs.update(actor, dt, ctx)
     actor.timer = actor.timer - 3600
     actor.samples = actor.samples + 1
 
-    local savedTaken = Polities.taken[actor.polityId]
+    ---@type table<string, number>
+    local takenMap = Polities.taken
+    local savedTaken = takenMap[actor.polityId]
     local savedRep = actor.rep:get(actor.polityId)
 
     -- Baseline neutral rates (taken = 0, standing = 0)
-    Polities.taken[actor.polityId] = 0
+    takenMap[actor.polityId] = 0
     if actor.rep.set then actor.rep:set(actor.polityId, 0) end
     local neutral = ctx.MarketSystem.playerRates(actor.stationKey)
 
     -- Escalating resentment: taken grows by 0.10 per hour up to 1.0
     local taken = math.min(1.0, actor.samples * 0.10)
-    Polities.taken[actor.polityId] = taken
+    takenMap[actor.polityId] = taken
     local escalated = ctx.MarketSystem.playerRates(actor.stationKey)
     actor.maxTariff = math.max(actor.maxTariff, escalated.tariff or 1.0)
 
@@ -114,10 +155,10 @@ function FactionTariffs.update(actor, dt, ctx)
         if emb.embargo then actor.embargoTriggered = true end
         actor.rep:set(actor.polityId, savedRep)
     end
-    Polities.taken[actor.polityId] = savedTaken
+    takenMap[actor.polityId] = savedTaken
 end
 
----@param actor EconomySimActor
+---@param actor FactionTariffsActor
 ---@param ctx EconomySimContext
 ---@param out fun(fmt: string, ...)
 function FactionTariffs.report(actor, ctx, out)
@@ -133,6 +174,8 @@ function FactionTariffs.parseMultiSeed(text)
     return tonumber(text:match("Faction Tariffs:.-%+(%-?%d+) cr/h overhead")) or 0
 end
 
+---@param ctx EconomySimContext
+---@param check fun(cond: boolean, msg: string)
 function FactionTariffs.selftest(ctx, check)
     local actor = FactionTariffs.create(ctx)
     FactionTariffs.update(actor, 3600, ctx)

@@ -7,6 +7,7 @@
   consistent engine shim layer.
 ----------------------------------------------------------------------------]]
 
+---@class HeadlessEnv
 local HeadlessEnv = {}
 
 ---@class HeadlessRNG
@@ -20,18 +21,20 @@ local HeadlessEnv = {}
 
 --- Install a headless engine shim into `_G` without polluting workspace-wide
 --- LuaLS global type definitions or triggering read-only global warnings.
+---@generic T
 ---@param name string
----@param value unknown
+---@param value T
 function HeadlessEnv.setGlobal(name, value)
     rawset(_G, name, value)
 end
 
 --- Register a `package.preload` module mock without triggering cross-file
 --- `duplicate-set-field` collisions in LuaLS.
+---@generic T
 ---@param name string
----@param loader fun(): unknown
+---@param loader fun(): T
 function HeadlessEnv.setPreload(name, loader)
-    package.preload[name] = loader
+    rawset(package.preload, name, loader)
 end
 
 --- Resolve the repository root from this module's path.

@@ -17,8 +17,10 @@
 ------------------------------------------------------------------------------]]
 
 local ffi  = require("ffi")
+---@type { on: fun(file?: string), off: fun() }
 local jitv = require("jit.v")
 
+---@type string
 local repoRoot = (function()
     local thisFile = debug.getinfo(1, "S").source:gsub("^@", "")
     local dir = thisFile:match("^(.*)[/\\]tools[/\\]test%-registry%-iter%.lua$")
@@ -28,11 +30,12 @@ end)()
 package.path = table.concat({
     repoRoot .. "/script/?.lua",
     repoRoot .. "/script/?/__init__.lua",
+    repoRoot .. "/tools/?.lua",
     package.path,
 }, ";")
 
 -- Minimal standalone bootstrap matching the game runtime globals used by Registry.
-local HeadlessEnv = dofile(repoRoot .. "/tools/lib/headless_env.lua")
+local HeadlessEnv = require("lib.headless_env")
 rawset(table, "unpack", table.unpack or unpack)
 HeadlessEnv.setGlobal("insert", table.insert)
 HeadlessEnv.setGlobal("remove", table.remove)
@@ -60,6 +63,9 @@ dofile(repoRoot .. "/script/Core/Util/TableLengthMetamethod.lua")
 
 local Registry  = require("Core.ECS.Registry")
 local Component = require("Core.ECS.Component")
+
+---@class TestTagComponent : Component
+---@field tag integer|string
 
 local function makeCompClass(name)
     return Subclass(name, Component, function(self, tag)
@@ -138,7 +144,9 @@ end)
 -- 2. Single-component iteration and Entity(id) handle identity
 --------------------------------------------------------------------------------
 runTest("single-component iteration visits all entities and preserves Entity handles", function()
+    ---@type table<Entity, Component>
     local expected = {}
+    ---@type Entity[]
     local handles = {}
     for i = 1, 25 do
         local e = Registry:createEntity()
@@ -147,6 +155,7 @@ runTest("single-component iteration visits all entities and preserves Entity han
         expected[e] = comp
     end
 
+    ---@type table<Entity, boolean>
     local seen = {}
     local count = 0
     for entity, comp in Registry:iterEntities(CompA) do
@@ -163,7 +172,9 @@ end)
 -- 3. Multi-component intersection (arities 2, 3, 4, 5, and 6)
 --------------------------------------------------------------------------------
 runTest("2-component intersection preserves return order regardless of storage sizes", function()
+    ---@type Entity[]
     local handles = {}
+    ---@type table<Entity, Component[]>
     local expected = {}
     -- 20 entities with CompA, only 4 with CompB (CompB is smaller driver)
     for i = 1, 20 do
@@ -199,7 +210,9 @@ runTest("2-component intersection preserves return order regardless of storage s
 end)
 
 runTest("3-, 4-, 5-, and 6-component intersections return exact components in order", function()
+    ---@type Entity[]
     local handles = {}
+    ---@type table<Entity, (Component|nil)[]>
     local full = {}
     for i = 1, 30 do
         local e = Registry:createEntity()
@@ -239,7 +252,9 @@ runTest("3-, 4-, 5-, and 6-component intersections return exact components in or
     assert(c5 == 4, "expected 4 for 5-comp, got " .. c5)
 
     local c6 = 0
-    for e, a, b, c, d, ev, f in Registry:iterEntities(CompA, CompB, CompC, CompD, CompE, CompF) do
+    ---@type fun(): Entity|nil, Component, Component, Component, Component, Component, Component
+    local iter6 = Registry:iterEntities(CompA, CompB, CompC, CompD, CompE, CompF)
+    for e, a, b, c, d, ev, f in iter6 do
         assert(
             a == full[e][1] and b == full[e][2] and c == full[e][3]
             and d == full[e][4] and ev == full[e][5] and f == full[e][6],
@@ -255,6 +270,7 @@ end)
 -- 4. Swap-remove safety during iteration
 --------------------------------------------------------------------------------
 runTest("swap-remove safety during single-component iteration", function()
+    ---@type Entity[]
     local handles = {}
     for i = 1, 20 do
         local e = Registry:createEntity()
@@ -262,11 +278,13 @@ runTest("swap-remove safety during single-component iteration", function()
         Registry:add(e, CompA(i))
     end
 
+    ---@type table<integer, boolean>
     local visited = {}
     for e, a in Registry:iterEntities(CompA) do
-        assert(not visited[a.tag], "visited entity twice during swap-remove: " .. tostring(a.tag))
-        visited[a.tag] = true
-        if a.tag % 2 == 0 then
+        local aTag = (a --[[@as TestTagComponent]]).tag --[[@as integer]]
+        assert(not visited[aTag], "visited entity twice during swap-remove: " .. tostring(aTag))
+        visited[aTag] = true
+        if aTag % 2 == 0 then
             Registry:remove(e, CompA)
         end
     end
@@ -277,7 +295,7 @@ runTest("swap-remove safety during single-component iteration", function()
 
     local remaining = 0
     for _, a in Registry:iterEntities(CompA) do
-        assert(a.tag % 2 == 1, "even component should have been removed")
+        assert(((a --[[@as TestTagComponent]]).tag --[[@as integer]]) % 2 == 1, "even component should have been removed")
         remaining = remaining + 1
     end
     assert(remaining == 10, "expected 10 remaining, got " .. remaining)
@@ -285,6 +303,7 @@ runTest("swap-remove safety during single-component iteration", function()
 end)
 
 runTest("swap-remove safety during multi-component iteration and full drain", function()
+    ---@type Entity[]
     local handles = {}
     for i = 1, 15 do
         local e = Registry:createEntity()
@@ -296,12 +315,15 @@ runTest("swap-remove safety during multi-component iteration and full drain", fu
     end
 
     -- Destroy every matched entity during multi-component iteration (drains driver to 0)
+    ---@type table<integer, boolean>
     local visited = {}
     local count = 0
     for e, a, b in Registry:iterEntities(CompA, CompB) do
-        assert(a.tag == b.tag, "mismatched components on entity")
-        assert(not visited[a.tag], "duplicate visit during multi-comp destroy")
-        visited[a.tag] = true
+        local aTag = (a --[[@as TestTagComponent]]).tag --[[@as integer]]
+        local bTag = (b --[[@as TestTagComponent]]).tag --[[@as integer]]
+        assert(aTag == bTag, "mismatched components on entity")
+        assert(not visited[aTag], "duplicate visit during multi-comp destroy")
+        visited[aTag] = true
         count = count + 1
         Registry:destroyEntity(e)
     end
@@ -321,6 +343,7 @@ runTest("swap-remove safety during multi-component iteration and full drain", fu
 end)
 
 runTest("index clamping when multiple elements are removed per step", function()
+    ---@type Entity[]
     local handles = {}
     for i = 1, 10 do
         local e = Registry:createEntity()
@@ -366,8 +389,9 @@ runTest("regression: Registry:iterEntities does not use a coroutine", function()
 
     -- Also verify Registry.lua source for iterEntities has no coroutine.wrap / yield
     local f = assert(io.open(repoRoot .. "/script/Core/ECS/Registry.lua", "r"))
-    local src = f:read("*a")
+    local src = assert(f:read("*a")) --[[@as string]]
     f:close()
+    ---@type string|nil
     local iterBody = src:match("function Registry:iterEntities%(.-%)(.-)\nend")
     assert(iterBody, "could not locate Registry:iterEntities in Registry.lua")
     assert(not iterBody:find("coroutine%.wrap"), "Registry:iterEntities must not use coroutine.wrap")
@@ -393,6 +417,7 @@ runTest("regression: storage.dense has no __len metamethod (LUA52COMPAT JIT safe
 end)
 
 runTest("regression: zero LuaJIT trace aborts in Registry:iterEntities under jit.v", function()
+    ---@type Entity[]
     local handles = {}
     for i = 1, 500 do
         local e = Registry:createEntity()
@@ -408,35 +433,38 @@ runTest("regression: zero LuaJIT trace aborts in Registry:iterEntities under jit
     jit.flush()
     jitv.on(traceLog)
 
-    local acc = 0
-    for _, a in Registry:iterEntities(CompA) do
-        acc = acc + a.tag
+    local acc1, acc2, acc3, acc4, acc5 = 0, 0, 0, 0, 0
+    for _, a in Registry:iterEntities(CompA) --[[@as fun(): Entity?, TestTagComponent?]] do
+        acc1 = acc1 + a.tag
     end
-    for _, a, b in Registry:iterEntities(CompA, CompB) do
-        acc = acc + a.tag + b.tag
+    for _, a, b in Registry:iterEntities(CompA, CompB) --[[@as fun(): Entity?, TestTagComponent?, TestTagComponent?]] do
+        acc2 = acc2 + a.tag + b.tag
     end
-    for _, a, b, c in Registry:iterEntities(CompA, CompB, CompC) do
-        acc = acc + a.tag + b.tag + c.tag
+    for _, a, b, c in Registry:iterEntities(CompA, CompB, CompC) --[[@as fun(): Entity?, TestTagComponent?, TestTagComponent?, TestTagComponent?]] do
+        acc3 = acc3 + a.tag + b.tag + c.tag
     end
-    for _, a, b, c, d in Registry:iterEntities(CompA, CompB, CompC, CompD) do
-        acc = acc + a.tag + b.tag + c.tag + d.tag
+    for _, a, b, c, d in Registry:iterEntities(CompA, CompB, CompC, CompD) --[[@as fun(): Entity?, TestTagComponent?, TestTagComponent?, TestTagComponent?, TestTagComponent?]] do
+        acc4 = acc4 + a.tag + b.tag + c.tag + d.tag
     end
-    for _, a, b, c, d, ev in Registry:iterEntities(CompA, CompB, CompC, CompD, CompE) do
-        acc = acc + a.tag + b.tag + c.tag + d.tag + ev.tag
+    for _, a, b, c, d, ev in Registry:iterEntities(CompA, CompB, CompC, CompD, CompE) --[[@as fun(): Entity?, TestTagComponent?, TestTagComponent?, TestTagComponent?, TestTagComponent?, TestTagComponent?]] do
+        acc5 = acc5 + a.tag + b.tag + c.tag + d.tag + ev.tag
     end
+    local acc = acc1 + acc2 + acc3 + acc4 + acc5
 
     jitv.off()
     assert(acc > 0)
     assert(#handles == 500)
 
     local f = assert(io.open(traceLog, "r"))
-    local logContent = f:read("*a")
+    local logContent = assert(f:read("*a")) --[[@as string]]
     f:close()
     os.remove(traceLog)
 
+    ---@type string[]
     local aborts = {}
     local compiled = 0
     for line in logContent:gmatch("[^\r\n]+") do
+        ---@cast line string
         if line:find("^%[TRACE%s+%d+") then
             compiled = compiled + 1
         elseif line:find("^%[TRACE%s+%-%-%-") and line:find("Registry%.lua") then
