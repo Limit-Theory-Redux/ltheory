@@ -77,16 +77,13 @@ permissions:
     contents: read
 
 jobs:
-    lua-check:
-        name: luacheck & lua-language-server
+    lua-fast-checks:
+        name: Lua fast checks & luacheck
         runs-on: ubuntu-latest
-        timeout-minutes: 20
+        timeout-minutes: 10
         steps:
             - name: Checkout
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-              with:
-                  # Full-tree checks need no history; --mode changed diffs HEAD~1.
-                  fetch-depth: 2
 
             # A save layout change with no SaveGame.SCHEMA bump: old saves
             # would load and break at runtime, where lint cannot see.
@@ -115,6 +112,17 @@ jobs:
               with:
                   args: script tools --config .luacheckrc --no-color --codes
 
+    lua-typecheck:
+        name: Lua type analysis (lua-language-server)
+        runs-on: ubuntu-latest
+        timeout-minutes: 20
+        steps:
+            - name: Checkout
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  # Full-tree checks need no history; --mode changed diffs HEAD~1.
+                  fetch-depth: 2
+
             # The pinned LuaLS version lives in lua_check.py alone; the script
             # downloads it on a cache miss.
             - name: Pinned lua-language-server version
@@ -132,3 +140,23 @@ jobs:
               run: |
                   MODE="${{ github.event_name == 'workflow_dispatch' && inputs.scope || 'all' }}"
                   python3 tools/ci/lua_check.py --mode "$MODE" --checklevel Warning --skip-luacheck
+
+    lua-check:
+        name: luacheck & lua-language-server
+        needs: [lua-fast-checks, lua-typecheck]
+        if: always()
+        runs-on: ubuntu-latest
+        timeout-minutes: 5
+        steps:
+            - name: Verify parallel Lua check jobs
+              shell: bash
+              env:
+                  FAST_RESULT: ${{ needs.lua-fast-checks.result }}
+                  TYPECHECK_RESULT: ${{ needs.lua-typecheck.result }}
+              run: |
+                  echo "lua-fast-checks: ${FAST_RESULT}"
+                  echo "lua-typecheck: ${TYPECHECK_RESULT}"
+                  if [ "${FAST_RESULT}" != "success" ] || [ "${TYPECHECK_RESULT}" != "success" ]; then
+                      echo "Lua static analysis gate failed (lua-fast-checks=${FAST_RESULT}, lua-typecheck=${TYPECHECK_RESULT})." >&2
+                      exit 1
+                  fi

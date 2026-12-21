@@ -57,14 +57,15 @@ docker build .
 ```bash
 python3 tools/ci/run_lua_tests.py
 luajit tools/code-check.lua
-python3 tools/ci/lua_check.py --mode all --checklevel Warning
-luacheck script --config .luacheckrc --no-color --codes
+luacheck script tools --config .luacheckrc --no-color --codes
+python3 tools/ci/lua_check.py --mode all --checklevel Warning --skip-luacheck
 python3 tools/ci/config_check.py
 python3 tools/ci/resource_check.py
 python3 tools/ci/save_schema.py
 python3 tools/ci/workflow_pin_check.py
 python3 tools/ci/workflow_hardening_check.py
 ```
+(Omit `--skip-luacheck` on `tools/ci/lua_check.py` to run `luacheck` and `lua-language-server` together in a single command.)
 To run the optional 30-iteration save-worker latency benchmark locally, pass `--bench`:
 ```bash
 luajit tools/save-worker-test.lua --bench
