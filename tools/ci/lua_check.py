@@ -272,15 +272,28 @@ SUPPRESSION_PATTERNS = (
 )
 
 
+META_MANUAL_DIR = "engine/lib/phx/script/meta_manual"
+META_MANUAL_SUPPRESSION_PATTERNS = (
+    (
+        re.compile(r"table\s*<\s*string\s*,\s*any\s*>"),
+        "`table<string, any>` in meta_manual/ disables LuaLS field and nil checks: "
+        "use an explicit `---@class (exact)` or typed map",
+    ),
+)
+
+
 def suppression_files() -> list[Path]:
     return list_checked_lua_files()
 
 
 def find_suppressions(rel_path: str, text: str) -> list[Diagnostic]:
     """Every line of `text` that tells a checker to look away."""
+    patterns = SUPPRESSION_PATTERNS
+    if rel_path.startswith(f"{META_MANUAL_DIR}/"):
+        patterns = (*SUPPRESSION_PATTERNS, *META_MANUAL_SUPPRESSION_PATTERNS)
     found: list[Diagnostic] = []
     for number, line in enumerate(text.splitlines(), start=1):
-        for pattern, message in SUPPRESSION_PATTERNS:
+        for pattern, message in patterns:
             match = pattern.search(line)
             if match:
                 found.append(Diagnostic("suppression", rel_path, number, match.start() + 1, "error",
@@ -401,14 +414,28 @@ def confirm_no_unknown(
     rerun_luals: Callable[[], list[Diagnostic]] | None = None,
     baseline: dict[str, int] | None = None,
 ) -> list[Diagnostic]:
-    """Run `check_no_unknown`, re-verifying once on failure to filter LuaLS hash-order flakes."""
+    """Run `check_no_unknown`, re-verifying once on failure to filter LuaLS hash-order flakes.
+
+    A file is confirmed *over* its allowance only if the intersection of both
+    passes exceeds the baseline; a file is confirmed *stale* only if both passes
+    independently fall below the baseline (preventing a downward hash-order flake
+    in either pass from producing a false stale-baseline error).
+    """
     diags = check_no_unknown(no_unknown_by_file, target_set, baseline=baseline)
     if not diags or rerun_luals is None:
         return diags
     print("Re-running lua-language-server once to confirm no-unknown findings...", flush=True)
     _, second_by_file = no_unknown.partition_diagnostics(rerun_luals())
     confirmed = no_unknown.intersect_findings(no_unknown_by_file, second_by_file)
-    return check_no_unknown(confirmed, target_set, baseline=baseline)
+    base = no_unknown.load_baseline() if baseline is None else baseline
+    first_counts = no_unknown.count_by_file(no_unknown_by_file)
+    second_counts = no_unknown.count_by_file(second_by_file)
+    confirmed_diags = check_no_unknown(confirmed, target_set, baseline=base)
+    return [
+        d for d in confirmed_diags
+        if d.code != "no-unknown-baseline"
+        or max(first_counts.get(d.file, 0), second_counts.get(d.file, 0)) < base.get(d.file, 0)
+    ]
 
 
 def update_no_unknown_baseline(
@@ -518,6 +545,183 @@ def find_untyped_luarc_globals(
 
 def check_luarc_globals() -> list[Diagnostic]:
     return find_untyped_luarc_globals()
+
+
+# --------------------------------------------------------------------------- global namespace sync
+
+GLOBALS_META_REL = "engine/lib/phx/script/meta_manual/Globals.lua"
+NAMESPACE_CLASSES = {
+    "Enums": "EnumsNamespace",
+    "Config": "ConfigNamespace",
+    "GameState": "GameStateNamespace",
+    "Render": "RenderNamespace",
+    "UI": "UINamespace",
+    "UICore": "UICoreNamespace",
+    "UILayout": "UILayoutNamespace",
+    "UIComponent": "UIComponentNamespace",
+}
+META_CLASS_RE = re.compile(r"^---@class(?:\s*\([^)]*\))?\s+([A-Za-z_]\w*)\b")
+META_FIELD_RE = re.compile(r"^---@field\s+(?:public\s+)?([A-Za-z_]\w*)\??\b")
+
+
+def declared_namespace_keys(globals_path: Path) -> tuple[dict[str, set[str]], dict[str, int]]:
+    """Return (namespace -> declared top-level field names, namespace -> 1-based class line)."""
+    class_to_ns = {cls: ns for ns, cls in NAMESPACE_CLASSES.items()}
+    declared: dict[str, set[str]] = {ns: set() for ns in NAMESPACE_CLASSES}
+    class_lines: dict[str, int] = {}
+    current_ns: str | None = None
+    for lineno, line in enumerate(globals_path.read_text(encoding="utf-8", errors="replace").splitlines(), start=1):
+        m_cls = META_CLASS_RE.match(line)
+        if m_cls:
+            current_ns = class_to_ns.get(m_cls.group(1))
+            if current_ns is not None:
+                class_lines[current_ns] = lineno
+            continue
+        if current_ns is not None:
+            m_fld = META_FIELD_RE.match(line)
+            if m_fld:
+                declared[current_ns].add(m_fld.group(1))
+            elif not line.startswith("---"):
+                current_ns = None
+    return declared, class_lines
+
+
+def _scan_prefixed_keys(
+    files: Iterable[Path],
+    prefix: str,
+    repo_root: Path,
+    include_methods: bool = False,
+) -> dict[str, str]:
+    keys: dict[str, str] = {}
+    assign_re = re.compile(rf"^{re.escape(prefix)}\.([A-Za-z_]\w*)(?:\s*=|\s*\.)")
+    fn_re = re.compile(rf"^function\s+{re.escape(prefix)}[:.]([A-Za-z_]\w*)\s*\(") if include_methods else None
+    for path in files:
+        rel = path.relative_to(repo_root).as_posix()
+        for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+            m = assign_re.match(line)
+            if m:
+                keys.setdefault(m.group(1), rel)
+            elif fn_re:
+                m2 = fn_re.match(line)
+                if m2:
+                    keys.setdefault(m2.group(1), rel)
+    return keys
+
+
+def _scan_gamestate_keys(gamestate_path: Path, repo_root: Path) -> dict[str, str]:
+    keys: dict[str, str] = {}
+    if not gamestate_path.is_file():
+        return keys
+    rel = gamestate_path.relative_to(repo_root).as_posix()
+    in_root_table = False
+    for line in gamestate_path.read_text(encoding="utf-8", errors="replace").splitlines():
+        if not in_root_table:
+            if re.match(r"^GameState\s*=\s*\{", line):
+                in_root_table = True
+                continue
+        else:
+            if line.startswith("}"):
+                in_root_table = False
+                continue
+            m_tbl = re.match(r"^\s+([A-Za-z_]\w*)\s*=", line)
+            if m_tbl:
+                keys.setdefault(m_tbl.group(1), rel)
+            continue
+        m_assign = re.match(r"^GameState\.([A-Za-z_]\w*)\s*=", line)
+        if m_assign:
+            keys.setdefault(m_assign.group(1), rel)
+            continue
+        m_fn = re.match(r"^function\s+GameState[:.]([A-Za-z_]\w*)\s*\(", line)
+        if m_fn:
+            keys.setdefault(m_fn.group(1), rel)
+    return keys
+
+
+def expected_namespace_keys(repo_root: Path = REPO_ROOT) -> dict[str, dict[str, str]]:
+    """Collect expected top-level keys for each global namespace from script/."""
+    expected: dict[str, dict[str, str]] = {ns: {} for ns in NAMESPACE_CLASSES}
+
+    enums_dir = repo_root / "script" / "Enums"
+    if enums_dir.is_dir():
+        expected["Enums"] = _scan_prefixed_keys(sorted(enums_dir.glob("*.lua")), "Enums", repo_root)
+
+    config_dir = repo_root / "script" / "Config"
+    if config_dir.is_dir():
+        config_files = [
+            p for p in sorted(config_dir.rglob("*.lua"))
+            if "Rulesets" not in p.parts and "Scenarios" not in p.parts and p.name != "__init__.lua"
+        ]
+        expected["Config"] = _scan_prefixed_keys(config_files, "Config", repo_root, include_methods=True)
+
+    expected["GameState"] = _scan_gamestate_keys(repo_root / "script" / "Types" / "GameState.lua", repo_root)
+
+    render_dir = repo_root / "script" / "Render"
+    if render_dir.is_dir():
+        for p in sorted(render_dir.iterdir()):
+            if p.is_file() and p.suffix == ".lua":
+                expected["Render"][p.stem] = p.relative_to(repo_root).as_posix()
+            elif p.is_dir():
+                expected["Render"][p.name] = p.relative_to(repo_root).as_posix()
+
+    ui_dir = repo_root / "script" / "UI"
+    if ui_dir.is_dir():
+        for p in sorted(ui_dir.iterdir()):
+            if p.is_file() and p.suffix == ".lua":
+                expected["UI"][p.stem] = p.relative_to(repo_root).as_posix()
+            elif p.is_dir():
+                expected["UI"][p.name] = p.relative_to(repo_root).as_posix()
+
+    hmgui_dir = ui_dir / "HmGui"
+    if (hmgui_dir / "UICore").is_dir():
+        expected["UICore"] = _scan_prefixed_keys(sorted((hmgui_dir / "UICore").glob("*.lua")), "UICore", repo_root)
+    if (hmgui_dir / "Layouts").is_dir():
+        expected["UILayout"] = _scan_prefixed_keys(sorted((hmgui_dir / "Layouts").glob("*.lua")), "UILayout", repo_root)
+    if (hmgui_dir / "Components").is_dir():
+        expected["UIComponent"] = _scan_prefixed_keys(
+            sorted((hmgui_dir / "Components").rglob("*.lua")), "UIComponent", repo_root
+        )
+
+    return expected
+
+
+def find_namespace_drift(repo_root: Path = REPO_ROOT) -> list[Diagnostic]:
+    """Every runtime top-level namespace key missing from meta_manual/Globals.lua."""
+    globals_path = repo_root / GLOBALS_META_REL
+    if not globals_path.is_file():
+        raise CheckError(f"missing global type stub: {globals_path}")
+    declared, class_lines = declared_namespace_keys(globals_path)
+    expected = expected_namespace_keys(repo_root)
+    found: list[Diagnostic] = []
+    for ns, cls_name in NAMESPACE_CLASSES.items():
+        if ns not in class_lines:
+            found.append(Diagnostic(
+                "namespace-sync",
+                GLOBALS_META_REL,
+                1,
+                1,
+                "error",
+                "namespace-drift",
+                f"missing `---@class (exact) {cls_name}` declaration for global namespace '{ns}'",
+            ))
+            continue
+        line = class_lines[ns]
+        for key in sorted(set(expected[ns]) - declared[ns]):
+            source_rel = expected[ns][key]
+            found.append(Diagnostic(
+                "namespace-sync",
+                GLOBALS_META_REL,
+                line,
+                1,
+                "error",
+                "namespace-drift",
+                f"global namespace '{ns}' is missing key '{key}' (defined in {source_rel}): "
+                f"add `---@field {key} ...` to `{cls_name}` in {GLOBALS_META_REL}",
+            ))
+    return found
+
+
+def check_namespace_sync() -> list[Diagnostic]:
+    return find_namespace_drift()
 
 
 # --------------------------------------------------------------------------- luacheck
@@ -1069,6 +1273,12 @@ def main() -> int:
         print(f"{d.file}:{d.line}:{d.col}: [ERROR] ({d.code}) {d.message}")
     print(f"found {len(luarc_global_diags)} untyped global(s) in .luarc.json.")
 
+    print("\n=== global namespace sync ===")
+    namespace_sync_diags = check_namespace_sync()
+    for d in namespace_sync_diags:
+        print(f"{d.file}:{d.line}:{d.col}: [ERROR] ({d.code}) {d.message}")
+    print(f"found {len(namespace_sync_diags)} global namespace drift issue(s).")
+
     suppression_diags = (
         require_diags
         + suppression_diags
@@ -1076,6 +1286,7 @@ def main() -> int:
         + loose_table_diags
         + no_unknown_diags
         + luarc_global_diags
+        + namespace_sync_diags
     )
 
     all_diags = sorted(luacheck_diags + luals_diags + suppression_diags,

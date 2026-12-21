@@ -91,10 +91,9 @@ function AIWeaponSystem:getWeaponAIConfig(state)
 
     local mount = state.turrets and state.turrets[1]
     if mount then
-        local turret = mount.component
-        local weapon = resolveWeapon(turret)
-        if state._aiDefaultConfig and state._aiDefaultConfigWeapon == weapon then
-            return state._aiDefaultConfig
+        local weapon = state.getResolvedWeapon and state:getResolvedWeapon(1) or resolveWeapon(mount.component)
+        if state._cachedAIConfig and state._cachedAIConfigWeapon == weapon then
+            return state._cachedAIConfig
         end
         local weaponAI = weapon.ai or EMPTY
         local firePolicy = weapon.firePolicy or EMPTY
@@ -103,8 +102,8 @@ function AIWeaponSystem:getWeaponAIConfig(state)
             defaultMode = firePolicy.defaultMode,
             modeBySizeClass = firePolicy.modeBySizeClass,
         }
-        state._aiDefaultConfig = cfg
-        state._aiDefaultConfigWeapon = weapon
+        state._cachedAIConfig = cfg
+        state._cachedAIConfigWeapon = weapon
         return cfg
     end
 
@@ -129,81 +128,34 @@ function AIWeaponSystem:getCandidatesFromRegistry()
 end
 
 ---Candidate resolution order:
----1. state.mountTargetByMount values (per-mount assignments from an
----   external coordinator) - deduplicated into a candidate set.
+---1. state.mountTargetRecords (dense per-mount assignments from WeaponBattery) - deduplicated.
 ---2. state.targetCandidates (explicit list supplied by the host state).
 ---3. ECS registry scan over Targetable entities.
 ---@param state WeaponBattery
 ---@return (WeaponContact|AITargetRecord)[]
 function AIWeaponSystem:getCandidates(state)
-    -- 1. Per-mount assignments: collect distinct contacts already engaged.
-    local mountTargetByMount = state.mountTargetByMount
-    local contactRecords = state.contactRecords
-    if mountTargetByMount and contactRecords then
-        local assigned = state._aiAssignedScratch
-        if not assigned then
-            assigned = {}
-            state._aiAssignedScratch = assigned
-        end
-        local assignedKeys = state._aiAssignedKeys
-        if not assignedKeys then
-            assignedKeys = {}
-            state._aiAssignedKeys = assignedKeys
-        else
-            for i = #assignedKeys, 1, -1 do
-                assigned[assignedKeys[i]] = nil
-                assignedKeys[i] = nil
-            end
-        end
-        local candidates = state._aiCandidatesScratch
+    -- 1. Dense per-mount assignments: collect distinct contacts already engaged (zero allocations).
+    local mountTargetRecords = state.mountTargetRecords
+    if mountTargetRecords and state.hasMountTargets then
+        local candidates = state._aiCandidates
         if not candidates then
             candidates = {}
-            state._aiCandidatesScratch = candidates
-        else
-            for i = #candidates, 1, -1 do
-                candidates[i] = nil
+            state._aiCandidates = candidates
+        end
+        local seenStamp = (state._aiSeenStamp or 0) + 1
+        state._aiSeenStamp = seenStamp
+        local count = 0
+        local mountCount = state.mountCount or #state.turrets
+        for i = 1, mountCount do
+            local candidate = mountTargetRecords[i]
+            if candidate and candidate._aiSeenStamp ~= seenStamp then
+                candidate._aiSeenStamp = seenStamp
+                count = count + 1
+                candidates[count] = candidate
             end
         end
-
-        local count = 0
-        local mountIds = state.mountIds
-        if mountIds then
-            for i = 1, #mountIds do
-                local body = mountTargetByMount[mountIds[i]]
-                local candidate = body and contactRecords[body]
-                if candidate then
-                    local key = candidate.trackKey
-                    if not key then
-                        key = tostring(candidate.id)
-                        candidate.trackKey = key
-                    end
-                    if not assigned[key] then
-                        assigned[key] = true
-                        count = count + 1
-                        assignedKeys[count] = key
-                        candidates[count] = candidate
-                    end
-                end
-            end
-        elseif state.turrets then
-            local turrets = state.turrets
-            for i = 1, #turrets do
-                local body = mountTargetByMount[turrets[i].mountId]
-                local candidate = body and contactRecords[body]
-                if candidate then
-                    local key = candidate.trackKey
-                    if not key then
-                        key = tostring(candidate.id)
-                        candidate.trackKey = key
-                    end
-                    if not assigned[key] then
-                        assigned[key] = true
-                        count = count + 1
-                        assignedKeys[count] = key
-                        candidates[count] = candidate
-                    end
-                end
-            end
+        for i = #candidates, count + 1, -1 do
+            candidates[i] = nil
         end
         if count > 0 then
             return candidates
@@ -264,14 +216,10 @@ function AIWeaponSystem:update(state, dt)
     end
     local pool = candidates
     if excludeEntity then
-        local filtered = state._aiFilteredScratch
+        local filtered = state._aiFilteredCandidates
         if not filtered then
             filtered = {}
-            state._aiFilteredScratch = filtered
-        else
-            for i = #filtered, 1, -1 do
-                filtered[i] = nil
-            end
+            state._aiFilteredCandidates = filtered
         end
         local filteredCount = 0
         for i = 1, #candidates do
@@ -280,6 +228,9 @@ function AIWeaponSystem:update(state, dt)
                 filteredCount = filteredCount + 1
                 filtered[filteredCount] = candidate
             end
+        end
+        for i = #filtered, filteredCount + 1, -1 do
+            filtered[i] = nil
         end
         if filteredCount > 0 then
             pool = filtered

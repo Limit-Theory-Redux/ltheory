@@ -295,6 +295,66 @@ function WeaponSystem:chooseBestTarget(
     return best
 end
 
+---Scalar-return turret aimer for hot tracking loops (zero allocations).
+---@param turret TurretComponent
+---@param sx number
+---@param sy number
+---@param sz number
+---@param tx number
+---@param ty number
+---@param tz number
+---@param dt number
+---@param weapon WeaponDefinition
+---@param baseRotation Quat|nil
+---@param trackingConfig WeaponTrackingConfig|nil
+---@return number yaw, number pitch, boolean ready
+function WeaponSystem:aimTurretScalar(turret, sx, sy, sz, tx, ty, tz, dt, weapon, baseRotation, trackingConfig)
+    local dx = tx - sx
+    local dy = ty - sy
+    local dz = tz - sz
+    local adx, ady, adz = dx, dy, dz
+    if baseRotation then
+        -- Into the mount's axes: the base rotation's inverse (its conjugate, a unit quaternion).
+        local qx = -baseRotation.x
+        local qy = -baseRotation.y
+        local qz = -baseRotation.z
+        local qw = baseRotation.w
+        local txq = 2 * (qy * dz - qz * dy)
+        local tyq = 2 * (qz * dx - qx * dz)
+        local tzq = 2 * (qx * dy - qy * dx)
+        adx = dx + qw * txq + (qy * tzq - qz * tyq)
+        ady = dy + qw * tyq + (qz * txq - qx * tzq)
+        adz = dz + qw * tzq + (qx * tyq - qy * txq)
+    end
+    local rawDesiredYaw, rawDesiredPitch = 0, 0
+    local horizontal = math.sqrt(adx * adx + adz * adz)
+    if horizontal >= ROOT_EPSILON or math.abs(ady) >= ROOT_EPSILON then
+        rawDesiredYaw, rawDesiredPitch = math.atan2(-adx, -adz), math.atan2(ady, horizontal)
+    end
+    local desiredYaw = clamp(rawDesiredYaw, turret.yawMin, turret.yawMax)
+    local desiredPitch = clamp(rawDesiredPitch, turret.pitchMin, turret.pitchMax)
+
+    turret.desiredYaw = desiredYaw
+    turret.desiredPitch = desiredPitch
+    local tracking = trackingConfig or weapon.tracking or EMPTY
+    local step = (tracking.traverseRate or turret.traverseRate) * dt
+    turret.yaw = stepAngle(turret.yaw, desiredYaw, step)
+    turret.pitch = stepAngle(turret.pitch, desiredPitch, step)
+
+    local yawError = math.abs(wrapAngle(rawDesiredYaw - turret.yaw))
+    local pitchError = math.abs(rawDesiredPitch - turret.pitch)
+    local aimError = math.max(yawError, pitchError)
+    local withinLimits = math.abs(rawDesiredYaw - desiredYaw) <= ROOT_EPSILON
+        and math.abs(rawDesiredPitch - desiredPitch) <= ROOT_EPSILON
+    local ready = withinLimits and aimError <= ((tracking.aimTolerance) or 0.01)
+
+    turret.ready = ready
+    turret.aimError = aimError
+    turret.withinAimLimits = withinLimits
+
+    return turret.yaw, turret.pitch, ready
+end
+
 ---@param turret TurretComponent
 ---@param origin Position|Vec3f
 ---@param target Position|Vec3f

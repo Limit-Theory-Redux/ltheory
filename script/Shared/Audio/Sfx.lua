@@ -13,7 +13,7 @@ local function effectiveVolume(gain)
     if not GameState or not GameState.audio or not GameState.audio.soundEnabled then
         return 0
     end
-    local fx = GameState.audio.effectsVolume or GameState.audio.fxVolume or GameState.audio.sfxVolume or 1.0
+    local fx = GameState.audio.effectsVolume or 1.0
     local master = GameState.audio.masterVolume or 1.0
     return math.max(0, math.min(1.5, fx * master * (gain or 1.0)))
 end

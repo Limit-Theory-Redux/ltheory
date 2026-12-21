@@ -2,7 +2,7 @@ use crossbeam::channel::{Receiver, Sender};
 
 use crate::render::{
     CameraState, ClipManager, Environment, ImmBatcher, MaterialArenas, PassEncoder, PassState,
-    PipelineCache, Release, ResourceId, ReturnedChunk, RingOffset, SamplerCache, ScissorUpdate,
+    PipelineCache, Release, ResourceId, ReturnedBuffer, RingOffset, SamplerCache, ScissorUpdate,
     Shader, ShaderErrorQueue, ShaderWatcherInner, TexturePins, UniformRing, VertexRing, ViewBlock,
 };
 
@@ -74,12 +74,20 @@ pub struct RendererData {
 }
 
 impl RendererData {
-    /// Ring memory the executor finished uploading: back into its pool.
-    pub fn recycle_chunk(&mut self, chunk: ReturnedChunk) {
-        if chunk.vertex {
-            self.vertex_ring.recycle(chunk.bytes);
-        } else {
-            self.ring.recycle(chunk.bytes);
+    /// Ring memory and pass command batches the executor finished with: back
+    /// into their pools.
+    pub fn recycle_chunk(&mut self, item: ReturnedBuffer) {
+        match item {
+            ReturnedBuffer::Chunk(chunk) => {
+                if chunk.vertex {
+                    self.vertex_ring.recycle(chunk.bytes);
+                } else {
+                    self.ring.recycle(chunk.bytes);
+                }
+            }
+            ReturnedBuffer::PassCommands(batch) => {
+                self.encoder.recycle(batch);
+            }
         }
     }
 

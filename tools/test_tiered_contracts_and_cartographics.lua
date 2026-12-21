@@ -11,6 +11,7 @@
     - Station tab bar 1920x1080 width budget with Cartographics included
 -----------------------------------------------------------------------------]=]
 
+---@type string
 local repoRoot = (function()
     local thisFile = debug.getinfo(1, "S").source:gsub("^@", "")
     local dir = thisFile:match("^(.*)[/\\]tools[/\\]test_tiered_contracts_and_cartographics%.lua$")
@@ -134,7 +135,9 @@ local galaxy = {
     },
 }
 
+---@type { line: string, color: number[]|nil }[]
 local logged = {}
+---@type { text: string, color: number[]|nil }[]
 local notifications = {}
 local rawGame = {
     currentSystemId = 1,
@@ -324,6 +327,285 @@ leftWidth = leftWidth + divCount * (1 + divMargin * 2)
 local rightActionsWidth = 80 + 220 + 8 + 64 -- Log + Repair hull + gap + PAD
 check(leftWidth + rightActionsWidth < 1920,
     string.format("15-tab bar + actions fits 1920px (estimated %.0fpx)", leftWidth + rightActionsWidth))
+
+------------------------------------------------------------------------------
+-- 9. Regression tests: jump distance cache, versioned dossier cache,
+--    surveyBoard zero-offer throttle, and Cartographics steady-state caching
+------------------------------------------------------------------------------
+local BountyBoard = require("Modules.Economy.Managers.BountyBoard")
+
+-- 9a. Single-source jump distance caching (at most 1 BFS per source system)
+local linkReads = 0
+local rawLinks = {
+    [1] = { a = 1, b = 2 },
+    [2] = { a = 2, b = 3 },
+    [3] = { a = 3, b = 4 },
+}
+local rawInstrumentedGalaxy = {
+    systems = {
+        [1] = { id = 1, name = "Solis",    links = { 1 } },
+        [2] = { id = 2, name = "Kestrel",  links = { 1, 2 } },
+        [3] = { id = 3, name = "Vanguard", links = { 2, 3 } },
+        [4] = { id = 4, name = "Nyx",      links = { 3 } },
+    },
+    links = setmetatable({}, {
+        __index = function(_, k)
+            linkReads = linkReads + 1
+            return rawLinks[k]
+        end,
+    }),
+}
+local instrumentedGalaxy = rawInstrumentedGalaxy --[[@as Galaxy]]
+
+check(BountyBoard.jumpsBetween(instrumentedGalaxy, 1, 4) == 3, "jumpsBetween computes exact hop count on first call")
+check(linkReads > 0, "First jumpsBetween performs BFS traversal")
+linkReads = 0
+check(BountyBoard.jumpsBetween(instrumentedGalaxy, 1, 2) == 1, "Cached jumpsBetween returns 1 hop")
+check(BountyBoard.jumpsBetween(instrumentedGalaxy, 1, 3) == 2, "Cached jumpsBetween returns 2 hops")
+check(BountyBoard.jumpsBetween(instrumentedGalaxy, 1, 4) == 3, "Cached jumpsBetween returns 3 hops")
+local within2 = BountyBoard.within(instrumentedGalaxy, 1, 2)
+check(#within2 == 3 and within2[1] == 1 and within2[2] == 2 and within2[3] == 3, "within uses cached distances")
+local distFrom1 = BountyBoard.jumpsFrom(instrumentedGalaxy, 1)
+check(distFrom1 ~= nil and distFrom1[4] == 3, "jumpsFrom returns cached distance map")
+check(linkReads == 0, "Zero additional BFS link reads for cached source system")
+
+-- 9b. SystemSurveyLog monotonic version & cached dossier lists
+SystemSurveyLog:reset()
+local v0 = SystemSurveyLog.version
+game.currentSystemId = 3
+SystemSurveyLog:recordSystemVisit(game)
+local v1 = SystemSurveyLog.version
+check(v1 > v0, "recordSystemVisit increments SystemSurveyLog.version")
+SystemSurveyLog:recordResource(3, 1, "ore", 10, game)
+local v2 = SystemSurveyLog.version
+check(v2 > v1, "recordResource increments SystemSurveyLog.version")
+SystemSurveyLog:recordAnomaly(3, { key = "a_3_1", destId = 1, destName = "Solis" }, game)
+local v3 = SystemSurveyLog.version
+check(v3 > v2, "recordAnomaly increments SystemSurveyLog.version")
+SystemSurveyLog:markSoldTo(3, "p1", game.simTime)
+local v4 = SystemSurveyLog.version
+check(v4 > v3, "markSoldTo increments SystemSurveyLog.version")
+
+local resA = SystemSurveyLog:resourcesIn(3)
+local stnA = SystemSurveyLog:stationsIn(3)
+local facA = SystemSurveyLog:factionsIn(3)
+local anoA = SystemSurveyLog:anomaliesIn(3)
+check(SystemSurveyLog:resourcesIn(3) == resA, "resourcesIn returns cached table at same version")
+check(SystemSurveyLog:stationsIn(3) == stnA, "stationsIn returns cached table at same version")
+check(SystemSurveyLog:factionsIn(3) == facA, "factionsIn returns cached table at same version")
+check(SystemSurveyLog:anomaliesIn(3) == anoA, "anomaliesIn returns cached table at same version")
+
+SystemSurveyLog:recordResource(3, 2, "ore", 5, game)
+local resB = SystemSurveyLog:resourcesIn(3)
+check(resB ~= resA and #resB == 2, "resourcesIn invalidates and rebuilds after version bump")
+
+local snapBeforeRestore = SystemSurveyLog:snapshot()
+local vBeforeRestore = SystemSurveyLog.version
+SystemSurveyLog:restore(snapBeforeRestore)
+check(SystemSurveyLog.version > vBeforeRestore, "restore increments SystemSurveyLog.version")
+
+-- 9c. ContractBoard:surveyBoard enforces CHECK_EVERY throttle when zero offers exist
+ContractBoard:reset()
+local isolatedGalaxy = {
+    systems = {
+        [1] = { id = 1, name = "Lonely", links = {} },
+    },
+    links = {},
+}
+local origGalaxy = rawGame.galaxy
+rawGame.galaxy = isolatedGalaxy
+rawGame.currentSystemId = 1
+rawGame.simTime = 500
+local rawIsolatedDock = { key = "st_isolated", label = "Lonely Outpost", faction = "p1", position = Position(0, 0, 0) }
+local isolatedDock = rawIsolatedDock --[[@as StationDock]]
+local drawCount = 0
+local origDraw = ContractBoard.draw
+rawset(ContractBoard, "draw", function(...)
+    drawCount = drawCount + 1
+    return origDraw(...)
+end)
+local emptyOffers1 = ContractBoard:surveyBoard(game, isolatedDock)
+check(#emptyOffers1 == 0 and drawCount > 0, "Initial zero-offer surveyBoard attempts offer draws")
+drawCount = 0
+for _ = 1, 20 do
+    rawGame.simTime = rawGame.simTime + 0.2 -- 4.0s total (< CHECK_EVERY = 5s)
+    local emptyOffersN = ContractBoard:surveyBoard(game, isolatedDock)
+    check(#emptyOffersN == 0, "Throttled surveyBoard still returns empty list")
+end
+check(drawCount == 0, "surveyBoard performs 0 ContractBoard:draw retries within CHECK_EVERY when zero offers exist")
+rawGame.simTime = rawGame.simTime + 6.0 -- past CHECK_EVERY
+ContractBoard:surveyBoard(game, isolatedDock)
+check(drawCount > 0, "surveyBoard retries after CHECK_EVERY elapses")
+rawset(ContractBoard, "draw", origDraw)
+rawGame.galaxy = origGalaxy
+
+-- 9d. Cartographics tab steady-state caching and invalidation
+local noop = function() end
+HeadlessEnv.setGlobal("AlignHorizontal", { Left = 1, Center = 2, Right = 3, Stretch = 4 })
+HeadlessEnv.setGlobal("AlignVertical", { Top = 1, Center = 2, Bottom = 3, Stretch = 4 })
+HeadlessEnv.setGlobal("Color", function(r, g, b, a) return { r = r or 0, g = g or 0, b = b or 0, a = a or 1 } end)
+HeadlessEnv.setGlobal("Gui", setmetatable({}, { __index = function() return noop end }))
+
+local cartoQuery = ""
+local cartoState = {
+    cartographics = { index = 1, offerIndex = 1, filter = "unsubmitted", focus = "ledger" },
+}
+---@type { count: integer }
+local renderedRows = { count = 0 }
+local mockStationFrame = {
+    C = setmetatable({}, { __index = function() return { r = 1, g = 1, b = 1, a = 1 } end }),
+    F = setmetatable({}, { __index = function() return "Roboto" end }),
+    CARD = 64,
+    px = function(n) return n end,
+    txt = noop,
+    cell = noop,
+    clip = function(s) return s or "" end,
+    button = function() return false end,
+    rule = noop,
+    panel = noop,
+    endPanel = noop,
+    titleBar = function(_, _, fn) if fn then fn() end end,
+    search = noop,
+    filters = function() return nil end,
+    columns = noop,
+    list = function(id, count, visible)
+        if id == "cartographics_ledger" then renderedRows.count = count end
+        return 1, math.min(count, visible)
+    end,
+    endList = noop,
+    more = noop,
+    empty = noop,
+    row = function() return false, false end,
+    endRow = noop,
+    twoLine = noop,
+    para = noop,
+    credits = function(n) return tostring(n or 0) .. " cr" end,
+    query = function() return cartoQuery end,
+    ---@param q string|nil
+    ---@param a string|nil
+    ---@param b string|nil
+    ---@return boolean
+    matches = function(q, a, b)
+        if not q or q == "" then return true end
+        local ql = q:lower()
+        return (a ~= nil and a:lower():find(ql, 1, true) ~= nil)
+            or (b ~= nil and b:lower():find(ql, 1, true) ~= nil)
+    end,
+}
+package.loaded["UI.HmGui.Views.Gameplay.StationTabs.Shared"] = {
+    PlayerWallet = PlayerWallet,
+    ContractBoard = ContractBoard,
+    StationFrame = mockStationFrame,
+    state = cartoState,
+    game = function() return game end,
+    notify = noop,
+    Sfx = { play = noop },
+    UIJuice = { gain = noop, banner = noop },
+}
+local drawCartographics = require("UI.HmGui.Views.Gameplay.StationTabs.Cartographics")
+local rawDummyStation = {}
+local dummyStation = rawDummyStation --[[@as Entity]]
+
+SystemSurveyLog:reset()
+ContractBoard:reset()
+rawGame.currentSystemId = 1
+rawGame.docked = dock
+SystemSurveyLog:recordSystemVisit(game)
+rawGame.currentSystemId = 3
+SystemSurveyLog:recordSystemVisit(game)
+SystemSurveyLog:recordResource(3, 1, "ore", 5, game)
+rawGame.currentSystemId = 4
+SystemSurveyLog:recordSystemVisit(game)
+rawGame.currentSystemId = 1
+rawGame.simTime = 100
+
+local appraisalCalls, sortCalls, dossierCalls = 0, 0, 0
+local origAppraisal = SystemSurveyLog.appraisal
+local origSort = table.sort
+local origResourcesIn = SystemSurveyLog.resourcesIn
+rawset(SystemSurveyLog, "appraisal", function(...)
+    appraisalCalls = appraisalCalls + 1
+    return origAppraisal(...)
+end)
+rawset(table, "sort", function(...)
+    sortCalls = sortCalls + 1
+    return origSort(...)
+end)
+rawset(SystemSurveyLog, "resourcesIn", function(...)
+    dossierCalls = dossierCalls + 1
+    return origResourcesIn(...)
+end)
+
+-- Frame 1: builds cache
+drawCartographics(dummyStation, 1800, 900)
+check(renderedRows.count == 3, "Cartographics renders 3 unsubmitted systems initially")
+
+-- Steady-state frames: zero appraisals, zero sorts, zero dossier lookups
+appraisalCalls, sortCalls, dossierCalls = 0, 0, 0
+for _ = 1, 10 do
+    drawCartographics(dummyStation, 1800, 900)
+end
+check(appraisalCalls == 0, "Steady-state Cartographics frames perform 0 appraisals")
+check(sortCalls == 0, "Steady-state Cartographics frames perform 0 table.sort calls")
+check(dossierCalls == 0, "Steady-state Cartographics frames perform 0 dossier rebuilds")
+
+-- Filter change invalidates view cache without recomputing appraisals
+cartoState.cartographics.filter = "all"
+drawCartographics(dummyStation, 1800, 900)
+check(appraisalCalls == 0 and sortCalls > 0, "Filter change re-sorts view without recomputing appraisals")
+
+-- Search query change invalidates view cache without recomputing appraisals
+appraisalCalls, sortCalls = 0, 0
+cartoQuery = "Nyx"
+drawCartographics(dummyStation, 1800, 900)
+check(appraisalCalls == 0 and sortCalls > 0 and renderedRows.count == 1,
+    "Search query filters view immediately without recomputing appraisals")
+cartoQuery = ""
+cartoState.cartographics.filter = "unsubmitted"
+drawCartographics(dummyStation, 1800, 900)
+
+-- Selling a single log invalidates ledger on next frame
+appraisalCalls, sortCalls = 0, 0
+SystemSurveyLog:sellTo(game, 4, "p1")
+appraisalCalls, sortCalls = 0, 0
+drawCartographics(dummyStation, 1800, 900)
+check(appraisalCalls > 0 and renderedRows.count == 2, "Selling a single log updates ledger on next frame")
+
+-- Recording a resource invalidates ledger & dossier on next frame
+appraisalCalls, dossierCalls = 0, 0
+SystemSurveyLog:recordResource(3, 2, "ore", 4, game)
+drawCartographics(dummyStation, 1800, 900)
+check(appraisalCalls > 0 and dossierCalls > 0, "Recording a resource updates ledger and dossier on next frame")
+
+-- Recording an anomaly invalidates ledger & dossier on next frame
+appraisalCalls, dossierCalls = 0, 0
+SystemSurveyLog:recordAnomaly(3, { key = "anom_carto", destId = 1, destName = "Solis" }, game)
+drawCartographics(dummyStation, 1800, 900)
+check(appraisalCalls > 0 and dossierCalls > 0, "Recording an anomaly updates ledger and dossier on next frame")
+
+-- Polity ownership / hostility change invalidates ledger on next frame
+appraisalCalls = 0
+mockHostility[3] = 4
+drawCartographics(dummyStation, 1800, 900)
+check(appraisalCalls > 0, "Polity hostility change invalidates Cartographics ledger on next frame")
+mockHostility[3] = 3
+
+-- Bulk sellAllTo invalidates ledger on next frame
+SystemSurveyLog:sellAllTo(game, "p1")
+appraisalCalls = 0
+drawCartographics(dummyStation, 1800, 900)
+check(appraisalCalls > 0 and renderedRows.count == 0, "Bulk sellAllTo updates ledger on next frame")
+
+-- Switching buyer station faction invalidates ledger on next frame
+appraisalCalls = 0
+local p2Dock = { key = "st_p2", label = "Aurelian Hub", faction = "p2", position = Position(0, 0, 0) }
+rawGame.docked = p2Dock
+drawCartographics(dummyStation, 1800, 900)
+check(appraisalCalls > 0 and renderedRows.count == 3, "Switching buyer faction updates ledger on next frame")
+
+rawset(SystemSurveyLog, "appraisal", origAppraisal)
+rawset(SystemSurveyLog, "resourcesIn", origResourcesIn)
+rawset(table, "sort", origSort)
 
 print(string.format("test_tiered_contracts_and_cartographics: %d passed, %d failed", passed, failed))
 if failed > 0 then os.exit(1) end

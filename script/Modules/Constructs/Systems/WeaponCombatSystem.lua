@@ -39,6 +39,125 @@ local BeamSystem = require("Modules.Constructs.Systems.BeamSystem")
 local ExplosionEffectEntity = require("Modules.Constructs.Entities.ExplosionEffectEntity")
 local Pulse = require("Modules.Constructs.Effects.Pulse")
 local Sfx = require("Shared.Audio.Sfx")
+local Units = require("Shared.Units")
+
+-- Cell size matched to typical weapon engagement range (~352 km max for railguns)
+-- so standard queries touch a 3x3x3 cell neighborhood (27 cells), while wider
+-- radii automatically fall back inside Rust ContactIndex.
+local CONTACT_CELL = Units.km(360)
+
+---@param a WeaponContact
+---@param b WeaponContact
+---@return boolean
+local function byRecordId(a, b)
+    return a.id < b.id
+end
+
+---Minimal fallback implementing the ContactIndex API for headless Lua tests
+---that do not load libphx or install a ContactIndex shim.
+---@return ContactIndex
+local function createFallbackContactIndex()
+    ---@type number[]
+    local px = {}
+    ---@type number[]
+    local py = {}
+    ---@type number[]
+    local pz = {}
+    ---@type integer[]
+    local ids = {}
+    ---@type integer[]
+    local foundIds = {}
+    ---@type number[]
+    local foundDist = {}
+    local fallback = {
+        count = 0,
+        px = px,
+        py = py,
+        pz = pz,
+        ids = ids,
+        foundIds = foundIds,
+        foundDist = foundDist,
+        foundCount = 0,
+    }
+    ---@param _ number
+    function fallback:clear(_)
+        self.count = 0
+        self.foundCount = 0
+    end
+    ---@param idx integer
+    ---@param x number
+    ---@param y number
+    ---@param z number
+    function fallback:add(idx, x, y, z)
+        local n = self.count + 1
+        self.count = n
+        self.ids[n] = idx
+        self.px[n] = x
+        self.py[n] = y
+        self.pz[n] = z
+    end
+    ---@return integer
+    function fallback:getCount()
+        return self.count
+    end
+    ---@param x number
+    ---@param y number
+    ---@param z number
+    ---@param radius number
+    ---@return integer
+    function fallback:query(x, y, z, radius)
+        local fCount = 0
+        if radius and radius >= 0 and radius == radius then
+            local r2 = radius * radius
+            local cpx, cpy, cpz, cids = self.px, self.py, self.pz, self.ids
+            local fIds, fDist = self.foundIds, self.foundDist
+            for i = 1, self.count do
+                local dx = cpx[i] - x
+                local dy = cpy[i] - y
+                local dz = cpz[i] - z
+                local d2 = dx * dx + dy * dy + dz * dz
+                if d2 <= r2 then
+                    fCount = fCount + 1
+                    fIds[fCount] = cids[i]
+                    fDist[fCount] = math.sqrt(d2)
+                end
+            end
+            for i = 2, fCount do
+                local d = fDist[i]
+                local id = fIds[i]
+                local j = i - 1
+                while j >= 1 and (fDist[j] > d or (fDist[j] == d and fIds[j] > id)) do
+                    fDist[j + 1] = fDist[j]
+                    fIds[j + 1] = fIds[j]
+                    j = j - 1
+                end
+                fDist[j + 1] = d
+                fIds[j + 1] = id
+            end
+        end
+        self.foundCount = fCount
+        return fCount
+    end
+    ---@param k integer
+    ---@return integer
+    function fallback:getFound(k)
+        return self.foundIds[k + 1] or 0
+    end
+    ---@param k integer
+    ---@return number
+    function fallback:getFoundDistance(k)
+        return self.foundDist[k + 1] or math.huge
+    end
+    return fallback --[[@as ContactIndex]]
+end
+
+---@return ContactIndex
+local function createContactIndex()
+    if ContactIndex and ContactIndex.Create then
+        return ContactIndex.Create()
+    end
+    return createFallbackContactIndex()
+end
 
 ---@class TurretRider
 ---@field shipBody RigidBody
@@ -52,9 +171,8 @@ local Sfx = require("Shared.Audio.Sfx")
 ---@field batteryCount integer
 ---@field riders TurretRider[]
 ---@field targets table<EntityId, WeaponContact> entity id -> its contact record
----@field activeTargets WeaponContact[] dense list of active contact records
----@field attackIdsScratch table<string, boolean>
----@field attackIdsKeys string[]
+---@field targetList WeaponContact[] dense list of active records in targets (avoids pairs())
+---@field contactIndex ContactIndex spatial grid of live targets rebuilt once per tick
 ---@field liveScratch WeaponContact[]|nil
 ---@field frame integer
 ---@field renderEntity Entity|nil
@@ -74,9 +192,8 @@ local WeaponCombatSystem = Class("WeaponCombatSystem", function(self, world)
     -- live as long as their contact, so the weapon systems can compare them
     -- across frames.
     self.targets = {}
-    self.activeTargets = {}
-    self.attackIdsScratch = {}
-    self.attackIdsKeys = {}
+    self.targetList = {}
+    self.contactIndex = createContactIndex()
     self.frame = 0
     self.renderEntity = nil
     self.projectileScratch = {}
@@ -84,14 +201,6 @@ local WeaponCombatSystem = Class("WeaponCombatSystem", function(self, world)
     self.explosions = {}
     self.explosionCount = 0 -- for each explosion's seed
 end)
-
--- Module-local comparator so table.sort never allocates a closure per tick (FNEW).
----@param a WeaponContact
----@param b WeaponContact
----@return boolean
-local function byRecordId(a, b)
-    return a.id < b.id
-end
 
 ---Run a battery from now on. Gives it the physics world and a capacitor
 ---owner key of its own.
@@ -230,7 +339,7 @@ function WeaponCombatSystem:collectProjectiles()
     return list
 end
 
----The live contacts this frame, as stable candidate records.
+---The live contacts this frame, as stable candidate records, indexed in ContactIndex.
 ---@param dt number
 ---@return WeaponContact[]
 function WeaponCombatSystem:refreshTargets(dt)
@@ -242,48 +351,78 @@ function WeaponCombatSystem:refreshTargets(dt)
         live = {}
         self.liveScratch = live
     end
+    local contactIndex = self.contactIndex
+    if not contactIndex then
+        contactIndex = createContactIndex()
+        self.contactIndex = contactIndex
+    end
+    contactIndex:clear(CONTACT_CELL)
+
+    local targets = self.targets
+    local targetList = self.targetList
     local count = 0
     for entity, targetable in Registry:iterEntities(ConstructComponents.Targetable) do
         local health = entity:get(CoreComponents.Health)
         local bodyComponent = entity:get(PhysicsComponents.RigidBody)
         local body = bodyComponent and bodyComponent:getRigidBody()
         if targetable:isEnabled() and body and not (health and health:isDestroyed()) then
-            local record = self.targets[entity.id]
+            local entityId = entity.id
+            local record = targets[entityId]
+            local position = body:getPos()
             if not record or record.body ~= body then
+                local team = targetable:getTeam()
+                local sizeClass = targetable:getSizeClass()
                 record = {
-                    id = entity.id,
-                    trackKey = tostring(entity.id),
+                    id = entityId,
+                    trackKey = tostring(entityId),
                     entity = entity,
                     body = body,
                     enabled = true,
-                    team = targetable:getTeam(),
-                    sizeClass = targetable:getSizeClass(),
-                    label = targetable:getTeam() .. ":" .. targetable:getSizeClass(),
+                    team = team,
+                    sizeClass = sizeClass,
+                    label = team .. ":" .. sizeClass,
+                    position = Position(position.x, position.y, position.z),
+                    velocity = Vec3f(0, 0, 0),
+                    hasPosition = true,
                     healthFraction = 1.0,
                     frame = frame,
                 }
-                self.targets[entity.id] = record
-                self.activeTargets[#self.activeTargets + 1] = record
-            end
-            local position = body:getPos()
-            local previous = record.position
-            -- The record's own vector, updated in place: a new one per
-            -- contact per frame was garbage for the collector
-            local velocity = record.velocity
-            if not velocity then
-                velocity = Vec3f()
-                record.velocity = velocity
-            end
-            if previous and dt > 0 then
-                velocity.x = (position.x - previous.x) / dt
-                velocity.y = (position.y - previous.y) / dt
-                velocity.z = (position.z - previous.z) / dt
+                if targets[entityId] == nil then
+                    targetList[#targetList + 1] = record
+                else
+                    for idx = 1, #targetList do
+                        if targetList[idx].id == entityId then
+                            targetList[idx] = record
+                            break
+                        end
+                    end
+                end
+                targets[entityId] = record
             else
-                velocity.x, velocity.y, velocity.z = 0, 0, 0
+                local prevPos = record.position
+                local velocity = record.velocity
+                if not velocity then
+                    velocity = Vec3f(0, 0, 0)
+                    record.velocity = velocity
+                end
+                if prevPos and record.hasPosition and dt > 0 then
+                    velocity.x = (position.x - prevPos.x) / dt
+                    velocity.y = (position.y - prevPos.y) / dt
+                    velocity.z = (position.z - prevPos.z) / dt
+                else
+                    velocity.x, velocity.y, velocity.z = 0, 0, 0
+                end
+                if prevPos then
+                    prevPos.x = position.x
+                    prevPos.y = position.y
+                    prevPos.z = position.z
+                else
+                    record.position = Position(position.x, position.y, position.z)
+                end
+                record.hasPosition = true
+                record.team = targetable:getTeam()
+                record.sizeClass = targetable:getSizeClass()
             end
-            record.position = position
-            record.team = targetable:getTeam()
-            record.sizeClass = targetable:getSizeClass()
             local maxHealth = health and health:getMaxHealth() or 0
             -- Weakened contacts are attractive finishes (WeaponSystem:chooseBestTarget)
             record.healthFraction = (health and maxHealth > 0) and health:getCurrentHealth() / maxHealth or 1.0
@@ -291,87 +430,73 @@ function WeaponCombatSystem:refreshTargets(dt)
             record.exploded = nil -- alive (again): it explodes when it dies
             count = count + 1
             live[count] = record
+            contactIndex:add(count, position.x, position.y, position.z)
         end
     end
     for index = #live, count + 1, -1 do
         live[index] = nil
     end
-    local active = self.activeTargets
-    for index = #active, 1, -1 do
-        local record = active[index]
-        if record.frame ~= frame then
-            if self.targets[record.id] == record then
-                self.targets[record.id] = nil
-            end
-            local last = #active
-            if index ~= last then
-                active[index] = active[last]
-            end
-            active[last] = nil
+    local listLen = #targetList
+    for i = listLen, 1, -1 do
+        local rec = targetList[i]
+        if rec.frame ~= frame then
+            targets[rec.id] = nil
+            targetList[i] = targetList[listLen]
+            targetList[listLen] = nil
+            listLen = listLen - 1
         end
     end
-    -- Registry iteration order is a hash order: sort for repeatable choices
-    table.sort(live, byRecordId)
     return live
 end
 
----The contacts one battery may engage.
+---The contacts one battery may engage (queried from ContactIndex within engagementRange).
+---@param contactIndex ContactIndex
 ---@param battery WeaponBattery
 ---@param live WeaponContact[]
----@param attackIdsScratch table<string, boolean>
----@param attackIdsKeys string[]
-local function selectCandidates(battery, live, attackIdsScratch, attackIdsKeys)
+local function selectCandidates(contactIndex, battery, live)
     local candidates = battery.targetCandidates
     for index = #candidates, 1, -1 do
         candidates[index] = nil
     end
     local origin = battery.shipBody:getPos()
-    local rangeSquared = battery.engagementRange * battery.engagementRange
     local shipId = battery.ship.id
+    local hostileTeams = battery.hostileTeams
+    local batteryTeam = battery.team
     -- A contact the battery was told to attack whatever its team (the
     -- player attacking a ship that is not hostile: WeaponBattery.attackEntity)
     local attackId = battery.attackEntity and battery.attackEntity.id
-    ---@type table<string, boolean>|nil
-    local attackIds = nil
     local attackEntities = battery.attackEntities
-    if attackEntities and #attackEntities > 0 then
-        attackIds = attackIdsScratch
-        for i = 1, #attackIdsKeys do
-            attackIds[attackIdsKeys[i]] = nil
-            attackIdsKeys[i] = nil
-        end
-        local keyCount = 0
-        for i = 1, #attackEntities do
-            local key = tostring(attackEntities[i].id)
-            if not attackIds[key] then
-                attackIds[key] = true
-                keyCount = keyCount + 1
-                attackIdsKeys[keyCount] = key
+    local attackCount = attackEntities and #attackEntities or 0
+
+    local foundCount = contactIndex:query(origin.x, origin.y, origin.z, battery.engagementRange)
+    local outCount = 0
+    for k = 0, foundCount - 1 do
+        local idx = contactIndex:getFound(k)
+        local record = live[idx]
+        if record and record.id ~= shipId then
+            ---@type boolean
+            local engages
+            if hostileTeams then
+                engages = hostileTeams[record.team] == true
+            else
+                engages = batteryTeam == nil or record.team ~= batteryTeam
             end
-        end
-    end
-    local hostileTeams = battery.hostileTeams
-    local batteryTeam = battery.team
-    local liveCount = #live
-    local candCount = 0
-    for i = 1, liveCount do
-        local record = live[i]
-        ---@type boolean
-        local engages
-        if hostileTeams then
-            engages = hostileTeams[record.team] == true
-        else
-            engages = batteryTeam == nil or record.team ~= batteryTeam
-        end
-        if attackId and record.id == attackId then engages = true end
-        if attackIds and attackIds[record.trackKey] then engages = true end
-        if record.id ~= shipId and engages then
-            local dx = record.position.x - origin.x
-            local dy = record.position.y - origin.y
-            local dz = record.position.z - origin.z
-            if dx * dx + dy * dy + dz * dz <= rangeSquared then
-                candCount = candCount + 1
-                candidates[candCount] = record
+            if not engages then
+                if attackId and record.id == attackId then
+                    engages = true
+                elseif attackCount > 0 then
+                    for j = 1, attackCount do
+                        local ae = attackEntities[j]
+                        if ae and ae.id == record.id then
+                            engages = true
+                            break
+                        end
+                    end
+                end
+            end
+            if engages then
+                outCount = outCount + 1
+                candidates[outCount] = record
             end
         end
     end
@@ -393,12 +518,10 @@ function WeaponCombatSystem:preUpdate(dt)
         end
     end
     local live = self:refreshTargets(dt)
-    local batteries = self.batteries
-    local attackIdsScratch = self.attackIdsScratch
-    local attackIdsKeys = self.attackIdsKeys
-    for i = 1, #batteries do
-        local battery = batteries[i]
-        selectCandidates(battery, live, attackIdsScratch, attackIdsKeys)
+    local contactIndex = self.contactIndex
+    for i = 1, #self.batteries do
+        local battery = self.batteries[i]
+        selectCandidates(contactIndex, battery, live)
         battery:assignTargets(dt)
         battery:syncTurretTransforms()
     end
@@ -460,9 +583,9 @@ end
 function WeaponCombatSystem:explodeDestroyedTargets()
     ---@type WeaponContact[]|nil
     local dead
-    local active = self.activeTargets
-    for i = 1, #active do
-        local record = active[i]
+    local targetList = self.targetList
+    for i = 1, #targetList do
+        local record = targetList[i]
         if not record.exploded and record.entity:isValid() then
             local health = record.entity:get(CoreComponents.Health)
             if health and health:isDestroyed() then
@@ -535,9 +658,10 @@ function WeaponCombatSystem:clear()
     end
     self.explosions = {}
     self.targets = {}
-    self.activeTargets = {}
-    self.attackIdsScratch = {}
-    self.attackIdsKeys = {}
+    self.targetList = {}
+    if self.contactIndex then
+        self.contactIndex:clear(CONTACT_CELL)
+    end
     self.projectileScratch = {}
     if self.renderEntity and self.renderEntity:isValid() then
         Registry:destroyEntity(self.renderEntity, Registry.DESTROY_MODE.DESTROY_CHILDREN)

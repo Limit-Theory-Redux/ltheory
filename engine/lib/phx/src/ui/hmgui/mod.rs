@@ -2219,4 +2219,169 @@ mod tests {
             "last frame's container still alive"
         );
     }
+
+    /// Verify that steady-state `compute_size`, `layout`, and `scaled_font` cache hits
+    /// perform zero heap allocations after warmup, and measure 100 repeated frames on a
+    /// scaled layout fixture with Stack, Horizontal, and Vertical containers.
+    #[test]
+    fn test_hmgui_steady_state_layout_and_scaled_font_zero_allocations() {
+        use crate::test_alloc::count_allocs;
+
+        let (mut gui, input, mut r) = init_test();
+        let font = crate::render::Font::load(&mut r, "Unageo-Medium", 14);
+        let color = crate::render::Color::WHITE;
+
+        let build_scaled_fixture = |gui: &mut HmGui| {
+            gui.begin_gui(1280.0, 960.0);
+            gui.begin_vertical_container();
+            gui.set_scale(1.5);
+            gui.set_alignment(AlignHorizontal::Stretch, AlignVertical::Stretch);
+            gui.set_spacing(4.0);
+
+            for _ in 0..20 {
+                gui.begin_horizontal_container();
+                gui.set_alignment(AlignHorizontal::Stretch, AlignVertical::Top);
+                gui.set_spacing(6.0);
+
+                gui.begin_stack_container();
+                gui.set_fixed_size(200.0, 24.0);
+                gui.rect();
+                gui.text("Titanium Alloy", &font, &color);
+                gui.end_container();
+
+                gui.rect();
+                gui.set_alignment(AlignHorizontal::Stretch, AlignVertical::Top);
+
+                gui.text("1,420", &font, &color);
+                gui.set_fixed_width(80.0);
+
+                // Positioned child (out of flow)
+                gui.rect();
+                gui.set_position(4.0, 2.0);
+                gui.set_fixed_size(8.0, 8.0);
+
+                gui.end_container();
+            }
+
+            gui.end_container();
+        };
+
+        // Warmup frame: populates hmgui.data, scaled_fonts cache, and font shaping cache
+        build_scaled_fixture(&mut gui);
+        gui.end_gui(&mut r, &input);
+
+        let frames = 100;
+        let mut completed = 0usize;
+        let mut compute_allocs = 0usize;
+        let mut layout_allocs = 0usize;
+        let mut scaled_font_allocs = 0usize;
+        let mut compute_ns = 0u128;
+        let mut layout_ns = 0u128;
+        let mut scaled_font_ns = 0u128;
+
+        while completed < frames {
+            let gen_before = font_generation();
+            build_scaled_fixture(&mut gui);
+            gui.end_layer();
+            let root = gui.root();
+
+            let (frame_compute_allocs, frame_compute_ns, frame_layout_allocs, frame_layout_ns) = {
+                let mut root_mut = root.as_mut();
+                root_mut.apply_scale(&mut gui, &mut r, 1.0);
+
+                let t0 = std::time::Instant::now();
+                let (_, c_allocs) = count_allocs(|| {
+                    root_mut.compute_size(&mut gui, &mut r);
+                });
+                let c_ns = t0.elapsed().as_nanos();
+
+                let t1 = std::time::Instant::now();
+                let (_, l_allocs) = count_allocs(|| {
+                    root_mut.layout(&mut gui, &mut r, &input);
+                });
+                let l_ns = t1.elapsed().as_nanos();
+
+                (c_allocs, c_ns, l_allocs, l_ns)
+            };
+
+            let t2 = std::time::Instant::now();
+            let (_, sf_allocs) = count_allocs(|| {
+                for _ in 0..40 {
+                    let _ = gui.scaled_font(&mut r, &font, 1.5);
+                }
+            });
+            let sf_ns = t2.elapsed().as_nanos();
+
+            if font_generation() != gen_before {
+                // A concurrent font-registration test invalidated the shaping cache; re-warm.
+                build_scaled_fixture(&mut gui);
+                gui.end_gui(&mut r, &input);
+                continue;
+            }
+
+            compute_allocs += frame_compute_allocs;
+            compute_ns += frame_compute_ns;
+            layout_allocs += frame_layout_allocs;
+            layout_ns += frame_layout_ns;
+            scaled_font_allocs += sf_allocs;
+            scaled_font_ns += sf_ns;
+            completed += 1;
+        }
+
+        let avg_compute_us = (compute_ns as f64) / (frames as f64 * 1000.0);
+        let avg_layout_us = (layout_ns as f64) / (frames as f64 * 1000.0);
+        let avg_scaled_font_us = (scaled_font_ns as f64) / (frames as f64 * 1000.0);
+        eprintln!(
+            "[HMGUI_LAYOUT_BENCH] frames={frames} compute_allocs={compute_allocs} layout_allocs={layout_allocs} scaled_font_allocs={scaled_font_allocs} avg_compute_us={avg_compute_us:.2} avg_layout_us={avg_layout_us:.2} avg_scaled_font_us={avg_scaled_font_us:.2}"
+        );
+
+        assert_eq!(
+            compute_allocs, 0,
+            "steady-state HmGuiContainer::compute_size should perform 0 heap allocations"
+        );
+        assert_eq!(
+            layout_allocs, 0,
+            "steady-state HmGuiContainer::layout should perform 0 heap allocations"
+        );
+        assert_eq!(
+            scaled_font_allocs, 0,
+            "steady-state HmGui::scaled_font cache hits should perform 0 heap allocations"
+        );
+    }
+
+    #[test]
+    fn test_hmgui_unclipped_container_inlines_into_parent_layer() {
+        let (mut gui, input, mut r) = init_test();
+        let color = crate::render::Color::WHITE;
+
+        gui.begin_gui(300.0, 200.0);
+        // Unclipped container: should inline its children directly into the parent layer
+        gui.begin_horizontal_container();
+        gui.set_clipping(false);
+        gui.rect();
+        gui.set_fixed_size(20.0, 20.0);
+        gui.set_background_color(&color);
+        gui.rect();
+        gui.set_fixed_size(20.0, 20.0);
+        gui.set_background_color(&color);
+        gui.end_container();
+
+        // Clipped container: should push its own nested layer
+        gui.begin_horizontal_container();
+        gui.set_clipping(true);
+        gui.rect();
+        gui.set_fixed_size(20.0, 20.0);
+        gui.set_background_color(&color);
+        gui.end_container();
+        gui.end_gui(&mut r, &input);
+
+        gui.renderer.begin(&r);
+        let root = gui.root();
+        root.as_ref().draw(&mut gui);
+        gui.renderer.end();
+
+        // Layers: 0 = UIRenderer root, 1 = HmGui root container (clip=true), 2 = clipped child container.
+        // The unclipped container must NOT create an extra layer.
+        assert_eq!(gui.renderer.layer_count(), 3);
+    }
 }

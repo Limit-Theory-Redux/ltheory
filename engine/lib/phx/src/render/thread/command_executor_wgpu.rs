@@ -66,10 +66,10 @@ use tracing::{error, warn};
 use crate::render::thread::ExecutorStats;
 use crate::render::{
     BindEntry, BindGroupId, BlendMode, BlockLayout, BufferId, CommandReply, CompareFn, CullFace,
-    ImmLayout, InstanceData, LoadOp, MipFilter, PassCmd, PassCommands, PipelineDesc, PipelineId,
-    RenderCommand, RenderPassDesc, RenderStats, ResourceId, ReturnedChunk, SamplerDesc,
-    SamplerFilter, SamplerId, ShaderLayout, TexDesc, TexFormat, TexRegion, TexUsages, TexView,
-    TexWrapMode, Topology, VertexFormat, ViewDim,
+    ImmLayout, InstanceData, LoadOp, MipFilter, PassCmd, PassCommands, PassInputs, PipelineDesc,
+    PipelineId, RenderCommand, RenderPassDesc, RenderStats, ResourceId, ReturnedBuffer,
+    ReturnedChunk, SamplerDesc, SamplerFilter, SamplerId, ShaderLayout, TexDesc, TexFormat,
+    TexRegion, TexUsages, TexView, TexWrapMode, Topology, VertexFormat, ViewDim,
 };
 use crate::window::PresentMode;
 
@@ -192,7 +192,7 @@ pub struct WgpuCommandExecutor {
     /// Uniform and vertex ring buffers by `[slot][chunk]`.
     ring_uniform: [Vec<wgpu::Buffer>; crate::render::MAX_FRAMES_IN_FLIGHT],
     ring_vertex: [Vec<wgpu::Buffer>; crate::render::MAX_FRAMES_IN_FLIGHT],
-    returned: Vec<ReturnedChunk>,
+    returned: Vec<ReturnedBuffer>,
     backbuffer: Option<frame::Backbuffer>,
     present: Option<frame::PresentBlit>,
     /// The last submission of the frame that used each ring slot.
@@ -344,9 +344,9 @@ impl WgpuCommandExecutor {
         let _ = self.device.poll(wgpu::PollType::Poll);
     }
 
-    /// Ring memory the executor finished uploading, for the main thread to
-    /// reuse.
-    pub fn take_returned_chunks(&mut self) -> Vec<ReturnedChunk> {
+    /// Ring memory and pass batches the executor finished with, for the main
+    /// thread to reuse.
+    pub fn take_returned_chunks(&mut self) -> Vec<ReturnedBuffer> {
         std::mem::take(&mut self.returned)
     }
 
@@ -652,7 +652,7 @@ impl WgpuCommandExecutor {
             RenderCommand::BeginRenderPass(desc) => self.cmd_begin_render_pass(&desc),
             RenderCommand::EndRenderPass => self.cmd_end_render_pass(),
             RenderCommand::BeginFrame { slot } => self.cmd_begin_frame(slot),
-            RenderCommand::PassCommands(mut commands) => self.cmd_pass_commands(&mut commands),
+            RenderCommand::PassCommands(commands) => self.cmd_pass_commands(commands),
             RenderCommand::CreatePipeline { id, desc } => self.cmd_create_pipeline(id, &desc),
             RenderCommand::CreateSampler { id, desc } => self.cmd_create_sampler(id, &desc),
             RenderCommand::CreateBindGroup {
@@ -853,6 +853,7 @@ mod tests {
             slot: 0,
             uniforms: Vec::new(),
             vertices: Vec::new(),
+            inputs: Vec::new(),
             cmds: vec![
                 PassCmd::SetPipeline(PipelineId(0)),
                 PassCmd::SetBindGroup {
@@ -970,6 +971,7 @@ mod tests {
             slot: 0,
             uniforms: Vec::new(),
             vertices: Vec::new(),
+            inputs: Vec::new(),
             cmds: vec![PassCmd::SetPipeline(PipelineId(0)), PassCmd::DrawFullscreen],
         })));
         ex.execute(RenderCommand::EndRenderPass);
@@ -1050,6 +1052,7 @@ mod tests {
             slot: 0,
             uniforms: Vec::new(),
             vertices: Vec::new(),
+            inputs: Vec::new(),
             cmds: vec![PassCmd::SetPipeline(PipelineId(0)), PassCmd::DrawFullscreen],
         })));
         ex.execute(RenderCommand::EndRenderPass);
@@ -1210,6 +1213,7 @@ mod tests {
             slot: 0,
             uniforms: Vec::new(),
             vertices: Vec::new(),
+            inputs: Vec::new(),
             cmds: vec![
                 PassCmd::SetPipeline(PipelineId(0)),
                 PassCmd::DrawFullscreen,
@@ -1230,6 +1234,7 @@ mod tests {
             slot: 0,
             uniforms: Vec::new(),
             vertices: Vec::new(),
+            inputs: Vec::new(),
             cmds: vec![PassCmd::SetPipeline(PipelineId(1)), PassCmd::DrawFullscreen],
         })));
         let shader2_g1 = match ex.resources.get(&ResourceId(2)) {
@@ -1253,6 +1258,7 @@ mod tests {
             slot: 0,
             uniforms: Vec::new(),
             vertices: Vec::new(),
+            inputs: Vec::new(),
             cmds: vec![PassCmd::DrawFullscreen],
         })));
         let cached_g1 = ex.pass.as_ref().unwrap().group_layouts.as_ref().unwrap()[1].clone();
@@ -1270,6 +1276,7 @@ mod tests {
             slot: 0,
             uniforms: Vec::new(),
             vertices: Vec::new(),
+            inputs: Vec::new(),
             cmds: vec![PassCmd::DrawFullscreen],
         })));
         let reloaded_g1 = match ex.resources.get(&ResourceId(2)) {

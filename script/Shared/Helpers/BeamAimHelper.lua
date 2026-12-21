@@ -158,4 +158,133 @@ function BeamAimHelper.computeEndpoint(
     return Position(ex, ey, ez)
 end
 
+---Update `outBasis` in place from scalar source and target coordinates (zero allocations).
+---@param sx number
+---@param sy number
+---@param sz number
+---@param tx number
+---@param ty number
+---@param tz number
+---@param outBasis BeamSwayBasis
+---@param hasPrevious boolean
+---@return boolean valid
+function BeamAimHelper.updateBasisScalar(sx, sy, sz, tx, ty, tz, outBasis, hasPrevious)
+    local dx = tx - sx
+    local dy = ty - sy
+    local dz = tz - sz
+    local distanceSquared = dx * dx + dy * dy + dz * dz
+    if distanceSquared <= ROOT_EPSILON then
+        return false
+    end
+
+    local distance = math.sqrt(distanceSquared)
+    local invDistance = 1 / distance
+    local lookX = dx * invDistance
+    local lookY = dy * invDistance
+    local lookZ = dz * invDistance
+    ---@type number|nil
+    local rightX
+    ---@type number
+    local rightY = 0
+    ---@type number
+    local rightZ = 0
+    if hasPrevious then
+        local projection = outBasis.rightX * lookX
+            + outBasis.rightY * lookY
+            + outBasis.rightZ * lookZ
+        rightX = outBasis.rightX - lookX * projection
+        rightY = outBasis.rightY - lookY * projection
+        rightZ = outBasis.rightZ - lookZ * projection
+        local rightLength = math.sqrt(rightX * rightX + rightY * rightY + rightZ * rightZ)
+        if rightLength <= ROOT_EPSILON then
+            rightX = nil
+        else
+            rightX = rightX / rightLength
+            rightY = rightY / rightLength
+            rightZ = rightZ / rightLength
+        end
+    end
+    if not rightX then
+        if math.abs(lookY) < 0.9 then
+            rightX = -lookZ
+            rightY = 0
+            rightZ = lookX
+        else
+            rightX = 0
+            rightY = lookZ
+            rightZ = -lookY
+        end
+        local rightLength = math.sqrt(rightX * rightX + rightY * rightY + rightZ * rightZ)
+        rightX = rightX / rightLength
+        rightY = rightY / rightLength
+        rightZ = rightZ / rightLength
+    end
+
+    outBasis.distance = distance
+    outBasis.lookX = lookX
+    outBasis.lookY = lookY
+    outBasis.lookZ = lookZ
+    outBasis.rightX = rightX
+    outBasis.rightY = rightY
+    outBasis.rightZ = rightZ
+    outBasis.upX = rightY * lookZ - rightZ * lookY
+    outBasis.upY = rightZ * lookX - rightX * lookZ
+    outBasis.upZ = rightX * lookY - rightY * lookX
+    return true
+end
+
+---Compute a beam endpoint in scalar coordinates using an already-updated basis (zero allocations).
+---@param tx number
+---@param ty number
+---@param tz number
+---@param effect BeamDefinition|nil
+---@param time number
+---@param phase number
+---@param angleRight number
+---@param angleUp number
+---@param basis BeamSwayBasis|nil
+---@param basisValid boolean
+---@return number x, number y, number z
+function BeamAimHelper.computeEndpointScalar(
+    tx,
+    ty,
+    tz,
+    effect,
+    time,
+    phase,
+    angleRight,
+    angleUp,
+    basis,
+    basisValid)
+    if not basis or not basisValid then
+        return tx, ty, tz
+    end
+
+    local aRight = angleRight or 0
+    local aUp = angleUp or 0
+    local sway = type(effect) == "table" and (effect --[[@as table]]).sway or nil
+    if sway then
+        local amplitude = math.max(0, sway.amplitude or 0)
+        if amplitude > 0 then
+            local frequency = math.max(0, sway.frequency or 0)
+            local secondaryFrequency = math.max(
+                0,
+                sway.secondaryFrequency or frequency * 0.73)
+            local secondaryAmplitude = math.max(0, sway.secondaryAmplitude or 0.5)
+            local swayPhase = phase or 0
+            local swayTime = time or 0
+            aRight = aRight + amplitude
+                * math.sin(swayTime * frequency * TWO_PI + swayPhase)
+            aUp = aUp + amplitude * secondaryAmplitude
+                * math.sin(swayTime * secondaryFrequency * TWO_PI + swayPhase * 1.37)
+        end
+    end
+
+    local rightOffset = math.tan(aRight) * basis.distance
+    local upOffset = math.tan(aUp) * basis.distance
+    return tx + basis.rightX * rightOffset + basis.upX * upOffset,
+        ty + basis.rightY * rightOffset + basis.upY * upOffset,
+        tz + basis.rightZ * rightOffset + basis.upZ * upOffset
+end
+
 return BeamAimHelper

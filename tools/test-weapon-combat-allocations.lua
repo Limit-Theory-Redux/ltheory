@@ -568,10 +568,8 @@ do
         "spawned beam targetPoint is not mutated by subsequent tracking ticks")
 
     -- Immediate retargeting when assigned target dies (even within throttle interval)
-    local assignedBeforeDeath = battery.mountTargetByMount["mount_1"]
-    local assignedRecord = battery.mountTargetEntities[assignedBeforeDeath]
-    assert(assignedRecord and assignedRecord.entity)
-    local deadEntity = assignedRecord.entity
+    local deadEntity, assignedBeforeDeath = battery:getMountTarget("mount_1")
+    assert(deadEntity and assignedBeforeDeath)
     deadEntity:get(CoreComponents.Health):setCurrentHealth(0)
     check(deadEntity:get(CoreComponents.Health):isDestroyed(), "assigned target marked destroyed")
 
@@ -602,7 +600,8 @@ do
     end
     combat:preUpdate(1 / 60)
     combat:update(1 / 60)
-    check(battery.mountTargetByMount == nil, "mountTargetByMount clears when all targets die")
+    check(not battery.hasMountTargets and (not battery.mountTargetByMount or battery.mountTargetByMount["mount_1"] == nil),
+        "mountTargetByMount clears when all targets die")
     check(battery.turretsById["mount_1"].component.fireSolution == nil,
         "turret fireSolution clears when all targets die")
 
