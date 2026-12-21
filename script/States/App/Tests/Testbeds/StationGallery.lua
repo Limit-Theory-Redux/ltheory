@@ -3,7 +3,8 @@
 -- another): a row for each style, a column for each seed. For judging variety by eye, between styles (their generators, shapes and paint)
 -- and within one (its seeds: grammar, layout, paint tone, wear, plate size). Each station is built as the
 -- spawner builds it (`HullStyleDefs.stationGenerationOf`, its material included), at the midpoint of its
--- kind's size; it is a hull only, with no economy. The HUD and the berths' holograms are hidden. The rows, from the camera outward,
+-- kind's size; it is a hull only, with no economy. The HUD and the berths' holograms are hidden, and
+-- the weather is off: ion storms form between close stations (`WeatherSystem`) and would hang in the grid. The rows, from the camera outward,
 -- and each station's grammar go to the log as `[StationGallery]` lines.
 --
 --   LTHEORY_GALLERY_KIND=<kind>     the station kind (Fabricator by default; `StationEconomyDefs` keys)
@@ -18,6 +19,7 @@ local PhysicsComponents   = require('Modules.Physics.Components')
 local CameraManager       = require('Modules.Cameras.Managers.CameraManager')
 local Rendering           = require('Modules.Rendering.Components')
 local BerthGuideSystem    = require('Modules.Docking.Systems.BerthGuideSystem')
+local WeatherSystem       = require('Modules.Weather.Systems.WeatherSystem')
 local HullStyles          = require('Shared.Definitions.HullStyleDefs')
 local StationEconomies    = require('Shared.Definitions.StationEconomyDefs')
 local StationHull         = require('Shared.Generation.Hulls.Generators.StationHull')
@@ -67,6 +69,8 @@ scenario.setup = function(game)
     if Scenarios.default.setup then Scenarios.default.setup(game) end
     game.scenarioData.frames = 0
     game.hudHidden = true
+    WeatherSystem.enabled = false
+    WeatherSystem:clear()
 end
 
 ---The grid round the player's ship, across the star's light: columns across it in the system's plane, rows
