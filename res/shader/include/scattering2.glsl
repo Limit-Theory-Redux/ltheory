@@ -262,13 +262,13 @@ const float kAirHeights = 12.0;
 const float kAirColumn = 0.00409;
 
 // By how thick the air is (`air`, an Earth's 1) and how much dust and how many droplets it carries (`haze`), as
-// optical depths straight up: an Earth's clear sky 0.05 to 0.2 in blue and a tenth of haze, a dusty desert's a few
+// optical depths straight up: an Earth's clear sky 0.05 to 0.2 in blue and 0.07 of haze, a dusty desert's two
 // tenths. Dust lies low, a couple of kilometres deep under an Earth's air, and is mixed higher the more there is.
 PlanetAir planetAir(float rPlanet, float rAtmo, vec3 sky, float haze, float air) {
   float sh = (rAtmo / rPlanet - 1.0) / kAirHeights;
   float shDust = sh * min(0.15 + 0.6 * haze, 1.0);
   vec3 dust = mix(vec3(1.0), sky / max(1e-3, max(sky.x, max(sky.y, sky.z))), 0.5);
-  float depth = (0.02 + 0.4 * haze) * min(3.0 * air, 1.0);
+  float depth = (0.02 + 0.2 * haze) * min(3.0 * air, 1.0);
   return PlanetAir(kRayleigh * sky * (kAirColumn * air / sh), dust * (depth / shDust), sh, shDust);
 }
 
