@@ -46,7 +46,7 @@ local PlayerForces = require("Modules.Economy.Managers.PlayerForces")
 ---@field lastProblem string|nil
 local SaveGame = {}
 
-SaveGame.SCHEMA = 25
+SaveGame.SCHEMA = 26
 
 --- The sections every save has (each a table).
 SaveGame.SECTIONS = { "game", "player", "wallet", "cargo", "fleet", "reputation", "polities", "factories",
@@ -286,7 +286,7 @@ end
 ---@field bounties BountyBoardSave
 ---@field factionRanks FactionRanksSave
 ---@field contracts ContractBoardSave
----@field marketEvents { events: { id: integer, kind: string, systemId: integer, items: integer[], factor: number, startsAt: number, endsAt: number, title: string, text: string }[], nextId: integer, timer: number|nil, now: number|nil, liveSystem: integer|nil }
+---@field marketEvents { events: { id: integer, kind: string, systemId: integer, items: integer[], factor: number, startsAt: number, endsAt: number, title: string, text: string }[], nextId: integer, timer: number|nil, now: number|nil, liveSystem: integer|nil, lastSystemAt: table<integer, number>|nil, lastKindAt: table<string, number>|nil }
 ---@field wanted { heat: { system: integer, heat: number }[] }
 ---@field priceHistory { series: table<string, { id: integer, at: number, values: number[] }[]> }
 ---@field blueprints { owned: table<string, { runs: integer }>, copies: table<string, integer> }

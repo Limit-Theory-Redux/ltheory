@@ -243,10 +243,10 @@ local function buildCampaignSave(iter)
         credits = 1245800 + iter * 1000,
         ship = "Valiant Frigate",
         gameVersion = "0.7.1",
-        schema = 25,
+        schema = 26,
     }
     local state = {
-        schema = 25,
+        schema = 26,
         game = {
             scenario = "standard",
             seed = { hi = 123456, lo = 789012 },
@@ -631,6 +631,79 @@ do
         "Sync fallback did not write latest save")
     rawset(_G, "TaskQueue", savedTQ)
     print("PASS Test 5: Synchronous SaveFile.writeEncoded fallback works when TaskQueue is unavailable")
+
+    -- Test 6: MarketEvents snapshot/restore with new cooldown fields and legacy snapshots
+    do
+        package.loaded["Shared.Registries.Items"] = package.loaded["Shared.Registries.Items"] or { byName = {} }
+        package.loaded["Shared.Audio.Sfx"] = package.loaded["Shared.Audio.Sfx"] or { cue = function() end }
+        local MarketEvents = require("Modules.Economy.Managers.MarketEvents")
+
+        -- 6a. New snapshot with lastSystemAt and lastKindAt round-trips through SaveCodec
+        MarketEvents:reset()
+        MarketEvents.nextId = 7
+        MarketEvents.timer = 180.5
+        MarketEvents.now = 4200.0
+        MarketEvents.liveSystem = 2
+        MarketEvents.lastSystemAt = { [1] = 3600.0, [2] = 4050.25 }
+        MarketEvents.lastKindAt = { boom = 3900.0, raids = 4100.5 }
+        MarketEvents.events = {
+            {
+                id = 6,
+                kind = "fire",
+                systemId = 3,
+                items = { [10] = true, [14] = true },
+                factor = 1.85,
+                startsAt = 4000.0,
+                endsAt = 5200.0,
+                title = "Refinery fire in System-3",
+                text = "Output halted: Steel and Titanium prices climbing",
+            },
+        }
+        local snap = MarketEvents:snapshot()
+        local decoded = SaveCodec.decode(SaveCodec.encode(snap))
+        MarketEvents:reset()
+        MarketEvents:restore(decoded)
+        assert(MarketEvents.nextId == 7, "Expected nextId=7 after restore")
+        assert(MarketEvents.liveSystem == 2, "Expected liveSystem=2 after restore")
+        assert(#MarketEvents.events == 1 and MarketEvents.events[1].kind == "fire", "Expected active event restored")
+        assert(MarketEvents.events[1].items[10] and MarketEvents.events[1].items[14], "Expected event items restored")
+        assert(MarketEvents.lastSystemAt[1] == 3600.0 and MarketEvents.lastSystemAt[2] == 4050.25,
+            "Expected lastSystemAt cooldown timestamps restored")
+        assert(MarketEvents.lastKindAt.boom == 3900.0 and MarketEvents.lastKindAt.raids == 4100.5,
+            "Expected lastKindAt recency timestamps restored")
+
+        -- 6b. Legacy snapshot lacking lastSystemAt and lastKindAt loads cleanly
+        local legacySnap = {
+            events = {
+                {
+                    id = 3,
+                    kind = "famine",
+                    systemId = 1,
+                    items = { 21 },
+                    factor = 2.1,
+                    startsAt = 1000.0,
+                    endsAt = 1900.0,
+                    title = "Supply crisis in System-1",
+                    text = "Stores running low: Water wanted at any price",
+                },
+            },
+            nextId = 4,
+            timer = 95.0,
+            now = 1500.0,
+            liveSystem = 1,
+        }
+        local decodedLegacy = SaveCodec.decode(SaveCodec.encode(legacySnap))
+        MarketEvents:restore(decodedLegacy)
+        assert(MarketEvents.nextId == 4 and #MarketEvents.events == 1 and MarketEvents.events[1].kind == "famine",
+            "Expected legacy MarketEvents snapshot to restore events")
+        assert(type(MarketEvents.lastSystemAt) == "table" and next(MarketEvents.lastSystemAt) == nil,
+            "Expected legacy restore to default lastSystemAt to empty table")
+        assert(type(MarketEvents.lastKindAt) == "table" and next(MarketEvents.lastKindAt) == nil,
+            "Expected legacy restore to default lastKindAt to empty table")
+
+        MarketEvents:reset()
+        print("PASS Test 6: MarketEvents snapshot/restore preserves cooldown history and handles legacy saves")
+    end
 
     --------------------------------------------------------------------------
     -- Optional Benchmark (--bench): Main-thread autosave latency (BEFORE vs AFTER)
