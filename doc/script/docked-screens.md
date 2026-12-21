@@ -143,9 +143,15 @@ operation's log.
   player flies (`PlayerContracts:escortMe`): for how many minutes, the money put in and who may take
   it (anyone, or the player's own ships); while it is open, how long is left, what it holds and has
   paid out, and Cancel (what it holds comes back).
-- **Shipyard**: the ships the station sells (`PlayerFleet:offers`): a card a kind with what it can
-  do, its price, whether a hull is in stock, and a buy button; with none in stock it points to a
-  Build ship project.
+- **Shipyard** (`Shipyard`, `ShipyardCard`): the ships the station sells (`PlayerShipyard:offers`)
+  side by side, a card each: the hull of the design it is built on as the hologram, from above and
+  as the HUD shows it (`LoadoutStage.design`), with its hull size icon, name, hull, profile and which
+  of the kind's designs it is; the standing orders it has the equipment for, lit; its hold, hull and
+  crew as bars against the other ships offered, with a tick at the player's own ship's; its hull and
+  parts with their prices; and its price, a bar of the hull's share against the parts', Buy, and
+  what it is for or why it can't be bought. Buy asks once (Confirm, Cancel), and the ship bought is
+  selected on the Fleets screen. Over the cards: the hulls in stock, with a way to a Build ship
+  project when there are none, and the player's credits.
 
 - **Ship overview**, read only (`PlayerShipInfo:summary`), in three columns, as the game menu's Ship
   tab shows the ship. **The ship**: the Loadout screen's hologram from above with a pin on each weapon
@@ -237,6 +243,7 @@ them up.
 | `FinancesReportParts.lua` | Project reports' charts: the progress ring, the result each day and the income statement. |
 | `FinancesText.lua` | What money is called: the categories' names, and the words of a move or a report's log entry. |
 | `CargoHold.lua`, `Fleets.lua`, `Contracts.lua`, `Shipyard.lua` | The Cargo hold, Fleets, Contracts and Shipyard screens. |
+| `ShipyardCard.lua` | A ship the Shipyard offers, as a card. |
 | `GlobalMarket.lua`, `GlobalMarketCharts.lua` | The Global market screen, and its charts: prices by station over time, the best trade's route and the price map. |
 | `DockedCache.lua` | Slow reads (lists that walk the economy, and checks built on them) kept for a quarter second, and emptied the frame after a click. |
 | `Style.lua` | The palette and type, and the pieces the screens are drawn from: chamfered panels, panel heads, column heads, chips, buttons, value boxes, sliders, the currency mark, money, masses, line charts, balance bars and placeholders. |

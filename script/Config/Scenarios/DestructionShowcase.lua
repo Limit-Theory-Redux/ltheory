@@ -19,6 +19,7 @@ local WreckSystem = require("Modules.Salvage.Systems.WreckSystem")
 local Items = require("Shared.Registries.Items")
 local HullStyles = require("Shared.Definitions.HullStyleDefs")
 local ShipKinds = require("Shared.Definitions.ShipKindDefs")
+local HullClasses = require("Shared.Economy.HullClasses")
 local Helpers = require("Config.Scenarios.Helpers")
 local PhysicsComponents = require("Modules.Physics.Components")
 
@@ -112,7 +113,7 @@ local function spawn(game)
     end
     data.station = false
     local kind = ShipKinds[kindName]
-    local hull = kind.hull or Enums.ShipHulls.Solo
+    local hull = HullClasses:sizeOf(kindName)
     data.design = { seed = data.seed + data.serial * 101, hull = hull, generation = HullStyles.generationOf(style, kindName) }
     data.handle = game.constructManager:createShip({
         seed = data.design.seed,
