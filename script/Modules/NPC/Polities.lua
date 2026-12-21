@@ -296,6 +296,7 @@ function Polities:generate(galaxy, seed, homeLevel, currentId)
 
     -- Realms and their capitals
     local realms = {}
+    ---@type table<integer, integer>[]
     local fromCapitals = {}
     for i = 1, count(c.realms) do
         local capital = 1
@@ -303,7 +304,10 @@ function Polities:generate(galaxy, seed, homeLevel, currentId)
             local best, bestScore = nil, -1
             for _, system in ipairs(galaxy.systems) do
                 local d = math.huge
-                for _, dist in ipairs(fromCapitals) do d = math.min(d, dist[system.id] or math.huge) end
+                for _, dist in ipairs(fromCapitals) do
+                    local v = dist[system.id]
+                    if v and v < d then d = v end
+                end
                 local score = d + rng:getUniform() * 0.5
                 if d > 0 and #self.adjacent[system.id] >= 2 and score > bestScore then
                     best, bestScore = system.id, score
@@ -350,14 +354,22 @@ function Polities:generate(galaxy, seed, homeLevel, currentId)
     for _, system in ipairs(galaxy.systems) do
         if not seeds[system.id] then unheld[#unheld + 1] = system.id end
     end
-    local clans, seats = {}, {}
+    local clans = {}
+    ---@type table<integer, integer>[]
+    local seats = {}
     for i = 1, math.min(count(c.clans), #unheld) do
         local best, bestScore = nil, -1
         for _, id in ipairs(unheld) do
             if not seeds[id] then
                 local d = math.huge
-                for _, dist in ipairs(fromCapitals) do d = math.min(d, dist[id] or math.huge) end
-                for _, dist in ipairs(seats) do d = math.min(d, (dist[id] or math.huge) * 2) end
+                for _, dist in ipairs(fromCapitals) do
+                    local v = dist[id]
+                    if v and v < d then d = v end
+                end
+                for _, dist in ipairs(seats) do
+                    local v = dist[id]
+                    if v and v * 2 < d then d = v * 2 end
+                end
                 local score = d + rng:getUniform() * 0.5
                 if score > bestScore then best, bestScore = id, score end
             end

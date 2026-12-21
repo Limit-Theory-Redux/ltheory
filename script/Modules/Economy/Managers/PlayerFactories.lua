@@ -361,13 +361,14 @@ end
 function PlayerFactories:runsPossible(key, recipe, includeHold)
     local hangar = self:hangar(key)
     local hold = includeHold and PlayerCargo and PlayerCargo.get and PlayerCargo:get() or nil
-    local runs = math.huge
+    ---@type integer|nil
+    local runs = nil
     for _, entry in ipairs(recipe.inputs) do
         local have = hangar:count(entry.item.id) + (hold and hold:count(entry.item.id) or 0)
-        runs = math.min(runs, math.floor(have / entry.count))
+        local canRun = math.floor(have / entry.count)
+        if runs == nil or canRun < runs then runs = canRun end
     end
-    if runs == math.huge then return 0 end
-    return runs
+    return runs or 0
 end
 
 --- Give a line back. Whatever a run in progress had taken is lost, as it

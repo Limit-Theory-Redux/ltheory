@@ -155,8 +155,10 @@ function GalaxyMap:open(state, galaxy, currentId, course)
     local minX, maxX, minZ, maxZ = math.huge, -math.huge, math.huge, -math.huge
     for _, system in ipairs(galaxy.systems) do
         local p = system.position
-        minX, maxX = math.min(minX, p.x), math.max(maxX, p.x)
-        minZ, maxZ = math.min(minZ, p.z), math.max(maxZ, p.z)
+        if p.x < minX then minX = p.x end
+        if p.x > maxX then maxX = p.x end
+        if p.z < minZ then minZ = p.z end
+        if p.z > maxZ then maxZ = p.z end
     end
     state.centerX, state.centerZ = (minX + maxX) / 2, (minZ + maxZ) / 2
     state.panX, state.panY = 0, 0

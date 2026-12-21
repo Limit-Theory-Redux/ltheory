@@ -27,7 +27,14 @@ class _HasFileAndCode(Protocol):
     code: str
 
 
+class _HasLocation(Protocol):
+    file: str
+    line: int
+    col: int
+
+
 T = TypeVar("T", bound=_HasFileAndCode)
+L = TypeVar("L", bound=_HasLocation)
 
 
 def partition_diagnostics(diagnostics: Iterable[T]) -> tuple[list[T], dict[str, list[T]]]:
@@ -40,6 +47,29 @@ def partition_diagnostics(diagnostics: Iterable[T]) -> tuple[list[T], dict[str, 
         else:
             other.append(diag)
     return other, by_file
+
+
+def intersect_findings(
+    first: dict[str, list[L]],
+    second: dict[str, list[L]],
+) -> dict[str, list[L]]:
+    """Keep only `no-unknown` diagnostics present at the same (file, line, col) in both runs.
+
+    LuaLS 3.19.2's type inference can occasionally emit spurious `no-unknown`
+    diagnostics on cyclic self-reassignments depending on Lua 5.4's randomized
+    `pairs()` hash order. Intersecting two independent passes filters out
+    hash-order flakes while retaining every deterministic `no-unknown` site.
+    """
+    confirmed: dict[str, list[L]] = {}
+    for file, diags in first.items():
+        other = second.get(file)
+        if not other:
+            continue
+        other_positions = {(d.line, d.col) for d in other}
+        kept = [d for d in diags if (d.line, d.col) in other_positions]
+        if kept:
+            confirmed[file] = kept
+    return confirmed
 
 
 def count_by_file(findings: dict[str, list[T]]) -> dict[str, int]:

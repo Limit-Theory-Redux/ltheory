@@ -201,7 +201,7 @@ local function computeSpreadMetrics(ask, bid, def, maxBudget, cargoCap)
     local mass = def.mass or 1
     if cargoCap and cargoCap > 0 and mass > 0 then
         local maxByHold = math.max(1, math.floor(cargoCap / mass))
-        units = math.min(units, maxByHold)
+        if maxByHold < units then units = maxByHold end
     end
     return margin, roi, units, units * margin
 end

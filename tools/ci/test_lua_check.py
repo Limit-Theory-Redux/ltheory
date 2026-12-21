@@ -510,6 +510,54 @@ class NoUnknown(unittest.TestCase):
             )
             self.assertEqual(rc_regress, 1)
 
+    def test_intersect_findings_filters_transient_sites(self):
+        d1 = lc.Diagnostic("lua-language-server", "script/A.lua", 10, 5, "error", "no-unknown", "Cannot infer type.")
+        d2 = lc.Diagnostic("lua-language-server", "script/A.lua", 20, 9, "error", "no-unknown", "Cannot infer type.")
+        d3 = lc.Diagnostic("lua-language-server", "script/A.lua", 40, 2, "error", "no-unknown", "Cannot infer type.")
+        first = {
+            "script/A.lua": [d1, d2],
+            "script/Flaky.lua": [self._diag("script/Flaky.lua", 30)],
+        }
+        second = {
+            "script/A.lua": [d1, d3],
+            "script/Other.lua": [self._diag("script/Other.lua", 50)],
+        }
+        confirmed = lc.no_unknown.intersect_findings(first, second)
+        self.assertEqual(list(confirmed.keys()), ["script/A.lua"])
+        self.assertEqual([(d.line, d.col) for d in confirmed["script/A.lua"]], [(10, 5)])
+
+    def test_confirm_no_unknown_skips_rerun_when_clean(self):
+        rerun = mock.Mock()
+        diags = lc.confirm_no_unknown(
+            {"script/A.lua": [self._diag("script/A.lua", 10)]},
+            target_set=None,
+            rerun_luals=rerun,
+            baseline={"script/A.lua": 1},
+        )
+        self.assertEqual(diags, [])
+        rerun.assert_not_called()
+
+    def test_confirm_no_unknown_filters_transient_flake_and_keeps_real_regression(self):
+        # Transient flake disappears on confirmation pass -> passes.
+        flaky_first = {"script/Clean.lua": [self._diag("script/Clean.lua", 10)]}
+        rerun_clean = mock.Mock(return_value=[])
+        diags = lc.confirm_no_unknown(flaky_first, target_set=None, rerun_luals=rerun_clean, baseline={})
+        self.assertEqual(diags, [])
+        rerun_clean.assert_called_once()
+
+        # Real regression reproduces on confirmation pass -> still fails.
+        real_diag = self._diag("script/Clean.lua", 10)
+        rerun_real = mock.Mock(return_value=[real_diag])
+        diags = lc.confirm_no_unknown(
+            {"script/Clean.lua": [real_diag]},
+            target_set=None,
+            rerun_luals=rerun_real,
+            baseline={},
+        )
+        self.assertEqual(len(diags), 1)
+        self.assertEqual(diags[0].code, "no-unknown")
+        rerun_real.assert_called_once()
+
 
 class InstallLuaLS(unittest.TestCase):
     @staticmethod

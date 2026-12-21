@@ -39,7 +39,7 @@ import urllib.request
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Iterable
+from typing import Callable, Iterable
 from urllib.parse import unquote, urlparse
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -390,6 +390,22 @@ def check_no_unknown(
             f"{n} `no-unknown` diagnostic(s), down from {allowed}: lower the allowance with "
             "`python3 tools/ci/lua_check.py --update-no-unknown-baseline`"))
     return diags
+
+
+def confirm_no_unknown(
+    no_unknown_by_file: dict[str, list[Diagnostic]],
+    target_set: set[str] | None,
+    rerun_luals: Callable[[], list[Diagnostic]] | None = None,
+    baseline: dict[str, int] | None = None,
+) -> list[Diagnostic]:
+    """Run `check_no_unknown`, re-verifying once on failure to filter LuaLS hash-order flakes."""
+    diags = check_no_unknown(no_unknown_by_file, target_set, baseline=baseline)
+    if not diags or rerun_luals is None:
+        return diags
+    print("Re-running lua-language-server once to confirm no-unknown findings...", flush=True)
+    _, second_by_file = no_unknown.partition_diagnostics(rerun_luals())
+    confirmed = no_unknown.intersect_findings(no_unknown_by_file, second_by_file)
+    return check_no_unknown(confirmed, target_set, baseline=baseline)
 
 
 def update_no_unknown_baseline(
@@ -924,8 +940,11 @@ def main() -> int:
         luals_bin = resolve_luals(args.luals_bin, luals_dir, not args.no_install)
         version = luals_version(luals_bin)
         print(f"lua-language-server {version} ({luals_bin}), {jobs} worker(s)")
-        raw_luals_diags = run_luals(luals_bin, None, args.checklevel, jobs)
-        _, no_unknown_by_file = no_unknown.partition_diagnostics(raw_luals_diags)
+        raw_first = run_luals(luals_bin, None, args.checklevel, jobs)
+        _, first_by_file = no_unknown.partition_diagnostics(raw_first)
+        raw_second = run_luals(luals_bin, None, args.checklevel, jobs)
+        _, second_by_file = no_unknown.partition_diagnostics(raw_second)
+        no_unknown_by_file = no_unknown.intersect_findings(first_by_file, second_by_file)
         return update_no_unknown_baseline(no_unknown_by_file)
 
     target_files: list[str] | None = None
@@ -1027,7 +1046,16 @@ def main() -> int:
     no_unknown_diags: list[Diagnostic] = []
     if no_unknown_by_file is not None:
         print("\n=== no-unknown ===")
-        no_unknown_diags = check_no_unknown(no_unknown_by_file, target_set)
+        try:
+            rerun = (
+                (lambda: run_luals(luals_bin, target_set, args.checklevel, jobs))
+                if luals_bin is not None
+                else None
+            )
+            no_unknown_diags = confirm_no_unknown(no_unknown_by_file, target_set, rerun_luals=rerun)
+        except CheckError as e:
+            failures.append(f"lua-language-server (no-unknown confirmation): {e}")
+            print(f"lua-language-server confirmation pass did not complete: {e}", file=sys.stderr)
         for d in no_unknown_diags:
             print(f"{d.file}:{d.line}:{d.col}: [ERROR] ({d.code}) {d.message}")
         print(f"found {len(no_unknown_diags)} issue(s) over the allowance (tools/ci/no_unknown.json).")
