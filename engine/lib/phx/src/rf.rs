@@ -46,6 +46,12 @@ impl<T> Rf<T> {
     pub fn downgrade(&self) -> WeakRf<T> {
         WeakRf(Rc::downgrade(&self.0))
     }
+
+    #[cfg(test)]
+    #[inline]
+    pub(crate) fn strong_count(&self) -> usize {
+        Rc::strong_count(&self.0)
+    }
 }
 
 /// A [`Rf`] that does not keep its value alive (see [`Rf::downgrade`]).

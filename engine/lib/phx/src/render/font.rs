@@ -825,6 +825,15 @@ impl Font {
         self.0.as_ref().name.clone()
     }
 
+    pub(crate) fn name_ref(&self) -> std::cell::Ref<'_, str> {
+        std::cell::Ref::map(self.0.as_ref(), |data| data.name.as_str())
+    }
+
+    #[cfg(test)]
+    pub(crate) fn ref_count(&self) -> usize {
+        self.0.strong_count()
+    }
+
     /// Exact pixel-space bounding box of `text` drawn at `pos` (`outlined` =
     /// `outline.is_some()`), matching [`Self::draw_atlas`]. Returns
     /// [`TextBounds::Unknown`] if `pos` is non-finite or any glyph has not yet
