@@ -33,31 +33,62 @@ EdgeStyle.type = {
 }
 
 EdgeStyle.color = {
-    text     = Color(0.89, 0.91, 0.93, 1.00),
-    sub      = Color(0.76, 0.79, 0.82, 1.00),
-    dim      = Color(0.55, 0.58, 0.62, 1.00),
-    muted    = Color(0.60, 0.63, 0.67, 0.85), -- secondary text labels/counters (AA contrast on HUD bg)
-    disabled = Color(0.56, 0.59, 0.63, 0.80), -- disabled controls and locked states (AA contrast on HUD bg)
-    faint    = Color(0.55, 0.58, 0.62, 0.55), -- decorative non-text bars only (never for text widgets)
-    teal     = Color(0.25, 0.82, 0.75, 1.00),
-    tealSoft = Color(0.25, 0.82, 0.75, 0.40),
-    tealWash = Color(0.25, 0.82, 0.75, 0.10),
-    hostile  = Color(0.94, 0.54, 0.29, 1.00),
+    text        = Color(0.89, 0.91, 0.93, 1.00),
+    textBright  = Color(0.95, 0.96, 0.97, 1.00),
+    sub         = Color(0.76, 0.79, 0.82, 1.00),
+    dim         = Color(0.55, 0.58, 0.62, 1.00),
+    muted       = Color(0.60, 0.63, 0.67, 0.85), -- secondary text labels/counters (AA contrast on HUD bg)
+    disabled    = Color(0.56, 0.59, 0.63, 0.80), -- disabled controls and locked states (AA contrast on HUD bg)
+    faint       = Color(0.55, 0.58, 0.62, 0.55), -- decorative non-text bars only (never for text widgets)
+    teal        = Color(0.25, 0.82, 0.75, 1.00),
+    tealSoft    = Color(0.25, 0.82, 0.75, 0.40),
+    tealWash    = Color(0.25, 0.82, 0.75, 0.10),
+    accentHi    = Color(0.53, 0.90, 0.86, 1.00),
+    value       = Color(0.66, 0.86, 0.84, 1.00), -- soft teal for numeric figures, stations, scrollbars
+    info        = Color(0.56, 0.80, 1.00, 1.00), -- soft cyan-blue for systems, patrol, reloading
+    hostile     = Color(0.94, 0.54, 0.29, 1.00),
     hostileSoft = Color(0.94, 0.54, 0.29, 0.40),
-    friendly = Color(0.48, 0.85, 0.55, 1.00),
-    gold     = Color(0.92, 0.80, 0.48, 1.00),
-    rock     = Color(0.90, 0.55, 0.40, 1.00), -- terracotta: apart from station gold
-    hair     = Color(1.00, 1.00, 1.00, 0.08),
-    hairSoft = Color(1.00, 1.00, 1.00, 0.05),
-    edge     = Color(1.00, 1.00, 1.00, 0.12),
-    track    = Color(1.00, 1.00, 1.00, 0.10),
-    hover    = Color(1.00, 1.00, 1.00, 0.05),
-    bg       = Color(0.03, 0.04, 0.055, 0.90),
-    bgSolid  = Color(0.03, 0.04, 0.055, 0.97),
-    glass    = Color(0.03, 0.04, 0.055, 0.62), -- a frosted panel's tint (EdgeStyle.frost)
-    scrim    = Color(0.01, 0.015, 0.025, 0.70),
-    none     = Color(0, 0, 0, 0),
+    error       = Color(0.95, 0.34, 0.30, 1.00),
+    friendly    = Color(0.48, 0.85, 0.55, 1.00),
+    gold        = Color(0.92, 0.80, 0.48, 1.00),
+    rock        = Color(0.90, 0.55, 0.40, 1.00), -- terracotta: apart from station gold
+    white       = Color(1.00, 1.00, 1.00, 1.00),
+    black       = Color(0.00, 0.00, 0.00, 1.00),
+    halo        = Color(0.00, 0.02, 0.04, 0.65),
+    hair        = Color(1.00, 1.00, 1.00, 0.08),
+    hairSoft    = Color(1.00, 1.00, 1.00, 0.05),
+    edge        = Color(1.00, 1.00, 1.00, 0.12),
+    edgeBright  = Color(1.00, 1.00, 1.00, 0.16),
+    track       = Color(1.00, 1.00, 1.00, 0.10),
+    hover       = Color(1.00, 1.00, 1.00, 0.05),
+    hoverSoft   = Color(1.00, 1.00, 1.00, 0.03),
+    bg          = Color(0.03, 0.04, 0.055, 0.90),
+    panel       = Color(0.03, 0.04, 0.055, 0.94),
+    bgSolid     = Color(0.03, 0.04, 0.055, 0.97),
+    bgDeep      = Color(0.024, 0.031, 0.047, 1.00),
+    glass       = Color(0.03, 0.04, 0.055, 0.62), -- a frosted panel's tint (EdgeStyle.frost)
+    scrim       = Color(0.01, 0.015, 0.025, 0.70),
+    ink         = Color(0.016, 0.024, 0.04, 1.00), -- dark text on teal fills
+    pressFill   = PRESS_FILL,
+    pressEdge   = PRESS_EDGE,
+    none        = Color(0, 0, 0, 0),
 }
+
+--- Return a copy of `c` with its alpha channel set to `a`.
+---@param c Color
+---@param a number
+---@return Color
+function EdgeStyle.alpha(c, a)
+    return Color(c.r, c.g, c.b, a)
+end
+
+--- Convert an RGB triplet `{ r, g, b }` (each 0..1) into a `Color` with alpha `a` (default 1).
+---@param rgb number[]
+---@param a number|nil
+---@return Color
+function EdgeStyle.rgb(rgb, a)
+    return Color(rgb[1] or 1, rgb[2] or 1, rgb[3] or 1, a or 1)
+end
 
 local FACE = {
     regular = "Roboto",

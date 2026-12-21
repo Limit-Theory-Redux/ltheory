@@ -33,16 +33,6 @@ local ScrollBar = require("UI.HmGui.Components.ScrollBar")
 
 local StationFrame = {}
 
----@param h string
----@param a? number
----@return Color
-local function hex(h, a)
-    local r = tonumber(h:sub(2, 3), 16) / 255
-    local g = tonumber(h:sub(4, 5), 16) / 255
-    local b = tonumber(h:sub(6, 7), 16) / 255
-    return Color(r, g, b, a or 1)
-end
-
 --- The palette: the Edge look (UI/HmGui/Styles/EdgeStyle), the same
 --- tokens as the HUD. Colour means something or is absent: ACCENT is what
 --- you act on, VALUE a figure worth reading, GAIN and WARN profit and
@@ -53,38 +43,37 @@ local EC = EdgeStyle.color
 StationFrame.type = EdgeStyle.type
 StationFrame.MIN_EFFECTIVE_PX = EdgeStyle.MIN_EFFECTIVE_PX
 StationFrame.C = {
-    BG = hex("#06080C"),        -- the screen
-    HEAD = hex("#090C11"),      -- the header bar
+    BG = EC.bgDeep,             -- the screen
+    HEAD = EC.bgSolid,          -- the header bar
     PANEL = EC.none,            -- a panel: open, on the screen
-    TILE = hex("#080B10"),      -- a stat tile, a field
+    TILE = EC.panel,            -- a stat tile, a field
     SELECT = EC.tealWash,       -- a selected row, a pressed button
     HOVER = EC.hover,           -- a row under the cursor
     RULE = EC.hair,             -- a panel's border, a rule
     ROW_RULE = EC.hairSoft,     -- between rows
     EDGE = EC.edge,             -- a button's or a field's border
-    DASH = Color(1, 1, 1, 0.16), -- an empty slot's border
+    DASH = EC.edgeBright,       -- an empty slot's border
     TEXT = EC.text,
     SUB = EC.sub,
     DIM = EC.dim,
     ACCENT = EC.teal,           -- what you act on
-    ACCENT_HI = Color(0.53, 0.90, 0.86, 1.0),
-    VALUE = Color(0.66, 0.86, 0.84, 1.0), -- a figure worth reading, the ship
+    ACCENT_HI = EC.accentHi,
+    VALUE = EC.value,           -- a figure worth reading, the ship
     WARN = EC.hostile,          -- hostile, damaged, short
-    ERROR = hex("#F2555A"),     -- a failed action
+    ERROR = EC.error,           -- a failed action
     GAIN = EC.friendly,         -- profit, done, friendly
     NONE = EC.none,
 }
 local C = StationFrame.C
 
---- The fonts: headings and a clean body. Numbers use the body font too
---- (MONO / MONO_MED are kept as names for the figures' places)
+--- The fonts: Roboto for headings and body, FiraMono for tabular figures and keys.
 local F = {
     HEAD = "RobotoMedium",
     HEAD_SEMI = "Roboto",
     BODY = "Roboto",
     BODY_SEMI = "RobotoMedium",
-    MONO = "Roboto",
-    MONO_MED = "RobotoMedium",
+    MONO = "FiraMono",
+    MONO_MED = "FiraMonoMedium",
 }
 StationFrame.F = F
 
@@ -275,8 +264,8 @@ end
 
 --- Whether the last-begun box was clicked (call right after beginning it)
 -- A button's flash as it is pressed (Motion.press)
-local PRESS_FILL = Color(0.45, 0.95, 0.88, 0.55)
-local PRESS_EDGE = Color(0.85, 1.00, 0.97, 1.0)
+local PRESS_FILL = EC.pressFill
+local PRESS_EDGE = EC.pressEdge
 
 local function clicked(hover)
     -- (not through a scroll bar: a press on one is the bar's)
@@ -539,7 +528,7 @@ function StationFrame.button(label, opts)
     local color
     if opts.kind == "primary" then
         Gui:setBackgroundColor(enabled
-            and Motion.mix(hover and Color(0.25, 0.82, 0.75, 0.34) or Color(0.25, 0.82, 0.75, 0.20), PRESS_FILL, glow)
+            and Motion.mix(hover and EdgeStyle.alpha(EC.teal, 0.34) or EdgeStyle.alpha(EC.teal, 0.20), PRESS_FILL, glow)
             or C.SELECT)
         Gui:setBorderWidth(1)
         Gui:setBorderColor(enabled and Motion.mix(hover and C.ACCENT_HI or C.ACCENT, PRESS_EDGE, glow) or C.RULE)
@@ -547,14 +536,14 @@ function StationFrame.button(label, opts)
     elseif opts.kind == "danger" then
         Gui:setBackgroundColor(enabled
             and Motion.mix(
-                hover and Color(C.ERROR.r, C.ERROR.g, C.ERROR.b, 0.24)
-                    or Color(C.ERROR.r, C.ERROR.g, C.ERROR.b, 0.10),
-                Color(C.ERROR.r, C.ERROR.g, C.ERROR.b, 0.45), glow)
+                hover and EdgeStyle.alpha(C.ERROR, 0.24)
+                    or EdgeStyle.alpha(C.ERROR, 0.10),
+                EdgeStyle.alpha(C.ERROR, 0.45), glow)
             or C.NONE)
         Gui:setBorderWidth(1)
         Gui:setBorderColor(enabled
             and Motion.mix(
-                hover and C.ERROR or Color(C.ERROR.r, C.ERROR.g, C.ERROR.b, 0.65),
+                hover and C.ERROR or EdgeStyle.alpha(C.ERROR, 0.65),
                 C.ERROR, glow)
             or C.RULE)
         color = enabled and C.ERROR or C.DIM
@@ -775,7 +764,7 @@ function StationFrame.badge(item, size)
     local color = StationFrame.itemColor(item)
     Gui:beginStackContainer()
     Gui:setFixedSize(px(size or 36), px(size or 36))
-    Gui:setBackgroundColor(Color(color.r, color.g, color.b, 0.14))
+    Gui:setBackgroundColor(EdgeStyle.alpha(color, 0.14))
     Gui:setBorderWidth(1)
     Gui:setBorderColor(color)
     Gui:setChildrenAlignment(AlignHorizontal.Center, AlignVertical.Center)
@@ -858,7 +847,7 @@ function StationFrame.bar(width, height, frac, color)
     Gui:beginStackContainer()
     if width then Gui:setFixedWidth(px(width)) else Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Top) end
     Gui:setFixedHeight(px(height or 4))
-    Gui:setBackgroundColor(Color(1, 1, 1, 0.10))
+    Gui:setBackgroundColor(EC.track)
     if frac > 0 then
         Gui:beginStackContainer()
         Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Stretch)
@@ -1915,10 +1904,10 @@ function StationFrame.draw(args)
             Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Top)
             Gui:setMarginEx(0, px(HEADER_H - 14), px(PAD), 0)
             Gui:setPadding(px(12), px(6))
-            Gui:setBackgroundColor(Color(0.06, 0.08, 0.12, 0.96 * fade))
+            Gui:setBackgroundColor(EdgeStyle.alpha(EC.bgSolid, 0.96 * fade))
             Gui:setBorderWidth(1)
-            Gui:setBorderColor(Color(C.ERROR.r, C.ERROR.g, C.ERROR.b, 0.85 * fade))
-            txt(holdPopup.text, F.BODY_SEMI, 12, Color(C.ERROR.r, C.ERROR.g, C.ERROR.b, fade))
+            Gui:setBorderColor(EdgeStyle.alpha(C.ERROR, 0.85 * fade))
+            txt(holdPopup.text, F.BODY_SEMI, 12, EdgeStyle.alpha(C.ERROR, fade))
             Gui:endContainer()
         end
     end

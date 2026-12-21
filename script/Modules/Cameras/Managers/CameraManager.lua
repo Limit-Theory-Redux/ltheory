@@ -187,9 +187,10 @@ function CameraManager:setActiveCamera(name)
         return true
     elseif self.activeCamera then
         -- Disable previous camera controller
+        ---@type Entity|nil
         local prevCamera = self.cameras[self.activeCamera]
         if prevCamera and prevCamera:isValid() then
-            local prevCamData = prevCamera:get(Cameras.CameraData)
+            local prevCamData = prevCamera:get(Cameras.CameraData) ---@cast prevCamData CameraDataComponent|nil
             if prevCamData and prevCamData:hasController() then
                 local prevController = prevCamData:getController()
                 ---@cast prevController CameraController

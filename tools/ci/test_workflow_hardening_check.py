@@ -133,7 +133,11 @@ jobs:
 
 VALID_RELEASE_JOB = """\
 jobs:
+  build-platforms:
+    if: (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+    uses: ./.github/workflows/_build-platforms.yaml
   release:
+    if: (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
     permissions:
       contents: write
       id-token: write
@@ -164,7 +168,6 @@ jobs:
         run: |
           gh api --method DELETE "repos/${REPO}/releases/assets/${asset_id}"
 """
-
 
 def _valid_release_workflow() -> str:
     return (
@@ -294,6 +297,68 @@ def test_release_workflow_missing_patch_latest_tag_fails():
     assert "PATCH" in found[0]
 
 
+def test_release_workflow_missing_or_weak_dispatch_guards_fail():
+    guard_line = (
+        "    if: (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) "
+        "|| (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')\n"
+    )
+    # Remove guard from build-platforms only
+    wf_no_build_guard = _valid_release_workflow().replace(guard_line, "", 1)
+    found = check(wf_no_build_guard, ".github/workflows/release.yaml")
+    assert len(found) == 1
+    assert "build-platforms" in found[0]
+    assert "if:" in found[0]
+
+    # Remove guard from release only
+    parts = _valid_release_workflow().rsplit(guard_line, 1)
+    wf_no_release_guard = "".join(parts)
+    found2 = check(wf_no_release_guard, ".github/workflows/release.yaml")
+    assert len(found2) == 1
+    assert "release" in found2[0]
+    assert "if:" in found2[0]
+
+    # Weak guard that allows workflow_dispatch on any branch
+    weak_line = (
+        "    if: (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) "
+        "|| github.event_name == 'workflow_dispatch'\n"
+    )
+    wf_weak = _valid_release_workflow().replace(guard_line, weak_line, 1)
+    found3 = check(wf_weak, ".github/workflows/release.yaml")
+    assert len(found3) == 1
+    assert "build-platforms" in found3[0]
+    assert "refs/heads/feature/test" in found3[0]
+
+
+def test_release_workflow_folded_multiline_guard_passes():
+    guard_line = (
+        "    if: (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) "
+        "|| (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')\n"
+    )
+    folded = (
+        "    if: >-\n"
+        "      (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) ||\n"
+        "      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')\n"
+    )
+    wf = _valid_release_workflow().replace(guard_line, folded)
+    assert not check(wf, ".github/workflows/release.yaml")
+
+
+def test_release_workflow_gen_build_version_skipped_on_non_main_fails():
+    gen_job = (
+        "jobs:\n"
+        "  gen-build-version:\n"
+        "    if: github.ref == 'refs/heads/main'\n"
+        "    runs-on: ubuntu-latest\n"
+        "    timeout-minutes: 10\n"
+        "    steps:\n"
+        "      - run: echo ok\n"
+    )
+    wf = _valid_release_workflow().replace("jobs:\n", gen_job, 1)
+    found = check(wf, ".github/workflows/release.yaml")
+    assert len(found) == 1
+    assert "gen-build-version" in found[0]
+
+
 def test_checkout_persist_credentials_false_passes():
     wf = """\
 jobs:
@@ -394,6 +459,7 @@ jobs:
       - run: cargo test --locked
   publish:
     needs: check
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -419,6 +485,34 @@ jobs:
 
 def test_crash_relay_workflow_valid_passes():
     assert not check(_valid_crash_relay_workflow(), ".github/workflows/crash-relay.yaml")
+
+    distributed = _valid_crash_relay_workflow().replace(
+        "(github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'",
+        "(github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')",
+    )
+    assert not check(distributed, ".github/workflows/crash-relay.yaml")
+
+
+def test_crash_relay_workflow_unguarded_dispatch_fails():
+    wf = _valid_crash_relay_workflow().replace(
+        "(github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'",
+        "(github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch'",
+    )
+    found = check(wf, ".github/workflows/crash-relay.yaml")
+    assert len(found) == 1
+    assert "publish" in found[0]
+    assert "refs/heads/feature/test" in found[0]
+
+
+def test_crash_relay_workflow_missing_if_fails():
+    wf = _valid_crash_relay_workflow().replace(
+        "    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'\n",
+        "",
+    )
+    found = check(wf, ".github/workflows/crash-relay.yaml")
+    assert len(found) == 1
+    assert "publish" in found[0]
+    assert "if:" in found[0]
 
 
 def test_crash_relay_workflow_missing_publish_job_fails():

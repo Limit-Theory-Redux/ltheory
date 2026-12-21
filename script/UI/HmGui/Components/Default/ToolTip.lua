@@ -1,5 +1,6 @@
 local Cache = require("Render.Cache")
 local ComponentFactory = require("UI.HmGui.UICore.ComponentFactory")
+local C = require("UI.HmGui.Styles.EdgeStyle").color
 
 ---@class UIComponentToolTipFactory
 ---@overload fun(args: UIComponentToolTipConstructor): UIComponentToolTip
@@ -51,13 +52,13 @@ function ToolTip.new(_, args)
     newToolTip.state = UICore.ComponentState {
         visible = args.visible,
         text = args.text or nil,
-        font = args.font or "Exo2Bold",
+        font = args.font or "RobotoBold",
         size = args.size or 14,
-        color = args.color or Color(1, 1, 1, 1),
+        color = args.color or C.text,
         padding = args.padding or { 10, 10 },
-        backgroundColor = args.backgroundColor or Color(0.7, 0.7, 0.7, 0.8),
+        backgroundColor = args.backgroundColor or C.bgSolid,
         borderWidth = args.borderWidth or 1,
-        borderColor = args.borderColor or Color(1, 1, 1, 1),
+        borderColor = args.borderColor or C.edgeBright,
         align = args.align or { AlignHorizontal.Center, AlignVertical.Center }
     }
 

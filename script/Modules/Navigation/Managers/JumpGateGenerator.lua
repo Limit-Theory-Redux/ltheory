@@ -34,10 +34,16 @@ end
 ---@field gateRadius number|nil
 ---@field ringRadius number|nil
 
+---@class JumpGatePoi
+---@field entity Entity
+---@field label string
+---@field position Position
+---@field distance number
+
 --- What a point of interest is and how big, for placing gates around it.
 ---@param entity Entity
 ---@param cfg JumpGateGenConfig Config.game.jumpGates
----@return { entity: Entity, label: string, position: Position, distance: number }|nil
+---@return JumpGatePoi|nil
 local function pointOfInterest(entity, cfg)
     local transform = entity:get(PhysicsComponents.Transform)
     if not transform then return nil end
@@ -71,8 +77,9 @@ end
 ---@param belts Entity[]
 ---@param star Entity|nil
 ---@param cfg JumpGateGenConfig
----@return { entity: Entity, label: string, position: Position, distance: number }[]
+---@return JumpGatePoi[]
 local function collectPointsOfInterest(planets, belts, star, cfg)
+    ---@type JumpGatePoi[]
     local pois = {}
     for _, list in ipairs({ planets, belts }) do
         for _, entity in ipairs(list) do
@@ -87,14 +94,15 @@ local function collectPointsOfInterest(planets, belts, star, cfg)
 end
 
 --- Pick `count` distinct entries of `list` at random (partial Fisher-Yates).
----@generic T
 ---@param rng RNG
----@param list T[]
+---@param list JumpGatePoi[]
 ---@param count integer
----@return T[]
+---@return JumpGatePoi[]
 local function pickDistinct(rng, list, count)
+    ---@type JumpGatePoi[]
     local pool = {}
     for i, item in ipairs(list) do pool[i] = item end
+    ---@type JumpGatePoi[]
     local picked = {}
     for i = 1, math.min(count, #pool) do
         local j = rng:getInt(i, #pool)
@@ -179,6 +187,7 @@ function JumpGateGenerator:createGates(args)
 
     -- Share the gates out between the chosen points, round robin, and spread
     -- each point's gates evenly around it from a random starting angle.
+    ---@type integer[][]
     local perPoi = {}
     for i, linkId in ipairs(system.links) do
         local slot = ((i - 1) % #chosen) + 1

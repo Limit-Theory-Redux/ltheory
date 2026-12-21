@@ -17,8 +17,8 @@ local BAR_H = 4
 local RING = 72
 local LINGER = 2.5 -- seconds the last reading stays after the tool stops
 
-local DISC_BG = Color(0.025, 0.042, 0.072, 0.84)
-local TRACK = Color(1.0, 1.0, 1.0, 0.14)
+local DISC_BG = E.alpha(C.panel, 0.84)
+local TRACK = E.alpha(C.white, 0.14)
 
 local clock = TimeStamp.Now()
 ---@type HarvestStatus|nil
@@ -29,7 +29,7 @@ local lastAt = -math.huge
 ---@param a number
 ---@return Color
 local function fade(c, a)
-    return Color(c.r, c.g, c.b, c.a * a)
+    return E.alpha(c, c.a * a)
 end
 
 ---@param n number

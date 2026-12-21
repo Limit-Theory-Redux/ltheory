@@ -76,7 +76,7 @@ local function standingFor(game, faction)
     if not faction then return "neutral" end
     if faction == Factions.Player then return "owned" end
     if game.isHostileFaction and game:isHostileFaction(faction) then return "hostile" end
-    local factions = Factions --[[@as { areHostile?: (fun(a: string, b: string): boolean), standing?: (fun(faction: string): number|nil) }]]
+    local factions = Factions --[[@as { areHostile?: (fun(a: string, b: string): boolean), standing?: (fun(f: string): number|nil) }]]
     if factions.areHostile and factions.areHostile(Factions.Player, faction) then return "hostile" end
     if factions.standing then
         local rep = factions.standing(faction)
@@ -261,6 +261,7 @@ local function syncSignatures(game)
                 end
 
                 -- T4 full scan intel lines
+                ---@type string[]
                 local contents = {}
                 if entry.faction then
                     contents[#contents + 1] = "faction: " .. (Factions.name(entry.faction) or "Unknown")

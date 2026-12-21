@@ -1,4 +1,5 @@
 local S = require("UI.HmGui.Views.Gameplay.StationTabs.Shared")
+local E = require("UI.HmGui.Styles.EdgeStyle")
 local Items, PlayerWallet, PlayerCargo = S.Items, S.PlayerWallet, S.PlayerCargo
 local MarketSystem = S.MarketSystem
 local PlayerFactories = S.PlayerFactories
@@ -149,7 +150,7 @@ local function priceChart(W, H, samples, _at, color)
             Gui:endContainer()
             Gui:beginStackContainer()
             Gui:setFixedSize(px(colW), px(math.max(0, h - 2)))
-            Gui:setBackgroundColor(Color(color.r, color.g, color.b, (last or over) and 0.45 or 0.22))
+            Gui:setBackgroundColor(E.alpha(color, (last or over) and 0.45 or 0.22))
             Gui:endContainer()
         end
         Gui:endContainer()
@@ -186,6 +187,7 @@ local function historyPanel(_station, item, W, H)
     local g = game()
     local key = stationKey()
     StationFrame.panel(W, H)
+    ---@type number[]|nil, number|nil
     local samples, at = nil, nil
     if item and key then samples, at = PriceHistory:get(key, item.id) end
     ---@type number, number, number|nil, number|nil
@@ -193,7 +195,7 @@ local function historyPanel(_station, item, W, H)
     if samples then
         for i = 1, #samples do
             local v = samples[i]
-            if v then
+            if type(v) == "number" then
                 lo, hi = math.min(lo, v), math.max(hi, v)
                 first = first or v
                 latest = v
@@ -229,7 +231,7 @@ local function historyPanel(_station, item, W, H)
             Gui:beginStackContainer()
             Gui:setFixedSize(px(W - 32), px(34))
             local tone = e.factor > 1 and C.WARN or C.VALUE
-            Gui:setBackgroundColor(Color(tone.r, tone.g, tone.b, 0.08))
+            Gui:setBackgroundColor(E.alpha(tone, 0.08))
             Gui:setBorderWidth(1)
             Gui:setBorderColor(tone)
             Gui:setPadding(px(10), 0)

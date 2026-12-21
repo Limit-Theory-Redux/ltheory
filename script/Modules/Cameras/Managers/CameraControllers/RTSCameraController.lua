@@ -79,6 +79,7 @@ local RTSCameraController = Subclass("RTSCameraController", CameraController, fu
     -- Mouse capture
     self.mouseCaptured = false
     self._wasMouseCaptured = false
+    ---@type Vec2f|nil
     self.lastMousePos = nil
 
     -- Store defaults for reset

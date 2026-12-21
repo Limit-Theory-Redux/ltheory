@@ -884,6 +884,7 @@ Box3i = {}
 ---@field public getForward fun(self: Quat): Vec3f
 ---@field public mulV fun(self: Quat, v: Vec3f): Vec3f
 ---@operator mul(Quat): Quat
+---@overload fun(x?: number, y?: number, z?: number, w?: number): Quat
 Quat = {}
 
 ---@class Matrix

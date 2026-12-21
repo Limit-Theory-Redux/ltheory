@@ -4,6 +4,7 @@ local PayloadConverter = require('Core.Util.PayloadConverter')
 
 -- Event id -> name, for the profiler scope names (custom events add theirs
 -- in EventBus:register).
+---@type table<Event|integer, string>
 local eventNames = {}
 
 -- The id the next script event gets (EventBus:addEvents); set on first use,
@@ -60,6 +61,7 @@ function onDef_EventBus_t(_t, mt)
     -- the Event table with the next free id. A name already there is an
     -- error and is skipped. Register the events before using them.
     mt.__index.addEvents = function(_self, newEvents)
+        ---@type table<string, integer>
         local added = {}
         if type(newEvents) ~= 'table' then
             Log.Error("new events should be in a table")
@@ -95,6 +97,7 @@ function onDef_EventBus_t(_t, mt)
         local entityId = ctxTable and ctxTable.getGuid and ctxTable:getGuid()
         local entityIdPtr = Converter.ToValuePtr(entityId, "uint64")
 
+        ---@type integer
         local tunnelId = libphx.EventBus_Subscribe(self, event, entityIdPtr)
         -- Each handler is a profiler scope ("Lua.<Subscriber>.<Event>") so
         -- every Lua system shows up in the always-on timings
@@ -143,6 +146,7 @@ function onDef_EventBus_t(_t, mt)
             return nil, nil
         end
 
+        ---@type Payload|nil
         local payload = eventData:payload()
         local payloadValue = nil
         if payload ~= nil then

@@ -1,4 +1,5 @@
 local S = require("UI.HmGui.Views.Gameplay.StationTabs.Shared")
+local E = require("UI.HmGui.Styles.EdgeStyle")
 local PlayerFactories = S.PlayerFactories
 local BountyBoard = S.BountyBoard
 local StationFrame, state = S.StationFrame, S.state
@@ -20,7 +21,7 @@ local StationTabs = {}
 
 local function tierColor(index)
     local c = BountyBoard.tierColor(index)
-    return Color(c[1], c[2], c[3], 1)
+    return E.rgb(c, 1)
 end
 
 --- Cash every voucher in hand, if this station pays them: any that is not
@@ -278,14 +279,14 @@ function StationTabs.bounties(_station, W, H)
     -- Dossier: clan affiliation, crime summary, and nemesis remark
     local Factions = require("Modules.NPC.Factions")
     local cr, cg, cb = Factions.color(o.clanFaction or Factions.Pirate)
-    local clanColor = Color(cr, cg, cb, 1)
+    local clanColor = E.rgb({ cr, cg, cb }, 1)
     Gui:beginVerticalContainer()
     Gui:setFixedWidth(px(detailW - 48))
     Gui:setPadding(px(10), px(8))
     Gui:setSpacing(px(4))
-    Gui:setBackgroundColor(Color(cr, cg, cb, 0.08))
+    Gui:setBackgroundColor(E.alpha(clanColor, 0.08))
     Gui:setBorderWidth(1)
-    Gui:setBorderColor(Color(cr, cg, cb, 0.35))
+    Gui:setBorderColor(E.alpha(clanColor, 0.35))
     Gui:beginStackContainer()
     Gui:setFixedWidth(px(detailW - 68))
     txt("CLAN AFFILIATION", F.BODY_SEMI, StationFrame.type.label, C.DIM)
@@ -346,7 +347,7 @@ function StationTabs.bounties(_station, W, H)
     if not hasWeapons then
         Gui:beginHorizontalContainer()
         Gui:setPadding(px(12), px(10))
-        Gui:setBackgroundColor(Color(C.WARN.r, C.WARN.g, C.WARN.b, 0.10))
+        Gui:setBackgroundColor(E.alpha(C.WARN, 0.10))
         Gui:setBorderWidth(1)
         Gui:setBorderColor(C.WARN)
         StationFrame.para(detailW - 76, "Your ship has no guns fitted. Fit some before you engage.", 13, C.WARN)

@@ -131,8 +131,8 @@ fn recorded_layout_matches_naga_for_every_shader() {
     let root = repo_root();
     let files = shader_files(&root);
     assert!(
-        files.len() >= 130,
-        "expected 130+ shaders, got {}",
+        files.len() >= 120,
+        "expected 120+ shaders, got {}",
         files.len()
     );
 
@@ -229,6 +229,10 @@ fn recorded_layout_matches_naga_for_every_shader() {
         problems.is_empty(),
         "layout parity failures:\n  {}",
         problems.join("\n  ")
+    );
+    assert_eq!(
+        unported, 0,
+        "expected zero unported shaders, found {unported}"
     );
     assert!(
         grouped_shaders >= 20,

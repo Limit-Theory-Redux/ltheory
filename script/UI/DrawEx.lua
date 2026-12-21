@@ -1,10 +1,22 @@
 ---@class DrawEx
 local DrawEx = {}
 
+---@param pad number
+---@param x number
+---@param y number
+---@param sx number
+---@param sy number
+---@return number, number, number, number
 local function padOffCenter(pad, x, y, sx, sy)
     return x - pad, y - pad, sx + 2 * pad, sy + 2 * pad
 end
 
+---@param pad number
+---@param x number
+---@param y number
+---@param sx number
+---@param sy number
+---@return number, number, number, number
 local function padAndCenter(pad, x, y, sx, sy)
     return x - 0.5 * sx - pad, y - 0.5 * sy - pad, sx + 2 * pad, sy + 2 * pad
 end
@@ -81,6 +93,17 @@ function DrawEx.Line(x1, y1, x2, y2, color, fade)
     Imm.LineGlow(x1, y1, x2, y2, tint(color), fade and true or false, padLine)
 end
 
+---@param x number
+---@param y number
+---@param sx number
+---@param sy number
+---@param color Color
+---@param spacing number
+---@param total integer
+---@param level integer
+---@param overcharge? boolean
+---@param overchargeColor? Color
+---@param direction? integer
 function DrawEx.Meter(x, y, sx, sy, color, spacing, total, level, overcharge, overchargeColor, direction)
     -- NOTE: There must be a more elegant way to do this, but brain will not brain today
     local filled = level
@@ -114,6 +137,14 @@ function DrawEx.Meter(x, y, sx, sy, color, spacing, total, level, overcharge, ov
     end
 end
 
+---@param x number
+---@param y number
+---@param sx number
+---@param sy number
+---@param color Color
+---@param spacing number
+---@param total integer
+---@param level integer
 function DrawEx.MeterV(x, y, sx, sy, color, spacing, total, level)
     for i = 1, total do
         if i <= level then
@@ -184,6 +215,11 @@ function DrawEx.Rect(x, y, sx, sy, color)
     Imm.Shape(Shape.Box, x, y, sx, sy, tint(color))
 end
 
+---@param x number
+---@param y number
+---@param sx number
+---@param sy number
+---@param color Color
 function DrawEx.RectOutline(x, y, sx, sy, color)
     local p = 1.5
     local lx, rx = x, x + sx
@@ -221,6 +257,19 @@ function DrawEx.Wedge(x, y, r1, r2, to, tw, c, a)
     Imm.Shape(Shape.Wedge, px, py, sx, sy, tint(c, a), r1, r2, to, tw)
 end
 
+---@param font string
+---@param text string
+---@param size integer
+---@param x number
+---@param y number
+---@param sx number
+---@param sy number
+---@param cr number
+---@param cg number
+---@param cb number
+---@param ca number
+---@param alignX? number
+---@param alignY? number
 local function drawText(font, text, size, x, y, sx, sy, cr, cg, cb, ca, alignX, alignY)
     local ax = alignX or 0.0
     local ay = alignY or 1.0

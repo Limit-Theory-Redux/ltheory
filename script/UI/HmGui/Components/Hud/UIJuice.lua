@@ -276,7 +276,7 @@ function UIJuice.walletDisplay(actual)
             local absVal = math.abs(math.floor(walletState.delta + 0.5))
             local s = tostring(absVal):reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", "")
             deltaText = (walletState.delta > 0 and "+" or "-") .. s .. " cr"
-            deltaColor = Color(c[1], c[2], c[3], fade * 0.92)
+            deltaColor = E.rgb(c, fade * 0.92)
         end
     end
 
@@ -355,13 +355,13 @@ function UIJuice.renderGains(dt, s, winW, winH)
             Gui:setBackgroundColor(Color(0.025 + c[1] * 0.06 * lit, 0.035 + c[2] * 0.06 * lit, 0.05 + c[3] * 0.06 * lit,
                 0.92 * alpha))
             Gui:setBorderWidth(1)
-            Gui:setBorderColor(Color(c[1], c[2], c[3], (0.22 + 0.5 * lit) * alpha))
+            Gui:setBorderColor(E.rgb(c, (0.22 + 0.5 * lit) * alpha))
 
             -- A soft wash of its colour from the stripe in
             Gui:beginStackContainer()
             Gui:setFixedSize(math.floor(w * 0.45), cardH)
             Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Top)
-            Gui:setBackgroundColor(Color(c[1], c[2], c[3], 0.06 * alpha))
+            Gui:setBackgroundColor(E.rgb(c, 0.06 * alpha))
             Gui:endContainer()
 
             Gui:beginHorizontalContainer()
@@ -376,14 +376,14 @@ function UIJuice.renderGains(dt, s, winW, winH)
             Gui:setPadding(pad, math.floor(9 * s + 0.5))
             Gui:setSpacing(math.floor(1 * s + 0.5))
             Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
-            Gui:text(g.note, noteFont, Color(c[1], c[2], c[3], 0.85 * alpha))
+            Gui:text(g.note, noteFont, E.rgb(c, 0.85 * alpha))
             Gui:beginHorizontalContainer()
             Gui:setSpacing(math.floor(10 * s + 0.5))
             Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
             Gui:text(figure, figureFont, Color(math.min(1, c[1] + 0.12), math.min(1, c[2] + 0.12),
                 math.min(1, c[3] + 0.12), alpha))
             if label ~= "" then
-                Gui:text(label, labelFont, Color(0.86, 0.89, 0.92, 0.9 * alpha))
+                Gui:text(label, labelFont, E.alpha(E.color.text, 0.9 * alpha))
             end
             Gui:endContainer()
             Gui:endContainer()
@@ -403,7 +403,7 @@ function UIJuice.renderGains(dt, s, winW, winH)
                         Gui:setFixedSize(part, cardH)
                         Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Top)
                         Gui:setMarginEx(math.max(0, px0), 0, 0, 0)
-                        Gui:setBackgroundColor(Color(1, 1, 1, a * fade))
+                        Gui:setBackgroundColor(E.alpha(E.color.white, a * fade))
                         Gui:endContainer()
                     end
                 end
@@ -462,9 +462,9 @@ function UIJuice.renderBanners(dt, s, winW)
             b.dismissed = true
         end
     end
-    Gui:setBackgroundColor(Color(0.035, 0.048, 0.065, 0.94 * alpha))
+    Gui:setBackgroundColor(E.alpha(E.color.panel, 0.94 * alpha))
     Gui:setBorderWidth(1)
-    Gui:setBorderColor(Color(c[1], c[2], c[3], 0.36 * alpha))
+    Gui:setBorderColor(E.rgb(c, 0.36 * alpha))
 
     Gui:beginHorizontalContainer()
     Gui:setFixedWidth(innerW)
@@ -472,7 +472,7 @@ function UIJuice.renderBanners(dt, s, winW)
     -- Left accent stripe
     Gui:beginStackContainer()
     Gui:setFixedSize(math.max(3, math.floor(3 * s + 0.5)), barH)
-    Gui:setBackgroundColor(Color(c[1], c[2], c[3], 0.95 * alpha))
+    Gui:setBackgroundColor(E.rgb(c, 0.95 * alpha))
     Gui:endContainer()
 
     Gui:beginVerticalContainer()
@@ -481,9 +481,9 @@ function UIJuice.renderBanners(dt, s, winW)
     Gui:setPadding(math.floor(14 * s + 0.5), math.floor(6 * s + 0.5))
     Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
     Gui:setSpacing(math.floor(2 * s + 0.5))
-    Gui:text(kickText, kickFont, Color(c[1], c[2], c[3], 0.95 * alpha))
+    Gui:text(kickText, kickFont, E.rgb(c, 0.95 * alpha))
     for _, line in ipairs(lines) do
-        Gui:text(line, detFont, Color(0.89, 0.91, 0.93, 0.92 * alpha))
+        Gui:text(line, detFont, E.alpha(E.color.text, 0.92 * alpha))
     end
     Gui:endContainer()
 
@@ -495,7 +495,7 @@ function UIJuice.renderBanners(dt, s, winW)
     if progW > 0 then
         Gui:beginStackContainer()
         Gui:setFixedSize(progW, math.max(1, math.floor(2 * s + 0.5)))
-        Gui:setBackgroundColor(Color(c[1], c[2], c[3], 0.55 * alpha))
+        Gui:setBackgroundColor(E.rgb(c, 0.55 * alpha))
         Gui:endContainer()
     end
 

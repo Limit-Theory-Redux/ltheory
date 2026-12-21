@@ -78,6 +78,7 @@ function TargetBrackets.update(game)
         return
     end
     local now = clock:getElapsed()
+    ---@type table<string, number>
     local since = {}
     for _, t in ipairs(game:targetList()) do
         if t.entity:isValid() then

@@ -2,6 +2,8 @@ local Component = require("Core.ECS.Component")
 local Tags = require("Shared.Registries.Tags")
 
 ---@class TagComponent: Component
+---@field tags table<integer, uint64>
+---@field tagWords integer
 ---@overload fun(self: TagComponent, ...: string): TagComponent subclass internal
 ---@overload fun(...: string): TagComponent subclass external
 local TagComponent = Subclass("TagComponent", Component, function(self, ...)
@@ -10,9 +12,12 @@ local TagComponent = Subclass("TagComponent", Component, function(self, ...)
 end)
 
 -- Shared cache across all components
+---@type table<string, integer>
 TagComponent._tagCache = {}
 
 -- Compute word index and 64-bit mask safely
+---@param tagId integer
+---@return integer, uint64
 local function getBitPos(tagId)
     local word = math.floor((tagId - 1) / 64)
     local bitPos = (tagId - 1) % 64
@@ -24,9 +29,10 @@ end
 ---@param ... string
 function TagComponent:init(...)
     local nWords = math.ceil(Tags._count / 64)
-    self.tags = ffi.new("uint64_t[?]", nWords)
+    self.tags = ffi.new("uint64_t[?]", nWords) --[[@as table<integer, uint64>]]
     self.tagWords = nWords
-    for i = 0, nWords - 1 do self.tags[i] = 0ULL end
+    local zero = ffi.new("uint64_t", 0) --[[@as uint64]]
+    for i = 0, nWords - 1 do self.tags[i] = zero end
 
     -- Add initial tags
     for i = 1, select("#", ...) do
@@ -37,6 +43,7 @@ end
 --- Add a tag
 ---@param tag string|integer
 function TagComponent:addTag(tag)
+    ---@type integer|nil
     local id
     if type(tag) == "string" then
         id = TagComponent._tagCache[tag] or Tags:getId(tag)
@@ -54,6 +61,7 @@ end
 --- Remove a tag
 ---@param tag string|integer
 function TagComponent:removeTag(tag)
+    ---@type integer|nil
     local id
     if type(tag) == "string" then
         id = TagComponent._tagCache[tag] or Tags:getId(tag)
@@ -83,6 +91,7 @@ end
 ---@param tag string|integer
 ---@return boolean
 function TagComponent:hasTag(tag)
+    ---@type integer|nil
     local id
     if type(tag) == "string" then
         id = TagComponent._tagCache[tag] or Tags:getId(tag)

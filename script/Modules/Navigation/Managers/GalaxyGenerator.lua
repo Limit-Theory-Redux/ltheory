@@ -129,7 +129,10 @@ local function linkSpanningTree(galaxy)
     if n < 2 then return end
 
     local inTree = { [1] = true }
-    local bestDist, bestFrom = {}, {}
+    ---@type number[]
+    local bestDist = {}
+    ---@type integer[]
+    local bestFrom = {}
     for i = 2, n do
         bestDist[i] = distance(systems[1].position, systems[i].position)
         bestFrom[i] = 1
@@ -165,13 +168,18 @@ local function linkNearestNeighbours(galaxy, cfg)
     local maxLinks = cfg.maxLinksPerSystem or math.huge
     local stretch = cfg.maxLinkStretch or math.huge
 
+    ---@type table<integer, boolean>
     local linked = {}
+    ---@param a integer
+    ---@param b integer
+    ---@return integer
     local function key(a, b) return a < b and (a * 65536 + b) or (b * 65536 + a) end
     for _, link in ipairs(galaxy.links) do
         linked[key(link.a, link.b)] = true
     end
 
     for i = 1, n do
+        ---@type { id: integer, d: number }[]
         local neighbours = {}
         for j = 1, n do
             if j ~= i then
@@ -243,7 +251,12 @@ end
 function GalaxyGenerator:route(galaxy, from, to)
     if from == to then return {} end
     local systems = galaxy.systems
-    local dist, prev, done = { [from] = 0 }, {}, {}
+    ---@type table<integer, number>
+    local dist = { [from] = 0 }
+    ---@type table<integer, integer>
+    local prev = {}
+    ---@type table<integer, boolean>
+    local done = {}
 
     while true do
         local current, best = nil, math.huge

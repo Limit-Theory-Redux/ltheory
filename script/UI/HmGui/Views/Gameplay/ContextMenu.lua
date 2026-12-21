@@ -7,7 +7,6 @@
 --- reaches an [Item] link and the row under it shows only the row's, opened
 --- last. Drawn over everything once a frame (`ContextMenu.render`, from the
 --- in-game and station views), closed by a click outside it or Escape.
-local Cache = require("Render.Cache")
 local UIMouse = require("Input.UIMouse")
 local Motion = require("UI.HmGui.Components.Motion")
 local E = require("UI.HmGui.Styles.EdgeStyle")
@@ -33,7 +32,7 @@ local ContextMenu = {}
 local WIDTH = 220
 local ROW_H = 24
 -- Near opaque: it opens over buttons and rows
-local MENU_BG = Color(0.03, 0.05, 0.09, 0.96)
+local MENU_BG = C.bgSolid
 
 ---@class ContextMenuState
 ---@field title string
@@ -53,15 +52,10 @@ local menu = nil
 --- Whether the cursor was over the menu last frame.
 ContextMenu.over = false
 
----@return number
-local function hudScale()
-    return math.max(0.7, math.min(1.3, Window:height() / 1080)) * GameState.ui.hudScale
-end
-
 ---@param size number
 ---@return Font
 local function font(size)
-    return Cache.Font("Unageo-Medium", E.effectiveSize(size)) --[[@as Font]]
+    return E.font(size, "medium")
 end
 
 --- Open a menu: `actions` is the list, or a function giving it (called each
@@ -101,7 +95,7 @@ end
 local function quantityRow(m, menuW)
     local field = TextEntry.number("contextMenu:qty", m.qty, {
         width = 72, size = 14, color = C.text, selection = C.tealWash,
-        background = Color(0.08, 0.11, 0.16, 1.0),
+        background = C.bgDeep,
         align = { AlignHorizontal.Right, AlignVertical.Center },
     }, function(n) m.qty = math.max(1, math.min(n, m.max or n)) end)
 
@@ -150,7 +144,7 @@ function ContextMenu.render()
         for _, a in ipairs(actions) do withInfo[#withInfo + 1] = a end
         actions = withInfo
     end
-    local s = hudScale()
+    local s = E.hudScale()
     local hasQty = m.max ~= nil and m.max > 1
     local menuW = WIDTH
     if hasQty then

@@ -1,4 +1,5 @@
 local S = require("UI.HmGui.Views.Gameplay.StationTabs.Shared")
+local E = require("UI.HmGui.Styles.EdgeStyle")
 local Factions = require("Modules.NPC.Factions")
 local FactionRanks = require("Modules.NPC.FactionRanks")
 local Polities = require("Modules.NPC.Polities")
@@ -41,13 +42,13 @@ local uiState = {
 ---@return Color
 local function factionColor(faction)
     local r, g, b = Factions.color(faction)
-    return Color(r, g, b, 1)
+    return E.rgb({ r, g, b }, 1)
 end
 
 ---@param rgb number[]
 ---@return Color
 local function rgbColor(rgb)
-    return Color(rgb[1], rgb[2], rgb[3], 1)
+    return E.rgb(rgb, 1)
 end
 
 --- Merit towards the next rank, as "12 / 36" and a share.
@@ -101,7 +102,7 @@ local function editField(id, label, value, width, onTyped)
     Gui:setFixedSize(px(width), px(38))
     local hover = Gui:isMouseOver(FocusType.Mouse)
     local focus = fieldFocus[id]
-    Gui:setBackgroundColor(focus and Color(1, 1, 1, 0.08) or Color(1, 1, 1, hover and 0.07 or 0.045))
+    Gui:setBackgroundColor(E.alpha(E.color.white, focus and 0.08 or (hover and 0.07 or 0.045)))
     Gui:setBorderWidth(1)
     Gui:setBorderColor(focus and C.ACCENT or (hover and C.ACCENT_HI or C.DASH))
     Gui:setPaddingEx(px(10), px(6), px(10), px(6))
@@ -265,7 +266,7 @@ local function sharesBar(width, height, systemId)
             local _, col = Polities:holderName(s.id)
             Gui:beginStackContainer()
             Gui:setFixedSize(px(w), px(height))
-            Gui:setBackgroundColor(Color(col[1], col[2], col[3], s.id == Polities.PLAYER and 1 or 0.7))
+            Gui:setBackgroundColor(E.rgb(col, s.id == Polities.PLAYER and 1 or 0.7))
             Gui:endContainer()
             acc.used = acc.used + w
         end
@@ -926,7 +927,7 @@ local function factions(_station, W, H)
         Gui:beginStackContainer()
         Gui:setBorderWidth(1)
         Gui:setBorderColor(C.EDGE)
-        Gui:setBackgroundColor(Color(1, 1, 1, 0.04))
+        Gui:setBackgroundColor(E.alpha(E.color.white, 0.04))
         Gui:setPaddingEx(px(8), px(3), px(8), px(3))
         txt(lore.title:upper(), F.BODY_SEMI, StationFrame.type.label, factionColor(faction))
         Gui:endContainer()

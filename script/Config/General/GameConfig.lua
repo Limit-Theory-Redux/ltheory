@@ -366,8 +366,8 @@ Config.game = {
             deescalateRealm = 0.015,
             coolPact = 0.04,
             allianceSupportMult = 1.25,
-            guildDefenseScale = 1.15,
-            guildRegenScale = 1.00,
+            guildDefenseScale = 0.60,
+            guildRegenScale = 0.60,
         },
     },
 

@@ -30,10 +30,18 @@ static NUMBER: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\d+").unwrap());
 static SPACES: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\s+").unwrap());
 static LOG_LEVEL_PREFIX: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^\./script/Core/Util/Log\.lua:\d+:\s*(Error:\s*)?").unwrap());
-static UNIX_HOME: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(/home|/Users)/[^/\s:]+|/root\b").unwrap());
-static WINDOWS_HOME: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(?i)[a-z]:\\Users\\[^\\\s:]+").unwrap());
+static UNIX_HOME: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r#"(?i:/(?:home|Users)/)(?:[^\s\\/\r\n"':](?:[^\\/\r\n"':]*[^\s\\/\r\n"':])?(?P<sep>[\\/"'])|[^\s\\/\r\n"':]+)|/root\b"#,
+    )
+    .unwrap()
+});
+static WINDOWS_HOME: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r#"(?i)[a-z]:(?:\\{1,2}|/)Users(?:\\{1,2}|/)(?:[^\s\\/\r\n"':](?:[^\\/\r\n"':]*[^\s\\/\r\n"':])?(?P<sep>[\\/"'])|[^\s\\/\r\n"':]+)"#,
+    )
+    .unwrap()
+});
 /// The first line of a Rust panic: "panicked at <file>:<line>:<col>:"; the
 /// message is on the next line.
 static PANIC_AT: LazyLock<Regex> =
@@ -50,8 +58,8 @@ static RUST_FRAME: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\s*\d+: (\S+
 /// without colour codes.
 pub fn scrub(text: &str) -> String {
     let text = ANSI.replace_all(text, "");
-    let text = WINDOWS_HOME.replace_all(&text, "~");
-    UNIX_HOME.replace_all(&text, "~").into_owned()
+    let text = WINDOWS_HOME.replace_all(&text, "~$sep");
+    UNIX_HOME.replace_all(&text, "~$sep").into_owned()
 }
 
 /// A path as Linux writes it: Windows reports name the same scripts with
@@ -243,7 +251,70 @@ Last 2 log lines:
         assert!(!s.contains("alice"));
         assert!(!s.contains("Bob"));
         assert!(s.contains("~/.local/share/meridian/user.ini"));
+        assert!(s.contains("~\\AppData\\meridian\\user.ini"));
         assert_eq!(scrub("/root/.local/x"), "~/.local/x");
+        assert_eq!(scrub("/rootkit/x"), "/rootkit/x");
+    }
+
+    #[test]
+    fn scrub_hides_spaces_escaped_and_mixed_case_paths() {
+        let report = "\
+C:\\Users\\Alpha Beta\\AppData\\Local\\meridian\\user.ini
+/Users/Gamma Delta/Library/Application Support/meridian/user.ini
+C:\\\\Users\\\\EpsilonUser\\\\AppData\\\\meridian\\\\user.ini
+C:\\\\Users\\\\Alpha Beta\\\\AppData\\\\meridian\\\\user.ini
+c:/users/ZetaUser/AppData/meridian/user.ini
+/users/Eta Theta/Library/meridian/user.ini
+/HOME/IotaUser/.config/meridian/user.ini
+";
+        let s = scrub(report);
+        for leaked in [
+            "Alpha",
+            "Beta",
+            "Gamma",
+            "Delta",
+            "EpsilonUser",
+            "ZetaUser",
+            "Eta",
+            "Theta",
+            "IotaUser",
+        ] {
+            assert!(
+                !s.contains(leaked),
+                "username token {leaked:?} leaked in:\n{s}"
+            );
+        }
+        assert!(s.contains("~\\AppData\\Local\\meridian\\user.ini"));
+        assert!(s.contains("~/Library/Application Support/meridian/user.ini"));
+        assert!(s.contains("~\\\\AppData\\\\meridian\\\\user.ini"));
+        assert!(s.contains("~/AppData/meridian/user.ini"));
+        assert!(s.contains("~/Library/meridian/user.ini"));
+        assert!(s.contains("~/.config/meridian/user.ini"));
+    }
+
+    #[test]
+    fn scrub_does_not_overconsume_lines_or_prose() {
+        assert_eq!(scrub("Error in /Users/Alice"), "Error in ~");
+        assert_eq!(
+            scrub("Error in /Users/Alice\nNext line"),
+            "Error in ~\nNext line"
+        );
+        assert_eq!(
+            scrub("Error in /Users/Alice failed to open"),
+            "Error in ~ failed to open"
+        );
+        assert_eq!(
+            scrub("Error in /Users/Alice: permission denied"),
+            "Error in ~: permission denied"
+        );
+        assert_eq!(
+            scrub("Error in /Users/Alice and /tmp/file.log"),
+            "Error in ~ and /tmp/file.log"
+        );
+        assert_eq!(
+            scrub("Path is \"/Users/Gamma Delta\" and \"C:\\Users\\Alpha Beta\""),
+            "Path is \"~\" and \"~\""
+        );
     }
 
     /// The same crash as `REPORT`, from Windows: `\\` in the script paths.

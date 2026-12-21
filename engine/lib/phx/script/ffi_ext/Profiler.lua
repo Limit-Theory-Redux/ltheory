@@ -1,3 +1,4 @@
+---@type number
 local memory
 
 ---@param t Profiler
@@ -8,8 +9,11 @@ function onDef_Profiler(t, _mt)
     -- begun with the profiler off is not ended in it, even if it is turned
     -- on in between.
     local rawBegin, rawEnd, rawLoop, isEnabled = t.Begin, t.End, t.LoopMarker, t.IsEnabled
+    ---@type { begin: fun(name: string), finish: fun(), frame: fun() }?
     local LuaTimers
-    local traced, depth = {}, 0
+    ---@type boolean[]
+    local traced = {}
+    local depth = 0
     t.Begin = function(name)
         LuaTimers = LuaTimers or require("Shared.Tools.LuaTimers")
         LuaTimers.begin(name)

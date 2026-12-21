@@ -39,21 +39,29 @@ def compute_release_build(
     github_ref: str, next_version: str, sha_short: str
 ) -> tuple[str, str, str]:
     """Compute and validate (build, kind, tag) for release.yaml."""
-    if github_ref.startswith("refs/tags/"):
+    if github_ref.startswith("refs/tags/v"):
         tag = github_ref[len("refs/tags/") :]
-        build = tag[1:] if tag.startswith("v") else tag
+        build = tag[1:]
         kind = "tagged"
         validate_version(tag, label="release tag")
         validate_version(build, label="release build version")
         return build, kind, tag
 
-    validate_version(next_version, label="package version")
-    validate_version(sha_short, label="short commit SHA")
-    tag = "latest"
-    build = f"{next_version}-{sha_short}"
-    kind = "nightly"
-    validate_version(build, label="nightly build version")
-    return build, kind, tag
+    if github_ref == "refs/heads/main":
+        validate_version(next_version, label="package version")
+        validate_version(sha_short, label="short commit SHA")
+        tag = "latest"
+        build = f"{next_version}-{sha_short}"
+        kind = "nightly"
+        validate_version(build, label="nightly build version")
+        return build, kind, tag
+
+    raise ValueError(
+        f"Refusing to run release build for ref {github_ref!r}: "
+        "release.yaml only allows 'refs/heads/main' (nightly) or 'refs/tags/v*' (tagged release). "
+        "Run release.yaml from 'main' to publish a nightly, or use .github/workflows/ci.yaml "
+        "for non-publishing branch builds."
+    )
 
 
 def compute_ci_build(

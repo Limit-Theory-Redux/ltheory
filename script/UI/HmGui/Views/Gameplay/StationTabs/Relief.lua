@@ -1,4 +1,5 @@
 local S = require("UI.HmGui.Views.Gameplay.StationTabs.Shared")
+local E = require("UI.HmGui.Styles.EdgeStyle")
 local Relief = require("Modules.Economy.Managers.Relief")
 local Polities = require("Modules.NPC.Polities")
 local GalaxyGenerator = require("Modules.Navigation.Managers.GalaxyGenerator")
@@ -24,7 +25,7 @@ local uiState = { index = 1 }
 ---@return Color
 local function kindColor(kind, alpha)
     local c = Relief.KIND_COLORS[kind] or { 0.8, 0.8, 0.8 }
-    return Color(c[1], c[2], c[3], alpha or 1)
+    return E.rgb(c, alpha or 1)
 end
 
 ---@param seconds number
@@ -46,9 +47,9 @@ local function progressBar(width, height, a)
     local coming = 0
     for _, cv in ipairs(a.convoys) do coming = coming + cv.units end
     local parts = {
-        { Relief.progress(a), Color(0.45, 0.95, 0.6, 1) },
-        { math.min(1, coming / math.max(1, a.need)), Color(0.45, 0.95, 0.6, 0.35) },
-        { a.rivals, Color(0.6, 0.6, 0.65, 0.8) },
+        { Relief.progress(a), E.color.ok },
+        { math.min(1, coming / math.max(1, a.need)), E.alpha(E.color.ok, 0.35) },
+        { a.rivals, E.alpha(E.color.sub, 0.8) },
     }
     Gui:beginHorizontalContainer()
     Gui:setFixedSize(px(width), px(height))

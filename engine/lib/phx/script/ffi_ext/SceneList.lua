@@ -27,6 +27,14 @@ local Vec4fPtr = ffi.typeof('Vec4f*')
 --   blends[k]        bucket of the item
 --   entities[k]      the entity the item was added for
 --   fns[k]           the material's callback
+---@class SceneListState
+---@field count integer
+---@field items integer[]
+---@field blends integer[]
+---@field entities (Entity|nil)[]
+---@field fns (fun(entity: Entity|nil, user: Vec4f))[]
+
+---@type table<SceneList, SceneListState>
 local states = setmetatable({}, { __mode = 'k' })
 
 ---@param t SceneList
@@ -74,6 +82,7 @@ function onDef_SceneList_t(_t, mt)
     ---@param entity? Entity
     ---@return integer
     index.addItem = function(self, transform, mesh, material, entity)
+        ---@type integer
         local item = libphx.SceneList_AddItem(self, Renderer, transform, mesh, material.handle)
         local perDraw = material.perDraw
         if perDraw then
@@ -101,6 +110,7 @@ function onDef_SceneList_t(_t, mt)
         local state = states[self]
         local count = state.count
         if count > 0 then
+            ---@type integer[]
             local visible = libphx.SceneList_Visible(self)
             local users = ffi.cast(Vec4fPtr, libphx.SceneList_Users(self))
             local items, blends, entities, fns = state.items, state.blends, state.entities, state.fns

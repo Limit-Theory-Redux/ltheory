@@ -113,6 +113,9 @@ function UniverseScaleConfig:getStarRadius(massInSolarMasses)
 end
 
 ---Convert game units back to real meters
+---@param gameUnits gameunit
+---@param objectType string|nil
+---@return number
 function UniverseScaleConfig:toRealMeters(gameUnits, objectType)
     local typeScale = self.objectScales[objectType] or 1.0
     return gameUnits / (self.globalScale * typeScale)
@@ -166,6 +169,7 @@ end
 ---@param n number
 ---@return string
 local function figures(n)
+    ---@type string
     local text
     if n < 10 then
         text = string.format("%.2f", n)
@@ -176,8 +180,10 @@ local function figures(n)
     end
     local int, frac = text:match("^(%d+)(.*)$")
     if not int then return text end
-    int = int:reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", "")
-    return int .. frac
+    ---@cast int string
+    ---@cast frac string
+    local grouped = int:reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", "")
+    return grouped .. frac
 end
 
 local SPEED_OF_LIGHT = 299792458 -- m/s

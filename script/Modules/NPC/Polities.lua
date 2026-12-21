@@ -849,8 +849,8 @@ function Polities:guildDefense(systemId, ownerMod)
     local gScale = math.min(1.5, g / target)
     local bonus = math.max(0, (ownerMod.guildProtection or 1.0) - 1.0)
     local dc = cfg().diplomacy
-    local lossMult = math.max(0.60, 1.0 - bonus * dc.guildDefenseScale * gScale)
-    local regenBoost = 1.0 + bonus * dc.guildRegenScale * gScale
+    local lossMult = math.max(0.78, 1.0 - bonus * dc.guildDefenseScale * gScale)
+    local regenBoost = math.min(1.22, 1.0 + bonus * dc.guildRegenScale * gScale)
     return lossMult, regenBoost
 end
 
@@ -1350,11 +1350,11 @@ function Polities:warStatus(systemId)
     local h = self.hold[systemId]
     if h then
         if h.leader ~= nil or self:hostilityOf(systemId) == 3 then
-            return "contested", "contested border front"
+            return "contested", "a contested border front"
         end
         local hostile = self:pressureOn(systemId, "hostile")
         if hostile ~= nil then
-            return "contested", "active frontier watch"
+            return "contested", "under active frontier watch"
         end
     end
     return "peaceful", "stable"
@@ -1610,9 +1610,10 @@ function Polities:tick(rng)
                     local attackerMod = self:modifiersOf(attacker)
                     local capDist = owner.capital and self.capitalDist[owner.id]
                     local coreShield = (capDist and capDist[id] == 1) and 0.65 or 1.0
-                    local rate = attacker.kind == PIRATE
-                        and (c.raid * attackerMod.raidMult * ownerMod.raidMult)
-                        or (c.patrol * attackerMod.patrolMult * ownerMod.patrolMult)
+                    local defMult = ownerMod.defenseMult or 1.0
+                    local rate = (attacker.kind == PIRATE
+                        and (c.raid * attackerMod.raidMult)
+                        or (c.patrol * attackerMod.patrolMult)) / defMult
                     local moved = self:move(id, owner.id, attacker.id,
                         rate * pressure * pressScale * coreShield * guildLossMult)
                     if moved > 0 then
@@ -1641,9 +1642,10 @@ function Polities:tick(rng)
                         end
                         if sDist[id] == 1 then seatShield = 0.75 end
                     end
-                    local rate = attacker.kind == PIRATE
-                        and (c.raid * attackerMod.raidMult * ownerMod.raidMult)
-                        or (c.patrol * attackerMod.patrolMult * ownerMod.patrolMult)
+                    local defMult = ownerMod.defenseMult or 1.0
+                    local rate = (attacker.kind == PIRATE
+                        and (c.raid * attackerMod.raidMult)
+                        or (c.patrol * attackerMod.patrolMult)) / defMult
                     local moved = self:move(id, owner.id, attacker.id,
                         rate * pressure * pressScale * seatShield * guildLossMult)
                     if moved > 0 then
