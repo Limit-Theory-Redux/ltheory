@@ -7,6 +7,10 @@ name: Bump patch version
 on:
   workflow_dispatch:
 
+concurrency:
+  group: bump-version-${{ github.ref }}
+  cancel-in-progress: false
+
 permissions:
   contents: read
 
