@@ -36,15 +36,15 @@ local KINDS = {
     recover = { "RECOVER", C.Holo, "Find the wreck in the region and sell its cargo there: the fee comes on top, a unit." },
 }
 local COLUMNS = { { "Kind", 120 }, { "Contract", nil }, { "Posted by", 220 }, { "Pay", 170, AlignHorizontal.Right }, { "", 110 } }
--- The contracts listed at most: as many as fit under the Hire an escort panel on a 1080 design height.
-local MAX_ROWS = 13
+-- A contract's row, without its rule.
+local ROW_H = 50
 
 ---@param ctx DockedContext
 ---@param row PlayerContractRow
 local function contractRow(ctx, row)
     local kind = KINDS[row.kind] or { row.kind:upper(), C.Ink2, "" }
     Gui:beginHorizontalContainer()
-    Gui:setFixedHeight(50)
+    Gui:setFixedHeight(ROW_H)
     Gui:setPadding(16, 0)
     Gui:setChildrenVerticalAlignment(AlignVertical.Center)
     Gui:beginStackContainer()
@@ -53,7 +53,7 @@ local function contractRow(ctx, row)
     Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
     Gui:endContainer()
     Gui:beginVerticalContainer()
-    Style.sizeOrStretch(nil, 50)
+    Style.sizeOrStretch(nil, ROW_H)
     Gui:setChildrenVerticalAlignment(AlignVertical.Center)
     Style.text(row.text, 13, row.playable and C.Ink or C.Ink2, F.Medium)
     Style.text(kind[3], 11, C.Ink3, F.Regular)
@@ -189,7 +189,7 @@ end
 ---Draws the Contracts screen into the content area.
 ---@param ctx DockedContext
 function Contracts.draw(ctx)
-    -- The contracts to take (patrols, sweeps, escorts) first, so none is past the rows shown; then by pay.
+    -- The contracts to take (patrols, sweeps, escorts) first, so they show without scrolling; then by pay.
     local rows = PlayerContracts:open()
     local function taken(row) return (KINDS[row.kind] or {})[4] and 1 or 0 end
     table.sort(rows, function(a, b)
@@ -213,16 +213,12 @@ function Contracts.draw(ctx)
         Style.wrapped("No contract on the board is open to you right now.", 14, C.Ink2, F.Regular, 700)
         Gui:endContainer()
     else
+        -- As many as fit under the panels above (one taken, Hire an escort); the wheel scrolls the rest.
         Style.columnHeads(COLUMNS)
-        for i = 1, math.min(#rows, MAX_ROWS) do contractRow(ctx, rows[i]) end
-        if #rows > MAX_ROWS then
-            Gui:beginVerticalContainer()
-            Gui:setPadding(16, 10)
-            Style.text(string.format("and %d more", #rows - MAX_ROWS), 12, C.Ink3, F.Regular)
-            Gui:endContainer()
-        end
+        local first, last = Style.beginList("contracts", #rows, ROW_H + 1)
+        for i = first, last do contractRow(ctx, rows[i]) end
+        Style.endList("contracts")
     end
-    Style.fill()
     Style.endPanel()
     Gui:endContainer()
 end

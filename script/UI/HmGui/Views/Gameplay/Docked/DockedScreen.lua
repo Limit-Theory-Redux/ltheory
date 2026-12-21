@@ -143,6 +143,8 @@ end
 
 -- The scale the frame was drawn at last frame, and the `wanted` scale it was found for.
 local shownScale, shownWanted = nil, nil
+-- The room the frame's content asked for last frame, in design pixels.
+local asked = { w = 0, h = 0 }
 
 ---Design pixels to screen pixels as the layout asks for them: the 1920 x 1080 layout fits the
 ---window; the UI Scale setting can shrink it (more room) but not enlarge it, since the screens fill
@@ -174,6 +176,18 @@ local function scale(wanted, needed)
         shownScale = target
     end
     return shownScale
+end
+
+---Whether the screen drawn last frame fit the window at the scale the layout asks for, so the frame
+---didn't shrink for it; and the room it asked for, in design pixels. A screen fits the content
+---area's width (`DockedContext.width`) and the window's height, and a list longer than that scrolls
+---(`Style.beginList`).
+---@return boolean fits, number width, number height
+function DockedScreen.fits()
+    local wanted = wantedScale()
+    -- Half a pixel for the rounding of sizes measured at the screen's scale.
+    local fits = asked.w <= Window:width() / wanted + 0.5 and asked.h <= Window:height() / wanted + 0.5
+    return fits, asked.w, asked.h
 end
 
 ------------------------------------------------------------------------------
@@ -402,7 +416,9 @@ function DockedScreen.draw()
 
     Gui:beginStackContainer()
     local wanted = wantedScale()
-    Gui:setScale(scale(wanted, Gui:containerMinSize())) -- before the children, so everything in it is in design pixels
+    local minSize = Gui:containerMinSize()
+    if shownScale then asked.w, asked.h = minSize.x / shownScale, minSize.y / shownScale end
+    Gui:setScale(scale(wanted, minSize)) -- before the children, so everything in it is in design pixels
     -- At the wanted scale: a column sized from it must not grow as the frame shrinks to fit, or the
     -- frame would chase it.
     ctx.width = Window:width() / wanted - RAIL_W - 2 * CONTENT_PAD

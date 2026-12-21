@@ -3,7 +3,9 @@
 -- yard's hulls) and some cargo, then opens each built docked screen in turn (Commodities, Cargo hold,
 -- Fleets, Projects, Contracts, Shipyard, Factions, Finances, Ship overview, Loadout, Global market,
 -- Data & intel, Cartographic Agency), drawing each for a while, and checks that each draws (no Lua
--- error ends the run) and shows what it should; the Loadout screen draws a mount's card, the reactor's
+-- error ends the run), fits the window at the layout's scale (so the docked frame keeps one scale from
+-- screen to screen) and shows what it should; the Contracts screen is drawn with the yard's patrol
+-- taken, so its panel shows over the list; the Loadout screen draws a mount's card, the reactor's
 -- and the mining laser's; the Ship overview reads the power, the capacitor's banks, each gun's weapon
 -- group and what the hold sells for. An operation whose step names the hauler assigns it while it runs,
 -- the ledger books the ships bought, the finances add up the net worth, book the period and keep the
@@ -87,6 +89,27 @@ function DockedScreensTest:loadoutCards(frame)
     if frame == 23 then self:check(Loadout.selected() == "internal.1", "the loadout lists the reactor") end
     if frame == 24 then Loadout.select("mining-laser") end
     if frame == 34 then self:check(Loadout.selected() == "mining-laser", "the loadout lists the mining laser") end
+end
+
+---The Contracts screen with a contract taken, so the panel for it shows over the list: the yard's
+---patrol, given up again before the next screen.
+function DockedScreensTest:takenContract(frame)
+    if frame == 2 then
+        for _, row in ipairs(PlayerContracts:open()) do
+            if row.kind == "patrol" and not PlayerContracts:current() then PlayerContracts:accept(row) end
+        end
+        self:check(PlayerContracts:current() ~= nil, "the yard's patrol is taken")
+    end
+    if frame == SCREEN_FRAMES - 2 then PlayerContracts:abandon() end
+end
+
+---The screen fits the window at the scale the layout asks for, so the docked frame doesn't shrink for
+---it: every screen shows at the same scale.
+---@param name string
+function DockedScreensTest:checkFits(name)
+    local fits, w, h = DockedScreen.fits()
+    if not fits then Log.Warn("DockedScreens: the %s screen asks for %.0f x %.0f design pixels", name, w, h) end
+    self:check(fits, "the " .. name .. " screen fits the window")
 end
 
 ---The Fleets screen: the two ships put in groups (1 both, 3 the fighter), then the popup for an order the
@@ -330,9 +353,11 @@ end
 function DockedScreensTest:showScreens()
     if SCREENS[self.screenIndex] == "Loadout" then self:loadoutCards(self.stepFrames % SCREEN_FRAMES) end
     if SCREENS[self.screenIndex] == "Fleets" then self:fleetsPopup(self.stepFrames % SCREEN_FRAMES) end
+    if SCREENS[self.screenIndex] == "Contracts" then self:takenContract(self.stepFrames % SCREEN_FRAMES) end
     if self.stepFrames % SCREEN_FRAMES ~= 1 then
-        if self.stepFrames % SCREEN_FRAMES == SCREEN_FRAMES - 5 and SHOTS then
-            self.shotPending = SCREENS[self.screenIndex]
+        if self.stepFrames % SCREEN_FRAMES == SCREEN_FRAMES - 5 then
+            if SHOTS then self.shotPending = SCREENS[self.screenIndex] end
+            self:checkFits(SCREENS[self.screenIndex])
         end
         return
     end
