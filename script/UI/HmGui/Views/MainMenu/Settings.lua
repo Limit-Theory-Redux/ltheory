@@ -193,7 +193,8 @@ local interfaceTab = flatten {
         function() return GameState.ui.showIndicatorNames end,
         function(v) GameState.ui.showIndicatorNames = v end),
     checkRow(378, 278, "Developer Tools",
-        "Adds developer tools: teleporting and gate jumps in the map's right-click menu,\nand a Debug menu in the pause menu (Escape).",
+        "Adds developer tools: teleporting and gate jumps in the map's right-click menu,\n"
+            .. "and a Debug menu in the pause menu (Escape).",
         function() return GameState.ui.devTools end,
         function(v) GameState.ui.devTools = v end),
     checkRow(378, 336, "Mission Tracker",
@@ -327,7 +328,8 @@ local graphicsTab = flatten {
     },
     UIComponent.MenuSlider {
         x = 160, y = 330, label = "Field of View",
-        toolTip = "How much of the scene you see from side to side, in degrees.\nLower shows things larger, as they are to the eye; 90° is the default.",
+        toolTip = "How much of the scene you see from side to side, in degrees.\n"
+            .. "Lower shows things larger, as they are to the eye; 90° is the default.",
         min = 60, max = 120, increment = 1,
         format = function(v) return string.format("%d°", math.floor(v + 0.5)) end,
         get = function() return GameState.render.fov end,
@@ -455,7 +457,8 @@ local graphicsTab = flatten {
     },
     UIComponent.MenuSlider {
         x = 160, y = 542, label = "Wide-Angle Correction",
-        toolTip = "Draws the sides of a wide view in instead of stretching them (the Panini projection):\nstraight up-and-down lines stay straight. 0% is the plain perspective; 50% is the default.",
+        toolTip = "Draws the sides of a wide view in instead of stretching them (the Panini projection):\n"
+            .. "straight up-and-down lines stay straight. 0% is the plain perspective; 50% is the default.",
         min = 0, max = 1, increment = 0.05, format = percent,
         get = function() return GameState.render.panini end,
         set = function(v)
