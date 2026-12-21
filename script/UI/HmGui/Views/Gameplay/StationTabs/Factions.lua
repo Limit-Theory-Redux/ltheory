@@ -687,7 +687,8 @@ local function renderArmy(W, H)
                 fleet = created
                 notify("Created " .. created.name, true)
             else
-                notify("Cannot create fleet: " .. tostring(err), false)
+                local msg = (err ~= nil and tostring(err) ~= "") and ("Cannot create fleet: " .. tostring(err)) or "Cannot create fleet."
+                notify(msg, false)
             end
         end
     end
@@ -755,7 +756,8 @@ local function renderArmy(W, H)
                     enabled = canRep,
                 }) then
                 local ok, err = PlayerArmy:repairFleet(fleet.id)
-                notify(ok and (fleet.name .. " repaired to 100% hull.") or ("Repair failed: " .. tostring(err)), ok)
+                local failMsg = (err ~= nil and tostring(err) ~= "") and ("Repair failed: " .. tostring(err)) or "Repair failed."
+                notify(ok and (fleet.name .. " repaired to 100% hull.") or failMsg, ok)
             end
         end
         if fleet.order ~= "idle" and not inTransit then
@@ -825,7 +827,8 @@ local function renderArmy(W, H)
         if button("RECRUIT", { width = 80, pad = 8, height = 28, size = 11, kind = canHire and "primary" or nil, enabled = canHire }) then
             local ok, err = PlayerArmy:recruitSquadron(fleet and fleet.id or nil, cKey, sysId)
             if ok and g.syncArmyShips then g:syncArmyShips() end
-            notify(ok and (spec.name .. " joined your fleet!") or ("Cannot recruit: " .. tostring(err)), ok, ok and "trade_buy" or nil)
+            local failMsg = (err ~= nil and tostring(err) ~= "") and ("Cannot recruit: " .. tostring(err)) or "Cannot recruit squadron."
+            notify(ok and (spec.name .. " joined your fleet!") or failMsg, ok, ok and "trade_buy" or nil)
         end
         StationFrame.endRow()
     end
@@ -869,7 +872,8 @@ local function renderArmy(W, H)
             if button("COMMISSION", { width = 104, height = 28, size = 11, kind = canCom and "primary" or nil, enabled = canCom }) then
                 local ok, err = PlayerArmy:commissionHull(fleet and fleet.id or nil, hull, hangar, sysId)
                 if ok and g.syncArmyShips then g:syncArmyShips() end
-                notify(ok and (hull.name .. " commissioned into your fleet!") or ("Cannot commission: " .. tostring(err)), ok)
+                local failMsg = (err ~= nil and tostring(err) ~= "") and ("Cannot commission: " .. tostring(err)) or "Cannot commission hull."
+                notify(ok and (hull.name .. " commissioned into your fleet!") or failMsg, ok)
             end
             StationFrame.endRow()
         end
