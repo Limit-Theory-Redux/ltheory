@@ -7,6 +7,7 @@ local NameComponent       = require("Modules.Core.Components.NameComponent")
 local Items               = require("Shared.Registries.Items")
 local StationEconomies    = require("Shared.Definitions.StationEconomyDefs")
 local ShipKinds           = require("Shared.Definitions.ShipKindDefs")
+local HullClasses         = require("Shared.Economy.HullClasses")
 local ArmamentRecipes     = require("Shared.Definitions.ArmamentRecipeDefs")
 local HullStyles          = require("Shared.Definitions.HullStyleDefs")
 local OreField            = require("Shared.Helpers.OreField")
@@ -90,7 +91,7 @@ end)
 
 function SpawnerSystem:registerVars()
     self.profiler = QuickProfiler("SpawnerSystem", false, false)
-    self.rng = RNG.FromTime()
+    self.rng = require("Shared.Helpers.SimRandom").get("SpawnerSystem")
     -- The drone bay a faction's station carries (`DroneBayComponent` spec); nil for none.
     self.stationDrones = { kind = "Strike", capacity = 3, rangeM = 25000 }
     -- A station's hull strength: a frigate's is 10000 and a fighter's 600, so the stray shots of the
@@ -113,7 +114,7 @@ function SpawnerSystem:registerVars()
     self.maxFleetPerKind = 8
     -- Big working ships (a kind's `big`): a faction that runs `bigAfterLight` light ships for trade buys a
     -- big one instead when the largest open trade fills `bigFill` of its hold, at most `maxBigPerKind` of
-    -- a kind, each taking its `hullCost` in shipyard hulls.
+    -- a kind, each taking a shipyard hull of its class (`HullClasses`).
     self.bigAfterLight = 3
     self.bigFill = 0.3
     self.maxBigPerKind = 2
@@ -177,16 +178,45 @@ end
 function SpawnerSystem:designSeed(owner, kind, rng)
     rng = rng or self.rng
     if not owner then return rng:get31() end
-    -- A few designs a kind (`designsPerKind`), one drawn for each ship: a fleet of one family, not
-    -- of clones. Each design's hull is still made once.
+    local designs = self:designsOf(owner, kind, rng)
+    return designs[math.floor(rng:getUniform() * #designs) + 1]
+end
+
+---The seeds of a faction's few designs of a kind (`designsPerKind`, drawn at the first ask and kept):
+---a fleet of one family, not of clones, each design's hull made once. And their hulls, by design, once
+---they are being made (`prepareDesigns`).
+---@param owner Entity
+---@param kind ShipKindDefinition
+---@param rng RNG|nil Draws the designs (the spawner's own by default)
+---@return integer[] seeds
+---@return Mesh[]|nil hulls
+function SpawnerSystem:designsOf(owner, kind, rng)
     local key = owner.id .. ":" .. kind.name
     local designs = self.designs[key]
     if not designs then
+        rng = rng or self.rng
         designs = {}
         for i = 1, self.designsPerKind do designs[i] = rng:get31() end
         self.designs[key] = designs
     end
-    return designs[math.floor(rng:getUniform() * #designs) + 1]
+    return designs, self.designHulls[key]
+end
+
+---The ship type and hull config a design's hull is made with: its kind's armament recipe's (over the
+---ship's own config), else a fighter's type and the ship's config.
+---@param kind ShipKindDefinition
+---@param seed integer
+---@param config table The hull config of a ship of the kind (`hullConfigOf`)
+---@return integer shipType
+---@return table config
+function SpawnerSystem.designShape(kind, seed, config)
+    local recipe = kind.armed and ArmamentRecipes[kind.armament or "Fighter"]
+    local ok, made = pcall(function() return recipe and recipe(seed, config) end)
+    if not (ok and made and made.ship) then return Enums.ShipType.Fighter, config end
+    local hullConfig = {}
+    for k, v in pairs(made.ship.config or {}) do hullConfig[k] = v end
+    for k, v in pairs(config) do hullConfig[k] = v end
+    return made.ship.shipType, hullConfig
 end
 
 ---Makes the hulls of a faction's designs of a kind (`designSeed`) ahead of their first ships, as a
@@ -204,18 +234,10 @@ function SpawnerSystem:prepareDesigns(owner, kind, config)
     if not seeds or self.designHulls[key] then return end
     local held = {}
     self.designHulls[key] = held
-    local recipe = kind.armed and ArmamentRecipes[kind.armament or "Fighter"]
     local ShipGenerator = require("Modules.Constructs.Managers.Generators.ShipGenerator")
     FrameScheduler:spawn("ship designs", function()
         for i, seed in ipairs(seeds) do
-            local shipType, hullConfig = Enums.ShipType.Fighter, config
-            local ok, made = pcall(function() return recipe and recipe(seed, config, 0) end)
-            if ok and made and made.ship then
-                shipType, hullConfig = made.ship.shipType, {}
-                for k, v in pairs(made.ship.config or {}) do hullConfig[k] = v end
-                for k, v in pairs(config) do hullConfig[k] = v end
-            end
-            local mesh = ShipGenerator:hull(seed, shipType, hullConfig)
+            local mesh = ShipGenerator:hull(seed, SpawnerSystem.designShape(kind, seed, config))
             held[i] = mesh
             -- Its collision shape too, on a thread of its own
             local job = mesh:collisionJob()
@@ -241,22 +263,21 @@ function SpawnerSystem:attach(world, constructs, hooks)
     self:offerShipyard()
 end
 
----Lets projects buy ships (`ProjectMethods.setShipyard`): a ship of a kind takes its `hullCost`
----hulls (one by default) at a shipyard at their asking price, paid out of the project's escrow, or as
----many times `shipCost` where the system has no shipyard; the ship is spawned beside the owner's
----faction's first station (an owner with none, the player, beside the shipyard, or the system's first
----station). It also tells whether a kind's hulls are on hand, and what parts they take at a shipyard,
----for projects that supply them.
+---Lets projects buy ships (`ProjectMethods.setShipyard`): a ship of a kind takes a hull of its class
+---(`HullClasses`) at a shipyard at its asking price, or `shipCost` times the class's weight where the
+---system has no shipyard, plus its parts, as the player pays (`ShipPrices`): the parts of the owner's
+---design it is built on, drawn once per project. It is paid out of the project's escrow, topped up from
+---the owner when the parts cost more than the budget (`estimate`, a rough figure for them). The ship
+---is spawned beside the owner's faction's first station (an owner with none, the player, beside the
+---shipyard, or the system's first station). It also tells whether a kind's hulls are on hand, and what
+---parts they take at a shipyard, for projects that supply them.
 function SpawnerSystem:offerShipyard()
     local spawner = self
-    local hullId = Items.Constructs["ShipHull,Solo"].id
-    ---The hulls a ship of the kind takes.
-    local function hullsOf(role)
-        return math.max(1, (ShipKinds[role or ""] or {}).hullCost or 1)
-    end
-    -- A shipyard with `n` hulls (one when nil): its hulls are on sale on its market (escrowed out of
-    -- its stock), so the sale is taken back first, as `buyHull` does.
-    local function yardWithHull(n)
+    local ShipPrices = require("Modules.Spawning.Managers.ShipPrices")
+    -- A shipyard with a hull for a ship of the kind: its hulls are on sale on its market (escrowed out
+    -- of its stock), so the sale is taken back first, as `buyHull` does.
+    local function yardWithHull(role)
+        local hullId = HullClasses:itemOf(role)
         local Marketplace = EconomySystems.Marketplace
         for _, station in ipairs(spawner.stations) do
             local yard = station.entity
@@ -265,7 +286,7 @@ function SpawnerSystem:offerShipyard()
                 for _, order in ipairs(Marketplace:getOrdersOf(yard, yard)) do
                     if order:get(Economy.Item):getItem() == hullId then Marketplace:cancelOrder(yard, order) end
                 end
-                if InventoryManager:count(inventory, hullId) >= (n or 1) then return yard, inventory end
+                if InventoryManager:count(inventory, hullId) >= 1 then return yard, inventory end
             end
         end
         return nil
@@ -277,23 +298,25 @@ function SpawnerSystem:offerShipyard()
         return nil
     end
     require("Modules.Projects.Managers.ProjectMethods").setShipyard({
-        -- The hulls a ship of the kind takes, built and on hand at a shipyard now.
-        ready = function(role) return yardWithHull(hullsOf(role)) ~= nil end,
-        -- A shipyard and what the hulls of a ship of the kind take there (its drydock's inputs), for
-        -- supplying the parts.
+        -- The hull a ship of the kind takes, built and on hand at a shipyard now.
+        ready = function(role) return yardWithHull(role) ~= nil end,
+        -- A shipyard and what the hull of a ship of the kind takes there (its class's drydock inputs),
+        -- for supplying the parts.
         parts = function(role)
-            local yard = anyYard()
-            if not yard then return nil end
-            local parts, n = {}, hullsOf(role)
-            for _, input in ipairs(require("Shared.Definitions.RecipeDefs").SoloHullDrydock.inputs) do
-                parts[#parts + 1] = { item = input.item.id, count = input.count * n }
+            local yard, recipe = anyYard(), HullClasses:recipeOf(role)
+            if not yard or not recipe then return nil end
+            local parts = {}
+            for _, input in ipairs(recipe.inputs) do
+                parts[#parts + 1] = { item = input.item.id, count = input.count }
             end
             return yard, parts
         end,
         estimate = function(role)
             local yard = anyYard()
-            local hull = yard and EconomySystems.Marketplace:getSuggestedAskPrice(yard, hullId) or spawner.shipCost
-            return hull * hullsOf(role)
+            local parts = ShipKinds[role or ""] and ShipPrices.estimate(ShipKinds[role], yard) or 0
+            local hull = yard and EconomySystems.Marketplace:getSuggestedAskPrice(yard, HullClasses:itemOf(role))
+            if hull then return hull + parts end
+            return spawner.shipCost * HullClasses:weightOf(role) + parts
         end,
         count = function(ownerId, role)
             local n = 0
@@ -311,30 +334,44 @@ function SpawnerSystem:offerShipyard()
             for _, station in ipairs(entry and entry.stations or {}) do
                 if Registry:hasEntity(station) then home = station break end
             end
-            local paid, hulls = 0, hullsOf(data.target.role)
+            local paid
+            local role = data.target.role
+            -- Its price, the hull's and its parts' (at `market`, priced when the design is first drawn), the
+            -- escrow topped up from the owner when it falls short: false when it still does.
+            local function afford(hullPrice, market)
+                if not data.design then
+                    data.design, data.partsPrice = ShipPrices.designFor(leader, ShipKinds[role], market)
+                end
+                local price = hullPrice + data.partsPrice
+                if data.escrow < price then ProjectManager:fund(project, price - data.escrow) end
+                return data.escrow >= price and price
+            end
             if spawner:hasShipyard() then
-                local yard, inventory = yardWithHull(hulls)
+                local yard, inventory = yardWithHull(role)
                 if not yard then return false end
                 -- An owner with no faction home (the player) gets its ship beside the shipyard.
                 home = home or yard
-                local price = EconomySystems.Marketplace:getSuggestedAskPrice(yard, hullId) * hulls
-                if data.escrow < price then return false end
+                local hullId = HullClasses:itemOf(role)
+                local price = afford(EconomySystems.Marketplace:getSuggestedAskPrice(yard, hullId), yard)
+                if not price then return false end
                 paid = ProjectManager:pay(project, yard, price, "ships")
-                InventoryManager:remove(inventory, hullId, hulls)
+                InventoryManager:remove(inventory, hullId, 1)
             else
                 -- With no shipyard, a ship for an owner with no faction home comes by the first station.
                 home = home or (spawner.stations[1] and spawner.stations[1].entity)
                 if not home or not Registry:hasEntity(home) then return false end
-                if data.escrow < spawner.shipCost * hulls then return false end
-                paid = ProjectManager:spend(project, spawner.shipCost * hulls)
+                local price = afford(spawner.shipCost * HullClasses:weightOf(role))
+                if not price then return false end
+                paid = ProjectManager:spend(project, price)
                 if paid <= 0 then return false end
             end
             -- Bought for a project that keeps its ships (a battle group): its captain is assigned to it.
             local parent = data.parentId and Registry:getEntityById(data.parentId)
             local parentData = parent and ProjectManager:dataOf(parent)
             local parentDef = parentData and require("Shared.Definitions.ProjectDefs").get(parentData.kind)
-            local ship = spawner:spawnAgent({ kind = data.target.role, position = spawner:besideStation(home, #spawner.agents + 1),
-                owner = leader, projectId = parentDef and parentDef.keepsShips and parent.id or nil })
+            local ship = spawner:spawnAgent({ kind = data.target.role, seed = data.design,
+                position = spawner:besideStation(home, #spawner.agents + 1), owner = leader,
+                projectId = parentDef and parentDef.keepsShips and parent.id or nil })
             Log.Debug("[Spawner] %s's project bought %s for %d", tostring(entry and entry.entity or leader), tostring(ship), paid)
             return true
         end,
@@ -593,28 +630,36 @@ function SpawnerSystem:spawnOreField(spec)
     return rocks
 end
 
----The hull of a ship of a kind, in its owner's faction's style (`HullStyleDefs`): its kind's hull size
----(Solo by default), with the turrets of its
----armament (`ArmamentRecipeDefs`) for an armed kind when the scene has weapons and the build works
----(else it flies unarmed and its AI takes no fighting jobs).
+---The hull config of a ship of `kind` built for `spec.owner` (and placed at `spec.position`): its hull
+---size (its hull class's, `HullClasses:sizeOf`), flight profile, size class and loadout, in its builder's
+---style (the owner's faction's, `HullStyleDefs`). Its scale goes with its seed (`scaleOf`).
+---@param kind ShipKindDefinition
+---@param spec { owner: Entity|nil, position: Position|nil }
+---@return table config
+function SpawnerSystem.hullConfigOf(kind, spec)
+    local config = {
+        hull = HullClasses:sizeOf(kind.name),
+        position = spec.position,
+        isKinematic = false,
+        flightProfile = Enums.FlightProfile[kind.flightProfile or "Solo"],
+        sizeClass = kind.sizeClass, loadout = kind.name,
+    }
+    local faction = spec.owner and FactionManager:factionOf(spec.owner)
+    local style = HullStyles.forFactionType(faction and faction:get(Factions.Faction):getType())
+    config.generation = HullStyles.generationOf(style, kind.style or kind.name)
+    return config
+end
+
+---The hull of a ship of a kind, in its owner's faction's style (`HullStyleDefs`): its hull class's size,
+---with the turrets of its armament (`ArmamentRecipeDefs`) for an armed kind when the scene has weapons
+---and the build works (else it flies unarmed and its AI takes no fighting jobs).
 ---@param kind ShipKindDefinition
 ---@param spec table
 ---@param name string
 ---@return table handle, WeaponBattery|nil battery, integer seed, table config The hull's (`generation`
 ---and `hull`: what its wreck is built again from)
 function SpawnerSystem:buildHull(kind, spec, name)
-    local hull = kind.hull or Enums.ShipHulls.Solo
-    local config = {
-        hull = hull,
-        position = spec.position,
-        isKinematic = false,
-        flightProfile = Enums.FlightProfile[kind.flightProfile or "Solo"],
-        sizeClass = kind.sizeClass, loadout = kind.name,
-    }
-    -- The hull in its builder's style: the owner's faction's (`HullStyleDefs`).
-    local faction = spec.owner and FactionManager:factionOf(spec.owner)
-    local style = HullStyles.forFactionType(faction and faction:get(Factions.Faction):getType())
-    config.generation = HullStyles.generationOf(style, kind.style or kind.name)
+    local config = SpawnerSystem.hullConfigOf(kind, spec)
     local seed = spec.seed or self:designSeed(spec.owner, kind)
     config.scale = SpawnerSystem.scaleOf(config, seed)
     if spec.owner and not spec.seed then self:prepareDesigns(spec.owner, kind, config) end
@@ -640,9 +685,10 @@ function SpawnerSystem.scaleOf(config, seed)
     return Config.game.shipHulls.scale[config.hull or Enums.ShipHulls.Solo]
 end
 
----Builds a hull (`buildHull`) from its design: its kind, its config (size, flight profile, style), its
----seed and its name, which picks its loadout. An armed kind's weapons fire for `team`. A styled hull
----whose mounts don't build falls back to the legacy hull (`config.generation` is then nil).
+---Builds a hull (`buildHull`) from its design: its kind, its config (size, flight profile, style) and
+---its seed, which also picks an armed kind's weapons, so every ship of a design has the same; its name
+---is for the log. An armed kind's weapons fire for `team`. A styled hull whose mounts don't build falls
+---back to the legacy hull (`config.generation` is then nil).
 ---@param kind ShipKindDefinition
 ---@param config table
 ---@param seed integer
@@ -655,10 +701,8 @@ function SpawnerSystem:constructHull(kind, config, seed, name, team)
         local function build()
             local ArmedShipBuilder = require("Modules.Constructs.Managers.ArmedShipBuilder")
             local recipe = assert(ArmamentRecipes[kind.armament or "Fighter"], "no armament " .. tostring(kind.armament))
-            -- Its own loadout within the design (the guns a recipe rolls), from its name.
-            local loadoutSeed = 0
-            for i = 1, #name do loadoutSeed = (loadoutSeed * 31 + name:byte(i)) % 2147483647 end
-            return ArmedShipBuilder:build(recipe(seed, config, loadoutSeed), { constructManager = self.constructs, shipConfig = config })
+            return ArmedShipBuilder:build(recipe(seed, config),
+                { constructManager = self.constructs, shipConfig = config })
         end
         local ok, construction = pcall(build)
         if not ok and config.generation then
@@ -904,7 +948,6 @@ function SpawnerSystem:loseStation(station)
         if docking:getStation() == entity.id then docked[#docked + 1] = ship end
     end
     for _, ship in ipairs(docked) do DockingSystem:release(ship) end
-    local PeopleManager = require("Modules.People.Managers.PeopleManager")
     for commander, agent in Registry:view(Economy.EconomyAgent) do
         local job = agent.job
         if job and (job.source == entity.id or job.destination == entity.id) then
@@ -988,7 +1031,7 @@ function SpawnerSystem:startPending()
             local kind = ShipKinds[ship.kind]
             EconomySetup.equipAgent(ship.entity, {
                 kind = ship.kind, capacity = kind.capacity, accepts = kind.accepts, miningLaser = kind.miningLaser,
-                name = ship.name,
+                lasers = kind.lasers, refineLines = kind.refineLines, name = ship.name,
                 owner = ship.owner, credits = not ship.owner and kind.credits or nil,
             })
             local agent = ship.projectId and PeopleManager:commandOf(ship.entity, Economy.EconomyAgent)
@@ -1188,22 +1231,22 @@ end
 -- The kind of ship each kind of work calls for.
 local KIND_FOR_WORK = { trade = "Hauler", mining = "Miner", patrol = "Fighter" }
 -- The big kinds that take on work too large for a light hold, the largest first (those a faction buys:
--- not `buys = false`).
-local BIG_FOR_WORK = { trade = { "BulkFreighter", "ContainerShip", "Freighter" } }
+-- not `buys = false`). An industry ship mines and refines: its work is a material bid for in bulk whose
+-- ore the fields hold (`JobBoardSystem:largestRefineLoad`).
+local BIG_FOR_WORK = { trade = { "BulkFreighter", "ContainerShip", "Freighter" }, mining = { "IndustryShip" } }
 -- The work whose unfilled value buys ships: fighters come from the defense Fleet project instead.
 local DEMAND_WORK = { "trade", "mining" }
 
----Takes `hulls` Solo hulls (a kind's `hullCost`, 1 by default) from a shipyard that has them built (its
----asks for hulls on its own market taken back): the faction's leader pays the shipyard its asking price
----for each and the hulls are used up, so lost ships drain the production chain. Nil when no shipyard has
----that many, or the leader can't pay for them.
+---Takes the hull a ship of `kind` is built from (its class's, `HullClasses`) from a shipyard that has
+---one built (its asks for that hull on its own market taken back): the faction's leader pays the
+---shipyard its asking price and the hull is used up, so lost ships drain the production chain. Nil when
+---no shipyard has one, or the leader can't pay for it.
 ---@param leader Entity
----@param hulls integer|nil
+---@param kind string|nil A `ShipKindDefs` key (a solo hull's kind when nil)
 ---@return number|nil price
-function SpawnerSystem:buyHull(leader, hulls)
-    hulls = hulls or 1
+function SpawnerSystem:buyHull(leader, kind)
     local Marketplace = EconomySystems.Marketplace
-    local hullId = Items.Constructs["ShipHull,Solo"].id
+    local hullId = HullClasses:itemOf(kind)
     for _, station in ipairs(self.stations) do
         local yard = station.entity
         if station.kind == "Shipyard" and Registry:hasEntity(yard) then
@@ -1211,10 +1254,10 @@ function SpawnerSystem:buyHull(leader, hulls)
                 if order:get(Economy.Item):getItem() == hullId then Marketplace:cancelOrder(yard, order) end
             end
             local inventory = yard:get(Economy.Inventory)
-            if inventory and InventoryManager:count(inventory, hullId) >= hulls then
-                local price = Marketplace:getSuggestedAskPrice(yard, hullId) * hulls
+            if inventory and InventoryManager:count(inventory, hullId) >= 1 then
+                local price = Marketplace:getSuggestedAskPrice(yard, hullId)
                 if AccountManager:transfer(AccountManager:accountOf(leader), AccountManager:accountOf(yard), price, "ships") then
-                    InventoryManager:remove(inventory, hullId, hulls)
+                    InventoryManager:remove(inventory, hullId, 1)
                     return price
                 end
                 return nil
@@ -1224,15 +1267,15 @@ function SpawnerSystem:buyHull(leader, hulls)
     return nil
 end
 
----Whether a shipyard of the system has `hulls` built hulls on hand (1 by default).
----@param hulls integer|nil
+---Whether a shipyard of the system has the hull a ship of `kind` is built from on hand.
+---@param kind string|nil A `ShipKindDefs` key (a solo hull's kind when nil)
 ---@return boolean
-function SpawnerSystem:hullInStock(hulls)
-    local hullId = Items.Constructs["ShipHull,Solo"].id
+function SpawnerSystem:hullInStock(kind)
+    local hullId = HullClasses:itemOf(kind)
     for _, station in ipairs(self.stations) do
         if station.kind == "Shipyard" and Registry:hasEntity(station.entity) then
             local inventory = station.entity:get(Economy.Inventory)
-            if inventory and InventoryManager:count(inventory, hullId) >= (hulls or 1) then return true end
+            if inventory and InventoryManager:count(inventory, hullId) >= 1 then return true end
         end
     end
     return false
@@ -1246,57 +1289,6 @@ function SpawnerSystem:shipyardEntryOf(entity)
         if station.entity == entity and station.kind == "Shipyard" then return station end
     end
     return nil
-end
-
----What a ship costs at a station: the shipyard's hull at its asking price, or `shipCost` at any
----station of a system with no shipyard; nil where none is sold. `inStock` says whether a hull is
----there to be had now.
----@param station Entity
----@return number|nil price, boolean inStock
-function SpawnerSystem:shipPriceAt(station)
-    local hullId = Items.Constructs["ShipHull,Solo"].id
-    if self:shipyardEntryOf(station) then
-        local inventory = station:get(Economy.Inventory)
-        local held = inventory and InventoryManager:count(inventory, hullId) or 0
-        local orders = 0
-        for _, order in ipairs(EconomySystems.Marketplace:getOrdersOf(station, station)) do
-            if order:get(Economy.Item):getItem() == hullId then orders = orders + order:get(Economy.Quantity):getQuantity() end
-        end
-        return EconomySystems.Marketplace:getSuggestedAskPrice(station, hullId), held + orders > 0
-    end
-    if not self:hasShipyard() and station:get(Economy.Marketplace) then return self.shipCost, true end
-    return nil, false
-end
-
----Sells a ship of `kind` (`ShipKindDefs`) to `buyer` at a station (`shipPriceAt`), paid from the
----buyer's account to the shipyard (or spent, with no shipyard): crewed by the buyer's employees,
----owned by the buyer, spawned beside the station. Nil when none is sold there, no hull is in stock or
----the buyer can't pay.
----@param buyer Entity
----@param kind string
----@param station Entity
----@return Entity|nil ship, number|nil price
-function SpawnerSystem:sellShip(buyer, kind, station)
-    local price, inStock = self:shipPriceAt(station)
-    if not price or not inStock or AccountManager:balanceOf(buyer) < price then return nil end
-    local hullId = Items.Constructs["ShipHull,Solo"].id
-    if self:shipyardEntryOf(station) then
-        local Marketplace = EconomySystems.Marketplace
-        for _, order in ipairs(Marketplace:getOrdersOf(station, station)) do
-            if order:get(Economy.Item):getItem() == hullId then Marketplace:cancelOrder(station, order) end
-        end
-        local inventory = station:get(Economy.Inventory)
-        if not inventory or InventoryManager:count(inventory, hullId) < 1 then return nil end
-        if not AccountManager:transfer(AccountManager:accountOf(buyer), AccountManager:accountOf(station), price, "ships") then
-            return nil
-        end
-        InventoryManager:remove(inventory, hullId, 1)
-    elseif not AccountManager:withdraw(AccountManager:accountOf(buyer), price, "ships") then
-        return nil
-    end
-    local ship = self:spawnAgent({ kind = kind, position = self:besideStation(station, #self.agents + 1), owner = buyer })
-    Log.Info("[Spawner] %s bought %s for %d", tostring(buyer), tostring(ship), price)
-    return ship, price
 end
 
 ---Whether a shipyard stands in the system: its factions' ships then come from its hulls only.
@@ -1476,10 +1468,13 @@ function SpawnerSystem:upkeepFleets()
         -- A big ship in place of a light one, for a faction that runs enough light ones for the work, when
         -- the largest open job fills enough of its hold
         if kind and not marauders and (fleet[kind] or 0) >= self.bigAfterLight and BIG_FOR_WORK[work] then
-            local load = board:largestTradeLoad(claimed)
+            local load = work == "mining" and board:largestRefineLoad(claimed) or board:largestTradeLoad(claimed)
             for _, name in ipairs(BIG_FOR_WORK[work]) do
                 local def = ShipKinds[name]
-                if def and def.buys ~= false and load >= def.capacity * self.bigFill
+                -- A hauler's hold fills on a trade; an industry ship refines many loads of its own ore
+                -- into one, so a bid for more than a light hold's worth of the material is its work.
+                local need = work == "mining" and ShipKinds.Hauler.capacity or def and def.capacity * self.bigFill
+                if def and def.buys ~= false and load >= need
                     and (fleet[name] or 0) < self.maxBigPerKind then
                     kind = name
                     break
@@ -1508,18 +1503,19 @@ function SpawnerSystem:upkeepFleets()
             byKind[kind] = byKind[kind] or { wanted = 0, bought = 0 }
             byKind[kind].wanted = byKind[kind].wanted + 1
         end
-        -- The big kind, else the light one when its hulls can't be had or paid for. A kind's `hullCost` in
-        -- hulls built at the system's shipyard first; with none built (or no shipyard), a light ship from
-        -- outside at `shipCost`: a shipyard starved of the ore its miners bring would otherwise never see
-        -- the miners that feed it. A big one comes only from the shipyard, where the system has one.
+        -- The big kind, else the light one when its hull can't be had or paid for. A hull of the kind's
+        -- class built at the system's shipyard first; with none built (or no shipyard), a light ship from
+        -- outside at `shipCost` (times its class's weight): a shipyard starved of the ore its miners bring
+        -- would otherwise never see the miners that feed it. A big one comes only from the shipyard, where
+        -- the system has one.
         local light = work and KIND_FOR_WORK[work]
         local tried = false
         for _, choice in ipairs(kind ~= light and { kind, light } or { kind }) do
             if choice and origin and (fleet[choice] or 0) < self.maxFleetPerKind then
                 tried = true
-                local hulls = math.max(1, (ShipKinds[choice] or {}).hullCost or 1)
-                if not marauders and yards and self:hullInStock(hulls) then
-                    paid = self:buyHull(entry.leader, hulls)
+                local hulls = HullClasses:weightOf(choice)
+                if not marauders and yards and self:hullInStock(choice) then
+                    paid = self:buyHull(entry.leader, choice)
                 elseif not (yards and choice ~= light)
                     and AccountManager:withdraw(AccountManager:accountOf(entry.leader), self.shipCost * hulls, "ships") then
                     paid = self.shipCost * hulls

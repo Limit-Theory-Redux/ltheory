@@ -44,7 +44,29 @@ SaveSchema.component(Economy.Price, { version = 1, fields = { price = "number" }
 SaveSchema.component(Economy.Expiry, { version = 1, fields = { expireAt = "number" } })
 SaveSchema.component(Economy.OrderStatus, { version = 1, fields = { status = "number" } })
 SaveSchema.component(Economy.Ownership, { version = 1, fields = { owner = "entityId" } })
-SaveSchema.component(Economy.MiningLaser, { version = 1, fields = { model = { type = "string", default = "MkI" } } })
+SaveSchema.component(Economy.MiningLaser, {
+    version = 1,
+    fields = { model = { type = "string", default = "MkI" }, count = { type = "number", default = 1 } },
+})
+
+-- An on-board refinery's batch keeps its end time on the economy's clock, so it resumes with the same time
+-- left. Its feeding is the mining run's, started again by the agent.
+SaveSchema.component(Economy.OnboardRefinery, {
+    version = 1,
+    save = function(cmp)
+        local b = cmp.batch
+        return { lines = cmp.lines, batch = b and { ore = SaveTypes.itemKey(b.ore), oreCount = b.oreCount,
+            output = SaveTypes.itemKey(b.output), outCount = b.outCount, doneAt = b.doneAt } }
+    end,
+    load = function(cmp, rec, ctx)
+        cmp.lines = rec.lines or cmp.lines
+        local b = rec.batch
+        local ore, output = b and SaveTypes.itemId(b.ore, ctx), b and SaveTypes.itemId(b.output, ctx)
+        cmp.batch = ore and output and { ore = ore, oreCount = b.oreCount, output = output, outCount = b.outCount,
+            doneAt = b.doneAt } or nil
+        cmp.feeding, cmp.feedRoom = nil, 0
+    end,
+})
 SaveSchema.component(Economy.PlayerList, { version = 1, fields = { players = "any" } })
 
 SaveSchema.component(Economy.Fence, {
@@ -139,7 +161,7 @@ local function moduleKeyFor(recipeKey)
 end
 
 SaveSchema.component(Economy.Production, {
-    version = 3,
+    version = 4,
     save = function(cmp)
         local lines = {}
         for i, line in ipairs(cmp.lines) do
@@ -184,7 +206,9 @@ end)
 -- fabricators. A saved fabricator (it runs glassiron or transparent aluminum works) gains the modules that
 -- make them, at the size of its largest fabricator module, so a saved system that builds ships still can.
 local FABRICATOR_RECIPES = { GlassironWorks = true, TransparentAluminumWorks = true }
-local HUB_MODULES = { { module = "ElectronicsWorks", recipe = "CircuitryWorks" }, { module = "Foundry", recipe = "AlloyFoundry" } }
+local HUB_MODULES = {
+    { module = "ElectronicsWorks", recipe = "CircuitryWorks" }, { module = "Foundry", recipe = "AlloyFoundry" },
+}
 SaveMigrations.register(SaveSchema.of(Economy.Production).id, 2, function(rec)
     local size, has = 0, {}
     for _, l in ipairs(rec.lines or {}) do
@@ -196,6 +220,27 @@ SaveMigrations.register(SaveSchema.of(Economy.Production).id, 2, function(rec)
         for _, hub in ipairs(HUB_MODULES) do
             if not has[hub.recipe] then
                 rec.lines[#rec.lines + 1] = { module = hub.module, size = size, recipe = hub.recipe, running = false,
+                    progress = 0, cycles = 0, time = {} }
+            end
+        end
+    end
+    return rec
+end)
+
+-- v3 -> v4: ships are built from a hull of their kind's class (`HullClasses`), each made by its own drydock.
+-- A saved shipyard (it runs the solo hull drydock) gains the drydocks of the other classes at its solo
+-- drydock's size, so a saved system can still build frigates, big ships and capital ships.
+local CLASS_DRYDOCKS = { "MediumHullDrydock", "LargeHullDrydock", "VeryLargeHullDrydock" }
+SaveMigrations.register(SaveSchema.of(Economy.Production).id, 3, function(rec)
+    local size, has = 0, {}
+    for _, l in ipairs(rec.lines or {}) do
+        if l.recipe == "SoloHullDrydock" then size = math.max(size, l.size or 1) end
+        has[l.recipe or ""] = true
+    end
+    if size > 0 then
+        for _, recipe in ipairs(CLASS_DRYDOCKS) do
+            if not has[recipe] then
+                rec.lines[#rec.lines + 1] = { module = "Drydock", size = size, recipe = recipe, running = false,
                     progress = 0, cycles = 0, time = {} }
             end
         end
@@ -216,7 +261,10 @@ SaveSchema.component(Economy.EconomyAgent, {
     version = 1,
     fields = {
         kind = "string", orders = "string", trips = "number", joined = "number", earned = "number", spent = "number",
-        earnedBy = "any", escortWardId = "entityId", projectId = "entityId",
+        earnedBy = "any", payouts = "any", escortWardId = "entityId", projectId = "entityId",
+        -- A save from before the payouts were kept: its next job's payout starts from what it has. The
+        -- default reads `earned`, which is loaded first because fields load in sorted order (`SaveSchema`).
+        earnedAtTrip = { type = "number", default = function(cmp) return cmp.earned end },
         -- A direct order (`AgentCommands`) stands through a save: it flies again on load.
         command = "string", commandTargetId = "entityId", commandAt = "any", commandIssuedAt = "number",
         commandSystem = "number",

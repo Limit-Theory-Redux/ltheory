@@ -69,9 +69,11 @@ for example "Orrin Dynamics Aegis shield v1.0"; `ShipModule.condition` its healt
 ## Slots on a hull
 
 `SlotLayout` builds a hull's slots from what its generator made, and `ShipGenerator` and
-`StationGenerator` add them to the entity as a `Slots` component:
+`StationGenerator` add them to the entity as a `Slots` component (`ShipGenerator:slotsOf` gives a
+design's, fitted, without a ship, as the Shipyard shows them):
 
-- a **mount** slot for each weapon socket (`mount.<socket>`), at the socket's size, typed by its role;
+- a **mount** slot for each weapon socket (`mount.<socket>`), at the socket's size, typed by its role
+  (which it keeps, `role`, so a design's weapons can be named by it);
 - for a ship, an **engine** slot for each nozzle its generator marked (`engine.<n>`), at the nozzle.
   A hull with no nozzles (legacy and organic hulls) gets one engine slot at the stern centre, so
   every ship can be given thrust. Stations have no engine slots;

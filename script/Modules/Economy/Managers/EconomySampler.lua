@@ -127,6 +127,7 @@ function EconomySampler:sample(now)
                     local key = station.name .. " " .. line.recipe.name
                     local seen = self.lines[key] or { short = {} }
                     seen.time = line.time
+                    seen.optional = line.recipe.optional or nil
                     self.lines[key] = seen
                     if not line.running then
                         for _, stack in ipairs(line.recipe.inputs) do
@@ -301,11 +302,12 @@ function EconomySampler:summary()
             "production time: running %.0f%%, starved %.0f%%, stocked %.0f%%, blocked %.0f%%",
             100 * t.running / all, 100 * t.starved / all, 100 * t.stocked / all, 100 * t.blocked / all)
     end
-    -- The lines starved longest, with the inputs they lacked and in how many samples.
+    -- The chain's lines starved longest, with the inputs they lacked and in how many samples. Sidelines
+    -- (`optional` recipes: they run on what is brought) are listed apart, after the markets.
     local starved = {}
     for key, seen in pairs(self.lines or {}) do
         local all = seen.time.running + seen.time.stocked + seen.time.starved + seen.time.blocked
-        if all > 0 and seen.time.starved > 0 then
+        if all > 0 and seen.time.starved > 0 and not seen.optional then
             local short = {}
             for name, count in pairs(seen.short) do short[#short + 1] = string.format("%s %d", name, count) end
             table.sort(short)
@@ -354,6 +356,34 @@ function EconomySampler:summary()
             q.ask and string.format("%d x%d at %s", q.ask, q.supply, q.askAt) or "none",
             q.bid and string.format("%d x%d at %s", q.bid, q.demand, q.bidAt) or "none",
             (q.ask and q.bid and q.ask < q.bid) and "" or " (no route)")
+    end
+    -- Sidelines waiting for their inputs, and those of the inputs nothing in the system offers: no
+    -- station asks for them and no field yields them.
+    local yielded = {}
+    for _, _, item in Registry:iterEntities(Economy.Yield, Economy.Item) do
+        yielded[Items:getDefinition(item:getItem()).name] = true
+    end
+    local waiting = {}
+    for key, seen in pairs(self.lines or {}) do
+        local all = seen.time.running + seen.time.stocked + seen.time.starved + seen.time.blocked
+        if all > 0 and seen.time.starved > 0 and seen.optional then
+            local short, unsourced = {}, {}
+            for name, count in pairs(seen.short) do
+                short[#short + 1] = string.format("%s %d", name, count)
+                if not (quotes[name] and quotes[name].ask) and not yielded[name] then
+                    unsourced[#unsourced + 1] = name
+                end
+            end
+            table.sort(short)
+            table.sort(unsourced)
+            waiting[#waiting + 1] = { key = key, share = seen.time.starved / all, short = table.concat(short, ", "),
+                unsourced = table.concat(unsourced, ", ") }
+        end
+    end
+    table.sort(waiting, function(a, b) return a.key < b.key end)
+    for _, line in ipairs(waiting) do
+        lines[#lines + 1] = string.format("sideline waiting: %s %.0f%% (short: %s)%s", line.key, 100 * line.share,
+            line.short, line.unsourced ~= "" and string.format("; no source in the system: %s", line.unsourced) or "")
     end
     local names = {}
     for name in pairs(last.priceSum) do names[#names + 1] = name end

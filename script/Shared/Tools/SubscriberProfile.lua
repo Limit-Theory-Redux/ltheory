@@ -1,15 +1,28 @@
--- Times every event subscriber (each system's PreSim, Sim, PostSim, render... handlers) when
--- LTHEORY_PROFILE_SUBSCRIBERS is set, and logs, every `REPORT_S` seconds, the costliest ones in
+-- Times every event subscriber (each system's PreSim, Sim, PostSim, render... handlers) and the sections
+-- systems mark inside them while it is enabled: when LTHEORY_PROFILE_SUBSCRIBERS is set, or the hitch
+-- recorder (`HitchRecorder`, LTHEORY_HITCH_LOG) is on, which gets each timing as it is taken. With
+-- LTHEORY_PROFILE_SUBSCRIBERS it logs, every `REPORT_S` seconds, the costliest subscribers in
 -- milliseconds per frame, with the total. A subscriber is named by its context's class and the event
--- (`EventTunnelNames`, kept by `EventBus:subscribe`). For measuring what the simulation costs at a
--- scale (`Testbeds/EconomyGame` with LTHEORY_ECONOMY_SHIPS), apart from the renderer's GPU time.
+-- (`SubscriberName`). For measuring what the simulation costs at a scale (`Testbeds/EconomyGame` with
+-- LTHEORY_ECONOMY_SHIPS), apart from the renderer's GPU time.
+local HitchRecorder = require("Shared.Tools.HitchRecorder")
+local SubscriberName = require("Shared.Tools.SubscriberName")
 
 ---@class SubscriberProfile
 ---@overload fun(self: SubscriberProfile): SubscriberProfile class internal
 ---@overload fun(): SubscriberProfile class external
 local SubscriberProfile = Class("SubscriberProfile", function(self)
-    self.enabled = os.getenv("LTHEORY_PROFILE_SUBSCRIBERS") ~= nil
+    -- The averages' report.
+    self.reporting = os.getenv("LTHEORY_PROFILE_SUBSCRIBERS") ~= nil
+    -- Subscribers and sections are timed: for the report, the hitch recorder or both.
+    self.enabled = self.reporting or HitchRecorder.enabled
 end)
+
+---Follows the hitch recorder turned on after the start (`HitchRecorder:enable`): times the subscribers
+---from now on.
+function SubscriberProfile:refresh()
+    self.enabled = self.reporting or HitchRecorder.enabled
+end
 
 local REPORT_S = 5
 local TOP = 40
@@ -29,19 +42,6 @@ local count = collectgarbage
 -- part that runs once a second shows its cost there, not in the average).
 local sections, worst = {}, {}
 
----A subscriber's name: its context's class and its event's (`Event`), "App:PostRender".
----@param tunnelId integer
----@return string
-local function nameOf(tunnelId)
-    local name = EventTunnelNames[tunnelId] or tostring(tunnelId)
-    return (name:gsub(":(%d+)$", function(n)
-        for eventName, id in pairs(Event) do
-            if rawtype(id) == "number" and tostring(id) == n then return ":" .. eventName end
-        end
-        return ":" .. n
-    end))
-end
-
 ---Calls the tunnel and adds its time to its subscriber.
 ---@param tunnelId integer
 ---@param tunnel function
@@ -50,11 +50,14 @@ function SubscriberProfile:call(tunnelId, tunnel, ...)
     local start = Engine:getTime()
     tunnel(...)
     local took = Engine:getTime() - start
-    allocated[tunnelId] = (allocated[tunnelId] or 0) + (count("count") - kb)
+    local grew = count("count") - kb
+    if HitchRecorder.enabled then HitchRecorder:call(tunnelId, took, grew) end
+    if not self.reporting then return end
+    allocated[tunnelId] = (allocated[tunnelId] or 0) + grew
     spent[tunnelId] = (spent[tunnelId] or 0) + took
     -- A single call that takes a frame's worth or more is a hitch: named when it happens.
     if took >= SPIKE_S then
-        Log.Info("SubscriberProfile: spike: %.0f ms in %s", took * 1000, nameOf(tunnelId))
+        Log.Info("SubscriberProfile: spike: %.0f ms in %s", took * 1000, SubscriberName(tunnelId))
     end
 end
 
@@ -63,24 +66,27 @@ end
 ---@param name string
 ---@param t0 number
 function SubscriberProfile:mark(name, t0)
-    if not self.enabled then return end
+    -- A start of 0 is a clock that was off (profiling began between the read and the mark).
+    if not self.enabled or t0 == 0 then return end
     local took = Engine:getTime() - t0
+    if HitchRecorder.enabled then HitchRecorder:mark(name, took) end
+    if not self.reporting then return end
     sections[name] = (sections[name] or 0) + took
     if not worst[name] or took > worst[name] then worst[name] = took end
 end
 
 ---Adds `n` to the named count of this frame (things drawn, ships stepped), reported as an average a
----frame; nothing while disabled.
+---frame; nothing without the report.
 ---@param name string
 ---@param n number
 function SubscriberProfile:count(name, n)
-    if not self.enabled then return end
+    if not self.reporting then return end
     counts[name] = (counts[name] or 0) + n
 end
 
 ---Counts a frame, and logs the report when it is due.
 function SubscriberProfile:frame()
-    if not self.enabled then return end
+    if not self.reporting then return end
     frames = frames + 1
     local now = Engine:getTime()
     since = since or now
@@ -88,14 +94,17 @@ function SubscriberProfile:frame()
     local list, total = {}, 0
     -- Sections are parts of subscribers' time: listed, not added to the total.
     for name, seconds in pairs(sections) do
-        list[#list + 1] = { name = "  section " .. name, ms = seconds * 1000 / frames, worst = worst[name] * 1000 }
+        list[#list + 1] = { name = "  section " .. name, ms = seconds * 1000 / frames,
+            worst = worst[name] * 1000 }
     end
     for id, seconds in pairs(spent) do
-        list[#list + 1] = { name = nameOf(id), ms = seconds * 1000 / frames, kb = (allocated[id] or 0) / frames }
+        list[#list + 1] = { name = SubscriberName(id), ms = seconds * 1000 / frames,
+            kb = (allocated[id] or 0) / frames }
         total = total + seconds
     end
     table.sort(list, function(a, b) return a.ms > b.ms end)
-    Log.Info("SubscriberProfile: %.2f ms a frame in subscribers over %d frames (wall time)", total * 1000 / frames, frames)
+    Log.Info("SubscriberProfile: %.2f ms a frame in subscribers over %d frames (wall time)", total * 1000 / frames,
+        frames)
     local names = {}
     for name in pairs(counts) do names[#names + 1] = name end
     table.sort(names)
@@ -109,7 +118,8 @@ function SubscriberProfile:frame()
         if kb then
             Log.Info("SubscriberProfile: %7.3f ms  %s (%.1f KB allocated)", list[i].ms, list[i].name, kb)
         elseif list[i].worst then
-            Log.Info("SubscriberProfile: %7.3f ms  %s (at most %.1f ms at once)", list[i].ms, list[i].name, list[i].worst)
+            Log.Info("SubscriberProfile: %7.3f ms  %s (at most %.1f ms at once)", list[i].ms, list[i].name,
+                list[i].worst)
         else
             Log.Info("SubscriberProfile: %7.3f ms  %s", list[i].ms, list[i].name)
         end

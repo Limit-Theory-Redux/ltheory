@@ -64,8 +64,10 @@ from 1 to its type's `maxSize`. Every recipe is run by exactly one type. Size mu
 outputs and income at the same duration, so a size-3 smelter makes what three of size 1 make, as one
 line. A station kind (`StationEconomyDefs`) is a template: the modules, credits and stock a station
 starts with; after that the station is what its modules are. Saves keep each module's type, size and
-recipe by key (`Economy.Production` version 2; a version-1 line loads as a module of size 1 of the type
-that runs its recipe). `Economy/StationModulesTest` checks the types, the templates, sizes and saves.
+recipe by key (`Economy.Production` version 4). Older saves migrate: a version-1 line loads as a module
+of size 1 of the type that runs its recipe; a version-2 fabricator gains the hub intermediates' modules;
+a version-3 shipyard gains the drydocks of the larger hull classes, at its solo drydock's size.
+`Economy/StationModulesTest` checks the types, the templates, sizes and saves.
 
 `ProductionSystem` starts a line's cycle when the inventory holds the recipe's inputs (times the
 module's size) and has room for its outputs, and after the recipe's duration adds the outputs and pays
@@ -120,10 +122,18 @@ chain's content: every input is mined, salvaged or made, every stage pays at the
 made is used or an end product, and every recipe runs at some station kind. A system plans a
 shipyard and the tiers it builds from when its ruleset's `productionTiers` says so (or it has the
 stations for them anyway: `EconomyPlanner`); its ore fields then hold silicate and aluminum ore too.
-The factions of a system with a shipyard buy their ships' hulls from it at its asking price, a kind's
-`hullCost` of them at once (`SpawnerSystem:buyHull`), and the hulls are used up: a lost ship is a drain
-on the whole chain, not on credits. Without a shipyard, or while the shipyard has too few hulls built, a
-light ship costs a fixed sum (`shipCost`), gone from the economy: a ship from outside. Without that, a
+The factions of a system with a shipyard buy their ships' hulls from it at its asking price, a hull of
+the kind's class (`SpawnerSystem:buyHull`), and the hulls are used up: a lost ship is a drain on the
+whole chain, not on credits. A kind's `hullClass` (`ShipKindDefs`, `Shared/Economy/HullClasses`) is
+its one hull value: the hull it is built from, and the size its ships are built at and their icon shows
+(`HullClasses:sizeOf`): light ships a solo hull, a frigate a medium one, a freighter, tanker or mining
+barge a large one, and a battleship, container ship or bulk freighter a very large one. Each class has
+its own drydock recipe at the shipyard, a medium, large and very large hull's about three, five and nine
+times a solo hull's bill. The larger ones are sidelines (`optional`): built from what the solo hulls,
+which every light ship takes, leave of the yard's budget, and the planner doesn't count on them. A
+class's weight is its hull's start price in solo hulls. Without a shipyard,
+or while the shipyard has no hull of the class built, a light ship costs a fixed sum (`shipCost`), gone
+from the economy: a ship from outside. Without that, a
 shipyard starved of ore could never get the miners that bring it (`Economy/FleetBuyingTest`). A big ship
 comes from the shipyard only, where the system has one.
 
@@ -139,6 +149,13 @@ shifting equilibrium for the item, bounded to a range around the start price, ti
 pays more the emptier the stock is, an ask asks more the less the station has. The equilibrium only
 follows trades, so prices find their level through what is traded without running away on the
 station's own quotes. A station that can't pay for every bid scales them down alike.
+An input's bid stays under what its line's cycle is worth (`bidCeilings`), and an output's ask over
+what its inputs cost the station (`costOf`; nothing for a line with no inputs). Neither that floor nor
+the markup of a scarce stock lifts an ask above `downstreamShare` (0.9) of the best bid for the item at
+another station, the most the chain downstream pays, though it stays at the glut price or more. Without
+that cap, a station short of inputs bid them up, its floor rose above the next station's ceiling, and
+the goods sat while both starved; with it, the station sells at what the chain pays, and its reference
+price, and with that what its own lines may bid, follows.
 
 ## Agents
 
@@ -280,6 +297,36 @@ out, grows back as it regrows, and tumbles slowly.
 player ship, the orbit camera on the miner that starts mining first (Left and Right pick another).
 The laser fires in pulses round its spot until its capacitor is empty, then recharges while the ship
 circles and moves on to the spot that faces it.
+
+### Industry ships
+
+An industry ship (`ShipKindDefs.IndustryShip`) mines and refines. It runs the miner's job and
+`MiningSystem` run, with its `MiningLaserComponent`'s `count` of lasers: a run takes ore that many times
+as fast (the rate runs teach, `observedRate`, is a laser's). Its refinery (`OnboardRefineryComponent`)
+runs `OnboardRecipes`: each `RecipeDefs` recipe that makes one material from one ore, without the energy
+cells a station needs.
+
+- **Planning.** For an industry ship the planner pairs each rock with the bids for the material its ore
+  makes, not the ore's. A run lasts `refineRunS`, and the flight to the buyer and the refining overlap:
+  the job takes the longer of them. It sets out with an empty hold and sells what it holds first.
+- **Batches.** When the run ends, all the ore in the hold becomes one batch: an end time,
+  `doneAt` = now + ore × a unit's seconds ÷ lines (`OnboardRefining`). Nothing runs each frame: the ore
+  becomes the material the first time the ship's cargo is looked at after `doneAt`, at the sale. A ship
+  that docks before then waits at its berth. The snapshot counts a batch's ore as its material. The batch
+  is saved with its end time on the economy's clock; jobs are not, and after a load the captain sells
+  the material once the batch is done.
+- **Feeding.** While an industry ship mines, the board lists it as a buyer of its ore (a bid marked
+  `feed`), at `feedShare` of what a unit is worth refined at its buyer's price, never below the best
+  station bid for the ore, for the room in its hold. The board's pairing of rocks with bids makes that
+  a mining run for any miner. Haulers' trades and salvage leave it out. A feeder flies to `handOverGapM`
+  off the ship's hull (no port) and hands the ore over, paid by the ship's owner (nothing changes hands
+  between ships of one owner). The bid leaves the board when the run ends, the ship docks or it is lost.
+  A feeder on its way then ends its job and keeps the ore for its next job.
+- **Cost.** One step for each batch, one bid for each mining industry ship at each board rebuild, and
+  for each industry ship in the planner, rocks × the bids for their materials. Other ships plan as
+  before.
+
+`Economy/IndustryShipTest` checks the recipes, the planner, a batch, its save record and feeding.
 
 ## Salvage
 

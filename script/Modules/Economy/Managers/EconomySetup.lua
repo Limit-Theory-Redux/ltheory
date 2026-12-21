@@ -67,6 +67,8 @@ end
 ---@field kind string|nil The ship's kind, for display (a key of `ShipKindDefs`)
 ---@field capacity number The hold's mass capacity
 ---@field miningLaser boolean|nil Whether the ship carries a mining laser
+---@field lasers integer|nil How many it fires at once (1 by default)
+---@field refineLines integer|nil Lines of an on-board refinery; none when nil
 ---@field credits number|nil Of the ship's own account, when it has no owner and no crew owns it
 ---@field owner Entity|nil An entity with a `PlayerBankAccount` that pays for the ship (a faction's
 ---leader, or an independent captain who owns it)
@@ -82,7 +84,10 @@ function EconomySetup.equipAgent(ship, spec)
     local inventory = ship:get(Economy.Inventory) or ship:add(Economy.Inventory())
     inventory:setCapacity(spec.capacity)
     inventory:setAccepts(spec.accepts)
-    if spec.miningLaser and not ship:get(Economy.MiningLaser) then ship:add(Economy.MiningLaser()) end
+    if spec.miningLaser and not ship:get(Economy.MiningLaser) then ship:add(Economy.MiningLaser(nil, spec.lasers)) end
+    if spec.refineLines and not ship:get(Economy.OnboardRefinery) then
+        ship:add(Economy.OnboardRefinery(spec.refineLines))
+    end
     if spec.owner then
         if not ship:get(Economy.Ownership) then ship:add(Economy.Ownership(spec.owner.id)) end
     else

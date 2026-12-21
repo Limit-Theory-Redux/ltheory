@@ -1,7 +1,9 @@
 -- Checks the chase camera's distance from a moving ship: the rest distance when still, a
 -- log-curve trail that grows from normal flight to travel-drive speed and stops at the cap, no
 -- extra lag from moving at a steady speed, the same shares at another zoom, and a return to the
--- rest distance once the ship stops. Logs each failed check and ends with a failure exit code.
+-- rest distance once the ship stops. And its framing: the camera looks along the ship's heading, so
+-- the heading is the screen's middle, and the ship sits `shipBelow` of half the screen's height
+-- below it. Logs each failed check and ends with a failure exit code.
 local Application            = require("States.Application")
 local Registry               = require("Core.ECS.Registry")
 local PhysicsComponents      = require("Modules.Physics.Components")
@@ -136,11 +138,30 @@ function ChaseCameraTest:onInit()
     self:quit(self.failed == 0 and Core.ExitCode.Success or Core.ExitCode.Failure)
 end
 
+---The camera looks along the ship's heading, and the ship sits `shipBelow` of half the screen's
+---height below the screen's middle.
+function ChaseCameraTest:checkFraming(rig, zoom)
+    local c = rig.controller
+    local shipFwd = rig.rb:getRot():getForward()
+    local aligned = c:getForward():dot(shipFwd)
+    self:check(aligned > 0.99999, zoom .. ": the camera looks along the ship's heading", string.format("%.6f", aligned))
+    local cam, ship = c:getPosition(), rig.rb:getPos()
+    local d = Vec3f(ship.x - cam.x, ship.y - cam.y, ship.z - cam.z)
+    local ahead, below = d:dot(c:getForward()), -d:dot(c:getUp())
+    local CameraManager = require("Modules.Cameras.Managers.CameraManager")
+    local panini = CameraManager:getPanini()
+    local tanHalf = math.tan(math.rad(CameraManager:getFov()) * 0.5) * (panini and panini.scale or 1)
+    local share = below / math.max(ahead, 1e-9) / tanHalf
+    self:check(math.abs(share - c.shipBelow) < 1e-3, zoom .. ": the ship sits below the screen's middle",
+        string.format("%.4f of half the height, expected %.4f", share, c.shipBelow))
+end
+
 function ChaseCameraTest:checkTrail(radius)
     local zoom = string.format("zoom %g", radius)
     local rig = self:spawn(radius)
     local rest = self:settle(rig)
     self:check(rest > 0, zoom .. ": the camera sits away from a still ship", tostring(rest))
+    self:checkFraming(rig, zoom)
 
     local normal = self:checkSpeed(rig, rest, NORMAL_RATIO, zoom .. ", normal flight")
     local moon = self:checkSpeed(rig, rest, MOON_RATIO, zoom .. ", drive in a moon zone")

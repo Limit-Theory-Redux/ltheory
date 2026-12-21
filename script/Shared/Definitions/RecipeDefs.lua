@@ -14,8 +14,9 @@
 ---
 ---An `optional` recipe is a sideline of its station: it runs on what is brought to it (the ores no
 ---field of the chain is placed for: copper, beryllium and thorium, which the player mines from the
----belts' rocks), bids for its inputs only from what its station's other lines leave of its budget, and
----never asks for them by contract. The planner doesn't count on it, nor does its station's uptime.
+---belts' rocks; a shipyard's larger hulls, built from what its solo hulls leave), bids for its inputs
+---only from what its station's other lines leave of its budget, and never asks for them by contract. The
+---planner doesn't count on it, nor does its station's uptime.
 local Items = require("Shared.Registries.Items")
 require("Shared.Definitions.ItemDefs")
 
@@ -145,6 +146,39 @@ local Recipes = {
         outputs = { { item = Items.Constructs["ShipHull,Solo"], count = 1 } },
         -- (Its parts dear and its bulk light: one foundry's steel keeps it building.)
         duration = 400,
+    },
+    -- The larger hull classes (`ShipKindDefs`' `hullClass`): a frigate's, a freighter's and a capital ship's
+    -- hull, each about three, five and nine times a solo hull's bill, mostly in bulk (alloy, steel, glassiron).
+    -- Sidelines of the shipyard: built from what its solo hulls, which every light ship takes, leave.
+    MediumHullDrydock = {
+        name = "Medium Hull Drydock",
+        inputs = { { item = Items.Equipment.ShipComputer, count = 2 }, { item = Items.Equipment.ShipSensor, count = 2 },
+            { item = Items.Equipment["ShipEngine,Thruster"], count = 3 }, { item = Items.Intermediates.StructuralAlloy, count = 48 },
+            { item = Items.RefinedMaterials.Steel, count = 30 }, { item = Items.RefinedMaterials.Glassiron, count = 48 },
+            { item = Items.RefinedMaterials.TransparentAluminum, count = 24 }, { item = Items.Miscellaneous.EnergyCell, count = 72 } },
+        outputs = { { item = Items.Constructs["ShipHull,Medium"], count = 1 } },
+        optional = true,
+        duration = 1000,
+    },
+    LargeHullDrydock = {
+        name = "Large Hull Drydock",
+        inputs = { { item = Items.Equipment.ShipComputer, count = 3 }, { item = Items.Equipment.ShipSensor, count = 3 },
+            { item = Items.Equipment["ShipEngine,Thruster"], count = 5 }, { item = Items.Intermediates.StructuralAlloy, count = 80 },
+            { item = Items.RefinedMaterials.Steel, count = 50 }, { item = Items.RefinedMaterials.Glassiron, count = 80 },
+            { item = Items.RefinedMaterials.TransparentAluminum, count = 40 }, { item = Items.Miscellaneous.EnergyCell, count = 120 } },
+        outputs = { { item = Items.Constructs["ShipHull,Large"], count = 1 } },
+        optional = true,
+        duration = 1600,
+    },
+    VeryLargeHullDrydock = {
+        name = "Very Large Hull Drydock",
+        inputs = { { item = Items.Equipment.ShipComputer, count = 5 }, { item = Items.Equipment.ShipSensor, count = 5 },
+            { item = Items.Equipment["ShipEngine,Thruster"], count = 9 }, { item = Items.Intermediates.StructuralAlloy, count = 144 },
+            { item = Items.RefinedMaterials.Steel, count = 90 }, { item = Items.RefinedMaterials.Glassiron, count = 144 },
+            { item = Items.RefinedMaterials.TransparentAluminum, count = 72 }, { item = Items.Miscellaneous.EnergyCell, count = 216 } },
+        outputs = { { item = Items.Constructs["ShipHull,VeryLarge"], count = 1 } },
+        optional = true,
+        duration = 2800,
     },
     -- A fission pile: a little thorium ore makes a power plant's cells faster than its arrays.
     ThoriumReactor = {

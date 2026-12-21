@@ -60,11 +60,11 @@ local SWARM = { weaponId = Weapon.Type.SwarmLauncher }
 local DISRUPTOR = { weaponId = Weapon.Type.Disruptor }
 local FLAK = { weaponId = Weapon.Type.FlakCannon }
 
----@type table<string, fun(seed: integer, config: table, loadoutSeed: integer|nil): table>
+---@type table<string, fun(seed: integer, config: table): table>
 local ArmamentRecipes = {}
 
 -- Each hull style's weapons (`HullStyleDefs`; a hull without a style takes `Industrial`'s), so a
--- civilization fights with its own: a fighter's guns rolled per ship from `fighter` (shares sum to
+-- civilization fights with its own: a fighter's guns rolled per design from `fighter` (shares sum to
 -- 1), a bomber's launchers, a drone's small guns, a frigate's point defence, heavy and line mounts.
 local DOCTRINES = {
     -- Working weapons: lasers, kinetic slugs and shells, rockets.
@@ -145,14 +145,13 @@ local function proceduralOf(options)
     return list
 end
 
----Medium guns (by its style's doctrine and the ship's loadout seed) and the banks they fire
----from: on the hardpoints of a styled hull (`HullStyleDefs`: its sockets name the mounts), else a
----mirrored pair found on the top of the fore hull.
+---Medium guns (by its style's doctrine, rolled from the design's seed: every ship of a design gets the
+---same) and the banks they fire from: on the hardpoints of a styled hull (`HullStyleDefs`: its sockets
+---name the mounts), else a mirrored pair found on the top of the fore hull.
 ---@param seed integer The design's
 ---@param config table
----@param loadoutSeed integer|nil The ship's own, for its guns
-function ArmamentRecipes.Fighter(seed, config, loadoutSeed)
-    local roll = RNG.Create((loadoutSeed or seed) + 0x6a7e):getUniform()
+function ArmamentRecipes.Fighter(seed, config)
+    local roll = RNG.Create(seed + 0x6a7e):getUniform()
     local guns = doctrineOf(config).fighter
     local gun = guns[1].weapon
     for _, option in ipairs(guns) do

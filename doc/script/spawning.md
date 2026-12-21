@@ -65,7 +65,7 @@ constructs, { weaponCombat, onSpawned })`) and clears it after `Nav.detach` (`cl
   `spawnOreField`, `spawnAgent({ kind, position, owner })`, `spawnAgentsAround`.
 - A ship is of a kind (`Shared/Definitions/ShipKindDefs.lua`): a hauler, a miner (a mining laser), a
   fighter (turrets, built through `ArmedShipBuilder` and run by the scene's weapons when it has
-  them), a frigate or a battleship (a large hull in its builder's frigate style, `style`), or a big working
+  them), a frigate or a battleship (a very large hull in its builder's frigate style, `style`), or a big working
   ship (`big`: a freighter, container ship, bulk freighter, tanker or mining barge). It becomes an agent
   after the next physics step; its AI chooses its jobs by its equipment.
 - **Big working ships** are built by the freighter generator ([ship generators](ship-generators.md)) at
@@ -83,7 +83,10 @@ constructs, { weaponCombat, onSpawned })`) and clears it after `Nav.detach` (`cl
   Marauders buy fighters out of their loot while they have prey. Lost ships are replaced the same way.
   A faction that runs `bigAfterLight` haulers buys a big one instead (the largest first, at most
   `maxBigPerKind` of a kind) when the largest open trade on the board fills `bigFill` of its hold
-  (`JobBoardSystem:largestTradeLoad`), else the hauler. A kind costs its `hullCost` in shipyard hulls
-  (`buyHull`); in a system without a shipyard, as many times `shipCost`.
-- **History.** A ship counts in its faction's history fleet for the hulls it took (`hullCost`): a bulk
-  freighter for ten haulers (`LiveHistorySystem`).
+  (`JobBoardSystem:largestTradeLoad`), else the hauler. One that runs as many miners buys an industry ship
+  when a material whose ore its fields hold is bid for in at least a hauler's hold
+  (`JobBoardSystem:largestRefineLoad`). A kind costs a shipyard hull of its class (`hullClass`,
+  `buyHull`); in a system without a shipyard, `shipCost` times its class's weight (its hull's start price
+  in solo hulls, `HullClasses`).
+- **History.** A ship counts in its faction's history fleet for its class's weight: a bulk freighter
+  for as many haulers as its very large hull is worth in solo hulls (`LiveHistorySystem`).

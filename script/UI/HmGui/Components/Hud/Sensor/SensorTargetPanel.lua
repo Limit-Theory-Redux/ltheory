@@ -176,7 +176,7 @@ end
 --- what it is, in its colour, brighter at T4.
 local function drawWireframe(ctx, seen, col)
     local style, o, ghost, stale, read = ctx.style, seen.o, seen.ghost, seen.stale, seen.read
-    local class = "class" .. (seen.icon and seen.icon.shape or 1)
+    local class = "class" .. (seen.icon and seen.icon.group or 1)
     local sil = SILHOUETTES[o.kind] or SILHOUETTES[class] or SILHOUETTES.class2
     local bright = ghost and 0.5 or stale and 0.7 or read >= 4 and 1 or 0.85
     drawSilhouette(ctx.painter, sil, PANEL.x, PANEL.y, PANEL.r * 0.62, ghost and style.pale or col, bright)

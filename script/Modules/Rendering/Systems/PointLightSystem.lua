@@ -15,6 +15,9 @@ local pointLightMarkerMesh
 local pointLightMarkerShader
 local DrawBlock
 
+-- Where an entity light is, read into one Position (`appendValues` copies it)
+local entityPos = Position()
+
 local function getEntityPosition(entity)
     if not entity or (entity.isValid and not entity:isValid()) then
         return nil
@@ -23,14 +26,22 @@ local function getEntityPosition(entity)
     local rigidBodyComponent = entity:get(Physics.RigidBody)
     local rigidBody = rigidBodyComponent and rigidBodyComponent:getRigidBody()
     if rigidBody and rigidBody.getPos then
-        return rigidBody:getPos()
+        return rigidBody:getPos(entityPos)
     end
 
     local transform = entity:get(Physics.Transform)
     return transform and transform.getPos and transform:getPos() or nil
 end
 
-local function copyColor(color)
+-- The frame's lights, kept between frames with their records (`records[i]` is `lights[i]` while in
+-- use): a battle has hundreds of shot lights, and new tables, colours and positions for each of them
+-- every frame were most of the renderer's garbage.
+local lightsOfFrame = {}
+local records = {}
+local clearTable = require("table.clear")
+
+---The red, green and blue of a colour given as r, g, b or x, y, z (nil when it has none).
+local function colorOf(color)
     if not color then
         return nil
     end
@@ -40,14 +51,7 @@ local function copyColor(color)
     if red == nil or green == nil or blue == nil then
         return nil
     end
-    return Vec3f(red, green, blue)
-end
-
-local function copyPosition(position)
-    if not position then
-        return nil
-    end
-    return Position(position.x, position.y, position.z)
+    return red, green, blue
 end
 
 -- How far a light given no radius reaches (100 m). The point light shader lights a light with no
@@ -75,20 +79,25 @@ local function appendValues(lights, id, position, color, radius, intensity, sour
     radius = math.max(0, radius)
     if radius <= 0 then radius = UNBOUNDED_REACH end
     intensity = math.max(0, intensity)
-    color = copyColor(color)
-    if not color or intensity <= 0 then
+    local red, green, blue = colorOf(color)
+    if not red or intensity <= 0 then
         return
     end
 
-    table.insert(lights, {
-        entityId = id,
-        sourceIndex = sourceIndex,
-        sourceCount = sourceCount,
-        pos = copyPosition(position),
-        color = color,
-        radius = radius,
-        intensity = intensity,
-    })
+    local index = #lights + 1
+    local record = lights == lightsOfFrame and records[index] or nil
+    if not record then
+        record = { pos = Position(), color = Vec3f() }
+        if lights == lightsOfFrame then records[index] = record end
+    end
+    record.entityId = id
+    record.sourceIndex = sourceIndex
+    record.sourceCount = sourceCount
+    record.pos.x, record.pos.y, record.pos.z = position.x, position.y, position.z
+    record.color.x, record.color.y, record.color.z = red, green, blue
+    record.radius = radius
+    record.intensity = intensity
+    lights[index] = record
 end
 
 ---@param lights table[]
@@ -143,7 +152,8 @@ end
 
 ---@return table[]
 function PointLightSystem:collect()
-    local lights = {}
+    local lights = lightsOfFrame
+    clearTable(lights)
     for entity, component in Registry:view(Rendering.PointLight) do
         local enabled = component.isEnabled
             and component:isEnabled()

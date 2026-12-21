@@ -19,7 +19,12 @@ local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
 ---alone would not pay the trip.
 ---An output's ask never goes below what its inputs cost at the station's own market (`costOf`, times
 ---`costFloorFactor`): a station short of its inputs pays dear for them and passes that on, instead of
----selling at a loss.
+---selling at a loss. A line with no inputs (a solar array) costs nothing.
+---Neither that floor nor a scarce stock's markup lifts an ask above `downstreamShare` of the best bid for
+---the item at another station (the chain downstream: what its lines can pay, `bidCeilings`), though it
+---never falls under the glut price (`askGlutFactor`) for it: a station short of inputs would otherwise ask
+---more than the next one's cycles are worth, nothing would move, and both would starve. It sells at what
+---the chain pays; its reference price, and with it what its own lines may bid, follows.
 ---An input's bid never goes above what the cycle it feeds is worth (`bidCeilings`): its income and
 ---its outputs at the station's reference prices, times `bidCeilingFactor`, shared over its inputs at
 ---their bids. Short of an input, a station bids it up only as far as running the line still pays: a
@@ -27,7 +32,8 @@ local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
 ---and run itself broke, and the chain would lose the buyer at its end.
 ---An input only `optional` lines use (RecipeDefs) is bid for from `sidelineBudgetShare` of the budget
 ---and what the other bids leave of the rest, and never becomes a Supply project: those lines run on
----what is brought.
+---what is brought. An input the chain's lines use too is stocked for those lines only, so a sideline that
+---shares them (a shipyard's larger hulls) runs on what they leave, not on a target many times theirs.
 ---@class MarketMakerSystem
 local MarketMakerSystem = Class("MarketMakerSystem", function(self)
     self:registerVars()
@@ -36,7 +42,7 @@ end)
 
 function MarketMakerSystem:registerVars()
     self.profiler = QuickProfiler("MarketMakerSystem", false, false)
-    self.rng = RNG.FromTime()
+    self.rng = require("Shared.Helpers.SimRandom").get("MarketMakerSystem")
     -- A bid's price over the reference: at an empty stock, and at the target.
     self.bidEmptyFactor = 1.5
     self.bidFullFactor = 0.8
@@ -65,6 +71,9 @@ function MarketMakerSystem:registerVars()
     self.supplyGiveUpS = 1800
     -- An output's ask is at least this multiple of what its inputs cost the station.
     self.costFloorFactor = 1.0
+    -- An output's ask is at most this share of the best bid for it at another station (a hauler's
+    -- margin is the rest), and at least its glut price.
+    self.downstreamShare = 0.9
     -- A line's inputs are bid for at most this share of what its cycle is worth (income and outputs).
     self.bidCeilingFactor = 0.85
 end
@@ -106,7 +115,8 @@ function MarketMakerSystem:referencePrice(marketplace, itemId)
 end
 
 ---What a unit of an output costs the station in inputs, at their prices on its own market (the
----cheapest of its lines that make it); nil for an item none of its lines makes from inputs.
+---cheapest of its lines that make it; 0 when one makes it from nothing); nil for an item none of its
+---lines makes.
 ---@param marketplace MarketplaceComponent
 ---@param production ProductionComponent
 ---@param itemId integer
@@ -118,7 +128,9 @@ function MarketMakerSystem:costOf(marketplace, production, itemId)
         for _, stack in ipairs(recipe.outputs) do
             if stack.item.id == itemId then made = made + stack.count end
         end
-        if made > 0 and #recipe.inputs > 0 then
+        if made > 0 and #recipe.inputs == 0 then
+            cheapest = 0
+        elseif made > 0 then
             local cost = 0
             for _, stack in ipairs(recipe.inputs) do
                 cost = cost + self:referencePrice(marketplace, stack.item.id) * stack.count
@@ -190,6 +202,39 @@ function MarketMakerSystem:bidPrice(reference, fill)
     return math.max(1, math.floor(reference * (self.bidEmptyFactor + (self.bidFullFactor - self.bidEmptyFactor) * t)))
 end
 
+---The best bid for an item at a market other than `entity`'s (the job board's last look), or nil.
+---@param entity Entity
+---@param itemId integer
+---@return number|nil
+function MarketMakerSystem:downstreamBid(entity, itemId)
+    local best = nil
+    for _, bid in ipairs(require("Modules.Economy.Systems.JobBoardSystem"):getBids(itemId)) do
+        if bid.station.id ~= entity.id and (not best or bid.price > best) then best = bid.price end
+    end
+    return best
+end
+
+---An output's ask: its price at its stock (`askPrice`), at least what its inputs cost (`costOf`), and
+---then at most `downstreamShare` of the best bid elsewhere (`downstreamBid`), but not under its glut price.
+---@param entity Entity
+---@param marketplace MarketplaceComponent
+---@param production ProductionComponent
+---@param itemId integer
+---@param fill number Stock over target
+---@return integer
+function MarketMakerSystem:outputAsk(entity, marketplace, production, itemId, fill)
+    local reference = self:referencePrice(marketplace, itemId)
+    local price = self:askPrice(reference, fill)
+    local cost = self:costOf(marketplace, production, itemId)
+    if cost then price = math.max(price, math.ceil(cost * self.costFloorFactor)) end
+    local bid = self:downstreamBid(entity, itemId)
+    if bid then
+        local cap = math.max(math.floor(bid * self.downstreamShare), math.ceil(reference * self.askGlutFactor))
+        price = math.min(price, cap)
+    end
+    return math.max(1, price)
+end
+
 ---@param reference number
 ---@param fill number Stock over target
 ---@return integer
@@ -226,6 +271,18 @@ function MarketMakerSystem:repost(entity, maker)
             for _, stack in ipairs(line.recipe.inputs) do chain[stack.item.id] = true end
         end
     end
+    -- What the chain's lines alone use of each input, a cycle each and per second: the stock target of an
+    -- input they use.
+    local chainFlows, chainRates = {}, {}
+    for _, line in ipairs(production:getLines()) do
+        if not line.recipe.optional then
+            for _, stack in ipairs(line.recipe.inputs) do
+                local id, count = stack.item.id, stack.count * line.size
+                chainFlows[id] = (chainFlows[id] or 0) + count
+                chainRates[id] = (chainRates[id] or 0) + count / line.recipe.duration
+            end
+        end
+    end
     local wanted, cost = {}, 0
     local sideline, sidelineCost = {}, 0
     local fees, feeCost = {}, 0
@@ -247,7 +304,9 @@ function MarketMakerSystem:repost(entity, maker)
     local targets, bids = {}, {}
     for itemId, perCycle in pairs(inputs) do
         if needed[itemId] then
-            local target = math.max(perCycle * maker:getStockCycles(), math.ceil(inputRates[itemId] * maker:getResupplyS()))
+            local rate = inputRates[itemId]
+            if chain[itemId] then perCycle, rate = chainFlows[itemId], chainRates[itemId] end
+            local target = math.max(perCycle * maker:getStockCycles(), math.ceil(rate * maker:getResupplyS()))
             local stock = InventoryManager:count(inventory, itemId)
             targets[itemId] = target
             bids[itemId] = self:bidPrice(self:referencePrice(marketplace, itemId), stock / target)
@@ -322,9 +381,7 @@ function MarketMakerSystem:repost(entity, maker)
             local stock = InventoryManager:count(inventory, itemId)
             if stock > 0 then
                 local target = perCycle * maker:getStockCycles()
-                local price = self:askPrice(self:referencePrice(marketplace, itemId), stock / target)
-                local cost = self:costOf(marketplace, production, itemId)
-                if cost then price = math.max(price, math.ceil(cost * self.costFloorFactor)) end
+                local price = self:outputAsk(entity, marketplace, production, itemId, stock / target)
                 MarketplaceSystem:postAsk(entity, entity, itemId, stock, price, ttl)
             end
         end
