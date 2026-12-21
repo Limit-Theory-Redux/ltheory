@@ -98,6 +98,7 @@ local HULL_BASE_ARMOR = { S = 1.5, M = 4.0, L = 18.0, C = 25.0 }
 ---@field prefRangeGU number
 ---@field antiSwarmCount integer
 ---@field weapons { wep: DuelWeaponEntry, cd: number }[]
+---@field pdCds number[]
 
 ---@param hull HullDefinition
 ---@return number
@@ -601,6 +602,10 @@ if not onlyHull then
         end
     end
 
+    -- Point-defense interception model (mirrored from ProjectileSystem.PD_CONFIG)
+    local PD_COOLDOWN = 1.6
+    local PD_INTERCEPT_CHANCE = 0.45
+
     ---@param hull HullDefinition
     ---@param mountsSpec { wep: string, count?: integer }[]
     ---@param mods? table<string, number>
@@ -617,14 +622,18 @@ if not onlyHull then
         local weapons = {}
         ---@type WeaponDefinition[]
         local fittedDefs = {}
+        ---@type number[]
+        local pdCds = {}
         local antiSwarmCount = 0
         local rangeMult = mods.weaponRange or 1
         for _, m in ipairs(mountsSpec) do
+            ---@type DuelWeaponEntry
             local w = WEAPON_BY_SHORT[m.wep:lower()]
             for _ = 1, (m.count or 2) do
                 weapons[#weapons + 1] = { wep = w, cd = 0 }
                 fittedDefs[#fittedDefs + 1] = w.def
                 if w.profile and w.profile.antiSwarm then
+                    pdCds[#pdCds + 1] = 0
                     antiSwarmCount = antiSwarmCount + 1
                 end
             end
@@ -645,6 +654,7 @@ if not onlyHull then
             prefRangeGU = prefRangeGU,
             antiSwarmCount = antiSwarmCount,
             weapons = weapons,
+            pdCds = pdCds,
         }
     end
 
@@ -673,6 +683,27 @@ if not onlyHull then
             for _, s in ipairs(team) do if s.hp > 0 then return s end end
             return nil
         end
+        ---@param s FleetShipState
+        local function tickShipTimers(s)
+            for m = 1, #s.pdCds do
+                if s.pdCds[m] > 0 then
+                    s.pdCds[m] = math.max(0, s.pdCds[m] - dt)
+                end
+            end
+        end
+        ---@param tgt FleetShipState
+        ---@return boolean intercepted
+        local function tryPointDefenseIntercept(tgt)
+            local cds = tgt.pdCds
+            if not cds or #cds == 0 then return false end
+            for m = 1, #cds do
+                if cds[m] <= 0 then
+                    cds[m] = PD_COOLDOWN
+                    return math.random() < PD_INTERCEPT_CHANCE
+                end
+            end
+            return false
+        end
         ---@param att FleetShipState
         ---@param tgt FleetShipState
         local function fireShip(att, tgt)
@@ -684,27 +715,31 @@ if not onlyHull then
                     if att.cap >= cost then
                         att.cap = att.cap - cost
                         slot.cd = slot.wep.cycleTime
-                        -- Apply Keystone range & tracking modifiers
-                        local effW = {
-                            profile = {
-                                tracking = slot.wep.profile.tracking * att.trackMult,
-                                guided = slot.wep.profile.guided,
-                                antiSwarm = slot.wep.profile.antiSwarm,
-                                shieldMult = slot.wep.profile.shieldMult,
-                                armorMult = slot.wep.profile.armorMult,
-                                sigMin = slot.wep.profile.sigMin,
-                                sigMax = slot.wep.profile.sigMax,
-                                guidedVelRef = slot.wep.profile.guidedVelRef,
-                            },
-                            optimalGU = slot.wep.optimalGU * att.rangeMult,
-                            falloffGU = slot.wep.falloffGU * att.rangeMult,
-                        }
-                        local ch, bonus = calcHitChance(att.class, tgt.class, dist, vOrbit, effW --[[@as DuelWeaponEntry]], tgt.antiSwarmCount)
-                        local hit, mult = rollQuality(ch, bonus)
-                        if hit then
-                            local raw = slot.wep.shotDamage * att.dmgMult * mult
-                            local hullDmg = tgt.def:applyDamage(raw, slot.wep.profile)
-                            tgt.hp = tgt.hp - hullDmg
+                        -- Flak point-defense interception against incoming guided ordnance
+                        -- (intercepted shots deal zero hull or shield damage)
+                        if not (slot.wep.profile.guided and tryPointDefenseIntercept(tgt)) then
+                            -- Apply Keystone range & tracking modifiers
+                            local effW = {
+                                profile = {
+                                    tracking = slot.wep.profile.tracking * att.trackMult,
+                                    guided = slot.wep.profile.guided,
+                                    antiSwarm = slot.wep.profile.antiSwarm,
+                                    shieldMult = slot.wep.profile.shieldMult,
+                                    armorMult = slot.wep.profile.armorMult,
+                                    sigMin = slot.wep.profile.sigMin,
+                                    sigMax = slot.wep.profile.sigMax,
+                                    guidedVelRef = slot.wep.profile.guidedVelRef,
+                                },
+                                optimalGU = slot.wep.optimalGU * att.rangeMult,
+                                falloffGU = slot.wep.falloffGU * att.rangeMult,
+                            }
+                            local ch, bonus = calcHitChance(att.class, tgt.class, dist, vOrbit, effW --[[@as DuelWeaponEntry]], tgt.antiSwarmCount)
+                            local hit, mult = rollQuality(ch, bonus)
+                            if hit then
+                                local raw = slot.wep.shotDamage * att.dmgMult * mult
+                                local hullDmg = tgt.def:applyDamage(raw, slot.wep.profile)
+                                tgt.hp = tgt.hp - hullDmg
+                            end
                         end
                     end
                 end
@@ -723,6 +758,7 @@ if not onlyHull then
 
             for _, s in ipairs(teamA) do
                 if s.hp > 0 then
+                    tickShipTimers(s)
                     s.def:update(dt)
                     s.cap = math.min(s.capMax, s.cap + s.capRate * dt)
                     local tgt = aliveFirst(teamB)
@@ -731,6 +767,7 @@ if not onlyHull then
             end
             for _, s in ipairs(teamB) do
                 if s.hp > 0 then
+                    tickShipTimers(s)
                     s.def:update(dt)
                     s.cap = math.min(s.capMax, s.cap + s.capRate * dt)
                     local tgt = aliveFirst(teamA)

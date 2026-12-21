@@ -161,6 +161,7 @@ end
 ---@field _rpgResolved boolean|nil its hit roll was made (TurretHitModel)
 ---@field _rpgHit boolean|nil
 ---@field _rpgMult number|nil the rolled hit's damage multiplier
+---@field _pdChecked boolean|nil point-defense intercept roll already evaluated for this shot
 ---@field mountId string
 ---@field weaponId integer|nil
 ---@field range number its weapon's range (the hit roll's)
