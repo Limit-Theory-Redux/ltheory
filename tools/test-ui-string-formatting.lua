@@ -520,9 +520,9 @@ do
     end)
 
     -- Add an extra empty dynamic group to ensure `others` also skips empties
-    Config.credits["EMPTY_EXTRA_GROUP"] = {}
+    rawset(Config.credits, "EMPTY_EXTRA_GROUP", {})
     dofile(repoRoot .. "/script/UI/HmGui/Views/MainMenu/Credits.lua")
-    Config.credits["EMPTY_EXTRA_GROUP"] = nil
+    rawset(Config.credits, "EMPTY_EXTRA_GROUP", nil)
 
     check("MainMenu/Credits.lua registered creditsList renderer", creditsRawFn ~= nil)
     if creditsRawFn then
