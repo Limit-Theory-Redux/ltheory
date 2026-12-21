@@ -57,7 +57,7 @@ local function screen1080() return 1, 1920, 1080 end
 local function screenWide() return 1, 2520, 1080 end
 
 ---The first size from three quarters down to two fifths at which element `id`, moved so its bottom is at
----`bottom`, has its top and middle more than two snaps from every other element's top, middle and
+---`bottom`, has its top and middle out of a snap's reach of every other element's top, middle and
 ---bottom; set on the layout (one step to undo). Nil, and its size as it was, when none is.
 ---@param layout table A HudLayout
 ---@param id string
@@ -68,12 +68,14 @@ local function clearSize(layout, id, bottom)
     for _, other in ipairs(layout.ids) do
         if other ~= id then
             local _, top, _, low = layout:box(other)
-            edges[#edges + 1], edges[#edges + 1], edges[#edges + 1] = top, (top + low) / 2, low
+            table.insert(edges, top)
+            table.insert(edges, (top + low) / 2)
+            table.insert(edges, low)
         end
     end
     local function clear(y)
         for _, e in ipairs(edges) do
-            if math.abs(e - y) <= 2 * HudLayoutSnap.SNAP then return false end
+            if math.abs(e - y) <= HudLayoutSnap.SNAP then return false end
         end
         return true
     end
