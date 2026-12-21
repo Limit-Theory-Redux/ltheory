@@ -10,7 +10,6 @@ local LoadoutRangePolicy = {}
 local MIN_ORBIT_RANGE_GU = 0.8
 local OPTIMAL_ORBIT_FRACTION = 0.80
 local MAX_RANGE_ORBIT_FRACTION = 0.90
-local FALLOFF_BAND_LIMIT = 0.50
 
 ---Compute a weapon definition's raw DPS for range-weighting.
 ---@param weapon WeaponDefinition|nil
@@ -92,7 +91,6 @@ function LoadoutRangePolicy.preferredOrbitRange(weapons, rangeScale)
     local sumWeight = 0
     local sumPref = 0
     local sumOpt = 0
-    local minMountRange = math.huge
 
     for _, weapon in ipairs(weapons) do
         if weapon then
@@ -115,13 +113,6 @@ function LoadoutRangePolicy.preferredOrbitRange(weapons, rangeScale)
                 sumWeight = sumWeight + weight
                 sumPref = sumPref + mountPref * weight
                 sumOpt = sumOpt + optimalGU * weight
-                local bandLimitGU = math.min(
-                    maxRangeGU * MAX_RANGE_ORBIT_FRACTION,
-                    optimalGU + falloffGU * FALLOFF_BAND_LIMIT
-                )
-                if bandLimitGU < minMountRange then
-                    minMountRange = bandLimitGU
-                end
             end
         end
     end
@@ -130,12 +121,8 @@ function LoadoutRangePolicy.preferredOrbitRange(weapons, rangeScale)
         return nil, 0
     end
 
-    local weightedPref = sumPref / sumWeight
+    local weightedPref = math.max(MIN_ORBIT_RANGE_GU, sumPref / sumWeight)
     local weightedOpt = sumOpt / sumWeight
-    if minMountRange < math.huge then
-        weightedPref = math.min(weightedPref, minMountRange)
-    end
-    weightedPref = math.max(MIN_ORBIT_RANGE_GU, weightedPref)
 
     return weightedPref, weightedOpt
 end

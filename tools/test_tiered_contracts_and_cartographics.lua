@@ -263,7 +263,7 @@ check(bulkCount == 2 and bulkCredits > 0, "Bulk sellAllTo sells remaining 2 unsu
 local bulkAgain = SystemSurveyLog:sellAllTo(game, "p1")
 check(bulkAgain == 0, "Second bulk sellAllTo sells 0 systems")
 
--- Survey expedition board + acceptance + visit progression + delivery
+-- Survey expedition board + acceptance + active discovery progression + delivery
 local surveyOffers = ContractBoard:surveyBoard(game, dock)
 check(#surveyOffers >= 1, "Cartographics surveyBoard generates multi-system survey offers")
 local exp = surveyOffers[1]
@@ -271,10 +271,21 @@ local okAcc = ContractBoard:acceptSurvey(game, dock, exp)
 check(okAcc == true and exp.kind == "survey", "acceptSurvey accepts multi-system survey contract")
 check(not ContractBoard:canDeliver(game, dock, exp), "Incomplete survey contract cannot be handed in yet")
 for _, target in ipairs(exp.surveySystems) do
-    ContractBoard:onSystemSurveyed(game, target.id)
+    rawGame.currentSystemId = target.id
+    SystemSurveyLog:recordSystemVisit(game)
+    ContractBoard:enterSystem(game)
 end
+check((exp.progress or 0) == 0 and not exp.ready,
+    "Jump-only visits without active discoveries leave survey progress at 0 and ready false")
+for idx, target in ipairs(exp.surveySystems) do
+    local req = target.required or exp.minScans or 1
+    for d = 1, req do
+        SystemSurveyLog:recordResource(target.id, 100 + idx * 10 + d, "ore", 0, game)
+    end
+end
+rawGame.currentSystemId = 1
 check(exp.ready == true and ContractBoard:canDeliver(game, dock, exp),
-    "Visiting all target systems marks survey expedition ready for turn-in")
+    "Logging required discoveries in all target systems marks survey expedition ready for turn-in")
 
 ------------------------------------------------------------------------------
 -- 7. Verify snapshot/restore & legacy save compatibility
@@ -821,29 +832,34 @@ local survT5 = ContractBoard:draw(game, testDock, "survey", 5)
 assert(survT1 and survT5)
 check(#(survT5.surveySystems or {}) > #(survT1.surveySystems or {}),
     "Tier 5 survey requires more target systems than Tier 1")
-check((survT1.minScans or 0) == 0 and (survT5.minScans or 0) >= 2,
-    "Tier 5 survey requires >= 2 scans per target system vs 0 at Tier 1")
+check((survT1.minScans or 0) == 1 and (survT5.minScans or 0) >= 3,
+    "Tier 5 survey requires >= 3 scans per target system vs 1 at Tier 1")
 
--- Verify Tier 3+ survey does NOT complete on visit alone, and completes once scans are logged
+-- Verify Tier 3 survey does NOT complete on visit alone, and completes once 2 discoveries are logged per system
 ContractBoard:reset()
 SystemSurveyLog:reset()
 local survT3 = ContractBoard:draw(game, testDock, "survey", 3)
 assert(survT3 and survT3.surveySystems and #survT3.surveySystems >= 1)
-check((survT3.minScans or 0) >= 1, "Tier 3 survey requires at least 1 scan per system")
+check((survT3.minScans or 0) >= 2, "Tier 3 survey requires at least 2 discoveries per system")
 ContractBoard.contracts[#ContractBoard.contracts + 1] = survT3
 local firstTargetId = survT3.surveySystems[1].id
 rawGame.currentSystemId = firstTargetId
 SystemSurveyLog:recordSystemVisit(game)
+ContractBoard:enterSystem(game)
 check(not survT3.surveySystems[1].visited and (survT3.progress or 0) == 0,
     "Tier 3 survey target is not completed by jump-only visit without scans")
 SystemSurveyLog:recordResource(firstTargetId, 1, "ore", 5, game)
+check(not survT3.surveySystems[1].visited and (survT3.surveySystems[1].discoveries or 0) == 1,
+    "Logging 1 of 2 required discoveries increments target discoveries without completing target")
+SystemSurveyLog:recordResource(firstTargetId, 2, "ore", 0, game)
 check(survT3.surveySystems[1].visited == true and (survT3.progress or 0) == 1,
-    "Logging a resource scan via SystemSurveyLog completes Tier 3 survey target")
+    "Logging second resource scan via SystemSurveyLog completes Tier 3 survey target")
 for i = 2, #survT3.surveySystems do
     local tid = survT3.surveySystems[i].id
     SystemSurveyLog:recordAnomaly(tid, { key = "anom_" .. tid, destId = 1, destName = "Solis" }, game)
+    SystemSurveyLog:recordResource(tid, 1, "ore", 0, game)
 end
-check(survT3.ready == true, "Logging scans in all Tier 3 survey targets marks expedition ready")
+check(survT3.ready == true, "Logging required discoveries in all Tier 3 survey targets marks expedition ready")
 rawGame.currentSystemId = 1
 
 -- 10d. Meridian:spawnMark scales hull role, stats, and escort composition from Tier 1 to Tier 5
@@ -1051,6 +1067,268 @@ check(#ContractBoard.contracts == 2 and ContractBoard.contracts[1].minScans == s
     "Snapshot/restore preserves survey minScans and salvage defenders")
 
 GalaxyEconomy.stations = origStations
+
+------------------------------------------------------------------------------
+-- 11. Active-discovery survey gating, salvage tracking, cartographics balance,
+--     and polity doctrine survey weights
+------------------------------------------------------------------------------
+;(function()
+-- 11a. Jump-only visits never complete T1 or T5 survey expeditions
+do
+    ContractBoard:reset()
+    SystemSurveyLog:reset()
+    rawGame.currentSystemId = 1
+    local gateT1 = ContractBoard:draw(game, testDock, "survey", 1)
+    local gateT5 = ContractBoard:draw(game, testDock, "survey", 5)
+    assert(gateT1 and gateT5 and gateT1.surveySystems and gateT5.surveySystems)
+    ContractBoard.contracts[#ContractBoard.contracts + 1] = gateT1
+    ContractBoard.contracts[#ContractBoard.contracts + 1] = gateT5
+    for _, sys in ipairs(galaxy.systems) do
+        rawGame.currentSystemId = sys.id
+        SystemSurveyLog:recordSystemVisit(game)
+        ContractBoard:enterSystem(game)
+    end
+    check((gateT1.progress or 0) == 0 and not gateT1.ready,
+        "T1 survey expedition leaves progress=0 and ready=false after jump-only visits")
+    check((gateT5.progress or 0) == 0 and not gateT5.ready,
+        "T5 survey expedition leaves progress=0 and ready=false after jump-only visits")
+    check((gateT5.surveySystems[1].required or 0) > (gateT1.surveySystems[1].required or 0),
+        "T5 survey expedition requires more active discoveries per target system than T1")
+end
+
+-- 11b. HANDLERS.surveyScan logs asteroid ore with count=0 and increments active survey contract progress
+do
+    local AbilitySystem = require("Modules.Constructs.Systems.AbilitySystem")
+    local ConstructComponents = require("Modules.Constructs.Components")
+    AbilitySystem:reset()
+    ContractBoard:reset()
+    SystemSurveyLog:reset()
+    rawGame.currentSystemId = 1
+    local scanSurvey = ContractBoard:draw(game, testDock, "survey", 1)
+    assert(scanSurvey and scanSurvey.surveySystems and #scanSurvey.surveySystems >= 1)
+    ContractBoard.contracts[#ContractBoard.contracts + 1] = scanSurvey
+    local scanTargetId = scanSurvey.surveySystems[1].id
+    ---@type ItemDefinition|nil
+    local sampleOre = nil
+    for _, def in pairs(Items.byName or {}) do
+        if def.group == "Ore" then sampleOre = def break end
+    end
+    assert(sampleOre ~= nil, "Expected an Ore item definition in Items")
+    local rawScanGame = {
+        currentSystemId = scanTargetId,
+        simTime = 250,
+        galaxy = galaxy,
+        notify = noop,
+        markSurveyed = noop,
+        mineableRock = function()
+            return {
+                entity = {
+                    get = function(_, comp)
+                        if comp == Economy.Item then return { getItem = function() return sampleOre.id end } end
+                        if comp == Economy.Quantity then return { getQuantity = function() return 40 end } end
+                        return nil
+                    end,
+                },
+                rock = { item = sampleOre.displayName, itemId = sampleOre.id, yield = 40 },
+            }
+        end,
+    }
+    local rawSurveyFitting = {
+        displayName = "Survey Scanner",
+        ability = { key = "surveyScan", cooldown = 3.0, magnitude = 2.5 },
+    }
+    local rawScanShip = {
+        isValid = function() return true end,
+        get = function(_, comp)
+            if comp == ConstructComponents.Loadout then
+                return {
+                    findAbility = function(_, key)
+                        if key == "surveyScan" then return rawSurveyFitting end
+                        return nil
+                    end,
+                }
+            end
+            return nil
+        end,
+    }
+    local firedScan = AbilitySystem:trigger(
+        rawScanShip --[[@as Entity]],
+        "surveyScan",
+        rawScanGame --[[@as Meridian]]
+    )
+    check(firedScan == true, "AbilitySystem:trigger fires surveyScan handler")
+    local loggedRes = SystemSurveyLog:resourcesIn(scanTargetId)
+    check(#loggedRes == 1 and loggedRes[1].item.id == sampleOre.id and loggedRes[1].count == 0,
+        "surveyScan logs ore in SystemSurveyLog with count = 0")
+    check(scanSurvey.surveySystems[1].visited == true and (scanSurvey.progress or 0) == 1,
+        "surveyScan increments active survey contract progress for that target system")
+end
+
+-- 11c. SalvageSites:discoverSite records site in SystemSurveyLog, adds appraisal value,
+--      increments survey contract progress, and checkCleared updates cleared status
+do
+    ContractBoard:reset()
+    SystemSurveyLog:reset()
+    rawGame.currentSystemId = 1
+    local salvSurvey = ContractBoard:draw(game, testDock, "survey", 1)
+    assert(salvSurvey and salvSurvey.surveySystems and #salvSurvey.surveySystems >= 1)
+    ContractBoard.contracts[#ContractBoard.contracts + 1] = salvSurvey
+    local salvTargetId = salvSurvey.surveySystems[1].id
+    rawGame.currentSystemId = salvTargetId
+    SystemSurveyLog:recordSystemVisit(game)
+    local appBeforeSalv = SystemSurveyLog:appraisal(game, salvTargetId, "p1")
+    assert(appBeforeSalv)
+    local rawTestSite = {
+        id = 701,
+        key = string.format("%d:701", salvTargetId),
+        systemId = salvTargetId,
+        seed = 701,
+        tier = 2,
+        name = "Derelict Surveyor",
+        archetype = "derelict",
+        archetypeLabel = "Derelict",
+        position = Position(5, 0, 0),
+        discovered = false,
+        cleared = false,
+        hulks = {},
+        caches = {},
+        anchorEntity = rawAnchorEntity,
+    }
+    local testSite = rawTestSite --[[@as SalvageSite]]
+    SalvageSites:discoverSite(testSite, game, true)
+    local loggedSites = SystemSurveyLog:salvageSitesIn(salvTargetId)
+    check(#loggedSites == 1 and loggedSites[1].name == "Derelict Surveyor" and loggedSites[1].cleared == false,
+        "SalvageSites:discoverSite records discovered salvage site in SystemSurveyLog")
+    local appAfterSalv = SystemSurveyLog:appraisal(game, salvTargetId, "p1")
+    assert(appAfterSalv)
+    check(appAfterSalv.salvageSiteCount == 1 and appAfterSalv.credits > appBeforeSalv.credits,
+        "Discovered salvage site increases SystemSurveyLog:appraisal credits")
+    check(salvSurvey.surveySystems[1].visited == true and (salvSurvey.progress or 0) == 1,
+        "Discovering a salvage site increments active survey contract progress")
+    SalvageSites:checkCleared(testSite, game)
+    local clearedSites = SystemSurveyLog:salvageSitesIn(salvTargetId)
+    check(#clearedSites == 1 and clearedSites[1].cleared == true,
+        "SalvageSites:checkCleared updates salvage site cleared status in SystemSurveyLog")
+end
+
+-- 11d. Passive jump-in appraisal yields < 12% of full active survey appraisal (3 res, 1 anom, 1 salvage)
+do
+    SystemSurveyLog:reset()
+    rawGame.currentSystemId = 3
+    SystemSurveyLog:recordSystemVisit(game)
+    rawGame.currentSystemId = 1
+    local passiveApp = SystemSurveyLog:appraisal(game, 3, "p1")
+    assert(passiveApp)
+    SystemSurveyLog:recordResource(3, 1, "ore", 0, game)
+    SystemSurveyLog:recordResource(3, 2, "ore", 0, game)
+    SystemSurveyLog:recordResource(3, 3, "ore", 0, game)
+    SystemSurveyLog:recordAnomaly(3, { key = "anom_bal_3", destId = 1, destName = "Solis" }, game)
+    SystemSurveyLog:recordSalvageSite(3, { key = "3:900", id = 900, name = "Drift Wreck", tier = 1 }, game)
+    local activeApp = SystemSurveyLog:appraisal(game, 3, "p1")
+    assert(activeApp)
+    local passiveShare = passiveApp.credits / math.max(1, activeApp.credits)
+    check(passiveShare < 0.12,
+        string.format("Passive jump-in appraisal is < 12%% of full active survey appraisal (got %.1f%%: %d vs %d)",
+            passiveShare * 100, passiveApp.credits, activeApp.credits))
+end
+
+-- 11e. Target discovery quotas cap safely when a system has fewer discoverables than tier minScans
+do
+    ContractBoard:reset()
+    SystemSurveyLog:reset()
+    rawset(galaxy.systems[4], "discoverables", 1)
+    rawGame.currentSystemId = 1
+    local cappedT5 = ContractBoard:draw(game, testDock, "survey", 5)
+    assert(cappedT5 and cappedT5.surveySystems)
+    local sawCappedSys4 = false
+    for _, t in ipairs(cappedT5.surveySystems) do
+        if t.id == 4 then
+            sawCappedSys4 = true
+            check((t.required or 0) == 1, "Target discovery quota caps to available discoverables (1) for sparse system")
+        end
+    end
+    check(sawCappedSys4, "T5 survey includes sparse system 4 for quota cap verification")
+    rawset(galaxy.systems[4], "discoverables", nil)
+end
+
+-- 11f. All 15 polity doctrines define bounded survey weights, and station boards weight survey offers by doctrine
+do
+    local PolityDoctrines = require("Modules.NPC.PolityDoctrines")
+    local doctrines = PolityDoctrines.all()
+    local totalDoctrines = #doctrines.realms + #doctrines.clans + #doctrines.guilds
+    check(totalDoctrines == 15, string.format("polity_doctrines.toml defines 15 archetypes (got %d)", totalDoctrines))
+    local allHaveSurvey = true
+    for _, group in ipairs({ doctrines.realms, doctrines.clans, doctrines.guilds }) do
+        for _, arch in ipairs(group) do
+            local sw = arch.contractWeights and arch.contractWeights.survey
+            if type(sw) ~= "number" or sw < 0.50 or sw > 2.00 then
+                allHaveSurvey = false
+            end
+        end
+    end
+    check(allHaveSurvey, "All 15 polity doctrines define bounded survey weights in [0.50, 2.00]")
+    check((doctrines.byId.astral_conclave.contractWeights.survey or 0) > (doctrines.byId.cinder_reavers.contractWeights.survey or 0),
+        "Astral Conclave has higher survey weight than Cinder Reavers")
+
+    -- Verify regular station board generates survey contracts and favors exploration polities over raider clans
+    Polities.byId.p1.lore = PolityDoctrines.buildLore(doctrines.byId.astral_conclave, RNG.Create(11), { name = "Vespera", short = "Vespera", capital = "Solis", trooper = "Warden" })
+    Polities.byId.p3.lore = PolityDoctrines.buildLore(doctrines.byId.cinder_reavers, RNG.Create(12), { name = "Crimson", short = "Crimson", capital = "Nyx", trooper = "Reaver" })
+    local rawConclaveDock = { key = "st_conclave", label = "Observatory Hub", faction = "p1", position = Position(0, 0, 0), entity = rawMockStationEntity }
+    local rawReaverDock = { key = "st_reaver", label = "Reaver Station", faction = "p3", position = Position(0, 0, 0), entity = rawMockStationEntity }
+    local conclaveSurveys, reaverSurveys = 0, 0
+    rawGame.currentSystemId = 1
+    for trial = 1, 60 do
+        ContractBoard:reset()
+        rawGame.simTime = 1000 + trial * 100
+        local cOffers = ContractBoard:board(game, rawConclaveDock --[[@as StationDock]])
+        for _, o in ipairs(cOffers) do if o.kind == "survey" then conclaveSurveys = conclaveSurveys + 1 end end
+        local rOffers = ContractBoard:board(game, rawReaverDock --[[@as StationDock]])
+        for _, o in ipairs(rOffers) do if o.kind == "survey" then reaverSurveys = reaverSurveys + 1 end end
+    end
+    check(conclaveSurveys > 0 and conclaveSurveys > reaverSurveys,
+        string.format("Regular station boards offer survey contracts weighted by polity doctrine (conclave=%d > reaver=%d)",
+            conclaveSurveys, reaverSurveys))
+end
+
+-- 11g. Save/reload round-trips preserve salvageSites and partial survey progress; legacy saves load cleanly
+do
+    ContractBoard:reset()
+    SystemSurveyLog:reset()
+    rawGame.currentSystemId = 1
+    local partSurv = ContractBoard:draw(game, testDock, "survey", 5)
+    assert(partSurv and partSurv.surveySystems and #partSurv.surveySystems >= 1)
+    ContractBoard.contracts[#ContractBoard.contracts + 1] = partSurv
+    local partTid = partSurv.surveySystems[1].id
+    SystemSurveyLog:recordSalvageSite(partTid, { key = partTid .. ":888", id = 888, name = "Ghost Frigate", tier = 3, cleared = true }, game)
+    check((partSurv.surveySystems[1].discoveries or 0) == 1 and not partSurv.surveySystems[1].visited,
+        "Partial T5 survey records 1/3 discoveries before save")
+    local cbSnapPart = ContractBoard:snapshot()
+    local logSnapPart = SystemSurveyLog:snapshot()
+    ContractBoard:reset()
+    SystemSurveyLog:reset()
+    ContractBoard:restore(cbSnapPart)
+    SystemSurveyLog:restore(logSnapPart)
+    local restoredSurv = ContractBoard.contracts[1]
+    check(restoredSurv ~= nil and restoredSurv.surveySystems ~= nil
+        and restoredSurv.surveySystems[1].discoveries == 1
+        and (restoredSurv.surveySystems[1].required or 0) >= 3
+        and restoredSurv.surveySystems[1].visited == false,
+        "ContractBoard snapshot/restore preserves partial survey discovery progress and required quota")
+    local restoredSalv = SystemSurveyLog:salvageSitesIn(partTid)
+    check(#restoredSalv == 1 and restoredSalv[1].name == "Ghost Frigate" and restoredSalv[1].cleared == true,
+        "SystemSurveyLog snapshot/restore preserves salvageSites and cleared flag")
+    local rawLegacySurveyTarget = {
+        id = 9, kind = "survey", title = "Legacy Survey", reward = 3200, issuerSystem = 1,
+        surveySystems = { { id = 2, name = "Kestrel", visited = false }, { id = 3, name = "Vanguard", visited = true } },
+    }
+    ContractBoard:restore({ nextId = 10, completed = 1, contracts = { rawLegacySurveyTarget --[[@as Contract]] } })
+    local legSurv = ContractBoard.contracts[1]
+    check(legSurv ~= nil and legSurv.surveySystems ~= nil
+        and legSurv.surveySystems[1].required == 1 and legSurv.surveySystems[1].discoveries == 0
+        and legSurv.surveySystems[2].visited == true and legSurv.surveySystems[2].discoveries == 1,
+        "Legacy survey contract save loads cleanly with safe discovery defaults")
+end
+end)()
 
 print(string.format("test_tiered_contracts_and_cartographics: %d passed, %d failed", passed, failed))
 if failed > 0 then os.exit(1) end

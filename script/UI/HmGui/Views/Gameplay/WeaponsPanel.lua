@@ -26,8 +26,14 @@ local STATE = {
     ["disabled"]     = { color = C.dim, dim = 0.28 },
 }
 
-local TRACK_COL = Color(1.0, 1.0, 1.0, 0.14)
-local DISC_BG   = Color(0.025, 0.042, 0.072, 0.84)
+local TRACK_COL   = Color(1.0, 1.0, 1.0, 0.14)
+local DISC_BG     = Color(0.025, 0.042, 0.072, 0.84)
+local HOVER_WASH  = Color(1.0, 1.0, 1.0, 0.09)
+local HOVER_RING  = Color(1.0, 1.0, 1.0, 0.65)
+local TIP_BG      = Color(0.025, 0.045, 0.080, 0.96)
+local TIP_BORDER  = Color(0.38, 0.56, 0.74, 0.45)
+local TIP_W       = 212
+local TIP_H       = 82
 
 -- The clock the dials animate by
 local clock = TimeStamp.Now()
@@ -41,6 +47,8 @@ local function icon(classKey)
 end
 
 ---@class WeaponMountHudInfo
+---@field mountId? string
+---@field name? string
 ---@field state? string
 ---@field glow? number
 ---@field progress? number
@@ -50,6 +58,7 @@ end
 ---@field rangeBand? string|nil
 ---@field classKey? string|nil
 ---@field group? integer
+---@field hitPct? integer|nil
 ---@field [string] unknown
 
 --- The guns to show now, or nil (none, or no flight HUD).
@@ -61,11 +70,58 @@ function WeaponsPanel.mounts()
     return #mounts > 0 and mounts or nil
 end
 
+--- Floating tooltip for a hovered weapon dial, clamped to viewport bounds.
+---@param info WeaponMountHudInfo
+---@param gIdx integer
+---@param disabled boolean
+---@param arcCol Color
+local function drawTooltip(info, gIdx, disabled, arcCol)
+    local mouse = Input:mouse()
+    if not mouse then return end
+    local pos = mouse:position()
+    local s = E.hudScale()
+    local winW, winH = Window:width(), Window:height()
+    local scaledW = TIP_W * s
+    local scaledH = TIP_H * s
+
+    local x = pos.x + 12
+    if x + scaledW > winW - 8 then x = pos.x - scaledW - 12 end
+    local y = pos.y - scaledH - 12
+    if y < 8 then y = pos.y + 14 end
+    x = math.max(8, math.min(winW - scaledW - 8, x))
+    y = math.max(8, math.min(winH - scaledH - 8, y))
+
+    local weaponName = tostring(info.name or info.mountId or "Weapon")
+    local rawState = disabled and "Disabled" or tostring(info.state or "Ready")
+    local stateLabel = rawState:sub(1, 1):upper() .. rawState:sub(2)
+    local nextGroup = (gIdx % 3) + 1
+
+    Gui:beginLayerAtPos(Vec2f(x, y))
+    Gui:beginVerticalContainer()
+    Gui:setScale(s)
+    Gui:setFixedWidth(TIP_W)
+    Gui:setPadding(10, 7)
+    Gui:setSpacing(3)
+    Gui:setBackgroundColor(TIP_BG)
+    Gui:setBorderWidth(1)
+    Gui:setBorderColor(TIP_BORDER)
+
+    Gui:text(weaponName, E.font(12, "medium"), C.text)
+    Gui:text(string.format("Group %d  ·  %s", gIdx, stateLabel), E.mono(10), disabled and C.dim or arcCol)
+    E.hairline(TIP_W - 20)
+    Gui:text(string.format("LMB: %s Group %d", disabled and "Enable" or "Disable", gIdx), E.font(11), C.sub)
+    Gui:text(string.format("RMB: Move to Group %d", nextGroup), E.font(11), C.sub)
+
+    Gui:endContainer()
+    Gui:endLayer()
+end
+
 --- One circular weapon dial (`size` x `size` HUD pixels) with a clockwise
 --- filling radial cycle arc (`0 -> 360 deg`). Left-click toggles the dial's
 --- weapon group on/off; right-click cycles its group assignment (1 -> 2 -> 3).
 ---@param info WeaponMountHudInfo a Meridian:weaponMounts entry
 ---@param size number|nil outer slot size (defaults to WeaponsPanel.SIZE)
+---@return boolean over
 function WeaponsPanel.drawSlot(info, size)
     local d = size or WeaponsPanel.SIZE
     local arcD = d - 10
@@ -107,6 +163,16 @@ function WeaponsPanel.drawSlot(info, size)
     Gui:arc(DISC_BG, arcD * 0.42, 0, 360)
     Gui:setFixedSize(arcD - 4, arcD - 4)
     Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
+
+    -- Hover highlight wash and outer ring
+    if over then
+        Gui:arc(HOVER_WASH, arcD * 0.42, 0, 360)
+        Gui:setFixedSize(arcD - 4, arcD - 4)
+        Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
+        Gui:arc(HOVER_RING, 1.6, 0, 360)
+        Gui:setFixedSize(arcD + 5, arcD + 5)
+        Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
+    end
 
     -- Firing flash halo inside the dial
     if not disabled and glow > 0.02 then
@@ -171,6 +237,10 @@ function WeaponsPanel.drawSlot(info, size)
 
     Gui:endContainer()
 
+    if over then
+        drawTooltip(info, gIdx, disabled, arcCol)
+    end
+
     if over and Meridian then
         local mouse = Input:mouse()
         if mouse:isPressed(MouseControl.Left) and Meridian.toggleWeaponGroup then
@@ -179,6 +249,8 @@ function WeaponsPanel.drawSlot(info, size)
             Meridian:cycleMountGroup(info.mountId)
         end
     end
+
+    return over
 end
 
 return WeaponsPanel

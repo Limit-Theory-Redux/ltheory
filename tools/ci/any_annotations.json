@@ -29,7 +29,6 @@
     "script/Modules/Constructs/Systems/WeaponBattery.lua": 2,
     "script/Modules/Economy/Managers/BountyBoard.lua": 1,
     "script/Modules/Economy/Managers/ContractBoard.lua": 2,
-    "script/Modules/Economy/Managers/MarketEvents.lua": 1,
     "script/Modules/Economy/Managers/PlayerStations.lua": 1,
     "script/Modules/Economy/Systems/LootSystem.lua": 1,
     "script/Modules/NPC/Comms.lua": 5,

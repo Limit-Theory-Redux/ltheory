@@ -22,7 +22,8 @@ This file is the single source of truth for repository conventions, planning doc
 
 ### Rust Formatting and Lints
 - Engine code uses **nightly** `rustfmt` (`cargo +nightly fmt` or `./format.sh`). Stable `cargo fmt` orders imports differently and will fail CI.
-- Workspace lints are defined in `[workspace.lints]` in the root `Cargo.toml` and inherited via `[lints] workspace = true` (mirrored in `engine/bin/meridian/Cargo.toml`—update both together).
+- `tools/crash-relay` is an isolated Cargo workspace formatted with stable `cargo fmt` (also handled by `./format.sh`).
+- Workspace lints are defined in `[workspace.lints]` in the root `Cargo.toml` and inherited via `[lints] workspace = true` (mirrored in `engine/bin/meridian/Cargo.toml` and `tools/crash-relay/Cargo.toml`—update all three together).
 - Silence individual lints with `#[allow(clippy::name)]` and an explanatory comment.
 
 ### Planning Document Ownership
@@ -41,6 +42,15 @@ git config core.hooksPath .githooks
 cargo +nightly fmt --check
 cargo clippy --profile ci-test --workspace --all-targets -- -D warnings
 cargo test --profile ci-test --no-fail-fast
+```
+
+### Crash Relay (`.github/workflows/crash-relay.yaml`, `.githooks/pre-push`)
+```bash
+cd tools/crash-relay
+cargo fmt --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked
+docker build .
 ```
 
 ### Lua Static Analysis, Tests, Config, Save Schema, and Workflow Checks (`.github/workflows/lua-check.yaml`, `.githooks/pre-push`)

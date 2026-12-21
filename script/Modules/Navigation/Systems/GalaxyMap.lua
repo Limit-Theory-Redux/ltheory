@@ -1024,11 +1024,13 @@ function GalaxyMap:drawInfo(state, right, y)
     local stations = SystemSurveyLog:stationsIn(id)
     local resources = SystemSurveyLog:resourcesIn(id)
     local obsFactions = SystemSurveyLog:factionsIn(id)
+    local salvageSites = SystemSurveyLog:salvageSitesIn(id)
 
-    -- Dynamic card height so stations and logged resources fit cleanly
+    -- Dynamic card height so stations, logged resources, and salvage sites fit cleanly
     local estH = 290
         + math.max(1, math.min(5, #stations)) * 20 + 30
         + math.max(1, math.min(8, #resources)) * 20 + 36
+        + (#salvageSites > 0 and (math.min(4, #salvageSites) * 20 + 34) or 0)
         + (#obsFactions > 0 and 22 or 0)
         + ((route and id ~= state.currentId) and 48 or 0) + 32 + (claimable(id) and 40 or 0)
     local maxH = math.max(360, Window:height() - y - 24)
@@ -1166,6 +1168,26 @@ function GalaxyMap:drawInfo(state, right, y)
         end
         if #resources > shown then
             note(string.format("+%d more resources", #resources - shown))
+        end
+    end
+
+    -- Discovered Salvage Sites section
+    if #salvageSites > 0 then
+        cursor.y = cursor.y + 6
+        DrawEx.SimpleRect(x, cursor.y, w, 1, Color(1, 1, 1, 0.08))
+        cursor.y = cursor.y + 10
+        text('RobotoMedium', string.format("SALVAGE SITES (%d)", #salvageSites), 10, x, cursor.y, w, 14, DIM)
+        cursor.y = cursor.y + 18
+        local shown = math.min(4, #salvageSites)
+        for i = 1, shown do
+            local s = salvageSites[i]
+            local rightTxt = s.cleared and "Cleared" or string.format("T%d", s.tier or 1)
+            text('Roboto', s.name or "Salvage Site", 12, x, cursor.y, w - 64, 18, s.cleared and DIM or TEXT)
+            text('FiraMono', rightTxt, 10, x, cursor.y, w, 18, s.cleared and DIM or TEAL, 1)
+            cursor.y = cursor.y + 20
+        end
+        if #salvageSites > shown then
+            note(string.format("+%d more salvage sites", #salvageSites - shown))
         end
     end
 

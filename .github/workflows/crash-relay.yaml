@@ -1,9 +1,13 @@
 name: Crash relay
 
-# Tests the crash relay (tools/crash-relay) and publishes its image to
-# ghcr.io/modulated/ltr-crash-relay, which the VPS pulls. See
-# tools/crash-relay/README.md.
+# Validates the crash relay (tools/crash-relay) on pull requests and pushes to
+# main, and publishes its image to ghcr.io/modulated/ltr-crash-relay on main or
+# manual dispatch. See tools/crash-relay/README.md.
 on:
+  pull_request:
+    paths:
+      - "tools/crash-relay/**"
+      - ".github/workflows/crash-relay.yaml"
   push:
     branches:
       - main
@@ -14,37 +18,77 @@ on:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
 jobs:
-  image:
-    name: Test and publish
+  check:
+    name: Check
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
     permissions:
       contents: read
-      packages: write
     defaults:
       run:
         working-directory: tools/crash-relay
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Test
-        run: cargo test --locked
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: tools/crash-relay
+          shared-key: "crash-relay"
+      - name: Format check
+        run: cargo fmt --check
       - name: Clippy
         run: cargo clippy --locked --all-targets -- -D warnings
+      - name: Test
+        run: cargo test --locked
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - name: Build image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: tools/crash-relay
+          push: false
+          cache-from: type=gha,scope=crash-relay
+          cache-to: type=gha,mode=max,scope=crash-relay
+
+  publish:
+    name: Publish
+    needs: check
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Compute image tags
+        id: meta
         run: |
           image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/ltr-crash-relay"
-          docker build -t "${image}:latest" -t "${image}:${GITHUB_SHA::12}" .
-          echo "IMAGE=${image}" >> "$GITHUB_ENV"
-      - name: Publish image
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          echo "${GITHUB_TOKEN}" | docker login ghcr.io -u "${GITHUB_ACTOR}" --password-stdin
-          docker push "${IMAGE}:latest"
-          docker push "${IMAGE}:${GITHUB_SHA::12}"
+          {
+            echo "tags<<EOF"
+            echo "${image}:latest"
+            echo "${image}:${GITHUB_SHA::12}"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+      - name: Build and push image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: tools/crash-relay
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          cache-from: type=gha,scope=crash-relay
+          cache-to: type=gha,mode=max,scope=crash-relay
