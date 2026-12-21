@@ -51,6 +51,7 @@ fn on_ffi_panic(function: &str, message: &str) {
     }
     // Written by the Lua handler already, or now without its traceback
     crate::crash::write_report(&error, "");
+    crate::crash_upload::finish();
     std::process::exit(1);
 }
 
@@ -137,6 +138,7 @@ impl Engine {
                 let thread = std::thread::current();
                 let name = thread.name().unwrap_or("unnamed");
                 crate::crash::write_report(&format!("panic on thread '{name}': {message}"), "");
+                crate::crash_upload::finish();
                 std::process::exit(1);
             }
         }));
@@ -227,6 +229,13 @@ impl Engine {
             }
         }
 
+        // Reports from earlier runs go out before any script runs, so a game
+        // that dies while starting up still sends them (not headless: a sim
+        // or CI run is no player's launch)
+        if !settings.headless {
+            crate::crash_upload::upload_at_launch();
+        }
+
         let mut app_state = MainLoop {
             engine: None,
             settings,
@@ -240,6 +249,7 @@ impl Engine {
         if let Err(err) = build_event_loop().run_app(&mut app_state) {
             error!("Event loop error: {err}");
         }
+        crate::crash_upload::finish();
     }
 
     pub fn call_lua(&self, func_name: &str) -> Result<(), mlua::Error> {
@@ -703,12 +713,6 @@ impl Engine {
             .unwrap_or_default()
     }
 
-    /// Send the crash reports left by earlier runs to the crash relay, on a
-    /// background thread; `pref_dir` keeps this install's random id.
-    pub fn upload_crash_reports(pref_dir: &str) {
-        crate::crash_upload::upload_pending(pref_dir);
-    }
-
     /// Whether the GPU device was lost: nothing drawn reaches the screen
     /// any more, and only a restart brings it back.
     pub fn gpu_lost() -> bool {
@@ -730,6 +734,7 @@ impl Engine {
     }
 
     pub fn terminate() {
+        crate::crash_upload::finish();
         std::process::exit(0);
     }
 

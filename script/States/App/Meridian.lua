@@ -364,11 +364,6 @@ function Meridian:onInit()
     -- against. The tracks get the saved volumes in loadMusic below.
     MusicPlayer:init()
     InitFiles:readUserInits()
-    -- Crash reports left by earlier runs go to the crash relay (a background
-    -- thread; nothing happens in a build without a relay address).
-    if GameState.privacy.sendCrashReports then
-        Core.FFI.Engine.UploadCrashReports(Config.paths.files)
-    end
 
     Window:setSize(GameState.render.resX, GameState.render.resY)
     Window:setCenteredPosition()

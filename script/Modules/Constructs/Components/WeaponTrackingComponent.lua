@@ -7,7 +7,7 @@ local Component = require("Core.ECS.Component")
 ---@field targetKey string|nil
 ---@field sampleTime number
 ---@field confidence number
----@overload fun(config?: table): WeaponTrackingComponent
+---@overload fun(config?: { moduleRef?: ProceduralContentRef, moduleStats?: table<string, number> }): WeaponTrackingComponent
 local WeaponTrackingComponent = Subclass("WeaponTrackingComponent", Component, function(self, config)
     ---@cast self WeaponTrackingComponent
     self:setComponentName("WeaponTracking")

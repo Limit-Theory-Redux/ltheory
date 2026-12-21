@@ -12,11 +12,11 @@
 local Common = {}
 
 ---Read a value that may be given as a function.
----@overload fun(v: string|(fun(...): string), ...: any): string
----@overload fun(v: integer|(fun(...): integer|nil)|nil, ...: any): integer|nil
----@overload fun(v: string[]|(fun(...): string[]), ...: any): string[]
----@overload fun(v: Color|(fun(...): Color)|nil, ...: any): Color|nil
----@overload fun(v: MenuChild[]|(fun(...): MenuChild[])|nil, ...: any): MenuChild[]|nil
+---@overload fun(v: string|(fun(...): string), ...: unknown): string
+---@overload fun(v: integer|(fun(...): integer|nil)|nil, ...: unknown): integer|nil
+---@overload fun(v: string[]|(fun(...): string[]), ...: unknown): string[]
+---@overload fun(v: Color|(fun(...): Color)|nil, ...: unknown): Color|nil
+---@overload fun(v: MenuChild[]|(fun(...): MenuChild[])|nil, ...: unknown): MenuChild[]|nil
 ---@param v any
 ---@param ... any
 ---@return any

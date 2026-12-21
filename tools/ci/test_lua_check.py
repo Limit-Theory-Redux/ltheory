@@ -256,13 +256,22 @@ class Suppressions(unittest.TestCase):
             "---@type any[]",
             "---@cast e any",
             "local f = g -- luacheck: ignore",
+            "local h = i --[[@as table<string, any>]]",
+            "local j = k --[[@as { [string]: any }]]",
+            "local l = m --[[@as fun(x: any): void]]",
+            "local n = o --[=[@as any|nil]=]",
         ])
-        self.assertEqual([line for line, _ in self.found(text)], [1, 2, 3, 4, 5, 6, 7])
+        self.assertEqual([line for line, _ in self.found(text)], [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11])
         self.assertEqual(self.found("local c = d --[[@as any]]"), [(1, 17)])
+        self.assertEqual(self.found("local h = i --[[@as table<string, any>]]"), [(1, 17)])
 
     def test_allows_real_types_and_prose(self):
         text = "\n".join([
             "Engine = ffi.cast('Engine*', engine) --[[@as Engine]]",
+            "local x = y --[[@as any_thing]]",
+            'local z = w --[[@as "any"]]',
+            "local ok = v --[[@as Foo]] -- any comment after cast",
+            "local ok2 = v --[[@as Foo # any comment inside cast]]",
             "---@type any_thing",
             "---@type table<string, any>",
             "---@param value any what to print",
@@ -421,6 +430,14 @@ class LooseTables(unittest.TestCase):
             "---@field public nested table<string, table>",
             "---@field cb fun(): table its block",
             "---@type table",
+            "---@overload fun(entity: Entity, config?: table): Foo",
+            "---@overload fun(x: number): string, table|nil",
+            "---@cast cfg table|nil",
+            "---@cast cfg +table",
+            "---@alias TomlValue number|string|boolean|table",
+            "local a = setmetatable({}, Foo --[[@as table]])",
+            "local b = package.loaded --[[@as table<string, table|nil>]]",
+            "local c = obj --[=[@as { items: table[] }]=]",
         ])
         hits = self.scan(src)
         self.assertEqual([(tag, line) for tag, line, _ in hits], [
@@ -435,6 +452,14 @@ class LooseTables(unittest.TestCase):
             ("field", 9),
             ("field", 10),
             ("type", 11),
+            ("overload", 12),
+            ("overload", 13),
+            ("cast", 14),
+            ("cast", 15),
+            ("alias", 16),
+            ("as", 17),
+            ("as", 18),
+            ("as", 19),
         ])
 
     def test_allows_parameterized_maps_and_prose(self):
@@ -445,9 +470,26 @@ class LooseTables(unittest.TestCase):
             "---@return MyTable",
             "---@field table_name string",
             "---@type table<integer, string>",
+            "---@overload fun(cfg?: table<string, number>): Foo table note",
+            "---@cast cfg table<string, unknown>|nil # table cast",
+            "---@alias MapValue number|table<string, unknown> # table alias",
+            '---@alias Kind "table"|"number"',
+            "local a = x --[[@as table<string, unknown>]]",
+            'local b = x --[[@as "table"]]',
+            "local c = x --[[@as MyTable # a table note]]",
+            'local s = "--[[@as table]]"',
+            "-- comment mentioning --[[@as table]]",
             "-- plain comment mentioning table",
         ])
         self.assertEqual(self.scan(src), [])
+
+    def test_scan_loose_tables_excludes_generated_meta_dir(self):
+        findings = lc.scan_loose_tables()
+        for rel in findings:
+            self.assertFalse(
+                rel.startswith("engine/lib/phx/script/meta/"),
+                f"generated meta file should be excluded: {rel}",
+            )
 
     def test_ratchet_failures_and_stale_baselines(self):
         r = lc.loose_tables.ratchet(
@@ -484,6 +526,13 @@ class AnyAnnotations(unittest.TestCase):
             "---@type string, any[]",
             "---@cast foo any",
             "---@cast bar +any",
+            "---@overload fun(v: string, ...: any): string",
+            "---@overload fun(): any",
+            "---@alias Payload any|nil",
+            "---@alias Dict table<string, any>",
+            "local a = x --[[@as any]]",
+            "local b = y --[[@as table<string, any>]]",
+            "local c = z --[=[@as { forItem?: fun(self: any, id: integer): any }|nil]=]",
         ])
         hits = self.scan(src)
         self.assertEqual([(tag, line) for tag, line, _ in hits], [
@@ -505,6 +554,13 @@ class AnyAnnotations(unittest.TestCase):
             ("type", 16),
             ("cast", 17),
             ("cast", 18),
+            ("overload", 19),
+            ("overload", 20),
+            ("alias", 21),
+            ("alias", 22),
+            ("as", 23),
+            ("as", 24),
+            ("as", 25),
         ])
 
     def test_ignores_prose_string_literals_and_identifier_substrings(self):
@@ -518,6 +574,13 @@ class AnyAnnotations(unittest.TestCase):
             "---@field label string # any description here",
             "---@type table<string, number> any comment text",
             "---@cast x Foo # cast to any concrete type",
+            "---@overload fun(x: unknown): string any prose note",
+            '---@alias Mode "any"|"none" any mode string',
+            'local a = x --[[@as "any"]]',
+            "local b = x --[[@as any_thing]]",
+            "local c = x --[[@as table<string, unknown> # any note]]",
+            'local s = "--[[@as any]]"',
+            "-- comment mentioning --[[@as table<string, any>]]",
             "-- plain comment mentioning any and table<string, any>",
             "--- doc prose mentioning any without a tag",
         ])

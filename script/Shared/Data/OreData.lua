@@ -73,7 +73,7 @@ local function load()
         security = {},
     }
     data = d
-    for key, comp in pairs((raw.composition or {}) --[[@as table<string, { ores?: table<string, any>[] }>]]) do
+    for key, comp in pairs((raw.composition or {}) --[[@as table<string, { ores?: table<string, unknown>[] }>]]) do
         d.compositions[key] = resolve(comp.ores, "[composition." .. key .. "]")
     end
     -- [rarity]: tier name -> list of ore names, as itemId -> tier name

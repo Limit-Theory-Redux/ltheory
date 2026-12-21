@@ -80,7 +80,7 @@ function DeathPanel.render()
     if (dead.wreckItems or 0) > 0 then
         Gui:text(string.format("Your wreck holds your cargo and fittings (%d stack%s): find it before someone else does",
             dead.wreckItems, dead.wreckItems == 1 and "" or "s"),
-            E.font(14), faded(C.warn, fade))
+            E.font(14), faded(C.hostile, fade))
     end
     local over = false
     if t >= BUTTONS_AT then

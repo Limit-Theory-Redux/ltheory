@@ -42,7 +42,7 @@ function Application:getTitle()
 end
 
 function Application:getWindowMode()
-    local wm = WindowMode --[[@as table]]
+    local wm = WindowMode --[[@as { Shown: integer, Resizable: integer }]]
     return Bit.Or32(wm.Shown, wm.Resizable)
 end
 

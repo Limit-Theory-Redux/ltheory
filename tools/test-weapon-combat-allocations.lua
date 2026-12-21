@@ -414,7 +414,7 @@ local function makeBattery(shipPos, weapons)
             pitchMin = -math.pi * 0.5,
             pitchMax = math.pi * 0.5,
             traverseRate = math.rad(720),
-            localRotation = IDENTITY_QUAT,
+            localRotation = IDENTITY_QUAT --[[@as Quat]],
         })
         local mountEntity = Entity.Create("Mount_" .. mountId, turretCmp)
         local mountBody = makeRigidBody(shipPos, Units.m(5))

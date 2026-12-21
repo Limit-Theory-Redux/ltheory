@@ -31,7 +31,7 @@ local DISC_BG     = E.alpha(C.panel, 0.84)
 local HOVER_WASH  = E.alpha(C.white, 0.09)
 local HOVER_RING  = E.alpha(C.white, 0.65)
 local TIP_BG      = E.alpha(C.panel, 0.96)
-local TIP_BORDER  = E.alpha(C.accent, 0.45)
+local TIP_BORDER  = E.alpha(C.teal, 0.45)
 local TIP_W       = 212
 local TIP_H       = 90
 

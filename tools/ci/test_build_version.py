@@ -23,17 +23,17 @@ def _assert_raises_value_error(fn, *args, **kwargs):
 
 
 def test_release_valid_tags():
-    assert build_version.compute_release_build("refs/tags/v0.2.0", "0.7.1", "abc1234") == (
+    assert build_version.compute_release_build("refs/tags/v0.2.0", "0.2.0", "abc1234") == (
         "0.2.0",
         "tagged",
         "v0.2.0",
     )
-    assert build_version.compute_release_build("refs/tags/v0.2.0-rc.1", "0.7.1", "abc1234") == (
+    assert build_version.compute_release_build("refs/tags/v0.2.0-rc.1", "0.2.0", "abc1234") == (
         "0.2.0-rc.1",
         "tagged",
         "v0.2.0-rc.1",
     )
-    assert build_version.compute_release_build("refs/tags/v1.0.0_beta.2", "0.7.1", "abc1234") == (
+    assert build_version.compute_release_build("refs/tags/v1.0.0_beta.2", "1.0.0_beta.2", "abc1234") == (
         "1.0.0_beta.2",
         "tagged",
         "v1.0.0_beta.2",
@@ -45,6 +45,29 @@ def test_release_valid_nightly():
         "0.7.1-abc1234",
         "nightly",
         "latest",
+    )
+
+
+def test_release_refuses_a_tag_that_is_not_the_cargo_version():
+    for ref in ("refs/tags/v0.8.0", "refs/tags/v0.7.10", "refs/tags/v0.7"):
+        try:
+            result = build_version.compute_release_build(ref, "0.7.1", "abc1234")
+        except ValueError as exc:
+            assert "Cargo.toml" in str(exc), str(exc)
+        else:
+            raise AssertionError(f"Expected ValueError for {ref!r}, got {result!r}")
+
+
+def test_release_signed_from_main_is_the_cargo_version():
+    assert build_version.compute_release_build(
+        "refs/heads/main", "0.7.1", "abc1234", signed=True
+    ) == ("0.7.1", "tagged", "v0.7.1")
+    _assert_raises_value_error(
+        build_version.compute_release_build,
+        "refs/heads/feature/x",
+        "0.7.1",
+        "abc1234",
+        signed=True,
     )
 
 
@@ -172,7 +195,7 @@ def test_cli_end_to_end():
         env = {
             **os.environ,
             "GITHUB_REF": "refs/tags/v0.2.0-rc.1",
-            "NEXT_VERSION": "0.7.1",
+            "NEXT_VERSION": "0.2.0",
             "SHA_SHORT": "abc1234",
         }
         res = subprocess.run(
@@ -199,7 +222,7 @@ def test_cli_end_to_end():
         )
         assert main_res.returncode == 0, main_res.stderr
         assert main_out.read_text(encoding="utf-8") == (
-            "build=0.7.1-abc1234\nkind=nightly\ntag=latest\n"
+            "build=0.2.0-abc1234\nkind=nightly\ntag=latest\n"
         )
 
         # Feature branch ref must fail cleanly and not touch output file

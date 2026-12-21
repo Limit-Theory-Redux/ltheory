@@ -28,6 +28,8 @@ local PlayerFactories = require("Modules.Economy.Managers.PlayerFactories")
 ---@field totalMissingTypes integer
 
 ---@class ShoppingList
+---@field entries ShoppingListEntry[]
+---@field version integer
 local ShoppingList = {
     ---@type ShoppingListEntry[]
     entries = {},
