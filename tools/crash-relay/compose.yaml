@@ -5,16 +5,26 @@
 #   docker compose up -d
 #
 # See README.md.
+name: crash-relay
+
 services:
   crash-relay:
     image: ghcr.io/modulated/meridian-crash-relay:latest
+    container_name: crash-relay
     restart: unless-stopped
     env_file: .env
     volumes:
-      - crash-data:/data
+      - crash-relay-data:/data
+    networks:
+      - crash-relay-network
     # Only on the VPS itself: whatever exposes it runs on the host.
     ports:
       - "127.0.0.1:8787:8787"
 
+networks:
+  crash-relay-network:
+    name: crash-relay-network
+
 volumes:
-  crash-data:
+  crash-relay-data:
+    name: crash-relay-data
