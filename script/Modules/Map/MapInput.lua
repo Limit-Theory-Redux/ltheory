@@ -441,8 +441,15 @@ return function(MapView)
                 if self.filter.searching then self:endSearch(false) end
                 local target = self.hovered
                 local now = self.time
-                if target and sameTarget(target, self.lastClick.target) and now - self.lastClick.time < DOUBLE_CLICK_SECONDS then
+                local again = target and sameTarget(target, self.lastClick.target)
+                    and now - self.lastClick.time < DOUBLE_CLICK_SECONDS
+                if target and again then
                     self:flyTo(target)
+                elseif target and target.entry then
+                    -- A body: the view moves to it and follows it, at its zoom.
+                    self:centerOn(target.entry)
+                elseif not target then
+                    self.follow = nil
                 end
                 self:select(target)
                 if command and target then self:pickClick(target, shift) end

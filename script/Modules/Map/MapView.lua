@@ -198,6 +198,10 @@ function MapView:open()
     if not self.opened then
         self.camera:set(cx, cy, cz, self.sysRadius * 3.2)
         self.opened = true
+        -- The player's own ship starts selected, and the view is centred on it and follows it, as on a click.
+        if self.playerShip then self:selectEntity(self.playerShip) end
+        if self.selected and self.selected.entry then self:centerOn(self.selected.entry) end
+        self.labelsDirty = true
     end
 end
 
@@ -954,6 +958,15 @@ function MapView:flyTo(target)
         cam:flyTo(x, y, z, math.max(radius, NEAREST_UNITS * self.sysScale), 1.3)
         self.follow = e.kind ~= "star" and e or nil
     end
+end
+
+---Moves the view's focus to a body and follows it, at the zoom it has.
+---@param entry table a map entry
+function MapView:centerOn(entry)
+    local cam = self.camera
+    local x, y, z = self:toMap(posOf(entry))
+    cam:moveTo(x, y, z, 0.6)
+    self.follow = entry.kind ~= "star" and entry or nil
 end
 
 ---A selectable entry for a discovery mark: its kind "signal", its place its own (`pos`).

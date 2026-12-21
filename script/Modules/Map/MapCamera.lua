@@ -57,6 +57,16 @@ function MapCamera:flyTo(x, y, z, dist, seconds)
     self.distTarget = dist
 end
 
+---Moves the focus to a point over `seconds`, straight, at the distance the camera has (no rise).
+function MapCamera:moveTo(x, y, z, seconds)
+    local f = self.focus
+    local l = math.log(self.distTarget)
+    self.flight = {
+        from = { f[1], f[2], f[3] }, to = { x, y, z }, la = math.log(self.dist), lb = l, top = l,
+        t = 0, seconds = seconds or 0.6,
+    }
+end
+
 ---Whether a flight is under way.
 function MapCamera:flying()
     return self.flight ~= nil

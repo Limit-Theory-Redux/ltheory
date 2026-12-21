@@ -318,7 +318,7 @@ again when the map scans its bodies, not every frame.
 | scroll | zoom, towards the focus (down to just outside the body the view follows) |
 | right drag | turn and tilt |
 | middle drag, WASD | pan |
-| left click | select; double click flies to it (into the system if it is the player's) |
+| left click | select; on a body the view also moves its focus to it and follows it, at the zoom it has (a click on empty space stops the follow); a double click flies to it and zooms (into the system if it is the player's) |
 | 1–8, or the mode rail | map mode |
 | a legend entry | filter by it (again: clear) |
 | / | search by name; Enter flies to the best match, Escape leaves the search |
