@@ -143,7 +143,7 @@ Price is `startEquilibriumPrice`.
 |------|------|-------|
 | Iron | 5 | 50 |
 | Copper | 5 | 70 |
-| Aluminium | 3 | 55 |
+| Aluminum | 3 | 55 |
 | Silver | 5 | 150 |
 | Gold | 6 | 200 |
 | Platinum | 8 | 250 |
@@ -256,7 +256,7 @@ context as `beltType`/`ringType`, which is what the composition's `ByType` rule 
 
 Its belts: rocky Silicate 0.5 / Iron 0.4 / Carboniferous 0.1; icy Ice 0.65 / Hydrogen 0.15 /
 Helium 0.1 / Carboniferous 0.05 / Silicate 0.05. `SinglePlanetWithBelt` and `PlanetShowcase` use
-Silicate 0.45 / Iron 0.35 / Carboniferous 0.1 / Aluminium 0.1.
+Silicate 0.45 / Iron 0.35 / Carboniferous 0.1 / Aluminum 0.1.
 
 **b) What a rock holds (gameplay, live).** `Shared/Helpers/AsteroidOre.lua` is the one place that
 decides it, so every part of the game agrees:
@@ -336,7 +336,7 @@ a ship module can raise it later (`MarketIntel:setRange`).
 | NPC miners | `Jobs/Mining.lua` unloads a full hold into the station it docks at, which becomes an offer |
 | The player | every fill on the book, and scrap sales |
 | Gate haulers | `Managers/Freight.lua`: a trader jumping in brings what the system cannot make and a station is short of, out of the neighbouring system's spare first; one leaving takes a station's surplus to a neighbour with room for it, or on to the markets beyond (which take a limited amount of each good and work through it over hours) |
-| People, ships, builders | `Managers/Demand.lua`: each station's people use water, air, food, power, plastics and metal goods (aluminium, iron, copper, steel) and grow or leave with supply; NPC ships draw fuel and spares when they dock and wear out fittings; the system now and then expands a station out of a bill of materials |
+| People, ships, builders | `Managers/Demand.lua`: each station's people use water, air, food, power, plastics and metal goods (aluminum, iron, copper, steel) and grow or leave with supply; NPC ships draw fuel and spares when they dock and wear out fittings; the system now and then expands a station out of a bill of materials |
 | Other systems | `Managers/GalaxyEconomy.lua` runs the same economy on plain-data ledgers for every system the player is not in: lines, people, building, and miners and haulers as flows |
 
 **The player's side:** `PlayerCargo` is the ship's hold, kept beside the wallet rather than on the
@@ -386,7 +386,7 @@ Classes: **Powerplant** (Legacy's P0), **Refinery** (P1), **Factory** (P2), **Dr
 | Refinery | Silicon Refinery | Energy Cell x1, Desoxene x2 | Silicon x1, Waste x6 | 12 |
 | Refinery | Carbon Refinery | Energy Cell x1, Chondrite x1 | Carbon x1, Waste x3 | 13 |
 | Refinery | Beryllium Refinery | Energy Cell x1, Beronite x1 | Beryllium x1, Waste x7 | 22 |
-| Refinery | Aluminium Refinery | Energy Cell x1, Bauxite x1 | Aluminium x1, Waste x5 | 15 |
+| Refinery | Aluminum Refinery | Energy Cell x1, Bauxite x1 | Aluminum x1, Waste x5 | 15 |
 | Refinery | Iron Refinery | Energy Cell x1, Siderite x1 | Iron x1, Waste x4 | 14 |
 | Refinery | Copper Refinery | Energy Cell x2, Pyrite x3 | Copper x2, Anodised Sludge x1, Waste x7 | 16 |
 | Refinery | Thorium Refinery | Energy Cell x2, Moralite x2 | Thorium x1, Radioactive Waste x2, Waste x5 | 20 |
@@ -399,7 +399,7 @@ Classes: **Powerplant** (Legacy's P0), **Refinery** (P1), **Factory** (P2), **Dr
 | Factory | Isotope Factory | Energy Cell x1, Thorium x2 | Radioactive Isotopes x1, Radioactive Waste x7, Waste x3 | 11 |
 | Factory | Plastics Factory | Energy Cell x1, Hydrocarbons x1 | Polymer Composite x1, Waste x8 | 9 |
 | Factory | Quantum Entangler Factory | Energy Cell x1, Polymer Composite x1, Gold x1, Silicon x1 | Quantum Entangler x1, Waste x2 | 11 |
-| Factory | Micronite Factory | Energy Cell x1, Silicon x1, Aluminium x1 | Micronite x1, Waste x3 | 13 |
+| Factory | Micronite Factory | Energy Cell x1, Silicon x1, Aluminum x1 | Micronite x1, Waste x3 | 13 |
 | Factory | Glassiron Factory | Energy Cell x2, Silicon x1, Iron x1, Beryllium x1 | Glassiron x1, Waste x3 | 17 |
 | Factory | Oracle's Eye Factory | Energy Cell x2, Glassiron x3, Micronite x2, Steel x2, Quantum Entangler x2 | Oracle's Eye x1, Waste x55 | 450 |
 | Factory | Cogitator Core Factory | Energy Cell x2, Glassiron x2, Micronite x2, Steel x2, Silicon x2, Quantum Entangler x2 | Cogitator Core x1, Waste x70 | 360 |
@@ -499,7 +499,7 @@ Two salvage items are recycled at a refinery into basic materials:
 
 | Recipe | In | Out |
 |--------|----|-----|
-| Scrap Recycler (53) | Hull Scrap x20, Energy Cell x5 | Iron x5, Aluminium x3, Copper x1, Waste x4 |
+| Scrap Recycler (53) | Hull Scrap x20, Energy Cell x5 | Iron x5, Aluminum x3, Copper x1, Waste x4 |
 | Electronics Recycler (54) | Salvaged Electronics x6, Energy Cell x5 | Copper x4, Silicon x3, Gold x1, Waste x2 |
 
 ### Forces: drones and mercenaries

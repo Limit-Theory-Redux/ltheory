@@ -245,8 +245,8 @@ function StationTabs.contracts(_station, W, H)
                         end
                         g:notify(ok and string.format("Contract paid: +%s%s.", PlayerWallet.format(k.reward),
                             (k.collateral or 0) > 0 and string.format(" (deposit of %s back)", PlayerWallet.format(k.collateral)) or "")
-                            or ("Cannot hand it in: " .. (err or "no")), ok and { 0.45, 0.95, 0.6 } or { 1.0, 0.4, 0.3 })
-                        if not ok then StationFrame.failed("Cannot hand it in: " .. (err or "no")) end
+                            or StationFrame.failureText("Cannot hand it in", err), ok and { 0.45, 0.95, 0.6 } or { 1.0, 0.4, 0.3 })
+                        if not ok then StationFrame.failed(StationFrame.failureText("Cannot hand it in", err)) end
                     else
                         k.expiresAt = g.simTime or 0 -- lapses (a courier's deposit with it) on the next step
                         g:notify("Contract abandoned" .. ((k.collateral or 0) > 0 and ": the deposit is forfeit." or "."),
@@ -399,9 +399,9 @@ function StationTabs.contracts(_station, W, H)
         else
             S.Sfx.play("ui_error", 0.7)
         end
-        g:notify(ok and ("Contract taken: " .. o.title) or ("Cannot take it: " .. (why or "no")),
+        g:notify(ok and ("Contract taken: " .. o.title) or StationFrame.failureText("Cannot take it", why),
             ok and { 0.45, 0.95, 0.6 } or { 1.0, 0.4, 0.3 })
-        if not ok then StationFrame.failed("Cannot take it: " .. (why or "no")) end
+        if not ok then StationFrame.failed(StationFrame.failureText("Cannot take it", why)) end
     end
     StationFrame.endPanel()
 end

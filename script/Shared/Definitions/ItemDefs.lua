@@ -103,7 +103,7 @@ end
 ---@field Iridium ItemDefinition
 ---@field Iron ItemDefinition
 ---@field Copper ItemDefinition
----@field Aluminium ItemDefinition
+---@field Aluminum ItemDefinition
 ---@field Silver ItemDefinition
 ---@field Gold ItemDefinition
 ---@field Platinum ItemDefinition

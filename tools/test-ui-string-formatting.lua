@@ -647,6 +647,125 @@ do
 end
 
 --------------------------------------------------------------------------------
+-- 7. StationFrame.failureText, StationFrame.plural, ShowInfo.roleLabel,
+--    Crew ledger casing, and US English copy polish
+--------------------------------------------------------------------------------
+do
+    -- Load real StationFrame with minimal mocked UI dependencies
+    package.loaded["UI.HmGui.Views.Gameplay.StationFrame"] = nil
+    package.preload["UI.HmGui.Views.Gameplay.StationFrame"] = nil
+    package.loaded["UI.HmGui.Styles.EdgeStyle"] = nil
+    HeadlessEnv.setGlobal("Color", function(r, g, b, a) return { r = r, g = g, b = b, a = a } end)
+    HeadlessEnv.setGlobal("TimeStamp", { Now = function() return { getDifference = function() return 0 end } end })
+    HeadlessEnv.setPreload("UI.HmGui.Styles.EdgeStyle", function()
+        return {
+            color = {
+                bg = {}, panel = {}, panelHover = {}, rule = {}, dash = {},
+                text = {}, sub = {}, dim = {}, value = {},
+                accent = {}, accentHi = {}, gain = {}, warn = {}, error = {},
+                bgSolid = {}, pressFill = {}, pressEdge = {},
+            },
+            alpha = function(c) return c end,
+            font = function() return {} end,
+            gap = function() end,
+            para = function() end,
+            rgb = function() return {} end,
+        }
+    end)
+    HeadlessEnv.setPreload("UI.HmGui.Components.Hud.RichText", function() return {} end)
+
+    local StationFrame = require("UI.HmGui.Views.Gameplay.StationFrame")
+
+    -- 7a. StationFrame.failureText
+    check(
+        "StationFrame.failureText formats non-empty reason",
+        StationFrame.failureText("Cannot sign truce", "insufficient credits") == "Cannot sign truce: insufficient credits"
+    )
+    check(
+        "StationFrame.failureText falls back cleanly on nil reason",
+        StationFrame.failureText("Cannot sign truce", nil) == "Cannot sign truce. Action unavailable."
+    )
+    check(
+        "StationFrame.failureText falls back cleanly on empty reason",
+        StationFrame.failureText("Cannot buy", "") == "Cannot buy. Action unavailable."
+    )
+    check(
+        "StationFrame.failureText falls back cleanly on whitespace-only reason",
+        StationFrame.failureText("Cannot fit", "   ") == "Cannot fit. Action unavailable."
+    )
+
+    -- Verify zero literal `or "no"` fallbacks remain across all 10 StationTabs
+    local stationTabs = {
+        "Factions.lua", "Logistics.lua", "Research.lua", "Contracts.lua",
+        "Bounties.lua", "Cartographics.lua", "Fitting.lua", "Equity.lua",
+        "Industry.lua", "Relief.lua",
+    }
+    for _, tabFile in ipairs(stationTabs) do
+        local src = readFile("script/UI/HmGui/Views/Gameplay/StationTabs/" .. tabFile)
+        check(
+            tabFile .. " has no literal 'or \"no\"' error fallback",
+            src:find('or "no"', 1, true) == nil
+        )
+    end
+
+    -- 7b. StationFrame.plural
+    check("StationFrame.plural(0, 'stack') == '0 stacks'", StationFrame.plural(0, "stack") == "0 stacks")
+    check("StationFrame.plural(1, 'stack') == '1 stack'", StationFrame.plural(1, "stack") == "1 stack")
+    check("StationFrame.plural(3, 'round') == '3 rounds'", StationFrame.plural(3, "round") == "3 rounds")
+    check("StationFrame.plural(1, 'round') == '1 round'", StationFrame.plural(1, "round") == "1 round")
+    check("StationFrame.plural(1, 'time') == '1 time'", StationFrame.plural(1, "time") == "1 time")
+    check("StationFrame.plural(2, 'shift') == '2 shifts'", StationFrame.plural(2, "shift") == "2 shifts")
+    check("StationFrame.plural supports custom plural", StationFrame.plural(2, "entry", "entries") == "2 entries")
+
+    -- 7c. ShowInfo.roleLabel
+    package.loaded["UI.HmGui.Views.Gameplay.ShowInfo"] = nil
+    local ShowInfo = require("UI.HmGui.Views.Gameplay.ShowInfo")
+    local roleCount = 0
+    for roleKey, roleDef in pairs(Config.game.npc.roles) do
+        roleCount = roleCount + 1
+        local got = ShowInfo.roleLabel(roleKey)
+        check(
+            "ShowInfo.roleLabel('" .. roleKey .. "') matches config label",
+            got == roleDef.label,
+            "got=" .. tostring(got) .. " expected=" .. tostring(roleDef.label)
+        )
+    end
+    check("Config.game.npc.roles has all 23 roles", roleCount == 23, "got=" .. tostring(roleCount))
+    check("ShowInfo.roleLabel('pirateScout') == 'Pirate scout'", ShowInfo.roleLabel("pirateScout") == "Pirate scout")
+    check("ShowInfo.roleLabel('blockadeRunner') == 'Blockade runner'", ShowInfo.roleLabel("blockadeRunner") == "Blockade runner")
+    check("ShowInfo.roleLabel('hiredWorker') == 'Station Crew'", ShowInfo.roleLabel("hiredWorker") == "Station Crew")
+    check("ShowInfo.roleLabel('lunarOperation') == 'Lunar Extraction'", ShowInfo.roleLabel("lunarOperation") == "Lunar Extraction")
+    check("ShowInfo.roleLabel falls back by splitting camelCase", ShowInfo.roleLabel("customScoutShip") == "Custom Scout Ship")
+
+    -- 7d. Crew.lua ledger title casing & Relief.lua specific action prefixes
+    local crewSrc = readFile("script/UI/HmGui/Views/Gameplay/StationTabs/Crew.lua")
+    check(
+        "Crew.lua passes mixed-case unit name and Ledger to StationFrame.titleBar",
+        crewSrc:find('selectedUnit.name .. "  ·  Ledger"', 1, true) ~= nil
+            and crewSrc:find('selectedUnit.name:upper() .. "  ·  LEDGER"', 1, true) == nil
+    )
+    local reliefSrc = readFile("script/UI/HmGui/Views/Gameplay/StationTabs/Relief.lua")
+    check(
+        "Relief.lua uses specific failure prefixes for guns vs convoy",
+        reliefSrc:find('"Cannot hire guns"', 1, true) ~= nil
+            and reliefSrc:find('"Cannot fund convoy"', 1, true) ~= nil
+    )
+
+    -- 7e. SignalTracker internal stage constant preserved while player copy is US English
+    local signalTrackerSrc = readFile("script/Modules/Sensors/SignalTracker.lua")
+    check(
+        "SignalTracker preserves internal Analysed = 'ANALYSED' stage constant",
+        signalTrackerSrc:find('Analysed   = "ANALYSED"', 1, true) ~= nil
+    )
+    check(
+        "SignalTracker uses US English in player-facing status strings",
+        signalTrackerSrc:find('"Fully analyzed"', 1, true) ~= nil
+            and signalTrackerSrc:find('"Analyzing"', 1, true) ~= nil
+            and signalTrackerSrc:find('to analyze"', 1, true) ~= nil
+    )
+end
+
+--------------------------------------------------------------------------------
 -- Summary
 --------------------------------------------------------------------------------
 if failed > 0 then

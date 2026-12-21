@@ -72,7 +72,7 @@ function DeathPanel.render()
     if dead.nemesis then
         Gui:text(dead.nemesis, E.font(14), faded(C.hostile, fade))
     end
-    local station = dead.dock and dead.dock.label or "the system's centre"
+    local station = dead.dock and dead.dock.label or "the system's center"
     Gui:text(string.format("%s waits at %s", dead.hullReplaced
         and string.format("Your insured %s", dead.newHull or "hull")
         or string.format("A basic %s", dead.newHull or "ship"), station),
