@@ -224,9 +224,9 @@ function ScrollArea.new(_, args)
 
             if fadeScale > 0 then
                 local sbSize = self.state.scrollbarSize()
-                local sbBackgroundColor = Color(self.state.scrollbarBackgroundColor())
+                local sbBackgroundColor = Color(self.state.scrollbarBackgroundColor() --[[@as number]])
                 sbBackgroundColor.a = sbBackgroundColor.a * fadeScale
-                local sbKnobColor = Color(self.state.scrollbarKnobColor())
+                local sbKnobColor = Color(self.state.scrollbarKnobColor() --[[@as number]])
                 sbKnobColor.a = sbKnobColor.a * fadeScale
 
                 if hScroll and maxScroll.x > 0 then

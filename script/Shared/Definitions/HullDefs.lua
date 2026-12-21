@@ -27,11 +27,12 @@ if type(file.hull) ~= "table" or #file.hull == 0 then
     error("res/data/hulls.toml has no [[hull]] entries", 0)
 end
 
----@param tbl table<string, any>
+---@generic T
+---@param tbl table<string, T>
 ---@param key string
 ---@param label string
----@param f any
----@return any
+---@param f Fields
+---@return T
 local function needEnum(tbl, key, label, f)
     local val = tbl[key]
     if val == nil then

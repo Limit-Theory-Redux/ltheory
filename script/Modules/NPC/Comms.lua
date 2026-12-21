@@ -58,9 +58,11 @@ function Comms.reset()
     lastBySender = {}
 end
 
+---@alias CommsSeed string|number|ffi.cdata*|nil
+
 --- Deterministic non-negative integer hash from any string, number, or uint64
 --- cdata seed (never calls math.floor on raw cdata).
----@param seed any
+---@param seed CommsSeed
 ---@return integer
 function Comms.hash(seed)
     local s = tostring(seed or 0)
@@ -74,7 +76,7 @@ end
 --- Deterministically pick a template from `bucket` using `seed`, returning
 --- `fallback` when the bucket is empty or missing.
 ---@param bucket string[]|nil
----@param seed any
+---@param seed CommsSeed
 ---@param fallback string
 ---@return string
 function Comms.pick(bucket, seed, fallback)
@@ -88,7 +90,7 @@ end
 --- Substitute `{token}` placeholders in `template` using `tokens`.
 --- Unknown tokens fall back to a safe readable string rather than raw braces.
 ---@param template string
----@param tokens table<string, any>|nil
+---@param tokens table<string, string|number|boolean>|nil
 ---@return string
 function Comms.format(template, tokens)
     local map = tokens or {}
@@ -598,7 +600,7 @@ end
 ---@param game Meridian
 ---@param site SalvageSite
 ---@param kind "discover"|"cache"
----@param extraSeed any
+---@param extraSeed CommsSeed
 ---@return boolean emitted
 function Comms.emitSalvageLog(game, site, kind, extraSeed)
     if not game or not site then return false end
@@ -628,7 +630,7 @@ end
 --- Build token table for a station contract (used by briefings, debriefs, and escorts).
 ---@param game Meridian|nil
 ---@param contract Contract
----@param extra table<string, any>|nil
+---@param extra CommsContextOpts|nil
 ---@return table<string, string>
 local function contractTokens(game, contract, extra)
     extra = extra or {}

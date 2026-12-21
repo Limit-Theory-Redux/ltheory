@@ -77,17 +77,17 @@ local function writeVarint(out, n)
     until n == 0
 end
 
----@param a any
----@param b any
+---@param a SaveKey
+---@param b SaveKey
 ---@return boolean
 local function keyLess(a, b)
     local ta, tb = type(a), type(b)
     if ta ~= tb then return ta < tb end
-    if ta == "boolean" then return (not a) and b end
+    if ta == "boolean" then return (not a) and (b == true) end
     return a < b
 end
 
----@param pathKeys any[]
+---@param pathKeys SaveKey[]
 ---@param pathIsIndex boolean[]
 ---@param depth integer
 ---@return string
@@ -104,12 +104,12 @@ local function formatPath(pathKeys, pathIsIndex, depth)
 end
 
 ---@param out string[]
----@param value any
+---@param value TableVal|nil
 ---@param strings { index: table<string, integer>, count: integer } the string table so far
 --- (the strings in a table of their own: a counter beside them would be
 --- found by a string that spells its name, "count")
----@param seen table<table<any, any>, boolean> tables being written (for cycles)
----@param pathKeys any[] active path segments (formatted only on error)
+---@param seen table<table<TableKey, TableVal>, boolean> tables being written (for cycles)
+---@param pathKeys SaveKey[] active path segments (formatted only on error)
 ---@param pathIsIndex boolean[] whether each segment is an array index
 ---@param depth integer current path depth
 local function writeValue(out, value, strings, seen, pathKeys, pathIsIndex, depth)
@@ -176,9 +176,11 @@ local function writeValue(out, value, strings, seen, pathKeys, pathIsIndex, dept
         -- The rest, sorted, so the same data is the same bytes.
         -- Skip allocating/sorting a keys array when there are 0 or 1 hash keys.
         local hashCount = 0
+        ---@type SaveKey|nil
         local firstKey = nil
-        local keys = nil ---@type any[]|nil
-        for key in pairs(value) do
+        ---@type SaveKey[]|nil
+        local keys = nil
+        for key in pairs(value --[[@as table<SaveKey, TableVal>]]) do
             local keyKind = type(key)
             local isArray = keyKind == "number" and key >= 1 and key <= n and key == math.floor(key)
             if not isArray then
@@ -220,7 +222,7 @@ local function writeValue(out, value, strings, seen, pathKeys, pathIsIndex, dept
 end
 
 --- Encode a value.
----@param value any
+---@param value TableVal|nil
 ---@return string bytes
 function SaveCodec.encode(value)
     ---@type string[]
@@ -237,7 +239,7 @@ end
 --- exist, a length past the end, bytes left over -- is an error, never a
 --- half-read value.
 ---@param bytes string
----@return any value
+---@return TableVal|nil value
 function SaveCodec.decode(bytes)
     local pos = 1
     local size = #bytes

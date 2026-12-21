@@ -468,8 +468,7 @@ function Meridian:updateWanted(dt)
     local dir = self.lawRng:getDir3()
     local spot = { x = here.x + dir.x * 4.5, y = here.y + dir.y * 1.2, z = here.z + dir.z * 4.5 }
     local count = stars - cfg.huntersAt + 2
-    ---@type NpcRoleStatsConfig
-    local base = Config.game.npc.roles.security
+    local base = Config.game.npc.roles.security --[[@as NpcRoleStatsConfig]]
     for _ = 1, count do
         local hunter = self.npcs:spawn("security", self.npcs:near(spot, 1.0), self.lawRng:get64(), {
             maxHealth = (base.maxHealth or 500) * (1 + 0.25 * (stars - cfg.huntersAt)),

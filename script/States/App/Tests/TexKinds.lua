@@ -67,11 +67,11 @@ end
 --- Readbacks through the format-agnostic API (render API v2, S8): `Renderer:readSync` on views (levels, rectangles,
 --- cube faces, volume layers) in formats other than the texture's own, and `Renderer:readAsync` tickets that
 --- resolve a few frames later (see `TexKinds:eventLoop`).
----@type { name: string, ticket: any, verify: fun(bytes: Bytes): boolean }[]
+---@type { name: string, ticket: ReadbackTicket, verify: fun(bytes: Bytes): boolean }[]
 local pending = {}
 
 ---@param name string
----@param ticket any
+---@param ticket ReadbackTicket
 ---@param verify fun(bytes: Bytes): boolean
 local function checkAsync(name, ticket, verify)
     pending[#pending + 1] = { name = name, ticket = ticket, verify = verify }
@@ -306,7 +306,7 @@ function TexKinds:eventLoop()
     self.frames = self.frames + 1
 
     -- Tickets resolve a few frames after they were issued.
-    ---@type { name: string, ticket: any, verify: fun(bytes: Bytes): boolean }[]
+    ---@type { name: string, ticket: ReadbackTicket, verify: fun(bytes: Bytes): boolean }[]
     local waiting = {}
     for _, p in ipairs(pending) do
         if p.ticket:ready() then

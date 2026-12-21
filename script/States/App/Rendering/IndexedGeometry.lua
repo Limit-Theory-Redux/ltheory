@@ -43,7 +43,7 @@ function RenderingIndexedGeometry:onRender()
     local pass = Renderer:beginPass(self.passDesc)
     pass:setPipeline(self.pipeline)
     if self.stage == "canonical" then
-        local p = pass:alloc(self.Params)
+        local p = pass:alloc(self.Params) --[[@as { mProj: ffi.cdata*, mView: ffi.cdata*, mWorld: ffi.cdata* }]]
         ffi.copy(p.mProj, self.mProj, assert(ffi.sizeof(p.mProj)))
         ffi.copy(p.mView, self.mView, assert(ffi.sizeof(p.mView)))
         ffi.copy(p.mWorld, self.mWorld, assert(ffi.sizeof(p.mWorld)))

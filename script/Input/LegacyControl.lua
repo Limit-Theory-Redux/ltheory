@@ -84,10 +84,13 @@ function Control.And:getRaw()
     return value
 end
 
-Control.Delta = Subclass("Delta", ControlT, function(self, control)
-    self.control = control
-    self.last = control:get()
-end)
+Control.Delta = Subclass("Delta", ControlT,
+    ---@param self table<string, TableVal>
+    ---@param control { get: fun(self: table<string, TableVal>): number, getIconPath: fun(self: table<string, TableVal>): string }
+    function(self, control)
+        self.control = control
+        self.last = control:get()
+    end)
 
 function Control.Delta:getIconPath()
     return self.control:getIconPath()

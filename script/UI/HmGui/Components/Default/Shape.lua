@@ -142,13 +142,14 @@ local function newShape(args, draw)
             return
         end
 
-        draw(self.state, self.state.color(), self.state.glow() == true)
+        draw(self.state, self.state.color() --[[@as Color]], self.state.glow() == true)
 
         local size = self.state.size()
         if type(size) == "table" then
             Gui:setFixedSize(size[1], size[2])
         else
-            Gui:setFixedSize(size, size)
+            local s = size --[[@as number]]
+            Gui:setFixedSize(s, s)
         end
 
         local align = self.state.align()

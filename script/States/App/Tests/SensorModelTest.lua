@@ -145,9 +145,9 @@ local ECHOES = {
 ---@type string[]
 local failures = {}
 
----@param ok any
+---@param ok boolean|TableVal|nil
 ---@param fmt string
----@param ... any
+---@param ... string|number|boolean|nil
 local function check(ok, fmt, ...)
     if not ok then failures[#failures + 1] = string.format(fmt, ...) end
 end

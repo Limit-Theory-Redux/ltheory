@@ -900,7 +900,6 @@ Quat = {}
 ---@operator mul(Matrix): Matrix
 
 ---@class RNG
----@field public choose fun(self: RNG, t: table<integer, any>): any
 ---@field public getAxis2 fun(self: RNG): Vec2f
 ---@field public getAxis3 fun(self: RNG): Vec3f
 ---@field public getDir2 fun(self: RNG): Vec2f
@@ -911,6 +910,11 @@ Quat = {}
 ---@field public getVec3 fun(self: RNG, l: number, u: number): Vec3f
 ---@field public getVec4 fun(self: RNG, l: number, u: number): Vec4f
 ---@field public getQuat fun(self: RNG): Quat
+
+---@generic T
+---@param t T[]
+---@return T
+function RNG:choose(t) end
 
 ---@class Ray
 ---@field public px number

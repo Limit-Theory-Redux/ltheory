@@ -174,7 +174,7 @@ function InitSystem()
 end
 
 --- Forward an engine error to the global Lua error handler.
----@param err any
+---@param err string|TableVal|nil
 function HandleEngineError(err)
     ErrorHandler(err)
 end

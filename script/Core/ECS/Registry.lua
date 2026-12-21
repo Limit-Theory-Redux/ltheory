@@ -51,9 +51,11 @@ end
 ---@field dense  Component[]
 ---@field entityMap table<EntityId, integer>  -- entityId -> dense index
 
+---@alias ComponentType unknown
+
 ---@class Registry
----@field entities table<EntityId, table<any, true>>
----@field components table<any, ComponentStorage>
+---@field entities table<EntityId, table<ComponentType, true>>
+---@field components table<ComponentType, ComponentStorage>
 
 ---@class Registry
 ---@overload fun(self: Registry): Registry class internal
@@ -105,7 +107,7 @@ end
 
 -- This function constructs a new entity with the specified name and list of components.
 ---@param name string
----@param ... any
+---@param ... Component
 ---@return Entity
 function Entity.Create(name, ...)
     local entity = Registry.Instance:createEntity()
@@ -124,7 +126,7 @@ end
 --- Not `type(v) == ...` and not duck-typing on its methods: a position, a
 --- plain table or an entity of another kind must not pass, and must not be
 --- indexed to find out (a cdata Position errors on a missing field).
----@param v any
+---@param v TableVal|nil
 ---@return boolean
 function Entity.is(v)
     return isInstance(v, Entity)
@@ -164,7 +166,7 @@ function Registry:destroyEntity(entity, mode)
     -- deterministic release. Fired after full teardown below.
     ---@type Component[]
     local destroyHooks = {}
-    for componentArchetype in pairs(entityComponentIndex) do
+    for componentArchetype in pairs(entityComponentIndex --[[@as table<TableVal, true>]]) do
         local store = self.components[componentArchetype]
         local comp = store and store.sparse[entityId]
         if comp and type(comp.onDestroy) == "function" then
@@ -198,7 +200,7 @@ function Registry:destroyEntity(entity, mode)
         self:remove(entity, ChildrenComponent)
     end
 
-    for componentArchetype in pairs(entityComponentIndex) do
+    for componentArchetype in pairs(entityComponentIndex --[[@as table<TableVal, true>]]) do
         local store = self.components[componentArchetype]
         if store then
             local sparse    = store.sparse
@@ -384,8 +386,9 @@ function Registry:add(entity, component)
     return inst
 end
 
+---@generic T
 ---@param entity Entity
----@param componentType any
+---@param componentType T
 ---@return boolean wasSuccessful
 function Registry:remove(entity, componentType)
     local entityId = entity.id
@@ -434,8 +437,9 @@ function Registry:get(entity, componentType)
     return storage.sparse[entity.id]
 end
 
+---@generic T
 ---@param entity Entity
----@param componentType any
+---@param componentType T
 ---@return boolean
 function Registry:has(entity, componentType)
     local storage = self.components[componentType]
@@ -451,7 +455,7 @@ function Registry:iterComponents(entity)
     end
 
     local components = {}
-    for componentType in pairs(entityComponentIndex) do
+    for componentType in pairs(entityComponentIndex --[[@as table<TableVal, true>]]) do
         local comp = self.components[componentType]
         if comp then
             table.insert(components, comp.sparse[entity.id])
@@ -470,7 +474,7 @@ local unpackTable = table.unpack or unpack
 ---@param t3? T3
 ---@param t4? T4
 ---@param t5? T5
----@param ... any
+---@param ... ComponentType
 ---@return fun(): Entity, T1, T2, T3, T4, T5
 function Registry:iterEntities(t1, t2, t3, t4, t5, ...)
     if t1 == nil then
@@ -759,7 +763,7 @@ end
 ---@return integer
 function Registry:getComponentCount()
     local count = 0
-    for _, store in pairs(self.components) do
+    for _, store in pairs(self.components --[[@as table<TableVal, ComponentStorage>]]) do
         count = count + #store.dense
     end
     return count

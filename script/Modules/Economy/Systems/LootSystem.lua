@@ -124,7 +124,7 @@ function LootSystem:attach(world, game)
 end
 
 ---@param self LootSystem
----@return table<string, any>[]|nil
+---@return WorldLabel[]|nil
 local function labels(self)
     return self.game and self.game.labeledEntities
 end

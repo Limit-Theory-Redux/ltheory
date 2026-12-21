@@ -719,7 +719,7 @@ do
         local snap = MarketEvents:snapshot()
         local decoded = SaveCodec.decode(SaveCodec.encode(snap))
         MarketEvents:reset()
-        MarketEvents:restore(decoded)
+        MarketEvents:restore(decoded --[[@as MarketEventsSnapshot|nil]])
         assert(MarketEvents.nextId == 7, "Expected nextId=7 after restore")
         assert(MarketEvents.liveSystem == 2, "Expected liveSystem=2 after restore")
         assert(#MarketEvents.events == 1 and MarketEvents.events[1].kind == "fire", "Expected active event restored")
@@ -750,7 +750,7 @@ do
             liveSystem = 1,
         }
         local decodedLegacy = SaveCodec.decode(SaveCodec.encode(legacySnap))
-        MarketEvents:restore(decodedLegacy)
+        MarketEvents:restore(decodedLegacy --[[@as MarketEventsSnapshot|nil]])
         assert(MarketEvents.nextId == 4 and #MarketEvents.events == 1 and MarketEvents.events[1].kind == "famine",
             "Expected legacy MarketEvents snapshot to restore events")
         assert(type(MarketEvents.lastSystemAt) == "table" and next(MarketEvents.lastSystemAt) == nil,

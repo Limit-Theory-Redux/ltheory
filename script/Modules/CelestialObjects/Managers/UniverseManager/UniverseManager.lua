@@ -189,7 +189,7 @@ function UniverseManager:_generateStarSystem(rng, cfg, context, systemIndex)
     end
 
     -- Generate planets
-    local planetCount = RuleEvaluator.evaluate(ssRNG, cfg.planets.count, context)
+    local planetCount = (RuleEvaluator.evaluate(ssRNG, cfg.planets.count, context) --[[@as integer|nil]]) or 0
     context:set("planetCount", planetCount)
     local orbits = self:_calculateOrbits(ssRNG, cfg.planets.aspects.orbitRadius, planetCount)
     for i = 1, planetCount do
@@ -385,7 +385,7 @@ local function attachZone(self, parent, rng, cfg, context, bodyKind)
     local radiusRule = bodyKind == "planet" and cfg.planetZoneRadius
         or bodyKind == "moon" and cfg.moonZoneRadius
         or cfg.starZoneRadius
-    local zoneRadiusReal = RuleEvaluator.evaluate(rng, radiusRule, context) or 1.0
+    local zoneRadiusReal = (RuleEvaluator.evaluate(rng, radiusRule, context) --[[@as number|nil]]) or 1.0
     local zoneRadiusGame = self.scaleConfig:toGameUnits(zoneRadiusReal, "zone")
     zone:get(SpatialComponents.Shape):setRadius(zoneRadiusGame)
     Registry:attachEntity(parent, zone)
@@ -423,17 +423,19 @@ function UniverseManager:_generateStar(rng, cfg, context)
     end
 
     star:add(CoreComponents.Type(context:get("starType")))
-    star:add(CelestialComponents.Luminosity(context:get("luminosity")))
-    star:get(PhysicsComponents.Mass):setMass(context:get("starMass"))
+    star:add(CelestialComponents.Luminosity(context:get("luminosity") or 1.0))
+    local starMass = context:get("starMass") or 1.0
+    star:get(PhysicsComponents.Mass):setMass(starMass)
 
     local parentPos = context:get("parentPosition") or Position(0, 0, 0)
+    local starRelPos = context:get("position") or Position(0, 0, 0)
     local absPos = Position(
-        parentPos.x + context:get("position").x,
-        parentPos.y + context:get("position").y,
-        parentPos.z + context:get("position").z
+        parentPos.x + starRelPos.x,
+        parentPos.y + starRelPos.y,
+        parentPos.z + starRelPos.z
     )
     star:get(PhysicsComponents.Transform):setPos(absPos)
-    star:get(PhysicsComponents.Transform):setScale(self.scaleConfig:getStarRadius(context:get("starMass")))
+    star:get(PhysicsComponents.Transform):setScale(self.scaleConfig:getStarRadius(starMass))
 
     attachZone(self, star, starRNG, cfg, context, "star")
     return star
@@ -460,7 +462,7 @@ function UniverseManager:_generatePlanet(rng, cfg, context)
 
     ---@type number
     local orbitRadius = context:get("orbitRadius") or 1.0
-    local planetType = RuleEvaluator.evaluate(pRNG, cfg.planets.aspects.type, context, "planets.aspects.type") or Enums.Gen.PlanetTypes.Rocky
+    local planetType = (RuleEvaluator.evaluate(pRNG, cfg.planets.aspects.type, context, "planets.aspects.type") --[[@as string|nil]]) or Enums.Gen.PlanetTypes.Rocky
     context:set("planetType", planetType)
 
     ---@type number
@@ -508,11 +510,11 @@ function UniverseManager:_generatePlanet(rng, cfg, context)
     local orbitalRadiusGame = self.scaleConfig:auToGameUnits(orbitRadius, "starSystem")
     local planetRelPos = PositionCalculator.orbitalPosition(
         orbitalRadiusGame,
-        context:get("eccentricity"),
-        context:get("inclination"),
-        context:get("longitudeOfAscendingNode"),
-        context:get("argumentOfPeriapsis"),
-        context:get("meanAnomaly")
+        context:get("eccentricity") or 0,
+        context:get("inclination") or 0,
+        context:get("longitudeOfAscendingNode") or 0,
+        context:get("argumentOfPeriapsis") or 0,
+        context:get("meanAnomaly") or 0
     )
     local parentPos = context:get("parentPosition") or Position(0, 0, 0)
     local planetAbsPos = Position(parentPos.x + planetRelPos.x, parentPos.y + planetRelPos.y, parentPos.z + planetRelPos.z)
@@ -526,8 +528,8 @@ function UniverseManager:_generatePlanet(rng, cfg, context)
     context:set("planetScale", planetScaleGame)
     planet:add(CelestialComponents.Gravity(gravity))
     planet:add(CelestialComponents.RotationPeriod(period))
-    planet:add(CelestialComponents.Eccentricity(context:get("eccentricity")))
-    planet:add(SpatialComponents.Inclination(context:get("inclination")))
+    planet:add(CelestialComponents.Eccentricity(context:get("eccentricity") or 0))
+    planet:add(SpatialComponents.Inclination(context:get("inclination") or 0))
 
     -- Tidal locking: planets within ~0.3 AU are tidally locked to their star
     -- (and some kinds are by what they are, wherever they orbit)
@@ -636,24 +638,25 @@ function UniverseManager:_generateMoon(rng, cfg, context)
     context:set("eccentricity", context:get("eccentricity") or mRNG:getUniformRange(0, 0.05))
     resolveOrbitalParams(mRNG, cfg, context, "moon")
 
-    local orbitalRadiusGame = self.scaleConfig:kmToGameUnits(moonOrbitRadius, "moon")
+    local orbitalRadiusGame = self.scaleConfig:kmToGameUnits(moonOrbitRadius --[[@as number]], "moon")
     local moonRelPos = PositionCalculator.orbitalPosition(
         orbitalRadiusGame,
-        context:get("eccentricity"),
-        context:get("inclination"),
-        context:get("longitudeOfAscendingNode"),
-        context:get("argumentOfPeriapsis"),
-        context:get("meanAnomaly")
+        context:get("eccentricity") or 0,
+        context:get("inclination") or 0,
+        context:get("longitudeOfAscendingNode") or 0,
+        context:get("argumentOfPeriapsis") or 0,
+        context:get("meanAnomaly") or 0
     )
-    local moonAbsPos = Position(parentPos.x + moonRelPos.x, parentPos.y + moonRelPos.y, parentPos.z + moonRelPos.z)
+    local pPos = parentPos or Position()
+    local moonAbsPos = Position(pPos.x + moonRelPos.x, pPos.y + moonRelPos.y, pPos.z + moonRelPos.z)
 
     moon:add(CoreComponents.Type("Moon"))
     moon:get(PhysicsComponents.Transform):setScale(self.scaleConfig:earthRadiiToGameUnits(size, "moon"))
     moon:get(PhysicsComponents.Transform):setPos(moonAbsPos)
     moon:add(SpatialComponents.Orbit(orbitalRadiusGame))
-    moon:add(SpatialComponents.Inclination(context:get("inclination")))
-    moon:add(CelestialComponents.Gravity(planetGravity))
-    moon:add(CelestialComponents.RotationPeriod(planetRotation))
+    moon:add(SpatialComponents.Inclination(context:get("inclination") or 0))
+    moon:add(CelestialComponents.Gravity(planetGravity or 1.0))
+    moon:add(CelestialComponents.RotationPeriod(planetRotation or 24.0))
     moon:add(CelestialComponents.Temperature(context:get("temperature") or 150))
     if context:get("magneticField") then
         moon:add(CelestialComponents.MagneticField())
@@ -684,29 +687,29 @@ function UniverseManager:_generateAsteroidBelt(rng, cfg, context)
 
     -- In the gap between planets the system left for it, if it did
     local beltOrbitRadius = context:get("beltGapOrbit")
-        or RuleEvaluator.evaluate(bRNG, cfg.asteroidBelts.aspects.orbitRadius, context, "asteroidBelts.aspects.orbitRadius")
+        or (RuleEvaluator.evaluate(bRNG, cfg.asteroidBelts.aspects.orbitRadius, context, "asteroidBelts.aspects.orbitRadius") --[[@as number|nil]])
     if not beltOrbitRadius or beltOrbitRadius < 0.1 then
         beltOrbitRadius = 2.0 + bRNG:getUniform() * 8.0  -- 2-10 AU fallback
     end
     context:set("beltOrbit", beltOrbitRadius)
 
-    local inclination = RuleEvaluator.evaluate(bRNG, cfg.asteroidBelts.aspects.inclination, context, "asteroidBelts.aspects.inclination") or 0
+    local inclination = (RuleEvaluator.evaluate(bRNG, cfg.asteroidBelts.aspects.inclination, context, "asteroidBelts.aspects.inclination") --[[@as number|nil]]) or 0
     context:set("beltInclination", inclination)
 
-    local density = RuleEvaluator.evaluate(bRNG, cfg.asteroidBelts.aspects.density, context, "asteroidBelts.aspects.density") or 0.5
+    local density = (RuleEvaluator.evaluate(bRNG, cfg.asteroidBelts.aspects.density, context, "asteroidBelts.aspects.density") --[[@as number|nil]]) or 0.5
     context:set("beltDensity", density)
 
     -- The belt's type (rocky or icy) decides what it is made of: the
     -- composition rule is ByType over it (parentKey "beltType").
     local beltType = cfg.asteroidBelts.aspects.type
-        and RuleEvaluator.evaluate(bRNG, cfg.asteroidBelts.aspects.type, context, "asteroidBelts.aspects.type")
+        and (RuleEvaluator.evaluate(bRNG, cfg.asteroidBelts.aspects.type, context, "asteroidBelts.aspects.type") --[[@as string|nil]])
         or Enums.Gen.AsteroidRingTypes.Rocky
     context:set("beltType", beltType)
 
-    local composition = RuleEvaluator.evaluate(bRNG, cfg.asteroidBelts.aspects.composition, context, "asteroidBelts.aspects.composition")
+    local composition = RuleEvaluator.evaluate(bRNG, cfg.asteroidBelts.aspects.composition, context, "asteroidBelts.aspects.composition") --[[@as table<TableKey, TableVal>|nil]]
     context:set("beltComposition", composition)
 
-    local widthAU = RuleEvaluator.evaluate(bRNG, cfg.asteroidBelts.aspects.width, context, "asteroidBelts.aspects.width") or 1.0
+    local widthAU = (RuleEvaluator.evaluate(bRNG, cfg.asteroidBelts.aspects.width, context, "asteroidBelts.aspects.width") --[[@as number|nil]]) or 1.0
     -- No wider than its gap allows: it must not reach the planets either side
     local gapWidth = context:get("beltGapWidth")
     if gapWidth then widthAU = math.min(widthAU, gapWidth) end
@@ -751,14 +754,14 @@ function UniverseManager:_generateAsteroidRing(rng, cfg, context)
     local orbitRadius = context:get("orbitRadius") or 1.0
     context:set("ringOrbit", orbitRadius)
 
-    local density = RuleEvaluator.evaluate(rRNG, cfg.asteroidRings.aspects.density, context, "asteroidRings.aspects.density") or 0.5
+    local density = (RuleEvaluator.evaluate(rRNG, cfg.asteroidRings.aspects.density, context, "asteroidRings.aspects.density") --[[@as number|nil]]) or 0.5
     context:set("ringDensity", density)
 
     local ringType = context:get("ringType") or Enums.Gen.AsteroidRingTypes.Rocky
-    local composition = RuleEvaluator.evaluate(rRNG, cfg.asteroidRings.aspects.composition, context, "asteroidRings.aspects.composition")
+    local composition = RuleEvaluator.evaluate(rRNG, cfg.asteroidRings.aspects.composition, context, "asteroidRings.aspects.composition") --[[@as table<TableKey, TableVal>|nil]]
     context:set("ringComposition", composition)
 
-    local widthAU = RuleEvaluator.evaluate(rRNG, cfg.asteroidRings.aspects.width, context, "asteroidRings.aspects.width") or 0.1
+    local widthAU = (RuleEvaluator.evaluate(rRNG, cfg.asteroidRings.aspects.width, context, "asteroidRings.aspects.width") --[[@as number|nil]]) or 0.1
     context:set("ringWidth", widthAU)
 
     ---@type number

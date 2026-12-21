@@ -9,13 +9,14 @@ local Toml = require("Shared.Data.Toml")
 --- Unknown fields are an error too, so a misspelt key ("enrgy_density") is
 --- caught rather than silently ignored.
 ---@class Fields
----@field entry table<string, any>
+---@field entry table<string, TableVal>
 ---@field kind string
 ---@field known table<string, boolean>
 local Fields = {}
 Fields.__index = Fields
 
----@param entry table<string, any> the parsed entry
+---@generic T: table
+---@param entry T the parsed entry
 ---@param kind string "item", "recipe", ...
 ---@param known string[] every field the entry may have
 ---@return Fields
@@ -23,7 +24,7 @@ function Fields.of(entry, kind, known)
     local self = setmetatable({ entry = entry, kind = kind, known = {} }, Fields)
     for _, key in ipairs(known) do self.known[key] = true end
     if type(entry) ~= "table" then self:fail("is not a table") end
-    for key in pairs(entry) do
+    for key in pairs(entry --[[@as table<TableKey, TableVal>]]) do
         if not self.known[key] then
             self:fail("has an unknown field '%s' (known: %s)", tostring(key), table.concat(known, ", "))
         end
@@ -48,7 +49,7 @@ end
 ---@param key string
 ---@return TomlValue|nil
 function Fields:get(key)
-    return self.entry[key]
+    return self.entry[key] --[[@as TomlValue|nil]]
 end
 
 --- A whole number above zero (the permanent ids).
@@ -59,7 +60,7 @@ function Fields:id(key)
     if type(v) ~= "number" or v < 1 or v % 1 ~= 0 then
         self:fail("needs `%s`, a whole number above 0", key or "id")
     end
-    return math.floor(v)
+    return math.floor(v --[[@as number]])
 end
 
 --- A non-empty string.
@@ -68,7 +69,7 @@ end
 function Fields:str(key)
     local v = self.entry[key]
     if type(v) ~= "string" or v == "" then self:fail("needs `%s`, a non-empty string", key) end
-    return v
+    return v --[[@as string]]
 end
 
 --- A non-empty string, or nil when there is none.
@@ -87,7 +88,7 @@ function Fields:num(key, min)
     local v = self.entry[key]
     if type(v) ~= "number" or v ~= v then self:fail("needs `%s`, a number", key) end
     if min and v < min then self:fail("`%s` is %s; it must be at least %s", key, tostring(v), tostring(min)) end
-    return v
+    return v --[[@as number]]
 end
 
 --- A number at least `min`, or nil when there is none.
@@ -122,7 +123,7 @@ function Fields:oneOf(key, choices)
         table.sort(names)
         self:fail("`%s` is '%s'; it must be one of: %s", key, tostring(v), table.concat(names, ", "))
     end
-    return v
+    return v --[[@as string]]
 end
 
 --- One of a set of strings, or nil when there is none.
@@ -136,16 +137,16 @@ end
 
 --- A table (an inline table or a sub-table).
 ---@param key string
----@return table<string, any>
+---@return table<string, TableVal>
 function Fields:tbl(key)
     local v = self.entry[key]
     if type(v) ~= "table" then self:fail("needs `%s`, a table", key) end
-    return v
+    return v --[[@as table<string, TableVal>]]
 end
 
 --- A table, or nil when there is none.
 ---@param key string
----@return table<string, any>|nil
+---@return table<string, TableVal>|nil
 function Fields:optTbl(key)
     if self.entry[key] == nil then return nil end
     return self:tbl(key)
@@ -159,7 +160,7 @@ function Fields:unique(seen, id, what)
     if seen[id] then
         self:fail("uses the %s %s, already used by '%s'", what or "id", tostring(id), seen[id])
     end
-    seen[id] = self.entry.name or "another entry"
+    seen[id] = (self.entry.name --[[@as string|nil]]) or "another entry"
 end
 
 return Fields

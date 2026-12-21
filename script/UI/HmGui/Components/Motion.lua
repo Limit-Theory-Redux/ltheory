@@ -19,7 +19,7 @@ Motion.FLASH = 0.6
 ---@field v number the eased value
 ---@field seen number when it was last drawn (Motion clock)
 ---@field born number when it was first drawn in this run
----@field last any the value last seen (flash)
+---@field last number|string|boolean|nil the value last seen (flash)
 ---@field lit number when it last changed (flash); -1 never
 
 ---@type table<string, MotionState>
@@ -115,7 +115,7 @@ end
 --- How lit a figure is (1 the frame its `value` changed, fading to 0 over
 --- `duration`, default `Motion.FLASH`); never on its first frame.
 ---@param key string
----@param value any what it shows (a number or its text)
+---@param value number|string|boolean|nil what it shows (a number or its text)
 ---@param duration number|nil
 ---@return number
 function Motion.flash(key, value, duration)

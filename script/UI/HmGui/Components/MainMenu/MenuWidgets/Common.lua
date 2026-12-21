@@ -12,14 +12,14 @@
 local Common = {}
 
 ---Read a value that may be given as a function.
----@overload fun(v: string|(fun(...): string), ...: any): string
----@overload fun(v: integer|(fun(...): integer|nil)|nil, ...: any): integer|nil
----@overload fun(v: string[]|(fun(...): string[]), ...: any): string[]
----@overload fun(v: Color|(fun(...): Color)|nil, ...: any): Color|nil
----@overload fun(v: MenuChild[]|(fun(...): MenuChild[])|nil, ...: any): MenuChild[]|nil
----@param v any
----@param ... any
----@return any
+---@overload fun(v: string|(fun(): string)): string
+---@overload fun(v: integer|(fun(): integer|nil)|nil): integer|nil
+---@overload fun(v: string[]|(fun(): string[])): string[]
+---@overload fun(v: Color|(fun(): Color)|nil): Color|nil
+---@overload fun(v: MenuChild[]|(fun(): MenuChild[])|nil): MenuChild[]|nil
+---@param v TableVal|nil
+---@param ... TableVal
+---@return TableVal|nil
 function Common.value(v, ...)
     if type(v) == "function" then
         return v(...)
@@ -34,7 +34,7 @@ function Common.makeToolTip(text)
     if not text then
         return nil
     end
-    return UIComponent.ToolTip { text = function() return Common.value(text) end }
+    return UIComponent.ToolTip { text = function() return Common.value(text) --[[@as string]] end }
 end
 
 ---@alias MenuChild MenuWidget|(fun(): MenuWidget|nil)
@@ -43,7 +43,8 @@ end
 ---@param children MenuChild[]|(fun(): MenuChild[])|nil
 ---@param ctx MenuContext
 function Common.renderChildren(children, ctx)
-    for _, entry in ipairs(Common.value(children) or {}) do
+    local list = (Common.value(children) or {}) --[[@as MenuChild[] ]]
+    for _, entry in ipairs(list) do
         ---@type MenuWidget|nil
         local child
         if type(entry) == "function" then

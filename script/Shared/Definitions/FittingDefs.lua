@@ -137,7 +137,11 @@ for _, entry in ipairs(file.module --[[@as table<string, TableVal>[] ]]) do
             if type(tool.units) ~= "number" or tool.units < 1 or tool.units % 1 ~= 0 then
                 f:fail("tool.units must be a whole number of at least 1")
             end
-            def.tool = { kind = tool.kind, cycle = tool.cycle, units = tool.units }
+            def.tool = {
+                kind = tool.kind --[[@as string]],
+                cycle = tool.cycle --[[@as number]],
+                units = tool.units --[[@as integer]],
+            }
         else
             def.weaponId = Weapon.Type[f:oneOf("weapon", Weapon.Type)]
         end
@@ -170,8 +174,10 @@ for _, entry in ipairs(file.module --[[@as table<string, TableVal>[] ]]) do
                 f:fail("ability needs a `cooldown` of 0 or more seconds")
             end
             def.ability = {
-                key = ability.key, cooldown = ability.cooldown,
-                duration = ability.duration, magnitude = ability.magnitude,
+                key = ability.key --[[@as string]],
+                cooldown = ability.cooldown --[[@as number]],
+                duration = ability.duration --[[@as number|nil]],
+                magnitude = ability.magnitude --[[@as number|nil]],
             }
         end
     end

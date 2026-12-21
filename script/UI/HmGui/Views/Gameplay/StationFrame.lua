@@ -247,7 +247,7 @@ end
 
 --- `color`, lit for a moment when `value` changes (keyed by `label`)
 ---@param label string
----@param value any
+---@param value number|string|boolean|nil
 ---@param color Color
 ---@return Color
 local function flashed(label, value, color)

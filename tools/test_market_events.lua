@@ -290,7 +290,7 @@ do
     local snap = MarketEvents:snapshot()
     local decoded = SaveCodec.decode(SaveCodec.encode(snap))
     MarketEvents:reset()
-    MarketEvents:restore(decoded)
+    MarketEvents:restore(decoded --[[@as MarketEventsSnapshot|nil]])
 
     check(MarketEvents.lastSystemAt[1] == 4800 and MarketEvents.lastSystemAt[2] == 4600,
         "lastSystemAt survives SaveCodec snapshot/restore")
@@ -309,7 +309,7 @@ do
         now = 1200,
         liveSystem = 1,
     }))
-    MarketEvents:restore(legacy)
+    MarketEvents:restore(legacy --[[@as MarketEventsSnapshot|nil]])
     check(MarketEvents.nextId == 3 and next(MarketEvents.lastSystemAt) == nil and next(MarketEvents.lastKindAt) == nil,
         "legacy snapshot without cooldown fields restores cleanly with empty history")
     MarketEvents:reset()

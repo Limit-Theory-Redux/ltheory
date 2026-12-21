@@ -76,9 +76,10 @@ end
 
 --- A deep copy of plain data. Anything that is not data is left out with a
 --- warning rather than poisoning the save (the codec would refuse it).
----@param value any
+---@generic T
+---@param value T
 ---@param path string|nil
----@return any
+---@return T
 local function copy(value, path)
     local kind = type(value)
     -- An object (a class instance) is not data: it goes through as it is,
@@ -455,16 +456,16 @@ end
 function SaveGame.restoreManagers(game, state)
     local g = state.game
     game.simTime = g.time
-    game.course = copy(g.course)
+    game.course = copy(g.course) --[[@as integer[] ]]
     game.hostilityAccepted = copy(g.hostilityAccepted)
     game.revealedHideouts = copy(g.revealedHideouts)
-    game.homeStation = copy(g.homeStation)
+    game.homeStation = copy(g.homeStation) --[[@as table<string, TableVal>]]
     game.pilotName = g.pilotName
 
     -- Who holds which system
     require("Modules.NPC.Polities"):restore(state.polities)
     Reputation.standing = copy(state.reputation)
-    Reputation.calm = copy(state.reputationCalm)
+    Reputation.calm = copy(state.reputationCalm) --[[@as table<string, number>]]
     PlayerWallet.balance = state.wallet.balance
     -- Vouchers, commendations, nemeses
     require("Modules.Economy.Managers.BountyBoard"):restore(state.bounties)
@@ -485,12 +486,12 @@ function SaveGame.restoreManagers(game, state)
     require("Modules.Economy.Managers.PriceHistory"):restore(state.priceHistory)
     PlayerCargo.stock = stockIn(state.cargo)
     PlayerFleet.ships = {}
-    for id, ship in pairs(state.fleet.ships --[[@as table<integer|string, TableVal>]]) do
+    for id, ship in pairs(state.fleet.ships --[[@as table<integer|string, PlayerShip>]]) do
         PlayerFleet.ships[(tonumber(id) or id) --[[@as integer]]] = copy(ship)
     end
     PlayerFleet.presets = {}
     if type(state.fleet.presets) == "table" then
-        for hullId, list in pairs(state.fleet.presets --[[@as table<integer|string, TableVal>]]) do
+        for hullId, list in pairs(state.fleet.presets --[[@as table<integer|string, FittingPreset[]>]]) do
             PlayerFleet.presets[(tonumber(hullId) or hullId) --[[@as integer]]] = copy(list)
         end
     end
@@ -503,7 +504,7 @@ function SaveGame.restoreManagers(game, state)
         local hangar = record.pooled and PlayerFactories.pool or stockIn(record.hangar)
         PlayerFactories.stations[key] = {
             hangar = hangar,
-            leases = copy(record.leases),
+            leases = copy(record.leases) --[[@as PlayerFactoryLease[] ]],
             lastTick = record.lastTick,
         }
         hangar:setBerths(true)
@@ -596,7 +597,7 @@ local function stringToU8Payload(s)
 end
 
 ---@param taskId integer
----@param result any
+---@param result { ok?: boolean, problem?: string }|boolean|string|nil
 ---@param err string|nil
 ---@return string|nil problem
 local function handleWorkerResult(taskId, result, err)

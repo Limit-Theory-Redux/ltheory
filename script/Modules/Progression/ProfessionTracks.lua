@@ -57,7 +57,7 @@ local cfgCache = nil
 local function loadCfg()
     if cfgCache then return cfgCache end
     local raw = Toml.load("professions.toml")
-    local ranks = raw.ranks or {
+    local ranks = (raw.ranks --[[@as ProfessionRank[]|nil]]) or {
         { rank = 1, title = "Novice", xp = 0 },
         { rank = 2, title = "Specialist", xp = 100 },
         { rank = 3, title = "Veteran", xp = 350 },
@@ -65,7 +65,7 @@ local function loadCfg()
         { rank = 5, title = "Legend", xp = 2000 },
     }
     table.sort(ranks, function(a, b) return (a.rank or 0) < (b.rank or 0) end)
-    local tracks = raw.tracks or {} ---@type ProfessionTrack[]
+    local tracks = (raw.tracks --[[@as ProfessionTrack[]|nil]]) or {} ---@type ProfessionTrack[]
     local byId = {} ---@type table<string, ProfessionTrack>
     for _, t in ipairs(tracks) do byId[t.id] = t end
     cfgCache = { ranks = ranks, tracks = tracks, byId = byId }

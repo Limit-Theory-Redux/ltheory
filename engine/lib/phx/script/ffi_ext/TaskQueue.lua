@@ -5,7 +5,7 @@ local PayloadConverter = require('Core.Util.PayloadConverter')
 -- freed by the GC once the values are read out.
 ---@param result TaskResult|nil
 ---@return integer|nil taskId
----@return any value the task's result: any Lua value a worker returns
+---@return TableVal|nil value the task's result: any Lua value a worker returns
 ---@return string|nil errorMessage
 local function unpackTaskResult(result)
     local taskResult = Core.ManagedObject(result, libphx.TaskResult_Free)
@@ -63,7 +63,7 @@ function onDef_TaskQueue_t(_t, mt)
     end
 
     ---@param workerId integer|nil from startWorker
-    ---@param data any the task's input: any value PayloadConverter can carry
+    ---@param data TableVal|nil the task's input: any value PayloadConverter can carry
     ---@return integer? taskId nil if the task could not be sent
     mt.__index.sendTask = function(self, workerId, data)
         if workerId == nil then
@@ -88,7 +88,7 @@ function onDef_TaskQueue_t(_t, mt)
     -- Non-blocking: returns nothing when no result is ready.
     ---@param workerId integer
     ---@return integer? taskId
-    ---@return any? value task result, or the error message string when the task failed (see errorMessage)
+    ---@return TableVal? value task result, or the error message string when the task failed (see errorMessage)
     ---@return string? errorMessage set when the worker function raised an error
     mt.__index.nextTaskResult = function(self, workerId)
         local taskId, value, err = unpackTaskResult(libphx.TaskQueue_NextTaskResult(self, workerId))

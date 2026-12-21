@@ -42,7 +42,7 @@ function Divider.new(_, args)
         end
 
         Gui:rect()
-        Gui:setBackgroundColor(self.state.color())
+        Gui:setBackgroundColor(self.state.color() --[[@as Color]])
         Gui:setAlignment(self.state.align()[1], self.state.align()[2])
 
         local thickness = self.state.thickness()

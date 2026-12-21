@@ -1229,8 +1229,8 @@ end
 local ffi = require("ffi")
 
 --- The address of a rigid body, to compare two (cdata of either kind).
----@param body any
----@return any
+---@param body RigidBody|ffi.cdata*|nil
+---@return ffi.cdata*|nil
 local function addressOf(body)
     return body ~= nil and ffi.cast("uintptr_t", body) or nil
 end

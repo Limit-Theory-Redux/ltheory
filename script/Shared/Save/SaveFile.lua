@@ -256,7 +256,7 @@ function SaveFile.unpackMeta(bytes)
     if SaveFile.crc32(metaBytes) ~= h.metaCrc then return nil, "damaged (the summary's checksum)" end
     local ok, meta = pcall(SaveCodec.decode, metaBytes)
     if not ok then return nil, "damaged (" .. tostring(meta) .. ")" end
-    return meta
+    return meta --[[@as SaveMeta|nil]]
 end
 
 --- The whole save.
@@ -283,7 +283,7 @@ function SaveFile.unpack(bytes)
     end
     local ok, state = pcall(SaveCodec.decode, raw)
     if not ok then return nil, "damaged (" .. tostring(state) .. ")" end
-    return meta, state
+    return meta, state --[[@as SaveGameState|table<string, unknown>|nil]]
 end
 
 ------------------------------------------------------------------------------
@@ -397,9 +397,10 @@ local function candidates(path)
 end
 
 --- The first candidate that reads with `unpack`.
+---@generic T
 ---@param path string
----@param unpack fun(bytes: string): SaveMeta|nil, SaveGameState|table<string, unknown>|string|nil
----@return any first, any second, boolean|nil fromBackup
+---@param unpack fun(bytes: string): SaveMeta|nil, T|nil
+---@return SaveMeta|nil first, T|string|nil second, boolean|nil fromBackup
 local function readBest(path, unpack)
     local missing = not SaveFile.exists(path)
     ---@type string|nil
@@ -434,7 +435,8 @@ end
 ---@return SaveGameState|table<string, unknown>|string state -- or the problem
 ---@return boolean|nil fromBackup
 function SaveFile.read(path)
-    return readBest(path, SaveFile.unpack)
+    local meta, state, fromBackup = readBest(path, SaveFile.unpack)
+    return meta, state or "damaged", fromBackup
 end
 
 return SaveFile
