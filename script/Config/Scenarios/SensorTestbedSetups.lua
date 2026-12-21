@@ -52,15 +52,22 @@ local WRECK = {
     contents = { "BLACKBOX: LAST ORDERS, 6 DAYS OLD", "BLUEPRINT FRAGMENT: 'FALCON' 4/6" },
 }
 
+---@alias SensorTestbedFieldValue string|number|boolean|string[]
+
 --- `base` with `own` on top: one object of a kind.
+---@param base table<string, SensorTestbedFieldValue>
+---@param own table<string, SensorTestbedFieldValue>
+---@return SensorTestbedObjectSpec
 local function like(base, own)
+    ---@type table<string, SensorTestbedFieldValue>
     local o = {}
     for key, value in pairs(base) do o[key] = value end
     for key, value in pairs(own) do o[key] = value end
-    return o
+    return o --[[@as SensorTestbedObjectSpec]]
 end
 
 local function ladder()
+    ---@type SensorTestbedObjectSpec[]
     local objects = {}
     local columns = {
         { base = FIGHTER, name = "Fighter", bearing = -45 },
@@ -82,6 +89,7 @@ local function ladder()
 end
 
 local function group()
+    ---@type SensorTestbedObjectSpec[]
     local objects = {}
     local spacing, dist = 60, 15000
     for i = -2, 2 do
@@ -93,6 +101,7 @@ local function group()
 end
 
 local function listeners()
+    ---@type SensorTestbedObjectSpec[]
     local objects = {}
     local bearings = { -60, -30, 0, 30, 60 }
     -- A frigate is heard within 50 km while it listens, 229 km while it scans

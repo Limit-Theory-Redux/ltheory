@@ -1,4 +1,5 @@
 local S = require("UI.HmGui.Views.Gameplay.StationTabs.Shared")
+local E = require("UI.HmGui.Styles.EdgeStyle")
 local Items, PlayerWallet, PlayerCargo = S.Items, S.PlayerWallet, S.PlayerCargo
 local PlayerFactories = S.PlayerFactories
 local BountyBoard, ContractBoard = S.BountyBoard, S.ContractBoard
@@ -22,12 +23,12 @@ local KIND_ICONS = { courier = "cargo", procure = "cargo", mining = "miner", esc
 
 local function kindColor(kind)
     local c = ContractBoard.kindColor(kind)
-    return Color(c[1], c[2], c[3], 1)
+    return E.rgb(c, 1)
 end
 
 local function tierColor(tier)
     local c = ContractBoard.tierColor(tier)
-    return Color(c[1], c[2], c[3], 1)
+    return E.rgb(c, 1)
 end
 
 ---@param tier integer|nil
@@ -37,7 +38,7 @@ local function drawTierBadge(tier, tierName)
     local tc = tierColor(idx)
     Gui:beginStackContainer()
     Gui:setPadding(px(7), px(2))
-    Gui:setBackgroundColor(Color(tc.r, tc.g, tc.b, 0.14))
+    Gui:setBackgroundColor(E.alpha(tc, 0.14))
     Gui:setBorderWidth(1)
     Gui:setBorderColor(tc)
     txt(string.format("T%d %s", idx, tierName or ContractBoard.tier(idx).name or "Local"), F.MONO_MED, 11, tc)
@@ -379,7 +380,7 @@ function StationTabs.contracts(_station, W, H)
     if blockReason then
         Gui:beginHorizontalContainer()
         Gui:setPadding(px(12), px(10))
-        Gui:setBackgroundColor(Color(C.WARN.r, C.WARN.g, C.WARN.b, 0.12))
+        Gui:setBackgroundColor(E.alpha(C.WARN, 0.12))
         Gui:setBorderWidth(1)
         Gui:setBorderColor(C.WARN)
         StationFrame.para(detailW - 76, blockReason, 13, C.WARN)

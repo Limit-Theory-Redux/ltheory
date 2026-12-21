@@ -96,20 +96,63 @@ description = "Capital-class beam lance. Devastating shield & standoff output ag
 optimal_m   = 95000
 falloff_m   = 38000
 tracking    = 0.20
-shield_mult = 1.30
-armor_mult  = 0.82
+shield_mult = 1.28
+armor_mult  = 0.72
 guided      = false
 anti_swarm  = false
+
+[classes.capital_railgun]
+label       = "C-RAIL"
+description = "Capital siege railgun. Punishes heavy armor from extreme standoff range, but struggles to track close brawlers and agile escorts."
+optimal_m   = 132000
+falloff_m   = 48000
+tracking    = 0.17
+shield_mult = 0.74
+armor_mult  = 1.44
+guided      = false
+anti_swarm  = false
+
+[classes.capital_plasma]
+label       = "C-PLASMA"
+description = "Capital close-quarters broadside battery. Heavy thermal output with responsive tracking inside 40 km; falls off rapidly at sniper range."
+optimal_m   = 32000
+falloff_m   = 13000
+tracking    = 0.38
+shield_mult = 1.08
+armor_mult  = 1.10
+guided      = false
+anti_swarm  = false
+
+[classes.capital_torpedo]
+label       = "C-TORP"
+description = "Capital guided siege torpedo bank. High-yield warheads scale up against capital silhouettes, vulnerable to flak point defense and agile escorts."
+optimal_m   = 32000
+falloff_m   = 10000
+tracking    = 0.80
+shield_mult = 0.84
+armor_mult  = 1.15
+guided      = true
+anti_swarm  = false
+sig_min     = 0.36
+sig_max     = 1.32
+guided_vel_ref = 0.24
 
 # Map Enums.Weapon.Type names (and Mk II variants) to their weapon class.
 [weapon_map]
 Laser               = "laser"
 LaserGreen          = "laser"
 LaserBlue           = "laser"
+LaserViolet         = "laser"
 LaserBolt           = "laser_bolt"
 LaserBoltMk2        = "laser_bolt"
-XLLongChargeLaser   = "capital_beam"
-XLLongChargeLaserMk2 = "capital_beam"
+CapitalBeam         = "capital_beam"
+CapitalBeamMk2      = "capital_beam"
+CapitalRailgun      = "capital_railgun"
+CapitalRailgunMk2   = "capital_railgun"
+CapitalPlasma       = "capital_plasma"
+CapitalPlasmaMk2    = "capital_plasma"
+CapitalTorpedo      = "capital_torpedo"
+CapitalTorpedoMk2   = "capital_torpedo"
 Plasma              = "pulse_rifle"
 PlasmaMk2           = "pulse_rifle"
 Railgun             = "railgun"

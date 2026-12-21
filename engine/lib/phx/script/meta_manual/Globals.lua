@@ -12,7 +12,7 @@
 -- Top-level namespaces & application globals (script/Globals.lua, script/Main.lua)
 
 ---@class (exact) CoreStructNamespace
----@field Class fun(name: string, ctor?: function): unknown
+---@field Class fun(name: string, ctor?: fun(...)): unknown
 ---@field List List
 ---@field Map Map
 ---@field Settings Settings
@@ -52,8 +52,8 @@ _CoreFFI.Engine = Engine
 ---@field Struct CoreStructNamespace
 ---@field Util CoreUtilNamespace
 ---@field FFI CoreFFINamespace
----@field Call fun(fn: function, ...: unknown): unknown
----@field ManagedObject fun(instance: unknown, free_func: function): unknown
+---@field Call fun(fn: fun(...), ...: unknown): unknown
+---@field ManagedObject fun(instance: unknown, free_func: fun(instance: unknown)): unknown
 Core = {}
 
 ---@class (exact) RenderNamespace
@@ -717,20 +717,24 @@ function requireAllGenerated(path) end
 ---@return table<string, unknown>
 function collectAllLuaFiles(path, processFile, processResults) end
 
----@param v unknown
+---@generic T
+---@param v T
 ---@return string
 function typeName(v) end
 
----@param v unknown
+---@generic T
+---@param v T
 ---@return table<unknown, unknown>|nil
 function classOf(v) end
 
----@param v unknown
----@param cls unknown
+---@generic T, C
+---@param v T
+---@param cls C
 ---@return boolean
 function isInstance(v, cls) end
 
----@param v unknown
+---@generic T
+---@param v T
 ---@return boolean
 function isPlainTable(v) end
 
@@ -753,7 +757,8 @@ function SetLengthMetamethod(tbl) end
 ---@return fun(): integer, V
 function IteratorIndexed(t) end
 
----@param t unknown
+---@generic T
+---@param t T
 ---@return integer
 function IncRef(t) end
 
@@ -796,14 +801,14 @@ WorkerFunction = require('Core.Util.WorkerFunction')
 
 ---@generic T
 ---@param name string
----@param ctor? function
+---@param ctor? fun(...)
 ---@return T
 function Class(name, ctor) end
 
----@generic T
+---@generic T, B
 ---@param name string
----@param base unknown
----@param ctor? function
+---@param base B
+---@param ctor? fun(...)
 ---@return T
 function Subclass(name, base, ctor) end
 

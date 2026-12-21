@@ -140,6 +140,8 @@ end
 ---@field target? string
 ---@field count? string|number
 ---@field rank? string
+---@field rankAddress? string
+---@field rankObject? string
 ---@field bounty? string|number
 ---@field archetype? string
 ---@field responder? string
@@ -267,6 +269,26 @@ function Comms.selectStationHail(game, dock)
     return "station_neutral", true, nil
 end
 
+--- Return the English indefinite article ("a" or "an") for `phrase`.
+---@param phrase string
+---@return string
+local function indefiniteArticle(phrase)
+    local word = tostring(phrase or ""):match("^%s*([%a]+)") --[[@as string|nil]]
+    if not word then return "a" end
+    local lower = word:lower()
+    if lower:match("^honour") or lower:match("^honor")
+        or lower:match("^hour") or lower:match("^heir") or lower:match("^honest") then
+        return "an"
+    end
+    if lower:match("^uni") or lower:match("^eu") or lower == "one" then
+        return "a"
+    end
+    if lower:match("^[aeiou]") then
+        return "an"
+    end
+    return "a"
+end
+
 --- Build a token context table from live galaxy, polity, and entity state.
 ---@param game Meridian|nil
 ---@param opts CommsContextOpts|nil
@@ -293,6 +315,7 @@ function Comms.context(game, opts)
         area = game:areaOf(opts.position)
     end
 
+    local baseNoun = Factions.isPirate(speakerFaction) and "freelancer" or "pilot"
     local rankTitle = opts.rank
     if not rankTitle or rankTitle == "" then
         local FactionRanks = package.loaded["Modules.NPC.FactionRanks"] --[[@as FactionRanks|nil]]
@@ -307,8 +330,23 @@ function Comms.context(game, opts)
             end
         end
     end
-    if not rankTitle or rankTitle == "" then
-        rankTitle = Factions.isPirate(speakerFaction) and "freelancer" or "pilot"
+    local hasRankTitle = type(rankTitle) == "string" and rankTitle ~= ""
+    if not hasRankTitle then
+        rankTitle = baseNoun
+    end
+    local rankAddress = opts.rankAddress
+    if not rankAddress or rankAddress == "" then
+        local lowerRank = tostring(rankTitle):lower()
+        if lowerRank == "pilot" or lowerRank == "freelancer"
+            or lowerRank:match("%spilot$") or lowerRank:match("%sfreelancer$") then
+            rankAddress = tostring(rankTitle)
+        else
+            rankAddress = tostring(rankTitle) .. " " .. baseNoun
+        end
+    end
+    local rankObject = opts.rankObject
+    if not rankObject or rankObject == "" then
+        rankObject = indefiniteArticle(rankAddress) .. " " .. rankAddress
     end
 
     local warStatus = opts.warStatus
@@ -346,6 +384,8 @@ function Comms.context(game, opts)
         motto = tostring(opts.motto or (lore and lore.motto) or defaultMotto),
         ethos = tostring(opts.ethos or (lore and lore.ethos) or defaultEthos),
         rank = tostring(rankTitle),
+        rankAddress = tostring(rankAddress),
+        rankObject = tostring(rankObject),
         warStatus = tostring(warStatus),
         shortage = tostring(shortage),
         system = tostring(systemName),

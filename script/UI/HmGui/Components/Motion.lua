@@ -26,7 +26,7 @@ Motion.FLASH = 0.6
 local states = {}
 ---@type table<string, integer>
 local uses = {}
-local origin = TimeStamp.Now()
+local origin = TimeStamp and TimeStamp.Now() or nil
 local now = 0
 local dt = 1 / 60
 local pruned = 0
@@ -41,6 +41,10 @@ function Motion.dt() return dt end
 
 --- Start a UI frame: the clock steps and per-frame key counts reset.
 function Motion.beginFrame()
+    if not origin and TimeStamp then
+        origin = TimeStamp.Now()
+    end
+    if not origin then return end
     local t = origin:getElapsed()
     dt = math.max(0, math.min(0.1, t - now))
     now = t

@@ -40,7 +40,7 @@ end
 
 --- Define a new OOP class with an optional constructor.
 ---@param name string
----@param ctor? function
+---@param ctor? fun(self: any, ...: any)
 ---@return any
 function Class(name, ctor)
     -- Define the class.
@@ -74,7 +74,7 @@ end
 ---@generic T: table
 ---@param name string
 ---@param base T
----@param ctor? function
+---@param ctor? fun(self: any, ...: any)
 ---@return table<string, any>
 function Subclass(name, base, ctor)
     -- Define the class.

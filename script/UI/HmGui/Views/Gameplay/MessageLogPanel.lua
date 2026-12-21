@@ -50,7 +50,7 @@ local function buildLines(log, textW)
     local font = E.font(FONT_SIZE)
     for _, entry in ipairs(log) do
         local stamp = formatTime(entry.at)
-        local col = entry.color and Color.from(entry.color, 1.0) or Color(0.9, 0.9, 0.9, 1.0)
+        local col = entry.color and Color.from(entry.color, 1.0) or C.text
         for i, line in ipairs(RichText.layout(entry, entry.text, font, textW)) do
             out[#out + 1] = {
                 stamp = i == 1 and stamp or "",
@@ -120,9 +120,9 @@ function MessageLogPanel.render()
     Gui:setSpacing(4)
     if game.docked then
         Gui:setPadding(12, 10)
-        Gui:setBackgroundColor(Color(0.025, 0.038, 0.062, 0.94))
+        Gui:setBackgroundColor(E.alpha(C.panel, 0.94))
         Gui:setBorderWidth(1)
-        Gui:setBorderColor(Color(0.38, 0.56, 0.74, 0.35))
+        Gui:setBorderColor(E.alpha(C.accent, 0.35))
     end
     local over = Gui:isMouseOver(FocusType.Scroll)
 

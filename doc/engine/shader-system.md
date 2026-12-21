@@ -2,7 +2,8 @@
 
 The shader system provides GLSL compilation and caching (`render/shader.rs`), automatic
 hot-reload via file watching (`render/shader_watcher.rs`, `render/shader_error.rs`), and
-two uniform buffer objects shared by every shader (`render/thread/ubo.rs`).
+two uniform buffer objects shared by every shader (`engine/lib/phx/src/render/gpu/view_block.rs`
+and `engine/lib/phx/src/render/gpu/draw_block.rs`).
 
 There is a single rendering path: all GPU work happens on the render thread (wgpu) and is
 reached through `Renderer`/`RenderCommand`. The engine's GLSL 330 sources are adapted to

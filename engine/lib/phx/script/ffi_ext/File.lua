@@ -5,6 +5,7 @@ local libphx = require('libphx').lib
 ---@param _mt FfiMetatable<File>
 function onDef_File(t, _mt)
     t.Read = function(path)
+        ---@type ffi.cdata*?
         local s = libphx.File_ReadCstr(path)
         if s ~= nil then
             return ffi.string(s)

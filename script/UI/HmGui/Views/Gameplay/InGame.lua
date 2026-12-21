@@ -2,7 +2,7 @@
 ---@field hudShown boolean
 ---@field overlayLines string[]|(fun(): string[]|nil)|nil
 ---@field player PlayerController|nil
----@field scenarioHud table<integer, UIComponent|UILayout|function>|nil
+---@field scenarioHud table<integer, UIPageContent>|nil
 local InGame = UICore.View {
     name = "In_Game",
     noDarken = true -- in-game overlay: never dim the game view
@@ -310,21 +310,15 @@ end
 -- so it stays readable in front of a sun or a bright nebula. (The speed tape
 -- places its own texts, outlined the same way.)
 
---- The HUD's UI scale (each container's `scale`): its sizes are for a 1080p
---- window and grow and shrink with the window height, within 0.7 and 1.3,
---- times the player's UI Scale setting (Settings > Interface, 100 % by default).
-local function hudScale()
-    return math.max(0.7, math.min(1.3, Window:height() / 1080)) * GameState.ui.hudScale
-end
-
-local AP_BG      = Color(0.04, 0.06, 0.10, 0.74)
-local AP_BORDER  = Color(0.43, 0.82, 0.80, 0.30)
-local AP_KICKER  = Color(0.44, 0.84, 0.82, 1.0)
-local AP_TARGET  = Color(0.94, 0.96, 1.00, 1.0)
-local AP_META    = Color(0.56, 0.64, 0.76, 1.0)
-local AP_KEY_BG  = Color(0.49, 0.83, 0.82, 0.10)
-local AP_KEY_BRD = Color(0.49, 0.83, 0.82, 0.45)
-local AP_KEY_TXT = Color(0.62, 0.91, 0.89, 1.0)
+local C          = E.color
+local AP_BG      = E.alpha(C.bgSolid, 0.74)
+local AP_BORDER  = E.alpha(C.teal, 0.30)
+local AP_KICKER  = C.teal
+local AP_TARGET  = C.textBright
+local AP_META    = C.dim
+local AP_KEY_BG  = C.tealWash
+local AP_KEY_BRD = E.alpha(C.teal, 0.45)
+local AP_KEY_TXT = C.accentHi
 local AP_SLOT_H  = 72
 
 -- Centre, slightly above: Option A minimal glass pill autopilot banner over
@@ -335,11 +329,11 @@ local travelBlock = UIComponent.Container {
     align = { AlignHorizontal.Stretch, AlignVertical.Stretch },
     layoutType = GuiLayoutType.Vertical,
     childrenAlign = { AlignHorizontal.Center, AlignVertical.Top },
-    scale = hudScale,
+    scale = E.hudScale,
     -- Just above the radial HUD round the reticle (its cloak label), so
     -- the two never overlap (padding is in HUD pixels)
     padding = function()
-        local s = hudScale()
+        local s = E.hudScale()
         local top = require("UI.HmGui.Components.Hud.RadialFlightHud").topY(Window:height(), s)
         return { 0, math.max(0, top / s - AP_SLOT_H - 22 - 10) }
     end,
@@ -395,7 +389,7 @@ local travelBlock = UIComponent.Container {
             text = function() return hud.driveText end,
             font = "RobotoMedium",
             size = 16,
-            color = function() return Color(0.89, 0.91, 0.93, hud.driveAlpha) end,
+            color = function() return E.alpha(C.text, hud.driveAlpha) end,
             outline = true,
         },
         UIComponent.RawInput { fn = function()
@@ -404,13 +398,13 @@ local travelBlock = UIComponent.Container {
             local fillW = math.max(2, math.floor(barW * hud.driveProgress + 0.5))
             Gui:beginStackContainer()
             Gui:setFixedSize(barW, barH)
-            Gui:setBackgroundColor(Color(1.0, 1.0, 1.0, 0.10))
+            Gui:setBackgroundColor(C.track)
             Gui:setBorderWidth(1)
-            Gui:setBorderColor(Color(0, 0, 0, 0))
+            Gui:setBorderColor(C.none)
             Gui:beginStackContainer()
             Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Stretch)
             Gui:setFixedSize(fillW, barH)
-            Gui:setBackgroundColor(Color(0.25, 0.82, 0.75, 1.0))
+            Gui:setBackgroundColor(C.teal)
             Gui:endContainer()
             Gui:endContainer()
         end },
@@ -420,9 +414,9 @@ local travelBlock = UIComponent.Container {
             font = "FiraMono",
             size = E.type.mono,
             color = function()
-                if hud.evadeLevel >= 45 then return Color(0.32, 0.92, 0.85, 0.92)
-                elseif hud.evadeLevel >= 22 then return Color(0.75, 0.84, 0.92, 0.85)
-                else return Color(1.00, 0.62, 0.28, 0.92) end
+                if hud.evadeLevel >= 45 then return E.alpha(C.accentHi, 0.92)
+                elseif hud.evadeLevel >= 22 then return E.alpha(C.sub, 0.85)
+                else return E.alpha(C.hostile, 0.92) end
             end,
             outline = true,
         },
@@ -431,7 +425,7 @@ local travelBlock = UIComponent.Container {
 
 -- The scenario's text (what it shows, its keys), top left. A text
 -- per line: Gui:text doesn't break lines.
-local OVERLAY_COLOR = Color(0.85, 0.90, 1.00, 0.9)
+local OVERLAY_COLOR = E.alpha(C.text, 0.90)
 local MAX_OVERLAY_LINES = 12 -- the Physics Test shows up to 10
 
 ---@type UIComponent[]
@@ -453,7 +447,7 @@ local scenarioText = UIComponent.Container {
     align = { AlignHorizontal.Stretch, AlignVertical.Stretch },
     layoutType = GuiLayoutType.Vertical,
     childrenAlign = { AlignHorizontal.Left, AlignVertical.Top },
-    scale = hudScale,
+    scale = E.hudScale,
     padding = { 40, 80 },
     contents = overlayTexts,
 }
@@ -462,14 +456,14 @@ local cameraLabel = UIComponent.Container {
     visible = function() return hudVisible() and hud.cameraText ~= "" end,
     align = { AlignHorizontal.Stretch, AlignVertical.Stretch },
     childrenAlign = { AlignHorizontal.Center, AlignVertical.Top },
-    scale = hudScale,
+    scale = E.hudScale,
     padding = { 0, 30 },
     contents = {
         UIComponent.Text {
             text = function() return hud.cameraText end,
             font = "RobotoMedium",
             size = 20,
-            color = function() return Color(0.80, 0.88, 0.97, hud.cameraAlpha) end,
+            color = function() return E.alpha(C.text, hud.cameraAlpha) end,
             outline = true,
         },
     },
@@ -479,7 +473,7 @@ local cameraLabel = UIComponent.Container {
 -- replaces this view, so it never shows there.)
 local pausedText = UIComponent.Container {
     visible = function() return hudVisible() and GameState.paused end,
-    scale = hudScale,
+    scale = E.hudScale,
     align = { AlignHorizontal.Stretch, AlignVertical.Stretch },
     childrenAlign = { AlignHorizontal.Center, AlignVertical.Center },
     contents = {
@@ -487,7 +481,7 @@ local pausedText = UIComponent.Container {
             text = "PAUSED",
             font = "RobotoMedium",
             size = 46,
-            color = Color(1.0, 1.0, 1.0, 1.0),
+            color = C.white,
             outline = true,
         },
     },

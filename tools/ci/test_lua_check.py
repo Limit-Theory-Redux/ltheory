@@ -608,6 +608,168 @@ class AnyAnnotations(unittest.TestCase):
             )
 
 
+class BareFunctions(unittest.TestCase):
+    def scan(self, src: str):
+        return [(h.tag, h.line, h.col) for h in lc.bare_functions.scan(src)]
+
+    def test_detects_bare_function_across_tags_and_compound_types(self):
+        src = "\n".join([
+            "---@param cb function",
+            "---@param opt? function",
+            "---@param items function[]",
+            "---@param maybe function|nil",
+            "---@param map table<string, function>",
+            "---@param keys table<function, boolean>",
+            "---@param rec { [string]: function }",
+            "---@param cb2 fun(v: number): function",
+            "---@param cb3 fun(v: function): void",
+            "---@return function",
+            "---@return string key, function cb the handler",
+            "---@field callback function",
+            "---@field public nested table<string, function>",
+            "---@field [function] string",
+            "---@type function",
+            "---@type string, function[]",
+            "---@cast foo function",
+            "---@cast bar +function",
+            "---@overload fun(x: number|function): Foo subclass internal",
+            "---@overload fun(x: number): string, function",
+            "---@alias MenuArgs { cb: function }",
+        ])
+        hits = self.scan(src)
+        self.assertEqual([(tag, line) for tag, line, _ in hits], [
+            ("param", 1),
+            ("param", 2),
+            ("param", 3),
+            ("param", 4),
+            ("param", 5),
+            ("param", 6),
+            ("param", 7),
+            ("param", 8),
+            ("param", 9),
+            ("return", 10),
+            ("return", 11),
+            ("field", 12),
+            ("field", 13),
+            ("field", 14),
+            ("type", 15),
+            ("type", 16),
+            ("cast", 17),
+            ("cast", 18),
+            ("overload", 19),
+            ("overload", 20),
+            ("alias", 21),
+        ])
+
+    def test_ignores_prose_string_literals_identifiers_and_value_union_aliases(self):
+        src = "\n".join([
+            '---@param kind "function"|"table" choose function kind',
+            "---@param kind2 'function'|'number' matches function kind",
+            "---@param f fun(x: number): string Payload function",
+            "---@return string? errorMessage set when the worker function raised an error",
+            "---@param my_function string",
+            "---@return Foo.function",
+            "---@field function_count integer",
+            "---@field label string # function description here",
+            "---@type table<string, number> function comment text",
+            "---@cast x Foo # cast to function wrapper",
+            "---@overload fun(x: number): Foo function overload note",
+            "---@alias RefValue table<unknown, unknown>|function|userdata|thread|string|number|boolean",
+            "---@alias TableKey string|number|boolean|table<unknown, unknown>|function|userdata|thread",
+            "---@alias TableVal string|number|boolean|table<unknown, unknown>|function|userdata|thread|ffi.cdata*",
+            "---@alias InspectVal string|number|boolean|table<unknown, unknown>|function|userdata|thread|ffi.cdata*|nil",
+            "---@alias TableValue boolean|number|string|function|userdata|LuaTableValue",
+            "---@alias SaveValue nil|boolean|number|string|SaveTable|function",
+            "-- plain comment mentioning function and table<string, function>",
+            "--- doc prose mentioning function without a tag",
+        ])
+        self.assertEqual(self.scan(src), [])
+
+    def test_ratchet_failures_stale_baselines_and_scoping(self):
+        r = lc.bare_functions.ratchet(
+            {"same.lua": 3, "over.lua": 4, "under.lua": 1, "new.lua": 1},
+            {"same.lua": 3, "over.lua": 2, "under.lua": 2, "cleared.lua": 1},
+        )
+        self.assertEqual(r.over, {"over.lua": (4, 2), "new.lua": (1, 0)})
+        self.assertEqual(r.stale, {"under.lua": (1, 2), "cleared.lua": (0, 1)})
+        r_scoped = lc.bare_functions.ratchet({"over.lua": 4}, {"over.lua": 2}, files={"other.lua"})
+        self.assertEqual((r_scoped.over, r_scoped.stale), ({}, {}))
+
+    def test_check_bare_functions_emits_over_and_stale_diagnostics(self):
+        findings = {
+            "script/Over.lua": [
+                lc.bare_functions.BareFunction(7, 15, "param", "---@param cb function"),
+                lc.bare_functions.BareFunction(9, 15, "return", "---@return function"),
+            ],
+            "script/New.lua": [
+                lc.bare_functions.BareFunction(3, 15, "type", "---@type function"),
+            ],
+            "script/Under.lua": [
+                lc.bare_functions.BareFunction(4, 15, "field", "---@field cb function"),
+            ],
+            "script/Same.lua": [
+                lc.bare_functions.BareFunction(2, 15, "param", "---@param cb function"),
+            ],
+        }
+        baseline = {
+            "script/Over.lua": 1,
+            "script/Under.lua": 3,
+            "script/Same.lua": 1,
+            "script/Cleared.lua": 2,
+        }
+        with (
+            mock.patch.object(lc, "scan_bare_functions", return_value=findings),
+            mock.patch.object(lc.bare_functions, "load_baseline", return_value=baseline),
+        ):
+            diags = lc.check_bare_functions(None)
+        self.assertEqual([(d.file, d.line, d.code) for d in diags], [
+            ("script/New.lua", 3, "bare-function"),
+            ("script/Over.lua", 7, "bare-function"),
+            ("script/Over.lua", 9, "bare-function"),
+            ("script/Cleared.lua", 1, "bare-function-baseline"),
+            ("script/Under.lua", 1, "bare-function-baseline"),
+        ])
+        self.assertIn("may have 0 such, it has 1", diags[0].message)
+        self.assertIn("--update-bare-function-baseline", diags[3].message)
+
+    def test_update_bare_function_baseline_allows_decrease_and_blocks_increase(self):
+        hit = lc.bare_functions.BareFunction(1, 15, "param", "---@param cb function")
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = Path(tmpdir) / "bare_functions.json"
+            # Initial write when baseline does not exist yet
+            rc = lc.update_bare_function_baseline({"script/A.lua": [hit, hit]}, baseline_path=path)
+            self.assertEqual(rc, 0)
+            self.assertEqual(lc.bare_functions.load_baseline(path), {"script/A.lua": 2})
+
+            # Refuses to raise an existing file or add an unlisted file
+            rc_over = lc.update_bare_function_baseline(
+                {"script/A.lua": [hit, hit], "script/New.lua": [hit]},
+                baseline_path=path,
+            )
+            self.assertEqual(rc_over, 1)
+            self.assertEqual(lc.bare_functions.load_baseline(path), {"script/A.lua": 2})
+
+            # Lowers baseline when count drops
+            rc_lower = lc.update_bare_function_baseline({"script/A.lua": [hit]}, baseline_path=path)
+            self.assertEqual(rc_lower, 0)
+            self.assertEqual(lc.bare_functions.load_baseline(path), {"script/A.lua": 1})
+
+            # Reaches empty baseline and still refuses to raise from 0
+            rc_zero = lc.update_bare_function_baseline({}, baseline_path=path)
+            self.assertEqual(rc_zero, 0)
+            self.assertEqual(lc.bare_functions.load_baseline(path), {})
+            rc_regress = lc.update_bare_function_baseline({"script/A.lua": [hit]}, baseline_path=path)
+            self.assertEqual(rc_regress, 1)
+
+    def test_scan_bare_functions_excludes_generated_meta_dir(self):
+        findings = lc.scan_bare_functions()
+        for rel in findings:
+            self.assertFalse(
+                rel.startswith("engine/lib/phx/script/meta/"),
+                f"generated meta file should be excluded: {rel}",
+            )
+
+
 class NoUnknown(unittest.TestCase):
     @staticmethod
     def _diag(file: str, line: int, code: str = "no-unknown", message: str = "Cannot infer type of variable.") -> lc.Diagnostic:
@@ -907,6 +1069,7 @@ class NoUnknown(unittest.TestCase):
             mock.patch.object(lc, "check_untyped_params", return_value=[]),
             mock.patch.object(lc, "check_loose_tables", return_value=[]),
             mock.patch.object(lc, "check_any_annotations", return_value=[]),
+            mock.patch.object(lc, "check_bare_functions", return_value=[]),
             mock.patch.object(lc, "check_luarc_globals", return_value=[]),
             mock.patch.object(lc, "check_namespace_sync", return_value=[]),
             mock.patch.object(lc.no_unknown, "load_baseline", return_value={}),
@@ -938,6 +1101,7 @@ class NoUnknown(unittest.TestCase):
             mock.patch.object(lc, "check_untyped_params", return_value=[]),
             mock.patch.object(lc, "check_loose_tables", return_value=[]),
             mock.patch.object(lc, "check_any_annotations", return_value=[]),
+            mock.patch.object(lc, "check_bare_functions", return_value=[]),
             mock.patch.object(lc, "check_luarc_globals", return_value=[]),
             mock.patch.object(lc, "check_namespace_sync", return_value=[]),
             mock.patch.object(lc.no_unknown, "load_baseline", return_value={}),

@@ -55,6 +55,7 @@ function InitSystem()
 
         local configDir = io.listdir('./script/Config', true)
 
+        ---@param files string[]
         local function loadConfigFiles(files)
             -- Ensure dependencies are loaded first
             local itemsOk, items = pcall(require, "Shared.Registries.Items")

@@ -13,7 +13,7 @@ local GeneralActions = require("Input.ActionBindings.GeneralActions")
 local AcademyView = {}
 
 local C = E.color
-local TEAL_WASH = Color(0.25, 0.82, 0.75, 0.14)
+local TEAL_WASH = E.alpha(C.teal, 0.14)
 
 -- The chapter opened out (by id); nil picks the first with work left
 local selected = nil

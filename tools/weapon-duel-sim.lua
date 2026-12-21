@@ -32,9 +32,10 @@ require("Shared.Definitions.WeaponDefs")
 local WeaponRegistry = require("Shared.Registries.WeaponRegistry")
 local DefenseComponent = require("Modules.Constructs.Components.DefenseComponent")
 
--- Load hulls (via Shared.Definitions)
-require("Shared.Definitions")
+-- Load hulls and fittings (via Shared.Definitions)
+local Definitions = require("Shared.Definitions")
 local Hulls = require("Shared.Registries.Hulls")
+local Fittings = Definitions.Fittings
 
 -- ---------------------------------------------------------------------------
 -- Combat model constants (matching TurretHitModel.lua & ShipFlightSystem.lua)
@@ -66,6 +67,9 @@ local HULL_BASE_ARMOR = { S = 1.5, M = 4.0, L = 18.0, C = 25.0 }
 ---@field falloffGU number
 ---@field maxRangeGU? number
 ---@field prefRangeGU? number
+---@field innerRangeGU? number
+---@field isBrawler? boolean
+---@field isStandoff? boolean
 
 ---@class DuelShipState
 ---@field hull HullDefinition
@@ -82,6 +86,13 @@ local HULL_BASE_ARMOR = { S = 1.5, M = 4.0, L = 18.0, C = 25.0 }
 ---@field shots integer
 ---@field hits integer
 ---@field totalDmg number
+---@field openingRangeGU number
+---@field innerRangeGU number
+---@field engagedOpening boolean
+---@field isBrawler boolean
+---@field isStandoff boolean
+---@field closingBurstActive number
+---@field closingBurstCd number
 
 ---@class FleetShipState
 ---@field hull HullDefinition
@@ -95,7 +106,14 @@ local HULL_BASE_ARMOR = { S = 1.5, M = 4.0, L = 18.0, C = 25.0 }
 ---@field dmgMult number
 ---@field rangeMult number
 ---@field trackMult number
+---@field openingRangeGU number
+---@field innerRangeGU number
 ---@field prefRangeGU number
+---@field engagedOpening boolean
+---@field isBrawler boolean
+---@field isStandoff boolean
+---@field closingBurstActive number
+---@field closingBurstCd number
 ---@field antiSwarmCount integer
 ---@field weapons { wep: DuelWeaponEntry, cd: number }[]
 ---@field pdCds number[]
@@ -120,7 +138,10 @@ local WEAPON_CATALOG_RAW = {
     { key = "MissileRocket",     short = "Rocket",  size = "m", enumId = Enums.Weapon.Type.MissileRocket },
     { key = "Railgun",           short = "Rail",    size = "l", enumId = Enums.Weapon.Type.Railgun },
     { key = "MissileTorpedo",    short = "Torp",    size = "l", enumId = Enums.Weapon.Type.MissileTorpedo },
-    { key = "XLLongChargeLaser", short = "Sunspr",  size = "c", enumId = Enums.Weapon.Type.XLLongChargeLaser },
+    { key = "CapitalBeam",       short = "Sunspr",  size = "c", enumId = Enums.Weapon.Type.CapitalBeam },
+    { key = "CapitalRailgun",    short = "Goliath", size = "c", enumId = Enums.Weapon.Type.CapitalRailgun },
+    { key = "CapitalPlasma",     short = "Helios",  size = "c", enumId = Enums.Weapon.Type.CapitalPlasma },
+    { key = "CapitalTorpedo",    short = "Maelst",  size = "c", enumId = Enums.Weapon.Type.CapitalTorpedo },
 }
 ---@type DuelWeaponEntry[]
 local WEAPON_CATALOG = WEAPON_CATALOG_RAW --[[@as DuelWeaponEntry[] ]]
@@ -148,8 +169,59 @@ for _, w in ipairs(WEAPON_CATALOG) do
     w.optimalGU = w.profile.optimal
     w.falloffGU = w.profile.falloff
     w.maxRangeGU = w.def.range or (w.optimalGU + w.falloffGU * 1.5)
-    -- Preferred orbit distance: 80% of optimal (matching AutoPilotSystem.lua)
-    w.prefRangeGU = math.max(0.8, w.optimalGU * 0.80)
+    local openingGU, innerGU, _, isBrawler, isStandoff = LoadoutRangePolicy.engagementBands({ w.def }, 1.0)
+    w.prefRangeGU = openingGU or math.max(0.8, w.optimalGU * 0.80)
+    w.innerRangeGU = innerGU or w.prefRangeGU
+    w.isBrawler = isBrawler
+    w.isStandoff = isStandoff
+end
+
+-- Dynamic range-closing burst parameters (mirrored with Modules.NPC.Actions.Attack)
+local CLOSING_BURST_DURATION = 4.0
+local CLOSING_BURST_COOLDOWN = 9.0
+
+---@param ship { class: string, openingRangeGU: number, innerRangeGU: number, engagedOpening: boolean, isBrawler: boolean, isStandoff: boolean, closingBurstActive: number, closingBurstCd: number, speed: number }
+---@param dist number
+---@param dt number
+---@param allowBurst boolean
+---@param oppIsBrawler? boolean
+---@return number radialVelocity
+local function computeRadialStep(ship, dist, dt, allowBurst, oppIsBrawler)
+    local isMixed = ship.isBrawler and (ship.innerRangeGU < ship.openingRangeGU * 0.78)
+    if not ship.engagedOpening and dist <= ship.openingRangeGU * 1.05 then
+        ship.engagedOpening = true
+    end
+    -- Mixed sniper+brawler loadouts (e.g. Plasma+Rail) hold their opening standoff
+    -- band against dedicated close-range brawlers (e.g. Torp+Flak, Beam+Torp) and
+    -- close into their inner full-battery band against standoff snipers.
+    local useInner = ship.engagedOpening and not (isMixed and oppIsBrawler)
+    local desiredR = useInner and ship.innerRangeGU or ship.openingRangeGU
+    if ship.closingBurstActive > 0 then
+        ship.closingBurstActive = math.max(0, ship.closingBurstActive - dt)
+    elseif ship.closingBurstCd > 0 then
+        ship.closingBurstCd = math.max(0, ship.closingBurstCd - dt)
+    end
+    if allowBurst and ship.isBrawler and not (isMixed and oppIsBrawler)
+        and dist > desiredR * 1.18 and ship.closingBurstActive <= 0 and ship.closingBurstCd <= 0
+    then
+        ship.closingBurstActive = CLOSING_BURST_DURATION
+        ship.closingBurstCd = CLOSING_BURST_DURATION + CLOSING_BURST_COOLDOWN
+    end
+
+    local err = desiredR - dist -- >0 wants farther, <0 wants closer
+    if allowBurst and ship.closingBurstActive > 0 and err < 0 then
+        local burstMult = (ship.class == "C") and 0.98 or (isMixed and 1.18 or 0.74)
+        local errGain = isMixed and 1.25 or 0.80
+        return Math.Clamp(err * errGain, -1, 0) * ship.speed * burstMult
+    elseif isMixed and oppIsBrawler and err > 0 then
+        -- Mixed long+short loadout (e.g. Plasma+Rail) actively kites a dedicated pure brawler
+        -- back toward its opening standoff range where its long-range battery dominates.
+        return Math.Clamp(err * 0.75, 0, 1) * ship.speed * 1.15
+    elseif allowBurst and err > 0 and ship.isStandoff then
+        local kiteMult = (ship.class == "C") and 0.56 or 0.63
+        return Math.Clamp(err * 0.5, 0, 1) * ship.speed * kiteMult
+    end
+    return Math.Clamp(err * 0.5, -1, 1) * ship.speed * 0.65
 end
 
 ---@type table<string, DuelWeaponEntry>
@@ -293,6 +365,13 @@ local function simulateDuel(hullA, wepA, hullB, wepB, verbose, startDistGU)
             shots = 0,
             hits = 0,
             totalDmg = 0,
+            openingRangeGU = wep.prefRangeGU or 4.0,
+            innerRangeGU = wep.innerRangeGU or wep.prefRangeGU or 4.0,
+            engagedOpening = (wep.innerRangeGU or wep.prefRangeGU or 4.0) >= (wep.prefRangeGU or 4.0) - 1e-3,
+            isBrawler = wep.isBrawler == true,
+            isStandoff = wep.isStandoff == true,
+            closingBurstActive = 0,
+            closingBurstCd = 0,
         }
     end
 
@@ -338,11 +417,13 @@ local function simulateDuel(hullA, wepA, hullB, wepB, verbose, startDistGU)
         steps = steps + 1
         sumDist = sumDist + dist
 
-        -- Range control: each ship pushes/pulls distance toward its preferred range.
-        local errA = a.wep.prefRangeGU - dist -- >0 wants farther, <0 wants closer
-        local errB = b.wep.prefRangeGU - dist
-        local radA = Math.Clamp(errA * 0.5, -1, 1) * a.speed * 0.65
-        local radB = Math.Clamp(errB * 0.5, -1, 1) * b.speed * 0.65
+        -- Range control: shared two-band engagement; enable closing bursts on C-class brawlers
+        -- against standoff snipers so Class S/M baseline balance is preserved while capital
+        -- brawlers break kiting stalemates.
+        local allowBurstA = (a.class == "C") and (b.isStandoff or a.isStandoff)
+        local allowBurstB = (b.class == "C") and (a.isStandoff or b.isStandoff)
+        local radA = computeRadialStep(a, dist, dt, allowBurstA)
+        local radB = computeRadialStep(b, dist, dt, allowBurstB)
         dist = math.max(0.6, dist + (radA + radB) * dt)
 
         -- Regen shields & capacitor
@@ -464,6 +545,7 @@ print("")
 
 -- 2. Round-Robin Matrices per Hull Class
 local classes = onlyHull and { onlyHull } or { "S", "M", "L", "C" }
+local totalBalancedRows, totalMatrixRows = 0, 0
 for _, cls in ipairs(classes) do
     local hull = getHullByClass(cls)
     local maxMount = maxMountSizeForHull(hull)
@@ -501,6 +583,8 @@ for _, cls in ipairs(classes) do
         end
         local avg = count > 0 and (sumWr / count * 100) or 50
         local status = avg >= 72 and "OVERPOWERED" or (avg <= 28 and "WEAK" or "balanced")
+        totalMatrixRows = totalMatrixRows + 1
+        if status == "balanced" then totalBalancedRows = totalBalancedRows + 1 end
         print(string.format("%s |  %6.1f%%   %s", line, avg, status))
     end
     print("")
@@ -531,7 +615,7 @@ if not onlyHull then
         { label = "S-Mount (on S Harpy)",     hull = "S", list = { "Flak", "Bolt" } },
         { label = "M-Mount (on M Manticore)", hull = "M", list = { "Beam", "Plasma", "Rocket" } },
         { label = "L-Mount (on L Hydra)",     hull = "L", list = { "Rail", "Torp" } },
-        { label = "L/C-Mount (on C Leviathan)", hull = "C", list = { "Rail", "Torp", "Sunspr" } },
+        { label = "L/C-Mount (on C Leviathan)", hull = "C", list = { "Rail", "Torp", "Sunspr", "Goliath", "Helios", "Maelst" } },
     }
     for _, tier in ipairs(tiers) do
         local hull = getHullByClass(tier.hull)
@@ -638,7 +722,9 @@ if not onlyHull then
                 end
             end
         end
-        local prefRangeGU = LoadoutRangePolicy.preferredOrbitRange(fittedDefs, rangeMult) or 4.0
+        local openingGU, innerGU, _, isBrawler, isStandoff = LoadoutRangePolicy.engagementBands(fittedDefs, rangeMult)
+        local openR = openingGU or 4.0
+        local innerR = innerGU or openR
         return {
             hull = hull,
             class = hull.class,
@@ -651,7 +737,14 @@ if not onlyHull then
             dmgMult = mods.weaponDamage or 1,
             rangeMult = rangeMult,
             trackMult = mods.weaponTracking or 1,
-            prefRangeGU = prefRangeGU,
+            openingRangeGU = openR,
+            innerRangeGU = innerR,
+            prefRangeGU = innerR,
+            engagedOpening = innerR >= openR - 1e-3,
+            isBrawler = isBrawler,
+            isStandoff = isStandoff,
+            closingBurstActive = 0,
+            closingBurstCd = 0,
             antiSwarmCount = antiSwarmCount,
             weapons = weapons,
             pdCds = pdCds,
@@ -750,10 +843,12 @@ if not onlyHull then
             local leadA, leadB = aliveFirst(teamA), aliveFirst(teamB)
             if not leadA or not leadB then break end
             t = t + dt
-            local errA = leadA.prefRangeGU - dist
-            local errB = leadB.prefRangeGU - dist
-            local radA = Math.Clamp(errA * 0.5, -1, 1) * leadA.speed * 0.65
-            local radB = Math.Clamp(errB * 0.5, -1, 1) * leadB.speed * 0.65
+            local allowFleetBurstA = (leadA.class == "C") or leadB.isStandoff
+            local allowFleetBurstB = (leadB.class == "C") or leadA.isStandoff
+            local pureBrawlerA = leadA.isBrawler and not (leadA.innerRangeGU < leadA.openingRangeGU * 0.78)
+            local pureBrawlerB = leadB.isBrawler and not (leadB.innerRangeGU < leadB.openingRangeGU * 0.78)
+            local radA = computeRadialStep(leadA, dist, dt, allowFleetBurstA, pureBrawlerB)
+            local radB = computeRadialStep(leadB, dist, dt, allowFleetBurstB, pureBrawlerA)
             dist = math.max(0.6, dist + (radA + radB) * dt)
 
             for _, s in ipairs(teamA) do
@@ -808,11 +903,27 @@ if not onlyHull then
     print("\n=== CAPITAL KEYSTONE (K) RPS MATRIX (Leviathan: 2×Sunspear + 2×Rail + 4×Flak PD) ===")
     local levHull = getHullByClass("C")
     local levFit = { { wep = "Sunspr", count = 2 }, { wep = "Rail", count = 2 }, { wep = "Flak", count = 4 } }
-    local keystones = {
-        { name = "AegisCitadel",  mods = { armor = 10, maxShield = 1.40, shieldRegen = 1.30, thrust = 0.76 } },
-        { name = "SiegeBastion",  mods = { weaponRange = 1.35, weaponDamage = 1.55, weaponTracking = 0.78, thrust = 0.85 } },
-        { name = "BroadsideOvr",  mods = { armor = -10, weaponTracking = 1.25, weaponDamage = 0.95, weaponRange = 0.70, maxShield = 0.50, thrust = 1.12 } },
+    -- Load combat keystone definitions dynamically from res/data/modules.toml via Fittings
+    ---@type table<integer, FittingDefinition>
+    local fittingsById = {}
+    for _, f in ipairs(Fittings:getAll()) do
+        fittingsById[f.id] = f
+    end
+    local COMBAT_KEYSTONE_SPECS = {
+        { id = 142, label = "AegisCitadel" },
+        { id = 152, label = "SiegeBastion" },
+        { id = 153, label = "BroadsideOvr" },
     }
+    ---@type { name: string, mods: table<string, number> }[]
+    local keystones = {}
+    for _, spec in ipairs(COMBAT_KEYSTONE_SPECS) do
+        local fit = assert(fittingsById[spec.id], "missing keystone module id in modules.toml: " .. tostring(spec.id))
+        ---@type table<string, number>
+        local mods = {}
+        for k, v in pairs((fit.effects and fit.effects.add) or {}) do mods[k] = v end
+        for k, v in pairs((fit.effects and fit.effects.scale) or {}) do mods[k] = v end
+        keystones[#keystones + 1] = { name = spec.label, mods = mods }
+    end
     for _, kA in ipairs(keystones) do
         ---@type string[]
         local parts = {}
@@ -894,4 +1005,8 @@ if not onlyHull then
         print("  " .. r.label)
         print("    " .. table.concat(cells, "  |  "))
     end
+
+    local balancedRate = totalMatrixRows > 0 and (totalBalancedRows / totalMatrixRows * 100) or 0
+    print(string.format("\n=== SUMMARY ===\n  Balanced weapon matchup rate: %.1f%% (%d/%d balanced)",
+        balancedRate, totalBalancedRows, totalMatrixRows))
 end

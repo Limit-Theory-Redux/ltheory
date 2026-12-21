@@ -319,9 +319,9 @@ local function inventory(_)
         for _, label in ipairs(chips) do
             Gui:beginStackContainer()
             Gui:setFixedSize(chipW, E.fitWidth(22))
-            Gui:setBackgroundColor(Color(1.0, 1.0, 1.0, 0.035))
+            Gui:setBackgroundColor(E.alpha(C.white, 0.035))
             Gui:setBorderWidth(1)
-            Gui:setBorderColor(Color(wCol.r, wCol.g, wCol.b, 0.35))
+            Gui:setBorderColor(E.alpha(wCol, 0.35))
             Gui:text(label, E.mono(E.type.mono), wCol)
             Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
             Gui:endContainer()
@@ -591,7 +591,7 @@ local function career(_game)
         if n == firstName then labels("Combat") end
         local col = Color.from(tr.color, 1.0)
         local expanded = careerExpandedId == tr.id
-        local borderCol = expanded and Color(col.r, col.g, col.b, 0.55) or C.hair
+        local borderCol = expanded and E.alpha(col, 0.55) or C.hair
         card(INNER, borderCol, function()
             Gui:setSpacing(6)
             local hover = Gui:isMouseOver(FocusType.Mouse) and not ScrollBar.anyHovered()

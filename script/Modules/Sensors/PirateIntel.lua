@@ -71,6 +71,7 @@ end
 function PirateIntel:update(game, dt)
     local tc = Config.game.sensors.trails
     local now = game.simTime or 0
+    ---@type IonCrumb[]
     local keep = {}
     for _, c in ipairs(self.crumbs) do
         if now - c.t < tc.life then keep[#keep + 1] = c end
@@ -113,6 +114,7 @@ end
 ---@return IonCrumb[]
 function PirateIntel:visibleCrumbs(game, here)
     local reach = Config.game.sensors.trails.detectRange * game:fitStat("scanRange", 1)
+    ---@type IonCrumb[]
     local out = {}
     for _, c in ipairs(self.crumbs) do
         if distance(c, here) <= reach then out[#out + 1] = c end
@@ -213,6 +215,7 @@ end
 ---@param game Meridian
 ---@return { entity: Entity, label: string, source: string, color: number[], offset: { x: number, y: number, z: number }, uncertainty: number, lead: boolean, hideoutLead: boolean, signature: boolean }[]
 function PirateIntel:contacts(game)
+    ---@type { entity: Entity, label: string, source: string, color: number[], offset: { x: number, y: number, z: number }, uncertainty: number, lead: boolean, hideoutLead: boolean, signature: boolean }[]
     local out = {}
     for _, dock in ipairs(game.npcs and game.npcs.places and game.npcs.places.docks or {}) do
         local lead = self.leads[dock.key]

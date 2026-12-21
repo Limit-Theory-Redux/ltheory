@@ -6,6 +6,7 @@ local libphx = require('libphx').lib
 ---@param _mt FfiMetatable<Font>
 function onDef_Font(t, _mt)
     t.Load = function(name, size)
+        ---@type ffi.cdata*?
         local _instance = libphx.Font_Load(Renderer, name, size)
         return Core.ManagedObject(_instance, libphx.Font_Free) --[[@as Font]]
     end

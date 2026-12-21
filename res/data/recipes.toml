@@ -2911,4 +2911,61 @@ outputs = [
     { item = "Industrial Waste", count = 3 },
 ]
 
-# The next free recipe id: 189
+[[recipe]]
+id = 189
+name = "Goliath Siege Driver Weapon Works"
+class = "Factory"
+duration = 2700
+inputs = [
+    { item = "Energy Cell", count = 20 },
+    { item = "Glassiron", count = 12 },
+    { item = "Micronite", count = 8 },
+    { item = "Gold", count = 4 },
+    { item = "Platinum", count = 2 },
+    { item = "Thorium", count = 1 },
+    { item = "Quantum Entangler", count = 6 },
+]
+outputs = [
+    { item = "Goliath Siege Driver", count = 1 },
+    { item = "Industrial Waste", count = 260 },
+]
+
+[[recipe]]
+id = 190
+name = "Helios Broadside Battery Weapon Works"
+class = "Factory"
+duration = 2700
+inputs = [
+    { item = "Energy Cell", count = 20 },
+    { item = "Glassiron", count = 10 },
+    { item = "Micronite", count = 8 },
+    { item = "Gold", count = 4 },
+    { item = "Platinum", count = 2 },
+    { item = "Thorium", count = 1 },
+    { item = "Quantum Entangler", count = 6 },
+]
+outputs = [
+    { item = "Helios Broadside Battery", count = 1 },
+    { item = "Industrial Waste", count = 260 },
+]
+
+[[recipe]]
+id = 191
+name = "Maelstrom Torpedo Bank Weapon Works"
+class = "Factory"
+duration = 2700
+inputs = [
+    { item = "Energy Cell", count = 18 },
+    { item = "Glassiron", count = 10 },
+    { item = "Micronite", count = 9 },
+    { item = "Gold", count = 4 },
+    { item = "Platinum", count = 2 },
+    { item = "Thorium", count = 1 },
+    { item = "Quantum Entangler", count = 6 },
+]
+outputs = [
+    { item = "Maelstrom Torpedo Bank", count = 1 },
+    { item = "Industrial Waste", count = 260 },
+]
+
+# The next free recipe id: 192

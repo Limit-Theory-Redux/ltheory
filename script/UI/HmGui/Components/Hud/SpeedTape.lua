@@ -32,6 +32,9 @@
 
 local Cache = require("Render.Cache")
 local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
+local E = require("UI.HmGui.Styles.EdgeStyle")
+local C = E.color
+local HologramStyle = require("UI.HmGui.Styles.HologramStyle")
 
 ---@class SpeedTapeInput
 ---@field speed number current speed, game units per second
@@ -91,8 +94,8 @@ local TAG_TIP_GAP = 4        -- between the line and the tag's right edge, outsi
 local TAG_POINTER = ">"      -- the tag's last glyph, pointing at the line
 local TAG_WIDEST_TEXT = "0000.0 Mm/s " .. TAG_POINTER -- the tag's box; the text sits at its right edge
 local TAG_HEIGHT = 24
-local TAG_FONT, TAG_FONT_SIZE = "Ubuntu", 14
-local LABEL_FONT, LABEL_FONT_SIZE, LABEL_FONT_MIN = "UbuntuBold", 14, 11
+local TAG_FONT, TAG_FONT_SIZE = "FiraMono", 14
+local LABEL_FONT, LABEL_FONT_SIZE, LABEL_FONT_MIN = "RobotoBold", 14, 11
 local LABEL_GAP = 16         -- between a label's right edge and the line
 local LABEL_WIDTH = 220      -- a label's box; the text sits at its right edge
 local LABEL_HEIGHT = 24
@@ -111,11 +114,11 @@ local TRAVEL_TOP_BLEND_TIME = 0.5 -- seconds; the travel part rescales smoothly 
 --- which covers what's behind (`shade = 1`), so the scale stays recognizable
 --- there without a dark halo.
 local STYLE = {
-    -- The scale ("HUD blue").
-    normal = Color(26 / 255, 153 / 255, 1.0, 1.0),  -- 0 to max speed, and the ticks at its quarters
-    boost = Color(51 / 255, 230 / 255, 1.0, 1.0),   -- max to boost (dashed), and "BOOST"
-    travel = Color(190 / 255, 225 / 255, 1.0, 1.0), -- boost to the top warp speed (dotted), its cap tick, "WARP"
-    cap = Color(1.0, 1.0, 1.0, 1.0),                -- the cap ticks at 0, max and boost
+    -- The scale (diegetic hologram blue/cyan/pale from HologramStyle).
+    normal = E.rgb(HologramStyle.color.hud),    -- 0 to max speed, and the ticks at its quarters
+    boost = E.rgb(HologramStyle.color.cyan),    -- max to boost (dashed), and "BOOST"
+    travel = E.rgb(HologramStyle.color.pale),   -- boost to the top warp speed (dotted), its cap tick, "WARP"
+    cap = C.white,                              -- the cap ticks at 0, max and boost
     -- The core line of the travel part and its cap tick, instead of
     -- `looks.tapeCore.boost`: 1 keeps their pale colour, which brightened
     -- would be white and vanish over white.
@@ -126,11 +129,11 @@ local STYLE = {
     -- The tag's colour per speed state (stopped, normal flight, boosting,
     -- travel mode).
     tag = {
-        stopped = Color(0.69, 0.71, 0.75, 1.0), -- dim grey-white
-        slow = Color(0.12, 0.41, 0.84, 1.0),    -- normal flight: deep blue at low speed ...
-        atMax = Color(0.43, 0.80, 1.00, 1.0),   -- ... to light blue at max speed
-        boost = Color(0.16, 0.94, 1.00, 1.0),   -- full cyan
-        travel = Color(0.96, 0.98, 1.00, 1.0),  -- bright white
+        stopped = C.sub,                        -- dim grey-white
+        slow = E.rgb(HologramStyle.color.hud),  -- normal flight: deep blue at low speed ...
+        atMax = C.info,                         -- ... to light blue at max speed
+        boost = E.rgb(HologramStyle.color.cyan),-- full cyan
+        travel = C.textBright,                  -- bright white
         textTint = 0.55, -- the state colour mixed this much towards white, readable in every state
         -- How strongly the text glows in the state colour: none when
         -- stopped, growing with speed to `atMax` at max speed, then
@@ -400,7 +403,7 @@ local function new(_, args)
             away = math.max(0, math.min(1, away))
             local function add(alpha, width, inset)
                 if alpha <= 0 then return end
-                pieces[#pieces + 1] = { color = Color(col.r, col.g, col.b, col.a * alpha), width = width,
+                pieces[#pieces + 1] = { color = E.alpha(col, col.a * alpha), width = width,
                     inset = inset, from = at - 0.5 * size.width, to = at + 0.5 * size.width,
                     corner = 0.5 * size.width, travel = travel }
             end
@@ -464,7 +467,7 @@ local function new(_, args)
             local a = math.rad(angleAt(at))
             local x = cx + r * math.sin(a) - LABEL_GAP * scale
             local y = cy - r * math.cos(a)
-            textAt(text, labelFont, labelSize, Color(col.r, col.g, col.b, col.a * alpha * fade),
+            textAt(text, labelFont, labelSize, E.alpha(col, col.a * alpha * fade),
                 x, y, LABEL_WIDTH * scale, LABEL_HEIGHT * scale)
         end
         label("BOOST", 0.5 * (maxAt + boostAt), style.boost, style.boostLabelAlpha)
@@ -477,8 +480,8 @@ local function new(_, args)
         local tagColor = color or rgb(style.tag.stopped)
         local tint = mix(tagColor, { 1, 1, 1 }, style.tag.textTint)
         textAt(UniverseScaleConfig:formatSpeed(input.speed) .. " " .. TAG_POINTER, tagFont, tagSize,
-            Color(tint[1], tint[2], tint[3], 1.0), cx - r - TAG_TIP_GAP * scale, cy,
-            tagFont:getSize2(TAG_WIDEST_TEXT).x, TAG_HEIGHT * scale, Color(tagColor[1], tagColor[2], tagColor[3], glow))
+            E.rgb(tint, 1.0), cx - r - TAG_TIP_GAP * scale, cy,
+            tagFont:getSize2(TAG_WIDEST_TEXT).x, TAG_HEIGHT * scale, E.rgb(tagColor, glow))
 
         -- All the neon first, then every core line on top of it (see STYLE).
         for _, piece in ipairs(pieces) do

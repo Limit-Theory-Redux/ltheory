@@ -1,4 +1,5 @@
 local S = require("UI.HmGui.Views.Gameplay.StationTabs.Shared")
+local E = require("UI.HmGui.Styles.EdgeStyle")
 local PlayerWallet = S.PlayerWallet
 local ContractBoard = S.ContractBoard
 local StationFrame, state = S.StationFrame, S.state
@@ -104,7 +105,7 @@ local FILTERS = {
 
 local function tierColor(tier)
     local c = ContractBoard.tierColor(tier)
-    return Color(c[1], c[2], c[3], 1)
+    return E.rgb(c, 1)
 end
 
 local function clock(seconds)
@@ -119,7 +120,7 @@ local function drawTierBadge(tier, tierName)
     local tc = tierColor(idx)
     Gui:beginStackContainer()
     Gui:setPadding(px(7), px(2))
-    Gui:setBackgroundColor(Color(tc.r, tc.g, tc.b, 0.14))
+    Gui:setBackgroundColor(E.alpha(tc, 0.14))
     Gui:setBorderWidth(1)
     Gui:setBorderColor(tc)
     txt(string.format("T%d %s", idx, tierName or ContractBoard.tier(idx).name or "Local"), F.MONO_MED, 11, tc)

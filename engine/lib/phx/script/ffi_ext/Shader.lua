@@ -8,11 +8,13 @@ local libphx = require('libphx').lib
 ---@param _mt FfiMetatable<Shader>
 function onDef_Shader(t, _mt)
     t.Create = function(vs, fs)
+        ---@type ffi.cdata*?
         local _instance = libphx.Shader_Create(Renderer, vs, fs)
         return Core.ManagedObject(_instance, libphx.Shader_Free) --[[@as Shader]]
     end
 
     t.Load = function(vsName, fsName)
+        ---@type ffi.cdata*?
         local _instance = libphx.Shader_Load(Renderer, vsName, fsName)
         return Core.ManagedObject(_instance, libphx.Shader_Free) --[[@as Shader]]
     end
@@ -21,6 +23,7 @@ end
 -- LuaJIT struct types generated from reflected uniform blocks, by shader
 -- resource (a reload gives the shader a new resource, so stale layouts are
 -- never reused) and block name.
+---@type table<string, ffi.ctype*>
 local blockTypes = {}
 
 ---@param _t Shader

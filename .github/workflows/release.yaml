@@ -34,6 +34,8 @@ jobs:
       tag: ${{ steps.build_name.outputs.tag }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       # A tag names its own build (v0.2.0 -> 0.2.0, which is what the engine
       # reports); a commit on main is named by the package version and the
       # commit it came from.
@@ -45,6 +47,7 @@ jobs:
 
   build-platforms:
     needs: gen-build-version
+    if: (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
     uses: ./.github/workflows/_build-platforms.yaml
     with:
       build_version: ${{ needs.gen-build-version.outputs.build }}
@@ -54,6 +57,7 @@ jobs:
 
   release:
     name: New release
+    if: (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
     # The environment is where the signing key lives. A nightly reads nothing
     # from it; a tagged release needs GAME_SIGNING_PRIVATE_KEY to be set here.
     environment: game-release-signing

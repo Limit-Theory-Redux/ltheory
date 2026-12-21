@@ -7,6 +7,7 @@ function onDef_Directory(t, _mt)
         local dir = t.Open(path)
         if dir == nil then return end
 
+        ---@type { path: string, root: string }[]
         local subdirs = {}
         while true do
             local name = dir:getNext()
@@ -68,6 +69,7 @@ function onDef_Directory(t, _mt)
     end
 
     t.GetPrefPath = function(org, app)
+        ---@type ffi.cdata*
         local path = libphx.Directory_GetPrefPath(org, app)
         return tostring(path):gsub('"', '')
     end

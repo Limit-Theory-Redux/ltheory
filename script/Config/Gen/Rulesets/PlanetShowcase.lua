@@ -39,6 +39,7 @@ local Ruleset = {
                 type = Enums.Gen.Rule.Custom,
                 default = Enums.Gen.PlanetTypes.Rocky,
                 fn = function(rng, _rule, _context)
+                    ---@type table<string, number>
                     local weights = {}
                     for _, t in pairs(Enums.Gen.PlanetTypes) do weights[t] = 1 end
                     return PlanetTables.pick(rng, weights) or Enums.Gen.PlanetTypes.Rocky

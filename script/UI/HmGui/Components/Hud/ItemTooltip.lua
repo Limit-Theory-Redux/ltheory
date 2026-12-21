@@ -6,22 +6,24 @@
 local HoverIntent = require("UI.HmGui.Components.HoverIntent")
 local Cache = require("Render.Cache")
 local ItemTiers = require("Shared.Definitions.ItemTiers")
+local E = require("UI.HmGui.Styles.EdgeStyle")
+local C = E.color
 
 ---@class ItemTooltip
 local ItemTooltip = {}
 
-local CARD_BG     = Color(0.025, 0.045, 0.080, 0.96)
-local CARD_BORDER = Color(0.38, 0.56, 0.74, 0.36)
-local RULE_COL    = Color(0.45, 0.62, 0.80, 0.20)
-local LABEL_COL   = Color(0.56, 0.66, 0.76, 1.00)
-local VALUE_COL   = Color(0.90, 0.94, 0.98, 1.00)
-local GOOD_COL    = Color(0.28, 0.90, 0.55, 1.00)
-local WARN_COL    = Color(1.00, 0.42, 0.48, 1.00)
-local DESC_COL    = Color(0.68, 0.75, 0.83, 1.00)
-local FOOTER_COL  = Color(0.48, 0.56, 0.66, 1.00)
-local ABIL_BG     = Color(0.14, 0.52, 0.78, 0.16)
-local ABIL_BORDER = Color(0.26, 0.74, 0.96, 0.36)
-local ABIL_TEXT   = Color(0.76, 0.92, 1.00, 1.00)
+local CARD_BG     = C.bgSolid
+local CARD_BORDER = C.edgeBright
+local RULE_COL    = C.hair
+local LABEL_COL   = C.dim
+local VALUE_COL   = C.text
+local GOOD_COL    = C.friendly
+local WARN_COL    = C.error
+local DESC_COL    = C.sub
+local FOOTER_COL  = C.muted
+local ABIL_BG     = E.alpha(C.teal, 0.16)
+local ABIL_BORDER = C.tealSoft
+local ABIL_TEXT   = C.accentHi
 
 local CARD_W = 296
 local INNER_W = CARD_W - 26
@@ -74,7 +76,7 @@ function ItemTooltip.link(itemOrId, opts)
     local style = ItemTiers.styleOf(item)
     local rawName = item and item.displayName or tostring(itemOrId or "?")
     local display = clipText(rawName, opts.maxChars)
-    local fontName = opts.font or "TitilliumWebSemiBold"
+    local fontName = opts.font or "RobotoMedium"
     local fontSize = math.max(12, math.floor((opts.size or 13) + 0.5))
 
     Gui:beginHorizontalContainer()
@@ -109,7 +111,7 @@ end
 ---@param baseColor Color|nil
 function ItemTooltip.renderTextWithLinks(text, fontName, size, baseColor)
     local str = tostring(text or "")
-    fontName = fontName or "TitilliumWeb"
+    fontName = fontName or "Roboto"
     size = size or 13
     baseColor = baseColor or VALUE_COL
 
@@ -138,7 +140,7 @@ function ItemTooltip.renderTextWithLinks(text, fontName, size, baseColor)
         end
         local item = ItemTiers.resolveItem(token)
         if item then
-            ItemTooltip.link(item, { font = "TitilliumWebSemiBold", size = size })
+            ItemTooltip.link(item, { font = "RobotoMedium", size = size })
         else
             Gui:text("[" .. token .. "]", Cache.Font(fontName, size) --[[@as Font]], baseColor)
         end
@@ -225,12 +227,12 @@ local function wrapText(text, fontName, size, maxW, maxLines)
     return lines
 end
 
-local NAME_FONT, NAME_SIZE   = "TitilliumWebSemiBold", 15
-local PILL_FONT, PILL_SIZE   = "TitilliumWebSemiBold", 12
-local SMALL_FONT, SMALL_SIZE = "TitilliumWeb", 12
+local NAME_FONT, NAME_SIZE   = "RobotoMedium", 15
+local PILL_FONT, PILL_SIZE   = "RobotoMedium", 12
+local SMALL_FONT, SMALL_SIZE = "Roboto", 12
 -- Values and the footer: the same face as the labels, a weight heavier
-local VALUE_FONT             = "TitilliumWebSemiBold"
-local ABIL_FONT              = "TitilliumWebSemiBold"
+local VALUE_FONT             = "RobotoMedium"
+local ABIL_FONT              = "RobotoMedium"
 local COLUMN_GAP             = 10 -- least room between a row's left and right text
 local DESC_MAX_LINES         = 5
 local ABIL_MAX_LINES         = 3

@@ -16,6 +16,7 @@ use std::hash::{BuildHasher, Hasher};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use regex::{NoExpand, RegexBuilder};
 use tracing::{debug, info, warn};
 
 /// At most this many reports a launch; the rest wait for the next.
@@ -142,23 +143,56 @@ fn random_hex32() -> String {
 
 /// `text` without the player's home directory and user name.
 fn scrub(text: &str) -> String {
+    let home = directories::BaseDirs::new().map(|dirs| dirs.home_dir().display().to_string());
+    let env_names: Vec<String> = ["USER", "USERNAME"]
+        .into_iter()
+        .filter_map(|var| std::env::var(var).ok())
+        .collect();
+    let usernames: Vec<&str> = env_names.iter().map(String::as_str).collect();
+    scrub_with(text, home.as_deref(), &usernames)
+}
+
+fn scrub_with(text: &str, home: Option<&str>, usernames: &[&str]) -> String {
     let mut text = text.to_owned();
-    if let Some(dirs) = directories::BaseDirs::new() {
-        let home = dirs.home_dir().display().to_string();
-        if home.len() > 1 {
-            text = text.replace(&home, "~");
-            // Paths in a Lua traceback may use the other slash.
-            text = text.replace(&home.replace('\\', "/"), "~");
-        }
+    if let Some(home) = home {
+        text = replace_home_dir(&text, home);
     }
-    for var in ["USER", "USERNAME"] {
-        if let Ok(name) = std::env::var(var)
-            && name.len() >= 3
-        {
-            text = text.replace(&name, "<user>");
+    for name in usernames {
+        if name.len() >= 3 {
+            text = replace_case_insensitive(&text, name, "<user>");
         }
     }
     text
+}
+
+/// Replace `home` case-insensitively across single backslashes, double
+/// backslashes, and forward slashes.
+fn replace_home_dir(text: &str, home: &str) -> String {
+    let trimmed = home.trim_end_matches(['/', '\\']);
+    if trimmed.len() <= 1 || (trimmed.len() == 2 && trimmed.ends_with(':')) {
+        return text.to_owned();
+    }
+    let mut pattern = String::with_capacity(trimmed.len() * 2);
+    for (i, part) in trimmed.split(['/', '\\']).enumerate() {
+        if i > 0 {
+            pattern.push_str(r"(?:\\{1,2}|/)");
+        }
+        pattern.push_str(&regex::escape(part));
+    }
+    match RegexBuilder::new(&pattern).case_insensitive(true).build() {
+        Ok(re) => re.replace_all(text, NoExpand("~")).into_owned(),
+        Err(_) => text.to_owned(),
+    }
+}
+
+fn replace_case_insensitive(text: &str, needle: &str, replacement: &str) -> String {
+    match RegexBuilder::new(&regex::escape(needle))
+        .case_insensitive(true)
+        .build()
+    {
+        Ok(re) => re.replace_all(text, NoExpand(replacement)).into_owned(),
+        Err(_) => text.to_owned(),
+    }
 }
 
 enum Outcome {
@@ -291,5 +325,63 @@ mod tests {
         );
         prune(&dir.join("missing"), 2);
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn scrub_redacts_windows_spaces_escaped_and_mixed_case_paths() {
+        let input = "\
+C:\\Users\\Alpha Beta\\AppData\\Local\\meridian\\user.ini
+c:\\users\\alpha beta\\AppData\\Local\\meridian\\user.ini
+C:\\\\Users\\\\Alpha Beta\\\\AppData\\\\meridian\\\\user.ini
+c:/users/Alpha Beta/AppData/meridian/user.ini
+Logged in as alpha beta
+";
+        let out = scrub_with(input, Some(r"C:\Users\Alpha Beta"), &["Alpha Beta"]);
+        assert!(!out.contains("Alpha"));
+        assert!(!out.contains("Beta"));
+        assert!(!out.contains("alpha"));
+        assert!(!out.contains("beta"));
+        assert!(out.contains("~\\AppData\\Local\\meridian\\user.ini"));
+        assert!(out.contains("~\\\\AppData\\\\meridian\\\\user.ini"));
+        assert!(out.contains("~/AppData/meridian/user.ini"));
+        assert!(out.contains("Logged in as <user>"));
+    }
+
+    #[test]
+    fn scrub_redacts_double_escaped_and_lowercase_windows_paths() {
+        let eps = scrub_with(
+            r"C:\\Users\\EpsilonUser\\AppData\\meridian\\user.ini",
+            Some(r"C:\Users\EpsilonUser"),
+            &["EpsilonUser"],
+        );
+        assert_eq!(eps, r"~\\AppData\\meridian\\user.ini");
+
+        let zeta = scrub_with(
+            "c:/users/ZetaUser/AppData/meridian/user.ini",
+            Some(r"C:\Users\ZetaUser"),
+            &["ZetaUser"],
+        );
+        assert_eq!(zeta, "~/AppData/meridian/user.ini");
+    }
+
+    #[test]
+    fn scrub_redacts_macos_spaces_and_respects_short_username_guard() {
+        let mac = scrub_with(
+            "/Users/Gamma Delta/Library/Application Support/meridian/user.ini\n/users/gamma delta/foo",
+            Some("/Users/Gamma Delta"),
+            &["Gamma Delta"],
+        );
+        assert_eq!(
+            mac,
+            "~/Library/Application Support/meridian/user.ini\n~/foo"
+        );
+
+        // Short usernames (< 3 bytes) must not corrupt unrelated log tokens.
+        let short = scrub_with(
+            "Error in /home/al/save.dat: already loaded",
+            Some("/home/al"),
+            &["al"],
+        );
+        assert_eq!(short, "Error in ~/save.dat: already loaded");
     }
 }

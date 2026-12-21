@@ -25,10 +25,12 @@ function MusicObject:create(arg)
     object.path = arg.path
     -- Decoded when first played, not here: every track decoded at start-up
     -- held the first frame back by seconds
+    ---@type Sound|nil
     object.sound = nil
     object.loadFailed = false
     object.isLooping = arg.isLooping == true
     object.volume = arg.volume
+    ---@type SoundInstance|nil
     object.instance = nil
     setmetatable(object, MusicObject)
     ---@cast object MusicObject

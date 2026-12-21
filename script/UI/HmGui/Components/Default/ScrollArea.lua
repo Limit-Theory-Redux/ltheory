@@ -1,4 +1,5 @@
 local ComponentFactory = require("UI.HmGui.UICore.ComponentFactory")
+local C = require("UI.HmGui.Styles.EdgeStyle").color
 
 ---@class UIComponentScrollAreaFactory
 ---@overload fun(args: UIComponentScrollAreaConstructor): UIComponentScrollArea
@@ -85,14 +86,14 @@ function ScrollArea.new(_, args)
         scrollbarVisibilityStableTimeMs = args.scrollbarVisibilityStableTimeMs or 400,
         scrollbarVisibilityFadeTimeMs = args.scrollbarVisibilityFadeTimeMs or 200,
         scrollbarSize = args.scrollbarSize or 4,
-        scrollbarBackgroundColor = args.scrollbarBackgroundColor or Color(0.3, 0.3, 0.3, 1),
-        scrollbarKnobColor = args.scrollbarKnobColor or Color(0.1, 0.1, 0.5, 1),
+        scrollbarBackgroundColor = args.scrollbarBackgroundColor or C.track,
+        scrollbarKnobColor = args.scrollbarKnobColor or C.value,
         align = args.align or { AlignHorizontal.Default, AlignVertical.Default },
         childrenAlign = args.childrenAlign or { AlignHorizontal.Default, AlignVertical.Default },
         padding = args.padding,
         margin = args.margin,
         borderWidth = args.borderWidth or 0,
-        borderColor = args.borderColor or Color(1, 1, 1, 1),
+        borderColor = args.borderColor or C.edge,
         width = args.width,
         height = args.height,
         size = args.size,

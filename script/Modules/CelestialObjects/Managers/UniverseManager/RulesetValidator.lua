@@ -289,9 +289,7 @@ function RuleEvaluator.evaluate(rng, rule, context)
         local min = math.floor(rule.min or 0)
         local max = math.floor(rule.max or 0)
         if min > max then
-            local tmp = min
-            min = max
-            max = tmp
+            return rng:getInt(max, min)
         end
         return rng:getInt(min, max)
     elseif rule.type == Enums.Gen.Rule.ByType then

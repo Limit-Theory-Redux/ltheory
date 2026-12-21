@@ -5,7 +5,7 @@ local renderChildren, widget = Common.renderChildren, Common.widget
 
 ---A dark bordered panel, or a modal when it has a `band` (a header strip of
 ---that height). Its contents are placed relative to its top left corner.
----@alias MenuPanelArgs { x: number, y: number, w: number, h: number, band: number|nil, contents: MenuWidget[]|function }
+---@alias MenuPanelArgs { x: number, y: number, w: number, h: number, band: number|nil, contents: MenuChild[]|(fun(): MenuChild[]) }
 
 ---@param args MenuPanelArgs
 ---@return MenuWidget

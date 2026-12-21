@@ -144,6 +144,10 @@ function PoiIcons.kindOfEntry(e)
 end
 
 --- A crisp filled disc: a fan of triangles (DrawEx.Circle is a soft glow)
+---@param x number
+---@param y number
+---@param r number
+---@param c Color
 local function disc(x, y, r, c)
     local n = math.max(10, math.min(28, math.floor(r * 2.5)))
     local px, py = x + r, y

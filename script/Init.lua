@@ -35,9 +35,9 @@ end
     Importing all math functions (presumably from ffi and jit? Need Confirmation)
     into Global Table.
 ]]
-for k, v in pairs(math) do
+for k, v in pairs(math --[[@as table<string, number|function>]]) do
     if type(v) == 'function' then
-        _G[k] = v
+        rawset(_G, k, v)
     end
 end
 
@@ -151,11 +151,13 @@ for i = 1, #builtins do
     Type.Create(builtins[i], true)
 end
 
+---@type table<string, CFFIType>
+local ctypeTable = CType --[[@as table<string, CFFIType>]]
 for i = 1, #lua_typedefs do
     local src = lua_typedefs[i][1]
     local dst = lua_typedefs[i][2]
     Type.Alias(src, dst)
-    CType[dst] = Type.Get(src)
+    ctypeTable[dst] = Type.Get(src)
 end
 
 
@@ -212,7 +214,7 @@ end
 --- on it once nothing refers to it. A nil (failed create) stays nil.
 ---@generic T
 ---@param instance T|nil
----@param free_func function
+---@param free_func fun(instance: T)
 ---@return T|nil
 function Core.ManagedObject(instance, free_func)
     if instance == nil then

@@ -14,12 +14,21 @@ local ScrollBar = {}
 
 local Motion = require("UI.HmGui.Components.Motion")
 
-local TRACK = Color(1, 1, 1, 0.07)
-local THUMB = Color(0.66, 0.86, 0.84, 0.55)
-local THUMB_HOVER = Color(0.66, 0.86, 0.84, 0.78)
-local THUMB_HELD = Color(0.66, 0.86, 0.84, 0.95)
-local TRACK_HOVER = Color(1, 1, 1, 0.14)
 local MIN_THUMB = 18 -- the thumb's shortest, in the bar's units
+
+---@type Color|nil, Color|nil, Color|nil, Color|nil, Color|nil
+local TRACK, TRACK_HOVER, THUMB, THUMB_HOVER, THUMB_HELD
+
+local function ensureColors()
+    if TRACK then return end
+    local EdgeStyle = require("UI.HmGui.Styles.EdgeStyle")
+    local C = EdgeStyle.color
+    TRACK = EdgeStyle.alpha(C.white, 0.07)
+    TRACK_HOVER = EdgeStyle.alpha(C.white, 0.14)
+    THUMB = EdgeStyle.alpha(C.value, 0.55)
+    THUMB_HOVER = EdgeStyle.alpha(C.value, 0.78)
+    THUMB_HELD = EdgeStyle.alpha(C.value, 0.95)
+end
 
 -- The bars being dragged, by id: the offset from the thumb's top to where it was taken
 ---@type table<string, number>
@@ -117,17 +126,18 @@ end
 ---@param bright boolean|nil the thumb lit (held)
 ---@param hover boolean|nil the mouse on it: the track and thumb brighter
 function ScrollBar.draw(width, height, frac, shown, bright, hover)
+    ensureColors()
     local thumb = thumbLength(height, shown)
     local top = math.floor((height - thumb) * math.max(0, math.min(1, frac)) + 0.5)
     Gui:beginStackContainer()
     Gui:setFixedSize(width, height)
     Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Top)
-    Gui:setBackgroundColor(hover and TRACK_HOVER or TRACK)
+    Gui:setBackgroundColor((hover and TRACK_HOVER or TRACK) --[[@as Color]])
     Gui:beginStackContainer()
     Gui:setFixedSize(width, thumb)
     Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Top)
     Gui:setMarginEx(0, top, 0, 0)
-    Gui:setBackgroundColor(bright and THUMB_HELD or (hover and THUMB_HOVER or THUMB))
+    Gui:setBackgroundColor((bright and THUMB_HELD or (hover and THUMB_HOVER or THUMB)) --[[@as Color]])
     Gui:endContainer()
     Gui:endContainer()
 end

@@ -133,7 +133,9 @@ PlanetTables.rings = {
 ---@param weights table<string, number>
 ---@return string|nil
 function PlanetTables.pick(rng, weights)
-    local keys, total = {}, 0
+    ---@type string[]
+    local keys = {}
+    local total = 0
     for key, w in pairs(weights) do
         if w > 0 then
             keys[#keys + 1] = key

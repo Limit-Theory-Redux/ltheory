@@ -1,5 +1,6 @@
 local Cache = require("Render.Cache")
 local ComponentFactory = require("UI.HmGui.UICore.ComponentFactory")
+local C = require("UI.HmGui.Styles.EdgeStyle").color
 
 ---@class UIComponentTextFactory
 ---@overload fun(args: UIComponentTextConstructor): UIComponentText
@@ -10,8 +11,8 @@ Text.__index = Text
 --- draws the 1 px outline as well as the halo; smaller text gets the halo alone.
 Text.OutlineMinSize = 24
 
-local NO_OUTLINE = Color(0, 0, 0, 0)
-local BLACK = Color(0, 0, 0, 1)
+local NO_OUTLINE = C.none
+local BLACK = C.black
 
 --- The outlined text variant: the font's outlined glyphs (`Gui:textOutlined`)
 --- with a halo, and a 1 px outline as well when `mode` is "outline", or
@@ -80,11 +81,11 @@ function Text.new(_, args)
     local newText = {}
     newText.state = UICore.ComponentState {
         visible = args.visible,
-        font = args.font or "Unageo-Medium",
+        font = args.font or "RobotoMedium",
         size = args.size or 14,
         padding = args.padding or { 0, 0 },
         margin = args.margin or { 0, 0 },
-        color = args.color or Color(1, 1, 1, 1),
+        color = args.color or C.text,
         text = args.text or "undefined text",
         width = args.width,
         height = args.height,

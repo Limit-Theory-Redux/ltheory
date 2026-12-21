@@ -188,8 +188,8 @@ WeaponDefinition {
 }
 
 WeaponDefinition {
-    id = Enums.Weapon.Type.XLLongChargeLaser,
-    name = "Capital Long-Charge Laser",
+    id = Enums.Weapon.Type.CapitalBeam,
+    name = "Sunspear Array",
     category = Enums.Weapon.Category.Turret,
     range = range(110000), -- 110 km
     damage = 0,
@@ -197,7 +197,7 @@ WeaponDefinition {
     beamDuration = 1.1,
     cooldown = 3.2,
     interShotGap = 0,
-    capacitorCost = 70.0,
+    capacitorCost = 105.0,
     capacitorGroup = Enums.Weapon.CapacitorGroup.Laser,
     turretScale = 0.00125,
     mountSizeClass = Enums.Weapon.MountSizeClass.C,
@@ -212,6 +212,115 @@ WeaponDefinition {
     tracking = {
         traverseRate = math.rad(75),
         aimTolerance = math.rad(0.8),
+    },
+    firePolicy = {
+        defaultMode = Enums.Weapon.FireMode.Volley,
+    },
+    capacityPolicy = {
+        [Enums.Weapon.FireMode.Volley] = {
+            id = Enums.Weapon.CapacityPolicy.Burst,
+        },
+    },
+    ai = {
+        activeByDefault = false,
+    },
+}
+
+WeaponDefinition {
+    id = Enums.Weapon.Type.CapitalRailgun,
+    name = "Goliath Siege Driver",
+    category = Enums.Weapon.Category.Turret,
+    -- Capital anti-armor siege sniper: crushing long-range slug, sluggish tracking up close.
+    range = range(155000), -- 155 km
+    damage = 4400,
+    cooldown = 4.0,
+    interShotGap = 0.16,
+    capacitorCost = 102.0,
+    capacitorGroup = Enums.Weapon.CapacitorGroup.Plasma,
+    turretScale = 0.00125,
+    mountSizeClass = Enums.Weapon.MountSizeClass.C,
+    combatRole = Enums.Weapon.CombatRole.CapitalHeavy,
+    effect = assert(ProjectileRegistry:get(Enums.Weapon.Projectile.RailSlug)),
+    accuracy = {
+        spread = math.rad(0.16),
+        trackingJitter = math.rad(0.05),
+    },
+    tracking = {
+        traverseRate = math.rad(68),
+        aimTolerance = math.rad(1.0),
+    },
+    firePolicy = {
+        defaultMode = Enums.Weapon.FireMode.Volley,
+    },
+    capacityPolicy = {
+        [Enums.Weapon.FireMode.Volley] = {
+            id = Enums.Weapon.CapacityPolicy.Burst,
+        },
+    },
+    ai = {
+        activeByDefault = false,
+    },
+}
+
+WeaponDefinition {
+    id = Enums.Weapon.Type.CapitalPlasma,
+    name = "Helios Broadside Battery",
+    category = Enums.Weapon.Category.Turret,
+    -- Capital close-quarters broadside brawler: heavy thermal volleys and superior tracking inside 40 km.
+    range = range(72000), -- 72 km
+    damage = 1060,
+    cooldown = 2.0,
+    interShotGap = 0.14,
+    capacitorCost = 64.0,
+    capacitorGroup = Enums.Weapon.CapacitorGroup.Plasma,
+    turretScale = 0.0012,
+    mountSizeClass = Enums.Weapon.MountSizeClass.C,
+    combatRole = Enums.Weapon.CombatRole.CapitalHeavy,
+    effect = assert(ProjectileRegistry:get(Enums.Weapon.Projectile.Plasma)),
+    accuracy = {
+        spread = math.rad(0.45),
+        trackingJitter = math.rad(0.14),
+    },
+    tracking = {
+        traverseRate = math.rad(110),
+        aimTolerance = math.rad(1.8),
+    },
+    firePolicy = {
+        defaultMode = Enums.Weapon.FireMode.Volley,
+    },
+    capacityPolicy = {
+        [Enums.Weapon.FireMode.Volley] = {
+            id = Enums.Weapon.CapacityPolicy.Burst,
+        },
+    },
+    ai = {
+        activeByDefault = false,
+    },
+}
+
+WeaponDefinition {
+    id = Enums.Weapon.Type.CapitalTorpedo,
+    name = "Maelstrom Torpedo Bank",
+    category = Enums.Weapon.Category.Turret,
+    -- Capital siege ordnance bank: guided heavy warheads tailored to break dreadnoughts.
+    range = range(105000), -- 105 km
+    damage = 910,
+    cooldown = 4.8,
+    interShotGap = 0.18,
+    capacitorCost = 96.0,
+    capacitorGroup = Enums.Weapon.CapacitorGroup.Plasma,
+    launcherFamilyId = Enums.Weapon.LauncherFamily.Missile,
+    turretScale = 0.0012,
+    mountSizeClass = Enums.Weapon.MountSizeClass.C,
+    combatRole = Enums.Weapon.CombatRole.CapitalHeavy,
+    effect = assert(ProjectileRegistry:get(Enums.Weapon.Projectile.Plasma)),
+    accuracy = {
+        spread = math.rad(0.35),
+        trackingJitter = math.rad(0.10),
+    },
+    tracking = {
+        traverseRate = math.rad(85),
+        aimTolerance = math.rad(2.2),
     },
     firePolicy = {
         defaultMode = Enums.Weapon.FireMode.Volley,
@@ -388,7 +497,10 @@ local MARK_II = {
     { base = Enums.Weapon.Type.LaserBolt, id = Enums.Weapon.Type.LaserBoltMk2 },
     { base = Enums.Weapon.Type.FlakCannon, id = Enums.Weapon.Type.FlakCannonMk2 },
     { base = Enums.Weapon.Type.Railgun, id = Enums.Weapon.Type.RailgunMk2 },
-    { base = Enums.Weapon.Type.XLLongChargeLaser, id = Enums.Weapon.Type.XLLongChargeLaserMk2 },
+    { base = Enums.Weapon.Type.CapitalBeam, id = Enums.Weapon.Type.CapitalBeamMk2 },
+    { base = Enums.Weapon.Type.CapitalRailgun, id = Enums.Weapon.Type.CapitalRailgunMk2 },
+    { base = Enums.Weapon.Type.CapitalPlasma, id = Enums.Weapon.Type.CapitalPlasmaMk2 },
+    { base = Enums.Weapon.Type.CapitalTorpedo, id = Enums.Weapon.Type.CapitalTorpedoMk2 },
 }
 local MK2_DAMAGE, MK2_COOLDOWN, MK2_RANGE = 1.2, 0.9, 1.1
 for _, v in ipairs(MARK_II) do

@@ -119,7 +119,7 @@ local function renderContracts(game)
 
     for _, k in ipairs(contracts) do
         local kc = ContractBoard.KIND_COLORS and ContractBoard.KIND_COLORS[k.kind]
-        local titleColor = kc and Color(kc[1], kc[2], kc[3], 1) or TEXT
+        local titleColor = kc and E.rgb(kc, 1) or TEXT
         local statusText, statusColor = contractStatus(game, k)
         local left = k.expiresAt and (k.expiresAt - now) or nil
 
@@ -208,7 +208,7 @@ local function renderBounties(game)
         Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
         Gui:setSpacing(6)
         BountyBadge.gui(13, k.tier)
-        Gui:text(clip(string.format("'%s'", k.callsign or "?"), 28), E.font(E.type.body, "medium"), Color(tc[1], tc[2], tc[3], 1))
+        Gui:text(clip(string.format("'%s'", k.callsign or "?"), 28), E.font(E.type.body, "medium"), E.rgb(tc, 1))
         Gui:endContainer()
         if left then
             local lc = left < 120 and HULL_BAD or (left < 300 and HULL_LOW or DIM)
@@ -252,7 +252,7 @@ function StatusPanel.render()
     local c = level and level.color or { 0.25, 0.82, 0.75 }
     Gui:beginStackContainer()
     Gui:setFixedSize(8, 8)
-    Gui:circle(Color(c[1], c[2], c[3], 1), false)
+    Gui:circle(E.rgb(c, 1), false)
     Gui:endContainer()
     if system then Gui:text(system.name:upper(), E.font(14, "medium"), E.color.text) end
     if level then E.label(level.name) end
@@ -275,7 +275,7 @@ function StatusPanel.render()
                 local _, col = Polities:holderName(sh.id)
                 Gui:beginStackContainer()
                 Gui:setFixedSize(sw, 3)
-                Gui:setBackgroundColor(Color(col[1], col[2], col[3], sh.id == Polities.PLAYER and 1 or 0.6))
+                Gui:setBackgroundColor(E.rgb(col, sh.id == Polities.PLAYER and 1 or 0.6))
                 Gui:endContainer()
                 used = used + sw
             end
@@ -307,7 +307,7 @@ function StatusPanel.render()
         Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
         homeHover = Gui:isMouseOver(FocusType.Mouse)
         if homeHover or game.pendingHomeDock then
-            Gui:setBackgroundColor(Color(0.25, 0.82, 0.75, homeHover and 0.22 or 0.12))
+            Gui:setBackgroundColor(E.alpha(E.color.teal, homeHover and 0.22 or 0.12))
         end
         Gui:text("Home", E.mono(E.type.mono, true), (homeHover or game.pendingHomeDock) and E.color.teal or E.color.sub)
         Gui:text(tostring(game.homeStation.name), E.font(12, "medium"),

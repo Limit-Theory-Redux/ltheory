@@ -65,6 +65,8 @@ local CoreComponents = require("Modules.Core.Components")
 local RenderComp = require("Modules.Rendering.Components").Render
 local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local Hologram = require("Render.Hologram")
+local E = require("UI.HmGui.Styles.EdgeStyle")
+local C = E.color
 local HologramStyle = require("UI.HmGui.Styles.HologramStyle")
 
 ---@class UIComponentSensorHud: UIComponent
@@ -137,7 +139,7 @@ local BRACKET = { half = 30, arm = 10 }
 local EDGE = { glow = 210, marker = 34, arrow = 64, icon = 18 }
 local PANEL_ICON, PANEL_BLOB, MERGED_PANEL_BLOB = 84, 36, 46
 local ECHO_METER = { from = 158.4, sweep = 43.2, gap = 16 } -- the echo meter's arc under the panel (degrees, 0 = up)
-local FONT, FONT_MIN = "UbuntuBold", 9
+local FONT, FONT_MIN = "RobotoBold", 11
 
 local function rgb(r, g, b) return { r / 255, g / 255, b / 255 } end
 
@@ -157,7 +159,7 @@ local STYLE = {
         wreck = rgb(170, 178, 190),
         anomaly = rgb(170, 125, 255),
     },
-    halo = Color(0, 0.02, 0.04, 0.6),
+    halo = C.halo,
     -- neon: the rims, rings and the hologram's outline, with a soft glow;
     -- line: thin rings and outlines; cue: the edge glow, a lit line with a
     -- wide halo into the screen. Neon and line are alpha blended: a curve is
@@ -170,7 +172,7 @@ local STYLE = {
     },
 }
 local SCALED_LOOK_PARAMS = { coreWidth = true, glowWidth = true, haloWidth = true }
-local NO_OUTLINE = Color(0, 0, 0, 0)
+local NO_OUTLINE = C.none
 
 -- The map icons: white textures with the shape in the alpha channel, made
 -- from the game map icons' SVG by tools/ui-icons. An icon's longer side fills
@@ -216,7 +218,7 @@ local function wrapDegrees(a) return (a + 540) % 360 - 180 end
 ---@param c UIRgbColor
 ---@param alpha? number
 ---@return Color
-local function color(c, alpha) return Color(c[1], c[2], c[3], math.max(0, alpha or 1)) end
+local function color(c, alpha) return E.rgb(c, math.max(0, alpha or 1)) end
 
 --- Where a distance sits on the radar, 0 (centre) to 1 (rim).
 ---@param d number
@@ -805,7 +807,7 @@ local function new(_, args)
             Gui:setFixedSize(w, h)
             Gui:setPosition(left, Y(y) - size * 1.15 * s)
             local halo = style.halo -- fainter text, fainter halo
-            Gui:textOutlined(str, font(size), color(c, alpha), NO_OUTLINE, Color(halo.r, halo.g, halo.b, halo.a * alpha))
+            Gui:textOutlined(str, font(size), color(c, alpha), NO_OUTLINE, E.alpha(halo, halo.a * alpha))
             Gui:setAlignment(
                 align == "right" and AlignHorizontal.Right or align == "center" and AlignHorizontal.Center or AlignHorizontal.Left,
                 AlignVertical.Center)

@@ -79,6 +79,30 @@ def test_release_rejects_unsafe_nightly_components():
     )
 
 
+def test_release_rejects_non_main_and_non_version_refs():
+    disallowed_refs = [
+        "",
+        "refs/heads/feature/test",
+        "refs/heads/main-copy",
+        "refs/heads/release",
+        "refs/pull/42/merge",
+        "refs/tags/latest",
+        "refs/tags/0.2.0",
+        "refs/tags/V0.2.0",
+    ]
+    for ref in disallowed_refs:
+        try:
+            result = build_version.compute_release_build(ref, "0.7.1", "abc1234")
+        except ValueError as exc:
+            msg = str(exc)
+            assert "main" in msg, f"Expected actionable main guidance in error: {msg}"
+            assert ".github/workflows/ci.yaml" in msg, (
+                f"Expected ci.yaml guidance in error: {msg}"
+            )
+        else:
+            raise AssertionError(f"Expected ValueError for {ref!r}, got {result!r}")
+
+
 def test_ci_sanitizes_branch_names():
     assert (
         build_version.compute_ci_build("", "refs/heads/main", "0.7.1", "abc1234")
@@ -162,6 +186,36 @@ def test_cli_end_to_end():
         assert out_file.read_text(encoding="utf-8") == (
             "build=0.2.0-rc.1\nkind=tagged\ntag=v0.2.0-rc.1\n"
         )
+
+        # Nightly on main must succeed
+        main_out = Path(tmpdir) / "main_output.txt"
+        main_env = {**env, "GITHUB_REF": "refs/heads/main"}
+        main_res = subprocess.run(
+            [sys.executable, str(script), "release", "--github-output", str(main_out)],
+            env=main_env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert main_res.returncode == 0, main_res.stderr
+        assert main_out.read_text(encoding="utf-8") == (
+            "build=0.7.1-abc1234\nkind=nightly\ntag=latest\n"
+        )
+
+        # Feature branch ref must fail cleanly and not touch output file
+        branch_out = Path(tmpdir) / "branch_output.txt"
+        branch_env = {**env, "GITHUB_REF": "refs/heads/feature/test"}
+        branch_res = subprocess.run(
+            [sys.executable, str(script), "release", "--github-output", str(branch_out)],
+            env=branch_env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert branch_res.returncode != 0
+        assert "refs/heads/main" in branch_res.stderr
+        assert ".github/workflows/ci.yaml" in branch_res.stderr
+        assert not branch_out.exists()
 
         # Invalid tag must fail cleanly and not touch output file
         bad_out = Path(tmpdir) / "bad_output.txt"

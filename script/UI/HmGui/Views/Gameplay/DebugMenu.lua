@@ -1,9 +1,10 @@
-local Cache = require("Render.Cache")
 local UIMouse = require("Input.UIMouse")
 local Hulls = require("Shared.Registries.Hulls")
 local Items = require("Shared.Registries.Items")
 local PlayerWallet = require("Modules.Economy.Managers.PlayerWallet")
 local PlayerFleet = require("Modules.Constructs.Managers.PlayerFleet")
+local E = require("UI.HmGui.Styles.EdgeStyle")
+local C = E.color
 
 -- The debug menu (~): for testing, not for play. Three tabs:
 --   Ship   fly any hull (a new, empty ship of it), arm every mount, repair,
@@ -21,16 +22,16 @@ local DebugMenu = {
     page = 1,
 }
 
-local WHITE = Color(1.00, 1.00, 1.00, 1.00)
-local GREY = Color(0.78, 0.80, 0.84, 1.00)
-local DIM = Color(0.50, 0.53, 0.58, 1.00)
-local ACCENT = Color(1.00, 0.55, 0.20, 1.00)
-local GOLD = Color(1.00, 0.85, 0.35, 1.00)
-local PANEL_BG = Color(0.03, 0.02, 0.01, 0.94)
-local PANEL_BORDER = Color(1.00, 0.55, 0.20, 0.55)
-local BUTTON_BG = Color(0.12, 0.08, 0.04, 1.00)
-local BUTTON_HI = Color(0.45, 0.25, 0.08, 1.00)
-local BUTTON_ON = Color(0.30, 0.18, 0.06, 1.00)
+local WHITE = C.text
+local GREY = C.sub
+local DIM = C.dim
+local ACCENT = C.hostile
+local GOLD = C.gold
+local PANEL_BG = C.panel
+local PANEL_BORDER = C.hostileSoft
+local BUTTON_BG = C.hover
+local BUTTON_HI = E.alpha(C.hostile, 0.35)
+local BUTTON_ON = E.alpha(C.hostile, 0.22)
 
 local WIDTH = 560
 local PAGE = 14
@@ -38,11 +39,7 @@ local PAGE = 14
 ---@param size number
 ---@return Font
 local function font(size)
-    return Cache.Font("Unageo-Medium", size) --[[@as Font]]
-end
-
-local function hudScale()
-    return math.max(0.7, math.min(1.3, Window:height() / 1080)) * GameState.ui.hudScale
+    return E.font(size, "medium")
 end
 
 local function label(value, width, color, size, align)
@@ -219,7 +216,7 @@ local TABS = {
 function DebugMenu.render()
     local game = Meridian
     if not (game and game.debugMenuOpen and game.playerShip) or game.pauseMenuOpen then return end
-    local s = hudScale()
+    local s = E.hudScale()
 
     Gui:beginStackContainer()
     Gui:setScale(s)
