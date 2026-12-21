@@ -189,6 +189,14 @@ function mockGame.notify(_self, text, color)
     capture.toasts[#capture.toasts + 1] = { text = text, ok = ok }
 end
 
+---@param _self MockMeridian
+---@param _title string
+---@param _cost table<string, number>|nil
+---@param onConfirm fun()
+function mockGame.confirmStandingCost(_self, _title, _cost, onConfirm)
+    if onConfirm then onConfirm() end
+end
+
 HeadlessEnv.setGlobal("Meridian", mockGame)
 
 -- Preload controllable mocks for UI & gameplay dependencies
@@ -369,6 +377,14 @@ local mockStationFrame = {
     empty = function() end,
     iconKind = function() return "cargo" end,
     failed = function() end,
+    ---@param _n number
+    ---@param word string
+    ---@return string
+    plural = function(_n, word) return tostring(_n) .. " " .. word end,
+    ---@param prefix string
+    ---@param err string|nil
+    ---@return string
+    failureText = function(prefix, err) return prefix .. ": " .. tostring(err or "") end,
     textField = function() return {} end,
 }
 
@@ -669,6 +685,7 @@ HeadlessEnv.setPreload("Modules.NPC.Polities", function()
         sharesOf = function() return { { id = "player", name = "Vanguard Syndicate", share = mockControl, color = { 0.3, 0.8, 1.0 } } } end,
         holderName = function() return "Vanguard Syndicate", { 0.3, 0.8, 1.0 } end,
         sharesLine = function() return "You 50%" end,
+        exhaustionOf = function() return 0.1 end,
         recentHistory = function() return {} end,
         ---@param _self MockObject
         ---@param systemId integer
@@ -695,6 +712,9 @@ HeadlessEnv.setPreload("Modules.NPC.FactionRanks", function()
         awarded = {},
         gear = function() return {} end,
         rankOf = function() return 0 end,
+        meritOf = function() return 0 end,
+        nextAt = function() return 100 end,
+        title = function() return "Initiate" end,
         lineOf = function() return nil end,
     }
 end)
@@ -912,6 +932,263 @@ check(buildBtnReady ~= nil and buildBtnReady.enabled == true,
     "BUILD ONE is enabled at hub when wallet has enough credits")
 check(not anyContains(capture.texts, "Built at the hub.") and not anyContains(capture.texts, "Not enough credits."),
     "hides blocker text when BUILD ONE is enabled")
+
+-- ============================================================================
+-- Test 5: Factions.lua influence list & ledger cache, refresh, and invalidation
+-- ============================================================================
+print("Test 5: Factions.lua influence list & ledger cache, steady-state reuse, and immediate invalidation")
+local PolitiesMock = require("Modules.NPC.Polities")
+local FactionsMock = require("Modules.NPC.Factions")
+
+mockGame.docked = { key = "st-1", faction = "f1", hideout = false }
+mockGame.currentSystemId = 1
+mockGame.simTime = 200.0
+mockGame.galaxy = {
+    systems = {
+        [1] = { name = "Vega" },
+        [2] = { name = "Altair" },
+        [3] = { name = "Sirius" },
+        [4] = { name = "Deneb" },
+    },
+}
+mockWallet.balance = 5000000
+
+---@type table<integer, boolean>
+local ownedMap = { [1] = true, [3] = true }
+---@type table<integer, number>
+local shareMap = { [1] = 0.40, [2] = 0.70, [3] = 0.60, [4] = 0.002 }
+---@type table<integer, string>
+local sharesLineMap = {
+    [1] = "You 40%  ·  Concord 60%",
+    [2] = "You 70%  ·  Concord 30%",
+    [3] = "You 60%  ·  Concord 40%",
+    [4] = "Concord 100%",
+}
+
+PolitiesMock.hold = {
+    [1] = { owner = "player", shares = { player = 0.40 } },
+    [2] = { owner = "p1", shares = { player = 0.70 } },
+    [3] = { owner = "player", shares = { player = 0.60 } },
+    [4] = { owner = "p1", shares = { player = 0.002 } },
+}
+PolitiesMock.ledger = {
+    [1] = { trade = 0.02, contracts = 0.05, bounties = 0.03, charting = 0.01, tiny = 0.0005 },
+    [2] = { contracts = 0.04 },
+    [3] = {},
+}
+PolitiesMock.rounds = 1
+
+local cacheCounts = {
+    sort = 0,
+    sharesOf = 0,
+    sharesLine = 0,
+    ownsSystem = 0,
+}
+
+---@param _self MockObject
+---@param sysId integer
+---@return number
+PolitiesMock.shareOf = function(_self, sysId)
+    return shareMap[sysId] or 0
+end
+---@param _self MockObject
+---@param sysId integer
+---@return { id: string, share: number }[]
+PolitiesMock.sharesOf = function(_self, sysId)
+    cacheCounts.sharesOf = cacheCounts.sharesOf + 1
+    return { { id = "player", share = shareMap[sysId] or 0 } }
+end
+---@param _self MockObject
+---@param sysId integer
+---@return string
+PolitiesMock.sharesLine = function(_self, sysId)
+    cacheCounts.sharesLine = cacheCounts.sharesLine + 1
+    return sharesLineMap[sysId] or "None"
+end
+
+PlayerFaction.founded = true
+PlayerFaction.name = "Vanguard Syndicate"
+rawset(PlayerFaction, "ownsSystem",
+    ---@param _self PlayerFaction
+    ---@param sysId integer
+    ---@return boolean
+    function(_self, sysId)
+        cacheCounts.ownsSystem = cacheCounts.ownsSystem + 1
+        return ownedMap[sysId] == true
+    end)
+rawset(PlayerFaction, "ownedSystems", function()
+    ---@type integer[]
+    local out = {}
+    for id, yes in pairs(ownedMap) do
+        if yes then out[#out + 1] = id end
+    end
+    return out
+end)
+PlayerFaction.claimable = function() return { 2 } end
+---@param _self PlayerFaction
+---@param sysId integer
+---@return boolean
+PlayerFaction.canClaim = function(_self, sysId)
+    return sysId == 2 and not ownedMap[2]
+end
+PlayerFaction.claimCost = function() return 50000 end
+PlayerFaction.claimStanding = function() return {} end
+---@param _self PlayerFaction
+---@param sysId integer
+---@return boolean, string|nil
+PlayerFaction.claim = function(_self, sysId)
+    ownedMap[sysId] = true
+    sharesLineMap[sysId] = "You 75%  ·  Concord 25%"
+    PolitiesMock.ledger[sysId] = { charter = 0.05 }
+    return true, nil
+end
+
+-- Cold render in "empire" mode populates cache
+resetCapture()
+FactionsTab(mockStation, 1600, 900)
+
+-- Verify influence row ordering: held systems first (Sirius 60% before Vega 40%), then Altair 70%, Deneb excluded
+---@type integer|nil, integer|nil, integer|nil
+local idxSirius, idxVega, idxAltair = nil, nil, nil
+local foundDeneb = false
+for idx, text in ipairs(capture.texts) do
+    if text == "Sirius" and not idxSirius then idxSirius = idx end
+    if text == "Vega" and not idxVega then idxVega = idx end
+    if text == "Altair" and not idxAltair then idxAltair = idx end
+    if text == "Deneb" then foundDeneb = true end
+end
+check(idxSirius ~= nil and idxVega ~= nil and idxAltair ~= nil and idxSirius < idxVega and idxVega < idxAltair,
+    "influenceList sorts held systems first (Sirius > Vega) then unheld by descending share (Altair)")
+check(not foundDeneb, "influenceList excludes unheld systems below 0.5% share (Deneb)")
+check(anyContains(capture.texts, "contracts +5.0%  ·  bounties +3.0%  ·  trade +2.0%"),
+    "ledgerText formats top 3 entries sorted descending")
+check(anyContains(capture.texts, "nothing lately: your share fades"),
+    "ledgerText shows fade message when ledger is empty")
+
+-- Steady-state frames within 0.25s refresh window: zero sorts, zero sharesOf/sharesLine, minimal ownsSystem
+cacheCounts.sort = 0
+cacheCounts.sharesOf = 0
+cacheCounts.sharesLine = 0
+cacheCounts.ownsSystem = 0
+
+local origSort = table.sort
+rawset(table, "sort", function(t, cmp)
+    cacheCounts.sort = cacheCounts.sort + 1
+    return origSort(t, cmp)
+end)
+
+local steadyOk, steadyErr = pcall(function()
+    for step = 1, 5 do
+        mockGame.simTime = 200.0 + step * 0.04
+        resetCapture()
+        FactionsTab(mockStation, 1600, 900)
+    end
+end)
+rawset(table, "sort", origSort)
+
+check(steadyOk, "steady-state FactionsTab renders without error" .. (steadyErr and (" (" .. tostring(steadyErr) .. ")") or ""))
+check(cacheCounts.sort == 0, "steady-state frames perform 0 table.sort calls (got " .. cacheCounts.sort .. ")")
+check(cacheCounts.sharesOf == 0, "steady-state frames perform 0 Polities:sharesOf calls (got " .. cacheCounts.sharesOf .. ")")
+check(cacheCounts.sharesLine == 0, "steady-state frames perform 0 Polities:sharesLine calls (got " .. cacheCounts.sharesLine .. ")")
+check(cacheCounts.ownsSystem == 5,
+    "steady-state frames do not call PlayerFaction:ownsSystem in influenceList (expected 5 from currentSystem, got " .. cacheCounts.ownsSystem .. ")")
+
+-- Mutate underlying data within refresh window -> still cached until 0.25s elapses
+PolitiesMock.ledger[1] = { relief = 0.09 }
+sharesLineMap[1] = "You 49%  ·  Concord 51%"
+mockGame.simTime = 200.24
+resetCapture()
+FactionsTab(mockStation, 1600, 900)
+check(anyContains(capture.texts, "contracts +5.0%  ·  bounties +3.0%  ·  trade +2.0%"),
+    "retains cached ledger string while within 0.25s refresh interval")
+
+-- Advance simTime past 0.25s -> refreshes automatically
+mockGame.simTime = 200.26
+resetCapture()
+FactionsTab(mockStation, 1600, 900)
+check(anyContains(capture.texts, "relief +9.0%"),
+    "refreshes ledger string once 0.25s refresh interval elapses")
+check(anyContains(capture.texts, "You 49%  ·  Concord 51%"),
+    "refreshes sharesLine once 0.25s refresh interval elapses")
+
+-- Immediate invalidation on CLAIM at the exact same simTime
+mockGame.simTime = 200.30
+resetCapture()
+capture.clickPattern = "CLAIM "
+FactionsTab(mockStation, 1600, 900)
+
+-- Next frame at SAME simTime (0s elapsed) must reflect Altair as HELD ahead of Sirius
+resetCapture()
+FactionsTab(mockStation, 1600, 900)
+local idxAltairAfter, idxSiriusAfter = nil, nil
+for idx, text in ipairs(capture.texts) do
+    if text == "Altair" and not idxAltairAfter then idxAltairAfter = idx end
+    if text == "Sirius" and not idxSiriusAfter then idxSiriusAfter = idx end
+end
+check(idxAltairAfter ~= nil and idxSiriusAfter ~= nil and idxAltairAfter < idxSiriusAfter,
+    "claiming Altair immediately invalidates cache and promotes Altair ahead of Sirius at same simTime")
+check(anyContains(capture.texts, "charter +5.0%"),
+    "claiming Altair immediately refreshes cached ledger text at same simTime")
+
+-- Immediate invalidation on diplomacy actions (signTruce, signPact, declareWar)
+FactionsMock.polities = function()
+    return {
+        list = {
+            { id = "p1", name = "Concord", isPlayer = false },
+        },
+    }
+end
+PlayerFaction.diplomacyStatus = function()
+    return {
+        stance = "rivalry",
+        truceRemaining = 0,
+        canTruce = true,
+        truceCost = 1000,
+        canPact = true,
+        pactCost = 1000,
+        canDeclareWar = true,
+    }
+end
+PlayerFaction.signTruce = function()
+    PolitiesMock.ledger[1] = { truce_event = 0.07 }
+    return true, nil
+end
+PlayerFaction.signPact = function()
+    PolitiesMock.ledger[1] = { pact_event = 0.08 }
+    return true, nil
+end
+PlayerFaction.declareWar = function()
+    PolitiesMock.ledger[1] = { war_event = 0.06 }
+    return true, nil
+end
+
+local diplomacyChecks = {
+    { button = "TRUCE ", expected = "truce_event +7.0%", label = "signTruce" },
+    { button = "PACT ", expected = "pact_event +8.0%", label = "signPact" },
+    { button = "WAR", expected = "war_event +6.0%", label = "declareWar" },
+}
+for _, dc in ipairs(diplomacyChecks) do
+    -- Switch to galaxy mode
+    resetCapture()
+    capture.clickPattern = "FACTIONS"
+    FactionsTab(mockStation, 1600, 900)
+
+    -- Trigger diplomacy action at same simTime
+    resetCapture()
+    capture.clickPattern = dc.button
+    FactionsTab(mockStation, 1600, 900)
+
+    -- Switch back to empire mode at same simTime
+    resetCapture()
+    capture.clickPattern = "YOUR FACTION"
+    FactionsTab(mockStation, 1600, 900)
+
+    -- Render empire mode at same simTime and verify immediate invalidation
+    resetCapture()
+    FactionsTab(mockStation, 1600, 900)
+    check(anyContains(capture.texts, dc.expected),
+        dc.label .. " immediately invalidates influence cache at same simTime")
+end
 
 print(string.format("\ntest-station-tabs: %d passed, %d failed", passed, failed))
 if failed > 0 then os.exit(1) end
