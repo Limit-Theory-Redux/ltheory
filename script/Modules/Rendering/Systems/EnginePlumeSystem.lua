@@ -87,7 +87,16 @@ local PLUME_TYPES = {
 }
 local MIN_STEPS, MAX_STEPS = 8, 16
 
-local meshHead, meshCube, shaderHead, shaderPlume, DrawBlock
+---@type Mesh
+local meshHead
+---@type Mesh
+local meshCube
+---@type Shader
+local shaderHead
+---@type Shader
+local shaderPlume
+---@type ShaderBlockType
+local DrawBlock
 local function ensureResources()
     if meshHead then return end
     meshHead = Primitive.Billboard(-1, -1, 1, 1)
@@ -97,6 +106,10 @@ local function ensureResources()
     DrawBlock = shaderHead:blockType("DrawBlock")
 end
 
+---@param x number
+---@param a number
+---@param b number
+---@return number
 local function clamp(x, a, b) return math.max(a, math.min(b, x)) end
 
 ---@class HullLampPoint
@@ -182,6 +195,7 @@ end
 ---@param ships { entity: Entity, team?: string }[]
 function EnginePlumeSystem:update(dt, ships)
     self.time = (self.time + dt) % 1000
+    ---@type table<string, boolean>
     local seen = {}
     local plumes = self.plumes
     local count = 0
@@ -297,6 +311,13 @@ function EnginePlumeSystem:update(dt, ships)
                     local headShare = thClamped
                     local widthShare = 0.35 + (travel and 0.95 or 0.65) * thClamped
 
+                    ---@param i integer
+                    ---@param x number
+                    ---@param y number
+                    ---@param z number
+                    ---@param head number
+                    ---@param width number
+                    ---@param length number
                     local function add(i, x, y, z, head, width, length)
                         count = count + 1
                         local p = plumes[count]
@@ -383,13 +404,14 @@ end
 --- Writes the plume's world matrix (camera-relative) straight into the draw
 --- block: `Matrix.LookUp(p - eye, -f, OrthoVector(f))` without allocating a
 --- native matrix (and its finalizer) per plume per pass every frame.
----@param m ffi.cdata* float[16], column-major
+---@param m table<integer, number> float[16], column-major
 ---@param p { x: number, y: number, z: number, fx: number, fy: number, fz: number } plume
 ---@param eye Position
 local function writeWorld(m, p, eye)
     local ilen = 1 / math.sqrt(p.fx * p.fx + p.fy * p.fy + p.fz * p.fz)
     local fx, fy, fz = -p.fx * ilen, -p.fy * ilen, -p.fz * ilen
     -- Math.OrthoVector of the plume direction (-f)
+    ---@type number, number, number
     local ux, uy, uz
     if math.abs(fy) < 0.5 then
         ux, uy, uz = -fz, 0, fx
@@ -457,7 +479,7 @@ local function drawVolumetricPlumes(pass, shader, mesh, plumes, eye, time)
         local dx, dy, dz = p.x - eye.x, p.y - eye.y, p.z - eye.z
         local dist = math.sqrt(dx * dx + dy * dy + dz * dz)
 
-        local d = pass:alloc(DrawBlock)
+        local d = pass:alloc(DrawBlock) --[[@as DrawBlockData]]
         local m = d.mWorld
         m[0], m[1], m[2], m[3] = rx * width, ry * width, rz * width, 0
         m[4], m[5], m[6], m[7] = ux * width, uy * width, uz * width, 0
@@ -490,7 +512,7 @@ local function drawHeads(pass, shader, mesh, plumes, eye)
                 and math.abs(p.x + p.y + p.z) < math.huge) then
             goto next_head
         end
-        local d = pass:alloc(DrawBlock)
+        local d = pass:alloc(DrawBlock) --[[@as DrawBlockData]]
         writeWorld(d.mWorld, p, eye)
         local user = d.drawUser
         user[0], user[1], user[2], user[3] = p.r, p.g, p.b, p.alpha

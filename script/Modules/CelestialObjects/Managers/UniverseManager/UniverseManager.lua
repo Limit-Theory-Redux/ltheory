@@ -67,7 +67,7 @@ function UniverseManager:createUniverse(ruleset, seed)
     universe:add(CoreComponents.Type("None"))
     self:_applyOverrides(rng, universe, cfg.overrides and cfg.overrides.universe)
 
-    local context = GenerationContext()
+    local context = GenerationContext() --[[@as GenerationContext]]
     local sysCount = RuleEvaluator.evaluate(rng, cfg.starSystems.count, context)
     Log.Debug("Generating %d star systems", sysCount)
 
@@ -98,7 +98,7 @@ end
 --- Apply override configurations to an entity
 ---@param rng RNG
 ---@param parent Entity
----@param overrides { type: string, position?: Position, components?: table<string, unknown> }[]|nil
+---@param overrides { type: string, position?: Position, components?: table<string, number|string|boolean|Position> }[]|nil
 function UniverseManager:_applyOverrides(rng, parent, overrides)
     if not overrides or not parent then return end
     for _, def in ipairs(overrides) do
@@ -113,7 +113,8 @@ function UniverseManager:_applyOverrides(rng, parent, overrides)
         for compName, value in pairs(def.components or {}) do
             local component = CoreComponents[compName] or SpatialComponents[compName] or CelestialComponents[compName]
             if component then
-                entity:add(component(value))
+                local compCtor = component --[[@as fun(val: unknown): Component]]
+                entity:add(compCtor(value))
             else
                 Log.Warn("Unknown component %s for entity %s", compName, def.type)
             end
@@ -237,6 +238,7 @@ end
 ---@param orbits number[] the planets' orbits, ascending
 ---@return { orbit: number, width: number }[]
 function UniverseManager:_beltGaps(orbits)
+    ---@type { orbit: number, width: number }[]
     local gaps = {}
     for i = 1, #orbits - 1 do
         local inner, outer = orbits[i], orbits[i + 1]
@@ -259,6 +261,7 @@ end
 ---@param count number
 ---@return number[]
 function UniverseManager:_calculateOrbits(_rng, rule, count)
+    ---@type number[]
     local orbits = {}
     local min = rule.min or 0.7
     local max = rule.max or 4.0
@@ -275,6 +278,7 @@ end
 --- (base hours), whether it keeps a magnetic field (above a size, in Earth
 --- radii; nil never), and its size range (Earth radii; nil: by orbit, below).
 local PT = Enums.Gen.PlanetTypes
+---@type table<string, { density: number, albedo: number, day: number, field?: number, size?: number[], giant?: boolean }>
 local PLANET_PHYSICS = {
     [PT.Rocky]    = { density = 5500, albedo = 0.3,  day = 24, field = 0.5 },
     [PT.Desert]   = { density = 5500, albedo = 0.3,  day = 24 },
@@ -368,6 +372,7 @@ local function hasMagneticField(bodyType, size)
 end
 
 --- Attach a spatial zone to an entity
+---@param self UniverseManager
 ---@param parent Entity
 ---@param rng RNG
 ---@param cfg Ruleset
@@ -453,10 +458,12 @@ function UniverseManager:_generatePlanet(rng, cfg, context)
         return nil
     end
 
+    ---@type number
     local orbitRadius = context:get("orbitRadius") or 1.0
     local planetType = RuleEvaluator.evaluate(pRNG, cfg.planets.aspects.type, context, "planets.aspects.type") or Enums.Gen.PlanetTypes.Rocky
     context:set("planetType", planetType)
 
+    ---@type number
     local size
     if planetType == Enums.Gen.PlanetTypes.Rocky or planetType == Enums.Gen.PlanetTypes.Desert then
         size = math.min(2.0, math.max(0.5, (0.5 + orbitRadius * 0.3) * pRNG:getUniformRange(0.8, 1.2)))
@@ -466,7 +473,11 @@ function UniverseManager:_generatePlanet(rng, cfg, context)
         size = math.min(10.0, math.max(5.0, (6.0 + orbitRadius * 0.3) * pRNG:getUniformRange(0.85, 1.15)))
     elseif PLANET_PHYSICS[planetType] and PLANET_PHYSICS[planetType].size then
         local range = PLANET_PHYSICS[planetType].size
-        size = pRNG:getUniformRange(range[1], range[2])
+        if range then
+            size = pRNG:getUniformRange(range[1], range[2])
+        else
+            size = 1.0
+        end
     else
         size = 1.0
     end
@@ -561,7 +572,7 @@ function UniverseManager:_generatePlanet(rng, cfg, context)
 
     local moonCount = RuleEvaluator.evaluate(pRNG, cfg.moons.count, context) or 0
     for _ = 1, moonCount do
-        local moonContext = GenerationContext()
+        local moonContext = GenerationContext() --[[@as GenerationContext]]
         moonContext:set("parentPosition", planetAbsPos)
         moonContext:set("eccentricity", context:get("eccentricity"))
         moonContext:set("inclination", context:get("inclination"))
@@ -750,6 +761,7 @@ function UniverseManager:_generateAsteroidRing(rng, cfg, context)
     local widthAU = RuleEvaluator.evaluate(rRNG, cfg.asteroidRings.aspects.width, context, "asteroidRings.aspects.width") or 0.1
     context:set("ringWidth", widthAU)
 
+    ---@type number
     local parentIncl = context:get("inclination") or 0
     local ringInclination = parentIncl + rRNG:getUniformRange(-3, 3)
     context:set("ringInclination", ringInclination)
@@ -757,6 +769,7 @@ function UniverseManager:_generateAsteroidRing(rng, cfg, context)
     -- Ring orbits around the planet, not the star.
     -- Use planet scale * multiplier for ring radius (like Saturn's rings = ~1.5-3x planet radius)
     local parentPos = context:get("parentPosition") or Position(0, 0, 0)
+    ---@type number
     local planetScale = context:get("planetScale") or 1000
     local ringRadius = planetScale * (2.0 + rRNG:getUniform() * 3.0)  -- 2-5x planet radius
     -- Ring entity sits at planet center (no Orbit component — ring radius stored on AsteroidBeltComponent)

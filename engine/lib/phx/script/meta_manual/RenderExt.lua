@@ -43,6 +43,7 @@
 ---@field public Load fun(vsName: string, fsName: string): Shader
 ---@field public blockType fun(self: Shader, name: string): ShaderBlockType
 ---@field public reload fun(self: Shader): boolean
+---@field public free fun(self: Shader)
 
 --------------------------------------------------------------------------------
 -- Pipeline & Sampler (ffi_ext/Pipeline.lua, ffi_ext/Sampler.lua)
@@ -76,6 +77,7 @@
 ---@field public getDataBytes fun(self: Tex2D, pf: PixelFormat, df: DataFormat): Bytes
 ---@field public setDataBytes fun(self: Tex2D, data: Bytes|ffi.cdata*, pf: PixelFormat, df: DataFormat)
 ---@field public setTexel fun(self: Tex2D, x: integer, y: integer, r: number, g: number, b: number, a: number)
+---@field public free fun(self: Tex2D)
 
 ---@class Tex3D
 ---@field public Create fun(sx: integer, sy: integer, sz: integer, format: TexFormat, desc?: TexDesc): Tex3D

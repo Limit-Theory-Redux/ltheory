@@ -89,8 +89,7 @@ end
 
 -- Each belt's rocks in a grid (RockIndex, Rust): built once per rock list,
 -- at the rocks' resting places relative to the belt's origin
----@type table<Entity, RockIndexEntry>
-local rockIndexes = setmetatable({}, { __mode = "k" })
+local rockIndexes = setmetatable({}, { __mode = "k" }) --[[@as table<Entity, RockIndexEntry>]]
 
 --- The grid of a belt's rocks.
 ---@param beltEntity Entity
@@ -175,12 +174,31 @@ end
 ---@field byIdx table<integer, SpawnedRockEntry>
 ---@field byEntity table<Entity, SpawnedRockEntry>
 
+---@class AsteroidFragmentState
+---@field entity Entity
+---@field transform TransformComponent
+---@field rb RigidBody
+---@field vis AsteroidVisualState
+---@field pos Position
+---@field vx number
+---@field vy number
+---@field vz number
+---@field rot Quat
+---@field spinAxis Vec3f
+---@field spinSpeed number
+---@field baseScale number
+---@field age number
+---@field life number
+
+---@type table<Entity, table<integer, Entity>>
 local spawnedAsteroids = {}  -- [beltEntity] = { [asteroidIndex] = entity }
 ---@type SpawnedBeltRecord[]
 local spawnedBelts = {}      -- dense 1-based list of active belts with spawned rocks
 ---@type table<Entity, SpawnedBeltRecord>
 local spawnedBeltsByEntity = {}
+---@type table<Entity, table<integer, boolean>>
 local depletedAsteroids = {} -- [beltEntity] = { [asteroidIndex] = true }
+---@type AsteroidFragmentState[]
 local activeFragments = {}   -- array of flying 3D fracture chunk states
 ---@type ffi.namespace*|nil
 local fragLibphx = nil
@@ -189,6 +207,7 @@ local fragSpinQuat = nil
 local fragRng = RNG.Create(90421)
 local timeSinceUpdate = 0
 local wasWarping = false     -- the drive engaged at the last update
+---@type Position|nil
 local clearedFor = nil       -- the warp destination already moved clear of the rocks
 local totalSpawned = 0       -- Global count across all belts/rings
 
@@ -266,7 +285,9 @@ local function removeSpawnedEntry(beltEntity, idx)
 end
 
 -- Reused across calls (and across belts within one `update()`).
+---@type integer[]
 local candidateIdx = {}
+---@type number[]
 local candidateDistSq = {}
 
 --- Spawn tumbling 3D rock chunks flying off a fracturing or shattering asteroid.
@@ -351,7 +372,7 @@ local function spawnFragments(origin, radius, visState, stage, minerPos)
             fragRb:setRot(rot)
             fragRb:setScale(fragScale)
             assert(fragEnt:get(PhysicsComponents.RigidBody)):setRigidBody(fragRb)
-            local tr = assert(fragEnt:get(PhysicsComponents.Transform))
+            local tr = assert(fragEnt:get(PhysicsComponents.Transform)) --[[@as TransformComponent]]
             tr:setPos(startPos)
             tr:setRot(rot)
             tr:setScale(fragScale)
@@ -662,6 +683,7 @@ end
 ---@return integer|nil idx
 ---@return number farthestDistSq
 local function findFarthestSpawned(refX, refY, refZ)
+    ---@type Entity|nil, integer|nil, number
     local farBelt, farIdx, farDistSq = nil, nil, -1
     for b = 1, #spawnedBelts do
         local beltRec = spawnedBelts[b]
@@ -766,7 +788,7 @@ local function spawnAsteroid(beltEntity, idx, physicsWorld)
     if mesh then
         -- Its mineral tint from the same seed the far rock's shader used
         local material = Materials.Asteroid:instance()
-        material:params().tintSeed = AsteroidMotion.of(a).phase / (2 * math.pi)
+        ;(material:params() --[[@as { tintSeed: number }]]).tintSeed = AsteroidMotion.of(a).phase / (2 * math.pi)
         material:commit()
         local render = entity:add(RenderComp({ { mesh = mesh, material = material } }))
         -- It takes the place of the rock the field drew: no fade in
@@ -840,7 +862,9 @@ function AsteroidFieldSystem:update(dt, beltEntities, physicsWorld, refEntity)
     -- is solid yet
     local budget = (landed or totalSpawned == 0) and LANDING_SPAWN_BURST or MAX_SPAWN_PER_UPDATE
 
+    ---@type number|nil, number|nil, number|nil
     local refX, refY, refZ
+    ---@type { x: number, y: number, z: number, r: number }|nil
     local clear
     if refEntity then
         local rbCmp = refEntity:get(PhysicsComponents.RigidBody)
@@ -878,7 +902,7 @@ function AsteroidFieldSystem:update(dt, beltEntities, physicsWorld, refEntity)
                 r = rb:getBoundingRadius() + (Config.game.travelDrive.asteroidClearance or 0) }
         end
     end
-    if not refX then
+    if not refX or not refY or not refZ then
         local eye = CameraManager:getEye()
         if not eye then return end
         refX, refY, refZ = eye.x, eye.y, eye.z
@@ -894,6 +918,7 @@ function AsteroidFieldSystem:update(dt, beltEntities, physicsWorld, refEntity)
         end
     end
 
+    ---@type { belt: Entity, idx: integer, distSq: number }[]
     local pool = {}
     for _, beltEntity in ipairs(beltEntities) do
         local beltCmp = beltEntity:get(CelestialComponents.AsteroidBelt)
@@ -1039,6 +1064,7 @@ end
 --- Get all currently spawned asteroid entities (for map, labels, etc.)
 ---@return SpawnedAsteroidEntry[] Array of { entity, label, pos, scale, field, asteroid }
 function AsteroidFieldSystem:getSpawnedEntities()
+    ---@type SpawnedAsteroidEntry[]
     local result = {}
     for beltEntity, spawned in pairs(spawnedAsteroids) do
         local beltCmp = beltEntity:get(CelestialComponents.AsteroidBelt)
@@ -1069,7 +1095,9 @@ end
 ---@param beltEntity Entity
 ---@return integer[] indices Array of asteroid indices (1-based into asteroid data)
 function AsteroidFieldSystem:getSpawnedIndices(beltEntity)
+    ---@type integer[]
     local result = {}
+    ---@type table<integer, boolean>
     local seen = {}
     local spawned = spawnedAsteroids[beltEntity]
     if spawned then

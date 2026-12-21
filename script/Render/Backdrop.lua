@@ -6,6 +6,10 @@ local Pipelines = require("Render.Pipelines")
 
 local Backdrop = {}
 
+---@class StarBackgroundParams
+---@field brightnessScale number
+
+---@type ShaderBlockType|nil
 local starParamsType
 
 --- A generated backdrop (`Shared/Generation/Skybox.lua`).
@@ -29,7 +33,8 @@ function Backdrop.draw(backdrop, blendMode)
         local pass = Renderer:currentPass()
         pass:setPipeline(Pipelines.get(shader, Pipelines.Additive))
         starParamsType = starParamsType or shader:blockType('StarBackgroundParams')
-        pass:alloc(starParamsType).brightnessScale = 3
+        local p = pass:alloc(starParamsType) --[[@as StarBackgroundParams]]
+        p.brightnessScale = 3
         pass:drawMesh(backdrop.stars)
     end
 end

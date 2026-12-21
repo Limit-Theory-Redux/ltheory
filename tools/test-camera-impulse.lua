@@ -204,13 +204,6 @@ HeadlessEnv.setGlobal("Meridian", mockMeridian)
 
 local Units = require("Shared.Units")
 local CameraImpulse = require("Modules.Cameras.Managers.CameraImpulse")
----@class TestSpeedFeelSystem
----@field getShakeIntensity fun(self: TestSpeedFeelSystem): number
----@field enable fun(self: TestSpeedFeelSystem, game: Meridian)
----@field onPreRender fun(self: TestSpeedFeelSystem, ev: { deltaTime: fun(): number })
----@field resetState fun(self: TestSpeedFeelSystem)
-
----@type TestSpeedFeelSystem
 local SpeedFeelSystem = require("Modules.Rendering.Systems.SpeedFeelSystem")
 local UserSettings = require("Shared.UserSettings")
 local DebrisImpact = require("Shared.Helpers.DebrisImpact")
@@ -377,7 +370,7 @@ local mockShipEntity = {
 local rawGame = { playerShip = mockShipEntity, mapMode = 0, player = nil }
 local mockGame = rawGame --[[@as Meridian]]
 SpeedFeelSystem:enable(mockGame)
-local fakeEvent = { deltaTime = function() return 0.05 end }
+local fakeEvent = { deltaTime = function() return 0.05 end } --[[@as EventData]]
 
 -- Case A: shakeIntensity = 0, speedIntensity = 1.0 -> shake is 0, FOV/aberration active
 mockShipSpeed = 1.5

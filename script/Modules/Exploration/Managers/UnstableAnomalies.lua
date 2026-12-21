@@ -81,9 +81,18 @@ local BASE_LIFETIME  = 1800    -- 30 min game time before collapse
 
 UnstableAnomalies.IDENTIFY_RANGE = IDENTIFY_RANGE
 
-local quadMesh, quadShader, QuadDrawBlock
+---@type Mesh
+local quadMesh
+---@type Shader
+local quadShader
+---@type ShaderBlockType
+local QuadDrawBlock
+---@type Mesh
 local beamMesh
 
+---@param sysId integer|nil
+---@param id integer|nil
+---@return string
 local function anomKey(sysId, id)
     return string.format("%d:%d", sysId or 1, id or 1)
 end
@@ -121,7 +130,7 @@ end
 ---@param size number
 local function drawBillboard(pass, eye, wx, wy, wz, r, g, b, alpha, size)
     local m = Matrix.Translation(wx - eye.x, wy - eye.y, wz - eye.z)
-    local d = pass:alloc(QuadDrawBlock)
+    local d = pass:alloc(QuadDrawBlock) --[[@as DrawBlockData]]
     ffi.copy(d.mWorld, m, 64)
     local u = d.drawUser
     u[0], u[1], u[2], u[3] = r, g, b, alpha
@@ -132,7 +141,10 @@ end
 --- The black hole: one ray-traced billboard in the alpha pass (its shadow
 --- hides what is behind it), and a soft glow in the additive pass that keeps
 --- it a point of light from far off.
-local holeShader, HoleDrawBlock
+---@type Shader
+local holeShader
+---@type ShaderBlockType
+local HoleDrawBlock
 local HOLE_SIZE = 1.6   -- the disk's outer radius (game units); the shadow is about a ninth of it
 
 local function ensureHoleShader()
@@ -173,7 +185,7 @@ local function makeHoleRenderer(anom)
             local ct = cam and cam:get(PhysicsComponents.Transform)
             if ct then camUp = ct:getRot():getUp() end
             pass:setPipeline(Pipelines.get(holeShader, Pipelines.Alpha))
-            local d = pass:alloc(HoleDrawBlock)
+            local d = pass:alloc(HoleDrawBlock) --[[@as DrawBlockData]]
             local m = d.mWorld
             m[0], m[5], m[10], m[15] = 1, 1, 1, 1
             local u = d.drawUser
@@ -316,7 +328,10 @@ function UnstableAnomalies:enterSystem(game)
     local rng = RNG.Create(baseSeed)
 
     -- Prefer linking Secure/Guarded (0..2) <-> Contested/Lawless (3..4)
-    local preferred, fallback = {}, {}
+    ---@type integer[]
+    local preferred = {}
+    ---@type integer[]
+    local fallback = {}
     for id, sys in ipairs(systems) do
         if id ~= self.currentSystemId then
             local h = sys.hostility or 1
@@ -327,6 +342,7 @@ function UnstableAnomalies:enterSystem(game)
     local pool = #preferred > 0 and preferred or fallback
     if #pool == 0 then return end
 
+    ---@type table<integer, { name: string }>
     local levels = Config.game.hostility.levels
     local count = curH >= 3 and 2 or 1
     local AU = 1.5e7
@@ -377,6 +393,8 @@ function UnstableAnomalies:enterSystem(game)
 end
 
 --- Return the discovered Unstable Anomaly within transitRange, or nil.
+---@param shipPos Position|nil
+---@return UnstableAnomaly|nil
 function UnstableAnomalies:inRange(shipPos)
     if not shipPos then return nil end
     for _, a in ipairs(self.anomalies) do
@@ -476,6 +494,7 @@ end
 ---@return MapArea[]
 function UnstableAnomalies:mapAreas()
     local MapAreas = require("Modules.Exploration.MapAreas")
+    ---@type MapArea[]
     local out = {}
     for _, a in ipairs(self.anomalies) do
         if not a.discovered and not a.collapsed then
@@ -488,6 +507,7 @@ end
 ---@param game Meridian|nil
 ---@return UnstableAnomalyMapEntry[]
 function UnstableAnomalies:mapEntries(game)
+    ---@type UnstableAnomalyMapEntry[]
     local out = {}
     if not game or #self.anomalies == 0 then return out end
     local here = game:shipPosition()
@@ -543,7 +563,10 @@ function UnstableAnomalies:mapEntries(game)
     return out
 end
 
+---@param shipPos Position|nil
+---@return OverviewEntry[]
 function UnstableAnomalies:overviewEntries(shipPos)
+    ---@type OverviewEntry[]
     local out = {}
     if not shipPos then return out end
     for _, a in ipairs(self.anomalies) do
@@ -564,7 +587,9 @@ function UnstableAnomalies:overviewEntries(shipPos)
     return out
 end
 
+---@return table<string, UnstableAnomalyPersisted>
 function UnstableAnomalies:save()
+    ---@type table<string, UnstableAnomalyPersisted>
     local out = {}
     for k, v in pairs(self.persisted) do
         out[k] = { discovered = v.discovered == true, analysed = v.analysed == true, remaining = v.remaining,
@@ -573,6 +598,7 @@ function UnstableAnomalies:save()
     return out
 end
 
+---@param data table<string, { discovered: boolean, analysed: boolean, remaining: number|nil, collapsed: boolean }>
 function UnstableAnomalies:restore(data)
     self.persisted = {}
     for k, v in pairs(data) do

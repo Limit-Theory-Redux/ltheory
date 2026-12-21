@@ -66,6 +66,7 @@ setmetatable(Pipelines, {
 })
 
 -- shader resource id -> state table -> PipelineId
+---@type table<number, table<PipelineState, integer>>
 local cache = {}
 
 --- The `PipelineId` of `shader` drawing with `state`.
@@ -76,7 +77,7 @@ function Pipelines.get(shader, state)
     local resource = assert(tonumber(shader:resourceId()))
     local byState = cache[resource]
     if not byState then
-        byState = setmetatable({}, { __mode = 'k' })
+        byState = setmetatable({}, { __mode = 'k' }) --[[@as table<PipelineState, integer>]]
         cache[resource] = byState
     end
     local pipeline = byState[state]

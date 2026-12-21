@@ -79,7 +79,7 @@ function SolarSystemVisualizer:_walkEntity(entity, physicsWorld)
     -- Recurse into children
     local childrenCmp = entity:get(CoreComponents.Children)
     if childrenCmp then
-        local ls = package.loaded["UI.LoadingScreen"]
+        local ls = package.loaded["UI.LoadingScreen"] --[[@as { tick?: fun() }|nil]]
         for child in childrenCmp:iterChildren() do
             self:_walkEntity(child, physicsWorld)
             if ls and ls.tick then ls.tick() end

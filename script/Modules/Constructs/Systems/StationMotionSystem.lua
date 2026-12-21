@@ -56,7 +56,8 @@ end
 --- Place every moving station part; destroy orphans whose parent station is gone.
 function StationMotionSystem:update()
     local t = self.simTime
-    local eye = CameraManager:getEye()
+    -- Runs every frame from PreRender, also before a camera is active.
+    local eye = CameraManager:findEye()
     ---@type Entity[]|nil
     local orphans
 

@@ -33,8 +33,6 @@
     "script/Modules/Economy/Managers/PlayerStations.lua": 1,
     "script/Modules/Economy/Systems/LootSystem.lua": 1,
     "script/Modules/NPC/Comms.lua": 5,
-    "script/Modules/NPC/FactionNames.lua": 2,
-    "script/Modules/NPC/PolityDoctrines.lua": 4,
     "script/Modules/Rendering/Systems/RenderCoreSystem.lua": 1,
     "script/Shared/Content/ProceduralCatalog.lua": 4,
     "script/Shared/Data/CommsData.lua": 5,

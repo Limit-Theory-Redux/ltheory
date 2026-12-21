@@ -146,6 +146,7 @@ function SystemMap:_buildLayout(state)
     if star then sx, sz = star.pos.x, star.pos.z end
 
     -- How far each planet's things reach from it
+    ---@type table<string, number>
     local reach = {}
     for _, entry in ipairs(state.entities) do
         local parent = entry._parentEntity
@@ -161,6 +162,7 @@ function SystemMap:_buildLayout(state)
 
     -- The star's orbits, innermost first: each gets an even step out from
     -- the star (orbits within a few percent of each other share one)
+    ---@type number[]
     local radii = {}
     for _, entry in ipairs(state.entities) do
         if entry.isPlanet or (entry.isBelt and not entry.isRing) then
@@ -174,6 +176,7 @@ function SystemMap:_buildLayout(state)
         end
     end
     table.sort(radii)
+    ---@type number[]
     local knots = { 0 }
     for _, r in ipairs(radii) do
         if r > knots[#knots] * 1.04 then knots[#knots + 1] = r end
@@ -396,6 +399,7 @@ function SystemMap:collectEntities(state, rootEntity, shipEntity, npcEntries)
     for i = #state.entities, (state._staticCount or #state.entities) + 1, -1 do
         state.entities[i] = nil
     end
+    ---@type table<Entity, SystemMapEntry>
     local live = {}
     for _, npc in ipairs(npcEntries or {}) do
         local kind = PoiIcons.kindOfEntry(npc)
@@ -679,6 +683,7 @@ function SystemMap:updateInput(state, dt)
                 state.selected.parentPos.z + state.selected._clickLocalZ)
         end
 
+        ---@type number, number
         local targetPanX, targetPanY
         if state.selected.clickPos then
             local mx, mz = self:project(state, state.selected.clickPos.x, state.selected.clickPos.z)
@@ -794,6 +799,7 @@ local WELL_INTERDICT = { 1.00, 0.40, 0.30, 0.12 }
 ---@param sy number
 function SystemMap:drawWells(state, cx, cy, x, y, sx, sy)
     local GravityWellSystem = require("Modules.Physics.Systems.GravityWellSystem")
+    ---@type table<Entity, { parentEntity: Entity, radius: number }>
     local byEntity = {}
     for _, zone in ipairs(GravityWellSystem.zones) do byEntity[zone.parentEntity] = zone end
     local minDepth = Config.game.gravityWells.interdiction.minDepth
@@ -937,6 +943,7 @@ function SystemMap:draw(state, x, y, sx, sy)
     end
 
     -- Draw entities
+    ---@type number|nil, number|nil
     local shipX, shipY
     for _, entry in ipairs(state.entities) do
         -- The player's ship: a marker over everything, after the loop
@@ -1017,7 +1024,7 @@ function SystemMap:draw(state, x, y, sx, sy)
         end
         ::next_map_entity::
     end
-    if shipX then
+    if shipX and shipY then
         MapLabels.playerMarker(labels, shipX, shipY, x, y + MapFrame.barHeight, sx, sy - MapFrame.barHeight)
     end
     MapLabels.draw(labels, x, y + MapFrame.barHeight, sx, sy - MapFrame.barHeight)
@@ -1216,6 +1223,7 @@ function SystemMap:drawSelectedInfo(state, right, y)
     DrawEx.SimpleRect(x, ty, cw, 1, Color(1, 1, 1, 0.08))
     ty = ty + 12
 
+    ---@type { [1]: string, [2]: string }[]
     local rows = {}
     if state.shipEntity then
         local shipRb = state.shipEntity:get(PhysicsComponents.RigidBody)

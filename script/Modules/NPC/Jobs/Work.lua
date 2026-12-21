@@ -7,6 +7,10 @@ local Factions = require("Modules.NPC.Factions")
 --- shift is a wait; `NpcSystem:dock` is what puts the worker on the station's
 --- books, and undocking takes it off again.
 ---@class NpcShift: NpcAction
+---@field seconds number
+---@field left number
+---@overload fun(self: NpcShift, seconds: number): NpcShift
+---@overload fun(seconds: number): NpcShift
 local Shift = Subclass("NpcShift", Action, function(self, seconds)
     self.seconds = seconds
     self.left = seconds
@@ -41,9 +45,14 @@ local SCAN_INTERVAL = 0.5
 ---@return NpcAction|nil
 return function(_npc, _ctx)
     local cfg = Config.game.production
-    local job = Actions.Repeat(function(worker, system)
+    local job = Actions.Repeat(
+        ---@param worker NpcRecord
+        ---@param system NpcSystem
+        ---@return NpcAction[]|nil
+        function(worker, system)
         -- Somewhere to work: a station that takes the ship, the nearest one
         -- unless another is picked at random (so they spread out)
+        ---@type StationDock[]
         local docks = {}
         for _, dock in ipairs(system.places.docks or {}) do
             -- Not the player's outposts: they have no crew to join

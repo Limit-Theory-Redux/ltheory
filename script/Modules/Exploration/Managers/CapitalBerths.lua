@@ -13,14 +13,28 @@ local CameraManager  = require("Modules.Cameras.Managers.CameraManager")
 local Pipelines      = require("Render.Pipelines")
 local PlayerFleet    = require("Modules.Constructs.Managers.PlayerFleet")
 
+---@class CapitalBerths
 local CapitalBerths = {
+    ---@type CapitalBerthRecord[]
     berths = {},       -- array of berth records for the current system
+    ---@type table<StationDock, CapitalBerthRecord>
     byDock = {},       -- [dock] = berth
+    ---@type Entity|nil
     visualEntity = nil,
 }
 
-local quadMesh, quadShader, quadBlock
-local beamMesh, beamShader, beamBlock
+---@type Mesh
+local quadMesh
+---@type Shader
+local quadShader
+---@type ShaderBlockType
+local quadBlock
+---@type Mesh
+local beamMesh
+---@type Shader
+local beamShader
+---@type ShaderBlockType
+local beamBlock
 
 local CAPITAL_HULLS = {
     Titan = true,
@@ -58,7 +72,7 @@ end
 ---@param a number
 ---@param size number
 local function drawQuad(pass, eye, wx, wy, wz, r, g, b, a, size)
-    local d = pass:alloc(quadBlock)
+    local d = pass:alloc(quadBlock) --[[@as DrawBlockData]]
     local m = d.mWorld
     m[0], m[5], m[10], m[15] = 1, 1, 1, 1
     m[12], m[13], m[14] = wx - eye.x, wy - eye.y, wz - eye.z
@@ -89,7 +103,7 @@ local function drawLineBeam(pass, eye, ax, ay, az, bx, by, bz, width, r, g, b, a
     local startRel = Vec3f(ax - eye.x, ay - eye.y, az - eye.z)
     local dir = Vec3f(dx / len, dy / len, dz / len)
     local m = Matrix.LookUp(startRel, -dir, Math.OrthoVector(dir))
-    local d = pass:alloc(beamBlock)
+    local d = pass:alloc(beamBlock) --[[@as DrawBlockData]]
     ffi.copy(d.mWorld, m, 64)
     local u = d.drawUser
     u[0], u[1], u[2], u[3] = r, g, b, a
@@ -127,6 +141,8 @@ function CapitalBerths.berthForDock(dock)
     return CapitalBerths.byDock[dock]
 end
 
+---@param _entity Entity
+---@param blendMode BlendMode
 local function renderAll(_entity, blendMode)
     if blendMode ~= BlendMode.Additive then return end
     if #CapitalBerths.berths == 0 then return end
@@ -305,7 +321,9 @@ function CapitalBerths:enterSystem(game)
             local arch = dock.entity.stationArchetype
             local isCave = (arch == "hideout" or arch == "miningOutpost")
             local r = math.max(dock.radius or 0.4, 0.25)
+            ---@type number, number, number
             local dirX, dirY, dirZ
+            ---@type Vec3f, Vec3f
             local rightVec, upVec
             if isCave then
                 -- Align berth directly outside the carved cave mouth (-Z in station local space)
@@ -327,6 +345,7 @@ function CapitalBerths:enterSystem(game)
             local p = dock.position
             local berthPos = Position(p.x + dirX * offset, p.y + dirY * offset, p.z + dirZ * offset)
             local airlockPos = Position(p.x + dirX * airlockOff, p.y + dirY * airlockOff, p.z + dirZ * airlockOff)
+            ---@type CapitalBerthRecord
             local berth = {
                 dock = dock,
                 position = berthPos,

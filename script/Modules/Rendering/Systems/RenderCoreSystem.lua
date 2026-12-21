@@ -93,7 +93,7 @@ local PASS_NAMES = {}
 -- only clears sequential indices `1..#t`.
 local okClear, clearHashTable = pcall(require, 'table.clear')
 if not okClear or type(clearHashTable) ~= 'function' then
-    ---@param t table<integer, number>
+    ---@param t table<EntityId, number>
     clearHashTable = function(t)
         for k in pairs(t) do t[k] = nil end
     end
@@ -107,11 +107,40 @@ local function timedPassesOn()
     return Config.render.debug.timedPasses == true
 end
 
+---@class RenderCorePassSpec
+---@field name string
+---@field bufferOrder BufferName[]
+---@field clear { color?: number[], depth?: number }
+---@field descs { textures: Tex2D[], desc: RenderPassDesc }[]
+
+---@class RenderCoreRenderFnEntry
+---@field fn fun(entity: Entity, blendMode: BlendMode)
+---@field entity Entity
+
+---@class RenderCoreRenderFnList
+---@field n integer
+---@field [integer] RenderCoreRenderFnEntry
+
+---@class RenderCoreLightRect
+---@field light PointLightData
+---@field rx number
+---@field ry number
+---@field rz number
+---@field x integer|nil
+---@field y integer|nil
+---@field w integer|nil
+---@field h integer|nil
+---@field near number
+
+---@class ColorLutEntry
+---@field tex Tex3D
+---@field size integer
+
 --- A scene pass of its own for one material type's draws (profiling).
 ---@class RenderCoreTimedList
 ---@field list SceneList
 ---@field blend BlendMode   the bucket it draws in
----@field spec { name: string, bufferOrder: integer[], clear: table<integer, boolean>, descs: table<integer, unknown> } its scene pass spec (the bucket pass's attachments, kept contents)
+---@field spec RenderCorePassSpec its scene pass spec (the bucket pass's attachments, kept contents)
 ---@field used boolean      it has draws this frame
 ---@field entity Entity|nil the entity of its last transform
 ---@field index integer     that transform
@@ -135,7 +164,7 @@ local function fillTransform(list, rb, scale, eye, fade)
     else
         t.cx, t.cy, t.cz = 0, 0, 0
         t.scale = -1
-        local m = t.world.m
+        local m = t.world.m --[[@as table<integer, number>]]
         m[0], m[5], m[10], m[15] = 1, 1, 1, 1
     end
     t.fade = fade
@@ -162,6 +191,15 @@ local BACKDROP_BLUR_WIDTH = 6
 ---@field dsResX integer
 ---@field dsResY integer
 ---@field postShadersWarm boolean|nil
+---@field passRenderFns RenderCoreRenderFnList
+---@field bodyFade table<EntityId, number>|nil
+---@field bodyFadeA table<EntityId, number>
+---@field bodyFadeB table<EntityId, number>
+---@field passDescCache table<Tex2D, table<string, table<integer, RenderPassDesc>>>
+---@field passes table<RenderingPassName, RenderCorePassSpec>
+---@field frameTimes number[]
+---@field lumSamples number[]|nil
+---@field luts table<string, ColorLutEntry>|nil
 ---@overload fun(self): RenderCoreSystem
 ---@overload fun(): RenderCoreSystem
 local RenderCoreSystem = Class("RenderCoreSystem", function(self)
@@ -193,11 +231,11 @@ function RenderCoreSystem:registerVars()
     self.passRenderFns = { n = 0 }
     -- Double-buffered per-entity fade state (`buildPassLists`): reused in
     -- place across frames to avoid per-frame hash-table allocations.
-    ---@type table<integer, number>|nil
+    ---@type table<EntityId, number>|nil
     self.bodyFade      = nil
-    ---@type table<integer, number>
+    ---@type table<EntityId, number>
     self.bodyFadeA     = {}
-    ---@type table<integer, number>
+    ---@type table<EntityId, number>
     self.bodyFadeB     = {}
     -- Profiling (`Config.render.debug.timedPasses`): the draws of material
     -- types with a `timedPass`, in scene passes of their own, by pass label
@@ -256,7 +294,7 @@ function RenderCoreSystem:registerVars()
     self.buffers         = {}
     -- Single-color-attachment pass descriptors, cached per texture (weak, so
     -- a resized-away buffer takes its descriptors with it); see `colorPassDesc`.
-    self.passDescCache   = setmetatable({}, { __mode = 'k' })
+    self.passDescCache   = setmetatable({}, { __mode = 'k' }) --[[@as table<Tex2D, table<string, table<integer, RenderPassDesc>>>]]
     self:initializeBuffers()
     self.passes = {}
     self.level = 0
@@ -385,7 +423,7 @@ end
 
 --- The `RenderPassDesc` of a scene pass for the current buffers: color
 --- attachments in `bufferOrder` order, the depth-format buffer as depth.
----@param spec { name: string, bufferOrder: string[], descs: { textures: Tex2D[], desc: RenderPassDesc }[], clear: { color?: Color, depth?: number } } scene pass spec made by `registerPasses`
+---@param spec RenderCorePassSpec scene pass spec made by `registerPasses`
 ---@return RenderPassDesc
 function RenderCoreSystem:scenePassDesc(spec)
     local buffers = self.buffers
@@ -403,6 +441,7 @@ function RenderCoreSystem:scenePassDesc(spec)
     end
 
     local desc = RenderPassDesc.Create(spec.name)
+    ---@type Tex2D[]
     local textures = {}
     local colorIndex = 0
     local c = spec.clear.color
@@ -766,7 +805,7 @@ function RenderCoreSystem:buildPassLists(dt)
     local fadeSeconds = (fadeCfg and fadeCfg.enabled and dt and dt > 0) and (fadeCfg.seconds or 0) or 0
     local fadeStep = fadeSeconds > 0 and (dt / fadeSeconds) or 0
     local prevFade = self.bodyFade
-    ---@type table<integer, number>|nil
+    ---@type table<EntityId, number>|nil
     local nextFade = nil
     if fadeSeconds > 0 then
         nextFade = (prevFade == self.bodyFadeA) and self.bodyFadeB or self.bodyFadeA
@@ -777,16 +816,18 @@ function RenderCoreSystem:buildPassLists(dt)
         local rend = entity:get(RenderComp)
         if not rend or not rend:isVisible() then goto next_entity end
 
-        if rend:getRenderFn() then
+        local renderFn = rend:getRenderFn()
+        if renderFn then
             local n = passRenderFns.n + 1
             passRenderFns.n = n
             local fnEntry = passRenderFns[n]
             if not fnEntry then
-                fnEntry = {}
+                fnEntry = { fn = renderFn, entity = entity }
                 passRenderFns[n] = fnEntry
+            else
+                fnEntry.fn = renderFn
+                fnEntry.entity = entity
             end
-            fnEntry.fn = rend:getRenderFn()
-            fnEntry.entity = entity
         elseif rend:getMeshes() then
             -- All meshes of an entity (hull/turrets/thrusters) share the same
             -- rigid-body transform: one transform, written straight into the
@@ -884,6 +925,7 @@ function RenderCoreSystem:colorPassDesc(label, tex, level, clear)
 end
 
 -- `Params` struct types of the filters, by shader name.
+---@type table<string, ShaderBlockType>
 local paramsTypes = {}
 
 --- One post-processing filter pass: the current level of `buffer0` through
@@ -988,7 +1030,10 @@ end
 local MAX_POINT_LIGHTS = 64
 
 -- `lightRects`' list and its entries, reused frame to frame
-local rectPool, rectOut = {}, {}
+---@type RenderCoreLightRect[]
+local rectPool = {}
+---@type RenderCoreLightRect[]
+local rectOut = {}
 
 --- Puts the `k` nearest (by `near`) of `a[1..n]` first, in no order
 --- (quickselect: a partial pass, not a full sort).
@@ -1028,7 +1073,7 @@ end
 --- frame.
 ---@param lights PointLightData[]
 ---@param eye Position
----@return { light: PointLightData, rx: number, ry: number, rz: number, x: integer|nil, y: integer|nil, w: integer|nil, h: integer|nil, near: number }[] `{ light, rx, ry, rz, x, y, w, h, near }`, rx.. camera-relative
+---@return RenderCoreLightRect[] `{ light, rx, ry, rz, x, y, w, h, near }`, rx.. camera-relative
 function RenderCoreSystem:lightRects(lights, eye)
     local rot = CameraManager:getViewRot()
     local fwd, right, up = rot:getForward(), rot:getRight(), rot:getUp()
@@ -1072,11 +1117,12 @@ function RenderCoreSystem:lightRects(lights, eye)
             n = n + 1
             local entry = rectPool[n]
             if not entry then
-                entry = {}
+                entry = { light = light, rx = rx, ry = ry, rz = rz, near = dist - r, x = px, y = py, w = pw, h = ph }
                 rectPool[n] = entry
+            else
+                entry.light, entry.rx, entry.ry, entry.rz, entry.near = light, rx, ry, rz, dist - r
+                entry.x, entry.y, entry.w, entry.h = px, py, pw, ph
             end
-            entry.light, entry.rx, entry.ry, entry.rz, entry.near = light, rx, ry, rz, dist - r
-            entry.x, entry.y, entry.w, entry.h = px, py, pw, ph
             rectOut[n] = entry
         end
     end
@@ -1170,6 +1216,7 @@ function RenderCoreSystem:deferredLighting()
         self.buffers[Enums.BufferName.buffer1], self.buffers[Enums.BufferName.buffer0]
 end
 
+---@param radius number
 function RenderCoreSystem:bloom(radius)
     if not self.postSettings.bloom.enable then return end
 
@@ -1336,7 +1383,7 @@ end
 --- measurement exactly `CAPTURE_READBACK_FRAMES` frames after starting it,
 --- waiting for it if needed: when a read completes otherwise depends on GPU
 --- timing, and with the slow adaptation that timing stays visible.
----@param settings table<string, unknown> post-processing tonemap settings
+---@param settings { autoExpose: { minTarget: number, maxTarget: number } } post-processing tonemap settings
 ---@param dt number
 function RenderCoreSystem:updateAutoExposureTarget(settings, dt)
     local ae = self.autoExposure
@@ -1381,7 +1428,7 @@ end
 
 --- The exposure target for the RGBA8 pixels of a `w` x `h` mip (see
 --- `updateAutoExposureTarget`).
----@param settings table<string, unknown>
+---@param settings { autoExpose: { minTarget: number, maxTarget: number } }
 ---@param bytes Bytes
 ---@param w integer
 ---@param h integer
@@ -1394,6 +1441,7 @@ function RenderCoreSystem:autoExposureTarget(settings, bytes, w, h, dt)
     local maxLumCap = 0.05
     local cols = math.min(w, GRID_COLS)
     local rows = math.min(h, GRID_ROWS)
+    ---@type number[]
     local lumSamples = self.lumSamples or {}
     self.lumSamples = lumSamples
     local n = 0
@@ -1515,6 +1563,7 @@ function RenderCoreSystem:colorLut(file)
     local key = (file and file ~= "") and file or ""
     local cached = self.luts[key]
     if cached then return cached.tex, cached.size end
+    ---@type ColorLutEntry|nil
     local entry
     if key ~= "" then
         local ok, src = pcall(Tex2D.Load, "./res/lut/" .. key .. ".png")
@@ -1531,7 +1580,7 @@ function RenderCoreSystem:colorLut(file)
     if not entry then
         entry = self.luts[""]
         if not entry then
-            local data = ffi.new("uint8_t[32]")
+            local data = ffi.new("uint8_t[32]") --[[@as table<integer, integer>]]
             for i = 0, 7 do
                 data[4 * i] = (i % 2) * 255
                 data[4 * i + 1] = (math.floor(i / 2) % 2) * 255

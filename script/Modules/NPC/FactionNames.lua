@@ -45,9 +45,10 @@ local CLAN_COLORS = {
     { 1.0, 0.3, 0.25 }, { 1.0, 0.55, 0.2 }, { 0.95, 0.3, 0.65 }, { 0.8, 0.45, 0.3 },
 }
 
+---@generic T
 ---@param rng RNG
----@param list any[]
----@return any
+---@param list T[]
+---@return T
 local function pick(rng, list)
     return list[rng:getInt(1, #list)]
 end
@@ -91,6 +92,7 @@ end
 ---@param index integer which clan (its colour)
 ---@return string name, string short, number[] color
 function FactionNames.clan(rng, used, index)
+    ---@type string
     local short
     for _ = 1, 20 do
         if rng:getUniform() < 0.25 then

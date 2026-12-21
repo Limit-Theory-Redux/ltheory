@@ -97,18 +97,30 @@ local function clamp(v, lo, hi)
     return v
 end
 
----@param list any
+---@class PolityArchetypeRaw
+---@field id string
+---@field title string
+---@field voiceTag? string
+---@field mottoes? string[]
+---@field ethos string
+---@field origin string
+---@field news? { capture?: string[], loss?: string[], raid?: string[], truce?: string[] }
+---@field modifiers? table<string, number>
+---@field contractWeights? table<string, number>
+
+---@param list string[]|nil
 ---@param label string
 ---@return string[]
 local function expectStringList(list, label)
     assert(type(list) == "table" and #list > 0, label .. " must be a non-empty list of strings")
+    ---@cast list string[]
     for i, v in ipairs(list) do
         assert(type(v) == "string" and v ~= "", string.format("%s[%d] must be a non-empty string", label, i))
     end
     return list
 end
 
----@param raw any
+---@param raw table<string, number>|nil
 ---@param where string
 ---@return PolityModifiers
 local function validateModifiers(raw, where)
@@ -126,16 +138,17 @@ local function validateModifiers(raw, where)
     }
     if raw == nil then return out end
     assert(type(raw) == "table", where .. ".modifiers must be a table")
+    local outMap = out --[[@as table<string, number>]]
     for k, v in pairs(raw) do
         local bound = MODIFIER_BOUNDS[k]
         assert(bound ~= nil, string.format("%s.modifiers: unknown modifier '%s'", where, tostring(k)))
         assert(type(v) == "number", string.format("%s.modifiers.%s must be a number", where, tostring(k)))
-        out[k] = clamp(v, bound.min, bound.max)
+        outMap[k] = clamp(v, bound.min, bound.max)
     end
     return out
 end
 
----@param raw any
+---@param raw table<string, number>|nil
 ---@param where string
 ---@return table<string, number>
 local function validateContractWeights(raw, where)
@@ -150,12 +163,13 @@ local function validateContractWeights(raw, where)
     return out
 end
 
----@param raw any
+---@param raw PolityArchetypeRaw[]|nil
 ---@param group string
 ---@param byId table<string, PolityArchetype>
 ---@return PolityArchetype[]
 local function validateGroup(raw, group, byId)
     assert(type(raw) == "table", string.format("polity_doctrines.toml: missing [[%s]] entries", group))
+    ---@cast raw PolityArchetypeRaw[]
     local minCount = MIN_COUNTS[group] or 1
     assert(#raw >= minCount, string.format("polity_doctrines.toml: [[%s]] needs at least %d entries (got %d)",
         group, minCount, #raw))
@@ -213,7 +227,7 @@ end
 ---@return PolityDoctrinesConfig
 function PolityDoctrines.all()
     if cfgCache then return cfgCache end
-    local raw = Toml.load("polity_doctrines.toml")
+    local raw = Toml.load("polity_doctrines.toml") --[[@as { realms?: PolityArchetypeRaw[], clans?: PolityArchetypeRaw[], guilds?: PolityArchetypeRaw[] }]]
     local byId = {} ---@type table<string, PolityArchetype>
     local realms = validateGroup(raw.realms, "realms", byId)
     local clans = validateGroup(raw.clans, "clans", byId)

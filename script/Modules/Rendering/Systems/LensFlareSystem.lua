@@ -6,6 +6,7 @@ local RenderCoreSystem  = require("Modules.Rendering.Systems.RenderCoreSystem")
 -- The flare adds onto the pass it is drawn in.
 ---@type PipelineState
 local flareState = { vertex = VertexLayout.Fullscreen, blend = BlendMode.Additive }
+---@type ShaderBlockType
 local paramsType
 
 local DEFAULT_COLOR = Color(1.0, 0.9, 0.7, 1.0)
@@ -146,6 +147,7 @@ function LensFlareSystem:drawAt(worldPos, opts)
 
     -- Distance falloff: logarithmic so a star stays radiant across the entire
     -- star system (0.1 AU to 50+ AU) while intensifying dramatically up close.
+    ---@type number
     local distFactor
     if opts.maxDist and opts.maxDist < 1e7 then
         distFactor = 1.0 - (dist / maxDist)

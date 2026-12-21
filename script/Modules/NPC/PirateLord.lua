@@ -44,7 +44,13 @@ local function relabel(record, text)
     if record.labelEntry then record.labelEntry.label = text end
 end
 
----@return table<string, unknown>
+---@class PirateLordConfig
+---@field fence { rate: number, contrabandSell: number, contrabandBuy: number }
+---@field storm { standing: number, distance: number, bossHealth: number, bossShield: number, guards: integer, guardHealth: number, share: number, infamy: number }
+---@field plunder { every: number, perSystem: number, perBorder: number, goods: string[] }
+---@field hunters { squad: integer, maxSquad: integer, minInterval: number, interval: number, perRank: number, distance: number, healthPerRank: number }
+
+---@return PirateLordConfig
 local function cfg()
     return Config.game.pirateLord
 end
@@ -69,6 +75,7 @@ end
 --- The seized hideouts, as den records ({ systemId, label, key }).
 ---@return {systemId: integer, label: string, key: string}[]
 function PirateLord:dens()
+    ---@type { systemId: integer, label: string, key: string }[]
     local out = {}
     for key, s in pairs(self.seized) do out[#out + 1] = { systemId = s.systemId, label = s.label, key = key } end
     table.sort(out, function(a, b) return a.key < b.key end)
@@ -160,13 +167,14 @@ function PirateLord:launchStorm(game, dock)
     local clan = dock.faction
     local polity = Factions.polity(clan)
     local short = polity and polity.short or "Clan"
-    local base = Config.game.npc.roles.pirate
+    local base = Config.game.npc.roles.pirate --[[@as NpcRoleStats|nil]]
     local here = game:shipPosition()
     if not here or not base then return end
     -- They come out to meet the player, just off their bow
     local rng = RNG.Create((game.seed or 1) + #dock.key * 7919 + math.floor((game.simTime or 0) * 10))
     local angle = rng:getUniform() * math.pi * 2
     local at = { x = here.x + math.cos(angle) * c.distance, y = here.y, z = here.z + math.sin(angle) * c.distance }
+    ---@type NpcRecord[]
     local records = {}
     local boss = game.npcs:spawn("pirate", game.npcs:near(at, 0.4), rng:get64(), {
         faction = clan,
@@ -251,6 +259,7 @@ function PirateLord:denKey()
         if s.systemId == PF.capitalSystemId then return key, s.label end
     end
     local PlayerStations = require("Modules.Economy.Managers.PlayerStations")
+    ---@type PlayerStation|nil
     local best
     for _, st in ipairs(PlayerStations:all()) do
         if not best or st.systemId == PF.capitalSystemId then best = st end
@@ -345,12 +354,12 @@ function PirateLord:updateHunters(game, dt)
     local rng = RNG.Create((game.seed or 1) + math.floor((game.simTime or 0) * 3))
     local angle = rng:getUniform() * math.pi * 2
     local spot = { x = here.x + math.cos(angle) * h.distance, y = here.y, z = here.z + math.sin(angle) * h.distance }
-    local base = Config.game.npc.roles.security
+    local base = Config.game.npc.roles.security --[[@as NpcRoleStats|nil]]
     local n = self:squadSize()
     for _ = 1, n do
         local hunter = game.npcs:spawn("security", game.npcs:near(spot, 1.0), rng:get64(), {
             faction = realm.id,
-            maxHealth = (base.maxHealth or 500) * (1 + h.healthPerRank * past),
+            maxHealth = ((base and base.maxHealth) or 500) * (1 + h.healthPerRank * past),
         })
         if hunter then
             relabel(hunter, realm.short .. " Bounty Hunter")
@@ -394,6 +403,7 @@ end
 
 ---@return PirateLordSave
 function PirateLord:snapshot()
+    ---@type { key: string, systemId: integer, label: string, clan: string }[]
     local seized = {}
     for key, s in pairs(self.seized) do
         seized[#seized + 1] = { key = key, systemId = s.systemId, label = s.label, clan = s.clan }

@@ -6,8 +6,10 @@
 ----------------------------------------------------------------------------]]
 --
 local Preload = {}
+---@type (fun())[]
 local fns = {}
 
+---@param fn fun()
 function Preload.Add(fn)
     fns[#fns + 1] = fn
 end

@@ -7,6 +7,9 @@ local Action = require("Modules.NPC.Actions.Action")
 ---@class NpcRepeat: NpcAction
 ---@field make fun(npc: NpcRecord, ctx: NpcSystem): NpcAction[]|nil the next round's actions, in the order they run
 ---@field name string
+---@field scan? number
+---@overload fun(self: NpcRepeat, make: fun(npc: NpcRecord, ctx: NpcSystem): (NpcAction[]|nil), name?: string): NpcRepeat
+---@overload fun(make: fun(npc: NpcRecord, ctx: NpcSystem): (NpcAction[]|nil), name?: string): NpcRepeat
 local Repeat = Subclass("NpcRepeat", Action, function(self, make, name)
     self.make = make -- fun(npc, ctx): NpcAction[]|nil, in the order they run
     self.name = name or "Working"

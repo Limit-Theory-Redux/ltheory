@@ -24,7 +24,9 @@ local Factions = require("Modules.NPC.Factions")
 --- faction alone for a while. Paying reparations lifts a hostile standing
 --- just clear of the line at once.
 local Reputation = {
+    ---@type table<string, number>
     standing = {},
+    ---@type (fun(faction: string, old: number, new: number))[]
     listeners = {},
     ---@type table<string, number> faction -> seconds before its standing drifts again
     calm = {},
@@ -124,6 +126,7 @@ end
 --- and the guild.
 ---@return string[]
 function Reputation.factions()
+    ---@type string[]
     local out = {}
     for _, polity in ipairs(Factions.polities().list) do
         if not polity.isPlayer then out[#out + 1] = polity.id end

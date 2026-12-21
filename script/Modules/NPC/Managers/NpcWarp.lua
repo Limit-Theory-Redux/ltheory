@@ -22,9 +22,19 @@ local PhysicsComponents = require("Modules.Physics.Components")
 ---@field scan number seconds to the next interdiction check
 ---@field blocked boolean|nil interdicted at the last check
 
+---@class NpcWarpConfig
+---@field minDistance number
+---@field dropOut number
+---@field brakeRate number
+---@field rampRate number
+
 ---@class NpcWarp
 local NpcWarp = {}
 
+---@param x number
+---@param y number
+---@param z number
+---@return number
 local function length(x, y, z) return math.sqrt(x * x + y * y + z * z) end
 
 --- An armed ship hostile to `record`, within interdiction range, while
@@ -66,7 +76,7 @@ end
 ---@param dt number
 ---@return boolean moved
 function NpcWarp.step(system, record, dt)
-    local cfg = Config.game.npc.warp
+    local cfg = Config.game.npc.warp --[[@as NpcWarpConfig]]
     local pilot, body = record.pilot, record.body
     local goal = pilot.goal
     local warp = pilot.warp
@@ -105,6 +115,7 @@ function NpcWarp.step(system, record, dt)
     end
 
     warp.scan = warp.scan - dt
+    ---@type boolean
     local blocked
     if warp.scan <= 0 then
         warp.scan = 0.25
