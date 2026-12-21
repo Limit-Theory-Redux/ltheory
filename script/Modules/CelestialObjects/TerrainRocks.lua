@@ -8,11 +8,11 @@ local ScaleConfig     = require("Config.Gen.UniverseScaleConfig")
 -- The rocks by size, each range on patches of its own, `up` levels above the finest: the cells a patch's side is
 -- parted into (each holds one rock at most), their least and most size (metres), how far they are drawn (metres
 -- from the eye) and, for the mesh's finer balls, how near ({ metres, divisions }, nearest first; else a ball of
--- twenty faces).
+-- twenty faces); `across` the finest patches a side of the patch they lie on. include/terrain_rock_shade has the same.
 local TIERS = {
-    { up = 0, cells = 48, least = 0.1, most = 0.35, far = 55, finer = { { 9, 1 } } },
-    { up = 1, cells = 32, least = 0.35, most = 1, far = 160, finer = { { 12, 2 }, { 45, 1 } } },
-    { up = 3, cells = 24, least = 1, most = 5, far = 650, finer = { { 60, 2 }, { 250, 1 } } },
+    { up = 0, across = 1, cells = 48, least = 0.1, most = 0.35, far = 55, finer = { { 9, 1 } } },
+    { up = 1, across = 2, cells = 32, least = 0.35, most = 1, far = 160, finer = { { 12, 2 }, { 45, 1 } } },
+    { up = 3, across = 8, cells = 24, least = 1, most = 5, far = 650, finer = { { 60, 2 }, { 250, 1 } } },
 }
 -- Where a size's rocks start to shrink away, as a share of how far they are drawn.
 local SHRINK_FROM = 0.75
@@ -21,8 +21,8 @@ local TILE = 48
 local PER_ROW, ROWS = 12, 12
 local SLOTS = PER_ROW * ROWS
 local PER_FRAME = 4
--- Sizes whose largest rocks span fewer of a shadow cascade's texels than this cast nothing into it.
-local SHADOW_TEXELS = 3
+-- Where each size's place starts in the bits `TerrainRocks:under` gives (the first has none to give).
+local PLACE_BITS = { 0, 1, 4 }
 -- A rock's height over its breadth.
 local HEIGHT = 0.7
 
@@ -138,7 +138,8 @@ end
 --- range of sizes on patches as wide as it is seen far. A patch's rocks are placed once on the GPU
 --- (gen/terrain_rocks: how many of each size after counts on Mars and the Moon, by its look's `rocks` and
 --- `rocksRough`), in a tile of an atlas of their own, and drawn as one shared mesh of blocks (vertex/terrain_rock,
---- material/planet_rock). The boulders cast the star's shadow. They are only seen: nothing collides with them.
+--- material/planet_rock). The ground finds their shade from the same tiles (include/terrain_rock_shade). They are
+--- only seen: nothing collides with them.
 ---Design: doc/script/planets.md
 ---@class TerrainRocks
 ---@overload fun(self: TerrainRocks, look: PlanetLookValues): TerrainRocks class internal
@@ -309,40 +310,36 @@ function TerrainRocks:draw(pass, terrain, f, it)
     if open then pass:clearInput(0) end
 end
 
----Draws the rocks large enough to show there into cascade `cas` of the star's shadow map, into the open shadow
----pass (`PlanetTerrain:drawShadow`'s).
----@param pass RenderPass
+---What the ground of the patch `d` needs to find the rocks on it (include/terrain_rock_shade's drawUser[0] y, z, w):
+---their slots in the atlas by size, its place in the patches they lie on, and its level over the finest.
 ---@param terrain PlanetTerrain
----@param f table the frame the patches were drawn in
----@param cas table the cascade
----@param frame ffi.cdata* the cascade's frame (vertex/terrain_shadow's mWorldIT)
-function TerrainRocks:drawShadow(pass, terrain, f, cas, frame)
-    local seen = self.seen
-    if seen.n == 0 or not atlas then return end
-    local worldMetre = f.r / f.radiusM
-    local shader = Cache.Shader('terrain_rock_shadow', 'light/shadow_depth')
-    local DrawBlock = self.shadowBlockType or shader:blockType('DrawBlock')
-    self.shadowBlockType = DrawBlock
-    local open = false
-    for k = 1, seen.n do
-        local s = seen[k]
-        local tier = TIERS[s.tier]
-        local slot = tier.most * worldMetre > SHADOW_TEXELS * cas.texel and slotOf(s.tile, s.tier)
-        if slot then
-            local mesh = rockMesh(tier.cells, 0)
-            mesh:resourceId(Renderer)
-            if not open then
-                pass:setPipeline(Pipelines.get(shader, Pipelines.ShadowCaster))
-                pass:setInput(0, atlas:view(), Samplers.Point)
-                open = true
+---@param d table a patch drawn this frame
+---@param radiusM number the planet's radius (metres)
+---@return number slots, number places, number coarser
+function TerrainRocks:under(terrain, d, radiusM)
+    local coarser = terrain.maxLevel - d.level
+    if self.seen.n == 0 or coarser > TIERS[#TIERS].up then return 0, 0, 0 end
+    local slots, places, base = 0, 0, 1
+    for t, tier in ipairs(TIERS) do
+        if tier.up >= coarser and d.near * radiusM < tier.far then
+            local over = 2 ^ (tier.up - coarser)
+            local ix, iy = math.floor(d.tile.ix / over), math.floor(d.tile.iy / over)
+            local above = terrain.keyOf(d.face, d.level - (tier.up - coarser), ix, iy)
+            local slot = slotOf(over > 1 and terrain.tiles[above] or d.tile, t)
+            if slot then
+                slots = slots + (slot + 1) * base
+                places = places + PLACE_BITS[t] * ((d.tile.ix - ix * over) + tier.across * (d.tile.iy - iy * over))
             end
-            local b = pass:alloc(DrawBlock)
-            fill(b, s, slot, terrain, f)
-            ffi.copy(b.mWorldIT, frame, 64)
-            pass:drawMesh(mesh)
         end
+        base = base * 160
     end
-    if open then pass:clearInput(0) end
+    return slots, places, coarser
+end
+
+---The atlas the rocks' places are kept in (outside any pass).
+---@return Tex2D
+function TerrainRocks.atlas()
+    return atlasTex()
 end
 
 ---A patch's rocks, read now (tests): each { x, y, z its point (planet radii from the patch's centre), size (metres),

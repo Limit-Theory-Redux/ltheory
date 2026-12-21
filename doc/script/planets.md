@@ -370,8 +370,10 @@ Within a few hundred metres, the ground's own material takes over from the far b
   - Each stands on the finest patches' ground, so it does not move as the patches under it refine.
   - `include/terrain_rock` makes each a block of its own: a ball stretched and cut by random planes, turned and
     partly buried. It shrinks away before it is a pixel wide. `material/planet_rock` lights it as the ground.
-  - Boulders cast into the star's shadow map (smaller rocks span too few of its texels). Nothing collides with
-    any of them.
+  - The ground works out the shade of the rocks on it itself (`include/terrain_rock_shade`): each pixel reads the
+    rocks in the four cells toward the star from the same tiles and takes each for a flattened ball, for a shadow
+    and for the sky it hides at its foot. A texel of the star's shadow map spans several rocks, so they do not
+    cast into it, and no rock shades another. Nothing collides with any of them.
 - **Sea.** On the mesh the sea is where the ground lies at its level, so the coastline is the mesh's
   own. Close up its surface has waves at three scales drifting with the wind, a Fresnel reflection of
   the sky along the reflected ray (`atmospherePlanetSpan`), the light scattered back from beneath,

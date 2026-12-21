@@ -37,6 +37,9 @@
 
 #include planet_material
 #include city_lights
+#ifdef PLANET_ROCK_SHADE
+#include terrain_rock_shade
+#endif
 
 // The sunlight left past the planet's ring: the ray from this point toward the
 // sun against the ring plane, through the ring's optical depth where it hits
@@ -507,6 +510,16 @@ void main() {
 
     // What stands between the point and the star (the including material's: the terrain's own shadow).
     shadow *= planetSunShadow(pos, N, L);
+#ifdef PLANET_ROCK_SHADE
+    // And the loose rocks on it, which hide some of its sky as well.
+    if (sea < 1.0) {
+        float metre = terrainRadiusM / rPlanet;
+        vec2 left = rockShade(vertNormal.yz, vertPos, normalize(toLocal * Nb), Lp, terrainRadiusM,
+                              length(pos - eye) * metre, groundFootprint(N) * terrainRadiusM);
+        shadow *= left.x;
+        skyView *= left.y;
+    }
+#endif
 
     // Lit: the terrain's slope against the star, softened at the terminator by the air.
     float terminator = smoothstep(-0.06 - 0.1 * air, 0.12, NL);

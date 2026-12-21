@@ -14,6 +14,7 @@
      direction from it and the centre, precisely); a skirt's is its edge vertex's.
    - `uv.x` how hollow the ground is: its altitude below its neighbours' mean, over their spacing; `uv.y` the
      sea's depth over the vertex (planet radii), from the sea floor the atlas keeps.
+   - `vertNormal.yz` the vertex's place in the grid, for the rocks' shade (include/terrain_rock_shade).
    - `vertNormal.x` the sky's share the ground sees past the terrain round it (gen/terrain_sky); the material
      reads no other normal from the vertex.
 
@@ -70,7 +71,7 @@ void main() {
   vec2 t = texelAt(ij);
   float seaDepth = max(terrainFloor - mix(t.x, t.x + t.y, morph), 0.0);
   uv = vec2(lap / max(length(dx) * 0.5, 1e-12), seaDepth);
-  vertNormal = vec3(skyShareAt(ij), 0.0, 0.0);
+  vertNormal = vec3(skyShareAt(ij), vertex_uv);
   normal = normalize(mat3(mWorldIT) * nLocal);
   pos = centre + toWorld * local;
   gl_Position = mProj * (mView * vec4(pos, 1.0));

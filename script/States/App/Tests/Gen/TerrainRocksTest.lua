@@ -57,11 +57,15 @@ local function place(look)
         local ix, iy = math.floor((PLACE.x + 1) / size), math.floor((PLACE.y + 1) / size)
         for k = 0, SIDE * SIDE - 1 do
             local x, y = ix + k % SIDE, iy + math.floor(k / SIDE)
-            terrain:queueTile(PLACE.face, level, x, y, 0)
             wanted[#wanted + 1] = { key = PlanetTerrain.keyOf(PLACE.face, level, x, y), level = level, ix = x, iy = y }
         end
     end
-    while #terrain.queue > 0 do terrain:generate() end
+    -- A frame makes some of what is asked for and forgets the rest: asked again until all are made.
+    for _ = 1, #wanted do
+        for _, w in ipairs(wanted) do terrain:queueTile(PLACE.face, w.level, w.ix, w.iy, 0) end
+        if #terrain.queue == 0 then break end
+        terrain:generate()
+    end
     -- As if each were drawn this frame, near the eye.
     terrain.drawn = { n = #wanted }
     for k, w in ipairs(wanted) do
