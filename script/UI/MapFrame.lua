@@ -29,6 +29,7 @@ local MAPS = {
 MapFrame.barHeight = BAR_HEIGHT
 
 --- Where each tab was last drawn, for clicks: { mode, x, y, w, h }.
+---@type { mode: integer, x: number, y: number, w: number, h: number }[]
 local tabRects = {}
 
 --- The map whose tab is under a screen position, or nil.
@@ -56,6 +57,10 @@ local function text(font, s, size, x, y, w, h, rgb, a, alignX)
     DrawEx.TextAlpha(font, s, size, x, y, w, h, rgb[1], rgb[2], rgb[3], a or 1, alignX or 0, 0.5)
 end
 
+---@param font string
+---@param size integer
+---@param s string
+---@return number
 local function width(font, size, s)
     return Cache.Font(font, size):getSize(s).z
 end
@@ -152,17 +157,20 @@ function MapFrame.draw(mode, mapCount, x, y, w, h)
     local mapKey = ControlsHelp.keyOf(GeneralActions.CycleMapMode) or "M"
     local topKeys = { mapKey, "Esc" }
     local topLabels = { "switch map", "close" }
+    ---@type number
     local rx = x + w - 44
     for i = 2, 1, -1 do
         local key, what = topKeys[i], topLabels[i]
         local ww = width(FONT, 12, what)
-        rx = rx - ww
-        text(FONT, what, 12, rx, cy - 9, ww + 4, 18, DIM)
+        ---@type number
+        local labelX = rx - ww
+        text(FONT, what, 12, labelX, cy - 9, ww + 4, 18, DIM)
         local kw = width(MONO, 11, key) + 12
-        rx = rx - 8 - kw
-        DrawEx.SimpleBorder(1, rx, cy - 10, kw, 20, Color(1, 1, 1, 0.16))
-        text(MONO, key, 11, rx, cy - 10, kw, 20, SUB_KEY, 1, 0.5)
-        rx = rx - 20
+        ---@type number
+        local keyX = labelX - 8 - kw
+        DrawEx.SimpleBorder(1, keyX, cy - 10, kw, 20, Color(1, 1, 1, 0.16))
+        text(MONO, key, 11, keyX, cy - 10, kw, 20, SUB_KEY, 1, 0.5)
+        rx = keyX - 20
     end
 
     -- Bottom: the map's controls, and why the ship doesn't respond

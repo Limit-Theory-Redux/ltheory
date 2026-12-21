@@ -11,7 +11,7 @@ local Developer = {}
 ---@param id string
 ---@return Scenario
 function Developer.get(id)
-    local scenario = require("Config.Scenarios." .. id)
+    local scenario = require("Config.Scenarios." .. id) --[[@as Scenario]]
     scenario.id = id
     return scenario
 end

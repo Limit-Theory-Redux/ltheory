@@ -17,6 +17,9 @@
 ---@field maxRoll number degrees at full shake
 ---@field frequency number Hz of the slowest wobble (the others run about 2x and 4.6x faster)
 ---@field decay number trauma lost per second
+---@field trauma number
+---@field rumble number
+---@field lastTime number|nil
 local CameraShake = Class("CameraShake", function(self)
     self.maxYaw = 1.0
     self.maxPitch = 1.0
@@ -25,6 +28,7 @@ local CameraShake = Class("CameraShake", function(self)
     self.decay = 1.2
     self.trauma = 0
     self.rumble = 0
+    ---@type number|nil
     self.lastTime = nil
 end)
 
@@ -52,6 +56,9 @@ end
 
 -- A smooth wobble between -1 and 1: three sines at unrelated frequencies and
 -- phases, so it never visibly repeats. `axis` picks the phases.
+---@param t number
+---@param axis number
+---@return number
 local function wobble(t, axis)
     local p = axis * 2.399 -- the golden angle: well-spread phases per axis
     return (math.sin(t * 6.283 + p)

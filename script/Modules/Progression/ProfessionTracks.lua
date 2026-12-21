@@ -5,6 +5,7 @@ local Sfx = require("Shared.Audio.Sfx")
 --- Awards XP automatically during play, computes rank (Novice -> Legend),
 --- announces rank-ups, and exposes passive perk multipliers.
 ---@class ProfessionTracks
+---@field xp table<string, number>
 local ProfessionTracks = {
     xp = {}, -- trackId -> number
 }
@@ -57,6 +58,7 @@ local cfgCache = nil
 local function loadCfg()
     if cfgCache then return cfgCache end
     local raw = Toml.load("professions.toml")
+    ---@type ProfessionRank[]
     local ranks = raw.ranks or {
         { rank = 1, title = "Novice", xp = 0 },
         { rank = 2, title = "Specialist", xp = 100 },
@@ -170,12 +172,15 @@ function ProfessionTracks:all()
     return out
 end
 
+---@return table<string, number>
 function ProfessionTracks:save()
+    ---@type table<string, number>
     local out = {}
     for k, v in pairs(self.xp) do out[k] = v end
     return out
 end
 
+---@param data table<string, number>
 function ProfessionTracks:restore(data)
     self.xp = {}
     for k, v in pairs(data) do self.xp[k] = v end

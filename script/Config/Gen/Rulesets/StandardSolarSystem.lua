@@ -302,6 +302,7 @@ local Ruleset = {
             composition = {
                 type = Enums.Gen.Rule.ByType,
                 parentKey = "ringType",
+                ---@type table<string, OreEntry[]>
                 types = {
                     [Enums.Gen.AsteroidRingTypes.Rocky] = OreData.composition("standard_ring_rocky"),
                     [Enums.Gen.AsteroidRingTypes.Icy] = OreData.composition("standard_ring_icy")
@@ -414,6 +415,7 @@ local Ruleset = {
             composition = {
                 type = Enums.Gen.Rule.ByType,
                 parentKey = "beltType",
+                ---@type table<string, OreEntry[]>
                 types = {
                     [Enums.Gen.AsteroidBeltTypes.Rocky] = OreData.composition("standard_belt_rocky"),
                     [Enums.Gen.AsteroidBeltTypes.Metallic] = OreData.composition("standard_belt_metallic"),

@@ -186,6 +186,7 @@ local function historyPanel(_station, item, W, H)
     local g = game()
     local key = stationKey()
     StationFrame.panel(W, H)
+    ---@type number[]|nil, number|nil
     local samples, at = nil, nil
     if item and key then samples, at = PriceHistory:get(key, item.id) end
     ---@type number, number, number|nil, number|nil

@@ -101,15 +101,22 @@ function SensorPicture.build(sensor, forward, right, up, out)
             local ghost = r.tier == 0 and m ~= nil and m.tier >= 2 and o.lastPos ~= nil
             local bearing, elevation, distance = place(ghost and o.lastPos or o.pos, forward, right, up)
             count = count + 1
+            ---@type SensorContact
             local c
             if contactPool then
-                c = contactPool[count] or objects[count]
-                if not c then
-                    c = {}
+                local pooled = contactPool[count] or objects[count]
+                if pooled then
+                    c = pooled
+                else
+                    local fresh = {}
+                    ---@cast fresh SensorContact
+                    c = fresh
                 end
                 contactPool[count] = c
             else
-                c = {}
+                local fresh = {}
+                ---@cast fresh SensorContact
+                c = fresh
             end
             c.object = o
             c.reading = r

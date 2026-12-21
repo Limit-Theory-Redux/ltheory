@@ -5,6 +5,7 @@ local libphx = require('libphx').lib
 ---@param _mt FfiMetatable<BSP>
 function onDef_BSP(t, _mt)
     t.Create = function(...)
+        ---@type integer
         local e = libphx.Mesh_Validate(...)
         if e ~= 0 then
             Log.Warn('BSP Incoming Mesh Error:')

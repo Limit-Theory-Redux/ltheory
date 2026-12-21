@@ -7,6 +7,7 @@ local libphx = require('libphx').lib
 ---@param _mt FfiMetatable<SDF>
 function onDef_SDF(t, _mt)
     t.FromTex3D = function(tex)
+        ---@type ffi.cdata*?
         local _instance = libphx.SDF_FromTex3D(Renderer, tex)
         return Core.ManagedObject(_instance, libphx.SDF_Free) --[[@as SDF]]
     end

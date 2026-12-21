@@ -24,21 +24,24 @@ function onDef_Tex2D(t, _mt)
     ---@param desc? TexDesc
     ---@return Tex2D
     t.Create = function(sx, sy, format, desc)
+        ---@type ffi.cdata*?
         local _instance
         if desc then
-            _instance = libphx.Tex2D_CreateDesc(Renderer, sx, sy, format, mipsOf(desc), desc.usage or 0)
+            _instance = libphx.Tex2D_CreateDesc(Renderer, sx, sy, format, mipsOf(desc), desc.usage or 0) --[[@as ffi.cdata*?]]
         else
-            _instance = libphx.Tex2D_Create(Renderer, sx, sy, format)
+            _instance = libphx.Tex2D_Create(Renderer, sx, sy, format) --[[@as ffi.cdata*?]]
         end
         return Core.ManagedObject(_instance, libphx.Tex2D_Free) --[[@as Tex2D]]
     end
 
     t.Load = function(name)
+        ---@type ffi.cdata*?
         local _instance = libphx.Tex2D_Load(Renderer, name)
         return Core.ManagedObject(_instance, libphx.Tex2D_Free) --[[@as Tex2D]]
     end
 
     t.ScreenCapture = function()
+        ---@type ffi.cdata*?
         local _instance = libphx.Tex2D_ScreenCapture(Renderer)
         return Core.ManagedObject(_instance, libphx.Tex2D_Free) --[[@as Tex2D]]
     end
@@ -71,6 +74,7 @@ function onDef_Tex2D_t(_t, mt)
     end
 
     mt.__index.deepClone = function(self)
+        ---@type ffi.cdata*?
         local _instance = libphx.Tex2D_DeepClone(self, Renderer)
         return Core.ManagedObject(_instance, libphx.Tex2D_Free) --[[@as Tex2D]]
     end
@@ -80,6 +84,7 @@ function onDef_Tex2D_t(_t, mt)
     end
 
     mt.__index.getDataBytes = function(self, pf, df)
+        ---@type ffi.cdata*?
         local _instance = libphx.Tex2D_GetDataBytes(self, Renderer, pf, df)
         return Core.ManagedObject(_instance, libphx.Bytes_Free) --[[@as Bytes]]
     end

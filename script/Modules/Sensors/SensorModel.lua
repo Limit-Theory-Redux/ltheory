@@ -141,7 +141,7 @@ SensorModel.activityNames = { idle = "Idle", thrust = "Thrusting", firing = "Fir
 ---@field resolutionRule string "background" or "dim"
 ---@field merge boolean unresolved signals in one cell show as one blob
 ---@field echoes table<SensorObject, number> seconds of pulse echo left
----@field reads table<SensorObject, number> the best tier a scan has read
+---@field reads table<SensorObject, integer> the best tier a scan has read
 ---@field progress table<SensorObject, number> the running scan's progress, 0 to 1
 ---@field target SensorObject|nil what the scan aims at
 ---@field scanning boolean
@@ -189,10 +189,10 @@ end
 ---@param dials SensorDials
 ---@return SensorDials
 function SensorModel.copyDials(dials)
-    ---@class SensorDials
+    ---@type table<string, number|boolean>
     local copy = {}
-    for key, value in pairs(dials) do copy[key] = value end
-    return copy
+    for key, value in pairs(dials --[[@as table<string, number|boolean>]]) do copy[key] = value end
+    return copy --[[@as SensorDials]]
 end
 
 --- A view of an object with a position of its own: every other field reads
@@ -332,7 +332,9 @@ local function prepareField(state)
         idx = { field = SensorField.Create(), index = {} }
         state._fieldIndex = idx
     end
-    local field, index = idx.field, {}
+    local field = idx.field
+    ---@type table<SensorObject, integer>
+    local index = {}
     field:clear(ROCK_DIST, COS_GLARE, M.glareMinDistance)
     for _, o in ipairs(state.objects) do
         local p = o.pos
@@ -351,6 +353,7 @@ SensorModel.prepareField = prepareField
 ---@param o SensorObject
 ---@return SensorSurroundings
 function SensorModel.surroundings(state, o)
+    ---@type SensorSurroundings
     local e = { em = 1, heat = 1, light = 1, by = "", blocked = false, background = 0, backgroundWhy = {}, cap = 4 }
     if not o.pos then return e end
     -- (outside evaluate and firePulse, which prepare it once for all objects)
@@ -571,6 +574,7 @@ end
 ---@param state SensorState
 ---@param results table<SensorObject, { tier: integer, why: string, count: integer, passive: { surroundings: { blocked: boolean }, cells: number, snr: number }, sensed: integer, merged?: boolean, group?: SensorObject[] }>
 local function mergeUnresolved(state, results)
+    ---@type SensorObject[]
     local candidates = {}
     for _, o in ipairs(state.objects) do
         local r = results[o]
@@ -587,6 +591,7 @@ local function mergeUnresolved(state, results)
     local field = state._fieldIndex.field
     field:clearCandidates()
     for _, o in ipairs(candidates) do field:addCandidate(o.pos.x, o.pos.y, o.pos.z) end
+    ---@type SensorObject[][]
     local groups = {}
     for g = 1, field:groupCandidates(state.dials.resolution) do groups[g] = {} end
     for i, o in ipairs(candidates) do
@@ -622,6 +627,7 @@ end
 ---@param state SensorState
 ---@return table<SensorObject, SensorResult>
 function SensorModel.evaluate(state)
+    ---@type table<SensorObject, SensorResult>
     local results = {}
     state.evaluations = (state.evaluations or 0) + 1
     prepareField(state)
