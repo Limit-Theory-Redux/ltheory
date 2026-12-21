@@ -125,10 +125,12 @@ function Meridian:loadGame(slot)
     self.flow:to(Phase.Loading, SaveGame.nameOf(slot))
     LoadingScreen.show({
         kind = "load",
-        kicker = "Loading",
-        title = SaveGame.nameOf(slot),
+        kicker = "Relaunch",
+        title = tostring(meta.name or SaveGame.nameOf(slot)),
+        facts = SaveGame.launchFacts(meta),
         minTime = 1.2,
-        steps = { "Reading the save", "Rebuilding the star system", "Restoring your ship and holdings" },
+        steps = { "Locating your beacon", "Rebuilding the star system", "Restocking the stations",
+            "Bringing your ship online" },
     })
     self.pendingLoad = {
         state = state,
@@ -217,10 +219,12 @@ function Meridian:requestNewGame(seed, scenario, pilotName)
     end
     LoadingScreen.show({
         kind = "new",
-        kicker = "New game",
-        title = scenario and scenario.name or "Meridian",
+        kicker = "First launch",
+        title = pilotName,
+        facts = { scenario and scenario.name or "Sandbox" },
         minTime = 1.4,
-        steps = { "Charting the galaxy", "Forming the star system", "Building stations", "Fuelling your ship" },
+        steps = { "Charting the galaxy", "Igniting the star", "Forming the planets", "Seeding the stations",
+            "Fuelling your ship" },
     })
     self.pendingStart = { seed = seed, scenario = scenario, slot = slot, name = pilotName,
         frames = REBUILD_DELAY_FRAMES }

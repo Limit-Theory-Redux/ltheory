@@ -1,5 +1,6 @@
 local DrawEx = require("UI.DrawEx")
 local OrbitSpinner = require("UI.OrbitSpinner")
+local PoiIcons = require("UI.PoiIcons")
 
 --- The loading screens: starting a new game, loading a save, jumping between
 --- systems.
@@ -16,11 +17,36 @@ local OrbitSpinner = require("UI.OrbitSpinner")
 --- on within a long one, never standing still; done, it fills and fades.
 ---
 --- What it shows: a starfield (streaking outward, a jump's warp, when
---- jumping), the title and a subtitle in the destination's colour, the orbit
---- spinner (UI/OrbitSpinner.lua, the busy cursor's moon and orbit), a
---- progress bar with what is being done, and a tip.
+--- jumping) and a tip. Launching a pilot (a first launch or a relaunch) puts
+--- a pilot card at the left -- the pilot's name, a few facts, the steps and
+--- a bar -- beside a star system forming step by step, the pilot's ship
+--- marker arriving last. The rest (the game starting, a jump) show the title
+--- and a subtitle in the destination's colour under the orbit spinner
+--- (UI/OrbitSpinner.lua, the busy cursor's moon and orbit), over a progress
+--- bar with what is being done.
+---@class LoadingScreenCurrent
+---@field kind string "new", "load", "start" or "jump"
+---@field title string
+---@field kicker string|nil
+---@field subtitle string|nil
+---@field facts string[]|nil
+---@field from string|nil
+---@field color number[]
+---@field minTime number
+---@field fadeIn number
+---@field steps string[]
+---@field tip string
+---@field shown TimeStamp
+---@field finished TimeStamp|nil
+---@field target number how far the work is (0..1), from `stage` / `tick`
+---@field stageAt number when that stage began (seconds since shown)
+---@field stageLabel string|nil
+---@field share number the bar as drawn, easing toward the target
+---@field drawnAt number
+
 local LoadingScreen = {
-    current = nil, -- { kind, title, subtitle, color, minTime, shown, finished }
+    ---@type LoadingScreenCurrent|nil
+    current = nil,
 }
 
 local FONT = "Roboto"
@@ -51,11 +77,14 @@ local TIPS = {
 }
 
 --- A small fixed starfield: { x, y (-1..1 about the centre), b (brightness), s (speed) }.
+---@type { a: number, dx: number, dy: number, r: number, b: number, s: number }[]|nil
 local stars = nil
+---@return { a: number, dx: number, dy: number, r: number, b: number, s: number }[]
 local function starfield()
     if stars then return stars end
     stars = {}
     local seed = 12345
+    ---@return number
     local function rnd()
         seed = (seed * 48271) % 2147483647
         return seed / 2147483647
@@ -94,7 +123,8 @@ end
 --- `kicker` is the small line over the title ("Jumping to"); `from` the
 --- system left behind (a jump); `note` a line at the foot in place of a tip.
 --- `fadeIn`: seconds it takes to come up over the view (0: at once).
----@param args { kind: string, title: string, kicker: string|nil, subtitle: string|nil, note: string|nil, from: string|nil, color: number[]|nil, minTime: number|nil, steps: string[]|nil, fadeIn: number|nil }
+--- `facts`: short lines under the pilot's name, on a launch ("new", "load").
+---@param args { kind: string, title: string, kicker: string|nil, subtitle: string|nil, note: string|nil, from: string|nil, color: number[]|nil, minTime: number|nil, steps: string[]|nil, fadeIn: number|nil, facts: string[]|nil }
 function LoadingScreen.show(args)
     local tipIndex = math.floor((os.time() + #(args.title or "")) % #TIPS) + 1
     LoadingScreen.current = {
@@ -102,6 +132,7 @@ function LoadingScreen.show(args)
         title = args.title or "Loading",
         kicker = args.kicker,
         subtitle = args.subtitle,
+        facts = args.facts,
         from = args.from,
         color = args.color or { 0.6, 0.9, 1.0 },
         minTime = args.minTime or 1.2,
@@ -197,6 +228,201 @@ function LoadingScreen.active()
     return LoadingScreen.current ~= nil
 end
 
+------------------------------------------------------------------------------
+-- A launch: the pilot card and the forming system
+------------------------------------------------------------------------------
+
+local PLANET_COLORS = {
+    { 0.79, 0.64, 0.48 }, { 0.50, 0.69, 0.78 }, { 0.66, 0.77, 0.54 }, { 0.60, 0.55, 0.81 }, { 0.82, 0.84, 0.86 },
+}
+--- How flat the orbits are drawn (seen from above the plane, tilted)
+local ORBIT_SQUASH = 0.42
+
+---@param x number
+---@return number
+local function easeOut(x)
+    return 1 - (1 - x) ^ 3
+end
+
+---@param x number
+---@return number
+local function clamp01(x)
+    return math.max(0, math.min(1, x))
+end
+
+--- A crisp filled disc (DrawEx.Circle is a soft glow).
+---@param x number
+---@param y number
+---@param r number
+---@param c Color
+local function disc(x, y, r, c)
+    local n = 20
+    local px, py = x + r, y
+    for i = 1, n do
+        local a = i / n * math.pi * 2
+        local nx, ny = x + math.cos(a) * r, y + math.sin(a) * r
+        DrawEx.SimpleTri(x, y, px, py, nx, ny, c)
+        px, py = nx, ny
+    end
+end
+
+--- Part of an orbit, from the top, `share` of the way round.
+---@param cx number
+---@param cy number
+---@param r number
+---@param share number
+---@param c Color
+local function orbitArc(cx, cy, r, share, c)
+    local n = math.max(1, math.floor(96 * share + 0.5))
+    local a0 = -math.pi / 2
+    local px, py = cx + math.cos(a0) * r, cy + math.sin(a0) * r * ORBIT_SQUASH
+    for i = 1, n do
+        local a = a0 + i / n * share * math.pi * 2
+        local nx, ny = cx + math.cos(a) * r, cy + math.sin(a) * r * ORBIT_SQUASH
+        DrawEx.SimpleLine(px, py, nx, ny, c, 1)
+        px, py = nx, ny
+    end
+end
+
+--- Corner brackets closing on (x, y), `r` from its centre.
+---@param x number
+---@param y number
+---@param r number
+---@param c Color
+local function bracket(x, y, r, c)
+    local l = r * 0.45
+    for _, s in ipairs({ { -1, -1 }, { 1, -1 }, { 1, 1 }, { -1, 1 } }) do
+        local sx, sy = s[1], s[2]
+        DrawEx.SimpleLine(x + sx * r, y + sy * (r - l), x + sx * r, y + sy * r, c, 1.2)
+        DrawEx.SimpleLine(x + sx * r, y + sy * r, x + sx * (r - l), y + sy * r, c, 1.2)
+    end
+end
+
+--- The star system forming: the star lights on the first step, each later
+--- step draws an orbit and sets its planet going, and the pilot's ship
+--- marker flies in on the last; done, a bracket closes on it.
+---@param c LoadingScreenCurrent
+---@param p number how far along, 0..1
+---@param t number seconds since shown
+---@param alpha number
+local function drawForming(c, p, t, alpha)
+    local w, h = Window:width(), Window:height()
+    local cx, cy = w * 0.70, h * 0.52
+    local n = #c.steps
+    local at = p * n
+
+    -- The star, breathing
+    local lit = easeOut(clamp01(at * 1.3))
+    if lit > 0 then
+        local pulse = 1 + 0.07 * math.sin(t * 1.6) + 0.015 * math.sin(t * 7.3)
+        local r = h * 0.085 * lit * pulse
+        DrawEx.Circle(cx, cy, r * 1.6, Color(1.0, 0.62, 0.32, 0.30 * lit * alpha))
+        DrawEx.Circle(cx, cy, r * 0.8, Color(1.0, 0.80, 0.55, 0.65 * lit * alpha))
+        DrawEx.Circle(cx, cy, r * 0.3, Color(1.0, 0.96, 0.88, lit * alpha))
+    end
+
+    -- An orbit and its planet for each later step
+    ---@param i number
+    ---@return number
+    local function radius(i) return h * (0.08 + i * 0.075) end
+    for i = 1, n - 1 do
+        local born = clamp01((at - i) * 1.2)
+        if born > 0 then
+            local r = radius(i)
+            orbitArc(cx, cy, r, born, Color(1, 1, 1, 0.14 * born * alpha))
+            if born >= 1 then
+                local a = t * (0.5 / i) + i * 1.9
+                local col = PLANET_COLORS[(i - 1) % #PLANET_COLORS + 1]
+                local pr = h * (0.011 + 0.006 * ((i * 7) % 3))
+                local px, py = cx + math.cos(a) * r, cy + math.sin(a) * r * ORBIT_SQUASH
+                disc(px, py, pr, Color(col[1] * 0.35, col[2] * 0.35, col[3] * 0.35, alpha))
+                disc(px - pr * 0.2, py - pr * 0.2, pr * 0.78, Color(col[1], col[2], col[3], alpha))
+            end
+        end
+    end
+
+    -- The pilot's ship flies in on the last step
+    local into = clamp01(at - (n - 1))
+    if into > 0 then
+        local r = radius(math.min(2, n - 1)) * 1.12
+        local a = t * 0.22 + 3.9
+        local tx, ty = cx + math.cos(a) * r, cy + math.sin(a) * r * ORBIT_SQUASH - h * 0.035
+        local k = easeOut(into)
+        local sx, sy = tx + (w * 0.98 - tx) * (1 - k), ty + (h * 0.12 - ty) * (1 - k)
+        local a2 = math.min(1, into * 3) * alpha
+        local size = h * 0.045
+        DrawEx.Circle(sx, sy, size * 1.6, Color(TEAL[1], TEAL[2], TEAL[3], 0.45 * a2))
+        PoiIcons.draw("ship-small", sx, sy, size * 0.5, { 0.59, 0.94, 0.91 }, a2)
+        if c.finished then
+            local closing = easeOut(clamp01(since(c.finished) / 0.5))
+            bracket(sx, sy, h * (0.05 - 0.018 * closing), Color(TEAL[1], TEAL[2], TEAL[3], 0.85 * closing * alpha))
+        end
+    end
+end
+
+--- The pilot card: the kicker, the pilot's name, the facts, the steps (done,
+--- under way, to come) and the bar.
+---@param c LoadingScreenCurrent
+---@param p number how far along, 0..1
+---@param share number the bar
+---@param alpha number
+local function drawCard(c, p, share, alpha)
+    local w, h = Window:width(), Window:height()
+    local sc = h / 1080
+    local x = math.max(w * 0.08, 64 * sc)
+    local cw = math.min(w * 0.40, 760 * sc)
+    local n = #c.steps
+    local cardH = 330 * sc
+    local y = h * 0.5 - cardH / 2
+
+    if c.kicker then
+        DrawEx.TextAlpha(FONT_LABEL, c.kicker:upper(), math.floor(14 * sc + 0.5), x, y, cw, 20 * sc,
+            TEAL[1], TEAL[2], TEAL[3], alpha, 0, 0.5)
+    end
+    DrawEx.TextAlpha(FONT_LIGHT, c.title, math.floor(56 * sc + 0.5), x, y + 22 * sc, cw, 70 * sc,
+        0.89, 0.91, 0.93, alpha, 0, 0.5)
+    if c.facts and #c.facts > 0 then
+        DrawEx.TextAlpha(FONT, table.concat(c.facts, "   ·   "), math.floor(16 * sc + 0.5), x, y + 94 * sc, cw,
+            22 * sc, 0.55, 0.58, 0.62, alpha, 0, 0.5)
+    end
+
+    local cur = c.finished and n + 1 or math.min(n, math.floor(p * n) + 1)
+    local rowH = 32 * sc
+    local sy = y + 136 * sc
+    for i, step in ipairs(c.steps) do
+        local ry = sy + (i - 1) * rowH + rowH / 2
+        local dx = x + 5 * sc
+        ---@type number, number, number, number
+        local tr, tg, tb, ta
+        if i < cur then
+            disc(dx, ry, 4 * sc, Color(0.50, 0.54, 0.58, alpha))
+            tr, tg, tb, ta = 0.50, 0.54, 0.58, alpha
+        elseif i == cur then
+            DrawEx.Circle(dx, ry, 12 * sc, Color(TEAL[1], TEAL[2], TEAL[3], 0.5 * alpha))
+            disc(dx, ry, 4.5 * sc, Color(TEAL[1], TEAL[2], TEAL[3], alpha))
+            tr, tg, tb, ta = 0.89, 0.91, 0.93, alpha
+        else
+            disc(dx, ry, 3.5 * sc, Color(1, 1, 1, 0.18 * alpha))
+            tr, tg, tb, ta = 1, 1, 1, 0.24 * alpha
+        end
+        DrawEx.TextAlpha(FONT, step, math.floor(17 * sc + 0.5), x + 22 * sc, ry - rowH / 2, cw, rowH,
+            tr, tg, tb, ta, 0, 0.5)
+    end
+
+    local by = sy + n * rowH + 22 * sc
+    local barW = math.min(360 * sc, cw)
+    DrawEx.SimpleRect(x, by, barW, 2, Color(1, 1, 1, 0.10 * alpha))
+    DrawEx.SimpleRect(x, by, barW * share, 2, Color(TEAL[1], TEAL[2], TEAL[3], 0.95 * alpha))
+    local label = c.finished and "READY" or string.format("%d%%", math.floor(share * 100 + 0.5))
+    DrawEx.TextAlpha(FONT_LABEL, label, math.floor(12 * sc + 0.5), x, by + 10 * sc, barW, 16 * sc,
+        0.44, 0.47, 0.51, alpha, 0, 0.5)
+
+    -- The tip, at the foot under the card
+    local tipSize = math.max(13, math.floor(15 * sc + 0.5))
+    DrawEx.TextAlpha(FONT, c.tip or "", tipSize, x, h - 64 * sc - 2 * tipSize, cw, 2 * tipSize,
+        0.44, 0.47, 0.51, alpha, 0, 0.5)
+end
+
 --- Draw it, over everything.
 function LoadingScreen.draw()
     local c = LoadingScreen.current
@@ -239,6 +465,31 @@ function LoadingScreen.draw()
         end
     end
 
+    -- Progress: toward the stage reached (`stage`/`tick`), creeping smoothly
+    -- within long stages, with clamped visual dt so the bar never teleports.
+    local dt = math.max(0, math.min(0.05, t - (c.drawnAt or 0)))
+    c.drawnAt = t
+    ---@type number
+    local goal
+    if c.finished then
+        goal = 1
+    else
+        local inStage = t - (c.stageAt or 0)
+        goal = math.min(0.97, (c.target or 0) + 0.06 * (1 - math.exp(-inStage / 1.8)))
+    end
+    local rate = c.finished and 12 or 6
+    local eased = (c.share or 0) + (goal - (c.share or 0)) * (1 - math.exp(-dt * rate))
+    c.share = math.max(c.share or 0, eased)
+    local share = c.share
+
+    -- A launch: the pilot card beside the system forming
+    if c.kind == "new" or c.kind == "load" then
+        local p = c.finished and 1 or math.min(1, share / 0.92)
+        drawForming(c, p, t, alpha)
+        drawCard(c, p, share, alpha)
+        return
+    end
+
     -- The spinner, then the kicker, the title and the subtitle (Edge look:
     -- no band, light type, the accent only on the kicker and the bar)
     local sc = h / 1080
@@ -254,23 +505,8 @@ function LoadingScreen.draw()
             col[1] * 0.6 + 0.35, col[2] * 0.6 + 0.35, col[3] * 0.6 + 0.35, alpha, 0.5, 0.5)
     end
 
-    -- Progress: toward the stage reached (`stage`/`tick`), creeping smoothly
-    -- within long stages, with clamped visual dt so the bar never teleports.
     local barW = math.min(640 * sc, w * 0.6)
     local bx, by = cx - barW / 2, cy + 196 * sc
-    local dt = math.max(0, math.min(0.05, t - (c.drawnAt or 0)))
-    c.drawnAt = t
-    local goal
-    if c.finished then
-        goal = 1
-    else
-        local inStage = t - (c.stageAt or 0)
-        goal = math.min(0.97, (c.target or 0) + 0.06 * (1 - math.exp(-inStage / 1.8)))
-    end
-    local rate = c.finished and 12 or 6
-    local eased = (c.share or 0) + (goal - (c.share or 0)) * (1 - math.exp(-dt * rate))
-    c.share = math.max(c.share or 0, eased)
-    local share = c.share
     DrawEx.SimpleRect(bx, by, barW, 2, Color(1, 1, 1, 0.10 * alpha))
     DrawEx.SimpleRect(bx, by, barW * share, 2, Color(TEAL[1], TEAL[2], TEAL[3], 0.95 * alpha))
     DrawEx.SimpleRect(bx + barW * share - 3, by - 2, 6, 6, Color(0.89, 0.91, 0.93, alpha))
