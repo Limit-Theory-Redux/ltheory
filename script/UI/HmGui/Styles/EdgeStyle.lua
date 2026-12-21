@@ -148,6 +148,64 @@ function EdgeStyle.label(s, color, size)
     Gui:text(string.upper(s), EdgeStyle.font(size or EdgeStyle.type.label, "medium"), color or EdgeStyle.color.dim)
 end
 
+---@type table<string, string>
+local truncated = {}
+local truncatedCount = 0
+
+--- Clamp `text` to `maxWidth` pixels in `font`, appending "…" when truncated.
+--- Results are cached in a bounded table.
+---@param text string
+---@param font Font
+---@param maxWidth number
+---@return string
+function EdgeStyle.truncate(text, font, maxWidth)
+    if not text or text == "" or maxWidth <= 0 then return "" end
+    local key = tostring(font) .. "|" .. tostring(maxWidth) .. "|" .. text
+    local cached = truncated[key]
+    if cached ~= nil then return cached end
+
+    ---@type string
+    local result
+    if font:getSize(text).z <= maxWidth then
+        result = text
+    else
+        -- Collect UTF-8 codepoint end byte indices so we never split a multi-byte char
+        ---@type integer[]
+        local ends = {}
+        local i, len = 1, #text
+        while i <= len do
+            local b = text:byte(i) or 0
+            local step = b >= 240 and 4 or (b >= 224 and 3 or (b >= 192 and 2 or 1))
+            i = math.min(len + 1, i + step)
+            ends[#ends + 1] = i - 1
+        end
+        local best = 0
+        local lo, hi = 1, #ends
+        while lo <= hi do
+            local mid = math.floor((lo + hi) * 0.5)
+            local candidate = text:sub(1, ends[mid]) .. "…"
+            if font:getSize(candidate).z <= maxWidth then
+                best = mid
+                lo = mid + 1
+            else
+                hi = mid - 1
+            end
+        end
+        if best > 0 then
+            result = text:sub(1, ends[best]):gsub("%s+$", "") .. "…"
+        elseif font:getSize("…").z <= maxWidth then
+            result = "…"
+        else
+            result = ""
+        end
+    end
+
+    truncatedCount = truncatedCount + 1
+    if truncatedCount > 400 then truncated, truncatedCount = {}, 1 end
+    truncated[key] = result
+    return result
+end
+
 --- Text in a box `width` wide, aligned left, centre or right.
 ---@param s string
 ---@param width number
@@ -157,8 +215,9 @@ end
 function EdgeStyle.cell(s, width, font, color, align)
     Gui:beginStackContainer()
     Gui:setFixedWidth(width)
+    Gui:setClipping(true)
     Gui:setChildrenAlignment(align or AlignHorizontal.Left, AlignVertical.Center)
-    Gui:text(s, font, color)
+    Gui:text(EdgeStyle.truncate(s, font, width), font, color)
     Gui:setAlignment(align or AlignHorizontal.Left, AlignVertical.Center)
     Gui:endContainer()
 end
@@ -408,6 +467,95 @@ function EdgeStyle.keycap(key)
     Gui:setBorderWidth(1)
     Gui:setBorderColor(EdgeStyle.color.edge)
     Gui:text(key, EdgeStyle.mono(EdgeStyle.type.mono), EdgeStyle.color.dim)
+    Gui:endContainer()
+end
+
+---@class EdgeScrollPaneOpts
+---@field width number|nil fixed width (default: stretch horizontally)
+---@field paddingX number|nil inner horizontal padding (default 0)
+---@field paddingY number|nil inner vertical padding (default 0)
+---@field spacing number|nil vertical spacing between children (default 0)
+---@field wheelStep number|nil pixels per mouse wheel notch (default 40)
+---@field barWidth number|nil scrollbar visual width in design pixels (default 4)
+---@field over boolean|nil whether wheel scrolling is active (default: FocusType.Scroll on the pane)
+---@field reset boolean|nil when true, reset scroll position to top
+---@field resetKey string|nil when changed since last frame for `id`, reset scroll position to top
+
+---@type table<string, string>
+local scrollResetKeys = {}
+
+--- A fixed-height scrollable vertical pane with mouse-wheel scrolling and a
+--- draggable right-edge scrollbar (matching WindowsPanel's ScrollBar pattern).
+---@param id string unique scrollbar id
+---@param height number fixed height in design pixels
+---@param content fun() renders the pane's children
+---@param opts EdgeScrollPaneOpts|nil
+function EdgeStyle.scrollPane(id, height, content, opts)
+    local width = opts and opts.width or nil
+    local paddingX = opts and opts.paddingX or 0
+    local paddingY = opts and opts.paddingY or 0
+    local spacing = opts and opts.spacing or 0
+    local wheelStep = opts and opts.wheelStep or 40
+    local barWidth = opts and opts.barWidth or 4
+
+    Gui:beginStackContainer()
+    if width then
+        Gui:setFixedWidth(width)
+        Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Top)
+    else
+        Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Top)
+    end
+    Gui:setFixedHeight(height)
+    Gui:setClipping(true)
+    ---@type boolean
+    local paneOver
+    if opts and opts.over ~= nil then
+        paneOver = opts.over
+    else
+        paneOver = Gui:isMouseOver(FocusType.Scroll)
+    end
+    local panePos, paneScale = Gui:containerPos(), Gui:containerScale()
+
+    Gui:beginVerticalContainer()
+    Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
+    Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Top)
+    Gui:setClipping(true)
+    if paddingX ~= 0 or paddingY ~= 0 then Gui:setPadding(paddingX, paddingY) end
+    if spacing ~= 0 then Gui:setSpacing(spacing) end
+    content()
+    local size, need = Gui:containerSize(), Gui:containerMinSize()
+    local maxOffset = math.max(0, need.y - size.y)
+    local offset = Gui:updateContainerOffset(Vec2f(0, maxOffset)).y
+    Gui:endContainer()
+
+    local shouldReset = (opts and opts.reset) and true or false
+    if opts and opts.resetKey ~= nil then
+        if scrollResetKeys[id] ~= opts.resetKey then
+            scrollResetKeys[id] = opts.resetKey
+            shouldReset = true
+        end
+    end
+    if shouldReset then
+        Gui:updateElementOffset(Vec2f(0, 1e6))
+        offset = 0
+    elseif paneOver and maxOffset > 0 then
+        local wheel = Input:mouse():scroll()
+        if math.abs(wheel.y) > 0.01 then
+            Gui:updateElementOffset(Vec2f(0, wheel.y * wheelStep))
+        end
+    end
+
+    if maxOffset > 0 and need.y > 0 and paneScale > 0 then
+        local shown = size.y / need.y
+        local hit = 16 * paneScale
+        local f = ScrollBar.drag(id, panePos.x + size.x - hit, panePos.y, hit, size.y, offset / maxOffset, shown)
+        if f then
+            Gui:updateElementOffset(Vec2f(0, offset - f * maxOffset))
+            offset = f * maxOffset
+        end
+        ScrollBar.draw(barWidth, size.y / paneScale, offset / maxOffset, shown,
+            ScrollBar.dragging(id), ScrollBar.hovered(id))
+    end
     Gui:endContainer()
 end
 

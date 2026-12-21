@@ -8,6 +8,7 @@ local Sfx = require("Shared.Audio.Sfx")
 local E = require("UI.HmGui.Styles.EdgeStyle")
 local Items = require("Shared.Registries.Items")
 local ItemTooltip = require("UI.HmGui.Components.Hud.ItemTooltip")
+local HudLanes = require("UI.HmGui.Components.Hud.HudLanes")
 
 ---@class AckAlertItem
 ---@field id integer
@@ -260,6 +261,12 @@ function AckAlertsPanel.render()
             dismissId = a.id
         end
     end
+
+    local stackPos, stackSize = Gui:containerPos(), Gui:containerSize()
+    local bottomY = (stackSize.y > 0)
+        and (stackPos.y + stackSize.y)
+        or ((topY + 22 + shown * 54) * s)
+    HudLanes.reserveTopCenter(bottomY)
 
     Gui:endContainer()
     Gui:endContainer()

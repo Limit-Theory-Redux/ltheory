@@ -74,6 +74,8 @@ local dossierCache = {
     stations = {},
     ---@type SystemAnomalyEntry[]
     anomalies = {},
+    ---@type SystemSalvageSiteEntry[]
+    salvageSites = {},
     ---@type string|nil
     resourceSummary = nil,
 }
@@ -272,7 +274,7 @@ function StationTabs.cartographics(_station, W, H)
     end
     Gui:endContainer()
 
-    local intelW = 240
+    local intelW = 260
     local bonusW = 190
     local payW = 140
     local sysW = leftW - 40 - intelW - bonusW - payW - 48
@@ -297,8 +299,8 @@ function StationTabs.cartographics(_station, W, H)
         StationFrame.twoLine(sysW, clip(row.name, 26),
             info.jumps == 0 and "Current system" or string.format("%d jump%s away", info.jumps, info.jumps == 1 and "" or "s"),
             info.alreadySold and C.DIM or C.TEXT, F.HEAD_SEMI)
-        local intelStr = string.format("%d res · %d stn · %d anom",
-            info.resourceCount, info.stationCount, info.anomalyCount)
+        local intelStr = string.format("%d res · %d stn · %d anom · %d salv",
+            info.resourceCount, info.stationCount, info.anomalyCount, info.salvageSiteCount or 0)
         cell(intelW, intelStr, F.BODY, 13, C.SUB)
         local mult = info.distanceMult * info.rivalryMult
         StationFrame.twoLine(bonusW, string.format("x%.2f", mult), clip(info.rivalryReason, 24),
@@ -349,10 +351,23 @@ function StationTabs.cartographics(_station, W, H)
             txt(clip(string.format("[T%d ACTIVE] %s", k.tier or 1, k.title or "Survey"), 62), F.HEAD_SEMI, 14, C.ACCENT)
             local prog = k.progress or 0
             local goal = k.goal or #(k.surveySystems or {})
-            local sub = k.ready and ("Complete — hand in at " .. (k.issuerLabel or "station"))
-                or string.format("%d / %d systems surveyed", prog, goal)
+            ---@type string
+            local sub
+            if k.ready then
+                sub = "Complete — hand in at " .. (k.issuerLabel or "station")
+            else
+                ---@type string[]
+                local parts = {}
+                for _, t in ipairs(k.surveySystems or {}) do
+                    local req = math.max(1, t.required or k.minScans or 1)
+                    local cur = t.visited and req or (t.discoveries or 0)
+                    parts[#parts + 1] = string.format("%s %d/%d", t.name or "?", cur, req)
+                end
+                local detail = #parts > 0 and ("  ·  " .. table.concat(parts, ", ")) or ""
+                sub = string.format("%d/%d systems%s", prog, goal, detail)
+            end
             if k.expiresAt then sub = sub .. "  ·  " .. clock(k.expiresAt - (g.simTime or 0)) .. " left" end
-            txt(sub, F.BODY, 12, k.ready and C.GAIN or C.SUB)
+            txt(clip(sub, 72), F.BODY, 12, k.ready and C.GAIN or C.SUB)
             Gui:endContainer()
             cell(140, StationFrame.credits(k.reward), F.MONO, 14, C.VALUE, RIGHT)
             Gui:beginStackContainer()
@@ -436,9 +451,12 @@ function StationTabs.cartographics(_station, W, H)
         rule()
         pair("ISSUER", o.issuerLabel or "-")
         pair("DURATION", clock(o.duration))
+        local minScans = math.max(1, o.minScans or 1)
         pair("TARGETS", string.format("%d systems", o.goal or #(o.surveySystems or {})), C.VALUE)
+        pair("DISCOVERIES", string.format("%d per system", minScans), C.WARN)
         for _, target in ipairs(o.surveySystems or {}) do
-            pair("  · SYSTEM", target.name, C.SUB)
+            local req = math.max(1, target.required or minScans)
+            pair("  · SYSTEM", string.format("%s (%d scan%s)", target.name, req, req == 1 and "" or "s"), C.SUB)
         end
         rule()
         pair("REWARD", StationFrame.credits(o.reward), C.VALUE)
@@ -485,6 +503,7 @@ function StationTabs.cartographics(_station, W, H)
             local resources = SystemSurveyLog:resourcesIn(row.systemId)
             local stations = SystemSurveyLog:stationsIn(row.systemId)
             local anomalies = SystemSurveyLog:anomaliesIn(row.systemId)
+            local salvageSites = SystemSurveyLog:salvageSitesIn(row.systemId)
             ---@type string|nil
             local resourceSummary = nil
             if #resources > 0 then
@@ -499,17 +518,20 @@ function StationTabs.cartographics(_station, W, H)
             dossierCache.resources = resources
             dossierCache.stations = stations
             dossierCache.anomalies = anomalies
+            dossierCache.salvageSites = salvageSites
             dossierCache.resourceSummary = resourceSummary
         end
         local resources = dossierCache.resources
         local stations = dossierCache.stations
         local anomalies = dossierCache.anomalies
+        local salvageSites = dossierCache.salvageSites
         pair("RESOURCES LOGGED", tostring(#resources), C.VALUE)
         if dossierCache.resourceSummary then
             StationFrame.para(detailW - 48, dossierCache.resourceSummary, 12, C.SUB)
         end
         pair("STATIONS OBSERVED", tostring(#stations), C.VALUE)
         pair("ANOMALIES SCANNED", tostring(#anomalies), #anomalies > 0 and C.ACCENT or C.SUB)
+        pair("SALVAGE SITES", tostring(#salvageSites), #salvageSites > 0 and C.ACCENT or C.SUB)
         rule()
         pair("PAYOUT", info.alreadySold and "ALREADY SUBMITTED" or StationFrame.credits(info.credits),
             info.alreadySold and C.DIM or C.VALUE)

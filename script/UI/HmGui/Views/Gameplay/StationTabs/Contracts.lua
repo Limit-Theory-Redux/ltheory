@@ -74,7 +74,15 @@ local function contractWhere(g, k)
     if k.kind == "survey" then
         local prog = k.progress or 0
         local goal = k.goal or #(k.surveySystems or {})
-        return string.format("%d / %d systems surveyed", prog, goal), prog >= goal and C.GAIN or C.SUB
+        ---@type string[]
+        local parts = {}
+        for _, t in ipairs(k.surveySystems or {}) do
+            local req = math.max(1, t.required or k.minScans or 1)
+            local cur = t.visited and req or (t.discoveries or 0)
+            parts[#parts + 1] = string.format("%s %d/%d", t.name or "?", cur, req)
+        end
+        local detail = #parts > 0 and ("  ·  " .. table.concat(parts, ", ")) or ""
+        return string.format("%d/%d systems%s", prog, goal, detail), prog >= goal and C.GAIN or C.SUB
     end
     local key, label, system = ContractBoard.handInAt(k)
     if key == stationKey() then return "Hand in here", C.GAIN end
@@ -171,7 +179,7 @@ function StationTabs.contracts(_station, W, H)
             ContractBoard.carries(o.kind) and string.format("deposit %s", StationFrame.credits(o.collateral))
             or (ContractBoard.isMark(o.kind) and (o.kind == "hit" and "a security captain: a serious crime" or "a trader: a crime"))
             or (o.kind == "escort" and string.format("%d ambush%s expected", o.ambushes, o.ambushes == 1 and "" or "es"))
-            or (o.kind == "survey" and string.format("%d systems to chart", o.goal or #(o.surveySystems or {})))
+            or (o.kind == "survey" and string.format("%d systems · %d scan%s each", o.goal or #(o.surveySystems or {}), math.max(1, o.minScans or 1), math.max(1, o.minScans or 1) == 1 and "" or "s"))
             or (o.rare and "rare here: premium pay" or "for this station")
         )
         StationFrame.twoLine(titleW, clip(o.title, math.max(52, math.floor(titleW / 7.5))), sub, C.TEXT, F.HEAD_SEMI)
@@ -339,11 +347,10 @@ function StationTabs.contracts(_station, W, H)
         ---@type string[]
         local names = {}
         for _, t in ipairs(o.surveySystems) do names[#names + 1] = t.name end
+        local minScans = math.max(1, o.minScans or 1)
         pair("TARGETS", string.format("%d systems", #o.surveySystems), C.VALUE)
         pair("ROUTE", clip(table.concat(names, ", "), 38), C.SUB)
-        if (o.minScans or 0) > 0 then
-            pair("SCANS REQUIRED", string.format("%d scan%s per system", o.minScans, o.minScans == 1 and "" or "s"), C.WARN)
-        end
+        pair("SCANS REQUIRED", string.format("%d discover%s per system", minScans, minScans == 1 and "y" or "ies"), C.WARN)
     end
     rule()
     pair("REWARD", StationFrame.credits(o.reward), C.VALUE)

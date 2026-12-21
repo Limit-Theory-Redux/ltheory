@@ -97,7 +97,8 @@ end
 
 --- The quantity row: "Quantity [ n ] of max", with 1 / ALL.
 ---@param m ContextMenuState
-local function quantityRow(m)
+---@param menuW number
+local function quantityRow(m, menuW)
     local field = TextEntry.number("contextMenu:qty", m.qty, {
         width = 72, size = 14, color = C.text, selection = C.tealWash,
         background = Color(0.08, 0.11, 0.16, 1.0),
@@ -105,7 +106,7 @@ local function quantityRow(m)
     }, function(n) m.qty = math.max(1, math.min(n, m.max or n)) end)
 
     Gui:beginHorizontalContainer()
-    Gui:setFixedWidth(WIDTH)
+    Gui:setFixedWidth(menuW)
     Gui:setPadding(8, 2)
     Gui:setSpacing(6)
     Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
@@ -150,9 +151,22 @@ function ContextMenu.render()
         actions = withInfo
     end
     local s = hudScale()
+    local hasQty = m.max ~= nil and m.max > 1
+    local menuW = WIDTH
+    if hasQty then
+        local f12 = font(E.type.caption)
+        local qtyW = 16 + 24
+            + f12:getSize("Qty").z
+            + 72
+            + f12:getSize("of " .. tostring(m.max)).z
+            + (12 + f12:getSize("1").z)
+            + (12 + f12:getSize("ALL").z)
+            + 8
+        menuW = math.max(WIDTH, math.ceil(qtyW))
+    end
     -- Kept on the screen
-    local h = (ROW_H + 10 + #actions * (ROW_H + 1) + (m.max and 30 or 0)) * s
-    local x = math.max(8, math.min(m.x, Window:width() - WIDTH * s - 24))
+    local h = (ROW_H + 10 + #actions * (ROW_H + 1) + (hasQty and 30 or 0)) * s
+    local x = math.max(8, math.min(m.x, Window:width() - menuW * s - 24))
     local y = math.max(8, math.min(m.y, Window:height() - h - 8))
 
     Gui:beginLayerAtPos(Vec2f(x, y))
@@ -167,24 +181,32 @@ function ContextMenu.render()
     Gui:setPadding(4, 6)
     Gui:setSpacing(1)
 
+    local titleFont = font(13)
     Gui:beginStackContainer()
-    Gui:setFixedSize(WIDTH, ROW_H)
+    Gui:setFixedSize(menuW, ROW_H)
     Gui:setPadding(8, 0)
-    Gui:text(m.title, font(13), C.teal)
+    Gui:setClipping(true)
+    Gui:text(E.truncate(m.title, titleFont, math.max(20, menuW - 16)), titleFont, C.teal)
     Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
     Gui:endContainer()
 
-    if m.max and m.max > 1 then quantityRow(m) end
+    if hasQty then quantityRow(m, menuW) end
 
+    local actionFont = font(E.type.title)
+    local keyFont = E.mono(E.type.mono)
     local clicked = nil
     for _, action in ipairs(actions) do
         local enabled = action.enabled ~= false
+        local keyW = action.key and (keyFont:getSize(action.key).z + 22) or 0
+        local labelMaxW = math.max(20, menuW - 16 - keyW)
         Gui:beginStackContainer()
-        Gui:setFixedSize(WIDTH, ROW_H)
+        Gui:setFixedSize(menuW, ROW_H)
         Gui:setPadding(8, 0)
+        Gui:setClipping(true)
         local hover = Gui:isMouseOver(FocusType.Mouse)
         Gui:setBackgroundColor(hover and enabled and C.tealWash or C.none)
-        Gui:text(action.label, font(E.type.title), enabled and (hover and C.text or C.sub) or C.disabled)
+        Gui:text(E.truncate(action.label, actionFont, labelMaxW), actionFont,
+            enabled and (hover and C.text or C.sub) or C.disabled)
         Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
         if action.key then
             Gui:beginStackContainer()

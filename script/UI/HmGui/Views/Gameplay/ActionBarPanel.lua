@@ -121,6 +121,7 @@ function ActionBarPanel.render()
     local s = E.hudScale()
     local mouse = Input:mouse()
     local hovered = nil
+    local gunHovered = false
     local over
 
     -- The harvest readout over the bar while a harvesting tool runs: a
@@ -165,7 +166,9 @@ function ActionBarPanel.render()
         Gui:beginHorizontalContainer()
         Gui:setSpacing(6)
         Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
-        for _, info in ipairs(guns) do WeaponsPanel.drawSlot(info, WeaponsPanel.SIZE) end
+        for _, info in ipairs(guns) do
+            if WeaponsPanel.drawSlot(info, WeaponsPanel.SIZE) then gunHovered = true end
+        end
         Gui:endContainer()
     end
     Gui:endContainer()
@@ -209,7 +212,7 @@ function ActionBarPanel.render()
     end
 
     -- The bar has the mouse while the cursor is on it, and through a drag
-    if over or hovered or press then UIMouse.claim() end
+    if over or hovered or gunHovered or press then UIMouse.claim() end
 end
 
 return ActionBarPanel

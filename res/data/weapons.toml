@@ -76,7 +76,7 @@ armor_mult  = 1.10
 guided      = true
 anti_swarm  = false
 sig_min     = 0.42
-sig_max     = 1.28
+sig_max     = 1.65
 guided_vel_ref = 0.44
 
 [classes.flak]

@@ -2,6 +2,8 @@ local E = require("UI.HmGui.Styles.EdgeStyle")
 local Sfx = require("Shared.Audio.Sfx")
 local RichText = require("UI.HmGui.Components.Hud.RichText")
 local Academy = require("Modules.Progression.Academy")
+local ControlsHelp = require("Input.ControlsHelp")
+local GeneralActions = require("Input.ActionBindings.GeneralActions")
 
 -- the Academy (Modules/Progression/Academy.lua) on screen: the
 -- chapters as a list, the one picked opened out with its tasks and claim
@@ -339,7 +341,7 @@ function AcademyView.tracker(width)
     Gui:setSpacing(8)
     Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
     E.label("Academy")
-    E.keycap("B")
+    E.keycap(ControlsHelp.keyOf(GeneralActions.Academy) or "B")
     if waiting > 0 then Gui:text(string.format("%d to claim", waiting), E.font(12, "medium"), C.teal) end
     Gui:endContainer()
     for _, e in ipairs(next) do

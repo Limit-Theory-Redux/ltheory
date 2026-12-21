@@ -32,14 +32,6 @@ local function fade(c, a)
     return Color(c.r, c.g, c.b, c.a * a)
 end
 
----@param s string
----@param n integer
----@return string
-local function clip(s, n)
-    if #s <= n then return s end
-    return s:sub(1, n - 1) .. "…"
-end
-
 ---@param n number
 ---@return string
 local function thousands(n)
@@ -78,6 +70,11 @@ end
 ---@param a number
 local function side(align, head, name, frac, color, foot, a)
     local sideW = E.fitWidth(SIDE_W)
+    local headFont = E.mono(E.type.mono, true)
+    local nameFont = E.font(E.type.caption, "medium")
+    local footFont = E.mono(E.type.mono)
+    local headW = head ~= "" and (headFont:getSize(head).z + 6) or 0
+    local nameW = math.max(16, sideW - headW)
     Gui:beginVerticalContainer()
     Gui:setFixedWidth(sideW)
     Gui:setChildrenAlignment(align, AlignVertical.Center)
@@ -85,11 +82,11 @@ local function side(align, head, name, frac, color, foot, a)
     Gui:beginHorizontalContainer()
     Gui:setSpacing(6)
     Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
-    Gui:text(head, E.mono(E.type.mono, true), fade(C.sub, a))
-    Gui:text(name, E.font(E.type.caption, "medium"), fade(C.text, a))
+    if head ~= "" then Gui:text(head, headFont, fade(C.sub, a)) end
+    Gui:text(E.truncate(name, nameFont, nameW), nameFont, fade(C.text, a))
     Gui:endContainer()
     bar(frac, color, align == AlignHorizontal.Right, a, sideW)
-    Gui:text(foot, E.mono(E.type.mono), fade(C.dim, a))
+    Gui:text(E.truncate(foot, footFont, sideW), footFont, fade(C.dim, a))
     Gui:endContainer()
 end
 
@@ -171,11 +168,11 @@ function HarvestReadout.render(game)
     Gui:setBackgroundColor(fade(C.bg, a * 0.85))
 
     local title = (st.kind == "Asteroid" or st.kind == "Moon" or st.kind == "Planet")
-        and (st.kind .. ": " .. clip(st.source, 18))
-        or clip(st.source, 18)
+        and (st.kind .. ": " .. st.source)
+        or st.source
     local head = (st.kind == "Asteroid" or st.kind == "Moon" or st.kind == "Planet") and "" or st.kind
     side(AlignHorizontal.Right, head, title, st.sourceFrac, tool,
-        string.format("%s %s left", thousands(st.left), st.kind == "WRECK" and "charges" or clip(st.item, 14)), a)
+        string.format("%s %s left", thousands(st.left), st.kind == "WRECK" and "charges" or st.item), a)
     ring(st, tool, a, done)
     side(AlignHorizontal.Left, "HOLD", string.format("%d%%", math.floor(full * 100 + 0.5)), full, holdColor,
         string.format("%s / %s t", thousands(used), thousands(cap)), a)

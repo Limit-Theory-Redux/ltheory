@@ -18,7 +18,7 @@ local WIDTH = 380
 local LINE_H = 18
 local COMPACT_LINES = 4
 local EXPANDED_LINES = 13
-local STAMP_W = 44
+local STAMP_W = 52
 local FONT_SIZE = E.type.caption
 local HEADER_H = 20
 -- Above the menu row (MenuBarPanel: 22 from the bottom, 20 high) and a gap
