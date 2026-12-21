@@ -3,11 +3,13 @@ name: Release
 # Two kinds of build come out of here:
 #
 #   * a push of a version tag (v0.2.0, say) makes a *release*: published
-#     under that tag, not a prerelease, and signed with Minisign. Here the
-#     key is required, and a missing or malformed one fails the run.
+#     under that tag, not a prerelease, signed with Minisign (archives and
+#     SHA256SUMS), and attested with SLSA build provenance. Here the key is
+#     required, and a missing or malformed one fails the run.
 #   * workflow_dispatch on main (Actions > Release > Run workflow) makes a
-#     *nightly*: published over the `latest` tag, marked a prerelease, and
-#     unsigned. Ordinary commits to main do not trigger platform builds.
+#     *nightly*: updates the `latest` tag and release in place, marked a
+#     prerelease, without Minisign signatures, and attested with SLSA build
+#     provenance. Ordinary commits to main do not trigger platform builds.
 on:
   push:
     tags:
@@ -57,6 +59,8 @@ jobs:
     environment: game-release-signing
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     needs:
       - gen-build-version
       - build-platforms
@@ -129,54 +133,56 @@ jobs:
             echo "No release .zip archives found to sign." >&2
             exit 1
           fi
+          if [[ ! -s "./SHA256SUMS" ]]; then
+            echo "SHA256SUMS is missing or empty; refusing to sign." >&2
+            exit 1
+          fi
           for archive in "${archives[@]}"; do
             minisign -S -W -s "${key_path}" -m "${archive}" -x "${archive}.minisig" -t "Meridian ${BUILD_VERSION}"
           done
+          minisign -S -W -s "${key_path}" -m "./SHA256SUMS" -x "./SHA256SUMS.minisig" -t "Meridian ${BUILD_VERSION}"
           for archive in "${archives[@]}"; do
             if [[ ! -s "${archive}.minisig" ]]; then
               echo "Missing or empty Minisign signature for ${archive}: ${archive}.minisig" >&2
               exit 1
             fi
           done
+          if [[ ! -s "./SHA256SUMS.minisig" ]]; then
+            echo "Missing or empty Minisign signature for ./SHA256SUMS: ./SHA256SUMS.minisig" >&2
+            exit 1
+          fi
       # A nightly always moves the `latest` tag onto the commit it was built
-      # from, so the old release and tag are cleared first. There may be
-      # nothing to clear -- the first nightly, or one after the release was
-      # deleted by hand -- and that is not a failure.
-      - name: Get latest release ID
+      # from in place via PATCH (creating the tag via POST only when GET
+      # returns 404). Never delete the existing `latest` release or tag first,
+      # so downloads stay reachable throughout the run.
+      - name: Update 'latest' tag ref in place
         if: needs.gen-build-version.outputs.kind == 'nightly'
-        uses: octokit/request-action@b91aabaa861c777dcdb14e2387e30eddf04619ae # v3.0.0
-        id: get_latest_release
-        continue-on-error: true
-        with:
-          route: GET /repos/${{github.repository}}/releases/tags/latest
+        shell: bash
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      - name: Delete latest release
-        if: needs.gen-build-version.outputs.kind == 'nightly' && steps.get_latest_release.outcome == 'success'
-        uses: octokit/request-action@b91aabaa861c777dcdb14e2387e30eddf04619ae # v3.0.0
-        continue-on-error: true
-        with:
-          route: DELETE /repos/${{github.repository}}/releases/{release_id}
-          release_id: ${{ fromJson(steps.get_latest_release.outputs.data).id }}
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      - name: Delete 'latest' tag ref
-        if: needs.gen-build-version.outputs.kind == 'nightly'
-        uses: octokit/request-action@b91aabaa861c777dcdb14e2387e30eddf04619ae # v3.0.0
-        continue-on-error: true
-        with:
-          route: DELETE /repos/${{github.repository}}/git/refs/tags/latest
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      - name: Re-create 'latest' tag with the current SHA
-        if: needs.gen-build-version.outputs.kind == 'nightly'
-        uses: octokit/request-action@b91aabaa861c777dcdb14e2387e30eddf04619ae # v3.0.0
-        with:
-          route: POST /repos/${{github.repository}}/git/refs
-          ref: refs/tags/latest
-          sha: ${{ github.sha }}
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          TARGET_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          http_status="$(
+            curl -sS -o /dev/null -w '%{http_code}' \
+              -H "Authorization: Bearer ${GH_TOKEN}" \
+              -H "Accept: application/vnd.github+json" \
+              -H "X-GitHub-Api-Version: 2022-11-28" \
+              "${GITHUB_API_URL}/repos/${REPO}/git/ref/tags/latest"
+          )"
+          if [[ "${http_status}" == "404" ]]; then
+            gh api --method POST "repos/${REPO}/git/refs" \
+              -f ref="refs/tags/latest" \
+              -f sha="${TARGET_SHA}" >/dev/null
+          elif [[ "${http_status}" == "200" ]]; then
+            gh api --method PATCH "repos/${REPO}/git/refs/tags/latest" \
+              -f sha="${TARGET_SHA}" \
+              -F force=true >/dev/null
+          else
+            echo "Unexpected HTTP status ${http_status} while checking refs/tags/latest." >&2
+            exit 1
+          fi
       - name: Verify release signatures
         if: needs.gen-build-version.outputs.kind == 'tagged'
         shell: bash
@@ -194,7 +200,18 @@ jobs:
               exit 1
             fi
           done
+          if [[ ! -s "./SHA256SUMS.minisig" ]]; then
+            echo "Missing or empty Minisign signature for ./SHA256SUMS: ./SHA256SUMS.minisig" >&2
+            exit 1
+          fi
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            ./*.zip
+            ./SHA256SUMS
       - name: Publish
+        id: publish
         uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -203,7 +220,8 @@ jobs:
           body: |
             Build log: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
             SHA-256 checksums for all archives are published in `SHA256SUMS` (verify with `sha256sum -c SHA256SUMS`).
-            ${{ needs.gen-build-version.outputs.kind == 'tagged' && 'Each archive has a Minisign signature (.minisig) beside it.' || 'A nightly build off main, unsigned. Signed archives come with tagged releases.' }}
+            SLSA build provenance attestations are published for all archives and `SHA256SUMS` (verify with `gh attestation verify <file> --repo ${{ github.repository }}`).
+            ${{ needs.gen-build-version.outputs.kind == 'tagged' && 'Each archive and `SHA256SUMS` has a Minisign signature (`.minisig` / `SHA256SUMS.minisig`) beside it.' || 'A nightly build off main without Minisign signatures (verify with `gh attestation verify`). Minisign-signed archives come with tagged releases.' }}
           tag_name: ${{ needs.gen-build-version.outputs.tag }}
           draft: false
           prerelease: ${{ needs.gen-build-version.outputs.kind != 'tagged' }}
@@ -212,3 +230,42 @@ jobs:
             ./*.zip
             ./SHA256SUMS
             ${{ needs.gen-build-version.outputs.kind == 'tagged' && './*.zip.minisig' || '' }}
+            ${{ needs.gen-build-version.outputs.kind == 'tagged' && './SHA256SUMS.minisig' || '' }}
+      - name: Prune stale assets from latest release
+        if: needs.gen-build-version.outputs.kind == 'nightly'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          RELEASE_ID: ${{ steps.publish.outputs.id }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${RELEASE_ID}" ]]; then
+            echo "Publish step did not return a release ID; refusing to prune stale assets." >&2
+            exit 1
+          fi
+          shopt -s nullglob
+          expected_files=(*.zip SHA256SUMS)
+          if [[ ${#expected_files[@]} -le 1 ]]; then
+            echo "No release .zip archives found; refusing to prune latest release assets." >&2
+            exit 1
+          fi
+          assets_json="$(gh api --paginate --slurp "repos/${REPO}/releases/${RELEASE_ID}/assets" | jq 'add // []')"
+          for name in "${expected_files[@]}"; do
+            if ! jq -e --arg name "${name}" 'any(.[]; .name == $name)' <<< "${assets_json}" >/dev/null; then
+              echo "Expected uploaded asset '${name}' not found on release ${RELEASE_ID}; aborting stale asset pruning." >&2
+              exit 1
+            fi
+          done
+          expected_json="$(printf '%s\n' "${expected_files[@]}" | jq -R . | jq -s .)"
+          mapfile -t stale_assets < <(
+            jq -r --argjson keep "${expected_json}" \
+              '.[] | select(.name as $n | ($keep | index($n)) == null) | "\(.id)\t\(.name)"' \
+              <<< "${assets_json}"
+          )
+          for entry in "${stale_assets[@]}"; do
+            asset_id="${entry%%$'\t'*}"
+            asset_name="${entry#*$'\t'}"
+            echo "Pruning stale asset '${asset_name}' (id=${asset_id}) from latest release."
+            gh api --method DELETE "repos/${REPO}/releases/assets/${asset_id}" >/dev/null
+          done
