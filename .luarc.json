@@ -2,14 +2,14 @@
     "$schema": "https://raw.githubusercontent.com/LuaLS/vscode-lua/master/setting/schema.json",
     "runtime.version": "LuaJIT",
     "runtime.path": [
-        "./engine/lib/phx/script/meta",
-        "./engine/lib/phx/script/meta_manual",
+        "./engine/lib/phx/script/?.lua",
         "./script/?.lua",
         "./script/?/__init__.lua",
         "./script/?.ext.lua",
         "./script/?.ffi.lua",
         "./tools/?.lua"
     ],
+    "runtime.pathStrict": true,
     "workspace.library": [
         "engine/lib/phx/script/meta",
         "engine/lib/phx/script/meta_manual"
@@ -76,7 +76,14 @@
         "deprecated": "Any",
         "discard-returns": "Any",
         "invisible": "Any",
-        "missing-global-doc": "Any"
+        "missing-global-doc": "Any",
+        "global-element": "Any",
+        "assign-type-mismatch": "Any",
+        "cast-local-type": "Any",
+        "need-check-nil": "Any",
+        "param-type-mismatch": "Any",
+        "return-type-mismatch": "Any",
+        "undefined-field": "Any"
     },
     "diagnostics.disable": [],
     "diagnostics.severity": {
@@ -136,6 +143,7 @@
         "deprecated": "Error",
         "discard-returns": "Error",
         "invisible": "Error",
-        "missing-global-doc": "Error"
+        "missing-global-doc": "Error",
+        "global-element": "Error"
     }
 }
