@@ -101,25 +101,6 @@ function MusicPlayer:onPreRender(_dt)
     end
 end
 
----Queue every track except the main-menu theme and start playing one
----randomly (the in-game soundtrack).
-function MusicPlayer:playAmbient()
-    self:clearQueue()
-
-    for _, soundObject in ipairs(self.trackList) do
-        if not string.match(soundObject.name, Config.audio.general.mainMenu) then
-            self:queueTrack(soundObject, false)
-        end
-    end
-
-    if #self.queue > 0 then
-        local trackNum = RNG.FromTime():getInt(1, #self.queue)
-        self:startTrack(self.queue[trackNum])
-    else
-        Log.Warn("MusicPlayer:playAmbient: no tracks queued")
-    end
-end
-
 ---@param query string|integer|MusicObject
 ---@param clearQueue boolean|nil
 ---@return MusicObject|nil
@@ -218,11 +199,9 @@ function MusicPlayer:findMusic()
         if isSupported then
             self.loadList[fname] = path
 
-            -- Track registry for the settings menu (song list).
+            -- Track registry for user.ini menuTheme validation.
             if not Enums.SoundtrackNames then Enums.SoundtrackNames = {} end
             table.insert(Enums.SoundtrackNames, fname)
-            if not Enums.SoundtrackCount then Enums.SoundtrackCount = 0 end
-            Enums.SoundtrackCount = Enums.SoundtrackCount + 1
         end
     end
 end
