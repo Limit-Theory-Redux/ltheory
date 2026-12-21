@@ -75,6 +75,7 @@
 ---@field public jumpFade number|nil
 ---@field public plumeShips { entity?: Entity, team?: string }[]|nil
 ---@field public messageLog { text: string, color?: Color, at: number, count?: integer }[]|nil
+---@field public messageLogVersion integer|nil
 ---@field public lunarOp { op: LunarOp, record: NpcRecord|nil, acc: number }|nil
 ---@field public gateSpool { gate: JumpGatePlacement, left: number }|nil
 ---@field public driveJump MeridianDriveJump|nil
@@ -721,10 +722,12 @@ function Meridian:logMessage(text, color)
     local last = self.messageLog[#self.messageLog]
     if last and last.text == text and now - last.at < LOG_STACK_SECONDS then
         last.count, last.at, last.color = (last.count or 1) + 1, now, c
+        self.messageLogVersion = (self.messageLogVersion or 0) + 1
         return
     end
     table.insert(self.messageLog, { text = text, color = c, at = now })
     while #self.messageLog > 120 do table.remove(self.messageLog, 1) end
+    self.messageLogVersion = (self.messageLogVersion or 0) + 1
 end
 
 --- A line in the log (status notices and the like). What the player must not

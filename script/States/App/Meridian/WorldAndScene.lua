@@ -262,6 +262,7 @@ function Meridian:resetGalaxy()
     end
     self.simTime = 0
     self.messageLog = {}
+    self.messageLogVersion = 0
     self.docked = nil
     self.cloak = { charge = Config.game.cloak.maxCharge, active = false }
     if self.galaxyMapState then GalaxyMap:reset(self.galaxyMapState) end
