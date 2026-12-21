@@ -33,7 +33,7 @@ HeadlessEnv.setup({ repoRoot = repoRoot, quietWarn = true })
 ---@alias DrawnTextLog { text: string, fontName: string, fontSize: number, color: TooltipColor, container: string }
 ---@alias MockItemDef { id: string, displayName: string }
 ---@alias MockTooltipStat { label: string, value: string, tone?: string }
----@alias MockTooltipData { name: string, group: string, badge?: string, stats: MockTooltipStat[], ability?: string, description?: string, massText: string, priceText: string, origin: string, style: { label: string, color: TooltipColor, bg: TooltipColor, border: TooltipColor, headerTint: TooltipColor } }
+---@alias MockTooltipData { name: string, group: string, badge?: string, stats: MockTooltipStat[], ability?: string, description?: string, massText: string, priceText: string, origin: string, style: { tier?: integer, label: string, color: TooltipColor, bg: TooltipColor, border: TooltipColor, headerTint: TooltipColor } }
 
 local nowClock = 1.0
 local frameDt = 0.05
@@ -472,7 +472,7 @@ itemDescriptions["badge_trunc"] = {
 }
 renderTooltipFor("badge_trunc")
 local badgeBudget = HEAD_W - measureText("RobotoMedium", 12, "LARGE UTILITY SLOT") - COLUMN_GAP
-local groupEntry = drawnTexts[3] -- [1]=name, [2]=pill, [3]=group, [4]=badge
+local groupEntry = drawnTexts[2] -- [1]=name, [2]=group, [3]=badge; the tier tag is drawn last
 check(groupEntry ~= nil and colorEq(groupEntry.color, LABEL_COL), "group text captured at expected header slot")
 if groupEntry then
     local groupW = measureText("Roboto", 12, groupEntry.text)
@@ -492,7 +492,7 @@ itemDescriptions["extreme_badge"] = {
     style = DEFAULT_STYLE,
 }
 renderTooltipFor("extreme_badge")
-local extremeGroup = drawnTexts[3]
+local extremeGroup = drawnTexts[2]
 check(extremeGroup ~= nil and extremeGroup.text == "…",
     "extreme badge safely truncates non-empty group to ellipsis without negative-width error")
 
@@ -507,9 +507,39 @@ itemDescriptions["extreme_badge_empty_group"] = {
     style = DEFAULT_STYLE,
 }
 renderTooltipFor("extreme_badge_empty_group")
-local extremeEmptyGroup = drawnTexts[3]
+local extremeEmptyGroup = drawnTexts[2]
 check(extremeEmptyGroup ~= nil and extremeEmptyGroup.text == "",
     "extreme badge leaves empty group empty instead of emitting stray ellipsis")
+
+-- Tier tag: "T<n>" with no shape, drawn last on the card's corner; the old
+-- pill label is gone
+itemDescriptions["tier_tag"] = {
+    name = "Wyrmfire Burner Mk II",
+    group = "Module",
+    badge = "Small · Module",
+    stats = {},
+    massText = "1 t",
+    priceText = "10 cr",
+    origin = "Lab",
+    style = {
+        tier = 4,
+        label = "T4 MK II ★",
+        color = DEFAULT_STYLE.color,
+        bg = DEFAULT_STYLE.bg,
+        border = DEFAULT_STYLE.border,
+        headerTint = DEFAULT_STYLE.headerTint,
+    },
+}
+renderTooltipFor("tier_tag")
+local tagEntry = drawnTexts[4]
+check(tagEntry ~= nil and tagEntry.text == "T4", "tier tag reads T4 with no shape")
+local pillDrawn = false
+for _, entry in ipairs(drawnTexts) do
+    if entry.text == "T4 MK II ★" then pillDrawn = true end
+end
+check(not pillDrawn, "tier pill label is no longer drawn")
+check(drawnTexts[1] ~= nil and drawnTexts[1].text == "Wyrmfire Burner Mk II",
+    "name fits beside the tier tag")
 
 -- ============================================================================
 -- 3. Inline vs stacked stat transitions at 12px boundary

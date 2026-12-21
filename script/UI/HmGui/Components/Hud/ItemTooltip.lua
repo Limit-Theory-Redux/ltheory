@@ -1,6 +1,6 @@
 --- WoW/EVE-style hoverable `[Item]` links and floating Meridian Hybrid tooltip
 --- card (Design 3: dark glass + 3 px color-blind-safe tier left accent stripe,
---- tinted header wash, tier pill, scannable stat rows, active
+--- tinted header wash, tier tag notched into the top-right corner, scannable stat rows, active
 --- ability callout, and origin + mass/value footer).
 
 local HoverIntent = require("UI.HmGui.Components.HoverIntent")
@@ -228,7 +228,9 @@ local function wrapText(text, fontName, size, maxW, maxLines)
 end
 
 local NAME_FONT, NAME_SIZE   = "RobotoMedium", 15
-local PILL_FONT, PILL_SIZE   = "RobotoMedium", 12
+local TAG_FONT, TAG_SIZE     = "RobotoMedium", 12
+local TAG_PAD_X, TAG_PAD_Y   = 5, 2
+local TAG_SLANT              = 6  -- width of the tag's cut lower-left edge
 local SMALL_FONT, SMALL_SIZE = "Roboto", 12
 -- Values and the footer: the same face as the labels, a weight heavier
 local VALUE_FONT             = "RobotoMedium"
@@ -245,6 +247,9 @@ local ABIL_MAX_LINES         = 3
 
 ---@class ItemTooltipLayout
 ---@field name string
+---@field tag string
+---@field tagW number
+---@field tagH number
 ---@field badge string|nil
 ---@field group string
 ---@field stats ItemTooltipStatRow[]
@@ -264,15 +269,21 @@ local function layout(data, style)
     ---@type ItemTooltipLayout
     local L = {
         name = "",
+        tag = "",
+        tagW = 0,
+        tagH = 0,
         group = "",
         stats = {},
         footerRight = "",
         origin = "",
         height = 0,
     }
-    -- Name and tier pill: the pill is measured, the name gets the rest
-    local pillW = textWidth(PILL_FONT, PILL_SIZE, style.label) + 12
-    L.name = fitText(data.name, NAME_FONT, NAME_SIZE, HEAD_W - pillW - COLUMN_GAP)
+    -- Tier tag in the card's top-right corner ("T4"), clear of the text
+    -- flow; the name keeps out from under it
+    L.tag = "T" .. tostring(style.tier or 1)
+    L.tagW = TAG_SLANT + textWidth(TAG_FONT, TAG_SIZE, L.tag) + 2 * TAG_PAD_X
+    L.tagH = lineHeight(TAG_FONT, TAG_SIZE) + 2 * TAG_PAD_Y
+    L.name = fitText(data.name, NAME_FONT, NAME_SIZE, HEAD_W - L.tagW)
     -- Group and optional slot/class badge (omitted for plain commodities)
     local hasBadge = data.badge and data.badge ~= ""
     local badgeW = hasBadge and textWidth(VALUE_FONT, SMALL_SIZE, data.badge) or 0
@@ -320,7 +331,7 @@ local function layout(data, style)
 
     -- Height, as the containers below add it up (padding, spacing, lines)
     local small, value = lineHeight(SMALL_FONT, SMALL_SIZE), lineHeight(VALUE_FONT, SMALL_SIZE)
-    local rows = math.max(lineHeight(NAME_FONT, NAME_SIZE), lineHeight(PILL_FONT, PILL_SIZE) + 2)
+    local rows = lineHeight(NAME_FONT, NAME_SIZE)
         + 3 + math.max(small, value)
     ---@type number
     local h = 8 + math.max(ICON, rows) + 8       -- header
@@ -458,7 +469,9 @@ function ItemTooltip.renderOverlay()
     Gui:setFixedWidth(CARD_W - 3)
 
     -- Header band with tier-tinted wash: the item's picture, then its name
-    -- and group beside it
+    -- and group beside it, and the tier tag on the corner above them
+    Gui:beginStackContainer()
+    Gui:setFixedWidth(CARD_W - 3)
     Gui:beginHorizontalContainer()
     Gui:setFixedWidth(CARD_W - 3)
     Gui:setPadding(11, 8)
@@ -486,20 +499,11 @@ function ItemTooltip.renderOverlay()
     Gui:setFixedWidth(HEAD_W)
     Gui:setSpacing(3)
 
-    -- Row 1: Item Name + Tier Pill
+    -- Row 1: Item Name
     Gui:beginStackContainer()
     Gui:setFixedWidth(HEAD_W)
     Gui:text(L.name, Cache.Font(NAME_FONT, NAME_SIZE), style.color)
     Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
-
-    Gui:beginStackContainer()
-    Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
-    Gui:setPadding(5, 1)
-    Gui:setBackgroundColor(style.bg)
-    Gui:setBorderWidth(1)
-    Gui:setBorderColor(style.border)
-    Gui:text(style.label, Cache.Font(PILL_FONT, PILL_SIZE), style.color)
-    Gui:endContainer()
     Gui:endContainer()
 
     -- Row 2: Group + optional Slot/Class Badge
@@ -514,6 +518,25 @@ function ItemTooltip.renderOverlay()
     Gui:endContainer()
 
     Gui:endContainer() -- name and group
+    Gui:endContainer() -- picture and text
+
+    -- Tier tag: a solid block in the tier colour, its lower-left edge cut
+    -- on a slant (strips stepping down to it)
+    Gui:beginHorizontalContainer()
+    Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Top)
+    Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Top)
+    for i = 1, TAG_SLANT do
+        Gui:beginStackContainer()
+        Gui:setFixedSize(1, L.tagH * i / (TAG_SLANT + 1))
+        Gui:setBackgroundColor(style.color)
+        Gui:endContainer()
+    end
+    Gui:beginStackContainer()
+    Gui:setPadding(TAG_PAD_X, TAG_PAD_Y)
+    Gui:setBackgroundColor(style.color)
+    Gui:text(L.tag, Cache.Font(TAG_FONT, TAG_SIZE), CARD_BG)
+    Gui:endContainer()
+    Gui:endContainer()
     Gui:endContainer() -- header
 
     -- Divider
