@@ -17,6 +17,7 @@
   Exit status 1 on any assertion failure.
 ------------------------------------------------------------------------------]]
 
+---@type string
 local repoRoot = (function()
     local thisFile = debug.getinfo(1, "S").source:gsub("^@", "")
     local dir = thisFile:match("^(.*)[/\\]tools[/\\]test%-flight%-audio%-and%-voice%-cues%.lua$")
@@ -29,12 +30,18 @@ package.path = table.concat({
     package.path,
 }, ";")
 
+---@type { setup: fun(opts?: { repoRoot?: string }), setGlobal: fun(name: string, val: unknown), setPreload: fun(name: string, loader: fun(): unknown) }
 local HeadlessEnv = dofile(repoRoot .. "/tools/lib/headless_env.lua")
 HeadlessEnv.setup({ repoRoot = repoRoot })
 
+---@type string[]
 local warnMessages = {}
 HeadlessEnv.setGlobal("Log", {
+    ---@param fmt string
+    ---@param ... unknown
     Warn = function(fmt, ...) warnMessages[#warnMessages + 1] = string.format(fmt, ...) end,
+    ---@param fmt string
+    ---@param ... unknown
     Error = function(fmt, ...) io.stderr:write("ERROR " .. string.format(fmt, ...) .. "\n") end,
     Info = function() end,
     Debug = function() end,
@@ -70,6 +77,7 @@ HeadlessEnv.setGlobal("Config", {
 dofile(repoRoot .. "/script/Config/Render/SpeedFeelConfig.lua")
 
 local CameraShake = require("Modules.Cameras.Managers.CameraShake")
+---@type CameraShake
 local mockShake = CameraShake()
 HeadlessEnv.setPreload("Modules.Cameras.Managers.CameraManager", function()
     return {
@@ -81,6 +89,7 @@ HeadlessEnv.setPreload("Modules.Cameras.Managers.CameraManager", function()
     }
 end)
 
+---@type { kind: string, vol: number }[]
 local playedSfx = {}
 local flightAudioCalls = {
     started = 0,
@@ -91,6 +100,8 @@ local flightAudioCalls = {
 local musicState = nil
 
 local mockAudio = {
+    ---@param kind string
+    ---@param vol number
     playSfx = function(_, kind, vol)
         playedSfx[#playedSfx + 1] = { kind = kind, vol = vol }
     end,
@@ -179,14 +190,26 @@ HeadlessEnv.setPreload("Shared.Registries.Items", function()
 end)
 local oreItem = { id = 1, name = "Iron Ore", displayName = "Iron Ore" }
 local metalItem = { id = 2, name = "Iron", displayName = "Iron" }
+---@class MockHold
+---@field counts table<integer, number>
 local mockHold = {
     counts = { [1] = 20, [2] = 0 },
+    ---@param self MockHold
+    ---@param id integer
+    ---@return number
     count = function(self, id) return self.counts[id] or 0 end,
+    ---@param self MockHold
+    ---@param id integer
+    ---@param n number
+    ---@return number
     remove = function(self, id, n)
         local take = math.min(self.counts[id] or 0, n)
         self.counts[id] = (self.counts[id] or 0) - take
         return take
     end,
+    ---@param self MockHold
+    ---@param id integer
+    ---@param n number
     add = function(self, id, n)
         self.counts[id] = (self.counts[id] or 0) + n
     end,
@@ -249,9 +272,22 @@ end
 --------------------------------------------------------------------------------
 -- 1. All 14 AbilitySystem handlers emit registered FeedbackCue events
 --------------------------------------------------------------------------------
+---@class MockPos
+---@field x number
+---@field y number
+---@field z number
+---@field distance fun(self: MockPos, other: MockPos): number
+
+---@param x number
+---@param y number
+---@param z number
+---@return MockPos
 local function makePos(x, y, z)
     return {
         x = x, y = y, z = z,
+        ---@param self MockPos
+        ---@param other MockPos
+        ---@return number
         distance = function(self, other)
             local dx, dy, dz = self.x - other.x, self.y - other.y, self.z - other.z
             return math.sqrt(dx * dx + dy * dy + dz * dz)
@@ -335,7 +371,7 @@ for _, abilityKey in ipairs(allAbilities) do
     local cueKey = AbilitySystem.CUES[abilityKey]
     check("AbilitySystem.CUES maps " .. abilityKey, cueKey ~= nil and FeedbackCue.EVENTS[cueKey] ~= nil)
 
-    local fired, reason = AbilitySystem:trigger(playerShip, abilityKey, game)
+    local fired, reason = AbilitySystem:trigger(playerShip --[[@as Entity]], abilityKey, game --[[@as Meridian]])
     check("AbilitySystem:trigger fires " .. abilityKey, fired == true, tostring(reason))
     check("AbilitySystem:trigger emits audio for " .. abilityKey, #playedSfx == 1, "count=" .. #playedSfx)
     if kineticAbilities[abilityKey] then
@@ -421,12 +457,13 @@ resetSinks()
 mockGameState.audio.musicVolume = 0.0
 mockGameState.audio.effectsVolume = 0.75
 mockGameState.audio.masterVolume = 0.80
-SpeedFeelSystem:enable(mockMeridian)
+local meridianGame = mockMeridian --[[@as Meridian]]
+SpeedFeelSystem:enable(meridianGame)
 check("SpeedFeelSystem:enable starts flight audio", flightAudioCalls.started == 1)
 check("flight audio uses effectsVolume*masterVolume with musicVolume=0",
     math.abs((flightAudioCalls.lastVol or 0) - 0.60) < 1e-6)
 
-SpeedFeelSystem:updateFlightAudio(mockMeridian, {
+SpeedFeelSystem:updateFlightAudio(meridianGame, {
     flight = 0.8, boost = 0.5, charge = 0.0, travel = 0.0, well = 0.2,
 }, 0.9, false)
 check("flight audio receives max(boost, boosting) and flight signals",
@@ -438,7 +475,7 @@ check("flight audio receives max(boost, boosting) and flight signals",
 
 -- Docked mode zeroes flight signals and activates docked=1
 mockMeridian.docked = { label = "Station" }
-SpeedFeelSystem:updateFlightAudio(mockMeridian, {
+SpeedFeelSystem:updateFlightAudio(meridianGame, {
     flight = 0.8, boost = 0.5, charge = 0.0, travel = 0.0, well = 0.2,
 }, 0.9, false)
 check("docked state sets docked=1 and zeroes flight signals",
@@ -446,16 +483,16 @@ check("docked state sets docked=1 and zeroes flight signals",
 
 -- Paused, unfocused, and muted silence flight audio
 mockMeridian.docked = nil
-SpeedFeelSystem:updateFlightAudio(mockMeridian, { flight = 0.5, boost = 0, charge = 0, travel = 0, well = 0 }, 0, true)
+SpeedFeelSystem:updateFlightAudio(meridianGame, { flight = 0.5, boost = 0, charge = 0, travel = 0, well = 0 }, 0, true)
 check("paused silences flight audio", flightAudioCalls.lastVol == 0)
 
 mockMeridian.windowFocused = false
-SpeedFeelSystem:updateFlightAudio(mockMeridian, { flight = 0.5, boost = 0, charge = 0, travel = 0, well = 0 }, 0, false)
+SpeedFeelSystem:updateFlightAudio(meridianGame, { flight = 0.5, boost = 0, charge = 0, travel = 0, well = 0 }, 0, false)
 check("unfocused window silences flight audio", flightAudioCalls.lastVol == 0)
 
 mockMeridian.windowFocused = true
 mockGameState.audio.soundEnabled = false
-SpeedFeelSystem:updateFlightAudio(mockMeridian, { flight = 0.5, boost = 0, charge = 0, travel = 0, well = 0 }, 0, false)
+SpeedFeelSystem:updateFlightAudio(meridianGame, { flight = 0.5, boost = 0, charge = 0, travel = 0, well = 0 }, 0, false)
 check("soundEnabled=false silences flight audio", flightAudioCalls.lastVol == 0)
 
 SpeedFeelSystem:disable()
@@ -487,8 +524,8 @@ local mockMusicGame = {
     windowFocused = true,
     seed = 42,
 }
-MusicDirector:start(mockMusicGame)
-MusicDirector:update(mockMusicGame, 0.016)
+MusicDirector:start(mockMusicGame --[[@as Meridian]])
+MusicDirector:update(mockMusicGame --[[@as Meridian]], 0.016)
 check("MusicDirector keeps warp=0 while boosting in sublight",
     musicState ~= nil and musicState.warp == 0.0,
     "warp=" .. tostring(musicState and musicState.warp))

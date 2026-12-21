@@ -105,7 +105,6 @@ function SpeedFeelSystem:disable()
     self:resetState()
 end
 
----@private
 ---@param game Meridian
 ---@param drive { flight: number, boost: number, charge: number, travel: number, well: number }|nil
 ---@param boosting number

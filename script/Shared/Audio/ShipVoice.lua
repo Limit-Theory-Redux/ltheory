@@ -82,6 +82,7 @@ local STALE_AFTER_S  = 4.5  -- drop lower-priority queued lines if delayed too l
 local PREEMPT_FADE_MS = 70  -- smooth crossfade cut when a critical line interrupts
 
 local soundCache = {}       -- key -> Sound userdata (or false if missing/failed)
+---@type table<string, number>
 local lastPlayed = {}       -- key -> clock seconds when last started
 local clock = 0
 local current = nil         -- { key, prio, instance }
