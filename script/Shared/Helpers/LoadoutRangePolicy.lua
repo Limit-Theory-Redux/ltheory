@@ -12,6 +12,11 @@ local OPTIMAL_ORBIT_FRACTION = 0.80
 local MAX_RANGE_ORBIT_FRACTION = 0.90
 local FALLOFF_BAND_LIMIT = 0.50
 local PRIMARY_DPS_SHARE = 0.40
+local SECONDARY_BATTERY_DPS_SHARE = 0.20
+local BRAWLER_INNER_RANGE_GU = 4.6
+local BRAWLER_WEIGHTED_OPT_GU = 5.8
+local STANDOFF_WEIGHTED_OPT_GU = 8.0
+local MIXED_BAND_RATIO = 0.78
 
 ---@type { Loadout: LoadoutComponent }|nil
 local cachedConstructComponents = nil
@@ -205,6 +210,7 @@ function LoadoutRangePolicy.preferredOrbitRange(weapons, rangeScale)
                 entries[#entries + 1] = {
                     groupKey = groupKey,
                     bandLimitGU = bandLimitGU,
+                    innerLimitGU = mountPref,
                 }
             end
         end
@@ -215,10 +221,14 @@ function LoadoutRangePolicy.preferredOrbitRange(weapons, rangeScale)
     end
 
     local minMountRange = math.huge
+    local minInnerRange = math.huge
     for _, entry in ipairs(entries) do
         local share = (groupWeight[entry.groupKey] or 0) / sumWeight
         if share >= PRIMARY_DPS_SHARE and entry.bandLimitGU < minMountRange then
             minMountRange = entry.bandLimitGU
+        end
+        if share >= SECONDARY_BATTERY_DPS_SHARE and entry.innerLimitGU < minInnerRange then
+            minInnerRange = entry.innerLimitGU
         end
     end
 
@@ -229,7 +239,37 @@ function LoadoutRangePolicy.preferredOrbitRange(weapons, rangeScale)
     end
     weightedPref = math.max(MIN_ORBIT_RANGE_GU, weightedPref)
 
-    return weightedPref, weightedOpt
+    local innerPref = weightedPref
+    if minInnerRange < math.huge then
+        innerPref = math.min(innerPref, minInnerRange)
+    end
+    innerPref = math.max(MIN_ORBIT_RANGE_GU, innerPref)
+
+    return weightedPref, weightedOpt, innerPref
+end
+
+---Compute both the opening standoff range and inner full-battery engagement
+---range (in GU), weighted optimal range, and shared brawler/standoff doctrine
+---flags for `weapons`. Used by both `Modules.NPC.Actions.Attack` and
+---`tools/weapon-duel-sim.lua`.
+---@param weapons WeaponDefinition[]|nil
+---@param rangeScale number|nil optional weaponRange stat multiplier (default 1.0)
+---@return number|nil openingRangeGU, number|nil innerRangeGU, number weightedOptGU, boolean isBrawler, boolean isStandoff
+function LoadoutRangePolicy.engagementBands(weapons, rangeScale)
+    local openingRange, weightedOpt, innerRange = LoadoutRangePolicy.preferredOrbitRange(weapons, rangeScale)
+    if not openingRange then
+        return nil, nil, 0, false, false
+    end
+    local inner = innerRange or openingRange
+    local scale = (rangeScale and rangeScale > 0) and rangeScale or 1.0
+    local isMixedClose = inner < openingRange * MIXED_BAND_RATIO
+    local isBrawler = (inner <= BRAWLER_INNER_RANGE_GU and (weightedOpt <= BRAWLER_WEIGHTED_OPT_GU or isMixedClose))
+        or scale <= 0.85
+    local isStandoff = (not isBrawler) and (weightedOpt >= STANDOFF_WEIGHTED_OPT_GU)
+    if isStandoff then
+        inner = openingRange
+    end
+    return openingRange, inner, weightedOpt, isBrawler, isStandoff
 end
 
 return LoadoutRangePolicy
