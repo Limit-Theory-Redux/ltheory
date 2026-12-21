@@ -13,6 +13,28 @@ local GenUtil = require("Core.ECS.Mesh.Util.GenUtil")
 local FittingComponents = require("Modules.Fitting.Components")
 local SlotLayout = require("Modules.Fitting.SlotLayout")
 
+-- A test may build every station in one form (`LTHEORY_STATION_FORM=crystalline`): in the style whose
+-- stations have that form, its paint included, not only its shapes.
+local FORCED_FORM = os.getenv("LTHEORY_STATION_FORM")
+
+---The generation a station is built from: `generation`, or under `LTHEORY_STATION_FORM` the same kind in
+---the style of that form.
+local function generationOf(generation)
+    if not FORCED_FORM or not (generation and generation.params and generation.params.kind) then return generation end
+    local HullStyleDefs = require("Shared.Definitions.HullStyleDefs")
+    local names = {}
+    for name in pairs(HullStyleDefs.styles) do names[#names + 1] = name end
+    table.sort(names) -- the first style of that form, the same on every run
+    for _, name in ipairs(names) do
+        local style = HullStyleDefs.styles[name]
+        local params = style.stations and style.stations.params
+        if params and params.form == FORCED_FORM then
+            return HullStyleDefs.stationGenerationOf(style, generation.params.kind) or generation
+        end
+    end
+    return generation
+end
+
 ---@class StationGenerator
 ---@overload fun(): StationGenerator
 local StationGenerator = Class("StationGenerator", function()
@@ -142,6 +164,11 @@ end
 ---@return Entity
 function StationGenerator:createStation(seed, config, stats)
     config = config or {}
+    if FORCED_FORM then
+        local copy = {}
+        for k, v in pairs(config) do copy[k] = v end
+        copy.generation, config = generationOf(config.generation), copy
+    end
 
     local mesh, result = hullOf(seed, config.generation)
     -- The style's hull material when it has one (as its ships'), else plain metal.
