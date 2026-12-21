@@ -86,6 +86,17 @@ function Meridian:areaOf(p, lurk)
     return best and ("near " .. best) or "somewhere in the system"
 end
 
+---@class NpcRoleStatsConfig
+---@field sizeClass? string
+---@field armor? number
+---@field offenseTier? integer
+---@field maxHealth? number
+---@field maxShield? number
+---@field shieldRegen? number
+---@field scale? number
+---@field maxSpeed? number
+---@field label? string
+
 --- Build a bounty target: a pirate of its tier (tougher and bigger up the
 --- list, Config.game.bounties.tiers) where the offer says it lurks, named
 --- for it, with its escorts, ready to run when badly hurt.
@@ -95,7 +106,7 @@ function Meridian:spawnBountyTarget(offer)
     local spawnSpot = offer.spot
     if not self.npcs or not spawnSpot then return nil end
     local t = BountyBoard.tier(offer.tier)
-    ---@type table<string, any>|nil
+    ---@type NpcRoleStatsConfig|nil
     local base = Config.game.npc.roles[t.role]
     if not base then return nil end
     self.bountyRng = self.bountyRng or RNG.Create((self.seed or 1) + 131)
@@ -115,13 +126,14 @@ function Meridian:spawnBountyTarget(offer)
             end
         end
     end
-    ---@type string
+    ---@type string|nil
     local sizeClass = t.sizeClass or base.sizeClass
     if not t.sizeClass and sizeClass ~= "capital" and (t.scale or 1) >= 1.3 then
         sizeClass = "large"
     end
     local armor = t.armor ~= nil and t.armor or base.armor
-    local offenseTier = t.offenseTier or base.offenseTier
+    local rawOffenseTier = t.offenseTier or base.offenseTier
+    local offenseTier = rawOffenseTier and math.floor(rawOffenseTier) or nil
     local record = self.npcs:spawn(t.role, spawnSpot, self.bountyRng:get64(), {
         maxHealth = (base.maxHealth or 300) * (t.health or 1),
         maxShield = (base.maxShield or 0) * (t.shield or 1),
@@ -181,7 +193,7 @@ function Meridian:spawnConvoy(offer, dock)
     if not self.npcs or not self.npcs.places then return nil end
     local places, t = self.npcs.places, offer.escortTo
     if not t then return nil end
-    ---@type { position: { x: number, y: number, z: number }|Position, dock?: StationDock, gate?: table<string, any> }|nil
+    ---@type { position: { x: number, y: number, z: number }|Position, dock?: StationDock, gate?: JumpGatePlacement }|nil
     local to
     if t.kind == "station" then
         for _, d in ipairs(places.docks or {}) do
@@ -242,7 +254,7 @@ end
 --- completion once the convoy reaches its safe warp point.
 ---@param _dt number
 function Meridian:updateEscorts(_dt)
-    ---@type table<string, any>
+    ---@type { maxDistance?: number, traderHealth?: number, cruiseSpeed?: number, leash?: number, leashSeconds?: number }
     local ec = Config.game.contracts.escort
     for _, k in ipairs(ContractBoard.contracts) do
         local record = k.record
@@ -382,7 +394,7 @@ end
 --- earns a voucher like a contract's.
 ---@param dt number
 function Meridian:updateRevenge(dt)
-    ---@type { distance: number, interval: number, [string]: any }|nil
+    ---@type { distance: number, minHostility: number, interval: { min: number, max: number } }|nil
     local cfg = Config.game.bounties.revenge
     local level = require("Modules.NPC.Renown"):level()
     local from = Config.game.fame.huntedFrom
@@ -453,7 +465,7 @@ function Meridian:updateWanted(dt)
     local dir = self.lawRng:getDir3()
     local spot = { x = here.x + dir.x * 4.5, y = here.y + dir.y * 1.2, z = here.z + dir.z * 4.5 }
     local count = stars - cfg.huntersAt + 2
-    ---@type table<string, any>
+    ---@type NpcRoleStatsConfig
     local base = Config.game.npc.roles.security
     for _ = 1, count do
         local hunter = self.npcs:spawn("security", self.npcs:near(spot, 1.0), self.lawRng:get64(), {

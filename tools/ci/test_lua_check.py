@@ -457,6 +457,154 @@ class LooseTables(unittest.TestCase):
         self.assertEqual((r_scoped.over, r_scoped.stale), ({}, {}))
 
 
+class AnyAnnotations(unittest.TestCase):
+    def scan(self, src: str):
+        return [(h.tag, h.line, h.col) for h in lc.any_annotations.scan(src)]
+
+    def test_detects_any_across_tags_and_compound_types(self):
+        src = "\n".join([
+            "---@param x any",
+            "---@param opt any?",
+            "---@param items any[]",
+            "---@param maybe any|nil",
+            "---@param map table<string, any>",
+            "---@param keys table<any, boolean>",
+            "---@param rec { [string]: any }",
+            "---@param cb fun(v: number): any",
+            "---@param cb2 fun(v: any): void",
+            "---@return any",
+            "---@return string key, any value the payload",
+            "---@field data any",
+            "---@field public nested table<string, any>",
+            "---@field [any] string",
+            "---@type any",
+            "---@type string, any[]",
+            "---@cast foo any",
+            "---@cast bar +any",
+        ])
+        hits = self.scan(src)
+        self.assertEqual([(tag, line) for tag, line, _ in hits], [
+            ("param", 1),
+            ("param", 2),
+            ("param", 3),
+            ("param", 4),
+            ("param", 5),
+            ("param", 6),
+            ("param", 7),
+            ("param", 8),
+            ("param", 9),
+            ("return", 10),
+            ("return", 11),
+            ("field", 12),
+            ("field", 13),
+            ("field", 14),
+            ("type", 15),
+            ("type", 16),
+            ("cast", 17),
+            ("cast", 18),
+        ])
+
+    def test_ignores_prose_string_literals_and_identifier_substrings(self):
+        src = "\n".join([
+            '---@param mode "any"|"all" choose any mode',
+            "---@param filter 'any'|'none' matches any item",
+            "---@param company CompanyName any company record",
+            "---@param any_thing string",
+            "---@return Foo.any",
+            "---@field any_count integer",
+            "---@field label string # any description here",
+            "---@type table<string, number> any comment text",
+            "---@cast x Foo # cast to any concrete type",
+            "-- plain comment mentioning any and table<string, any>",
+            "--- doc prose mentioning any without a tag",
+        ])
+        self.assertEqual(self.scan(src), [])
+
+    def test_ratchet_failures_stale_baselines_and_scoping(self):
+        r = lc.any_annotations.ratchet(
+            {"same.lua": 3, "over.lua": 4, "under.lua": 1, "new.lua": 1},
+            {"same.lua": 3, "over.lua": 2, "under.lua": 2, "cleared.lua": 1},
+        )
+        self.assertEqual(r.over, {"over.lua": (4, 2), "new.lua": (1, 0)})
+        self.assertEqual(r.stale, {"under.lua": (1, 2), "cleared.lua": (0, 1)})
+        r_scoped = lc.any_annotations.ratchet({"over.lua": 4}, {"over.lua": 2}, files={"other.lua"})
+        self.assertEqual((r_scoped.over, r_scoped.stale), ({}, {}))
+
+    def test_check_any_annotations_emits_over_and_stale_diagnostics(self):
+        findings = {
+            "script/Over.lua": [
+                lc.any_annotations.AnyAnnotation(7, 15, "param", "---@param a any"),
+                lc.any_annotations.AnyAnnotation(9, 15, "return", "---@return any"),
+            ],
+            "script/New.lua": [
+                lc.any_annotations.AnyAnnotation(3, 15, "type", "---@type any"),
+            ],
+            "script/Under.lua": [
+                lc.any_annotations.AnyAnnotation(4, 15, "field", "---@field x any"),
+            ],
+            "script/Same.lua": [
+                lc.any_annotations.AnyAnnotation(2, 15, "param", "---@param x any"),
+            ],
+        }
+        baseline = {
+            "script/Over.lua": 1,
+            "script/Under.lua": 3,
+            "script/Same.lua": 1,
+            "script/Cleared.lua": 2,
+        }
+        with (
+            mock.patch.object(lc, "scan_any_annotations", return_value=findings),
+            mock.patch.object(lc.any_annotations, "load_baseline", return_value=baseline),
+        ):
+            diags = lc.check_any_annotations(None)
+        self.assertEqual([(d.file, d.line, d.code) for d in diags], [
+            ("script/New.lua", 3, "any-annotation"),
+            ("script/Over.lua", 7, "any-annotation"),
+            ("script/Over.lua", 9, "any-annotation"),
+            ("script/Cleared.lua", 1, "any-annotation-baseline"),
+            ("script/Under.lua", 1, "any-annotation-baseline"),
+        ])
+        self.assertIn("may have 0 such, it has 1", diags[0].message)
+        self.assertIn("--update-any-baseline", diags[3].message)
+
+    def test_update_any_baseline_allows_decrease_and_blocks_increase(self):
+        hit = lc.any_annotations.AnyAnnotation(1, 15, "param", "---@param x any")
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = Path(tmpdir) / "any_annotations.json"
+            # Initial write when baseline does not exist yet
+            rc = lc.update_any_baseline({"script/A.lua": [hit, hit]}, baseline_path=path)
+            self.assertEqual(rc, 0)
+            self.assertEqual(lc.any_annotations.load_baseline(path), {"script/A.lua": 2})
+
+            # Refuses to raise an existing file or add an unlisted file
+            rc_over = lc.update_any_baseline(
+                {"script/A.lua": [hit, hit], "script/New.lua": [hit]},
+                baseline_path=path,
+            )
+            self.assertEqual(rc_over, 1)
+            self.assertEqual(lc.any_annotations.load_baseline(path), {"script/A.lua": 2})
+
+            # Lowers baseline when count drops
+            rc_lower = lc.update_any_baseline({"script/A.lua": [hit]}, baseline_path=path)
+            self.assertEqual(rc_lower, 0)
+            self.assertEqual(lc.any_annotations.load_baseline(path), {"script/A.lua": 1})
+
+            # Reaches empty baseline and still refuses to raise from 0
+            rc_zero = lc.update_any_baseline({}, baseline_path=path)
+            self.assertEqual(rc_zero, 0)
+            self.assertEqual(lc.any_annotations.load_baseline(path), {})
+            rc_regress = lc.update_any_baseline({"script/A.lua": [hit]}, baseline_path=path)
+            self.assertEqual(rc_regress, 1)
+
+    def test_scan_any_annotations_excludes_generated_meta_dir(self):
+        findings = lc.scan_any_annotations()
+        for rel in findings:
+            self.assertFalse(
+                rel.startswith("engine/lib/phx/script/meta/"),
+                f"generated meta file should be excluded: {rel}",
+            )
+
+
 class NoUnknown(unittest.TestCase):
     @staticmethod
     def _diag(file: str, line: int, code: str = "no-unknown", message: str = "Cannot infer type of variable.") -> lc.Diagnostic:

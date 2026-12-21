@@ -8,8 +8,7 @@ local PhysicsComponents = require("Modules.Physics.Components")
 local LightManager = require("Modules.Rendering.Managers.LightManager")
 local TurretHitModel = require("Modules.Constructs.Systems.TurretHitModel")
 local WeaponClassData = require("Shared.Data.WeaponClassData")
----@type table<string, any>
-local ConstructComponents
+local ConstructComponents = nil
 local function getConstructComponents()
     if not ConstructComponents then
         ConstructComponents = require("Modules.Constructs.Components")
@@ -558,7 +557,7 @@ function ProjectileSystem:step(dt)
     if n == 0 then
         return
     end
-    ---@type table<any, boolean>
+    ---@type table<WeaponBattery, boolean>
     local destroyedBy = {}
     local hasDestroyed = false
     local shotOf = self.shotOf
@@ -574,7 +573,7 @@ function ProjectileSystem:step(dt)
                     struck, destroyed = strikeContact(self, field, i, record, contact.entity)
                 end
                 if destroyed and record.battery then
-                    destroyedBy[record.battery] = true
+                    destroyedBy[record.battery --[[@as WeaponBattery]]] = true
                     hasDestroyed = true
                 end
                 if struck then
