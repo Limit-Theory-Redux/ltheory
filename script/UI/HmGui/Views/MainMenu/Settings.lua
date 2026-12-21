@@ -582,6 +582,10 @@ function SettingsView.back()
     back()
 end
 
+function SettingsView:onBack()
+    SettingsView.back()
+end
+
 -- The "unsaved changes" modal, centred.
 local CONFIRM_X, CONFIRM_Y, CONFIRM_W, CONFIRM_H = 700, 400, 600, 300
 

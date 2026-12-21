@@ -27,19 +27,25 @@ local DIALOG_BORDER = E.alpha(C.hostile, 0.70)
 local BUTTON_BG = C.panel
 local BUTTON_HI = E.alpha(C.teal, 0.35)
 local CONFIRM_HI = E.alpha(C.error, 0.45)
+local CONFIRM_BORDER = E.alpha(C.error, 0.65)
 local SCREEN_DIM = E.alpha(C.scrim, 0.50)
 
 local WIDTH = 520
+local INNER_WIDTH = WIDTH - 40
 
 --- A button; returns whether it was clicked this frame.
 ---@param label string
 ---@param highlight Color
+---@param borderIdle Color
+---@param borderHover Color
 ---@return boolean
-local function button(label, highlight)
+local function button(label, highlight, borderIdle, borderHover)
     Gui:beginStackContainer()
     Gui:setFixedSize(200, 34)
     local hover = Gui:isMouseOver(FocusType.Mouse)
     Gui:setBackgroundColor(hover and highlight or BUTTON_BG)
+    Gui:setBorderWidth(1)
+    Gui:setBorderColor(hover and borderHover or borderIdle)
     Gui:text(label, E.font(16, "medium"), WHITE)
     Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
     Gui:endContainer()
@@ -77,20 +83,22 @@ function ConfirmDialog.render()
     Gui:setSpacing(6)
     Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Top)
 
-    E.para(question.title or "Are you sure?", E.font(22, "bold"), WARN, WIDTH - 40)
+    E.para(question.title or "Are you sure?", E.font(22, "bold"), WARN, INNER_WIDTH)
     for _, line in ipairs(question.lines or {}) do
         if line == "" then
             E.gap(1, 8)
         else
-            E.para(line, E.font(14, "medium"), GREY, WIDTH - 40)
+            E.para(line, E.font(14, "medium"), GREY, INNER_WIDTH)
         end
     end
 
     Gui:beginHorizontalContainer()
+    Gui:setFixedWidth(INNER_WIDTH)
+    Gui:setChildrenAlignment(AlignHorizontal.Center, AlignVertical.Center)
     Gui:setSpacing(16)
     Gui:setMarginTop(10)
-    if button(question.cancel or "Cancel", BUTTON_HI) then answer = false end
-    if button(question.confirm or "Confirm", CONFIRM_HI) then answer = true end
+    if button(question.cancel or "Cancel", BUTTON_HI, C.edge, C.teal) then answer = false end
+    if button(question.confirm or "Confirm", CONFIRM_HI, CONFIRM_BORDER, C.error) then answer = true end
     Gui:endContainer()
 
     Gui:endContainer()
