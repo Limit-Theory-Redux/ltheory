@@ -26,6 +26,7 @@ EXPECTED_REPO_SUITES = [
     "tools/test-outpost-and-equity-economy.lua",
     "tools/test-registry-iter.lua",
     "tools/test-render-core-fade.lua",
+    "tools/test-station-frame.lua",
     "tools/test-station-weapon-battery.lua",
     "tools/test-weapon-combat-allocations.lua",
     "tools/test-weapon-combat-flat-buffers.lua",
