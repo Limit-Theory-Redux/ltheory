@@ -38,13 +38,6 @@
         "^onDef_"
     ],
     "diagnostics.neededFileStatus": {
-        "global-element": "Any",
-        "assign-type-mismatch": "Any",
-        "cast-local-type": "Any",
-        "need-check-nil": "Any",
-        "param-type-mismatch": "Any",
-        "return-type-mismatch": "Any",
-        "undefined-field": "Any",
         "lowercase-global": "Any",
         "redefined-local": "Any",
         "unused-local": "Any",
@@ -83,11 +76,17 @@
         "deprecated": "Any",
         "discard-returns": "Any",
         "invisible": "Any",
-        "missing-global-doc": "Any"
+        "missing-global-doc": "Any",
+        "global-element": "Any",
+        "assign-type-mismatch": "Any",
+        "cast-local-type": "Any",
+        "need-check-nil": "Any",
+        "param-type-mismatch": "Any",
+        "return-type-mismatch": "Any",
+        "undefined-field": "Any"
     },
     "diagnostics.disable": [],
     "diagnostics.severity": {
-        "global-element": "Error",
         "undefined-field": "Error",
         "undefined-global": "Error",
         "lowercase-global": "Error",
@@ -144,6 +143,7 @@
         "deprecated": "Error",
         "discard-returns": "Error",
         "invisible": "Error",
-        "missing-global-doc": "Error"
+        "missing-global-doc": "Error",
+        "global-element": "Error"
     }
 }

@@ -1141,14 +1141,14 @@ function GalaxyMap:drawInfo(state, right, y)
 
     ---@param label string
     ---@param value string
-    ---@param color number[]|nil
+    ---@param color? number[]
     local function row(label, value, color)
         text('Roboto', label, 12, x, cursor.y, w, 20, SUB)
         text('FiraMono', value, 12, x, cursor.y, w, 20, color or TEXT, 1)
         cursor.y = cursor.y + 22
     end
     ---@param s string
-    ---@param color number[]|nil
+    ---@param color? number[]
     local function note(s, color)
         text('Roboto', s, 12, x, cursor.y, w, 18, color or DIM)
         cursor.y = cursor.y + 20

@@ -611,17 +611,11 @@ UI = {}
 
 UIRouter = require('UI.HmGui.UICore.UIRouter')
 
---- Bind the native Engine pointer and cache its subsystem handles as globals (script/Main.lua).
+--- Native engine binding hook populated by script/Main.lua.
 ---@param engine ffi.cdata*
 function SetEngine(engine) end
---- Initialize configuration, data registries, UI namespaces, JIT options, and app lifecycle hooks (script/Main.lua).
+--- System initialization hook populated by script/Main.lua.
 function InitSystem() end
---- Forward an engine error to the global Lua error handler (script/Main.lua).
----@param err string|TableVal|nil
-function HandleEngineError(err) end
---- Worker entrypoint populated by worker scripts via WorkerFunction.Create.
----@type (fun(payload: number): string?)?
-Run = nil
 --- Application initialization hook populated by script/Main.lua.
 function AppInit() end
 --- Application main event loop hook populated by script/Main.lua.
@@ -630,6 +624,12 @@ function AppEventLoop() end
 EventTunnels = {}
 --- Application shutdown hook populated by script/Main.lua.
 function AppClose() end
+--- Engine error handler hook populated by script/Main.lua.
+---@param err string|TableVal|nil
+function HandleEngineError(err) end
+--- Worker entry hook populated by worker scripts via WorkerFunction.Create.
+---@type (fun(payload: number): string?)?
+Run = nil
 Meridian = require('States.App.Meridian')
 
 Gui = Engine:hmGui()
