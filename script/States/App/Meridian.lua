@@ -2,7 +2,6 @@
 -- -> startGame(seed) builds the scene through UniverseManager + Rulesets
 -- + SolarSystemVisualizer, then renders via RenderCoreSystem with HUD,
 -- system maps, and player ship control.
-rawset(_G, 'Gen', requireAll('Shared.Gen'))
 
 ---@class Meridian : Application
 ---@field public npcs NpcSystem|nil
