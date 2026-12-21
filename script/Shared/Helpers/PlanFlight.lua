@@ -24,6 +24,12 @@ local HANDOVER_MULT = TravelDriveMath.HANDOVER_MULT
 
 local Status = SystemPlanner.Status
 local Drive  = SystemPlanner.Drive
+local Body   = SystemPlanner.Body
+local BODY_STRIDE = SystemPlanner.BODY_STRIDE
+
+-- A point this far outside a body's safe sphere (a share of its radius) counts as on it, as the
+-- planner counts an end (`ENDPOINT_TOUCH`), with room for a stand-off that lies on the sphere.
+local SAFE_END_REACH = 1.05
 
 ---The phases of a flight. `Planning`: the request is out, and the ship steers straight to the
 ---goal in normal flight. `Plan`: the corners of the plan are flown. `Final`: the way to the
@@ -380,6 +386,38 @@ end
 ---@param plan PlanFlightState|nil
 function PlanFlight.drop(plan)
     if plan and plan.taskId then PlanClient.discard(plan.taskId) end
+end
+
+---Whether the straight line from `from` to `to` passes through the safe sphere of a body of the plan's
+---snapshot, the bodies where they are now. A body whose safe sphere holds an end (the goal's body at its
+---stand-off, a body the ship has just left) is not counted: the planner shrinks such a sphere to the end.
+---It tells a ship that left the plan's path (a drive's turn can end far from it) that its line is no
+---longer one the planner cleared.
+---@param plan PlanFlightState
+---@param from Position
+---@param to Position
+---@return boolean
+function PlanFlight.crossesBody(plan, from, to)
+    local snapshot = plan.snapshot
+    if not snapshot then return false end
+    local abx, aby, abz = to.x - from.x, to.y - from.y, to.z - from.z
+    local lengthSq = abx * abx + aby * aby + abz * abz
+    if lengthSq <= 0 then return false end
+    local bodies = snapshot.bodies
+    for i = 1, snapshot.count do
+        local base = (i - 1) * BODY_STRIDE + 1
+        local safe = bodies[base + Body.SafeRadius]
+        if bodies[base + Body.Radius] > 0 then
+            local c = snapshot.frames[i].rb:getPos()
+            local along = math.max(0, math.min(1,
+                ((c.x - from.x) * abx + (c.y - from.y) * aby + (c.z - from.z) * abz) / lengthSq))
+            local dx, dy, dz = from.x + abx * along - c.x, from.y + aby * along - c.y, from.z + abz * along - c.z
+            local ends = safe * SAFE_END_REACH
+            local holdsEnd = from:distance(c) <= ends or to:distance(c) <= ends
+            if not holdsEnd and dx * dx + dy * dy + dz * dz < safe * safe then return true end
+        end
+    end
+    return false
 end
 
 ---Whether the plan's follower is on an arc, where the speed cap of the corner is set.

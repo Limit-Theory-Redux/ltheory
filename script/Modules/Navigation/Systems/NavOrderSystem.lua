@@ -359,6 +359,18 @@ local function requestRefresh(head, flight, announce)
     flight.pending = { plan = fresh, announce = announce, legs = flight.plan.legs }
 end
 
+---Whether the line the ship flies now, to the corner it is sent to or, past the last, to the goal,
+---passes through a body's safe sphere.
+---@param head OrderHead
+---@param plan PlanFlightState
+---@param shipPos Position
+---@return boolean
+local function leavesClearPath(head, plan, shipPos)
+    local to = plan.phase == Phase.Plan and plan.follower.target
+        or plan.phase == Phase.Final and head.goal.targetPos
+    return to and PlanFlight.crossesBody(plan, shipPos, to) or false
+end
+
 ---Gives the order its plan: a new one when there is none or the goal is another one (the old is
 ---dropped), a refresh asked for in the background when what the plan was made under has changed, a
 ---goal that moves has gone far from where the plan ends, the ship has stalled, a corner has been passed,
@@ -403,7 +415,13 @@ local function ensurePlan(world, head, spec)
     end
     -- The planner times a path from a ship at rest, with the drive still to charge: a plan asked for under
     -- a drive run would place the corners' bodies late and cut the run short. Whatever is due waits.
-    if PlanFlight.onArc(plan) or not driveIdle(head.ship) then return end
+    if PlanFlight.onArc(plan) then return end
+    if not driveIdle(head.ship) then
+        -- A ship under the drive may have left the path the planner cleared (a drive's turn ends off it)
+        -- and fly at a body: a plan with late corners is better than none.
+        if leavesClearPath(head, plan, shipPos) then requestRefresh(head, flight, true) end
+        return
+    end
     local announce = changed or flight.plannedDrift ~= head.drift or flight.replanDue
     local corner = plan.phase == Phase.Plan and plan.legs > flight.refreshedLegs
     local period = plan.phase ~= Phase.Direct and flight.elapsed >= flight.nextRefresh
