@@ -94,7 +94,7 @@ local plumeSystem
 local function driveDraw(entity, user)
     plumeSystem = plumeSystem or require("Modules.Rendering.Systems.EnginePlumeSystem")
     local id = entity and entity.id
-    local st = id and plumeSystem.state[tostring(id)]
+    local st = id and plumeSystem.state[id]
     user[0].x = st and st.aperture or 0
     user[0].y = st and st.heat or 0
     user[0].z = st and st.throttle or 0

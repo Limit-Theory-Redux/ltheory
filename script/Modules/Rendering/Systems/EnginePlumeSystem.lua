@@ -29,16 +29,30 @@ local ConstructComponents = require("Modules.Constructs.Components")
 local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 local LightManager = require("Modules.Rendering.Managers.LightManager")
 
+---@class EnginePlumeState
+---@field throttle number
+---@field aperture number
+---@field heat number
+---@field lx number
+---@field ly number
+---@field lz number
+---@field lastSpeed number
+---@field lastTick integer
+
 ---@class EnginePlumeSystem
 ---@field ships { entity: Entity, team?: string }[]
----@field state table<string, { throttle: number, aperture: number, heat: number, lx: number, ly: number, lz: number, lastSpeed: number }>
----@field plumes table<integer, { x: number, y: number, z: number, fx: number, fy: number, fz: number, r: number, g: number, b: number, alpha: number, throttle: number, head: number, width: number, length: number, plumeType: integer, seed: number }>
+---@field state table<EntityId, EnginePlumeState>
+---@field stateKeys EntityId[]
+---@field tick integer
+---@field plumes EnginePlume[]
 ---@field lights PointLightData[]
 ---@field renderEntity Entity|nil
 ---@field time number
 local EnginePlumeSystem = {
     ships = {},       -- the ships drawn this frame: { entity, team }
     state = {},       -- entity id -> throttle, actuator travel, heat and motion history
+    stateKeys = {},   -- dense list of active entity ids in `state`
+    tick = 0,         -- monotonic update counter for stale-state pruning
     plumes = {},      -- this frame's nozzles to draw
     lights = {},      -- this frame's ship lights (engines, lamps, headlamps), for LightManager
     renderEntity = nil,
@@ -189,14 +203,62 @@ local function pushLight(self, n, x, y, z, r, g, b, radius, intensity)
     return light
 end
 
+--- Populate the next plume entry of this frame's list, reusing any existing table.
+---@param plumes EnginePlume[]
+---@param count integer
+---@param x number
+---@param y number
+---@param z number
+---@param fx number
+---@param fy number
+---@param fz number
+---@param r number
+---@param g number
+---@param b number
+---@param alpha number
+---@param throttle number
+---@param head number
+---@param width number
+---@param length number
+---@param plumeType integer
+---@param seed number
+---@return EnginePlume
+local function pushPlume(plumes, count, x, y, z, fx, fy, fz, r, g, b, alpha, throttle, head, width, length, plumeType, seed)
+    local p = plumes[count]
+    if not p then
+        p = {
+            x = x, y = y, z = z,
+            fx = fx, fy = fy, fz = fz,
+            r = r, g = g, b = b,
+            alpha = alpha, throttle = throttle,
+            head = head, width = width, length = length,
+            plumeType = plumeType, seed = seed,
+        }
+        plumes[count] = p
+        return p
+    end
+    p.x, p.y, p.z = x, y, z
+    p.fx, p.fy, p.fz = fx, fy, fz
+    p.r, p.g, p.b = r, g, b
+    p.alpha = alpha
+    p.throttle = throttle
+    p.head, p.width, p.length = head, width, length
+    p.plumeType = plumeType
+    p.seed = seed
+    return p
+end
+
 --- Set the ships to draw plumes for, and how hard each pushes. Once a
 --- simulation step.
 ---@param dt number
 ---@param ships { entity: Entity, team?: string }[]
 function EnginePlumeSystem:update(dt, ships)
     self.time = (self.time + dt) % 1000
-    ---@type table<string, boolean>
-    local seen = {}
+    local tick = self.tick + 1
+    self.tick = tick
+    local state = self.state
+    local stateKeys = self.stateKeys
+    local stateCount = #stateKeys
     local plumes = self.plumes
     local count = 0
     local ease = 1.0 - math.exp(-CFG.ease * math.max(dt, 0))
@@ -210,16 +272,19 @@ function EnginePlumeSystem:update(dt, ships)
             local rbCmp = entity:get(PhysicsComponents.RigidBody)
             local rb = rbCmp and rbCmp:getRigidBody()
             if rb and not (render and render.isVisible and not render:isVisible()) then
-                local key = tostring(entity.id)
-                seen[key] = true
-                local st = self.state[key]
+                local key = entity.id
+                local st = state[key]
                 local pos = rb:getPos()
                 local rot = rb:getRot()
                 local fwd = rot:getForward()
                 if not st then
                     st = { throttle = 0, aperture = 0, heat = 0,
-                        lx = pos.x, ly = pos.y, lz = pos.z, lastSpeed = 0 }
-                    self.state[key] = st
+                        lx = pos.x, ly = pos.y, lz = pos.z, lastSpeed = 0, lastTick = tick }
+                    state[key] = st
+                    stateCount = stateCount + 1
+                    stateKeys[stateCount] = key
+                else
+                    st.lastTick = tick
                 end
 
                 -- How fast it moves along its heading, from where it went
@@ -316,35 +381,15 @@ function EnginePlumeSystem:update(dt, ships)
                     local headShare = thClamped
                     local widthShare = 0.35 + (travel and 0.95 or 0.65) * thClamped
 
-                    ---@param i integer
-                    ---@param x number
-                    ---@param y number
-                    ---@param z number
-                    ---@param head number
-                    ---@param width number
-                    ---@param length number
-                    local function add(i, x, y, z, head, width, length)
-                        count = count + 1
-                        local p = plumes[count]
-                        if not p then
-                            p = {}
-                            plumes[count] = p
-                        end
-                        p.x, p.y, p.z = x, y, z
-                        p.fx, p.fy, p.fz = fwd.x, fwd.y, fwd.z
-                        -- Each ship's exhaust leans a little off its team's
-                        -- colour (each channel up to ~10% either way, kept by
-                        -- the ship's id), so a fleet is not one flat colour.
-                        local id = tonumber(entity.id) or 0
-                        p.r = clamp(color[1] * (0.9 + 0.2 * ((id * 0.618) % 1)), 0, 1)
-                        p.g = clamp(color[2] * (0.9 + 0.2 * ((id * 0.414) % 1)), 0, 1)
-                        p.b = clamp(color[3] * (0.9 + 0.2 * ((id * 0.732) % 1)), 0, 1)
-                        p.alpha = alpha
-                        p.throttle = travel and 1.5 * thClamped or th
-                        p.head, p.width, p.length = head, width, length
-                        p.plumeType = plumeType
-                        p.seed = (i * 7.31 + (tonumber(entity.id) or 0) % 97) % 31
-                    end
+                    -- Each ship's exhaust leans a little off its team's
+                    -- colour (each channel up to ~10% either way, kept by
+                    -- the ship's id), so a fleet is not one flat colour.
+                    local idNum = type(key) == "number" and (key --[[@as number]]) or (tonumber(key) or 0)
+                    local r = clamp(color[1] * (0.9 + 0.2 * ((idNum * 0.618) % 1)), 0, 1)
+                    local g = clamp(color[2] * (0.9 + 0.2 * ((idNum * 0.414) % 1)), 0, 1)
+                    local b = clamp(color[3] * (0.9 + 0.2 * ((idNum * 0.732) % 1)), 0, 1)
+                    local plumeThrottle = travel and 1.5 * thClamped or th
+                    local seedBase = idNum % 97
 
                     if engines and points then
                         local first = lamps and #lamps or 0
@@ -353,15 +398,19 @@ function EnginePlumeSystem:update(dt, ships)
                             local nozzle = e.radius * scale
                             -- The moving petals extend past the fixed rim.
                             local back = nozzle * (e.skirt or 0)
-                            add(i, points:getX(k) - fwd.x * back, points:getY(k) - fwd.y * back,
+                            local jetType = (not travel and e.plume) and (PLUME_TYPES[e.plume] or plumeType) or plumeType
+                            count = count + 1
+                            pushPlume(plumes, count,
+                                points:getX(k) - fwd.x * back,
+                                points:getY(k) - fwd.y * back,
                                 points:getZ(k) - fwd.z * back,
+                                fwd.x, fwd.y, fwd.z,
+                                r, g, b, alpha, plumeThrottle,
                                 nozzle * CFG.nozzleHead * headShare,
                                 nozzle * widthShare * 1.8,
-                                nozzle * CFG.nozzleLength * lengthShare * (e.jetLength or 1))
-                            local jet = plumes[count]
-                            if not travel and e.plume then
-                                jet.plumeType = PLUME_TYPES[e.plume] or plumeType
-                            end
+                                nozzle * CFG.nozzleLength * lengthShare * (e.jetLength or 1),
+                                jetType,
+                                (i * 7.31 + seedBase) % 31)
                         end
                     else
                         local targetable = entity:get(ConstructComponents.Targetable)
@@ -369,13 +418,18 @@ function EnginePlumeSystem:update(dt, ships)
                         local right = rot:getRight()
                         for i = 1, n do
                             local side = (i - (n + 1) / 2) * CFG.spread * radius
-                            add(i,
+                            count = count + 1
+                            pushPlume(plumes, count,
                                 pos.x - fwd.x * CFG.stern * radius + right.x * side,
                                 pos.y - fwd.y * CFG.stern * radius + right.y * side,
                                 pos.z - fwd.z * CFG.stern * radius + right.z * side,
+                                fwd.x, fwd.y, fwd.z,
+                                r, g, b, alpha, plumeThrottle,
                                 CFG.headSize * radius * headShare,
                                 CFG.width * radius * widthShare * 1.8,
-                                lengthShare * radius)
+                                lengthShare * radius,
+                                plumeType,
+                                (i * 7.31 + seedBase) % 31)
                         end
                     end
 
@@ -400,8 +454,18 @@ function EnginePlumeSystem:update(dt, ships)
     for index = #self.lights, nLights + 1, -1 do self.lights[index] = nil end
     LightManager:setSourceLights("ships", self.lights)
     -- Ships that went
-    for key in pairs(self.state) do
-        if not seen[key] then self.state[key] = nil end
+    local ki = 1
+    while ki <= stateCount do
+        local k = stateKeys[ki]
+        local st = state[k]
+        if not st or st.lastTick ~= tick then
+            state[k] = nil
+            stateKeys[ki] = stateKeys[stateCount]
+            stateKeys[stateCount] = nil
+            stateCount = stateCount - 1
+        else
+            ki = ki + 1
+        end
     end
     if count > 0 then self:ensureRenderEntity() end
 end
@@ -551,6 +615,8 @@ end
 --- Forget every ship and remove the render entity (with the scene).
 function EnginePlumeSystem:clear()
     self.state = {}
+    self.stateKeys = {}
+    self.tick = 0
     self.lights = {}
     LightManager:setSourceLights("ships", self.lights)
     for i = #self.plumes, 1, -1 do self.plumes[i] = nil end
