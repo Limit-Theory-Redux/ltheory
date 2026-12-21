@@ -2,6 +2,7 @@ local Factions = require("Modules.NPC.Factions")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local GravityWellSystem = require("Modules.Physics.Systems.GravityWellSystem")
 local PhysicsComponents = require("Modules.Physics.Components")
+local CombatStatusHelper = require("Modules.Constructs.Systems.CombatStatusHelper")
 
 --- The travel drive as the NPCs fly it. A leg longer than
 --- `Config.game.npc.warp.minDistance` is warped, like the player warps:
@@ -44,6 +45,7 @@ local function length(x, y, z) return math.sqrt(x * x + y * y + z * z) end
 ---@param pos Position
 ---@return boolean
 local function interdicted(system, record, pos)
+    if CombatStatusHelper.isInterdicted(record) then return true end
     local cfg = Config.game.gravityWells.interdiction
     if GravityWellSystem:depthAt(pos) < cfg.minDepth then return false end
     local range = ScaleConfig:toGameUnits(cfg.range, "starSystem")

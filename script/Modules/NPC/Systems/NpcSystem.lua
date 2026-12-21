@@ -21,6 +21,8 @@ local Demand = require("Modules.Economy.Managers.Demand")
 local Hulls = require("Shared.Registries.Hulls")
 local HullSizeClass = require("Shared.Helpers.HullSizeClass")
 local AbilitySystem = require("Modules.Constructs.Systems.AbilitySystem")
+local FlightModifierHelper = require("Modules.Constructs.Systems.FlightModifierHelper")
+local CombatStatusHelper = require("Modules.Constructs.Systems.CombatStatusHelper")
 
 --- A station a ship can dock at. Meridian makes one for each of the
 --- system's stations, and one for each of the player's outposts.
@@ -853,9 +855,8 @@ end
 ---@param seed GameSeed
 ---@param role string
 ---@param stats NpcRoleStats the role's (Config.game.npc.roles)
----@param doctrine string|nil polity doctrine archetype id (`res/data/polity_doctrines.toml`)
 ---@return ArmedShipRecipe
-local function gunshipRecipe(seed, role, stats, doctrine)
+local function gunshipRecipe(seed, role, stats)
     ---@type GunshipStats
     local recipeStats = {
         maxHealth = stats.maxHealth,
@@ -866,7 +867,6 @@ local function gunshipRecipe(seed, role, stats, doctrine)
         archetype = stats.archetype,
         role = role,
         offenseTier = stats.offenseTier,
-        doctrine = doctrine,
     }
     local hull = stats.hull and Hulls:get(stats.hull) or nil
     return GunshipRecipe.build(seed, Factions.kind(stats.faction), recipeStats, hull)
@@ -899,8 +899,6 @@ function NpcSystem:spawn(role, position, seed, overrides)
     local kind = Factions.kind(stats.faction)
     local named = overrides and overrides.faction
     local faction = (named and Factions.polity(named)) and named or Factions.here(kind)
-    local polity = Factions.polity(faction)
-    local doctrine = polity and polity.lore and polity.lore.id or nil
     local game = self.game
     local sizeClass = HullSizeClass.resolve(stats.sizeClass)
     -- A ship arriving mid-flight works its collision shape out off the main
@@ -913,7 +911,7 @@ function NpcSystem:spawn(role, position, seed, overrides)
         local record = { faction = faction, role = role,
             toughness = (stats.maxHealth or 0) + (stats.maxShield or 0) }
         if stats.gunship then
-            local construction = ArmedShipBuilder:build(gunshipRecipe(seed, role, stats, doctrine), {
+            local construction = ArmedShipBuilder:build(gunshipRecipe(seed, role, stats), {
                 constructManager = game.constructManager,
                 shipConfig = {
                     position = Position(position.x, position.y, position.z),
@@ -927,9 +925,6 @@ function NpcSystem:spawn(role, position, seed, overrides)
             record.entity = construction.ship
             record.body = construction.shipBody
             record.entity:add(ConstructComponents.Targetable(faction, sizeClass))
-            if not record.entity:get(ConstructComponents.ShipFlightControl) then
-                record.entity:add(ConstructComponents.ShipFlightControl())
-            end
             record.battery = game.weaponCombat:addBattery(WeaponBattery(construction, {
                 name = (stats.label or role) .. " " .. self.spawnCount,
                 aiActive = true,
@@ -957,6 +952,11 @@ function NpcSystem:spawn(role, position, seed, overrides)
             })
             record.entity = record.handle.root
             record.body = record.handle.rigidBody
+        end
+        -- Unified post-spawn component attachment across all NPC archetypes
+        -- (gunships, traders, miners, haulers).
+        if not record.entity:get(ConstructComponents.ShipFlightControl) then
+            record.entity:add(ConstructComponents.ShipFlightControl())
         end
         record.pilot = NpcComponents.Pilot(faction, stats)
         record.entity:add(record.pilot)
@@ -994,6 +994,7 @@ end
 --- guns still firing back (its escorts stay and fight).
 ---@param record NpcRecord
 function NpcSystem:checkFlee(record)
+    if CombatStatusHelper.isInterdicted(record) then return end
     local health = record.entity:isValid() and record.entity:get(CoreComponents.Health)
     if not health or health:getMaxHealth() <= 0 then return end
     if health:getCurrentHealth() / health:getMaxHealth() > record.fleeAt then return end
@@ -1423,8 +1424,9 @@ local function steer(flight, record, dt)
     local pilot = record.pilot
     local stats, v, goal = pilot.stats, pilot.velocity, pilot.goal
     if goal then
+        local speedMult = FlightModifierHelper.abilitySpeedMultiplier(record.entity)
         flight:steer(record.entity.id, record.body, true, goal.x, goal.y, goal.z, goal.range,
-            stats.maxSpeed * goal.speedFactor, stats.accel, stats.turnRate, v.x, v.y, v.z, dt)
+            stats.maxSpeed * goal.speedFactor * speedMult, stats.accel, stats.turnRate, v.x, v.y, v.z, dt)
     else
         flight:steer(record.entity.id, record.body, false, 0, 0, 0, 0, 0, stats.accel, stats.turnRate,
             v.x, v.y, v.z, dt)
