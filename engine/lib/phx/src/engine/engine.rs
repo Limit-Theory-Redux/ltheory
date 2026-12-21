@@ -227,6 +227,13 @@ impl Engine {
             }
         }
 
+        // Reports from earlier runs go out before any script runs, so a game
+        // that dies while starting up still sends them (not headless: a sim
+        // or CI run is no player's launch)
+        if !settings.headless {
+            crate::crash_upload::upload_at_launch();
+        }
+
         let mut app_state = MainLoop {
             engine: None,
             settings,
@@ -701,12 +708,6 @@ impl Engine {
         crate::crash::write_report(message, lua_trace)
             .map(|p| p.display().to_string())
             .unwrap_or_default()
-    }
-
-    /// Send the crash reports left by earlier runs to the crash relay, on a
-    /// background thread; `pref_dir` keeps this install's random id.
-    pub fn upload_crash_reports(pref_dir: &str) {
-        crate::crash_upload::upload_pending(pref_dir);
     }
 
     /// Whether the GPU device was lost: nothing drawn reaches the screen
