@@ -147,6 +147,26 @@ report; later reports of the same crash are comments on it.
 | `BIND` | `0.0.0.0:8787` | Listen address inside the container |
 | `DATA_DIR` | `/data` | State and raw reports |
 | `RATE_PER_HOUR` | `30` | Reports per install, and per address, an hour |
+| `GLOBAL_PER_HOUR` | `300` | Reports from everyone together an hour |
+| `NEW_CRASHES_PER_HOUR` | `20` | New crashes (new issues) an hour; more are answered 429 and the game sends them again next launch |
+
+## How it guards itself
+
+Cloudflare's bot and WAF checks are skipped for `/v1/crash` (the game cannot
+pass a challenge), so the relay does its own guarding:
+
+- The key is checked before the body is read; a wrong key gets a bare `401`.
+  An address that sends 10 wrong keys in an hour gets `429` for the rest of it.
+- Reports are limited per install, per address and overall, and new crashes
+  (new issues) per hour. A report must carry the game's `Build:` line.
+- At most 32 requests are handled at once, each for at most 60 s; bodies past
+  256 KB are refused.
+- Text from a report placed outside its code block in an issue (title, build,
+  repro) is one line with no backticks and no `@` mentions.
+- Only the first 50 reports of each crash are kept on disk.
+- The container runs as a non-root user on a read-only filesystem with no
+  Linux capabilities and bounded memory, processes and logs (`compose.yaml`).
+- `UPLOAD_KEY` must be at least 32 characters or the relay will not start.
 
 ## Development
 
