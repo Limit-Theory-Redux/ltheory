@@ -678,9 +678,8 @@ if not onlyHull then
                         att.cap = att.cap - cost
                         slot.cd = slot.wep.cycleTime
                         -- Flak point-defense interception against incoming guided ordnance
-                        if slot.wep.profile.guided and tryPointDefenseIntercept(tgt) then
-                            -- Intercepted in flight: zero hull or shield damage
-                        else
+                        -- (intercepted shots deal zero hull or shield damage)
+                        if not (slot.wep.profile.guided and tryPointDefenseIntercept(tgt)) then
                             -- Apply Keystone range & tracking modifiers
                             local effW = {
                                 profile = {

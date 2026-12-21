@@ -548,11 +548,11 @@ end
 --- Orbital Foundry Core (K · C): refines raw ores in the ship's cargo hold
 --- directly in space, at a yield penalty (default 75% efficiency = 25% loss)
 --- compared to a station refinery.
----@param _ship Entity
+---@param ship Entity
 ---@param fitting FittingDefinition
 ---@param game Meridian
 ---@return boolean, string|nil
-HANDLERS.onboardRefine = function(_ship, fitting, game)
+HANDLERS.onboardRefine = function(ship, fitting, game)
     local PlayerCargo = require("Modules.Economy.Managers.PlayerCargo")
     local Items = require("Shared.Registries.Items")
     local Productions = require("Shared.Registries.Productions")
@@ -592,7 +592,7 @@ HANDLERS.onboardRefine = function(_ship, fitting, game)
     if refinedBatches == 0 then
         return false, "no refinable ore in cargo hold"
     end
-    emitAbilityFeedback(_ship, game,
+    emitAbilityFeedback(ship, game,
         string.format("Orbital Foundry refined %d batch%s -> %d %s (%d%% mobile yield)",
             refinedBatches, refinedBatches == 1 and "" or "es",
             totalProduced, lastName or "materials", math.floor(yieldMult * 100 + 0.5)),
