@@ -175,6 +175,20 @@ local function clear(placed, x0, y0, x1, y1)
     return true
 end
 
+---@class InteractMarkerItem
+---@field e OverviewEntry
+---@field hint string
+---@field color number[]
+---@field signal? boolean
+---@field pinnedSignal? boolean
+---@field blocked? boolean
+---@field px? number
+---@field py? number
+---@field edge? { dx: number, dy: number }
+---@field reach? number
+---@field ring? number
+---@field pinned? boolean
+
 --- Draw the markers, and open the menu on a right click on one.
 ---@param game Meridian
 ---@param w number window width, pixels
@@ -187,6 +201,7 @@ function InteractMarkers.draw(game, w, h)
     -- What gets a marker: the things near enough, nearest first, then the
     -- nearest few rocks with ore while the laser could reach them soon
     local reach = Config.game.mining.playerRange * game:fitStat("scanRange", 1)
+    ---@type InteractMarkerItem[]
     local list = {}
     local things, rocks, signals = 0, 0, 0
     local SignalTracker = require("Modules.Sensors.SignalTracker")
@@ -246,7 +261,10 @@ function InteractMarkers.draw(game, w, h)
 
     -- Project each, and find the one under the cursor
     local iconR = WorldMarker.iconR(s)
-    local shown, hovered = {}, nil
+    ---@type InteractMarkerItem[]
+    local shown = {}
+    ---@type InteractMarkerItem|nil
+    local hovered = nil
     for _, item in ipairs(list) do
         local e = item.e
         local rb = e.entity:get(PhysicsComponents.RigidBody)
@@ -307,8 +325,11 @@ function InteractMarkers.draw(game, w, h)
     -- Signals the sensors put in one place (on the screen) are one marker:
     -- the selected or a bounty's kept over the rest
     do
-        local kept, merged = {}, {}
-        ---@param item { px: number, py: number }
+        ---@type InteractMarkerItem[]
+        local kept = {}
+        ---@type table<InteractMarkerItem, boolean>
+        local merged = {}
+        ---@param item InteractMarkerItem
         ---@return boolean
         local function keep(item)
             for _, k in ipairs(kept) do
@@ -325,6 +346,7 @@ function InteractMarkers.draw(game, w, h)
             end
         end
         if next(merged) then
+            ---@type InteractMarkerItem[]
             local left = {}
             for _, item in ipairs(shown) do
                 if not merged[item] then left[#left + 1] = item end
@@ -354,6 +376,7 @@ function InteractMarkers.draw(game, w, h)
         item.pinned = item.pinnedSignal or (not item.signal and (SystemOverview.same(game.target, e.entity)
             or game:isTarget(e.entity))) or (job ~= nil and e.salvageHulk ~= nil and job.hulk == e.salvageHulk)
     end
+    ---@type InteractMarkerItem[]
     local order = {}
     if hovered then order[1] = hovered end
     for _, item in ipairs(shown) do
@@ -367,15 +390,14 @@ function InteractMarkers.draw(game, w, h)
     for _, r in ipairs(WorldLabelRenderSystem:occupied() or {}) do placed[#placed + 1] = r end
     local lineH, clearance = WorldMarker.lineH(s), WorldMarker.clearance(s)
     for _, item in ipairs(order) do
-        local e, px, py = item.e, item.px, item.py
+        local e, px, py = item.e, item.px or 0, item.py or 0
         local hot = item == hovered
         local keep = hot or item.pinned
         local alpha = keep and 1 or 0.85
-        local hint = item.hint
-        local working = hint:find("%.%.%.$") ~= nil or hint:find("%%$") ~= nil
-        if not (hot or item == teach or working or item.blocked) then
-            hint = nil
-        end
+        local rawHint = item.hint
+        local working = rawHint:find("%.%.%.$") ~= nil or rawHint:find("%%$") ~= nil
+        ---@type string|nil
+        local hint = (hot or item == teach or working or item.blocked) and rawHint or nil
 
         if item.edge then
             -- On the edge: its icon, an arrow the way to it, the distance
@@ -392,10 +414,10 @@ function InteractMarkers.draw(game, w, h)
             local dw = WorldMarker.width(dist, nil, s)
             -- (inward of the icon, away from the arrow)
             local off = iconR + 8 * s
-            local tx = px - dx * (off + dw / 2) - dw / 2
-            local ty = py - dy * (off + lineH / 2)
-            tx = math.max(4, math.min(w - dw - 4, tx))
-            ty = math.max(lineH / 2, math.min(h - lineH * 1.5, ty))
+            local rawTx = px - dx * (off + dw / 2) - dw / 2
+            local rawTy = py - dy * (off + lineH / 2)
+            local tx = math.max(4, math.min(w - dw - 4, rawTx))
+            local ty = math.max(lineH / 2, math.min(h - lineH * 1.5, rawTy))
             if keep or clear(placed, tx - 2, ty - lineH / 2, tx + dw + 2, ty + lineH / 2) then
                 placed[#placed + 1] = { tx - 2, ty - lineH / 2, tx + dw + 2, ty + lineH / 2 }
                 WorldMarker.text(tx, ty, dist, nil, s, nil, alpha)
@@ -419,10 +441,14 @@ function InteractMarkers.draw(game, w, h)
             local harvestFrac = nil
             if e.salvageHulk then
                 local hulk = e.salvageHulk
-                harvestFrac = (hulk.charges or 0) / math.max(1, hulk.maxCharges or 1)
+                if hulk then
+                    harvestFrac = (hulk.charges or 0) / math.max(1, hulk.maxCharges or 1)
+                end
             elseif e.resourceZone then
                 local z = e.resourceZone
-                harvestFrac = (z.remaining or 0) / math.max(1, z.capacity or 1)
+                if z then
+                    harvestFrac = (z.remaining or 0) / math.max(1, z.capacity or 1)
+                end
             elseif e.category == "asteroid" and not e.asteroidField then
                 local AsteroidOre = require("Shared.Helpers.AsteroidOre")
                 local _, units = AsteroidOre.ofEntity(e.entity)

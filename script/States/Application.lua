@@ -10,6 +10,8 @@ local ErrorHandler = require('Core.Util.ErrorHandler')
 ---@field resX integer
 ---@field resY integer
 ---@field lastUpdate TimeStamp when the frame's update started
+---@field captureExtraFrames table<integer, boolean>
+---@field gcHighWaterMark number|nil
 local Application = Class("Application")
 
 -- Opt-in deterministic screenshot capture (render validation):
@@ -103,7 +105,10 @@ function Application:appInit()
     self.captureGcFrame = tonumber(os.getenv('MERIDIAN_CAPTURE_GC_FRAME'))
     self.captureExtraFrames = {}
     for f in (os.getenv('MERIDIAN_CAPTURE_EXTRA_FRAMES') or ''):gmatch('%d+') do
-        self.captureExtraFrames[tonumber(f)] = true
+        local frameNum = tonumber(f)
+        if frameNum then
+            self.captureExtraFrames[frameNum --[[@as integer]]] = true
+        end
     end
     self.frameCount = 0
     self.resX, self.resY = self:getDefaultSize()

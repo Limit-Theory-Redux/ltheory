@@ -18,6 +18,7 @@ local Component = require("Core.ECS.Component")
 ---@field volume table<integer, integer>
 ---@field expiring MarketOrder[]
 ---@field nextExpiry number
+---@field nextId integer
 ---@overload fun(self: OrderBookComponent): OrderBookComponent subclass internal
 ---@overload fun(): OrderBookComponent subclass external
 local OrderBookComponent = Subclass("OrderBookComponent", Component, function(self)
@@ -75,6 +76,7 @@ end
 ---@return MarketOrder[]
 function OrderBookComponent:allOrders(side)
     local book = side == "buy" and self.bids or self.asks
+    ---@type MarketOrder[]
     local all = {}
     for _, orders in pairs(book) do
         for _, order in ipairs(orders) do all[#all + 1] = order end
@@ -151,6 +153,7 @@ end
 ---@param owner string
 ---@return MarketOrder[] removed
 function OrderBookComponent:removeOwner(owner)
+    ---@type MarketOrder[]
     local removed = {}
     local removedExpiring = false
     for _, side in ipairs({ "buy", "sell" }) do
@@ -185,6 +188,7 @@ end
 function OrderBookComponent:collectExpired(now)
     local expiring = self.expiring
     if #expiring == 0 or now < self.nextExpiry then return nil end
+    ---@type MarketOrder[]|nil
     local lapsed = nil
     for i = 1, #expiring do
         local order = expiring[i]
@@ -258,7 +262,11 @@ end
 --- Every item with an order or a trade here, by id.
 ---@return integer[]
 function OrderBookComponent:items()
-    local seen, ids = {}, {}
+    ---@type table<integer, boolean>
+    local seen = {}
+    ---@type integer[]
+    local ids = {}
+    ---@param id integer
     local function add(id)
         if not seen[id] then
             seen[id] = true

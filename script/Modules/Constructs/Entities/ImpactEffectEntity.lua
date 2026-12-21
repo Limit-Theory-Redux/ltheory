@@ -6,10 +6,18 @@ local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 local Pipelines = require("Render.Pipelines")
 local ImpactGlare = require("Shared.Helpers.ImpactGlare")
 
+---@type Mesh|nil
 local impactMesh
+---@type Shader|nil
 local impactShader
+---@type ShaderBlockType|nil
 local DrawBlock
-local shieldMesh, shieldShader, ShieldBlock
+---@type Mesh|nil
+local shieldMesh
+---@type Shader|nil
+local shieldShader
+---@type ShaderBlockType|nil
+local ShieldBlock
 
 ---@type table<Entity, { of: Entity, dir: Vec3f }> the shield an impact struck (weak: goes with the effect)
 local shields = setmetatable({}, { __mode = "k" })
@@ -50,7 +58,11 @@ local function renderShield(pass, shield, color, fade, eye)
     local hLen = math.sqrt(hx * hx + hy * hy + hz * hz)
     if hLen > 1e-6 then hx, hy, hz = hx / hLen, hy / hLen, hz / hLen else hx, hy, hz = 0, 0, 1 end
 
+    ---@cast shieldShader Shader
+    ---@cast ShieldBlock ShaderBlockType
+    ---@cast shieldMesh Mesh
     pass:setPipeline(Pipelines.get(shieldShader, Pipelines.Additive))
+    ---@type DrawBlockData
     local d = pass:alloc(ShieldBlock)
     local m = d.mWorld
     m[0], m[1], m[2], m[3] = rt.x * rx, rt.y * rx, rt.z * rx, 0
@@ -111,7 +123,11 @@ local function render(entity, blendMode)
     -- One draw in the additive pass: the pipeline sets the state, the draw
     -- block (group 2) carries the transform and the sprite parameters.
     local pass = Renderer:currentPass()
+    ---@cast impactShader Shader
+    ---@cast DrawBlock ShaderBlockType
+    ---@cast impactMesh Mesh
     pass:setPipeline(Pipelines.get(impactShader, Pipelines.Additive))
+    ---@type DrawBlockData
     local d = pass:alloc(DrawBlock)
     local m = d.mWorld
     m[0], m[5], m[10], m[15] = 1, 1, 1, 1
@@ -144,8 +160,9 @@ end
 ---@return Entity
 return function(seed, config)
     config = config or {}
+    ---@type number
     local duration = config.duration or 0.3
-    if config.shieldOf then duration = math.max(duration, 0.5) end
+    if config.shieldOf and duration < 0.5 then duration = 0.5 end
     local targetId = config.targetId or (config.shieldOf and config.shieldOf.id or nil)
     local own = ImpactGlare.isOwn(targetId)
     local radius = config.radius or 0.08

@@ -79,8 +79,9 @@ local AIM_CONE = math.rad(20)
 
 --- The rocks within the laser's reach (spawned asteroid infos), nearest first.
 ---@param reachScale number|nil
----@return { info: { entity: Entity, field: unknown, asteroid: unknown, pos: Position, scale: number }, d: number }[]
+---@return { info: { entity: Entity, field: Entity, asteroid: table<string, any>, pos: Position, scale: number }, d: number }[]
 function Meridian:rocksInReach(reachScale)
+    ---@type { info: { entity: Entity, field: Entity, asteroid: table<string, any>, pos: Position, scale: number }, d: number }[]
     local out = {}
     local rbCmp = self.playerShip and self.playerShip:get(PhysicsComponents.RigidBody)
     local body = rbCmp and rbCmp:getRigidBody()
@@ -101,9 +102,10 @@ end
 --- round again after the farthest.
 function Meridian:targetNextRock()
     if self.docked or not self.npcs or not self.npcs.mining then return end
+    ---@type { entity: Entity, field: Entity, asteroid: table<string, any>, pos: Position, scale: number }[]
     local rocks = {}
     for _, r in ipairs(self:rocksInReach()) do
-        local rock = self.npcs.mining:trackAsteroid(r.info.field, r.info.asteroid,
+        local rock = self.npcs.mining:trackAsteroid(r.info.field, r.info.asteroid --[[@as BeltAsteroidRecord]],
             { x = r.info.pos.x, y = r.info.pos.y, z = r.info.pos.z })
         if rock.yield >= 1 then rocks[#rocks + 1] = r.info end
     end
@@ -165,7 +167,10 @@ function Meridian:planetInReach(reachScale)
     local here = self:shipPosition()
     if not here then return nil end
     local range = self:miningReach("planet") * (reachScale or 1)
-    local best, bestD
+    ---@type MineableRockInfo|nil
+    local best
+    ---@type number|nil
+    local bestD
     for _, b in ipairs(self.travelBodies or {}) do
         if b.kind == "planet" then
             local info = self:planetInfo(b.entity)
@@ -186,7 +191,10 @@ function Meridian:moonInReach(reachScale)
     local here = self:shipPosition()
     if not here then return nil end
     local range = self:miningReach("moon") * (reachScale or 1)
-    local best, bestD
+    ---@type MineableRockInfo|nil
+    local best
+    ---@type number|nil
+    local bestD
     for _, b in ipairs(self.travelBodies or {}) do
         if b.kind == "moon" then
             local info = self:moonInfo(b.entity)
@@ -209,7 +217,10 @@ function Meridian:mineableRock(ignoreLaser, reachScale)
     -- In reach (a better sensor reaches further: Lodestar Scanner, Ship
     -- Sensor): the one under the crosshair, else the nearest
     local rocks = self:rocksInReach(reachScale)
-    local best, bestAim
+    ---@type { entity: Entity, field: Entity, asteroid: table<string, any>, pos: Position, scale: number }|nil
+    local best
+    ---@type number|nil
+    local bestAim
     for _, r in ipairs(rocks) do
         local aim = offAim(r.info.pos)
         if aim and aim <= AIM_CONE and (not bestAim or aim < bestAim) then
@@ -224,7 +235,7 @@ function Meridian:mineableRock(ignoreLaser, reachScale)
         if surface and surface.rock.yield >= 1 then return surface end
         return nil
     end
-    local rock = self.npcs.mining:trackAsteroid(best.field, best.asteroid,
+    local rock = self.npcs.mining:trackAsteroid(best.field, best.asteroid --[[@as BeltAsteroidRecord]],
         { x = best.pos.x, y = best.pos.y, z = best.pos.z })
     if rock.yield < 1 then return nil end
     return {
@@ -325,7 +336,8 @@ function Meridian:updateMining(dt)
     -- and the next cycle starts on its own
     if job.progress < cycle then return end
     job.progress = 0
-    local want = math.min(def.tool.units, math.floor(info.rock.yield), hold:getRoomFor(info.rock.itemId))
+    ---@type integer
+    local want = math.min(def.tool.units or 1, math.floor(info.rock.yield), hold:getRoomFor(info.rock.itemId))
     local got = 0
     for _ = 1, want do
         if not self.npcs.mining:take(info.rock) then break end
@@ -352,7 +364,7 @@ function Meridian:updateMining(dt)
         Academy:note("mine", got)
         if info.moon then Academy:note("moon", got) end
         -- What came up shows on the harvest readout (HarvestReadout), not the log
-        job.gained = (job.gained or 0) + got
+        job.gained = (job.gained or 0) + (got --[[@as number]])
         if not info.moon and info.rock.yield < 1 then
             self:stopMining("Asteroid shattered — ore deposit depleted.")
             ShipVoice.play("asteroid_depleted")
@@ -370,6 +382,7 @@ function Meridian:miningMount(mountId, kind)
     local loadout = self.playerShip and self.playerShip:isValid()
         and self.playerShip:get(ConstructComponents.Loadout)
     if not loadout then return nil end
+    ---@type string[]
     local ids = {}
     for id in pairs(loadout.weapons or {}) do ids[#ids + 1] = id end
     table.sort(ids)
@@ -396,7 +409,8 @@ end
 function Meridian:miningCycle(def, itemId)
     local job = self.miningJob
     itemId = itemId or (job and job.rock and job.rock.rock and job.rock.rock.itemId)
-    local cycle = def.tool.cycle / math.max(0.1, self:fitStat("miningRate", 1))
+    ---@type number
+    local cycle = (def.tool.cycle or 1) / math.max(0.1, self:fitStat("miningRate", 1))
     -- A lance's or Cavern Bore's cycle is the same whatever the body holds
     if def.tool.kind == "moon" or def.tool.kind == "planet" or def.tool.kind == "carve" then return cycle end
     return cycle * require("Shared.Data.OreData").cutTime(itemId)
@@ -508,10 +522,10 @@ function Meridian:rockInfoFor(entity)
     if not entity or not self.npcs or not self.npcs.mining then return nil end
     for _, info in ipairs(AsteroidFieldSystem:getSpawnedEntities()) do
         if info.entity and info.entity.id == entity.id and info.field and info.asteroid then
-            local rock = self.npcs.mining:trackAsteroid(info.field, info.asteroid,
+            local rock = self.npcs.mining:trackAsteroid(info.field, info.asteroid --[[@as BeltAsteroidRecord]],
                 { x = info.pos.x, y = info.pos.y, z = info.pos.z })
-            return { entity = info.entity, field = info.field, asteroid = info.asteroid,
-                     pos = info.pos, scale = info.scale, rock = rock }
+            return { entity = info.entity, field = info.field, asteroid = info.asteroid --[[@as BeltAsteroidRecord]],
+                     pos = info.pos, scale = info.scale, rock = rock } --[[@as MineableRockInfo]]
         end
     end
     return nil
@@ -564,7 +578,10 @@ function Meridian:toggleMining(mountId)
     end
     -- The tool for the target: a Planetary Lance for a planet, either lance
     -- for a moon, a laser for a rock
-    local def, laserMount
+    ---@type FittingDefinition|nil
+    local def
+    ---@type string|nil
+    local laserMount
     if mountId then
         def, laserMount = self:miningMount(mountId)
     else
@@ -795,6 +812,7 @@ function Meridian:startLance(mountId, kind, target)
     end
     local ship = self.playerShip
     if not ship then return end
+    ---@type { ProfileOf: fun(ship: Entity): { maxSpeed: number } }|nil
     local profile = ConstructComponents.FlightProfile
     local top = profile and profile.ProfileOf(ship).maxSpeed or Config.game.shipFlight.maxSpeedGame
     if ShipFlightSystem:getSpeed(ship) > cfg.anchorSpeed * top then
@@ -871,6 +889,7 @@ function Meridian:salvageMount(mountId)
     local loadout = self.playerShip and self.playerShip:isValid()
         and self.playerShip:get(ConstructComponents.Loadout)
     if not loadout then return nil end
+    ---@type string[]
     local ids = {}
     for id in pairs(loadout.weapons or {}) do ids[#ids + 1] = id end
     table.sort(ids)
@@ -1097,6 +1116,7 @@ function Meridian:toolMountOfKind(kind, mountId)
     local loadout = self.playerShip and self.playerShip:isValid()
         and self.playerShip:get(ConstructComponents.Loadout)
     if not loadout then return nil end
+    ---@type string[]
     local ids = {}
     for id in pairs(loadout.weapons or {}) do ids[#ids + 1] = id end
     table.sort(ids)
@@ -1204,7 +1224,8 @@ function Meridian:updateResourceHarvesting(dt)
             local speed = vel and math.sqrt(vel.x * vel.x + vel.y * vel.y + vel.z * vel.z) or 0
             local moveBonus = require("Shared.Data.ExplorationData").zones().gas.moveSpeedBonus or 0.45
             local moveMult = 1 + math.min(1, speed / 0.12) * moveBonus
-            local cycle = def.tool.cycle / (rate * moveMult)
+            ---@type number
+            local cycle = (def.tool.cycle or 1) / (rate * moveMult)
             job.cycle = cycle
             job.progress = job.progress + dt
             if job.progress >= cycle then
@@ -1231,7 +1252,8 @@ function Meridian:updateResourceHarvesting(dt)
             self:stopCollector(label .. " stopped: left radiation zone.")
         else
             job.zone = zone
-            local cycle = def.tool.cycle / (rate * (0.75 + 0.25 * intensity))
+            ---@type number
+            local cycle = (def.tool.cycle or 1) / (rate * (0.75 + 0.25 * intensity))
             job.cycle = cycle
             job.progress = job.progress + dt
             if job.progress >= cycle then
@@ -1346,10 +1368,12 @@ end
 --- active modules by slot.
 ---@return string[] refs
 function Meridian:actionRefs()
+    ---@type string[]
     local refs = {}
     local loadout = self.playerShip and self.playerShip:isValid()
         and self.playerShip:get(ConstructComponents.Loadout)
     if not loadout then return refs end
+    ---@type string[]
     local mounts = {}
     for id in pairs(loadout.weapons or {}) do mounts[#mounts + 1] = id end
     table.sort(mounts)
@@ -1407,7 +1431,8 @@ function Meridian:actionSlot(index)
         elseif def.tool and def.tool.kind == "scoop" then
             local job = self.scoopJob
             local running = job ~= nil and job.mountId == where
-            local cyc = def.tool.cycle / math.max(0.1, self:fitStat("miningRate", 1))
+            ---@type number
+            local cyc = (def.tool.cycle or 1) / math.max(0.1, self:fitStat("miningRate", 1))
             return {
                 ref = ref, name = def.displayName, kind = "tool", ready = true, active = running,
                 progress = running and math.min(1, job.progress / cyc) or 0,
@@ -1416,7 +1441,8 @@ function Meridian:actionSlot(index)
         elseif def.tool and def.tool.kind == "collector" then
             local job = self.collectorJob
             local running = job ~= nil and job.mountId == where
-            local cyc = def.tool.cycle / math.max(0.1, self:fitStat("miningRate", 1))
+            ---@type number
+            local cyc = (def.tool.cycle or 1) / math.max(0.1, self:fitStat("miningRate", 1))
             return {
                 ref = ref, name = def.displayName, kind = "tool", ready = true, active = running,
                 progress = running and math.min(1, job.progress / cyc) or 0,
@@ -1557,12 +1583,14 @@ function Meridian:weaponMounts()
     self:syncWeaponGroups()
     local loadout = self.playerShip and self.playerShip:isValid()
         and self.playerShip:get(ConstructComponents.Loadout)
+    ---@type table<string, boolean>
     local beaming = {}
     for _, beam in ipairs(battery.beams or {}) do
         if beam.mountId then beaming[beam.mountId] = true end
     end
     local aiOn = battery.control and battery.control:isActive()
     local triggerHeld = battery.control and battery.control.triggerHeld
+    ---@type WeaponMountStatus[]
     local list = {}
     for _, mountId in ipairs(battery.mountIds) do
         local mount = battery.turretsById[mountId]
@@ -1577,6 +1605,7 @@ function Meridian:weaponMounts()
             local firing = (turret.shotGlow or 0) > 0 or beaming[mountId] == true
             local gIdx = self.weaponGroups[mountId] or 1
             local groupOn = self.weaponGroupEnabled[gIdx] ~= false
+            ---@type string
             local state
             if not groupOn then
                 state = "disabled"
@@ -1601,7 +1630,14 @@ function Meridian:weaponMounts()
             local TurretHitModel = require("Modules.Constructs.Systems.TurretHitModel")
             local profile = weapon and WeaponClassData.forWeapon(weapon) or nil
             local evalTarget = targetEntity or self.target
-            local rangeBand, hitPct, lockTag, targetDist
+            ---@type string|nil
+            local rangeBand
+            ---@type integer|nil
+            local hitPct
+            ---@type string|nil
+            local lockTag
+            ---@type number|nil
+            local targetDist
             if evalTarget and evalTarget:isValid()
                 and (targetEntity ~= nil or evalTarget:get(ConstructComponents.Defense) ~= nil)
                 and self.playerShip and self.playerShip:isValid() then
@@ -1669,6 +1705,7 @@ function Meridian:battleText(event)
     local who = outgoing and self:contactName(event.target) or self:contactName(event.attacker)
     local key = string.format("%s|%s|%s", outgoing and "out" or "in",
         tostring(event.mountId or weaponName), who)
+    ---@type table<string, any>|nil
     local entry
     for i = #self.battleLog, 1, -1 do
         local e = self.battleLog[i]
@@ -1740,7 +1777,10 @@ end
 ---@param salt integer
 ---@return {x: number, y: number, z: number}|nil spot, Entity|nil moon
 function Meridian:lunarPost(itemId, salt)
-    local moons, holding = {}, {}
+    ---@type Entity[]
+    local moons = {}
+    ---@type Entity[]
+    local holding = {}
     for _, b in ipairs(self.travelBodies or {}) do
         if b.kind == "moon" and b.entity and b.entity:isValid() then
             moons[#moons + 1] = b.entity
@@ -1758,7 +1798,12 @@ function Meridian:lunarPost(itemId, salt)
     local prb = planet and planet:isValid() and planet:get(PhysicsComponents.RigidBody)
     local pbody = prb and prb:getRigidBody()
     local p = pbody and pbody:getPos()
-    local dx, dy, dz = 1, 0, 0
+    ---@type number
+    local dx = 1
+    ---@type number
+    local dy = 0
+    ---@type number
+    local dz = 0
     if p then
         dx, dy, dz = m.x - p.x, m.y - p.y, m.z - p.z
         local len = math.sqrt(dx * dx + dy * dy + dz * dz)
@@ -1776,7 +1821,10 @@ end
 --- Write down what this system's moons hold (LunarOps.record): the minerals
 --- the lunar operations and crews choose from.
 function Meridian:recordMoons()
-    local ids, seen = {}, {}
+    ---@type integer[]
+    local ids = {}
+    ---@type table<integer, boolean>
+    local seen = {}
     for _, b in ipairs(self.travelBodies or {}) do
         if b.kind == "moon" and b.entity and b.entity:isValid() then
             local id = Moons.deposit(b.entity).itemId
@@ -1829,11 +1877,12 @@ end
 ---@param dt number
 function Meridian:updateLunarBeams(dt)
     self.lunarBeams = self.lunarBeams or {}
-    local beams = self.lunarBeams
+    local beams = self.lunarBeams --[[@as table<any, MiningBeam>]]
     local here = self:shipPosition()
     local range = Config.game.moons.ops.beamRange
+    ---@type table<any, boolean>
     local live = {}
-    ---@param record NpcRecord|nil
+    ---@param record NpcRecord|table<string, any>|nil
     local function consider(record)
         if not record or record.removed or record.dead or not record.lunarMoon then return end
         if not (record.entity:isValid() and record.lunarMoon:isValid()) then return end

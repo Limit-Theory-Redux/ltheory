@@ -54,7 +54,10 @@ function Meridian:saveGame(slot, quiet, async)
     if not self.flow:is(Phase.InSystem, Phase.Docked) and not self.playerDead then
         return false, "not now (" .. self.flow.phase .. ")"
     end
-    local ok, problem
+    ---@type boolean
+    local ok
+    ---@type string|nil
+    local problem
     if async then
         ok, problem = SaveGame.saveAsync(self, slot)
     else
@@ -247,6 +250,7 @@ end
 function Meridian:checkGpuLost()
     if self.gpuLostHandled or not Core.FFI.Engine.GpuLost() then return end
     self.gpuLostHandled = true
+    ---@type string
     local why = Core.FFI.Engine.GpuProblem()
     Log.Error("The graphics device was lost (%s). Saving the character; restart the game.", why)
     SaveGame.flushAsync()
@@ -333,8 +337,8 @@ function Meridian:startGame(seed, scenario, load)
     LoadingScreen.stage("Taking the helm", 0.92)
 
     -- Player controller owns camera modes, input routing, and ship reference
-    local orbit = Config.game.orbitCamera
-    local free = Config.game.freeCamera
+    local orbit = Config.game.orbitCamera --[[@as table<string, number>]]
+    local free = Config.game.freeCamera --[[@as table<string, number>]]
     self.player = PlayerController(self.playerShip, {
         orbit = {
             distance    = orbit.distance,
@@ -345,8 +349,8 @@ function Meridian:startGame(seed, scenario, load)
             smoothing   = orbit.smoothing,
         },
         free = {
-            moveSpeed      = free.moveSpeed,
-            fastMultiplier = free.fastMultiplier,
+            moveSpeed        = free.moveSpeed,
+            fastMultiplier   = free.fastMultiplier,
             mouseSensitivity = free.mouseSensitivity,
         },
     })

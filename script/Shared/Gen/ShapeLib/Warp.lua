@@ -189,6 +189,7 @@ function Shape:bevel(t)
     end
 
     local result = Shape()
+    ---@type table<integer, { [1]: integer[], [2]: integer }>
     local e2v = {} -- Directed Edge to Bevel Corner { ref, subindex }
     local vc = self:getVertexCount()
 
@@ -196,6 +197,7 @@ function Shape:bevel(t)
     for i = 1, #self.verts do
         local v = self.verts[i]
         local faces = top.v2f[i - 1]
+        ---@type integer[]
         local newFace = {}
         for j = 1, #faces do
             local face = faces[j]
@@ -229,6 +231,7 @@ function Shape:bevel(t)
     -- Re-connect original faces
     for i = 1, #self.polys do
         local face = self.polys[i]
+        ---@type integer[]
         local newFace = {}
         for j = 1, #face do
             local v1 = face[j]

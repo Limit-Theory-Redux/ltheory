@@ -1,3 +1,4 @@
+---@class Cache
 local Cache    = {}
 
 local files    = {}

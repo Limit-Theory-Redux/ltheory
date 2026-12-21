@@ -56,7 +56,8 @@ local LoadoutGenerator = Class("LoadoutGenerator", function() end)
 ---@return boolean
 local function matchesAssignmentRule(mount, selector)
     for key, value in pairs(selector or {}) do
-        local actual = mount[key]
+        ---@type string|number|boolean|nil
+        local actual = (mount --[[@as table<string, string|number|boolean|nil>]])[key]
         if key == "mountSizeClass" then
             local normActual = actual and WeaponMountSizing:normalize(actual)
             local normExpected = value and WeaponMountSizing:normalize(value)
@@ -111,7 +112,9 @@ end
 function LoadoutGenerator:expand(mounts, explicitLoadout, policy)
     assert(type(mounts) == "table", "loadout expansion requires discovered mounts")
 
+    ---@type table<string, LoadoutEntry>
     local loadoutByMount = {}
+    ---@type table<string, DiscoveredHullMount>
     local discoveredByMountId = {}
     for _, mount in ipairs(mounts) do
         assert(type(mount.mountId) == "string" and #mount.mountId > 0,
@@ -124,30 +127,37 @@ function LoadoutGenerator:expand(mounts, explicitLoadout, policy)
     for index, entry in ipairs(explicitLoadout or {}) do
         assert(type(entry) == "table" and entry.mountId,
             "loadout entry " .. tostring(index) .. " requires a mountId")
-        assert(discoveredByMountId[entry.mountId],
-            "loadout references unknown mount: " .. entry.mountId)
-        assert(not loadoutByMount[entry.mountId],
-            "loadout contains duplicate mount: " .. entry.mountId)
-        loadoutByMount[entry.mountId] = table.copy(entry)
+        local mountId = entry.mountId --[[@as string]]
+        assert(discoveredByMountId[mountId],
+            "loadout references unknown mount: " .. mountId)
+        assert(not loadoutByMount[mountId],
+            "loadout contains duplicate mount: " .. mountId)
+        local copied = table.copy(entry) --[[@as LoadoutEntry]]
+        loadoutByMount[mountId] = copied
     end
 
     if not policy then
         return loadoutByMount
     end
 
+    ---@type table<string, DiscoveredHullMount[]>
     local pairsById = {}
+    ---@type string[]
     local pairOrder = {}
     for _, mount in ipairs(mounts) do
-        if mount.pairId then
-            if not pairsById[mount.pairId] then
-                pairsById[mount.pairId] = {}
-                table.insert(pairOrder, mount.pairId)
+        local pairId = mount.pairId
+        if pairId then
+            if not pairsById[pairId] then
+                pairsById[pairId] = {}
+                table.insert(pairOrder, pairId)
             end
-            table.insert(pairsById[mount.pairId], mount)
+            table.insert(pairsById[pairId], mount)
         end
     end
 
+    ---@type table<string, integer>
     local cursors = {}
+    ---@type table<string, boolean>
     local processedPairs = {}
     for _, mount in ipairs(mounts) do
         local pairId = mount.pairId
@@ -241,6 +251,7 @@ end
 ---@param loadoutByMount table<string, LoadoutEntry>
 function LoadoutGenerator:validateQuotas(policy, mounts, loadoutByMount)
     for role, quota in pairs((policy and policy.quotas) or {}) do
+        ---@type table<string, DiscoveredHullMount[]>
         local unitsById = {}
         for _, mount in ipairs(mounts) do
             if mount.mountRole == role then
@@ -294,7 +305,9 @@ function LoadoutGenerator:build(mounts, explicitLoadout, policy, resolver, optio
     assert(type(resolver) == "function", "loadout generation requires an identity resolver")
     options = options or {}
     local rawLoadoutByMount = self:expand(mounts, explicitLoadout, policy)
+    ---@type table<string, ResolvedLoadoutEntry>
     local loadoutByMount = {}
+    ---@type ResolvedLoadoutEntry[]
     local resolvedLoadout = {}
 
     for _, mount in ipairs(mounts) do
@@ -323,7 +336,7 @@ function LoadoutGenerator:build(mounts, explicitLoadout, policy, resolver, optio
                 "weapon mount size is incompatible with mount " .. mount.mountId
                 .. " (mount=" .. tostring(mount.mountSizeClass)
                 .. ", weapon=" .. tostring(weapon.mountSizeClass) .. ")")
-            local resolved = table.copy(entry)
+            local resolved = table.copy(entry) --[[@as ResolvedLoadoutEntry]]
             resolved.weaponId = identity.weaponId
             resolved.weaponRef = identity.weaponRef
             resolved.weapon = weapon

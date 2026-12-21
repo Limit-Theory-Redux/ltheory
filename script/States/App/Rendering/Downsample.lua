@@ -3,6 +3,7 @@ local ProbePaths = require("States.App.Rendering.ProbePaths")
 local ProbeRead = require("States.App.Rendering.ProbeRead")
 
 ---@class RenderingDownsample: Application
+---@field passDescs table<string, RenderPassDesc>
 local RenderingDownsample = Subclass("RenderingDownsample", Application)
 
 local OUTPUT_W = 1280

@@ -73,6 +73,7 @@ end
 --- The recipes this station runs.
 ---@return ProductionDefinition[]
 function ProductionComponent:getRecipes()
+    ---@type ProductionDefinition[]
     local recipes = {}
     for _, line in ipairs(self.lines) do
         local def = Productions:getDefinition(line.id)

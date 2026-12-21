@@ -649,9 +649,11 @@ end
 ---@return number metres
 function SensorModel.maxRange(test)
     if not test(1) then return 0 end
+    ---@type number, number
     local lo, hi = 0, 9
     if test(10 ^ hi) then return math.huge end
     for _ = 1, 36 do
+        ---@type number
         local mid = 0.5 * (lo + hi)
         if test(10 ^ mid) then lo = mid else hi = mid end
     end
@@ -771,9 +773,11 @@ function SensorModel.step(state, results, dt)
             if r.tier > m.tier then m.tier = r.tier end
             -- What it knows is current while it senses that much now, or a scan
             -- on it could read that much; older than that, it ages
+            ---@type number
             local now = r.sensed
             if o == state.target and state.scanning then
-                now = math.max(now, SensorModel.scanEcho(state, r.passive).level)
+                local echoLevel = SensorModel.scanEcho(state, r.passive).level
+                if echoLevel > now then now = echoLevel end
             end
             if now >= m.tier then m.age = 0 else m.age = m.age + dt end
             m.lost = 0

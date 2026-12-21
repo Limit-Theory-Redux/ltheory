@@ -26,13 +26,14 @@ local FADE = { centre = 270, visible = 15, gone = 40 }
 
 local function tapePieces()
     ---@param args UIComponentWedgeConstructor
-    ---@return unknown
+    ---@return UIComponent
     local function wedge(args)
         args.fade = FADE
         args.align = center
-        return UIComponent.Wedge(args)
+        return UIComponent.Wedge(args) --[[@as UIComponent]]
     end
 
+    ---@type UIComponent[]
     local pieces = {
         -- Dark halo under the tape, alpha blended.
         wedge { size = TAPE + 10, thickness = 14, start = 220, sweep = 100, color = Color(0, 0, 0, 0.7) },
@@ -109,6 +110,9 @@ end
 
 --- A stack container (all children share one centre) of `components`; the
 --- caller ends it.
+---@param components UIComponent[]
+---@param w number
+---@param h number
 function Test:stack(components, w, h)
     Gui:beginStackContainer()
     Gui:setClipping(false)

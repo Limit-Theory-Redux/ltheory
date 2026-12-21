@@ -50,6 +50,7 @@ local function cfg()
     return Config.game.loot
 end
 
+---@type MeshWithMaterial[]|nil
 local model -- built once: chamfered octagonal cargo canister with beacon bands
 
 --- The canister's look: built on first use (the engine must be up).
@@ -100,6 +101,7 @@ end
 ---@param contents LootEntry[]
 ---@return string
 function LootSystem.describe(contents)
+    ---@type string[]
     local parts = {}
     for _, entry in ipairs(contents) do
         if entry.units > 0 then
@@ -121,6 +123,8 @@ function LootSystem:attach(world, game)
     self.game = game
 end
 
+---@param self LootSystem
+---@return table<string, any>[]|nil
 local function labels(self)
     return self.game and self.game.labeledEntities
 end
@@ -221,7 +225,10 @@ end
 ---@param now number
 ---@param events LootEvent[]
 function LootSystem:collect(canister, hold, now, events)
-    local taken, left = {}, {}
+    ---@type LootEntry[]
+    local taken = {}
+    ---@type LootEntry[]
+    local left = {}
     for _, entry in ipairs(canister.contents) do
         if entry.units > 0 then
             local added = hold:add(entry.id, entry.units)

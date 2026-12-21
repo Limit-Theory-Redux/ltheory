@@ -116,6 +116,7 @@ end
 --- Every ship, by id.
 ---@return PlayerShip[]
 function PlayerFleet:all()
+    ---@type PlayerShip[]
     local list = {}
     for _, ship in pairs(self.ships) do list[#list + 1] = ship end
     table.sort(list, function(a, b) return a.id < b.id end)
@@ -126,6 +127,7 @@ end
 ---@param stationKey string|nil
 ---@return PlayerShip[]
 function PlayerFleet:parkedAt(stationKey)
+    ---@type PlayerShip[]
     local list = {}
     if not stationKey then return list end
     for _, ship in ipairs(self:all()) do
@@ -180,10 +182,10 @@ end
 function PlayerFleet.fittingCount(ship)
     if not ship then return 0 end
     local count = 0
-    for _ in pairs(ship.weapons or {}) do count = count + 1 end
-    for _ in pairs(ship.modules or {}) do count = count + 1 end
-    for _ in pairs(ship.auxiliaries or {}) do count = count + 1 end
-    for _ in pairs(ship.keystones or {}) do count = count + 1 end
+    if ship.weapons then for _ in pairs(ship.weapons) do count = count + 1 end end
+    if ship.modules then for _ in pairs(ship.modules) do count = count + 1 end end
+    if ship.auxiliaries then for _ in pairs(ship.auxiliaries) do count = count + 1 end end
+    if ship.keystones then for _ in pairs(ship.keystones) do count = count + 1 end end
     return count
 end
 
@@ -206,6 +208,7 @@ function PlayerFleet:strip(ship, store, entity)
     end
     -- The entity first, so a part that will not fit in the hangar stays on
     -- the ship rather than vanishing from both
+    ---@type { weapons: table<string, integer>, modules: table<integer, integer>, auxiliaries: table<integer, integer>, keystones: table<integer, integer> }
     local kept = { weapons = {}, modules = {}, auxiliaries = {}, keystones = {} }
     for mountId, id in pairs(ship.weapons or {}) do
         local before = taken
@@ -355,6 +358,7 @@ function PlayerFleet:restore(entity, turrets, spare)
         if not spare or spare:add(def.itemId, 1) < 1 then lost = lost + 1 end
     end
 
+    ---@type table<string, { mountId: string, sizeClass: string|nil, turret: TurretComponent, entity: Entity|nil, body: RigidBody|nil, minimumTurretScale: number|nil }>
     local mounts = {}
     for _, mount in ipairs(ShipFittingSystem:mounts(entity)) do
         mounts[mount.mountId] = mount
@@ -430,11 +434,12 @@ end
 function PlayerFleet:stats()
     local hull = self.hullOf(self:active())
     if not hull then return { maxHealth = 700, maxShield = 160, shieldRegen = 6 } end
+    local stats = hull.stats --[[@as GunshipStats]]
     return {
-        maxHealth = hull.stats.maxHealth,
-        maxShield = hull.stats.maxShield,
-        shieldRegen = hull.stats.shieldRegen,
-        armor = hull.stats.armor or 0,
+        maxHealth = stats.maxHealth,
+        maxShield = stats.maxShield,
+        shieldRegen = stats.shieldRegen,
+        armor = stats.armor or 0,
     }
 end
 
@@ -463,15 +468,21 @@ local MOUNT_SIZES = { "S", "M", "L", "C" }
 function PlayerFleet.describe(ship)
     if not ship then return "no ship" end
     local hull = PlayerFleet.hullOf(ship)
-    local slots, fitted = {}, {}
-    for _, socket in ipairs(hull and hull.sockets or {}) do
-        local size = tostring(socket.mountSizeClass):upper()
-        slots[size] = (slots[size] or 0) + 2
+    ---@type table<string, integer>
+    local slots = {}
+    ---@type table<string, integer>
+    local fitted = {}
+    if hull and hull.sockets then
+        for _, socket in ipairs(hull.sockets) do
+            local size = tostring(socket.mountSizeClass):upper()
+            slots[size] = (slots[size] or 0) + 2
+        end
     end
     for mountId in pairs(ship.weapons or {}) do
         local size = ship.mountSizes and ship.mountSizes[mountId]
         if size then fitted[size] = (fitted[size] or 0) + 1 end
     end
+    ---@type string[]
     local parts = {}
     for _, size in ipairs(MOUNT_SIZES) do
         if slots[size] then
@@ -528,15 +539,21 @@ end
 ---@param name string
 ---@return boolean ok, string|nil reason
 function PlayerFleet:savePreset(entity, name)
-    local trimmed = tostring(name or ""):match("^%s*(.-)%s*$") or ""
+    local trimmed = (tostring(name or ""):match("^%s*(.-)%s*$") or "") --[[@as string]]
     if trimmed == "" then return false, "enter a fitting name first" end
     local ship = self:active()
     if not ship then return false, "no active ship" end
     if entity and entity:isValid() then self:record(entity) end
 
+    ---@generic K, V
+    ---@param t table<K, V>|nil
+    ---@return table<K, V>
     local function copyMap(t)
+        ---@type table<any, any>
         local out = {}
-        for k, v in pairs(t or {}) do out[k] = v end
+        if t then
+            for k, v in pairs(t --[[@as table<any, any>]]) do out[k] = v end
+        end
         return out
     end
     ---@type FittingPreset

@@ -188,6 +188,7 @@ function Meridian:logisticsMarket()
     ---@return LogisticsOffer[]|nil
     local function quote(systemId, itemId)
         if systemId ~= (game.currentSystemId or 1) or not game.npcs then return nil end
+        ---@type LogisticsOffer[]
         local out = {}
         for _, dock in ipairs(game.npcs.places and game.npcs.places.docks or {}) do
             if dock.key and not PlayerStations.isOwnedKey(dock.key) and not dock.hideout and dock.entity:isValid()
@@ -340,6 +341,7 @@ function Meridian:drawDockFade(dt)
     local step = math.min(0.1, math.max(0, dt or (1 / 60)))
     f.elapsed = f.elapsed + step
 
+    ---@type number
     local alpha
     local phase = f.fsm:get()
     if phase == "out" then
@@ -511,6 +513,7 @@ function Meridian:updateBountyLeads(dt)
         local r = c.record
         if r and not r.dead and not r.removed and r.body then
             local p = r.body:getPos()
+            ---@type string|nil
             local source
             for _, dock in ipairs(self.npcs.places and self.npcs.places.docks or {}) do
                 if not dock.hideout and not dock.outpost and dock.position and p:distance(dock.position) <= lc.stationRange then
@@ -601,6 +604,7 @@ function Meridian:mapNpcs()
     local reach = self:fitStat("signatureRange", 1)
     local accuracy = math.max(0.1, self:fitStat("signatureAccuracy", 1))
     local now = self.simTime or 0
+    ---@type MeridianMapEntry[]
     local out = {}
     for _, npc in ipairs(entries) do
         local record = npc.record
@@ -631,7 +635,7 @@ function Meridian:mapNpcs()
                     bounty = true,
                 }
             end
-            out[#out + 1] = npc
+            out[#out + 1] = npc --[[@as MeridianMapEntry]]
         elseif p and d <= detectAt then
             -- A signal: where the sensors put it, how sure they are, how
             -- loud it is, nothing else
@@ -689,13 +693,13 @@ function Meridian:mapNpcs()
         end
     end
     for _, s in ipairs(SalvageSites:mapEntries(self)) do
-        out[#out + 1] = s
+        out[#out + 1] = s --[[@as MeridianMapEntry]]
     end
     for _, z in ipairs(ResourceZones:mapEntries(self)) do
-        out[#out + 1] = z
+        out[#out + 1] = z --[[@as MeridianMapEntry]]
     end
     for _, a in ipairs(require("Modules.Exploration.Managers.UnstableAnomalies"):mapEntries(self)) do
-        out[#out + 1] = a
+        out[#out + 1] = a --[[@as MeridianMapEntry]]
     end
     return out
 end
@@ -704,6 +708,7 @@ end
 --- are: wide circles on the system map (MapAreas).
 ---@return MapArea[]
 function Meridian:mapAreas()
+    ---@type MapArea[]
     local out = {}
     local managers = {
         SalvageSites, ResourceZones, require("Modules.Exploration.Managers.UnstableAnomalies"),
@@ -761,6 +766,7 @@ function Meridian:drawJumpFade()
     DrawEx.SimpleRect(0, 0, w, h, Color(0, 0, 0, alpha))
     if self.jump then
         local destination = self.galaxy.systems[self.jump.to]
+        ---@type { name: string, color: number[] }
         local level = levels[destination.hostility] or levels[1]
         DrawEx.TextAlpha(font, "Jumping to " .. self.jump.name, 24,
             0, h * 0.42, w, 40, 0.6, 0.9, 1.0, alpha, 0.5, 0.5)
@@ -791,6 +797,7 @@ function Meridian:drawNavigation(dt)
     -- Nothing under a jump's fade
     if self.jump then return end
     if not self.galaxy then return end
+    ---@type { name: string, color: number[], description?: string }
     local level = self:currentHostility() or levels[1]
     local c = level.color
     local name = self.galaxy.systems[self.currentSystemId].name
@@ -896,6 +903,7 @@ function Meridian:drawNavigation(dt)
     -- `drawStatusLines`)
     self.statusLines = function()
         for i = 1, maxStatusLines do
+            ---@type { text: string, color: ColorLike, alpha?: number }
             local line = lines[statusStart + i - 1]
             local lc = Color.from(line.color)
             DrawEx.TextAlpha(font, line.text, lineSize, 0, top + (i - 1) * lineStep, w, lineStep - 2,

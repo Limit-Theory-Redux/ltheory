@@ -89,23 +89,35 @@ end
 ---@param key string
 ---@return number|nil
 function StationEquity:value(game, key)
+    ---@type number|nil
     local total = nil
     local dock = liveDock(game, key)
     if dock then
         local Economy = require("Modules.Economy.Components")
         local StationTradeSystem = require("Modules.Economy.Systems.StationTradeSystem")
         local stock = dock.entity:get(Economy.Stock)
-        total = 0
-        for _, row in ipairs(stock and stock:list() or {}) do total = total + row.units * priceOf(row.item.id) end
+        ---@type number
+        local stockVal = 0
+        for _, row in ipairs(stock and stock:list() or {}) do stockVal = stockVal + row.units * priceOf(row.item.id) end
+        ---@type number
+        local targetVal = 0
         for _, row in ipairs(StationTradeSystem:listing(dock.entity)) do
-            total = total + StationTradeSystem:targetStock(dock.entity, row.item.id) * priceOf(row.item.id)
+            local target = StationTradeSystem:targetStock(dock.entity, row.item.id) or 0
+            targetVal = targetVal + target * priceOf(row.item.id)
         end
+        total = stockVal + targetVal
     else
         local ledger = require("Modules.Economy.Managers.GalaxyEconomy").stations[key]
         if ledger then
-            total = 0
-            for id, units in pairs(ledger.stock) do total = total + units * priceOf(id) end
-            for id, units in pairs(ledger.target) do total = total + units * priceOf(id) end
+            ---@type number
+            local stockVal = 0
+            for id, units in pairs(ledger.stock) do stockVal = stockVal + units * priceOf(id) end
+            ---@type number
+            local targetVal = 0
+            for id, units in pairs(ledger.target --[[@as table<integer, number>]]) do
+                targetVal = targetVal + units * priceOf(id)
+            end
+            total = stockVal + targetVal
         end
     end
     local stake = self.stakes[key]
@@ -326,6 +338,7 @@ end
 --- The stakes, largest first: { key, stake } each.
 ---@return {key: string, stake: EquityStake}[]
 function StationEquity:list()
+    ---@type {key: string, stake: EquityStake}[]
     local out = {}
     for key, s in pairs(self.stakes) do out[#out + 1] = { key = key, stake = s } end
     table.sort(out, function(a, b)
@@ -373,6 +386,7 @@ end
 
 ---@return StationEquitySave
 function StationEquity:snapshot()
+    ---@type table<string, any>[]
     local stakes = {}
     for key, s in pairs(self.stakes) do
         stakes[#stakes + 1] = { key = key, shares = s.shares, systemId = s.systemId, label = s.label,

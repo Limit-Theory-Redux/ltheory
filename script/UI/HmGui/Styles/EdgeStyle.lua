@@ -281,6 +281,7 @@ function EdgeStyle.para(text, font, color, width)
     local lines = wrapped[key]
     if not lines then
         lines = {}
+        ---@type string
         local line = ""
         for word in text:gmatch("%S+") do
             ---@type string

@@ -16,6 +16,7 @@ end)
 -- inside RigidBody.CreateConvexDecompositionFromMesh, speeding up system loads
 -- and jumps while preserving 3 distinct silhouettes per station archetype.
 local STATION_MESH_VARIANTS = 3
+---@type table<string, { mesh: Mesh, meshes: MeshWithMaterial[], archetype: string, parts?: { meshes: MeshWithMaterial[], pivot: Vec3f, axis: Vec3f, sign?: number, phase?: number, rate?: number }[] }>
 local stationMeshCache = {}
 
 ---Generate station model bundle
@@ -24,6 +25,7 @@ local stationMeshCache = {}
 ---@return { mesh: Mesh, meshes: MeshWithMaterial[], archetype: string, parts?: { meshes: MeshWithMaterial[], pivot: Vec3f, axis: Vec3f, sign?: number, phase?: number, rate?: number }[] }
 local function generateStationModel(seed, config)
     config = config or {}
+    ---@type string|nil
     local cacheKey
     local effectiveSeed = seed
     if not config.material and not config.paintColor then

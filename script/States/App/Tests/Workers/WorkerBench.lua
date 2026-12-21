@@ -6,7 +6,9 @@ function WorkerBench:onInit()
 
     local instancesCount = 4
     local messagesCount = 10000
+    ---@type table<integer, boolean>
     local pending = {}
+    ---@type integer
     local left = 0
 
     local startTime = os.clock()
@@ -27,10 +29,10 @@ function WorkerBench:onInit()
     local deadline = os.clock() + 120
     while left > 0 do
         assert(os.clock() < deadline, "WorkerBench timeout")
-        local taskId, _ = TaskQueue:waitTaskResult(workerId, 100)
+        local taskId = TaskQueue:waitTaskResult(workerId, 100) --[[@as integer|nil]]
         if taskId ~= nil and pending[taskId] then
             pending[taskId] = nil
-            left = left - 1
+            left = (left --[[@as integer]]) - 1
         end
     end
 

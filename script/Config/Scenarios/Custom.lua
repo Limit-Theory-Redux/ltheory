@@ -15,6 +15,14 @@ local Rulesets = require("Config.Gen.Rulesets")
 ---@field hull integer the starting hull, in Custom.hulls
 ---@field credits number starting credits
 
+---@class CustomSettingsInput
+---@field system? integer
+---@field galaxy? integer
+---@field homeLevel? integer
+---@field pirates? integer
+---@field hull? integer
+---@field credits? number
+
 ---@class CustomOption
 ---@field name string shown in the menu
 ---@field description string
@@ -85,7 +93,7 @@ end
 
 ---Settings with every field present and in range (missing or bad ones take
 ---the defaults): what the menu edits and a save keeps.
----@param settings CustomSettings|table<string, unknown>|nil
+---@param settings CustomSettings|CustomSettingsInput|table<string, unknown>|nil
 ---@return CustomSettings
 function Custom.normalize(settings)
     settings = settings or {}
@@ -105,7 +113,7 @@ function Custom.normalize(settings)
 end
 
 ---The Custom scenario for a set of choices.
----@param settings CustomSettings|table<string, unknown>|nil
+---@param settings CustomSettings|CustomSettingsInput|table<string, unknown>|nil
 ---@return Scenario
 function Custom.build(settings)
     local s = Custom.normalize(settings)

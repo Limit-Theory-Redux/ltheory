@@ -18,7 +18,9 @@ function RegistryComponentReplaceTest:onInit()
     self.elapsed       = 0.0
     self.done          = false
     baselineEntities   = Registry:getEntityCount()
-    baselineComponents = Registry:getComponentCount()
+    ---@type integer
+    local initComponents = Registry:getComponentCount()
+    baselineComponents = initComponents
 end
 
 ---@param data EventData
@@ -39,6 +41,7 @@ function RegistryComponentReplaceTest:onSim(data)
 
     assert(oldComp and siblingComp, "FAIL: initial component insertion returned nil")
 
+    ---@type integer
     local countAfterInsert = Registry:getComponentCount()
     assert(countAfterInsert == baselineComponents + 4,
         "FAIL: unexpected component count after initial add: " .. tostring(countAfterInsert))
@@ -60,11 +63,12 @@ function RegistryComponentReplaceTest:onSim(data)
         "FAIL: sibling component affected by replacement")
 
     -- Contract 3: Registry:view yields the new component for entityA (not oldComp).
+    ---@type table<integer|uint64, ReplaceProbeComponent>
     local viewSeen = {}
     local viewCount = 0
     for entity, comp in Registry:view(ReplaceProbeComponent) do
         viewCount = viewCount + 1
-        viewSeen[entity.id] = comp
+        viewSeen[entity.id] = comp --[[@as ReplaceProbeComponent]]
     end
     assert(viewCount == 2, "FAIL: Registry:view yielded " .. tostring(viewCount) .. " entries, expected 2")
     assert(viewSeen[entityA.id] == newComp,
@@ -73,11 +77,12 @@ function RegistryComponentReplaceTest:onSim(data)
         "FAIL: Registry:view returned wrong component for sibling entity")
 
     -- Contract 4: Registry:each yields the new component for entityA.
+    ---@type table<integer|uint64, ReplaceProbeComponent>
     local eachSeen = {}
     local eachCount = 0
     Registry:each(ReplaceProbeComponent, function(entity, comp)
         eachCount = eachCount + 1
-        eachSeen[entity.id] = comp
+        eachSeen[entity.id] = comp --[[@as ReplaceProbeComponent]]
     end)
     assert(eachCount == 2, "FAIL: Registry:each yielded " .. tostring(eachCount) .. " entries, expected 2")
     assert(eachSeen[entityA.id] == newComp,
@@ -86,11 +91,12 @@ function RegistryComponentReplaceTest:onSim(data)
         "FAIL: Registry:each returned wrong component for sibling entity")
 
     -- Contract 5: multi-component Registry:iterEntities also yields the new component.
+    ---@type table<integer|uint64, ReplaceProbeComponent>
     local iterSeen = {}
     local iterCount = 0
     for entity, probe in Registry:iterEntities(ReplaceProbeComponent, NameComponent) do
         iterCount = iterCount + 1
-        iterSeen[entity.id] = probe
+        iterSeen[entity.id] = probe --[[@as ReplaceProbeComponent]]
     end
     assert(iterCount == 2, "FAIL: iterEntities yielded " .. tostring(iterCount) .. " entries, expected 2")
     assert(iterSeen[entityA.id] == newComp,

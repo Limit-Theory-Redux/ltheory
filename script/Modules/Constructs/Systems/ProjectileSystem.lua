@@ -8,6 +8,7 @@ local PhysicsComponents = require("Modules.Physics.Components")
 local LightManager = require("Modules.Rendering.Managers.LightManager")
 local TurretHitModel = require("Modules.Constructs.Systems.TurretHitModel")
 local WeaponClassData = require("Shared.Data.WeaponClassData")
+---@type table<string, any>
 local ConstructComponents
 local function getConstructComponents()
     if not ConstructComponents then
@@ -43,6 +44,10 @@ end
 ---@class ProjectileSystem
 ---@field shots WeaponProjectile[]
 ---@field lights ProjectileLight[]
+---@field shotField ShotField|nil
+---@field shotOf table<integer, WeaponProjectile>
+---@field contacts { entity: Entity, position: Position, radius: number, health: HealthComponent|nil }[]
+---@field contactById table<integer, { entity: Entity, position: Position, radius: number, health: HealthComponent|nil }>
 ---@overload fun(): ProjectileSystem
 local ProjectileSystem = Class("ProjectileSystem", function(self)
     self.shots = {}
@@ -414,7 +419,10 @@ function ProjectileSystem:refreshContacts()
     local constructComps = getConstructComponents()
     local field = self:field()
     field:clearContacts()
-    local contacts, byId = {}, {}
+    ---@type { entity: Entity, position: Position, radius: number, health: HealthComponent|nil }[]
+    local contacts = {}
+    ---@type table<integer, { entity: Entity, position: Position, radius: number, health: HealthComponent|nil }>
+    local byId = {}
     for entity, targetable in Registry:view(constructComps.Targetable) do
         if targetable:isEnabled() then
             local rbComponent = entity:get(PhysicsComponents.RigidBody)
@@ -433,7 +441,7 @@ function ProjectileSystem:refreshContacts()
                 contacts[#contacts + 1] = contact
                 local numericId = tonumber(entity.id)
                 if numericId then
-                    byId[numericId] = contact
+                    byId[numericId --[[@as integer]]] = contact
                 end
                 field:addContact(
                     entity.id,
@@ -511,7 +519,10 @@ local function strikeContact(self, field, eventIndex, record, entity)
         local absorbed = 0
         local wasAlive = not impactHealth:isDestroyed()
         if defense then
-            hullDamage, absorbed = defense:applyDamage(totalDamage, profile)
+            ---@cast defense DefenseComponent
+            local hd, abs = defense:applyDamage(totalDamage, profile)
+            hullDamage = hd
+            absorbed = abs
         end
         if hullDamage > 0 then
             self:applyDamage(record, impactHealth, hullDamage)
@@ -547,21 +558,24 @@ function ProjectileSystem:step(dt)
     if n == 0 then
         return
     end
-    local destroyedBy = nil
+    ---@type table<any, boolean>
+    local destroyedBy = {}
+    local hasDestroyed = false
     local shotOf = self.shotOf
     local byId = self.contactById or {}
     for i = 0, n - 1 do
         local record = shotOf[field:getEventSlot(i)]
         if record then
             if field:getEventKind(i) == SHOT_HIT then
-                local contact = byId[tonumber(field:getEventContact(i))]
+                local contactId = tonumber(field:getEventContact(i))
+                local contact = contactId and byId[contactId] or nil
                 local struck, destroyed = false, false
                 if contact then
                     struck, destroyed = strikeContact(self, field, i, record, contact.entity)
                 end
-                if destroyed then
-                    destroyedBy = destroyedBy or {}
+                if destroyed and record.battery then
                     destroyedBy[record.battery] = true
+                    hasDestroyed = true
                 end
                 if struck then
                     stopShot(self, record)
@@ -571,7 +585,7 @@ function ProjectileSystem:step(dt)
             end
         end
     end
-    if destroyedBy then
+    if hasDestroyed then
         for battery in pairs(destroyedBy) do
             if battery.onTargetDestroyed then
                 battery:onTargetDestroyed()

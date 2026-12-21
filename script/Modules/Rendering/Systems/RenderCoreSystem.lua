@@ -835,17 +835,20 @@ end
 ---@param clear boolean
 ---@return RenderPassDesc
 function RenderCoreSystem:colorPassDesc(label, tex, level, clear)
+    ---@type table<string, table<integer, RenderPassDesc>>|nil
     local byTex = self.passDescCache[tex]
     if not byTex then
         byTex = {}
         self.passDescCache[tex] = byTex
     end
+    ---@type table<integer, RenderPassDesc>|nil
     local byLabel = byTex[label]
     if not byLabel then
         byLabel = {}
         byTex[label] = byLabel
     end
     local key = level * 2 + (clear and 1 or 0)
+    ---@type RenderPassDesc|nil
     local desc = byLabel[key]
     if not desc then
         desc = RenderPassDesc.Create(label)
@@ -968,9 +971,11 @@ local rectPool, rectOut = {}, {}
 ---@param n integer
 ---@param k integer
 local function selectNearest(a, n, k)
+    ---@type integer, integer
     local lo, hi = 1, n
     while hi > lo do
         local pivot = a[math.floor((lo + hi) / 2)].near
+        ---@type integer, integer
         local i, j = lo, hi
         while i <= j do
             while a[i].near < pivot do i = i + 1 end

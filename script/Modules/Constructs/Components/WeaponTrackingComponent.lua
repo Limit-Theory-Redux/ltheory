@@ -9,6 +9,7 @@ local Component = require("Core.ECS.Component")
 ---@field confidence number
 ---@overload fun(config?: table): WeaponTrackingComponent
 local WeaponTrackingComponent = Subclass("WeaponTrackingComponent", Component, function(self, config)
+    ---@cast self WeaponTrackingComponent
     self:setComponentName("WeaponTracking")
 
     config = config or {}

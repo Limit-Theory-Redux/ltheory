@@ -251,6 +251,7 @@ end
 ---@param polityId string
 ---@return integer[]
 function Polities:systemsHeldBy(polityId)
+    ---@type integer[]
     local out = {}
     for id, h in pairs(self.hold) do
         if h.owner == polityId then out[#out + 1] = id end
@@ -295,6 +296,7 @@ function Polities:generate(galaxy, seed, homeLevel, currentId)
 
     -- Realms and their capitals
     local realms = {}
+    ---@type table<integer, integer>[]
     local fromCapitals = {}
     for i = 1, count(c.realms) do
         local capital = 1
@@ -302,7 +304,10 @@ function Polities:generate(galaxy, seed, homeLevel, currentId)
             local best, bestScore = nil, -1
             for _, system in ipairs(galaxy.systems) do
                 local d = math.huge
-                for _, dist in ipairs(fromCapitals) do d = math.min(d, dist[system.id] or math.huge) end
+                for _, dist in ipairs(fromCapitals) do
+                    local v = dist[system.id]
+                    if v and v < d then d = v end
+                end
                 local score = d + rng:getUniform() * 0.5
                 if d > 0 and #self.adjacent[system.id] >= 2 and score > bestScore then
                     best, bestScore = system.id, score
@@ -349,14 +354,22 @@ function Polities:generate(galaxy, seed, homeLevel, currentId)
     for _, system in ipairs(galaxy.systems) do
         if not seeds[system.id] then unheld[#unheld + 1] = system.id end
     end
-    local clans, seats = {}, {}
+    local clans = {}
+    ---@type table<integer, integer>[]
+    local seats = {}
     for i = 1, math.min(count(c.clans), #unheld) do
         local best, bestScore = nil, -1
         for _, id in ipairs(unheld) do
             if not seeds[id] then
                 local d = math.huge
-                for _, dist in ipairs(fromCapitals) do d = math.min(d, dist[id] or math.huge) end
-                for _, dist in ipairs(seats) do d = math.min(d, (dist[id] or math.huge) * 2) end
+                for _, dist in ipairs(fromCapitals) do
+                    local v = dist[id]
+                    if v and v < d then d = v end
+                end
+                for _, dist in ipairs(seats) do
+                    local v = dist[id]
+                    if v and v * 2 < d then d = v * 2 end
+                end
                 local score = d + rng:getUniform() * 0.5
                 if score > bestScore then best, bestScore = id, score end
             end
@@ -690,7 +703,7 @@ function Polities:influence(systemId, id, amount, shelter)
     end
     local others = 1 - mine - shelteredSum
     if amount > 0 then
-        amount = math.min(amount, others)
+        if others < amount then amount = others end
         if amount <= 0 or others <= 0 then return 0 end
         local keep = 1 - amount / others
         for k, s in pairs(h.shares) do
@@ -699,7 +712,7 @@ function Polities:influence(systemId, id, amount, shelter)
             end
         end
     else
-        amount = math.max(amount, -mine)
+        if -mine > amount then amount = -mine end
         if amount >= 0 then return 0 end
         if others <= 1e-9 then
             local guildSheltered = shelter == GUILD or (shelteredSet ~= nil and shelteredSet[GUILD] == true)
@@ -728,7 +741,8 @@ end
 function Polities:move(systemId, from, to, amount)
     local h = self.hold[systemId]
     if not h or from == to or amount <= 0 then return 0 end
-    amount = math.min(amount, h.shares[from] or 0)
+    local fromShare = h.shares[from] or 0
+    if fromShare < amount then amount = fromShare end
     if amount <= 0 then return 0 end
     h.shares[from] = h.shares[from] - amount
     h.shares[to] = (h.shares[to] or 0) + amount

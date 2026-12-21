@@ -17,6 +17,7 @@ local PlanetTables = require("Config.Gen.Rulesets.PlanetTables")
 ---@field profiler QuickProfiler
 ---@field rulesets table<string, Ruleset>
 ---@field scaleConfig UniverseScaleConfig
+---@overload fun(): UniverseManager
 local UniverseManager = Class("UniverseManager", function(self)
     self:registerVars()
 end)

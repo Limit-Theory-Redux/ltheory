@@ -46,8 +46,12 @@ os.remove(Config.paths.files .. Config.userInitFilename .. Config.userInitFilety
 os.remove(Config.paths.files .. Config.userInitFilename .. '_backup' .. Config.userInitFiletype)
 
 --- The screens in the order they are opened: { name, open = function }.
+---@type { name: string, open: fun(), frames: integer }[]
 local screens = {}
 
+---@param name string
+---@param open fun()
+---@param frames integer?
 local function screen(name, open, frames)
     screens[#screens + 1] = { name = name, open = open, frames = frames or FRAMES_PER_SCREEN }
 end
@@ -89,7 +93,7 @@ end)
 -- From the main menu, as a player would (a frame or more apart: tearing a
 -- big star system down and building the next one in one frame needs GPU
 -- memory for both).
-for _, scenario in ipairs(Scenarios) do
+for _, scenario in ipairs(Scenarios --[[@as Scenario[] ]]) do
     screen('Scenario > ' .. scenario.name .. ' > Main menu', function() Game:returnToMainMenu() end)
     screen('Scenario > ' .. scenario.name, function() startNow(scenario) end)
 end

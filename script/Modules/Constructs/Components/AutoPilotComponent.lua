@@ -53,6 +53,7 @@ local MODE_TRANSITIONS = {
 ---@field warpBaseSpeed number|nil
 ---@overload fun(): AutoPilotComponent
 local AutoPilotComponent = Subclass("AutoPilotComponent", Component, function(self)
+    ---@cast self AutoPilotComponent
     self:setComponentName("AutoPilot")
 
     self._fsm          = StateMachine.new("AutoPilot", AutoPilotMode.Idle, MODE_TRANSITIONS)

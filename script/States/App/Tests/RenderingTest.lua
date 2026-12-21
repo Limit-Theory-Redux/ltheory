@@ -1,6 +1,18 @@
 local Application         = require('States.Application')
 
+---@class RenderingTestBox
+---@field id integer
+---@field entity Entity
+---@field relativePos Vec3f|Position
+---@field rotation Quat
+---@field rotationSpeed number
+---@field rotationDir number
+---@field deleted boolean
+---@field deletedPos Position|nil
+
 ---@class RenderingTest: Application
+---@field cameraController CinematicCameraController
+---@field boxes RenderingTestBox[]
 local RenderingTest       = Subclass("RenderingTest", Application)
 
 local Registry            = require("Core.ECS.Registry")
@@ -32,7 +44,9 @@ function RenderingTest:onInit()
     -- Camera setup
     local cam = CameraEntity()
     CameraManager:registerCamera("CineCam", cam)
-    self.cameraController = CinematicCamera(cam, { useFocusPoint = true })
+    ---@type CinematicCameraController
+    local controller = CinematicCamera(cam, { useFocusPoint = true })
+    self.cameraController = controller
     cam:get(CameraDataComponent):setController(self.cameraController)
     CameraManager:setActiveCamera("CineCam")
 

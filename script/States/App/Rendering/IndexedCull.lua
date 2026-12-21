@@ -3,6 +3,7 @@ local ProbePaths = require("States.App.Rendering.ProbePaths")
 local ProbeRead = require("States.App.Rendering.ProbeRead")
 
 ---@class RenderingIndexedCull: Application
+---@field pipelines table<CullFace, integer>
 local RenderingIndexedCull = Subclass("RenderingIndexedCull", Application)
 
 local TARGET_W = 128

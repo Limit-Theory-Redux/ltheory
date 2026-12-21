@@ -30,6 +30,7 @@ end)
 -- inside RigidBody.CreateConvexDecompositionFromMesh, eliminating 10-100+ ms
 -- mid-flight spawn hitches while preserving 6 distinct silhouettes per hull class.
 local SHIP_MESH_VARIANTS = 6
+---@type table<string, GeneratedShipGeometry>
 local shipMeshCache = {}
 ShipGenerator.meshVariants = SHIP_MESH_VARIANTS
 
@@ -51,6 +52,7 @@ local function generateShipMesh(seed, shipType, hull, config)
     local isLayeredCapital = shipType == Enums.ShipType.Capital
         and config.generation and config.generation.id == Enums.ShipGeneration.LayeredCapital
 
+    ---@type string|nil
     local cacheKey
     local effectiveSeed = seed
     local variantKey = isLayeredCapital and config.generation.variantKey
@@ -61,6 +63,7 @@ local function generateShipMesh(seed, shipType, hull, config)
         if cached then return cached end
         effectiveSeed = variant * 7919 + 17
     elseif not isLayeredCapital and not config.material then
+        ---@type string|nil
         local archetype
         if shipType == Enums.ShipType.Fighter then
             archetype = config.archetype or "fighter"
@@ -83,6 +86,7 @@ local function generateShipMesh(seed, shipType, hull, config)
         end
     end
 
+    ---@type GeneratedShipGeometry
     local result
     if shipType == Enums.ShipType.Fighter then
         Log.Debug("@@@ ShipGenerator.Fighter:(create) - hull = %s", hull)
@@ -98,10 +102,11 @@ local function generateShipMesh(seed, shipType, hull, config)
         if isLayeredCapital and genRecipe then
             Profiler.Begin('Gen.ShipCapital.Layered')
             if config.material and not genRecipe.material then
+                ---@type table<string, any>
                 local copy = {}
-                for k, v in pairs(genRecipe) do copy[k] = v end
+                for k, v in pairs(genRecipe --[[@as table<string, any>]]) do copy[k] = v end
                 copy.material = config.material
-                genRecipe = copy
+                genRecipe = copy --[[@as CapitalHullRecipe]]
             end
             result = CapitalHullGenerator:generate(effectiveSeed, genRecipe)
             Profiler.End()

@@ -13,12 +13,31 @@ local WeaponModels = require("Shared.Gen.Models.WeaponModels")
 ---@overload fun(): TurretLoadoutGenerator
 local TurretLoadoutGenerator = Class("TurretLoadoutGenerator", function() end)
 
+---@class GeneratedTurretMount
+---@field mountId string
+---@field entity Entity
+---@field localPosition Position|Vec3f
+---@field bodyLocalPosition Position|Vec3f
+---@field localRotation? Quat
+---@field surfaceNormal? Vec3f
+---@field pairId? string
+---@field mountSizeClass? string
+---@field mountRole? string
+---@field surfaceBand? string
+---@field zoneMatch? boolean
+---@field sideMatch? boolean
+---@field weaponRef? table<string, any>
+---@field weaponId? integer
+---@field trackingModuleRef? table<string, any>
+---@field trackingModuleStats? table<string, number>
+
 ---@param parent Entity
 ---@param mounts DiscoveredHullMount[]
----@return WeaponMount[]
+---@return GeneratedTurretMount[]
 function TurretLoadoutGenerator:create(parent, mounts)
     assert(parent and mounts)
 
+    ---@type GeneratedTurretMount[]
     local turrets = {}
     for index, mount in ipairs(mounts) do
         assert(type(mount.mountId) == "string")

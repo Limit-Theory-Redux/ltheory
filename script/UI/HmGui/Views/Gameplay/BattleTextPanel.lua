@@ -38,7 +38,10 @@ local function amount(n)
 end
 
 ---@class BattleLogEntry
+---@field key? string
+---@field born? number
 ---@field kill? boolean
+---@field killed? boolean
 ---@field outgoing? boolean
 ---@field who string
 ---@field hits integer

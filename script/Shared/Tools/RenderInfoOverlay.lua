@@ -22,15 +22,18 @@ local NA = 1.8e19 -- Rust side reports u64::MAX (about 1.8446e19) for "backend c
 ---@class RenderInfoOverlay
 local RenderInfoOverlay = {
     visible = false,
+    ---@type number[]
     frames = {}, -- ring of frame times, ms
     head = 0,
     count = 0,
     ---@type TimeStamp|nil
     last = nil,
     info = nil, -- parsed Renderer:backendInfo()
+    ---@type { [1]: string, [2]: string }[]
     lines = {}, -- cached text lines { text, colorKey }
     nextText = 0,
     fontSize = 12,
+    ---@type number[]
     gpuHist = {}, -- ring of GPU frame times (ms), see tick
     gpuHead = 0,
     gpuCount = 0,
@@ -230,8 +233,8 @@ function RenderInfoOverlay:buildLines()
     if #rows > 0 then
         add(string.format("Scopes (ms/frame of %.2f)   mean   worst  calls", frameMs), 'section')
         for _, row in ipairs(rows) do
-            local scope = row.name
-            if #scope > 30 then scope = "~" .. scope:sub(-29) end
+            local rawScope = row.name
+            local scope = #rawScope > 30 and ("~" .. rawScope:sub(-29)) or rawScope
             add(string.format("%-30s %6.2f %7.2f %6.1f", scope, row.mean, row.worst, row.calls),
                 row.mean >= 2 and 'bad' or (row.mean >= 0.5 and 'warn' or 'text'))
         end
@@ -267,10 +270,11 @@ function RenderInfoOverlay:draw()
     Imm.Rect(x0, y0, w, h, colors.bg)
     Imm.Border(1, x0, y0, w, h, colors.border)
 
+    ---@type number
     local y = y0 + pad
     for _, line in ipairs(self.lines) do
-        local text = line[1]
-        if #text > maxChars then text = text:sub(1, maxChars - 1) .. "~" end
+        local rawText = line[1]
+        local text = #rawText > maxChars and (rawText:sub(1, maxChars - 1) .. "~") or rawText
         if text ~= "" then self.font:draw(text, x0 + pad, y + self.textOff, colors[line[2]]) end
         y = y + self.lineH
     end
@@ -287,7 +291,7 @@ function RenderInfoOverlay:draw()
             local f = self.frames[(self.head - self.count + i - 1) % HISTORY + 1]
             if f > mx then mx = f end
         end
-        mx = math.min(mx, 100)
+        if mx > 100 then mx = 100 end
         local barW = gw / HISTORY
         for i = 1, self.count do
             local f = self.frames[(self.head - self.count + i - 1) % HISTORY + 1]

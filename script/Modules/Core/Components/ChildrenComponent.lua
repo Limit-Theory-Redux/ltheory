@@ -25,7 +25,7 @@ function ChildrenComponent:removeChild(entity)
     end
 end
 
----@return Iterator<Entity>
+---@return fun(): Entity|nil
 function ChildrenComponent:iterChildren()
     return Iterator(self.children)
 end

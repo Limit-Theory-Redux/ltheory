@@ -15,11 +15,13 @@ end
 ---@param eccentricity number Orbital eccentricity (0-1)
 ---@return number eccentricAnomaly Eccentric anomaly in radians
 local function solveKeplersEquation(meanAnomaly, eccentricity)
+    ---@type number
     local E = meanAnomaly -- Initial guess
     local tolerance = 1e-6
     local maxIterations = 30
 
     for _ = 1, maxIterations do
+        ---@type number
         local dE = (E - eccentricity * math.sin(E) - meanAnomaly) / (1.0 - eccentricity * math.cos(E))
         E = E - dE
         if math.abs(dE) < tolerance then
@@ -116,6 +118,8 @@ end
 function PositionCalculator.trinaryStarPositions(mass1, mass2, mass3, innerSeparation, outerSeparation)
     -- Inner binary around their barycenter
     local pos1, pos2 = PositionCalculator.binaryStarPositions(mass1, mass2, innerSeparation)
+    ---@cast pos1 Position
+    ---@cast pos2 Position
 
     -- Outer star relative to inner binary barycenter
     local innerMass = mass1 + mass2

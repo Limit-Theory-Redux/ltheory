@@ -3,6 +3,10 @@ local Registry         = require("Core.ECS.Registry")
 local Component        = require("Core.ECS.Component")
 
 ---@class HookProbeComponent: Component
+---@field tag string
+---@field freeCount integer
+---@field releaseSeq integer
+---@field releasedBy uint64|integer|nil
 ---Stands in for a component owning unique native cdata (Mesh/Tex2D): the
 ---Lua GC can never finalize those, so release must be deterministic via
 ---Registry:destroyEntity firing onDestroy exactly once.

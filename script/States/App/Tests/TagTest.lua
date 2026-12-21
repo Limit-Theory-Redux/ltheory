@@ -10,6 +10,7 @@ function TagTest:onInit()
     Log.Info("[TagTest] Starting stress test for TagComponent")
 
     -- === Register x tags in 10 groups ===
+    ---@type string[]
     local groups = {}
     local tagCount = 512
     local groupCount = 10
@@ -26,6 +27,7 @@ function TagTest:onInit()
 
     -- === Create 100 components with random tags ===
     local numComponents = 100
+    ---@type TagComponent[]
     local components = {}
     for _ = 1, numComponents do
         local comp = TagComponent()

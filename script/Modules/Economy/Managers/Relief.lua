@@ -124,6 +124,7 @@ end
 --- The board: the most severe first, then the soonest due.
 ---@return ReliefAppeal[]
 function Relief:board()
+    ---@type ReliefAppeal[]
     local out = {}
     for _, a in ipairs(self.appeals) do out[#out + 1] = a end
     table.sort(out, function(x, y)
@@ -227,6 +228,7 @@ function Relief:scanShortages(game)
     local c = cfg()
     local GalaxyEconomy = require("Modules.Economy.Managers.GalaxyEconomy")
     local basket = Config.game.demand.population.basket
+    ---@type { key: string, ledger: GalaxyLedger, def: ItemDefinition, keep: number, ratio: number }[]
     local worst = {}
     for key, ledger in pairs(GalaxyEconomy.stations) do
         if ledger.systemId ~= game.currentSystemId and not ledger.isHideout
@@ -247,6 +249,7 @@ function Relief:scanShortages(game)
         if x.ratio ~= y.ratio then return x.ratio < y.ratio end
         return x.key < y.key
     end)
+    ---@type table<string, boolean>
     local seen = {}
     for _, w in ipairs(worst) do
         if not seen[w.key] then
@@ -273,11 +276,14 @@ function Relief:scanRebuilds(game)
             and not self:has("rebuild", game.currentSystemId, dock.key) then
             local orders = Attrition:ordersAt(dock.entity)
             if #orders >= c.rebuildOrders then
+                ---@type table<integer, integer>
                 local wanted = {}
                 for _, order in ipairs(orders) do
                     for itemId, units in pairs(order.needs) do wanted[itemId] = (wanted[itemId] or 0) + units end
                 end
-                local best, most = nil, 0
+                ---@type integer|nil
+                local best = nil
+                local most = 0
                 for itemId, units in pairs(wanted) do
                     if units > most or (units == most and best and itemId < best) then best, most = itemId, units end
                 end
@@ -556,15 +562,19 @@ end
 
 ---@return ReliefSave
 function Relief:snapshot()
+    ---@type { [1]: integer, [2]: number }[]
     local grateful = {}
     for systemId, untilT in pairs(self.grateful) do grateful[#grateful + 1] = { systemId, untilT } end
+    ---@type { [1]: integer, [2]: number[] }[]
     local samples = {}
     for systemId, list in pairs(self.samples) do samples[#samples + 1] = { systemId, list } end
+    ---@type ReliefAppeal[]
     local appeals = {}
     for _, a in ipairs(self.appeals) do
+        ---@type table<string, any>
         local copy = {}
-        for k, v in pairs(a) do copy[k] = v end
-        appeals[#appeals + 1] = copy
+        for k, v in pairs(a --[[@as table<string, any>]]) do copy[k] = v end
+        appeals[#appeals + 1] = copy --[[@as ReliefAppeal]]
     end
     return { appeals = appeals, nextId = self.nextId, timer = self.timer, grateful = grateful,
         samples = samples, sampledRound = self.sampledRound }

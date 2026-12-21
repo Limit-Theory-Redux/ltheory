@@ -313,6 +313,7 @@ local function fold(record, elapsed)
     if elapsed <= 0 then return end
     local b = cfg().buffer
     local keep = math.exp(-elapsed / (b.window * 3600))
+    ---@type table<integer, boolean>
     local seen = {}
     for id in pairs(record.use) do seen[id] = true end
     for id in pairs(record.taken) do seen[id] = true end
@@ -331,6 +332,7 @@ end
 function Logistics:network(key)
     local pool = factories().pool
     if not pool or factories():hangar(key) ~= pool then return { key } end
+    ---@type string[]
     local keys = {}
     for other, record in pairs(factories().stations) do
         if record.hangar == pool and PlayerStations.isOwnedKey(other) then keys[#keys + 1] = other end
@@ -357,7 +359,10 @@ end
 ---@param key string
 ---@return table<integer, integer> floors, table<integer, integer> reserved
 function Logistics:ordered(key)
-    local floors, reserved = {}, {}
+    ---@type table<integer, integer>
+    local floors = {}
+    ---@type table<integer, integer>
+    local reserved = {}
     for _, other in ipairs(self:network(key)) do
         local record = self.stations[other]
         for _, order in ipairs(record and record.orders or {}) do
@@ -395,6 +400,7 @@ end
 ---@param key string
 ---@return LogisticsBufferRow[]
 function Logistics:buffers(key)
+    ---@type table<integer, boolean>
     local ids = {}
     for _, other in ipairs(self:network(key)) do
         local record = self.stations[other]
@@ -404,6 +410,7 @@ function Logistics:buffers(key)
     for id in pairs(floors) do ids[id] = true end
     for id in pairs(reserved) do ids[id] = true end
     local hangar = factories():hangar(key)
+    ---@type LogisticsBufferRow[]
     local rows = {}
     for id in pairs(ids) do
         local target = self:target(key, id, floors, reserved)
@@ -457,6 +464,7 @@ local STAGE = {
 ---@param keys string[]
 ---@return table<integer, number>
 local function inFlight(keys)
+    ---@type table<integer, number>
     local out = {}
     for _, key in ipairs(keys) do
         local record = Logistics.stations[key]
@@ -482,6 +490,7 @@ end
 ---@param itemId integer
 ---@return string
 local function reason(why, itemId)
+    ---@type string[]
     local parts = {}
     ---@type { kind: string, on?: integer }|nil
     local w = why[itemId]
@@ -489,9 +498,10 @@ local function reason(why, itemId)
     while w and guard < 8 do
         guard = guard + 1
         if w.kind == "input" then
-            local item = Items:getDefinition(w.on)
+            local onId = w.on
+            local item = onId and Items:getDefinition(onId) or nil
             parts[#parts + 1] = (#parts == 0 and "waits on " or "") .. (item and item.displayName or "?")
-            w = why[w.on]
+            w = onId and why[onId] or nil
         else
             parts[#parts + 1] = w.kind == "line" and "no free line"
                 or w.kind == "noline" and "no line here makes it"
@@ -541,6 +551,7 @@ function Logistics:plan(key)
     local hangar = F:hangar(key)
     local flight = inFlight(keys)
     -- What each item can be made with here
+    ---@type table<integer, ProductionDefinition[]>
     local recipesFor = {}
     for _, recipe in ipairs(PlayerStations:recipes(key)) do
         if Logistics.automatable(recipe) then
@@ -552,6 +563,7 @@ function Logistics:plan(key)
         end
     end
     -- What is in storage, as the plan spends it
+    ---@type table<integer, number>
     local avail = setmetatable({}, { __index = function(t, id)
         local n = hangar:count(id)
         rawset(t, id, n)
@@ -560,7 +572,9 @@ function Logistics:plan(key)
 
     -- Demand: everything under target, and what other stations of the
     -- network pulled from their inputs
+    ---@type { id: integer, short: number, depth: integer, urgency: number }[]
     local demand = {}
+    ---@type table<integer, number>
     local pulledHere = {}
     for _, other in ipairs(keys) do
         local o = self.stations[other]
@@ -568,6 +582,7 @@ function Logistics:plan(key)
             for id, n in pairs(o.pulled) do pulledHere[id] = (pulledHere[id] or 0) + n end
         end
     end
+    ---@type table<integer, boolean>
     local seen = {}
     for _, other in ipairs(keys) do
         local o = self.stations[other]
@@ -589,13 +604,17 @@ function Logistics:plan(key)
         return a.id < b.id
     end)
 
+    ---@type table<integer, { kind: string, on?: integer }>
     local why = {}
+    ---@type { recipe: ProductionDefinition, id: integer, wanted: integer, depth: integer, urgency: number, stage: integer }[]
     local candidates = {}
+    ---@type table<integer, boolean>
     local queued = {}
     local head = 1
     while head <= #demand do
         local d = demand[head]
         head = head + 1
+        ---@type ProductionDefinition[]|nil
         local options = recipesFor[d.id]
         -- (without Foremen nothing is made here: the Quartermaster buys it all)
         if record.foremen <= 0 then options = nil end
@@ -612,7 +631,8 @@ function Logistics:plan(key)
             for _, recipe in ipairs(options) do
                 local runs = math.huge
                 for _, entry in ipairs(recipe.inputs) do
-                    runs = math.min(runs, math.floor(avail[entry.item.id] / entry.count))
+                    local possible = math.floor(avail[entry.item.id] / entry.count)
+                    if possible < runs then runs = possible end
                 end
                 if runs > bestRuns then best, bestRuns = recipe, runs end
             end
@@ -651,7 +671,8 @@ function Logistics:plan(key)
         if slots <= 0 then break end
         local runs = cand.wanted
         for _, entry in ipairs(cand.recipe.inputs) do
-            runs = math.min(runs, math.floor(avail[entry.item.id] / entry.count))
+            local possible = math.floor(avail[entry.item.id] / entry.count)
+            if possible < runs then runs = possible end
         end
         if runs >= 1 and F:lease(key, cand.recipe.id, runs) then
             leases[#leases].auto = true
@@ -892,6 +913,7 @@ end
 ---@return { id: integer, jumps: integer }[]
 function Logistics:reach(systemId)
     local most = cfg().courier.maxJumps
+    ---@type table<integer, integer[]>
     local links = {}
     for _, link in pairs(self.galaxy and self.galaxy.links or {}) do
         links[link.a] = links[link.a] or {}
@@ -924,6 +946,7 @@ end
 ---@return LogisticsOffer[]
 function Logistics:offers(systemId, itemId, perJump)
     local GalaxyEconomy = require("Modules.Economy.Managers.GalaxyEconomy")
+    ---@type LogisticsOffer[]
     local out = {}
     for _, sys in ipairs(self:reach(systemId)) do
         ---@param offer LogisticsOffer
@@ -1094,6 +1117,7 @@ function Logistics:supply(key, elapsed, events)
     local outpost = PlayerStations:byKey(key)
     if not outpost then return end
     -- What the network wants, the most short of each, less what couriers bring
+    ---@type table<integer, integer>
     local wants = {}
     for _, other in ipairs(self:network(key)) do
         local o = self.stations[other]
@@ -1114,6 +1138,7 @@ function Logistics:supply(key, elapsed, events)
         if not wants[record.approvals[index].itemId] then table.remove(record.approvals, index) end
         index = index - 1
     end
+    ---@type integer[]
     local ids = {}
     for id in pairs(wants) do ids[#ids + 1] = id end
     table.sort(ids)
@@ -1161,6 +1186,7 @@ end
 function Logistics:surplus(key)
     local s = cfg().surplus
     local floors, reserved = self:ordered(key)
+    ---@type { item: ItemDefinition, units: integer }[]
     local out = {}
     for _, row in ipairs(factories():hangar(key):list()) do
         if not Logistics.isFinal(row.item) and row.item.group ~= "Waste" then
@@ -1202,6 +1228,7 @@ function Logistics:sellSurplus(key, events)
         local floor = math.max(1, math.floor((row.item.startEquilibriumPrice or 10) * s.minPriceShare))
         -- Every buyer, by what a unit fetches here: the bid, less the
         -- courier's fee for every jump between
+        ---@type { net: number, jumps: integer, live?: boolean, ledger?: GalaxyLedger, ledgerKey?: string, wanted?: integer }[]
         local outlets = {}
         for _, sys in ipairs(systems) do
             if sys.jumps == 0 and liveHere and live then
@@ -1237,12 +1264,13 @@ function Logistics:sellSurplus(key, events)
                 local n, g = live.sell(outpost.systemId, id, left, floor)
                 sold, gross = sold + n, gross + g
             else
-                local n = math.min(left, outlet.wanted)
-                if outlet.jumps == 0 then
+                ---@type integer
+                local n = math.min(left, outlet.wanted or 0)
+                if outlet.jumps == 0 and outlet.ledger then
                     outlet.ledger.stock[id] = (outlet.ledger.stock[id] or 0) + n
                     sold, gross = sold + n, gross + n * outlet.net
-                else
-                    local credits = n * outlet.net
+                elseif outlet.ledgerKey then
+                    local credits = math.floor(n * outlet.net)
                     record.outbound[#record.outbound + 1] = { itemId = id, units = n,
                         credits = credits - math.floor(credits * tax),
                         eta = outlet.jumps * courier.secondsPerJump, ledgerKey = outlet.ledgerKey }
@@ -1252,7 +1280,7 @@ function Logistics:sellSurplus(key, events)
         end
         if sold + shipped > 0 then hangar:remove(id, sold + shipped) end
         if sold > 0 then
-            local net = gross - math.floor(gross * tax)
+            local net = math.floor(gross) - math.floor(gross * tax)
             PlayerWallet:add(net, "Quartermaster sold " .. row.item.displayName)
             note(record, id, sold, net, true)
             events[#events + 1] = { text = string.format("Quartermaster sold %d surplus %s for %s.", sold,
@@ -1323,6 +1351,7 @@ end
 ---@return PlayerUnit[]
 function Logistics.crewsAt(key)
     local PlayerForces = require("Modules.Economy.Managers.PlayerForces")
+    ---@type PlayerUnit[]
     local out = {}
     for _, unit in pairs(PlayerForces.units) do
         if unit.homeKey == key and (unit.kind == PlayerForces.Kind.Miner or unit.kind == PlayerForces.Kind.Harvester) then
@@ -1339,6 +1368,7 @@ end
 ---@return table<integer, boolean>
 local function within(unit)
     local PlayerForces = require("Modules.Economy.Managers.PlayerForces")
+    ---@type table<integer, boolean>
     local out = {}
     if unit.kind == PlayerForces.Kind.Miner then
         local GalaxyEconomy = require("Modules.Economy.Managers.GalaxyEconomy")
@@ -1366,6 +1396,7 @@ function Logistics:directCrews(key)
     local PlayerForces = require("Modules.Economy.Managers.PlayerForces")
     record.directed = {}
     local active = record.crewChief and not record.unpaid and Logistics.unlocked()
+    ---@type table<integer, number>
     local wants = {}
     if active then
         for _, other in ipairs(self:network(key)) do
@@ -1376,8 +1407,10 @@ function Logistics:directCrews(key)
             end
         end
     end
+    ---@type table<string, integer>
     local shared = {}
     for _, unit in ipairs(Logistics.crewsAt(key)) do
+        ---@type integer[]
         local list = {}
         for id in pairs(within(unit)) do
             if (wants[id] or 0) > 0 then list[#list + 1] = id end
@@ -1453,7 +1486,12 @@ end
 ---@param key string
 ---@return ItemDefinition[] kits, ItemDefinition[] goods
 function Logistics.orderable(key)
-    local kits, goods, seen = {}, {}, {}
+    ---@type ItemDefinition[]
+    local kits = {}
+    ---@type ItemDefinition[]
+    local goods = {}
+    ---@type table<integer, boolean>
+    local seen = {}
     for _, recipe in ipairs(PlayerStations:recipes(key)) do
         local auto = Logistics.automatable(recipe)
         for _, entry in ipairs(recipe.outputs) do
@@ -1542,6 +1580,7 @@ function Logistics:kitStatus(key, order)
     local recipe = Logistics.kitRecipe(key, order.itemId)
     if not recipe then return false, nil, nil end
     local hangar = factories():hangar(key)
+    ---@type table<integer, integer>
     local used = {}
     for _, other in ipairs(self:network(key)) do
         local record = self.stations[other]
@@ -1631,6 +1670,7 @@ end
 ---@return PlayerUnit[]
 function Logistics.warshipsAt(key)
     local PlayerForces = require("Modules.Economy.Managers.PlayerForces")
+    ---@type PlayerUnit[]
     local out = {}
     for _, unit in pairs(PlayerForces.units) do
         if unit.homeKey == key and PlayerForces.isCombat(unit.kind) and unit.order ~= PlayerForces.Order.Escort then
@@ -1647,7 +1687,10 @@ end
 ---@return PlayerUnit[]
 function Logistics.exposedAt(key)
     local PlayerForces = require("Modules.Economy.Managers.PlayerForces")
-    local out, danger = {}, {}
+    ---@type PlayerUnit[]
+    local out = {}
+    ---@type table<integer, integer>
+    local danger = {}
     for _, unit in pairs(PlayerForces.units) do
         if unit.homeKey == key and not PlayerForces.isCombat(unit.kind) and unit.kind ~= PlayerForces.Kind.Worker then
             local h = PlayerForces.dangerOf(unit)
@@ -1717,32 +1760,43 @@ end
 
 ---@return LogisticsSave
 function Logistics:snapshot()
+    ---@type table<string, LogisticsStationSave>
     local out = {}
     for key, record in pairs(self.stations) do
+        ---@type table<string, number>
         local use = {}
         for id, rate in pairs(record.use) do use[tostring(id)] = rate end
+        ---@type table<string, number>
         local taken = {}
         for id, n in pairs(record.taken) do taken[tostring(id)] = n end
+        ---@type LogisticsOrder[]
         local orders = {}
         for _, order in ipairs(record.orders) do
             orders[#orders + 1] = { id = order.id, kind = order.kind, itemId = order.itemId, count = order.count }
         end
-        local shortFor, denied = {}, {}
+        ---@type table<string, number>
+        local shortFor = {}
+        ---@type table<string, number>
+        local denied = {}
         for id, s in pairs(record.shortFor) do shortFor[tostring(id)] = s end
         for id, s in pairs(record.denied) do denied[tostring(id)] = s end
+        ---@type { itemId: integer, units: integer, eta: number }[]
         local inbound = {}
         for _, parcel in ipairs(record.inbound) do
             inbound[#inbound + 1] = { itemId = parcel.itemId, units = parcel.units, eta = parcel.eta }
         end
+        ---@type LogisticsLoss[]
         local losses = {}
         for _, l in ipairs(record.losses) do
             losses[#losses + 1] = { name = l.name, kind = l.kind, where = l.where, at = l.at, repelled = l.repelled }
         end
+        ---@type LogisticsShipment[]
         local outbound = {}
         for _, p in ipairs(record.outbound) do
             outbound[#outbound + 1] = { itemId = p.itemId, units = p.units, credits = p.credits, eta = p.eta,
                 ledgerKey = p.ledgerKey }
         end
+        ---@type LogisticsApproval[]
         local approvals = {}
         for _, a in ipairs(record.approvals) do
             approvals[#approvals + 1] = { id = a.id, itemId = a.itemId, units = a.units, cost = a.cost }
@@ -1768,8 +1822,14 @@ function Logistics:restore(saved)
         if PlayerStations:byKey(key) then
             local record = self:at(key)
             record.foremen = s.foremen or 0
-            for id, rate in pairs(s.use or {}) do record.use[tonumber(id)] = rate end
-            for id, n in pairs(s.taken or {}) do record.taken[tonumber(id)] = n end
+            for id, rate in pairs(s.use or {}) do
+                local num = tonumber(id)
+                if num then record.use[math.floor(num)] = rate end
+            end
+            for id, n in pairs(s.taken or {}) do
+                local num = tonumber(id)
+                if num then record.taken[math.floor(num)] = n end
+            end
             record.clock = s.clock or 0
             record.owed = s.owed or 0
             record.unpaid = s.unpaid == true
@@ -1777,8 +1837,14 @@ function Logistics:restore(saved)
             record.quartermaster = s.quartermaster == true
             record.threshold = s.threshold or record.threshold
             for _, a in ipairs(s.approvals or {}) do record.approvals[#record.approvals + 1] = a end
-            for id, v in pairs(s.shortFor or {}) do record.shortFor[tonumber(id)] = v end
-            for id, v in pairs(s.denied or {}) do record.denied[tonumber(id)] = v end
+            for id, v in pairs(s.shortFor or {}) do
+                local num = tonumber(id)
+                if num then record.shortFor[math.floor(num)] = v end
+            end
+            for id, v in pairs(s.denied or {}) do
+                local num = tonumber(id)
+                if num then record.denied[math.floor(num)] = v end
+            end
             for _, parcel in ipairs(s.inbound or {}) do record.inbound[#record.inbound + 1] = parcel end
             for _, parcel in ipairs(s.outbound) do record.outbound[#record.outbound + 1] = parcel end
             record.sellSurplus = s.sellSurplus == true

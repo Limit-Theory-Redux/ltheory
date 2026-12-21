@@ -79,7 +79,10 @@ end
 function LunarOps.best(systemId, key, salt)
     local ids = LunarOps.mineralsIn(systemId)
     if not ids then return LunarOps.mineralFor(systemId, salt) end
-    local best, bestValue
+    ---@type integer|nil
+    local best
+    ---@type number|nil
+    local bestValue
     for _, id in ipairs(ids) do
         local value = LunarOps.valueAt(key, systemId, id)
         if not bestValue or value > bestValue then best, bestValue = id, value end
@@ -96,7 +99,10 @@ end
 function LunarOps.richest(systemId)
     local ids = LunarOps.mineralsIn(systemId)
     if not ids then return LunarOps.mineralFor(systemId) end
-    local best, bestValue
+    ---@type integer|nil
+    local best
+    ---@type number|nil
+    local bestValue
     for _, id in ipairs(ids) do
         local def = Items:getDefinition(id)
         local value = def and def.startEquilibriumPrice or 0

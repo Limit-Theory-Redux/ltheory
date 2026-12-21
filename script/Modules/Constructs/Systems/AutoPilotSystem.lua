@@ -2,7 +2,9 @@ local PhysicsComponents   = require("Modules.Physics.Components")
 local ConstructComponents = require("Modules.Constructs.Components")
 local RaycastHelper       = require("Shared.Helpers.RaycastHelper")
 
+---@type TravelDriveSystem|nil
 local cachedTravelDrive
+---@return TravelDriveSystem
 local function getTravelDrive()
     if not cachedTravelDrive then
         cachedTravelDrive = require("Modules.Constructs.Systems.TravelDriveSystem")
@@ -10,7 +12,9 @@ local function getTravelDrive()
     return cachedTravelDrive
 end
 
+---@type GravityWellSystem|nil
 local cachedGravityWell
+---@return GravityWellSystem
 local function getGravityWell()
     if not cachedGravityWell then
         cachedGravityWell = require("Modules.Physics.Systems.GravityWellSystem")
@@ -18,7 +22,9 @@ local function getGravityWell()
     return cachedGravityWell
 end
 
+---@type WeaponSystem|nil
 local cachedWeaponSystem
+---@return WeaponSystem
 local function getWeaponSystem()
     if not cachedWeaponSystem then
         cachedWeaponSystem = require("Modules.Constructs.Systems.WeaponSystem")
@@ -278,7 +284,16 @@ function AutoPilotSystem:detour(ap, shipPos, target, targetEntity)
     if len < 1e-6 then return nil end
     local ux, uy, uz = tx / len, ty / len, tz / len
 
-    local best, bestAlong, bestC, bestR, bestHard
+    ---@type TravelDriveBody|nil
+    local best
+    ---@type number|nil
+    local bestAlong
+    ---@type Position|nil
+    local bestC
+    ---@type number|nil
+    local bestR
+    ---@type number|nil
+    local bestHard
     for _, b in ipairs(bodies) do
         local isTarget = targetEntity and b.entity and b.entity.id == targetEntity.id
         if not isTarget then
@@ -309,6 +324,7 @@ function AutoPilotSystem:detour(ap, shipPos, target, targetEntity)
         ap._detourBody, ap._detourAxis = nil, nil
         return nil
     end
+    ---@cast bestC Position
 
     -- Which way round: toward where the line already passes. Kept as the
     -- axis of the turn while the same body is in the way, so the ship goes
@@ -351,7 +367,12 @@ function AutoPilotSystem:detour(ap, shipPos, target, targetEntity)
     local fl = math.sqrt(fx * fx + fy * fy + fz * fz)
     if fl < 1e-9 then return nil end
     fx, fy, fz = fx / fl, fy / fl, fz / fl
-    local px, py, pz
+    ---@type number
+    local px
+    ---@type number
+    local py
+    ---@type number
+    local pz
     if d > W then
         local cosA = W / d
         local sinA = math.sqrt(math.max(0, 1 - cosA * cosA))
@@ -387,6 +408,7 @@ function AutoPilotSystem:marginEntry(shipPos, target, targetEntity)
     local len = math.sqrt(tx * tx + ty * ty + tz * tz)
     if len < 1e-6 then return nil end
     local ux, uy, uz = tx / len, ty / len, tz / len
+    ---@type number|nil
     local nearest
     for _, b in ipairs(TravelDriveSystem.bodies or {}) do
         if not (targetEntity and b.entity and b.entity.id == targetEntity.id) then
@@ -764,8 +786,8 @@ function AutoPilotSystem:update(dt, shipEntity)
     -- within docking range, a deploy at its slot
     local minStandOff = (Config.game.autoPilot or {}).minStandOff or 0.5
     local safeRange = math.max(minStandOff, targetRadius * 1.5)
-    if ap._requestedArrival and ap._requestedArrival > 0 then
-        safeRange = math.min(safeRange, ap._requestedArrival)
+    if ap._requestedArrival and ap._requestedArrival > 0 and ap._requestedArrival < safeRange then
+        safeRange = ap._requestedArrival
     end
 
     local isOrbit = ap._mode == "orbit"
@@ -827,7 +849,12 @@ function AutoPilotSystem:update(dt, shipEntity)
     end
 
     -- Compute DESIRED VELOCITY
-    local desVelX, desVelY, desVelZ
+    ---@type number
+    local desVelX
+    ---@type number
+    local desVelY
+    ---@type number
+    local desVelZ
     if isOrbit and not waypoint and dist < orbitRange * 2.5 then
         -- Smooth tangential orbit around the target at `orbitRange`
         local rx, ry, rz = shipPos.x - actualTargetPos.x, shipPos.y - actualTargetPos.y, shipPos.z - actualTargetPos.z
@@ -983,7 +1010,7 @@ function AutoPilotSystem:update(dt, shipEntity)
 
         -- Leave ~3.5 seconds of sublight flight between warp drop-out and the
         -- arrival/docking radius so the ship exits warp cleanly ahead of target.
-        local stopRef = isOrbit and orbitRange or safeRange
+        local stopRef = (isOrbit and orbitRange or safeRange) --[[@as number]]
         local drag = math.max(cfg.linearDrag or 2.0, 0.2)
         local baseSpeed = math.max(0.1, cfg.maxSpeedGame or 0.5)
         local dropOutDist, driveEngageDist = AutoPilotSystem.driveRanges(stopRef, baseSpeed)
@@ -1109,7 +1136,7 @@ function AutoPilotSystem:update(dt, shipEntity)
     ap.eta = AutoPilotSystem.estimateTime({
         dist = dist,
         closing = closing,
-        stopRef = isOrbit and orbitRange or safeRange,
+        stopRef = (isOrbit and orbitRange or safeRange) --[[@as number]],
         angle = course,
         baseSpeed = math.max(0.1, cfg.maxSpeedGame or 0.5),
         drag = math.max(cfg.linearDrag or 2.0, 0.2),

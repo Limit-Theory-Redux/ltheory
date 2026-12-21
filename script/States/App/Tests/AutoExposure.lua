@@ -11,6 +11,7 @@ local Application = require('States.Application')
 local RenderCoreSystem = require('Modules.Rendering.Systems.RenderCoreSystem')
 
 ---@class AutoExposure: Application
+---@field last table<string, { target: number, current: number }>|nil
 local AutoExposure = Subclass('AutoExposure', Application)
 
 function AutoExposure:getTitle() return 'Auto-exposure' end

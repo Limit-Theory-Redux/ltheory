@@ -24,7 +24,9 @@ end
 ---@param rng RNG
 ---@return number[]
 function MathUtil.GenerateNumsThatAddToSum(n, desiredSum, rng)
+    ---@type number[]
     local v = {}
+    ---@type number[]
     local u = {}
     local sum = 0
     for i = 1, n do
@@ -33,6 +35,7 @@ function MathUtil.GenerateNumsThatAddToSum(n, desiredSum, rng)
         sum = sum + u[i]
     end
 
+    ---@type number[]
     local p = {}
     local total = 0
     for i = 1, n do

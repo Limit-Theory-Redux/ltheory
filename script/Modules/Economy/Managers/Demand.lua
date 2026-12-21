@@ -152,6 +152,7 @@ end
 ---@param station StationEntity
 ---@return table<integer, boolean>
 function Demand:usedItems(station)
+    ---@type table<integer, boolean>
     local out = {}
     for _, entry in ipairs(cfg().population.basket) do
         local id = idOf(entry[1])
@@ -189,10 +190,12 @@ function Demand:handOver(station)
     self.tick = nil
     local site = self.sites[station]
     local people = site and { base = site.base, population = site.population, room = site.room } or nil
+    ---@type DemandLedgerProject|nil
     local project
     for i = #self.projects, 1, -1 do
         local p = self.projects[i]
         if p.station == station then
+            ---@type table<integer, number>
             local needs = {}
             for id, units in pairs(p.needs) do if units > 0 then needs[id] = units end end
             project = { name = p.name, needs = needs, room = p.room, age = p.age }
@@ -214,7 +217,9 @@ function Demand:takeOver(station, people, project)
         site.base, site.population, site.room = people.base, people.population, people.room
     end
     if project and next(project.needs) then
-        local needs, total = {}, 0
+        ---@type table<integer, integer>
+        local needs = {}
+        local total = 0
         for id, units in pairs(project.needs) do
             needs[id] = math.ceil(units)
             total = total + needs[id]
@@ -244,6 +249,7 @@ function Demand:resupply(station, hours, rng)
     if rng:getUniform() < 1 - math.exp(-up.wear * hours) then
         local StationTradeSystem = require("Modules.Economy.Systems.StationTradeSystem")
         local stock = station:get(Economy.Stock)
+        ---@type integer[]
         local fittings = {}
         for _, row in ipairs(StationTradeSystem:listing(station)) do
             if (row.item.group == "Module" or row.item.group == "Weapon") and row.units >= 1 and priceOf(row.item.id) <= up.wearMaxPrice then
@@ -260,12 +266,16 @@ end
 
 --- Start an expansion at the lawful station most crowded for its room, if
 --- none is being built there and it has not been built out (`maxRoom`).
+---@param self Demand
 ---@param stations StationEntity[]
 ---@param rng RNG
 local function startProject(self, stations, rng)
     local con = cfg().construction
     if #self.projects >= con.maxOpen then return end
-    local best, bestFill
+    ---@type StationEntity|nil
+    local best
+    ---@type number|nil
+    local bestFill
     for _, station in ipairs(stations) do
         if usable(station) and not station.isHideout then
             local busy = false
@@ -279,7 +289,9 @@ local function startProject(self, stations, rng)
     end
     if not best then return end
     local plan = con.projects[rng:getInt(1, #con.projects)]
-    local needs, total = {}, 0
+    ---@type table<integer, integer>
+    local needs = {}
+    local total = 0
     for _, entry in ipairs(plan.bill) do
         local id = idOf(entry[1])
         if id then
@@ -401,6 +413,7 @@ function Demand:update(stations, dt, rng, perFrame)
     local tick = self.tick
     if not tick then
         if self.clock < c.tick then return end
+        ---@type StationEntity[]
         local list = {}
         for i, station in ipairs(stations) do list[i] = station end
         tick = { hours = self.clock / 3600, stations = list, next = 1 }

@@ -23,6 +23,7 @@ local Core = require("Modules.Core.Components")
 -- ~7.5..11.5 units radius), placed outside the bounding envelope for clear
 -- 360-degree dorsal/ventral firing arcs.
 local function defaultStationHardpoints()
+    ---@type StationTurretHardpoint[]
     local hardpoints = {}
     local rings = {
         { y = 5.2,  r = 11.0, prefix = "dorsal",  count = 4, phase = 0 },

@@ -8,12 +8,21 @@
   TODO : Implement Alias Method for O(1) sampling. Sampling is currently O(n).
 ----------------------------------------------------------------------------]]
 
+---@class Distribution
+---@field values any[]
+---@field weights number[]
+---@field cdf number[]|nil
+---@field totalWeight number|nil
+---@overload fun(): Distribution
 local Distribution = Class("Distribution", function(self)
     self.values = {}
     self.weights = {}
 end)
 
 -- Add a single value, weight pair to the distribution
+---@param value any
+---@param weight number
+---@return Distribution
 function Distribution:add(value, weight)
     insert(self.values, value)
     insert(self.weights, weight)
@@ -24,6 +33,8 @@ end
 
 -- Add an entire table of value, weight pairs to the distribution
 -- The table must be in the form { value1 = weight1, value2 = weight2, ... }
+---@param weightTable table<any, number>
+---@return Distribution
 function Distribution:addTable(weightTable)
     for value, weight in pairs(weightTable) do
         self:add(value, weight)
@@ -49,7 +60,7 @@ function Distribution:refresh()
 end
 
 ---@param rng RNG
----@return unknown
+---@return any
 function Distribution:sample(rng)
     if not self.cdf then self:refresh() end
     local y = rng:getUniform()

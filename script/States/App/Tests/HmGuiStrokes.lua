@@ -29,13 +29,14 @@ local FADE = { centre = 270, visible = 15, gone = 40 }
 --- The tape as `HmGuiShapes` builds it, from 25 wedges.
 local function wedgeTape()
     ---@param args UIComponentWedgeConstructor
-    ---@return unknown
+    ---@return UIComponent
     local function wedge(args)
         args.fade = FADE
         args.align = center
-        return UIComponent.Wedge(args)
+        return UIComponent.Wedge(args) --[[@as UIComponent]]
     end
 
+    ---@type UIComponent[]
     local pieces = {
         wedge { size = TAPE + 10, thickness = 14, start = 220, sweep = 100, color = Color(0, 0, 0, 0.7) },
         wedge { size = TAPE, thickness = 2, start = 225, sweep = 55, color = blue, glow = true },
@@ -309,6 +310,7 @@ function Test:fades()
 end
 
 --- One tape: a bright backdrop behind its left half, its pieces, the tag.
+---@param pieces UIComponent[]
 function Test:tape(pieces)
     self:stack(TAPE + 16, TAPE + 16)
     Gui:rect()

@@ -110,7 +110,7 @@ function Comms.channelColor(faction, channel)
         local lum = 0.3 * r + 0.59 * g + 0.11 * b
         if lum < 0.45 then
             local k = (0.45 - lum) / 0.45 * 0.55
-            r, g, b = r + (1 - r) * k, g + (1 - g) * k, b + (1 - b) * k
+            return { r + (1 - r) * k, g + (1 - g) * k, b + (1 - b) * k }
         end
         return { r, g, b }
     end

@@ -321,6 +321,7 @@ function StationTabs.contracts(_station, W, H)
         pair("TRADER", "'" .. o.convoy .. "'")
         pair("AMBUSHES", string.format("%d expected", o.ambushes), C.WARN)
     elseif o.kind == "survey" and type(o.surveySystems) == "table" then
+        ---@type string[]
         local names = {}
         for _, t in ipairs(o.surveySystems) do names[#names + 1] = t.name end
         pair("TARGETS", string.format("%d systems", #o.surveySystems), C.VALUE)

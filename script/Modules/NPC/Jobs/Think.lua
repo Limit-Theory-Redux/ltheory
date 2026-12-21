@@ -40,6 +40,7 @@ end
 ---@param places SystemPlaces
 ---@return NpcPoint[]
 local function patrolNodes(places)
+    ---@type NpcPoint[]
     local nodes = {}
     local docks = places.docks or {}
     for index, dock in ipairs(docks) do
@@ -199,6 +200,7 @@ local function blockadeRunJob(npc, ctx, docks)
     local Economy = require("Modules.Economy.Components")
     local Items = require("Shared.Registries.Items")
 
+    ---@type StationDock[]
     local lawful = {}
     for _, dock in ipairs(docks) do
         if dock.entity and dock.entity:isValid() and not dock.hideout and not dock.outpost then
@@ -218,6 +220,7 @@ local function blockadeRunJob(npc, ctx, docks)
             if g == "Module" or g == "Weapon" or g == "Refined Materials" or g == "Consumable" then
                 local id = def.id
                 local eq = def.startEquilibriumPrice or Config.game.trade.defaultPrice
+                ---@type integer
                 local wanted = Attrition and Attrition:wanted(st, id) or 0
                 local target = StationTradeSystem:targetStock(st, id)
                 local held = stock and stock:count(id) or 0
@@ -227,12 +230,9 @@ local function blockadeRunJob(npc, ctx, docks)
                     local score = priceRatio + (wanted > 0 and 2.5 or 0) + (deficit / math.max(1, target))
                     if score > bestInScore then
                         local budget = rng:getUniformRange(8000, 16000)
-                        local qty = math.max(1, math.floor(budget / math.max(1, eq)))
-                        if wanted > 0 then
-                            qty = math.min(qty, math.max(wanted, 4))
-                        else
-                            qty = math.min(qty, math.max(2, deficit))
-                        end
+                        local baseQty = math.max(1, math.floor(budget / math.max(1, eq)))
+                        local capQty = wanted > 0 and math.max(wanted, 4) or math.max(2, deficit)
+                        local qty = math.min(baseQty, capQty)
                         bestDst, bestInId, bestInName, bestInQty, bestInScore = dock, id, def.displayName or "supplies", qty, score
                     end
                 end

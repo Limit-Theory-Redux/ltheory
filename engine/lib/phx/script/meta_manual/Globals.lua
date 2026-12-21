@@ -37,7 +37,7 @@ UIRouter = require('UI.HmGui.UICore.UIRouter')
 function AppInit() end
 --- Application main event loop hook populated by script/Main.lua.
 function AppEventLoop() end
----@type table<string, any>
+---@type table<integer, fun(eventData: EventData, payload: any)>
 EventTunnels = {}
 --- Application shutdown hook populated by script/Main.lua.
 function AppClose() end

@@ -39,6 +39,7 @@ end
 
 ---@return { entries: ShoppingListEntry[] }
 function ShoppingList:snapshot()
+    ---@type { recipeId: integer, qty: integer }[]
     local out = {}
     for _, e in ipairs(self.entries) do
         out[#out + 1] = { recipeId = e.recipeId, qty = e.qty }

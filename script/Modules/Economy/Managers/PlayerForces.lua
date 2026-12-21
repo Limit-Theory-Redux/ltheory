@@ -172,6 +172,7 @@ end
 --- All units, sorted by id.
 ---@return PlayerUnit[]
 function PlayerForces:all()
+    ---@type PlayerUnit[]
     local list = {}
     for _, unit in pairs(self.units) do list[#list + 1] = unit end
     table.sort(list, function(a, b) return a.id < b.id end)
@@ -182,6 +183,7 @@ end
 ---@param systemId integer
 ---@return PlayerUnit[]
 function PlayerForces:inSystem(systemId)
+    ---@type PlayerUnit[]
     local list = {}
     for _, unit in pairs(self.units) do
         if unit.systemId == systemId then list[#list + 1] = unit end
@@ -194,6 +196,7 @@ end
 ---@param key string
 ---@return PlayerUnit[]
 function PlayerForces:homedAt(key)
+    ---@type PlayerUnit[]
     local list = {}
     for _, unit in pairs(self.units) do
         if unit.homeKey == key then list[#list + 1] = unit end
@@ -234,6 +237,7 @@ function PlayerForces:wageBill()
     return total
 end
 
+---@param self PlayerForces
 ---@param kind string
 ---@param systemId integer
 ---@param homeKey string
@@ -388,6 +392,7 @@ end
 ---@return ItemDefinition[]
 function PlayerForces.gearOf(kind)
     local kc = PlayerForces.configOf(kind)
+    ---@type ItemDefinition[]
     local gear = {}
     for _, name in ipairs({ kc and kc.hull, kc and kc.tool }) do
         local def = Items:getByName(name)
@@ -451,6 +456,7 @@ end
 --- Units assigned to escort the player ship (they follow across jumps).
 ---@return PlayerUnit[]
 function PlayerForces:escorts()
+    ---@type PlayerUnit[]
     local list = {}
     for _, unit in pairs(self.units) do
         if unit.order == PlayerForces.Order.Escort then list[#list + 1] = unit end
@@ -477,13 +483,17 @@ end
 ---@return { text: string, alert?: string }[] events
 ---@return integer[] left
 function PlayerForces:payWages(now)
-    local events, left = {}, {}
+    ---@type { text: string, alert?: string }[]
+    local events = {}
+    ---@type integer[]
+    local left = {}
     local elapsed = now - (self.paidUntil or 0)
     if elapsed <= 0 then
         self.paidUntil = now
         return events, left
     end
     self.paidUntil = now
+    ---@type { unit: PlayerUnit, wage: number }[]
     local earners = {}
     local totalPerHour = 0
     for _, unit in pairs(self.units) do
@@ -553,6 +563,7 @@ local function pickOffscreenOre(systemId, hostility, seed)
     if ids and #ids > 0 then
         return Items:getDefinition(ids[(math.abs(math.floor(seed)) % #ids) + 1])
     end
+    ---@type OreEntry[]
     local list = {}
     for _, ore in ipairs(OreData.fallback()) do
         if OreData.allowedAtHostility(ore.id, hostility, ore.minHostility, ore.maxHostility) then
@@ -581,7 +592,11 @@ end
 ---@return integer[] ids, boolean gas whether it has a gas field
 function PlayerForces.harvestableIn(systemId)
     local h, seed = systemOf(systemId)
-    local ids, seen, gas = {}, {}, false
+    ---@type integer[]
+    local ids = {}
+    ---@type table<integer, boolean>
+    local seen = {}
+    local gas = false
     ---@param def ItemDefinition|nil
     local function add(def)
         if def and def.id and not seen[def.id] then
@@ -606,6 +621,7 @@ end
 ---@param jumps integer
 ---@return { id: integer, jumps: integer }[]
 function PlayerForces.around(systemId, jumps)
+    ---@type table<integer, integer[]>
     local links = {}
     for _, link in pairs(PlayerForces.galaxy and PlayerForces.galaxy.links or {}) do
         links[link.a] = links[link.a] or {}
@@ -728,6 +744,7 @@ end
 ---@param now number
 ---@return { text: string, alert?: string }[] events
 function PlayerForces:workSystem(systemId, now)
+    ---@type PlayerUnit[]
     local list = {}
     for _, unit in ipairs(self:inSystem(systemId)) do
         if not PlayerForces.isAway(unit) then list[#list + 1] = unit end
@@ -741,6 +758,7 @@ end
 ---@param now number
 ---@return { text: string, alert?: string }[] events
 function PlayerForces:workUnits(list, now)
+    ---@type { text: string, alert?: string }[]
     local events = {}
     local PlayerFactories = require("Modules.Economy.Managers.PlayerFactories")
     local Productions = require("Shared.Registries.Productions")
@@ -997,6 +1015,7 @@ end
 function PlayerForces:workOffscreen(currentSystemId, now, galaxy)
     self.galaxy = galaxy or self.galaxy
     self.liveSystemId = currentSystemId
+    ---@type PlayerUnit[]
     local list = {}
     for _, unit in pairs(self.units) do
         PlayerForces.route(unit)
@@ -1015,6 +1034,7 @@ end
 
 ---@return PlayerForcesSave
 function PlayerForces:snapshot()
+    ---@type PlayerUnit[]
     local units = {}
     for _, unit in pairs(self.units) do
         units[#units + 1] = { ---@type PlayerUnit

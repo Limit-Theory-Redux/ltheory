@@ -130,6 +130,22 @@ local TIER_COLORS = {
     { 1.00, 0.40, 0.32 },
 }
 
+---@class ContractTierConfig
+---@field name? string
+---@field minHostility? integer
+---@field minRank? integer
+---@field creditMult? number
+---@field standing? number
+---@field meritBonus? integer
+---@field traderHealthMult? number
+---@field escortWaves? integer[]
+---@field escortWave1? string[]
+---@field escortWaveMid? string[]
+---@field escortBoss? string
+---@field escortBossScale? number
+---@field escortBossGuards? string[]
+
+---@type ContractTierConfig
 local FALLBACK_TIER = {
     name = "Local",
     minHostility = 0,
@@ -141,9 +157,10 @@ local FALLBACK_TIER = {
 }
 
 ---@param index integer|nil
----@return table<string, any>
+---@return ContractTierConfig
 function ContractBoard.tier(index)
     local c = Config.game and Config.game.contracts
+    ---@type ContractTierConfig[]|nil
     local tiers = c and c.tiers
     if type(tiers) ~= "table" or #tiers == 0 then
         return FALLBACK_TIER
@@ -166,6 +183,7 @@ end
 ---@return integer[]
 function ContractBoard.eligibleTiers(hostility, playerRank)
     local c = Config.game and Config.game.contracts
+    ---@type ContractTierConfig[]|nil
     local tiers = c and c.tiers
     if type(tiers) ~= "table" or #tiers == 0 then return { 1 } end
     local h = tonumber(hostility) or 0
@@ -228,9 +246,12 @@ local HIT_NAMES = { "Varga", "Oyelaran", "Kessler", "Mbeki", "Sorensen", "Achebe
 local CALL_A = { "Steady", "Bright", "Patient", "Honest", "Swift", "Golden", "Quiet", "Far" }
 local CALL_B = { "Mule", "Barge", "Heron", "Ox", "Lark", "Tortoise", "Pelican", "Drover" }
 
+---@return table<string, any>
 local function cfg() return Config.game.contracts end
 
+---@type RNG|nil
 local rng = nil
+---@return RNG
 local function random()
     rng = rng or RNG.FromTime()
     return rng
@@ -266,7 +287,10 @@ end
 local function stationNeeds(station)
     local Economy = require("Modules.Economy.Components")
     local production = station and station:get(Economy.Production)
-    local seen, out = {}, {}
+    ---@type table<integer, boolean>
+    local seen = {}
+    ---@type ItemDefinition[]
+    local out = {}
     for _, recipe in ipairs(production and production:getRecipes() or {}) do
         for _, input in ipairs(recipe.inputs or {}) do
             local item = input.item
@@ -290,7 +314,10 @@ local function stationWants(station)
     local Attrition = require("Modules.Economy.Managers.Attrition")
     local StationTradeSystem = require("Modules.Economy.Systems.StationTradeSystem")
     local Economy = require("Modules.Economy.Components")
-    local out, seen = {}, {}
+    ---@type { item: ItemDefinition, units: integer, rebuild?: AttritionOrder }[]
+    local out = {}
+    ---@type table<integer, boolean>
+    local seen = {}
     for _, order in ipairs(Attrition:ordersAt(station)) do
         for _, item in ipairs(order.items) do
             local units = Attrition:wanted(station, item.id)
@@ -319,8 +346,10 @@ end
 ---@param game Meridian
 ---@return ItemDefinition[] all, table<integer, boolean> here
 local function oreChoices(game)
+    ---@type table<integer, boolean>
     local here = {}
     for _, id in ipairs(game.systemOreIds and game:systemOreIds() or {}) do here[id] = true end
+    ---@type ItemDefinition[]
     local all = {}
     for _, def in pairs(Items.byName or {}) do
         if (def.group == "Ore" or def.group == "Raw Materials") and def.startEquilibriumPrice then all[#all + 1] = def end
@@ -337,6 +366,7 @@ end
 local function courierDestinations(game, dock)
     local BountyBoard = require("Modules.Economy.Managers.BountyBoard")
     local GalaxyEconomy = require("Modules.Economy.Managers.GalaxyEconomy")
+    ---@type { key: string, label: string, systemId: integer, jumps: integer }[]
     local out = {}
     for _, d in ipairs(game.npcs and game.npcs.places and game.npcs.places.docks or {}) do
         if d.key and d.key ~= dock.key and not d.outpost and not d.hideout then
@@ -397,7 +427,10 @@ local function pickSurveyTargets(game, faction, r)
     local BountyBoard = require("Modules.Economy.Managers.BountyBoard")
     local SystemSurveyLog = require("Modules.Exploration.Managers.SystemSurveyLog")
     local curId = game.currentSystemId or 1
-    local preferred, fallback = {}, {}
+    ---@type { id: integer, name: string, jumps: integer }[]
+    local preferred = {}
+    ---@type { id: integer, name: string, jumps: integer }[]
+    local fallback = {}
     for _, sys in ipairs(galaxy.systems) do
         if sys.id ~= curId then
             local jumps = BountyBoard.jumpsBetween(galaxy, curId, sys.id)
@@ -414,6 +447,7 @@ local function pickSurveyTargets(game, faction, r)
             end
         end
     end
+    ---@type { id: integer, name: string, jumps: integer }[]
     local pool = #preferred >= want and preferred or {}
     if #pool == 0 then
         for _, e in ipairs(preferred) do pool[#pool + 1] = e end
@@ -421,7 +455,9 @@ local function pickSurveyTargets(game, faction, r)
     end
     if #pool == 0 then return {}, 0 end
     table.sort(pool, function(a, b) return a.id < b.id end)
-    local picked, totalJumps = {}, 0
+    ---@type ContractSurveyTarget[]
+    local picked = {}
+    local totalJumps = 0
     local count = math.min(want, #pool)
     for _ = 1, count do
         local idx = r:getInt(1, #pool)
@@ -483,6 +519,7 @@ function ContractBoard:draw(game, dock, kind, tierOverride)
         offer.itemId, offer.units = item.id, units
         offer.destKey, offer.destLabel, offer.destSystem = d.key, d.label, d.systemId
         offer.jumps = d.jumps
+        ---@type number
         local basePay = cc.base + cc.perJump * d.jumps + cc.perTonne * tonnes
         local mult = (tierCfg.creditMult or 1.0) * (1 + destHostility * 0.12)
         offer.reward = roundTo(basePay * mult, 50)
@@ -493,16 +530,24 @@ function ContractBoard:draw(game, dock, kind, tierOverride)
     elseif kind == "procure" then
         -- What the station is really after, if anything: the first want not
         -- already on the board
+        ---@type table<integer, boolean>
         local taken = {}
         local board = self.boards[dock.key]
         for _, o in ipairs(board and board.offers or {}) do
-            if o.kind == "procure" then taken[o.itemId] = true end
+            local oid = o.itemId
+            if o.kind == "procure" and oid then taken[oid] = true end
         end
+        ---@type { item: ItemDefinition, units: integer, rebuild?: AttritionOrder }|nil
         local want
         for _, w in ipairs(stationWants(dock.entity)) do
             if not taken[w.item.id] then want = w break end
         end
-        local item, units, premium
+        ---@type ItemDefinition
+        local item
+        ---@type integer
+        local units
+        ---@type number
+        local premium
         if want then
             item = want.item
             local price = item.startEquilibriumPrice or Config.game.trade.defaultPrice
@@ -551,6 +596,7 @@ function ContractBoard:draw(game, dock, kind, tierOverride)
         local StationTradeSystem = require("Modules.Economy.Systems.StationTradeSystem")
         local Economy = require("Modules.Economy.Components")
         local stock = dock.entity and dock.entity:isValid() and dock.entity:get(Economy.Stock)
+        ---@type { def: ItemDefinition, missing: number }[]
         local short = {}
         for _, def in ipairs(all) do
             if here[def.id] and stock and StationTradeSystem:trades(dock.entity, def.id) then
@@ -558,11 +604,15 @@ function ContractBoard:draw(game, dock, kind, tierOverride)
                 if missing >= c.mining.units[1] then short[#short + 1] = { def = def, missing = missing } end
             end
         end
-        local item, cap
+        ---@type ItemDefinition
+        local item
+        ---@type integer|nil
+        local cap
         if #short > 0 then
             local pick = short[r:getInt(1, #short)]
             item, cap = pick.def, math.floor(pick.missing)
         else
+            ---@type ItemDefinition[]
             local rares = {}
             for _, def in ipairs(all) do if not here[def.id] then rares[#rares + 1] = def end end
             if #rares == 0 then return nil end
@@ -593,6 +643,7 @@ function ContractBoard:draw(game, dock, kind, tierOverride)
     elseif kind == "escort" then
         -- To another station here, or out through a gate
         local places = game.npcs and game.npcs.places or {}
+        ---@type ContractEscortTarget[]
         local targets = {}
         for _, d in ipairs(places.docks or {}) do
             if d.key ~= dock.key and not d.outpost then
@@ -636,6 +687,7 @@ function ContractBoard:draw(game, dock, kind, tierOverride)
         if #dests == 0 then return nil end
         local d = dests[r:getInt(1, #dests)]
         local destHostility = hostilityOf(game, d.systemId)
+        ---@type ItemDefinition[]
         local goods = {}
         for _, def in pairs(Items.byName or {}) do
             if StolenGoods.isContraband(def.id) then goods[#goods + 1] = def end
@@ -687,6 +739,7 @@ function ContractBoard:draw(game, dock, kind, tierOverride)
         offer.reward = roundTo(basePay * (tierCfg.creditMult or 1.0), 50)
         local timeCfg = sc.time or {}
         offer.duration = (timeCfg.base or 900) + (timeCfg.perSystem or 600) * #targets
+        ---@type string[]
         local names = {}
         for _, t in ipairs(targets) do names[#names + 1] = t.name end
         offer.title = string.format("Survey %d systems: %s", #targets, table.concat(names, ", "))
@@ -750,7 +803,7 @@ function ContractBoard:prune(game, dock, b)
     end
     b.checkedAt = game.simTime or 0
     -- A hideout posts pirate work; controlling polity doctrine weights the mix
-    local weights = dock.hideout and Config.game.hideouts.weights or cfg().weights
+    local weights = (dock.hideout and Config.game.hideouts.weights or cfg().weights) --[[@as table<ContractKind, number>]]
     ---@type string?
     local factionId = dock.faction
     if not factionId and game and game.currentSystemId then
@@ -759,7 +812,9 @@ function ContractBoard:prune(game, dock, b)
     end
     local lore = Factions.lore(factionId)
     local doctrineWeights = lore and lore.contractWeights
-    local kinds, total = {}, 0
+    ---@type { kind: ContractKind, w: number }[]
+    local kinds = {}
+    local total = 0
     for kind, w in pairs(weights) do
         local mult = (doctrineWeights and doctrineWeights[kind]) or 1.0
         local effective = w * mult
@@ -782,7 +837,9 @@ function ContractBoard:prune(game, dock, b)
     local tries = 0
     while #b.offers < cfg().offersPerStation - held and tries < 20 do
         tries = tries + 1
-        local roll, acc, kind = random():getUniform() * total, 0, kinds[1].kind
+        ---@type number
+        local roll = random():getUniform() * total
+        local acc, kind = 0, kinds[1].kind
         for _, k in ipairs(kinds) do
             acc = acc + k.w
             if roll <= acc then kind = k.kind break end
@@ -882,6 +939,7 @@ function ContractBoard:acceptSurvey(game, dock, offer)
     if #self.contracts >= c.maxActive then return false, "you have as many contracts as you can work" end
     local key = dock.key .. ":survey"
     local b = self.boards[key]
+    ---@type integer|nil
     local index
     for i, o in ipairs(b and b.offers or {}) do if o == offer then index = i break end end
     if not index then return false, "the expedition is gone" end
@@ -906,6 +964,7 @@ function ContractBoard:accept(game, dock, offer)
     local c = cfg()
     if #self.contracts >= c.maxActive then return false, "you have as many contracts as you can work" end
     local b = self.boards[dock.key]
+    ---@type integer|nil
     local index
     for i, o in ipairs(b and b.offers or {}) do if o == offer then index = i end end
     if not index then return false, "the offer is gone" end
@@ -1181,6 +1240,7 @@ end
 ---@param _dt number
 ---@return ContractMessage[]
 function ContractBoard:update(game, _dt)
+    ---@type ContractMessage[]
     local out = {}
     local now = game.simTime or 0
     for i = #self.contracts, 1, -1 do
@@ -1230,6 +1290,7 @@ end
 --- to exist here (provisional) may be handed in at any station of it.
 ---@param game Meridian
 function ContractBoard:enterSystem(game)
+    ---@type table<string, boolean>
     local keys = {}
     for _, d in ipairs(game.npcs and game.npcs.places and game.npcs.places.docks or {}) do
         if d.key then keys[d.key] = true end
@@ -1247,6 +1308,7 @@ end
 ---@return ContractMessage[] messages
 ---@param _game Meridian
 function ContractBoard:leaveSystem(_game)
+    ---@type ContractMessage[]
     local out = {}
     for i = #self.contracts, 1, -1 do
         local k = self.contracts[i]
@@ -1270,6 +1332,7 @@ function ContractBoard:snapshot()
     local out = {}
     for _, k in ipairs(self.contracts) do
         if not ofTheSystem(k.kind) or k.ready then
+            ---@type ContractSurveyTarget[]|nil
             local surveyCopy = nil
             if type(k.surveySystems) == "table" then
                 surveyCopy = {}
@@ -1298,7 +1361,7 @@ function ContractBoard:restore(state)
     self:reset()
     self.nextId = math.floor(tonumber(state.nextId) or 1)
     self.completed = math.floor(tonumber(state.completed) or 0)
-    ---@param v unknown
+    ---@param v any
     ---@return integer|nil
     local function int(v)
         local n = tonumber(v)
@@ -1307,6 +1370,7 @@ function ContractBoard:restore(state)
     for _, k in ipairs(state.contracts) do
         local tierIdx = int(k.tier) or 1
         local tierCfg = ContractBoard.tier(tierIdx)
+        ---@type ContractSurveyTarget[]|nil
         local surveySystems = nil
         if type(k.surveySystems) == "table" then
             surveySystems = {}

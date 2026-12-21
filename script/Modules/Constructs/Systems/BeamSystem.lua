@@ -145,11 +145,12 @@ local function getDamageDuration(component, duration)
         nextTick = tickInterval
     end
 
+    ---@type number
     local remaining = duration
     local damageDuration = 0
     while remaining > TICK_EPSILON do
         local step = math.min(remaining, nextTick)
-        remaining = remaining - step
+        remaining = remaining - (step --[[@as number]])
         nextTick = nextTick - step
         if nextTick <= TICK_EPSILON then
             damageDuration = damageDuration + tickInterval
@@ -232,7 +233,9 @@ end
 ---@param state WeaponBattery
 ---@param dt number
 function BeamSystem:update(state, dt)
+    ---@type table<Entity, boolean>
     local destroyedTargets = {}
+    ---@type Entity[]
     local destroyedTargetOrder = {}
     for index = #state.beams, 1, -1 do
         local beam = state.beams[index]
@@ -376,7 +379,8 @@ end
 ---@param shieldUp boolean|nil True when the target's shield absorbed the hit
 ---@param target Entity|nil what was hit (its shield ripples when `shieldUp`)
 function BeamSystem:spawnImpactEffect(state, effectDef, position, shieldUp, target)
-    local impact = effectDef and effectDef.visual and effectDef.visual.impact
+    local visual = effectDef and effectDef.visual --[[@as { impact?: { shield?: { color?: ColorLike, intensity?: number, radius?: number, duration?: number }, hull?: { color?: ColorLike, intensity?: number, radius?: number, duration?: number } } }|nil]]
+    local impact = visual and visual.impact
     if not impact or not position then
         return
     end
