@@ -922,7 +922,7 @@ end
 ---@param contract BountyContract
 function Meridian:announceVoucher(contract)
     FeedbackCue.emit("bounty_voucher")
-    ShipVoice.play("bounty_eliminated")
+    ShipVoice.play("bounty_eliminated", { skipCue = true })
     self:logMessage(string.format("%s '%s' destroyed. Return to any lawful station to redeem your reward.",
         contract.tierName or "Bounty", contract.callsign), { 1.0, 0.85, 0.35 })
     if contract.nemesis then

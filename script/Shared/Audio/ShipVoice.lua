@@ -8,69 +8,72 @@
 ---@class ShipVoice
 local ShipVoice = {}
 
+local FeedbackCue = require("Shared.Audio.FeedbackCue")
+
 --- Priority tiers (higher wins / preempts lower):
 ---   4 = Critical / immediate interrupt (hull failure, hull critical, critical radiation)
 ---   3 = Urgent combat / threat warning (shields down, under attack, contraband, nemesis, losses)
 ---   2 = Active flight / action / milestone feedback (warp, jump, dock, cloak, kills, contracts)
 ---   1 = Ambient / exploration / system security announcement
+---@type table<string, { prio: integer, cd: number, cue?: string }>
 local CLIP_SPEC = {
     -- Combat & Ship Status
-    shield_low            = { prio = 3, cd = 14.0 },
-    shield_depleted       = { prio = 3, cd = 10.0 },
-    shield_online         = { prio = 2, cd = 10.0 },
-    hull_damaged          = { prio = 3, cd = 14.0 },
-    hull_critical         = { prio = 4, cd = 12.0 },
-    hull_failure          = { prio = 4, cd = 5.0  },
-    target_destroyed      = { prio = 2, cd = 2.5  },
-    hostiles_detected     = { prio = 2, cd = 25.0 },
-    under_attack          = { prio = 3, cd = 18.0 },
-    out_of_range          = { prio = 2, cd = 7.0  },
-    capacitor_low         = { prio = 2, cd = 10.0 },
+    shield_low            = { prio = 3, cd = 14.0, cue = "alert_warning" },
+    shield_depleted       = { prio = 3, cd = 10.0, cue = "shield_break" },
+    shield_online         = { prio = 2, cd = 10.0, cue = "alert_chime" },
+    hull_damaged          = { prio = 3, cd = 14.0, cue = "alert_warning" },
+    hull_critical         = { prio = 4, cd = 12.0, cue = "hull_critical" },
+    hull_failure          = { prio = 4, cd = 5.0,  cue = "alert_hazard_critical" },
+    target_destroyed      = { prio = 2, cd = 2.5,  cue = "alert_chime" },
+    hostiles_detected     = { prio = 2, cd = 25.0, cue = "alert_warning" },
+    under_attack          = { prio = 3, cd = 18.0, cue = "alert_hazard" },
+    out_of_range          = { prio = 2, cd = 7.0,  cue = "alert_denied" },
+    capacitor_low         = { prio = 2, cd = 10.0, cue = "alert_denied" },
 
     -- Navigation, Travel & Flight Systems
-    warp_drive_charging   = { prio = 2, cd = 2.0  },
-    warp_drive_active     = { prio = 2, cd = 2.0  },
-    warp_drive_disengaged = { prio = 2, cd = 2.0  },
-    jump_initiating       = { prio = 2, cd = 4.0  },
-    jump_complete         = { prio = 2, cd = 3.0  },
-    jump_aborted          = { prio = 2, cd = 2.0  },
-    autopilot_engaged     = { prio = 2, cd = 2.0  },
-    autopilot_disengaged  = { prio = 2, cd = 2.0  },
-    destination_reached   = { prio = 2, cd = 2.0  },
-    cloak_active          = { prio = 2, cd = 1.5  },
-    cloak_disengaged      = { prio = 2, cd = 1.5  },
-    enter_secure          = { prio = 1, cd = 4.0  },
-    enter_contested       = { prio = 1, cd = 4.0  },
-    enter_lawless         = { prio = 1, cd = 4.0  },
+    warp_drive_charging   = { prio = 2, cd = 2.0,  cue = "warp_charge" },
+    warp_drive_active     = { prio = 2, cd = 2.0,  cue = "warp_engage" },
+    warp_drive_disengaged = { prio = 2, cd = 2.0,  cue = "warp_disengage" },
+    jump_initiating       = { prio = 2, cd = 4.0,  cue = "jump_spool" },
+    jump_complete         = { prio = 2, cd = 3.0,  cue = "jump_arrive" },
+    jump_aborted          = { prio = 2, cd = 2.0,  cue = "alert_denied" },
+    autopilot_engaged     = { prio = 2, cd = 2.0,  cue = "alert_chime" },
+    autopilot_disengaged  = { prio = 2, cd = 2.0,  cue = "alert_chime" },
+    destination_reached   = { prio = 2, cd = 2.0,  cue = "alert_chime" },
+    cloak_active          = { prio = 2, cd = 1.5,  cue = "cloak_engage" },
+    cloak_disengaged      = { prio = 2, cd = 1.5,  cue = "cloak_disengage" },
+    enter_secure          = { prio = 1, cd = 4.0,  cue = "alert_chime" },
+    enter_contested       = { prio = 1, cd = 4.0,  cue = "alert_chime" },
+    enter_lawless         = { prio = 1, cd = 4.0,  cue = "alert_warning" },
 
     -- Docking, Stations & Operations
-    docking_complete      = { prio = 2, cd = 2.0  },
-    undocking             = { prio = 2, cd = 2.0  },
-    docking_denied        = { prio = 2, cd = 4.0  },
-    outpost_online        = { prio = 2, cd = 3.0  },
-    cargo_full            = { prio = 2, cd = 10.0 },
-    asteroid_depleted     = { prio = 2, cd = 3.0  },
-    salvage_cleared       = { prio = 2, cd = 3.0  },
+    docking_complete      = { prio = 2, cd = 2.0,  cue = "dock_engage" },
+    undocking             = { prio = 2, cd = 2.0,  cue = "undock" },
+    docking_denied        = { prio = 2, cd = 4.0,  cue = "alert_denied" },
+    outpost_online        = { prio = 2, cd = 3.0,  cue = "alert_chime" },
+    cargo_full            = { prio = 2, cd = 10.0, cue = "alert_denied" },
+    asteroid_depleted     = { prio = 2, cd = 3.0,  cue = "alert_chime" },
+    salvage_cleared       = { prio = 2, cd = 3.0,  cue = "alert_chime" },
 
     -- Exploration & Environmental Hazards
-    radiation_high        = { prio = 3, cd = 16.0 },
-    radiation_critical    = { prio = 4, cd = 12.0 },
-    anomaly_detected      = { prio = 1, cd = 4.0  },
-    anomaly_collapsed     = { prio = 1, cd = 4.0  },
-    salvage_detected      = { prio = 1, cd = 4.0  },
-    hideout_identified    = { prio = 1, cd = 4.0  },
+    radiation_high        = { prio = 3, cd = 16.0, cue = "alert_hazard" },
+    radiation_critical    = { prio = 4, cd = 12.0, cue = "alert_hazard_critical" },
+    anomaly_detected      = { prio = 1, cd = 4.0,  cue = "discovery_anomaly" },
+    anomaly_collapsed     = { prio = 1, cd = 4.0,  cue = "alert_chime" },
+    salvage_detected      = { prio = 1, cd = 4.0,  cue = "discovery_salvage" },
+    hideout_identified    = { prio = 1, cd = 4.0,  cue = "alert_chime" },
 
     -- Law, Contracts, Crew & Fleet
-    scan_detected         = { prio = 2, cd = 8.0  },
-    contraband_detected   = { prio = 3, cd = 6.0  },
-    bounty_on_vessel      = { prio = 3, cd = 10.0 },
-    bounty_eliminated     = { prio = 2, cd = 3.0  },
-    contract_complete     = { prio = 2, cd = 3.0  },
-    nemesis_inbound       = { prio = 3, cd = 10.0 },
-    crew_lost             = { prio = 3, cd = 6.0  },
-    outpost_defense_down  = { prio = 3, cd = 8.0  },
-    crew_unpaid           = { prio = 2, cd = 10.0 },
-    job_complete          = { prio = 2, cd = 4.0  },
+    scan_detected         = { prio = 2, cd = 8.0,  cue = "alert_warning" },
+    contraband_detected   = { prio = 3, cd = 6.0,  cue = "alert_hazard" },
+    bounty_on_vessel      = { prio = 3, cd = 10.0, cue = "alert_warning" },
+    bounty_eliminated     = { prio = 2, cd = 3.0,  cue = "bounty_voucher" },
+    contract_complete     = { prio = 2, cd = 3.0,  cue = "contract_complete" },
+    nemesis_inbound       = { prio = 3, cd = 10.0, cue = "alert_hazard" },
+    crew_lost             = { prio = 3, cd = 6.0,  cue = "alert_hazard" },
+    outpost_defense_down  = { prio = 3, cd = 8.0,  cue = "alert_hazard" },
+    crew_unpaid           = { prio = 2, cd = 10.0, cue = "alert_denied" },
+    job_complete          = { prio = 2, cd = 4.0,  cue = "alert_chime" },
 }
 
 local MAX_QUEUE      = 2    -- max pending lines behind the active one
@@ -164,16 +167,18 @@ local function isCurrentPlaying()
 end
 
 --- Enqueue or immediately play a ship AI voice line by key.
+--- Always fires the paired non-verbal `FeedbackCue` (when configured and not
+--- suppressed via `opts.skipCue`) even if `voiceVolume` is muted or the voice
+--- channel is busy, subject to the clip's cooldown and deduplication guards.
 ---@param key string one of the clip keys in `res/sound/system/audio/voice/`
----@param opts { force?: boolean, cooldown?: number, priority?: integer }|nil optional `{ force = boolean, cooldown = number, priority = integer }`
+---@param opts { force?: boolean, cooldown?: number, priority?: integer, skipCue?: boolean }|nil optional `{ force = boolean, cooldown = number, priority = integer, skipCue = boolean }`
 ---@return boolean accepted
 function ShipVoice.play(key, opts)
     local spec = CLIP_SPEC[key]
     if not spec then return false end
-    if effectiveVolume() <= 0.001 then return false end
-    if not getAudioManager() then return false end
 
     local force = opts and opts.force == true
+    local skipCue = opts and opts.skipCue == true
     local prio = (opts and opts.priority) or spec.prio
     local cd = (opts and opts.cooldown) or spec.cd or 2.0
 
@@ -189,6 +194,15 @@ function ShipVoice.play(key, opts)
         if item.key == key then
             return false
         end
+    end
+
+    if spec.cue and not skipCue then
+        FeedbackCue.emit(spec.cue)
+    end
+
+    if effectiveVolume() <= 0.001 or not getAudioManager() then
+        lastPlayed[key] = clock
+        return false
     end
 
     -- Nothing playing and gap elapsed -> play immediately

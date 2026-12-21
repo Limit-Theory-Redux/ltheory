@@ -32,11 +32,13 @@ local ShipActions        = require("Input.ActionBindings.ShipActions")
 ---@field dustEntity Entity|nil
 ---@field dust SpaceDustState|nil
 ---@field travelOverlaySmooth number
+---@field flightAudioActive boolean
 local SpeedFeelSystem = Class("SpeedFeelSystem", function(self)
     ---@cast self SpeedFeelSystem
     self.settingsCues = {} -- reused: the cues as Settings has them this frame
     self.game = nil
     self.subscription = nil
+    self.flightAudioActive = false
     self:resetState()
 end)
 
@@ -52,11 +54,35 @@ function SpeedFeelSystem:resetState()
         travel = 0, well = 0, state = "idle", multiplier = 1 }
 end
 
+---@param game Meridian|nil
+---@param paused boolean
+---@return number
+local function flightAudioVolume(game, paused)
+    if paused or not game or game.windowFocused == false or game.playerDead then
+        return 0
+    end
+    if not GameState or not GameState.audio or not GameState.audio.soundEnabled then
+        return 0
+    end
+    local fx = GameState.audio.effectsVolume
+    if fx == nil then fx = 1.0 end
+    local master = GameState.audio.masterVolume
+    if master == nil then master = 1.0 end
+    return math.max(0, math.min(1.5, fx * master))
+end
+
 ---Start driving the view from `game`'s player ship (the game state: its
 ---`playerShip` and `mapMode` are read every frame).
 ---@param game Meridian
 function SpeedFeelSystem:enable(game)
     self.game = game
+    local audio = game and game.audio
+    if audio and audio.startFlightAudio then
+        local vol = flightAudioVolume(game, GameState ~= nil and GameState.paused == true)
+        self.flightAudioActive = audio:startFlightAudio(vol) == true
+    else
+        self.flightAudioActive = false
+    end
     -- Subscribed once and never unsubscribed: a new scene disables and enables
     -- within one frame, and an event the bus already queued for a removed
     -- subscription would call a handler that is gone. Disabled, the handler
@@ -68,10 +94,49 @@ end
 
 ---Stop, and put the view back as the settings have it.
 function SpeedFeelSystem:disable()
+    local audio = self.game and self.game.audio
+    if audio and audio.stopFlightAudio then
+        audio:stopFlightAudio()
+    end
+    self.flightAudioActive = false
     self:setDust(false)
     self:clearOutputs()
     self.game = nil
     self:resetState()
+end
+
+---@private
+---@param game Meridian
+---@param drive { flight: number, boost: number, charge: number, travel: number, well: number }|nil
+---@param boosting number
+---@param paused boolean
+function SpeedFeelSystem:updateFlightAudio(game, drive, boosting, paused)
+    local audio = game and game.audio
+    if not audio or not audio.setFlightAudioState then return end
+    local vol = flightAudioVolume(game, paused)
+    if not self.flightAudioActive then
+        if audio.startFlightAudio and audio:startFlightAudio(vol) then
+            self.flightAudioActive = true
+        else
+            return
+        end
+    end
+    if audio.setFlightAudioVolume then
+        audio:setFlightAudioVolume(vol)
+    end
+    local docked = game.docked ~= nil and 1.0 or 0.0
+    if drive and docked < 0.5 then
+        audio:setFlightAudioState(
+            drive.flight or 0,
+            math.max(drive.boost or 0, boosting or 0),
+            drive.charge or 0,
+            drive.travel or 0,
+            drive.well or 0,
+            0.0
+        )
+    else
+        audio:setFlightAudioState(0.0, 0.0, 0.0, 0.0, 0.0, docked)
+    end
 end
 
 -- The Settings value (GameState.render) of each cue
@@ -257,6 +322,7 @@ function SpeedFeelSystem:onPreRender(e)
         if self.dust then
             for _, layer in ipairs(self.dust.layers) do layer.opacity = 0 end
         end
+        self:updateFlightAudio(game, nil, 0, GameState ~= nil and GameState.paused == true)
         return
     end
     local paused = GameState.paused
@@ -277,6 +343,7 @@ function SpeedFeelSystem:onPreRender(e)
     if boostStarted then self.boostKickEnv = 1 end
     self.boostKickEnv = self.boostKickEnv * math.exp(-cfg.fov.kickDecay * step)
     local boosting = self.boostEase
+    self:updateFlightAudio(game, d, boosting, paused == true)
 
     -- Leaving travel mode (Config.render.speedFeel.travelExit): the ring and
     -- the bubble expand and fade with a blink as the drive drops, or collapse

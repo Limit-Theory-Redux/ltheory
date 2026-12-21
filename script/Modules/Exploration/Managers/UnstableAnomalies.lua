@@ -294,7 +294,7 @@ function UnstableAnomalies:discover(anom, game, silent)
     self:syncPersisted(anom)
     if not silent and game then
         if Sfx and Sfx.cue then Sfx.cue("discovery_anomaly") end
-        ShipVoice.play("anomaly_detected")
+        ShipVoice.play("anomaly_detected", { skipCue = true })
         require("Modules.Progression.ProfessionTracks"):addXp("explorer", 25, game)
         game:notify(string.format("An unstable anomaly: it leads to %s (%s space), until it collapses.",
             anom.destName, anom.destHostilityName), { 0.68, 0.50, 1.00 })
