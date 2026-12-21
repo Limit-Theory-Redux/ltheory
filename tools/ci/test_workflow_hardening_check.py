@@ -294,6 +294,95 @@ def test_release_workflow_missing_patch_latest_tag_fails():
     assert "PATCH" in found[0]
 
 
+def test_checkout_persist_credentials_false_passes():
+    wf = """\
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Checkout again
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false # do not persist GITHUB_TOKEN
+"""
+    assert not check(wf)
+
+
+def test_checkout_four_space_with_fetch_depth_passes():
+    wf = """\
+jobs:
+    lua-typecheck:
+        runs-on: ubuntu-latest
+        timeout-minutes: 20
+        steps:
+            - name: Checkout
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  # Full-tree checks need no history; --mode changed diffs HEAD~1.
+                  fetch-depth: 2
+                  persist-credentials: false # inline comment
+"""
+    assert not check(wf)
+
+
+def test_checkout_missing_with_fails():
+    wf = """\
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+"""
+    found = check(wf)
+    assert len(found) == 1
+    assert found[0].startswith(".github/workflows/example.yaml:6:")
+    assert "build" in found[0]
+    assert "persist-credentials: false" in found[0]
+
+
+def test_checkout_with_missing_persist_credentials_fails():
+    wf = """\
+jobs:
+    data-check:
+        runs-on: ubuntu-latest
+        timeout-minutes: 15
+        steps:
+            - name: Checkout
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  fetch-depth: 2
+"""
+    found = check(wf)
+    assert len(found) == 1
+    assert found[0].startswith(".github/workflows/example.yaml:7:")
+    assert "data-check" in found[0]
+    assert "persist-credentials: false" in found[0]
+
+
+def test_checkout_persist_credentials_true_fails():
+    wf = """\
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: true # insecure
+"""
+    found = check(wf)
+    assert len(found) == 1
+    assert found[0].startswith(".github/workflows/example.yaml:9:")
+    assert "publish" in found[0]
+    assert "found 'true'" in found[0]
+
+
 def _valid_crash_relay_workflow() -> str:
     return """\
 name: Crash relay

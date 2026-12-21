@@ -36,6 +36,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Check Python syntax in tools/
         shell: bash
@@ -97,5 +99,5 @@ jobs:
       - name: GitHub Actions pinned to commit SHAs
         run: python3 tools/ci/workflow_pin_check.py
 
-      - name: GitHub Actions workflow timeouts and release concurrency
+      - name: GitHub Actions workflow hardening checks
         run: python3 tools/ci/workflow_hardening_check.py
