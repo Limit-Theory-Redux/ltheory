@@ -90,11 +90,16 @@ local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local tick = Config.game.polities.tick
 local totals = {
     flips = 0,
+    flipsRR = 0,
+    flipsCC = 0,
+    flipsRC = 0,
     hours = 0,
     realm = 0,
     clan = 0,
     guild = 0,
     samples = 0,
+    activeTruces = 0,
+    trucesSigned = 0,
     claimAt = {},
     never = 0,
     systems = 0,
@@ -112,15 +117,31 @@ local origTransfer = Polities.transfer
 local origKeepClansAlive = Polities.keepClansAlive
 local inKeepClansAlive = false
 local curSysFlips = nil
+local curGalaxyFlips = 0
 
+---@param self Polities
+---@param systemId integer
+---@param to Polity
 Polities.transfer = function(self, systemId, to)
+    local h = self.hold[systemId]
+    local from = h and self.byId[h.owner] or nil
     if curSysFlips then
         curSysFlips[systemId] = (curSysFlips[systemId] or 0) + 1
+    end
+    curGalaxyFlips = curGalaxyFlips + 1
+    if from and to then
+        if from.kind == "security" and to.kind == "security" then
+            totals.flipsRR = totals.flipsRR + 1
+        elseif from.kind == "pirate" and to.kind == "pirate" then
+            totals.flipsCC = totals.flipsCC + 1
+        else
+            totals.flipsRC = totals.flipsRC + 1
+        end
     end
     if inKeepClansAlive then
         totals.keepClansAlive = totals.keepClansAlive + 1
     end
-    return origTransfer(self, systemId, to)
+    origTransfer(self, systemId, to)
 end
 
 Polities.keepClansAlive = function(self, rng)
@@ -133,9 +154,14 @@ end
 for seed = 1, args.galaxies do
     local galaxy = GalaxyGenerator:generate(seed * 7777, { position = Position(0, 0, 0), name = "Home" },
         ScaleConfig.universe, Config.game.galaxy)
-    local flips = 0
+    curGalaxyFlips = 0
     curSysFlips = {}
-    Polities.announce = function() flips = flips + 1 end
+    ---@param text string
+    Polities.announce = function(text)
+        if type(text) == "string" and (text:lower():find("truce") or text:lower():find("ceasefire") or text:lower():find("armistice")) then
+            totals.trucesSigned = totals.trucesSigned + 1
+        end
+    end
     Polities.pending = nil
     Polities:generate(galaxy, seed, nil, 1)
     -- The player sits outside the galaxy (system 0) so every system runs
@@ -191,8 +217,16 @@ for seed = 1, args.galaxies do
         totals.realm = totals.realm + r / n
         totals.clan = totals.clan + c / n
         totals.guild = totals.guild + g / n
+        local trucesNow = 0
+        for _, rel in pairs(Polities.diplomacy) do
+            if rel.stance == "truce" and rel.truceUntil and rel.truceUntil > Polities.rounds then
+                trucesNow = trucesNow + 1
+            end
+        end
+        totals.activeTruces = totals.activeTruces + trucesNow
         totals.samples = totals.samples + 1
     end
+    local flips = curGalaxyFlips
     totals.flips = totals.flips + flips
     totals.hours = totals.hours + args.hours
 
@@ -214,11 +248,12 @@ for seed = 1, args.galaxies do
             local bucket = p.kind == "security" and totals.doctrineRealm or totals.doctrineClan
             local rec = bucket[p.lore.id]
             if not rec then
-                rec = { title = p.lore.title, systems = 0, count = 0 }
+                rec = { title = p.lore.title, systems = 0, count = 0, locked = 0 }
                 bucket[p.lore.id] = rec
             end
             rec.systems = rec.systems + held
             rec.count = rec.count + 1
+            if held <= 1 then rec.locked = rec.locked + 1 end
         end
     end
 
@@ -239,6 +274,11 @@ end
 print(string.format("\nflips per hour: %.2f   realm-held %.0f%%  clan-held %.0f%%  guild share %.1f%%",
     totals.flips / totals.hours, 100 * totals.realm / totals.samples, 100 * totals.clan / totals.samples,
     100 * totals.guild / totals.samples))
+print(string.format("border flips: realm-realm %d, clan-clan %d, realm-clan %d (total %d)",
+    totals.flipsRR, totals.flipsCC, totals.flipsRC, totals.flips))
+print(string.format("diplomacy: avg active truces %.2f/galaxy, truces signed %d (%.2f/galaxy)",
+    totals.activeTruces / math.max(1, totals.samples),
+    totals.trucesSigned, totals.trucesSigned / math.max(1, args.galaxies)))
 print(string.format("system churn: %d systems, zero-flip %.1f%% (%d), 6+ flips %.1f%% (%d), max flips %d",
     totals.systems,
     totals.systems > 0 and (100 * totals.zeroFlip / totals.systems) or 0, totals.zeroFlip,
@@ -249,16 +289,24 @@ print(string.format("clan health: %d/%d zero-system clans (%.1f%%), keepClansAli
     totals.totalClans > 0 and (100 * totals.zeroClans / totals.totalClans) or 0,
     totals.keepClansAlive, totals.keepClansAlive / math.max(1, args.galaxies)))
 
+---@param label string
+---@param bucket table<string, { title: string, systems: integer, count: integer, locked: integer }>
 local function printDoctrines(label, bucket)
     local rows = {}
     for id, rec in pairs(bucket) do
-        rows[#rows + 1] = { id = id, title = rec.title, avg = rec.systems / rec.count, count = rec.count }
+        rows[#rows + 1] = {
+            id = id,
+            title = rec.title,
+            avg = rec.systems / rec.count,
+            lockPct = 100 * (rec.locked or 0) / rec.count,
+            count = rec.count,
+        }
     end
     table.sort(rows, function(a, b) return a.avg > b.avg or (a.avg == b.avg and a.id < b.id) end)
     if #rows == 0 then return end
     local parts = {}
     for _, r in ipairs(rows) do
-        parts[#parts + 1] = string.format("%s %.2f (n=%d)", r.title, r.avg, r.count)
+        parts[#parts + 1] = string.format("%s %.2f (lock %.1f%%, n=%d)", r.title, r.avg, r.lockPct, r.count)
     end
     print(label .. ": " .. table.concat(parts, " | "))
 end
