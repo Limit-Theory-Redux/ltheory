@@ -77,7 +77,7 @@ function Meridian:debugArmShip()
         end
     end
     self.pendingShipChange = { debugRebuild = true }
-    self:notify(string.format("Debug: %d mount(s) armed", armed), { 1.0, 0.6, 0.25 })
+    self:notify(string.format("Debug: %d %s armed", armed, armed == 1 and "mount" or "mounts"), { 1.0, 0.6, 0.25 })
 end
 
 function Meridian:debugRepair()
@@ -204,7 +204,7 @@ function Meridian:stripShip(ship)
         return false
     end
     if ship.id == (PlayerFleet.activeId or -1) then self:applyFitToShip() end
-    self:notify(string.format("%s stripped: %d fitting(s) in storage.", ship.name, taken),
+    self:notify(string.format("%s stripped: %d %s in storage.", ship.name, taken, taken == 1 and "fitting" or "fittings"),
         { 0.6, 0.9, 1.0 })
     return true
 end

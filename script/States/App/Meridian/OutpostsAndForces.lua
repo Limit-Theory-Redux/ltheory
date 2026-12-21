@@ -82,7 +82,7 @@ function Meridian:buildOutpostDefense(entry)
     ship:add(ConstructComponents.Targetable(Factions.Player,
         DEFENSE_SIZE_CLASS[cfg.sizeClass] or Enums.Target.SizeClass.Large))
     local battery = self.weaponCombat:addBattery(WeaponBattery(construction, {
-        name = record.name .. " defences",
+        name = record.name .. " defenses",
         aiActive = true,
         team = Factions.Player,
         hostileTeams = Factions.hostileTeams(Factions.Player),
@@ -97,7 +97,7 @@ function Meridian:buildOutpostDefense(entry)
         defense:setCurrentShield(math.min(record.defense.shield, defense:getMaxShield()))
     end
     local r, g, b = Factions.color(Factions.Player)
-    local label = { entity = ship, label = record.name .. " Defences", color = { r, g, b }, category = "station" }
+    local label = { entity = ship, label = record.name .. " Defenses", color = { r, g, b }, category = "station" }
     table.insert(self.labeledEntities, label)
     entry.defense = { handle = construction.shipHandle, entity = ship, battery = battery, label = label }
 end
@@ -141,7 +141,7 @@ function Meridian:updateOutpostDefenses(dt)
                     state.destroyed, state.hull, state.shield = true, 0, 0
                     if d.battery then d.battery:setAIActive(false) end
                     d.wreck = Config.game.npc.wreckTime
-                    self:alert("OUTPOST", string.format("%s: its defences have been destroyed. Rebuild them there.",
+                    self:alert("OUTPOST", string.format("%s: its defenses have been destroyed. Rebuild them there.",
                         entry.record.name), { 1.0, 0.4, 0.3 })
                     ShipVoice.play("outpost_defense_down")
                 end
@@ -962,15 +962,15 @@ function Meridian:repairOutpostDefense(key)
     local quote = self:outpostDefenseQuote(key)
     if not entry or not quote then return end
     if quote.cost <= 0 then
-        self:notify("The defences need no repair.", { 0.6, 0.9, 1.0 })
+        self:notify("The defenses need no repair.", { 0.6, 0.9, 1.0 })
         return
     end
     -- A repair needs the platform still there (checked before paying)
     local health = not quote.destroyed and entry.defense
         and entry.defense.entity:get(CoreComponentsAll.Health)
     if not quote.destroyed and not health then return end
-    if not PlayerWallet:remove(quote.cost, quote.destroyed and "Outpost defences rebuilt"
-            or "Outpost defences repaired") then
+    if not PlayerWallet:remove(quote.cost, quote.destroyed and "Outpost defenses rebuilt"
+            or "Outpost defenses repaired") then
         self:notify("Not enough credits.", { 1.0, 0.4, 0.3 })
         return
     end
@@ -978,12 +978,12 @@ function Meridian:repairOutpostDefense(key)
         self:removeOutpostDefense(entry)
         entry.record.defense = {}
         self:buildOutpostDefense(entry)
-        self:notify(string.format("%s: defences rebuilt for %s", entry.record.name,
+        self:notify(string.format("%s: defenses rebuilt for %s", entry.record.name,
             PlayerWallet.format(quote.cost)), { 0.3, 1.0, 0.45 })
     elseif health then
         health:setCurrentHealth(health:getMaxHealth())
         entry.record.defense.hull = health:getMaxHealth()
-        self:notify(string.format("%s: defences repaired for %s", entry.record.name,
+        self:notify(string.format("%s: defenses repaired for %s", entry.record.name,
             PlayerWallet.format(quote.cost)), { 0.6, 0.9, 1.0 })
     end
 end

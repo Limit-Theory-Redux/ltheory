@@ -70,7 +70,7 @@ return function(_station, W, H)
     StationFrame.titleBar("Shares in " .. label, majority and "your majority" or "100 shares  ·  majority at 51")
     StationFrame.body(12)
     local owner = Polities:ownerOf(g.currentSystemId)
-    StationFrame.para(bodyW, string.format("Held by %s but for yours. A majority flies your colours: no "
+    StationFrame.para(bodyW, string.format("Held by %s but for yours. A majority flies your colors: no "
         .. "market fees here, it pays your faction's tariffs, and it weighs heavily in the system's contest.",
         owner and owner.name or "its owner"), 13, C.SUB)
     StationFrame.gap(1, 2)
@@ -136,7 +136,7 @@ return function(_station, W, H)
     local q, qwhy = StationEquity:investQuote(g, key)
     StationFrame.heading("Fund an expansion", q and string.format("+%.1f shares", q.shares) or nil)
     if q then
-        StationFrame.para(bodyW, string.format("Pay the labour of a %s: the new shares are yours, and the "
+        StationFrame.para(bodyW, string.format("Pay the labor of a %s: the new shares are yours, and the "
             .. "station grows once its materials come in (it will ask for them).", q.plan.name), 13, C.SUB)
         if button(string.format("INVEST  ·  %s", StationFrame.credits(q.cost)), { width = StationFrame.split(bodyW, 1)[1],
                 height = 38, size = 12, kind = "outline", enabled = PlayerWallet:has(q.cost) }) then
@@ -159,7 +159,7 @@ return function(_station, W, H)
         StationFrame.credits(math.floor(worth))))
     if #list == 0 then
         StationFrame.empty(rightW, "No stakes yet", "Buy into the stations you trade with: they pay dividends "
-            .. "every hour, pull their systems your way, and at 51 shares fly your colours. Your stakes "
+            .. "every hour, pull their systems your way, and at 51 shares fly your colors. Your stakes "
             .. "show here, to add to or sell from anywhere.")
         StationFrame.endPanel()
         return

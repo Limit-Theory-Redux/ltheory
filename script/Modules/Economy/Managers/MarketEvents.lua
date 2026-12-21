@@ -571,7 +571,8 @@ function MarketEvents:update(game, now)
             self.lastKindAt[e.kind] = now
             if e.systemId == game.currentSystemId then self.liveChanged = true end
             if near(e.systemId) then
-                out[#out + 1] = { text = e.title .. " is over: prices are settling.", color = { 0.7, 0.8, 0.9 },
+                local ending = e.kind == "raids" and " are over: prices are settling." or " is over: prices are settling."
+                out[#out + 1] = { text = e.title .. ending, color = { 0.7, 0.8, 0.9 },
                     systemId = e.systemId }
             end
         end

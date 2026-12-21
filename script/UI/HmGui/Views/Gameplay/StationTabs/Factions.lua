@@ -418,7 +418,7 @@ local function renderEmpire(W, H)
         Gui:endContainer()
         StationFrame.para(mainW - 2 * StationFrame.BODY_PAD, pirate
             and ("A clan of your own. Systems fall to fear: every ship you shoot down and every cargo you take "
-                .. "moves them your way, and claimed ones go lawless under your colours, their raiders yours. "
+                .. "moves them your way, and claimed ones go lawless under your colors, their raiders yours. "
                 .. "Every realm turns hostile the day you raise it; their patrols press your systems and the "
                 .. "rival clans raid them. Your stations pay you tribute.")
             or ("A realm of your own. Systems are won by influence (contracts, trade, relief, stakes) or by "
@@ -621,7 +621,7 @@ local function renderEmpire(W, H)
             }) then
             game():confirmStandingCost("Laying siege to " .. sysName, PlayerFaction:siegeStanding(sysId), function()
                 local ok, err = PlayerFaction:scheduleSiege(sysId)
-                notify(ok and ("Military Siege armed for " .. sysName .. " — undock to engage the defence fleet!")
+                notify(ok and ("Military Siege armed for " .. sysName .. " — undock to engage the defense fleet!")
                     or ("Cannot siege: " .. (err or "no")), ok)
             end)
         end

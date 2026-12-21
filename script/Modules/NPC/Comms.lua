@@ -129,6 +129,7 @@ end
 ---@field callsign? string
 ---@field gate? string
 ---@field escapes? integer
+---@field escapePhrase? string
 ---@field wins? integer
 ---@field station? string
 ---@field item? string
@@ -331,6 +332,9 @@ function Comms.context(game, opts)
         and "Hunts unguarded lanes along the outer rim."
         or "Holds the local lanes under standing charter."
 
+    local escapeCount = tonumber(opts.escapes) or 0
+    local escapePhrase = opts.escapePhrase or string.format("%d %s", escapeCount, escapeCount == 1 and "slip-up" or "slip-ups")
+
     return {
         callsign = tostring(opts.callsign or "Unknown Vessel"),
         faction = tostring(opts.factionName or Factions.name(speakerFaction) or "Local Authority"),
@@ -349,7 +353,8 @@ function Comms.context(game, opts)
         victim = tostring(opts.victim or "civilian vessel"),
         gate = tostring(opts.gate or "nearest"),
         hostility = tostring(hostilityName or "contested"),
-        escapes = tostring(opts.escapes or 0),
+        escapes = tostring(escapeCount),
+        escapePhrase = tostring(escapePhrase),
         wins = tostring(opts.wins or 0),
         station = tostring(opts.station or "Local Station"),
         target = tostring(opts.target or "the objective"),
@@ -557,6 +562,7 @@ function Comms.emitBountyTaunt(game, record, contract, event, gate)
         fallback = "{callsign}: Locking weapons! Come earn your voucher, hunter!"
     end
     local pos = record.body and record.body:getPos() or nil
+    local escapeCount = contract.nemesis and contract.nemesis.escapes or 0
     local tokens = Comms.context(game, {
         callsign = contract.callsign or record.label,
         faction = record.faction,
@@ -564,7 +570,8 @@ function Comms.emitBountyTaunt(game, record, contract, event, gate)
         clanName = contract.clanName,
         position = pos,
         gate = gate and gate.destination and gate.destination.name or "nearest",
-        escapes = contract.nemesis and contract.nemesis.escapes or 0,
+        escapes = escapeCount,
+        escapePhrase = string.format("%d %s", escapeCount, escapeCount == 1 and "slip-up" or "slip-ups"),
         wins = contract.nemesis and contract.nemesis.wins or 0,
     })
     ---@type string
