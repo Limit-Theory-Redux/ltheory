@@ -193,7 +193,7 @@
     "tools/test-fleet-economy-and-capitals.lua": 6,
     "tools/test-order-book-expiry.lua": 9,
     "tools/test-registry-iter.lua": 25,
-    "tools/test-station-weapon-battery.lua": 33,
+    "tools/test-station-weapon-battery.lua": 11,
     "tools/test-weapon-light-and-debris-glare.lua": 10,
     "tools/test-weapon-los-gating.lua": 110,
     "tools/test_market_intel.lua": 46,
