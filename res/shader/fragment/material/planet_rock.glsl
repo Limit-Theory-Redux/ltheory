@@ -19,7 +19,12 @@
 #include space_fog
 #include planet_light
 #include planet_material
-#include planet_detail
+#include planet_height
+#include planet_climate
+#include planet_weather
+
+#define cloudTime (drawUser[4].x)
+#define radiusM (drawUser[4].y)
 
 // Gradient noise of wavelength `metres` over the stone, faded out as a pixel (`footM`) comes to span it: x its
 // value, yzw its gradient times the wavelength.
@@ -59,11 +64,17 @@ void main() {
   float upL = dot(up, L);
   vec3 beamT = sunThroughAir(pos - mWorld[3].xyz, L, drawScale.x, drawScale.x * atmoScale, sky, haze, air);
   float terminator = smoothstep(-0.06 - 0.1 * air, 0.12, upL);
+  // The clouds over it: their shade, and the light an overcast sky sends down.
+  mat3 toLocal = transpose(mat3(mWorldIT));
+  vec3 nP = normalize(toLocal * (pos - mWorld[3].xyz));
+  float groundM = max((length(pos - mWorld[3].xyz) / drawScale.x - 1.0) * radiusM, 0.0);
+  vec2 over = cloudsOver(nP, normalize(toLocal * L), upL, radiusM, groundM, cloudTime);
+  shadow *= over.x;
   vec3 beam = sun * beamT * (shadow * terminator);
   // The sky over it and the ground under it: less of the sky low between the rock and the ground.
   float open = mix(0.45, 1.0, smoothstep(-0.05, 0.6, above));
   float skyView = (0.5 + 0.5 * facing) * open;
-  vec3 skyLit = air > 0.0 ? sun * planetSkyShare(upL, beamT) : vec3(0.0);
+  vec3 skyLit = air > 0.0 ? sun * cloudedSky(planetSkyShare(upL, beamT), beamT * max(upL, 0.0), over.y) : vec3(0.0);
   vec3 ground = mix(colorHigh, vec3(0.8), snowAt);
   vec3 levelLit = beam * max(upL, 0.0) + skyLit;
   vec3 color = albedo * (beam * max(dot(N, L), 0.0) + skyLit * skyView
@@ -74,6 +85,12 @@ void main() {
   vec4 atmo = atmospherePlanetSpan(V, eye - mWorld[3].xyz, length(pos - eye), 0.0, drawScale.x,
                                    drawScale.x * atmoScale, sky, haze, air, trans);
   color = atmo.xyz + color * trans;
+  // The haze its weather puts before it, as over the ground.
+  Weather w = weatherAt(nP, cloudTime, groundM, upL);
+  float distM = length(pos - eye) / drawScale.x * radiusM;
+  vec4 airborne = weatherHaze(w, max(-dot(pos - eye, up) / drawScale.x * radiusM, 0.0), dot(V, up), distM,
+                              sun * beamT * over.x, skyLit, plants > 0.0 ? dryColor : colorHigh, dot(V, L));
+  color = airborne.rgb + color * airborne.a;
 
   FRAGMENT_CORRECT_DEPTH;
 

@@ -24,9 +24,9 @@ PlanetLook.KEYS = KEYS
 -- Drawn after the palette's nudge, so that they leave the draws before them as they were.
 local WATER_KEYS = { "rain", "evaporation", "erodibility" }
 PlanetLook.WATER_KEYS = WATER_KEYS
--- And after those, for the same reason.
-local ROCK_KEYS = { "rocks", "rocksRough" }
-PlanetLook.ROCK_KEYS = ROCK_KEYS
+-- And after those, for the same reason: its loose rocks and its weather.
+local GROUND_KEYS = { "rocks", "rocksRough", "rainy", "dusty", "misty" }
+PlanetLook.GROUND_KEYS = GROUND_KEYS
 
 -- The top of a world's air, in its scale heights (include/scattering2's `kAirHeights`): 1 / 160000 of its density
 -- at the surface.
@@ -96,7 +96,7 @@ function PlanetLook.draw(rng, rules, context, label)
         local rule = rules[key]
         look[key] = tonumber(rule and RuleEvaluator.evaluate(rng, rule, context, (label or "look") .. "." .. key)) or 0
     end
-    for _, key in ipairs(ROCK_KEYS) do
+    for _, key in ipairs(GROUND_KEYS) do
         local rule = rules[key]
         look[key] = tonumber(rule and RuleEvaluator.evaluate(rng, rule, context, (label or "look") .. "." .. key)) or 0
     end

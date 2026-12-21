@@ -283,6 +283,13 @@ function PlanetAltitudeTestbed:placePlanet()
     -- As dense as an Earth, so its gravity goes by its size.
     local radii = self.radius / ScaleConfig:earthRadiiToGameUnits(1)
     PlanetLook.setAir(look, radii, radii, 260)
+    -- LTHEORY_ALTITUDE_WEATHER=rain|dust|mist: that weather nearly everywhere; snow: rain over a frozen world.
+    local weather = os.getenv("LTHEORY_ALTITUDE_WEATHER")
+    if weather == "rain" or weather == "snow" then look.clouds, look.rainy = 1, 50 end
+    if weather == "dust" then look.dusty = 50 end
+    if weather == "mist" then look.misty = 50 end
+    if weather == "clear" then look.clouds, look.rainy, look.dusty, look.misty = 0, 0, 0, 0 end
+    if os.getenv("LTHEORY_ALTITUDE_CLOUDS") then look.clouds = tonumber(os.getenv("LTHEORY_ALTITUDE_CLOUDS")) end
     self.look = look
 
     local entity = CelestialEntities.Planet(self.seed)

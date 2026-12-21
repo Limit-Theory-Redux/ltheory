@@ -36,6 +36,7 @@
 #define terrainRadiusM (drawUser[5].y)    // the planet's radius in metres (the ground's real sizes)
 
 #include planet_material
+#include planet_weather
 #include city_lights
 
 // The sunlight left past the planet's ring: the ray from this point toward the
@@ -58,18 +59,6 @@ float ringTransmittance(vec3 p, vec3 L) {
 }
 
 const vec3 kIce = vec3(0.78, 0.8, 0.84);
-
-// The share of a roughly normal field below its level: where a cover's edge sits (as gen/planet).
-float levelFor(float share) {
-  return planetSeaLevel(share);
-}
-
-// A direction turned about the planet's axis by `angle` (winds: the clouds and a giant's bands
-// drift along the latitudes).
-vec3 turned(vec3 p, float angle) {
-  float c = cos(angle), s = sin(angle);
-  return vec3(c * p.x - s * p.z, p.y, s * p.x + c * p.z);
-}
 
 // How bright a settlement's centre is at night (the bloom and the tone map carry a metropolis's core).
 const float kCityGlow = 1.4;
@@ -122,18 +111,6 @@ vec2 ashAt(vec3 p, float t, float fine) {
     ash.y = max(ash.y, vent * pulse);
   }
   return ash;
-}
-
-// The cloud cover's density at `p`, of `amount` (0..1): two layers of the cloud field, drifting at
-// their own speeds.
-float cloudDensity(vec3 p, float t, float amount) {
-  float lat = asin(clamp(p.y, -1.0, 1.0));
-  float wind = 0.6 + 0.4 * cos(lat * 6.0);
-  float a = texture(surface, turned(p, wind * t * 0.0012)).z;
-  float b = texture(surface, turned(p.zyx * vec3(1.0, 1.0, -1.0), wind * t * 0.0007)).z;
-  float field = 0.7 * a + 0.3 * b;
-  float level = levelFor(1.0 - amount);
-  return smoothstep(level - 0.05, level + 0.12, field) * smoothstep(0.0, 0.05, amount);
 }
 
 // A pixel's footprint over the terrain's mesh (radians over the planet) where it faces `nWorld`: its size at its
@@ -488,11 +465,39 @@ void main() {
         }
     }
 
-    // Clouds, and their shadows on the ground beneath (the cloud toward the star).
+    // Clouds. From far off a layer painted on the ground, casting its shadow toward the star; from near them
+    // (`cloudsNear`, on the terrain's mesh) they stand over the ground (include/planet_weather), over the way to
+    // it below, and shade it by their own shape.
+    float cloudsNear = 0.0;
+    float eyeAltM = 1e9;
+    float groundM = 0.0;
+    float overcast = 0.0;    // the cover overhead, near the eye
+    float muStar = dot(n0, Lp);
+    vec3 eyeP = vec3(0.0);   // the eye in the planet's frame (radii)
+    Weather weather = Weather(0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
+    if (terrainMesh && air > 0.0) {
+        eyeP = toLocal * (eye - origin);
+        eyeP *= length(eye - origin) / rPlanet / max(length(eyeP), 1e-30);
+        eyeAltM = (length(eyeP) - 1.0) * terrainRadiusM;
+        groundM = max((map.x - 0.5) * terrainRelief * terrainRadiusM, 0.0);
+        cloudsNear = 1.0 - smoothstep(25000.0, 60000.0, eyeAltM);
+        // Past the way the clouds are marched, seen from over them, they are painted as from afar.
+        cloudsNear *= 1.0 - smoothstep(0.55, 1.0, length(pos - eye) / rPlanet * terrainRadiusM / kCloudFarM)
+                          * smoothstep(3000.0, 6000.0, eyeAltM);
+        if (cloudsNear > 0.0) weather = weatherAt(n0, time, groundM, muStar);
+    }
     if (cloudAmount > 0.0) {
-        cover = cloudDensity(n0, time, cloudAmount);
-        float shade = cloudDensity(normalize(n0 + Lp * 0.012), time, cloudAmount);
-        broadShadow *= 1.0 - 0.55 * shade * (1.0 - cover);
+        float over = cloudCover(cloudField(n0, time), cloudAmount);
+        cover = over * (1.0 - cloudsNear);
+        overcast = over * cloudsNear;
+        if (cloudsNear < 1.0) {
+            float shade = cloudCover(cloudField(normalize(n0 + Lp * 0.012), time), cloudAmount);
+            broadShadow *= 1.0 - 0.55 * shade * (1.0 - cover) * (1.0 - cloudsNear);
+        }
+        if (cloudsNear > 0.0) {
+            broadShadow *= mix(1.0, cloudShade(n0, Lp, muStar, terrainRadiusM, groundM, time, cloudAmount),
+                               cloudsNear);
+        }
     }
 
     // Ash from its volcanoes, and the ash's shadow toward the star.
@@ -541,7 +546,9 @@ void main() {
         vec3 skyLit = vec3(0.0);
         if (air > 0.0) {
             vec3 airAlbedo = planetAirAlbedo(rPlanet, rAtmo, sky, haze, air);
-            skyLit = planetSkyShare(mu, beamT) / (1.0 - albedo * airAlbedo);
+            skyLit = planetSkyShare(mu, beamT);
+            if (overcast > 0.0) skyLit = cloudedSky(skyLit, beamT * max(mu, 0.0), overcast);
+            skyLit /= 1.0 - albedo * airAlbedo;
         }
         // Level ground's light round it: the star's (through the air, under the clouds' and ash's shadow) and
         // the sky's, as a white surface shows it.
@@ -622,6 +629,26 @@ void main() {
     vec4 atmo = atmospherePlanetSpan(V, eye - origin, length(pos - eye), rClip, rPlanet, rAtmo, sky, haze, air,
                                      trans);
     color = atmo.xyz + color * trans;
+    // The weather in between: haze under the clouds, and the clouds themselves where the ray crosses them.
+    if (cloudsNear > 0.0) {
+        float distM = length(pos - eye) / rPlanet * terrainRadiusM;
+        vec3 rdP = normalize(toLocal * V);
+        vec3 upP = normalize(eyeP);
+        vec3 skyHere = kExposure * (ubo_starLight.xyz / 1.5) * planetSkyShare(muStar, beamT);
+        skyHere = cloudedSky(skyHere, sun * max(muStar, 0.0), overcast);
+        float overM = max(eyeAltM - groundM, 0.0);
+        vec4 airborne = weatherHaze(weather, overM, dot(rdP, upP), distM, sun * broadShadow, skyHere,
+                                    plants > 0.0 ? dryColor : colorHigh, dot(V, L));
+        color = airborne.rgb * cloudsNear + color * mix(1.0, airborne.a, cloudsNear);
+        CloudView cv = cloudsAlong(eyeP, rdP, distM / terrainRadiusM, terrainRadiusM, groundM, time, Lp, sun, skyHere,
+                                   2.0 / (mProj[1][1] * ubo_viewport.w), cloudJitter(gl_FragCoord.xy));
+        if (cv.trans < 1.0) {
+            float way = cv.distM / max(distM, 1.0);
+            vec3 cloudsLit = cloudColor / 0.9 * cv.light * mix(vec3(1.0), trans, way)
+                           + atmo.xyz * way * (1.0 - cv.trans);
+            color = mix(color, color * cv.trans + cloudsLit, cloudsNear);
+        }
+    }
 
     // The depth the vertices gave, unless a far body's large triangles need it per pixel: written here, it
     // would keep the GPU from skipping ground hidden behind nearer ground before shading it.

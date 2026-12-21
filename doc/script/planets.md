@@ -92,6 +92,7 @@ its temperature.
 | `lowlands` | continents worn to low plains (Terran, Ocean 1; Rocky 1, below 250 K 0.3; Desert 0.4; others 0) |
 | `bands`, `storms` | a giant's belts, and its storms |
 | `rocks`, `rocksRough` | the share of its ground under loose rocks, on open plains and on its roughest ground |
+| `rainy`, `dusty`, `misty` | how often it rains, blows dust and lies under mist, against the usual (1) |
 | `plants` | how much of its ground plants cover where it is warm and wet enough (Terran, Ocean: 1) |
 
 A world without air draws its look without sky, haze, clouds or dunes (`PlanetLook.withoutAir`).
@@ -372,6 +373,23 @@ Within a few hundred metres, the ground's own material takes over from the far b
     partly buried. It shrinks away before it is a pixel wide. `material/planet_rock` lights it as the ground.
   - Boulders cast into the star's shadow map (smaller rocks span too few of its texels). Nothing collides with
     any of them.
+- **Weather.** `include/planet_weather` gives a terrain world one weather, from the place and the time alone, for
+  its ground, its sky, the rocks and grass on it, and the drops round the eye.
+  - The cloud field is the surface map's, carried by winds of about 20 m/s. Clouds lie where it is over the level
+    their cover sets, rain where it is over a higher one: the level that gives the place's yearly rain at 2 mm an
+    hour. So rain is always under cloud and a wet coast sees more of it than a steppe. It falls as snow below
+    freezing. Dust storms have a field of their own in dry lands, mist one in wet cool ones, thickest at a low star.
+    The look's `rainy`, `dusty` and `misty` scale how often each comes.
+  - From below 60 km the clouds stand over the ground: a layer 1.3 to 3.2 km up, its shape a baked noise volume's
+    (`CloudNoise`), marched in 8 to 20 steps with two samples toward the star at each. The sky
+    (`material/atmosphere`) marches them behind the horizon's line, the ground only where a ray to it crosses them.
+    From higher they are the painted layer over the ground. They shade the ground by their own shape, and under
+    an overcast the sky's light is white and even.
+  - Rain, dust and mist are haze over the ground in closed form: rain's extinction 0.12 R^0.81 a kilometre at R mm
+    an hour, dust to a few hundred metres' sight, mist lying 70 m deep.
+  - `PlanetWeather` draws the drops: one mesh of quads in a 22 m box round the eye, placed in its vertex shader,
+    which reads the weather itself. Streaks are as long as the drop moves against the eye in a fiftieth of a
+    second. Nothing of it touches a ship.
 - **Sea.** On the mesh the sea is where the ground lies at its level, so the coastline is the mesh's
   own. Close up its surface has waves at three scales drifting with the wind, a Fresnel reflection of
   the sky along the reflected ray (`atmospherePlanetSpan`), the light scattered back from beneath,

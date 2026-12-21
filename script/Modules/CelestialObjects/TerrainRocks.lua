@@ -273,6 +273,7 @@ local function fill(b, s, slot, terrain, f)
     u[12], u[13], u[14] = s.dx, s.dy, s.dz
     -- A salt for their shapes, the same each time the patch's rocks are placed.
     u[15] = (s.ix * 13 + s.iy * 7 + s.face * 31 + s.tier * 17) % 97
+    u[16], u[17] = f.cloudTime, f.radiusM
 end
 
 ---Draws the rocks of the patches seen this frame, into the open pass, its inputs 1 and 2 the star's shadow and its

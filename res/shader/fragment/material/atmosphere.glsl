@@ -3,6 +3,8 @@
 #include color
 #include noise
 #include scattering2
+#include planet_height
+#include planet_climate
 #include draw_block
 #include space_fog
 #include fog
@@ -17,7 +19,67 @@ layout(std140) uniform MaterialParams {
   float atmoScale;  // atmosphere radius / planet radius
   float haze;       // dust and droplets (Mie)
   float air;        // how thick it is (0: none)
+  vec3 cloudColor;  // its clouds, and what else its weather needs (include/planet_weather)
+  float clouds;
+  vec3 dustColor;   // the dust its storms raise
+  float ocean;
+  vec3 weatherOften;
+  float hasClimate;
+  float season;
+  float radiusM;    // its radius (metres), 0 without weather close up
+  float reliefM;    // metres of height per unit of its surface map's
 };
+uniform samplerCube surface;
+uniform samplerCube climate;
+uniform sampler3D cloudNoise;
+
+#include planet_weather
+
+#define time (drawUser[0].x)  // the clouds' motion time
+
+// Albedo to the light the planet's pixels are drawn at (include/planet_material's `kExposure`).
+const float kSkyExposure = 1.5;
+
+// The clouds and the haze under them over the sky `c` (rgb its light, a how much of what lies beyond it hides).
+vec4 weatherOver(vec4 c, vec3 V, vec3 ro) {
+  mat3 toLocal = transpose(mat3(mWorldIT));
+  float r = length(ro) / rPlanet;
+  vec3 eyeP = normalize(toLocal * ro) * r;
+  vec3 up = normalize(eyeP);
+  float eyeAltM = (r - 1.0) * radiusM;
+  float near = 1.0 - smoothstep(25000.0, 60000.0, eyeAltM);
+  if (near <= 0.0) return c;
+  vec3 rd = normalize(toLocal * V), Lp = normalize(toLocal * starDir);
+  float mu = dot(up, Lp);
+  float groundM = max((textureLod(surface, up, 0.0).x - 0.5) * reliefM, 0.0);
+  Weather w = weatherAt(up, time, groundM, mu);
+  vec3 beamT = sunThroughAir(ro, starDir, rPlanet, rAtmo, sky, haze, air);
+  vec3 sun = kSkyExposure * (ubo_starLight.xyz / 1.5) * beamT;
+  vec3 tint = sky / max(max(sky.x, max(sky.y, sky.z)), 1e-3) * vec3(0.35, 0.6, 1.0);
+  vec3 skyLit = sun * tint * (0.16 * min(air, 1.0) * smoothstep(-0.12, 0.25, mu));
+  float over = cloudCover(w.field, w.amount);
+  // The light at the clouds, higher than the eye: the air there thins the star's light less.
+  vec3 cloudAt = up * (1.0 + (cloudBase(groundM) + 0.5 * kCloudDepthM) / radiusM) * rPlanet;
+  vec3 beam = kSkyExposure * (ubo_starLight.xyz / 1.5)
+            * sunThroughAir(cloudAt, Lp, rPlanet, rAtmo, sky, haze, air);
+  CloudView v = cloudsAlong(eyeP, rd, 1e3, radiusM, groundM, time, Lp, beam, skyLit,
+                            2.0 / (mProj[1][1] * ubo_viewport.w), cloudJitter(gl_FragCoord.xy));
+  vec3 light = c.rgb;
+  float trans = 1.0 - c.a;
+  if (v.trans < 1.0) {
+    // The air before them: what it scatters toward the eye stands before them too, more of it the farther.
+    PlanetAir k = planetAir(rPlanet, rAtmo, sky, haze, air);
+    vec3 before = exp(-(k.kRlh + k.kMie) * (v.distM / radiusM));
+    light = light * v.trans + cloudColor / 0.9 * v.light * before + light * (1.0 - v.trans) * (1.0 - before);
+    trans *= v.trans;
+  }
+  vec3 skyHere = cloudedSky(skyLit, sun * max(mu, 0.0), over);
+  vec4 airborne = weatherHaze(w, max(eyeAltM - groundM, 0.0), dot(rd, up), 1e6, sun * (1.0 - 0.8 * over), skyHere,
+                              dustColor, dot(rd, Lp));
+  light = light * airborne.a + airborne.rgb;
+  trans *= airborne.a;
+  return vec4(mix(c.rgb, light, near), mix(c.a, 1.0 - trans, near));
+}
 
 void main() {
   // One layer of the shell: its outside seen from outside, its inside from
@@ -46,10 +108,12 @@ void main() {
   } else {
     // From within, the space fog lies beyond the air as well: its light shows only through what the sky lets
     // through, as the stars' does.
+    vec4 over = vec4(atmo.xyz, a);
+    if (radiusM > 0.0) over = weatherOver(over, V, ro);
     vec4 fog = fogTo(pos);
-    float through = 1.0 - a;
+    float through = 1.0 - over.a;
     float cover = 1.0 - through * fog.a;
-    c = vec4((atmo.xyz + fog.rgb * through) / max(cover, 1e-4), cover);
+    c = vec4((over.rgb + fog.rgb * through) / max(cover, 1e-4), cover);
   }
   // Drawn after the composite fogs the planet: from outside through the same fog at its own depth (the
   // haze with the star's glow in it, the clouds, the storms).

@@ -21,6 +21,12 @@
 #include space_fog
 #include planet_light
 #include planet_material
+#include planet_height
+#include planet_climate
+#include planet_weather
+
+#define cloudTime (drawUser[6].x)
+#define radiusM (drawUser[6].y)
 
 void main() {
   vec3 L = starDir;
@@ -39,12 +45,21 @@ void main() {
   vec3 beamT = sunThroughAir(pos - mWorld[3].xyz, L, drawScale.x, drawScale.x * atmoScale, sky, haze, air);
   float upL = dot(up, L);
   float terminator = smoothstep(-0.06 - 0.1 * air, 0.12, upL);
+  // The clouds over it: their shade, and the light an overcast sky sends down.
+  vec3 nP = normalize(transpose(mat3(mWorldIT)) * (pos - mWorld[3].xyz));
+  vec3 starP = normalize(transpose(mat3(mWorldIT)) * L);
+  float groundM = max((length(pos - mWorld[3].xyz) / drawScale.x - 1.0) * radiusM, 0.0);
+  vec2 over = cloudsOver(nP, starP, upL, radiusM, groundM, cloudTime);
+  shadow *= over.x;
   float lit = mix(max(dot(N, L), 0.0), max(upL, 0.0), 0.7) * terminator;
   // Through the blade, toward the eye, when the star is behind it.
   float through = pow(saturate(dot(V, L)), 3.0) * 0.6 * terminator;
   vec3 color = albedo * sun * beamT * shadow * (lit + through * vec3(0.9, 1.1, 0.5));
   // The sky's light, as the ground's.
-  if (air > 0.0) color += albedo * sun * planetSkyShare(upL, beamT) * (0.5 + 0.5 * along);
+  if (air > 0.0) {
+    vec3 skyLit = cloudedSky(planetSkyShare(upL, beamT), beamT * max(upL, 0.0), over.y);
+    color += albedo * sun * skyLit * (0.5 + 0.5 * along);
+  }
   vec3 skyLight = linear(textureLod(irMap, up, 10.0).xyz);
   color += albedo * skyLight * 0.4;
 

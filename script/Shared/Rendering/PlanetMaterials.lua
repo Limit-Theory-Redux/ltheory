@@ -6,6 +6,7 @@ local PlanetMaterials = {}
 
 local Cache     = require("Render.Cache")
 local Pipelines = require("Render.Pipelines")
+local CloudNoise = require("Shared.Rendering.CloudNoise")
 
 -- A ring's seed as the float its shaders read the bits of (`floatBitsToUint`). The seed may be a 64-bit integer
 -- cdata (`RNG:get64`): converted to a Lua number first, never stored into a float field as it is. LuaJIT's ARM64
@@ -124,6 +125,17 @@ local function pollSkyLights()
     end
 end
 
+-- The air's material drawn with each planet's surface material.
+local airOf = setmetatable({}, { __mode = "k" })
+-- And the size its weather was last given: { its radius, its relief } (metres).
+local sizeOf = setmetatable({}, { __mode = "k" })
+
+---How often a look's world has rain, dust storms and mist, against the usual: a world of the usual without them set.
+---@return Vec3f
+local function weatherOften(look)
+    return Vec3f(look.rainy or 1, look.dusty or 0, look.misty or 1)
+end
+
 ---Gives a planet's material the light its sky casts on its level ground, by its star's height (gen/planet_sky_light):
 ---made once for each air and read back a few frames later, so a material made in the meantime waits for it (its
 ---shader estimates it until then: include/planet_material's `planetSkyShare`).
@@ -186,10 +198,12 @@ function PlanetMaterials.planet(matPlanet, matAtmo, look)
     p.plantColor = look.plantColor or Vec3f(0, 0, 0)
     p.atmoScale = look.atmoScale
     p.plants, p.dryColor = look.plants or 0, look.dry or look.high
+    local often = weatherOften(look)
+    p.weatherOften = often
+    matPlanet:setTexture("cloudNoise", CloudNoise.volume())
     skyLight(matPlanet, look)
     if not matPlanet.textures.climate then
         matPlanet:setTexture("climate", emptyClimate())
-        matPlanet:setTexture("climateWind", emptyClimate())
         p.hasClimate = 0
     end
     if not matPlanet.textures.cityData then
@@ -203,7 +217,15 @@ function PlanetMaterials.planet(matPlanet, matAtmo, look)
     if matAtmo then
         local a = matAtmo:params()
         a.atmoScale, a.sky, a.haze, a.air = look.atmoScale, look.sky, look.haze, look.air
+        a.cloudColor, a.clouds, a.ocean = look.cloudColor, look.clouds, look.ocean
+        a.dustColor = (look.plants or 0) > 0 and look.dry or look.high
+        a.weatherOften = often
+        a.hasClimate, a.season, a.radiusM, a.reliefM = 0, p.season, 0, 0
+        matAtmo:setTexture("surface", matPlanet.textures.surface)
+        matAtmo:setTexture("climate", matPlanet.textures.climate)
+        matAtmo:setTexture("cloudNoise", CloudNoise.volume())
         matAtmo:commit()
+        airOf[matPlanet], sizeOf[matPlanet] = matAtmo, nil
     end
 end
 
@@ -211,14 +233,33 @@ end
 --- clouds by its climate.
 ---@param matPlanet Material the planet's `PlanetSurface` instance
 ---@param climate TexCube its temperatures and rain
----@param wind TexCube its winds
 ---@param relief number m of height per unit of its surface map's (`ClimateMap.relief`)
-function PlanetMaterials.climate(matPlanet, climate, wind, relief)
+function PlanetMaterials.climate(matPlanet, climate, relief)
     matPlanet:setTexture("climate", climate)
-    matPlanet:setTexture("climateWind", wind)
     local p = matPlanet:params()
     p.hasClimate, p.climateRelief = 1, relief
     matPlanet:commit()
+    local matAtmo = airOf[matPlanet]
+    if matAtmo then
+        local a = matAtmo:params()
+        matAtmo:setTexture("climate", climate)
+        a.hasClimate, a.season = 1, p.season
+        matAtmo:commit()
+    end
+end
+
+--- A terrain world's size, for its weather close up (include/planet_weather): without it its sky shows none.
+---@param matPlanet Material the planet's `PlanetSurface` instance
+---@param radiusM number its radius (metres)
+---@param reliefM number metres of height per unit of its surface map's
+function PlanetMaterials.weather(matPlanet, radiusM, reliefM)
+    local matAtmo = airOf[matPlanet]
+    local size = sizeOf[matPlanet]
+    if not matAtmo or size and size[1] == radiusM and size[2] == reliefM then return end
+    sizeOf[matPlanet] = { radiusM, reliefM }
+    local a = matAtmo:params()
+    a.radiusM, a.reliefM = radiusM, reliefM
+    matAtmo:commit()
 end
 
 --- A planet's settlements (`Settlements.plan`), the highways between them (`Settlements.roads`) and

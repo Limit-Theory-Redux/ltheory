@@ -12,6 +12,7 @@
                   left (metres from the eye); w: their height over their breadth
      drawUser[2]  xyz: the patch's centre on the sphere relative to the eye (world units); w: a pixel's angle
      drawUser[3]  xyz: the centre's direction in the planet's frame; w: the patch's salt
+     drawUser[4]  x: the clouds' time; y: the planet's radius (metres), for material/planet_rock
 ----------------------------------------------------------------------------- */
 
 #group 3

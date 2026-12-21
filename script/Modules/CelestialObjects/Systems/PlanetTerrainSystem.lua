@@ -4,6 +4,9 @@ local CelestialComponents = require("Modules.CelestialObjects.Components")
 local RenderComp          = require("Modules.Rendering.Components").Render
 local CameraManager       = require("Modules.Cameras.Managers.CameraManager")
 local PlanetTerrain       = require("Modules.CelestialObjects.PlanetTerrain")
+local PlanetWeather       = require("Modules.CelestialObjects.PlanetWeather")
+local PlanetMaterials     = require("Shared.Rendering.PlanetMaterials")
+local ScaleConfig         = require("Config.Gen.UniverseScaleConfig")
 
 ---The terrain of the planets and moons whose ground is terrain (`PlanetTerrain`): each is drawn as its far
 ---body (the sphere and its baked map) while it is small on screen, and as terrain geometry once its
@@ -23,7 +26,7 @@ local PlanetTerrain       = require("Modules.CelestialObjects.PlanetTerrain")
 local PlanetTerrainSystem = Class("PlanetTerrainSystem", function(self)
     self.subscribed = false
     ---@type { planet: Entity, terrain: PlanetTerrain, drawer: Entity, meshes: table, sansSurface: table,
-    ---  active: boolean, showing: boolean }[]
+    ---  weather: PlanetWeather, active: boolean, showing: boolean }[]
     self.bodies = {}
 end)
 
@@ -47,6 +50,7 @@ function PlanetTerrainSystem:attach(planet, look, material, meshes)
     local body = {
         planet = planet,
         terrain = PlanetTerrain(look, material),
+        weather = PlanetWeather(look),
         meshes = meshes,
         sansSurface = { table.unpack(meshes, 2) },
         active = false,
@@ -54,7 +58,13 @@ function PlanetTerrainSystem:attach(planet, look, material, meshes)
     }
     local drawer = Registry:createEntity()
     drawer:add(RenderComp(function(_, blendMode)
-        if blendMode ~= BlendMode.Disabled or not body.showing then return end
+        if not body.showing then return end
+        if blendMode == BlendMode.Alpha then
+            local clouds = planet:isValid() and planet:get(CelestialComponents.Simulation.CloudMotion)
+            body.weather:draw(body.terrain, clouds and clouds:getTime() or 0)
+            return
+        end
+        if blendMode ~= BlendMode.Disabled then return end
         local rbc = planet:isValid() and planet:get(PhysicsComponents.RigidBody)
         local rb = rbc and rbc:getRigidBody()
         if not rb then return end
@@ -107,7 +117,8 @@ local function show(body, showing)
     if rend then rend:setMeshes(showing and body.sansSurface or body.meshes) end
 end
 
-function PlanetTerrainSystem:onPreRender()
+---@param data EventData
+function PlanetTerrainSystem:onPreRender(data)
     local bodies = self.bodies
     local eye = CameraManager:getEye()
     if not eye then return end
@@ -136,6 +147,9 @@ function PlanetTerrainSystem:onPreRender()
                     body.terrain:makeGrass()
                     body.terrain:makeRocks()
                     body.terrain:prepareDraw()
+                    local radiusM = r / ScaleConfig:toGameUnits(1, "planet")
+                    PlanetMaterials.weather(body.terrain.material, radiusM, body.terrain.relief * radiusM)
+                    body.weather:update(body.terrain, data:deltaTime())
                     show(body, ready)
                 else
                     show(body, false)

@@ -149,7 +149,7 @@ MaterialType {
         cityData = { sampler = Samplers.Point },          -- its settlements, set per planet
         cityLights = { sampler = Samplers.LinearMipClamp }, -- its settlements' light maps, set per planet
         climate = { sampler = Samplers.LinearClamp },       -- its climate map (`PlanetClimate`), set per planet
-        climateWind = { sampler = Samplers.LinearClamp },   -- and its winds
+        cloudNoise = { sampler = Samplers.LinearMipRepeat }, -- its clouds' shape close up (`CloudNoise`)
     },
     -- drawUser[0].x: the time of the cloud motion
     perDraw  = function(entity, user)
@@ -161,11 +161,23 @@ MaterialType {
 
 ---@class Materials
 ---@field PlanetAtmosphere MaterialType
--- Per instance: atmoScale, and the air's sky, haze and thickness (air).
+-- Per instance: atmoScale, the air's sky, haze and thickness (air), and its clouds and weather
+-- (`PlanetMaterials.planet`, `PlanetMaterials.weather`).
 MaterialType {
     name   = "PlanetAtmosphere",
     shader = { "wvp", "material/atmosphere" },
     state  = { blend = BlendMode.Alpha },
+    textures = {
+        surface = { sampler = Samplers.LinearMipClamp },
+        climate = { sampler = Samplers.LinearClamp },
+        cloudNoise = { sampler = Samplers.LinearMipRepeat },
+    },
+    -- drawUser[0].x: the time of the cloud motion
+    perDraw = function(entity, user)
+        ---@cast entity Entity
+        local motion = entity:get(CelestialComponents.Simulation.CloudMotion)
+        user[0].x = motion and motion:getTime() or 0
+    end,
 }
 
 ---@class Materials
