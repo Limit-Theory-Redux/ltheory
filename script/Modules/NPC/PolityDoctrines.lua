@@ -16,6 +16,7 @@ local PolityDoctrines = {}
 ---@field regenMult number
 ---@field raidMult number
 ---@field patrolMult number
+---@field defenseMult number
 ---@field supportMult number
 ---@field strikeChanceMult number
 ---@field strikeHitMult number
@@ -61,6 +62,7 @@ local MODIFIER_BOUNDS = {
     regenMult        = { default = 1.0, min = 0.75, max = 1.30 },
     raidMult         = { default = 1.0, min = 0.75, max = 1.30 },
     patrolMult       = { default = 1.0, min = 0.75, max = 1.30 },
+    defenseMult      = { default = 1.0, min = 0.75, max = 1.30 },
     supportMult      = { default = 1.0, min = 0.75, max = 1.30 },
     strikeChanceMult = { default = 1.0, min = 0.75, max = 1.30 },
     strikeHitMult    = { default = 1.0, min = 0.75, max = 1.30 },
@@ -76,6 +78,7 @@ local DEFAULT_MODIFIERS = {
     regenMult = 1.0,
     raidMult = 1.0,
     patrolMult = 1.0,
+    defenseMult = 1.0,
     supportMult = 1.0,
     strikeChanceMult = 1.0,
     strikeHitMult = 1.0,
@@ -129,6 +132,7 @@ local function validateModifiers(raw, where)
         regenMult = DEFAULT_MODIFIERS.regenMult,
         raidMult = DEFAULT_MODIFIERS.raidMult,
         patrolMult = DEFAULT_MODIFIERS.patrolMult,
+        defenseMult = DEFAULT_MODIFIERS.defenseMult,
         supportMult = DEFAULT_MODIFIERS.supportMult,
         strikeChanceMult = DEFAULT_MODIFIERS.strikeChanceMult,
         strikeHitMult = DEFAULT_MODIFIERS.strikeHitMult,

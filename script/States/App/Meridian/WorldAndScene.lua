@@ -58,6 +58,7 @@ return function(MeridianClass, D)
     local AbilitySystem = D.AbilitySystem
     local Fittings = D.Fittings
     local ArmedShipBuilder = D.ArmedShipBuilder
+    local HullSizeClass = require("Shared.Helpers.HullSizeClass")
     local WeaponBattery = D.WeaponBattery
     local releaseGpuMemory = D.releaseGpuMemory
 
@@ -765,7 +766,10 @@ function Meridian:createPlayerShip(position, shipType, hullIdx, seed, archetype)
 
     if self:isTravelGame() then
         -- NPCs see it, pirates shoot at it, and its death ends the game
-        self.playerShip:add(ConstructComponents.Targetable(Factions.Player, Enums.Target.SizeClass.Medium))
+        local activeHull = PlayerFleet.hullOf(PlayerFleet:active())
+        self.playerShip:add(ConstructComponents.Targetable(
+            Factions.Player,
+            HullSizeClass.forHull(activeHull)))
         if self.npcs then self.npcs:setPlayer(self.playerShip) end
     end
     if gunship then

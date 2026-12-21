@@ -37,6 +37,7 @@ return function(MeridianClass, D)
     local AbilitySystem = D.AbilitySystem
     local SignalTracker = require("Modules.Sensors.SignalTracker")
     local PirateIntel = require("Modules.Sensors.PirateIntel")
+    local HullSizeClass = require("Shared.Helpers.HullSizeClass")
 
 ------------------------------------------------------------------------------
 -- The system map, from elsewhere
@@ -115,6 +116,10 @@ function Meridian:applyFitToShip()
     local Hulls = require("Shared.Registries.Hulls")
     local active = PlayerFleet:active()
     local hull = active and Hulls:get(active.hullId)
+    local targetable = self.playerShip:get(ConstructComponents.Targetable)
+    if targetable then
+        targetable:setSizeClass(HullSizeClass.forHull(hull))
+    end
     -- (more under a Freighter Refit)
     local baseCap = ((hull and hull.cargoCapacity) or Config.game.cargo.holdCapacity)
         * require("Modules.NPC.SovereignResearch"):scale("holdCapacity")
