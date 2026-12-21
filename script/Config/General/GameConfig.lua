@@ -326,7 +326,7 @@ Config.game = {
         regen = 0.3,                  -- toward the owner's target, per round
         realmTarget = { perJump = 0.12, min = 0.55 }, -- 1 at the capital, less per jump from it
         clanTarget = 0.8,
-        raid = 0.09,                  -- a realm system loses, per clan system's control next door
+        raid = 0.10,                  -- a realm system loses, per clan system's control next door
         patrol = 0.075,               -- a clan system loses, per realm system's control next door
         support = 0.02,               -- a realm system gains, per realm system's control next door
         noise = 0.06,
@@ -334,18 +334,41 @@ Config.game = {
         -- own, each realm purge a clan system next to one of its own: a
         -- hit to its control (times 0.5..1 by the striker's own control),
         -- `focus` of the time on the weakest there (a campaign follows through)
-        raids  = { chance = 0.86, hit = { 0.30, 0.48 }, focus = 0.12 },
-        purges = { chance = 0.74, hit = { 0.30, 0.48 }, focus = 0.12 },
+        raids  = { chance = 0.90, hit = { 0.32, 0.50 }, focus = 0.14 },
+        purges = { chance = 0.72, hit = { 0.30, 0.48 }, focus = 0.12 },
         flipMargin = 0.12,            -- a rival's share past the owner's by this...
         flipRounds = 3,               -- ...this many rounds in a row takes the system
         flipTo = 0.66,                -- the new owner's share at least
-        grace = 42,                   -- rounds a system just taken is left alone
+        grace = 32,                   -- rounds a system just taken is left alone
         capitalFloor = 0.5,
         minClanSystems = 1,           -- below this, a clan rises in the weakest realm system
         -- The player's doings, in the system being played
         killShift = 0.012,            -- a pirate destroyed: toward the realm
         securityKillShift = 0.02,     -- a security ship destroyed: toward the clans
         hideoutShift = 0.1,           -- a hideout found out
+        -- Pairwise bilateral diplomacy & guild-backed resilience (Modules/NPC/Polities.lua)
+        diplomacy = {
+            exhaustionBorder = 0.003,
+            exhaustionBorderCap = 0.010,
+            exhaustionStrikeAttacker = 0.018,
+            exhaustionStrikeDefender = 0.025,
+            exhaustionTransferWinner = 0.04,
+            exhaustionTransferLoser = 0.07,
+            exhaustionDecayWar = 0.009,
+            exhaustionDecayPeace = 0.035,
+            truceThreshold = 0.80,
+            truceChance = 0.25,
+            truceRounds = { 8, 14 },
+            truceRelief = 0.45,
+            escalateOpposite = 0.40,
+            escalateClan = 0.28,
+            escalateRealm = 0.18,
+            deescalateRealm = 0.015,
+            coolPact = 0.04,
+            allianceSupportMult = 1.25,
+            guildDefenseScale = 1.15,
+            guildRegenScale = 1.00,
+        },
     },
 
     -- The player's influence: their share of each system's contest
@@ -415,9 +438,11 @@ Config.game = {
     -- next one's price; selling back loses `sellCut`. A realm sells at most
     -- `capitalMax` shares of a station in its capital; past `takenFrom`
     -- shares, each share bought counts `takenWeight` / 100 as share taken
-    -- from the owner. Dividends: `yieldPerHour` of the worth, paid every
-    -- `dividendEvery` seconds. Investing pays `investLabour` times the
-    -- materials of an expansion (Config.game.demand.construction).
+    -- from the owner. Dividends: `yieldPerHour` of the scarcity-adjusted
+    -- capped-stock worth, paid every `dividendEvery` seconds and bounded
+    -- across all stakes by `maxDividendsPerHour`. Investing pays
+    -- `investLabour` times the materials of an expansion
+    -- (Config.game.demand.construction).
     equity = {
         valueMult = 0.08,
         premium = 0.01,
@@ -425,7 +450,8 @@ Config.game = {
         capitalMax = 49,
         takenFrom = 25,
         takenWeight = 0.5,
-        yieldPerHour = 0.02,
+        yieldPerHour = 0.005,
+        maxDividendsPerHour = 4000,
         dividendEvery = 600,
         investLabour = 0.6,
     },
@@ -1356,13 +1382,29 @@ Config.game = {
         -- trades: the system's miners bring this many units an hour into
         -- each bid for one of its belt ores, and traders call this often
         offscreen = { minerUnitsPerHour = 240, traderVisitsPerHour = 3 },
-        -- Passive NPC docking & brokerage fees earned per interval (seconds)
-        passiveIncome = {
-            interval      = 60,
-            trading       = 850,
-            manufacturing = 550,
-            refinery      = 450,
-            hideout       = 350,
+        -- Activity-linked NPC docking & brokerage bonuses earned per interval
+        -- (seconds) from verified trade volume and active production lines,
+        -- with diminishing returns per additional outpost and a global cap.
+        -- Concealed hideouts (isHideout = true) earn zero public docking bonus.
+        dockingBonus = {
+            interval          = 60,
+            tradeRate         = 0.04,
+            perActiveLineHour = 350,
+            maxPerOutpostHour = {
+                trading       = 2400,
+                manufacturing = 1800,
+                refinery      = 1500,
+                hideout       = 0,
+            },
+            diminishingDecay  = 0.70,
+            globalHourlyCap   = 4500,
+        },
+        -- Recurring operating upkeep per hour (deducted every dockingBonus.interval)
+        upkeepPerHour = {
+            trading       = 1000,
+            manufacturing = 800,
+            refinery      = 600,
+            hideout       = 300,
         },
         -- An outpost's size, as a share of a generated station's
         scale = 0.8,

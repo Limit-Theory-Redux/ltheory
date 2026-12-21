@@ -296,8 +296,12 @@ function StationTabs.contracts(_station, W, H)
     pair("FROM", o.issuerLabel or "-")
     pair("TIME", clock(o.duration))
     if ContractBoard.isMark(o.kind) then
+        local tierCfg = ContractBoard.tier(o.tier)
         pair("MARK", o.markName or "?")
         pair("ESCORTS", tostring(o.escorts or 0), C.VALUE)
+        if (tierCfg.markHullMult or 1.0) > 1.0 then
+            pair("TARGET THREAT", string.format("x%.2f hull/shield", tierCfg.markHullMult), C.WARN)
+        end
     elseif ContractBoard.carries(o.kind) then
         local tonnes = o.units * (item and item.mass or 5)
         pair("TO", string.format("%s%s", o.destLabel or "?", o.jumps > 0 and string.format(", %d jump%s", o.jumps,
@@ -307,6 +311,11 @@ function StationTabs.contracts(_station, W, H)
         pair("DEPOSIT", StationFrame.credits(o.collateral), C.VALUE)
         local free = PlayerCargo:get():getFreeMass()
         pair("ROOM IN YOUR HOLD", string.format("%d t", math.floor(free)), free >= tonnes and C.GAIN or C.WARN)
+        if o.kind == "courier" and (o.interceptorChance or 0) > 0 then
+            pair("HAZARD", string.format("%d%% pirate intercept risk", math.floor(o.interceptorChance * 100 + 0.5)), C.WARN)
+        elseif o.kind == "smuggle" and (o.scanCadenceMult or 1.0) > 1.0 then
+            pair("CUSTOMS RISK", string.format("x%.2f security scan speed", o.scanCadenceMult), C.WARN)
+        end
     elseif o.kind == "procure" or o.kind == "mining" then
         local have = PlayerCargo:get():count(o.itemId)
         local hangar = dock and dock.key and PlayerFactories:hangar(dock.key)
@@ -320,18 +329,32 @@ function StationTabs.contracts(_station, W, H)
         pair("TO", o.escortTo and o.escortTo.label or "?")
         pair("TRADER", "'" .. o.convoy .. "'")
         pair("AMBUSHES", string.format("%d expected", o.ambushes), C.WARN)
+    elseif o.kind == "salvage" then
+        pair("SITE", string.format("%s (Tier %d)", o.siteName or "?", o.siteTier or 1), C.VALUE)
+        pair("CYCLES", string.format("%d required", o.goal or 2), C.TEXT)
+        if (o.defenders or 0) > 0 then
+            pair("HAZARD", string.format("%d site defender%s", o.defenders, o.defenders == 1 and "" or "s"), C.WARN)
+        end
     elseif o.kind == "survey" and type(o.surveySystems) == "table" then
         ---@type string[]
         local names = {}
         for _, t in ipairs(o.surveySystems) do names[#names + 1] = t.name end
         pair("TARGETS", string.format("%d systems", #o.surveySystems), C.VALUE)
         pair("ROUTE", clip(table.concat(names, ", "), 38), C.SUB)
+        if (o.minScans or 0) > 0 then
+            pair("SCANS REQUIRED", string.format("%d scan%s per system", o.minScans, o.minScans == 1 and "" or "s"), C.WARN)
+        end
     end
     rule()
     pair("REWARD", StationFrame.credits(o.reward), C.VALUE)
     pair("STANDING", string.format("+%.2f with the station's owners", o.standing or Config.game.contracts.standing), C.GAIN)
     if (o.meritBonus or 0) > 0 then
         pair("MERIT BONUS", string.format("+%d faction merit", o.meritBonus), C.ACCENT)
+    end
+    local xpTrack, xpAmount = ContractBoard.xpReward(o)
+    if xpTrack and xpAmount > 0 then
+        local trackLabel = xpTrack:sub(1, 1):upper() .. xpTrack:sub(2)
+        pair("CAREER XP", string.format("+%d %s XP", xpAmount, trackLabel), C.ACCENT)
     end
     rule()
     local blockReason = nil

@@ -175,6 +175,57 @@ local function standingLine(faction)
     Gui:endContainer()
 end
 
+--- Bilateral diplomacy controls for an NPC polity row: shows war exhaustion,
+--- current stance with the player's founded faction, and Truce / Pact / War buttons.
+---@param polityId string
+local function diplomacyLine(polityId)
+    local exPct = math.floor(Polities:exhaustionOf(polityId) * 100 + 0.5)
+    local st = PlayerFaction:diplomacyStatus(polityId)
+    Gui:beginHorizontalContainer()
+    Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Center)
+    Gui:setSpacing(px(8))
+    if st then
+        local stLabel = st.stance:upper()
+        if st.stance == "truce" and st.truceRemaining > 0 then
+            stLabel = string.format("TRUCE (%dr)", st.truceRemaining)
+        end
+        local stCol = (st.stance == "war" and C.WARN)
+            or ((st.stance == "pact" or st.stance == "alliance") and C.GAIN)
+            or (st.stance == "truce" and C.ACCENT)
+            or C.SUB
+        txt(stLabel, F.BODY_SEMI, 11, stCol)
+        txt(string.format("·  Exhaustion %d%%", exPct), F.BODY, 11, C.DIM)
+        if st.canTruce then
+            local afford = PlayerWallet.balance >= st.truceCost
+            if button("TRUCE " .. StationFrame.credits(st.truceCost), {
+                    height = 24, size = 10, pad = 8, enabled = afford }) then
+                local ok, err = PlayerFaction:signTruce(polityId)
+                notify(ok and string.format("Signed a timed truce with %s.", Factions.name(polityId))
+                    or ("Cannot sign truce: " .. (err or "no")), ok, ok and "trade_buy" or nil)
+            end
+        end
+        if st.canPact then
+            local afford = PlayerWallet.balance >= st.pactCost
+            if button("PACT " .. StationFrame.credits(st.pactCost), {
+                    height = 24, size = 10, pad = 8, kind = afford and "primary" or nil, enabled = afford }) then
+                local ok, err = PlayerFaction:signPact(polityId)
+                notify(ok and string.format("Signed a trade pact with %s.", Factions.name(polityId))
+                    or ("Cannot sign pact: " .. (err or "no")), ok, ok and "trade_buy" or nil)
+            end
+        end
+        if st.canDeclareWar then
+            if button("WAR", { height = 24, size = 10, pad = 8 }) then
+                local ok, err = PlayerFaction:declareWar(polityId)
+                notify(ok and string.format("Declared war on %s!", Factions.name(polityId))
+                    or ("Cannot declare war: " .. (err or "no")), ok)
+            end
+        end
+    else
+        txt(string.format("War exhaustion %d%%", exPct), F.BODY, 11, C.DIM)
+    end
+    Gui:endContainer()
+end
+
 local function modeSwitcher()
     if button("FACTIONS", {
             height = 28, size = 12, pad = 10,
@@ -953,6 +1004,7 @@ local function factions(_station, W, H)
             rankLine(sideW - 40, polity.id, r, 13, C.SUB)
             StationFrame.bar(sideW - 40, 6, share, factionColor(polity.id))
             standingLine(polity.id)
+            diplomacyLine(polity.id)
             Gui:endContainer()
         end
     end

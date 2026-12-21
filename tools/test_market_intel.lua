@@ -7,6 +7,7 @@
       luajit tools/test_market_intel.lua --bench   -- run tests + benchmark
 ------------------------------------------------------------------------------]]
 
+---@type string
 local repoRoot = (function()
     local thisFile = debug.getinfo(1, "S").source:gsub("^@", "")
     local dir = thisFile:match("^(.*)[/\\]tools[/\\]test_market_intel%.lua$")

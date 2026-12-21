@@ -496,17 +496,22 @@ function Meridian:updateScans(dt)
     local here = self:shipPosition()
     if not here then return end
     local now = self.simTime or 0
+    local cadenceMult, rangeMult = ContractBoard:activeSmuggleRisk()
+    local playerCooldown = cfg.playerCooldown / cadenceMult
+    local scanCooldown = cfg.scanCooldown / cadenceMult
+    local scanRange = cfg.scanRange * rangeMult
+    local scanTime = cfg.scanTime / cadenceMult
     -- Scanned lately (by any ship): not again for a while
-    if self.lastScanAt and now - self.lastScanAt < cfg.playerCooldown then
+    if self.lastScanAt and now - self.lastScanAt < playerCooldown then
         self.scan = nil
         return
     end
     -- The nearest security ship in range that may scan
-    local scanner, best = nil, cfg.scanRange
+    local scanner, best = nil, scanRange
     for _, record in ipairs(self.npcs.records) do
         if Factions.isLawful(record.faction) and not record.dead and not record.removed
             and not (record.pilot and record.pilot.docked)
-            and (not record.scannedAt or now - record.scannedAt >= cfg.scanCooldown) then
+            and (not record.scannedAt or now - record.scannedAt >= scanCooldown) then
             local q = record.body:getPos()
             local d = math.sqrt((here.x - q.x) ^ 2 + (here.y - q.y) ^ 2 + (here.z - q.z) ^ 2)
             if d <= best then scanner, best = record, d end
@@ -526,7 +531,7 @@ function Meridian:updateScans(dt)
         end
     end
     self.scan.t = self.scan.t + dt
-    if self.scan.t < cfg.scanTime then return end
+    if self.scan.t < scanTime then return end
     scanner.scannedAt = now
     self.lastScanAt = now
     self.scan = nil
@@ -651,22 +656,82 @@ function Meridian:spawnMark(offer)
         local g = gates[self.lawRng:getInt(1, #gates)]
         spot = self.npcs:near(g.position, (g.radius or 1) * 3 + 2)
     end
-    local role = offer.kind == "raid" and "trader" or "security"
-    ---@type { maxHealth?: number, maxShield?: number }
-    local base = Config.game.npc.roles[role]
-    local record = self.npcs:spawn(role, spot, self.lawRng:get64(), offer.kind == "hit" and {
-        maxHealth = (base.maxHealth or 500) * 1.5, maxShield = (base.maxShield or 0) * 1.5,
-    } or nil)
+    local tierCfg = ContractBoard.tier(offer.tier)
+    local role = offer.kind == "raid" and (tierCfg.raidMarkRole or "trader") or (tierCfg.hitMarkRole or "security")
+    ---@type { maxHealth?: number, maxShield?: number, armor?: number, scale?: number }
+    local base = Config.game.npc.roles[role] or Config.game.npc.roles[offer.kind == "raid" and "trader" or "security"]
+    local hitBonus = offer.kind == "hit" and 1.5 or 1.0
+    local hullMult = (tierCfg.markHullMult or 1.0) * hitBonus
+    local shieldMult = (tierCfg.markShieldMult or 1.0) * hitBonus
+    ---@type { maxHealth?: number, maxShield?: number, armor?: number, scale?: number, offenseTier?: integer }
+    local overrides = {
+        maxHealth = (base.maxHealth or 500) * hullMult,
+        maxShield = (base.maxShield or 0) * shieldMult,
+    }
+    if (tierCfg.markArmor or 0) > 0 then
+        overrides.armor = (base.armor or 0) + tierCfg.markArmor
+    end
+    if (tierCfg.markScale or 1.0) ~= 1.0 and base.scale then
+        overrides.scale = base.scale * tierCfg.markScale
+    end
+    if offer.kind == "hit" and tierCfg.markOffenseTier then
+        overrides.offenseTier = tierCfg.markOffenseTier
+    end
+    local record = self.npcs:spawn(role, spot, self.lawRng:get64(), overrides)
     if not record then return nil end
     record.label = offer.kind == "raid" and string.format("Trader '%s'", offer.markName) or offer.markName or "Mark"
-    record.labelEntry.label = record.label
+    if record.labelEntry then record.labelEntry.label = record.label end
     record.markContract = offer
-    for _ = 1, offer.escorts or 0 do
-        local guard = self.npcs:spawn(offer.kind == "raid" and "mercenary" or "security",
-            self.npcs:near(spot, 0.6), self.lawRng:get64())
+    local escortRoles = offer.kind == "raid" and tierCfg.raidEscortRoles or tierCfg.hitEscortRoles
+    local escortCount = offer.escorts or (type(escortRoles) == "table" and #escortRoles or 0)
+    local escortStatMult = tierCfg.markEscortStatMult or 1.0
+    for i = 1, escortCount do
+        local escortRole = (type(escortRoles) == "table" and (escortRoles[i] or escortRoles[#escortRoles]))
+            or (offer.kind == "raid" and "mercenary" or "security")
+        ---@type { maxHealth?: number, maxShield?: number }|nil
+        local eBase = Config.game.npc.roles[escortRole]
+        local eOverrides = (escortStatMult > 1.0 and eBase) and {
+            maxHealth = (eBase.maxHealth or 400) * escortStatMult,
+            maxShield = (eBase.maxShield or 0) * escortStatMult,
+        } or nil
+        local guard = self.npcs:spawn(escortRole, self.npcs:near(spot, 0.6), self.lawRng:get64(), eOverrides)
         if guard then self.npcs:assignGuard(guard, record) end
     end
     return record
+end
+
+--- Spawn pirate interceptors on jump-in for high-tier sealed cargo courier contracts.
+---@param contract Contract
+---@return integer spawned
+function Meridian:spawnCourierInterceptors(contract)
+    if not self.npcs or not self.npcs.spawn then return 0 end
+    local here = self:shipPosition()
+    if not here then return 0 end
+    self.lawRng = self.lawRng or RNG.Create((self.seed or 1) + 191)
+    local tierCfg = ContractBoard.tier(contract and contract.tier)
+    local roles = (contract and type(contract.interceptorRoles) == "table" and #contract.interceptorRoles > 0)
+        and contract.interceptorRoles
+        or tierCfg.courierInterceptorRoles
+    if type(roles) ~= "table" or #roles == 0 then return 0 end
+    local dir = self.lawRng:getDir3()
+    local spot = { x = here.x + dir.x * 4.0, y = here.y + dir.y * 0.8, z = here.z + dir.z * 4.0 }
+    local spawned = 0
+    for _, role in ipairs(roles) do
+        local raider = self.npcs:spawn(role, self.npcs:near(spot, 0.9), self.lawRng:get64())
+        if raider then
+            spawned = spawned + 1
+            if raider.pilot and self.playerShip then
+                raider.pilot:clearActions(raider)
+                raider.pilot:pushAction(Actions.Attack(self.playerShip))
+            end
+        end
+    end
+    if spawned > 0 and self.alert then
+        self:alert("CARGO INTERCEPTORS",
+            string.format("%d pirate interceptor%s detected after your sealed cargo!",
+                spawned, spawned == 1 and "" or "s"), { 1.0, 0.45, 0.32 })
+    end
+    return spawned
 end
 
 --- Each step: the hideout jobs' marks -- destroyed (paid) or gone through a

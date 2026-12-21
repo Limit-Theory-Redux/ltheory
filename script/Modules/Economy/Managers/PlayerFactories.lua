@@ -716,6 +716,7 @@ function PlayerFactories:update(station, key, dt)
                     local fee = self:feeFor(recipe, key, lease.isCopy)
                     if fee == 0 or PlayerWallet:remove(fee, "Factory fee: " .. recipe.displayName) then
                         PlayerBlueprints:recordCompletion(recipe.id)
+                        if PlayerStations.isOwnedKey(key) then PlayerStations:recordProduction(key, 1) end
                         require("Modules.Progression.Academy"):note("factoryRun")
                         ProfessionTracks:addXp("industrialist", math.max(2, math.floor(outputValue(recipe) / 500)), Meridian)
                         local bonusUnit = (mastery.bonusChance or 0) > 0 and math.random() < mastery.bonusChance
