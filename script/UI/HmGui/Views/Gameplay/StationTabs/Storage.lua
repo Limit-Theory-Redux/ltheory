@@ -100,7 +100,7 @@ function StationTabs.storage(station, W, H)
     Gui:setFixedWidth(px(leftW))
     Gui:setSpacing(px(16))
     StationFrame.panel(leftW, listH)
-    StationFrame.titleBar("STATION STORAGE", string.format("%d stacks  ·  %s / %s m³", #all,
+    StationFrame.titleBar("STATION STORAGE", string.format("%s  ·  %s / %s m³", StationFrame.plural(#all, "stack"),
         grouped(math.floor(store:getUsedVolume() + 0.5)), grouped(store:getCapacity() or 0)))
     Gui:beginStackContainer()
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Top)

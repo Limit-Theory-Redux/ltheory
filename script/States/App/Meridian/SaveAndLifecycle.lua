@@ -224,7 +224,7 @@ function Meridian:requestNewGame(seed, scenario, pilotName)
         facts = { scenario and scenario.name or "Sandbox" },
         minTime = 1.4,
         steps = { "Charting the galaxy", "Igniting the star", "Forming the planets", "Seeding the stations",
-            "Fuelling your ship" },
+            "Fueling your ship" },
     })
     self.pendingStart = { seed = seed, scenario = scenario, slot = slot, name = pilotName,
         frames = REBUILD_DELAY_FRAMES }
@@ -470,7 +470,7 @@ function Meridian:buildScene()
     LoadingScreen.stage("Forming the star system", 0.25)
     self:generateUniverse(assert(self.scenario.ruleset or Scenarios.default.ruleset, "the default scenario has a ruleset"),
         self.seed)
-    LoadingScreen.stage("Fuelling your ship", 0.55)
+    LoadingScreen.stage("Fueling your ship", 0.55)
     self:spawnPlayerShip()
     LoadingScreen.stage("Building stations", 0.65)
     if self.scenario.gates ~= false and self.scenario.stations ~= false then

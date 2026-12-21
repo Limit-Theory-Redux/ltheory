@@ -159,7 +159,7 @@ function StationTabs.fitting(_station, W, H)
         else
             ok, reason = ShipFittingSystem:fitModule(ship, hangar, s.slot, def)
         end
-        notify(ok and string.format("%s fitted", def.displayName) or ("Cannot fit: " .. (reason or "no")), ok)
+        notify(ok and string.format("%s fitted", def.displayName) or StationFrame.failureText("Cannot fit", reason), ok)
         if ok then refresh() end
     end
     ---@param s FittingSlotRow
@@ -318,7 +318,7 @@ function StationTabs.fitting(_station, W, H)
                 { height = 30, size = StationFrame.type.caption, enabled = PlayerWallet.balance >= cost }) then
                 local ok, err = ShipInsurance:buy(flying, "hull")
                 notify(ok and "Hull covered: if it is lost, a new one waits for you."
-                    or ("Insurance failed: " .. (err or "no")), ok)
+                    or StationFrame.failureText("Insurance failed", err), ok)
             end
         end
         Gui:endContainer()
@@ -359,7 +359,7 @@ function StationTabs.fitting(_station, W, H)
                 notify(string.format("Saved '%s' for %s", st.presetName, flying.name), true)
                 st.presetName = ""
             else
-                notify("Cannot save: " .. (why or "no"), false)
+                notify(StationFrame.failureText("Cannot save", why), false)
             end
         end
         Gui:endContainer()

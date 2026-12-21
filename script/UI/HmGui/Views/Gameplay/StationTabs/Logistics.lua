@@ -209,7 +209,7 @@ local function ordersPanel(width, height, key)
                     enabled = ready }) then
                 local ok, why = Logistics:build(key, order.id)
                 notify(ok and string.format("Building %d %s on a line here.", order.count, item.displayName)
-                    or ("Cannot build: " .. (why or "no")), ok)
+                    or StationFrame.failureText("Cannot build", why), ok)
             end
             if button("CANCEL", { width = 100, height = 30, size = 12 }) then
                 Logistics:cancel(key, order.id)
@@ -254,7 +254,7 @@ local function newOrderPanel(width, height, key)
         local ok, why = Logistics:order(key, ui.kind, picked.id, ui.count)
         notify(ok and (ui.kind == "kit" and string.format("Kit ordered: %d %s.", ui.count, picked.displayName)
             or string.format("Keeping %d %s in stock.", ui.count, picked.displayName))
-            or ("Cannot order: " .. (why or "no")), ok)
+            or StationFrame.failureText("Cannot order", why), ok)
         if ok then ui.view = "orders" end
     end
     Gui:endContainer()
@@ -315,7 +315,7 @@ local function staffPanel(width, height, key)
     if button("HIRE A FOREMAN", { kind = "primary", width = 200, height = 36, size = 12,
             enabled = foremen < most and PlayerWallet:has(c.foreman.hire) }) then
         local ok, why = Logistics:hire(key)
-        notify(ok and "A Foreman is hired here." or ("Cannot hire: " .. (why or "no")), ok, ok and "trade_buy" or nil)
+        notify(ok and "A Foreman is hired here." or StationFrame.failureText("Cannot hire", why), ok, ok and "trade_buy" or nil)
     end
     if button("DISMISS ONE", { width = 150, height = 36, size = 12, hold = true, enabled = foremen > 0 }) then
         Logistics:dismiss(key)
@@ -332,7 +332,7 @@ local function staffPanel(width, height, key)
     for _, v in ipairs(ROLES) do
         if button(v[2], { height = 28, size = 12, pad = 10, kind = role == v[1] and "primary" or nil }) then
             local ok, why = Logistics:setRole(key, v[1])
-            if not ok then notify("Cannot change the role: " .. (why or "no"), false) end
+            if not ok then notify(StationFrame.failureText("Cannot change the role", why), false) end
         end
     end
     Gui:endContainer()
@@ -388,7 +388,7 @@ local function quartermasterPanel(width, height, key)
         if button("HIRE A QUARTERMASTER", { kind = "primary", width = 240, height = 36, size = 12,
                 enabled = PlayerWallet:has(q.hire) }) then
             local ok, why = Logistics:hireQuartermaster(key)
-            notify(ok and "A Quartermaster is hired here." or ("Cannot hire: " .. (why or "no")), ok,
+            notify(ok and "A Quartermaster is hired here." or StationFrame.failureText("Cannot hire", why), ok,
                 ok and "trade_buy" or nil)
         end
         txt(string.format("Hiring: %s, then %s an hour", StationFrame.credits(q.hire),
@@ -432,7 +432,7 @@ local function quartermasterPanel(width, height, key)
         Gui:setSpacing(StationFrame.px(8))
         if button("APPROVE", { kind = "primary", width = 120, height = 28, size = 12 }) then
             local ok, why = Logistics:approve(home, a.id)
-            notify(ok and "Bought: it is in storage." or ("Cannot buy: " .. (why or "no")), ok, ok and "trade_buy" or nil)
+            notify(ok and "Bought: it is in storage." or StationFrame.failureText("Cannot buy", why), ok, ok and "trade_buy" or nil)
         end
         if button("REFUSE", { width = 120, height = 28, size = 12 }) then
             Logistics:deny(home, a.id)
@@ -505,7 +505,7 @@ local function crewsPanel(width, height, key)
         if button("HIRE A CREW CHIEF", { kind = "primary", width = 220, height = 36, size = 12,
                 enabled = PlayerWallet:has(c.hire) }) then
             local ok, why = Logistics:hireCrewChief(key)
-            notify(ok and "A Crew chief is hired here." or ("Cannot hire: " .. (why or "no")), ok,
+            notify(ok and "A Crew chief is hired here." or StationFrame.failureText("Cannot hire", why), ok,
                 ok and "trade_buy" or nil)
         end
         txt(string.format("Hiring: %s, then %s an hour", StationFrame.credits(c.hire),
@@ -561,7 +561,7 @@ local function securityPanel(width, height, key)
         if button("HIRE A SECURITY CHIEF", { kind = "primary", width = 240, height = 36, size = 12,
                 enabled = PlayerWallet:has(c.hire) }) then
             local ok, why = Logistics:hireSecurity(key)
-            notify(ok and "A Security chief is hired here." or ("Cannot hire: " .. (why or "no")), ok,
+            notify(ok and "A Security chief is hired here." or StationFrame.failureText("Cannot hire", why), ok,
                 ok and "trade_buy" or nil)
         end
         txt(string.format("Hiring: %s, then %s an hour", StationFrame.credits(c.hire),

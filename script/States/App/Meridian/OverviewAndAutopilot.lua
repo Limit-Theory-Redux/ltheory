@@ -425,7 +425,7 @@ function Meridian:processArrivalAction(dt)
         elseif action.dockTimer then
             -- Player flew back out of docking range during the approach delay
             self.arrivalAction = nil
-            self:notify("Docking approach cancelled.", { 0.85, 0.75, 0.55 })
+            self:notify("Docking approach canceled.", { 0.85, 0.75, 0.55 })
             return
         end
         if refused and SystemOverview.same(refused.entity, action.entity) then

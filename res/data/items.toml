@@ -110,7 +110,7 @@ group = "Ore"
 mass = 4
 volume = 2.2
 price = 25
-description = "Reddish-clay mineral abundant in outer rocky clusters. Refined into lightweight aluminium for airframes, drones, and thrusters."
+description = "Reddish-clay mineral abundant in outer rocky clusters. Refined into lightweight aluminum for airframes, drones, and thrusters."
 
 [[item]]
 id = 9
@@ -170,7 +170,7 @@ description = "Ductile, high-conductivity metal drawn into busbars and windings.
 
 [[item]]
 id = 13
-name = "Aluminium"
+name = "Aluminum"
 group = "Refined Materials"
 mass = 3
 volume = 1.2

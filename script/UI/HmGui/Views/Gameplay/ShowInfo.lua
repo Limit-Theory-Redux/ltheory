@@ -245,6 +245,21 @@ local function itemBody(ref)
     recipes(item)
 end
 
+--- Human-readable label for an NPC role key (from res/data/npcs.toml, with a
+--- camelCase fallback if a role key is missing from config).
+---@param role string
+---@return string
+function ShowInfo.roleLabel(role)
+    local key = tostring(role)
+    local roles = (Config and Config.game and Config.game.npc and Config.game.npc.roles) --[[@as table<string, { label?: string }>|nil]]
+    local entry = roles and (roles[key] or roles[key:sub(1, 1):lower() .. key:sub(2)]) or nil
+    if entry and entry.label and entry.label ~= "" then
+        return entry.label
+    end
+    local spaced = key:gsub("(%l)(%u)", "%1 %2"):gsub("(%u)(%u%l)", "%1 %2")
+    return spaced:sub(1, 1):upper() .. spaced:sub(2)
+end
+
 ---@param ref RichRef
 local function shipBody(ref)
     local g = rawget(_G, "Meridian") --[[@as Meridian|nil]]
@@ -262,7 +277,7 @@ local function shipBody(ref)
         row("Standing", standing:sub(1, 1):upper() .. standing:sub(2),
             Reputation:isHostile(record.faction) and C.hostile or (Reputation:isFriendly(record.faction) and C.friendly or nil))
     end
-    if record.role then row("Role", tostring(record.role):sub(1, 1):upper() .. tostring(record.role):sub(2)) end
+    if record.role then row("Role", ShowInfo.roleLabel(record.role)) end
     local here = g:shipPosition()
     if here and entity and entity:isValid() then
         local PhysicsComponents = require("Modules.Physics.Components")
