@@ -164,7 +164,10 @@ end
 local function speedRow(y, label, key, toolTip)
     return checkRow(972, y, label, toolTip,
         function() return GameState.render[key] == true end,
-        function(v) GameState.render[key] = v end)
+        function(v)
+            local render = GameState.render
+            render[key] = v
+        end)
 end
 
 -- TABS
