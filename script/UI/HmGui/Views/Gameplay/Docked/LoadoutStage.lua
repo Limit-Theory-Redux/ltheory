@@ -16,6 +16,9 @@ local Group = LoadoutLook.GroupColor
 
 local LoadoutStage = {}
 
+-- The stage's border, outside its size: a stage `width` x `height` takes that plus 2 * BORDER a side.
+LoadoutStage.BORDER = 1
+
 local GROUND = Style.rgb("0a1017")
 local GRID = 24
 local GRID_COLOR = Color(51 / 255, 230 / 255, 255 / 255, 0.045)
@@ -71,7 +74,7 @@ local function beginStage(width, height)
     Gui:beginStackContainer()
     Gui:setFixedSize(width, height)
     Gui:setBackgroundColor(GROUND)
-    Gui:setBorderWidth(1)
+    Gui:setBorderWidth(LoadoutStage.BORDER)
     Gui:setBorderColor(C.Line)
     Gui:setClipping(true)
     for x = GRID, width - 1, GRID do

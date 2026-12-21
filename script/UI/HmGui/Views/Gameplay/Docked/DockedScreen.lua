@@ -41,6 +41,8 @@ local DESIGN_W, DESIGN_H = 1920, 1080
 -- scale could flip between two values frame after frame.
 local GROW_MARGIN = 1.02
 local RAIL_W = 236
+-- The rail's border, outside its width (`Style.borderSize`).
+local RAIL_BORDER = 1
 local TOP_H = 44
 -- The padding round the content area, where the screens draw.
 local CONTENT_PAD = 20
@@ -79,7 +81,7 @@ local screen = "Commodities"
 local visit = { stationId = nil, creditsAtDock = 0 }
 ---@type DockedContext
 local ctx = {
-    station = nil, stationName = "", rows = {}, width = DESIGN_W - RAIL_W - 2 * CONTENT_PAD,
+    station = nil, stationName = "", rows = {}, width = DESIGN_W - RAIL_W - 2 * RAIL_BORDER - 2 * CONTENT_PAD,
     notify = function(text) DockedScreen.notify(text) end,
     refresh = function() Cache.clear() end,
 }
@@ -145,6 +147,10 @@ end
 local shownScale, shownWanted = nil, nil
 -- The room the frame's content asked for last frame, in design pixels.
 local asked = { w = 0, h = 0 }
+-- How far past the window a screen may measure and still count as fitting, in design pixels: at a
+-- fractional scale HmGui rounds text up to whole screen pixels, so a screen that fits can measure a
+-- pixel or two over; the frame then shrinks by too little to show.
+local FIT_SLACK = 2
 
 ---Design pixels to screen pixels as the layout asks for them: the 1920 x 1080 layout fits the
 ---window; the UI Scale setting can shrink it (more room) but not enlarge it, since the screens fill
@@ -185,8 +191,7 @@ end
 ---@return boolean fits, number width, number height
 function DockedScreen.fits()
     local wanted = wantedScale()
-    -- Half a pixel for the rounding of sizes measured at the screen's scale.
-    local fits = asked.w <= Window:width() / wanted + 0.5 and asked.h <= Window:height() / wanted + 0.5
+    local fits = asked.w <= Window:width() / wanted + FIT_SLACK and asked.h <= Window:height() / wanted + FIT_SLACK
     return fits, asked.w, asked.h
 end
 
@@ -198,7 +203,7 @@ local function drawRail()
     Gui:setFixedWidth(RAIL_W)
     Gui:setVerticalAlignment(AlignVertical.Stretch)
     Gui:setBackgroundColor(C.Rail)
-    Gui:setBorderWidth(1)
+    Gui:setBorderWidth(RAIL_BORDER)
     Gui:setBorderColor(C.Line3)
     Gui:setChildrenHorizontalAlignment(AlignHorizontal.Stretch)
 
@@ -284,24 +289,15 @@ end
 -- How many of the market's items the strip shows.
 local TICKER_ITEMS = 8
 
-local function drawTopStrip()
+---The market's prices: each item's last trade and its change over the latest trades. They take what
+---the rest of the strip leaves and ask for no width (see `Style.rect`), so a long message never widens
+---the frame: the prices past the edge are cut instead.
+local function drawTicker()
     Gui:beginHorizontalContainer()
-    Gui:setFixedHeight(TOP_H)
+    Gui:setFixedWidth(0)
     Gui:setHorizontalAlignment(AlignHorizontal.Stretch)
-    Gui:setPadding(16, 0)
     Gui:setSpacing(26)
     Gui:setChildrenVerticalAlignment(AlignVertical.Center)
-
-    -- The first item the market runs short of, as an alert.
-    for _, row in ipairs(ctx.rows) do
-        local c = row.conditions
-        if c and c.lowSupply then
-            local alert = string.format("%s: %s supply is short", ctx.stationName, row.name)
-            Style.chip(alert, C.Warn, C.WarnDim, Style.Icon.Warning, 13)
-            break
-        end
-    end
-    -- Prices: the last trade and its change over the latest trades.
     for i = 1, math.min(TICKER_ITEMS, #ctx.rows) do
         local row = ctx.rows[i]
         local history = row.history
@@ -321,7 +317,27 @@ local function drawTopStrip()
         end
         Gui:endContainer()
     end
-    Style.fill()
+    Gui:endContainer()
+end
+
+local function drawTopStrip()
+    Gui:beginHorizontalContainer()
+    Gui:setFixedHeight(TOP_H)
+    Gui:setHorizontalAlignment(AlignHorizontal.Stretch)
+    Gui:setPadding(16, 0)
+    Gui:setSpacing(26)
+    Gui:setChildrenVerticalAlignment(AlignVertical.Center)
+
+    -- The first item the market runs short of, as an alert.
+    for _, row in ipairs(ctx.rows) do
+        local c = row.conditions
+        if c and c.lowSupply then
+            local alert = string.format("%s: %s supply is short", ctx.stationName, row.name)
+            Style.chip(alert, C.Warn, C.WarnDim, Style.Icon.Warning, 13)
+            break
+        end
+    end
+    drawTicker()
     -- The latest message, fading out at the end of its time (it waits while the mouse is on it, and
     -- the cross closes it); it covers nothing there.
     if message then
@@ -424,7 +440,7 @@ function DockedScreen.draw()
     Gui:setScale(scale(wanted, minSize)) -- before the children, so everything in it is in design pixels
     -- At the wanted scale: a column sized from it must not grow as the frame shrinks to fit, or the
     -- frame would chase it.
-    ctx.width = Window:width() / wanted - RAIL_W - 2 * CONTENT_PAD
+    ctx.width = Window:width() / wanted - RAIL_W - 2 * Style.borderSize(RAIL_BORDER, wanted) - 2 * CONTENT_PAD
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
     Gui:setBackgroundColor(Color(C.Void.r, C.Void.g, C.Void.b, 0.94))
 

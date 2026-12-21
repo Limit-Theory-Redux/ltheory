@@ -191,6 +191,21 @@ function Style.cell(text, width, size, color, face, h, height)
     Gui:endContainer()
 end
 
+---Adds a text that takes what its row leaves and asks for no width (see `Style.rect`): a long one is
+---cut at the row's edge rather than widening the row.
+---@param text string
+---@param size number
+---@param color Color|nil
+---@param face string|nil
+function Style.cutText(text, size, color, face)
+    Gui:beginStackContainer()
+    Gui:setFixedWidth(0)
+    Gui:setHorizontalAlignment(AlignHorizontal.Stretch)
+    Style.text(text, size, color, face)
+    Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
+    Gui:endContainer()
+end
+
 ---Adds a text broken into lines no wider than `width`, between words.
 ---@param text string
 ---@param size number
@@ -237,6 +252,18 @@ function Style.rect(width, height, color)
     if not width then Gui:setHorizontalAlignment(AlignHorizontal.Stretch) end
     if not height then Gui:setVerticalAlignment(AlignVertical.Stretch) end
     Gui:setBackgroundColor(color)
+end
+
+---The room a border `width` pixels wide takes, in design pixels, at `scale` (screen pixels per design
+---pixel; the current container's by default): HmGui draws a border in whole screen pixels, at least
+---one, so at a scale under 1 it takes more than its width. Count it where a border sits outside a
+---fixed size.
+---@param width number
+---@param scale number|nil
+---@return number
+function Style.borderSize(width, scale)
+    scale = scale or Gui:containerScale()
+    return math.max(1, math.floor(width * scale + 0.5)) / scale
 end
 
 ---Adds a horizontal rule across the parent.

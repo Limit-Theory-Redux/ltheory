@@ -7,7 +7,8 @@ HUD. They follow the docked layouts' frame:
   docking), the screens by section (Ship; Occupation with Contracts, the jobs the player does; Market
   with Finances, the money moving) and the Undock button.
 - **The top strip**: an alert when the market runs short of an item, the market's prices with their
-  change over the latest trades, and short messages (an order placed, filled, expired or cancelled).
+  change over the latest trades (as many as fit beside the rest), and short messages (an order
+  placed, filled, expired or cancelled).
   A message shows for 9 seconds, waits while the mouse is on it and closes with its cross; **News**
   opens the feed of the session's messages, the newest first, with how long ago each came (the button
   counts the unread ones).
@@ -277,12 +278,14 @@ function in `SECTIONS` (`DockedScreen.lua`). `ctx` carries the station, its name
 at once, and `width`, the content area's width in design pixels (to size a column that takes what the
 fixed ones leave, and cut its text off there rather than widen the screen). `width` is taken at the
 scale the layout asks for, before any shrink to fit, so a column sized from it doesn't grow as the
-frame shrinks; leave it a few pixels' slack. `DockedScreen.show(name)` opens a built screen by its
+frame shrinks. `DockedScreen.show(name)` opens a built screen by its
 rail name.
 
 What a screen needs is the sum of its widgets' minimums: a widget's fixed size if it has one, else
 its content's. A bare `Gui:rect()` (or shape) with no fixed size asks for 20 pixels a side, which
 adds up across a row of bars or spacers; `Style.rect`, `Style.fill` and `Style.gap` ask for nothing
 along a side that stretches. Fixed widths in a row, with their borders, must add up to no more than
-the row has, or the screen shrinks to fit them. A column that takes what the fixed ones leave can ask
-for none the same way (`Gui:setFixedWidth(0)` and stretch), so a long name is cut at its edge.
+the row has, or the screen shrinks to fit them; a border sits outside a fixed size and takes at least
+one screen pixel, so below full scale it takes more than its width (`Style.borderSize`). A column
+that takes what the fixed ones leave can ask for none the same way (`Gui:setFixedWidth(0)` and
+stretch), so a long name is cut at its edge; `Style.cutText` is such a text.
