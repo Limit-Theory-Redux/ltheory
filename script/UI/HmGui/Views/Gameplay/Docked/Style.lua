@@ -431,8 +431,8 @@ function Style.endList(id)
     Gui:setPadding(16, 0)
     Gui:setSpacing(8)
     Gui:setChildrenVerticalAlignment(AlignVertical.Center)
-    Style.text(string.format("%d–%d of %d · the wheel scrolls", list.scroll + 1, last, list.count), 11, Style.Color.Ink3,
-        Style.Font.Regular)
+    local shown = string.format("%d–%d of %d · the wheel scrolls", list.scroll + 1, last, list.count)
+    Style.text(shown, 11, Style.Color.Ink3, Style.Font.Regular)
     Style.fill()
     if Style.iconButton(Style.Icon.ArrowUp, 24, list.scroll > 0 and Style.Button.Plain or Style.Button.Off) then
         list.scroll = math.max(0, list.scroll - list.room)

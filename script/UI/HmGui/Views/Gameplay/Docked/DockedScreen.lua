@@ -224,7 +224,9 @@ local function drawRail()
     end
     -- What the projects' pools set aside of it.
     local aside = require("Modules.Player.Managers.PlayerOperations"):setAside()
-    if aside >= 1 then Style.text(string.format("%s in pools", Style.thousands(math.floor(aside))), 11, C.Ink3, F.Regular) end
+    if aside >= 1 then
+        Style.text(string.format("%s in pools", Style.thousands(math.floor(aside))), 11, C.Ink3, F.Regular)
+    end
     Gui:endContainer()
     Gui:endContainer()
     Style.rect(nil, 1, C.Line2)
@@ -294,7 +296,8 @@ local function drawTopStrip()
     for _, row in ipairs(ctx.rows) do
         local c = row.conditions
         if c and c.lowSupply then
-            Style.chip(string.format("%s: %s supply is short", ctx.stationName, row.name), C.Warn, C.WarnDim, Style.Icon.Warning, 13)
+            local alert = string.format("%s: %s supply is short", ctx.stationName, row.name)
+            Style.chip(alert, C.Warn, C.WarnDim, Style.Icon.Warning, 13)
             break
         end
     end

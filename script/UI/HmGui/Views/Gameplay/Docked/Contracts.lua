@@ -33,9 +33,11 @@ local KINDS = {
     sweep = { "SWEEP", C.Warn, "Take it, then stay at the hotspot for its duration.", true },
     escort = { "ESCORT", C.Warn, "Take it, then keep by the ship until it arrives.", true },
     scout = { "SCOUT", C.Cyan, "Be the first to reach the region." },
-    recover = { "RECOVER", C.Holo, "Find the wreck in the region and sell its cargo there: the fee comes on top, a unit." },
+    recover = { "RECOVER", C.Holo,
+        "Find the wreck in the region and sell its cargo there: the fee comes on top, a unit." },
 }
-local COLUMNS = { { "Kind", 120 }, { "Contract", nil }, { "Posted by", 220 }, { "Pay", 170, AlignHorizontal.Right }, { "", 110 } }
+local COLUMNS = { { "Kind", 120 }, { "Contract", nil }, { "Posted by", 220 }, { "Pay", 170, AlignHorizontal.Right },
+    { "", 110 } }
 -- A contract's row, without its rule.
 local ROW_H = 50
 
@@ -88,8 +90,8 @@ local function contractRow(ctx, row)
     elseif ContractMissions.trackable[row.kind] then
         -- Followed as a mission: the tracker and the map show where to go.
         local tracked = ContractMissions.missionOf(row.project) ~= nil
-        if Style.button(tracked and "TRACKED" or "TRACK", 84, 28, tracked and Style.Button.Off or Style.Button.Plain, 12)
-            and not tracked then
+        local look = tracked and Style.Button.Off or Style.Button.Plain
+        if Style.button(tracked and "TRACKED" or "TRACK", 84, 28, look, 12) and not tracked then
             if ContractMissions.track(row.project, row.kind) then
                 ctx.notify("Tracking: " .. row.text)
             else
@@ -137,7 +139,8 @@ local function myEscort()
     if not ship then return nil, nil end
     for _, project in ipairs(PlayerContracts:own()) do
         local data = ProjectManager:dataOf(project)
-        if data and data.kind == "Escort" and data:isOpen() and data.target and data.target.ward == ship.id then return project, data end
+        local mine = data and data.kind == "Escort" and data:isOpen() and data.target and data.target.ward == ship.id
+        if mine then return project, data end
     end
     return nil, nil
 end
@@ -170,7 +173,8 @@ local function escortPanel(ctx)
         Style.text("PAY", 11, C.Ink3, F.Medium)
         local budget = Look.stepper(hire.budget, { 100, 500 }, 100, 70)
         if budget then hire.budget = budget end
-        local takers = Style.segmented({ { ProjectDefs.Takers.Anyone, "Anyone" }, { ProjectDefs.Takers.Own, "Own ships" } }, hire.takers, nil, 28)
+        local options = { { ProjectDefs.Takers.Anyone, "Anyone" }, { ProjectDefs.Takers.Own, "Own ships" } }
+        local takers = Style.segmented(options, hire.takers, nil, 28)
         if takers then hire.takers = takers end
         Style.fill()
         local canPay = PlayerManager:credits() >= hire.budget
@@ -205,7 +209,8 @@ function Contracts.draw(ctx)
     takenPanel(ctx)
     escortPanel(ctx)
     Style.beginPanel(nil, nil)
-    local note = playable == #rows and string.format("%d", #rows) or string.format("%d, %d you can take now", #rows, playable)
+    local note = playable == #rows and string.format("%d", #rows)
+        or string.format("%d, %d you can take now", #rows, playable)
     Style.panelHead("Open to you", note)
     if #rows == 0 then
         Gui:beginVerticalContainer()
