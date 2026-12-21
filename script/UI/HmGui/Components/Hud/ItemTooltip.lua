@@ -3,6 +3,7 @@
 --- tinted header wash, tier pill, scannable stat rows, active
 --- ability callout, and origin + mass/value footer).
 
+local HoverIntent = require("UI.HmGui.Components.HoverIntent")
 local Cache = require("Render.Cache")
 local ItemTiers = require("Shared.Definitions.ItemTiers")
 
@@ -74,7 +75,7 @@ function ItemTooltip.link(itemOrId, opts)
     local rawName = item and item.displayName or tostring(itemOrId or "?")
     local display = clipText(rawName, opts.maxChars)
     local fontName = opts.font or "TitilliumWebSemiBold"
-    local fontSize = math.max(9, math.floor((opts.size or 13) + 0.5))
+    local fontSize = math.max(12, math.floor((opts.size or 13) + 0.5))
 
     Gui:beginHorizontalContainer()
     if opts.width then Gui:setFixedWidth(opts.width) end
@@ -225,8 +226,8 @@ local function wrapText(text, fontName, size, maxW, maxLines)
 end
 
 local NAME_FONT, NAME_SIZE   = "TitilliumWebSemiBold", 15
-local PILL_FONT, PILL_SIZE   = "TitilliumWebSemiBold", 10
-local SMALL_FONT, SMALL_SIZE = "TitilliumWeb", 11
+local PILL_FONT, PILL_SIZE   = "TitilliumWebSemiBold", 12
+local SMALL_FONT, SMALL_SIZE = "TitilliumWeb", 12
 -- Values and the footer: the same face as the labels, a weight heavier
 local VALUE_FONT             = "TitilliumWebSemiBold"
 local ABIL_FONT              = "TitilliumWebSemiBold"
@@ -387,11 +388,19 @@ function ItemTooltip.openOnMarket(item)
     openItemOnMarket(item)
 end
 
+---@type HoverIntentState<ItemRef>
+local intent = HoverIntent.new()
+
 function ItemTooltip.renderOverlay()
     linkWasOver, linkOver = linkOver, false
-    local target = hoveredItem
+    local hovered = hoveredItem
     hoveredItem = nil
-    if require("UI.HmGui.Views.Gameplay.ContextMenu").isOpen() then return end
+    if require("UI.HmGui.Views.Gameplay.ContextMenu").isOpen() then hovered = nil end
+    -- Shown after a short hover and faded in and out (HoverIntent), keyed by
+    -- the item so a fitting or a row redrawn each frame counts as the same
+    local def = hovered and ItemTiers.resolveItem(hovered)
+    local key = def and tostring(def.id) or (hovered and tostring(hovered)) or nil
+    local target, alpha = HoverIntent.step(intent, hovered, key)
     if not target then return end
 
     local data = ItemTiers.describe(target)
@@ -428,6 +437,7 @@ function ItemTooltip.renderOverlay()
 
     -- Tooltip card with 3 px tier left accent stripe
     Gui:beginHorizontalContainer()
+    Gui:setAlpha(alpha)
     Gui:setScale(s)
     Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Top)
     Gui:setBackgroundColor(CARD_BG)
@@ -496,7 +506,7 @@ function ItemTooltip.renderOverlay()
     Gui:text(L.group, Cache.Font(SMALL_FONT, SMALL_SIZE), LABEL_COL)
     Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
     if L.badge then
-        Gui:text(L.badge, Cache.Font(VALUE_FONT, 10), LABEL_COL)
+        Gui:text(L.badge, Cache.Font(VALUE_FONT, SMALL_SIZE), LABEL_COL)
         Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
     end
     Gui:endContainer()
@@ -524,7 +534,7 @@ function ItemTooltip.renderOverlay()
             Gui:setFixedWidth(INNER_W)
             Gui:setSpacing(0)
             Gui:text(row.label, Cache.Font(SMALL_FONT, SMALL_SIZE), LABEL_COL)
-            Gui:text(row.below, Cache.Font(VALUE_FONT, 11), vCol)
+            Gui:text(row.below, Cache.Font(VALUE_FONT, SMALL_SIZE), vCol)
             Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
             Gui:endContainer()
         else
@@ -532,7 +542,7 @@ function ItemTooltip.renderOverlay()
             Gui:setFixedWidth(INNER_W)
             Gui:text(row.label, Cache.Font(SMALL_FONT, SMALL_SIZE), LABEL_COL)
             Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
-            Gui:text(row.value, Cache.Font(VALUE_FONT, 11), vCol)
+            Gui:text(row.value, Cache.Font(VALUE_FONT, SMALL_SIZE), vCol)
             Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
             Gui:endContainer()
         end
@@ -547,7 +557,7 @@ function ItemTooltip.renderOverlay()
         Gui:setBackgroundColor(ABIL_BG)
         Gui:setBorderWidth(1)
         Gui:setBorderColor(ABIL_BORDER)
-        textLines(ability, ABIL_FONT, 11, ABIL_TEXT)
+        textLines(ability, ABIL_FONT, SMALL_SIZE, ABIL_TEXT)
         Gui:endContainer()
     end
 
@@ -571,15 +581,15 @@ function ItemTooltip.renderOverlay()
         Gui:beginVerticalContainer()
         Gui:setFixedWidth(INNER_W)
         Gui:setSpacing(0)
-        Gui:text(L.origin, Cache.Font(VALUE_FONT, 10), FOOTER_COL)
-        Gui:text(L.footerRight, Cache.Font(VALUE_FONT, 10), VALUE_COL)
+        Gui:text(L.origin, Cache.Font(VALUE_FONT, SMALL_SIZE), FOOTER_COL)
+        Gui:text(L.footerRight, Cache.Font(VALUE_FONT, SMALL_SIZE), VALUE_COL)
         Gui:endContainer()
     else
         Gui:beginStackContainer()
         Gui:setFixedWidth(INNER_W)
-        Gui:text(L.origin, Cache.Font(VALUE_FONT, 10), FOOTER_COL)
+        Gui:text(L.origin, Cache.Font(VALUE_FONT, SMALL_SIZE), FOOTER_COL)
         Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
-        Gui:text(L.footerRight, Cache.Font(VALUE_FONT, 10), VALUE_COL)
+        Gui:text(L.footerRight, Cache.Font(VALUE_FONT, SMALL_SIZE), VALUE_COL)
         Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
         Gui:endContainer()
     end

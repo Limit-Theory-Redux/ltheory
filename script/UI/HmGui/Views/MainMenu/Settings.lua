@@ -175,7 +175,7 @@ local interfaceTab = flatten {
         function() return GameState.input.invertPitch end,
         function(v) GameState.input.invertPitch = v end),
     checkRow(378, 162, "Draw HUD",
-        "Shows the HUD when a game starts.\nV hides and shows it during a game.",
+        "Shows the HUD when a game starts.\nF9 hides and shows it during a game.",
         function() return GameState.ui.drawHud end,
         function(v) GameState.ui.drawHud = v end),
     checkRow(378, 220, "Show HUD Indicator Names",

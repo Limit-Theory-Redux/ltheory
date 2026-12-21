@@ -169,8 +169,28 @@ for eventName, spec in pairs(FeedbackCue.EVENTS) do
         check("FeedbackCue.EVENTS." .. eventName .. " maps to valid impulse profile", prof ~= nil)
     end
 end
-check("FeedbackCue.EVENTS defines all 19 semantic events", eventCount == 19, "count=" .. eventCount)
+local cueCount = 0
+for cueName in pairs(Sfx.CUES) do
+    cueCount = cueCount + 1
+    check(
+        "Sfx.CUES." .. cueName .. " is registered in FeedbackCue.EVENTS",
+        FeedbackCue.EVENTS[cueName] ~= nil
+    )
+end
+check("FeedbackCue.EVENTS defines all Sfx.CUES events", eventCount == cueCount and eventCount == 57,
+    "events=" .. eventCount .. ", cues=" .. cueCount)
 check("SpeedFeelConfig defines shieldBreak impulse profile", Config.render.speedFeel.impulses.shieldBreak ~= nil)
+check("SpeedFeelConfig defines abilityKick impulse profile", Config.render.speedFeel.impulses.abilityKick ~= nil)
+check("SpeedFeelConfig defines abilityPulse impulse profile", Config.render.speedFeel.impulses.abilityPulse ~= nil)
+check("SpeedFeelConfig defines abilityLight impulse profile", Config.render.speedFeel.impulses.abilityLight ~= nil)
+check("SpeedFeelConfig defines hazardPulse impulse profile", Config.render.speedFeel.impulses.hazardPulse ~= nil)
+
+-- Distinct semantic transitions map to distinct Rust SfxKind synthesis variants
+check("dock_engage and undock use distinct Rust voices", Sfx.CUES.dock_engage.sfx ~= Sfx.CUES.undock.sfx)
+check("cloak_engage and anomaly_enter use distinct Rust voices", Sfx.CUES.cloak_engage.sfx ~= Sfx.CUES.anomaly_enter.sfx)
+check("warp_disengage and cloak_disengage use distinct Rust voices", Sfx.CUES.warp_disengage.sfx ~= Sfx.CUES.cloak_disengage.sfx)
+check("shield_break uses shield_break instead of shield_fizz", Sfx.CUES.shield_break.sfx == "shield_break")
+check("jump_transit and jump_arrive use distinct Rust voices", Sfx.CUES.jump_transit.sfx ~= Sfx.CUES.jump_arrive.sfx)
 
 --------------------------------------------------------------------------------
 -- 2. Dual-channel events dispatch both Sfx.cue and CameraImpulse.emit
@@ -178,7 +198,7 @@ check("SpeedFeelConfig defines shieldBreak impulse profile", Config.render.speed
 resetState(200.0)
 local ok, trauma = FeedbackCue.emit("shield_break")
 check("shield_break returns emitted=true", ok == true)
-check("shield_break plays shield_fizz", #playedSfx == 1 and playedSfx[1].kind == "shield_fizz")
+check("shield_break plays shield_break", #playedSfx == 1 and playedSfx[1].kind == "shield_break")
 check("shield_break adds bounded camera trauma", trauma > 0 and trauma <= Config.render.speedFeel.impulses.shieldBreak.cap)
 check("shield_break updates CameraShake.trauma", math.abs(mockShake.trauma - trauma) < 1e-6)
 
@@ -207,9 +227,14 @@ local audioOnlyExpectations = {
     warp_charge           = "warp_charge",
     warp_engage           = "warp_engage",
     warp_disengage        = "well_exit",
-    undock                = "dock_engage",
-    cloak_engage          = "well_enter",
-    cloak_disengage       = "well_exit",
+    dock_engage           = "dock_engage",
+    undock                = "undock_release",
+    jump_spool            = "jump_spool",
+    jump_drive_spool      = "jump_spool",
+    jump_transit          = "jump_transit",
+    jump_arrive           = "jump_arrive",
+    cloak_engage          = "cloak_engage",
+    cloak_disengage       = "cloak_disengage",
     sensor_pulse          = "sonar_ping",
     anomaly_enter         = "well_enter",
     salvage_cache_unlock  = "discovery_chime",
@@ -220,6 +245,9 @@ local audioOnlyExpectations = {
     escort_complete       = "rank_fanfare",
     escort_wave_cleared   = "discovery_chime",
     escort_ambush         = "salvo_warning",
+    alert_warning         = "salvo_warning",
+    alert_denied          = "ui_error",
+    alert_chime           = "alert_chime",
 }
 
 for eventName, expectedVoice in pairs(audioOnlyExpectations) do
@@ -284,7 +312,7 @@ resetState(810.0)
 mockGameState.render.speedShake = false
 local noShakeOk, noShakeTrauma = FeedbackCue.emit("shield_break")
 check("speedShake=false suppresses camera trauma", noShakeOk == true and noShakeTrauma == 0 and mockShake.trauma == 0)
-check("speedShake=false preserves audio cue", #playedSfx == 1 and playedSfx[1].kind == "shield_fizz")
+check("speedShake=false preserves audio cue", #playedSfx == 1 and playedSfx[1].kind == "shield_break")
 
 resetState(820.0)
 mockMeridian.docked = { label = "Station" }

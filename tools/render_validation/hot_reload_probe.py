@@ -23,7 +23,6 @@ restored at the end, also on failure. Needs Pillow. Override the binary with
 import math
 import os
 import re
-import shutil
 import subprocess
 import sys
 import time
@@ -118,9 +117,9 @@ def main():
     for mode in ("A", "B", "D"):
         png, text = results[mode]
         reloads = len(re.findall(r"Reloaded shader", text))
-        errors = [l for l in text.splitlines()
-                  if re.search(r"\bERROR\b|panicked", l) and "commands before this PassCommands" not in l
-                  and "Failed to signal main thread" not in l]
+        errors = [line for line in text.splitlines()
+                  if re.search(r"\bERROR\b|panicked", line) and "commands before this PassCommands" not in line
+                  and "Failed to signal main thread" not in line]
         rmse, bbox = diff(ref, png)
         expect_same = mode != "A"
         good = (rmse == 0.0) if expect_same else (rmse > 0.5)
@@ -128,8 +127,8 @@ def main():
         ok &= good
         print(f"{mode}: reloads={reloads} rmse_vs_unedited={rmse:.4f} bbox={bbox} errors={len(errors)} "
               f"{'ok' if good else 'FAIL'}")
-        for l in errors[:5]:
-            print("   ", l[:200])
+        for line in errors[:5]:
+            print("   ", line[:200])
     layout = re.search(r"MaterialParams layout changed, ctype regenerated", results["D"][1])
     print(f"D: ctype regenerated: {'yes' if layout else 'NO'}")
     ok &= layout is not None

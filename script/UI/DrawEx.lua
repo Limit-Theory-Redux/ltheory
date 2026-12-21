@@ -1,3 +1,4 @@
+---@class DrawEx
 local DrawEx = {}
 
 local function padOffCenter(pad, x, y, sx, sy)

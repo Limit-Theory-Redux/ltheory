@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Pre-push gate: verify Rust formatting/clippy, Lua static/type/resource/code
-# analysis, data checks, workflow pin checks, and tools syntax/unit tests
-# before pushing to GitHub.
+# Pre-push gate: verify Rust formatting/clippy/tests, crash-relay checks, Lua
+# static/type/resource/code analysis, data and simulation smoke checks,
+# workflow checks, and tools syntax/unit tests before pushing to GitHub.
 #
 # Installed via: git config core.hooksPath .githooks (CONTRIBUTING.md, "Git hooks")
 # Bypass in an emergency only: git push --no-verify
@@ -34,8 +34,7 @@ if [ -n "$BASE_REF" ]; then
     CHANGED_FILES="$(git diff --name-only "$BASE_REF"...HEAD 2>/dev/null || git diff --name-only "$BASE_REF" HEAD || true)"
 fi
 
-ENGINE_CHANGED_FILES="$(echo "$CHANGED_FILES" | grep -vE '^tools/crash-relay/' || true)"
-if echo "$ENGINE_CHANGED_FILES" | grep -qE '(\.rs$|Cargo\.toml$|Cargo\.lock$|rustfmt\.toml$|rust-toolchain\.toml$)'; then
+if echo "$CHANGED_FILES" | grep -qE '^(engine/.*\.rs|Cargo\.toml|Cargo\.lock|engine/(.*/)?Cargo\.toml|rust-toolchain\.toml|rustfmt\.toml|\.cargo/.+)$'; then
     echo "==> [pre-push] Rust files changed; checking Rust formatting (cargo +nightly fmt --check)..."
     # CI formats with nightly rustfmt, which orders imports differently from
     # stable: stable's fmt can pass where CI fails.
@@ -49,10 +48,14 @@ if echo "$ENGINE_CHANGED_FILES" | grep -qE '(\.rs$|Cargo\.toml$|Cargo\.lock$|rus
         exit 1
     fi
 
-    echo "==> [pre-push] Running cargo clippy..."
-    cargo clippy --workspace --all-targets -- -D warnings
+    echo "==> [pre-push] Running cargo clippy (--profile ci-test)..."
+    cargo clippy --profile ci-test --workspace --all-targets -- -D warnings
+
+    echo "==> [pre-push] Running cargo test (--profile ci-test)..."
+    cargo test --profile ci-test --no-fail-fast
 fi
 
+# Crash relay checks: standalone Rust crate under tools/crash-relay/.
 if echo "$CHANGED_FILES" | grep -qE '^tools/crash-relay/'; then
     echo "==> [pre-push] Crash relay files changed; checking formatting, clippy, and tests in tools/crash-relay..."
     (
@@ -68,7 +71,7 @@ fi
 
 # Lua checks: scripts, the engine's Lua (types the scripts use), resources, or
 # the checker's own config/code changed.
-if echo "$CHANGED_FILES" | grep -qE '^(script/.*\.lua|engine/lib/phx/script/.*\.lua|\.luacheckrc|\.luarc\.json|res/.*|tools/ci/(test_)?lua_check\.py|tools/ci/untyped_params\.(py|json)|tools/ci/loose_tables\.(py|json)|tools/ci/any_annotations\.(py|json)|tools/ci/no_unknown\.(py|json)|tools/ci/save_schema\.py|tools/ci/(test_)?config_check\.py|tools/ci/(test_)?resource_check\.py|tools/ci/(test_)?run_lua_tests\.py|tools/ci/test_save_file\.lua|tools/code-check\.lua|tools/.*\.lua|script/Shared/Save/schema\.lock)$'; then
+if echo "$CHANGED_FILES" | grep -qE '^(script/.*\.lua|engine/lib/phx/script/.*\.lua|\.luacheckrc|\.luarc\.json|res/.*|tools/ci/(test_)?lua_check\.py|tools/ci/untyped_params\.(py|json)|tools/ci/loose_tables\.(py|json)|tools/ci/any_annotations\.(py|json)|tools/ci/no_unknown\.(py|json)|tools/ci/save_schema\.py|tools/ci/(test_)?config_check\.py|tools/ci/(test_)?resource_check\.py|tools/ci/(test_)?ui_typography_check\.py|tools/ci/(test_)?run_lua_tests\.py|tools/ci/test_save_file\.lua|tools/code-check\.lua|tools/.*\.lua|script/Shared/Save/schema\.lock)$'; then
     echo "==> [pre-push] Checking the save layout against SaveGame.SCHEMA..."
     "$PY_BIN" tools/ci/save_schema.py
 
@@ -77,6 +80,9 @@ if echo "$CHANGED_FILES" | grep -qE '^(script/.*\.lua|engine/lib/phx/script/.*\.
 
     echo "==> [pre-push] Checking resource references, shader includes, and case collisions..."
     "$PY_BIN" tools/ci/resource_check.py
+
+    echo "==> [pre-push] Checking HmGui typography minimum size and text contrast guardrails..."
+    "$PY_BIN" tools/ci/ui_typography_check.py
 
     if command -v luajit >/dev/null 2>&1; then
         echo "==> [pre-push] Running Lua code-check (type/entity invariants)..."
@@ -99,13 +105,31 @@ if echo "$CHANGED_FILES" | grep -qE '^(script/.*\.lua|engine/lib/phx/script/.*\.
     "$PY_BIN" tools/ci/lua_check.py --mode all --checklevel Warning ${LUACHECK_ARGS[@]+"${LUACHECK_ARGS[@]}"}
 fi
 
-# Data checks: res/data/, Lua scripts, or tools/data-check.lua changed.
-if echo "$CHANGED_FILES" | grep -qE '^(res/data/|script/.*\.lua$|tools/data-check\.lua$)'; then
+# Data and simulation checks: res/data/, Lua scripts, or data/sim tools changed.
+if echo "$CHANGED_FILES" | grep -qE '^(res/data/|script/.*\.lua$|tools/data-check\.lua$|tools/data-rename\.lua$|tools/bench-market-update\.lua$|tools/economy-sim\.lua$|tools/economy-scenarios/|tools/polity-sim\.lua$|tools/weapon-duel-sim\.lua$|tools/lib/headless_env\.lua$|tools/lib/headless-economy\.lua$)'; then
     if command -v luajit >/dev/null 2>&1; then
         echo "==> [pre-push] Loading and cross-checking game data (tools/data-check.lua)..."
         luajit tools/data-check.lua
+
+        RENAME_BASE="$BASE_REF"
+        if [ -z "$RENAME_BASE" ] && git rev-parse --verify HEAD~1 >/dev/null 2>&1; then
+            RENAME_BASE="$(git rev-parse HEAD~1)"
+        fi
+        if [ -n "$RENAME_BASE" ]; then
+            echo "==> [pre-push] Checking renamed items and modules (tools/data-rename.lua --since $RENAME_BASE --check)..."
+            luajit tools/data-rename.lua --since "$RENAME_BASE" --check
+        else
+            echo "    (no base commit available; skipping data-rename.lua --check locally - CI still runs it)"
+        fi
+
+        echo "==> [pre-push] Running headless simulation smoke tests..."
+        luajit tools/bench-market-update.lua
+        luajit tools/economy-sim.lua --selftest
+        luajit tools/polity-sim.lua --hours 12 --galaxies 10
+        luajit tools/weapon-duel-sim.lua --hull M --trials 5
+        luajit tools/economy-sim.lua --hours 2 --prospector --trader --salvager --gas-miner --flux-harvester --outpost --equity --tariffs --events --lunar --hull-curve --quiet
     else
-        echo "    (luajit not installed; skipping data-check.lua locally - CI still runs it)"
+        echo "    (luajit not installed; skipping data-check.lua, data-rename.lua, and simulation smoke tests locally - CI still runs them)"
     fi
 fi
 
@@ -117,8 +141,8 @@ if echo "$CHANGED_FILES" | grep -qE '^(\.github/workflows/[^/]+\.ya?ml|\.github/
     "$PY_BIN" tools/ci/workflow_hardening_check.py
 fi
 
-# Tools checks: syntax and Python unit tests for scripts under tools/.
-if echo "$CHANGED_FILES" | grep -qE '^tools/'; then
+# Tools checks: syntax, lint, typecheck, and Python unit tests for scripts under tools/.
+if echo "$CHANGED_FILES" | grep -qE '^(tools/|pyproject\.toml$)'; then
     echo "==> [pre-push] Checking Python syntax in tools/..."
     "$PY_BIN" -c '
 import pathlib
@@ -128,6 +152,20 @@ for path in files:
     compile(path.read_text(encoding="utf-8"), str(path), "exec")
 print(f"Syntax OK: {len(files)} Python files in tools/")
 '
+
+    if command -v ruff >/dev/null 2>&1; then
+        echo "==> [pre-push] Linting Python files in tools/ (ruff)..."
+        ruff check tools/
+    else
+        echo "    (ruff not installed; skipping Python lint in tools/ locally - CI still runs it)"
+    fi
+
+    if command -v mypy >/dev/null 2>&1; then
+        echo "==> [pre-push] Typechecking Python files in tools/ci/ (mypy)..."
+        mypy tools/ci/
+    else
+        echo "    (mypy not installed; skipping Python typecheck in tools/ci/ locally - CI still runs it)"
+    fi
 
     if command -v node >/dev/null 2>&1; then
         echo "==> [pre-push] Checking JavaScript syntax in tools/..."
