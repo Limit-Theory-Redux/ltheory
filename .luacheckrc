@@ -62,7 +62,7 @@ files["script/Globals.lua"] = {
     globals = {
         "Core", "Render", "Config", "Enums", "GameState",
         "UICore", "UILayout", "UIComponent",
-        "AppInit", "AppEventLoop", "EventTunnels", "AppClose", "Meridian",
+        "AppInit", "AppEventLoop", "EventTunnels", "EventTunnelNames", "AppClose", "Meridian",
     },
 }
 files["script/Main.lua"] = {
@@ -305,6 +305,7 @@ read_globals = {
     "AppInit",
     "AppEventLoop",
     "EventTunnels",
+    "EventTunnelNames",
     "AppClose",
     "Meridian",
 
@@ -415,7 +416,7 @@ read_globals = {
     "Mesh", "Metric", "MipFilter", "MouseControl", "MouseState", "Octree",
     "NpcFlight", "Payload", "PayloadTable", "PayloadType", "Physics", "Pipeline",
     "PipelineDesc", "PixelFormat", "Plane", "Polygon", "PolygonMode",
-    "PresentMode", "Profiler", "Quat", "Ray", "ReadbackTicket", "RenderPass", "RockIndex", "ScopeTimers", "SensorField", "ShipPoints", "Intercept",
+    "PresentMode", "ProcessMemory", "Profiler", "Quat", "Ray", "ReadbackTicket", "RenderPass", "RockIndex", "ScopeTimers", "SensorField", "ShipPoints", "Intercept",
     "RenderPassDesc", "Resource", "ResourceType", "RigidBody", "RNG", "Sampler",
     "SamplerDesc", "SamplerFilter", "Samplers", "SceneList", "SDF", "Shader",
     "ShaderError", "ShaderWatcher", "Shape", "ShotField", "Sound", "SoundInstance", "Sphere",

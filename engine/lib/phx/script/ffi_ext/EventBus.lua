@@ -99,14 +99,18 @@ function onDef_EventBus_t(_t, mt)
 
         ---@type integer
         local tunnelId = libphx.EventBus_Subscribe(self, event, entityIdPtr)
+        local subName = subscriberName(ctxTable, callback)
+        local evName = eventScopeName(event)
+        if EventTunnelNames then
+            EventTunnelNames[tunnelId] = string.format("%s:%s", subName, evName)
+        end
         -- Each handler is a profiler scope ("Lua.<Subscriber>.<Event>") so
         -- every Lua system shows up in the always-on timings
         -- (Shared.Tools.LuaTimers, the render info overlay) and, while the
         -- profiler is on, in its trace (F10 / the stats server's
         -- /profile.json). See ffi_ext/Profiler.lua.
         if Profiler then
-            local scope = string.format("Lua.%s.%s",
-                subscriberName(ctxTable, callback), eventScopeName(event))
+            local scope = string.format("Lua.%s.%s", subName, evName)
             local beginScope, endScope = Profiler.Begin, Profiler.End
             EventTunnels[tunnelId] = function(...)
                 beginScope(scope)
@@ -122,6 +126,9 @@ function onDef_EventBus_t(_t, mt)
     mt.__index.unsubscribe = function(self, tunnelId)
         libphx.EventBus_Unsubscribe(self, tunnelId)
         EventTunnels[tunnelId] = nil
+        if EventTunnelNames then
+            EventTunnelNames[tunnelId] = nil
+        end
     end
 
     ---@param self EventBus

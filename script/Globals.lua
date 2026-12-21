@@ -14,5 +14,6 @@ UIComponent = {}
 AppInit = {}
 AppEventLoop = {}
 EventTunnels = {}
+EventTunnelNames = {}
 AppClose = {}
 Meridian = {}
