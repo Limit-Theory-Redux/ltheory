@@ -294,9 +294,13 @@ function UIJuice.renderGains(dt, s, winW, winH)
     local defaultBottom = math.floor(winH * 0.78)
     local reservedTop = HudLanes.bottomRightTop()
     local bottom = reservedTop
-        and math.min(defaultBottom, math.floor(reservedTop - 12 * s + 0.5))
+        and math.min(defaultBottom, math.floor(reservedTop - HudLanes.toWindowPx(12, s) + 0.5))
         or defaultBottom
-    bottom = math.max(cardH + math.floor(16 * s + 0.5), bottom)
+    local ceilingBottom = HudLanes.topRightBottom()
+    local minTop = ceilingBottom
+        and math.floor(ceilingBottom + HudLanes.toWindowPx(10, s) + 0.5)
+        or math.floor(HudLanes.toWindowPx(16, s) + 0.5)
+    bottom = math.max(cardH + math.floor(HudLanes.toWindowPx(16, s) + 0.5), bottom)
     local noteFont = require("Render.Cache").Font("RobotoMedium", math.max(11, math.floor(12 * s + 0.5))) --[[@as Font]]
     local figureFont = require("Render.Cache").Font("RobotoMedium", math.max(14, math.floor(21 * s + 0.5))) --[[@as Font]]
     local labelFont = require("Render.Cache").Font("Roboto", math.max(11, math.floor(13 * s + 0.5))) --[[@as Font]]
@@ -324,7 +328,7 @@ function UIJuice.renderGains(dt, s, winW, winH)
         local enter = easeOutCubic(math.min(1, g.t / 0.32))
         local leave = g.life < 0 and math.min(1, -g.life / GAIN_FADE) or 0
         local alpha = math.min(1, g.t / 0.16) * (1 - leave)
-        if alpha > 0.01 then
+        if alpha > 0.01 and targetY >= minTop then
             ---@type string
             local figure
             if g.amount then
@@ -445,12 +449,12 @@ function UIJuice.renderBanners(dt, s, winW)
     local innerW = math.max(220 * s, math.min(maxTextW + 32 * s, math.max(kw, dw) + 32 * s))
     local barH = (32 + 17 * #lines) * s
     local x = math.floor((winW - innerW) * 0.5 + 0.5)
-    local defaultTop = 144 * s
+    local defaultTop = HudLanes.toWindowPx(144, s)
     local reservedBottom = HudLanes.topCenterBottom()
     local baseTop = reservedBottom
-        and math.max(defaultTop, reservedBottom + 10 * s)
+        and math.max(defaultTop, reservedBottom + HudLanes.toWindowPx(12, s))
         or defaultTop
-    local y = math.floor(baseTop - (1 - slideIn) * 12 * s + 0.5)
+    local y = math.floor(baseTop - (1 - slideIn) * HudLanes.toWindowPx(12, s) + 0.5)
 
     Gui:beginLayerAtPos(Vec2f(x, y))
     Gui:beginVerticalContainer()

@@ -478,7 +478,7 @@ local function drawSignalCard(game, t)
 
     Gui:endContainer()
     local cardPos, cardSize = Gui:containerPos(), Gui:containerSize()
-    local topY = (cardSize.y > 0) and cardPos.y or (Window:height() - (28 + 140) * s)
+    local topY = (cardSize.y > 0) and cardPos.y or HudLanes.fromBottomWindowY(28 + 140, s)
     HudLanes.reserveBottomRight(topY)
     Gui:endContainer()
     Gui:endContainer()
@@ -670,7 +670,8 @@ function TargetSensorPanel.render()
 
     Gui:endContainer()
     local panelPos, panelSize = Gui:containerPos(), Gui:containerSize()
-    local topY = (panelSize.y > 0) and panelPos.y or (Window:height() - (28 + 220) * s)
+    local estH = (read >= 3) and 380 or 220
+    local topY = (panelSize.y > 0) and panelPos.y or HudLanes.fromBottomWindowY(28 + estH, s)
     HudLanes.reserveBottomRight(topY)
     Gui:endContainer()
     Gui:endContainer()
