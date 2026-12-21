@@ -20,7 +20,7 @@
 # Weapons (and tools, which go on a mount but are not guns):
 #   weapon       the weapon it mounts, by its name in Enums.Weapon.Type:
 #                Laser, Plasma, LaserGreen, LaserBlue, LaserViolet, LaserBolt,
-#                XLLongChargeLaser, MissileRocket, MissileTorpedo, FlakCannon,
+#                CapitalBeam, MissileRocket, MissileTorpedo, FlakCannon,
 #                Railgun
 #   size         the smallest mount it fits: "S", "M", "L" or "C"
 #   tool         instead of `weapon`, for a mounted tool the action bar runs:
@@ -90,7 +90,7 @@ name = "Sunspear Array"
 item = "Sunspear Array"
 slot = "weapon"
 description = "The capital long-charge laser: slow to charge, ruinous when it lands."
-weapon = "XLLongChargeLaser"
+weapon = "CapitalBeam"
 size = "C"
 
 [[module]]
@@ -300,7 +300,7 @@ item = "Sunspear Array Mk II"
 prize = true
 slot = "weapon"
 description = "A tuned capital long-charge laser: charges sooner and lands harder."
-weapon = "XLLongChargeLaserMk2"
+weapon = "CapitalBeamMk2"
 size = "C"
 
 [[module]]

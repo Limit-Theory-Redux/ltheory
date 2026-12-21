@@ -60,11 +60,11 @@ local function addHeavyArmament(recipe, heavyDmgMult, hull)
             },
         },
         {
-            key = ProceduralKey.LongChargeXL,
+            key = ProceduralKey.CapitalBeam,
             args = {
                 family = Weapon.Family.Laser,
                 variant = Weapon.Variant.LongCharge,
-                baseWeaponId = Weapon.Type.XLLongChargeLaser,
+                baseWeaponId = Weapon.Type.CapitalBeam,
                 mountSizeClass = MountSizeClass.C,
                 fireMode = Weapon.FireMode.Volley,
                 laserProfileId = Weapon.LaserProfile.Violet,
@@ -316,11 +316,11 @@ function GunshipRecipe.build(seed, faction, stats, hull)
                     when = { mountRole = MountRole.Line },
                     entry = { generatedKey = laser.key },
                 },
-                -- Heavy sockets: the XL long-charge laser on an XL socket,
+                -- Heavy sockets: the capital beam on a C socket,
                 -- plasma on the rest; a capital socket the same
                 {
                     when = { mountSizeClass = MountSizeClass.C },
-                    entry = { generatedKey = ProceduralKey.LongChargeXL },
+                    entry = { generatedKey = ProceduralKey.CapitalBeam },
                 },
                 {
                     when = { mountRole = MountRole.Heavy },
