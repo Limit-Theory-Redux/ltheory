@@ -238,7 +238,9 @@ function EnginePlumeSystem:update(dt, ships)
                 local ctrl = entity:get(ConstructComponents.ShipFlightControl)
                 local pushed = 0
                 if ctrl and ctrl.thrustInput then
-                    pushed = math.max(0, ctrl.thrustInput) * (1 + (ctrl.boostInput or 0) * 0.6)
+                    local b = ctrl.boostInput
+                    local boost = type(b) == "number" and b or (b and 1 or 0)
+                    pushed = math.max(0, ctrl.thrustInput) * (1 + boost * 0.6)
                     target = math.max(target, pushed)
                     ctrl.thrustInput, ctrl.boostInput = nil, nil
                 end
@@ -522,24 +524,25 @@ local function drawHeads(pass, shader, mesh, plumes, eye)
     end
 end
 
--- Drawn in the Alpha pass (after translucent rings and atmospheres, which do not write depth),
--- using the Additive pipeline so plumes always paint cleanly over rings and atmospheres (#719).
+-- Drawn in the Alpha pass after its meshes (`drawLast`: after translucent rings and atmospheres,
+-- which neither test nor write depth), using the Additive pipeline so plumes always paint cleanly
+-- over rings and atmospheres (#719). Drawn before them, a ring behind the ship covered its plume.
 function EnginePlumeSystem:ensureRenderEntity()
     if self.renderEntity and self.renderEntity:isValid() then return end
-    self.renderEntity = Entity.Create(
-        "EnginePlumes",
-        RenderingComponents.Render(function(_, blendMode)
-            if blendMode ~= BlendMode.Alpha or #self.plumes == 0 then return end
-            local eye = CameraManager:getEye()
-            if not eye then return end
-            ensureResources()
-            local pass = Renderer:currentPass()
-            local time = self.time
-            Profiler.Begin("EnginePlumes")
-            drawVolumetricPlumes(pass, shaderPlume, meshCube, self.plumes, eye, time)
-            drawHeads(pass, shaderHead, meshHead, self.plumes, eye)
-            Profiler.End()
-        end))
+    local render = RenderingComponents.Render(function(_, blendMode)
+        if blendMode ~= BlendMode.Alpha or #self.plumes == 0 then return end
+        local eye = CameraManager:findEye()
+        if not eye then return end
+        ensureResources()
+        local pass = Renderer:currentPass()
+        local time = self.time
+        Profiler.Begin("EnginePlumes")
+        drawVolumetricPlumes(pass, shaderPlume, meshCube, self.plumes, eye, time)
+        drawHeads(pass, shaderHead, meshHead, self.plumes, eye)
+        Profiler.End()
+    end)
+    render:drawLast()
+    self.renderEntity = Entity.Create("EnginePlumes", render)
 end
 
 --- Forget every ship and remove the render entity (with the scene).

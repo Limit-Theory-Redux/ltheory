@@ -116,6 +116,7 @@ end
 ---@class RenderCoreRenderFnEntry
 ---@field fn fun(entity: Entity, blendMode: BlendMode)
 ---@field entity Entity
+---@field last boolean drawn after the pass's meshes (RenderComponent:drawLast)
 
 ---@class RenderCoreRenderFnList
 ---@field n integer
@@ -772,7 +773,7 @@ function RenderCoreSystem:renderInOrder(pass, blendMode)
     Profiler.Begin('Render.Fns')
     for fi = 1, fns.n do
         local fnEntry = fns[fi]
-        fnEntry.fn(fnEntry.entity, blendMode)
+        if not fnEntry.last then fnEntry.fn(fnEntry.entity, blendMode) end
     end
     Profiler.End()
 
@@ -780,6 +781,16 @@ function RenderCoreSystem:renderInOrder(pass, blendMode)
     -- order), per-draw callbacks of the survivors, then the draws.
     Profiler.Begin('Render.Scene')
     self.scene:submit(pass, blendMode, self.settings.frustumCulling)
+    Profiler.End()
+
+    -- Render fns that draw over the pass's meshes (`drawLast`): engine plumes
+    -- over planet rings and atmospheres, which test no depth. (With timed
+    -- passes on, a profiling mode, the timed meshes still draw after these.)
+    Profiler.Begin('Render.FnsLast')
+    for fi = 1, fns.n do
+        local fnEntry = fns[fi]
+        if fnEntry.last then fnEntry.fn(fnEntry.entity, blendMode) end
+    end
     Profiler.End()
 end
 
@@ -822,11 +833,12 @@ function RenderCoreSystem:buildPassLists(dt)
             passRenderFns.n = n
             local fnEntry = passRenderFns[n]
             if not fnEntry then
-                fnEntry = { fn = renderFn, entity = entity }
+                fnEntry = { fn = renderFn, entity = entity, last = rend:isDrawnLast() }
                 passRenderFns[n] = fnEntry
             else
                 fnEntry.fn = renderFn
                 fnEntry.entity = entity
+                fnEntry.last = rend:isDrawnLast()
             end
         elseif rend:getMeshes() then
             -- All meshes of an entity (hull/turrets/thrusters) share the same

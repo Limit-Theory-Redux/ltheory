@@ -222,13 +222,15 @@ local function actionsFor(entry)
                 add("Attack", function() game:attackTarget(entry.entity, entry.name, entry.faction) end)
             end
         end
-        local optRange = game.optimalCombatRange and game:optimalCombatRange() or 3.5
-        add(string.format("Orbit at optimal (%s)", UniverseScaleConfig:formatDistance(optRange)), function()
-            local AutoPilotSystem = require("Modules.Constructs.Systems.AutoPilotSystem")
-            if game.playerShip and game.playerShip:isValid() then
-                AutoPilotSystem:engageOrbit(game.playerShip, entry.entity, optRange)
-            end
-        end)
+        -- (the O key does the same for the locked target)
+        local orbitKey = ControlsHelp.keyOf(GeneralActions.OrbitTarget)
+        if game:isOrbitingEntity(entry.entity) then
+            add("Stop orbiting", function() game:orbitAtOptimal(entry.entity) end, true, orbitKey)
+        else
+            add(string.format("Orbit at optimal (%s)",
+                UniverseScaleConfig:formatDistance(game:orbitRangeFor(entry.entity))),
+                function() game:orbitAtOptimal(entry.entity) end, true, orbitKey)
+        end
     end
 
     -- Rocks, moons and planets: the mining laser's or a lance's target (a

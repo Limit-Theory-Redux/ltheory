@@ -51,6 +51,19 @@ function RenderComponent:isVisible()
     return self.visibleMesh
 end
 
+---Draws the render fn after the pass's meshes rather than before them: for
+---an additive glow (engine plumes) that must land on top of translucent meshes
+---drawn without a depth test (planet rings, atmospheres), which would
+---otherwise paint over it.
+function RenderComponent:drawLast()
+    self.last = true
+end
+
+---@return boolean # Whether the render fn draws after the pass's meshes (`drawLast`)
+function RenderComponent:isDrawnLast()
+    return self.last == true
+end
+
 ---Shows the meshes at once when they are first drawn, without fading in (`Config.render.fade`):
 ---for an entity that takes the place of something already drawn (a field's rock, a ship's wreck).
 function RenderComponent:appearAtOnce()
