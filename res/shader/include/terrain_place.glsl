@@ -25,6 +25,12 @@ vec2 texelAt(ivec2 ij) {
   return texelFetch(terrainAtlas, ivec2(drawUser[1].xy) + ij + ivec2(kBorder), 0).xy;
 }
 
+// The sky's share the ground at vertex `ij` sees past the terrain round it (gen/terrain_sky: the morph's low
+// 5 bits).
+float skyShareAt(ivec2 ij) {
+  return float(floatBitsToUint(texelAt(ij).y) & 31u) / 31.0;
+}
+
 // Vertex `ij`'s offset from the patch's centre on the sphere, and its direction.
 vec3 offsetAt(ivec2 ij, out vec3 dir) {
   return terrainOffset(int(drawUser[4].w), drawUser[5].zw, drawUser[3].w, drawUser[1].z, ij, dir);

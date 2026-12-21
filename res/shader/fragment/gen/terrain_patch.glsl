@@ -6,7 +6,8 @@
 
 // One patch of a planet's terrain mesh (`PlanetTerrain`): a tile of the terrain atlas, one texel per
 // vertex of an (n + 1) x (n + 1) grid over a square of one cube face (include/terrain_grid), with a border
-// of `kBorder` texels round it (what the vertex stage's normals and morph read past the patch's edge).
+// of `relief.y` texels round it (the atlas's 2: what the vertex stage's normals and morph read past the patch's
+// edge; more where gen/terrain_sky reads further).
 // Each texel:
 //   x  the ground's altitude at the vertex (planet radii above the sphere: include/planet_height) for the
 //      patch's own footprint, the sea floor's where it lies below the sea (its readers stop the ground at
@@ -20,8 +21,8 @@
 layout(std140) uniform Params {
   vec4 face;       // x: the face (0..5, include/terrain_grid); y, z: the tile's first texel in the atlas
   vec4 patchRect;  // x, y: the grid's first vertex over the face (-1..1); z: the step between vertices; w: n
-  vec4 relief;     // x: planet radii per unit of height; y: unused; z: the patch's footprint (radians); w: its
-                   // parent's
+  vec4 relief;     // x: planet radii per unit of height; y: the border's texels; z: the patch's footprint
+                   // (radians); w: its parent's
   vec4 centreHi;   // xyz: the patch's centre on the sphere (unit) as `PlanetPoint` holds it: its high part
   vec4 centreLo;   // xyz: and the rest
   float seed;      // the planet's surface (`PlanetSurface`)
@@ -39,8 +40,6 @@ uniform sampler2D drainage;  // each drainage cell's channel (PlanetChannelMap; 
 
 #include planet_channels
 
-const int kBorder = 2;
-
 // The terrain's altitude (planet radii above the sphere) at `p` for footprint `foot`, and with the
 // band between it and `coarseFoot` taken away: x fine, y coarse.
 vec2 altitudes(PlanetPoint pp, PlanetSurface s, float foot, float coarseFoot) {
@@ -55,7 +54,7 @@ vec2 altitudes(PlanetPoint pp, PlanetSurface s, float foot, float coarseFoot) {
 
 void main() {
   int n = int(patchRect.w);
-  ivec2 ij = ivec2(gl_FragCoord.xy) - ivec2(face.yz) - ivec2(kBorder);
+  ivec2 ij = ivec2(gl_FragCoord.xy) - ivec2(face.yz) - ivec2(int(relief.y + 0.5));
   vec3 p;
   vec3 d = terrainOffset(int(face.x), patchRect.xy, patchRect.z, patchRect.w, ij, p);
   PlanetSurface s = PlanetSurface(seed, ocean, craters, maria, volcanoes, dunes, lowlands);

@@ -287,6 +287,14 @@ Its air, clouds and shading stay the same material's.
   coarsest first. A patch whose tile is not made yet is drawn by its parent. The coarsest levels
   stay made; the others are evicted least recently used first, and never one in use this frame or
   the last.
+- **Sky seen.** A tile is made with eight more texels round its border, and `gen/terrain_sky` finds how much
+  of the sky each vertex sees past the ground round it: the highest the ground rises along eight directions
+  within eight vertices, the planet's curve taken away. A patch takes the share its parent's tile found for
+  the ground beyond where that is smaller, so a fine patch sees the large valleys its coarse ones do. The
+  share rides in the morph's low 5 bits (a few millimetres on a morph of kilometres); what a tile keeps for
+  its children lies in a carry texture beside the atlas, read only while tiles are made. `gen/terrain_copy`
+  moves the finished tile into the atlas. The ground's sky light and bounce light take it (**Bounce light**
+  below): a hollow sees less sky and more of its sunlit sides.
 - **Bounds.** Each tile's lowest and highest altitudes are read back a few frames later
   (`gen/terrain_range`). Its bounding sphere and the horizon test come from them, so a valley
   splits no earlier than it needs to and a mountain is not culled while it shows. Until they are
