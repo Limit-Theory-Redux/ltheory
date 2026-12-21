@@ -134,6 +134,7 @@ function PlanetTerrainSystem:onPreRender()
                     local ready = body.terrain:update(rb, resY)
                     body.terrain:generate()
                     body.terrain:makeGrass()
+                    body.terrain:makeRocks()
                     body.terrain:prepareDraw()
                     show(body, ready)
                 else

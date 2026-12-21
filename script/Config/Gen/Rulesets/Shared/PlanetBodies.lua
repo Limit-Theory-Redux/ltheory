@@ -35,7 +35,10 @@
 -- - `rain` (its runoff at its wettest latitudes, m a year: what rain leaves to its rivers) and `evaporation` (a
 --   lake's loss from its surface less the rain on it, m a year): its drainage (`PlanetDrainage`), its rivers
 --   and lakes, and where its basins close; 0 rain, none; `erodibility` (how deep its rivers cut their valleys,
---   1 as Earth's).
+--   1 as Earth's);
+-- - `rocks` and `rocksRough` (the share of its ground under loose rocks on open plains and on its roughest ground,
+--   scree and blocky country; `TerrainRocks`): Mars's plains 0.03 to 0.07, its rockiest landing site and
+--   craters' rims 0.2 to 0.35.
 -- Design: doc/script/planets.md
 
 local Rule, Condition = Enums.Gen.Rule, Enums.Gen.Condition
@@ -83,6 +86,7 @@ return {
                 { max = 230, from = 0.3, to = 0.6 }, { max = 290, from = 0.05, to = 0.25 },
             }),
             lava = NO, lavaHeat = NO,
+            rocks = fixed(0.07), rocksRough = fixed(0.3),
             clouds = range(0.1, 0.5), cloudColor = WHITE_CLOUDS,
             air = range(0.4, 1.0), sky = EARTH_SKY, haze = range(0.1, 0.4),
             airMass = fixed(44), -- carbon dioxide
@@ -111,6 +115,7 @@ return {
             },
             ocean = range(0.55, 0.75), oceanColor = DEEP_WATER,
             ice = range(0.1, 0.3), lava = NO, lavaHeat = NO,
+            rocks = fixed(0.02), rocksRough = fixed(0.2),
             clouds = range(0.35, 0.6), cloudColor = WHITE_CLOUDS,
             air = range(0.8, 1.1), sky = EARTH_SKY, haze = range(0.15, 0.3),
             relief = range(0.8, 1.2), craters = NO, bands = NO, storms = NO, plants = fixed(1),
@@ -140,6 +145,7 @@ return {
             },
             ice = byTemperature(range(0.05, 0.2), { { max = 260, from = 0.3, to = 0.5 } }),
             lava = NO, lavaHeat = NO,
+            rocks = fixed(0.02), rocksRough = fixed(0.25),
             clouds = range(0.45, 0.7), cloudColor = WHITE_CLOUDS,
             air = range(0.9, 1.2), sky = EARTH_SKY, haze = range(0.2, 0.35),
             relief = range(0.5, 0.9), craters = NO, bands = NO, storms = NO, plants = fixed(1),
@@ -164,6 +170,7 @@ return {
             ocean = NO, oceanColor = DEEP_WATER,
             ice = byTemperature(range(0, 0.05), { { max = 240, from = 0.1, to = 0.25 } }),
             lava = NO, lavaHeat = NO,
+            rocks = fixed(0.03), rocksRough = fixed(0.2),
             clouds = range(0, 0.1), cloudColor = fixed({ 0.85, 0.78, 0.68 }),
             air = range(0.15, 0.5), sky = fixed({ 0.6, 0.55, 0.5 }), haze = range(0.5, 0.9),
             airMass = fixed(44), -- carbon dioxide
@@ -188,6 +195,7 @@ return {
                 { low = { 0.09, 0.08, 0.07 }, high = { 0.16, 0.14, 0.12 }, peak = { 0.24, 0.22, 0.19 } }, -- brownish
             },
             ocean = NO, oceanColor = DEEP_WATER, ice = range(0, 0.1), lava = NO, lavaHeat = NO,
+            rocks = fixed(0.03), rocksRough = fixed(0.35),
             clouds = NO, cloudColor = WHITE_CLOUDS, air = NO, sky = EARTH_SKY, haze = NO,
             relief = range(1.0, 1.5), craters = range(0.6, 1.0), bands = NO, storms = NO,
         },
@@ -212,6 +220,7 @@ return {
             volcanoes = range(0.25, 1.0),
             -- Ash clouds; thin air under a sulphur-yellow haze (its scattering red and yellow, little blue),
             -- the dark crust seen through it.
+            rocks = fixed(0.1), rocksRough = fixed(0.4),
             clouds = range(0, 0.15), cloudColor = fixed({ 0.1, 0.09, 0.08 }),
             air = range(0.1, 0.35), sky = fixed({ 1.0, 0.5, 0.15 }), haze = range(0.05, 0.2),
             airMass = fixed(64), -- sulphur dioxide
@@ -251,6 +260,7 @@ return {
             },
             ocean = NO, oceanColor = DEEP_WATER, ice = NO, cracks = range(0.3, 0.9),
             lava = NO, lavaHeat = NO,
+            rocks = fixed(0.02), rocksRough = fixed(0.2),
             clouds = range(0, 0.1), cloudColor = WHITE_CLOUDS,
             air = range(0, 0.4), sky = fixed({ 0.8, 0.9, 1.0 }), haze = range(0.1, 0.3),
             airMass = fixed(28), -- nitrogen

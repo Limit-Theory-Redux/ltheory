@@ -1,0 +1,138 @@
+#include fragment
+#include math
+#include noise
+#include planet_height
+#include planet_climate
+#include planet_ground
+#include terrain_grid
+
+// The loose rocks of one size range on one patch of a planet's terrain (`TerrainRocks`): a tile of the rock
+// atlas, one texel per cell of an even grid over the patch, each cell holding a rock or none. Each texel:
+//   xyz  the point its rock stands on relative to the patch's centre on the sphere (planet frame), in units of
+//        the grid's step over the cube's face (`patchRect.z`);
+//   w    its size (metres across, under 8), and the snow lying there (0..15) times 8; 0 for no rock.
+//
+// How many of each size, after counts on Mars and the Moon (Golombek and Rapp 1997; Golombek et al. 2021): the
+// share of the ground under rocks of `D` metres and more is k exp(-q D) with q = 1.79 + 0.152 / k. `k` is the
+// share under rocks of every size: a few hundredths on a plain, a third on a crater's rim. So the number of rocks
+// of `D` a square metre is k q exp(-q D) / (pi D^2 / 4).
+// The point stands on the ground of the finest patches (include/planet_height at `relief.w`), whatever patch it is
+// found over, so a boulder seen from afar is where it is up close.
+
+#group 2
+layout(std140) uniform Params {
+  vec4 face;       // x: the face (0..5); y, z: the tile's first texel; w: the cells a side
+  vec4 patchRect;  // x, y: the grid's first vertex over the face (-1..1); z: the step between vertices; w: n
+  vec4 tile;       // x, y: the patch's tile's first texel in the terrain atlas (its border included)
+  vec4 relief;     // x: planet radii per unit of height; y: the planet's radius (metres); z: the altitude the
+                   // ground stops at (the sea's level); w: the finest patches' footprint (radians)
+  vec4 centreHi;   // xyz: the patch's centre on the sphere (unit), `PlanetPoint`'s high part
+  vec4 centreLo;   // xyz: and the rest
+  vec4 sizes;      // x, y: the least and the most size (metres); z, w: k on plain ground and on the roughest
+  vec4 place;      // x, y: the patch's place over the face (wrapped to 4096 patches); z: its salt; w: `carve`
+  vec4 weather;    // x: how far the polar caps reach; y: 1 with a climate map; z: its m of height a unit; w: season
+  float seed;      // the planet's surface (`PlanetSurface`)
+  float ocean;
+  float craters;
+  float maria;
+  float volcanoes;
+  float dunes;
+  float lowlands;
+};
+
+#group 3
+uniform sampler2D terrainAtlas;
+uniform samplerCube climate;  // its climate map (`ClimateMap.cubes`), a texel a cell
+uniform sampler2D drainage;   // each drainage cell's channel (PlanetChannelMap; include/planet_channels)
+
+#include planet_channels
+
+const int kBorder = 2;
+const int kTries = 4;
+
+float altitudeAt(ivec2 ij) {
+  return texelFetch(terrainAtlas, ivec2(tile.xy) + ij + ivec2(kBorder), 0).x;
+}
+
+// The share of the ground under rocks (`k`) at `pp`, of height `h`, rising `steep` over its run: many on the
+// scree below cliffs and in blocky country, few on open plains, none on sheer walls, under sand or on a beach.
+float rockShare(PlanetPoint pp, vec3 dir, float h, float steep, PlanetSurface s) {
+  uint salt = uint(seed * 65535.0) + 2100u;
+  float broad = groundNoiseValue(pp, 700.0, relief.y, 0.0, salt);
+  float patchy = groundNoiseValue(pp, 45.0, relief.y, 0.0, salt + 1u);
+  float close = groundNoiseValue(pp, 6.0, relief.y, 0.0, salt + 2u);
+  float scree = smoothstep(0.3, 0.65, steep);
+  float blocky = smoothstep(0.15, 0.7, broad + 0.35 * patchy);
+  float k = mix(sizes.z, sizes.w, saturate(scree + 0.6 * blocky));
+  // They lie in clusters and lines, with bare ground between.
+  k *= mix(0.15, 1.8, smoothstep(-0.5, 0.6, patchy + 0.5 * close));
+  k *= 1.0 - smoothstep(1.0, 1.5, steep);
+  k *= 1.0 - 0.98 * planetErg(dir, h, planetSeedOffset(s.seed), s);
+  if (ocean > 0.0) k *= mix(0.25, 1.0, smoothstep(0.5005, 0.503, h));
+  return k;
+}
+
+void main() {
+  outColor = vec4(0.0);
+  int cells = int(face.w);
+  ivec2 t = ivec2(gl_FragCoord.xy) - ivec2(face.yz);
+  float n = patchRect.w;
+  vec3 id = vec3(place.xy * float(cells) + vec2(t), place.z);
+  uint salt = uint(seed * 65535.0) + 2200u + uint(cells);
+  // The rock's place over the grid (vertices), anywhere in its cell but its edges.
+  vec3 where = cellHash(id, salt);
+  vec2 g = (vec2(t) + 0.1 + 0.8 * where.xy) * (n / float(cells));
+  ivec2 i0 = ivec2(min(floor(g), vec2(n - 1.0)));
+  vec2 f = g - vec2(i0);
+  vec3 unused;
+  vec3 d00 = terrainOffset(int(face.x), patchRect.xy, patchRect.z, n, i0, unused);
+  vec3 d10 = terrainOffset(int(face.x), patchRect.xy, patchRect.z, n, i0 + ivec2(1, 0), unused);
+  vec3 d01 = terrainOffset(int(face.x), patchRect.xy, patchRect.z, n, i0 + ivec2(0, 1), unused);
+  vec3 d11 = terrainOffset(int(face.x), patchRect.xy, patchRect.z, n, i0 + ivec2(1, 1), unused);
+  vec3 d = mix(mix(d00, d10, f.x), mix(d01, d11, f.x), f.y);
+  float alt = mix(mix(altitudeAt(i0), altitudeAt(i0 + ivec2(1, 0)), f.x),
+                  mix(altitudeAt(i0 + ivec2(0, 1)), altitudeAt(i0 + ivec2(1, 1)), f.x), f.y);
+  if (alt <= relief.z) return;
+  // The ground's rise over its run, across four of the grid's steps.
+  float run = length(d10 - d00);
+  vec2 grad = vec2(altitudeAt(i0 + ivec2(2, 0)) - altitudeAt(i0 - ivec2(2, 0)),
+                   altitudeAt(i0 + ivec2(0, 2)) - altitudeAt(i0 - ivec2(0, 2))) / (4.0 * run);
+  vec3 dir = normalize(centreHi.xyz + centreLo.xyz + d);
+  PlanetPoint pp = PlanetPoint(centreHi.xyz, centreLo.xyz + d);
+  PlanetSurface s = PlanetSurface(seed, ocean, craters, maria, volcanoes, dunes, lowlands);
+  float h = alt / relief.x + 0.5;
+  float k = rockShare(pp, dir, h, length(grad), s);
+  if (k < 1e-4) return;
+
+  // The rocks the cell should hold: drawn as if their number fell with the square of their size alone, each then
+  // kept by the law's exponential. The largest kept stands for the cell.
+  float q = 1.79 + 0.152 / k;
+  float side = run * relief.y * n / float(cells);
+  float least = 1.0 / sizes.x, most = 1.0 / sizes.y;
+  float expected = k * q * (4.0 / PI) * exp(-q * sizes.x) * (least - most) * side * side;
+  float size = 0.0;
+  for (int i = 0; i < kTries; ++i) {
+    vec3 r = cellHash(id, salt + 100u * uint(i + 1));
+    float across = 1.0 / mix(least, most, r.y);
+    if (r.x < expected / float(kTries) && r.z < exp(-q * (across - sizes.x))) size = max(size, across);
+  }
+  if (size <= 0.0) return;
+
+  // The ground it stands on, as the finest patch there has it.
+  float base = planetBaseHeight(pp, s).x;
+  float plain;
+  base = planetChanneled(base, pp.hi + pp.lo, place.w, plain);
+  base += (1.0 - plain) * planetDetailBand(pp, base, relief.w, 1e30, s);
+  alt = (base - 0.5) * relief.x;
+  if (alt <= relief.z) return;
+
+  float snow = 0.0;
+  if (weather.y > 0.5 && ocean > 0.0) {
+    PlanetClimate cl = planetClimate(texture(climate, dir), (base - 0.5) * weather.z, weather.w);
+    snow = landSnow(cl, 0.0);
+  } else if (weather.x > 0.0) {
+    float line = groundSnowLine(dir.y, weather.x);
+    snow = smoothstep(line - 0.01, line + 0.01, base);
+  }
+  outColor = vec4((d + dir * alt) / patchRect.z, min(size, 7.9) + 8.0 * floor(snow * 15.0 + 0.5));
+}

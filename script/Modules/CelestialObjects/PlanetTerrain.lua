@@ -6,6 +6,7 @@ local PlanetHeight  = require("Modules.CelestialObjects.PlanetHeight")
 local PlanetMaterials = require("Shared.Rendering.PlanetMaterials")
 local PlanetChannelMap = require("Modules.CelestialObjects.PlanetChannelMap")
 local ScaleConfig   = require("Config.Gen.UniverseScaleConfig")
+local TerrainRocks  = require("Modules.CelestialObjects.TerrainRocks")
 
 -- The grid's quads a side, the tile's border (texels the vertex stage reads past the edge), a tile's side.
 local N = 64
@@ -94,6 +95,7 @@ local PlanetTerrain = Class("PlanetTerrain", function(self, look, material)
     self.stats = { drawn = 0, made = 0, wanted = 0, used = 0, grass = 0 }
     -- The finest patches near the eye that want their grass made (`generate`), nearest first.
     self.grassQueue = { n = 0 }
+    self.rocks = TerrainRocks(look)
     -- The patches' split distances, scaled down while the atlas is short of slots.
     self.lodScale = 1
 end)
@@ -490,6 +492,7 @@ function PlanetTerrain:update(rb, resY)
     table.sort(drawn, byNear)
     self.stats.drawn, self.stats.wanted, self.stats.used = drawn.n, wanted, used
     self:wantGrass(r, maxLevel)
+    self.rocks:update(self)
     -- Fewer, coarser patches while the tiles in use and wanted crowd the atlas, finer again once they
     -- leave room.
     local need = used + wanted
@@ -577,6 +580,11 @@ function PlanetTerrain:makeGrass()
     self.stats.grass = made
 end
 
+---Places the rocks the patches drawn near the eye still lack (`TerrainRocks`), after this frame's tiles are made.
+function PlanetTerrain:makeRocks()
+    if atlas then self.rocks:make(self, atlas) end
+end
+
 ---Asks for patch `ix`, `iy` of level `level` on face `face` (1..6) to have its tile made (by `generate`),
 ---`dist` its distance from the eye (nearer ones first). Returns its key if it was not made or asked for yet.
 ---@return number|nil
@@ -629,7 +637,12 @@ function PlanetTerrain:tileRange(key)
     return tile.lo, tile.hi
 end
 
-PlanetTerrain.keyOf = keyOf
+PlanetTerrain.keyOf, PlanetTerrain.split, PlanetTerrain.slotOrigin = keyOf, split, slotOrigin
+
+---The unit direction at `x`, `y` (-1..1) over face `face` (1..6).
+function PlanetTerrain.faceDir(face, x, y)
+    return faceDir(FACES[face], x, y)
+end
 
 
 ---Makes up to `GEN_PER_FRAME` of the wanted tiles (coarse ones first, then near ones), outside any pass.
@@ -851,6 +864,7 @@ local function patchCentre(d, f)
     local cx, cy, cz = rotate(f.rot, d.dx * f.r, d.dy * f.r, d.dz * f.r)
     return f.px + cx, f.py + cy, f.pz + cz
 end
+PlanetTerrain.patchCentre = patchCentre
 
 -- The draw block of patch `d`: vertex/terrain's per-draw values, in the frame `f` (`PlanetTerrain:draw`'s).
 local function fillPatch(b, d, f)
@@ -968,6 +982,7 @@ function PlanetTerrain:draw(rb, cloudTime)
     pass:clearInput(0)
     pass:clearInput(3)
     self:drawGrass(pass, f, it)
+    self.rocks:draw(pass, self, f, it)
     pass:clearInput(1)
     pass:clearInput(2)
 end
@@ -1058,6 +1073,7 @@ function PlanetTerrain:drawShadow(pass, cas, light)
         end
     end
     pass:clearInput(0)
+    self.rocks:drawShadow(pass, self, f, cas, frame)
 end
 
 local pipelineState

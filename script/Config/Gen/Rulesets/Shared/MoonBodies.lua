@@ -43,6 +43,8 @@ local function airless(look)
     look.ocean, look.oceanColor = NO, BLACK
     look.clouds, look.cloudColor = NO, WHITE
     look.air, look.sky, look.haze = NO, fixed({ 1, 1, 1 }), NO
+    -- Regolith with few rocks between its craters, many on their rims.
+    look.rocks, look.rocksRough = look.rocks or fixed(0.02), look.rocksRough or fixed(0.35)
     look.bands, look.storms = NO, NO
     for _, key in ipairs({ "ice", "cracks", "lava", "lavaHeat", "volcanoes", "maria", "rays", "lumpy", "craters" }) do
         look[key] = look[key] or NO

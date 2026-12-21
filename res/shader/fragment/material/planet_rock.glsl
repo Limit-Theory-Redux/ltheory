@@ -1,0 +1,86 @@
+/* -- Loose rocks on a planet's terrain (vertex/terrain_rock) -------------------------------------------
+   Lit as the ground they lie on (include/planet_surface): the star's light in its shadow map
+   (include/planet_sun_shadow), its sky's, what the ground round them sends back, the nebula's, and the air
+   between them and the eye.
+   - Colour: the bare rock of its world's palette, each rock a little its own, speckled and stained; dust of
+     the ground's colour on its tops and round its foot; snow on its tops where it lies on the ground.
+   - Shape: grain and pits down to centimetres turn the light, each until its size is a pixel's.
+----------------------------------------------------------------------------- */
+
+#include fragment
+#include planet_sun_shadow
+#include deferred
+#include math
+#include color
+#include gamma
+#include noise
+#include scattering2
+#include draw_block
+#include space_fog
+#include planet_light
+#include planet_material
+#include planet_detail
+
+// Gradient noise of wavelength `metres` over the stone, faded out as a pixel (`footM`) comes to span it: x its
+// value, yzw its gradient times the wavelength.
+vec4 stone(vec3 p, float metres, float footM, uint salt) {
+  float fade = detailFade(footM, 1.0 / metres);
+  if (fade <= 0.0) return vec4(0.0);
+  vec3 q = p / metres;
+  return fade * gradNoiseDAt(floor(q), fract(q), salt);
+}
+
+void main() {
+  vec3 L = starDir;
+  vec3 V = normalize(pos - eye);
+  vec3 up = normalize(vertNormal);
+  float snowAt = floor(uv.y) / 15.0;
+  float tint = saturate((fract(uv.y) - 0.05) / 0.9);
+  float above = uv.x;
+
+  float footM = length(fwidth(vertPos));
+  vec4 broad = stone(vertPos, 0.5, footM, 61u);
+  vec4 grain = stone(vertPos, 0.11, footM, 62u);
+  vec4 fine = stone(vertPos, 0.02, footM, 63u);
+  vec3 turn = 0.18 * broad.yzw + 0.16 * grain.yzw + 0.12 * fine.yzw;
+  vec3 N = normalize(normal);
+  N = normalize(N - (mat3(mWorldIT) * turn) * (1.0 / max(length(mWorldIT[0].xyz), 1e-30)) * 0.6);
+  float facing = dot(N, up);
+
+  vec3 bare = mix(colorPeak, colorHigh, 0.35 + 0.3 * tint) * mix(0.7, 1.15, tint);
+  vec3 albedo = bare * (1.0 + 0.25 * broad.x + 0.22 * grain.x + 0.18 * fine.x);
+  float dust = max(0.6 * smoothstep(0.55, 0.95, facing + 0.25 * broad.x), 1.0 - smoothstep(0.0, 0.25, above));
+  albedo = mix(albedo, colorHigh * (0.95 + 0.1 * grain.x), 0.7 * dust);
+  float snow = snowAt * smoothstep(0.45, 0.7, facing + 0.2 * grain.x);
+  albedo = mix(albedo, vec3(0.8, 0.82, 0.85), snow);
+
+  float shadow = planetSunShadow(pos, up, L);
+  vec3 sun = kExposure * (ubo_starLight.xyz / 1.5) * planetNebulaTint(L);
+  float upL = dot(up, L);
+  vec3 beamT = sunThroughAir(pos - mWorld[3].xyz, L, drawScale.x, drawScale.x * atmoScale, sky, haze, air);
+  float terminator = smoothstep(-0.06 - 0.1 * air, 0.12, upL);
+  vec3 beam = sun * beamT * (shadow * terminator);
+  // The sky over it and the ground under it: less of the sky low between the rock and the ground.
+  float open = mix(0.45, 1.0, smoothstep(-0.05, 0.6, above));
+  float skyView = (0.5 + 0.5 * facing) * open;
+  vec3 skyLit = air > 0.0 ? sun * planetSkyShare(upL, beamT) : vec3(0.0);
+  vec3 ground = mix(colorHigh, vec3(0.8), snowAt);
+  vec3 levelLit = beam * max(upL, 0.0) + skyLit;
+  vec3 color = albedo * (beam * max(dot(N, L), 0.0) + skyLit * skyView
+                         + ground * levelLit * (0.5 - 0.5 * facing) * open);
+  color += albedo * linear(textureLod(irMap, N, 10.0).xyz) * 0.4 * open;
+
+  vec3 trans;
+  vec4 atmo = atmospherePlanetSpan(V, eye - mWorld[3].xyz, length(pos - eye), 0.0, drawScale.x,
+                                   drawScale.x * atmoScale, sky, haze, air, trans);
+  color = atmo.xyz + color * trans;
+
+  FRAGMENT_CORRECT_DEPTH;
+
+  setAlbedo(color);
+  setAlpha(1.0);
+  setDepth();
+  setNormal(N);
+  setRoughness(1.0);
+  setMaterial(Material_NoShade);
+}

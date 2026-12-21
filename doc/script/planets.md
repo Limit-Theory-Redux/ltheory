@@ -91,6 +91,7 @@ its temperature.
 | `dunes` | its sand's supply (0 none): sand seas on its low ground, their dunes from scattered crescents to ridges |
 | `lowlands` | continents worn to low plains (Terran, Ocean 1; Rocky 1, below 250 K 0.3; Desert 0.4; others 0) |
 | `bands`, `storms` | a giant's belts, and its storms |
+| `rocks`, `rocksRough` | the share of its ground under loose rocks, on open plains and on its roughest ground |
 | `plants` | how much of its ground plants cover where it is warm and wet enough (Terran, Ocean: 1) |
 
 A world without air draws its look without sky, haze, clouds or dunes (`PlanetLook.withoutAir`).
@@ -360,6 +361,17 @@ Within a few hundred metres, the ground's own material takes over from the far b
   wide, and the grass thins out with distance into the ground's own plants. `material/planet_grass`
   lights them as the ground: the star's light through the air and its shadow map, the sky's, and the
   light through a blade when the star is behind it.
+- **Rocks.** `TerrainRocks` scatters loose rocks near the eye in three ranges of size, each on patches as wide
+  as it is seen far: stones of 0.1 to 0.35 m to 55 m, rocks to 1 m to 160 m, boulders to 5 m to 650 m.
+  - `gen/terrain_rocks` places a patch's once, a tile of an atlas, one rock a cell at most. How many of each
+    size follows counts on Mars and the Moon: rocks of `D` metres and more cover k exp(-q D) of the ground,
+    q = 1.79 + 0.152 / k (Golombek and Rapp 1997). k is the look's `rocks` on open plains and `rocksRough` on
+    scree and blocky country; clusters gather and thin them, sand and sheer walls have next to none.
+  - Each stands on the finest patches' ground, so it does not move as the patches under it refine.
+  - `include/terrain_rock` makes each a block of its own: a ball stretched and cut by random planes, turned and
+    partly buried. It shrinks away before it is a pixel wide. `material/planet_rock` lights it as the ground.
+  - Boulders cast into the star's shadow map (smaller rocks span too few of its texels). Nothing collides with
+    any of them.
 - **Sea.** On the mesh the sea is where the ground lies at its level, so the coastline is the mesh's
   own. Close up its surface has waves at three scales drifting with the wind, a Fresnel reflection of
   the sky along the reflected ray (`atmospherePlanetSpan`), the light scattered back from beneath,
