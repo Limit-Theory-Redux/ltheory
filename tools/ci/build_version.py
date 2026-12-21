@@ -36,19 +36,34 @@ def sanitize_branch(branch: str) -> str:
 
 
 def compute_release_build(
-    github_ref: str, next_version: str, sha_short: str
+    github_ref: str, next_version: str, sha_short: str, signed: bool = False
 ) -> tuple[str, str, str]:
-    """Compute and validate (build, kind, tag) for release.yaml."""
+    """Compute and validate (build, kind, tag) for release.yaml.
+
+    A version tag must name the version in Cargo.toml (or a pre-release of
+    it, `v0.8.0-rc.1` for 0.8.0); a release's archives would otherwise say one
+    version and its game another. `signed` on main is a signed release of the
+    Cargo.toml version, published under `v<version>`.
+    """
     if github_ref.startswith("refs/tags/v"):
         tag = github_ref[len("refs/tags/") :]
         build = tag[1:]
         kind = "tagged"
         validate_version(tag, label="release tag")
         validate_version(build, label="release build version")
+        validate_version(next_version, label="package version")
+        if build != next_version and not build.startswith(f"{next_version}-"):
+            raise ValueError(
+                f"Release tag {tag!r} does not match the version in Cargo.toml "
+                f"({next_version!r}). Bump the version first (Actions > Bump patch "
+                "version / Bump minor version), then release it."
+            )
         return build, kind, tag
 
     if github_ref == "refs/heads/main":
         validate_version(next_version, label="package version")
+        if signed:
+            return next_version, "tagged", f"v{next_version}"
         validate_version(sha_short, label="short commit SHA")
         tag = "latest"
         build = f"{next_version}-{sha_short}"
@@ -141,10 +156,16 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         if args.command == "release":
+            release_kind = os.environ.get("RELEASE_KIND", "") or "nightly"
+            if release_kind not in ("nightly", "signed"):
+                raise ValueError(
+                    f"Invalid RELEASE_KIND {release_kind!r} (expected 'nightly' or 'signed')"
+                )
             build, kind, tag = compute_release_build(
                 github_ref=os.environ.get("GITHUB_REF", ""),
                 next_version=os.environ.get("NEXT_VERSION", ""),
                 sha_short=os.environ.get("SHA_SHORT", ""),
+                signed=release_kind == "signed",
             )
             print(f"A {kind} build: {build}, published as '{tag}'")
             _write_github_output(

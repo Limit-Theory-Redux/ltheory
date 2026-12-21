@@ -21,12 +21,14 @@ local Items = require("Shared.Registries.Items")
 ---@field platingCredit number|nil
 ---@field berths boolean|nil
 ---@field hot table<integer, { units: integer, coolsAt: number }[]>|nil
+---@field version integer
 ---@overload fun(self: StockComponent, capacity: number|nil): StockComponent subclass internal
 ---@overload fun(capacity: number|nil): StockComponent subclass external
 local StockComponent = Subclass("StockComponent", Component, function(self, capacity)
     self:setComponentName("EconomyStock")
     self.units = {}
     self.capacity = capacity -- nil: no limit
+    self.version = 0
 end)
 
 ---@param capacity number|nil mass the hold takes, nil for no limit
@@ -44,7 +46,7 @@ end
 ---@return boolean
 local function isHull(def)
     if not def then return false end
-    local Hulls = package.loaded["Shared.Registries.Hulls"] --[[@as { forItem?: fun(self: any, id: integer): any }|nil]]
+    local Hulls = package.loaded["Shared.Registries.Hulls"] --[[@as { forItem?: fun(self: unknown, id: integer): unknown }|nil]]
     if Hulls and Hulls.forItem and Hulls:forItem(def.id) then return true end
     -- The registry is not loaded everywhere (the headless tools): the hulls
     -- are the "... Hull" constructs
@@ -132,6 +134,7 @@ function StockComponent:add(itemId, units)
     if room < units then units = math.floor(room) end
     if units <= 0 then return 0 end
     self.units[itemId] = (self.units[itemId] or 0) + units
+    self.version = self.version + 1
     return units
 end
 
@@ -145,6 +148,7 @@ function StockComponent:restore(itemId, units)
     units = math.floor(units or 0)
     if units <= 0 then return 0 end
     self.units[itemId] = (self.units[itemId] or 0) + units
+    self.version = self.version + 1
     return units
 end
 
@@ -162,6 +166,7 @@ function StockComponent:remove(itemId, units)
     self.units[itemId] = held > 0 and held or nil
     -- Clean units went first: the hot ones go only once nothing else is left
     self:clampHot(itemId)
+    self.version = self.version + 1
     return units
 end
 
@@ -305,6 +310,7 @@ function StockComponent:set(itemId, units)
     units = math.floor(units or 0)
     self.units[itemId] = units > 0 and units or nil
     self:clampHot(itemId)
+    self.version = self.version + 1
 end
 
 --- Every item held, as a list of `{ item = ItemDefinition, units = integer }`,
@@ -337,6 +343,7 @@ end
 function StockComponent:clear()
     self.units = {}
     self.hot = nil
+    self.version = self.version + 1
 end
 
 return StockComponent

@@ -1,5 +1,15 @@
 local Component = require("Core.ECS.Component")
 
+---@class ExplosionEffectComponentConfig
+---@field seed? GameSeed|number
+---@field size? number
+---@field duration? number
+---@field loop? boolean
+---@field flare? boolean
+---@field lightColor? Color
+---@field lightIntensity? number
+---@field lightRadius? number
+
 ---@class ExplosionEffectComponent: Component
 ---@field seed number
 ---@field size number
@@ -12,7 +22,7 @@ local Component = require("Core.ECS.Component")
 ---@field lightColor Color|nil
 ---@field lightRadius number|nil
 ---@field renderProven boolean|nil
----@overload fun(config?: table): ExplosionEffectComponent
+---@overload fun(config?: ExplosionEffectComponentConfig): ExplosionEffectComponent
 ---Data-only parameters and runtime state for a volumetric explosion effect.
 ---Behavior (aging, looping, teardown, light envelope) lives in
 ---ExplosionEffectSystem; rendering reads this component in the additive pass.
@@ -27,12 +37,14 @@ local Component = require("Core.ECS.Component")
 ---Flare: with `flare` true, ExplosionEffectSystem:drawFlares draws a lens
 ---flare for the ignition flash.
 local ExplosionEffectComponent = Subclass("ExplosionEffectComponent", Component, function(self, config)
+    ---@cast self ExplosionEffectComponent
+    ---@cast config ExplosionEffectComponentConfig|nil
     config = config or {}
     self:setComponentName("ExplosionEffect")
 
     -- Static visual parameters.
     ---Deterministic shader seed (per-instance noise variation).
-    self.seed = config.seed or 0
+    self.seed = (config.seed or 0) --[[@as number]]
     ---World-unit fireball radius (billboard half-extent).
     self.size = config.size or 10.0
 

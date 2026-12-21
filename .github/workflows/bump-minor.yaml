@@ -1,0 +1,20 @@
+name: Bump minor version
+
+# Actions > Bump minor version > Run workflow (on main): opens a pull request
+# bumping the version (0.7.1 -> 0.8.0). Merge it, then release it with
+# Actions > Release > Run workflow > signed.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  bump:
+    uses: ./.github/workflows/_bump-version.yaml
+    with:
+      part: minor
+    permissions:
+      contents: write
+      pull-requests: write

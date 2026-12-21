@@ -326,7 +326,7 @@ function PlayerController:update(dt)
     if self.dead then return end
     -- Travel drive always updates (even with map open — ship keeps moving)
     local ShipActions = require("Input.ActionBindings.ShipActions")
-    for _, binding in pairs(ShipActions --[[@as table<string, { update: fun(self: table<string, any>, dt: number) }>]]) do
+    for _, binding in pairs(ShipActions --[[@as table<string, { update: fun(self: unknown, dt: number) }>]]) do
         binding:update(dt)
     end
     TravelDriveSystem:update(dt, self.ship)

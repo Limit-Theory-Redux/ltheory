@@ -69,7 +69,7 @@ function WeaponDefinition.new(args)
     end
 
     ---@class WeaponDefinition
-    local definition = setmetatable({}, WeaponDefinition --[[@as table]])
+    local definition = setmetatable({}, WeaponDefinition --[[@as table<string, unknown>]])
     for field, value in pairs(args --[[@as table<string, TableVal>]]) do
         (definition --[[@as table<string, TableVal>]])[field] = value
     end

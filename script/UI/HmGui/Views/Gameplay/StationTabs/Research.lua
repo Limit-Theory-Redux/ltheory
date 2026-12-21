@@ -350,14 +350,20 @@ local function patternDetail(width, height, hangar)
         StationFrame.pair(inner, "Made from", from.displayName, C.TEXT)
         if SovereignResearch:knows(f) then
             local price = SovereignResearch.buildPrice(f)
-            StationFrame.pair(inner, "Build", StationFrame.credits(price), PlayerWallet:has(price) and C.GAIN or C.WARN)
-            local can = SovereignResearch:isHub(dock) and hangar ~= nil
+            local atHub = SovereignResearch:isHub(dock)
+            local hasCredits = PlayerWallet:has(price)
+            StationFrame.pair(inner, "Build", StationFrame.credits(price), hasCredits and C.GAIN or C.WARN)
+            local can = atHub and hangar ~= nil and hasCredits
             if button("BUILD ONE", { kind = "primary", width = 240, height = 38, size = 13, enabled = can }) then
                 local ok, why = SovereignResearch:build(dock, f, hangar)
                 notify(ok and string.format("%s built: in your storage here.", f.displayName)
                     or StationFrame.failureText("Cannot build it", why), ok, ok and "trade_buy" or nil)
             end
-            if not can then txt("Built at the hub.", F.BODY, 13, C.WARN) end
+            if not can then
+                local reason = not atHub and "Built at the hub."
+                    or (not hasCredits and "Not enough credits." or "No storage here.")
+                txt(reason, F.BODY, 13, C.WARN)
+            end
         else
             local cost, minutes = SovereignResearch.patternCost(from)
             local captured = hangar and from.itemId and hangar:count(from.itemId) or 0

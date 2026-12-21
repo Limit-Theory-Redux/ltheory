@@ -1,5 +1,21 @@
 local Component = require("Core.ECS.Component")
 
+---@class TurretConfig
+---@field localRotation? Quat
+---@field weaponId? integer
+---@field weaponRef? ProceduralContentRef
+---@field pairId? string
+---@field mountSizeClass? string
+---@field mountRole? string
+---@field surfaceBand? string
+---@field trackingModuleRef? ProceduralContentRef
+---@field trackingModuleStats? table<string, number>
+---@field yawMin? number
+---@field yawMax? number
+---@field pitchMin? number
+---@field pitchMax? number
+---@field traverseRate? number
+
 ---@class TurretComponent: Component
 ---@field mountId string
 ---@field localPosition Position
@@ -33,12 +49,12 @@ local Component = require("Core.ECS.Component")
 ---@field inRange boolean|nil
 ---@field hasLineOfSight boolean|nil
 ---@field shotGlow number|nil how recently it fired: 1 at the shot, fading out (the HUD's flash)
----@overload fun(mountId: string, localPosition: Position, config?: table): TurretComponent
+---@overload fun(mountId: string, localPosition: Position, config?: TurretConfig): TurretComponent
 local TurretComponent = Subclass("TurretComponent", Component, function(self, mountId, localPosition, config)
     ---@cast self TurretComponent
     ---@cast mountId string
     ---@cast localPosition Position
-    ---@cast config table|nil
+    ---@cast config TurretConfig|nil
     self:setComponentName("Turret")
 
     assert(type(mountId) == "string" and #mountId > 0)

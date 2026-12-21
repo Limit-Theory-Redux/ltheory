@@ -43,7 +43,7 @@ function Fields:fail(message, ...)
 end
 
 --- A value a TOML file can hold.
----@alias TomlValue number|string|boolean|table
+---@alias TomlValue number|string|boolean|table<string|integer, unknown>
 
 --- A field as the TOML has it, unchecked.
 ---@param key string

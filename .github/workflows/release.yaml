@@ -7,14 +7,31 @@ name: Release
 #     SHA256SUMS), and attested with SLSA build provenance. Here the key is
 #     required, and a missing or malformed one fails the run.
 #   * workflow_dispatch on main (Actions > Release > Run workflow) makes a
-#     *nightly*: updates the `latest` tag and release in place, marked a
-#     prerelease, without Minisign signatures, and attested with SLSA build
-#     provenance. Ordinary commits to main do not trigger platform builds.
+#     *nightly* by default: updates the `latest` tag and release in place,
+#     marked a prerelease, without Minisign signatures, and attested with SLSA
+#     build provenance. Ordinary commits to main do not trigger platform builds.
+#   * workflow_dispatch on main with "signed" makes the same *release* a tag
+#     push would, for the version in Cargo.toml: it creates the `v<version>`
+#     tag on the commit it built, and refuses if that tag already exists.
+#     Bump the version first (Actions > Bump patch version / Bump minor
+#     version), merge that pull request, then run this.
+#
+# A version tag must name the version in Cargo.toml (tools/ci/build_version.py
+# refuses one that does not), so a release's game says the version it is
+# published under.
 on:
   push:
     tags:
       - "v*"
   workflow_dispatch:
+    inputs:
+      release:
+        description: "nightly: unsigned, updates 'latest'. signed: a signed release of the version in Cargo.toml"
+        type: choice
+        options:
+          - nightly
+          - signed
+        default: nightly
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -37,13 +54,30 @@ jobs:
         with:
           persist-credentials: false
       # A tag names its own build (v0.2.0 -> 0.2.0, which is what the engine
-      # reports); a commit on main is named by the package version and the
-      # commit it came from.
+      # reports) and must be the version in Cargo.toml; a nightly off main is
+      # named by the package version and the commit it came from; a signed
+      # run off main is the package version.
       - name: Generate build version
         id: build_name
         uses: ./.github/actions/gen-build-version
         with:
           mode: release
+          release_kind: ${{ inputs.release }}
+      # A signed run creates its tag: one that exists was released already.
+      - name: Refuse a version already released
+        if: github.event_name == 'workflow_dispatch' && steps.build_name.outputs.kind == 'tagged'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ steps.build_name.outputs.tag }}
+        run: |
+          set -euo pipefail
+          if gh api "repos/${REPO}/git/ref/tags/${TAG}" >/dev/null 2>&1; then
+            echo "Tag ${TAG} already exists: that version was released. Bump the version first (Actions > Bump patch version / Bump minor version)." >&2
+            exit 1
+          fi
+          echo "Releasing ${TAG}."
 
   build-platforms:
     needs: gen-build-version
@@ -227,6 +261,8 @@ jobs:
             SLSA build provenance attestations are published for all archives and `SHA256SUMS` (verify with `gh attestation verify <file> --repo ${{ github.repository }}`).
             ${{ needs.gen-build-version.outputs.kind == 'tagged' && 'Each archive and `SHA256SUMS` has a Minisign signature (`.minisig` / `SHA256SUMS.minisig`) beside it.' || 'A nightly build off main without Minisign signatures (verify with `gh attestation verify`). Minisign-signed archives come with tagged releases.' }}
           tag_name: ${{ needs.gen-build-version.outputs.tag }}
+          # A signed run off main creates its tag on the commit it built
+          target_commitish: ${{ github.sha }}
           draft: false
           prerelease: ${{ needs.gen-build-version.outputs.kind != 'tagged' }}
           fail_on_unmatched_files: true

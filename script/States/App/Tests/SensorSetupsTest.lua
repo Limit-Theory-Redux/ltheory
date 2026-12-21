@@ -251,7 +251,7 @@ for index, setup in ipairs(Setups) do
         step(0, function(game) -- scanning the freighter until it reads its identity
             local sensor = game.playerShip:get(SensorComponents.Sensor)
             ---@cast sensor SensorComponent
-            local data = game.scenarioData --[[@as table<string, any>]]
+            local data = game.scenarioData --[[@as { scanFrames?: integer }]]
             data.scanFrames = (data.scanFrames or 0) + 1
             local read = sensor:getState().reads[viewOf(game, "Freighter")] or 0
             if read >= 3 or data.scanFrames > SCAN_FRAME_LIMIT then

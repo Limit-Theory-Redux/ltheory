@@ -193,7 +193,7 @@ local function readbackChecks()
 end
 
 function TexKinds:onInit()
-    check('RGB8 is gone', (TexFormat --[[@as table<string, any>]]).RGB8 == nil)
+    check('RGB8 is gone', (TexFormat --[[@as table<string, unknown>]]).RGB8 == nil)
     check('TexUsage bits', TexUsage.Sampled == 1 and TexUsage.CopyDst == 8)
 
     -- 2D, full chain, RGBA8 bytes in the texture's own layout.

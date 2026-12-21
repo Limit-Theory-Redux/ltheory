@@ -68,7 +68,7 @@ function BeamDefinition.new(args)
     end
 
     ---@class BeamDefinition
-    local definition = setmetatable({}, BeamDefinition --[[@as table]])
+    local definition = setmetatable({}, BeamDefinition --[[@as table<string, unknown>]])
     definition.kind = Enums.Weapon.Effect.Beam
     for field, value in pairs(args --[[@as table<string, TableVal>]]) do
         (definition --[[@as table<string, TableVal>]])[field] = value

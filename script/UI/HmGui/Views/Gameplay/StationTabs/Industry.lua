@@ -11,7 +11,7 @@ local px, txt, cell = StationFrame.px, StationFrame.txt, StationFrame.cell
 local grouped, clip = StationFrame.grouped, StationFrame.clip
 local button, rule = StationFrame.button, StationFrame.rule
 local RIGHT = AlignHorizontal.Right
-local game, stationKey, notify = S.game, S.stationKey, S.notify
+local game, stationKey, notify, panelled = S.game, S.stationKey, S.notify, S.panelled
 
 local StationTabs = {}
 ------------------------------------------------------------------------------
@@ -55,7 +55,7 @@ function StationTabs.industry(station, W, H)
     local g = game()
     local key = stationKey()
     if not key then
-        StationTabs.panelled("INDUSTRY", "not docked", nil, W, H)
+        panelled("INDUSTRY", "not docked", nil, W, H)
         return
     end
     local st = state.industry

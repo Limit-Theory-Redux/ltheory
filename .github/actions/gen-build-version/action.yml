@@ -5,6 +5,10 @@ inputs:
   mode:
     description: "Build version mode ('ci' or 'release')"
     required: true
+  release_kind:
+    description: "Release mode only: 'nightly' (default), or 'signed' for a signed release of the Cargo.toml version off main"
+    required: false
+    default: "nightly"
 
 outputs:
   build:
@@ -25,6 +29,7 @@ runs:
       shell: bash
       env:
         BUILD_MODE: ${{ inputs.mode }}
+        RELEASE_KIND: ${{ inputs.release_kind }}
       run: |
         set -euo pipefail
         case "$BUILD_MODE" in

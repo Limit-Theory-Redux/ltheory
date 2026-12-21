@@ -28,13 +28,17 @@ local PlayerFactories = require("Modules.Economy.Managers.PlayerFactories")
 ---@field totalMissingTypes integer
 
 ---@class ShoppingList
+---@field entries ShoppingListEntry[]
+---@field version integer
 local ShoppingList = {
     ---@type ShoppingListEntry[]
     entries = {},
+    version = 0,
 }
 
 function ShoppingList:reset()
     self.entries = {}
+    self.version = self.version + 1
 end
 
 ---@return { entries: ShoppingListEntry[] }
@@ -50,6 +54,7 @@ end
 ---@param data { entries?: { recipeId?: integer|string, qty?: integer|string }[] }|nil
 function ShoppingList:restore(data)
     self.entries = {}
+    self.version = self.version + 1
     if type(data) ~= "table" or type(data.entries) ~= "table" then return end
     for _, e in ipairs(data.entries) do
         local rawId = tonumber(e.recipeId)
@@ -78,10 +83,12 @@ function ShoppingList:addRecipe(recipeId, qty)
     for _, e in ipairs(self.entries) do
         if e.recipeId == recipeId then
             e.qty = math.min(999, e.qty + add)
+            self.version = self.version + 1
             return
         end
     end
     self.entries[#self.entries + 1] = { recipeId = recipeId, qty = math.min(999, add) }
+    self.version = self.version + 1
 end
 
 ---@param recipeId integer
@@ -95,6 +102,7 @@ function ShoppingList:setQty(recipeId, qty)
             else
                 e.qty = math.min(999, n)
             end
+            self.version = self.version + 1
             return
         end
     end
@@ -107,6 +115,7 @@ end
 
 function ShoppingList:clear()
     self.entries = {}
+    self.version = self.version + 1
 end
 
 ---@param recipeId integer
