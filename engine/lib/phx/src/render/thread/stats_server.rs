@@ -270,20 +270,20 @@ fn is_allowed_profile_toggle_request(headers: &[tiny_http::Header], port: u16) -
         .iter()
         .filter(|h| h.field.equiv("Sec-Fetch-Site"))
         .map(|h| h.value.as_str().trim());
-    if let Some(site) = fetch_sites.next() {
-        if fetch_sites.next().is_some() || !site.eq_ignore_ascii_case("same-origin") {
-            return false;
-        }
+    if let Some(site) = fetch_sites.next()
+        && (fetch_sites.next().is_some() || !site.eq_ignore_ascii_case("same-origin"))
+    {
+        return false;
     }
 
     let mut origins = headers
         .iter()
         .filter(|h| h.field.equiv("Origin"))
         .map(|h| h.value.as_str().trim());
-    if let Some(origin) = origins.next() {
-        if origins.next().is_some() || !is_allowed_origin(origin, port) {
-            return false;
-        }
+    if let Some(origin) = origins.next()
+        && (origins.next().is_some() || !is_allowed_origin(origin, port))
+    {
+        return false;
     }
 
     let mut requested_with = headers
