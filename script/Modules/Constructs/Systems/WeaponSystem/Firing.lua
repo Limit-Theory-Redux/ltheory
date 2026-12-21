@@ -114,7 +114,9 @@ local function updateFromTrackingBuffers(self, state, buf)
         turret.shotGlow = shotGlow > 0 and shotGlow or 0
 
         local hasSol = bufActive and bufHasSolution[i] == 1
+        ---@type number, number, number
         local sx, sy, sz
+        ---@type number, number, number
         local tx, ty, tz
         if bufActive then
             sx, sy, sz = bufSrcX[i], bufSrcY[i], bufSrcZ[i]

@@ -651,35 +651,35 @@ local function ensureTrackingBuffers(state, mountCount)
         weapon = {},
         targetBody = {},
         swayBasis = {},
-        hasSolution = ffi.new("uint8_t[?]", size),
-        aimReady = ffi.new("uint8_t[?]", size),
-        modelCode = ffi.new("uint8_t[?]", size),
-        hasTargetPointLocal = ffi.new("uint8_t[?]", size),
-        hasSwayBasis = ffi.new("uint8_t[?]", size),
-        ready = ffi.new("uint8_t[?]", size),
-        fireable = ffi.new("uint8_t[?]", size),
-        warmTime = ffi.new("double[?]", size),
-        srcX = ffi.new("double[?]", size),
-        srcY = ffi.new("double[?]", size),
-        srcZ = ffi.new("double[?]", size),
-        tgtX = ffi.new("double[?]", size),
-        tgtY = ffi.new("double[?]", size),
-        tgtZ = ffi.new("double[?]", size),
-        locX = ffi.new("double[?]", size),
-        locY = ffi.new("double[?]", size),
-        locZ = ffi.new("double[?]", size),
-        aimX = ffi.new("double[?]", size),
-        aimY = ffi.new("double[?]", size),
-        aimZ = ffi.new("double[?]", size),
-        offX = ffi.new("double[?]", size),
-        offY = ffi.new("double[?]", size),
-        offZ = ffi.new("double[?]", size),
-        angX = ffi.new("double[?]", size),
-        angY = ffi.new("double[?]", size),
-        solTime = ffi.new("double[?]", size),
-        solConf = ffi.new("double[?]", size),
-        swayPhase = ffi.new("double[?]", size),
-        swayTime = ffi.new("double[?]", size),
+        hasSolution = ffi.new("uint8_t[?]", size) --[[@as integer[] ]],
+        aimReady = ffi.new("uint8_t[?]", size) --[[@as integer[] ]],
+        modelCode = ffi.new("uint8_t[?]", size) --[[@as integer[] ]],
+        hasTargetPointLocal = ffi.new("uint8_t[?]", size) --[[@as integer[] ]],
+        hasSwayBasis = ffi.new("uint8_t[?]", size) --[[@as integer[] ]],
+        ready = ffi.new("uint8_t[?]", size) --[[@as integer[] ]],
+        fireable = ffi.new("uint8_t[?]", size) --[[@as integer[] ]],
+        warmTime = ffi.new("double[?]", size) --[[@as number[] ]],
+        srcX = ffi.new("double[?]", size) --[[@as number[] ]],
+        srcY = ffi.new("double[?]", size) --[[@as number[] ]],
+        srcZ = ffi.new("double[?]", size) --[[@as number[] ]],
+        tgtX = ffi.new("double[?]", size) --[[@as number[] ]],
+        tgtY = ffi.new("double[?]", size) --[[@as number[] ]],
+        tgtZ = ffi.new("double[?]", size) --[[@as number[] ]],
+        locX = ffi.new("double[?]", size) --[[@as number[] ]],
+        locY = ffi.new("double[?]", size) --[[@as number[] ]],
+        locZ = ffi.new("double[?]", size) --[[@as number[] ]],
+        aimX = ffi.new("double[?]", size) --[[@as number[] ]],
+        aimY = ffi.new("double[?]", size) --[[@as number[] ]],
+        aimZ = ffi.new("double[?]", size) --[[@as number[] ]],
+        offX = ffi.new("double[?]", size) --[[@as number[] ]],
+        offY = ffi.new("double[?]", size) --[[@as number[] ]],
+        offZ = ffi.new("double[?]", size) --[[@as number[] ]],
+        angX = ffi.new("double[?]", size) --[[@as number[] ]],
+        angY = ffi.new("double[?]", size) --[[@as number[] ]],
+        solTime = ffi.new("double[?]", size) --[[@as number[] ]],
+        solConf = ffi.new("double[?]", size) --[[@as number[] ]],
+        swayPhase = ffi.new("double[?]", size) --[[@as number[] ]],
+        swayTime = ffi.new("double[?]", size) --[[@as number[] ]],
         pdShotIndices = {},
         planShotIndices = {},
         planShots = {},
@@ -772,7 +772,7 @@ function WeaponTrackingSystem:update(state, dt)
     local mountTargetTrackKeys = state.mountTargetTrackKeys
     local legacyMountTargets = state.mountTargetByMount
     local legacySurfaces = state.mountSurfaces
-    local legacySeeds = state.mountTargetPointSeeds
+    local legacySeeds = state.mountTargetPointSeeds --[[@as table<string, integer>|nil]]
     local legacyTrackKeys = state.contactTrackKeys
     local getResolvedWeapon = state.getResolvedWeapon
     local beamEffectKind = Enums.Weapon.Effect.Beam
@@ -795,6 +795,7 @@ function WeaponTrackingSystem:update(state, dt)
         local svx, svy, svz = sv.x, sv.y, sv.z
 
         -- Per-mount target: role groups may engage different contacts.
+        ---@type RigidBody|nil
         local mountTargetBody
         if mountTargetBodies ~= nil then
             mountTargetBody = mountTargetBodies[mountIndex] or targetBody
@@ -822,8 +823,11 @@ function WeaponTrackingSystem:update(state, dt)
 
         local targetPosition = mountTargetBody:getPos()
         local tpx, tpy, tpz = targetPosition.x, targetPosition.y, targetPosition.z
+        ---@type TargetSurface|nil
         local mountSurface
+        ---@type integer
         local pointSeed
+        ---@type string|nil
         local mountTrackKey
         if mountTargetBodies ~= nil then
             mountSurface = mountTargetSurfaces[mountIndex]
@@ -865,6 +869,7 @@ function WeaponTrackingSystem:update(state, dt)
         local targetScale = mountTargetBody.getScale and mountTargetBody:getScale() or 1
 
         local isBeam = effect.kind == beamEffectKind
+        ---@type integer, number, number, number, number, number
         local kind, solTime, solX, solY, solZ, solConf
         local beamSwayPhase = 0
         local basisValid = false

@@ -57,20 +57,37 @@ end
 ---that do not load libphx or install a ContactIndex shim.
 ---@return ContactIndex
 local function createFallbackContactIndex()
+    ---@type number[]
+    local px = {}
+    ---@type number[]
+    local py = {}
+    ---@type number[]
+    local pz = {}
+    ---@type integer[]
+    local ids = {}
+    ---@type integer[]
+    local foundIds = {}
+    ---@type number[]
+    local foundDist = {}
     local fallback = {
         count = 0,
-        px = {},
-        py = {},
-        pz = {},
-        ids = {},
-        foundIds = {},
-        foundDist = {},
+        px = px,
+        py = py,
+        pz = pz,
+        ids = ids,
+        foundIds = foundIds,
+        foundDist = foundDist,
         foundCount = 0,
     }
+    ---@param _ number
     function fallback:clear(_)
         self.count = 0
         self.foundCount = 0
     end
+    ---@param idx integer
+    ---@param x number
+    ---@param y number
+    ---@param z number
     function fallback:add(idx, x, y, z)
         local n = self.count + 1
         self.count = n
@@ -79,23 +96,29 @@ local function createFallbackContactIndex()
         self.py[n] = y
         self.pz[n] = z
     end
+    ---@return integer
     function fallback:getCount()
         return self.count
     end
+    ---@param x number
+    ---@param y number
+    ---@param z number
+    ---@param radius number
+    ---@return integer
     function fallback:query(x, y, z, radius)
         local fCount = 0
         if radius and radius >= 0 and radius == radius then
             local r2 = radius * radius
-            local px, py, pz, ids = self.px, self.py, self.pz, self.ids
+            local cpx, cpy, cpz, cids = self.px, self.py, self.pz, self.ids
             local fIds, fDist = self.foundIds, self.foundDist
             for i = 1, self.count do
-                local dx = px[i] - x
-                local dy = py[i] - y
-                local dz = pz[i] - z
+                local dx = cpx[i] - x
+                local dy = cpy[i] - y
+                local dz = cpz[i] - z
                 local d2 = dx * dx + dy * dy + dz * dz
                 if d2 <= r2 then
                     fCount = fCount + 1
-                    fIds[fCount] = ids[i]
+                    fIds[fCount] = cids[i]
                     fDist[fCount] = math.sqrt(d2)
                 end
             end
@@ -115,9 +138,13 @@ local function createFallbackContactIndex()
         self.foundCount = fCount
         return fCount
     end
+    ---@param k integer
+    ---@return integer
     function fallback:getFound(k)
         return self.foundIds[k + 1] or 0
     end
+    ---@param k integer
+    ---@return number
     function fallback:getFoundDistance(k)
         return self.foundDist[k + 1] or math.huge
     end

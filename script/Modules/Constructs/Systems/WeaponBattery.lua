@@ -197,35 +197,35 @@ end
 ---@field weapon WeaponDefinition[]
 ---@field targetBody (RigidBody|nil)[]
 ---@field swayBasis (BeamSwayBasis|nil)[]
----@field hasSolution ffi.cdata* uint8_t[]
----@field aimReady ffi.cdata* uint8_t[]
----@field modelCode ffi.cdata* uint8_t[]
----@field hasTargetPointLocal ffi.cdata* uint8_t[]
----@field hasSwayBasis ffi.cdata* uint8_t[]
----@field ready ffi.cdata* uint8_t[]
----@field fireable ffi.cdata* uint8_t[]
----@field warmTime ffi.cdata* double[]
----@field srcX ffi.cdata* double[]
----@field srcY ffi.cdata* double[]
----@field srcZ ffi.cdata* double[]
----@field tgtX ffi.cdata* double[]
----@field tgtY ffi.cdata* double[]
----@field tgtZ ffi.cdata* double[]
----@field locX ffi.cdata* double[]
----@field locY ffi.cdata* double[]
----@field locZ ffi.cdata* double[]
----@field aimX ffi.cdata* double[]
----@field aimY ffi.cdata* double[]
----@field aimZ ffi.cdata* double[]
----@field offX ffi.cdata* double[]
----@field offY ffi.cdata* double[]
----@field offZ ffi.cdata* double[]
----@field angX ffi.cdata* double[]
----@field angY ffi.cdata* double[]
----@field solTime ffi.cdata* double[]
----@field solConf ffi.cdata* double[]
----@field swayPhase ffi.cdata* double[]
----@field swayTime ffi.cdata* double[]
+---@field hasSolution integer[]
+---@field aimReady integer[]
+---@field modelCode integer[]
+---@field hasTargetPointLocal integer[]
+---@field hasSwayBasis integer[]
+---@field ready integer[]
+---@field fireable integer[]
+---@field warmTime number[]
+---@field srcX number[]
+---@field srcY number[]
+---@field srcZ number[]
+---@field tgtX number[]
+---@field tgtY number[]
+---@field tgtZ number[]
+---@field locX number[]
+---@field locY number[]
+---@field locZ number[]
+---@field aimX number[]
+---@field aimY number[]
+---@field aimZ number[]
+---@field offX number[]
+---@field offY number[]
+---@field offZ number[]
+---@field angX number[]
+---@field angY number[]
+---@field solTime number[]
+---@field solConf number[]
+---@field swayPhase number[]
+---@field swayTime number[]
 ---@field pdShotIndices integer[]
 ---@field planShotIndices integer[]
 ---@field planShots string[]
@@ -266,8 +266,8 @@ end
 ---@field mountTargetTrackKeys (string|nil)[]
 ---@field hasMountTargets boolean
 ---@field trackingBuffers WeaponTrackingBuffers|nil
----@field _aiCandidates WeaponContact[]|nil
----@field _aiFilteredCandidates WeaponContact[]|nil
+---@field _aiCandidates (WeaponContact|AITargetRecord)[]|nil
+---@field _aiFilteredCandidates (WeaponContact|AITargetRecord)[]|nil
 ---@field _aiSeenStamp integer|nil
 ---@field _cachedAIConfig WeaponAIConfig|nil
 ---@field _cachedAIConfigWeapon WeaponDefinition|nil
@@ -291,7 +291,6 @@ end
 ---@field contactTrackKeys table<RigidBody, string>|nil
 ---@field contactTracks table<string, ContactTrack>|nil
 ---@field mountSurfaces table<string, TargetSurface>|nil
----@field mountTargetPointSeeds table<string, integer>|nil
 ---@field weaponTargetEntity Entity|nil the focus target
 ---@field weaponTargetBody RigidBody|nil
 ---@field aiTargetRotationTimer number|nil
@@ -469,35 +468,35 @@ function WeaponBattery:ensureTrackingBuffers(mountCount)
         weapon = {},
         targetBody = {},
         swayBasis = {},
-        hasSolution = ffi.new("uint8_t[?]", size),
-        aimReady = ffi.new("uint8_t[?]", size),
-        modelCode = ffi.new("uint8_t[?]", size),
-        hasTargetPointLocal = ffi.new("uint8_t[?]", size),
-        hasSwayBasis = ffi.new("uint8_t[?]", size),
-        ready = ffi.new("uint8_t[?]", size),
-        fireable = ffi.new("uint8_t[?]", size),
-        warmTime = ffi.new("double[?]", size),
-        srcX = ffi.new("double[?]", size),
-        srcY = ffi.new("double[?]", size),
-        srcZ = ffi.new("double[?]", size),
-        tgtX = ffi.new("double[?]", size),
-        tgtY = ffi.new("double[?]", size),
-        tgtZ = ffi.new("double[?]", size),
-        locX = ffi.new("double[?]", size),
-        locY = ffi.new("double[?]", size),
-        locZ = ffi.new("double[?]", size),
-        aimX = ffi.new("double[?]", size),
-        aimY = ffi.new("double[?]", size),
-        aimZ = ffi.new("double[?]", size),
-        offX = ffi.new("double[?]", size),
-        offY = ffi.new("double[?]", size),
-        offZ = ffi.new("double[?]", size),
-        angX = ffi.new("double[?]", size),
-        angY = ffi.new("double[?]", size),
-        solTime = ffi.new("double[?]", size),
-        solConf = ffi.new("double[?]", size),
-        swayPhase = ffi.new("double[?]", size),
-        swayTime = ffi.new("double[?]", size),
+        hasSolution = ffi.new("uint8_t[?]", size) --[[@as integer[] ]],
+        aimReady = ffi.new("uint8_t[?]", size) --[[@as integer[] ]],
+        modelCode = ffi.new("uint8_t[?]", size) --[[@as integer[] ]],
+        hasTargetPointLocal = ffi.new("uint8_t[?]", size) --[[@as integer[] ]],
+        hasSwayBasis = ffi.new("uint8_t[?]", size) --[[@as integer[] ]],
+        ready = ffi.new("uint8_t[?]", size) --[[@as integer[] ]],
+        fireable = ffi.new("uint8_t[?]", size) --[[@as integer[] ]],
+        warmTime = ffi.new("double[?]", size) --[[@as number[] ]],
+        srcX = ffi.new("double[?]", size) --[[@as number[] ]],
+        srcY = ffi.new("double[?]", size) --[[@as number[] ]],
+        srcZ = ffi.new("double[?]", size) --[[@as number[] ]],
+        tgtX = ffi.new("double[?]", size) --[[@as number[] ]],
+        tgtY = ffi.new("double[?]", size) --[[@as number[] ]],
+        tgtZ = ffi.new("double[?]", size) --[[@as number[] ]],
+        locX = ffi.new("double[?]", size) --[[@as number[] ]],
+        locY = ffi.new("double[?]", size) --[[@as number[] ]],
+        locZ = ffi.new("double[?]", size) --[[@as number[] ]],
+        aimX = ffi.new("double[?]", size) --[[@as number[] ]],
+        aimY = ffi.new("double[?]", size) --[[@as number[] ]],
+        aimZ = ffi.new("double[?]", size) --[[@as number[] ]],
+        offX = ffi.new("double[?]", size) --[[@as number[] ]],
+        offY = ffi.new("double[?]", size) --[[@as number[] ]],
+        offZ = ffi.new("double[?]", size) --[[@as number[] ]],
+        angX = ffi.new("double[?]", size) --[[@as number[] ]],
+        angY = ffi.new("double[?]", size) --[[@as number[] ]],
+        solTime = ffi.new("double[?]", size) --[[@as number[] ]],
+        solConf = ffi.new("double[?]", size) --[[@as number[] ]],
+        swayPhase = ffi.new("double[?]", size) --[[@as number[] ]],
+        swayTime = ffi.new("double[?]", size) --[[@as number[] ]],
         pdShotIndices = {},
         planShotIndices = {},
         planShots = {},

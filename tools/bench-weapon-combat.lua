@@ -13,6 +13,7 @@ ffi.cdef[[
     typedef struct RigidBody { int id; } RigidBody;
 ]]
 
+---@type string
 local repoRoot = (function()
     local thisFile = debug.getinfo(1, "S").source:gsub("^@", "")
     return thisFile:match("^(.*)[/\\]tools[/\\]bench%-weapon%-combat%.lua$") or "."
@@ -43,28 +44,71 @@ end)
 
 -- Faithful pure-Lua mirror of engine/lib/phx/src/physics/contact_index.rs
 -- (reuses cell storage and found buffers to mirror Rust ContactIndex behavior)
+---@class ContactIndexMirrorBucket
+---@field n integer
+---@field [integer] integer
+
+---@class ContactIndexMirror : ContactIndex
+---@field cell number
+---@field count integer
+---@field px number[]
+---@field py number[]
+---@field pz number[]
+---@field ids integer[]
+---@field grid table<integer, ContactIndexMirrorBucket>
+---@field usedKeys integer[]
+---@field usedKeyCount integer
+---@field foundIds integer[]
+---@field foundDist number[]
+---@field foundCount integer
+---@field consideredCount integer
+---@field queryCount integer
+
+---@return ContactIndexMirror
 local function createContactIndexMirror()
+    ---@type number[]
+    local pxArr = {}
+    ---@type number[]
+    local pyArr = {}
+    ---@type number[]
+    local pzArr = {}
+    ---@type integer[]
+    local idsArr = {}
+    ---@type table<integer, ContactIndexMirrorBucket>
+    local gridMap = {}
+    ---@type integer[]
+    local usedKeysArr = {}
+    ---@type integer[]
+    local foundIdsArr = {}
+    ---@type number[]
+    local foundDistArr = {}
+    ---@type ContactIndexMirror
     local index = {
         cell = 1.0,
         count = 0,
-        px = {},
-        py = {},
-        pz = {},
-        ids = {},
-        grid = {},
-        usedKeys = {},
+        px = pxArr,
+        py = pyArr,
+        pz = pzArr,
+        ids = idsArr,
+        grid = gridMap,
+        usedKeys = usedKeysArr,
         usedKeyCount = 0,
-        foundIds = {},
-        foundDist = {},
+        foundIds = foundIdsArr,
+        foundDist = foundDistArr,
         foundCount = 0,
         consideredCount = 0,
         queryCount = 0,
     }
 
+    ---@param cx integer
+    ---@param cy integer
+    ---@param cz integer
+    ---@return integer
     local function cellKey(cx, cy, cz)
         return (cx + 1048576) * 4398046511104 + (cy + 1048576) * 2097152 + (cz + 1048576)
     end
 
+    ---@param cellSize number
     function index:clear(cellSize)
         self.cell = (cellSize and cellSize > 0 and cellSize < math.huge) and cellSize or 1.0
         self.count = 0
@@ -78,6 +122,10 @@ local function createContactIndexMirror()
         self.foundCount = 0
     end
 
+    ---@param id integer
+    ---@param x number
+    ---@param y number
+    ---@param z number
     function index:add(id, x, y, z)
         local slot = self.count + 1
         self.count = slot
@@ -89,6 +137,7 @@ local function createContactIndexMirror()
         local key = cellKey(math.floor(x / c), math.floor(y / c), math.floor(z / c))
         local bucket = self.grid[key]
         if not bucket then
+            ---@type ContactIndexMirrorBucket
             bucket = { n = 0 }
             self.grid[key] = bucket
         end
@@ -101,10 +150,16 @@ local function createContactIndexMirror()
         bucket[bn] = slot
     end
 
+    ---@return integer
     function index:getCount()
         return self.count
     end
 
+    ---@param x number
+    ---@param y number
+    ---@param z number
+    ---@param radius number
+    ---@return integer
     function index:query(x, y, z, radius)
         self.queryCount = self.queryCount + 1
         self.foundCount = 0
@@ -180,10 +235,14 @@ local function createContactIndexMirror()
         return fCount
     end
 
+    ---@param k integer
+    ---@return integer
     function index:getFound(k)
         return self.foundIds[k + 1] or 0
     end
 
+    ---@param k integer
+    ---@return number
     function index:getFoundDistance(k)
         return self.foundDist[k + 1] or math.huge
     end
@@ -201,8 +260,10 @@ rawset(table, "unpack", table.unpack or rawget(_G, "unpack"))
 
 local QuatMT = {}
 QuatMT.__index = QuatMT
-local identityQuat = setmetatable({ x = 0, y = 0, z = 0, w = 1 }, QuatMT)
+local identityQuat = setmetatable({ x = 0, y = 0, z = 0, w = 1 }, QuatMT) --[[@as Quat]]
 function QuatMT:__mul(_) return identityQuat end
+---@param v Vec3f
+---@return Vec3f
 function QuatMT:mulV(v) return Vec3f(v.x, v.y, v.z) end
 function QuatMT:inverse() return identityQuat end
 
@@ -214,9 +275,13 @@ HeadlessEnv.setGlobal("Quat", {
 HeadlessEnv.setGlobal("Intercept", {
     StepTrack = function(...)
         local n = select("#", ...)
-        local out = select(n - 1, ...)
-        local cx, cy, cz = select(11, ...)
-        local mx, my, mz = select(14, ...)
+        local out = select(n - 1, ...) --[[@as table<integer, number>]]
+        local cx = select(11, ...) --[[@as number]]
+        local cy = select(12, ...) --[[@as number]]
+        local cz = select(13, ...) --[[@as number]]
+        local mx = select(14, ...) --[[@as number]]
+        local my = select(15, ...) --[[@as number]]
+        local mz = select(16, ...) --[[@as number]]
         out[0], out[1], out[2] = cx, cy, cz
         out[3], out[4], out[5] = mx, my, mz
         out[6], out[7], out[8] = 0, 0, 0
@@ -224,10 +289,14 @@ HeadlessEnv.setGlobal("Intercept", {
     end,
     Solve = function(...)
         local n = select("#", ...)
-        local out = select(n - 1, ...)
-        local sx, sy, sz = select(1, ...)
-        local tx, ty, tz = select(7, ...)
-        local speed = select(22, ...)
+        local out = select(n - 1, ...) --[[@as table<integer, number>]]
+        local sx = select(1, ...) --[[@as number]]
+        local sy = select(2, ...) --[[@as number]]
+        local sz = select(3, ...) --[[@as number]]
+        local tx = select(7, ...) --[[@as number]]
+        local ty = select(8, ...) --[[@as number]]
+        local tz = select(9, ...) --[[@as number]]
+        local speed = select(22, ...) --[[@as number|nil]]
         local dx, dy, dz = tx - sx, ty - sy, tz - sz
         local dist = math.sqrt(dx * dx + dy * dy + dz * dz)
         local t = (speed and speed > 0) and (dist / speed) or 0
@@ -303,6 +372,18 @@ local WeaponBattery = require("Modules.Constructs.Systems.WeaponBattery")
 
 -- Non-allocating mock RigidBody (reuses internal Position/Vec3f/Quat so benchmark
 -- measures WeaponCombatSystem allocations rather than mock body getters)
+---@class BenchMockBody : RigidBody
+---@field _pos Position
+---@field _rot Quat
+---@field _vel Vec3f
+---@field _angVel Vec3f
+---@field _scale number
+---@field _radius number
+
+---@param x number
+---@param y number
+---@param z number
+---@return BenchMockBody
 local function makeBody(x, y, z)
     local pos = Position(x, y, z)
     local vel = Vec3f(0.01, 0, 0)
@@ -316,15 +397,17 @@ local function makeBody(x, y, z)
         _radius = 0.05,
     }
     function rb:getPos() return self._pos end
+    ---@param p Position
     function rb:setPos(p) self._pos.x, self._pos.y, self._pos.z = p.x, p.y, p.z end
     function rb:getRot() return self._rot end
+    ---@param r Quat
     function rb:setRot(r) self._rot = r end
     function rb:getVelocity() return self._vel end
     function rb:getVelocityA() return self._angVel end
     function rb:getScale() return self._scale end
     function rb:getBoundingRadius() return self._radius end
     function rb:toWorldScaled(_) return self._pos end
-    return rb
+    return rb --[[@as BenchMockBody]]
 end
 
 local function makeWorld()
@@ -334,12 +417,25 @@ local function makeWorld()
     }
 end
 
+---@class BenchSceneResult
+---@field shipCount integer
+---@field mountsPerShip integer
+---@field ticks integer
+---@field kbPerTick number
+---@field msPerTick number
+---@field avgConsidered number
+
+---@param shipCount integer
+---@param mountsPerShip integer
+---@param ticks integer
+---@return BenchSceneResult
 local function runScene(shipCount, mountsPerShip, ticks)
     -- Clean slate
     Registry:clear()
     local world = makeWorld()
     local combat = WeaponCombatSystem(world --[[@as Physics]])
     local weapon = assert(WeaponRegistry:get(Enums.Weapon.Type.Plasma))
+    ---@type Entity[]
     local entities = {}
 
     -- Place ships in clusters of 5 separated by 800 km (80 GU), well beyond
@@ -361,10 +457,13 @@ local function runScene(shipCount, mountsPerShip, ticks)
             CoreComponents.Health(5000),
             ConstructComponents.Targetable(team, "medium"))
         local shipBody = makeBody(cx, cy, cz)
-        local rbComp = ship:get(PhysicsComponents.RigidBody)
+        local rbComp = assert(ship:get(PhysicsComponents.RigidBody))
         rbComp:setRigidBody(shipBody --[[@as RigidBody]])
         -- Non-allocating toWorldScaled on body component
         local scratchWorldPos = Position(cx, cy, cz)
+        ---@param _ RigidBodyComponent
+        ---@param localPos Vec3f
+        ---@return Position
         rbComp.toWorldScaled = function(_, localPos)
             scratchWorldPos.x = shipBody._pos.x + localPos.x
             scratchWorldPos.y = shipBody._pos.y + localPos.y
@@ -372,9 +471,13 @@ local function runScene(shipCount, mountsPerShip, ticks)
             return scratchWorldPos
         end
 
+        ---@type WeaponMount[]
         local turrets = {}
+        ---@type table<string, WeaponMount>
         local turretsById = {}
+        ---@type string[]
         local mountIds = {}
+        ---@type { mountId: string, weapon: WeaponDefinition }[]
         local loadout = {}
         for m = 1, mountsPerShip do
             local mountId = "m" .. m
@@ -384,14 +487,16 @@ local function runScene(shipCount, mountsPerShip, ticks)
             -- Keep cooldown high so benchmark measures steady-state non-firing tracking ticks
             tComp.cooldown = 9999
             local tBody = makeBody(cx, cy, cz)
+            ---@type WeaponMount
             local mount = {
                 mountId = mountId,
                 entity = ship,
                 body = tBody,
                 parentBody = shipBody,
                 component = tComp,
-                localPosition = Position(0, 0, 0),
+                localPosition = Vec3f(0, 0, 0),
                 localRotation = identityQuat,
+                surfaceNormal = Vec3f(0, 1, 0),
             }
             turrets[m] = mount
             turretsById[mountId] = mount
@@ -435,9 +540,10 @@ local function runScene(shipCount, mountsPerShip, ticks)
         combat:update(dt)
     end
 
-    if combat.contactIndex then
-        combat.contactIndex.consideredCount = 0
-        combat.contactIndex.queryCount = 0
+    local mirror = combat.contactIndex --[[@as ContactIndexMirror|nil]]
+    if mirror then
+        mirror.consideredCount = 0
+        mirror.queryCount = 0
     end
 
     collectgarbage("collect")
@@ -458,8 +564,8 @@ local function runScene(shipCount, mountsPerShip, ticks)
     local kbPerTick = (memAfter - memBefore) / ticks
     local msPerTick = (elapsed / ticks) * 1000
     local avgConsidered = 0
-    if combat.contactIndex and combat.contactIndex.queryCount > 0 then
-        avgConsidered = combat.contactIndex.consideredCount / combat.contactIndex.queryCount
+    if mirror and mirror.queryCount > 0 then
+        avgConsidered = mirror.consideredCount / mirror.queryCount
     end
 
     combat:clear()

@@ -25,6 +25,7 @@ ffi.cdef[[
     typedef struct RigidBody { int id; } RigidBody;
 ]]
 
+---@type string
 local repoRoot = (function()
     local thisFile = debug.getinfo(1, "S").source:gsub("^@", "")
     return thisFile:match("^(.*)[/\\]tools[/\\]test%-weapon%-combat%-flat%-buffers%.lua$") or "."
@@ -41,12 +42,15 @@ local HeadlessEnv = require("lib.headless_env")
 HeadlessEnv.setup({ repoRoot = repoRoot, loadGameConfig = true, quietWarn = true })
 
 -- Zero-allocation deterministic RNG with real reseed/rewind support
+---@param seed number|nil
+---@return RNG
 local function makeDeterministicRNG(seed)
     local r = {
         _seed = (seed or 0) % 2147483647,
         _state = ((seed or 0) % 2147483647),
     }
     if r._state <= 0 then r._state = 1 end
+    ---@param newSeed number|nil
     function r:reseed(newSeed)
         local s = (newSeed or 0) % 2147483647
         if s <= 0 then s = 1 end
@@ -60,42 +64,91 @@ local function makeDeterministicRNG(seed)
         self._state = (self._state * 48271) % 2147483647
         return self._state / 2147483647
     end
+    ---@param a number
+    ---@param b number
+    ---@return number
     function r:getUniformRange(a, b)
         return a + (b - a) * self:getUniform()
     end
+    ---@param a integer
+    ---@param b integer
+    ---@return integer
     function r:getInt(a, b)
         return math.floor(a + (b - a + 1) * self:getUniform())
     end
     function r:get64()
         return math.floor(self:getUniform() * 4294967295)
     end
-    return r
+    return r --[[@as RNG]]
 end
 rawset(RNG, "Create", makeDeterministicRNG)
 
 -- Faithful pure-Lua mirror of engine/lib/phx/src/physics/contact_index.rs
+---@class TestContactIndexBucket
+---@field n integer
+---@field [integer] integer
+
+---@class TestContactIndexMirror : ContactIndex
+---@field cell number
+---@field count integer
+---@field px number[]
+---@field py number[]
+---@field pz number[]
+---@field ids integer[]
+---@field grid table<integer, TestContactIndexBucket>
+---@field usedKeys integer[]
+---@field usedKeyCount integer
+---@field foundIds integer[]
+---@field foundDist number[]
+---@field foundCount integer
+---@field consideredCount integer
+---@field queryCount integer
+
+---@return TestContactIndexMirror
 local function createContactIndexMirror()
+    ---@type number[]
+    local pxArr = {}
+    ---@type number[]
+    local pyArr = {}
+    ---@type number[]
+    local pzArr = {}
+    ---@type integer[]
+    local idsArr = {}
+    ---@type table<integer, TestContactIndexBucket>
+    local gridMap = {}
+    ---@type integer[]
+    local usedKeysArr = {}
+    ---@type integer[]
+    local foundIdsArr = {}
+    ---@type number[]
+    local foundDistArr = {}
+    ---@type TestContactIndexMirror
     local index = {
         cell = 1.0,
         count = 0,
-        px = {},
-        py = {},
-        pz = {},
-        ids = {},
-        grid = {},
-        usedKeys = {},
+        px = pxArr,
+        py = pyArr,
+        pz = pzArr,
+        ids = idsArr,
+        grid = gridMap,
+        usedKeys = usedKeysArr,
         usedKeyCount = 0,
-        foundIds = {},
-        foundDist = {},
+        foundIds = foundIdsArr,
+        foundDist = foundDistArr,
         foundCount = 0,
         consideredCount = 0,
         queryCount = 0,
     }
 
+    ---@param cx integer
+    ---@param cy integer
+    ---@param cz integer
+    ---@return integer
     local function cellKey(cx, cy, cz)
         return (cx + 1048576) * 4398046511104 + (cy + 1048576) * 2097152 + (cz + 1048576)
     end
 
+    ---@param cellSize number
     function index:clear(cellSize)
         self.cell = (cellSize and cellSize > 0 and cellSize < math.huge) and cellSize or 1.0
         self.count = 0
@@ -109,6 +162,10 @@ local function createContactIndexMirror()
         self.foundCount = 0
     end
 
+    ---@param id integer
+    ---@param x number
+    ---@param y number
+    ---@param z number
     function index:add(id, x, y, z)
         local slot = self.count + 1
         self.count = slot
@@ -120,6 +177,7 @@ local function createContactIndexMirror()
         local key = cellKey(math.floor(x / c), math.floor(y / c), math.floor(z / c))
         local bucket = self.grid[key]
         if not bucket then
+            ---@type TestContactIndexBucket
             bucket = { n = 0 }
             self.grid[key] = bucket
         end
@@ -132,10 +190,16 @@ local function createContactIndexMirror()
         bucket[bn] = slot
     end
 
+    ---@return integer
     function index:getCount()
         return self.count
     end
 
+    ---@param x number
+    ---@param y number
+    ---@param z number
+    ---@param radius number
+    ---@return integer
     function index:query(x, y, z, radius)
         self.queryCount = self.queryCount + 1
         self.foundCount = 0
@@ -210,10 +274,14 @@ local function createContactIndexMirror()
         return fCount
     end
 
+    ---@param k integer
+    ---@return integer
     function index:getFound(k)
         return self.foundIds[k + 1] or 0
     end
 
+    ---@param k integer
+    ---@return number
     function index:getFoundDistance(k)
         return self.foundDist[k + 1] or math.huge
     end
@@ -230,6 +298,10 @@ HeadlessEnv.setGlobal("remove", table.remove)
 rawset(table, "unpack", table.unpack or rawget(_G, "unpack"))
 
 -- Add Vec3f:normalize() for WeaponBattery:spawnProjectile in headless mode
+---@class TestVec3f
+---@field x number
+---@field y number
+---@field z number
 local VecMT = {}
 VecMT.__index = VecMT
 function VecMT:length() return math.sqrt(self.x * self.x + self.y * self.y + self.z * self.z) end
@@ -239,17 +311,29 @@ function VecMT:normalize()
     if l < 1e-9 then return setmetatable({ x = 0, y = 0, z = 1 }, VecMT) end
     return setmetatable({ x = self.x / l, y = self.y / l, z = self.z / l }, VecMT)
 end
+---@param o TestVec3f
+---@return TestVec3f
 function VecMT:__sub(o) return setmetatable({ x = self.x - o.x, y = self.y - o.y, z = self.z - o.z }, VecMT) end
+---@param o TestVec3f
+---@return TestVec3f
 function VecMT:__add(o) return setmetatable({ x = self.x + o.x, y = self.y + o.y, z = self.z + o.z }, VecMT) end
+---@param s number
+---@return TestVec3f
 function VecMT:scale(s) return setmetatable({ x = self.x * s, y = self.y * s, z = self.z * s }, VecMT) end
+---@param x number|nil
+---@param y number|nil
+---@param z number|nil
+---@return TestVec3f
 HeadlessEnv.setGlobal("Vec3f", function(x, y, z)
     return setmetatable({ x = x or 0, y = y or 0, z = z or 0 }, VecMT)
 end)
 
 local QuatMT = {}
 QuatMT.__index = QuatMT
-local identityQuat = setmetatable({ x = 0, y = 0, z = 0, w = 1 }, QuatMT)
+local identityQuat = setmetatable({ x = 0, y = 0, z = 0, w = 1 }, QuatMT) --[[@as Quat]]
 function QuatMT:__mul(_) return identityQuat end
+---@param v Vec3f
+---@return Vec3f
 function QuatMT:mulV(v) return Vec3f(v.x, v.y, v.z) end
 function QuatMT:inverse() return identityQuat end
 
@@ -262,9 +346,13 @@ HeadlessEnv.setGlobal("Quat", {
 HeadlessEnv.setGlobal("Intercept", {
     StepTrack = function(...)
         local n = select("#", ...)
-        local out = select(n - 1, ...)
-        local cx, cy, cz = select(11, ...)
-        local mx, my, mz = select(14, ...)
+        local out = select(n - 1, ...) --[[@as table<integer, number>]]
+        local cx = select(11, ...) --[[@as number]]
+        local cy = select(12, ...) --[[@as number]]
+        local cz = select(13, ...) --[[@as number]]
+        local mx = select(14, ...) --[[@as number]]
+        local my = select(15, ...) --[[@as number]]
+        local mz = select(16, ...) --[[@as number]]
         out[0], out[1], out[2] = cx, cy, cz
         out[3], out[4], out[5] = mx, my, mz
         out[6], out[7], out[8] = 0, 0, 0
@@ -272,11 +360,17 @@ HeadlessEnv.setGlobal("Intercept", {
     end,
     Solve = function(...)
         local n = select("#", ...)
-        local out = select(n - 1, ...)
-        local sx, sy, sz = select(1, ...)
-        local tx, ty, tz = select(7, ...)
-        local tvx, tvy, tvz = select(10, ...)
-        local speed = select(22, ...)
+        local out = select(n - 1, ...) --[[@as table<integer, number>]]
+        local sx = select(1, ...) --[[@as number]]
+        local sy = select(2, ...) --[[@as number]]
+        local sz = select(3, ...) --[[@as number]]
+        local tx = select(7, ...) --[[@as number]]
+        local ty = select(8, ...) --[[@as number]]
+        local tz = select(9, ...) --[[@as number]]
+        local tvx = select(10, ...) --[[@as number]]
+        local tvy = select(11, ...) --[[@as number]]
+        local tvz = select(12, ...) --[[@as number]]
+        local speed = select(22, ...) --[[@as number|nil]]
         local dx, dy, dz = tx - sx, ty - sy, tz - sz
         local dist = math.sqrt(dx * dx + dy * dy + dz * dz)
         local t = (speed and speed > 0) and (dist / speed) or 0
@@ -289,6 +383,7 @@ HeadlessEnv.setGlobal("Intercept", {
     end,
 })
 
+---@type WeaponProjectile[]
 local launchedShots = {}
 local activeBeams = 0
 
@@ -316,6 +411,8 @@ end)
 HeadlessEnv.setPreload("Modules.Constructs.Systems.ProjectileSystem", function()
     return {
         newShot = function(_, cfg) return cfg end,
+        ---@param _ ProjectileSystem
+        ---@param shot WeaponProjectile
         launch = function(_, shot)
             launchedShots[#launchedShots + 1] = shot
         end,
@@ -329,6 +426,8 @@ HeadlessEnv.setPreload("Modules.Constructs.Systems.ProjectileSystem", function()
 end)
 HeadlessEnv.setPreload("Modules.Constructs.Systems.BeamSystem", function()
     return {
+        ---@param _ BeamSystem
+        ---@param battery WeaponBattery|nil
         update = function(_, battery)
             if battery and battery.beams and #battery.beams > 0 then
                 activeBeams = activeBeams + #battery.beams
@@ -391,6 +490,21 @@ local function assertNear(a, b, eps, label)
     end
 end
 
+---@class TestMockBody : RigidBody
+---@field _pos Position
+---@field _rot Quat
+---@field _vel Vec3f
+---@field _angVel Vec3f
+---@field _scale number
+---@field _radius number
+
+---@param x number
+---@param y number
+---@param z number
+---@param vx number|nil
+---@param vy number|nil
+---@param vz number|nil
+---@return TestMockBody
 local function makeBody(x, y, z, vx, vy, vz)
     local pos = Position(x, y, z)
     local vel = Vec3f(vx or 0, vy or 0, vz or 0)
@@ -404,20 +518,27 @@ local function makeBody(x, y, z, vx, vy, vz)
         _radius = 0.05,
     }
     function rb:getPos() return self._pos end
+    ---@param p Position
     function rb:setPos(p) self._pos.x, self._pos.y, self._pos.z = p.x, p.y, p.z end
     function rb:getRot() return self._rot end
+    ---@param r Quat
     function rb:setRot(r) self._rot = r end
     function rb:getVelocity() return self._vel end
     function rb:getVelocityA() return self._angVel end
     function rb:getScale() return self._scale end
     function rb:getBoundingRadius() return self._radius end
     function rb:toWorldScaled(_) return self._pos end
-    return rb
+    return rb --[[@as TestMockBody]]
 end
 
+---@class TestMockWorld
+---@field rayCast fun(self: TestMockWorld): { body: RigidBody|nil, posx: number, posy: number, posz: number, normx: number, normy: number, normz: number, t: number }
+
+---@param hitBody RigidBody|nil
+---@return TestMockWorld
 local function makeWorld(hitBody)
     return {
-        rayCast = function(_, _, _, _, _)
+        rayCast = function()
             if hitBody then
                 local p = hitBody:getPos()
                 return { body = hitBody, posx = p.x, posy = p.y, posz = p.z, normx = 0, normy = 1, normz = 0, t = 1 }
@@ -427,6 +548,26 @@ local function makeWorld(hitBody)
     }
 end
 
+---@class SpawnShipOpts
+---@field health number|nil
+---@field sizeClass string|nil
+---@field vx number|nil
+---@field vy number|nil
+---@field vz number|nil
+---@field cooldown number|nil
+---@field fireMode integer|nil
+---@field targetRange number|nil
+---@field aiActive boolean|nil
+
+---@param name string
+---@param team string
+---@param x number
+---@param y number
+---@param z number
+---@param weapon WeaponDefinition
+---@param mountCount integer
+---@param opts SpawnShipOpts|nil
+---@return Entity, WeaponBattery
 local function spawnShip(name, team, x, y, z, weapon, mountCount, opts)
     opts = opts or {}
     local ship = Entity.Create(name,
@@ -434,9 +575,12 @@ local function spawnShip(name, team, x, y, z, weapon, mountCount, opts)
         CoreComponents.Health(opts.health or 5000),
         ConstructComponents.Targetable(team, opts.sizeClass or "medium"))
     local shipBody = makeBody(x, y, z, opts.vx or 0, opts.vy or 0, opts.vz or 0)
-    local rbComp = ship:get(PhysicsComponents.RigidBody)
+    local rbComp = assert(ship:get(PhysicsComponents.RigidBody))
     rbComp:setRigidBody(shipBody --[[@as RigidBody]])
     local scratchWorldPos = Position(x, y, z)
+    ---@param _ RigidBodyComponent
+    ---@param localPos Vec3f
+    ---@return Position
     rbComp.toWorldScaled = function(_, localPos)
         scratchWorldPos.x = shipBody._pos.x + localPos.x
         scratchWorldPos.y = shipBody._pos.y + localPos.y
@@ -444,9 +588,13 @@ local function spawnShip(name, team, x, y, z, weapon, mountCount, opts)
         return scratchWorldPos
     end
 
+    ---@type WeaponMount[]
     local turrets = {}
+    ---@type table<string, WeaponMount>
     local turretsById = {}
+    ---@type string[]
     local mountIds = {}
+    ---@type { mountId: string, weapon: WeaponDefinition }[]
     local loadout = {}
     for m = 1, mountCount do
         local mountId = "m" .. m
@@ -457,14 +605,16 @@ local function spawnShip(name, team, x, y, z, weapon, mountCount, opts)
             tComp.cooldown = opts.cooldown
         end
         local tBody = makeBody(x, y, z, opts.vx or 0, opts.vy or 0, opts.vz or 0)
+        ---@type WeaponMount
         local mount = {
             mountId = mountId,
             entity = ship,
             body = tBody,
             parentBody = shipBody,
             component = tComp,
-            localPosition = Position(0, 0, 0),
+            localPosition = Vec3f(0, 0, 0),
             localRotation = identityQuat,
+            surfaceNormal = Vec3f(0, 1, 0),
         }
         turrets[m] = mount
         turretsById[mountId] = mount
@@ -553,15 +703,17 @@ do
     local valid = BeamAimHelper.updateBasisScalar(
         origin.x, origin.y, origin.z, target.x, target.y, target.z, scalarBasis, false)
     assertTrue(valid and legacyBasis ~= nil, "BeamAimHelper scalar basis is valid")
-    assertNear(scalarBasis.distance, legacyBasis.distance, 1e-12, "BeamAimHelper basis distance matches")
-    assertNear(scalarBasis.rightX, legacyBasis.rightX, 1e-12, "BeamAimHelper basis rightX matches")
-    assertNear(scalarBasis.upY, legacyBasis.upY, 1e-12, "BeamAimHelper basis upY matches")
+    local legacyBasisChecked = assert(legacyBasis)
+    assertNear(scalarBasis.distance, legacyBasisChecked.distance, 1e-12, "BeamAimHelper basis distance matches")
+    assertNear(scalarBasis.rightX, legacyBasisChecked.rightX, 1e-12, "BeamAimHelper basis rightX matches")
+    assertNear(scalarBasis.upY, legacyBasisChecked.upY, 1e-12, "BeamAimHelper basis upY matches")
 
     local beamDef = assert(WeaponRegistry:get(Enums.Weapon.Type.Laser))
+    local beamEffect = beamDef.effect --[[@as BeamDefinition]]
     local aimAngles = Vec3f(0.012, -0.008, 0)
-    local legacyEnd = BeamAimHelper.computeEndpoint(origin, target, beamDef.effect, 1.23, 0.75, aimAngles, nil)
+    local legacyEnd = BeamAimHelper.computeEndpoint(origin, target, beamEffect, 1.23, 0.75, aimAngles, nil)
     local ex, ey, ez = BeamAimHelper.computeEndpointScalar(
-        target.x, target.y, target.z, beamDef.effect, 1.23, 0.75, aimAngles.x, aimAngles.y, scalarBasis, valid)
+        target.x, target.y, target.z, beamEffect, 1.23, 0.75, aimAngles.x, aimAngles.y, scalarBasis, valid)
     assertNear(ex, legacyEnd.x, 1e-12, "BeamAimHelper computeEndpointScalar x matches legacy")
     assertNear(ey, legacyEnd.y, 1e-12, "BeamAimHelper computeEndpointScalar y matches legacy")
     assertNear(ez, legacyEnd.z, 1e-12, "BeamAimHelper computeEndpointScalar z matches legacy")
@@ -576,17 +728,24 @@ do
         rotation = identityQuat,
         confidence = 0.9,
         age = 0.5,
-    }
+        samples = 5,
+    } --[[@as ContactTrack]]
     local trackCfg = {
+        sampleRate = 12.0,
+        velocityResponse = 0.75,
+        accelerationResponse = 0.35,
         predictionHorizon = 12.0,
+        aimTolerance = 0.05,
+        traverseRate = 2.0,
+        confidenceFloor = 0.1,
         turnRateFloor = 0.01,
         turnRateLimit = 2.0,
         predictionDamping = 0.2,
-    }
+    } --[[@as WeaponTrackingConfig]]
     local speed = plasma.effect.speed
-    local legacySol = tracker:solveIntercept(
+    local legacySol = assert(tracker:solveIntercept(
         Position(0, 0, 0), Vec3f(0.05, 0, 0),
-        track, Vec3f(0.1, 0.0, -0.05), 1.0, speed, trackCfg, Units.km(60), nil)
+        track, Vec3f(0.1, 0.0, -0.05), 1.0, speed, trackCfg, Units.km(60), nil))
     local kind, solT, solX, solY, solZ, solConf = tracker:solveInterceptScalar(
         0, 0, 0, 0.05, 0, 0,
         track, true, 0.1, 0.0, -0.05, 1.0, speed, trackCfg, Units.km(60), 0)
@@ -606,6 +765,7 @@ do
     Registry:clear()
     local combat = WeaponCombatSystem(makeWorld() --[[@as Physics]])
     local railgun = assert(WeaponRegistry:get(Enums.Weapon.Type.Railgun))
+    ---@type Entity[]
     local entities = {}
 
     local shooter, shooterBat = spawnShip("Shooter", "alpha", 0, 0, 0, railgun, 2, {
@@ -642,7 +802,7 @@ do
     assertTrue(#candidates == 3, "selectCandidates excludes friendly, neutral, and out-of-range targets (got " .. #candidates .. ")")
     assertTrue(candidates[1].entity == tNear, "nearest hostile is candidate #1")
     -- Equal-distance ties break deterministically by targetList index order
-    local idxA, idxB
+    local idxA, idxB = 0, 0
     for i = 1, #combat.targetList do
         if combat.targetList[i].entity == tFarA then idxA = i end
         if combat.targetList[i].entity == tFarB then idxB = i end
@@ -775,6 +935,7 @@ do
     Registry:clear()
     local combat = WeaponCombatSystem(makeWorld() --[[@as Physics]])
     local plasma = assert(WeaponRegistry:get(Enums.Weapon.Type.Plasma))
+    ---@type Entity[]
     local entities = {}
 
     -- 30 ships (180 mounts) across 6 clusters
@@ -799,8 +960,9 @@ do
         combat:update(1 / 60)
     end
 
-    combat.contactIndex.consideredCount = 0
-    combat.contactIndex.queryCount = 0
+    local mirror = combat.contactIndex --[[@as TestContactIndexMirror]]
+    mirror.consideredCount = 0
+    mirror.queryCount = 0
 
     collectgarbage("collect")
     collectgarbage("collect")
@@ -815,7 +977,7 @@ do
     collectgarbage("restart")
 
     local kbPerTick = (memAfter - memBefore) / ticks
-    local avgConsidered = combat.contactIndex.consideredCount / math.max(1, combat.contactIndex.queryCount)
+    local avgConsidered = mirror.consideredCount / math.max(1, mirror.queryCount)
     assertTrue(kbPerTick < 2.0,
         string.format("steady-state non-firing allocations < 2 KB/tick (got %.3f KB/tick for 180 mounts)", kbPerTick))
     assertTrue(avgConsidered < 30,

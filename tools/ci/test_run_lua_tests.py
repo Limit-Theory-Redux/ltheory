@@ -22,6 +22,7 @@ EXPECTED_REPO_SUITES = [
     "tools/test-order-book-expiry.lua",
     "tools/test-registry-iter.lua",
     "tools/test-station-weapon-battery.lua",
+    "tools/test-weapon-combat-flat-buffers.lua",
     "tools/test-weapon-light-and-debris-glare.lua",
     "tools/test-weapon-los-gating.lua",
     "tools/test_market_intel.lua",
@@ -31,6 +32,7 @@ EXPECTED_REPO_SUITES = [
 EXCLUDED_REPO_SCRIPTS = [
     "tools/bench-market-update.lua",
     "tools/bench-registry-iter.lua",
+    "tools/bench-weapon-combat.lua",
     "tools/code-check.lua",
     "tools/data-check.lua",
     "tools/data-rename.lua",
