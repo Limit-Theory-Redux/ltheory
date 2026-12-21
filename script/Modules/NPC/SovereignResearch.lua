@@ -387,7 +387,7 @@ function SovereignResearch:projectOpen(p)
     if self.done[p.id] then return false, "researched" end
     if p.group then
         local taken = self:chosen(p.group)
-        if taken then return false, "you specialised in " .. taken.name end
+        if taken then return false, "you specialized in " .. taken.name end
     end
     if p.path == "pirate" and not require("Modules.NPC.PlayerFaction"):isPirate() then
         return false, "for the Black Flag"

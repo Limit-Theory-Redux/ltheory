@@ -553,7 +553,7 @@ function PlayerFaction:launchSiegeFleet(game, systemId)
     local shipPos = game:shipPosition()
     if not shipPos then return end
     local owner = Polities:ownerOf(systemId)
-    local ownerName = owner and owner.name or "Local Defence"
+    local ownerName = owner and owner.name or "Local Defense"
     local ownerId = owner and owner.id or "pirate"
     local base = Config.game.npc.roles.pirate --[[@as NpcRoleStats|nil]]
     if not base then return end

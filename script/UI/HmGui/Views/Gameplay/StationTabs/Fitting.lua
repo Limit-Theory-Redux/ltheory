@@ -611,7 +611,7 @@ function StationTabs.fitting(_station, W, H)
     Gui:endContainer()
     rule()
     for _, grp in ipairs({
-        { "DEFENCE", { { grouped(stats.maxShield or 0), "Shield" }, { grouped(stats.armor or 0), "Armour" },
+        { "DEFENSE", { { grouped(stats.maxShield or 0), "Shield" }, { grouped(stats.armor or 0), "Armor" },
             { grouped(stats.maxHealth or 0), "Hull" } } },
         { "GUNNERY", { { grouped(totalDps), "Damage / s" },
             { string.format("×%.2f", stats.weaponRange or 1), "Range" },

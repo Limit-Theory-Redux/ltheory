@@ -202,7 +202,7 @@ local function projectState(p)
     if SovereignResearch:has(p.id) then return "Researched", C.GAIN end
     local open, why = SovereignResearch:projectOpen(p)
     if not open then
-        return (why and why:find("^you specialised")) and "Shut" or "Locked", C.DIM
+        return (why and why:find("^you specialized")) and "Shut" or "Locked", C.DIM
     end
     return StationFrame.credits(p.credits), C.TEXT
 end

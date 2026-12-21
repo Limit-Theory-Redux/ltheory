@@ -326,7 +326,7 @@ local graphicsTab = flatten {
             UserSettings.applyPostFx()
         end),
     dropdownRow(272, 704, 260, "Look", {
-        toolTip = "Post-processing and colour grading preset:\nRealistic, Meridian (Default), Limit Theory, or Deep Space.",
+        toolTip = "Post-processing and color grading preset:\nRealistic, Meridian (Default), Limit Theory, or Deep Space.",
         selections = (function()
             local Looks = require("Shared.Rendering.Looks")
             ---@type string[]
@@ -369,7 +369,7 @@ local graphicsTab = flatten {
     speedRow(398, "Motion Blur", "speedBlur",
         "Blur streaking out from your ship when boosting and at warp speed."),
     speedRow(452, "Chromatic Aberration", "speedAberration",
-        "A red and blue colour split towards the edges when boosting and at warp speed."),
+        "A red and blue color split towards the edges when boosting and at warp speed."),
     speedRow(506, "Speed Vignette", "speedVignette",
         "Darker, round screen edges when boosting and at warp speed."),
     speedRow(560, "Warp Speed Effect", "speedTravelDrive",

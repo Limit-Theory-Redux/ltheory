@@ -16,7 +16,8 @@
 #   {victim}     - distressed ship label
 #   {gate}       - destination system name of a jump gate
 #   {hostility}  - current system security/hostility tier label
-#   {escapes}    - nemesis escape count
+#   {escapes}      - nemesis escape count
+#   {escapePhrase} - nemesis escape count with singular/plural noun (e.g. "1 slip-up")
 #   {wins}       - nemesis victory count
 
 [hail]
@@ -187,7 +188,7 @@ taunts_flee = [
 ]
 
 nemesis_engage = [
-    "{callsign}: Still chasing me after {escapes} slip-ups? This ends in {system}!",
+    "{callsign}: Still chasing me after {escapePhrase}? This ends in {system}!",
     "{callsign}: I remembered your hull signature, hunter. Time to add another notch for {clan}!",
     "{callsign}: You again! {clan} promised a bonus if I bring back your flight recorder!",
 ]
@@ -374,7 +375,7 @@ arrived = [
 ]
 
 lost = [
-    "Convoy '{convoy}': Hull breach—main reactor failing—abandoning ship! Escort contract lost!",
-    "Convoy '{convoy}': Shields gone, taking fatal hits—mayday, mayday—*static*",
+    "Convoy '{convoy}': Hull breach — main reactor failing — abandoning ship! Escort contract lost!",
+    "Convoy '{convoy}': Shields gone, taking fatal hits — mayday, mayday — *static*",
 ]
 

@@ -185,7 +185,7 @@ name = "Shield Projector"
 class = "M"
 item = "Shield Projector"
 slot = "module"
-description = "Nanite weld emitter that patches hull breaches on cooldown; adds rotational mass."
+description = "Field-repair nanite projector: triggers a hull repair pulse on cooldown without adding passive shields; adds turn drag."
 effects.scale = { turn = 0.94 }
 ability = { key = "repairPulse", cooldown = 60, magnitude = 0.25 }
 
@@ -351,8 +351,8 @@ effects.scale = { shieldRegen = 1.32, weaponTracking = 1.20, thrust = 0.96 }
 
 [[module]]
 id = 33
-name = "CMT-20 Drive Mk II"
-item = "CMT-20 Drive Mk II"
+name = "Pulse Drive Mk II"
+item = "Pulse Drive Mk II"
 prize = true
 slot = "module"
 description = "Overclocked sublight drive: strong push with only a light turn penalty."
@@ -493,7 +493,7 @@ item = "Bulwark Plating"
 line = "bulwark"
 rank = 1
 slot = "module"
-description = "Layered realm plate: more armour than the Mk II, and it hardly slows the ship."
+description = "Layered realm plate: more armor than the Mk II, and it hardly slows the ship."
 effects.add = { armor = 7, maxHealth = 240 }
 effects.scale = { thrust = 0.97, turn = 0.96 }
 
@@ -622,7 +622,7 @@ item = "Reaver Ram Plating"
 line = "reaver"
 rank = 1
 slot = "module"
-description = "Welded scrap and spikes: heavy armour, a slower turn."
+description = "Welded scrap and spikes: heavy armor, a slower turn."
 effects.add = { armor = 8, maxHealth = 200 }
 effects.scale = { turn = 0.9 }
 
@@ -1099,7 +1099,7 @@ item = "Sovereign Command Plating"
 line = "sovereign"
 rank = 1
 slot = "module"
-description = "Your own yards' plate: heavy armour with a shield layer, and barely slower."
+description = "Your own yards' plate: heavy armor with a shield layer, and barely slower."
 effects.add = { armor = 8, maxHealth = 260, maxShield = 30 }
 effects.scale = { thrust = 0.98 }
 

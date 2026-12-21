@@ -267,7 +267,7 @@ function StationTabs.industry(station, W, H)
         local first, last = StationFrame.list("indReprocess", #ores, vis, rowH + 1)
         if #ores == 0 then
             StationFrame.empty(leftW, "Nothing to reprocess",
-                "Mine rocks, salvage hulks or buy ore on the Market; raw ore, salvage and waste in your hold or storage shows here.",
+                "Mine rocks, salvage hulks or buy ore on the Market; raw ore, salvage and waste in your hold or storage show here.",
                 "asteroid")
         else
             for i = first, last do

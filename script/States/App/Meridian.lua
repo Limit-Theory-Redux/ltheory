@@ -878,7 +878,7 @@ function Meridian:onCombatKill(event)
         if contract then self:announceVoucher(contract) end
         if record and Factions.isHostile(Factions.here(economy.bountyIssuer), record.faction) then
             local bounty = economy.bounties[record.role] or economy.defaultBounty
-            PlayerWallet:add(bounty, "Bounty (outpost defences): " .. record.label)
+            PlayerWallet:add(bounty, "Bounty (outpost defenses): " .. record.label)
             self:logMessage(string.format("Your forces destroyed %s: bounty +%s", record.label,
                 PlayerWallet.format(bounty)), { 1.0, 0.85, 0.35 })
         end

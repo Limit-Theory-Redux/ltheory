@@ -52,7 +52,7 @@ group = "Data"
 mass = 0.1
 volume = 0.1
 price = 60
-description = "Unstable volatile memory pulled from salvaged processing arrays. Coveted by manufacturers for its versaitility."
+description = "Unstable volatile memory pulled from salvaged processing arrays. Coveted by manufacturers for its versatility."
 
 [[item]]
 id = 3
@@ -61,7 +61,7 @@ group = "Data"
 mass = 0.1
 volume = 0.1
 price = 130
-description = "Military-grade cipher lattice sealed in a tamper-evident casing. Decoded at specialised facilities to reveal advanced schematics and fleet doctrine."
+description = "Military-grade cipher lattice sealed in a tamper-evident casing. Decoded at specialized facilities to reveal advanced schematics and fleet doctrine."
 
 [[item]]
 id = 4
@@ -836,7 +836,7 @@ price = 4700
 
 [[item]]
 id = 90
-name = "CMT-20 Drive Mk II"
+name = "Pulse Drive Mk II"
 group = "Module"
 mass = 120
 volume = 150
