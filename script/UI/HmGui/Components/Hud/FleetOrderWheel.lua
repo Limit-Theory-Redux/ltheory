@@ -11,6 +11,7 @@ local Cache         = require("Render.Cache")
 local PlayerForces  = require("Modules.Economy.Managers.PlayerForces")
 local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 local Sfx           = require("Shared.Audio.Sfx")
+local UIMouse       = require("Input.UIMouse")
 
 local FleetOrderWheel = {}
 
@@ -87,8 +88,7 @@ local function executeOrder(game, orderId)
     end
 
     if orderId == "attack" then
-        local target = game.selectedTarget
-        local targetEntity = (target and (target.entity or target) or nil) --[[@as Entity|nil]]
+        local targetEntity = game.target
         if not (targetEntity and targetEntity.isValid and targetEntity:isValid()) then
             if game.notify then
                 game:notify("Fleet: lock a target first to order an attack.", { 0.96, 0.58, 0.36 })
@@ -110,7 +110,7 @@ local function executeOrder(game, orderId)
         end
         if Sfx and Sfx.play then Sfx.play("ui_confirm", 0.65) end
         if game.notify then
-            local name = (target and target.name) or "locked target"
+            local name = (game.contactName and game:contactName(targetEntity)) or "locked target"
             game:notify(string.format("Fleet (%d): engaging %s.", count, name), { 0.96, 0.50, 0.36 })
         end
         return
@@ -198,9 +198,11 @@ end
 
 --- Update input and draw the Fleet Order Wheel (called every frame from InGame HUD).
 function FleetOrderWheel.render()
-    local game = rawget(_G, "MeridianState") --[[@as Meridian|nil]]
+    local game = Meridian
     if not game then
         state.open = false
+        state.hovered = nil
+        state.prevHovered = nil
         return
     end
 
@@ -233,8 +235,11 @@ function FleetOrderWheel.render()
     if not state.open then return end
     if not canOpen(game) then
         state.open = false
+        state.hovered = nil
+        state.prevHovered = nil
         return
     end
+    UIMouse.claim()
 
     local s = hudScale()
     local cx, cy = state.cx, state.cy

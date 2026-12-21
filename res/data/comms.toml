@@ -415,9 +415,9 @@ salvage = [
 ]
 
 survey = [
-    "{faction} Cartographics at {station}: We need fresh navigational telemetry across {count} frontier systems. Jump in, log local stations and resources, and upload the ledger here.",
-    "{tier} survey charter from {station}: Chart the assigned star systems and return verified sensor sweeps to {faction} analysts before the charter expires.",
-    "Cartographic Bureau ({tier}): {faction} fleet planners require updated star charts across {count} sectors. Full payout on verified turn-in at {station}.",
+    "{faction} Cartographics at {station}: We need fresh navigational telemetry across {count} frontier systems. Jump in, scan local resources, anomalies, or salvage sites, and upload the ledger here.",
+    "{tier} survey charter from {station}: Chart the assigned star systems with active sensor scans — asteroids, anomalies, or salvage wrecks — and return verified sweeps to {faction} analysts before the charter expires.",
+    "Cartographic Bureau ({tier}): {faction} fleet planners require updated star charts across {count} sectors. Log active in-system discoveries in each sector for full payout at {station}.",
     "{faction} Navigators at {station}: {count} frontier sectors need fresh beacon sweeps, {rank}. Complete the circuit for {reward}.",
     "Astrographic requisition ({tier}): Under {doctrine} standards ({ethos}), {station} needs current telemetry across {count} systems.",
 ]

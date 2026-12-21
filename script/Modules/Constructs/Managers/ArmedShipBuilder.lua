@@ -293,6 +293,9 @@ function ArmedShipBuilder:build(recipe, options)
                 targeting = recipe.targeting,
                 defaultWeapon = defaultWeapon,
             })
+        if shipHandle.root and not shipHandle.root.turretHandles then
+            shipHandle.root.turretHandles = armament.turrets
+        end
         return {
             seed = seed,
             streams = streams,

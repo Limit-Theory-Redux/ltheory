@@ -153,7 +153,7 @@ refresh          = 600
 maxActive        = 5
 range            = 2
 standing         = 0.03
-weights          = { courier = 3, procure = 3, mining = 2, escort = 2, salvage = 2 }
+weights          = { courier = 3, procure = 3, mining = 2, escort = 2, salvage = 2, survey = 2 }
 
 [contracts.courier]
 packages   = [2, 12]
@@ -204,10 +204,11 @@ offersPerStation = 3
 time             = { base = 900, perSystem = 600 }
 
 [contracts.survey.cartographics]
-baseVisit       = 450
-perResource     = 350
-perStation      = 200
-perAnomaly      = 900
+baseVisit       = 100
+perResource     = 550
+perStation      = 75
+perAnomaly      = 1200
+perSalvageSite  = 750
 perJumpBonus    = 0.12
 maxJumpBonus    = 1.20
 rivalBonus      = 0.45
@@ -260,7 +261,7 @@ salvageDefenders         = 0
 surveySystems            = [2, 2]
 surveyMinHostility       = 0
 surveyMinJumps           = 1
-surveyMinScans           = 0
+surveyMinScans           = 1
 markHullMult             = 1.0
 markShieldMult           = 1.0
 markArmor                = 0
@@ -302,7 +303,7 @@ salvageDefenders         = 0
 surveySystems            = [2, 3]
 surveyMinHostility       = 0
 surveyMinJumps           = 1
-surveyMinScans           = 0
+surveyMinScans           = 1
 markHullMult             = 1.25
 markShieldMult           = 1.25
 markArmor                = 2
@@ -348,7 +349,7 @@ salvageDefenderRoles     = ["pirate"]
 surveySystems            = [3, 3]
 surveyMinHostility       = 1
 surveyMinJumps           = 2
-surveyMinScans           = 1
+surveyMinScans           = 2
 markHullMult             = 1.6
 markShieldMult           = 1.6
 markArmor                = 5
@@ -394,7 +395,7 @@ salvageDefenderRoles     = ["pirateRaider", "pirate"]
 surveySystems            = [3, 4]
 surveyMinHostility       = 2
 surveyMinJumps           = 2
-surveyMinScans           = 1
+surveyMinScans           = 2
 markHullMult             = 2.1
 markShieldMult           = 2.1
 markArmor                = 10
@@ -440,7 +441,7 @@ salvageDefenderRoles     = ["pirateDestroyer", "pirateRaider", "pirate"]
 surveySystems            = [4, 5]
 surveyMinHostility       = 3
 surveyMinJumps           = 3
-surveyMinScans           = 2
+surveyMinScans           = 3
 markHullMult             = 2.8
 markShieldMult           = 2.8
 markArmor                = 16
