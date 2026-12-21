@@ -14,14 +14,30 @@
 ]]
 
 local LuaTimers = require("Shared.Tools.LuaTimers")
+local HitchRecorder = require("Shared.Tools.HitchRecorder")
 
 local HISTORY = 120
 local TIMER_ROWS = 14 -- the slowest script scopes listed
 local NA = 1.8e19 -- Rust side reports u64::MAX (about 1.8446e19) for "backend can't provide it"
+local MEM_SAMPLE_S = 0.5 -- sample OS RSS / peak RSS twice per second while visible
+local HITCH_WINDOW_S = 60 -- window for recent hitch count and worst cause
+
+---@class OverlayHitchSummary
+---@field at number
+---@field ms number
+---@field cause string
 
 ---@class RenderInfoOverlay
 local RenderInfoOverlay = {
     visible = false,
+    forced = false,
+    ownsHitchRecorder = false,
+    hitchListening = false,
+    ---@type OverlayHitchSummary[]
+    recentHitches = {},
+    rssBytes = 0,
+    peakRssBytes = 0,
+    nextMemSample = 0,
     ---@type number[]
     frames = {}, -- ring of frame times, ms
     head = 0,
@@ -51,6 +67,47 @@ local colors = {
     bad = Color(1.0, 0.4, 0.35, 1.0),
 }
 
+---@param report HitchReport
+function RenderInfoOverlay:onHitch(report)
+    if not self.visible then return end
+    self.recentHitches[#self.recentHitches + 1] = {
+        at = report.at,
+        ms = report.ms,
+        cause = HitchRecorder.causeOf(report),
+    }
+    self.nextText = 0
+end
+
+function RenderInfoOverlay:syncHitchRecorder()
+    if not self.hitchListening then
+        self.hitchListening = true
+        HitchRecorder:listen(function(report) self:onHitch(report) end)
+    end
+    if self.visible then
+        if not HitchRecorder.enabled then
+            HitchRecorder:enable()
+            self.ownsHitchRecorder = true
+        end
+        self.nextMemSample = 0
+    else
+        if self.ownsHitchRecorder then
+            HitchRecorder:disable()
+            self.ownsHitchRecorder = false
+        end
+        self.recentHitches = {}
+    end
+end
+
+---@param now number
+function RenderInfoOverlay:sampleMemory(now)
+    if now < self.nextMemSample then return end
+    self.nextMemSample = now + MEM_SAMPLE_S
+    if ProcessMemory then
+        self.rssBytes = tonumber(ProcessMemory.ResidentBytes()) or 0
+        self.peakRssBytes = tonumber(ProcessMemory.PeakResidentBytes()) or 0
+    end
+end
+
 function RenderInfoOverlay:init()
     self.forced = os.getenv('MERIDIAN_OVERLAY') == '1'
     self.visible = self.forced
@@ -60,11 +117,15 @@ function RenderInfoOverlay:init()
     -- Font:draw takes the baseline: shift so rows sit inside their boxes
     self.textOff = math.floor(self.lineH * 0.7)
     self.last = TimeStamp.Now()
+    if self.visible then
+        self:syncHitchRecorder()
+    end
 end
 
 function RenderInfoOverlay:toggle()
     self.visible = not self.visible
     self.nextText = 0
+    self:syncHitchRecorder()
 end
 
 --- Record the wall-clock time of the frame that just ended.
@@ -242,8 +303,42 @@ function RenderInfoOverlay:buildLines()
         fmtCount(r:statsPipelines()), fmtCount(r:statsSamplers()), fmtCount(r:statsBindGroups())))
     add(string.format("Textures  %-6s Meshes   %-6s TexMem  %s",
         fmtCount(r:statsTextures()), fmtCount(r:statsMeshes()), fmtBytes(r:statsTextureBytes())))
-    add("Lua", 'section')
-    add(string.format("Heap      %.1f MB", GC.GetMemory() / 1024))
+    add("Memory", 'section')
+    local rssStr = self.rssBytes > 0 and fmtBytes(self.rssBytes) or "n/a"
+    local peakStr = self.peakRssBytes > 0 and fmtBytes(self.peakRssBytes) or "n/a"
+    add(string.format("OS RSS    %-10s  Peak  %s", rssStr, peakStr))
+    add(string.format("Lua Heap  %.1f MB", GC.GetMemory() / 1024))
+
+    -- Recent hitches (last 60s) and worst cause while visible
+    local cutoff = Engine:getTime() - HITCH_WINDOW_S
+    local recentCount = 0
+    local worstMs = 0
+    ---@type string|nil
+    local worstCause = nil
+    local writeIdx = 0
+    for i = 1, #self.recentHitches do
+        local h = self.recentHitches[i]
+        if h.at >= cutoff then
+            writeIdx = writeIdx + 1
+            self.recentHitches[writeIdx] = h
+            recentCount = recentCount + 1
+            if h.ms > worstMs then
+                worstMs = h.ms
+                worstCause = h.cause
+            end
+        end
+    end
+    for i = writeIdx + 1, #self.recentHitches do
+        self.recentHitches[i] = nil
+    end
+    add("Hitches (60s)", 'section')
+    if recentCount == 0 then
+        add("None", 'good')
+    else
+        local hitchColor = worstMs >= 50 and 'bad' or 'warn'
+        add(string.format("Count %-4d  Worst %.1f ms", recentCount, worstMs), hitchColor)
+        add(string.format("Cause %s", worstCause or "?"), hitchColor)
+    end
     -- The slowest script scopes (LuaTimers: always timed, nested included)
     local rows, frameMs = LuaTimers.report(TIMER_ROWS)
     if #rows > 0 then
@@ -272,6 +367,7 @@ function RenderInfoOverlay:draw()
     if not self.visible or not self.font then return end
 
     local now = os.clock()
+    self:sampleMemory(now)
     if now >= self.nextText then
         self.nextText = now + 0.25
         self:buildLines()

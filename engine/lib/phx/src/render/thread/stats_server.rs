@@ -128,9 +128,16 @@ fn gpu_to_json(g: &super::GpuTimings) -> String {
 /// "render"; main-thread producer fields stay at the top level.
 fn snapshot_to_json(s: &StatsSnapshot) -> String {
     // The whole process (engine, GPU driver, Lua): read when the dashboard
-    // asks, so frames pay nothing for it. Physical is the resident set (the
-    // working set on Windows); 0 where the platform can't say.
+    // asks, so frames pay nothing for it. Resident is the OS resident set
+    // (working set on Windows); 0 where the platform can't say.
     let memory = memory_stats::memory_stats();
+    let resident_bytes = crate::system::ProcessMemory::resident_bytes();
+    let peak_bytes = crate::system::ProcessMemory::peak_resident_bytes();
+    let process_memory_bytes = if resident_bytes > 0 {
+        resident_bytes
+    } else {
+        memory.map_or(0, |m| m.physical_mem as u64)
+    };
     let mut json = format!(
         "{{\n\
          \x20 \"server_time_us\": {},\n\
@@ -140,6 +147,7 @@ fn snapshot_to_json(s: &StatsSnapshot) -> String {
          \x20 \"channel_high_water\": {},\n\
          \x20 \"frames_in_flight\": {},\n\
          \x20 \"process_memory_bytes\": {},\n\
+         \x20 \"process_peak_memory_bytes\": {},\n\
          \x20 \"process_virtual_bytes\": {},\n",
         s.server_time_us,
         s.main_thread_wait_us,
@@ -147,7 +155,8 @@ fn snapshot_to_json(s: &StatsSnapshot) -> String {
         s.send_block_count,
         s.channel_high_water,
         s.frames_in_flight,
-        memory.map_or(0, |m| m.physical_mem),
+        process_memory_bytes,
+        peak_bytes,
         memory.map_or(0, |m| m.virtual_mem),
     );
     // Embed the render-thread stats as a nested object, minus the trailing
@@ -170,9 +179,11 @@ fn json_escape(s: &str) -> String {
 
 fn memory_to_json() -> String {
     let (frame, entries) = crate::system::memory_report::snapshot();
-    let mut body = String::from("{\"frame\":");
-    body.push_str(&frame.to_string());
-    body.push_str(",\"entries\":[");
+    let resident_bytes = crate::system::ProcessMemory::resident_bytes();
+    let peak_bytes = crate::system::ProcessMemory::peak_resident_bytes();
+    let mut body = format!(
+        "{{\"frame\":{frame},\"process_memory_bytes\":{resident_bytes},\"process_peak_memory_bytes\":{peak_bytes},\"entries\":["
+    );
     for (i, e) in entries.iter().enumerate() {
         if i > 0 {
             body.push(',');
@@ -795,5 +806,73 @@ mod tests {
 
         server_thread.join().expect("server thread");
         let _ = crate::system::Profiler::pending_toggle();
+    }
+
+    #[test]
+    fn stats_and_memory_json_include_process_memory_fields() {
+        let sink = test_sink();
+        let headers = [hdr("Host", "127.0.0.1:8777")];
+
+        let stats_resp = handle_request(
+            &tiny_http::Method::Get,
+            "/stats.json",
+            &headers,
+            8777,
+            &sink,
+        );
+        assert_eq!(stats_resp.status_code().0, 200);
+        let mut stats_body = String::new();
+        stats_resp
+            .into_reader()
+            .read_to_string(&mut stats_body)
+            .expect("read stats body");
+        let stats_json: serde_json::Value =
+            serde_json::from_str(&stats_body).expect("valid /stats.json");
+        let stats_rss = stats_json["process_memory_bytes"]
+            .as_u64()
+            .expect("process_memory_bytes in /stats.json");
+        let stats_peak = stats_json["process_peak_memory_bytes"]
+            .as_u64()
+            .expect("process_peak_memory_bytes in /stats.json");
+        assert!(stats_json["process_virtual_bytes"].is_u64());
+        assert!(stats_json["render"].is_object());
+
+        let mem_resp = handle_request(
+            &tiny_http::Method::Get,
+            "/memory.json",
+            &headers,
+            8777,
+            &sink,
+        );
+        assert_eq!(mem_resp.status_code().0, 200);
+        let mut mem_body = String::new();
+        mem_resp
+            .into_reader()
+            .read_to_string(&mut mem_body)
+            .expect("read memory body");
+        let mem_json: serde_json::Value =
+            serde_json::from_str(&mem_body).expect("valid /memory.json");
+        let mem_rss = mem_json["process_memory_bytes"]
+            .as_u64()
+            .expect("process_memory_bytes in /memory.json");
+        let mem_peak = mem_json["process_peak_memory_bytes"]
+            .as_u64()
+            .expect("process_peak_memory_bytes in /memory.json");
+        assert!(mem_json["frame"].is_u64());
+        assert!(mem_json["entries"].is_array());
+
+        #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
+        {
+            assert!(stats_rss > 0, "expected non-zero /stats.json RSS");
+            assert!(
+                stats_peak >= stats_rss,
+                "expected /stats.json peak ({stats_peak}) >= RSS ({stats_rss})"
+            );
+            assert!(mem_rss > 0, "expected non-zero /memory.json RSS");
+            assert!(
+                mem_peak >= mem_rss,
+                "expected /memory.json peak ({mem_peak}) >= RSS ({mem_rss})"
+            );
+        }
     }
 }

@@ -2,6 +2,7 @@ local Bindings = require('States.ApplicationBindings')
 local ShaderHotReload = require('Render.ShaderHotReload')
 local ShaderErrorOverlay = require('Shared.Tools.ShaderErrorOverlay')
 local RenderInfoOverlay = require('Shared.Tools.RenderInfoOverlay')
+local HitchRecorder = require('Shared.Tools.HitchRecorder')
 local GeneralActions = require('Input.ActionBindings.GeneralActions')
 local CursorManager = require('Input.CursorManager')
 local ErrorHandler = require('Core.Util.ErrorHandler')
@@ -80,6 +81,11 @@ function Application:eventLoop()
         self.eventsRegistered = true
     end
 
+    local hitchActive = HitchRecorder.enabled
+    if hitchActive then
+        HitchRecorder:frameStart()
+    end
+
     EventBus:startEventIteration()
 
     local eventData, payload = EventBus:nextEvent()
@@ -87,11 +93,24 @@ function Application:eventLoop()
         -- EventBus:unsubscribe drops the Lua handler at once, but the bus only
         -- removes the subscriber at the next startEventIteration: the rest of
         -- this frame can still deliver events for a tunnel that has no handler.
-        local tunnel = EventTunnels[eventData:tunnelId()]
+        local tunnelId = eventData:tunnelId()
+        local tunnel = EventTunnels[tunnelId]
         if tunnel then
-            tunnel(eventData, payload)
+            if hitchActive then
+                local t0 = Engine:getTime()
+                local mem0 = collectgarbage('count')
+                tunnel(eventData, payload)
+                local allocKb = collectgarbage('count') - mem0
+                HitchRecorder:call(tunnelId, Engine:getTime() - t0, allocKb > 0 and allocKb or 0)
+            else
+                tunnel(eventData, payload)
+            end
         end
         eventData, payload = EventBus:nextEvent()
+    end
+
+    if hitchActive then
+        HitchRecorder:frameEnd()
     end
 end
 
@@ -300,7 +319,11 @@ function Application:onPostRender(data)
             end
         end
 
+        local stepStart = HitchRecorder.enabled and Engine:getTime() or nil
         local done = GC.StepFor(budgetMs, GC_CHUNK_KB)
+        if stepStart then
+            HitchRecorder:mark('gc step', Engine:getTime() - stepStart)
+        end
         if done then
             self.cleaning = false
             self.gcBehindWarned = false

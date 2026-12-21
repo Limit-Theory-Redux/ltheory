@@ -622,6 +622,8 @@ function AppInit() end
 function AppEventLoop() end
 ---@type table<integer, fun(eventData: EventData, payload: unknown)>
 EventTunnels = {}
+---@type table<integer, string>
+EventTunnelNames = {}
 --- Application shutdown hook populated by script/Main.lua.
 function AppClose() end
 --- Engine error handler hook populated by script/Main.lua.
