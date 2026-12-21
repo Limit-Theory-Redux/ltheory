@@ -86,7 +86,8 @@ function MusicDirector:update(game, dt)
         hostility = clamp((tonumber(idx) or 1) / 4.0, 0.0, 1.0)
     end
 
-    -- Warp & boost state (0 = sublight, 0.45 = boosting while moving, 0.35..0.8 = warp charging, 1.0 = active warp)
+    -- Warp state (0 = sublight, 0.35..0.8 = warp charging, 1.0 = active warp).
+    -- Boost acoustics are owned by the diegetic procedural flight synth.
     local warp = 0.0
     if ship and ship:isValid() and not game.docked then
         local drive = ship:get(ConstructComponents.TravelDrive)
@@ -98,17 +99,6 @@ function MusicDirector:update(game, dt)
                 warp = 0.35 + 0.45 * clamp(drive:getChargeProgress() or 0, 0, 1)
             elseif st == "decelerating" then
                 warp = 0.30
-            end
-        end
-        if warp < 0.45 then
-            local ShipActions = package.loaded["Input.ActionBindings.ShipActions"]
-                or require("Input.ActionBindings.ShipActions")
-            local ShipFlightSystem = package.loaded["Modules.Constructs.Systems.ShipFlightSystem"]
-                or require("Modules.Constructs.Systems.ShipFlightSystem")
-            local maxSpd = Config.game.shipFlight and Config.game.shipFlight.maxSpeedGame or 0.1
-            local spd = ShipFlightSystem:getSpeed(ship) or 0
-            if ShipActions.Boost and ShipActions.Boost:get() > 0.5 and spd > maxSpd * 0.2 then
-                warp = math.max(warp, 0.45)
             end
         end
     end

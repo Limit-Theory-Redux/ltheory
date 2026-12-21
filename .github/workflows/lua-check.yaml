@@ -79,16 +79,13 @@ permissions:
     contents: read
 
 jobs:
-    lua-check:
-        name: luacheck & lua-language-server
+    lua-fast-checks:
+        name: Lua fast checks & luacheck
         runs-on: ubuntu-latest
-        timeout-minutes: 20
+        timeout-minutes: 10
         steps:
             - name: Checkout
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-              with:
-                  # Full-tree checks need no history; --mode changed diffs HEAD~1.
-                  fetch-depth: 2
 
             # A save layout change with no SaveGame.SCHEMA bump: old saves
             # would load and break at runtime, where lint cannot see.
@@ -115,6 +112,20 @@ jobs:
             - name: Setup luacheck
               uses: ./.github/actions/setup-luacheck
 
+            - name: Run full-repo luacheck
+              run: luacheck script tools --config .luacheckrc --no-color --codes
+
+    lua-typecheck:
+        name: Lua type analysis (lua-language-server)
+        runs-on: ubuntu-latest
+        timeout-minutes: 20
+        steps:
+            - name: Checkout
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  # Full-tree checks need no history; --mode changed diffs HEAD~1.
+                  fetch-depth: 2
+
             # The pinned LuaLS version lives in lua_check.py alone; the script
             # downloads it on a cache miss.
             - name: Pinned lua-language-server version
@@ -127,7 +138,7 @@ jobs:
                   path: ~/.cache/meridian/lua-language-server-${{ steps.luals.outputs.version }}
                   key: luals-${{ runner.os }}-${{ steps.luals.outputs.version }}
 
-            - name: Run Lua static & type analysis (luacheck + lua-language-server)
+            - name: Run Lua type analysis (lua-language-server)
               shell: bash
               env:
                   EVENT_NAME: ${{ github.event_name }}
@@ -142,8 +153,28 @@ jobs:
                   elif [[ "$EVENT_NAME" == "pull_request" ]]; then
                       NO_UNKNOWN_SCOPE="changed"
                   fi
-                  ARGS=(--mode "$MODE" --no-unknown-scope "$NO_UNKNOWN_SCOPE" --checklevel Warning)
+                  ARGS=(--mode "$MODE" --no-unknown-scope "$NO_UNKNOWN_SCOPE" --checklevel Warning --skip-luacheck)
                   if [[ "$EVENT_NAME" == "pull_request" && -n "$PR_BASE_SHA" ]]; then
                       ARGS+=(--base-ref "$PR_BASE_SHA")
                   fi
                   python3 tools/ci/lua_check.py "${ARGS[@]}"
+
+    lua-check:
+        name: luacheck & lua-language-server
+        needs: [lua-fast-checks, lua-typecheck]
+        if: always()
+        runs-on: ubuntu-latest
+        timeout-minutes: 5
+        steps:
+            - name: Verify parallel Lua check jobs
+              shell: bash
+              env:
+                  FAST_RESULT: ${{ needs.lua-fast-checks.result }}
+                  TYPECHECK_RESULT: ${{ needs.lua-typecheck.result }}
+              run: |
+                  echo "lua-fast-checks: ${FAST_RESULT}"
+                  echo "lua-typecheck: ${TYPECHECK_RESULT}"
+                  if [ "${FAST_RESULT}" != "success" ] || [ "${TYPECHECK_RESULT}" != "success" ]; then
+                      echo "Lua static analysis gate failed (lua-fast-checks=${FAST_RESULT}, lua-typecheck=${TYPECHECK_RESULT})." >&2
+                      exit 1
+                  fi

@@ -491,6 +491,11 @@ def confirm_no_unknown(
     diags = check_no_unknown(no_unknown_by_file, target_set, baseline=baseline)
     if not diags or rerun_luals is None:
         return diags
+    mismatched_files = sorted({d.file for d in diags})
+    print(
+        f"no-unknown baseline mismatch in {len(mismatched_files)} file(s): {', '.join(mismatched_files)}",
+        flush=True,
+    )
     print("Re-running lua-language-server once to confirm no-unknown findings...", flush=True)
     _, second_by_file = no_unknown.partition_diagnostics(rerun_luals())
     confirmed = no_unknown.intersect_findings(no_unknown_by_file, second_by_file)

@@ -40,13 +40,34 @@ FeedbackCue.EVENTS = {
     warp_engage           = { sfx = "warp_engage",           minGap = 0.50 },
     warp_disengage        = { sfx = "warp_disengage",        minGap = 0.50 },
 
-    -- Flight, stealth, & sensors
+    -- Flight, docking, jump, stealth, & sensors
+    dock_engage           = { sfx = "dock_engage",           minGap = 0.40 },
     undock                = { sfx = "undock",                minGap = 0.40 },
+    jump_spool            = { sfx = "jump_spool",            minGap = 0.60 },
+    jump_drive_spool      = { sfx = "jump_drive_spool",      minGap = 0.60 },
+    jump_transit          = { sfx = "jump_transit",          minGap = 0.80 },
+    jump_arrive           = { sfx = "jump_arrive",           minGap = 0.80 },
     cloak_engage          = { sfx = "cloak_engage",          minGap = 0.35 },
     cloak_disengage       = { sfx = "cloak_disengage",       minGap = 0.35 },
     sensor_pulse          = { sfx = "sensor_pulse",          minGap = 0.25 },
 
-    -- Exploration & anomalies
+    -- Harvesting & salvage tools
+    harvest_engage        = { sfx = "harvest_engage",        minGap = 0.25 },
+    harvest_cycle         = { sfx = "harvest_cycle",         minGap = 0.45 },
+    salvage_engage        = { sfx = "salvage_engage",        minGap = 0.25 },
+    salvage_cycle         = { sfx = "salvage_cycle",         minGap = 0.45 },
+    scoop_engage          = { sfx = "scoop_engage",          minGap = 0.25 },
+    scoop_cycle           = { sfx = "scoop_cycle",           minGap = 0.50 },
+    collector_engage      = { sfx = "collector_engage",      minGap = 0.25 },
+    collector_cycle       = { sfx = "collector_cycle",       minGap = 0.50 },
+
+    -- Exploration, progression, & economy
+    discovery_salvage     = { sfx = "discovery_salvage",     minGap = 0.60 },
+    discovery_anomaly     = { sfx = "discovery_anomaly",     minGap = 0.60 },
+    discovery_zone        = { sfx = "discovery_zone",        minGap = 0.60 },
+    profession_rank_up    = { sfx = "profession_rank_up",    minGap = 0.80 },
+    faction_rank_up       = { sfx = "faction_rank_up",       minGap = 0.80 },
+    market_alert          = { sfx = "market_alert",          minGap = 1.50 },
     anomaly_enter         = { sfx = "anomaly_enter",         minGap = 0.60 },
     anomaly_rough_transit = { sfx = "anomaly_rough_transit", impulse = "hullHit",     defaultStrength = 40, minGap = 0.40 },
     salvage_cache_unlock  = { sfx = "salvage_cache_unlock",  minGap = 0.45 },
@@ -59,6 +80,29 @@ FeedbackCue.EVENTS = {
     escort_complete       = { sfx = "escort_complete",       minGap = 0.80 },
     escort_wave_cleared   = { sfx = "escort_wave_cleared",   minGap = 0.60 },
     escort_ambush         = { sfx = "escort_ambush",         minGap = 0.80 },
+
+    -- Active ship abilities (AbilitySystem)
+    ability_shield_boost     = { sfx = "ability_shield_boost",     impulse = "abilityLight", minGap = 0.25 },
+    ability_afterburner      = { sfx = "ability_afterburner",      impulse = "abilityKick",  minGap = 0.25 },
+    ability_repair_pulse     = { sfx = "ability_repair_pulse",     minGap = 0.25 },
+    ability_survey_scan      = { sfx = "ability_survey_scan",      minGap = 0.25 },
+    ability_chaff            = { sfx = "ability_chaff",            impulse = "abilityLight", minGap = 0.25 },
+    ability_grav_tether      = { sfx = "ability_grav_tether",      impulse = "abilityLight", minGap = 0.25 },
+    ability_fire_control     = { sfx = "ability_fire_control",     minGap = 0.25 },
+    ability_weapon_overclock = { sfx = "ability_weapon_overclock", impulse = "abilityLight", minGap = 0.25 },
+    ability_damage_barrier   = { sfx = "ability_damage_barrier",   impulse = "abilityLight", minGap = 0.25 },
+    ability_grav_field       = { sfx = "ability_grav_field",       impulse = "abilityPulse", minGap = 0.25 },
+    ability_repair_drone     = { sfx = "ability_repair_drone",     minGap = 0.25 },
+    ability_interdict_pulse  = { sfx = "ability_interdict_pulse",  impulse = "abilityPulse", minGap = 0.25 },
+    ability_cloak_field      = { sfx = "ability_cloak_field",      minGap = 0.25 },
+    ability_onboard_refine   = { sfx = "ability_onboard_refine",   impulse = "abilityLight", minGap = 0.25 },
+
+    -- Non-verbal alert stingers (paired with ShipVoice alerts)
+    alert_hazard_critical = { sfx = "alert_hazard_critical", impulse = "hazardPulse", minGap = 0.60 },
+    alert_hazard          = { sfx = "alert_hazard",          impulse = "hazardPulse", minGap = 0.80 },
+    alert_warning         = { sfx = "alert_warning",         minGap = 0.80 },
+    alert_denied          = { sfx = "alert_denied",          minGap = 0.50 },
+    alert_chime           = { sfx = "alert_chime",           minGap = 0.50 },
 }
 
 --- Dispatch a semantic gameplay feedback event across its configured audio and

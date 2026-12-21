@@ -328,7 +328,7 @@ function Meridian:spoolGate(gate)
     if fsm:to(JumpPhase.GateSpool, gate.destination and gate.destination.name) then
         self.gateSpool = { gate = gate, left = time, total = time }
         if Sfx and Sfx.cue then Sfx.cue("jump_spool") end
-        ShipVoice.play("jump_initiating")
+        ShipVoice.play("jump_initiating", { skipCue = true })
     end
 end
 
@@ -441,7 +441,7 @@ function Meridian:engageJumpDrive(targetId)
         self:notify(string.format("Jump drive charging for %s: %.1fs", self.galaxy.systems[targetId].name,
             spoolTime), { 0.6, 0.9, 1.0 })
         if Sfx and Sfx.cue then Sfx.cue("jump_drive_spool") end
-        ShipVoice.play("jump_initiating")
+        ShipVoice.play("jump_initiating", { skipCue = true })
     end
 end
 
@@ -486,7 +486,7 @@ function Meridian:startJump(gate, drive)
     if not self.flow:to(Phase.Jumping, gate.destination and gate.destination.name) then return end
     fsm:to(JumpPhase.Departing, gate.destination and gate.destination.name)
     if Sfx and Sfx.cue then Sfx.cue("jump_transit") end
-    ShipVoice.play("jump_initiating")
+    ShipVoice.play("jump_initiating", { skipCue = true })
     CameraImpulse.emit("jumpDepart")
     local from = assert(self.currentSystemId, "a jump starts from a system")
     local to = gate.destination.id
@@ -642,7 +642,7 @@ function Meridian:finishJump()
         self:dockFromSave(jump.arrival)
     else
         if Sfx and Sfx.cue then Sfx.cue("jump_arrive") end
-        ShipVoice.play("jump_complete")
+        ShipVoice.play("jump_complete", { skipCue = true })
         CameraImpulse.emit("jumpArrive")
         self:announceSystemSecurity()
         self:autosave()
