@@ -592,11 +592,20 @@ function StationLayout:lay(seed, params, unit, mouth, forced)
             size.ringTube = draw(rng, family.ring.tube, "tube") * unit
             size.ringHeight = draw(rng, family.ring.height, "height") * unit
         end
-        -- What stands on the power spines lengthens them; a reactor stands at one's tip.
-        local power, onPower = {}, 0
+        -- The power spines are as long as what stands on them asks: longer for more of it, and never a bare
+        -- boom. A reactor stands at one's tip.
+        local power, onPower, along = {}, 0, 0
         for _, arm in ipairs(arms) do if arm.job == "power" then power[#power + 1] = arm end end
-        for _, b in ipairs(program) do if b.def.on == "power" then onPower = onPower + 1 end end
-        for _, arm in ipairs(power) do arm.stretch = 1 + 0.25 * math.max(0, onPower / #power - 1) end
+        for _, b in ipairs(program) do
+            if b.def.on == "power" then
+                local s = b.def.swept or b.def.size
+                onPower, along = onPower + 1, along + 2 * (b.def.flat and s[2] or s[3]) + frame.gap
+            end
+        end
+        for _, arm in ipairs(power) do
+            arm.length = math.min(arm.length, math.max(frame.boom, size.core / unit + along / #power * frame.room))
+            arm.stretch = 1 + 0.25 * math.max(0, onPower / #power - 1)
+        end
         local k = unit
         for _ = 1, 4 do
             skeleton = embed(arms, size, k)

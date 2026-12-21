@@ -10,6 +10,8 @@
 --   LTHEORY_GALLERY_KIND=<kind>     the station kind (Fabricator by default; `StationEconomyDefs` keys)
 --   LTHEORY_GALLERY_SEEDS=<n>       seeds per style (5 by default)
 --   LTHEORY_GALLERY_STYLES=<a,b>    the styles, comma-separated (every style with stations by default)
+--   LTHEORY_GALLERY_ABOVE=<share>   how far above the grid the camera stands (0.25 by default; 1.5 looks down on
+--                                   stations that lie flat in the system's plane)
 --   LTHEORY_STATION_GRAMMAR=<name>  every station grown from one grammar (`StationHull`)
 --   LTHEORY_STATION_LAYOUT=<name>   every station laid out in modules in one shape family (`StationLayout`), or each
 --                                   in its own with `1`
@@ -34,6 +36,7 @@ local StationGallery = Subclass("StationGalleryTestbed", Game)
 
 local KIND = os.getenv('LTHEORY_GALLERY_KIND') or 'Fabricator'
 local SEEDS = tonumber(os.getenv('LTHEORY_GALLERY_SEEDS')) or 5
+local ABOVE = tonumber(os.getenv('LTHEORY_GALLERY_ABOVE')) or 0.25
 -- The first seed, and the step between a row's seeds (a prime, so no two land on one design).
 local SEED0, SEED_STEP = 7001, 104729
 -- How far apart the stations stand, in their radii, and the frame the test quits at (without a capture).
@@ -128,8 +131,8 @@ local function build(game)
     distances.minDistance = math.min(distances.minDistance, distances.distance)
     distances.maxDistance = math.max(distances.maxDistance, distances.distance)
     game:setOrbitFocus(game.playerShip, distances)
-    local dir = Vec3f(sun.x + across.x * 0.4 + up.x * 0.25, sun.y + across.y * 0.4 + up.y * 0.25,
-        sun.z + across.z * 0.4 + up.z * 0.25):normalize()
+    local dir = Vec3f(sun.x + across.x * 0.4 + up.x * ABOVE, sun.y + across.y * 0.4 + up.y * ABOVE,
+        sun.z + across.z * 0.4 + up.z * ABOVE):normalize()
     game.player:setOrbitAngles(math.atan2(dir.x, dir.z), math.asin(dir.y))
     Log.Info("[StationGallery] %s: %d styles x %d seeds, %.0f m stations %.0f m apart", KIND, #styles, SEEDS,
         radiusM, radiusM * SPACING)
