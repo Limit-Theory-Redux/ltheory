@@ -42,13 +42,27 @@ function Salvager.rollDropTable(tableDrops, tier, tierMult, rng, onDrop)
     end
 end
 
+---@class SalvagerActor : EconomySimActor
+---@field name string
+---@field hold StockComponent
+---@field rng HeadlessRNG
+---@field timer number
+---@field sites integer
+---@field cycles integer
+---@field harvested integer
+---@field modules integer
+---@field bpcs integer
+---@field earned integer
+---@field scrapped integer
+---@field credits number
+
 ---@param ctx EconomySimContext
----@return EconomySimActor
+---@return SalvagerActor
 function Salvager.create(ctx)
     return {
         name = "Salvager",
         hold = ctx.StockComponent(Config.game.cargo.holdCapacity),
-        rng = RNG.Create((ctx.args.seed or 1) + 101),
+        rng = RNG.Create((ctx.args.seed or 1) + 101) --[[@as HeadlessRNG]],
         timer = ctx.args.trip * 1.5,
         sites = 0,
         cycles = 0,
@@ -61,16 +75,18 @@ function Salvager.create(ctx)
     }
 end
 
----@param actor EconomySimActor
+---@param actor SalvagerActor
 ---@param dt number
 ---@param ctx EconomySimContext
 function Salvager.update(actor, dt, ctx)
     actor.timer = actor.timer - dt
     if actor.timer > 0 then return end
 
-    local level = ctx.args.level
+    local level = ctx.args.level or 1
     local sCfg = ExplorationData.salvage()
-    local eligible, totalW = {}, 0
+    ---@type { key: string, cfg: SalvageArchetype, w: number }[]
+    local eligible = {}
+    local totalW = 0
     for _, key in ipairs(sCfg.archetypeOrder) do
         local a = sCfg.archetypes[key]
         if a and level >= (a.minHostility or 0) and level <= (a.maxHostility or 99) then
@@ -100,10 +116,13 @@ function Salvager.update(actor, dt, ctx)
     local caches = rng:getInt(arch.caches[1], arch.caches[2])
     local totalCycles = 0
 
+    ---@param name string
+    ---@param count integer
     local function addDrop(name, count)
         HoldAccounting.addByName(actor, ctx.Items, name, count)
     end
 
+    ---@param isCache boolean
     local function rollModuleAndBpc(isCache)
         local modChance = arch.moduleChance * (isCache and 1.8 or 1.0)
         if rng:getUniform() < modChance then
@@ -142,7 +161,7 @@ function Salvager.update(actor, dt, ctx)
     actor.timer = ctx.args.trip * 1.8 + totalCycles * 5.0 + caches * sCfg.cacheScanTime + guardTime
 end
 
----@param actor EconomySimActor
+---@param actor SalvagerActor
 ---@param ctx EconomySimContext
 ---@param out fun(fmt: string, ...)
 function Salvager.report(actor, ctx, out)

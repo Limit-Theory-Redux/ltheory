@@ -9,6 +9,7 @@
     4. WeaponCombatSystem:clear() cleans up all station batteries cleanly.
 ------------------------------------------------------------------------------]]
 
+---@type string
 local repoRoot = (function()
     local thisFile = debug.getinfo(1, "S").source:gsub("^@", "")
     return thisFile:match("^(.*)[/\\]tools[/\\]test%-station%-weapon%-battery%.lua$") or "."
@@ -91,15 +92,15 @@ do
         Factions = Factions,
         WeaponBattery = WeaponBattery,
         StationGenerator = {
-            ---@param _ unknown
+            ---@param _ table<string, function>
             ---@param seed integer
-            ---@param cfg table<string, unknown>
+            ---@param cfg { archetype?: string, position?: Position, scale?: number }
             ---@return Entity
             createStation = function(_, seed, cfg)
                 local st = SpaceStationEntity(seed, {}, nil)
-                st.stationArchetype = cfg.archetype --[[@as string?]]
-                local rb = makeRigidBody(cfg.position --[[@as Position?]], 9.5)
-                rb:setScale((cfg.scale --[[@as number?]]) or 0.01)
+                st.stationArchetype = cfg.archetype
+                local rb = makeRigidBody(cfg.position, 9.5)
+                rb:setScale(cfg.scale or 0.01)
                 local rbCmp = assert(st:get(PhysicsComponents.RigidBody))
                 rbCmp:setRigidBody(rb --[[@as RigidBody]])
                 rawset(rbCmp, "toWorldScaled", function(_, p) return rb:toWorldScaled(p --[[@as Position]]) end)
@@ -121,8 +122,13 @@ do
     local attachWorldAndScene = require("States.App.Meridian.WorldAndScene")
     attachWorldAndScene(MockMeridian --[[@as Meridian]], mockDeps)
 
+    ---@param pos Position
+    ---@return Entity
     local function makePlanet(pos)
         local e = Entity.Create("PlanetEntity")
+        ---@param _ Entity
+        ---@param cmp Component
+        ---@return { getPos: fun(): Position, getScale: fun(): number }|nil
         e.get = function(_, cmp)
             if cmp == PhysicsComponents.Transform then
                 return {
@@ -140,6 +146,9 @@ do
     local owner = assert(Polities:ownerOf(sysId))
     local hostilityLevel = 1
 
+    ---@class TestStationWithBattery : Entity
+    ---@field weaponBattery WeaponBattery
+
     local game = setmetatable({
         cfg = { maxStations = 4, stationOrbitMult = 2.0, stationScale = 0.01 },
         galaxy = galaxy,
@@ -148,6 +157,7 @@ do
         rng = RNG.Create(77),
         world = mockWorld,
         weaponCombat = weaponCombat,
+        stations = {} --[[@as TestStationWithBattery[] ]],
         planets = {
             makePlanet(Position(0, 0, 0)),
             makePlanet(Position(50, 0, 0)),

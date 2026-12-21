@@ -10,6 +10,7 @@ return function(WeaponSystemClass, D)
     local WeaponRegistry = D.WeaponRegistry
     local PointLightEffectEntity = D.PointLightEffectEntity
     local PhysicsComponents = D.PhysicsComponents
+    local LoadoutRangePolicy = require("Shared.Helpers.LoadoutRangePolicy")
     local ROOT_EPSILON = D.ROOT_EPSILON
     local EMPTY = {}
 
@@ -100,6 +101,7 @@ local function updateFromTrackingBuffers(self, state, buf)
     local hasBurstPending = false
     local anyReady = false
     local fallbackTargetPos = nil
+    local rangeScale = LoadoutRangePolicy.batteryRangeScale(state)
 
     for i = 1, mountCount do
         local mount = turrets[i]
@@ -134,7 +136,7 @@ local function updateFromTrackingBuffers(self, state, buf)
         local dx = sx - tx
         local dy = sy - ty
         local dz = sz - tz
-        local weaponRange = weapon.range
+        local weaponRange = weapon.range * rangeScale
         local inRange = (dx * dx + dy * dy + dz * dz) <= weaponRange * weaponRange
         local aimReady = bufActive and bufAimReady[i] == 1
         turret.inRange = inRange
@@ -405,6 +407,7 @@ function WeaponSystem:updateFromTracking(state)
     end
 
     local deltaTime = state.deltaTime or 0
+    local rangeScale = LoadoutRangePolicy.batteryRangeScale(state)
     for i = 1, turretCount do
         local mount = turrets[i]
         local mountId = mount.mountId
@@ -426,7 +429,7 @@ function WeaponSystem:updateFromTracking(state)
         local dy = sourcePosition.y - targetPoint.y
         local dz = sourcePosition.z - targetPoint.z
         local distance = math.sqrt(dx * dx + dy * dy + dz * dz)
-        local inRange = distance <= weapon.range
+        local inRange = distance <= weapon.range * rangeScale
         turret.fireSolution = solution
         turret.aimPosition = aimPosition
         turret.inRange = inRange

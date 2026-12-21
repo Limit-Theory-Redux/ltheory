@@ -242,7 +242,9 @@ function EnginePlumeSystem:update(dt, ships)
                     local b = ctrl.boostInput
                     local boost = type(b) == "number" and b or (b and 1 or 0)
                     pushed = math.max(0, ctrl.thrustInput) * (1 + boost * 0.6)
-                    target = math.max(target, pushed)
+                    if pushed > target then
+                        target = pushed
+                    end
                     ctrl.thrustInput, ctrl.boostInput = nil, nil
                 end
                 local drive = entity:get(ConstructComponents.TravelDrive)

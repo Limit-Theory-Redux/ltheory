@@ -400,7 +400,7 @@ local mockShipEntity = {
 local rawGame = { playerShip = mockShipEntity, mapMode = 0, player = nil }
 local mockGame = rawGame --[[@as Meridian]]
 SpeedFeelSystem:enable(mockGame)
-local fakeEvent = { deltaTime = function() return 0.05 end }
+local fakeEvent = { deltaTime = function() return 0.05 end } --[[@as EventData]]
 
 -- Case A: shakeIntensity = 0, speedIntensity = 1.0 -> shake is 0, FOV/aberration active
 mockShipSpeed = 1.5

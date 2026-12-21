@@ -21,7 +21,7 @@ local WeaponRegistry = require("Shared.Registries.WeaponRegistry")
 
 ---@class WeaponAI
 ---@field activeByDefault boolean|nil
----@field targetRange number
+---@field targetRange number|nil
 
 ---@class WeaponDefinitionConstructor
 ---@field id integer

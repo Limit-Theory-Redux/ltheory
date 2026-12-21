@@ -20,6 +20,7 @@
   clean), so it can run in CI.
 ------------------------------------------------------------------------------]]
 
+---@type string
 local repoRoot = (function()
     local here = debug.getinfo(1, "S").source:match("^@(.*)[/\\]tools[/\\][^/\\]+$")
     return here or "."
@@ -65,11 +66,15 @@ local RULES = {
 }
 
 --- Every .lua file under a directory (git's list when there is one).
+---@param dir string
+---@return string[]
 local function luaFiles(dir)
+    ---@type string[]
     local files = {}
     local p = io.popen(string.format('cd "%s" && git ls-files "%s" 2>/dev/null', repoRoot, dir))
     if p then
         for line in p:lines() do
+            ---@cast line string
             if line:match("%.lua$") then files[#files + 1] = line end
         end
         p:close()
@@ -77,7 +82,10 @@ local function luaFiles(dir)
     if #files == 0 then
         p = io.popen(string.format('cd "%s" && find "%s" -name "*.lua" 2>/dev/null', repoRoot, dir))
         if p then
-            for line in p:lines() do files[#files + 1] = line end
+            for line in p:lines() do
+                ---@cast line string
+                files[#files + 1] = line
+            end
             p:close()
         end
     end
@@ -92,6 +100,7 @@ for _, dir in ipairs({ "script", "tools" }) do
             if f then
                 local n = 0
                 for line in f:lines() do
+                    ---@cast line string
                     n = n + 1
                     -- Comments are not code
                     local code = line:gsub("%-%-.*$", "")

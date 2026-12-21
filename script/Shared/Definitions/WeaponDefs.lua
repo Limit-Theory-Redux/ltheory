@@ -73,7 +73,6 @@ local function laserDefinition(id, name, profileId)
         },
         ai = {
             activeByDefault = false,
-            targetRange = range(36000),
         },
     }
 end
@@ -140,7 +139,6 @@ WeaponDefinition {
     },
     ai = {
         activeByDefault = false,
-        targetRange = range(30000),
     },
 }
 
@@ -186,7 +184,6 @@ WeaponDefinition {
     },
     ai = {
         activeByDefault = false,
-        targetRange = range(35000),
     },
 }
 
@@ -226,7 +223,6 @@ WeaponDefinition {
     },
     ai = {
         activeByDefault = false,
-        targetRange = range(60000),
     },
 }
 
@@ -271,7 +267,6 @@ local function missileDefinition(id, name, mountSizeClass, capacitorCost, damage
         },
         ai = {
             activeByDefault = false,
-            targetRange = range(45000),
         },
     }
 end
@@ -335,7 +330,6 @@ WeaponDefinition {
     },
     ai = {
         activeByDefault = false,
-        targetRange = range(28000),
     },
 }
 
@@ -381,7 +375,6 @@ WeaponDefinition {
     },
     ai = {
         activeByDefault = false,
-        targetRange = range(40000),
     },
 }
 
@@ -413,8 +406,7 @@ for _, v in ipairs(MARK_II) do
         spec.cooldown = (base.cooldown or 0) * MK2_COOLDOWN
         spec.range = (base.range or 0) * MK2_RANGE
         if base.ai then
-            spec.ai = { activeByDefault = base.ai.activeByDefault, targetRange = base.ai.targetRange }
-            if base.ai.targetRange then spec.ai.targetRange = base.ai.targetRange * MK2_RANGE end
+            spec.ai = { activeByDefault = base.ai.activeByDefault }
         end
         WeaponDefinition(spec)
     end
@@ -473,8 +465,7 @@ for _, v in ipairs(FACTION_GUNS) do
         spec.cooldown = (base.cooldown or 0) * v.cooldown
         spec.range = (base.range or 0) * v.range
         if base.ai then
-            spec.ai = { activeByDefault = base.ai.activeByDefault, targetRange = base.ai.targetRange }
-            if base.ai.targetRange then spec.ai.targetRange = base.ai.targetRange * v.range end
+            spec.ai = { activeByDefault = base.ai.activeByDefault }
         end
         WeaponDefinition(spec)
     end
