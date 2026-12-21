@@ -3,7 +3,8 @@
 
 /* -- A planet's or moon's surface material (`PlanetSurface`) ----------------------------
    Its parameters (`PlanetLook`, PlanetMaterials) and its surface's cube map (gen/planet), group 1: what
-   every shader drawn with the material declares, alike, so the material's bind group serves each.
+   every shader drawn with the material declares, alike, so the material's bind group serves each; and the
+   light its sky casts, which its ground and what grows on it share. Needs `scattering2` first.
 ----------------------------------------------------------------------------- */
 
 #group 1
@@ -61,5 +62,27 @@ uniform samplerCube climate;      // its climate map (`ClimateMap.cubes`), a tex
 uniform samplerCube climateWind;  // and its winds
 uniform sampler2D cityLights;  // its settlements' light maps (include/city_lights), a tile each
 uniform sampler2D cityData;   // its settlements (include/city_lights), read texel by texel
+
+// Albedo to the light the planet's pixels are drawn at, under its star's full light.
+const float kExposure = 1.5;
+
+// Its sky's light on its level ground with its star at the sine `mu` of its elevation: between the two of its
+// five heights (`skyLight0` to `skyLight4`) round it, as far as the last.
+vec3 planetSkyLight(float mu) {
+  vec4 a = skyLight0, b = skyLight1;
+  if (mu > skyLight1.w) { a = skyLight1; b = skyLight2; }
+  if (mu > skyLight2.w) { a = skyLight2; b = skyLight3; }
+  if (mu > skyLight3.w) { a = skyLight3; b = skyLight4; }
+  return mix(a.rgb, b.rgb, clamp((mu - a.w) / max(b.w - a.w, 1e-4), 0.0, 1.0));
+}
+
+// Its sky's light on level ground, as a share of its star's light at `kExposure`, with the star at the sine `mu` of
+// its elevation: it fades after sunset with the air still lit overhead. Until its sky's light is made
+// (`skyLight4.w` 0), an estimate from the star's light the air lets through (`beamT`).
+vec3 planetSkyShare(float mu, vec3 beamT) {
+  if (skyLight4.w > 0.0) return planetSkyLight(mu) * smoothstep(-0.1, 0.0, mu) / kExposure;
+  vec3 tint = kRayleigh * sky / max(kRayleigh.z * max(sky.z, 1e-3), 1e-3);
+  return beamT * tint * (0.12 * min(air, 1.0) * smoothstep(-0.1, 0.25, mu));
+}
 
 #endif

@@ -57,18 +57,6 @@ float ringTransmittance(vec3 p, vec3 L) {
   return exp(-tau / sqrt(Ln * Ln + 0.04));
 }
 
-// Albedo to the light the planet's pixels are drawn at, under its star's full light.
-const float kExposure = 1.5;
-
-// Its sky's light on its level ground with its star at the sine `mu` of its elevation: between the two of its
-// five heights (`skyLight0` to `skyLight4`) round it, as far as the last.
-vec3 planetSkyLight(float mu) {
-  vec4 a = skyLight0, b = skyLight1;
-  if (mu > skyLight1.w) { a = skyLight1; b = skyLight2; }
-  if (mu > skyLight2.w) { a = skyLight2; b = skyLight3; }
-  if (mu > skyLight3.w) { a = skyLight3; b = skyLight4; }
-  return mix(a.rgb, b.rgb, clamp((mu - a.w) / max(b.w - a.w, 1e-4), 0.0, 1.0));
-}
 const vec3 kIce = vec3(0.78, 0.8, 0.84);
 
 // The share of a roughly normal field below its level: where a cover's edge sits (as gen/planet).
@@ -553,16 +541,16 @@ void main() {
         vec3 skyLit = vec3(0.0);
         if (air > 0.0) {
             vec3 airAlbedo = planetAirAlbedo(rPlanet, rAtmo, sky, haze, air);
-            skyLit = planetSkyLight(mu) * smoothstep(-0.1, 0.0, mu) / (1.0 - albedo * airAlbedo);
+            skyLit = planetSkyShare(mu, beamT) / (1.0 - albedo * airAlbedo);
         }
         // Level ground's light round it: the star's (through the air, under the clouds' and ash's shadow) and
         // the sky's, as a white surface shows it.
-        vec3 levelLit = sun * beamT * max(mu, 0.0) * broadShadow + (sun / kExposure) * skyLit;
+        vec3 levelLit = sun * (beamT * max(mu, 0.0) * broadShadow + skyLit);
         // The ground faces the sky over `skyView` of its view and is lit by it there; over the rest it faces the
         // ground round it, taken to be as bright as itself and as lit as level ground, and is lit by the light
         // that ground sends back: a shadowed slope by the sunlit ground before it, most over snow, ice and sand,
         // and on an airless world the only light a shadow gets.
-        color += albedo * (sun / kExposure * skyLit * skyView + albedo * levelLit * (1.0 - skyView)) * (1.0 - sea);
+        color += albedo * (sun * skyLit * skyView + albedo * levelLit * (1.0 - skyView)) * (1.0 - sea);
     }
     sun *= beamT;
 
