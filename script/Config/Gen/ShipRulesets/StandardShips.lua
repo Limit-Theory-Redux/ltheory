@@ -12,7 +12,13 @@
 ---   * markings: accent pinstripes and bands in the style's accent colour;
 ---   * weathering: how much of the hull rust or oxide patches cover (0 none, 1 much; the style's
 ---     material's when not rolled);
----   * scratches: how many fine scratches show the bare metal through the paint (0..1).
+---   * scratches: how many fine scratches show the bare metal through the paint (0..1);
+---   * tone, warmth: the hull's own paint within its style: its brightness (a factor on the style's colour)
+---     and how far it leans warm (above 0) or cool (below);
+---   * plateScale: its plates larger (above 1) or smaller than its style's.
+---
+--- A station's rules (`stations`) follow the style's, and its kind's (`stationKinds`, by
+--- `StationEconomyDefs` name) follow those: heavy works are grimier than colonies, which are lit brighter.
 ---
 --- The big working ships' layouts (`layouts`, by kind; `FreighterHull`), rolled once per design. A big ship
 --- is a spine with its cargo clamped all round it, a crew drum, a shield and a drive block:
@@ -79,6 +85,23 @@ local Ruleset = {
         -- Kept up: little rust, and scratches would be finer than a pixel at a station's size.
         weathering = { type = Rule.Range, min = 0, max = 0.12 },
         scratches = { type = Rule.Fixed, value = 0 },
+        -- No two alike within a style: their own paint tone and plate size.
+        tone = range(0.82, 1.12),
+        warmth = range(-0.05, 0.05),
+        plateScale = range(0.75, 1.3),
+    },
+    -- By station kind (after `stations`): how grimy its work leaves it and how much of it is lit.
+    stationKinds = {
+        OreWorks = { weathering = range(0.25, 0.55), litShare = range(0.3, 0.55) },
+        Refinery = { weathering = range(0.2, 0.5), litShare = range(0.3, 0.55) },
+        Foundry = { weathering = range(0.25, 0.5), litShare = range(0.3, 0.5) },
+        PowerPlant = { weathering = range(0.1, 0.3) },
+        Fabricator = { weathering = range(0.08, 0.25) },
+        PartsFactory = { weathering = range(0.05, 0.2) },
+        Shipyard = { weathering = range(0.1, 0.3) },
+        Den = { weathering = range(0.3, 0.6), litShare = range(0.2, 0.45) },
+        Colony = { weathering = range(0, 0.06), litShare = range(0.7, 0.9), decks = count(3, 5) },
+        Outpost = { weathering = range(0.05, 0.2) },
     },
     kinds = {
         -- One seat: no cabin windows.
