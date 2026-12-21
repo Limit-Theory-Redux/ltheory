@@ -58,6 +58,7 @@ local FullscreenState = { vertex = VertexLayout.Fullscreen }
 -- Captures run on a fixed time step and must not depend on GPU timing (see
 -- `updateAutoExposureTarget`); the latency is the frames in flight.
 local CAPTURE_DETERMINISTIC = os.getenv('MERIDIAN_CAPTURE') ~= nil
+local TIMED_PASSES_ENV = os.getenv('MERIDIAN_TIMED_PASSES')
 local CAPTURE_READBACK_FRAMES = 3
 -- Auto-exposure: the sample grid over the read mip, how fast each read's
 -- target is eased into the last, and the max log-exposure slew rate per second
@@ -86,12 +87,23 @@ local scratchPos = Position()
 ---@type table<integer, string>
 local PASS_NAMES = {}
 
+-- Hash-safe table clear for `bodyFade` double-buffering: LuaJIT's C
+-- `table.clear` clears both array and hash parts in place without
+-- reallocating capacity, whereas `TableEx.lua`'s global `table.clear`
+-- only clears sequential indices `1..#t`.
+local okClear, clearHashTable = pcall(require, 'table.clear')
+if not okClear or type(clearHashTable) ~= 'function' then
+    ---@param t table<integer, number>
+    clearHashTable = function(t)
+        for k in pairs(t) do t[k] = nil end
+    end
+end
+
 --- Profiling: draw the material types with a `timedPass` in passes of their
 --- own (`Config.render.debug.timedPasses`, env MERIDIAN_TIMED_PASSES).
 ---@return boolean
 local function timedPassesOn()
-    local env = os.getenv('MERIDIAN_TIMED_PASSES')
-    if env then return env ~= '0' end
+    if TIMED_PASSES_ENV then return TIMED_PASSES_ENV ~= '0' end
     return Config.render.debug.timedPasses == true
 end
 
@@ -179,6 +191,14 @@ function RenderCoreSystem:registerVars()
     -- table can have stale entries past the current frame's count).
     self.scene         = SceneList.Create()
     self.passRenderFns = { n = 0 }
+    -- Double-buffered per-entity fade state (`buildPassLists`): reused in
+    -- place across frames to avoid per-frame hash-table allocations.
+    ---@type table<integer, number>|nil
+    self.bodyFade      = nil
+    ---@type table<integer, number>
+    self.bodyFadeA     = {}
+    ---@type table<integer, number>
+    self.bodyFadeB     = {}
     -- Profiling (`Config.render.debug.timedPasses`): the draws of material
     -- types with a `timedPass`, in scene passes of their own, by pass label
     ---@type table<string, RenderCoreTimedList>
@@ -746,7 +766,12 @@ function RenderCoreSystem:buildPassLists(dt)
     local fadeSeconds = (fadeCfg and fadeCfg.enabled and dt and dt > 0) and (fadeCfg.seconds or 0) or 0
     local fadeStep = fadeSeconds > 0 and (dt / fadeSeconds) or 0
     local prevFade = self.bodyFade
-    local nextFade = fadeSeconds > 0 and {} or nil
+    ---@type table<integer, number>|nil
+    local nextFade = nil
+    if fadeSeconds > 0 then
+        nextFade = (prevFade == self.bodyFadeA) and self.bodyFadeB or self.bodyFadeA
+        clearHashTable(nextFade)
+    end
 
     for entity in Registry:view(RenderComp) do
         local rend = entity:get(RenderComp)
