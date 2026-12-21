@@ -223,7 +223,7 @@ function StationTabs.contracts(_station, W, H)
             Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
             if k.kind ~= "escort" or k.ready then
                 if button(can and "HAND IN" or "ABANDON", { height = 30, size = 12, pad = 8,
-                        kind = can and "primary" or nil }) then
+                        kind = can and "primary" or "danger", hold = not can, popupHold = not can }) then
                     if can then
                         local ok, err = ContractBoard:deliver(g, dock, k)
                         if ok then

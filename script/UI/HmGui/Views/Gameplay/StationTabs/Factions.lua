@@ -214,7 +214,7 @@ local function diplomacyLine(polityId)
             end
         end
         if st.canDeclareWar then
-            if button("WAR", { height = 24, size = 10, pad = 8 }) then
+            if button("WAR", { height = 24, size = 10, pad = 8, kind = "danger", hold = true, popupHold = true }) then
                 local ok, err = PlayerFaction:declareWar(polityId)
                 notify(ok and string.format("Declared war on %s!", Factions.name(polityId))
                     or ("Cannot declare war: " .. (err or "no")), ok)
@@ -764,7 +764,7 @@ local function renderArmy(W, H)
                 fleet.lastReport = "Holding position in " .. locName
             end
         end
-        if button("DISBAND FLEET", { height = 30, size = 11, pad = 12 }) then
+        if button("DISBAND FLEET", { height = 30, size = 11, pad = 12, kind = "danger", hold = true }) then
             local name = fleet.name
             PlayerArmy:disbandFleet(fleet.id)
             if g.syncArmyShips then g:syncArmyShips() end

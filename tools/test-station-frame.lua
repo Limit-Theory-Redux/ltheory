@@ -1,0 +1,319 @@
+--[[----------------------------------------------------------------------------
+  test-station-frame: headless regression tests for StationFrame.sentence
+  casing normalization and StationFrame.button danger styling / hold guards.
+
+  Usage:
+      luajit tools/test-station-frame.lua
+
+  Exit status 1 on any assertion failure.
+------------------------------------------------------------------------------]]
+
+local repoRoot = (function()
+    local thisFile = debug.getinfo(1, "S").source:gsub("^@", "")
+    local dir = thisFile:match("^(.*)[/\\]tools[/\\]test%-station%-frame%.lua$")
+    return dir or "."
+end)()
+
+local HeadlessEnv = dofile(repoRoot .. "/tools/lib/headless_env.lua")
+HeadlessEnv.setup({ repoRoot = repoRoot, quietWarn = true })
+
+local nowClock = 10.0
+
+HeadlessEnv.setGlobal("TimeStamp", {
+    Now = function()
+        local captured = nowClock
+        return {
+            getDifference = function(_, other)
+                return captured - (other._t or 0)
+            end,
+            getElapsed = function()
+                return nowClock - captured
+            end,
+            _t = captured,
+        }
+    end,
+})
+
+HeadlessEnv.setGlobal("Config", {
+    ui = {
+        general = {
+            holdToConfirm = 0.6,
+        },
+    },
+})
+
+HeadlessEnv.setGlobal("Window", {
+    width = function() return 1920 end,
+    height = function() return 1080 end,
+})
+
+HeadlessEnv.setGlobal("AlignHorizontal", { Left = 1, Center = 2, Right = 3, Stretch = 4 })
+HeadlessEnv.setGlobal("AlignVertical", { Top = 1, Center = 2, Bottom = 3, Stretch = 4 })
+HeadlessEnv.setGlobal("FocusType", { Mouse = 1 })
+HeadlessEnv.setGlobal("MouseControl", { Left = 1 })
+
+-- Controllable input and Gui capture mocks
+local mouseState = { hover = false, pressed = false, down = false }
+HeadlessEnv.setGlobal("Input", {
+    mouse = function()
+        return {
+            isPressed = function(_, btn) return btn == 1 and mouseState.pressed end,
+            isDown = function(_, btn) return btn == 1 and mouseState.down end,
+            position = function() return { x = 0, y = 0 } end,
+        }
+    end,
+    isPressed = function() return false end,
+    isDown = function() return false end,
+    isKeyboardAltDown = function() return false end,
+    isKeyboardShiftDown = function() return false end,
+})
+
+local drawLog = { bg = {}, border = {}, arcs = {}, texts = {} }
+local function resetDrawLog()
+    drawLog.bg = {}
+    drawLog.border = {}
+    drawLog.arcs = {}
+    drawLog.texts = {}
+end
+
+HeadlessEnv.setGlobal("Gui", {
+    beginStackContainer = function() end,
+    beginHorizontalContainer = function() end,
+    beginVerticalContainer = function() end,
+    endContainer = function() end,
+    setFixedWidth = function() end,
+    setFixedHeight = function() end,
+    setFixedSize = function() end,
+    setPadding = function() end,
+    setPaddingEx = function() end,
+    setMarginEx = function() end,
+    setSpacing = function() end,
+    setAlignment = function() end,
+    setChildrenAlignment = function() end,
+    setBorderWidth = function() end,
+    setAlpha = function() end,
+    setBackgroundColor = function(_, c) drawLog.bg[#drawLog.bg + 1] = c end,
+    setBorderColor = function(_, c) drawLog.border[#drawLog.border + 1] = c end,
+    arc = function(_, c, thickness, startDeg, sweepDeg)
+        drawLog.arcs[#drawLog.arcs + 1] = {
+            color = c,
+            thickness = thickness,
+            startDeg = startDeg,
+            sweepDeg = sweepDeg,
+        }
+    end,
+    isMouseOver = function() return mouseState.hover end,
+})
+
+-- Preload UI and gameplay dependencies needed by StationFrame.lua
+HeadlessEnv.setPreload("Render.Cache", function()
+    return { Font = function(name, size) return { name = name, size = size } end }
+end)
+HeadlessEnv.setPreload("UI.HmGui.Components.Hud.RichText", function()
+    return {
+        text = function(value, _font, color)
+            drawLog.texts[#drawLog.texts + 1] = { text = tostring(value), color = color }
+        end,
+    }
+end)
+HeadlessEnv.setPreload("Modules.Economy.Managers.PlayerWallet", function()
+    return { format = function(n) return tostring(n) .. " cr" end, formatNumber = tostring }
+end)
+HeadlessEnv.setPreload("Modules.Economy.Managers.PlayerCargo", function() return {} end)
+HeadlessEnv.setPreload("Modules.Constructs.Managers.PlayerFleet", function() return {} end)
+HeadlessEnv.setPreload("Modules.Economy.Systems.MarketSystem", function() return {} end)
+HeadlessEnv.setPreload("Shared.Audio.Sfx", function()
+    return { play = function() end }
+end)
+HeadlessEnv.setPreload("UI.HmGui.Components.TextEntry", function() return {} end)
+HeadlessEnv.setPreload("UI.HmGui.Components.LineIcon", function() return {} end)
+HeadlessEnv.setPreload("UI.HmGui.Components.Motion", function()
+    return {
+        now = function() return nowClock end,
+        press = function() return 0 end,
+        mix = function(a, _b, _t) return a end,
+        key = function(base) return base end,
+        flash = function() return 0 end,
+        appear = function() return 1 end,
+    }
+end)
+HeadlessEnv.setPreload("UI.HmGui.Components.Hud.UIJuice", function() return {} end)
+HeadlessEnv.setPreload("UI.HmGui.Components.ScrollBar", function()
+    return { anyHovered = function() return false end }
+end)
+HeadlessEnv.setPreload("UI.HmGui.Styles.EdgeStyle", function()
+    return {
+        color = {
+            none = Color(0, 0, 0, 0),
+            tealWash = Color(0.25, 0.82, 0.75, 0.10),
+            hover = Color(1, 1, 1, 0.05),
+            hair = Color(1, 1, 1, 0.08),
+            hairSoft = Color(1, 1, 1, 0.05),
+            edge = Color(1, 1, 1, 0.12),
+            text = Color(0.89, 0.91, 0.93, 1.00),
+            sub = Color(0.76, 0.79, 0.82, 1.00),
+            dim = Color(0.55, 0.58, 0.62, 1.00),
+            teal = Color(0.25, 0.82, 0.75, 1.00),
+            hostile = Color(0.94, 0.54, 0.29, 1.00),
+            friendly = Color(0.48, 0.85, 0.55, 1.00),
+        },
+    }
+end)
+HeadlessEnv.setPreload("Shared.Definitions.ItemTiers", function()
+    return { colorOf = function() return Color(1, 1, 1, 1) end }
+end)
+HeadlessEnv.setPreload("UI.HmGui.Components.Hud.ItemTooltip", function() return {} end)
+
+local StationFrame = require("UI.HmGui.Views.Gameplay.StationFrame")
+
+local passed, failed = 0, 0
+local function check(cond, msg)
+    if cond then
+        passed = passed + 1
+    else
+        failed = failed + 1
+        io.stderr:write("FAIL: " .. msg .. "\n")
+    end
+end
+
+local function checkEq(actual, expected, label)
+    if actual == expected then
+        passed = passed + 1
+    else
+        failed = failed + 1
+        io.stderr:write(string.format("FAIL: %s: expected %q, got %q\n", label, tostring(expected), tostring(actual)))
+    end
+end
+
+local function colorClose(a, b, eps)
+    eps = eps or 1e-4
+    return a and b
+        and math.abs(a.r - b.r) <= eps
+        and math.abs(a.g - b.g) <= eps
+        and math.abs(a.b - b.b) <= eps
+        and math.abs(a.a - b.a) <= eps
+end
+
+-- 1. Short ALL-CAPS labels (<= 3 chars)
+checkEq(StationFrame.sentence("WAR"), "War", "short ALL-CAPS WAR")
+checkEq(StationFrame.sentence("BUY"), "Buy", "short ALL-CAPS BUY")
+checkEq(StationFrame.sentence("ON"), "On", "short ALL-CAPS ON")
+checkEq(StationFrame.sentence("X"), "X", "single-letter X")
+
+-- 2. Currency and unit-suffixed ALL-CAPS labels
+checkEq(StationFrame.sentence("PACT 5k cr"), "Pact 5k cr", "currency suffix 5k cr")
+checkEq(StationFrame.sentence("TRUCE 12.5k cr"), "Truce 12.5k cr", "decimal currency suffix 12.5k cr")
+checkEq(StationFrame.sentence("PACT 1.25M cr"), "Pact 1.25M cr", "mega currency suffix preserves M")
+checkEq(StationFrame.sentence("REPAIR FLEET (2.4B cr)"), "Repair fleet (2.4B cr)", "parenthesized B cr suffix")
+checkEq(StationFrame.sentence("SELL 5  ·  9,500 cr"), "Sell 5  ·  9,500 cr", "grouped credits with separator")
+checkEq(StationFrame.sentence("FORTIFY  +5% SHARE  (12.5k cr)"), "Fortify  +5% share  (12.5k cr)", "percent + currency")
+checkEq(StationFrame.sentence("BUY 40 u"), "Buy 40 u", "unit suffix u")
+checkEq(StationFrame.sentence("CARGO 50 m³"), "Cargo 50 m³", "unit suffix m³")
+checkEq(StationFrame.sentence("BUY 5x"), "Buy 5x", "multiplier suffix x")
+checkEq(StationFrame.sentence("BUY 10k"), "Buy 10k", "number with k suffix only")
+
+-- 3. Roman numerals
+checkEq(StationFrame.sentence("MK II PATTERNS"), "Mk II patterns", "Roman numeral II")
+checkEq(StationFrame.sentence("MK III HULL"), "Mk III hull", "Roman numeral III")
+checkEq(StationFrame.sentence("MK IV ENGINE"), "Mk IV engine", "Roman numeral IV")
+
+-- 4. Existing acronyms preserved
+checkEq(StationFrame.sentence("AI"), "AI", "acronym AI")
+checkEq(StationFrame.sentence("HQ"), "HQ", "acronym HQ")
+checkEq(StationFrame.sentence("XL"), "XL", "acronym XL")
+checkEq(StationFrame.sentence("ID"), "ID", "acronym ID")
+checkEq(StationFrame.sentence("OK"), "OK", "acronym OK")
+checkEq(StationFrame.sentence("ETA"), "ETA", "acronym ETA")
+checkEq(StationFrame.sentence("AI CORE"), "AI core", "acronym AI in phrase")
+checkEq(StationFrame.sentence("STATION HQ"), "Station HQ", "acronym HQ in phrase")
+checkEq(StationFrame.sentence("ETA 5 min"), "ETA 5 min", "acronym ETA with unit suffix")
+
+-- 5. Punctuation-prefixed and standard ALL-CAPS
+checkEq(StationFrame.sentence("THIS BASE (3)"), "This base (3)", "standard ALL-CAPS with count")
+checkEq(StationFrame.sentence("+ NEW FLEET"), "+ New fleet", "punctuation-prefixed ALL-CAPS")
+checkEq(StationFrame.sentence("REVERSE-ENGINEER"), "Reverse-engineer", "hyphenated ALL-CAPS")
+
+-- 6. Mixed-case, lowercase, and non-alphabetic strings left untouched
+checkEq(StationFrame.sentence("Sell 5"), "Sell 5", "mixed-case Sell 5 untouched")
+checkEq(StationFrame.sentence("Sell 5k cr"), "Sell 5k cr", "mixed-case with currency untouched")
+checkEq(StationFrame.sentence("1st Fleet (3)"), "1st Fleet (3)", "dynamic fleet name untouched")
+checkEq(StationFrame.sentence("Vespera Prime"), "Vespera Prime", "proper noun untouched")
+checkEq(StationFrame.sentence("PACT 5k cr (Vespera)"), "PACT 5k cr (Vespera)", "mixed-case entity inside caps untouched")
+checkEq(StationFrame.sentence("already lower"), "already lower", "lowercase string untouched")
+checkEq(StationFrame.sentence("+1"), "+1", "numeric-only untouched")
+checkEq(StationFrame.sentence("×"), "×", "symbol-only untouched")
+checkEq(StationFrame.sentence(""), "", "empty string untouched")
+
+-- 7. StationFrame.button danger styling (enabled idle, enabled hover, disabled)
+local C = StationFrame.C
+
+resetDrawLog()
+mouseState.hover, mouseState.pressed, mouseState.down = false, false, false
+StationFrame.button("WAR", { kind = "danger" })
+check(#drawLog.texts == 1 and drawLog.texts[1].text == "War", "danger button normalizes WAR -> War")
+check(colorClose(drawLog.texts[1].color, C.ERROR), "enabled danger button text uses C.ERROR")
+check(
+    drawLog.bg[1]
+        and math.abs(drawLog.bg[1].r - C.ERROR.r) < 1e-4
+        and math.abs(drawLog.bg[1].g - C.ERROR.g) < 1e-4
+        and math.abs(drawLog.bg[1].b - C.ERROR.b) < 1e-4
+        and drawLog.bg[1].a > 0,
+    "enabled danger button idle fill uses C.ERROR tint"
+)
+check(
+    drawLog.border[1]
+        and math.abs(drawLog.border[1].r - C.ERROR.r) < 1e-4
+        and math.abs(drawLog.border[1].g - C.ERROR.g) < 1e-4
+        and math.abs(drawLog.border[1].b - C.ERROR.b) < 1e-4,
+    "enabled danger button idle border uses C.ERROR"
+)
+
+local idleAlpha = drawLog.bg[1].a
+resetDrawLog()
+mouseState.hover = true
+StationFrame.button("WAR", { kind = "danger" })
+check(drawLog.bg[1] and drawLog.bg[1].a > idleAlpha, "hovered danger button increases fill tint alpha")
+check(colorClose(drawLog.border[1], C.ERROR), "hovered danger button border uses full C.ERROR")
+
+resetDrawLog()
+mouseState.hover = false
+StationFrame.button("WAR", { kind = "danger", enabled = false })
+check(colorClose(drawLog.bg[1], C.NONE), "disabled danger button fill falls back to C.NONE")
+check(colorClose(drawLog.border[1], C.RULE), "disabled danger button border falls back to C.RULE")
+check(colorClose(drawLog.texts[1].color, C.DIM), "disabled danger button text falls back to C.DIM")
+
+-- 8. Danger hold button: quick tap does not fire; full hold fills C.ERROR ring and fires
+-- Press on frame 1
+resetDrawLog()
+nowClock = 20.0
+mouseState.hover, mouseState.pressed, mouseState.down = true, true, true
+local firedOnPress = StationFrame.button("DISBAND FLEET", { kind = "danger", hold = true })
+check(not firedOnPress, "hold danger button does not fire on initial press")
+
+-- Release early on frame 2 (tap)
+resetDrawLog()
+nowClock = 20.1
+mouseState.hover, mouseState.pressed, mouseState.down = true, false, false
+local firedOnTap = StationFrame.button("DISBAND FLEET", { kind = "danger", hold = true })
+check(not firedOnTap, "hold danger button does not fire on early release")
+
+-- Start a fresh hold, advance halfway to verify C.ERROR progress arc, then complete hold
+-- Note: holdState keys by (buttonNo .. "|" .. label), so we use keyHeld to verify the
+-- progress arc color directly and test press+hold across matching button indices via
+-- a fresh StationFrame.screen frame or matching index.
+resetDrawLog()
+mouseState.hover, mouseState.pressed, mouseState.down = false, false, false
+StationFrame.button("STRIP ALL", { kind = "danger", hold = true, keyHeld = 0.5 })
+check(#drawLog.arcs == 2, "hold danger button renders track and progress arcs when held")
+check(colorClose(drawLog.arcs[2].color, C.ERROR), "danger hold progress arc uses C.ERROR")
+
+resetDrawLog()
+StationFrame.button("CONFIRM", { kind = "primary", hold = true, keyHeld = 0.5 })
+check(#drawLog.arcs == 2 and colorClose(drawLog.arcs[2].color, C.ACCENT_HI), "non-danger hold progress arc keeps C.ACCENT_HI")
+
+if failed > 0 then
+    io.stderr:write(string.format("\ntest-station-frame: %d passed, %d FAILED\n", passed, failed))
+    os.exit(1)
+end
+
+print(string.format("test-station-frame: %d passed, 0 failed", passed))

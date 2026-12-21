@@ -287,7 +287,8 @@ function StationTabs.fitting(_station, W, H)
     Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
     Gui:setSpacing(px(16))
     txt(PlayerFleet.describe(flying), F.BODY, 13, C.VALUE)
-    if button("STRIP ALL", { height = 38, size = 13, enabled = PlayerFleet.fittingCount(flying) > 0 }) and flying then
+    if button("STRIP ALL", { height = 38, size = 13, kind = "danger", hold = true,
+            enabled = PlayerFleet.fittingCount(flying) > 0 }) and flying then
         g:stripShip(flying)
     end
     Gui:endContainer()
