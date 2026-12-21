@@ -4,12 +4,14 @@
   and NPC GunshipRecipe + LoadoutGenerator socket legality.
 ------------------------------------------------------------------------------]]
 
+---@type string
 local repoRoot = (function()
     local thisFile = debug.getinfo(1, "S").source:gsub("^@", "")
     local dir = thisFile:match("^(.*)[/\\]tools[/\\]test%-hull%-sockets%-and%-fleet%-load%.lua$")
     return dir or "."
 end)()
 
+---@type { setup: fun(opts: { repoRoot?: string, loadGameConfig?: boolean, quietWarn?: boolean }) }
 local HeadlessEnv = dofile(repoRoot .. "/tools/lib/headless_env.lua")
 HeadlessEnv.setup({ repoRoot = repoRoot, loadGameConfig = true, quietWarn = true })
 
@@ -121,21 +123,23 @@ do
     }
 
     -- Minimal fake entity with LoadoutComponent and turrets matching updated Manticore sockets
-    local components = {} ---@type table<any, any>
+    local loadout = LoadoutComponent(manticore.moduleSlots, 0, 0)
     local entity = {
         _valid = true,
         isValid = function(self) return self._valid end,
-        get = function(_, comp) return components[comp] end,
+        get = function(_, comp)
+            if comp == ConstructComponents.Loadout then return loadout end
+            return nil
+        end,
         add = function(_, instance)
-            components[ConstructComponents.Loadout] = instance
+            loadout = instance
             return instance
         end,
     }
-    components[ConstructComponents.Loadout] = LoadoutComponent(manticore.moduleSlots, 0, 0)
 
     ---@param mountId string
     ---@param sizeClass string
-    ---@return table
+    ---@return { component: { mountSizeClass: string, getMountId: fun(): string } }
     local function makeTurret(mountId, sizeClass)
         return {
             component = {
@@ -190,9 +194,10 @@ do
         }, hull)
 
         -- Resolve procedural weapon mountSizeClass as WeaponGenerator does
-        local generatedByKey = {} ---@type table<string, { weapon: table, identity: table }>
+        ---@type table<string, { weapon: { id: integer, ref: string, mountSizeClass: string }, identity: { weaponId: integer, weaponRef: string } }>
+        local generatedByKey = {}
         for _, spec in ipairs(recipe.proceduralWeapons or {}) do
-            local base = assert(WeaponRegistry:get(spec.args.baseWeaponId),
+            local base = assert(WeaponRegistry:get(spec.args.baseWeaponId --[[@as integer]]),
                 "missing base weapon: " .. tostring(spec.args.baseWeaponId))
             local weapon = {
                 id = base.id,
@@ -206,22 +211,28 @@ do
         end
 
         -- Expand mirrored socket pairs into mount records for LoadoutGenerator:build
-        local mounts = {} ---@type table[]
-        for _, s in ipairs(hull.sockets or {}) do
-            for _, side in ipairs({ "port", "starboard" }) do
-                mounts[#mounts + 1] = {
-                    mountId = s.pairId .. "_" .. side,
-                    pairId = s.pairId,
-                    zone = s.zone,
-                    surfaceBand = s.surfaceBand,
-                    mountSizeClass = s.mountSizeClass,
-                    mountRole = s.mountRole,
-                    side = side,
-                }
+        ---@type { mountId: string, pairId: string, zone: string, surfaceBand: string, mountSizeClass: string, mountRole: string, side: string }[]
+        local mounts = {}
+        if hull.sockets then
+            for _, s in ipairs(hull.sockets) do
+                for _, side in ipairs({ "port", "starboard" }) do
+                    mounts[#mounts + 1] = {
+                        mountId = s.pairId .. "_" .. side,
+                        pairId = s.pairId,
+                        zone = s.zone,
+                        surfaceBand = s.surfaceBand,
+                        mountSizeClass = s.mountSizeClass,
+                        mountRole = s.mountRole,
+                        side = side,
+                    }
+                end
             end
         end
 
         local ok, resultOrErr = pcall(function()
+            ---@param entry { generatedKey: string }
+            ---@return { id: integer, ref: string, mountSizeClass: string }
+            ---@return { weaponId: integer, weaponRef: string }
             return LoadoutGenerator:build(mounts, nil, recipe.loadoutPolicy, function(entry)
                 local gen = assert(generatedByKey[entry.generatedKey],
                     "missing generated weapon: " .. tostring(entry.generatedKey))
@@ -231,8 +242,10 @@ do
         check(ok, string.format("GunshipRecipe + LoadoutGenerator succeeded for %s (%s)",
             hullName, ok and "ok" or tostring(resultOrErr)))
         if ok and resultOrErr then
+            ---@type { resolvedLoadout?: { mountId: string, weapon: { mountSizeClass: string } }[] }
+            local result = resultOrErr
             local allFit = true
-            for _, resolved in ipairs(resultOrErr.resolvedLoadout or {}) do
+            for _, resolved in ipairs(result.resolvedLoadout or {}) do
                 local mountSize = nil
                 for _, m in ipairs(mounts) do
                     if m.mountId == resolved.mountId then mountSize = m.mountSizeClass end

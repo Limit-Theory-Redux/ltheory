@@ -542,8 +542,10 @@ if not onlyHull then
         ---@type { wep: DuelWeaponEntry, size: string }[]
         local requested = {}
         for _, m in ipairs(mountsSpec) do
+            ---@type DuelWeaponEntry
             local w = assert(WEAPON_BY_SHORT[m.wep:lower()], "Unknown weapon in fleet spec: " .. tostring(m.wep))
-            local wSize = w.def.mountSizeClass or w.size
+            ---@type string
+            local wSize = w.def.mountSizeClass or w.size or "s"
             for _ = 1, (m.count or 2) do
                 requested[#requested + 1] = { wep = w, size = wSize }
             end
