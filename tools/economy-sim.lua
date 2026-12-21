@@ -2091,6 +2091,7 @@ local function startCrafter()
     local PlayerBlueprints = require("Modules.Economy.Managers.PlayerBlueprints")
     PlayerBlueprints:reset()
     local station = homeStations[1]
+    ---@type ProductionDefinition|nil
     local best
     withWallet(crafter, function()
         best = pickBestCrafterRecipe(station)
