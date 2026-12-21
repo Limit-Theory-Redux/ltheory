@@ -268,7 +268,7 @@ function Config:getObjectSubInfo(objIDname, objtypenum, objsubtypenum)
     if Config.objectInfo[Config:getObjectTypeIndex(objIDname)] then
         if Config.objectInfo[Config:getObjectTypeIndex(objIDname)]["elems"][objtypenum] then
             local subtypename = Config.objectInfo[Config:getObjectTypeIndex(objIDname)]["elems"][objtypenum][3]
-            if subtypename then
+            if type(subtypename) == "string" then
                 return Config.objectInfo[Config:getObjectTypeIndex(subtypename)]["elems"][objsubtypenum][2]
             end
         end

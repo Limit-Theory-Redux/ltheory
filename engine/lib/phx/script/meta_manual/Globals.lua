@@ -160,7 +160,7 @@ _ConfigJit.tune = {}
 ---@class ConfigObjectInfoEntry
 ---@field ID string
 ---@field name string
----@field elems { [1]: integer, [2]: string, [3]?: string }[]
+---@field elems { [1]: integer, [2]: string, [3]?: string|number }[]
 
 ---@class ConfigRenderBelt
 ---@class ConfigRenderCamera
