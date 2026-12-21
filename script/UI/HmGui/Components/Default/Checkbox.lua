@@ -1,5 +1,6 @@
 local Cache = require("Render.Cache")
 local ComponentFactory = require("UI.HmGui.UICore.ComponentFactory")
+local C = require("UI.HmGui.Styles.EdgeStyle").color
 
 ---@class UIComponentCheckboxFactory
 ---@overload fun(args: UIComponentCheckboxConstructor): UIComponentCheckbox
@@ -15,7 +16,7 @@ Checkbox.__index = Checkbox
 ---@field sound SFXObject|nil
 ---@field color UIComponentCheckboxColors
 ---@field font UIComponentFont
----@field callback function
+---@field callback fun(checked: boolean)
 ---@field render fun(self: UIComponentCheckbox) renders the checkbox
 
 ---@class UIComponentCheckboxConstructor
@@ -32,7 +33,7 @@ Checkbox.__index = Checkbox
 ---@field font? UIComponentFont|(fun(): UIComponentFont)
 ---@field color? UIComponentCheckboxColors
 ---@field sound? SFXObject|(fun(): SFXObject)
----@field callback? function
+---@field callback? fun(checked: boolean)
 
 ---@class UIComponentCheckboxColors
 ---@field text Color|nil
@@ -59,19 +60,19 @@ function Checkbox.new(_, args)
         margin = args.margin,
         align = args.align or { AlignHorizontal.Default, AlignVertical.Default },
         textAlign = args.textAlign or { AlignHorizontal.Left, AlignVertical.Center },
-        font = args.font or { name = "Exo2", size = 12 },
+        font = args.font or { name = "Roboto", size = 12 },
         clickArea = {
             size = { 10, 10 },
             borderWidth = 3,
         },
         color = {
-            text = args.color and args.color.text or Color(1.0, 1.0, 1.0, 1.0),
-            background = args.color and args.color.background or Color(0.0, 0.0, 0.0, 1.0),
-            highlight = args.color and args.color.highlight or Color(0.5, 0.5, 0.5, 1.0),
+            text = args.color and args.color.text or C.text,
+            background = args.color and args.color.background or C.panel,
+            highlight = args.color and args.color.highlight or C.hover,
             clickArea = {
-                border = args.color and args.color.clickArea.border or Color(1, 1, 1, 1),
-                checked = args.color and args.color.clickArea.checked or Color(0.1, 0.5, 1, 1),
-                notChecked = args.color and args.color.clickArea.notChecked or Color(0, 0, 0, 0),
+                border = args.color and args.color.clickArea.border or C.edgeBright,
+                checked = args.color and args.color.clickArea.checked or C.teal,
+                notChecked = args.color and args.color.clickArea.notChecked or C.none,
             }
         },
         sound = args.sound,

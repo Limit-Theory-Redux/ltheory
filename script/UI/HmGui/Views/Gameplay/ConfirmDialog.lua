@@ -1,7 +1,7 @@
-local Cache = require("Render.Cache")
 local UIMouse = require("Input.UIMouse")
 local Motion = require("UI.HmGui.Components.Motion")
 local E = require("UI.HmGui.Styles.EdgeStyle")
+local C = E.color
 
 -- A question in the middle of the screen with two answers: whatever the game
 -- has put in Meridian.confirmation ({ title, lines, confirm,
@@ -19,29 +19,17 @@ local E = require("UI.HmGui.Styles.EdgeStyle")
 
 local ConfirmDialog = {}
 
-local WHITE = Color(1.00, 1.00, 1.00, 1.00)
-local GREY = Color(0.80, 0.83, 0.87, 1.00)
-local WARN = Color(1.00, 0.45, 0.35, 1.00)
-local DIALOG_BG = Color(0.03, 0.05, 0.09, 0.78) -- over the blurred scene
-local DIALOG_BORDER = Color(1.00, 0.45, 0.35, 0.70)
-local BUTTON_BG = Color(0.06, 0.09, 0.13, 1.00)
-local BUTTON_HI = Color(0.10, 0.30, 0.50, 1.00)
-local CONFIRM_HI = Color(0.55, 0.15, 0.10, 1.00)
-local SCREEN_DIM = Color(0.00, 0.00, 0.00, 0.35)
+local WHITE = C.white
+local GREY = C.sub
+local WARN = C.hostile
+local DIALOG_BG = E.alpha(C.bgSolid, 0.78) -- over the blurred scene
+local DIALOG_BORDER = E.alpha(C.hostile, 0.70)
+local BUTTON_BG = C.panel
+local BUTTON_HI = E.alpha(C.teal, 0.35)
+local CONFIRM_HI = E.alpha(C.error, 0.45)
+local SCREEN_DIM = E.alpha(C.scrim, 0.50)
 
 local WIDTH = 520
-
----@return number
-local function hudScale()
-    return math.max(0.7, math.min(1.3, Window:height() / 1080)) * GameState.ui.hudScale
-end
-
----@param size number
----@param name string|nil
----@return Font
-local function font(size, name)
-    return Cache.Font(name or "Unageo-Medium", size) --[[@as Font]]
-end
 
 --- A button; returns whether it was clicked this frame.
 ---@param label string
@@ -52,7 +40,7 @@ local function button(label, highlight)
     Gui:setFixedSize(200, 34)
     local hover = Gui:isMouseOver(FocusType.Mouse)
     Gui:setBackgroundColor(hover and highlight or BUTTON_BG)
-    Gui:text(label, font(16), WHITE)
+    Gui:text(label, E.font(16, "medium"), WHITE)
     Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
     Gui:endContainer()
     return hover and Input:mouse():isPressed(MouseControl.Left)
@@ -63,7 +51,7 @@ function ConfirmDialog.render()
     if not (game and game.confirmationShowing and game:confirmationShowing()) then return end
     local question = game.confirmation
 
-    local s = hudScale()
+    local s = E.hudScale()
     local answer = nil
 
     -- Its own layer, so it sits over the HUD and the overview alike. The
@@ -89,12 +77,12 @@ function ConfirmDialog.render()
     Gui:setSpacing(6)
     Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Top)
 
-    E.para(question.title or "Are you sure?", font(22, "Unageo-Semibold"), WARN, WIDTH - 40)
+    E.para(question.title or "Are you sure?", E.font(22, "bold"), WARN, WIDTH - 40)
     for _, line in ipairs(question.lines or {}) do
         if line == "" then
             E.gap(1, 8)
         else
-            E.para(line, font(14), GREY, WIDTH - 40)
+            E.para(line, E.font(14, "medium"), GREY, WIDTH - 40)
         end
     end
 

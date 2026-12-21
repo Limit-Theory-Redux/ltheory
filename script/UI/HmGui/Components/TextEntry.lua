@@ -21,6 +21,8 @@
 local TextView = require("UI.HmGui.Components.Default.TextView")
 local LineIcon = require("UI.HmGui.Components.LineIcon")
 local CursorManager = require("Input.CursorManager")
+local E = require("UI.HmGui.Styles.EdgeStyle")
+local C = E.color
 
 local TextEntry = {}
 
@@ -45,8 +47,8 @@ local fields = {}
 -- Let go of the box with the keyboard at its next draw
 local blurWanted = false
 
-local DEFAULT_TEXT = Color(0.90, 0.94, 0.98, 1.0)
-local DEFAULT_SELECT = Color(0.26, 0.74, 0.96, 0.30)
+local DEFAULT_TEXT = C.text
+local DEFAULT_SELECT = E.alpha(C.teal, 0.30)
 
 --- Whether a box has the keyboard: the game's keys are the box's.
 ---@return boolean
@@ -90,7 +92,7 @@ local function newField(text, opts, number)
             },
             width = opts.width,
             height = opts.height,
-            backgroundColor = opts.background or Color(0, 0, 0, 0),
+            backgroundColor = opts.background or C.none,
             align = opts.align or { AlignHorizontal.Left, AlignVertical.Center },
             callback = function() end,
         },

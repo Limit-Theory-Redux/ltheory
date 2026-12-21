@@ -8,6 +8,7 @@ local PlayerWallet = require("Modules.Economy.Managers.PlayerWallet")
 local PlayerStations = require("Modules.Economy.Managers.PlayerStations")
 local ControlsHelp = require("Input.ControlsHelp")
 local GeneralActions = require("Input.ActionBindings.GeneralActions")
+local E = require("UI.HmGui.Styles.EdgeStyle")
 
 -- The screen the player sees while docked: what the station has and what it
 -- pays, what the hold is carrying, what its factory floor is making, and the
@@ -207,11 +208,11 @@ local function screen()
         local col = PlayerFaction.founded and PlayerFaction:color() or nil
         facts[#facts + 1] = { label = "Owner", value = PlayerFaction.founded
             and string.format("%s (majority)", PlayerFaction.name) or "Your majority stake",
-            color = col and Color(col[1], col[2], col[3], 1) or C.ACCENT }
+            color = col and E.rgb(col, 1) or C.ACCENT }
     elseif dock and dock.faction then
         local Factions = require("Modules.NPC.Factions")
         local r, g, b = Factions.color(dock.faction)
-        facts[#facts + 1] = { label = "Owner", value = Factions.name(dock.faction), color = Color(r, g, b, 1) }
+        facts[#facts + 1] = { label = "Owner", value = Factions.name(dock.faction), color = E.rgb({ r, g, b }, 1) }
     end
 
     StationFrame.draw({

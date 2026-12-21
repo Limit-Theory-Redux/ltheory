@@ -1,8 +1,9 @@
 name: Crash relay
 
-# Validates the crash relay (tools/crash-relay) on pull requests and pushes to
-# main, and publishes its image to ghcr.io/modulated/meridian-crash-relay on main or
-# manual dispatch. See tools/crash-relay/README.md.
+# Validates the crash relay (tools/crash-relay) on pull requests, pushes to
+# main, and manual dispatches, and publishes its image to
+# ghcr.io/modulated/meridian-crash-relay only from main. See
+# tools/crash-relay/README.md.
 on:
   pull_request:
     paths:
@@ -35,6 +36,8 @@ jobs:
         working-directory: tools/crash-relay
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: tools/crash-relay
@@ -58,7 +61,7 @@ jobs:
   publish:
     name: Publish
     needs: check
-    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch'
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -68,6 +71,8 @@ jobs:
       attestations: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - name: Log in to GitHub Container Registry

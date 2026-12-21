@@ -125,6 +125,7 @@ function RigidBodyComponent:getRight()
     return self:getRot():getRight()
 end
 
+---@return Quat
 function RigidBodyComponent:getRot()
     assert(self.rigidBody)
     local rot = Quat()
@@ -132,6 +133,7 @@ function RigidBodyComponent:getRot()
     return rot
 end
 
+---@return Quat
 function RigidBodyComponent:getRotLocal()
     assert(self.rigidBody)
     local rot = Quat()

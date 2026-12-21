@@ -88,6 +88,8 @@ jobs:
         steps:
             - name: Checkout
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
 
             # A save layout change with no SaveGame.SCHEMA bump: old saves
             # would load and break at runtime, where lint cannot see.
@@ -130,6 +132,7 @@ jobs:
               with:
                   # Full-tree checks need no history; --mode changed diffs HEAD~1.
                   fetch-depth: 2
+                  persist-credentials: false
 
             # The pinned LuaLS version lives in lua_check.py alone; the script
             # downloads it on a cache miss.

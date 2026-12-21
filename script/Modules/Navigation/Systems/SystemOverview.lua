@@ -56,9 +56,9 @@ local SystemOverview = {
     _visibleSig = nil,
     ---@type number|nil
     _visibleAt = nil,
-    ---@private the celestials, walked once per system
+    ---@type { entity: Entity, name: string, kind: string }[]|nil the celestials, walked once per system
     statics = nil,
-    ---@private the system root the statics were walked from
+    ---@type Entity|nil the system root the statics were walked from
     staticsRoot = nil,
 }
 
@@ -139,6 +139,7 @@ end
 --- after user.ini has been read.
 function SystemOverview:loadSettings()
     local ui = GameState.ui
+    ---@type table<string, boolean>
     local shown = {}
     for name in string.gmatch(ui.overviewFilters or "", "[%a]+") do shown[name] = true end
     for _, category in ipairs(self.CATEGORIES) do
@@ -148,7 +149,10 @@ function SystemOverview:loadSettings()
     self.sortDescending = ui.overviewSortDescending == true
     -- The filter buttons' order (dragged into place): the saved order's known
     -- categories, then any it doesn't name, in their usual order
-    local order, seen = {}, {}
+    ---@type string[]
+    local order = {}
+    ---@type table<string, boolean>
+    local seen = {}
     for name in string.gmatch(ui.overviewFilterOrder or "", "[%a]+") do
         if self.CATEGORY_NAMES[name] and not seen[name] then
             order[#order + 1], seen[name] = name, true
@@ -164,6 +168,7 @@ end
 --- Write the filters and the sort back to the settings (user.ini has them
 --- the next time it is saved: leaving the game, or the Settings screen).
 function SystemOverview:saveSettings()
+    ---@type string[]
     local shown = {}
     for _, category in ipairs(self.CATEGORIES) do
         if self.filters[category] then shown[#shown + 1] = category end
@@ -188,10 +193,12 @@ end
 function SystemOverview:moveFilter(category, target)
     self:ensureSettings()
     if category == target then return end
+    ---@type integer|nil
     local at
     for i, c in ipairs(self.filterOrder) do
         if c == target then at = i end
     end
+    ---@type string[]
     local order = {}
     for _, c in ipairs(self.filterOrder) do
         if c ~= category then order[#order + 1] = c end
@@ -341,8 +348,12 @@ end
 ---@param systemName string|nil the star system's name; nil outside a galaxy
 ---@return { entity: Entity, name: string, kind: string }[] { entity, name, kind }
 local function walkCelestials(root, systemName)
+    ---@type { entity: Entity, name: string, kind: string }[]
     local found = {}
+    ---@type table<string, integer>
     local counters = {}
+    ---@type table<string, integer>
+    local moonCounters = {}
     ---@param entity Entity
     ---@param parentName string|nil
     local function walk(entity, parentName)
@@ -359,10 +370,9 @@ local function walkCelestials(root, systemName)
                     or string.format("Planet %d", n)
             elseif kind == "Moon" then
                 -- Lettered per planet, not across the system
-                counters.moonOf = counters.moonOf or {}
                 local key = parentName or "?"
-                counters.moonOf[key] = (counters.moonOf[key] or 0) + 1
-                local letter = string.char(string.byte("a") + counters.moonOf[key] - 1)
+                moonCounters[key] = (moonCounters[key] or 0) + 1
+                local letter = string.char(string.byte("a") + moonCounters[key] - 1)
                 name = parentName and string.format("%s %s", parentName, letter)
                     or string.format("Moon %d", n)
             elseif kind == "Ring" then
@@ -371,7 +381,7 @@ local function walkCelestials(root, systemName)
                 name = string.format("Belt %d", n)
             end
             -- The shared names (CelestialNames) when the system was named
-            name = require("Modules.CelestialObjects.Managers.CelestialNames"):of(entity, name)
+            name = require("Modules.CelestialObjects.Managers.CelestialNames"):of(entity, name) or name
             -- A planet's ring or belt is not listed: nothing is done there,
             -- it is passed on the way to its planet
             local ofPlanet = kind == "Ring" or (kind == "Belt" and parentName ~= nil)
@@ -409,7 +419,10 @@ end
 ---@param game Meridian
 function SystemOverview:refresh(game)
     local cfg = Config.game.overview
-    local entries, counts = {}, {}
+    ---@type OverviewEntry[]
+    local entries = {}
+    ---@type table<string, integer>
+    local counts = {}
     for _, category in ipairs(self.CATEGORIES) do counts[category] = 0 end
 
     local ship = game.playerShip
@@ -450,6 +463,7 @@ function SystemOverview:refresh(game)
     -- Pirate hideout leads: a rough area, not a place. Until the ship is
     -- in it, a row of its own to fly to; once inside, the stations in it
     -- are the suspects (marked so in their Type) and the row goes
+    ---@type { pos: Position, radius: number }[]
     local areas = {}
     for _, c in ipairs(require("Modules.Sensors.PirateIntel"):contacts(game)) do
         local pos = placeOf(c.entity)
@@ -609,6 +623,7 @@ function SystemOverview:refresh(game)
     end
     local range = (cfg.asteroidRange or 45.0) * scan * (hasSurvey and (cfg.surveyRangeBonus or 2.2) or 1)
     local maxRocks = math.floor((cfg.maxAsteroids or 60) * math.min(2.5, scan) * (hasSurvey and (cfg.surveyMaxBonus or 2.0) or 1))
+    ---@type { info: { entity: Entity, pos: Position, scale?: number, field?: Entity, asteroid?: AsteroidDataRecord|BeltAsteroidRecord }, d: number }[]
     local near = {}
     for _, info in ipairs(AsteroidFieldSystem:getSpawnedEntities()) do
         if info.entity and info.entity:isValid() and info.pos then

@@ -44,14 +44,14 @@ local DIM = C.dim
 local ACCENT = C.teal
 local GOLD = C.gold
 local ROW_HOVER = C.hover
-local ROW_SELECTED = Color(0.25, 0.82, 0.75, 0.16)
-local ROW_TARGET = Color(0.92, 0.80, 0.48, 0.12)
+local ROW_SELECTED = E.alpha(C.teal, 0.16)
+local ROW_TARGET = E.alpha(C.gold, 0.12)
 local CHIP_ON = C.tealWash
 local CHIP_OFF = C.none
 local BAR_BG = C.hair
-local BAR_KNOB = Color(1.00, 1.00, 1.00, 0.30)
+local BAR_KNOB = E.alpha(C.white, 0.30)
 local BAR_KNOB_HELD = C.teal
-local BAR_HOVER = Color(1.00, 1.00, 1.00, 0.14)
+local BAR_HOVER = E.alpha(C.white, 0.14)
 local NO_COLOR = C.none
 
 --- Each category's icon (LineIcon): what a row is is told by its icon, the
@@ -75,12 +75,6 @@ local WHEEL_ROWS = 3      -- rows a notch of the wheel scrolls
 local CHIPS_PER_ROW = 4   -- filter buttons per row (they wrap: all seven never fit one)
 local CHIP_GAP = 3
 local DRAG_START = 6      -- screen pixels a held filter button moves before it is dragged
-
---- The HUD's scale, as the rest of the in-game view has it.
----@return number
-local function hudScale()
-    return math.max(0.7, math.min(1.3, Window:height() / 1080)) * GameState.ui.hudScale
-end
 
 ---@type TimeStamp|nil
 local clock = nil
@@ -122,10 +116,10 @@ local function colorOf(entry)
     if entry.category == "ship" then
         if entry.hostile then return HOSTILE end
         local c = entry.color
-        if c then return Color(c[1] or 1, c[2] or 1, c[3] or 1, 1) end
+        if c then return E.rgb(c, 1) end
     elseif entry.category == "resource" or entry.category == "salvage" then
         local c = entry.color
-        if c then return Color(c[1] or 1, c[2] or 1, c[3] or 1, 1) end
+        if c then return E.rgb(c, 1) end
     end
     return C.sub
 end
@@ -529,7 +523,7 @@ local function drawRow(entry, apTarget)
         marker = "o "
     end
     local isHome = entry.category == "station" and game and game.isHomeEntity and game:isHomeEntity(entry.entity)
-    local homeCol = Color(0.32, 0.92, 0.85, 1.0)
+    local homeCol = C.accentHi
     Gui:beginStackContainer()
     Gui:setFixedWidth(COL_ICON)
     Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
@@ -625,7 +619,7 @@ end
 --- no clicks, so it never holds the mouse.
 local BRIEF_ROWS = 7
 drawBrief = function()
-    local s = hudScale()
+    local s = E.hudScale()
     local list = SystemOverview:visible()
     Gui:beginStackContainer()
     Gui:setScale(s)
@@ -707,7 +701,7 @@ function OverviewPanel.render()
         return
     end
 
-    local s = hudScale()
+    local s = E.hudScale()
     local cfg = Config.game.overview
     local list = SystemOverview:visible()
     local rows = math.max(1, math.min(cfg.maxRows or 18, 16))

@@ -1,5 +1,7 @@
 local Cache = require("Render.Cache")
 local ComponentFactory = require("UI.HmGui.UICore.ComponentFactory")
+local E = require("UI.HmGui.Styles.EdgeStyle")
+local C = E.color
 
 ---@class UIComponentMainMenuButtonFactory
 ---@overload fun(args: UIComponentMainMenuButtonConstructor): UIComponentMainMenuButton
@@ -17,7 +19,7 @@ Button.__index = Button
 ---@field color UIComponentButtonColors
 ---@field font UIComponentFont
 ---@field focused boolean|(fun(): boolean)|nil
----@field callback function
+---@field callback fun()
 ---@field render fun(self: UIComponentButton) renders the button
 
 ---@class UIComponentMainMenuButtonConstructor
@@ -33,7 +35,7 @@ Button.__index = Button
 ---@field color? UIComponentButtonColors
 ---@field font? UIComponentFont|(fun(): UIComponentFont)
 ---@field focused? boolean|(fun(): boolean)
----@field callback? function
+---@field callback? fun()
 
 ---@class UIComponentMainMenuButtonColors
 ---@field text Color|nil
@@ -59,11 +61,11 @@ function Button.new(_, args)
         align = args.align or { AlignHorizontal.Default, AlignVertical.Default },
         textAlign = args.textAlign or { AlignHorizontal.Center, AlignVertical.Center },
         color = {
-            text = args.color and args.color.text or Color(1.0, 1.0, 1.0, 1.0),
-            background = args.color and args.color.background or Color(0.0, 0.0, 0.0, 0.5),
-            highlight = args.color and args.color.highlight or Color(0.3, 0.3, 0.3, 1.0)
+            text = args.color and args.color.text or C.text,
+            background = args.color and args.color.background or E.alpha(C.bgSolid, 0.50),
+            highlight = args.color and args.color.highlight or C.hover
         },
-        font = args.font or { name = "Unageo-Regular", size = 13 },
+        font = args.font or { name = "Roboto", size = 13 },
         -- Lit as if hovered: the button the keyboard is on (a menu's focus)
         focused = args.focused,
         callback = args.callback or function() Log.Warn("undefined button callback function: " .. args.title) end
@@ -89,7 +91,7 @@ function Button.new(_, args)
         end
         if focused then
             Gui:setBorderWidth(2)
-            Gui:setBorderColor(Color(0.35, 0.70, 1.00, 0.95))
+            Gui:setBorderColor(C.teal)
         end
 
         if self.state.size then

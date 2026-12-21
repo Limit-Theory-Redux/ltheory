@@ -6,6 +6,8 @@
 --- this live in
 --- `UI/HmGui/Components/MainMenu/MenuWidgets/` (one file per widget).
 local Cache = require("Render.Cache")
+local EdgeStyle = require("UI.HmGui.Styles.EdgeStyle")
+local EC = EdgeStyle.color
 local MenuStyle = {}
 
 MenuStyle.DESIGN_WIDTH = 2000
@@ -24,46 +26,46 @@ MenuStyle.font = {
 }
 
 MenuStyle.color = {
-    sidebar      = Color(0.024, 0.031, 0.047, 0.00), -- the fade behind it is drawn by the sidebar
-    rule         = Color(1.00, 1.00, 1.00, 0.08),
-    text         = Color(0.89, 0.91, 0.93, 1.00),
-    textHover    = Color(0.95, 0.96, 0.97, 1.00),
-    label        = Color(0.76, 0.79, 0.82, 1.00),
-    dim          = Color(0.55, 0.58, 0.62, 1.00),
-    disabled     = Color(0.40, 0.43, 0.47, 1.00),
-    heading      = Color(0.25, 0.82, 0.75, 1.00),
-    subheading   = Color(0.25, 0.82, 0.75, 1.00),
-    panel        = Color(0.03, 0.04, 0.055, 0.94),
-    panelBorder  = Color(1.00, 1.00, 1.00, 0.08),
-    band         = Color(1.00, 1.00, 1.00, 0.03),
-    bandRule     = Color(1.00, 1.00, 1.00, 0.08),
-    button       = Color(0.00, 0.00, 0.00, 0.00),
-    buttonHover  = Color(1.00, 1.00, 1.00, 0.05),
-    buttonBorder = Color(1.00, 1.00, 1.00, 0.16),
-    go           = Color(0.25, 0.82, 0.75, 0.85),
-    goHover      = Color(0.25, 0.82, 0.75, 1.00),
-    goBorder     = Color(0.25, 0.82, 0.75, 1.00),
-    field        = Color(1.00, 1.00, 1.00, 0.04),
-    fieldHover   = Color(1.00, 1.00, 1.00, 0.07),
-    fieldBorder  = Color(1.00, 1.00, 1.00, 0.12),
-    arrowBox     = Color(1.00, 1.00, 1.00, 0.04),
-    arrow        = Color(0.76, 0.79, 0.82, 1.00),
-    listHover    = Color(1.00, 1.00, 1.00, 0.05),
-    listSelected = Color(0.25, 0.82, 0.75, 0.12),
-    selection    = Color(0.25, 0.82, 0.75, 0.45), -- behind selected text in a field
-    fieldText    = Color(0.95, 0.96, 0.97, 1.00), -- typed text: brighter than labels, easier to read
-    track        = Color(1.00, 1.00, 1.00, 0.10),
-    fill         = Color(0.25, 0.82, 0.75, 1.00),
-    fillHover    = Color(0.40, 0.88, 0.82, 1.00),
-    thumb        = Color(0.89, 0.91, 0.93, 1.00),
-    box          = Color(1.00, 1.00, 1.00, 0.04),
-    boxHover     = Color(1.00, 1.00, 1.00, 0.08),
-    check        = Color(0.25, 0.82, 0.75, 1.00),
-    overlay      = Color(0.016, 0.024, 0.04, 0.70),
-    cell         = Color(1.00, 1.00, 1.00, 0.03),
-    cellRule     = Color(1.00, 1.00, 1.00, 0.08),
-    ink          = Color(0.016, 0.024, 0.04, 1.00), -- text on teal
-    error        = Color(0.95, 0.34, 0.30, 1.00),
+    sidebar      = EdgeStyle.alpha(EC.bgDeep, 0.00), -- the fade behind it is drawn by the sidebar
+    rule         = EC.hair,
+    text         = EC.text,
+    textHover    = EC.textBright,
+    label        = EC.sub,
+    dim          = EC.dim,
+    disabled     = EC.disabled,
+    heading      = EC.teal,
+    subheading   = EC.teal,
+    panel        = EC.panel,
+    panelBorder  = EC.hair,
+    band         = EC.hoverSoft,
+    bandRule     = EC.hair,
+    button       = EC.none,
+    buttonHover  = EC.hover,
+    buttonBorder = EC.edgeBright,
+    go           = EdgeStyle.alpha(EC.teal, 0.85),
+    goHover      = EC.teal,
+    goBorder     = EC.teal,
+    field        = EdgeStyle.alpha(EC.white, 0.04),
+    fieldHover   = EdgeStyle.alpha(EC.white, 0.07),
+    fieldBorder  = EC.edge,
+    arrowBox     = EdgeStyle.alpha(EC.white, 0.04),
+    arrow        = EC.sub,
+    listHover    = EC.hover,
+    listSelected = EdgeStyle.alpha(EC.teal, 0.12),
+    selection    = EdgeStyle.alpha(EC.teal, 0.45), -- behind selected text in a field
+    fieldText    = EC.textBright, -- typed text: brighter than labels, easier to read
+    track        = EC.track,
+    fill         = EC.teal,
+    fillHover    = EC.accentHi,
+    thumb        = EC.text,
+    box          = EdgeStyle.alpha(EC.white, 0.04),
+    boxHover     = EC.hair,
+    check        = EC.teal,
+    overlay      = EdgeStyle.alpha(EC.ink, 0.70),
+    cell         = EC.hoverSoft,
+    cellRule     = EC.hair,
+    ink          = EC.ink, -- text on teal
+    error        = EC.error,
 }
 
 ---@class MenuContext

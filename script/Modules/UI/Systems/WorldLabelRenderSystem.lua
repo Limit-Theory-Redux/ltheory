@@ -333,7 +333,9 @@ function WorldLabelRenderSystem:draw(labeledEntities, skip)
 
     -- A pulse sweeping out: what it has not reached yet is not shown, what
     -- it just reached fades in; for a while after, the names it revealed show
-    local sweep, names = nil, false
+    ---@type { radius: number, fade: number }|nil
+    local sweep = nil
+    local names = false
     if pulseAt then
         local t = pulseAt:getElapsed()
         if t < PULSE_TIME then
@@ -365,6 +367,7 @@ function WorldLabelRenderSystem:draw(labeledEntities, skip)
     -- the order (station, then planet or star, then moon; nearer first)
     -- keeps its icon and name, and the places it covers show neither. Ships
     -- always show theirs.
+    ---@type number[][]
     local places = {}
     for i = 1, #candidates do
         local c = candidates[i]
@@ -398,6 +401,7 @@ function WorldLabelRenderSystem:draw(labeledEntities, skip)
         if baseX + textW > resX - 8 then baseX = item.px - clearance - textW end
         local baseY = item.py
 
+        ---@type number|nil
         local placedY
         for _, dy in ipairs(NUDGE_OFFSETS) do
             local tryY = baseY + dy * s

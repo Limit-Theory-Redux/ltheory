@@ -80,8 +80,11 @@ local COMP = {
     Render = "Render",
 }
 
+---@class TestMockComponentKey
+---@alias TestMockCompKey PointLightComponent|Component|TestMockComponentKey|string
+
 ---@class TestMockPointLight
----@field _compType PointLightComponent|Component|table<string, function>|string
+---@field _compType TestMockCompKey
 ---@field enabled boolean
 ---@field _color { r: number, g: number, b: number, a: number }
 ---@field _radius number
@@ -96,15 +99,15 @@ local COMP = {
 ---@class TestMockEntity
 ---@field id integer
 ---@field name? string
----@field _components? table<PointLightComponent|Component|table<string, function>|string, TestMockPointLight>
+---@field _components? table<TestMockCompKey, TestMockPointLight>
 ---@field isValid fun(): boolean
----@field get fun(self: TestMockEntity, key: PointLightComponent|Component|table<string, function>|string): TestMockPointLight|nil
+---@field get fun(self: TestMockEntity, key: TestMockCompKey): TestMockPointLight|nil
 
 ---@class TestRegistryEntry
 ---@field entity TestMockEntity
 ---@field component TestMockPointLight
 
----@type table<PointLightComponent|Component|table<string, function>|string, TestRegistryEntry[]>
+---@type table<TestMockCompKey, TestRegistryEntry[]>
 local registryEntries = {}
 ---@type TestMockEntity[]
 local createdEntities = {}
@@ -132,7 +135,7 @@ HeadlessEnv.setPreload("Core.ECS.Entity", function()
     return {
         Create = function(name, ...)
             nextEntityId = nextEntityId + 1
-            ---@type table<table<string, function>|string, TestMockPointLight>
+            ---@type table<TestMockCompKey, TestMockPointLight>
             local comps = {}
             for i = 1, select("#", ...) do
                 local c = select(i, ...) --[[@as TestMockPointLight]]

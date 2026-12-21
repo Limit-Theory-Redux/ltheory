@@ -1,4 +1,5 @@
 local S = require("UI.HmGui.Views.Gameplay.StationTabs.Shared")
+local E = require("UI.HmGui.Styles.EdgeStyle")
 local ProfessionTracks = require("Modules.Progression.ProfessionTracks")
 local StationFrame = S.StationFrame
 local C, F = StationFrame.C, StationFrame.F
@@ -42,7 +43,7 @@ local function careerTab(_station, W, H)
         local fillW = math.max(2, math.floor(barW * frac + 0.5))
         Gui:beginStackContainer()
         Gui:setFixedSize(px(barW), px(8))
-        Gui:setBackgroundColor(Color(0.02, 0.04, 0.07, 0.95))
+        Gui:setBackgroundColor(E.alpha(E.color.panel, 0.95))
         Gui:beginStackContainer()
         Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Stretch)
         Gui:setFixedSize(px(fillW), px(8))

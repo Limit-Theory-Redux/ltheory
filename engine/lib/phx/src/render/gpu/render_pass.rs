@@ -319,7 +319,7 @@ impl RenderPass {
     }
 
     /// Instanced draw of `mesh`: one instance per `InstanceData` (model matrix,
-    /// color, scale, as vertex attributes 4..9; see `instanced.glsl`). The data
+    /// color, scale, as vertex attributes 4..9). The data
     /// is copied into the vertex ring, so the Lua array can be reused at once.
     #[bind(meta = false)]
     pub fn draw_mesh_instanced(

@@ -13,6 +13,7 @@ local ControlsHelp = {}
 
 --- Binding tables shown on the Controls screen. A new binding in one of them
 --- appears automatically; a new table needs a line here.
+---@type table<string, ActionBinding>[]
 local BINDING_TABLES = { ShipActions, CameraActions, GeneralActions, MapActions }
 --- Their names as BindingConflicts gives actions ("Ship.Roll")
 local TABLE_NAMES = { "Ship", "Camera", "General", "Map" }
@@ -57,8 +58,9 @@ local SIDELESS = {
 }
 
 -- Button number -> enum name ("KeyboardW"), from the Button table.
+---@type table<integer, string>
 local buttonNames = {}
-for name, value in pairs(Button) do
+for name, value in pairs(Button --[[@as table<string, integer|function>]]) do
     if type(value) == "number" then buttonNames[value] = name end
 end
 
@@ -66,6 +68,7 @@ end
 ---@param name string
 ---@return string
 local function splitName(name)
+    ---@type string[]
     local words = {}
     for word in name:gsub("(%l)(%u)", "%1 %2"):gmatch("%S+") do
         words[#words + 1] = (#words > 0 and #word > 1) and word:lower() or word
@@ -102,6 +105,7 @@ local function controlText(control, inCombo)
         end
         return positive .. " / " .. negative
     elseif t == types.Combo then
+        ---@type string[]
         local parts = {}
         for _, key in ipairs(control.keys) do parts[#parts + 1] = controlText(key, true) end
         return table.concat(parts, " + ")
@@ -122,9 +126,13 @@ end
 ---@param ... (ControlBind|Button)[]|nil device lists (e.g. keyboard, mouse)
 ---@return string
 local function alternativesText(...)
-    local texts, seen = {}, {}
+    ---@type string[]
+    local texts = {}
+    ---@type table<string, boolean>
+    local seen = {}
     for i = 1, select("#", ...) do
-        for _, control in ipairs(select(i, ...) or {}) do
+        local list = select(i, ...) --[[@as (ControlBind|Button)[]|nil]]
+        for _, control in ipairs(list or {}) do
             local text = controlText(control)
             if not seen[text] then
                 seen[text] = true
@@ -170,6 +178,7 @@ end
 --- which their modules were first loaded.
 ---@return ControlsHelpGroup[]
 function ControlsHelp.groups()
+    ---@type { order: integer, group: string, row: ControlsHelpRow }[]
     local entries = {}
     -- A key two actions share is marked, so the clash shows on the screen
     local clashes = require("Input.BindingConflicts").clashingActions()
@@ -194,17 +203,21 @@ function ControlsHelp.groups()
         end
     end
     for i, key in ipairs(LEGACY_KEYS) do
+        ---@type Button[]
         local buttons = {}
         for _, button in ipairs(key.buttons or {}) do buttons[#buttons + 1] = button end
         entries[#entries + 1] = {
-            order = 1e9 + i, -- after every binding, in list order
+            order = 1000000000 + i, -- after every binding, in list order
             group = key.group,
             row = { action = key.label, keys = key.text or alternativesText(buttons), gamepad = "" },
         }
     end
     table.sort(entries, function(a, b) return a.order < b.order end)
 
-    local byGroup, titles = {}, {}
+    ---@type table<string, ControlsHelpRow[]>
+    local byGroup = {}
+    ---@type string[]
+    local titles = {}
     for _, entry in ipairs(entries) do
         if not byGroup[entry.group] then
             byGroup[entry.group] = {}
@@ -214,6 +227,7 @@ function ControlsHelp.groups()
     end
 
     -- GROUP_ORDER first, then any other group alphabetically, "Other" last.
+    ---@type table<string, integer>
     local rank = {}
     for i, title in ipairs(GROUP_ORDER) do rank[title] = i end
     table.sort(titles, function(a, b)
@@ -223,6 +237,7 @@ function ControlsHelp.groups()
         return a < b
     end)
 
+    ---@type ControlsHelpGroup[]
     local groups = {}
     for _, title in ipairs(titles) do
         groups[#groups + 1] = { title = title, rows = byGroup[title] }

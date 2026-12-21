@@ -102,11 +102,13 @@
 
 local Custom = require("Config.Scenarios.Custom")
 
----@class Scenarios: Scenario[]
+---@class Scenarios
+---@field [integer] Scenario
 ---@field default Scenario
 local Scenarios = {}
 
 local sandbox = require("Config.Scenarios.Sandbox")
+---@cast sandbox Scenario
 sandbox.id = "Sandbox"
 Scenarios[1] = sandbox
 Scenarios[2] = Custom.build(Custom.defaults)

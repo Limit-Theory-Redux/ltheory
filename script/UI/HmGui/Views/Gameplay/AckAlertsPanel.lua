@@ -155,7 +155,7 @@ function AckAlertsPanel.render()
     Gui:beginStackContainer()
     Gui:setFixedSize(WIDTH, E.fitWidth(24))
     Gui:setPadding(10, 0)
-    Gui:setBackgroundColor(Color(0.03, 0.04, 0.055, 0.88))
+    Gui:setBackgroundColor(E.alpha(C.panel, 0.88))
     Gui:setBorderWidth(1)
     Gui:setBorderColor(C.edge)
 
@@ -192,13 +192,13 @@ function AckAlertsPanel.render()
         local a = alerts[i]
         local fade = math.min(1, a.age / 0.16)
         local c = a.color
-        local stripeCol = Color(c[1], c[2], c[3], 0.95 * fade)
+        local stripeCol = E.rgb(c, 0.95 * fade)
 
         Gui:beginHorizontalContainer()
         Gui:setFixedWidth(WIDTH)
-        Gui:setBackgroundColor(Color(0.03, 0.04, 0.055, 0.93 * fade))
+        Gui:setBackgroundColor(E.alpha(C.panel, 0.93 * fade))
         Gui:setBorderWidth(1)
-        Gui:setBorderColor(Color(c[1], c[2], c[3], 0.32 * fade))
+        Gui:setBorderColor(E.rgb(c, 0.32 * fade))
         local cardHover = Gui:isMouseOver(FocusType.Mouse)
         if cardHover then anyOver = true end
 
@@ -218,7 +218,7 @@ function AckAlertsPanel.render()
         -- Top row: kicker + dismiss [x]
         Gui:beginStackContainer()
         Gui:setFixedWidth(WIDTH - 23)
-        Gui:text(a.kicker, E.font(E.type.label, "medium"), Color(c[1], c[2], c[3], 0.92 * fade))
+        Gui:text(a.kicker, E.font(E.type.label, "medium"), E.rgb(c, 0.92 * fade))
         Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
 
         Gui:beginStackContainer()

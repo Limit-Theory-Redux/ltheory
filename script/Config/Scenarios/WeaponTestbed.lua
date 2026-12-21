@@ -556,7 +556,12 @@ local FIRE_MODE_NAMES = {
 ---@param center Position
 ---@param reach number how far from `center` to look
 local function collectObstacles(game, center, reach)
+    ---@type { x: number, y: number, z: number, r: number }[]
     local obstacles = {}
+    ---@param x number
+    ---@param y number
+    ---@param z number
+    ---@param r number
     local function consider(x, y, z, r)
         local dx, dy, dz = x - center.x, y - center.y, z - center.z
         local limit = reach + r
@@ -805,6 +810,7 @@ end
 ---@return string
 local function shortList(list, count)
     if #list == 0 then return "-" end
+    ---@type string[]
     local shown = {}
     for i = 1, math.min(count, #list) do shown[i] = list[i] end
     local text = table.concat(shown, ", ")
@@ -940,6 +946,7 @@ return {
         local control = battery.control
         local capacitors = battery:getCapacitorSummary()
         local impact = battery.lastImpact or battery.lastBeamImpact
+        ---@type string[]
         local drones = {}
         for slot = 1, #DRONES do
             drones[slot] = droneStatus(data, slot)

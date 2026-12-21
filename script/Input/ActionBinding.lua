@@ -19,7 +19,7 @@ local analogBindTypes = {
 ---@return ControlCategory
 local function getCategory(def)
     -- Check all device bindings, consider the entirely analog if any bind is analog
-    for _, deviceBinds in pairs(def) do
+    for _, deviceBinds in pairs(def --[[@as table<string, (ControlBind|Button)[]|string|boolean>]]) do
         if type(deviceBinds) == "table" then
             for _, bind in ipairs(deviceBinds) do
                 if type(bind) == "table" and bind.type then
@@ -59,7 +59,9 @@ local nextOrder = 0
 ---@field consumed boolean
 ---@field downTime number
 ---@field holdThreshold number
+---@overload fun(deviceBindings: DeviceBindings): ActionBinding
 local ActionBinding = Class("ActionBinding", function(self, deviceBindings)
+    ---@cast self ActionBinding
     nextOrder = nextOrder + 1
     self.order = nextOrder
     self.deviceBindings = deviceBindings

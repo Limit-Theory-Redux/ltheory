@@ -4,6 +4,7 @@ local PayloadConverter = require('Core.Util.PayloadConverter')
 
 -- Event id -> name, for the profiler scope names (custom events add theirs
 -- in EventBus:register).
+---@type table<Event|integer, string>
 local eventNames = {}
 
 -- The id the next script event gets (EventBus:addEvents); set on first use,
@@ -49,7 +50,7 @@ function onDef_EventBus_t(_t, mt)
     -- TODO: should return a handler
     ---@class EventBus
     ---@field register fun(self: EventBus, event: Event|integer, eventName: string, frameStage: FrameStage<integer>, rustPayload: boolean|nil)
-    ---@field subscribe fun(self: EventBus, event: Event|integer, ctxTable: table<any, any>|nil, callback: function): integer
+    ---@field subscribe fun(self: EventBus, event: Event|integer, ctxTable: table<any, any>|nil, callback: fun(ctx: unknown, ...: unknown)): integer
     ---@field unsubscribe fun(self: EventBus, tunnelId: integer)
     ---@field send fun(self: EventBus, event: Event|integer, ctxTable: table<any, any>|nil, payload: Payload|number|boolean|string|nil)
     ---@field dispatch fun(self: EventBus, event: Event|integer, payload: Payload|nil)
@@ -60,6 +61,7 @@ function onDef_EventBus_t(_t, mt)
     -- the Event table with the next free id. A name already there is an
     -- error and is skipped. Register the events before using them.
     mt.__index.addEvents = function(_self, newEvents)
+        ---@type table<string, integer>
         local added = {}
         if type(newEvents) ~= 'table' then
             Log.Error("new events should be in a table")
@@ -89,12 +91,13 @@ function onDef_EventBus_t(_t, mt)
     ---@param self EventBus
     ---@param event Event|integer
     ---@param ctxTable EventBusContext|nil
-    ---@param callback function
+    ---@param callback fun(ctx: unknown, ...: unknown)
     ---@return integer
     mt.__index.subscribe = function(self, event, ctxTable, callback)
         local entityId = ctxTable and ctxTable.getGuid and ctxTable:getGuid()
         local entityIdPtr = Converter.ToValuePtr(entityId, "uint64")
 
+        ---@type integer
         local tunnelId = libphx.EventBus_Subscribe(self, event, entityIdPtr)
         -- Each handler is a profiler scope ("Lua.<Subscriber>.<Event>") so
         -- every Lua system shows up in the always-on timings
@@ -143,6 +146,7 @@ function onDef_EventBus_t(_t, mt)
             return nil, nil
         end
 
+        ---@type Payload|nil
         local payload = eventData:payload()
         local payloadValue = nil
         if payload ~= nil then

@@ -60,7 +60,7 @@ pub enum PassCmd {
     DrawFullscreen,
     /// Instanced draw whose per-instance attributes (`InstanceData`, 84
     /// bytes each, locations 4..9) were written into the vertex ring at
-    /// `instances` (see `instanced.glsl`).
+    /// `instances`.
     DrawMeshInstanced {
         mesh: ResourceId,
         index_count: u32,

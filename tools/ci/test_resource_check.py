@@ -88,6 +88,112 @@ def test_distinct_paths_do_not_collide():
     assert not resource_check.case_collisions(FILES)
 
 
+def check_reachability(contents: dict[str, str]) -> list[str]:
+    return resource_check.shader_reachability_problems(
+        list(contents.keys()),
+        read=lambda path: contents[path],
+    )
+
+
+def test_orphaned_vertex_and_fragment_shaders_are_reported():
+    found = check_reachability(
+        {
+            "script/A.lua": 'local s = Cache.Shader("live_vs", "live_fs")',
+            "res/shader/vertex/live_vs.glsl": "void main() {}",
+            "res/shader/fragment/live_fs.glsl": "void main() {}",
+            "res/shader/vertex/dead_vs.glsl": "void main() {}",
+            "res/shader/fragment/dead_fs.glsl": "void main() {}",
+        }
+    )
+    assert len(found) == 2
+    assert any("res/shader/vertex/dead_vs.glsl" in p for p in found)
+    assert any("res/shader/fragment/dead_fs.glsl" in p for p in found)
+
+
+def test_unreachable_include_is_reported_and_transitive_include_passes():
+    found = check_reachability(
+        {
+            "script/A.lua": 'Cache.Shader("live_vs", "live_fs")',
+            "res/shader/vertex/live_vs.glsl": "#include direct\nvoid main() {}",
+            "res/shader/fragment/live_fs.glsl": "void main() {}",
+            "res/shader/include/direct.glsl": "#include nested\n",
+            "res/shader/include/nested.glsl": "// ok\n",
+            "res/shader/include/orphan.glsl": "// unused\n",
+        }
+    )
+    assert len(found) == 1
+    assert "res/shader/include/orphan.glsl" in found[0]
+    assert "not reachable" in found[0]
+
+
+def test_dynamic_load_helpers_and_rust_sites_mark_shaders_live():
+    found = check_reachability(
+        {
+            "script/RenderCore.lua": "self:applyFilter('tonemap', fn)",
+            "script/Gen.lua": (
+                "GenUtil.ShaderToTex3D('sdf/rock', 64, fmt, args)\n"
+                "GenUtil.ShaderToTexCube(512, fmt, 'gen/planet', args)\n"
+            ),
+            "script/Shared/Definitions/MaterialDefs.lua": (
+                'MaterialType { name = "Metal", shader = { "wvp", "material/metal" } }'
+            ),
+            "script/States/App/Rendering/IndexedGeometry.lua": (
+                'local shaderName = self.stage == "canonical" and "indexed_canonical" or "indexed_baseline"\n'
+                'self.shader = Cache.Shader(shaderName, "indexed_baseline")\n'
+            ),
+            "engine/lib/phx/src/render/gpu/imm.rs": (
+                'Shape::Solid => ("fragment/ui/solidcolor", Alpha, false),\n'
+                'let s = Shader::load(self, "vertex/imm2d", fragment);\n'
+            ),
+            "engine/lib/phx/src/render/mesh.rs": (
+                'Shader::load(\n    r,\n    "vertex/fullscreen_ndc",\n    "fragment/compute/occlusion",\n)'
+            ),
+            "res/shader/vertex/fullscreen_ndc.glsl": "",
+            "res/shader/vertex/wvp.glsl": "",
+            "res/shader/vertex/indexed_canonical.glsl": "",
+            "res/shader/vertex/indexed_baseline.glsl": "",
+            "res/shader/vertex/imm2d.glsl": "",
+            "res/shader/fragment/filter/tonemap.glsl": "",
+            "res/shader/fragment/sdf/rock.glsl": "",
+            "res/shader/fragment/gen/planet.glsl": "",
+            "res/shader/fragment/material/metal.glsl": "",
+            "res/shader/fragment/indexed_baseline.glsl": "",
+            "res/shader/fragment/ui/solidcolor.glsl": "",
+            "res/shader/fragment/compute/occlusion.glsl": "",
+        }
+    )
+    assert not found
+
+
+def test_warmup_only_post_filter_is_reported():
+    render_core = """
+local POST_FILTERS = {
+    'tonemap', 'tonemap_limittheory',
+}
+
+function RenderCoreSystem:warmPostShaders()
+    for i = 1, #POST_FILTERS do
+        Pipelines.get(Cache.Shader('fullscreen_ndc', 'filter/' .. POST_FILTERS[i]), FullscreenState)
+    end
+end
+
+function RenderCoreSystem:postTonemap()
+    self:applyFilter('tonemap', fn)
+end
+"""
+    found = check_reachability(
+        {
+            resource_check.RENDER_CORE_SYSTEM: render_core,
+            "res/shader/vertex/fullscreen_ndc.glsl": "",
+            "res/shader/fragment/filter/tonemap.glsl": "",
+            "res/shader/fragment/filter/tonemap_limittheory.glsl": "",
+        }
+    )
+    assert any("tonemap_limittheory.glsl" in p for p in found)
+    assert any("POST_FILTERS entry 'tonemap_limittheory'" in p for p in found)
+    assert not any("'tonemap'" in p for p in found)
+
+
 if __name__ == "__main__":
     tests = [fn for name, fn in sorted(globals().items()) if name.startswith("test_")]
     for fn in tests:

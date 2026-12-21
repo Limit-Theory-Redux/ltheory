@@ -5,17 +5,23 @@
    at job level so stalled runners cannot fall back to the 360-minute default.
 2. Reusable workflow caller jobs (`uses:` without `runs-on:`) do not set
    `timeout-minutes` (unsupported by GitHub Actions).
-3. `.github/workflows/release.yaml` sets `cancel-in-progress: false` in its
+3. Every `actions/checkout` step explicitly sets `persist-credentials: false`
+   in its `with:` block so `GITHUB_TOKEN` is not persisted into `.git/config`.
+4. `.github/workflows/release.yaml` sets `cancel-in-progress: false` in its
    top-level `concurrency:` block so concurrent release runs queue instead of
    cancelling an active publish during tag rotation.
-4. `.github/workflows/release.yaml` enforces release integrity and availability:
+5. `.github/workflows/release.yaml` enforces release integrity and availability:
    - grants `id-token: write` and `attestations: write` on the `release` job
      and runs `actions/attest-build-provenance` over `.zip` archives and
      `SHA256SUMS` for both tagged and nightly builds;
    - signs and publishes `SHA256SUMS.minisig` for tagged releases;
    - updates `refs/tags/latest` in place via `PATCH` without deleting the
-     `latest` tag or release beforehand.
-5. `.github/workflows/crash-relay.yaml` enforces container image provenance:
+     `latest` tag or release beforehand;
+   - gates `build-platforms` and `release` on `v*` tag pushes or
+     `workflow_dispatch` runs on `refs/heads/main`.
+6. `.github/workflows/crash-relay.yaml` enforces container image provenance and
+   branch guards:
+   - gates `publish` on `push` or `workflow_dispatch` runs on `refs/heads/main`;
    - grants `packages: write`, `id-token: write`, and `attestations: write`
      on the `publish` job;
    - runs `actions/attest-build-provenance` with a `subject-digest` input.
@@ -37,6 +43,7 @@ CONCURRENCY_HEADER = re.compile(r"^concurrency:(.*)$")
 JOB_ID_LINE = re.compile(r"^([A-Za-z0-9_-]+):\s*(?:#.*)?$")
 KEY_VALUE_LINE = re.compile(r"^([A-Za-z0-9_-]+):(.*)$")
 POSITIVE_INT = re.compile(r"^[1-9][0-9]*$")
+CHECKOUT_USES = re.compile(r"^(?:-\s*)?uses:\s*['\"]?actions/checkout@")
 ATTEST_USES = re.compile(r"^(?:-\s*)?uses:\s*['\"]?actions/attest-build-provenance@")
 GH_RELEASE_USES = re.compile(r"^(?:-\s*)?uses:\s*['\"]?softprops/action-gh-release@")
 MINISIGN_SHA256SUMS = re.compile(r"\bminisign\b.*SHA256SUMS\.minisig")
@@ -45,6 +52,32 @@ DELETE_RELEASE = re.compile(
     r"(?:\bDELETE\b.*repos/[^\s\"']+/releases/(?!assets/)|\bgh\s+release\s+delete\b)"
 )
 PATCH_LATEST_TAG = re.compile(r"\bPATCH\b.*git/refs/tags/latest\b")
+YAML_BLOCK_SCALAR = {"|", "|-", "|+", ">", ">-", ">+"}
+GHA_EXPR_TOKEN = re.compile(
+    r"\s*(?:(&&|\|\||==|!=|[(),!])|'([^']*)'|([A-Za-z_][A-Za-z0-9_.-]*))"
+)
+
+RELEASE_GUARD_ALLOWED = (
+    ("push", "refs/tags/v0.2.0"),
+    ("workflow_dispatch", "refs/heads/main"),
+)
+RELEASE_GUARD_BLOCKED = (
+    ("workflow_dispatch", "refs/heads/feature/test"),
+    ("workflow_dispatch", "refs/heads/main-copy"),
+    ("push", "refs/heads/main"),
+    ("push", "refs/tags/latest"),
+    ("pull_request", "refs/pull/1/merge"),
+)
+CRASH_RELAY_GUARD_ALLOWED = (
+    ("push", "refs/heads/main"),
+    ("workflow_dispatch", "refs/heads/main"),
+)
+CRASH_RELAY_GUARD_BLOCKED = (
+    ("workflow_dispatch", "refs/heads/feature/test"),
+    ("workflow_dispatch", "refs/heads/main-copy"),
+    ("push", "refs/heads/feature/test"),
+    ("pull_request", "refs/pull/1/merge"),
+)
 
 
 @dataclass
@@ -288,11 +321,263 @@ def _split_job_steps(job_lines: list[tuple[int, str]]) -> list[list[tuple[int, s
     return steps
 
 
+def _extract_job_if(job_lines: list[tuple[int, str]]) -> tuple[int | None, str | None]:
+    """Extract a job's top-level `if:` expression (single-line or YAML block scalar)."""
+    if not job_lines:
+        return None, None
+
+    prop_indent = _indent(job_lines[0][1])
+    for idx, (no, line) in enumerate(job_lines):
+        if _indent(line) != prop_indent:
+            continue
+        m = KEY_VALUE_LINE.match(line.strip())
+        if not m or m.group(1) != "if":
+            continue
+        rest = _strip_comment(m.group(2))
+        if not rest or rest in YAML_BLOCK_SCALAR:
+            parts: list[str] = []
+            for _, next_line in job_lines[idx + 1 :]:
+                if _indent(next_line) <= prop_indent:
+                    break
+                parts.append(next_line.strip())
+            expr = " ".join(parts).strip()
+        else:
+            expr = rest
+        if len(expr) >= 2 and expr[0] == '"' and expr[-1] == '"':
+            expr = expr[1:-1].strip()
+        if expr.startswith("${{") and expr.endswith("}}"):
+            expr = expr[3:-2].strip()
+        return no, expr
+
+    return None, None
+
+
+class _GhaExprEvaluator:
+    """Minimal evaluator for GitHub Actions boolean `if:` guard expressions."""
+
+    def __init__(self, expr: str, context: dict[str, str]) -> None:
+        self._tokens = self._tokenize(expr)
+        self._pos = 0
+        self._context = context
+
+    @staticmethod
+    def _tokenize(expr: str) -> list[tuple[str, str]]:
+        tokens: list[tuple[str, str]] = []
+        pos = 0
+        length = len(expr)
+        while pos < length:
+            if expr[pos].isspace():
+                pos += 1
+                continue
+            m = GHA_EXPR_TOKEN.match(expr, pos)
+            if not m or m.end() == pos:
+                raise ValueError(f"unexpected syntax near {expr[pos : pos + 20]!r}")
+            op, string_val, ident = m.groups()
+            if op is not None:
+                tokens.append(("OP", op))
+            elif string_val is not None:
+                tokens.append(("STR", string_val))
+            elif ident is not None:
+                tokens.append(("IDENT", ident))
+            pos = m.end()
+        return tokens
+
+    def _peek(self) -> tuple[str, str] | None:
+        return self._tokens[self._pos] if self._pos < len(self._tokens) else None
+
+    def _consume(self, expected_kind: str | None = None, expected_val: str | None = None) -> tuple[str, str]:
+        tok = self._peek()
+        if tok is None:
+            raise ValueError("unexpected end of expression")
+        if expected_kind is not None and tok[0] != expected_kind:
+            raise ValueError(f"expected {expected_kind}, got {tok[1]!r}")
+        if expected_val is not None and tok[1] != expected_val:
+            raise ValueError(f"expected {expected_val!r}, got {tok[1]!r}")
+        self._pos += 1
+        return tok
+
+    def evaluate(self) -> bool:
+        result = self._parse_or()
+        if self._peek() is not None:
+            raise ValueError(f"unexpected trailing token {self._peek()!r}")
+        return result
+
+    def _parse_or(self) -> bool:
+        val = self._parse_and()
+        while self._peek() == ("OP", "||"):
+            self._consume("OP", "||")
+            rhs = self._parse_and()
+            val = val or rhs
+        return val
+
+    def _parse_and(self) -> bool:
+        val = self._parse_not()
+        while self._peek() == ("OP", "&&"):
+            self._consume("OP", "&&")
+            rhs = self._parse_not()
+            val = val and rhs
+        return val
+
+    def _parse_not(self) -> bool:
+        if self._peek() == ("OP", "!"):
+            self._consume("OP", "!")
+            return not self._parse_not()
+        return self._parse_primary()
+
+    def _parse_primary(self) -> bool:
+        if self._peek() == ("OP", "("):
+            self._consume("OP", "(")
+            val = self._parse_or()
+            self._consume("OP", ")")
+            return val
+
+        left = self._parse_value()
+        nxt = self._peek()
+        if nxt in (("OP", "=="), ("OP", "!=")):
+            _, op = self._consume("OP")
+            right = self._parse_value()
+            return (left == right) if op == "==" else (left != right)
+
+        if not isinstance(left, bool):
+            raise ValueError(f"expected boolean expression, got {left!r}")
+        return left
+
+    def _parse_value(self) -> str | bool:
+        tok = self._consume()
+        kind, val = tok
+        if kind == "STR":
+            return val
+        if kind == "IDENT":
+            if self._peek() == ("OP", "("):
+                return self._parse_call(val)
+            if val == "true":
+                return True
+            if val == "false":
+                return False
+            if val in self._context:
+                return self._context[val]
+            raise ValueError(f"unsupported identifier {val!r}")
+        raise ValueError(f"unexpected token {val!r}")
+
+    def _parse_call(self, fn_name: str) -> bool:
+        self._consume("OP", "(")
+        args: list[str | bool] = []
+        if self._peek() != ("OP", ")"):
+            args.append(self._parse_value())
+            while self._peek() == ("OP", ","):
+                self._consume("OP", ",")
+                args.append(self._parse_value())
+        self._consume("OP", ")")
+
+        if fn_name == "startsWith":
+            if len(args) != 2 or not isinstance(args[0], str) or not isinstance(args[1], str):
+                raise ValueError("startsWith requires two string arguments")
+            return args[0].startswith(args[1])
+        if fn_name == "success":
+            if args:
+                raise ValueError("success() takes no arguments")
+            return True
+        raise ValueError(f"unsupported function {fn_name!r}")
+
+
+def _eval_job_if(expr: str, event_name: str, ref: str) -> bool:
+    return _GhaExprEvaluator(
+        expr,
+        {"github.event_name": event_name, "github.ref": ref},
+    ).evaluate()
+
+
+def _check_job_dispatch_guard(
+    path: str,
+    job_name: str,
+    job_line: int,
+    job_lines: list[tuple[int, str]],
+    allowed: tuple[tuple[str, str], ...],
+    blocked: tuple[tuple[str, str], ...],
+    expected_desc: str,
+) -> list[str]:
+    if_line, if_expr = _extract_job_if(job_lines)
+    if if_line is None or not if_expr:
+        return [
+            f"{path}:{job_line}: job '{job_name}' must define a job-level 'if:' "
+            f"guard ({expected_desc})"
+        ]
+
+    try:
+        for event_name, ref in allowed:
+            if not _eval_job_if(if_expr, event_name, ref):
+                return [
+                    f"{path}:{if_line}: job '{job_name}' 'if:' guard must allow "
+                    f"{event_name} on '{ref}' ({expected_desc})"
+                ]
+        for event_name, ref in blocked:
+            if _eval_job_if(if_expr, event_name, ref):
+                return [
+                    f"{path}:{if_line}: job '{job_name}' 'if:' guard must block "
+                    f"{event_name} on '{ref}' ({expected_desc})"
+                ]
+    except ValueError as exc:
+        return [
+            f"{path}:{if_line}: job '{job_name}' has an unsupported 'if:' guard "
+            f"({exc}); expected {expected_desc}"
+        ]
+
+    return []
+
+
 def _check_release_invariants(path: str, text: str) -> list[str]:
     out: list[str] = []
+    expected_release_guard = "only 'v*' tag pushes or 'workflow_dispatch' on 'refs/heads/main'"
+
+    build_line, build_lines = _extract_job_lines(text, "build-platforms")
+    if build_line is None:
+        out.append(f"{path}:1: release workflow must define a 'build-platforms' job")
+    else:
+        out.extend(
+            _check_job_dispatch_guard(
+                path,
+                "build-platforms",
+                build_line,
+                build_lines,
+                RELEASE_GUARD_ALLOWED,
+                RELEASE_GUARD_BLOCKED,
+                expected_release_guard,
+            )
+        )
+
+    gen_line, gen_lines = _extract_job_lines(text, "gen-build-version")
+    if gen_line is not None:
+        gen_if_line, gen_if_expr = _extract_job_if(gen_lines)
+        if gen_if_line is not None and gen_if_expr:
+            try:
+                if not _eval_job_if(gen_if_expr, "workflow_dispatch", "refs/heads/feature/test"):
+                    out.append(
+                        f"{path}:{gen_if_line}: job 'gen-build-version' must remain "
+                        "runnable on non-main 'workflow_dispatch' runs so build_version.py "
+                        "fails fast with an actionable error"
+                    )
+            except ValueError as exc:
+                out.append(
+                    f"{path}:{gen_if_line}: job 'gen-build-version' has an unsupported "
+                    f"'if:' guard ({exc})"
+                )
+
     job_line, job_lines = _extract_job_lines(text, "release")
     if job_line is None:
-        return [f"{path}:1: release workflow must define a 'release' job"]
+        out.append(f"{path}:1: release workflow must define a 'release' job")
+        return out
+
+    out.extend(
+        _check_job_dispatch_guard(
+            path,
+            "release",
+            job_line,
+            job_lines,
+            RELEASE_GUARD_ALLOWED,
+            RELEASE_GUARD_BLOCKED,
+            expected_release_guard,
+        )
+    )
 
     perms = _parse_job_permissions(job_lines)
     for perm in ("contents", "id-token", "attestations"):
@@ -382,11 +667,102 @@ def _check_release_invariants(path: str, text: str) -> list[str]:
     return out
 
 
+def _check_checkout_credentials(path: str, text: str) -> list[str]:
+    """Ensure every `actions/checkout@` step sets `persist-credentials: false`."""
+    out: list[str] = []
+    for job in _parse_jobs(text):
+        _, job_lines = _extract_job_lines(text, job.name)
+        for step in _split_job_steps(job_lines):
+            if not step:
+                continue
+
+            _, first_line = step[0]
+            first_after_dash = first_line.lstrip(" ")[1:]
+            first_stripped = first_after_dash.lstrip()
+            if first_stripped:
+                step_key_indent: int | None = (
+                    _indent(first_line)
+                    + 1
+                    + (len(first_after_dash) - len(first_stripped))
+                )
+            else:
+                step_key_indent = _indent(step[1][1]) if len(step) > 1 else None
+
+            checkout_line: int | None = None
+            in_with = False
+            with_child_indent: int | None = None
+            persist_line: int | None = None
+            persist_value: str | None = None
+
+            for idx, (no, line) in enumerate(step):
+                if idx == 0:
+                    if not first_stripped:
+                        continue
+                    stripped = first_stripped
+                    is_step_key = True
+                else:
+                    indent = _indent(line)
+                    stripped = line.strip()
+                    if in_with:
+                        if step_key_indent is None or indent <= step_key_indent:
+                            in_with = False
+                        else:
+                            if with_child_indent is None:
+                                with_child_indent = indent
+                            if indent == with_child_indent:
+                                m = KEY_VALUE_LINE.match(stripped)
+                                if m and m.group(1) == "persist-credentials":
+                                    persist_line = no
+                                    persist_value = _strip_comment(m.group(2))
+                            continue
+                    is_step_key = step_key_indent is not None and indent == step_key_indent
+
+                if not is_step_key:
+                    continue
+
+                m = KEY_VALUE_LINE.match(stripped)
+                if not m:
+                    continue
+                key, rest = m.group(1), m.group(2)
+                if key == "uses" and CHECKOUT_USES.match(stripped):
+                    checkout_line = no
+                elif key == "with":
+                    if not _strip_comment(rest):
+                        in_with = True
+                        with_child_indent = None
+
+            if checkout_line is None:
+                continue
+            if persist_value is None:
+                out.append(
+                    f"{path}:{checkout_line}: job '{job.name}' checkout step must "
+                    "set 'persist-credentials: false' in 'with:'"
+                )
+            elif persist_value != "false":
+                out.append(
+                    f"{path}:{persist_line}: job '{job.name}' checkout step must "
+                    f"set 'persist-credentials: false' (found '{persist_value}')"
+                )
+    return out
+
+
 def _check_crash_relay_invariants(path: str, text: str) -> list[str]:
     out: list[str] = []
     job_line, job_lines = _extract_job_lines(text, "publish")
     if job_line is None:
         return [f"{path}:1: crash-relay workflow must define a 'publish' job"]
+
+    out.extend(
+        _check_job_dispatch_guard(
+            path,
+            "publish",
+            job_line,
+            job_lines,
+            CRASH_RELAY_GUARD_ALLOWED,
+            CRASH_RELAY_GUARD_BLOCKED,
+            "only 'push' or 'workflow_dispatch' on 'refs/heads/main'",
+        )
+    )
 
     perms = _parse_job_permissions(job_lines)
     for perm in ("packages", "id-token", "attestations"):
@@ -449,6 +825,8 @@ def check_text(path: str, text: str) -> list[str]:
                 f"{path}:{job.timeout_line}: reusable workflow caller job "
                 f"'{job.name}' must not set 'timeout-minutes'"
             )
+
+    out.extend(_check_checkout_credentials(path, text))
 
     if Path(path).name == "release.yaml":
         out.extend(_check_release_concurrency(path, text))

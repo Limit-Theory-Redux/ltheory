@@ -20,12 +20,14 @@ local AutoPilotSystem     = require("Modules.Constructs.Systems.AutoPilotSystem"
 local GravityWellSystem   = require("Modules.Physics.Systems.GravityWellSystem")
 local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local FreeLook            = require("Modules.Cameras.FreeLook")
+local E                   = require("UI.HmGui.Styles.EdgeStyle")
+local C                   = E.color
 
 local RadialFlightHud = {}
 
 local DEG = math.pi / 180
-local NO_OUTLINE = Color(0, 0, 0, 0)
-local HALO_COL   = Color(0.0, 0.02, 0.05, 0.70)
+local NO_OUTLINE = C.none
+local HALO_COL   = C.halo
 
 -- Colours: the Edge palette (UI/HmGui/Styles/EdgeStyle) -- teal shield,
 -- grey hull that turns orange when low, neutral speed
@@ -116,12 +118,7 @@ end
 ---@param a? number
 ---@return Color
 local function col(rgb, a)
-    return Color(rgb[1], rgb[2], rgb[3], clamp(a or 1, 0, 1))
-end
-
----@return number
-local function hudScale()
-    return math.max(0.7, math.min(1.3, Window:height() / 1080)) * GameState.ui.hudScale
+    return E.rgb(rgb, clamp(a or 1, 0, 1))
 end
 
 ---@param s number
@@ -238,7 +235,7 @@ local function drawText(str, x, y, size, fontName, rgb, alpha, align, s)
         Cache.Font(fontName, px) --[[@as Font]],
         col(rgb, alpha),
         NO_OUTLINE,
-        Color(HALO_COL.r, HALO_COL.g, HALO_COL.b, HALO_COL.a * clamp(alpha, 0, 1))
+        E.alpha(HALO_COL, HALO_COL.a * clamp(alpha, 0, 1))
     )
     Gui:setAlignment(
         align == "right" and AlignHorizontal.Right
@@ -263,7 +260,7 @@ function RadialFlightHud.render()
     lastTime = now
     clock = clock + dt
 
-    local s = hudScale()
+    local s = E.hudScale()
     defineLooks(s)
 
     local W, H = Window:width(), Window:height()
@@ -486,19 +483,19 @@ function RadialFlightHud.render()
         Gui:beginStackContainer()
         Gui:setPosition(bx, by)
         Gui:setFixedSize(bw, bh)
-        Gui:setBackgroundColor(Color(0.28, 0.03, 0.04, 0.86 * alertPulse))
+        Gui:setBackgroundColor(E.alpha(C.error, 0.28 * alertPulse))
         Gui:setBorderWidth(math.max(1, math.floor(2 * s)))
-        Gui:setBorderColor(Color(1.0, 0.22, 0.20, 0.95 * alertPulse))
+        Gui:setBorderColor(E.alpha(C.error, 0.95 * alertPulse))
         Gui:setPadding(math.floor(10 * s), math.floor(5 * s))
         Gui:beginVerticalContainer()
         Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
         Gui:setChildrenAlignment(AlignHorizontal.Center, AlignVertical.Center)
         Gui:setSpacing(math.floor(2 * s))
         Gui:text("Warp Interdicted", Cache.Font(LABEL_FONT, math.max(12, math.floor(15 * s))) --[[@as Font]],
-            Color(1.0, 0.30, 0.26, 1.0))
+            C.error)
         Gui:text(tostring(interdict.who or "Hostile"),
             Cache.Font(VALUE_FONT, math.max(11, math.floor(12 * s))) --[[@as Font]],
-            Color(1.0, 0.84, 0.80, 0.96))
+            E.alpha(C.textBright, 0.96))
         Gui:endContainer()
         Gui:endContainer()
     end
@@ -546,7 +543,7 @@ function RadialFlightHud.render()
                 Gui:beginStackContainer()
                 Gui:setPosition(bx, by)
                 Gui:setFixedSize(barW, barH)
-                Gui:setBackgroundColor(Color(1.0, 1.0, 1.0, 0.14))
+                Gui:setBackgroundColor(E.alpha(C.white, 0.14))
                 -- Optimal segment (teal)
                 Gui:beginStackContainer()
                 Gui:setPosition(0, 0)
@@ -566,7 +563,7 @@ function RadialFlightHud.render()
                 Gui:beginStackContainer()
                 Gui:setPosition(math.max(0, math.min(barW - 2, pipX - 1)), math.floor((barH - pipH) * 0.5))
                 Gui:setFixedSize(math.max(2, math.floor(2.5 * s)), pipH)
-                Gui:setBackgroundColor(Color(1.0, 1.0, 1.0, 0.98))
+                Gui:setBackgroundColor(E.alpha(C.white, 0.98))
                 Gui:endContainer()
                 Gui:endContainer()
 

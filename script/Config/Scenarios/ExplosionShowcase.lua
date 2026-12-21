@@ -129,7 +129,8 @@ return {
         end
 
         if effect then
-            local preset = Config.weapons.deathExplosion[PRESETS[data.preset]]
+            local presets = Config.weapons.deathExplosion --[[@as table<string, { size: number, duration: number }>]]
+            local preset = presets[PRESETS[data.preset]]
             effect.frozen = data.frozen
             if data.frozen then
                 effect.age = math.max(0, math.min(effect.age + scrub * dt, effect.duration))
@@ -163,6 +164,7 @@ return {
         local data = game.scenarioData
         ---@cast data ExplosionShowcaseData
         local effect = current(data)
+        ---@type string
         local status
         if effect then
             status = string.format("%s   size %.2f   duration %.2f s   age %.2f s%s%s",

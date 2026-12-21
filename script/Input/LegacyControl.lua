@@ -1,6 +1,12 @@
 local Camera = require('Modules.Cameras.Camera')
 local Control = {}
 
+---@class LegacyControlT
+---@field mult number
+---@field expn number
+---@field bias number
+---@field getRaw fun(self: LegacyControlT): number
+---@field getIconPath fun(self: LegacyControlT): string|nil
 local ControlT = Class("ControlT", function(self)
     self.mult = 1.0
     self.expn = 1.0
@@ -37,6 +43,7 @@ function ControlT:delta()
     return Control.Delta(self)
 end
 
+---@return number
 function ControlT:get()
     local v = self:getRaw()
     return self.mult * Math.Sign(v) * pow(
@@ -73,6 +80,8 @@ end
 TODO:   Integrate disabled devices by implementing :isActive and dropping
         inactive devices from consideration in And/Or.
 --]]
+---@class LegacyControlAnd : LegacyControlT
+---@field controls LegacyControlT[]
 Control.And = Subclass("And", ControlT, function(self, ...)
     if not ... then error() end
     self.controls = { ... }
@@ -84,11 +93,17 @@ function Control.And:getRaw()
     return value
 end
 
+---@class LegacyControlDelta : LegacyControlT
+---@field control LegacyControlT
+---@field last number
 Control.Delta = Subclass("Delta", ControlT, function(self, control)
+    ---@cast control LegacyControlT
     self.control = control
     self.last = control:get()
 end)
 
+---@param self LegacyControlDelta
+---@return string|nil
 function Control.Delta:getIconPath()
     return self.control:getIconPath()
 end
@@ -103,6 +118,8 @@ TODO:   This must be split into an update & cached value, such that the
         if deltas are the natural splitting point where we move to events
         rather than 'continuous' controls, which deltas are not.)
 --]]
+---@param self LegacyControlDelta
+---@return number
 function Control.Delta:getRaw()
     local curr = self.control:get()
     local last = self.last
@@ -246,6 +263,8 @@ function Control.Pair:getRaw()
     return self.pos:get() - self.neg:get()
 end
 
+---@class LegacyControlOr : LegacyControlT
+---@field controls LegacyControlT[]
 Control.Or = Subclass("Or", ControlT, function(self, ...)
     self.controls = { ... }
 end)

@@ -146,6 +146,7 @@ function OrbitCameraController:onInput(dt)
     -- Zoom (not with the wheel over a panel)
     local zoom = overPanel and 0 or CameraActions.Zoom:get()
     if math.abs(zoom) > 0.001 then
+        ---@type number
         local distance
         if self.zoomRatio then
             distance = self.distance * math.max(0.1, 1 - zoom * self.zoomRatio)

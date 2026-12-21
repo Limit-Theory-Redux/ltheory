@@ -19,6 +19,7 @@
 local SensorModel = require("Modules.Sensors.SensorModel")
 local SensorText = require("Modules.Sensors.SensorText")
 local SensorTuning = require("Modules.Sensors.SensorTuning")
+local E = require("UI.HmGui.Styles.EdgeStyle")
 
 ---@class SensorTuningView
 ---@field sensor SensorComponent
@@ -49,7 +50,7 @@ local SNR_BAR = { -1, 5 }   -- the channels and the pulse echo; SNR 1 sits at a 
 local CELLS_BAR = { -2, 2 }
 local SCAN_BAR = { 0, 6 }
 local BAR_H, DIAL_H = 7, 4
-local FONT, FONT_BOLD = "Ubuntu", "UbuntuBold"
+local FONT, FONT_BOLD = "FiraMono", "RobotoBold"
 
 local function rgb(r, g, b) return { r / 255, g / 255, b / 255 } end
 
@@ -69,7 +70,7 @@ local CHANNELS = { { "EM", "EM" }, { "heat", "HEAT" }, { "light", "LIGHT" } }
 ---@param c UIRgbColor
 ---@param alpha? number
 ---@return Color
-local function color(c, alpha) return Color(c[1], c[2], c[3], alpha or 1) end
+local function color(c, alpha) return E.rgb(c, alpha or 1) end
 
 ---@param _ UIComponentSensorTuningPanelFactory
 ---@param args UIComponentSensorTuningPanelConstructor

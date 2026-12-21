@@ -36,6 +36,7 @@ local lastSample = 0
 ---@return integer transforms
 ---@return integer meshes
 local function censusEntities()
+    ---@type table<string, integer>
     local byClass = {}
     local rigidBodies = 0
     local renders = 0

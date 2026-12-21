@@ -1,6 +1,7 @@
 local CursorManager = require("Input.CursorManager")
 
 local ComponentFactory = require("UI.HmGui.UICore.ComponentFactory")
+local C = require("UI.HmGui.Styles.EdgeStyle").color
 
 ---@class UIComponentTextViewFactory
 ---@overload fun(args: UIComponentTextViewConstructor): UIComponentTextView
@@ -113,7 +114,7 @@ local function buildStyle(style, default)
 
         brush = style.brush
         if not brush and default then
-            brush = Color(1, 1, 1, 1)
+            brush = C.text
         end
 
         if style.underline then
@@ -184,7 +185,7 @@ local function buildStyle(style, default)
     if fontFamily then
         textStyle:setFontFamily(fontFamily)
     elseif default then
-        textStyle:setFontFamily("Exo2Bold")
+        textStyle:setFontFamily("RobotoBold")
     end
 
     if fontSize then
@@ -238,8 +239,8 @@ local function buildTextData(args)
 
     local multiline = args.multiline == true
 
-    local cursorColor = args.style.cursorBrush or Color(1, 1, 1, 1)
-    local selectionColor = args.style.selectionBrush or Color(0.2, 0.2, 0.7, 0.8)
+    local cursorColor = args.style.cursorBrush or C.text
+    local selectionColor = args.style.selectionBrush or C.tealSoft
     local textData = TextData.Create(text, buildStyle(args.style, true), cursorColor, selectionColor,
         args.alignment or TextAlignment.Start, multiline)
 
@@ -266,7 +267,7 @@ function TextView.new(_, args)
         widthInLayout = args.widthInLayout,
         heightInLayout = args.heightInLayout,
         margin = args.margin,
-        borderColor = args.borderColor or Color(1, 1, 1, 1),
+        borderColor = args.borderColor or C.edge,
         backgroundColor = args.backgroundColor,
         width = args.width,
         height = args.height,

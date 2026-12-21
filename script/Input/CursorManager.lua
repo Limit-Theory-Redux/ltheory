@@ -124,6 +124,7 @@ function CursorManager:init()
     images = {}
     for _, size in ipairs({ 32, 64 }) do
         local k = size == 64 and 2 or 1
+        ---@type table<string, integer>
         local ids = {}
         for key, strip in pairs(STRIPS) do
             ids[key] = Window:addCursorImages(string.format("cursor/%s_%d", strip[1], size), strip[2],
@@ -209,6 +210,7 @@ function CursorManager:update(dt, busy)
     end
 
     local ids = images[Window:scaleFactor() >= 1.5 and 64 or 32]
+    ---@type integer
     local image
     if not currentVisible and not busy then
         image = ids.blank

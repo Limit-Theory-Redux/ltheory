@@ -399,6 +399,7 @@ end
 ---@param sensor SensorComponent
 ---@return SensorObject[]
 local function byDistance(sensor)
+    ---@type SensorObject[]
     local list = {}
     for _, o in ipairs(sensor:getObjects()) do list[#list + 1] = o end
     table.sort(list, function(a, b) return SensorModel.distance(a) < SensorModel.distance(b) end)
@@ -422,8 +423,8 @@ end
 ---@param current T
 ---@return T
 local function nextOf(list, current)
-    for i, value in ipairs(list) do
-        if value == current then return list[i % #list + 1] end
+    for i = 1, #list do
+        if list[i] == current then return list[i % #list + 1] end
     end
     return list[1]
 end
@@ -433,7 +434,9 @@ end
 ---@param chars integer
 ---@return string[]
 local function wrap(str, chars)
-    local lines, line = {}, ""
+    ---@type string[]
+    local lines = {}
+    local line = ""
     for word in str:gmatch("%S+") do
         if line ~= "" and #line + 1 + #word > chars then
             lines[#lines + 1] = line
@@ -452,6 +455,7 @@ end
 ---@param sensor SensorComponent
 ---@return string[]
 local function listenerLines(game, sensor)
+    ---@type string[]
     local lines = {}
     local state = sensor:getState()
     local pulseHeard = state.pulseAge < PULSE_HEARD_TIME
@@ -459,13 +463,13 @@ local function listenerLines(game, sensor)
     for _, object in ipairs(game.scenarioData.objects) do
         local listener = object.entity:isValid() and object.entity:get(SensorComponents.Sensor)
         if listener then
+            ---@type SensorResult|nil
             local reading
             for _, view in ipairs(listener:getObjects()) do
                 if view.entity.id == game.playerShip.id then reading = listener:getReadings()[view] end
             end
-            local heard = reading and reading.tier >= 1
             local line = string.format("%s: %s", string.upper(object.spec.label),
-                heard and string.format("HEARS YOU, T%d (%s)", reading.tier, string.upper(reading.why))
+                (reading and reading.tier >= 1) and string.format("HEARS YOU, T%d (%s)", reading.tier, string.upper(reading.why))
                 or "DOESN'T HEAR YOU" .. (reading and " (" .. string.upper(reading.why) .. ")" or ""))
             local dist = distanceBetween(shipPos, positionOf(object.entity)) / G
             if pulseHeard and dist <= SensorModel.heardWithin(state.dials.power) then
@@ -503,7 +507,8 @@ local function tuningInput(game, sensor, dt)
     end
     if step then
         local dials = SensorModel.copyDials(sensor:getDials())
-        dials[spec.key] = SensorTuning.step(spec, dials[spec.key], direction)
+        local dialsMap = dials --[[@as table<string, number|boolean>]]
+        dialsMap[spec.key] = SensorTuning.step(spec, dialsMap[spec.key], direction)
         sensor:setDials(dials)
     end
 end

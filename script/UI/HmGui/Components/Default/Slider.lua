@@ -2,6 +2,7 @@ local Cache = require("Render.Cache")
 local Sfx = require("Shared.Audio.Sfx")
 
 local ComponentFactory = require("UI.HmGui.UICore.ComponentFactory")
+local C = require("UI.HmGui.Styles.EdgeStyle").color
 
 ---@class UIComponentSliderFactory
 ---@overload fun(args: UIComponentSliderConstructor): UIComponentSlider
@@ -16,7 +17,7 @@ Slider.__index = Slider
 ---@field size ResponsiveSize -- if size is defined it will overwrite width, height
 ---@field sound SFXObject|nil
 ---@field color UIComponentSliderColors
----@field callback function
+---@field callback fun(value: number)
 ---@field render fun(self: UIComponentSlider) renders the button
 
 ---@class UIComponentSliderConstructor
@@ -40,7 +41,7 @@ Slider.__index = Slider
 ---@field increment? number|(fun(): number)
 ---@field showValueAsPercentage? boolean|(fun(): boolean)
 ---@field sound? SFXObject|(fun(): SFXObject)
----@field callback? function
+---@field callback? fun(value: number)
 
 ---@class UIComponentSliderColors
 ---@field text Color|nil
@@ -67,16 +68,16 @@ function Slider.new(_, args)
         padding = args.padding or { 0, 0 }, -- if non-zero, will remove the top and bottom of the inner slider
         margin = args.margin,
         borderWidth = args.borderWidth or 2,
-        borderColor = args.borderColor or Color(0.0, 0.0, 0.0, 1.0),
+        borderColor = args.borderColor or C.edge,
         align = args.align or { AlignHorizontal.Default, AlignVertical.Default },
         textAlign = args.textAlign or { AlignHorizontal.Left, AlignVertical.Center },
         color = {
-            text = args.color and args.color.text or Color(0.7, 0.7, 0.7, 1.0),
-            background = args.color and args.color.background or Color(0.85, 0.85, 0.85, 1.0),
-            highlight = args.color and args.color.highlight or Color(0.95, 0.95, 0.95, 1.0),
-            thumb = args.color and args.color.thumb or Color(1.0, 1.0, 1.0, 1.0)
+            text = args.color and args.color.text or C.sub,
+            background = args.color and args.color.background or C.teal,
+            highlight = args.color and args.color.highlight or C.accentHi,
+            thumb = args.color and args.color.thumb or C.text
         },
-        font = args.font or { name = "Unageo-Medium", size = 12 },
+        font = args.font or { name = "RobotoMedium", size = 12 },
         toolTip = UIComponent.ToolTip { text = args.toolTip },
         minValue = args.minValue or 0,
         maxValue = args.maxValue or 100,
@@ -132,7 +133,7 @@ function Slider.new(_, args)
         Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
 
         -- slider body
-        Gui:setBackgroundColor(Color(0.3, 0.3, 0.3, 0.7))
+        Gui:setBackgroundColor(C.track)
         Gui:rect()
         if self.state.size then
             local size = self.state.size()
@@ -212,7 +213,7 @@ function Slider.new(_, args)
 
         Gui:rect()
         Gui:setPercentWidth(sliderValuePercent - 0.5)
-        Gui:setBackgroundColor(Color(1, 1, 1, 0))
+        Gui:setBackgroundColor(C.none)
 
         Gui:rect()
         Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Default)

@@ -1,4 +1,5 @@
 local ComponentFactory = require("UI.HmGui.UICore.ComponentFactory")
+local C = require("UI.HmGui.Styles.EdgeStyle").color
 
 ---@class UIComponentDividerFactory
 ---@overload fun(args: UIComponentDividerConstructor): UIComponentDivider
@@ -31,7 +32,7 @@ function Divider.new(_, args)
         layoutType = args.layoutType or GuiLayoutType.Horizontal,
         thickness = args.thickness or 1,
         length = args.length,
-        color = args.color or Color(1, 1, 1, 0.25),
+        color = args.color or C.edgeBright,
         margin = args.margin or { 0, 0 },
         align = args.align or { AlignHorizontal.Default, AlignVertical.Default }
     }

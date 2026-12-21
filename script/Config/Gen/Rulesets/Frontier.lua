@@ -30,6 +30,7 @@ Ruleset.asteroidRings.aspects.type = PlanetTables.ringRule({ [1] = Enums.Gen.Ast
 Ruleset.asteroidRings.aspects.composition = {
     type = Enums.Gen.Rule.ByType,
     parentKey = "ringType",
+    ---@type table<string, OreEntry[]>
     types = {
         [Enums.Gen.AsteroidRingTypes.Rocky] = OreData.composition("basic_rocky"),
         [Enums.Gen.AsteroidRingTypes.Icy] = OreData.composition("standard_ring_icy"),

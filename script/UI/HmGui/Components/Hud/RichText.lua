@@ -1,5 +1,7 @@
 local Cache = require("Render.Cache")
 local ItemTiers = require("Shared.Definitions.ItemTiers")
+local E = require("UI.HmGui.Styles.EdgeStyle")
+local C = E.color
 
 --- Text with its names picked out: the systems, factions, stations and items
 --- a line mentions are coloured and hoverable (EntityTooltip, ItemTooltip),
@@ -26,9 +28,9 @@ local RichText = {}
 ---@field ref RichRef|nil
 ---@field space boolean whitespace before it in the text
 
-local SYSTEM_COLOR = Color(0.56, 0.80, 1.00, 1)
-local STATION_COLOR = Color(0.60, 0.92, 0.84, 1)
-local HOVER_BG = Color(1, 1, 1, 0.10)
+local SYSTEM_COLOR = C.accentHi
+local STATION_COLOR = C.teal
+local HOVER_BG = E.alpha(C.white, 0.10)
 
 -- Which wins when two kinds share a name of the same length
 local PRIORITY = { system = 4, faction = 3, station = 2, item = 1 }
@@ -254,7 +256,7 @@ function RichText.colorOf(ref, base)
             local k = (0.45 - lum) / 0.45 * 0.6
             return Color(r + (1 - r) * k, g + (1 - g) * k, b + (1 - b) * k, 1)
         end
-        return Color(r, g, b, 1)
+        return E.rgb(c, 1)
     end
     return base
 end
