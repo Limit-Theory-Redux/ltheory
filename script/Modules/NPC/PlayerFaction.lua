@@ -513,21 +513,28 @@ function PlayerFaction:fortifyCost()
     return math.floor(self.FORTIFY_COST * research():scale("fortifyCost") + 0.5)
 end
 
---- Fortify control in an owned system (+15% control for FORTIFY_COST).
+--- Control share gained from fortifying a system (more under the Bastion Doctrine).
+---@return number
+function PlayerFaction:fortifyGain()
+    return self.FORTIFY_GAIN * research():scale("fortifyGain")
+end
+
+--- Fortify control in an owned system (+fortifyGain() control for fortifyCost()).
 ---@param systemId integer
----@return boolean ok, string|nil reason
+---@return boolean ok, string|nil reason, number|nil gain
 function PlayerFaction:fortify(systemId)
     if not self.founded or not self:ownsSystem(systemId) then
-        return false, "system not owned by your faction"
+        return false, "system not owned by your faction", nil
     end
     if Polities:controlOf(systemId) >= 0.99 then
-        return false, "control is already at 100%"
+        return false, "control is already at 100%", nil
     end
     if not PlayerWallet:remove(self:fortifyCost(), "System Fortification") then
-        return false, "not enough credits"
+        return false, "not enough credits", nil
     end
-    Polities:fortify(systemId, self.FORTIFY_GAIN * research():scale("fortifyGain"))
-    return true, nil
+    local gain = self:fortifyGain()
+    Polities:fortify(systemId, gain)
+    return true, nil, gain
 end
 
 --- Schedule a Military Siege in `systemId`. Spawns the defence fleet once in space.

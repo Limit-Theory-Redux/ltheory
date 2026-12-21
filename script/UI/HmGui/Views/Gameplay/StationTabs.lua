@@ -4,12 +4,11 @@
 -- Each tab lives in its own submodule under UI/HmGui/Views/Gameplay/StationTabs/;
 -- this file is the public facade keeping the StationTabs.* API unchanged.
 
-local StationFrame = require("UI.HmGui.Views.Gameplay.StationFrame")
 local Shared = require("UI.HmGui.Views.Gameplay.StationTabs.Shared")
-local px = StationFrame.px
 
 local StationTabs = {
     state     = Shared.state,
+    panelled  = Shared.panelled,
     hangar    = require("UI.HmGui.Views.Gameplay.StationTabs.Hangar"),
     storage   = require("UI.HmGui.Views.Gameplay.StationTabs.Storage"),
     market    = require("UI.HmGui.Views.Gameplay.StationTabs.Market"),
@@ -29,24 +28,5 @@ local StationTabs = {
     equity    = require("UI.HmGui.Views.Gameplay.StationTabs.Equity"),
     academy = require("UI.HmGui.Views.Gameplay.StationTabs.Academy"),
 }
-
-------------------------------------------------------------------------------
--- The Station view's own tabs, in a panel
-
----@param title string
----@param note string|nil
----@param body UILayoutGrid|nil a UILayoutGrid
----@param W number
----@param H number
-function StationTabs.panelled(title, note, body, W, H)
-    StationFrame.panel(W, H)
-    StationFrame.titleBar(title, note)
-    Gui:beginVerticalContainer()
-    Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
-    Gui:setPadding(px(20), px(16))
-    if body then body:render() end
-    Gui:endContainer()
-    StationFrame.endPanel()
-end
 
 return StationTabs

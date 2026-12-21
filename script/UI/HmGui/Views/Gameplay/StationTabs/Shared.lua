@@ -443,4 +443,21 @@ function Shared.drawShipCards(cards, width, perRow, maxRows)
     return last
 end
 
+--- Render a standard full-area station tab panel with a title bar and optional body.
+---@param title string
+---@param note string|nil
+---@param body UILayoutGrid|nil a UILayoutGrid
+---@param W number
+---@param H number
+function Shared.panelled(title, note, body, W, H)
+    StationFrame.panel(W, H)
+    StationFrame.titleBar(title, note)
+    Gui:beginVerticalContainer()
+    Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
+    Gui:setPadding(px(20), px(16))
+    if body then body:render() end
+    Gui:endContainer()
+    StationFrame.endPanel()
+end
+
 return Shared

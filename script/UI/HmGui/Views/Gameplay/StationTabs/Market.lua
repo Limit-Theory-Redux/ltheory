@@ -986,7 +986,7 @@ function StationTabs.market(station, W, H)
     st.qty = math.min(st.qty, buying and 1000000000 or math.max(1, avail))
 
     -- What it comes to
-    local now, nowUnits = marketFill(station, st.side, item.id, st.qty)
+    local fillCredits, fillUnits = marketFill(station, st.side, item.id, st.qty)
     local orderValue = st.price * st.qty
     local rates = MarketSystem.playerRates(key or "")
     local fee = math.ceil(orderValue * rates.fee)
@@ -1002,8 +1002,8 @@ function StationTabs.market(station, W, H)
         Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
         Gui:endContainer()
     end
-    line("Market now", nowUnits > 0 and string.format("%s for %s", grouped(nowUnits), grouped(now)) or "no one",
-        nowUnits > 0 and C.TEXT or C.DIM)
+    line("Market now", fillUnits > 0 and string.format("%s for %s", grouped(fillUnits), grouped(fillCredits)) or "no one",
+        fillUnits > 0 and C.TEXT or C.DIM)
     line(string.format("Order %s  ·  fee %.1f%%%s", grouped(orderValue), rates.fee * 100,
         buying and "" or string.format("  ·  tax %.1f%%", rates.tax * 100)), grouped(fee + tax), C.DIM)
     if rates.embargo then
@@ -1028,17 +1028,23 @@ function StationTabs.market(station, W, H)
         placeOrder(station, st.side, item.id, st.qty, st.price)
     end
     -- Stolen or contraband: what a lawful market here makes of it
-    local hot = StolenGoods.hot(store, item.id, now) + StolenGoods.hot(hold, item.id, now)
+    local simNow = game().simTime or 0
+    local hotStore = StolenGoods.hot(store, item.id, simNow)
+    local hotHold = StolenGoods.hot(hold, item.id, simNow)
+    local hot = hotStore + hotHold
     if StolenGoods.isContraband(item.id) or hot > 0 then
         ---@type string
         local text
         if StolenGoods.isContraband(item.id) then
             text = "Contraband. No lawful market buys it, and a security scan confiscates it from your hold."
         else
-            local cools = math.max(StolenGoods.coolsAt(store, item.id, now) or now, StolenGoods.coolsAt(hold, item.id, now) or now)
-            local left = math.max(0, cools - now)
+            local cools = math.max(
+                StolenGoods.coolsAt(store, item.id, simNow) or simNow,
+                StolenGoods.coolsAt(hold, item.id, simNow) or simNow
+            )
+            local left = math.max(0, cools - simNow)
             text = string.format("%d hot (stolen): %d in storage, %d in the hold. %s Cools in %d:%02d; a scan "
-                .. "confiscates it from your hold.", hot, StolenGoods.hot(store, item.id, now), StolenGoods.hot(hold, item.id, now),
+                .. "confiscates it from your hold.", hot, hotStore, hotHold,
                 (game().docked and game().docked.hideout) and "Sell it on the Fence tab." or "No market buys it; a pirate fence will.",
                 math.floor(left / 60), math.floor(left % 60))
         end
