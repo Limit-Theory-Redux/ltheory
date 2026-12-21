@@ -719,18 +719,19 @@ function ContractBoard:draw(game, dock, kind, tierOverride)
             offer.title = string.format("Bring %d %s here", units, item.displayName)
         end
         -- At a premium on what the station values it at now (short of it,
-        -- dearer), not its base value: bought cheap elsewhere, the haul is
-        -- the profit, as trading
-        local price = item.startEquilibriumPrice or Config.game.trade.defaultPrice
+        -- dearer), capped against base equilibrium value so shortage spikes
+        -- cannot compound unchecked with rebuildPremium and tier creditMult
+        local basePrice = item.startEquilibriumPrice or Config.game.trade.defaultPrice
+        local price = basePrice
         if dock.entity and dock.entity:isValid() then
             local StationTradeSystem = require("Modules.Economy.Systems.StationTradeSystem")
             if StationTradeSystem:trades(dock.entity, item.id) then
-                price = StationTradeSystem:basePrice(dock.entity, item.id)
+                price = math.min(StationTradeSystem:basePrice(dock.entity, item.id), basePrice * 1.10)
             end
         end
         offer.itemId, offer.units = item.id, units
         local basePay = units * price * premium
-        local bonusShare = math.max(0, (tierCfg.creditMult or 1.0) - 1.0) * 0.25
+        local bonusShare = math.max(0, (tierCfg.creditMult or 1.0) - 1.0) * 0.15
         offer.reward = math.max(50, roundTo(basePay * (1 + bonusShare), 50))
         offer.duration = math.max(240, roundTo(between(r, c.procure.time) * (tierCfg.deadlineMult or 1.0), 30))
     elseif kind == "mining" then
@@ -785,7 +786,7 @@ function ContractBoard:draw(game, dock, kind, tierOverride)
         offer.itemId, offer.units, offer.rare = item.id, units, rare
         offer.shortage = cap ~= nil or nil
         local basePay = units * price * between(r, rare and c.mining.rarePremium or c.mining.localPremium)
-        local bonusShare = math.max(0, (tierCfg.creditMult or 1.0) - 1.0) * 0.30
+        local bonusShare = math.max(0, (tierCfg.creditMult or 1.0) - 1.0) * 0.20
         offer.reward = roundTo(basePay * (1 + bonusShare), 50)
         offer.duration = math.max(300, roundTo(between(r, c.mining.time) * (tierCfg.deadlineMult or 1.0), 30))
         offer.title = string.format("Bring %d %s here%s", units, item.displayName,
