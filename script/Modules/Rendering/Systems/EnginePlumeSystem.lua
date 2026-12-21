@@ -232,6 +232,7 @@ function EnginePlumeSystem:update(dt, ships)
                 local accel = dt > 0 and (speed - st.lastSpeed) / dt or 0
                 st.lx, st.ly, st.lz = pos.x, pos.y, pos.z
                 st.lastSpeed = speed
+                ---@type number
                 local target = clamp(accel / CFG.refAccel, 0, 1)
 
                 -- The player's own thrust key, as pressed
