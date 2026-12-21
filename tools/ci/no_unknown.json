@@ -99,7 +99,7 @@
     "script/Shared/Audio/MusicDirector.lua": 4,
     "script/Shared/Audio/MusicPlayer.lua": 17,
     "script/Shared/Audio/Sfx.lua": 7,
-    "script/Shared/Audio/ShipVoice.lua": 9,
+    "script/Shared/Audio/ShipVoice.lua": 7,
     "script/Shared/Audio/SoundManager.lua": 9,
     "script/Shared/Content/ProceduralCatalog.lua": 4,
     "script/Shared/Content/ProceduralContentIdentity.lua": 4,
