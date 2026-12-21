@@ -1599,7 +1599,7 @@ local function shipOut(sys, orders)
                     - station:get(StockComponent):count(o.id))
                 if room > 0 then
                     ---@type integer
-                    local units = room < left and room or left
+                    local units = math.min(room, left)
                     StationTradeSystem:deliver(station, o.id, units)
                     left = left - units
                     sys.exported = sys.exported + units * unitWorth(o.id)

@@ -414,14 +414,28 @@ def confirm_no_unknown(
     rerun_luals: Callable[[], list[Diagnostic]] | None = None,
     baseline: dict[str, int] | None = None,
 ) -> list[Diagnostic]:
-    """Run `check_no_unknown`, re-verifying once on failure to filter LuaLS hash-order flakes."""
+    """Run `check_no_unknown`, re-verifying once on failure to filter LuaLS hash-order flakes.
+
+    A file is confirmed *over* its allowance only if the intersection of both
+    passes exceeds the baseline; a file is confirmed *stale* only if both passes
+    independently fall below the baseline (preventing a downward hash-order flake
+    in either pass from producing a false stale-baseline error).
+    """
     diags = check_no_unknown(no_unknown_by_file, target_set, baseline=baseline)
     if not diags or rerun_luals is None:
         return diags
     print("Re-running lua-language-server once to confirm no-unknown findings...", flush=True)
     _, second_by_file = no_unknown.partition_diagnostics(rerun_luals())
     confirmed = no_unknown.intersect_findings(no_unknown_by_file, second_by_file)
-    return check_no_unknown(confirmed, target_set, baseline=baseline)
+    base = no_unknown.load_baseline() if baseline is None else baseline
+    first_counts = no_unknown.count_by_file(no_unknown_by_file)
+    second_counts = no_unknown.count_by_file(second_by_file)
+    confirmed_diags = check_no_unknown(confirmed, target_set, baseline=base)
+    return [
+        d for d in confirmed_diags
+        if d.code != "no-unknown-baseline"
+        or max(first_counts.get(d.file, 0), second_counts.get(d.file, 0)) < base.get(d.file, 0)
+    ]
 
 
 def update_no_unknown_baseline(
