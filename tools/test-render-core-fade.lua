@@ -46,6 +46,7 @@
 ---@field transforms MockTransform[]
 ---@field items MockSceneItem[]
 ---@field reset fun(self: MockSceneList)
+---@field setDots fun(self: MockSceneList, belowPx: number, abovePx: number, cullPx: number, pxPerRad: number)
 ---@field addTransform fun(self: MockSceneList): MockTransform
 ---@field addItem fun(self: MockSceneList, index: integer, mesh: Mesh, material: MaterialInstance, entity: MockEntity)
 
@@ -182,6 +183,7 @@ local function createSceneList()
             self.transformCount = 0
             self.itemCount = 0
         end,
+        setDots = function() end,
         addTransform = function(self)
             local n = self.transformCount + 1
             self.transformCount = n
@@ -237,7 +239,10 @@ HeadlessEnv.setPreload("Shared.Tools.QuickProfiler", function()
     return function() return {} end
 end)
 HeadlessEnv.setPreload("Modules.Cameras.Managers.CameraManager", function()
-    return { getEye = function() return mockEye end }
+    return {
+        getEye = function() return mockEye end,
+        getFov = function() return 60 end,
+    }
 end)
 HeadlessEnv.setPreload("Modules.Rendering.Components", function()
     return { Render = RenderComp }

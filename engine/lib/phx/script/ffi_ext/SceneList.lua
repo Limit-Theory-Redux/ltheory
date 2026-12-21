@@ -14,6 +14,7 @@ ffi.cdef [[
     } SceneTransform;
 
     SceneTransform* SceneList_AddTransform(SceneList*);
+    SceneTransform* SceneList_AddBody(SceneList*, Renderer const*, RigidBody const*, float, Position const*, float, uint64_t);
     uint8_t const*  SceneList_Visible(SceneList const*);
     float*          SceneList_Users(SceneList*);
 ]]
@@ -69,6 +70,22 @@ function onDef_SceneList_t(_t, mt)
     --- pointer is valid until the next `addTransform` or `reset`.
     index.addTransform = function(self)
         return libphx.SceneList_AddTransform(self)
+    end
+
+    --- Add a rigid body's transform unless its bounding sphere is behind the
+    --- camera or replaced by a far-body dot (returns `nil` in either case).
+    ---@param self SceneList
+    ---@param rb RigidBody
+    ---@param scale number
+    ---@param eye Position
+    ---@param bound number
+    ---@param id EntityId|integer
+    ---@return SceneTransform|nil
+    index.addBody = function(self, rb, scale, eye, bound, id)
+        ---@type SceneTransform|nil
+        local t = libphx.SceneList_AddBody(self, Renderer, rb, scale, eye, bound, id)
+        if t == nil then return nil end
+        return t
     end
 
     --- One mesh of the entity whose transform has index `transform`

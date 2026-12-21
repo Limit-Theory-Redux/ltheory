@@ -274,6 +274,7 @@
 ---@class SceneList
 ---@field public reset fun(self: SceneList)
 ---@field public addTransform fun(self: SceneList): SceneTransform
+---@field public addBody fun(self: SceneList, rb: RigidBody, scale: number, eye: Position, bound: number, id: EntityId|integer): SceneTransform|nil
 ---@field public addItem fun(self: SceneList, transform: integer, mesh: Mesh, material: MaterialInstance, entity?: Entity): integer
 ---@field public submit fun(self: SceneList, pass: RenderPass, blend: BlendMode, cull?: boolean)
 

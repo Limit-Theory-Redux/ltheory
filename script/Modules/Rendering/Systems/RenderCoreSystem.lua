@@ -146,6 +146,27 @@ end
 ---@field entity Entity|nil the entity of its last transform
 ---@field index integer     that transform
 
+-- Local-space bounding sphere radius around the origin covering all meshes
+-- in a RenderComponent's `meshes` list (weak-keyed so unloaded entities drop).
+---@type table<MeshWithMaterial[], number>
+local meshBounds = setmetatable({}, { __mode = 'k' })
+
+---@param meshes MeshWithMaterial[]
+---@return number
+local function boundOf(meshes)
+    local r = meshBounds[meshes]
+    if r then return r end
+    r = 0
+    for i = 1, #meshes do
+        local mesh = meshes[i].mesh
+        local c = mesh:getCenter()
+        local mr = c:length() + mesh:getRadius()
+        if mr > r then r = mr end
+    end
+    meshBounds[meshes] = r
+    return r
+end
+
 --- One transform of `list` for the entity with the rigid body `rb` of scale
 --- `scale` (nil: no bounds, never culled): the body's camera-relative
 --- to-world matrix, its cull sphere centre and its scale, and the fade.
@@ -242,7 +263,7 @@ function RenderCoreSystem:registerVars()
     -- types with a `timedPass`, in scene passes of their own, by pass label
     ---@type table<string, RenderCoreTimedList>
     self.timedLists = {}
-    self.cullStats = { submitted = 0, visible = 0, culled = 0 }
+    self.cullStats = { submitted = 0, visible = 0, culled = 0, dotted = 0, dots = 0 }
 
     self.postSettings    = {
         aberration = Config.render.postFx.aberration,
@@ -548,6 +569,7 @@ function RenderCoreSystem:render(data)
 
     local scene, st = self.scene, self.cullStats
     st.submitted, st.visible, st.culled = scene:getSubmitted(), scene:getVisible(), scene:getCulled()
+    st.dotted, st.dots = scene:getDottedCount(), scene:getDotCount()
 
     -- UI Pass
     Profiler.Begin('Render.UI')
@@ -764,6 +786,7 @@ function RenderCoreSystem:renderInOrder(pass, blendMode)
         PointLightSystem:renderDiagnostics(blendMode, eye)
     elseif blendMode == BlendMode.Alpha then
         self:renderPhysicsWireframes(eye)
+        self:drawFarDots()
     end
 
     -- Custom render fns are called in every pass (their blend mode isn't
@@ -794,6 +817,44 @@ function RenderCoreSystem:renderInOrder(pass, blendMode)
     Profiler.End()
 end
 
+--- Configure screen-space far-body dot substitution on `self.scene` for the
+--- current viewport height, supersampling factor, and camera FOV.
+function RenderCoreSystem:setFarDots()
+    local cfg = Config.render.farDots
+    if not cfg or not cfg.enabled or not self.resY or self.resY <= 0 then
+        self.scene:setDots(0, 0, 0, 0)
+        return
+    end
+    local ssY = self.ssResY or self.resY
+    local ss = ssY / self.resY
+    local tanHalf = math.tan(math.rad(CameraManager:getFov()) * 0.5)
+    local pxPerRad = ssY / (2 * math.max(tanHalf, 1e-4))
+    self.scene:setDots(
+        (cfg.belowPx or 1.5) * ss,
+        (cfg.abovePx or 2.25) * ss,
+        (cfg.cullPx or 0.15) * ss,
+        pxPerRad
+    )
+end
+
+--- Draw queued far-body dots in the Alpha pass, tinted by the primary
+--- directional light and scaled by `Config.render.farDots.brightness`.
+function RenderCoreSystem:drawFarDots()
+    if self.scene:getDotCount() == 0 then return end
+    local cfg = Config.render.farDots
+    local bright = (cfg and cfg.brightness) or 0.7
+    local cr, cg, cb = bright, bright, bright
+    local dir = self.directionalLights
+    if dir and dir[1] and dir[1].color then
+        local c = dir[1].color
+        cr, cg, cb = c.x * bright, c.y * bright, c.z * bright
+    end
+    local ss = (self.resY and self.resY > 0) and ((self.ssResY or self.resY) / self.resY) or 1
+    local minPx = ((cfg and cfg.minPx) or 1.0) * ss
+    local footprint = (cfg and cfg.footprint) or 0.5
+    self.scene:drawDots(Renderer, cr, cg, cb, minPx, footprint)
+end
+
 --- Collect what the scene passes draw, once per frame (the passes run 3x and
 --- each submits its own bucket). One transform per mesh entity, written in
 --- place by the rigid body, and one item per mesh. Culling, sorting and the
@@ -804,6 +865,7 @@ function RenderCoreSystem:buildPassLists(dt)
     local passRenderFns = self.passRenderFns
 
     scene:reset()
+    self:setFarDots()
     passRenderFns.n = 0
     local timed = timedPassesOn()
     for _, entry in pairs(self.timedLists) do
@@ -855,6 +917,17 @@ function RenderCoreSystem:buildPassLists(dt)
             -- multiplies by get_scale), so mesh-local extents are scaled by it
             -- to get world extents. No rigid body -> `scale = -1`, the "never
             -- cull" sentinel, and an identity transform.
+            local meshes = rend:getMeshes()
+            local rbc = entity:get(RigidBodyComponent)
+            local rb = rbc and rbc:getRigidBody() or nil
+            local scale = rbc and rbc:getScale() or -1
+            ---@type SceneTransform|nil
+            local t = nil
+            if rb then
+                t = scene:addBody(rb, scale, eye, boundOf(meshes), entity.id)
+                if not t then goto next_entity end
+            end
+
             local fadeVal = 0.0
             if nextFade then
                 if rend.atOnce and rend:takeAppearAtOnce() then
@@ -870,11 +943,14 @@ function RenderCoreSystem:buildPassLists(dt)
                 nextFade[entity.id] = fadeVal
             end
 
-            local rbc = entity:get(RigidBodyComponent)
-            local rb = rbc and rbc:getRigidBody() or nil
-            local scale = rbc and rbc:getScale() or -1
-            local index = fillTransform(scene, rb, scale, eye, fadeVal)
-            local meshes = rend:getMeshes()
+            ---@type integer
+            local index
+            if t then
+                t.fade = fadeVal
+                index = t.index
+            else
+                index = fillTransform(scene, nil, -1, eye, fadeVal)
+            end
             for mi = 1, #meshes do
                 local meshmat = meshes[mi]
                 local material = meshmat.material
