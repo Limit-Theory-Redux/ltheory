@@ -16,6 +16,11 @@ local TARGET_CROSS_HALF = 6
 local NEXT_CROSS_HALF = 4
 local NEXT_DIAMOND_HALF = 7
 local LABEL_GAP_PX = 2
+local LABEL_REACH_PX = 400
+-- The steps of the bisection that finds where a leg leaves the view (the edge to within a 1/2^N share of
+-- the leg), and the samples that look for the visible part of a leg whose ends are both hidden.
+local EDGE_STEPS = 30
+local SPAN_SAMPLES = 16
 
 local TARGET_COLOR = Color(1.0, 0.8, 0.3, 0.9)
 local TARGET_LINE_COLOR = Color(1.0, 0.8, 0.3, 0.2)
@@ -43,38 +48,103 @@ local function drawLeg(fromX, fromY, toX, toY, color)
     return true
 end
 
---- Draws a polyline through `points`, starting at `(fromX, fromY)` (nil starts at the first point that
---- can be shown). Returns the first leg drawn (`{ x1, y1, x2, y2 }`, from the start) or nil, and the
---- pixel the polyline ended at (nil when its last point is hidden).
-local function drawPolyline(points, toScreen, ctx, fromX, fromY, color)
-    local startX, startY = fromX, fromY
-    local firstLeg
-    for _, point in ipairs(points) do
-        local toX, toY = project(toScreen, ctx, point)
-        if not toX then
-            fromX, fromY = nil, nil
-        elseif not fromX then
-            fromX, fromY = toX, toY
-            startX, startY = startX or toX, startY or toY
-        elseif drawLeg(fromX, fromY, toX, toY, color) then
-            firstLeg = firstLeg or { startX, startY, toX, toY }
-            fromX, fromY = toX, toY
+---@param a Position
+---@param b Position
+---@param t number 0 at `a`, 1 at `b`
+---@return Position
+local function lerp(a, b, t)
+    return Position(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t)
+end
+
+--- Where along `a`→`b` the projection stops showing the line: `a` (at `t` 0) is shown, `b` (at 1) is not.
+--- Returns the last shown point's pixel.
+local function edgeOfView(toScreen, ctx, a, b, ax, ay)
+    local lo, hi = 0, 1
+    local x, y = ax, ay
+    for _ = 1, EDGE_STEPS do
+        local mid = (lo + hi) * 0.5
+        local mx, my = project(toScreen, ctx, lerp(a, b, mid))
+        if mx then lo, x, y = mid, mx, my else hi = mid end
+    end
+    return x, y, lo
+end
+
+--- The part of the world segment `a`→`b` that the mapping shows, as pixels `x1, y1, x2, y2` from the
+--- end nearer `a`, or nil when none shows. A point the mapping hides (behind the eye, or absurdly far
+--- on the screen) cuts the line there, so a leg with a hidden end still shows its visible part: the
+--- ship may be behind the camera while the route near the target is in front of it. The edge is found
+--- by bisection along the segment, so any mapping works. A segment with both ends hidden is looked
+--- at in `SPAN_SAMPLES` steps; a visible part shorter than a step of them is not found.
+---@param toScreen fun(ctx: any, pos: Position): number|nil, number|nil
+---@param ctx any
+---@param a Position
+---@param b Position
+---@return number|nil x1
+---@return number|nil y1
+---@return number|nil x2
+---@return number|nil y2
+function RouteOverlayRenderSystem.visibleSpan(toScreen, ctx, a, b)
+    local ax, ay = project(toScreen, ctx, a)
+    local bx, by = project(toScreen, ctx, b)
+    if ax and bx then return ax, ay, bx, by end
+    if ax then
+        local x, y = edgeOfView(toScreen, ctx, a, b, ax, ay)
+        return ax, ay, x, y
+    end
+    if bx then
+        local x, y = edgeOfView(toScreen, ctx, b, a, bx, by)
+        return x, y, bx, by
+    end
+    -- Both hidden: the first and the last sample that shows bound the visible part.
+    local first, last
+    for i = 1, SPAN_SAMPLES - 1 do
+        local x, y = project(toScreen, ctx, lerp(a, b, i / SPAN_SAMPLES))
+        if x then
+            first = first or { i, x, y }
+            last = { i, x, y }
         end
     end
-    return firstLeg, fromX, fromY
+    if not first then return nil end
+    local pa, pb = lerp(a, b, first[1] / SPAN_SAMPLES), lerp(a, b, last[1] / SPAN_SAMPLES)
+    local x1, y1 = edgeOfView(toScreen, ctx, pa, a, first[2], first[3])
+    local x2, y2 = edgeOfView(toScreen, ctx, pb, b, last[2], last[3])
+    return x1, y1, x2, y2
+end
+
+--- Draws the part of the world segment `a`→`b` that shows, unless it is shorter than `MIN_LEG_PIXELS`.
+--- Returns it as `{ x1, y1, x2, y2 }` when it drew.
+local function drawSegment(toScreen, ctx, a, b, color)
+    local x1, y1, x2, y2 = RouteOverlayRenderSystem.visibleSpan(toScreen, ctx, a, b)
+    if x1 and drawLeg(x1, y1, x2, y2, color) then return { x1, y1, x2, y2 } end
+    return nil
+end
+
+--- Draws a polyline through `points`, from `start` when it is given. Returns the first leg drawn
+--- (`{ x1, y1, x2, y2 }`) or nil.
+local function drawPolyline(points, toScreen, ctx, start, color)
+    local previous, firstLeg = start, nil
+    for _, point in ipairs(points) do
+        if previous then
+            local leg = drawSegment(toScreen, ctx, previous, point, color)
+            firstLeg = firstLeg or leg
+        end
+        previous = point
+    end
+    return firstLeg
 end
 
 --- Draws the legs the ship has already flown under its plan, up to the ship.
-local function drawFlown(flown, toScreen, ctx, shipX, shipY)
-    local _, endX, endY = drawPolyline(flown, toScreen, ctx, nil, nil, FLOWN_COLOR)
-    if endX then drawLeg(endX, endY, shipX, shipY, FLOWN_COLOR) end
+local function drawFlown(flown, toScreen, ctx, shipPos)
+    drawPolyline(flown, toScreen, ctx, nil, FLOWN_COLOR)
+    local last = flown[#flown]
+    if last then drawSegment(toScreen, ctx, last, shipPos, FLOWN_COLOR) end
 end
 
---- Draws the passed legs and the remaining route from the ship's pixel. Returns the first remaining leg
+--- Draws the passed legs and the remaining route from the ship. Returns the first remaining leg
 --- as `drawPolyline` does.
-local function drawLegs(overlay, toScreen, ctx, shipX, shipY)
-    if overlay.flown then drawFlown(overlay.flown, toScreen, ctx, shipX, shipY) end
-    return (drawPolyline(overlay.route, toScreen, ctx, shipX, shipY, overlay.color or ROUTE_COLOR))
+local function drawLegs(overlay, toScreen, ctx)
+    if overlay.flown then drawFlown(overlay.flown, toScreen, ctx, overlay.shipPos) end
+    return drawPolyline(overlay.route, toScreen, ctx, overlay.shipPos, overlay.color or ROUTE_COLOR)
 end
 
 --- Draws only the passed legs and the remaining route of `overlay` (the fields of `draw`; `target`,
@@ -86,9 +156,17 @@ end
 function RouteOverlayRenderSystem:drawRoute(overlay, toScreen, ctx)
     local route = overlay.route
     if not (route and #route > 0 and overlay.shipPos) then return end
-    local shipX, shipY = project(toScreen, ctx, overlay.shipPos)
-    if not shipX then return end
-    drawLegs(overlay, toScreen, ctx, shipX, shipY)
+    drawLegs(overlay, toScreen, ctx)
+end
+
+--- The point of a leg `{ x1, y1, x2, y2 }` the distance label sits at: its midpoint, or, on a leg
+--- longer than twice `LABEL_REACH_PX` (one that runs far off the screen), the point `LABEL_REACH_PX`
+--- from its far end, which is the end towards the route's goal.
+local function labelPoint(leg)
+    local x1, y1, x2, y2 = leg[1], leg[2], leg[3], leg[4]
+    local length = math.sqrt((x2 - x1) ^ 2 + (y2 - y1) ^ 2)
+    local t = length > 2 * LABEL_REACH_PX and 1 - LABEL_REACH_PX / length or 0.5
+    return x1 + (x2 - x1) * t, y1 + (y2 - y1) * t
 end
 
 --- Draws the overlay.
@@ -124,24 +202,21 @@ function RouteOverlayRenderSystem:draw(overlay, toScreen, ctx)
     end
 
     if not (route and #route > 0 and overlay.shipPos) then return end
-    local shipX, shipY = project(toScreen, ctx, overlay.shipPos)
-    if not shipX then return end
 
     -- Dim line: ship to the actual target
-    if targetX and (targetX - shipX) ^ 2 + (targetY - shipY) ^ 2 > MIN_LEG_PIXELS ^ 2 then
-        DrawEx.Line(shipX, shipY, targetX, targetY, TARGET_LINE_COLOR)
-    end
+    if overlay.targetPos then drawSegment(toScreen, ctx, overlay.shipPos, overlay.targetPos, TARGET_LINE_COLOR) end
 
-    local firstLeg = drawLegs(overlay, toScreen, ctx, shipX, shipY)
+    local firstLeg = drawLegs(overlay, toScreen, ctx)
 
-    -- The distance from the ship to the target and the order's ETA, at the first leg's midpoint
+    -- The distance from the ship to the target and the order's ETA, on the first leg
     local progress = overlay.progress
     if firstLeg and progress and overlay.targetPos then
         local timeStr = overlay.planning and "PLANNING"
             or ("ETA " .. UniverseScaleConfig:formatDuration(progress.eta))
+        local labelX, labelY = labelPoint(firstLeg)
         DrawEx.TextAlpha('Unageo-Medium',
             UniverseScaleConfig:formatDistance(overlay.shipPos:distance(overlay.targetPos)) .. " | " .. timeStr, 10,
-            (firstLeg[1] + firstLeg[3]) * 0.5 - 60, (firstLeg[2] + firstLeg[4]) * 0.5 - 14, 200, 12,
+            labelX - 60, labelY - 14, 200, 12,
             1.0, 1.0, 1.0, 0.8, 0.5, 0.5)
     end
 end
