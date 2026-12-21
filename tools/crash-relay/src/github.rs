@@ -6,6 +6,7 @@ use serde_json::json;
 const API: &str = "https://api.github.com";
 
 pub struct GitHub {
+    api: String,
     http: reqwest::Client,
     token: String,
     /// "owner/name"
@@ -25,17 +26,31 @@ struct Search {
 
 impl GitHub {
     pub fn new(token: String, repo: String) -> Self {
+        Self::build(API.to_string(), token, repo)
+    }
+
+    #[cfg(test)]
+    pub fn with_base_url(api: String, token: String, repo: String) -> Self {
+        Self::build(api, token, repo)
+    }
+
+    fn build(api: String, token: String, repo: String) -> Self {
         let http = reqwest::Client::builder()
             .user_agent("meridian-crash-relay")
             .timeout(std::time::Duration::from_secs(20))
             .build()
             .expect("an HTTP client");
-        Self { http, token, repo }
+        Self {
+            api,
+            http,
+            token,
+            repo,
+        }
     }
 
     fn request(&self, method: reqwest::Method, path: &str) -> reqwest::RequestBuilder {
         self.http
-            .request(method, format!("{API}{path}"))
+            .request(method, format!("{}{path}", self.api))
             .bearer_auth(&self.token)
             .header("Accept", "application/vnd.github+json")
             .header("X-GitHub-Api-Version", "2022-11-28")
