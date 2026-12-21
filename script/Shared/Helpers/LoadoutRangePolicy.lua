@@ -148,7 +148,7 @@ end
 ---Returns `nil, 0` when no weapons are provided so callers can apply hull defaults.
 ---@param weapons WeaponDefinition[]|nil
 ---@param rangeScale number|nil optional weaponRange stat multiplier (default 1.0)
----@return number|nil prefRangeGU, number weightedOptGU, number|nil innerRangeGU
+---@return number|nil prefRangeGU, number weightedOptGU
 function LoadoutRangePolicy.preferredOrbitRange(weapons, rangeScale)
     if not weapons or #weapons == 0 then
         return nil, 0
@@ -171,7 +171,7 @@ function LoadoutRangePolicy.preferredOrbitRange(weapons, rangeScale)
     local sumOpt = 0
     ---@type table<string|integer, number>
     local groupWeight = {}
-    ---@type { groupKey: string|integer, bandLimitGU: number, innerLimitGU: number }[]
+    ---@type { groupKey: string|integer, bandLimitGU: number }[]
     local entries = {}
 
     for _, weapon in ipairs(weapons) do
