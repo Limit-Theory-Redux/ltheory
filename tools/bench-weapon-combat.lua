@@ -590,9 +590,7 @@ local ticks = 100
 for i = 1, #arg do
     if arg[i] == "--ticks" and arg[i + 1] then
         local parsed = tonumber(arg[i + 1])
-        if parsed then
-            ticks = math.floor(parsed)
-        end
+        if parsed then ticks = math.floor(parsed) end
     end
 end
 

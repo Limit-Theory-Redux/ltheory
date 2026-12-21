@@ -14,6 +14,7 @@
        and suffer hull attrition each tick; even a 12-Carrier fleet takes >= 5 ticks.
 ------------------------------------------------------------------------------]]
 
+---@type string
 local repoRoot = (function()
     local thisFile = debug.getinfo(1, "S").source:gsub("^@", "")
     return thisFile:match("^(.*)[/\\]tools[/\\]test%-fleet%-economy%-and%-capitals%.lua$") or "."
@@ -36,7 +37,7 @@ package.loaded["Core.ECS.Words"] = { getCoolName = function()
 end }
 package.loaded["Modules.CelestialObjects.Managers.UniverseManager.PositionCalculator"] = {
     ---@param rng HeadlessRNG
-    ---@param _ unknown
+    ---@param _ integer|nil
     ---@param radius number
     ---@return { x: number, y: number, z: number }
     universePosition = function(rng, _, radius)
@@ -72,19 +73,23 @@ local function makeMockGame(galaxy)
     local mock = {
         galaxy = galaxy,
         currentSystemId = 1,
-        alerts = {},
-        logs = {},
-        notifies = {},
-        alert = function(self, title, text)
-            self.alerts[#self.alerts + 1] = { title = title, text = text }
-        end,
-        logMessage = function(self, text)
-            self.logs[#self.logs + 1] = text
-        end,
-        notify = function(self, text)
-            self.notifies[#self.notifies + 1] = text
-        end,
+        alerts = {} --[[@as { title: string, text: string }[] ]],
+        logs = {} --[[@as string[] ]],
+        notifies = {} --[[@as string[] ]],
     }
+    ---@param title string
+    ---@param text string
+    function mock:alert(title, text)
+        self.alerts[#self.alerts + 1] = { title = title, text = text }
+    end
+    ---@param text string
+    function mock:logMessage(text)
+        self.logs[#self.logs + 1] = text
+    end
+    ---@param text string
+    function mock:notify(text)
+        self.notifies[#self.notifies + 1] = text
+    end
     return mock --[[@as Meridian]]
 end
 
@@ -279,6 +284,7 @@ do
     for _ = 1, 4 do assert(PlayerArmy:recruitSquadron(f.id, "cruiser", targetSys)) end
     assert(PlayerArmy:dispatch(f.id, targetSys, "raid", galaxy))
 
+    ---@type number[]
     local lootEvents = {}
     withWalletSpy(function(amount) lootEvents[#lootEvents + 1] = amount end, function()
         -- Tick 1: should loot and set cooldown

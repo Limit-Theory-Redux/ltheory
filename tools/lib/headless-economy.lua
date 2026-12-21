@@ -10,29 +10,49 @@
   stay aligned with live-game modules without duplicating stubs.
 ----------------------------------------------------------------------------]]
 
+---@class HeadlessEconomy
 local HeadlessEconomy = {}
+
+---@class HeadlessSeedComponent : Component
+---@field seed integer
+---@field getSeed fun(self: HeadlessSeedComponent): integer
+---@overload fun(seed: integer): HeadlessSeedComponent
+
+---@class HeadlessSystemOre
+---@field def ItemDefinition
+---@field weight? number
+
+---@class HeadlessSystemRef
+---@field id? integer
+---@field index integer
+---@field name? string
+---@field hostility? integer
+---@field ruleset? string
+---@field home? boolean
+---@field polityId? integer
+---@field stations? HeadlessEntity[]
+---@field links? HeadlessSystemRef[]
+---@field ores? HeadlessSystemOre[]
 
 ---@class HeadlessEntity : Entity
 ---@field name string
----@field comps table<unknown, unknown>
+---@field comps table<Component, Component>
 ---@field marketKey? string
+---@field marketRefreshedAt? number
 ---@field isHideout? boolean
----@field system? table<string, unknown>
----@field add fun(self: HeadlessEntity, component: unknown): unknown
----@field get fun(self: HeadlessEntity, cls: unknown): unknown
----@field isValid fun(self: HeadlessEntity): boolean
+---@field system? HeadlessSystemRef
 
 ---@class HeadlessEconomyEnv
 ---@field repoRoot string
----@field HeadlessEnv table<string, unknown>
----@field ComponentStub unknown
----@field SeedStub unknown
----@field Items unknown
----@field Productions unknown
----@field StockComponent unknown
----@field ProductionComponent unknown
----@field WorkforceComponent unknown
----@field OrderBookComponent unknown
+---@field HeadlessEnv HeadlessEnv
+---@field ComponentStub Component
+---@field SeedStub HeadlessSeedComponent
+---@field Items Items
+---@field Productions Productions
+---@field StockComponent StockComponent
+---@field ProductionComponent ProductionComponent
+---@field WorkforceComponent WorkforceComponent
+---@field OrderBookComponent OrderBookComponent
 ---@field makeEntity fun(name?: string): HeadlessEntity
 
 --- Resolve the repository root from this module's path.
@@ -46,14 +66,23 @@ end
 ---@param name? string
 ---@return HeadlessEntity
 function HeadlessEconomy.makeEntity(name)
-    local entity = { name = name or "Entity", comps = {} }
+    local entityRaw = { name = name or "Entity", comps = {} }
+    local entity = entityRaw --[[@as HeadlessEntity]]
+    ---@generic T : Component
+    ---@param component T
+    ---@return T
     function entity:add(component)
-        self.comps[getmetatable(component)] = component
+        local key = getmetatable(component) --[[@as Component]]
+        self.comps[key] = component
         return component
     end
+    ---@generic T : Component
+    ---@param cls T
+    ---@return T|nil
     function entity:get(cls) return self.comps[cls] end
+    ---@return boolean
     function entity:isValid() return true end
-    return entity --[[@as HeadlessEntity]]
+    return entity
 end
 
 --- Initialize the headless economy environment and return bootstrapped handles.
@@ -63,7 +92,12 @@ function HeadlessEconomy.setup(opts)
     opts = opts or {}
     local repoRoot = opts.repoRoot or defaultRepoRoot()
 
-    local HeadlessEnv = dofile(repoRoot .. "/tools/lib/headless_env.lua")
+    local toolsPath = repoRoot .. "/tools/?.lua"
+    if not package.path:find(toolsPath, 1, true) then
+        package.path = toolsPath .. ";" .. package.path
+    end
+
+    local HeadlessEnv = require("lib.headless_env")
     HeadlessEnv.setup({
         repoRoot = repoRoot,
         loadGameConfig = true,
@@ -80,19 +114,22 @@ function HeadlessEconomy.setup(opts)
 
     -- Minimal ECS Component stub: economy components only set/get a name and
     -- hold their own Lua fields.
+    ---@type Component|nil
     local ComponentStub = package.loaded["Core.ECS.Component"]
     if not ComponentStub then
-        ComponentStub = Class("Component", function() end)
+        ComponentStub = Class("Component", function() end) --[[@as Component]]
         function ComponentStub:setComponentName(name) self.componentName = name end
         function ComponentStub:getComponentName() return self.componentName end
         package.loaded["Core.ECS.Component"] = ComponentStub
     end
 
     -- Seed component stub (used by PlayerFactories and stations).
+    ---@type { Seed?: HeadlessSeedComponent }|nil
     local CoreComponents = package.loaded["Modules.Core.Components"]
+    ---@type HeadlessSeedComponent|nil
     local SeedStub = CoreComponents and CoreComponents.Seed
     if not SeedStub then
-        SeedStub = Class("SeedComponent", function(self, seed) self.seed = seed end)
+        SeedStub = Class("SeedComponent", function(self, seed) self.seed = seed end) --[[@as HeadlessSeedComponent]]
         function SeedStub:getSeed() return self.seed end
         function SeedStub:setComponentName() end
         package.loaded["Modules.Core.Components"] = { Seed = SeedStub }
@@ -105,10 +142,10 @@ function HeadlessEconomy.setup(opts)
     local Productions = require("Shared.Registries.Productions")
 
     -- Core economy components (avoiding engine-bound components in __init__.lua)
-    local StockComponent = require("Modules.Economy.Components.StockComponent")
-    local ProductionComponent = require("Modules.Economy.Components.ProductionComponent")
-    local WorkforceComponent = require("Modules.Economy.Components.WorkforceComponent")
-    local OrderBookComponent = require("Modules.Economy.Components.OrderBookComponent")
+    local StockComponent = require("Modules.Economy.Components.StockComponent") --[[@as StockComponent]]
+    local ProductionComponent = require("Modules.Economy.Components.ProductionComponent") --[[@as ProductionComponent]]
+    local WorkforceComponent = require("Modules.Economy.Components.WorkforceComponent") --[[@as WorkforceComponent]]
+    local OrderBookComponent = require("Modules.Economy.Components.OrderBookComponent") --[[@as OrderBookComponent]]
 
     package.loaded["Modules.Economy.Components"] = {
         Stock = StockComponent,
@@ -117,7 +154,8 @@ function HeadlessEconomy.setup(opts)
         OrderBook = OrderBookComponent,
     }
 
-    return {
+    ---@type HeadlessEconomyEnv
+    local result = {
         repoRoot = repoRoot,
         HeadlessEnv = HeadlessEnv,
         ComponentStub = ComponentStub,
@@ -130,6 +168,7 @@ function HeadlessEconomy.setup(opts)
         OrderBookComponent = OrderBookComponent,
         makeEntity = HeadlessEconomy.makeEntity,
     }
+    return result
 end
 
 return HeadlessEconomy

@@ -1,7 +1,7 @@
 name: Crash relay
 
 # Validates the crash relay (tools/crash-relay) on pull requests and pushes to
-# main, and publishes its image to ghcr.io/modulated/ltr-crash-relay on main or
+# main, and publishes its image to ghcr.io/modulated/meridian-crash-relay on main or
 # manual dispatch. See tools/crash-relay/README.md.
 on:
   pull_request:
@@ -77,7 +77,7 @@ jobs:
       - name: Compute image tags
         id: meta
         run: |
-          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/ltr-crash-relay"
+          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/meridian-crash-relay"
           {
             echo "tags<<EOF"
             echo "${image}:latest"

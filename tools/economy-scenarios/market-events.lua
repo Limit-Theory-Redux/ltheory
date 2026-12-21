@@ -16,6 +16,18 @@ local MarketEventsScenario = {
     multiSeedColumn = "events",
 }
 
+---@class MarketEventsActor : EconomySimActor
+---@field name string
+---@field game Meridian
+---@field elapsed number
+---@field seenIds table<integer, boolean>
+---@field totalEvents integer
+---@field byKind table<string, integer>
+---@field activeSeconds number
+---@field maxFactor number
+---@field minFactor number
+---@field credits number
+
 ---@param ctx EconomySimContext
 ---@return Meridian
 local function buildEventGame(ctx)
@@ -57,6 +69,8 @@ local function buildEventGame(ctx)
     return raw --[[@as Meridian]]
 end
 
+---@param ctx EconomySimContext
+---@return MarketEventsActor
 function MarketEventsScenario.create(ctx)
     MarketEvents:reset()
     return {
@@ -73,7 +87,7 @@ function MarketEventsScenario.create(ctx)
     }
 end
 
----@param actor EconomySimActor
+---@param actor MarketEventsActor
 ---@param dt number
 ---@param _ctx EconomySimContext
 function MarketEventsScenario.update(actor, dt, _ctx)
@@ -93,10 +107,11 @@ function MarketEventsScenario.update(actor, dt, _ctx)
     end
 end
 
----@param actor EconomySimActor
+---@param actor MarketEventsActor
 ---@param ctx EconomySimContext
 ---@param out fun(fmt: string, ...)
 function MarketEventsScenario.report(actor, ctx, out)
+    ---@type string[]
     local kinds = {}
     for k, n in pairs(actor.byKind) do
         kinds[#kinds + 1] = string.format("%d %s", n, k)
@@ -114,6 +129,8 @@ function MarketEventsScenario.parseMultiSeed(text)
     return tonumber(text:match("Market Events: (%d+) triggered")) or 0
 end
 
+---@param ctx EconomySimContext
+---@param check fun(cond: boolean, msg: string)
 function MarketEventsScenario.selftest(ctx, check)
     local actor = MarketEventsScenario.create(ctx)
     local e = MarketEvents:start(actor.game, 0)

@@ -24,16 +24,20 @@
   Exit status 1 when a check fails, so it can run in CI.
 ------------------------------------------------------------------------------]]
 
+---@type string
 local repoRoot = (function()
     local thisFile = debug.getinfo(1, "S").source:gsub("^@", "")
     local dir = thisFile:match("^(.*)[/\\]tools[/\\]data%-check%.lua$")
     return dir or "."
 end)()
 
-local HeadlessEnv = dofile(repoRoot .. "/tools/lib/headless_env.lua")
+package.path = repoRoot .. "/tools/?.lua;" .. package.path
+local HeadlessEnv = require("lib.headless_env")
 HeadlessEnv.setup({ repoRoot = repoRoot, loadGameConfig = true })
 
+---@type string[]
 local args = { ... }
+---@type string|nil
 local csv
 for i = 1, #args do
     if args[i] == "--csv" then csv = args[i + 1] end
@@ -70,7 +74,9 @@ end
 local Items, Productions, Fittings, Hulls = reg.Items, reg.Productions, reg.Fittings, reg.Hulls
 
 --- Every item, by id.
+---@return ItemDefinition[]
 local function allItems()
+    ---@type ItemDefinition[]
     local list = {}
     for id = 1, 10000 do
         local def = Items:getDefinition(id)
@@ -89,14 +95,16 @@ end
 -- CSV
 ------------------------------------------------------------------------------
 
----@param v unknown
+---@param v string|number|boolean|nil
 ---@return string
 local function field(v)
     local s = tostring(v == nil and "" or v)
     if s:find('[,"\n]') then s = '"' .. s:gsub('"', '""') .. '"' end
     return s
 end
+---@param ... string|number|boolean|nil
 local function row(...)
+    ---@type string[]
     local parts = {}
     for i = 1, select("#", ...) do parts[i] = field((select(i, ...))) end
     print(table.concat(parts, ","))
@@ -109,8 +117,12 @@ if csv == "items" then
 elseif csv == "recipes" then
     row("id", "name", "class", "duration", "inputs", "outputs", "input_cost", "output_value", "margin")
     for _, r in ipairs(Productions:getAll()) do
+        ---@param entries { item: ItemDefinition, count: number }[]
+        ---@return string, number
         local function list(entries)
-            local parts, value = {}, 0
+            ---@type string[]
+            local parts = {}
+            local value = 0
             for _, e in ipairs(entries) do
                 parts[#parts + 1] = e.item.displayName .. " x" .. e.count
                 value = value + price(e.item) * e.count
@@ -124,7 +136,10 @@ elseif csv == "recipes" then
     os.exit(0)
 elseif csv == "modules" then
     row("id", "name", "item", "slot", "size", "weapon", "add", "scale", "ability", "cooldown", "price")
+    ---@param t table<string, number>|nil
+    ---@return string
     local function kv(t)
+        ---@type string[]
         local parts = {}
         for k, v in pairs(t or {}) do parts[#parts + 1] = k .. "=" .. v end
         table.sort(parts)
@@ -146,26 +161,36 @@ end
 -- Checks
 ------------------------------------------------------------------------------
 
+---@type string[]
 local problems = {}
+---@param fmt string
+---@param ... string|number|boolean|nil
 local function problem(fmt, ...) problems[#problems + 1] = string.format(fmt, ...) end
 
-local made, used = {}, {}
+---@type table<integer, string>
+local made = {}
+---@type table<integer, boolean>
+local used = {}
 for _, r in ipairs(Productions:getAll()) do
     for _, e in ipairs(r.outputs) do made[e.item.id] = made[e.item.id] or r.displayName end
     for _, e in ipairs(r.inputs) do used[e.item.id] = true end
 end
+---@type table<integer, boolean>
 local mined = {}
+---@param list OreEntry[]
 local function addOres(list)
     for _, e in ipairs(list) do mined[e.id] = true end
 end
 addOres(OreData.fallback())
 for _, key in ipairs(OreData.keys()) do addOres(OreData.composition(key)) end
 -- Wrecks are a source too (res/data/loot.toml)
+---@type table<integer, boolean>
 local salvaged = {}
 for _, role in ipairs(LootData.roles()) do
     for _, drop in ipairs(LootData.drops(role) or {}) do salvaged[drop.id] = true end
 end
 -- Gas clouds & radiation anomalies are harvestable sources too (res/data/zones.toml)
+---@type table<integer, boolean>
 local harvested = {}
 local okZones, zones = pcall(require("Shared.Data.Toml").load, "zones.toml")
 if okZones and type(zones) == "table" then
@@ -214,6 +239,7 @@ for _, r in ipairs(Productions:getAll()) do
             r.id, r.displayName, outValue, inValue, fee, net)
     end
 end
+---@type string[]
 local warnings = {}
 for _, r in ipairs(Productions:getAll()) do
     for _, e in ipairs(r.inputs) do
@@ -231,11 +257,14 @@ for id in pairs(mined) do
 end
 table.sort(warnings)
 
+---@param ids integer[]
+---@return integer
 local function nextId(ids)
     local max = 0
     for _, id in ipairs(ids) do max = math.max(max, id) end
     return max + 1
 end
+---@type integer[], integer[], integer[]
 local itemIds, recipeIds, moduleIds = {}, {}, {}
 for _, d in ipairs(allItems()) do itemIds[#itemIds + 1] = d.id end
 for _, r in ipairs(Productions:getAll()) do recipeIds[#recipeIds + 1] = r.id end

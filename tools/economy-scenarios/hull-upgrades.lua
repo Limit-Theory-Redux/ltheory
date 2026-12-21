@@ -19,13 +19,46 @@ local HullUpgrades = {
 
 local LADDER_NAMES = { "Imp", "Harpy", "Scarab", "Behemoth" }
 
+---@class HullLadderEntry
+---@field id? integer
+---@field name string
+---@field class? string
+---@field cargoCapacity number
+---@field price number
+---@field miningRate number
+---@field warpSpool number
+
+---@class HullUpgradeMilestone
+---@field name string
+---@field hour number
+---@field cost number
+
+---@class HullUpgradesActor : EconomySimActor
+---@field name string
+---@field ladder HullLadderEntry[]
+---@field tier integer
+---@field hull HullLadderEntry
+---@field hold StockComponent
+---@field elapsed number
+---@field timer number
+---@field trips integer
+---@field harvested integer
+---@field earned integer
+---@field scrapped integer
+---@field upgrades HullUpgradeMilestone[]
+---@field credits number
+---@field startCredits number
+
+---@return HullLadderEntry[]
 local function loadHullLadder()
     require("Shared.Definitions.HullDefs")
     local Hulls = require("Shared.Registries.Hulls")
+    ---@type table<string, HullDefinition>
     local byName = {}
     for _, h in ipairs(Hulls:getAll()) do
         byName[h.name] = h
     end
+    ---@type HullLadderEntry[]
     local ladder = {}
     for _, name in ipairs(LADDER_NAMES) do
         local h = byName[name]
@@ -49,7 +82,7 @@ local function loadHullLadder()
 end
 
 ---@param ctx EconomySimContext
----@return EconomySimActor
+---@return HullUpgradesActor
 function HullUpgrades.create(ctx)
     local ladder = loadHullLadder()
     local first = ladder[1] or {
@@ -77,7 +110,7 @@ function HullUpgrades.create(ctx)
     }
 end
 
----@param actor EconomySimActor
+---@param actor HullUpgradesActor
 ---@param dt number
 ---@param ctx EconomySimContext
 function HullUpgrades.update(actor, dt, ctx)
@@ -86,15 +119,17 @@ function HullUpgrades.update(actor, dt, ctx)
     if actor.timer > 0 then return end
 
     -- Mine the best-bid ore available in system 1 using current hull's hold & bonuses
+    ---@type ItemDefinition|nil, number|nil
     local bestOre, bestPerSec
-    for _, ore in ipairs(ctx.systems[1].ores) do
+    local ores = ctx.systems[1].ores or {}
+    for _, ore in ipairs(ores) do
         local _, bid = ctx.bestQuote(ore.def.id, "bid")
         local perSec = (bid or ore.def.startEquilibriumPrice or 10) / ctx.OreData.cutTime(ore.def.id)
         if not bestPerSec or perSec > bestPerSec then
             bestOre, bestPerSec = ore.def, perSec
         end
     end
-    bestOre = bestOre or ctx.systems[1].ores[1].def
+    bestOre = bestOre or ores[1].def
 
     local cap = math.max(1, math.floor(actor.hull.cargoCapacity / math.max(1, bestOre.mass)))
     HoldAccounting.add(actor, bestOre.id, cap)
@@ -121,10 +156,11 @@ function HullUpgrades.update(actor, dt, ctx)
     actor.timer = cutTime + tripTime
 end
 
----@param actor EconomySimActor
+---@param actor HullUpgradesActor
 ---@param ctx EconomySimContext
 ---@param out fun(fmt: string, ...)
 function HullUpgrades.report(actor, ctx, out)
+    ---@type string[]
     local milestones = {}
     for _, u in ipairs(actor.upgrades) do
         milestones[#milestones + 1] = string.format("%s@%.1fh", u.name, u.hour)

@@ -25,13 +25,15 @@
       --set path=v     override Config.game.<path>
 ----------------------------------------------------------------------------]]
 
+---@type string
 local repoRoot = (function()
     local thisFile = debug.getinfo(1, "S").source:gsub("^@", "")
     local dir = thisFile:match("^(.*)[/\\]tools[/\\]polity%-sim%.lua$")
     return dir or "."
 end)()
 
-local HeadlessEnv = dofile(repoRoot .. "/tools/lib/headless_env.lua")
+package.path = repoRoot .. "/tools/?.lua;" .. package.path
+local HeadlessEnv = require("lib.headless_env")
 HeadlessEnv.setup({ repoRoot = repoRoot, loadGameConfig = true })
 
 -- Names and placement: plain stand-ins (only the link graph matters here)
@@ -42,7 +44,7 @@ package.loaded["Core.ECS.Words"] = { getCoolName = function()
 end }
 package.loaded["Modules.CelestialObjects.Managers.UniverseManager.PositionCalculator"] = {
     ---@param rng HeadlessRNG
-    ---@param _ unknown
+    ---@param _ integer|nil
     ---@param radius number
     ---@return { x: number, y: number, z: number }
     universePosition = function(rng, _, radius)
@@ -54,7 +56,7 @@ package.loaded["Modules.CelestialObjects.Managers.UniverseManager.PositionCalcul
 package.loaded["Shared.Audio.Sfx"] = setmetatable({}, { __index = function() return function() end end })
 
 -- Options
----@type { hours: number, galaxies: integer, contracts: number, trade: number, set: string[], player?: boolean, core?: boolean, [string]: unknown }
+---@type { hours: number, galaxies: integer, contracts: number, trade: number, set: string[], player?: boolean, core?: boolean, [string]: number|boolean|string|string[]|nil }
 local args = { hours = 12, galaxies = 10, contracts = 5, trade = 100000, set = {} }
 do
     local i = 1
@@ -73,12 +75,18 @@ do
         i = i + 1
     end
 end
-for _, kv in ipairs(args.set) do
+for _, kv in ipairs(args.set --[[@as string[] ]]) do
     local path, value = kv:match("^([^=]+)=(.+)$")
-    local t = Config.game
+    ---@type table<string, table<string, number|string>|number|string>
+    local t = Config.game --[[@as table<string, table<string, number|string>|number|string>]]
+    ---@type string[]
     local parts = {}
-    for part in path:gmatch("[^%.]+") do parts[#parts + 1] = part end
-    for k = 1, #parts - 1 do t = t[parts[k]] end
+    for part in (path:gmatch("[^%.]+") --[[@as fun(): string?]]) do
+        parts[#parts + 1] = part
+    end
+    for k = 1, #parts - 1 do
+        t = t[parts[k]] --[[@as table<string, table<string, number|string>|number|string>]]
+    end
     local last = parts[#parts]
     t[last] = tonumber(value) or value
 end
@@ -86,6 +94,12 @@ end
 local Polities = require("Modules.NPC.Polities")
 local GalaxyGenerator = require("Modules.Navigation.Managers.GalaxyGenerator")
 local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
+
+---@class PolityDoctrineBucketEntry
+---@field title string
+---@field systems integer
+---@field count integer
+---@field locked integer
 
 local tick = Config.game.polities.tick
 local totals = {
@@ -100,6 +114,7 @@ local totals = {
     samples = 0,
     activeTruces = 0,
     trucesSigned = 0,
+    ---@type number[]
     claimAt = {},
     never = 0,
     systems = 0,
@@ -109,13 +124,16 @@ local totals = {
     totalClans = 0,
     zeroClans = 0,
     keepClansAlive = 0,
+    ---@type table<string, PolityDoctrineBucketEntry>
     doctrineRealm = {},
+    ---@type table<string, PolityDoctrineBucketEntry>
     doctrineClan = {},
 }
 
 local origTransfer = Polities.transfer
 local origKeepClansAlive = Polities.keepClansAlive
 local inKeepClansAlive = false
+---@type table<integer, integer>|nil
 local curSysFlips = nil
 local curGalaxyFlips = 0
 
@@ -168,11 +186,14 @@ for seed = 1, args.galaxies do
     Polities.currentId = 0
 
     -- The player's system: a realm system on a clan border (or next to a capital)
+    ---@type integer|nil
     local target
     if args.player then
+        ---@type integer[]
         local ids = {}
         for id in pairs(Polities.hold) do ids[#ids + 1] = id end
         table.sort(ids)
+        ---@type integer|nil
         local fallback
         for _, id in ipairs(ids) do
             local owner = Polities:ownerOf(id)
@@ -194,6 +215,7 @@ for seed = 1, args.galaxies do
         end
         target = target or fallback
     end
+    ---@type integer|nil
     local claimAt
     Polities.onPlayerLead = function(id) if id == target and not claimAt then claimAt = Polities.rounds end end
 
@@ -278,7 +300,7 @@ print(string.format("border flips: realm-realm %d, clan-clan %d, realm-clan %d (
     totals.flipsRR, totals.flipsCC, totals.flipsRC, totals.flips))
 print(string.format("diplomacy: avg active truces %.2f/galaxy, truces signed %d (%.2f/galaxy)",
     totals.activeTruces / math.max(1, totals.samples),
-    totals.trucesSigned, totals.trucesSigned / math.max(1, args.galaxies)))
+    totals.trucesSigned, totals.trucesSigned / math.max(1, args.galaxies --[[@as integer]])))
 print(string.format("system churn: %d systems, zero-flip %.1f%% (%d), 6+ flips %.1f%% (%d), max flips %d",
     totals.systems,
     totals.systems > 0 and (100 * totals.zeroFlip / totals.systems) or 0, totals.zeroFlip,
@@ -287,11 +309,12 @@ print(string.format("system churn: %d systems, zero-flip %.1f%% (%d), 6+ flips %
 print(string.format("clan health: %d/%d zero-system clans (%.1f%%), keepClansAlive triggers: %d (%.2f/galaxy)",
     totals.zeroClans, totals.totalClans,
     totals.totalClans > 0 and (100 * totals.zeroClans / totals.totalClans) or 0,
-    totals.keepClansAlive, totals.keepClansAlive / math.max(1, args.galaxies)))
+    totals.keepClansAlive, totals.keepClansAlive / math.max(1, args.galaxies --[[@as integer]])))
 
 ---@param label string
----@param bucket table<string, { title: string, systems: integer, count: integer, locked: integer }>
+---@param bucket table<string, PolityDoctrineBucketEntry>
 local function printDoctrines(label, bucket)
+    ---@type { id: string, title: string, avg: number, lockPct: number, count: integer }[]
     local rows = {}
     for id, rec in pairs(bucket) do
         rows[#rows + 1] = {
@@ -302,8 +325,12 @@ local function printDoctrines(label, bucket)
             count = rec.count,
         }
     end
+    ---@param a { id: string, title: string, avg: number, lockPct: number, count: integer }
+    ---@param b { id: string, title: string, avg: number, lockPct: number, count: integer }
+    ---@return boolean
     table.sort(rows, function(a, b) return a.avg > b.avg or (a.avg == b.avg and a.id < b.id) end)
     if #rows == 0 then return end
+    ---@type string[]
     local parts = {}
     for _, r in ipairs(rows) do
         parts[#parts + 1] = string.format("%s %.2f (lock %.1f%%, n=%d)", r.title, r.avg, r.lockPct, r.count)

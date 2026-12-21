@@ -824,22 +824,19 @@ function Meridian:hailTarget(demandCargo)
             self:notify(string.format("Too far to hail %s: close to %s.", dock.label, SensorText.distance(Units.toM(cfg.hailRange))), { 0.8, 0.8, 0.8 })
             return
         end
-        local bucketKey = "station_neutral"
-        if dock.hideout and dock.revealed then
-            bucketKey = "station_hideout"
-        elseif Reputation:isHostile(dock.faction) then
-            bucketKey = "station_hostile"
-        elseif Reputation:isFriendly(dock.faction) then
-            bucketKey = "station_friendly"
-        end
+        local bucketKey, useVoice, shortage = Comms.selectStationHail(self, dock)
         local tokens = Comms.context(self, {
             callsign = dock.label,
+            station = dock.label,
             faction = dock.faction,
             position = pos,
+            stationEntity = dock.entity,
+            shortage = shortage,
         })
         local seed = tostring(dock.key or dock.label) .. ":" .. tostring(math.floor((self.simTime or 0) / 30))
+        local voiceTag = Comms.voiceTag(dock.faction)
         local tpl = Comms.pick(
-            CommsData.bucket("hail", bucketKey),
+            CommsData.voicedBucket(voiceTag, "hail", bucketKey, nil, useVoice and "station" or nil),
             seed,
             "{callsign} Control: Transponder logged in {system}."
         )
@@ -908,8 +905,15 @@ function Meridian:hailTarget(demandCargo)
         position = there,
     })
     local seed = tostring(record.entity and record.entity.id or record.label) .. ":" .. tostring(math.floor((self.simTime or 0) / 20))
+    local useShipVoice = bucketKey == "security_neutral"
+        or bucketKey == "security_friendly"
+        or bucketKey == "trader_neutral"
+        or bucketKey == "trader_friendly"
+        or bucketKey == "pirate_neutral"
+        or bucketKey == "pirate_friendly"
+        or bucketKey == "pirate_hostile"
     local tpl = Comms.pick(
-        CommsData.bucket("hail", bucketKey),
+        CommsData.voicedBucket(Comms.voiceTag(record.faction), "hail", bucketKey, nil, useShipVoice and "ship" or nil),
         seed,
         "{callsign}: Copy your hail. Transiting {system}."
     )

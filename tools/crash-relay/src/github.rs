@@ -26,7 +26,7 @@ struct Search {
 impl GitHub {
     pub fn new(token: String, repo: String) -> Self {
         let http = reqwest::Client::builder()
-            .user_agent("ltr-crash-relay")
+            .user_agent("meridian-crash-relay")
             .timeout(std::time::Duration::from_secs(20))
             .build()
             .expect("an HTTP client");

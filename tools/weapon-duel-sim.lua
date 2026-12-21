@@ -13,13 +13,15 @@
       luajit tools/weapon-duel-sim.lua --duel Plasma Railgun M   verbose 1v1
 ------------------------------------------------------------------------------]]
 
+---@type string
 local repoRoot = (function()
     local thisFile = debug.getinfo(1, "S").source:gsub("^@", "")
     local dir = thisFile:match("^(.*)[/\\]tools[/\\]weapon%-duel%-sim%.lua$")
     return dir or "."
 end)()
 
-local HeadlessEnv = dofile(repoRoot .. "/tools/lib/headless_env.lua")
+package.path = repoRoot .. "/tools/?.lua;" .. package.path
+local HeadlessEnv = require("lib.headless_env")
 HeadlessEnv.setup({ repoRoot = repoRoot, quietWarn = true })
 
 -- Load real game data
@@ -110,7 +112,7 @@ local CLASS_HULL_NAME = { S = "Harpy", M = "Manticore", L = "Hydra", C = "Leviat
 local MOUNT_ORDER = { s = 1, m = 2, l = 3, c = 4 }
 
 -- Weapons to evaluate in the dueling testbed (core standard archetypes)
-local WEAPON_CATALOG = {
+local WEAPON_CATALOG_RAW = {
     { key = "FlakCannon",        short = "Flak",    size = "s", enumId = Enums.Weapon.Type.FlakCannon },
     { key = "LaserBolt",         short = "Bolt",    size = "s", enumId = Enums.Weapon.Type.LaserBolt },
     { key = "Laser",             short = "Beam",    size = "m", enumId = Enums.Weapon.Type.Laser },
@@ -120,6 +122,8 @@ local WEAPON_CATALOG = {
     { key = "MissileTorpedo",    short = "Torp",    size = "l", enumId = Enums.Weapon.Type.MissileTorpedo },
     { key = "XLLongChargeLaser", short = "Sunspr",  size = "c", enumId = Enums.Weapon.Type.XLLongChargeLaser },
 }
+---@type DuelWeaponEntry[]
+local WEAPON_CATALOG = WEAPON_CATALOG_RAW --[[@as DuelWeaponEntry[] ]]
 
 -- Resolve live WeaponDefinition + WeaponClassProfile for each entry
 for _, w in ipairs(WEAPON_CATALOG) do
@@ -148,6 +152,7 @@ for _, w in ipairs(WEAPON_CATALOG) do
     w.prefRangeGU = math.max(0.8, w.optimalGU * 0.80)
 end
 
+---@type table<string, DuelWeaponEntry>
 local WEAPON_BY_SHORT = {}
 for _, w in ipairs(WEAPON_CATALOG) do
     WEAPON_BY_SHORT[w.short:lower()] = w
@@ -207,11 +212,15 @@ local function calcHitChance(attClass, defClass, dist, vOrbit, w, defAntiSwarmCo
     return chance, bonusScale
 end
 
+---@param chance number
+---@param bonusScale number
+---@return boolean, number
 local function rollQuality(chance, bonusScale)
     if chance <= 0 then return false, 0.0 end
     local r = math.random()
     if r > chance then return false, 0.0 end
     local q = r / math.max(0.01, chance)
+    ---@type number
     local mult
     if q < 0.08 then mult = 1.50
     elseif q < 0.35 then mult = 1.20
@@ -222,6 +231,8 @@ end
 
 --- Count how many mounts on `hull` can fit weapon `w`, or use a fixed battery
 --- of 2 mounts (1 pair) for fair apples-to-apples weapon comparison.
+---@param classLetter string
+---@return HullDefinition
 local function getHullByClass(classLetter)
     local targetName = CLASS_HULL_NAME[classLetter]
     for _, h in ipairs(Hulls:getAll()) do
@@ -374,6 +385,12 @@ end
 
 local ENGAGE_RANGES = { 2.5, 5.5, 9.0 } -- Close (25 km), Mid (55 km), Long (90 km)
 
+---@param hullA HullDefinition
+---@param wepA DuelWeaponEntry
+---@param hullB HullDefinition
+---@param wepB DuelWeaponEntry
+---@param trials integer
+---@return number, number
 local function runMatchup(hullA, wepA, hullB, wepB, trials)
     local winsA, winsB, draws, sumT = 0, 0, 0, 0
     for i = 1, trials do
@@ -391,9 +408,12 @@ end
 -- ---------------------------------------------------------------------------
 -- CLI argument parsing
 -- ---------------------------------------------------------------------------
+---@type string[]
 local args = { ... }
 local trials = 24
+---@type string|nil
 local onlyHull = nil
+---@type string|nil, string|nil, string|nil
 local duelA, duelB, duelClass = nil, nil, nil
 do
     local i = 1
@@ -419,7 +439,7 @@ end
 if duelA and duelB then
     local wA = assert(WEAPON_BY_SHORT[duelA:lower()], "Unknown weapon: " .. duelA)
     local wB = assert(WEAPON_BY_SHORT[duelB:lower()], "Unknown weapon: " .. duelB)
-    local hull = getHullByClass(duelClass)
+    local hull = getHullByClass(duelClass or "M")
     print(string.format("=== Verbose Duel: %s (%s) — %s vs %s ===", hull.name, duelClass, wA.short, wB.short))
     math.randomseed(42)
     simulateDuel(hull, wA, hull, wB, true)
@@ -447,6 +467,7 @@ local classes = onlyHull and { onlyHull } or { "S", "M", "L", "C" }
 for _, cls in ipairs(classes) do
     local hull = getHullByClass(cls)
     local maxMount = maxMountSizeForHull(hull)
+    ---@type DuelWeaponEntry[]
     local eligible = {}
     for _, w in ipairs(WEAPON_CATALOG) do
         if (MOUNT_ORDER[w.size] or 1) <= maxMount then
@@ -517,7 +538,9 @@ if not onlyHull then
         print(string.format("  %s:", tier.label))
         for _, nameA in ipairs(tier.list) do
             local wA = WEAPON_BY_SHORT[nameA:lower()]
-            local parts, sum, cnt = {}, 0, 0
+            ---@type string[]
+            local parts = {}
+            local sum, cnt = 0, 0
             for _, nameB in ipairs(tier.list) do
                 if nameA ~= nameB then
                     local wB = WEAPON_BY_SHORT[nameB:lower()]
@@ -595,7 +618,9 @@ if not onlyHull then
         local regen = hull.stats.shieldRegen * (mods.shieldRegen or 1)
         local armor = hullBaseArmor(hull) + (mods.armor or 0)
         local def = DefenseComponent(maxHp, maxShd, armor, regen)
+        ---@type { wep: DuelWeaponEntry, cd: number }[]
         local weapons = {}
+        ---@type WeaponDefinition[]
         local fittedDefs = {}
         ---@type number[]
         local pdCds = {}
@@ -633,14 +658,27 @@ if not onlyHull then
         }
     end
 
+    ---@param hullA HullDefinition
+    ---@param specA { wep: string, count?: integer }[]
+    ---@param countA integer
+    ---@param modsA table<string, number>|nil
+    ---@param hullB HullDefinition
+    ---@param specB { wep: string, count?: integer }[]
+    ---@param countB integer
+    ---@param modsB table<string, number>|nil
+    ---@param startDistGU? number
+    ---@return string, number, integer
     local function simFleetBattle(hullA, specA, countA, modsA, hullB, specB, countB, modsB, startDistGU)
         local dt, maxTime = 0.05, 600.0
+        ---@type FleetShipState[], FleetShipState[]
         local teamA, teamB = {}, {}
         for i = 1, countA do teamA[i] = makeFleetShip(hullA, specA, modsA) end
         for i = 1, countB do teamB[i] = makeFleetShip(hullB, specB, modsB) end
 
         local dist = startDistGU or 5.5
         local t = 0
+        ---@param team FleetShipState[]
+        ---@return FleetShipState|nil
         local function aliveFirst(team)
             for _, s in ipairs(team) do if s.hp > 0 then return s end end
             return nil
@@ -745,6 +783,16 @@ if not onlyHull then
         else return "draw", t, aUp end
     end
 
+    ---@param hullA HullDefinition
+    ---@param specA { wep: string, count?: integer }[]
+    ---@param countA integer
+    ---@param modsA table<string, number>|nil
+    ---@param hullB HullDefinition
+    ---@param specB { wep: string, count?: integer }[]
+    ---@param countB integer
+    ---@param modsB table<string, number>|nil
+    ---@param nTrials integer
+    ---@return number, number
     local function fleetWinRate(hullA, specA, countA, modsA, hullB, specB, countB, modsB, nTrials)
         local winsA, sumT = 0, 0
         for i = 1, nTrials do
@@ -766,7 +814,9 @@ if not onlyHull then
         { name = "BroadsideOvr",  mods = { armor = -10, weaponTracking = 1.25, weaponDamage = 0.95, weaponRange = 0.70, maxShield = 0.50, thrust = 1.12 } },
     }
     for _, kA in ipairs(keystones) do
-        local parts, sum, cnt = {}, 0, 0
+        ---@type string[]
+        local parts = {}
+        local sum, cnt = 0, 0
         for _, kB in ipairs(keystones) do
             if kA ~= kB then
                 local wr, ttk = fleetWinRate(levHull, levFit, 1, kA.mods, levHull, levFit, 1, kB.mods, trials)
@@ -786,7 +836,9 @@ if not onlyHull then
         { name = "Torp+Flak",   spec = { { wep = "Torp", count = 2 },   { wep = "Plasma", count = 2 }, { wep = "Flak", count = 2 } } },
     }
     for _, fA in ipairs(mixedFits) do
-        local parts, sum, cnt = {}, 0, 0
+        ---@type string[]
+        local parts = {}
+        local sum, cnt = 0, 0
         for _, fB in ipairs(mixedFits) do
             if fA ~= fB then
                 local wr = fleetWinRate(hydraHull, fA.spec, 1, nil, hydraHull, fB.spec, 1, nil, trials)
@@ -833,6 +885,7 @@ if not onlyHull then
         },
     }
     for _, r in ipairs(ratios) do
+        ---@type string[]
         local cells = {}
         for _, n in ipairs(r.ns) do
             local wr, ttk = fleetWinRate(r.hA, r.specA, n, nil, r.hB, r.specB, 1, nil, 12)
