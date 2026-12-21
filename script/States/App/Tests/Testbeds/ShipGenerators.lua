@@ -35,7 +35,7 @@ local RenderCoreSystem        = require("Modules.Rendering.Systems.RenderCoreSys
 local ConstructManager        = require("Modules.Constructs.Managers.ConstructManager")
 local HullGenerators          = require("Modules.Constructs.Managers.Generators.HullGenerators")
 local HullStyles              = require("Shared.Definitions.HullStyleDefs")
-local ShipKinds               = require("Shared.Definitions.ShipKindDefs")
+local HullClasses             = require("Shared.Economy.HullClasses")
 local CameraEntity            = require("Modules.Cameras.Entities").Camera
 local CameraManager           = require("Modules.Cameras.Managers.CameraManager")
 local StationMotionSystem     = require("Modules.Constructs.Systems.StationMotionSystem")
@@ -142,7 +142,7 @@ function ShipGeneratorsTestbed:onInit()
             for _, kind in ipairs({ "Fighter", "Bomber", "Hauler", "Miner", "Frigate" }) do
                 local generation = HullStyles.generationOf(HullStyles.styles[styleName], kind)
                 if generation then
-                    local hull = ShipKinds[kind] and ShipKinds[kind].hull or Enums.ShipHulls.Solo
+                    local hull = HullClasses:sizeOf(kind)
                     local scale = Config.game.shipHulls.scale[hull]
                     self.rows[#self.rows + 1] = { label = styleName .. " " .. kind,
                         generation = function() return generation end, scale = scale, size = scale }

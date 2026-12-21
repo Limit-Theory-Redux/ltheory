@@ -87,11 +87,7 @@ function PlayerContracts:open()
                 row.pay, row.playable = c.payout, true
                 row.text = string.format("Escort %s: %d", nameOf(c.ward), c.payout)
             end
-            -- Security work and valuable cargo were left out above for those the issuer's realm doesn't
-            -- stand well enough with (`mayTake`, `Reputation:mayServe`).
-            if row.text then
-                rows[#rows + 1] = row
-            end
+            if row.text then rows[#rows + 1] = row end
         end
     end
     table.sort(rows, function(a, b) return a.pay > b.pay end)

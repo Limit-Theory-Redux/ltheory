@@ -15,7 +15,8 @@ local COLORS = {
 }
 local MARAUDER_COLOR = Color(1.0, 0.2, 0.15, 1)
 -- The kinds whose name ends with the kind ("Vexa Corporation"); the others start with it ("Kingdom of Vexa").
-local SUFFIXED = { [Enums.FactionType.Corporation] = true, [Enums.FactionType.TradingGuild] = true, [Enums.FactionType.Empire] = true }
+local SUFFIXED = { [Enums.FactionType.Corporation] = true, [Enums.FactionType.TradingGuild] = true,
+    [Enums.FactionType.Empire] = true }
 
 ---Creates factions and their members, and answers who belongs where and who is whose enemy. A
 ---faction is an entity (`FactionEntity`); a player belongs to one through its
@@ -71,7 +72,7 @@ end
 ---@param spec { type: integer, name: string|nil, color: Color|nil, treasury: number|nil, seed: integer|nil }
 ---@return Entity faction
 function FactionManager:create(spec)
-    local rng = RNG.Create(spec.seed or RNG.FromTime():get31())
+    local rng = RNG.Create(spec.seed or require("Shared.Helpers.SimRandom").get("FactionManager"):get31())
     local existing = FactionManager:all()
     local marauders = spec.type == Enums.FactionType.Marauders
     local color = spec.color or (marauders and MARAUDER_COLOR) or COLORS[#existing % #COLORS + 1]

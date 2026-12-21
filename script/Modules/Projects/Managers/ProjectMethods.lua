@@ -79,11 +79,12 @@ end
 
 ---Whether a ship may take a project's contracts (`ProjectDefs.Takers`): its owner's own ships, the
 ---owner's faction, or anyone not hostile to the owner. The player's ships also need the standing the
----contract calls for (`Reputation:mayServe`), wherever it is checked: the list, the plan and the pay.
+---contract calls for (`Reputation:mayServe`).
 ---@param data ProjectComponent
 ---@param ship Entity
+---@param sold integer|nil Units just sold to its station: a haul is judged as it stood before them
 ---@return boolean
-function ProjectMethods.mayTake(data, ship)
+function ProjectMethods.mayTake(data, ship, sold)
     -- A method may keep its contract to the owner's own ships (Mine, Produce, OwnFighters).
     local takers = (data.contract and data.contract.takers) or data.takers or ProjectDefs.Takers.Anyone
     if takers == ProjectDefs.Takers.Own then return ProjectMethods.ownerIdOf(ship) == data.ownerId end
@@ -98,25 +99,21 @@ function ProjectMethods.mayTake(data, ship)
     end
     if not allowed then return false end
     local Reputation = require("Modules.Factions.Managers.Reputation")
-    return not Reputation:isPlayers(ship) or Reputation:mayServe(data)
+    return not Reputation:isPlayers(ship) or Reputation:mayServe(data, sold)
 end
 
+---The units a Supply or Acquire project still wants at its station, or wanted before `sold` came in.
 ---@param data ProjectComponent
+---@param sold integer|nil Units in the station's stock to leave out
 ---@return integer
-local function stillWanted(data)
+function ProjectMethods.stillWanted(data, sold)
     local t = data.target
     local station = Registry:alive(t.station)
     local inventory = station and station:get(Economy.Inventory)
     local have = inventory and InventoryManager:count(inventory, t.item) or 0
-    return math.max(0, (t.quantity or 0) - have)
+    return math.max(0, (t.quantity or 0) - (have - (sold or 0)))
 end
-
----The units a Supply or Acquire project still wants at its station.
----@param data ProjectComponent
----@return integer
-function ProjectMethods.stillWanted(data)
-    return stillWanted(data)
-end
+local stillWanted = ProjectMethods.stillWanted
 
 ---The fee a unit of a Haul contract pays now.
 ---@param data ProjectComponent
@@ -716,17 +713,10 @@ end
 ---@return number paid, integer unitFee
 function ProjectMethods.payHaul(ship, stationId, itemId, sold)
     if sold <= 0 then return 0, 0 end
-    local contract = ProjectMethods.contracts("haul", ship)[stationId .. ":" .. itemId]
+    local contract = ProjectMethods.contracts("haul", ship, sold)[stationId .. ":" .. itemId]
     if not contract then return 0, 0 end
-    local units = sold
-    local t = contract.data.target
-    if t.quantity then
-        -- The sale is in the station's stock already: the units it wanted before the sale are paid.
-        local station = Registry:alive(t.station)
-        local inventory = station and station:get(Economy.Inventory)
-        local before = (inventory and InventoryManager:count(inventory, t.item) or 0) - sold
-        units = math.max(0, math.min(sold, t.quantity - before))
-    end
+    -- The sale is in the station's stock already: the units it wanted before the sale are paid.
+    local units = contract.data.target.quantity and math.min(sold, stillWanted(contract.data, sold)) or sold
     if units <= 0 then return 0, contract.fee end
     return ProjectManager:pay(contract.project, ship, contract.fee * units, "contract"), contract.fee
 end
@@ -811,15 +801,16 @@ function ProjectMethods.stealWanted(raider)
 end
 
 ---The open contracts of a kind, keyed `station:item`, each `{ project, data, fee }`: the best paying
----one of each key, of those `ship` may take when it is given.
+---one of each key, of those `ship` may take (`mayTake`) when it is given.
 ---@param kind string
 ---@param ship Entity|nil
+---@param sold integer|nil
 ---@return table<string, table>
-function ProjectMethods.contracts(kind, ship)
+function ProjectMethods.contracts(kind, ship, sold)
     local found = {}
     for project, data in Registry:view(ProjectComponent) do
         local c = data:isOpen() and data.contract
-        if c and c.kind == kind and c.fee > 0 and (not ship or ProjectMethods.mayTake(data, ship)) then
+        if c and c.kind == kind and c.fee > 0 and (not ship or ProjectMethods.mayTake(data, ship, sold)) then
             local key = c.station .. ":" .. c.item
             local best = found[key]
             if not best or c.fee > best.fee then found[key] = { project = project, data = data, fee = c.fee } end

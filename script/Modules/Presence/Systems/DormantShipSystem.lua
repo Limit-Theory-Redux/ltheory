@@ -97,8 +97,8 @@ function DormantShipSystem:registerVars()
     self.hitBySize = { small = 0.6, medium = 1, large = 1 }
     -- Fights in the scene are uneven (who gets on whose tail, who misses): a virtual ship's fire is
     -- its rate times its luck (drawn once, `luckSpread` either side of 1) times a draw each decision
-    -- (`burstSpread` either side of 1), so its targets don't all go down together.
-    self.luckSpread, self.burstSpread = 0.8, 0.5
+    -- (`burstSpread` either side of 1), so its targets don't all go down together; both from `rng`.
+    self.luckSpread, self.burstSpread, self.rng = 0.8, 0.5, require("Shared.Helpers.SimRandom").get("DormantShipSystem")
     -- Ships that may go virtual though they aren't economic (`allow`), by id.
     self.allowed = {}
     self.enabled = os.getenv("LTHEORY_NO_DORMANCY") == nil
@@ -767,13 +767,13 @@ function DormantShipSystem:fight(ship, dormant, dt)
     local a, b = bodyOf(ship), bodyOf(target)
     if not a or not b or distance(a:getPos(), b:getPos()) > self.fightRange then return end
     if dormant.kindDef == nil then dormant.kindDef = self:kindOf(ship) or false end
-    if not dormant.luck then dormant.luck = 1 + (2 * math.random() - 1) * self.luckSpread end
+    if not dormant.luck then dormant.luck = 1 + (2 * self.rng:getUniform() - 1) * self.luckSpread end
     local dps = dormant.kindDef and dormant.kindDef.virtualDps or 0
     local health = target:get(require("Modules.Core.Components").Health)
     if dps <= 0 or not health or health:isDestroyed() then return end
     local targetable = target:get(ConstructComponents.Targetable)
     local size = targetable and targetable:getSizeClass() or "small"
-    local burst = 1 + (2 * math.random() - 1) * self.burstSpread
+    local burst = 1 + (2 * self.rng:getUniform() - 1) * self.burstSpread
     local damage = dps * (self.hitBySize[size] or 1) * dormant.luck * burst * dt
     local defense = target:get(ConstructComponents.Defense)
     local shield = defense and defense:getCurrentShield() or 0

@@ -442,12 +442,12 @@ function RenderCoreSystem:initializeBuffers()
 end
 
 function RenderCoreSystem:registerPasses()
-    -- Fixed-function state (blend, culling, depth) is not part of a pass: every
-    -- scene draw brings its pipeline (see `Render.Pipelines` for the state of
-    -- each pass), so a pass is only its attachments and load ops.
+    -- Fixed-function state (blend, culling, depth) is not part of a pass: every scene draw brings its
+    -- pipeline (see `Render.Pipelines` for each pass's state), so a pass is only its attachments, load ops and label.
     ---@param clear { color: number[]|nil, depth: number|nil }|nil nil keeps the contents (LoadOp.Load)
     local function pass(name, bufs, clear)
-        self.passes[name] = { name = tostring(name), bufferOrder = bufs, clear = clear or {}, descs = {} }
+        self.passes[name] = { name = "Scene." .. Enums.RenderingPassNames[name], bufferOrder = bufs,
+            clear = clear or {}, descs = {} }
     end
 
     pass(Enums.RenderingPasses.Opaque,

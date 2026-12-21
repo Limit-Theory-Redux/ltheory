@@ -139,6 +139,23 @@ function ArmedShipBuilder:resolveWeaponEntry(entry, generatedWeapons)
     }
 end
 
+---The names of the weapons a recipe fits, by the mount role each of its policy's rules is for, without
+---building the ship. Its procedural weapons are made from its seed as `build` makes them, so the names
+---are those of the weapons its ships get.
+---@param recipe table see the file header
+---@return table<string, string> names By mount role (`Enums.Weapon.MountRole`)
+function ArmedShipBuilder:weaponNamesOf(recipe)
+    local content = generateContent(recipe, recipe.seed, createSeedStreams(recipe.seed))
+    local names = {}
+    for _, rule in ipairs(recipe.loadoutPolicy and recipe.loadoutPolicy.rules or {}) do
+        local role = rule.when and rule.when.mountRole
+        if role and rule.entry and not names[role] then
+            names[role] = self:resolveWeaponEntry(rule.entry, content.generatedWeapons).name
+        end
+    end
+    return names
+end
+
 ---Build the ship and its armament. Errors (bad recipe, a loadout that does not
 ---fit the hull) are raised after the half-built ship is destroyed again.
 ---@param recipe table see the file header
