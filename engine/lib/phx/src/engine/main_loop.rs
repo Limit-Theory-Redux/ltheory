@@ -304,6 +304,16 @@ impl MainLoop {
                 lua.load(&*self.settings.entry_point)
                     .exec()
                     .unwrap_or_else(|e| {
+                        let e = e.to_string();
+                        if is_stale_build(&e) {
+                            // Not a crash: no report, nothing to the crash relay
+                            error!("{e}");
+                            eprintln!(
+                                "\nThe engine binary is older than the scripts: rebuild it (./build.sh) after pulling.\n"
+                            );
+                            crate::crash_upload::finish();
+                            std::process::exit(1);
+                        }
                         panic!("Error executing the entry point script: {e}");
                     });
 
@@ -412,5 +422,30 @@ impl MainLoop {
             }
         }
         self.close();
+    }
+}
+
+/// Whether an error starting the scripts says the engine binary is older
+/// than them: a generated binding naming a function the binary lacks (the
+/// scripts were pulled and the engine not rebuilt). A local mix-up, not a bug.
+fn is_stale_build(error: &str) -> bool {
+    error.contains("Stale build:") || error.contains("cannot resolve symbol")
+}
+
+#[cfg(test)]
+mod stale_build_tests {
+    use super::is_stale_build;
+
+    #[test]
+    fn a_missing_engine_function_is_a_stale_build() {
+        assert!(is_stale_build(
+            "runtime error: ./engine/lib/phx/script/ffi_gen/Audio.lua:82: cannot resolve symbol 'Audio_StartFlightAudio': The specified procedure could not be found."
+        ));
+        assert!(is_stale_build(
+            "runtime error: Stale build: the engine binary has no Audio_StartFlightAudio"
+        ));
+        assert!(!is_stale_build(
+            "runtime error: ./script/UI/HmGui/Styles/EdgeStyle.lua:82: attempt to index local 'c' (a nil value)"
+        ));
     }
 }
