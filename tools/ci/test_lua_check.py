@@ -601,6 +601,44 @@ class NoUnknown(unittest.TestCase):
         self.assertEqual(diags[0].code, "no-unknown")
         rerun_real.assert_called_once()
 
+    def test_confirm_no_unknown_filters_downward_flake_and_keeps_real_stale(self):
+        d1 = self._diag("script/A.lua", 10)
+        d2 = self._diag("script/A.lua", 20)
+        baseline = {"script/A.lua": 2}
+
+        # Downward flake on Pass 1 (1 instead of 2), Pass 2 sees 2 -> passes.
+        rerun_full = mock.Mock(return_value=[d1, d2])
+        diags = lc.confirm_no_unknown(
+            {"script/A.lua": [d1]},
+            target_set=None,
+            rerun_luals=rerun_full,
+            baseline=baseline,
+        )
+        self.assertEqual(diags, [])
+        rerun_full.assert_called_once()
+
+        # Pass 1 clean for A.lua (2) while B.lua flakes up; Pass 2 flakes down on A.lua (1) -> passes.
+        rerun_flake_down = mock.Mock(return_value=[d1])
+        diags = lc.confirm_no_unknown(
+            {"script/A.lua": [d1, d2], "script/B.lua": [self._diag("script/B.lua", 5)]},
+            target_set=None,
+            rerun_luals=rerun_flake_down,
+            baseline=baseline,
+        )
+        self.assertEqual(diags, [])
+        rerun_flake_down.assert_called_once()
+
+        # Real drop reproduces in both passes (1 in both) -> still reports stale baseline.
+        rerun_stale = mock.Mock(return_value=[d1])
+        diags = lc.confirm_no_unknown(
+            {"script/A.lua": [d1]},
+            target_set=None,
+            rerun_luals=rerun_stale,
+            baseline=baseline,
+        )
+        self.assertEqual([(d.file, d.code) for d in diags], [("script/A.lua", "no-unknown-baseline")])
+        rerun_stale.assert_called_once()
+
 
 class InstallLuaLS(unittest.TestCase):
     @staticmethod
