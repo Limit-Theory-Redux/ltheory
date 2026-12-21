@@ -413,10 +413,10 @@ function Parser:tableAt(root, parts, isArray)
                 arr = {}
                 defined[arr] = "array"
                 tbl[part] = arr
-            elseif defined[next --[[@as table<string|integer, TableVal>]]] ~= "array" then
-                self:fail("'%s' is not an array of tables", table.concat(parts, "."))
-                arr = {}
             else
+                if defined[next --[[@as table<string|integer, TableVal>]]] ~= "array" then
+                    self:fail("'%s' is not an array of tables", table.concat(parts, "."))
+                end
                 arr = next --[[@as table<string, TableVal>[] ]]
             end
             ---@type table<string, TableVal>
