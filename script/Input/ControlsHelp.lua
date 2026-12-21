@@ -5,15 +5,15 @@ local MapActions          = require('Input.ActionBindings.MapActions')
 local PhotoActions        = require('Input.ActionBindings.PhotoActions')
 local ApplicationBindings = require('States.ApplicationBindings')
 
---- ControlsHelp: the content of the Controls (help) screen, built from the game's
+--- ControlsHelp: the list of keys in Settings > Keybinding, built from the game's
 --- input bindings, so a new binding shows up there without touching the screen.
 --- Bindings can set `label`, `group` and `hidden` next to their device lists
 --- (see DeviceBindings in Input/ActionBinding.lua).
 ---@class ControlsHelp
 local ControlsHelp = {}
 
---- Binding tables shown on the Controls screen. A new binding in one of them
---- appears automatically; a new table needs a line here.
+--- Binding tables shown in the list. A new binding in one of them appears
+--- automatically; a new table needs a line here.
 local BINDING_TABLES = { ShipActions, CameraActions, GeneralActions, MapActions, PhotoActions }
 
 --- Groups in screen order; any other group follows, "Other" comes last.
@@ -142,7 +142,7 @@ local function alternativesText(...)
     return table.concat(texts, ", ")
 end
 
---- A binding's keyboard and mouse keys as the Controls screen names them ("N", "Left mouse"), for a
+--- A binding's keyboard and mouse keys as Settings > Keybinding names them ("N", "Left mouse"), for a
 --- button or hint that shows its key.
 ---@param binding ActionBinding
 ---@return string
@@ -160,12 +160,27 @@ end
 ---@field title string
 ---@field rows ControlsHelpRow[]
 
---- The Controls screen's content: groups in screen order, each with its rows
---- in declaration order (legacy app keys after the bindings). Within one binding
+--- The scenario's own keys (its `controls`) as a group named after it, or nil
+--- when it has none.
+---@param scenario Scenario|nil
+---@return ControlsHelpGroup|nil
+local function scenarioGroup(scenario)
+    if not scenario or not scenario.controls then return nil end
+    local rows = {}
+    for _, row in ipairs(scenario.controls) do
+        rows[#rows + 1] = { action = row.action, keys = row.keys, gamepad = "" }
+    end
+    return { title = scenario.name, rows = rows }
+end
+
+--- The list's content: groups in screen order, each with its rows in
+--- declaration order (legacy app keys after the bindings). Within one binding
 --- table that's the order in the file; between tables it follows the order in
---- which their modules were first loaded.
+--- which their modules were first loaded. With `scenario`, its own keys (its
+--- `controls`) come last, as a group named after it.
+---@param scenario Scenario|nil the scenario being played
 ---@return ControlsHelpGroup[]
-function ControlsHelp.groups()
+function ControlsHelp.groups(scenario)
     local entries = {}
     for _, bindings in ipairs(BINDING_TABLES) do
         for name, binding in pairs(bindings) do
@@ -217,6 +232,7 @@ function ControlsHelp.groups()
     for _, title in ipairs(titles) do
         groups[#groups + 1] = { title = title, rows = byGroup[title] }
     end
+    groups[#groups + 1] = scenarioGroup(scenario) -- adds nothing when it is nil
     return groups
 end
 

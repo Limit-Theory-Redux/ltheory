@@ -901,7 +901,7 @@ function MapOverlay:drawRegions(alpha)
     end
 end
 
----A button named with its key (`binding`'s, as the Controls screen names it); a click runs `action`.
+---A button named with its key (`binding`'s, as Settings > Keybinding names it); a click runs `action`.
 ---@param primary boolean|nil drawn as the panel's main action
 function MapOverlay:pilotButton(x, y, w, h, title, binding, action, primary)
     local mp = Input:mouse():position()

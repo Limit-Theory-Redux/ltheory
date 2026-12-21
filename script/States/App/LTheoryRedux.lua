@@ -15,9 +15,9 @@ local UserSettings = require('Shared.UserSettings')
 local Looks = require('Shared.Rendering.Looks')
 
 -- UI pages (HmGui): the Main_Menu page before a game, the Gameplay page in
--- game (In_Game view with the HUD text, Paused and Controls views for the pause
--- menu). The maps and world labels are still drawn by the state's onRender
--- through the rendering systems.
+-- game (In_Game view with the HUD text, Paused view for the pause menu, and the
+-- screens it opens). The maps and world labels are still drawn by the state's
+-- onRender through the rendering systems.
 local UIRouter            = require('UI.HmGui.UICore.UIRouter')
 local UIPageMainMenu      = require('UI.HmGui.Pages.MainMenu')
 local UIPageGameplay      = require('UI.HmGui.Pages.Gameplay')
@@ -408,7 +408,7 @@ function LimitTheoryRedux:cleanupMenuBackground()
 end
 
 --- Open the in-game pause menu (Escape). The Gameplay page's Paused view
---- provides Return to Game / Controls / Settings / Back to Main Menu / Exit.
+--- provides Return to Game / Save Game / Load Game / Settings / Main Menu / Exit Game.
 --- From a map, the map closes under it and opens again when it closes.
 function LimitTheoryRedux:openPauseMenu()
     self.pauseMenuOpen = true
@@ -426,7 +426,6 @@ end
 --- Close the in-game pause menu and resume the sim.
 function LimitTheoryRedux:closePauseMenu()
     self.pauseMenuOpen = false
-    self.controlsOpen = false
     self.debugOpen = false
     if self.settingsOpen then
         self.settingsOpen = false
@@ -446,12 +445,6 @@ function LimitTheoryRedux:closePauseMenu()
         self.pausedFromMap = nil
         self:setMapMode(mode)
     end
-end
-
---- Show the Controls (help) screen; the game stays paused.
-function LimitTheoryRedux:openControls()
-    self.controlsOpen = true
-    UIPageGameplay:setView("Controls")
 end
 
 --- Show the developer tools' Debug screen (from the pause menu, while they are on); the game stays
@@ -476,12 +469,6 @@ end
 --- Back from the saved games to the pause menu.
 function LimitTheoryRedux:closeSaves()
     self.savesOpen = false
-    UIPageGameplay:setView("Paused")
-end
-
---- Back from the Controls screen to the pause menu.
-function LimitTheoryRedux:closeControls()
-    self.controlsOpen = false
     UIPageGameplay:setView("Paused")
 end
 
@@ -1526,7 +1513,7 @@ function LimitTheoryRedux:onRender(data)
             if filming then CinematicDirector:drawHint(Window:width(), Window:height()) end
             SubscriberProfile:mark("hud: gui", th) th = Engine:getTime()
             -- These draw after Gui:draw, so they'd sit on top of the pause menu,
-            -- the Controls screen and the docked screens: hide them while those are open.
+            -- the screens it opens and the docked screens: hide them while those are open.
             local showHud = not self.hudHidden and not self.pauseMenuOpen and not self.dockedView and not filming
             -- Name labels next to planets, stations and the nearest asteroids:
             -- the Show HUD Indicator Names setting.
@@ -1772,13 +1759,11 @@ function LimitTheoryRedux:onInput(data)
 
     if self:handleFilmingInput(realDt) then return end
 
-    -- Escape toggles the pause menu (Return to Game / Controls / Settings /
-    -- Back to Main Menu / Exit), from flight and from the maps alike; from the
-    -- Controls and Settings screens it goes back to the pause menu.
+    -- Escape toggles the pause menu, from flight and from the maps alike; from
+    -- the screens it opens (Debug, Settings, Load Game) it goes back to the
+    -- pause menu.
     if Input:isPressed(ApplicationBindings.Escape) then
-        if self.controlsOpen then
-            self:closeControls()
-        elseif self.debugOpen then
+        if self.debugOpen then
             self:closeDebug()
         elseif self.settingsOpen then
             SettingsView:back() -- asks about unsaved changes first, like Back

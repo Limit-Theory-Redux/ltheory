@@ -36,7 +36,7 @@
 --                e.g. from `update`
 --   signatures   the sensor signature table, instead of the game's: what gives
 --                the star system's things their signatures (SensorSignatures)
---   controls     the scenario's own keys for the Controls screen (pause menu):
+--   controls     the scenario's own keys, a group of their own in Settings > Keybinding:
 --                { { keys = "B", action = "New planet" }, ... }
 --   teardown(game)         undo what setup changed outside the scene (things
 --                          added with `game:addSceneEntity` are removed anyway)

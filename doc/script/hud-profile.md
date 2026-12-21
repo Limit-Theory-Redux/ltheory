@@ -185,7 +185,7 @@ show while the player's ship has a sensor (see [Sensors](sensors.md)).
 flight HUD shows (not while docked, where the docked screens replace it):
 
 - **Hold X** (the HUD modes key: the action binding `GeneralActions.HudModes`,
-  listed on the Controls screen and in Settings > Keybinding): a wheel of the
+  listed in Settings > Keybinding): a wheel of the
   modes on the switcher opens round the reticle. Move the mouse toward a mode and let go, or press its number while
   the wheel is open. Letting go in the middle keeps the mode.
 - **Tap X** to go back to the mode before. Tapping again goes back the other

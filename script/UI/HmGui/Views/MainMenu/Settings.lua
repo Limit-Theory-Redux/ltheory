@@ -47,11 +47,17 @@ end
 local savedSettings, savedHud
 local confirmBack = false
 
+-- The Keybinding tab's groups, made when the screen opens: in game the
+-- scenario's own keys end the list.
+---@type ControlsHelpGroup[]
+local keyGroups = {}
+
 function SettingsView:onInput() end
 function SettingsView:onUpdate(dt) end
 
 function SettingsView:onViewOpen(isPageOpen)
     savedSettings, savedHud = UserSettings.snapshot(), HudProfile.snapshot()
+    keyGroups = ControlsHelp.groups(LimitTheoryRedux.scenario)
     confirmBack = false
     SettingsHud.reset()
     HudRuleDialog.close()
@@ -90,6 +96,11 @@ end
 ---@return string name the tab's nav title
 function SettingsView:getCategoryName(index)
     return settingsCategoryNames[index]
+end
+
+---@return ControlsHelpGroup[] groups the Keybinding tab's groups, in the order it lists them
+function SettingsView:getKeyGroups()
+    return keyGroups
 end
 
 --- Show page `index` of the HUD tab (see `SettingsHud.PAGES`).
@@ -490,9 +501,9 @@ local audioTab = flatten {
     resetButton("audio"),
 }
 
--- KEYBINDING: the bindings as a table, the same list as the in-game Controls
--- screen (Input/ControlsHelp.lua). Read-only for now: rebinding needs bindings
--- that can be changed and saved, which they can't yet.
+-- KEYBINDING: the bindings as a table (Input/ControlsHelp.lua; `keyGroups`).
+-- Read-only for now: rebinding needs bindings that can be changed and saved,
+-- which they can't yet.
 
 -- Columns: x inside the table and width, design pixels. The table scrolls; the
 -- scrollbar sits in the space right of the last column.
@@ -502,7 +513,7 @@ local KEY_ROW_H, KEY_GROUP_H = 24, 32
 
 local function keybindingTableHeight()
     local height = 0
-    for _, group in ipairs(ControlsHelp.groups()) do
+    for _, group in ipairs(keyGroups) do
         height = height + KEY_GROUP_H + #group.rows * KEY_ROW_H
     end
     return height
@@ -516,7 +527,7 @@ local function keybindingRows(ctx)
     Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Top)
     Gui:setFixedSize(KEY_COLUMNS[3].x + KEY_COLUMNS[3].w, keybindingTableHeight())
     local y = 0
-    for _, group in ipairs(ControlsHelp.groups()) do
+    for _, group in ipairs(keyGroups) do
         MenuStyle.beginAt(ctx, 0, y, KEY_COLUMNS[3].x + KEY_COLUMNS[3].w, KEY_GROUP_H)
         Gui:text(group.title, MenuStyle.fontOf("medium", 20), C.heading)
         Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Bottom)
