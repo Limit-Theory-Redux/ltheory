@@ -39,7 +39,7 @@
 ---@field rank integer|nil faction gear: the rank that awards it, 1..4
 ---@field pattern string|nil a Mk II pattern: the fitting it is reverse-engineered from
 ---@field keystone boolean|nil true for Large/Capital Keystone (K) capstone modules
----@overload fun(args: table): FittingDefinition
+---@overload fun(args: FittingDefinitionArgs): FittingDefinition
 local FittingDefinition = Class("FittingDefinition")
 
 --- Where a fitting goes.
@@ -105,7 +105,7 @@ function FittingDefinition.new(args)
         or s == FittingDefinition.Slot.Auxiliary or s == FittingDefinition.Slot.Keystone,
         "fitting '" .. args.name .. "' needs a slot of 'weapon', 'module', 'auxiliary', or 'keystone'")
     ---@class FittingDefinition
-    local self = setmetatable({}, FittingDefinition --[[@as table]])
+    local self = setmetatable({}, FittingDefinition --[[@as table<string, unknown>]])
     self.id = args.id
     self.displayName = args.displayName or args.name
     self.name = (args.name:gsub("[^%w]", ""))

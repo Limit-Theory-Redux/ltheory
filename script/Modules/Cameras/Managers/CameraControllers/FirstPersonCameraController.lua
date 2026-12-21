@@ -2,6 +2,16 @@ local CameraController = require("Modules.Cameras.Managers").CameraController
 local PhysicsComponents = require("Modules.Physics.Components")
 local FreeLook = require("Modules.Cameras.FreeLook")
 
+---@class FirstPersonCameraConfig
+---@field eyeOffset? Vec3f|number
+---@field mouseSensitivity? number
+---@field initialYaw? number
+---@field initialPitch? number
+---@field minPitch? number
+---@field maxPitch? number
+---@field smoothing? number
+---@field followRotation? boolean
+
 ---@class FirstPersonCameraController : CameraController
 ---@field target Entity|nil The entity to attach to
 ---@field eyeOffset Vec3f Offset from target position (eye height)
@@ -18,7 +28,7 @@ local FreeLook = require("Modules.Cameras.FreeLook")
 ---@field justCaptured boolean Whether the mouse was just captured this frame
 ---@field wasCapturedLastFrame boolean Whether the mouse was captured last frame
 ---@field followRotation boolean Whether to follow target's rotation
----@overload fun(entity: Entity, config?: table): FirstPersonCameraController
+---@overload fun(entity: Entity, config?: FirstPersonCameraConfig): FirstPersonCameraController
 local FirstPersonCameraController = Subclass("FirstPersonCameraController", CameraController, function(self, entity, config)
     ---@cast self FirstPersonCameraController
     ---@cast entity Entity

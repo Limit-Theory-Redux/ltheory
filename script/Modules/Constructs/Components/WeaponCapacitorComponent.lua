@@ -78,6 +78,9 @@ end
 ---@field allocated number
 ---@field ready boolean
 
+---@alias WeaponCapacitorBankSpec { id?: string|number, groupId?: integer, supportedSizeClasses?: string|string[], charge?: number, maxCharge?: number, chargeRate?: number }
+---@alias WeaponCapacitorConfig WeaponCapacitorBankSpec[]|{ banks?: WeaponCapacitorBankSpec[], policies?: table<integer, { id: integer }> }
+
 ---@class WeaponCapacitorComponent: Component
 ---@field banks CapacitorBank[]
 ---@field banksById table<string, CapacitorBank>
@@ -86,7 +89,7 @@ end
 ---@field scopes table<string, CapacitorReservation> by owner and request (WeaponSystem's ledger)
 ---@field reservationSerial integer
 ---@field policies table<integer, { id: integer }> by fire mode
----@overload fun(config?: table): WeaponCapacitorComponent
+---@overload fun(config?: WeaponCapacitorConfig): WeaponCapacitorComponent
 local WeaponCapacitorComponent = Subclass("WeaponCapacitorComponent", Component, function(self, config)
     ---@cast self WeaponCapacitorComponent
     self:setComponentName("WeaponCapacitor")

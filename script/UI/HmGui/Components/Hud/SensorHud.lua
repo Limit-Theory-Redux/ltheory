@@ -358,7 +358,7 @@ local TargetHologram = {
     },
     turnRate = 2, -- how quickly it turns to how it lies (and back), per second
     flash = 0.3,  -- a hit's flash, seconds
-    meshLists = setmetatable({}, { __mode = "k" }) --[[@as table<any, Mesh[]>]],
+    meshLists = setmetatable({}, { __mode = "k" }) --[[@as table<unknown, Mesh[]>]],
 }
 
 --- The meshes of a sensor object's entity; nil when it has none (an object

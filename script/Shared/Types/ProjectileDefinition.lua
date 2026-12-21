@@ -29,7 +29,7 @@ function ProjectileDefinition.new(args)
     end
 
     ---@class ProjectileDefinition
-    local definition = setmetatable({}, ProjectileDefinition --[[@as table]])
+    local definition = setmetatable({}, ProjectileDefinition --[[@as table<string, unknown>]])
     definition.kind = Enums.Weapon.Effect.Projectile
     for field, value in pairs(args --[[@as table<string, TableVal>]]) do
         (definition --[[@as table<string, TableVal>]])[field] = value

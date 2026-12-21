@@ -5,8 +5,8 @@ local Component = require("Core.ECS.Component")
 --- the ore each rock holds. Empty or nil for a field the ruleset says nothing
 --- about; mining then falls back to `[fallback]` in res/data/ores.toml.
 ---@class CompositionComponent: Component
----@overload fun(self: CompositionComponent, composition: table|nil): CompositionComponent subclass internal
----@overload fun(composition: table|nil): CompositionComponent subclass external
+---@overload fun(self: CompositionComponent, composition: { id: integer, weight: number }[]|nil): CompositionComponent subclass internal
+---@overload fun(composition: { id: integer, weight: number }[]|nil): CompositionComponent subclass external
 local CompositionComponent = Subclass("CompositionComponent", Component, function(self, composition)
     self:setComponentName("CelestialCompositionComponent")
     self:setComposition(composition)

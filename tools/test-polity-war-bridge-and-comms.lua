@@ -207,7 +207,7 @@ end
 -- Test 3: NpcSystem doctrine & raid role budgets + spawn caps
 -- ---------------------------------------------------------------------------
 print("Test 3: NpcSystem doctrine & raid role budgets")
-local loaded = package.loaded --[[@as table<string, table|nil>]]
+local loaded = package.loaded --[[@as table<string, table<string, TableVal>|nil>]]
 loaded["Modules.NPC.Systems.NpcSystem"] = nil
 -- Provide minimal stubs for engine/rendering dependencies of NpcSystem.lua
 for _, mod in ipairs({

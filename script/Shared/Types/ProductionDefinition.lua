@@ -11,6 +11,15 @@
 ---@field item ItemDefinition
 ---@field count integer
 
+---@class ProductionDefinitionArgs
+---@field id integer
+---@field name string
+---@field displayName? string
+---@field class string
+---@field duration number
+---@field inputs RecipeEntry[]|nil
+---@field outputs RecipeEntry[]|nil
+
 ---@class ProductionDefinition
 ---@field id integer
 ---@field name string
@@ -19,7 +28,7 @@
 ---@field inputs RecipeEntry[]
 ---@field outputs RecipeEntry[]
 ---@field duration number seconds for one run at Legacy's pace
----@overload fun(args: table): ProductionDefinition
+---@overload fun(args: ProductionDefinitionArgs): ProductionDefinition
 local ProductionDefinition = Class("ProductionDefinition")
 
 --- What kind of place runs a recipe (Legacy's P0..P4).
@@ -31,13 +40,13 @@ ProductionDefinition.Class = {
     Misc       = "Misc",       -- P4: everything else
 }
 
----@param args { id: integer, name: string, displayName?: string, class: string, duration: number, inputs: RecipeEntry[]|nil, outputs: RecipeEntry[]|nil }
+---@param args ProductionDefinitionArgs
 ---@return ProductionDefinition
 function ProductionDefinition.new(args)
     assert(args.name, "ProductionDefinition needs a name")
     assert(args.class, "production '" .. args.name .. "' needs a class")
     ---@class ProductionDefinition
-    local self = setmetatable({}, ProductionDefinition --[[@as table]])
+    local self = setmetatable({}, ProductionDefinition --[[@as table<string, unknown>]])
     self.id = args.id
     self.displayName = args.displayName or args.name
     self.name = (args.name:gsub("[^%w]", ""))

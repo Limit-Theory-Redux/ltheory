@@ -45,7 +45,7 @@ function LaserProfileDefinition.new(args)
     end
 
     ---@class LaserProfileDefinition
-    local definition = setmetatable({}, LaserProfileDefinition --[[@as table]])
+    local definition = setmetatable({}, LaserProfileDefinition --[[@as table<string, unknown>]])
     definition.kind = Enums.Weapon.Effect.Beam
     for field, value in pairs(args --[[@as table<string, TableVal>]]) do
         (definition --[[@as table<string, TableVal>]])[field] = value

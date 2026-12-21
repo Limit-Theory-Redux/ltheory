@@ -295,12 +295,26 @@ def find_suppressions(rel_path: str, text: str) -> list[Diagnostic]:
         patterns = (*SUPPRESSION_PATTERNS, *META_MANUAL_SUPPRESSION_PATTERNS)
     found: list[Diagnostic] = []
     for number, line in enumerate(text.splitlines(), start=1):
+        matched = False
         for pattern, message in patterns:
             match = pattern.search(line)
             if match:
                 found.append(Diagnostic("suppression", rel_path, number, match.start() + 1, "error",
                                         "suppression", message))
+                matched = True
                 break
+        if not matched:
+            as_col = any_annotations.find_inline_as_any(line)
+            if as_col is not None:
+                found.append(Diagnostic(
+                    "suppression",
+                    rel_path,
+                    number,
+                    as_col,
+                    "error",
+                    "suppression",
+                    "`@as` with `any` turns type checking off for a value: give it its real type",
+                ))
     return found
 
 
@@ -352,12 +366,15 @@ def check_untyped_params(target_set: set[str] | None) -> list[Diagnostic]:
 
 
 def scan_loose_tables() -> dict[str, list[loose_tables.LooseTable]]:
-    """Every checked file's bare `table` annotations."""
+    """Every checked file's bare `table` annotations (excluding auto-generated meta/)."""
     found = {}
     for path in list_checked_lua_files():
+        rel = normalize_rel_path(path)
+        if rel.startswith(f"{META_LUA_DIR}/"):
+            continue
         hits = loose_tables.scan(path.read_text(encoding="utf-8", errors="replace"))
         if hits:
-            found[normalize_rel_path(path)] = hits
+            found[rel] = hits
     return found
 
 
@@ -370,9 +387,10 @@ def check_loose_tables(target_set: set[str] | None) -> list[Diagnostic]:
     diags: list[Diagnostic] = []
     for rel, (n, allowed) in result.over.items():
         for hit in found.get(rel, []):
+            tag_label = "--[[@as ...]]" if hit.tag == "as" else f"---@{hit.tag}"
             diags.append(Diagnostic(
                 "loose-tables", rel, hit.line, hit.col, "error", "loose-table",
-                f"bare `table` in `---@{hit.tag}` disables LuaLS field and shape checks: "
+                f"bare `table` in `{tag_label}` disables LuaLS field and shape checks: "
                 f"use a `---@class`, inline record, or `table<K, V>`; this file may have {allowed} such, it has {n}"))
     for rel, (n, allowed) in result.stale.items():
         diags.append(Diagnostic(
@@ -412,9 +430,10 @@ def check_any_annotations(
     diags: list[Diagnostic] = []
     for rel, (n, allowed) in result.over.items():
         for hit in hits_by_file.get(rel, []):
+            tag_label = "--[[@as ...]]" if hit.tag == "as" else f"---@{hit.tag}"
             diags.append(Diagnostic(
                 "any-annotations", rel, hit.line, hit.col, "error", "any-annotation",
-                f"explicit `any` in `---@{hit.tag}` disables LuaLS field, nil, and shape checks: "
+                f"explicit `any` in `{tag_label}` disables LuaLS field, nil, and shape checks: "
                 f"use a concrete `---@class`, inline record, generic, or `unknown`; "
                 f"this file may have {allowed} such, it has {n}"))
     for rel, (n, allowed) in result.stale.items():
