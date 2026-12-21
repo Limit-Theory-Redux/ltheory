@@ -35,6 +35,10 @@ local DEFAULT_TARGET_POINT = {
 -- further out are not tracked at all.
 local ENGAGEMENT_RANGE_FACTOR = 2.0
 
+-- Interval (seconds) between full per-mount target re-scores when the
+-- candidate set is stable and every assigned mount target stays valid/in range.
+local TARGET_RESCORE_INTERVAL = 0.1
+
 -- Pulse effect structs come from a memory pool and are never freed by the
 -- projectile code (Pulse's destructor expects a reference-counted source),
 -- so spent ones are kept here and reused.
@@ -73,6 +77,7 @@ end
 ---it lives, so the weapon systems can compare records across frames).
 ---@class WeaponContact
 ---@field id EntityId
+---@field trackKey string|nil cached tostring(id)
 ---@field entity Entity
 ---@field body RigidBody
 ---@field enabled boolean
@@ -250,6 +255,41 @@ end
 ---@field weaponRoleByMount table<string, string> mount id -> its weapon's Weapon.CombatRole
 ---@field lastImpact? table<string, any>
 ---@field lastBeamImpact? table<string, any>
+---@field _mountTargetEntities table<RigidBody, WeaponContact>
+---@field _contactTrackKeys table<RigidBody, string>
+---@field _liveTrackKeys table<string, boolean>
+---@field _mountTargetByMount table<string, RigidBody>
+---@field _mountSurfaces table<string, TargetSurface>
+---@field _mountTargetPointSeeds table<string, integer>
+---@field _contactBodies RigidBody[]
+---@field _liveTrackKeyList string[]
+---@field contactTrackKeyList string[]|nil
+---@field _rescoreTimer number
+---@field _lastCandidateCount integer
+---@field _lastFocusTargetEntity Entity|nil
+---@field _lastMountFocus table<string, Entity>
+---@field _hasValidAssignment boolean
+---@field _aiAssignedScratch table<string, boolean>|nil
+---@field _aiAssignedKeys string[]|nil
+---@field _aiCandidatesScratch WeaponContact[]|nil
+---@field _aiFilteredScratch (WeaponContact|AITargetRecord)[]|nil
+---@field _aiTargetRecordScratch AITargetRecord|nil
+---@field _aiDefaultConfig WeaponAIConfig|nil
+---@field _aiDefaultConfigWeapon WeaponDefinition|nil
+---@field _trackingByMountScratch table<string, WeaponMountTracking>|nil
+---@field _trackingEntryScratch table<string, WeaponMountTracking>|nil
+---@field _fireSolutionScratch table<string, WeaponFireSolution>|nil
+---@field _interceptScratch table<string, WeaponIntercept>|nil
+---@field _aimResultScratch table<string, TurretAimResult>|nil
+---@field _accuracyScratch table<string, { position: Position, offset: Vec3f, angles: Vec3f }>|nil
+---@field _sampleScratch table<string, TargetPointSample>|nil
+---@field _worldTargetPointScratch table<string, Position>|nil
+---@field _readyByMountScratch table<string, boolean>|nil
+---@field _weaponByMountScratch table<string, WeaponDefinition>|nil
+---@field _fireableScratch table<string, boolean>|nil
+---@field _pdShotsScratch string[]|nil
+---@field _pdPlanScratch WeaponFirePlan|nil
+---@field _firePlanScratch WeaponFirePlan|nil
 ---@overload fun(construction: ArmedShipConstruction, options: WeaponBatteryOptions|nil): WeaponBattery
 local WeaponBattery = Class("WeaponBattery", function(self, construction, options)
     ---@cast self WeaponBattery
@@ -344,6 +384,20 @@ local WeaponBattery = Class("WeaponBattery", function(self, construction, option
     self.engagementRange = options.engagementRange or longestRange * ENGAGEMENT_RANGE_FACTOR
 
     self.manualTrigger = false
+    -- Pre-allocated scratch tables reused by assignTargets (cleared in place)
+    self._mountTargetEntities = {}
+    self._contactTrackKeys = {}
+    self._liveTrackKeys = {}
+    self._mountTargetByMount = {}
+    self._mountSurfaces = {}
+    self._mountTargetPointSeeds = {}
+    self._contactBodies = {}
+    self._liveTrackKeyList = {}
+    self._rescoreTimer = 0
+    self._lastCandidateCount = 0
+    self._lastFocusTargetEntity = nil
+    self._lastMountFocus = {}
+    self._hasValidAssignment = false
     if options.aiActive ~= nil then
         self:setAIActive(options.aiActive)
     end
@@ -477,11 +531,46 @@ end
 ---its role, in range, else the nearest one), and choose the focus target
 ---while the AI is off. Runs before the physics step; the AI picks its own
 ---focus after it.
-function WeaponBattery:assignTargets()
+---@param dt number|nil optional step delta; when provided, throttles full re-scoring while targets are stable
+function WeaponBattery:assignTargets(dt)
     local candidates = self.targetCandidates
+    local candidateCount = #candidates
     local aiActive = self.control:isActive()
 
-    if #candidates == 0 then
+    local contactBodies = self._contactBodies
+    local liveTrackKeyList = self._liveTrackKeyList
+    local mountTargetEntities = self._mountTargetEntities
+    local contactTrackKeys = self._contactTrackKeys
+    local liveTrackKeys = self._liveTrackKeys
+    local mountTargetByMount = self._mountTargetByMount
+    local mountSurfaces = self._mountSurfaces
+    local mountTargetPointSeeds = self._mountTargetPointSeeds
+    local mountIds = self.mountIds
+    local mountCount = #mountIds
+
+    if candidateCount == 0 then
+        if contactBodies then
+            for i = #contactBodies, 1, -1 do
+                local body = contactBodies[i]
+                mountTargetEntities[body] = nil
+                contactTrackKeys[body] = nil
+                contactBodies[i] = nil
+            end
+        end
+        if liveTrackKeyList then
+            for i = #liveTrackKeyList, 1, -1 do
+                liveTrackKeys[liveTrackKeyList[i]] = nil
+                liveTrackKeyList[i] = nil
+            end
+        end
+        if mountTargetByMount then
+            for i = 1, mountCount do
+                local mountId = mountIds[i]
+                mountTargetByMount[mountId] = nil
+                mountSurfaces[mountId] = nil
+                mountTargetPointSeeds[mountId] = nil
+            end
+        end
         self.mountTargetByMount = nil
         self.mountTargetEntities = nil
         self.contactRecords = nil
@@ -489,6 +578,10 @@ function WeaponBattery:assignTargets()
         self.mountSurfaces = nil
         self.mountTargetPointSeeds = nil
         self.contactTracks = nil
+        self.contactTrackKeyList = nil
+        self._hasValidAssignment = false
+        self._rescoreTimer = 0
+        self._lastCandidateCount = 0
         if not aiActive then
             self.weaponTargetEntity = nil
             self.weaponTargetBody = nil
@@ -497,56 +590,136 @@ function WeaponBattery:assignTargets()
         return
     end
 
+    -- Clear contact lookup tables in place via dense key arrays
+    for i = #contactBodies, 1, -1 do
+        local body = contactBodies[i]
+        mountTargetEntities[body] = nil
+        contactTrackKeys[body] = nil
+        contactBodies[i] = nil
+    end
+    for i = #liveTrackKeyList, 1, -1 do
+        liveTrackKeys[liveTrackKeyList[i]] = nil
+        liveTrackKeyList[i] = nil
+    end
+
     -- body -> candidate record, read by AIWeaponSystem and the tracking
-    ---@type table<RigidBody, WeaponContact>
-    local mountTargetEntities = {}
-    ---@type table<RigidBody, string>
-    local contactTrackKeys = {}
-    ---@type table<string, boolean>
-    local liveTrackKeys = {}
-    for _, candidate in ipairs(candidates) do
-        local key = tostring(candidate.id)
-        contactTrackKeys[candidate.body] = key
-        liveTrackKeys[key] = true
-        mountTargetEntities[candidate.body] = candidate
+    local bodyCount = 0
+    local keyCount = 0
+    for i = 1, candidateCount do
+        local candidate = candidates[i]
+        local key = candidate.trackKey
+        if not key then
+            key = tostring(candidate.id)
+            candidate.trackKey = key
+        end
+        local body = candidate.body
+        if mountTargetEntities[body] == nil then
+            bodyCount = bodyCount + 1
+            contactBodies[bodyCount] = body
+        end
+        contactTrackKeys[body] = key
+        mountTargetEntities[body] = candidate
+        if not liveTrackKeys[key] then
+            liveTrackKeys[key] = true
+            keyCount = keyCount + 1
+            liveTrackKeyList[keyCount] = key
+        end
     end
     self.mountTargetEntities = mountTargetEntities
     self.contactRecords = mountTargetEntities
     self.contactTrackKeys = contactTrackKeys
-    -- Drop the motion tracks of contacts that are gone
-    for key in pairs(self.contactTracks or {}) do
-        if not liveTrackKeys[key] then
-            self.contactTracks[key] = nil
+    -- Drop the motion tracks of contacts that are gone using dense key list
+    local contactTracks = self.contactTracks
+    local trackKeyList = self.contactTrackKeyList
+    if contactTracks and trackKeyList then
+        for i = #trackKeyList, 1, -1 do
+            local key = trackKeyList[i]
+            if not liveTrackKeys[key] then
+                contactTracks[key] = nil
+                local last = #trackKeyList
+                if i ~= last then
+                    trackKeyList[i] = trackKeyList[last]
+                end
+                trackKeyList[last] = nil
+            end
         end
     end
 
-    ---@type table<string, RigidBody>
-    local mountTargetByMount = {}
-    ---@type table<string, TargetSurface>
-    local mountSurfaces = {}
-    ---@type table<string, integer>
-    local mountTargetPointSeeds = {}
     local range = math.max(self.longestRange or 0, self.weapon and self.weapon.range or 0) * 0.95
-    for _, mountId in ipairs(self.mountIds) do
-        local mount = self.turretsById[mountId]
-        if mount and mount.body then
-            local origin = mount.body:getPos()
-            local chosen = WeaponSystem:chooseBestTarget(
-                mount,
-                candidates,
-                origin,
-                range,
-                self.weaponRoleByMount[mountId],
-                self.mountFocus[mountId] or self.focusTargetEntity)
-                -- Nothing in range: track the nearest so the turret stays ready
-                or WeaponSystem:selectNearestTarget(origin, candidates, math.huge)
-            if chosen then
-                resolveTargetShape(chosen)
-                mountTargetByMount[mountId] = chosen.body
-                mountSurfaces[mountId] = chosen.surface
-                mountTargetPointSeeds[mountId] = chosen.targetPointSeed
+    local rangeSquared = range * range
+    local lastMountFocus = self._lastMountFocus
+    local mountFocus = self.mountFocus
+    local turretsById = self.turretsById
+
+    -- Check if we can throttle full per-mount re-scoring this tick
+    local canReuse = dt ~= nil and dt > 0
+        and self._hasValidAssignment
+        and (self._rescoreTimer + dt) < TARGET_RESCORE_INTERVAL
+        and candidateCount == self._lastCandidateCount
+        and self.focusTargetEntity == self._lastFocusTargetEntity
+    if canReuse then
+        for i = 1, mountCount do
+            local mountId = mountIds[i]
+            if mountFocus[mountId] ~= lastMountFocus[mountId] then
+                canReuse = false
+                break
+            end
+            local mount = turretsById[mountId]
+            if mount and mount.body then
+                local assignedBody = mountTargetByMount[mountId]
+                local assigned = assignedBody and mountTargetEntities[assignedBody]
+                if not assigned or assigned.enabled == false or not assigned.position then
+                    canReuse = false
+                    break
+                end
+                local origin = mount.body:getPos()
+                local dx = assigned.position.x - origin.x
+                local dy = assigned.position.y - origin.y
+                local dz = assigned.position.z - origin.z
+                if dx * dx + dy * dy + dz * dz > rangeSquared then
+                    canReuse = false
+                    break
+                end
             end
         end
+    end
+
+    if canReuse then
+        self._rescoreTimer = self._rescoreTimer + dt
+    else
+        self._rescoreTimer = 0
+        self._lastCandidateCount = candidateCount
+        self._lastFocusTargetEntity = self.focusTargetEntity
+        local weaponRoleByMount = self.weaponRoleByMount
+        local focusTargetEntity = self.focusTargetEntity
+        for i = 1, mountCount do
+            local mountId = mountIds[i]
+            local focusOverride = mountFocus[mountId]
+            lastMountFocus[mountId] = focusOverride
+            mountTargetByMount[mountId] = nil
+            mountSurfaces[mountId] = nil
+            mountTargetPointSeeds[mountId] = nil
+            local mount = turretsById[mountId]
+            if mount and mount.body then
+                local origin = mount.body:getPos()
+                local chosen = WeaponSystem:chooseBestTarget(
+                    mount,
+                    candidates,
+                    origin,
+                    range,
+                    weaponRoleByMount[mountId],
+                    focusOverride or focusTargetEntity)
+                    -- Nothing in range: track the nearest so the turret stays ready
+                    or WeaponSystem:selectNearestTarget(origin, candidates, math.huge)
+                if chosen then
+                    resolveTargetShape(chosen)
+                    mountTargetByMount[mountId] = chosen.body
+                    mountSurfaces[mountId] = chosen.surface
+                    mountTargetPointSeeds[mountId] = chosen.targetPointSeed
+                end
+            end
+        end
+        self._hasValidAssignment = true
     end
     self.mountTargetByMount = mountTargetByMount
     self.mountSurfaces = mountSurfaces
@@ -602,7 +775,32 @@ function WeaponBattery:spawnBeam(mount, solution, weapon, shotSerial)
     assert(weapon.effect.kind == Enums.Weapon.Effect.Beam,
         "projectile weapons cannot spawn beams")
     local presentation = WeaponRegistry:getPresentation(weapon)
-    local beamTargetPoint = solution.targetPoint or solution.position
+    -- Copy scratch Position/Vec3f/BeamSwayBasis values so long-lived beams never alias per-mount scratch state
+    local rawTargetPoint = solution.targetPoint or solution.position
+    local beamTargetPoint = rawTargetPoint
+        and Position(rawTargetPoint.x, rawTargetPoint.y, rawTargetPoint.z)
+        or nil
+    local rawTargetLocal = solution.targetPointLocal
+    local targetPointLocal = rawTargetLocal
+        and Vec3f(rawTargetLocal.x, rawTargetLocal.y, rawTargetLocal.z)
+        or nil
+    local rawAimAngles = solution.aimAngles
+    local aimAngles = rawAimAngles
+        and Vec3f(rawAimAngles.x, rawAimAngles.y, rawAimAngles.z)
+        or nil
+    local rawBasis = solution.swayBasis
+    local swayBasis = rawBasis and {
+        distance = rawBasis.distance,
+        lookX = rawBasis.lookX,
+        lookY = rawBasis.lookY,
+        lookZ = rawBasis.lookZ,
+        rightX = rawBasis.rightX,
+        rightY = rawBasis.rightY,
+        rightZ = rawBasis.rightZ,
+        upX = rawBasis.upX,
+        upY = rawBasis.upY,
+        upZ = rawBasis.upZ,
+    } or nil
     local entity = ConstructEntities.Beam(shotSerial, {}, {
         source = mount.entity,
         target = (self:getMountTarget(mount.mountId)),
@@ -611,11 +809,11 @@ function WeaponBattery:spawnBeam(mount, solution, weapon, shotSerial)
         damagePerSecond = WeaponRegistry:getDamagePerSecond(weapon),
         duration = weapon.beamDuration or weapon.effect.duration or weapon.cooldown,
         targetPoint = beamTargetPoint,
-        targetPointLocal = solution.targetPointLocal,
-        aimAngles = solution.aimAngles,
+        targetPointLocal = targetPointLocal,
+        aimAngles = aimAngles,
         swayPhase = solution.swayPhase,
         swayTime = solution.swayTime,
-        swayBasis = solution.swayBasis,
+        swayBasis = swayBasis,
     })
     local beamCmp = assert(entity:get(ConstructComponents.Beam) --[[@as BeamComponent|nil]],
         "a beam entity has a Beam component")
@@ -804,6 +1002,10 @@ function WeaponBattery:destroy()
     self.mountTargetEntities = nil
     self.contactRecords = nil
     self.contactTracks = nil
+    self.contactTrackKeyList = nil
+    self._hasValidAssignment = false
+    self._rescoreTimer = 0
+    self._lastCandidateCount = 0
     self.weaponTargetEntity = nil
     self.weaponTargetBody = nil
 end

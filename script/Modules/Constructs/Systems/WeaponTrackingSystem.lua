@@ -27,6 +27,10 @@ local interceptOut = require("ffi").new("double[5]")
 local stepOut = require("ffi").new("double[10]")
 
 local EMPTY = {}
+---@type Vec3f|nil
+local zeroVec3 = nil
+---@type Quat|nil
+local identityQuat = nil
 
 ---A contact's filtered motion (`Intercept.StepTrack`), kept per battery or shared by filter settings.
 ---@class ContactTrack
@@ -107,13 +111,6 @@ end
 ---@return Position
 local function copyPosition(value)
     return Position(value.x, value.y, value.z)
-end
-
----@param value Vec3f
----@param amount number
----@return Vec3f
-local function scale(value, amount)
-    return Vec3f(value.x * amount, value.y * amount, value.z * amount)
 end
 
 ---@param body RigidBody
@@ -227,7 +224,7 @@ end
 ---@param config WeaponTrackingConfig
 local function stepTrack(track, contactBody, dt, config)
     local c = contactBody:getPos()
-    local m = getBodyVelocity(contactBody)
+    local m = contactBody:getVelocity()
     local p, v, a = track.position, track.velocity, track.acceleration
     local out = stepOut
     Intercept.StepTrack(p.x, p.y, p.z, v.x, v.y, v.z, a.x, a.y, a.z, track.confidence or 0.2, c.x, c.y, c.z,
@@ -238,7 +235,13 @@ local function stepTrack(track, contactBody, dt, config)
     a.x, a.y, a.z = out[6], out[7], out[8]
     track.confidence = out[9]
     track.rotation = contactBody:getRot()
-    track.angularVelocity = getBodyAngularVelocity(contactBody)
+    local av = contactBody:getVelocityA()
+    local trackAv = track.angularVelocity
+    if trackAv then
+        trackAv.x, trackAv.y, trackAv.z = av.x, av.y, av.z
+    else
+        track.angularVelocity = copyVector(av)
+    end
     track.age = 0
     track.samples = (track.samples or 1) + 1
 end
@@ -270,6 +273,12 @@ function WeaponTrackingSystem:updateContactTrack(state, contactBody, contactKey,
         track = newTrack(contactBody)
         track.frameSerial = frameSerial
         store[contactKey] = track
+        local keyList = state.contactTrackKeyList
+        if not keyList then
+            keyList = {}
+            state.contactTrackKeyList = keyList
+        end
+        keyList[#keyList + 1] = contactKey
         return track
     end
     stepTrack(track, contactBody, dt, config)
@@ -405,6 +414,7 @@ end
 ---@param config WeaponTrackingConfig
 ---@param range number|nil
 ---@param warm WeaponInterceptWarm|nil
+---@param out WeaponIntercept|nil optional scratch intercept table reused in place
 ---@return WeaponIntercept|nil
 function WeaponTrackingSystem:solveIntercept(
     origin,
@@ -415,29 +425,48 @@ function WeaponTrackingSystem:solveIntercept(
     projectileSpeed,
     config,
     range,
-    warm)
+    warm,
+    out)
     assert(origin and originVelocity and track and targetPointLocal and config)
     if projectileSpeed == nil or projectileSpeed <= ROOT_EPSILON then
         return nil
     end
 
     -- The aimed point off the track's centre, in world axes (its spin carries it round, `Intercept`).
-    local offset = scale(targetPointLocal, targetScale)
-    if track.rotation then offset = track.rotation:mulV(offset) end
+    local ox = targetPointLocal.x * targetScale
+    local oy = targetPointLocal.y * targetScale
+    local oz = targetPointLocal.z * targetScale
+    local q = track.rotation
+    if q then
+        ox, oy, oz = rotate(q.x, q.y, q.z, q.w, ox, oy, oz)
+    end
     local p, v, a, w = track.position, track.velocity, track.acceleration, track.angularVelocity
     ---@type table<integer, number>
-    local out = interceptOut
+    local solveOut = interceptOut
     local kind = Intercept.Solve(origin.x, origin.y, origin.z, originVelocity.x, originVelocity.y, originVelocity.z,
-        p.x, p.y, p.z, v.x, v.y, v.z, a.x, a.y, a.z, offset.x, offset.y, offset.z,
+        p.x, p.y, p.z, v.x, v.y, v.z, a.x, a.y, a.z, ox, oy, oz,
         w and w.x or 0, w and w.y or 0, w and w.z or 0, projectileSpeed, config.predictionHorizon, range or 0,
-        config.turnRateFloor, config.turnRateLimit, config.predictionDamping, warm and warm.time or 0, out, 5)
+        config.turnRateFloor, config.turnRateLimit, config.predictionDamping, warm and warm.time or 0, solveOut, 5)
     if kind == 0 then return nil end
-    if warm then warm.time = out[4] > 0 and out[4] or nil end
+    if warm then warm.time = solveOut[4] > 0 and solveOut[4] or nil end
+    local model = kind == 1 and "intercept" or "closest-approach"
+    if out then
+        out.time = solveOut[0]
+        local pos = out.position
+        if pos then
+            pos.x, pos.y, pos.z = solveOut[1], solveOut[2], solveOut[3]
+        else
+            out.position = Position(solveOut[1], solveOut[2], solveOut[3])
+        end
+        out.confidence = track.confidence
+        out.model = model
+        return out
+    end
     return {
-        time = out[0],
-        position = Position(out[1], out[2], out[3]),
+        time = solveOut[0],
+        position = Position(solveOut[1], solveOut[2], solveOut[3]),
         confidence = track.confidence,
-        model = kind == 1 and "intercept" or "closest-approach",
+        model = model,
     }
 end
 
@@ -449,8 +478,11 @@ end
 ---@param time number
 ---@param surfaceOverride TargetSurface|nil
 ---@param _cache table<string, unknown>|nil
+---@param outSample TargetPointSample|nil optional scratch sample table reused in place
+---@param outWorldPoint Position|nil optional scratch world Position reused in place
 ---@return Position worldPoint, Vec3f|nil localPoint, TargetPointSample|nil sample
-function WeaponTrackingSystem:getTargetPoint(state, sourcePosition, targetPosition, targetBody, seed, time, surfaceOverride, _cache)
+function WeaponTrackingSystem:getTargetPoint(
+    state, sourcePosition, targetPosition, targetBody, seed, time, surfaceOverride, _cache, outSample, outWorldPoint)
     local surface = surfaceOverride
     if not surface then
         -- No known surface: aim at body center.
@@ -480,12 +512,18 @@ function WeaponTrackingSystem:getTargetPoint(state, sourcePosition, targetPositi
     else
         options.viewDirection = nil
     end
-    local sample = WeaponSystem:sampleTargetPoint(surface, seed, time, options)
+    local sample = WeaponSystem:sampleTargetPoint(surface, seed, time, options, outSample)
     -- Into the world: scaled, turned with the target, from its centre.
     local p = sample.position
     local s = targetBody.getScale and targetBody:getScale() or 1
     local wx, wy, wz = p.x * s, p.y * s, p.z * s
     if q then wx, wy, wz = rotate(q.x, q.y, q.z, q.w, wx, wy, wz) end
+    if outWorldPoint then
+        outWorldPoint.x = targetPosition.x + wx
+        outWorldPoint.y = targetPosition.y + wy
+        outWorldPoint.z = targetPosition.z + wz
+        return outWorldPoint, p, sample
+    end
     return Position(targetPosition.x + wx, targetPosition.y + wy, targetPosition.z + wz), p, sample
 end
 
@@ -514,6 +552,15 @@ function WeaponTrackingSystem:update(state, dt)
         return
     end
 
+    local turrets = state.turrets or EMPTY
+    local turretCount = #turrets
+
+    local trackingByMount = state._trackingByMountScratch
+    if not trackingByMount then
+        trackingByMount = {}
+        state._trackingByMountScratch = trackingByMount
+    end
+
     -- Multi-target: mounts may carry their own assignments even without a
     -- battery-wide focus. The gate passes if ANY engagement exists.
     local hasAssignments = state.mountTargetByMount ~= nil and next(state.mountTargetByMount) ~= nil
@@ -521,49 +568,111 @@ function WeaponTrackingSystem:update(state, dt)
     if not targetBody and not hasAssignments then
         local targetKey = nil
         clearComponent(component, targetKey)
-        state.trackingByMount = {}
-        -- Drop per-turret solutions so nothing remains fireable.
-        for _, mount in ipairs(state.turrets or {}) do
+        for i = 1, turretCount do
+            local mount = turrets[i]
+            trackingByMount[mount.mountId] = nil
             mount.component.ready = false
             mount.component.fireSolution = nil
             mount.component.hasLineOfSight = false
             mount.component.inRange = false
         end
+        state.trackingByMount = trackingByMount
         return
     end
 
     component.sampleTime = (component.sampleTime or 0) + dt
     state.targetPointTime = (state.targetPointTime or 0) + dt
     state.aimStep = (state.aimStep or 0) + 1
-    state.beamSwayBasisByMount = state.beamSwayBasisByMount or {}
+    local beamSwayBasisByMount = state.beamSwayBasisByMount
+    if not beamSwayBasisByMount then
+        beamSwayBasisByMount = {}
+        state.beamSwayBasisByMount = beamSwayBasisByMount
+    end
 
-    ---@type table<string, WeaponMountTracking>
-    local trackingByMount = {}
+    local trackingEntryScratch = state._trackingEntryScratch
+    if not trackingEntryScratch then
+        trackingEntryScratch = {}
+        state._trackingEntryScratch = trackingEntryScratch
+    end
+    local fireSolutionScratch = state._fireSolutionScratch
+    if not fireSolutionScratch then
+        fireSolutionScratch = {}
+        state._fireSolutionScratch = fireSolutionScratch
+    end
+    local interceptScratch = state._interceptScratch
+    if not interceptScratch then
+        interceptScratch = {}
+        state._interceptScratch = interceptScratch
+    end
+    local aimResultScratch = state._aimResultScratch
+    if not aimResultScratch then
+        aimResultScratch = {}
+        state._aimResultScratch = aimResultScratch
+    end
+    local accuracyScratch = state._accuracyScratch
+    if not accuracyScratch then
+        accuracyScratch = {}
+        state._accuracyScratch = accuracyScratch
+    end
+    local sampleScratch = state._sampleScratch
+    if not sampleScratch then
+        sampleScratch = {}
+        state._sampleScratch = sampleScratch
+    end
+    local worldPointScratch = state._worldTargetPointScratch
+    if not worldPointScratch then
+        worldPointScratch = {}
+        state._worldTargetPointScratch = worldPointScratch
+    end
+
+    if not zeroVec3 then
+        zeroVec3 = Vec3f(0, 0, 0)
+    end
+    if not identityQuat then
+        identityQuat = Quat.Identity()
+    end
+
     -- Fixed seeds: each turn draws the same values; contacts vary them by their own point seed
     local targetPointRng = streamOf(state, "targetPoint", 0)
     local beamSwayRng = streamOf(state, "beamSway", 0)
-    for mountIndex, mount in ipairs(state.turrets or {}) do
+    local mountTargetByMount = state.mountTargetByMount
+    local mountSurfaces = state.mountSurfaces
+    local mountTargetPointSeeds = state.mountTargetPointSeeds
+    local contactTrackKeys = state.contactTrackKeys
+    local beamEffectKind = Enums.Weapon.Effect.Beam
+    for mountIndex = 1, turretCount do
+        local mount = turrets[mountIndex]
+        local mountId = mount.mountId
         local turret = mount.component
         local weapon = resolveWeapon(turret)
         local effect = weapon.effect
         assert(effect, "ship weapon has no effect definition: " .. tostring(turret.weaponId))
         local sourcePosition = mount.body:getPos()
-        local sourceVelocity = getBodyVelocity(mount.body)
+        local sourceVelocity = mount.body:getVelocity()
         -- Per-mount target: role groups may engage different contacts.
-        local mountTargetBody = state.mountTargetByMount and state.mountTargetByMount[mount.mountId]
+        local mountTargetBody = mountTargetByMount and mountTargetByMount[mountId]
             or targetBody
         if not mountTargetBody then
             -- Other mounts have contacts and this one has none: it holds fire
             turret.ready = false
             turret.fireSolution = nil
+            trackingByMount[mountId] = nil
             goto continue
         end
         local targetPosition = mountTargetBody:getPos()
-        local mountSurface = state.mountSurfaces
-            and state.mountSurfaces[mount.mountId]
-        local pointSeed = state.mountTargetPointSeeds
-            and state.mountTargetPointSeeds[mount.mountId]
-            or 0
+        local mountSurface = mountSurfaces and mountSurfaces[mountId]
+        local pointSeed = mountTargetPointSeeds and mountTargetPointSeeds[mountId] or 0
+
+        local outSample = sampleScratch[mountId]
+        if not outSample then
+            outSample = { position = Vec3f(0, 0, 0), normal = Vec3f(0, 0, 0), triangleIndex = 0 }
+            sampleScratch[mountId] = outSample
+        end
+        local outWorldPoint = worldPointScratch[mountId]
+        if not outWorldPoint then
+            outWorldPoint = Position(0, 0, 0)
+            worldPointScratch[mountId] = outWorldPoint
+        end
         local targetPoint, targetPointLocal = self:getTargetPoint(
             state,
             sourcePosition,
@@ -572,88 +681,126 @@ function WeaponTrackingSystem:update(state, dt)
             targetPointRng:get64() + (pointSeed % 1000),
             state.targetPointTime,
             mountSurface,
-            self:pickCacheOf(state, mount.mountId))
+            self:pickCacheOf(state, mountId),
+            outSample,
+            outWorldPoint)
 
         local trackingConfig = getTrackingConfig(weapon, turret, component)
         -- Each mount solves against ITS OWN target's motion track so role
         -- groups engaging different contacts get correct intercept leads.
         -- A contact with an entity (`contactTrackKeys`) has the track every battery shares.
-        local mountTrackKey = state.contactTrackKeys and state.contactTrackKeys[mountTargetBody]
+        local mountTrackKey = contactTrackKeys and contactTrackKeys[mountTargetBody]
         local mountTrack = mountTrackKey
             and self:contactTrack(mountTargetBody, mountTrackKey, trackingConfig)
             or self:updateContactTrack(state, mountTargetBody, tostring(mountTargetBody), dt, trackingConfig)
         local targetScale = mountTargetBody.getScale
             and mountTargetBody:getScale() or 1
+        local outIntercept = interceptScratch[mountId]
+        if not outIntercept then
+            outIntercept = { time = 0, position = Position(0, 0, 0), confidence = 0, model = "" }
+            interceptScratch[mountId] = outIntercept
+        end
         local solution ---@type WeaponIntercept|nil
         local beamSwayPhase = 0
         ---@type BeamSwayBasis|nil
         local beamSwayBasis
-        if effect.kind == Enums.Weapon.Effect.Beam then
+        if effect.kind == beamEffectKind then
             beamSwayPhase = beamSwayRng:getUniform() * math.pi * 2
+            local prevBasis = beamSwayBasisByMount[mountId]
             beamSwayBasis = BeamAimHelper.getBasis(
                 sourcePosition,
                 targetPoint,
-                state.beamSwayBasisByMount[mount.mountId])
-            state.beamSwayBasisByMount[mount.mountId] = beamSwayBasis
+                prevBasis,
+                prevBasis)
+            beamSwayBasisByMount[mountId] = beamSwayBasis
             -- Beams are instantaneous: aim at the raw current surface point.
             -- Filtered-track prediction would make the beam lag fast ships.
-            solution = {
-                time = 0,
-                position = targetPoint,
-                confidence = 1.0,
-                model = "beam-direct",
-            }
+            outIntercept.time = 0
+            outIntercept.position.x = targetPoint.x
+            outIntercept.position.y = targetPoint.y
+            outIntercept.position.z = targetPoint.z
+            outIntercept.confidence = 1.0
+            outIntercept.model = "beam-direct"
+            solution = outIntercept
         else
             solution = self:solveIntercept(
                 sourcePosition,
                 sourceVelocity,
                 mountTrack,
-                targetPointLocal or Vec3f(0, 0, 0),
+                targetPointLocal or zeroVec3,
                 targetScale,
                 effect.speed,
                 trackingConfig,
                 weapon.range,
                 -- The mount's last intercept, to start from.
-                self:warmOf(state, mount.mountId))
+                self:warmOf(state, mountId),
+                outIntercept)
         end
 
         local aimPosition = solution and solution.position or targetPosition
         local aim = nil
         local fireSolution = nil ---@type WeaponFireSolution|nil
         if solution then
-            local accuracySeed = effect.kind == Enums.Weapon.Effect.Beam
+            local accuracySeed = effect.kind == beamEffectKind
                 and mountIndex
                 or state.aimStep * 17 + mountIndex
+            local outAccuracy = accuracyScratch[mountId]
+            if not outAccuracy then
+                outAccuracy = {
+                    position = Position(0, 0, 0),
+                    offset = Vec3f(0, 0, 0),
+                    angles = Vec3f(0, 0, 0),
+                }
+                accuracyScratch[mountId] = outAccuracy
+            end
             local accurateAim = WeaponSystem:applyAccuracy(
                 sourcePosition,
                 solution.position,
                 weapon,
-                accuracySeed)
-            if effect.kind == Enums.Weapon.Effect.Beam then
-                accurateAim.position = BeamAimHelper.computeEndpoint(
+                accuracySeed,
+                outAccuracy)
+            if effect.kind == beamEffectKind then
+                BeamAimHelper.computeEndpoint(
                     sourcePosition,
                     targetPoint,
                     effect --[[@as BeamDefinition]],
                     state.targetPointTime,
                     beamSwayPhase,
                     accurateAim.angles,
-                    beamSwayBasis)
+                    beamSwayBasis,
+                    accurateAim.position)
             end
-            fireSolution = {
-                time = solution.time,
-                position = accurateAim.position,
-                aimOffset = accurateAim.offset,
-                aimAngles = accurateAim.angles,
-                targetPoint = targetPoint,
-                targetPointLocal = targetPointLocal,
-                swayPhase = beamSwayPhase,
-                swayTime = state.targetPointTime,
-                swayBasis = beamSwayBasis,
-                confidence = solution.confidence,
-                model = solution.model,
-            }
+            fireSolution = fireSolutionScratch[mountId]
+            if fireSolution then
+                fireSolution.time = solution.time
+                fireSolution.position = accurateAim.position
+                fireSolution.aimOffset = accurateAim.offset
+                fireSolution.aimAngles = accurateAim.angles
+                fireSolution.targetPoint = targetPoint
+                fireSolution.targetPointLocal = targetPointLocal
+                fireSolution.swayPhase = beamSwayPhase
+                fireSolution.swayTime = state.targetPointTime
+                fireSolution.swayBasis = beamSwayBasis
+                fireSolution.confidence = solution.confidence
+                fireSolution.model = solution.model
+            else
+                fireSolution = {
+                    time = solution.time,
+                    position = accurateAim.position,
+                    aimOffset = accurateAim.offset,
+                    aimAngles = accurateAim.angles,
+                    targetPoint = targetPoint,
+                    targetPointLocal = targetPointLocal,
+                    swayPhase = beamSwayPhase,
+                    swayTime = state.targetPointTime,
+                    swayBasis = beamSwayBasis,
+                    confidence = solution.confidence,
+                    model = solution.model,
+                }
+                fireSolutionScratch[mountId] = fireSolution
+            end
             aimPosition = fireSolution.position
-            local parentRotation = mount.parentBody and mount.parentBody:getRot() or Quat.Identity()
+            local parentRotation = mount.parentBody and mount.parentBody:getRot() or identityQuat
             local mountRotation = parentRotation * turret:getLocalRotation()
             aim = WeaponSystem:aimTurret(
                 turret,
@@ -662,25 +809,41 @@ function WeaponTrackingSystem:update(state, dt)
                 dt,
                 weapon,
                 mountRotation,
-                trackingConfig)
+                trackingConfig,
+                aimResultScratch[mountId])
+            aimResultScratch[mountId] = aim
             local turretRotation = Quat.FromEuler(aim.yaw, aim.pitch, 0)
             mount.body:setRot(mountRotation * turretRotation)
         else
             turret.ready = false
+            turret.fireSolution = nil
             turret.aimError = math.huge
         end
 
-        trackingByMount[mount.mountId] = {
-            weapon = weapon,
-            solution = fireSolution,
-            aimPosition = aimPosition,
-            aim = aim,
-            sourcePosition = sourcePosition,
-            targetPoint = targetPoint,
+        local entry = trackingEntryScratch[mountId]
+        if entry then
+            entry.weapon = weapon
+            entry.solution = fireSolution
+            entry.aimPosition = aimPosition
+            entry.aim = aim
+            entry.sourcePosition = sourcePosition
+            entry.targetPoint = targetPoint
             -- Per-mount engagement: LOS/damage validation must use the
             -- contact THIS mount is engaging, not the battery focus.
-            targetBody = mountTargetBody,
-        }
+            entry.targetBody = mountTargetBody
+        else
+            entry = {
+                weapon = weapon,
+                solution = fireSolution,
+                aimPosition = aimPosition,
+                aim = aim,
+                sourcePosition = sourcePosition,
+                targetPoint = targetPoint,
+                targetBody = mountTargetBody,
+            }
+            trackingEntryScratch[mountId] = entry
+        end
+        trackingByMount[mountId] = entry
         ::continue::
     end
 

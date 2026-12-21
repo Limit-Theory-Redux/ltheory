@@ -43,6 +43,7 @@ local SAMPLE_POINT_FLOATS = 7
 local samplePointOut = ffi.new("float[?]", SAMPLE_POINT_FLOATS)
 local DEFAULT_MOTION_AMPLITUDE = 0.05
 local DEFAULT_MOTION_FREQUENCY = 0.5
+local EMPTY = {}
 
 ---@class TargetPointSampleOptions
 ---@field motionAmplitude number|nil
@@ -60,10 +61,11 @@ local DEFAULT_MOTION_FREQUENCY = 0.5
 ---@param seed GameSeed deterministic mount seed
 ---@param time number smooth sample time
 ---@param options TargetPointSampleOptions|nil {motionAmplitude, motionFrequency, viewDirection, minFacingDot}
+---@param out TargetPointSample|nil optional scratch output table reused in place
 ---@return TargetPointSample {position, normal, triangleIndex}
-function WeaponSystem:sampleTargetPoint(surface, seed, time, options)
+function WeaponSystem:sampleTargetPoint(surface, seed, time, options, out)
     assert(surface and surface.sample, "target surface needs triangles")
-    options = options or {}
+    options = options or EMPTY
     local view = options.viewDirection
     surface:sample(
         seed or 0,
@@ -75,6 +77,22 @@ function WeaponSystem:sampleTargetPoint(surface, seed, time, options)
         options.motionAmplitude or DEFAULT_MOTION_AMPLITUDE,
         options.motionFrequency or DEFAULT_MOTION_FREQUENCY,
         samplePointOut, SAMPLE_POINT_FLOATS)
+    if out then
+        local pos = out.position
+        if pos then
+            pos.x, pos.y, pos.z = samplePointOut[0], samplePointOut[1], samplePointOut[2]
+        else
+            out.position = Vec3f(samplePointOut[0], samplePointOut[1], samplePointOut[2])
+        end
+        local norm = out.normal
+        if norm then
+            norm.x, norm.y, norm.z = samplePointOut[3], samplePointOut[4], samplePointOut[5]
+        else
+            out.normal = Vec3f(samplePointOut[3], samplePointOut[4], samplePointOut[5])
+        end
+        out.triangleIndex = math.floor(samplePointOut[6])
+        return out
+    end
     return {
         position = Vec3f(samplePointOut[0], samplePointOut[1], samplePointOut[2]),
         normal = Vec3f(samplePointOut[3], samplePointOut[4], samplePointOut[5]),
@@ -427,14 +445,36 @@ end
 ---@param targetPosition Position|Vec3f
 ---@param weapon WeaponDefinition
 ---@param seed GameSeed
+---@param out {position: Position, offset: Vec3f, angles: Vec3f}|nil optional scratch output table reused in place
 ---@return {position: Position, offset: Vec3f, angles: Vec3f}
-function WeaponSystem:applyAccuracy(sourcePosition, targetPosition, weapon, seed)
+function WeaponSystem:applyAccuracy(sourcePosition, targetPosition, weapon, seed, out)
     assert(sourcePosition and targetPosition and weapon)
     local dx = targetPosition.x - sourcePosition.x
     local dy = targetPosition.y - sourcePosition.y
     local dz = targetPosition.z - sourcePosition.z
     local distanceSquared = dx * dx + dy * dy + dz * dz
     if distanceSquared < ROOT_EPSILON then
+        if out then
+            local pos = out.position
+            if pos then
+                pos.x, pos.y, pos.z = targetPosition.x, targetPosition.y, targetPosition.z
+            else
+                out.position = Position(targetPosition.x, targetPosition.y, targetPosition.z)
+            end
+            local off = out.offset
+            if off then
+                off.x, off.y, off.z = 0, 0, 0
+            else
+                out.offset = Vec3f()
+            end
+            local ang = out.angles
+            if ang then
+                ang.x, ang.y, ang.z = 0, 0, 0
+            else
+                out.angles = Vec3f()
+            end
+            return out
+        end
         return {
             position = Position(targetPosition.x, targetPosition.y, targetPosition.z),
             offset = Vec3f(),
@@ -470,7 +510,7 @@ function WeaponSystem:applyAccuracy(sourcePosition, targetPosition, weapon, seed
     local upY = rightZ * lookX - rightX * lookZ
     local upZ = rightX * lookY - rightY * lookX
 
-    local accuracy = weapon.accuracy or {}
+    local accuracy = weapon.accuracy or EMPTY
     local spread = math.max(0, accuracy.spread or 0)
     local trackingJitter = math.max(0, accuracy.trackingJitter or 0)
     -- One generator for every aim, started over from the aim's seed: the values `RNG.Create(seed)`
@@ -487,16 +527,43 @@ function WeaponSystem:applyAccuracy(sourcePosition, targetPosition, weapon, seed
         + (accuracyRng:getUniform() * 2 - 1) * trackingJitter
     local rightOffset = math.tan(angleRight) * distance
     local upOffset = math.tan(angleUp) * distance
-    local offset = Vec3f(
-        rightX * rightOffset + upX * upOffset,
-        rightY * rightOffset + upY * upOffset,
-        rightZ * rightOffset + upZ * upOffset)
+    local ox = rightX * rightOffset + upX * upOffset
+    local oy = rightY * rightOffset + upY * upOffset
+    local oz = rightZ * rightOffset + upZ * upOffset
 
+    if out then
+        local off = out.offset
+        if off then
+            off.x, off.y, off.z = ox, oy, oz
+        else
+            out.offset = Vec3f(ox, oy, oz)
+        end
+        local pos = out.position
+        if pos then
+            pos.x = targetPosition.x + ox
+            pos.y = targetPosition.y + oy
+            pos.z = targetPosition.z + oz
+        else
+            out.position = Position(
+                targetPosition.x + ox,
+                targetPosition.y + oy,
+                targetPosition.z + oz)
+        end
+        local ang = out.angles
+        if ang then
+            ang.x, ang.y, ang.z = angleRight, angleUp, 0
+        else
+            out.angles = Vec3f(angleRight, angleUp, 0)
+        end
+        return out
+    end
+
+    local offset = Vec3f(ox, oy, oz)
     return {
         position = Position(
-            targetPosition.x + offset.x,
-            targetPosition.y + offset.y,
-            targetPosition.z + offset.z),
+            targetPosition.x + ox,
+            targetPosition.y + oy,
+            targetPosition.z + oz),
         offset = offset,
         angles = Vec3f(angleRight, angleUp, 0),
     }

@@ -52,6 +52,9 @@ local Sfx = require("Shared.Audio.Sfx")
 ---@field batteryCount integer
 ---@field riders TurretRider[]
 ---@field targets table<EntityId, WeaponContact> entity id -> its contact record
+---@field activeTargets WeaponContact[] dense list of active contact records
+---@field attackIdsScratch table<string, boolean>
+---@field attackIdsKeys string[]
 ---@field liveScratch WeaponContact[]|nil
 ---@field frame integer
 ---@field renderEntity Entity|nil
@@ -71,6 +74,9 @@ local WeaponCombatSystem = Class("WeaponCombatSystem", function(self, world)
     -- live as long as their contact, so the weapon systems can compare them
     -- across frames.
     self.targets = {}
+    self.activeTargets = {}
+    self.attackIdsScratch = {}
+    self.attackIdsKeys = {}
     self.frame = 0
     self.renderEntity = nil
     self.projectileScratch = {}
@@ -78,6 +84,14 @@ local WeaponCombatSystem = Class("WeaponCombatSystem", function(self, world)
     self.explosions = {}
     self.explosionCount = 0 -- for each explosion's seed
 end)
+
+-- Module-local comparator so table.sort never allocates a closure per tick (FNEW).
+---@param a WeaponContact
+---@param b WeaponContact
+---@return boolean
+local function byRecordId(a, b)
+    return a.id < b.id
+end
 
 ---Run a battery from now on. Gives it the physics world and a capacitor
 ---owner key of its own.
@@ -238,6 +252,7 @@ function WeaponCombatSystem:refreshTargets(dt)
             if not record or record.body ~= body then
                 record = {
                     id = entity.id,
+                    trackKey = tostring(entity.id),
                     entity = entity,
                     body = body,
                     enabled = true,
@@ -248,6 +263,7 @@ function WeaponCombatSystem:refreshTargets(dt)
                     frame = frame,
                 }
                 self.targets[entity.id] = record
+                self.activeTargets[#self.activeTargets + 1] = record
             end
             local position = body:getPos()
             local previous = record.position
@@ -280,20 +296,31 @@ function WeaponCombatSystem:refreshTargets(dt)
     for index = #live, count + 1, -1 do
         live[index] = nil
     end
-    for id, record in pairs(self.targets) do
+    local active = self.activeTargets
+    for index = #active, 1, -1 do
+        local record = active[index]
         if record.frame ~= frame then
-            self.targets[id] = nil
+            if self.targets[record.id] == record then
+                self.targets[record.id] = nil
+            end
+            local last = #active
+            if index ~= last then
+                active[index] = active[last]
+            end
+            active[last] = nil
         end
     end
     -- Registry iteration order is a hash order: sort for repeatable choices
-    table.sort(live, function(a, b) return a.id < b.id end)
+    table.sort(live, byRecordId)
     return live
 end
 
 ---The contacts one battery may engage.
 ---@param battery WeaponBattery
 ---@param live WeaponContact[]
-local function selectCandidates(battery, live)
+---@param attackIdsScratch table<string, boolean>
+---@param attackIdsKeys string[]
+local function selectCandidates(battery, live, attackIdsScratch, attackIdsKeys)
     local candidates = battery.targetCandidates
     for index = #candidates, 1, -1 do
         candidates[index] = nil
@@ -306,26 +333,45 @@ local function selectCandidates(battery, live)
     local attackId = battery.attackEntity and battery.attackEntity.id
     ---@type table<string, boolean>|nil
     local attackIds = nil
-    if battery.attackEntities and #battery.attackEntities > 0 then
-        attackIds = {}
-        for _, e in ipairs(battery.attackEntities) do attackIds[tostring(e.id)] = true end
+    local attackEntities = battery.attackEntities
+    if attackEntities and #attackEntities > 0 then
+        attackIds = attackIdsScratch
+        for i = 1, #attackIdsKeys do
+            attackIds[attackIdsKeys[i]] = nil
+            attackIdsKeys[i] = nil
+        end
+        local keyCount = 0
+        for i = 1, #attackEntities do
+            local key = tostring(attackEntities[i].id)
+            if not attackIds[key] then
+                attackIds[key] = true
+                keyCount = keyCount + 1
+                attackIdsKeys[keyCount] = key
+            end
+        end
     end
-    for _, record in ipairs(live) do
+    local hostileTeams = battery.hostileTeams
+    local batteryTeam = battery.team
+    local liveCount = #live
+    local candCount = 0
+    for i = 1, liveCount do
+        local record = live[i]
         ---@type boolean
         local engages
-        if battery.hostileTeams then
-            engages = battery.hostileTeams[record.team] == true
+        if hostileTeams then
+            engages = hostileTeams[record.team] == true
         else
-            engages = battery.team == nil or record.team ~= battery.team
+            engages = batteryTeam == nil or record.team ~= batteryTeam
         end
         if attackId and record.id == attackId then engages = true end
-        if attackIds and attackIds[tostring(record.id)] then engages = true end
+        if attackIds and attackIds[record.trackKey] then engages = true end
         if record.id ~= shipId and engages then
             local dx = record.position.x - origin.x
             local dy = record.position.y - origin.y
             local dz = record.position.z - origin.z
             if dx * dx + dy * dy + dz * dz <= rangeSquared then
-                candidates[#candidates + 1] = record
+                candCount = candCount + 1
+                candidates[candCount] = record
             end
         end
     end
@@ -347,9 +393,13 @@ function WeaponCombatSystem:preUpdate(dt)
         end
     end
     local live = self:refreshTargets(dt)
-    for _, battery in ipairs(self.batteries) do
-        selectCandidates(battery, live)
-        battery:assignTargets()
+    local batteries = self.batteries
+    local attackIdsScratch = self.attackIdsScratch
+    local attackIdsKeys = self.attackIdsKeys
+    for i = 1, #batteries do
+        local battery = batteries[i]
+        selectCandidates(battery, live, attackIdsScratch, attackIdsKeys)
+        battery:assignTargets(dt)
         battery:syncTurretTransforms()
     end
 end
@@ -410,7 +460,9 @@ end
 function WeaponCombatSystem:explodeDestroyedTargets()
     ---@type WeaponContact[]|nil
     local dead
-    for _, record in pairs(self.targets) do
+    local active = self.activeTargets
+    for i = 1, #active do
+        local record = active[i]
         if not record.exploded and record.entity:isValid() then
             local health = record.entity:get(CoreComponents.Health)
             if health and health:isDestroyed() then
@@ -423,8 +475,8 @@ function WeaponCombatSystem:explodeDestroyedTargets()
     if not dead then
         return
     end
-    -- Same seeds in the same order on every run (pairs has no fixed order)
-    table.sort(dead, function(a, b) return a.id < b.id end)
+    -- Same seeds in the same order on every run
+    table.sort(dead, byRecordId)
     local presets = Config.weapons.deathExplosion
     for _, record in ipairs(dead) do
         local preset = presets[record.sizeClass]
@@ -483,6 +535,9 @@ function WeaponCombatSystem:clear()
     end
     self.explosions = {}
     self.targets = {}
+    self.activeTargets = {}
+    self.attackIdsScratch = {}
+    self.attackIdsKeys = {}
     self.projectileScratch = {}
     if self.renderEntity and self.renderEntity:isValid() then
         Registry:destroyEntity(self.renderEntity, Registry.DESTROY_MODE.DESTROY_CHILDREN)
