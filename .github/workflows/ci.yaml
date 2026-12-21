@@ -9,6 +9,8 @@ on:
   pull_request:
     paths:
       - "engine/**/*.rs"
+      - "engine/lib/phx/src/render/thread/stats_dashboard.html"
+      - "engine/bin/meridian/src/ltr.exe.manifest"
       - "Cargo.toml"
       - "Cargo.lock"
       - "engine/**/Cargo.toml"
@@ -21,6 +23,8 @@ on:
       - main
     paths:
       - "engine/**/*.rs"
+      - "engine/lib/phx/src/render/thread/stats_dashboard.html"
+      - "engine/bin/meridian/src/ltr.exe.manifest"
       - "Cargo.toml"
       - "Cargo.lock"
       - "engine/**/Cargo.toml"

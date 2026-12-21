@@ -584,6 +584,132 @@ def test_problems_scans_directory():
         assert found[0].startswith(".github/workflows/bad.yaml:2:")
 
 
+def _make_lua_ratchet_repo(root: Path, ratchets: list[str]) -> None:
+    tools_ci = root / "tools" / "ci"
+    tools_ci.mkdir(parents=True, exist_ok=True)
+    imports = "\n".join(f"import {mod}" for mod in ratchets)
+    (tools_ci / "lua_check.py").write_text(
+        f"import sys\n{imports}\n",
+        encoding="utf-8",
+    )
+    for mod in ratchets:
+        (tools_ci / f"{mod}.py").write_text("# ratchet\n", encoding="utf-8")
+        (tools_ci / f"{mod}.json").write_text("{}\n", encoding="utf-8")
+
+
+def _valid_lua_check_workflow(ratchets: list[str]) -> str:
+    entries = "\n".join(
+        f'            - "tools/ci/{mod}.{ext}"'
+        for mod in ratchets
+        for ext in ("py", "json")
+    )
+    return (
+        "name: Lua Static Analysis\n"
+        "on:\n"
+        "    pull_request:\n"
+        "        paths:\n"
+        '            - "script/**/*.lua"\n'
+        f"{entries}\n"
+        "    push:\n"
+        "        branches:\n"
+        "            - main\n"
+        "        paths:\n"
+        '            - "script/**/*.lua"\n'
+        f"{entries}\n"
+        "jobs:\n"
+        "    lua-check:\n"
+        "        runs-on: ubuntu-latest\n"
+        "        timeout-minutes: 10\n"
+        "        steps:\n"
+        "            - run: echo ok\n"
+    )
+
+
+def test_lua_check_ratchet_paths_valid_passes():
+    ratchets = ["any_annotations", "bare_functions", "no_unknown"]
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        _make_lua_ratchet_repo(root, ratchets)
+        wf = _valid_lua_check_workflow(ratchets)
+        found = workflow_hardening_check.check_text(
+            ".github/workflows/lua-check.yaml", wf, repo_root=root
+        )
+        assert not found, f"expected no errors, got {found}"
+
+
+def test_lua_check_ratchet_paths_missing_pair_in_pr_or_push_fails():
+    ratchets = ["any_annotations", "bare_functions"]
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        _make_lua_ratchet_repo(root, ratchets)
+
+        # Remove bare_functions.py from pull_request.paths only
+        wf_missing_pr = _valid_lua_check_workflow(ratchets).replace(
+            '            - "tools/ci/bare_functions.py"\n', "", 1
+        )
+        found_pr = workflow_hardening_check.check_text(
+            ".github/workflows/lua-check.yaml", wf_missing_pr, repo_root=root
+        )
+        assert len(found_pr) == 1
+        assert "on.pull_request.paths" in found_pr[0]
+        assert "tools/ci/bare_functions.py" in found_pr[0]
+
+        # Remove bare_functions.json from push.paths only
+        parts = _valid_lua_check_workflow(ratchets).rsplit(
+            '            - "tools/ci/bare_functions.json"\n', 1
+        )
+        wf_missing_push = "".join(parts)
+        found_push = workflow_hardening_check.check_text(
+            ".github/workflows/lua-check.yaml", wf_missing_push, repo_root=root
+        )
+        assert len(found_push) == 1
+        assert "on.push.paths" in found_push[0]
+        assert "tools/ci/bare_functions.json" in found_push[0]
+
+
+def test_lua_check_ratchet_paths_new_ratchet_import_fails_until_listed():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        _make_lua_ratchet_repo(root, ["any_annotations", "future_ratchet"])
+        wf = _valid_lua_check_workflow(["any_annotations"])
+        found = workflow_hardening_check.check_text(
+            ".github/workflows/lua-check.yaml", wf, repo_root=root
+        )
+        assert len(found) == 4
+        assert any("on.pull_request.paths" in msg and "tools/ci/future_ratchet.py" in msg for msg in found)
+        assert any("on.pull_request.paths" in msg and "tools/ci/future_ratchet.json" in msg for msg in found)
+        assert any("on.push.paths" in msg and "tools/ci/future_ratchet.py" in msg for msg in found)
+        assert any("on.push.paths" in msg and "tools/ci/future_ratchet.json" in msg for msg in found)
+
+
+def test_lua_check_ratchet_paths_missing_paths_section_fails():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        _make_lua_ratchet_repo(root, ["bare_functions"])
+        wf = (
+            "name: Lua Static Analysis\n"
+            "on:\n"
+            "    pull_request:\n"
+            "        paths:\n"
+            '            - "tools/ci/bare_functions.py"\n'
+            '            - "tools/ci/bare_functions.json"\n'
+            "    push:\n"
+            "        branches:\n"
+            "            - main\n"
+            "jobs:\n"
+            "    lua-check:\n"
+            "        runs-on: ubuntu-latest\n"
+            "        timeout-minutes: 10\n"
+            "        steps:\n"
+            "            - run: echo ok\n"
+        )
+        found = workflow_hardening_check.check_text(
+            ".github/workflows/lua-check.yaml", wf, repo_root=root
+        )
+        assert len(found) == 1
+        assert "on.push.paths" in found[0]
+
+
 if __name__ == "__main__":
     tests = [fn for name, fn in sorted(globals().items()) if name.startswith("test_")]
     for fn in tests:
