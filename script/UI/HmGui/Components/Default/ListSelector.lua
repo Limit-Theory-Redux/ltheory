@@ -1,4 +1,5 @@
 local ComponentFactory = require("UI.HmGui.UICore.ComponentFactory")
+local C = require("UI.HmGui.Styles.EdgeStyle").color
 
 ---@class UIComponentListSelectorFactory
 ---@overload fun(args: UIComponentListSelectorConstructor): UIComponentListSelector
@@ -73,11 +74,11 @@ function ListSelector.new(_, args)
         margin = args.margin,
         align = args.align or { AlignHorizontal.Default, AlignVertical.Default },
         textAlign = args.textAlign or { AlignHorizontal.Left, AlignVertical.Center },
-        font = args.font or { name = "Exo2", size = 12 },
+        font = args.font or { name = "Roboto", size = 12 },
         color = {
-            text = args.color and args.color.text or Color(1.0, 1.0, 1.0, 1.0),
-            background = args.color and args.color.background or Color(0.4, 0.4, 0.4, 1.0),
-            highlight = args.color and args.color.highlight or Color(0.6, 0.6, 0.6, 1.0),
+            text = args.color and args.color.text or C.text,
+            background = args.color and args.color.background or C.panel,
+            highlight = args.color and args.color.highlight or C.hover,
             selected = args.color and args.color.selected or nil,
         },
         sound = args.sound,

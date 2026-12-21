@@ -1,5 +1,6 @@
 local Cache = require("Render.Cache")
 local ComponentFactory = require("UI.HmGui.UICore.ComponentFactory")
+local C = require("UI.HmGui.Styles.EdgeStyle").color
 
 ---@class UIComponentDropdownFactory
 ---@overload fun(args: UIComponentDropdownConstructor): UIComponentDropdown
@@ -66,11 +67,11 @@ function Dropdown.new(_, args)
         margin = args.margin,
         align = args.align or { AlignHorizontal.Default, AlignVertical.Default },
         textAlign = args.textAlign or { AlignHorizontal.Left, AlignVertical.Center },
-        font = args.font or { name = "Exo2", size = 12 },
+        font = args.font or { name = "Roboto", size = 12 },
         color = {
-            text = args.color and args.color.text or Color(1.0, 1.0, 1.0, 1.0),
-            background = args.color and args.color.background or Color(0.7, 0.7, 0.7, 1.0),
-            highlight = args.color and args.color.highlight or Color(0.9, 0.9, 0.9, 1.0),
+            text = args.color and args.color.text or C.text,
+            background = args.color and args.color.background or C.panel,
+            highlight = args.color and args.color.highlight or C.hover,
         },
         toolTip = UIComponent.ToolTip { text = args.toolTip },
         sound = args.sound,
@@ -82,7 +83,7 @@ function Dropdown.new(_, args)
             selectedIndex = args.selectedIndex or 1,
             lastIndex = args.lastIndex,
             align = { AlignHorizontal.Stretch, AlignVertical.Default },
-            color = { selected = Color(0.8, 0.8, 0.8, 1) },
+            color = { selected = C.tealWash },
             renderItem = function(self, selectedIndex)
                 Gui:beginStackContainer()
                 Gui:setPadding(5, 5)
@@ -121,7 +122,7 @@ function Dropdown.new(_, args)
         Gui:beginHorizontalContainer()
         Gui:setAlignment(self.state.align()[1], self.state.align()[2])
         Gui:setBorderWidth(1)
-        Gui:setBorderColor(Color(1, 1, 1, 1))
+        Gui:setBorderColor(C.edge)
         Gui:setPadding(1, 1)
         Gui:setSpacing(1)
 

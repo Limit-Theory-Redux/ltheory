@@ -1,5 +1,6 @@
 local Cache = require("Render.Cache")
 local ComponentFactory = require("UI.HmGui.UICore.ComponentFactory")
+local C = require("UI.HmGui.Styles.EdgeStyle").color
 
 ---@class UIComponentProgressBarFactory
 ---@overload fun(args: UIComponentProgressBarConstructor): UIComponentProgressBar
@@ -60,15 +61,15 @@ function ProgressBar.new(_, args)
         padding = args.padding or { 0, 0 }, -- if non-zero, will remove the top and bottom of the inner progress bar
         margin = args.margin,
         borderWidth = args.borderWidth or 2,
-        borderColor = args.borderColor or Color(0.0, 0.0, 0.0, 1.0),
+        borderColor = args.borderColor or C.edge,
         align = args.align or { AlignHorizontal.Default, AlignVertical.Default },
         textAlign = args.textAlign or { AlignHorizontal.Center, AlignVertical.Center },
         color = {
-            text = args.color and args.color.text or Color(0.7, 0.7, 0.7, 1.0),
-            background = args.color and args.color.background or Color(0.85, 0.85, 0.85, 1.0),
-            highlight = args.color and args.color.highlight or Color(0.95, 0.95, 0.95, 1.0),
+            text = args.color and args.color.text or C.sub,
+            background = args.color and args.color.background or C.teal,
+            highlight = args.color and args.color.highlight or C.accentHi,
         },
-        font = args.font or { name = "Unageo-Medium", size = 12 },
+        font = args.font or { name = "RobotoMedium", size = 12 },
         toolTip = UIComponent.ToolTip { text = args.toolTip },
         minValue = args.minValue or 0,
         maxValue = args.maxValue or 100,
@@ -110,7 +111,7 @@ function ProgressBar.new(_, args)
         Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
 
         -- progress bar body
-        Gui:setBackgroundColor(Color(0.3, 0.3, 0.3, 0.7))
+        Gui:setBackgroundColor(C.track)
         Gui:rect()
         if self.state.size then
             local size = self.state.size()

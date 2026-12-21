@@ -29,7 +29,7 @@ local PAD = 22
 local INNER = WIDTH - 2 * PAD
 local HEADER_TEXT_W = INNER - 40 - 12 - 22 - 8
 local MAX_RECIPES = 6
-local PANEL_BG = Color(0.03, 0.05, 0.08, 0.90)
+local PANEL_BG = E.alpha(C.panel, 0.90)
 
 ---@type RichRef|nil
 local shown = nil

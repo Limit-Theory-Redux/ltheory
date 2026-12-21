@@ -8,6 +8,8 @@ local Controls = UICore.View {
 
 local ResponsiveSize = require("Types.ResponsiveSize")
 local ControlsHelp = require("Input.ControlsHelp")
+local E = require("UI.HmGui.Styles.EdgeStyle")
+local C = E.color
 
 -- NOTE: Escape (back to the pause menu) is handled by Meridian:onInput,
 -- like the Paused view; this view only draws the list and the Back button.
@@ -33,11 +35,11 @@ end
 
 local Grid = UILayout.Grid
 
-local WHITE = Color(1.0, 1.0, 1.0, 1.0)
-local GREY = Color(0.75, 0.77, 0.80, 1.0)
-local DIM = Color(0.51, 0.54, 0.59, 1.0)
-local ACCENT = Color(0.10, 0.60, 1.00, 1.0)        -- HUD blue (meterBarLight without its alpha)
-local RULE = Color(0.10, 0.60, 1.00, 0.35)
+local WHITE = C.text
+local GREY = C.sub
+local DIM = C.dim
+local ACCENT = C.teal
+local RULE = C.tealSoft
 
 -- Column widths at 1920 px window width; scaled down on smaller windows.
 local ACTION_WIDTH, KEYS_WIDTH, GAMEPAD_WIDTH, COLUMN_GAP = 320, 260, 190, 80
@@ -101,9 +103,9 @@ local function column(groups, s)
         Grid {
             cells = columns,
             contents = {
-                text("", "Unageo-Medium", headerSize, DIM),
-                text("KEYBOARD & MOUSE", "Unageo-Medium", headerSize, DIM),
-                text("GAMEPAD", "Unageo-Medium", headerSize, DIM)
+                text("", "RobotoMedium", headerSize, DIM),
+                text("KEYBOARD & MOUSE", "RobotoMedium", headerSize, DIM),
+                text("GAMEPAD", "RobotoMedium", headerSize, DIM)
             }
         }
     }
@@ -116,9 +118,9 @@ local function column(groups, s)
                 fixedHeight = math.floor(23 * s), -- the row pitch; the text is centred in it
                 cells = columns,
                 contents = {
-                    text(row.action, "Unageo-Regular", rowSize, GREY),
-                    text(row.keys, "Unageo-Regular", rowSize, WHITE),
-                    text(row.gamepad, "Unageo-Regular", rowSize, WHITE)
+                    text(row.action, "Roboto", rowSize, GREY),
+                    text(row.keys, "FiraMono", rowSize, WHITE),
+                    text(row.gamepad, "FiraMono", rowSize, WHITE)
                 }
             }
         end
@@ -128,7 +130,7 @@ local function column(groups, s)
             spacing = spacing,
             cells = Grid.Fit(),
             contents = {
-                text(group.title, "Unageo-Semibold", groupSize, ACCENT),
+                text(group.title, "RobotoMedium", groupSize, ACCENT),
                 UIComponent.Divider { color = RULE },
                 Grid {
                     layoutType = GuiLayoutType.Vertical,
@@ -152,7 +154,7 @@ end
 local backButton = UIComponent.Button_MainMenu {
     title = "Back",
     size = ResponsiveSize(200, 40, true),
-    font = { name = "Unageo-Medium", size = 20 },
+    font = { name = "RobotoMedium", size = 20 },
     align = { AlignHorizontal.Center, AlignVertical.Center },
     callback = function() Meridian:closeControls() end
 }
@@ -169,12 +171,12 @@ local function screen(groups, s)
         align = { AlignHorizontal.Stretch, AlignVertical.Stretch },
         childrenAlign = { AlignHorizontal.Center, AlignVertical.Center },
         cellAlign = { AlignHorizontal.Center, AlignVertical.Center },
-        color = { background = Color(0, 0, 0, 0.75) },
+        color = { background = C.scrim },
         padding = { 0, math.floor(40 * s) },
         spacing = math.floor(28 * s),
         cells = Grid.Fit(),
         contents = {
-            text("Controls", "Unageo-Semibold", math.floor(40 * s), WHITE),
+            text("Controls", "RobotoMedium", math.floor(40 * s), WHITE),
             Grid {
                 spacing = COLUMN_GAP * s,
                 cells = Grid.Fit(),

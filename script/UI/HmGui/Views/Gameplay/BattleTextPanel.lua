@@ -6,15 +6,15 @@
 -- New lines come in at the bottom and push the older ones up; each fades
 -- out a few seconds after its last hit. The mouse passes through it.
 
-local Cache = require("Render.Cache")
 local E = require("UI.HmGui.Styles.EdgeStyle")
+local C = E.color
 
 local BattleTextPanel = {}
 
-local OUT = Color(1.00, 0.85, 0.55, 1.00)   -- the player's hits
-local IN = Color(1.00, 0.40, 0.35, 1.00)    -- hits on the player
-local KILL = Color(1.00, 0.85, 0.30, 1.00)  -- a kill
-local DEATH = Color(1.00, 0.25, 0.20, 1.00)
+local OUT = C.gold       -- the player's hits
+local IN = C.hostile     -- hits on the player
+local KILL = C.gold      -- a kill
+local DEATH = C.error
 
 local LIFE = 4.0 -- seconds a line stays after its last hit
 local FADE = 1.2 -- of which the last are a fade
@@ -23,7 +23,7 @@ local LINES = 9
 ---@param size number
 ---@return Font
 local function font(size)
-    return Cache.Font("Unageo-Medium", E.effectiveSize(size)) --[[@as Font]]
+    return E.font(size, "medium")
 end
 
 ---@param n number
@@ -102,13 +102,13 @@ function BattleTextPanel.render()
             Gui:beginStackContainer()
             Gui:setClipping(false)
             Gui:setPadding(6, 2)
-            Gui:setBackgroundColor(Color(0.01, 0.015, 0.025, 0.40 * alpha))
+            Gui:setBackgroundColor(E.alpha(C.scrim, 0.40 * alpha))
             Gui:textOutlined(
                 text,
                 font(size),
-                Color(color.r, color.g, color.b, alpha),
-                Color(0, 0, 0, 0.65 * alpha),
-                Color(0, 0, 0, 0.90 * alpha)
+                E.alpha(color, alpha),
+                E.alpha(C.black, 0.65 * alpha),
+                E.alpha(C.black, 0.90 * alpha)
             )
             Gui:endContainer()
         end

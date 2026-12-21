@@ -58,6 +58,54 @@ class TestUiTypographyCheck(unittest.TestCase):
         self.assertEqual(len(hits), 2)
         self.assertEqual([h[1] for h in hits], [2, 3])
 
+    def test_flags_unapproved_font_families(self) -> None:
+        src = (
+            'local f1 = Cache.Font("Unageo-Medium", 14)\n'
+            'local f2 = { font = "Exo2Bold" }\n'
+            'local f3 = { titleFont = "TitilliumWeb" }\n'
+            'local f4 = "UbuntuBold"\n'
+            'local f5 = Cache.Font("regular", 14)\n'
+            'local ok1 = Cache.Font("RobotoMedium", 14)\n'
+            'local ok2 = { font = "FiraMono" }\n'
+            'local ok3 = { font = "regular" }\n'
+        )
+        hits = check.check_source("script/UI/HmGui/Views/Gameplay/FontTest.lua", src)
+        self.assertEqual(len(hits), 5)
+        self.assertEqual([h[1] for h in hits], [1, 2, 3, 4, 5])
+
+    def test_flags_hardcoded_colors_outside_styles(self) -> None:
+        src = (
+            'local BAD = Color(0.1, 0.2, 0.3, 1.0)\n'
+            'local OK = E.alpha(C.panel, 0.9)\n'
+            '-- Color(1, 0, 0, 1) in a comment is ignored\n'
+        )
+        hits = check.check_source("script/UI/HmGui/Views/Gameplay/SomePanel.lua", src)
+        self.assertEqual(len(hits), 1)
+        self.assertEqual(hits[0][1], 1)
+
+        # Styles/ files are allowed to define palette colors
+        style_hits = check.check_source("script/UI/HmGui/Styles/EdgeStyle.lua", src)
+        self.assertEqual(style_hits, [])
+
+        # Allowlisted procedural files allow dynamic Color(...) but still reject static 4-number literals
+        proc_src = (
+            'local dyn = Color(a.r + b.r, a.g + b.g, a.b + b.b, 1)\n'
+            'local static_bad = Color(0.5, 0.5, 0.5, 1.0)\n'
+        )
+        proc_hits = check.check_source("script/UI/HmGui/Components/Hud/UIJuice.lua", proc_src)
+        self.assertEqual(len(proc_hits), 1)
+        self.assertEqual(proc_hits[0][1], 2)
+
+    def test_flags_duplicate_local_hud_scale(self) -> None:
+        src = (
+            'local function hudScale()\n'
+            '    return Window:height() / 1080\n'
+            'end\n'
+        )
+        hits = check.check_source("script/UI/HmGui/Views/Gameplay/ScaleTest.lua", src)
+        self.assertEqual(len(hits), 1)
+        self.assertEqual(hits[0][1], 1)
+
 
 if __name__ == "__main__":
     unittest.main()

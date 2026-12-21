@@ -122,7 +122,7 @@ local seedText, pilotName = "", ""
 local FIELD_STYLE = {
     width = FIELD_W - 20,
     size = 24,
-    family = "Unageo",
+    family = MenuStyle.font.regular,
     color = MenuStyle.color.fieldText,
     selection = MenuStyle.color.selection,
 }

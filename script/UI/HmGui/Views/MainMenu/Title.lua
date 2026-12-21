@@ -8,6 +8,8 @@ local Cache = require("Render.Cache")
 local UIRouter = require("UI.HmGui.UICore.UIRouter")
 local MusicPlayer = require('Shared.Audio.MusicPlayer')
 local Bindings = require('States.ApplicationBindings')
+local E = require("UI.HmGui.Styles.EdgeStyle")
+local C = E.color
 
 local logoOpacity = 0
 local textOpacity = 0
@@ -165,10 +167,10 @@ local textContainer = UIComponent.Container {
             Gui:setSpacing(math.floor(14 * sc))
             Gui:beginStackContainer()
             Gui:setFixedSize(8 * sc, 8 * sc)
-            Gui:circle(Color(0.25, 0.82, 0.75, textOpacity), false)
+            Gui:circle(E.alpha(C.teal, textOpacity), false)
             Gui:endContainer()
             Gui:text("P R E S S   A N Y   K E Y   T O   C O N T I N U E", Cache.Font("RobotoMedium", math.floor(13 * sc + 0.5)) --[[@as Font]],
-                Color(0.89, 0.91, 0.93, textOpacity))
+                E.alpha(C.text, textOpacity))
             Gui:endContainer()
         end }
     }
@@ -182,7 +184,7 @@ local versionContainer = UIComponent.Container {
     layoutType = GuiLayoutType.Vertical,
     contents = {
         UIComponent.RawInput { fn = function()
-            Gui:text("v" .. tostring(Config.gameVersion), Cache.Font("FiraMono", 13) --[[@as Font]], Color(0.55, 0.58, 0.62, 1.0))
+            Gui:text("v" .. tostring(Config.gameVersion), Cache.Font("FiraMono", 13) --[[@as Font]], C.dim)
         end }
     }
 }

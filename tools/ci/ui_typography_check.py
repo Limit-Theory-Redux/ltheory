@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Enforces HmGui typography and contrast guardrails across script/UI/HmGui/.
+"""Enforces HmGui typography, font family, color, and scaling guardrails across script/UI/HmGui/.
 
 1. No sub-12px design text sizes:
    - EdgeStyle.font / EdgeStyle.mono / EdgeStyle.label (and E.* aliases)
@@ -11,6 +11,12 @@
    widgets: `faint` (55% alpha mid-grey) is reserved strictly for non-text
    decorative bars (`E.bar` / `EdgeStyle.bar`). Text must use `C.dim`,
    `C.muted`, or `C.disabled`.
+3. Approved font families only: `Roboto*` and `FiraMono*`.
+4. No non-allowlisted `Color(...)` calls outside `script/UI/HmGui/Styles/`
+   (and no static 4-number `Color(r, g, b, a)` literals even in allowlisted
+   procedural/debug files). Use `EdgeStyle.color`, `EdgeStyle.alpha`, or
+   `EdgeStyle.rgb`.
+5. No duplicate `local function hudScale()` definitions (use `EdgeStyle.hudScale()`).
 
 Exit status 1 with a list of violations, 0 when clean.
 """
@@ -25,6 +31,24 @@ HMGUI_DIR = REPO / "script" / "UI" / "HmGui"
 
 MIN_DESIGN_PX = 12
 MIN_EFFECTIVE_PX = 11
+
+APPROVED_FONT_PREFIXES: tuple[str, ...] = ("Roboto", "FiraMono")
+# Weight keys accepted by MenuLabel / MenuStyle.font(weight, size), which resolve to Roboto*.
+MENU_WEIGHT_KEYS: frozenset[str] = frozenset({"regular", "medium", "bold", "light", "thin"})
+
+# Relative paths (under script/UI/HmGui/) allowed to construct dynamic/procedural
+# or debug-only Color(...) values (interpolation, luminance lift, random debug tint,
+# copy-constructors, or full-screen alpha darken).
+COLOR_ALLOWLIST: frozenset[str] = frozenset({
+    "Components/Default/Container.lua",
+    "Components/Default/ScrollArea.lua",
+    "Components/Default/TextView.lua",
+    "Components/Hud/RichText.lua",
+    "Components/Hud/UIJuice.lua",
+    "Components/Motion.lua",
+    "Layouts/Grid.lua",
+    "UICore/Darken.lua",
+})
 
 # Patterns that extract a numeric design font size (must be >= 12).
 _EDGE_FONT_RE = re.compile(r"\b(?:EdgeStyle|E)\.(?:font|mono)\s*\(\s*(\d+(?:\.\d+)?)\b")
@@ -53,6 +77,20 @@ _FAINT_USE_RE = re.compile(r"\b[A-Za-z_][A-Za-z0-9_.]*\.faint\b")
 _BAR_CALL_RE = re.compile(r"\b(?:EdgeStyle|E)\.bar\s*\(")
 _FAINT_DEF_RE = re.compile(r"^\s*faint\s*=\s*Color\s*\(")
 
+_CACHE_FONT_NAME_RE = re.compile(r"""\bCache\.Font\s*\(\s*["']([^"']+)["']""")
+_FONT_FIELD_NAME_RE = re.compile(
+    r"""\b(?:font|fontName|titleFont|fontFamily)\s*=\s*["']([^"']+)["']"""
+)
+_LEGACY_FONT_LITERAL_RE = re.compile(
+    r"""["']((?:Unageo|TitilliumWeb|Exo2|Ubuntu|Montserrat|OpenSans|Lato)[A-Za-z0-9_-]*)["']"""
+)
+
+_COLOR_CALL_RE = re.compile(r"\bColor\s*\(")
+_STATIC_COLOR_RE = re.compile(
+    r"\bColor\s*\(\s*\d+(?:\.\d+)?\s*,\s*\d+(?:\.\d+)?\s*,\s*\d+(?:\.\d+)?\s*,\s*\d+(?:\.\d+)?\s*\)"
+)
+_LOCAL_HUD_SCALE_RE = re.compile(r"\blocal\s+function\s+hudScale\s*\(")
+
 
 def _strip_comment(line: str) -> str:
     """Strip a Lua `--` line comment outside of string literals."""
@@ -78,10 +116,26 @@ def _strip_comment(line: str) -> str:
     return line
 
 
+def _hmgui_rel_path(rel_path: str) -> str:
+    """Normalize `rel_path` to a POSIX path relative to `script/UI/HmGui/`."""
+    norm = rel_path.replace("\\", "/")
+    marker = "script/UI/HmGui/"
+    if marker in norm:
+        return norm.split(marker, 1)[1]
+    return norm
+
+
+def _is_approved_font(font_name: str) -> bool:
+    return font_name.startswith(APPROVED_FONT_PREFIXES)
+
+
 def check_source(rel_path: str, text: str) -> list[tuple[str, int, str]]:
     """Return a list of (rel_path, line_no, message) violations for one Lua file."""
     violations: list[tuple[str, int, str]] = []
-    is_edge_style = rel_path.replace("\\", "/").endswith("Styles/EdgeStyle.lua")
+    hmgui_rel = _hmgui_rel_path(rel_path)
+    is_edge_style = hmgui_rel == "Styles/EdgeStyle.lua"
+    is_style_file = hmgui_rel.startswith("Styles/")
+    is_color_allowlisted = hmgui_rel in COLOR_ALLOWLIST
 
     for lineno, raw in enumerate(text.splitlines(), 1):
         code = _strip_comment(raw)
@@ -122,15 +176,62 @@ def check_source(rel_path: str, text: str) -> list[tuple[str, int, str]]:
 
         # 3. Disallow C.faint / EdgeStyle.color.faint on text widgets
         if _FAINT_USE_RE.search(code):
-            if is_edge_style and _FAINT_DEF_RE.match(code):
-                continue
-            if _BAR_CALL_RE.search(code):
-                continue
+            if not (is_edge_style and _FAINT_DEF_RE.match(code)) and not _BAR_CALL_RE.search(code):
+                violations.append(
+                    (
+                        rel_path,
+                        lineno,
+                        f"faint color token used outside decorative E.bar (use C.muted or C.disabled for text): {code.strip()}",
+                    )
+                )
+
+        # 4. Approved font families only (Roboto* / FiraMono*)
+        flagged_fonts: set[str] = set()
+        for allow_weights, rx in (
+            (False, _CACHE_FONT_NAME_RE),
+            (True, _FONT_FIELD_NAME_RE),
+            (False, _LEGACY_FONT_LITERAL_RE),
+        ):
+            for m in rx.finditer(code):
+                font_name = m.group(1)
+                if allow_weights and font_name in MENU_WEIGHT_KEYS:
+                    continue
+                if not _is_approved_font(font_name) and font_name not in flagged_fonts:
+                    flagged_fonts.add(font_name)
+                    violations.append(
+                        (
+                            rel_path,
+                            lineno,
+                            f"unapproved font family '{font_name}' (only Roboto* and FiraMono* are permitted): {code.strip()}",
+                        )
+                    )
+
+        # 5. Disallow non-allowlisted Color(...) outside script/UI/HmGui/Styles/
+        if not is_style_file and _COLOR_CALL_RE.search(code):
+            if not is_color_allowlisted:
+                violations.append(
+                    (
+                        rel_path,
+                        lineno,
+                        f"hardcoded Color(...) outside script/UI/HmGui/Styles/ (use EdgeStyle.color / EdgeStyle.alpha / EdgeStyle.rgb): {code.strip()}",
+                    )
+                )
+            elif _STATIC_COLOR_RE.search(code):
+                violations.append(
+                    (
+                        rel_path,
+                        lineno,
+                        f"static Color(r, g, b, a) literal in allowlisted file (use EdgeStyle.color / EdgeStyle.alpha): {code.strip()}",
+                    )
+                )
+
+        # 6. Disallow duplicate local function hudScale() definitions
+        if _LOCAL_HUD_SCALE_RE.search(code):
             violations.append(
                 (
                     rel_path,
                     lineno,
-                    f"faint color token used outside decorative E.bar (use C.muted or C.disabled for text): {code.strip()}",
+                    f"duplicate local function hudScale() (use EdgeStyle.hudScale()): {code.strip()}",
                 )
             )
 
@@ -153,7 +254,10 @@ def main() -> int:
         for rel, lineno, msg in violations:
             print(f"  {rel}:{lineno}: {msg}", file=sys.stderr)
         return 1
-    print("ui typography check PASSED (0 sub-12px calls, 0 faint text usages).")
+    print(
+        "ui typography check PASSED (0 sub-12px calls, 0 faint text usages, "
+        "approved fonts only, 0 unapproved Color() literals, 0 duplicate hudScale)."
+    )
     return 0
 
 

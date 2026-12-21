@@ -16,7 +16,7 @@ WeaponsPanel.SIZE = 48 -- slot size in 1080p HUD pixels (arc inset inside to pre
 -- the icon moves (no words: the dial says it by colour and motion)
 local STATE = {
     ["firing"]       = { color = C.hostile },
-    ["reloading"]    = { color = Color(0.55, 0.80, 0.96, 0.94), dim = 0.55 },
+    ["reloading"]    = { color = C.info, dim = 0.55 },
     ["ready"]        = { color = C.teal },
     ["aiming"]       = { color = C.gold, sweep = true },
     ["no sight"]     = { color = C.hostile, blink = true },
@@ -26,12 +26,12 @@ local STATE = {
     ["disabled"]     = { color = C.dim, dim = 0.28 },
 }
 
-local TRACK_COL   = Color(1.0, 1.0, 1.0, 0.14)
-local DISC_BG     = Color(0.025, 0.042, 0.072, 0.84)
-local HOVER_WASH  = Color(1.0, 1.0, 1.0, 0.09)
-local HOVER_RING  = Color(1.0, 1.0, 1.0, 0.65)
-local TIP_BG      = Color(0.025, 0.045, 0.080, 0.96)
-local TIP_BORDER  = Color(0.38, 0.56, 0.74, 0.45)
+local TRACK_COL   = E.alpha(C.white, 0.14)
+local DISC_BG     = E.alpha(C.panel, 0.84)
+local HOVER_WASH  = E.alpha(C.white, 0.09)
+local HOVER_RING  = E.alpha(C.white, 0.65)
+local TIP_BG      = E.alpha(C.panel, 0.96)
+local TIP_BORDER  = E.alpha(C.accent, 0.45)
 local TIP_W       = 212
 local TIP_H       = 90
 
@@ -176,7 +176,7 @@ function WeaponsPanel.drawSlot(info, size)
 
     -- Firing flash halo inside the dial
     if not disabled and glow > 0.02 then
-        Gui:arc(Color(0.94, 0.54, 0.29, 0.28 * glow), arcD * 0.40, 0, 360)
+        Gui:arc(E.alpha(C.hostile, 0.28 * glow), arcD * 0.40, 0, 360)
         Gui:setFixedSize(arcD - 6, arcD - 6)
         Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
     end
@@ -198,7 +198,7 @@ function WeaponsPanel.drawSlot(info, size)
     local t = clock:getElapsed()
     -- Aiming: a short arc runs round the dial while the turret swings on
     if not disabled and st.sweep and not info.firing then
-        Gui:arc(Color(arcCol.r, arcCol.g, arcCol.b, 0.8), 2.2, (t * 300) % 360, 60)
+        Gui:arc(E.alpha(arcCol, 0.8), 2.2, (t * 300) % 360, 60)
         Gui:setFixedSize(arcD, arcD)
         Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
     end
@@ -212,7 +212,7 @@ function WeaponsPanel.drawSlot(info, size)
     if not disabled and (info.firing or glow > 0.1) then iconD = iconD + math.floor(3 * glow + 0.5) end
     local ic = (not disabled and info.firing) and C.hostile or arcCol
     Gui:image(icon(info.classKey))
-    Gui:setImageColor(Color(ic.r, ic.g, ic.b, iconAlpha))
+    Gui:setImageColor(E.alpha(ic, iconAlpha))
     Gui:setFixedSize(iconD, iconD)
     Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
 
@@ -229,7 +229,7 @@ function WeaponsPanel.drawSlot(info, size)
     Gui:beginStackContainer()
     Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Bottom)
     Gui:setPadding(3, 0)
-    Gui:setBackgroundColor(Color(0.03, 0.05, 0.09, 0.90))
+    Gui:setBackgroundColor(E.alpha(C.panel, 0.90))
     Gui:setBorderWidth(1)
     Gui:setBorderColor(disabled and C.dim or arcCol)
     Gui:text(tostring(gIdx), E.mono(E.type.mono), disabled and C.dim or C.text)

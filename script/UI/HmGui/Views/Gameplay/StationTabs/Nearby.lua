@@ -1,5 +1,6 @@
 local Cache = require("Render.Cache")
 local S = require("UI.HmGui.Views.Gameplay.StationTabs.Shared")
+local E = require("UI.HmGui.Styles.EdgeStyle")
 local ItemTooltip = require("UI.HmGui.Components.Hud.ItemTooltip")
 local PlayerWallet, PlayerCargo = S.PlayerWallet, S.PlayerCargo
 local BountyBoard = S.BountyBoard
@@ -225,7 +226,7 @@ local function newsFeed(width, height, feed, now)
         for _, line in ipairs(lines) do
             Gui:beginStackContainer()
             Gui:setFixedHeight(lineH)
-            RichText.renderLine(line, font, Color(c[1], c[2], c[3], 1))
+            RichText.renderLine(line, font, E.rgb(c, 1))
             Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
             Gui:endContainer()
         end
