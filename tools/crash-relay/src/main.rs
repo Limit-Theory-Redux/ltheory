@@ -50,18 +50,27 @@ const NOTE_EVERY: u64 = 10;
 const BAD_KEYS_PER_HOUR: usize = 10;
 /// Reports of one crash kept on disk; later ones are only counted.
 const KEPT_PER_CRASH: usize = 50;
+/// Global cap on distinct crash signature directories under `<DATA_DIR>/reports`.
+const DEFAULT_MAX_REPORT_DIRS: usize = 2_000;
+/// Global cap on total raw report bytes under `<DATA_DIR>/reports`, leaving
+/// headroom on the data volume for `state.json`.
+const DEFAULT_MAX_REPORT_BYTES: u64 = 512 * 1024 * 1024;
+/// Unknown-signature GitHub Search API lookups per minute (GitHub's Search
+/// API allows 30 req/min authenticated).
+const SEARCHES_PER_MINUTE: usize = 20;
 /// The most addresses and installs the rate limiter remembers at once.
 const MAX_TRACKED: usize = 20_000;
 /// Requests handled at once, and how long one may take (GitHub calls
 /// included: each has its own 20 s timeout).
 const CONCURRENCY: usize = 32;
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(60);
+const MINUTE: Duration = Duration::from_secs(60);
 const HOUR: Duration = Duration::from_secs(3600);
 
 struct App {
     upload_key: String,
     github: GitHub,
-    data_dir: PathBuf,
+    reports: Mutex<ReportStorage>,
     store: Mutex<Store>,
     limits: Mutex<Limiter>,
     /// Reports one install, and one address, may send an hour.
@@ -70,6 +79,106 @@ struct App {
     global_per_hour: usize,
     /// New crashes (new issues) an hour.
     new_crashes_per_hour: usize,
+}
+
+/// Bounded on-disk storage for raw crash reports under `<DATA_DIR>/reports`.
+struct ReportStorage {
+    reports_dir: PathBuf,
+    max_dirs: usize,
+    max_bytes: u64,
+    total_dirs: usize,
+    total_bytes: u64,
+}
+
+impl ReportStorage {
+    /// Initializes storage accounting by scanning existing signature
+    /// directories and report file sizes under `reports_dir`.
+    fn open(reports_dir: PathBuf, max_dirs: usize, max_bytes: u64) -> Self {
+        let mut total_dirs = 0usize;
+        let mut total_bytes = 0u64;
+        if let Ok(entries) = std::fs::read_dir(&reports_dir) {
+            for entry in entries.flatten() {
+                let Ok(ft) = entry.file_type() else {
+                    continue;
+                };
+                if ft.is_dir() {
+                    total_dirs = total_dirs.saturating_add(1);
+                    if let Ok(files) = std::fs::read_dir(entry.path()) {
+                        for file in files.flatten() {
+                            if let Ok(meta) = file.metadata()
+                                && meta.is_file()
+                            {
+                                total_bytes = total_bytes.saturating_add(meta.len());
+                            }
+                        }
+                    }
+                } else if ft.is_file()
+                    && let Ok(meta) = entry.metadata()
+                {
+                    total_bytes = total_bytes.saturating_add(meta.len());
+                }
+            }
+        }
+        Self {
+            reports_dir,
+            max_dirs,
+            max_bytes,
+            total_dirs,
+            total_bytes,
+        }
+    }
+
+    /// Saves a raw report under `<reports_dir>/<signature>/` if per-crash and
+    /// global directory/byte caps allow it. Skips with a warning when a global
+    /// cap is reached so `state.json` always has space.
+    fn save(&mut self, signature: &str, stamp: &str, install_prefix: &str, report: &str) {
+        let dir = self.reports_dir.join(signature);
+        let dir_exists = dir.is_dir();
+        let kept = if dir_exists {
+            std::fs::read_dir(&dir).map_or(0, Iterator::count)
+        } else {
+            0
+        };
+        if kept >= KEPT_PER_CRASH {
+            return;
+        }
+        if !dir_exists && self.total_dirs >= self.max_dirs {
+            warn!(
+                "skipping report persistence for {signature}: global report directory cap ({}) reached",
+                self.max_dirs
+            );
+            return;
+        }
+        let file_path = dir.join(format!("{stamp}-{install_prefix}.txt"));
+        let prev_len = std::fs::metadata(&file_path).map_or(0, |m| m.len());
+        let report_bytes = u64::try_from(report.len()).unwrap_or(u64::MAX);
+        let projected_bytes = self
+            .total_bytes
+            .saturating_sub(prev_len)
+            .saturating_add(report_bytes);
+        if projected_bytes > self.max_bytes {
+            warn!(
+                "skipping report persistence for {signature}: global report byte cap ({}) reached",
+                self.max_bytes
+            );
+            return;
+        }
+        if !dir_exists {
+            if let Err(e) = std::fs::create_dir_all(&dir) {
+                warn!("could not keep the report on disk: {e}");
+                return;
+            }
+            self.total_dirs = self.total_dirs.saturating_add(1);
+        }
+        match std::fs::write(&file_path, report) {
+            Ok(()) => {
+                self.total_bytes = projected_bytes;
+            }
+            Err(e) => {
+                warn!("could not keep the report on disk: {e}");
+            }
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -89,8 +198,13 @@ impl Limiter {
     /// Whether `key` has room for one more hit under `max` an hour. A key
     /// not yet tracked is refused while the limiter is full of live keys.
     fn room(&mut self, key: &str, max: usize, now: Instant) -> bool {
+        self.room_within(key, max, HOUR, now)
+    }
+
+    /// Whether `key` has room for one more hit under `max` within `window`.
+    fn room_within(&mut self, key: &str, max: usize, window: Duration, now: Instant) -> bool {
         if let Some(hits) = self.hits.get_mut(key) {
-            hits.retain(|t| now.duration_since(*t) < HOUR);
+            hits.retain(|t| now.duration_since(*t) < window);
             return hits.len() < max;
         }
         if self.hits.len() >= MAX_TRACKED {
@@ -121,11 +235,29 @@ async fn admit(app: &App, keys: &[(String, usize)]) -> bool {
     true
 }
 
+/// Whether an unknown signature may trigger a GitHub Search API lookup:
+/// requires room in the hourly `new` budget (without consuming it yet, so
+/// recovering a previously filed crash after a restart does not spend
+/// new-issue quota) and consumes a per-minute search slot to stay under
+/// GitHub's 30 req/min Search API limit.
+async fn admit_unknown_search(app: &App) -> bool {
+    let mut limits = app.limits.lock().await;
+    let now = Instant::now();
+    if !limits.room("new", app.new_crashes_per_hour, now) {
+        return false;
+    }
+    if !limits.room_within("search", SEARCHES_PER_MINUTE, MINUTE, now) {
+        return false;
+    }
+    limits.record("search", now);
+    true
+}
+
 fn env(name: &str) -> String {
     std::env::var(name).unwrap_or_else(|_| panic!("{name} must be set"))
 }
 
-fn env_or(name: &str, default: usize) -> usize {
+fn env_or<T: std::str::FromStr>(name: &str, default: T) -> T {
     std::env::var(name)
         .ok()
         .and_then(|v| v.parse().ok())
@@ -154,17 +286,24 @@ async fn main() {
         .init();
 
     let data_dir = PathBuf::from(std::env::var("DATA_DIR").unwrap_or_else(|_| "/data".into()));
-    std::fs::create_dir_all(data_dir.join("reports")).expect("a writable DATA_DIR");
+    let reports_dir = data_dir.join("reports");
+    std::fs::create_dir_all(&reports_dir).expect("a writable DATA_DIR");
     let upload_key = env("UPLOAD_KEY");
     assert!(
         upload_key.len() >= 32,
         "UPLOAD_KEY must be at least 32 characters (openssl rand -hex 32)"
     );
+    let max_report_dirs = env_or("MAX_REPORT_DIRS", DEFAULT_MAX_REPORT_DIRS);
+    let max_report_bytes = env_or("MAX_REPORT_BYTES", DEFAULT_MAX_REPORT_BYTES);
     let app = Arc::new(App {
         upload_key,
         github: GitHub::new(env("GITHUB_TOKEN"), env("CRASH_REPO")),
+        reports: Mutex::new(ReportStorage::open(
+            reports_dir,
+            max_report_dirs,
+            max_report_bytes,
+        )),
         store: Mutex::new(Store::open(&data_dir)),
-        data_dir,
         limits: Mutex::new(Limiter::default()),
         rate_per_hour: env_or("RATE_PER_HOUR", 30),
         global_per_hour: env_or("GLOBAL_PER_HOUR", 300),
@@ -325,32 +464,25 @@ fn fenced(report: &str) -> String {
     format!("```text\n{}\n```", text.replace("```", "'''"))
 }
 
-/// Keep the report on disk, then file it: a new issue for a new crash, a
-/// comment on its issue (opened again if it was closed) for a known one.
+/// File the report: a new issue for a new crash, a comment on its issue
+/// (opened again if it was closed) for a known one, then keep the raw report
+/// on disk if storage caps allow it.
 async fn file(app: &App, install: &str, report: &str) -> Result<(u64, String), NotFiled> {
     let report = report::scrub(report);
     let signature = report::signature(&report);
     let build = inline(&report::build_line(&report), 120);
-    let stamp = chrono::Utc::now().format("%Y%m%d-%H%M%S");
-
-    // The first reports of each crash are kept whole on disk; later ones
-    // only counted, so one crash cannot fill the volume
-    let dir = app.data_dir.join("reports").join(&signature);
-    let kept = std::fs::read_dir(&dir).map_or(0, |d| d.count());
-    if kept < KEPT_PER_CRASH {
-        let saved = std::fs::create_dir_all(&dir).and_then(|_| {
-            std::fs::write(dir.join(format!("{stamp}-{}.txt", &install[..8])), &report)
-        });
-        if let Err(e) = saved {
-            warn!("could not keep the report on disk: {e}");
-        }
-    }
+    let stamp = chrono::Utc::now().format("%Y%m%d-%H%M%S").to_string();
 
     // One report at a time: two of a new crash must not open two issues
     let mut store = app.store.lock().await;
     let known = match store.state.crashes.get(&signature) {
         Some(c) => Some(c.issue),
-        None => app.github.find_by_signature(&signature).await?,
+        None => {
+            if !admit_unknown_search(app).await {
+                return Err(NotFiled::Limited);
+            }
+            app.github.find_by_signature(&signature).await?
+        }
     };
 
     let issue = match known {
@@ -429,11 +561,22 @@ async fn file(app: &App, install: &str, report: &str) -> Result<(u64, String), N
     if let Err(e) = store.save() {
         warn!("could not save the relay's state: {e}");
     }
+    drop(store);
+
+    // Keep the first reports of each crash whole on disk, subject to both
+    // per-crash and global storage caps so reports cannot starve state.json
+    app.reports
+        .lock()
+        .await
+        .save(&signature, &stamp, &install[..8], &report);
+
     Ok((issue, signature))
 }
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+
     use axum::body::Body;
     use tower::ServiceExt;
 
@@ -441,18 +584,147 @@ mod tests {
 
     const KEY: &str = "0123456789abcdef0123456789abcdef";
 
+    fn temp_data_dir() -> PathBuf {
+        static NEXT_ID: AtomicU64 = AtomicU64::new(0);
+        let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
+        let dir =
+            std::env::temp_dir().join(format!("crash-relay-test-{}-{id}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("reports")).unwrap();
+        dir
+    }
+
     fn app() -> Arc<App> {
-        let dir = std::env::temp_dir().join(format!("crash-relay-test-{}", std::process::id()));
+        let dir = temp_data_dir();
         Arc::new(App {
             upload_key: KEY.to_string(),
             github: GitHub::new("unused".into(), "owner/unused".into()),
+            reports: Mutex::new(ReportStorage::open(
+                dir.join("reports"),
+                DEFAULT_MAX_REPORT_DIRS,
+                DEFAULT_MAX_REPORT_BYTES,
+            )),
             store: Mutex::new(Store::open(&dir)),
-            data_dir: dir,
             limits: Mutex::new(Limiter::default()),
             rate_per_hour: 30,
             global_per_hour: 300,
             new_crashes_per_hour: 20,
         })
+    }
+
+    struct MockGitHub {
+        base_url: String,
+        search_calls: Arc<AtomicUsize>,
+        create_calls: Arc<AtomicUsize>,
+        comment_calls: Arc<AtomicUsize>,
+    }
+
+    impl MockGitHub {
+        async fn start(existing_issue: Option<u64>) -> Self {
+            let search_calls = Arc::new(AtomicUsize::new(0));
+            let create_calls = Arc::new(AtomicUsize::new(0));
+            let comment_calls = Arc::new(AtomicUsize::new(0));
+            let next_issue = Arc::new(AtomicU64::new(100));
+
+            let sc = search_calls.clone();
+            let cc = create_calls.clone();
+            let cm = comment_calls.clone();
+            let ni = next_issue.clone();
+
+            let router = Router::new()
+                .route(
+                    "/search/issues",
+                    get(move || {
+                        let sc = sc.clone();
+                        async move {
+                            sc.fetch_add(1, Ordering::SeqCst);
+                            let items = match existing_issue {
+                                Some(number) => vec![json!({ "number": number, "state": "open" })],
+                                None => vec![],
+                            };
+                            Json(json!({ "items": items }))
+                        }
+                    }),
+                )
+                .route(
+                    "/repos/{owner}/{repo}/issues",
+                    axum::routing::post(move || {
+                        let cc = cc.clone();
+                        let ni = ni.clone();
+                        async move {
+                            cc.fetch_add(1, Ordering::SeqCst);
+                            let number = ni.fetch_add(1, Ordering::SeqCst);
+                            Json(json!({ "number": number, "state": "open" }))
+                        }
+                    }),
+                )
+                .route(
+                    "/repos/{owner}/{repo}/issues/{number}",
+                    get(
+                        |axum::extract::Path((_, _, number)): axum::extract::Path<(
+                            String,
+                            String,
+                            u64,
+                        )>| async move {
+                            Json(json!({ "number": number, "state": "open" }))
+                        },
+                    ),
+                )
+                .route(
+                    "/repos/{owner}/{repo}/issues/{number}/comments",
+                    axum::routing::post(move || {
+                        let cm = cm.clone();
+                        async move {
+                            cm.fetch_add(1, Ordering::SeqCst);
+                            Json(json!({ "id": 1 }))
+                        }
+                    }),
+                );
+
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let addr = listener.local_addr().unwrap();
+            tokio::spawn(async move {
+                let _ = axum::serve(listener, router).await;
+            });
+            Self {
+                base_url: format!("http://{addr}"),
+                search_calls,
+                create_calls,
+                comment_calls,
+            }
+        }
+    }
+
+    fn count_report_files(reports_dir: &std::path::Path) -> (usize, usize, u64) {
+        let mut dirs = 0usize;
+        let mut files = 0usize;
+        let mut bytes = 0u64;
+        if let Ok(entries) = std::fs::read_dir(reports_dir) {
+            for entry in entries.flatten() {
+                if entry.file_type().is_ok_and(|ft| ft.is_dir()) {
+                    dirs += 1;
+                    if let Ok(inner) = std::fs::read_dir(entry.path()) {
+                        for f in inner.flatten() {
+                            if let Ok(meta) = f.metadata()
+                                && meta.is_file()
+                            {
+                                files += 1;
+                                bytes += meta.len();
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        (dirs, files, bytes)
+    }
+
+    fn report_body(tag: &str) -> String {
+        json!({
+            "install": "0123456789abcdef0123456789abcdef",
+            "report": format!("Build: synthetic-test\nError: synthetic_sig_{tag}\n")
+        })
+        .to_string()
     }
 
     async fn post(app: &Arc<App>, key: &str, content_type: &str, body: &str) -> StatusCode {
@@ -537,5 +809,226 @@ mod tests {
         }
         assert!(!l.room("ip:a", 3, now));
         assert!(l.room("ip:b", 3, now));
+    }
+
+    #[tokio::test]
+    async fn unknown_signatures_return_429_without_disk_writes_or_search_when_new_limit_is_zero() {
+        let dir = temp_data_dir();
+        let reports_dir = dir.join("reports");
+        let mock = MockGitHub::start(None).await;
+        let app = Arc::new(App {
+            upload_key: KEY.to_string(),
+            github: GitHub::with_base_url(
+                mock.base_url.clone(),
+                "token".into(),
+                "owner/repo".into(),
+            ),
+            reports: Mutex::new(ReportStorage::open(
+                reports_dir.clone(),
+                DEFAULT_MAX_REPORT_DIRS,
+                DEFAULT_MAX_REPORT_BYTES,
+            )),
+            store: Mutex::new(Store::open(&dir)),
+            limits: Mutex::new(Limiter::default()),
+            rate_per_hour: 30,
+            global_per_hour: 300,
+            new_crashes_per_hour: 0,
+        });
+
+        for i in 0..10 {
+            let status = post(
+                &app,
+                KEY,
+                "application/json",
+                &report_body(&format!("u{i}")),
+            )
+            .await;
+            assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+        }
+        assert_eq!(mock.search_calls.load(Ordering::SeqCst), 0);
+        assert_eq!(mock.create_calls.load(Ordering::SeqCst), 0);
+        assert_eq!(count_report_files(&reports_dir), (0, 0, 0));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn known_crash_still_files_when_new_limit_is_zero() {
+        let dir = temp_data_dir();
+        let reports_dir = dir.join("reports");
+        let mock = MockGitHub::start(None).await;
+        let raw = "Build: synthetic-test\nError: known_crash_sig\n";
+        let sig = report::signature(&report::scrub(raw));
+        let mut store = Store::open(&dir);
+        store.state.crashes.insert(
+            sig,
+            Crash {
+                issue: 42,
+                count: 1,
+                last_build: "synthetic-test".into(),
+            },
+        );
+        let app = Arc::new(App {
+            upload_key: KEY.to_string(),
+            github: GitHub::with_base_url(
+                mock.base_url.clone(),
+                "token".into(),
+                "owner/repo".into(),
+            ),
+            reports: Mutex::new(ReportStorage::open(
+                reports_dir.clone(),
+                DEFAULT_MAX_REPORT_DIRS,
+                DEFAULT_MAX_REPORT_BYTES,
+            )),
+            store: Mutex::new(store),
+            limits: Mutex::new(Limiter::default()),
+            rate_per_hour: 30,
+            global_per_hour: 300,
+            new_crashes_per_hour: 0,
+        });
+
+        let body = json!({
+            "install": "0123456789abcdef0123456789abcdef",
+            "report": raw
+        })
+        .to_string();
+        assert_eq!(
+            post(&app, KEY, "application/json", &body).await,
+            StatusCode::ACCEPTED
+        );
+        assert_eq!(mock.search_calls.load(Ordering::SeqCst), 0);
+        assert_eq!(mock.comment_calls.load(Ordering::SeqCst), 1);
+        let (dirs, files, _) = count_report_files(&reports_dir);
+        assert_eq!((dirs, files), (1, 1));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn restart_recovery_does_not_consume_new_crash_quota() {
+        let dir = temp_data_dir();
+        let reports_dir = dir.join("reports");
+        // First mock returns an existing issue #77 on search (simulating recovery after empty state.json)
+        let mock = MockGitHub::start(Some(77)).await;
+        let app = Arc::new(App {
+            upload_key: KEY.to_string(),
+            github: GitHub::with_base_url(
+                mock.base_url.clone(),
+                "token".into(),
+                "owner/repo".into(),
+            ),
+            reports: Mutex::new(ReportStorage::open(
+                reports_dir.clone(),
+                DEFAULT_MAX_REPORT_DIRS,
+                DEFAULT_MAX_REPORT_BYTES,
+            )),
+            store: Mutex::new(Store::open(&dir)),
+            limits: Mutex::new(Limiter::default()),
+            rate_per_hour: 30,
+            global_per_hour: 300,
+            new_crashes_per_hour: 1,
+        });
+
+        // Recover two previously filed crashes while new_crashes_per_hour == 1:
+        // neither should consume the "new" quota.
+        for tag in ["recovered_a", "recovered_b"] {
+            assert_eq!(
+                post(&app, KEY, "application/json", &report_body(tag)).await,
+                StatusCode::ACCEPTED
+            );
+        }
+        assert_eq!(mock.search_calls.load(Ordering::SeqCst), 2);
+        assert_eq!(mock.comment_calls.load(Ordering::SeqCst), 2);
+        assert_eq!(mock.create_calls.load(Ordering::SeqCst), 0);
+        assert!(
+            app.limits
+                .lock()
+                .await
+                .room("new", app.new_crashes_per_hour, Instant::now())
+        );
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn global_storage_caps_skip_writes_without_breaking_issue_filing() {
+        // 1. Directory cap: allow at most 1 signature directory
+        let dir = temp_data_dir();
+        let reports_dir = dir.join("reports");
+        let mock = MockGitHub::start(None).await;
+        let app = Arc::new(App {
+            upload_key: KEY.to_string(),
+            github: GitHub::with_base_url(
+                mock.base_url.clone(),
+                "token".into(),
+                "owner/repo".into(),
+            ),
+            reports: Mutex::new(ReportStorage::open(
+                reports_dir.clone(),
+                1,
+                DEFAULT_MAX_REPORT_BYTES,
+            )),
+            store: Mutex::new(Store::open(&dir)),
+            limits: Mutex::new(Limiter::default()),
+            rate_per_hour: 30,
+            global_per_hour: 300,
+            new_crashes_per_hour: 20,
+        });
+
+        assert_eq!(
+            post(&app, KEY, "application/json", &report_body("dir_one")).await,
+            StatusCode::ACCEPTED
+        );
+        assert_eq!(
+            post(&app, KEY, "application/json", &report_body("dir_two")).await,
+            StatusCode::ACCEPTED
+        );
+        assert_eq!(mock.create_calls.load(Ordering::SeqCst), 2);
+        let (dirs, files, bytes) = count_report_files(&reports_dir);
+        assert_eq!((dirs, files), (1, 1));
+        assert!(bytes > 0);
+
+        // Re-opening ReportStorage on startup must observe the existing dir & bytes
+        let reopened = ReportStorage::open(reports_dir.clone(), 1, bytes);
+        assert_eq!(reopened.total_dirs, 1);
+        assert_eq!(reopened.total_bytes, bytes);
+
+        let _ = std::fs::remove_dir_all(&dir);
+
+        // 2. Byte cap: allow only enough bytes for a single report
+        let dir2 = temp_data_dir();
+        let reports_dir2 = dir2.join("reports");
+        let sample = "Build: synthetic-test\nError: synthetic_sig_byte_a\n";
+        let cap = u64::try_from(sample.len() + 10).unwrap();
+        let mock2 = MockGitHub::start(None).await;
+        let app2 = Arc::new(App {
+            upload_key: KEY.to_string(),
+            github: GitHub::with_base_url(
+                mock2.base_url.clone(),
+                "token".into(),
+                "owner/repo".into(),
+            ),
+            reports: Mutex::new(ReportStorage::open(reports_dir2.clone(), 10, cap)),
+            store: Mutex::new(Store::open(&dir2)),
+            limits: Mutex::new(Limiter::default()),
+            rate_per_hour: 30,
+            global_per_hour: 300,
+            new_crashes_per_hour: 20,
+        });
+
+        assert_eq!(
+            post(&app2, KEY, "application/json", &report_body("byte_a")).await,
+            StatusCode::ACCEPTED
+        );
+        assert_eq!(
+            post(&app2, KEY, "application/json", &report_body("byte_b")).await,
+            StatusCode::ACCEPTED
+        );
+        assert_eq!(mock2.create_calls.load(Ordering::SeqCst), 2);
+        let (dirs2, files2, bytes2) = count_report_files(&reports_dir2);
+        assert_eq!((dirs2, files2), (1, 1));
+        assert!(bytes2 <= cap);
+
+        let _ = std::fs::remove_dir_all(&dir2);
     }
 }
