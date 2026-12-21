@@ -6,7 +6,8 @@
 -- - docking is refused at Hostile and while wanted there, with the reason on the HUD line, and works once
 --   both are gone; a den's black market turns no one away;
 -- - a Friendly-only contract (security work) shows only at Friendly; a valuable recovery, judged on the
---   units it still wants, pays the player only at Friendly;
+--   units it still wants, pays the player only at Friendly, and so does a valuable haul the sale fills;
+-- - a contract of the player's own faction asks for no standing;
 -- - paid work raises standing with the issuer's realm; the player's own station never refuses them, adds
 --   no markup, and its money earns no standing;
 -- - an own hauler plans no trade at a station that turns the player away;
@@ -125,8 +126,8 @@ end
 function ReputationTest:levels()
     local names = {}
     for _, v in ipairs({ -0.8, -0.4, 0, 0.4, 0.8 }) do names[#names + 1] = StandingDefs.levelOf(v).name end
-    self:check(table.concat(names, ",") == "Hostile,Unfriendly,Neutral,Friendly,Allied", "standing reads as levels (%s)",
-        table.concat(names, ","))
+    self:check(table.concat(names, ",") == "Hostile,Unfriendly,Neutral,Friendly,Allied",
+        "standing reads as levels (%s)", table.concat(names, ","))
 end
 
 function ReputationTest:prices()
@@ -144,14 +145,16 @@ function ReputationTest:prices()
     self:check(-unfriendly.total > -neutral.total and unfriendly.standingPercent > 0,
         "the same buy costs more at Unfriendly (%d against %d)", -unfriendly.total, -neutral.total)
     self:check(math.abs(unfriendly.standingPercent - neutral.taxPercent * 0.5) < 1e-6,
-        "an Unfriendly markup is half the tax again (%.2f%% on %s%%)", unfriendly.standingPercent, tostring(neutral.taxPercent))
+        "an Unfriendly markup is half the tax again (%.2f%% on %s%%)", unfriendly.standingPercent,
+        tostring(neutral.taxPercent))
     self:check(-friendly.total < -neutral.total and friendly.standingPercent < 0,
         "and less at Friendly (%d against %d)", -friendly.total, -neutral.total)
     self:check(unfriendly.standing == "Unfriendly" and friendly.standing == "Friendly", "the estimate names the level")
     -- An NPC trader pays the plain tax there, whatever the player's standing.
     local npc
     for _, entry in ipairs(SpawnerSystem:getAgents()) do
-        if entry.entity and Registry:hasEntity(entry.entity) and not Reputation:isPlayers(entry.entity) then npc = entry.entity break end
+        local ship = entry.entity
+        if ship and Registry:hasEntity(ship) and not Reputation:isPlayers(ship) then npc = ship break end
     end
     setStanding(t.history, -0.4)
     self:check(npc ~= nil and MarketplaceSystem:standingPercentFor(t.station, npc) == 0,
@@ -222,12 +225,15 @@ function ReputationTest:contracts()
     self:check(not valuableAtNeutral and valuableAtFriendly and ProjectMethods.mayTake(recovery(10), self.playerShip),
         "a valuable recovery pays the player only at Friendly, a small one at once (neutral %s, friendly %s)",
         tostring(valuableAtNeutral), tostring(valuableAtFriendly))
+    self:haulPay()
+    self:ownContract()
     -- The player's own station: never refuses them, no standing markup, and its money earns no standing.
     local ownership = self.lawful.station:get(Economy.Ownership)
     local owner = ownership:getOwner()
     setStanding(self.lawful.history, -0.8)
     ownership:setOwner(PlayerManager:getPlayer().id)
-    local refusal, factor = Reputation:refusal(self.lawful.station), Reputation:taxFactor(self.lawful.station, self.playerShip)
+    local refusal = Reputation:refusal(self.lawful.station)
+    local factor = Reputation:taxFactor(self.lawful.station, self.playerShip)
     local standing = Reputation:standing(self.lawful.history)
     Reputation:credit(self.lawful.station, 20000)
     local gained = Reputation:standing(self.lawful.history) - standing
@@ -236,6 +242,51 @@ function ReputationTest:contracts()
     self:check(refusal == nil and factor == 1 and gained == 0,
         "the player's own station never refuses them, adds no markup, and its pay earns no standing (%s, %s, %.3f)",
         tostring(refusal), tostring(factor), gained)
+end
+
+---A haul contract is judged on what it wanted before the sale that fills it: a valuable one pays nothing at
+---Neutral and in full at Friendly, one with little left pays at Neutral.
+function ReputationTest:haulPay()
+    local ProjectManager = require("Modules.Projects.Managers.ProjectManager")
+    local ProjectMethods = require("Modules.Projects.Managers.ProjectMethods")
+    local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
+    local t, UNITS, FEE = self.lawful, 100, 5000
+    local inventory = t.station:get(Economy.Inventory)
+    local had = InventoryManager:count(inventory, t.item)
+    local project = ProjectManager:create({ kind = "Supply", ownerId = t.station.id,
+        target = { station = t.station.id, item = t.item, quantity = had + UNITS } })
+    local data = ProjectManager:dataOf(project)
+    data.contract = { kind = "haul", station = t.station.id, item = t.item, fee = FEE }
+    -- The units sold are in the station's stock when the contract pays.
+    InventoryManager:add(inventory, t.item, UNITS)
+    local function pay(standing, wanted)
+        setStanding(t.history, standing)
+        data.escrow, data.target.quantity = UNITS * FEE, had + wanted
+        return (ProjectMethods.payHaul(self.playerShip, t.station.id, t.item, UNITS))
+    end
+    local neutral, friendly, small = pay(0, UNITS), pay(0.3, UNITS), pay(0, 2)
+    setStanding(t.history, 0)
+    InventoryManager:remove(inventory, t.item, UNITS)
+    data.escrow = 0
+    ProjectManager:finish(project, "cancelled")
+    self:check(neutral == 0 and friendly == UNITS * FEE and small == 2 * FEE,
+        "a valuable haul the sale fills pays only at Friendly, a small one at once (%d, %d, %d)",
+        neutral, friendly, small)
+end
+
+---A contract of the player's own faction asks for no standing, though its realm is one the history knows.
+function ReputationTest:ownContract()
+    local PlayerFaction = require("Modules.Player.Managers.PlayerFaction")
+    local data = { contract = { kind = "patrol" }, target = {}, ownerId = self.lawful.station.id }
+    setStanding(self.lawful.history, 0)
+    local before = Reputation:mayServe(data)
+    -- As if the player were chartered with the station's faction.
+    local get, faction = PlayerFaction.get, FactionManager:factionOf(self.lawful.station)
+    PlayerFaction.get = function() return faction end
+    local own = Reputation:mayServe(data)
+    PlayerFaction.get = get
+    self:check(not before and own, "the player's faction's own contract asks for no standing (%s, %s)",
+        tostring(before), tostring(own))
 end
 
 ---Writes a bounty on the player in the lawful station's realm (or clears it, with 0).
@@ -251,8 +302,9 @@ function ReputationTest:bounty(credits)
         at = MarketplaceSystem:now() })
     if not row then
         -- A realm that writes no murder (lax law) still keeps a row for the test.
-        row = { owner = "player", realm = self.lawful.history, fine = 0, bounty = 0, lastOffence = MarketplaceSystem:now(),
-            decayedAt = MarketplaceSystem:now(), knownHulls = {}, offences = 1, flags = {} }
+        row = { owner = "player", realm = self.lawful.history, fine = 0, bounty = 0,
+            lastOffence = MarketplaceSystem:now(), decayedAt = MarketplaceSystem:now(), knownHulls = {},
+            offences = 1, flags = {} }
         ledger.rows[key] = row
     end
     row.bounty = credits
@@ -373,7 +425,9 @@ function ReputationTest:onPreSim(data)
             self.jobs = self.jobs + 1
             for _, id in ipairs(job.kind ~= "park" and { job.source or 0, job.destination or 0 } or {}) do
                 local sid = type(id) == "table" and id.id or id
-                if self.refusing[sid] then self.bad[#self.bad + 1] = string.format("%s at %d", tostring(job.kind), sid) end
+                if self.refusing[sid] then
+                    self.bad[#self.bad + 1] = string.format("%s at %d", tostring(job.kind), sid)
+                end
             end
         end
         if now - self.watchFrom < WATCH_S then return end

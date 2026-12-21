@@ -119,9 +119,12 @@ a level. The levels are data, in `StandingDefs`:
 - **Contracts**: security work (patrol, sweep, escort), and a haul or recovery worth `valuableHaul` in
   fees on the units it still wants, need Friendly standing with the issuer's realm
   (`Reputation:mayServe`).
-  - The units are the contract's own, so the answer is the same for every ship.
+  - The units are the contract's own, so the answer is the same for every ship. A sale is judged on the
+    units wanted before it, so filling a valuable haul in one sale doesn't get around the standing.
   - It is checked in `ProjectMethods.mayTake` for the player's ships. So the contract is left out of
     `PlayerContracts:open`, and also pays no fee at a sale or in the order form's estimate.
+  - Security work already taken is paid out whatever the standing is by then.
+  - The player's own contracts, and their faction's, ask for no standing.
   - The planner's snapshot marks such offers `Barred` (hauls, patrols, sweeps), as it marks stations
     `Refuses`, so the player's fleet doesn't plan them either.
 - **Standing rises with paid work.** Every contract or bounty paid to the player

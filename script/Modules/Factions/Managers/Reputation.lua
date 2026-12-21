@@ -121,7 +121,8 @@ function Reputation:contractLevel(contract, units)
     if not contract then return nil end
     local level = StandingDefs.contractLevel[contract.kind]
     if level then return level end
-    if (contract.kind == "haul" or contract.kind == "recover") and (contract.fee or 0) * (units or 1) >= StandingDefs.valuableHaul then
+    local cargo = contract.kind == "haul" or contract.kind == "recover"
+    if cargo and (contract.fee or 0) * (units or 1) >= StandingDefs.valuableHaul then
         return StandingDefs.valuableLevel
     end
     return nil
@@ -143,24 +144,27 @@ end
 ---The units a project's contract still wants, the same for every ship: a recovery's left to bring in,
 ---a capped haul's still wanted at its station; 1 for any other (an uncapped haul is judged by its fee).
 ---@param data ProjectComponent
+---@param sold integer|nil Units just sold to the station, which a haul still wanted before
 ---@return number
-function Reputation:contractUnits(data)
+function Reputation:contractUnits(data, sold)
     local contract, target = data.contract, data.target
     if not contract then return 1 end
     if contract.kind == "recover" then return math.max(0, (target.quantity or 0) - (target.recovered or 0)) end
     if contract.kind == "haul" and target.quantity then
-        return require("Modules.Projects.Managers.ProjectMethods").stillWanted(data)
+        return require("Modules.Projects.Managers.ProjectMethods").stillWanted(data, sold)
     end
     return 1
 end
 
----Whether the player's ships may serve a project's contract: be shown it, plan it and be paid for it
----(`mayOffer`, on the units it still wants).
+---Whether the player stands well enough to serve a project's contract (`mayOffer`, on the units it still
+---wants, or wanted before `sold`). The player's own contracts, and their faction's, ask for no standing.
 ---@param data ProjectComponent
+---@param sold integer|nil Units just sold to the contract's station
 ---@return boolean
-function Reputation:mayServe(data)
+function Reputation:mayServe(data, sold)
     if not data.contract then return true end
-    return self:mayOffer(data.contract, Registry:alive(data.ownerId), self:contractUnits(data))
+    local owner = Registry:alive(data.ownerId)
+    return self:isPlayersOwn(owner) or self:mayOffer(data.contract, owner, self:contractUnits(data, sold))
 end
 
 ---Raises the player's standing with a payer's realm for work paid (a contract, a bounty): by

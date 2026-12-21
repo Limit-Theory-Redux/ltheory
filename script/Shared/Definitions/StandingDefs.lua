@@ -1,10 +1,10 @@
 -- Design: doc/script/law.md ("Reputation")
 
----The player's standing with a realm, read as a level (#884, step L2): the levels from the bottom up,
+---The player's standing with a realm, read as a level: the levels from the bottom up,
 ---each up to `below` (−1..1), with what it does:
---- - `tax`: the market tax times this, for the player and their fleet (owner's answer 8), shown as a
+--- - `tax`: the market tax times this, for the player and their fleet, shown as a
 ---   line of its own ("Standing markup +2 %");
---- - `dock`: whether the realm's stations let the player's ships dock (owner's answer 9).
+--- - `dock`: whether the realm's stations let the player's ships dock.
 ---And what standing contracts call for, and how far finished work raises it.
 ---@class StandingDefs
 local StandingDefs = {

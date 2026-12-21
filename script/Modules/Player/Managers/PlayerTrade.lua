@@ -130,7 +130,7 @@ end
 ---@field limit integer|nil The limit price
 ---@field taxPercent number
 ---@field tax number The market tax on all of it
----@field standingPercent number What the player's standing with the market's realm adds to the tax (negative: takes off)
+---@field standingPercent number What standing with the market's realm adds to the tax (negative: takes off)
 ---@field standingTax number That on all of it (`Reputation`)
 ---@field standing string The standing level with the market's realm
 ---@field fee number The contract fees on what sells at once
@@ -313,7 +313,8 @@ function PlayerTrade:estimate(station, itemId, side, quantity, limit)
     estimate.value = estimate.nowValue + estimate.restValue
     estimate.tax = math.floor(estimate.value * estimate.taxPercent / 100)
     -- The standing markup or discount, a line of its own (it is levied with the tax).
-    estimate.standingTax = math.floor(estimate.value * (estimate.taxPercent + estimate.standingPercent) / 100) - estimate.tax
+    local levied = estimate.taxPercent + estimate.standingPercent
+    estimate.standingTax = math.floor(estimate.value * levied / 100) - estimate.tax
     if side == "buy" then
         estimate.total = -(estimate.value + estimate.tax + estimate.standingTax)
     else
