@@ -1,12 +1,13 @@
 -- Outlines of a construct (a ship, a station, an asteroid base): its meshes read into one geometry in metres,
 -- and flat views of it (side and top) filled into cells, with the spans to draw them by.
 
-local CoreComponents    = require("Modules.Core.Components")
-local PhysicsComponents = require("Modules.Physics.Components")
-local RenderComponents  = require("Modules.Rendering.Components")
-local MeshIndexData     = require("Shared.Helpers.MeshIndexData")
-local ScaleConfig       = require("Config.Gen.UniverseScaleConfig")
-local ffi               = require("ffi")
+local ConstructComponents = require("Modules.Constructs.Components")
+local CoreComponents      = require("Modules.Core.Components")
+local PhysicsComponents   = require("Modules.Physics.Components")
+local RenderComponents    = require("Modules.Rendering.Components")
+local MeshIndexData       = require("Shared.Helpers.MeshIndexData")
+local ScaleConfig         = require("Config.Gen.UniverseScaleConfig")
+local ffi                 = require("ffi")
 
 local HullOutline = {}
 
@@ -32,7 +33,8 @@ local function metres(m) return ScaleConfig:toGameUnits(m, "starSystem") end
 ---@field cells integer
 
 ---A construct's geometry in metres, centred on its body: every mesh of its root and of its children (its
----station parts), placed by its body's transform.
+---station parts), placed by its body's transform. An asteroid base's rock is read at its finest level,
+---whichever one its distance from the camera has it drawn at.
 ---@param handle table The construct's handle: its `root` entity and its `rigidBody`
 ---@return HullOutlineGeometry
 function HullOutline.geometryOf(handle)
@@ -49,13 +51,15 @@ function HullOutline.geometryOf(handle)
         local rb = rbc and rbc:getRigidBody()
         local render = entity:get(RenderComponents.Render)
         local meshes = render and render:getMeshes()
+        local base = entity:get(ConstructComponents.AsteroidBase)
         if rb and meshes then
             local m = Matrix.Identity()
             rb:getToWorldMatrixInto(origin, m)
             for _, meshmat in ipairs(meshes) do
-                parts[#parts + 1] = { mesh = meshmat.mesh, matrix = m }
-                vertices = vertices + meshmat.mesh:getVertexCount()
-                triangles = triangles + math.floor(meshmat.mesh:getIndexCount() / 3)
+                local mesh = base and meshmat == base.hostEntry and base.lods[1] or meshmat.mesh
+                parts[#parts + 1] = { mesh = mesh, matrix = m }
+                vertices = vertices + mesh:getVertexCount()
+                triangles = triangles + math.floor(mesh:getIndexCount() / 3)
             end
         end
     end
