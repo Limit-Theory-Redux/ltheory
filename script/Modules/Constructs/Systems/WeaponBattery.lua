@@ -14,6 +14,7 @@
 ---in order each frame. The battery never destroys its ship: the ship is a
 ---ConstructManager handle owned by whoever built it.
 local Registry = require("Core.ECS.Registry")
+local ffi = require("ffi")
 local CoreComponents = require("Modules.Core.Components")
 local ConstructComponents = require("Modules.Constructs.Components")
 local ConstructEntities = require("Modules.Constructs.Entities")
@@ -73,6 +74,7 @@ end
 ---it lives, so the weapon systems can compare records across frames).
 ---@class WeaponContact
 ---@field id EntityId
+---@field trackKey string|nil cached tostring(id)
 ---@field entity Entity
 ---@field body RigidBody
 ---@field enabled boolean
@@ -81,12 +83,14 @@ end
 ---@field label string
 ---@field position Position|nil where it was this frame
 ---@field velocity Vec3f|nil from its last two positions
+---@field hasPosition boolean|nil
 ---@field healthFraction number
 ---@field frame integer the last frame it was seen
 ---@field exploded boolean|nil its death explosion was spawned
 ---@field shapeResolved boolean|nil surface and targetPointSeed were looked up
 ---@field surface TargetSurface|nil its hull triangles, when it has a generated mesh
 ---@field targetPointSeed integer|nil
+---@field _aiSeenStamp integer|nil internal AI deduplication stamp
 
 ---One mount's aim this turn (WeaponTrackingSystem:update), read by WeaponSystem:updateFromTracking.
 ---@class WeaponMountTracking
@@ -186,6 +190,51 @@ end
 ---@field weaponId integer|nil
 ---@field shotSerial integer
 
+---@class WeaponTrackingBuffers
+---@field capacity integer
+---@field active boolean
+---@field generation integer
+---@field weapon WeaponDefinition[]
+---@field targetBody (RigidBody|nil)[]
+---@field swayBasis (BeamSwayBasis|nil)[]
+---@field hasSolution ffi.cdata* uint8_t[]
+---@field aimReady ffi.cdata* uint8_t[]
+---@field modelCode ffi.cdata* uint8_t[]
+---@field hasTargetPointLocal ffi.cdata* uint8_t[]
+---@field hasSwayBasis ffi.cdata* uint8_t[]
+---@field ready ffi.cdata* uint8_t[]
+---@field fireable ffi.cdata* uint8_t[]
+---@field warmTime ffi.cdata* double[]
+---@field srcX ffi.cdata* double[]
+---@field srcY ffi.cdata* double[]
+---@field srcZ ffi.cdata* double[]
+---@field tgtX ffi.cdata* double[]
+---@field tgtY ffi.cdata* double[]
+---@field tgtZ ffi.cdata* double[]
+---@field locX ffi.cdata* double[]
+---@field locY ffi.cdata* double[]
+---@field locZ ffi.cdata* double[]
+---@field aimX ffi.cdata* double[]
+---@field aimY ffi.cdata* double[]
+---@field aimZ ffi.cdata* double[]
+---@field offX ffi.cdata* double[]
+---@field offY ffi.cdata* double[]
+---@field offZ ffi.cdata* double[]
+---@field angX ffi.cdata* double[]
+---@field angY ffi.cdata* double[]
+---@field solTime ffi.cdata* double[]
+---@field solConf ffi.cdata* double[]
+---@field swayPhase ffi.cdata* double[]
+---@field swayTime ffi.cdata* double[]
+---@field pdShotIndices integer[]
+---@field planShotIndices integer[]
+---@field planShots string[]
+---@field pdPlan WeaponFirePlan
+---@field firePlan WeaponFirePlan
+---@field weaponByMount table<string, WeaponDefinition>
+---@field losSrc Position
+---@field losTgt Position
+
 ---@class WeaponBattery
 ---@field name string
 ---@field construction ArmedShipConstruction
@@ -205,6 +254,23 @@ end
 ---@field turretsById table<string, WeaponMount>
 ---@field mountIds string[]
 ---@field mountCount integer
+---@field mountIndexById table<string, integer>
+---@field mountWeapons WeaponDefinition[]
+---@field mountWeaponIds (integer|nil)[]
+---@field mountWeaponRefs (ProceduralContentRef|nil)[]
+---@field mountRoles (string|nil)[]
+---@field mountTargetBodies (RigidBody|nil)[]
+---@field mountTargetRecords (WeaponContact|nil)[]
+---@field mountTargetSurfaces (TargetSurface|nil)[]
+---@field mountTargetPointSeeds (integer|nil)[]
+---@field mountTargetTrackKeys (string|nil)[]
+---@field hasMountTargets boolean
+---@field trackingBuffers WeaponTrackingBuffers|nil
+---@field _aiCandidates WeaponContact[]|nil
+---@field _aiFilteredCandidates WeaponContact[]|nil
+---@field _aiSeenStamp integer|nil
+---@field _cachedAIConfig WeaponAIConfig|nil
+---@field _cachedAIConfigWeapon WeaponDefinition|nil
 ---@field weapon WeaponDefinition|nil
 ---@field aiWeaponCombatRole string|nil a Weapon.CombatRole
 ---@field aiConfig WeaponAIConfig|nil
@@ -284,7 +350,7 @@ local WeaponBattery = Class("WeaponBattery", function(self, construction, option
     self.turrets = construction.turrets
     self.turretsById = construction.turretsById
     self.mountIds = construction.mountIds
-    self.mountCount = #construction.mountIds
+    self.mountCount = #self.turrets
     self.weapon = construction.defaultWeapon
     self.aiWeaponCombatRole = construction.defaultWeapon and construction.defaultWeapon.combatRole
     self.aiConfig = options.aiConfig
@@ -323,6 +389,20 @@ local WeaponBattery = Class("WeaponBattery", function(self, construction, option
         end
     end
 
+    -- Dense 1..N arrays aligned to self.turrets for zero-allocation combat ticks
+    self.mountIndexById = {}
+    self.mountWeapons = {}
+    self.mountWeaponIds = {}
+    self.mountWeaponRefs = {}
+    self.mountRoles = {}
+    self.mountTargetBodies = {}
+    self.mountTargetRecords = {}
+    self.mountTargetSurfaces = {}
+    self.mountTargetPointSeeds = {}
+    self.mountTargetTrackKeys = {}
+    self.mountTargetByMount = {}
+    self.hasMountTargets = false
+
     local WeaponClassData = require("Shared.Data.WeaponClassData")
     ---@param w WeaponDefinition|nil
     ---@return number
@@ -335,19 +415,192 @@ local WeaponBattery = Class("WeaponBattery", function(self, construction, option
 
     ---@type number
     local longestRange = effectiveRange(self.weapon)
-    for _, turret in ipairs(self.turrets) do
+    for i = 1, self.mountCount do
+        local turret = self.turrets[i]
+        local mountId = turret.mountId
+        self.mountIndexById[mountId] = i
         local weapon = WeaponSystem:resolveWeapon(turret.component)
+        self.mountWeapons[i] = weapon
+        self.mountWeaponIds[i] = turret.component.weaponId
+        self.mountWeaponRefs[i] = turret.component.weaponRef
+        self.mountRoles[i] = self.weaponRoleByMount[mountId] or (weapon and weapon.combatRole)
         local r = effectiveRange(weapon)
         if r > longestRange then longestRange = r end
     end
     self.longestRange = longestRange
     self.engagementRange = options.engagementRange or longestRange * ENGAGEMENT_RANGE_FACTOR
+    self.trackingBuffers = self:ensureTrackingBuffers(self.mountCount)
+
+    -- Lazy compatibility proxy for external UI/testbed inspection of battery.trackingByMount[mountId]
+    local batteryRef = self
+    self.trackingByMount = setmetatable({}, {
+        __index = function(_, mountId)
+            return batteryRef:getMountTracking(mountId)
+        end,
+    })
 
     self.manualTrigger = false
     if options.aiActive ~= nil then
         self:setAIActive(options.aiActive)
     end
 end)
+
+local MODEL_NAME_BY_CODE = {
+    [1] = "intercept",
+    [2] = "closest-approach",
+    [3] = "beam-direct",
+}
+
+---Allocate or resize flat Structure-of-Arrays tracking buffers for `mountCount` mounts.
+---@param mountCount integer
+---@return WeaponTrackingBuffers
+function WeaponBattery:ensureTrackingBuffers(mountCount)
+    local cap = math.max(1, mountCount or 0)
+    local buf = self.trackingBuffers
+    if buf and buf.capacity >= cap then
+        return buf
+    end
+    local size = cap + 1
+    ---@type WeaponTrackingBuffers
+    local newBuf = {
+        capacity = cap,
+        active = false,
+        generation = 0,
+        weapon = {},
+        targetBody = {},
+        swayBasis = {},
+        hasSolution = ffi.new("uint8_t[?]", size),
+        aimReady = ffi.new("uint8_t[?]", size),
+        modelCode = ffi.new("uint8_t[?]", size),
+        hasTargetPointLocal = ffi.new("uint8_t[?]", size),
+        hasSwayBasis = ffi.new("uint8_t[?]", size),
+        ready = ffi.new("uint8_t[?]", size),
+        fireable = ffi.new("uint8_t[?]", size),
+        warmTime = ffi.new("double[?]", size),
+        srcX = ffi.new("double[?]", size),
+        srcY = ffi.new("double[?]", size),
+        srcZ = ffi.new("double[?]", size),
+        tgtX = ffi.new("double[?]", size),
+        tgtY = ffi.new("double[?]", size),
+        tgtZ = ffi.new("double[?]", size),
+        locX = ffi.new("double[?]", size),
+        locY = ffi.new("double[?]", size),
+        locZ = ffi.new("double[?]", size),
+        aimX = ffi.new("double[?]", size),
+        aimY = ffi.new("double[?]", size),
+        aimZ = ffi.new("double[?]", size),
+        offX = ffi.new("double[?]", size),
+        offY = ffi.new("double[?]", size),
+        offZ = ffi.new("double[?]", size),
+        angX = ffi.new("double[?]", size),
+        angY = ffi.new("double[?]", size),
+        solTime = ffi.new("double[?]", size),
+        solConf = ffi.new("double[?]", size),
+        swayPhase = ffi.new("double[?]", size),
+        swayTime = ffi.new("double[?]", size),
+        pdShotIndices = {},
+        planShotIndices = {},
+        planShots = {},
+        pdPlan = { shots = {}, nextIndex = 1, startIndex = 1 },
+        firePlan = { shots = {}, nextIndex = 1, startIndex = 1 },
+        weaponByMount = {},
+        losSrc = Position(0, 0, 0),
+        losTgt = Position(0, 0, 0),
+    }
+    self.trackingBuffers = newBuf
+    return newBuf
+end
+
+---Cached weapon resolution for mount `mountIndex` (avoids per-tick table allocations).
+---@param mountIndex integer
+---@return WeaponDefinition
+function WeaponBattery:getResolvedWeapon(mountIndex)
+    local mount = self.turrets[mountIndex]
+    local turret = mount.component
+    local cached = self.mountWeapons[mountIndex]
+    if cached
+        and self.mountWeaponIds[mountIndex] == turret.weaponId
+        and self.mountWeaponRefs[mountIndex] == turret.weaponRef
+    then
+        return cached
+    end
+    local resolved = WeaponSystem:resolveWeapon(turret)
+    self.mountWeapons[mountIndex] = resolved
+    self.mountWeaponIds[mountIndex] = turret.weaponId
+    self.mountWeaponRefs[mountIndex] = turret.weaponRef
+    return resolved
+end
+
+---Materialize a WeaponFireSolution table from flat buffers (called only at spawn time or lazy inspection).
+---@param mountIndex integer
+---@return WeaponFireSolution|nil
+function WeaponBattery:materializeFireSolution(mountIndex)
+    local buf = self.trackingBuffers
+    if not buf or not buf.active or buf.hasSolution[mountIndex] == 0 then
+        return nil
+    end
+    local targetPointLocal = nil
+    if buf.hasTargetPointLocal[mountIndex] == 1 then
+        targetPointLocal = Vec3f(buf.locX[mountIndex], buf.locY[mountIndex], buf.locZ[mountIndex])
+    end
+    local swayBasis = nil
+    if buf.hasSwayBasis[mountIndex] == 1 then
+        swayBasis = buf.swayBasis[mountIndex]
+    end
+    return {
+        time = buf.solTime[mountIndex],
+        position = Position(buf.aimX[mountIndex], buf.aimY[mountIndex], buf.aimZ[mountIndex]),
+        aimOffset = Vec3f(buf.offX[mountIndex], buf.offY[mountIndex], buf.offZ[mountIndex]),
+        aimAngles = Vec3f(buf.angX[mountIndex], buf.angY[mountIndex], 0),
+        targetPoint = Position(buf.tgtX[mountIndex], buf.tgtY[mountIndex], buf.tgtZ[mountIndex]),
+        targetPointLocal = targetPointLocal,
+        swayPhase = buf.swayPhase[mountIndex],
+        swayTime = buf.swayTime[mountIndex],
+        swayBasis = swayBasis,
+        confidence = buf.solConf[mountIndex],
+        model = MODEL_NAME_BY_CODE[buf.modelCode[mountIndex]] or "intercept",
+    }
+end
+
+---Lazy compatibility accessor for UI/testbeds inspecting per-mount tracking state.
+---@param mountId string
+---@return WeaponMountTracking|nil
+function WeaponBattery:getMountTracking(mountId)
+    local idx = self.mountIndexById and self.mountIndexById[mountId]
+    local buf = self.trackingBuffers
+    if not idx or not buf or not buf.active then
+        return nil
+    end
+    local targetBody = buf.targetBody[idx]
+    if not targetBody then
+        return nil
+    end
+    local solution = self:materializeFireSolution(idx)
+    local aim = nil
+    if solution then
+        local turret = self.turrets[idx].component
+        aim = {
+            yaw = turret.yaw,
+            pitch = turret.pitch,
+            desiredYaw = turret.desiredYaw,
+            desiredPitch = turret.desiredPitch,
+            rawDesiredYaw = turret.desiredYaw,
+            rawDesiredPitch = turret.desiredPitch,
+            aimError = turret.aimError or 0,
+            withinLimits = turret.withinAimLimits == true,
+            ready = buf.aimReady[idx] == 1,
+        }
+    end
+    return {
+        weapon = buf.weapon[idx],
+        solution = solution,
+        aimPosition = Position(buf.aimX[idx], buf.aimY[idx], buf.aimZ[idx]),
+        aim = aim,
+        sourcePosition = Position(buf.srcX[idx], buf.srcY[idx], buf.srcZ[idx]),
+        targetPoint = Position(buf.tgtX[idx], buf.tgtY[idx], buf.tgtZ[idx]),
+        targetBody = targetBody,
+    }
+end
 
 ---A hit this battery's weapons landed (called by ProjectileSystem and
 ---BeamSystem where they apply damage): into the CombatLog, with this
@@ -480,14 +733,29 @@ end
 function WeaponBattery:assignTargets()
     local candidates = self.targetCandidates
     local aiActive = self.control:isActive()
+    local mountCount = self.mountCount
+    local turrets = self.turrets
+    local mountTargetBodies = self.mountTargetBodies
+    local mountTargetRecords = self.mountTargetRecords
+    local mountTargetSurfaces = self.mountTargetSurfaces
+    local mountTargetPointSeeds = self.mountTargetPointSeeds
+    local mountTargetTrackKeys = self.mountTargetTrackKeys
+    local mountTargetByMount = self.mountTargetByMount
 
     if #candidates == 0 then
-        self.mountTargetByMount = nil
-        self.mountTargetEntities = nil
-        self.contactRecords = nil
-        self.contactTrackKeys = nil
-        self.mountSurfaces = nil
-        self.mountTargetPointSeeds = nil
+        if self.hasMountTargets then
+            for i = 1, mountCount do
+                mountTargetBodies[i] = nil
+                mountTargetRecords[i] = nil
+                mountTargetSurfaces[i] = nil
+                mountTargetPointSeeds[i] = nil
+                mountTargetTrackKeys[i] = nil
+                if mountTargetByMount then
+                    mountTargetByMount[turrets[i].mountId] = nil
+                end
+            end
+            self.hasMountTargets = false
+        end
         self.contactTracks = nil
         if not aiActive then
             self.weaponTargetEntity = nil
@@ -497,38 +765,15 @@ function WeaponBattery:assignTargets()
         return
     end
 
-    -- body -> candidate record, read by AIWeaponSystem and the tracking
-    ---@type table<RigidBody, WeaponContact>
-    local mountTargetEntities = {}
-    ---@type table<RigidBody, string>
-    local contactTrackKeys = {}
-    ---@type table<string, boolean>
-    local liveTrackKeys = {}
-    for _, candidate in ipairs(candidates) do
-        local key = tostring(candidate.id)
-        contactTrackKeys[candidate.body] = key
-        liveTrackKeys[key] = true
-        mountTargetEntities[candidate.body] = candidate
-    end
-    self.mountTargetEntities = mountTargetEntities
-    self.contactRecords = mountTargetEntities
-    self.contactTrackKeys = contactTrackKeys
-    -- Drop the motion tracks of contacts that are gone
-    for key in pairs(self.contactTracks or {}) do
-        if not liveTrackKeys[key] then
-            self.contactTracks[key] = nil
-        end
-    end
-
-    ---@type table<string, RigidBody>
-    local mountTargetByMount = {}
-    ---@type table<string, TargetSurface>
-    local mountSurfaces = {}
-    ---@type table<string, integer>
-    local mountTargetPointSeeds = {}
+    local mountRoles = self.mountRoles
+    local mountFocus = self.mountFocus
+    local focusTargetEntity = self.focusTargetEntity
     local range = math.max(self.longestRange or 0, self.weapon and self.weapon.range or 0) * 0.95
-    for _, mountId in ipairs(self.mountIds) do
-        local mount = self.turretsById[mountId]
+    local hasAny = false
+
+    for i = 1, mountCount do
+        local mount = turrets[i]
+        local mountId = mount.mountId
         if mount and mount.body then
             local origin = mount.body:getPos()
             local chosen = WeaponSystem:chooseBestTarget(
@@ -536,21 +781,39 @@ function WeaponBattery:assignTargets()
                 candidates,
                 origin,
                 range,
-                self.weaponRoleByMount[mountId],
-                self.mountFocus[mountId] or self.focusTargetEntity)
+                mountRoles[i],
+                mountFocus[mountId] or focusTargetEntity)
                 -- Nothing in range: track the nearest so the turret stays ready
                 or WeaponSystem:selectNearestTarget(origin, candidates, math.huge)
             if chosen then
                 resolveTargetShape(chosen)
-                mountTargetByMount[mountId] = chosen.body
-                mountSurfaces[mountId] = chosen.surface
-                mountTargetPointSeeds[mountId] = chosen.targetPointSeed
+                local trackKey = chosen.trackKey
+                if not trackKey then
+                    trackKey = tostring(chosen.id)
+                    chosen.trackKey = trackKey
+                end
+                mountTargetBodies[i] = chosen.body
+                mountTargetRecords[i] = chosen
+                mountTargetSurfaces[i] = chosen.surface
+                mountTargetPointSeeds[i] = chosen.targetPointSeed
+                mountTargetTrackKeys[i] = trackKey
+                if mountTargetByMount then
+                    mountTargetByMount[mountId] = chosen.body
+                end
+                hasAny = true
+            else
+                mountTargetBodies[i] = nil
+                mountTargetRecords[i] = nil
+                mountTargetSurfaces[i] = nil
+                mountTargetPointSeeds[i] = nil
+                mountTargetTrackKeys[i] = nil
+                if mountTargetByMount then
+                    mountTargetByMount[mountId] = nil
+                end
             end
         end
     end
-    self.mountTargetByMount = mountTargetByMount
-    self.mountSurfaces = mountSurfaces
-    self.mountTargetPointSeeds = mountTargetPointSeeds
+    self.hasMountTargets = hasAny
 
     if aiActive then
         -- AIWeaponSystem holds the trigger again when it has a target
@@ -574,7 +837,9 @@ end
 function WeaponBattery:syncTurretTransforms()
     local bodyComponent = self.shipBodyComponent
     local parentRotation = self.shipBody:getRot()
-    for _, turret in ipairs(self.turrets) do
+    local turrets = self.turrets
+    for i = 1, self.mountCount do
+        local turret = turrets[i]
         turret.body:setPos(bodyComponent:toWorldScaled(
             turret.bodyLocalPosition or turret.localPosition))
         turret.body:setRot(parentRotation * turret.localRotation)
@@ -585,10 +850,18 @@ end
 ---@return Entity|nil entity, RigidBody|nil body
 ---@param mountId string
 function WeaponBattery:getMountTarget(mountId)
-    local body = self.mountTargetByMount and self.mountTargetByMount[mountId]
-    local record = body and self.mountTargetEntities and self.mountTargetEntities[body]
-    if record then
-        return record.entity, record.body
+    local idx = self.mountIndexById and self.mountIndexById[mountId]
+    if idx then
+        local record = self.mountTargetRecords[idx]
+        if record then
+            return record.entity, record.body
+        end
+    else
+        local body = self.mountTargetByMount and self.mountTargetByMount[mountId]
+        local record = body and self.mountTargetEntities and self.mountTargetEntities[body]
+        if record then
+            return record.entity, record.body
+        end
     end
     return self.weaponTargetEntity, self.weaponTargetBody
 end
@@ -800,7 +1073,22 @@ function WeaponBattery:destroy()
     WeaponSystem:releaseStateCapacitorReservation(self)
     self.control:setTriggerHeld(false)
     self.targetCandidates = {}
-    self.mountTargetByMount = nil
+    if self.mountTargetBodies then
+        for i = 1, self.mountCount do
+            self.mountTargetBodies[i] = nil
+            self.mountTargetRecords[i] = nil
+            self.mountTargetSurfaces[i] = nil
+            self.mountTargetPointSeeds[i] = nil
+            self.mountTargetTrackKeys[i] = nil
+            if self.mountTargetByMount and self.turrets[i] then
+                self.mountTargetByMount[self.turrets[i].mountId] = nil
+            end
+        end
+    end
+    self.hasMountTargets = false
+    if self.trackingBuffers then
+        self.trackingBuffers.active = false
+    end
     self.mountTargetEntities = nil
     self.contactRecords = nil
     self.contactTracks = nil
