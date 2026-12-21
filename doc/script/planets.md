@@ -408,8 +408,9 @@ Within a few hundred metres, the ground's own material takes over from the far b
     is made of (`airMass`; `PlanetLook.setAir`). An Earth's is about 8 km, so far hills fade into it within
     tens of kilometres, and from orbit it is a thin line. A cold, light air on a small moon stands high.
   - `air` and `haze` set its optical depth straight up, whatever its height, so a world's disc from orbit does not
-    depend on it. Haze lies lower than the air. Its depth goes by the square of `haze`: clean air's 0.005 at 0, a
-    clear world's 0.02 at 0.2, a dusty desert's 0.1 to 0.3 at 0.5 to 0.9. Thick haze spreads the star's glow wider.
+    depend on it. Haze lies lower than the air. Its depth goes by the square of `haze`: clean air's 0.004 at 0, a
+    clear world's 0.02 at 0.2, a dusty desert's 0.1 to 0.3 at 0.5 to 0.9. Thick haze spreads the star's glow wider, and keeps the
+    `sky`'s colour, which it has by the light it takes in.
     Haze is also what lights a desert's shaded slopes: clean thin air leaves them near black.
   - The star's light reaches each sample through the air's column toward it in closed form
     (`airColumn`, a Chapman function), not by a march of its own.
