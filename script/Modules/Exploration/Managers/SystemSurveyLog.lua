@@ -545,7 +545,7 @@ function SystemSurveyLog:appraisal(game, systemId, buyerFaction)
     ---@type SystemSurveyAppraisal
     local result = {
         systemId = systemId,
-        baseCredits = baseCredits,
+        baseCredits = math.floor(baseCredits),
         credits = math.max(50, credits),
         jumps = jumps,
         distanceMult = distanceMult,
@@ -553,7 +553,7 @@ function SystemSurveyLog:appraisal(game, systemId, buyerFaction)
         rivalryReason = rivalryReason,
         alreadySold = alreadySold,
         standing = cc.standingPerSale or 0.02,
-        merit = cc.meritPerSale or 2,
+        merit = math.floor(cc.meritPerSale or 2),
         resourceCount = resCount,
         stationCount = stCount,
         anomalyCount = anomCount,

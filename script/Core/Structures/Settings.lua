@@ -13,7 +13,7 @@
 ---@field setter fun(v: SettingsValue)
 
 ---@class Settings
----@field [string] any
+---@field [string] SettingsValue
 local Settings = {}
 ---@type table<string, SettingsEntry>
 local varMap   = {}
@@ -95,7 +95,7 @@ function Settings.exists(key)
 end
 
 ---@param key string
----@return any
+---@return SettingsValue
 function Settings.get(key)
     local self = varMap[key]
     if not self then Log.Error('Attempting to get nonexistent setting <%s>', key) end

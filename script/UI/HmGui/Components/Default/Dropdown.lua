@@ -176,7 +176,7 @@ function Dropdown.new(_, args)
             -- TODO: do this at the initialization step
             ---@type UIComponentScrollArea
             local dropdownComponent = self.state.dropdownComponent()
-            dropdownComponent.state.contents = function() return { self.state.listSelector() } end
+            dropdownComponent.state.contents = (function() return { self.state.listSelector() } end) --[[@as fun(): (UIComponent|UILayout|(fun(): UIComponent|UILayout))[] ]]
 
             Gui:beginLayerBelow()
 

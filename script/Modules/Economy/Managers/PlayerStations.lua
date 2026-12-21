@@ -67,12 +67,19 @@ function PlayerStations.isOwnedKey(key)
     return type(key) == "string" and key:sub(1, 2) == "p:"
 end
 
+---@type table<string, ProductionDefinition[]>
+local recipesByKindCache = {}
+
+---@type ProductionDefinition[]
+local EMPTY_RECIPES = {}
+
 --- A new game: none.
 function PlayerStations:reset()
     self.stations = {}
     self.nextId = 1
     self._economyTimer = 0
     self._activity = {}
+    recipesByKindCache = {}
 end
 
 ---@param key string|nil
@@ -111,7 +118,7 @@ end
 
 --- A kind's configuration.
 ---@param kind string
----@return { kit?: string, lines?: integer, classes?: string[], [string]: any }|nil
+---@return { name?: string, kit?: string, lines?: integer, classes?: string[], isHideout?: boolean, description?: string }|nil
 function PlayerStations.kindOf(kind)
     return Config.game.outposts.kinds[kind]
 end
@@ -140,7 +147,9 @@ end
 function PlayerStations:recipes(key)
     local station = self:byKey(key)
     local cfg = station and PlayerStations.kindOf(station.kind)
-    if not cfg then return {} end
+    if not station or not cfg then return EMPTY_RECIPES end
+    local cached = recipesByKindCache[station.kind]
+    if cached then return cached end
     ---@type table<string, boolean>
     local classes = {}
     for _, class in ipairs(cfg.classes or {}) do classes[class] = true end
@@ -150,6 +159,7 @@ function PlayerStations:recipes(key)
         if classes[recipe.class] and #recipe.inputs > 0 then list[#list + 1] = recipe end
     end
     table.sort(list, function(a, b) return a.id < b.id end)
+    recipesByKindCache[station.kind] = list
     return list
 end
 

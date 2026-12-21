@@ -114,14 +114,14 @@ function Text.new(_, args)
         if self.state.margin then Gui:setMargin(self.state.margin()[1], self.state.margin()[2]) end
 
         local text = tostring(self.state.text())
-        local font = Cache.Font(self.state.font(), self.state.size()) --[[@as Font]]
+        local font = Cache.Font(self.state.font() --[[@as string]], self.state.size() --[[@as number]]) --[[@as Font]]
         local outline = self.state.outline()
         if outline then
             Gui:setClipping(false) -- the halo reaches past the text's box
-            addOutlined(text, font, self.state.size(), self.state.color(), outline, self.state.outlineColor(),
+            addOutlined(text, font, self.state.size() --[[@as number]], self.state.color() --[[@as Color]], outline, self.state.outlineColor(),
                 self.state.haloColor())
         else
-            Gui:text(text, font, self.state.color())
+            Gui:text(text, font, self.state.color() --[[@as Color]])
         end
         Gui:setAlignment(self.state.align()[1], self.state.align()[2])
         if self.state.wrap then
@@ -129,7 +129,7 @@ function Text.new(_, args)
             Gui:setTextWrap(true)
         end
         if self.state.textAlign then
-            Gui:setTextAlign(self.state.textAlign())
+            Gui:setTextAlign(self.state.textAlign() --[[@as AlignHorizontal]])
         end
 
         Gui:endContainer()

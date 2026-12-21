@@ -1,7 +1,7 @@
 ---@class RuleEvaluator
 local RuleEvaluator = {}
 
----@type table<integer, fun(rng: RNG, rule: Rule, context: GenerationContext): any>
+---@type table<integer, fun(rng: RNG, rule: Rule, context: GenerationContext): RuleValue|nil>
 local conditionHandlers = {
     [Enums.Gen.Condition.OrbitRadius] = function(rng, rule, context)
         local orbitRadius = context:get("orbitRadius")
@@ -94,7 +94,7 @@ local conditionHandlers = {
         local starType = context:get("starType")
         if not starType then return nil end
         local typeRules = rule.condition.types[starType]
-        if typeRules then
+        if typeRules and typeRules.min and typeRules.max then
             return rng:getUniformRange(typeRules.min, typeRules.max)
         end
         return nil
@@ -252,7 +252,7 @@ local conditionHandlers = {
 ---@param rng RNG
 ---@param rule Rule
 ---@param context GenerationContext
----@return any
+---@return RuleValue|nil
 ---@param ruleLabel string|nil the rule's name, for the error message
 function RuleEvaluator.evaluate(rng, rule, context, ruleLabel)
     if not rule or not rule.type then
@@ -290,9 +290,7 @@ function RuleEvaluator.evaluate(rng, rule, context, ruleLabel)
         local min = math.floor(rule.min or 0)
         local max = math.floor(rule.max or 0)
         if min > max then
-            local tmp = min
-            min = max
-            max = tmp
+            return rng:getInt(max, min)
         end
         return rng:getInt(min, max)
     elseif rule.type == Enums.Gen.Rule.ByType then
@@ -319,10 +317,11 @@ function RuleEvaluator.evaluate(rng, rule, context, ruleLabel)
     return rule.default or 0
 end
 
+---@generic T
 ---@param rng RNG
----@param values { value: any, weight: number }[]
----@param overrideWeights table<integer, number>|nil
----@return any
+---@param values { value: T, weight: number }[]
+---@param overrideWeights table<TableKey, number>|nil
+---@return T|nil
 function RuleEvaluator.evaluateWeighted(rng, values, overrideWeights)
     if not values or #values == 0 then
         Log.Error("Weighted rule has no values")
@@ -331,7 +330,7 @@ function RuleEvaluator.evaluateWeighted(rng, values, overrideWeights)
 
     local totalWeight = 0
     for _, v in ipairs(values) do
-        local key = type(v.value) == "table" and v.value.type or v.value
+        local key = type(v.value) == "table" and (v.value --[[@as { type?: TableKey }]]).type or v.value
         totalWeight = totalWeight + (overrideWeights and overrideWeights[key] or v.weight)
     end
     if totalWeight == 0 then
@@ -341,7 +340,7 @@ function RuleEvaluator.evaluateWeighted(rng, values, overrideWeights)
     local r = rng:getUniformRange(0, totalWeight)
     local current = 0
     for _, v in ipairs(values) do
-        local key = type(v.value) == "table" and v.value.type or v.value
+        local key = type(v.value) == "table" and (v.value --[[@as { type?: TableKey }]]).type or v.value
         current = current + (overrideWeights and overrideWeights[key] or v.weight)
         if r <= current then
             return v.value

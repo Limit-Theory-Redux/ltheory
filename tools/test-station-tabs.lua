@@ -511,11 +511,12 @@ end)
 -- Market book with a high instant-fill credit cost (50000 cr) to expose the
 -- old bug where fill credits were passed as `now` to StolenGoods timers.
 local mockBook = {
-    listed = function() return { mockItem.id } end,
+    version = 1,
     items = function() return { mockItem.id } end,
+    listed = function() return { mockItem.id } end,
     bid = function() return 45000 end,
     ask = function() return 50000 end,
-    last = function() return 50000, 0 end,
+    last = function() return 50000 end,
     quote = function() return { ask = 50000, bid = 45000, last = 50000 } end,
     ---@param _self MockObject
     ---@param side string

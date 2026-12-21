@@ -126,12 +126,102 @@ end
 ---@field w number
 ---@field h number
 
----@param a MapLabelBox
----@param b MapLabelBox
+local TEXT_SIZE_CACHE_MAX = 512
+---@type table<number, table<string, number>>
+local textWidthCache = {}
+---@type table<number, table<string, number>>
+local textHeightCache = {}
+local textSizeCacheCount = 0
+
+-- Pooled numeric arrays for placed label bounds, cleared by count each frame.
+---@type number[]
+local placedX = {}
+---@type number[]
+local placedY = {}
+---@type number[]
+local placedW = {}
+---@type number[]
+local placedH = {}
+
+---@param a MapLabel
+---@param b MapLabel
 ---@return boolean
-local function overlaps(a, b)
-    return a.x < b.x + b.w + PADDING and b.x < a.x + a.w + PADDING
-        and a.y < b.y + b.h + PADDING and b.y < a.y + a.h + PADDING
+local function compareLabels(a, b)
+    local pa = (a.always and 1e6 or 0) + (a.priority or 0)
+    local pb = (b.always and 1e6 or 0) + (b.priority or 0)
+    if pa ~= pb then return pa > pb end
+    return a.order < b.order
+end
+
+---@param size number
+---@param text string
+---@return number, number
+local function measureText(size, text)
+    ---@type table<string, number>|nil
+    local widths = textWidthCache[size]
+    if widths then
+        local tw = widths[text]
+        if tw then
+            return tw, textHeightCache[size][text]
+        end
+    end
+
+    if textSizeCacheCount >= TEXT_SIZE_CACHE_MAX then
+        textWidthCache = {}
+        textHeightCache = {}
+        textSizeCacheCount = 0
+        widths = nil
+    end
+
+    local bound = Cache.Font(FONT, size):getSize(text)
+    local tw, th = bound.z, math.max(bound.w, size)
+    if not widths then
+        widths = {}
+        textWidthCache[size] = widths
+        textHeightCache[size] = {}
+    end
+    widths[text] = tw
+    textHeightCache[size][text] = th
+    textSizeCacheCount = textSizeCacheCount + 1
+    return tw, th
+end
+
+---@param cx number
+---@param cy number
+---@param cw number
+---@param ch number
+---@param placedCount integer
+---@return boolean
+local function isClear(cx, cy, cw, ch, placedCount)
+    local cxRight = cx + cw + PADDING
+    local cyBottom = cy + ch + PADDING
+    for i = 1, placedCount do
+        local bx = placedX[i]
+        local by = placedY[i]
+        if cx < bx + placedW[i] + PADDING and bx < cxRight
+            and cy < by + placedH[i] + PADDING and by < cyBottom
+        then
+            return false
+        end
+    end
+    return true
+end
+
+---@param sx number
+---@param sy number
+---@param tw number
+---@param th number
+---@param x number
+---@param y number
+---@param xMax number
+---@param yMax number
+---@param placedCount integer
+---@return boolean
+local function canPlace(sx, sy, tw, th, x, y, xMax, yMax, placedCount)
+    if not (sx >= x and sy >= y and sx + tw <= xMax and sy + th <= yMax) then
+        return false
+    end
+    return isClear(sx, sy, tw, th, placedCount)
 end
 
 ---@param color Color|UIRgbColor|number[]
@@ -149,49 +239,56 @@ end
 ---@param h number
 function MapLabels.draw(layout, x, y, w, h)
     local items = layout.items
-    table.sort(items, function(a, b)
-        local pa = (a.always and 1e6 or 0) + (a.priority or 0)
-        local pb = (b.always and 1e6 or 0) + (b.priority or 0)
-        if pa ~= pb then return pa > pb end
-        return a.order < b.order
-    end)
+    table.sort(items, compareLabels)
 
-    ---@type MapLabelBox[]
-    local placed = {}
-    for _, rect in ipairs(layout.reserved) do table.insert(placed, rect) end
-    for _, label in ipairs(items) do
+    local reserved = layout.reserved
+    ---@type integer
+    local placedCount = #reserved
+    for i = 1, placedCount do
+        local rect = reserved[i]
+        placedX[i] = rect.x
+        placedY[i] = rect.y
+        placedW[i] = rect.w
+        placedH[i] = rect.h
+    end
+
+    local xMax, yMax = x + w, y + h
+    for i = 1, #items do
+        local label = items[i]
         local size = label.size or 10
-        local bound = Cache.Font(FONT, size):getSize(label.text)
-        local tw, th = bound.z, math.max(bound.w, size)
+        local tw, th = measureText(size, label.text)
         local a = (label.anchor or 4) + GAP
-        local spots = {
-            { x = label.x + a,           y = label.y - th / 2 }, -- right
-            { x = label.x - a - tw,      y = label.y - th / 2 }, -- left
-            { x = label.x - tw / 2,      y = label.y - a - th }, -- above
-            { x = label.x - tw / 2,      y = label.y + a },      -- below
-        }
+        local lx, ly = label.x, label.y
+        local halfTh = th / 2
+        local halfTw = tw / 2
 
-        local chosen = nil
-        for _, spot in ipairs(spots) do
-            ---@type MapLabelBox
-            local rect = { x = spot.x, y = spot.y, w = tw, h = th }
-            local inside = rect.x >= x and rect.y >= y and rect.x + tw <= x + w and rect.y + th <= y + h
-            if inside then
-                local clear = true
-                for _, other in ipairs(placed) do
-                    if overlaps(rect, other) then clear = false; break end
-                end
-                if clear then chosen = rect; break end
-            end
-        end
-        if not chosen and label.always then
-            chosen = { x = spots[1].x, y = spots[1].y, w = tw, h = th }
+        local rightX, rightY = lx + a, ly - halfTh
+        local leftX, leftY = lx - a - tw, ly - halfTh
+        local aboveX, aboveY = lx - halfTw, ly - a - th
+        local belowX, belowY = lx - halfTw, ly + a
+
+        ---@type number|nil, number|nil
+        local chosenX, chosenY
+        if canPlace(rightX, rightY, tw, th, x, y, xMax, yMax, placedCount) then
+            chosenX, chosenY = rightX, rightY
+        elseif canPlace(leftX, leftY, tw, th, x, y, xMax, yMax, placedCount) then
+            chosenX, chosenY = leftX, leftY
+        elseif canPlace(aboveX, aboveY, tw, th, x, y, xMax, yMax, placedCount) then
+            chosenX, chosenY = aboveX, aboveY
+        elseif canPlace(belowX, belowY, tw, th, x, y, xMax, yMax, placedCount) then
+            chosenX, chosenY = belowX, belowY
+        elseif label.always then
+            chosenX, chosenY = rightX, rightY
         end
 
-        if chosen then
-            table.insert(placed, chosen)
+        if chosenX and chosenY then
+            placedCount = placedCount + 1
+            placedX[placedCount] = chosenX
+            placedY[placedCount] = chosenY
+            placedW[placedCount] = tw
+            placedH[placedCount] = th
             local r, g, b, alpha = rgba(label.color)
-            DrawEx.TextAlpha(FONT, label.text, size, chosen.x, chosen.y, tw, th, r, g, b, alpha, 0.0, 0.5)
+            DrawEx.TextAlpha(FONT, label.text, size, chosenX, chosenY, tw, th, r, g, b, alpha, 0.0, 0.5)
         end
     end
 end

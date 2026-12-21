@@ -17,9 +17,9 @@ local Common = {}
 ---@overload fun(v: string[]|(fun(...): string[]), ...: unknown): string[]
 ---@overload fun(v: Color|(fun(...): Color)|nil, ...: unknown): Color|nil
 ---@overload fun(v: MenuChild[]|(fun(...): MenuChild[])|nil, ...: unknown): MenuChild[]|nil
----@param v any
----@param ... any
----@return any
+---@param v TableVal|nil
+---@param ... TableVal
+---@return TableVal|nil
 function Common.value(v, ...)
     if type(v) == "function" then
         return v(...)
@@ -34,7 +34,7 @@ function Common.makeToolTip(text)
     if not text then
         return nil
     end
-    return UIComponent.ToolTip { text = function() return Common.value(text) end }
+    return UIComponent.ToolTip { text = function() return Common.value(text) --[[@as string]] end }
 end
 
 ---@alias MenuChild MenuWidget|(fun(): MenuWidget|nil)
@@ -43,7 +43,8 @@ end
 ---@param children MenuChild[]|(fun(): MenuChild[])|nil
 ---@param ctx MenuContext
 function Common.renderChildren(children, ctx)
-    for _, entry in ipairs(Common.value(children) or {}) do
+    local list = (Common.value(children) or {}) --[[@as MenuChild[] ]]
+    for _, entry in ipairs(list) do
         ---@type MenuWidget|nil
         local child
         if type(entry) == "function" then

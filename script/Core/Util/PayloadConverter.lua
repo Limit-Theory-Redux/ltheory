@@ -91,7 +91,7 @@ function PayloadConverter:valueToPayloadTable(value)
 end
 
 -- Convert Lua value into payload
----@param value any
+---@param value TableVal|nil
 ---@param rustPayload boolean
 ---@return Payload?
 function PayloadConverter:valueToPayload(value, rustPayload)
@@ -100,28 +100,29 @@ function PayloadConverter:valueToPayload(value, rustPayload)
             return nil
         end
         if rawtype(value) == "boolean" then
-            return Payload.FromBool(value)
+            return Payload.FromBool(value --[[@as boolean]])
         end
         -- LuaJIT has a single number type, so every number is sent as F64 (lossless for doubles).
         if rawtype(value) == "number" then
-            return Payload.FromF64(value)
+            return Payload.FromF64(value --[[@as number]])
         end
         if rawtype(value) == "string" then
-            return Payload.FromString(value)
+            return Payload.FromString(value --[[@as string]])
         end
 
         if rawtype(value) == "table" then
-            local kind, count = PayloadConverter.SequenceKind(value)
+            local tbl = value --[[@as table<TableKey, TableVal>]]
+            local kind, count = PayloadConverter.SequenceKind(tbl)
             if kind == "boolean" and count then
-                local array = ffi.new("bool[?]", count, value)
+                local array = ffi.new("bool[?]", count, tbl)
                 return Payload.FromBoolArray(array, count)
             end
             if kind == "number" and count then
-                local array = ffi.new("double[?]", count, value)
+                local array = ffi.new("double[?]", count, tbl)
                 return Payload.FromF64Array(array, count)
             end
             if kind == "string" and count then
-                local array = ffi.new("cstr[?]", count, value)
+                local array = ffi.new("cstr[?]", count, tbl)
                 return Payload.FromStringArray(array, count)
             end
             if kind == "mixed" then
@@ -129,12 +130,12 @@ function PayloadConverter:valueToPayload(value, rustPayload)
                 return nil
             end
             -- kind == nil: not a sequence (empty or has other keys): send as a table
-            return Payload.FromTable(self:valueToPayloadTable(value))
+            return Payload.FromTable(self:valueToPayloadTable(tbl --[[@as table<string, TableVal>]]))
         end
 
         -- TODO: ffi.istype(Payload, value)
-        if tostring(ffi.typeof(value)) == "ctype<struct Payload *>" then
-            return value
+        if tostring(ffi.typeof(value --[[@as ffi.cdata*]])) == "ctype<struct Payload *>" then
+            return value --[[@as Payload]]
         end
 
         Log.Error("Unsupported payload type: " .. tostring(type(value)) .. ". Value: " .. tostring(value))
@@ -149,7 +150,7 @@ end
 
 -- Convert payload table into Lua one.
 ---@param payloadTable PayloadTable
----@return table<string, any> fields the payload's fields, by name
+---@return table<string, TableVal> fields the payload's fields, by name
 function PayloadConverter:tablePayloadToValue(payloadTable)
     ---@type table<string, TableVal>
     local result = {}
@@ -165,7 +166,7 @@ end
 
 -- Convert payload into the lua value.
 ---@param payload Payload?
----@return any value whatever the payload holds (a cached Lua payload: any Lua value)
+---@return TableVal|nil value whatever the payload holds (a cached Lua payload: any Lua value)
 function PayloadConverter:payloadToValue(payload)
     if payload == nil then
         return nil

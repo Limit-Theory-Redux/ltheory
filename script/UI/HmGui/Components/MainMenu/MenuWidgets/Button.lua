@@ -37,8 +37,7 @@ local function Button(args)
             Gui:setBorderColor(hover and C.goBorder or C.buttonBorder)
         end
         Gui:setBorderWidth(1)
-        ---@type string
-        local title = value(args.title)
+        local title = value(args.title) --[[@as string]]
         if args.uppercase ~= false then
             title = string.upper(title)
         end

@@ -31,8 +31,10 @@ local FILE = "ores.toml"
 ---@type OreTable|nil
 local data
 
+---@alias RawOreEntry { item?: string, weight?: number, min_hostility?: integer, max_hostility?: integer }
+
 --- A list of `{ item, weight }` entries as `{ id, weight }`, checked.
----@param list table<string, any>[]|nil the TOML's `ores`
+---@param list RawOreEntry[]|nil the TOML's `ores`
 ---@param where string for errors
 ---@return OreEntry[]
 local function resolve(list, where)
@@ -67,7 +69,7 @@ local function load()
     ---@type OreTable
     local d = {
         compositions = {},
-        fallback = resolve(raw.fallback and raw.fallback.ores, "[fallback]"),
+        fallback = resolve(type(raw.fallback) == "table" and (raw.fallback --[[@as { ores?: RawOreEntry[] }]]).ores or nil, "[fallback]"),
         rarity = {},
         cutTime = {},
         security = {},

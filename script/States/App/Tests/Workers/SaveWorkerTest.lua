@@ -7,7 +7,7 @@ local SaveWorkerTest = require('States.Application')
 
 ---@param iter integer
 ---@param zeroText string
----@return table<string, any>
+---@return table<string, TableVal>
 local function makeMinimalState(iter, zeroText)
     local state = {
         schema = SaveGame.SCHEMA,
@@ -140,7 +140,7 @@ function SaveWorkerTest:onInit()
     MarketEvents.lastKindAt = { boom = 2200.0 }
     local meSnap = SaveCodec.decode(SaveCodec.encode(MarketEvents:snapshot()))
     MarketEvents:reset()
-    MarketEvents:restore(meSnap)
+    MarketEvents:restore(meSnap --[[@as MarketEventsSnapshot|nil]])
     assert(MarketEvents.lastSystemAt[1] == 2100.0 and MarketEvents.lastKindAt.boom == 2200.0,
         "MarketEvents cooldown timestamps did not survive SaveCodec round-trip")
     local legacyMe = SaveCodec.decode(SaveCodec.encode({
@@ -150,7 +150,7 @@ function SaveWorkerTest:onInit()
         now = 500.0,
         liveSystem = 1,
     }))
-    MarketEvents:restore(legacyMe)
+    MarketEvents:restore(legacyMe --[[@as MarketEventsSnapshot|nil]])
     assert(MarketEvents.nextId == 2 and next(MarketEvents.lastSystemAt) == nil and next(MarketEvents.lastKindAt) == nil,
         "Legacy MarketEvents snapshot without cooldown fields failed to restore cleanly")
     MarketEvents:reset()

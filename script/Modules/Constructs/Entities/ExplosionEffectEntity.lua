@@ -77,8 +77,7 @@ local function render(entity, blendMode)
     ---@cast DrawBlock ShaderBlockType
     ---@cast explosionMesh Mesh
     pass:setPipeline(Pipelines.get(explosionShader, Pipelines.Additive))
-    ---@type DrawBlockData
-    local d = pass:alloc(DrawBlock)
+    local d = pass:alloc(DrawBlock) --[[@as DrawBlockData]]
     local m = d.mWorld
     m[0], m[5], m[10], m[15] = 1, 1, 1, 1
     local user = d.drawUser

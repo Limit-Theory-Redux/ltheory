@@ -6,7 +6,7 @@ join = table.concat
 
 -- Slightly more indepth function aliases. Including Debug Functions for Trace.
 --- Log a formatted message at Info level.
----@param ... any
+---@param ... TableVal|nil
 function printf(...) Log.Info(...) end
 
 --- Print the current stack traceback.
