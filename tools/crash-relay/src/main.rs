@@ -316,6 +316,17 @@ fn inline(text: &str, max: usize) -> String {
     line.replace('@', "@\u{200B}")
 }
 
+/// The report's `Build:` value, safe for an inline code span (never empty).
+fn inline_build(report: &str) -> String {
+    let build = inline(&report::build_line(report), 120);
+    let build = build.trim();
+    if build.is_empty() {
+        "?".to_string()
+    } else {
+        build.to_string()
+    }
+}
+
 /// The report in a fenced block, cut to what an issue can hold.
 fn fenced(report: &str) -> String {
     let mut text: String = report.chars().take(MAX_REPORT_IN_ISSUE).collect();
@@ -325,12 +336,56 @@ fn fenced(report: &str) -> String {
     format!("```text\n{}\n```", text.replace("```", "'''"))
 }
 
+fn non_empty_build(build: &str) -> &str {
+    let trimmed = build.trim();
+    if trimmed.is_empty() { "?" } else { trimmed }
+}
+
+fn format_issue_body(
+    signature: &str,
+    build: &str,
+    install: &str,
+    repro: Option<&str>,
+    report: &str,
+) -> String {
+    let build = non_empty_build(build);
+    let mut body = format!(
+        "**Signature:** `{signature}`  \n**Build:** `{build}`  \n**Install:** `{install}`  \n",
+    );
+    if let Some(repro) = repro {
+        body.push_str(&format!("**Repro:** `{}`\n", inline(repro, 300)));
+    }
+    body.push_str(&format!("\n{}\n", fenced(report)));
+    body
+}
+
+fn format_reopen_comment(count: u64, build: &str, report: &str) -> String {
+    let build = non_empty_build(build);
+    format!(
+        "Seen again after being closed (report {count}), build `{build}`.\n\n{}",
+        fenced(report)
+    )
+}
+
+fn format_full_comment(count: u64, build: &str, install: &str, report: &str) -> String {
+    let build = non_empty_build(build);
+    format!(
+        "Report {count}, build `{build}`, install `{install}`.\n\n{}",
+        fenced(report)
+    )
+}
+
+fn format_summary_comment(count: u64, build: &str) -> String {
+    let build = non_empty_build(build);
+    format!("{count} reports so far; latest build `{build}`. Full reports are kept on the relay.")
+}
+
 /// Keep the report on disk, then file it: a new issue for a new crash, a
 /// comment on its issue (opened again if it was closed) for a known one.
 async fn file(app: &App, install: &str, report: &str) -> Result<(u64, String), NotFiled> {
     let report = report::scrub(report);
     let signature = report::signature(&report);
-    let build = inline(&report::build_line(&report), 120);
+    let build = inline_build(&report);
     let stamp = chrono::Utc::now().format("%Y%m%d-%H%M%S");
 
     // The first reports of each crash are kept whole on disk; later ones
@@ -362,14 +417,9 @@ async fn file(app: &App, install: &str, report: &str) -> Result<(u64, String), N
                 "Crash: {} [{signature}]",
                 inline(&report::headline(&report), 120)
             );
-            let mut body = format!(
-                "**Signature:** `{signature}`  \n**Build:** {build}  \n**Install:** `{}`  \n",
-                &install[..8]
-            );
-            if let Some(repro) = report::repro_line(&report) {
-                body.push_str(&format!("**Repro:** `{}`\n", inline(&repro, 300)));
-            }
-            body.push_str(&format!("\n{}\n", fenced(&report)));
+            let repro = report::repro_line(&report);
+            let body =
+                format_issue_body(&signature, &build, &install[..8], repro.as_deref(), &report);
             let n = app.github.create_issue(&title, &body, &["crash"]).await?;
             info!("new crash {signature}: issue #{n}");
             store.state.crashes.insert(
@@ -398,29 +448,19 @@ async fn file(app: &App, install: &str, report: &str) -> Result<(u64, String), N
             if app.github.state_of(n).await? == "closed" {
                 app.github.reopen(n).await?;
                 app.github
-                    .comment(
-                        n,
-                        &format!(
-                            "Seen again after being closed (report {count}), build {build}.\n\n{}",
-                            fenced(&report)
-                        ),
-                    )
+                    .comment(n, &format_reopen_comment(count, &build, &report))
                     .await?;
                 info!("crash {signature} came back: issue #{n} reopened");
             } else if count <= FULL_COMMENTS {
                 app.github
                     .comment(
                         n,
-                        &format!(
-                            "Report {count}, build {build}, install `{}`.\n\n{}",
-                            &install[..8],
-                            fenced(&report)
-                        ),
+                        &format_full_comment(count, &build, &install[..8], &report),
                     )
                     .await?;
             } else if count % NOTE_EVERY == 0 {
                 app.github
-                    .comment(n, &format!("{count} reports so far; latest build {build}. Full reports are kept on the relay."))
+                    .comment(n, &format_summary_comment(count, &build))
                     .await?;
             }
             n
@@ -537,5 +577,75 @@ mod tests {
         }
         assert!(!l.room("ip:a", 3, now));
         assert!(l.room("ip:b", 3, now));
+    }
+
+    #[test]
+    fn build_values_are_wrapped_in_inline_code_spans() {
+        let payload = "[marker](https://example.invalid) ![pixel](https://example.invalid/t.png) <b>bold</b> #1";
+        let report = format!("Build: {payload}\nError: boom\n");
+        let build = inline_build(&report);
+        let wrapped = format!("`{build}`");
+
+        let issue = format_issue_body("deadbeef1234", &build, "01234567", None, &report);
+        let reopen = format_reopen_comment(2, &build, &report);
+        let full = format_full_comment(3, &build, "01234567", &report);
+        let summary = format_summary_comment(30, &build);
+
+        assert!(issue.contains(&format!("**Build:** {wrapped}  \n")));
+        assert!(reopen.starts_with(&format!(
+            "Seen again after being closed (report 2), build {wrapped}.\n\n"
+        )));
+        assert!(full.starts_with(&format!(
+            "Report 3, build {wrapped}, install `01234567`.\n\n"
+        )));
+        assert_eq!(
+            summary,
+            format!(
+                "30 reports so far; latest build {wrapped}. Full reports are kept on the relay."
+            )
+        );
+
+        // Outside the fenced report block and inline code spans, none of the injected
+        // Markdown/HTML payload may appear.
+        for formatted in [&issue, &reopen, &full, &summary] {
+            let header = formatted.split("```text").next().unwrap();
+            let outside_code_spans = header.replace(&wrapped, "");
+            assert!(!outside_code_spans.contains("[marker]"));
+            assert!(!outside_code_spans.contains("![pixel]"));
+            assert!(!outside_code_spans.contains("<b>"));
+            assert!(!outside_code_spans.contains("#1"));
+        }
+    }
+
+    #[test]
+    fn empty_or_whitespace_build_falls_back_to_question_mark() {
+        for report in [
+            "Build: \nError: boom\n",
+            "Build:    \t \nError: boom\n",
+            "Build: \x07\x08\nError: boom\n",
+            "Error: boom\n",
+        ] {
+            assert_eq!(inline_build(report), "?");
+        }
+
+        let issue = format_issue_body("deadbeef1234", "   ", "01234567", None, "Error: boom\n");
+        let reopen = format_reopen_comment(2, "", "Error: boom\n");
+        let full = format_full_comment(3, " ", "01234567", "Error: boom\n");
+        let summary = format_summary_comment(30, "");
+
+        for formatted in [&issue, &reopen, &full, &summary] {
+            let header = formatted.split("```text").next().unwrap();
+            assert!(!header.contains("``"));
+            assert!(header.contains("`?`"));
+        }
+    }
+
+    #[test]
+    fn multibyte_build_truncates_by_char_count_inside_code_span() {
+        let report = format!("Build: {}\nError: boom\n", "é".repeat(150));
+        let build = inline_build(&report);
+        assert_eq!(build.chars().count(), 120);
+        let summary = format_summary_comment(10, &build);
+        assert!(summary.contains(&format!("latest build `{build}`.")));
     }
 }

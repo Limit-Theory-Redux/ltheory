@@ -92,8 +92,9 @@ pub fn build_line(report: &str) -> String {
     report
         .lines()
         .find_map(|l| l.strip_prefix("Build: "))
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
         .unwrap_or("?")
-        .trim()
         .to_string()
 }
 
