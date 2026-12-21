@@ -6,7 +6,13 @@
 local Type  = require('Core.CFFI.Type')
 local CType = require('Core.CFFI.CType')
 
+---@param name string
+---@param index table<string, CFFIMetaValue>
+---@param statics? table<string, CFFIMetaValue>
+---@param opaque boolean
+---@return CFFIType
 local function Wrapper(name, index, statics, opaque)
+    ---@type CFFIType
     local type
     if opaque then
         local wrapperName = format('Opaque_%s', name)
@@ -39,10 +45,18 @@ local function Wrapper(name, index, statics, opaque)
     return type
 end
 
+---@param name string
+---@param index table<string, CFFIMetaValue>
+---@param statics? table<string, CFFIMetaValue>
+---@return CFFIType
 local function wrapOpaque(name, index, statics)
     return Wrapper(name, index, statics, true)
 end
 
+---@param name string
+---@param index table<string, CFFIMetaValue>
+---@param statics? table<string, CFFIMetaValue>
+---@return CFFIType
 local function wrapTransparent(name, index, statics)
     return Wrapper(name, index, statics, false)
 end

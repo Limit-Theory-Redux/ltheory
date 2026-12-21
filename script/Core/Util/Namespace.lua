@@ -11,12 +11,19 @@
 
 local Namespace = {}
 
+---@type table<table<string, TableVal>, table<string, string>>
 local keySource = {}
 
+---@param namespace table<string, TableVal>
+---@param name string
 function Namespace.Inline(namespace, name)
     Namespace.Inject(_G, '_G', namespace, name)
 end
 
+---@param dst table<string, TableVal>
+---@param _dstName string
+---@param src table<string, TableVal>
+---@param srcName string
 function Namespace.Inject(dst, _dstName, src, srcName)
     keySource[dst] = keySource[dst] or {}
     for k, v in pairs(src) do

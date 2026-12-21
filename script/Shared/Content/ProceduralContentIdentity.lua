@@ -19,6 +19,9 @@ local ProceduralContentIdentity = {}
 ---@field kind? integer Enums.Weapon.IdentityKind, on a weapon's ref
 ---@field canonicalKey string
 
+---@param value string
+---@param label string
+---@return string
 local function requireNonEmptyString(value, label)
     assert(type(value) == "string" and #value > 0, label .. " must be a non-empty string")
     return value

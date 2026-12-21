@@ -90,8 +90,9 @@ local function copy(value, path)
         end
         return value
     end
+    ---@type table<TableKey, TableVal>
     local out = {}
-    for k, v in pairs(value) do out[k] = copy(v, (path or "value") .. "." .. tostring(k)) end
+    for k, v in pairs(value --[[@as table<TableKey, TableVal>]]) do out[k] = copy(v, (path or "value") .. "." .. tostring(k)) end
     return out
 end
 SaveGame.copy = copy
@@ -111,9 +112,11 @@ local function stockOut(stock)
         if n and n > 0 then units[itemId] = n end
     end
     -- Stolen goods: the hot lots, by item
-    local hot ---@type table<integer, { units: integer, cools: number }[]>|nil
-    for itemId, lots in pairs(stock.hot or {}) do
-        hot = hot or {}
+    ---@type table<integer, { units: integer, cools: number }[]>|nil
+    local hot = nil
+    for itemId, lots in pairs((stock.hot or {}) --[[@as table<integer, { units: integer, coolsAt: number }[]>]]) do
+        if not hot then hot = {} end
+        ---@type { units: integer, cools: number }[]
         local list = {}
         for i, lot in ipairs(lots) do list[i] = { units = lot.units, cools = lot.coolsAt } end
         hot[itemId] = list
@@ -174,12 +177,15 @@ end
 ---@param game Meridian
 ---@return table<string, MarketOrder[]>
 local function ordersOut(game)
+    ---@type table<string, MarketOrder[]>
     local orders = copy(MarketSystem.parked) or {}
     local places = game.npcs and game.npcs.places
     for _, dock in ipairs(places and places.docks or {}) do
         if dock.entity and dock.entity:isValid() and dock.key then
+            ---@type MarketOrder[]
             local list = orders[dock.key] or {}
             for _, order in ipairs(MarketSystem:playerOrders(dock.entity)) do
+                ---@type MarketOrder
                 local saved = copy(order)
                 saved.id = nil
                 saved.state = MarketSystem.OrderState.Parked
@@ -200,6 +206,7 @@ end
 ---@return table<string, SavedStock>
 local function stationsOut(game)
     local EconomyComponents = require("Modules.Economy.Components")
+    ---@type table<string, SavedStock>
     local out = {}
     local places = game.npcs and game.npcs.places
     for _, dock in ipairs(places and places.docks or {}) do
@@ -319,6 +326,7 @@ function SaveGame.capture(game)
     -- ship's: the active one is the one waiting at the station)
     if game.playerShip and not game.playerDead then PlayerFleet:record(game.playerShip) end
 
+    ---@type table<string, { hangar: SavedStock|nil, pooled: boolean|nil, leases: TableVal|nil, lastTick: number|nil }>
     local factories = {}
     local pool = PlayerFactories.pool
     for key, record in pairs(PlayerFactories.stations or {}) do
@@ -425,7 +433,7 @@ end
 
 --- Whether a save's state is this build's layout: its schema, and every
 --- section there.
----@param state table<string, unknown>
+---@param state table<string, TableVal>
 ---@return boolean ok
 ---@return string|nil problem
 function SaveGame.check(state)
@@ -477,11 +485,13 @@ function SaveGame.restoreManagers(game, state)
     require("Modules.Economy.Managers.PriceHistory"):restore(state.priceHistory)
     PlayerCargo.stock = stockIn(state.cargo)
     PlayerFleet.ships = {}
-    for id, ship in pairs(state.fleet.ships) do PlayerFleet.ships[tonumber(id) or id] = copy(ship) end
+    for id, ship in pairs(state.fleet.ships --[[@as table<integer|string, TableVal>]]) do
+        PlayerFleet.ships[(tonumber(id) or id) --[[@as integer]]] = copy(ship)
+    end
     PlayerFleet.presets = {}
     if type(state.fleet.presets) == "table" then
-        for hullId, list in pairs(state.fleet.presets) do
-            PlayerFleet.presets[tonumber(hullId) or hullId] = copy(list)
+        for hullId, list in pairs(state.fleet.presets --[[@as table<integer|string, TableVal>]]) do
+            PlayerFleet.presets[(tonumber(hullId) or hullId) --[[@as integer]]] = copy(list)
         end
     end
     PlayerFleet.nextId = state.fleet.nextId
@@ -746,6 +756,7 @@ end
 ---@return SaveSlotEntry[]
 function SaveGame.list()
     SaveGame.flushAsync()
+    ---@type SaveSlotEntry[]
     local rows = {}
     for _, slot in ipairs(SaveGame.SLOTS) do
         local meta, problem = SaveFile.readMeta(SaveGame.path(slot))
@@ -819,13 +830,14 @@ end
 
 --- A save's summary in two lines, for the screens: where it was, then
 --- what the player had and when.
----@param meta SaveGameMeta|table<string, unknown>|nil
+---@param meta SaveMeta|nil
 ---@return string where
 ---@return string what
 function SaveGame.describeLines(meta)
     if not meta then return "Empty", "" end
     local where = meta.system or "?"
     if meta.docked then where = where .. "  ·  docked at " .. meta.docked end
+    ---@type string[]
     local parts = {}
     if meta.credits then
         local digits = tostring(math.floor(meta.credits)):reverse():gsub("(%d%d%d)", "%1,"):reverse()
@@ -834,12 +846,12 @@ function SaveGame.describeLines(meta)
     if meta.ship then parts[#parts + 1] = meta.ship end
     local t = meta.playTime or 0
     parts[#parts + 1] = string.format("%dh %02dm played", math.floor(t / 3600), math.floor(t / 60) % 60)
-    if meta.savedAt then parts[#parts + 1] = os.date("%Y-%m-%d %H:%M", meta.savedAt) end
+    if meta.savedAt then parts[#parts + 1] = os.date("%Y-%m-%d %H:%M", meta.savedAt) --[[@as string]] end
     return where, table.concat(parts, "  ·  ")
 end
 
 --- A save's summary in one line.
----@param meta SaveGameMeta|table<string, unknown>|nil
+---@param meta SaveMeta|nil
 ---@return string
 function SaveGame.describe(meta)
     if not meta then return "Empty" end

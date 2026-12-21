@@ -1,5 +1,6 @@
 local InitFiles = {}
 
+---@param commentTable string[]
 local function comment(commentTable)
     -- Config Desc
     for _, headerLine in ipairs(commentTable) do io.write(format("# %s\n", headerLine)) end
@@ -101,13 +102,16 @@ function InitFiles:readUserInits()
         return
     end
 
+    ---@type string[]
     local lines = {}
     for line in openedFile:lines() do
         lines[#lines + 1] = line
     end
     openedFile:close()
 
+    ---@type table<string, SettingValue>|nil
     local section     -- the GameState table of the current [section]; nil if unknown
+    ---@type string|nil
     local sectionName -- its name as written, for warnings
 
     ---@param name string
@@ -124,19 +128,20 @@ function InitFiles:readUserInits()
 
     ---A [section] line: find its GameState table ("ui.trackerBracketingRenderDistances"
     ---is GameState.ui.trackerBracketingRenderDistances).
+    ---@param name string
     local function readSection(name)
         sectionName = name
-        ---@type table<string, unknown>|nil
+        ---@type table<string, unknown>|SettingValue|nil
         local found = GameState
         for part in string.gmatch(name, "[^%.]+") do
             if found == nil or not isPlainTable(found) then
                 found = nil
                 break
             end
-            found = found[part]
+            found = (found --[[@as table<string, table<string, unknown>|SettingValue|nil>]])[part]
         end
         if isPlainTable(found) then
-            section = found
+            section = found --[[@as table<string, SettingValue>]]
         else
             section = nil
             Log.Warn("user.ini: no settings section [%s]; its lines are skipped", name)
@@ -144,8 +149,11 @@ function InitFiles:readUserInits()
     end
 
     ---A name=value line: set the setting if the value fits it.
+    ---@param lineNumber integer
+    ---@param var string
+    ---@param text string
     local function readSetting(lineNumber, var, text)
-        if not section then
+        if not section or not sectionName then
             return -- the unknown section was reported once
         end
         local key = var
@@ -169,6 +177,8 @@ function InitFiles:readUserInits()
         section[key] = value
     end
 
+    ---@param lineNumber integer
+    ---@param line string
     local function readLine(lineNumber, line)
         line = string.match(line, "^%s*(.-)%s*$")
         if line == "" or string.sub(line, 1, 1) == "#" then
@@ -259,21 +269,24 @@ function InitFiles:writeUserInits()
     io.output(openedFileWritable)
 
     -- Clean up GameState table
+    ---@type table<string, table<string, SettingValue|table<string, SettingValue>>>
     local noFunctions = {}
 
     for l_Index, l_Value in pairs(GameState) do
         -- Sections are plain tables; objects kept in GameState are not settings
         if isPlainTable(l_Value) then
-            noFunctions[l_Index] = l_Value
+            noFunctions[l_Index] = l_Value --[[@as table<string, SettingValue|table<string, SettingValue>>]]
         end
     end
 
-    ---@param t table<unknown, unknown>
-    ---@param f? fun(a: unknown, b: unknown): boolean
-    ---@return fun(): unknown, unknown
+    ---@generic V
+    ---@param t table<string, V>
+    ---@param f? fun(a: string, b: string): boolean
+    ---@return fun(): string|nil, V|nil
     local function pairsByKeys(t, f)
+        ---@type string[]
         local a = {}
-        for n in pairs(t) do table.insert(a, n) end
+        for n in pairs(t --[[@as table<string, TableVal>]]) do table.insert(a, n) end
         table.sort(a, f)
         local i = 0             -- iterator variable
         local iter = function() -- iterator function
@@ -287,8 +300,12 @@ function InitFiles:writeUserInits()
         return iter
     end
 
+    ---@param cat string
+    ---@param var string
+    ---@param val table<string, SettingValue>
     local function writeSubCat(cat, var, val)
         local name = tostring(cat) .. "." .. tostring(var)
+        ---@type string[]
         local lines = {}
         for l_SubCat, l_SubTable in pairsByKeys(val) do
             if not isSessionOnly(name, l_SubCat) then
@@ -301,6 +318,9 @@ function InitFiles:writeUserInits()
         for _, line in ipairs(lines) do io.write(line, "\n") end
     end
 
+    ---@param optionTitle string
+    ---@param optionTable string[]
+    ---@param optionDesc string
     local function writeOptions(optionTitle, optionTable, optionDesc)
         local optionString = string.lower(table.concat(optionTable, ", "))
 
@@ -327,8 +347,11 @@ function InitFiles:writeUserInits()
             io.write(format("[%s]", tostring(l_Category)), "\n")
         end
 
+        ---@type string|nil
         local cacheSubCat
+        ---@type string|nil
         local cacheSubCatVar
+        ---@type table<string, SettingValue>|nil
         local cacheSubCatVal
 
         for l_Variable, l_Value in pairsByKeys(l_CategoryTable) do
@@ -373,7 +396,7 @@ function InitFiles:writeUserInits()
             elseif pass and isPlainTable(l_Value) then
                 cacheSubCat = l_Category
                 cacheSubCatVar = l_Variable
-                cacheSubCatVal = l_Value
+                cacheSubCatVal = l_Value --[[@as table<string, SettingValue>]]
             end
         end
 

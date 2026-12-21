@@ -73,14 +73,14 @@ local function load()
         security = {},
     }
     data = d
-    for key, comp in pairs(raw.composition or {}) do
+    for key, comp in pairs((raw.composition or {}) --[[@as table<string, { ores?: table<string, any>[] }>]]) do
         d.compositions[key] = resolve(comp.ores, "[composition." .. key .. "]")
     end
     -- [rarity]: tier name -> list of ore names, as itemId -> tier name
     -- (A tool may load the data without the game's config: then the tier
     -- names are not checked against it)
     local tiers = rawget(_G, "Config") and Config.game and Config.game.mining and Config.game.mining.rarity
-    for tier, names in pairs(raw.rarity or {}) do
+    for tier, names in pairs((raw.rarity or {}) --[[@as table<string, string[]>]]) do
         if tiers and not tiers[tier] then
             error(string.format("res/data/%s: [rarity] tier '%s' is not in Config.game.mining.rarity", FILE, tier), 0)
         end
@@ -97,13 +97,13 @@ local function load()
         end
     end
     -- [cut_time]: optional tier -> cycle-time multiplier (overrides GameConfig)
-    for tier, mult in pairs(raw.cut_time or {}) do
+    for tier, mult in pairs((raw.cut_time or {}) --[[@as table<string, TableVal>]]) do
         if type(mult) == "number" and mult > 0 then
             d.cutTime[tier] = mult
         end
     end
     -- [security]: ore name -> { min_hostility = n, max_hostility = n }
-    for name, rule in pairs(raw.security or {}) do
+    for name, rule in pairs((raw.security or {}) --[[@as table<string, { min_hostility?: integer, max_hostility?: integer }>]]) do
         local def = Items:getByName(name)
         if not def then
             error(string.format("res/data/%s: [security] names no item '%s' (see items.toml)", FILE, tostring(name)), 0)
@@ -176,6 +176,7 @@ end
 --- Every composition key, sorted (for tools).
 ---@return string[]
 function OreData.keys()
+    ---@type string[]
     local keys = {}
     for key in pairs(load().compositions) do keys[#keys + 1] = key end
     table.sort(keys)

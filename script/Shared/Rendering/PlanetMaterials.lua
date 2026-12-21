@@ -7,7 +7,7 @@ local PlanetMaterials = {}
 --- A planet and its atmosphere.
 ---@param matPlanet MaterialInstance a `PlanetSurface` instance
 ---@param matAtmo MaterialInstance|nil a `PlanetAtmosphere` instance
----@param gen table<string, unknown> `color1..4`, `oceanLevel`, `atmoScale` (the planet's gen options)
+---@param gen table<string, MaterialParamValue|Color> `color1..4`, `oceanLevel`, `atmoScale` (the planet's gen options)
 --- The radii come from the draw's scale (`drawScale`), so they follow the body
 --- when it is rescaled after creation (Benchmark scales its planet to Earth size).
 ---   and, from its type (SolarSystemVisualizer), any of `cloudCover`,
@@ -19,10 +19,11 @@ function PlanetMaterials.planet(matPlanet, matAtmo, gen)
     p.color1, p.color2, p.color3, p.color4 = gen.color1, gen.color2, gen.color3, gen.color4
     p.oceanLevel = gen.oceanLevel
     p.atmoScale = gen.atmoScale
+    local pt = p --[[@as table<string, MaterialParamValue|Color>]]
     for _, key in ipairs({ "cloudCover", "oceanColor", "seaLevel", "glowColor", "style",
                            "cloudTint", "highlands", "glow", "iceCaps", "glowMode", "sparkle",
                            "sparkleColor", "prism", "atmoTint" }) do
-        if gen[key] ~= nil then p[key] = gen[key] end
+        if gen[key] ~= nil then pt[key] = gen[key] end
     end
     matPlanet:commit()
 
@@ -44,10 +45,14 @@ function PlanetMaterials.moon(matMoon, gen)
     matMoon:commit()
 end
 
+---@type table<MaterialInstance, boolean>
 local ringMaterials = setmetatable({}, { __mode = "k" })
+---@type Tex2D|nil
 local currentSceneDepth = nil
+---@type Tex2D|nil
 local fallbackSceneDepth = nil
 
+---@return Tex2D|nil
 local function getSceneDepth()
     if currentSceneDepth then return currentSceneDepth end
     if not fallbackSceneDepth and rawget(_G, "Tex2D") and rawget(_G, "TexFormat") then

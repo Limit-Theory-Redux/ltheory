@@ -35,12 +35,13 @@ local TOOL_KINDS = { mining = true, moon = true, planet = true, salvage = true, 
 local ABILITY_FIELDS = { key = true, cooldown = true, duration = true, magnitude = true }
 
 -- The stats a module may name, as their values in FittingDefinition.Stat
+---@type table<string, boolean>
 local STATS = {}
 for _, value in pairs(Stat) do STATS[value] = true end
 
 --- A module's `effects.add` or `effects.scale`, checked.
 ---@param f Fields
----@param effects table<string, unknown> the TOML's `effects`
+---@param effects table<string, TableVal> the TOML's `effects`
 ---@param kind string "add" or "scale"
 ---@return table<string, number>|nil by FittingDefinition.Stat
 local function statTable(f, effects, kind)
@@ -48,15 +49,16 @@ local function statTable(f, effects, kind)
     if t == nil then return nil end
     if type(t) ~= "table" then f:fail("effects.%s must be a table of stats", kind) end
     local out = {} ---@type table<string, number>
-    for stat, value in pairs(t) do
+    for stat, value in pairs(t --[[@as table<string, TableVal>]]) do
         if not STATS[stat] then
+            ---@type string[]
             local names = {}
             for name in pairs(STATS) do names[#names + 1] = name end
             table.sort(names)
             f:fail("effects.%s names no stat '%s' (stats: %s)", kind, tostring(stat), table.concat(names, ", "))
         end
         if type(value) ~= "number" then f:fail("effects.%s.%s must be a number", kind, stat) end
-        out[stat] = value
+        out[stat] = value --[[@as number]]
     end
     return out
 end
@@ -66,14 +68,17 @@ if type(file.module) ~= "table" or #file.module == 0 then
     error("res/data/modules.toml has no [[module]] entries", 0)
 end
 
-local ids, claimed = {}, {}
+---@type table<integer, string>
+local ids = {}
+---@type table<integer, string>
+local claimed = {}
 local slots = {
     [Slot.Weapon] = true,
     [Slot.Module] = true,
     [Slot.Auxiliary] = true,
     [Slot.Keystone] = true,
 }
-for _, entry in ipairs(file.module) do
+for _, entry in ipairs(file.module --[[@as table<string, TableVal>[] ]]) do
     local f = Fields.of(entry, "module", FIELDS)
     local id = f:id()
     f:unique(ids, id)
@@ -85,6 +90,7 @@ for _, entry in ipairs(file.module) do
     claimed[item.id] = name
     local slot = f:oneOf("slot", slots)
 
+    ---@type FittingDefinitionArgs
     local def = {
         id = id,
         name = name,
@@ -95,12 +101,12 @@ for _, entry in ipairs(file.module) do
     -- Won, not made: a bounty prize (no recipe makes it; data-check knows)
     if entry.prize ~= nil then
         if type(entry.prize) ~= "boolean" then f:fail("`prize` is true or false") end
-        def.prize = entry.prize
+        def.prize = entry.prize --[[@as boolean]]
     end
     -- Sold only by pirate fences (no recipe makes it; data-check knows)
     if entry.blackMarket ~= nil then
         if type(entry.blackMarket) ~= "boolean" then f:fail("`blackMarket` is true or false") end
-        def.blackMarket = entry.blackMarket
+        def.blackMarket = entry.blackMarket --[[@as boolean]]
     end
     -- Faction gear: a realm's or clan's line, awarded for rank with it (no
     -- recipe makes it; data-check knows)
@@ -143,7 +149,7 @@ for _, entry in ipairs(file.module) do
         end
         if entry.keystone ~= nil then
             if type(entry.keystone) ~= "boolean" then f:fail("`keystone` is true or false") end
-            def.keystone = entry.keystone
+            def.keystone = entry.keystone --[[@as boolean]]
         end
         local effects = f:optTbl("effects")
         if effects then

@@ -47,8 +47,8 @@ function LaserProfileDefinition.new(args)
     ---@class LaserProfileDefinition
     local definition = setmetatable({}, LaserProfileDefinition --[[@as table]])
     definition.kind = Enums.Weapon.Effect.Beam
-    for field, value in pairs(args) do
-        definition[field] = value
+    for field, value in pairs(args --[[@as table<string, TableVal>]]) do
+        (definition --[[@as table<string, TableVal>]])[field] = value
     end
     definition.photonEnergyEv = definition.photonEnergyEv
         or (1239.841984 / definition.wavelengthNm)

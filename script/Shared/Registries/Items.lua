@@ -33,26 +33,30 @@ end
 ---@return table<string, ItemDefinition> group the group's items, by name
 function Items:new(name, itemGroup)
     name = keyOf(name)
-    self[name] = {}
+    ---@type table<string, ItemDefinition>
+    local group = {}
+    local byGroup = self --[[@as table<string, table<string, ItemDefinition>>]]
+    byGroup[name] = group
+    local byId = self --[[@as table<integer, ItemDefinition>]]
 
     for _, def in ipairs(itemGroup.items) do
         assert(type(def.id) == "number" and def.id > 0 and def.id % 1 == 0,
             "item '" .. tostring(def.name) .. "' has no id: give it the next free one in res/data/items.toml")
-        assert(self[def.id] == nil,
+        assert(byId[def.id] == nil,
             "item id " .. def.id .. " is used twice ('" .. tostring(def.name)
-            .. "' and '" .. tostring(self[def.id] and self[def.id].name) .. "')")
+            .. "' and '" .. tostring(byId[def.id] and byId[def.id].name) .. "')")
         -- The key and `name` are the plain letters of the name
         -- (Items.RawMaterials.Siderite); `displayName` keeps the spaces and
         -- the punctuation, and is what the UI and the logs show.
         def.name = keyOf(def.name)
         def.group = itemGroup.name
-        self[name][def.name] = def -- for string/hash api e.g. Items.Currency.Credit
-        self[def.id] = def         -- for comp (more memory usage vs string comparison computation)
+        group[def.name] = def -- for string/hash api e.g. Items.Currency.Credit
+        byId[def.id] = def    -- for comp (more memory usage vs string comparison computation)
         self.byName[def.name] = def
         self.itemCount = self.itemCount + 1
     end
-    SetLengthMetamethod(self[name])
-    return self[name]
+    SetLengthMetamethod(group)
+    return group
 end
 
 ---@return integer
@@ -63,7 +67,8 @@ end
 ---@param id integer<ItemId>
 ---@return ItemDefinition|nil
 function Items:getDefinition(id)
-    local def = self[id]
+    local byId = self --[[@as table<integer, ItemDefinition>]]
+    local def = byId[id]
     if def then
         return def
     end

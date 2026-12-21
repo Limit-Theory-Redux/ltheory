@@ -2,12 +2,12 @@ local Map = Class("Map", function(self, ctor)
     self.__ctor = ctor
 end)
 
----@class MapInstance: table<unknown, unknown>
----@field __ctor fun(): unknown
+---@class MapInstance<K, V>: { [K]: V, __ctor: fun(): V }
 
----@param t MapInstance
----@param k unknown
----@return unknown
+---@generic K, V
+---@param t MapInstance<K, V>
+---@param k K
+---@return V
 function Map.__index(t, k)
     local method = rawget(Map, k)
     if method ~= nil then

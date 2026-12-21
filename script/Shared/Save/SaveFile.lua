@@ -44,6 +44,7 @@ local FLAG_COMPRESSED = 1
 -- CRC-32 (IEEE 802.3, as zlib and PNG)
 ------------------------------------------------------------------------------
 
+---@type table<integer, integer>
 local crcTable = {}
 for i = 0, 255 do
     local c = i
@@ -113,11 +114,13 @@ end
 ---@return string|nil
 local function throughBytes(data, operation, maxBytes)
     local source = Bytes.FromData(ffi.cast("const uint8_t*", data), #data)
+    ---@type Bytes|nil
     local result
+    local ops = source --[[@as table<string, fun(self: Bytes, maxBytes?: integer): Bytes|nil>]]
     if maxBytes ~= nil then
-        result = source[operation](source, maxBytes)
+        result = ops[operation](source, maxBytes)
     else
-        result = source[operation](source)
+        result = ops[operation](source)
     end
     if not result then return nil end
     local size = result:getSize()
@@ -197,7 +200,7 @@ end
 ---@field ship? string
 ---@field gameVersion? string
 ---@field schema? integer
----@field [string] unknown
+---@field [string] TableVal
 
 --- A save as bytes.
 ---@param meta SaveMeta|nil what the save list shows
@@ -395,10 +398,11 @@ end
 
 --- The first candidate that reads with `unpack`.
 ---@param path string
----@param unpack function
+---@param unpack fun(bytes: string): SaveMeta|nil, SaveGameState|table<string, unknown>|string|nil
 ---@return any first, any second, boolean|nil fromBackup
 local function readBest(path, unpack)
     local missing = not SaveFile.exists(path)
+    ---@type string|nil
     local firstProblem = nil
     for _, c in ipairs(candidates(path)) do
         if not (c --[[@as table]]).onlyIfMissing or missing then
@@ -406,7 +410,7 @@ local function readBest(path, unpack)
             if bytes then
                 local a, b = unpack(bytes)
                 if a then return a, b, c.fromBackup end
-                firstProblem = firstProblem or b
+                firstProblem = firstProblem or (b --[[@as string|nil]])
             end
         end
     end

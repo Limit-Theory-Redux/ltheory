@@ -2,6 +2,11 @@
     Log required for "RequireAll", but shouldn't be in global space
 ]]
 
+---@class GeneratedTypeLoader
+---@field declareType fun(): integer, string
+---@field defineType? fun()
+
+---@type table<string, table<string, TableVal>>
 local requireAllCache = {}
 
 --- Load Lua modules from the path recursively.
@@ -10,7 +15,7 @@ local requireAllCache = {}
 ---@overload fun(path: 'Core.Util'): CoreUtilNamespace
 ---@overload fun(path: 'UI'): UINamespace
 ---@param path string
----@return table<string, unknown>
+---@return table<string, TableVal>
 function requireAll(path)
     -- NOTE : It may be more idiomatic to use package.searchers to handle this
     if requireAllCache[path] then return requireAllCache[path] end
@@ -22,21 +27,24 @@ end
 
 --- Loads generated Lua modules from the path recursively. Calls `declareType` function of each module loader.
 ---@param path string
----@return table<string, unknown> results path to subfolder or module loader table
----@return table<string, unknown>? genFiles Lua file path to loader table, used for later calling of `defineType` functions
+---@return table<string, TableVal> results path to subfolder or module loader table
+---@return table<string, GeneratedTypeLoader>? genFiles Lua file path to loader table, used for later calling of `defineType` functions
 ---@return string[]? opaques array of opaque type names
 ---@return string[]? structs array of struct/transparent type names
 function requireAllGenerated(path)
     -- NOTE : It may be more idiomatic to use package.searchers to handle this
     if requireAllCache[path] then return requireAllCache[path] end
 
+    ---@type table<string, GeneratedTypeLoader>
     local genFiles = {}
+    ---@type string[]
     local opaques = {}
+    ---@type string[]
     local structs = {}
 
     local results = collectAllLuaFiles(path,
         function(fileName, filePath)
-            local loader = require(filePath)
+            local loader = require(filePath) --[[@as GeneratedTypeLoader]]
 
             -- Load type declarations
             local typeId, typeName = loader.declareType()
@@ -64,19 +72,22 @@ end
 -- Returns:
 -- @results - folder's hierarchical results
 ---@param path string
----@param processFile fun(fileName: string, filePath: string): unknown
----@param processResults fun(path: string, results: table<string, unknown>)
----@return table<string, unknown>
+---@param processFile fun(fileName: string, filePath: string): TableVal
+---@param processResults fun(path: string, results: table<string, TableVal>)
+---@return table<string, TableVal>
 function collectAllLuaFiles(path, processFile, processResults)
     local pathWithSlashes = path:gsub('%.', '/')
 
+    ---@type string|nil
     local dir
+    ---@type string[]
     local templates = string.split(package.path, ';')
     for i = 1, #templates do
+        ---@type string
         local maybeDir = templates[i]
         if maybeDir ~= '' then
-            maybeDir = maybeDir:gsub('[^/\\]*%?[^/\\]*$', '')
-            maybeDir = maybeDir:gsub('%?', pathWithSlashes)
+            maybeDir = string.gsub(maybeDir, '[^/\\]*%?[^/\\]*$', '')
+            maybeDir = string.gsub(maybeDir, '%?', pathWithSlashes)
             maybeDir = maybeDir .. pathWithSlashes .. '/'
             if io.exists(maybeDir) and io.isdir(maybeDir) then
                 dir = maybeDir
@@ -86,8 +97,9 @@ function collectAllLuaFiles(path, processFile, processResults)
     end
     if not dir then print('Failed to open directory', path) end
 
+    ---@type table<string, TableVal>
     local results = {}
-    local files, dirs = io.listdirex(dir)
+    local files, dirs = io.listdirex(dir --[[@as string]])
     for i = 1, #dirs do
         local dirName = dirs[i]
         results[dirName] = collectAllLuaFiles(path .. '.' .. dirName, processFile, processResults)

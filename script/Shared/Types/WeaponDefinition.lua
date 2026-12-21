@@ -70,8 +70,8 @@ function WeaponDefinition.new(args)
 
     ---@class WeaponDefinition
     local definition = setmetatable({}, WeaponDefinition --[[@as table]])
-    for field, value in pairs(args) do
-        definition[field] = value
+    for field, value in pairs(args --[[@as table<string, TableVal>]]) do
+        (definition --[[@as table<string, TableVal>]])[field] = value
     end
 
     WeaponRegistry:new(args.id, definition)

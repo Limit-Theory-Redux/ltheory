@@ -8,12 +8,16 @@
 ---@class Fittings
 local Fittings = {}
 ---@private
+---@type table<integer, FittingDefinition>
 Fittings.byId = {}
 ---@private
+---@type table<string, FittingDefinition>
 Fittings.byName = {}
 ---@private
+---@type table<integer, FittingDefinition>
 Fittings.byItem = {}
 ---@private
+---@type FittingDefinition[]
 Fittings.all = {}
 
 --- Register one fitting (called by the definitions).
@@ -65,6 +69,7 @@ end
 ---@param slot string "weapon" or "module"
 ---@return FittingDefinition[]
 function Fittings:ofSlot(slot)
+    ---@type FittingDefinition[]
     local list = {}
     for _, def in ipairs(self.all) do
         if def.slot == slot then list[#list + 1] = def end

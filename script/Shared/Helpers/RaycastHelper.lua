@@ -126,6 +126,7 @@ function RaycastHelper:castSegment(world, origin, target, options)
         origin.x + nx * originEpsilon,
         origin.y + ny * originEpsilon,
         origin.z + nz * originEpsilon)
+    ---@type Ray
     local ray = Ray()
     local ignoredHits = 0
 

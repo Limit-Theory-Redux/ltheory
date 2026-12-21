@@ -17,6 +17,7 @@ function tostring(x)
     if raw == 'number' or raw == 'string' then
         return _tostring(x)
     end
+    ---@type string|nil
     local result
     if raw == 'function' then
         local info = debug.getinfo(x)

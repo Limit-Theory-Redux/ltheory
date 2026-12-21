@@ -96,25 +96,34 @@ end
 ---@param s string
 ---@return table<string, string>
 local function parseInfo(s)
+    ---@type table<string, string>
     local t = {}
-    for k, v in s:gmatch("([%w_]+)=([^\n]*)") do t[k] = v end
+    for k, v in s:gmatch("([%w_]+)=([^\n]*)") --[[@as fun(): string|nil, string|nil]] do
+        t[k] = v --[[@as string]]
+    end
     return t
 end
 
+---@param v number
+---@return boolean
 local function isNA(v) return v >= NA end
 
+---@param v number|uint64
+---@return string
 local function fmtCount(v)
-    v = tonumber(v)
-    if isNA(v) then return "n/a" end
-    return string.format("%d", v)
+    local n = tonumber(v) --[[@as number]]
+    if isNA(n) then return "n/a" end
+    return string.format("%d", n)
 end
 
+---@param v number|uint64
+---@return string
 local function fmtBytes(v)
-    v = tonumber(v)
-    if isNA(v) then return "n/a" end
-    if v >= 1048576 then return string.format("%.1f MB", v / 1048576) end
-    if v >= 1024 then return string.format("%.1f KB", v / 1024) end
-    return string.format("%d B", v)
+    local n = tonumber(v) --[[@as number]]
+    if isNA(n) then return "n/a" end
+    if n >= 1048576 then return string.format("%.1f MB", n / 1048576) end
+    if n >= 1024 then return string.format("%.1f KB", n / 1024) end
+    return string.format("%d B", n)
 end
 
 function RenderInfoOverlay:buildLines()
@@ -123,7 +132,10 @@ function RenderInfoOverlay:buildLines()
         if s ~= "" then self.info = parseInfo(s) end
     end
     local info = self.info or {}
+    ---@type { [1]: string, [2]: string }[]
     local L = {}
+    ---@param text string
+    ---@param c string|nil
     local function add(text, c) L[#L + 1] = { text, c or 'text' } end
 
     -- Frame statistics over the history window
@@ -174,6 +186,10 @@ function RenderInfoOverlay:buildLines()
 
     -- Which of main / render thread / GPU limits the frame: the largest of
     -- the three, unless none of them fills the frame (vsync / frame cap).
+    ---@param mainT number
+    ---@param renderT number|nil
+    ---@param gpuT number|nil
+    ---@return string, string
     local function limiter(mainT, renderT, gpuT)
         local best, name = mainT, "main-bound"
         if renderT and renderT > best then best, name = renderT, "render-bound" end
@@ -243,6 +259,8 @@ function RenderInfoOverlay:buildLines()
     self.lines = L
 end
 
+---@param ms number
+---@return Color
 local function frameColor(ms)
     if ms <= 17.5 then return colors.good end
     if ms <= 34 then return colors.warn end

@@ -19,12 +19,18 @@ local MusicDirector = {
     prevPool = nil,
 }
 
+---@param x number
+---@param a number
+---@param b number
+---@return number
 local function clamp(x, a, b)
     if x < a then return a end
     if x > b then return b end
     return x
 end
 
+---@param val TableVal|nil
+---@return integer
 local function hashSeed(val)
     local s = tostring(val or 1)
     local h = 2166136261

@@ -6,13 +6,25 @@
 ---@class Hulls
 local Hulls = {}
 ---@private
+---@type table<integer, HullDefinition>
 Hulls.byId = {}
 ---@private
+---@type table<string, HullDefinition>
 Hulls.byName = {}
 ---@private
+---@type table<integer, HullDefinition>
 Hulls.byItem = {}
 ---@private
+---@type HullDefinition[]
 Hulls.all = {}
+
+---@class HullSocketSpec
+---@field pairId string
+---@field zone string
+---@field surfaceBand string
+---@field mountSizeClass string
+---@field mountRole string
+---@field [string] TableVal
 
 --- A hull as `HullDefs.lua` writes it.
 ---@class HullSpec
@@ -28,7 +40,7 @@ Hulls.all = {}
 ---@field scale number how big the generated hull is
 ---@field stats { maxHealth: number, maxShield: number, shieldRegen: number, armor?: number }
 ---@field capacitor { maxCharge: number, chargeRate: number }
----@field sockets table<string, unknown>[] the mirrored weapon socket pairs the hull carries
+---@field sockets HullSocketSpec[] the mirrored weapon socket pairs the hull carries
 ---@field role? string specialization role label ("Mining Barge", "Bulk Freighter", etc.)
 ---@field cargoCapacity? integer base cargo hold capacity in tonnes (overrides default)
 ---@field bonuses? table<string, number> built-in role multipliers (miningRate, scanRange, warpSpool, etc.)
@@ -103,11 +115,13 @@ end
 ---@param def HullDefinition
 ---@return string
 function Hulls.describe(def)
+    ---@type table<string, integer>
     local sizes = {}
     for _, socket in ipairs(def.sockets) do
         local size = tostring(socket.mountSizeClass):upper()
         sizes[size] = (sizes[size] or 0) + 2
     end
+    ---@type string[]
     local parts = {}
     for _, size in ipairs({ "C", "L", "M", "S" }) do
         if sizes[size] then parts[#parts + 1] = string.format("%d×%s", sizes[size], size) end

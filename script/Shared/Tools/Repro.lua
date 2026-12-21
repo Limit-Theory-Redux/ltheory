@@ -56,9 +56,9 @@ end
 ---@return T
 function Repro.during(what, fn)
     Core.FFI.Engine.PushContext(what)
-    local result = fn()
+    local res = { fn() }
     Core.FFI.Engine.PopContext()
-    return result
+    return res[1]
 end
 
 ---@type (fun(game: Meridian, dt: number))|false|nil
@@ -77,9 +77,9 @@ function Repro.probe(game, dt)
             if not chunk then
                 Log.Error("LTR_PROBE: %s", err)
             else
-                local fn = chunk()
+                local fn = chunk() --[[@as TableVal|function|nil]]
                 if type(fn) == "function" then
-                    probe = fn
+                    probe = fn --[[@as fun(game: Meridian, dt: number)]]
                     Log.Info("LTR_PROBE: running %s each frame", path)
                 else
                     Log.Error("LTR_PROBE: %s has to return a function(game, dt)", path)

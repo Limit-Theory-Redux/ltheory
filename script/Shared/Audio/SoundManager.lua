@@ -1,3 +1,7 @@
+---@class SoundManager
+---@field lastClean TimeStamp
+---@field groups table<string|integer, SoundInstance[]>
+---@overload fun(): SoundManager
 local SoundManager = Class("SoundManager")
 
 local CLEAN_EVERY_S = 2
@@ -18,6 +22,8 @@ function SoundManager:registerEvents()
     EventBus:subscribe(Event.PostRender, self, self.onPostRender)
 end
 
+---@param soundGroup string|integer
+---@return boolean
 function SoundManager:canSoundPlay(soundGroup)
     if not GameState.audio.soundEnabled then
         return false
@@ -74,6 +80,8 @@ function SoundManager:addInstance(instance, soundGroup)
     table.insert(self.groups[soundGroup], instance)
 end
 
+---@param soundGroup string|integer
+---@return integer
 function SoundManager:getSoundsPlaying(soundGroup)
     if self.groups[soundGroup] then
         return #self.groups[soundGroup]
@@ -81,6 +89,7 @@ function SoundManager:getSoundsPlaying(soundGroup)
     return 0
 end
 
+---@param _dt number
 function SoundManager:onPostRender(_dt)
     -- Clean up finished sounds.
     if self.lastClean:getElapsed() > CLEAN_EVERY_S then

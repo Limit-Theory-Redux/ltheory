@@ -1,9 +1,17 @@
+---@class InspectCompatModule
+---@field math? table<string, unknown>
+---@field string? table<string, unknown>
+---@field table? table<string, unknown>
+
+---@type InspectCompatModule|nil
 local _tl_compat; if (tonumber((_VERSION or ''):match('[%d.]*$')) or 0) < 5.3 then
     local p, m = pcall(require, 'compat53.module'); if p then _tl_compat = m end
 end
 ; local math = _tl_compat and _tl_compat.math or math; local string = _tl_compat and _tl_compat.string or string; local table =
     _tl_compat and _tl_compat.table or table
     local inspect = { Options = {}, }
+
+---@alias InspectVal string|number|boolean|table<unknown, unknown>|function|userdata|thread|ffi.cdata*|nil
 
 
 
@@ -54,6 +62,10 @@ local char = string.char
 local gsub = string.gsub
 local fmt = string.format
 
+---@param t table<InspectVal, InspectVal>
+---@return fun(t: table<InspectVal, InspectVal>, k?: InspectVal): InspectVal, InspectVal
+---@return table<InspectVal, InspectVal>
+---@return nil
 local function rawpairs(t)
     return next, t, nil
 end
@@ -93,18 +105,21 @@ local function escape(str)
         "%c", shortControlCharEscapes))
 end
 
----@param str unknown
+---@param str InspectVal
 ---@return boolean
 local function isIdentifier(str)
-    return type(str) == "string" and not not str:match("^[_%a][_%a%d]*$")
+    return type(str) == "string" and not not (str --[[@as string]]):match("^[_%a][_%a%d]*$")
 end
 
 local flr = math.floor
+---@param k InspectVal
+---@param sequenceLength integer
+---@return boolean
 local function isSequenceKey(k, sequenceLength)
     return type(k) == "number" and
-        flr(k) == k and
-        1 <= (k) and
-        k <= sequenceLength
+        flr(k --[[@as number]]) == k and
+        1 <= (k --[[@as number]]) and
+        (k --[[@as number]]) <= sequenceLength
 end
 
 local defaultTypeOrders = {
@@ -117,12 +132,15 @@ local defaultTypeOrders = {
     ['thread'] = 7,
 }
 
+---@param a InspectVal
+---@param b InspectVal
+---@return boolean
 local function sortKeys(a, b)
     local ta, tb = type(a), type(b)
 
 
     if ta == tb and (ta == 'string' or ta == 'number') then
-        return (a) < (b)
+        return (a --[[@as string|number]]) < (b --[[@as string|number]])
     end
 
     local dta = defaultTypeOrders[ta] or 100
@@ -132,6 +150,8 @@ local function sortKeys(a, b)
     return dta == dtb and ta < tb or dta < dtb
 end
 
+---@param t table<InspectVal, InspectVal>
+---@return InspectVal[], integer, integer
 local function getKeys(t)
     local seqLen = 1
     while rawget(t, seqLen) ~= nil do
@@ -139,7 +159,9 @@ local function getKeys(t)
     end
     seqLen = seqLen - 1
 
-    local keys, keysLen = {}, 0
+    ---@type InspectVal[]
+    local keys = {}
+    local keysLen = 0
     for k in rawpairs(t) do
         if not isSequenceKey(k, seqLen) then
             keysLen = keysLen + 1
@@ -150,28 +172,30 @@ local function getKeys(t)
     return keys, keysLen, seqLen
 end
 
----@param x unknown
----@param cycles table<unknown, integer>
+---@param x InspectVal
+---@param cycles table<table<InspectVal, InspectVal>, integer>
 local function countCycles(x, cycles)
     if type(x) == "table" then
-        if cycles[x] then
-            cycles[x] = cycles[x] + 1
+        local tbl = x --[[@as table<InspectVal, InspectVal>]]
+        if cycles[tbl] then
+            cycles[tbl] = cycles[tbl] + 1
         else
-            cycles[x] = 1
-            for k, v in rawpairs(x) do
+            cycles[tbl] = 1
+            for k, v in rawpairs(tbl) do
                 countCycles(k, cycles)
                 countCycles(v, cycles)
             end
-            countCycles(getmetatable(x), cycles)
+            countCycles(getmetatable(tbl), cycles)
         end
     end
 end
 
----@param path unknown[]
----@param a unknown
----@param b? unknown
----@return unknown[]
+---@param path InspectVal[]
+---@param a InspectVal
+---@param b? InspectVal
+---@return InspectVal[]
 local function makePath(path, a, b)
+    ---@type InspectVal[]
     local newPath = {}
     local len = #path
     for i = 1, len do newPath[i] = path[i] end
@@ -183,11 +207,11 @@ local function makePath(path, a, b)
 end
 
 
----@param process fun(item: unknown, path: unknown[]): unknown
----@param item unknown
----@param path unknown[]
----@param visited table<unknown, unknown>
----@return unknown
+---@param process fun(item: InspectVal, path: InspectVal[]): InspectVal
+---@param item InspectVal
+---@param path InspectVal[]
+---@param visited table<InspectVal, InspectVal>
+---@return InspectVal
 local function processRecursive(process,
                                 item,
                                 path,
@@ -197,20 +221,23 @@ local function processRecursive(process,
 
     local processed = process(item, path)
     if type(processed) == "table" then
+        local procTbl = processed --[[@as table<InspectVal, InspectVal>]]
+        ---@type table<InspectVal, InspectVal>
         local processedCopy = {}
         visited[item] = processedCopy
+        ---@type InspectVal
         local processedKey
 
-        for k, v in rawpairs(processed) do
+        for k, v in rawpairs(procTbl) do
             processedKey = processRecursive(process, k, makePath(path, k, inspect.KEY), visited)
             if processedKey ~= nil then
                 processedCopy[processedKey] = processRecursive(process, v, makePath(path, processedKey), visited)
             end
         end
 
-        local mt = processRecursive(process, getmetatable(processed), makePath(path, inspect.METATABLE), visited)
+        local mt = processRecursive(process, getmetatable(procTbl), makePath(path, inspect.METATABLE), visited)
         if type(mt) ~= 'table' then mt = nil end
-        setmetatable(processedCopy, mt)
+        setmetatable(processedCopy, mt --[[@as table<InspectVal, InspectVal>|nil]])
         processed = processedCopy
     end
     return processed
@@ -225,6 +252,14 @@ end
 
 
 
+---@class Inspector
+---@field buf { [integer]: string, n: integer }
+---@field ids table<InspectVal, integer>
+---@field cycles table<table<InspectVal, InspectVal>, integer>
+---@field depth number
+---@field level integer
+---@field newline string
+---@field indent string
 local Inspector = {}
 
 
@@ -238,32 +273,36 @@ local Inspector = {}
 
 local Inspector_mt = { __index = Inspector }
 
----@param inspector { buf: { [integer]: string, n: integer }, newline: string, indent: string, level: integer }
+---@param inspector Inspector
 local function tabify(inspector)
     puts(inspector.buf, inspector.newline .. rep(inspector.indent, inspector.level))
 end
 
+---@param v InspectVal
+---@return string
 function Inspector:getId(v)
     local id = self.ids[v]
     local ids = self.ids
     if not id then
         local tv = type(v)
         id = (ids[tv] or 0) + 1
-        ids[v], ids[tv] = id, id
+        if v ~= nil then ids[v] = id end
+        ids[tv] = id
     end
     return tostring(id)
 end
 
+---@param v InspectVal
 function Inspector:putValue(v)
     local buf = self.buf
     local tv = type(v)
     if tv == 'string' then
-        puts(buf, smartQuote(escape(v)))
+        puts(buf, smartQuote(escape(v --[[@as string]])))
     elseif tv == 'number' or tv == 'boolean' or tv == 'nil' or
         tv == 'cdata' or tv == 'ctype' then
         puts(buf, tostring(v))
     elseif tv == 'table' and not self.ids[v] then
-        local t = v
+        local t = v --[[@as table<InspectVal, InspectVal>]]
 
         if t == inspect.KEY or t == inspect.METATABLE then
             puts(buf, tostring(t))
@@ -286,7 +325,7 @@ function Inspector:putValue(v)
                     local k = keys[i - seqLen]
                     tabify(self)
                     if isIdentifier(k) then
-                        puts(buf, k)
+                        puts(buf, k --[[@as string]])
                     else
                         puts(buf, "[")
                         self:putValue(k)
@@ -320,8 +359,8 @@ function Inspector:putValue(v)
     end
 end
 
----@param root unknown
----@param options { depth?: integer, newline?: string, indent?: string, process?: fun(item: unknown, path: unknown[]): unknown }?
+---@param root InspectVal
+---@param options { depth?: integer, newline?: string, indent?: string, process?: fun(item: InspectVal, path: InspectVal[]): InspectVal }?
 ---@return string
 function inspect.inspect(root, options)
     options = options or {}
@@ -335,9 +374,11 @@ function inspect.inspect(root, options)
         root = processRecursive(process, root, {}, {})
     end
 
+    ---@type table<table<InspectVal, InspectVal>, integer>
     local cycles = {}
     countCycles(root, cycles)
 
+    ---@type Inspector
     local inspector = setmetatable({
         buf = { n = 0 },
         ids = {},

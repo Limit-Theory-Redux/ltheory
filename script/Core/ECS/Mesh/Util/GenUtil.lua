@@ -32,20 +32,24 @@ function GenUtil.FindMountPoint(mesh, bsp, rng, normal, facing, maxTries)
 end
 --]]
 
+---@alias ShaderParamField number|Vec2f|Vec3f|Vec4f
+
 --- Write `value` into the `Params` field `p[name]`: numbers and booleans
 --- directly, vectors component by component (`Vec3f` into a `vec3`, ...).
----@param p table<string, unknown>|ffi.cdata*
+---@param p table<string, ShaderParamField>|ffi.cdata*
 ---@param name string
 ---@param value number|boolean|Vec2f|Vec3f|Vec4f|Vec2Base|Vec3Base|Vec4Base|table<string|integer, number>
 local function assignField(p, name, value)
+    local params = p --[[@as table<string, ShaderParamField>]]
     local t = type(value)
     if t == 'number' then
-        p[name] = value
+        params[name] = value
     elseif t == 'boolean' then
-        p[name] = value and 1.0 or 0.0
+        params[name] = value and 1.0 or 0.0
     else
-        local field = p[name]
-        local components = ffi.sizeof(field) / 4 -- Vec2f/Vec3f/Vec4f
+        local raw = params[name]
+        local components = ffi.sizeof(raw --[[@as ffi.cdata*]]) / 4 -- Vec2f/Vec3f/Vec4f
+        local field = raw --[[@as Vec4f]]
         field.x = value.x
         if components >= 2 then field.y = value.y end
         if components >= 3 then field.z = value.z end
@@ -70,6 +74,7 @@ local function buildParams(shader, args)
 end
 
 -- A one texel black texture (alpha 1): what a sampler without a bound texture reads.
+---@type Tex2D|nil
 local blackTex
 local function black()
     if not blackTex then

@@ -7,11 +7,13 @@ local function GenerateColorLUT(rng, iterations, variation, rough)
     local self = Tex1D.Create(256, TexFormat.RGBA8)
 
     -- Use midpoint displacement to generate an interesting curve
+    ---@type List<Vec3f>
     local cPoints = List()
         :add(Vec3f(0, 0, 0))
         :add(Vec3f(1, 1, 1))
     local v = variation
     for _ = 1, iterations do
+        ---@type List<Vec3f>
         local newPoints = List()
         for j = 1, #cPoints - 1 do
             local p0 = cPoints[j + 0]
@@ -30,11 +32,14 @@ local function GenerateColorLUT(rng, iterations, variation, rough)
     end
 
     -- Evaluate the generated bezier at each of the 256 texel locations
+    ---@type List<Vec3f>
     local points = List()
     for i = 0, 255 do
         local t = i / 255
+        ---@type List<Vec3f>
         local interp = cPoints:clone()
         while #interp > 1 do
+            ---@type List<Vec3f>
             local newInterp = List()
             for j = 1, #interp - 1 do
                 local p0 = interp[j + 0]

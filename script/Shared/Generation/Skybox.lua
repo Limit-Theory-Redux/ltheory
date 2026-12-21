@@ -20,7 +20,8 @@ local function generate(seed)
     local nebulaRNG = RNG.Create(seed + 0xC0104FULL)
     local starAngle = nebulaRNG:getDir2()
     local starDir = Vec3f(starAngle.x, 0, starAngle.y)
-    local envMap = Generator.Get('Nebula', nebulaRNG)(nebulaRNG, Config.gen.nebulaRes, starDir)
+    local genNebula = Generator.Get('Nebula', nebulaRNG) --[[@as fun(rng: RNG, res: integer, starDir: Vec3f): TexCube]]
+    local envMap = genNebula(nebulaRNG, Config.gen.nebulaRes, starDir)
     ---@type BackdropState
     local state = {
         starDir = starDir,

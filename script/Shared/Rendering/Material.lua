@@ -32,7 +32,10 @@ local function ensureMips(tex, sampler)
 end
 
 -- `T*` ctype of a parameter struct, built once per struct type.
+---@type table<ffi.ctype*, ffi.ctype*>
 local pointerTypes = setmetatable({}, { __mode = "k" })
+---@param T ffi.ctype*
+---@return ffi.ctype*
 local function pointerTo(T)
     local pointerType = pointerTypes[T]
     if not pointerType then
@@ -48,12 +51,13 @@ end
 ---@param name string
 ---@param value MaterialParamValue
 local function assignField(p, name, value)
+    local params = p --[[@as table<string, number|boolean|Vec4f>]]
     if type(value) == "number" or type(value) == "boolean" then
-        p[name] = value
+        params[name] = value
         return
     end
-    local field = p[name]
-    local components = ffi.sizeof(field) / 4 -- Vec2f/Vec3f/Vec4f
+    local field = params[name] --[[@as Vec4f]]
+    local components = ffi.sizeof(field --[[@as ffi.cdata*]]) / 4 -- Vec2f/Vec3f/Vec4f
     field.x = value.x
     if components >= 2 then field.y = value.y end
     if components >= 3 then field.z = value.z end
@@ -61,13 +65,14 @@ local function assignField(p, name, value)
 end
 
 -- Registry of all live materials for hot-reload (weak: never keeps one alive).
+---@type table<MaterialInstance, boolean>
 local allMaterials = setmetatable({}, { __mode = "k" })
 
 ---@class MaterialInstance
 ---@field type MaterialType
 ---@field handle Material       the Rust material (bind group, parameter slice, pipeline)
 ---@field blend BlendMode     the scene bucket it draws in
----@field perDraw fun(entity: Entity, user: ffi.cdata*)|nil   fills `drawUser` of each drawn mesh
+---@field perDraw fun(entity: Entity, user: DrawUserBuffer)|nil   fills `drawUser` of each drawn mesh
 ---@field timedPass string|nil  the type's `timedPass` (profiling: a scene pass of its own)
 ---@field textures table<string, Tex1D|Tex2D|Tex3D|TexCube>   keeps the textures alive
 ---@field paramsPtr ffi.cdata*|nil  the typed `MaterialParams` struct

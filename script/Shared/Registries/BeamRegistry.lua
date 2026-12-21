@@ -2,6 +2,8 @@
 ---Filled by Shared/Definitions/BeamDefs.lua; definitions are linked onto base
 ---weapons by WeaponDefs.
 ---@class BeamRegistry
+---@field _definitions table<integer, BeamDefinition>
+---@field _order integer[]
 local BeamRegistry = {
     _definitions = {},
     _order = {},
@@ -38,8 +40,12 @@ function BeamRegistry:getIds()
 end
 
 setmetatable(BeamRegistry, {
+    ---@param self BeamRegistry
+    ---@param id integer|string
+    ---@return BeamDefinition|TableVal|nil
     __index = function(self, id)
-        local definition = rawget(self, "_definitions")[id]
+        local defs = rawget(self, "_definitions") --[[@as table<integer, BeamDefinition>]]
+        local definition = defs[id --[[@as integer]]]
         if definition then
             return definition
         end

@@ -26,13 +26,13 @@ local function load()
     local raw = Toml.load(FILE)
     local t = {} ---@type table<string, LootDrop[]>
     tables = t
-    for role, entry in pairs(raw.role or {}) do
+    for role, entry in pairs((raw.role or {}) --[[@as table<string, table<string, TableVal>>]]) do
         local f = Fields.of(entry, "loot for role '" .. tostring(role) .. "'", { "drops" })
         local drops = {} ---@type LootDrop[]
-        for i, drop in ipairs(f:tbl("drops")) do
+        for i, drop in ipairs(f:tbl("drops") --[[@as { item: string, chance: number, min?: integer, max?: integer }[] ]]) do
             -- Inline tables carry no line of their own: errors name the role's
             if type(drop) ~= "table" then f:fail("drop %d is not { item = ..., chance = ... }", i) end
-            for k in pairs(drop) do
+            for k in pairs(drop --[[@as table<string, TableVal>]]) do
                 if k ~= "item" and k ~= "chance" and k ~= "min" and k ~= "max" then
                     f:fail("drop %d has an unknown field '%s' (item, chance, min, max)", i, tostring(k))
                 end
@@ -53,7 +53,7 @@ local function load()
             end
             assert(item)
             -- (whole numbers, checked above)
-            drops[#drops + 1] = { id = item.id, chance = chance, min = math.floor(min), max = math.floor(max) }
+            drops[#drops + 1] = { id = item.id, chance = chance, min = math.floor(min --[[@as number]]), max = math.floor(max --[[@as number]]) }
         end
         t[role] = drops
     end
@@ -63,6 +63,7 @@ end
 --- Every role with a loot table, sorted (for tools).
 ---@return string[]
 function LootData.roles()
+    ---@type string[]
     local list = {}
     for role in pairs(load()) do list[#list + 1] = role end
     table.sort(list)

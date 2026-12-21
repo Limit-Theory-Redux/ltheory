@@ -7,8 +7,11 @@ local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 ---@class Sfx
 local Sfx = {}
 
+---@type table<string, number>
 local lastPlayed = {}
 
+---@param gain number|nil
+---@return number
 local function effectiveVolume(gain)
     if not GameState or not GameState.audio or not GameState.audio.soundEnabled then
         return 0
@@ -99,6 +102,7 @@ function Sfx.cue(eventName, gainScale)
 end
 
 -- What the mouse was last over, by key: when it was seen there
+---@type table<string, number>
 local hovered = {}
 local hoverPruned = 0
 
