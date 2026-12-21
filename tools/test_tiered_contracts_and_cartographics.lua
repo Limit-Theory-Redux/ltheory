@@ -850,7 +850,7 @@ rawGame.currentSystemId = 1
 ---@return table<string, function>
 local function loadMissionsAndLaw()
     local attach = require("States.App.Meridian.MissionsAndLaw")
-    ---@type table<string, any>
+    ---@type table<string, function>
     local rawStubMeridian = {}
     local rawDeps = {
         ShipVoice = { play = noop },
@@ -881,7 +881,7 @@ local MeridianMethods = loadMissionsAndLaw()
 ---@class MockSpawnCall
 ---@field role string
 ---@field overrides { maxHealth?: number, maxShield?: number, armor?: number }|nil
----@field labelEntry table<string, any>
+---@field labelEntry { label?: string }
 
 ---@param offer Contract
 ---@return MockSpawnCall|nil, MockSpawnCall[]
@@ -900,8 +900,8 @@ local function runSpawnMark(offer)
             dockingPoint = function(_, d) return d.position end,
             near = function(_, p) return p end,
             ---@param role string
-            ---@param _pos any
-            ---@param _seed any
+            ---@param _pos NpcPoint|Position
+            ---@param _seed GameSeed|integer
             ---@param overrides { maxHealth?: number, maxShield?: number, armor?: number }|nil
             ---@return MockSpawnCall
             spawn = function(_, role, _pos, _seed, overrides)

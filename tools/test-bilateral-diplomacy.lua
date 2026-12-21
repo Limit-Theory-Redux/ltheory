@@ -25,7 +25,7 @@ package.loaded["Core.ECS.Words"] = {
 }
 package.loaded["Modules.CelestialObjects.Managers.UniverseManager.PositionCalculator"] = {
     ---@param rng HeadlessRNG
-    ---@param _ any
+    ---@param _ string|nil
     ---@param radius number
     ---@return { x: number, y: number, z: number }
     universePosition = function(rng, _, radius)

@@ -6,6 +6,7 @@
 return function(MeridianClass, D)
     -- Declared here so the methods below extend the class
     ---@class Meridian
+    ---@field scan? { record: NpcRecord, t: number }
     local Meridian = MeridianClass
     local ShipVoice = D.ShipVoice
     local FeedbackCue = D.FeedbackCue
@@ -663,7 +664,7 @@ function Meridian:spawnMark(offer)
     local hitBonus = offer.kind == "hit" and 1.5 or 1.0
     local hullMult = (tierCfg.markHullMult or 1.0) * hitBonus
     local shieldMult = (tierCfg.markShieldMult or 1.0) * hitBonus
-    ---@type table<string, any>
+    ---@type { maxHealth?: number, maxShield?: number, armor?: number, scale?: number, offenseTier?: integer }
     local overrides = {
         maxHealth = (base.maxHealth or 500) * hullMult,
         maxShield = (base.maxShield or 0) * shieldMult,
