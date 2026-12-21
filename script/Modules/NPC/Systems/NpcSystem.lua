@@ -19,6 +19,7 @@ local Avoidance = require("Modules.NPC.Managers.Avoidance")
 local NpcWarp = require("Modules.NPC.Managers.NpcWarp")
 local Demand = require("Modules.Economy.Managers.Demand")
 local Hulls = require("Shared.Registries.Hulls")
+local AbilitySystem = require("Modules.Constructs.Systems.AbilitySystem")
 
 --- A station a ship can dock at. Meridian makes one for each of the
 --- system's stations, and one for each of the player's outposts.
@@ -928,6 +929,9 @@ function NpcSystem:spawn(role, position, seed, overrides)
             record.entity = construction.ship
             record.body = construction.shipBody
             record.entity:add(ConstructComponents.Targetable(faction, sizeClass))
+            if not record.entity:get(ConstructComponents.ShipFlightControl) then
+                record.entity:add(ConstructComponents.ShipFlightControl())
+            end
             record.battery = game.weaponCombat:addBattery(WeaponBattery(construction, {
                 name = (stats.label or role) .. " " .. self.spawnCount,
                 aiActive = true,
@@ -1022,6 +1026,7 @@ function NpcSystem:remove(record, why)
     record.removing = true
     self.byEntity[record.entity] = nil
     self.flight:forget(record.entity.id)
+    AbilitySystem:clearShip(record.entity)
     for i, r in ipairs(self.records) do
         if r == record then table.remove(self.records, i) break end
     end
@@ -1382,6 +1387,7 @@ function NpcSystem:update(dt)
             if defense and not record.dead then defense:update(dt) end
 
             if not self:isAlive(record.entity) then
+                AbilitySystem:clearShip(record.entity)
                 if Config.game.debug and Config.game.debug.traceNpcLoss then
                     -- Every part of isAlive's verdict, and the verdict again
                     local e = record.entity
@@ -1415,6 +1421,7 @@ function NpcSystem:update(dt)
     if record.pilot then record.pilot.docked = nil end
     if record.battery then record.battery:setAIActive(false) end
             else
+                AbilitySystem:update(record.entity, dt)
                 local pilot = record.pilot
                 -- A bounty target badly hurt runs for the nearest gate
                 -- (`fleeAt`: its hull share); out through it, it escaped

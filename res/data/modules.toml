@@ -1547,9 +1547,9 @@ name = "Aegis Citadel Core"
 item = "Aegis Citadel Core"
 slot = "keystone"
 class = "C"
-description = "Fortress Keystone: massively reinforces shield matrix and hull armor at the cost of sublight agility."
-effects.add = { armor = 10 }
-effects.scale = { maxShield = 1.45, shieldRegen = 1.30, thrust = 0.72, turn = 0.90 }
+description = "Fortress Keystone: reinforces shield matrix, hull armor, and close-range counter-fire (+50% damage, +40% tracking) at the cost of range (-15%) and sublight agility."
+effects.add = { armor = 12 }
+effects.scale = { maxShield = 1.30, shieldRegen = 1.15, weaponTracking = 1.40, weaponDamage = 1.50, weaponRange = 0.85, thrust = 0.72, turn = 0.90 }
 
 [[module]]
 id = 152
@@ -1557,8 +1557,8 @@ name = "Siege Bastion Matrix"
 item = "Siege Bastion Matrix"
 slot = "keystone"
 class = "C"
-description = "Artillery Keystone: extends weapon range (+35%) and firepower (+40%) for capital-scale sniping, at -26% tracking and -15% thrust."
-effects.scale = { weaponRange = 1.35, weaponDamage = 1.40, weaponTracking = 0.74, thrust = 0.85 }
+description = "Artillery Keystone: extends weapon range (+40%) and massive capital firepower (+125%) for long-range sniping, at -20% tracking and -15% thrust."
+effects.scale = { weaponRange = 1.40, weaponDamage = 2.25, weaponTracking = 0.80, thrust = 0.85 }
 
 [[module]]
 id = 153
@@ -1566,9 +1566,9 @@ name = "Broadside Overdrive Core"
 item = "Broadside Overdrive Core"
 slot = "keystone"
 class = "C"
-description = "Brawler Keystone: overclocks turret tracking (+25%), damage (+16%), and thrust (+21%) for close broadsides, sacrificing range (-30%), shield buffer (-25%), and hull armor."
-effects.add = { armor = -3 }
-effects.scale = { weaponTracking = 1.25, weaponDamage = 1.16, weaponRange = 0.70, maxShield = 0.75, thrust = 1.21 }
+description = "Brawler Keystone: overclocks turret tracking (+38%), damage (+65%), and thrust (+24%) for close broadsides, sacrificing range (-28%), shield buffer (-30%), and hull armor."
+effects.add = { armor = -5 }
+effects.scale = { weaponTracking = 1.38, weaponDamage = 1.65, weaponRange = 0.72, maxShield = 0.70, thrust = 1.24 }
 
 [[module]]
 id = 154

@@ -11,6 +11,7 @@ local MIN_ORBIT_RANGE_GU = 0.8
 local OPTIMAL_ORBIT_FRACTION = 0.80
 local MAX_RANGE_ORBIT_FRACTION = 0.90
 local FALLOFF_BAND_LIMIT = 0.50
+local PRIMARY_DPS_SHARE = 0.40
 
 ---Compute a weapon definition's raw DPS for range-weighting.
 ---@param weapon WeaponDefinition|nil
@@ -92,7 +93,10 @@ function LoadoutRangePolicy.preferredOrbitRange(weapons, rangeScale)
     local sumWeight = 0
     local sumPref = 0
     local sumOpt = 0
-    local minMountRange = math.huge
+    ---@type table<string|integer, number>
+    local groupWeight = {}
+    ---@type { groupKey: string|integer, bandLimitGU: number }[]
+    local entries = {}
 
     for _, weapon in ipairs(weapons) do
         if weapon then
@@ -112,6 +116,9 @@ function LoadoutRangePolicy.preferredOrbitRange(weapons, rangeScale)
                 local weight = LoadoutRangePolicy.weaponRawDps(weapon)
                 if weight <= 0 then weight = 1.0 end
 
+                local groupKey = weapon.id or (profile and profile.key) or weapon.name or "weapon"
+                groupWeight[groupKey] = (groupWeight[groupKey] or 0) + weight
+
                 sumWeight = sumWeight + weight
                 sumPref = sumPref + mountPref * weight
                 sumOpt = sumOpt + optimalGU * weight
@@ -119,15 +126,24 @@ function LoadoutRangePolicy.preferredOrbitRange(weapons, rangeScale)
                     maxRangeGU * MAX_RANGE_ORBIT_FRACTION,
                     optimalGU + falloffGU * FALLOFF_BAND_LIMIT
                 )
-                if bandLimitGU < minMountRange then
-                    minMountRange = bandLimitGU
-                end
+                entries[#entries + 1] = {
+                    groupKey = groupKey,
+                    bandLimitGU = bandLimitGU,
+                }
             end
         end
     end
 
     if sumWeight <= 0 then
         return nil, 0
+    end
+
+    local minMountRange = math.huge
+    for _, entry in ipairs(entries) do
+        local share = (groupWeight[entry.groupKey] or 0) / sumWeight
+        if share >= PRIMARY_DPS_SHARE and entry.bandLimitGU < minMountRange then
+            minMountRange = entry.bandLimitGU
+        end
     end
 
     local weightedPref = sumPref / sumWeight

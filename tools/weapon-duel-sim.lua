@@ -93,6 +93,9 @@ local HULL_BASE_ARMOR = { S = 1.5, M = 4.0, L = 18.0, C = 25.0 }
 ---@field trackMult number
 ---@field prefRangeGU number
 ---@field weapons { wep: DuelWeaponEntry, cd: number }[]
+---@field pdCds number[]
+---@field burstCd number
+---@field burstActive number
 
 ---@param hull HullDefinition
 ---@return number
@@ -571,6 +574,14 @@ if not onlyHull then
         end
     end
 
+    -- Point-defense interception model (mirrored from ProjectileSystem.PD_CONFIG)
+    local PD_COOLDOWN = 1.6
+    local PD_INTERCEPT_CHANCE = 0.45
+    -- Capital combat overclock burst window (mirrored from NPC/player weaponOverclock)
+    local CAP_BURST_COOLDOWN = 12.0
+    local CAP_BURST_DURATION = 6.0
+    local CAP_BURST_DMG_MULT = 1.85
+
     ---@param hull HullDefinition
     ---@param mountsSpec { wep: string, count?: integer }[]
     ---@param mods? table<string, number>
@@ -585,12 +596,16 @@ if not onlyHull then
         local def = DefenseComponent(maxHp, maxShd, armor, regen)
         local weapons = {}
         local fittedDefs = {}
+        local pdCds = {}
         local rangeMult = mods.weaponRange or 1
         for _, m in ipairs(mountsSpec) do
             local w = WEAPON_BY_SHORT[m.wep:lower()]
             for _ = 1, (m.count or 2) do
                 weapons[#weapons + 1] = { wep = w, cd = 0 }
                 fittedDefs[#fittedDefs + 1] = w.def
+                if w.profile.antiSwarm then
+                    pdCds[#pdCds + 1] = 0
+                end
             end
         end
         local prefRangeGU = LoadoutRangePolicy.preferredOrbitRange(fittedDefs, rangeMult) or 4.0
@@ -608,6 +623,9 @@ if not onlyHull then
             trackMult = mods.weaponTracking or 1,
             prefRangeGU = prefRangeGU,
             weapons = weapons,
+            pdCds = pdCds,
+            burstCd = (hull.class == "C") and 6.0 or 9999,
+            burstActive = 0,
         }
     end
 
@@ -623,10 +641,43 @@ if not onlyHull then
             for _, s in ipairs(team) do if s.hp > 0 then return s end end
             return nil
         end
+        ---@param s FleetShipState
+        local function tickShipTimers(s)
+            for m = 1, #s.pdCds do
+                if s.pdCds[m] > 0 then
+                    s.pdCds[m] = math.max(0, s.pdCds[m] - dt)
+                end
+            end
+            if s.class == "C" then
+                if s.burstActive > 0 then
+                    s.burstActive = math.max(0, s.burstActive - dt)
+                else
+                    s.burstCd = s.burstCd - dt
+                    if s.burstCd <= 0 then
+                        s.burstActive = CAP_BURST_DURATION
+                        s.burstCd = CAP_BURST_COOLDOWN
+                    end
+                end
+            end
+        end
+        ---@param tgt FleetShipState
+        ---@return boolean intercepted
+        local function tryPointDefenseIntercept(tgt)
+            local cds = tgt.pdCds
+            if not cds or #cds == 0 then return false end
+            for m = 1, #cds do
+                if cds[m] <= 0 then
+                    cds[m] = PD_COOLDOWN
+                    return math.random() < PD_INTERCEPT_CHANCE
+                end
+            end
+            return false
+        end
         ---@param att FleetShipState
         ---@param tgt FleetShipState
         local function fireShip(att, tgt)
             local vOrbit = math.sqrt(tgt.speed * tgt.speed + (att.speed * 0.45) ^ 2)
+            local burstMult = (att.burstActive > 0) and CAP_BURST_DMG_MULT or 1.0
             for _, slot in ipairs(att.weapons) do
                 slot.cd = slot.cd - dt
                 if slot.cd <= 0 and dist <= slot.wep.maxRangeGU * att.rangeMult then
@@ -634,27 +685,32 @@ if not onlyHull then
                     if att.cap >= cost then
                         att.cap = att.cap - cost
                         slot.cd = slot.wep.cycleTime
-                        -- Apply Keystone range & tracking modifiers
-                        local effW = {
-                            profile = {
-                                tracking = slot.wep.profile.tracking * att.trackMult,
-                                guided = slot.wep.profile.guided,
-                                antiSwarm = slot.wep.profile.antiSwarm,
-                                shieldMult = slot.wep.profile.shieldMult,
-                                armorMult = slot.wep.profile.armorMult,
-                                sigMin = slot.wep.profile.sigMin,
-                                sigMax = slot.wep.profile.sigMax,
-                                guidedVelRef = slot.wep.profile.guidedVelRef,
-                            },
-                            optimalGU = slot.wep.optimalGU * att.rangeMult,
-                            falloffGU = slot.wep.falloffGU * att.rangeMult,
-                        }
-                        local ch, bonus = calcHitChance(att.class, tgt.class, dist, vOrbit, effW --[[@as DuelWeaponEntry]])
-                        local hit, mult = rollQuality(ch, bonus)
-                        if hit then
-                            local raw = slot.wep.shotDamage * att.dmgMult * mult
-                            local hullDmg = tgt.def:applyDamage(raw, slot.wep.profile)
-                            tgt.hp = tgt.hp - hullDmg
+                        -- Flak point-defense interception against incoming guided ordnance
+                        if slot.wep.profile.guided and tryPointDefenseIntercept(tgt) then
+                            -- Intercepted in flight: zero hull or shield damage
+                        else
+                            -- Apply Keystone range & tracking modifiers
+                            local effW = {
+                                profile = {
+                                    tracking = slot.wep.profile.tracking * att.trackMult,
+                                    guided = slot.wep.profile.guided,
+                                    antiSwarm = slot.wep.profile.antiSwarm,
+                                    shieldMult = slot.wep.profile.shieldMult,
+                                    armorMult = slot.wep.profile.armorMult,
+                                    sigMin = slot.wep.profile.sigMin,
+                                    sigMax = slot.wep.profile.sigMax,
+                                    guidedVelRef = slot.wep.profile.guidedVelRef,
+                                },
+                                optimalGU = slot.wep.optimalGU * att.rangeMult,
+                                falloffGU = slot.wep.falloffGU * att.rangeMult,
+                            }
+                            local ch, bonus = calcHitChance(att.class, tgt.class, dist, vOrbit, effW --[[@as DuelWeaponEntry]])
+                            local hit, mult = rollQuality(ch, bonus)
+                            if hit then
+                                local raw = slot.wep.shotDamage * att.dmgMult * burstMult * mult
+                                local hullDmg = tgt.def:applyDamage(raw, slot.wep.profile)
+                                tgt.hp = tgt.hp - hullDmg
+                            end
                         end
                     end
                 end
@@ -673,6 +729,7 @@ if not onlyHull then
 
             for _, s in ipairs(teamA) do
                 if s.hp > 0 then
+                    tickShipTimers(s)
                     s.def:update(dt)
                     s.cap = math.min(s.capMax, s.cap + s.capRate * dt)
                     local tgt = aliveFirst(teamB)
@@ -681,6 +738,7 @@ if not onlyHull then
             end
             for _, s in ipairs(teamB) do
                 if s.hp > 0 then
+                    tickShipTimers(s)
                     s.def:update(dt)
                     s.cap = math.min(s.capMax, s.cap + s.capRate * dt)
                     local tgt = aliveFirst(teamA)
@@ -712,9 +770,9 @@ if not onlyHull then
     local levHull = getHullByClass("C")
     local levFit = { { wep = "Sunspr", count = 2 }, { wep = "Rail", count = 2 }, { wep = "Flak", count = 4 } }
     local keystones = {
-        { name = "AegisCitadel",  mods = { armor = 10, maxShield = 1.45, shieldRegen = 1.30, thrust = 0.72 } },
-        { name = "SiegeBastion",  mods = { weaponRange = 1.35, weaponDamage = 1.40, weaponTracking = 0.74, thrust = 0.85 } },
-        { name = "BroadsideOvr",  mods = { armor = -3, weaponTracking = 1.25, weaponDamage = 1.16, weaponRange = 0.70, maxShield = 0.75, thrust = 1.21 } },
+        { name = "AegisCitadel",  mods = { armor = 12, maxShield = 1.30, shieldRegen = 1.15, weaponTracking = 1.40, weaponDamage = 1.50, weaponRange = 0.85, thrust = 0.72 } },
+        { name = "SiegeBastion",  mods = { weaponRange = 1.40, weaponDamage = 2.25, weaponTracking = 0.80, thrust = 0.85 } },
+        { name = "BroadsideOvr",  mods = { armor = -5, weaponTracking = 1.38, weaponDamage = 1.65, weaponRange = 0.72, maxShield = 0.70, thrust = 1.24 } },
     }
     for _, kA in ipairs(keystones) do
         local parts, sum, cnt = {}, 0, 0
@@ -734,7 +792,7 @@ if not onlyHull then
         { name = "Beam+Rail",   spec = { { wep = "Beam", count = 2 },   { wep = "Rail", count = 2 } } },
         { name = "Plasma+Rail", spec = { { wep = "Plasma", count = 2 }, { wep = "Rail", count = 2 } } },
         { name = "Beam+Torp",   spec = { { wep = "Beam", count = 2 },   { wep = "Torp", count = 2 } } },
-        { name = "Plasma+Flak", spec = { { wep = "Plasma", count = 2 }, { wep = "Flak", count = 2 } } },
+        { name = "Torp+Flak",   spec = { { wep = "Torp", count = 2 },   { wep = "Plasma", count = 2 }, { wep = "Flak", count = 2 } } },
     }
     for _, fA in ipairs(mixedFits) do
         local parts, sum, cnt = {}, 0, 0
