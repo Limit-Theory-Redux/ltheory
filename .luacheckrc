@@ -3,10 +3,16 @@
 
 std = "luajit"
 
--- Exclude vendored LuaJIT standard/profiler scripts, generated engine FFI files, and build outputs
+-- Exclude vendored LuaJIT standard/profiler scripts, generated/vendored engine FFI files, and build outputs
 exclude_files = {
     "script/jit/**/*.lua",
-    "engine/**/*.lua",
+    "engine/lib/luajit-ffi-gen/**/*.lua",
+    "engine/lib/phx/script/ffi_gen/**/*.lua",
+    "engine/lib/phx/script/ffi_common/**/*.lua",
+    "engine/lib/phx/script/meta/**/*.lua",
+    "engine/lib/phx/script/meta_manual/**/*.lua",
+    "engine/lib/phx/script/lfs_ffi.lua",
+    "engine/lib/phx/script/libphx.lua",
     "res/**/*.lua",
     "target/**/*.lua",
 }
@@ -122,8 +128,30 @@ files["script/Config/**/*.lua"] = { globals = { "Config" } }
 
 -- Targeted runtime field writers for GC, Meridian, Enums, Config, and GameState
 files["script/States/Application.lua"] = {
-    globals = { "GameState" },
     read_globals = {
+        GameState = {
+            other_fields = true,
+            fields = {
+                paused = { read_only = false },
+                audio = { other_fields = true, fields = { manager = { read_only = false } } },
+                debug = {
+                    other_fields = true,
+                    fields = {
+                        metricsEnabled = { read_only = false },
+                        physics = { other_fields = true, fields = { drawWireframes = { read_only = false } } },
+                    },
+                },
+                render = {
+                    other_fields = true,
+                    fields = {
+                        fullscreen = { read_only = false },
+                        gameWindow = { read_only = false },
+                        resX = { read_only = false },
+                        resY = { read_only = false },
+                    },
+                },
+            },
+        },
         GC = {
             other_fields = true,
             fields = { debug = { other_fields = true, fields = { spreadFrames = { read_only = false } } } },
@@ -163,7 +191,6 @@ files["script/Shared/Audio/MusicPlayer.lua"] = {
     },
 }
 files["script/Shared/UserSettings.lua"] = {
-    globals = { "GameState" },
     read_globals = {
         Config = {
             other_fields = true,
@@ -185,6 +212,22 @@ files["script/Shared/UserSettings.lua"] = {
                                 tonemap = { other_fields = true, fields = { exposure = { read_only = false } } },
                             },
                         },
+                    },
+                },
+            },
+        },
+        GameState = {
+            other_fields = true,
+            fields = {
+                render = {
+                    other_fields = true,
+                    fields = {
+                        fullscreen = { read_only = false },
+                        fullscreenExclusive = { read_only = false },
+                        presentMode = { read_only = false },
+                        resX = { read_only = false },
+                        resY = { read_only = false },
+                        vsync = { read_only = false },
                     },
                 },
             },
@@ -280,7 +323,72 @@ files["script/UI/HmGui/Views/MainMenu/Background.lua"] = {
         },
     },
 }
-files["script/UI/HmGui/Views/MainMenu/Settings.lua"] = { globals = { "GameState" } }
+files["script/UI/HmGui/Views/MainMenu/Settings.lua"] = {
+    read_globals = {
+        GameState = {
+            other_fields = true,
+            fields = {
+                audio = {
+                    other_fields = true,
+                    fields = {
+                        effectsVolume = { read_only = false },
+                        masterVolume = { read_only = false },
+                        soundEnabled = { read_only = false },
+                        voiceVolume = { read_only = false },
+                    },
+                },
+                input = {
+                    other_fields = true,
+                    fields = {
+                        invertPitch = { read_only = false },
+                        mouseSensitivity = { read_only = false },
+                    },
+                },
+                privacy = {
+                    other_fields = true,
+                    fields = { sendCrashReports = { read_only = false } },
+                },
+                render = {
+                    other_fields = true,
+                    fields = {
+                        bloom = { read_only = false },
+                        brightness = { read_only = false },
+                        filmGrain = { read_only = false },
+                        fov = { read_only = false },
+                        look = { read_only = false },
+                        shakeIntensity = { read_only = false },
+                        smoothing = { read_only = false },
+                        speedIntensity = { read_only = false },
+                        superSampleRate = { read_only = false },
+                        textureQuality = { read_only = false },
+                        vsync = { read_only = false },
+                    },
+                },
+                ui = {
+                    other_fields = true,
+                    fields = {
+                        drawHud = { read_only = false },
+                        hudFade = { read_only = false },
+                        hudPopupTime = { read_only = false },
+                        hudScale = { read_only = false },
+                        showIndicatorNames = { read_only = false },
+                    },
+                },
+            },
+        },
+    },
+}
+
+-- Engine FFI extensions: define global onDef_* hooks and register dynamic event/worker IDs
+files["engine/lib/phx/script/ffi_ext/*.lua"] = {
+    ignore = { "111/^onDef_" },
+}
+files["engine/lib/phx/script/ffi_ext/EventBus.lua"] = {
+    globals = { "Event", "EventTunnels" },
+}
+files["engine/lib/phx/script/ffi_ext/TaskQueue.lua"] = {
+    globals = { "WorkerId" },
+}
 
 -- Shared headless LuaJIT bootstrap that initializes engine shims for tools/
 files["tools/lib/headless_env.lua"] = {

@@ -53,12 +53,13 @@ import untyped_params  # noqa: E402
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPT_DIR = "script"
 TOOLS_DIR = "tools"
+FFI_EXT_DIR = "engine/lib/phx/script/ffi_ext"
 META_LUA_DIR = "engine/lib/phx/script/meta"
 # Engine Lua checked by LuaLS: hand-written wrappers/stubs (ffi_ext,
 # meta_manual) plus auto-generated FFI type stubs (meta). Vendored libraries
 # (e.g. lfs_ffi.lua) are not checked.
 ENGINE_LUA_DIRS = (
-    "engine/lib/phx/script/ffi_ext",
+    FFI_EXT_DIR,
     "engine/lib/phx/script/meta_manual",
     META_LUA_DIR,
 )
@@ -938,7 +939,7 @@ def run_luacheck(target_files: list[str] | None) -> list[Diagnostic]:
         if not targets:
             return []
     else:
-        targets = [SCRIPT_DIR, TOOLS_DIR]
+        targets = [SCRIPT_DIR, TOOLS_DIR, FFI_EXT_DIR]
     cmd = [
         luacheck_bin,
         "--config",
