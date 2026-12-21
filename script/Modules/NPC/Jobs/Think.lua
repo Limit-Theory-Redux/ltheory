@@ -20,19 +20,19 @@ local Actions = require("Modules.NPC.Actions")
 --- charge is gone takes on an unguarded hauler of its faction, or patrols.
 local Think = {}
 
---- A random reordering of a list (a copy).
----@generic T
+--- A random reordering of a list (in place on a fresh list).
+---@generic T: NpcPoint|TransportStop
 ---@param rng RNG
 ---@param list T[]
 ---@return T[]
 local function shuffled(rng, list)
-    local copy = {}
-    for i, v in ipairs(list) do copy[i] = v end
-    for i = #copy, 2, -1 do
+    for i = #list, 2, -1 do
         local j = rng:getInt(1, i)
-        copy[i], copy[j] = copy[j], copy[i]
+        local tmp = list[i]
+        list[i] = list[j]
+        list[j] = tmp
     end
-    return copy
+    return list
 end
 
 --- A patrol's round: a point off each station (outside it: its centre can't
@@ -65,6 +65,17 @@ local function patrolNodes(places)
     return nodes
 end
 
+---@class TradeRouteCandidate
+---@field srcDock StationDock
+---@field dstDock StationDock
+---@field id integer
+---@field name string
+---@field srcPrice number
+---@field srcUnits integer
+---@field maxUnits integer|nil
+---@field fromOrderBook boolean
+---@field score number
+
 --- Pick a real profitable (or Attrition-urgent) cargo run between two stations
 --- in the current system. Returns `{ srcStop, dstStop, label }` or nil.
 ---@param _npc NpcRecord
@@ -75,15 +86,23 @@ local function pickTradeRoute(_npc, ctx, docks)
     if #docks < 2 then return nil end
     local StationTradeSystem = require("Modules.Economy.Systems.StationTradeSystem")
     local MarketSystem = require("Modules.Economy.Systems.MarketSystem")
-    local Attrition = package.loaded["Modules.Economy.Managers.Attrition"]
+    local Attrition = package.loaded["Modules.Economy.Managers.Attrition"] --[[@as Attrition|nil]]
     local Economy = require("Modules.Economy.Components")
 
+    ---@type TradeRouteCandidate[]
     local candidates = {}
 
+    ---@param srcDock StationDock
+    ---@param id integer
+    ---@param itemName string|nil
+    ---@param srcPrice number
+    ---@param srcUnits integer
+    ---@param fromOrderBook boolean
     local function considerDestinations(srcDock, id, itemName, srcPrice, srcUnits, fromOrderBook)
         for _, dstDock in ipairs(docks) do
             local dst = dstDock.entity
             if dstDock ~= srcDock and dst and dst:isValid() and not dstDock.hideout then
+                ---@type number|nil, number, integer|nil
                 local dstPrice, urgent, maxUnits = nil, 0, nil
 
                 -- Check player buy orders on ANY station or outpost first
@@ -196,7 +215,7 @@ end
 local function blockadeRunJob(npc, ctx, docks)
     local places, rng = ctx.places, ctx.rng
     local StationTradeSystem = require("Modules.Economy.Systems.StationTradeSystem")
-    local Attrition = package.loaded["Modules.Economy.Managers.Attrition"]
+    local Attrition = package.loaded["Modules.Economy.Managers.Attrition"] --[[@as Attrition|nil]]
     local Economy = require("Modules.Economy.Components")
     local Items = require("Shared.Registries.Items")
 
@@ -294,7 +313,10 @@ local function exportJob(ctx, docks)
     local places, rng = ctx.places, ctx.rng
     if #places.gates == 0 then return nil end
     local Freight = require("Modules.Economy.Managers.Freight")
-    local stations, dockOf = {}, {}
+    ---@type Entity[]
+    local stations = {}
+    ---@type table<Entity, StationDock>
+    local dockOf = {}
     for _, dock in ipairs(docks) do
         if not dock.outpost and not dock.hideout and dock.entity:isValid() then
             stations[#stations + 1] = dock.entity
@@ -303,8 +325,10 @@ local function exportJob(ctx, docks)
     end
     local station, orders = Freight.exportRun(stations, rng)
     if not station or not orders then return nil end
+    local dock = dockOf[station --[[@as Entity]]]
+    if not dock then return nil end
     local gate = places.gates[rng:getInt(1, #places.gates)]
-    return Transport({ { dock = dockOf[station], load = orders } }, gate, "Exporting goods")
+    return Transport({ { dock = dock, load = orders } }, gate, "Exporting goods")
 end
 
 --- A run with real goods: a station's surplus out through a gate
@@ -339,6 +363,7 @@ end
 ---@return NpcAction
 local function minerHaulJob(npc, ctx)
     if not Factions.isPirate(npc.faction) then
+        ---@type StationDock[]
         local dockable = {}
         for _, dock in ipairs(ctx.places.docks or {}) do
             if ctx:canDock(npc, dock) and not dock.outpost then dockable[#dockable + 1] = dock end
@@ -357,9 +382,12 @@ end
 ---@return NpcAction|nil
 local function transportJob(npc, ctx)
     local places, rng, stats = ctx.places, ctx.rng, npc.pilot.stats
+    ---@type (NpcPoint|TransportStop)[]
     local pool = {}
+    ---@type TransportStop|nil
     local hideout
     if stats.stops == "blockade" then
+        ---@type StationDock[]
         local dockable = {}
         for _, dock in ipairs(places.docks or {}) do
             if ctx:canDock(npc, dock) then dockable[#dockable + 1] = dock end
@@ -370,6 +398,7 @@ local function transportJob(npc, ctx)
         local Attrition = require("Modules.Economy.Managers.Attrition")
         local Manifests = require("Modules.Economy.Managers.Manifests")
         local now = (ctx.game and ctx.game.simTime) or 0
+        ---@type StationDock|nil
         local hideoutDock
         for _, dock in ipairs(places.docks or {}) do
             if dock.hideout and ctx:canDock(npc, dock) then hideoutDock = dock break end
@@ -379,7 +408,7 @@ local function transportJob(npc, ctx)
         -- hideout is ready for resupply, fenced plunder scales up the load.
         if not npc.manifest or #npc.manifest == 0 then
             local bonus, subsidy = 0, 0
-            if ready then
+            if ready and hideoutDock then
                 bonus, subsidy = Manifests.plunderBonus(hideoutDock.entity)
             end
             npc.manifest = Manifests.roll(npc.role, rng, bonus)
@@ -388,9 +417,10 @@ local function transportJob(npc, ctx)
         for _, gate in ipairs(places.gates) do pool[#pool + 1] = gate.position end
         for _, p in ipairs(places.pointsOfInterest) do pool[#pool + 1] = p end
         -- Only call at the hideout when its per-hideout resupply cooldown is ready
-        if ready then hideout = { dock = hideoutDock } end
+        if ready and hideoutDock then hideout = { dock = hideoutDock } end
     else
         -- Stations it may dock at; try a real profit/shortage trade route first
+        ---@type StationDock[]
         local dockable = {}
         for _, dock in ipairs(places.docks or {}) do
             if ctx:canDock(npc, dock) then
@@ -539,6 +569,7 @@ function Think.chooseJob(npc, ctx)
                 return Marauding(spot, 1.2)
             end
         end
+        ---@type NpcPoint[]
         local grounds = {}
         for _, gate in ipairs(places.gates) do grounds[#grounds + 1] = gate.position end
         for _, p in ipairs(places.pointsOfInterest) do grounds[#grounds + 1] = p end

@@ -16,13 +16,19 @@ local AsteroidOre = require("Shared.Helpers.AsteroidOre")
 --- `Item`/`Quantity` components: the same rock holds the same ore whichever
 --- way you look at it.
 ---@class MiningField
+---@field rocks MiningRock[]
+---@field rocksByField table<Entity, table<integer, MiningRock>>
+---@field fieldIndex table<Entity, integer>
+---@field systemId integer|nil
+---@field generation integer
 ---@overload fun(): MiningField
 local MiningField = Class("MiningField", function(self)
+    ---@cast self MiningField
     self.rocks = {}
     -- field entity -> asteroid seed -> rock, for AsteroidOre's yield provider
-    self.rocksByField = setmetatable({}, { __mode = "k" })
+    self.rocksByField = setmetatable({}, { __mode = "k" }) --[[@as table<Entity, table<integer, MiningRock>>]]
     -- field entity -> its place in the system's belt list (a rock's key)
-    self.fieldIndex = setmetatable({}, { __mode = "k" })
+    self.fieldIndex = setmetatable({}, { __mode = "k" }) --[[@as table<Entity, integer>]]
     ---@type integer|nil the system the rocks are in
     self.systemId = nil
     ---@type integer the `generation` the rocks were built in
@@ -120,6 +126,7 @@ end
 ---@return table<string, MiningRockSaved>
 function MiningField.save(field, now)
     if field then field:stow(now) end
+    ---@type table<string, MiningRockSaved>
     local out = {}
     for key, saved in pairs(stowed) do
         -- A rock that has grown back full since is not worth keeping
@@ -153,6 +160,7 @@ end
 ---@param now number
 function MiningField:unstow(belts, systemId, now)
     local prefix = systemId .. ":"
+    ---@type table<integer, table<integer, BeltAsteroidRecord>>
     local dataByIndex = {}
     for key, saved in pairs(stowed) do
         if key:sub(1, #prefix) == prefix then
@@ -162,15 +170,18 @@ function MiningField:unstow(belts, systemId, now)
             stowed[key] = nil
             if belt and left < saved.max then
                 local idx = tonumber(fieldIndex) --[[@as integer]]
-                local seedNum = tonumber(rotSeed)
-                local rock = self.rocksByField[belt] and self.rocksByField[belt][seedNum]
-                if not rock then
+                local seedNum = tonumber(rotSeed) --[[@as integer|nil]]
+                local rock = seedNum and self.rocksByField[belt] and self.rocksByField[belt][seedNum]
+                if not rock and seedNum then
                     -- A rock off the miners' sample: the player was mining it
                     local bySeed = dataByIndex[idx]
                     if not bySeed then
                         bySeed = {}
                         local beltCmp = belt:get(CelestialComponents.AsteroidBelt)
-                        for _, a in ipairs(beltCmp and beltCmp:getAsteroidData() or {}) do bySeed[a.rotSeed] = a end
+                        for _, a in ipairs(beltCmp and beltCmp:getAsteroidData() or {}) do
+                            local rs = a.rotSeed
+                            if rs then bySeed[rs] = a end
+                        end
                         dataByIndex[idx] = bySeed
                     end
                     local a = bySeed[seedNum]
@@ -200,8 +211,8 @@ function MiningField:build(belts, seed, systemId, now)
     self.systemId = systemId
     self.generation = generation
     self.rocks = {}
-    self.rocksByField = setmetatable({}, { __mode = "k" })
-    self.fieldIndex = setmetatable({}, { __mode = "k" })
+    self.rocksByField = setmetatable({}, { __mode = "k" }) --[[@as table<Entity, table<integer, MiningRock>>]]
+    self.fieldIndex = setmetatable({}, { __mode = "k" }) --[[@as table<Entity, integer>]]
     for i, belt in ipairs(belts) do self.fieldIndex[belt] = i end
     local fallbackFields = 0
     -- The rocks of the system that just went are nobody's answer any more:
@@ -215,13 +226,15 @@ function MiningField:build(belts, seed, systemId, now)
         local _, fromComposition = AsteroidOre.forField(belt)
         if not fromComposition then fallbackFields = fallbackFields + 1 end
         if origin and #data > 0 then
+            ---@type table<integer, MiningRock>
             local bySeed = {}
             self.rocksByField[belt] = bySeed
             for _ = 1, math.min(cfg.rocksPerBelt, #data) do
                 local a = data[rng:getInt(1, #data)]
+                local rotSeed = a.rotSeed
                 -- The same asteroid can come up twice: one rock each, or the
                 -- two would hold the same ore with two separate yields
-                if not bySeed[a.rotSeed] then
+                if rotSeed and not bySeed[rotSeed] then
                     -- The ore and the size are the asteroid's own, so the
                     -- entity AsteroidFieldSystem spawns for this rock, and a
                     -- scanner reading it, say the same
@@ -234,10 +247,10 @@ function MiningField:build(belts, seed, systemId, now)
                         field = belt,
                         yield = units,
                         yieldMax = units,
-                        key = rockKey(systemId, self.fieldIndex[belt], a.rotSeed),
+                        key = rockKey(systemId, self.fieldIndex[belt], rotSeed),
                     }
                     table.insert(self.rocks, rock)
-                    bySeed[a.rotSeed] = rock
+                    bySeed[rotSeed] = rock
                 end
             end
         end
@@ -297,13 +310,15 @@ function MiningField:trackAsteroid(field, asteroid, position)
         bySeed = {}
         self.rocksByField[field] = bySeed
     end
-    bySeed[asteroid.rotSeed] = rock
+    local rotSeed = asteroid.rotSeed
+    if rotSeed then bySeed[rotSeed] = rock end
     return rock
 end
 
 --- The ores the field's rocks hold.
 ---@return table<integer, boolean>
 function MiningField:ores()
+    ---@type table<integer, boolean>
     local out = {}
     for _, rock in ipairs(self.rocks) do
         if rock.itemId then out[rock.itemId] = true end
@@ -378,6 +393,7 @@ end
 ---@param only table<integer, boolean>|nil
 ---@return MiningRock|nil
 function MiningField:findRock(pos, preferredOres, only)
+    ---@type MiningRock|nil, number
     local best, bestScore = nil, math.huge
     for _, rock in ipairs(self.rocks) do
         if rock.yield >= 1 and not (rock.claimed and not rock.claimed.removed and not rock.claimed.dead)

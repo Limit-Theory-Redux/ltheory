@@ -125,6 +125,7 @@ local Hulls = require("Shared.Registries.Hulls")
 ---@field _bountyTauntedEngage boolean|nil already emitted engage taunt for this bounty target
 ---@field bounty number|nil bounty amount on this NPC
 ---@field quietUntil number|nil simTime until which the NPC lies low after a scan/pulse
+---@field rock MiningRock|nil asteroid rock currently claimed by this miner
 
 --- The star system's NPC ships: it builds them, gives them jobs (Think),
 --- runs their action stacks, flies them, and removes the dead and the ones
@@ -183,6 +184,8 @@ local Hulls = require("Shared.Registries.Hulls")
 ---@field contactIndex ContactIndex|nil where the contacts are (indexContacts)
 ---@field contactList NpcContact[]|nil the contacts indexed this step
 ---@field mostDetection number the widest any contact is seen (its detection), this step
+---@field level NpcHostilityLevel|nil
+---@field replenish number|nil
 ---@overload fun(game: Meridian): NpcSystem
 local NpcSystem = Class("NpcSystem", function(self, game)
     ---@cast self NpcSystem
@@ -270,7 +273,9 @@ function NpcSystem:distance(npc, pos)
 end
 
 --- Every ship a pilot can see: the NPCs and the player.
+---@return NpcContact[]
 function NpcSystem:contacts()
+    ---@type NpcContact[]
     local list = {}
     for _, record in ipairs(self.records) do
         if not record.dead and not record.pilot.docked then list[#list + 1] = record end
@@ -312,7 +317,10 @@ end
 function NpcSystem:contactsWithin(pos, radius)
     local index, list = self.contactIndex, self.contactList
     if not index or not list then index, list = self:indexContacts() end
-    local found, distances = {}, {}
+    ---@type NpcContact[]
+    local found = {}
+    ---@type number[]
+    local distances = {}
     for k = 0, index:query(pos.x, pos.y, pos.z, radius) - 1 do
         local contact = list[index:getFound(k)]
         if contact and not contact.dead and contact.entity:isValid() then
@@ -334,8 +342,8 @@ local function contactCargoValue(contact)
     end
     -- Player ship hold value
     if contact.faction == Factions.Player then
-        local PlayerCargo = package.loaded["Modules.Economy.Managers.PlayerCargo"]
-        local Items = package.loaded["Shared.Registries.Items"]
+        local PlayerCargo = package.loaded["Modules.Economy.Managers.PlayerCargo"] --[[@as { list?: fun(self: unknown): { item?: ItemDefinition, id?: integer, units?: integer, count?: integer }[] }|nil]]
+        local Items = package.loaded["Shared.Registries.Items"] --[[@as Items|nil]]
         if PlayerCargo and Items and PlayerCargo.list then
             local total = 0
             for _, row in ipairs(PlayerCargo:list()) do
@@ -359,8 +367,10 @@ end
 ---@param opts { preferCargo?: boolean }|nil
 ---@return Entity|nil
 function NpcSystem:findShip(npc, range, factions, opts)
+    ---@type table<string, integer>
     local rank = {}
     for i, faction in ipairs(factions) do rank[faction] = i end
+    ---@type Entity|nil, number, number
     local best, bestRank, bestScore = nil, math.huge, math.huge
     local preferCargo = opts and opts.preferCargo == true
     -- Sensors (Legacy Elements/Components/Sensor): a better rating sees
@@ -402,6 +412,7 @@ end
 ---@param opts { preferCargo?: boolean }|nil
 ---@return Entity|nil
 function NpcSystem:findHostile(npc, range, prefer, opts)
+    ---@type string[]
     local factions = {}
     for _, faction in ipairs(prefer or {}) do
         if Factions.isHostile(npc.faction, faction) then factions[#factions + 1] = faction end
@@ -427,6 +438,7 @@ function NpcSystem:broadcastDistress(victim, attacker)
 
     local pos = self:positionOf(attacker) or (victim.body and victim.body:getPos())
     if not pos then return end
+    ---@type { rec: NpcRecord, dist: number }[]
     local responders = {}
     for _, record in ipairs(self.records) do
         if record ~= victim and not record.dead and not record.removed
@@ -440,6 +452,7 @@ function NpcSystem:broadcastDistress(victim, attacker)
         end
     end
     table.sort(responders, function(a, b) return a.dist < b.dist end)
+    ---@type NpcRecord[]
     local dispatched = {}
     for i = 1, math.min(2, #responders) do
         local r = responders[i].rec
@@ -562,7 +575,7 @@ end
 --- the system wants (`oreWanted`).
 ---@return boolean
 function NpcSystem:oreWantedHere()
-    local stats = Config.game.npc.roles.miner
+    local stats = Config.game.npc.roles.miner --[[@as NpcRoleStats|nil]]
     local probe = { faction = Factions.here(Factions.kind(stats and stats.faction or "trader")) }
     return next(self:oreWanted(probe)) ~= nil
 end
@@ -730,6 +743,7 @@ end
 function NpcSystem:refreshHostility()
     for _, record in ipairs(self.records) do
         if record.battery then
+            ---@type table<string, boolean>
             local set = {}
             for _, team in ipairs(Factions.hostileTeams(record.faction)) do set[team] = true end
             -- A ship with a grudge (the player robbed its charge) fires
@@ -870,16 +884,18 @@ end
 function NpcSystem:spawn(role, position, seed, overrides)
     -- Never in the star's radiation, then clear of bodies and docks
     position = self:clearSpawnPosition(StarHazard.keepOut(self.game, position))
-    local stats = Config.game.npc.roles[role]
+    local stats = Config.game.npc.roles[role] --[[@as NpcRoleStats|nil]]
     if not stats then
         Log.Warn("NPC: no role %s in Config.game.npc.roles", tostring(role))
         return nil
     end
     if overrides then
+        ---@alias NpcRoleStatValue string|number|boolean|string[]|{ role: string, min: integer, max: integer }
+        ---@type table<string, NpcRoleStatValue>
         local own = {}
-        for k, v in pairs(stats) do own[k] = v end
-        for k, v in pairs(overrides) do own[k] = v end
-        stats = own
+        for k, v in pairs(stats --[[@as table<string, NpcRoleStatValue>]]) do own[k] = v end
+        for k, v in pairs(overrides --[[@as table<string, NpcRoleStatValue>]]) do own[k] = v end
+        stats = own --[[@as NpcRoleStats]]
     end
     -- The role names a kind; the ship is that kind's faction here (the
     -- realm or the clan of this system), unless the caller names a realm or clan
@@ -1036,6 +1052,7 @@ end
 --- The live NPCs as map entries: { entity, label, color }.
 ---@return NpcMapEntry[]
 function NpcSystem:mapEntries()
+    ---@type NpcMapEntry[]
     local list = {}
     for _, record in ipairs(self.records) do
         if not record.dead and not record.pilot.docked then
@@ -1130,7 +1147,9 @@ end
 --- Where a ship of a role starts: blockade runners arrive at Jump Gates,
 --- pirates at gates and belts (where traffic passes); the rest at stations.
 function NpcSystem:startingSpot(role)
-    local places, stats = self.places, Config.game.npc.roles[role]
+    local places = self.places
+    local stats = Config.game.npc.roles[role] --[[@as NpcRoleStats]]
+    ---@type NpcPoint[]
     local pool = {}
     if stats.stops == "blockade" then
         for _, gate in ipairs(places.gates) do pool[#pool + 1] = gate.position end
@@ -1148,6 +1167,7 @@ function NpcSystem:startingSpot(role)
     end
     if #pool == 0 then return nil end
     -- Prefer spawn anchors that are well outside the star's exclusion zone
+    ---@type Position|nil, number|nil
     local starPos, minStarDist
     if self.game and self.game.starEntity and self.game.starEntity:isValid() then
         local tr = self.game.starEntity:get(PhysicsComponents.Transform)
@@ -1156,7 +1176,8 @@ function NpcSystem:startingSpot(role)
             minStarDist = math.max((tr:getScale() or 1) * Config.game.starHazard.outer * 1.25, 20.0)
         end
     end
-    if starPos then
+    if starPos and minStarDist then
+        ---@type NpcPoint[]
         local safe = {}
         local minSq = minStarDist * minStarDist
         for _, p in ipairs(pool) do
@@ -1203,7 +1224,7 @@ function NpcSystem:populate(level, seed, systemId, now)
     local totalWanted = 0
     for _, role in ipairs(ROLES) do totalWanted = totalWanted + GameRules:npcCount(role, level.npcs[role] or 0) end
     local spawned = 0
-    local ls = package.loaded["UI.LoadingScreen"]
+    local ls = package.loaded["UI.LoadingScreen"] --[[@as { tick?: fun(progress: number) }|nil]]
     self.populating = true
     self:prebuildHulls()
     for _, role in ipairs(ROLES) do
@@ -1217,10 +1238,12 @@ function NpcSystem:populate(level, seed, systemId, now)
         end
     end
     self.populating = false
+    ---@type table<string, integer>
     local counts = {}
     for _, record in ipairs(self.records) do
         counts[record.role] = (counts[record.role] or 0) + 1
     end
+    ---@type string[]
     local parts = {}
     for role, n in pairs(counts) do parts[#parts + 1] = string.format("%d %s", n, role) end
     table.sort(parts)
@@ -1232,11 +1255,12 @@ end
 --- worker threads: a gunship arriving later builds neither.
 function NpcSystem:prebuildHulls()
     local ShipGenerator = require("Modules.Constructs.Managers.Generators.ShipGenerator")
+    ---@type string[]
     local roles = {}
-    for role in pairs(Config.game.npc.roles) do roles[#roles + 1] = role end
+    for role in pairs(Config.game.npc.roles --[[@as table<string, NpcRoleStats>]]) do roles[#roles + 1] = role end
     table.sort(roles)
     for _, role in ipairs(roles) do
-        local stats = Config.game.npc.roles[role]
+        local stats = Config.game.npc.roles[role] --[[@as NpcRoleStats]]
         if stats.gunship then
             for variant = 0, ShipGenerator.meshVariants - 1 do
                 local ship = gunshipRecipe(variant, role, stats).ship
@@ -1256,8 +1280,9 @@ function NpcSystem:replenishOne()
     -- A ship shot down is not replaced until its station has built it again
     -- (Attrition); one that left through a gate is
     local Attrition = require("Modules.Economy.Managers.Attrition")
-    local MarketEvents = package.loaded["Modules.Economy.Managers.MarketEvents"]
+    local MarketEvents = package.loaded["Modules.Economy.Managers.MarketEvents"] --[[@as { liveRoleBonus?: fun(self: unknown, role: string): integer }|nil]]
     local needsParts = Config.game.attrition and Config.game.attrition.respawnNeedsParts
+    ---@type table<string, integer>
     local desiredOf = {}
     for _, role in ipairs({ "pirate", "pirateScout", "pirateMerchant", "pirateMiner", "blockadeRunner", "trader", "miner", "security" }) do
         local building = needsParts and Attrition:open(role) or 0
@@ -1288,7 +1313,10 @@ end
 function NpcSystem:bringImports(record, gate)
     if record.pilot.stats.stops ~= "stations" then return end
     local Freight = require("Modules.Economy.Managers.Freight")
-    local stations, dockOf = {}, {}
+    ---@type Entity[]
+    local stations = {}
+    ---@type table<Entity, StationDock>
+    local dockOf = {}
     for _, dock in ipairs(self.places.docks or {}) do
         if not dock.outpost and not dock.hideout and dock.entity:isValid() and self:canDock(record, dock) then
             stations[#stations + 1] = dock.entity

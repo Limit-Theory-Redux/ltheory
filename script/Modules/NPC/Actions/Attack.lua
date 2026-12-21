@@ -149,6 +149,7 @@ function Attack:onUpdate(npc, ctx, dt)
 
     -- Smooth tangential orbit steering around targetPos at self.orbitRadius
     local horiz = math.sqrt(dx * dx + dz * dz)
+    ---@type number, number
     local rx, rz
     if horiz > 1e-4 then
         rx, rz = dx / horiz, dz / horiz

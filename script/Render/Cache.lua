@@ -1,14 +1,19 @@
 ---@class Cache
 local Cache    = {}
 
+---@type table<string, string>
 local files    = {}
+---@type table<string, Font>
 local fonts    = {}
+---@type table<string, Shader>
 local shaders  = {}
+---@type table<string, Tex2D>
 local textures = {}
 
 -- Track shader key -> {vsPath, fsPath} so already-cached shaders (many are
 -- loaded eagerly at `require`-time, e.g. via MaterialDefs, before
 -- ShaderHotReload:init() runs) can be registered with the watcher later.
+---@type table<string, { vsPath: string, fsPath: string }>
 local shaderInfo = {}
 
 function Cache.Clear()
@@ -20,6 +25,7 @@ function Cache.Clear()
 end
 
 -- Functions called after a shader was reloaded from disk (see Cache.OnShaderReload).
+---@type (fun(shader: Shader, changed: table<string, boolean>): table<string, boolean>|nil)[]
 local reloadHooks = {}
 
 --- Register `fn(shader, changed)`, called after a cached shader was reloaded
@@ -36,6 +42,7 @@ end
 ---@param shader Shader
 ---@return table<string, integer> layout hash by uniform block name
 local function blockHashes(shader)
+    ---@type table<string, integer>
     local hashes = {}
     for name in ffi.string(shader:blockNames()):gmatch('[^\n]+') do
         hashes[name] = shader:blockHash(name)
@@ -56,6 +63,7 @@ function Cache.ReloadShader(key)
     if not shader:reload() then return false end
     local after = blockHashes(shader)
 
+    ---@type table<string, boolean>
     local changed = {}
     for name, hash in pairs(after) do
         if before[name] ~= hash then changed[name] = true end
@@ -64,6 +72,7 @@ function Cache.ReloadShader(key)
         if after[name] == nil then changed[name] = true end
     end
 
+    ---@type table<string, boolean>
     local handled = {}
     for _, hook in ipairs(reloadHooks) do
         local ok, result = pcall(hook, shader, changed)
@@ -99,6 +108,8 @@ function Cache.ReloadShaders()
     return count, failed
 end
 
+---@param path string
+---@return string|nil
 function Cache.File(path)
     if not File.Exists(path) then return nil end
     if files[path] then return files[path] end
@@ -114,15 +125,21 @@ function Cache.File(path)
 end
 
 -- TODO AB : Figure out proper way to do UI font caching
+---@param name string
+---@param size number
+---@return Font
 function Cache.Font(name, size)
     local key = name .. size
     local self = fonts[key]
     if self then return self end
-    self = Font.Load(name, size)
+    self = Font.Load(name, size --[[@as integer]])
     fonts[key] = self
     return self
 end
 
+---@param vs string
+---@param fs string
+---@return Shader
 function Cache.Shader(vs, fs)
     local key = vs .. ':' .. fs
     local self = shaders[key]
@@ -145,6 +162,8 @@ end
 
 --- Look up an already-cached shader by its canonical `vs:fs` key.
 --- Used by ShaderHotReload to reload the exact Shader object in place.
+---@param key string
+---@return Shader|nil
 function Cache.GetShader(key)
     return shaders[key]
 end
@@ -152,7 +171,9 @@ end
 --- All currently-cached shader keys ('vs:fs').
 --- Used by ShaderHotReload to catch up shaders that were cached before the
 --- watcher was initialized.
+---@return string[]
 function Cache.GetShaderKeys()
+    ---@type string[]
     local keys = {}
     for key in pairs(shaders) do
         table.insert(keys, key)
@@ -161,10 +182,15 @@ function Cache.GetShaderKeys()
 end
 
 --- {vsPath, fsPath} for a cached shader key, or nil.
+---@param key string
+---@return { vsPath: string, fsPath: string }|nil
 function Cache.GetShaderInfo(key)
     return shaderInfo[key]
 end
 
+---@param name string
+---@param filtered? boolean
+---@return Tex2D
 function Cache.Texture(name, filtered)
     local self = textures[name]
     if self then return self end

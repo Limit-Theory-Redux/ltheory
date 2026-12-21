@@ -94,6 +94,7 @@ end
 --- Every faction there is: the kinds' stand-ins and the realms and clans.
 ---@return string[]
 function Factions.all()
+    ---@type string[]
     local out = {}
     for kind in pairs(Config.game.factions) do out[#out + 1] = kind end
     for _, polity in ipairs(Factions.polities().list) do out[#out + 1] = polity.id end
@@ -128,6 +129,7 @@ end
 ---@param faction string
 ---@return string[]
 function Factions.hostileTeams(faction)
+    ---@type string[]
     local teams = {}
     for _, team in ipairs(Factions.all()) do
         if Factions.isHostile(faction, team) then teams[#teams + 1] = team end

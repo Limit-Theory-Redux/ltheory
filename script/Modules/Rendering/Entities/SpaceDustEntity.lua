@@ -53,7 +53,9 @@ local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 
 local SEGMENTS = 12 -- pieces per streak (fewer let bent streaks cut into the bubble)
 
+---@type Shader
 local dustShader
+---@type ShaderBlockType
 local DrawBlock
 
 local function ensureShader()
@@ -91,6 +93,8 @@ end
 
 -- The fractional part, done in Lua's doubles: the camera can be far from the
 -- origin, and only the position within one cube matters to the shader.
+---@param x number
+---@return number
 local function frac(x)
     return x - math.floor(x)
 end
@@ -111,7 +115,7 @@ local function render(state, blendMode)
 
     for _, layer in ipairs(state.layers) do
         if layer.opacity > 0.001 then
-            local d = pass:alloc(DrawBlock)
+            local d = pass:alloc(DrawBlock) --[[@as DrawBlockData]]
             local m = d.mWorld
             m[0], m[5], m[10], m[15] = 1, 1, 1, 1
             local user = d.drawUser
@@ -134,6 +138,7 @@ end
 ---@return Entity entity
 ---@return SpaceDustState state what the driver sets every frame (see SpaceDustLayer)
 return function(seed, layers)
+    ---@type SpaceDustState
     local state = {
         layers = {},
         bubble = { x = 0, y = 0, radius = 0, strength = 0, curl = 0, shiftX = 0, shiftY = 0 },

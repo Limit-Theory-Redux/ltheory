@@ -13,6 +13,8 @@ local PhysicsComponents = require("Modules.Physics.Components")
 --- shows one asks here (`of`): the overview, the maps, the labels in space,
 --- the gravity wells. Named once per system (`name`), when it is built.
 ---@class CelestialNames
+---@field names table<string, string>
+---@field kinds table<string, string>
 local CelestialNames = {
     names = {},
     kinds = {},
@@ -75,6 +77,7 @@ end
 ---@param systemName string|nil nil outside a galaxy: generic names
 function CelestialNames:name(root, systemName)
     self.names, self.kinds = {}, {}
+    ---@type { entity: Entity, kind: string, parent: Entity|nil }[]
     local found = {} -- { entity, kind, parent }
     ---@param entity Entity
     ---@param parent Entity|nil
@@ -91,6 +94,7 @@ function CelestialNames:name(root, systemName)
     end
     walk(root, nil)
 
+    ---@type Entity|nil
     local star = nil
     for _, f in ipairs(found) do
         if f.kind == "Star" then star = f.entity break end
@@ -98,6 +102,9 @@ function CelestialNames:name(root, systemName)
     local starPos = star and posOf(star)
     local base = systemName or "Star"
 
+    ---@param entity Entity
+    ---@param kind string
+    ---@param name string
     local function set(entity, kind, name)
         self.names[key(entity)] = name
         self.kinds[key(entity)] = kind
@@ -105,7 +112,10 @@ function CelestialNames:name(root, systemName)
     if star then set(star, "Star", base) end
 
     -- Planets and the star's belts, counted out from the star
-    local planets, belts = {}, {}
+    ---@type { f: { entity: Entity, kind: string, parent: Entity|nil }, d: number }[]
+    local planets = {}
+    ---@type { f: { entity: Entity, kind: string, parent: Entity|nil }, d: number }[]
+    local belts = {}
     for _, f in ipairs(found) do
         local d = dist(posOf(f.entity), starPos)
         if f.kind == "Planet" then planets[#planets + 1] = { f = f, d = d } end
@@ -123,6 +133,7 @@ function CelestialNames:name(root, systemName)
     end
 
     -- Moons, counted out from their planet; rings and belts after it
+    ---@type table<string, { parent: Entity|nil, list: { f: { entity: Entity, kind: string, parent: Entity|nil }, d: number }[] }>
     local moonsOf = {}
     for _, f in ipairs(found) do
         local parentName = f.parent and self.names[key(f.parent)]

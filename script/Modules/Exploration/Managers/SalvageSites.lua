@@ -127,12 +127,37 @@ local DebrisImpact = require("Shared.Helpers.DebrisImpact")
 ---@field name string
 ---@field runs integer
 
+---@class SalvageVanishing
+---@field entity Entity
+---@field body RigidBody|nil
+---@field scale number
+---@field t number
+---@field light PointLightComponent|nil
+---@field intensity number
+
+---@class SalvageMapEntry
+---@field entity Entity
+---@field position { x: number, y: number, z: number }
+---@field label string
+---@field color number[]
+---@field salvage boolean
+---@field discovered boolean|nil
+---@field cleared boolean|nil
+---@field signature boolean|nil
+---@field loudness number|nil
+---@field offset { x: number, y: number, z: number }|nil
+---@field uncertainty number|nil
+---@field trackKey string|nil
+---@field site SalvageSite
+
 ---@class SalvageSites
 local SalvageSites = {
     ---@type SalvageSite[] sites in the current star system
     sites = {},
     ---@type SalvageHulk[] transient combat ship wrecks in the current system
     shipWrecks = {},
+    ---@type SalvageVanishing[] stripped wrecks / opened caches shrinking away
+    vanishing = {},
     ---@type integer
     wreckSeq = 0,
     ---@type table<string, SalvageSitePersisted> per-site state keyed by "sysId:siteId"
@@ -300,6 +325,7 @@ local function pickArchetype(rng, hostility)
     local c = cfg()
     local archetypes = c.archetypes
     local h = tonumber(hostility) or 0
+    ---@type { key: string, cfg: table<string, unknown>, w: number }[]
     local eligible = {}
     local total = 0
     for _, key in ipairs(c.archetypeOrder) do
@@ -414,7 +440,7 @@ function SalvageSites:vanish(entity, body, inWorld, scale)
     if self.world and inWorld and body then
         pcall(function() self.world:removeRigidBody(body) end)
     end
-    local light = entity:get(RenderingComponents.PointLight)
+    local light = entity:get(RenderingComponents.PointLight) --[[@as PointLightComponent|nil]]
     self.vanishing = self.vanishing or {}
     self.vanishing[#self.vanishing + 1] = {
         entity = entity, body = body, scale = scale, t = 0,
@@ -623,11 +649,13 @@ end
 ---@param site SalvageSite|nil
 function SalvageSites:syncPersisted(site)
     if not site or site.transient then return end
+    ---@type integer[]
     local hulkCharges = {}
     for i, h in ipairs(site.hulks) do hulkCharges[i] = h.charges end
+    ---@type boolean[]
     local openedCaches = {}
     for i, c in ipairs(site.caches) do openedCaches[i] = c.opened end
-    self.persisted[site.key] = {
+    self.persisted[site.key --[[@as string]]] = {
         discovered = site.discovered,
         cleared = site.cleared,
         guardsSpawned = site.guardsSpawned,
@@ -662,6 +690,7 @@ end
 function SalvageSites:pruneBattles()
     local c = cfg()
     local t = now()
+    ---@type table<integer, integer>
     local perSystem = {}
     for i = #self.battles, 1, -1 do
         local b = self.battles[i]
@@ -743,6 +772,7 @@ end
 ---@param rng RNG|nil
 ---@return SalvageSite|nil
 function SalvageSites:pickContractSite(rng)
+    ---@type SalvageSite[]
     local candidates = {}
     for _, site in ipairs(self.sites) do
         if not site.cleared then
@@ -853,7 +883,10 @@ end
 function SalvageSites:rollLoot(site, rng, mult, isCache)
     local c = cfg()
     local archCfg = c.archetypes[site.archetype] or c.archetypes.wreck
+    ---@type SalvageDrop[]
     local drops = {}
+    ---@param name string
+    ---@param count integer
     local function addDrop(name, count)
         if count <= 0 then return end
         local def = itemByName(name)
@@ -909,7 +942,12 @@ end
 ---@param prefix string
 function SalvageSites:grantDrops(game, pos, drops, bpc, prefix)
     local hold = PlayerCargo:get()
-    local gotNames, gotItems, overflow = {}, {}, {}
+    ---@type string[]
+    local gotNames = {}
+    ---@type SalvageDrop[]
+    local gotItems = {}
+    ---@type SalvageDrop[]
+    local overflow = {}
     for _, d in ipairs(drops) do
         local room = hold:getRoomFor(d.id)
         local take = math.min(d.units, room)
@@ -985,6 +1023,7 @@ function SalvageSites:spawnShipWreck(game, pos, record, rng)
     -- Cap active transient wrecks per system so large skirmishes don't pile up
     local MAX_SHIP_WRECKS = 12
     while #(self.shipWrecks or {}) >= MAX_SHIP_WRECKS do
+        ---@type SalvageHulk|nil
         local old = table.remove(self.shipWrecks, 1)
         if old then
             if game.releaseTarget and old.entity then game:releaseTarget(old.entity, true) end
@@ -1477,6 +1516,7 @@ end
 ---@return MapArea[]
 function SalvageSites:mapAreas()
     local MapAreas = require("Modules.Exploration.MapAreas")
+    ---@type MapArea[]
     local out = {}
     for _, site in ipairs(self.sites) do
         if not site.discovered and not site.cleared then
@@ -1488,8 +1528,9 @@ end
 
 --- Sensor signatures & discovered site entries for SystemMap and HUD markers.
 ---@param game Meridian
----@return table<string, unknown>[]
+---@return SalvageMapEntry[]
 function SalvageSites:mapEntries(game)
+    ---@type SalvageMapEntry[]
     local out = {}
     if not game or #self.sites == 0 then return out end
     local here = game:shipPosition()
@@ -1550,6 +1591,7 @@ end
 ---@param shipPos Position
 ---@return OverviewEntry[]
 function SalvageSites:overviewEntries(shipPos)
+    ---@type OverviewEntry[]
     local out = {}
     if not shipPos then return out end
     for _, site in ipairs(self.sites) do
@@ -1621,9 +1663,13 @@ end
 
 ---@return table<string, SalvageSitePersisted>
 function SalvageSites:save()
+    ---@type table<string, SalvageSitePersisted>
     local out = {}
     for k, v in pairs(self.persisted) do
-        local hc, oc = {}, {}
+        ---@type integer[]
+        local hc = {}
+        ---@type boolean[]
+        local oc = {}
         for i, n in ipairs(v.hulkCharges or {}) do hc[i] = n end
         for i, b in ipairs(v.openedCaches or {}) do oc[i] = b end
         out[k] = {
@@ -1658,6 +1704,7 @@ end
 --- The border war's wreckage, for the save.
 ---@return { seq: integer, list: SalvageBattle[] }
 function SalvageSites:saveBattles()
+    ---@type SalvageBattle[]
     local list = {}
     for i, b in ipairs(self.battles) do
         list[i] = { systemId = b.systemId, id = b.id, seed = b.seed, at = b.at, archetype = b.archetype }

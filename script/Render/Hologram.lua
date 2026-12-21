@@ -35,6 +35,7 @@ local DEFAULT_EDGE_ANGLE = 30                     -- degrees between faces that 
 
 -- The pipelines' state: everything adds up, front and back, without depth.
 -- Built on first use: this module loads before the engine's enums are needed.
+---@type { faces: PipelineState, edges: PipelineState, post: PipelineState }|nil
 local states
 
 local function pipelineStates()
@@ -54,7 +55,7 @@ end
 -- MODELS: what a hologram needs to know about a list of meshes
 
 -- By first mesh, then by edge angle.
-local models = setmetatable({}, { __mode = "k" })
+local models = setmetatable({}, { __mode = "k" }) --[[@as table<Mesh, table<number, HologramModel|false>>]]
 
 --- The middle, reach and feature edges of `meshes` (a list of `Mesh`).
 --- Points closer than a tenth of a millimetre are one point, so the faces on
@@ -72,12 +73,31 @@ local models = setmetatable({}, { __mode = "k" })
 ---@return HologramModel|nil model its meshes, edges, centre, reach and lateral axis
 local function analyse(meshes, edgeAngle)
     local cosLimit = math.cos(edgeAngle * DEG)
-    local weld, px, py, pz, points = {}, {}, {}, {}, 0
-    local fnx, fny, fnz, faces = {}, {}, {}, 0
-    local edgeFace, lines = {}, {}
+    ---@type table<string, integer>
+    local weld = {}
+    ---@type number[]
+    local px = {}
+    ---@type number[]
+    local py = {}
+    ---@type number[]
+    local pz = {}
+    local points = 0
+    ---@type number[]
+    local fnx = {}
+    ---@type number[]
+    local fny = {}
+    ---@type number[]
+    local fnz = {}
+    local faces = 0
+    ---@type table<integer, integer|false>
+    local edgeFace = {}
+    ---@type integer[]
+    local lines = {}
     local area, ax, ay, az = 0, 0, 0, 0
     local lo, hi = { math.huge, math.huge, math.huge }, { -math.huge, -math.huge, -math.huge }
 
+    ---@param a integer
+    ---@param b integer
     local function addLine(a, b)
         lines[#lines + 1] = a
         lines[#lines + 1] = b
@@ -85,10 +105,11 @@ local function analyse(meshes, edgeAngle)
 
     for _, mesh in ipairs(meshes) do
         local count = mesh:getVertexCount()
-        local welded = ffi.new("int32_t[?]", math.max(1, count))
+        local welded = ffi.new("int32_t[?]", math.max(1, count)) --[[@as table<integer, integer>]]
         mesh:lockVertexData(function(v, n)
+            local verts = v --[[@as table<integer, { px: number, py: number, pz: number }>]]
             for i = 0, tonumber(n) - 1 do
-                local x, y, z = v[i].px, v[i].py, v[i].pz
+                local x, y, z = verts[i].px, verts[i].py, verts[i].pz
                 local key = string.format("%d,%d,%d", math.floor(x * 1e4 + 0.5), math.floor(y * 1e4 + 0.5),
                     math.floor(z * 1e4 + 0.5))
                 local id = weld[key]
@@ -105,8 +126,9 @@ local function analyse(meshes, edgeAngle)
         end)
 
         mesh:lockIndexData(function(index, n)
+            local idx = index --[[@as table<integer, integer>]]
             for t = 0, tonumber(n) - 3, 3 do
-                local a, b, c = welded[index[t]], welded[index[t + 1]], welded[index[t + 2]]
+                local a, b, c = welded[idx[t]], welded[idx[t + 1]], welded[idx[t + 2]]
                 if a ~= b and b ~= c and a ~= c then
                     local ux, uy, uz = px[b] - px[a], py[b] - py[a], pz[b] - pz[a]
                     local vx, vy, vz = px[c] - px[a], py[c] - py[a], pz[c] - pz[a]
@@ -121,9 +143,12 @@ local function analyse(meshes, edgeAngle)
                         ay = ay + w * (py[a] + py[b] + py[c]) / 3
                         az = az + w * (pz[a] + pz[b] + pz[c]) / 3
                         for e = 1, 3 do
-                            local p, q
+                            ---@type integer
+                            local p
+                            ---@type integer
+                            local q
                             if e == 1 then p, q = a, b elseif e == 2 then p, q = b, c else p, q = c, a end
-                            if p > q then p, q = q, p end
+                            if p > q then local tmp = p; p = q; q = tmp end
                             local key = p * 4294967296 + q
                             local other = edgeFace[key]
                             if other == nil then
@@ -144,12 +169,14 @@ local function analyse(meshes, edgeAngle)
     for key, face in pairs(edgeFace) do -- edges with one face: the outline of an open surface
         if face then
             local q = key % 4294967296
-            addLine((key - q) / 4294967296, q)
+            addLine(((key - q) / 4294967296) --[[@as integer]], q)
         end
     end
 
     -- The edges as a line mesh, with only the points they use.
-    local edges, used = Mesh.Create(), {}
+    local edges = Mesh.Create()
+    ---@type table<integer, integer>
+    local used = {}
     local next = 0
     for i = 1, #lines do
         local id = lines[i]
@@ -209,12 +236,23 @@ end
 
 -- VIEW: the camera round the model, as matrices
 
+---@param x number
+---@param y number
+---@param z number
+---@return number, number, number
 local function normalize(x, y, z)
     local len = math.sqrt(x * x + y * y + z * z)
     if len < 1e-12 then return 0, 0, 0 end
     return x / len, y / len, z / len
 end
 
+---@param ax number
+---@param ay number
+---@param az number
+---@param bx number
+---@param by number
+---@param bz number
+---@return number, number, number
 local function cross(ax, ay, az, bx, by, bz)
     return ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx
 end
@@ -236,6 +274,7 @@ local function viewOf(model, view)
     -- the meshes' frame (-z is a ship's nose). "side": out along the wings'
     -- axis on the -x (or -y) side, a little toward the other axis across
     -- (its top), the nose up.
+    ---@type number, number, number, number, number, number
     local dx, dy, dz, ux, uy, uz
     if kind == "side" then
         local ce, se = math.cos(SIDE_ELEVATION), math.sin(SIDE_ELEVATION)
@@ -260,6 +299,10 @@ local function viewOf(model, view)
     -- sits `dist` away from it along d, so a point's view position is
     -- V R (p - c) + (0, 0, -dist): each row is a row of V R, with the
     -- translation that puts the middle `dist` ahead of the camera.
+    ---@param ax number
+    ---@param ay number
+    ---@param az number
+    ---@return number, number, number, number
     local function row(ax, ay, az)
         local r1 = ax * R[1] + ay * R[4] + az * R[7]
         local r2 = ax * R[2] + ay * R[5] + az * R[8]
@@ -349,7 +392,20 @@ function HologramObject:project(x, y, z)
     return 0.5 + 0.5 * cx / w, 0.5 - 0.5 * cy / w
 end
 
-local paramsType, postParamsType
+---@class HologramShaderParams
+---@field holoMvp table<integer, number>
+---@field eyeFlash { x: number, y: number, z: number, w: number }
+---@field rim { x: number, y: number, z: number, w: number }
+---@field fill { x: number, y: number, z: number, w: number }
+
+---@class HologramPostParams
+---@field postSize { x: number, y: number, z: number, w: number }
+---@field postLook { x: number, y: number, z: number, w: number }
+
+---@type ShaderBlockType|nil
+local paramsType
+---@type ShaderBlockType|nil
+local postParamsType
 
 ---@param v { x: number, y: number, z: number, w: number }|ffi.cdata*
 ---@param x number
@@ -387,7 +443,7 @@ function HologramObject:draw(meshes, size, view)
     local pass = Renderer:beginPass(self.sceneDesc)
     pass:setPipeline(Pipelines.get(shader, st.faces))
     for _, mesh in ipairs(model.meshes) do
-        local p = pass:alloc(paramsType)
+        local p = pass:alloc(paramsType) --[[@as HologramShaderParams]]
         for i = 1, 16 do p.holoMvp[i - 1] = m[i] end
         setVec4(p.eyeFlash, ex, ey, ez, flash)
         setVec4(p.rim, rim[1], rim[2], rim[3], 0)
@@ -396,7 +452,7 @@ function HologramObject:draw(meshes, size, view)
     end
     if model.edges then
         pass:setPipeline(Pipelines.get(shader, st.edges))
-        local p = pass:alloc(paramsType)
+        local p = pass:alloc(paramsType) --[[@as HologramShaderParams]]
         for i = 1, 16 do p.holoMvp[i - 1] = m[i] end
         setVec4(p.eyeFlash, ex, ey, ez, flash)
         setVec4(p.rim, rim[1], rim[2], rim[3], 1)
@@ -408,7 +464,7 @@ function HologramObject:draw(meshes, size, view)
     local glow = Renderer:beginPass(self.outDesc)
     glow:setPipeline(Pipelines.get(post, st.post))
     glow:setInputs(self.scene:view(), Samplers.LinearClamp)
-    local q = glow:alloc(postParamsType)
+    local q = glow:alloc(postParamsType) --[[@as HologramPostParams]]
     setVec4(q.postSize, self.size, self.size, view.pixelScale or 1, view.time or 0)
     setVec4(q.postLook, view.burst or 0, flash * 0.6, view.brightness or 1, 0)
     glow:drawFullscreen()

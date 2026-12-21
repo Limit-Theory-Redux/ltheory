@@ -295,6 +295,7 @@ function Polities:generate(galaxy, seed, homeLevel, currentId)
     self.guild = { name = guildName, short = guildShort, color = { 0.85, 0.85, 0.7 } }
 
     -- Realms and their capitals
+    ---@type Polity[]
     local realms = {}
     ---@type table<integer, integer>[]
     local fromCapitals = {}
@@ -350,10 +351,12 @@ function Polities:generate(galaxy, seed, homeLevel, currentId)
     end
 
     -- The clans: seats far from every capital, then what is left, nearest seat first
+    ---@type integer[]
     local unheld = {}
     for _, system in ipairs(galaxy.systems) do
         if not seeds[system.id] then unheld[#unheld + 1] = system.id end
     end
+    ---@type Polity[]
     local clans = {}
     ---@type table<integer, integer>[]
     local seats = {}
@@ -445,11 +448,14 @@ function Polities:assignLines(seed)
     local lines = Config.game.factionGear.lines
     local rng = RNG.Create(seed + 7919)
     for _, kind in ipairs({ SECURITY, PIRATE }) do
+        ---@type string[]
         local pool = {}
         for i, line in ipairs(lines[kind] or {}) do pool[i] = line end
         for i = #pool, 2, -1 do
             local j = rng:getInt(1, i)
-            pool[i], pool[j] = pool[j], pool[i]
+            local tmp = pool[i]
+            pool[i] = pool[j]
+            pool[j] = tmp
         end
         local n = 0
         for _, polity in ipairs(self.list) do
@@ -472,11 +478,14 @@ function Polities:assignLore(seed)
     ---@param src PolityArchetype[]
     ---@return PolityArchetype[]
     local function shuffled(src)
+        ---@type PolityArchetype[]
         local pool = {}
         for i, arch in ipairs(src) do pool[i] = arch end
         for i = #pool, 2, -1 do
             local j = rng:getInt(1, i)
-            pool[i], pool[j] = pool[j], pool[i]
+            local tmp = pool[i]
+            pool[i] = pool[j]
+            pool[j] = tmp
         end
         return pool
     end
@@ -584,6 +593,7 @@ end
 ---@param polityOrId Polity|string|nil
 ---@return PolityModifiers
 function Polities:modifiersOf(polityOrId)
+    ---@type PolityLore|nil
     local lore
     if type(polityOrId) == "table" then
         lore = polityOrId.lore
@@ -640,6 +650,7 @@ end
 ---@param systemId integer
 ---@return {id: string, share: number}[]
 function Polities:sharesOf(systemId)
+    ---@type { id: string, share: number }[]
     local out = {}
     local h = self.hold[systemId]
     for id, s in pairs(h and h.shares or {}) do
@@ -671,6 +682,7 @@ end
 ---@param n integer|nil default 3
 ---@return string
 function Polities:sharesLine(systemId, n)
+    ---@type string[]
     local parts = {}
     for i, sh in ipairs(self:sharesOf(systemId)) do
         if i > (n or 3) then break end
@@ -788,9 +800,13 @@ end
 function Polities:gain(systemId, amount, why)
     if not self.hold[systemId] or amount <= 0 then return 0 end
     local ic = Config.game.influence
+    ---@param id integer
+    ---@param a number
+    ---@return number
     local function one(id, a)
         a = a * self:resist(id)
         local h = self.hold[id]
+        ---@type table<string, number>
         local before = {}
         for k, s in pairs(h.shares) do if self.byId[k] and k ~= PLAYER_POLITY_ID then before[k] = s end end
         local moved = self:influence(id, PLAYER_POLITY_ID, a)
@@ -982,7 +998,11 @@ end
 ---@param kind string
 ---@return Polity|nil, number pressure
 function Polities:pressureOn(systemId, kind)
-    local by, best, bestP, total = {}, nil, 0, 0
+    ---@type table<string, number>
+    local by = {}
+    ---@type Polity|nil
+    local best = nil
+    local bestP, total = 0, 0
     for _, nb in ipairs(self.adjacent[systemId] or {}) do
         local h = self.hold[nb]
         local p = h and self.byId[h.owner]
@@ -1086,9 +1106,11 @@ function Polities:tick(rng)
     local gMod = self:modifiersOf(GUILD)
     local guildTarget = clamp01(ic.guildTarget + gMod.targetDelta)
     self.rounds = self.rounds + 1
+    ---@type integer[]
     local ids = {}
     for id in pairs(self.hold) do ids[#ids + 1] = id end
     table.sort(ids)
+    ---@type table<integer, boolean>
     local played = {}
     for _, id in ipairs(ids) do
         local h = self.hold[id]
@@ -1167,6 +1189,7 @@ function Polities:tick(rng)
         local pMod = self:modifiersOf(polity)
         local chance = clamp01(strike.chance * pMod.strikeChanceMult)
         if not polity.isPlayer and rng:getUniform() < chance then
+            ---@type { id: integer, from: number }[]
             local targets = {}
             for _, id in ipairs(ids) do
                 local h = self.hold[id]
@@ -1278,6 +1301,7 @@ function Polities:keepClansAlive(rng)
         end
     end
     if clanHeld >= c.minClanSystems or not weakest then return end
+    ---@type Polity[]
     local clans = {}
     for _, p in ipairs(self.list) do
         if p.kind == PIRATE then clans[#clans + 1] = p end
@@ -1383,8 +1407,10 @@ end
 
 ---@return PolitiesSave
 function Polities:snapshot()
+    ---@type PolitiesHoldSave[]
     local systems = {}
     for id, h in pairs(self.hold) do
+        ---@type table<string, number>
         local shares = {}
         for k, s in pairs(h.shares) do shares[k] = s end
         systems[#systems + 1] = { id = id, owner = h.owner, shares = shares, since = h.since,

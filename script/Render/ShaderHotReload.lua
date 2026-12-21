@@ -24,6 +24,7 @@ local Cache = require('Render.Cache')
 local ShaderHotReload = {}
 
 -- Map from canonical shader key ('vs:fs') to list of materials using it.
+---@type table<string, MaterialInstance[]>
 local materialsByShader = {}
 
 local initialized = false
@@ -143,6 +144,7 @@ function ShaderHotReload:update()
         return 0, 0
     end
 
+    ---@type string[]
     local changed = {}
     for i = 0, count - 1 do
         local key = ShaderWatcher.GetChanged(i)

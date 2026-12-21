@@ -289,6 +289,7 @@ function SystemSurveyLog:resourcesIn(systemId)
     if not rec then return EMPTY_RESOURCES end
     local cache = getDossierCache(self, systemId)
     if cache.resources then return cache.resources end
+    ---@type { item: ItemDefinition, kind: string, count: integer }[]
     local out = {}
     for itemId, entry in pairs(rec.resources) do
         local def = Items:getDefinition(itemId)
@@ -309,6 +310,7 @@ function SystemSurveyLog:stationsIn(systemId)
     if not rec then return EMPTY_STATIONS end
     local cache = getDossierCache(self, systemId)
     if cache.stations then return cache.stations end
+    ---@type SystemStationEntry[]
     local out = {}
     for _, st in pairs(rec.stations) do
         out[#out + 1] = st
@@ -326,6 +328,7 @@ function SystemSurveyLog:factionsIn(systemId)
     if not rec then return EMPTY_FACTIONS end
     local cache = getDossierCache(self, systemId)
     if cache.factions then return cache.factions end
+    ---@type string[]
     local out = {}
     for fid in pairs(rec.factions) do
         out[#out + 1] = fid
@@ -343,6 +346,7 @@ function SystemSurveyLog:anomaliesIn(systemId)
     if not rec or not rec.anomalies then return EMPTY_ANOMALIES end
     local cache = getDossierCache(self, systemId)
     if cache.anomalies then return cache.anomalies end
+    ---@type SystemAnomalyEntry[]
     local out = {}
     for _, a in pairs(rec.anomalies) do
         out[#out + 1] = a
@@ -398,7 +402,12 @@ function SystemSurveyLog:appraisal(game, systemId, buyerFaction)
     local rec = self.systems[systemId]
     if not rec or not rec.visited then return nil end
     local cc = cartoCfg()
-    local resCount, stCount, anomCount = 0, 0, 0
+    ---@type integer
+    local resCount = 0
+    ---@type integer
+    local stCount = 0
+    ---@type integer
+    local anomCount = 0
     for _ in pairs(rec.resources or {}) do resCount = resCount + 1 end
     for _ in pairs(rec.stations or {}) do stCount = stCount + 1 end
     for _ in pairs(rec.anomalies or {}) do anomCount = anomCount + 1 end
@@ -453,7 +462,8 @@ function SystemSurveyLog:appraisal(game, systemId, buyerFaction)
 
     local credits = math.floor((baseCredits * distanceMult * rivalryMult) / 50 + 0.5) * 50
     local alreadySold = self:isSoldTo(systemId, buyerFaction)
-    return {
+    ---@type SystemSurveyAppraisal
+    local result = {
         systemId = systemId,
         baseCredits = baseCredits,
         credits = math.max(50, credits),
@@ -468,6 +478,7 @@ function SystemSurveyLog:appraisal(game, systemId, buyerFaction)
         stationCount = stCount,
         anomalyCount = anomCount,
     }
+    return result
 end
 
 --- Sell a single system's survey log to `buyerFaction`. Blocks duplicate sales.
@@ -503,6 +514,7 @@ end
 ---@return integer count, integer totalCredits, number totalStanding
 function SystemSurveyLog:sellAllTo(game, buyerFaction)
     if not buyerFaction or buyerFaction == "" then return 0, 0, 0 end
+    ---@type integer[]
     local ids = {}
     for sysId, rec in pairs(self.systems) do
         if rec.visited and not self:isSoldTo(sysId, buyerFaction) then
@@ -524,9 +536,19 @@ end
 
 ---@return SystemSurveySave
 function SystemSurveyLog:snapshot()
+    ---@type SystemSurveySave
     local out = {}
     for sysId, rec in pairs(self.systems) do
-        local res, sts, facs, anoms, sold = {}, {}, {}, {}, {}
+        ---@type table<integer, SystemResourceEntry>
+        local res = {}
+        ---@type table<string, SystemStationEntry>
+        local sts = {}
+        ---@type table<string, boolean>
+        local facs = {}
+        ---@type table<string, SystemAnomalyEntry>
+        local anoms = {}
+        ---@type table<string, number>
+        local sold = {}
         for itemId, e in pairs(rec.resources) do
             res[itemId] = { itemId = e.itemId, kind = e.kind, count = e.count, firstSeen = e.firstSeen }
         end
@@ -564,10 +586,19 @@ function SystemSurveyLog:restore(data)
     bumpVersion(self)
     if type(data) ~= "table" then return end
     for sysId, rec in pairs(data) do
-        local id = tonumber(sysId) or sysId
-        local res, sts, facs, anoms, sold = {}, {}, {}, {}, {}
+        local id = (tonumber(sysId) or sysId) --[[@as integer]]
+        ---@type table<integer, SystemResourceEntry>
+        local res = {}
+        ---@type table<string, SystemStationEntry>
+        local sts = {}
+        ---@type table<string, boolean>
+        local facs = {}
+        ---@type table<string, SystemAnomalyEntry>
+        local anoms = {}
+        ---@type table<string, number>
+        local sold = {}
         for itemId, e in pairs(rec.resources or {}) do
-            local iid = tonumber(itemId) or itemId
+            local iid = (tonumber(itemId) or itemId) --[[@as integer]]
             res[iid] = { itemId = e.itemId or iid, kind = e.kind or "ore", count = e.count or 0, firstSeen = e.firstSeen or 0 }
         end
         for k, s in pairs(rec.stations or {}) do
@@ -578,7 +609,7 @@ function SystemSurveyLog:restore(data)
         end
         for k, a in pairs(rec.anomalies or {}) do
             anoms[k] = {
-                key = a.key or k, destId = tonumber(a.destId) or a.destId, destName = a.destName or "Unknown",
+                key = a.key or k, destId = (tonumber(a.destId) or a.destId) --[[@as integer|nil]], destName = a.destName or "Unknown",
                 destHostility = a.destHostility, firstSeen = a.firstSeen or 0,
             }
         end

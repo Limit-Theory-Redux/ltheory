@@ -9,6 +9,7 @@
   Exit status 1 on any assertion failure.
 ------------------------------------------------------------------------------]]
 
+---@type string
 local repoRoot = (function()
     local thisFile = debug.getinfo(1, "S").source:gsub("^@", "")
     local dir = thisFile:match("^(.*)[/\\]tools[/\\]test%-camera%-impulse%.lua$")
@@ -76,6 +77,7 @@ dofile(repoRoot .. "/script/Config/Render/SpeedFeelConfig.lua")
 -- Real CameraShake + lightweight CameraManager stub
 local CameraShake = require("Modules.Cameras.Managers.CameraShake")
 local mockEye = { x = 0, y = 0, z = 0 }
+---@type CameraShake
 local mockShake = CameraShake()
 local mockFovOffset = 0
 local mockActiveCamera = "main"
@@ -428,6 +430,7 @@ end
 resetAll()
 local hullCap = Config.render.speedFeel.impulses.hullHit.cap
 mockGameState.render.shakeIntensity = 2.0 -- even at 200% intensity, rapid fire stays bounded
+---@cast simClock number
 for i = 1, 50 do
     simClock = simClock + 0.02
     CameraImpulse.emit("hullHit", 60)

@@ -18,6 +18,15 @@ local Fittings = require("Shared.Registries.Fittings")
 --- of it for credits. Only one research runs at a time; moving the hub
 --- costs a new hub's price and keeps what is researched.
 ---@class SovereignResearch
+---@field hubKey string|nil
+---@field hubLabel string|nil
+---@field rank integer
+---@field active SovereignActive|nil
+---@field owed integer[]
+---@field done table<string, boolean>
+---@field patterns table<integer, boolean>
+---@field arrays table<integer, boolean>
+---@field retry number
 local SovereignResearch = {
     ---@type string|nil the hub station's key
     hubKey = nil,
@@ -73,6 +82,18 @@ SovereignResearch.LINE = "sovereign"
 ---@field pattern integer|nil
 ---@field left number seconds left
 
+---@class SovereignArrayCost: SovereignCost
+---@field borderLoss number
+
+---@class SovereignGearConfig
+---@field hub SovereignCost
+---@field ranks SovereignRank[]
+---@field projects SovereignProject[]
+---@field patterns { creditsPerRank: number, minutesPerRank: number }
+---@field arrays SovereignArrayCost
+---@field buildFactor number
+
+---@return SovereignGearConfig
 local function cfg() return Config.game.sovereignGear end
 
 --- A new game.
@@ -252,8 +273,10 @@ end
 ---@param hangar StockComponent|nil
 ---@return FittingDefinition[] given
 function SovereignResearch:handOver(hangar)
+    ---@type FittingDefinition[]
     local given = {}
     if not hangar then return given end
+    ---@type integer[]
     local still = {}
     for _, itemId in ipairs(self.owed) do
         local f = Fittings:forItem(itemId)
@@ -343,7 +366,10 @@ end
 --- What the hull refits do to the player's ship's fit: stat scales and adds.
 ---@return table<string, number> scale, table<string, number> add
 function SovereignResearch:shipEffects()
-    local scale, add = {}, {}
+    ---@type table<string, number>
+    local scale = {}
+    ---@type table<string, number>
+    local add = {}
     for _, p in ipairs(cfg().projects) do
         if p.ship and inForce(p) then
             for k, v in pairs(p.ship.scale or {}) do scale[k] = (scale[k] or 1) * v end
@@ -426,6 +452,7 @@ end
 --- Every Mk II pattern, with the fitting each is made from, by line and rank.
 ---@return { pattern: FittingDefinition, from: FittingDefinition }[]
 function SovereignResearch.allPatterns()
+    ---@type { pattern: FittingDefinition, from: FittingDefinition }[]
     local out = {}
     for _, p in ipairs(Fittings:getAll()) do
         local from = p.pattern and Fittings:getByName(p.pattern)
@@ -599,22 +626,27 @@ function SovereignResearch:update(game, dt)
     self.active = nil
     local PlayerFaction = require("Modules.NPC.PlayerFaction")
     local name = self.activeName(a)
-    if a.project then
-        self.done[a.project] = true
-        local p = SovereignResearch.project(a.project)
+    local proj = a.project
+    if proj then
+        self.done[proj] = true
+        local p = SovereignResearch.project(proj)
         if p then projectDone(game, p) end
         game:alert("RESEARCH", string.format("%s: %s researched.%s", PlayerFaction.name, name,
             p and (" " .. p.text) or ""), PlayerFaction:color())
         return
     end
+    ---@type integer|nil
     local itemId
     if a.rank then
         self.rank = math.max(self.rank, a.rank)
         local f = self.gearAt(a.rank)
         itemId = f and f.itemId
     else
-        self.patterns[a.pattern] = true
-        itemId = a.pattern
+        local pat = a.pattern
+        if pat then
+            self.patterns[pat] = true
+            itemId = pat
+        end
     end
     if itemId then self.owed[#self.owed + 1] = itemId end
     local hangar = self.hubKey and require("Modules.Economy.Managers.PlayerFactories"):hangar(self.hubKey) or nil
@@ -657,9 +689,10 @@ function SovereignResearch:build(dock, f, hangar)
     return true, nil
 end
 
----@param t table<any, boolean>
----@return table<any, boolean>
+---@param t table<string, boolean>
+---@return table<string, boolean>
 local function copySet(t)
+    ---@type table<string, boolean>
     local out = {}
     for k, v in pairs(t) do out[k] = v end
     return out
@@ -667,10 +700,14 @@ end
 
 ---@return SovereignResearchSave
 function SovereignResearch:snapshot()
+    ---@type integer[]
     local owed = {}
     for i, r in ipairs(self.owed) do owed[i] = r end
     local a = self.active
-    local patterns, arrays = {}, {}
+    ---@type integer[]
+    local patterns = {}
+    ---@type integer[]
+    local arrays = {}
     for id in pairs(self.patterns) do patterns[#patterns + 1] = id end
     for id in pairs(self.arrays) do arrays[#arrays + 1] = id end
     return {
