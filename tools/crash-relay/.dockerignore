@@ -1,0 +1,6 @@
+target/
+.env*
+.git
+README.md
+compose.yaml
+.gitignore

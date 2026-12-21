@@ -185,7 +185,7 @@ def equipment(name, mod):
             return 'turret', dict(base, barrels=2, length=0.45, bore=0.06, beam=WEAPON_BEAMS['flak'], flak=True)
         if 'plasma' in w or 'pulse' in w:
             return 'turret', dict(base, barrels=3, length=0.55, bore=0.05, beam=WEAPON_BEAMS['plasma'])
-        if 'xl' in w:
+        if 'capital' in w:
             return 'turret', dict(base, barrels=1, length=0.95, bore=0.1, beam=WEAPON_BEAMS['violet'], heavy=True)
         beam = WEAPON_BEAMS['bolt'] if 'bolt' in w else WEAPON_BEAMS['laser']
         if line in ('bulwark',):

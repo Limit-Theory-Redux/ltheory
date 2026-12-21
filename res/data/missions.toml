@@ -13,7 +13,7 @@ warnAt            = 90
 nemesisPostChance = 0.5
 time              = { base = 900, perTier = 180 }
 wander            = { interval = 300, chance = 0.35 }
-requisitionPrice  = { module = 4, weaponM = 6, weaponL = 10, weaponXL = 16, tool = 4 }
+requisitionPrice  = { module = 4, weaponM = 6, weaponL = 10, weaponC = 16, tool = 4 }
 
 [bounties.revenge]
 minHostility = 2
