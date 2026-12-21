@@ -12,7 +12,7 @@
 -- Top-level namespaces & application globals (script/Globals.lua, script/Main.lua)
 
 ---@class (exact) CoreStructNamespace
----@field Class fun(name: string, ctor?: function): unknown
+---@field Class fun(name: string, ctor?: fun(...)): unknown
 ---@field List List
 ---@field Map Map
 ---@field Settings Settings
@@ -52,8 +52,8 @@ _CoreFFI.Engine = Engine
 ---@field Struct CoreStructNamespace
 ---@field Util CoreUtilNamespace
 ---@field FFI CoreFFINamespace
----@field Call fun(fn: function, ...: unknown): unknown
----@field ManagedObject fun(instance: unknown, free_func: function): unknown
+---@field Call fun(fn: fun(...), ...: unknown): unknown
+---@field ManagedObject fun(instance: unknown, free_func: fun(instance: unknown)): unknown
 Core = {}
 
 ---@class (exact) RenderNamespace
@@ -801,14 +801,14 @@ WorkerFunction = require('Core.Util.WorkerFunction')
 
 ---@generic T
 ---@param name string
----@param ctor? function
+---@param ctor? fun(...)
 ---@return T
 function Class(name, ctor) end
 
 ---@generic T, B
 ---@param name string
 ---@param base B
----@param ctor? function
+---@param ctor? fun(...)
 ---@return T
 function Subclass(name, base, ctor) end
 

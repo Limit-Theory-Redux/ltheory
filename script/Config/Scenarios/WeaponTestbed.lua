@@ -286,14 +286,14 @@ local CAPITAL = {
             },
         },
         {
-            key = ProceduralKey.LongChargeXL,
+            key = ProceduralKey.CapitalBeam,
             args = {
                 family = Weapon.Family.Laser,
                 variant = Weapon.Variant.LongCharge,
-                baseWeaponId = Weapon.Type.XLLongChargeLaser,
+                baseWeaponId = Weapon.Type.CapitalBeam,
                 mountSizeClass = MountSizeClass.C,
                 fireMode = Weapon.FireMode.Volley,
-                -- Violet profile: the XL pair carries the fourth laser color.
+                -- Violet profile: the capital beam pair carries the fourth laser color.
                 laserProfileId = Weapon.LaserProfile.Violet,
                 duration = 1.10,
             },
@@ -342,7 +342,7 @@ local CAPITAL = {
                 chargeRate = 20.0,
             },
             {
-                id = "laser_xl",
+                id = "laser_capital",
                 groupId = Weapon.CapacitorGroup.Laser,
                 supportedSizeClasses = { MountSizeClass.C },
                 maxCharge = 10.0,
@@ -423,7 +423,7 @@ local CAPITAL = {
             },
             {
                 when = { mountRole = MountRole.CapitalHeavy },
-                entry = { generatedKey = ProceduralKey.LongChargeXL },
+                entry = { generatedKey = ProceduralKey.CapitalBeam },
             },
             {
                 when = { mountRole = MountRole.Heavy },

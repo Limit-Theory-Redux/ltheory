@@ -20,6 +20,12 @@ was never added took down every new game and every load).
 4. No two paths in the repository differ only by case: they are one file on
    Windows and macOS, so a checkout there loses one of them.
 
+5. Every tracked shader under res/shader/ is reachable from a Lua or Rust
+   load site (directly or via transitive `#include` directives).
+
+6. Every entry in `POST_FILTERS` in RenderCoreSystem.lua has at least one
+   runtime call outside `warmPostShaders()`.
+
 Files are the ones git tracks, so a file that exists only on your machine
 does not satisfy a reference.
 
@@ -30,12 +36,15 @@ from __future__ import annotations
 import re
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 
 LUA_DIRS = ("script", "engine/lib/phx/script")
+RUST_DIRS = ("engine/lib/phx/src",)
 SHADER_DIR = "res/shader"
+RENDER_CORE_SYSTEM = "script/Modules/Rendering/Systems/RenderCoreSystem.lua"
 
 # kind -> (folder under res/, the extensions the engine tries, in its order)
 KINDS = {
@@ -45,13 +54,117 @@ KINDS = {
 }
 
 STRING = r"""(?:"([^"\n]*)"|'([^'\n]*)')"""
+STRING_LITERAL = re.compile(STRING)
 # A whole-literal argument is followed by `,` or `)`: a literal followed by
 # `..` is the start of a name put together at run time.
 SHADER_VS = re.compile(r"Cache\.Shader\(\s*" + STRING + r"\s*,")
 SHADER_FS = re.compile(r"Cache\.Shader\(\s*[^,()\n]+,\s*" + STRING + r"\s*\)")
+SHADER_VS_VAR = re.compile(r"Cache\.Shader\(\s*([A-Za-z_]\w*)\s*,")
+SHADER_FS_VAR = re.compile(r"Cache\.Shader\(\s*[^,()\n]+,\s*([A-Za-z_]\w*)\s*\)")
+APPLY_FILTER = re.compile(r"[:.]applyFilter\(\s*" + STRING)
+GEN_SHADER_3D = re.compile(r"GenUtil\.ShaderToTex3D\(\s*" + STRING)
+GEN_SHADER_CUBE = re.compile(r"GenUtil\.ShaderToTexCube\(\s*[^,\n]+,\s*[^,\n]+,\s*" + STRING)
+MATERIAL_SHADER = re.compile(r"\bshader\s*=\s*\{\s*" + STRING + r"\s*,\s*" + STRING + r"\s*\}")
 TEXTURE = re.compile(r"(?:Cache\.Texture|Tex2D\.Load)\(\s*" + STRING + r"\s*[,)]")
 FONT = re.compile(r"(?:Cache\.Font|Font\.Load)\(\s*" + STRING + r"\s*[,)]")
 INCLUDE = re.compile(r"^#include (\S+)")
+
+RUST_SHADER_LOAD = re.compile(
+    r"Shader::load\(\s*[^,()]+\s*,\s*([^,()]+?)\s*,\s*([^,()]+?)\s*,?\s*\)",
+    re.DOTALL,
+)
+RUST_STRING_ARG = re.compile(r'^\s*"([^"\n]+)"\s*$')
+RUST_SHAPE_SHADER = re.compile(r'Shape::\w+\s*=>\s*\(\s*"((?:vertex|fragment)/[^"\n]+)"')
+
+POST_FILTERS_TABLE = re.compile(r"\blocal\s+POST_FILTERS\s*=\s*\{([^}]*)\}", re.DOTALL)
+WARM_POST_SHADERS = re.compile(
+    r"^([ \t]*)function\s+RenderCoreSystem:warmPostShaders\s*\([^)]*\).*?^\1end\b",
+    re.DOTALL | re.MULTILINE,
+)
+
+
+def _default_read(path: str) -> str:
+    return (REPO / path).read_text(encoding="utf-8", errors="ignore")
+
+
+def _string_value(match: re.Match[str], first: int = 1, second: int = 2) -> str:
+    value = match.group(first)
+    return value if value is not None else match.group(second)
+
+
+def _strip_line_comments(text: str, prefix: str) -> str:
+    return "\n".join(line.split(prefix, 1)[0] for line in text.split("\n"))
+
+
+def _lua_var_shader_values(code: str, var_name: str) -> list[str]:
+    """Extract literal shader names assigned to `var_name` (direct or `and/or` ternary)."""
+    escaped = re.escape(var_name)
+    ternary = re.compile(
+        rf"\b(?:local\s+)?{escaped}\s*=\s*[^\n]*\band\s+{STRING}\s+or\s+{STRING}"
+    )
+    direct = re.compile(rf"\b(?:local\s+)?{escaped}\s*=\s*{STRING}\s*$", re.MULTILINE)
+    values: list[str] = []
+    for m in ternary.finditer(code):
+        values.append(_string_value(m, 1, 2))
+        values.append(_string_value(m, 3, 4))
+    for m in direct.finditer(code):
+        values.append(_string_value(m, 1, 2))
+    return values
+
+
+def lua_shader_references(text: str, *, exclude_warmup: bool = False) -> set[str]:
+    """Shader repository paths referenced by a Lua source file."""
+    code = _strip_line_comments(text, "--")
+    if exclude_warmup:
+        code = WARM_POST_SHADERS.sub("", code)
+
+    refs: set[str] = set()
+    for line in code.split("\n"):
+        for m in SHADER_VS.finditer(line):
+            refs.add(f"{SHADER_DIR}/vertex/{_string_value(m)}.glsl")
+        for m in SHADER_FS.finditer(line):
+            refs.add(f"{SHADER_DIR}/fragment/{_string_value(m)}.glsl")
+        for m in APPLY_FILTER.finditer(line):
+            refs.add(f"{SHADER_DIR}/vertex/fullscreen_ndc.glsl")
+            refs.add(f"{SHADER_DIR}/fragment/filter/{_string_value(m)}.glsl")
+        for m in GEN_SHADER_3D.finditer(line):
+            refs.add(f"{SHADER_DIR}/vertex/fullscreen_ndc.glsl")
+            refs.add(f"{SHADER_DIR}/fragment/{_string_value(m)}.glsl")
+        for m in GEN_SHADER_CUBE.finditer(line):
+            refs.add(f"{SHADER_DIR}/vertex/fullscreen_ndc.glsl")
+            refs.add(f"{SHADER_DIR}/fragment/{_string_value(m)}.glsl")
+        for m in MATERIAL_SHADER.finditer(line):
+            refs.add(f"{SHADER_DIR}/vertex/{_string_value(m, 1, 2)}.glsl")
+            refs.add(f"{SHADER_DIR}/fragment/{_string_value(m, 3, 4)}.glsl")
+
+    for pattern, stage in ((SHADER_VS_VAR, "vertex"), (SHADER_FS_VAR, "fragment")):
+        for m in pattern.finditer(code):
+            for value in _lua_var_shader_values(code, m.group(1)):
+                refs.add(f"{SHADER_DIR}/{stage}/{value}.glsl")
+    return refs
+
+
+def rust_shader_references(text: str) -> set[str]:
+    """Shader repository paths referenced by a Rust source file."""
+    code = _strip_line_comments(text, "//")
+    refs: set[str] = set()
+    for m in RUST_SHADER_LOAD.finditer(code):
+        for arg in (m.group(1), m.group(2)):
+            lit = RUST_STRING_ARG.match(arg)
+            if lit:
+                refs.add(f"{SHADER_DIR}/{lit.group(1)}.glsl")
+    for m in RUST_SHAPE_SHADER.finditer(code):
+        refs.add(f"{SHADER_DIR}/{m.group(1)}.glsl")
+    return refs
+
+
+def post_filters(text: str) -> list[str]:
+    """Filter names listed in `local POST_FILTERS = { ... }`."""
+    code = _strip_line_comments(text, "--")
+    m = POST_FILTERS_TABLE.search(code)
+    if not m:
+        return []
+    return [_string_value(lit) for lit in STRING_LITERAL.finditer(m.group(1))]
 
 
 def references(text: str) -> list[tuple[int, str, str]]:
@@ -139,7 +252,62 @@ def tracked_files() -> list[str]:
         ]
 
 
-def problems(paths: list[str], read=lambda path: (REPO / path).read_text(encoding="utf-8", errors="ignore")) -> list[str]:
+def shader_reachability_problems(
+    paths: list[str],
+    read: Callable[[str], str] = _default_read,
+) -> list[str]:
+    """Unreferenced shaders under res/shader/ and warmup-only POST_FILTERS entries."""
+    files = set(paths)
+    lua_prefixes = tuple(d + "/" for d in LUA_DIRS)
+    rust_prefixes = tuple(d + "/" for d in RUST_DIRS)
+
+    live: set[str] = set()
+    for path in sorted(paths):
+        if path.endswith(".lua") and path.startswith(lua_prefixes):
+            live.update(
+                lua_shader_references(
+                    read(path),
+                    exclude_warmup=(path == RENDER_CORE_SYSTEM),
+                )
+            )
+        elif path.endswith(".rs") and path.startswith(rust_prefixes):
+            live.update(rust_shader_references(read(path)))
+
+    # Transitive `#include` reachability from live vertex and fragment shaders.
+    queue = sorted(p for p in live if p in files)
+    reachable = set(queue)
+    while queue:
+        current = queue.pop()
+        for _, _, inc_name in includes(read(current)):
+            inc_path = f"{SHADER_DIR}/{inc_name}.glsl"
+            if inc_path in files and inc_path not in reachable:
+                reachable.add(inc_path)
+                queue.append(inc_path)
+
+    out: list[str] = []
+    shader_prefix = SHADER_DIR + "/"
+    include_prefix = SHADER_DIR + "/include/"
+    for path in sorted(paths):
+        if not (path.endswith(".glsl") and path.startswith(shader_prefix)):
+            continue
+        if path not in reachable:
+            if path.startswith(include_prefix):
+                out.append(f"{path}: shader include is not reachable from any live shader")
+            else:
+                out.append(f"{path}: shader is not referenced by any Lua or Rust load site")
+
+    if RENDER_CORE_SYSTEM in files:
+        for name in post_filters(read(RENDER_CORE_SYSTEM)):
+            target = f"{SHADER_DIR}/fragment/filter/{name}.glsl"
+            if target not in live:
+                out.append(
+                    f"{RENDER_CORE_SYSTEM}: POST_FILTERS entry '{name}' "
+                    "has no runtime call outside warmPostShaders()"
+                )
+    return out
+
+
+def problems(paths: list[str], read: Callable[[str], str] = _default_read) -> list[str]:
     files = set(paths)
     by_lower = {path.lower(): path for path in paths}
     out = []
@@ -158,7 +326,8 @@ def problems(paths: list[str], read=lambda path: (REPO / path).read_text(encodin
 
 
 def main() -> int:
-    found = problems(tracked_files())
+    files = tracked_files()
+    found = problems(files) + shader_reachability_problems(files)
     for p in found:
         print(p)
     if found:

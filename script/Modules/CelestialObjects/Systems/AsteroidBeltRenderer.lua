@@ -386,7 +386,7 @@ end
 ---@param asteroidData BeltAsteroidRecord[]
 ---@param lodMesh LodMesh
 ---@param beltEntity Entity|nil optional belt/ring entity for ore colors & multi-mesh diversity
----@return function renderFn
+---@return RenderComponentFn renderFn
 function AsteroidBeltRenderer.createRenderFn(asteroidData, lodMesh, beltEntity)
     local inst_shader = Cache.Shader('wvp_instanced_tex', 'material/asteroid_instanced')
     local asteroid_tex = Cache.Texture('rock')

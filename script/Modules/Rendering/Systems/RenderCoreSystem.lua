@@ -345,7 +345,7 @@ end
 local POST_FILTERS = {
     'aberration', 'bloomcomposite', 'bloompre', 'blur', 'colorgrade', 'dither',
     'downsample', 'downsample4', 'film', 'fxaa', 'identity', 'radialblur', 'sharpen_cas',
-    'tonemap', 'tonemap_limittheory', 'traveldrive', 'vignette',
+    'tonemap', 'traveldrive', 'vignette',
 }
 
 --- Compiles every post filter shader and its pipeline up front (once).

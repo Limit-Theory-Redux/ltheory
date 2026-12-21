@@ -46,6 +46,8 @@ git config core.hooksPath .githooks
 cargo +nightly fmt --check
 cargo clippy --profile ci-test --workspace --all-targets -- -D warnings
 cargo test --profile ci-test --no-fail-fast
+cargo clippy --profile ci-test -p phx -p meridian -p internal --all-targets --features stats-server -- -D warnings
+cargo test --profile ci-test -p phx -p meridian -p internal --features stats-server --no-fail-fast
 ```
 
 ### Crash Relay (`.github/workflows/crash-relay.yaml`, `.githooks/pre-push`)

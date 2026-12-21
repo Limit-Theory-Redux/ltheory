@@ -880,7 +880,7 @@ local function extractor(f, kind)
         f.hull:addPrism(f:point(0, 0, z), f.l * 0.067, { radiusA = r * 0.79, radiusB = r })
         f.glow:addPrism(f:point(0, 0, z + 0.036), f.l * 0.012, { radius = r * 0.88 })
     end
-    -- Wide, level shelves clear the forward XL barbettes and the coils.
+    -- Wide, level shelves clear the forward capital barbettes and the coils.
     f:profile(f.hull, {
         { -0.42, 0.12, 0.09, 0.14, 0.34 }, { -0.34, 0.25, 0.19, 0.29, 0.34 },
         { -0.12, 0.26, 0.21, 0.31, 0.34 }, { -0.06, 0.15, 0.13, 0.19, 0.34 },

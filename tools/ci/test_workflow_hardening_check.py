@@ -294,6 +294,188 @@ def test_release_workflow_missing_patch_latest_tag_fails():
     assert "PATCH" in found[0]
 
 
+def test_checkout_persist_credentials_false_passes():
+    wf = """\
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Checkout again
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false # do not persist GITHUB_TOKEN
+"""
+    assert not check(wf)
+
+
+def test_checkout_four_space_with_fetch_depth_passes():
+    wf = """\
+jobs:
+    lua-typecheck:
+        runs-on: ubuntu-latest
+        timeout-minutes: 20
+        steps:
+            - name: Checkout
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  # Full-tree checks need no history; --mode changed diffs HEAD~1.
+                  fetch-depth: 2
+                  persist-credentials: false # inline comment
+"""
+    assert not check(wf)
+
+
+def test_checkout_missing_with_fails():
+    wf = """\
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+"""
+    found = check(wf)
+    assert len(found) == 1
+    assert found[0].startswith(".github/workflows/example.yaml:6:")
+    assert "build" in found[0]
+    assert "persist-credentials: false" in found[0]
+
+
+def test_checkout_with_missing_persist_credentials_fails():
+    wf = """\
+jobs:
+    data-check:
+        runs-on: ubuntu-latest
+        timeout-minutes: 15
+        steps:
+            - name: Checkout
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  fetch-depth: 2
+"""
+    found = check(wf)
+    assert len(found) == 1
+    assert found[0].startswith(".github/workflows/example.yaml:7:")
+    assert "data-check" in found[0]
+    assert "persist-credentials: false" in found[0]
+
+
+def test_checkout_persist_credentials_true_fails():
+    wf = """\
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: true # insecure
+"""
+    found = check(wf)
+    assert len(found) == 1
+    assert found[0].startswith(".github/workflows/example.yaml:9:")
+    assert "publish" in found[0]
+    assert "found 'true'" in found[0]
+
+
+def _valid_crash_relay_workflow() -> str:
+    return """\
+name: Crash relay
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - run: cargo test --locked
+  publish:
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    steps:
+      - name: Build and push image
+        id: push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: tools/crash-relay
+          push: true
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ steps.meta.outputs.image }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+"""
+
+
+def test_crash_relay_workflow_valid_passes():
+    assert not check(_valid_crash_relay_workflow(), ".github/workflows/crash-relay.yaml")
+
+
+def test_crash_relay_workflow_missing_publish_job_fails():
+    wf = """\
+name: Crash relay
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - run: cargo test --locked
+"""
+    found = check(wf, ".github/workflows/crash-relay.yaml")
+    assert len(found) == 1
+    assert "publish" in found[0]
+
+
+def test_crash_relay_workflow_missing_provenance_permissions_fails():
+    for perm in ("packages: write", "id-token: write", "attestations: write"):
+        wf = _valid_crash_relay_workflow().replace(f"      {perm}\n", "")
+        found = check(wf, ".github/workflows/crash-relay.yaml")
+        assert len(found) == 1, f"expected 1 error for missing {perm}, got {found}"
+        assert perm in found[0]
+
+
+def test_crash_relay_workflow_missing_attest_step_fails():
+    wf = _valid_crash_relay_workflow().replace(
+        "      - name: Attest build provenance\n"
+        "        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2\n"
+        "        with:\n"
+        "          subject-name: ${{ steps.meta.outputs.image }}\n"
+        "          subject-digest: ${{ steps.push.outputs.digest }}\n"
+        "          push-to-registry: true\n",
+        "",
+    )
+    found = check(wf, ".github/workflows/crash-relay.yaml")
+    assert len(found) == 1
+    assert "attest-build-provenance" in found[0]
+
+
+def test_crash_relay_workflow_missing_subject_digest_fails():
+    wf = _valid_crash_relay_workflow().replace(
+        "          subject-digest: ${{ steps.push.outputs.digest }}\n", ""
+    )
+    found = check(wf, ".github/workflows/crash-relay.yaml")
+    assert len(found) == 1
+    assert "subject-digest" in found[0]
+
+    wf_empty = _valid_crash_relay_workflow().replace(
+        "          subject-digest: ${{ steps.push.outputs.digest }}\n",
+        "          subject-digest:\n",
+    )
+    found_empty = check(wf_empty, ".github/workflows/crash-relay.yaml")
+    assert len(found_empty) == 1
+    assert "subject-digest" in found_empty[0]
+
+
 def test_problems_scans_directory():
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)

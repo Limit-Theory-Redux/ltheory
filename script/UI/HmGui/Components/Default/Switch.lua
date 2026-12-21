@@ -18,7 +18,7 @@ Switch.__index = Switch
 ---@field borderColor Color
 ---@field font UIComponentFont
 ---@field toolTip UIComponentToolTip
----@field callback function
+---@field callback fun(value: boolean)
 ---@field render fun(self: UIComponentSwitch) renders the button
 
 ---@class UIComponentSwitchConstructor
@@ -38,7 +38,7 @@ Switch.__index = Switch
 ---@field toolTip? string|(fun(): string) shown while the mouse is over it
 ---@field sound? SFXObject|(fun(): SFXObject)
 ---@field currentValue? boolean|(fun(): boolean)
----@field callback? function
+---@field callback? fun(value: boolean)
 
 ---@class UIComponentSwitchColors
 ---@field text Color|nil

@@ -9,12 +9,15 @@
 ---@field T CFFIType
 ---@field name string
 
----@alias CFFIMetaValue function|CFFIType|number|string|boolean|table<string, unknown>
+---@alias CFFIPairsIter fun(data: CFFIObject): string?, unknown?
+---@alias CFFIIPairsIter fun(data: CFFIObject, i: integer): integer?, unknown?
+---@alias CFFIMethod fun(...): ...
+---@alias CFFIMetaValue CFFIMethod|CFFIType|number|string|boolean|table<string, unknown>
 
 ---@class CFFIMetatable
 ---@field __index table<string, CFFIMetaValue>
----@field __pairs? fun(t: CFFIObject): function, CFFIObject, nil
----@field __ipairs? fun(t: CFFIObject): function, CFFIObject, integer
+---@field __pairs? fun(t: CFFIObject): CFFIPairsIter, CFFIObject, nil
+---@field __ipairs? fun(t: CFFIObject): CFFIIPairsIter, CFFIObject, integer
 ---@field __gc? fun(self: CFFIObject)
 ---@field __len? fun(self: CFFIObject): integer
 ---@field __tostring? fun(self: CFFIObject): string
@@ -32,7 +35,7 @@
 ---@field parent? CFFIType
 ---@field defined? boolean
 ---@field managed? boolean
----@field methods table<string, function>
+---@field methods table<string, CFFIMethod>
 ---@field metatable? CFFIMetatable
 ---@field metatype? ffi.ctype*
 ---@field pool? MemPool
@@ -48,8 +51,8 @@
 ---@field cast fun(self: CFFIType, p: unknown): ffi.cdata*
 ---@field getIndexTable fun(self: CFFIType): table<string, CFFIMetaValue>
 ---@field getMetatable fun(self: CFFIType): CFFIMetatable
----@field addOnDestruct fun(self: CFFIType, fn: function)
----@field setInitializer fun(self: CFFIType, fn: function)
+---@field addOnDestruct fun(self: CFFIType, fn: fun(...))
+---@field setInitializer fun(self: CFFIType, fn: fun(...))
 ---@field [string] CFFIMetaValue
 
 ---@class CFFIObject
@@ -68,14 +71,14 @@ local TypeT   = {}
 TypeT.__index = TypeT
 
 ---@param name string
----@param fn function
+---@param fn CFFIMethod
 function TypeT:addMethod(name, fn)
     assert(not self.defined, "Attempting to add method to already-defined type")
     self.methods[name] = fn
 end
 
 ---@param name string
----@param fn function
+---@param fn CFFIMethod
 function TypeT:appendMethod(name, fn)
     assert(not self.defined, "Attempting to wrap method in already-defined type")
     local prev = self.methods[name]

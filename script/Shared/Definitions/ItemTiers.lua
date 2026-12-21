@@ -234,7 +234,7 @@ local function weaponName(id)
     if not weaponNames then
         weaponNames = {}
         for name, typeId in pairs(Enums.Weapon.Type) do
-            weaponNames[typeId] = (name:gsub("(%l)(%u)", "%1 %2"):gsub("^XL", "Capital "))
+            weaponNames[typeId] = (name:gsub("(%l)(%u)", "%1 %2"))
         end
     end
     return weaponNames[id]

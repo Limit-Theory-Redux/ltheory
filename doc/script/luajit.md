@@ -61,5 +61,9 @@ grep "blacklisted at" jv.txt | sed -E 's/.*blacklisted at //' | sort | uniq -c |
 The second list names blacklisted functions. Fix those first: they take every trace that calls them down with
 them.
 
-A healthy run compiles traces in the thousands, and no hot helper shows up as blacklisted. Compare the
-`LTHEORY_PROFILE_SUBSCRIBERS=1` Lua cost per frame with the JIT on and off; with the JIT on it should be lower.
+A healthy run compiles traces in the thousands, and no hot helper shows up as blacklisted. To compare
+per-frame Lua cost with the JIT on versus off (`MERIDIAN_JIT=0` in `script/Init.lua`), inspect the
+built-in per-subscriber event profiler scopes (`Lua.<Subscriber>.<Event>` in
+`engine/lib/phx/script/ffi_ext/EventBus.lua`, shown in the render info overlay / `Shared.Tools.LuaTimers`
+and in profiler traces via F10 or `/profile.json`) alongside `LTHEORY_JITV=<file>` (`script/Main.lua`);
+with the JIT on, the per-frame Lua cost should be lower.
