@@ -43,6 +43,7 @@ from typing import Callable, Iterable
 from urllib.parse import unquote, urlparse
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import any_annotations  # noqa: E402
 import loose_tables  # noqa: E402
 import no_unknown  # noqa: E402
 import untyped_params  # noqa: E402
@@ -378,6 +379,72 @@ def check_loose_tables(target_set: set[str] | None) -> list[Diagnostic]:
             f"{n} bare `table` annotation(s), down from {allowed}: lower the allowance with "
             "`python3 tools/ci/lua_check.py --update-loose-table-baseline`"))
     return diags
+
+
+# --------------------------------------------------------------------------- any annotations
+
+
+def scan_any_annotations() -> dict[str, list[any_annotations.AnyAnnotation]]:
+    """Every checked file's explicit `any` type annotations (excluding auto-generated meta/)."""
+    found = {}
+    for path in list_checked_lua_files():
+        rel = normalize_rel_path(path)
+        if rel.startswith(f"{META_LUA_DIR}/"):
+            continue
+        hits = any_annotations.scan(path.read_text(encoding="utf-8", errors="replace"))
+        if hits:
+            found[rel] = hits
+    return found
+
+
+def check_any_annotations(
+    target_set: set[str] | None,
+    found: dict[str, list[any_annotations.AnyAnnotation]] | None = None,
+    baseline: dict[str, int] | None = None,
+) -> list[Diagnostic]:
+    """The ratchet (any_annotations.py): a file over its allowance fails with
+    its findings; a file under it fails until the allowance is lowered."""
+    hits_by_file = scan_any_annotations() if found is None else found
+    counts = any_annotations.count_by_file(hits_by_file)
+    base = any_annotations.load_baseline() if baseline is None else baseline
+    result = any_annotations.ratchet(counts, base, target_set)
+    diags: list[Diagnostic] = []
+    for rel, (n, allowed) in result.over.items():
+        for hit in hits_by_file.get(rel, []):
+            diags.append(Diagnostic(
+                "any-annotations", rel, hit.line, hit.col, "error", "any-annotation",
+                f"explicit `any` in `---@{hit.tag}` disables LuaLS field, nil, and shape checks: "
+                f"use a concrete `---@class`, inline record, generic, or `unknown`; "
+                f"this file may have {allowed} such, it has {n}"))
+    for rel, (n, allowed) in result.stale.items():
+        diags.append(Diagnostic(
+            "any-annotations", rel, 1, 1, "error", "any-annotation-baseline",
+            f"{n} `any` annotation(s), down from {allowed}: lower the allowance with "
+            "`python3 tools/ci/lua_check.py --update-any-baseline`"))
+    return diags
+
+
+def update_any_baseline(
+    found: dict[str, list[any_annotations.AnyAnnotation]],
+    baseline_path: Path = any_annotations.BASELINE_PATH,
+) -> int:
+    """Rewrite any_annotations.json from current findings, never raising an existing file's count."""
+    counts = any_annotations.count_by_file(found)
+    if baseline_path.exists():
+        old = any_annotations.load_baseline(baseline_path)
+        raised = {f: (n, old.get(f, 0)) for f, n in counts.items() if n > old.get(f, 0)}
+        if raised:
+            for f, (n, allowed) in sorted(raised.items()):
+                print(f"{f}: {n} `any` annotation(s), allowed {allowed}", file=sys.stderr)
+            print(
+                "The allowance only goes down: replace `any` with a concrete `---@class`, "
+                "inline record, generic, or `unknown`.",
+                file=sys.stderr,
+            )
+            return 1
+    any_annotations.write_baseline(counts, baseline_path)
+    print(f"Wrote {baseline_path.name}: {sum(counts.values())} in {len(counts)} file(s).")
+    return 0
 
 
 # --------------------------------------------------------------------------- no-unknown
@@ -1045,7 +1112,7 @@ def write_step_summary(
         f"- **Scope:** {scope_desc} (`--mode {mode}`)",
         f"- **luacheck:** {len(luacheck_diags)} issue(s)",
         f"- **lua-language-server:** {len(luals_diags)} issue(s)",
-        f"- **suppressions, untyped parameters, loose tables, and no-unknown:** {len(suppression_diags)}",
+        f"- **suppressions, untyped parameters, loose tables, any annotations, and no-unknown:** {len(suppression_diags)}",
         f"- **Total:** {errors} error(s), {warnings} warning(s)",
         "",
     ]
@@ -1102,6 +1169,11 @@ def main() -> int:
         help="Rewrite tools/ci/loose_tables.json from today's findings, never raising a file's count, and exit",
     )
     parser.add_argument(
+        "--update-any-baseline",
+        action="store_true",
+        help="Rewrite tools/ci/any_annotations.json from today's findings, never raising a file's count, and exit",
+    )
+    parser.add_argument(
         "--update-no-unknown-baseline",
         action="store_true",
         help="Rewrite tools/ci/no_unknown.json from today's LuaLS findings, never raising a file's count, and exit",
@@ -1137,6 +1209,8 @@ def main() -> int:
         loose_tables.write_baseline(counts)
         print(f"Wrote {loose_tables.BASELINE_PATH.name}: {sum(counts.values())} in {len(counts)} file(s).")
         return 0
+    if args.update_any_baseline:
+        return update_any_baseline(scan_any_annotations())
     luals_dir = args.luals_dir or default_luals_dir()
     if args.install_only:
         print(install_luals(luals_dir))
@@ -1250,6 +1324,12 @@ def main() -> int:
         print(f"{d.file}:{d.line}:{d.col}: [ERROR] ({d.code}) {d.message}")
     print(f"found {len(loose_table_diags)} issue(s) over the allowance (tools/ci/loose_tables.json).")
 
+    print("\n=== any annotations ===")
+    any_annotation_diags = check_any_annotations(target_set)
+    for d in any_annotation_diags:
+        print(f"{d.file}:{d.line}:{d.col}: [ERROR] ({d.code}) {d.message}")
+    print(f"found {len(any_annotation_diags)} issue(s) over the allowance (tools/ci/any_annotations.json).")
+
     no_unknown_diags: list[Diagnostic] = []
     if no_unknown_by_file is not None:
         print("\n=== no-unknown ===")
@@ -1284,6 +1364,7 @@ def main() -> int:
         + suppression_diags
         + untyped_diags
         + loose_table_diags
+        + any_annotation_diags
         + no_unknown_diags
         + luarc_global_diags
         + namespace_sync_diags

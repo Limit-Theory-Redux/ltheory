@@ -545,14 +545,14 @@ function PlayerFleet:savePreset(entity, name)
     if not ship then return false, "no active ship" end
     if entity and entity:isValid() then self:record(entity) end
 
-    ---@generic K, V
-    ---@param t table<K, V>|nil
-    ---@return table<K, V>
+    ---@generic K: string|integer
+    ---@param t table<K, integer>|nil
+    ---@return table<K, integer>
     local function copyMap(t)
-        ---@type table<any, any>
+        ---@type table<string|integer, integer>
         local out = {}
         if t then
-            for k, v in pairs(t --[[@as table<any, any>]]) do out[k] = v end
+            for k, v in pairs(t --[[@as table<string|integer, integer>]]) do out[k] = v end
         end
         return out
     end

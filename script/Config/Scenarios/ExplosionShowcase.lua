@@ -42,6 +42,7 @@ end
 ---@param loop boolean
 local function spawn(game, loop)
     local data = game.scenarioData
+    ---@cast data ExplosionShowcaseData
     clear(data)
     local preset = Config.weapons.deathExplosion[PRESETS[data.preset]]
     data.serial = data.serial + 1
@@ -160,6 +161,7 @@ return {
     ---@return string[]
     overlayLines = function(game)
         local data = game.scenarioData
+        ---@cast data ExplosionShowcaseData
         local effect = current(data)
         local status
         if effect then

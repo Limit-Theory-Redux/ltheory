@@ -59,32 +59,112 @@ rawset(_G, 'Gen', requireAll('Shared.Gen'))
 ---@field public lastProblem string|nil
 ---@field public planets Entity[]|nil
 ---@field public starSystem Entity|nil
----@field public travelBodies { entity: Entity, kind?: string, name?: string, [string]: any }[]|nil
----@field public targets { entity: Entity, [string]: any }[]|nil
+---@field public travelBodies MeridianTravelBody[]|nil
+---@field public targets TargetListEntry[]|nil
 ---@field public weaponGroups table<string, integer>|nil
 ---@field public battleLog BattleLogEntry[]|nil
 ---@field public forceRecords table<integer, NpcRecord>|nil
 ---@field public armyRecords table<integer, NpcRecord>|nil
----@field public lunarBeams table<any, MiningBeam>|nil
+---@field public lunarBeams table<NpcRecord, MiningBeam>|nil
 ---@field public sceneEntities { entity: Entity, ownsBody?: boolean }[]|nil
 ---@field public sceneConstructs ConstructHandle[]|nil
----@field public preStep table<string, any>|nil
+---@field public preStep MeridianPreStep|nil
 ---@field public _outpostIncomeTimer number|nil
 ---@field public revealedHideouts table<string, boolean>|nil
 ---@field public hostilityAccepted table<string, boolean>|nil
----@field public surveyedRocks table<any, boolean>|nil
+---@field public surveyedRocks table<MiningRock, boolean>|nil
 ---@field public jumpFade number|nil
 ---@field public plumeShips { entity?: Entity, team?: string }[]|nil
 ---@field public messageLog { text: string, color?: Color, at: number, count?: integer }[]|nil
----@field public lunarOp { op: table<string, any>, record: NpcRecord|nil, acc: number }|nil
+---@field public lunarOp { op: LunarOp, record: NpcRecord|nil, acc: number }|nil
 ---@field public gateSpool { gate: JumpGatePlacement, left: number }|nil
----@field public driveJump table<string, any>|nil
----@field public voiceState table<string, any>|nil
----@field public scenarioData table<string, any>
+---@field public driveJump MeridianDriveJump|nil
+---@field public voiceState MeridianVoiceState|nil
+---@field public scenarioData MeridianScenarioData
 --- A game's seed: a uint64 from the engine's RNG (boxed cdata, not a Lua
 --- number: tonumber it, or keep to + - * %, before maths that need a number),
 --- or a plain number (a fixed test seed). SaveGame.packSeed keeps it exactly.
 ---@alias GameSeed integer|uint64
+
+--- A large celestial body tracked for travel-drive avoidance and surface scans.
+---@class MeridianTravelBody : TravelDriveBody
+---@field name? string
+
+--- Pre-physics-step snapshot of the player's rigid body for collision softening.
+---@class MeridianPreStep
+---@field rb? RigidBody|nil
+---@field spin? Vec3f|nil
+---@field vel? Vec3f|nil
+
+--- Active jump-drive charge state.
+---@class MeridianDriveJump
+---@field to integer destination system id
+---@field time number seconds remaining before jump
+
+--- Per-tick ship voice transition state (ShipVoiceHooks.lua).
+---@class MeridianVoiceState
+---@field ship Entity
+---@field systemId integer|nil
+---@field dockedOrDead boolean
+---@field shieldFrac number
+---@field curShield number
+---@field shieldDepleted boolean
+---@field hullFrac number
+---@field capFrac number
+---@field capWasReady boolean
+---@field driveState string
+---@field apActive boolean
+---@field hostileCount integer
+---@field hostileScanTimer number
+---@field outOfRangeActive boolean
+---@field apUsedWarp? boolean
+---@field apLongNav? boolean
+
+--- Generic opaque table marker for shallow/deep copy helpers without `any` or `unknown`.
+---@class LuaTableValue
+---@alias TableValue boolean|number|string|function|userdata|LuaTableValue
+
+--- Per-scenario scratchpad types owned by the active scenario.
+---@class ExplosionShowcaseData
+---@field anchor Entity
+---@field serial integer
+---@field explosion Entity|nil
+---@field seed GameSeed
+---@field preset integer
+---@field sizeScale number
+---@field durationScale number
+---@field frozen boolean
+
+---@class SensorTestbedData
+---@field objects { entity: Entity, handle?: ConstructHandle|nil, model?: Entity|nil, modelHandle?: ConstructHandle|nil, marker?: boolean, spec: SensorTestbedObjectSpec }[]
+---@field setupIndex integer
+---@field hull string
+---@field wantTarget Entity|boolean|nil
+---@field tuning { shown: boolean, selected: integer, repeatIn: number }
+---@field scanFrames? integer
+
+---@class MoonShowcaseData
+---@field moon Entity|nil
+
+---@class MeridianScenarioFields : SensorTestbedData, MoonShowcaseData
+---@field anchor? Position|Entity
+---@field drones? WeaponTestbedDrone[]
+---@field respawns? { slot: integer, time: number }[]
+---@field spawnCount? table<integer, integer>
+---@field droneSeeds? GameSeed[]
+---@field capitalScale? number
+---@field destroyed? integer
+---@field battery? WeaponBattery
+---@field capital? ArmedShipConstruction|nil
+---@field serial? integer
+---@field explosion? Entity|nil
+---@field seed? GameSeed
+---@field preset? integer
+---@field sizeScale? number
+---@field durationScale? number
+---@field frozen? boolean
+
+---@alias MeridianScenarioData MeridianScenarioFields|WeaponTestbedData|ExplosionShowcaseData
 
 --- A jump to another system: the scene goes, then finishJump builds the
 --- destination a few frames later.
@@ -1160,7 +1240,9 @@ function Meridian:onInput(data)
     -- read where they are used (UPDATED_ELSEWHERE) and the action bar's
     -- (below). An action left out of both never fires: B (the Academy), K, P
     -- and H once did nothing for that.
-    for name, binding in pairs(GeneralActions --[[@as table<string, { update: fun(self: table<string, any>, dt: number) }>]]) do
+    ---@class MeridianActionBinding
+    ---@field update fun(self: MeridianActionBinding, dt: number)
+    for name, binding in pairs(GeneralActions --[[@as table<string, MeridianActionBinding>]]) do
         if not UPDATED_ELSEWHERE[name] and not name:match("^Module%d$") then binding:update(dt) end
     end
     for slot, binding in ipairs({ GeneralActions.Module1, GeneralActions.Module2,

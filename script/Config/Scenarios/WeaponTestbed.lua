@@ -677,7 +677,8 @@ end
 ---@field drones WeaponTestbedDrone[]
 ---@field respawns? { slot: integer, time: number }[]
 ---@field spawnCount? table<integer, integer>
----@field droneSeeds? integer[]
+---@field droneSeeds? uint64[]
+---@field capital? ArmedShipConstruction
 ---@field capitalScale? number
 ---@field destroyed? integer
 ---@field battery? WeaponBattery
@@ -821,6 +822,7 @@ return {
     ---@param game Meridian
     setup = function(game)
         local data = game.scenarioData
+        ---@cast data WeaponTestbedData
         data.anchor = findAnchor(game)
         data.capitalScale = Config.game.shipHulls.scale[6] * CAPITAL_SCALE_MULTIPLIER
 

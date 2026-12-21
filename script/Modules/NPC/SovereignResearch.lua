@@ -657,9 +657,10 @@ function SovereignResearch:build(dock, f, hangar)
     return true, nil
 end
 
----@param t table<any, boolean>
----@return table<any, boolean>
+---@param t table<string, boolean>
+---@return table<string, boolean>
 local function copySet(t)
+    ---@type table<string, boolean>
     local out = {}
     for k, v in pairs(t) do out[k] = v end
     return out

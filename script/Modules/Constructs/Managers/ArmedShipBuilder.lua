@@ -67,9 +67,9 @@ local function copyTable(source)
     if rawtype(source) ~= "table" then
         return source
     end
-    ---@type table<any, any>
+    ---@type table<string|integer|LuaTableValue, TableValue>
     local result = {}
-    for key, value in pairs(source --[[@as table<any, any>]]) do
+    for key, value in pairs(source --[[@as table<string|integer|LuaTableValue, TableValue>]]) do
         result[key] = copyTable(value)
     end
     return result
@@ -92,21 +92,70 @@ end
 ---@field content RNG
 ---@field target RNG
 
+---@class ProceduralWeaponGeneratorArgs
+---@field universeSeed? GameSeed
+---@field contentSeed? GameSeed
+---@field family string|integer
+---@field variant string|integer
+---@field baseWeaponId string|integer
+---@field generatorVersion? integer
+---@field ordinal? integer
+---@field name? string
+---@field tier? integer
+---@field mountSizeClass? string
+---@field combatRole? string|integer
+---@field launcherFamilyId? string|integer
+---@field capacitorCost? number
+---@field capacitorGroup? string|integer
+---@field fireMode? string|integer
+---@field cooldown? number
+---@field damagePerSecond? number
+---@field damageMultiplier? number
+---@field duration? number
+---@field laserProfileId? string|integer
+---@field speedMultiplier? number
+---@field scaleMultiplier? number
+---@field burstCount? integer
+---@field burstInterval? number
+
+---@class TrackingModuleGeneratorArgs
+---@field universeSeed? GameSeed
+---@field contentSeed? GameSeed
+---@field generatorId? string
+---@field generatorVersion? integer
+---@field ordinal? integer
+---@field tier? integer
+---@field manufacturerBias? number
+
+---@class TrackingModuleRecord
+---@field ref ProceduralContentRef
+---@field stats? table<string, number>
+
+---@class CapacitorBankConfig
+---@field id? string
+---@field groupId? string|integer
+---@field supportedSizeClasses? string[]
+---@field maxCharge? number
+---@field chargeRate? number
+
+---@class ArmedShipCapacitorsConfig
+---@field banks? CapacitorBankConfig[]
+
 ---@class ProceduralWeaponRecipeEntry
 ---@field key string
----@field args table<string, any>
+---@field args ProceduralWeaponGeneratorArgs
 
 ---@class ArmedShipRecipe
 ---@field seed GameSeed
----@field ship? { shipType: ShipType, config?: table<string, any>, stats?: ShipStats }
----@field mountDiscovery? table<string, any>
----@field mountPlacement? table<string, any>
+---@field ship? { shipType: ShipType, config?: ShipGenConfig, stats?: ShipStats }
+---@field mountDiscovery? { specifications?: HullMountSpec[], options?: HullMountDiscoveryOptions }
+---@field mountPlacement? { clearanceMultiplier?: number, minimumClearanceFraction?: number }
 ---@field proceduralWeapons? ProceduralWeaponRecipeEntry[]
----@field tracking? table<string, any>|false
----@field trackingComponent? table<string, any>
----@field control? table<string, any>
----@field capacitors? table<string, any>
----@field targeting? table<string, any>
+---@field tracking? TrackingModuleGeneratorArgs|false
+---@field trackingComponent? table<string, unknown>|false
+---@field control? table<string, unknown>
+---@field capacitors? ArmedShipCapacitorsConfig|false
+---@field targeting? table<string, unknown>|false
 ---@field loadout? LoadoutEntry[]
 ---@field loadoutPolicy? LoadoutPolicy
 ---@field defaultWeapon? LoadoutEntry
@@ -115,17 +164,17 @@ end
 ---@param recipe ArmedShipRecipe
 ---@param seed GameSeed
 ---@param streams ArmedShipSeedStreams
----@return { trackingModule: table<string, any>|nil, generatedWeapons: table<string, WeaponDefinition> }
+---@return { trackingModule: TrackingModuleRecord|nil, generatedWeapons: table<string, WeaponDefinition> }
 local function generateContent(recipe, seed, streams)
     local contentRng = streams.content
-    ---@type table<string, any>|nil
+    ---@type TrackingModuleRecord|nil
     local trackingModule
     if recipe.tracking ~= false then
-        ---@type table<string, any>
+        ---@type TrackingModuleGeneratorArgs
         local trackingArgs = copyTable(recipe.tracking or {})
         trackingArgs.universeSeed = trackingArgs.universeSeed or seed
         trackingArgs.contentSeed = trackingArgs.contentSeed or contentRng:get64()
-        trackingModule = TrackingModuleGenerator:generate(trackingArgs)
+        trackingModule = TrackingModuleGenerator:generate(trackingArgs) --[[@as TrackingModuleRecord]]
     end
 
     ---@type table<string, WeaponDefinition>
@@ -135,7 +184,7 @@ local function generateContent(recipe, seed, streams)
             "procedural weapon recipe " .. tostring(index) .. " requires a key")
         assert(not generatedWeapons[entry.key],
             "procedural weapon recipe duplicates key " .. entry.key)
-        ---@type table<string, any>
+        ---@type ProceduralWeaponGeneratorArgs
         local generatorArgs = copyTable(entry.args)
         generatorArgs.universeSeed = generatorArgs.universeSeed or seed
         generatorArgs.contentSeed = generatorArgs.contentSeed or contentRng:get64()
@@ -198,8 +247,9 @@ function ArmedShipBuilder:build(recipe, options)
         local shipSpec = copyTable(recipe.ship or {})
         shipSpec.config = shipSpec.config or {}
         if options.shipConfig then
-            for key, value in pairs(options.shipConfig --[[@as table<string, any>]]) do
-                shipSpec.config[key] = value
+            local dst = shipSpec.config --[[@as table<string, TableValue>]]
+            for key, value in pairs(options.shipConfig --[[@as table<string, TableValue>]]) do
+                dst[key] = value
             end
         end
         shipHandle = constructManager:createShip({

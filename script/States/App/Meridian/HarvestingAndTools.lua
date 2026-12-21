@@ -79,9 +79,9 @@ local AIM_CONE = math.rad(20)
 
 --- The rocks within the laser's reach (spawned asteroid infos), nearest first.
 ---@param reachScale number|nil
----@return { info: { entity: Entity, field: Entity, asteroid: table<string, any>, pos: Position, scale: number }, d: number }[]
+---@return { info: SpawnedAsteroidEntry, d: number }[]
 function Meridian:rocksInReach(reachScale)
-    ---@type { info: { entity: Entity, field: Entity, asteroid: table<string, any>, pos: Position, scale: number }, d: number }[]
+    ---@type { info: SpawnedAsteroidEntry, d: number }[]
     local out = {}
     local rbCmp = self.playerShip and self.playerShip:get(PhysicsComponents.RigidBody)
     local body = rbCmp and rbCmp:getRigidBody()
@@ -102,10 +102,10 @@ end
 --- round again after the farthest.
 function Meridian:targetNextRock()
     if self.docked or not self.npcs or not self.npcs.mining then return end
-    ---@type { entity: Entity, field: Entity, asteroid: table<string, any>, pos: Position, scale: number }[]
+    ---@type SpawnedAsteroidEntry[]
     local rocks = {}
     for _, r in ipairs(self:rocksInReach()) do
-        local rock = self.npcs.mining:trackAsteroid(r.info.field, r.info.asteroid --[[@as BeltAsteroidRecord]],
+        local rock = self.npcs.mining:trackAsteroid(r.info.field, r.info.asteroid,
             { x = r.info.pos.x, y = r.info.pos.y, z = r.info.pos.z })
         if rock.yield >= 1 then rocks[#rocks + 1] = r.info end
     end
@@ -217,7 +217,7 @@ function Meridian:mineableRock(ignoreLaser, reachScale)
     -- In reach (a better sensor reaches further: Lodestar Scanner, Ship
     -- Sensor): the one under the crosshair, else the nearest
     local rocks = self:rocksInReach(reachScale)
-    ---@type { entity: Entity, field: Entity, asteroid: table<string, any>, pos: Position, scale: number }|nil
+    ---@type SpawnedAsteroidEntry|nil
     local best
     ---@type number|nil
     local bestAim
@@ -235,7 +235,7 @@ function Meridian:mineableRock(ignoreLaser, reachScale)
         if surface and surface.rock.yield >= 1 then return surface end
         return nil
     end
-    local rock = self.npcs.mining:trackAsteroid(best.field, best.asteroid --[[@as BeltAsteroidRecord]],
+    local rock = self.npcs.mining:trackAsteroid(best.field, best.asteroid,
         { x = best.pos.x, y = best.pos.y, z = best.pos.z })
     if rock.yield < 1 then return nil end
     return {
@@ -1705,14 +1705,14 @@ function Meridian:battleText(event)
     local who = outgoing and self:contactName(event.target) or self:contactName(event.attacker)
     local key = string.format("%s|%s|%s", outgoing and "out" or "in",
         tostring(event.mountId or weaponName), who)
-    ---@type table<string, any>|nil
+    ---@type BattleLogEntry|nil
     local entry
     for i = #self.battleLog, 1, -1 do
         local e = self.battleLog[i]
         if e.key == key and now - e.updated < 0.6 and not e.killed then entry = e break end
     end
     if not entry then
-        entry = { key = key, born = now, damage = 0, hull = 0, hits = 0,
+        entry = { key = key, born = now, updated = now, damage = 0, hull = 0, hits = 0,
                   outgoing = outgoing, weapon = weaponName or "weapon", who = who }
         table.insert(self.battleLog, entry)
         if #self.battleLog > 24 then table.remove(self.battleLog, 1) end
@@ -1876,16 +1876,20 @@ end
 --- moon's face.
 ---@param dt number
 function Meridian:updateLunarBeams(dt)
-    self.lunarBeams = self.lunarBeams or {}
-    local beams = self.lunarBeams --[[@as table<any, MiningBeam>]]
+    local beams = self.lunarBeams
+    if not beams then
+        beams = {}
+        self.lunarBeams = beams
+    end
     local here = self:shipPosition()
     local range = Config.game.moons.ops.beamRange
-    ---@type table<any, boolean>
+    ---@type table<NpcRecord, boolean>
     local live = {}
-    ---@param record NpcRecord|table<string, any>|nil
+    ---@param record NpcRecord|nil
     local function consider(record)
-        if not record or record.removed or record.dead or not record.lunarMoon then return end
-        if not (record.entity:isValid() and record.lunarMoon:isValid()) then return end
+        local moon = record and record.lunarMoon
+        if not record or record.removed or record.dead or not moon then return end
+        if not (record.entity:isValid() and moon:isValid()) then return end
         local near = here ~= nil and here:distance(record.body:getPos()) <= range
         if not near then return end
         live[record] = true
@@ -1894,10 +1898,10 @@ function Meridian:updateLunarBeams(dt)
             beam = MiningBeam.new()
             beams[record] = beam
         end
-        beam:start(record.entity, record.lunarMoon, function()
+        beam:start(record.entity, moon, function()
             -- (from the bow toward the moon: the ship need not face it)
             local from = record.body:getPos()
-            local rb = record.lunarMoon:get(PhysicsComponents.RigidBody)
+            local rb = moon:get(PhysicsComponents.RigidBody)
             local mbody = rb and rb:getRigidBody()
             if not mbody then return from end
             local to = mbody:getPos()
