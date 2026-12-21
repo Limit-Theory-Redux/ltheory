@@ -152,35 +152,35 @@ end
 ---@type fun(marker: string, entry: OverviewEntry, maxChars: integer, width: number, color: Color, size: number)
 local nameCell
 local function cell(value, width, color, size, align)
-    Gui:beginStackContainer()
-    Gui:setFixedWidth(width)
-    Gui:setChildrenAlignment(align or AlignHorizontal.Left, AlignVertical.Center)
-    Gui:text(value, font(size), color)
-    Gui:setAlignment(align or AlignHorizontal.Left, AlignVertical.Center)
-    Gui:endContainer()
+    E.cell(value, width, font(size), color, align)
 end
 
 --- The name column: what is pointed at it, then (a ship with a bounty on
 --- it) the bounty badge, then its name.
 ---@param marker string
 ---@param entry OverviewEntry an overview entry
----@param maxChars integer
+---@param _maxChars integer
 ---@param width number
 ---@param color Color
 ---@param size number
-nameCell = function(marker, entry, maxChars, width, color, size)
+nameCell = function(marker, entry, _maxChars, width, color, size)
     local badge = BountyBadge.of(entry.entity)
     if not badge then
-        cell(marker .. clip(entry.name, maxChars), width, color, size)
+        cell(marker .. entry.name, width, color, size)
         return
     end
+    local f = font(size)
+    local markerW = marker ~= "" and (f:getSize(marker).z + 4) or 0
+    local badgeW = (size + 2) + 4
+    local availW = math.max(16, width - markerW - badgeW)
     Gui:beginHorizontalContainer()
     Gui:setFixedWidth(width)
+    Gui:setClipping(true)
     Gui:setSpacing(4)
     Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
-    if marker ~= "" then Gui:text(marker, font(size), color) end
+    if marker ~= "" then Gui:text(marker, f, color) end
     BountyBadge.gui(size + 2, badge)
-    Gui:text(clip(entry.name, maxChars - 2), font(size), color)
+    Gui:text(E.truncate(entry.name, f, availW), f, color)
     Gui:endContainer()
 end
 
