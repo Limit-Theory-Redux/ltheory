@@ -6,7 +6,8 @@ members = ["engine/bin/*", "engine/lib/*"]
 version = "0.7.1"
 authors = ["Meridian Team"]
 edition = "2024"
-license = "MIT/Apache-2.0"
+license = "MIT OR Apache-2.0"
+rust-version = "1.88"
 
 # Lints for every crate (each member has `[lints] workspace = true`, except
 # meridian, which copies these: see engine/bin/meridian/Cargo.toml). Clippy's default groups are on
@@ -80,9 +81,12 @@ phx = { path = "engine/lib/phx" }
 luajit-ffi-gen = { path = "engine/lib/luajit-ffi-gen" }
 
 # external crates
+libc = "0.2.146"
 proc-macro2 = "1.0"
 quote = "1.0"
+serde_json = "1.0"
 syn = { version = "2.0", features = ["full"] }
+tracing = "0.1"
 
 # Ensure that all non-workspace members are compiled with full optimizations
 # enabled when using the default dev profile. Their debug info is cut to line

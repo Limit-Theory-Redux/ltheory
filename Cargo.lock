@@ -2043,7 +2043,6 @@ dependencies = [
  "clap",
  "git-version",
  "internal",
- "libc",
  "phx",
  "winres",
 ]
