@@ -5,8 +5,8 @@ local ScaleConfig   = require("Config.Gen.UniverseScaleConfig")
 
 -- The drops drawn round the eye at most, the side of the box they fill (metres), and the height over its sea the
 -- eye is under for them to be drawn at all (metres: over any world's clouds).
-local DROPS = 7000
-local BOX_M = 22
+local DROPS = 9000
+local BOX_M = 24
 local HIGHEST_M = 12000
 -- A faster eye than this (metres a second) streaks them no further.
 local FASTEST = 400

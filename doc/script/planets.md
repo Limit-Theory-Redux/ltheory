@@ -383,13 +383,13 @@ Within a few hundred metres, the ground's own material takes over from the far b
     freezing. Dust storms have a field of their own in dry lands, mist one in wet cool ones, thickest at a low star.
     The look's `rainy`, `dusty` and `misty` scale how often each comes.
   - From below 60 km the clouds stand over the ground: a layer 1.3 to 3.2 km up, its shape a baked noise volume's
-    (`CloudNoise`), marched in 8 to 20 steps with two samples toward the star at each. The sky
+    (`CloudNoise`), marched in 8 to 28 steps with two samples toward the star at each. The sky
     (`material/atmosphere`) marches them behind the horizon's line, the ground only where a ray to it crosses them.
     From higher they are the painted layer over the ground. They shade the ground by their own shape, and under
     an overcast the sky's light is white and even.
   - Rain, dust and mist are haze over the ground in closed form: rain's extinction 0.12 R^0.81 a kilometre at R mm
     an hour, dust to a few hundred metres' sight, mist lying 70 m deep.
-  - `PlanetWeather` draws the drops: one mesh of quads in a 22 m box round the eye, placed in its vertex shader,
+  - `PlanetWeather` draws the drops: one mesh of quads in a 24 m box round the eye (half of them within 4 m), placed in its vertex shader,
     which reads the weather itself. Streaks are as long as the drop moves against the eye in a thirtieth of a
     second. Nothing of it touches a ship.
 - **Sea.** On the mesh the sea is where the ground lies at its level, so the coastline is the mesh's

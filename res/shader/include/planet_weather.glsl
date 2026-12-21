@@ -25,17 +25,31 @@ const float kCloudDepthM = 1900.0;   // the layer's depth: the tallest clouds'
 const float kCloudTileM = 7000.0;    // the noise volume's side
 const float kCloudDense = 0.014;     // a dense cloud's extinction (per metre)
 const float kCloudFarM = 130000.0;   // how far they are marched: about their base's horizon
-const int kCloudSteps = 20;
-const float kRainRate = 2.0;         // mm an hour: rain's usual
+const int kCloudSteps = 28;
+const float kRainRate = 2.0;         // mm an hour: rain's usual where it falls gently
+const float kSnowRate = 0.6;         // and snow's, as water
+// The mean of `weatherAt`'s fall over where it falls, against the usual (its storms' share of it).
+const float kFallMean = 1.65;
 
 // How fast the clouds' two layers and the dust's and mist's field drift (radians a second): about 22 and 13 m/s
 // round an Earth's equator.
 const float kCloudDrift0 = 3.5e-6;
 const float kCloudDrift1 = 2.0e-6;
 
-// The share of a roughly normal field below its level: where a cover's edge sits (as gen/planet).
-float levelFor(float share) {
-  return planetSeaLevel(share);
+// How far from the mean of a normal field (in its deviations) the level lies that `share` of it is below.
+float normalLevel(float share) {
+  share = clamp(share, 0.001, 0.999);
+  return 4.91 * (pow(share, 0.14) - pow(1.0 - share, 0.14));
+}
+
+// The level that `share` of the clouds' field (`cloudField`) lies below, and of its map alone (one layer of it):
+// their means and deviations over a world.
+float cloudLevel(float share) {
+  return 0.51 + 0.079 * normalLevel(share);
+}
+
+float mapLevel(float share) {
+  return 0.511 + 0.102 * normalLevel(share);
 }
 
 // A direction turned about the planet's axis by `angle` (the clouds drift along the latitudes).
@@ -59,8 +73,8 @@ float cloudField(vec3 n, float t) {
 
 // The cover (0..1) where the field is `field` and `amount` of the sky is covered.
 float cloudCover(float field, float amount) {
-  float level = levelFor(1.0 - amount);
-  return smoothstep(level - 0.05, level + 0.12, field) * smoothstep(0.0, 0.05, amount);
+  float level = cloudLevel(1.0 - amount);
+  return smoothstep(level - 0.07, level + 0.07, field) * smoothstep(0.0, 0.05, amount);
 }
 
 struct Weather {
@@ -87,17 +101,18 @@ Weather weatherAt(vec3 n, float t, float heightM, float mu) {
   w.amount = saturate(clouds * (hasClimate > 0.5 ? cloudiness(c) : 1.0));
   w.rain = 0.0;
   w.snow = 1.0 - smoothstep(kMelt - 0.5, kMelt + 2.5, c.now);
-  float often = ocean > 0.0 ? min(weatherOften.x * c.rain / (kRainRate * 8766.0), 0.9 * w.amount) : 0.0;
+  float rate = mix(kRainRate, kSnowRate, w.snow);
+  float often = ocean > 0.0 ? min(weatherOften.x * c.rain / (rate * kFallMean * 8766.0), 0.9 * w.amount) : 0.0;
   if (often > 0.001) {
-    float storm = smoothstep(levelFor(1.0 - often), levelFor(1.0 - 0.1 * often), w.field);
-    w.rain = kRainRate * (4.0 * storm * storm + storm);
+    float storm = smoothstep(cloudLevel(1.0 - often), cloudLevel(1.0 - 0.1 * often), w.field);
+    w.rain = rate * (4.0 * storm * storm + storm);
   }
   float other = textureLod(surface, turned(n.yzx, cloudWind(n) * t * kCloudDrift1), 0.0).z;
   float dry = 1.0 - smoothstep(100.0, 400.0, c.rain);
   often = min(0.07 * weatherOften.y * dry, 0.95);
-  w.dust = often > 0.001 ? smoothstep(levelFor(1.0 - often), levelFor(1.0 - 0.3 * often), other) : 0.0;
+  w.dust = often > 0.001 ? smoothstep(mapLevel(1.0 - often), mapLevel(1.0 - 0.3 * often), other) : 0.0;
   often = min(0.12 * weatherOften.z * smoothstep(250.0, 900.0, c.rain) * (1.0 - smoothstep(286.0, 300.0, c.now)), 0.95);
-  w.mist = often > 0.001 ? smoothstep(levelFor(1.0 - often), levelFor(1.0 - 0.3 * often), 1.0 - other) : 0.0;
+  w.mist = often > 0.001 ? smoothstep(mapLevel(1.0 - often), mapLevel(1.0 - 0.3 * often), 1.022 - other) : 0.0;
   // Mist gathers through the night and burns off as its star climbs.
   w.mist *= weatherOften.z > 2.0 ? 1.0 : 1.0 - 0.8 * smoothstep(0.15, 0.5, mu);
   return w;
@@ -108,19 +123,27 @@ float cloudBase(float groundM) {
   return kCloudBaseM + 0.7 * max(groundM, 0.0);
 }
 
+// The cover at the place `q` in the noise volume where it is `cover` on the whole: clouds stand in groups some
+// kilometres wide with gaps between them (which also keeps the volume's repeats from showing).
+float cloudGroups(vec3 q, float cover) {
+  float n = textureLod(cloudNoise, q * 0.19 + vec3(0.37, 0.11, 0.73), 0.0).x;
+  return saturate(cover + 10.0 * (n - 0.67) * cover * (1.0 - cover));
+}
+
 // A cloud's density (0..1) at the place `q` in the noise volume, `f` of the way up the layer, under the cover
-// `cover`; its edges worn into wisps when `fine`.
+// `cover`; its surface swollen and worn by finer billows when `fine`.
 float cloudShape(vec3 q, float f, float cover, float lod, bool fine) {
   // Flat-based; the more there is, the taller they stand.
   float up = smoothstep(0.0, 0.1, f) * (1.0 - smoothstep(mix(0.2, 0.85, cover), mix(0.45, 1.0, cover), f));
   float billows = textureLod(cloudNoise, q, lod).x * up;
-  float edge = 1.0 - 0.75 * cover;
-  float d = saturate((billows - edge) / (1.0 - edge) * 1.6);
-  if (fine && d > 0.0 && d < 1.0) {
-    float wisps = textureLod(cloudNoise, q * 5.0, lod + 2.32).y;
-    d = saturate((d - 0.45 * wisps * (1.0 - d)) / (1.0 - 0.45 * (1.0 - d)));
+  // The billows' level that about `cover` of the sky is over.
+  float edge = 1.0 - 0.62 * cover;
+  if (billows < edge - 0.2) return 0.0;
+  if (fine) {
+    billows += up * (0.45 * (textureLod(cloudNoise, q * 3.1, lod + 1.63).y - 0.5)
+                     + 0.25 * (textureLod(cloudNoise, q * 9.7, lod + 3.28).y - 0.5));
   }
-  return d;
+  return saturate((billows - edge) / 0.2);
 }
 
 // Even noise over the screen (Jimenez 2014's interleaved gradient): where a pixel's march starts in its first step.
@@ -179,7 +202,7 @@ CloudView cloudsAlong(vec3 ro, vec3 rd, float tMax, float radiusM, float groundM
   // Forward through thin cloud toward the star, even in all others.
   float u = dot(rd, toStar);
   float forward = 0.25 * phaseHG(rd, toStar, 0.7) * 12.566 + 0.75 * phaseHG(rd, toStar, -0.1) * 12.566;
-  forward = clamp(forward, 0.6, 5.0);
+  forward = clamp(forward, 0.6, 2.0);
   float seen = 0.0;
   for (int i = 0; i < kCloudSteps; ++i) {
     if (i >= steps || v.trans < 0.02) break;
@@ -187,14 +210,15 @@ CloudView cloudsAlong(vec3 ro, vec3 rd, float tMax, float radiusM, float groundM
     float at = mix(t0, t1, s);
     vec3 p = ro1 + rd1 * at;
     float f = (length(p) - base) * radiusM / kCloudDepthM;
-    float cover = mix(cover0, cover1, s);
+    float cover = cloudGroups(p * tiles, mix(cover0, cover1, s));
+    if (cover <= 0.0) continue;
     float lod = max(log2(max(at * radiusM * pixelAngle, 0.2 * stepM) / (kCloudTileM / 64.0)), 0.0);
     float d = cloudShape(p * tiles, f, cover, lod, true);
     if (d <= 0.001) continue;
     // The cloud between here and the star, from two samples toward it and the way left to the layer's top.
     float depth = 0.0;
     vec3 near = p + sun1 * (110.0 / radiusM), away = p + sun1 * (420.0 / radiusM);
-    depth += 180.0 * cloudShape(near * tiles, (length(near) - base) * radiusM / kCloudDepthM, cover, lod + 0.5, false);
+    depth += 180.0 * cloudShape(near * tiles, (length(near) - base) * radiusM / kCloudDepthM, cover, lod + 0.5, true);
     depth += 500.0 * cloudShape(away * tiles, (length(away) - base) * radiusM / kCloudDepthM, cover, lod + 1.0, false);
     depth *= kCloudDense;
     float lit = 0.5 * forward * exp(-depth) + 0.3 * exp(-0.35 * depth) + 0.17 * exp(-0.1 * depth);
@@ -222,7 +246,8 @@ float cloudShade(vec3 n, vec3 toStar, float mu, float radiusM, float groundM, fl
   float cover = cloudCover(cloudField(dir, t), amount);
   if (cover <= 0.0) return 1.0;
   vec3 q = turned(dir * (1.0 + (base + 0.35 * kCloudDepthM) / radiusM), cloudWind(dir) * t * kCloudDrift0);
-  float d = cloudShape(q * (radiusM / kCloudTileM), 0.35, cover, 1.0, false);
+  q *= radiusM / kCloudTileM;
+  float d = cloudShape(q, 0.35, cloudGroups(q, cover), 1.0, false);
   return mix(1.0, 0.12, 1.0 - exp(-5.0 * d));
 }
 
@@ -274,8 +299,8 @@ vec4 weatherHaze(Weather w, float aboveM, float rise, float distM, vec3 beam, ve
   // Rain's extinction by its rate (0.12 R^0.81 a kilometre); snow's, for the same water, several times it.
   float rain = w.rain > 0.0 ? 1.2e-4 * pow(w.rain, 0.81) * mix(1.0, 7.0, w.snow) : 0.0;
   float a = hazeDepth(rain, 1800.0, aboveM, rise, distM);
-  float b = hazeDepth(2.2e-3 * w.dust, 900.0, aboveM, rise, distM);
-  float c = hazeDepth(3.0e-3 * w.mist, 70.0, aboveM, rise, distM);
+  float b = hazeDepth(3.5e-3 * w.dust, 900.0, aboveM, rise, distM);
+  float c = hazeDepth(4.5e-3 * w.mist, 70.0, aboveM, rise, distM);
   float all = a + b + c;
   if (all <= 1e-5) return vec4(0.0, 0.0, 0.0, 1.0);
   float forward = 1.0 + 2.0 * pow(saturate(u), 8.0);
