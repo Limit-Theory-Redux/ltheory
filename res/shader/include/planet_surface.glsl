@@ -1,7 +1,8 @@
 /* -- A planet's or moon's surface ---------------------------------------------------
    The body of material/planet (the far body) and material/planet_terrain (its terrain's patches): a
    material includes `fragment` first, then defines `planetSunShadow(p, N, L)` (how much of the star's light
-   reaches the camera-relative point `p`, of normal `N`, past what stands in its way), then this.
+   reaches the camera-relative point `p`, of normal `N`, past what stands in its way), then this. With
+   `PLANET_ROCK_SHADE` defined it has included terrain_rock_shade as well, and the ground lies in its rocks' shade.
 ----------------------------------------------------------------------------- */
 
 #include deferred
@@ -37,9 +38,6 @@
 
 #include planet_material
 #include city_lights
-#ifdef PLANET_ROCK_SHADE
-#include terrain_rock_shade
-#endif
 
 // The sunlight left past the planet's ring: the ray from this point toward the
 // sun against the ring plane, through the ring's optical depth where it hits

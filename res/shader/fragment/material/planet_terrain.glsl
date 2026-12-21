@@ -12,4 +12,6 @@
 #group 3
 uniform sampler3D groundVolume; // gen/ground_noise (include/planet_ground)
 #define PLANET_ROCK_SHADE
+#include draw_block
+#include terrain_rock_shade
 #include planet_surface
