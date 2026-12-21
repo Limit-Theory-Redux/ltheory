@@ -1007,7 +1007,7 @@ replaced it.
 - Present is one backbuffer pass with `LoadOp.Load`. `presentAll` (the `showBuffers` debug view) uses one viewport per
   quadrant and now really shows four quadrants: the old y-down code drew the bottom two off the top of the window.
 - `radialblur` binds the linear depth it always declared (`depthBuffer`, slot 1; it used to read whatever unit 0
-  held). The Legacy tonemapper runs `filter/tonemap_limittheory` (`filter/tonemap_legacy` never existed). The
+  held). The LimitTheory tonemapper runs inside `filter/tonemap` (`filter/tonemap_legacy` never existed). The
   `downsample` chain draws the whole target level; for levels of 2 and up the old rectangle was twice the viewport (a
   quarter of the image), which only mattered for super-sampling of 4 or more.
 - `LensFlareSystem` draws an additive fullscreen quad into the open scene pass (`Renderer:currentPass()`).
