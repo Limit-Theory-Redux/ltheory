@@ -1,6 +1,10 @@
---- Per-frame screen-lane reservations (in window pixels) so stacked HUD
---- overlays (AckAlertsPanel, TargetSensorPanel, UIJuice) never collide.
+--- Per-frame screen-lane reservations (in window pixels) so stacked flight HUD
+--- overlays (cameraLabel, TargetsPanel, AckAlertsPanel, TargetSensorPanel,
+--- OverviewPanel, ActionBarPanel, MenuBarPanel, MessageLogPanel, UIJuice)
+--- never collide.
 --- Reset once per frame via `HudLanes.beginFrame()` before HUD panels draw.
+
+local E = require("UI.HmGui.Styles.EdgeStyle")
 
 ---@class HudLanes
 local HudLanes = {}
@@ -9,14 +13,82 @@ local HudLanes = {}
 ---@type number|nil
 local topCenterBottom = nil
 
+--- Lowest reserved y (pixels from top) in the top-right lane, or nil.
+---@type number|nil
+local topRightBottom = nil
+
 --- Highest reserved y (pixels from top) in the bottom-right lane, or nil.
 ---@type number|nil
 local bottomRightTop = nil
 
+--- Horizontal bounds (pixels from left) of the bottom-center bar, or nil.
+---@type number|nil
+local bottomCenterLeft = nil
+---@type number|nil
+local bottomCenterRight = nil
+
+--- Highest reserved y (pixels from top) in the bottom-left lane, or nil.
+---@type number|nil
+local bottomLeftTop = nil
+
+--- Resolve the active HUD scale factor (design px -> window px).
+---@param scale? number
+---@return number
+function HudLanes.scale(scale)
+    if scale and scale > 0 then
+        return scale
+    end
+    if Window and GameState and GameState.ui then
+        local s = E.hudScale()
+        if s > 0 then return s end
+    end
+    return 1
+end
+
+--- Convert design pixels (1080p HUD space) to window pixels.
+---@param designPx number
+---@param scale? number
+---@return number
+function HudLanes.toWindowPx(designPx, scale)
+    return designPx * HudLanes.scale(scale)
+end
+
+--- Convert window pixels to design pixels (1080p HUD space).
+---@param windowPx number
+---@param scale? number
+---@return number
+function HudLanes.toDesignPx(windowPx, scale)
+    return windowPx / HudLanes.scale(scale)
+end
+
+--- Convert a bottom-edge offset in design pixels into a window-pixel Y coordinate from the top.
+---@param bottomMarginDesignPx number
+---@param scale? number
+---@param winH? number
+---@return number
+function HudLanes.fromBottomWindowY(bottomMarginDesignPx, scale, winH)
+    local h = winH or (Window and Window:height()) or 1080
+    return h - HudLanes.toWindowPx(bottomMarginDesignPx, scale)
+end
+
+--- Convert a window-pixel Y coordinate (from top) into a bottom-edge offset in design pixels.
+---@param windowY number
+---@param scale? number
+---@param winH? number
+---@return number
+function HudLanes.toBottomDesignPx(windowY, scale, winH)
+    local h = winH or (Window and Window:height()) or 1080
+    return HudLanes.toDesignPx(h - windowY, scale)
+end
+
 --- Clear all lane reservations for the new frame.
 function HudLanes.beginFrame()
     topCenterBottom = nil
+    topRightBottom = nil
     bottomRightTop = nil
+    bottomCenterLeft = nil
+    bottomCenterRight = nil
+    bottomLeftTop = nil
 end
 
 --- Reserve space down to `bottomY` (window pixels) in the top-center lane.
@@ -27,6 +99,44 @@ function HudLanes.reserveTopCenter(bottomY)
     end
 end
 
+--- Lowest reserved y in the top-center lane (window pixels), or nil if free.
+---@return number|nil
+function HudLanes.topCenterBottom()
+    return topCenterBottom
+end
+
+--- Recommended top Y (design pixels) for the next top-center panel,
+--- placing it below any prior top-center reservation with `gapDesignPx` clearance.
+---@param defaultDesignY number
+---@param gapDesignPx? number
+---@param scale? number
+---@return number
+function HudLanes.topCenterNextY(defaultDesignY, gapDesignPx, scale)
+    if not topCenterBottom then
+        return defaultDesignY
+    end
+    local gap = gapDesignPx or 10
+    local nextY = HudLanes.toDesignPx(topCenterBottom, scale) + gap
+    if nextY > defaultDesignY then
+        return nextY
+    end
+    return defaultDesignY
+end
+
+--- Reserve space down to `bottomY` (window pixels) in the top-right lane.
+---@param bottomY number
+function HudLanes.reserveTopRight(bottomY)
+    if not topRightBottom or bottomY > topRightBottom then
+        topRightBottom = bottomY
+    end
+end
+
+--- Lowest reserved y in the top-right lane (window pixels), or nil if free.
+---@return number|nil
+function HudLanes.topRightBottom()
+    return topRightBottom
+end
+
 --- Reserve space up to `topY` (window pixels) in the bottom-right lane.
 ---@param topY number
 function HudLanes.reserveBottomRight(topY)
@@ -35,16 +145,102 @@ function HudLanes.reserveBottomRight(topY)
     end
 end
 
---- Lowest reserved y in the top-center lane (window pixels), or nil if free.
----@return number|nil
-function HudLanes.topCenterBottom()
-    return topCenterBottom
-end
-
 --- Highest reserved y in the bottom-right lane (window pixels), or nil if free.
 ---@return number|nil
 function HudLanes.bottomRightTop()
     return bottomRightTop
+end
+
+--- Available vertical height (design pixels) on the right edge starting at
+--- `topDesignY`, stopping above `bottomRightTop` (or `defaultBottomMarginDesignPx`
+--- from the bottom of the screen) with `gapDesignPx` clearance.
+---@param topDesignY number
+---@param gapDesignPx? number
+---@param defaultBottomMarginDesignPx? number
+---@param scale? number
+---@param winH? number
+---@return number
+function HudLanes.rightEdgeAvailableHeight(topDesignY, gapDesignPx, defaultBottomMarginDesignPx, scale, winH)
+    local s = HudLanes.scale(scale)
+    local gap = gapDesignPx or 12
+    local bottomMargin = defaultBottomMarginDesignPx or 28
+    local limitWindowY = bottomRightTop
+        and (bottomRightTop - HudLanes.toWindowPx(gap, s))
+        or HudLanes.fromBottomWindowY(bottomMargin, s, winH)
+    local topWindowY = HudLanes.toWindowPx(topDesignY, s)
+    local avail = HudLanes.toDesignPx(limitWindowY - topWindowY, s)
+    if avail < 0 then return 0 end
+    return avail
+end
+
+--- Reserve horizontal bounds `[leftX, rightX]` (window pixels) for the bottom-center bar.
+---@param leftX number
+---@param rightX number
+function HudLanes.reserveBottomCenter(leftX, rightX)
+    if rightX <= leftX then return end
+    if not bottomCenterLeft or leftX < bottomCenterLeft then
+        bottomCenterLeft = leftX
+    end
+    if not bottomCenterRight or rightX > bottomCenterRight then
+        bottomCenterRight = rightX
+    end
+end
+
+--- Horizontal bounds `(leftX, rightX)` (window pixels) of the bottom-center bar, or `nil, nil`.
+---@return number|nil, number|nil
+function HudLanes.bottomCenterBounds()
+    return bottomCenterLeft, bottomCenterRight
+end
+
+--- Available horizontal width (design pixels) for a bottom-left panel starting at
+--- `leftMarginDesignPx`, stopping `gapDesignPx` left of the bottom-center bar.
+---@param leftMarginDesignPx number
+---@param gapDesignPx? number
+---@param scale? number
+---@param winW? number
+---@return number
+function HudLanes.bottomLeftMaxWidth(leftMarginDesignPx, gapDesignPx, scale, winW)
+    local s = HudLanes.scale(scale)
+    local w = winW or (Window and Window:width()) or 1920
+    local leftPx = HudLanes.toWindowPx(leftMarginDesignPx, s)
+    local gapPx = HudLanes.toWindowPx(gapDesignPx or 16, s)
+    local limitPx = bottomCenterLeft and (bottomCenterLeft - gapPx) or w
+    local avail = HudLanes.toDesignPx(limitPx - leftPx, s)
+    if avail < 0 then return 0 end
+    return avail
+end
+
+--- Reserve space up to `topY` (window pixels) in the bottom-left lane.
+---@param topY number
+function HudLanes.reserveBottomLeft(topY)
+    if not bottomLeftTop or topY < bottomLeftTop then
+        bottomLeftTop = topY
+    end
+end
+
+--- Highest reserved y in the bottom-left lane (window pixels), or nil if free.
+---@return number|nil
+function HudLanes.bottomLeftTop()
+    return bottomLeftTop
+end
+
+--- Recommended bottom padding (design pixels from screen bottom) for the next
+--- bottom-left panel so it sits above `bottomLeftTop` with `gapDesignPx` clearance.
+---@param defaultBottomDesignPx number
+---@param gapDesignPx? number
+---@param scale? number
+---@param winH? number
+---@return number
+function HudLanes.bottomLeftNextBottom(defaultBottomDesignPx, gapDesignPx, scale, winH)
+    if not bottomLeftTop then
+        return defaultBottomDesignPx
+    end
+    local gap = gapDesignPx or 12
+    local nextBottom = HudLanes.toBottomDesignPx(bottomLeftTop, scale, winH) + gap
+    if nextBottom > defaultBottomDesignPx then
+        return nextBottom
+    end
+    return defaultBottomDesignPx
 end
 
 return HudLanes

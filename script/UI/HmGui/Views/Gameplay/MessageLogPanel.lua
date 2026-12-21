@@ -6,6 +6,7 @@ local UIMouse = require("Input.UIMouse")
 -- timestamp so the player can scroll back and review alerts at any time.
 
 local RichText = require("UI.HmGui.Components.Hud.RichText")
+local HudLanes = require("UI.HmGui.Components.Hud.HudLanes")
 
 local MessageLogPanel = {
     shown = true,
@@ -22,8 +23,10 @@ local EXPANDED_LINES = 13
 local STAMP_W = 52
 local FONT_SIZE = E.type.caption
 local HEADER_H = 20
--- Above the menu row (MenuBarPanel: 22 from the bottom, 20 high) and a gap
+-- Default clearance above a single-row MenuBarPanel (22 from bottom, 20 high) + 12px gap
 local BOTTOM = 22 + 20 + 12
+local BOTTOM_GAP = 12
+local DOCKED_BOTTOM = 20
 
 local scrollBack = 0 -- lines scrolled up from the newest line (0 = pinned to bottom)
 local lastCount = 0
@@ -104,16 +107,23 @@ local function buildLines(log, font, textW)
     return out
 end
 
+---@param s number
+---@return number
+local function flightBottomOffset(s)
+    return HudLanes.bottomLeftNextBottom(BOTTOM, BOTTOM_GAP, s)
+end
+
 --- The screen y (pixels) of the log's top edge, or of the menu bar's when the
 --- log is hidden: the ship panel sits above it.
 function MessageLogPanel.top()
     local s = hudScale()
-    if not MessageLogPanel.shown then return Window:height() - (BOTTOM - 6) * s end
+    local bottom = flightBottomOffset(s)
+    if not MessageLogPanel.shown then return HudLanes.fromBottomWindowY(bottom - 6, s) end
     local visible = MessageLogPanel.expanded and EXPANDED_LINES or COMPACT_LINES
     local lineH = E.fitWidth(LINE_H, s)
     local headerH = E.fitWidth(HEADER_H, s)
     -- bottom padding, header, gap and the lines
-    return Window:height() - (BOTTOM + headerH + 4 + visible * lineH) * s
+    return HudLanes.fromBottomWindowY(bottom + headerH + 4 + visible * lineH, s)
 end
 
 function MessageLogPanel.toggle()
@@ -165,11 +175,13 @@ function MessageLogPanel.render()
 
     local clickedExpand, clickedBottom, clickedHide = false, false, false
 
+    local bottomPad = game.docked and DOCKED_BOTTOM or flightBottomOffset(s)
+
     Gui:beginStackContainer()
     Gui:setScale(s)
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
     Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Bottom)
-    Gui:setPaddingEx(32, 0, 0, game.docked and 20 or BOTTOM)
+    Gui:setPaddingEx(32, 0, 0, bottomPad)
 
     Gui:beginVerticalContainer()
     -- Docked, a box round it: wider by its padding, so the lines and the

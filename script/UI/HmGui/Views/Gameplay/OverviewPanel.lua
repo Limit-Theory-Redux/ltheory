@@ -7,6 +7,7 @@ local BountyBadge = require("UI.BountyBadge")
 local SystemOverview = require("Modules.Navigation.Systems.SystemOverview")
 local ConstructComponents = require("Modules.Constructs.Components")
 local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
+local HudLanes = require("UI.HmGui.Components.Hud.HudLanes")
 
 -- The overview: what is in the star system, on the right of the screen (O
 -- opens and closes it). Drawn by the in-game view (InGame.lua); the list is
@@ -70,6 +71,9 @@ local WIDTH = 440
 local COL_ICON, COL_NAME, COL_KIND, COL_DIST = 20, 204, 84, 96
 local BAR_WIDTH = 10      -- wide enough to grab
 local ROW_HEIGHT = 24
+local TOP_PAD = 16
+local MIN_ROWS = 4
+local RIGHT_LANE_GAP = 12
 local DOUBLE_CLICK = 0.35 -- seconds
 local WHEEL_ROWS = 3      -- rows a notch of the wheel scrolls
 local CHIPS_PER_ROW = 4   -- filter buttons per row (they wrap: all seven never fit one)
@@ -614,18 +618,60 @@ local function followDrag(total, rows, s)
     scroll = drag.scroll + math.floor(moved * (total - rows) / travel + 0.5)
 end
 
+--- Non-row vertical chrome height (design pixels) of the expanded overview panel.
+---@param filterCount integer
+---@param s number
+---@return number
+local function chromeHeight(filterCount, s)
+    local bodyH = math.ceil(E.effectiveSize(E.type.body, s) * 1.35)
+    local labelH = math.ceil(E.effectiveSize(E.type.label, s) * 1.35)
+    local chipH = math.ceil(E.effectiveSize(12, s) * 1.35) + 8
+    local filterRows = math.max(1, math.ceil(math.max(1, filterCount) / CHIPS_PER_ROW))
+    local filtersH = filterRows * chipH + math.max(0, filterRows - 1) * CHIP_GAP
+    -- vertical padding (24) + 4 section gaps (16) + heading + filters + column headers + footer + safety buffer (8)
+    return 24 + 16 + bodyH + filtersH + labelH + labelH + 8
+end
+
+--- Compute the maximum visible rows that fit above any reserved bottom-right panel,
+--- keeping at least `MIN_ROWS` (up to `maxRows`) so the scrollbar remains usable.
+---@param maxRows integer
+---@param filterCount integer
+---@param s number
+---@return integer
+function OverviewPanel.computeVisibleRows(maxRows, filterCount, s)
+    local availH = HudLanes.rightEdgeAvailableHeight(TOP_PAD, RIGHT_LANE_GAP, 28, s)
+    local chromeH = chromeHeight(filterCount, s)
+    local budgetRows = math.floor((availH - chromeH) / ROW_HEIGHT)
+    local floorRows = math.min(MIN_ROWS, maxRows)
+    if budgetRows < floorRows then
+        return floorRows
+    end
+    if budgetRows > maxRows then
+        return maxRows
+    end
+    return budgetRows
+end
+
 --- The overview in brief, always on screen: the nearest few entries (the
 --- filters and the sort still apply), and the key that expands it. It takes
 --- no clicks, so it never holds the mouse.
 local BRIEF_ROWS = 7
+local BRIEF_ROW_H = 21
 drawBrief = function()
     local s = E.hudScale()
     local list = SystemOverview:visible()
+    local availH = HudLanes.rightEdgeAvailableHeight(TOP_PAD, RIGHT_LANE_GAP, 28, s)
+    local briefChrome = 26 + math.ceil(E.effectiveSize(E.type.body, s) * 1.35) + 10
+    local briefRows = math.floor((availH - briefChrome) / BRIEF_ROW_H)
+    if briefRows < 3 then briefRows = 3 end
+    if briefRows > BRIEF_ROWS then briefRows = BRIEF_ROWS end
+    local shown = math.min(#list, briefRows)
+
     Gui:beginStackContainer()
     Gui:setScale(s)
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
     Gui:setChildrenAlignment(AlignHorizontal.Right, AlignVertical.Top)
-    Gui:setPaddingTop(16)
+    Gui:setPaddingTop(TOP_PAD)
     Gui:beginStackContainer()
     Gui:setFixedWidth(306 + 20 + FADE + EDGE_PAD)
     E.fade("right", 306 + 20 + EDGE_PAD, FADE, 0.80)
@@ -640,7 +686,7 @@ drawBrief = function()
     Gui:text(ControlsHelp.keyOf(GeneralActions.Overview) or "R", E.mono(E.type.mono), DIM)
     Gui:endContainer()
     E.gap(1, 4)
-    for i = 1, math.min(#list, BRIEF_ROWS) do
+    for i = 1, shown do
         local entry = list[i]
         Gui:beginHorizontalContainer()
         nameCell("", entry, 24, 202, colorOf(entry), 12)
@@ -650,6 +696,10 @@ drawBrief = function()
     end
     if #list == 0 then cell("Nothing in range", 286, DIM, 12) end
     Gui:endContainer()
+    local panelPos, panelSize = Gui:containerPos(), Gui:containerSize()
+    local fallbackBottom = HudLanes.toWindowPx(TOP_PAD + briefChrome + math.max(1, shown) * BRIEF_ROW_H, s)
+    local bottomY = (panelSize.y > 0) and (panelPos.y + panelSize.y) or fallbackBottom
+    HudLanes.reserveTopRight(bottomY)
     Gui:endContainer()
     Gui:endContainer()
 end
@@ -704,7 +754,9 @@ function OverviewPanel.render()
     local s = E.hudScale()
     local cfg = Config.game.overview
     local list = SystemOverview:visible()
-    local rows = math.max(1, math.min(cfg.maxRows or 18, 16))
+    local filterCount = #SystemOverview:getFilterOrder()
+    local maxRows = math.max(1, math.min(cfg.maxRows or 18, 16))
+    local rows = OverviewPanel.computeVisibleRows(maxRows, filterCount, s)
     local total = #list
     -- A question on screen has the mouse: the list waits for it
     local modal = (game.confirmationShowing and game:confirmationShowing()) == true
@@ -731,7 +783,7 @@ function OverviewPanel.render()
     Gui:setScale(s)
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
     Gui:setChildrenAlignment(AlignHorizontal.Right, AlignVertical.Top)
-    Gui:setPaddingTop(16)
+    Gui:setPaddingTop(TOP_PAD)
 
     Gui:beginStackContainer()
     Gui:setFixedWidth(WIDTH + FADE + EDGE_PAD)
@@ -799,6 +851,11 @@ function OverviewPanel.render()
     cell(footer, WIDTH - 16, DIM, E.type.caption)
 
     Gui:endContainer()
+    local panelPos, panelSize = Gui:containerPos(), Gui:containerSize()
+    local shownRows = math.max(1, math.min(total, rows))
+    local fallbackBottom = HudLanes.toWindowPx(TOP_PAD + chromeHeight(filterCount, s) + shownRows * ROW_HEIGHT, s)
+    local bottomY = (panelSize.y > 0) and (panelPos.y + panelSize.y) or fallbackBottom
+    HudLanes.reserveTopRight(bottomY)
     Gui:endContainer()
     Gui:endContainer()
 

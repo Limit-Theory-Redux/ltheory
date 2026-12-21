@@ -502,12 +502,14 @@ local scenarioHud = {
 -- and what is news (the battle text, the travel drive) are not.
 local UIMouse = require("Input.UIMouse")
 local HudFocus = require("UI.HmGui.Components.Hud.HudFocus")
+local HudLanes = require("UI.HmGui.Components.Hud.HudLanes")
 local ContextMenuView = require("UI.HmGui.Views.Gameplay.ContextMenu")
 local function dimmed() Gui:setGroupAlpha(HudFocus.alpha()) end
 local function solid() Gui:setGroupAlpha(1) end
 InGame:addContent({ render = function()
     local game = Meridian
     HudFocus.update(game, (game and game.drawerTab ~= nil) or ContextMenuView.isOpen() or UIMouse.overPanel)
+    HudLanes.beginFrame()
     dimmed()
 end })
 
@@ -523,12 +525,18 @@ InGame:addContent(scenarioHud)
 InGame:addContent(travelBlock)
 InGame:addContent(scenarioText)
 InGame:addContent(cameraLabel)
+InGame:addContent({ render = function()
+    if hudVisible() and hud.cameraText ~= "" then
+        local s = E.hudScale()
+        local labelH = math.ceil(E.effectiveSize(20, s) * 1.3)
+        HudLanes.reserveTopCenter(HudLanes.toWindowPx(30 + labelH, s))
+    end
+end })
 InGame:addContent(pausedText)
 
 -- The panels: each claims the mouse while the cursor is on it (Input/UIMouse),
 -- and the answer is published after the last one
-local HudLanes = require("UI.HmGui.Components.Hud.HudLanes")
-InGame:addContent({ render = function() UIMouse.beginFrame(); HudLanes.beginFrame(); dimmed() end })
+InGame:addContent({ render = function() UIMouse.beginFrame(); dimmed() end })
 
 -- The action bar, bottom centre (the number keys), the guns after it
 local ActionBarPanel = require("UI.HmGui.Views.Gameplay.ActionBarPanel")

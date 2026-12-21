@@ -7,6 +7,7 @@ local PhysicsComponents = require("Modules.Physics.Components")
 local ConstructComponents = require("Modules.Constructs.Components")
 local CoreComponents = require("Modules.Core.Components")
 local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
+local HudLanes = require("UI.HmGui.Components.Hud.HudLanes")
 
 -- The targets, top centre: a card for each thing the player has targeted
 -- (Meridian:targetList), ships and rocks. A card shows what it is,
@@ -27,6 +28,8 @@ local E = require("UI.HmGui.Styles.EdgeStyle")
 local C = E.color
 
 local CARD_W, CARD_H = 220, 54
+local TOP_PAD = 22
+local LANE_GAP = 8
 
 
 ---@param value string
@@ -234,6 +237,7 @@ function TargetsPanel.render()
     end
 
     local s = E.hudScale()
+    local topY = HudLanes.topCenterNextY(TOP_PAD, LANE_GAP, s)
     local over = false
     local action, actionEntry = nil, nil
 
@@ -241,7 +245,7 @@ function TargetsPanel.render()
     Gui:setScale(s)
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
     Gui:setChildrenAlignment(AlignHorizontal.Center, AlignVertical.Top)
-    Gui:setPadding(0, 22)
+    Gui:setPaddingEx(0, topY, 0, 0)
 
     Gui:beginVerticalContainer()
     Gui:setChildrenAlignment(AlignHorizontal.Center, AlignVertical.Top)
@@ -257,6 +261,12 @@ function TargetsPanel.render()
     end
     Gui:endContainer()
     E.label(string.format("%d / %d locked", #list, game:maxTargets()), C.muted)
+    local stackPos, stackSize = Gui:containerPos(), Gui:containerSize()
+    local cardH = E.fitWidth(CARD_H, s)
+    local labelH = math.ceil(E.effectiveSize(E.type.label, s) * 1.35)
+    local fallbackBottom = HudLanes.toWindowPx(topY + cardH + 2 + labelH, s)
+    local bottomY = (stackSize.y > 0) and (stackPos.y + stackSize.y) or fallbackBottom
+    HudLanes.reserveTopCenter(bottomY)
     Gui:endContainer()
     Gui:endContainer()
 

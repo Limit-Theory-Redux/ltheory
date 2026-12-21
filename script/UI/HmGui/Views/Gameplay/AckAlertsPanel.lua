@@ -30,6 +30,8 @@ local AckAlertsPanel = {}
 local C = E.color
 local WIDTH = 380
 local TOP_PAD = 22
+local DOCKED_TOP_PAD = 146
+local LANE_GAP = 10
 local MAX_VISIBLE = 4
 local MAX_QUEUED = 24
 
@@ -132,8 +134,7 @@ function AckAlertsPanel.render()
     end
 
     local s = E.hudScale()
-    local hasTargets = (not game.docked) and game.targetList and #game:targetList() > 0
-    local topY = game.docked and 146 or (hasTargets and 88 or TOP_PAD)
+    local topY = game.docked and DOCKED_TOP_PAD or HudLanes.topCenterNextY(TOP_PAD, LANE_GAP, s)
     local mousePressed = Input:mouse():isPressed(MouseControl.Left)
     local anyOver = false
     local dismissId = nil
@@ -263,9 +264,12 @@ function AckAlertsPanel.render()
     end
 
     local stackPos, stackSize = Gui:containerPos(), Gui:containerSize()
+    local headerH = E.fitWidth(24, s)
+    local cardEstH = E.fitWidth(54, s)
+    local fallbackBottom = HudLanes.toWindowPx(topY + headerH + shown * (cardEstH + 5), s)
     local bottomY = (stackSize.y > 0)
         and (stackPos.y + stackSize.y)
-        or ((topY + 22 + shown * 54) * s)
+        or fallbackBottom
     HudLanes.reserveTopCenter(bottomY)
 
     Gui:endContainer()

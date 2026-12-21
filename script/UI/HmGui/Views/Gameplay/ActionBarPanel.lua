@@ -28,7 +28,26 @@ local GUNS_GAP = 14  -- between the slots and the guns, a rule in the middle
 local WeaponsPanel = require("UI.HmGui.Views.Gameplay.WeaponsPanel")
 local HarvestReadout = require("UI.HmGui.Views.Gameplay.HarvestReadout")
 local HudFocus = require("UI.HmGui.Components.Hud.HudFocus")
+local HudLanes = require("UI.HmGui.Components.Hud.HudLanes")
 local DRAG_START = 6 -- pixels the cursor moves before a press is a drag
+
+--- Compute the bar's design-pixel width for `nSlots` action slots and `nGuns` weapon dials.
+---@param nSlots integer
+---@param nGuns integer
+---@return number
+function ActionBarPanel.estimateWidth(nSlots, nGuns)
+    local w = 0
+    if nSlots > 0 then
+        w = w + nSlots * W + (nSlots - 1) * GAP
+    end
+    if nGuns > 0 then
+        if nSlots > 0 then
+            w = w + GAP + GUNS_GAP + GAP
+        end
+        w = w + nGuns * WeaponsPanel.SIZE + (nGuns - 1) * 6
+    end
+    return w
+end
 
 --- The press being followed: { slot, x, y, dragging }.
 local press = nil
@@ -170,6 +189,23 @@ function ActionBarPanel.render()
             if WeaponsPanel.drawSlot(info, WeaponsPanel.SIZE) then gunHovered = true end
         end
         Gui:endContainer()
+    end
+    local barPos, barSize = Gui:containerPos(), Gui:containerSize()
+    local fallbackW = HudLanes.toWindowPx(ActionBarPanel.estimateWidth(n, guns and #guns or 0), s)
+    ---@type number
+    local leftX
+    ---@type number
+    local rightX
+    if barSize.x > 0 then
+        leftX = barPos.x
+        rightX = barPos.x + barSize.x
+    else
+        local winW = Window:width()
+        leftX = (winW - fallbackW) * 0.5
+        rightX = leftX + fallbackW
+    end
+    if rightX > leftX then
+        HudLanes.reserveBottomCenter(leftX, rightX)
     end
     Gui:endContainer()
     Gui:endContainer()
