@@ -328,6 +328,7 @@ function PlayerStations:updateEconomy(dt)
         return a.station.id < b.station.id
     end)
     local decay = cfg.diminishingDecay or 1.0
+    ---@type number
     local decayedTotal = 0
     for rank, item in ipairs(eligible) do
         item.raw = item.raw * (decay ^ (rank - 1))
@@ -335,11 +336,10 @@ function PlayerStations:updateEconomy(dt)
     end
 
     -- Global hourly cap across all outposts combined
+    ---@type number
     local globalCap = (cfg.globalHourlyCap or 0) * hours
-    local scale = 1.0
-    if globalCap > 0 and decayedTotal > globalCap then
-        scale = globalCap / decayedTotal
-    end
+    ---@type number
+    local scale = (globalCap > 0 and decayedTotal > globalCap) and (globalCap / decayedTotal) or 1.0
 
     local totalBonus = 0
     for _, item in ipairs(eligible) do

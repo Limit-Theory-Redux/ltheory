@@ -235,7 +235,7 @@
     "tools/economy-scenarios/hull-upgrades.lua": 29,
     "tools/economy-scenarios/lunar-mining.lua": 11,
     "tools/economy-scenarios/market-events.lua": 18,
-    "tools/economy-scenarios/player-outposts.lua": 9,
+    "tools/economy-scenarios/player-outposts.lua": 8,
     "tools/economy-scenarios/registry.lua": 1,
     "tools/economy-scenarios/salvager.lua": 25,
     "tools/economy-scenarios/station-equity.lua": 5,

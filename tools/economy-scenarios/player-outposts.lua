@@ -23,10 +23,19 @@ local PlayerOutposts = {
 ---@return ProductionDefinition|nil
 local function pickBestRecipe(key, ctx)
     local recipes = PlayerStations:recipes(key)
-    local best, bestRate = nil, nil
-    local fallback, fallbackRate = nil, nil
+    ---@type ProductionDefinition|nil
+    local best = nil
+    ---@type number|nil
+    local bestRate = nil
+    ---@type ProductionDefinition|nil
+    local fallback = nil
+    ---@type number|nil
+    local fallbackRate = nil
     for _, recipe in ipairs(recipes) do
-        local cost, worth = 0, 0
+        ---@type number
+        local cost = 0
+        ---@type number
+        local worth = 0
         local ok = true
         local stocked = true
         for _, entry in ipairs(recipe.inputs) do
@@ -43,6 +52,7 @@ local function pickBestRecipe(key, ctx)
                 local _, bid = ctx.bestQuote(entry.item.id, "bid")
                 worth = worth + (bid or 0) * entry.count
             end
+            ---@type number
             local rate = (worth - cost) / math.max(1, recipe.duration)
             if stocked and (not bestRate or rate > bestRate) then
                 best, bestRate = recipe, rate
@@ -136,6 +146,7 @@ function PlayerOutposts.update(actor, dt, ctx)
         end
         actor.spent = actor.spent + (before - ctx.PlayerWallet:get())
 
+        ---@type table<integer, integer>
         local madeBefore = {}
         for _, entry in ipairs(actor.recipe.outputs) do
             madeBefore[entry.item.id] = hangar:count(entry.item.id)

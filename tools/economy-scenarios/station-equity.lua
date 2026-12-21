@@ -21,7 +21,7 @@ local StationEquityScenario = {
 --- Build a headless game facade with numeric station keys ("1:1", "1:2", ...)
 --- as required by `StationEquity:value` and `StationEquity:canBuy`.
 ---@param ctx EconomySimContext
----@return Meridian, { key: string, label: string, entity: unknown, faction: string }[]
+---@return Meridian, { key: string, label: string, entity: Entity, faction: string }[]
 local function buildEquityGame(ctx)
     local docks = {}
     for idx, station in ipairs(ctx.homeStations) do
@@ -148,11 +148,12 @@ function StationEquityScenario.selftest(ctx, check)
     if dock then
         local Economy = require("Modules.Economy.Components")
         local StationTradeSystem = require("Modules.Economy.Systems.StationTradeSystem")
-        local stock = dock.entity:get(Economy.Stock)
+        local stock = dock.entity:get(Economy.Stock) --[[@as StockComponent|nil]]
         local listing = StationTradeSystem:listing(dock.entity)
         local row = listing and listing[1]
         if stock and row then
             local target = StationTradeSystem:targetStock(dock.entity, row.item.id) or 10
+            ---@type integer
             local have = stock:count(row.item.id)
             if have < target then
                 stock:add(row.item.id, math.ceil(target - have))

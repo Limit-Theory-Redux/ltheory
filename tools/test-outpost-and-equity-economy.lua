@@ -10,13 +10,26 @@
       luajit tools/test-outpost-and-equity-economy.lua
 ----------------------------------------------------------------------------]]
 
-local repoRoot = (function()
+---@return string
+local function resolveRepoRoot()
     local thisFile = debug.getinfo(1, "S").source:gsub("^@", "")
     return thisFile:match("^(.*)[/\\]tools[/\\][^/\\]+$") or "."
-end)()
+end
 
-local HeadlessEconomy = dofile(repoRoot .. "/tools/lib/headless-economy.lua")
+local repoRoot = resolveRepoRoot()
+
+package.path = table.concat({
+    repoRoot .. "/tools/?.lua",
+    repoRoot .. "/script/?.lua",
+    repoRoot .. "/script/?/__init__.lua",
+    package.path,
+}, ";")
+
+local HeadlessEconomy = require("lib.headless-economy")
 local env = HeadlessEconomy.setup({ repoRoot = repoRoot })
+
+local Items = require("Shared.Registries.Items")
+local Productions = require("Shared.Registries.Productions")
 
 local PlayerWallet = require("Modules.Economy.Managers.PlayerWallet")
 local PlayerStations = require("Modules.Economy.Managers.PlayerStations")
@@ -29,6 +42,8 @@ local Factions = require("Modules.NPC.Factions")
 local Economy = require("Modules.Economy.Components")
 
 local passed, failed = 0, 0
+---@param cond boolean
+---@param msg string
 local function check(cond, msg)
     if cond then
         passed = passed + 1
@@ -39,30 +54,41 @@ local function check(cond, msg)
     end
 end
 
+---@param idx integer
+---@return OutpostAnchor
 local function makeAnchor(idx)
-    return { id = "o:1:" .. tostring(idx), kind = "orbit", position = { x = idx * 100, y = 0, z = 0 } }
+    return ({ id = "o:1:" .. tostring(idx), kind = "orbit", position = { x = idx * 100, y = 0, z = 0 } }) --[[@as OutpostAnchor]]
 end
 
+---@param name string
+---@param seed integer
+---@return HeadlessEntity
 local function makeLiveStation(name, seed)
     local st = env.makeEntity(name)
-    st:add(env.SeedStub(seed))
-    st:add(env.StockComponent())
-    st:add(env.ProductionComponent())
-    st:add(env.WorkforceComponent(40))
-    st:add(env.OrderBookComponent())
+    local SeedStub = env.SeedStub --[[@as fun(seed: integer): unknown]]
+    local StockComponent = env.StockComponent --[[@as fun(): unknown]]
+    local ProductionComponent = env.ProductionComponent --[[@as fun(): unknown]]
+    local WorkforceComponent = env.WorkforceComponent --[[@as fun(workers: integer): unknown]]
+    local OrderBookComponent = env.OrderBookComponent --[[@as fun(): unknown]]
+    st:add(SeedStub(seed))
+    st:add(StockComponent())
+    st:add(ProductionComponent())
+    st:add(WorkforceComponent(40))
+    st:add(OrderBookComponent())
     local rng = RNG.Create(seed)
     -- Seed a few traded items via StationTradeSystem:stock
+    ---@type integer[]
     local oreIds = {}
-    for id = 1, env.Items:getItemCount() do
-        local def = env.Items:getDefinition(id)
+    for id = 1, Items:getItemCount() do
+        local def = Items:getDefinition(id)
         if def and def.group == "Ore" then
             oreIds[#oreIds + 1] = def.id
             if #oreIds >= 3 then break end
         end
     end
-    local prod = st:get(Economy.Production)
+    local prod = st:get(Economy.Production) --[[@as ProductionComponent]]
     local added = 0
-    for _, recipe in ipairs(env.Productions:getAll()) do
+    for _, recipe in ipairs(Productions:getAll()) do
         if #recipe.inputs > 0 and #recipe.outputs > 0 then
             prod:addRecipe(recipe.id)
             added = added + 1
@@ -179,6 +205,7 @@ do
     -- Deploy 6 heavily active trading posts: verify diminishing returns and global hourly cap
     PlayerStations:reset()
     PlayerWallet.balance = 1000000
+    ---@type string[]
     local keys = {}
     for i = 1, 6 do
         local st = assert(PlayerStations:deploy("trading", 1, makeAnchor(i), "Alpha"))
@@ -225,7 +252,7 @@ do
     PlayerStations:deploy("refinery", 1, makeAnchor(1), "Alpha")
     local snap = PlayerStations:snapshot()
     -- Simulate a legacy save with no extra fields
-    check(snap.stations[1]._activity == nil and snap._economyTimer == nil,
+    check(rawget(snap.stations[1], "_activity") == nil and rawget(snap, "_economyTimer") == nil,
         "snapshot omits transient in-memory activity fields")
     PlayerStations:restore(snap)
     check(#PlayerStations:all() == 1 and PlayerStations:all()[1].kind == "refinery",
@@ -241,12 +268,12 @@ do
     setupPolity()
 
     local st1 = makeLiveStation("Alpha Hub", 101)
-    local game = {
+    local game = ({
         currentSystemId = 1,
         npcs = { places = { docks = { { key = "1:1", label = "Alpha Hub", entity = st1, faction = "test_polity" } } } },
-    }
+    }) --[[@as Meridian]]
 
-    local stock = st1:get(Economy.Stock)
+    local stock = st1:get(Economy.Stock) --[[@as StockComponent]]
     local listing = StationTradeSystem:listing(st1)
     local row = assert(listing[1], "station has at least one traded item")
     local target = StationTradeSystem:targetStock(st1, row.item.id) or 10
@@ -260,9 +287,10 @@ do
         string.format("live dock: glut lowers valuation (%.0f < %.0f)", valGlutted, valAtTarget))
 
     -- Untargeted item dumped onto shelves must not raise valuation
+    ---@type integer|nil
     local untargetedId = nil
-    for id = 1, env.Items:getItemCount() do
-        local def = env.Items:getDefinition(id)
+    for id = 1, Items:getItemCount() do
+        local def = Items:getDefinition(id)
         if def and (StationTradeSystem:targetStock(st1, def.id) or 0) == 0 then
             untargetedId = def.id
             break
@@ -308,7 +336,7 @@ do
 
     local st1 = makeLiveStation("Cap Hub 1", 301)
     local st2 = makeLiveStation("Cap Hub 2", 302)
-    local game = {
+    local game = ({
         currentSystemId = 1,
         npcs = {
             places = {
@@ -318,7 +346,7 @@ do
                 },
             },
         },
-    }
+    }) --[[@as Meridian]]
 
     -- Buy majority in station 1 and set high synthetic values on 2 stakes to trigger global cap
     local ok1 = StationEquity:buy(game, "1:1", "Cap Hub 1", 60)
