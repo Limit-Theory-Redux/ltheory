@@ -116,8 +116,12 @@ challenges it: on Cloudflare, if Bot Fight Mode or a WAF rule is on for the
 zone, add a skip rule for the path `/v1/crash` on that hostname, and do not
 put Cloudflare Access in front of it.
 
-The relay takes the client address from the `cf-connecting-ip` header that
-Cloudflare sets, for the per-address rate limit.
+The relay only trusts the `cf-connecting-ip` header when the TCP peer matches
+`TRUSTED_PROXIES` (comma-separated IPs or CIDRs); otherwise it uses the peer's
+socket address. Set `TRUSTED_PROXIES` to the `cloudflared` address or the
+`crash-relay-network` Docker subnet (or `127.0.0.1,::1` when `cloudflared` runs
+on the host) so clients are rate-limited individually instead of sharing the
+tunnel's address.
 
 ### 6. The game repository's secrets
 
@@ -152,6 +156,7 @@ report; later reports of the same crash are comments on it.
 | `RATE_PER_HOUR` | `30` | Reports per install, and per address, an hour |
 | `GLOBAL_PER_HOUR` | `300` | Reports from everyone together an hour |
 | `NEW_CRASHES_PER_HOUR` | `20` | New crashes (new issues) an hour; more are answered 429 and the game sends them again next launch |
+| `TRUSTED_PROXIES` | (empty) | Comma-separated proxy IPs or CIDRs allowed to set `cf-connecting-ip` (e.g. `127.0.0.1,::1` or the Docker bridge subnet for `cloudflared`) |
 
 ## How it guards itself
 
