@@ -188,12 +188,17 @@ local function historyPanel(_station, item, W, H)
     StationFrame.panel(W, H)
     local samples, at = nil, nil
     if item and key then samples, at = PriceHistory:get(key, item.id) end
-    local lo, hi, first, latest = math.huge, -math.huge, nil, nil
+    ---@type number
+    local lo = math.huge
+    ---@type number
+    local hi = -math.huge
+    local first, latest = nil, nil
     if samples then
         for i = 1, #samples do
             local v = samples[i]
             if v then
-                lo, hi = math.min(lo, v), math.max(hi, v)
+                if v < lo then lo = v end
+                if v > hi then hi = v end
                 first = first or v
                 latest = v
             end

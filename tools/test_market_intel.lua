@@ -166,6 +166,7 @@ local function bruteForceBestSpreads(intel, galaxy, fromId, now, limit, opts)
                             if def then
                                 local margin = other.bid - quote.ask
                                 local roi = margin / quote.ask
+                                ---@type integer
                                 local units = 1
                                 if maxBudget and maxBudget > 0 then
                                     units = math.max(1, math.floor(maxBudget / quote.ask))
@@ -173,7 +174,7 @@ local function bruteForceBestSpreads(intel, galaxy, fromId, now, limit, opts)
                                 local mass = def.mass or 1
                                 if cargoCap and cargoCap > 0 and mass > 0 then
                                     local maxByHold = math.max(1, math.floor(cargoCap / mass))
-                                    units = math.min(units, maxByHold)
+                                    if maxByHold < units then units = maxByHold end
                                 end
                                 local tripProfit = units * margin
                                 ---@type TestSpreadEntry
