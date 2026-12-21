@@ -16,7 +16,9 @@
 
 use std::hash::{BuildHasher, Hasher};
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::sync::Mutex;
+use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
 
 use regex::{NoExpand, RegexBuilder};
 use tracing::{debug, info, warn};
@@ -26,6 +28,12 @@ use tracing::{debug, info, warn};
 /// `script/Config/App.lua`).
 const PREF_ORG: &str = "Meridian";
 const PREF_APP: &str = "Meridian";
+
+/// The upload thread, while it may still be going.
+static UPLOAD: Mutex<Option<JoinHandle<()>>> = Mutex::new(None);
+/// How long the game waits at exit for an upload still going: a game that
+/// dies while starting up would otherwise end it before anything is sent.
+const WAIT_AT_EXIT: Duration = Duration::from_secs(10);
 
 /// At most this many reports a launch; the rest wait for the next.
 const MAX_PER_LAUNCH: usize = 10;
@@ -82,11 +90,41 @@ pub fn upload_at_launch() {
     // The install id: a random name for this install that lets the relay
     // tell "one player, ten crashes" from "ten players"
     let install = install_id(&pref_dir);
+    info!(
+        "Crash upload: sending {} report(s) in the background",
+        pending.len()
+    );
     let spawned = std::thread::Builder::new()
         .name("crash-upload".into())
         .spawn(move || send_all(&url, &key, &install, pending));
-    if let Err(e) = spawned {
-        warn!("Crash upload: could not start the thread: {e}");
+    match spawned {
+        Ok(handle) => {
+            if let Ok(mut u) = UPLOAD.lock() {
+                *u = Some(handle);
+            }
+        }
+        Err(e) => warn!("Crash upload: could not start the thread: {e}"),
+    }
+}
+
+/// Before the process ends: give an upload still going up to `WAIT_AT_EXIT`
+/// to finish. What it has not sent by then goes on the next launch.
+pub fn finish() {
+    let Some(handle) = UPLOAD.lock().ok().and_then(|mut u| u.take()) else {
+        return;
+    };
+    // The upload thread itself panicking: it cannot wait for itself
+    if handle.thread().id() == std::thread::current().id() {
+        return;
+    }
+    let deadline = Instant::now() + WAIT_AT_EXIT;
+    while !handle.is_finished() && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    if handle.is_finished() {
+        let _ = handle.join();
+    } else {
+        info!("Crash upload: still sending at exit; the rest go on the next launch");
     }
 }
 

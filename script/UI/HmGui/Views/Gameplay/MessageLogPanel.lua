@@ -180,7 +180,7 @@ function MessageLogPanel.render()
         Gui:setPadding(12, 10)
         Gui:setBackgroundColor(E.alpha(C.panel, 0.94))
         Gui:setBorderWidth(1)
-        Gui:setBorderColor(E.alpha(C.accent, 0.35))
+        Gui:setBorderColor(E.alpha(C.teal, 0.35))
     end
     local over = Gui:isMouseOver(FocusType.Scroll)
 

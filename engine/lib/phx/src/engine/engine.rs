@@ -51,6 +51,7 @@ fn on_ffi_panic(function: &str, message: &str) {
     }
     // Written by the Lua handler already, or now without its traceback
     crate::crash::write_report(&error, "");
+    crate::crash_upload::finish();
     std::process::exit(1);
 }
 
@@ -137,6 +138,7 @@ impl Engine {
                 let thread = std::thread::current();
                 let name = thread.name().unwrap_or("unnamed");
                 crate::crash::write_report(&format!("panic on thread '{name}': {message}"), "");
+                crate::crash_upload::finish();
                 std::process::exit(1);
             }
         }));
@@ -247,6 +249,7 @@ impl Engine {
         if let Err(err) = build_event_loop().run_app(&mut app_state) {
             error!("Event loop error: {err}");
         }
+        crate::crash_upload::finish();
     }
 
     pub fn call_lua(&self, func_name: &str) -> Result<(), mlua::Error> {
@@ -731,6 +734,7 @@ impl Engine {
     }
 
     pub fn terminate() {
+        crate::crash_upload::finish();
         std::process::exit(0);
     }
 
