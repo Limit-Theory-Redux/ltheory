@@ -339,8 +339,12 @@ function WorldLabelRenderSystem:draw(labeledEntities, skip)
     if pulseAt then
         local t = pulseAt:getElapsed()
         if t < PULSE_TIME then
+            ---@type number
             local far = 0
-            for i = 1, #candidates do far = math.max(far, candidates[i].dist) end
+            for i = 1, #candidates do
+                local d = candidates[i].dist
+                if d > far then far = d end
+            end
             local u = t / PULSE_TIME
             sweep = { radius = far * (1 - (1 - u) * (1 - u)), fade = far * 0.08 + 1e-6 }
         end
