@@ -62,7 +62,7 @@
     "script/Core/Util/Inspect.lua": 30,
     "script/Core/Util/Jit.lua": 7,
     "script/Core/Util/Namespace.lua": 4,
-    "script/Core/Util/PayloadConverter.lua": 9,
+    "script/Core/Util/PayloadConverter.lua": 8,
     "script/Core/Util/RequireAll.lua": 14,
     "script/Core/Util/TableLengthMetamethod.lua": 1,
     "script/Core/Util/WorkerFunction.lua": 1,
