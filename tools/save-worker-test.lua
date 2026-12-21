@@ -72,7 +72,6 @@ end
 -- Reference (pre-optimization) SaveCodec.encode for byte-identity verification
 ------------------------------------------------------------------------------
 ---@class SaveTable
----@alias SaveKey string|number|boolean
 ---@alias SaveValue nil|boolean|number|string|SaveTable|function
 
 ---@type fun(value: SaveValue): string

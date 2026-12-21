@@ -15,7 +15,7 @@ ComponentState.__index = ComponentState
 ---@field background Color
 ---@field highlight Color
 ---@field text Color
----@field clickArea Color
+---@field clickArea { border: Color, checked: Color, notChecked: Color }
 ---@field thumb Color
 ---@field selected Color
 ---@field [string] Color
@@ -63,7 +63,7 @@ ComponentState.__index = ComponentState
 ---@field showGrid fun(): boolean
 ---@field contents fun(): (UIComponent|UILayout|(fun(): UIComponent|UILayout))[]
 ---@field cells fun(): UILayoutGridCell|UILayoutGridCell[]|nil
----@field clickArea fun(): { size: UISize, borderWidth: number }
+---@field clickArea fun(): { size: { [1]: number, [2]: number }, borderWidth: number }
 ---@field minValue fun(): number
 ---@field maxValue fun(): number
 ---@field increment fun(): number

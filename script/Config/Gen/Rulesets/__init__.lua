@@ -36,8 +36,8 @@ return {
 ---@class Condition
 ---@field type GenCondition
 ---@field criteria? table<string, unknown>
----@field ranges? { min: number, max: number, minSize?: number, maxSize?: number, minTemp?: number, maxTemp?: number, minGravity?: number, maxGravity?: number, minWidth?: number, maxWidth?: number, minDensity?: number, maxDensity?: number, minDistance?: number, maxDistance?: number, minLuminosity?: number, maxLuminosity?: number, weights?: table<integer, number>, itemWeights?: table<integer, table<string, number>>, value?: RuleValue }[]
----@field types? table<integer, { min?: number, max?: number, chance?: number, value?: RuleValue, weights?: table<integer, number> }>
+---@field ranges? { min: number, max: number, minSize?: number, maxSize?: number, minTemp?: number, maxTemp?: number, minGravity?: number, maxGravity?: number, minWidth?: number, maxWidth?: number, minDensity?: number, maxDensity?: number, minDistance?: number, maxDistance?: number, minLuminosity?: number, maxLuminosity?: number, weights?: table<TableKey, number>, itemWeights?: table<integer, table<string, number>>, value?: RuleValue }[]
+---@field types? table<string|integer, { min?: number, max?: number, chance?: number, value?: RuleValue, weights?: table<TableKey, number> }>
 
 ---@class Ruleset
 ---@field name string

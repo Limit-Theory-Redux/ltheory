@@ -77,6 +77,8 @@ local function writeVarint(out, n)
     until n == 0
 end
 
+---@alias SaveKey string|number|boolean
+
 ---@param a SaveKey
 ---@param b SaveKey
 ---@return boolean
