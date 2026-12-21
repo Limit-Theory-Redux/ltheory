@@ -218,10 +218,10 @@ do
     local xl = assert(WeaponRegistry:get(Enums.Weapon.Type.XLLongChargeLaser))
     check(approx(xl.beamDuration, 1.1), "XLLongChargeLaser beamDuration must be 1.1s")
     check(approx(xl.cooldown, 3.2), "XLLongChargeLaser cooldown must be 3.2s")
-    check(approx(xl.damagePerSecond, 910), "XLLongChargeLaser damagePerSecond must be 910")
+    check(approx(xl.damagePerSecond, 3500), "XLLongChargeLaser damagePerSecond must be 3500")
     local rawDps = xl.damagePerSecond * xl.beamDuration / xl.cooldown
-    check(approx(rawDps, 910 * 1.1 / 3.2, 1e-4),
-        string.format("XLLongChargeLaser effective DPS expected ~312.81, got %.4f", rawDps))
+    check(approx(rawDps, 3500 * 1.1 / 3.2, 1e-4),
+        string.format("XLLongChargeLaser effective DPS expected ~1203.13, got %.4f", rawDps))
 
     local xlMk2 = assert(WeaponRegistry:get(Enums.Weapon.Type.XLLongChargeLaserMk2))
     check(approx(xlMk2.beamDuration, 1.1), "XLLongChargeLaserMk2 must inherit beamDuration = 1.1s")

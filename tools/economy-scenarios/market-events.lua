@@ -31,21 +31,32 @@ local MarketEventsScenario = {
 ---@param ctx EconomySimContext
 ---@return Meridian
 local function buildEventGame(ctx)
-    ---@type { systems: table<integer, { id: integer, name: string, hostility: integer }>, links: { id: integer, a: integer, b: integer }[] }
+    ---@type { systems: table<integer, { id: integer, name: string, hostility: integer, links: integer[] }>, links: { id: integer, a: integer, b: integer }[] }
     local galaxy = { systems = {}, links = {} }
     for _, sys in ipairs(ctx.systems) do
-        galaxy.systems[sys.index] = {
-            id = sys.index,
-            name = "System " .. sys.index,
+        local idx = sys.index --[[@as integer]]
+        galaxy.systems[idx] = {
+            id = idx,
+            name = "System " .. idx,
             hostility = ctx.args.level or 1,
+            links = {},
         }
+    end
+    for _, sys in ipairs(ctx.systems) do
+        local idx = sys.index --[[@as integer]]
+        local sysA = galaxy.systems[idx]
         for _, there in ipairs(sys.links or {}) do
-            if sys.index < there.index then
-                galaxy.links[#galaxy.links + 1] = {
-                    id = #galaxy.links + 1,
-                    a = sys.index,
-                    b = there.index,
+            local otherIdx = there.index --[[@as integer]]
+            if idx < otherIdx then
+                local linkId = #galaxy.links + 1
+                galaxy.links[linkId] = {
+                    id = linkId,
+                    a = idx,
+                    b = otherIdx,
                 }
+                local sysB = galaxy.systems[otherIdx]
+                if sysA then sysA.links[#sysA.links + 1] = linkId end
+                if sysB then sysB.links[#sysB.links + 1] = linkId end
             end
         end
     end

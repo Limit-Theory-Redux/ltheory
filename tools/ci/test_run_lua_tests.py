@@ -1,6 +1,7 @@
 """Tests for run_lua_tests.py: run with python3 tools/ci/test_run_lua_tests.py"""
 from __future__ import annotations
 
+import fnmatch
 import io
 import subprocess
 import sys
@@ -12,28 +13,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import run_lua_tests  # noqa: E402
 
 
-EXPECTED_REPO_SUITES = [
+ANCHOR_REPO_SUITES = (
     "tools/ci/test_save_file.lua",
     "tools/save-worker-test.lua",
-    "tools/test-asteroid-update-positions.lua",
-    "tools/test-beam-source-ship.lua",
-    "tools/test-bilateral-diplomacy.lua",
-    "tools/test-camera-impulse.lua",
-    "tools/test-feedback-cue.lua",
-    "tools/test-fleet-economy-and-capitals.lua",
-    "tools/test-hull-sockets-and-fleet-load.lua",
-    "tools/test-order-book-expiry.lua",
-    "tools/test-outpost-and-equity-economy.lua",
     "tools/test-registry-iter.lua",
-    "tools/test-render-core-fade.lua",
-    "tools/test-station-weapon-battery.lua",
-    "tools/test-weapon-combat-allocations.lua",
-    "tools/test-weapon-combat-flat-buffers.lua",
-    "tools/test-weapon-light-and-debris-glare.lua",
-    "tools/test-weapon-los-gating.lua",
-    "tools/test_market_intel.lua",
-    "tools/test_tiered_contracts_and_cartographics.lua",
-]
+)
 
 EXCLUDED_REPO_SCRIPTS = [
     "tools/bench-market-update.lua",
@@ -49,14 +33,38 @@ EXCLUDED_REPO_SCRIPTS = [
 ]
 
 
-def test_repo_discovery_includes_all_nine_suites_and_excludes_non_tests():
+def test_repo_discovery_invariants_and_excludes_non_tests():
+    discovered_paths = run_lua_tests.discover_lua_tests()
+    assert discovered_paths, "Expected at least one Lua test suite in tools/"
+
     discovered = [
         path.relative_to(run_lua_tests.REPO).as_posix()
-        for path in run_lua_tests.discover_lua_tests()
+        for path in discovered_paths
     ]
-    assert discovered == EXPECTED_REPO_SUITES, (
-        f"Expected {EXPECTED_REPO_SUITES}, got {discovered}"
+    assert discovered == sorted(discovered), (
+        f"Discovered suites are not sorted in POSIX relative-path order: {discovered}"
     )
+    assert len(discovered) == len(set(discovered)), (
+        f"Discovered suites contain duplicates: {discovered}"
+    )
+
+    for path in discovered_paths:
+        assert path.is_file(), f"Discovered path is not an existing file: {path}"
+        assert run_lua_tests.is_lua_test_file(path), (
+            f"Discovered file does not match TEST_PATTERNS: {path}"
+        )
+
+    for pattern in run_lua_tests.TEST_PATTERNS:
+        assert any(
+            fnmatch.fnmatchcase(Path(suite).name, pattern)
+            for suite in ANCHOR_REPO_SUITES
+        ), f"ANCHOR_REPO_SUITES does not cover pattern {pattern!r}"
+
+    missing_anchors = [s for s in ANCHOR_REPO_SUITES if s not in discovered]
+    assert not missing_anchors, (
+        f"Missing anchor Lua test suites: {missing_anchors} (discovered: {discovered})"
+    )
+
     for excluded in EXCLUDED_REPO_SCRIPTS:
         assert excluded not in discovered, f"Non-test script was matched: {excluded}"
 

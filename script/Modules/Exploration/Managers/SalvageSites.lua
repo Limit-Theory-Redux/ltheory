@@ -740,6 +740,12 @@ function SalvageSites:discoverSite(site, game, silent)
     site.discovered = true
     self:ensureAnchor(site)
     self:syncPersisted(site)
+    if not site.transient then
+        local sysId = site.systemId or (game and game.currentSystemId) or self.currentSystemId
+        if sysId then
+            require("Modules.Exploration.Managers.SystemSurveyLog"):recordSalvageSite(sysId, site, game)
+        end
+    end
     if not silent and game then
         if Sfx and Sfx.cue then Sfx.cue("discovery_salvage") end
         ShipVoice.play("salvage_detected")
@@ -1040,6 +1046,10 @@ function SalvageSites:checkCleared(site, game)
     if site.transient then return true end
     site.clearedAt = now()
     self:syncPersisted(site)
+    local sysId = site.systemId or (game and game.currentSystemId) or self.currentSystemId
+    if sysId then
+        require("Modules.Exploration.Managers.SystemSurveyLog"):recordSalvageSite(sysId, site, game)
+    end
     -- Gone from the HUD, the overview and the map
     if game then
         game:notify(string.format("Salvage site cleared: %s", site.name), { 0.45, 0.95, 0.65 })
