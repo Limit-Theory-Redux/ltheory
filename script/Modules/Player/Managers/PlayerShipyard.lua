@@ -78,8 +78,10 @@ end
 ---@field slots SlotsComponent|nil Its slots and their modules, once its hull is made
 ---@field guns table<string, string>|nil Its guns' names by mount role, once its hull is made
 
--- Each design's hull and slots, once worked out, by "<kind>:<seed>".
-local designs = {}
+-- Each design's hull and slots, once worked out, by "<kind>:<seed>", for one player: the id of
+-- `designsFor`. Another player (a new or loaded game's) starts afresh, as a design's hull config
+-- comes from its owner (`hullConfigOf`) and a seed may come back.
+local designs, designsFor = {}, nil
 
 ---@param kind string
 ---@return integer The player's ships of `kind`
@@ -100,6 +102,7 @@ end
 function PlayerShipyard.designOf(kind, now)
     local s, def, player = spawner(), ShipKinds[kind], PlayerManager:getPlayer()
     if not def or not player then return nil end
+    if designsFor ~= player.id then designs, designsFor = {}, player.id end
     local seeds, held = s:designsOf(player, def)
     local index = owned(kind) % #seeds + 1
     local seed = seeds[index]

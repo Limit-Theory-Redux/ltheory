@@ -7,7 +7,7 @@
 -- mining laser's; the Ship overview reads the power, the capacitor's banks, each gun's weapon group and
 -- what the hold sells for; the Shipyard prices each ship as its hull plus its modules, charges that,
 -- names a fighter's guns (the fighter bought carries them), offers the kind's next design after a sale,
--- counts the yard's hulls and asks before a Buy. An
+-- counts the yard's hulls, asks before a Buy and works a design out again for another player. An
 -- operation whose step names the hauler assigns it while it runs, the ledger books the ships bought, the
 -- finances add up the net worth, book the period and keep the moves, the price history samples the
 -- markets and a course plotted while docked is kept; the Cargo hold's sale sells part of a stack (the
@@ -20,6 +20,7 @@
 --
 -- Design: doc/script/docked-screens.md
 
+local Registry            = require('Core.ECS.Registry')
 local PhysicsComponents   = require('Modules.Physics.Components')
 local Scenarios           = require('Config.Scenarios')
 local SpawnerSystem       = require('Modules.Spawning.Systems.SpawnerSystem')
@@ -189,6 +190,24 @@ function DockedScreensTest:checkShipyard()
         "a miner comes with its mining laser and a fighter with its guns")
     self:check(byKind.Hauler and byKind.Fighter and byKind.Hauler.price ~= byKind.Fighter.price,
         "each kind costs its own price")
+    self:checkDesignOwner()
+end
+
+---A design worked out for one player is not another's: a new or loaded game's player, whose hull config
+---may differ, gets the design worked out again, even on the same seed.
+function DockedScreensTest:checkDesignOwner()
+    local mine = PlayerShipyard.designOf("Hauler", true)
+    local player, other = PlayerManager.player, Registry:createEntity()
+    -- The other player's one hauler design is the player's, its hull made when asked.
+    local key = other.id .. ":Hauler"
+    SpawnerSystem.designs[key], SpawnerSystem.designHulls[key] = { mine.seed }, {}
+    PlayerManager.player = other
+    local theirs = PlayerShipyard.designOf("Hauler", true)
+    PlayerManager.player = player
+    SpawnerSystem.designs[key], SpawnerSystem.designHulls[key] = nil, nil
+    Registry:destroyEntity(other)
+    self:check(theirs ~= nil and theirs.seed == mine.seed and theirs ~= mine,
+        "another player's design is worked out again, even on the same seed")
 end
 
 ---The Fleets screen's data: each ship's hull icon and what it carries (read from the ship, not its
