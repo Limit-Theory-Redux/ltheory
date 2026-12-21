@@ -237,6 +237,10 @@ function SystemSurveyLog:recordAnomaly(systemId, anom, game)
         firstSeen = (rec.anomalies[key] and rec.anomalies[key].firstSeen) or (game and game.simTime or 0),
     }
     bumpVersion(self)
+    local okCb, ContractBoard = pcall(require, "Modules.Economy.Managers.ContractBoard")
+    if okCb and ContractBoard and ContractBoard.onSystemSurveyed then
+        ContractBoard:onSystemSurveyed(game, systemId)
+    end
     return isNew
 end
 
@@ -277,6 +281,10 @@ function SystemSurveyLog:recordResource(systemId, itemId, kind, units, game)
             game:notify(string.format("Survey log: [%s] recorded in %s.",
                 def.displayName, sys and sys.name or "this system"), { 0.45, 0.88, 0.92 })
         end
+    end
+    local okCb, ContractBoard = pcall(require, "Modules.Economy.Managers.ContractBoard")
+    if okCb and ContractBoard and ContractBoard.onSystemSurveyed then
+        ContractBoard:onSystemSurveyed(game, systemId)
     end
     return isNew
 end

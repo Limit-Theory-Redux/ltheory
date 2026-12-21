@@ -568,9 +568,7 @@ local function resolveFleetOrder(fleet, game)
     end
 
     if fleet.order == "patrol" then
-        local owner = Polities:ownerOf(sysId)
-        local enemy = (owner and owner.kind == "pirate") and "security" or "pirate"
-        local _, rivalPressure = Polities:pressureOn(sysId, enemy)
+        local _, rivalPressure = Polities:pressureOn(sysId, "hostile")
         local hostility = (sys and sys.hostility)
             or (Polities.hold and Polities.hold[sysId] and Polities:hostilityOf(sysId))
             or 1

@@ -195,6 +195,36 @@ function Reputation:payReparations(faction)
     self.cause = nil
 end
 
+--- Apply a timed truce standing adjustment: lifts hostile standing just clear
+--- of the hostile line so live space combat pauses during the ceasefire.
+---@param faction string
+function Reputation:applyTruce(faction)
+    if not self:isHostile(faction) then return end
+    local cfg = Config.game.reputation.reparations
+    local target = Config.game.dispoHostileThreshold + cfg.margin
+    self.cause = "truce"
+    self:set(faction, target)
+    self.cause = nil
+end
+
+--- Apply a non-aggression / trade pact standing adjustment.
+---@param faction string
+function Reputation:applyPact(faction)
+    local target = math.max(self:get(faction), Config.game.dispoNeutral + 0.15)
+    self.cause = "pact"
+    self:set(faction, target)
+    self.cause = nil
+end
+
+--- Apply a war declaration standing adjustment: drops standing below the hostile line.
+---@param faction string
+function Reputation:applyWar(faction)
+    local target = math.min(self:get(faction), Config.game.dispoHostileThreshold - 0.10)
+    self.cause = "war"
+    self:set(faction, target)
+    self.cause = nil
+end
+
 --- The player destroyed a ship of `faction`: that faction likes the player
 --- less; its enemies in this system (the realm and the clan here, the
 --- guild) like the player more.

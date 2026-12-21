@@ -120,24 +120,8 @@ end
 --- records (what a save writes), and one shot down goes after its wreck.
 ---@param dt number
 function Meridian:updateOutpostDefenses(dt)
-    -- Passive NPC docking & brokerage income across all deployed outposts
-    local incCfg = Config.game.outposts and Config.game.outposts.passiveIncome
-    if incCfg and incCfg.interval and incCfg.interval > 0 then
-        self._outpostIncomeTimer = (self._outpostIncomeTimer or 0) + dt
-        if self._outpostIncomeTimer >= incCfg.interval then
-            local ticks = math.floor(self._outpostIncomeTimer / incCfg.interval)
-            self._outpostIncomeTimer = self._outpostIncomeTimer - ticks * incCfg.interval
-            for _, station in ipairs(PlayerStations:all()) do
-                local rate = incCfg[station.kind] or 400
-                local earned = rate * ticks
-                if earned > 0 then
-                    PlayerWallet:add(earned, station.name .. " docking fees")
-                    station.income = station.income or { taxes = 0, sales = 0, purchases = 0 }
-                    station.income.taxes = (station.income.taxes or 0) + earned
-                end
-            end
-        end
-    end
+    -- Activity-linked NPC docking bonuses and recurring operating upkeep
+    PlayerStations:updateEconomy(dt)
 
     for _, entry in ipairs(self.playerStationEntities or {}) do
         local d = entry.defense
