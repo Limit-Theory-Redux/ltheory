@@ -1,9 +1,11 @@
 -- General Purpose Component Object
+---@alias ComponentEventCallback fun(self: Component, ...: unknown)
+
 ---@class Component
 ---@field guid uint64
 ---@field entityId EntityId
 ---@field componentName string|nil
----@field events table<string|integer, { name: string, callback: function }>
+---@field events table<string|integer, { name: string, callback: ComponentEventCallback }>
 ---@field onDestroy? fun(self: Component, entityId?: EntityId)
 local Component = Class("Component", function(self)
     ---@cast self Component
@@ -79,18 +81,18 @@ function Component:removeEvent(eventName)
     self.events[eventName] = nil
 end
 
----@return { name: string, callback: function }[]
+---@return { name: string, callback: ComponentEventCallback }[]
 function Component:getEvents()
     return self.events
 end
 
----@return fun(): integer, { name: string, callback: function }
+---@return fun(): integer, { name: string, callback: ComponentEventCallback }
 function Component:iterEvents()
     return IteratorIndexed(self.events)
 end
 
 ---@param eventName string
----@param callbackFn function
+---@param callbackFn ComponentEventCallback
 function Component:registerEventHandler(eventName, callbackFn)
     insert(self.events, { name = eventName, callback = callbackFn })
 end

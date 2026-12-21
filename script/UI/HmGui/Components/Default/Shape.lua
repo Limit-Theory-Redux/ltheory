@@ -197,7 +197,7 @@ local function newShape(args, draw)
     return shape
 end
 
----@param draw function draws the shape
+---@param draw fun(state: UIComponentState, color: Color, glow: boolean) draws the shape
 ---@return fun(args: table<string, unknown>): UIComponentShape|nil
 local function component(draw)
     return function(args) return newShape(args, draw) end

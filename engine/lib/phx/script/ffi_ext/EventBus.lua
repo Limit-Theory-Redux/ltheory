@@ -49,7 +49,7 @@ function onDef_EventBus_t(_t, mt)
     -- TODO: should return a handler
     ---@class EventBus
     ---@field register fun(self: EventBus, event: Event|integer, eventName: string, frameStage: FrameStage<integer>, rustPayload: boolean|nil)
-    ---@field subscribe fun(self: EventBus, event: Event|integer, ctxTable: table<any, any>|nil, callback: function): integer
+    ---@field subscribe fun(self: EventBus, event: Event|integer, ctxTable: table<any, any>|nil, callback: fun(ctx: unknown, ...: unknown)): integer
     ---@field unsubscribe fun(self: EventBus, tunnelId: integer)
     ---@field send fun(self: EventBus, event: Event|integer, ctxTable: table<any, any>|nil, payload: Payload|number|boolean|string|nil)
     ---@field dispatch fun(self: EventBus, event: Event|integer, payload: Payload|nil)
@@ -89,7 +89,7 @@ function onDef_EventBus_t(_t, mt)
     ---@param self EventBus
     ---@param event Event|integer
     ---@param ctxTable EventBusContext|nil
-    ---@param callback function
+    ---@param callback fun(ctx: unknown, ...: unknown)
     ---@return integer
     mt.__index.subscribe = function(self, event, ctxTable, callback)
         local entityId = ctxTable and ctxTable.getGuid and ctxTable:getGuid()

@@ -32,7 +32,7 @@ Button.__index = Button
 ---@field font? UIComponentFont|(fun(): UIComponentFont)
 ---@field toolTip? string|(fun(): string) shown while the mouse is over it
 ---@field sound? SFXObject|(fun(): SFXObject)
----@field callback? function
+---@field callback? fun()
 
 ---@class UIComponentButtonColors
 ---@field text Color|nil

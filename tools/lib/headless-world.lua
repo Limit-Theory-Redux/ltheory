@@ -259,6 +259,12 @@ function HeadlessWorld.setup(opts)
         end,
     })
 
+    ---@class HeadlessMockContactIndex
+    ---@field clear fun()
+    ---@field add fun(self: HeadlessMockContactIndex, idx: integer, x: number, y: number, z: number)
+    ---@field query fun(self: HeadlessMockContactIndex, x: number, y: number, z: number, radius: number): integer
+    ---@field getFound fun(self: HeadlessMockContactIndex, k: integer): integer|nil
+
     HeadlessEnv.setGlobal("ContactIndex", {
         Create = function()
             local entries = {} ---@type { idx: integer, x: number, y: number, z: number }[]
@@ -268,7 +274,7 @@ function HeadlessWorld.setup(opts)
                     entries = {}
                     found = {}
                 end,
-                ---@param _ table<string, function>
+                ---@param _ HeadlessMockContactIndex
                 ---@param idx integer
                 ---@param x number
                 ---@param y number
@@ -276,7 +282,7 @@ function HeadlessWorld.setup(opts)
                 add = function(_, idx, x, y, z)
                     entries[#entries + 1] = { idx = idx, x = x, y = y, z = z }
                 end,
-                ---@param _ table<string, function>
+                ---@param _ HeadlessMockContactIndex
                 ---@param x number
                 ---@param y number
                 ---@param z number
@@ -293,7 +299,7 @@ function HeadlessWorld.setup(opts)
                     end
                     return #found
                 end,
-                ---@param _ table<string, function>
+                ---@param _ HeadlessMockContactIndex
                 ---@param k integer
                 ---@return integer|nil
                 getFound = function(_, k)
@@ -318,10 +324,24 @@ function HeadlessWorld.setup(opts)
 
     -- Ensure a minimal Quat global exists even if headless-combat was not loaded first
     if not rawget(_G, "Quat") then
+        ---@class HeadlessMockQuat
+        ---@field x number
+        ---@field y number
+        ---@field z number
+        ---@field w number
+        ---@field mulV fun(self: HeadlessMockQuat, v: { x: number, y: number, z: number }): Vec3f
+        ---@field getAxisX fun(): Vec3f
+        ---@field getAxisY fun(): Vec3f
+        ---@field getAxisZ fun(): Vec3f
+        ---@field getForward fun(): Vec3f
+        ---@field getUp fun(): Vec3f
+        ---@field getRight fun(): Vec3f
+        ---@field inverse fun(): HeadlessMockQuat
+
         local function makeIdentityQuat()
             return {
                 x = 0, y = 0, z = 0, w = 1,
-                ---@param _ table<string, number|function>
+                ---@param _ HeadlessMockQuat
                 ---@param v { x: number, y: number, z: number }
                 ---@return Vec3f
                 mulV = function(_, v) return Vec3f(v.x, v.y, v.z) end,

@@ -13,7 +13,7 @@ ProgressBar.__index = ProgressBar
 ---@field height number
 ---@field size ResponsiveSize -- if size is defined it will overwrite width, height
 ---@field color UIComponentProgressBarColors
----@field callback function
+---@field callback fun()
 ---@field render fun(self: UIComponentProgressBar) renders the button
 
 ---@class UIComponentProgressBarConstructor

@@ -7,7 +7,7 @@ local renderChildren, widget = Common.renderChildren, Common.widget
 ---The sidebar: full window height at the left edge, over a dark fade that
 ---runs out into the scene. Its contents are placed relative to its left
 ---edge and to the top of the design area.
----@alias MenuSidebarArgs { contents: MenuWidget[]|function }
+---@alias MenuSidebarArgs { contents: MenuChild[]|(fun(): MenuChild[]) }
 
 ---@param args MenuSidebarArgs
 ---@return MenuWidget
