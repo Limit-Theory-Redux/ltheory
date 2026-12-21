@@ -124,7 +124,7 @@ function StationDroneSystem:onPreRender(e)
         self.simTime = (self.simTime + math.min(0.1, math.max(0, dt))) % 36000
     end
 
-    local eye = CameraManager:getEye()
+    local eye = CameraManager:findEye()
     if not eye then return end
 
     self.untilPick = self.untilPick - dt
