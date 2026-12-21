@@ -529,8 +529,10 @@ void main() {
     float ringT = ringTransmittance(pos - origin, L);
     // The star's light: its black body's colour (Renderer:setStarLight, 1.5 for the Sun's brightness).
     vec3 sun = kExposure * (ubo_starLight.xyz / 1.5) * ringT * planetNebulaTint(L);
-    // What the air leaves of it here: a low star's light reddened.
-    vec3 beamT = sunThroughAir(pos - origin, L, rPlanet, rAtmo, sky, haze, air);
+    // What the air leaves of it here: a low star's light reddened. The far body's large triangles dip kilometres
+    // under its sphere, into air far denser than its ground's: there it is found on the sphere.
+    vec3 lightAt = terrainMesh ? pos - origin : normalize(pos - origin) * rPlanet;
+    vec3 beamT = sunThroughAir(lightAt, L, rPlanet, rAtmo, sky, haze, air);
     vec3 color = albedo * lit * shadow * sun * beamT;
     if (skyView > 0.0) {
         float mu = dot(n0, Lp);
@@ -580,9 +582,13 @@ void main() {
         // What the waves no pixel resolves leave: a rougher sea far off.
         float rough = smoothstep(0.02, 2.0, footW * terrainRadiusM);
         float cosV = max(dot(Nw, -V), 0.0);
-        float fresnel = 0.02 + 0.98 * pow(1.0 - cosV, 5.0);
+        // Their slopes (0.2 as a wind raises them) turn the sea a flat look sees away from a mirror: it shows a
+        // third of the sky, and higher sky than the horizon's (Bruneton et al. 2010's mean Fresnel term).
+        float slopes = 0.2 * rough;
+        float fresnel = 0.02 + 0.98 * pow(1.0 - cosV, 5.0 * exp(-2.69 * slopes)) / (1.0 + 22.7 * pow(slopes, 1.5));
         vec3 R = reflect(V, Nw);
-        if (dot(R, upW) < 0.02) R = normalize(R + upW * (0.02 - dot(R, upW)));
+        float lowestR = 0.02 + slopes;
+        if (dot(R, upW) < lowestR) R = normalize(R + upW * (lowestR - dot(R, upW)));
         vec3 transR;
         vec3 skyR = atmospherePlanetSpan(R, pos - origin, 1e30, rPlanet, rPlanet, rAtmo, sky, haze, air,
                                          transR).xyz;
