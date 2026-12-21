@@ -36,6 +36,7 @@ HeadlessEnv.setGlobal("Enums", { CameraMode = { FirstPerson = 1, ThirdPerson = 2
 HeadlessEnv.setGlobal("PresentMode", { Vsync = 1, NoVsync = 2 })
 
 -- Controllable clock for Engine:getTime()
+---@type number
 local simClock = 10.0
 HeadlessEnv.setGlobal("Engine", {
     getTime = function() return simClock end,
