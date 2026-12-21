@@ -16,12 +16,13 @@ local function Button(args)
         local enabled = not args.enabled or args.enabled()
         MenuStyle.beginAt(ctx, args.x, args.y, args.w, args.h)
         local hover = enabled and Gui:isMouseOver(FocusType.Mouse)
+        local rawStyle = args.style
         ---@type string|nil
         local style
-        if type(args.style) == "function" then
-            style = args.style()
+        if type(rawStyle) == "function" then
+            style = rawStyle()
         else
-            style = args.style
+            style = rawStyle
         end
         local go = style == "go"
         local danger = style == "danger"
