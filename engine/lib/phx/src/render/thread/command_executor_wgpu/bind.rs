@@ -9,8 +9,25 @@
 //! shaders that declare the same things in a group share one layout, so a
 //! bind group made for one stays valid for the other.
 
+use std::fmt::Write as _;
+use std::future::Future;
+use std::task::{Context, Poll, Waker};
+
 use super::*;
 use crate::render::{TexDim, wgpu_block_binding, wgpu_sampler_binding, wgpu_texture_binding};
+
+/// Poll a native wgpu `ErrorScopeGuard::pop` future, which resolves
+/// synchronously on the first poll.
+pub(super) fn resolved_now(
+    future: impl Future<Output = Option<wgpu::Error>>,
+) -> Option<wgpu::Error> {
+    let mut future = std::pin::pin!(future);
+    let mut cx = Context::from_waker(Waker::noop());
+    match future.as_mut().poll(&mut cx) {
+        Poll::Ready(err) => err,
+        Poll::Pending => None,
+    }
+}
 
 /// A uniform block of a group layout.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -523,16 +540,30 @@ impl WgpuCommandExecutor {
                 },
             })
             .collect();
-        let bg = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some(match g {
-                0 => "phx-group0",
-                1 => "phx-group1",
-                2 => "phx-group2",
-                _ => "phx-group3",
-            }),
+        let label = match g {
+            0 => "phx-group0",
+            1 => "phx-group1",
+            2 => "phx-group2",
+            _ => "phx-group3",
+        };
+        let scope = self.device.push_error_scope(wgpu::ErrorFilter::Validation);
+        let mut bg = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some(label),
             layout: &layout.bgl,
             entries: &entries,
         });
+        drop(entries);
+        drop(resources);
+        if let Some(err) = resolved_now(scope.pop()) {
+            if self.fatal_errors {
+                panic!("wgpu error (MERIDIAN_WGPU_FATAL): {err}");
+            }
+            let desc = self.describe_group(g, gs, layout);
+            self.warn_once(format!(
+                "bind group {g} rejected, binding defaults ({desc}): {err}"
+            ));
+            bg = self.fallback_bind_group(g, label, gs, layout);
+        }
         let bound = BoundBg {
             serial: self.next_bg_serial,
             bg,
@@ -547,6 +578,148 @@ impl WgpuCommandExecutor {
         );
         self.bg_key_scratch = key;
         bound
+    }
+
+    /// Format the block and texture slots bound to group `g` for diagnostics.
+    fn describe_group(&self, g: u8, gs: &GroupState, layout: &GroupLayout) -> String {
+        let mut out = format!("group {g}:");
+        for block in &layout.blocks {
+            if block.dynamic {
+                match gs.ring {
+                    Some((slot, chunk)) => {
+                        let _ = write!(
+                            out,
+                            " block[{}]=ring({slot},{chunk},size={})",
+                            block.index, block.size
+                        );
+                    }
+                    None => {
+                        let _ = write!(
+                            out,
+                            " block[{}]=default(dyn,size={})",
+                            block.index, block.size
+                        );
+                    }
+                }
+            } else if let Some((buffer_id, offset, size)) = gs.statics[block.index as usize] {
+                let actual = self.buffers.get(&buffer_id).map(|b| b.size());
+                let _ = write!(
+                    out,
+                    " block[{}]=buf({:?},off={},req={},min={},actual={:?})",
+                    block.index, buffer_id, offset, size, block.size, actual
+                );
+            } else {
+                let _ = write!(out, " block[{}]=default(size={})", block.index, block.size);
+            }
+        }
+        for tex in &layout.textures {
+            if let Some((tv, sampler_id)) = gs.textures[tex.index as usize] {
+                let res_desc = match self.resources.get(&tv.tex) {
+                    Some(WgpuResource::Texture { desc, .. }) => format!(
+                        "{:?}/{:?}/{}x{}x{}/mips={}",
+                        desc.dim, desc.format, desc.size[0], desc.size[1], desc.size[2], desc.mips
+                    ),
+                    Some(_) => "non-texture".to_string(),
+                    None => "missing".to_string(),
+                };
+                let _ = write!(
+                    out,
+                    " tex[{}]=({:?} {:?} slot={:?}/filter={}, res={}, smp={:?})",
+                    tex.index, tv.tex, tv.dim, tex.dim, tex.filterable, res_desc, sampler_id
+                );
+            } else {
+                let _ = write!(
+                    out,
+                    " tex[{}]=default({:?}/filter={})",
+                    tex.index, tex.dim, tex.filterable
+                );
+            }
+        }
+        out
+    }
+
+    /// Build a valid fallback bind group for `layout`: dynamic ring buffers stay
+    /// intact (draw calls still pass dynamic offsets for them), while static
+    /// buffers, textures, and samplers are replaced by `defaults`.
+    fn fallback_bind_group(
+        &mut self,
+        g: u8,
+        label: &'static str,
+        gs: &GroupState,
+        layout: &GroupLayout,
+    ) -> wgpu::BindGroup {
+        self.defaults();
+        enum Res {
+            Buffer(wgpu::Buffer, u64, u64),
+            View(wgpu::TextureView),
+            Sampler(wgpu::Sampler),
+        }
+        let mut resources: Vec<(u32, Res)> =
+            Vec::with_capacity(layout.blocks.len() + layout.textures.len() * 2);
+        for block in &layout.blocks {
+            let binding = wgpu_block_binding(block.index);
+            let res = if block.dynamic
+                && let Some((slot, chunk)) = gs.ring.filter(|(slot, chunk)| {
+                    self.ring_uniform[*slot as usize]
+                        .get(*chunk as usize)
+                        .is_some()
+                }) {
+                Res::Buffer(
+                    self.ring_uniform[slot as usize][chunk as usize].clone(),
+                    0,
+                    block.size as u64,
+                )
+            } else {
+                let defaults = self.defaults.as_ref().expect("defaults");
+                Res::Buffer(defaults.zero.clone(), 0, block.size as u64)
+            };
+            resources.push((binding, res));
+        }
+        for tex in &layout.textures {
+            let defaults = self.defaults.as_ref().expect("defaults");
+            let view = match tex.dim {
+                TexDim::D1 => defaults.d1.clone(),
+                TexDim::D2 => defaults.d2.clone(),
+                TexDim::D3 => defaults.d3.clone(),
+                TexDim::Cube => defaults.cube.clone(),
+            };
+            let sampler = if tex.filterable {
+                defaults.sampler.clone()
+            } else {
+                defaults.point.clone()
+            };
+            resources.push((wgpu_texture_binding(tex.index), Res::View(view)));
+            resources.push((wgpu_sampler_binding(tex.index), Res::Sampler(sampler)));
+        }
+        let entries: Vec<wgpu::BindGroupEntry> = resources
+            .iter()
+            .map(|(binding, res)| wgpu::BindGroupEntry {
+                binding: *binding,
+                resource: match res {
+                    Res::Buffer(buffer, offset, size) => {
+                        wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                            buffer,
+                            offset: *offset,
+                            size: wgpu::BufferSize::new(*size),
+                        })
+                    }
+                    Res::View(view) => wgpu::BindingResource::TextureView(view),
+                    Res::Sampler(sampler) => wgpu::BindingResource::Sampler(sampler),
+                },
+            })
+            .collect();
+        let scope = self.device.push_error_scope(wgpu::ErrorFilter::Validation);
+        let bg = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some(label),
+            layout: &layout.bgl,
+            entries: &entries,
+        });
+        drop(entries);
+        drop(resources);
+        if let Some(err) = resolved_now(scope.pop()) {
+            self.warn_once(format!("fallback bind group {g} rejected: {err}"));
+        }
+        bg
     }
 
     /// Drop bind groups nothing has used for a few frames (they hold their
@@ -597,5 +770,164 @@ mod tests {
         let mut fetch_default = Vec::new();
         append_texture_key(&mut fetch_default, TexDim::Cube, false, None);
         assert_eq!(fetch_default, [5, dim_code(TexDim::Cube), 6]);
+    }
+
+    /// Record a minimal render pass that sets `bg` and verify wgpu emits no
+    /// validation errors.
+    fn sets_cleanly(
+        ex: &WgpuCommandExecutor,
+        bg: &wgpu::BindGroup,
+        dynamic_offsets: &[u32],
+    ) -> bool {
+        let target = ex.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("test-set-bg-target"),
+            size: wgpu::Extent3d {
+                width: 1,
+                height: 1,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8Unorm,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+            view_formats: &[],
+        });
+        let view = target.create_view(&Default::default());
+        let scope = ex.device.push_error_scope(wgpu::ErrorFilter::Validation);
+        let mut enc = ex.device.create_command_encoder(&Default::default());
+        {
+            let mut rpass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("test-set-bg"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &view,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                depth_stencil_attachment: None,
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+            rpass.set_bind_group(0, bg, dynamic_offsets);
+        }
+        ex.queue.submit(Some(enc.finish()));
+        resolved_now(scope.pop()).is_none()
+    }
+
+    /// A bind group rejected by wgpu validation logs once and caches a valid
+    /// default fallback so subsequent draws set it cleanly.
+    #[test]
+    #[ignore = "needs a GPU adapter"]
+    fn a_rejected_bind_group_binds_defaults_once() {
+        let Some(mut ex) = super::super::tests::headless() else {
+            eprintln!("no adapter, skipping");
+            return;
+        };
+        ex.fatal_errors = false;
+
+        let layout = ex.group_layout(GroupLayoutKey {
+            blocks: vec![BlockSlot {
+                index: 0,
+                size: 64,
+                dynamic: false,
+            }],
+            textures: Vec::new(),
+        });
+        // Buffer smaller than `min_binding_size` (64) triggers a validation error.
+        ex.execute(RenderCommand::CreateBuffer {
+            id: BufferId(1),
+            size: 16,
+        });
+
+        let mut gs = GroupState::new();
+        gs.set_entries(&[BindEntry::Uniform {
+            index: 0,
+            buffer: BufferId(1),
+            offset: 0,
+            size: 16,
+        }]);
+
+        let first = ex.resolve_group(1, &gs, &layout);
+        assert!(
+            sets_cleanly(&ex, &first.bg, &[]),
+            "fallback bind group must be valid"
+        );
+        assert_eq!(ex.warned.len(), 1);
+
+        // Cache hit reuses the valid fallback without logging again.
+        let second = ex.resolve_group(1, &gs, &layout);
+        assert_eq!(second.serial, first.serial);
+        assert!(sets_cleanly(&ex, &second.bg, &[]));
+        assert_eq!(ex.warned.len(), 1);
+    }
+
+    /// A texture rejected by wgpu validation is not stored in `resources`
+    /// (and evicts any prior texture under the same id), so bind groups that
+    /// sample it cleanly fall back to the default texture.
+    #[test]
+    #[ignore = "needs a GPU adapter"]
+    fn a_rejected_texture_samples_the_default() {
+        use crate::render::Samplers;
+        let Some(mut ex) = super::super::tests::headless() else {
+            eprintln!("no adapter, skipping");
+            return;
+        };
+        ex.fatal_errors = false;
+
+        ex.execute(RenderCommand::CreateSampler {
+            id: SamplerId(1),
+            desc: Samplers::LinearClamp.desc(),
+        });
+        let layout = ex.group_layout(GroupLayoutKey {
+            blocks: Vec::new(),
+            textures: vec![TexSlot {
+                index: 0,
+                dim: TexDim::D2,
+                filterable: true,
+            }],
+        });
+
+        // First create a valid texture and cache a view/bind group for it.
+        ex.execute(RenderCommand::CreateTexture {
+            id: ResourceId(2),
+            desc: Box::new(TexDesc::d2(4, 4, TexFormat::RGBA8)),
+            data: None,
+        });
+        let mut gs = GroupState::new();
+        gs.set_texture(
+            0,
+            Some((
+                TexView::full(ResourceId(2), ViewDim::D2, [4, 4]),
+                SamplerId(1),
+            )),
+        );
+        let initial = ex.resolve_group(1, &gs, &layout);
+        assert!(sets_cleanly(&ex, &initial.bg, &[]));
+        assert_eq!(ex.views.len(), 1);
+        let gen_before = ex.generation_of(ResourceId(2));
+
+        // Recreate under the same id with invalid dimensions (width 0).
+        let mut bad_desc = TexDesc::d2(4, 4, TexFormat::RGBA8);
+        bad_desc.size[0] = 0;
+        ex.execute(RenderCommand::CreateTexture {
+            id: ResourceId(2),
+            desc: Box::new(bad_desc),
+            data: None,
+        });
+        assert!(!ex.resources.contains_key(&ResourceId(2)));
+        assert!(ex.views.is_empty());
+        assert!(ex.generation_of(ResourceId(2)) > gen_before);
+        assert_eq!(ex.warned.len(), 1);
+
+        // Sampling the rejected id now resolves to the valid default bind group.
+        let after = ex.resolve_group(1, &gs, &layout);
+        assert!(sets_cleanly(&ex, &after.bg, &[]));
+        let unbound = ex.resolve_group(1, &GroupState::new(), &layout);
+        assert_eq!(after.serial, unbound.serial);
     }
 }

@@ -215,6 +215,7 @@ impl WgpuCommandExecutor {
             TexDim::D3 => (wgpu::TextureDimension::D3, desc.size[2]),
             TexDim::Cube => (wgpu::TextureDimension::D2, 6),
         };
+        let scope = self.device.push_error_scope(wgpu::ErrorFilter::Validation);
         let texture = self.device.create_texture(&wgpu::TextureDescriptor {
             label: Some(match desc.dim {
                 TexDim::D1 => "phx-tex1d",
@@ -243,6 +244,22 @@ impl WgpuCommandExecutor {
             usage: self.texture_usages(desc),
             view_formats: &[],
         });
+        // A texture created again under an id must not show up through the
+        // views and bind groups made for the old one, even if creation fails.
+        self.bump_generation(id);
+        if let Some(err) = bind::resolved_now(scope.pop()) {
+            if self.fatal_errors {
+                panic!("wgpu error (MERIDIAN_WGPU_FATAL): {err}");
+            }
+            self.warn_once(format!(
+                "texture {id:?} ({:?} {:?} {}x{}x{} mips {}) rejected: {err}",
+                desc.dim, desc.format, desc.size[0], desc.size[1], desc.size[2], desc.mips
+            ));
+            self.resources.remove(&id);
+            super::vram::destroyed(id.0);
+            self.views.retain(|key, _| key.tex != id.0);
+            return;
+        }
         self.resources.insert(
             id,
             WgpuResource::Texture {
@@ -251,9 +268,6 @@ impl WgpuCommandExecutor {
             },
         );
         super::vram::created(id.0, desc);
-        // A texture created again under an id must not show up through the
-        // views and bind groups made for the old one.
-        self.bump_generation(id);
         if let Some(bytes) = data {
             self.cmd_update_texture(id, &TexRegion::level(desc, 0), bytes);
         }

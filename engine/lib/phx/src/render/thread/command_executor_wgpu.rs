@@ -181,6 +181,8 @@ pub struct WgpuCommandExecutor {
     defaults: Option<Defaults>,
     quad: Option<Quad>,
     warned: std::collections::HashSet<String>,
+    /// Panic on captured wgpu validation errors (`MERIDIAN_WGPU_FATAL`).
+    fatal_errors: bool,
 
     // === Frame state (frame.rs) ===
     encoder: Option<wgpu::CommandEncoder>,
@@ -286,6 +288,7 @@ impl WgpuCommandExecutor {
             defaults: None,
             quad: None,
             warned: Default::default(),
+            fatal_errors: fatal,
             encoder: None,
             recorded: false,
             pass: None,
