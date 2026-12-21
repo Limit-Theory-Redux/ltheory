@@ -38,6 +38,13 @@ Enums.Weapon = {
         ReaverFlakMk2 = 27,
         ShadeRailMk2 = 28,
         CorsairBeamMk2 = 29,
+        -- Class C doctrine arsenal (base + Mk II bounty prizes)
+        CapitalRailgun = 30,
+        CapitalPlasma = 31,
+        CapitalTorpedo = 32,
+        CapitalRailgunMk2 = 33,
+        CapitalPlasmaMk2 = 34,
+        CapitalTorpedoMk2 = 35,
     },
     LaserFamily = {
         Red = 1,
@@ -110,6 +117,9 @@ Enums.Weapon = {
         RocketM = "rocketM",
         TorpedoL = "torpedoL",
         CapitalBeam = "capitalBeam",
+        CapitalRailgun = "capitalRailgun",
+        CapitalPlasma = "capitalPlasma",
+        CapitalTorpedo = "capitalTorpedo",
         FastBolt = "fastBolt",
         Flak = "flakCannon",
         Railgun = "assaultRailgun",
