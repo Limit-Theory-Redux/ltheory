@@ -1,6 +1,7 @@
 -- Station life testbed: the nearest station of the default scenario's star system, with its moving
--- parts (habitat rings, `StationMotionSystem`) checked and in view. The HUD is hidden. Checks, logged as
--- `[StationLife]` lines and a summary, on every moving part of every station:
+-- parts (habitat rings, `StationMotionSystem`) checked and in view (the nearest station when none has
+-- any). The HUD is hidden. Checks, logged as `[StationLife]` lines and a summary, on every moving part
+-- of every station:
 --   - it sits on its station's pivot (the station's body placed at its pivot);
 --   - between two samples it turned by the rate that pulls its gravity at its rim (`rateOf`), about the
 --     station's own axis, relative to the station;
@@ -11,6 +12,12 @@
 --   LTHEORY_STATION_VIEW=side   across the axis
 --   LTHEORY_STATION_VIEW=far    down the axis from far away (a few dozen radii)
 --   LTHEORY_STATION_VIEW=port   out along its first pier's docking port: the hangar's mouth
+--   LTHEORY_STATION_VIEW=oblique from above and across: a station grown flat round its axis, three-quarter
+--   LTHEORY_STATION_VIEW=lit    from the star's side, a little across (front-lit)
+--   LTHEORY_STATION_VIEW=night  from its night side, toward the star
+--   LTHEORY_STATION_VIEW=top    above its sunlit face, 55 degrees off its axis: a flat station
+--   LTHEORY_STATION_FACE_SUN=1  with `top`: the station turned so its face takes the star's light at 45
+--                               degrees (a portrait; the checks after it do not hold)
 --   LTHEORY_STATION_DIST=<k>    the camera's distance, in the station's radii
 --   LTHEORY_STATION_SEED=<n>    the system's seed (another station)
 --
@@ -23,6 +30,7 @@ local ConstructComponents = require('Modules.Constructs.Components')
 local DockingComponents   = require('Modules.Docking.Components')
 local StationMotionSystem = require('Modules.Constructs.Systems.StationMotionSystem')
 local SimClock            = require('Shared.Helpers.SimClock')
+local CameraManager       = require('Modules.Cameras.Managers.CameraManager')
 local Scenarios           = require('Config.Scenarios')
 local Game                = require('States.App.LTheoryRedux')
 
@@ -30,6 +38,7 @@ local Game                = require('States.App.LTheoryRedux')
 local StationLife = Subclass("StationLifeTestbed", Game)
 
 local VIEW = os.getenv('LTHEORY_STATION_VIEW') or 'axis'
+local FACE_SUN = os.getenv('LTHEORY_STATION_FACE_SUN') == '1'
 local DIST = tonumber(os.getenv('LTHEORY_STATION_DIST'))
 -- Frames at which the parts are sampled, and the last frame (the test then quits).
 local SAMPLE_A, SAMPLE_B, LAST_FRAME = 240, 480, 1500
@@ -63,6 +72,17 @@ local function nearestWithParts(game)
             -- The most moving parts first (rings and a radar), then the nearest
             local d = (q.x - p.x) ^ 2 + (q.y - p.y) ^ 2 + (q.z - p.z) ^ 2 - #partsOf[station] * 1e30
             if d < bestD then best, bestD = station, d end
+        end
+    end
+    -- None with moving parts (no ring of its own turns): the nearest station.
+    if not best then
+        for station in Registry:view(ConstructComponents.SpaceStation) do
+            local body = bodyOf(station)
+            if body then
+                local q = body:getPos()
+                local d = (q.x - p.x) ^ 2 + (q.y - p.y) ^ 2 + (q.z - p.z) ^ 2
+                if d < bestD then best, bestD = station, d end
+            end
         end
     end
     return best, best and partsOf[best] or {}
@@ -133,9 +153,42 @@ scenario.update = function(game, dt)
         Log.Info("[StationLife] %d parts on %d stations", n, stationCount)
         check(data, data.station ~= nil, "a station with moving parts: %d parts", #data.parts)
         if data.station then
+            -- A flat station's portrait: turned so its face takes the star's light at 45 degrees (a station
+            -- may lie edge-on to its star, where no flat face shows). Only for the picture: nothing else
+            -- in the testbed is checked after it.
+            local sunNow = CameraManager:getStarDir()
+            if VIEW == 'top' and FACE_SUN and sunNow then
+                local body = bodyOf(data.station)
+                local axis = body:getRot():mulV(Vec3f(0, 0, 1))
+                local d = sunNow.x * axis.x + sunNow.y * axis.y + sunNow.z * axis.z
+                local p = Vec3f(axis.x - sunNow.x * d, axis.y - sunNow.y * d, axis.z - sunNow.z * d)
+                if p:length() < 1e-4 then p = Vec3f(0, 1, 0) end
+                p = p:normalize()
+                local a = Vec3f(p.x - sunNow.x, p.y - sunNow.y, p.z - sunNow.z):normalize()
+                local up = Vec3f(p.x + sunNow.x, p.y + sunNow.y, p.z + sunNow.z):normalize()
+                body:setRot(Quat.FromLookUp(Vec3f(-a.x, -a.y, -a.z), up))
+            end
             local rot = bodyOf(data.station):getRot()
             local axis = rot:mulV(Vec3f(0, 0, 1))
             local dir = VIEW == 'side' and rot:mulV(Vec3f(1, 0, 0)) or Vec3f(-axis.x, -axis.y, -axis.z)
+            if VIEW == 'oblique' then dir = rot:mulV(Vec3f(0.75, 0.25, -0.6)):normalize() end
+            -- Looking along the star's light puts the camera on the star's side (lit); against it, on the
+            -- night side.
+            local sun = CameraManager:getStarDir()
+            if (VIEW == 'lit' or VIEW == 'night') and sun then
+                local k = VIEW == 'lit' and 1 or -1
+                local o = rot:mulV(Vec3f(0.75, 0.25, -0.6)):normalize()
+                dir = Vec3f(k * sun.x + o.x * 0.45, k * sun.y + o.y * 0.45, k * sun.z + o.z * 0.45):normalize()
+            end
+            -- A flat station from above its sunlit face, 55 degrees off its axis and toward the star's side.
+            if VIEW == 'top' and sun then
+                local d = sun.x * axis.x + sun.y * axis.y + sun.z * axis.z
+                local n = d < 0 and axis or Vec3f(-axis.x, -axis.y, -axis.z)
+                local t = Vec3f(sun.x - axis.x * d, sun.y - axis.y * d, sun.z - axis.z * d)
+                if t:length() < 1e-4 then t = rot:mulV(Vec3f(1, 0, 0)) end
+                t = t:normalize()
+                dir = Vec3f(-n.x * 0.57 + t.x * 0.82, -n.y * 0.57 + t.y * 0.82, -n.z * 0.57 + t.z * 0.82):normalize()
+            end
             local dock = data.station:get(DockingComponents.DockingPorts)
             local port = dock and (dock:getPort(3) or dock:getPort(1))
             if VIEW == 'port' and port then

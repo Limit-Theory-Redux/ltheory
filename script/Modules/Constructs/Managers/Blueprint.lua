@@ -1,5 +1,5 @@
 -- Blueprint outlines of a construct (a ship, a station, an asteroid base): its meshes read into one geometry in
--- metres, and flat views of it (side and top) filled into cells, with the spans to draw them by. The scale
+-- metres, and flat views of it (side, top and plan) filled into cells, with the spans to draw them by. The scale
 -- chart (`Testbeds/ScaleChart`) draws its designs with them; a screen that shows a hull's class can too.
 
 local CoreComponents    = require("Modules.Core.Components")
@@ -81,7 +81,10 @@ end
 
 -- The two views: across (u) and up (v) as vertex arrays. Side: length (z) across, height (y) up; top:
 -- length across, beam (x) up.
-local VIEWS = { side = { u = "z", v = "y", ui = 3, vi = 2 }, top = { u = "z", v = "x", ui = 3, vi = 1 } }
+-- Side (length across, height up), top (length across, beam up) and plan (beam across, height up: looking down
+-- the length, as on a station grown flat round its axis).
+local VIEWS = { side = { u = "z", v = "y", ui = 3, vi = 2 }, top = { u = "z", v = "x", ui = 3, vi = 1 },
+    plan = { u = "x", v = "y", ui = 1, vi = 2 } }
 
 ---A view of the geometry filled into cells, `scale` cells a metre: its width and height in cells and the
 ---rows' spans of filled cells and of edge cells (filled ones next to an empty one), each a flat list of
@@ -149,7 +152,7 @@ end
 
 ---The solid area of a view in square metres (`cells` cells across its longest side, 512 by default).
 ---@param g table `geometryOf`'s
----@param viewName string "side" or "top"
+---@param viewName string "side", "top" or "plan"
 ---@param cells integer|nil
 ---@return number
 function Blueprint.area(g, viewName, cells)
