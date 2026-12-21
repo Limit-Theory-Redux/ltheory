@@ -5,6 +5,7 @@
 ---See AIWeaponSystem.lua header for the owned tick order.
 local WeaponSystem = require("Modules.Constructs.Systems.WeaponSystem")
 local BeamAimHelper = require("Shared.Helpers.BeamAimHelper")
+local LoadoutRangePolicy = require("Shared.Helpers.LoadoutRangePolicy")
 local ProceduralCatalog = require("Shared.Content.ProceduralCatalog")
 local ffi = require("ffi")
 
@@ -942,7 +943,7 @@ function WeaponTrackingSystem:update(state, dt)
                 targetScale,
                 effect.speed,
                 trackingConfig,
-                weapon.range,
+                (weapon.range or 0) * LoadoutRangePolicy.batteryRangeScale(state),
                 bufWarmTime[mountIndex])
             bufWarmTime[mountIndex] = nextWarm
         end
