@@ -371,8 +371,10 @@ Within a few hundred metres, the ground's own material takes over from the far b
   - Each stands on the finest patches' ground, so it does not move as the patches under it refine.
   - `include/terrain_rock` makes each a block of its own: a ball stretched and cut by random planes, turned and
     partly buried. It shrinks away before it is a pixel wide. `material/planet_rock` lights it as the ground.
-  - Boulders cast into the star's shadow map (smaller rocks span too few of its texels). Nothing collides with
-    any of them.
+  - The ground works out the shade of the rocks on it itself (`include/terrain_rock_shade`): each pixel reads the
+    rocks in the four cells toward the star from the same tiles and takes each for a flattened ball, for a shadow
+    and for the sky it hides at its foot. A texel of the star's shadow map spans several rocks, so they do not
+    cast into it, and no rock shades another. Nothing collides with any of them.
 - **Weather.** `include/planet_weather` gives a terrain world one weather, from the place and the time alone, for
   its ground, its sky, the rocks and grass on it, and the drops round the eye.
   - The cloud field is the surface map's, carried by winds of about 20 m/s. Clouds lie where it is over the level

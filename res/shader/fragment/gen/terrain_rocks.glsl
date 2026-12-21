@@ -131,8 +131,11 @@ void main() {
     PlanetClimate cl = planetClimate(texture(climate, dir), (base - 0.5) * weather.z, weather.w);
     snow = landSnow(cl, 0.0);
   } else if (weather.x > 0.0) {
+    // As the ground's (include/planet_surface): the polar caps, and above the snow line where seas give it water.
+    float edge = 1.0 - weather.x;
     float line = groundSnowLine(dir.y, weather.x);
-    snow = smoothstep(line - 0.01, line + 0.01, base);
+    snow = max(smoothstep(edge - 0.03, edge + 0.05, abs(dir.y) + 0.9 * weather.x * max(base - 0.5, 0.0)),
+               smoothstep(line - 0.01, line + 0.01, base) * smoothstep(0.0, 0.1, ocean));
   }
   outColor = vec4((d + dir * alt) / patchRect.z, min(size, 7.9) + 8.0 * floor(snow * 15.0 + 0.5));
 }

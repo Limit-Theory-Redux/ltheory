@@ -72,7 +72,7 @@ void main() {
   shadow *= over.x;
   vec3 beam = sun * beamT * (shadow * terminator);
   // The sky over it and the ground under it: less of the sky low between the rock and the ground.
-  float open = mix(0.45, 1.0, smoothstep(-0.05, 0.6, above));
+  float open = mix(0.6, 1.0, smoothstep(-0.05, 0.5, above));
   float skyView = (0.5 + 0.5 * facing) * open;
   vec3 skyLit = air > 0.0 ? sun * cloudedSky(planetSkyShare(upL, beamT), beamT * max(upL, 0.0), over.y) : vec3(0.0);
   vec3 ground = mix(colorHigh, vec3(0.8), snowAt);

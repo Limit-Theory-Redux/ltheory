@@ -927,6 +927,7 @@ end
 function PlanetTerrain:prepareDraw()
     self.shadowMap = shadowInputs()
     groundNoise()
+    TerrainRocks.atlas()
 end
 
 function PlanetTerrain:draw(rb, cloudTime)
@@ -973,14 +974,17 @@ function PlanetTerrain:draw(rb, cloudTime)
     pass:setInput(1, (self.shadowMap or noShadow):view(), Samplers.Point)
     pass:setInput(2, shadowFrameTex:view(), Samplers.Point)
     pass:setInput(3, groundNoise():view(), Samplers.LinearMipRepeat)
+    pass:setInput(4, TerrainRocks.atlas():view(), Samplers.Point)
     for k = 1, drawn.n do
         local b = pass:alloc(DrawBlock)
         fillPatch(b, drawn[k], f)
+        b.drawUser[1], b.drawUser[2], b.drawUser[3] = self.rocks:under(self, drawn[k], f.radiusM)
         ffi.copy(b.mWorldIT, it, 64)
         pass:drawMesh(mesh)
     end
     pass:clearInput(0)
     pass:clearInput(3)
+    pass:clearInput(4)
     self:drawGrass(pass, f, it)
     self.rocks:draw(pass, self, f, it)
     pass:clearInput(1)
@@ -1074,7 +1078,6 @@ function PlanetTerrain:drawShadow(pass, cas, light)
         end
     end
     pass:clearInput(0)
-    self.rocks:drawShadow(pass, self, f, cas, frame)
 end
 
 local pipelineState

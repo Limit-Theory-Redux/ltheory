@@ -1,7 +1,8 @@
 /* -- A planet's or moon's surface ---------------------------------------------------
    The body of material/planet (the far body) and material/planet_terrain (its terrain's patches): a
    material includes `fragment` first, then defines `planetSunShadow(p, N, L)` (how much of the star's light
-   reaches the camera-relative point `p`, of normal `N`, past what stands in its way), then this.
+   reaches the camera-relative point `p`, of normal `N`, past what stands in its way), then this. With
+   `PLANET_ROCK_SHADE` defined it has included terrain_rock_shade as well, and the ground lies in its rocks' shade.
 ----------------------------------------------------------------------------- */
 
 #include deferred
@@ -512,6 +513,16 @@ void main() {
 
     // What stands between the point and the star (the including material's: the terrain's own shadow).
     shadow *= planetSunShadow(pos, N, L);
+#ifdef PLANET_ROCK_SHADE
+    // And the loose rocks on it, which hide some of its sky as well.
+    if (sea < 1.0) {
+        float metre = terrainRadiusM / rPlanet;
+        vec2 left = rockShade(vertNormal.yz, vertPos, normalize(toLocal * Nb), Lp, terrainRadiusM,
+                              length(pos - eye) * metre, groundFootprint(N) * terrainRadiusM);
+        shadow *= left.x;
+        skyView *= left.y;
+    }
+#endif
 
     // Lit: the terrain's slope against the star, softened at the terminator by the air.
     float terminator = smoothstep(-0.06 - 0.1 * air, 0.12, NL);

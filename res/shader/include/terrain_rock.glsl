@@ -1,11 +1,10 @@
 /* -- A loose rock on a planet's terrain (`TerrainRocks`) ------------------------------------------------
    Places a vertex of the shared rock mesh: a unit ball's for each cell of a patch's tile of the rock atlas
-   (gen/terrain_rocks), drawn into the scene (vertex/terrain_rock) and the star's shadow map
-   (vertex/terrain_rock_shadow) alike.
+   (gen/terrain_rocks), drawn into the scene (vertex/terrain_rock).
    - Vertex: `vertex_position` its direction from the ball's centre; `vertex_uv` its cell.
    - The ball is stretched to a block's proportions and cut by planes at random, so each rock is an angular block
      of its own; part of it lies in the ground.
-   - A rock shrinks away as it comes to span about a pixel, and toward the end of its size's range.
+   - A rock shrinks away as it comes to span a couple of pixels, and toward the end of its size's range.
    Vertex stages only, after vertex_scene. The group-2 DrawBlock is the planet's, with:
      drawUser[0]  x, y: the tile's first texel in the rock atlas; z: a metre in planet radii; w: in world units
      drawUser[1]  x: the patch's vertex spacing (radians); y, z: where the rocks start to shrink and where none is
@@ -49,7 +48,7 @@ bool rockVertex(out RockVertex v) {
   vec3 up = normalize(drawUser[3].xyz + foot);
   vec3 footEye = drawUser[2].xyz + toWorld * foot;
   float distM = length(footEye) / drawUser[0].w;
-  float shown = smoothstep(1.0, 2.5, size / max(distM * drawUser[2].w, 1e-6))
+  float shown = smoothstep(2.0, 5.0, size / max(distM * drawUser[2].w, 1e-6))
               * (1.0 - smoothstep(drawUser[1].y, drawUser[1].z, distM));
   if (shown <= 0.0) return false;
 
