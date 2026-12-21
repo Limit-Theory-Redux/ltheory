@@ -91,10 +91,12 @@ as such in the overview.
 ## Trying it: the Sensor Testbed
 
 ```sh
+tools/testbeds/run.sh sensors
+# or directly with Cargo:
 cargo run -p meridian -- Testbeds/Sensor
 ```
 
-or pick **Sensor Testbed** under New Game. The player's ship carries a sensor
+The player's ship carries a sensor
 and a signature of its own (its power draw, louder and hotter while it scans),
 and takes its hull's size: 8 m for the fighter, 30 m for the frigate, 150 m
 for the capital ship.

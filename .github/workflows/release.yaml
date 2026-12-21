@@ -34,6 +34,8 @@ jobs:
       tag: ${{ steps.build_name.outputs.tag }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       # A tag names its own build (v0.2.0 -> 0.2.0, which is what the engine
       # reports); a commit on main is named by the package version and the
       # commit it came from.

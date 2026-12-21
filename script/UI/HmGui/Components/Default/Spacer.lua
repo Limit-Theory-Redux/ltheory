@@ -7,7 +7,7 @@ Spacer.__index = Spacer
 
 ---@class UIComponentSpacer: UIComponent
 ---@field size number
----@field render function renders the spacer
+---@field render fun(self: UIComponentSpacer) renders the spacer
 
 ---@class UIComponentSpacerConstructor
 ---@field size number

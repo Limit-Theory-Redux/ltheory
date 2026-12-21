@@ -4,14 +4,16 @@ local Component = require("Core.ECS.Component")
 ---@field mesh Mesh
 ---@field material MaterialInstance
 
+---@alias RenderComponentFn fun(entity: Entity, blendMode: BlendMode)
+
 ---@class RenderComponent: Component
----@overload fun(self: RenderComponent, meshesOrRenderFn?: MeshWithMaterial[]|function): RenderComponent subclass internal
----@overload fun(meshesOrRenderFn?: MeshWithMaterial[]|function): RenderComponent subclass external
+---@overload fun(self: RenderComponent, meshesOrRenderFn?: MeshWithMaterial[]|RenderComponentFn): RenderComponent subclass internal
+---@overload fun(meshesOrRenderFn?: MeshWithMaterial[]|RenderComponentFn): RenderComponent subclass external
 local RenderComponent = Subclass("RenderComponent", Component, function(self, meshesOrRenderFn)
     self:setComponentName("RenderComponent")
 
     if rawtype(meshesOrRenderFn) == 'function' then
-        ---@cast meshesOrRenderFn function
+        ---@cast meshesOrRenderFn RenderComponentFn
         self:setRenderFn(meshesOrRenderFn)
     else
         ---@cast meshesOrRenderFn MeshWithMaterial[]
@@ -30,12 +32,12 @@ function RenderComponent:getMeshes()
     return self.meshes
 end
 
----@param renderFn function
+---@param renderFn RenderComponentFn
 function RenderComponent:setRenderFn(renderFn)
     self.renderFn = renderFn
 end
 
----@return function|nil
+---@return RenderComponentFn|nil
 function RenderComponent:getRenderFn()
     return self.renderFn
 end

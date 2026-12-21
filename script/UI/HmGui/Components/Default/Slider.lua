@@ -16,7 +16,7 @@ Slider.__index = Slider
 ---@field size ResponsiveSize -- if size is defined it will overwrite width, height
 ---@field sound SFXObject|nil
 ---@field color UIComponentSliderColors
----@field callback function
+---@field callback fun(value: number)
 ---@field render fun(self: UIComponentSlider) renders the button
 
 ---@class UIComponentSliderConstructor
@@ -40,7 +40,7 @@ Slider.__index = Slider
 ---@field increment? number|(fun(): number)
 ---@field showValueAsPercentage? boolean|(fun(): boolean)
 ---@field sound? SFXObject|(fun(): SFXObject)
----@field callback? function
+---@field callback? fun(value: number)
 
 ---@class UIComponentSliderColors
 ---@field text Color|nil

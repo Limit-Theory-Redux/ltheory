@@ -4,7 +4,7 @@ local renderChildren = Common.renderChildren
 
 ---The whole window as a stack container, scaled to the window (the design area
 ---fits it, `MenuStyle.context`); its contents are placed in it in design pixels.
----@alias MenuScreenArgs { contents: MenuWidget[]|function }
+---@alias MenuScreenArgs { contents: MenuChild[]|(fun(): MenuChild[]) }
 
 ---@param args MenuScreenArgs
 ---@return UIComponent

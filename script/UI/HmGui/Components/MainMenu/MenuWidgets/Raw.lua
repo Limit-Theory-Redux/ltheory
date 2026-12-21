@@ -4,7 +4,7 @@ local widget = Common.widget
 
 ---Any Gui code, placed at a design position: `fn(ctx)` runs inside a stack
 ---container of design size w x h.
----@alias MenuRawArgs { x: number, y: number, w: number, h: number, fn: function }
+---@alias MenuRawArgs { x: number, y: number, w: number, h: number, fn: fun(ctx: MenuContext) }
 
 ---@param args MenuRawArgs
 ---@return MenuWidget

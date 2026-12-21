@@ -103,7 +103,7 @@ end
 ---@param y number
 ---@param width number
 ---@param label string
----@param dropdownArgs { x?: number, y?: number, w?: number, selections: string[]|function, getIndex: function, setIndex: function, enabled?: function|nil, toolTip?: string|function|nil }
+---@param dropdownArgs { x?: number, y?: number, w?: number, selections: string[]|(fun(): string[]), getIndex: (fun(): integer|nil), setIndex: (fun(index: integer)), enabled?: (fun(): boolean)|nil, toolTip?: string|(fun(): string)|nil }
 ---@return MenuWidget[]
 local function dropdownRow(labelRight, y, width, label, dropdownArgs)
     return {

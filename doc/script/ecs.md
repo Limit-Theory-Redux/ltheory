@@ -92,197 +92,131 @@ An entity holds at most one component of each type. Re-adding a component of a t
 
 Systems contain the logic that processes entities with specific components. They query entities with a particular set of components, perform operations on their data, and update the system’s state as necessary.
 
-Lets have a deeper look at the marketplace system:
+Let's have a deeper look at an active system: `SensorSystem` (`script/Modules/Sensors/Systems/SensorSystem.lua`).
 
-#### First the system class is created and all needed modules are imported:
+#### First, the system imports `Registry`, the component modules it reads, and any domain helpers:
 
 ```lua
--- Systems
-local Registry = require("Core.ECS.Registry")
-local InventorySystem = require("Modules.Economy.Systems.InventorySystem")
+local Registry            = require("Core.ECS.Registry")
+local PhysicsComponents   = require("Modules.Physics.Components")
+local SensorComponents    = require("Modules.Sensors.Components")
+local SensorModel         = require("Modules.Sensors.SensorModel")
+local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
 
--- Utilities
-local QuickProfiler = require("Shared.Tools.QuickProfiler")
-local Helper = require("Shared.Helpers.MarketplaceSystemHelper")
+---@class SensorSystem
+local SensorSystem = {}
 
-local Items = require("Shared.Registries.Items")
-
----@class MarketplaceSystem
----@overload fun(self: MarketplaceSystem): MarketplaceSystem class internal
----@overload fun(): MarketplaceSystem class external
-local MarketplaceSystem = Class("MarketplaceSystem", function(self)
-    ---@diagnostic disable-next-line: invisible
-    self:registerVars()
-    ---@diagnostic disable-next-line: invisible
-    self:registerEvents()
-end)
+-- Module-level scratch list and entry pool for `SensorSystem:update`, reused tick to tick.
+---@type { entity: Entity, signature: SensorSignatureComponent, pos: Position }[]
+local signaturePool = {}
+---@type { entity: Entity, signature: SensorSignatureComponent, pos: Position }[]
+local signaturesScratch = {}
 ```
 
-#### Then we set all needed class variables and subscribe to all needed engine events:
+Notice the module-level scratch tables (`signaturePool` and `signaturesScratch`). Reusing tables across ticks avoids per-frame garbage collection in hot systems.
+
+#### Helper methods read specific components from an entity with `entity:get(...)`:
 
 ```lua
----@private
-function MarketplaceSystem:registerVars()
-    ---@private
-    self.profiler = QuickProfiler("MarketplaceSystem", false, false)
-
-    self.rng = RNG.FromTime()
-    self.maxUpdateRateDeviation = 0.5
-    self.updateRate = 2
-end
-
----@private
-function MarketplaceSystem:registerEvents()
-    EventBus:subscribe(Event.PreRender, self, self.onPreRender)
+--- The position of an entity: its rigid body's, or its transform's.
+---@param entity Entity
+---@return Position|nil
+function SensorSystem:positionOf(entity)
+    local rbCmp = entity:get(PhysicsComponents.RigidBody)
+    local rb = rbCmp and rbCmp:getRigidBody()
+    if rb then return rb:getPos() end
+    local transform = entity:get(PhysicsComponents.Transform)
+    return transform and transform:getPos() or nil
 end
 ```
 
-#### In this case we want to do operations in our PreRender engine event. We start out with defining a profiler, so we have metrics for later performance improvement. Since we want to work with marketplaces, we can query the Registry to iterate over all entities with components of type "MarketplaceComponent". This is far more efficient than having to loop through all entities and ask them if they have that component.
+This keeps component access explicit and lets a system work with any entity that carries the required components (for example, either a `PhysicsComponents.RigidBody` or a `PhysicsComponents.Transform`), without caring what kind of ship, station, or planet the entity is.
 
-#### Here we just do the marketplace logic we want to have for our economy. It iterates through all existing marketplaces, checks if they have a trader, handles trades and sets the next update point in time. The next update is also slightly randomized, so updates are spread across multiple frames for our marketplaces instead of being squeezed into one frame.
+#### In `update(dt)`, the system queries the `Registry` with `Registry:view(...)`:
+
+Instead of iterating over every entity in the world and checking whether it has a component, `Registry:view(ComponentType)` yields only the `(entity, component)` pairs that carry that component.
 
 ```lua
-function MarketplaceSystem:onPreRender()
-    self.profiler:start()
-
-    local now = TimeStamp.Now()
-
-    for _, marketplace in Registry:iterEntities(Economy.Marketplace) do
-        local traderEntity = marketplace:getTrader()
-
-        if not traderEntity then
-            goto skipMarketplace
+---@param dt number seconds
+function SensorSystem:update(dt)
+    local count = 0
+    for entity, signature in Registry:view(SensorComponents.SensorSignature) do
+        ---@cast signature SensorSignatureComponent
+        if signature:getRadius() == nil then
+            signature:setRadius(self:radiusOf(entity))
         end
-
-        local nextUpdate = marketplace:getNextUpdate()
-
-        if not nextUpdate then
-            nextUpdate = TimeStamp.GetFuture(self.updateRate + self.rng:getUniformRange(0, self.maxUpdateRateDeviation))
-            marketplace:setNextUpdate(nextUpdate)
-            goto skipMarketplace
-        end
-
-        -- update
-        if now:getDifference(nextUpdate) <= 0 then
-            nextUpdate = TimeStamp.GetFuture(self.updateRate + self.rng:getUniformRange(0, self.maxUpdateRateDeviation))
-            marketplace:setNextUpdate(nextUpdate)
-            --[[ Todo
-                - Update orders
-                - Update item flow
-            ]]
-
-            if Registry:hasEntity(traderEntity) then
-                local bids = marketplace:getBids()
-                local asks = marketplace:getAsks()
-
-                local bidsEntities, asksEntities = Helper.getOrderEntities(bids, asks)
-                self:processTrades(marketplace, bidsEntities, asksEntities)
+        SensorModel.stepObjectHeat(signature:getObject(), dt)
+        local pos = self:positionOf(entity)
+        if pos then
+            count = count + 1
+            local entry = signaturePool[count]
+            if not entry then
+                entry = { entity = entity, signature = signature, pos = pos }
+                signaturePool[count] = entry
+            else
+                entry.entity = entity
+                entry.signature = signature
+                entry.pos = pos
             end
-        end
-
-        :: skipMarketplace ::
-    end
-    self.profiler:stop()
-end
-```
-
-#### Here we process our trades. This works by iterating through all bids and asks and then looks up the order components inside the entity containing the asks / bids. This is another way of accessing components. This allows for much flexibility when working with entities and components alike. The Lua Language Server is set up so that we get autocomplete for component data automatically when assigning the result of `Registry:get` to a local.
-
-```lua
----@param marketplace MarketplaceComponent
----@param bids table<Entity>
----@param asks table<Entity>
-function MarketplaceSystem:processTrades(marketplace, bids, asks)
-    for bid in Iterator(bids) do
-        for ask in Iterator(asks) do
-            local bidItemTypeCmp = bid:get(Economy.Item)
-            local bidPriceCmp = bid:get(Economy.Price)
-            local bidQuantityCmp = bid:get(Economy.Quantity)
-
-            local askItemTypeCmp = ask:get(Economy.Item)
-            local askPriceCmp = ask:get(Economy.Price)
-            local askQuantityCmp = ask:get(Economy.Quantity)
-```
-
-#### The data we want to work with is accessed from the components themselves as explained before.
-
-```lua
-            local bidItemType = bidItemTypeCmp:getItem()
-            local bidPrice = bidPriceCmp:getPrice()
-            local bidQuantity = bidQuantityCmp:getQuantity()
-            local askItemType = askItemTypeCmp:getItem()
-            local askPrice = askPriceCmp:getPrice()
-            local askQuantity = askQuantityCmp:getQuantity()
-```
-
-#### Here we can see that we are getting the entity ID from a marketplace component. Components hold data about which entity they are part of.
-
-```lua
-            -- Verify Inventory
-            self.marketplaceParentEntity = marketplace:getEntity()
-            self.marketplaceInventoryCmp = self.marketplaceParentEntity:get(Economy.Inventory)
-```
-
-#### Here we use helper which was defined in a seperate file. Sometimes we want some additional methods that don´t have to be part of the system itself for cleanliness. Helper files can be defined for that purpose.
-
-```lua
-            Helper.printInventory(self.marketplaceParentEntity, self.marketplaceInventoryCmp)
-
-            if bidItemType == askItemType and bidPrice >= askPrice then
-                -- todo: reserve items here, put trade into trade queue for performance control
-                -- todo: verify bank account in trade
-
-                -- Calculate trade quantity
-                local tradeQuantity = math.min(bidQuantity, askQuantity)
-```
-
-#### We access another system here. Functionality should be split reasonably between different systems. Every system should have a definite purpose. As we don´t want the marketplace to handle our inventories by itself we created an `InventorySystem`. This way other systems also can make use of inventory logic without resulting in duplicate code. The idea is to have a lot of systems that are as generic as possible so they can be reused, reducing redundancy where appropriate.
-
-```lua
-                -- Attempt to take the required items from the inventory
-                local items = InventorySystem:take(self.marketplaceInventoryCmp, askItemType, tradeQuantity)
-
-                if items then
-                    -- Put traded items into the marketplace inventory (to simulate transfer)
-                    for _, item in ipairs(items) do
-                        Registry:destroyEntity(item) --! temp destroy
-                    end
-
-                    Log.Debug("[Transaction] Trader 1 %s (%d) -> Trader 2 for price %d credits", Items:getDefinition(bidItemType).name,
-                        tradeQuantity,
-                        bidPrice)
-
-                    -- Update the inventory quantities
-                    bidQuantity = bidQuantity - tradeQuantity
-                    askQuantity = askQuantity - tradeQuantity
-```
-
-#### At the end of our transaction we destroy the order entity for the bids and asks that are completed. The `Registry:destroyEntity()` method leads to dropping the entity as a whole from the Registry and all components that are linked to it. It simply gets wiped out, so this should be handled with care.
-
-```lua
-                    -- Update or remove the bid and ask orders
-                    if bidQuantity == 0 then
-                        marketplace:removeBid(bid)
-                        Registry:destroyEntity(bid)
-                    else
-                        bidQuantityCmp:setQuantity(bidQuantity)
-                    end
-
-                    if askQuantity == 0 then
-                        marketplace:removeAsk(ask)
-                        Registry:destroyEntity(ask)
-                    else
-                        askQuantityCmp:setQuantity(askQuantity)
-                    end
-
-                    Helper.printInventory(self.marketplaceParentEntity, self.marketplaceInventoryCmp)
-                end
-
-                break
-            end
+            signaturesScratch[count] = entry
         end
     end
-end
+    for i = #signaturesScratch, count + 1, -1 do
+        signaturesScratch[i] = nil
+    end
 
-return MarketplaceSystem()
+    for entity, sensor in Registry:view(SensorComponents.Sensor) do
+        ---@cast sensor SensorComponent
+        self:updateSensor(entity, sensor, signaturesScratch, dt)
+    end
+
+    -- Clear references so destroyed entities are not retained between ticks.
+    for i = count, 1, -1 do
+        local entry = signaturesScratch[i]
+        if entry then
+            rawset(entry, "entity", nil)
+            rawset(entry, "signature", nil)
+            rawset(entry, "pos", nil)
+        end
+        signaturesScratch[i] = nil
+    end
+end
 ```
+
+A few conventions shown here are worth following in your own systems:
+- Add `---@cast <var> <ComponentType>` inside `Registry:view` loops so the Lua Language Server knows the concrete component type and can type-check method calls.
+- Keep pure math and simulation rules in a dedicated module (`SensorModel`) separate from ECS plumbing, so the model can be tested without a full scene.
+- Clear pooled entity references at the end of the tick so destroyed entities are not kept alive by scratch tables.
+
+#### Delegating per-entity updates and managing entity lifecycles:
+
+`SensorSystem:updateSensor` uses the `SensorComponent` state and `SensorModel` to evaluate readings, fire pulses, and remember where each contact was last seen:
+
+```lua
+if pulse or changed or retarget or not sensor:getReadings() or sensor.pendingDt >= evaluateEvery() then
+    if pulse then
+        SensorModel.firePulse(state)
+        sensor:clearPulseRequest()
+    end
+    local readings = SensorModel.evaluate(state)
+    SensorModel.step(state, readings, sensor.pendingDt)
+    sensor:setReadings(readings)
+    sensor.pendingDt = 0
+    sensor.evaluatedTarget = state.target
+end
+```
+
+When a system creates or destroys entities at runtime, it does so through the entity factory and `Registry:destroyEntity`. For example, `LootSystem` (`script/Modules/Economy/Systems/LootSystem.lua`) spawns cargo canisters using `PhysicalEntity(...)` with `PhysicsComponents.RigidBody` and `Rendering` components, and removes them cleanly when collected or expired:
+
+```lua
+function LootSystem.destroyEntity(canister)
+    if LootSystem.world and canister.inWorld then
+        LootSystem.world:removeRigidBody(canister.body)
+    end
+    if canister.entity and canister.entity:isValid() then
+        Registry:destroyEntity(canister.entity, Enums.Registry.EntityDestroyMode.DestroyChildren)
+    end
+end
+```
+
+Always check `entity:isValid()` before destroying an entity, and clean up any external engine handles (such as physics rigid bodies in the `Physics` world) alongside `Registry:destroyEntity`, which removes the entity and all of its attached components from the `Registry`.

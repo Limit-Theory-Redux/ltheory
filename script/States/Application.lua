@@ -539,7 +539,7 @@ function Application:clearBackbuffer()
     Renderer:beginPass(self.clearDesc):finish()
 end
 
----@param renderFn function render function for immediate ui
+---@param renderFn fun() render function for immediate ui
 function Application:immediateUI(renderFn)
     -- Re-open backbuffer for immediate UI
     Window:beginDraw()
