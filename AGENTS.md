@@ -58,12 +58,15 @@ docker build .
 python3 tools/ci/run_lua_tests.py
 luajit tools/code-check.lua
 python3 tools/ci/lua_check.py --mode all --checklevel Warning
-luacheck script --config .luacheckrc --no-color --codes
 python3 tools/ci/config_check.py
 python3 tools/ci/resource_check.py
 python3 tools/ci/save_schema.py
 python3 tools/ci/workflow_pin_check.py
 python3 tools/ci/workflow_hardening_check.py
+```
+`tools/ci/lua_check.py` runs `luacheck` and `lua-language-server` concurrently (pass `--skip-luacheck` only when `luacheck` is not installed locally). To match pull-request CI—checking all diagnostics repository-wide while scoping the `no-unknown` ratchet to changed Lua files—pass `--no-unknown-scope changed` (optionally with `--base-ref <ref>`):
+```bash
+python3 tools/ci/lua_check.py --mode all --no-unknown-scope changed --checklevel Warning
 ```
 To run the optional 30-iteration save-worker latency benchmark locally, pass `--bench`:
 ```bash

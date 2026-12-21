@@ -284,39 +284,50 @@ function Meridian:isHomeEntity(entity)
     return false
 end
 
---- Optimal combat orbit distance (in game units) for the player's currently
---- fitted combat weapons (defaults to 3.5 GU / 35 km when unarmed).
+--- The orbit radius "Orbit at optimal" uses around `entity` (game units): just
+--- inside the shortest fitted gun's optimal range, clear of the target's hull.
+---@param entity Entity|nil
 ---@return number
-function Meridian:optimalCombatRange()
-    local ConstructComponents = require("Modules.Constructs.Components")
-    local loadout = self.playerShip and self.playerShip:isValid()
-        and self.playerShip:get(ConstructComponents.Loadout)
-    if not loadout then return 3.5 end
-    local WeaponClassData = require("Shared.Data.WeaponClassData")
-    local WeaponRegistry = require("Shared.Registries.WeaponRegistry")
-    local rangeScale = loadout:getStat("weaponRange", 1.0)
-    local minOpt = math.huge
-    local minMaxRange = math.huge
-    for id in pairs(loadout.weapons or {}) do
-        local def = loadout:getWeapon(id)
-        if def and not def.tool and def.weaponId then
-            local prof = WeaponClassData.forWeaponId(def.weaponId)
-            if prof and prof.optimal then
-                minOpt = math.min(minOpt, prof.optimal * rangeScale)
-            end
-            local spec = WeaponRegistry:get(def.weaponId)
-            if spec and spec.range and spec.range > 0 then
-                minMaxRange = math.min(minMaxRange, spec.range * rangeScale)
-            end
-        end
+function Meridian:orbitRangeFor(entity)
+    if not (self.playerShip and self.playerShip:isValid()) then return 3.5 end
+    return AutoPilotSystem:optimalOrbitRange(self.playerShip, entity, self.playerBattery)
+end
+
+--- Whether the player's ship is orbiting `entity` (nil: anything).
+---@param entity Entity|nil
+---@return boolean
+function Meridian:isOrbitingEntity(entity)
+    local ship = self.playerShip
+    if not (ship and ship:isValid() and AutoPilotSystem:isOrbiting(ship)) then return false end
+    if not entity then return true end
+    local ap = ship:get(require("Modules.Constructs.Components").AutoPilot)
+    return ap ~= nil and ap:getTargetEntity() == entity
+end
+
+--- Orbit `entity` (nil: the locked target) at optimal weapon range, or stop
+--- if already orbiting it: the O key and the right-click "Orbit at optimal".
+---@param entity Entity|nil
+function Meridian:orbitAtOptimal(entity)
+    local ship = self.playerShip
+    if self.docked or not (ship and ship:isValid()) then return end
+    entity = entity or self.target
+    if self:isOrbitingEntity(entity) or (not entity and self:isOrbitingEntity(nil)) then
+        AutoPilotSystem:disengage(ship)
+        self:notify("Orbit stopped.", { 0.75, 0.85, 1.0 })
+        return
     end
-    if minOpt == math.huge then return 3.5 end
-    -- Orbit slightly inside shortest optimal (~85%) so every fitted gun stays in range
-    local pref = minOpt * 0.85
-    if minMaxRange < math.huge then
-        pref = math.min(pref, minMaxRange * 0.90)
+    if not (entity and entity:isValid()) then
+        self:notify("Lock a target first to orbit it.", { 1.0, 0.75, 0.35 })
+        return
     end
-    return math.max(1.2, pref)
+    self.course = nil
+    self:clearArrivalAction()
+    local range = self:orbitRangeFor(entity)
+    AutoPilotSystem:engageOrbit(ship, entity, range)
+    local key = require("Input.ControlsHelp").keyOf(require("Input.ActionBindings.GeneralActions").OrbitTarget)
+    local distance = require("Config.Gen.UniverseScaleConfig"):formatDistance(range)
+    self:notify(string.format("Orbiting at %s (%s to stop).", distance, key or "O"),
+        AUTOPILOT_MESSAGE_COLOR)
 end
 
 --- Autopilot to the player's home station and dock there (routing across jump

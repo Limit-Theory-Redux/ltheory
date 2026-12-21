@@ -1,4 +1,6 @@
 local UIMouse = require("Input.UIMouse")
+local ControlsHelp = require("Input.ControlsHelp")
+local GeneralActions = require("Input.ActionBindings.GeneralActions")
 local ContextMenu = require("UI.HmGui.Views.Gameplay.ContextMenu")
 local SystemOverview = require("Modules.Navigation.Systems.SystemOverview")
 local PhysicsComponents = require("Modules.Physics.Components")
@@ -162,7 +164,10 @@ end
 local function actionsFor(game, entry)
     ---@type ContextMenuAction[]
     local items = {}
-    local function add(label, run) items[#items + 1] = { label = label, run = run } end
+    ---@param label string
+    ---@param run fun()
+    ---@param key string|nil
+    local function add(label, run, key) items[#items + 1] = { label = label, run = run, key = key } end
     local active = game:isActiveTarget(entry)
 
     if entry.kind == "ship" then
@@ -172,6 +177,15 @@ local function actionsFor(game, entry)
             add("Hold fire", function() game:holdFire(entry) end)
         elseif not game:isHostileFaction(entry.faction) then
             add("Attack", function() game:attackTarget(entry.entity, entry.name, entry.faction) end)
+        end
+        -- Orbit at optimal: what the O key does for the locked target
+        local orbitKey = ControlsHelp.keyOf(GeneralActions.OrbitTarget)
+        if game:isOrbitingEntity(entry.entity) then
+            add("Stop orbiting", function() game:orbitAtOptimal(entry.entity) end, orbitKey)
+        else
+            add(string.format("Orbit at optimal (%s)",
+                UniverseScaleConfig:formatDistance(game:orbitRangeFor(entry.entity))),
+                function() game:orbitAtOptimal(entry.entity) end, orbitKey)
         end
     else
         if not active then add("Make mining target", function() game:activateTarget(entry) end) end

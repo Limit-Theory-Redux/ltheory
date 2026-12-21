@@ -185,6 +185,14 @@ local CALLSIGNS = {
     "Harrow", "Vesper", "Aethel", "Sable", "Kestrel", "Orpheus",
     "Cinder", "Talon", "Merrow", "Vigil", "Halcyon", "Bramble",
     "Solstice", "Warden", "Nadir", "Caldera", "Dusk", "Osprey",
+    "Albatross", "Anvil", "Arbiter", "Ardent", "Aurora", "Bastion",
+    "Beacon", "Borealis", "Calyx", "Cassia", "Corsair", "Covenant",
+    "Daybreak", "Dirge", "Ember", "Equinox", "Fathom", "Fidelity",
+    "Galleon", "Gossamer", "Hearth", "Heron", "Ibis", "Jubilee",
+    "Lantern", "Larkspur", "Lodestar", "Magnolia", "Marrow", "Marigold",
+    "Nocturne", "Oriole", "Paragon", "Pilgrim", "Quarry", "Requiem",
+    "Reverie", "Salvo", "Sentinel", "Sparrow", "Tempest", "Thistle",
+    "Tidewater", "Umbra", "Valiant", "Wayfarer", "Whitecap", "Zenith",
 }
 
 local cacheModelCache = nil
