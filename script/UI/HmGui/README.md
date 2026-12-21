@@ -56,18 +56,7 @@ function AppState:onInit()
 end
 ```
 
-You also need to route the input & update loops to the UIRouter, so the router can handle updating:
-```lua
-function AppState:onInput(dt)
-    UIRouter:input(dt)
-end
-
-function AppState:onUpdate(dt)
-    Gui:beginGui(self.resX, self.resY)
-    UIRouter:update(dt)
-    Gui:endGui()
-end
-```
+`UIRouter:registerEvents()` is called automatically when `UIRouter` is initialized: it subscribes to `Event.Input` and `Event.Render` via `EventBus` and calls `Gui:beginGui` and `Gui:endGui` internally. Application states do not need to route input/render loops or call `Gui:beginGui` and `Gui:endGui` manually.
 
 ### Pages
 Pages are defined via the `UICore.Page` object which requires a name, and the views you want to add to the page.
@@ -98,7 +87,7 @@ local Main = UICore.View {
 }
 ```
 
-In this file you can now start defining UI components which will be only updated and rendered if the view is active. The previously routed update and input loop are also accessible here so you can do runtime changes in the UI.
+In this file you can now start defining UI components which will be only updated and rendered if the view is active. The router's input and update hooks are also accessible here so you can make runtime changes in the UI.
 
 ```lua
 function Main:onInput() end
@@ -130,12 +119,25 @@ local testContainerInner = UIComponent.Container {
     layoutType = GuiLayoutType.Vertical,
     contents = {
         UIComponent.Button { title = "Switch to other view", callback = switchToTitleScreen },
+        UIComponent.Checkbox {
+            title = "Checkbox1",
+            checked = false,
+            callback = function(checked)
+                Log.Info("Checkbox1: " .. tostring(checked))
+            end
+        },
+        UIComponent.Checkbox {
+            title = "Checkbox2",
+            checked = true,
+            callback = function(checked)
+                Log.Info("Checkbox2: " .. tostring(checked))
+            end
+        },
         UIComponent.RawInput { fn = function()
             Gui:beginVerticalContainer()
             Gui:setVerticalAlignment(AlignVertical.Stretch)
-            Gui:checkbox("Checkbox1", false)
-            Gui:checkbox("Checkbox2", true)
-            Gui:checkbox("Checkbox3", false)
+            Gui:rect()
+            Gui:setFixedSize(100, 2)
             Gui:endContainer()
         end },
         UIComponent.Text { text = getSomeState }
@@ -146,28 +148,28 @@ Main:addContent(testContainerInner)
 ```
 
 ## Default components
-The default components are `Container`, `Text`, `Spacer`, `Button` and `RawInput`. Check their code on how to use them. They are also fully documented by the language server.
+The default components are `Button`, `Checkbox`, `Container`, `Divider`, `Dropdown`, `ListSelector`, `ProgressBar`, `RawInput`, `ScrollArea`, `Shape`, `Slider`, `Spacer`, `Switch`, `Text`, `TextView`, and `ToolTip`. Check their code under `script/UI/HmGui/Components/Default/` on how to use them. They are also documented with LuaLS annotations.
 
 ## Defining a new component
-I will use the text component as an example:
+I will use a simplified text component as an example:
 
 ### Component class
-Create a new component and overwrite the meta call so the (in this case) `Text:new()` function is called instead of `Text()`. This is mainly for convenience as this allows to use `UIComponent.Text{}` instead of `UIComponent.Text:new{}`:
+Create a new component with `ComponentFactory.meta` so calling `UIComponent.Text { ... }` forwards to `Text:new(...)` instead of requiring `UIComponent.Text:new { ... }`:
 ```lua
-local Text = {}
-Text.__index = Text
+local Cache = require("Render.Cache")
+local ComponentFactory = require("UI.HmGui.UICore.ComponentFactory")
 
-local meta = {
-    __call = function(cls, ...)
-        return cls:new(...)
-    end
-}
+---@class UIComponentTextFactory
+---@overload fun(args: UIComponentTextConstructor): UIComponentText
+local Text = setmetatable({}, ComponentFactory.meta)
+Text.__index = Text
 ```
 
 Now define the language server documentation for the object and the constructor:
 
 ```lua
 ---@class UIComponentText: UIComponent
+---@field visible boolean
 ---@field font string
 ---@field size number
 ---@field color Color
@@ -175,63 +177,61 @@ Now define the language server documentation for the object and the constructor:
 ---@field render fun(self: UIComponentText) renders the text
 
 ---@class UIComponentTextConstructor
----@field font string
----@field size number
----@field color Color
----@field text string
+---@field visible? boolean|(fun(): boolean)
+---@field font? string|(fun(): string)
+---@field size? number|(fun(): number)
+---@field color? Color|(fun(): Color)
+---@field text? string|(fun(): string)
 ```
 
-After this we can define the `Text:new()` function. This will take args which are the previously defined constructor arguments:
+After this we can define the `Text.new` function. This will take `args` matching the constructor fields above:
 
 ```lua
 ---returns a text object
 ---@param args UIComponentTextConstructor
----@return UIComponentText|nil
-function Text:new(args)
-    if not args then
-        return
-    end
+---@return UIComponentText
+function Text.new(_, args)
+    assert(args, "Text needs its arguments")
 ```
 
-We then create our new text component object and also create a new state with the use of `UICore.ComponentState`, default values can also be defined here:
+We then create our new text component object and wrap its properties in `UICore.ComponentState`, providing default values where appropriate:
 ```lua
+    ---@class UIComponentText
     local newText = {}
     newText.state = UICore.ComponentState {
-        font = args.font or "Exo2Bold",
+        visible = args.visible,
+        font = args.font or "RobotoMedium",
         size = args.size or 14,
         color = args.color or Color(1, 1, 1, 1),
         text = args.text or "undefined text",
     }
 ```
 
-Now we will get to the most important part of component: the render function. This render function is the function that will run the HmGui code. Do not forget to pass self, so it can access the current state of the component within that function. The previously defined state can be accessed with `self.state`. The values of the state have to be accessed via a function call e.g. `self.state.font()` this function either returns the state value or runs the state value getter function if defined before e.g. `getSomeState`. If you don´t want your component to affect other components with styling, don´t forget to call `Gui:clearStyle()` at the end of your render function.
+Now we define the most important part of a component: the `render` function. This runs the HmGui calls for the component each frame. Pass `self` so it can access `self.state`. Each state entry is accessed as a function call (for example `self.state.font()`), which returns either the static value or the result of a getter function such as `getSomeState`. Pass the text string, font, and color directly to `Gui:text(text, font, color)`:
 
 ```lua
     newText.render = function(self)
-        if self.state.font() then
-            Gui:setProperty(GuiProperties.TextFont, Cache.Font(self.state.font(), self.state.size()))
+        if not self.state.visible() then
+            return
         end
 
-        Gui:setProperty(GuiProperties.TextColor, self.state.color())
-        Gui:text(tostring(self.state.text()))
-
-        Gui:clearStyle() -- clear style so it doesn´t affect other components
+        local text = tostring(self.state.text())
+        local font = Cache.Font(self.state.font(), self.state.size())
+        Gui:text(text, font, self.state.color())
     end
 ```
-At the end we will have to return the newly created component object:
+At the end we return the newly created component object:
 
 ```lua
     return newText
 end
 ```
 
-We finish the file with a setmetatable() so our meta changes we did first take effect and also add our component to the global UIComponent table:
+Finally, register the component on the global `UIComponent` table and return it:
 
 ```lua
-setmetatable(Text, meta)
-
 -- Add to global UIComponent table
----@type UIComponentTextConstructor
 UIComponent.Text = Text
 
 return Text
+```
