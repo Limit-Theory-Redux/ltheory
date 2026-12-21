@@ -596,9 +596,11 @@ if not onlyHull then
         local def = DefenseComponent(maxHp, maxShd, armor, regen)
         local weapons = {}
         local fittedDefs = {}
+        ---@type number[]
         local pdCds = {}
         local rangeMult = mods.weaponRange or 1
         for _, m in ipairs(mountsSpec) do
+            ---@type DuelWeaponEntry
             local w = WEAPON_BY_SHORT[m.wep:lower()]
             for _ = 1, (m.count or 2) do
                 weapons[#weapons + 1] = { wep = w, cd = 0 }

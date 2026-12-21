@@ -11,13 +11,21 @@
   Exit status 1 on any assertion failure.
 ------------------------------------------------------------------------------]]
 
+---@type string
 local repoRoot = (function()
     local thisFile = debug.getinfo(1, "S").source:gsub("^@", "")
     local dir = thisFile:match("^(.*)[/\\]tools[/\\]test%-orbit%-pd%-npc%-abilities%.lua$")
     return dir or "."
 end)()
 
-local HeadlessEnv = dofile(repoRoot .. "/tools/lib/headless_env.lua")
+package.path = table.concat({
+    repoRoot .. "/script/?.lua",
+    repoRoot .. "/script/?/__init__.lua",
+    repoRoot .. "/tools/?.lua",
+    package.path,
+}, ";")
+
+local HeadlessEnv = require("lib.headless_env")
 HeadlessEnv.setup({ repoRoot = repoRoot, quietWarn = true })
 
 -- Minimal stubs for engine-only modules referenced by ProjectileSystem / AbilitySystem / Attack
@@ -55,6 +63,9 @@ HeadlessEnv.setPreload("Core.ECS.Registry", function()
 end)
 HeadlessEnv.setPreload("Modules.Constructs.Systems.WeaponSystem", function()
     return {
+        ---@param _self table<string, unknown>
+        ---@param comp { weapon?: WeaponDefinition }|nil
+        ---@return WeaponDefinition|nil
         resolveWeapon = function(_self, comp)
             return comp and comp.weapon or nil
         end,
@@ -66,14 +77,34 @@ HeadlessEnv.setPreload("Modules.Constructs.Systems.TurretHitModel", function()
     }
 end)
 
+---@class MockShotSlot
+---@field x number
+---@field y number
+---@field z number
+---@field vx number
+---@field vy number
+---@field vz number
+---@field life number
+---@field flown number
+
 -- Minimal ShotField stub for deterministic headless ProjectileSystem testing
 local function makeMockShotField()
     local nextSlot = 1
+    ---@type table<integer, MockShotSlot>
     local slots = {}
     return {
         slots = slots,
         clearContacts = function() end,
         addContact = function() end,
+        ---@param _self table<string, unknown>
+        ---@param x number
+        ---@param y number
+        ---@param z number
+        ---@param vx number
+        ---@param vy number
+        ---@param vz number
+        ---@param life number
+        ---@return integer
         add = function(_self, x, y, z, vx, vy, vz, life)
             local s = nextSlot
             nextSlot = nextSlot + 1
@@ -81,27 +112,46 @@ local function makeMockShotField()
             return s
         end,
         setGuidance = function() end,
+        ---@param _self table<string, unknown>
+        ---@param s integer
         remove = function(_self, s)
             slots[s] = nil
         end,
+        ---@param _self table<string, unknown>
+        ---@param s integer
+        ---@param out Position|Vec3f
         getPos = function(_self, s, out)
             local st = slots[s]
             if st then
                 out.x, out.y, out.z = st.x, st.y, st.z
             end
         end,
+        ---@param _self table<string, unknown>
+        ---@param s integer
+        ---@param x number
+        ---@param y number
+        ---@param z number
         setPos = function(_self, s, x, y, z)
             local st = slots[s]
             if st then st.x, st.y, st.z = x, y, z end
         end,
+        ---@param _self table<string, unknown>
+        ---@param s integer
+        ---@param out Position|Vec3f
         getVelocity = function(_self, s, out)
             local st = slots[s]
             if st then out.x, out.y, out.z = st.vx, st.vy, st.vz end
         end,
+        ---@param _self table<string, unknown>
+        ---@param s integer
+        ---@return number
         getFlown = function(_self, s)
             local st = slots[s]
             return st and st.flown or 0
         end,
+        ---@param _self table<string, unknown>
+        ---@param _dt number
+        ---@return integer
         step = function(_self, _dt)
             return 0
         end,
@@ -130,6 +180,45 @@ local function check(cond, label)
     end
 end
 
+---@class MockHealth
+---@field _hp number
+---@field _max number
+---@field getCurrentHealth fun(self: MockHealth): number
+---@field getMaxHealth fun(self: MockHealth): number
+---@field setCurrentHealth fun(self: MockHealth, v: number)
+---@field isDestroyed fun(self: MockHealth): boolean
+
+---@class MockFlight
+---@field chaffStrength? number
+---@field damageBarrierMult? number
+---@field weaponOverclockDmg? number
+
+---@class MockLoadout
+---@field findAbility fun(self: MockLoadout, k: string): table<string, unknown>|nil
+---@field listAbilities fun(): { slot: integer, fitting: table<string, unknown> }[]
+
+---@class MockShipOpts
+---@field pos? Position
+---@field maxHp? number
+---@field curHp? number
+---@field maxShd? number
+---@field curShd? number
+---@field sizeClass? string
+---@field loadout? MockLoadout
+
+---@class MockShip
+---@field id integer
+---@field _health MockHealth
+---@field _defense DefenseComponent
+---@field _flight MockFlight
+---@field _pos Position
+---@field isValid fun(): boolean
+---@field setValid fun(self: MockShip, v: boolean)
+---@field get fun(self: MockShip, key: string): unknown
+
+---@param id integer
+---@param opts? MockShipOpts
+---@return MockShip
 local function makeMockShip(id, opts)
     opts = opts or {}
     local pos = opts.pos or Position(0, 0, 0)
@@ -140,6 +229,7 @@ local function makeMockShip(id, opts)
     local defense = DefenseComponent(maxHp, maxShd, 10, 0)
     defense:setCurrentShield(curShd)
 
+    ---@type MockHealth
     local health = {
         _hp = curHp,
         _max = maxHp,
@@ -148,6 +238,7 @@ local function makeMockShip(id, opts)
         setCurrentHealth = function(self, v) self._hp = math.max(0, math.min(self._max, v)) end,
         isDestroyed = function(self) return self._hp <= 0 end,
     }
+    ---@type MockFlight
     local flight = {}
     local targetable = {
         getSizeClass = function() return opts.sizeClass or "large" end,
@@ -228,7 +319,7 @@ do
         ship = defender,
         isValid = function() return true end,
         turrets = {
-            { component = { weapon = flakDef }, disabled = false },
+            { component = { weapon = flakDef, groupDisabled = false } },
         },
         lightEffects = {},
         removeProjectileRecord = function() end,
@@ -240,31 +331,40 @@ do
         lightEffects = {},
         removeProjectileRecord = function() end,
     }
+    local defBattery = defenderBattery --[[@as WeaponBattery]]
+    local attBattery = attackerBattery --[[@as WeaponBattery]]
+    local attEnt = attacker --[[@as Entity]]
+    local defEnt = defender --[[@as Entity]]
 
-    ProjectileSystem:refreshPointDefense({ defenderBattery })
+    ProjectileSystem:refreshPointDefense({ defBattery })
     ProjectileSystem.contactById = {
-        [102] = { entity = defender, position = defender._pos, radius = 0.1, health = defender._health },
+        [102] = {
+            entity = defEnt,
+            position = defender._pos,
+            radius = 0.1,
+            health = defender._health --[[@as HealthComponent]],
+        },
     }
 
     -- Launch a guided torpedo within PD range (1.5 GU from defender)
     local torpShot = ProjectileSystem:newShot({
-        source = attacker,
-        sourceShip = attacker,
-        targetEntity = defender,
+        source = attEnt,
+        sourceShip = attEnt,
+        targetEntity = defEnt,
         position = Position(0.5, 0, 0),
         velocity = Vec3f(1, 0, 0),
         damage = 374,
         lifetime = 5.0,
         weaponId = Enums.Weapon.Type.MissileTorpedo,
     })
-    ProjectileSystem:launch(attackerBattery, torpShot)
+    ProjectileSystem:launch(attBattery, torpShot)
 
-    check(ProjectileSystem:hasIncomingGuided(defender, 3.0),
+    check(ProjectileSystem:hasIncomingGuided(defEnt, 3.0),
         "hasIncomingGuided detects approaching guided torpedo")
 
     -- Deterministic math.random stub: guarantee intercept succeeds
     local origRandom = math.random
-    math.random = function() return 0.10 end
+    rawset(math, "random", function() return 0.10 end)
 
     local shdBefore = defender._defense:getCurrentShield()
     local hpBefore = defender._health:getCurrentHealth()
@@ -278,16 +378,16 @@ do
 
     -- Second torpedo while single flak mount is on cooldown should NOT be intercepted
     local torpShot2 = ProjectileSystem:newShot({
-        source = attacker,
-        sourceShip = attacker,
-        targetEntity = defender,
+        source = attEnt,
+        sourceShip = attEnt,
+        targetEntity = defEnt,
         position = Position(0.8, 0, 0),
         velocity = Vec3f(1, 0, 0),
         damage = 374,
         lifetime = 5.0,
         weaponId = Enums.Weapon.Type.MissileTorpedo,
     })
-    ProjectileSystem:launch(attackerBattery, torpShot2)
+    ProjectileSystem:launch(attBattery, torpShot2)
     local interceptedOnCd = ProjectileSystem:runPointDefense(0.05)
     check(interceptedOnCd == 0 and torpShot2.slot ~= nil,
         "flak mount respects PD cooldown before intercepting next torpedo")
@@ -299,21 +399,21 @@ do
 
     -- Non-guided Railgun shot in PD envelope is never intercepted
     local railShot = ProjectileSystem:newShot({
-        source = attacker,
-        sourceShip = attacker,
-        targetEntity = defender,
+        source = attEnt,
+        sourceShip = attEnt,
+        targetEntity = defEnt,
         position = Position(1.0, 0, 0),
         velocity = Vec3f(1, 0, 0),
         damage = 235,
         lifetime = 5.0,
         weaponId = Enums.Weapon.Type.Railgun,
     })
-    ProjectileSystem:launch(attackerBattery, railShot)
+    ProjectileSystem:launch(attBattery, railShot)
     local interceptedRail = ProjectileSystem:runPointDefense(ProjectileSystem.PD_CONFIG.cooldown)
     check(interceptedRail == 0 and railShot.slot ~= nil,
         "non-guided Railgun shot is never intercepted by flak PD")
 
-    math.random = origRandom
+    rawset(math, "random", origRandom)
     ProjectileSystem:clear()
 end
 
@@ -348,7 +448,9 @@ do
     local nearNpc = makeMockShip(2, { pos = Position(2.0, 0, 0) })
     local farNpc = makeMockShip(3, { pos = Position(50.0, 0, 0) })
 
+    ---@type string[]
     local playerLogs = {}
+    ---@type string[]
     local hudNotifies = {}
     local mockGame = {
         playerShip = playerShip,
@@ -360,34 +462,42 @@ do
                 [farNpc] = { label = "Distant Raider" },
             },
         },
+        ---@param _self table<string, unknown>
+        ---@param msg string
         logMessage = function(_self, msg) playerLogs[#playerLogs + 1] = msg end,
+        ---@param _self table<string, unknown>
+        ---@param msg string
         notify = function(_self, msg) hudNotifies[#hudNotifies + 1] = msg end,
     }
+    local gameArg = mockGame --[[@as Meridian]]
+    local playerEnt = playerShip --[[@as Entity]]
+    local nearEnt = nearNpc --[[@as Entity]]
+    local farEnt = farNpc --[[@as Entity]]
 
-    local okP = AbilitySystem:trigger(playerShip, "chaff", mockGame)
+    local okP = AbilitySystem:trigger(playerEnt, "chaff", gameArg)
     check(okP and #playerLogs == 1, "player ability activation writes to player ship log")
 
-    local okN1 = AbilitySystem:trigger(nearNpc, "damageBarrier", mockGame, barrierFit)
+    local okN1 = AbilitySystem:trigger(nearEnt, "damageBarrier", gameArg, barrierFit)
     check(okN1 and #playerLogs == 1, "NPC ability activation does NOT write to player ship log")
     check(#hudNotifies == 1 and hudNotifies[1]:find("Pirate Hydra", 1, true) ~= nil,
         "targeted/nearby NPC emits concise tactical notification")
 
-    local okN2 = AbilitySystem:trigger(farNpc, "chaff", mockGame, chaffFit)
+    local okN2 = AbilitySystem:trigger(farEnt, "chaff", gameArg, chaffFit)
     check(okN2 and #playerLogs == 1 and #hudNotifies == 1,
         "distant non-targeted NPC neither writes player log nor spams HUD notifications")
 
     -- Independent timers: expire nearNpc's damageBarrier without affecting playerShip or farNpc
     check(nearNpc._flight.damageBarrierMult ~= nil, "nearNpc damageBarrier modifier applied")
-    AbilitySystem:update(nearNpc, 4.5)
+    AbilitySystem:update(nearEnt, 4.5)
     check(nearNpc._flight.damageBarrierMult == nil, "nearNpc damageBarrier expires cleanly on timer end")
     check(playerShip._flight.chaffStrength == 0.50, "updating nearNpc does not affect playerShip active timer")
     check(farNpc._flight.chaffStrength == 0.50, "updating nearNpc does not affect farNpc active timer")
 
     -- clearShip expires active modifiers and removes state
-    AbilitySystem:clearShip(farNpc)
+    AbilitySystem:clearShip(farEnt)
     check(farNpc._flight.chaffStrength == nil, "clearShip expires active ShipFlightControl modifiers")
-    check(AbilitySystem.state[3] == nil, "clearShip removes entity entry from AbilitySystem.state")
-    check(AbilitySystem.state[1] ~= nil, "clearShip on NPC preserves playerShip state")
+    check(AbilitySystem:isReady(farEnt, "chaff"), "clearShip removes entity entry from AbilitySystem state")
+    check(not AbilitySystem:isReady(playerEnt, "chaff"), "clearShip on NPC preserves playerShip state")
 end
 
 -- ============================================================================
@@ -405,11 +515,14 @@ do
         sizeClass = "large",
     })
     local enemyShip = makeMockShip(202, { pos = Position(3.0, 0, 0), sizeClass = "large" })
+    ---@type string[]
     local playerLogs = {}
     local mockGame = {
         playerShip = makeMockShip(999, { pos = Position(100, 0, 0) }),
         simTime = 50.0,
         npcs = { byEntity = { [npcShip] = { label = "Clan Hydra" } } },
+        ---@param _self table<string, unknown>
+        ---@param msg string
         logMessage = function(_self, msg) playerLogs[#playerLogs + 1] = msg end,
         notify = function() end,
     }
@@ -417,9 +530,18 @@ do
         game = mockGame,
         rng = {
             getUniform = function() return 0.5 end,
+            ---@param _self table<string, unknown>
+            ---@param a number
+            ---@return number
             getUniformRange = function(_self, a) return a end,
         },
+        ---@param _self table<string, unknown>
+        ---@param ent MockShip
+        ---@return Position
         positionOf = function(_self, ent) return ent._pos end,
+        ---@param _self table<string, unknown>
+        ---@param ent MockShip
+        ---@return boolean
         isAlive = function(_self, ent) return not ent._health:isDestroyed() end,
         canSee = function() return true end,
     }
@@ -429,7 +551,8 @@ do
         pilot = { setGoal = function() end },
     }
 
-    local action = Attack(enemyShip)
+    ---@type { onStart: fun(self: unknown, npc: unknown, ctx: unknown), onUpdate: fun(self: unknown, npc: unknown, ctx: unknown, dt: number) }
+    local action = Attack(enemyShip --[[@as Entity]])
     action:onStart(npcRecord, mockCtx)
     action:onUpdate(npcRecord, mockCtx, 0.1)
 
@@ -440,7 +563,7 @@ do
     check(#playerLogs == 0, "heavy NPC combat abilities never pollute player ship log")
 
     -- Clean expiry via AbilitySystem:clearShip
-    AbilitySystem:clearShip(npcShip)
+    AbilitySystem:clearShip(npcShip --[[@as Entity]])
     check(npcShip._flight.chaffStrength == nil
         and npcShip._flight.damageBarrierMult == nil
         and npcShip._flight.weaponOverclockDmg == nil,

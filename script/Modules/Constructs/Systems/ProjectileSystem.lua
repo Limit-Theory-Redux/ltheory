@@ -79,7 +79,9 @@ local function entityKey(entity)
     if not entity or entity.id == nil then
         return nil
     end
-    return tonumber(entity.id) or tostring(entity.id)
+    local n = tonumber(entity.id)
+    if n then return math.floor(n) end
+    return tostring(entity.id)
 end
 
 ---@alias FlakImpactVisual { impact?: { shield?: { color?: Color, intensity?: number, radius?: number, duration?: number }, hull?: { color?: Color, intensity?: number, radius?: number, duration?: number } } }
@@ -489,7 +491,7 @@ function ProjectileSystem:refreshPointDefense(batteries)
                     local maxRangeGU = 0
                     if battery.turrets and #battery.turrets > 0 then
                         for _, mount in ipairs(battery.turrets) do
-                            if mount and mount.component and not mount.disabled then
+                            if mount and mount.component and not mount.component.groupDisabled then
                                 local ok, spec = pcall(WeaponSystem.resolveWeapon, WeaponSystem, mount.component)
                                 local profile = ok and spec and WeaponClassData.forWeapon(spec) or nil
                                 if profile and profile.antiSwarm then
@@ -696,9 +698,11 @@ local function defenderKinematics(entity, byId)
     end
     if entity.isValid and not entity:isValid() then return nil, 0 end
     local rbComp = entity.get and entity:get(PhysicsComponents.RigidBody)
-    local body = rbComp and rbComp:getRigidBody()
-    if body then
-        return body:getPos(), (rbComp.getRadius and rbComp:getRadius()) or 0
+    if rbComp then
+        local body = rbComp:getRigidBody()
+        if body then
+            return body:getPos(), (rbComp.getRadius and rbComp:getRadius()) or 0
+        end
     end
     local tr = entity.get and entity:get(PhysicsComponents.Transform)
     return tr and tr:getPos() or nil, 0

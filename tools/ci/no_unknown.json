@@ -199,6 +199,6 @@
     "tools/test-weapon-light-and-debris-glare.lua": 10,
     "tools/test-weapon-los-gating.lua": 110,
     "tools/test_market_intel.lua": 46,
-    "tools/weapon-duel-sim.lua": 53
+    "tools/weapon-duel-sim.lua": 51
   }
 }

@@ -42,7 +42,9 @@ local NPC_NOTIFY_COOLDOWN = 4.0 -- minimum seconds between HUD notifications per
 ---@return integer|string|nil
 local function shipStateKey(ship)
     if not ship or ship.id == nil then return nil end
-    return tonumber(ship.id) or tostring(ship.id)
+    local n = tonumber(ship.id)
+    if n then return math.floor(n) end
+    return tostring(ship.id)
 end
 
 ---@param ship Entity|nil
