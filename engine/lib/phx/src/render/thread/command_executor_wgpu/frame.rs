@@ -134,10 +134,10 @@ impl WgpuCommandExecutor {
                 self.queue
                     .write_buffer(buffer, chunk.at.offset as u64, &pad4(data));
             }
-            self.returned.push(ReturnedChunk {
+            self.returned.push(ReturnedBuffer::Chunk(ReturnedChunk {
                 vertex,
                 bytes: std::mem::take(&mut chunk.bytes),
-            });
+            }));
         }
     }
 

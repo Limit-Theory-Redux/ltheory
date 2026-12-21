@@ -3,9 +3,7 @@ use std::sync::Arc;
 use glam::{IVec2, Vec3};
 use tracing::warn;
 
-use super::{
-    BindGroup, PASS_FLUSH_LIMIT, PassCmd, PassCommands, PipelineId, SamplerId, TexView, ViewBlock,
-};
+use super::{BindGroup, PASS_FLUSH_LIMIT, PassCmd, PipelineId, SamplerId, TexView, ViewBlock};
 use crate::math::Matrix;
 use crate::render::{InstanceData, InstanceItem, Mesh, Renderer, ScissorUpdate};
 use crate::system::{Metric, Profiler};
@@ -584,8 +582,8 @@ impl Renderer {
         let encoder = &mut self.data.encoder;
         if encoder.inputs_dirty {
             encoder.inputs_dirty = false;
-            let inputs = Box::new(encoder.inputs);
-            encoder.push(PassCmd::SetInputs(inputs));
+            let inputs = encoder.inputs;
+            encoder.push_inputs(inputs);
         }
         encoder.push(cmd);
         if encoder.len() >= PASS_FLUSH_LIMIT {
@@ -633,20 +631,15 @@ impl Renderer {
         {
             return;
         }
-        // Ring memory the executor finished with comes back before the next
-        // chunk is needed.
+        // Ring memory and pass command batches the executor finished with come
+        // back before the next chunk or batch is needed.
         self.reclaim_chunks();
         let uniforms = self.data.ring.take_pending();
         let vertices = self.data.vertex_ring.take_pending();
-        let cmds = self.data.encoder.take();
-        self.data.pass_flushes += 1;
         let slot = self.data.ring.slot();
-        self.send_pass_commands(Box::new(PassCommands {
-            slot,
-            uniforms,
-            vertices,
-            cmds,
-        }));
+        let batch = self.data.encoder.take_batch(slot, uniforms, vertices);
+        self.data.pass_flushes += 1;
+        self.send_pass_commands(batch);
     }
 
     /// Upload the pass's current `ViewBlock` and bind it. Passes of a frame
@@ -888,5 +881,126 @@ mod tests {
         let mut borrowed = r.current_pass_intern();
         borrowed.draw_fullscreen(&mut r); // recording through it is fine
         borrowed.finish(&mut r);
+    }
+
+    /// Finished `PassCommands` batches return from the executor and are reused
+    /// on subsequent flushes without allocating fresh command buffers.
+    #[test]
+    fn pass_command_batches_come_back_from_the_executor_and_are_reused() {
+        let mut r = Renderer::without_gpu();
+        let mut pass = window_pass(&mut r, "recycle");
+
+        // Flush 1: pool is empty, so `take_batch` allocates a fresh batch.
+        pass.draw_fullscreen(&mut r);
+        r.flush_pass_encoder();
+        assert!(r.sync());
+        r.reclaim_chunks();
+        assert_eq!(r.data.encoder.spare_batches(), 1);
+
+        // Remember the two command buffer pointers now owned by `encoder.cmds`
+        // and the single pooled batch; subsequent flushes should only swap them.
+        let ptr_a = r.data.encoder.cmds.as_ptr();
+        pass.draw_fullscreen(&mut r);
+        r.flush_pass_encoder();
+        // The pooled batch was popped and swapped into `encoder.cmds`.
+        assert_eq!(r.data.encoder.spare_batches(), 0);
+        let ptr_b = r.data.encoder.cmds.as_ptr();
+        assert_ne!(ptr_a, ptr_b);
+
+        assert!(r.sync());
+        r.reclaim_chunks();
+        assert_eq!(r.data.encoder.spare_batches(), 1);
+
+        // Flush 3 swaps back to `ptr_a` without allocating a third buffer.
+        pass.draw_fullscreen(&mut r);
+        r.flush_pass_encoder();
+        assert_eq!(r.data.encoder.spare_batches(), 0);
+        assert_eq!(r.data.encoder.cmds.as_ptr(), ptr_a);
+
+        pass.finish(&mut r);
+        assert!(r.sync());
+        r.reclaim_chunks();
+        assert_eq!(r.data.encoder.spare_batches(), 1);
+    }
+
+    /// Both `pass_draw` (dirty staged inputs) and `imm_flush` (textured
+    /// immediate-mode draws) record `PassCmd::SetInputs(index)` entries backed
+    /// by `PassEncoder::recorded_inputs`.
+    #[test]
+    fn side_array_inputs_record_for_imm_flush_and_pass_draw() {
+        use crate::render::{Imm2DVertex, ResourceId, Samplers, ViewDim};
+
+        let mut r = Renderer::without_gpu();
+        let mut pass = window_pass(&mut r, "inputs");
+        let view_a = TexView::full(ResourceId(10), ViewDim::D2, [16, 16]);
+        let view_b = TexView::full(ResourceId(20), ViewDim::D2, [16, 16]);
+        let sampler = Samplers::LinearClamp.id();
+
+        // 1. Dirty pass input emitted by `pass_draw`.
+        pass.set_input(&mut r, 1, &view_b, u32::from(sampler.0));
+        pass.draw_fullscreen(&mut r);
+
+        // 2. Textured immediate-mode draw flushed before the next `pass_draw`,
+        //    which emits slot 0 = `view_a` and marks `inputs_dirty` so the
+        //    subsequent `pass_draw` restores slot 1 = `view_b`.
+        let vert = Imm2DVertex {
+            pos: [0.0, 0.0],
+            uv: [0.0, 0.0],
+            color: [1.0; 4],
+            p: [0.0; 4],
+            q: [0.0; 4],
+            r: [0.0; 4],
+        };
+        r.imm_push2d(PipelineId(0), Some((view_a, sampler)), &[vert, vert, vert]);
+        pass.draw_fullscreen(&mut r);
+
+        let set_input_indices: Vec<u32> = r
+            .data
+            .encoder
+            .cmds
+            .iter()
+            .filter_map(|cmd| match cmd {
+                PassCmd::SetInputs(idx) => Some(*idx),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(set_input_indices, vec![0, 1, 2]);
+        assert_eq!(r.data.encoder.recorded_inputs.len(), 3);
+        assert_eq!(
+            r.data.encoder.recorded_inputs[0],
+            [None, Some((view_b, sampler)), None, None]
+        );
+        assert_eq!(
+            r.data.encoder.recorded_inputs[1],
+            [Some((view_a, sampler)), None, None, None]
+        );
+        assert_eq!(
+            r.data.encoder.recorded_inputs[2],
+            [None, Some((view_b, sampler)), None, None]
+        );
+
+        pass.finish(&mut r);
+    }
+
+    /// Returning more batches than `PASS_BATCH_POOL_LIMIT` drops the excess so
+    /// bursty frames cannot retain unbounded memory.
+    #[test]
+    fn pass_command_batch_pool_is_capped() {
+        use crate::render::{PASS_BATCH_POOL_LIMIT, PassCommands, PassEncoder};
+
+        let mut encoder = PassEncoder::new();
+        for _ in 0..PASS_BATCH_POOL_LIMIT + 8 {
+            encoder.recycle(Box::new(PassCommands {
+                slot: 0,
+                uniforms: Vec::new(),
+                vertices: Vec::new(),
+                inputs: Vec::new(),
+                cmds: Vec::new(),
+            }));
+        }
+        assert_eq!(encoder.spare_batches(), PASS_BATCH_POOL_LIMIT);
+
+        let _batch = encoder.take_batch(0, Vec::new(), Vec::new());
+        assert_eq!(encoder.spare_batches(), PASS_BATCH_POOL_LIMIT - 1);
     }
 }

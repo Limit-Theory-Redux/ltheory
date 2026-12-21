@@ -12,7 +12,7 @@ use crate::render::thread::RenderThread;
 use crate::render::{
     BindEntry, BindGroupId, BlockLayout, BufferId, PassCommands, PipelineDesc, PipelineId,
     ReadSource, ReadbackSlot, ReadbackTicket, RenderCommand, RenderPassDesc, RenderStats,
-    RenderThreadConfig, RenderThreadError, RendererData, ResourceId, ReturnedChunk, SamplerCache,
+    RenderThreadConfig, RenderThreadError, RendererData, ResourceId, ReturnedBuffer, SamplerCache,
     SamplerDesc, SamplerId, ShaderLayout, TexDesc, TexFormat, TexRegion, TexView, VertexFormat,
 };
 use crate::window::{PresentMode, WgpuStartupBundle};
@@ -28,8 +28,8 @@ pub struct Renderer {
     /// so `end_frame_triple_buffered` can never consume a fence meant for a
     /// concurrently-blocked `sync_intern` call, or vice versa.
     pacing_fence_rx: Receiver<u64>,
-    /// Ring memory the executor has uploaded, coming back for reuse.
-    chunk_return_rx: Receiver<ReturnedChunk>,
+    /// Ring memory and pass batches the executor finished with, coming back for reuse.
+    chunk_return_rx: Receiver<ReturnedBuffer>,
     /// Next fence ID to use
     next_fence_id: AtomicU64,
     /// Number of frames currently in flight (submitted but not rendered)
