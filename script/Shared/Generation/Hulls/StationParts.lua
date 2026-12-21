@@ -1113,31 +1113,31 @@ HullGrammar:register("boom", function(ctx, s)
             -- windowed round its edges, held by spokes from the tip's joint, green guides round its inner lip.
             local rr = (s.ring or 0.08) * u
             local tr, th = rr * 0.12, rr * 0.022
-            local rin, rout = rr - tr, rr + tr
+            local ringIn, ringOut = rr - tr, rr + tr
             local c = L
             local flat = { o = { 0, 0, c }, x = Z, y = X, z = Y }
             Shape.joint(ctx, at(0, 0, c), w * 3.2, w * 0.4)
             builder:tagged(Tag.Body, function()
                 HullDetail.annulus(builder, flat, {
-                    { rin, th * 1.5 }, { rin + tr * 0.14, th * 1.5 }, { rin + tr * 0.2, th },
-                    { rout - tr * 0.2, th }, { rout - tr * 0.14, th * 1.3 }, { rout, th * 1.3 },
-                    { rout, -th * 1.3 }, { rout - tr * 0.14, -th * 1.3 }, { rout - tr * 0.2, -th },
-                    { rin + tr * 0.2, -th }, { rin + tr * 0.14, -th * 1.5 }, { rin, -th * 1.5 },
+                    { ringIn, th * 1.5 }, { ringIn + tr * 0.14, th * 1.5 }, { ringIn + tr * 0.2, th },
+                    { ringOut - tr * 0.2, th }, { ringOut - tr * 0.14, th * 1.3 }, { ringOut, th * 1.3 },
+                    { ringOut, -th * 1.3 }, { ringOut - tr * 0.14, -th * 1.3 }, { ringOut - tr * 0.2, -th },
+                    { ringIn + tr * 0.2, -th }, { ringIn + tr * 0.14, -th * 1.5 }, { ringIn, -th * 1.5 },
                 }, form == "crystalline" and 12 or form == "ancient" and 8 or 64)
             end)
             -- Spokes from the joint out to the band, clear of the spar coming in.
             for k = 0, 3 do
                 local a = math.pi / 4 + k * math.pi / 2
                 local d = { math.sin(a), 0, math.cos(a) }
-                local mid = (w * 1.6 + rin) / 2
+                local mid = (w * 1.6 + ringIn) / 2
                 Shape.spar(ctx, { o = { d[1] * mid, 0, c + d[3] * mid }, x = { d[3], 0, -d[1] }, y = Y, z = d },
-                    th * 0.9, (rin - w * 1.6) / 2 + tr * 0.1)
+                    th * 0.9, (ringIn - w * 1.6) / 2 + tr * 0.1)
             end
             builder:framed(flat, function()
                 for i = 1, 16 do
                     local a = (i - 0.5) / 16 * math.pi * 2
                     for _, sd in ipairs({ -1, 1 }) do
-                        light(builder, math.cos(a) * (rin + tr * 0.07), math.sin(a) * (rin + tr * 0.07),
+                        light(builder, math.cos(a) * (ringIn + tr * 0.07), math.sin(a) * (ringIn + tr * 0.07),
                             th * 1.55 * sd, th * 0.4, Light.Green)
                     end
                 end
