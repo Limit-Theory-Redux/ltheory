@@ -189,12 +189,53 @@ function PolyMesh:extrudeFace(poly, length, scale)
     end
 end
 
+---@class PolyMeshFinalizeJob
+---@field mesh Mesh
+---@field _job MeshBakeJob
+local PolyMeshFinalizeJob = {}
+PolyMeshFinalizeJob.__index = PolyMeshFinalizeJob
+
+--- Advance the AO bake by up to `budget` seconds of estimated GPU work
+--- without blocking. Returns `true` once the mesh is ready.
+---@param budget? number
+---@return boolean
+function PolyMeshFinalizeJob:step(budget)
+    return self._job:step(budget or 0.004)
+end
+
+---@return number
+function PolyMeshFinalizeJob:progress()
+    return self._job:progress()
+end
+
+--- Complete any remaining AO bake work synchronously and return the mesh.
+---@return Mesh
+function PolyMeshFinalizeJob:finish()
+    self._job:finish()
+    return self.mesh
+end
+
 -- Convert to native triangle mesh; perform normal splitting and AO computation
+---@param aoMult? number
+---@return Mesh
 function PolyMesh:finalize(aoMult)
     local mesh = self:getMesh()
     mesh:splitNormals(1.0)
     mesh:computeAO((aoMult or 0.5) * mesh:getRadius())
     return mesh
+end
+
+-- Convert to native triangle mesh, split normals, and start a non-blocking AO bake job
+---@param aoMult? number
+---@return PolyMeshFinalizeJob
+function PolyMesh:finalizeJob(aoMult)
+    local mesh = self:getMesh()
+    mesh:splitNormals(1.0)
+    local job = mesh:aoJob((aoMult or 0.5) * mesh:getRadius())
+    return setmetatable({
+        mesh = mesh,
+        _job = job,
+    }, PolyMeshFinalizeJob)
 end
 
 -- Compute center of part as average of vertex positions
