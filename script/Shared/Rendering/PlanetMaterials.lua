@@ -72,7 +72,7 @@ end
 
 -- The sky's light on a world's ground by its star's height (gen/planet_sky_light): its texels, the sines of the
 -- star's elevation its material keeps it at (`skyLight0` to `skyLight4`, include/planet_material), and the airs
--- whose light is made or on its way (by their look's sky, haze, thickness and height): { ticket, knots,
+-- whose light is made or on its way (by their look's sky, haze, thickness and height): { key, ticket, knots,
 -- waiting: materials to give it to once it comes }.
 local SKY_LIGHT_TEXELS = 64
 local SKY_LIGHT_MU = { 0, 0.05, 0.15, 0.4, 1 }
@@ -113,7 +113,9 @@ local function pollSkyLights()
                 end
                 for matPlanet in pairs(air.waiting) do giveSkyLight(matPlanet, air.knots) end
             else
-                Log.Warn("PlanetMaterials: a world's sky light could not be read; its ground is lit without it")
+                -- Forgotten, so the next world with this air makes it again.
+                skyLights[air.key] = nil
+                Log.Warn("PlanetMaterials: a world's sky light could not be read; its ground keeps the estimate")
             end
             ticket:release()
             air.ticket, air.tex, air.waiting = nil, nil, nil
@@ -123,7 +125,8 @@ local function pollSkyLights()
 end
 
 ---Gives a planet's material the light its sky casts on its level ground, by its star's height (gen/planet_sky_light):
----made once for each air and read back a few frames later, so a material made in the meantime waits for it.
+---made once for each air and read back a few frames later, so a material made in the meantime waits for it (its
+---shader estimates it until then: include/planet_material's `planetSkyShare`).
 ---None for a world without air.
 ---@param matPlanet Material a `PlanetSurface` instance
 ---@param look PlanetLookValues
@@ -152,7 +155,7 @@ local function skyLight(matPlanet, look)
     pass:drawFullscreen()
     pass:finish()
     made = {
-        tex = tex, ticket = Renderer:readAsync(tex:view(), 0, 0, SKY_LIGHT_TEXELS, 1, TexFormat.RGBA32F),
+        key = key, tex = tex, ticket = Renderer:readAsync(tex:view(), 0, 0, SKY_LIGHT_TEXELS, 1, TexFormat.RGBA32F),
         waiting = setmetatable({ [matPlanet] = true }, { __mode = "k" }),
     }
     skyLights[key] = made
