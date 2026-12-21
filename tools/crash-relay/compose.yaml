@@ -1,6 +1,8 @@
 # The crash relay on a VPS. Expose it through a tunnel set up outside this
 # repository: a cloudflared container on the shared network reaches it at
 # http://crash-relay:8787; the host itself at http://127.0.0.1:8787.
+# Set TRUSTED_PROXIES in .env to the crash-relay-network subnet (or the
+# cloudflared container IP / 127.0.0.1) so cf-connecting-ip is honored.
 #
 #   docker network create crash-relay-network   # once, shared with the tunnel
 #   cp .env.example .env                        # then fill it in
