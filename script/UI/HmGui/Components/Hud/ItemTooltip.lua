@@ -275,16 +275,16 @@ local function layout(data, style)
     L.name = fitText(data.name, NAME_FONT, NAME_SIZE, HEAD_W - pillW - COLUMN_GAP)
     -- Group and optional slot/class badge (omitted for plain commodities)
     local hasBadge = data.badge and data.badge ~= ""
-    local badgeW = hasBadge and textWidth(VALUE_FONT, 10, data.badge) or 0
+    local badgeW = hasBadge and textWidth(VALUE_FONT, SMALL_SIZE, data.badge) or 0
     L.badge = hasBadge and data.badge or nil
     L.group = fitText(data.group, SMALL_FONT, SMALL_SIZE,
-        hasBadge and (HEAD_W - badgeW - COLUMN_GAP) or HEAD_W)
+        hasBadge and math.max(0, HEAD_W - badgeW - COLUMN_GAP) or HEAD_W)
     -- Stats: the value is measured first; a value too wide to share the row
     -- with its label goes on a line of its own under it
     L.stats = {}
     for _, st in ipairs(data.stats) do
         local value = tostring(st.value or "")
-        local valueW = textWidth(VALUE_FONT, 11, value)
+        local valueW = textWidth(VALUE_FONT, SMALL_SIZE, value)
         local labelW = textWidth(SMALL_FONT, SMALL_SIZE, st.label)
         ---@type ItemTooltipStatRow
         local row
@@ -298,48 +298,48 @@ local function layout(data, style)
             row = {
                 tone = st.tone,
                 label = fitText(st.label, SMALL_FONT, SMALL_SIZE, INNER_W),
-                below = fitText(value, VALUE_FONT, 11, INNER_W),
+                below = fitText(value, VALUE_FONT, SMALL_SIZE, INNER_W),
             }
         end
         L.stats[#L.stats + 1] = row
     end
-    L.ability = data.ability and wrapText(data.ability, ABIL_FONT, 11, INNER_W - 14, ABIL_MAX_LINES) or nil
+    L.ability = data.ability and wrapText(data.ability, ABIL_FONT, SMALL_SIZE, INNER_W - 14, ABIL_MAX_LINES) or nil
     L.description = (data.description and #data.description > 0)
         and wrapText(data.description, SMALL_FONT, SMALL_SIZE, INNER_W, DESC_MAX_LINES) or nil
     -- Footer: mass and value on the right, the origin in what is left; both
     -- on their own lines when they can't share one
     L.footerRight = data.massText .. " · " .. data.priceText
-    local rightW = textWidth(VALUE_FONT, 10, L.footerRight)
+    local rightW = textWidth(VALUE_FONT, SMALL_SIZE, L.footerRight)
     if rightW + COLUMN_GAP + 60 <= INNER_W then
-        L.origin = fitText(data.origin, VALUE_FONT, 10, INNER_W - rightW - COLUMN_GAP)
+        L.origin = fitText(data.origin, VALUE_FONT, SMALL_SIZE, INNER_W - rightW - COLUMN_GAP)
     else
         L.footerStacked = true
-        L.origin = fitText(data.origin, VALUE_FONT, 10, INNER_W)
-        L.footerRight = fitText(L.footerRight, VALUE_FONT, 10, INNER_W)
+        L.origin = fitText(data.origin, VALUE_FONT, SMALL_SIZE, INNER_W)
+        L.footerRight = fitText(L.footerRight, VALUE_FONT, SMALL_SIZE, INNER_W)
     end
 
     -- Height, as the containers below add it up (padding, spacing, lines)
-    local small, value11, value10 = lineHeight(SMALL_FONT, SMALL_SIZE), lineHeight(VALUE_FONT, 11), lineHeight(VALUE_FONT, 10)
+    local small, value = lineHeight(SMALL_FONT, SMALL_SIZE), lineHeight(VALUE_FONT, SMALL_SIZE)
     local rows = math.max(lineHeight(NAME_FONT, NAME_SIZE), lineHeight(PILL_FONT, PILL_SIZE) + 2)
-        + 3 + math.max(small, value10)
+        + 3 + math.max(small, value)
     ---@type number
     local h = 8 + math.max(ICON, rows) + 8       -- header
     h = h + 1                                    -- divider
     ---@type { body: number, items: integer }
     local acc = { body = 0, items = 0 }
     for _, row in ipairs(L.stats) do
-        acc.body = acc.body + (row.below and (small + value11) or math.max(small, value11))
+        acc.body = acc.body + (row.below and (small + value) or math.max(small, value))
         acc.items = acc.items + 1
     end
     if L.ability then
-        acc.body = acc.body + 10 + #L.ability * lineHeight(ABIL_FONT, 11)
+        acc.body = acc.body + 10 + #L.ability * lineHeight(ABIL_FONT, SMALL_SIZE)
         acc.items = acc.items + 1
     end
     if L.description then
         acc.body = acc.body + 1 + #L.description * small
         acc.items = acc.items + 2
     end
-    acc.body = acc.body + 1 + (L.footerStacked and 2 * value10 or value10)
+    acc.body = acc.body + 1 + (L.footerStacked and 2 * value or value)
     acc.items = acc.items + 2
     h = h + 8 + acc.body + math.max(0, acc.items - 1) * 5 + 8 + 2 -- body padding, spacing, border
     L.height = h
