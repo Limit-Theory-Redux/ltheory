@@ -55,10 +55,8 @@ vec4 weatherOver(vec4 c, vec3 V, vec3 ro) {
   Weather w = weatherAt(up, time, groundM, mu);
   vec3 beamT = sunThroughAir(ro, starDir, rPlanet, rAtmo, sky, haze, air);
   vec3 skyLit = weatherSky(kSkyExposure * (ubo_starLight.xyz / 1.5), beamT, mu);
-  // The light at the clouds, higher than the eye: the air there thins the star's light less.
-  vec3 cloudAt = up * (1.0 + (cloudBase(groundM) + 0.5 * kCloudDepthM) / radiusM) * rPlanet;
   vec3 beam = kSkyExposure * (ubo_starLight.xyz / 1.5)
-            * sunThroughAir(cloudAt, Lp, rPlanet, rAtmo, sky, haze, air);
+            * sunThroughAir(cloudStand(up, groundM, radiusM) * rPlanet, Lp, rPlanet, rAtmo, sky, haze, air);
   CloudView v = cloudsAlong(eyeP, rd, 1e3, radiusM, groundM, time, Lp, beam, skyLit,
                             2.0 / (mProj[1][1] * ubo_viewport.w), cloudJitter(gl_FragCoord.xy));
   vec3 light = c.rgb;

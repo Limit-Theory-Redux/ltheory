@@ -25,7 +25,8 @@ const float kCloudDepthM = 1900.0;   // the layer's depth: the tallest clouds'
 const float kCloudTileM = 7000.0;    // the noise volume's side
 const float kCloudDense = 0.014;     // a dense cloud's extinction (per metre)
 const float kCloudFarM = 130000.0;   // how far they are marched: about their base's horizon
-const int kCloudSteps = 64;          // samples a ray at most
+const int kCloudSteps = 128;         // samples a ray at most
+const float kCloudGapM = 500.0;      // how far off a cloud's surface may lie for each unit its billows fall short of it
 const float kRainRate = 2.0;         // mm an hour: rain's usual where it falls gently
 const float kSnowRate = 0.6;         // and snow's, as water
 // The mean of `weatherAt`'s fall over where it falls, against the usual (its storms' share of it).
@@ -131,13 +132,15 @@ float cloudGroups(vec3 q, float cover) {
 }
 
 // A cloud's density (0..1) at the place `q` in the noise volume, `f` of the way up the layer, under the cover
-// `cover`; its surface swollen and worn by finer billows when `fine`.
-float cloudShape(vec3 q, float f, float cover, float lod, bool fine) {
+// `cover`; its surface swollen and worn by finer billows when `fine`. `gap` is how far the broad billows fall short of
+// a cloud's surface (below 0 within one).
+float cloudShape(vec3 q, float f, float cover, float lod, bool fine, out float gap) {
   // Flat-based; the more there is, the taller they stand.
   float up = smoothstep(0.0, 0.1, f) * (1.0 - smoothstep(mix(0.2, 0.85, cover), mix(0.45, 1.0, cover), f));
   float billows = textureLod(cloudNoise, q, lod).x * up;
   // The billows' level that about `cover` of the sky is over.
   float edge = 1.0 - 0.62 * cover;
+  gap = edge - billows;
   if (billows < edge - 0.2) return 0.0;
   if (fine) {
     billows += up * (0.45 * (textureLod(cloudNoise, q * 3.1, lod + 1.63).y - 0.5)
@@ -146,17 +149,24 @@ float cloudShape(vec3 q, float f, float cover, float lod, bool fine) {
   return saturate((billows - edge) / 0.2);
 }
 
+float cloudShape(vec3 q, float f, float cover, float lod, bool fine) {
+  float gap;
+  return cloudShape(q, f, cover, lod, fine, gap);
+}
+
 // Even noise over the screen (Jimenez 2014's interleaved gradient): where a pixel's march starts in its first step.
 float cloudJitter(vec2 pixel) {
   return fract(52.9829189 * fract(dot(pixel, vec2(0.06711056, 0.00583715))));
 }
 
 // The cloud's density at `at` along the ray `ro`, `rd` (planet radii, in the clouds' own frame), whose way
-// through the layer (`span`) runs from the cover `ends.x` to `ends.y`, and the cover there.
-float cloudAt(vec3 ro, vec3 rd, float at, vec2 span, vec2 ends, float base, float radiusM, float lod, out float cover) {
+// through the layer (`span`) runs from the cover `ends.x` to `ends.y`; the cover there, and `cloudShape`'s gap.
+float cloudAt(vec3 ro, vec3 rd, float at, vec2 span, vec2 ends, float base, float radiusM, float lod, out float cover,
+              out float gap) {
   vec3 p = ro + rd * at, q = p * (radiusM / kCloudTileM);
   cover = cloudGroups(q, mix(ends.x, ends.y, saturate((at - span.x) / (span.y - span.x))));
-  return cover > 0.0 ? cloudShape(q, (length(p) - base) * radiusM / kCloudDepthM, cover, lod, true) : 0.0;
+  gap = 1.0;
+  return cover > 0.0 ? cloudShape(q, (length(p) - base) * radiusM / kCloudDepthM, cover, lod, true, gap) : 0.0;
 }
 
 struct CloudView {
@@ -172,6 +182,12 @@ vec2 shellSpan(float r, float b, float R) {
   if (d < 0.0) return vec2(1.0, -1.0);
   float s = sqrt(d);
   return vec2(-b - s, -b + s);
+}
+
+// Where the clouds over `up` take their light (planet radii): halfway up the layer, where the air thins the star's
+// light less than over the ground.
+vec3 cloudStand(vec3 up, float groundM, float radiusM) {
+  return up * (1.0 + (cloudBase(groundM) + 0.5 * kCloudDepthM) / radiusM);
 }
 
 // The clouds from `ro` (planet radii, its centre the origin) along `rd` as far as `tMax`, over ground at
@@ -209,20 +225,21 @@ CloudView cloudsAlong(vec3 ro, vec3 rd, float tMax, float radiusM, float groundM
   float forward = 0.25 * phaseHG(rd, toStar, 0.7) * 12.566 + 0.75 * phaseHG(rd, toStar, -0.1) * 12.566;
   forward = clamp(forward, 0.6, 2.0);
   float seen = 0.0;
-  // Long steps through clear air, short near the eye; where one lands in cloud, its surface is found by halving the
-  // way back, and short steps go on from there. `jitter` moves the long steps alone, so no surface is grained by it.
+  // Clear air is crossed in steps as long as the way the billows still have to a cloud's surface, so none is missed
+  // however thin; where one lands in cloud, its surface is found by halving the way back, and short steps go on from
+  // there. `jitter` moves the first step alone, so no surface is grained by it.
   vec2 span = vec2(t0, t1), ends = vec2(cover0, cover1);
-  float even = (t1 - t0) / 28.0, least = 80.0 / radiusM;
-  float at = t0 + jitter * max(least, min(even, 0.07 * t0)), last = t0;
+  float least = 80.0 / radiusM;
+  float at = t0 + jitter * max(least, 0.01 * t0), last = t0;
   bool within = false;
   for (int i = 0; i < kCloudSteps; ++i) {
     if (at >= t1 || v.trans < 0.02) break;
-    float stride = max(least, 0.01 * at), cover;
+    float stride = max(least, 0.01 * at), cover, gap;
     float lod = max(log2(max(at * pixelAngle, 0.3 * stride) * radiusM / (kCloudTileM / 64.0)), 0.0);
-    float d = cloudAt(ro1, rd1, at, span, ends, base, radiusM, lod, cover);
+    float d = cloudAt(ro1, rd1, at, span, ends, base, radiusM, lod, cover, gap);
     if (d <= 0.001) {
       last = at;
-      at += within ? stride : max(least, min(even, 0.07 * at));
+      at += within ? stride : clamp((gap - 0.1) * kCloudGapM / radiusM, stride, max(900.0 / radiusM, 2.0 * stride));
       within = false;
       continue;
     }
@@ -231,11 +248,11 @@ CloudView cloudsAlong(vec3 ro, vec3 rd, float tMax, float radiusM, float groundM
       float clear = last, cloudy = at;
       for (int k = 0; k < 4; ++k) {
         float mid = 0.5 * (clear + cloudy);
-        if (cloudAt(ro1, rd1, mid, span, ends, base, radiusM, lod, cover) > 0.001) cloudy = mid;
+        if (cloudAt(ro1, rd1, mid, span, ends, base, radiusM, lod, cover, gap) > 0.001) cloudy = mid;
         else clear = mid;
       }
       at = cloudy + (0.15 + 0.2 * jitter) * stride;
-      d = cloudAt(ro1, rd1, at, span, ends, base, radiusM, lod, cover);
+      d = cloudAt(ro1, rd1, at, span, ends, base, radiusM, lod, cover, gap);
     }
     vec3 p = ro1 + rd1 * at;
     float f = (length(p) - base) * radiusM / kCloudDepthM;
