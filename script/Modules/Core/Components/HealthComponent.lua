@@ -17,10 +17,12 @@ function HealthComponent:getMaxHealth() return self._maxHealth end
 function HealthComponent:getCurrentHealth() return self._currentHealth end
 
 -- SETTERS
+---@param value number
 function HealthComponent:setCurrentHealth(value)
     self._currentHealth = math.max(0, math.min(value, self._maxHealth))
 end
 
+---@param value number
 function HealthComponent:setMaxHealth(value)
     self._maxHealth = math.max(1, value)
     -- Clamp currentHealth to new maxHealth

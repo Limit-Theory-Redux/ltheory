@@ -30,7 +30,9 @@ function ShipFlightControlComponent:getTargetYaw()   return self._targetYaw end
 function ShipFlightControlComponent:getTargetPitch()  return self._targetPitch end
 
 -- SETTERS
+---@param v number
 function ShipFlightControlComponent:setTargetYaw(v)   self._targetYaw = v end
+---@param v number
 function ShipFlightControlComponent:setTargetPitch(v)  self._targetPitch = v end
 
 return ShipFlightControlComponent

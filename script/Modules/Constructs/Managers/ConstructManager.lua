@@ -43,6 +43,8 @@ local ConstructManager = Class("ConstructManager", function(self, registry, phys
     self.handles = {}
 end)
 
+---@param shipType ShipType|nil
+---@return boolean
 local function isKnownShipType(shipType)
     return shipType == Enums.ShipType.Fighter
         or shipType == Enums.ShipType.Capital

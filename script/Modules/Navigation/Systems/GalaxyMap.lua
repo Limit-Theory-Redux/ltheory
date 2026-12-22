@@ -943,6 +943,10 @@ local function text(font, s, size, x, y, w, h, rgb, alignX)
     DrawEx.TextAlpha(font, s, size, x, y, w, h, rgb[1], rgb[2], rgb[3], 1, alignX or 0, 0.5)
 end
 
+---@param px number
+---@param py number
+---@param pw number
+---@param ph number
 local function drawGlassPanel(px, py, pw, ph)
     DrawEx.SimpleRect(px, py, pw, ph, Color(0.022, 0.038, 0.068, 0.88))
     DrawEx.SimpleBorder(1, px, py, pw, ph, Color(0.38, 0.56, 0.74, 0.34))

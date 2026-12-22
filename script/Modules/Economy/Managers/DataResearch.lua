@@ -71,6 +71,9 @@ local function itemDef(name)
 end
 
 --- How many units of `itemId` are available across hold + docked hangar.
+---@param stationKey string|nil
+---@param itemId integer
+---@return integer
 function DataResearch.available(stationKey, itemId)
     local hold = PlayerCargo:get()
     local hangar = stationKey and PlayerFactories:hangar(stationKey)

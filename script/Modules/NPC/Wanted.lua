@@ -107,6 +107,8 @@ function Wanted:crime(kind, scale, systemId)
 end
 
 --- Whether a faction counts as lawful (crimes against it heat things up).
+---@param faction string
+---@return boolean
 function Wanted.isLawful(faction)
     return cfg().lawful[Factions.kind(faction)] == true
 end
@@ -120,6 +122,7 @@ function Wanted:hostileToPlayer(faction)
 end
 
 --- Pay the fine in a system: the heat is gone.
+---@param systemId? integer
 function Wanted:clear(systemId)
     self:setHeat(systemId or self.systemId, 0)
 end

@@ -24,6 +24,7 @@ function SpatialShapeComponent:getShape()
     return self.shape
 end
 
+---@param radius number
 function SpatialShapeComponent:setRadius(radius)
     self.radius = radius
 end
