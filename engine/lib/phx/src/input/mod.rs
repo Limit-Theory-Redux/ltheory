@@ -6,7 +6,6 @@ mod device;
 mod device_id;
 mod device_type;
 mod devices;
-mod drag_and_drop;
 mod system_event;
 mod user_change;
 
@@ -18,7 +17,6 @@ pub use device::*;
 pub use device_id::*;
 pub use device_type::*;
 pub use devices::*;
-pub use drag_and_drop::*;
 use gilrs::GamepadId;
 pub use system_event::*;
 pub use user_change::*;
@@ -39,8 +37,6 @@ pub struct Input {
     mouse_state: MouseState,
     touchpad_state: TouchpadState,
     gamepad_state: GamepadState,
-
-    drag_and_drop_state: DragAndDropState,
 }
 
 impl Input {
@@ -66,7 +62,6 @@ impl Input {
         self.mouse_state.reset();
         self.touchpad_state.reset();
         self.gamepad_state.reset();
-        self.drag_and_drop_state.reset();
 
         self.last_timestamp = TimeStamp::now();
     }
@@ -122,13 +117,6 @@ impl Input {
         }
     }
 
-    pub fn update_drag_and_drop(
-        &mut self,
-        mut f: impl FnMut(&mut DragAndDropState) -> bool,
-    ) -> bool {
-        f(&mut self.drag_and_drop_state)
-    }
-
     fn set_active_device(&mut self, ty: InputDeviceType, id: impl Into<InputDeviceId>) {
         self.active_device = Some(InputDevice { ty, id: id.into() });
 
@@ -158,10 +146,6 @@ impl Input {
 
     pub fn gamepad(&self) -> &GamepadState {
         &self.gamepad_state
-    }
-
-    pub fn drag_and_drop(&self) -> &DragAndDropState {
-        &self.drag_and_drop_state
     }
 
     pub fn active_device(&self) -> Option<&InputDevice> {

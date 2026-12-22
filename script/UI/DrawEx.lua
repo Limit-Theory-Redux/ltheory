@@ -54,11 +54,19 @@ function DrawEx.Arrow(p, n, color)
     DrawEx.TriV(p + n, p - n + t, p - n - t, color)
 end
 
+---@param x number
+---@param y number
+---@param r number
+---@param color Color
 function DrawEx.Circle(x, y, r, color)
     local px, py, sx, sy = padAndCenter(padCircle, x, y, r, r)
     Imm.Shape(Shape.Circle, px, py, sx, sy, tint(color), r)
 end
 
+---@param x number
+---@param y number
+---@param r number
+---@param color Color
 function DrawEx.Cross(x, y, r, color)
     DrawEx.Line(x - r, y - r, x + r, y + r, color, false)
     DrawEx.Line(x - r, y + r, x + r, y - r, color, false)
@@ -68,16 +76,31 @@ function DrawEx.GetAlpha()
     return alphaStack:last() or 1
 end
 
+---@param x number
+---@param y number
+---@param sx number
+---@param sy number
+---@param c Color
 function DrawEx.Grid(x, y, sx, sy, c)
     x, y, sx, sy = padOffCenter(padPanel, x, y, sx, sy)
     Imm.Shape(Shape.Grid, x, y, sx, sy, tint(c))
 end
 
+---@param x number
+---@param y number
+---@param r number
+---@param c Color
 function DrawEx.Hex(x, y, r, c)
     local px, py, sx, sy = padAndCenter(padRing, x, y, r, r)
     Imm.Shape(Shape.Hex, px, py, sx, sy, tint(c), r)
 end
 
+---@param icon Tex2D|TexView
+---@param x number
+---@param y number
+---@param sx number
+---@param sy number
+---@param color Color
 function DrawEx.Icon(icon, x, y, sx, sy, color)
     x, y, sx, sy = padAndCenter(0, x, y, sx, sy)
     Imm.Icon(icon, Samplers.Point, x, y, sx, sy, tint(color))
@@ -85,10 +108,22 @@ end
 
 --- An icon drawn smooth: sampled through its mip chain, for a texture drawn
 --- smaller than its size
+---@param icon Tex2D|TexView
+---@param x number
+---@param y number
+---@param sx number
+---@param sy number
+---@param color Color
 function DrawEx.IconSmooth(icon, x, y, sx, sy, color)
     Imm.Icon(icon, Samplers.LinearMipClamp, x - 0.5 * sx, y - 0.5 * sy, sx, sy, tint(color))
 end
 
+---@param x1 number
+---@param y1 number
+---@param x2 number
+---@param y2 number
+---@param color Color
+---@param fade? boolean
 function DrawEx.Line(x1, y1, x2, y2, color, fade)
     Imm.LineGlow(x1, y1, x2, y2, tint(color), fade and true or false, padLine)
 end
@@ -114,7 +149,7 @@ function DrawEx.Meter(x, y, sx, sy, color, spacing, total, level, overcharge, ov
                 DrawEx.PanelGlow(x, y, sx, sy, color)
             else
                 if overcharge and i == 1 then
-                    DrawEx.Rect(x, y, sx, sy, overchargeColor)
+                    DrawEx.Rect(x, y, sx, sy, overchargeColor or color)
                 else
                     DrawEx.Rect(x, y, sx, sy, color)
                 end
@@ -125,7 +160,7 @@ function DrawEx.Meter(x, y, sx, sy, color, spacing, total, level, overcharge, ov
         for i = 1, total do
             if i <= filled then
                 if overcharge and i == total then
-                    DrawEx.Rect(x, y, sx, sy, overchargeColor)
+                    DrawEx.Rect(x, y, sx, sy, overchargeColor or color)
                 else
                     DrawEx.Rect(x, y, sx, sy, color)
                 end
@@ -156,6 +191,12 @@ function DrawEx.MeterV(x, y, sx, sy, color, spacing, total, level)
     end
 end
 
+---@param x number
+---@param y number
+---@param sx number
+---@param sy number
+---@param color? Color
+---@param innerAlpha? number
 function DrawEx.Panel(x, y, sx, sy, color, innerAlpha)
     color = color or Color(0.2, 0.2, 0.2, 1.0)
     innerAlpha = innerAlpha or 1
@@ -165,21 +206,35 @@ function DrawEx.Panel(x, y, sx, sy, color, innerAlpha)
     Imm.Shape(Shape.Panel, x, y, sx, sy, tint(color), innerAlpha * alpha, 0)
 end
 
+---@param x number
+---@param y number
+---@param sx number
+---@param sy number
+---@param color Color
 function DrawEx.PanelGlow(x, y, sx, sy, color)
     x, y, sx, sy = padOffCenter(padPanel, x, y, sx, sy)
     Imm.Shape(Shape.PanelGlow, x, y, sx, sy, tint(color))
 end
 
+---@param x number
+---@param y number
+---@param r number
+---@param color Color
 function DrawEx.Point(x, y, r, color)
     local px, py, sx, sy = padAndCenter(padPoint, x, y, r, r)
     Imm.Shape(Shape.Point, px, py, sx, sy, tint(color))
 end
 
+---@param x number
+---@param y number
+---@param r number
+---@param color Color
 function DrawEx.PointGlow(x, y, r, color)
     local px, py, sx, sy = padAndCenter(padPoint, x, y, r, r)
     Imm.Shape(Shape.PointGlow, px, py, sx, sy, tint(color))
 end
 
+---@param a number
 function DrawEx.PushAlpha(a)
     alphaStack:append(a * (alphaStack:last() or 1))
 end
@@ -189,27 +244,60 @@ function DrawEx.PopAlpha()
 end
 
 --- A solid, alpha-blended rectangle (no glow, unlike `DrawEx.Rect`).
+---@param x number
+---@param y number
+---@param sx number
+---@param sy number
+---@param color Color
 function DrawEx.SimpleRect(x, y, sx, sy, color)
     Imm.Rect(x, y, sx, sy, tint(color))
 end
 
+---@param s number
+---@param x number
+---@param y number
+---@param sx number
+---@param sy number
+---@param color Color
 function DrawEx.SimpleBorder(s, x, y, sx, sy, color)
     Imm.Border(s, x, y, sx, sy, tint(color))
 end
 
 --- A solid line `width` pixels wide.
+---@param x1 number
+---@param y1 number
+---@param x2 number
+---@param y2 number
+---@param color Color
+---@param width? number
 function DrawEx.SimpleLine(x1, y1, x2, y2, color, width)
     Imm.Line(x1, y1, x2, y2, tint(color), width or 1)
 end
 
+---@param x1 number
+---@param y1 number
+---@param x2 number
+---@param y2 number
+---@param x3 number
+---@param y3 number
+---@param color Color
 function DrawEx.SimpleTri(x1, y1, x2, y2, x3, y3, color)
     Imm.Tri(x1, y1, x2, y2, x3, y3, tint(color))
 end
 
+---@param x number
+---@param y number
+---@param size number
+---@param color Color
 function DrawEx.SimplePoint(x, y, size, color)
     Imm.Point(x, y, size, tint(color))
 end
 
+---@param x number
+---@param y number
+---@param sx number
+---@param sy number
+---@param color Color
 function DrawEx.Rect(x, y, sx, sy, color)
     x, y, sx, sy = padOffCenter(padBox, x, y, sx, sy)
     Imm.Shape(Shape.Box, x, y, sx, sy, tint(color))
@@ -230,16 +318,32 @@ function DrawEx.RectOutline(x, y, sx, sy, color)
     DrawEx.Line(lx, by - p, lx, ty + p, color, false)
 end
 
+---@param x number
+---@param y number
+---@param r number
+---@param c Color
+---@param glow? boolean
 function DrawEx.Ring(x, y, r, c, glow)
     local px, py, sx, sy = padAndCenter(padRing, x, y, r, r)
     Imm.Shape(glow and Shape.RingGlow or Shape.Ring, px, py, sx, sy, tint(c), r)
 end
 
+---@param x number
+---@param y number
+---@param r number
+---@param c Color
 function DrawEx.RingDim(x, y, r, c)
     local px, py, sx, sy = padAndCenter(padRing, x, y, r, r)
     Imm.Shape(Shape.RingDim, px, py, sx, sy, tint(c), r)
 end
 
+---@param x1 number
+---@param y1 number
+---@param x2 number
+---@param y2 number
+---@param x3 number
+---@param y3 number
+---@param color Color
 function DrawEx.Tri(x1, y1, x2, y2, x3, y3, color)
     Imm.TriGlow(x1, y1, x2, y2, x3, y3, tint(color), padTri)
 end
@@ -252,6 +356,14 @@ function DrawEx.TriV(p1, p2, p3, color)
     DrawEx.Tri(p1.x, p1.y, p2.x, p2.y, p3.x, p3.y, color)
 end
 
+---@param x number
+---@param y number
+---@param r1 number
+---@param r2 number
+---@param to number
+---@param tw number
+---@param c Color
+---@param a? number
 function DrawEx.Wedge(x, y, r1, r2, to, tw, c, a)
     local px, py, sx, sy = padAndCenter(padWedge, x, y, 2.0 * r2, 2.0 * r2)
     Imm.Shape(Shape.Wedge, px, py, sx, sy, tint(c, a), r1, r2, to, tw)
@@ -259,7 +371,7 @@ end
 
 ---@param font string
 ---@param text string
----@param size integer
+---@param size number
 ---@param x number
 ---@param y number
 ---@param sx number
@@ -283,10 +395,36 @@ end
 
 --- `Font:draw` always blended with alpha, whatever state surrounded it, so the
 --- text of the "additive" HUD was never additive; this keeps its pixels.
+---@param font string
+---@param text string
+---@param size number
+---@param x number
+---@param y number
+---@param sx number
+---@param sy number
+---@param cr number
+---@param cg number
+---@param cb number
+---@param ca number
+---@param alignX? number
+---@param alignY? number
 function DrawEx.TextAdditive(font, text, size, x, y, sx, sy, cr, cg, cb, ca, alignX, alignY)
     drawText(font, text, size, x, y, sx, sy, cr, cg, cb, ca, alignX, alignY)
 end
 
+---@param font string
+---@param text string
+---@param size number
+---@param x number
+---@param y number
+---@param sx number
+---@param sy number
+---@param cr number
+---@param cg number
+---@param cb number
+---@param ca number
+---@param alignX? number
+---@param alignY? number
 function DrawEx.TextAlpha(font, text, size, x, y, sx, sy, cr, cg, cb, ca, alignX, alignY)
     drawText(font, text, size, x, y, sx, sy, cr, cg, cb, ca, alignX, alignY)
 end

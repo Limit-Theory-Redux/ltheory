@@ -24,7 +24,6 @@ function Loader.defineType()
             void         Mesh_Save              (Mesh const*, cstr path);
             Bytes*       Mesh_ToBytes           (Mesh const*);
             Mesh*        Mesh_FromBytes         (Bytes* buf);
-            Mesh*        Mesh_FromObj           (cstr bytes);
             Mesh*        Mesh_Box               (int res);
             Mesh*        Mesh_BoxSphere         (int res);
             Mesh*        Mesh_Plane             (Vec3f origin, Vec3f du, Vec3f dv, int resU, int resV);
@@ -80,10 +79,6 @@ function Loader.defineType()
             end,
             FromBytes         = function(buf)
                 local _instance = libphx.Mesh_FromBytes(buf)
-                return Core.ManagedObject(_instance, libphx.Mesh_Free)
-            end,
-            FromObj           = function(bytes)
-                local _instance = libphx.Mesh_FromObj(bytes)
                 return Core.ManagedObject(_instance, libphx.Mesh_Free)
             end,
             Box               = function(res)

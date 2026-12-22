@@ -1,11 +1,9 @@
 use std::cell::{Ref, RefMut};
 use std::collections::VecDeque;
-use std::io::BufReader;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 
 use glam::{Vec2, Vec3, Vec4};
 use rapier3d_f64::prelude as rp;
-use tobj::LoadError;
 
 use super::{
     Color, DataFormat, ImmDebugState, LoadOp, PassCmd, PipelineDesc, PipelineId, PixelFormat,
@@ -854,58 +852,6 @@ impl Mesh {
 
             buf.read(this.vertex.as_mut_slice());
             buf.read(this.index.as_mut_slice());
-        }
-
-        mesh
-    }
-
-    pub fn from_obj(bytes: &str) -> Mesh {
-        let (models, _) = tobj::load_obj_buf(
-            &mut BufReader::new(bytes.as_bytes()),
-            &tobj::GPU_LOAD_OPTIONS,
-            |_| Err(LoadError::OpenFileFailed),
-        )
-        .expect("Failed to OBJ load file");
-
-        let mut mesh = Mesh::new();
-
-        // All models in the OBJ file are flattened into a single Mesh.
-        let mut start_index = 0;
-        for m in &models {
-            let model_mesh = &m.mesh;
-
-            // Load vertex data.
-            let num_vertices = model_mesh.positions.len() / 3;
-            for v in 0..num_vertices {
-                let mut vertex: Vertex = Vertex {
-                    p: Vec3::new(
-                        model_mesh.positions[3 * v],
-                        model_mesh.positions[3 * v + 1],
-                        model_mesh.positions[3 * v + 2],
-                    ),
-                    n: Vec3::ZERO,
-                    uv: Vec2::ZERO,
-                };
-
-                if !model_mesh.normals.is_empty() {
-                    vertex.n.x = model_mesh.normals[3 * v];
-                    vertex.n.y = model_mesh.normals[3 * v + 1];
-                    vertex.n.z = model_mesh.normals[3 * v + 2];
-                }
-
-                if !model_mesh.texcoords.is_empty() {
-                    vertex.uv.x = model_mesh.texcoords[2 * v];
-                    vertex.uv.y = model_mesh.texcoords[2 * v + 1];
-                }
-
-                mesh.add_vertex_raw(&vertex);
-            }
-
-            // Load index data.
-            for i in &model_mesh.indices {
-                mesh.add_index(start_index + *i as i32);
-            }
-            start_index += num_vertices as i32;
         }
 
         mesh

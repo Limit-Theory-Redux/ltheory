@@ -264,8 +264,10 @@ end
 ---@param station StationEntity
 ---@param stock StockComponent
 local function spendFunds(self, station, stock)
-    local left = self.funds[station]
-    if not left or left <= 0 then return end
+    local funds = self.funds[station]
+    if not funds or funds <= 0 then return end
+    ---@type number
+    local left = funds
     local c = cfg()
     local h = Config.game.hideouts
     local reserve = 0
@@ -279,6 +281,7 @@ local function spendFunds(self, station, stock)
             break
         end
     end
+    ---@type number
     local spendable = left - (urgent and 0 or reserve)
     if spendable <= 0 then return end
     for _, order in ipairs(self.orders) do

@@ -416,7 +416,7 @@ function InteractMarkers.draw(game, w, h)
             local nx, ny = -dy, dx
             local c = item.color
             DrawEx.Tri(ax + dx * 7 * s, ay + dy * 7 * s, ax + nx * 5 * s, ay + ny * 5 * s, ax - nx * 5 * s,
-                ay - ny * 5 * s, { r = c[1], g = c[2], b = c[3], a = 0.9 * alpha })
+                ay - ny * 5 * s, Color(c[1], c[2], c[3], 0.9 * alpha))
             local dist = far(e.distance)
             local dw = WorldMarker.width(dist, nil, s)
             -- (inward of the icon, away from the arrow)
@@ -437,10 +437,11 @@ function InteractMarkers.draw(game, w, h)
             local kind = item.signal and (LineIcon.CATEGORY[e.category] or "signal")
                 or e.category == "asteroid" and "asteroid" or PoiIcons.kindOfEntry(e)
             local tint = WorldMarker.soften(item.color)
-            if item.ring and item.ring > 14 * s then
+            local ring = item.ring
+            if ring and ring > 14 * s then
                 local c = item.color
-                DrawEx.Ring(px, py, math.min(item.ring, h * 0.6),
-                    { r = c[1], g = c[2], b = c[3], a = e.lead and 0.18 or 0.3 }, false)
+                DrawEx.Ring(px, py, math.min(ring, h * 0.6),
+                    Color(c[1], c[2], c[3], e.lead and 0.18 or 0.3), false)
             end
             WorldMarker.icon(kind, px, py, s, tint, 0.95 * alpha)
             local name = e.category == "asteroid" and (e.name:match("^Asteroid: (.+)$") or e.name) or e.name

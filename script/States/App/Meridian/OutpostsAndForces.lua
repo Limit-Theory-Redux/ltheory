@@ -317,6 +317,123 @@ function Meridian:unitNodes(unit)
     return nodes
 end
 
+--- Alternating wingman formation slot beside a guarded charge.
+---@param index integer
+---@return NpcPoint
+local function escortSlot(index)
+    local n = math.max(1, index)
+    local side = (n % 2 == 1) and -1 or 1
+    local row = math.ceil((n % 6 == 0 and 6 or n % 6) / 2)
+    return { x = side * 0.45 * row, y = 0.08, z = 0.35 * row }
+end
+
+--- Dynamic escort charge for a PlayerForces combat unit: its Security Chief
+--- ward crew ship when assigned and live, or the player ship on Escort order.
+---@param unit PlayerUnit
+---@return NpcContact|nil
+function Meridian:unitEscortCharge(unit)
+    local wardId = unit.ward --[[@as integer|nil]]
+    local ward = wardId and self.forceRecords and self.forceRecords[wardId]
+    if ward and not ward.removed and not ward.dead and ward.entity and ward.entity:isValid() then
+        return ward
+    end
+    if unit.order == PlayerForces.Order.Escort then
+        return self.npcs and self.npcs.player or nil
+    end
+    return nil
+end
+
+--- Patrol / guard / hold waypoints for a live PlayerArmy warship based on its
+--- temporary tactical wheel order or standing fleet order.
+---@param fleet ArmyFleet|nil
+---@param ship ArmyShip|nil
+---@param tacticalOrder string|nil
+---@param anchorPos NpcPoint
+---@return NpcPoint[]
+function Meridian:armyNodes(fleet, ship, tacticalOrder, anchorPos)
+    ---@type NpcPoint[]
+    local nodes = {}
+    local seedId = (ship and ship.id) or (fleet and fleet.id) or 1
+    local order = tacticalOrder or (fleet and fleet.order) or "idle"
+    local guardRadius = Config.game.forces.guardRadius
+
+    ---@param p Position|NpcPoint
+    ---@param radius number
+    local function addRing(p, radius)
+        local r = math.max(guardRadius, radius * 5.0 + 2.5)
+        for i = 0, 3 do
+            local a = (i + seedId) * math.pi / 2
+            nodes[#nodes + 1] = { x = p.x + math.cos(a) * r, y = p.y, z = p.z + math.sin(a) * r }
+        end
+    end
+
+    if order == "raid" or order == "invade" then
+        for _, dock in ipairs(self.npcs and self.npcs.places and self.npcs.places.docks or {}) do
+            if dock.position and Factions.isHostile(dock.faction, Factions.Player) then
+                local a = seedId * 1.7
+                local r = math.max(guardRadius, (dock.radius or 0.5) * 5.5 + 2.5)
+                nodes[#nodes + 1] = { x = dock.position.x + math.cos(a) * r, y = dock.position.y, z = dock.position.z + math.sin(a) * r }
+            end
+        end
+        if #nodes < 2 then
+            for _, gate in ipairs(self.npcs and self.npcs.places and self.npcs.places.gates or {}) do
+                if gate.position then
+                    local a = seedId * 1.3
+                    nodes[#nodes + 1] = { x = gate.position.x + math.cos(a) * 1.8, y = gate.position.y, z = gate.position.z + math.sin(a) * 1.8 }
+                end
+            end
+        end
+        if #nodes > 0 then return nodes end
+    end
+
+    if order == "patrol" then
+        for _, entry in ipairs(self.playerStationEntities or {}) do
+            local p, radius = self:outpostPlace(PlayerStations.keyOf(entry.record.id))
+            if p then
+                local a = seedId * 1.7
+                local r = math.max(guardRadius, radius * 5.5 + 2.5)
+                nodes[#nodes + 1] = { x = p.x + math.cos(a) * r, y = p.y, z = p.z + math.sin(a) * r }
+            end
+        end
+        if #nodes < 2 then
+            for _, dock in ipairs(self.npcs and self.npcs.places and self.npcs.places.docks or {}) do
+                if dock.position and not dock.hideout and not Factions.isHostile(dock.faction, Factions.Player) then
+                    local a = seedId * 1.7
+                    local r = math.max(guardRadius, (dock.radius or 0.5) * 5.5 + 2.5)
+                    nodes[#nodes + 1] = { x = dock.position.x + math.cos(a) * r, y = dock.position.y, z = dock.position.z + math.sin(a) * r }
+                end
+            end
+        end
+        if #nodes < 2 then
+            for _, gate in ipairs(self.npcs and self.npcs.places and self.npcs.places.gates or {}) do
+                if gate.position then
+                    local a = seedId * 1.3
+                    nodes[#nodes + 1] = { x = gate.position.x + math.cos(a) * 1.8, y = gate.position.y, z = gate.position.z + math.sin(a) * 1.8 }
+                end
+            end
+        end
+        if #nodes > 0 then return nodes end
+    end
+
+    -- Garrison, guard, idle, or fallback: orbit friendly outpost, friendly dock, or anchor
+    for _, entry in ipairs(self.playerStationEntities or {}) do
+        local p, radius = self:outpostPlace(PlayerStations.keyOf(entry.record.id))
+        if p then
+            addRing(p, radius)
+            return nodes
+        end
+    end
+    for _, dock in ipairs(self.npcs and self.npcs.places and self.npcs.places.docks or {}) do
+        if dock.position and not dock.hideout and not Factions.isHostile(dock.faction, Factions.Player) then
+            addRing(dock.position, dock.radius or 0.5)
+            return nodes
+        end
+    end
+    local fallback = anchorPos or self:shipPosition() or { x = 0, y = 0, z = 0 }
+    addRing(fallback, 0.5)
+    return nodes
+end
+
 --- Fly one unit: an NPC ship of its role near its home station/outpost, with
 --- its order as its job and its hull and shields as last seen.
 ---@param unit PlayerUnit
@@ -353,7 +470,11 @@ function Meridian:spawnUnit(unit)
     record.label = unit.name
     record.lunarMoon = lunarMoon
     if PlayerForces.isCombat(unit.kind) then
-        record.assignment = { nodes = function() return self:unitNodes(unit) end }
+        record.assignment = {
+            escort = function() return self:unitEscortCharge(unit) end,
+            nodes = function() return self:unitNodes(unit) end,
+            slot = escortSlot(unit.id),
+        }
     end
     local health = record.entity:get(CoreComponentsAll.Health)
     local defense = record.entity:get(ConstructComponents.Defense)
@@ -428,7 +549,10 @@ function Meridian:syncArmyShips()
                 count = count + 1
                 activeIds[ship.id] = true
                 local existing = self.armyRecords[ship.id]
-                if not existing or existing.removed or not (existing.entity and existing.entity:isValid()) then
+                if existing and not existing.removed and existing.entity and existing.entity:isValid() then
+                    existing.armyShip = ship
+                    existing.armyFleet = fleet
+                elseif not existing or existing.removed or not (existing.entity and existing.entity:isValid()) then
                     local c = count --[[@as integer]]
                     local angle = (c * 2.39996)
                     local dist = 1.6 + (c % 3) * 0.5
@@ -450,6 +574,20 @@ function Meridian:syncArmyShips()
                         archetype = ship.archetype,
                     })
                     if record then
+                        record.armyShip = ship
+                        record.armyFleet = fleet
+                        record.assignment = {
+                            escort = function()
+                                if record.tacticalOrder == "escort" then
+                                    return self.npcs and self.npcs.player or nil
+                                end
+                                return nil
+                            end,
+                            nodes = function()
+                                return self:armyNodes(record.armyFleet, record.armyShip, record.tacticalOrder, spot)
+                            end,
+                            slot = escortSlot(ship.id),
+                        }
                         record.label = namePrefix .. ship.name
                         if record.labelEntry then record.labelEntry.label = record.label end
                         local health = record.entity and record.entity:get(CoreComponentsAll.Health)
@@ -509,22 +647,38 @@ function Meridian:updatePlayerForces(dt)
         end
     end
     -- Keep escort wingmen regrouped near the player after warp/long flights
-    if not self.docked and not self.jump and self.forceRecords then
+    if not self.docked and not self.jump and (self.forceRecords or self.armyRecords) then
         local p = self:shipPosition()
         if p then
-            for _, record in pairs(self.forceRecords) do
-                local unit = record.unit
-                if unit and unit.order == PlayerForces.Order.Escort and record.entity and record.entity:isValid() then
-                    local rbCmp = record.entity:get(PhysicsComponents.RigidBody)
-                    local body = rbCmp and rbCmp:getRigidBody()
-                    if body then
-                        local uPos = body:getPos()
-                        local dx, dy, dz = uPos.x - p.x, uPos.y - p.y, uPos.z - p.z
-                        if dx * dx + dy * dy + dz * dz > 64.0 then -- > 8.0 game units (80 km) behind: warp-catchup
-                            local a = (unit.id --[[@as integer]]) * 2.1
-                            body:setPos(Position(p.x + math.cos(a) * 0.55, p.y + 0.08, p.z + math.sin(a) * 0.55))
-                        end
+            ---@param record NpcRecord
+            ---@param seedId integer
+            local function catchupEscort(record, seedId)
+                if record.dead or record.removed or not record.entity or not record.entity:isValid() then
+                    return
+                end
+                local rbCmp = record.entity:get(PhysicsComponents.RigidBody)
+                local body = rbCmp and rbCmp:getRigidBody()
+                if not body then return end
+                local uPos = body:getPos()
+                local dx, dy, dz = uPos.x - p.x, uPos.y - p.y, uPos.z - p.z
+                if dx * dx + dy * dy + dz * dz > 64.0 then -- > 8.0 game units (80 km) behind: warp-catchup
+                    local a = seedId * 2.1
+                    body:setPos(Position(p.x + math.cos(a) * 0.55, p.y + 0.08, p.z + math.sin(a) * 0.55))
+                    if record.pilot then
+                        record.pilot:clearActions(record)
+                        record.pilot:clearGoal()
                     end
+                end
+            end
+            for _, record in pairs(self.forceRecords or {}) do
+                local unit = record.unit
+                if unit and unit.order == PlayerForces.Order.Escort then
+                    catchupEscort(record, unit.id --[[@as integer]])
+                end
+            end
+            for shipId, record in pairs(self.armyRecords or {}) do
+                if record.tacticalOrder == "escort" then
+                    catchupEscort(record, shipId)
                 end
             end
         end
@@ -548,6 +702,38 @@ function Meridian:updatePlayerForces(dt)
             unit.shield = defense and defense:getCurrentShield() or unit.shield
         end
     end
+    for shipId, record in pairs(self.armyRecords or {}) do
+        local ship = record.armyShip
+        local fleet = record.armyFleet
+        if record.dead then
+            if fleet and fleet.ships then
+                for i = #fleet.ships, 1, -1 do
+                    if fleet.ships[i].id == shipId then
+                        table.remove(fleet.ships, i)
+                        break
+                    end
+                end
+            end
+            self.armyRecords[shipId] = nil
+            local shipName = (ship and ship.name) or record.label or "Warship"
+            local fleetName = fleet and fleet.name or nil
+            local msg = fleetName
+                and string.format("%s (%s) was destroyed.", shipName, fleetName)
+                or string.format("%s was destroyed.", shipName)
+            self:alert("SHIP LOST", msg, { 1.0, 0.4, 0.3 })
+            ShipVoice.play("crew_lost")
+            if fleet and fleet.ships and #fleet.ships == 0 and fleet.order ~= "idle" then
+                fleet.order = "idle"
+            end
+        elseif record.removed then
+            self.armyRecords[shipId] = nil
+        elseif ship and record.entity and record.entity:isValid() then
+            local health = record.entity:get(CoreComponentsAll.Health)
+            if health then
+                ship.hp = math.max(0, health:getCurrentHealth())
+            end
+        end
+    end
 end
 
 --- A ship died: it leaves a canister of what its role's loot table rolls
@@ -556,7 +742,7 @@ end
 function Meridian:onNpcDestroyed(record)
     -- Only a ship that was shot to pieces: one whose entity is already gone
     -- (removed, not killed) has no wreck, and its body may be freed with it
-    if record.unit or not record.body or not record.entity:isValid() then return end
+    if record.unit or record.armyShip or not record.body or not record.entity:isValid() then return end
     local health = record.entity:get(CoreComponentsAll.Health)
     if not (health and health:isDestroyed()) then return end
     self:onShipLost(record)
@@ -732,6 +918,9 @@ end
 function Meridian:isPlayerUnit(entity)
     if not entity or not entity.id then return false end
     for _, record in pairs(self.forceRecords or {}) do
+        if record.entity and record.entity.id == entity.id then return true end
+    end
+    for _, record in pairs(self.armyRecords or {}) do
         if record.entity and record.entity.id == entity.id then return true end
     end
     return false

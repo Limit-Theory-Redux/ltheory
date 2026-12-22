@@ -90,8 +90,10 @@ end
 
 local u = 1 -- the scale of the frame being drawn
 --- Design pixels to screen pixels
+---@param n number
+---@return integer
 local function px(n) return math.floor(n * u + 0.5) end
-StationFrame.px = function(n) return px(n) end
+StationFrame.px = px
 
 ------------------------------------------------------------------------------
 -- Words and numbers
@@ -233,11 +235,11 @@ end
 -- Pieces
 
 --- Text in a font at a design size (or semantic role from `StationFrame.type`).
+--- (names in it -- systems, stations, factions, items -- are links: RichText)
 ---@param value string|number
 ---@param name string the font
 ---@param size number|string
 ---@param color Color|nil
--- (names in it -- systems, stations, factions, items -- are links: RichText)
 local function txt(value, name, size, color)
     local base = type(size) == "string" and (StationFrame.type[size] or StationFrame.type.body) or size
     ---@cast base number
@@ -295,6 +297,12 @@ StationFrame.figureTxt = figureTxt
 
 --- Text in a box of a fixed design width, aligned in it; a figure's unit
 --- shows dim after it (`figureTxt`).
+---@param width number
+---@param value string|number
+---@param name string
+---@param size number
+---@param color? Color
+---@param align? AlignHorizontal
 function StationFrame.cell(width, value, name, size, color, align)
     Gui:beginStackContainer()
     Gui:setFixedWidth(px(width))
@@ -315,6 +323,8 @@ end
 local cell = StationFrame.cell
 
 --- A horizontal rule as wide as its parent
+---@param color? Color
+---@param thickness? number
 function StationFrame.rule(color, thickness)
     Gui:beginStackContainer()
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Top)
@@ -325,6 +335,8 @@ end
 local rule = StationFrame.rule
 
 --- A gap
+---@param w? number
+---@param h? number
 function StationFrame.gap(w, h)
     Gui:beginStackContainer()
     Gui:setFixedSize(px(w or 1), px(h or 1))
@@ -336,6 +348,8 @@ end
 local PRESS_FILL = EC.pressFill
 local PRESS_EDGE = EC.pressEdge
 
+---@param hover boolean
+---@return boolean
 local function clicked(hover)
     -- (not through a scroll bar: a press on one is the bar's)
     return hover and Input:mouse():isPressed(MouseControl.Left) and not ScrollBar.anyHovered()
@@ -425,6 +439,9 @@ local function readNav()
         return
     end
     local now = Motion.now()
+    ---@param key Button
+    ---@param by integer
+    ---@return integer
     local function step(key, by)
         if Input:isPressed(key) then
             nav.held, nav.repeatAt = key, now + 0.35
@@ -838,6 +855,8 @@ function StationFrame.itemBadge(itemOrId, size)
 end
 
 --- An item badge: its picture in a frame of its tier's colour
+---@param item ItemDefinition|nil
+---@param size? number
 function StationFrame.badge(item, size)
     local color = StationFrame.itemColor(item)
     Gui:beginStackContainer()
@@ -852,6 +871,9 @@ end
 local badge = StationFrame.badge
 
 --- A letter badge in a colour (a slot kind)
+---@param value string|number
+---@param color Color
+---@param size? number
 function StationFrame.letter(value, color, size)
     Gui:beginStackContainer()
     Gui:setFixedSize(px(size or 32), px(size or 32))
@@ -896,6 +918,11 @@ function StationFrame.iconLine(width, icon, top, bottom, topFont)
 end
 
 --- A label over a value
+---@param label string
+---@param value string|number
+---@param valueColor? Color
+---@param align? AlignHorizontal
+---@param size? number
 function StationFrame.stat(label, value, valueColor, align, size)
     Gui:beginVerticalContainer()
     Gui:setChildrenAlignment(align or AlignHorizontal.Left, AlignVertical.Center)
@@ -906,6 +933,10 @@ function StationFrame.stat(label, value, valueColor, align, size)
 end
 
 --- A tile: a label over a value, in a dark box
+---@param width number|nil
+---@param label string
+---@param value string|number
+---@param color? Color
 function StationFrame.tile(width, label, value, color)
     Gui:beginVerticalContainer()
     if width then Gui:setFixedWidth(px(width)) end
@@ -920,6 +951,10 @@ function StationFrame.tile(width, label, value, color)
 end
 
 --- A bar: a share filled, in a dark trough; a change in it eases in
+---@param width number|nil
+---@param height number|nil
+---@param frac number|nil
+---@param color? Color
 function StationFrame.bar(width, height, frac, color)
     frac = Motion.ease(Motion.key("sf.bar"), math.max(0, math.min(1, frac or 0)))
     Gui:beginStackContainer()
@@ -951,7 +986,8 @@ function StationFrame.panel(width, height, opts)
         Gui:setBorderWidth(1)
         Gui:setBorderColor(C.ACCENT)
     end
-    if opts.pad then Gui:setPadding(px(opts.pad), px(opts.padY or opts.pad)) end
+    local pad = opts.pad
+    if pad then Gui:setPadding(px(pad), px(opts.padY or pad)) end
     if opts.spacing then Gui:setSpacing(px(opts.spacing)) end
 end
 function StationFrame.endPanel()
@@ -1186,6 +1222,11 @@ end
 
 --- Begin a table row: returns hovered, clicked. `selected` lights it (and
 --- an amber bar on its left). End it with `endRow`.
+---@param height number
+---@param selected? boolean
+---@param padX? number
+---@param spacing? number
+---@return boolean hovered, boolean clicked
 function StationFrame.row(height, selected, padX, spacing)
     Gui:beginStackContainer()
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Top)
@@ -1231,6 +1272,12 @@ function StationFrame.endRow()
 end
 
 --- A name with a smaller line under it
+---@param width number|nil
+---@param top string|number
+---@param bottom? string
+---@param topColor? Color
+---@param topFont? string
+---@param align? AlignHorizontal
 function StationFrame.twoLine(width, top, bottom, topColor, topFont, align)
     Gui:beginVerticalContainer()
     if width then Gui:setFixedWidth(px(width)) end
@@ -1349,6 +1396,9 @@ function StationFrame.endList()
     Gui:endContainer()
 end
 --- A line under a list saying how many more there are past it, if any
+---@param total integer
+---@param last integer
+---@param padX? number
 function StationFrame.more(total, last, padX)
     if total > last then
         Gui:beginStackContainer()
@@ -1361,6 +1411,9 @@ function StationFrame.more(total, last, padX)
 end
 
 --- A total line at a panel's foot: a label on the left, a value on the right
+---@param label string
+---@param value string|number
+---@param color? Color
 function StationFrame.footer(label, value, color)
     rule()
     Gui:beginStackContainer()
@@ -1658,6 +1711,9 @@ function StationFrame.activeShip(width, height, opts)
     local health = valid and entity and entity:get(CoreComponents.Health)
     local defense = valid and entity and entity:get(ConstructComponents.Defense)
     local loadout = valid and entity and entity:get(ConstructComponents.Loadout)
+    ---@param cur number
+    ---@param max number|nil
+    ---@return string
     local function pct(cur, max)
         if not max or max <= 0 then return "-" end
         return string.format("%d%%", math.floor(100 * cur / max + 0.5))
@@ -1758,6 +1814,7 @@ local HEADER_H, TABS_H = 96, 44
 local PAD = 64
 
 --- A thin vertical rule, `h` design pixels tall
+---@param h number
 local function vrule(h)
     Gui:beginStackContainer()
     Gui:setFixedSize(1, px(h))
@@ -1802,6 +1859,10 @@ local function header(args)
     local dispCredits, creditTint, deltaText, deltaCol = UIJuice.walletDisplay(PlayerWallet:get())
     local used, capacity = PlayerCargo:getLoad()
     local ship = PlayerFleet:active()
+    ---@param label string
+    ---@param drawValue fun()
+    ---@param note? string
+    ---@param noteColor? Color
     local function figure(label, drawValue, note, noteColor)
         Gui:beginVerticalContainer()
         Gui:setChildrenAlignment(AlignHorizontal.Right, AlignVertical.Center)

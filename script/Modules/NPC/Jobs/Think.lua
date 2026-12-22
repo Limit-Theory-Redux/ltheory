@@ -511,9 +511,15 @@ function Think.chooseJob(npc, ctx)
         npc.combatTarget = nil
     end
 
-    -- The player's combat ships: what their order says (Meridian
-    -- sets `assignment.nodes` to the home base's surroundings or patrol round)
+    -- The player's combat ships & live PlayerArmy warships: dynamic escort
+    -- (player or ward crew) or patrol/guard round around bases and system points
     if npc.assignment then
+        if npc.assignment.escort then
+            local charge = npc.assignment.escort()
+            if charge and ctx:isGuarding(charge) then
+                return Escort(charge, npc.assignment.slot or npc.slot or { x = 0.45, y = 0.08, z = 0.35 })
+            end
+        end
         local nodes = npc.assignment.nodes and npc.assignment.nodes() or {}
         return #nodes > 0 and Patrolling(nodes) or nil
     end

@@ -719,6 +719,22 @@ local function resolveFleetOrder(fleet, game)
     end
 end
 
+--- Whether `fleet` has at least one active live 3D ship in `game.armyRecords`.
+---@param fleet ArmyFleet
+---@param game Meridian
+---@return boolean
+local function hasLiveArmyShips(fleet, game)
+    local records = game and game.armyRecords
+    if not records then return false end
+    for _, ship in ipairs(fleet.ships) do
+        local rec = records[ship.id]
+        if rec and not rec.dead and not rec.removed then
+            return true
+        end
+    end
+    return false
+end
+
 --- Per-frame tick: jump transit, offscreen fleet combat/conquest, and upkeep.
 ---@param game Meridian
 ---@param dt number
@@ -784,14 +800,18 @@ function PlayerArmy:update(game, dt)
                     end
                 end
             elseif fleet.order ~= "idle" then
-                local interval = (fleet.order == "invade") and (cfg.invadeInterval or DEFAULT_ARMY_CFG.invadeInterval)
-                    or (fleet.order == "raid" and (cfg.raidInterval or DEFAULT_ARMY_CFG.raidInterval)
-                    or (fleet.order == "garrison" and (cfg.garrisonInterval or DEFAULT_ARMY_CFG.garrisonInterval)
-                    or patrolInterval))
-                fleet.actionTimer = (fleet.actionTimer or 0) + dt
-                if fleet.actionTimer >= interval then
-                    fleet.actionTimer = fleet.actionTimer - interval
-                    resolveFleetOrder(fleet, game)
+                local liveInSystem = fleet.systemId == game.currentSystemId
+                    and hasLiveArmyShips(fleet, game)
+                if not liveInSystem then
+                    local interval = (fleet.order == "invade") and (cfg.invadeInterval or DEFAULT_ARMY_CFG.invadeInterval)
+                        or (fleet.order == "raid" and (cfg.raidInterval or DEFAULT_ARMY_CFG.raidInterval)
+                        or (fleet.order == "garrison" and (cfg.garrisonInterval or DEFAULT_ARMY_CFG.garrisonInterval)
+                        or patrolInterval))
+                    fleet.actionTimer = (fleet.actionTimer or 0) + dt
+                    if fleet.actionTimer >= interval then
+                        fleet.actionTimer = fleet.actionTimer - interval
+                        resolveFleetOrder(fleet, game)
+                    end
                 end
             end
         end

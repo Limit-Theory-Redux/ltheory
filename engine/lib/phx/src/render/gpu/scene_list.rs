@@ -26,7 +26,6 @@ use super::{
 use crate::math::Position;
 use crate::physics::RigidBody;
 use crate::render::{BlendMode, CameraRenderData, Color, Mesh, Renderer, ResourceId};
-use crate::system::Metric;
 
 /// One entity's transform. `repr(C)`: Lua writes it through a pointer
 /// (`ffi_ext/SceneList.lua` declares the same struct).
@@ -53,7 +52,6 @@ struct SceneItem {
     transform: u32,
     mesh: ResourceId,
     index_count: u32,
-    vertex_count: u32,
     pipeline: PipelineId,
     bind_group: BindGroupId,
     material: u32,
@@ -240,7 +238,6 @@ impl SceneList {
         transform: u32,
         mesh: ResourceId,
         index_count: u32,
-        vertex_count: u32,
         pipeline: PipelineId,
         bind_group: BindGroupId,
         material: u32,
@@ -255,7 +252,6 @@ impl SceneList {
             transform,
             mesh,
             index_count,
-            vertex_count,
             pipeline,
             bind_group,
             material,
@@ -351,7 +347,6 @@ impl SceneList {
 
         let mut pipeline = None;
         let mut bind_group = None;
-        let (mut draws, mut polys, mut verts) = (0u64, 0u64, 0u64);
         for k in 0..self.order.len() {
             let i = self.order[k] as usize;
             let item = self.items[i];
@@ -395,13 +390,6 @@ impl SceneList {
                 first_index: 0,
                 index_count: item.index_count,
             });
-
-            draws += 1;
-            polys += item.index_count as u64 / 3;
-            verts += item.vertex_count as u64;
-        }
-        if draws > 0 {
-            Metric::add_draws(draws, polys, polys, verts);
         }
     }
 }
@@ -450,7 +438,6 @@ impl SceneList {
             transform,
             mesh_id,
             index_count,
-            mesh.get_vertex_count().max(0) as u32,
             pipeline,
             bind_group,
             material.uid(),
@@ -639,7 +626,6 @@ mod tests {
             index,
             ResourceId(mesh),
             36,
-            24,
             PipelineId(pipeline),
             BindGroupId(material),
             material,

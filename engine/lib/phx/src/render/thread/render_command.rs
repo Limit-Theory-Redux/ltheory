@@ -20,19 +20,6 @@ use crate::window::PresentMode;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ResourceId(pub u64);
 
-/// Primitive type for drawing operations (command buffer version)
-#[luajit_ffi_gen::luajit_ffi]
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CmdPrimitiveType {
-    Points,
-    Lines,
-    LineStrip,
-    Triangles,
-    TriangleStrip,
-    TriangleFan,
-    Quads,
-}
-
 /// Vertex data for immediate mode drawing
 #[derive(Debug, Clone, Copy)]
 #[repr(C)]

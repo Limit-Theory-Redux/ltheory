@@ -3,17 +3,17 @@ use std::path::PathBuf;
 use super::{Bytes, ResourceType};
 
 const RESOURCE_EXTENSION_INFO: &[(&str, &[&str])] = &[
-    ("font", &["ttf", "otf"]),                // ResourceType::Font
-    ("mesh", &["bin", "obj"]),                // ResourceType::Mesh
-    ("script", &["lua"]),                     // ResourceType::Script
-    ("shader", &["glsl"]),                    // ResourceType::Shader
-    ("sound", &["mp3", "ogg", "ogx", "wav"]), // ResourceType::Sound
-    ("tex1d", &["bin"]),                      // ResourceType::Tex1D
-    ("tex2d", &["jpg", "png"]),               // ResourceType::Tex2D
-    ("tex3d", &["bin"]),                      // ResourceType::Tex3D
-    ("texcube", &[]),                         // ResourceType::TexCube
-    ("theme", &["yaml"]),                     // ResourceType::Theme
-    ("", &[]),                                // ResourceType::Other
+    ("font", &["ttf", "otf"]),         // ResourceType::Font
+    ("mesh", &["bin"]),                // ResourceType::Mesh
+    ("script", &["lua"]),              // ResourceType::Script
+    ("shader", &["glsl"]),             // ResourceType::Shader
+    ("sound", &["ogg", "ogx", "wav"]), // ResourceType::Sound
+    ("tex1d", &["bin"]),               // ResourceType::Tex1D
+    ("tex2d", &["jpg", "png"]),        // ResourceType::Tex2D
+    ("tex3d", &["bin"]),               // ResourceType::Tex3D
+    ("texcube", &[]),                  // ResourceType::TexCube
+    ("theme", &["yaml"]),              // ResourceType::Theme
+    ("", &[]),                         // ResourceType::Other
 ];
 const _: () = assert!(
     RESOURCE_EXTENSION_INFO.len() == ResourceType::SIZE,

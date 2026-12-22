@@ -338,7 +338,7 @@ def check_suppressions(target_set: set[str] | None) -> list[Diagnostic]:
 
 
 def scan_untyped_params() -> dict[str, list[untyped_params.UntypedParam]]:
-    """Every checked file's functions that index a parameter of no declared type."""
+    """Every checked file's named functions with parameters of no declared type."""
     found = {}
     for path in list_checked_lua_files():
         hits = untyped_params.scan(path.read_text(encoding="utf-8", errors="replace"))
@@ -358,12 +358,12 @@ def check_untyped_params(target_set: set[str] | None) -> list[Diagnostic]:
         for hit in found.get(rel, []):
             diags.append(Diagnostic(
                 "untyped-params", rel, hit.line, hit.col, "error", "untyped-param",
-                f"parameter `{hit.param}` is indexed (line {hit.used_line}) but has no `---@param "
-                f"{hit.param} Type`; this file may have {allowed} such, it has {n}"))
+                f"parameter `{hit.param}` has no `---@param {hit.param} Type`; "
+                f"this file may have {allowed} such, it has {n}"))
     for rel, (n, allowed) in result.stale.items():
         diags.append(Diagnostic(
             "untyped-params", rel, 1, 1, "error", "untyped-param-baseline",
-            f"{n} untyped indexed parameter(s), down from {allowed}: lower the allowance with "
+            f"{n} untyped parameter(s), down from {allowed}: lower the allowance with "
             "`python3 tools/ci/lua_check.py --update-untyped-baseline`"))
     return diags
 
@@ -724,6 +724,9 @@ def confirm_no_unknown(
         f"no-unknown baseline mismatch in {len(mismatched_files)} file(s): {', '.join(mismatched_files)}",
         flush=True,
     )
+    for d in sorted(diags, key=lambda d: (d.file, d.line, d.col)):
+        first_line = d.message.splitlines()[0] if d.message else ""
+        print(f"  pass 1: {d.file}:{d.line}:{d.col}: ({d.code}) {first_line}", flush=True)
     print("Re-running lua-language-server once to confirm no-unknown findings...", flush=True)
     _, second_by_file = no_unknown.partition_diagnostics(rerun_luals())
     confirmed = no_unknown.intersect_findings(no_unknown_by_file, second_by_file)
@@ -731,11 +734,19 @@ def confirm_no_unknown(
     first_counts = no_unknown.count_by_file(no_unknown_by_file)
     second_counts = no_unknown.count_by_file(second_by_file)
     confirmed_diags = check_no_unknown(confirmed, target_set, baseline=base)
-    return [
+    result = [
         d for d in confirmed_diags
         if d.code != "no-unknown-baseline"
         or max(first_counts.get(d.file, 0), second_counts.get(d.file, 0)) < base.get(d.file, 0)
     ]
+    if len(result) < len(diags):
+        cleared = len(diags) - len(result)
+        print(
+            f"Confirmation pass cleared {cleared} of {len(diags)} pass-1 no-unknown diagnostic(s) "
+            f"({len(result)} confirmed).",
+            flush=True,
+        )
+    return result
 
 
 def resolve_no_unknown_targets(
@@ -1473,6 +1484,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     parser.add_argument("--skip-luacheck", action="store_true")
     parser.add_argument("--skip-luals", action="store_true")
+    parser.add_argument(
+        "--skip-python-checks",
+        action="store_true",
+        help="Skip the pure-Python checks (requires, suppressions, ratchets, and sync checks)",
+    )
     args = parser.parse_args(argv)
 
     if args.print_luals_version:
@@ -1484,7 +1500,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         raised = {f: (n, old.get(f, 0)) for f, n in counts.items() if old and n > old.get(f, 0)}
         if raised:
             for f, (n, allowed) in sorted(raised.items()):
-                print(f"{f}: {n} untyped indexed parameter(s), allowed {allowed}", file=sys.stderr)
+                print(f"{f}: {n} untyped parameter(s), allowed {allowed}", file=sys.stderr)
             print("The allowance only goes down: give those parameters their `---@param` types.", file=sys.stderr)
             return 1
         untyped_params.write_baseline(counts)
@@ -1532,7 +1548,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.mode == "changed":
         target_files = get_changed_lua_files(args.base_ref)
         if not target_files:
-            early_diags = check_luarc_globals() + check_libphx_stub_sync()
+            early_diags = [] if args.skip_python_checks else check_luarc_globals() + check_libphx_stub_sync()
             if early_diags:
                 print("\n=== .luarc.json globals & libphx stub sync ===")
                 for d in early_diags:
@@ -1614,47 +1630,55 @@ def main(argv: Sequence[str] | None = None) -> int:
                 failures.append(f"lua-language-server: {e}")
                 print(f"lua-language-server did not complete: {e}", file=sys.stderr)
 
-    print("\n=== missing requires ===")
-    require_diags = check_requires(target_set)
-    for d in require_diags:
-        print(f"{d.file}:{d.line}:{d.col}: [ERROR] ({d.code}) {d.message}")
-    print(f"found {len(require_diags)} missing require(s).")
+    require_diags: list[Diagnostic] = []
+    suppression_diags: list[Diagnostic] = []
+    untyped_diags: list[Diagnostic] = []
+    loose_table_diags: list[Diagnostic] = []
+    any_annotation_diags: list[Diagnostic] = []
+    bare_function_diags: list[Diagnostic] = []
+    exact_class_diags: list[Diagnostic] = []
+    if not args.skip_python_checks:
+        print("\n=== missing requires ===")
+        require_diags = check_requires(target_set)
+        for d in require_diags:
+            print(f"{d.file}:{d.line}:{d.col}: [ERROR] ({d.code}) {d.message}")
+        print(f"found {len(require_diags)} missing require(s).")
 
-    print("\n=== suppressions ===")
-    suppression_diags = check_suppressions(target_set)
-    for d in suppression_diags:
-        print(f"{d.file}:{d.line}:{d.col}: [ERROR] ({d.code}) {d.message}")
-    print(f"found {len(suppression_diags)} suppression(s).")
+        print("\n=== suppressions ===")
+        suppression_diags = check_suppressions(target_set)
+        for d in suppression_diags:
+            print(f"{d.file}:{d.line}:{d.col}: [ERROR] ({d.code}) {d.message}")
+        print(f"found {len(suppression_diags)} suppression(s).")
 
-    print("\n=== untyped parameters ===")
-    untyped_diags = check_untyped_params(target_set)
-    for d in untyped_diags:
-        print(f"{d.file}:{d.line}:{d.col}: [ERROR] ({d.code}) {d.message}")
-    print(f"found {len(untyped_diags)} issue(s) over the allowance (tools/ci/untyped_params.json).")
+        print("\n=== untyped parameters ===")
+        untyped_diags = check_untyped_params(target_set)
+        for d in untyped_diags:
+            print(f"{d.file}:{d.line}:{d.col}: [ERROR] ({d.code}) {d.message}")
+        print(f"found {len(untyped_diags)} issue(s) over the allowance (tools/ci/untyped_params.json).")
 
-    print("\n=== loose tables ===")
-    loose_table_diags = check_loose_tables(target_set)
-    for d in loose_table_diags:
-        print(f"{d.file}:{d.line}:{d.col}: [ERROR] ({d.code}) {d.message}")
-    print(f"found {len(loose_table_diags)} issue(s) over the allowance (tools/ci/loose_tables.json).")
+        print("\n=== loose tables ===")
+        loose_table_diags = check_loose_tables(target_set)
+        for d in loose_table_diags:
+            print(f"{d.file}:{d.line}:{d.col}: [ERROR] ({d.code}) {d.message}")
+        print(f"found {len(loose_table_diags)} issue(s) over the allowance (tools/ci/loose_tables.json).")
 
-    print("\n=== any annotations ===")
-    any_annotation_diags = check_any_annotations(target_set)
-    for d in any_annotation_diags:
-        print(f"{d.file}:{d.line}:{d.col}: [ERROR] ({d.code}) {d.message}")
-    print(f"found {len(any_annotation_diags)} issue(s) over the allowance (tools/ci/any_annotations.json).")
+        print("\n=== any annotations ===")
+        any_annotation_diags = check_any_annotations(target_set)
+        for d in any_annotation_diags:
+            print(f"{d.file}:{d.line}:{d.col}: [ERROR] ({d.code}) {d.message}")
+        print(f"found {len(any_annotation_diags)} issue(s) over the allowance (tools/ci/any_annotations.json).")
 
-    print("\n=== bare functions ===")
-    bare_function_diags = check_bare_functions(target_set)
-    for d in bare_function_diags:
-        print(f"{d.file}:{d.line}:{d.col}: [ERROR] ({d.code}) {d.message}")
-    print(f"found {len(bare_function_diags)} issue(s) over the allowance (tools/ci/bare_functions.json).")
+        print("\n=== bare functions ===")
+        bare_function_diags = check_bare_functions(target_set)
+        for d in bare_function_diags:
+            print(f"{d.file}:{d.line}:{d.col}: [ERROR] ({d.code}) {d.message}")
+        print(f"found {len(bare_function_diags)} issue(s) over the allowance (tools/ci/bare_functions.json).")
 
-    print("\n=== exact classes ===")
-    exact_class_diags = check_exact_classes(target_set)
-    for d in exact_class_diags:
-        print(f"{d.file}:{d.line}:{d.col}: [ERROR] ({d.code}) {d.message}")
-    print(f"found {len(exact_class_diags)} issue(s) over the allowance (tools/ci/exact_classes.json).")
+        print("\n=== exact classes ===")
+        exact_class_diags = check_exact_classes(target_set)
+        for d in exact_class_diags:
+            print(f"{d.file}:{d.line}:{d.col}: [ERROR] ({d.code}) {d.message}")
+        print(f"found {len(exact_class_diags)} issue(s) over the allowance (tools/ci/exact_classes.json).")
 
     print("\n=== runtime casts ===")
     runtime_cast_diags = check_runtime_casts(target_set)
@@ -1682,23 +1706,27 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"{d.file}:{d.line}:{d.col}: [ERROR] ({d.code}) {d.message}")
         print(f"found {len(no_unknown_diags)} issue(s) over the allowance (tools/ci/no_unknown.json).")
 
-    print("\n=== .luarc.json globals ===")
-    luarc_global_diags = check_luarc_globals()
-    for d in luarc_global_diags:
-        print(f"{d.file}:{d.line}:{d.col}: [ERROR] ({d.code}) {d.message}")
-    print(f"found {len(luarc_global_diags)} untyped global(s) in .luarc.json.")
+    luarc_global_diags: list[Diagnostic] = []
+    namespace_sync_diags: list[Diagnostic] = []
+    libphx_stub_diags: list[Diagnostic] = []
+    if not args.skip_python_checks:
+        print("\n=== .luarc.json globals ===")
+        luarc_global_diags = check_luarc_globals()
+        for d in luarc_global_diags:
+            print(f"{d.file}:{d.line}:{d.col}: [ERROR] ({d.code}) {d.message}")
+        print(f"found {len(luarc_global_diags)} untyped global(s) in .luarc.json.")
 
-    print("\n=== global namespace sync ===")
-    namespace_sync_diags = check_namespace_sync()
-    for d in namespace_sync_diags:
-        print(f"{d.file}:{d.line}:{d.col}: [ERROR] ({d.code}) {d.message}")
-    print(f"found {len(namespace_sync_diags)} global namespace drift issue(s).")
+        print("\n=== global namespace sync ===")
+        namespace_sync_diags = check_namespace_sync()
+        for d in namespace_sync_diags:
+            print(f"{d.file}:{d.line}:{d.col}: [ERROR] ({d.code}) {d.message}")
+        print(f"found {len(namespace_sync_diags)} global namespace drift issue(s).")
 
-    print("\n=== libphx stub sync ===")
-    libphx_stub_diags = check_libphx_stub_sync()
-    for d in libphx_stub_diags:
-        print(f"{d.file}:{d.line}:{d.col}: [ERROR] ({d.code}) {d.message}")
-    print(f"found {len(libphx_stub_diags)} libphx stub sync issue(s).")
+        print("\n=== libphx stub sync ===")
+        libphx_stub_diags = check_libphx_stub_sync()
+        for d in libphx_stub_diags:
+            print(f"{d.file}:{d.line}:{d.col}: [ERROR] ({d.code}) {d.message}")
+        print(f"found {len(libphx_stub_diags)} libphx stub sync issue(s).")
 
     suppression_diags = (
         require_diags

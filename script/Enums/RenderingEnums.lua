@@ -1,17 +1,3 @@
----@enum MeshType
-Enums.MeshType = {
-    -- Basic Shapes
-    Box = 1,
-    Prism = 2,
-    Pyramid = 3,
-    Icosahedron = 4,
-    Ellipsoid = 5,
-    Torus = 6,
-    IrregularPrism = 7,
-    -- Celestial Objects
-    Asteroid = 8,
-}
-
 ---@enum BufferName
 Enums.BufferName = {
     -- Primary Buffers

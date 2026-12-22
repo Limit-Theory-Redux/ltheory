@@ -13,5 +13,3 @@ Enums.CameraModeNames = {
     [4] = "Free",
     [5] = "RTS",
 }
-
-Enums.CameraModeCount = 5

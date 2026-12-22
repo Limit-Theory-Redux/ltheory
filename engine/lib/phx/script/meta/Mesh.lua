@@ -24,10 +24,6 @@ function Mesh:toBytes() end
 ---@return Mesh
 function Mesh.FromBytes(buf) end
 
----@param bytes string
----@return Mesh
-function Mesh.FromObj(bytes) end
-
 ---@param res integer
 ---@return Mesh
 function Mesh.Box(res) end

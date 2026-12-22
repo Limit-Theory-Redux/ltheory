@@ -394,7 +394,7 @@ function InputTest:drawGamepadCursor()
     local size = 64
     local halfSize = size / 2
     local color = Color(1.0, 1.0, 1.0, 0.5)
-    DrawEx.Ring(self.gamepadCursorX, self.gamepadCursorY, halfSize - 4, color, 1)
+    DrawEx.Ring(self.gamepadCursorX, self.gamepadCursorY, halfSize - 4, color, true)
     DrawEx.Circle(self.gamepadCursorX, self.gamepadCursorY, halfSize - 33, color)
 end
 
