@@ -58,7 +58,7 @@ cargo test --locked
 docker build .
 ```
 
-### Lua Static Analysis, Tests, Config, and Save Schema Checks (`.github/workflows/lua-check.yaml`, `.githooks/pre-push`)
+### Lua Static Analysis, Tests, Config, Resource, and Save Schema Checks (`.github/workflows/lua-check.yaml`, `.github/workflows/resource-check.yaml`, `.githooks/pre-push`)
 ```bash
 python3 tools/ci/run_lua_tests.py
 python3 tools/headless-coverage.py --min-coverage 40.0

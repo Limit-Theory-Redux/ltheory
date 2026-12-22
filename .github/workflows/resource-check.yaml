@@ -1,0 +1,39 @@
+name: Resource Check
+
+# Validate resource references, shader includes, and case collisions when
+# assets or the resource checker change, without triggering Lua static analysis.
+on:
+  pull_request:
+    paths:
+      - "res/**"
+      - "tools/ci/resource_check.py"
+      - ".github/workflows/resource-check.yaml"
+  push:
+    branches:
+      - main
+    paths:
+      - "res/**"
+      - "tools/ci/resource_check.py"
+      - ".github/workflows/resource-check.yaml"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  resource-check:
+    name: Resource Check
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Resource references, shader includes, and case collisions
+        run: python3 tools/ci/resource_check.py
