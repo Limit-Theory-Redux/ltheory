@@ -64,19 +64,25 @@ function GasMiner.update(actor, dt, ctx)
 
     local unitsPerCycle = 3
     local cycleSec = 4.5 / (1 + (zCfg.gas.moveSpeedBonus or 0.45) * 0.75)
-    local cap = math.max(1, math.floor(Config.game.cargo.holdCapacity / math.max(1, def.mass)))
-    local cycles = math.ceil(cap / unitsPerCycle)
-
-    HoldAccounting.add(actor, def.id, cap)
-    if sec then
-        local secUnits = math.floor(cycles * 0.35)
-        if secUnits > 0 then
-            HoldAccounting.add(actor, sec.id, secUnits)
+    local room = math.floor(actor.hold:getRoomFor(def.id))
+    local cap = math.min(room, math.max(1, math.floor(Config.game.cargo.holdCapacity / math.max(1, def.mass))))
+    local cycles = 0
+    local added = 0
+    if cap >= 1 then
+        cycles = math.ceil(cap / unitsPerCycle)
+        added = HoldAccounting.add(actor, def.id, cap)
+        if sec then
+            local secUnits = math.floor(cycles * 0.35)
+            if secUnits > 0 then
+                HoldAccounting.add(actor, sec.id, secUnits)
+            end
         end
     end
 
-    HoldAccounting.sellAllAtBest(actor, ctx)
-    actor.trips = actor.trips + 1
+    local earnedDelta = HoldAccounting.sellAllAtBest(actor, ctx)
+    if added > 0 or earnedDelta > 0 then
+        actor.trips = actor.trips + 1
+    end
     actor.timer = cycles * cycleSec + ctx.args.trip * 1.3
 end
 

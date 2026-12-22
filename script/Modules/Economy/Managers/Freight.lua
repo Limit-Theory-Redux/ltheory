@@ -71,13 +71,44 @@ local function fill(lines, budget)
     end)
     ---@type CargoOrder[]
     local orders = {}
+    local isExport = #lines > 0 and lines[1].need == nil
+    local share = cfg().maxLineBudgetShare
+    local lineCap = (isExport and #lines > 1 and share and share > 0 and share < 1)
+        and (budget * share) or nil
+    ---@type table<integer, integer>
+    local orderIndex = {}
+
     for _, line in ipairs(lines) do
         if budget <= 0 or #orders >= cfg().maxLines then break end
-        local price = priceOf(line.id)
-        local units = math.min(line.units, math.floor(budget / math.max(1, price)))
+        local price = math.max(1, priceOf(line.id))
+        local avail = lineCap and math.min(budget, lineCap) or budget
+        local units = math.min(line.units, math.floor(avail / price))
         if units >= 1 then
             orders[#orders + 1] = { id = line.id, units = units }
+            orderIndex[line.id] = #orders
             budget = budget - units * price
+        end
+    end
+
+    if lineCap and budget > 0 then
+        for _, line in ipairs(lines) do
+            if budget <= 0 then break end
+            local idx = orderIndex[line.id]
+            local already = idx and orders[idx].units or 0
+            local rem = line.units - already
+            if rem > 0 and (idx or #orders < cfg().maxLines) then
+                local price = math.max(1, priceOf(line.id))
+                local extra = math.min(rem, math.floor(budget / price))
+                if extra >= 1 then
+                    if idx then
+                        orders[idx].units = orders[idx].units + extra
+                    else
+                        orders[#orders + 1] = { id = line.id, units = extra }
+                        orderIndex[line.id] = #orders
+                    end
+                    budget = budget - extra * price
+                end
+            end
         end
     end
     return orders
@@ -154,8 +185,12 @@ end
 ---@return number
 function Freight.galaxyTakes(id)
     local trade = Config.game.trade
+    local def = Items:getDefinition(id)
+    local byItem = cfg().galaxyDepthByItem
+    local key = def and (def.displayName or def.name) or nil
+    local depth = (byItem and key and byItem[key]) or cfg().galaxyDepth
     local base = math.max(trade.minTargetUnits, math.floor(trade.targetValue / math.max(1, priceOf(id))))
-    return math.max(0, base * cfg().galaxyDepth - (Freight.glut[id] or 0))
+    return math.max(0, base * depth - (Freight.glut[id] or 0))
 end
 
 --- Goods shipped to the markets beyond: they have that much more to work

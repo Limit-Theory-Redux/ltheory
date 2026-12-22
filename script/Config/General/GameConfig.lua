@@ -614,12 +614,19 @@ Config.game = {
         importBelow    = 0.35,
         importTo       = 0.6,
         exportAbove    = 1.0,
-        galaxyDepth    = 2.5,
-        galaxyHours    = 3.0,
-        minExportWorth = 1500,
-        exportChance   = 0.5,
-        budget         = { 12000, 28000 },
-        maxLines       = 8,
+        galaxyDepth        = 2.5,
+        galaxyDepthByItem  = {
+            ["Xenon Gas"]        = 6.0,
+            ["Fullerene Vapor"]  = 6.0,
+            ["Neutron Flux"]     = 6.0,
+            ["Higgs Condensate"] = 6.0,
+        },
+        galaxyHours        = 3.0,
+        minExportWorth     = 1500,
+        exportChance       = 0.5,
+        budget             = { 12000, 28000 },
+        maxLines           = 8,
+        maxLineBudgetShare = 0.5,
     },
 
     -- What the goods are for (Modules/Economy/Managers/Demand.lua). Every
@@ -681,6 +688,20 @@ Config.game = {
                 { name = "Fabrication bay", room = 0.2, bill = {
                     { "Steel", 120 }, { "Micronite", 60 }, { "Silicon", 120 }, { "Copper", 120 }, { "Platinum", 20 },
                     { "Cogitator Core", 2 } } },
+            },
+        },
+        -- Steady high-tech station consumption for exotic gases and flux
+        -- (thruster grids, shield arrays, jump-gate & reactor stabilization).
+        -- Only draws surplus above `keep` * targetStock so local crafting and
+        -- regular trade are never starved and population `unmet` is unaffected.
+        exoticOps = {
+            keep = 0.5,
+            byArchetype = { tradeHub = 1.0, shipyard = 0.65, refinery = 0.45, outpost = 0.15, hideout = 0.10 },
+            basket = {
+                { "Xenon Gas", 60 },
+                { "Fullerene Vapor", 35 },
+                { "Neutron Flux", 24 },
+                { "Higgs Condensate", 16 },
             },
         },
     },
@@ -1232,10 +1253,12 @@ Config.game = {
         orderShare     = 0.5,    -- the share of its shortfall or surplus it puts on the book at once
         depth          = 4,      -- ...in this many steps, each at its valuation after the ones before
         reserveShare   = 0.5,    -- the share of its target it keeps back rather than offering
-        scrapFactor           = 0.04, -- what a station pays for untraded junk / waste nobody bid for
-        scrapMaxPrice         = 12,   -- cap on per-unit scrap buyout for untraded junk / waste
-        bulkLiquidationFactor = 0.22, -- overflow buyout share of live station valuation for traded commodities
-        remoteJumps           = 3,    -- jumps away whose books can still be read (a module may raise it)
+        scrapFactor             = 0.04, -- what a station pays for untraded junk / waste nobody bid for
+        scrapMaxPrice           = 12,   -- cap on per-unit scrap buyout for untraded junk / waste
+        bulkLiquidationFactor   = 0.22, -- initial overflow buyout share of live station valuation for traded commodities
+        bulkLiquidationMaxPrice = 24,   -- cap on per-unit bulk liquidation before glut decay
+        overflowCeilingMult     = 2.5,  -- generous overflow storage cap as a multiple of buyCeiling (Waste is uncapped)
+        remoteJumps             = 3,    -- jumps away whose books can still be read (a module may raise it)
     },
 
     -- Stations making things (Modules/Economy/Systems/ProductionSystem.lua).

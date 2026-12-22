@@ -200,16 +200,30 @@ function Shared.sellNow(station, itemId, units)
     stageFromHold(key, itemId, units)
     local result = MarketSystem:sellAtMarket(station, key, itemId, units)
     local sold = result.filled + (result.scrapped or 0)
+    local unsold = result.unsold or 0
+    local itemName = def and def.displayName or "?"
     if sold > 0 then
         local game = Shared.game()
         require("Modules.Progression.Academy"):sold(itemId, game and game.currentSystemId)
         UIJuice.gain("sell", { key = "sold:" .. itemId, amount = result.credits or 0, unit = "cr",
-            label = def and def.displayName or "?", note = "SOLD" })
+            label = itemName, note = "SOLD" })
         require("Modules.Progression.ProfessionTracks"):addXp("industrialist", math.max(1, math.floor((result.credits or 0) / 500)), Shared.game())
-        local note = (result.scrapped or 0) > 0
-            and string.format(" (%d of it as scrap: nobody was bidding)", result.scrapped) or ""
-        Shared.notify(string.format("Sold %d %s for %s (%s each)%s.", sold, def and def.displayName or "?",
-            PlayerWallet.format(result.credits), PlayerWallet.format(result.average or 0), note), true, "trade_sell")
+        local note = ""
+        if (result.scrapped or 0) > 0 then
+            if result.glutted then
+                note = string.format(" (%d at glutted scrap rates -- post a sell order or haul to a demand hub)", result.scrapped)
+            else
+                note = string.format(" (%d of it as scrap: nobody was bidding)", result.scrapped)
+            end
+        end
+        local leftover = unsold > 0
+            and string.format("; %d left in hangar (overflow storage full -- place a sell order or haul to an active demand hub)", unsold)
+            or ""
+        Shared.notify(string.format("Sold %d %s for %s (%s each)%s%s.", sold, itemName,
+            PlayerWallet.format(result.credits), PlayerWallet.format(result.average or 0), note, leftover), true, "trade_sell")
+    elseif unsold > 0 then
+        Shared.notify(string.format("Station overflow storage is full: %d %s left in hangar. Place a sell order or haul to an active demand hub.",
+            unsold, itemName), false)
     else
         Shared.notify("Could not sell: " .. (result.reason or "nothing to sell"), false)
     end

@@ -887,9 +887,7 @@ if args.selftest then
         "a hauler takes a surplus out: " .. Manifests.worth(exports or {}) .. " credits' worth")
     -- The markets beyond fill up with a good, and work through it
     local glutted = exports and exports[1]
-    local trade = Config.game.trade
-    local takes = glutted and math.max(trade.minTargetUnits, math.floor(trade.targetValue
-        / Items:getDefinition(glutted.id).startEquilibriumPrice)) * Config.game.freight.galaxyDepth or 0
+    local takes = glutted and Freight.galaxyTakes(glutted.id) or 0
     for _ = 1, 40 do
         local _, run = Freight.exportRun({ station }, rng)
         if run then Freight.arriveAt(nil, run) end
