@@ -65,6 +65,8 @@ jobs:
         run: rustup toolchain install nightly --profile minimal --component rustfmt --no-self-update
       - name: Format check
         run: cargo +nightly fmt --check
+      - name: Resource references, shader includes, and case collisions
+        run: python3 tools/ci/resource_check.py
 
   rust-check:
     name: Rust Check
