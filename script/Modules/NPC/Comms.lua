@@ -229,7 +229,7 @@ function Comms.selectStationHail(game, dock)
     local systemId = game and game.currentSystemId or 1
     local faction = dock and dock.faction or nil
     if dock and dock.hideout and dock.revealed then
-        return "station_hideout", true, nil
+        return "station_hideout", false, nil
     end
     local Reputation = (package.loaded["Modules.NPC.Reputation"] or require("Modules.NPC.Reputation")) --[[@as Reputation]]
     if faction and Reputation:isHostile(faction) then
@@ -712,9 +712,10 @@ function Comms.contractBriefing(game, contract)
     if not contract then return "" end
     local kind = contract.kind or "generic"
     local voiceTag = Comms.voiceTag(contract.issuerFaction)
-    local bucket = CommsData.voicedBucket(voiceTag, "contracts", "briefings", kind, "contract")
+    local voiceCat = (kind == "generic") and "contract" or nil
+    local bucket = CommsData.voicedBucket(voiceTag, "contracts", "briefings", kind, voiceCat)
     if #bucket == 0 then
-        bucket = CommsData.bucket("contracts", "briefings", "generic")
+        bucket = CommsData.voicedBucket(voiceTag, "contracts", "briefings", "generic", "contract")
     end
     local seed = string.format("%s:%s:%s:%d:%s",
         tostring(contract.issuerKey or ""),
@@ -736,8 +737,7 @@ end
 function Comms.emitContractEvent(game, contract, event, opts)
     if not game or not contract then return false end
     local faction = (opts and opts.faction) or contract.issuerFaction
-    local voiceCat = event == "accept" and "contract" or nil
-    local bucket = CommsData.voicedBucket(Comms.voiceTag(faction), "contracts", "debriefs", event, voiceCat)
+    local bucket = CommsData.voicedBucket(Comms.voiceTag(faction), "contracts", "debriefs", event, nil)
     local fallback = event == "complete"
         and "{station} Dispatch: {tier} contract verified! {faction} has wired {reward} to your ledger."
         or (event == "fail"
@@ -789,8 +789,7 @@ function Comms.emitEscortComms(game, contract, event, opts)
         faction = isBoss and (boss and boss.faction or Factions.here(Factions.Pirate, game.currentSystemId))
             or contract.issuerFaction or Factions.Trader,
     }
-    local voiceCat = isBoss and "bounty" or nil
-    local bucket = CommsData.voicedBucket(Comms.voiceTag(extra.faction), "escort", event, nil, voiceCat)
+    local bucket = CommsData.voicedBucket(Comms.voiceTag(extra.faction), "escort", event, nil, nil)
     local seed = string.format("escort:%s:%s:%s",
         tostring(contract.id or contract.convoy or ""),
         tostring(event),

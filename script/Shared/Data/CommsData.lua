@@ -101,11 +101,22 @@ function CommsData.bucket(section, key, subkey)
     return type(subNode) == "table" and (subNode --[[@as string[] ]]) or {}
 end
 
---- Look up a voice-tagged template overlay before falling back to the base
---- bucket (`CommsData.bucket(section, key, subkey)`).
---- Checks `voice.<voiceTag>.<key>` first, then `voice.<voiceTag>.<voiceCategory>`
---- (when `voiceCategory` is provided, e.g. "station", "ship", "distress",
---- "bounty", "contract"), and falls back cleanly to the base bucket if missing.
+---@type table<string, boolean>
+local VOICE_CATEGORIES = {
+    station = true,
+    ship = true,
+    distress = true,
+    bounty = true,
+    contract = true,
+}
+
+--- Look up a voice-tagged template pool for `(section, key, subkey)`.
+--- Checks exact `voice.<voiceTag>.<key>[.<subkey>]` overrides first (returning
+--- them directly when authored, excluding generic category keys when `subkey`
+--- is nil). Otherwise merges compatible `voice.<voiceTag>.<voiceCategory>`
+--- lines with the base bucket (`CommsData.bucket(section, key, subkey)`) into
+--- a single deterministic pool so both base templates and doctrine voice lines
+--- remain selectable. Falls back cleanly to the base bucket if missing.
 ---@param voiceTag string|nil
 ---@param section string
 ---@param key string
@@ -113,31 +124,48 @@ end
 ---@param voiceCategory string|nil
 ---@return string[]
 function CommsData.voicedBucket(voiceTag, section, key, subkey, voiceCategory)
+    local base = CommsData.bucket(section, key, subkey)
     if type(voiceTag) == "string" and voiceTag ~= "" then
         local ok, data = pcall(CommsData.load)
         if ok and type(data) == "table" and type(data.voice) == "table" then
             local vNode = data.voice[voiceTag] --[[@as table<string, string[]|table<string, string[]>>|nil]]
             if type(vNode) == "table" then
-                local exact = vNode[key]
-                if type(exact) == "table" and subkey ~= nil then
-                    local nested = (exact --[[@as table<string, string[]>]])[subkey]
-                    if type(nested) == "table" then
-                        exact = nested
+                if subkey ~= nil then
+                    local exactParent = vNode[key]
+                    if type(exactParent) == "table" then
+                        local nested = (exactParent --[[@as table<string, string[]>]])[subkey]
+                        if type(nested) == "table" and #nested > 0 then
+                            return nested
+                        end
                     end
-                end
-                if type(exact) == "table" and #exact > 0 then
-                    return exact --[[@as string[] ]]
+                elseif not VOICE_CATEGORIES[key] then
+                    local exact = vNode[key]
+                    if type(exact) == "table" and #exact > 0 then
+                        return exact --[[@as string[] ]]
+                    end
                 end
                 if type(voiceCategory) == "string" and voiceCategory ~= "" then
                     local cat = vNode[voiceCategory]
                     if type(cat) == "table" and #cat > 0 then
-                        return cat --[[@as string[] ]]
+                        local catList = cat --[[@as string[] ]]
+                        if #base == 0 then
+                            return catList
+                        end
+                        ---@type string[]
+                        local merged = {}
+                        for i = 1, #base do
+                            merged[#merged + 1] = base[i]
+                        end
+                        for i = 1, #catList do
+                            merged[#merged + 1] = catList[i]
+                        end
+                        return merged
                     end
                 end
             end
         end
     end
-    return CommsData.bucket(section, key, subkey)
+    return base
 end
 
 return CommsData
