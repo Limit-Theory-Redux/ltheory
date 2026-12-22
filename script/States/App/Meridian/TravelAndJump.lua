@@ -236,7 +236,7 @@ local JumpPhase = {
 }
 
 local JUMP_TRANSITIONS = {
-    [JumpPhase.Idle]       = { [JumpPhase.GateSpool] = true, [JumpPhase.DriveSpool] = true, [JumpPhase.Departing] = true },
+    [JumpPhase.Idle]       = { [JumpPhase.GateSpool] = true, [JumpPhase.DriveSpool] = true, [JumpPhase.Departing] = true, [JumpPhase.Transit] = true },
     [JumpPhase.GateSpool]  = { [JumpPhase.Departing] = true, [JumpPhase.Idle] = true },
     [JumpPhase.DriveSpool] = { [JumpPhase.Departing] = true, [JumpPhase.Idle] = true },
     [JumpPhase.Departing]  = { [JumpPhase.Transit] = true, [JumpPhase.Idle] = true },
@@ -555,6 +555,34 @@ function Meridian:updateJumpDepart(dt)
     self:leaveSystem(depart)
 end
 
+--- Queue the cooperative destination-system build in SceneBuild.
+function Meridian:queueJumpBuild()
+    ---@async
+    local function build()
+        self:finishJump()
+        LoadingScreen.finish()
+    end
+    self:queueSceneBuild("jump", REBUILD_DELAY_FRAMES, build)
+end
+
+--- Enter jump transit directly from idle for a cross-system save load
+--- (called from SaveAndLifecycle:finishLoad, skipping spool and departure fade).
+---@param targetSystemId integer
+---@param targetName string
+---@param arrival SavedPlayer
+function Meridian:beginSaveJumpTransit(targetSystemId, targetName, arrival)
+    self.flow:to(Phase.Jumping, "to the saved system")
+    jumpFsm(self):to(JumpPhase.Transit, "save load to " .. targetName)
+    self.jump = {
+        from = nil,
+        to = targetSystemId,
+        name = targetName,
+        frames = REBUILD_DELAY_FRAMES,
+        arrival = arrival,
+    }
+    self:queueJumpBuild()
+end
+
 --- The first half of a jump, under the loading screen: the system left
 --- behind is recorded and taken down.
 ---@param depart { gate: JumpGatePlacement|{ destination: GalaxySystem }, drive: boolean|nil, from: integer, to: integer }
@@ -580,6 +608,7 @@ function Meridian:leaveSystem(depart)
     -- system on it is plain travel (finishJump).
     self.jump = { from = from, to = to, name = gate.destination.name, frames = REBUILD_DELAY_FRAMES, drive = depart.drive }
     jumpFsm(self):to(JumpPhase.Transit, gate.destination.name)
+    self:queueJumpBuild()
     self:destroyScene(true)
     if self.skybox then
         Registry:destroyEntity(self.skybox, Enums.Registry.EntityDestroyMode.DestroyChildren)
@@ -647,6 +676,9 @@ function Meridian:finishJump()
     self.flow:to(Phase.InSystem, "arrived")
     -- A moment unseen on arrival, while the ship holds still (updateArrivalGrace)
     if not jump.arrival then self:startArrivalGrace() end
+    if jumpFsm(self):is(JumpPhase.Transit) then
+        jumpFsm(self):to(JumpPhase.Idle, jump.arrival and "save load arrived" or "arrived without grace")
+    end
     self.jumpFade = nil -- the loading screen fades out over the arrival
     self.systemBanner = SYSTEM_BANNER_TIME
     self:resetShipVoiceState(false)

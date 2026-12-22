@@ -27,13 +27,16 @@
 ---@field public target Entity|nil
 ---@field public selectedTarget Entity|{ entity?: Entity, [string]: unknown }|nil
 ---@field public buildTask thread|nil
+---@field public _sceneBuildFsm StateMachine|nil formal cooperative scene build state machine
+---@field public _sceneBuild MeridianSceneBuild|nil queued scene build waiting for delay frames
+---@field public loading boolean|nil true while a saved game is being restored
+---@field public startingUp boolean|nil true while a new or loaded game is starting up
 ---@field public mapMode integer|nil
 ---@field public mapState SystemMapState|nil
 ---@field public galaxyMapState GalaxyMapState|nil
 ---@field public hudHidden boolean|nil
 ---@field public playerDead MeridianPlayerDeath|nil
 ---@field public gpuLostHandled boolean|nil the lost GPU device was dealt with (saved, said)
----@field public pendingLoad MeridianPendingLoad|nil
 ---@field public newGameProblem string|nil why Start refused (all pilot slots taken)
 ---@field public saveSlot string|nil the character's save slot (SaveGame.SLOTS): the game saves itself there
 ---@field public systemBanner number|nil
@@ -186,14 +189,13 @@
 ---@field drive boolean|nil the jump drive (no gate: arrives in open space)
 ---@field arrival SavedPlayer|nil a loaded game's ship, placed where it was saved
 
---- A load waiting for its loading screen (finishLoadGame builds it).
----@class MeridianPendingLoad
----@field state SaveGameState
----@field seed GameSeed
----@field scenario Scenario
----@field slot string
----@field fromBackup boolean|nil the slot's last save was damaged: this is the one before
+---@alias SceneBuildKind "start"|"load"|"jump"
+
+--- A queued cooperative scene build waiting for delay frames and LoadingScreen.ready().
+---@class (exact) MeridianSceneBuild
+---@field kind SceneBuildKind
 ---@field frames integer
+---@field build async fun()
 
 --- The player's ship was destroyed: the death screen's state.
 ---@class MeridianPlayerDeath
@@ -1234,40 +1236,9 @@ function Meridian:onInput(data)
     -- The flow and the flags it stands for agree (logged once if not; not
     -- mid-build, when the flags are half set)
     if self.flow and not self.buildTask then self.flow:check(self) end
-    -- A build under way (a new game, a load, a jump): its next stage, and
-    -- nothing else meanwhile
-    if self.buildTask then
-        self:stepBuild()
-        return
-    end
-    -- A load waits a few frames between the old scene going and the saved one
-    -- being built (loadGame); nothing else happens meanwhile
-    if self.pendingLoad then
-        self.pendingLoad.frames = self.pendingLoad.frames - 1
-        if self.pendingLoad.frames <= 0 and LoadingScreen.ready() then self:finishLoadGame() end
-        return
-    end
-    -- A new game from the menu: built once its loading screen has been seen
-    if self.pendingStart then
-        self.pendingStart.frames = self.pendingStart.frames - 1
-        if self.pendingStart.frames <= 0 and LoadingScreen.ready() then
-            local pending = self.pendingStart
-            self.pendingStart = nil
-            ---@async
-            local function build()
-                self.saveSlot = pending.slot
-                self.pilotName, self.startingUp = pending.name, true
-                self:startGame(pending.seed, pending.scenario)
-                self.startingUp = false
-                LoadingScreen.finish()
-                self:welcome(false)
-                -- The new pilot is on disk from the start
-                self:autosave()
-            end
-            self:runBuild(build)
-        end
-        return
-    end
+    -- A build under way or waiting for its delay frames (new game, load, jump):
+    -- step or count down through SceneBuild, and skip gameplay input meanwhile
+    if self:tickSceneBuild() then return end
 
     if self:handleAppInput() then return end
 
@@ -1275,18 +1246,6 @@ function Meridian:onInput(data)
     -- the player's keys do nothing more here
     if self.jumpDepart then
         self:updateJumpDepart(data and data:deltaTime() or 0)
-        return
-    end
-    if self.jump then
-        self.jump.frames = self.jump.frames - 1
-        if self.jump.frames <= 0 and LoadingScreen.ready() and not self.buildTask then
-            ---@async
-            local function build()
-                self:finishJump()
-                LoadingScreen.finish()
-            end
-            self:runBuild(build)
-        end
         return
     end
 
@@ -1522,7 +1481,7 @@ end
 ---@param data EventData
 function Meridian:onStateSim(data)
     self._weaponMountsCachedFrame = nil
-    if not self.playerShip or self.jump or self.buildTask then return end
+    if not self.playerShip or self:isSceneTransitioning() then return end
     local dt = data:deltaTime()
 
     -- Static star system: skip orbital motion so bodies stay at their
@@ -1737,7 +1696,7 @@ function Meridian:onStateSim(data)
     self:softenCollisions()
     Profiler.End()
     self:updateJumps(dt)
-    if self.jump then return end -- the scene (and the scenario) just went
+    if self:isSceneTransitioning() then return end -- the scene (and the scenario) just went
     Profiler.Begin('Sim.Weapons.Turrets')
     self.weaponCombat:syncTurrets()
     Profiler.End()
@@ -1754,7 +1713,7 @@ end
 ---@param data EventData
 function Meridian:onStatePostSim(data)
     self._weaponMountsCachedFrame = nil
-    if not self.playerShip or self.jump or self.buildTask then return end
+    if not self.playerShip or self:isSceneTransitioning() then return end
     -- Projectiles, beams, expired effect lights
     Profiler.Begin('Sim.Weapons.PostUpdate')
     self.weaponCombat:postUpdate(data:deltaTime())
