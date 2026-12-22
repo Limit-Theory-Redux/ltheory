@@ -12,6 +12,7 @@ local SystemSurveyLog = require("Modules.Exploration.Managers.SystemSurveyLog")
 local ItemTiers = require("Shared.Definitions.ItemTiers")
 local Sfx = require("Shared.Audio.Sfx")
 local TextEntry = require("UI.HmGui.Components.TextEntry")
+local EdgeStyle = require("UI.HmGui.Styles.EdgeStyle")
 
 -- The search box's TextEntry id
 local SEARCH_ID = "galaxyMap"
@@ -179,6 +180,17 @@ local function copyRoute(route)
         copy[i] = route[i]
     end
     return copy
+end
+
+--- Dismiss any open context menu popup. Returns true if one was open.
+---@param state GalaxyMapState|nil
+---@return boolean
+function GalaxyMap:dismissContextMenu(state)
+    if not state then return false end
+    local wasOpen = state.contextMenu ~= nil
+    state.contextMenu = nil
+    state.menuItems = nil
+    return wasOpen
 end
 
 --- Show the galaxy, centred and fitted to the window.
@@ -1388,8 +1400,11 @@ function GalaxyMap:drawContextMenu(state)
     DrawEx.SimpleRect(mx, my, menuW, menuH, Color(0.025, 0.045, 0.080, 0.96))
     DrawEx.SimpleBorder(1, mx, my, menuW, menuH, Color(0.38, 0.56, 0.74, 0.45))
 
+    local headerFont = Cache.Font("RobotoMedium", 13)
+    local itemFont = Cache.Font("RobotoMedium", 12)
     local cy = my + pad
-    text('RobotoMedium', system.name, 13, mx + 10, cy, menuW - 20, headerH, TEAL)
+    text('RobotoMedium', EdgeStyle.truncate(system.name, headerFont, menuW - 20), 13,
+        mx + 10, cy, menuW - 20, headerH, TEAL)
     cy = cy + headerH
     DrawEx.SimpleRect(mx + 8, cy + 2, menuW - 16, 1, Color(1, 1, 1, 0.10))
     cy = cy + 6
@@ -1403,7 +1418,8 @@ function GalaxyMap:drawContextMenu(state)
         if hover then
             DrawEx.SimpleRect(r.x, r.y, r.w, r.h, Color(0.25, 0.82, 0.75, 0.24))
         end
-        text('RobotoMedium', e.label, 12, r.x + 8, r.y, r.w - 16, r.h, e.enabled and TEXT or DIM)
+        text('RobotoMedium', EdgeStyle.truncate(e.label, itemFont, r.w - 16), 12,
+            r.x + 8, r.y, r.w - 16, r.h, e.enabled and TEXT or DIM)
         hitList[#hitList + 1] = r
         cy = cy + itemH
     end

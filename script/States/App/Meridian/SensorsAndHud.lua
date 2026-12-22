@@ -755,6 +755,7 @@ function Meridian:closeMap()
     if self.mapMode == 0 then return end
     self.mapState.enabled = false
     self.galaxyMapState.enabled = false
+    GalaxyMap:dismissContextMenu(self.galaxyMapState)
     self.mapMode = 0
     self.mapClosedFrame = true
 end

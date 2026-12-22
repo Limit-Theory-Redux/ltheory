@@ -504,11 +504,13 @@ local UIMouse = require("Input.UIMouse")
 local HudFocus = require("UI.HmGui.Components.Hud.HudFocus")
 local HudLanes = require("UI.HmGui.Components.Hud.HudLanes")
 local ContextMenuView = require("UI.HmGui.Views.Gameplay.ContextMenu")
+local ShowInfoView = require("UI.HmGui.Views.Gameplay.ShowInfo")
 local function dimmed() Gui:setGroupAlpha(HudFocus.alpha()) end
 local function solid() Gui:setGroupAlpha(1) end
 InGame:addContent({ render = function()
     local game = Meridian
-    HudFocus.update(game, (game and game.drawerTab ~= nil) or ContextMenuView.isOpen() or UIMouse.overPanel)
+    HudFocus.update(game, (game and game.drawerTab ~= nil)
+        or ContextMenuView.isOpen() or ShowInfoView.isOpen() or UIMouse.overPanel)
     HudLanes.beginFrame()
     dimmed()
 end })
