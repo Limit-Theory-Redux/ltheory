@@ -1,7 +1,15 @@
 -- AUTO GENERATED. DO NOT MODIFY!
 ---@meta
 
----@class Quat
+---@class (exact) Quat
+---@field Create fun(x: number, y: number, z: number, w: number): Quat
+---@field Identity fun(): Quat
+---@field FromAxisAngle fun(axis: Vec3f, radians: number): Quat
+---@field FromEuler fun(yaw: number, pitch: number, roll: number): Quat
+---@field FromLook fun(forward: Vec3f, up: Vec3f): Quat
+---@field FromLookUp fun(look: Vec3f, up: Vec3f): Quat
+---@field LookAt fun(eye: Vec3f, target: Vec3f, up: Vec3f): Quat
+---@field FromRotateTo fun(from: Vec3f, to: Vec3f): Quat
 Quat = {}
 
 ---@param x number

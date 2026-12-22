@@ -1,7 +1,7 @@
 -- AUTO GENERATED. DO NOT MODIFY!
 ---@meta
 
----@class Triangle
+---@class (exact) Triangle
 Triangle = {}
 
 ---@return Plane

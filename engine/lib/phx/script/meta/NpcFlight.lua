@@ -1,7 +1,8 @@
 -- AUTO GENERATED. DO NOT MODIFY!
 ---@meta
 
----@class NpcFlight
+---@class (exact) NpcFlight
+---@field Create fun(): NpcFlight
 NpcFlight = {}
 
 ---@return NpcFlight

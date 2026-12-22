@@ -1,7 +1,23 @@
 -- AUTO GENERATED. DO NOT MODIFY!
 ---@meta
 
----@class Matrix
+---@class (exact) Matrix
+---@field Identity fun(): Matrix
+---@field LookAt fun(pos: Vec3f, at: Vec3f, up: Vec3f): Matrix
+---@field LookUp fun(pos: Vec3f, look: Vec3f, up: Vec3f): Matrix
+---@field Perspective fun(degreesFovy: number, aspect: number, n: number, f: number): Matrix
+---@field RotationX fun(rads: number): Matrix
+---@field RotationY fun(rads: number): Matrix
+---@field RotationZ fun(rads: number): Matrix
+---@field Scaling fun(sx: number, sy: number, sz: number): Matrix
+---@field SRT fun(sx: number, sy: number, sz: number, ry: number, rp: number, rr: number, tx: number, ty: number, tz: number): Matrix
+---@field Translation fun(tx: number, ty: number, tz: number): Matrix
+---@field YawPitchRoll fun(yaw: number, pitch: number, roll: number): Matrix
+---@field FromBasis fun(x: Vec3f, y: Vec3f, z: Vec3f): Matrix
+---@field FromPosRot fun(pos: Vec3f, rot: Quat): Matrix
+---@field FromPosRotScale fun(pos: Vec3f, rot: Quat, scale: number): Matrix
+---@field FromPosBasis fun(pos: Vec3f, x: Vec3f, y: Vec3f, z: Vec3f): Matrix
+---@field FromQuat fun(q: Quat): Matrix
 Matrix = {}
 
 ---@return Matrix

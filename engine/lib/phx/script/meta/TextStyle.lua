@@ -2,7 +2,8 @@
 ---@meta
 
 -- Contains collection of different text styling properties.
----@class TextStyle
+---@class (exact) TextStyle
+---@field Create fun(): TextStyle
 TextStyle = {}
 
 ---@return TextStyle

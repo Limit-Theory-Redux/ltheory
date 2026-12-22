@@ -7,29 +7,29 @@
 --------------------------------------------------------------------------------
 -- Global constructors for FFI structs whose classes live in FfiStructs.lua / RenderExt.lua
 
----@class Collision
+---@class (exact) Collision
 ---@overload fun(...: unknown): Collision
 Collision = {}
 
----@class RayCastResult
+---@class (exact) RayCastResult
 ---@overload fun(...: unknown): RayCastResult
 RayCastResult = {}
 
----@class ShapeCastResult
+---@class (exact) ShapeCastResult
 ---@overload fun(...: unknown): ShapeCastResult
 ShapeCastResult = {}
 
----@class Vertex
+---@class (exact) Vertex
 ---@overload fun(px?: number, py?: number, pz?: number, nx?: number, ny?: number, nz?: number, uvx?: number, uvy?: number): Vertex
 Vertex = {}
 
 --------------------------------------------------------------------------------
 -- Enum / utility modules from engine/lib/phx/script/ffi_common/
 
----@class CollisionGroup
+---@class (exact) CollisionGroup
 CollisionGroup = {}
 
----@class CollisionMask
+---@class (exact) CollisionMask
 CollisionMask = {}
 
 ---@class (exact) ErrorModule

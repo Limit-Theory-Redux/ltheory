@@ -1,7 +1,8 @@
 -- AUTO GENERATED. DO NOT MODIFY!
 ---@meta
 
----@class Physics
+---@class (exact) Physics
+---@field Create fun(): Physics
 Physics = {}
 
 ---@return Physics

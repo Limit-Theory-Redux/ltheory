@@ -1,7 +1,9 @@
 -- AUTO GENERATED. DO NOT MODIFY!
 ---@meta
 
----@class TimeStamp
+---@class (exact) TimeStamp
+---@field Now fun(): TimeStamp
+---@field GetFuture fun(seconds: number): TimeStamp
 TimeStamp = {}
 
 -- Get current timestamp.

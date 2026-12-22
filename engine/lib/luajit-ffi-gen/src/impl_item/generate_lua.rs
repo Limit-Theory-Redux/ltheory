@@ -70,7 +70,7 @@ impl ImplInfo {
             self.doc
                 .iter()
                 .for_each(|d| ffi_gen.add_class_definition(format!("-- {d}")));
-            ffi_gen.add_class_definition(format!("---@class {module_name}"));
+            ffi_gen.add_class_definition(format!("---@class (exact) {module_name}"));
             ffi_gen.add_class_definition(format!("{module_name} = {{}}\n"));
         }
 
@@ -162,6 +162,41 @@ impl ImplInfo {
                         params.join(", ")
                     ));
                 } else {
+                    let mut field_params: Vec<String> = Vec::new();
+                    for param in &method.params {
+                        field_params.push(format!(
+                            "{}: {}",
+                            param.as_ffi_name(),
+                            param.ty.get_luals_param_annotation(module_name)
+                        ));
+                        match &param.ty {
+                            TypeInfo::Slice { .. } | TypeInfo::Array { .. } => {
+                                field_params.push(format!(
+                                    "{}_size: {}",
+                                    param.as_ffi_name(),
+                                    TypeVariant::USize.get_luals_param_annotation(module_name)
+                                ));
+                            }
+                            _ => {}
+                        }
+                    }
+                    let ret_suffix = if let Some(ret) = &method.ret {
+                        if method.bind_args.gen_out_param() && !allocates_out(method, module_name) {
+                            field_params
+                                .push(format!("result: {}", ret.get_luals_annotation(module_name)));
+                            String::new()
+                        } else {
+                            format!(": {}", ret.get_luals_annotation(module_name))
+                        }
+                    } else {
+                        String::new()
+                    };
+                    ffi_gen.add_class_field(format!(
+                        "---@field {} fun({}){}",
+                        method.as_ffi_name(),
+                        field_params.join(", "),
+                        ret_suffix
+                    ));
                     ffi_gen.add_class_definition(format!(
                         "function {module_name}.{}({}) end\n",
                         method.as_ffi_name(),

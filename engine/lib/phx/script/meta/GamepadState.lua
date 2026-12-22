@@ -1,7 +1,7 @@
 -- AUTO GENERATED. DO NOT MODIFY!
 ---@meta
 
----@class GamepadState
+---@class (exact) GamepadState
 GamepadState = {}
 
 ---@return uint64

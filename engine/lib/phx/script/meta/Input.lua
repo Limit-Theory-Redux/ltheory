@@ -1,7 +1,7 @@
 -- AUTO GENERATED. DO NOT MODIFY!
 ---@meta
 
----@class Input
+---@class (exact) Input
 Input = {}
 
 ---@return KeyboardState

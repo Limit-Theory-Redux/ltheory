@@ -1,7 +1,7 @@
 -- AUTO GENERATED. DO NOT MODIFY!
 ---@meta
 
----@class Renderer
+---@class (exact) Renderer
 Renderer = {}
 
 -- Synchronize with the render thread (wait for all commands to complete)
