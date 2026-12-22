@@ -4,7 +4,7 @@
     2. Spawned beams do not alias reused per-mount scratch vectors/tables.
     3. Throttled target assignment immediately retargets when an assigned
        target dies or when focusTargetEntity changes, and clears stale
-       fireSolution / trackingByMount entries when all targets are gone.
+       fireSolution / mountTargetByMount entries when all targets are gone.
     4. Optional output-table reuse on sampleTargetPoint, applyAccuracy,
        aimTurret, and planFire preserves default return behavior when omitted.
     5. Per-tick Lua heap allocations stay bounded during steady-state combat.
@@ -613,7 +613,7 @@ do
         "changing focusTargetEntity forces immediate retargeting within throttle window")
     battery.focusTargetEntity = nil
 
-    -- Destroy remaining targets: trackingByMount and fireSolution must clear
+    -- Destroy remaining targets: mountTargetByMount and fireSolution must clear
     for _, e in ipairs({ t1, t2, t3 }) do
         local h = e:get(CoreComponents.Health)
         if h and not h:isDestroyed() then

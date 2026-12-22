@@ -345,7 +345,6 @@ local WeaponRegistry = require("Shared.Registries.WeaponRegistry")
 local WeaponCombatSystem = require("Modules.Constructs.Systems.WeaponCombatSystem")
 local WeaponBattery = require("Modules.Constructs.Systems.WeaponBattery")
 local AIWeaponSystem = require("Modules.Constructs.Systems.AIWeaponSystem")
-local WeaponSystem = require("Modules.Constructs.Systems.WeaponSystem")
 local LoadoutRangePolicy = require("Shared.Helpers.LoadoutRangePolicy")
 local Units = require("Shared.Units")
 
@@ -624,46 +623,6 @@ do
     check(battery.weaponTargetEntity == target, "boosted Flak battery acquired target at 60.0 km (> 48 km base, <= 64.8 km scaled)")
     check(battery.turrets[1].component.inRange == true, "boosted Flak turret reports inRange = true at 60.0 km (flat-buffer path)")
     check(fired, "boosted Flak turret fired at 60.0 km")
-
-    -- Verify legacy (non-buffer) updateFromTracking path also applies weaponRange scaling
-    local savedBuffers = battery.trackingBuffers
-    battery.trackingBuffers = nil
-    battery.turrets[1].component.cooldown = 0
-    local flakWeapon = assert(WeaponRegistry:get(Enums.Weapon.Type.FlakCannon))
-    local aimPos = Position(Units.km(60.0), 0, 0)
-    battery.trackingByMount = {
-        mount_1 = {
-            weapon = flakWeapon,
-            solution = {
-                position = aimPos,
-                time = 1.0,
-                aimOffset = Vec3f(0, 0, 0),
-                aimAngles = Vec3f(0, 0, 0),
-                targetPoint = aimPos,
-                swayPhase = 0,
-                confidence = 1.0,
-                model = "intercept",
-            },
-            aimPosition = aimPos,
-            targetPoint = aimPos,
-            sourcePosition = Position(0, 0, 0),
-            aim = {
-                yaw = 0,
-                pitch = 0,
-                desiredYaw = 0,
-                desiredPitch = 0,
-                rawDesiredYaw = 0,
-                rawDesiredPitch = 0,
-                aimError = 0,
-                withinLimits = true,
-                ready = true,
-            },
-            targetBody = targetRb --[[@as RigidBody]],
-        },
-    }
-    WeaponSystem:updateFromTracking(battery)
-    check(battery.turrets[1].component.inRange == true, "boosted Flak turret reports inRange = true at 60.0 km (legacy path)")
-    battery.trackingBuffers = savedBuffers
 
     -- Target beyond scaled range (70.0 km > 64.8 km) must NOT be acquired
     targetRb:setPos(Position(Units.km(70.0), 0, 0))
