@@ -36,3 +36,8 @@ Enums.RenderingPasses = {
     Debug = 5,
     UI = 6,
 }
+
+---Each rendering pass's name, by its value.
+---@type table<integer, string>
+Enums.RenderingPassNames = {}
+for name, value in pairs(Enums.RenderingPasses) do Enums.RenderingPassNames[value] = name end

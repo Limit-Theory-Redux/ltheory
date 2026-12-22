@@ -69,12 +69,13 @@ function CivInvestmentProcess:security(model, faction, held, years)
         total = total + want
         stations = stations + h.stations
     end
-    if total <= 0 then
+    local tax = stations * rates.stationTax
+    local budget = math.max(tax * self.securityFloor, math.min(tax * self.securityCap, total))
+    -- Nothing wanted, or no budget to pay from (no stations, so no tax): the owned systems get none.
+    if total <= 0 or budget <= 0 then
         for _, entry in ipairs(held) do entry[1].security = entry[1].owner == faction.id and 0 or entry[1].security end
         return
     end
-    local tax = stations * rates.stationTax
-    local budget = math.max(tax * self.securityFloor, math.min(tax * self.securityCap, total))
     local afford = years > 0 and math.min(1, math.max(0, faction.treasury) / (budget * years)) or 0
     local scale = budget / total * afford
     local spent = 0

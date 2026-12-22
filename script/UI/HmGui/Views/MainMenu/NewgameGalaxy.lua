@@ -98,11 +98,14 @@ end
 local function drawPreview()
     if not preview.map then return end
     local x, y, w, h = box()
+    local view = VIEWS[preview.view].view
     preview.map:draw(x, y, w, h, {
         backdrop = true, haze = true, glow = true, tintLinks = true,
-        view = VIEWS[preview.view].view, color = COLORS[preview.color].fn,
+        view = view, color = COLORS[preview.color].fn,
         points = "small", yaw = preview.yaw, tilt = preview.tilt,
         tiltFlat = true,
+        -- The topological layout doesn't turn.
+        fixedFit = view ~= "topo",
     })
     Imm.Border(1, x, y, w, h, MenuStyle.color.fieldBorder)
 end
@@ -275,5 +278,7 @@ NewgameGalaxyView:addContent(UIComponent.MenuScreen {
         },
     }
 })
+
+NewgameGalaxyView.setPreviewView = function(index) preview.view = index end
 
 return NewgameGalaxyView

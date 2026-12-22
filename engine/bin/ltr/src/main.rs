@@ -65,6 +65,10 @@ struct Cli {
     /// without editing scripts.
     #[arg(long, value_enum)]
     present_mode: Option<PresentModeArg>,
+    /// Show the performance panel (frame times, GPU passes, memory, hitches)
+    /// for this run, whatever the in-game setting
+    #[arg(long, default_value_t = false)]
+    perf_panel: bool,
     /// Optional application name
     app_name: Option<String>,
 }
@@ -98,6 +102,7 @@ pub fn main() {
         #[cfg(feature = "stats-server")]
         stats_port: cli.stats_server,
         present_mode: cli.present_mode.map(PresentMode::from),
+        perf_panel: cli.perf_panel,
     }));
 
     #[allow(unsafe_code)]

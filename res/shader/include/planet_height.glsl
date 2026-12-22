@@ -488,6 +488,9 @@ const float kPlanetErosionRelief = 0.003;
 const float kPlanetSelfWarp = 0.8;
 // How far from a ridge's crest (in the noise's own values) the slope the finer octaves follow eases off.
 const float kPlanetCrestSoft = 0.15;
+// The octaves before a band's first that a band not `exact` evaluates for the slope and crests its own follow
+// (the coarser ones' left out of them).
+const int kPlanetBandLead = 1;
 // The finest detail octave's frequency evaluated.
 const float kPlanetDetailMaxFreq = 2.0e6;
 
@@ -676,11 +679,11 @@ vec4 planetDetailBandDAt(PlanetPoint pp, float h, float foot, float coarseFoot, 
   // Erosion's mark: each octave less where the coarser ones already slope (in the ground's true slope,
   // the geometry's relief), so flanks smooth out while crests and flats keep their roughness. That slope is
   // every coarser octave's whole (`slopeSum`), whatever the footprints: so each octave is the same in every
-  // band it is part of, and a patch's ground less its band is its parent's ground exactly. The octaves
-  // before the band are evaluated for it alone.
+  // band it is part of, and a patch's ground less its band is its parent's ground exactly. A band not
+  // `exact` (a pixel's, which only turns the light) starts that slope `kPlanetBandLead` octaves before its own.
   float slopeScale = kPlanetErosionRelief * rough;
   vec3 slopeSum = vec3(0.0);
-  for (int i = exact ? 0 : max(first - 3, 0); i < kPlanetDetailOctaves; ++i) {
+  for (int i = exact ? 0 : max(first - kPlanetBandLead, 0); i < kPlanetDetailOctaves; ++i) {
     // The same octave (in metres, and its noise) on every world.
     int j = j0 + i;
     float freq = planetDetailOctaveFreq(j, s.size);

@@ -32,6 +32,7 @@ local ShipGenerator = require("Modules.Constructs.Managers.Generators.ShipGenera
 local StationGenerator = require("Modules.Constructs.Managers.Generators.StationGenerator")
 local HullStyles = require("Shared.Definitions.HullStyleDefs")
 local ShipKinds = require("Shared.Definitions.ShipKindDefs")
+local HullClasses = require("Shared.Economy.HullClasses")
 local DroneKinds = require("Shared.Definitions.DroneKindDefs")
 local ModuleTypeDefs = require("Shared.Definitions.ModuleTypeDefs")
 local ModuleDesignDefs = require("Shared.Definitions.ModuleDesignDefs")
@@ -319,7 +320,7 @@ function FittingTest:checkHulls(data)
         for kindName, kind in pairs(ShipKinds) do
             local generation = HullStyles.generationOf(style, kind.style or kindName)
             if generation then
-                local hull = kind.hull or Enums.ShipHulls.Solo
+                local hull = HullClasses:sizeOf(kindName)
                 self:checkShip(styleName .. " " .. kindName, generation, hull, Config.game.shipHulls.scale[hull],
                     SIZE_CLASS_BY_HULL[hull], data, kind.name)
             end
