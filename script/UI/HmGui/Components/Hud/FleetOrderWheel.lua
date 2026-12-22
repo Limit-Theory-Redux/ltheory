@@ -96,11 +96,11 @@ end
 
 --- Collect live combat units belonging to the player in the current system.
 ---@param game Meridian
----@return { unit: PlayerUnit, record: NpcRecord|nil }[] entries
+---@return { unit: PlayerUnit|nil, record: NpcRecord|nil }[] entries
 local function combatUnitsInSystem(game)
     local sysId = game.currentSystemId or 1
     local units = PlayerForces:inSystem(sysId)
-    ---@type { unit: PlayerUnit, record: NpcRecord|nil }[]
+    ---@type { unit: PlayerUnit|nil, record: NpcRecord|nil }[]
     local out = {}
     for _, u in ipairs(units) do
         if PlayerForces.isCombat(u.kind) then
@@ -108,6 +108,11 @@ local function combatUnitsInSystem(game)
             if not rec or (not rec.dead and not rec.removed) then
                 out[#out + 1] = { unit = u, record = rec }
             end
+        end
+    end
+    for _, rec in pairs(game.armyRecords or {}) do
+        if rec and not rec.dead and not rec.removed and rec.entity and rec.entity:isValid() then
+            out[#out + 1] = { unit = nil, record = rec }
         end
     end
     return out
@@ -158,14 +163,23 @@ local function executeOrder(game, orderId)
         local orderEnum = orderId == "escort" and PlayerForces.Order.Escort
             or (orderId == "patrol" and PlayerForces.Order.Patrol or PlayerForces.Order.Guard)
         for _, entry in ipairs(list) do
-            if entry.record then
-                entry.record.holdPosition = nil
-                entry.record.combatTarget = nil
+            local rec = entry.record
+            if rec then
+                rec.holdPosition = nil
+                rec.combatTarget = nil
             end
-            if game.setUnitOrder then
-                game:setUnitOrder(entry.unit, orderEnum)
-            else
-                PlayerForces:setOrder(entry.unit.id, orderEnum)
+            if entry.unit then
+                if game.setUnitOrder then
+                    game:setUnitOrder(entry.unit, orderEnum)
+                else
+                    PlayerForces:setOrder(entry.unit.id, orderEnum)
+                end
+            elseif rec then
+                rec.tacticalOrder = orderId
+                if rec.pilot then
+                    rec.pilot:clearActions(rec)
+                    rec.pilot:clearGoal()
+                end
             end
         end
         if Sfx and Sfx.play then Sfx.play("ui_confirm", 0.65) end
@@ -204,6 +218,7 @@ local function executeOrder(game, orderId)
             if rec then
                 rec.holdPosition = nil
                 rec.combatTarget = nil
+                rec.tacticalOrder = nil
                 if rec.pilot then
                     rec.pilot:clearActions(rec)
                     rec.pilot:clearGoal()

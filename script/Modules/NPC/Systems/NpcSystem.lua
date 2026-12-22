@@ -77,6 +77,11 @@ local CombatStatusHelper = require("Modules.Constructs.Systems.CombatStatusHelpe
 ---@field item string|nil the item's display name, for the HUD and the logs
 ---@field buyPrice number|nil what a player worker paid a unit
 
+---@class (exact) NpcAssignment
+---@field nodes? fun(): NpcPoint[]
+---@field escort? fun(): NpcContact|nil
+---@field slot? NpcPoint
+
 --- NpcSystem's record of one of its ships (`npc` in the actions and jobs).
 ---@class NpcRecord
 ---@field faction string its realm or clan (Factions)
@@ -121,7 +126,10 @@ local CombatStatusHelper = require("Modules.Constructs.Systems.CombatStatusHelpe
 ---@field siegeSystemId integer|nil the system a player faction's siege is for
 ---@field killer NpcRecord|nil the NPC that shot it down
 ---@field unit PlayerUnit|nil the player's own ship this flies as
----@field assignment { nodes: fun(): NpcPoint[] }|nil a player combat unit's patrol
+---@field armyShip ArmyShip|nil live PlayerArmy warship record
+---@field armyFleet ArmyFleet|nil live PlayerArmy fleet record
+---@field tacticalOrder string|nil temporary Fleet Order Wheel override ("escort"|"patrol"|"guard")
+---@field assignment NpcAssignment|nil a player combat unit's patrol or escort
 ---@field lunarMoon Entity|nil the moon a lunar extraction ship works
 ---@field scannedAt number|nil when it last scanned the player
 ---@field markContract Contract|nil the contract it is the mark of
@@ -150,6 +158,7 @@ local CombatStatusHelper = require("Modules.Constructs.Systems.CombatStatusHelpe
 ---@field faction string
 ---@field detection? number
 ---@field dead? boolean
+---@field removed? boolean
 ---@field battery? WeaponBattery|nil
 ---@field manifest? ItemStack[]|nil
 ---@field cargo? NpcCargo|nil
@@ -358,7 +367,7 @@ end
 --- order of preference: a ship of an earlier faction wins over a nearer one
 --- of a later), or nil. When `opts.preferCargo` is true, loaded haulers and
 --- high-value cargo ships score as much closer/more attractive prey.
----@param npc NpcRecord
+---@param npc NpcContact
 ---@param range number
 ---@param factions string[]
 ---@param opts { preferCargo?: boolean }|nil
@@ -372,9 +381,12 @@ function NpcSystem:findShip(npc, range, factions, opts)
     local preferCargo = opts and opts.preferCargo == true
     -- Sensors (Legacy Elements/Components/Sensor): a better rating sees
     -- further; a cloaked contact is seen only a fraction as far
-    local sensor = npc.pilot and npc.pilot.stats.sensor or 1
+    local rec = npc --[[@as NpcRecord]]
+    local sensor = rec.pilot and rec.pilot.stats.sensor or 1
+    local origin = (rec.body and rec.body:getPos()) or self:positionOf(npc.entity)
+    if not origin then return nil end
     if not self.contactList then self:indexContacts() end
-    local near, distances = self:contactsWithin(npc.body:getPos(), range * sensor * self.mostDetection)
+    local near, distances = self:contactsWithin(origin, range * sensor * self.mostDetection)
     for k, contact in ipairs(near) do
         local r = rank[contact.faction] or rank[Factions.kind(contact.faction)]
         if r and contact.entity ~= npc.entity then
@@ -403,7 +415,7 @@ end
 
 --- The nearest hostile ship within `range` (preferring the factions in
 --- `prefer`, in order), or nil.
----@param npc NpcRecord
+---@param npc NpcContact
 ---@param range number
 ---@param prefer string[]|nil
 ---@param opts { preferCargo?: boolean }|nil
@@ -492,10 +504,15 @@ function NpcSystem:isFighting(npc) return stackHas(npc, "isAttack") end
 function NpcSystem:isFleeing(npc) return stackHas(npc, "isFlee") end
 
 --- Whether a guard's charge is still there to guard (alive, in the system).
----@param charge NpcRecord|nil a record
+---@param charge NpcContact|nil a record
 ---@return boolean
 function NpcSystem:isGuarding(charge)
-    return charge ~= nil and not charge.dead and not charge.removed and not charge.pilot.leaving
+    if not charge or charge.dead or charge.removed then return false end
+    if charge == self.player then
+        return not self.playerHidden and self:isAlive(charge.entity)
+    end
+    local rec = charge --[[@as NpcRecord]]
+    return rec.pilot ~= nil and not rec.pilot.leaving
 end
 
 --- Whether a ship may dock at a station (Legacy Dockable: not banned): the
