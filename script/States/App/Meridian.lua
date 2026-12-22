@@ -1101,25 +1101,12 @@ function Meridian:onRender(data)
             Profiler.Begin('UI.Navigation')
             self:drawNavigation(data:deltaTime())
             Profiler.End()
-            -- The galaxy map sits under the UI in flight: its search box
-            -- (GalaxyMapSearch) and a question asked from it (claiming a
-            -- system) are drawn over it, and the HUD hides while it is open.
-            -- Docked, it covers the station's screens.
-            local mapUnder = self.mapMode == 2 and (not self.docked or self:confirmationShowing())
-            if mapUnder then
+            -- Both the system map and the galaxy map sit under the UI so their
+            -- HmGui overlay panels (MapOverlays) and confirmation dialogs draw
+            -- cleanly over the map canvas while MapFrame draws last.
+            if self.mapMode == 2 then
                 GalaxyMap:draw(self.galaxyMapState, 0, 0, Window:width(), Window:height())
-            end
-            Profiler.Begin('UI.Gui')
-            Gui:draw()
-            Profiler.End()
-            self:drawStatusLines()
-            -- The jump's fade, over everything
-            self:drawJumpFade()
-            if self.mapMode == 2 and not mapUnder then
-                GalaxyMap:draw(self.galaxyMapState, 0, 0, Window:width(), Window:height())
-            end
-
-            if self.mapMode == 1 then
+            elseif self.mapMode == 1 then
                 local ap = self.playerShip:get(ConstructComponents.AutoPilot)
                 if ap and ap:isActive() then
                     local tPos = ap:getTargetPos()
@@ -1137,6 +1124,12 @@ function Meridian:onRender(data)
                 SystemMap:collectEntities(self.mapState, self.universe, self.playerShip, self:mapNpcs())
                 SystemMap:draw(self.mapState, 0, 0, Window:width(), Window:height())
             end
+            Profiler.Begin('UI.Gui')
+            Gui:draw()
+            Profiler.End()
+            self:drawStatusLines()
+            -- The jump's fade, over everything
+            self:drawJumpFade()
             self:drawMapFrame()
             self:drawMapFade(data:deltaTime())
             self:drawDockFade(data:deltaTime())

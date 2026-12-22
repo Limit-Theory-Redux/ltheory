@@ -27,6 +27,8 @@ local MAPS = {
 
 --- Height of the top bar: what a map keeps clear at the top of its area.
 MapFrame.barHeight = BAR_HEIGHT
+--- Height of the bottom controls strip: what a map keeps clear at the bottom of its area.
+MapFrame.bottomHeight = 56
 
 --- Where each tab was last drawn, for clicks: { mode, x, y, w, h }.
 ---@type { mode: integer, x: number, y: number, w: number, h: number }[]
