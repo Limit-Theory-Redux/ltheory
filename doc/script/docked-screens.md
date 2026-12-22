@@ -122,13 +122,15 @@ operation's log.
   row a stack: the item's code tile, its name, group and mass, a delivery contract's fee here (an
   amber chip), how many and their worth at this station's bid; the wheel scrolls a long list. The
   warehouse's foot says what storing costs a unit and for all of it an hour, and what is owed. Clicking
-  a row picks the stack. The transfer panel takes a quantity of it (the steps, Max or the slider):
+  a row picks the stack; dragging it onto the other side's panel, which lights up, moves all of it there,
+  or as much as fits. The transfer panel takes a quantity of it (the steps, Max or the slider):
   **Move to warehouse** or **Move to cargo hold** moves it to the other side, as much as has room there
   (out of the warehouse once what is owed is paid); **Sell on the exchange** sells into the station's
   bids at the best one's price (`PlayerTrade:sell`), as much as they take; the rest stays where it was.
-  Under it: what a unit weighs, what the player paid on
-  average against the bid here, the bid, a delivery contract's fee, the stack's worth, what the sale
-  comes to after tax, and the best bid in the system with its station (`PlayerIntel:market`).
+  A picked stack that moves whole stays picked, on its new side. Under it: what a unit weighs, what the
+  player paid on average against the bid here, the bid, a delivery contract's fee, the stack's worth,
+  what the sale comes to after tax, and the best bid in the system with its station
+  (`PlayerIntel:market`).
   **Order on Commodities** opens the item on the exchange, set to sell it out of the same store at a
   limit price.
 - **Fleets**: the player's ships (`PlayerFleet:ships`), in a list and a panel for the selected ship.

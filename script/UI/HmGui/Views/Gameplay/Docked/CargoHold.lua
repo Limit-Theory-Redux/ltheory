@@ -5,6 +5,7 @@
 -- chosen quantity of the picked stack to the other side (`PlayerWarehouse`) or sells it into the
 -- station's bids at once (`PlayerTrade:sell`), and shows what a unit weighs, what the player paid
 -- against the bid here, a delivery contract's fee, the stack's worth and the best bid in the system.
+-- A stack dragged onto the other side's panel moves there whole, or as much of it as fits.
 -- Orders at a limit price are the Commodities screen's, which a button opens on the item.
 -- Data: `PlayerManager:cargo`, `PlayerWarehouse:info`, the market's rows and `PlayerIntel:market`
 -- (doc/script/player.md); the stores and the sale's estimate are read through the docked screens'
@@ -32,6 +33,8 @@ local CargoHold = {}
 local TRANSFER_W, GAP, PAD, ROW_H, ROW_GAP, TILE_W, TILE_H = 400, 16, 20, 54, 6, 46, 32
 -- The quantity a newly picked stack starts at (all of it when it is smaller).
 local START_QUANTITY = 10
+-- How far the mouse moves with a stack pressed, in screen pixels, before it is dragged.
+local DRAG_START = 6
 -- A stack row's ground, and its code tile's.
 local ROW_GROUND = Style.rgb("28384a", 0.45)
 local TILE_GROUND = Color(0, 0, 0, 0.25)
@@ -41,6 +44,16 @@ local chosen = {
     store = "hold", ---@type PlayerStore
     itemId = nil, quantity = START_QUANTITY,
 }
+
+---@class CargoDrag
+---@field from PlayerStore
+---@field stack CargoStack
+---@field x number Where it was pressed, in screen pixels
+---@field y number
+---@field moving boolean Whether the mouse has gone far enough for it to be a drag, not a click
+
+-- The stack held with the left button, from the press on its row until the button comes up.
+local drag = nil ---@type CargoDrag|nil
 
 ---@class CargoStack
 ---@field itemId integer
@@ -98,7 +111,7 @@ local function readStores(ctx)
     local info = PlayerWarehouse:info(ctx.station)
     local warehouse = {
         id = "warehouse", title = "Station warehouse", name = "warehouse", note = ctx.stationName,
-        empty = "You keep nothing here. Move goods over from the hold.",
+        empty = "You keep nothing here. Drag goods over from the hold, or move them with the panel between.",
         stacks = readStacks(info.goods, ctx.rows), used = info.used, capacity = info.capacity,
         free = info.free, fee = info,
     }
@@ -261,15 +274,25 @@ local function drawFee(fee)
     end
 end
 
+---Whether the mouse is inside the container just begun, as last frame laid it out.
+---@return boolean
+local function mouseInside()
+    local mouse, pos, size = Input:mouse():position(), Gui:containerPos(), Gui:containerSize()
+    return mouse.x >= pos.x and mouse.x < pos.x + size.x and mouse.y >= pos.y and mouse.y < pos.y + size.y
+end
+
 ---A store's panel: its name, how full it is, its stacks and, for the warehouse, what storing costs.
----Returns the stack clicked, if any.
+---Its border lights up while a stack from the other side is held over it. Returns the stack pressed, if
+---any, and whether a stack let go now would land here.
 ---@param store CargoStore
 ---@param width number
----@return CargoStack|nil clicked
+---@return CargoStack|nil clicked, boolean takes
 local function drawStore(store, width)
     local clicked = nil
     local inner = width - 2 - 2 * PAD
     Style.beginPanel(width, nil)
+    local takes = drag ~= nil and drag.moving and drag.from ~= store.id and mouseInside()
+    if takes then Gui:setBorderColor(C.Cyan) end
     Style.panelHead(store.title, store.note)
     Gui:beginVerticalContainer()
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
@@ -294,7 +317,7 @@ local function drawStore(store, width)
     if store.fee then drawFee(store.fee) end
     Gui:endContainer()
     Style.endPanel()
-    return clicked
+    return clicked, takes
 end
 
 ------------------------------------------------------------------------------
@@ -314,8 +337,8 @@ local function info(label, value, color)
     Gui:endContainer()
 end
 
----Moves up to `quantity` units of an item to the other store, as the Move button does, and says how it
----went. Returns how many moved.
+---Moves up to `quantity` units of an item to the other store, as the Move button and a drag do, and
+---says how it went. A picked stack that moved whole stays picked, on its new side. Returns how many moved.
 ---@param ctx DockedContext
 ---@param itemId integer
 ---@param quantity integer
@@ -323,15 +346,23 @@ end
 ---@return integer moved
 function CargoHold.move(ctx, itemId, quantity, from)
     local to = from == "warehouse" and "cargo hold" or "warehouse"
-    local moved, settled
+    local moved, settled, left
     if from == "warehouse" then
         moved, settled = PlayerWarehouse:take(ctx.station, itemId, quantity)
+        left = PlayerWarehouse:info(ctx.station).goods[itemId]
     else
         moved, settled = PlayerWarehouse:store(ctx.station, itemId, quantity), true
+        left = PlayerManager:cargo()[itemId]
+    end
+    if moved > 0 and not left and chosen.store == from and chosen.itemId == itemId then
+        chosen.store = from == "warehouse" and "hold" or "warehouse"
     end
     local name = PlayerTrade:itemName(itemId)
     if not settled then
         ctx.notify("You can't pay what you owe for storage: the goods stay in the warehouse.")
+    elseif moved > 0 and moved < quantity then
+        ctx.notify(string.format("Moved %s of %s %s to the %s: that's all that fits", Style.thousands(moved),
+            Style.thousands(quantity), name, to))
     elseif moved > 0 then
         ctx.notify(string.format("Moved %s %s to the %s", Style.thousands(moved), name, to))
     else
@@ -549,8 +580,8 @@ local function pick(store, stack)
     chosen.store, chosen.itemId, chosen.quantity = store.id, stack.itemId, math.min(START_QUANTITY, stack.count)
 end
 
----The picked stack; while there is none (it was sold or moved whole), the first in the hold, else the
----first in the warehouse.
+---The picked stack; while there is none (it was sold whole), the first in the hold, else the first in
+---the warehouse.
 ---@param hold CargoStore
 ---@param warehouse CargoStore
 ---@return CargoStack|nil
@@ -563,9 +594,59 @@ local function pickedStack(hold, warehouse)
     return store.stacks[1]
 end
 
+---Picks the stack pressed and holds it, to drag.
+---@param store CargoStore
+---@param stack CargoStack
+local function press(store, stack)
+    pick(store, stack)
+    local at = Input:mouse():position()
+    drag = { from = store.id, stack = stack, x = at.x, y = at.y, moving = false }
+end
+
+---Follows the stack held: it is dragged once the mouse has moved. A button that came up while another
+---screen showed lets go of it.
+local function followDrag()
+    if not drag then return end
+    local mouse = Input:mouse()
+    if not mouse:isDown(MouseControl.Left) and not mouse:isReleased(MouseControl.Left) then
+        drag = nil
+        return
+    end
+    local at = mouse:position()
+    if math.abs(at.x - drag.x) + math.abs(at.y - drag.y) >= DRAG_START then drag.moving = true end
+end
+
+---The dragged stack beside the mouse. Call in the screen's outermost container.
+local function drawDragged()
+    if not drag or not drag.moving then return end
+    local at, pos, scale = Input:mouse():position(), Gui:containerPos(), Gui:containerScale()
+    Gui:beginHorizontalContainer()
+    Gui:setPosition((at.x - pos.x) / scale + 14, (at.y - pos.y) / scale + 10)
+    Gui:setPadding(10, 6)
+    Gui:setSpacing(8)
+    Gui:setChildrenVerticalAlignment(AlignVertical.Center)
+    Gui:setBackgroundColor(C.Panel)
+    Gui:setBorderWidth(1)
+    Gui:setBorderColor(C.Holo)
+    Style.text(drag.stack.name, 14, C.Ink, F.Medium)
+    Style.text("×" .. Style.thousands(drag.stack.count), 13, C.Ink2, F.Number)
+    Gui:endContainer()
+end
+
+---Lets go of the stack held when the button comes up: over the other side's panel, it moves there.
+---@param ctx DockedContext
+---@param lands boolean whether the mouse is over that panel
+local function drop(ctx, lands)
+    if not drag or not Input:mouse():isReleased(MouseControl.Left) then return end
+    local dropped = drag
+    drag = nil
+    if lands then CargoHold.move(ctx, dropped.stack.itemId, dropped.stack.count, dropped.from) end
+end
+
 ---Draws the Cargo hold screen into the content area.
 ---@param ctx DockedContext
 function CargoHold.draw(ctx)
+    followDrag()
     local hold, warehouse = Cache.get("cargo.stores:" .. ctx.station.id, readStores, ctx)
     local stack = pickedStack(hold, warehouse)
     local store, other = hold, warehouse
@@ -576,12 +657,14 @@ function CargoHold.draw(ctx)
     Gui:setSpacing(GAP)
     -- The two stores share what the transfer panel leaves.
     local width = math.floor((ctx.width - TRANSFER_W - 2 * GAP) / 2)
-    local inHold = drawStore(hold, width)
+    local inHold, holdTakes = drawStore(hold, width)
     drawTransfer(ctx, stack, store, other)
-    local inWarehouse = drawStore(warehouse, width)
+    local inWarehouse, warehouseTakes = drawStore(warehouse, width)
+    drawDragged()
     Gui:endContainer()
-    -- A click changes the choice from the next frame on.
-    if inHold then pick(hold, inHold) elseif inWarehouse then pick(warehouse, inWarehouse) end
+    -- A click or a drop changes the choice from the next frame on.
+    if inHold then press(hold, inHold) elseif inWarehouse then press(warehouse, inWarehouse) end
+    drop(ctx, holdTakes or warehouseTakes)
 end
 
 return CargoHold
