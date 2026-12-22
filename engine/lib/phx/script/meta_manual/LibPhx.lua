@@ -1071,9 +1071,7 @@
 ---@field public TargetSurface_GetTriangleCount fun(p1: TargetSurface|ffi.cdata*): integer
 ---@field public TargetSurface_Sample fun(p1: TargetSurface|ffi.cdata*, seed: number|uint64, time: number, viewX: number, viewY: number, viewZ: number, minFacingDot: number, motionAmplitude: number, motionFrequency: number, out: ffi.cdata*, out_size: number|uint64)
 ---@field public TaskQueue_Free fun(p1: TaskQueue|ffi.cdata*)
----@field public TaskQueue_GetEcho fun(p1: TaskQueue|ffi.cdata*): ffi.cdata*
 ---@field public TaskQueue_NextTaskResult fun(p1: TaskQueue|ffi.cdata*, workerId: number): ffi.cdata*
----@field public TaskQueue_SendEcho fun(p1: TaskQueue|ffi.cdata*, data: string|ffi.cdata*): boolean
 ---@field public TaskQueue_SendTask fun(p1: TaskQueue|ffi.cdata*, workerId: number, data: Payload|ffi.cdata*): uint64
 ---@field public TaskQueue_StartWorker fun(p1: TaskQueue|ffi.cdata*, workerId: number, workerName: string|ffi.cdata*, scriptPath: string|ffi.cdata*, instancesCount: number|uint64): boolean
 ---@field public TaskQueue_StopAllWorkers fun(p1: TaskQueue|ffi.cdata*)
@@ -1111,6 +1109,7 @@
 ---@field public Tex2D_GetSize fun(p1: Tex2D|ffi.cdata*): Vec2i
 ---@field public Tex2D_GetSizeLevel fun(p1: Tex2D|ffi.cdata*, level: number): Vec2i
 ---@field public Tex2D_Load fun(r: Renderer|ffi.cdata*, name: string|ffi.cdata*): Tex2D
+---@field public Tex2D_LoadSrgb fun(r: Renderer|ffi.cdata*, name: string|ffi.cdata*): Tex2D
 ---@field public Tex2D_MipView fun(p1: Tex2D|ffi.cdata*, level: number): ffi.cdata*
 ---@field public Tex2D_Save fun(p1: Tex2D|ffi.cdata*, r: Renderer|ffi.cdata*, path: string|ffi.cdata*)
 ---@field public Tex2D_ScreenCapture fun(r: Renderer|ffi.cdata*): Tex2D

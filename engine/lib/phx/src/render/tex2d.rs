@@ -99,6 +99,40 @@ impl Tex2D {
         let bytes = convert_slice(data, pf, df, this.desc.format);
         r.update_texture(this.handle.id(), TexRegion::level(&this.desc, 0), bytes);
     }
+    fn load_with_srgb(r: &mut Renderer, name: &str, srgb: bool) -> Tex2D {
+        let path = Resource::get_path(ResourceType::Tex2D, name);
+
+        let reader = ImageReader::open(&path)
+            .unwrap_or_else(|_| panic!("Failed to load image from '{path}', unable to open file"));
+        let img = reader
+            .decode()
+            .unwrap_or_else(|_| panic!("Failed to load image from '{path}', decode failed"));
+        let (width, height) = img.dimensions();
+
+        let color_format = if srgb {
+            TexFormat::RGBA8Srgb
+        } else {
+            TexFormat::RGBA8
+        };
+
+        // Single-channel grayscale images upload as R8 (1 byte/texel) on the
+        // linear path; RGB images get an opaque alpha channel.
+        let (format, buffer) = match img {
+            DynamicImage::ImageLuma8(buf) if !srgb => (TexFormat::R8, buf.into_raw()),
+            DynamicImage::ImageLuma8(buf) => (
+                color_format,
+                DynamicImage::ImageLuma8(buf).into_rgba8().into_raw(),
+            ),
+            DynamicImage::ImageRgba8(buf) => (color_format, buf.into_raw()),
+            DynamicImage::ImageRgb8(buf) => (
+                color_format,
+                DynamicImage::ImageRgb8(buf).into_rgba8().into_raw(),
+            ),
+            _ => panic!("Failed to load image from '{path}', unsupported image format"),
+        };
+
+        Self::create(r, TexDesc::d2(width, height, format), Some(buffer))
+    }
 }
 
 #[luajit_ffi_gen::luajit_ffi]
@@ -128,27 +162,12 @@ impl Tex2D {
 
     #[bind(meta = false)]
     pub fn load(r: &mut Renderer, name: &str) -> Tex2D {
-        let path = Resource::get_path(ResourceType::Tex2D, name);
+        Self::load_with_srgb(r, name, false)
+    }
 
-        let reader = ImageReader::open(&path)
-            .unwrap_or_else(|_| panic!("Failed to load image from '{path}', unable to open file"));
-        let img = reader
-            .decode()
-            .unwrap_or_else(|_| panic!("Failed to load image from '{path}', decode failed"));
-        let (width, height) = img.dimensions();
-
-        // Textures are RGBA8: an RGB image gets an opaque alpha.
-        let buffer = match img {
-            DynamicImage::ImageRgba8(buf) => buf.into_raw(),
-            DynamicImage::ImageRgb8(buf) => DynamicImage::ImageRgb8(buf).into_rgba8().into_raw(),
-            _ => panic!("Failed to load image from '{path}', unsupported image format"),
-        };
-
-        Self::create(
-            r,
-            TexDesc::d2(width, height, TexFormat::RGBA8),
-            Some(buffer),
-        )
+    #[bind(meta = false)]
+    pub fn load_srgb(r: &mut Renderer, name: &str) -> Tex2D {
+        Self::load_with_srgb(r, name, true)
     }
 
     // This simply forwards calls from Lua to the Clone trait.
@@ -303,5 +322,44 @@ impl Tex2D {
     ) {
         let this = self.shared.as_ref();
         r.set_texel_2d_by_resource(this.handle.id(), x, y, [red, green, blue, alpha]);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn load_decodes_grayscale_as_r8_and_load_srgb_uses_rgba8_srgb() {
+        let mut r = Renderer::without_gpu();
+
+        let dir = std::env::temp_dir().join(format!("phx_tex2d_load_test_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+
+        let gray_path = dir.join("gray.png");
+        let gray_img = image::GrayImage::from_raw(2, 2, vec![10, 20, 30, 40]).unwrap();
+        gray_img.save(&gray_path).unwrap();
+
+        let rgb_path = dir.join("rgb.png");
+        let rgb_img =
+            image::RgbImage::from_raw(2, 2, vec![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]).unwrap();
+        rgb_img.save(&rgb_path).unwrap();
+
+        let gray_tex = Tex2D::load(&mut r, gray_path.to_str().unwrap());
+        assert_eq!(gray_tex.get_format(), TexFormat::R8);
+        assert_eq!(gray_tex.get_size(), IVec2::new(2, 2));
+
+        let rgb_linear = Tex2D::load(&mut r, rgb_path.to_str().unwrap());
+        assert_eq!(rgb_linear.get_format(), TexFormat::RGBA8);
+        assert_eq!(rgb_linear.get_size(), IVec2::new(2, 2));
+
+        let rgb_srgb = Tex2D::load_srgb(&mut r, rgb_path.to_str().unwrap());
+        assert_eq!(rgb_srgb.get_format(), TexFormat::RGBA8Srgb);
+        assert_eq!(rgb_srgb.get_size(), IVec2::new(2, 2));
+
+        let gray_srgb = Tex2D::load_srgb(&mut r, gray_path.to_str().unwrap());
+        assert_eq!(gray_srgb.get_format(), TexFormat::RGBA8Srgb);
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
