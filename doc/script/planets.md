@@ -345,7 +345,9 @@ Within a few hundred metres, the ground's own material takes over from the far b
 - **Snow.** High ground under a world with `ice` and seas takes snow, lower toward the poles, sliding off
   steep rock and broken into drifts close up. A dry world's ice is its polar caps alone: snow needs water to
   fall.
-- **Light.** Beside the star's light, the sky lights the ground from all it sees of it, blue-tinted
+- **Light.** The star's light has its black body's colour, on the ground, the rocks, the grass, the air and the clouds
+  alike: a red dwarf's worlds lie under orange light and a dim, warm sky. Nebulae light only the night side, faintly.
+  Beside the star's light, the sky lights the ground from all it sees of it, blue-tinted
   under an Earth's air (shadowed ground blue). The star's light itself is what the air leaves of it
   on its way down (`sunThroughAir`), so a low sun lights the land red and orange.
 - **Bounce light.** A slope sees the sky over (1 + cos tilt) / 2 of its view and ground over the rest. That

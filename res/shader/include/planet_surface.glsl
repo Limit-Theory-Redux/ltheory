@@ -20,7 +20,6 @@
 #include draw_block
 #include planet_ring
 #include space_fog
-#include planet_light
 
 // Per-draw values of the group-2 draw block (see MaterialDefs.lua).
 #define origin (mWorld[3].xyz)    // camera-relative position of the planet
@@ -551,7 +550,7 @@ void main() {
     }
     float ringT = ringTransmittance(pos - origin, L);
     // The star's light: its black body's colour (Renderer:setStarLight, 1.5 for the Sun's brightness).
-    vec3 sun = kExposure * (ubo_starLight.xyz / 1.5) * ringT * planetNebulaTint(L);
+    vec3 sun = kExposure * (ubo_starLight.xyz / 1.5) * ringT;
     // What the air leaves of it here: a low star's light reddened. The far body's large triangles dip kilometres
     // under its sphere, into air far denser than its ground's: there it is found on the sphere.
     vec3 lightAt = terrainMesh ? pos - origin : normalize(pos - origin) * rPlanet;

@@ -11,8 +11,10 @@
 --   LTHEORY_ALTITUDE=<metres> the camera's height (1000), LTHEORY_ALTITUDE_TOUR=<dir> saves each of
 --   `HEIGHTS` (alt_<metres>.png, or LTHEORY_ALTITUDE_HEIGHTS=<m,m,...>'s) and quits,
 --   LTHEORY_ALTITUDE_SUN=<degrees> the star's elevation over the horizon (8),
+--   LTHEORY_ALTITUDE_STAR=<star type> its type (G; `Enums.Gen.StarTypes`): its temperature, colour and radius by its
+--   body's rules, as far off as warms the world like an Earth,
 --   LTHEORY_ALTITUDE_DAYS=<days> how long the world's weather has run (0),
---   LTHEORY_ALTITUDE_NEBULA=<scale> the sky's nebulae's brightness (1; their hue tints the star's light),
+--   LTHEORY_ALTITUDE_NEBULA=<scale> the sky's nebulae's brightness (1),
 --   LTHEORY_ALTITUDE_SITE=<x,y,z> the direction (in the planet's frame) the camera stands over, rather
 --   than the icosahedron's vertex (with the terrain drawn, any place shows the ground as it is),
 --   LTHEORY_ALTITUDE_LAND=<h> stands on the nearest ground round the site whose height (`h`, 0.5 the sea's
@@ -35,6 +37,7 @@ local PhysicsComponents       = require("Modules.Physics.Components")
 local CoreComponents          = require("Modules.Core.Components")
 local CelestialEntities       = require("Modules.CelestialObjects.Entities")
 local CelestialComponents     = require("Modules.CelestialObjects.Components")
+local StarLook                = require("Modules.CelestialObjects.StarLook")
 local SolarSystemVisualizer   = require("Modules.CelestialObjects.Managers.SolarSystemVisualizer")
 local RuleEvaluator           = require("Modules.CelestialObjects.Managers.UniverseManager.RuleEvaluator")
 local GenerationContext       = require("Modules.CelestialObjects.Managers.UniverseManager.GenerationContext")
@@ -63,7 +66,7 @@ local PlanetAltitudeTestbed = Subclass("PlanetAltitudeTestbed", Application)
 
 local SKY_SEED = 20261128
 local CAMERA_NAME = "PlanetAltitudeTestbed"
-local STAR_RADIUS_M, STAR_DISTANCE_M = 7e8, 1.5e11
+local AU_M = 1.496e11
 -- The heights a tour shows (metres over the ground).
 local HEIGHTS = { 300000, 10000, 1000, 100, 10, 2 }
 if os.getenv("LTHEORY_ALTITUDE_HEIGHTS") then
@@ -116,14 +119,7 @@ function PlanetAltitudeTestbed:onInit()
     self.radius = ScaleConfig:earthRadiiToGameUnits(self.radii)
     self.metresPerUnit = 1 / ScaleConfig:toGameUnits(1, "planet")
 
-    -- The star, far away along STAR_DIR.
-    local star = CelestialEntities.Star(SKY_SEED)
-    local st = star:get(PhysicsComponents.Transform)
-    st:setScale(ScaleConfig:toGameUnits(STAR_RADIUS_M, "star"))
-    local d = ScaleConfig:toGameUnits(STAR_DISTANCE_M, "starSystem")
-    st:setPos(Position(STAR_DIR.x * d, STAR_DIR.y * d, STAR_DIR.z * d))
-    SolarSystemVisualizer:materializeEntity(star, self.world)
-    self.star = star
+    self.star = self:makeStar(os.getenv("LTHEORY_ALTITUDE_STAR") or Enums.Gen.StarTypes.G)
 
     local land = tonumber(os.getenv("LTHEORY_ALTITUDE_LAND"))
     if land then self:findLand(land) end
@@ -279,6 +275,34 @@ function PlanetAltitudeTestbed:findLand(minH, maxH, highest)
     SITE = Vec3f(f.look.x + right.x * fx - f.up.x * fy, f.look.y + right.y * fx - f.up.y * fy,
         f.look.z + right.z * fx - f.up.z * fy):normalize()
     Log.Info("PlanetAltitude: standing on ground %.3f high", got.heights[best[2] * n + best[1] + 1])
+end
+
+---A star of `starType` along STAR_DIR, drawn by its type's rules, as far off as its light is an Earth's.
+---@param starType string
+---@return Entity
+function PlanetAltitudeTestbed:makeStar(starType)
+    local rng = RNG.Create(self.seed * 7919 + #starType)
+    local body = StarLook.body(nil, starType)
+    local context = GenerationContext()
+    context:set("starType", starType)
+    local function draw(key)
+        return body[key] and RuleEvaluator.evaluate(rng, body[key], context, starType .. "." .. key)
+    end
+    local kelvin, radius = draw("temperature") or 5772, draw("radius") or 1
+    local luminosity = draw("luminosity") or StarLook.luminosity(radius, kelvin)
+    local star = CelestialEntities.Star(SKY_SEED)
+    star:add(CoreComponents.Type(starType))
+    star:add(CelestialComponents.Temperature(kelvin))
+    star:add(CelestialComponents.Luminosity(luminosity))
+    star:add(CelestialComponents.Gen.Star(StarLook.draw(rng, body.look or {}, context, kelvin, starType)))
+    local transform = star:get(PhysicsComponents.Transform)
+    transform:setScale(ScaleConfig:solarRadiiToGameUnits(radius))
+    local d = ScaleConfig:toGameUnits(math.sqrt(luminosity) * AU_M, "starSystem")
+    transform:setPos(Position(STAR_DIR.x * d, STAR_DIR.y * d, STAR_DIR.z * d))
+    SolarSystemVisualizer:materializeEntity(star, self.world)
+    Log.Info("PlanetAltitude: %s star, %d K, %.2f solar radii, %.3f AU off", starType, kelvin, radius,
+        math.sqrt(luminosity))
+    return star
 end
 
 ---The planet's climate (`CelestialComponents.Climate`) as its generation would give it, from its body's rules
