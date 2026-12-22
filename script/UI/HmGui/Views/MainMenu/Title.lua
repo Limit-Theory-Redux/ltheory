@@ -148,29 +148,25 @@ end
 
 ---@param isPageClose? boolean
 function TitleView:onViewClose(isPageClose)
+    Cache.ReleaseTexture("ui/meridian_wordmark_shadow")
     if isPageClose then
+        Cache.ReleaseTexture("ui/meridian_wordmark")
         MusicPlayer:clearQueue()
     end
 end
 
--- The wordmark (res/images/meridian_wordmark.svg, rendered to 4096 px):
+-- The wordmark (res/images/meridian_wordmark.svg, rendered to 1400 px):
 -- loaded with its mip chain, so the UI draws it smoothly at any size
-local LOGO_ASPECT = 674 / 4096
+local LOGO_ASPECT = 230 / 1400
 -- and a soft dark shadow of it, drawn under it so it reads over a bright
 -- planet in the background
----@type Tex2D|nil
-local logoTexture = nil
----@type Tex2D|nil
-local shadowTexture = nil
 ---@return Tex2D
 local function logo()
-    logoTexture = logoTexture or (Cache.Texture("ui/meridian_wordmark", true) --[[@as Tex2D]])
-    return logoTexture
+    return Cache.Texture("ui/meridian_wordmark", true)
 end
 ---@return Tex2D
 local function logoShadow()
-    shadowTexture = shadowTexture or (Cache.Texture("ui/meridian_wordmark_shadow", true) --[[@as Tex2D]])
-    return shadowTexture
+    return Cache.Texture("ui/meridian_wordmark_shadow", true)
 end
 
 local titleContainer = UIComponent.Container {

@@ -6,6 +6,7 @@ local MainMenu = UICore.Page {
 ---@type UIRouter
 
 local ApplicationBindings = require("States.ApplicationBindings")
+local Cache = require("Render.Cache")
 local TextEntry = require("UI.HmGui.Components.TextEntry")
 local MenuDropdown = require("UI.HmGui.Components.MainMenu.MenuWidgets.Dropdown")
 
@@ -49,7 +50,10 @@ end
 
 function MainMenu:onPageOpen() end
 
-function MainMenu:onPageClose() end
+function MainMenu:onPageClose()
+    Cache.ReleaseTexture("ui/meridian_wordmark")
+    Cache.ReleaseTexture("ui/meridian_wordmark_shadow")
+end
 
 function MainMenu:onUpdate(_dt) end
 
