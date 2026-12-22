@@ -1,21 +1,25 @@
 /* -- A loose rock on a planet's terrain (`TerrainRocks`) ------------------------------------------------
-   Places a vertex of the shared rock mesh: a unit ball's for each cell of a patch's tile of the rock atlas
-   (gen/terrain_rocks), drawn into the scene (vertex/terrain_rock).
+   Places a vertex of the shared rock mesh: a unit ball's for each of the cells of the rock atlas (gen/terrain_rocks)
+   that lie on one drawn patch of the terrain (vertex/terrain_rock).
+   - The rock stands on the ground as that patch draws it, morph and all (include/terrain_place): patches farther
+     off are coarser, and on steep land metres off the ground they have up close.
    - Vertex: `vertex_position` its direction from the ball's centre; `vertex_uv` its cell.
    - The ball is stretched to a block's proportions and cut by planes at random, so each rock is an angular block
      of its own; part of it lies in the ground.
    - A rock shrinks away as it comes to span a couple of pixels, and toward the end of its size's range.
-   Vertex stages only, after vertex_scene. The group-2 DrawBlock is the planet's, with:
-     drawUser[0]  x, y: the tile's first texel in the rock atlas; z: a metre in planet radii; w: in world units
-     drawUser[1]  x: the patch's vertex spacing (radians); y, z: where the rocks start to shrink and where none is
-                  left (metres from the eye); w: their height over their breadth
-     drawUser[2]  xyz: the patch's centre on the sphere relative to the eye (world units); w: a pixel's angle
-     drawUser[3]  xyz: the centre's direction in the planet's frame; w: the patch's salt
+   Vertex stages only, after vertex_scene. The group-2 DrawBlock is the patch's (vertex/terrain), but for:
+     drawUser[0]  x, y: the patch's first cell in the rock atlas (texels); z: its cells a side; w: the rocks' salt
+     drawUser[1]  w: a pixel's angle
+     drawUser[2]  x, y: where the rocks start to shrink and where none is left (metres from the eye)
+     drawUser[5]  x: their height over their breadth
 ----------------------------------------------------------------------------- */
+
+#include terrain_place
 
 #group 3
 uniform sampler2D rockAtlas;
 
+const int kRockTile = 48;  // the atlas's tile (texels)
 const int kRockCuts = 9;
 
 vec3 rockHash(vec3 p) {
@@ -37,24 +41,29 @@ struct RockVertex {
 // False where the cell holds no rock (or it has shrunk away).
 bool rockVertex(out RockVertex v) {
   vec2 cell = floor(vertex_uv + 0.5);
-  vec4 t = texelFetch(rockAtlas, ivec2(drawUser[0].xy) + ivec2(cell), 0);
-  float snow = floor(t.w / 8.0);
-  float size = t.w - 8.0 * snow;
+  ivec2 texel = ivec2(drawUser[0].xy + 0.5) + ivec2(cell);
+  vec4 t = texelFetch(rockAtlas, texel, 0);
+  float size = t.z;
   v = RockVertex(vec3(0.0), vec3(0.0), vec3(0.0), vec3(0.0), 0.0, 0.0, 0.0);
   if (size <= 0.0) return false;
+  vec2 g = (cell + t.xy) * (drawUser[1].z / drawUser[0].z);
+  // None in the sea.
+  if (texelAt(ivec2(g + 0.5)).x <= terrainFloor) return false;
   mat3 toWorld = mat3(mWorld);
-  vec3 foot = t.xyz * drawUser[1].x;
-  vec3 up = normalize(drawUser[3].xyz + foot);
-  vec3 footEye = drawUser[2].xyz + toWorld * foot;
-  float distM = length(footEye) / drawUser[0].w;
-  float shown = smoothstep(2.0, 5.0, size / max(distM * drawUser[2].w, 1e-6))
-              * (1.0 - smoothstep(drawUser[1].y, drawUser[1].z, distM));
+  float metre = 1.0 / drawUser[5].y;
+  vec3 foot = drawnGround(g);
+  vec3 up = normalize(drawUser[4].xyz + foot);
+  vec3 footEye = drawUser[3].xyz + toWorld * foot;
+  float distM = length(footEye) / (metre * drawScale.x);
+  float shown = smoothstep(2.0, 5.0, size / max(distM * drawUser[1].w, 1e-6))
+              * (1.0 - smoothstep(drawUser[2].x, drawUser[2].y, distM));
   if (shown <= 0.0) return false;
 
-  vec3 seed = vec3(cell, drawUser[3].w);
+  // Its cell in the atlas's tile, whichever patch it is drawn with.
+  vec3 seed = vec3(texel % kRockTile, drawUser[0].w);
   vec3 h0 = rockHash(seed), h1 = rockHash(seed + 19.7), h2 = rockHash(seed + 41.3);
   // Its half axes: its length, its breadth (`size`), its height.
-  vec3 axes = 0.5 * size * vec3(mix(1.1, 1.6, h0.x), 1.0, drawUser[1].w * mix(0.7, 1.3, h0.y));
+  vec3 axes = 0.5 * size * vec3(mix(1.1, 1.6, h0.x), 1.0, drawUser[5].x * mix(0.7, 1.3, h0.y));
   // The ball cut by planes: the vertex drawn in to the nearest one across its way.
   vec3 dir = normalize(vertex_position);
   float reach = 1.0;
@@ -77,12 +86,12 @@ bool rockVertex(out RockVertex v) {
   vec3 ex = normalize(cross(cos(a) * e1 + sin(a) * e2, ez));
   vec3 ey = cross(ez, ex);
   vec3 local = ex * p.x + ey * p.y + ez * p.z + up * axes.z * mix(0.1, 0.55, h2.x);
-  v.world = footEye + toWorld * (local * shown * drawUser[0].z);
+  v.world = footEye + toWorld * (local * shown * metre);
   v.normal = ex * n.x + ey * n.y + ez * n.z;
   v.up = up;
   v.grain = local + 37.0 * h2;
   v.above = dot(local, up) / (1.5 * axes.z);
-  v.snow = snow / 15.0;
+  v.snow = t.w;
   v.tint = h2.z;
   return true;
 }

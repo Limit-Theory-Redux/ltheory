@@ -8,16 +8,15 @@
 
 // The loose rocks of one size range on one patch of a planet's terrain (`TerrainRocks`): a tile of the rock
 // atlas, one texel per cell of an even grid over the patch, each cell holding a rock or none. Each texel:
-//   xyz  the point its rock stands on relative to the patch's centre on the sphere (planet frame), in units of
-//        the grid's step over the cube's face (`patchRect.z`);
-//   w    its size (metres across, under 8), and the snow lying there (0..15) times 8; 0 for no rock.
+//   xy  the rock's place in its cell (0..1);
+//   z   its size (metres across), 0 for no rock;
+//   w   the snow lying there (0..1).
+// Its height is not kept: it stands on whatever patch is drawn there (include/terrain_rock).
 //
 // How many of each size, after counts on Mars and the Moon (Golombek and Rapp 1997; Golombek et al. 2021): the
 // share of the ground under rocks of `D` metres and more is k exp(-q D) with q = 1.79 + 0.152 / k. `k` is the
 // share under rocks of every size: a few hundredths on a plain, a third on a crater's rim. So the number of rocks
 // of `D` a square metre is k q exp(-q D) / (pi D^2 / 4).
-// The point stands on the ground of the finest patches (include/planet_height at `relief.w`), whatever patch it is
-// found over, so a boulder seen from afar is where it is up close.
 
 #group 2
 layout(std140) uniform Params {
@@ -25,11 +24,11 @@ layout(std140) uniform Params {
   vec4 patchRect;  // x, y: the grid's first vertex over the face (-1..1); z: the step between vertices; w: n
   vec4 tile;       // x, y: the patch's tile's first texel in the terrain atlas (its border included)
   vec4 relief;     // x: planet radii per unit of height; y: the planet's radius (metres); z: the altitude the
-                   // ground stops at (the sea's level); w: the finest patches' footprint (radians)
+                   // ground stops at (the sea's level)
   vec4 centreHi;   // xyz: the patch's centre on the sphere (unit), `PlanetPoint`'s high part
   vec4 centreLo;   // xyz: and the rest
   vec4 sizes;      // x, y: the least and the most size (metres); z, w: k on plain ground and on the roughest
-  vec4 place;      // x, y: the patch's place over the face (wrapped to 4096 patches); z: its salt; w: `carve`
+  vec4 place;      // x, y: the patch's place over the face (wrapped to 4096 patches); z: its salt
   vec4 weather;    // x: how far the polar caps reach; y: 1 with a climate map; z: its m of height a unit; w: season
   float seed;      // the planet's surface (`PlanetSurface`)
   float ocean;
@@ -43,9 +42,6 @@ layout(std140) uniform Params {
 #group 3
 uniform sampler2D terrainAtlas;
 uniform samplerCube climate;  // its climate map (`ClimateMap.cubes`), a texel a cell
-uniform sampler2D drainage;   // each drainage cell's channel (PlanetChannelMap; include/planet_channels)
-
-#include planet_channels
 
 const int kBorder = 2;
 const int kTries = 4;
@@ -82,7 +78,8 @@ void main() {
   uint salt = uint(seed * 65535.0) + 2200u + uint(cells);
   // The rock's place over the grid (vertices), anywhere in its cell but its edges.
   vec3 where = cellHash(id, salt);
-  vec2 g = (vec2(t) + 0.1 + 0.8 * where.xy) * (n / float(cells));
+  vec2 at = 0.1 + 0.8 * where.xy;
+  vec2 g = (vec2(t) + at) * (n / float(cells));
   ivec2 i0 = ivec2(min(floor(g), vec2(n - 1.0)));
   vec2 f = g - vec2(i0);
   vec3 unused;
@@ -119,24 +116,16 @@ void main() {
   }
   if (size <= 0.0) return;
 
-  // The ground it stands on, as the finest patch there has it.
-  float base = planetBaseHeight(pp, s).x;
-  float plain;
-  base = planetChanneled(base, pp.hi + pp.lo, place.w, plain);
-  base += (1.0 - plain) * planetDetailBand(pp, base, relief.w, 1e30, s);
-  alt = (base - 0.5) * relief.x;
-  if (alt <= relief.z) return;
-
   float snow = 0.0;
   if (weather.y > 0.5 && ocean > 0.0) {
-    PlanetClimate cl = planetClimate(texture(climate, dir), (base - 0.5) * weather.z, weather.w);
+    PlanetClimate cl = planetClimate(texture(climate, dir), (h - 0.5) * weather.z, weather.w);
     snow = landSnow(cl, 0.0);
   } else if (weather.x > 0.0) {
     // As the ground's (include/planet_surface): the polar caps, and above the snow line where seas give it water.
     float edge = 1.0 - weather.x;
     float line = groundSnowLine(dir.y, weather.x);
-    snow = max(smoothstep(edge - 0.03, edge + 0.05, abs(dir.y) + 0.9 * weather.x * max(base - 0.5, 0.0)),
-               smoothstep(line - 0.01, line + 0.01, base) * smoothstep(0.0, 0.1, ocean));
+    snow = max(smoothstep(edge - 0.03, edge + 0.05, abs(dir.y) + 0.9 * weather.x * max(h - 0.5, 0.0)),
+               smoothstep(line - 0.01, line + 0.01, h) * smoothstep(0.0, 0.1, ocean));
   }
-  outColor = vec4((d + dir * alt) / patchRect.z, min(size, 7.9) + 8.0 * floor(snow * 15.0 + 0.5));
+  outColor = vec4(at, size, saturate(snow));
 }

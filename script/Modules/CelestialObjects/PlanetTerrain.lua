@@ -887,6 +887,7 @@ local function fillPatch(b, d, f)
     b.drawUser[20], b.drawUser[21] = f.relief, f.radiusM
     b.drawUser[27] = f.floorAlt
 end
+PlanetTerrain.fillPatch = fillPatch
 
 local noShadow, shadowFrameTex
 ---The star's shadow map the terrain reads (the last frame's: RenderCoreSystem:starShadows), and its frame
@@ -971,8 +972,7 @@ function PlanetTerrain:draw(rb, cloudTime)
     pass:setPipeline(Pipelines.get(shader, PlanetTerrain.pipelineState()))
     pass:setMaterial(self.material.handle)
     pass:setInput(0, atlas:view(), Samplers.Point)
-    pass:setInput(1, (self.shadowMap or noShadow):view(), Samplers.Point)
-    pass:setInput(2, shadowFrameTex:view(), Samplers.Point)
+    self:bindShadow(pass, 1)
     pass:setInput(3, groundNoise():view(), Samplers.LinearMipRepeat)
     pass:setInput(4, TerrainRocks.atlas():view(), Samplers.Point)
     for k = 1, drawn.n do
@@ -986,9 +986,17 @@ function PlanetTerrain:draw(rb, cloudTime)
     pass:clearInput(3)
     pass:clearInput(4)
     self:drawGrass(pass, f, it)
-    self.rocks:draw(pass, self, f, it)
     pass:clearInput(1)
     pass:clearInput(2)
+    self.rocks:draw(pass, self, atlas, f, it)
+end
+
+---Binds the star's shadow (include/planet_sun_shadow's two textures) as the open pass's inputs from `first`.
+---@param pass RenderPass
+---@param first integer
+function PlanetTerrain:bindShadow(pass, first)
+    pass:setInput(first, (self.shadowMap or noShadow):view(), Samplers.Point)
+    pass:setInput(first + 1, shadowFrameTex:view(), Samplers.Point)
 end
 
 ---Draws the grass of the patches drawn this frame that have it (`makeGrass`), into the open pass, its

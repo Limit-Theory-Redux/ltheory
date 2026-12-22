@@ -367,12 +367,14 @@ Within a few hundred metres, the ground's own material takes over from the far b
     size follows counts on Mars and the Moon: rocks of `D` metres and more cover k exp(-q D) of the ground,
     q = 1.79 + 0.152 / k (Golombek and Rapp 1997). k is the look's `rocks` on open plains and `rocksRough` on
     scree and blocky country; clusters gather and thin them, sand and sheer walls have next to none.
-  - Each stands on the finest patches' ground, so it does not move as the patches under it refine.
+  - The atlas keeps a rock's place in its cell, its size and its snow. Each patch drawn draws the rocks on it and
+    stands them on its own ground, morph and all: the ground of a coarser patch lies metres off a finer one's on
+    steep land, where a rock kept at one height would float.
   - `include/terrain_rock` makes each a block of its own: a ball stretched and cut by random planes, turned and
     partly buried. It shrinks away before it is a pixel wide. `material/planet_rock` lights it as the ground.
   - The ground works out the shade of the rocks on it itself (`include/terrain_rock_shade`): each pixel reads the
-    rocks in the four cells toward the star from the same tiles and takes each for a flattened ball, for a shadow
-    and for the sky it hides at its foot. A texel of the star's shadow map spans several rocks, so they do not
+    rocks in the four cells toward the star from the same tiles and takes each for a flattened ball on the plane of
+    the ground there, for a shadow and for the sky it hides at its foot. A texel of the star's shadow map spans several rocks, so they do not
     cast into it, and no rock shades another. Nothing collides with any of them.
 - **Sea.** On the mesh the sea is where the ground lies at its level, so the coastline is the mesh's
   own. Close up its surface has waves at three scales drifting with the wind, a Fresnel reflection of
