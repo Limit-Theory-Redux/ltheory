@@ -124,21 +124,27 @@ function Meridian:assignHostility()
     ---@param systemId integer|nil
     ---@param urgent boolean|string|nil
     Polities.announce = function(text, color, systemId, urgent)
+        local MarketNews = require("Modules.Economy.Managers.MarketNews")
         if urgent == "alert" then
             self:alert("SCANNER ARRAY", text, color)
+            ShipVoice.play("scanner_activity")
+            MarketNews:post(self, systemId, text, color, true)
         elseif urgent then
             self:notify(text, color)
+            MarketNews:post(self, systemId, text, color, true)
         else
-            require("Modules.Economy.Managers.MarketNews"):post(self, systemId, text, color)
+            MarketNews:post(self, systemId, text, color)
         end
     end
     ---@param rank LadderRank
     require("Modules.NPC.Infamy").onRank = function(rank)
         self:alert("INFAMY", string.format("Infamy: the hideouts call you %s now.", rank.name), { 1.0, 0.45, 0.35 })
+        FeedbackCue.emit("faction_rank_up")
     end
     ---@param rank LadderRank
     require("Modules.NPC.Renown").onRank = function(rank)
         self:alert("RENOWN", string.format("Renown: the realms' stations know you as a %s now.", rank.name), { 1.0, 0.85, 0.35 })
+        FeedbackCue.emit("faction_rank_up")
     end
     ---@param systemId integer
     Polities.onPlayerLead = function(systemId)
@@ -154,6 +160,7 @@ function Meridian:assignHostility()
         else
             self:alert("CLAIM READY", string.format("Your goodwill now leads in %s. Found a faction to claim it.", name), { 1.0, 0.82, 0.3 })
         end
+        FeedbackCue.emit("alert_chime")
     end
     Polities:generate(self.galaxy, assert(self.seed, "the galaxy is taken on after the game's seed is set") + 11,
         start and start.homeLevel or nil, self.currentSystemId or 1)

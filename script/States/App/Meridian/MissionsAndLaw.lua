@@ -824,23 +824,9 @@ function Meridian:hailTarget(demandCargo)
             self:notify(string.format("Too far to hail %s: close to %s.", dock.label, SensorText.distance(Units.toM(cfg.hailRange))), { 0.8, 0.8, 0.8 })
             return
         end
-        local bucketKey, useVoice, shortage = Comms.selectStationHail(self, dock)
-        local tokens = Comms.context(self, {
-            callsign = dock.label,
-            station = dock.label,
-            faction = dock.faction,
-            position = pos,
-            stationEntity = dock.entity,
-            shortage = shortage,
-        })
         local seed = tostring(dock.key or dock.label) .. ":" .. tostring(math.floor((self.simTime or 0) / 30))
-        local voiceTag = Comms.voiceTag(dock.faction)
-        local tpl = Comms.pick(
-            CommsData.voicedBucket(voiceTag, "hail", bucketKey, nil, useVoice and "station" or nil),
-            seed,
-            "{callsign} Control: Transponder logged in {system}."
-        )
-        Comms.emit(self, "comms", Comms.format(tpl, tokens), {
+        local hailText = Comms.formatStationHail(self, dock, seed)
+        Comms.emit(self, "comms", hailText, {
             faction = dock.faction,
             senderKey = "hail:dock:" .. tostring(dock.key or dock.label),
             senderCooldown = 3.0,
