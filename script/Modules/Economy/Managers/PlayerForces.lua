@@ -2,6 +2,7 @@ local PlayerWallet = require("Modules.Economy.Managers.PlayerWallet")
 local Items = require("Shared.Registries.Items")
 local OreData = require("Shared.Data.OreData")
 local LunarOps = require("Modules.Economy.Managers.LunarOps")
+local Copy = require("Shared.Copy")
 
 --- The ships and crew that work for the player:
 ---   * Combat units: drones (launched from an outpost hangar) and hired
@@ -1163,10 +1164,11 @@ function PlayerForces:workUnits(list, now)
                         end
                         if boughtUnits > 0 then
                             unit.delivered = (unit.delivered or 0) + boughtUnits
+                            local stockedCopy = Copy.plural(boughtUnits, "factory input unit")
                             PlayerForces.recordLedger(unit, now, "buy",
-                                string.format("Stocked %d factory input unit(s)", boughtUnits), -spent, boughtUnits, spent)
+                                "Stocked " .. stockedCopy, -spent, boughtUnits, spent)
                             events[#events + 1] = {
-                                text = string.format("%s stocked %d factory input unit(s) into storage.", unit.name, boughtUnits),
+                                text = string.format("%s stocked %s into storage.", unit.name, stockedCopy),
                             }
                         else
                             -- Nothing needed by factories: run bounded market arbitrage instead

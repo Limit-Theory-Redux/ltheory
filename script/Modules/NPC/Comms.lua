@@ -1,6 +1,7 @@
 local CommsData = require("Shared.Data.CommsData")
 local Factions = require("Modules.NPC.Factions")
 local Sfx = require("Shared.Audio.Sfx")
+local Copy = require("Shared.Copy")
 
 --- Procedural comms and encounter narrative service.
 ---
@@ -373,7 +374,7 @@ function Comms.context(game, opts)
         or "Holds the local lanes under standing charter."
 
     local escapeCount = tonumber(opts.escapes) or 0
-    local escapePhrase = opts.escapePhrase or string.format("%d %s", escapeCount, escapeCount == 1 and "slip-up" or "slip-ups")
+    local escapePhrase = opts.escapePhrase or Copy.plural(escapeCount, "slip-up")
 
     return {
         callsign = tostring(opts.callsign or "Unknown Vessel"),

@@ -149,7 +149,7 @@ inputs = [
 ]
 outputs = [
     { item = "Copper", count = 2 },
-    { item = "Anodised Slag", count = 1 },
+    { item = "Anodized Slag", count = 1 },
     { item = "Industrial Waste", count = 7 },
 ]
 
@@ -218,7 +218,7 @@ class = "Factory"
 duration = 18
 inputs = [
     { item = "Energy Cell", count = 4 },
-    { item = "Anodised Slag", count = 3 },
+    { item = "Anodized Slag", count = 3 },
 ]
 outputs = [
     { item = "Silver", count = 1 },
@@ -232,7 +232,7 @@ class = "Factory"
 duration = 21
 inputs = [
     { item = "Energy Cell", count = 5 },
-    { item = "Anodised Slag", count = 4 },
+    { item = "Anodized Slag", count = 4 },
 ]
 outputs = [
     { item = "Gold", count = 1 },
@@ -246,7 +246,7 @@ class = "Factory"
 duration = 25
 inputs = [
     { item = "Energy Cell", count = 7 },
-    { item = "Anodised Slag", count = 5 },
+    { item = "Anodized Slag", count = 5 },
 ]
 outputs = [
     { item = "Platinum", count = 1 },
@@ -485,7 +485,7 @@ outputs = [
 
 [[recipe]]
 id = 33
-name = "Manoeuvring Thruster"
+name = "Maneuvering Thruster"
 class = "Factory"
 duration = 480
 inputs = [
@@ -799,7 +799,7 @@ inputs = [
 ]
 outputs = [
     { item = "Iridium", count = 3 },
-    { item = "Anodised Slag", count = 4 },
+    { item = "Anodized Slag", count = 4 },
 ]
 
 [[recipe]]
@@ -1218,7 +1218,7 @@ class = "Refinery"
 duration = 35
 inputs = [
     { item = "Radioactive Residue", count = 10 },
-    { item = "Anodised Slag", count = 4 },
+    { item = "Anodized Slag", count = 4 },
     { item = "Energy Cell", count = 4 },
 ]
 outputs = [
@@ -2402,7 +2402,7 @@ inputs = [
 outputs = [
     { item = "Iridium", count = 1 },
     { item = "Gold", count = 2 },
-    { item = "Anodised Slag", count = 1 },
+    { item = "Anodized Slag", count = 1 },
 ]
 
 [[recipe]]

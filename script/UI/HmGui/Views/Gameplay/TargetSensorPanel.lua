@@ -364,17 +364,17 @@ end
 local function drawScanState(game, t)
     local stage, progress = SignalTracker.stageOf(t)
     local scanning = SignalTracker.scanning and SignalTracker:subject(game) == t
-    if stage ~= "ANALYSED" then
+    if stage ~= SignalTracker.Stage.Analysed then
         local strength = SignalTracker:strengthOf(game, t)
         local maxS = Config.game.sensors.scan.maxStrength
         drawBar("REACH", strength / maxS, strength > 0 and ACCENT or WARN_COL,
             strength > 0 and string.format("×%.1f", strength) or "WEAK", false)
-        if stage == "SIGNAL" then
+        if stage == SignalTracker.Stage.Signal then
             local located = SignalTracker.locatedSigma(t)
             drawBar("FIX", located / math.max(located, t.sigma), scanning and SCAN_COL or GREY,
                 string.format("%d%%", math.floor(100 * located / math.max(located, t.sigma) + 0.5)), false)
         else
-            drawBar(stage == "LOCATED" and "ID" or "ANALYZE", progress, scanning and SCAN_COL or HULL_OK,
+            drawBar(stage == SignalTracker.Stage.Located and "ID" or "ANALYZE", progress, scanning and SCAN_COL or HULL_OK,
                 string.format("%d%%", math.floor(progress * 100 + 0.5)), false)
         end
     end
@@ -387,11 +387,11 @@ local function drawScanState(game, t)
     local pulseKey = ControlsHelp.keyOf(GeneralActions.SensorPulse) or "Z"
     ---@type string
     local baseHint
-    if stage == "ANALYSED" then
+    if stage == SignalTracker.Stage.Analysed then
         baseHint = "Fully analyzed"
     elseif scanning then
         baseHint = string.format("%s: stop scan", scanKey)
-    elseif stage == "IDENTIFIED" then
+    elseif stage == SignalTracker.Stage.Identified then
         baseHint = string.format("%s: analyze", scanKey)
     else
         baseHint = string.format("%s: scan", scanKey)

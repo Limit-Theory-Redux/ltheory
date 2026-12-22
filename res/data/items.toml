@@ -702,7 +702,7 @@ description = "Irradiated reactor sludge sealed in heavy yellow hazard drums. Da
 
 [[item]]
 id = 49
-name = "Anodised Slag"
+name = "Anodized Slag"
 group = "Waste"
 mass = 9
 volume = 10.3
@@ -1033,7 +1033,7 @@ group = "Raw Materials"
 mass = 3
 volume = 1.7
 price = 980
-description = "Macroscopic quantum fluid kept near absolute zero in a gimballed stasis jar. Required for inertial dampeners and jump-field stabilization."
+description = "Macroscopic quantum fluid kept near absolute zero in a gimbaled stasis jar. Required for inertial dampeners and jump-field stabilization."
 
 [[item]]
 id = 111

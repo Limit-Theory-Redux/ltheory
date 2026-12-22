@@ -27,6 +27,7 @@ return function(MeridianClass, D)
     local MiningField = require("Modules.NPC.Managers.MiningField")
     local Hulls = require("Shared.Registries.Hulls")
     local Units = require("Shared.Units")
+    local Copy = require("Shared.Copy")
     local ShipModels = require("Shared.Gen.Models.ShipModels")
     local LunarOps = D.LunarOps
     local EconomyComponents = D.EconomyComponents
@@ -919,8 +920,9 @@ function Meridian:targetSalvage(entity, name)
         name = name or (hulk.site and hulk.site.archetypeLabel .. " Wreck" or "Salvage Hulk") }) then return end
     self.salvageTarget = hulk
     local inReach = SalvageSites:hulkInReach(self:shipPosition(), hulk, self:fitStat("scanRange", 1))
-    self:notify(string.format("Wreck targeted: %s (%d charges)%s",
-        name or "Salvage Hulk", hulk.charges, inReach and "" or "  ·  out of salvager reach"),
+    self:notify(string.format("Wreck targeted: %s (%s)%s",
+        name or "Salvage Hulk", Copy.plural(hulk.charges, "charge"),
+        inReach and "" or "  ·  out of salvager reach"),
         { 0.30, 0.92, 0.85 })
 end
 

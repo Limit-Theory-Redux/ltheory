@@ -184,7 +184,7 @@ end
 ---@class ItemsWaste
 ---@field IndustrialWaste ItemDefinition
 ---@field RadioactiveResidue ItemDefinition
----@field AnodisedSlag ItemDefinition
+---@field AnodizedSlag ItemDefinition
 
 ---@class ItemsFreight
 ---@field SealedCargo ItemDefinition

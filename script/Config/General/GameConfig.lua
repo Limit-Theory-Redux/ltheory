@@ -4,6 +4,7 @@ local BalanceData = require("Shared.Data.BalanceData")
 -- distance-named setting. A setting named like one that is not a distance
 -- says what it is in a tag at its comment: [radii] [ratio] [jumps] [screen].
 local Units = require("Shared.Units")
+local Copy = require("Shared.Copy")
 local npcsData = BalanceData.npcs()
 local missionsData = BalanceData.missions()
 
@@ -1030,7 +1031,7 @@ Config.game = {
                 reward = { credits = 3000, items = { { name = "Drakescale Plating", count = 1 } } },
                 tasks = {
                     { id = "fitGun", text = "Fit a gun to your ship", event = "fitGun", goal = 1, credits = 800,
-                      hint = "Refit tab: put an Ember Repeater on a free mount." },
+                      hint = Copy.stationTabLabel("refit") .. " tab: put an Ember Repeater on a free mount." },
                     { id = "killPirate", text = "Destroy a pirate ship", event = "killPirate", goal = 1, credits = 800,
                       hint = "Pirates fly in contested and lawless systems. Lock one and fire." },
                     { id = "collectLoot", text = "Collect loot from a wreck", event = "loot", goal = 1, credits = 800,
@@ -1378,7 +1379,7 @@ Config.game = {
                 name = "Asteroid Hideout", kit = "HideoutAnchorKit",
                 classes = { "Refinery", "Factory", "Powerplant" }, lines = 2,
                 isHideout = true,
-                description = "A concealed carved-cave asteroid hideout with a built-in fence, two private lines, and safe harbour even while wanted.",
+                description = "A concealed carved-cave asteroid hideout with a built-in fence, two private lines, and safe harbor even while wanted.",
             },
         },
         -- The order the kinds are offered in
@@ -1637,7 +1638,7 @@ Config.game = {
         },
         ranks = { 12, 36, 75, 130 },
         titles = {
-            security = { "Recognised", "Trusted", "Honoured", "Sworn" },
+            security = { "Recognized", "Trusted", "Honored", "Sworn" },
             pirate   = { "Known", "Blooded", "Made", "Bloodsworn" },
         },
         merit = {

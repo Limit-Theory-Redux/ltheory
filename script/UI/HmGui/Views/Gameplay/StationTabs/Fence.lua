@@ -1,4 +1,5 @@
 local S = require("UI.HmGui.Views.Gameplay.StationTabs.Shared")
+local Copy = require("Shared.Copy")
 local Items, PlayerWallet, PlayerCargo = S.Items, S.PlayerWallet, S.PlayerCargo
 local PlayerFactories = S.PlayerFactories
 local StolenGoods = S.StolenGoods
@@ -218,7 +219,7 @@ function StationTabs.fence(_station, W, H)
                 end
             end)
     end
-    -- Smugglers' fittings: into the hangar, to fit on the SHIP FITTING tab
+    -- Smugglers' fittings: into the hangar, to fit on the Fitting tab
     for _, def in ipairs(fittings) do
         local price = def.startEquilibriumPrice or 5000
         saleRow(def, string.format("a module  ·  in your storage %d", hangar and hangar:count(def.id) or 0), price,
@@ -227,8 +228,8 @@ function StationTabs.fence(_station, W, H)
                         enabled = hangar ~= nil and PlayerWallet:has(price) }) then
                     if hangar and PlayerWallet:remove(price, def.displayName) then
                         hangar:add(def.id, 1)
-                        notify(string.format("%s bought: in your storage here. Fit it on the SHIP FITTING tab.",
-                            def.displayName), true, "trade_buy")
+                        notify(string.format("%s bought: in your storage here. Fit it on the %s tab.",
+                            def.displayName, Copy.stationTabLabel("refit")), true, "trade_buy")
                     end
                 end
             end)
