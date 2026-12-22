@@ -29,7 +29,8 @@ local Productions = require("Shared.Registries.Productions")
 ---@field nextId integer
 
 ---@class PlayerStationActivity
----@field tradeVolume number verified trade volume since last economy tick
+---@field tradeVolume number rolling verified local trade volume
+---@field exportVolume number rolling verified wholesale export volume
 ---@field completedRuns integer completed production runs since last economy tick
 
 ---@class PlayerStations
@@ -213,7 +214,7 @@ end
 function PlayerStations:_activityFor(stationId)
     local act = self._activity[stationId]
     if not act then
-        act = { tradeVolume = 0, completedRuns = 0 }
+        act = { tradeVolume = 0, exportVolume = 0, completedRuns = 0 }
         self._activity[stationId] = act
     end
     return act
@@ -232,6 +233,20 @@ function PlayerStations:recordIncome(key, kind, amount)
         local act = self:_activityFor(station.id)
         act.tradeVolume = act.tradeVolume + amount
     end
+end
+
+--- Note verified regional wholesale export throughput at an owned outpost for
+--- throughput-linked export brokerage rebates (without double-counting in
+--- local `tradeVolume`).
+---@param key string
+---@param amount number
+function PlayerStations:recordExport(key, amount)
+    local station = self:byKey(key)
+    if not station or not amount or amount <= 0 then return end
+    station.income = station.income or { taxes = 0, sales = 0, purchases = 0 }
+    station.income.sales = (station.income.sales or 0) + amount
+    local act = self:_activityFor(station.id)
+    act.exportVolume = act.exportVolume + amount
 end
 
 --- Note completed production runs at an owned outpost for activity-linked
@@ -282,8 +297,9 @@ function PlayerStations:updateEconomy(dt)
     local hours = dtTick / 3600
 
     local PlayerWallet = require("Modules.Economy.Managers.PlayerWallet")
-    local PlayerFactories = package.loaded["Modules.Economy.Managers.PlayerFactories"]
-        or require("Modules.Economy.Managers.PlayerFactories")
+    local windowSec = math.max(cfg.interval, cfg.rollingWindowSec or cfg.interval)
+    local windowShare = math.min(1.0, dtTick / windowSec)
+    local decayKeep = 1.0 - windowShare
 
     local totalUpkeep = 0
     ---@type { station: PlayerStation, raw: number }[]
@@ -291,10 +307,15 @@ function PlayerStations:updateEconomy(dt)
 
     for _, station in ipairs(stations) do
         local act = self._activity[station.id]
-        local tradeVol = act and act.tradeVolume or 0
-        local completedRuns = act and act.completedRuns or 0
+        local tradePool = act and act.tradeVolume or 0
+        local exportPool = act and act.exportVolume or 0
+        local smoothedTrade = tradePool * windowShare
+        local smoothedExport = exportPool * windowShare
         if act then
-            act.tradeVolume = 0
+            act.tradeVolume = tradePool * decayKeep
+            if act.tradeVolume < 1e-6 then act.tradeVolume = 0 end
+            act.exportVolume = exportPool * decayKeep
+            if act.exportVolume < 1e-6 then act.exportVolume = 0 end
             act.completedRuns = 0
         end
 
@@ -313,19 +334,9 @@ function PlayerStations:updateEconomy(dt)
         local isHideout = kindCfg and kindCfg.isHideout == true
         local maxHour = (cfg.maxPerOutpostHour and cfg.maxPerOutpostHour[station.kind]) or 0
         if upkeepPaid and not isHideout and maxHour > 0 then
-            local key = PlayerStations.keyOf(station.id)
-            local activeLines = 0
-            local fRecord = PlayerFactories and PlayerFactories.stations and PlayerFactories.stations[key]
-            if fRecord and fRecord.leases then
-                for _, lease in ipairs(fRecord.leases) do
-                    if lease.running then activeLines = activeLines + 1 end
-                end
-            end
-            local maxLines = math.max(1, self:lines(key))
-            local lineActivity = math.min(maxLines, math.max(activeLines, completedRuns))
-            local tradeBonus = tradeVol * (cfg.tradeRate or 0)
-            local prodBonus = lineActivity * (cfg.perActiveLineHour or 0) * hours
-            local raw = math.min(maxHour * hours, tradeBonus + prodBonus)
+            local tradeBonus = smoothedTrade * (cfg.tradeRate or 0)
+            local exportRebate = smoothedExport * (cfg.exportRebateRate or 0)
+            local raw = math.min(maxHour * hours, tradeBonus + exportRebate)
             if raw > 0 then
                 eligible[#eligible + 1] = { station = station, raw = raw }
             end

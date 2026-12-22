@@ -76,6 +76,26 @@ local Logistics = {
 ---@field dock StationDock|nil a station in the scene
 ---@field jumps integer|nil how far off
 ---@field landed integer|nil the ask with the courier's fee
+---@field brokerage boolean|nil true when sourced via regional input brokerage
+---@field eta number|nil courier travel time in seconds when brokerage = true
+
+---@class (exact) LogisticsInboundParcel
+---@field itemId integer
+---@field units integer
+---@field eta number
+---@field brokerage boolean|nil
+
+---@class (exact) LogisticsBrokerageQuote
+---@field price integer
+---@field maxUnits integer
+---@field eta number
+---@field budget number
+
+---@class (exact) LogisticsBrokerageState
+---@field globalBudget number
+---@field bySystem table<integer, number>
+---@field galaxySystems integer
+---@field initialized boolean
 
 ---@class LogisticsApproval
 ---@field id integer
@@ -100,9 +120,10 @@ local Logistics = {
 ---@field denied table<integer, number> seconds before an item refused is asked about again
 ---@field wants table<integer, number> what nobody here can make, and how many short (not saved)
 ---@field bought { itemId: integer, units: integer, cost: integer, sold?: boolean }[] the last buys and sales (not saved)
----@field inbound { itemId: integer, units: integer, eta: number }[] couriers on the way
----@field outbound LogisticsShipment[] surplus sold to other systems, on its way (Trade Network)
+---@field inbound LogisticsInboundParcel[] couriers on the way
+---@field outbound LogisticsShipment[] surplus sold to other systems, on its way (Trade Network / wholesale)
 ---@field sellSurplus boolean the Quartermaster sells the surplus
+---@field inputBrokerage boolean opt-in regional input brokerage when local asks are empty
 ---@field crewChief boolean
 ---@field directed table<integer, integer> crews the Crew chief has sent after each item
 ---@field security boolean a Security chief
@@ -128,9 +149,10 @@ local Logistics = {
 ---@field approvals LogisticsApproval[]
 ---@field shortFor table<string, number>
 ---@field denied table<string, number>
----@field inbound { itemId: integer, units: integer, eta: number }[]
+---@field inbound LogisticsInboundParcel[]
 ---@field outbound LogisticsShipment[]
 ---@field sellSurplus boolean
+---@field inputBrokerage boolean|nil
 ---@field crewChief boolean
 ---@field security boolean
 ---@field posture "crews"|"split"|"station"
@@ -156,7 +178,9 @@ local Logistics = {
 ---@field units integer
 ---@field credits integer paid on delivery, after the sales tax
 ---@field eta number seconds
----@field ledgerKey string the buying station's (GalaxyEconomy.stations)
+---@field ledgerKey string|nil the buying station's (GalaxyEconomy.stations), nil for regional wholesale
+---@field wholesale boolean|nil true for regional wholesale export shipments
+---@field systemId integer|nil origin system id for regional wholesale exports
 
 ---@class LogisticsOrder
 ---@field id integer
@@ -176,11 +200,222 @@ local function factories() return require("Modules.Economy.Managers.PlayerFactor
 ---@return SovereignResearch
 local function research() return require("Modules.NPC.SovereignResearch") end
 
+---@type LogisticsBrokerageState
+Logistics.brokerageState = {
+    globalBudget = 0,
+    bySystem = {},
+    galaxySystems = 1,
+    initialized = false,
+}
+
+local BROKERAGE_BURST_HOURS = 0.25
+
+---@param galaxySystems integer|nil
+---@return number sysCap, number globalCap, { transitSpread?: number, transitSeconds?: number, perSystemCreditsPerHour?: number, globalCreditsPerHour?: number, galaxyDepthScale?: number }|nil cfg
+local function brokerageCaps(galaxySystems)
+    local b = cfg() and cfg().brokerage
+    if not b then return 0, 0, nil end
+    local depth = math.max(1, galaxySystems or 1)
+    local mult = 1 + math.min(6, depth - 1) * (b.galaxyDepthScale or 0.35)
+    return (b.perSystemCreditsPerHour or 120000) * mult,
+        (b.globalCreditsPerHour or 600000) * mult,
+        b
+end
+
+---@param galaxySystems integer|nil
+local function ensureBrokerageInit(galaxySystems)
+    local st = Logistics.brokerageState
+    if galaxySystems and galaxySystems > 0 then
+        st.galaxySystems = galaxySystems
+    end
+    if not st.initialized then
+        local _, globalCap = brokerageCaps(st.galaxySystems)
+        st.globalBudget = globalCap * BROKERAGE_BURST_HOURS
+        st.bySystem = {}
+        st.initialized = true
+    end
+end
+
+--- Reset regional input brokerage rate-limit buckets.
+---@param galaxySystems integer|nil
+function Logistics:resetBrokerage(galaxySystems)
+    self.brokerageState.initialized = false
+    self.brokerageState.bySystem = {}
+    self.brokerageState.galaxySystems = math.max(1, galaxySystems or 1)
+    ensureBrokerageInit(self.brokerageState.galaxySystems)
+end
+
+--- Advance regional input brokerage demand buckets by `dt` seconds.
+---@param dt number
+---@param galaxySystems integer|nil
+function Logistics:tickBrokerage(dt, galaxySystems)
+    ensureBrokerageInit(galaxySystems)
+    if not dt or dt <= 0 then return end
+    local st = self.brokerageState
+    local sysCap, globalCap = brokerageCaps(st.galaxySystems)
+    if sysCap <= 0 or globalCap <= 0 then return end
+    local hours = dt / 3600
+    st.globalBudget = math.min(globalCap * BROKERAGE_BURST_HOURS, st.globalBudget + globalCap * hours)
+    for sysId, cur in pairs(st.bySystem) do
+        st.bySystem[sysId] = math.min(sysCap * BROKERAGE_BURST_HOURS, cur + sysCap * hours)
+    end
+end
+
+--- Whether a station or rented factory key may use lawful public wholesale and
+--- regional input brokerage networks (concealed hideouts are excluded).
+---@param key string|nil
+---@return boolean
+function Logistics.canUsePublicNetwork(key)
+    if not key then return false end
+    if PlayerStations.isOwnedKey(key) then
+        local outpost = PlayerStations:byKey(key)
+        local kindCfg = outpost and PlayerStations.kindOf(outpost.kind)
+        if kindCfg and kindCfg.isHideout == true then
+            return false
+        end
+    end
+    return true
+end
+
+--- Opt an outpost or rented factory hangar into automated regional input
+--- brokerage for scarce inputs when local station asks are empty.
+---@param key string
+---@param enabled boolean
+---@return boolean ok, string|nil reason
+function Logistics:setInputBrokerage(key, enabled)
+    if enabled and not Logistics.canUsePublicNetwork(key) then
+        return false, "concealed hideouts cannot access lawful regional brokerage"
+    end
+    local record = self:at(key)
+    record.inputBrokerage = enabled == true
+    return true
+end
+
+--- Quote regional input brokerage for `itemId` in `systemId` (landed unit
+--- price with transit spread, courier ETA, and remaining rate-limited units).
+---@param key string
+---@param itemId integer
+---@param systemId integer|nil
+---@param galaxySystems integer|nil
+---@return LogisticsBrokerageQuote|nil
+function Logistics:brokerageQuote(key, itemId, systemId, galaxySystems)
+    if not Logistics.canUsePublicNetwork(key) then return nil end
+    local def = Items:getDefinition(itemId)
+    if not def or def.group == "Waste" then return nil end
+    ensureBrokerageInit(galaxySystems)
+    local st = self.brokerageState
+    local sysCap, _, b = brokerageCaps(st.galaxySystems)
+    if not b or sysCap <= 0 then return nil end
+    local base = def.startEquilibriumPrice or Config.game.trade.defaultPrice
+    local unitPrice = math.max(1, math.ceil(base * (1 + (b.transitSpread or 0.10))))
+    local sysId = systemId or 1
+    local sysBudget = st.bySystem[sysId]
+    if sysBudget == nil then
+        sysBudget = sysCap * BROKERAGE_BURST_HOURS
+        st.bySystem[sysId] = sysBudget
+    end
+    local budget = math.min(sysBudget, st.globalBudget)
+    local maxUnits = math.max(0, math.floor(budget / unitPrice))
+    return {
+        price = unitPrice,
+        maxUnits = maxUnits,
+        eta = b.transitSeconds or 150,
+        budget = budget,
+    }
+end
+
+--- Count units of `itemId` already in transit to `key` via inbound couriers.
+---@param key string
+---@param itemId integer
+---@return integer
+function Logistics:inboundUnits(key, itemId)
+    local record = self.stations[key]
+    if not record then return 0 end
+    local total = 0
+    for _, parcel in ipairs(record.inbound) do
+        if parcel.itemId == itemId then
+            total = total + parcel.units
+        end
+    end
+    return total
+end
+
+--- Order scarce inputs via regional input brokerage for an outpost or rented
+--- factory line. Debits wallet including transit spread and queues an inbound
+--- courier parcel with travel delay.
+---@param key string
+---@param itemId integer
+---@param units integer
+---@param systemId integer|nil
+---@param galaxySystems integer|nil
+---@param events { text: string, good?: boolean, alert?: string, kind?: string }[]|nil
+---@return integer orderedUnits, integer cost
+function Logistics:orderBrokerageInput(key, itemId, units, systemId, galaxySystems, events)
+    if not units or units <= 0 then return 0, 0 end
+    if not Logistics.canUsePublicNetwork(key) then return 0, 0 end
+    local record = self:at(key)
+    if not record.inputBrokerage then return 0, 0 end
+    local sysId = systemId
+    if not sysId and PlayerStations.isOwnedKey(key) then
+        local outpost = PlayerStations:byKey(key)
+        sysId = outpost and outpost.systemId or 1
+    end
+    sysId = sysId or 1
+    local quote = self:brokerageQuote(key, itemId, sysId, galaxySystems)
+    if not quote or quote.maxUnits <= 0 then return 0, 0 end
+    local affordable = math.floor(PlayerWallet.balance / math.max(1, quote.price))
+    local take = math.min(units, quote.maxUnits, affordable)
+    if take <= 0 then return 0, 0 end
+    local cost = take * quote.price
+    local item = Items:getDefinition(itemId)
+    local name = item and item.displayName or "goods"
+    if not PlayerWallet:remove(cost, "Regional input brokerage: " .. name) then
+        return 0, 0
+    end
+    local st = self.brokerageState
+    st.bySystem[sysId] = math.max(0, (st.bySystem[sysId] or 0) - cost)
+    st.globalBudget = math.max(0, st.globalBudget - cost)
+    record.inbound[#record.inbound + 1] = {
+        itemId = itemId,
+        units = take,
+        eta = quote.eta,
+        brokerage = true,
+    }
+    if events then
+        events[#events + 1] = {
+            text = string.format("Regional brokerage dispatched %d %s for %s.", take, name, PlayerWallet.format(cost)),
+        }
+    end
+    return take, cost
+end
+
+--- Queue a regional wholesale export shipment for delayed courier settlement.
+---@param key string
+---@param itemId integer
+---@param units integer
+---@param netCredits integer
+---@param eta number
+---@param systemId integer|nil
+function Logistics:queueWholesaleShipment(key, itemId, units, netCredits, eta, systemId)
+    if units <= 0 or netCredits <= 0 then return end
+    local record = self:at(key)
+    record.outbound[#record.outbound + 1] = {
+        itemId = itemId,
+        units = units,
+        credits = netCredits,
+        eta = math.max(0, eta or 0),
+        ledgerKey = nil,
+        wholesale = true,
+        systemId = systemId,
+    }
+end
+
 --- A new game: no staff.
 function Logistics:reset()
     self.stations = {}
     self.nextOrder = 1
     self.nextApproval = 1
+    self:resetBrokerage(1)
 end
 
 --- Whether the Logistics Office is researched.
@@ -205,8 +440,8 @@ function Logistics:at(key)
         record = { foremen = 0, use = {}, taken = {}, clock = 0, owed = 0, unpaid = false, stalls = {}, pulled = {},
             orders = {}, quartermaster = false, threshold = cfg().quartermaster.threshold, approvals = {},
             shortFor = {}, denied = {}, wants = {}, bought = {}, inbound = {}, outbound = {}, sellSurplus = false,
-            crewChief = false, directed = {}, security = false, posture = "split", losses = {}, repelled = 0,
-            xp = { foremen = 0, quartermaster = 0, crewChief = 0, security = 0 }, role = nil }
+            inputBrokerage = false, crewChief = false, directed = {}, security = false, posture = "split", losses = {},
+            repelled = 0, xp = { foremen = 0, quartermaster = 0, crewChief = 0, security = 0 }, role = nil }
         self.stations[key] = record
     end
     return record
@@ -700,7 +935,12 @@ end
 function Logistics:tick(key, dt, events)
     local record = self.stations[key]
     if not record or dt <= 0 then return end
+    self:tickBrokerage(dt)
     if not PlayerStations:byKey(key) then
+        if record.inputBrokerage or #record.inbound > 0 or #record.outbound > 0 then
+            self:deliver(key, dt, events)
+            return
+        end
         self.stations[key] = nil
         return
     end
@@ -1031,6 +1271,10 @@ function Logistics:buy(key, itemId, units)
             bought, cost = bought + got, cost + spent + fee
         end
     end
+    if bought < units and record.inputBrokerage and Logistics.canUsePublicNetwork(key) then
+        local bGot, bCost = self:orderBrokerageInput(key, itemId, units - bought, outpost.systemId, nil, nil)
+        bought, cost = bought + bGot, cost + bCost
+    end
     return bought, cost
 end
 
@@ -1048,11 +1292,18 @@ function Logistics:deliver(key, dt, events)
         parcel.eta = parcel.eta - dt
         if parcel.eta <= 0 then
             -- Landed: the buyer stocks it and pays
-            local GalaxyEconomy = require("Modules.Economy.Managers.GalaxyEconomy")
-            local ledger = GalaxyEconomy.stations[parcel.ledgerKey]
-            if ledger then ledger.stock[parcel.itemId] = (ledger.stock[parcel.itemId] or 0) + parcel.units end
+            local lk = parcel.ledgerKey
+            if lk then
+                local GalaxyEconomy = require("Modules.Economy.Managers.GalaxyEconomy")
+                local ledger = GalaxyEconomy.stations[lk]
+                if ledger then ledger.stock[parcel.itemId] = (ledger.stock[parcel.itemId] or 0) + parcel.units end
+            end
             local item = Items:getDefinition(parcel.itemId)
-            PlayerWallet:add(parcel.credits, "Quartermaster sold " .. (item and item.displayName or "goods"))
+            local label = parcel.wholesale and "Wholesale export: " or "Quartermaster sold "
+            PlayerWallet:add(parcel.credits, label .. (item and item.displayName or "goods"))
+            if parcel.wholesale and PlayerStations.isOwnedKey(key) then
+                PlayerStations:recordExport(key, parcel.credits)
+            end
             table.insert(record.bought, 1, { itemId = parcel.itemId, units = parcel.units, cost = parcel.credits,
                 sold = true })
             while #record.bought > 8 do table.remove(record.bought) end
@@ -1148,7 +1399,16 @@ function Logistics:supply(key, elapsed, events)
         record.shortFor[id] = (record.shortFor[id] or 0) + elapsed
         local grace = self:crewsOn(key, id) and q.grace * q.crewGrace or q.grace
         if record.shortFor[id] >= grace and not record.denied[id] then
-            local units, cost = price(self:offers(outpost.systemId, id, self:perJump(key)), wants[id])
+            local offers = self:offers(outpost.systemId, id, self:perJump(key))
+            local units, cost = price(offers, wants[id])
+            if units < wants[id] and record.inputBrokerage and Logistics.canUsePublicNetwork(key) then
+                local bq = self:brokerageQuote(key, id, outpost.systemId)
+                if bq and bq.maxUnits > 0 then
+                    local extra = math.min(wants[id] - units, bq.maxUnits)
+                    units = units + extra
+                    cost = cost + extra * bq.price
+                end
+            end
             local item = Items:getDefinition(id)
             local name = item and item.displayName or "goods"
             local pending = nil
@@ -1283,6 +1543,15 @@ function Logistics:sellSurplus(key, events)
             end
         end
         if sold + shipped > 0 then hangar:remove(id, sold + shipped) end
+        -- Clear any remaining surplus into the regional wholesale export channel
+        local remaining = row.units - sold - shipped
+        if remaining > 0 and Logistics.canUsePublicNetwork(key) then
+            local localBid = liveHere and live and live.bid(outpost.systemId, id) or nil
+            local wUnits = MarketSystem:wholesaleExport(key, id, remaining, outpost.systemId, { localBid = localBid })
+            if wUnits > 0 then
+                shipped = shipped + wUnits
+            end
+        end
         if sold > 0 then
             local net = math.floor(gross) - math.floor(gross * tax)
             PlayerWallet:add(net, "Quartermaster sold " .. row.item.displayName)
@@ -1784,10 +2053,11 @@ function Logistics:snapshot()
         local denied = {}
         for id, s in pairs(record.shortFor) do shortFor[tostring(id)] = s end
         for id, s in pairs(record.denied) do denied[tostring(id)] = s end
-        ---@type { itemId: integer, units: integer, eta: number }[]
+        ---@type LogisticsInboundParcel[]
         local inbound = {}
         for _, parcel in ipairs(record.inbound) do
-            inbound[#inbound + 1] = { itemId = parcel.itemId, units = parcel.units, eta = parcel.eta }
+            inbound[#inbound + 1] = { itemId = parcel.itemId, units = parcel.units, eta = parcel.eta,
+                brokerage = parcel.brokerage }
         end
         ---@type LogisticsLoss[]
         local losses = {}
@@ -1798,7 +2068,7 @@ function Logistics:snapshot()
         local outbound = {}
         for _, p in ipairs(record.outbound) do
             outbound[#outbound + 1] = { itemId = p.itemId, units = p.units, credits = p.credits, eta = p.eta,
-                ledgerKey = p.ledgerKey }
+                ledgerKey = p.ledgerKey, wholesale = p.wholesale, systemId = p.systemId }
         end
         ---@type LogisticsApproval[]
         local approvals = {}
@@ -1809,7 +2079,8 @@ function Logistics:snapshot()
             foremen = record.foremen, use = use, taken = taken, clock = record.clock,
             owed = record.owed, unpaid = record.unpaid, orders = orders, quartermaster = record.quartermaster,
             threshold = record.threshold, approvals = approvals, shortFor = shortFor, denied = denied,
-            inbound = inbound, outbound = outbound, sellSurplus = record.sellSurplus, crewChief = record.crewChief,
+            inbound = inbound, outbound = outbound, sellSurplus = record.sellSurplus,
+            inputBrokerage = record.inputBrokerage, crewChief = record.crewChief,
             security = record.security, posture = record.posture, losses = losses, repelled = record.repelled,
             xp = { foremen = record.xp.foremen, quartermaster = record.xp.quartermaster,
                 crewChief = record.xp.crewChief, security = record.xp.security }, role = record.role }
@@ -1823,7 +2094,10 @@ function Logistics:restore(saved)
     self.nextOrder = saved and saved.nextOrder or 1
     self.nextApproval = saved and saved.nextApproval or 1
     for key, s in pairs(saved and saved.stations or {}) do
-        if PlayerStations:byKey(key) then
+        local keepRented = s.inputBrokerage == true
+            or #(s.inbound or {}) > 0
+            or #(s.outbound or {}) > 0
+        if PlayerStations:byKey(key) or keepRented then
             local record = self:at(key)
             record.foremen = s.foremen or 0
             for id, rate in pairs(s.use or {}) do
@@ -1850,12 +2124,13 @@ function Logistics:restore(saved)
                 if num then record.denied[math.floor(num)] = v end
             end
             for _, parcel in ipairs(s.inbound or {}) do record.inbound[#record.inbound + 1] = parcel end
-            for _, parcel in ipairs(s.outbound) do record.outbound[#record.outbound + 1] = parcel end
+            for _, parcel in ipairs(s.outbound or {}) do record.outbound[#record.outbound + 1] = parcel end
             record.sellSurplus = s.sellSurplus == true
+            record.inputBrokerage = s.inputBrokerage == true
             record.crewChief = s.crewChief == true
             record.security = s.security == true
             record.posture = s.posture
-            for _, l in ipairs(s.losses) do record.losses[#record.losses + 1] = l end
+            for _, l in ipairs(s.losses or {}) do record.losses[#record.losses + 1] = l end
             record.repelled = s.repelled
             record.xp = s.xp
             record.role = s.role

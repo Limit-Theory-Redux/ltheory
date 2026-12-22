@@ -9,6 +9,7 @@
 local PlayerStations = require("Modules.Economy.Managers.PlayerStations")
 local PlayerFactories = require("Modules.Economy.Managers.PlayerFactories")
 local PlayerBlueprints = require("Modules.Economy.Managers.PlayerBlueprints")
+local Logistics = require("Modules.Economy.Managers.Logistics")
 
 local PlayerOutposts = {
     id = "player-outposts",
@@ -49,6 +50,8 @@ local function pickBestRecipe(key, ctx)
     local fallback = nil
     ---@type number|nil
     local fallbackRate = nil
+    local numSystems = ctx.systems and #ctx.systems or 1
+    local brokered = Logistics:at(key).inputBrokerage
     for _, recipe in ipairs(recipes) do
         ---@type number
         local cost = 0
@@ -58,17 +61,24 @@ local function pickBestRecipe(key, ctx)
         local stocked = true
         for _, entry in ipairs(recipe.inputs) do
             local seller, ask = ctx.bestQuote(entry.item.id, "ask")
-            if not seller or not ask then ok = false break end
-            local q = ctx.MarketSystem:quote(seller, entry.item.id)
-            if (q and q.askUnits or 0) < entry.count then
+            if seller and ask then
+                local q = ctx.MarketSystem:quote(seller, entry.item.id)
+                if (q and q.askUnits or 0) < entry.count then
+                    stocked = false
+                end
+            elseif brokered then
+                local bq = Logistics:brokerageQuote(key, entry.item.id, 1, numSystems)
+                ask = bq and bq.price or nil
                 stocked = false
             end
+            if not ask then ok = false break end
             cost = cost + ask * entry.count
         end
         if ok then
             for _, entry in ipairs(recipe.outputs) do
                 local _, bid = ctx.bestQuote(entry.item.id, "bid")
-                worth = worth + (bid or 0) * entry.count
+                local wq = ctx.MarketSystem:wholesaleQuote(key, entry.item.id, 1, bid, numSystems)
+                worth = worth + math.max(bid or 0, wq and wq.price or 0) * entry.count
             end
             ---@type number
             local rate = (worth - cost) / math.max(1, recipe.duration)
@@ -93,6 +103,7 @@ function PlayerOutposts.create(ctx)
     local anchor = { id = "o:1:1", kind = "orbit", position = { x = 100, y = 0, z = 0 } }
     local record = PlayerStations:deploy(kind, 1, anchor, "S1")
     local key = record and PlayerStations.keyOf(record.id) or "p:1"
+    Logistics:setInputBrokerage(key, true)
 
     -- Create a headless entity backing the outpost so PlayerFactories:update
     -- can read its workforce (outposts are self-crewed).
@@ -151,6 +162,16 @@ function PlayerOutposts.update(actor, dt, ctx)
     if actor.recipe then
         local hangar = PlayerFactories:hangar(actor.key)
         ctx.useStore(hangar)
+        local numSystems = ctx.systems and #ctx.systems or 1
+
+        local beforeDeliver = ctx.PlayerWallet:get()
+        ---@type { text: string, good?: boolean, alert?: string, kind?: string }[]
+        local deliveryEvents = {}
+        Logistics:deliver(actor.key, dt, deliveryEvents)
+        local settled = ctx.PlayerWallet:get() - beforeDeliver
+        if settled > 0 then
+            actor.earned = actor.earned + settled
+        end
 
         ---@type table<integer, integer>
         local inputReserve = {}
@@ -158,10 +179,18 @@ function PlayerOutposts.update(actor, dt, ctx)
         for _, entry in ipairs(actor.recipe.inputs) do
             local reserve = entry.count * 2
             inputReserve[entry.item.id] = (inputReserve[entry.item.id] or 0) + reserve
-            local short = reserve - hangar:count(entry.item.id)
-            local seller = short > 0 and ctx.bestQuote(entry.item.id, "ask")
-            if seller then
-                ctx.MarketSystem:buyAtMarket(seller, seller.marketKey, entry.item.id, short)
+            local have = hangar:count(entry.item.id) + Logistics:inboundUnits(actor.key, entry.item.id)
+            local short = reserve - have
+            if short > 0 then
+                local seller = ctx.bestQuote(entry.item.id, "ask")
+                if seller then
+                    ctx.MarketSystem:buyAtMarket(seller, seller.marketKey, entry.item.id, short)
+                end
+                local rem = reserve - hangar:count(entry.item.id)
+                    - Logistics:inboundUnits(actor.key, entry.item.id)
+                if rem > 0 then
+                    Logistics:orderBrokerageInput(actor.key, entry.item.id, rem, 1, numSystems, nil)
+                end
             end
         end
         actor.spent = actor.spent + (before - ctx.PlayerWallet:get())
@@ -184,8 +213,20 @@ function PlayerOutposts.update(actor, dt, ctx)
             local reserve = inputReserve[entry.item.id] or 0
             local sellable = hangar:count(entry.item.id) - reserve
             if sellable > 0 then
-                local buyer = ctx.bestQuote(entry.item.id, "bid") or ctx.homeStations[1]
-                ctx.MarketSystem:sellAtMarket(buyer, buyer.marketKey, entry.item.id, sellable)
+                local buyer, localBid = ctx.bestQuote(entry.item.id, "bid")
+                local wq = ctx.MarketSystem:wholesaleQuote(actor.key, entry.item.id, 1, localBid, numSystems)
+                if buyer and localBid and (not wq or localBid >= wq.price) then
+                    ctx.MarketSystem:submit(buyer, buyer.marketKey, "sell", entry.item.id, sellable,
+                        math.floor(localBid), "player", false)
+                end
+                local left = hangar:count(entry.item.id) - reserve
+                if left > 0 and wq then
+                    ctx.MarketSystem:wholesaleExport(actor.key, entry.item.id, left, 1,
+                        { localBid = localBid, galaxySystems = numSystems })
+                elseif left > 0 then
+                    ctx.MarketSystem:sellAtMarket(buyer or ctx.homeStations[1],
+                        (buyer or ctx.homeStations[1]).marketKey, entry.item.id, left)
+                end
             end
         end
         local rev = ctx.PlayerWallet:get() - before
