@@ -140,6 +140,8 @@ local function drawRule()
     Gui:endContainer()
 end
 
+---@param mw number|nil
+---@return string
 local function formatMw(mw)
     if not mw or mw <= 0 then return "0 MW" end
     if mw >= 1000 then return string.format("%.1f GW", mw / 1000) end

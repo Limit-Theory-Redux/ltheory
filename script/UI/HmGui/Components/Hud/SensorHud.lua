@@ -141,6 +141,10 @@ local PANEL_ICON, PANEL_BLOB, MERGED_PANEL_BLOB = 84, 36, 46
 local ECHO_METER = { from = 158.4, sweep = 43.2, gap = 16 } -- the echo meter's arc under the panel (degrees, 0 = up)
 local FONT, FONT_MIN = "RobotoBold", 11
 
+---@param r number
+---@param g number
+---@param b number
+---@return UIRgbColor
 local function rgb(r, g, b) return { r / 255, g / 255, b / 255 } end
 
 --- Colours and looks; public as `UIComponent.SensorHud.style`.
@@ -502,6 +506,11 @@ function TargetHologram.draw(hud, o, frame, cx, cy, r, s, look)
 end
 
 --- The shield ring round the target panel (HologramStyle's Field + Arc).
+---@param cx number
+---@param cy number
+---@param r number
+---@param shield number
+---@param s number
 function TargetHologram.ring(cx, cy, r, shield, s)
     HologramStyle.shieldRing(cx, cy, r, shield, s)
 end
@@ -556,12 +565,15 @@ local function new(_, args)
         hideRadar = args.showRadar == false,
     }
 
+    ---@param newPicture SensorPictureData|nil
+    ---@param dt? number
     function hud:update(newPicture, dt)
         picture = newPicture
         clock = clock + (dt or 0)
         focus.at = clamp(focus.at + (focus.on and 1 or -1) * (dt or 0) / FOCUS.time, 0, 1)
     end
 
+    ---@param on boolean
     function hud:setFocused(on) focus.on = on == true end
 
     function hud:toggleFocus() focus.on = not focus.on end
@@ -622,7 +634,11 @@ local function new(_, args)
             local left, top = X(math.min(x0, x1) - pad), Y(math.min(y0, y1) - pad)
             local w = (math.abs(x1 - x0) + 2 * pad) * s
             local h = (math.abs(y1 - y0) + 2 * pad) * s
+            ---@param x number
+            ---@return number
             local function fx(x) return (X(x) - left) / w end
+            ---@param y number
+            ---@return number
             local function fy(y) return (Y(y) - top) / h end
             Gui:strokeBetween(color(c, alpha), fx(x0), fy(y0), fx(x1), fy(y1), bend or 0, width * s)
             Gui:setFixedSize(w, h)

@@ -39,6 +39,8 @@ local function fitWithSuffix(prefix, dynamic, suffix, font)
     return prefix .. E.truncate(dynamic, font, availW) .. suffix
 end
 
+---@param seconds number|nil
+---@return string
 local function formatClock(seconds)
     seconds = math.max(0, math.floor(seconds or 0))
     return string.format("%d:%02d", math.floor(seconds / 60), seconds % 60)

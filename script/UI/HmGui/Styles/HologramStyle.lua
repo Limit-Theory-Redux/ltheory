@@ -11,6 +11,10 @@
 ---   left: a dashed circle.
 local HologramStyle = {}
 
+---@param r number
+---@param g number
+---@param b number
+---@return number[]
 local function rgb(r, g, b) return { r / 255, g / 255, b / 255 } end
 
 HologramStyle.color = {

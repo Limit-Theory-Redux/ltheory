@@ -126,25 +126,30 @@ end
 
 ---Sizes the cell that was just ended. A cell always fills the grid across the layout
 ---direction.
+---@param horizontal boolean
+---@param kind string
+---@param value number|nil
 local function setCellSize(horizontal, kind, value)
-    if kind == "fixed" then
-        if horizontal then
-            Gui:setFixedWidth(value)
-            Gui:setPercentHeight(100)
-        else
-            Gui:setPercentWidth(100)
-            Gui:setFixedHeight(value)
-        end
-    elseif kind == "fit" then
+    if kind == "fit" then
         if horizontal then
             Gui:setPercentHeight(100)
         else
             Gui:setPercentWidth(100)
         end
-    elseif horizontal then
-        Gui:setPercentSize(value, 100)
-    else
-        Gui:setPercentSize(100, value)
+    elseif value then
+        if kind == "fixed" then
+            if horizontal then
+                Gui:setFixedWidth(value)
+                Gui:setPercentHeight(100)
+            else
+                Gui:setPercentWidth(100)
+                Gui:setFixedHeight(value)
+            end
+        elseif horizontal then
+            Gui:setPercentSize(value, 100)
+        else
+            Gui:setPercentSize(100, value)
+        end
     end
 end
 

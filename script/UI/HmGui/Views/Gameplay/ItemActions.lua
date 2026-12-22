@@ -83,6 +83,9 @@ function ItemActions.list(item, where)
     local hold = PlayerCargo:get()
     ---@type ContextMenuAction[]
     local actions = {}
+    ---@param label string
+    ---@param enabled boolean
+    ---@param run fun(qty: integer)
     local function add(label, enabled, run)
         actions[#actions + 1] = { label = label, enabled = enabled, run = run }
     end

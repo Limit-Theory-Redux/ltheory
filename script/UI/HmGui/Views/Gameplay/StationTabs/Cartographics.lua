@@ -103,11 +103,15 @@ local FILTERS = {
     { id = "submitted",   label = "Submitted" },
 }
 
+---@param tier integer
+---@return Color
 local function tierColor(tier)
     local c = ContractBoard.tierColor(tier)
     return E.rgb(c, 1)
 end
 
+---@param seconds number|nil
+---@return string
 local function clock(seconds)
     seconds = math.max(0, seconds or 0)
     return string.format("%d:%02d", math.floor(seconds / 60), math.floor(seconds % 60))

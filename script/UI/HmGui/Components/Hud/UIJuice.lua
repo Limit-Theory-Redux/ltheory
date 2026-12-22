@@ -85,6 +85,8 @@ local walletState = {
     rollDuration = 0.9,
 }
 
+---@param kindOrRgb string|ColorLike|nil
+---@return number[]
 local function resolveColor(kindOrRgb)
     if type(kindOrRgb) == "string" then
         return UIJuice.COLORS[kindOrRgb] or UIJuice.COLORS.craft
@@ -99,6 +101,8 @@ local function resolveColor(kindOrRgb)
     return UIJuice.COLORS.craft
 end
 
+---@param u number
+---@return number
 local function easeOutCubic(u)
     local inv = 1 - math.max(0, math.min(1, u))
     return 1 - inv * inv * inv

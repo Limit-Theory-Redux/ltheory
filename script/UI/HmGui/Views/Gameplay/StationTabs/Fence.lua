@@ -18,6 +18,11 @@ local StationTabs = {}
 
 --- Sell the fence every illegal unit of an item in the hold and the hangar
 --- here: all of a contraband, only the hot units of anything else.
+---@param itemId integer
+---@param price number
+---@param contraband boolean
+---@param key string|nil
+---@param now number
 local function fenceSell(itemId, price, contraband, key, now)
     local taken = 0
     for _, store in ipairs({ PlayerCargo:get(), key and PlayerFactories:hangar(key) or false }) do

@@ -143,6 +143,8 @@ local function flatten(rows)
     return list
 end
 
+---@param group string
+---@return MenuWidget
 local function resetButton(group)
     return UIComponent.MenuButton {
         x = 56, y = 950, w = 272, h = 42, size = 25,
@@ -152,6 +154,8 @@ local function resetButton(group)
     }
 end
 
+---@param v number
+---@return string
 local function percent(v)
     return string.format("%d%%", math.floor(v * 100 + 0.5))
 end
@@ -167,6 +171,11 @@ local function names(list)
 end
 
 ---A speed effect's checkbox (GameState.render[key], read by SpeedFeelSystem).
+---@param y number
+---@param label string
+---@param key string
+---@param toolTip string
+---@return MenuWidget[]
 local function speedRow(y, label, key, toolTip)
     return checkRow(972, y, label, toolTip,
         function() return GameState.render[key] == true end,
@@ -217,6 +226,11 @@ local interfaceTab = flatten {
 local HUD_COLUMNS = { element = 101, shows = 760, showsW = 420, right = 1254 }
 
 ---A HUD element's row: its name, what it is (dim, under it), and its control.
+---@param y number
+---@param name string
+---@param about string
+---@param control MenuWidget
+---@return MenuWidget[]
 local function hudRow(y, name, about, control)
     return {
         UIComponent.MenuLabel { x = HUD_COLUMNS.element, y = y, h = 40, text = name },

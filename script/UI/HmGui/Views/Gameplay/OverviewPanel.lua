@@ -133,6 +133,11 @@ end
 --- width whatever the text's length.
 ---@type fun(marker: string, entry: OverviewEntry, maxChars: integer, width: number, color: Color, size: number)
 local nameCell
+---@param value string
+---@param width number
+---@param color Color
+---@param size number
+---@param align? AlignHorizontal
 local function cell(value, width, color, size, align)
     E.cell(value, width, E.font(size), color, align)
 end
@@ -167,6 +172,9 @@ nameCell = function(marker, entry, _maxChars, width, color, size)
 end
 
 --- An empty box: a gap, or a bar.
+---@param width number
+---@param height number
+---@param color? Color
 local function box(width, height, color)
     Gui:beginStackContainer()
     Gui:setFixedSize(width, math.max(0, height))
@@ -187,6 +195,10 @@ local function actionsFor(entry)
     local items = {}
     -- (the scan's own key: the same scan without the menu)
     local scanKey = ControlsHelp.keyOf(GeneralActions.SensorScan)
+    ---@param label string
+    ---@param run fun()
+    ---@param enabled? boolean
+    ---@param key? string
     local function add(label, run, enabled, key)
         items[#items + 1] = { label = label, enabled = enabled ~= false, run = run, key = key }
     end
@@ -552,6 +564,10 @@ local function knobGeometry(total, rows)
 end
 
 --- One piece of the track; returns whether it was pressed this frame.
+---@param height number
+---@param color Color
+---@param hoverColor Color
+---@return boolean
 local function trackPiece(height, color, hoverColor)
     Gui:beginStackContainer()
     Gui:setFixedSize(BAR_WIDTH, math.max(0, height))

@@ -77,6 +77,8 @@ function WindowsPanel.resolveStationName(game, stationKey)
     return "Unknown station"
 end
 
+---@param n number
+---@return string
 local function thousands(n)
     local s = tostring(math.floor(n + 0.5))
     local out = s:reverse():gsub("(%d%d%d)", "%1,"):reverse()
@@ -84,6 +86,13 @@ local function thousands(n)
 end
 
 --- A row: `left` on the left, `right` on the right, across `width`.
+---@param left string
+---@param right? string
+---@param width? number
+---@param leftFont? Font
+---@param leftColor? Color
+---@param rightFont? Font
+---@param rightColor? Color
 local function row(left, right, width, leftFont, leftColor, rightFont, rightColor)
     E.splitRow(width or INNER, left, right, {
         leftFont = leftFont or E.font(13),
@@ -94,6 +103,8 @@ local function row(left, right, width, leftFont, leftColor, rightFont, rightColo
 end
 
 --- A row of small caps labels, left and right.
+---@param left string
+---@param right? string
 local function labels(left, right)
     local f = E.font(E.type.label, "medium")
     E.splitRow(INNER, string.upper(left), right and string.upper(right) or nil, {
@@ -105,6 +116,9 @@ local function labels(left, right)
 end
 
 --- A box with a hairline border (dashed look: fainter) around `body`.
+---@param width number
+---@param borderColor? Color
+---@param body fun()
 local function card(width, borderColor, body)
     Gui:beginVerticalContainer()
     Gui:setFixedWidth(width)
@@ -117,6 +131,12 @@ local function card(width, borderColor, body)
 end
 
 --- A stat: a label, a big number with a dim unit, and a thin bar.
+---@param label string
+---@param value string
+---@param unit string
+---@param fraction? number
+---@param color? Color
+---@param width number
 local function stat(label, value, unit, fraction, color, width)
     Gui:beginVerticalContainer()
     Gui:setFixedWidth(width)
@@ -132,6 +152,8 @@ local function stat(label, value, unit, fraction, color, width)
 end
 
 --- An empty-state box: a dim line in a faint border.
+---@param text string
+---@param height? number
 local function empty(text, height)
     Gui:beginStackContainer()
     Gui:setFixedSize(INNER, height or 0)
@@ -143,6 +165,8 @@ local function empty(text, height)
     Gui:endContainer()
 end
 
+---@param state string
+---@return Color
 local function stateColor(state)
     return state == "hostile" and C.hostile or (state == "friendly" and C.friendly or C.sub)
 end
@@ -509,9 +533,13 @@ end
 
 --- Where a standing sits between the worst and the best: a track with
 --- ticks at the two thresholds and a dot at the value.
+---@param value number
+---@param color Color
 local function standingTrack(value, color)
     local cfg = Config.game
     local span = math.max(1e-6, cfg.dispoMax - cfg.dispoMin)
+    ---@param v number
+    ---@return integer
     local function at(v) return math.floor(INNER * (v - cfg.dispoMin) / span + 0.5) end
     Gui:beginStackContainer()
     Gui:setFixedSize(INNER, 6)
@@ -727,6 +755,10 @@ local function holdings(game)
     end
 
     local third = (INNER - 16) / 3
+    ---@param n number
+    ---@param label string
+    ---@param width number
+    ---@param size? number
     local function count(n, label, width, size)
         card(width, C.hair, function()
             Gui:text(tostring(n), E.mono(size or 22), C.text)

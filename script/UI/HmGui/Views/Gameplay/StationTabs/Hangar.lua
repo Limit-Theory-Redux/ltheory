@@ -11,6 +11,9 @@ local StationTabs = {}
 
 local PER_ROW = 3
 
+---@param _station Entity
+---@param W number
+---@param H number
 function StationTabs.hangar(_station, W, H)
     local key = stationKey()
     if not key then

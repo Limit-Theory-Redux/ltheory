@@ -217,6 +217,10 @@ local function mix(a, b, t)
 end
 
 --- Like the stroke shader's fade: 1 within `visible`, 0 beyond `gone`.
+---@param distance number
+---@param visible number
+---@param gone number
+---@return number
 local function fadeAt(distance, visible, gone)
     local t = math.max(0, math.min(1, (math.abs(distance) - visible) / (gone - visible)))
     return 1 - t * t * (3 - 2 * t)
@@ -319,6 +323,8 @@ local function new(_, args)
     end
 
     --- Where speed `v` sits on the scale, in pixels along the arc from 0.
+    ---@param v number
+    ---@return number
     local function along(v)
         if not input then return 0 end
         if v <= input.maxSpeed then
@@ -401,6 +407,9 @@ local function new(_, args)
         local function tick(at, size, col, travel)
             local away = (math.abs(at - here) - TICK_CLEAR.hidden) / (TICK_CLEAR.shown - TICK_CLEAR.hidden)
             away = math.max(0, math.min(1, away))
+            ---@param alpha number
+            ---@param width number
+            ---@param inset? number
             local function add(alpha, width, inset)
                 if alpha <= 0 then return end
                 pieces[#pieces + 1] = { color = E.alpha(col, col.a * alpha), width = width,
@@ -441,6 +450,15 @@ local function new(_, args)
         --- A text right-aligned in a box of `width` x `height` whose right
         --- edge is at `right`, centred on `y`; outlined, so it reads on
         --- any background, and glowing in `glowColor` if given.
+        ---@param text string
+        ---@param font Font
+        ---@param fontSize number
+        ---@param col Color
+        ---@param right number
+        ---@param y number
+        ---@param width number
+        ---@param height number
+        ---@param glowColor? Color
         local function textAt(text, font, fontSize, col, right, y, width, height, glowColor)
             Gui:beginStackContainer()
             Gui:setClipping(false) -- halo and glow reach past the box

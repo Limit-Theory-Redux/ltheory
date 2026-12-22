@@ -16,8 +16,8 @@ View.__index = View
 ---@field close fun(self: UIView, isPageClose?: boolean)
 ---@field onInput fun(self: UIView)
 ---@field onUpdate fun(self: UIView, dt: integer)
----@field onViewClose fun(self: UIView, isPageClose: boolean)
----@field onViewOpen fun(self: UIView, isPageOpen: boolean)
+---@field onViewClose fun(self: UIView, isPageClose?: boolean)
+---@field onViewOpen fun(self: UIView, isPageOpen?: boolean)
 ---@field onBack (fun(self: UIView))|nil
 
 ---@class UIViewConstructor
@@ -57,6 +57,8 @@ function View.new(_, args)
     newView.noDarken = args.noDarken == true
 
 
+    ---@param self UIView
+    ---@param component UIComponent|UILayout|(fun(): UIComponent|UILayout)
     newView.addContent = function(self, component)
         if not component then
             Log.Error("content nil")
@@ -65,12 +67,16 @@ function View.new(_, args)
         table.insert(self.contents, component)
     end
 
+    ---@param self UIView
+    ---@param isPageClose? boolean
     newView.close = function(self, isPageClose)
         if self.onViewClose then
             self:onViewClose(isPageClose)
         end
     end
 
+    ---@param self UIView
+    ---@param isPageOpen? boolean
     newView.open = function(self, isPageOpen)
         if self.onViewOpen then
             self:onViewOpen(isPageOpen)
@@ -83,6 +89,8 @@ function View.new(_, args)
         end
     end
 
+    ---@param self UIView
+    ---@param dt integer
     newView.update = function(self, dt)
         if self.onUpdate then
             -- call onUpdate function before rendering the components

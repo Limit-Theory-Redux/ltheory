@@ -100,6 +100,9 @@ function Shared.stationKey()
     return dock and dock.key or nil
 end
 
+---@param text string
+---@param ok? boolean
+---@param sfxName? string
 function Shared.notify(text, ok, sfxName)
     Sfx.play(sfxName or (ok == false and "ui_error" or "ui_confirm"), 0.75)
     Shared.game():notify(text, ok == false and { 1.0, 0.4, 0.3 } or { 0.6, 0.9, 1.0 })
@@ -108,6 +111,9 @@ end
 
 --- How many of `units` a market here will take (nil reason: all). Hot
 --- goods and contraband go through a hideout's fence, never a market.
+---@param itemId integer
+---@param units integer
+---@return integer, string|nil
 function Shared.lawfulLimit(itemId, units)
     local dock = Shared.game().docked
     local fenceHere = dock and dock.hideout
@@ -167,6 +173,9 @@ end
 --- A one-line text box (StationFrame.textField)
 Shared.textField = StationFrame.textField
 
+---@param station Entity
+---@param itemId integer
+---@param units integer
 function Shared.buyNow(station, itemId, units)
     local key = Shared.stationKey()
     if not key then return end
@@ -186,6 +195,9 @@ function Shared.buyNow(station, itemId, units)
     end
 end
 
+---@param station Entity
+---@param itemId integer
+---@param units integer
 function Shared.sellNow(station, itemId, units)
     local key = Shared.stationKey()
     if not key then return end
@@ -229,6 +241,11 @@ function Shared.sellNow(station, itemId, units)
     end
 end
 
+---@param station Entity
+---@param side "buy"|"sell"
+---@param itemId integer
+---@param units integer
+---@param price integer
 function Shared.placeOrder(station, side, itemId, units, price)
     local key = Shared.stationKey()
     if not key then return end

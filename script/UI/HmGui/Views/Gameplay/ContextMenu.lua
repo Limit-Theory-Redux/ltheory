@@ -110,6 +110,8 @@ local function quantityRow(m, menuW)
     field:render()
     Gui:endContainer()
     Gui:text("of " .. tostring(m.max), font(12), C.dim)
+    ---@param label string
+    ---@param value integer
     local function chip(label, value)
         Gui:beginStackContainer()
         Gui:setPadding(6, 2)

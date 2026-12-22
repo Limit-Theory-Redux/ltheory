@@ -21,11 +21,15 @@ local StationTabs = {}
 local KIND_ICONS = { courier = "cargo", procure = "cargo", mining = "miner", escort = "ship", raid = "weapon",
     hit = "weapon", smuggle = "cargo", salvage = "asteroid", survey = "station" }
 
+---@param kind string
+---@return Color
 local function kindColor(kind)
     local c = ContractBoard.kindColor(kind)
     return E.rgb(c, 1)
 end
 
+---@param tier integer
+---@return Color
 local function tierColor(tier)
     local c = ContractBoard.tierColor(tier)
     return E.rgb(c, 1)
@@ -46,6 +50,8 @@ local function drawTierBadge(tier, tierName)
     Gui:endContainer()
 end
 
+---@param seconds number
+---@return string
 local function clock(seconds)
     seconds = math.max(0, seconds)
     return string.format("%d:%02d", math.floor(seconds / 60), math.floor(seconds % 60))
