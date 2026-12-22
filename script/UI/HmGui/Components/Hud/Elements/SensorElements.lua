@@ -99,7 +99,7 @@ defineSensorElement {
     id = "target-panel", name = "Target panel", kind = "target",
     about = "What your sensor knows of your target, bottom right.",
     anchor = "br", home = { 1720, 858 },
-    box = { -140, -184, 140, 172 },
+    box = { -140, -184, 140, 187 }, -- down to the shield and hull numbers under the panel
     text = true,
     news = { "target", "tier", "scan" },
     draw = function(ctx) SensorTargetPanel.render(ctx) end,
