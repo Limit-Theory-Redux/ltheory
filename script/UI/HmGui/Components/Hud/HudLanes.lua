@@ -31,6 +31,10 @@ local bottomCenterRight = nil
 ---@type number|nil
 local bottomLeftTop = nil
 
+--- Leftmost reserved x (pixels from left) in the right-edge lane (e.g. OverviewPanel), or nil.
+---@type number|nil
+local rightEdgeLeft = nil
+
 --- Resolve the active HUD scale factor (design px -> window px).
 ---@param scale? number
 ---@return number
@@ -89,6 +93,7 @@ function HudLanes.beginFrame()
     bottomCenterLeft = nil
     bottomCenterRight = nil
     bottomLeftTop = nil
+    rightEdgeLeft = nil
 end
 
 --- Reserve space down to `bottomY` (window pixels) in the top-center lane.
@@ -241,6 +246,42 @@ function HudLanes.bottomLeftNextBottom(defaultBottomDesignPx, gapDesignPx, scale
         return nextBottom
     end
     return defaultBottomDesignPx
+end
+
+--- Reserve horizontal space from `leftX` (window pixels) to the right edge of the screen.
+---@param leftX number
+function HudLanes.reserveRightEdge(leftX)
+    if not rightEdgeLeft or leftX < rightEdgeLeft then
+        rightEdgeLeft = leftX
+    end
+end
+
+--- Leftmost reserved x in the right-edge lane (window pixels), or nil if free.
+---@return number|nil
+function HudLanes.rightEdgeLeft()
+    return rightEdgeLeft
+end
+
+--- Available horizontal width (design pixels) in the right-center lane between
+--- `winW / 2 + centerClearanceDesignPx` and `rightEdgeLeft - gapDesignPx` (or
+--- `winW - defaultRightMarginDesignPx` when no right-edge panel is reserved).
+--- Returns `(availWidthDesignPx, leftDesignPx)`.
+---@param centerClearanceDesignPx number
+---@param gapDesignPx? number
+---@param defaultRightMarginDesignPx? number
+---@param scale? number
+---@param winW? number
+---@return number availWidthDesignPx, number leftDesignPx
+function HudLanes.rightCenterAvailableWidth(centerClearanceDesignPx, gapDesignPx, defaultRightMarginDesignPx, scale, winW)
+    local s = HudLanes.scale(scale)
+    local w = winW or (Window and Window:width()) or 1920
+    local gapPx = HudLanes.toWindowPx(gapDesignPx or 16, s)
+    local defaultMarginPx = HudLanes.toWindowPx(defaultRightMarginDesignPx or 32, s)
+    local leftPx = w * 0.5 + HudLanes.toWindowPx(centerClearanceDesignPx, s)
+    local limitPx = rightEdgeLeft and (rightEdgeLeft - gapPx) or (w - defaultMarginPx)
+    local avail = HudLanes.toDesignPx(limitPx - leftPx, s)
+    if avail < 0 then avail = 0 end
+    return avail, HudLanes.toDesignPx(leftPx, s)
 end
 
 return HudLanes
