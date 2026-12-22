@@ -209,7 +209,7 @@ function StationTabs.bounties(_station, W, H)
         if not c.revenge then
             Gui:beginStackContainer()
             Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
-            if button("ABANDON", { height = 30, size = StationFrame.type.caption, pad = 8 }) then BountyBoard:abandon(c) end
+            if button("ABANDON", { height = 30, size = StationFrame.type.caption, pad = 8, kind = "danger", hold = true }) then BountyBoard:abandon(c) end
             Gui:endContainer()
         end
         Gui:endContainer()

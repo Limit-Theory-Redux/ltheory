@@ -579,15 +579,18 @@ local function holdState(key, hover)
     return held, false, false
 end
 
----@type { text: string, at: number }|nil
+---@type { text: string, at: number, x?: number, y?: number }|nil
 local holdPopup = nil
+---@type string|nil
+local lastActiveTab = nil
 
 --- A button. opts: kind "primary" (accent fill), "outline" (accent edge),
 --- "on" (selected: accent on slate), "danger" (destructive: error red),
 --- else plain; width, height, size,
 --- enabled; hold (held for a moment to go off, a ring filling: for what
 --- is hard to take back); popupHold (show hold hint as a floating popup
---- instead of shifting adjacent controls). Returns whether it was clicked
+--- instead of shifting adjacent controls; defaults to true when `hold` is
+--- enabled unless explicitly set to false). Returns whether it was clicked
 --- (or held through).
 --- A label in capitals is shown in sentence case (`sentence`).
 ---@param label string
@@ -596,9 +599,10 @@ local holdPopup = nil
 function StationFrame.button(label, opts)
     opts = opts or {}
     local enabled = opts.enabled ~= false
+    local usePopupHold = opts.popupHold == true or (opts.hold == true and opts.popupHold ~= false)
     buttonNo = buttonNo + 1
     local index = buttonNo
-    local why = not opts.popupHold and failureFor(index, label) or nil
+    local why = not usePopupHold and failureFor(index, label) or nil
     if why then
         Gui:beginHorizontalContainer()
         Gui:setSpacing(px(12))
@@ -694,8 +698,9 @@ function StationFrame.button(label, opts)
     if opts.hold then
         wasClicked = fired
         if tapped and not fired then
-            if opts.popupHold then
-                holdPopup = { text = "Hold to confirm", at = Motion.now() }
+            if usePopupHold then
+                local mp = Input:mouse():position()
+                holdPopup = { text = "Hold to confirm", at = Motion.now(), x = mp and mp.x or nil, y = mp and mp.y or nil }
             else
                 lastClick = { frame = frameNo, index = index, label = label }
                 StationFrame.failed("Hold to confirm")
@@ -706,7 +711,7 @@ function StationFrame.button(label, opts)
     end
     if fired then
         Sfx.play("ui_confirm", 0.6)
-        if opts.popupHold then holdPopup = nil end
+        holdPopup = nil
     end
     if wasClicked then
         if not opts.hold then Sfx.play("ui_click", 0.7) end
@@ -1949,6 +1954,7 @@ local function tabStrip(args)
         Gui:endContainer()
         if clicked(hover) and not active and args.onTab then
             Sfx.play("ui_hover", 0.75)
+            holdPopup = nil
             args.onTab(tab.id)
         end
     end
@@ -1998,8 +2004,13 @@ function StationFrame.draw(args)
         for i, tab in ipairs(args.tabs) do if tab.id == args.active then at = i end end
         local tab = args.tabs[(at - 1 + nav.tab) % #args.tabs + 1]
         Sfx.play("ui_hover", 0.75)
+        holdPopup = nil
         args.onTab(tab.id)
         args.active = tab.id
+    end
+    if args.active ~= lastActiveTab then
+        lastActiveTab = args.active
+        holdPopup = nil
     end
     Gui:beginStackContainer()
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
@@ -2032,22 +2043,57 @@ function StationFrame.draw(args)
 
     Gui:endContainer()
 
-    -- Floating hold-to-confirm popup anchored just below the top-right UNDOCK button
+    -- Floating hold-to-confirm popup anchored near the cursor (clamped to window bounds),
+    -- falling back to below the top-right UNDOCK button when no pointer coordinates exist.
     if holdPopup then
         local age = Motion.now() - holdPopup.at
         if age >= 2.2 then
             holdPopup = nil
         else
             local fade = age > 1.7 and math.max(0, (2.2 - age) / 0.5) or 1
-            Gui:beginStackContainer()
-            Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Top)
-            Gui:setMarginEx(0, px(HEADER_H - 14), px(PAD), 0)
-            Gui:setPadding(px(12), px(6))
-            Gui:setBackgroundColor(EdgeStyle.alpha(EC.bgSolid, 0.96 * fade))
-            Gui:setBorderWidth(1)
-            Gui:setBorderColor(EdgeStyle.alpha(C.ERROR, 0.85 * fade))
-            txt(holdPopup.text, F.BODY_SEMI, 12, EdgeStyle.alpha(C.ERROR, fade))
-            Gui:endContainer()
+            local padX, padY = px(12), px(6)
+            if holdPopup.x and holdPopup.y then
+                local win = Window:size()
+                local winW, winH = win.x, win.y
+                local fontSize = math.max(StationFrame.MIN_EFFECTIVE_PX, px(math.max(StationFrame.type.caption, 12)))
+                local ts = Cache.Font(F.BODY_SEMI, fontSize):getSize(holdPopup.text)
+                local popupW = ts.z + padX * 2 + 2
+                local popupH = math.max(ts.w, fontSize) + padY * 2 + 2
+                local margin = 8
+                local gapX = 12
+
+                local x = holdPopup.x + gapX
+                if x + popupW > winW - margin then
+                    x = holdPopup.x - popupW - gapX
+                end
+                local y = holdPopup.y - 6
+                if y + popupH > winH - margin then
+                    y = winH - popupH - margin
+                end
+                x = math.max(margin, math.min(winW - popupW - margin, x))
+                y = math.max(margin, math.min(winH - popupH - margin, y))
+
+                Gui:beginLayerAtPos(Vec2f(x, y))
+                Gui:beginStackContainer()
+                Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Top)
+                Gui:setPadding(padX, padY)
+                Gui:setBackgroundColor(EdgeStyle.alpha(EC.bgSolid, 0.96 * fade))
+                Gui:setBorderWidth(1)
+                Gui:setBorderColor(EdgeStyle.alpha(C.ERROR, 0.85 * fade))
+                txt(holdPopup.text, F.BODY_SEMI, 12, EdgeStyle.alpha(C.ERROR, fade))
+                Gui:endContainer()
+                Gui:endLayer()
+            else
+                Gui:beginStackContainer()
+                Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Top)
+                Gui:setMarginEx(0, px(HEADER_H - 14), px(PAD), 0)
+                Gui:setPadding(padX, padY)
+                Gui:setBackgroundColor(EdgeStyle.alpha(EC.bgSolid, 0.96 * fade))
+                Gui:setBorderWidth(1)
+                Gui:setBorderColor(EdgeStyle.alpha(C.ERROR, 0.85 * fade))
+                txt(holdPopup.text, F.BODY_SEMI, 12, EdgeStyle.alpha(C.ERROR, fade))
+                Gui:endContainer()
+            end
         end
     end
 
