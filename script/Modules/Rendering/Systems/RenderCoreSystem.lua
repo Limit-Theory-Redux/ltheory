@@ -87,18 +87,6 @@ local scratchPos = Position()
 ---@type table<integer, string>
 local PASS_NAMES = {}
 
--- Hash-safe table clear for `bodyFade` double-buffering: LuaJIT's C
--- `table.clear` clears both array and hash parts in place without
--- reallocating capacity, whereas `TableEx.lua`'s global `table.clear`
--- only clears sequential indices `1..#t`.
-local okClear, clearHashTable = pcall(require, 'table.clear')
-if not okClear or type(clearHashTable) ~= 'function' then
-    ---@param t table<EntityId, number>
-    clearHashTable = function(t)
-        for k in pairs(t) do t[k] = nil end
-    end
-end
-
 --- Profiling: draw the material types with a `timedPass` in passes of their
 --- own (`Config.render.debug.timedPasses`, env MERIDIAN_TIMED_PASSES).
 ---@return boolean
@@ -214,9 +202,6 @@ local BACKDROP_BLUR_WIDTH = 6
 ---@field dsResY integer
 ---@field postShadersWarm boolean|nil
 ---@field passRenderFns RenderCoreRenderFnList
----@field bodyFade table<EntityId, number>|nil
----@field bodyFadeA table<EntityId, number>
----@field bodyFadeB table<EntityId, number>
 ---@field passDescCache table<Tex2D, table<string, table<integer, RenderPassDesc>>>
 ---@field passes table<RenderingPassName, RenderCorePassSpec>
 ---@field frameTimes number[]
@@ -253,14 +238,6 @@ function RenderCoreSystem:registerVars()
     -- table can have stale entries past the current frame's count).
     self.scene         = SceneList.Create()
     self.passRenderFns = { n = 0 }
-    -- Double-buffered per-entity fade state (`buildPassLists`): reused in
-    -- place across frames to avoid per-frame hash-table allocations.
-    ---@type table<EntityId, number>|nil
-    self.bodyFade      = nil
-    ---@type table<EntityId, number>
-    self.bodyFadeA     = {}
-    ---@type table<EntityId, number>
-    self.bodyFadeB     = {}
     -- Profiling (`Config.render.debug.timedPasses`): the draws of material
     -- types with a `timedPass`, in scene passes of their own, by pass label
     ---@type table<string, RenderCoreTimedList>
@@ -874,6 +851,9 @@ function RenderCoreSystem:buildPassLists(dt)
     local scene = self.scene
     local passRenderFns = self.passRenderFns
 
+    local fadeCfg = Config.render.fade
+    local fadeSeconds = (fadeCfg and fadeCfg.enabled) and (fadeCfg.seconds or 0) or 0
+    scene:setFade(dt or 0, fadeSeconds)
     scene:reset()
     self:setFarDots()
     passRenderFns.n = 0
@@ -884,16 +864,6 @@ function RenderCoreSystem:buildPassLists(dt)
     end
 
     local eye = CameraManager:getEye()
-    local fadeCfg = Config.render.fade
-    local fadeSeconds = (fadeCfg and fadeCfg.enabled and dt and dt > 0) and (fadeCfg.seconds or 0) or 0
-    local fadeStep = fadeSeconds > 0 and (dt / fadeSeconds) or 0
-    local prevFade = self.bodyFade
-    ---@type table<EntityId, number>|nil
-    local nextFade = nil
-    if fadeSeconds > 0 then
-        nextFade = (prevFade == self.bodyFadeA) and self.bodyFadeB or self.bodyFadeA
-        clearHashTable(nextFade)
-    end
 
     for entity in Registry:view(RenderComp) do
         local rend = entity:get(RenderComp)
@@ -934,32 +904,22 @@ function RenderCoreSystem:buildPassLists(dt)
             ---@type SceneTransform|nil
             local t = nil
             if rb then
+                if rend.atOnce and rend:takeAppearAtOnce() then
+                    scene:showNow(entity.id)
+                end
                 t = scene:addBody(rb, scale, eye, boundOf(meshes), entity.id)
                 if not t then goto next_entity end
+            elseif rend.atOnce then
+                rend:takeAppearAtOnce()
             end
 
-            local fadeVal = 0.0
-            if nextFade then
-                if rend.atOnce and rend:takeAppearAtOnce() then
-                    fadeVal = 0.0
-                elseif prevFade then
-                    local prev = prevFade[entity.id]
-                    if prev == nil then
-                        fadeVal = 1.0
-                    elseif prev > 0.0 then
-                        fadeVal = math.max(0.0, prev - fadeStep)
-                    end
-                end
-                nextFade[entity.id] = fadeVal
-            end
-
+            local fadeVal = t and t.fade or 0.0
             ---@type integer
             local index
             if t then
-                t.fade = fadeVal
                 index = t.index
             else
-                index = fillTransform(scene, nil, -1, eye, fadeVal)
+                index = fillTransform(scene, nil, -1, eye, 0.0)
             end
             for mi = 1, #meshes do
                 local meshmat = meshes[mi]
@@ -981,7 +941,6 @@ function RenderCoreSystem:buildPassLists(dt)
         end
         ::next_entity::
     end
-    self.bodyFade = nextFade
 end
 
 -- Post-processing helpers
