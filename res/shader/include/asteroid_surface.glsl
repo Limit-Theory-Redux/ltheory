@@ -40,7 +40,7 @@ float asFbm(vec3 p, float freq, int octaves, float px, uint salt) {
   for (int i = 0; i < 5; i++) {
     if (i >= octaves) break;
     float seen = 1.0 - smoothstep(0.25, 0.6, px * freq);
-    if (seen > 0.0) a += w * seen * gradNoise(p * freq, salt + uint(i));
+    if (seen > 0.0) a += w * seen * asNoise(p * freq, salt + uint(i)).x;
     tw += w;
     w *= 0.5;
     freq *= 2.13;
@@ -50,8 +50,8 @@ float asFbm(vec3 p, float freq, int octaves, float px, uint salt) {
 
 // Three planes the rock breaks along, about square to each other, by its salt.
 mat3 asJoints(uint salt) {
-  vec3 h = cellHash(vec3(3.0, 5.0, 7.0), salt) * 2.0 - 1.0;
-  vec3 k = cellHash(vec3(11.0, 2.0, 5.0), salt) * 2.0 - 1.0;
+  vec3 h = asHash(vec3(3.0, 5.0, 7.0), salt) * 2.0 - 1.0;
+  vec3 k = asHash(vec3(11.0, 2.0, 5.0), salt) * 2.0 - 1.0;
   vec3 a = normalize(h + vec3(1e-3));
   vec3 b = normalize(cross(a, k + vec3(0.0, 2e-3, 0.0)));
   return mat3(a, normalize(b + 0.25 * k), normalize(cross(a, b) - 0.2 * h));
@@ -92,9 +92,9 @@ void asOre(inout AsSurface s, inout AsGround g, vec3 p, vec3 px, vec3 py, float 
   float seen = asSeen(0.1, foot);
   vec3 q = p;
   if (seen > 0.0) {
-    vec4 w1 = gradNoiseDAt(floor(p * 4.3), fract(p * 4.3), salt + 201u);
-    vec4 w2 = gradNoiseDAt(floor(p * 13.0), fract(p * 13.0), salt + 202u);
-    q += seen * (0.006 * w1.yzw + 0.0025 * w2.yzw) + g.shift;
+    vec4 w1 = asNoise(p * 4.3, salt + 201u);
+    vec4 w2 = asNoise(p * 13.0, salt + 202u);
+    q += seen * (0.006 * w1.yzw + 0.0035 * w2.yzw) + g.shift;
   }
   vec2 v = asVein(q, ore.xform);
   float reach = 0.035 + 0.075 * rich;
@@ -111,19 +111,20 @@ void asOre(inout AsSurface s, inout AsGround g, vec3 p, vec3 px, vec3 py, float 
   float zone = 1.0 - smoothstep(0.1 * width, width, v.y + 1.6 * width * (0.5 - patch_));
   float bare = mix(1.0 - 0.85 * smoothstep(0.35, 0.85, dust), 1.0, 0.75 * zone) * (1.0 - 0.8 * g.stone);
   float tone = lum(s.albedo);
-  float dirt = clamp(0.2 + 4.5 * tone, 0.36, 1.0) * g.shade;  // darker in darker rock: its own dirt is in it
+  float dirt = clamp(0.25 + 5.0 * tone, 0.48, 1.0) * g.shade;  // darker in darker rock: its own dirt is in it
   float stain = min(0.95 * ore.b.y, 0.7) * zone * (0.35 + 0.65 * bare);
-  s.albedo = mix(s.albedo, ore.c.rgb * clamp(2.6 * tone, 0.11, 0.7), stain);
+  s.albedo = mix(s.albedo, ore.c.rgb * clamp(2.6 * tone, 0.17, 0.7), stain);
   // The seams, never thinner than a pixel sees: fainter instead
-  float ragged = 2.2 * (asFbm(p, 70.0, 3, foot, salt + 216u) - 0.5) + 0.3 * (grit - 0.5);
+  float ragged = 9.0 * (asFbm(p, 70.0, 5, foot, salt + 216u) - 0.5) + 0.3 * (grit - 0.5);
   float half_ = mix(0.25, 0.9 + 0.7 * rich, lens);
   float wide = across * foot;
   float soft = clamp(0.6 * wide, 0.2, 4.0);
   float seam = (1.0 - smoothstep(half_ - soft, half_ + soft, abs(v.x) + ragged * half_)) * cut
              * min(1.0, 1.8 * half_ / max(wide, 1e-3)) * smoothstep(0.0, 0.3, lens)
-             * mix(0.65, 1.0, smoothstep(0.35, 0.6, patch_));
+             * mix(0.65, 1.0, smoothstep(0.35, 0.6, patch_))
+             * mix(0.15, 1.0, smoothstep(0.47, 0.545, asFbm(p, 38.0, 5, foot, salt + 241u) + 0.1 * (grit - 0.5)));
   // Ore through the broken ground beside them, in specks and blebs; finer than the pixels, their share of it
-  float bleb = asFbm(p, 90.0, 3, foot, salt + 231u) + 0.3 * (grit - 0.5);
+  float bleb = asFbm(p, 90.0, 5, foot, salt + 231u) + 0.3 * (grit - 0.5);
   float speck = mix(smoothstep(0.56, 0.68, bleb), 0.3, smoothstep(0.004, 0.012, foot));
   float strewn = zone * mix(0.25, 0.9, rich) * mix(0.4, 1.0, lens)
                * max(speck * (1.0 - g.stone), 0.8 * g.stone * step(0.6, stoneId));
@@ -160,7 +161,7 @@ AsSurface asteroidSurface(vec3 p, vec3 n, vec3 px, vec3 py, vec3 view, float met
   float foot = max(max(length(px), length(py)), 1e-7);
   // What the layers of cells go by: on ground seen at a slant, a little finer than its longest side
   float fine = clamp(min(length(px), length(py)), 0.6 * foot, foot);
-  AsGround g = AsGround(n, 0.0, 1.0, 1.0, 0.0, 0.0, vec3(0.0));
+  AsGround g = AsGround(n, 0.0, 1.0, 1.0, 0.0, 0.0, 1.0, vec3(0.0));
 
   // Broad patches: what is dusty and what is bare, and the rock's own mottling
   float broad = asFbm(p, 2.1, 4, foot, salt + 1u);
@@ -205,13 +206,17 @@ AsSurface asteroidSurface(vec3 p, vec3 n, vec3 px, vec3 py, vec3 view, float met
   float stoneId = 0.0;
   cell = stones;
   for (int i = 0; i < 7; ++i) {
-    float seen = asSeen(cell, fine);
+    // On a stone's side seen almost along it, the stones on it would be drawn out into lines
+    float seen = asSeen(cell, fine * g.squeeze) * (1.0 - smoothstep(2.5, 6.0, g.squeeze));
     if (seen <= 0.0 || i >= most) break;
     asStones(g, p, view, cell, level + 0.12 * g.stone, surfD.x, surfE.x, joints, 0.0, fine, seen, salt + 71u + uint(i));
     level -= 0.02;
     cell *= 0.37;
   }
   stoneId = fract(g.shade * 7.31);
+
+  // What is finer than the pixels on a steep face of a stone is left out there too
+  foot *= g.squeeze;
 
   // Grit: the finest relief the pixels hold, octaves of it that hand over to finer ones. Creased on
   // rock, soft in dust
@@ -225,7 +230,7 @@ AsSurface asteroidSurface(vec3 p, vec3 n, vec3 px, vec3 py, vec3 view, float met
     float a = 0.0;
     for (int i = 0; i < 3; ++i) {
       float f = exp2(-(at + float(i)));
-      vec4 w = gradNoiseDAt(floor(p * f), fract(p * f), salt + 151u + uint(int(at) + i + 64));
+      vec4 w = asNoise(p * f, salt + 151u + uint(int(at) + i + 64));
       float k = i == 0 ? 0.8 * (1.0 - t) : (i == 1 ? mix(1.0, 0.8, t) : t);
       float crease = clamp(-w.x * 5.0, -1.0, 1.0);
       slope += k * w.yzw * mix(1.0, crease, 0.6 * hard);

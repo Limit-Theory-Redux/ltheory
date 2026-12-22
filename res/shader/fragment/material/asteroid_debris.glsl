@@ -7,10 +7,14 @@
 // pocket (vertex/wvp_asteroid_rubble): the field's variant surface (include/asteroid_surface)
 // without the ore, its stones sized by the metre, tinted per rock.
 #define AS_NO_ORE
+#group 1
+uniform sampler3D texNoise;   // GroundNoise
+
 #include asteroid_surface
 
 in float vertScale;
 in float vertJitter;
+in vec3 vertView;
 in vec4 vSurfA;
 in vec4 vSurfB;
 in vec4 vSurfC;
@@ -45,7 +49,7 @@ void main() {
   vec3 px = dFdx(vertPos), py = dFdy(vertPos);
   vec3 n = normalize(vertNormal);
   float metres = vertScale * vSurfD.w;
-  vec3 view = asToObject(normalize(eye - pos), px, py, dpx, dpy);
+  vec3 view = normalize(vertView);
   AsSurface s = asteroidSurface(vertPos, n, px, py, view, metres, ao, sA, sB, vSurfC, vSurfD, vSurfE,
                                 asStoneCell(metres), 3);
   // About one rock in ten is a fresh chip: brighter, less dusty rock or ice that

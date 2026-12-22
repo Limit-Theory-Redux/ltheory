@@ -19,6 +19,8 @@ layout(location = 10) in uint instanceIndex;
 
 out float vertScale;
 out float vertJitter;
+// From here to the eye, in the axes of the mesh (any length)
+out vec3 vertView;
 out vec4 vSurfA;
 out vec4 vSurfB;
 out vec4 vSurfC;
@@ -44,6 +46,7 @@ void main() {
     gl_Position = vec4(0.0, 0.0, -2.0, 1.0);
     pos = vec3(0.0);
     normal = vec3(0.0, 0.0, 1.0);
+    vertView = normal;
     return;
   }
   vec4 c1 = texelFetch(placeB, at, 0);
@@ -51,6 +54,7 @@ void main() {
   dbPlacedVertex(c0, c1, c2, vertex_position, vertex_normal, wp, wn);
   normal = wn;
   pos = wp;
+  vertView = dbRotate(vec4(-c1.xyz, c1.w), eye - wp) / c2.xyz;
   gl_Position = mProj * (mView * vec4(wp, 1.0));
   VS_END
 }

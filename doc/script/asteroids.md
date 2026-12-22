@@ -152,11 +152,16 @@ belts and debris however they are turned and scaled. The function itself takes n
 **Slanted ground.** A stone is drawn where the line of sight meets it (`asStones`, `view`), not where it
 stands on the ground, so stones stand up and hide what lies behind them on ground seen at a slant. They have
 no outline against the sky and cast no shadow: the boulders of the mesh do.
+The direction to the eye comes from the transform (`vertView`), not from screen derivatives, whose rounding
+would move the stones from pixel to pixel. A stone's side seen almost along it holds more ground per pixel than
+the rock under it (`AsGround.squeeze`): what lies on it fades out by that larger footprint.
 
-**Cost.** The layers of cells are the dear part, and only a rock that fills much of the screen shows them all.
-A layer looks at the eight cells round a point with one hash each, and works out only the two stones whose
-middles are nearest for their size (`asStone`). What breaks the straight edges is a few sines (`asBend`), not
-noise. Cracks and frost stop early where there can be none.
+**Cost.** Noise is read from a small tiling volume (`GroundNoise`, which planet terrain shares): one filtered
+read an octave, its value and its gradient, in place of the eight hashed corners of a lattice. So the layers of
+cells are the dear part, and only a rock that fills much of the screen shows them all. A layer looks at the
+eight cells round a point with one cheap hash each, and works out only the two stones whose middles are nearest
+for their size (`asStone`). What breaks the straight edges is a few sines (`asBend`). Cracks and frost stop
+early where there can be none.
 
 **Composition** (`compositions`) sets the colours and how the ground takes light:
 

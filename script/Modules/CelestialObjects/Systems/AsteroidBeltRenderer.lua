@@ -5,6 +5,7 @@ local AsteroidMeshPool  = require("Modules.CelestialObjects.Systems.AsteroidMesh
 local Pipelines = require("Render.Pipelines")
 local AsteroidOre = require("Modules.CelestialObjects.Systems.AsteroidOre")
 local AsteroidSpinSystem = require("Modules.CelestialObjects.Systems.AsteroidSpinSystem")
+local GroundNoise       = require("Modules.CelestialObjects.GroundNoise")
 
 --- AsteroidBeltRenderer — performant batch renderer for asteroid belts/rings.
 --- Chunked instancing (article-derived): asteroids are partitioned into
@@ -399,6 +400,7 @@ function AsteroidBeltRenderer.createRenderFn(asteroidData, set)
         local matGroup = BindGroupDesc.Create(shader, 1)
         local veinTex = (v.veins and v.veins.tex) or AsteroidOre.noVeins()
         matGroup:texture('texVeins', veinTex:view(), Samplers.LinearClamp)
+        matGroup:texture('texNoise', GroundNoise.volume():view(), Samplers.LinearMipRepeat)
         local instGroup = BindGroupDesc.Create(shader, 2)
         local staticTex = buildStaticTex(asteroidData, list)
         instGroup:texture('instanceDataTex', staticTex:view(), Samplers.Point)

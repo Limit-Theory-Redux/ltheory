@@ -1,8 +1,6 @@
 #ifndef include_asteroid_ground
 #define include_asteroid_ground
 
-#include planet_detail
-
 /* -- The ground of a small body ----------------------------------------------------
    Relief finer than an asteroid's mesh, as shading: craters, broken rock faces,
    stones and grit over the rock's own coordinates (object units, its radius 1).
@@ -26,8 +24,32 @@ struct AsGround {
   float gap;     // light the gaps and the foot of stones keep (0..1)
   float fresh;   // rock laid open by a young crater (0..1)
   float floor_;  // on a crater's floor, where dust settles (0..1)
+  float squeeze; // how many times narrower than the ground the picture of the stone's face here is (1 the same)
   vec3 shift;    // how far the block of rock here has slipped along its cracks (object units)
 };
+
+// Three even numbers (0..1) for a cell (whole numbers up to a few thousand), other ones for each salt.
+vec3 asHash(vec3 c, uint salt) {
+  c += floor(fract(float(salt & 4095u) * vec3(0.7548777, 0.5698403, 0.3247180)) * 1024.0);
+  vec3 q = fract(c * vec3(0.1031, 0.1030, 0.0973));
+  q += dot(q, q.yxz + 33.33);
+  return fract((q.xxy + q.yxx) * q.zyx);
+}
+
+// Three more of a cell, from its first.
+vec3 asMore(vec3 h) {
+  return fract((h.zxy * 57.31 + 3.1) * (h.yzx * 23.7 + 1.7));
+}
+
+// Smooth noise at p, a feature about 1 across: x its value (about -1..1), yzw its gradient. Read from the
+// tiling volume `texNoise` (the including shader's, GroundNoise: 16 cells a side), which lies askew, so that
+// no flat face shows it repeat.
+vec4 asNoise(vec3 p, uint salt) {
+  const mat3 askew = mat3(vec3(0.36, 0.48, -0.8), vec3(-0.8, 0.6, 0.0), vec3(0.48, 0.64, 0.6));
+  vec3 q = askew * p + float(salt & 1023u) * vec3(3.7548777, 5.5698403, 7.3247180);
+  vec4 v = textureLod(texNoise, fract(q / 16.0), 0.0);
+  return vec4(v.x, v.yzw * askew);
+}
 
 // How much of a layer of `cell` wide cells shows at a pixel `px` wide: all while a cell spans 16
 // pixels (its things about 6), none below 6.
@@ -38,11 +60,6 @@ float asSeen(float cell, float px) {
 // The eight cells' corner nearest below q, and corner k (0..7) of the cube over it.
 vec3 asCorner(int k) {
   return vec3(float(k & 1), float((k >> 1) & 1), float((k >> 2) & 1));
-}
-
-// Three more even numbers (0..1) of a cell from its cellHash: the digits below its first ten bits.
-vec3 asMore(vec3 h) {
-  return fract(h * 1021.0);
 }
 
 // A cheap bend of a layer's space, about 1 across, that breaks the straight lines of what lies in it.
@@ -66,7 +83,7 @@ void asCraters(inout AsGround g, vec3 p, vec3 n, float cell, float share, float 
   vec3 slope = vec3(0.0);
   for (int k = 0; k < 8; ++k) {
     vec3 c = base + asCorner(k);
-    vec3 h = cellHash(c, salt);
+    vec3 h = asHash(c, salt);
     vec3 m = asMore(h);
     if (m.x > share) continue;
     vec3 rel = q - (c + 0.5 + AS_JITTER * (h - 0.5));
@@ -98,9 +115,9 @@ void asCraters(inout AsGround g, vec3 p, vec3 n, float cell, float share, float 
    everywhere, open here and closed there. `share` (0..1) is how bare the rock lies. */
 void asCracks(inout AsGround g, vec3 p, float cell, float share, float seen, uint salt) {
   vec3 q = p / cell;
-  vec4 w = gradNoiseDAt(floor(q), fract(q), salt);
+  vec4 w = asNoise(q, salt);
   if (abs(w.x) > 0.5) return;                // far from any line
-  vec4 o = gradNoiseDAt(floor(q * 2.7), fract(q * 2.7), salt + 5u);
+  vec4 o = asNoise(q * 2.7, salt + 5u);
   float v = w.x + 0.22 * o.x + 0.02 * asBend(q, 9.0).x;
   vec3 slope = asAlong(w.yzw + 0.6 * o.yzw, g.n);
   float steep = length(slope);
@@ -179,9 +196,10 @@ void asStones(inout AsGround g, inout vec3 p, vec3 view, float cell, float level
   vec3 n = g.n;
   vec3 q = p / cell;
   q += mix(0.022, 0.018, joined) * asBend(q, 7.0);  // chipped edges
-  // How far the line of sight leans over from the normal, per height: to 45 degrees at most
+  // How far the line of sight leans over from the normal, per height: at most so far that the stones it
+  // passes are among the eight cells
   vec3 lean = asAlong(view, n) / max(dot(view, n), 0.2);
-  lean *= min(1.0, 1.0 / max(length(lean), 1e-3));
+  lean *= min(1.0, 0.9 / max(length(lean), 1e-3));
   vec3 base = floor(q + 0.12 * lean - 0.5);
   float foot = 0.0;     // the shade at the foot of the stones round it
   // The nearest stone and the next: how near, hash, way from its middle, size and depth
@@ -191,7 +209,7 @@ void asStones(inout AsGround g, inout vec3 p, vec3 view, float cell, float level
   float size_ = mix(2.6, 0.7, many);
   for (int k = 0; k < 8; ++k) {
     vec3 c = base + asCorner(k);
-    vec3 h = cellHash(c, salt);
+    vec3 h = asHash(c, salt);
     vec3 rel = q - (c + 0.5 + AS_JITTER * (h - 0.5));
     float off = dot(rel, n);
     // A stone whose middle is off the surface lies deeper, and past a third of a cell not at all
@@ -230,24 +248,11 @@ void asStones(inout AsGround g, inout vec3 p, vec3 view, float cell, float level
     g.shift = mix(g.shift, top.slip * joined * 0.2 * cell, on);
     g.shade = mix(g.shade, mix(1.0, top.shade, tone), on);
     g.gap = mix(g.gap, 1.0, 0.6 * on);
+    // A step along the ground is this much of a step on the face
+    vec3 line = n + lean;
+    g.squeeze *= 1.0 + on * (1.0 - joined) * length(line) * length(asAlong(face, n)) / max(dot(face, line), 0.05);
     p += (cell * on * (1.0 - joined) * max(top.at, 0.0)) * (n + lean);
   }
-}
-
-/* The way to the eye (world direction V) in the object's axes, from how the object point (px, py) and the
-   world point (wx, wy) change across the pixel. */
-vec3 asToObject(vec3 V, vec3 px, vec3 py, vec3 wx, vec3 wy) {
-  float k = max(max(length(wx), length(wy)), 1e-20);
-  float j = max(max(length(px), length(py)), 1e-20);
-  wx /= k; wy /= k;
-  px /= j; py /= j;
-  vec3 F = cross(wx, wy);
-  float area2 = dot(F, F);
-  if (area2 < 1e-8) return normalize(cross(px, py) + vec3(1e-9));
-  float a = dot(V, cross(wy, F)) / area2;
-  float b = dot(V, cross(F, wx)) / area2;
-  float c = dot(V, F) / area2;
-  return normalize(a * px + b * py + c * cross(px, py));
 }
 
 /* The surface's normal N (world) tilted as the object-space normal `d` is off `n`, from how the object

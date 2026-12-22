@@ -9,11 +9,13 @@
 // variant's surface comes from the draw, each rock jitters its tint a little.
 #group 1
 uniform sampler3D texVeins;   // the variant's (AsteroidProcMesh.bakeVeins)
+uniform sampler3D texNoise;   // GroundNoise
 
 #include asteroid_surface
 
 in float vertScale;
 in float vertJitter;
+in vec3 vertView;
 in vec2 vertOre;
 in vec4 vSurfA;
 in vec4 vSurfB;
@@ -50,7 +52,7 @@ void main() {
 
   float metres = vertScale * surfD.w;
   vec3 n = normalize(vertNormal);
-  vec3 view = asToObject(normalize(eye - pos), px, py, wx, wy);
+  vec3 view = normalize(vertView);
   AsSurface s = asteroidSurface(vertPos, n, px, py, view, metres, ao, sA, sB, vSurfC, surfD, surfE, ore,
                                 asStoneCell(metres), 7);
 

@@ -48,6 +48,7 @@ MaterialType {
         veinXform = Vec4f(0, 0, 0, 0),
     },
     textures = {
+        texNoise   = { sampler = Samplers.LinearMipRepeat }, -- as texVeins
         texVeins   = { sampler = Samplers.LinearClamp }, -- AsteroidOre.writeMaterial sets it
     },
 }

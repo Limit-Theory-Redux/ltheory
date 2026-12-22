@@ -12,6 +12,7 @@ local AsteroidSpinSystem  = require("Modules.CelestialObjects.Systems.AsteroidSp
 local AsteroidPockets     = require("Modules.CelestialObjects.Systems.AsteroidPockets")
 local UserSettings        = require("Shared.UserSettings")
 local Pipelines           = require("Render.Pipelines")
+local GroundNoise         = require("Modules.CelestialObjects.GroundNoise")
 local StreakStrips        = require("Shared.Helpers.StreakStrips")
 
 ---Asteroid debris: the small rocks, gravel and motes round the camera inside an
@@ -132,7 +133,7 @@ function AsteroidDebrisSystem:currentQuality()
 end
 
 -- Shaders and their parameter block, made on first use
-local rockShader, moteShader, shadowShader, placeShader, placeDebugShader, ParamsType, PlaceType
+local rockShader, moteShader, shadowShader, placeShader, placeDebugShader, ParamsType, PlaceType, rockMatGroup
 ---@type PipelineState
 local PlaceState = { vertex = VertexLayout.Fullscreen }
 -- The star's shadow casters: depth along the light, both faces (RenderCoreSystem:starShadows)
@@ -148,6 +149,9 @@ local function ensureShaders()
     placeDebugShader = Cache.Shader("fullscreen_ndc", "gen/asteroid_debris_place_debug")
     ParamsType = rockShader:blockType("DebrisParams")
     PlaceType = placeShader:blockType("DebrisParams")
+    local g = BindGroupDesc.Create(rockShader, 1)
+    g:texture('texNoise', GroundNoise.volume():view(), Samplers.LinearMipRepeat)
+    rockMatGroup = Renderer:createBindGroup(g)
 end
 
 -- 0..n-1, copied in runs into the tiers' draw lists
@@ -649,6 +653,7 @@ function AsteroidDebrisSystem:drawRocks(debris)
     local AsteroidProcMesh = require("Core.ECS.Mesh.CelestialObjects.AsteroidProcMesh")
     local pass = Renderer:currentPass()
     pass:setPipeline(Pipelines.get(rockShader, Pipelines.Opaque))
+    pass:setBindGroup(1, rockMatGroup)
     for ti, t in ipairs(debris.tiers) do
         if t.farN > 0 and t.rockGroup then
             pass:setBindGroup(2, t.rockGroup)

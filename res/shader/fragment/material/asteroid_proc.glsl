@@ -24,6 +24,7 @@ layout(std140) uniform MaterialParams {
   vec4 veinXform;   // the mesh in its vein volume: xyz centre, w scale (0: no veins)
 };
 uniform sampler3D texVeins;   // AsteroidProcMesh.bakeVeins
+uniform sampler3D texNoise;   // GroundNoise
 
 #include asteroid_surface
 
@@ -35,7 +36,7 @@ void main() {
   float metres = scale * surfD.w;
   vec3 n = normalize(vertNormal);
   AsOre ore = AsOre(oreA, oreB, oreC, oreD, veinXform);
-  vec3 view = asToObject(normalize(eye - pos), px, py, wx, wy);
+  vec3 view = normalize(transpose(mat3(mWorld)) * (eye - pos));
   AsSurface s = asteroidSurface(vertPos, n, px, py, view, metres, ao, surfA, surfB, surfC, surfD, surfE, ore,
                                 asStoneCell(metres), 7);
   // Debug (oreB.z, LTHEORY_ASTEROID_VEINDEBUG): red the closeness to a vein, blue in it
