@@ -519,10 +519,11 @@ function TargetSensorPanel.render()
     local accent = shown <= 1 and UNKNOWN or (STANDING_COLORS[o.standing] or GREY)
     if ghost then accent = DIM end
 
+    local objName = o.name
     ---@type string
-    local title
-    if read >= 3 and o.name then
-        title = o.name
+    local title = "UNKNOWN SIGNAL"
+    if read >= 3 and objName then
+        title = objName
     elseif lockedName then
         title = lockedName
     elseif shown >= 2 then
@@ -531,8 +532,6 @@ function TargetSensorPanel.render()
         else
             title = (SensorModel.kinds[o.kind] and SensorModel.kinds[o.kind].name or o.kind):upper()
         end
-    else
-        title = "UNKNOWN SIGNAL"
     end
 
     local standingText = shown >= 2 and (STANDING_LABELS[o.standing] or "NEUTRAL") or "UNRESOLVED"

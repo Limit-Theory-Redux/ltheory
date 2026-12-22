@@ -269,6 +269,20 @@ local stubEdgeStyle = {
     truncate = function(text) return tostring(text or "") end,
     label = function(text) drawnTexts[#drawnTexts + 1] = tostring(text) end,
     cell = function(text) drawnTexts[#drawnTexts + 1] = tostring(text) end,
+    para = function(text) drawnTexts[#drawnTexts + 1] = tostring(text or "") end,
+    splitRow = function(width, left, right, opts)
+        local rightW = opts and opts.rightWidth or 0
+        if type(left) == "function" then
+            left(math.max(0, width - rightW))
+        elseif type(left) == "string" and left ~= "" then
+            drawnTexts[#drawnTexts + 1] = left
+        end
+        if type(right) == "function" then
+            right(rightW)
+        elseif type(right) == "string" and right ~= "" then
+            drawnTexts[#drawnTexts + 1] = right
+        end
+    end,
     hairline = noop,
     bar = noop,
     frost = noop,

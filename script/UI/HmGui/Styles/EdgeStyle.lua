@@ -282,20 +282,17 @@ function EdgeStyle.splitRow(width, left, right, opts)
 
     ---@type Font|nil
     local rightFont = nil
+    ---@type number
     local rightW = 0
+    local optRightW = opts and opts.rightWidth or nil
     if type(right) == "string" then
         rightFont = opts and opts.rightFont or EdgeStyle.mono(EdgeStyle.type.mono)
-        local requested = opts and opts.rightWidth or (right ~= "" and math.ceil(rightFont:getSize(right).z) or 0)
+        local requested = optRightW or (right ~= "" and math.ceil(rightFont:getSize(right).z) or 0)
         if requested > 0 then
             rightW = math.min(requested, math.max(0, totalW - minLeft - gap))
         end
-    elseif type(right) == "function" then
-        local requested = opts and opts.rightWidth or 0
-        if requested > 0 then
-            rightW = math.min(requested, math.max(0, totalW - minLeft - gap))
-        end
-    elseif opts and opts.rightWidth and opts.rightWidth > 0 then
-        rightW = math.min(opts.rightWidth, math.max(0, totalW - minLeft - gap))
+    elseif optRightW and optRightW > 0 then
+        rightW = math.min(optRightW, math.max(0, totalW - minLeft - gap))
     end
 
     local usedGap = rightW > 0 and math.min(gap, math.max(0, totalW - rightW)) or 0
