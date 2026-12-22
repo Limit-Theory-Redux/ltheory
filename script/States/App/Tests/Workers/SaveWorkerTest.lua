@@ -94,6 +94,7 @@ function SaveWorkerTest:onInit()
     SaveGame.capture = function(_game)
         return makeMinimalState(currentIter, "save\0iter" .. tostring(currentIter))
     end
+    ---@param slot string
     SaveGame.summary = function(_game, slot)
         return {
             slot = slot,

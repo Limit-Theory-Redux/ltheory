@@ -257,6 +257,7 @@ end
 -- GC headroom above the baseline: half the heap, at least 8 MB. A fixed 8 MB on a heap of 100 MB or more
 -- started a new cycle almost at once after each one ended, so the whole heap was marked over and over.
 local GC_MARGIN_KB = 8192
+---@param heapKB number
 local function marginFor(heapKB)
     return math.max(GC_MARGIN_KB, heapKB * 0.5)
 end
@@ -463,6 +464,7 @@ end
 
 --- Save the backbuffer of the current capture frame to `path`, logging the
 --- frame's frustum cull stats (when the state renders through RenderCoreSystem).
+---@param path string
 function Application:captureSave(path)
     -- A minimized window has no backbuffer to read (ScreenCapture would save 1x1):
     -- save nothing, so the runner reports the image as missing instead of diffing it.

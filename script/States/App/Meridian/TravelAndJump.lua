@@ -119,6 +119,10 @@ end
 --- level there (the Sandbox's: Peaceful).
 function Meridian:assignHostility()
     local start = self.scenario and self.scenario.start
+    ---@param text string
+    ---@param color number[]|nil
+    ---@param systemId integer|nil
+    ---@param urgent boolean|string|nil
     Polities.announce = function(text, color, systemId, urgent)
         if urgent == "alert" then
             self:alert("SCANNER ARRAY", text, color)
@@ -136,6 +140,7 @@ function Meridian:assignHostility()
     require("Modules.NPC.Renown").onRank = function(rank)
         self:alert("RENOWN", string.format("Renown: the realms' stations know you as a %s now.", rank.name), { 1.0, 0.85, 0.35 })
     end
+    ---@param systemId integer
     Polities.onPlayerLead = function(systemId)
         local PlayerFaction = require("Modules.NPC.PlayerFaction")
         local system = self.galaxy and self.galaxy.systems[systemId]

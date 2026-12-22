@@ -23,6 +23,10 @@ function Convoy:getName()
     return "Under escort"
 end
 
+---@param x number
+---@param y number
+---@param z number
+---@return number
 local function length(x, y, z) return math.sqrt(x * x + y * y + z * z) end
 
 ---@param npc NpcRecord

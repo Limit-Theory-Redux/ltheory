@@ -301,8 +301,12 @@ function StationTabs.cartographics(_station, W, H)
         local info = row.appraisal
         local selected = (st.focus ~= "expedition") and (st.index == i)
         local _, click = StationFrame.row(StationFrame.CARD, selected)
-        StationFrame.twoLine(sysW, clip(row.name, 26),
-            info.jumps == 0 and "Current system" or string.format("%d jump%s away", info.jumps, info.jumps == 1 and "" or "s"),
+        local distSub = info.jumps == 0 and "Current system"
+            or string.format("%d jump%s away", info.jumps, info.jumps == 1 and "" or "s")
+        if info.isUpdate then
+            distSub = distSub .. " · new intel"
+        end
+        StationFrame.twoLine(sysW, clip(row.name, 26), distSub,
             info.alreadySold and C.DIM or C.TEXT, F.HEAD_SEMI)
         local intelStr = string.format("%d res · %d stn · %d anom · %d salv",
             info.resourceCount, info.stationCount, info.anomalyCount, info.salvageSiteCount or 0)
@@ -378,7 +382,8 @@ function StationTabs.cartographics(_station, W, H)
             Gui:beginStackContainer()
             Gui:setFixedWidth(px(150))
             Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
-            if button(can and "HAND IN" or "ABANDON", { height = 30, size = 12, pad = 8, kind = can and "primary" or nil }) then
+            if button(can and "HAND IN" or "ABANDON", { height = 30, size = 12, pad = 8,
+                    kind = can and "primary" or "danger", hold = not can }) then
                 if can then
                     local ok, err = ContractBoard:deliver(g, dock, k)
                     if ok then
@@ -499,7 +504,13 @@ function StationTabs.cartographics(_station, W, H)
         pair("DISTANCE", info.jumps == 0 and "Local system" or string.format("%d jumps (x%.2f)", info.jumps, info.distanceMult))
         pair("INTEL VALUE", string.format("%s (x%.2f)", info.rivalryReason, info.rivalryMult),
             info.rivalryMult > 1.0 and C.ACCENT or C.SUB)
-        pair("BASE TELEMETRY", StationFrame.credits(info.baseCredits))
+        if info.isUpdate then
+            pair("TOTAL TELEMETRY", StationFrame.credits(info.totalBaseCredits))
+            pair("PREVIOUSLY PAID", StationFrame.credits(info.paidBaseCredits), C.DIM)
+            pair("UNPAID DELTA", StationFrame.credits(info.baseCredits), C.VALUE)
+        else
+            pair("BASE TELEMETRY", StationFrame.credits(info.alreadySold and info.totalBaseCredits or info.baseCredits))
+        end
         rule()
         if not dossierCache.valid
             or dossierCache.systemId ~= row.systemId
@@ -541,10 +552,16 @@ function StationTabs.cartographics(_station, W, H)
         pair("PAYOUT", info.alreadySold and "ALREADY SUBMITTED" or StationFrame.credits(info.credits),
             info.alreadySold and C.DIM or C.VALUE)
         if not info.alreadySold then
-            pair("STANDING", string.format("+%.2f  ·  +%d merit", info.standing, info.merit), C.GAIN)
+            if info.standing > 0 or info.merit > 0 then
+                pair("STANDING", string.format("+%.2f  ·  +%d merit", info.standing, info.merit), C.GAIN)
+            else
+                pair("STANDING", "Maxed for this system", C.DIM)
+            end
         end
         rule()
-        if button(info.alreadySold and "ALREADY SOLD TO THIS FACTION" or "SELL SURVEY DATA", {
+        local sellLabel = info.alreadySold and "ALREADY SOLD TO THIS FACTION"
+            or (info.isUpdate and "SELL NEW SURVEY DATA" or "SELL SURVEY DATA")
+        if button(sellLabel, {
             kind = not info.alreadySold and "primary" or nil,
             width = detailW - 48, height = 50, size = 15,
             enabled = not info.alreadySold and buyerFaction ~= nil,

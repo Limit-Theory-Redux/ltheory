@@ -1,7 +1,8 @@
 -- AUTO GENERATED. DO NOT MODIFY!
 ---@meta
 
----@class ShipPoints
+---@class (exact) ShipPoints
+---@field Create fun(): ShipPoints
 ShipPoints = {}
 
 ---@return ShipPoints

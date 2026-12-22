@@ -403,6 +403,7 @@ function Meridian:onInit()
     if self.afterInit then self:afterInit() end
 end
 
+---@param isAppInit boolean?
 function Meridian:initMainMenu(isAppInit)
     GameState:SetState(Enums.GameStates.MainMenu)
     setMenuScale()

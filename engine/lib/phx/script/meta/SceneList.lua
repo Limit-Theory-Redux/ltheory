@@ -1,7 +1,8 @@
 -- AUTO GENERATED. DO NOT MODIFY!
 ---@meta
 
----@class SceneList
+---@class (exact) SceneList
+---@field Create fun(): SceneList
 SceneList = {}
 
 ---@return SceneList

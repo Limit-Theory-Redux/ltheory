@@ -44,6 +44,8 @@ local SETTLE_FRAMES = 20 -- frames after building or jumping, before checking
 Config.paths.files = Directory.GetPrefPath(Config.org, 'JumpTest')
 os.remove(Config.paths.files .. Config.userInitFilename .. Config.userInitFiletype)
 
+---@param condition boolean|TableVal|nil
+---@param message string
 local function check(condition, message, ...)
     if not condition then
         error("JumpTest: " .. string.format(message, ...), 2)
@@ -59,6 +61,7 @@ local function theGalaxy()
     return assert(Game.galaxy, "JumpTest: the game has no galaxy")
 end
 
+---@param id integer
 local function systemName(id)
     return theGalaxy().systems[id].name
 end
@@ -219,6 +222,7 @@ step("fly through", function()
         -- In front of the ring, off-centre but inside the opening...
         local off = gate.radius * 0.4
         local side = math.abs(a.y) < 0.9 and Vec3f(0, 1, 0) or Vec3f(1, 0, 0)
+        ---@param t number
         state.flyCross = function(t)
             return Position(gate.position.x + a.x * t + side.x * off,
                 gate.position.y + a.y * t + side.y * off,
@@ -297,6 +301,7 @@ end
 
 local gameOnPreRender = Game.onPreRender
 -- the game's own, wrapped
+---@param data EventData
 Game.onPreRender = function(self, data)
     gameOnPreRender(self, data)
     advance()

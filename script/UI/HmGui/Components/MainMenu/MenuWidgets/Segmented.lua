@@ -28,16 +28,17 @@ local function Segmented(args)
         for i, choice in ipairs(args.choices) do
             MenuStyle.beginAt(ctx, args.x + (i - 1) * cell + 2, args.y + 2, cell - 4, h - 4)
             local hover = Gui:isMouseOver(FocusType.Mouse)
-            if i == chosen then
+            local active = i == chosen
+            if active then
                 Gui:setBackgroundColor(hover and C.fillHover or C.fill)
             elseif hover then
                 Gui:setBackgroundColor(C.fieldHover)
             end
-            Gui:text(choice, MenuStyle.fontOf("light", args.size or 23), i == chosen and C.fieldText or C.text)
+            Gui:text(choice, MenuStyle.fontOf(active and "medium" or "light", args.size or 23), active and C.ink or C.text)
             Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
             Gui:endContainer()
             if toolTip then toolTip:render() end
-            if hover and i ~= chosen and MenuStyle.clicked() then
+            if hover and not active and MenuStyle.clicked() then
                 MenuStyle.playClick()
                 args.setIndex(i)
             end

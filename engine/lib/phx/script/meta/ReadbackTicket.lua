@@ -1,7 +1,7 @@
 -- AUTO GENERATED. DO NOT MODIFY!
 ---@meta
 
----@class ReadbackTicket
+---@class (exact) ReadbackTicket
 ReadbackTicket = {}
 
 -- The read is over: `data` has the pixels, or the read failed (`failed`).

@@ -135,6 +135,11 @@ local function socketIdFor(descriptor, side, index)
         .. "_" .. side
 end
 
+---@param value number|nil
+---@param minimum number
+---@param maximum number
+---@param fallback number
+---@return number
 local function bounded(value, minimum, maximum, fallback)
     value = value == nil and fallback or value
     return math.max(minimum, math.min(maximum, value))
@@ -166,6 +171,9 @@ local function childRng(master)
     return child
 end
 
+---@param surfaceBand string|nil
+---@param sideSign number
+---@return Vec3f
 local function normalForSurface(surfaceBand, sideSign)
     if surfaceBand == MountSurfaceBand.Bottom
         or surfaceBand == MountSurfaceBand.Ventral

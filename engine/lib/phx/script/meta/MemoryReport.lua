@@ -1,7 +1,9 @@
 -- AUTO GENERATED. DO NOT MODIFY!
 ---@meta
 
----@class MemoryReport
+---@class (exact) MemoryReport
+---@field BeginFrame fun()
+---@field Add fun(category: string, count: integer|uint64, bytes: integer|uint64)
 MemoryReport = {}
 
 -- Clear the report store for a new sampling round. Called once per

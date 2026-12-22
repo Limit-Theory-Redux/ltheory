@@ -69,14 +69,23 @@ function ShipDataComponent:getGeneratedEngines() return self._generatedEngines e
 function ShipDataComponent:getGeneratedLamps() return self._generatedLamps end
 
 -- SETTERS
+---@param v ShipType
 function ShipDataComponent:setShipType(v) self._shipType = v end
+---@param v integer|nil
 function ShipDataComponent:setHull(v) self._hull = v end
+---@param v string|nil
 function ShipDataComponent:setVariant(v) self._variant = v end
+---@param v string|nil
 function ShipDataComponent:setClass(v) self._class = v end
+---@param v Mesh|nil
 function ShipDataComponent:setGeneratedMesh(v) self._generatedMesh = v end
+---@param v ShipMountSocket[]|nil
 function ShipDataComponent:setGeneratedMountSockets(v) self._generatedMountSockets = v or {} end
+---@param v table<string, unknown>|nil
 function ShipDataComponent:setGenerationMetadata(v) self._generationMetadata = v end
+---@param v HullEnginePoint[]|nil
 function ShipDataComponent:setGeneratedEngines(v) self._generatedEngines = v or {} end
+---@param v HullLampPoint[]|nil
 function ShipDataComponent:setGeneratedLamps(v) self._generatedLamps = v or {} end
 
 return ShipDataComponent

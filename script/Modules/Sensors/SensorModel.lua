@@ -207,6 +207,10 @@ function SensorModel.viewOf(o, pos)
     return view
 end
 
+---@param x number
+---@param lo number
+---@param hi number
+---@return number
 local function clamp(x, lo, hi)
     return math.min(hi, math.max(lo, x))
 end
@@ -684,6 +688,7 @@ function SensorModel.ranges(state, o, dials)
     -- The object at distance d: its own pos, everything else read through from
     -- the object (which may itself read through from another table).
     local probe = SensorModel.viewOf(o, { x = 0, y = 0, z = 0 })
+    ---@param d number
     local function at(d)
         probe.pos.z = d
         return probe, SensorModel.passive(state, probe, dials, true)

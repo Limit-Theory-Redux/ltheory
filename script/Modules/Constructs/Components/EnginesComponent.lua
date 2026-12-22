@@ -31,6 +31,8 @@ local EnginesComponent = Subclass("EnginesComponent", Component, function(
 end)
 
 -- ENGINE MANAGEMENT
+---@param position Position|Vec3f
+---@param power? number
 function EnginesComponent:addEngine(position, power)
     table.insert(self._engines, {
         position = position,
@@ -51,13 +53,19 @@ function EnginesComponent:getCurrentFuel() return self._currentFuel end
 function EnginesComponent:getFuelRegenRate() return self._fuelRegenRate end
 
 -- SETTERS
+---@param v number
 function EnginesComponent:setExhaustScale(v) self._exhaustScale = v end
+---@param v number
 function EnginesComponent:setThrustPower(v) self._thrustPower = v end
+---@param v number
 function EnginesComponent:setAfterburnerPower(v) self._afterburnerPower = v end
+---@param v number
 function EnginesComponent:setAfterburnerFuel(v) self._afterburnerFuel = v end
+---@param v number
 function EnginesComponent:setCurrentFuel(v)
     self._currentFuel = math.max(0, math.min(v, self._afterburnerFuel))
 end
+---@param v number
 function EnginesComponent:setFuelRegenRate(v) self._fuelRegenRate = v end
 
 return EnginesComponent

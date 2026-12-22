@@ -211,6 +211,8 @@ function Meridian:moonInReach(reachScale)
     return best
 end
 
+---@param ignoreLaser boolean?
+---@param reachScale number?
 function Meridian:mineableRock(ignoreLaser, reachScale)
     if self.docked or not self.playerShip or not self.npcs or not self.npcs.mining then return nil end
     -- A rock is just a rock without something to cut it with
@@ -1117,6 +1119,8 @@ end
 -- Gas Scooping & Cosmic Radiation Collection (ResourceZones.lua)
 ------------------------------------------------------------------------------
 
+---@param kind string
+---@param mountId string?
 function Meridian:toolMountOfKind(kind, mountId)
     local loadout = self.playerShip and self.playerShip:isValid()
         and self.playerShip:get(ConstructComponents.Loadout)
@@ -1134,6 +1138,7 @@ function Meridian:toolMountOfKind(kind, mountId)
     return nil
 end
 
+---@param mountId string?
 function Meridian:toggleScoop(mountId)
     local def, id = self:toolMountOfKind("scoop", mountId)
     local label = (def and def.displayName) or "Nebula Siphon"
@@ -1160,11 +1165,14 @@ function Meridian:toggleScoop(mountId)
         label, zone.name, zone.primaryItem), zone.color)
 end
 
+---@param why string?
+---@param color ColorLike|nil
 function Meridian:stopScoop(why, color)
     self.scoopJob = nil
     if why then self:notify(why, color or { 0.75, 0.8, 0.85 }) end
 end
 
+---@param mountId string?
 function Meridian:toggleCollector(mountId)
     local def, id = self:toolMountOfKind("collector", mountId)
     local label = (def and def.displayName) or "Sunwell Collector"
@@ -1190,11 +1198,14 @@ function Meridian:toggleCollector(mountId)
     self:notify(string.format("%s running in %s: it wears down your shields.", label, zone.name), zone.color)
 end
 
+---@param why string?
+---@param color ColorLike|nil
 function Meridian:stopCollector(why, color)
     self.collectorJob = nil
     if why then self:notify(why, color or { 0.75, 0.8, 0.85 }) end
 end
 
+---@param dt number
 function Meridian:updateResourceHarvesting(dt)
     if not self:isTravelGame() then return end
     ResourceZones:update(self, dt)

@@ -105,6 +105,8 @@ end
 ---@return string
 function PlayerCargo:describeLoad()
     local used, capacity = self:getLoad()
+    ---@param n number
+    ---@return string
     local function thousands(n)
         local s = tostring(math.floor(n + 0.5))
         return (s:reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", ""))

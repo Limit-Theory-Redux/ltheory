@@ -1,6 +1,7 @@
 local DrawEx = require("UI.DrawEx")
 local PoiIcons = require("UI.PoiIcons")
 local LineIcon = require("UI.HmGui.Components.LineIcon")
+local EdgeStyle = require("UI.HmGui.Styles.EdgeStyle")
 
 --- One look for everything marked in the view -- ships, stations, gates, the
 --- star, planets and moons, rocks, wrecks, caches and clouds: the icon the
@@ -8,7 +9,7 @@ local LineIcon = require("UI.HmGui.Components.LineIcon")
 --- distance, dimmer. What to do with it, when there is anything, goes on a
 --- second line under the name, and only for the one being looked at.
 ---
---- Sizes are 1080p pixels, scaled by `s` (window height / 1080).
+--- Sizes are 1080p pixels, scaled by `s` (`EdgeStyle.hudScale()`).
 ---
 ---     local w = WorldMarker.width(name, dist, s)
 ---     WorldMarker.icon("ship-medium", px, py, s, rgb, 1)
@@ -21,9 +22,9 @@ WorldMarker.FONT = "RobotoMedium"
 WorldMarker.DIST_FONT = "FiraMono"
 WorldMarker.ICON_R = 8       -- non-ship icon, centre to edge
 WorldMarker.SHIP_ICON_R = 12 -- ship icon, centre to edge (matches SensorHud MARKER_ICON)
-local NAME_SIZE = 12
-local DIST_SIZE = 11
-local HINT_SIZE = 11
+local NAME_SIZE = EdgeStyle.type.label
+local DIST_SIZE = EdgeStyle.type.mono
+local HINT_SIZE = EdgeStyle.type.caption
 local GAP = 6                -- between the name and the distance
 local LINE = 16              -- a line's height
 local NAME = { 0.89, 0.91, 0.93 }
@@ -50,9 +51,7 @@ end
 ---@param s number
 ---@return integer
 local function px(size, s)
-    local v = math.floor(size * s + 0.5)
-    if v < 9 then v = 9 end
-    return v
+    return EdgeStyle.screenFontSize(size, s)
 end
 
 ---@param text string
@@ -95,7 +94,9 @@ end
 --- A line's height at this scale.
 ---@param s number
 ---@return number
-function WorldMarker.lineH(s) return LINE * s end
+function WorldMarker.lineH(s)
+    return math.max(px(NAME_SIZE, s) + 4, LINE * s)
+end
 
 --- The width of the name-and-distance line.
 ---@param name string
@@ -144,7 +145,7 @@ end
 function WorldMarker.text(x, y, name, dist, s, color, alpha)
     local c = color or NAME
     local nameSize, distSize = px(NAME_SIZE, s), px(DIST_SIZE, s)
-    local h = LINE * s
+    local h = WorldMarker.lineH(s)
     local nameW = measure(name, nameSize)
     DrawEx.TextAlpha(WorldMarker.FONT, name, nameSize, x, y - h / 2, nameW + 4, h,
         c[1], c[2], c[3], 0.92 * alpha, 0.0, 0.5)
@@ -164,7 +165,7 @@ end
 ---@param color UIRgbColor|number[]|nil its colour (nil: the usual hint grey; red when something is missing)
 function WorldMarker.hint(x, y, hint, s, alpha, color)
     local size = px(HINT_SIZE, s)
-    local h = LINE * s
+    local h = WorldMarker.lineH(s)
     local c = color or HINT
     DrawEx.TextAlpha(WorldMarker.FONT, hint, size, x, y + h / 2, measure(hint, size) + 4, h,
         c[1], c[2], c[3], (color and 0.95 or 0.85) * alpha, 0.0, 0.5)

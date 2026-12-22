@@ -429,6 +429,8 @@ function PlayerStations:anchors(game)
     for _, gate in ipairs(game.jumpGates or {}) do
         if gate.position then occupied[#occupied + 1] = gate.position end
     end
+    ---@param pos { x: number, y: number, z: number }|Position
+    ---@return boolean
     local function free(pos)
         for _, other in ipairs(occupied) do
             if distance(pos, other) < cfg.minSpacing then return false end

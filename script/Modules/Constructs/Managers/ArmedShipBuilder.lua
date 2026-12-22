@@ -75,6 +75,8 @@ local function copyTable(source)
     return result
 end
 
+---@param seed GameSeed
+---@return ArmedShipSeedStreams
 local function createSeedStreams(seed)
     local master = RNG.Create(seed)
     assert(master, "armed ship construction could not create its master RNG")

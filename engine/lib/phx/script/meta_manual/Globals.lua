@@ -36,6 +36,7 @@
 ---@field WorkerFunction WorkerFunction
 
 ---@class CoreFFINamespace
+---@field [string] unknown
 local _CoreFFI = {}
 _CoreFFI.Lib = { Opaques = {}, Structs = {} }
 ---@type table<string, unknown>
@@ -83,8 +84,11 @@ Render = {}
 ---@field types string
 
 ---@class ConfigAudioGeneral
+---@field [string] unknown
 ---@class ConfigAudioSounds
+---@field [string] unknown
 ---@class ConfigAudio
+---@field [string] unknown
 local _ConfigAudio = {}
 ---@type ConfigAudioGeneral
 _ConfigAudio.general = {}
@@ -92,24 +96,32 @@ _ConfigAudio.general = {}
 _ConfigAudio.sounds = {}
 
 ---@class ConfigCredits
+---@field [string] unknown
 local _ConfigCredits = {}
 ---@return table<integer, unknown>
 function _ConfigCredits:formatted() end
 
 ---@class ConfigDebugPhysics
+---@field [string] unknown
 ---@class ConfigDebug
+---@field [string] unknown
 local _ConfigDebug = {}
 ---@type ConfigDebugPhysics
 _ConfigDebug.physics = {}
 
 ---@class ConfigEcon
+---@field [string] unknown
 ---@class ConfigGame
+---@field [string] unknown
 ---@class ConfigGen
+---@field [string] unknown
 ---@field uvMapping? boolean
 ---@field uvMapRes? integer
 
 ---@class ConfigJitTune
+---@field [string] unknown
 ---@class ConfigJit
+---@field [string] unknown
 local _ConfigJit = {}
 _ConfigJit.loom = false
 _ConfigJit.profile = false
@@ -121,18 +133,31 @@ _ConfigJit.dumpasm = false
 _ConfigJit.tune = {}
 
 ---@class ConfigRenderBelt
+---@field [string] unknown
 ---@class ConfigRenderCamera
+---@field [string] unknown
 ---@class ConfigRenderLooks
+---@field [string] unknown
 ---@class ConfigRenderPostFx
+---@field [string] unknown
 ---@class ConfigRenderGeneral
+---@field [string] unknown
 ---@class ConfigRenderWindow
+---@field [string] unknown
 ---@class ConfigRenderShipLights
+---@field [string] unknown
 ---@class ConfigRenderFade
+---@field [string] unknown
 ---@class ConfigRenderFarDots
+---@field [string] unknown
 ---@class ConfigRenderDebug
+---@field [string] unknown
 ---@class ConfigRenderState
+---@field [string] unknown
 ---@class ConfigRenderSpeedFeel
+---@field [string] unknown
 ---@class ConfigRender
+---@field [string] unknown
 local _ConfigRender = {}
 ---@type ConfigRenderBelt
 _ConfigRender.belt = {}
@@ -160,9 +185,13 @@ _ConfigRender.renderState = {}
 _ConfigRender.speedFeel = {}
 
 ---@class ConfigUIColor
+---@field [string] unknown
 ---@class ConfigUIFont
+---@field [string] unknown
 ---@class ConfigUIGeneral
+---@field [string] unknown
 ---@class ConfigUI
+---@field [string] unknown
 local _ConfigUI = {}
 ---@type ConfigUIColor
 _ConfigUI.color = {}
@@ -172,7 +201,9 @@ _ConfigUI.font = {}
 _ConfigUI.general = {}
 
 ---@class ConfigWeaponsDeathExplosion
+---@field [string] unknown
 ---@class ConfigWeapons
+---@field [string] unknown
 local _ConfigWeapons = {}
 ---@type table<string, table<string, number>>
 _ConfigWeapons.targetPriorityByRole = {}
@@ -203,26 +234,47 @@ _ConfigWeapons.deathExplosion = {}
 Config = {}
 
 ---@class EnumsBufferName
+---@field [string] unknown
 ---@class EnumsCameraMode
+---@field [string] unknown
 ---@class EnumsCameraModeNames
+---@field [integer] string
 ---@class EnumsColorGrades
+---@field [string] unknown
 ---@class EnumsControlCategory
+---@field [string] unknown
 ---@class EnumsControlModes
+---@field [string] unknown
 ---@class EnumsControlType
+---@field [string] unknown
 ---@class EnumsCursorStyleNames
+---@field [integer] string
 ---@class EnumsCursorStyles
+---@field [string] unknown
 ---@class EnumsGameStates
+---@field [string] unknown
 ---@class EnumsGenRule
+---@field [string] unknown
 ---@class EnumsGenCondition
+---@field [string] unknown
 ---@class EnumsGenStarSystem
+---@field [string] unknown
 ---@class EnumsGenStarSystemTypes
+---@field [string] unknown
 ---@class EnumsGenStarTypes
+---@field [string] unknown
 ---@class EnumsGenPlanetTypes
+---@field [string] unknown
 ---@class EnumsGenMoonTypes
+---@field [string] unknown
 ---@class EnumsGenAsteroidRingTypes
+---@field [string] unknown
 ---@class EnumsGenAsteroidBeltTypes
+---@field [string] unknown
 ---@class EnumsGenAsteroidTypes
+---@field [string] unknown
 ---@class EnumsGen
+---@field [string] unknown
 local _EnumsGen = {}
 ---@type EnumsGenRule
 _EnumsGen.Rule = {}
@@ -245,28 +297,48 @@ _EnumsGen.AsteroidBeltTypes = {}
 ---@type EnumsGenAsteroidTypes
 _EnumsGen.AsteroidTypes = {}
 ---@class EnumsHudStyleNames
+---@field [integer] string
 ---@class EnumsHudTacMapRanges
+---@field [string] unknown
 ---@class EnumsLooks
----@class EnumsRegistryEntityDestroyMode
+---@field [string] unknown
+---@class (exact) EnumsRegistryEntityDestroyMode
+---@field KeepChildren 0
+---@field DestroyChildren 1
 ---@class EnumsRegistry
+---@field [string] unknown
 local _EnumsRegistry = {}
 ---@type EnumsRegistryEntityDestroyMode
-_EnumsRegistry.EntityDestroyMode = {}
+_EnumsRegistry.EntityDestroyMode = { KeepChildren = 0, DestroyChildren = 1 }
 ---@class EnumsRenderingPasses
+---@field [string] unknown
 ---@class EnumsShipGeneration
+---@field [string] unknown
 ---@class EnumsShipHulls
----@class EnumsShipType
+---@field [string] unknown
+---@class (exact) EnumsShipType
+---@field Fighter 0
+---@field Capital 1
+---@field Basic 2
 ---@class EnumsSoundGroupLimits
+---@field [string] unknown
 ---@class EnumsSoundGroups
+---@field [string] unknown
 ---@class EnumsTarget
+---@field [string] unknown
 ---@class EnumsTonemappers
+---@field [string] unknown
 ---@class EnumsUIScrollDirection
+---@field [string] unknown
 ---@class EnumsUI
+---@field [string] unknown
 local _EnumsUI = {}
 ---@type EnumsUIScrollDirection
 _EnumsUI.ScrollDirection = {}
 ---@class EnumsWeapon
+---@field [string] unknown
 ---@class EnumsZoneShape
+---@field [string] unknown
 
 ---@class (exact) EnumsNamespace
 ---@field BufferName EnumsBufferName
@@ -470,7 +542,7 @@ UICore = {}
 ---@field MenuButton fun(args: MenuButtonArgs): MenuWidget
 ---@field MenuCheckbox fun(args: MenuCheckboxArgs): MenuWidget
 ---@field MenuClose fun(args: MenuCloseArgs): MenuWidget
----@field MenuDropdown fun(args: MenuDropdownArgs): MenuWidget
+---@field MenuDropdown MenuDropdownFactory
 ---@field MenuGroup fun(args: MenuGroupArgs): MenuWidget
 ---@field MenuLabel fun(args: MenuLabelArgs): MenuWidget
 ---@field MenuMainNav fun(args: MenuMainNavArgs): MenuWidget
@@ -562,7 +634,7 @@ __app__ = nil
 
 ffi = require('ffi')
 
----@class jitlib
+---@class (exact) jitlib
 ---@field opt { start: fun(...: string) }
 jit = jit
 

@@ -60,6 +60,7 @@ end
 --- ticks are a dash pattern on a thick arc.
 local function strokeTape()
     local radius = 0.5 * TAPE
+    ---@param degrees number
     local px = function(degrees) return radius * math.rad(degrees) end
 
     ---@alias TapeDash { [1]: number, [2]: number, [3]: number|nil }
@@ -132,12 +133,15 @@ end
 
 function Test:onInput() end
 
+---@param text string
 function Test:label(text)
     Gui:text(text, self.font, dim)
     Gui:setHorizontalAlignment(AlignHorizontal.Center)
 end
 
 --- A titled column: `body` adds the content.
+---@param title string
+---@param body fun()
 function Test:cell(title, body)
     Gui:beginVerticalContainer()
     Gui:setClipping(false)
@@ -147,6 +151,8 @@ function Test:cell(title, body)
     Gui:endContainer()
 end
 
+---@param w number
+---@param h number
 function Test:stack(w, h)
     Gui:beginStackContainer()
     Gui:setClipping(false)

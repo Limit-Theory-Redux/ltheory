@@ -270,6 +270,7 @@ end)
 local GalaxyGenerator = require("Modules.Navigation.Managers.GalaxyGenerator")
 local GalaxyMap = require("Modules.Navigation.Systems.GalaxyMap")
 local MapLabels = require("UI.MapLabels")
+local EdgeStyle = require("UI.HmGui.Styles.EdgeStyle")
 
 --- Build a deterministic galaxy; system `count` can optionally be disconnected.
 ---@param count integer
@@ -499,8 +500,9 @@ do
         ---@type MapLabelBox[]
         local placed = {}
         for _, rect in ipairs(layout.reserved) do table.insert(placed, rect) end
+        local hudScale = EdgeStyle.hudScale()
         for _, label in ipairs(items) do
-            local size = label.size or 10
+            local size = EdgeStyle.screenFontSize(label.size or EdgeStyle.MIN_DESIGN_PX, hudScale)
             local bound = Cache.Font(FONT, size):getSize(label.text)
             local tw, th = bound.z, math.max(bound.w, size)
             local a = (label.anchor or 4) + GAP
@@ -524,7 +526,12 @@ do
                 end
             end
             if not chosen and label.always then
-                chosen = { x = spots[1].x, y = spots[1].y, w = tw, h = th }
+                chosen = {
+                    x = math.max(x, math.min(x + w - tw, spots[1].x)),
+                    y = math.max(y, math.min(y + h - th, spots[1].y)),
+                    w = tw,
+                    h = th,
+                }
             end
 
             if chosen then
@@ -633,7 +640,7 @@ do
             x = 960 + math.cos(angle) * dist,
             y = 540 + math.sin(angle) * dist,
             anchor = 4 + (i % 6),
-            size = (i % 5 == 0) and 12 or nil, -- exercise default size 10
+            size = (i % 5 == 0) and 14 or nil, -- exercise default size (EdgeStyle.MIN_DESIGN_PX)
             priority = 100 - ((i - 1) % 8) * 10,
             always = (i == 1 or i == 25),
             color = { 0.4, 0.7, 1.0, 0.9 },
@@ -653,9 +660,9 @@ do
 
     fontGetSizeCalls = 0
     local layout = FreshLabels.begin()
-    FreshLabels.add(layout, { text = "Alpha", x = 300, y = 300, size = 10, color = { 1, 1, 1 } })
-    FreshLabels.add(layout, { text = "Beta",  x = 500, y = 300, size = 10, color = { 1, 1, 1 } })
-    FreshLabels.add(layout, { text = "Alpha", x = 700, y = 300, size = 12, color = { 1, 1, 1 } }) -- different size
+    FreshLabels.add(layout, { text = "Alpha", x = 300, y = 300, size = 12, color = { 1, 1, 1 } })
+    FreshLabels.add(layout, { text = "Beta",  x = 500, y = 300, size = 12, color = { 1, 1, 1 } })
+    FreshLabels.add(layout, { text = "Alpha", x = 700, y = 300, size = 14, color = { 1, 1, 1 } }) -- different size
 
     FreshLabels.draw(layout, 0, 0, 1920, 1080)
     check(fontGetSizeCalls == 3, "initial draw measures each unique (size, text) once (got " .. fontGetSizeCalls .. ")")
@@ -672,13 +679,13 @@ do
             text = "UniqueLabel_" .. i,
             x = 100 + (i % 10) * 150,
             y = 100 + math.floor(i / 10) * 15,
-            size = 10,
+            size = 12,
             color = { 1, 1, 1 },
         })
     end
     FreshLabels.draw(bigLayout, 0, 0, 1920, 1080)
     local callsAfterOverflow = fontGetSizeCalls
-    -- Drawing Alpha(10) again after eviction must re-measure (proving cache was bounded/evicted)
+    -- Drawing Alpha(12) again after eviction must re-measure (proving cache was bounded/evicted)
     FreshLabels.draw(layout, 0, 0, 1920, 1080)
     check(
         fontGetSizeCalls == callsAfterOverflow + 3,
@@ -698,7 +705,7 @@ do
             x = 200 + ((i - 1) % 10) * 150,
             y = 120 + math.floor((i - 1) / 10) * 120,
             anchor = 6,
-            size = 10,
+            size = 12,
             priority = 100 - (i % 6) * 10,
             always = (i == 1),
             color = { 0.8, 0.9, 1.0, 0.9 },

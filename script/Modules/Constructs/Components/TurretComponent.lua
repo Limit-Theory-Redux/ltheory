@@ -98,6 +98,7 @@ function TurretComponent:getLocalPosition()
     return self.localPosition
 end
 
+---@param position Position
 function TurretComponent:setLocalPosition(position)
     self.localPosition = position
 end
@@ -114,6 +115,7 @@ function TurretComponent:getYaw()
     return self.yaw
 end
 
+---@param yaw number
 function TurretComponent:setYaw(yaw)
     self.yaw = yaw
 end
@@ -122,6 +124,7 @@ function TurretComponent:getPitch()
     return self.pitch
 end
 
+---@param pitch number
 function TurretComponent:setPitch(pitch)
     self.pitch = pitch
 end

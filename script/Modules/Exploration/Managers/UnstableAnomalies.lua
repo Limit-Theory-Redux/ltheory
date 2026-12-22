@@ -303,6 +303,7 @@ function UnstableAnomalies:discover(anom, game, silent)
 end
 
 --- Reveal the first undiscovered anomaly in this system (e.g. from Reverse Engineering data).
+---@param game Meridian|nil
 function UnstableAnomalies:revealOne(game)
     for _, a in ipairs(self.anomalies) do
         if not a.discovered and not a.collapsed then
