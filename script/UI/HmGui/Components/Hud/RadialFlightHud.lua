@@ -232,7 +232,7 @@ local function drawText(str, x, y, size, fontName, rgb, alpha, align, s)
     Gui:setPosition(left, y - boxH * 0.5)
     Gui:textOutlined(
         str,
-        Cache.Font(fontName, px) --[[@as Font]],
+        Cache.Font(fontName, px),
         col(rgb, alpha),
         NO_OUTLINE,
         E.alpha(HALO_COL, HALO_COL.a * clamp(alpha, 0, 1))
@@ -491,10 +491,10 @@ function RadialFlightHud.render()
         Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
         Gui:setChildrenAlignment(AlignHorizontal.Center, AlignVertical.Center)
         Gui:setSpacing(math.floor(2 * s))
-        Gui:text("Warp Interdicted", Cache.Font(LABEL_FONT, math.max(12, math.floor(15 * s))) --[[@as Font]],
+        Gui:text("Warp Interdicted", Cache.Font(LABEL_FONT, math.max(12, math.floor(15 * s))),
             C.error)
         Gui:text(tostring(interdict.who or "Hostile"),
-            Cache.Font(VALUE_FONT, math.max(11, math.floor(12 * s))) --[[@as Font]],
+            Cache.Font(VALUE_FONT, math.max(11, math.floor(12 * s))),
             E.alpha(C.textBright, 0.96))
         Gui:endContainer()
         Gui:endContainer()

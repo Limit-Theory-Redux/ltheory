@@ -43,7 +43,7 @@
 ---@class ShaderBlockType: ffi.ctype*
 ---@overload fun(): ShaderParams
 
----@class Shader
+---@class Shader: ffi.cdata*
 ---@field public Create fun(vs: string, fs: string): Shader
 ---@field public Load fun(vsName: string, fsName: string): Shader
 ---@field public blockType fun(self: Shader, name: string): ShaderBlockType
@@ -62,7 +62,7 @@
 --------------------------------------------------------------------------------
 -- Tex1D / Tex2D / Tex3D / TexCube (ffi_ext/Tex*.lua)
 
----@class Tex1D
+---@class Tex1D: ffi.cdata*
 ---@field public Create fun(size: integer, format: TexFormat, desc?: TexDesc): Tex1D
 ---@field public view fun(self: Tex1D, opts?: TexViewOpts): TexView
 ---@field public genMipmap fun(self: Tex1D)
@@ -70,7 +70,7 @@
 ---@field public setDataBytes fun(self: Tex1D, data: Bytes|ffi.cdata*, pf: PixelFormat, df: DataFormat)
 ---@field public setTexel fun(self: Tex1D, x: integer, r: number, g: number, b: number, a: number)
 
----@class Tex2D
+---@class Tex2D: ffi.cdata*
 ---@field public Create fun(sx: integer, sy: integer, format: TexFormat, desc?: TexDesc): Tex2D
 ---@field public Load fun(name: string): Tex2D
 ---@field public ScreenCapture fun(): Tex2D
@@ -84,14 +84,14 @@
 ---@field public setTexel fun(self: Tex2D, x: integer, y: integer, r: number, g: number, b: number, a: number)
 ---@field public free fun(self: Tex2D)
 
----@class Tex3D
+---@class Tex3D: ffi.cdata*
 ---@field public Create fun(sx: integer, sy: integer, sz: integer, format: TexFormat, desc?: TexDesc): Tex3D
 ---@field public view fun(self: Tex3D, opts?: TexViewOpts): TexView
 ---@field public genMipmap fun(self: Tex3D)
 ---@field public getDataBytes fun(self: Tex3D, pf: PixelFormat, df: DataFormat): Bytes
 ---@field public setDataBytes fun(self: Tex3D, data: Bytes|ffi.cdata*, pf: PixelFormat, df: DataFormat)
 
----@class TexCube
+---@class TexCube: ffi.cdata*
 ---@field public Create fun(size: integer, format: TexFormat, desc?: TexDesc): TexCube
 ---@field public Load fun(path: string): TexCube
 ---@field public view fun(self: TexCube, opts?: TexViewOpts): TexView
@@ -118,11 +118,11 @@
 ---@field public lockVertexData fun(self: Mesh, fn: (fun(vertices: ffi.cdata*, vertexCount: integer))|ffi.cdata*)
 ---@field public lockIndexData fun(self: Mesh, fn: (fun(indices: ffi.cdata*, indexCount: integer))|ffi.cdata*)
 
----@class MeshBakeJob
+---@class MeshBakeJob: ffi.cdata*
 ---@field public step fun(self: MeshBakeJob, budget?: number): boolean
 ---@field public finish fun(self: MeshBakeJob)
 
----@class Font
+---@class Font: ffi.cdata*
 ---@field public Load fun(name: string, size: integer): Font
 ---@field public getSize fun(self: Font, text: string): Vec4i
 ---@field public getSize2 fun(self: Font, text: string): Vec2i
@@ -173,7 +173,7 @@
 --------------------------------------------------------------------------------
 -- Material (ffi_ext/Material.lua — Rust GPU Material)
 
----@class Material
+---@class Material: ffi.cdata*
 ---@field public Create fun(shader: Shader, blend: BlendMode, cull: CullFace, depthTest: boolean, depthWrite: boolean): Material
 ---@field public commit fun(self: Material)
 ---@field public refreshShader fun(self: Material): ffi.cdata*
@@ -182,7 +182,7 @@
 --------------------------------------------------------------------------------
 -- SDF (ffi_ext/SDF.lua)
 
----@class SDF
+---@class SDF: ffi.cdata*
 ---@field public FromTex3D fun(tex: Tex3D): SDF
 
 --------------------------------------------------------------------------------
@@ -254,7 +254,7 @@
 --------------------------------------------------------------------------------
 -- SoundInstance (ffi_ext/SoundInstance.lua)
 
----@class SoundInstance
+---@class SoundInstance: ffi.cdata*
 ---@field public setVolume fun(self: SoundInstance, volume: number, fadeMS?: integer)
 ---@field public stop fun(self: SoundInstance, fadeMS?: integer)
 
@@ -277,7 +277,7 @@
 ---@field public index integer
 ---@field public fade number
 
----@class SceneList
+---@class SceneList: ffi.cdata*
 ---@field public reset fun(self: SceneList)
 ---@field public addTransform fun(self: SceneList): SceneTransform
 ---@field public addBody fun(self: SceneList, rb: RigidBody, scale: number, eye: Position, bound: number, id: EntityId|integer): SceneTransform|nil
@@ -287,7 +287,7 @@
 --------------------------------------------------------------------------------
 -- FFI struct fields & legacy/ext methods not in generated meta
 
----@class Matrix
+---@class Matrix: ffi.cdata*
 ---@field public m number[]
 
 ---@class ReadbackTicket

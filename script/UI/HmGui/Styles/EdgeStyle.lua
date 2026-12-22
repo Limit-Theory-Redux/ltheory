@@ -152,7 +152,7 @@ end
 ---@param scale number|nil
 ---@return Font
 function EdgeStyle.font(size, weight, scale)
-    return Cache.Font(FACE[weight or "regular"] or FACE.regular, EdgeStyle.effectiveSize(size, scale)) --[[@as Font]]
+    return Cache.Font(FACE[weight or "regular"] or FACE.regular, EdgeStyle.effectiveSize(size, scale))
 end
 
 --- FiraMono at `size` (number or semantic role), for numbers, keys and the log.
@@ -161,7 +161,7 @@ end
 ---@param scale number|nil
 ---@return Font
 function EdgeStyle.mono(size, medium, scale)
-    return Cache.Font(medium and "FiraMonoMedium" or "FiraMono", EdgeStyle.effectiveSize(size, scale)) --[[@as Font]]
+    return Cache.Font(medium and "FiraMonoMedium" or "FiraMono", EdgeStyle.effectiveSize(size, scale))
 end
 
 --- The HUD's scale: the window's height against 1080p, times the player's

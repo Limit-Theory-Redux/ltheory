@@ -173,7 +173,7 @@ end
 local function newsFeed(width, height, feed, now)
     local padX, timeW, gapW = 20, 44, 12
     local textW = px(width - 2 * padX - timeW - gapW)
-    local font = Cache.Font(F.BODY, math.max(StationFrame.MIN_EFFECTIVE_PX, px(StationFrame.type.body))) --[[@as Font]]
+    local font = Cache.Font(F.BODY, math.max(StationFrame.MIN_EFFECTIVE_PX, px(StationFrame.type.body)))
     local lineH = px(19)
     Gui:beginStackContainer()
     Gui:setFixedSize(px(width), px(height))

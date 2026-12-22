@@ -100,7 +100,7 @@ end
 ---@param size number
 ---@return Font
 local function font(name, size)
-    return Cache.Font(name, size) --[[@as Font]]
+    return Cache.Font(name, size)
 end
 
 ---@param str string|nil

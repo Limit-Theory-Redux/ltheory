@@ -83,7 +83,8 @@
         "need-check-nil": "Any",
         "param-type-mismatch": "Any",
         "return-type-mismatch": "Any",
-        "undefined-field": "Any"
+        "undefined-field": "Any",
+        "unnecessary-assert": "Any"
     },
     "diagnostics.disable": [],
     "diagnostics.severity": {
@@ -144,6 +145,7 @@
         "discard-returns": "Error",
         "invisible": "Error",
         "missing-global-doc": "Error",
-        "global-element": "Error"
+        "global-element": "Error",
+        "unnecessary-assert": "Error"
     }
 }

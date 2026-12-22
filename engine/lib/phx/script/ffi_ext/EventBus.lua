@@ -149,7 +149,7 @@ function onDef_EventBus_t(_t, mt)
     end
 
     mt.__index.nextEvent = function(self)
-        local eventData = Core.ManagedObject(libphx.EventBus_NextEvent(self), libphx.EventData_Free) --[[@as EventData|nil]]
+        local eventData = Core.ManagedObject(libphx.EventBus_NextEvent(self), libphx.EventData_Free)
         if eventData == nil then
             return nil, nil
         end
