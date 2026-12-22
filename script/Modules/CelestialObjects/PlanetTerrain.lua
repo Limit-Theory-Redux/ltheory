@@ -44,6 +44,8 @@ local GRASS_THIN_M, GRASS_FAR_M = 25, 70
 local GRASS_STEP_M = { 14, 35 }
 -- The skirt's depth, in the patch's vertex spacings.
 local SKIRT = 3
+-- The coarsest grid a patch casts its shadow with (every `SHADOW_COARSEST`th vertex of its own).
+local SHADOW_COARSEST = 16
 -- The geometry's relief per unit of the far body's (`PlanetHeight.scale`): mountains at a lifelike height
 -- (include/planet_height's kPlanetTerrainRelief; the light is turned as the far body's from high up).
 local RELIEF_SHARE = 0.25
@@ -87,6 +89,10 @@ local PlanetTerrain = Class("PlanetTerrain", function(self, look, material)
     ---@type table<number, { ticket: ReadbackTicket|nil, heights: table|nil }>
     self.colliders = {}
     self.stats = { drawn = 0, made = 0, wanted = 0, used = 0, grass = 0 }
+    -- What the terrain has cost the CPU since `cpu` was last reset (ms, summed): its walk (`update`), its tiles'
+    -- generation (`generate`), its draw and its shadow's draws submitted; and the shadow's patch draws and their
+    -- grids' quads.
+    self.cpu = { update = 0, generate = 0, draw = 0, shadow = 0, shadowDraws = 0, shadowQuads = 0 }
     -- The finest patches near the eye that want their grass made (`generate`), nearest first.
     self.grassQueue = { n = 0 }
     -- The patches' split distances, scaled down while the atlas is short of slots.
@@ -136,21 +142,24 @@ local function faceDir(f, x, y)
     return qx / l, qy / l, qz / l
 end
 
--- The shared grid: (N + 1)^2 vertices and a skirt round them (uv: the vertex's place in the grid; the
--- normal's x 1 on the skirt), quads split from their first corner to their last.
-local gridMesh
-local function grid()
-    if gridMesh then return gridMesh end
+-- The shared grids: (N / step + 1)^2 vertices and a skirt round them (uv: the vertex's place in the tile, every
+-- `step`th; the normal's x 1 on the skirt), quads split from their first corner to their last. Step 1 is the
+-- patch's own grid; the coarser ones read the same tile at every `step`th texel, for a shadow's casters.
+local gridMeshes = {}
+local function grid(step)
+    step = step or 1
+    if gridMeshes[step] then return gridMeshes[step] end
     local mesh = Mesh.Create()
+    local n = math.floor(N / step)
     local function vertex(i, j, skirt)
-        mesh:addVertex(0, 0, 0, skirt, 0, 1, i, j)
+        mesh:addVertex(0, 0, 0, skirt, 0, 1, i * step, j * step)
     end
-    for j = 0, N do
-        for i = 0, N do vertex(i, j, 0) end
+    for j = 0, n do
+        for i = 0, n do vertex(i, j, 0) end
     end
-    local function at(i, j) return j * (N + 1) + i end
-    for j = 0, N - 1 do
-        for i = 0, N - 1 do
+    local function at(i, j) return j * (n + 1) + i end
+    for j = 0, n - 1 do
+        for i = 0, n - 1 do
             local a, b, c, d = at(i, j), at(i + 1, j), at(i, j + 1), at(i + 1, j + 1)
             mesh:addTri(a, d, b)
             mesh:addTri(a, c, d)
@@ -159,11 +168,11 @@ local function grid()
     -- The skirt: each edge's vertices again, lowered, joined to the edge.
     local function skirt(edge)
         local first = mesh:getVertexCount()
-        for k = 0, N do
+        for k = 0, n do
             local i, j = edge(k)
             vertex(i, j, 1)
         end
-        for k = 0, N - 1 do
+        for k = 0, n - 1 do
             local i0, j0 = edge(k)
             local i1, j1 = edge(k + 1)
             local top0, top1 = at(i0, j0), at(i1, j1)
@@ -173,10 +182,10 @@ local function grid()
         end
     end
     skirt(function(k) return k, 0 end)
-    skirt(function(k) return N, k end)
-    skirt(function(k) return N - k, N end)
-    skirt(function(k) return 0, N - k end)
-    gridMesh = mesh
+    skirt(function(k) return n, k end)
+    skirt(function(k) return n - k, n end)
+    skirt(function(k) return 0, n - k end)
+    gridMeshes[step] = mesh
     return mesh
 end
 
@@ -322,6 +331,17 @@ local worldScratch = Matrix.Identity()
 ---@param resY number the view's height in pixels
 ---@return boolean ready whether every face has a tile (the terrain can stand for the sphere)
 function PlanetTerrain:update(rb, resY)
+    local started = TimeStamp.Now()
+    local all = self:walk(rb, resY)
+    self.cpu.update = self.cpu.update + started:getDifference(TimeStamp.Now()) * 1000
+    return all
+end
+
+---`update`'s body: the patches' walk.
+---@param rb RigidBody
+---@param resY number
+---@return boolean
+function PlanetTerrain:walk(rb, resY)
     self.frame = self.frame + 1
     local eye = CameraManager:getEye()
     if not eye then return false end
@@ -344,9 +364,12 @@ function PlanetTerrain:update(rb, resY)
     local maxLevel = levelFor(r, FINEST_M)
     self.maxLevel = maxLevel
     self.colliderLevel = levelFor(r, COLLIDER_M)
-    -- The highest ground (radii above the sphere) and the horizon seen past it.
+    -- The highest ground (radii above the sphere). The horizon is the sphere through the lowest ground's, which
+    -- every ground stands on or above: how far round it the eye sees (radians), past which a patch shows only
+    -- if its own highest ground rises over the horizon (`bounds`).
     local top = 0.5 * self.relief
-    local horizon = eyeDist > 1 and (math.acos(math.min(1, 1 / eyeDist)) + math.acos(1 / (1 + top))) or math.pi
+    local floorR = 1 + self.lowest
+    local horizon = eyeDist > floorR and math.acos(floorR / eyeDist) or math.pi
 
     local drawn = self.drawn
     drawn.n = 0
@@ -392,9 +415,11 @@ function PlanetTerrain:update(rb, resY)
         local vx, vy, vz = dx * mid - ex, dy * mid - ey, dz * mid - ez
         local dist = math.sqrt(vx * vx + vy * vy + vz * vz)
         local near = math.max(0, dist - radius)
-        -- Past the horizon: the patch's centre is further round than the horizon and its own reach.
+        -- Past the horizon: the patch's centre is further round than the horizon, its own reach, and as far
+        -- again as its highest ground sees over the horizon (Cozzi & Ring's horizon culling, per patch).
         local angle = math.acos(math.max(-1, math.min(1, (dx * ex + dy * ey + dz * ez) / eyeDist)))
-        local hidden = angle - 0.75 * size > horizon
+        local hidden = horizon < math.pi
+            and angle - 0.75 * size > horizon + math.acos(math.min(1, floorR / (1 + math.max(hi, self.lowest))))
         -- Outside the view (unless the eye is within it).
         if not hidden and dist > radius then
             local c = (vx * fx + vy * fy + vz * fz) / dist
@@ -826,6 +851,7 @@ end
 function PlanetTerrain:draw(rb, cloudTime)
     local drawn = self.drawn
     if drawn.n == 0 or not atlas then return end
+    local started = TimeStamp.Now()
     local mesh = grid()
     -- Upload first: an upload between `alloc` and the draw would flush the block early.
     mesh:resourceId(Renderer)
@@ -878,6 +904,7 @@ function PlanetTerrain:draw(rb, cloudTime)
     self:drawGrass(pass, f, it)
     pass:clearInput(1)
     pass:clearInput(2)
+    self.cpu.draw = self.cpu.draw + started:getDifference(TimeStamp.Now()) * 1000
 end
 
 ---Draws the grass of the patches drawn this frame that have it (`makeGrass`), into the open pass, its
@@ -937,6 +964,8 @@ end
 function PlanetTerrain:drawShadow(pass, cas, light)
     local drawn, f = self.drawn, self.drawFrame
     if drawn.n == 0 or not atlas or not f then return end
+    local started = TimeStamp.Now()
+    local cpu = self.cpu
     local shader = Cache.Shader('terrain_shadow', 'light/shadow_depth')
     local DrawBlock = self.shadowBlockType or shader:blockType('DrawBlock')
     self.shadowBlockType = DrawBlock
@@ -948,11 +977,20 @@ function PlanetTerrain:drawShadow(pass, cas, light)
     frame[12] = cas.half
     pass:setPipeline(Pipelines.get(shader, Pipelines.ShadowCaster))
     pass:setInput(0, atlas:view(), Samplers.Point)
-    local mesh = grid()
+    -- Upload first: an upload between `alloc` and the draw would flush the block early.
+    local s = 1
+    while s <= SHADOW_COARSEST do
+        grid(s):resourceId(Renderer)
+        s = 2 * s
+    end
     for k = 1, drawn.n do
         local d = drawn[k]
         local across = d.spacing * N * f.r
         if across > 4 * cas.texel then
+            -- About a quad a texel of the cascade: finer geometry casts no finer shadow.
+            local step = 1
+            while step < SHADOW_COARSEST and N / (2 * step) >= across / cas.texel do step = 2 * step end
+            local mesh = grid(step)
             local cx, cy, cz = patchCentre(d, f)
             local lx = cx * light.rx + cy * light.ry + cz * light.rz - cas.x
             local ly = cx * light.ux + cy * light.uy + cz * light.uz - cas.y
@@ -962,10 +1000,13 @@ function PlanetTerrain:drawShadow(pass, cas, light)
                 fillPatch(b, d, f)
                 ffi.copy(b.mWorldIT, frame, 64)
                 pass:drawMesh(mesh)
+                cpu.shadowDraws = cpu.shadowDraws + 1
+                cpu.shadowQuads = cpu.shadowQuads + (N / step) ^ 2
             end
         end
     end
     pass:clearInput(0)
+    cpu.shadow = cpu.shadow + started:getDifference(TimeStamp.Now()) * 1000
 end
 
 local pipelineState
