@@ -7,7 +7,7 @@ return function(MeridianClass, D)
     -- Declared here so the methods below extend the class
     ---@class Meridian
     local Meridian = MeridianClass
-    local Sfx = D.Sfx
+    local FeedbackCue = D.FeedbackCue
     local ShipVoice = D.ShipVoice
     local Phase = D.Phase
     local PhysicsComponents = D.PhysicsComponents
@@ -259,7 +259,7 @@ function Meridian:dockPlayer(dock, instant)
     end
     if self.dockFade or self.docked then return end
     CameraImpulse.reset()
-    if Sfx and Sfx.cue then Sfx.cue("dock_engage") end
+    FeedbackCue.emit("dock_engage")
     self:startDockFade("dock", dock.label or "Station", function()
         self:completeDockPlayer(dock)
     end)

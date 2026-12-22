@@ -12,7 +12,7 @@ local Pipelines = require("Render.Pipelines")
 local Items = require("Shared.Registries.Items")
 local ExplorationData = require("Shared.Data.ExplorationData")
 local PlayerCargo = require("Modules.Economy.Managers.PlayerCargo")
-local Sfx = require("Shared.Audio.Sfx")
+local FeedbackCue = require("Shared.Audio.FeedbackCue")
 local ShipVoice = require("Shared.Audio.ShipVoice")
 local Primitive = require("Shared.Gen.Primitive")
 
@@ -901,7 +901,7 @@ function ResourceZones:discoverZone(zone, game, silent)
     self:ensureAnchor(zone)
     self:syncPersisted(zone)
     if not silent and game then
-        if Sfx and Sfx.cue then Sfx.cue("discovery_zone") end
+        FeedbackCue.emit("discovery_zone")
         require("Modules.Progression.ProfessionTracks"):addXp("explorer", 12, game)
         local kindLabel = zone.kind == "gas" and "Gas field" or "Radiation anomaly"
         game:notify(string.format("%s discovered: %s (%s)", kindLabel, zone.name, zone.primaryItem), zone.color)

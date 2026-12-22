@@ -103,6 +103,11 @@ function Audio:setFlightAudioVolume(volume) end
 ---@param docked number
 function Audio:setFlightAudioState(flight, boost, charge, travel, well, docked) end
 
+-- Set the continuous flight soundscape's hull-class timbre (`0.0` = light S-class,
+-- `1.0` = heavy C-class capital).
+---@param timbre number
+function Audio:setFlightAudioTimbre(timbre) end
+
 -- Play a procedural one-shot UI, exploration, harvesting, travel, or combat
 -- SFX (`ui_click`, `ui_confirm`, `ui_error`, `ui_hover`, `ui_credits`,
 -- `shield_hit`, `hull_hit`, `player_hit`, `warp_charge`, `warp_engage`,
@@ -112,6 +117,16 @@ function Audio:setFlightAudioState(flight, boost, charge, travel, well, docked) 
 ---@param kind string
 ---@param volume number
 function Audio:playSfx(kind, volume) end
+
+-- Play a procedural one-shot SFX with pitch multiplier (`0.5..=2.0`),
+-- normalized distance (`0.0` close .. `1.0` far), and stereo pan (`-1.0`
+-- left .. `1.0` right).
+---@param kind string
+---@param volume number
+---@param pitch number
+---@param distance number
+---@param pan number
+function Audio:playSfxSpatial(kind, volume, pitch, distance, pan) end
 
 -- A weapon firing, made fresh for this shot: `family` (`cannon`,
 -- `flak`, `rail`, `laser`, `beam`, `plasma`, `missile`), `calibre` 0

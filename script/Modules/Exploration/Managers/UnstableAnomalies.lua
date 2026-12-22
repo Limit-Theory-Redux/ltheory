@@ -6,7 +6,6 @@ local PhysicsComponents = require("Modules.Physics.Components")
 local RenderingComponents = require("Modules.Rendering.Components")
 local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 local Pipelines = require("Render.Pipelines")
-local Sfx = require("Shared.Audio.Sfx")
 local FeedbackCue = require("Shared.Audio.FeedbackCue")
 local SignalTracker = require("Modules.Sensors.SignalTracker")
 local ShipVoice = require("Shared.Audio.ShipVoice")
@@ -295,7 +294,7 @@ function UnstableAnomalies:discover(anom, game, silent)
     end
     self:syncPersisted(anom)
     if not silent and game then
-        if Sfx and Sfx.cue then Sfx.cue("discovery_anomaly") end
+        FeedbackCue.emit("discovery_anomaly")
         ShipVoice.play("anomaly_detected", { skipCue = true })
         require("Modules.Progression.ProfessionTracks"):addXp("explorer", 25, game)
         game:notify(string.format("An unstable anomaly: it leads to %s (%s space), until it collapses.",

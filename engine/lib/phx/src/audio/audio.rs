@@ -314,6 +314,14 @@ impl Audio {
         }
     }
 
+    /// Set the continuous flight soundscape's hull-class timbre (`0.0` = light S-class,
+    /// `1.0` = heavy C-class capital).
+    pub fn set_flight_audio_timbre(&mut self, timbre: f32) {
+        if let Some(handle) = &self.procedural_flight {
+            handle.params.set_timbre(timbre);
+        }
+    }
+
     /// Play a procedural one-shot UI, exploration, harvesting, travel, or combat
     /// SFX (`ui_click`, `ui_confirm`, `ui_error`, `ui_hover`, `ui_credits`,
     /// `shield_hit`, `hull_hit`, `player_hit`, `warp_charge`, `warp_engage`,
@@ -321,6 +329,20 @@ impl Audio {
     /// `harvest_cycle`, `discovery_chime`, `rank_fanfare`, `market_alert`,
     /// `sonar_ping`, ...).
     pub fn play_sfx(&mut self, kind: &str, volume: f32) {
+        self.play_sfx_spatial(kind, volume, 1.0, 0.0, 0.0);
+    }
+
+    /// Play a procedural one-shot SFX with pitch multiplier (`0.5..=2.0`),
+    /// normalized distance (`0.0` close .. `1.0` far), and stereo pan (`-1.0`
+    /// left .. `1.0` right).
+    pub fn play_sfx_spatial(
+        &mut self,
+        kind: &str,
+        volume: f32,
+        pitch: f32,
+        distance: f32,
+        pan: f32,
+    ) {
         let Some(target) = resolve_sfx_name(kind) else {
             tracing::warn!("Audio::play_sfx: unknown SFX name '{kind}'");
             return;
@@ -336,9 +358,9 @@ impl Audio {
                 let _ = backend.audio_manager.play(VoiceData::Sonar(volume));
             }
             SfxTarget::Procedural(sfx_kind) => {
-                let _ = backend
-                    .audio_manager
-                    .play(ProceduralSfxData::new(sfx_kind, volume));
+                let _ = backend.audio_manager.play(ProceduralSfxData::new_spatial(
+                    sfx_kind, volume, pitch, distance, pan,
+                ));
             }
         }
     }
@@ -499,6 +521,8 @@ mod tests {
         assert!(!audio.start_flight_audio(0.8));
         audio.set_flight_audio_volume(0.5);
         audio.set_flight_audio_state(0.6, 0.8, 0.2, 0.5, 0.3, 0.0);
+        audio.set_flight_audio_timbre(0.7);
+        audio.play_sfx_spatial("shield_hit", 0.9, 1.1, 0.2, -0.8);
         audio.stop_flight_audio();
         assert!(audio.procedural_flight.is_none());
     }

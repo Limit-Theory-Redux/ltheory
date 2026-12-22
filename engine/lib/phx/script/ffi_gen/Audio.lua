@@ -37,7 +37,9 @@ function Loader.defineType()
             void           Audio_StopFlightAudio          (Audio*);
             void           Audio_SetFlightAudioVolume     (Audio*, float volume);
             void           Audio_SetFlightAudioState      (Audio*, float flight, float boost, float charge, float travel, float well, float docked);
+            void           Audio_SetFlightAudioTimbre     (Audio*, float timbre);
             void           Audio_PlaySfx                  (Audio*, cstr kind, float volume);
+            void           Audio_PlaySfxSpatial           (Audio*, cstr kind, float volume, float pitch, float distance, float pan);
             void           Audio_PlayWeapon               (Audio*, cstr family, float calibre, float pitch, uint32 seed, float volume, float distance, float pan);
             void           Audio_PlayExplosion            (Audio*, float size, uint32 seed, float volume, float distance, float pan);
         ]]
@@ -83,7 +85,9 @@ function Loader.defineType()
                 stopFlightAudio          = libphx.Audio_StopFlightAudio,
                 setFlightAudioVolume     = libphx.Audio_SetFlightAudioVolume,
                 setFlightAudioState      = libphx.Audio_SetFlightAudioState,
+                setFlightAudioTimbre     = libphx.Audio_SetFlightAudioTimbre,
                 playSfx                  = libphx.Audio_PlaySfx,
+                playSfxSpatial           = libphx.Audio_PlaySfxSpatial,
                 playWeapon               = libphx.Audio_PlayWeapon,
                 playExplosion            = libphx.Audio_PlayExplosion,
             },

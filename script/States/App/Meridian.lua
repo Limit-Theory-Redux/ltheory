@@ -249,6 +249,7 @@ local MusicDirector = require('Shared.Audio.MusicDirector')
 local Sfx = require('Shared.Audio.Sfx')
 local FeedbackCue = require('Shared.Audio.FeedbackCue')
 local HudFocus = require("UI.HmGui.Components.Hud.HudFocus")
+local RadialFlightHud = require("UI.HmGui.Components.Hud.RadialFlightHud")
 local ShipVoice = require('Shared.Audio.ShipVoice')
 local InitFiles = require('Core.Util.InitFiles')
 local UserSettings = require('Shared.UserSettings')
@@ -842,6 +843,22 @@ function Meridian:refreshHostilities()
     end
 end
 
+---@param ent Entity|nil
+---@return Position|Vec3f|nil
+local function entityWorldPos(ent)
+    if not ent or not ent:isValid() then return nil end
+    local rbCmp = ent:get(PhysicsComponents.RigidBody)
+    local rb = rbCmp and rbCmp:getRigidBody()
+    if rb and rb.getPos then
+        return rb:getPos()
+    end
+    local tr = ent:get(PhysicsComponents.Transform)
+    if tr and tr.getPos then
+        return tr:getPos()
+    end
+    return nil
+end
+
 --- A hit the weapons landed (CombatLog): the player's hits on an NPC cost
 --- standing with its faction (once a second per ship, not per bolt).
 ---@param event CombatLogEvent
@@ -851,14 +868,24 @@ function Meridian:onCombatHit(event)
         self:recordHit(event)
         local isHull = (event.hullDamage or 0) > 0.5
         local incoming = event.target == self.playerShip
-        Sfx.play(isHull and "hull_hit" or "shield_hit", incoming and 0.85 or 0.50, 0.08)
+        local hitPos = entityWorldPos(incoming and event.attacker or event.target)
+        Sfx.playSpatial(
+            isHull and "hull_hit" or "shield_hit",
+            hitPos,
+            incoming and 0.90 or 0.50,
+            0.08,
+            nil,
+            incoming and 0 or 100.0
+        )
         if incoming then
-            Sfx.play("player_hit", isHull and 1.0 or 0.75, 0.12)
+            RadialFlightHud.recordIncomingHit(hitPos, isHull, event.damage)
             CameraImpulse.emit(isHull and "hullHit" or "shieldHit",
                 isHull and (event.hullDamage or 0) or (event.damage or 0))
             if event.attacker ~= self.playerShip then
-                ShipVoice.play("under_attack")
+                ShipVoice.play("under_attack", { skipCue = true })
             end
+        else
+            RadialFlightHud.recordOutgoingHit(isHull, event.killed)
         end
     end
     if not self.playerShip or event.attacker ~= self.playerShip or not self.npcs then return end

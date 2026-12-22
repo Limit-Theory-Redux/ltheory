@@ -26,47 +26,53 @@ end
 ---@param kind string
 ---@param gain number|nil default 1.0
 ---@param minGap number|nil minimum seconds between plays of this kind
-function Sfx.play(kind, gain, minGap)
+---@param pitch number|nil optional pitch multiplier (0.5..2.0, default 1.0)
+function Sfx.play(kind, gain, minGap, pitch)
     local game = Meridian
     local audio = game and game.audio
     if not audio then return end
     local vol = effectiveVolume(gain)
     if vol <= 0.001 then return end
     if not Sfx.gapOpen(kind, minGap) then return end
-    audio:playSfx(kind, vol)
+    if pitch and pitch ~= 1.0 and audio.playSfxSpatial then
+        audio:playSfxSpatial(kind, vol, pitch, 0, 0)
+    else
+        audio:playSfx(kind, vol)
+    end
 end
 
 ---@class SfxCueDef
 ---@field sfx string
 ---@field gain number
 ---@field minGap number|nil
+---@field pitch number|nil
 
 --- Central semantic cue catalog mapping domain gameplay events to procedural
---- SFX definitions with gain and per-cue rate limiting.
+--- SFX definitions with gain, optional pitch tint, and per-cue rate limiting.
 ---@type table<string, SfxCueDef>
 Sfx.CUES = {
     sensor_pulse        = { sfx = "sonar_ping",      gain = 0.80, minGap = 0.25 },
     dock_engage         = { sfx = "dock_engage",     gain = 0.68, minGap = 0.40 },
     jump_spool          = { sfx = "jump_spool",      gain = 0.55, minGap = 0.60 },
-    jump_drive_spool    = { sfx = "jump_spool",      gain = 0.58, minGap = 0.60 },
+    jump_drive_spool    = { sfx = "jump_spool",      gain = 0.58, minGap = 0.60, pitch = 1.12 },
     jump_transit        = { sfx = "jump_transit",    gain = 0.62, minGap = 0.80 },
     jump_arrive         = { sfx = "jump_arrive",     gain = 0.62, minGap = 0.80 },
-    harvest_engage      = { sfx = "harvest_engage",  gain = 0.55, minGap = 0.25 },
-    harvest_cycle       = { sfx = "harvest_cycle",   gain = 0.38, minGap = 0.45 },
-    salvage_engage      = { sfx = "harvest_engage",  gain = 0.55, minGap = 0.25 },
-    salvage_cycle       = { sfx = "harvest_cycle",   gain = 0.40, minGap = 0.45 },
-    scoop_engage        = { sfx = "harvest_engage",  gain = 0.50, minGap = 0.25 },
-    scoop_cycle         = { sfx = "harvest_cycle",   gain = 0.36, minGap = 0.50 },
-    collector_engage    = { sfx = "harvest_engage",  gain = 0.52, minGap = 0.25 },
-    collector_cycle     = { sfx = "harvest_cycle",   gain = 0.38, minGap = 0.50 },
-    discovery_salvage   = { sfx = "discovery_chime", gain = 0.48, minGap = 0.60 },
-    discovery_anomaly   = { sfx = "discovery_chime", gain = 0.52, minGap = 0.60 },
-    discovery_zone      = { sfx = "discovery_chime", gain = 0.50, minGap = 0.60 },
-    profession_rank_up    = { sfx = "rank_fanfare",    gain = 0.72, minGap = 0.80 },
-    faction_rank_up       = { sfx = "rank_fanfare",    gain = 0.75, minGap = 0.80 },
+    harvest_engage      = { sfx = "harvest_engage",  gain = 0.55, minGap = 0.25, pitch = 1.00 },
+    harvest_cycle       = { sfx = "harvest_cycle",   gain = 0.38, minGap = 0.45, pitch = 1.00 },
+    salvage_engage      = { sfx = "harvest_engage",  gain = 0.55, minGap = 0.25, pitch = 0.84 },
+    salvage_cycle       = { sfx = "harvest_cycle",   gain = 0.40, minGap = 0.45, pitch = 0.84 },
+    scoop_engage        = { sfx = "harvest_engage",  gain = 0.50, minGap = 0.25, pitch = 1.18 },
+    scoop_cycle         = { sfx = "harvest_cycle",   gain = 0.36, minGap = 0.50, pitch = 1.18 },
+    collector_engage    = { sfx = "harvest_engage",  gain = 0.52, minGap = 0.25, pitch = 1.32 },
+    collector_cycle     = { sfx = "harvest_cycle",   gain = 0.38, minGap = 0.50, pitch = 1.32 },
+    discovery_salvage   = { sfx = "discovery_chime", gain = 0.48, minGap = 0.60, pitch = 0.92 },
+    discovery_anomaly   = { sfx = "discovery_chime", gain = 0.52, minGap = 0.60, pitch = 1.10 },
+    discovery_zone      = { sfx = "discovery_chime", gain = 0.50, minGap = 0.60, pitch = 1.00 },
+    profession_rank_up    = { sfx = "rank_fanfare",    gain = 0.72, minGap = 0.80, pitch = 1.00 },
+    faction_rank_up       = { sfx = "rank_fanfare",    gain = 0.75, minGap = 0.80, pitch = 1.08 },
     market_alert          = { sfx = "market_alert",    gain = 0.52, minGap = 1.50 },
     shield_break          = { sfx = "shield_break",    gain = 0.85, minGap = 0.60 },
-    hull_critical         = { sfx = "hull_hit",        gain = 0.88, minGap = 0.80 },
+    hull_critical         = { sfx = "hull_hit",        gain = 0.88, minGap = 0.80, pitch = 0.88 },
     warp_charge           = { sfx = "warp_charge",     gain = 0.72, minGap = 0.50 },
     warp_engage           = { sfx = "warp_engage",     gain = 0.88, minGap = 0.50 },
     warp_disengage        = { sfx = "well_exit",       gain = 0.62, minGap = 0.50 },
@@ -74,42 +80,42 @@ Sfx.CUES = {
     cloak_engage          = { sfx = "cloak_engage",    gain = 0.58, minGap = 0.35 },
     cloak_disengage       = { sfx = "cloak_disengage", gain = 0.54, minGap = 0.35 },
     anomaly_enter         = { sfx = "well_enter",      gain = 0.70, minGap = 0.60 },
-    anomaly_rough_transit = { sfx = "hull_hit",        gain = 0.85, minGap = 0.40 },
-    salvage_cache_unlock  = { sfx = "discovery_chime", gain = 0.65, minGap = 0.45 },
-    bounty_voucher        = { sfx = "rank_fanfare",    gain = 0.68, minGap = 0.80 },
-    salvage_lead_complete = { sfx = "discovery_chime", gain = 0.62, minGap = 0.60 },
-    contract_complete     = { sfx = "rank_fanfare",    gain = 0.72, minGap = 0.60 },
+    anomaly_rough_transit = { sfx = "hull_hit",        gain = 0.85, minGap = 0.40, pitch = 0.82 },
+    salvage_cache_unlock  = { sfx = "discovery_chime", gain = 0.65, minGap = 0.45, pitch = 0.94 },
+    bounty_voucher        = { sfx = "rank_fanfare",    gain = 0.68, minGap = 0.80, pitch = 1.05 },
+    salvage_lead_complete = { sfx = "discovery_chime", gain = 0.62, minGap = 0.60, pitch = 1.06 },
+    contract_complete     = { sfx = "rank_fanfare",    gain = 0.72, minGap = 0.60, pitch = 1.00 },
     escort_failed         = { sfx = "ui_error",        gain = 0.80, minGap = 0.80 },
-    escort_complete       = { sfx = "rank_fanfare",    gain = 0.72, minGap = 0.80 },
-    escort_wave_cleared   = { sfx = "discovery_chime", gain = 0.62, minGap = 0.60 },
+    escort_complete       = { sfx = "rank_fanfare",    gain = 0.72, minGap = 0.80, pitch = 1.04 },
+    escort_wave_cleared   = { sfx = "discovery_chime", gain = 0.62, minGap = 0.60, pitch = 1.12 },
     escort_ambush         = { sfx = "salvo_warning",   gain = 0.78, minGap = 0.80 },
 
     -- Active ship abilities (AbilitySystem)
-    ability_shield_boost     = { sfx = "ability_barrier",    gain = 0.72, minGap = 0.25 },
-    ability_afterburner      = { sfx = "ability_surge",      gain = 0.78, minGap = 0.25 },
-    ability_repair_pulse     = { sfx = "ability_pulse",      gain = 0.66, minGap = 0.25 },
+    ability_shield_boost     = { sfx = "ability_barrier",    gain = 0.72, minGap = 0.25, pitch = 1.08 },
+    ability_afterburner      = { sfx = "ability_surge",      gain = 0.78, minGap = 0.25, pitch = 1.00 },
+    ability_repair_pulse     = { sfx = "ability_pulse",      gain = 0.66, minGap = 0.25, pitch = 1.16 },
     ability_survey_scan      = { sfx = "sonar_ping",         gain = 0.74, minGap = 0.25 },
-    ability_chaff            = { sfx = "ability_pulse",      gain = 0.68, minGap = 0.25 },
-    ability_grav_tether      = { sfx = "ability_pulse",      gain = 0.70, minGap = 0.25 },
-    ability_fire_control     = { sfx = "ability_surge",      gain = 0.64, minGap = 0.25 },
-    ability_weapon_overclock = { sfx = "ability_surge",      gain = 0.76, minGap = 0.25 },
-    ability_damage_barrier   = { sfx = "ability_barrier",    gain = 0.76, minGap = 0.25 },
-    ability_grav_field       = { sfx = "ability_pulse",      gain = 0.80, minGap = 0.25 },
-    ability_repair_drone     = { sfx = "ability_pulse",      gain = 0.62, minGap = 0.25 },
-    ability_interdict_pulse  = { sfx = "ability_pulse",      gain = 0.82, minGap = 0.25 },
-    ability_cloak_field      = { sfx = "cloak_engage",       gain = 0.64, minGap = 0.25 },
-    ability_onboard_refine   = { sfx = "industry_reprocess", gain = 0.68, minGap = 0.25 },
+    ability_chaff            = { sfx = "ability_pulse",      gain = 0.68, minGap = 0.25, pitch = 1.34 },
+    ability_grav_tether      = { sfx = "ability_pulse",      gain = 0.70, minGap = 0.25, pitch = 0.88 },
+    ability_fire_control     = { sfx = "ability_surge",      gain = 0.64, minGap = 0.25, pitch = 1.22 },
+    ability_weapon_overclock = { sfx = "ability_surge",      gain = 0.76, minGap = 0.25, pitch = 0.86 },
+    ability_damage_barrier   = { sfx = "ability_barrier",    gain = 0.76, minGap = 0.25, pitch = 0.84 },
+    ability_grav_field       = { sfx = "ability_pulse",      gain = 0.80, minGap = 0.25, pitch = 0.74 },
+    ability_repair_drone     = { sfx = "ability_pulse",      gain = 0.62, minGap = 0.25, pitch = 1.24 },
+    ability_interdict_pulse  = { sfx = "ability_pulse",      gain = 0.82, minGap = 0.25, pitch = 0.68 },
+    ability_cloak_field      = { sfx = "cloak_engage",       gain = 0.64, minGap = 0.25, pitch = 0.92 },
+    ability_onboard_refine   = { sfx = "industry_reprocess", gain = 0.68, minGap = 0.25, pitch = 1.00 },
 
     -- Non-verbal alert stingers (paired with ShipVoice alerts)
-    alert_hazard_critical = { sfx = "hazard_alarm",  gain = 0.88, minGap = 0.60 },
-    alert_hazard          = { sfx = "hazard_alarm",  gain = 0.76, minGap = 0.80 },
+    alert_hazard_critical = { sfx = "hazard_alarm",  gain = 0.88, minGap = 0.60, pitch = 1.10 },
+    alert_hazard          = { sfx = "hazard_alarm",  gain = 0.76, minGap = 0.80, pitch = 1.00 },
     alert_warning         = { sfx = "salvo_warning", gain = 0.68, minGap = 0.80 },
     alert_denied          = { sfx = "ui_error",      gain = 0.72, minGap = 0.50 },
     alert_chime           = { sfx = "alert_chime",   gain = 0.56, minGap = 0.50 },
 }
 
 --- Play a semantic gameplay cue from `Sfx.CUES`, applying optional `gainScale`
---- while preserving volume, mute, and per-cue `minGap` throttling.
+--- while preserving volume, mute, pitch tint, and per-cue `minGap` throttling.
 ---@param eventName string
 ---@param gainScale number|nil
 function Sfx.cue(eventName, gainScale)
@@ -121,7 +127,7 @@ function Sfx.cue(eventName, gainScale)
         return
     end
     local gain = (cue.gain or 1.0) * (gainScale or 1.0)
-    Sfx.play(cue.sfx, gain, cue.minGap)
+    Sfx.play(cue.sfx, gain, cue.minGap, cue.pitch)
 end
 
 -- What the mouse was last over, by key: when it was seen there
@@ -184,6 +190,44 @@ local function hearFrom(pos)
     if not right then return dist, 0 end
     local pan = (dx * right.x + dy * right.y + dz * right.z) / dist
     return dist, math.max(-1, math.min(1, pan))
+end
+
+--- Play a named procedural SFX placed in stereo space relative to the camera.
+--- When `maxDist` is `0`, only stereo panning is applied (full impact punch
+--- for incoming hits on the player ship); when `maxDist` is positive (default
+--- `80.0` GU), distance attenuation and high-frequency darkening are applied.
+---@param kind string
+---@param pos Position|Vec3f|{ x: number, y: number, z: number }|nil world position with x, y, z fields
+---@param gain number|nil default 1.0
+---@param minGap number|nil minimum seconds between plays of this kind
+---@param pitch number|nil optional pitch multiplier (0.5..2.0, default 1.0)
+---@param maxDist number|nil optional max hearing distance in game units (0 = pan only, default 80.0)
+function Sfx.playSpatial(kind, pos, gain, minGap, pitch, maxDist)
+    local game = Meridian
+    local audio = game and game.audio
+    if not audio then return end
+    local dist, pan = 0, 0
+    if pos then
+        local d, p = hearFrom(pos)
+        if d then dist, pan = d, p end
+    end
+    local limit = maxDist ~= nil and maxDist or 80.0
+    local normDist = 0
+    local atten = 1.0
+    if limit > 0 and dist > 0 then
+        if dist > limit then return end
+        local refDist = limit * 0.25
+        atten = 1.0 / (1.0 + (dist / refDist) ^ 1.2)
+        normDist = math.min(1.0, dist / limit)
+    end
+    local vol = effectiveVolume((gain or 1.0) * atten)
+    if vol <= 0.001 then return end
+    if not Sfx.gapOpen(kind, minGap) then return end
+    if audio.playSfxSpatial then
+        audio:playSfxSpatial(kind, vol, pitch or 1.0, normDist, pan)
+    else
+        audio:playSfx(kind, vol)
+    end
 end
 
 local function newSeed()
