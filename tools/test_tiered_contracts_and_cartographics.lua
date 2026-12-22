@@ -301,8 +301,13 @@ SystemSurveyLog:restore(logSnap)
 check(#ContractBoard.contracts == 1 and ContractBoard.contracts[1].kind == "survey"
     and #(ContractBoard.contracts[1].surveySystems or {}) == #(exp.surveySystems or {}),
     "ContractBoard snapshot/restore preserves active survey expedition and tier metadata")
-check(SystemSurveyLog:isSoldTo(4, "p1") and SystemSurveyLog:isSoldTo(4, "p2") and #SystemSurveyLog:anomaliesIn(4) == 1,
-    "SystemSurveyLog snapshot/restore preserves per-faction soldTo flags and anomalies")
+local app4RestoredP1 = SystemSurveyLog:appraisal(game, 4, "p1")
+local app4RestoredP2 = SystemSurveyLog:appraisal(game, 4, "p2")
+check(SystemSurveyLog:isSoldTo(1, "p1")
+    and app4RestoredP1 ~= nil and app4RestoredP1.paidBaseCredits > 0
+    and app4RestoredP2 ~= nil and app4RestoredP2.paidBaseCredits > 0
+    and #SystemSurveyLog:anomaliesIn(4) == 1,
+    "SystemSurveyLog snapshot/restore preserves per-faction paid watermarks, sold status, and anomalies")
 
 -- Legacy save without tier/standing/meritBonus or soldTo/anomalies
 local rawLegacyContract = { id = 1, kind = "courier", title = "Legacy", reward = 500, issuerSystem = 1 }
@@ -1336,6 +1341,142 @@ do
         and legSurv.surveySystems[1].required == 1 and legSurv.surveySystems[1].discoveries == 0
         and legSurv.surveySystems[2].visited == true and legSurv.surveySystems[2].discoveries == 1,
         "Legacy survey contract save loads cleanly with safe discovery defaults")
+end
+
+-- 11h. Incremental per-faction delta payouts, standing/merit cap, ResourceZones:discoverZone logging,
+--      and legacy numeric soldTo migration
+do
+    local Academy = require("Modules.Progression.Academy")
+    local ResourceZones = require("Modules.Exploration.Managers.ResourceZones")
+    SystemSurveyLog:reset()
+    PlayerWallet:reset()
+    Reputation:reset()
+    FactionRanks:reset()
+
+    -- Visit system 3 and sell initial jump-in telemetry via sellAllTo
+    rawGame.currentSystemId = 3
+    SystemSurveyLog:recordSystemVisit(game)
+    rawGame.currentSystemId = 1
+    local repStart = Reputation:get("p1")
+    local meritStart = FactionRanks:meritOf("p1")
+    local count1, credits1 = SystemSurveyLog:sellAllTo(game, "p1")
+    check(count1 == 1 and credits1 > 0 and SystemSurveyLog:isSoldTo(3, "p1"),
+        "Initial sellAllTo pays jump-in telemetry and marks system sold with 0 unpaid delta")
+    local okDup0, dupReason0 = SystemSurveyLog:sellTo(game, 3, "p1")
+    check(okDup0 == false and tostring(dupReason0):find("already"),
+        "Immediate duplicate sellTo with no new discoveries is blocked")
+
+    -- Revisit system 3 and log 2 resources, 1 salvage site, and 1 anomaly (+3,050 base telemetry)
+    SystemSurveyLog:recordResource(3, 1, "ore", 0, game)
+    SystemSurveyLog:recordResource(3, 2, "ore", 0, game)
+    SystemSurveyLog:recordSalvageSite(3, { key = "3:501", id = 501, name = "Drift Hulk", tier = 2 }, game)
+    SystemSurveyLog:recordAnomaly(3, { key = "3:anom_501", destId = 4, destName = "Nyx" }, game)
+    check(not SystemSurveyLog:isSoldTo(3, "p1"),
+        "New discoveries clear isSoldTo for previously sold faction")
+    local deltaApp = SystemSurveyLog:appraisal(game, 3, "p1")
+    assert(deltaApp)
+    check(not deltaApp.alreadySold and deltaApp.isUpdate and deltaApp.baseCredits == 3050 and deltaApp.credits > 0,
+        string.format("Revisited system appraises exact 3,050 cr unpaid base delta (got %d)", deltaApp.baseCredits))
+    local walletBeforeDelta = PlayerWallet:get()
+    local okDelta, resDelta = SystemSurveyLog:sellTo(game, 3, "p1")
+    check(okDelta == true and type(resDelta) == "table" and PlayerWallet:get() == walletBeforeDelta + deltaApp.credits,
+        "Revisited system sells cleanly for remaining delta payout without already-submitted error")
+
+    -- Micro-sales cannot farm infinite standing or merit (capped at single-sale maximum)
+    SystemSurveyLog:recordResource(3, 3, "ore", 0, game)
+    local okMicro1 = SystemSurveyLog:sellTo(game, 3, "p1")
+    SystemSurveyLog:recordResource(3, 4, "ore", 0, game)
+    local okMicro2 = SystemSurveyLog:sellTo(game, 3, "p1")
+    local totalRepGain = Reputation:get("p1") - repStart
+    local totalMeritGain = FactionRanks:meritOf("p1") - meritStart
+    check(okMicro1 == true and okMicro2 == true
+        and totalRepGain <= 0.02 + 1e-6 and totalMeritGain <= 2,
+        string.format("Standing (%.4f <= 0.02) and merit (%d <= 2) are capped across repeat micro-sales",
+            totalRepGain, totalMeritGain))
+
+    -- ResourceZones:discoverZone logs gas and radiation primary items with count = 0 and no Academy harvest tick
+    SystemSurveyLog:reset()
+    ResourceZones:clear()
+    rawGame.currentSystemId = 2
+    SystemSurveyLog:recordSystemVisit(game)
+    local appBeforeZones = SystemSurveyLog:appraisal(game, 2, "p1")
+    assert(appBeforeZones)
+    local academyNotes = 0
+    local origAcademyNote = Academy.note
+    rawset(Academy, "note", function(self, event, amount)
+        academyNotes = academyNotes + 1
+        return origAcademyNote(self, event, amount)
+    end)
+    local rawGasZone = {
+        id = 1, key = "2:1", systemId = 2, seed = 101, kind = "gas",
+        name = "Hydrogen Nebula I", typeName = "Hydrogen Nebula", baseSeed = 100, gen = 0,
+        primaryItem = "Hydrogen", secondaryItem = "Helium",
+        color = { 0.9, 0.3, 0.4 }, position = Position(10, 0, 0),
+        baseRadius = 8, radius = 8, currentRadius = 8, targetRadius = 8,
+        gasStage = 0, harvestPulse = 0, coreRadius = 2, capacity = 80, remaining = 80,
+        discovered = false, loudness = 0.45, anchorEntity = rawAnchorEntity,
+    }
+    local rawRadZone = {
+        id = 2, key = "2:2", systemId = 2, seed = 102, kind = "radiation",
+        name = "Solar Flare Vent I", typeName = "Solar Flare Vent", baseSeed = 100, gen = 0,
+        primaryItem = "Radioactive Isotopes", secondaryItem = "Energy Cell",
+        color = { 1.0, 0.5, 0.8 }, position = Position(20, 0, 0),
+        baseRadius = 8, radius = 8, currentRadius = 8, targetRadius = 8,
+        gasStage = 0, harvestPulse = 0, coreRadius = 2, capacity = 80, remaining = 80,
+        discovered = false, loudness = 0.85, anchorEntity = rawAnchorEntity,
+    }
+    ResourceZones:discoverZone(rawGasZone --[[@as ResourceZone]], game, true)
+    local resAfterGas = SystemSurveyLog:resourcesIn(2)
+    check(#resAfterGas == 1 and resAfterGas[1].kind == "gas" and resAfterGas[1].count == 0,
+        "ResourceZones:discoverZone logs gas field primary item with count 0")
+    ResourceZones:discoverZone(rawRadZone --[[@as ResourceZone]], game, true)
+    local resAfterBoth = SystemSurveyLog:resourcesIn(2)
+    local appAfterZones = SystemSurveyLog:appraisal(game, 2, "p1")
+    assert(appAfterZones)
+    check(#resAfterBoth == 2 and appAfterZones.baseCredits == appBeforeZones.baseCredits + 1100 and academyNotes == 0,
+        "Gas and radiation zone discoveries raise appraisal value without incrementing Academy harvest counters")
+    rawset(Academy, "note", origAcademyNote)
+
+    -- Subsequent harvesting increments count without duplicating resource or re-paying discovery value
+    local gasItemId = resAfterGas[1].item.id
+    SystemSurveyLog:recordResource(2, gasItemId, "gas", 4, game)
+    local resAfterHarvest = SystemSurveyLog:resourcesIn(2)
+    local appAfterHarvest = SystemSurveyLog:appraisal(game, 2, "p1")
+    assert(appAfterHarvest)
+    local gasCount = 0
+    for _, r in ipairs(resAfterHarvest) do
+        if r.item.id == gasItemId then gasCount = r.count end
+    end
+    check(#resAfterHarvest == 2 and gasCount == 4 and appAfterHarvest.totalBaseCredits == appAfterZones.totalBaseCredits,
+        "Subsequent harvesting increments resource count without duplicating entry or re-paying discovery value")
+
+    -- Legacy numeric soldTo[factionId] restore preserves sold status while allowing future delta payouts
+    local rawLegacySold = {
+        visited = true,
+        firstVisited = 50,
+        resources = { [1] = { itemId = 1, kind = "ore", count = 3, firstSeen = 60 } },
+        stations = {},
+        factions = {},
+        anomalies = {},
+        salvageSites = {},
+        soldTo = { p1 = 123.5 },
+    }
+    SystemSurveyLog:restore({ [2] = rawLegacySold --[[@as SystemSurveyRecord]] })
+    rawGame.currentSystemId = 1
+    check(SystemSurveyLog:isSoldTo(2, "p1"),
+        "Restored legacy numeric soldTo[factionId] marks existing discoveries already sold")
+    local legAppBefore = SystemSurveyLog:appraisal(game, 2, "p1")
+    assert(legAppBefore)
+    check(legAppBefore.alreadySold and legAppBefore.paidBaseCredits == legAppBefore.totalBaseCredits,
+        "Legacy numeric soldTo migrates paidBase watermark to existing base telemetry")
+    SystemSurveyLog:recordResource(2, 2, "ore", 0, game)
+    local legAppAfter = SystemSurveyLog:appraisal(game, 2, "p1")
+    assert(legAppAfter)
+    check(not SystemSurveyLog:isSoldTo(2, "p1") and legAppAfter.isUpdate and legAppAfter.baseCredits == 550,
+        "New discovery after legacy numeric soldTo restore pays exact delta")
+    local okLegSell = SystemSurveyLog:sellTo(game, 2, "p1")
+    check(okLegSell == true and SystemSurveyLog:isSoldTo(2, "p1"),
+        "Selling new discovery after legacy migration succeeds and advances watermark")
 end
 end)()
 
