@@ -1470,9 +1470,6 @@ class GlobalNamespaceSync(unittest.TestCase):
                 "---@class (exact) UICoreNamespace",
                 "---@field View unknown",
                 "UICore = {}",
-                "---@class (exact) UILayoutNamespace",
-                "---@field Grid unknown",
-                "UILayout = {}",
                 "---@class (exact) UIComponentNamespace",
                 "---@field Button unknown",
                 "UIComponent = {}",
@@ -1491,11 +1488,9 @@ class GlobalNamespaceSync(unittest.TestCase):
         (root / "script/Render").mkdir(parents=True)
         (root / "script/Render/Backdrop.lua").write_text("return {}\n", encoding="utf-8")
         (root / "script/UI/HmGui/UICore").mkdir(parents=True)
-        (root / "script/UI/HmGui/Layouts").mkdir(parents=True)
         (root / "script/UI/HmGui/Components/Default").mkdir(parents=True)
         (root / "script/UI/DrawEx.lua").write_text("return {}\n", encoding="utf-8")
         (root / "script/UI/HmGui/UICore/View.lua").write_text("UICore.View = {}\n", encoding="utf-8")
-        (root / "script/UI/HmGui/Layouts/Grid.lua").write_text("UILayout.Grid = {}\n", encoding="utf-8")
         (root / "script/UI/HmGui/Components/Default/Button.lua").write_text("UIComponent.Button = {}\n", encoding="utf-8")
 
     def test_clean_when_namespaces_in_sync(self):

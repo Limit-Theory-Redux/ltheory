@@ -477,7 +477,7 @@ end
 --- Render a standard full-area station tab panel with a title bar and optional body.
 ---@param title string
 ---@param note string|nil
----@param body UILayoutGrid|nil a UILayoutGrid
+---@param body UIComponent|nil
 ---@param W number
 ---@param H number
 function Shared.panelled(title, note, body, W, H)

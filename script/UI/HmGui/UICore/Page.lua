@@ -5,7 +5,7 @@ local ComponentFactory = require("UI.HmGui.UICore.ComponentFactory")
 local Page = setmetatable({}, ComponentFactory.meta)
 Page.__index = Page
 
----@alias UIPageContent UIComponent|UILayout|(fun(): UIComponent|UILayout|nil)
+---@alias UIPageContent UIComponent|(fun(): UIComponent|nil)
 
 ---@class UIPage
 ---@field name string

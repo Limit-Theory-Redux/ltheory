@@ -148,7 +148,7 @@ function ScrollArea.new(_, args)
         Gui:beginContainer(self.state.layoutType())
         Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
 
-        ---@type (UIComponent|UILayout|fun(): (UIComponent|UILayout))[]
+        ---@type (UIComponent|fun(): UIComponent)[]
         local contents = self.state.contents()
         if #contents > 1 then
             for _, component in ipairs(contents) do

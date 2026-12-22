@@ -46,7 +46,6 @@ COLOR_ALLOWLIST: frozenset[str] = frozenset({
     "Components/Hud/RichText.lua",
     "Components/Hud/UIJuice.lua",
     "Components/Motion.lua",
-    "Layouts/Grid.lua",
     "UICore/Darken.lua",
 })
 

@@ -7,9 +7,9 @@ View.__index = View
 
 ---@class UIView
 ---@field name string
----@field contents table<integer, UIComponent|UILayout|(fun(): UIComponent|UILayout)> components, or functions that return one (built each frame)
+---@field contents table<integer, UIComponent|(fun(): UIComponent)> components, or functions that return one (built each frame)
 ---@field noDarken boolean Opt out of the UIRouter scene-darken overlay
----@field addContent fun(self: UIView, component: UIComponent|UILayout|(fun(): UIComponent|UILayout))
+---@field addContent fun(self: UIView, component: UIComponent|(fun(): UIComponent))
 ---@field input fun(self: UIView)
 ---@field update fun(self: UIView, dt: integer)
 ---@field open fun(self: UIView, isPageOpen?: boolean)
@@ -22,21 +22,21 @@ View.__index = View
 
 ---@class UIViewConstructor
 ---@field name string
----@field contents? table<integer, UIComponent|UILayout|(fun(): UIComponent|UILayout)>
+---@field contents? table<integer, UIComponent|(fun(): UIComponent)>
 ---@field noDarken? boolean
 
 --- Renders a view's or page's contents in order: a function entry is called
 --- for the component to draw this frame, and a component whose `visible`
 --- getter returns false is skipped.
----@param contents table<integer, UIComponent|UILayout|(fun(): UIComponent|UILayout)>
+---@param contents table<integer, UIComponent|(fun(): UIComponent)>
 function View.renderContents(contents)
     for _, entry in ipairs(contents) do
         local component = entry
         if type(entry) == "function" then
-            ---@cast entry fun(): UIComponent|UILayout
+            ---@cast entry fun(): UIComponent
             component = entry() -- dynamic components
         end
-        ---@cast component UIComponent|UILayout
+        ---@cast component UIComponent
         local state = component.state
         if not (state and state.visible and not state.visible()) then
             component:render()
@@ -58,7 +58,7 @@ function View.new(_, args)
 
 
     ---@param self UIView
-    ---@param component UIComponent|UILayout|(fun(): UIComponent|UILayout)
+    ---@param component UIComponent|(fun(): UIComponent)
     newView.addContent = function(self, component)
         if not component then
             Log.Error("content nil")
