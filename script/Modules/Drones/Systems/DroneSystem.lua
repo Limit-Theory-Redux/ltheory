@@ -225,7 +225,7 @@ function DroneSystem:launch(carrier, bay)
     }
     local ArmedShipBuilder = require("Modules.Constructs.Managers.ArmedShipBuilder")
     local ok, construction = pcall(function()
-        return ArmedShipBuilder:build(ArmamentRecipes[kind.armament](seed, config, seed),
+        return ArmedShipBuilder:build(ArmamentRecipes[kind.armament](seed, config),
             { constructManager = self.constructs, shipConfig = config })
     end)
     if not ok or not construction then

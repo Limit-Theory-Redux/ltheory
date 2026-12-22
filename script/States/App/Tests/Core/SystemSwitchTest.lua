@@ -31,6 +31,7 @@ local PlayerManager = require('Modules.Player.Managers.PlayerManager')
 local Items = require('Shared.Registries.Items')
 local Game      = require('States.App.LTheoryRedux')
 local PlayerFleet = require('Modules.Player.Managers.PlayerFleet')
+local PlayerShipyard = require('Modules.Player.Managers.PlayerShipyard')
 local FarAssets = require('Modules.Player.Managers.FarAssets')
 local PeopleManager = require('Modules.People.Managers.PeopleManager')
 local NameComponent = require('Modules.Core.Components.NameComponent')
@@ -164,7 +165,7 @@ function SystemSwitchTest:buyFleetShip()
     local hull = Items.Constructs["ShipHull,Solo"].id
     for _, station in ipairs(SpawnerSystem:getStations()) do
         local yard = station.entity
-        if Registry:hasEntity(yard) and #PlayerFleet:offers(yard) > 0 then
+        if Registry:hasEntity(yard) and #PlayerShipyard:offers(yard) > 0 then
             InventoryManager:add(yard:get(Economy.Inventory), hull, 1)
             local ship = PlayerFleet:buy(yard, "Hauler")
             if ship then

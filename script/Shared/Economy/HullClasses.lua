@@ -1,9 +1,10 @@
 local Items = require("Shared.Registries.Items")
 
 ---The shipyard hull a ship kind is built from: the item `ShipHull,<class>` of its `hullClass` (`ShipKindDefs`,
----"Solo" by default), made by that class's drydock recipe. A class's `weight` is its hull's start price in
----solo hulls, rounded: what a ship of the kind costs where there is no shipyard (in solo hulls' prices) and
----what it counts for in the history's fleets.
+---"Solo" by default), made by that class's drydock recipe. A kind's class is its one hull value: it also
+---sets the hull size its ships are built at and shown by (`sizeOf`). A class's `weight` is its hull's start
+---price in solo hulls, rounded: what a ship of the kind costs where there is no shipyard (in solo hulls'
+---prices) and what it counts for in the history's fleets.
 ---@class HullClasses
 local HullClasses = Class("HullClasses", function(self)
     ---@type table<string, RecipeDefinition|false> Class -> its drydock recipe, once looked up
@@ -15,6 +16,13 @@ end)
 function HullClasses:classOf(kind)
     local def = require("Shared.Definitions.ShipKindDefs")[kind or ""]
     return def and def.hullClass or "Solo"
+end
+
+---The hull size a ship of the kind is built at and its icon shows (`Enums.ShipHulls`): its class's.
+---@param kind string|nil
+---@return integer
+function HullClasses:sizeOf(kind)
+    return Enums.ShipHulls[self:classOf(kind)] or Enums.ShipHulls.Solo
 end
 
 ---The hull item a ship of the kind is built from.

@@ -138,6 +138,25 @@ function ShipGenerator:hull(seed, shipType, config)
     return mesh, material
 end
 
+---A hull's slots, from its sockets and nozzles at its size, with its loadout's modules in them.
+---@return SlotsComponent
+local function slotsOf(mesh, generated, config)
+    local slots = FittingComponents.Slots(SlotLayout.ofHull(mesh, generated, config.scale, "ship"))
+    Loadouts.fit(slots, config.loadout)
+    return slots
+end
+
+---A design's slots and their modules as a ship of it is built, without the ship (its hull made once
+---while something uses it, as `hull`).
+---@param seed integer
+---@param shipType ShipType
+---@param config table As `hull` takes it, with `scale` and `loadout`
+---@return SlotsComponent
+function ShipGenerator:slotsOf(seed, shipType, config)
+    local mesh, generated = hullOf(seed, shipType, config)
+    return slotsOf(mesh, generated, config)
+end
+
 local function applyGeneratedShipData(entity, shipType, config, generated, mesh)
     local shipData = entity:get(ShipComponents.ShipData)
     if not shipData then
@@ -220,7 +239,7 @@ local function build(seed, shipType, config, stats)
     end
     -- Its moving parts, each an entity of its own in the hull's material, moved while the ship works
     -- (`StationMotionSystem`).
-    for i, part in ipairs(generated and generated.parts or {}) do
+    for _, part in ipairs(generated and generated.parts or {}) do
         local info = part.info or {}
         local child = StationPartEntity(entity, { { mesh = part.mesh, material = material } }, {
             pivot = Vec3f(part.pivot.x, part.pivot.y, part.pivot.z),
@@ -237,9 +256,7 @@ local function build(seed, shipType, config, stats)
     end
     applyGeneratedShipData(entity, shipType, config, generated, mesh)
     -- Its slots, from its hull's sockets and nozzles, at its size, and the modules in them.
-    local slots = FittingComponents.Slots(SlotLayout.ofHull(mesh, generated, config.scale, "ship"))
-    Loadouts.fit(slots, config.loadout)
-    entity:add(slots)
+    entity:add(slotsOf(mesh, generated, config))
     applyFlightProfile(entity, config.flightProfile)
     return entity
 end
