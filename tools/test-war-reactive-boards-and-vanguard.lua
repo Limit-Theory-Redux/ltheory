@@ -97,7 +97,6 @@ local function resetPolities()
         [3] = { owner = "p2", shares = { p2 = 0.75, p3 = 0.25 } },
         [4] = { owner = "p3", shares = { p3 = 0.85, p1 = 0.15 } },
     }
-    Polities.relations = {}
 end
 
 local mockHostility = { [1] = 1, [2] = 1, [3] = 3, [4] = 4 }
@@ -314,7 +313,8 @@ do
     assert(sampleRaidOffer ~= nil)
     BountyBoard:reset()
     BountyBoard.offers[1] = sampleRaidOffer
-    local fakeRecord = { label = sampleRaidOffer.callsign, faction = "p3" } --[[@as NpcRecord]]
+    local rawFakeRecord = { label = sampleRaidOffer.callsign, faction = "p3" }
+    local fakeRecord = rawFakeRecord --[[@as NpcRecord]]
     rawset(rawGame, "spawnBountyTarget", function() return fakeRecord end)
     local okAcc = BountyBoard:accept(sampleRaidOffer, game)
     check(okAcc == true, "Accepted wartime bounty offer")
@@ -347,9 +347,17 @@ do
         "Vanguard multiplier starts at 1.0 at Rank 1")
 
     -- Combat contracts map to vanguard at 1.0x tier XP (25..200)
-    for _, kind in ipairs({ "escort", "raid", "hit" }) do
-        local track1, xp1 = ContractBoard.xpReward({ kind = kind, tier = 1 } --[[@as Contract]])
-        local track5, xp5 = ContractBoard.xpReward({ kind = kind, tier = 5 } --[[@as Contract]])
+    ---@type ContractKind[]
+    local combatKinds = { "escort", "raid", "hit" }
+    for _, kind in ipairs(combatKinds) do
+        local track1, xp1 = ContractBoard.xpReward({
+            kind = kind, title = "Test", reward = 1000, tier = 1,
+            issuerKey = "st_1", issuerLabel = "Solis Prime", issuerSystem = 1,
+        })
+        local track5, xp5 = ContractBoard.xpReward({
+            kind = kind, title = "Test", reward = 1000, tier = 5,
+            issuerKey = "st_1", issuerLabel = "Solis Prime", issuerSystem = 1,
+        })
         check(track1 == "vanguard" and xp1 == 25,
             string.format("Tier 1 %s awards 25 vanguard XP (got %s, %d)", kind, tostring(track1), xp1))
         check(track5 == "vanguard" and xp5 == 200,
@@ -420,7 +428,15 @@ do
     -- 5b. Smuggle upgrades tier from destination hostility (matching courier)
     local origStations = GalaxyEconomy.stations
     GalaxyEconomy.stations = {
-        st_hostile = { label = "Vanguard Hub", systemId = 3 },
+        st_hostile = {
+            label = "Vanguard Hub",
+            systemId = 3,
+            at = 0,
+            stock = {},
+            target = {},
+            recipes = {},
+            seed = 1,
+        },
     }
     -- Give player rank 3 with hideout faction p3 so Tier 3+ is eligible when destination hostility is 3
     FactionRanks:addMerit("p3", 500)
