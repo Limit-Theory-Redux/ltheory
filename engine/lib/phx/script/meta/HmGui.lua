@@ -573,6 +573,3 @@ function HmGui:setChildrenHorizontalAlignment(align) end
 
 ---@param align AlignVertical
 function HmGui:setChildrenVerticalAlignment(align) end
-
--- Prints widgets hierarchy to the console. For testing.
-function HmGui:dumpWidgets() end
