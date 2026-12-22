@@ -26,6 +26,9 @@ function onDef_RigidBody_t(_t, mt)
     local function finite(v, quat)
         return v ~= nil and num(v.x) and num(v.y) and num(v.z) and (not quat or num(v.w))
     end
+    ---@param name string
+    ---@param raw fun(self: RigidBody, v: Vec3Base|Quat)
+    ---@return fun(self: RigidBody, v: Vec3Base|Quat)
     local function guarded(name, raw)
         local quat = name == "setRot" or name == "setRotLocal"
         return function(self, v)
@@ -44,12 +47,18 @@ function onDef_RigidBody_t(_t, mt)
         if raw then index[name] = guarded(name, raw) end
     end
 
+    ---@param self RigidBody
+    ---@param out? Position
+    ---@return Position
     function mt.__index.getPos(self, out)
         out = out or Position()
         libphx.RigidBody_GetPos(self, out)
         return out
     end
 
+    ---@param self RigidBody
+    ---@param out? Position
+    ---@return Position
     function mt.__index.getPosLocal(self, out)
         out = out or Position()
         libphx.RigidBody_GetPosLocal(self, out)
@@ -68,24 +77,36 @@ function onDef_RigidBody_t(_t, mt)
     --    return out
     --end
 
+    ---@param self RigidBody
+    ---@param out? Quat
+    ---@return Quat
     function mt.__index.getRot(self, out)
         out = out or Quat()
         libphx.RigidBody_GetRot(self, out)
         return out
     end
 
+    ---@param self RigidBody
+    ---@param out? Quat
+    ---@return Quat
     function mt.__index.getRotLocal(self, out)
         out = out or Quat()
         libphx.RigidBody_GetRotLocal(self, out)
         return out
     end
 
+    ---@param self RigidBody
+    ---@param out? Vec3f
+    ---@return Vec3f
     function mt.__index.getVelocity(self, out)
         out = out or Vec3f()
         libphx.RigidBody_GetVelocity(self, out)
         return out
     end
 
+    ---@param self RigidBody
+    ---@param out? Vec3f
+    ---@return Vec3f
     function mt.__index.getVelocityA(self, out)
         out = out or Vec3f()
         libphx.RigidBody_GetVelocityA(self, out)

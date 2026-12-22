@@ -7,11 +7,17 @@ local libphx = require('libphx').lib
 ---@param t Shader
 ---@param _mt FfiMetatable<Shader>
 function onDef_Shader(t, _mt)
+    ---@param vs string
+    ---@param fs string
+    ---@return Shader
     t.Create = function(vs, fs)
         local _instance = libphx.Shader_Create(Renderer, vs, fs)
         return assert(Core.ManagedObject(_instance, libphx.Shader_Free))
     end
 
+    ---@param vsName string
+    ---@param fsName string
+    ---@return Shader
     t.Load = function(vsName, fsName)
         local _instance = libphx.Shader_Load(Renderer, vsName, fsName)
         return assert(Core.ManagedObject(_instance, libphx.Shader_Free))
@@ -29,6 +35,9 @@ local blockTypes = {}
 function onDef_Shader_t(_t, mt)
     --- `shader:blockType('Params')`: a LuaJIT ctype with the exact byte layout
     --- of the shader's uniform block (std140 holes as `_padN` fields).
+    ---@param self Shader
+    ---@param name string
+    ---@return ShaderBlockType
     mt.__index.blockType = function(self, name)
         local key = tostring(tonumber(self:resourceId())) .. ':' .. name
         local blockType = blockTypes[key]

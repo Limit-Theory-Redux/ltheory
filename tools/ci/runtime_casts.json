@@ -3,11 +3,8 @@
   "files": {
     "engine/lib/phx/script/ffi_ext/Color.lua": 3,
     "engine/lib/phx/script/ffi_ext/EventBus.lua": 5,
-    "engine/lib/phx/script/ffi_ext/Imm.lua": 8,
-    "engine/lib/phx/script/ffi_ext/Matrix.lua": 4,
     "engine/lib/phx/script/ffi_ext/Physics.lua": 1,
-    "engine/lib/phx/script/ffi_ext/Quat.lua": 2,
-    "engine/lib/phx/script/ffi_ext/RenderPass.lua": 5,
+    "engine/lib/phx/script/ffi_ext/RenderPass.lua": 3,
     "engine/lib/phx/script/ffi_ext/RigidBody.lua": 1,
     "engine/lib/phx/script/ffi_ext/Shader.lua": 1,
     "engine/lib/phx/script/ffi_ext/ShaderError.lua": 5,

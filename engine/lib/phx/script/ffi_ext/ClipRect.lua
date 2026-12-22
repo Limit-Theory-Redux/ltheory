@@ -6,10 +6,18 @@ local libphx = require('libphx').lib
 ---@param t ClipRect
 ---@param _mt FfiMetatable<ClipRect>
 function onDef_ClipRect(t, _mt)
+    ---@param x number
+    ---@param y number
+    ---@param sx number
+    ---@param sy number
     t.Push = function(x, y, sx, sy)
         libphx.ClipRect_Push(Renderer, x, y, sx, sy)
     end
 
+    ---@param x number
+    ---@param y number
+    ---@param sx number
+    ---@param sy number
     t.PushCombined = function(x, y, sx, sy)
         libphx.ClipRect_PushCombined(Renderer, x, y, sx, sy)
     end
@@ -18,6 +26,10 @@ function onDef_ClipRect(t, _mt)
         libphx.ClipRect_PushDisabled(Renderer)
     end
 
+    ---@param tx number
+    ---@param ty number
+    ---@param sx number
+    ---@param sy number
     t.PushTransform = function(tx, ty, sx, sy)
         libphx.ClipRect_PushTransform(Renderer, tx, ty, sx, sy)
     end

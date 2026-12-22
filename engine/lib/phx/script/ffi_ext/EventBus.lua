@@ -12,6 +12,8 @@ local eventNames = {}
 ---@type integer|nil
 local nextFreeEventId
 
+---@param event Event|integer
+---@return string
 local function eventScopeName(event)
     local name = eventNames[event]
     if name then return name end
@@ -29,6 +31,9 @@ end
 -- Who a handler belongs to: the subscriber's class name (Class/Subclass
 -- put the class in the instance's metatable, and the class prints as its
 -- name), else where the callback was defined.
+---@param ctxTable EventBusContext|nil
+---@param callback fun(ctx: unknown, ...: unknown)
+---@return string
 local function subscriberName(ctxTable, callback)
     if type(ctxTable) == "table" then
         local cls = getmetatable(ctxTable)
@@ -60,6 +65,9 @@ function onDef_EventBus_t(_t, mt)
     -- Add the scripts' own events after the engine's: each name goes into
     -- the Event table with the next free id. A name already there is an
     -- error and is skipped. Register the events before using them.
+    ---@param _self EventBus
+    ---@param newEvents string[]
+    ---@return table<string, integer>
     mt.__index.addEvents = function(_self, newEvents)
         ---@type table<string, integer>
         local added = {}
@@ -81,6 +89,11 @@ function onDef_EventBus_t(_t, mt)
         return added
     end
 
+    ---@param self EventBus
+    ---@param event Event|integer
+    ---@param eventName string
+    ---@param frameStage FrameStage<integer>
+    ---@param rustPayload? boolean
     mt.__index.register = function(self, event, eventName, frameStage, rustPayload)
         rustPayload = rustPayload == nil or rustPayload
         eventNames[event] = eventName
@@ -123,6 +136,8 @@ function onDef_EventBus_t(_t, mt)
         return tunnelId
     end
 
+    ---@param self EventBus
+    ---@param tunnelId integer
     mt.__index.unsubscribe = function(self, tunnelId)
         libphx.EventBus_Unsubscribe(self, tunnelId)
         EventTunnels[tunnelId] = nil
@@ -142,6 +157,9 @@ function onDef_EventBus_t(_t, mt)
         libphx.EventBus_Send(self, event, entityIdPtr --[[@as ffi.cdata*]], PayloadConverter:valueToPayload(payload, rustPayload) --[[@as Payload]])
     end
 
+    ---@param self EventBus
+    ---@param event Event|integer
+    ---@param payload Payload|number|boolean|string|nil
     mt.__index.dispatch = function(self, event, payload)
         local rustPayload = self:hasRustPayload(event)
         local entityIdPtr = Converter.ToValuePtr(nil, "uint64") --[[@as ffi.cdata*]]

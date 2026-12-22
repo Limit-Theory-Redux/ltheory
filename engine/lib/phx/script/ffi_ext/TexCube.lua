@@ -32,6 +32,8 @@ function onDef_TexCube(t, _mt)
         return assert(Core.ManagedObject(_instance, libphx.TexCube_Free))
     end
 
+    ---@param path string
+    ---@return TexCube
     t.Load = function(path)
         local _instance = libphx.TexCube_Load(Renderer, path)
         return assert(Core.ManagedObject(_instance, libphx.TexCube_Free))
@@ -56,18 +58,34 @@ function onDef_TexCube_t(_t, mt)
         return v
     end
 
+    ---@param self TexCube
+    ---@param red number
+    ---@param green number
+    ---@param blue number
+    ---@param alpha number
     mt.__index.clear = function(self, red, green, blue, alpha)
         libphx.TexCube_Clear(self, Renderer, red, green, blue, alpha)
     end
 
+    ---@param self TexCube
+    ---@param path string
     mt.__index.save = function(self, path)
         libphx.TexCube_Save(self, Renderer, path)
     end
 
+    ---@param self TexCube
+    ---@param path string
+    ---@param level integer
     mt.__index.saveLevel = function(self, path, level)
         libphx.TexCube_SaveLevel(self, Renderer, path, level)
     end
 
+    ---@param self TexCube
+    ---@param face CubeFace
+    ---@param level integer
+    ---@param tf PixelFormat|TexFormat
+    ---@param df DataFormat
+    ---@return Bytes
     mt.__index.getDataBytes = function(self, face, level, tf, df)
         local _instance = libphx.TexCube_GetDataBytes(self, Renderer, face, level, tf, df)
         return assert(Core.ManagedObject(_instance, libphx.Bytes_Free))
@@ -77,10 +95,19 @@ function onDef_TexCube_t(_t, mt)
         libphx.TexCube_GenMipmap(self, Renderer)
     end
 
+    ---@param self TexCube
+    ---@param data Bytes|ffi.cdata*
+    ---@param face CubeFace
+    ---@param level integer
+    ---@param tf PixelFormat|TexFormat
+    ---@param df DataFormat
     mt.__index.setDataBytes = function(self, data, face, level, tf, df)
         libphx.TexCube_SetDataBytes(self, Renderer, data, face, level, tf, df)
     end
 
+    ---@param self TexCube
+    ---@param sampleCount integer
+    ---@return TexCube
     mt.__index.genIRMap = function(self, sampleCount)
         local _instance = libphx.TexCube_GenIRMap(self, Renderer, sampleCount)
         return assert(Core.ManagedObject(_instance, libphx.TexCube_Free))

@@ -38,12 +38,16 @@ function onDef_HmGui_t(_t, mt)
         Gui:setBackgroundColor(Color(0, 0, 0, 0))
     end
 
+    ---@param _self HmGui
+    ---@param height number
     mt.__index.horizontalDivider = function(_self, height)
         Gui:rect();
         Gui:setFixedHeight(height);
         Gui:setHorizontalAlignment(AlignHorizontal.Stretch);
     end
 
+    ---@param _self HmGui
+    ---@param width number
     mt.__index.verticalDivider = function(_self, width)
         Gui:rect();
         Gui:setFixedWidth(width);
