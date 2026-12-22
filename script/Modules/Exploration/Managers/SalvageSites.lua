@@ -14,6 +14,7 @@ local ShipVoice = require("Shared.Audio.ShipVoice")
 local Comms = require("Modules.NPC.Comms")
 local DebrisImpact = require("Shared.Helpers.DebrisImpact")
 local Copy = require("Shared.Copy")
+local Units = require("Shared.Units")
 
 --- Salvage Sites: hidden points of interest (ship wrecks, derelict vessels,
 --- abandoned stations) scattered across each star system.
@@ -220,6 +221,9 @@ end
 
 --- Battle sites' ids start here, clear of a system's own places.
 local BATTLE_ID_BASE = 1000
+
+--- Proximity radius around an active salvage site that counts as debris clutter for sensors.
+local DEBRIS_FIELD_RADIUS = Units.km(45)
 
 --- The game clock (`simTime`).
 ---@return number
@@ -1582,6 +1586,19 @@ end
 ---@return number
 function SalvageSites:identifyRange()
     return cfg().identifyRange
+end
+
+--- Return the active (non-cleared) salvage site whose debris field contains `shipPos`.
+---@param shipPos Position|{ x: number, y: number, z: number }|nil
+---@return SalvageSite|nil
+function SalvageSites:activeDebrisSite(shipPos)
+    if not shipPos then return nil end
+    for _, site in ipairs(self.sites) do
+        if not site.cleared and site.position and distance3(shipPos, site.position) <= DEBRIS_FIELD_RADIUS then
+            return site
+        end
+    end
+    return nil
 end
 
 --- Where the sites not found yet roughly are, for the system map.
