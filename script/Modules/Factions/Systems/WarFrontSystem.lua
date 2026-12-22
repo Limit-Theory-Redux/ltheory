@@ -8,6 +8,7 @@ local GateManager = require("Modules.Travel.Managers.GateManager")
 local EntityPosition = require("Shared.Helpers.EntityPosition")
 local WorldEvents = require("Shared.Helpers.WorldEvents")
 local WarWaveDefs = require("Shared.Definitions.WarWaveDefs")
+local SimRandom = require("Shared.Helpers.SimRandom")
 local Seeder = require("Shared.History.Seeder")
 local NameCulture = require("Shared.History.NameCulture")
 
@@ -241,7 +242,7 @@ function WarFrontSystem:onPostSim(e)
     self.time = self.time + dt
     for _, front in ipairs(self.fronts) do
         if self.time >= front.nextWaveAt then
-            local jitter = 1 + (math.random() * 2 - 1) * self.waveJitter
+            local jitter = 1 + (SimRandom.get("WarFrontSystem"):getUniform() * 2 - 1) * self.waveJitter
             front.nextWaveAt = self.time + self.waveIntervalS * jitter
             local attackers = shipsOf(front.enemyEntry)
             for _, ally in ipairs(front.allies or {}) do attackers = attackers + shipsOf(ally) end

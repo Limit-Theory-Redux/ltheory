@@ -32,6 +32,7 @@ layout(std140) uniform Params {
   float volcanoes;
   float dunes;
   float lowlands;
+  float earthRadii; // its radius in Earth radii (its detail's sizes in metres, `PlanetSurface.size`)
   float carve;     // 1: carve the drainage's valleys (`drainage`), 0: the ground as it stands
 };
 
@@ -45,7 +46,7 @@ uniform sampler2D drainage;  // each drainage cell's channel (PlanetChannelMap; 
 vec2 altitudes(PlanetPoint pp, PlanetSurface s, float foot, float coarseFoot) {
   float h = planetBaseHeight(pp, s).x;
   float plain;
-  h = planetChanneled(h, pp.hi + pp.lo, carve, plain);
+  h = planetChanneled(h, pp, carve, plain);
   float keep = 1.0 - plain;
   float fine = h + keep * planetDetailBand(pp, h, foot, 1e30, s);
   float coarse = fine - keep * planetDetailBand(pp, h, foot, coarseFoot, s);
@@ -57,7 +58,7 @@ void main() {
   ivec2 ij = ivec2(gl_FragCoord.xy) - ivec2(face.yz) - ivec2(int(relief.y + 0.5));
   vec3 p;
   vec3 d = terrainOffset(int(face.x), patchRect.xy, patchRect.z, patchRect.w, ij, p);
-  PlanetSurface s = PlanetSurface(seed, ocean, craters, maria, volcanoes, dunes, lowlands);
+  PlanetSurface s = PlanetSurface(seed, ocean, craters, maria, volcanoes, dunes, lowlands, earthRadii);
   // The detail from the centre and the small offset from it: precise on any patch, however fine.
   vec2 a = altitudes(PlanetPoint(centreHi.xyz, centreLo.xyz + d), s, relief.z, relief.w);
   outColor = vec4(a.x, a.y - a.x, 0.0, 0.0);

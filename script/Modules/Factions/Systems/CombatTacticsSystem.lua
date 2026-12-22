@@ -61,7 +61,7 @@ function CombatTacticsSystem:registerVars()
     -- A wing: its lead and up to three wingmen.
     self.wingSize = 4
     self.nextPairAt = 0
-    self.rng = RNG.FromTime()
+    self.rng = require("Shared.Helpers.SimRandom").get("CombatTacticsSystem")
     ---@type table<string, BehaviourTree>
     self.trees = {}
     self.counter = 0
@@ -192,7 +192,7 @@ for name in pairs(Maneuvers) do
     end
 end
 -- Defending against one on the tail: a break turn or a Split-S, each captain at random.
-local defendRng = RNG.FromTime()
+local defendRng = require("Shared.Helpers.SimRandom").get("CombatTacticsSystem.defend")
 actions.defend = function(c)
     c.want = defendRng:getUniform() < 0.5 and "breakTurn" or "splitS"
     return true

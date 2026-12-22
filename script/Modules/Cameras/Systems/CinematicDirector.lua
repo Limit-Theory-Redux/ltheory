@@ -60,7 +60,7 @@ function CinematicDirector:registerVars()
     self.candidates = {}
     ---@type table<integer, integer> entity id -> how many shots ago it was filmed (1 = the current one)
     self.recent = {}
-    self.rng = RNG.FromTime()
+    self.rng = require("Shared.Helpers.SimRandom").get("CinematicDirector")
     -- The pose at the last cut, eased away from over `blendTime`
     self.blendFrom = nil
     self.blendTime = 0
@@ -258,7 +258,7 @@ function CinematicDirector:scan()
     local list = {}
 
     -- Fights: ships flying combat manoeuvres, with whom they fight
-    for ship, tactics in Registry:view(FactionComponents.CombatTactics) do
+    for ship in Registry:view(FactionComponents.CombatTactics) do
         local agent = ship:get(FactionComponents.CombatAgent)
         local targetId = agent and agent:getTarget()
         local target = targetId and Registry:getEntityById(targetId) or nil

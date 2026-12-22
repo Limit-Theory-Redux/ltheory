@@ -25,6 +25,7 @@ local SlotLayout = {}
 ---@field size string sm, m, l or xl
 ---@field position SlotPosition In the hull mesh's space
 ---@field socketId string|nil A mount's socket
+---@field role string|nil A mount's role (`Enums.Weapon.MountRole`), which its weapons are picked by
 ---@field nozzle integer|nil An engine slot's nozzle, an index into its generator record's exhausts
 
 ---@class HullShape
@@ -103,6 +104,7 @@ local function addMounts(data, shape, slotSize, slots, taken)
         slots[#slots + 1] = {
             id = id, kind = "mount", type = FitRules.mountType(data, socket.mountRole),
             size = mountSize(socket, slotSize), position = { x = x, y = y, z = z }, socketId = socket.socketId,
+            role = socket.mountRole,
         }
     end
 end
