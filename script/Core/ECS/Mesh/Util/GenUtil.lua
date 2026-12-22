@@ -95,7 +95,7 @@ end
 ---with its mip chain.
 ---@param res integer
 ---@param fmt TexFormat
----@param fragShader string fragment shader name, e.g. 'gen/planet'
+---@param fragShader string fragment shader name, e.g. 'gen/nebula'
 ---@param args table<string, number|boolean|Vec2f|Vec3f|Vec4f|Vec2Base|Vec3Base|Vec4Base>|nil `Params` fields
 ---@return TexCube
 function GenUtil.ShaderToTexCube(res, fmt, fragShader, args)

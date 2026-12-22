@@ -433,7 +433,9 @@ Config.gen = {
         { 0,   0,  0,  0,  0,  0,  0,  1,  0 },   --            ||| 500 ZHz
     },
 
-    nebulaRes                        = 2048,
+    -- LTR_PLANET_RES (small maps for quick captures) shrinks the sky too: on
+    -- a software renderer it is most of the loading time
+    nebulaRes                        = math.floor(tonumber(os.getenv("LTR_PLANET_RES") or "") or 2048),
 
     zNearBack                        = 0.1,
     zNearReal                        = 0.1,

@@ -101,6 +101,7 @@ def _run_node_harness(script: str) -> dict[str, Any]:
         cwd=str(REPO_ROOT),
         capture_output=True,
         text=True,
+        encoding="utf-8",  # Node writes UTF-8; Windows would read its code page
     )
     if proc.returncode != 0:
         raise AssertionError(f"Node harness failed (exit {proc.returncode}):\n{proc.stderr}")
