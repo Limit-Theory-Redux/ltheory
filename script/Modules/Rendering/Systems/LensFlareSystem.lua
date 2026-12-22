@@ -197,7 +197,8 @@ function LensFlareSystem:drawAt(worldPos, opts)
     if not sceneDepth then return end
 
     -- Draw lens flare: one additive fullscreen quad in the open pass
-    local resX, resY = Window:width(), Window:height()
+    local resX = (RenderCoreSystem.ssResX and RenderCoreSystem.ssResX > 0) and RenderCoreSystem.ssResX or Window:width()
+    local resY = (RenderCoreSystem.ssResY and RenderCoreSystem.ssResY > 0) and RenderCoreSystem.ssResY or Window:height()
     local tint = opts.color and Color.from(opts.color) or DEFAULT_COLOR
     local shader = Cache.Shader('fullscreen_ndc', 'filter/lensflare')
     paramsType = paramsType or shader:blockType('Params')
