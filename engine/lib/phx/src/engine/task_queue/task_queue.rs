@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 use tracing::{debug, error};
 
 use super::{
-    LuaTaskOutput, TaskId, TaskQueueError, TaskResult, Worker, WorkerBase, WorkerId, WorkerIndex,
+    LuaTaskOutput, TaskId, TaskQueueError, TaskResult, Worker, WorkerBase, WorkerIndex,
     lua_worker_body,
 };
 use crate::engine::{Payload, PayloadType};
@@ -15,7 +15,6 @@ use crate::engine::{Payload, PayloadType};
 /// When started workers can accept tasks and return their results.
 pub struct TaskQueue {
     lua_workers: HashMap<WorkerIndex, Worker<Payload, LuaTaskOutput>>,
-    echo_worker: Worker<String, String>,
 }
 
 impl Drop for TaskQueue {
@@ -28,7 +27,6 @@ impl TaskQueue {
     pub fn new() -> Self {
         Self {
             lua_workers: HashMap::new(),
-            echo_worker: Worker::new_native("Echo", 1, |data| data),
         }
     }
 
@@ -36,12 +34,7 @@ impl TaskQueue {
     where
         F: FnOnce(&dyn WorkerBase) -> Result<R, TaskQueueError>,
     {
-        if let Some(worker) = WorkerId::from_worker_id(worker_id) {
-            match worker {
-                WorkerId::Echo => f(&self.echo_worker),
-                WorkerId::EngineWorkersCount => unreachable!(),
-            }
-        } else if let Some(worker) = self.lua_workers.get(&worker_id) {
+        if let Some(worker) = self.lua_workers.get(&worker_id) {
             f(worker)
         } else {
             Err(TaskQueueError::ThreadError(format!(
@@ -132,10 +125,6 @@ impl TaskQueue {
     /// Stop all Lua workers and remove them from the queue.
     pub fn stop_all_workers(&mut self) {
         debug!("Stopping all Lua workers");
-
-        self.echo_worker.stop().unwrap_or_else(|err| {
-            error!("Cannot stop Echo worker. {err}");
-        });
 
         #[allow(clippy::iter_over_hash_type)] // every worker stops; the order doesn't matter
         for (_, worker) in self.lua_workers.drain() {
@@ -249,27 +238,6 @@ impl TaskQueue {
                     error!("Cannot receive a result from worker {worker_id}. {err}");
                     return None;
                 }
-            }
-        }
-    }
-
-    /// Send a message to the echo worker.
-    pub fn send_echo(&mut self, data: &str) -> bool {
-        if let Err(err) = self.echo_worker.send(data.into()) {
-            error!("Cannot send message to the echo worker. {err}");
-            false
-        } else {
-            true
-        }
-    }
-
-    /// Get a response from the echo worker.
-    pub fn get_echo(&mut self) -> Option<String> {
-        match self.echo_worker.recv() {
-            Ok(res) => res.map(|(_, data)| data),
-            Err(err) => {
-                error!("Cannot get echo message. {err}");
-                None
             }
         }
     }

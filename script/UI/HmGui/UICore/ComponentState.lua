@@ -95,7 +95,6 @@ ComponentState.__index = ComponentState
 ---@field scrollbarVisibilityFadeTimeMs fun(): number
 ---@field scrollScale fun(): number
 ---@field scrollbarSize fun(): number
----@field renderItem fun(self: UIComponentListSelector, selectedIndex: number)
 ---@field [string] fun(...: UIComponentCallbackArg): UIComponentStateValue|nil
 
 ---@class UIComponentStateConstructor

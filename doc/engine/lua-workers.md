@@ -17,8 +17,8 @@ Numbers marked *(est.)* are estimates from reading the code and were not measure
   input channel and one output channel (`worker.rs:49-68`). That gives a fixed pool per worker type. A
   task goes to whichever instance is free, so instances cannot hold per-task state (no affinity).
   Ordering of results is not guaranteed with more than one instance.
-- Engine (Rust) workers: only `Echo` exists (`worker_id.rs:431-437`, `task_queue.rs:33`). Adding a Rust
-  worker means a new `WorkerId` variant plus a `Worker::new_native(name, n, Fn(IN)->OUT)`
+- Engine (Rust) workers: no built-in engine workers are currently spawned (`worker_id.rs`). Adding a
+  Rust worker means a new `WorkerId` variant plus a `Worker::new_native(name, n, Fn(IN)->OUT)`
   (`worker.rs:86-129`). Its IN/OUT can be any `Send` type, so it needs no `Payload`.
 - Lua workers: `startWorker(name, scriptPath, n)` (`task_queue.rs`, thread body `lua_worker_body` in
   `lua_worker.rs`). Each instance creates a fresh LuaJIT state, runs the script and calls its global
@@ -62,7 +62,7 @@ worker can call the whole engine FFI. Which calls are thread-safe:
 `TaskQueue` (`script/Shared/Save/SaveWorker.lua`, using `WorkerFunction.Create(processSave)`) to
 offload save compression, CRC32, and atomic disk writes off the main thread. The worker test states
 in `script/States/App/Tests/Workers/` (`WorkerTest.lua`, `WorkerBench.lua`, `SaveWorkerTest.lua`)
-and `script/States/App/Workers/Echo.lua` also exercise `TaskQueue`.
+also exercise `TaskQueue`.
 
 **Limitations.**
 1. Dropping the queue joins every instance. A worker stuck in a long task blocks shutdown
