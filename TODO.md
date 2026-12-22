@@ -297,8 +297,6 @@ Replace the planet and moon looks with one modular, realistic generator. The con
       `MemoryReporter` logging (`script/Modules/Profiling/MemoryReporter.lua`).
 - [ ] `PlanetaryRingMotionComponent` and `CloudMotionComponent` subscribe to events themselves;
       move that logic into a system (`script/Modules/CelestialObjects/Components/Simulation/`).
-- [ ] Move `AutoNav`, `ToggleHUD` and `ToggleSensors` to `ShipBindings.lua`
-      (`script/States/ApplicationBindings.lua`).
 
 ## 7. Architecture & Modularity
 

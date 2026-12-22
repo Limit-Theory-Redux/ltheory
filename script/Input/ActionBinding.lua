@@ -44,6 +44,7 @@ end
 ---@field label? string shown in the Controls screen (default: the action's name, split into words)
 ---@field group? string Controls screen group, e.g. "Flight" (default: "Other")
 ---@field hidden? boolean leave out of the Controls screen (bindings that don't do anything yet)
+---@field allowWhileTyping? boolean still read keyboard bindings while a text entry box has focus
 
 -- Creation counter: Lua evaluates a table constructor's fields in order, so this
 -- is the order the bindings are declared in their file (the Controls screen
@@ -222,8 +223,9 @@ function ActionBinding:update(dt)
     self.consumed = false
     
     -- While a text box has the keyboard the keys are its letters, not the
-    -- game's (TextEntry)
-    local typing = require("UI.HmGui.Components.Default.TextView").typing()
+    -- game's (TextEntry), unless the binding opts in (e.g. Escape, Alt+Q).
+    local typing = not self.deviceBindings.allowWhileTyping
+        and require("UI.HmGui.Components.Default.TextView").typing()
     local kbValue = typing and 0.0 or self:readDeviceBindings(self.deviceBindings.keyboard)
     local mouseValue = self:readDeviceBindings(self.deviceBindings.mouse)
     local gamepadValue = self:readDeviceBindings(self.deviceBindings.gamepad)

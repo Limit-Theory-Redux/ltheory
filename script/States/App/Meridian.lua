@@ -27,13 +27,16 @@
 ---@field public target Entity|nil
 ---@field public selectedTarget Entity|{ entity?: Entity, [string]: unknown }|nil
 ---@field public buildTask thread|nil
+---@field public _sceneBuildFsm StateMachine|nil formal cooperative scene build state machine
+---@field public _sceneBuild MeridianSceneBuild|nil queued scene build waiting for delay frames
+---@field public loading boolean|nil true while a saved game is being restored
+---@field public startingUp boolean|nil true while a new or loaded game is starting up
 ---@field public mapMode integer|nil
 ---@field public mapState SystemMapState|nil
 ---@field public galaxyMapState GalaxyMapState|nil
 ---@field public hudHidden boolean|nil
 ---@field public playerDead MeridianPlayerDeath|nil
 ---@field public gpuLostHandled boolean|nil the lost GPU device was dealt with (saved, said)
----@field public pendingLoad MeridianPendingLoad|nil
 ---@field public newGameProblem string|nil why Start refused (all pilot slots taken)
 ---@field public saveSlot string|nil the character's save slot (SaveGame.SLOTS): the game saves itself there
 ---@field public systemBanner number|nil
@@ -42,7 +45,8 @@
 ---@field public hunterTimer number|nil
 ---@field public drawerTab string|nil the drawer tab open (WindowsPanel), nil when shut
 ---@field public interactHold number|nil seconds F has been held on a hold-to-do interaction
----@field public lanceRelease number|nil seconds left before a stopped lance lets go of the helm (updateLanceRelease)
+---@field public _harvestFsm StateMachine|nil formal harvesting tool state machine
+---@field public _harvestJob HarvestJob|nil active harvesting job payload (nil when idle)
 ---@field public interactHeld boolean|nil it went off and F is still down
 ---@field public academyPoll number|nil seconds to the Academy's next poll
 ---@field public cloak MeridianCloak|nil
@@ -185,14 +189,13 @@
 ---@field drive boolean|nil the jump drive (no gate: arrives in open space)
 ---@field arrival SavedPlayer|nil a loaded game's ship, placed where it was saved
 
---- A load waiting for its loading screen (finishLoadGame builds it).
----@class MeridianPendingLoad
----@field state SaveGameState
----@field seed GameSeed
----@field scenario Scenario
----@field slot string
----@field fromBackup boolean|nil the slot's last save was damaged: this is the one before
+---@alias SceneBuildKind "start"|"load"|"jump"
+
+--- A queued cooperative scene build waiting for delay frames and LoadingScreen.ready().
+---@class (exact) MeridianSceneBuild
+---@field kind SceneBuildKind
 ---@field frames integer
+---@field build async fun()
 
 --- The player's ship was destroyed: the death screen's state.
 ---@class MeridianPlayerDeath
@@ -262,7 +265,7 @@ local UIRouter = require('UI.HmGui.UICore.UIRouter')
 local UIPageMainMenu = require('UI.HmGui.Pages.MainMenu')
 local UIPageGameplay = require('UI.HmGui.Pages.Gameplay')
 local UIViewInGame = require('UI.HmGui.Views.Gameplay.InGame')
-local ApplicationBindings = require('States.ApplicationBindings')
+local AppActions = require('Input.ActionBindings.AppActions')
 
 -- ECS registry, physics/construct/celestial components, camera manager,
 -- render core, player controller, and the simulation systems the scene
@@ -279,6 +282,7 @@ local GravityWellSystem = require('Modules.Physics.Systems.GravityWellSystem')
 local CelestialLightingSystem = require('Modules.Rendering.Systems.CelestialLightingSystem')
 local LensFlareSystem = require('Modules.Rendering.Systems.LensFlareSystem')
 local WorldLabelRenderSystem = require('Modules.UI.Systems.WorldLabelRenderSystem')
+local NpcSystem = require('Modules.NPC.Systems.NpcSystem')
 local TargetBrackets = require('UI.TargetBrackets')
 local TextEntry = require('UI.HmGui.Components.TextEntry')
 -- General actions read (updated) by their own systems, not Meridian's input
@@ -1233,40 +1237,9 @@ function Meridian:onInput(data)
     -- The flow and the flags it stands for agree (logged once if not; not
     -- mid-build, when the flags are half set)
     if self.flow and not self.buildTask then self.flow:check(self) end
-    -- A build under way (a new game, a load, a jump): its next stage, and
-    -- nothing else meanwhile
-    if self.buildTask then
-        self:stepBuild()
-        return
-    end
-    -- A load waits a few frames between the old scene going and the saved one
-    -- being built (loadGame); nothing else happens meanwhile
-    if self.pendingLoad then
-        self.pendingLoad.frames = self.pendingLoad.frames - 1
-        if self.pendingLoad.frames <= 0 and LoadingScreen.ready() then self:finishLoadGame() end
-        return
-    end
-    -- A new game from the menu: built once its loading screen has been seen
-    if self.pendingStart then
-        self.pendingStart.frames = self.pendingStart.frames - 1
-        if self.pendingStart.frames <= 0 and LoadingScreen.ready() then
-            local pending = self.pendingStart
-            self.pendingStart = nil
-            ---@async
-            local function build()
-                self.saveSlot = pending.slot
-                self.pilotName, self.startingUp = pending.name, true
-                self:startGame(pending.seed, pending.scenario)
-                self.startingUp = false
-                LoadingScreen.finish()
-                self:welcome(false)
-                -- The new pilot is on disk from the start
-                self:autosave()
-            end
-            self:runBuild(build)
-        end
-        return
-    end
+    -- A build under way or waiting for its delay frames (new game, load, jump):
+    -- step or count down through SceneBuild, and skip gameplay input meanwhile
+    if self:tickSceneBuild() then return end
 
     if self:handleAppInput() then return end
 
@@ -1276,18 +1249,6 @@ function Meridian:onInput(data)
         self:updateJumpDepart(data and data:deltaTime() or 0)
         return
     end
-    if self.jump then
-        self.jump.frames = self.jump.frames - 1
-        if self.jump.frames <= 0 and LoadingScreen.ready() and not self.buildTask then
-            ---@async
-            local function build()
-                self:finishJump()
-                LoadingScreen.finish()
-            end
-            self:runBuild(build)
-        end
-        return
-    end
 
     if not self.playerShip then return end
     local dt = data:deltaTime()
@@ -1295,7 +1256,7 @@ function Meridian:onInput(data)
     -- Escape first puts away what is open (dismissOpenUI), then toggles the
     -- pause menu (Return to Game / Controls / Back to Main Menu / Exit); from
     -- the Controls screen it goes back to the pause menu.
-    if Input:isPressed(ApplicationBindings.Escape) then
+    if AppActions.Escape:isPressed() then
         if TextEntry.typing() then
             -- Typing: Escape lets go of the box, nothing else
             TextEntry.blur()
@@ -1521,7 +1482,7 @@ end
 ---@param data EventData
 function Meridian:onStateSim(data)
     self._weaponMountsCachedFrame = nil
-    if not self.playerShip or self.jump or self.buildTask then return end
+    if not self.playerShip or self:isSceneTransitioning() then return end
     local dt = data:deltaTime()
 
     -- Static star system: skip orbital motion so bodies stay at their
@@ -1736,7 +1697,7 @@ function Meridian:onStateSim(data)
     self:softenCollisions()
     Profiler.End()
     self:updateJumps(dt)
-    if self.jump then return end -- the scene (and the scenario) just went
+    if self:isSceneTransitioning() then return end -- the scene (and the scenario) just went
     Profiler.Begin('Sim.Weapons.Turrets')
     self.weaponCombat:syncTurrets()
     Profiler.End()
@@ -1753,7 +1714,7 @@ end
 ---@param data EventData
 function Meridian:onStatePostSim(data)
     self._weaponMountsCachedFrame = nil
-    if not self.playerShip or self.jump or self.buildTask then return end
+    if not self.playerShip or self:isSceneTransitioning() then return end
     -- Projectiles, beams, expired effect lights
     Profiler.Begin('Sim.Weapons.PostUpdate')
     self.weaponCombat:postUpdate(data:deltaTime())
@@ -1774,7 +1735,7 @@ function Meridian:onStatePostSim(data)
         ships[n].entity, ships[n].team = self.playerShip, Factions.Player
     end
     for _, record in ipairs(self.npcs and self.npcs.records or {}) do
-        if record.entity and not record.dead and not record.removed then
+        if NpcSystem:isTargetable(record) then
             n = n + 1
             ships[n] = ships[n] or {}
             ships[n].entity, ships[n].team = record.entity, record.faction

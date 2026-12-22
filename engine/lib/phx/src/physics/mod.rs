@@ -9,6 +9,7 @@ mod sensor_field;
 mod shape_cache;
 mod ship_points;
 mod shot_field;
+mod spatial_grid;
 mod trigger;
 mod wrappers;
 

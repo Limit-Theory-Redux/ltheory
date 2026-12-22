@@ -97,6 +97,13 @@ local Logistics = {
 ---@field galaxySystems integer
 ---@field initialized boolean
 
+---@class (exact) LogisticsMarginOpts
+---@field systemId? integer
+---@field galaxySystems? integer
+---@field inputUnitOverrides? table<integer, number>
+---@field inputQuote? fun(itemId: integer): number|nil
+---@field outputBid? fun(itemId: integer): number|nil
+
 ---@class LogisticsApproval
 ---@field id integer
 ---@field itemId integer
@@ -753,6 +760,7 @@ local function reason(why, itemId)
                 or w.kind == "noline" and "no line here makes it"
                 or w.kind == "final" and "yours to build"
                 or w.kind == "nostaff" and "no Foreman here"
+                or w.kind == "margin" and "paused: input cost exceeds output revenue"
                 or "none in storage"
             w = nil
         end
@@ -872,36 +880,44 @@ function Logistics:plan(key)
                 or madeAnywhere(d.id) and "noline" or "raw" }
         elseif not queued[d.id] then
             queued[d.id] = true
-            -- The recipe with the most runs in storage
-            local best, bestRuns = options[1], -1
+            -- Prefer profitable recipes with the most runs in storage
+            ---@type ProductionDefinition|nil
+            local best = nil
+            local bestRuns = -1
             for _, recipe in ipairs(options) do
-                local runs = math.huge
-                for _, entry in ipairs(recipe.inputs) do
-                    local possible = math.floor(avail[entry.item.id] / entry.count)
-                    if possible < runs then runs = possible end
+                if self:evaluateRecipe(key, recipe) then
+                    local runs = math.huge
+                    for _, entry in ipairs(recipe.inputs) do
+                        local possible = math.floor(avail[entry.item.id] / entry.count)
+                        if possible < runs then runs = possible end
+                    end
+                    if runs > bestRuns then best, bestRuns = recipe, runs end
                 end
-                if runs > bestRuns then best, bestRuns = recipe, runs end
             end
-            local wanted = math.min(c.maxRuns, math.ceil(d.short / math.max(1, makes(best, d.id))))
-            if bestRuns >= 1 then
-                candidates[#candidates + 1] = {
-                    recipe = best, id = d.id, wanted = wanted, depth = d.depth, urgency = d.urgency,
-                    stage = STAGE[best.class] or 2,
-                }
-                why[d.id] = { kind = "line" }
+            if not best then
+                why[d.id] = { kind = "margin" }
             else
-                for _, entry in ipairs(best.inputs) do
-                    local short = entry.count * wanted - avail[entry.item.id] - (flight[entry.item.id] or 0)
-                    if short > 0 then
-                        why[d.id] = why[d.id] or { kind = "input", on = entry.item.id }
-                        record.pulled[entry.item.id] = (record.pulled[entry.item.id] or 0) + short
-                        if d.depth < c.depth then
-                            demand[#demand + 1] = { id = entry.item.id, short = short, depth = d.depth + 1,
-                                urgency = d.urgency }
+                local wanted = math.min(c.maxRuns, math.ceil(d.short / math.max(1, makes(best, d.id))))
+                if bestRuns >= 1 then
+                    candidates[#candidates + 1] = {
+                        recipe = best, id = d.id, wanted = wanted, depth = d.depth, urgency = d.urgency,
+                        stage = STAGE[best.class] or 2,
+                    }
+                    why[d.id] = { kind = "line" }
+                else
+                    for _, entry in ipairs(best.inputs) do
+                        local short = entry.count * wanted - avail[entry.item.id] - (flight[entry.item.id] or 0)
+                        if short > 0 then
+                            why[d.id] = why[d.id] or { kind = "input", on = entry.item.id }
+                            record.pulled[entry.item.id] = (record.pulled[entry.item.id] or 0) + short
+                            if d.depth < c.depth then
+                                demand[#demand + 1] = { id = entry.item.id, short = short, depth = d.depth + 1,
+                                    urgency = d.urgency }
+                            end
                         end
                     end
+                    why[d.id] = why[d.id] or { kind = "line" }
                 end
-                why[d.id] = why[d.id] or { kind = "line" }
             end
         end
     end
@@ -1369,6 +1385,195 @@ function Logistics:crewsOn(key, itemId)
     return false
 end
 
+--- Estimate landed cost for `count` units of `itemId` at `key`, using live
+--- local offers, courier jump fees, regional input brokerage (if enabled), and
+--- equilibrium price fallback for any unquoted remainder.
+---@param key string
+---@param itemId integer
+---@param count number
+---@param opts LogisticsMarginOpts|nil
+---@return number
+function Logistics:expectedInputCost(key, itemId, count, opts)
+    if count <= 0 then return 0 end
+    local overrides = opts and opts.inputUnitOverrides
+    if overrides and overrides[itemId] ~= nil then
+        return overrides[itemId] * count
+    end
+    local def = Items:getDefinition(itemId)
+    local base = def and def.startEquilibriumPrice or Config.game.trade.defaultPrice
+    local record = self.stations[key]
+    local outpost = PlayerStations:byKey(key)
+    local sysId = (opts and opts.systemId) or (outpost and outpost.systemId) or 1
+    local galaxySystems = opts and opts.galaxySystems or nil
+    local need = math.max(1, math.ceil(count))
+    local inputQuote = opts and opts.inputQuote
+    if inputQuote then
+        local liveAsk = inputQuote(itemId)
+        if liveAsk and liveAsk > 0 then
+            return liveAsk * count
+        end
+        if record and record.inputBrokerage and Logistics.canUsePublicNetwork(key) then
+            local bq = self:brokerageQuote(key, itemId, sysId, galaxySystems)
+            if bq and bq.maxUnits > 0 then
+                return bq.price * count
+            end
+        end
+        return base * count
+    end
+    local got, quotedCost = price(self:offers(sysId, itemId, self:perJump(key)), need)
+    ---@type number
+    local totalCost = quotedCost
+    if got < need and record and record.inputBrokerage and Logistics.canUsePublicNetwork(key) then
+        local bq = self:brokerageQuote(key, itemId, sysId, galaxySystems)
+        if bq and bq.maxUnits > 0 then
+            local extra = math.min(need - got, bq.maxUnits)
+            got = got + extra
+            totalCost = totalCost + extra * bq.price
+        end
+    end
+    if got < need then
+        totalCost = totalCost + (need - got) * base
+    end
+    return totalCost * (count / need)
+end
+
+--- Estimate net unit revenue for `itemId` sold from `key`, matching
+--- `Logistics:sellSurplus` outlets (live local bid, reachable GalaxyEconomy
+--- bids net of courier jump fees, and `MarketSystem:wholesaleQuote`) after
+--- sales tax.
+---@param key string
+---@param itemId integer
+---@param opts LogisticsMarginOpts|nil
+---@return number
+function Logistics:expectedOutputNet(key, itemId, opts)
+    local def = Items:getDefinition(itemId)
+    local base = def and def.startEquilibriumPrice or Config.game.trade.defaultPrice
+    local tax = Config.game.market.salesTax
+    local MarketSystem = require("Modules.Economy.Systems.MarketSystem")
+    local outpost = PlayerStations:byKey(key)
+    local sysId = (opts and opts.systemId) or (outpost and outpost.systemId) or 1
+    local galaxySystems = opts and opts.galaxySystems or nil
+    ---@type number|nil
+    local bestGross = nil
+    ---@type number|nil
+    local localBid = nil
+    local outputBid = opts and opts.outputBid
+    if outputBid then
+        localBid = outputBid(itemId)
+        if localBid and localBid > 0 then
+            bestGross = localBid
+        end
+    else
+        local live = self.liveMarket
+        local liveHere = live ~= nil and sysId == self.liveSystemId
+        local perJump = self:perJump(key)
+        local GalaxyEconomy = require("Modules.Economy.Managers.GalaxyEconomy")
+        local systems = { { id = sysId, jumps = 0 } }
+        if Logistics.tradeNetwork() then
+            for _, sys in ipairs(self:reach(sysId)) do
+                if sys.jumps > 0 and sys.id ~= self.liveSystemId then systems[#systems + 1] = sys end
+            end
+        end
+        for _, sys in ipairs(systems) do
+            if sys.jumps == 0 and liveHere and live then
+                local b = live.bid(sys.id, itemId)
+                if b and b > 0 then
+                    localBid = b
+                    if not bestGross or b > bestGross then bestGross = b end
+                end
+            else
+                for ledgerKey, ledger in pairs(GalaxyEconomy.stations) do
+                    if ledger.systemId == sys.id and not ledger.isHideout
+                        and not MarketSystem.playerRates(ledgerKey).embargo then
+                        local bid = GalaxyEconomy:quote(ledger, itemId)
+                        local wanted = math.floor((ledger.target[itemId] or 0) * 1.5 - (ledger.stock[itemId] or 0))
+                        if bid and wanted > 0 then
+                            local netBid = math.floor(bid) - math.ceil(bid * perJump * sys.jumps)
+                            if netBid > 0 and (not bestGross or netBid > bestGross) then
+                                bestGross = netBid
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+    if Logistics.canUsePublicNetwork(key) then
+        local wq = MarketSystem:wholesaleQuote(key, itemId, sysId, localBid, galaxySystems)
+        if wq and wq.maxUnits > 0 and (not bestGross or wq.price > bestGross) then
+            bestGross = wq.price
+        end
+    end
+    local gross = bestGross or base
+    return gross * (1 - tax)
+end
+
+--- Evaluate live recipe profitability at `key` (modeled on NPC
+--- `ProductionSystem` `evaluateRecipe`), comparing landed input cost against
+--- net output revenue after sales tax.
+---@param key string
+---@param recipe ProductionDefinition
+---@param opts LogisticsMarginOpts|nil
+---@return boolean profitable, number profitRatio, number margin, number inCost, number outVal
+function Logistics:evaluateRecipe(key, recipe, opts)
+    local inCost = 0
+    for _, entry in ipairs(recipe.inputs) do
+        inCost = inCost + self:expectedInputCost(key, entry.item.id, entry.count, opts)
+    end
+    local outVal = 0
+    for _, entry in ipairs(recipe.outputs) do
+        if entry.item.group ~= "Waste" then
+            outVal = outVal + self:expectedOutputNet(key, entry.item.id, opts) * entry.count
+        end
+    end
+    local margin = outVal - inCost
+    local profitRatio = (inCost > 0) and (outVal / inCost) or math.huge
+    local minRatio = cfg().minProfitRatio or 1.0
+    local profitable = (inCost <= 0) or (profitRatio >= minRatio)
+    return profitable, profitRatio, margin, inCost, outVal
+end
+
+--- Check whether procuring `itemId` at `unitCost` remains profitable for at
+--- least one automatable recipe in `key`'s network that consumes it. Items not
+--- consumed by any automatable recipe (e.g., standalone kit or standing-order
+--- items) are allowed through.
+---@param key string
+---@param itemId integer
+---@param unitCost number
+---@param opts LogisticsMarginOpts|nil
+---@return boolean
+function Logistics:isProcurementProfitable(key, itemId, unitCost, opts)
+    local hasConsumer = false
+    ---@type LogisticsMarginOpts
+    local evalOpts = {
+        systemId = opts and opts.systemId or nil,
+        galaxySystems = opts and opts.galaxySystems or nil,
+        inputUnitOverrides = { [itemId] = unitCost },
+        inputQuote = opts and opts.inputQuote or nil,
+        outputBid = opts and opts.outputBid or nil,
+    }
+    for _, other in ipairs(self:network(key)) do
+        for _, recipe in ipairs(PlayerStations:recipes(other)) do
+            if Logistics.automatable(recipe) then
+                local usesItem = false
+                for _, entry in ipairs(recipe.inputs) do
+                    if entry.item.id == itemId then
+                        usesItem = true
+                        break
+                    end
+                end
+                if usesItem then
+                    hasConsumer = true
+                    if self:evaluateRecipe(other, recipe, evalOpts) then
+                        return true
+                    end
+                end
+            end
+        end
+    end
+    return not hasConsumer
+end
+
 --- The Quartermaster's round, after a plan: what the network still wants
 --- and nobody can make, bought once it has been short long enough (longer
 --- when crews were sent after it); the dear buys asked about; then the
@@ -1430,12 +1635,18 @@ function Logistics:supply(key, elapsed, events)
             if units <= 0 then
                 record.stalls[#record.stalls + 1] = { itemId = id, text = "none for sale within reach" }
             elseif cost <= record.threshold then
-                local bought, paid = self:buy(key, id, units)
-                if bought > 0 then
-                    record.shortFor[id] = nil
-                    note(record, id, bought, paid)
-                    events[#events + 1] = { text = string.format("Quartermaster bought %d %s for %s.", bought, name,
-                        PlayerWallet.format(paid)) }
+                local unitCost = cost / math.max(1, units)
+                if not self:isProcurementProfitable(key, id, unitCost, { systemId = outpost.systemId }) then
+                    record.stalls[#record.stalls + 1] = { itemId = id,
+                        text = "paused: input price exceeds output margin" }
+                else
+                    local bought, paid = self:buy(key, id, units)
+                    if bought > 0 then
+                        record.shortFor[id] = nil
+                        note(record, id, bought, paid)
+                        events[#events + 1] = { text = string.format("Quartermaster bought %d %s for %s.", bought, name,
+                            PlayerWallet.format(paid)) }
+                    end
                 end
             elseif pending then
                 pending.units, pending.cost = units, cost

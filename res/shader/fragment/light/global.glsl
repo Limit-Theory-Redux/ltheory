@@ -40,18 +40,6 @@ void main () {
     light += linear(textureLod(irMap, N, 8.0).xyz);
   }
 
-  else if (mat == Material_Metal) {
-    float NdotV = clamp(dot(N, -V), 0.001, 1.0);
-    float r = clamp(rough, 0.18, 0.98);
-    float fresnel = pow(max(1.0 - NdotV, 1e-4), 4.0) * (1.0 - r * 0.60);
-    vec3 envDiff = linear(textureLod(irMap, N, 8.0).xyz);
-    vec3 envSpec = linear(textureLod(irMap, R, roughnessToLOD(r)).xyz);
-    // Weathered hull plates rely on soft hemisphere irradiance (never chrome);
-    // bare-alloy scuffs and grazing armor bevels catch controlled env sheen.
-    float specWeight = clamp((1.0 - r) * 0.52 + fresnel * 0.38, 0.05, 0.66);
-    light += mix(envDiff * 0.72, envSpec * 0.88, specWeight);
-  }
-
   else if (isShip(mat)) {
     vec4 surface = texture(texAlbedo, uv);
     vec3 albedo = shipAlbedo(surface.rgb);

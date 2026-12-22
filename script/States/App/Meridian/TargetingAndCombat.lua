@@ -192,7 +192,7 @@ function Meridian:releaseTarget(entity, quiet)
     if self.rockTarget and SystemOverview.same(self.rockTarget.entity, entity) then
         self.rockTarget = nil
     end
-    local job = self.miningJob
+    local job = self:miningJobInfo()
     if job and job.rock and SystemOverview.same(job.rock.entity, entity) then
         self:stopMining()
     end
