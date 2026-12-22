@@ -9,7 +9,6 @@ mod sensor_field;
 mod shape_cache;
 mod ship_points;
 mod shot_field;
-mod trigger;
 mod wrappers;
 
 pub use aim_field::*;
@@ -23,5 +22,4 @@ pub use sensor_field::*;
 pub use shape_cache::*;
 pub use ship_points::*;
 pub use shot_field::*;
-pub use trigger::*;
 pub use wrappers::*;

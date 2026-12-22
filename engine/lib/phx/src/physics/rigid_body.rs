@@ -60,7 +60,6 @@ pub struct RigidBody {
     // TODO: Replace these with an index into the PhysicsWorld.
     parent: Option<RigidBodyParent>,
     children: Vec<NonNull<RigidBody>>,
-    triggers: Vec<NonNull<Trigger>>,
 
     // Fields to allow us to reconstruct the collision shape object.
     shape_type: CollisionShapeType,
@@ -91,7 +90,6 @@ impl RigidBody {
             ),
             parent: None,
             children: vec![],
-            triggers: vec![],
             shape_type,
             shape_scale,
             stand_in: None,
@@ -146,11 +144,6 @@ impl RigidBody {
                 unsafe { child.as_mut() }.add_to_world(world.clone());
             }
         }
-
-        // Add triggers.
-        for trigger in self.triggers.iter_mut() {
-            unsafe { trigger.as_mut() }.add_to_world(world.clone());
-        }
     }
 
     // Removes this rigid body and any children from the physics world.
@@ -161,11 +154,6 @@ impl RigidBody {
     ) {
         if self.collider.is_removed() {
             return;
-        }
-
-        // Remove triggers from the world.
-        for trigger in self.triggers.iter_mut() {
-            unsafe { trigger.as_mut() }.remove_from_world();
         }
 
         // Remove children from the world.
@@ -211,24 +199,11 @@ impl RigidBody {
     }
 
     /// Links a RigidBody to a Rapier Collider, which we can later retrieve
-    /// using linked_with_collider and linked_with_collider_mut.
+    /// using linked_with_collider_mut.
     #[allow(clippy::borrowed_box)]
     pub(crate) fn encode_as_user_data(rb: &Box<RigidBody>) -> u128 {
         // TODO: Replace this with an arena index into the PhysicsWorld.
         (&raw const **rb).cast_mut() as u128
-    }
-
-    /// Retrieves a reference to the RigidBody linked to a Rapier Collider.
-    ///
-    /// The rest of the physics module guarantees that as long as a given
-    /// collider exists, it's corresponding linked RigidBody exists as well.
-    #[allow(dead_code)]
-    pub(crate) fn linked_with_collider(collider: &rp::Collider) -> Option<*const RigidBody> {
-        if collider.user_data != 0 {
-            Some(collider.user_data as *const RigidBody)
-        } else {
-            None
-        }
     }
 
     /// Retrieves a mutable reference to the RigidBody linked to a Rapier Collider.
@@ -251,23 +226,6 @@ impl RigidBody {
     /// Is this rigid body a parent?
     pub fn is_parent(&self) -> bool {
         !self.children.is_empty()
-    }
-
-    pub(crate) fn get_parent_internal(&self) -> Option<&RigidBodyParent> {
-        self.parent.as_ref()
-    }
-
-    pub(crate) fn add_trigger(&mut self, trigger: &mut Trigger) {
-        self.triggers.push(type_to_non_null(trigger));
-    }
-
-    pub(crate) fn remove_trigger(&mut self, trigger: &Trigger) {
-        self.triggers.swap_remove(
-            self.triggers
-                .iter()
-                .position(|t| std::ptr::eq(t.as_ptr(), trigger))
-                .expect("trigger missing from trigger list"),
-        );
     }
 
     /// Returns the unscaled world matrix of this rigid body.
@@ -816,10 +774,6 @@ impl RigidBody {
             self.collider
                 .as_mut()
                 .set_position_wrt_parent(parent.offset);
-
-            for trigger in self.triggers.iter_mut() {
-                unsafe { trigger.as_mut() }.refresh_collider_offset();
-            }
         }
     }
 
@@ -849,10 +803,6 @@ impl RigidBody {
             self.collider
                 .as_mut()
                 .set_position_wrt_parent(parent.offset);
-
-            for trigger in self.triggers.iter_mut() {
-                unsafe { trigger.as_mut() }.refresh_collider_offset();
-            }
         }
     }
 
@@ -887,12 +837,6 @@ impl RigidBody {
             let scaled_position = child.get_position_local() * scale_ratio as f64;
             child.set_position_local(&scaled_position);
         }
-
-        for trigger in self.triggers.iter_mut() {
-            let trigger = unsafe { trigger.as_mut() };
-            let scaled_position = trigger.get_position_local() * scale_ratio as f64;
-            trigger.set_position_local(&scaled_position);
-        }
     }
 
     pub fn distance_to(&self, target: &RigidBody) -> f64 {
@@ -909,10 +853,7 @@ impl RigidBody {
 
 impl Drop for RigidBody {
     fn drop(&mut self) {
-        // Detach triggers and children so no dangling parent pointers remain.
-        for mut trigger in std::mem::take(&mut self.triggers) {
-            unsafe { trigger.as_mut() }.detach_from_parent_drop();
-        }
+        // Detach children so no dangling parent pointers remain.
         for mut child in std::mem::take(&mut self.children) {
             let child_ref = unsafe { child.as_mut() };
             child_ref.parent = None;
