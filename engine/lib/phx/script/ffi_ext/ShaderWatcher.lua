@@ -27,7 +27,7 @@ function onDef_ShaderWatcher(t, _mt)
     end
 
     t.GetChanged = function(index)
-        return libphx.ShaderWatcher_GetChanged(Renderer, index)
+        return libphx.ShaderWatcher_GetChanged(Renderer, index) --[[@as string]]
     end
 
     t.ClearChanged = function()

@@ -228,7 +228,7 @@ local AsteroidVisuals = require("Shared.Helpers.AsteroidVisuals")
 ---@param beltEntity Entity|nil belt/ring entity for ore-matched mineral tints
 ---@param bucketLodMesh LodMesh
 ---@param inst_shader Shader
----@param libphx ffi.namespace*
+---@param libphx LibPhx
 ---@return AsteroidBeltBucket bucket
 local function buildBucket(subset, beltEntity, bucketLodMesh, inst_shader, libphx)
     local nAst = #subset

@@ -20,7 +20,7 @@ fn main() {
         let manifest = Path::new("src/ltr.exe.manifest").canonicalize().unwrap();
         println!("cargo::rustc-link-arg-bins=/MANIFEST:EMBED");
         println!(
-            "cargo:rustc-link-arg-bins=/MANIFESTINPUT:{}",
+            "cargo::rustc-link-arg-bins=/MANIFESTINPUT:{}",
             manifest.display()
         );
         println!("cargo::rerun-if-changed=src/ltr.exe.manifest");
@@ -62,10 +62,10 @@ fn main() {
         profile_dir.join("deps").display()
     );
 
-    // If we don't specify rerun-if-changed, then Cargo will always rerun build.rs, causing phx to
-    // always be rebuilt.
+    // If we don't specify rerun-if-changed, then Cargo will always rerun build.rs, causing
+    // meridian to always be rebuilt.
     //
-    // Here, we just specify build.rs as the file that should be used to guide if phx's build
+    // Here, we just specify build.rs as the file that should be used to guide if meridian's build
     // script needs to be re-run.
     println!("cargo::rerun-if-changed=build.rs");
 }

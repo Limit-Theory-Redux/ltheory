@@ -35,13 +35,6 @@
 ---@class File
 ---@field public Read fun(path: string): string|nil
 
----@class Input
----@field public GetMouseDelta fun(): Vec2i
----@field public GetMousePosition fun(): Vec2i
----@field public GetMouseScroll fun(): Vec2i
----@field public SetMousePosition fun(x: integer, y: integer): Vec2i
----@field public SetMouseScroll fun(): Vec2i
-
 ---@class Profiler
 ---@field public BeginMemoryProfile fun()
 ---@field public EndMemoryProfile fun(): number

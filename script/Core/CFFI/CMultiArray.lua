@@ -7,7 +7,6 @@
 local Type     = require('Core.CFFI.Type')
 local CArray   = require('Core.CFFI.CArray')
 local CPointer = require('Core.CFFI.CPointer')
-local libphx   = require('libphx').lib
 
 local T        = Type.Create('MultiArray')
 T.niceName     = 'MultiArray'
@@ -47,9 +46,13 @@ local nodeSize = ffi.sizeof('MultiArray_Node')
 ---@param arr MultiArrayNode
 ---@param elem CFFIObject
 local function arrayAdd(arr, elem)
-    libphx.CArray_Grow(ffi.cast('CArray*', arr), elemSize)
+    if arr.capacity == arr.size then
+        arr.capacity = max(arr.capacity * 2, 1)
+        arr.data = Memory.Realloc(arr.data --[[@as ffi.cdata*]], arr.capacity * elemSize)
+    end
     local pData = ffi.cast('void**', arr.data) --[[@as { [integer]: CFFIObject }]]
-    pData[arr.size - 1] = elem
+    pData[arr.size] = elem
+    arr.size = arr.size + 1
 end
 
 ---@param self MultiArrayInstance
@@ -63,8 +66,12 @@ function mt.__index:add(elem)
         end
     end
 
-    libphx.CArray_Grow(ffi.cast('CArray*', self), nodeSize)
-    local arr = self.data[self.size - 1]
+    if self.capacity == self.size then
+        self.capacity = max(self.capacity * 2, 1)
+        self.data = Memory.Realloc(self.data --[[@as ffi.cdata*]], self.capacity * nodeSize) --[[@as { [integer]: MultiArrayNode }]]
+    end
+    local arr = self.data[self.size]
+    self.size = self.size + 1
     arr.tid = tid
     arr.size = 0
     arr.capacity = 0
@@ -75,17 +82,24 @@ end
 ---@param self MultiArrayInstance
 function mt.__index:clear()
     for i = 0, self.size - 1 do
-        libphx.CArray_Clear(ffi.cast('CArray*', self.data[i]))
+        self.data[i].size = 0
     end
-    libphx.CArray_Clear(ffi.cast('CArray*', self))
+    self.size = 0
 end
 
 ---@param self MultiArrayInstance
 function mt.__index:free()
     for i = 0, self.size - 1 do
-        libphx.CArray_Free(ffi.cast('CArray*', self.data[i]))
+        if self.data[i].data ~= nil then
+            Memory.Free(self.data[i].data)
+            self.data[i].data = nil
+        end
+        self.data[i].size = 0
+        self.data[i].capacity = 0
     end
-    libphx.CArray_Free(ffi.cast('CArray*', self))
+    Memory.Free(self.data --[[@as ffi.cdata*]])
+    self.size = 0
+    self.capacity = 0
 end
 
 ---@param self MultiArrayInstance

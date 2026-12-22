@@ -230,7 +230,8 @@ do -- Transparent Structs
 end
 
 do -- Load Library
-    libphx.lib = ffi.C
+    ---@type LibPhx
+    libphx.lib = ffi.C --[[@as LibPhx]]
     -- local debug = __debug__ and 'd' or ''
     -- local path = string.format('phx%s', debug)
     -- libphx.lib = ffi.load(path, false)

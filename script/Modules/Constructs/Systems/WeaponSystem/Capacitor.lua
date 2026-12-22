@@ -11,13 +11,19 @@ return function(WeaponSystemClass, D)
     local ROOT_EPSILON = D.ROOT_EPSILON
     local clamp = D.clamp
 
+---@class CapacitorCandidate
+---@field bankId string|nil
+
+---@class CapacitorDemand
+---@field sizeOrder integer|nil
+
 ---@param ownerKey string|nil
 ---@return string|nil
 local function normalizeReservationOwner(ownerKey)
     if ownerKey == nil then
         return nil
     end
-    local normalized = tostring(ownerKey)
+    local normalized = type(ownerKey) == "string" and ownerKey or tostring(ownerKey)
     if #normalized == 0 then
         return nil
     end
@@ -32,11 +38,11 @@ local function reservationStorageKey(requestId, ownerKey)
     if requestId == nil or normalizedOwner == nil then
         return nil
     end
-    local normalizedRequest = tostring(requestId)
-    return table.concat({
-        tostring(#normalizedOwner), normalizedOwner,
-        tostring(#normalizedRequest), normalizedRequest,
-    }, ":")
+    local normalizedRequest = type(requestId) == "string" and requestId or tostring(requestId)
+    return tostring(#normalizedOwner)
+        .. ":" .. normalizedOwner
+        .. ":" .. tostring(#normalizedRequest)
+        .. ":" .. normalizedRequest
 end
 
 ---@param capacitor WeaponCapacitorComponent
@@ -66,7 +72,7 @@ local function removeReservation(capacitor, storageKey)
     return reservation
 end
 
--- JIT note: the comparator is made once; a closure made per call is FNEW, which LuaJIT can't compile.
+-- JIT note: top-level comparators avoid per-call FNEW closure allocation and trace aborts.
 ---@param left string
 ---@param right string
 ---@return boolean
@@ -74,31 +80,141 @@ local function byReservationId(left, right)
     return tostring(left) < tostring(right)
 end
 
----@param ledger table<string, CapacitorReservation>
----@return string[]
-local function sortedReservationIds(ledger)
-    local ids = {}
-    for id in pairs(ledger or {}) do
-        table.insert(ids, id)
+---@param left CapacitorCandidate
+---@param right CapacitorCandidate
+---@return boolean
+local function byCandidatePreference(left, right)
+    if left.exact ~= right.exact then
+        return left.exact < right.exact
     end
-    table.sort(ids, byReservationId)
-    return ids
+    if left.group ~= right.group then
+        return left.group < right.group
+    end
+    if left.flexibility ~= right.flexibility then
+        return left.flexibility < right.flexibility
+    end
+    local leftId = left.bankId or tostring(left.bank.id)
+    local rightId = right.bankId or tostring(right.bank.id)
+    if leftId ~= rightId then
+        return leftId < rightId
+    end
+    return left.declarationIndex < right.declarationIndex
+end
+
+---@param left CapacitorDemand
+---@param right CapacitorDemand
+---@return boolean
+local function byDemandPriority(left, right)
+    local leftCount = #left.candidates
+    local rightCount = #right.candidates
+    if leftCount ~= rightCount then
+        return leftCount < rightCount
+    end
+    local leftSize = left.sizeOrder
+        or (left.sizeClass and (WeaponMountSizing:order(left.sizeClass) or 0) or 0)
+    local rightSize = right.sizeOrder
+        or (right.sizeClass and (WeaponMountSizing:order(right.sizeClass) or 0) or 0)
+    if leftSize ~= rightSize then
+        return leftSize > rightSize
+    end
+    return left.order < right.order
 end
 
 ---@param ledger table<string, CapacitorReservation>
----@param bankId string
----@return number
-local function reservedAmount(ledger, bankId)
-    local amount = 0
-    for _, requestId in ipairs(sortedReservationIds(ledger)) do
-        local reservation = ledger[requestId]
-        for _, allocation in ipairs(reservation.allocations or {}) do
-            if tostring(allocation.bankId) == tostring(bankId) then
-                amount = amount + allocation.amount
+---@return string[]
+local function sortedReservationIds(ledger)
+    ---@type string[]
+    local ids = {}
+    for id in pairs(ledger or {}) do
+        ids[#ids + 1] = id
+    end
+    if #ids > 1 then
+        table.sort(ids, byReservationId)
+    end
+    return ids
+end
+
+-- Module-level scratch tables reused across non-reentrant capacitor calls and
+-- cleared with numeric loops before returning to avoid per-tick/per-shot GC churn.
+---@type table<string, number>
+local scratchReservedByBank = {}
+---@type string[]
+local scratchReservedIds = {}
+
+---@type table<string, number>
+local scratchAllocatedByBank = {}
+---@type string[]
+local scratchAllocatedIds = {}
+
+---@type table<string, CapacitorBank>
+local scratchBankById = {}
+---@type string[]
+local scratchBankIds = {}
+
+---@type table<string, number>
+local scratchRequiredByBank = {}
+---@type string[]
+local scratchRequiredIds = {}
+
+---@param ledger table<string, CapacitorReservation>|nil
+---@return integer reservedCount
+local function populateReservedByBank(ledger)
+    if not ledger or next(ledger) == nil then
+        return 0
+    end
+    local count = 0
+    for _, reservation in pairs(ledger) do
+        local allocations = reservation.allocations
+        if allocations then
+            for i = 1, #allocations do
+                local allocation = allocations[i]
+                local rawBankId = allocation.bankId
+                local bankId = type(rawBankId) == "string" and rawBankId or tostring(rawBankId)
+                local prev = scratchReservedByBank[bankId]
+                if prev == nil then
+                    count = count + 1
+                    scratchReservedIds[count] = bankId
+                    scratchReservedByBank[bankId] = allocation.amount
+                else
+                    scratchReservedByBank[bankId] = prev + allocation.amount
+                end
             end
         end
     end
-    return amount
+    return count
+end
+
+---@param count integer
+local function clearReservedScratch(count)
+    for i = 1, count do
+        local bankId = scratchReservedIds[i]
+        rawset(scratchReservedByBank, bankId, nil)
+        rawset(scratchReservedIds, i, nil)
+    end
+end
+
+---@param count integer
+local function clearAllocatedScratch(count)
+    for i = 1, count do
+        local bankId = scratchAllocatedIds[i]
+        rawset(scratchAllocatedByBank, bankId, nil)
+        rawset(scratchAllocatedIds, i, nil)
+    end
+end
+
+---@param bankCount integer
+---@param requiredCount integer
+local function clearCommitScratch(bankCount, requiredCount)
+    for i = 1, bankCount do
+        local bankId = scratchBankIds[i]
+        rawset(scratchBankById, bankId, nil)
+        rawset(scratchBankIds, i, nil)
+    end
+    for i = 1, requiredCount do
+        local bankId = scratchRequiredIds[i]
+        rawset(scratchRequiredByBank, bankId, nil)
+        rawset(scratchRequiredIds, i, nil)
+    end
 end
 
 ---@param bank CapacitorBank
@@ -136,8 +252,11 @@ local function bankPreference(bank, weapon, declarationIndex)
         group = 0
     end
     local flexibility = supported and #supported or math.huge
+    local rawBankId = bank.id
+    local bankId = type(rawBankId) == "string" and rawBankId or tostring(rawBankId)
     return {
         bank = bank,
+        bankId = bankId,
         exact = exact,
         group = group,
         flexibility = flexibility,
@@ -183,7 +302,8 @@ end
 function WeaponSystem:rechargeCapacitors(capacitor, dt)
     assert(capacitor and dt >= 0)
     local banks = capacitor:getBanks()
-    for _, bank in ipairs(banks) do
+    for i = 1, #banks do
+        local bank = banks[i]
         bank.charge = clamp(
             (bank.charge or 0) + (bank.chargeRate or 0) * dt,
             0,
@@ -201,20 +321,36 @@ function WeaponSystem:dischargeCapacitors(capacitor, cost)
         return true
     end
     local banks = capacitor:getBanks()
-    local ledger = capacitor.scopes
+    local bankCount = #banks
+    local reservedCount = populateReservedByBank(capacitor.scopes)
     local available = 0
-    for _, bank in ipairs(banks) do
-        available = available + math.max(0,
-            (bank.charge or 0) - reservedAmount(ledger, bank.id))
+    for i = 1, bankCount do
+        local bank = banks[i]
+        local reserved = 0
+        if reservedCount > 0 then
+            local rawBankId = bank.id
+            local bankId = type(rawBankId) == "string" and rawBankId or tostring(rawBankId)
+            reserved = scratchReservedByBank[bankId] or 0
+        end
+        available = available + math.max(0, (bank.charge or 0) - reserved)
     end
     if available + ROOT_EPSILON < cost then
+        if reservedCount > 0 then
+            clearReservedScratch(reservedCount)
+        end
         return false
     end
     ---@type number
     local remaining = cost
-    for _, bank in ipairs(banks) do
-        local free = math.max(0,
-            (bank.charge or 0) - reservedAmount(ledger, bank.id))
+    for i = 1, bankCount do
+        local bank = banks[i]
+        local reserved = 0
+        if reservedCount > 0 then
+            local rawBankId = bank.id
+            local bankId = type(rawBankId) == "string" and rawBankId or tostring(rawBankId)
+            reserved = scratchReservedByBank[bankId] or 0
+        end
+        local free = math.max(0, (bank.charge or 0) - reserved)
         ---@type number
         local used = free < remaining and free or remaining
         bank.charge = bank.charge - used
@@ -222,6 +358,9 @@ function WeaponSystem:dischargeCapacitors(capacitor, cost)
         if remaining <= ROOT_EPSILON then
             break
         end
+    end
+    if reservedCount > 0 then
+        clearReservedScratch(reservedCount)
     end
     return true
 end
@@ -232,8 +371,12 @@ function WeaponSystem:refreshCapacitorReservations(capacitor)
         return
     end
     local ledger = capacitor.scopes
+    if not ledger or next(ledger) == nil then
+        return
+    end
     local requestIds = sortedReservationIds(ledger)
-    for _, storageKey in ipairs(requestIds) do
+    for i = 1, #requestIds do
+        local storageKey = requestIds[i]
         local reservation = ledger[storageKey]
         if reservation and reservation.mode and reservation.weaponByMount then
             self:reserveFirePlan(
@@ -274,15 +417,18 @@ function WeaponSystem:reserveFirePlan(mode, plan, weaponByMount, capacitor, requ
         validateCapacityPolicy(mode, weapon, capacitor)
         local amount = math.max(0, weapon.capacitorCost or 0)
         if amount > ROOT_EPSILON then
-            table.insert(demands, {
+            local sizeClass = weapon.mountSizeClass
+            local sizeOrder = sizeClass and (WeaponMountSizing:order(sizeClass) or 0) or 0
+            demands[#demands + 1] = {
                 mountId = mountId,
                 amount = amount,
                 order = order,
-                sizeClass = weapon.mountSizeClass,
+                sizeClass = sizeClass,
+                sizeOrder = sizeOrder,
                 weapon = weapon,
                 candidates = {},
                 remaining = amount,
-            })
+            }
             required = required + amount
         end
     end
@@ -321,62 +467,58 @@ function WeaponSystem:reserveFirePlan(mode, plan, weaponByMount, capacitor, requ
     local ledger = capacitor.scopes
     removeReservation(capacitor, storageKey)
 
-    for _, demand in ipairs(demands) do
-        for declarationIndex, bank in ipairs(banks) do
+    local bankCount = #banks
+    local demandCount = #demands
+    for i = 1, demandCount do
+        local demand = demands[i]
+        local candidates = demand.candidates
+        for declarationIndex = 1, bankCount do
+            local bank = banks[declarationIndex]
             if bankSupportsWeapon(bank, demand.weapon) then
-                table.insert(demand.candidates,
-                    bankPreference(bank, demand.weapon, declarationIndex))
+                candidates[#candidates + 1] = bankPreference(bank, demand.weapon, declarationIndex)
             end
         end
-        table.sort(demand.candidates, function(left, right)
-            if left.exact ~= right.exact then
-                return left.exact < right.exact
-            end
-            if left.group ~= right.group then
-                return left.group < right.group
-            end
-            if left.flexibility ~= right.flexibility then
-                return left.flexibility < right.flexibility
-            end
-            if tostring(left.bank.id) ~= tostring(right.bank.id) then
-                return tostring(left.bank.id) < tostring(right.bank.id)
-            end
-            return left.declarationIndex < right.declarationIndex
-        end)
+        if #candidates > 1 then
+            table.sort(candidates, byCandidatePreference)
+        end
     end
 
-    table.sort(demands, function(left, right)
-        if #left.candidates ~= #right.candidates then
-            return #left.candidates < #right.candidates
-        end
-        local leftSize = left.sizeClass and (WeaponMountSizing:order(left.sizeClass) or 0) or 0
-        local rightSize = right.sizeClass and (WeaponMountSizing:order(right.sizeClass) or 0) or 0
-        if leftSize ~= rightSize then
-            return leftSize > rightSize
-        end
-        return left.order < right.order
-    end)
+    if demandCount > 1 then
+        table.sort(demands, byDemandPriority)
+    end
 
+    local reservedCount = populateReservedByBank(ledger)
     local allocations = {} ---@type CapacitorAllocation[]
-    local allocatedByBank = {} ---@type table<string, number>
+    local allocatedCount = 0
     local allocated = 0
-    for _, demand in ipairs(demands) do
+    for i = 1, demandCount do
+        local demand = demands[i]
         local remaining = demand.amount
-        for _, candidate in ipairs(demand.candidates) do
+        local candidates = demand.candidates
+        for c = 1, #candidates do
+            local candidate = candidates[c]
             local bank = candidate.bank
-            local bankId = tostring(bank.id)
+            local bankId = candidate.bankId or tostring(bank.id)
+            local reserved = reservedCount > 0 and (scratchReservedByBank[bankId] or 0) or 0
             local free = math.max(0, (bank.charge or 0)
-                - reservedAmount(ledger, bankId)
-                - (allocatedByBank[bankId] or 0))
+                - reserved
+                - (scratchAllocatedByBank[bankId] or 0))
             if free > ROOT_EPSILON then
                 ---@type number
-                local amount = math.min(free, remaining)
-                table.insert(allocations, {
+                local amount = free < remaining and free or remaining
+                allocations[#allocations + 1] = {
                     mountId = demand.mountId,
                     bankId = bankId,
                     amount = amount,
-                })
-                allocatedByBank[bankId] = (allocatedByBank[bankId] or 0) + amount
+                }
+                local prevAllocated = scratchAllocatedByBank[bankId]
+                if prevAllocated == nil then
+                    allocatedCount = allocatedCount + 1
+                    scratchAllocatedIds[allocatedCount] = bankId
+                    scratchAllocatedByBank[bankId] = amount
+                else
+                    scratchAllocatedByBank[bankId] = prevAllocated + amount
+                end
                 allocated = allocated + amount
                 remaining = remaining - amount
                 if remaining <= ROOT_EPSILON then
@@ -386,10 +528,16 @@ function WeaponSystem:reserveFirePlan(mode, plan, weaponByMount, capacitor, requ
         end
         demand.remaining = remaining
     end
+    if reservedCount > 0 then
+        clearReservedScratch(reservedCount)
+    end
+    if allocatedCount > 0 then
+        clearAllocatedScratch(allocatedCount)
+    end
 
     local ready = true
-    for _, demand in ipairs(demands) do
-        if demand.remaining > ROOT_EPSILON then
+    for i = 1, demandCount do
+        if demands[i].remaining > ROOT_EPSILON then
             ready = false
             break
         end
@@ -421,44 +569,68 @@ function WeaponSystem:commitFireReservation(capacitor, requestId, ownerKey)
     if not capacitor or not requestId then
         return true
     end
-    local storageKey = reservationStorageKey(requestId, ownerKey)
+    local normalizedOwner = normalizeReservationOwner(ownerKey)
+    local storageKey = reservationStorageKey(requestId, normalizedOwner)
     if not storageKey then
         return false
     end
     local ledger = capacitor.scopes
     local reservation = ledger[storageKey]
     if not reservation
-        or reservation.ownerKey ~= normalizeReservationOwner(ownerKey)
+        or reservation.ownerKey ~= normalizedOwner
         or not reservation.ready
     then
         return false
     end
     local banks = capacitor:getBanks()
-    ---@type table<string, CapacitorBank>
-    local bankById = {}
-    for _, bank in ipairs(banks) do
-        bankById[tostring(bank.id)] = bank
+    local bankCount = #banks
+    for i = 1, bankCount do
+        local bank = banks[i]
+        local rawBankId = bank.id
+        local bankId = type(rawBankId) == "string" and rawBankId or tostring(rawBankId)
+        scratchBankById[bankId] = bank
+        scratchBankIds[i] = bankId
     end
-    ---@type table<string, number>
-    local requiredByBank = {}
-    for _, allocation in ipairs(reservation.allocations or {}) do
-        local bankId = tostring(allocation.bankId)
-        local bank = bankById[bankId]
-        if not bank then
-            return false
+    local allocations = reservation.allocations
+    local requiredCount = 0
+    if allocations then
+        local allocationCount = #allocations
+        for i = 1, allocationCount do
+            local allocation = allocations[i]
+            local rawBankId = allocation.bankId
+            local bankId = type(rawBankId) == "string" and rawBankId or tostring(rawBankId)
+            local bank = scratchBankById[bankId]
+            if not bank then
+                clearCommitScratch(bankCount, requiredCount)
+                return false
+            end
+            local prev = scratchRequiredByBank[bankId]
+            if prev == nil then
+                requiredCount = requiredCount + 1
+                scratchRequiredIds[requiredCount] = bankId
+                scratchRequiredByBank[bankId] = allocation.amount
+            else
+                scratchRequiredByBank[bankId] = prev + allocation.amount
+            end
         end
-        requiredByBank[bankId] = (requiredByBank[bankId] or 0) + allocation.amount
-    end
-    for bankId, amount in pairs(requiredByBank) do
-        local bank = bankById[bankId]
-        if (bank.charge or 0) + ROOT_EPSILON < amount then
-            return false
+        for i = 1, requiredCount do
+            local bankId = scratchRequiredIds[i]
+            local bank = scratchBankById[bankId]
+            local amount = scratchRequiredByBank[bankId]
+            if (bank.charge or 0) + ROOT_EPSILON < amount then
+                clearCommitScratch(bankCount, requiredCount)
+                return false
+            end
+        end
+        for i = 1, allocationCount do
+            local allocation = allocations[i]
+            local rawBankId = allocation.bankId
+            local bankId = type(rawBankId) == "string" and rawBankId or tostring(rawBankId)
+            local bank = scratchBankById[bankId]
+            bank.charge = math.max(0, bank.charge - allocation.amount)
         end
     end
-    for _, allocation in ipairs(reservation.allocations or {}) do
-        local bank = bankById[tostring(allocation.bankId)]
-        bank.charge = math.max(0, bank.charge - allocation.amount)
-    end
+    clearCommitScratch(bankCount, requiredCount)
     removeReservation(capacitor, storageKey)
     return true
 end
