@@ -545,7 +545,7 @@ local function maybeRetoolFlex(station, productionCmp, stock, line, downstreamNe
     line.retoolTimer = math.min(30.0, cooldown * 0.15)
 end
 
----@class ProductionCandidate
+---@class (exact) ProductionCandidate
 ---@field line ProductionLine
 ---@field recipe ProductionDefinition
 ---@field score number
