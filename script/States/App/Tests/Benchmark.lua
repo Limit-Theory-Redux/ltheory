@@ -558,6 +558,7 @@ function Benchmark:onStateSim(data)
     AsteroidFieldSystem:updatePositions()
 end
 
+---@param data EventData
 function Benchmark:onRender(data)
     RenderCoreSystem:render(data)
 

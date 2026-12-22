@@ -15,6 +15,8 @@ local backdrop = Color(0.02, 0.025, 0.04, 1.0)
 
 local BAND_WIDTH, BAND_HEIGHT = 520, 64
 
+---@param text string
+---@param size number?
 local function label(text, size)
     return UIComponent.Text { text = text, font = "Unageo-Medium", size = size or 14, color = white }
 end
@@ -64,6 +66,11 @@ function Test:onInit()
     -- Percent-sized children of a container that sizes to its content: it
     -- makes room for each child's content at its percentage, so equal shares
     -- stay equal and nothing is cut.
+    ---@param text string
+    ---@param size number
+    ---@param color Color
+    ---@param width number|string
+    ---@param height number|string
     local function share(text, size, color, width, height)
         return UIComponent.Container {
             width = width, height = height, color = { background = color },
@@ -88,6 +95,7 @@ function Test:onInit()
     -- Gui:text: line breaks and wrapping at a max width, lines placed by textAlign.
     local paragraph = "A text that is too long for one line breaks between its words, "
         .. "at the width it is given. A short line."
+    ---@param align AlignHorizontal?
     local function wrapped(align)
         return UIComponent.Text { text = paragraph, font = "Unageo-Medium", size = 14, color = white,
             wrap = 300, textAlign = align }
@@ -139,6 +147,8 @@ end
 
 --- One small panel built with the same design pixels at different UI scales:
 --- its size, padding, spacing, border, text and shape all follow the scale.
+---@param scale number
+---@param title string?
 function Test:scaledPanel(scale, title)
     Gui:beginVerticalContainer()
     Gui:setScale(scale)
