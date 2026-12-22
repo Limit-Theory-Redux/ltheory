@@ -82,6 +82,7 @@ end
 
 ---@param dt number
 function Camera:lerp(dt)
+    ---@type number
     local f = 1.0 - exp(-10.0 * dt)
     self.posOffset:ilerp(Position.Identity(), f)
     self.rotOffset:iLerp(Quat.Identity(), f)
@@ -217,6 +218,7 @@ function Camera:ndcToRay(ndc, length)
     local vs_dir = vs_p1 - vs
 
     -- NOTE: We now need to test inputs to normalize() to prevent near-zero inputs
+    ---@type Vec3f
     local dir = self.mViewInv:mulDir(vs_dir)
     if dir:length() >= 0.00000001 then
         dir = dir:normalize()
