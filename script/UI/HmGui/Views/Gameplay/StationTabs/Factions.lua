@@ -38,16 +38,16 @@ local uiState = {
     draftPath = "lawful", ---@type "lawful"|"pirate"
 }
 
----@class InfluenceLedgerEntry
+---@class (exact) InfluenceLedgerEntry
 ---@field why string
 ---@field v number
 
----@class InfluenceRow
+---@class (exact) InfluenceRow
 ---@field id integer
 ---@field mine number
 ---@field held boolean
 
----@class InfluenceSystemDisplay
+---@class (exact) InfluenceSystemDisplay
 ---@field shares { id: string, share: number }[]
 ---@field sharesText string
 ---@field ledgerText string

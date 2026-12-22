@@ -57,8 +57,12 @@ local function bodyOf(zone)
     local rbCmp = entity:get(PhysicsComponents.RigidBody)
     local rb = rbCmp and rbCmp:getRigidBody()
     local transform = entity:get(PhysicsComponents.Transform)
+    ---@type number
     local radius = transform and transform:getScale() or 0
-    if rb then radius = math.max(radius, rb:getBoundingRadius() or 0) end
+    if rb then
+        local rbRadius = rb:getBoundingRadius() or 0
+        if rbRadius > radius then radius = rbRadius end
+    end
     local pos = (rb and rb:getPos()) or (transform and transform:getPos())
     return pos, radius
 end
