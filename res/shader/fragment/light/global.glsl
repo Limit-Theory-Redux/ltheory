@@ -37,7 +37,19 @@ void main () {
   vec3 light = vec3(0.0);
 
   if (mat == Material_Diffuse) {
-    light += linear(textureLod(irMap, N, 8.0).xyz);
+    vec3 envDiff = linear(textureLod(irMap, N, 8.0).xyz);
+    float r = clamp(rough, 0.25, 1.0);
+    float sheenMask = smoothstep(0.99, 0.78, r);
+    if (sheenMask > 0.0) {
+      float NdotV = clamp(dot(N, -V), 0.001, 1.0);
+      vec3 envSpec = linear(textureLod(irMap, R, roughnessToLOD(r)).xyz);
+      envSpec /= 1.0 + 0.5 * max(envSpec.r, max(envSpec.g, envSpec.b));
+      vec3 F = shipEnvReflectance(vec3(0.04), r, NdotV);
+      vec3 albedo = max(textureLod(texAlbedo, uv, 0.0).rgb, vec3(0.08));
+      light += envDiff * (1.0 - F * sheenMask) + (envSpec * F * sheenMask) / albedo;
+    } else {
+      light += envDiff;
+    }
   }
 
   else if (isShip(mat)) {

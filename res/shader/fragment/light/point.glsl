@@ -55,6 +55,18 @@ void main () {
     light = shed * surface.a
       * shipLight(shipAlbedo(surface.rgb), shipMetalness(mat), rough, N, normalize(eye - p), L * Lmag);
   }
+  else if (mat == Material_Diffuse) {
+    vec3 Ldir = L * Lmag;
+    float NdotL = saturate(dot(N, Ldir));
+    float atten = Lmag * radiusAttenuation * radiusAttenuation * kPointLightMult;
+    if (NdotL > 0.0 && rough < 0.99) {
+      vec3 albedo = textureLod(texAlbedo, uv, 0.0).rgb;
+      vec3 V = normalize(eye - p);
+      light += lightColor * atten * dielectricRockLight(albedo, rough, N, V, Ldir);
+    } else {
+      light += lightColor * atten * NdotL;
+    }
+  }
   else if (mat != Material_NoShade) {
     // Diffuse, ice, and future shaded environment materials all receive the
     // same bounded point-light irradiance. Only explicit NoShade is excluded.
