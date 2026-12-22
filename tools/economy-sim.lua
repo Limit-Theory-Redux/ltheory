@@ -171,6 +171,7 @@ local env = HeadlessEconomy.setup({ repoRoot = repoRoot })
 
 local quiet = false
 --- The report: always printed (`--quiet` only drops the per-hour table).
+---@param fmt string
 local function out(fmt, ...)
     print(select('#', ...) > 0 and string.format(fmt, ...) or fmt)
 end
@@ -293,6 +294,7 @@ for _, plugin in ipairs(ScenarioRegistry.plugins) do
     args[plugin.argField] = false
 end
 
+---@param message string
 local function fail(message)
     io.stderr:write("economy-sim: " .. message .. "\n")
     os.exit(1)
@@ -732,6 +734,8 @@ end
 
 if args.selftest then
     local failed = 0
+        ---@param cond boolean|nil
+        ---@param msg string
         local function check(cond, msg)
             if cond then out("ok    %s", msg) else failed = failed + 1 out("FAIL  %s", msg) end
         end
@@ -1995,6 +1999,7 @@ local function updateTraderInner(dt)
     trader.timer = args.trip + args.jump * jumps
     useStore(nil)
 end
+---@param dt number
 local function updateTrader(dt) withWallet(trader, function() updateTraderInner(dt) end) end
 
 --- Where goods come from and go to, in units, per item: the answer to "is
@@ -2074,6 +2079,9 @@ end)()
 
 --- Seconds the player's laser takes to cut `units` of an ore: the laser's
 --- rate, longer for the rarer ores (ores.toml [rarity]).
+---@param oreId integer
+---@param units number
+---@return number
 local function cutSeconds(oreId, units)
     return units / laser.units * laser.cycle * OreData.cutTime(oreId)
 end
@@ -2136,6 +2144,7 @@ local function updateProspectorInner(dt)
         prospector.timer = cutSeconds(prospector.ore.id, prospector.unitsPerTrip)
     end
 end
+---@param dt number
 local function updateProspector(dt) withWallet(prospector, function() updateProspectorInner(dt) end) end
 
 ------------------------------------------------------------------------------
@@ -2408,6 +2417,7 @@ local function updateCrafterInner(dt)
     crafter.earned = crafter.earned + (PlayerWallet:get() - before)
     useStore(nil)
 end
+---@param dt number
 local function updateCrafter(dt) withWallet(crafter, function() updateCrafterInner(dt) end) end
 
 ------------------------------------------------------------------------------
@@ -2828,6 +2838,7 @@ local function updateContractorInner(dt)
     contractor.job = { offer = best, plan = bestPlan, station = dock.entity }
     contractor.timer = bestPlan.seconds
 end
+---@param dt number
 local function updateContractor(dt) withWallet(contractor, function() updateContractorInner(dt) end) end
 
 --- Bounty hunting: the level's pirates, killed one every `--hunt` seconds
@@ -2904,6 +2915,7 @@ local function updateHunterInner(dt)
     PlayerWallet.balance = PlayerWallet.balance - quote.cost
     hunter.repairs = hunter.repairs + quote.cost
 end
+---@param dt number
 local function updateHunter(dt) withWallet(hunter, function() updateHunterInner(dt) end) end
 
 --- Repairs: a ship coming in every few minutes with `--repairs` an hour of

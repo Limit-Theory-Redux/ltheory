@@ -41,6 +41,8 @@ local Factions = require("Modules.NPC.Factions")
 local GalaxyGenerator = require("Modules.Navigation.Managers.GalaxyGenerator")
 
 local passed, failed = 0, 0
+---@param cond boolean
+---@param msg string
 local function check(cond, msg)
     if cond then
         passed = passed + 1

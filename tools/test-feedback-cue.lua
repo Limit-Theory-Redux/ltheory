@@ -118,6 +118,9 @@ local FeedbackCue = require("Shared.Audio.FeedbackCue")
 local passed = 0
 local failed = 0
 
+---@param name string
+---@param cond boolean
+---@param detail? string
 local function check(name, cond, detail)
     if cond then
         passed = passed + 1
@@ -127,6 +130,7 @@ local function check(name, cond, detail)
     end
 end
 
+---@param t? number
 local function resetState(t)
     simClock = t or (simClock + 10.0)
     playedSfx = {}

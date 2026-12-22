@@ -170,6 +170,8 @@ local Attack = require("Modules.NPC.Actions.Attack")
 local DefenseComponent = require("Modules.Constructs.Components.DefenseComponent")
 
 local passed, failed = 0, 0
+---@param cond boolean
+---@param label string
 local function check(cond, label)
     if cond then
         passed = passed + 1

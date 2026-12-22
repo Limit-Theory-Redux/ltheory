@@ -138,6 +138,8 @@ local WeaponBattery = require("Modules.Constructs.Systems.WeaponBattery")
 
 -- Assertion helpers
 local passed, failed = 0, 0
+---@param cond boolean
+---@param msg string
 local function check(cond, msg)
     if cond then
         passed = passed + 1
@@ -147,11 +149,17 @@ local function check(cond, msg)
     end
 end
 
+---@param a number
+---@param b number
+---@param eps? number
+---@return boolean
 local function approx(a, b, eps)
     return math.abs(a - b) <= (eps or 1e-6)
 end
 
 -- Mock entity/body builders
+---@param pos? Position
+---@param vel? Vec3f
 local function makeBody(pos, vel)
     return {
         _pos = pos or Position(0, 0, 0),
@@ -161,6 +169,7 @@ local function makeBody(pos, vel)
     }
 end
 
+---@param comps? table<unknown, unknown>
 local function makeEntity(comps)
     return {
         id = Guid.Create(),
@@ -187,6 +196,7 @@ local function makeHealth(hp)
     }
 end
 
+---@param sizeClass string
 local function makeTargetable(sizeClass)
     return {
         getSizeClass = function() return sizeClass end,

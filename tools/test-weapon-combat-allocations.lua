@@ -35,10 +35,13 @@ local origCreateRNG = RNG.Create
 rawset(RNG, "Create", function(seed)
     local inner = origCreateRNG(seed)
     local wrapper = {}
+    ---@param newSeed integer
     function wrapper:reseed(newSeed) inner = origCreateRNG(newSeed) end
     function wrapper:rewind() inner = origCreateRNG(seed) end
     function wrapper:getUniform() return inner:getUniform() end
     function wrapper:get64() return inner:get64() end
+    ---@param a integer
+    ---@param b integer
     function wrapper:getInt(a, b) return inner:getInt(a, b) end
     function wrapper:getDir3() return inner:getDir3() end
     return wrapper
@@ -220,8 +223,10 @@ local function makeRigidBody(pos, radius)
     ---@param p Position|TestVec3
     function rb:setPos(p) self._pos.x, self._pos.y, self._pos.z = p.x, p.y, p.z end
     function rb:getPos() return self._pos end
+    ---@param r TestQuat
     function rb:setRot(r) self._rot = r end
     function rb:getRot() return self._rot end
+    ---@param s number
     function rb:setScale(s) self._scale = s end
     function rb:getScale() return self._scale end
     function rb:getVelocity() return self._vel end
@@ -327,6 +332,8 @@ require("Config.Weapons.WeaponConfig")
 require("Shared.Definitions.WeaponDefs")
 
 local passed, failed = 0, 0
+---@param cond boolean
+---@param msg string
 local function check(cond, msg)
     if cond then
         passed = passed + 1
@@ -361,6 +368,10 @@ local sharedMesh = {
     getIndexCount = function() return 36 end,
 }
 
+---@param name string
+---@param pos Position|TestVec3
+---@param sizeClass string
+---@param seed integer
 local function makeTarget(name, pos, sizeClass, seed)
     local rb = makeRigidBody(pos, Units.m(40))
     local rbCmp = PhysicsComponents.RigidBody()
@@ -384,7 +395,8 @@ local function makeBattery(shipPos, weapons)
     local shipRb = makeRigidBody(shipPos, Units.m(50))
     local shipRbCmp = PhysicsComponents.RigidBody()
     shipRbCmp:setRigidBody(shipRb --[[@as RigidBody]])
-    shipRbCmp.toWorldScaled = function(_, p) return shipRb:toWorldScaled(p --[[@as Position]]) end
+    ---@param p Position
+    shipRbCmp.toWorldScaled = function(_, p) return shipRb:toWorldScaled(p) end
     local ship = Entity.Create("TestArmedShip", shipRbCmp, CoreComponents.Health(5000))
 
     ---@class TestAllocationTurret

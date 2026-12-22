@@ -34,6 +34,8 @@ HeadlessEnv.setup({
 require("Shared.Definitions")
 
 local passed, failed = 0, 0
+---@param cond boolean|integer|nil
+---@param msg string
 local function check(cond, msg)
     if cond then
         passed = passed + 1

@@ -34,6 +34,8 @@ else
     ]]
 end
 
+---@param dirPath string
+---@return boolean
 local function mkdirOne(dirPath)
     if isWindows then
         return ffi.C._mkdir(dirPath) == 0
@@ -41,6 +43,8 @@ local function mkdirOne(dirPath)
     return ffi.C.mkdir(dirPath, 448) == 0 -- 0700
 end
 
+---@param dirPath string
+---@return boolean
 local function rmdirOne(dirPath)
     if isWindows then
         return ffi.C._rmdir(dirPath) == 0
@@ -188,6 +192,8 @@ do
         end
     end
 
+    ---@param value SaveValue
+    ---@return string
     refEncode = function(value)
         ---@type string[]
         local out = {}
@@ -330,6 +336,8 @@ if okZ then
         int compress2(uint8_t *dest, unsigned long *destLen, const uint8_t *source, unsigned long sourceLen, int level);
         int uncompress(uint8_t *dest, unsigned long *destLen, const uint8_t *source, unsigned long sourceLen);
     ]]
+    ---@param data string
+    ---@return string
     SaveFile.compress = function(data)
         local srcLen = #data
         local bound = math.floor(assert(tonumber(zlib.compressBound(srcLen))))
@@ -342,6 +350,8 @@ if okZ then
         assert(rc == 0, "zlib compress2 failed: " .. tostring(rc))
         return ffi.string(dest, math.floor(assert(tonumber(destLen[0]))))
     end
+    ---@param data string
+    ---@return string
     SaveFile.decompress = function(data)
         local cap = math.max(#data * 8, 65536)
         while true do
@@ -410,6 +420,8 @@ end
 -- Test 2: Exact unchanged error messages for cycles, objects, and invalid types
 ------------------------------------------------------------------------------
 do
+    ---@param label string
+    ---@param value table<string, unknown>
     local function assertSameError(label, value)
         local okRef, errRef = pcall(refEncode, value)
         local okNew, errNew = pcall(SaveCodec.encode, value)
@@ -769,6 +781,8 @@ do
         local benchMeta, benchState = buildCampaignSave(1)
         os.remove(benchPath); os.remove(benchPath .. ".bak"); os.remove(benchPath .. ".tmp")
 
+        ---@param p string
+        ---@return string|nil
         local function readAll(p)
             local f = io.open(p, "rb")
             if not f then return nil end
@@ -799,6 +813,9 @@ do
         end
 
         -- New main-thread async dispatch path (optimized SaveCodec.encode + Payload.FromU8Array + sendTask)
+        ---@param p string
+        ---@param m SaveValue
+        ---@param s SaveValue
         local function afterAsyncDispatch(p, m, s)
             local mb = SaveCodec.encode(m)
             local raw = SaveCodec.encode(s)

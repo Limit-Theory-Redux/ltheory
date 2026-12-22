@@ -42,6 +42,8 @@ for i = 1, #args do
 end
 
 --- Run a command; its output, or nil when it failed.
+---@param cmd string
+---@return string|nil
 local function run(cmd)
     local p = io.popen(cmd .. " 2>/dev/null")
     if not p then return nil end
@@ -57,6 +59,8 @@ if root == "" then
     os.exit(2)
 end
 
+---@param path string
+---@return string|nil
 local function readFile(path)
     local f = io.open(path, "rb")
     if not f then return nil end
@@ -65,6 +69,8 @@ local function readFile(path)
     return s
 end
 
+---@param path string
+---@param s string
 local function writeFile(path, s)
     local f = assert(io.open(path, "wb"))
     f:write(s)

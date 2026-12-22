@@ -57,6 +57,8 @@ local PlayerStations = require("Modules.Economy.Managers.PlayerStations")
 local SovereignResearch = require("Modules.NPC.SovereignResearch")
 
 local passed, failed = 0, 0
+---@param cond boolean|integer|nil
+---@param msg string
 local function check(cond, msg)
     if cond then
         passed = passed + 1
@@ -105,6 +107,9 @@ local function withWalletSpy(onAdd, fn)
     rawset(PlayerWallet, "add", origWalletAdd)
 end
 
+---@param sysId integer
+---@param order string|nil
+---@param galaxy Galaxy
 local function buildCappedCarrierArmy(sysId, order, galaxy)
     PlayerArmy:reset()
     PlayerWallet.balance = 1e9

@@ -246,6 +246,9 @@ local ShipVoice = require("Shared.Audio.ShipVoice")
 local passed = 0
 local failed = 0
 
+---@param name string
+---@param cond boolean
+---@param detail? string
 local function check(name, cond, detail)
     if cond then
         passed = passed + 1
@@ -255,6 +258,7 @@ local function check(name, cond, detail)
     end
 end
 
+---@param t? number
 local function resetSinks(t)
     simClock = t or (simClock + 30.0)
     playedSfx = {}
@@ -302,6 +306,7 @@ local function makePos(x, y, z)
     }
 end
 
+---@param pos MockPos
 local function makeMockShip(pos)
     local shield, maxShield = 40, 100
     local hull, maxHull = 50, 100

@@ -330,6 +330,8 @@ end
 local function runTests()
     local passed = 0
     local failed = 0
+    ---@param name string
+    ---@param fn fun()
     local function check(name, fn)
         local ok, err = pcall(fn)
         if ok then

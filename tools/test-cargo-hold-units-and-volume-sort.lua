@@ -144,6 +144,7 @@ local pausedContent = nil
 HeadlessEnv.setGlobal("UICore", {
     View = function(def)
         local view = def or {}
+        ---@param content { render: fun() }
         function view:addContent(content)
             pausedContent = content
         end
@@ -406,6 +407,9 @@ HeadlessEnv.setPreload("Config.Gen.UniverseScaleConfig", function() return { for
 local passed = 0
 local failed = 0
 
+---@param name string
+---@param cond boolean|integer|nil
+---@param detail? string
 local function check(name, cond, detail)
     if cond then
         passed = passed + 1
@@ -415,6 +419,8 @@ local function check(name, cond, detail)
     end
 end
 
+---@param needle string
+---@return boolean
 local function hasExactText(needle)
     for _, t in ipairs(drawnTexts) do
         if t == needle then return true end
@@ -422,6 +428,9 @@ local function hasExactText(needle)
     return false
 end
 
+---@param first string
+---@param second string
+---@return boolean
 local function hasAdjacentTexts(first, second)
     for i = 1, #drawnTexts - 1 do
         if drawnTexts[i] == first and drawnTexts[i + 1] == second then return true end
@@ -429,6 +438,8 @@ local function hasAdjacentTexts(first, second)
     return false
 end
 
+---@param pattern string
+---@return boolean, string|nil
 local function hasTextMatching(pattern)
     for _, t in ipairs(drawnTexts) do
         if t:find(pattern) then return true, t end
@@ -436,6 +447,8 @@ local function hasTextMatching(pattern)
     return false, nil
 end
 
+---@param needle string
+---@return integer|nil
 local function indexOfText(needle)
     for i, t in ipairs(drawnTexts) do
         if t == needle then return i end

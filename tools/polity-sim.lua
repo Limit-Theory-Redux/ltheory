@@ -162,6 +162,7 @@ Polities.transfer = function(self, systemId, to)
     origTransfer(self, systemId, to)
 end
 
+---@param rng RNG
 Polities.keepClansAlive = function(self, rng)
     inKeepClansAlive = true
     local ok, err = pcall(origKeepClansAlive, self, rng)
@@ -217,6 +218,7 @@ for seed = 1, args.galaxies do
     end
     ---@type integer|nil
     local claimAt
+    ---@param id integer
     Polities.onPlayerLead = function(id) if id == target and not claimAt then claimAt = Polities.rounds end end
 
     local rounds = math.floor(args.hours * 3600 / tick)
