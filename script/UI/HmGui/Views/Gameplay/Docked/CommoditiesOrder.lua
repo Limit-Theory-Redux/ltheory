@@ -1,6 +1,6 @@
--- The order form of the commodity exchange (`Commodities`): buy or sell, how many, at what limit
--- price and for how long, what the order comes to now, and the button that places it
--- (`PlayerTrade:estimate`, `PlayerTrade:place`).
+-- The order form of the commodity exchange (`Commodities`): buy or sell, out of the hold or the
+-- player's warehouse here, how many, at what limit price and for how long, what the order comes to
+-- now, and the button that places it (`PlayerTrade:estimate`, `PlayerTrade:place`).
 
 local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 local PlayerTrade = require("Modules.Player.Managers.PlayerTrade")
@@ -20,6 +20,7 @@ local PAD = 20
 ---@field group string|nil
 ---@field itemId integer|nil
 ---@field side "buy"|"sell"
+---@field from PlayerStore Where a sale's goods are
 ---@field quantity integer
 ---@field limit integer|nil Nil: the market's best price
 ---@field ttl number|false How long what doesn't fill at once waits in the book; false: until it fills
@@ -74,8 +75,17 @@ local function drawSides(chosen)
     Gui:endContainer()
 end
 
----What the player has to trade with: the hold's room for a purchase; for a sale what the hold has of
----the item, and a delivery contract's fee.
+---Where a sale's goods come from: the chosen store, or the hold while the warehouse has none.
+---@param row PlayerTradeRow
+---@param chosen CommoditiesChoice
+---@return PlayerStore
+local function sourceOf(row, chosen)
+    return row.stored > 0 and chosen.from or "hold"
+end
+
+---What the player has to trade with: the hold's room for a purchase; for a sale what the hold and the
+---player's warehouse here have of the item, one of them picked to sell from, and a delivery contract's
+---fee. The warehouse can be picked only while it has some, else the sale is out of the hold.
 ---@param row PlayerTradeRow
 ---@param chosen CommoditiesChoice
 local function drawStock(row, chosen)
@@ -83,7 +93,14 @@ local function drawStock(row, chosen)
         formLine("Room in your hold", string.format("%s units", Style.thousands(PlayerTrade:roomFor(row.itemId))))
         return
     end
-    formLine("In your hold", string.format("%s units", Style.thousands(row.held)))
+    formControls("Take from", function()
+        local options = {
+            { "hold", string.format("Hold · %s", Style.thousands(row.held)) },
+            { "warehouse", string.format("Warehouse · %s", Style.thousands(row.stored)), row.stored == 0 },
+        }
+        local picked = Style.segmented(options, sourceOf(row, chosen), nil, 30)
+        if picked then chosen.from = picked end
+    end)
     if row.fee > 0 then formLine("Delivery contract", string.format("+%s a unit", Style.thousands(row.fee)), C.Warn) end
 end
 
@@ -94,7 +111,9 @@ end
 local function drawQuantity(ctx, row, chosen, limit)
     formControls("Quantity", function()
         local function step(title, delta)
-            if Style.button(title, 36, 30, Style.Button.Plain, 12) then chosen.quantity = math.max(1, chosen.quantity + delta) end
+            if Style.button(title, 36, 30, Style.Button.Plain, 12) then
+                chosen.quantity = math.max(1, chosen.quantity + delta)
+            end
         end
         step("−10", -10)
         step("−1", -1)
@@ -102,7 +121,9 @@ local function drawQuantity(ctx, row, chosen, limit)
         step("+1", 1)
         step("+10", 10)
         if Style.button("Max", 44, 30, Style.Button.Plain, 12) then
-            chosen.quantity = math.max(1, PlayerTrade:estimate(ctx.station, row.itemId, chosen.side, math.huge, limit).quantity)
+            local from = sourceOf(row, chosen)
+            local most = PlayerTrade:estimate(ctx.station, row.itemId, chosen.side, math.huge, limit, from)
+            chosen.quantity = math.max(1, most.quantity)
         end
     end)
 end
@@ -154,7 +175,8 @@ end
 ---on what keeps it down or waits.
 ---@param e PlayerTradeEstimate
 ---@param chosen CommoditiesChoice
-local function drawOutcome(e, chosen)
+---@param from PlayerStore
+local function drawOutcome(e, chosen, from)
     local short = e.quantity < chosen.quantity
     formLine("Fills now", fillsText(e), short and C.Warn or C.Ink)
     formLine("Est. total", function() Style.money(e.value, 13, C.Ink) end)
@@ -167,6 +189,7 @@ local function drawOutcome(e, chosen)
     local note = "This order fills right away."
     if short then
         note = CAP_TEXT[e.cap] or "Less than you asked for can trade."
+        if e.cap == "held" and from == "warehouse" then note = "Your warehouse has no more of it." end
     elseif e.rest > 0 then
         note = "Part of this order waits in the book until a trader meets your limit."
     end
@@ -207,7 +230,8 @@ local function drawPlace(ctx, row, chosen, limit, quantity, onPlaced)
     local title = string.format("%s %s", chosen.side:upper(), can and Style.thousands(quantity) or "")
     if not Style.button(title, nil, 40, can and Style.Button.Primary or Style.Button.Off, 15) or not can then return end
     local before = PlayerManager:credits()
-    local record = PlayerTrade:place(ctx.station, row.itemId, chosen.side, quantity, limit, chosen.ttl)
+    local record = PlayerTrade:place(ctx.station, row.itemId, chosen.side, quantity, limit, chosen.ttl,
+        sourceOf(row, chosen))
     if not record then
         ctx.notify("The order couldn't be placed: the market moved.")
         return
@@ -238,8 +262,9 @@ function CommoditiesOrder.draw(ctx, row, chosen, onPlaced)
     drawLimit(row, chosen, limit)
     drawLifetime(chosen)
     Style.rule()
-    local e = PlayerTrade:estimate(ctx.station, row.itemId, chosen.side, chosen.quantity, limit)
-    drawOutcome(e, chosen)
+    local from = sourceOf(row, chosen)
+    local e = PlayerTrade:estimate(ctx.station, row.itemId, chosen.side, chosen.quantity, limit, from)
+    drawOutcome(e, chosen, from)
     Style.fill()
     drawPlace(ctx, row, chosen, limit, e.quantity, onPlaced)
     Gui:endContainer()

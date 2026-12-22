@@ -21,7 +21,9 @@ local Commodities = {}
 
 -- What the player chose, kept while the game runs. `limit` nil: start from the best price.
 ---@type CommoditiesChoice
-local chosen = { group = nil, itemId = nil, side = "buy", quantity = 10, limit = nil, ttl = PlayerTrade.orderTtl }
+local chosen = {
+    group = nil, itemId = nil, side = "buy", from = "hold", quantity = 10, limit = nil, ttl = PlayerTrade.orderTtl,
+}
 -- What each of the player's orders had traded when last seen, by order id, to tell of new fills.
 ---@type table<integer, integer>
 local seenFilled = {}
@@ -191,6 +193,29 @@ local TABLE_COLUMNS = {
     { "Market", nil },
 }
 
+---An item's name, with what the ship holds, what the warehouse here does and a delivery contract's fee
+---under it.
+---@param row PlayerTradeRow
+local function drawItemName(row)
+    Gui:beginVerticalContainer()
+    Gui:setFixedWidth(200)
+    Gui:setSpacing(3)
+    Style.text(row.name, 14, C.Ink, F.Medium)
+    if row.held > 0 or row.stored > 0 or row.fee > 0 then
+        Gui:beginHorizontalContainer()
+        Gui:setSpacing(8)
+        Gui:setChildrenVerticalAlignment(AlignVertical.Center)
+        if row.held > 0 then Style.text(Style.thousands(row.held) .. " in hold", 11, C.Cyan, F.Regular) end
+        if row.stored > 0 then Style.text(Style.thousands(row.stored) .. " stored", 11, C.Holo, F.Regular) end
+        if row.fee > 0 then
+            Style.icon(Style.Icon.Truck, 9, C.Warn)
+            Style.text(string.format("+%s contract", Style.thousands(row.fee)), 11, C.Warn, F.Regular)
+        end
+        Gui:endContainer()
+    end
+    Gui:endContainer()
+end
+
 ---@param row PlayerTradeRow
 local function drawItemRow(row)
     local selected = row.itemId == chosen.itemId
@@ -207,24 +232,7 @@ local function drawItemRow(row)
     Gui:setPadding(16, 0)
     Gui:setChildrenVerticalAlignment(AlignVertical.Center)
 
-    -- Name, with what the ship holds and a delivery contract under it.
-    Gui:beginVerticalContainer()
-    Gui:setFixedWidth(200)
-    Gui:setSpacing(3)
-    Style.text(row.name, 14, C.Ink, F.Medium)
-    if row.held > 0 or row.fee > 0 then
-        Gui:beginHorizontalContainer()
-        Gui:setSpacing(8)
-        Gui:setChildrenVerticalAlignment(AlignVertical.Center)
-        if row.held > 0 then Style.text(string.format("%s in hold", Style.thousands(row.held)), 11, C.Cyan, F.Regular) end
-        if row.fee > 0 then
-            Style.icon(Style.Icon.Truck, 9, C.Warn)
-            Style.text(string.format("+%s contract", Style.thousands(row.fee)), 11, C.Warn, F.Regular)
-        end
-        Gui:endContainer()
-    end
-    Gui:endContainer()
-
+    drawItemName(row)
     Style.sparkline(latestPrices(row.history, LINE_TRADES), 80, 26)
     Style.gap(16, 0)
 
@@ -703,10 +711,12 @@ end
 
 ---Opens an item on the exchange: its group, with the item chosen in it.
 ---@param itemId integer
-function Commodities.choose(itemId)
+---@param from PlayerStore|nil the store to sell it out of; nil leaves the order form's side as it is
+function Commodities.choose(itemId, from)
     local definition = Items:getDefinition(itemId)
     if not definition then return end
     chosen.group, chosen.itemId = definition.group, itemId
+    if from then chosen.side, chosen.from, chosen.limit = "sell", from, nil end
 end
 
 ---Draws the exchange into the content area.

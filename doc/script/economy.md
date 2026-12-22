@@ -45,7 +45,9 @@ and `equipAgent(ship, { role, capacity, credits | owner, name })`.
   trader of another faction, as far as its account holds it.
 - **Harbour fees.** `HarbourSystem` charges a docked ship's owner a `dockingFee` when it docks and
   `berthPerHour` while it stays, paid to the station, `foreignFactor` times as much for a ship of
-  another faction.
+  another faction. The player's goods in a station's warehouse cost a fee too (doc/script/player.md).
+- **One trader.** A holder's own orders don't trade with each other. `Traders:treatAsOne` adds a rule for
+  two holders that are one trader (`areOne`), as the player's ship and warehouse are.
 - **At once.** `buyNow` and `sellNow` post an order and match it in the same call, then take back
   what didn't fill: what a docked ship uses.
 - **Prices.** Each trade enters the market's history; the market price is then recomputed from the
@@ -237,8 +239,8 @@ price is a whole or a half one, and a whole number is a short one in the save).
 ## The ledger
 
 Credit moves name a category (`AccountManager:deposit`, `withdraw`, `transfer`): `income` (a
-recipe's), `sales` and `purchases` (booked at settlement, out of escrow), `taxes`, `harbour`, `patrol`,
-`freight`, `ships`, `wages` and `loot`. Moves into and out of escrow name none. The ledger adds each
+recipe's), `sales` and `purchases` (booked at settlement, out of escrow), `taxes`, `harbour`, `storage`
+(a warehouse's fee), `patrol`, `freight`, `ships`, `wages` and `loot`. Moves into and out of escrow name none. The ledger adds each
 to its owner and category until it is taken (`takeLedger`, by `EconomySampler`), and sales and
 income feed each owner's earning rate (`earningRate`, averaged over half an hour), which prices what
 a station can afford. A book kept for an owner (`keepBook`, the player's) also keeps its latest

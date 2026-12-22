@@ -2,9 +2,11 @@ local Registry = require("Core.ECS.Registry")
 local Items = require("Shared.Registries.Items")
 local Economy = require("Modules.Economy.Components")
 local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
+local Traders = require("Modules.Economy.Managers.Traders")
 local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
 local ProjectMethods = require("Modules.Projects.Managers.ProjectMethods")
 local PlayerManager = require("Modules.Player.Managers.PlayerManager")
+local PlayerWarehouse = require("Modules.Player.Managers.PlayerWarehouse")
 local EntityName = require("Shared.Helpers.EntityName")
 
 -- Design: doc/script/player.md
@@ -13,9 +15,11 @@ local EntityName = require("Shared.Helpers.EntityName")
 ---item in full with `detail`), buying and selling at once at its best prices
 ---(`MarketplaceSystem:buyNow`/`sellNow`), and orders at a limit price (`place`) that trade what meets
 ---the limit at once and wait in the market's book for the rest, until they fill, expire or are
----cancelled (`orders`, `cancel`). Paid out of and into the player's account. A sale into a station's
----bid that a Supply project's haul contract covers earns the contract's fee a unit on top, as an AI
----hauler's would (`ProjectMethods.payHaul`), and so does a recovery contract's cargo (`payRecover`).
+---cancelled (`orders`, `cancel`). Paid out of and into the player's account. What is bought goes into
+---the ship's hold; a sale is out of the hold or out of the player's warehouse at the station
+---(`PlayerWarehouse`). A sale into a station's bid that a Supply project's haul contract covers earns
+---the contract's fee a unit on top, as an AI hauler's would (`ProjectMethods.payHaul`), and so does a
+---recovery contract's cargo (`payRecover`).
 ---@class PlayerTrade
 local PlayerTrade = Class("PlayerTrade", function(self)
     ---@type PlayerOrder[] The orders the player placed, oldest first, until cleared
@@ -23,7 +27,7 @@ local PlayerTrade = Class("PlayerTrade", function(self)
     ---@type integer|nil The player entity the orders are of
     self.placedBy = nil
     self.nextOrderId = 1
-    ---@type table<integer, { quantity: integer, cost: number }> What the player paid for what the ship carries, by item
+    ---@type table<integer, { quantity: integer, cost: number }> What the player paid for the goods they have, by item
     self.paid = {}
     ---@type integer|nil The ship `paid` is of: another ship (or another game's) starts it over
     self.paidShipId = nil
@@ -36,8 +40,21 @@ PlayerTrade.orderTtl = 3600
 -- The lifetimes the order form offers, in economy seconds (false: until it fills or is cancelled).
 PlayerTrade.orderTtls = { { 3600, "1 h" }, { 6 * 3600, "6 h" }, { 24 * 3600, "1 day" }, { false, "Until filled" } }
 
+---Where the player has goods at a station: the ship's hold, or their warehouse there.
+---@alias PlayerStore "hold"|"warehouse"
+
+---Who sells the player's goods out of a store at a station: their ship, or their warehouse.
+---@param station Entity
+---@param from PlayerStore|nil Nil: the hold
+---@return Entity|nil seller Nil when the player has no such store there
+local function sellerAt(station, from)
+    if from == "warehouse" then return PlayerWarehouse:at(station) end
+    return PlayerManager:getShip()
+end
+
 ---Keeps what the player paid: a purchase by the player's ship adds its price to the item's cost, a
----sale takes off its share of the average. Called after every settled trade (`MarketplaceSystem:onSettle`).
+---sale by the ship or a warehouse takes off its share of the average; goods moved between the two keep
+---theirs. Called after every settled trade (`MarketplaceSystem:onSettle`).
 ---@param buyer Entity
 ---@param seller Entity
 ---@param itemType integer
@@ -51,7 +68,7 @@ function PlayerTrade:noteTrade(buyer, seller, itemType, quantity, price)
         local paid = self.paid[itemType] or { quantity = 0, cost = 0 }
         paid.quantity, paid.cost = paid.quantity + quantity, paid.cost + price * quantity
         self.paid[itemType] = paid
-    elseif seller == ship or seller.id == ship.id then
+    elseif seller == ship or seller.id == ship.id or PlayerWarehouse:isWarehouse(seller) then
         local paid = self.paid[itemType]
         if not paid or paid.quantity <= 0 then return end
         local share = math.min(1, quantity / paid.quantity)
@@ -60,8 +77,8 @@ function PlayerTrade:noteTrade(buyer, seller, itemType, quantity, price)
     end
 end
 
----What the player paid a unit, on average, for the item the ship carries (before tax), or nil when
----the ship carries none it bought here or elsewhere since the player took it.
+---What the player paid a unit, on average, for what they have of an item in the hold and in
+---warehouses (before tax), or nil when they have none that this ship bought.
 ---@param itemId integer
 ---@return number|nil price, integer quantity
 function PlayerTrade:averagePaid(itemId)
@@ -81,6 +98,7 @@ end
 ---@field demand integer What it bids for in all
 ---@field fee integer A haul contract's fee a unit for delivering it here (0: none)
 ---@field held integer What the player's ship carries of it
+---@field stored integer What the player's warehouse here holds of it
 ---@field group string The item's group, such as "Refined Materials"
 ---@field totalSupply integer What it asks for at any price
 ---@field conditions MarketConditions|nil What the market's orders say about it
@@ -92,7 +110,7 @@ end
 ---@field quantity integer
 ---@field price integer
 ---@field station boolean Posted by the market's own station
----@field own boolean Posted by the player's ship
+---@field own boolean Posted by the player's ship or warehouse
 
 ---@class PlayerOrder
 ---@field id integer
@@ -133,7 +151,7 @@ end
 ---@field fee number The contract fees on what sells at once
 ---@field total number What the player's account changes by when all of it trades: negative for a purchase
 ---@field cap string|nil What keeps the quantity below the one asked for: "credits", "room" (the
----hold's) or "held" (what the ship carries)
+---hold's) or "held" (what the store sold from holds)
 
 ---An item's name as players read it: the registry takes the spaces out of the names it keys items
 ---by ("IronOre", "ShipEngine,Thruster"), and they are put back ("Iron Ore", "Ship Engine, Thruster").
@@ -150,9 +168,9 @@ local function nameOf(id)
 end
 
 ---@param orders Entity[] An item's orders, sorted
----@param stationId integer The market's station
+---@param station Entity The market's station
 ---@return PlayerTradeOrder[]
-local function listOrders(orders, stationId)
+local function listOrders(orders, station)
     local list = {}
     local ship = PlayerManager:getShip()
     for _, order in ipairs(orders) do
@@ -162,8 +180,8 @@ local function listOrders(orders, stationId)
                 owner = nameOf(ownerId),
                 quantity = order:get(Economy.Quantity):getQuantity(),
                 price = order:get(Economy.Price):getPrice(),
-                station = ownerId == stationId,
-                own = ship ~= nil and ownerId == ship.id,
+                station = ownerId == station.id,
+                own = ship ~= nil and Traders:areOne(ownerId, ship.id),
             }
         end
     end
@@ -177,31 +195,41 @@ function PlayerTrade:itemName(itemId)
     return itemName(itemId)
 end
 
----What a station's market offers and asks for, and what the player carries, one row an item, sorted
----by name.
----@param station Entity
----@return PlayerTradeRow[]
-function PlayerTrade:rows(station)
-    local market = station and Registry:hasEntity(station) and station:get(Economy.Marketplace)
-    if not market then return {} end
+---The items a market has orders for, and those of the goods.
+---@param market MarketplaceComponent
+---@param ... table<integer, integer> Goods: item id -> units
+---@return table<integer, boolean>
+local function itemsOf(market, ...)
     local items = {}
     for _, set in ipairs({ market:getAsks(), market:getBids() }) do
         for _, order in ipairs(set) do
             if Registry:hasEntity(order) then items[order:get(Economy.Item):getItem()] = true end
         end
     end
-    local cargo = PlayerManager:cargo()
-    for itemId in pairs(cargo) do items[itemId] = true end
+    for _, goods in ipairs({ ... }) do
+        for itemId in pairs(goods) do items[itemId] = true end
+    end
+    return items
+end
+
+---What a station's market offers and asks for, and what the player carries and stores there, one row
+---an item, sorted by name.
+---@param station Entity
+---@return PlayerTradeRow[]
+function PlayerTrade:rows(station)
+    local market = station and Registry:hasEntity(station) and station:get(Economy.Marketplace)
+    if not market then return {} end
     local ship = PlayerManager:getShip()
+    local cargo, stored = PlayerManager:cargo(), PlayerWarehouse:goodsOf(PlayerWarehouse:at(station))
     local contracts = ProjectMethods.contracts("haul")
     local rows = {}
-    for itemId in pairs(items) do
+    for itemId in pairs(itemsOf(market, cargo, stored)) do
         local quote = MarketplaceSystem:quote(station, itemId, ship)
         local contract = contracts[station.id .. ":" .. itemId]
         local definition = Items:getDefinition(itemId)
         rows[#rows + 1] = {
             itemId = itemId, name = itemName(itemId), ask = quote.bestAsk, supply = quote.askQuantity,
-            bid = quote.bestBid, demand = quote.demand, held = cargo[itemId] or 0,
+            bid = quote.bestBid, demand = quote.demand, held = cargo[itemId] or 0, stored = stored[itemId] or 0,
             fee = (contract and ship and ProjectMethods.mayTake(contract.data, ship)) and contract.fee or 0,
             group = definition and definition.group or "", totalSupply = quote.supply,
             conditions = market:getConditions(itemId), history = market:getHistory(itemId),
@@ -228,8 +256,8 @@ function PlayerTrade:detail(station, itemId)
     if not market then return detail end
     detail.conditions = market:getConditions(itemId)
     detail.history = market:getHistory(itemId)
-    detail.asks = listOrders(MarketplaceSystem:sortAsks(market:getAsks(), itemId), station.id)
-    detail.bids = listOrders(MarketplaceSystem:sortBids(market:getBids(), itemId), station.id)
+    detail.asks = listOrders(MarketplaceSystem:sortAsks(market:getAsks(), itemId), station)
+    detail.bids = listOrders(MarketplaceSystem:sortBids(market:getBids(), itemId), station)
     return detail
 end
 
@@ -246,18 +274,37 @@ function PlayerTrade:startingLimit(station, itemId, side)
     return first or second or math.floor(MarketplaceSystem:getStartPrice(itemId))
 end
 
+---What the haul and recovery contracts pay the ship for `units` of an item sold at a station.
+---@param ship Entity
+---@param station Entity
+---@param itemId integer
+---@param units integer
+---@return number
+local function contractFees(ship, station, itemId, units)
+    local fee, key = 0, station.id .. ":" .. itemId
+    local haul = ProjectMethods.contracts("haul")[key]
+    if haul and ProjectMethods.mayTake(haul.data, ship) then fee = haul.fee * units end
+    local recover = ProjectMethods.contracts("recover", ship)[key]
+    if recover then
+        local t = recover.data.target
+        fee = fee + recover.fee * math.max(0, math.min(units, t.quantity - (t.recovered or 0)))
+    end
+    return fee
+end
+
 ---What an order (`side` "buy" or "sell") of `quantity` at `limit` would come to now, as `place` makes
 ---it: the market's orders on the other side that meet the limit trade at once, each at the middle of
 ---the two prices (as the market settles), the best first; the rest waits in the book at the limit.
 ---The quantity is kept to what the player's credits pay for at the limit and the hold has room for
----(buying), or to what the ship holds (selling).
+---(buying), or to what the store sold from holds (selling).
 ---@param station Entity
 ---@param itemId integer
 ---@param side "buy"|"sell"
 ---@param quantity integer
 ---@param limit integer
+---@param from PlayerStore|nil Where a sale's goods are; nil: the hold
 ---@return PlayerTradeEstimate
-function PlayerTrade:estimate(station, itemId, side, quantity, limit)
+function PlayerTrade:estimate(station, itemId, side, quantity, limit, from)
     local estimate = { quantity = 0, now = 0, nowValue = 0, rest = 0, restValue = 0, value = 0, taxPercent = 0,
         tax = 0, fee = 0, total = 0 }
     local ship = PlayerManager:getShip()
@@ -276,14 +323,15 @@ function PlayerTrade:estimate(station, itemId, side, quantity, limit)
             { "room", InventoryManager:getRoomFor(inventory, itemId) },
         }
     else
-        caps = { { "held", InventoryManager:count(inventory, itemId) } }
+        local seller = sellerAt(station, from)
+        caps = { { "held", seller and InventoryManager:count(seller:get(Economy.Inventory), itemId) or 0 } }
     end
     for _, cap in ipairs(caps) do
         if cap[2] < q then q, estimate.cap = math.max(0, cap[2]), cap[1] end
     end
     estimate.quantity = q
 
-    -- The other side's orders that meet the limit, best first; the ship's own don't trade with it.
+    -- The other side's orders that meet the limit, best first; the player's own don't trade with it.
     local others
     if side == "buy" then
         others = MarketplaceSystem:sortAsks(market:getAsks(), itemId)
@@ -295,7 +343,7 @@ function PlayerTrade:estimate(station, itemId, side, quantity, limit)
         if left <= 0 then break end
         local price = order:get(Economy.Price):getPrice()
         if (side == "buy" and price > limit) or (side == "sell" and price < limit) then break end
-        if order:get(Economy.Ownership):getOwner() ~= ship.id then
+        if not Traders:areOne(order:get(Economy.Ownership):getOwner(), ship.id) then
             local take = math.min(left, order:get(Economy.Quantity):getQuantity())
             local bid, ask = math.max(price, limit), math.min(price, limit)
             estimate.now = estimate.now + take
@@ -310,13 +358,7 @@ function PlayerTrade:estimate(station, itemId, side, quantity, limit)
     if side == "buy" then
         estimate.total = -(estimate.value + estimate.tax)
     else
-        local contract = ProjectMethods.contracts("haul")[station.id .. ":" .. itemId]
-        if contract and ProjectMethods.mayTake(contract.data, ship) then estimate.fee = contract.fee * estimate.now end
-        local recover = ProjectMethods.contracts("recover", ship)[station.id .. ":" .. itemId]
-        if recover then
-            local t = recover.data.target
-            estimate.fee = estimate.fee + recover.fee * math.max(0, math.min(estimate.now, t.quantity - (t.recovered or 0)))
-        end
+        estimate.fee = contractFees(ship, station, itemId, estimate.now)
         estimate.total = estimate.value - estimate.tax + estimate.fee
     end
     return estimate
@@ -351,14 +393,16 @@ end
 ---@param station Entity
 ---@param itemId integer
 ---@param quantity integer
+---@param from PlayerStore|nil Where the goods are; nil: the hold
 ---@return integer sold, number earned
-function PlayerTrade:sell(station, itemId, quantity)
+function PlayerTrade:sell(station, itemId, quantity, from)
     local ship = PlayerManager:getShip()
-    if not ship or not station then return 0, 0 end
+    local seller = station and sellerAt(station, from)
+    if not ship or not seller then return 0, 0 end
     local quote = MarketplaceSystem:quote(station, itemId, ship)
     if not quote.bestBid then return 0, 0 end
-    local held = InventoryManager:count(ship:get(Economy.Inventory), itemId)
-    local sold, earned = MarketplaceSystem:sellNow(station, ship, itemId, math.min(quantity, held), quote.bestBid)
+    local held = InventoryManager:count(seller:get(Economy.Inventory), itemId)
+    local sold, earned = MarketplaceSystem:sellNow(station, seller, itemId, math.min(quantity, held), quote.bestBid)
     local fee = ProjectMethods.payHaul(ship, station.id, itemId, sold) + ProjectMethods.payRecover(ship, station.id, itemId, sold)
     if sold > 0 then Log.Info("Player: sold %d %s for %d (contract fee %d)", sold, itemName(itemId), earned, fee) end
     return sold, earned + fee
@@ -396,18 +440,20 @@ function PlayerTrade:orders()
 end
 
 ---Places an order at a station's market: a bid (`side` "buy") for up to `quantity` at `limit` or
----less, out of the player's credits, or an ask ("sell") of the ship's goods at `limit` or more. What
----meets the limit trades at once; the rest waits in the book for `orderTtl` economy seconds, filling
----as other traders meet it (bought goods go into the ship's hold). What sells at once earns the fee of
----a haul or recovery contract that covers it. Nil when the player can't pay for it or doesn't hold the goods.
+---less, out of the player's credits, or an ask ("sell") of the goods in the hold or the warehouse at
+---`limit` or more. What meets the limit trades at once; the rest waits in the book for `orderTtl`
+---economy seconds, filling as other traders meet it (bought goods go into the ship's hold, unsold ones
+---back to where they were). What sells at once earns the fee of a haul or recovery contract that covers
+---it. Nil when the player can't pay for it or doesn't hold the goods.
 ---@param station Entity
 ---@param itemId integer
 ---@param side "buy"|"sell"
 ---@param quantity integer
 ---@param limit integer
 ---@param ttl number|false|nil Economy seconds it waits in the book; false until it fills or is cancelled; nil `orderTtl`
+---@param from PlayerStore|nil Where a sale's goods are; nil: the hold
 ---@return PlayerOrder|nil order, number fee The order, and the contract fees on what sold at once
-function PlayerTrade:place(station, itemId, side, quantity, limit, ttl)
+function PlayerTrade:place(station, itemId, side, quantity, limit, ttl, from)
     local ship = PlayerManager:getShip()
     local market = station and Registry:hasEntity(station) and station:get(Economy.Marketplace)
     if not ship or not market then return nil, 0 end
@@ -417,7 +463,8 @@ function PlayerTrade:place(station, itemId, side, quantity, limit, ttl)
     if side == "buy" then
         order = MarketplaceSystem:postBid(station, ship, itemId, quantity, limit, lifetime)
     else
-        order = MarketplaceSystem:postAsk(station, ship, itemId, quantity, limit, lifetime)
+        local seller = sellerAt(station, from)
+        order = seller and MarketplaceSystem:postAsk(station, seller, itemId, quantity, limit, lifetime)
     end
     if not order then return nil, 0 end
     self:orders() -- forgets the orders of an earlier player

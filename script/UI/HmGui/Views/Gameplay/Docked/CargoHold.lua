@@ -1,17 +1,23 @@
--- The Cargo hold screen of the docked station screens: what the player's ship carries, and selling it
--- here. The hold lists each stack with what it weighs and its worth at this station's bid; the transfer
--- panel sells a chosen quantity of the picked stack into the station's bids at once
--- (`PlayerTrade:sell`), and shows what a unit weighs, what the player paid against the bid here, a
--- delivery contract's fee, the stack's worth and the best bid in the system. Orders at a limit price
--- are the Commodities screen's, which a button opens on the item.
--- Data: `PlayerManager:cargo`, the market's rows and `PlayerIntel:market` (doc/script/player.md); the
--- hold and the sale's estimate are read through the docked screens' cache (`DockedCache`).
+-- The Cargo hold screen of the docked station screens: what the player's ship carries, what they keep
+-- in their warehouse at the station, moving goods between the two and selling them here. The hold and
+-- the warehouse each list their stacks with what they weigh and their worth at this station's bid; the
+-- warehouse's foot says what storing costs and what is owed. The transfer panel between them moves a
+-- chosen quantity of the picked stack to the other side (`PlayerWarehouse`) or sells it into the
+-- station's bids at once (`PlayerTrade:sell`), and shows what a unit weighs, what the player paid
+-- against the bid here, a delivery contract's fee, the stack's worth and the best bid in the system.
+-- Orders at a limit price are the Commodities screen's, which a button opens on the item.
+-- Data: `PlayerManager:cargo`, `PlayerWarehouse:info`, the market's rows and `PlayerIntel:market`
+-- (doc/script/player.md); the stores and the sale's estimate are read through the docked screens'
+-- cache (`DockedCache`).
 
 local Style = require("UI.HmGui.Views.Gameplay.Docked.Style")
 local Cache = require("UI.HmGui.Views.Gameplay.Docked.DockedCache")
 local Items = require("Shared.Registries.Items")
+local Economy = require("Modules.Economy.Components")
+local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
 local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 local PlayerTrade = require("Modules.Player.Managers.PlayerTrade")
+local PlayerWarehouse = require("Modules.Player.Managers.PlayerWarehouse")
 local PlayerIntel = require("Modules.Player.Managers.PlayerIntel")
 local PlayerShipInfo = require("Modules.Player.Managers.PlayerShipInfo")
 local NameComponent = require("Modules.Core.Components.NameComponent")
@@ -22,8 +28,8 @@ local F = Style.Font
 local CargoHold = {}
 
 -- The transfer panel's width, the gap between the panels, the panels' inner padding, a stack's row
--- height and its code tile's size.
-local TRANSFER_W, GAP, PAD, ROW_H, TILE_W, TILE_H = 400, 16, 20, 54, 46, 32
+-- height and the gap under it, and its code tile's size.
+local TRANSFER_W, GAP, PAD, ROW_H, ROW_GAP, TILE_W, TILE_H = 400, 16, 20, 54, 6, 46, 32
 -- The quantity a newly picked stack starts at (all of it when it is smaller).
 local START_QUANTITY = 10
 -- A stack row's ground, and its code tile's.
@@ -31,7 +37,10 @@ local ROW_GROUND = Style.rgb("28384a", 0.45)
 local TILE_GROUND = Color(0, 0, 0, 0.25)
 
 -- What the player picked, kept while the game runs.
-local chosen = { itemId = nil, quantity = START_QUANTITY }
+local chosen = {
+    store = "hold", ---@type PlayerStore
+    itemId = nil, quantity = START_QUANTITY,
+}
 
 ---@class CargoStack
 ---@field itemId integer
@@ -41,15 +50,28 @@ local chosen = { itemId = nil, quantity = START_QUANTITY }
 ---@field unitMass number
 ---@field row PlayerTradeRow|nil This station's market for the item
 
----The stacks in the hold by name, the mass they come to and the hold's capacity.
+---A place the player has goods at here: the ship's hold or their warehouse.
+---@class CargoStore
+---@field id PlayerStore
+---@field title string
+---@field note string
+---@field empty string What its panel says while it holds nothing
+---@field name string What it is called in a sentence
+---@field stacks CargoStack[] By name
+---@field used number Mass
+---@field capacity number Mass
+---@field free number Mass there is room for, beside what comes back from open orders
+---@field fee PlayerWarehouseInfo|nil What storing costs; nil for the hold
+
+---Goods as stacks, by name.
+---@param goods table<integer, integer> Item id -> units
 ---@param rows PlayerTradeRow[] the station's market
----@return CargoStack[] stacks, number used, number capacity
-local function readHold(rows)
-    local cargo, used, capacity = PlayerManager:cargo()
+---@return CargoStack[]
+local function readStacks(goods, rows)
     local market = {}
     for _, row in ipairs(rows) do market[row.itemId] = row end
     local list = {}
-    for itemId, count in pairs(cargo) do
+    for itemId, count in pairs(goods) do
         local definition = Items:getDefinition(itemId)
         list[#list + 1] = {
             itemId = itemId, name = PlayerTrade:itemName(itemId), count = count, row = market[itemId],
@@ -57,7 +79,39 @@ local function readHold(rows)
         }
     end
     table.sort(list, function(a, b) return a.name < b.name end)
-    return list, used, capacity
+    return list
+end
+
+---The ship's hold and the player's warehouse at the station.
+---@param ctx DockedContext
+---@return CargoStore hold, CargoStore warehouse
+local function readStores(ctx)
+    local cargo, used, capacity = PlayerManager:cargo()
+    local ship = PlayerManager:getShip()
+    local hold = {
+        id = "hold", title = "Ship hold", name = "cargo hold",
+        note = ship and PlayerShipInfo:nameOf(ship, ship:get(NameComponent)) or "",
+        empty = "The hold is empty. Buy goods on the Commodities screen.",
+        stacks = readStacks(cargo, ctx.rows), used = used, capacity = capacity,
+        free = ship and InventoryManager:getFreeMass(ship:get(Economy.Inventory)) or 0,
+    }
+    local info = PlayerWarehouse:info(ctx.station)
+    local warehouse = {
+        id = "warehouse", title = "Station warehouse", name = "warehouse", note = ctx.stationName,
+        empty = "You keep nothing here. Move goods over from the hold.",
+        stacks = readStacks(info.goods, ctx.rows), used = info.used, capacity = info.capacity,
+        free = info.free, fee = info,
+    }
+    return hold, warehouse
+end
+
+---How many more units of `unitMass` a store has room for.
+---@param store CargoStore
+---@param unitMass number
+---@return integer|number
+local function roomIn(store, unitMass)
+    if unitMass <= 0 then return math.huge end
+    return math.floor(store.free / unitMass)
 end
 
 ---A short code for an item's tile: the initials of a name of several words ("Iron Ore": "IO"), or the
@@ -82,9 +136,9 @@ local function bestBidInSystem(itemId)
 end
 
 ------------------------------------------------------------------------------
--- The hold
+-- The hold and the warehouse
 
----How full the hold is by mass: a bar `width` pixels wide, then the mass over the capacity and the share.
+---How full a store is by mass: a bar `width` pixels wide, then the mass over the capacity and the share.
 ---@param used number
 ---@param capacity number
 ---@param width number
@@ -169,31 +223,75 @@ local function drawStack(stack, selected)
     return hover and Style.pressed()
 end
 
----The hold's panel: the ship, how full the hold is and its stacks. Returns the stack clicked, if any.
----@param list CargoStack[]
----@param used number
----@param capacity number
----@param width number the panel's width, as the content area leaves it
+---A fee in credits, with a decimal while it is small: "2.4", "120".
+---@param credits number
+---@return string
+local function feeText(credits)
+    if credits > 0 and credits < 10 then return string.format("%.1f", credits) end
+    return Style.thousands(credits)
+end
+
+---A line of the warehouse's foot.
+---@param label string
+---@param value string
+---@param color Color|nil
+local function feeLine(label, value, color)
+    Gui:beginHorizontalContainer()
+    Gui:setFixedHeight(22)
+    Gui:setChildrenVerticalAlignment(AlignVertical.Center)
+    Style.text(label, 13, C.Ink3, F.Regular)
+    Style.fill()
+    Style.text(value, 13, color or C.Ink, F.Number)
+    Gui:endContainer()
+end
+
+---What storing costs here, a unit and for all that is stored, and what is owed.
+---@param fee PlayerWarehouseInfo
+local function drawFee(fee)
+    Style.rule(C.Line)
+    if fee.rate <= 0 then
+        feeLine("Storage", "free here")
+    else
+        feeLine("Storage", string.format("%g a unit and hour", fee.rate))
+        feeLine("Now", string.format("%s an hour", feeText(fee.perHour)))
+    end
+    if fee.owed > 0 then
+        local late = fee.owed > PlayerManager:credits()
+        feeLine("Owed", Style.thousands(fee.owed), late and C.Down or C.Ink2)
+    end
+end
+
+---A store's panel: its name, how full it is, its stacks and, for the warehouse, what storing costs.
+---Returns the stack clicked, if any.
+---@param store CargoStore
+---@param width number
 ---@return CargoStack|nil clicked
-local function drawHold(list, used, capacity, width)
+local function drawStore(store, width)
     local clicked = nil
-    Style.beginPanel(nil, nil)
-    local ship = PlayerManager:getShip()
-    Style.panelHead("Ship hold", ship and PlayerShipInfo:nameOf(ship, ship:get(NameComponent)) or "")
+    local inner = width - 2 - 2 * PAD
+    Style.beginPanel(width, nil)
+    Style.panelHead(store.title, store.note)
     Gui:beginVerticalContainer()
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
     Gui:setPadding(PAD, 16)
     Gui:setSpacing(6)
     Gui:setChildrenHorizontalAlignment(AlignHorizontal.Stretch)
-    drawFill(used, capacity, width - 2 - 2 * PAD)
+    drawFill(store.used, store.capacity, inner)
     Style.gap(nil, 6)
-    if #list == 0 then
-        Style.placeholder("The hold is empty. Buy goods on the Commodities screen.", 600, 14)
+    if #store.stacks == 0 then
+        Style.placeholder(store.empty, inner, 14)
+        Style.fill()
+    else
+        local id = "cargo." .. store.id
+        local first, last = Style.beginList(id, #store.stacks, ROW_H + ROW_GAP)
+        for i = first, last do
+            local stack = store.stacks[i]
+            if drawStack(stack, store.id == chosen.store and stack.itemId == chosen.itemId) then clicked = stack end
+            Style.gap(nil, ROW_GAP)
+        end
+        Style.endList(id)
     end
-    for _, stack in ipairs(list) do
-        if drawStack(stack, stack.itemId == chosen.itemId) then clicked = stack end
-    end
-    Style.fill()
+    if store.fee then drawFee(store.fee) end
     Gui:endContainer()
     Style.endPanel()
     return clicked
@@ -216,15 +314,43 @@ local function info(label, value, color)
     Gui:endContainer()
 end
 
----Sells up to `quantity` of an item from the hold into the station's bids at the best one's price, as
----Sell on the exchange does, and says how it went. Returns how many sold.
+---Moves up to `quantity` units of an item to the other store, as the Move button does, and says how it
+---went. Returns how many moved.
 ---@param ctx DockedContext
 ---@param itemId integer
 ---@param quantity integer
+---@param from PlayerStore where the goods are
+---@return integer moved
+function CargoHold.move(ctx, itemId, quantity, from)
+    local to = from == "warehouse" and "cargo hold" or "warehouse"
+    local moved, settled
+    if from == "warehouse" then
+        moved, settled = PlayerWarehouse:take(ctx.station, itemId, quantity)
+    else
+        moved, settled = PlayerWarehouse:store(ctx.station, itemId, quantity), true
+    end
+    local name = PlayerTrade:itemName(itemId)
+    if not settled then
+        ctx.notify("You can't pay what you owe for storage: the goods stay in the warehouse.")
+    elseif moved > 0 then
+        ctx.notify(string.format("Moved %s %s to the %s", Style.thousands(moved), name, to))
+    else
+        ctx.notify(string.format("The %s has no room for the %s.", to, name))
+    end
+    ctx.refresh()
+    return moved
+end
+
+---Sells up to `quantity` of an item into the station's bids at the best one's price, as Sell on the
+---exchange does, and says how it went. Returns how many sold.
+---@param ctx DockedContext
+---@param itemId integer
+---@param quantity integer
+---@param from PlayerStore|nil where the goods are; nil: the hold
 ---@return integer sold
-function CargoHold.sell(ctx, itemId, quantity)
+function CargoHold.sell(ctx, itemId, quantity, from)
     local before = PlayerManager:credits()
-    local sold = PlayerTrade:sell(ctx.station, itemId, quantity)
+    local sold = PlayerTrade:sell(ctx.station, itemId, quantity, from)
     local name = PlayerTrade:itemName(itemId)
     if sold > 0 then
         ctx.notify(string.format("Sold %s %s for %s", Style.thousands(sold), name,
@@ -302,10 +428,11 @@ end
 
 ---What the picked stack is: where it is, its name and how many.
 ---@param stack CargoStack
-local function drawPicked(stack)
+---@param store CargoStore the store it is in
+local function drawPicked(stack, store)
     Gui:beginVerticalContainer()
     Gui:setSpacing(2)
-    Style.text("In cargo hold", 12, C.Ink3, F.Regular)
+    Style.text("In " .. store.name, 12, C.Ink3, F.Regular)
     Gui:beginHorizontalContainer()
     Gui:setSpacing(8)
     Gui:setChildrenVerticalAlignment(AlignVertical.Center)
@@ -315,13 +442,37 @@ local function drawPicked(stack)
     Gui:endContainer()
 end
 
----Opens the item on the Commodities screen, for an order at a limit price.
+---Opens the item on the Commodities screen, for an order at a limit price that sells it out of its store.
 ---@param itemId integer
-local function openOnCommodities(itemId)
+---@param from PlayerStore
+local function openOnCommodities(itemId, from)
     local DockedScreen = require("UI.HmGui.Views.Gameplay.Docked.DockedScreen")
     local Commodities = require("UI.HmGui.Views.Gameplay.Docked.Commodities")
-    Commodities.choose(itemId)
+    Commodities.choose(itemId, from)
     DockedScreen.show("Commodities")
+end
+
+---The button that moves the chosen quantity to the other store, and why less of it can go there.
+---@param ctx DockedContext
+---@param stack CargoStack
+---@param store CargoStore the store it is in
+---@param other CargoStore
+---@param width number
+local function drawMove(ctx, stack, store, other, width)
+    local owes = store.fee and store.fee.owed > PlayerManager:credits()
+    local room = roomIn(other, stack.unitMass)
+    local moves = owes and 0 or math.min(chosen.quantity, room)
+    local title = store.id == "hold" and "Move to warehouse  ›" or "‹  Move to cargo hold"
+    if Style.button(title, nil, 36, moves > 0 and Style.Button.Primary or Style.Button.Off, 13) and moves > 0 then
+        CargoHold.move(ctx, stack.itemId, moves, store.id)
+    end
+    if owes then
+        Style.wrapped("You can't pay what you owe for storage. The goods stay here until you do; you can still sell "
+            .. "them.", 12, C.Warn, F.Regular, width)
+    elseif room < chosen.quantity then
+        Style.wrapped(string.format("The %s has room for %s units.", other.name, Style.thousands(room)), 12, C.Warn,
+            F.Regular, width)
+    end
 end
 
 ---The sale's buttons, Sell on the exchange and Order on Commodities, and why less sells than chosen.
@@ -329,38 +480,42 @@ end
 ---selling the chosen quantity comes to, or nil when nobody bids for it here.
 ---@param ctx DockedContext
 ---@param stack CargoStack
+---@param store CargoStore the store it is in
 ---@param width number
 ---@return PlayerTradeEstimate|nil
-local function drawSale(ctx, stack, width)
+local function drawSale(ctx, stack, store, width)
     local bid = stack.row and stack.row.bid
     local estimate = nil
     if bid then
-        local key = "cargo.sale:" .. ctx.station.id .. ":" .. stack.itemId .. ":" .. chosen.quantity .. ":" .. bid
+        local key = table.concat({ "cargo.sale", ctx.station.id, store.id, stack.itemId, chosen.quantity, bid }, ":")
         estimate = Cache.get(key, PlayerTrade.estimate, PlayerTrade, ctx.station, stack.itemId, "sell",
-            chosen.quantity, bid)
+            chosen.quantity, bid, store.id)
     end
     local sells = estimate and estimate.now or 0
     local title = "Sell on the exchange"
     if sells > 0 then title = string.format("Sell %s on the exchange", Style.thousands(sells)) end
     if Style.button(title, nil, 36, sells > 0 and Style.Button.Sell or Style.Button.Off, 13) and sells > 0 then
-        CargoHold.sell(ctx, stack.itemId, sells)
+        CargoHold.sell(ctx, stack.itemId, sells, store.id)
     end
     if Style.button("Order on Commodities  ›", nil, 30, Style.Button.Plain, 12) then
-        openOnCommodities(stack.itemId)
+        openOnCommodities(stack.itemId, store.id)
     end
     if not bid then
         Style.placeholder("Nobody bids for it here. Place a sell order on Commodities to wait for a buyer.", width, 12)
     elseif sells < chosen.quantity then
-        Style.wrapped(string.format("The bids here take %s at this price; the rest stays in the hold.",
-            Style.thousands(sells)), 12, C.Warn, F.Regular, width)
+        Style.wrapped(string.format("The bids here take %s at this price; the rest stays in the %s.",
+            Style.thousands(sells), store.name), 12, C.Warn, F.Regular, width)
     end
     return estimate
 end
 
----The transfer panel for the picked stack: what it is, how many to sell, the sale and its figures.
+---The transfer panel for the picked stack: what it is, how many to move or sell, the two and the sale's
+---figures.
 ---@param ctx DockedContext
 ---@param stack CargoStack|nil
-local function drawTransfer(ctx, stack)
+---@param store CargoStore the store it is in
+---@param other CargoStore
+local function drawTransfer(ctx, stack, store, other)
     local inner = TRANSFER_W - 2 - 2 * PAD
     Style.beginPanel(TRANSFER_W, nil)
     Style.panelHead("Transfer", nil)
@@ -371,13 +526,14 @@ local function drawTransfer(ctx, stack)
     Gui:setChildrenHorizontalAlignment(AlignHorizontal.Stretch)
     if stack then
         chosen.quantity = math.max(1, math.min(chosen.quantity, stack.count))
-        drawPicked(stack)
+        drawPicked(stack, store)
         drawQuantity(stack, inner)
-        local estimate = drawSale(ctx, stack, inner)
+        drawMove(ctx, stack, store, other, inner)
+        local estimate = drawSale(ctx, stack, store, inner)
         Style.rule(C.Line)
         drawFigures(ctx, stack, estimate)
     else
-        Style.placeholder("Pick a stack in the hold to sell it.", inner, 14)
+        Style.placeholder("Pick a stack to move or sell it.", inner, 14)
     end
     Style.fill()
     Gui:endContainer()
@@ -386,27 +542,46 @@ end
 
 ------------------------------------------------------------------------------
 
+---Picks a stack: the quantity starts over.
+---@param store CargoStore
+---@param stack CargoStack
+local function pick(store, stack)
+    chosen.store, chosen.itemId, chosen.quantity = store.id, stack.itemId, math.min(START_QUANTITY, stack.count)
+end
+
+---The picked stack; while there is none (it was sold or moved whole), the first in the hold, else the
+---first in the warehouse.
+---@param hold CargoStore
+---@param warehouse CargoStore
+---@return CargoStack|nil
+local function pickedStack(hold, warehouse)
+    for _, stack in ipairs((chosen.store == "hold" and hold or warehouse).stacks) do
+        if stack.itemId == chosen.itemId then return stack end
+    end
+    local store = hold.stacks[1] and hold or warehouse
+    if store.stacks[1] then pick(store, store.stacks[1]) end
+    return store.stacks[1]
+end
+
 ---Draws the Cargo hold screen into the content area.
 ---@param ctx DockedContext
 function CargoHold.draw(ctx)
-    local list, used, capacity = Cache.get("cargo.hold:" .. ctx.station.id, readHold, ctx.rows)
-    local stack = nil
-    for _, s in ipairs(list) do if s.itemId == chosen.itemId then stack = s end end
-    if not stack and list[1] then
-        stack = list[1]
-        chosen.itemId, chosen.quantity = stack.itemId, math.min(START_QUANTITY, stack.count)
-    end
+    local hold, warehouse = Cache.get("cargo.stores:" .. ctx.station.id, readStores, ctx)
+    local stack = pickedStack(hold, warehouse)
+    local store, other = hold, warehouse
+    if chosen.store == "warehouse" then store, other = warehouse, hold end
 
     Gui:beginHorizontalContainer()
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
     Gui:setSpacing(GAP)
-    local clicked = drawHold(list, used, capacity, ctx.width - TRANSFER_W - GAP - 4)
-    if clicked and clicked.itemId ~= chosen.itemId then
-        stack = clicked
-        chosen.itemId, chosen.quantity = clicked.itemId, math.min(START_QUANTITY, clicked.count)
-    end
-    drawTransfer(ctx, stack)
+    -- The two stores share what the transfer panel leaves.
+    local width = math.floor((ctx.width - TRANSFER_W - 2 * GAP) / 2)
+    local inHold = drawStore(hold, width)
+    drawTransfer(ctx, stack, store, other)
+    local inWarehouse = drawStore(warehouse, width)
     Gui:endContainer()
+    -- A click changes the choice from the next frame on.
+    if inHold then pick(hold, inHold) elseif inWarehouse then pick(warehouse, inWarehouse) end
 end
 
 return CargoHold

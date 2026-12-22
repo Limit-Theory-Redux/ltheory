@@ -38,6 +38,7 @@ local WarFrontSystem = require('Modules.Factions.Systems.WarFrontSystem')
 local LiveHistorySystem = require('Modules.Strategy.Systems.LiveHistorySystem')
 local PlayerAssets = require('Modules.Player.Managers.PlayerAssets')
 local FarAssets = require('Modules.Player.Managers.FarAssets')
+local PlayerWarehouse = require('Modules.Player.Managers.PlayerWarehouse')
 local SaveGame = require('Core.Save.SaveGame')
 local GateManager = require('Modules.Travel.Managers.GateManager')
 local LaneScene = require('Modules.Travel.Managers.LaneScene')
@@ -442,6 +443,8 @@ return function(LimitTheoryRedux)
         require('Modules.Economy.Managers.AgentCommands'):liftAll()
         -- What the player owns here is kept in the system's record (`FarAssets`), then goes with it.
         FarAssets:leave(self.galaxySystem, self, carried)
+        -- Their warehouses stay with them, and let go of the stations they are at.
+        PlayerWarehouse:leave(self.galaxySystem)
         -- The system's last facts go into the history before its stations and ships go.
         LiveHistorySystem:leave()
 
@@ -538,6 +541,8 @@ return function(LimitTheoryRedux)
         self:placeAtSystemEdge(self.playerShip, fromId, self.lane ~= nil)
         -- What the player knows of it, after its stations (which it may name), as a game's start does.
         Discovery.System:enterSystem(self)
+        -- The player's warehouses here find their stations, by the keys the atlas just gave them.
+        PlayerWarehouse:enter(systemId)
         self:setupScenario()
         self:collectSceneSystems()
         self.player:setShip(self.playerShip)

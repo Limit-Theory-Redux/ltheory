@@ -5,6 +5,7 @@ local FactionManager = require("Modules.Factions.Managers.FactionManager")
 local TerritoryManager = require("Modules.Factions.Managers.TerritoryManager")
 local AccountManager = require("Modules.Economy.Managers.AccountManager")
 local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
+local Player = require("Modules.Player.Components")
 local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 
 -- Design: doc/script/player.md (player faction)
@@ -106,11 +107,11 @@ function PlayerFaction:whyNot(station)
     return nil
 end
 
----Gives every ship and station the player owns its faction's weapons team.
+---Gives every ship and station the player owns its faction's weapons team; a warehouse is no target.
 ---@param player Entity
 local function enlistAll(player)
     for entity, ownership in Registry:view(Economy.Ownership) do
-        if ownership:getOwner() == player.id then FactionManager:enlist(entity) end
+        if ownership:getOwner() == player.id and not entity:get(Player.Warehouse) then FactionManager:enlist(entity) end
     end
 end
 
