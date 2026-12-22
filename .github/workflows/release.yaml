@@ -314,7 +314,7 @@ jobs:
             SHA-256 checksums for all archives are published in `SHA256SUMS` (verify with `sha256sum -c SHA256SUMS`).
             SLSA build provenance attestations are published for all archives and `SHA256SUMS` (verify with `gh attestation verify <file> --repo ${{ github.repository }}`).
             ${{ needs.gen-build-version.outputs.kind == 'tagged' && 'Each archive and `SHA256SUMS` has a Minisign signature (`.minisig` / `SHA256SUMS.minisig`) beside it.' || 'A nightly build off main without Minisign signatures (verify with `gh attestation verify`). Minisign-signed archives come with tagged releases.' }}
-            ${{ steps.platforms.outputs.macos_missing == 'true' && 'No macOS build: no macOS runner was available for this run.' || '' }}
+            ${{ steps.platforms.outputs.macos_missing == 'true' && 'No macOS build: no macOS runner was available for this run.' || 'macOS (`meridian-macos.zip`) is a universal binary for both Apple Silicon (arm64) and Intel (x86_64) Macs.' }}
           tag_name: ${{ needs.gen-build-version.outputs.tag }}
           # A signed run off main creates its tag on the commit it built
           target_commitish: ${{ github.sha }}

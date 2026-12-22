@@ -8,6 +8,7 @@ debug=false
 fast=false
 profile_server=false
 bundle=false
+universal=false
 
 while test $# -gt 0; do
   case "$1" in
@@ -22,6 +23,7 @@ while test $# -gt 0; do
       echo "    --profile-server  --fast build with the live stats/profiler server compiled in"
       echo "                    (it starts with the game: http://127.0.0.1:8777, or --stats-server <port>)"
       echo "    --bundle        assemble an app bundle (only has an effect on macOS)"
+      echo "    --universal     build a universal macOS binary (arm64 + x86_64; macOS only)"
       exit 0
       ;;
     --run-tests)
@@ -43,6 +45,10 @@ while test $# -gt 0; do
       ;;
     --bundle)
       bundle=true
+      shift
+      ;;
+    --universal)
+      universal=true
       shift
       ;;
     *)
@@ -72,6 +78,11 @@ else
     exit 1
 fi
 
+if [[ $universal == true && "$OSTYPE" != "darwin"* ]]; then
+    echo "--universal is only supported on macOS." >&2
+    exit 1
+fi
+
 if [[ -z "${PHX_VERSION:-}" || -z "${PHX_VERSION//[[:space:]]/}" ]]; then
     workspace_version=$(awk '
         { sub(/\r$/, "") }
@@ -98,14 +109,41 @@ if [[ $profile_server == true ]]; then
 fi
 
 if [[ $debug == true ]]; then
-    target_dir="target/debug"
-    cargo build "${features[@]}" --color auto
+    profile_dir="debug"
+    cargo_profile_args=()
 elif [[ $fast == true ]]; then
-    target_dir="target/release-fast"
-    cargo build --profile release-fast "${features[@]}" --color auto
+    profile_dir="release-fast"
+    cargo_profile_args=(--profile release-fast)
 else
-    target_dir="target/release"
-    cargo build --release --color auto
+    profile_dir="release"
+    cargo_profile_args=(--release)
+fi
+
+if [[ $universal == true ]]; then
+    if ! command -v lipo >/dev/null 2>&1; then
+        echo "lipo is required for --universal builds (install Xcode Command Line Tools)." >&2
+        exit 1
+    fi
+    if ! command -v codesign >/dev/null 2>&1; then
+        echo "codesign is required for --universal builds (install Xcode Command Line Tools)." >&2
+        exit 1
+    fi
+    if command -v rustup >/dev/null 2>&1; then
+        installed_targets="$(rustup target list --installed)"
+        for target in aarch64-apple-darwin x86_64-apple-darwin; do
+            if ! grep -qx "$target" <<< "$installed_targets"; then
+                echo "Missing Rust target '${target}'. Install both macOS targets with:" >&2
+                echo "  rustup target add aarch64-apple-darwin x86_64-apple-darwin" >&2
+                exit 1
+            fi
+        done
+    fi
+
+    cargo build --target aarch64-apple-darwin "${cargo_profile_args[@]}" "${features[@]}" --color auto
+    cargo build --target x86_64-apple-darwin "${cargo_profile_args[@]}" "${features[@]}" --color auto
+else
+    target_dir="target/${profile_dir}"
+    cargo build "${cargo_profile_args[@]}" "${features[@]}" --color auto
 fi
 
 if [[ $run_tests == true ]]; then
@@ -124,8 +162,33 @@ fi
 # Re-populate the 'bin' directory.
 rm -rf bin && mkdir -p bin
 
-cp "${target_dir}/meridian${binsuffix}" "bin/meridian${binsuffix}"
-cp "${target_dir}/${libprefix}phx${libsuffix}" "bin/${libprefix}phx${libsuffix}"
+if [[ $universal == true ]]; then
+    echo "Combining arm64 and x86_64 slices into universal binaries..."
+    lipo -create \
+        "target/aarch64-apple-darwin/${profile_dir}/meridian${binsuffix}" \
+        "target/x86_64-apple-darwin/${profile_dir}/meridian${binsuffix}" \
+        -output "bin/meridian${binsuffix}"
+    lipo -create \
+        "target/aarch64-apple-darwin/${profile_dir}/${libprefix}phx${libsuffix}" \
+        "target/x86_64-apple-darwin/${profile_dir}/${libprefix}phx${libsuffix}" \
+        -output "bin/${libprefix}phx${libsuffix}"
+
+    for binary in "bin/meridian${binsuffix}" "bin/${libprefix}phx${libsuffix}"; do
+        archs="$(lipo -archs "${binary}")"
+        if [[ " ${archs} " != *" arm64 "* || " ${archs} " != *" x86_64 "* ]]; then
+            echo "Expected universal (arm64 + x86_64) Mach-O binary for ${binary}, got: ${archs}" >&2
+            exit 1
+        fi
+    done
+
+    # Ad-hoc sign the universal Mach-O binaries so both slices have valid
+    # signatures when run directly from bin/.
+    codesign --force --sign - "bin/${libprefix}phx${libsuffix}"
+    codesign --force --sign - "bin/meridian${binsuffix}"
+else
+    cp "${target_dir}/meridian${binsuffix}" "bin/meridian${binsuffix}"
+    cp "${target_dir}/${libprefix}phx${libsuffix}" "bin/${libprefix}phx${libsuffix}"
+fi
 
 if [[ $bundle == true ]]; then
     create_app_bundle bin

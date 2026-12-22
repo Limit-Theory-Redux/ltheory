@@ -76,14 +76,16 @@ jobs:
   build-macos:
     name: Build macOS
     runs-on: macos-15
-    timeout-minutes: 45
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Install macOS targets
+        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          shared-key: "macos"
+          shared-key: "macos-universal"
       - name: Update build number
         shell: bash
         env:
@@ -97,7 +99,24 @@ jobs:
           MERIDIAN_CRASH_URL: ${{ secrets.CRASH_UPLOAD_URL }}
           MERIDIAN_CRASH_KEY: ${{ secrets.CRASH_UPLOAD_KEY }}
         run: |
-          ./build.sh --run-tests --bundle
+          ./build.sh --run-tests --universal --bundle
+      - name: Verify universal bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+          for binary in \
+            bin/meridian \
+            bin/libphx.dylib \
+            bin/Meridian.app/Contents/MacOS/meridian \
+            bin/Meridian.app/Contents/MacOS/libphx.dylib; do
+            archs="$(lipo -archs "${binary}")"
+            echo "${binary}: ${archs}"
+            if [[ " ${archs} " != *" arm64 "* || " ${archs} " != *" x86_64 "* ]]; then
+              echo "Expected universal (arm64 + x86_64) Mach-O binary for ${binary}, got: ${archs}" >&2
+              exit 1
+            fi
+          done
+          codesign --verify --deep --strict --verbose=2 bin/Meridian.app
       - name: Upload development binaries
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
