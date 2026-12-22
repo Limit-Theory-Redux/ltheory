@@ -1210,6 +1210,45 @@ class NoUnknown(unittest.TestCase):
         self.assertEqual(rc, 1)
         mock_luals.assert_called_once()
 
+    def test_main_skip_python_checks_skips_runtime_casts(self):
+        with (
+            mock.patch.object(lc, "check_preload_limits"),
+            mock.patch.object(lc, "resolve_luals", return_value="/fake/luals"),
+            mock.patch.object(lc, "luals_version", return_value=lc.LUALS_VERSION),
+            mock.patch.object(lc, "run_luals", return_value=[]),
+            mock.patch.object(lc, "check_requires", return_value=[]) as mock_requires,
+            mock.patch.object(lc, "check_suppressions", return_value=[]) as mock_suppressions,
+            mock.patch.object(lc, "check_untyped_params", return_value=[]) as mock_untyped,
+            mock.patch.object(lc, "check_loose_tables", return_value=[]) as mock_loose,
+            mock.patch.object(lc, "check_any_annotations", return_value=[]) as mock_any,
+            mock.patch.object(lc, "check_bare_functions", return_value=[]) as mock_bare,
+            mock.patch.object(lc, "check_exact_classes", return_value=[]) as mock_exact,
+            mock.patch.object(lc, "check_runtime_casts", return_value=[]) as mock_casts,
+            mock.patch.object(lc, "check_luarc_globals", return_value=[]) as mock_luarc,
+            mock.patch.object(lc, "check_namespace_sync", return_value=[]) as mock_ns,
+            mock.patch.object(lc, "check_libphx_stub_sync", return_value=[]) as mock_libphx,
+            mock.patch.object(lc.no_unknown, "load_baseline", return_value={}),
+            mock.patch.object(lc, "emit_annotations"),
+            mock.patch.object(lc, "write_step_summary"),
+        ):
+            rc = lc.main(["--mode", "all", "--skip-luacheck", "--skip-python-checks"])
+
+        self.assertEqual(rc, 0)
+        for skipped in (
+            mock_requires,
+            mock_suppressions,
+            mock_untyped,
+            mock_loose,
+            mock_any,
+            mock_bare,
+            mock_exact,
+            mock_casts,
+            mock_luarc,
+            mock_ns,
+            mock_libphx,
+        ):
+            skipped.assert_not_called()
+
 
 class InstallLuaLS(unittest.TestCase):
     @staticmethod

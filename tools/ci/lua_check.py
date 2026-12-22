@@ -1637,6 +1637,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     any_annotation_diags: list[Diagnostic] = []
     bare_function_diags: list[Diagnostic] = []
     exact_class_diags: list[Diagnostic] = []
+    runtime_cast_diags: list[Diagnostic] = []
     if not args.skip_python_checks:
         print("\n=== missing requires ===")
         require_diags = check_requires(target_set)
@@ -1680,11 +1681,11 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"{d.file}:{d.line}:{d.col}: [ERROR] ({d.code}) {d.message}")
         print(f"found {len(exact_class_diags)} issue(s) over the allowance (tools/ci/exact_classes.json).")
 
-    print("\n=== runtime casts ===")
-    runtime_cast_diags = check_runtime_casts(target_set)
-    for d in runtime_cast_diags:
-        print(f"{d.file}:{d.line}:{d.col}: [ERROR] ({d.code}) {d.message}")
-    print(f"found {len(runtime_cast_diags)} issue(s) over the allowance (tools/ci/runtime_casts.json).")
+        print("\n=== runtime casts ===")
+        runtime_cast_diags = check_runtime_casts(target_set)
+        for d in runtime_cast_diags:
+            print(f"{d.file}:{d.line}:{d.col}: [ERROR] ({d.code}) {d.message}")
+        print(f"found {len(runtime_cast_diags)} issue(s) over the allowance (tools/ci/runtime_casts.json).")
 
     no_unknown_diags: list[Diagnostic] = []
     if no_unknown_by_file is not None:
