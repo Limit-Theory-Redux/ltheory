@@ -252,8 +252,8 @@ local function rankRow(inner, record, staff)
         Logistics.rank(record, staff) > 0 and C.GAIN or C.TEXT)
 end
 
-local ROLES = { { nil, "NONE" }, { "Refinery", "REFINING" }, { "Factory", "MANUFACTURING" }, { "Drydock", "SHIPBUILDING" } }
-local ROLE_LABEL = { Refinery = "refining", Factory = "manufacturing", Drydock = "shipbuilding" }
+local ROLES = { { nil, "NONE" }, { "Refinery", "REFINING" }, { "Factory", "MANUFACTURING" }, { "Hullworks", "SHIPBUILDING" } }
+local ROLE_LABEL = { Refinery = "refining", Factory = "manufacturing", Hullworks = "shipbuilding" }
 
 --- The right panel's views, in its title bar.
 local function staffSwitcher()

@@ -592,7 +592,7 @@ contract = [
 
 [voice.foundry]
 station = [
-    "{callsign} Foundry Control: Drydocks are hot in {system}, {rankAddress}. {faction} ({doctrine}) runs hard: \"{motto}\"",
+    "{callsign} Foundry Control: Hullworks are hot in {system}, {rankAddress}. {faction} ({doctrine}) runs hard: \"{motto}\"",
     "{callsign} Smelter Traffic: Watch the ore barges on approach to {callsign}. {system} is {warStatus}.",
     "{callsign} Yardmaster: Good steel and honest tonnage get priority berth at {faction} docks, {rankAddress}.",
 ]
@@ -603,7 +603,7 @@ ship = [
 ]
 distress = [
     "{victim}: Foundry Mayday! Raiders hammering our hull near {area} in {system} — need heavy iron now!",
-    "{victim}: Drydock distress band! Taking fire on the {system} ore corridor — request immediate cover!",
+    "{victim}: Hullworks distress band! Taking fire on the {system} ore corridor — request immediate cover!",
 ]
 bounty = [
     "{callsign}: {doctrine} armor hits harder than you think! \"{motto}\" Come test our steel!",
@@ -611,7 +611,7 @@ bounty = [
 ]
 contract = [
     "{station} Foundry Desk: {faction} needs dependable {tier} work in {system}, {rankAddress}. \"{motto}\"",
-    "{station} Drydock Office: Bring the job home clean and {reward} hits your ledger at {station}.",
+    "{station} Hullworks Office: Bring the job home clean and {reward} hits your ledger at {station}.",
 ]
 
 [voice.telemetry]

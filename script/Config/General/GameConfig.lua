@@ -967,7 +967,7 @@ Config.game = {
         -- Overclocked copies (BPCs): this much faster, and the station's cut times
         -- `fee` (0: none)
         copies = { speed = 1.25, fee = 0.0 },
-        -- A bounty target's wreck: `chance` of a copy of a Factory or Drydock
+        -- A bounty target's wreck: `chance` of a copy of a Factory or Hullworks
         -- schematic whose run makes at least `minOutputValue`, for `runs` runs
         copyDrops = { chance = 0.45, runs = { 1, 3 }, minOutputValue = 400 },
     },
@@ -1259,14 +1259,14 @@ Config.game = {
         refineryChance = 0.6,  -- a line is a refinery this often, else a factory
         solarChance    = 0.75, -- the powerplant is a solar array this often (it needs no fuel)
         localRefineryChance = 0.85, -- a refinery line runs on a locally mined ore this often
-        drydockChance  = 0.25, -- the chance an allowed non-shipyard station also builds hulls
+        hullworksChance  = 0.25, -- the chance an allowed non-shipyard station also builds hulls
         -- Per-archetype industrial scale: larger structures run more lines,
         -- keep a larger standing crew, and offer more rentable factory bays.
         archetypes = {
             tradeHub = { linesMin = 5, linesMax = 6, flexBays = 1, crew = 7, rentableLines = 5, budgetMult = 1.2 },
-            shipyard = { linesMin = 3, linesMax = 4, drydocks = 2, flexBays = 1, crew = 7, rentableLines = 6, budgetMult = 2.5 },
+            shipyard = { linesMin = 3, linesMax = 4, hullworks = 2, flexBays = 1, crew = 7, rentableLines = 6, budgetMult = 2.5 },
             refinery = { linesMin = 4, linesMax = 5, factories = 1, flexBays = 0, crew = 6, rentableLines = 4, budgetMult = 1.1 },
-            hideout  = { linesMin = 2, linesMax = 2, refineries = 1, drydocks = 1, flexBays = 1, crew = 5, rentableLines = 3, budgetMult = 1.2 },
+            hideout  = { linesMin = 2, linesMax = 2, refineries = 1, hullworks = 1, flexBays = 1, crew = 5, rentableLines = 3, budgetMult = 1.2 },
             outpost  = { linesMin = 2, linesMax = 3, flexBays = 0, crew = 3, rentableLines = 3, budgetMult = 1.0 },
         },
         -- Profit & demand-driven station crafting (ProductionSystem + GalaxyEconomy)
@@ -1306,12 +1306,12 @@ Config.game = {
         -- 15 to 45 real minutes of production to pay back while starter
         -- schematics stay affordable.
         licence = {
-            paybackRuns    = { Factory = 8, Drydock = 3, Powerplant = 1100 },
+            paybackRuns    = { Factory = 8, Hullworks = 3, Powerplant = 1100 },
             paybackTiers   = {
-                { minOutputValue = 350000, Factory = 1.5, Drydock = 1.5, Powerplant = 10  },
-                { minOutputValue = 150000, Factory = 2,   Drydock = 2,   Powerplant = 20  },
-                { minOutputValue =  40000, Factory = 8,   Drydock = 4,   Powerplant = 60  },
-                { minOutputValue =  10000, Factory = 10,  Drydock = 4,   Powerplant = 150 },
+                { minOutputValue = 350000, Factory = 1.5, Hullworks = 1.5, Powerplant = 10  },
+                { minOutputValue = 150000, Factory = 2,   Hullworks = 2,   Powerplant = 20  },
+                { minOutputValue =  40000, Factory = 8,   Hullworks = 4,   Powerplant = 60  },
+                { minOutputValue =  10000, Factory = 10,  Hullworks = 4,   Powerplant = 150 },
             },
             minMarginShare = 0.08, -- a thin-margin recipe is priced off this share of its output a run
             minimum        = 400,
@@ -1362,7 +1362,7 @@ Config.game = {
             },
             manufacturing = {
                 name = "Manufacturing Outpost", kit = "ManufacturingOutpostKit",
-                classes = { "Factory", "Drydock", "Powerplant" }, lines = 4,
+                classes = { "Factory", "Hullworks", "Powerplant" }, lines = 4,
                 description = "Builds parts, modules, weapons, hulls and power: four lines of its own.",
             },
             trading = {
@@ -1894,7 +1894,7 @@ Config.game = {
 
     -- The ships that work for the player (Modules/Economy/Managers/
     -- PlayerForces.lua): combat drones, built (res/data/recipes.toml: the
-    -- Assault Drone Drydock) and launched from an outpost's hangar, and
+    -- Assault Drone recipe) and launched from an outpost's hangar, and
     -- mercenaries hired at an outpost. Each guards its home outpost or
     -- patrols all of the player's outposts in the system (the Forces tab).
     -- They fly as npc.roles.drone and npc.roles.hiredMercenary.

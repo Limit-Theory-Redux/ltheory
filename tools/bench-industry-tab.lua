@@ -235,7 +235,7 @@ end
 local allRecipes = Productions:getAll()
 local queued = 0
 for _, r in ipairs(allRecipes) do
-    if r.class == "Drydock" or r.class == "Factory" then
+    if r.class == "Hullworks" or r.class == "Factory" then
         if r.inputs and #r.inputs >= 2 then
             ShoppingList:addRecipe(r.id, 2)
             queued = queued + 1

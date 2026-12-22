@@ -115,7 +115,7 @@ local function tradedItems(station)
                     local hull = Hulls:forItem(def.id)
                     if hull then
                         -- Trade hubs stock Class S hulls and entry Class M hulls (<= 150k cr);
-                        -- Class L and C hulls follow shipyard/drydock availability rules.
+                        -- Class L and C hulls follow shipyard/hullworks availability rules.
                         if hull.class == "S" or (hull.class == "M" and price <= 150000) then
                             traded[def.id] = true
                         end

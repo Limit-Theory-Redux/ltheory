@@ -36,7 +36,7 @@ ProductionDefinition.Class = {
     Powerplant = "Powerplant", -- P0: makes energy out of fuel or sunlight
     Refinery   = "Refinery",   -- P1: ore and ice into elements
     Factory    = "Factory",    -- P2: elements into parts and goods
-    Drydock    = "Drydock",    -- P3: parts into hulls and stations
+    Hullworks    = "Hullworks",    -- P3: parts into hulls and stations
     Misc       = "Misc",       -- P4: everything else
 }
 

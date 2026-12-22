@@ -37,8 +37,8 @@ local PURPOSES = {
         "Industrial Hub", "Foundry", "Fabrication Plant", "Assembly Complex",
         "Orbital Foundry", "Tech Works", "Manufacturing Ring",
     },
-    drydock = {
-        "Shipyard", "Drydock", "Orbital Works", "Fleet Yard",
+    hullworks = {
+        "Shipyard", "Hullworks", "Orbital Works", "Fleet Yard",
         "Spacedock", "Naval Yard", "Keelworks",
     },
 }
@@ -79,8 +79,8 @@ local function detectRole(station)
     local Class = ProductionDefinition.Class
     for _, line in ipairs(prod.lines) do
         local cls = line.recipe and line.recipe.class
-        if cls == Class.Drydock then
-            return "drydock"
+        if cls == Class.Hullworks then
+            return "hullworks"
         elseif cls == Class.Factory then
             hasFactory = true
         elseif cls == Class.Refinery then
@@ -117,7 +117,7 @@ local function generateCandidate(system, index, role, attempt, fallbackSeed)
         return sysName .. " " .. purpose
     end
 
-    local corps = (role == "refinery" or role == "factory" or role == "drydock")
+    local corps = (role == "refinery" or role == "factory" or role == "hullworks")
         and (rng:getUniform() < 0.7 and INDUSTRIAL_CORPS or TRADE_CORPS)
         or TRADE_CORPS
     local corp = corps[rng:getInt(1, #corps)]
@@ -138,7 +138,7 @@ function StationNames.forStation(system, index, opts)
     local used = opts.used
     if not used then
         used = {}
-        local roles = { "trade", "refinery", "factory", "drydock" }
+        local roles = { "trade", "refinery", "factory", "hullworks" }
         for prev = 1, index - 1 do
             for _, r in ipairs(roles) do
                 used[generateCandidate(system, prev, r, 0, opts.fallbackSeed)] = true
@@ -155,12 +155,12 @@ function StationNames.forStation(system, index, opts)
         if mod < 5 then role = "trade"
         elseif mod < 8 then role = "refinery"
         elseif mod < 9 then role = "factory"
-        else role = "drydock" end
+        else role = "hullworks" end
     end
 
-    -- Keep index 1 trade-flavoured ~50% of the time unless it's a drydock,
+    -- Keep index 1 trade-flavoured ~50% of the time unless it's a hullworks,
     -- so every system tends to have a recognisable trade/commerce hub.
-    if index == 1 and role ~= "drydock" then
+    if index == 1 and role ~= "hullworks" then
         local h = hash31((system and tostring(system.seed or system.id) or "1") .. ":hub")
         if h % 2 == 0 then role = "trade" end
     end

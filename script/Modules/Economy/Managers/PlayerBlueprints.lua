@@ -250,7 +250,7 @@ function PlayerBlueprints.copyBonus()
     return { speedMult = copies.speed, feeMult = copies.fee }
 end
 
---- Pick a random mid/high-tier Factory or Drydock blueprint for a BPC drop.
+--- Pick a random mid/high-tier Factory or Hullworks blueprint for a BPC drop.
 ---@param rng RNG|nil
 ---@return ProductionDefinition|nil
 function PlayerBlueprints:randomDrop(rng)
@@ -259,7 +259,7 @@ function PlayerBlueprints:randomDrop(rng)
     local minValue = progression().copyDrops.minOutputValue
     for _, recipe in ipairs(Productions:getAll()) do
         if recipe.class == ProductionDefinition.Class.Factory
-            or recipe.class == ProductionDefinition.Class.Drydock then
+            or recipe.class == ProductionDefinition.Class.Hullworks then
             if recipeOutputValue(recipe) >= minValue then
                 pool[#pool + 1] = recipe
             end

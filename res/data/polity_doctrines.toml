@@ -92,14 +92,14 @@ mottoes = [
     "Contract and hull alike hold fast.",
 ]
 ethos = "Treats heavy industry and shipyard output as the backbone of sovereignty."
-origin = "Built around the slag-lit drydocks of {capital}, {name} backs every treaty with {trooper} hulls."
+origin = "Built around the slag-lit hullworks of {capital}, {name} backs every treaty with {trooper} hulls."
 news.capture = [
     "{polity} secured the ore lanes of {system}, forcing {rival} out of the sector.",
     "Heavy {short} {trooper} taskforces reclaimed {system} from {rival}.",
 ]
 news.loss = [
     "{polity} evacuated its foundry tenders from {system} ahead of {rival}.",
-    "Drydock charters in {system} lapsed as {rival} pushed {polity} back.",
+    "Hullworks charters in {system} lapsed as {rival} pushed {polity} back.",
 ]
 news.raid = [
     "{polity} {trooper} gunboats hammered {system}'s orbital depots.",
@@ -107,7 +107,7 @@ news.raid = [
 ]
 news.truce = [
     "{polity} halted offensive operations and inked a repair truce with {rival}.",
-    "With drydocks strained, {polity} agreed to a ceasefire along its border with {rival}.",
+    "With hullworks strained, {polity} agreed to a ceasefire along its border with {rival}.",
 ]
 
 [[realms]]

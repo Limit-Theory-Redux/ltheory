@@ -201,7 +201,7 @@ local function buildRefinery(hull, glow, beacon, trim, _rng)
 end
 
 -------------------------------------------------------------------------------
--- 3. ORBITAL SHIPYARD / DRYDOCK (massive U-shaped construction gantry cradle)
+-- 3. ORBITAL SHIPYARD / HULLWORKS (massive U-shaped construction gantry cradle)
 -------------------------------------------------------------------------------
 ---@param hull MeshBuilder
 ---@param glow MeshBuilder
@@ -212,7 +212,7 @@ local function buildShipyard(hull, glow, beacon, trim, _rng)
     -- Massive lower keel platform & modular parts hangars
     hull:addBeveledBox({ 0, -3.2, 0 }, { 4.4, 1.1, 8.6 }, 0.35, { ao = 0.84 })
     trim:addHullRibs({ 0, -2.05, 0 }, { 3.6, 0.16, 7.6 }, 5, { ao = 0.68 })
-    -- Twin lateral crane walls framing the open drydock slipway
+    -- Twin lateral crane walls framing the open slipway
     hull:addBeveledBox({ 4.6, 0.2, 0 }, { 1.0, 3.4, 8.2 }, 0.28, { ao = 0.88, mirror = true })
     trim:addHullRibs({ 5.62, 0.2, 0 }, { 0.18, 2.8, 7.2 }, 5, { ao = 0.70, mirror = true })
     -- External hull viewport strips along outer lateral crane walls

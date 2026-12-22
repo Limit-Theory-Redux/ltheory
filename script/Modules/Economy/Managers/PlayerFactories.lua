@@ -274,14 +274,14 @@ function PlayerFactories:freeLines(key, station)
 end
 
 --- Whether a recipe can be rented on an NPC station manufacturing line:
---- non-waste Powerplant, Factory, or Drydock recipes that take inputs.
+--- non-waste Powerplant, Factory, or Hullworks recipes that take inputs.
 ---@param recipe ProductionDefinition|nil
 ---@return boolean
 function PlayerFactories.isRentable(recipe)
     if not recipe then return false end
     local Class = ProductionDefinition.Class
     if recipe.class ~= Class.Factory
-        and recipe.class ~= Class.Drydock
+        and recipe.class ~= Class.Hullworks
         and recipe.class ~= Class.Powerplant then
         return false
     end
@@ -297,7 +297,7 @@ end
 --- All manufacturable blueprints available to run at this station.
 --- Removes the old 6,000 CR input cap and random 6-recipe restriction: any
 --- station with manufacturing lines can run any rentable Powerplant (non-waste,
---- with inputs), Factory, or Drydock blueprint you have unlocked (or buy the
+--- with inputs), Factory, or Hullworks blueprint you have unlocked (or buy the
 --- permanent schematic right in the Industry tab).
 ---@param station Entity
 ---@param key string|nil the station key (an outpost offers its whole specialisation)
@@ -317,7 +317,7 @@ function PlayerFactories:offered(station, key)
             offers[#offers + 1] = recipe
         end
     end
-    local classOrder = { [Class.Powerplant] = 1, [Class.Factory] = 2, [Class.Drydock] = 3 }
+    local classOrder = { [Class.Powerplant] = 1, [Class.Factory] = 2, [Class.Hullworks] = 3 }
     table.sort(offers, function(a, b)
         local oa, ob = classOrder[a.class] or 9, classOrder[b.class] or 9
         if oa ~= ob then return oa < ob end

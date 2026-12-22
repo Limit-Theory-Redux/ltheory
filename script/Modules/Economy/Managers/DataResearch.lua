@@ -31,7 +31,7 @@ DataResearch.PROGRAMS = {
         rareModChance = 0.18,
         revealLead = "salvage",
         xp = 25,
-        summary = "2-3 runs of a factory or drydock recipe, sometimes a Mk II module (+25 Explorer XP)",
+        summary = "2-3 runs of a factory or hullworks recipe, sometimes a Mk II module (+25 Explorer XP)",
     },
     {
         item = "Encrypted Flight Record",

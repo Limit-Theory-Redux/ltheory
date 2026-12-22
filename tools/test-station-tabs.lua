@@ -591,7 +591,7 @@ HeadlessEnv.setPreload("Modules.Economy.Managers.PlayerForces", function()
 end)
 HeadlessEnv.setPreload("Modules.Economy.Managers.PlayerBlueprints", function() return {} end)
 HeadlessEnv.setPreload("Shared.Types.ProductionDefinition", function()
-    return { Class = { Drydock = "Drydock" } }
+    return { Class = { Hullworks = "Hullworks" } }
 end)
 HeadlessEnv.setPreload("Modules.Economy.Managers.BountyBoard", function() return {} end)
 HeadlessEnv.setPreload("Modules.Economy.Managers.ContractBoard", function() return {} end)

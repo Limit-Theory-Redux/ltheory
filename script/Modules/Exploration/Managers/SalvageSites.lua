@@ -181,7 +181,7 @@ local WRECK_NOUNS = { "Convoy", "Freighter", "Escort", "Skiff", "Barge", "Cutter
 local DERELICT_PREFIXES = { "Derelict", "Ghost", "Silent", "Adrift", "Cold", "Lost" }
 local DERELICT_NOUNS = { "Corvette", "Frigate", "Hauler", "Cruiser", "Surveyor", "Tender" }
 local STATION_PREFIXES = { "Abandoned", "Silent", "Decommissioned", "Dark", "Ruined", "Hollow" }
-local STATION_NOUNS = { "Outpost", "Relay", "Depot", "Listening Post", "Drydock", "Waystation" }
+local STATION_NOUNS = { "Outpost", "Relay", "Depot", "Listening Post", "Hullworks", "Waystation" }
 local CALLSIGNS = {
     "Harrow", "Vesper", "Aethel", "Sable", "Kestrel", "Orpheus",
     "Cinder", "Talon", "Merrow", "Vigil", "Halcyon", "Bramble",

@@ -10,7 +10,7 @@ local ItemSalvage = {}
 
 -- The recipe classes an item is broken back down from (not refined ore:
 -- steel does not come apart into rock)
-local CLASSES = { Factory = true, Drydock = true }
+local CLASSES = { Factory = true, Hullworks = true }
 
 ---@type table<integer, ProductionDefinition|false>|nil
 local byOutput = nil

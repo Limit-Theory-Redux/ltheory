@@ -652,7 +652,7 @@ local baseGrammarErrors = 0
 local checkCtx = Comms.context(mockGame, {
     faction = testPolity.id,
     callsign = "Scout-4",
-    station = "Drydock Seven",
+    station = "Hullworks Seven",
     victim = "Barge-2",
     responder = "Warden-1",
     target = "Raider-8",
@@ -687,7 +687,7 @@ local function walkBase(tbl, prefix)
                             local mCtx = Comms.context(mockGame, {
                                 faction = testPolity.id,
                                 callsign = "Scout-4",
-                                station = "Drydock Seven",
+                                station = "Hullworks Seven",
                                 victim = "Barge-2",
                                 responder = "Warden-1",
                                 target = "Raider-8",

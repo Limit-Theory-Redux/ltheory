@@ -214,7 +214,7 @@ ship only, and NPCs never warp. What the player gets in a well:
 - Archetype-matched station industry & scale (`ProductionSystem:assign`,
   `WorldAndScene`, `PlayerFactories`): larger structures run more lines, keep
   larger standing crews, and rent more player factory bays (`tradeHub` 7–8 lines
-  / 5 rentable, `shipyard` 7–8 lines with 2 drydocks / 6 rentable, `refinery`
+  / 5 rentable, `shipyard` 7–8 lines with 2 hullworks / 6 rentable, `refinery`
   6–7 lines / 4 rentable, `hideout` 6 lines / 3 rentable, `outpost` 3–4 lines /
   3 rentable).
 - Profit- & demand-driven station crafting (`ProductionSystem` + `GalaxyEconomy`):
