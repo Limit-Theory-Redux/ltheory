@@ -50,7 +50,6 @@
     "script/Input/BindingConflicts.lua": 3,
     "script/Input/ControlsHelp.lua": 3,
     "script/Input/CursorManager.lua": 1,
-    "script/Input/LegacyControl.lua": 11,
     "script/Input/UIMouse.lua": 1,
     "script/Modules/Cameras/Camera.lua": 2,
     "script/Modules/Cameras/Components/CameraDataComponent.lua": 1,

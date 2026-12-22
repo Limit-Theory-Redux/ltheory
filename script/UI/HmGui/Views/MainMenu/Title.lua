@@ -7,7 +7,6 @@ local Cache = require("Render.Cache")
 ---@type UIRouter
 local UIRouter = require("UI.HmGui.UICore.UIRouter")
 local MusicPlayer = require('Shared.Audio.MusicPlayer')
-local Bindings = require('States.ApplicationBindings')
 local E = require("UI.HmGui.Styles.EdgeStyle")
 local C = E.color
 
@@ -41,8 +40,53 @@ local function inOutCubic(t, b, c, d)
     end
 end
 
+---@type KeyboardButton[]
+local KEYBOARD_BUTTONS = {}
+for _, value in pairs(KeyboardButton --[[@as table<string, KeyboardButton>]]) do
+    if type(value) == "number" then
+        KEYBOARD_BUTTONS[#KEYBOARD_BUTTONS + 1] = value
+    end
+end
+
+---@type MouseControl[]
+local MOUSE_BUTTONS = {
+    MouseControl.Left,
+    MouseControl.Middle,
+    MouseControl.Right,
+    MouseControl.X1,
+    MouseControl.X2,
+}
+
+---@type GamepadButton[]
+local GAMEPAD_BUTTONS = {}
+for _, value in pairs(GamepadButton --[[@as table<string, GamepadButton>]]) do
+    if type(value) == "number" then
+        GAMEPAD_BUTTONS[#GAMEPAD_BUTTONS + 1] = value
+    end
+end
+
+---@return boolean
+local function anyButtonPressed()
+    local kb = Input:keyboard()
+    for _, key in ipairs(KEYBOARD_BUTTONS) do
+        if kb:isPressed(key) then return true end
+    end
+
+    local mouse = Input:mouse()
+    for _, control in ipairs(MOUSE_BUTTONS) do
+        if mouse:isPressed(control) then return true end
+    end
+
+    local gamepad = Input:gamepad()
+    for _, button in ipairs(GAMEPAD_BUTTONS) do
+        if gamepad:isPressed(button) then return true end
+    end
+
+    return false
+end
+
 function TitleView:onInput()
-    if Bindings.All:get() == 1 and timeOpened and timeOpened:getElapsed() > 1 then
+    if timeOpened and timeOpened:getElapsed() > 1 and anyButtonPressed() then
         skipTitle = true
     end
 end
