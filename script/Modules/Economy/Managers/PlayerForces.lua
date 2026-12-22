@@ -753,7 +753,7 @@ function PlayerForces:workSystem(systemId, now)
     return self:workUnits(list, now)
 end
 
----@class OffscreenLedgerEntry
+---@class (exact) OffscreenLedgerEntry
 ---@field key string
 ---@field ledger GalaxyLedger
 ---@field jumps integer
