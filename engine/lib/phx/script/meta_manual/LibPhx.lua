@@ -538,7 +538,6 @@
 ---@field public Mesh_DrawNormals fun(p1: Mesh|ffi.cdata*, r: Renderer|ffi.cdata*, scale: number)
 ---@field public Mesh_Free fun(p1: Mesh|ffi.cdata*)
 ---@field public Mesh_FromBytes fun(buf: Bytes|ffi.cdata*): ffi.cdata*
----@field public Mesh_FromObj fun(bytes: string|ffi.cdata*): ffi.cdata*
 ---@field public Mesh_GetBound fun(p1: Mesh|ffi.cdata*, out: Box3f|ffi.cdata*)
 ---@field public Mesh_GetCenter fun(p1: Mesh|ffi.cdata*, out: Vec3f|ffi.cdata*)
 ---@field public Mesh_GetIndexCount fun(p1: Mesh|ffi.cdata*): integer
