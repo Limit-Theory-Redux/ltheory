@@ -482,8 +482,7 @@ read_globals = {
     "Class", "Subclass", "List", "Map", "Settings",
 
     -- Core.CFFI (inlined into _G)
-    "CArray", "CMultiArray", "CMultiPointer", "CPointer", "CReference",
-    "CStruct", "Ref", "Type",
+    "CPointer", "CStruct", "Ref", "Type",
 
     -- Render (inlined into _G)
     "Backdrop", "Cache", "Pipelines", "PolyMesh",

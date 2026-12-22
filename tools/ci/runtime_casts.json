@@ -23,8 +23,6 @@
     "script/Config/Scenarios/SensorTestbedSetups.lua": 1,
     "script/Config/Scenarios/WeaponTestbed.lua": 7,
     "script/Config/Scenarios/__init__.lua": 1,
-    "script/Core/CFFI/CArray.lua": 5,
-    "script/Core/CFFI/CMultiArray.lua": 7,
     "script/Core/CFFI/Type.lua": 1,
     "script/Core/ECS/Component.lua": 1,
     "script/Core/ECS/Mesh/CelestialObjects/AsteroidMesh.lua": 1,
