@@ -405,13 +405,16 @@ for _, clipKey in ipairs(criticalAlerts) do
     check(clipKey .. " still emits non-verbal SFX when voiceVolume=0", #playedSfx == 1, "count=" .. #playedSfx)
 end
 
--- Every single one of the 48 ShipVoice.CLIPS entries has a valid FeedbackCue
+-- Every one of the 58 ShipVoice.CLIPS entries has a valid FeedbackCue and its clip
 local clipCount = 0
 for key, spec in pairs(ShipVoice.CLIPS) do
     clipCount = clipCount + 1
     check("ShipVoice.CLIPS." .. key .. " has registered cue", spec.cue ~= nil and FeedbackCue.EVENTS[spec.cue] ~= nil)
+    local clip = io.open(repoRoot .. "/res/sound/system/audio/voice/" .. key .. ".ogg", "rb")
+    check("ShipVoice.CLIPS." .. key .. " has its .ogg clip", clip ~= nil)
+    if clip then clip:close() end
 end
-check("ShipVoice.CLIPS defines all 48 voice entries", clipCount == 48, "count=" .. clipCount)
+check("ShipVoice.CLIPS defines all 58 voice entries", clipCount == 58, "count=" .. clipCount)
 
 -- skipCue = true prevents double-triggering at direct FeedbackCue call sites
 resetSinks()

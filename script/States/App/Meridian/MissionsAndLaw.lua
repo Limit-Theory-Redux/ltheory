@@ -443,7 +443,7 @@ function Meridian:updateRevenge(dt)
         record._bountyTauntedEngage = true
         Comms.emitBountyTaunt(self, record, tracked, "engage")
     end
-    ShipVoice.play("nemesis_inbound")
+    ShipVoice.play(nemesis and "nemesis_inbound" or "bounty_hunters_inbound")
 end
 
 --- Each step: the law. Heat cools; with enough stars here, security
@@ -480,7 +480,7 @@ function Meridian:updateWanted(dt)
         end
     end
     self:alert("SECURITY HUNTERS", string.format("Security hunters (%d) have found you.", count), { 1.0, 0.35, 0.3 })
-    ShipVoice.play("nemesis_inbound")
+    ShipVoice.play("security_inbound")
 end
 
 --- Each step: security ships close to the player scan the hold
@@ -752,6 +752,7 @@ function Meridian:updateMarks()
                 ContractBoard:finish(k, false)
                 self:notify(string.format("'%s' got away: the %s is off.", k.markName or "?",
                     ContractBoard.KIND_NAMES[k.kind]:lower()), { 1.0, 0.45, 0.35 })
+                ShipVoice.play("target_escaped")
             end
         end
     end
@@ -1098,6 +1099,7 @@ function Meridian:updateSensors(dt)
     for _, n in ipairs(escaped) do
         self:alert("NEMESIS", string.format("'%s' got away, and it will remember you: a %s (%s) nemesis now.", n.callsign,
             BountyBoard.tier(n.tier).name, BountyBoard.shipClass(n.tier)), { 1.0, 0.55, 0.3 })
+        ShipVoice.play("target_escaped")
     end
 end
 end

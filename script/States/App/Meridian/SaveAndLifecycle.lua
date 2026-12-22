@@ -249,7 +249,7 @@ function Meridian:finishLoadGame()
         self.loading, self.startingUp = false, false
         -- A save in another system goes on to it (a jump, its own build)
         if not self.jump then LoadingScreen.finish() end
-        self:welcome()
+        self:welcome(true)
         if pending.fromBackup then
             self:notify("The last save was damaged: the one before it was loaded.", { 1.0, 0.7, 0.3 })
         end
@@ -257,9 +257,11 @@ function Meridian:finishLoadGame()
     self:runBuild(build)
 end
 
---- The log's first line, on a new game and on a load.
-function Meridian:welcome()
+--- The log's first line, and the ship's greeting, on a new game and on a load.
+---@param returning boolean a saved game loaded
+function Meridian:welcome(returning)
     self:logMessage(string.format("Welcome to Meridian, %s.", self.pilotName or "pilot"), { 0.6, 0.9, 1.0 })
+    D.ShipVoice.play(returning and "welcome_back" or "welcome_aboard")
 end
 
 --- Save the character into its slot, quietly: the only saving there is

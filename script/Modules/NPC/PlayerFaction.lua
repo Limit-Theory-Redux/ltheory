@@ -644,6 +644,7 @@ function PlayerFaction:onNpcKilled(game, record)
         Polities:claimForPlayer(sysId, 0.75)
         local sysName = game.galaxy and game.galaxy.systems[sysId] and game.galaxy.systems[sysId].name or "this system"
         game:alert("SYSTEM CLAIMED", string.format("%s now belongs to %s.", sysName, self.name), self:color())
+        require("Shared.Audio.ShipVoice").play("system_claimed")
     end
 end
 
