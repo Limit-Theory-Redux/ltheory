@@ -71,6 +71,16 @@ In order: each step builds on the one before.
          sinks still missing.
    - [ ] Jobs chosen by payout and threat, as Legacy's Think did, once there is an economy.
    - [ ] Respawn or a way back after the player's ship is destroyed (now: GAME OVER).
+   - [ ] **Hunters scan the player down.** Ships that hunt the player now just appear next to them:
+         security hunter waves at 3+ stars (`Meridian:updateWanted`), the pirates' bounty
+         hunters and nemeses (`Meridian:updateRevenge`), siege defenders. Have them find the
+         player first: a hunter enters the system and sweeps it with scan pulses that narrow on
+         the player's signature (bigger and louder ships, warp and weapons fire show up sooner;
+         cloak, sensor masking deep in wells, and holding still after a jump hide it), then warps
+         to where it got a fix. Each sweep that touches the player plays "Caution: scanner
+         activity detected." (`scanner_activity`, recorded, not played yet) and puts a bearing on
+         the HUD, so the player has time to run, hide or set up. Use it for border-war invasion
+         fleets too, once they come for the player.
 
 ## 2. Performance
 
