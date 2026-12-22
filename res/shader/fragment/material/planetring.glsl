@@ -17,7 +17,19 @@ layout(std140) uniform MaterialParams {
   float twistFactor;
   int enableDebug;
   int debugMode;
-  int layers;           // kept for API compatibility
+  // The ring's look (RingRecipes.lua), linear albedo
+  vec3 colInner;
+  vec3 colMain;
+  vec3 colOuter;
+  vec3 colAccent;       // ringlets of another make
+  vec3 colDust;         // the fine dust, seen against the star
+  float opacity;
+  float innerEnd;       // where the inner band ends, 0..1 across the ring
+  float mainEnd;        // where the dense band ends
+  float narrow;         // 1: a few thin ringlets
+  float haze;           // 1: a smooth veil
+  float clumps;         // 1: broken into arcs
+  float sparkle;
 };
 uniform sampler2D sceneDepth; // opaque pass linear depth (zBufferL)
 
@@ -28,13 +40,13 @@ in vec3 objPos;
 
    Design goals across every angle & distance:
      * Far / oblique: sleek Saturn-like silhouette with razor-crisp C/B/A bands,
-       Cassini & Encke divisions, multi-scale ringlets, rich amber/gold/ice
-       color variation, subtle B-ring spokes, and a soft planet umbra/penumbra
+       Cassini & Encke divisions, multi-scale ringlets, each ring
+       the colours of what it is made of, subtle B-ring spokes, and a soft planet umbra/penumbra
        shadow cast cleanly across the ring.
      * Grazing / edge-on: continuous 3D volumetric thickness (never collapses to
        a razor line, never flips lighting discontinuously across y = 0).
-     * Backlit / dark side: dense B-ring core silhouettes richly in warm bronze
-       while translucent C/A ringlets glow with transmitted light and golden
+     * Backlit / dark side: dense B-ring core silhouettes richly in its own hue
+       while translucent C/A ringlets glow with transmitted light and
        forward-scattered silver-lining toward the star.
      * Up close / flying inside: zero discrete discs; sculpted 3D orbital-sheared
        dust wisps and clear pockets envelope the ship with comfortable visibility,
@@ -155,17 +167,13 @@ struct RingParams {
     float off13;
     float off14;
     float off15;
-    vec3 dusty;
-    vec3 gold;
-    vec3 ice;
-    vec3 baseColor;
+    vec3 shade;     // what light keeps after passing through the ring: its hue
 };
 
 RingParams buildRingParams() {
     RingParams rp;
-    float jitter = (ringRandom(1, 0) - 0.5) * 0.08;
-    rp.cEnd = 0.24 + jitter;
-    rp.bEnd = 0.61 + jitter * 0.5;
+    rp.cEnd = innerEnd;
+    rp.bEnd = mainEnd;
     float cassini = 0.055 + 0.032 * ringRandom(1, 1);
     rp.aStart = rp.bEnd + cassini;
     rp.encke = mix(rp.aStart, 1.0, 0.72 + 0.14 * ringRandom(1, 2));
@@ -183,11 +191,7 @@ RingParams buildRingParams() {
     rp.off14 = ringOffset(14);
     rp.off15 = ringOffset(15);
 
-    float icy = ringRandom(3, 0);
-    rp.dusty = vec3(0.68, 0.42, 0.24);
-    rp.gold  = vec3(0.92, 0.68, 0.42);
-    rp.ice   = vec3(0.84, 0.86, 0.88);
-    rp.baseColor = mix(mix(rp.dusty, rp.gold, 0.45 + 0.40 * ringRandom(3, 1)), rp.ice, icy * 0.52);
+    rp.shade = colMain / max(max(colMain.x, max(colMain.y, colMain.z)), 1e-3);
     return rp;
 }
 
@@ -228,7 +232,19 @@ void evalRingBand(
     float n3 = mix(0.5, vnoise1(rNorm * 840.0 + rp.off12), lodFine);
     float ringlets = 0.50 * n1 + 0.34 * n2 + 0.16 * n3;
     // Strong translucent-lane vs bright-ringlet contrast
-    tau *= 0.22 + 1.48 * smoothstep(0.10, 0.90, ringlets);
+    tau *= mix(0.22 + 1.48 * smoothstep(0.10, 0.90, ringlets), 0.96, haze);
+
+    // A few thin ringlets with next to nothing between them
+    if (narrow > 0.0) {
+        float strand = smoothstep(0.60, 0.72, fbm1(rNorm * 30.0 + rp.off13));
+        tau *= mix(1.0, 0.05 + 1.5 * mix(0.24, strand, lodCoarse), narrow);
+    }
+
+    // Broken into arcs and banks, longer round the planet than across the ring
+    if (clumps > 0.0) {
+        float bank = 0.6 * vnoise3(vec3(dirRot * 3.2, rNorm * 4.0)) + 0.4 * vnoise3(vec3(dirRot * 11.0, rNorm * 9.0 + 5.0));
+        tau *= mix(1.0, 0.12 + 1.6 * smoothstep(0.36, 0.68, bank), clumps);
+    }
 
     // Seamless radial spokes across the B ring (uses cos/sin dirRot -> zero atan seam!)
     float inB = band(rNorm, rp.cEnd + 0.03, rp.bEnd - 0.03, 0.03);
@@ -239,14 +255,16 @@ void evalRingBand(
 
     // Soft radial taper to exact zero at rMin and rMax
     tau *= smoothstep(0.0, 0.03, rNorm) * (1.0 - smoothstep(0.97, 1.0, rNorm));
-    tau = max(tau, 0.0);
+    tau = max(tau * opacity, 0.0);
 
-    // Rich warm-gold to dusty-rust to cool-ice ringlet color shifts
-    albedo = rp.baseColor;
-    albedo = mix(albedo * vec3(0.76, 0.62, 0.54), albedo, smoothstep(rp.cEnd - 0.035, rp.cEnd + 0.035, rNorm));
-    albedo = mix(albedo, albedo * vec3(0.90, 0.96, 1.06), smoothstep(rp.aStart, rp.aStart + 0.05, rNorm));
+    // Three bands of their own colours, with broad zones and fine ringlets
+    // of the accent all through them
+    albedo = mix(colInner, colMain, smoothstep(rp.cEnd - 0.05, rp.cEnd + 0.05, rNorm));
+    albedo = mix(albedo, colOuter, smoothstep(rp.aStart - 0.02, rp.aStart + 0.04, rNorm));
+    float zone = smoothstep(0.46, 0.74, fbm1(rNorm * 9.0 + rp.off15));
     float hue = mix(0.5, fbm1(rNorm * 135.0 + rp.off14), (0.45 + 0.55 * lodMid) * lodCoarse);
-    albedo *= mix(vec3(1.16, 0.82, 0.58), vec3(0.86, 0.96, 1.12), hue);
+    float strands = mix(0.3, smoothstep(0.42, 0.78, hue), lodCoarse);
+    albedo = mix(albedo, colAccent, clamp(0.55 * zone + 0.50 * strands, 0.0, 0.85));
     float fineTint = mix(0.5, vnoise1(rNorm * 460.0 + rp.off15), lodFine);
     albedo *= 0.76 + 0.48 * fineTint;
 }
@@ -406,9 +424,9 @@ void marchSegment(
         float directTrans = exp(-sunColTau * 0.82);
         float multiScatter = 0.14 + 0.28 * exp(-sunColTau * 0.24);
 
-        // 3D cloud self-shading: sunlit crests brighter, dense underbellies richer amber
+        // 3D cloud self-shading: sunlit crests brighter, dense underbellies richer in hue
         float cloudShade = mix(1.0, 0.62 + 0.65 * smoothstep(0.25, 0.80, cloudHi) * (0.4 + 0.6 * directTrans), nearDetail);
-        vec3 shadowTint = mix(vec3(0.95, 0.66, 0.42), vec3(1.0), directTrans);
+        vec3 shadowTint = mix(rp.shade, vec3(1.0), directTrans);
 
         // Subtle cool-blue planetshine inside the planet's eclipse umbra
         float nearPlanet = (rPlanet > 0.0) ? (1.0 - smoothstep(rPlanet, rMax, r)) : 0.0;
@@ -419,9 +437,9 @@ void marchSegment(
 
         // Luminous scattered dust halo so thin translucent bands still shimmer brightly
         float glowStrength = sqrt(max(1.0 - exp(-tau * 1.15), 0.0)) * pShadow;
-        sampleColor += rp.gold * glowStrength * (0.09 + 0.14 * directTrans + 0.40 * forwardLobe * exp(-sunColTau * 0.30));
+        sampleColor += colDust * glowStrength * (0.09 + 0.14 * directTrans + 0.40 * forwardLobe * exp(-sunColTau * 0.30));
 
-        // Subtle saturation lift so warm gold/rust/ice bands read richly after tonemapping
+        // Subtle saturation lift so the bands read richly after tonemapping
         sampleColor = max(mix(vec3(lum(sampleColor)), sampleColor, 1.22), vec3(0.0));
 
         // 3D volumetric ice-crystal glints suspended in depth up close
@@ -442,7 +460,7 @@ void marchSegment(
                 float glint = 0.35 + 0.65 * pow(abs(dot(crystalN, halfVec)), 5.0);
                 vec3 tint = mix(vec3(1.0, 0.88, 0.70), vec3(0.76, 0.90, 1.0), hash31(cell + ivec3(31, 11, 2)));
                 float sBoost = twinkle * glint * glintVis * pShadow * vertGauss;
-                sampleColor += tint * sBoost * 2.4;
+                sampleColor += tint * sBoost * 2.4 * sparkle;
             }
         }
 

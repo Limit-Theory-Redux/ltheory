@@ -2,7 +2,8 @@
   test-planet-recipes: headless tests of the planet recipes
   (script/Shared/Rendering/PlanetRecipes.lua): every recipe sets every
   bake parameter and look field with a sane value, only real planet types
-  have one, and a seed always makes the same recipe.
+  have one, and a seed always makes the same recipe. The same for the rings'
+  (script/Shared/Rendering/RingRecipes.lua).
 
   Usage:
       luajit tools/test-planet-recipes.lua
@@ -29,6 +30,7 @@ HeadlessEnv.setup({ repoRoot = repoRoot, quietWarn = true })
 dofile(repoRoot .. "/script/Enums/Gen.lua")
 
 local PlanetRecipes = require("Shared.Rendering.PlanetRecipes")
+local RingRecipes = require("Shared.Rendering.RingRecipes")
 
 local passed = 0
 local failed = 0
@@ -151,6 +153,38 @@ do
     end
     check(minerals >= 4, "the moons' minerals were read from ores.toml")
     check(PlanetRecipes.moon("Unheard-of", RNG.Create(1)) ~= nil, "an unknown mineral is still a moon")
+end
+
+-- Rings: every kind round every planet type (and round none) sets every look
+-- field the material takes, the same for the same seed
+do
+    local f = assert(io.open(repoRoot .. "/script/Shared/Rendering/PlanetMaterials.lua", "r"))
+    local src = f:read("*a")
+    f:close()
+    local ringTypes = { Enums.Gen.AsteroidRingTypes.Rocky, Enums.Gen.AsteroidRingTypes.Icy }
+    local planets = PlanetRecipes.types()
+    planets[#planets + 1] = "NotAType"
+    for _, ringType in ipairs(ringTypes) do
+        for _, planetType in ipairs(planets) do
+            local label = ringType .. " ring of " .. planetType
+            for seed = 1, 20 do
+                local ring = RingRecipes.make(ringType, planetType, RNG.Create(seed))
+                local again = RingRecipes.make(ringType, planetType, RNG.Create(seed)) --[[@as table<string, number|Vec3f>]]
+                for name, value in pairs(ring --[[@as table<string, number|Vec3f>]]) do
+                    check(finite(value), ("%s seed %d sets %s"):format(label, seed, name))
+                    check(src:find("look." .. name, 1, true) ~= nil, "PlanetMaterials.ring passes look." .. name)
+                    local other = again[name]
+                    check(type(value) == "number" and value == other
+                        or type(value) == "table" and value.x == other.x and value.y == other.y and value.z == other.z,
+                        ("%s: %s is the same for the same seed"):format(label, name))
+                end
+                check(ring.innerEnd > 0 and ring.mainEnd > ring.innerEnd and ring.mainEnd < 0.9,
+                    label .. ": its bands are in order, with room for the gap and the outer band")
+                local shadow = RingRecipes.shadow(ring)
+                check(shadow > 0 and shadow <= 1, label .. ": its shadow is within bounds")
+            end
+        end
+    end
 end
 
 check(PlanetRecipes.make(nil, RNG.Create(1)) == nil, "no type, no recipe")

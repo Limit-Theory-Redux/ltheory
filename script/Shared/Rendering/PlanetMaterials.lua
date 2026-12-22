@@ -77,10 +77,10 @@ end
 ---@param innerRadius number
 ---@param outerRadius number
 ---@param seed GameSeed the ring entity's seed
----@param layers integer|nil kept for backwards compatibility
+---@param look RingLook its recipe's (RingRecipes.lua)
 ---@param sigma number|nil vertical Gaussian spread about the ring plane
 ---@param planetRadius number|nil parent planet radius (for umbra shadow & occlusion)
-function PlanetMaterials.ring(matRing, innerRadius, outerRadius, seed, layers, sigma, planetRadius)
+function PlanetMaterials.ring(matRing, innerRadius, outerRadius, seed, look, sigma, planetRadius)
     local p = matRing:params()
     local width = math.max(outerRadius - innerRadius, 0.1)
     p.rMin = innerRadius
@@ -88,7 +88,10 @@ function PlanetMaterials.ring(matRing, innerRadius, outerRadius, seed, layers, s
     p.seed = tonumber(seed) or 0
     p.ringHeight = (sigma and sigma > 0) and sigma or (width * 0.015)
     p.planetRadius = (planetRadius and planetRadius > 0) and planetRadius or (innerRadius * 0.55)
-    p.layers = layers or 1
+    p.colInner, p.colMain, p.colOuter = look.colInner, look.colMain, look.colOuter
+    p.colAccent, p.colDust = look.colAccent, look.colDust
+    p.opacity, p.innerEnd, p.mainEnd = look.opacity, look.innerEnd, look.mainEnd
+    p.narrow, p.haze, p.clumps, p.sparkle = look.narrow, look.haze, look.clumps, look.sparkle
     local depthTex = getSceneDepth()
     if depthTex then
         matRing:setTexture("sceneDepth", depthTex, Samplers.Point, false)

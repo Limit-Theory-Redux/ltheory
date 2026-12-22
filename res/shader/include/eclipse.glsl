@@ -32,9 +32,9 @@ float eclipse(vec3 p, vec3 L, vec4 a, vec4 b, vec4 c) {
 
 // The light let through a planet's ring on its way to `p` (planet centre
 // `centre`): `plane` xyz the ring plane's normal, w its inner radius (0: no
-// ring), `outer` its outer radius. The band is striped like the ring's own
+// ring), `outer` its outer radius, `strength` how dark it is. The band is striped like the ring's own
 // gaps, thinner at its edges.
-float ringShadow(vec3 p, vec3 L, vec3 centre, vec4 plane, float outer) {
+float ringShadow(vec3 p, vec3 L, vec3 centre, vec4 plane, float outer, float strength) {
   if (plane.w <= 0.0) return 1.0;
   float facing = dot(L, plane.xyz);
   if (abs(facing) < 1e-4) return 1.0;
@@ -45,7 +45,7 @@ float ringShadow(vec3 p, vec3 L, vec3 centre, vec4 plane, float outer) {
   if (u <= 0.0 || u >= 1.0) return 1.0;
   float edges = smoothstep(0.0, 0.08, u) * smoothstep(1.0, 0.9, u);
   float stripes = 0.55 + 0.45 * sin(u * 61.0) * sin(u * 17.0 + 1.3);
-  return 1.0 - 0.75 * edges * stripes;
+  return 1.0 - 0.75 * strength * edges * stripes;
 }
 
 #endif

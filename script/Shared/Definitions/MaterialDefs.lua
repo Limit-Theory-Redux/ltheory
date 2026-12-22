@@ -197,7 +197,8 @@ MaterialType {
 
 ---@class Materials
 ---@field PlanetRing MaterialType
--- Per instance: rMin, rMax, ringHeight, planetRadius, seed; sceneDepth bound automatically.
+-- Per instance: rMin, rMax, ringHeight, planetRadius, seed and its look (PlanetMaterials.ring);
+-- sceneDepth bound automatically.
 MaterialType {
     name     = "PlanetRing",
     timedPass = "PlanetRing",
@@ -215,7 +216,6 @@ MaterialType {
         twistFactor   = 0.25,
         enableDebug   = 0,
         debugMode     = 0,
-        layers        = 1,
     },
     textures = {
         sceneDepth = { sampler = Samplers.Point },
