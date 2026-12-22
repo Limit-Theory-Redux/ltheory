@@ -474,7 +474,6 @@ function AsteroidProcMesh.rollSurface(seed, composition, albedo, archetype)
     end
     local function draw(r) return range(srng, r[1], r[2]) end
     return {
-        compId = comp.id,
         seed = srng:getUniformRange(0, 100),
         regolith = draw(comp.regolithAmount) * draw(ground.regolith),
         metal = draw(comp.metal),
@@ -1465,13 +1464,17 @@ end
 
 -- Metres in a game unit: the ground's stones are sized by the metre.
 local metresPerUnit
+local UserSettings
 
 --- Write the spec's surface into a params block with `surfA` to `surfE` (include/asteroid_surface.glsl:
 --- the asteroid_proc materials' MaterialParams, the belt's InstanceParams, the debris' blocks).
+--- How fine the ground is drawn (surfA.x) is the Asteroid Detail setting's now; a block kept longer than a frame
+--- takes it from its draw instead.
 function AsteroidProcMesh.writeSurface(p, spec)
     metresPerUnit = metresPerUnit or 1 / require("Config.Gen.UniverseScaleConfig"):toGameUnits(1, "starSystem")
+    UserSettings = UserSettings or require("Shared.UserSettings")
     local s = spec.surface
-    vec4(p.surfA, s.compId, s.seed, s.regolith, s.metal)
+    vec4(p.surfA, UserSettings.asteroidGround(), s.seed, s.regolith, s.metal)
     vec4(p.surfB, s.rock[1], s.rock[2], s.rock[3], s.albedo)
     vec4(p.surfC, s.regolithTint[1], s.regolithTint[2], s.regolithTint[3], s.ice)
     vec4(p.surfD, s.boulders, s.craters, s.blocks, metresPerUnit)

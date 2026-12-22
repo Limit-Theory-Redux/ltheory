@@ -11,7 +11,7 @@ The system is `AsteroidDebrisSystem` (`script/Modules/CelestialObjects/Systems/`
 `AsteroidDebris` component on one render entity; the config is
 `script/Config/Render/AsteroidDebrisConfig.lua` (`Config.render.asteroidDebris`). The game enables
 it for every game; **Settings > Graphics > Asteroid Detail** picks Off, Low, Medium (the default) or
-High.
+High. The same setting sets how fine the ground of every asteroid is drawn (`doc/script/asteroids.md`, Cost).
 
 ## What is drawn
 

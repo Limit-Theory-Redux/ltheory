@@ -163,6 +163,21 @@ eight cells round a point with one cheap hash each, and works out only the two s
 for their size (`asStone`). What breaks the straight edges is a few sines (`asBend`). Cracks and frost stop
 early where there can be none.
 
+How many layers show follows from the size on screen, not from the number of rocks. For a rock of 1 km radius,
+with each sort counted as craters + blocks + stones (blocks only on bare ground):
+
+| View (1080 lines) | High | Medium | Off, Low |
+|---|---|---|---|
+| Its ground from 40 m up | 3 + 3 + 6 | 3 + 3 + 5 | 3 + 3 + 3 |
+| Filling the screen | 3 + 3 + 2 | 3 + 3 + 2 | 3 + 2 + 1 |
+| 200 pixels across | 2 + 2 + 1 | 2 + 1 + 0 | 1 + 0 + 0 |
+| 64 pixels across | 1 + 1 + 0 | 1 + 0 + 0 | none |
+| 20 pixels across, most of a belt | none | none | none |
+
+**Settings > Graphics > Asteroid Detail** (`UserSettings.asteroidDetails`, `ground`) sets this through `surfA.x`:
+a lower one needs up to four times the pixels before a layer shows, and has fewer sizes of stones. Grit, which
+costs the same everywhere, takes the place of what is left out.
+
 **Composition** (`compositions`) sets the colours and how the ground takes light:
 
 | Composition | Rock | Extra |

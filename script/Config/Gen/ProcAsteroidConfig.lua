@@ -103,16 +103,16 @@ Config.gen.asteroids = {
     -- brightness: C bodies mix dark and bright ones), streaks (down steep ground, where dust slid
     -- off), fresh (how bright rock a young crater laid open is).
     compositions = {
-        C = { id = 0, rock = { 0.044, 0.045, 0.048 }, regolith = { 0.051, 0.051, 0.053 }, albedo = { 0.8, 1.05 },
+        C = { rock = { 0.044, 0.045, 0.048 }, regolith = { 0.051, 0.051, 0.053 }, albedo = { 0.8, 1.05 },
               regolithAmount = { 0.5, 0.9 }, metal = { 0.0, 0.0 }, ice = { 0.0, 0.0 }, jitter = 0.03,
               tone = { 0.7, 1.0 }, streaks = { 0.1, 0.35 }, fresh = { 0.3, 0.6 } },
-        S = { id = 1, rock = { 0.235, 0.182, 0.126 }, regolith = { 0.262, 0.200, 0.136 }, albedo = { 0.8, 1.05 },
+        S = { rock = { 0.235, 0.182, 0.126 }, regolith = { 0.262, 0.200, 0.136 }, albedo = { 0.8, 1.05 },
               regolithAmount = { 0.4, 0.85 }, metal = { 0.0, 0.0 }, ice = { 0.0, 0.0 }, jitter = 0.04,
               tone = { 0.3, 0.6 }, streaks = { 0.3, 0.7 }, fresh = { 0.6, 1.0 } },
-        M = { id = 2, rock = { 0.098, 0.104, 0.110 }, regolith = { 0.105, 0.106, 0.106 }, albedo = { 0.8, 1.05 },
+        M = { rock = { 0.098, 0.104, 0.110 }, regolith = { 0.105, 0.106, 0.106 }, albedo = { 0.8, 1.05 },
               regolithAmount = { 0.15, 0.4 }, metal = { 0.7, 1.0 }, ice = { 0.0, 0.0 }, jitter = 0.03,
               tone = { 0.3, 0.6 }, streaks = { 0.1, 0.3 }, fresh = { 0.4, 0.8 } },
-        D = { id = 3, rock = { 0.052, 0.037, 0.028 }, regolith = { 0.058, 0.042, 0.032 }, albedo = { 0.8, 1.05 },
+        D = { rock = { 0.052, 0.037, 0.028 }, regolith = { 0.058, 0.042, 0.032 }, albedo = { 0.8, 1.05 },
               regolithAmount = { 0.5, 0.9 }, metal = { 0.0, 0.0 }, ice = { 0.3, 0.75 }, jitter = 0.04,
               tone = { 0.4, 0.8 }, streaks = { 0.2, 0.5 }, fresh = { 0.4, 0.8 } },
     },

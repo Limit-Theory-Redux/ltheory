@@ -10,7 +10,7 @@
    colour, roughness and material. AsteroidProcMesh.writeSurface writes the
    parameter vectors per variant (Config.gen.asteroids.compositions and
    `grounds`):
-     surfA  x composition (0 C, 1 S, 2 M, 3 D), y seed, z regolith amount, w bare metal
+     surfA  x how fine the ground is (0..1, the Asteroid Detail setting), y seed, z regolith amount, w bare metal
      surfB  rgb rock tint, w albedo
      surfC  rgb regolith tint, w ice amount
      surfD  x boulders, y craters, z blocks (0 loose rubble .. 1 jointed rock), w metres per game unit
@@ -161,6 +161,12 @@ AsSurface asteroidSurface(vec3 p, vec3 n, vec3 px, vec3 py, vec3 view, float met
   float foot = max(max(length(px), length(py)), 1e-7);
   // What the layers of cells go by: on ground seen at a slant, a little finer than its longest side
   float fine = clamp(min(length(px), length(py)), 0.6 * foot, foot);
+  // At a lower Asteroid Detail a layer needs up to 4 times the pixels to show, and there are fewer sizes of
+  // stones: 7, 5 at 0.6, 3 at none. Grit takes the place of those left out
+  float detail = saturate(surfA.x);
+  float coarse = mix(4.0, 1.0, detail);
+  fine *= coarse;
+  most = min(most, int(3.5 + 4.0 * detail));
   AsGround g = AsGround(n, 0.0, 1.0, 1.0, 0.0, 0.0, 1.0, vec3(0.0));
 
   // Broad patches: what is dusty and what is bare, and the rock's own mottling
@@ -195,9 +201,9 @@ AsSurface asteroidSurface(vec3 p, vec3 n, vec3 px, vec3 py, vec3 view, float met
                salt + 41u + uint(i));
       cell *= 0.4;
     }
-    float seen = asSeen(0.1, foot);
+    float seen = asSeen(0.1, foot * coarse);
     if (seen > 0.0) asCracks(g, p, 0.24, bareRock, seen, salt + 61u);
-    seen = asSeen(0.03, foot);
+    seen = asSeen(0.03, foot * coarse);
     if (seen > 0.0) asCracks(g, p, 0.07, bareRock, seen, salt + 62u);
   }
 

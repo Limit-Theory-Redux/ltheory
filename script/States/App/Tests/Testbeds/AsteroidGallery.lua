@@ -26,6 +26,7 @@
 -- LTHEORY_ASTEROID_VIEW=grid|turntable|close|surface|ores|palette|belt,
 -- LTHEORY_ASTEROID_RADIUS=<m> every rock's radius (5000): its surface's detail follows its true size,
 -- LTHEORY_ASTEROID_ORE=<item> another ore on the close-up, LTHEORY_ASTEROID_CAM=<yaw,pitch> its camera angle,
+-- LTHEORY_ASTEROID_DETAIL=1..4 the Asteroid Detail setting (Off, Low, Medium, High),
 -- LTHEORY_ASTEROID_CARVE=1 every rock large with a carved cave, a close-up turned to look into its mouth.
 
 local Application             = require("States.Application")
@@ -362,6 +363,7 @@ function AsteroidGalleryTestbed:onInit()
     self.star = star
 
     self.seed = tonumber(os.getenv("LTHEORY_ASTEROID_SEED")) or 1
+    GameState.render.asteroidDetail = tonumber(os.getenv("LTHEORY_ASTEROID_DETAIL")) or GameState.render.asteroidDetail
     self:listRocks()
 
     local camera = CameraEntity()
