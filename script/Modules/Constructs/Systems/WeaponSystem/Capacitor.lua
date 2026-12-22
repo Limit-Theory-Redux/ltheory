@@ -11,12 +11,6 @@ return function(WeaponSystemClass, D)
     local ROOT_EPSILON = D.ROOT_EPSILON
     local clamp = D.clamp
 
----@class CapacitorCandidate
----@field bankId string|nil
-
----@class CapacitorDemand
----@field sizeOrder integer|nil
-
 ---@param ownerKey string|nil
 ---@return string|nil
 local function normalizeReservationOwner(ownerKey)

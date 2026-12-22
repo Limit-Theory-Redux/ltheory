@@ -94,9 +94,8 @@ local conditionHandlers = {
     [Enums.Gen.Condition.StarType] = function(rng, rule, context)
         local starType = context:get("starType")
         if not starType then return nil end
-        ---@type { min: number, max: number }|nil
         local typeRules = rule.condition.types[starType]
-        if typeRules then
+        if typeRules and typeRules.min and typeRules.max then
             return rng:getUniformRange(typeRules.min, typeRules.max)
         end
         return nil

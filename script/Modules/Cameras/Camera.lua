@@ -191,8 +191,10 @@ function Camera:entityToScreenRect(entity)
         local ndc  = self:viewToNDC(vs)
         local ss   = self:ndcToScreen(ndc)
 
-        xMin, yMin = min(xMin, ss.x), min(yMin, ss.y)
-        xMax, yMax = max(xMax, ss.x), max(yMax, ss.y)
+        if ss.x < xMin then xMin = ss.x end
+        if ss.y < yMin then yMin = ss.y end
+        if ss.x > xMax then xMax = ss.x end
+        if ss.y > yMax then yMax = ss.y end
     end
 
     return xMin, yMin, xMax - xMin, yMax - yMin
