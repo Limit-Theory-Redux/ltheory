@@ -582,7 +582,16 @@ InGame:addContent({
 })
 
 -- Fleet order radial wheel (hold middle mouse in flight): after UIMouse.beginFrame() and under solid()
-InGame:addContent({ render = function() solid(); FleetOrderWheel.render() end })
+InGame:addContent({
+    render = function()
+        if hudVisible() then
+            solid()
+            FleetOrderWheel.render()
+        else
+            FleetOrderWheel.reset()
+        end
+    end
+})
 
 -- The galaxy map's search box, over the map (the map is drawn under the UI)
 local GalaxyMap = require("Modules.Navigation.Systems.GalaxyMap")
