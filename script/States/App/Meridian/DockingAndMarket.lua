@@ -274,6 +274,7 @@ function Meridian:completeDockPlayer(dock)
     -- things) inside a station
     require("Modules.Constructs.Systems.TravelDriveSystem"):reset(self.playerShip)
     if self.cloak.active then self:setCloak(false) end
+    require("Modules.Sensors.MeridianSensors"):clearPulseExposure()
     AutoPilotSystem:disengage(self.playerShip)
     self.course = nil
     local rb = self.playerShip:get(PhysicsComponents.RigidBody):getRigidBody()
@@ -290,6 +291,7 @@ function Meridian:completeDockPlayer(dock)
     if defense then defense:setCurrentShield(defense:getMaxShield()) end
 
     self.docked = dock
+    require("Modules.NPC.Renown"):resetStreak()
     -- What was picked up out there stays out there: the loot cards close
     require("UI.HmGui.Views.Gameplay.AckAlertsPanel").clear()
     ShipVoice.play("docking_complete", { skipCue = true })
@@ -372,7 +374,7 @@ function Meridian:recordMarketIntel()
             local book = dock.entity:get(EconomyComponents.OrderBook)
             if book then
                 MarketIntel:record(dock.key, self.currentSystemId or 1, dock.label,
-                    book --[[@as OrderBookComponent]], self.simTime or 0)
+                    book, self.simTime or 0)
             end
         end
     end

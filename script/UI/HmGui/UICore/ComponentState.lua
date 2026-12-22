@@ -20,6 +20,9 @@ ComponentState.__index = ComponentState
 ---@field selected Color
 ---@field [string] Color
 
+---@alias UIComponentCallbackArg UIComponentState|UIComponent|number|boolean|string|nil
+---@alias UIComponentStateValue boolean|number|string|Color|Vec2f|ResponsiveSize|TextData|UIComponent|UIComponentColor|UIComponentFont|SFXObject|GuiLayoutType|table<string|integer, UIComponentStateValue>|fun(...: UIComponentCallbackArg): UIComponentStateValue|nil
+
 --- Every constructor argument, wrapped as a getter: a value is returned as is,
 --- a function is called (so a component can take live values).
 ---@class UIComponentState
@@ -51,13 +54,11 @@ ComponentState.__index = ComponentState
 ---@field scrollbarBackgroundColor fun(): Color
 ---@field scrollbarKnobColor fun(): Color
 ---@field layoutType fun(): GuiLayoutType
----@field callback fun(...: TableVal|nil): TableVal|nil
----@field sound fun(): { play: fun(self: table<string, TableVal>, volume?: number) }
+---@field callback fun(...: UIComponentCallbackArg)
+---@field sound fun(): SFXObject
 ---@field thickness fun(): number
 ---@field selections fun(): string[]
 ---@field toolTip fun(): UIComponent
----@field listSelector fun(): UIComponentListSelector
----@field dropdownComponent fun(): UIComponentScrollArea
 ---@field scale fun(): number
 ---@field showContainer fun(): boolean
 ---@field showGrid fun(): boolean
@@ -94,12 +95,13 @@ ComponentState.__index = ComponentState
 ---@field scrollbarVisibilityFadeTimeMs fun(): number
 ---@field scrollScale fun(): number
 ---@field scrollbarSize fun(): number
----@field renderItem fun(item: TableVal, index: integer): UIComponent|nil
----@field [string] fun(...: TableVal): TableVal|nil
+---@field renderItem fun(self: UIComponentListSelector, selectedIndex: number)
+---@field [string] fun(...: UIComponentCallbackArg): UIComponentStateValue|nil
 
 ---@class UIComponentStateConstructor
 ---@field visible? boolean|(fun(): boolean)
----@field [string] TableVal|nil
+---@field color? Color|(fun(): Color)|table<string, Color|{ border: Color, checked: Color, notChecked: Color }|nil>
+---@field [string] UIComponentStateValue|nil
 
 ---returns a text object
 ---@param args UIComponentStateConstructor
@@ -114,7 +116,7 @@ function ComponentState:new(args)
 
     ---@class UIComponentState
     local newState = {}
-    for index, arg in pairs(args --[[@as table<string, TableVal>]]) do
+    for index, arg in pairs(args) do
         newState[index] = function(...)
             if type(arg) == "function" then
                 return arg(...)

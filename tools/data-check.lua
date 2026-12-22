@@ -71,6 +71,18 @@ if not okComms then
     io.stderr:write(tostring(commsErr) .. "\n")
     os.exit(1)
 end
+local ExplorationData = require("Shared.Data.ExplorationData")
+local okSalvage, salvageCfg = pcall(ExplorationData.salvage)
+if not okSalvage then
+    io.stderr:write(tostring(salvageCfg) .. "\n")
+    os.exit(1)
+end
+local BalanceData = require("Shared.Data.BalanceData")
+local okNpcs, npcsData = pcall(BalanceData.npcs)
+if not okNpcs then
+    io.stderr:write(tostring(npcsData) .. "\n")
+    os.exit(1)
+end
 local Items, Productions, Fittings, Hulls = reg.Items, reg.Productions, reg.Fittings, reg.Hulls
 
 --- Every item, by id.
@@ -354,6 +366,18 @@ for _, role in ipairs(LootData.roles()) do
     end
 end
 table.sort(warnings)
+
+-- Salvage archetype guard roles must reference valid NPC roles in res/data/npcs.toml
+local npcRoles = (npcsData.npc and npcsData.npc.roles) or {}
+for _, archKey in ipairs(salvageCfg.archetypeOrder) do
+    local arch = salvageCfg.archetypes[archKey]
+    for i, role in ipairs(arch.guardRoles or {}) do
+        if not npcRoles[role] then
+            problem("res/data/salvage.toml: [archetypes.%s].guard_roles[%d] references unknown NPC role '%s' (see npcs.toml)",
+                archKey, i, tostring(role))
+        end
+    end
+end
 
 print(string.format("items %d (next id %d), recipes %d (next id %d), modules %d (next id %d), ore compositions %d, loot tables %d, polity doctrines %d/%d/%d",
     #itemIds, nextId(itemIds), #recipeIds, nextId(recipeIds), #moduleIds, nextId(moduleIds), #OreData.keys(),

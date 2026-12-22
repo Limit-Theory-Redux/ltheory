@@ -275,6 +275,7 @@ function SaveCodec.decode(bytes)
 
     ---@type fun(depth: integer): TableVal|nil
     local readValue
+    ---@param depth integer
     readValue = function(depth)
         if depth > 200 then fail("data nested too deep") end
         local tag = readByte()

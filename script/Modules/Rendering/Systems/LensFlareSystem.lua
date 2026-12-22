@@ -6,7 +6,7 @@ local RenderCoreSystem  = require("Modules.Rendering.Systems.RenderCoreSystem")
 -- The flare adds onto the pass it is drawn in.
 ---@type PipelineState
 local flareState = { vertex = VertexLayout.Fullscreen, blend = BlendMode.Additive }
----@type ShaderBlockType
+---@type ShaderBlockType<ShaderParams>
 local paramsType
 
 local DEFAULT_COLOR = Color(1.0, 0.9, 0.7, 1.0)
@@ -114,7 +114,6 @@ function LensFlareSystem:drawAt(worldPos, opts)
     for _, entry in ipairs(opts.occluders or {}) do
         local entTransform = entry.entity:get(PhysicsComponents.Transform)
         if entTransform then
-            ---@cast entTransform TransformComponent
             local entPos = entTransform:getPos()
             local tx, ty, tz = entPos.x - cx, entPos.y - cy, entPos.z - cz
             local along = tx * ldx + ty * ldy + tz * ldz
@@ -198,7 +197,8 @@ function LensFlareSystem:drawAt(worldPos, opts)
     if not sceneDepth then return end
 
     -- Draw lens flare: one additive fullscreen quad in the open pass
-    local resX, resY = Window:width(), Window:height()
+    local resX = (RenderCoreSystem.ssResX and RenderCoreSystem.ssResX > 0) and RenderCoreSystem.ssResX or Window:width()
+    local resY = (RenderCoreSystem.ssResY and RenderCoreSystem.ssResY > 0) and RenderCoreSystem.ssResY or Window:height()
     local tint = opts.color and Color.from(opts.color) or DEFAULT_COLOR
     local shader = Cache.Shader('fullscreen_ndc', 'filter/lensflare')
     paramsType = paramsType or shader:blockType('Params')

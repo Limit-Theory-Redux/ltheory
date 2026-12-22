@@ -106,13 +106,30 @@ do
             clashingActions = function() return {} end,
         }
     end)
-    HeadlessEnv.setPreload("States.ApplicationBindings", function()
+    HeadlessEnv.setPreload("Input.ActionBindings.AppActions", function()
+        local ActionBindingMod = require("Input.ActionBinding")
+        local ControlMod = require("Input.Control")
         return {
-            Escape = buttonTable.KeyboardEscape,
-            Pause = buttonTable.KeyboardP,
-            ToggleHUD = buttonTable.KeyboardF11,
-            Screenshot = buttonTable.KeyboardF12,
-            ToggleWireframe = buttonTable.KeyboardF4,
+            Escape = ActionBindingMod({
+                label = "Pause menu", group = "General",
+                keyboard = { ControlMod.Single(buttonTable.KeyboardEscape) },
+            }),
+            Pause = ActionBindingMod({
+                label = "Pause", group = "General",
+                keyboard = { ControlMod.Single(buttonTable.KeyboardPause) },
+            }),
+            ToggleHUD = ActionBindingMod({
+                label = "Toggle HUD", group = "General",
+                keyboard = { ControlMod.Single(buttonTable.KeyboardF9) },
+            }),
+            Screenshot = ActionBindingMod({
+                label = "Screenshot", group = "General",
+                keyboard = { ControlMod.Single(buttonTable.KeyboardF12) },
+            }),
+            ToggleWireframe = ActionBindingMod({
+                label = "Physics wireframes", group = "Debug",
+                keyboard = { ControlMod.Single(buttonTable.KeyboardF11) },
+            }),
         }
     end)
 

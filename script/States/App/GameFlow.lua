@@ -92,8 +92,12 @@ end
 ---@param game Meridian
 ---@return string
 function GameFlow.fromFlags(game)
-    if game.pendingStart then return P.Starting end
-    if game.pendingLoad then return P.Loading end
+    local build = game._sceneBuild
+    if build then
+        if build.kind == "start" then return P.Starting end
+        if build.kind == "load" then return P.Loading end
+        if build.kind == "jump" then return P.Jumping end
+    end
     if game.jump or game.jumpDepart then return P.Jumping end
     if game.playerDead then return P.Dead end
     if not game.playerShip then return P.Menu end

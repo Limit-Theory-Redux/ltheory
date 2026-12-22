@@ -11,13 +11,13 @@ local Primitive = require("Shared.Gen.Primitive")
 local impactMesh
 ---@type Shader|nil
 local impactShader
----@type ShaderBlockType|nil
+---@type ShaderBlockType<DrawBlockData>|nil
 local DrawBlock
 ---@type Mesh|nil
 local shieldMesh
 ---@type Shader|nil
 local shieldShader
----@type ShaderBlockType|nil
+---@type ShaderBlockType<DrawBlockData>|nil
 local ShieldBlock
 
 ---@type table<Entity, { of: Entity, dir: Vec3f }> the shield an impact struck (weak: goes with the effect)
@@ -60,10 +60,10 @@ local function renderShield(pass, shield, color, fade, eye)
     if hLen > 1e-6 then hx, hy, hz = hx / hLen, hy / hLen, hz / hLen else hx, hy, hz = 0, 0, 1 end
 
     ---@cast shieldShader Shader
-    ---@cast ShieldBlock ShaderBlockType
+    ---@cast ShieldBlock -nil
     ---@cast shieldMesh Mesh
     pass:setPipeline(Pipelines.get(shieldShader, Pipelines.Additive))
-    local d = pass:alloc(ShieldBlock) --[[@as DrawBlockData]]
+    local d = pass:alloc(ShieldBlock)
     local m = d.mWorld
     m[0], m[1], m[2], m[3] = rt.x * rx, rt.y * rx, rt.z * rx, 0
     m[4], m[5], m[6], m[7] = up.x * ry, up.y * ry, up.z * ry, 0
@@ -124,10 +124,10 @@ local function render(entity, blendMode)
     -- block (group 2) carries the transform and the sprite parameters.
     local pass = Renderer:currentPass()
     ---@cast impactShader Shader
-    ---@cast DrawBlock ShaderBlockType
+    ---@cast DrawBlock -nil
     ---@cast impactMesh Mesh
     pass:setPipeline(Pipelines.get(impactShader, Pipelines.Additive))
-    local d = pass:alloc(DrawBlock) --[[@as DrawBlockData]]
+    local d = pass:alloc(DrawBlock)
     local m = d.mWorld
     m[0], m[5], m[10], m[15] = 1, 1, 1, 1
     m[12], m[13], m[14] = dx, dy, dz

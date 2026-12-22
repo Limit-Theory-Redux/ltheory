@@ -10,6 +10,7 @@ return function(MeridianClass, D)
     local Repro = require('Shared.Tools.Repro')
     local GameRules = require('Shared.GameRules')
     local SaveError = require('Shared.Save.SaveError')
+    local StateMachine = require('Shared.Helpers.StateMachine')
     local MusicDirector = D.MusicDirector
     local UIRouter = D.UIRouter
     local UIPageGameplay = D.UIPageGameplay
@@ -53,6 +54,33 @@ return function(MeridianClass, D)
     ---@return string
     local function phaseBlockReason(phase)
         return (phase and PHASE_BLOCK_REASONS[phase]) or "not available right now"
+    end
+
+    --- Cooperative scene build lifecycle:
+    ---
+    ---   idle ---> waiting_frames ---> building ---> idle
+    ---     |                                 |
+    ---     '----------> building ------------+---> waiting_frames (cross-system load)
+    ---@enum SceneBuildPhase
+    local BuildPhase = {
+        Idle          = "idle",
+        WaitingFrames = "waiting_frames",
+        Building      = "building",
+    }
+
+    local BUILD_TRANSITIONS = {
+        [BuildPhase.Idle]          = { [BuildPhase.WaitingFrames] = true, [BuildPhase.Building] = true },
+        [BuildPhase.WaitingFrames] = { [BuildPhase.Building] = true, [BuildPhase.Idle] = true },
+        [BuildPhase.Building]      = { [BuildPhase.Idle] = true, [BuildPhase.WaitingFrames] = true },
+    }
+
+    ---@param self Meridian
+    ---@return StateMachine
+    local function sceneBuildFsm(self)
+        if not self._sceneBuildFsm then
+            self._sceneBuildFsm = StateMachine.new("SceneBuild", BuildPhase.Idle, BUILD_TRANSITIONS)
+        end
+        return self._sceneBuildFsm
     end
 
 ------------------------------------------------------------------------------
@@ -138,16 +166,83 @@ function Meridian:loadGame(slot)
         steps = { "Locating your beacon", "Rebuilding the star system", "Restocking the stations",
             "Bringing your ship online" },
     })
-    self.pendingLoad = {
-        state = state,
-        seed = SaveGame.unpackSeed(state.game.seed),
-        scenario = Scenarios.find(state.game and state.game.scenario, state.game and state.game.settings)
-            or Scenarios.default,
-        slot = slot,
-        fromBackup = fromBackup,
-        frames = REBUILD_DELAY_FRAMES,
-    }
+    local seed = SaveGame.unpackSeed(state.game.seed)
+    local scenario = Scenarios.find(state.game and state.game.scenario, state.game and state.game.settings)
+        or Scenarios.default
+    ---@async
+    local function build()
+        -- The pilot goes on saving into its own slot
+        self.saveSlot = slot
+        self.loading, self.startingUp = true, true
+        self:startGame(seed, scenario, state)
+        self.loading, self.startingUp = false, false
+        -- A save in another system goes on to it (a jump, its own build)
+        if not self.jump then LoadingScreen.finish() end
+        self:welcome(true)
+        if fromBackup then
+            self:notify("The last save was damaged: the one before it was loaded.", { 1.0, 0.7, 0.3 })
+        end
+    end
+    self:queueSceneBuild("load", REBUILD_DELAY_FRAMES, build)
     return true
+end
+
+--- Queue a cooperative scene build (start, load, or jump) to run after
+--- `frames` delay frames and `LoadingScreen.ready()`.
+---@param kind SceneBuildKind
+---@param frames integer
+---@param build async fun()
+function Meridian:queueSceneBuild(kind, frames, build)
+    self._sceneBuild = {
+        kind = kind,
+        frames = frames,
+        build = build,
+    }
+    sceneBuildFsm(self):to(BuildPhase.WaitingFrames, kind)
+end
+
+--- Reset all cooperative build state and flags (used on coroutine error).
+function Meridian:resetSceneBuild()
+    self.buildTask = nil
+    self.loading = false
+    self.startingUp = false
+    self._sceneBuild = nil
+    if TexGen then TexGen.pause = nil end
+    if LoadingScreen then LoadingScreen.inTask = false end
+    sceneBuildFsm(self):reset(BuildPhase.Idle)
+end
+
+--- Whether a scene build, delay countdown, jump departure fade, or jump
+--- transit is currently active (simulation callbacks must pause).
+---@return boolean
+function Meridian:isSceneTransitioning()
+    if self.buildTask ~= nil or self.jumpDepart ~= nil or self.jump ~= nil or self._sceneBuild ~= nil then
+        return true
+    end
+    local fsm = self._sceneBuildFsm
+    return fsm ~= nil and not fsm:is(BuildPhase.Idle)
+end
+
+--- Advance an active or queued cooperative scene build by one frame.
+--- Returns true when a build is waiting or running (caller skips gameplay input).
+---@return boolean handled
+function Meridian:tickSceneBuild()
+    if self.buildTask then
+        self:stepBuild()
+        return true
+    end
+    local fsm = sceneBuildFsm(self)
+    local active = self._sceneBuild
+    if fsm:is(BuildPhase.WaitingFrames) and active then
+        active.frames = active.frames - 1
+        if active.frames <= 0 and LoadingScreen.ready() then
+            local build = active.build
+            self._sceneBuild = nil
+            self:runBuild(build)
+        end
+        return true
+    end
+    return false
 end
 
 --- Run a build (a new game, a load, a jump) a stage a frame behind the
@@ -157,6 +252,7 @@ end
 --- (`buildTask`); onInput runs the next stage each frame.
 ---@param fn async fun()
 function Meridian:runBuild(fn)
+    sceneBuildFsm(self):to(BuildPhase.Building, "runBuild")
     self.buildTask = coroutine.create(fn)
     self:stepBuild()
 end
@@ -166,11 +262,22 @@ end
 --- run straight through. An error is raised with the build's traceback.
 ---@param fn async fun()
 function Meridian:buildNow(fn)
+    local fsm = sceneBuildFsm(self)
+    fsm:to(BuildPhase.Building, "buildNow")
     local task = coroutine.create(fn)
     repeat
         local ok, problem = coroutine.resume(task)
-        if not ok then error(debug.traceback(task, tostring(problem)), 0) end
+        if not ok then
+            self:resetSceneBuild()
+            error(debug.traceback(task, tostring(problem)), 0)
+        end
     until coroutine.status(task) == "dead"
+    self.loading = false
+    self.startingUp = false
+    if fsm:is(BuildPhase.Building) then
+        self._sceneBuild = nil
+        fsm:to(BuildPhase.Idle, "buildNow complete")
+    end
     Repro.fact("building", "")
 end
 
@@ -179,6 +286,7 @@ end
 function Meridian:stepBuild()
     local task = self.buildTask
     if not task then return end
+    local fsm = sceneBuildFsm(self)
     LoadingScreen.resetSlice()
     LoadingScreen.inTask = true
     -- Cube maps (the nebula, planets, moons) are made a few rows a frame
@@ -186,18 +294,21 @@ function Meridian:stepBuild()
     local ok, problem = coroutine.resume(task)
     TexGen.pause = nil
     LoadingScreen.inTask = false
+    if not ok then
+        self:resetSceneBuild()
+        error(debug.traceback(task, tostring(problem)), 0)
+    end
     if coroutine.status(task) == "dead" then
         self.buildTask = nil
-        if ok then Repro.fact("building", "") end
-    end
-    if not ok then
-        self.buildTask = nil
-        error(debug.traceback(task, tostring(problem)), 0)
+        if fsm:is(BuildPhase.Building) then
+            fsm:to(BuildPhase.Idle, "build complete")
+        end
+        Repro.fact("building", "")
     end
 end
 
 --- A new game from the menu: the loading screen goes up, and the game is
---- built behind it once it has been seen (`pendingStart`, onInput).
+--- built behind it once it has been seen (queued in SceneBuild, ticked in onInput).
 ---@param seed GameSeed|nil nil: a new one
 ---@param scenario Scenario|nil
 ---@param pilotName string the new character's name
@@ -232,29 +343,18 @@ function Meridian:requestNewGame(seed, scenario, pilotName)
         steps = { "Charting the galaxy", "Igniting the star", "Forming the planets", "Seeding the stations",
             "Fueling your ship" },
     })
-    self.pendingStart = { seed = seed, scenario = scenario, slot = slot, name = pilotName,
-        frames = REBUILD_DELAY_FRAMES }
-end
-
---- The second half of a load: build the saved game.
-function Meridian:finishLoadGame()
-    local pending = assert(self.pendingLoad, "no load is waiting")
-    self.pendingLoad = nil
-    -- The pilot goes on saving into its own slot
-    self.saveSlot = pending.slot
     ---@async
     local function build()
-        self.loading, self.startingUp = true, true
-        self:startGame(pending.seed, pending.scenario, pending.state)
-        self.loading, self.startingUp = false, false
-        -- A save in another system goes on to it (a jump, its own build)
-        if not self.jump then LoadingScreen.finish() end
-        self:welcome(true)
-        if pending.fromBackup then
-            self:notify("The last save was damaged: the one before it was loaded.", { 1.0, 0.7, 0.3 })
-        end
+        self.saveSlot = slot
+        self.pilotName, self.startingUp = pilotName, true
+        self:startGame(seed, scenario)
+        self.startingUp = false
+        LoadingScreen.finish()
+        self:welcome(false)
+        -- The new pilot is on disk from the start
+        self:autosave()
     end
-    self:runBuild(build)
+    self:queueSceneBuild("start", REBUILD_DELAY_FRAMES, build)
 end
 
 --- The log's first line, and the ship's greeting, on a new game and on a load.
@@ -416,9 +516,7 @@ function Meridian:finishLoad(state)
     if self.galaxy and saved ~= self.currentSystemId and self.galaxy.systems[saved] then
         -- The rebuild a jump does (finishJump), arriving where the save was
         -- rather than at a gate
-        self.flow:to(Phase.Jumping, "to the saved system")
-        self.jump = { from = nil, to = saved, name = self.galaxy.systems[saved].name,
-                      frames = REBUILD_DELAY_FRAMES, arrival = state.player or {} }
+        self:beginSaveJumpTransit(saved, self.galaxy.systems[saved].name, state.player or {})
         self:destroyScene(true)
         if self.skybox then
             Registry:destroyEntity(self.skybox, Enums.Registry.EntityDestroyMode.DestroyChildren)

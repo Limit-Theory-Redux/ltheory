@@ -12,14 +12,20 @@ const float Material_Ice     = 2.0 / Material_SIZE;
 const float Material_NoShade = 3.0 / Material_SIZE;
 
 vec2 encodeNormal(vec3 n) {
-  return 0.5 * (vec2(atan(n.y, n.x) / PI, n.z) + 1.0);
+  float l1 = abs(n.x) + abs(n.y) + abs(n.z);
+  vec2 p = n.xy / max(l1, 1e-6);
+  vec2 s = step(vec2(0.0), p) * 2.0 - 1.0;
+  vec2 folded = (1.0 - abs(p.yx)) * s;
+  p = n.z < 0.0 ? folded : p;
+  return p * 0.5 + 0.5;
 }
 
-vec3 decodeNormal(vec2 n) {
-  vec2 ang = 2.0 * n - 1.0;
-  vec2 scth = vec2(sin(ang.x * PI), cos(ang.x * PI));
-  vec2 scphi = vec2(sqrt(1.0 - ang.y * ang.y), ang.y);
-  return vec3(scth.y * scphi.x, scth.x * scphi.x, scphi.y);
+vec3 decodeNormal(vec2 e) {
+  vec2 f = clamp(e * 2.0 - 1.0, -1.0, 1.0);
+  vec3 n = vec3(f.x, f.y, 1.0 - abs(f.x) - abs(f.y));
+  float t = max(-n.z, 0.0);
+  n.xy += mix(vec2(t), vec2(-t), step(vec2(0.0), n.xy));
+  return normalize(n);
 }
 
 void setAlbedo(vec3 a) {

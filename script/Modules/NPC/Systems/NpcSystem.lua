@@ -10,6 +10,7 @@ local Comms = require("Modules.NPC.Comms")
 local Think = require("Modules.NPC.Jobs.Think")
 local GunshipRecipe = require("Modules.NPC.Managers.GunshipRecipe")
 local ArmedShipBuilder = require("Modules.Constructs.Managers.ArmedShipBuilder")
+local Loaded = require("Shared.Helpers.Loaded")
 local WeaponBattery = require("Modules.Constructs.Systems.WeaponBattery")
 local MiningField = require("Modules.NPC.Managers.MiningField")
 local Moons = require("Modules.CelestialObjects.Managers.Moons")
@@ -23,6 +24,8 @@ local HullSizeClass = require("Shared.Helpers.HullSizeClass")
 local AbilitySystem = require("Modules.Constructs.Systems.AbilitySystem")
 local FlightModifierHelper = require("Modules.Constructs.Systems.FlightModifierHelper")
 local CombatStatusHelper = require("Modules.Constructs.Systems.CombatStatusHelper")
+local NpcLifecycle = require("Modules.NPC.NpcLifecycle")
+local NpcLifecycleState = NpcLifecycle.State
 
 --- A station a ship can dock at. Meridian makes one for each of the
 --- system's stations, and one for each of the player's outposts.
@@ -100,7 +103,9 @@ local CombatStatusHelper = require("Modules.Constructs.Systems.CombatStatusHelpe
 ---@field label string
 ---@field plainLabel string|nil its label before it became a convoy
 ---@field labelEntry WorldLabel its entry in `game.labeledEntities`
----@field dead number|nil seconds its wreck has left
+---@field lifecycle StateMachine|nil validated NPC lifecycle state machine (NpcLifecycleState)
+---@field wreckTimer number|nil seconds its wreck has left (active only in `wreck` state)
+---@field dead boolean|nil true once destroyed (entered `wreck` state)
 ---@field removed boolean|nil
 ---@field removing boolean|nil
 ---@field fleeAt number|nil a bounty target's hull share at which it runs
@@ -125,6 +130,8 @@ local CombatStatusHelper = require("Modules.Constructs.Systems.CombatStatusHelpe
 ---@field guards NpcRecord[]|nil the ships guarding it
 ---@field slot NpcPoint|nil a guard's place beside its charge, in the charge's frame
 ---@field siegeSystemId integer|nil the system a player faction's siege is for
+---@field campaignSystemId integer|nil the system a sovereign campaign defender belongs to
+---@field campaignRole string|nil "flagship"|"escort"|"defender" role within a sovereign campaign theater
 ---@field killer NpcRecord|nil the NPC that shot it down
 ---@field unit PlayerUnit|nil the player's own ship this flies as
 ---@field armyShip ArmyShip|nil live PlayerArmy warship record
@@ -218,6 +225,11 @@ local NpcSystem = Class("NpcSystem", function(self, game)
     self.byEntity = {} -- entity -> record
 end)
 
+NpcSystem.Lifecycle = NpcLifecycleState
+
+local createLifecycle = NpcLifecycle.create
+local ensureLifecycle = NpcLifecycle.ensure
+
 -------------------------------------------------------------------------------
 -- The world the pilots see
 
@@ -259,15 +271,77 @@ function NpcSystem:positionOf(target)
     return body and body:getPos() or nil
 end
 
---- A ship that exists and isn't destroyed.
----@param entity NpcTarget|nil
+--- Whether a ship entity or NPC record is still alive (not destroyed, wreck,
+--- removing, or removed).
+---@param target NpcRecord|NpcPlayerContact|NpcTarget|nil
 ---@return boolean
-function NpcSystem:isAlive(entity)
-    if not isEntity(entity) then return false end
-    local ship = entity --[[@as Entity]]
-    if not ship:isValid() then return false end
-    local health = ship:get(CoreComponents.Health)
-    return not (health and health:isDestroyed())
+function NpcSystem:isAlive(target)
+    if not target then return false end
+    if isEntity(target) then
+        local ship = target --[[@as Entity]]
+        if not ship:isValid() then return false end
+        local health = ship:get(CoreComponents.Health)
+        return not (health and health:isDestroyed())
+    end
+    return NpcLifecycle:isAlive(target)
+end
+
+--- Whether an NPC record is currently docked at a station.
+---@param record NpcRecord|nil
+---@return boolean
+function NpcSystem:isDocked(record)
+    return NpcLifecycle:isDocked(record)
+end
+
+--- Whether an NPC record is live and undocked in space.
+---@param record NpcRecord|nil
+---@return boolean
+function NpcSystem:isActive(record)
+    return NpcLifecycle:isActive(record)
+end
+
+--- Whether an NPC record is live, undocked in space, and backed by a valid entity.
+---@param record NpcRecord|nil
+---@return boolean
+function NpcSystem:isTargetable(record)
+    return NpcLifecycle:isTargetable(record)
+end
+
+--- Whether an NPC record is currently in the `wreck` state.
+---@param record NpcRecord|nil
+---@return boolean
+function NpcSystem:isWreck(record)
+    return NpcLifecycle:isWreck(record)
+end
+
+--- Whether an NPC record was destroyed (currently a wreck, or destroyed before removal).
+---@param record NpcRecord|nil
+---@return boolean
+function NpcSystem:isDead(record)
+    return NpcLifecycle:isDead(record)
+end
+
+--- Whether an NPC record is currently being removed by `NpcSystem:remove`.
+---@param record NpcRecord|nil
+---@return boolean
+function NpcSystem:isRemoving(record)
+    return NpcLifecycle:isRemoving(record)
+end
+
+--- Whether an NPC record has been removed from `NpcSystem`.
+---@param record NpcRecord|nil
+---@return boolean
+function NpcSystem:isRemoved(record)
+    return NpcLifecycle:isRemoved(record)
+end
+
+--- Transition a live NPC record into the `leaving` state (departing through a jump gate).
+---@param record NpcRecord
+---@param gate JumpGatePlacement|nil
+function NpcSystem:markLeaving(record, gate)
+    if not record or not self:isAlive(record) then return end
+    if gate then record.leftVia = gate end
+    ensureLifecycle(record):to(NpcLifecycleState.Leaving, "leaving system")
 end
 
 ---@param npc NpcRecord
@@ -285,7 +359,7 @@ function NpcSystem:contacts()
     ---@type NpcContact[]
     local list = {}
     for _, record in ipairs(self.records) do
-        if not record.dead and not record.pilot.docked then list[#list + 1] = record end
+        if self:isActive(record) then list[#list + 1] = record end
     end
     if self.player and not self.playerHidden and self:isAlive(self.player.entity) then
         self.player.detection = self.playerDetection
@@ -330,7 +404,7 @@ function NpcSystem:contactsWithin(pos, radius)
     local distances = {}
     for k = 0, index:query(pos.x, pos.y, pos.z, radius) - 1 do
         local contact = list[index:getFound(k)]
-        if contact and not contact.dead and contact.entity:isValid() then
+        if contact and self:isAlive(contact) and contact.entity:isValid() then
             found[#found + 1] = contact
             distances[#found] = index:getFoundDistance(k)
         end
@@ -349,14 +423,13 @@ local function contactCargoValue(contact)
     end
     -- Player ship hold value
     if contact.faction == Factions.Player then
-        local PlayerCargo = package.loaded["Modules.Economy.Managers.PlayerCargo"] --[[@as { list?: fun(self: unknown): { item?: ItemDefinition, id?: integer, units?: integer, count?: integer }[] }|nil]]
-        local Items = package.loaded["Shared.Registries.Items"] --[[@as Items|nil]]
-        if PlayerCargo and Items and PlayerCargo.list then
+        local PlayerCargo = Loaded.get("Modules.Economy.Managers.PlayerCargo")
+        if PlayerCargo and PlayerCargo.list then
             local total = 0
             for _, row in ipairs(PlayerCargo:list()) do
-                local def = row.item or (row.id and Items:getDefinition(row.id))
+                local def = row.item
                 local price = def and def.startEquilibriumPrice or 0
-                total = total + price * (row.units or row.count or 0)
+                total = total + price * (row.units or 0)
             end
             return total
         end
@@ -448,12 +521,13 @@ function NpcSystem:broadcastDistress(victim, attacker)
 
     local pos = self:positionOf(attacker) or (victim.body and victim.body:getPos())
     if not pos then return end
+    local isPirateVictim = Factions.isPirate(victim.faction)
     ---@type { rec: NpcRecord, dist: number }[]
     local responders = {}
     for _, record in ipairs(self.records) do
-        if record ~= victim and not record.dead and not record.removed
-            and not record.pilot.docked and not self:isFighting(record)
-            and (record.role == "security" or (record.role == "mercenary" and not record.charge))
+        if record ~= victim and self:isActive(record) and not self:isFighting(record)
+            and ((isPirateVictim and record.role == "pirate" and record.faction == victim.faction)
+                or (not isPirateVictim and (record.role == "security" or (record.role == "mercenary" and not record.charge))))
         then
             local d = self:distance(record, pos)
             if d <= 35.0 then
@@ -512,11 +586,12 @@ function NpcSystem:isFleeing(npc) return stackHas(npc, "isFlee") end
 ---@param charge NpcContact|nil a record
 ---@return boolean
 function NpcSystem:isGuarding(charge)
-    if not charge or charge.dead or charge.removed then return false end
+    if not charge or not self:isAlive(charge) then return false end
     if charge == self.player then
         return not self.playerHidden and self:isAlive(charge.entity)
     end
     local rec = charge --[[@as NpcRecord]]
+    if rec.lifecycle and rec.lifecycle:is(NpcLifecycleState.Leaving) then return false end
     return rec.pilot ~= nil and not rec.pilot.leaving
 end
 
@@ -684,6 +759,7 @@ end
 ---@param dock StationDock
 function NpcSystem:dock(npc, dock)
     npc.pilot.docked = dock
+    ensureLifecycle(npc):to(NpcLifecycleState.Docked, "docked")
     NpcWarp.stop(npc)
     -- Its fuel and spares for the time it has flown come out of the station's stock
     if dock.entity and dock.entity:isValid() and not dock.outpost then
@@ -716,6 +792,18 @@ local function leaveWorkforce(npc)
     end
 end
 
+--- Shared ship teardown executed on both destruction and removal: leaves any
+--- station workforce, clears dock state, stops warp, and disables weapon AI.
+---@param record NpcRecord
+local function teardownShip(record)
+    leaveWorkforce(record)
+    if record.pilot then
+        record.pilot.docked = nil
+        NpcWarp.stop(record)
+    end
+    if record.battery then record.battery:setAIActive(false) end
+end
+
 --- A docked ship comes out at the docking point (Legacy Undock).
 ---@param npc NpcRecord
 function NpcSystem:undock(npc)
@@ -723,6 +811,7 @@ function NpcSystem:undock(npc)
     if not dock then return end
     leaveWorkforce(npc)
     npc.pilot.docked = nil
+    ensureLifecycle(npc):to(NpcLifecycleState.Active, "undocked")
     local p = self:dockingPoint(dock)
     npc.body:setPos(Position(p.x, p.y, p.z))
     local render = npc.entity:get(RenderComp)
@@ -742,7 +831,7 @@ end
 ---@return boolean
 function NpcSystem:canSee(npc, entity)
     local record = self.byEntity[entity]
-    if record then return not record.pilot.docked end -- inside a station
+    if record then return not self:isDocked(record) end -- inside a station
     if not self.player or entity ~= self.player.entity then return true end
     if self.playerHidden then return false end
     if self.playerDetection >= 1 then return true end
@@ -808,7 +897,7 @@ function NpcSystem:findUnguarded(guard)
             and self:isGuarding(record) then
             local live = 0
             for _, g in ipairs(record.guards or {}) do
-                if not g.dead and not g.removed then live = live + 1 end
+                if self:isAlive(g) then live = live + 1 end
             end
             if live < escorts.max then
                 local d = self:distance(guard, record.body:getPos())
@@ -991,6 +1080,7 @@ function NpcSystem:spawn(role, position, seed, overrides)
         -- (a trader's is the freight it is given: Freight, bringImports)
         record.manifest = require("Modules.Economy.Managers.Manifests").roll(role, self.rng)
         ---@cast record NpcRecord
+        record.lifecycle = createLifecycle(record)
         return record
     end)
     if not ok then
@@ -1033,7 +1123,7 @@ function NpcSystem:checkFlee(record)
         local d = (pos.x - q.x) ^ 2 + (pos.y - q.y) ^ 2 + (pos.z - q.z) ^ 2
         if d < bestD then best, bestD = gate, d end
     end
-    record.fleeing = true
+    ensureLifecycle(record):to(NpcLifecycleState.Fleeing, "bounty fleeing")
     record.pilot:clearActions(record)
     record.pilot:pushAction(Actions.LeaveSystem(best))
     if self.game and self.game.onBountyFleeing then self.game:onBountyFleeing(record, best) end
@@ -1043,12 +1133,13 @@ end
 ---@param record NpcRecord
 ---@param why string|nil for the log (testing: debug.traceNpcLoss)
 function NpcSystem:remove(record, why)
-    record.removed = true
+    if not record or self:isRemoved(record) or self:isRemoving(record) then return end
     if Config.game.debug and Config.game.debug.traceNpcLoss then
         Log.Info("NPC removed: %s (%s) -- %s", tostring(record.label), tostring(record.role), why or "?")
     end
     -- What NpcSystem destroys itself is not a loss to trace
-    record.removing = true
+    local fsm = ensureLifecycle(record)
+    fsm:to(NpcLifecycleState.Removing, why or "remove")
     self.byEntity[record.entity] = nil
     self.flight:forget(record.entity.id)
     AbilitySystem:clearShip(record.entity)
@@ -1060,13 +1151,12 @@ function NpcSystem:remove(record, why)
             table.remove(self.game.labeledEntities, i)
         end
     end
-    leaveWorkforce(record)
-    if record.pilot then record.pilot.docked = nil end
-    if record.battery then record.battery:setAIActive(false) end
+    teardownShip(record)
     if self.game.player and self.game.player:getOrbitTarget() == record.entity then
         self.game.player:setOrbitTarget(nil)
     end
     self.game.constructManager:destroy(record.handle)
+    fsm:to(NpcLifecycleState.Removed, why or "remove")
 end
 
 --- How many live NPCs of a role the system has (guards not counted: they
@@ -1076,7 +1166,7 @@ end
 function NpcSystem:count(role)
     local n = 0
     for _, record in ipairs(self.records) do
-        if record.role == role and not record.dead and not record.isGuard then n = n + 1 end
+        if record.role == role and self:isAlive(record) and not record.isGuard then n = n + 1 end
     end
     return n
 end
@@ -1087,7 +1177,7 @@ function NpcSystem:mapEntries()
     ---@type NpcMapEntry[]
     local list = {}
     for _, record in ipairs(self.records) do
-        if not record.dead and not record.pilot.docked then
+        if self:isActive(record) then
             list[#list + 1] = { entity = record.entity, label = record.label, color = record.labelEntry.color,
                 faction = record.faction, role = record.role, record = record,
                 sizeClass = record.pilot.stats.sizeClass or "medium" }
@@ -1260,7 +1350,7 @@ function NpcSystem:desiredCount(role, systemId)
     local sysId = systemId or self.systemId or (self.game and self.game.currentSystemId)
     local delta = 0
 
-    local Polities = package.loaded["Modules.NPC.Polities"] --[[@as Polities|nil]]
+    local Polities = Loaded.get("Modules.NPC.Polities")
     if Polities and sysId and Polities.ownerOf then
         local owner = Polities:ownerOf(sysId)
         if owner and Polities.modifiersOf then
@@ -1311,7 +1401,7 @@ function NpcSystem:desiredCount(role, systemId)
         end
     end
 
-    local MarketEvents = package.loaded["Modules.Economy.Managers.MarketEvents"] --[[@as { liveRoleBonus?: fun(self: unknown, role: string): integer }|nil]]
+    local MarketEvents = Loaded.get("Modules.Economy.Managers.MarketEvents")
     local eventBonus = (MarketEvents and MarketEvents.liveRoleBonus) and MarketEvents:liveRoleBonus(role) or 0
     local totalExtra = delta + eventBonus
     local maxExtra = base > 0 and 3 or 1
@@ -1333,7 +1423,7 @@ function NpcSystem:populate(level, seed, systemId, now)
     local totalWanted = 0
     for _, role in ipairs(ROLES) do totalWanted = totalWanted + self:desiredCount(role, systemId) end
     local spawned = 0
-    local ls = package.loaded["UI.LoadingScreen"] --[[@as { tick?: fun(progress: number) }|nil]]
+    local ls = Loaded.get("UI.LoadingScreen")
     self.populating = true
     self:prebuildHulls()
     for _, role in ipairs(ROLES) do
@@ -1484,10 +1574,11 @@ function NpcSystem:update(dt)
 
     Profiler.Begin('NPC.Pilots')
     for _, record in ipairs(self.records) do
-        if not record.dead then
+        local fsm = ensureLifecycle(record)
+        if self:isAlive(record) then
             -- Shields recharge (DefenseComponent:update had no caller)
             local defense = record.entity:isValid() and record.entity:get(ConstructComponents.Defense)
-            if defense and not record.dead then defense:update(dt) end
+            if defense then defense:update(dt) end
 
             if not self:isAlive(record.entity) then
                 AbilitySystem:clearShip(record.entity)
@@ -1505,7 +1596,8 @@ function NpcSystem:update(dt)
                         tostring(health and health:isDestroyed()), tostring(self:isAlive(e)))
                 end
                 -- Destroyed: the weapon system explodes it; the wreck goes later
-                record.dead = Config.game.npc.wreckTime
+                fsm:to(NpcLifecycleState.Wreck, "destroyed")
+                record.wreckTimer = Config.game.npc.wreckTime
                 -- Blown apart: the hull and its guns go with the blast (the
                 -- record stays the wreck time, for what it drops and the log)
                 local wreck = record.entity
@@ -1520,15 +1612,15 @@ function NpcSystem:update(dt)
                 if self.game and self.game.onNpcDestroyed then self.game:onNpcDestroyed(record) end
                 record.pilot:clearActions(record)
                 record.pilot:clearGoal()
-                leaveWorkforce(record)
-    if record.pilot then record.pilot.docked = nil end
-    if record.battery then record.battery:setAIActive(false) end
+                teardownShip(record)
             else
                 AbilitySystem:update(record.entity, dt)
                 local pilot = record.pilot
                 -- A bounty target badly hurt runs for the nearest gate
                 -- (`fleeAt`: its hull share); out through it, it escaped
-                if record.fleeAt and not record.fleeing then self:checkFlee(record) end
+                if record.fleeAt and not fsm:is(NpcLifecycleState.Fleeing) and not record.fleeing then
+                    self:checkFlee(record)
+                end
                 -- Think: an idle pilot gets a job
                 if pilot:isIdle() then
                     local job = Think.chooseJob(record, self)
@@ -1547,7 +1639,7 @@ function NpcSystem:update(dt)
                     end
                     top:onUpdate(record, self, dt)
                 end
-                if not pilot.docked then
+                if not self:isDocked(record) then
                     pilot.flown = (pilot.flown or 0) + dt
                     if not NpcWarp.step(self, record, dt) then steer(self.flight, record, dt) end
                 end
@@ -1563,15 +1655,17 @@ function NpcSystem:update(dt)
     Profiler.Begin('NPC.Cleanup')
     for i = #self.records, 1, -1 do
         local record = self.records[i]
-        if record.dead then
-            record.dead = record.dead - dt
-            if record.dead <= 0 then self:remove(record, "wreck cleared") end
-        elseif record.pilot.leaving then
+        local fsm = ensureLifecycle(record)
+        if fsm:is(NpcLifecycleState.Wreck) then
+            record.wreckTimer = (record.wreckTimer or 0) - dt
+            if record.wreckTimer <= 0 then self:remove(record, "wreck cleared") end
+        elseif fsm:is(NpcLifecycleState.Leaving) or (record.pilot and record.pilot.leaving) then
             -- Got away (a bounty target that ran: BountyBoard makes it a nemesis)
-            if record.fleeing then record.escaped = true end
+            if fsm:is(NpcLifecycleState.Fleeing) or record.fleeing then record.escaped = true end
+            fsm:to(NpcLifecycleState.Leaving, "left through a gate")
             -- Its guards jump out with it
             for _, guard in ipairs(record.guards or {}) do
-                if not guard.dead and not guard.removed then guard.pilot.leaving = true end
+                if self:isAlive(guard) then self:markLeaving(guard) end
             end
             -- What it carries arrives at the far end (Freight)
             local gate = record.leftVia
@@ -1587,7 +1681,7 @@ function NpcSystem:update(dt)
     -- once a worker thread has it
     for i = #self.shaping, 1, -1 do
         local record = self.shaping[i]
-        if record.dead or record.removed or not record.entity:isValid() or record.body:updateDeferredShape() then
+        if not self:isAlive(record) or not record.entity:isValid() or record.body:updateDeferredShape() then
             table.remove(self.shaping, i)
         end
     end

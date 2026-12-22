@@ -591,12 +591,13 @@ hailHold.since = nil
 local kNeutral, vNeutral = Comms.selectStationHail(mockGame, dock)
 check(kNeutral == "station_neutral" and vNeutral == true, "normal station hail selects station_neutral with voice overlay")
 
--- Ranked player -> station_ranked
+-- Ranked player -> station_ranked (with voice overlay)
 FactionRanks:addMerit(hailFaction, Config.game.factionGear.ranks[1])
-local kRanked = Comms.selectStationHail(mockGame, dock)
-check(kRanked == "station_ranked", "ranked player selects station_ranked over station_neutral")
+local kRanked, vRanked = Comms.selectStationHail(mockGame, dock)
+check(kRanked == "station_ranked" and vRanked == true,
+    "ranked player selects station_ranked with voice overlay enabled")
 
--- Market shortage -> station_shortage (higher priority than rank)
+-- Market shortage -> station_shortage (higher priority than rank, with voice overlay & shortage preserved)
 local shortageItem = Items:getDefinition(1)
 check(shortageItem ~= nil, "item definition 1 exists for shortage test")
 if shortageItem then
@@ -614,9 +615,18 @@ if shortageItem then
             text = "Shortage",
         },
     }
-    local kShortage, _, shortageName = Comms.selectStationHail(mockGame, dock)
-    check(kShortage == "station_shortage" and shortageName == shortageItem.displayName,
-        "market shortage selects station_shortage with item name (" .. tostring(shortageName) .. ")")
+    local kShortage, vShortage, shortageName = Comms.selectStationHail(mockGame, dock)
+    check(kShortage == "station_shortage" and vShortage == true and shortageName == shortageItem.displayName,
+        "market shortage selects station_shortage with voice overlay and item name (" .. tostring(shortageName) .. ")")
+    local shortageAlwaysVisible = true
+    for trial = 1, 20 do
+        local hailText = Comms.formatStationHail(mockGame, dock, "shortage-seed-" .. trial)
+        if not hailText:find(shortageItem.displayName, 1, true) then
+            shortageAlwaysVisible = false
+            break
+        end
+    end
+    check(shortageAlwaysVisible, "Comms.formatStationHail always surfaces shortage item even when voice overlay is picked")
 end
 
 -- Recent capture -> station_captured (higher priority than shortage)
@@ -634,10 +644,10 @@ Reputation:set(hailFaction, -1.0)
 local kHostile = Comms.selectStationHail(mockGame, dock)
 check(kHostile == "station_hostile", "hostile standing selects station_hostile")
 
--- Revealed hideout -> station_hideout (no generic station voice overlay)
+-- Revealed hideout -> station_hideout (with pirate clan station voice overlay enabled)
 local kHideout, vHideout = Comms.selectStationHail(mockGame, { faction = hailFaction, hideout = true, revealed = true })
-check(kHideout == "station_hideout" and vHideout == false,
-    "revealed hideout selects station_hideout with useVoiceOverlay = false")
+check(kHideout == "station_hideout" and vHideout == true,
+    "revealed hideout selects station_hideout with useVoiceOverlay = true")
 
 -- ---------------------------------------------------------------------------
 -- Test 7: All base buckets in res/data/comms.toml have >= 5 templates
@@ -901,11 +911,12 @@ for _, arch in ipairs(allArchs) do
     local vBounty = CommsData.bucket("voice", vt, "bounty")
     local vShip = CommsData.bucket("voice", vt, "ship")
 
-    -- All 9 specific contract kinds must use their own kind-specific bucket, never voice.<tag>.contract
+    -- All 9 specific contract kinds must preserve their kind-specific briefing and
+    -- prepend doctrine voice.<tag>.contract flavor when authored for that archetype
     for _, kind in ipairs(contractKinds) do
         local kindBase = CommsData.bucket("contracts", "briefings", kind)
-        ---@type table<string, boolean>
-        local allowed = {}
+        ---@type string[]
+        local expectedBases = {}
         local fakeContract = ({
             id = "c-" .. vt .. "-" .. kind,
             kind = kind,
@@ -939,12 +950,34 @@ for _, arch in ipairs(allArchs) do
             archetype = fakeContract.siteArchetype,
         })
         for _, tpl in ipairs(kindBase) do
-            allowed[Comms.format(tpl, ctxTokens)] = true
+            expectedBases[#expectedBases + 1] = Comms.format(tpl, ctxTokens)
+        end
+        ---@type string[]
+        local expectedFlavors = {}
+        for _, vTpl in ipairs(vContract) do
+            expectedFlavors[#expectedFlavors + 1] = Comms.format(vTpl, ctxTokens)
         end
         for trial = 1, 6 do
             fakeContract.title = "Job " .. kind .. " #" .. trial
             local briefing = Comms.contractBriefing(captureGame, fakeContract)
-            if not allowed[briefing] then
+            local matchedBase = false
+            for _, baseStr in ipairs(expectedBases) do
+                if briefing:find(baseStr, 1, true) then
+                    matchedBase = true
+                    break
+                end
+            end
+            local matchedFlavor = (#expectedFlavors == 0)
+            for _, flavorStr in ipairs(expectedFlavors) do
+                if briefing:find(flavorStr, 1, true) then
+                    matchedFlavor = true
+                    break
+                end
+            end
+            if not matchedBase or not matchedFlavor
+                or briefing:find("{", 1, true) or briefing:find("}", 1, true)
+                or briefing:lower():find("unknown", 1, true)
+            then
                 contractBriefingsOk = false
                 print("    unexpected briefing for " .. vt .. "/" .. kind .. ": " .. briefing)
                 break
@@ -1137,6 +1170,40 @@ if escPairA and escPairB then
     end
 end
 check(warEscalationNews > 0, "AI rivalry-to-war escalation posts a non-urgent dispatch into MarketNews")
+
+-- Verify Polities:claimForPlayer records prevOwner, triggers war_capture MarketEvent, and dispatches conquest headline
+Polities:registerPlayerPolity("Free Vanguard", "Vanguard", { 0.3, 0.85, 1.0 }, 1)
+local claimSysId = nil
+for sysId, h in pairs(Polities.hold) do
+    local owner = Polities.byId[h.owner]
+    if owner and not owner.isPlayer and owner.capital ~= sysId then
+        claimSysId = sysId
+        break
+    end
+end
+check(claimSysId ~= nil, "found claimable non-capital system for claimForPlayer test")
+if claimSysId then
+    local prevOwnerId = Polities.hold[claimSysId].owner
+    MarketEvents:reset()
+    MarketEvents.now = 4000
+    MarketEvents.liveSystem = claimSysId
+    local beforeClaimDispatches = #polDispatches
+    local claimed = Polities:claimForPlayer(claimSysId, 0.72)
+    check(claimed == true, "Polities:claimForPlayer succeeds on non-capital system")
+    check(Polities.hold[claimSysId].prevOwner == prevOwnerId,
+        "Polities:claimForPlayer records h.prevOwner")
+    local hasCaptureEvent = false
+    for _, ev in ipairs(MarketEvents:affecting(claimSysId, nil)) do
+        if ev.kind == "war_capture" then
+            hasCaptureEvent = true
+            break
+        end
+    end
+    check(hasCaptureEvent, "Polities:claimForPlayer triggers MarketEvents war_capture event")
+    local claimDispatch = polDispatches[beforeClaimDispatches + 1]
+    check(claimDispatch ~= nil and claimDispatch.systemId == claimSysId and claimDispatch.urgent == true,
+        "Polities:claimForPlayer dispatches urgent conquest headline")
+end
 Polities.announce = savedAnnounce
 
 print(string.format("\ntest-polity-war-bridge-and-comms: %d passed, %d failed", passed, failed))

@@ -31,6 +31,18 @@ local bottomCenterRight = nil
 ---@type number|nil
 local bottomLeftTop = nil
 
+--- Highest reserved y (pixels from top) of the center radial HUD, or nil.
+---@type number|nil
+local centerRadialTop = nil
+
+--- Lowest reserved y (pixels from top) of the center radial HUD, or nil.
+---@type number|nil
+local centerRadialBottom = nil
+
+--- Highest reserved y (pixels from top) of bottom-center panels, or nil.
+---@type number|nil
+local bottomCenterTop = nil
+
 --- Leftmost reserved x (pixels from left) in the right-edge lane (e.g. OverviewPanel), or nil.
 ---@type number|nil
 local rightEdgeLeft = nil
@@ -93,6 +105,9 @@ function HudLanes.beginFrame()
     bottomCenterLeft = nil
     bottomCenterRight = nil
     bottomLeftTop = nil
+    centerRadialTop = nil
+    centerRadialBottom = nil
+    bottomCenterTop = nil
     rightEdgeLeft = nil
 end
 
@@ -246,6 +261,48 @@ function HudLanes.bottomLeftNextBottom(defaultBottomDesignPx, gapDesignPx, scale
         return nextBottom
     end
     return defaultBottomDesignPx
+end
+
+--- Reserve space up to `topY` (window pixels) above the center radial HUD.
+---@param topY number
+function HudLanes.reserveCenterRadialTop(topY)
+    if not centerRadialTop or topY < centerRadialTop then
+        centerRadialTop = topY
+    end
+end
+
+--- Highest reserved y of the center radial HUD (window pixels), or nil if free.
+---@return number|nil
+function HudLanes.centerRadialTop()
+    return centerRadialTop
+end
+
+--- Reserve space down to `bottomY` (window pixels) below the center radial HUD.
+---@param bottomY number
+function HudLanes.reserveCenterRadialBottom(bottomY)
+    if not centerRadialBottom or bottomY > centerRadialBottom then
+        centerRadialBottom = bottomY
+    end
+end
+
+--- Lowest reserved y of the center radial HUD (window pixels), or nil if free.
+---@return number|nil
+function HudLanes.centerRadialBottom()
+    return centerRadialBottom
+end
+
+--- Reserve space up to `topY` (window pixels) for bottom-center panels.
+---@param topY number
+function HudLanes.reserveBottomCenterTop(topY)
+    if not bottomCenterTop or topY < bottomCenterTop then
+        bottomCenterTop = topY
+    end
+end
+
+--- Highest reserved y of bottom-center panels (window pixels), or nil if free.
+---@return number|nil
+function HudLanes.bottomCenterTop()
+    return bottomCenterTop
 end
 
 --- Reserve horizontal space from `leftX` (window pixels) to the right edge of the screen.

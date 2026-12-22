@@ -109,7 +109,7 @@ local meshCube
 local shaderHead
 ---@type Shader
 local shaderPlume
----@type ShaderBlockType
+---@type ShaderBlockType<DrawBlockData>
 local DrawBlock
 local function ensureResources()
     if meshHead then return end
@@ -548,7 +548,7 @@ local function drawVolumetricPlumes(pass, shader, mesh, plumes, eye, time)
         local dx, dy, dz = p.x - eye.x, p.y - eye.y, p.z - eye.z
         local dist = math.sqrt(dx * dx + dy * dy + dz * dz)
 
-        local d = pass:alloc(DrawBlock) --[[@as DrawBlockData]]
+        local d = pass:alloc(DrawBlock)
         local m = d.mWorld
         m[0], m[1], m[2], m[3] = rx * width, ry * width, rz * width, 0
         m[4], m[5], m[6], m[7] = ux * width, uy * width, uz * width, 0
@@ -581,7 +581,7 @@ local function drawHeads(pass, shader, mesh, plumes, eye)
                 and math.abs(p.x + p.y + p.z) < math.huge) then
             goto next_head
         end
-        local d = pass:alloc(DrawBlock) --[[@as DrawBlockData]]
+        local d = pass:alloc(DrawBlock)
         writeWorld(d.mWorld, p, eye)
         local user = d.drawUser
         user[0], user[1], user[2], user[3] = p.r, p.g, p.b, p.alpha

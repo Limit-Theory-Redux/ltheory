@@ -35,9 +35,10 @@ local blockTypes = {}
 function onDef_Shader_t(_t, mt)
     --- `shader:blockType('Params')`: a LuaJIT ctype with the exact byte layout
     --- of the shader's uniform block (std140 holes as `_padN` fields).
+    ---@overload fun(self: Shader, name: "DrawBlock"): ShaderBlockType<DrawBlockData>
     ---@param self Shader
     ---@param name string
-    ---@return ShaderBlockType
+    ---@return ShaderBlockType<ShaderParams>
     mt.__index.blockType = function(self, name)
         local key = tostring(tonumber(self:resourceId())) .. ':' .. name
         local blockType = blockTypes[key]
@@ -49,7 +50,7 @@ function onDef_Shader_t(_t, mt)
             blockType = ffi.typeof(decl)
             blockTypes[key] = blockType
         end
-        return blockType --[[@as ShaderBlockType]]
+        return blockType --[[@as ShaderBlockType<ShaderParams>]]
     end
 
     mt.__index.reload = function(self)

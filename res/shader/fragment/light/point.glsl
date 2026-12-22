@@ -1,7 +1,6 @@
 #include fragment
 #include deferred
 #include math
-#include pbr
 #include light_block
 #include ship_brdf
 
@@ -47,20 +46,6 @@ void main () {
   }
 
   vec3 light = vec3(0.0);
-  if (mat == Material_Metal) {
-    float r = clamp(rough, 0.22, 0.96);
-    float specWeight = mix(0.68, 0.14, r);
-    light += lightColor * Lmag * cookTorrance(L * Lmag, p, N, max(r * r, 0.05), specWeight)
-      * radiusAttenuation * radiusAttenuation;
-  }
-  else if (mat != Material_NoShade) {
-    // Diffuse, ice, and future shaded environment materials all receive the
-    // same bounded point-light irradiance. Only explicit NoShade is excluded.
-    light += lightColor * Lmag * saturate(dot(N, L * Lmag))
-      * radiusAttenuation * radiusAttenuation;
-  }
-
-  light *= kPointLightMult;
   if (isShip(mat)) {
     // Overlapping engine, muzzle and impact lights can sit almost on a
     // plate. Keep their hue and bound what each one sheds on the hull.
@@ -69,6 +54,12 @@ void main () {
     vec4 surface = texture(texAlbedo, uv);
     light = shed * surface.a
       * shipLight(shipAlbedo(surface.rgb), shipMetalness(mat), rough, N, normalize(eye - p), L * Lmag);
+  }
+  else if (mat != Material_NoShade) {
+    // Diffuse, ice, and future shaded environment materials all receive the
+    // same bounded point-light irradiance. Only explicit NoShade is excluded.
+    light += lightColor * Lmag * saturate(dot(N, L * Lmag))
+      * radiusAttenuation * radiusAttenuation * kPointLightMult;
   }
 
   outColor = vec4(light, 1.0);

@@ -87,6 +87,8 @@ local ARCHETYPE_TEX = {
     titan           = "01",
 }
 
+---@param archetype string|nil
+---@param faction string|nil
 local function paletteFor(archetype, faction)
     if archetype and PALETTES[archetype] then return PALETTES[archetype] end
     if faction and PALETTES[faction] then return PALETTES[faction] end
@@ -437,6 +439,8 @@ function Frame:drive(x, y, lip, radius, style)
         { rxA = rx * hub, ryA = ry * hub, sides = 12, capA = false, mirror = paired, ao = 0.22 })
 
     -- The plume system uses the opposite Z convention.
+    ---@param px number
+    ---@return ShipEngineSpec
     local function engine(px)
         return { x = px, y = cy, z = -cz, radius = r * 0.92, plume = design.plume,
             jetLength = design.length, skirt = reach * 0.70 }
@@ -461,6 +465,9 @@ function Frame:manifold(z, x, y, ductZ)
     end
     for _, sign in ipairs({ -1, 1 }) do
         local bend = { x * 0.60, sign * 0.141, z + 0.045 }
+        ---@param a number[]
+        ---@param b number[]
+        ---@param thickness number
         local function pipe(a, b, thickness)
             self.hull:addStrut(self:point(unpack(a)), self:point(unpack(b)), thickness * self.h,
                 { mirror = true, sides = 7, ao = 0.82 })

@@ -160,7 +160,7 @@ refresh          = 600
 maxActive        = 5
 range            = 2
 standing         = 0.03
-weights          = { courier = 3, procure = 3, mining = 2, escort = 2, salvage = 2, survey = 2 }
+weights          = { courier = 3, procure = 3, mining = 2, escort = 2, suppress = 3, salvage = 2, survey = 2 }
 
 [contracts.courier]
 packages   = [2, 12]
@@ -183,16 +183,26 @@ rarePremium  = [1.05, 1.20]
 time         = [900, 1800]
 
 [contracts.escort]
-base         = 700
-perAmbush    = 600
-ambushes     = [2, 3]
-pirates      = [2, 3]
-traderHealth = 3.5
-cruiseSpeed  = 0.45
-maxDistance  = 18.0
-leash        = 18
-leashSeconds = 3.0
-time         = 900
+base           = 1100
+perAmbush      = 850
+hostilityBonus = 0.12
+ambushes       = [2, 3]
+pirates        = [2, 3]
+traderHealth   = 3.5
+cruiseSpeed    = 0.45
+maxDistance    = 18.0
+leash          = 18
+leashSeconds   = 3.0
+time           = 900
+
+[contracts.suppress]
+minHostility   = 2
+base           = 900
+perWave        = 700
+waves          = [2, 3]
+hostilityBonus = 0.15
+time           = 1200
+roleBonus      = { pirateScout = 100, pirate = 150, pirateRaider = 450, pirateDestroyer = 900, pirateCruiser = 1600 }
 
 [contracts.salvage]
 base              = 2200
@@ -230,20 +240,22 @@ survey  = "explorer"
 courier = "industrialist"
 procure = "industrialist"
 smuggle = "industrialist"
-escort  = "vanguard"
-raid    = "vanguard"
-hit     = "vanguard"
+escort   = "vanguard"
+suppress = "vanguard"
+raid     = "vanguard"
+hit      = "vanguard"
 
 [contracts.xpMultByKind]
-mining  = 1.0
-salvage = 1.0
-survey  = 1.0
-courier = 1.0
-procure = 1.0
-smuggle = 1.0
-escort  = 1.0
-raid    = 1.0
-hit     = 1.0
+mining   = 1.0
+salvage  = 1.0
+survey   = 1.0
+courier  = 1.0
+procure  = 1.0
+smuggle  = 1.0
+escort   = 1.0
+suppress = 1.15
+raid     = 1.0
+hit      = 1.0
 
 [[contracts.tiers]]
 name                     = "Local"
@@ -286,6 +298,8 @@ escortWaveMid            = ["pirate", "pirateScout"]
 escortBoss               = "pirate"
 escortBossScale          = 1.25
 escortBossGuards         = ["pirateScout"]
+suppressWaves            = [2, 2]
+suppressRoles            = ["pirateRaider", "pirate"]
 
 [[contracts.tiers]]
 name                     = "Regional"
@@ -328,6 +342,8 @@ escortWaveMid            = ["pirate", "pirate", "pirateScout"]
 escortBoss               = "pirateRaider"
 escortBossScale          = 1.20
 escortBossGuards         = ["pirate", "pirateScout"]
+suppressWaves            = [2, 3]
+suppressRoles            = ["pirateRaider", "pirateRaider", "pirate"]
 
 [[contracts.tiers]]
 name                     = "Frontier"
@@ -374,6 +390,8 @@ escortWaveMid            = ["pirateRaider", "pirateRaider", "pirate"]
 escortBoss               = "pirateDestroyer"
 escortBossScale          = 1.15
 escortBossGuards         = ["pirateRaider", "pirate"]
+suppressWaves            = [2, 3]
+suppressRoles            = ["pirateDestroyer", "pirateRaider", "pirate"]
 
 [[contracts.tiers]]
 name                     = "High-Risk"
@@ -420,6 +438,8 @@ escortWaveMid            = ["pirateDestroyer", "pirateRaider", "pirateRaider"]
 escortBoss               = "pirateCruiser"
 escortBossScale          = 1.15
 escortBossGuards         = ["pirateDestroyer", "pirateRaider"]
+suppressWaves            = [3, 3]
+suppressRoles            = ["pirateCruiser", "pirateDestroyer", "pirateRaider"]
 
 [[contracts.tiers]]
 name                     = "Black Ops"
@@ -466,4 +486,6 @@ escortWaveMid            = ["pirateCruiser", "pirateDestroyer", "pirateRaider"]
 escortBoss               = "pirateCruiser"
 escortBossScale          = 1.35
 escortBossGuards         = ["pirateCruiser", "pirateDestroyer"]
+suppressWaves            = [3, 3]
+suppressRoles            = ["pirateCruiser", "pirateCruiser", "pirateDestroyer"]
 

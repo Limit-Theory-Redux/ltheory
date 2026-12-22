@@ -61,7 +61,7 @@ local FLARE = 0.14                   -- seconds a strike takes to come up
 local beamMesh
 ---@type Shader|nil
 local beamShader
----@type ShaderBlockType|nil
+---@type ShaderBlockType<DrawBlockData>|nil
 local DrawBlock
 
 local rng = RNG.Create(7331)
@@ -164,10 +164,10 @@ local function draw(s, blendMode)
 
     local pass = Renderer:currentPass()
     ---@cast beamShader Shader
-    ---@cast DrawBlock ShaderBlockType
+    ---@cast DrawBlock -nil
     ---@cast beamMesh Mesh
     pass:setPipeline(Pipelines.get(beamShader, Pipelines.Additive))
-    local d = pass:alloc(DrawBlock) --[[@as DrawBlockData]]
+    local d = pass:alloc(DrawBlock)
     ffi.copy(d.mWorld, matrix, 64)
     local user = d.drawUser
     local style = STYLES[s.style] or STYLES.mining

@@ -1,5 +1,5 @@
 -- DOES NOT WORK USES DEPRICATED WAY OF GETTING KEY
-local Bindings = require('States.ApplicationBindings')
+local AppActions = require('Input.ActionBindings.AppActions')
 
 ---@class AudioTestEmitter
 ---@field file string
@@ -101,7 +101,7 @@ function AudioTest:onInit()
 end
 
 function AudioTest:onInput()
-    if Input:isPressed(Bindings.Exit) then
+    if AppActions.Exit:isPressed() then
         self:quit()
     end
 
