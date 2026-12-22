@@ -39,7 +39,6 @@
     "engine/lib/phx/script/meta/EventBus.lua": 5,
     "engine/lib/phx/script/meta/TaskQueue.lua": 6,
     "script/Config/Gen/UniverseScaleConfig.lua": 4,
-    "script/Config/Objects/ObjectInfo.lua": 10,
     "script/Core/CFFI/CStruct.lua": 1,
     "script/Core/CFFI/Type.lua": 7,
     "script/Core/LuaExtensions/IOEx.lua": 4,
