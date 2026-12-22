@@ -147,6 +147,7 @@ class DataEditorSecurityTests(unittest.TestCase):
         try:
             send_headers = dict(headers or {})
             conn.putrequest(method, path, skip_host="Host" in send_headers)
+            body_bytes: bytes | None
             if isinstance(body, str):
                 body_bytes = body.encode("utf-8")
             else:
@@ -735,7 +736,7 @@ process.stdout.write(JSON.stringify(out));
         wep_inputs = [
             attrs
             for tag, attrs in wep_parsed.tags
-            if tag == "input" and attrs.get("class") and "w_trk" in attrs["class"]
+            if tag == "input" and "w_trk" in (attrs.get("class") or "")
         ]
         self.assertTrue(any(a.get("value") == evil_num for a in wep_inputs))
 

@@ -169,10 +169,10 @@ print(f"Syntax OK: {len(files)} Python files in tools/")
     fi
 
     if command -v mypy >/dev/null 2>&1; then
-        echo "==> [pre-push] Typechecking Python files in tools/ci/ (mypy)..."
-        mypy tools/ci/
+        echo "==> [pre-push] Typechecking Python files in tools/ (mypy)..."
+        mypy
     else
-        echo "    (mypy not installed; skipping Python typecheck in tools/ci/ locally - CI still runs it)"
+        echo "    (mypy not installed; skipping Python typecheck in tools/ locally - CI still runs it)"
     fi
 
     if command -v node >/dev/null 2>&1; then

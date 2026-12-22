@@ -21,6 +21,17 @@ import re
 import sys
 from collections import defaultdict
 from pathlib import Path
+from typing import TypedDict
+
+
+class DomainRow(TypedDict):
+    domain: str
+    covered: int
+    total: int
+    uncovered: int
+    pct: float
+    covered_modules: dict[str, list[str]]
+    uncovered_modules: list[str]
 
 REQUIRE_RE = re.compile(
     r"""\brequire\s*(?:\(\s*|\s+)["'](Modules\.[A-Za-z0-9_.]+)["']\s*\)?"""
@@ -117,7 +128,7 @@ def main() -> int:
 
     covered_map = discover_covered_modules(tools_dir)
 
-    domain_rows = []
+    domain_rows: list[DomainRow] = []
     total_modules = 0
     total_covered = 0
 
