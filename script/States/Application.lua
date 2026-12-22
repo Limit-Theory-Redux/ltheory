@@ -217,8 +217,6 @@ function Application:appInit()
 
     if Config.jit.profile and Config.jit.profileInit then Jit.StartProfile() end
 
-    Preload.Run()
-
     -- Settings
     self.profilerFont = Font.Load('NovaMono', 10)
     RenderInfoOverlay:init()

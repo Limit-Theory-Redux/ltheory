@@ -11,7 +11,8 @@ a soft glow and scan lines. Two panels use them:
 - **The sensor's target panel**, at the bottom right (`UIComponent.SensorHud`,
   see [Sensors](sensors.md)): from T3, the target ship side on, nose up,
   turning to show how it lies relative to you once a full scan (T4) reads it;
-  a station from the front right, a little from above.
+  a station from the front right, a little from above. Its shield and hull
+  show as numbers under it, as on your ship's panel.
 
 ## How they look
 

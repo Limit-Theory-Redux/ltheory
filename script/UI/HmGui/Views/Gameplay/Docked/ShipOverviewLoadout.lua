@@ -17,7 +17,8 @@ local ShipOverviewLoadout = {}
 local PAD = 20
 local ROW_H = 46
 local NUMBER = 20
-local BANK_W = 200
+-- A capacitor bank's bar: its row (padding, name, bar, charge) fits the column the screen leaves.
+local BANK_W = 180
 
 -- What each group kind is called on the groups' line.
 local KIND_NAMES = { guns = "guns", missiles = "missiles", mining = "mining laser" }
@@ -62,13 +63,15 @@ local function beginRow(id, state)
     Gui:setBackgroundColor(id and state.hot == id and Color(1, 1, 1, 0.05) or C.Clear)
 end
 
----A row's text: its name (with a revision after it) over a dim line.
+---A row's text: its name (with a revision after it) over a dim line. It takes what the row leaves and
+---asks for no width (see `Style.rect`), so a long name is cut at its edge rather than widening the column.
 ---@param name string
 ---@param revision string|nil
 ---@param sub string|nil
 ---@param vacant boolean|nil
 local function rowText(name, revision, sub, vacant)
     Gui:beginVerticalContainer()
+    Gui:setFixedWidth(0)
     Gui:setHorizontalAlignment(AlignHorizontal.Stretch)
     Gui:setSpacing(2)
     Gui:setClipping(true)
