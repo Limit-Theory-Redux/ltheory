@@ -198,6 +198,75 @@ Left over from the wgpu port (`doc/engine/wgpu-migration-gaps.md`, "Left after S
       `Renderer::swap_buffers` unsafe FFI bypass (`engine/lib/phx/src/render/thread/renderer_ffi.rs`).
 - [ ] UI font caching (`script/Render/Cache.lua`).
 
+### Planet generator overhaul
+
+Replace the planet and moon looks with one modular, realistic generator. The concepts are in the
+"Planet visual overhaul concepts" artifact. One PR per step, each with before/after captures
+(`PlanetScene`, `PlanetShowcase` ruleset) and the GPU timings from the capture log.
+
+**Design**
+- **Bake once, shade cheaply.** Everything that does not move is baked when a body materializes,
+  in `gen/planet` (one uber generator) driven by a per-type *recipe*. The bake is spread over
+  frames with `TexGen.CubeBegin`, so it causes no hitch. A low-resolution cube is baked first and
+  then swapped for the full one. Per body:
+  - `surface`: RGBA8, albedo RGB plus A = sea/specular mask.
+  - `detail`: RGBA8, normal XY plus B = roughness and A = emissive mask, with flags for
+    night-only and always-on emission.
+  - `clouds`: R8 or RG8 at half resolution; giants have none.
+  - Memory at 1024 is about the same as today's single RGBA16F cube (8 bytes per texel).
+- **Modules** (`res/shader/include/planetgen/*.glsl`): integer-hash gradient noise (fixes the
+  `fract(sin)` item above), fbm/ridged/domain warp, continents, eroded mountains, craters
+  (3 scales), sea and shelf, biome ramps (height × latitude × moisture), ice caps, mineral
+  mottling, emissive layers (lava, fissures, cities, biolight), giant bands with vortices.
+  A recipe turns modules on and weights them.
+- **Recipes** (`script/Shared/Rendering/PlanetRecipes.lua`): one per planet type and one for moons.
+  Each draws its values from the body's RNG, with palettes as ramps. Recipes replace `LOOKS` in
+  `SolarSystemVisualizer.lua` and the `style`/`glowMode` branches in `material/planet.glsl`.
+  No compatibility with the old looks.
+- **Runtime shader** (`material/planet.glsl`, rewritten and shared with moons):
+  - Lighting: albedo plus baked normal, ocean GGX glint from the mask, Lommel–Seeliger blend when
+    airless, and limb darkening for giants.
+  - Clouds: a two-phase flow-map drift (no smearing), with the shadow from one offset sample.
+  - Giants: bands drift on two phases by latitude, with up to 3 live storm swirls passed as
+    uniforms.
+  - Atmosphere: single scattering with the planet's shadow, Rayleigh/Mie per type, N view samples
+    by quality. The light path uses a shared transmittance LUT (64×16), not a nested loop.
+- **Quality (Low / Med / High)** in `UserSettings`. All three settings scale together, and there
+  is a cheap path for bodies under ~64 px on screen:
+
+  | Setting | Bake res | Clouds | Atmosphere samples |
+  | --- | --- | --- | --- |
+  | Low | 256 | 1 phase, no shadow | 4 |
+  | Med | 512 | full | 8 |
+  | High | 1024 | full | 16 |
+
+- **Budgets:** under 1 ms GPU on a mid-range GPU (GTX 1660 class) at 1080p with a planet filling
+  the screen at High. Low holds 60 fps on an iGPU. No frame over 4 ms of bake work. Both are
+  checked from `CAPTURE gpu_ms`.
+- **Moon colour follows deposits**: the recipe maps a moon's resources to mineral palettes, for
+  example iron to ochre, copper to teal and ice to pale blue-grey. Lightness differs too, and the
+  scanner still labels it.
+
+**Steps**
+- [ ] PG1 Foundation: modules, recipe plumbing, new texture layout, time-sliced bake, rewritten
+      runtime shader; the Rocky (terrestrial) type on it; a `tools/` contact-sheet capture of
+      all types; tests for recipe coverage (every type has one) and determinism (same seed, same
+      values).
+- [ ] PG2 Atmosphere: scattering with the planet's shadow, transmittance LUT, per-type
+      tint/density, quality sample counts.
+- [ ] PG3 Clouds: cloud cube, flow-map drift, cumulus + cirrus, cyclones, shadows; cover per
+      type (Ocean, Toxic deck, Methane haze, Hycean).
+- [ ] PG4 Rocky family: Desert, Barren, Ocean, Icy, Lava, Toxic, Methane, Iron, Eyeball.
+- [ ] PG5 Giants: band bake and two-phase drift with live storms: GasGiant, IceGiant (banded
+      and pale), HotJupiter (night glow), SuperPuff (hazy).
+- [ ] PG6 Moons: the moon recipe (minerals by deposit, craters, regolith), replacing `gen/moon`
+      and `material/moon.glsl`.
+- [ ] PG7 Performance and quality pass: Low/Med/High, cheap distant path, budgets checked,
+      the old shaders and `LOOKS` removed.
+- [ ] PG8 Exotic concepts for review (Carbon, Crystal, Shattered, Living, Hycean, Ecumenopolis),
+      then build them once approved. Until then they keep a provisional recipe close to their
+      current look.
+
 ## 5. Build, CI and tooling
 
 - [ ] **Generated-bindings drift check:** fail CI if building `phx` changes
