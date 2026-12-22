@@ -387,9 +387,9 @@ if securityPolity and piratePolity then
     end
 
     local expectedSecurity = {
-        { title = "Recognised", addr = "Recognised pilot", obj = "a Recognised pilot" },
+        { title = "Recognized", addr = "Recognized pilot", obj = "a Recognized pilot" },
         { title = "Trusted",    addr = "Trusted pilot",    obj = "a Trusted pilot" },
-        { title = "Honoured",   addr = "Honoured pilot",   obj = "an Honoured pilot" },
+        { title = "Honored",    addr = "Honored pilot",    obj = "an Honored pilot" },
         { title = "Sworn",      addr = "Sworn pilot",      obj = "a Sworn pilot" },
     }
     for _, exp in ipairs(expectedSecurity) do
@@ -431,9 +431,9 @@ local allWarStatuses = {
 }
 local sampleRanks = {
     "",
-    "Recognised",
+    "Recognized",
     "Trusted",
-    "Honoured",
+    "Honored",
     "Sworn",
     "Known",
     "Blooded",
@@ -442,7 +442,7 @@ local sampleRanks = {
 }
 
 local bareRankTitles = {
-    "Recognised", "Trusted", "Honoured", "Sworn",
+    "Recognized", "Trusted", "Honored", "Sworn",
     "Known", "Blooded", "Made", "Bloodsworn",
 }
 
@@ -458,8 +458,8 @@ local function checkSpokenGrammar(rendered)
     if rendered:find("touch%-down") then
         return "contains 'touch-down'"
     end
-    if rendered:find("%sa Honoured") or rendered:find("%sA Honoured") then
-        return "wrong article before Honoured"
+    if rendered:find("%sa Honored") or rendered:find("%sA Honored") then
+        return "wrong article before Honored"
     end
     if rendered:find("%sfor pilot[%p%s]") or rendered:find("%sto pilot[%p%s]")
         or rendered:find("%sfor freelancer[%p%s]") or rendered:find("%sto freelancer[%p%s]") then

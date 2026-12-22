@@ -2,6 +2,7 @@ local PlayerWallet = require("Modules.Economy.Managers.PlayerWallet")
 local Fittings = require("Shared.Registries.Fittings")
 local Hulls = require("Shared.Registries.Hulls")
 local Items = require("Shared.Registries.Items")
+local Copy = require("Shared.Copy")
 
 --- the Academy: a new pilot's roadmap through every trade
 --- (Config.game.academy). Chapters of tasks; each task counts an event the
@@ -224,7 +225,7 @@ function Academy.rewardText(credits, items, blueprintRuns)
         parts[#parts + 1] = it.count > 1 and string.format("%d %s", it.count, it.name) or it.name
     end
     if blueprintRuns and blueprintRuns > 0 then
-        parts[#parts + 1] = string.format("%d runs of a recipe", blueprintRuns)
+        parts[#parts + 1] = Copy.plural(blueprintRuns, "run") .. " of a recipe"
     end
     return table.concat(parts, " · ")
 end

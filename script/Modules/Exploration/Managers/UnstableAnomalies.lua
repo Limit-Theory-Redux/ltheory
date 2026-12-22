@@ -11,6 +11,7 @@ local FeedbackCue = require("Shared.Audio.FeedbackCue")
 local SignalTracker = require("Modules.Sensors.SignalTracker")
 local ShipVoice = require("Shared.Audio.ShipVoice")
 local Primitive = require("Shared.Gen.Primitive")
+local Copy = require("Shared.Copy")
 
 --- Unstable Anomalies (Wormholes): temporary deep-space shortcuts linking
 --- distant star systems (often bridging Secure/Guarded <-> Contested/Lawless).
@@ -275,7 +276,7 @@ function UnstableAnomalies:analyse(anom, game)
     local BountyBoard = require("Modules.Economy.Managers.BountyBoard")
     local jumps = game and game.galaxy and BountyBoard.jumpsBetween(game.galaxy, game.currentSystemId, anom.destId)
     if jumps and jumps > 1 then
-        lines[#lines + 1] = string.format("shortcut: saves %d jumps", jumps - 1)
+        lines[#lines + 1] = "shortcut: saves " .. Copy.plural(jumps - 1, "jump")
     elseif jumps then
         lines[#lines + 1] = "shortcut: next door (1 jump by gate)"
     end

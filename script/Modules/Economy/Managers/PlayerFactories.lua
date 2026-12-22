@@ -11,6 +11,7 @@ local StationTradeSystem = require("Modules.Economy.Systems.StationTradeSystem")
 local PlayerStations = require("Modules.Economy.Managers.PlayerStations")
 local Reputation = require("Modules.NPC.Reputation")
 local ProfessionTracks = require("Modules.Progression.ProfessionTracks")
+local Copy = require("Shared.Copy")
 
 --- The player's own industry: a hangar at every station they have used, and
 --- the production lines they have rented there.
@@ -836,8 +837,8 @@ function PlayerFactories:update(station, key, dt)
                             local added = hangar:add(entry.item.id, qty)
                             if added > 0 and hangar:isBerthed(entry.item.id) then
                                 events[#events + 1] = {
-                                    text = string.format("%s ready at the station that built it: Fitting > Hangar, FIT OUT",
-                                        entry.item.displayName),
+                                    text = string.format("%s ready at the station that built it: %s tab, FIT OUT.",
+                                        entry.item.displayName, Copy.stationTabLabel("hangar")),
                                     good = true,
                                 }
                             end
@@ -872,7 +873,7 @@ function PlayerFactories:update(station, key, dt)
                         table.remove(record.leases, index)
                         released = true
                         events[#events + 1] = {
-                            text = string.format("%s: the fee of %d credits went unpaid, the lease is up",
+                            text = string.format("%s: the fee of %d credits went unpaid; the lease is up.",
                                 recipe.displayName, fee),
                         }
                         break

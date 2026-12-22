@@ -27,6 +27,7 @@ return function(MeridianClass, D)
     local Factions = D.Factions
     local FactionRanks = require("Modules.NPC.FactionRanks")
     local CameraImpulse = require("Modules.Cameras.Managers.CameraImpulse")
+    local Copy = require("Shared.Copy")
 
 --- Docked at a realm's or clan's dock: the faction gear it owes the player,
 --- into the hangar here. One notice for all of it, unless `quiet` (the
@@ -324,7 +325,9 @@ function Meridian:completeDockPlayer(dock)
         if ContractBoard:canDeliver(self, dock, k) then due = due + 1 end
     end
     if due > 0 then
-        self:notify(string.format("%d contract(s) can be handed in here: the Contracts tab.", due), { 0.45, 0.95, 0.6 })
+        local tabLabel = Copy.stationTabLabel("contracts", dock.hideout and true or false)
+        self:notify(string.format("%s can be handed in here: the %s tab.",
+            Copy.plural(due, "contract"), tabLabel), { 0.45, 0.95, 0.6 })
     end
     self:recordMarketIntel()
     -- The station's own screen: its market, its production and the way out

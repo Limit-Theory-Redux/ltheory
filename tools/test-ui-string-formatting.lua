@@ -752,11 +752,11 @@ do
             and reliefSrc:find('"Cannot fund convoy"', 1, true) ~= nil
     )
 
-    -- 7e. SignalTracker internal stage constant preserved while player copy is US English
+    -- 7e. SignalTracker stage constant and player copy use US English
     local signalTrackerSrc = readFile("script/Modules/Sensors/SignalTracker.lua")
     check(
-        "SignalTracker preserves internal Analysed = 'ANALYSED' stage constant",
-        signalTrackerSrc:find('Analysed   = "ANALYSED"', 1, true) ~= nil
+        "SignalTracker uses US English ANALYZED stage value",
+        signalTrackerSrc:find('Analysed   = "ANALYZED"', 1, true) ~= nil
     )
     check(
         "SignalTracker uses US English in player-facing status strings",

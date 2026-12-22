@@ -484,14 +484,14 @@ end
 
 --- Signal discovery lifecycle:
 ---
----   SIGNAL ---> LOCATED ---> IDENTIFIED ---> ANALYSED
+---   SIGNAL ---> LOCATED ---> IDENTIFIED ---> ANALYZED
 ---      '------------------>'
 ---@enum SignalStage
 SignalTracker.Stage = {
     Signal     = "SIGNAL",
     Located    = "LOCATED",
     Identified = "IDENTIFIED",
-    Analysed   = "ANALYSED",
+    Analysed   = "ANALYZED",
 }
 
 local STAGE_TRANSITIONS = {

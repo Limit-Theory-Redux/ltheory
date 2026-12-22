@@ -9,6 +9,7 @@ local PlayerStations = require("Modules.Economy.Managers.PlayerStations")
 local ControlsHelp = require("Input.ControlsHelp")
 local GeneralActions = require("Input.ActionBindings.GeneralActions")
 local E = require("UI.HmGui.Styles.EdgeStyle")
+local Copy = require("Shared.Copy")
 
 -- The screen the player sees while docked: what the station has and what it
 -- pays, what the hold is carrying, what its factory floor is making, and the
@@ -62,9 +63,6 @@ local function stationName()
     return dock and dock.label or "Station"
 end
 
---- The name of the tab of the region's goings-on (StationTabs/Nearby)
-local NEARBY_LABEL = "Sector"
-
 --- The tabs, in the strip's order, in groups (a divider before each
 --- group's first): trade, the ship, work, making and keeping things, the
 --- powers that be, then the Academy.
@@ -72,7 +70,7 @@ local NEARBY_LABEL = "Sector"
 local function tabList()
     local dock = Meridian.docked
     local npc = not PlayerStations.isOwnedKey(stationKey())
-    local hideout = dock and dock.hideout
+    local hideout = dock and dock.hideout and true or false
     ---@type { id: string, label: string, divider?: boolean }[][]
     local groups = {}
     ---@param tabs { id: string, label: string, divider?: boolean }[]
@@ -82,50 +80,59 @@ local function tabList()
 
     -- Trade: the market, a hideout's fence, the region's goings-on
     ---@type { id: string, label: string, divider?: boolean }[]
-    local trade = { { id = "market", label = "Market" } }
+    local trade = { { id = "market", label = Copy.stationTabLabel("market") } }
     if dock and (hideout or require("Modules.NPC.PirateLord"):ownsFence(dock)) then
-        trade[#trade + 1] = { id = "fence", label = "Fence" }
+        trade[#trade + 1] = { id = "fence", label = Copy.stationTabLabel("fence") }
     end
-    trade[#trade + 1] = { id = "nearby", label = NEARBY_LABEL }
+    trade[#trade + 1] = { id = "nearby", label = Copy.stationTabLabel("nearby") }
     group(trade)
 
-    group({ { id = "hangar", label = "Hangar" }, { id = "refit", label = "Fitting" }, { id = "crew", label = "Crew" } })
+    group({
+        { id = "hangar", label = Copy.stationTabLabel("hangar") },
+        { id = "refit", label = Copy.stationTabLabel("refit") },
+        { id = "crew", label = Copy.stationTabLabel("crew") },
+    })
 
     -- Work: the boards at NPC stations (a hideout has jobs, no bounties)
     ---@type { id: string, label: string, divider?: boolean }[]
     local work = {}
     if npc then
-        work[#work + 1] = { id = "contracts", label = hideout and "Jobs" or "Contracts" }
-        if not hideout then work[#work + 1] = { id = "bounties", label = "Bounties" } end
-        work[#work + 1] = { id = "cartographics", label = "Cartographics" }
+        work[#work + 1] = { id = "contracts", label = Copy.stationTabLabel("contracts", hideout) }
+        if not hideout then work[#work + 1] = { id = "bounties", label = Copy.stationTabLabel("bounties") } end
+        work[#work + 1] = { id = "cartographics", label = Copy.stationTabLabel("cartographics") }
     end
     group(work)
 
     -- Making and keeping things
     ---@type { id: string, label: string, divider?: boolean }[]
-    local industry = { { id = "storage", label = "Storage" }, { id = "factory", label = "Industry" } }
+    local industry = {
+        { id = "storage", label = Copy.stationTabLabel("storage") },
+        { id = "factory", label = Copy.stationTabLabel("factory") },
+    }
     local key = stationKey()
     if key and not npc and PlayerStations:lines(key) > 0 then
-        industry[#industry + 1] = { id = "logistics", label = "Logistics" }
+        industry[#industry + 1] = { id = "logistics", label = Copy.stationTabLabel("logistics") }
     end
     if npc and dock and not hideout and not dock.outpost then
-        industry[#industry + 1] = { id = "equity", label = "Equity" }
+        industry[#industry + 1] = { id = "equity", label = Copy.stationTabLabel("equity") }
     end
     group(industry)
 
     -- The realms and clans: their gear and rank, and appeals for relief
     ---@type { id: string, label: string, divider?: boolean }[]
     local powers = {}
-    if npc and dock and not dock.outpost then powers[#powers + 1] = { id = "factions", label = "Factions" } end
-    if npc and not hideout then powers[#powers + 1] = { id = "relief", label = "Relief" } end
+    if npc and dock and not dock.outpost then
+        powers[#powers + 1] = { id = "factions", label = Copy.stationTabLabel("factions") }
+    end
+    if npc and not hideout then powers[#powers + 1] = { id = "relief", label = Copy.stationTabLabel("relief") } end
     -- At a station of the player's: their own faction's gear and its hub
     if require("Modules.NPC.SovereignResearch").isOwnStation(dock) then
-        powers[#powers + 1] = { id = "research", label = "Research" }
+        powers[#powers + 1] = { id = "research", label = Copy.stationTabLabel("research") }
     end
     group(powers)
 
     if not require("Modules.Progression.Academy"):finished() then
-        group({ { id = "academy", label = "Academy" } })
+        group({ { id = "academy", label = Copy.stationTabLabel("academy") } })
     end
 
     ---@type { id: string, label: string, divider: boolean }[]

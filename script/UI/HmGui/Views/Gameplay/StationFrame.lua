@@ -197,14 +197,15 @@ function StationFrame.failureText(prefix, reason)
     return prefix .. ". Action unavailable."
 end
 
+local Copy = require("Shared.Copy")
+
 --- Format a count with its singular or plural noun ("1 stack", "0 stacks", "3 rounds").
 ---@param n number
 ---@param singular string
 ---@param plural? string
 ---@return string
 function StationFrame.plural(n, singular, plural)
-    local count = tonumber(n) or 0
-    return string.format("%d %s", count, count == 1 and singular or (plural or (singular .. "s")))
+    return Copy.plural(n, singular, plural)
 end
 
 local ItemTiers = require("Shared.Definitions.ItemTiers")

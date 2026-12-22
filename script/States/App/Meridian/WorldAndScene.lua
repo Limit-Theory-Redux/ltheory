@@ -33,6 +33,7 @@ return function(MeridianClass, D)
     local ResourceZones = D.ResourceZones
     local MarketEvents = D.MarketEvents
     local Attrition = D.Attrition
+    local Copy = require("Shared.Copy")
     local Demand = D.Demand
     local Freight = D.Freight
     local PriceHistory = D.PriceHistory
@@ -792,12 +793,15 @@ function Meridian:createPlayerShip(position, shipType, hullIdx, seed, archetype)
             or PlayerCargo:get()
         local returned, lost = PlayerFleet:restore(self.playerShip, gunship.turrets, spare)
         if returned > lost then
-            self:notify(string.format("%d fitting(s) would not fit this hull; they are in %s.",
-                returned - lost, spare == PlayerCargo:get() and "the hold" or "storage"),
+            local kept = returned - lost
+            self:notify(string.format("%s would not fit this hull; %s in %s.",
+                Copy.plural(kept, "fitting"), kept == 1 and "it is" or "they are",
+                spare == PlayerCargo:get() and "the hold" or "storage"),
                 { 1.0, 0.7, 0.3 })
         end
         if lost > 0 then
-            self:notify(string.format("No room for %d unfitted part(s) -- they are gone.", lost),
+            self:notify(string.format("No room for %s; %s gone.",
+                Copy.plural(lost, "unfitted part"), lost == 1 and "it is" or "they are"),
                 { 1.0, 0.4, 0.3 })
         end
         self:applyFitToShip()

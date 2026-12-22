@@ -9,8 +9,8 @@
 #   {doctrine}    - speaker polity's doctrine title (from polity_doctrines.toml)
 #   {motto}       - speaker polity's motto
 #   {rank}        - player's raw FactionRanks title (or pilot/freelancer)
-#   {rankAddress} - spoken direct-address rank phrase (e.g. "pilot", "Honoured pilot")
-#   {rankObject}  - spoken prepositional rank phrase with article (e.g. "a pilot", "an Honoured pilot")
+#   {rankAddress} - spoken direct-address rank phrase (e.g. "pilot", "Honored pilot")
+#   {rankObject}  - spoken prepositional rank phrase with article (e.g. "a pilot", "an Honored pilot")
 #   {warStatus}   - local border-war status predicate phrase (valid after "is" or in parentheses)
 #   {shortage}   - active local shortage commodity name
 #   {system}     - star system name
@@ -181,7 +181,7 @@ bounty_nemesis = [
     "{callsign}: Back for another round? I've slipped your net before and I'll do it again.",
     "{callsign}: Thought I recognized that drive signature. {clan} has a bet on how fast you burn.",
     "{callsign}: You never learn, hunter. Let's settle our score right here in {system}.",
-    "{callsign}: {escapes} close calls and you're still on my tail? {clan} is going to frame your hull plates!",
+    "{callsign}: {escapePhrase} and you're still on my tail? {clan} is going to frame your hull plates!",
     "{callsign}: Good — I owed you a rematch in {system}. {doctrine} rules apply: \"{motto}\"",
 ]
 
@@ -274,7 +274,7 @@ nemesis_engage = [
     "{callsign}: I remembered your hull signature, hunter. Time to add another notch for {clan}!",
     "{callsign}: You again! {clan} promised a bonus if I bring back your flight recorder!",
     "{callsign}: Every jump I see your scope ping, hunter. Time to break that streak near {area}!",
-    "{callsign}: {escapes} escapes taught me your firing pattern — let's settle this under {doctrine} rules!",
+    "{callsign}: {escapePhrase} taught me your firing pattern — let's settle this under {doctrine} rules!",
 ]
 
 nemesis_flee = [

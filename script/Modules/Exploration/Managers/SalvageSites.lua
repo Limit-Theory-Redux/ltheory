@@ -14,6 +14,7 @@ local FeedbackCue = require("Shared.Audio.FeedbackCue")
 local ShipVoice = require("Shared.Audio.ShipVoice")
 local Comms = require("Modules.NPC.Comms")
 local DebrisImpact = require("Shared.Helpers.DebrisImpact")
+local Copy = require("Shared.Copy")
 
 --- Salvage Sites: hidden points of interest (ship wrecks, derelict vessels,
 --- abandoned stations) scattered across each star system.
@@ -1023,7 +1024,7 @@ function SalvageSites:grantDrops(game, pos, drops, bpc, prefix)
     end
     local bpcNote = nil
     if bpc then
-        bpcNote = string.format("%d runs of %s", bpc.runs, bpc.name)
+        bpcNote = string.format("%s of %s", Copy.plural(bpc.runs, "run"), bpc.name)
         gotNames[#gotNames + 1] = bpcNote
     end
     if game and (#gotItems > 0 or bpcNote) then
