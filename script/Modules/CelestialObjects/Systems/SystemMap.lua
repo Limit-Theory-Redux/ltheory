@@ -996,7 +996,7 @@ function SystemMap:draw(state, x, y, sx, sy)
             local isHome = Meridian and Meridian.isHomeEntity and Meridian:isHomeEntity(entry.entity)
             if isHome then
                 local hc = Color(0.32, 0.92, 0.85, 0.95)
-                DrawEx.Ring(screenX, screenY, r + 4, { r = 0.32, g = 0.92, b = 0.85, a = 0.9 }, false)
+                DrawEx.Ring(screenX, screenY, r + 4, Color(0.32, 0.92, 0.85, 0.9), false)
                 -- Small crisp house glyph above the home station icon
                 local homeX, homeY = screenX, screenY - r - 10
                 DrawEx.SimpleLine(homeX - 5, homeY + 1, homeX, homeY - 4, hc, 1.5)
@@ -1009,7 +1009,7 @@ function SystemMap:draw(state, x, y, sx, sy)
             -- Draw selection ring
             if state.selected and state.selected.entity == entry.entity then
                 DrawEx.Ring(screenX, screenY, r + 6,
-                    { r = 0.25, g = 0.82, b = 0.75, a = 1.0 }, true)
+                    Color(0.25, 0.82, 0.75, 1.0), true)
             end
 
             -- Label: placed with the others after the loop, clear of them

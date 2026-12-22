@@ -95,8 +95,8 @@ local COLORS = {
     visited    = { 0.45, 0.75, 1.0 },
     current    = { 0.3, 1.0, 0.4 },
     route      = { 1.0, 0.8, 0.3 },
-    selected   = { r = 1.0, g = 0.3, b = 0.3, a = 1.0 },
-    hovered    = { r = 0.25, g = 0.82, b = 0.75, a = 0.92 },
+    selected   = Color(1.0, 0.3, 0.3, 1.0),
+    hovered    = Color(0.25, 0.82, 0.75, 0.92),
 }
 
 ---@return GalaxyMapState
@@ -620,7 +620,7 @@ function GalaxyMap:draw(state, x, y, sx, sy)
             shareArcs(px, py, rad, system.id, 1)
             if claimable(system.id) then
                 local pulse = 0.55 + 0.45 * math.sin((Meridian and Meridian.simTime or 0) * 3)
-                DrawEx.Ring(px, py, rad + 5, { r = 1.0, g = 0.82, b = 0.22, a = 0.5 + 0.4 * pulse }, true)
+                DrawEx.Ring(px, py, rad + 5, Color(1.0, 0.82, 0.22, 0.5 + 0.4 * pulse), true)
             end
         end
     end
@@ -661,7 +661,7 @@ function GalaxyMap:draw(state, x, y, sx, sy)
         local hx, hy = toScreen(state, galaxy.systems[state.currentId], cx, cy)
         local r = reach * galaxy.radius * state.zoom
         if r > 4 and r < math.max(sx, sy) * 4 then
-            DrawEx.Ring(hx, hy, r, { r = 0.25, g = 0.85, b = 0.78, a = 0.38 }, false)
+            DrawEx.Ring(hx, hy, r, Color(0.25, 0.85, 0.78, 0.38), false)
         end
     end
 
@@ -727,15 +727,15 @@ function GalaxyMap:draw(state, x, y, sx, sy)
                 DrawEx.SimpleBorder(1, px - size / 2, py - size / 2, size, size, Color(0.92, 0.96, 1.0, 0.55 * alpha))
             else
                 DrawEx.Circle(px, py, size * 0.65, Color(0.02, 0.04, 0.08, alpha))
-                DrawEx.Ring(px, py, size * 0.72, { r = c[1], g = c[2], b = c[3], a = 0.9 * alpha }, false)
+                DrawEx.Ring(px, py, size * 0.72, Color(c[1], c[2], c[3], 0.9 * alpha), false)
             end
             if filterActive and isMatch then
-                DrawEx.Ring(px, py, size + 6, { r = 1.0, g = 0.85, b = 0.30, a = 0.95 }, true)
+                DrawEx.Ring(px, py, size + 6, Color(1.0, 0.85, 0.30, 0.95), true)
             end
             if system.id == state.currentId then
                 hereX, hereY = px, py
             elseif onRoute[system.id] then
-                DrawEx.Ring(px, py, size + 4, { r = 1.0, g = 0.8, b = 0.3, a = 0.9 }, false)
+                DrawEx.Ring(px, py, size + 4, Color(1.0, 0.8, 0.3, 0.9), false)
             end
             if system.id == state.selectedId then
                 DrawEx.Ring(px, py, size + 9, COLORS.selected, true)
@@ -746,20 +746,20 @@ function GalaxyMap:draw(state, x, y, sx, sy)
             local hunted = bountyIn[system.id]
             if hunted then
                 local tc = BountyBoard.tierColor(hunted.tier)
-                DrawEx.Ring(px, py, size + 14, { r = tc[1], g = tc[2], b = tc[3], a = 0.9 * alpha }, false)
+                DrawEx.Ring(px, py, size + 14, Color(tc[1], tc[2], tc[3], 0.9 * alpha), false)
             end
             -- A station contract is handed in here: a ring in its kind's colour
             local job = contractIn[system.id]
             if job then
                 local kc = ContractBoard.kindColor(job.kind)
-                DrawEx.Ring(px, py, size + 19, { r = kc[1], g = kc[2], b = kc[3], a = 0.8 * alpha }, false)
+                DrawEx.Ring(px, py, size + 19, Color(kc[1], kc[2], kc[3], 0.8 * alpha), false)
             end
             -- Home station system indicator: crisp teal house icon above the system node
             local homeSysId = game and game.homeStation and game.homeStation.systemId or nil
             local isHomeSys = homeSysId ~= nil and system.id == homeSysId
             if isHomeSys then
                 local hc = Color(0.32, 0.92, 0.85, 0.95 * alpha)
-                DrawEx.Ring(px, py, size + 6, { r = 0.32, g = 0.92, b = 0.85, a = 0.85 * alpha }, false)
+                DrawEx.Ring(px, py, size + 6, Color(0.32, 0.92, 0.85, 0.85 * alpha), false)
                 local hx, hy = px, py - size - 11
                 DrawEx.SimpleLine(hx - 6, hy + 1, hx, hy - 5, hc, 1.8)
                 DrawEx.SimpleLine(hx, hy - 5, hx + 6, hy + 1, hc, 1.8)
@@ -811,7 +811,7 @@ function GalaxyMap:draw(state, x, y, sx, sy)
                     fx, fy = fx + 12, fy - 12
                 end
                 DrawEx.Circle(fx, fy, 5, Color(fc[1], fc[2], fc[3], 1.0))
-                DrawEx.Ring(fx, fy, 9, { r = fc[1], g = fc[2], b = fc[3], a = 0.85 }, true)
+                DrawEx.Ring(fx, fy, 9, Color(fc[1], fc[2], fc[3], 0.85), true)
                 local tag = fleet.name .. " (" .. fleet.order:upper() .. ")"
                 MapLabels.add(labels, {
                     text = tag, x = fx, y = fy, anchor = 10, size = 10,

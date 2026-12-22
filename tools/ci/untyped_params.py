@@ -1,18 +1,19 @@
 #!/usr/bin/env python3
-"""Find functions that index a parameter whose type was never declared.
+"""Find named functions with parameters whose types were never declared.
 
-LuaLS checks a value against the type it was declared with. A parameter with
-no `---@param` type takes whatever is passed in, so a function that reads
-`def.id` from it is never checked: pass it an item's name instead of its
-definition and the game finds out at runtime ("table index is nil"). With
-`---@param def ItemDefinition|nil` the mistake fails the static check instead.
+LuaLS checks a value against the type it was declared with. Because
+`.luarc.json` disables `type.inferParamType`, any parameter without a
+`---@param` type is implicitly `any`, so call sites can pass wrong argument
+types without any static analysis error. With `---@param p Type` the mistake
+fails the static check instead.
 
-The rule: a named function (`function M.f(p)`, `function M:f(p)`,
-`local function f(p)`, `f = function(p)`) that indexes a parameter in its
-body (`p.x`, `p[k]`, `p:m()`) declares that parameter's type with
-`---@param p Type` (or the whole signature with `---@type fun(...)`).
-`self`, `_`-prefixed names and `...` are exempt, and so are anonymous
-functions passed as arguments: LuaLS types those from the callee.
+The rule: every named function declaration (`function f(p)`, `function M.f(p)`,
+`function M:f(p)`, `local function f(p)`) and non-table-literal statement
+assignment (`M.f = function(p)`, `local f = function(p)`, `f = function(p)`)
+declares each parameter's type with `---@param p Type` (or the whole signature
+with `---@type fun(...)`). `self`, `_`-prefixed names, and `...` are exempt,
+and so are anonymous callbacks and table-literal field callbacks
+(`{ field = function(p) ... }`): LuaLS types those from the callee or table.
 
 The findings of the code that predates the rule are counted per file in
 `untyped_params.json`, a ratchet: a file may not gain any, a file not listed
@@ -66,7 +67,6 @@ class UntypedParam:
     line: int  # the function's
     col: int
     param: str
-    used_line: int  # where it is first indexed
 
 
 def tokenize(text: str) -> Iterator[Token]:
@@ -111,20 +111,41 @@ def _col_of(lines: list[str], line: int) -> int:
 
 
 def scan(text: str) -> list[UntypedParam]:
-    """Every named function's indexed parameter without a declared type."""
+    """Every checkable parameter without a declared type on named functions and statement assignments."""
     code = list(tokenize(text))
     lines = text.splitlines()
     found: list[UntypedParam] = []
+    stack: list[str] = []
     for i, tok in enumerate(code):
+        in_table = bool(stack) and stack[-1] == "{"
+        if tok.kind == "op" and tok.value in ("{", "("):
+            stack.append(tok.value)
+        elif tok.kind == "op" and tok.value == "}":
+            if stack and stack[-1] == "{":
+                stack.pop()
+        elif tok.kind == "op" and tok.value == ")":
+            if stack and stack[-1] == "(":
+                stack.pop()
+        elif tok.kind == "name" and tok.value in _OPENERS:
+            stack.append(tok.value)
+        elif tok.kind == "name" and tok.value in _CLOSERS:
+            if stack and stack[-1] in _OPENERS:
+                stack.pop()
+
         if tok.kind != "name" or tok.value != "function":
             continue
         j = i + 1
         if j < len(code) and code[j].kind == "name":
-            named = True  # function f / M.f / M:f
+            named = True  # function f / M.f / M:f / local function f
             while j < len(code) and (code[j].kind == "name" or code[j].value in (".", ":")):
                 j += 1
-        else:  # `f = function(...)`, `M.f = function(...)`, `{ f = function(...) }`
-            named = i >= 2 and code[i - 1].value == "=" and code[i - 2].kind == "name"
+        else:  # statement assignment `f = function(...)`, `M.f = function(...)` (excluding table literals)
+            named = (
+                not in_table
+                and i >= 2
+                and code[i - 1].value == "="
+                and code[i - 2].kind == "name"
+            )
         if not named or j >= len(code) or code[j].value != "(":
             continue
         params = []
@@ -133,16 +154,6 @@ def scan(text: str) -> list[UntypedParam]:
             if code[j].kind == "name":
                 params.append(code[j].value)
             j += 1
-        body_start = j + 1
-        depth, b = 1, body_start
-        while b < len(code) and depth > 0:
-            if code[b].kind == "name":
-                if code[b].value in _OPENERS:
-                    depth += 1
-                elif code[b].value in _CLOSERS:
-                    depth -= 1
-            b += 1
-        body_end = b - 1  # the closing `end`
 
         # (the doc sits above the line the function starts on)
         stmt_line = tok.line
@@ -153,15 +164,7 @@ def scan(text: str) -> list[UntypedParam]:
         for p in params:
             if p == "self" or p.startswith("_") or p in typed:
                 continue
-            for t in range(body_start, body_end):
-                c = code[t]
-                if c.kind != "name" or c.value != p:
-                    continue
-                if t > 0 and code[t - 1].value in (".", ":"):
-                    continue  # a field of the same name
-                if t + 1 < len(code) and code[t + 1].value in (".", "[", ":"):
-                    found.append(UntypedParam(stmt_line, _col_of(lines, stmt_line), p, c.line))
-                    break
+            found.append(UntypedParam(stmt_line, _col_of(lines, stmt_line), p))
     return found
 
 
@@ -178,7 +181,7 @@ def load_baseline(path: Path = BASELINE_PATH) -> dict[str, int]:
 
 def write_baseline(counts: dict[str, int], path: Path = BASELINE_PATH) -> None:
     data = {
-        "_comment": "Functions that index an untyped parameter, per file, from before the rule "
+        "_comment": "Undocumented function parameters, per file, from before the rule "
                     "(tools/ci/untyped_params.py). Counts only go down: fix one, then run "
                     "python3 tools/ci/lua_check.py --update-untyped-baseline",
         "files": dict(sorted(counts.items())),

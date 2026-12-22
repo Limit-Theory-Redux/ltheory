@@ -337,7 +337,7 @@ def check_suppressions(target_set: set[str] | None) -> list[Diagnostic]:
 
 
 def scan_untyped_params() -> dict[str, list[untyped_params.UntypedParam]]:
-    """Every checked file's functions that index a parameter of no declared type."""
+    """Every checked file's named functions with parameters of no declared type."""
     found = {}
     for path in list_checked_lua_files():
         hits = untyped_params.scan(path.read_text(encoding="utf-8", errors="replace"))
@@ -357,12 +357,12 @@ def check_untyped_params(target_set: set[str] | None) -> list[Diagnostic]:
         for hit in found.get(rel, []):
             diags.append(Diagnostic(
                 "untyped-params", rel, hit.line, hit.col, "error", "untyped-param",
-                f"parameter `{hit.param}` is indexed (line {hit.used_line}) but has no `---@param "
-                f"{hit.param} Type`; this file may have {allowed} such, it has {n}"))
+                f"parameter `{hit.param}` has no `---@param {hit.param} Type`; "
+                f"this file may have {allowed} such, it has {n}"))
     for rel, (n, allowed) in result.stale.items():
         diags.append(Diagnostic(
             "untyped-params", rel, 1, 1, "error", "untyped-param-baseline",
-            f"{n} untyped indexed parameter(s), down from {allowed}: lower the allowance with "
+            f"{n} untyped parameter(s), down from {allowed}: lower the allowance with "
             "`python3 tools/ci/lua_check.py --update-untyped-baseline`"))
     return diags
 
@@ -1409,7 +1409,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         raised = {f: (n, old.get(f, 0)) for f, n in counts.items() if old and n > old.get(f, 0)}
         if raised:
             for f, (n, allowed) in sorted(raised.items()):
-                print(f"{f}: {n} untyped indexed parameter(s), allowed {allowed}", file=sys.stderr)
+                print(f"{f}: {n} untyped parameter(s), allowed {allowed}", file=sys.stderr)
             print("The allowance only goes down: give those parameters their `---@param` types.", file=sys.stderr)
             return 1
         untyped_params.write_baseline(counts)

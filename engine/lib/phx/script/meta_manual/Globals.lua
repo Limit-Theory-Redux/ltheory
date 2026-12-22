@@ -634,6 +634,7 @@ function HandleEngineError(err) end
 --- Worker entry hook populated by worker scripts via WorkerFunction.Create.
 ---@type (fun(payload: number): string?)?
 Run = nil
+---@type Meridian
 Meridian = require('States.App.Meridian')
 
 Gui = Engine:hmGui()
