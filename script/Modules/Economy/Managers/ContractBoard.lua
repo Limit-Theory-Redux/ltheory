@@ -7,6 +7,7 @@ local Items = require("Shared.Registries.Items")
 local ShipVoice = require("Shared.Audio.ShipVoice")
 local Comms = require("Modules.NPC.Comms")
 local FeedbackCue = require("Shared.Audio.FeedbackCue")
+local Copy = require("Shared.Copy")
 
 --- Station contracts: what a station asks of the player (Config.game.contracts).
 ---
@@ -1072,7 +1073,7 @@ function ContractBoard:draw(game, dock, kind, tierOverride)
         local hostMult = 1.0 + math.max(0, curHostility - 1) * (ec.hostilityBonus or 0.12)
         offer.reward = roundTo((ec.base + ec.perAmbush * ambushes + waveBonus) * (tierCfg.creditMult or 1.0) * hostMult * warPayMult, 50)
         offer.duration = math.max(300, roundTo(ec.time * (tierCfg.deadlineMult or 1.0), 30))
-        offer.title = string.format("Escort '%s' to warp point (%d waves)", offer.convoy, ambushes)
+        offer.title = string.format("Escort '%s' to warp point (%s)", offer.convoy, Copy.plural(ambushes, "wave"))
     elseif kind == "suppress" then
         -- Military pirate-suppression contract in hostile systems
         local sc = c.suppress
@@ -1097,8 +1098,8 @@ function ContractBoard:draw(game, dock, kind, tierOverride)
         local leadRole = waveRoles[1] or "pirateRaider"
         local roleCfg = Config.game.npc and Config.game.npc.roles and Config.game.npc.roles[leadRole]
         local leadLabel = (roleCfg and roleCfg.label) or leadRole
-        offer.title = string.format("Pirate Suppression: eliminate %d hostiles (%s wings, %d waves)",
-            goal, leadLabel, waves)
+        offer.title = string.format("Pirate Suppression: eliminate %s (%s wings, %s)",
+            Copy.plural(goal, "hostile"), leadLabel, Copy.plural(waves, "wave"))
     elseif kind == "raid" or kind == "hit" then
         -- A ship to destroy, here: a trader (raid) or a security captain (hit)
         local hc = kind == "raid" and Config.game.hideouts.raid or Config.game.hideouts.hit
@@ -1825,7 +1826,7 @@ function ContractBoard:update(game, _dt)
             end
         elseif left <= 90 and not k.warned then
             k.warned = true
-            out[#out + 1] = { text = string.format("%s contract: %d seconds left.", KIND_NAMES[k.kind], math.floor(left)),
+            out[#out + 1] = { text = string.format("%s contract: %s left.", KIND_NAMES[k.kind], Copy.plural(math.floor(left), "second")),
                 color = { 1.0, 0.75, 0.35 } }
         end
     end

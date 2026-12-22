@@ -1,6 +1,7 @@
 local Polities = require("Modules.NPC.Polities")
 local Factions = require("Modules.NPC.Factions")
 local Items = require("Shared.Registries.Items")
+local Copy = require("Shared.Copy")
 
 --- Relief appeals (Config.game.relief): the galaxy's crises, posted on one
 --- board every station shows, for the player to meet in person or by a
@@ -154,7 +155,7 @@ end
 ---@return string
 function Relief.title(a)
     if a.kind == "blockade" then
-        return string.format("Break the blockade: %d pirates", a.need)
+        return string.format("Break the blockade: %s", Copy.plural(a.need, "pirate"))
     end
     local def = a.itemId and Items:getDefinition(a.itemId)
     local what = def and def.displayName or "goods"

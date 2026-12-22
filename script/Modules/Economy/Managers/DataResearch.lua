@@ -5,6 +5,7 @@ local PlayerBlueprints = require("Modules.Economy.Managers.PlayerBlueprints")
 local ExplorationData = require("Shared.Data.ExplorationData")
 local ProfessionTracks = require("Modules.Progression.ProfessionTracks")
 local Sfx = require("Shared.Audio.Sfx")
+local Copy = require("Shared.Copy")
 
 --- Reverse Engineering & Data Decoding: converts salvaged data items
 --- (Volatile Circuit, Encrypted Field Array, Encrypted Flight Record, Xeno Relics, Overcharged Core Fragment)
@@ -140,7 +141,7 @@ function DataResearch.decode(game, stationKey, program)
     if recipe then
         local runs = rng:getInt(program.bpcRuns[1], program.bpcRuns[2])
         PlayerBlueprints:grantCopy(recipe.id, runs)
-        rewards[#rewards + 1] = string.format("%d runs of %s", runs, recipe.displayName)
+        rewards[#rewards + 1] = string.format("%s of %s", Copy.plural(runs, "run"), recipe.displayName)
     end
 
     -- 2. Rare Mk II module recovery

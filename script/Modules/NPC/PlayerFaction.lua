@@ -3,6 +3,7 @@ local PlayerStations = require("Modules.Economy.Managers.PlayerStations")
 local PlayerForces = require("Modules.Economy.Managers.PlayerForces")
 local PlayerWallet = require("Modules.Economy.Managers.PlayerWallet")
 local Reputation = require("Modules.NPC.Reputation")
+local Copy = require("Shared.Copy")
 
 --- Endgame player-founded faction & hybrid system sovereignty manager.
 ---
@@ -372,8 +373,8 @@ function PlayerFaction:signTruce(polityId)
     local untilRound = Polities.rounds + self.TRUCE_ROUNDS
     Polities:setStance(self.POLITY_ID, polityId, "truce", untilRound)
     Reputation:applyTruce(polityId)
-    Polities:say(string.format("%s signed a timed truce with %s (%d rounds).",
-        self.name, target.name, self.TRUCE_ROUNDS), self:color(), nil)
+    Polities:say(string.format("%s signed a timed truce with %s (%s).",
+        self.name, target.name, Copy.plural(self.TRUCE_ROUNDS, "round")), self:color(), nil)
     return true, nil
 end
 
@@ -600,8 +601,8 @@ function PlayerFaction:launchSiegeFleet(game, systemId)
             total = #records,
         }
         campaign:registerSiege(systemId, ownerId, ownerName, records)
-        game:alert("SIEGE", string.format("Siege: %s sends %d ships to defend the system. Destroy them and it is yours.",
-            ownerName, #records), { 1.0, 0.45, 0.25 })
+        game:alert("SIEGE", string.format("Siege: %s sends %s to defend the system. Destroy them and it is yours.",
+            ownerName, Copy.plural(#records, "ship")), { 1.0, 0.45, 0.25 })
     end
 end
 

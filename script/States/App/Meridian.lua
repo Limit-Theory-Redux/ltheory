@@ -313,6 +313,7 @@ local Reputation = require('Modules.NPC.Reputation')
 local Polities = require('Modules.NPC.Polities')
 local EnginePlumeSystem = require('Modules.Rendering.Systems.EnginePlumeSystem')
 local PlayerWallet = require('Modules.Economy.Managers.PlayerWallet')
+local Copy = require('Shared.Copy')
 local MarketSystem = require('Modules.Economy.Systems.MarketSystem')
 local GalaxyEconomy = require('Modules.Economy.Managers.GalaxyEconomy')
 local ProductionSystem = require('Modules.Economy.Systems.ProductionSystem')
@@ -1033,7 +1034,7 @@ function Meridian:announceVoucher(contract)
             local runs = math.random(drops.runs[1], drops.runs[2])
             PlayerBlueprints:grantCopy(drop.id, runs)
             local bonus = PlayerBlueprints.copyBonus()
-            self:notify(string.format("Found %d runs of %s in the wreck, at %d%% of the fee and %d%% faster.", runs, drop.displayName, math.floor(bonus.feeMult * 100 + 0.5),
+            self:notify(string.format("Found %s of %s in the wreck, at %d%% of the fee and %d%% faster.", Copy.plural(runs, "run"), drop.displayName, math.floor(bonus.feeMult * 100 + 0.5),
                 math.floor((bonus.speedMult - 1) * 100 + 0.5)), { 0.45, 0.95, 0.65 })
         end
     end

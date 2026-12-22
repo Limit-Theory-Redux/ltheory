@@ -271,7 +271,8 @@ local function syncSignatures(game)
                     contents[#contents + 1] = "role: " .. Copy.roleLabel(rec.role)
                 end
                 if rec and rec.bounty and rec.bounty > 0 then
-                    contents[#contents + 1] = string.format("bounty: %d cr", math.floor(rec.bounty))
+                    local PlayerWallet = require("Modules.Economy.Managers.PlayerWallet")
+                    contents[#contents + 1] = "bounty: " .. PlayerWallet.format(math.floor(rec.bounty))
                 end
                 if #contents > 0 then obj.contents = contents end
             end

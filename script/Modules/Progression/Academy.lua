@@ -295,7 +295,7 @@ function Academy:claimChapter(game, chapterId)
         if recipe then
             PlayerBlueprints:grantCopy(recipe.id, runs)
             if game and game.logMessage then
-                game:logMessage(string.format("%d runs of %s added to your recipes.", runs, recipe.displayName),
+                game:logMessage(string.format("%s of %s added to your recipes.", Copy.plural(runs, "run"), recipe.displayName),
                     { 0.45, 0.92, 0.85 })
             end
         end

@@ -1609,11 +1609,11 @@ end
 ---@param key string
 ---@return boolean hired, string|nil reason
 function Logistics:hireCrewChief(key)
-    if not PlayerStations.isOwnedKey(key) then return false, "a Crew chief works at your own stations" end
+    if not PlayerStations.isOwnedKey(key) then return false, "a Crew Chief works at your own stations" end
     if not Logistics.unlocked() then return false, "research the Logistics Office first" end
     local record = self:at(key)
-    if record.crewChief then return false, "this station has a Crew chief" end
-    if not PlayerWallet:remove(cfg().crewChief.hire, "Crew chief hired") then return false, "not enough credits" end
+    if record.crewChief then return false, "this station has a Crew Chief" end
+    if not PlayerWallet:remove(cfg().crewChief.hire, "Crew Chief hired") then return false, "not enough credits" end
     factories():at(key)
     record.crewChief = true
     record.clock = cfg().planEvery
@@ -1923,11 +1923,11 @@ end
 ---@param key string
 ---@return boolean hired, string|nil reason
 function Logistics:hireSecurity(key)
-    if not PlayerStations.isOwnedKey(key) then return false, "a Security chief works at your own stations" end
+    if not PlayerStations.isOwnedKey(key) then return false, "a Security Chief works at your own stations" end
     if not Logistics.unlocked() then return false, "research the Logistics Office first" end
     local record = self:at(key)
-    if record.security then return false, "this station has a Security chief" end
-    if not PlayerWallet:remove(cfg().security.hire, "Security chief hired") then return false, "not enough credits" end
+    if record.security then return false, "this station has a Security Chief" end
+    if not PlayerWallet:remove(cfg().security.hire, "Security Chief hired") then return false, "not enough credits" end
     factories():at(key)
     record.security = true
     self:directSecurity(key)

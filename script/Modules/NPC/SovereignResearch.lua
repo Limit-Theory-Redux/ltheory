@@ -243,7 +243,7 @@ end
 ---@return boolean, string|nil
 function SovereignResearch:canResearch(dock, hangar)
     if not self:isHub(dock) then return false, "research is done at the hub" end
-    if self.active then return false, "a research is already running" end
+    if self.active then return false, "research is already running" end
     local nextRank = self:nextRank()
     if not nextRank then return false, "every rank is researched" end
     if systemsHeld() < nextRank.systems then
@@ -409,7 +409,7 @@ end
 ---@return boolean, string|nil
 function SovereignResearch:canProject(dock, hangar, p)
     if not self:isHub(dock) then return false, "research is done at the hub" end
-    if self.active then return false, "a research is already running" end
+    if self.active then return false, "research is already running" end
     local open, why = self:projectOpen(p)
     if not open then return false, why end
     if systemsHeld() < p.systems then
@@ -483,7 +483,7 @@ end
 ---@return boolean, string|nil
 function SovereignResearch:canPattern(dock, hangar, from)
     if not self:isHub(dock) then return false, "research is done at the hub" end
-    if self.active then return false, "a research is already running" end
+    if self.active then return false, "research is already running" end
     local pattern = self.patternOf(from)
     if not pattern or not pattern.itemId then return false, "no pattern to take from it" end
     if self.patterns[pattern.itemId] then return false, "researched" end
