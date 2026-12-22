@@ -93,6 +93,7 @@ local FeedbackCue = require("Shared.Audio.FeedbackCue")
 ---@field interceptorSpawned boolean|nil courier: whether jump-in interceptors already spawned
 ---@field xpTrack string|nil ProfessionTracks track ID awarded on completion
 ---@field xpReward integer|nil ProfessionTracks XP awarded on completion
+---@field warState string|nil active border-war tag when drawn ("raided"|"captured"|"contested"|"atWar")
 ---@field id integer|nil once taken
 ---@field expiresAt number|nil once taken; nil when done
 ---@field ready boolean|nil the work is done, to hand in
@@ -210,9 +211,9 @@ local DEFAULT_XP_TRACKS = {
     courier = "industrialist",
     procure = "industrialist",
     smuggle = "industrialist",
-    escort = "industrialist",
-    raid = "salvager",
-    hit = "explorer",
+    escort = "vanguard",
+    raid = "vanguard",
+    hit = "vanguard",
 }
 
 --- Return the ProfessionTracks track ID and tier-scaled XP amount for a contract.
@@ -533,6 +534,114 @@ local function hostilityOf(game, systemId)
     return 0
 end
 
+---@class (exact) ContractWarContext
+---@field tag "raided"|"captured"|"contested"|"peaceful"
+---@field summary string
+---@field atWar boolean
+---@field attackerName string|nil
+---@field prevOwnerName string|nil
+
+--- Query live border-war state for `systemId` (only called during board refresh/prune/draw).
+---@param systemId integer|nil
+---@return ContractWarContext
+local function warContextOf(systemId)
+    ---@type ContractWarContext
+    local ctx = { tag = "peaceful", summary = "stable", atWar = false }
+    if not systemId then return ctx end
+    local okPol, Polities = pcall(require, "Modules.NPC.Polities")
+    if not okPol or not Polities then return ctx end
+    if Polities.warStatus then
+        local tag, summary = Polities:warStatus(systemId)
+        if tag == "raided" or tag == "captured" or tag == "contested" or tag == "peaceful" then
+            ctx.tag = tag
+        end
+        if type(summary) == "string" and #summary > 0 then
+            ctx.summary = summary
+        end
+    end
+    if Polities.recentRaid then
+        local raid = Polities:recentRaid(systemId)
+        if raid then
+            ctx.attackerName = raid.attackerName
+        end
+    end
+    if Polities.recentCapture then
+        local cap = Polities:recentCapture(systemId)
+        if cap then
+            ctx.prevOwnerName = cap.prevOwnerName
+        end
+    end
+    if Polities.ownerOf and Polities.isAtWar and type(Polities.list) == "table" then
+        local owner = Polities:ownerOf(systemId)
+        if owner and owner.id then
+            for _, other in ipairs(Polities.list) do
+                if other and other.id and other.id ~= owner.id
+                    and other.kind == owner.kind
+                    and Polities:isAtWar(owner.id, other.id)
+                then
+                    ctx.atWar = true
+                    break
+                end
+            end
+            if not ctx.atWar and Polities.galaxy and Polities.galaxy.systems and Polities.galaxy.links then
+                local sys = Polities.galaxy.systems[systemId]
+                for _, linkId in ipairs(sys and sys.links or {}) do
+                    local link = Polities.galaxy.links[linkId]
+                    local nbId = link and (link.a == systemId and link.b or (link.b == systemId and link.a or nil)) or nil
+                    local nbOwner = nbId and Polities:ownerOf(nbId) or nil
+                    if nbOwner and nbOwner.id and nbOwner.id ~= owner.id and Polities:isAtWar(owner.id, nbOwner.id) then
+                        ctx.atWar = true
+                        break
+                    end
+                end
+            end
+        end
+    end
+    return ctx
+end
+
+--- Whether `dock` is a pirate hideout whose clan has an active truce with the
+--- local system's controlling polity.
+---@param game Meridian|nil
+---@param dock StationDock|nil
+---@return boolean
+local function isHideoutTrucedWithLocal(game, dock)
+    if not dock or not dock.hideout or not dock.faction or not game or not game.currentSystemId then
+        return false
+    end
+    local okPol, Polities = pcall(require, "Modules.NPC.Polities")
+    if not okPol or not Polities or not Polities.ownerOf or not Polities.isTruce then
+        return false
+    end
+    local localOwner = Polities:ownerOf(game.currentSystemId)
+    if not localOwner or not localOwner.id or localOwner.id == dock.faction then
+        return false
+    end
+    return Polities:isTruce(dock.faction, localOwner.id) == true
+end
+
+---@type table<string, table<ContractKind, number>>
+local WAR_WEIGHT_MULTS = {
+    raided = { procure = 1.65, escort = 1.85, salvage = 1.70, courier = 0.85, mining = 0.85, survey = 0.75 },
+    captured = { procure = 1.75, escort = 1.55, salvage = 1.50, courier = 0.90, mining = 0.90, survey = 0.80 },
+    contested = { procure = 1.30, escort = 1.45, salvage = 1.30 },
+    atWar = { procure = 1.25, escort = 1.35, salvage = 1.25 },
+}
+
+--- Bounded wartime reward multiplier (capped <= 1.20x so direct trade stays competitive).
+---@param warCtx ContractWarContext
+---@param kind ContractKind
+---@return number
+local function warRewardMult(warCtx, kind)
+    if kind ~= "procure" and kind ~= "escort" and kind ~= "salvage" then
+        return 1.0
+    end
+    if warCtx.tag == "raided" then return 1.20 end
+    if warCtx.tag == "captured" then return 1.15 end
+    if warCtx.tag == "contested" or warCtx.atWar then return 1.10 end
+    return 1.0
+end
+
 --- Count logged active discoveries (resources, anomalies, salvage sites) in `systemId`.
 ---@param systemId integer
 ---@return integer
@@ -594,8 +703,8 @@ end
 local function makeSurveyTarget(game, id, name, wantScans)
     local baseCount = surveyDiscoveryCount(id)
     local available = guaranteedDiscoverables(game, id)
-    local remaining = math.max(1, available - baseCount)
-    local req = math.max(1, math.min(wantScans, available, remaining))
+    local remaining = math.max(0, available - baseCount)
+    local req = remaining == 0 and 0 or math.max(1, math.min(wantScans, available, remaining))
     return {
         id = id,
         name = name,
@@ -615,9 +724,9 @@ local function initSurveyTargetsOnAccept(game, offer)
     for _, target in ipairs(offer.surveySystems) do
         local baseCount = surveyDiscoveryCount(target.id)
         local available = guaranteedDiscoverables(game, target.id)
-        local remaining = math.max(1, available - baseCount)
+        local remaining = math.max(0, available - baseCount)
         target.baseline = baseCount
-        target.required = math.max(1, math.min(wantScans, available, remaining))
+        target.required = remaining == 0 and 0 or math.max(1, math.min(wantScans, available, remaining))
         target.discoveries = 0
         target.visited = false
     end
@@ -736,10 +845,15 @@ end
 ---@param tierOverride integer|nil optional explicit tier index (e.g. 1 to guarantee a Tier 1 offer)
 ---@return Contract|nil
 function ContractBoard:draw(game, dock, kind, tierOverride)
+    if (kind == "raid" or kind == "hit") and isHideoutTrucedWithLocal(game, dock) then
+        return nil
+    end
     local r = random()
     local c = cfg()
     local now = game.simTime or 0
     local curHostility = hostilityOf(game, game.currentSystemId)
+    local warCtx = warContextOf(game.currentSystemId)
+    local warPayMult = dock.hideout and 1.0 or warRewardMult(warCtx, kind)
     local playerRank = 0
     if dock.faction then
         local okRank, FactionRanks = pcall(require, "Modules.NPC.FactionRanks")
@@ -852,7 +966,7 @@ function ContractBoard:draw(game, dock, kind, tierOverride)
         offer.itemId, offer.units = item.id, units
         local basePay = units * price * premium
         local bonusShare = math.max(0, (tierCfg.creditMult or 1.0) - 1.0) * 0.15
-        offer.reward = math.max(50, roundTo(basePay * (1 + bonusShare), 50))
+        offer.reward = math.max(50, roundTo(basePay * (1 + bonusShare) * warPayMult, 50))
         offer.duration = math.max(240, roundTo(between(r, c.procure.time) * (tierCfg.deadlineMult or 1.0), 30))
     elseif kind == "mining" then
         -- A local ore only when the station is short of it, for no more than
@@ -933,8 +1047,8 @@ function ContractBoard:draw(game, dock, kind, tierOverride)
         offer.escortTo = t
         offer.ambushes = ambushes
         offer.convoy = CALL_A[r:getInt(1, #CALL_A)] .. " " .. CALL_B[r:getInt(1, #CALL_B)]
-        offer.reward = roundTo((ec.base + ec.perAmbush * ambushes) * (tierCfg.creditMult or 1.0), 50)
-        offer.duration = ec.time
+        offer.reward = roundTo((ec.base + ec.perAmbush * ambushes) * (tierCfg.creditMult or 1.0) * warPayMult, 50)
+        offer.duration = math.max(300, roundTo(ec.time * (tierCfg.deadlineMult or 1.0), 30))
         offer.title = string.format("Escort '%s' to warp point (%d waves)", offer.convoy, ambushes)
     elseif kind == "raid" or kind == "hit" then
         -- A ship to destroy, here: a trader (raid) or a security captain (hit)
@@ -961,6 +1075,15 @@ function ContractBoard:draw(game, dock, kind, tierOverride)
         if #dests == 0 then return nil end
         local d = dests[r:getInt(1, #dests)]
         local destHostility = hostilityOf(game, d.systemId)
+        local routeHostility = math.max(curHostility, destHostility)
+        if not tierOverride and routeHostility > curHostility then
+            tierIdx = ContractBoard.pickTier(r, routeHostility, playerRank)
+            tierCfg = ContractBoard.tier(tierIdx)
+            offer.tier = tierIdx
+            offer.tierName = tierCfg.name or "Local"
+            offer.standing = tierCfg.standing or c.standing or 0.03
+            offer.meritBonus = tierCfg.meritBonus or 0
+        end
         ---@type ItemDefinition[]
         local goods = {}
         for _, def in pairs(Items.byName or {}) do
@@ -1004,7 +1127,7 @@ function ContractBoard:draw(game, dock, kind, tierOverride)
         offer.goal = goal
         offer.progress = 0
         local basePay = (sal.base or 2200) + (site.tier or 1) * (sal.perSiteTier or 1800)
-        offer.reward = roundTo(basePay * (tierCfg.creditMult or 1.0), 50)
+        offer.reward = roundTo(basePay * (tierCfg.creditMult or 1.0) * warPayMult, 50)
         offer.duration = math.max(360, roundTo((sal.time or 2400) * (tierCfg.deadlineMult or 1.0), 30))
         offer.title = string.format("Salvage Lead: strip %d cycles/caches at %s (%s)",
             goal, site.name, site.archetypeLabel)
@@ -1030,7 +1153,17 @@ function ContractBoard:draw(game, dock, kind, tierOverride)
     offer.xpTrack = xpTrack
     offer.xpReward = xpAmount
     offer.postedAt = now
+    if not dock.hideout and (warCtx.tag ~= "peaceful" or warCtx.atWar) then
+        offer.warState = warCtx.tag ~= "peaceful" and warCtx.tag or "atWar"
+    end
     offer.briefing = Comms.contractBriefing(game, offer)
+    if not dock.hideout and warPayMult > 1.0 and offer.briefing then
+        local warDetail = warCtx.tag ~= "peaceful" and warCtx.summary or "on active war footing"
+        if not offer.briefing:find(warDetail, 1, true) then
+            offer.briefing = string.format("%s War-front priority: %s is %s.",
+                offer.briefing, systemName(game, game.currentSystemId), warDetail)
+        end
+    end
     return offer
 end
 
@@ -1045,6 +1178,9 @@ function ContractBoard:offerValid(game, dock, offer)
     local now = game.simTime or 0
     if now - (offer.postedAt or now) > cfg().refresh then return false end
     if not dock.entity or not dock.entity:isValid() then return false end
+    if (offer.kind == "raid" or offer.kind == "hit") and isHideoutTrucedWithLocal(game, dock) then
+        return false
+    end
     if offer.kind == "procure" then
         for _, w in ipairs(stationWants(dock.entity)) do
             if w.item.id == offer.itemId then return true end
@@ -1097,15 +1233,22 @@ function ContractBoard:prune(game, dock, b)
     end
     local lore = Factions.lore(factionId)
     local doctrineWeights = lore and lore.contractWeights
+    local hideoutTruced = isHideoutTrucedWithLocal(game, dock)
+    local warCtx = not dock.hideout and warContextOf(game and game.currentSystemId) or nil
+    local warKey = warCtx and (warCtx.tag ~= "peaceful" and warCtx.tag or (warCtx.atWar and "atWar" or nil)) or nil
+    local warWeights = warKey and WAR_WEIGHT_MULTS[warKey] or nil
     ---@type { kind: ContractKind, w: number }[]
     local kinds = {}
     local total = 0
     for kind, w in pairs(weights) do
-        local mult = (doctrineWeights and doctrineWeights[kind]) or 1.0
-        local effective = w * mult
-        if effective > 0 then
-            kinds[#kinds + 1] = { kind = kind, w = effective }
-            total = total + effective
+        if not (hideoutTruced and (kind == "raid" or kind == "hit")) then
+            local mult = (doctrineWeights and doctrineWeights[kind]) or 1.0
+            local warMult = (warWeights and warWeights[kind]) or 1.0
+            local effective = w * mult * warMult
+            if effective > 0 then
+                kinds[#kinds + 1] = { kind = kind, w = effective }
+                total = total + effective
+            end
         end
     end
     table.sort(kinds, function(a, c) return a.kind < c.kind end)
@@ -1446,7 +1589,7 @@ function ContractBoard:onSystemSurveyed(game, systemId)
             local done = 0
             for _, target in ipairs(k.surveySystems) do
                 if target.id == systemId and not target.visited then
-                    local req = math.max(1, target.required or defaultReq)
+                    local req = target.required ~= nil and math.max(0, target.required) or defaultReq
                     local base = target.baseline or 0
                     local count = math.max(0, total - base)
                     local prev = target.discoveries or 0
@@ -1716,7 +1859,8 @@ function ContractBoard:restore(state)
         if type(k.surveySystems) == "table" then
             surveySystems = {}
             for _, t in ipairs(k.surveySystems) do
-                local req = math.max(1, int(t.required) or minScans or 1)
+                local parsedReq = int(t.required)
+                local req = parsedReq ~= nil and math.max(0, parsedReq) or math.max(1, minScans or 1)
                 local visited = t.visited == true
                 local disc = int(t.discoveries)
                 if disc == nil then disc = visited and req or 0 end

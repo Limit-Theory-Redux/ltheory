@@ -72,6 +72,7 @@ local Reputation = require("Modules.NPC.Reputation")
 ---@field offense string|nil deterministic crime summary from comms.toml
 ---@field tauntKey string|nil deterministic taunt seed key
 ---@field nemesisRemark string|nil deterministic nemesis remark when nemesis is present
+---@field warState string|nil active border-war tag when posted ("raided"|"captured"|"contested"|"atWar")
 
 --- How a bounty target shows to the sensors now.
 ---@class BountySighting
@@ -114,6 +115,7 @@ local Reputation = require("Modules.NPC.Reputation")
 ---@field credits integer
 ---@field standing number
 ---@field commendations integer
+---@field xp integer|nil
 
 ---@class BountyMessage
 ---@field text string
@@ -177,6 +179,7 @@ local TIER_COLORS = {
 ---@field credits integer
 ---@field standing number
 ---@field commendations integer
+---@field xp integer|nil
 ---@field prize number|nil
 ---@field weaponShare number|nil
 ---@field sizeClass string|nil
@@ -439,6 +442,111 @@ function BountyBoard.within(galaxy, id, range)
     return out
 end
 
+local DEFAULT_BOUNTY_XP = { 20, 35, 60, 95, 140, 200, 320 }
+
+--- Combat profession XP awarded when cashing a voucher of `tierIndex`.
+---@param tierIndex integer|nil
+---@return integer
+function BountyBoard.xpForTier(tierIndex)
+    local idx = math.max(1, math.floor(tonumber(tierIndex) or 1))
+    local t = BountyBoard.tier(idx)
+    if t and type(t.xp) == "number" and t.xp > 0 then
+        return math.floor(t.xp + 0.5)
+    end
+    return DEFAULT_BOUNTY_XP[math.min(idx, #DEFAULT_BOUNTY_XP)] or 20
+end
+
+---@class (exact) BountyWarContext
+---@field tag "raided"|"captured"|"contested"|"peaceful"
+---@field summary string
+---@field atWar boolean
+---@field minTierShift integer
+---@field maxTierShift integer
+---@field payoutMult number
+---@field attackerName string|nil
+---@field prevOwnerName string|nil
+
+--- Query live border-war state for `systemId` to scale bounty tiers and payouts.
+---@param systemId integer|nil
+---@return BountyWarContext
+local function warContextOf(systemId)
+    ---@type BountyWarContext
+    local ctx = {
+        tag = "peaceful",
+        summary = "stable",
+        atWar = false,
+        minTierShift = 0,
+        maxTierShift = 0,
+        payoutMult = 1.0,
+    }
+    if not systemId then return ctx end
+    local okPol, Polities = pcall(require, "Modules.NPC.Polities")
+    if not okPol or not Polities then return ctx end
+    local owner = Polities.ownerOf and Polities:ownerOf(systemId) or nil
+    if Polities.warStatus then
+        local tag, summary = Polities:warStatus(systemId)
+        if tag == "raided" or tag == "captured" or tag == "contested" or tag == "peaceful" then
+            ctx.tag = tag
+        end
+        if type(summary) == "string" and #summary > 0 then
+            ctx.summary = summary
+        end
+    end
+    if Polities.recentRaid then
+        local raid = Polities:recentRaid(systemId)
+        if raid then
+            local truced = owner and owner.id and raid.attacker and Polities.isTruce
+                and Polities:isTruce(owner.id, raid.attacker)
+            if not truced then
+                ctx.attackerName = raid.attackerName
+            end
+        end
+    end
+    if Polities.recentCapture then
+        local cap = Polities:recentCapture(systemId)
+        if cap then
+            ctx.prevOwnerName = cap.prevOwnerName
+        end
+    end
+    if owner and owner.id and Polities.isAtWar and type(Polities.list) == "table" then
+        for _, other in ipairs(Polities.list) do
+            if other and other.id and other.id ~= owner.id
+                and other.kind == owner.kind
+                and Polities:isAtWar(owner.id, other.id)
+            then
+                ctx.atWar = true
+                break
+            end
+        end
+        if not ctx.atWar and Polities.galaxy and Polities.galaxy.systems and Polities.galaxy.links then
+            local sys = Polities.galaxy.systems[systemId]
+            for _, linkId in ipairs(sys and sys.links or {}) do
+                local link = Polities.galaxy.links[linkId]
+                local nbId = link and (link.a == systemId and link.b or (link.b == systemId and link.a or nil)) or nil
+                local nbOwner = nbId and Polities:ownerOf(nbId) or nil
+                if nbOwner and nbOwner.id and nbOwner.id ~= owner.id and Polities:isAtWar(owner.id, nbOwner.id) then
+                    ctx.atWar = true
+                    break
+                end
+            end
+        end
+    end
+    if ctx.tag == "raided" then
+        ctx.minTierShift = 1
+        ctx.maxTierShift = 1
+        ctx.payoutMult = 1.25
+    elseif ctx.tag == "captured" then
+        ctx.minTierShift = 1
+        ctx.maxTierShift = 1
+        ctx.payoutMult = 1.20
+    elseif ctx.tag == "contested" or ctx.atWar then
+        ctx.minTierShift = 0
+        ctx.maxTierShift = 1
+        ctx.payoutMult = 1.12
+    end
+    return ctx
+end
+
 ---@param game Meridian
 ---@param id integer the system
 ---@return string
@@ -523,7 +631,12 @@ function BountyBoard:prune(game)
             hostility = h
         end
         local range = c.tiersByHostility[hostility or 1] or { 1, 2 }
-        self:post(game, random():getInt(range[1], range[2]), newCallsign(self), nil, where)
+        local warCtx = warContextOf(where)
+        local maxTier = #(c.tiers or {})
+        if maxTier < 1 then maxTier = 7 end
+        local lo = math.min(maxTier, math.max(1, (range[1] or 1) + warCtx.minTierShift))
+        local hi = math.min(maxTier, math.max(lo, (range[2] or lo) + warCtx.maxTierShift))
+        self:post(game, random():getInt(lo, hi), newCallsign(self), nil, where, warCtx)
     end
     return gone
 end
@@ -572,12 +685,13 @@ end
 --- Put an offer up: where the target lurks (here, or another system: it is
 --- placed there when the player arrives), its tier, its worth.
 ---@param where integer|nil the system (default here)
+---@param warCtx BountyWarContext|nil optional war-front context for payout/state scaling
 ---@return BountyContract|nil offer
 ---@param game Meridian
 ---@param tierIndex integer
 ---@param callsign string
 ---@param nemesis BountyNemesis|nil
-function BountyBoard:post(game, tierIndex, callsign, nemesis, where)
+function BountyBoard:post(game, tierIndex, callsign, nemesis, where, warCtx)
     local here = assert(game.currentSystemId, "bounties are posted in a system")
     where = where or here
     ---@type { x: number, y: number, z: number }|nil
@@ -593,20 +707,33 @@ function BountyBoard:post(game, tierIndex, callsign, nemesis, where)
         area = string.format("in %s, %d jump%s away", systemName(game, where), jumps, jumps == 1 and "" or "s")
     end
     local t = BountyBoard.tier(tierIndex)
+    local payMult = (warCtx and warCtx.payoutMult) or 1.0
+    local reward = t.credits
+    if payMult > 1.0 then
+        reward = math.max(t.credits, math.floor((t.credits * payMult) / 50 + 0.5) * 50)
+    end
+    local warState = nil
+    if warCtx and (warCtx.tag ~= "peaceful" or warCtx.atWar) then
+        warState = warCtx.tag ~= "peaceful" and warCtx.tag or "atWar"
+    end
     ---@type BountyContract
     local offer = {
         tier = tierIndex,
         tierName = t.name,
         callsign = callsign,
         kind = nemesis and "Nemesis" or BountyBoard.shipClass(tierIndex),
-        reward = t.credits,
+        reward = reward,
         spot = spot,
         area = area,
         systemId = where,
         nemesis = nemesis,
         postedAt = game.simTime or 0,
+        warState = warState,
     }
     BountyBoard.buildDossier(game, offer)
+    if warCtx and warCtx.attackerName and offer.offense and not offer.offense:find(warCtx.attackerName, 1, true) then
+        offer.offense = string.format("%s (War-front raider tied to %s)", offer.offense, warCtx.attackerName)
+    end
     self.offers[#self.offers + 1] = offer
     return offer
 end
@@ -802,7 +929,7 @@ function BountyBoard:claim(record)
     local voucher = {
         callsign = contract.callsign,
         tier = contract.tier,
-        credits = t.credits,
+        credits = math.max(1, math.floor((contract.reward or t.credits) + 0.5)),
         standing = t.standing,
         commendations = t.commendations,
     }
@@ -827,24 +954,35 @@ end
 
 --- Docked at a station that pays: every voucher cashed. Returns what was
 --- paid, or nil with none to cash.
+---@param game Meridian|nil optional game reference for ProfessionTracks rank-up alerts
 ---@return BountyPaid|nil
-function BountyBoard:cash()
+function BountyBoard:cash(game)
     if #self.vouchers == 0 then return nil end
     ---@type BountyPaid
-    local paid = { count = #self.vouchers, credits = 0, standing = 0, commendations = 0 }
+    local paid = { count = #self.vouchers, credits = 0, standing = 0, commendations = 0, xp = 0 }
     local tiers = 0
+    local totalXp = 0
     for _, v in ipairs(self.vouchers) do
-        tiers = tiers + (v.tier or 1)
+        local tierIdx = v.tier or 1
+        tiers = tiers + tierIdx
+        totalXp = totalXp + BountyBoard.xpForTier(tierIdx)
         paid.credits = paid.credits + v.credits
         paid.standing = paid.standing + v.standing
         paid.commendations = paid.commendations + v.commendations
         PlayerWallet:add(v.credits, string.format("Bounty voucher: '%s'", v.callsign))
     end
+    paid.xp = totalXp
     local issuer = Factions.here(Config.game.economy.bountyIssuer or Factions.Security)
     Reputation:modify(issuer, paid.standing)
     require("Modules.NPC.FactionRanks"):bountiesCashed(issuer, tiers)
     require("Modules.NPC.Influence").bounties(tiers)
     require("Modules.NPC.Renown"):vouchers(tiers)
+    if totalXp > 0 then
+        local okProf, ProfessionTracks = pcall(require, "Modules.Progression.ProfessionTracks")
+        if okProf and ProfessionTracks and ProfessionTracks.addXp then
+            ProfessionTracks:addXp("vanguard", totalXp, game)
+        end
+    end
     self.commendations = self.commendations + paid.commendations
     self.vouchers = {}
     require("Modules.Progression.Academy"):note("voucher")

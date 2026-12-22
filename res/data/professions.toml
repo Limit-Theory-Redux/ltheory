@@ -64,3 +64,12 @@ perk_stat = "scanBonus"
 perk_step = 0.1
 perk_label = "+%d%% passive sensor and anomaly detection range"
 description = "Earned by discovering sites, traversing unstable anomalies, and decoding data."
+
+[[tracks]]
+id = "vanguard"
+name = "Vanguard"
+color = [1.0, 0.42, 0.36]
+perk_stat = "weaponDamage"
+perk_step = 0.04
+perk_label = "+%d%% weapon damage in combat"
+description = "Earned by cashing bounty vouchers and flying escort, raid, or hit contracts."

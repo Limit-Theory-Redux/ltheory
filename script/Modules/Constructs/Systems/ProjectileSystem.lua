@@ -17,6 +17,32 @@ local function getConstructComponents()
     return ConstructComponents
 end
 
+---@type ProfessionTracks|false|nil
+local cachedProfessionTracks = nil
+---@type string|nil
+local cachedPlayerTeam = nil
+
+---@param sourceShip Entity|nil
+---@return number
+local function playerVanguardDamageMult(sourceShip)
+    if not sourceShip or not sourceShip.get then return 1.0 end
+    local targetable = sourceShip:get(getConstructComponents().Targetable)
+    if not targetable or not targetable.getTeam then return 1.0 end
+    if cachedPlayerTeam == nil then
+        local okF, Factions = pcall(require, "Modules.NPC.Factions")
+        cachedPlayerTeam = (okF and Factions and Factions.Player) or "player"
+    end
+    if targetable:getTeam() ~= cachedPlayerTeam then return 1.0 end
+    if cachedProfessionTracks == nil then
+        local okP, ProfessionTracks = pcall(require, "Modules.Progression.ProfessionTracks")
+        cachedProfessionTracks = (okP and ProfessionTracks and ProfessionTracks.multiplier) and ProfessionTracks or false
+    end
+    if cachedProfessionTracks then
+        return cachedProfessionTracks:multiplier("vanguard")
+    end
+    return 1.0
+end
+
 ---@class ProjectileLight
 ---@field color Vec3f
 ---@field pos Position
@@ -993,6 +1019,7 @@ local function strikeContact(self, field, eventIndex, record, entity)
         local srcFlight = srcShip and srcShip.get and srcShip:get(constructComps.ShipFlightControl)
         local tgtFlight = entity and entity.get and entity:get(constructComps.ShipFlightControl)
         local dmgScale = (srcLoadout and srcLoadout:getStat("weaponDamage", 1.0) or 1.0)
+            * playerVanguardDamageMult(srcShip)
             * (srcFlight and srcFlight.weaponOverclockDmg or 1.0)
             * (tgtFlight and tgtFlight.damageBarrierMult or 1.0)
         local totalDamage = record:getDamage() * (record._rpgMult or 1.0) * dmgScale

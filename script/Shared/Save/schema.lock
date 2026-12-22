@@ -5,7 +5,7 @@
     "Modules/Economy/Components/StockComponent.lua:StockComponent:restore": "1aae443f59ab9afc",
     "Modules/Economy/Managers/BountyBoard.lua:BountyBoard:restore": "45be2ecca5740f87",
     "Modules/Economy/Managers/BountyBoard.lua:BountyBoard:snapshot": "4fbbae69fb6f6530",
-    "Modules/Economy/Managers/ContractBoard.lua:ContractBoard:restore": "d59ff04e1faf80c1",
+    "Modules/Economy/Managers/ContractBoard.lua:ContractBoard:restore": "13258551ff009faf",
     "Modules/Economy/Managers/ContractBoard.lua:ContractBoard:snapshot": "4c84edda87e7210e",
     "Modules/Economy/Managers/GalaxyEconomy.lua:GalaxyEconomy:restore": "5e1bf7a551a7a491",
     "Modules/Economy/Managers/GalaxyEconomy.lua:GalaxyEconomy:restoreState": "3665a33a1b5c726a",

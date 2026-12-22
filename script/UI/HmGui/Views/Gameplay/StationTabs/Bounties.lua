@@ -37,7 +37,7 @@ function StationTabs.cashVouchers(g)
         notify("Pirates do not pay bounty vouchers.", false)
         return
     end
-    local paid = BountyBoard:cash()
+    local paid = BountyBoard:cash(g)
     if not paid then return end
     S.Sfx.play("trade_sell", 0.75)
     S.UIJuice.gain("bounty", { amount = paid.credits, unit = "cr", note = "BOUNTY PAID",

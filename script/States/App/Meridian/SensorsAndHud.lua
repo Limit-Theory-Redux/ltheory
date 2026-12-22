@@ -149,6 +149,8 @@ function Meridian:fitStat(stat, fallback)
         val = val * require("Modules.Progression.ProfessionTracks"):multiplier("explorer")
     elseif stat == "miningRate" and val then
         val = val * require("Modules.Progression.ProfessionTracks"):multiplier("prospector")
+    elseif stat == "weaponDamage" and val then
+        val = val * require("Modules.Progression.ProfessionTracks"):multiplier("vanguard")
     end
     return val
 end
