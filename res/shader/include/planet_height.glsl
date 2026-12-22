@@ -20,10 +20,11 @@
 
    The terrain (`planetTerrain`) is the bake's: continents, plate-boundary mountains,
    maria and craters at two scales, plus the volcanoes. Its detail (`planetDetail`)
-   carries the mountains' crests and the craters further down in scale, each octave
-   fading out as its wavelength nears the footprint (`detailFade`), so it never
-   aliases. Octaves stop where a unit direction in 32 bits can no longer place them
-   (`kPlanetDetailMaxFreq`); finer ground needs a local origin.
+   carries the mountains' crests and the craters further down in scale (its hills and
+   dunes as large in metres on every world, `planetSized`), each octave fading out as its
+   wavelength nears the footprint (`detailFade`), so it never aliases. Octaves stop where a
+   unit direction in 32 bits can no longer place them (`kPlanetDetailMaxFreq`); finer ground
+   needs a local origin.
 ---------------------------------------------------------------------------------- */
 
 // What shapes a terrain planet's surface (its look, `PlanetLook`).
@@ -35,6 +36,7 @@ struct PlanetSurface {
   float volcanoes;  // 0..1: the share of its volcanoes that are active (include/volcano)
   float dunes;      // 0..1: its sand's supply (0 none): sand seas on its low ground and their dunes
   float lowlands;   // 0..1: how far its continents are worn down to low plains (Earth 1; 0 their full relief)
+  float size;       // its radius in Earth radii: its detail's sizes in metres are an Earth's (`planetSized`)
 };
 
 // The seed's own place in the noise.
@@ -486,8 +488,38 @@ const float kPlanetErosionRelief = 0.003;
 const float kPlanetSelfWarp = 0.8;
 // How far from a ridge's crest (in the noise's own values) the slope the finer octaves follow eases off.
 const float kPlanetCrestSoft = 0.15;
+// The octaves before a band's first that a band not `exact` evaluates for the slope and crests its own follow
+// (the coarser ones' left out of them).
+const int kPlanetBandLead = 1;
 // The finest detail octave's frequency evaluated.
 const float kPlanetDetailMaxFreq = 2.0e6;
+
+// The detail octaves' frequency ratio, the table's (`kPlanetDetailFreq`).
+const float kPlanetDetailStep = 2.07;
+
+// A frequency of the ground's detail (cycles a radian on an Earth) on a world of `size` Earth radii: the same
+// size in metres on every world (hills, dunes and rocks are as large on a small world as on a large one),
+// rounded to 12 significant bits (so its product with a point's high part stays exact, `planetLattice`): the
+// low 12 of a float's 24 dropped.
+float planetSized(float freq, float size) {
+  return uintBitsToFloat((floatBitsToUint(freq * size) + 0x800u) & 0xfffff000u);
+}
+
+// The detail's first octave on a world of `size` Earth radii (`kPlanetDetailFreq`'s index, below 0 coarser
+// than its first): the coarsest whose frequency there is no coarser than about the table's first's over the
+// sphere, so the detail starts just finer than the bake's relief on every world.
+int planetDetailFirstOctave(float size) {
+  return int(ceil(log(1.45 / size) / log(kPlanetDetailStep) - 1.0 + 1e-4));
+}
+
+// Detail octave `j`'s frequency (`planetDetailFirstOctave`) on a world of `size` Earth radii: the table's,
+// continued past its ends at its ratio.
+float planetDetailOctaveFreq(int j, float size) {
+  int k = clamp(j, 0, kPlanetDetailOctaves - 1);
+  float freq = kPlanetDetailFreq[k];
+  if (j != k) freq *= pow(kPlanetDetailStep, float(j - k));
+  return planetSized(freq, size);
+}
 
 // The mean of a detail octave's ridge, (1 - |gradNoise|)^2, alone (the first) and weighted by the crest
 // beneath it (each further one): subtracted, each octave averages 0, so the detail roughens the ground
@@ -543,6 +575,12 @@ float planetErg(vec3 p, float h, vec3 so, PlanetSurface s) {
   float low = 1.0 - smoothstep(0.7, 0.8, h);
   float sea = gradNoise(p * 9.0 + so + 950.0, 4210u);
   return low * smoothstep(0.35 - 0.7 * s.dunes, 0.65 - 0.7 * s.dunes, sea);
+}
+
+// How much of the ground at `p` (over the unit sphere) on ground of height `h` its sand seas bury, 0..1: no
+// plants hold on their moving dunes.
+float planetSandCover(vec3 p, float h, PlanetSurface s) {
+  return smoothstep(0.15, 0.5, planetErg(p, h, planetSeedOffset(s.seed), s));
 }
 
 // A dune's cross-section at `t` (0..1 along the wind through one wavelength): bare ground between dunes for
@@ -623,27 +661,34 @@ vec4 planetDetailBandDAt(PlanetPoint pp, float h, float foot, float coarseFoot, 
   // octave from `kPlanetSmoothFrom` on falls off faster than the last, most on low, smooth country.
   float smoothing = mix(0.55, 0.85, max(high, smoothstep(0.3, 0.9, region)));
   float erg = planetErg(p, h, so, s);
+  // The octaves counted from the world's first (`planetDetailFirstOctave`): octave `j0 + i`.
+  int j0 = planetDetailFirstOctave(s.size);
   // Octaves the coarse footprint shows whole add nothing to the band. With nothing in the footprint `foot`
   // of the first octave it does not show whole (and no craters), there is no band.
   int first = 0;
-  while (first + 1 < kPlanetDetailOctaves && detailFade(coarseFoot, kPlanetDetailFreq[first + 1]) >= 1.0) {
+  while (first + 1 < kPlanetDetailOctaves
+         && detailFade(coarseFoot, planetDetailOctaveFreq(j0 + first + 1, s.size)) >= 1.0) {
     ++first;
   }
   int next = min(first + 1, kPlanetDetailOctaves - 1);
-  if (first > 0 && s.craters <= 0.0 && erg <= 0.0 && detailFade(foot, kPlanetDetailFreq[next]) <= 0.0) {
+  if (first > 0 && s.craters <= 0.0 && erg <= 0.0
+      && detailFade(foot, planetDetailOctaveFreq(j0 + next, s.size)) <= 0.0) {
     return vec4(0.0);
   }
   vec4 a = vec4(0.0), prev = vec4(1.0, 0.0, 0.0, 0.0);
   // Erosion's mark: each octave less where the coarser ones already slope (in the ground's true slope,
   // the geometry's relief), so flanks smooth out while crests and flats keep their roughness. That slope is
   // every coarser octave's whole (`slopeSum`), whatever the footprints: so each octave is the same in every
-  // band it is part of, and a patch's ground less its band is its parent's ground exactly. The octaves
-  // before the band are evaluated for it alone.
+  // band it is part of, and a patch's ground less its band is its parent's ground exactly. A band not
+  // `exact` (a pixel's, which only turns the light) starts that slope `kPlanetBandLead` octaves before its own.
   float slopeScale = kPlanetErosionRelief * rough;
   vec3 slopeSum = vec3(0.0);
-  for (int i = exact ? 0 : max(first - 3, 0); i < kPlanetDetailOctaves; ++i) {
-    float freq = kPlanetDetailFreq[i];
-    if (freq > kPlanetDetailMaxFreq) break;
+  for (int i = exact ? 0 : max(first - kPlanetBandLead, 0); i < kPlanetDetailOctaves; ++i) {
+    // The same octave (in metres, and its noise) on every world.
+    int j = j0 + i;
+    float freq = planetDetailOctaveFreq(j, s.size);
+    // As fine as an Earth's finest, no finer over the sphere than a direction places (`kPlanetDetailMaxFreq`).
+    if (freq > kPlanetDetailMaxFreq * min(s.size, 1.0)) break;
     float fade = detailFade(foot, freq);
     if (fade <= 0.0) break;
     // The octaves the coarse footprint shows still set the crests and slope the finer ones follow.
@@ -653,16 +698,17 @@ vec4 planetDetailBandDAt(PlanetPoint pp, float h, float foot, float coarseFoot, 
     vec3 warp = slopeSum * (slopeScale * kPlanetSelfWarp / freq);
     vec3 cell, place;
     planetLattice(PlanetPoint(pp.hi, pp.lo + warp), freq, so, cell, place);
-    vec4 g = gradNoiseDAt(cell, place, salt + uint(i));
+    vec4 g = gradNoiseDAt(cell, place, j >= 0 ? salt + uint(j) : salt + 100u + uint(-j));
     // The ridge (1 - |g|)^2 and its gradient.
     float ridge = 1.0 - abs(g.x);
     vec4 n = vec4(ridge * ridge, -2.0 * ridge * sign(g.x) * freq * g.yzw);
     vec4 weighted = vec4(n.x * prev.x, n.yzw * prev.x + n.x * prev.yzw);
     float slope2 = dot(slopeSum, slopeSum) * slopeScale * slopeScale;
-    float amp = kPlanetDetailAmp * pow(kPlanetDetailGain, float(i))
-              * pow(smoothing, max(float(i - kPlanetSmoothFrom), 0.0)) / (1.0 + kPlanetErosion * slope2);
+    // Its height in metres an Earth's (`h` is a share of the radius).
+    float amp = kPlanetDetailAmp * pow(kPlanetDetailGain, float(j))
+              * pow(smoothing, max(float(j - kPlanetSmoothFrom), 0.0)) / (1.0 + kPlanetErosion * slope2) / s.size;
     // Sand buries the ground's relief finer than a couple of kilometres.
-    amp *= 1.0 - 0.9 * erg * smoothstep(2000.0, 8000.0, freq);
+    amp *= 1.0 - 0.9 * erg * smoothstep(2000.0, 8000.0, freq / s.size);
     // The slope the finer octaves follow eases to nothing at a ridge's crest, where the ridge's own slope
     // turns over at once: a slope that jumped there would move the finer octaves (and their amplitude)
     // at once too, a cliff along every crest.
@@ -678,13 +724,17 @@ vec4 planetDetailBandDAt(PlanetPoint pp, float h, float foot, float coarseFoot, 
     vec3 n = normalize(p);
     vec4 wind = planetWind(n, so);
     float supply = erg * s.dunes;
-    float fd = max(detailFade(foot, 2.0 * kDraaFreq) - detailFade(coarseFoot, 2.0 * kDraaFreq), 0.0);
+    // Each as large in metres as an Earth's.
+    float draa = planetSized(kDraaFreq, s.size), dune = planetSized(kDuneFreq, s.size);
+    float fd = max(detailFade(foot, 2.0 * draa) - detailFade(coarseFoot, 2.0 * draa), 0.0);
     if (fd > 0.0) {
-      a += fd * erg * planetDuneLayer(pp, n, wind, supply, kDraaFreq, kDraaHeight, kDraaSlip, so + 500.0, 4300u);
+      a += fd * erg
+         * planetDuneLayer(pp, n, wind, supply, draa, kDraaHeight / s.size, kDraaSlip, so + 500.0, 4300u);
     }
-    fd = max(detailFade(foot, 2.0 * kDuneFreq) - detailFade(coarseFoot, 2.0 * kDuneFreq), 0.0);
+    fd = max(detailFade(foot, 2.0 * dune) - detailFade(coarseFoot, 2.0 * dune), 0.0);
     if (fd > 0.0) {
-      a += fd * erg * planetDuneLayer(pp, n, wind, supply, kDuneFreq, kDuneHeight, kDuneSlip, so + 520.0, 4310u);
+      a += fd * erg
+         * planetDuneLayer(pp, n, wind, supply, dune, kDuneHeight / s.size, kDuneSlip, so + 520.0, 4310u);
     }
   }
   // Smaller craters, each scale a little shallower relative to its size than the last (as real crater

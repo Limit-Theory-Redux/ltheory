@@ -124,8 +124,9 @@ shipyard and the tiers it builds from when its ruleset's `productionTiers` says 
 stations for them anyway: `EconomyPlanner`); its ore fields then hold silicate and aluminum ore too.
 The factions of a system with a shipyard buy their ships' hulls from it at its asking price, a hull of
 the kind's class (`SpawnerSystem:buyHull`), and the hulls are used up: a lost ship is a drain on the
-whole chain, not on credits. A kind's `hullClass` (`ShipKindDefs`, `Shared/Economy/HullClasses`) names
-the hull it is built from: light ships a solo hull, a frigate a medium one, a freighter, tanker or mining
+whole chain, not on credits. A kind's `hullClass` (`ShipKindDefs`, `Shared/Economy/HullClasses`) is
+its one hull value: the hull it is built from, and the size its ships are built at and their icon shows
+(`HullClasses:sizeOf`): light ships a solo hull, a frigate a medium one, a freighter, tanker or mining
 barge a large one, and a battleship, container ship or bulk freighter a very large one. Each class has
 its own drydock recipe at the shipyard, a medium, large and very large hull's about three, five and nine
 times a solo hull's bill. The larger ones are sidelines (`optional`): built from what the solo hulls,

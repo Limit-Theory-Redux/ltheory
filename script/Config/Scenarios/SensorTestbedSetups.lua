@@ -109,7 +109,7 @@ local function listeners()
 end
 
 -- One ship of each hull size, smallest on the left: each further off as it is bigger, so each is small
--- on the screen and shows its class icon (its shape and pips)
+-- on the screen and shows its size icon (one diamond more per size)
 local function classes()
     local objects = {}
     local sizes = {
@@ -160,8 +160,8 @@ return {
     {
         id = "classes",
         name = "Hull classes",
-        hint = "A ship of each hull size, Solo to VeryLarge, left to right: a circle, a triangle or a diamond, "
-            .. "with a pip for the bigger class of each. The key above Tab focuses the radar.",
+        hint = "A ship of each hull size, Solo to VeryLarge, left to right: one diamond more for each size, "
+            .. "one to six. The key above Tab focuses the radar.",
         hull = "frigate",
         target = "Medium hull",
         objects = classes(),

@@ -29,6 +29,8 @@ pub struct EngineSettings {
     pub stats_port: u16,
     /// `None` leaves present mode under script control.
     pub present_mode: Option<PresentMode>,
+    /// Show the performance panel for this run (Lua's `__perf_panel__`).
+    pub perf_panel: bool,
 }
 
 /// Mirrors `phx::window::PresentMode`. Kept as a separate type (rather than

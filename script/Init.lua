@@ -4,6 +4,8 @@
 if __debug__ == nil then __debug__ = false end
 if __checklevel__ == nil then __checklevel__ = 0 end
 if __embedded__ == nil then __embedded__ = false end
+-- The performance panel shown for the run (`ltr --perf-panel`, see Shared/Tools/PerfPanel).
+if __perf_panel__ == nil then __perf_panel__ = false end
 
 --[[
     Import both libphx ffi, jit and lfs into global library.
