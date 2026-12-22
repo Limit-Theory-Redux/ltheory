@@ -2,6 +2,7 @@ local Factions = require("Modules.NPC.Factions")
 local Comms = require("Modules.NPC.Comms")
 local PlayerWallet = require("Modules.Economy.Managers.PlayerWallet")
 local Reputation = require("Modules.NPC.Reputation")
+local Copy = require("Shared.Copy")
 
 --- Bounty contracts (Config.game.bounties).
 ---
@@ -799,8 +800,8 @@ function BountyBoard:update(game, dt)
             else
                 if left <= (c.warnAt or 90) and not k.warned then
                     k.warned = true
-                    out[#out + 1] = { text = string.format("Contract on '%s': %d seconds left.", k.callsign,
-                        math.floor(left)), color = { 1.0, 0.75, 0.35 } }
+                    out[#out + 1] = { text = string.format("Contract on '%s': %s left.", k.callsign,
+                        Copy.plural(math.floor(left), "second")), color = { 1.0, 0.75, 0.35 } }
                 end
                 -- Not in the player's system: it may move on
                 if k.systemId ~= game.currentSystemId and game.galaxy then

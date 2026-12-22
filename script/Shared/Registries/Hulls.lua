@@ -1,3 +1,5 @@
+local Copy = require("Shared.Copy")
+
 --- The hulls the player can fly (`Shared/Definitions/HullDefs.lua`): by id,
 --- by name, and by the `Constructs` item that is the hull, which is how a
 --- shipyard turns a hull in the hangar into something to fly.
@@ -128,8 +130,8 @@ function Hulls.describe(def)
     end
     local extra = string.format(", %d A", def.auxiliarySlots or 0)
     if (def.keystoneSlots or 0) > 0 then extra = extra .. string.format(", %d K", def.keystoneSlots) end
-    return string.format("%s-class  ·  %s mounts, %d modules%s, %d hull, %d shield",
-        def.class or "?", table.concat(parts, " "), def.moduleSlots, extra, def.stats.maxHealth, def.stats.maxShield)
+    return string.format("%s-class  ·  %s mounts, %s%s, %d hull, %d shield",
+        def.class or "?", table.concat(parts, " "), Copy.plural(def.moduleSlots, "module"), extra, def.stats.maxHealth, def.stats.maxShield)
 end
 
 setmetatable(Hulls, {

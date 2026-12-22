@@ -744,7 +744,8 @@ function SignalTracker:readShip(game, record)
             local def = Items:getDefinition(entry.id)
             lines[#lines + 1] = string.format("cargo: %d x %s", entry.units, def and (def.displayName or def.name) or "?")
         end
-        lines[#lines + 1] = string.format("worth: ~%d cr", math.floor(Manifests.worth(carried)))
+        local PlayerWallet = require("Modules.Economy.Managers.PlayerWallet")
+        lines[#lines + 1] = "worth: ~" .. PlayerWallet.format(math.floor(Manifests.worth(carried)))
     end
     local BountyBoard = require("Modules.Economy.Managers.BountyBoard")
     local contract = BountyBoard:contractOn(record)

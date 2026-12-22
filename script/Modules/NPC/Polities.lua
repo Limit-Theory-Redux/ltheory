@@ -1,5 +1,6 @@
 local FactionNames = require("Modules.NPC.FactionNames")
 local PolityDoctrines = require("Modules.NPC.PolityDoctrines")
+local Copy = require("Shared.Copy")
 local Loaded = require("Shared.Helpers.Loaded")
 
 --- The galaxy's powers and who holds which system (Config.game.polities).
@@ -1971,16 +1972,16 @@ function Polities:tick(rng)
                 if watched then
                     -- The array saw them coming: a banner, and half the loss
                     local msg = raidLine
-                        and string.format("Scanner array at %s blunted a strike: %s Your hold fell by only %d points.",
-                            sysName, raidLine, lossPts)
+                        and string.format("Scanner array at %s blunted a strike: %s Your hold fell by only %s.",
+                            sysName, raidLine, Copy.plural(lossPts, "point"))
                         or string.format("Your scanner array at %s caught %s's raid: your hold there fell by "
-                            .. "only %d points.", sysName, polity.name, lossPts)
+                            .. "only %s.", sysName, polity.name, Copy.plural(lossPts, "point"))
                     self:say(msg, { 1.0, 0.6, 0.3 }, t.id, "alert")
                 elseif targetOwner.isPlayer then
                     local msg = raidLine
-                        and string.format("%s Your hold there fell by %d points.", raidLine, lossPts)
-                        or string.format("%s raided %s: your hold there fell by %d points.",
-                            polity.name, sysName, lossPts)
+                        and string.format("%s Your hold there fell by %s.", raidLine, Copy.plural(lossPts, "point"))
+                        or string.format("%s raided %s: your hold there fell by %s.",
+                            polity.name, sysName, Copy.plural(lossPts, "point"))
                     self:say(msg, { 1.0, 0.38, 0.30 }, t.id, true)
                 else
                     local msg = raidLine or string.format("%s raided %s.", polity.name, sysName)

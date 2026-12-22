@@ -3,6 +3,7 @@ local SovereignResearch = require("Modules.NPC.SovereignResearch")
 local PlayerFaction = require("Modules.NPC.PlayerFaction")
 local PlayerWallet = require("Modules.Economy.Managers.PlayerWallet")
 local Items = require("Shared.Registries.Items")
+local Copy = require("Shared.Copy")
 local PlayerFactories = S.PlayerFactories
 local StationFrame = S.StationFrame
 local C, F = StationFrame.C, StationFrame.F
@@ -144,7 +145,7 @@ local function hubPanel(width, height, hangar)
         local held = #PlayerFaction:ownedSystems()
         StationFrame.pair(inner, "Systems held", string.format("%d / %d", math.min(held, nextRank.systems),
             nextRank.systems), held >= nextRank.systems and C.GAIN or C.WARN)
-        StationFrame.pair(inner, "Takes", string.format("%d minutes", nextRank.minutes), C.TEXT)
+        StationFrame.pair(inner, "Takes", Copy.plural(nextRank.minutes, "minute"), C.TEXT)
         costLines(inner, nextRank, hangar)
         StationFrame.para(inner, "Materials come from this station's storage.", 12, C.DIM)
         local can, why = SovereignResearch:canResearch(dock, hangar)
@@ -264,7 +265,7 @@ local function projectDetail(width, height, hangar)
             local held = #PlayerFaction:ownedSystems()
             StationFrame.pair(inner, "Systems held", string.format("%d / %d", math.min(held, p.systems), p.systems),
                 held >= p.systems and C.GAIN or C.WARN)
-            StationFrame.pair(inner, "Takes", string.format("%d minutes", p.minutes), C.TEXT)
+            StationFrame.pair(inner, "Takes", Copy.plural(p.minutes, "minute"), C.TEXT)
             costLines(inner, p, hangar)
             StationFrame.para(inner, "Materials come from the hub's storage.", 12, C.DIM)
             local can, why = SovereignResearch:canProject(dock, hangar, p)
@@ -368,7 +369,7 @@ local function patternDetail(width, height, hangar)
             local cost, minutes = SovereignResearch.patternCost(from)
             local captured = hangar and from.itemId and hangar:count(from.itemId) or 0
             StationFrame.pair(inner, "Captured here", tostring(captured), captured > 0 and C.GAIN or C.WARN)
-            StationFrame.pair(inner, "Takes", string.format("%d minutes", minutes), C.TEXT)
+            StationFrame.pair(inner, "Takes", Copy.plural(minutes, "minute"), C.TEXT)
             costLines(inner, cost, hangar)
             StationFrame.para(inner, "The captured fitting is taken apart: it comes from the hub's storage. "
                 .. "Realm and clan ships drop their gear now and then; hunting stronger ones drops better.",

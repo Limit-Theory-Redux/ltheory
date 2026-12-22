@@ -873,8 +873,8 @@ function PlayerFactories:update(station, key, dt)
                         table.remove(record.leases, index)
                         released = true
                         events[#events + 1] = {
-                            text = string.format("%s: the fee of %d credits went unpaid; the lease is up.",
-                                recipe.displayName, fee),
+                            text = string.format("%s: the fee of %s went unpaid; the lease is up.",
+                                recipe.displayName, PlayerWallet.format(fee)),
                         }
                         break
                     end

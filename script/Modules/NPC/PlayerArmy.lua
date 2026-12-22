@@ -648,7 +648,7 @@ local function resolveFleetOrder(fleet, game)
         local attritionFactor = cfg.patrolAttritionPerHost or DEFAULT_ARMY_CFG.patrolAttritionPerHost
         local lost = applyAttrition(fleet, attritionFactor * effHostility)
         local lostTxt = lost > 0 and string.format(", %d lost", lost) or ""
-        fleet.lastReport = string.format("Patrolling %s (+%d cr%s)", sysName, bounty, lostTxt)
+        fleet.lastReport = string.format("Patrolling %s (+%s%s)", sysName, PlayerWallet.format(bounty), lostTxt)
         if #fleet.ships == 0 then
             game:alert("FLEET LOST", string.format("%s was wiped out in %s.", fleet.name, sysName), { 1.0, 0.30, 0.28 })
             fleet.order = "idle"
@@ -709,12 +709,12 @@ local function resolveFleetOrder(fleet, game)
         end
         campaign:recordOffscreenTick(sysId, fleet, drain, lost, false)
         local lostTxt = lost > 0 and string.format(", %d lost", lost) or ""
-        local lootTxt = loot > 0 and string.format("+%d cr", loot) or "lanes already stripped"
+        local lootTxt = loot > 0 and ("+" .. PlayerWallet.format(loot)) or "lanes already stripped"
         fleet.lastReport = string.format("Raided %s: -%d%% share, %s%s",
             sysName, math.floor(drain * 100 + 0.5), lootTxt, lostTxt)
         if lost > 0 then
             game:notify(string.format("%s raided %s and lost %d ship%s (%s taken).",
-                fleet.name, sysName, lost, lost == 1 and "" or "s", require("Modules.Economy.Managers.PlayerWallet").format(loot)),
+                fleet.name, sysName, lost, lost == 1 and "" or "s", PlayerWallet.format(loot)),
                 { 1.0, 0.55, 0.30 })
         end
     elseif fleet.order == "invade" then
