@@ -46,14 +46,14 @@ local hud = {
     cameraText = "", cameraAlpha = 0,
 }
 
--- The galaxy map is open: it sits under the UI (Meridian), and the HUD
--- hides from it but for its search box and a question asked from it
-local function galaxyMapOpen()
-    return Meridian ~= nil and Meridian.mapMode == 2
+-- A map (2D system or galaxy) is open: it sits under the UI (Meridian), and the
+-- HUD hides from it while its HmGui overlay panels and confirmation dialogs sit over it
+local function mapOpen()
+    return Meridian ~= nil and (Meridian.mapMode or 0) ~= 0
 end
 
 local function hudVisible()
-    return InGame.hudShown and InGame.player ~= nil and not galaxyMapOpen()
+    return InGame.hudShown and InGame.player ~= nil and not mapOpen()
 end
 
 ------------------------------------------------------------------------------
@@ -593,11 +593,15 @@ InGame:addContent({
     end
 })
 
--- The galaxy map's search box, over the map (the map is drawn under the UI)
-local GalaxyMap = require("Modules.Navigation.Systems.GalaxyMap")
+-- Map overlay panels (Galaxy Map search/filter & info card, System Map legend &
+-- selected info card), drawn over the map canvas (which sits under the UI)
+local MapOverlays = require("UI.HmGui.Views.Gameplay.MapOverlays")
 InGame:addContent({
     render = function()
-        if galaxyMapOpen() and not Meridian.docked then GalaxyMap:drawSearchBox(Meridian.galaxyMapState) end
+        if mapOpen() and not Meridian.docked then
+            solid()
+            MapOverlays.render()
+        end
     end
 })
 
@@ -620,15 +624,15 @@ InGame:addContent({ render = function() AckAlertsPanel.render() end })
 
 -- What the player gains (the gain feed) and milestone banners
 local UIJuice = require("UI.HmGui.Components.Hud.UIJuice")
-InGame:addContent({ render = function() if not galaxyMapOpen() then UIJuice.renderOverlay() end end })
+InGame:addContent({ render = function() if not mapOpen() then UIJuice.renderOverlay() end end })
 
 -- Show info (a name clicked), docked on the right; the menu over it
 local ShowInfo = require("UI.HmGui.Views.Gameplay.ShowInfo")
-InGame:addContent({ render = function() if not galaxyMapOpen() then ShowInfo.render() end end })
+InGame:addContent({ render = function() if not mapOpen() then ShowInfo.render() end end })
 
 -- The right-click menu (ContextMenu), over everything
 local ContextMenu = require("UI.HmGui.Views.Gameplay.ContextMenu")
-InGame:addContent({ render = function() if not galaxyMapOpen() then ContextMenu.render() end end })
+InGame:addContent({ render = function() if not mapOpen() then ContextMenu.render() end end })
 
 -- Floating WoW/EVE-style [Item] tooltip overlay over in-game HUD panels
 local ItemTooltip = require("UI.HmGui.Components.Hud.ItemTooltip")

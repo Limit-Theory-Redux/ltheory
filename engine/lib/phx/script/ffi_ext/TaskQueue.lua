@@ -103,6 +103,11 @@ function onDef_TaskQueue_t(_t, mt)
     end
 
     -- Like nextTaskResult but waits up to timeoutMs for a result.
+    ---@param workerId integer
+    ---@param timeoutMs? integer
+    ---@return integer? taskId
+    ---@return TableVal? value task result, or the error message string when the task failed (see errorMessage)
+    ---@return string? errorMessage set when the worker function raised an error
     mt.__index.waitTaskResult = function(self, workerId, timeoutMs)
         local taskId, value, err = unpackTaskResult(libphx.TaskQueue_WaitTaskResult(self, workerId, timeoutMs or 0) --[[@as TaskResult|nil]])
         if err ~= nil then

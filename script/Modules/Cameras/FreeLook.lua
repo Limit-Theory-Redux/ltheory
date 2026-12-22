@@ -8,16 +8,23 @@ local UserSettings = require("Shared.UserSettings")
 --- The player controller updates it each frame and stops steering by mouse
 --- while it is held; the cameras read the offsets. A right click on a panel
 --- (the overview's context menu) is the panel's, not a look.
+---
+--- Drifting (the ship lost, the death screen up): let go and the view keeps
+--- turning slowly round the wreck instead of easing back behind it, a little
+--- from above; holding the button takes over from wherever it has got to.
 ---@class FreeLook
 local FreeLook = {
     yaw = 0,    -- radians, about the ship's up (positive: to the right)
     pitch = 0,  -- radians, about the ship's right (positive: up)
     held = false,
+    drift = 0,  -- radians per second round the ship while not held (0: ease back)
 }
 
 local SENSITIVITY = 0.004 -- radians per pixel at the default Mouse Sensitivity
 local RETURN_RATE = 6.0   -- how fast the view eases back, per second
 local MAX_PITCH = 1.45
+local DRIFT_PITCH = 0.3   -- the drifting view's height above the ship (radians)
+local DRIFT_SETTLE = 0.6  -- how fast it settles to that height, per second
 
 --- Each frame, from the player controller.
 ---@param dt number
@@ -36,6 +43,12 @@ function FreeLook.update(dt, enabled)
         if FreeLook.yaw > math.pi then FreeLook.yaw = FreeLook.yaw - 2 * math.pi end
         if FreeLook.yaw < -math.pi then FreeLook.yaw = FreeLook.yaw + 2 * math.pi end
         FreeLook.pitch = Math.Clamp(FreeLook.pitch - d.y * k * invert, -MAX_PITCH, MAX_PITCH)
+    elseif FreeLook.drift ~= 0 then
+        FreeLook.yaw = FreeLook.yaw + FreeLook.drift * (dt or 0)
+        if FreeLook.yaw > math.pi then FreeLook.yaw = FreeLook.yaw - 2 * math.pi end
+        if FreeLook.yaw < -math.pi then FreeLook.yaw = FreeLook.yaw + 2 * math.pi end
+        local settle = 1 - math.exp(-DRIFT_SETTLE * (dt or 0))
+        FreeLook.pitch = FreeLook.pitch + (DRIFT_PITCH - FreeLook.pitch) * settle
     else
         local keep = math.exp(-RETURN_RATE * (dt or 0))
         FreeLook.yaw = FreeLook.yaw * keep
@@ -70,7 +83,14 @@ end
 
 --- Straight ahead again at once (a camera switch, a new ship).
 function FreeLook.reset()
-    FreeLook.yaw, FreeLook.pitch, FreeLook.held = 0, 0, false
+    FreeLook.yaw, FreeLook.pitch, FreeLook.held, FreeLook.drift = 0, 0, false, 0
+end
+
+--- Drift round the ship at `rate` radians per second while the button is
+--- up (0: ease back behind it, as in flight).
+---@param rate number
+function FreeLook.setDrift(rate)
+    FreeLook.drift = rate
 end
 
 return FreeLook

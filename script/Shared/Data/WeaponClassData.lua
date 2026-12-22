@@ -11,6 +11,7 @@ local WeaponClassData = {}
 ---@class WeaponClassProfile
 ---@field key string
 ---@field label string
+---@field sizeClass string
 ---@field description string
 ---@field optimalM number optimal range, metres
 ---@field falloffM number falloff, metres
@@ -44,10 +45,11 @@ local function load()
     if cache then return cache end
     local raw = Toml.load("weapons.toml")
     local classes = {} ---@type table<string, WeaponClassProfile>
-    for key, c in pairs((raw.classes or {}) --[[@as table<string, { label?: string, description?: string, optimal_m?: number, falloff_m?: number, tracking?: number, shield_mult?: number, armor_mult?: number, guided?: boolean, anti_swarm?: boolean, sig_min?: number, sig_max?: number, guided_vel_ref?: number }>]]) do
+    for key, c in pairs((raw.classes or {}) --[[@as table<string, { label?: string, size_class?: string, description?: string, optimal_m?: number, falloff_m?: number, tracking?: number, shield_mult?: number, armor_mult?: number, guided?: boolean, anti_swarm?: boolean, sig_min?: number, sig_max?: number, guided_vel_ref?: number }>]]) do
         classes[key] = {
             key        = key,
             label      = c.label or key:upper(),
+            sizeClass  = c.size_class or "M",
             description = c.description or "",
             optimalM   = c.optimal_m or 15000,
             falloffM   = c.falloff_m or 10000,

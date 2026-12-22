@@ -340,6 +340,8 @@ function Meridian:startGame(seed, scenario, load)
     self.weaponCombat = WeaponCombatSystem(self.world)
     -- The star system's NPC ships (combat scenarios only)
     self.npcs = NpcSystem(self)
+    -- A new scene: no fight carries over into it
+    require("Modules.Constructs.Systems.FlightRecorder"):reset()
     if not reputationListening then
         reputationListening = true
         Reputation:onChange(function(faction, old, new) self:onReputationChanged(faction, old, new) end)

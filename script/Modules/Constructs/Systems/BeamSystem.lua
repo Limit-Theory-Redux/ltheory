@@ -15,6 +15,32 @@ local ffi = require("ffi")
 local NULL_RIGID_BODY = ffi.cast("RigidBody*", nil)
 local TICK_EPSILON = 1e-9
 
+---@type ProfessionTracks|false|nil
+local cachedProfessionTracks = nil
+---@type string|nil
+local cachedPlayerTeam = nil
+
+---@param sourceShip Entity|nil
+---@return number
+local function playerVanguardDamageMult(sourceShip)
+    if not sourceShip or not sourceShip.get then return 1.0 end
+    local targetable = sourceShip:get(ConstructComponents.Targetable)
+    if not targetable or not targetable.getTeam then return 1.0 end
+    if cachedPlayerTeam == nil then
+        local okF, Factions = pcall(require, "Modules.NPC.Factions")
+        cachedPlayerTeam = (okF and Factions and Factions.Player) or "player"
+    end
+    if targetable:getTeam() ~= cachedPlayerTeam then return 1.0 end
+    if cachedProfessionTracks == nil then
+        local okP, ProfessionTracks = pcall(require, "Modules.Progression.ProfessionTracks")
+        cachedProfessionTracks = (okP and ProfessionTracks and ProfessionTracks.multiplier) and ProfessionTracks or false
+    end
+    if cachedProfessionTracks then
+        return cachedProfessionTracks:multiplier("vanguard")
+    end
+    return 1.0
+end
+
 ---@class BeamSystem
 ---@overload fun(): BeamSystem
 local BeamSystem = Class("BeamSystem", function() end)
@@ -320,13 +346,16 @@ function BeamSystem:update(state, dt)
             local srcFlight = sourceShip and sourceShip.get and sourceShip:get(ConstructComponents.ShipFlightControl)
             local tgtFlight = target and target.get and target:get(ConstructComponents.ShipFlightControl)
             local dmgScale = (srcLoadout and srcLoadout:getStat("weaponDamage", 1.0) or 1.0)
+                * playerVanguardDamageMult(sourceShip)
                 * (srcFlight and srcFlight.weaponOverclockDmg or 1.0)
                 * (tgtFlight and tgtFlight.damageBarrierMult or 1.0)
             local rawDamage = component.damagePerSecond * damageDuration * (component._rpgMult or 1.0) * dmgScale
             local hullDamage = rawDamage
             local absorbed = 0
             if defense then
-                hullDamage, absorbed = defense:applyDamage(rawDamage, profile)
+                local targetable = target and target.get and target:get(ConstructComponents.Targetable) or nil
+                local targetSizeClass = targetable and targetable.getSizeClass and targetable:getSizeClass() or nil
+                hullDamage, absorbed = defense:applyDamage(rawDamage, profile, targetSizeClass)
             end
             if hullDamage > 0 then
                 targetHealth:setCurrentHealth(targetHealth:getCurrentHealth() - hullDamage)

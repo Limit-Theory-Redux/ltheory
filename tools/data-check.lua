@@ -215,9 +215,81 @@ for _, f in ipairs(Fittings:getAll()) do
         problem("module %d (%s): no recipe makes %s", f.id, f.displayName, Items:getDefinition(f.itemId).displayName)
     end
 end
+local HULL_CLASS_ORDER = { "S", "M", "L", "C" }
+---@type table<string, { minMass: number, maxMass: number, minMassName: string, maxMassName: string, minVol: number, maxVol: number, minVolName: string, maxVolName: string, minPrice: number, maxPrice: number, minPriceName: string, maxPriceName: string }>
+local hullBands = {}
+---@type table<string, { hull: HullDefinition, item: ItemDefinition }>
+local hullByName = {}
+local maxFreighterHold = 6400
 for _, h in ipairs(Hulls:getAll()) do
+    local item = Items:getDefinition(h.itemId)
     if not made[h.itemId] then
-        problem("hull %s: no recipe makes %s", h.displayName, Items:getDefinition(h.itemId).displayName)
+        problem("hull %s: no recipe makes %s", h.displayName, item and item.displayName or tostring(h.itemId))
+    end
+    if h.name == "Behemoth" and h.cargoCapacity then
+        maxFreighterHold = math.max(maxFreighterHold, h.cargoCapacity)
+    end
+    if item then
+        hullByName[h.name] = { hull = h, item = item }
+        local mass = item.mass or 0
+        local vol = item.volume ~= nil and item.volume or mass
+        local pr = price(item)
+        if mass <= 0 then
+            problem("hull %s: non-positive mass (%s)", h.name, tostring(mass))
+        end
+        if vol <= 0 then
+            problem("hull %s: non-positive volume (%s)", h.name, tostring(vol))
+        end
+        if vol < maxFreighterHold then
+            problem("hull %s: volume %.1f is smaller than Behemoth cargo hold (%d)", h.name, vol, maxFreighterHold)
+        end
+        local cls = h.class
+        local b = hullBands[cls]
+        if not b then
+            hullBands[cls] = {
+                minMass = mass, maxMass = mass, minMassName = h.name, maxMassName = h.name,
+                minVol = vol, maxVol = vol, minVolName = h.name, maxVolName = h.name,
+                minPrice = pr, maxPrice = pr, minPriceName = h.name, maxPriceName = h.name,
+            }
+        else
+            if mass < b.minMass then b.minMass, b.minMassName = mass, h.name end
+            if mass > b.maxMass then b.maxMass, b.maxMassName = mass, h.name end
+            if vol < b.minVol then b.minVol, b.minVolName = vol, h.name end
+            if vol > b.maxVol then b.maxVol, b.maxVolName = vol, h.name end
+            if pr < b.minPrice then b.minPrice, b.minPriceName = pr, h.name end
+            if pr > b.maxPrice then b.maxPrice, b.maxPriceName = pr, h.name end
+        end
+    end
+end
+for i = 1, #HULL_CLASS_ORDER - 1 do
+    local loCls, hiCls = HULL_CLASS_ORDER[i], HULL_CLASS_ORDER[i + 1]
+    local lo, hi = hullBands[loCls], hullBands[hiCls]
+    if lo and hi then
+        if lo.maxMass >= hi.minMass then
+            problem("hull mass monotonicity violated: Class %s %s (%d) >= Class %s %s (%d)",
+                loCls, lo.maxMassName, lo.maxMass, hiCls, hi.minMassName, hi.minMass)
+        end
+        if lo.maxVol >= hi.minVol then
+            problem("hull volume monotonicity violated: Class %s %s (%.1f) >= Class %s %s (%.1f)",
+                loCls, lo.maxVolName, lo.maxVol, hiCls, hi.minVolName, hi.minVol)
+        end
+        if lo.maxPrice >= hi.minPrice then
+            problem("hull price monotonicity violated: Class %s %s (%d cr) >= Class %s %s (%d cr)",
+                loCls, lo.maxPriceName, lo.maxPrice, hiCls, hi.minPriceName, hi.minPrice)
+        end
+    end
+end
+local intraClassPairs = {
+    { hi = "Basilisk", lo = "Griffin" },
+    { hi = "Minotaur", lo = "Manticore" },
+    { hi = "Behemoth", lo = "Manticore" },
+    { hi = "Titan",    lo = "Hydra" },
+}
+for _, pair in ipairs(intraClassPairs) do
+    local hiEntry, loEntry = hullByName[pair.hi], hullByName[pair.lo]
+    if hiEntry and loEntry and price(hiEntry.item) <= price(loEntry.item) then
+        problem("hull price ordering violated: %s (%d cr) <= %s (%d cr)",
+            pair.hi, price(hiEntry.item), pair.lo, price(loEntry.item))
     end
 end
 -- Every recipe must earn positive net credits at equilibrium prices after

@@ -38,16 +38,28 @@ function onDef_RNG_t(_t, mt)
         libphx.RNG_GetSphere(self, out)
         return out
     end
+    ---@param self RNG
+    ---@param l number
+    ---@param u number
+    ---@return Vec2f
     mt.__index.getVec2   = function(self, l, u)
         local out = Vec2f()
         libphx.RNG_GetVec2(self, l, u, out)
         return out
     end
+    ---@param self RNG
+    ---@param l number
+    ---@param u number
+    ---@return Vec3f
     mt.__index.getVec3   = function(self, l, u)
         local out = Vec3f()
         libphx.RNG_GetVec3(self, l, u, out)
         return out
     end
+    ---@param self RNG
+    ---@param l number
+    ---@param u number
+    ---@return Vec4f
     mt.__index.getVec4   = function(self, l, u)
         local out = Vec4f()
         libphx.RNG_GetVec4(self, l, u, out)

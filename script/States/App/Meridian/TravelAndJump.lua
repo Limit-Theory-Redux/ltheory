@@ -206,6 +206,10 @@ end
 
 local StateMachine = require("Shared.Helpers.StateMachine")
 
+-- How fast the camera turns round the wreck behind the death screen
+-- (radians per second: a turn in about 70 s)
+local DEATH_ORBIT = 0.09
+
 --- System jump lifecycle:
 ---
 ---   idle ---> gate_spool  ---> departing ---> transit ---> arriving ---> idle
@@ -762,6 +766,8 @@ end
 --- The ship is lost: take it out of the world and the player out of it.
 function Meridian:enterDeath()
     ShipVoice.play("hull_failure", { force = true })
+    -- Behind the death screen the camera turns slowly round the wreck
+    require("Modules.Cameras.FreeLook").setDrift(DEATH_ORBIT)
     -- Whatever was being asked (fire on them? turn them hostile?) no longer stands
     self.confirmation = nil
     local ship = assert(self.playerShip, "only a ship can be destroyed")
@@ -782,13 +788,16 @@ function Meridian:enterDeath()
     if killerContract then
         local n = BountyBoard:promote(killerContract, "won")
         BountyBoard:abandon(killerContract)
-        dead.nemesis = string.format("'%s' will remember this: a %s nemesis now.", n.callsign,
-            BountyBoard.tier(n.tier).name)
+        dead.nemesis = string.format("%s has become a %s Nemesis.", n.callsign, BountyBoard.tier(n.tier).name)
     end
 
     -- Its hull cover, if it had one: a new hull of the kind
     local PlayerFleet = require("Modules.Constructs.Managers.PlayerFleet")
     local lostShip = PlayerFleet:active()
+    dead.hull = lostShip and lostShip.name or nil
+    local system = self.galaxy and self.galaxy.systems[self.currentSystemId]
+    dead.system = system and system.name or nil
+    dead.recorder = require("Modules.Constructs.Systems.FlightRecorder"):summary(self.simTime or 0)
     if lostShip then PlayerFleet:record(ship) end
     local insuredHull = require("Modules.Economy.Managers.ShipInsurance"):claim(lostShip)
 
@@ -934,6 +943,7 @@ function Meridian:leaveDeath()
     local dead = self.playerDead
     if not dead then return end
     self.playerDead = nil
+    require("Modules.Cameras.FreeLook").setDrift(0)
     if self.flow and self.flow:is(Phase.Dead) then
         self.flow:to(Phase.InSystem, "leave death")
     end

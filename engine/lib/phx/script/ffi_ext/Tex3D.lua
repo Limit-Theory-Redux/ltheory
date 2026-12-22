@@ -55,11 +55,19 @@ function onDef_Tex3D_t(_t, mt)
         libphx.Tex3D_GenMipmap(self, Renderer)
     end
 
+    ---@param self Tex3D
+    ---@param pf PixelFormat
+    ---@param df DataFormat
+    ---@return Bytes
     mt.__index.getDataBytes = function(self, pf, df)
         local _instance = libphx.Tex3D_GetDataBytes(self, Renderer, pf, df)
         return assert(Core.ManagedObject(_instance, libphx.Bytes_Free))
     end
 
+    ---@param self Tex3D
+    ---@param data Bytes|ffi.cdata*
+    ---@param pf PixelFormat
+    ---@param df DataFormat
     mt.__index.setDataBytes = function(self, data, pf, df)
         libphx.Tex3D_SetDataBytes(self, Renderer, data, pf, df)
     end

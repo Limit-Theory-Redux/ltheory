@@ -81,6 +81,19 @@
 ---@field public driveJump MeridianDriveJump|nil
 ---@field public voiceState MeridianVoiceState|nil
 ---@field public scenarioData MeridianScenarioData
+---@field public _actionBarSyncShip PlayerShip|nil
+---@field public _actionBarSyncEntity Entity|nil
+---@field public _actionBarSyncRevision integer|nil
+---@field public _actionSlotPool table<integer, ActionSlotState>|nil
+---@field public _renderFrame integer|nil
+---@field public _weaponMountsCachedFrame integer|nil
+---@field public _weaponMountsCachedBattery WeaponBattery|nil
+---@field public _weaponMountsCachedShip Entity|nil
+---@field public _weaponMountsCachedTarget Entity|nil
+---@field public _weaponMountsBeaming table<string, boolean>|nil
+---@field public _weaponMountsBeamingKeys string[]|nil
+---@field public _weaponMountsPool WeaponMountStatus[]|nil
+---@field public _weaponMountsList WeaponMountStatus[]|nil
 --- A game's seed: a uint64 from the engine's RNG (boxed cdata, not a Lua
 --- number: tonumber it, or keep to + - * %, before maths that need a number),
 --- or a plain number (a fixed test seed). SaveGame.packSeed keeps it exactly.
@@ -196,6 +209,9 @@
 ---@field hullReplaced boolean|nil the lost hull was insured: a new one of it waits there
 ---@field newHull string|nil the hull that waits there
 ---@field wreckItems integer|nil number of recoverable item stacks left in player wreck
+---@field system string|nil the star system it was lost in
+---@field hull string|nil the hull that was lost
+---@field recorder FlightRecorderSummary|nil the fight that led to it (none: no fight)
 
 --- One of the player's outposts in the scene: its station and its record.
 ---@class OutpostEntry
@@ -257,6 +273,7 @@ local ApplicationBindings = require('States.ApplicationBindings')
 local Registry = require('Core.ECS.Registry')
 local PhysicsComponents = require('Modules.Physics.Components')
 local ConstructComponents = require('Modules.Constructs.Components')
+local FlightRecorder = require('Modules.Constructs.Systems.FlightRecorder')
 local CameraManager = require('Modules.Cameras.Managers.CameraManager')
 local CameraEntity = require('Modules.Cameras.Entities').Camera
 local RenderCoreSystem = require('Modules.Rendering.Systems.RenderCoreSystem')
@@ -831,6 +848,7 @@ end
 function Meridian:onCombatHit(event)
     if self.playerShip and (event.attacker == self.playerShip or event.target == self.playerShip) then
         HudFocus.wake()
+        self:recordHit(event)
         local isHull = (event.hullDamage or 0) > 0.5
         local incoming = event.target == self.playerShip
         Sfx.play(isHull and "hull_hit" or "shield_hit", incoming and 0.85 or 0.50, 0.08)
@@ -857,6 +875,35 @@ function Meridian:onCombatHit(event)
             Wanted:crime("hit")
         end
     end
+end
+
+--- A hit on or by the player's ship, into the flight recorder (the death
+--- screen's account of the fight).
+---@param event CombatLogEvent
+function Meridian:recordHit(event)
+    local ship = assert(self.playerShip)
+    local incoming = event.target == ship
+    local shield, hull = nil, 1
+    if incoming then
+        local defense = ship:get(ConstructComponents.Defense)
+        if defense and defense:getMaxShield() > 0 then
+            shield = math.max(0, defense:getCurrentShield()) / defense:getMaxShield()
+        end
+        local health = ship:get(CoreComponentsAll.Health)
+        if health and health:getMaxHealth() > 0 then
+            hull = math.max(0, health:getCurrentHealth()) / health:getMaxHealth()
+        end
+    end
+    FlightRecorder:hit(self.simTime or 0, {
+        incoming = incoming,
+        -- A callsign's quotes ('Crooked Nettle') are for the HUD, not the record
+        attacker = incoming and event.attacker and (self:contactName(event.attacker):gsub("^'(.*)'$", "%1")) or nil,
+        weapon = event.weapon,
+        damage = event.damage or 0,
+        shield = shield,
+        hull = hull,
+        killed = incoming and event.killed or false,
+    })
 end
 
 --- A killing blow (CombatLog). The player's: standing moves (the faction
@@ -994,6 +1041,7 @@ end
 
 ---@param data EventData
 function Meridian:onRender(data)
+    self._renderFrame = (self._renderFrame or 0) + 1
     -- The cursor's look: busy while a build or a loading screen runs
     local loading = LoadingScreen.current
     CursorManager:update(data:deltaTime(), self.buildTask ~= nil or (loading ~= nil and not loading.finished))
@@ -1087,25 +1135,12 @@ function Meridian:onRender(data)
             Profiler.Begin('UI.Navigation')
             self:drawNavigation(data:deltaTime())
             Profiler.End()
-            -- The galaxy map sits under the UI in flight: its search box
-            -- (GalaxyMapSearch) and a question asked from it (claiming a
-            -- system) are drawn over it, and the HUD hides while it is open.
-            -- Docked, it covers the station's screens.
-            local mapUnder = self.mapMode == 2 and (not self.docked or self:confirmationShowing())
-            if mapUnder then
+            -- Both the system map and the galaxy map sit under the UI so their
+            -- HmGui overlay panels (MapOverlays) and confirmation dialogs draw
+            -- cleanly over the map canvas while MapFrame draws last.
+            if self.mapMode == 2 then
                 GalaxyMap:draw(self.galaxyMapState, 0, 0, Window:width(), Window:height())
-            end
-            Profiler.Begin('UI.Gui')
-            Gui:draw()
-            Profiler.End()
-            self:drawStatusLines()
-            -- The jump's fade, over everything
-            self:drawJumpFade()
-            if self.mapMode == 2 and not mapUnder then
-                GalaxyMap:draw(self.galaxyMapState, 0, 0, Window:width(), Window:height())
-            end
-
-            if self.mapMode == 1 then
+            elseif self.mapMode == 1 then
                 local ap = self.playerShip:get(ConstructComponents.AutoPilot)
                 if ap and ap:isActive() then
                     local tPos = ap:getTargetPos()
@@ -1123,6 +1158,12 @@ function Meridian:onRender(data)
                 SystemMap:collectEntities(self.mapState, self.universe, self.playerShip, self:mapNpcs())
                 SystemMap:draw(self.mapState, 0, 0, Window:width(), Window:height())
             end
+            Profiler.Begin('UI.Gui')
+            Gui:draw()
+            Profiler.End()
+            self:drawStatusLines()
+            -- The jump's fade, over everything
+            self:drawJumpFade()
             self:drawMapFrame()
             self:drawMapFade(data:deltaTime())
             self:drawDockFade(data:deltaTime())
@@ -1431,6 +1472,7 @@ end
 
 ---@param data EventData
 function Meridian:onStateSim(data)
+    self._weaponMountsCachedFrame = nil
     if not self.playerShip or self.jump or self.buildTask then return end
     local dt = data:deltaTime()
 
@@ -1661,6 +1703,7 @@ end
 
 ---@param data EventData
 function Meridian:onStatePostSim(data)
+    self._weaponMountsCachedFrame = nil
     if not self.playerShip or self.jump or self.buildTask then return end
     -- Projectiles, beams, expired effect lights
     Profiler.Begin('Sim.Weapons.PostUpdate')

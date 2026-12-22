@@ -19,8 +19,10 @@ function onDef_RenderPass_t(_t, mt)
         libphx.RenderPass_Finish(self, Renderer)
     end
 
+    ---@param self RenderPass
+    ---@param pipeline integer
     index.setPipeline = function(self, pipeline)
-        libphx.RenderPass_SetPipeline(self, Renderer, pipeline --[[@as integer]])
+        libphx.RenderPass_SetPipeline(self, Renderer, pipeline)
     end
 
     --- `pass:setInputs(view0, sampler0, view1, sampler1, ...)`: group 3
@@ -33,18 +35,29 @@ function onDef_RenderPass_t(_t, mt)
         end
     end
 
+    ---@param self RenderPass
+    ---@param slot integer
+    ---@param view TexView
+    ---@param sampler integer
     index.setInput = function(self, slot, view, sampler)
-        libphx.RenderPass_SetInput(self, Renderer, slot, view, sampler --[[@as integer]])
+        libphx.RenderPass_SetInput(self, Renderer, slot, view, sampler)
     end
 
+    ---@param self RenderPass
+    ---@param slot integer
     index.clearInput = function(self, slot)
         libphx.RenderPass_ClearInput(self, Renderer, slot)
     end
 
+    ---@param self RenderPass
+    ---@param group integer
+    ---@param bindGroup BindGroup
     index.setBindGroup = function(self, group, bindGroup)
         libphx.RenderPass_SetBindGroup(self, Renderer, group, bindGroup)
     end
 
+    ---@param self RenderPass
+    ---@param mesh Mesh
     index.drawMesh = function(self, mesh)
         libphx.RenderPass_DrawMesh(self, Renderer, mesh)
     end
@@ -52,6 +65,10 @@ function onDef_RenderPass_t(_t, mt)
     --- Instanced draw: `instances` is a cdata `InstanceData[?]` array (model
     --- matrix, color, scale per instance). Copied into
     --- the vertex ring, so the array can be reused at once.
+    ---@param self RenderPass
+    ---@param mesh Mesh
+    ---@param instances ffi.cdata*
+    ---@param count integer
     index.drawMeshInstanced = function(self, mesh, instances, count)
         libphx.RenderPass_DrawMeshInstanced(self, Renderer, mesh, instances, count)
     end
@@ -59,6 +76,10 @@ function onDef_RenderPass_t(_t, mt)
     --- Texture-fetch instancing: `indices` is a cdata `uint32_t[?]` array, one
     --- index per instance into the static data texture the shader reads.
     --- Copied into the vertex ring (4 bytes per instance).
+    ---@param self RenderPass
+    ---@param mesh Mesh
+    ---@param indices ffi.cdata*
+    ---@param count integer
     index.drawInstancedIndices = function(self, mesh, indices, count)
         libphx.RenderPass_DrawInstancedIndices(self, Renderer, mesh, indices, count)
     end
@@ -67,10 +88,20 @@ function onDef_RenderPass_t(_t, mt)
         libphx.RenderPass_DrawFullscreen(self, Renderer)
     end
 
+    ---@param self RenderPass
+    ---@param x number
+    ---@param y number
+    ---@param width number
+    ---@param height number
     index.setViewport = function(self, x, y, width, height)
         libphx.RenderPass_SetViewport(self, Renderer, x, y, width, height)
     end
 
+    ---@param self RenderPass
+    ---@param x number
+    ---@param y number
+    ---@param width number
+    ---@param height number
     index.setScissor = function(self, x, y, width, height)
         libphx.RenderPass_SetScissor(self, Renderer, x, y, width, height)
     end
@@ -79,6 +110,8 @@ function onDef_RenderPass_t(_t, mt)
         libphx.RenderPass_ClearScissor(self, Renderer)
     end
 
+    ---@param self RenderPass
+    ---@param transform Matrix
     index.setUiTransform = function(self, transform)
         libphx.RenderPass_SetUiTransform(self, Renderer, transform)
     end
@@ -88,6 +121,9 @@ function onDef_RenderPass_t(_t, mt)
     --- draw; the pointer is stale once the draw is recorded.
     ---@type table<ffi.ctype*, ffi.ctype*>
     local pointerTypes = setmetatable({}, { __mode = 'k' })
+    ---@param self RenderPass
+    ---@param T ffi.ctype*
+    ---@return ShaderParams
     index.alloc = function(self, T)
         local pointerType = pointerTypes[T]
         if not pointerType then

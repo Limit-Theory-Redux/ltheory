@@ -23,16 +23,18 @@ function MarketNews:reset()
     self.items = {}
 end
 
---- Post an item: into the log, and onto the feed.
+--- Post an item onto the feed, and into the log unless `feedOnly` (news
+--- that already has its own place, such as relief appeals in the Relief tab).
 ---@param game Meridian|nil
 ---@param systemId integer|nil
 ---@param text string
 ---@param color number[]|nil
-function MarketNews:post(game, systemId, text, color)
+---@param feedOnly boolean|nil
+function MarketNews:post(game, systemId, text, color, feedOnly)
     color = color or { 0.75, 0.82, 0.9 }
     self.items[#self.items + 1] = { at = game and game.simTime or 0, systemId = systemId, text = text, color = color }
     while #self.items > KEEP do table.remove(self.items, 1) end
-    if game then game:logMessage(text, color) end
+    if game and not feedOnly then game:logMessage(text, color) end
 end
 
 --- The items within `range` jumps of a system, newest first.

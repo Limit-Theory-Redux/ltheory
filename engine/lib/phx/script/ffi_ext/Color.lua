@@ -7,6 +7,8 @@ function onDef_Color_t(t, mt)
         return (Color(self.r, self.g, self.b, self.a))
     end
 
+    ---@param self Color
+    ---@param amount number
     mt.__index.desaturate = function(self, amount)
         -- Each channel `amount` of the way to the grey of the same brightness
         local x = (self.r + self.g + self.b) / 3.0
@@ -54,6 +56,10 @@ end
 ---@param t Color
 ---@param _mt FfiMetatable<Color>
 function onDef_Color(t, _mt)
+    ---@param h number
+    ---@param s number
+    ---@param l number
+    ---@return Color
     t.FromHSL = function(h, s, l)
         ---@type number
         local q
@@ -70,6 +76,9 @@ function onDef_Color(t, _mt)
         return (Color(r, g, b))
     end
 
+    ---@param K number
+    ---@param gamma? number
+    ---@return Color
     t.FromTemperature = function(K, gamma)
         K = K / 100
         gamma = gamma or 2.2

@@ -30,17 +30,33 @@ function ActionBar.mountRef(mountId)
     return "w:" .. tostring(mountId)
 end
 
+local BYTE_COLON = string.byte(":")
+local BYTE_M = string.byte("m")
+local BYTE_W = string.byte("w")
+local BYTE_0 = string.byte("0")
+local BYTE_9 = string.byte("9")
+
 --- What a ref points at: "module", slot or "mount", mountId.
 ---@param ref string
 ---@return string|nil kind, integer|string|nil where
 function ActionBar.parse(ref)
     if type(ref) ~= "string" then return nil end
-    local kind, rest = ref:match("^(%a):(.+)$")
-    if kind == "m" then
-        local n = tonumber(rest)
+    local len = #ref
+    if len < 3 or string.byte(ref, 2) ~= BYTE_COLON then return nil end
+    local prefix = string.byte(ref, 1)
+    if prefix == BYTE_M then
+        if len == 3 then
+            local digit = string.byte(ref, 3)
+            if digit >= BYTE_0 and digit <= BYTE_9 then
+                return "module", digit - BYTE_0
+            end
+        end
+        local n = tonumber(string.sub(ref, 3))
         return "module", n and math.floor(n) or nil
     end
-    if kind == "w" then return "mount", rest end
+    if prefix == BYTE_W then
+        return "mount", string.sub(ref, 3)
+    end
     return nil
 end
 

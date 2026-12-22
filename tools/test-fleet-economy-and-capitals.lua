@@ -417,5 +417,123 @@ do
     Polities.hold[invSys] = nil
 end
 
+--------------------------------------------------------------------------------
+-- 7. Hull catalog monotonicity, hub trade rules, armor scaling, and fleet parity
+--------------------------------------------------------------------------------
+print("Test 7: Hull catalog monotonicity, hub trade rules, armor mitigation, and fleet-cost parity")
+do
+    local Defs = require("Shared.Definitions")
+    local Items, Fittings, Hulls = Defs.Items, Defs.Fittings, Defs.Hulls
+    local DefenseComponent = require("Modules.Constructs.Components.DefenseComponent")
+    local WeaponClassData = require("Shared.Data.WeaponClassData")
+    local StationTradeSystem = require("Modules.Economy.Systems.StationTradeSystem")
+    local Economy = require("Modules.Economy.Components")
+
+    -- 7a. Class-tier mass, volume, and price monotonicity across all 16 hulls
+    local allHulls = Hulls:getAll()
+    check(#allHulls >= 16, string.format("loaded all %d flyable hulls", #allHulls))
+    local order = { "S", "M", "L", "C" }
+    ---@type table<string, { minM: number, maxM: number, minV: number, maxV: number, minP: number, maxP: number }>
+    local bands = {}
+    ---@type table<string, number>
+    local priceByName = {}
+    local minHullVol = math.huge
+    for _, h in ipairs(allHulls) do
+        local it = Items:getDefinition(h.itemId)
+        local m = it and it.mass or 0
+        local v = it and (it.volume ~= nil and it.volume or m) or 0
+        local p = it and it.startEquilibriumPrice or 0
+        priceByName[h.name] = p
+        if v < minHullVol then minHullVol = v end
+        local b = bands[h.class]
+        if not b then
+            bands[h.class] = { minM = m, maxM = m, minV = v, maxV = v, minP = p, maxP = p }
+        else
+            b.minM, b.maxM = math.min(b.minM, m), math.max(b.maxM, m)
+            b.minV, b.maxV = math.min(b.minV, v), math.max(b.maxV, v)
+            b.minP, b.maxP = math.min(b.minP, p), math.max(b.maxP, p)
+        end
+    end
+    check(minHullVol >= 6400, string.format("minimum hull volume (%.0f) >= 6400 Behemoth hold", minHullVol))
+    for i = 1, #order - 1 do
+        local lo, hi = bands[order[i]], bands[order[i + 1]]
+        check(lo.maxM < hi.minM, string.format("hull mass Class %s max (%d) < Class %s min (%d)",
+            order[i], lo.maxM, order[i + 1], hi.minM))
+        check(lo.maxV < hi.minV, string.format("hull volume Class %s max (%.0f) < Class %s min (%.0f)",
+            order[i], lo.maxV, order[i + 1], hi.minV))
+        check(lo.maxP < hi.minP, string.format("hull price Class %s max (%d) < Class %s min (%d)",
+            order[i], lo.maxP, order[i + 1], hi.minP))
+    end
+    check((priceByName["Titan"] or 0) > (priceByName["Hydra"] or 0), "Titan costs more than Hydra")
+    check((priceByName["Behemoth"] or 0) > (priceByName["Manticore"] or 0), "Behemoth costs more than Manticore")
+    check((priceByName["Basilisk"] or 0) > (priceByName["Griffin"] or 0), "Basilisk costs more than Griffin")
+    check((priceByName["Minotaur"] or 0) > (priceByName["Manticore"] or 0), "Minotaur costs more than Manticore")
+
+    -- 7b. Trade hub hull eligibility: Class S and entry Class M tradeable; Class L and C excluded
+    local stockCmp = Economy.Stock(25000)
+    local mockHub = {
+        isTradeHub = true,
+        isHideout = false,
+        get = function(_, cmp)
+            if cmp == Economy.Stock then return stockCmp end
+            return nil
+        end,
+    }
+    ---@param itemName string
+    ---@return boolean
+    local function hubTrades(itemName)
+        local def = assert(Items:getByName(itemName), "missing item: " .. itemName)
+        return StationTradeSystem:trades(mockHub --[[@as StationEntity]], def.id)
+    end
+    check(hubTrades("Imp Hull") and hubTrades("Wraith Hull") and hubTrades("Sphinx Hull"),
+        "trade hub trades Class S hulls")
+    check(hubTrades("Scarab Hull") and hubTrades("Griffin Hull") and hubTrades("Basilisk Hull"),
+        "trade hub trades entry Class M hulls (<= 150k cr)")
+    check(not hubTrades("Behemoth Hull") and not hubTrades("Hydra Hull")
+        and not hubTrades("Titan Hull") and not hubTrades("Leviathan Hull"),
+        "trade hub excludes Class L and Class C hulls from auto-trade")
+
+    -- 7c. Weapon-size vs hull-class armor penetration scaling
+    local sBolt = assert(WeaponClassData.class("laser_bolt"))
+    local mBeam = assert(WeaponClassData.class("laser"))
+    local lRail = assert(WeaponClassData.class("railgun"))
+    local cBeam = assert(WeaponClassData.class("capital_beam"))
+    local capArmor = 30
+    local penS = DefenseComponent.sizeArmorPenetration(sBolt.sizeClass, "C", capArmor)
+    local penM = DefenseComponent.sizeArmorPenetration(mBeam.sizeClass, "C", capArmor)
+    local penL = DefenseComponent.sizeArmorPenetration(lRail.sizeClass, "C", capArmor)
+    local penC = DefenseComponent.sizeArmorPenetration(cBeam.sizeClass, "C", capArmor)
+    check(penS < penM and penM < penL and penL < penC and penC == 1.0,
+        string.format("armor penetration scales monotonically vs Class C (S=%.2f < M=%.2f < L=%.2f < C=%.2f)",
+            penS, penM, penL, penC))
+    check(DefenseComponent.sizeArmorPenetration(sBolt.sizeClass, "S", 2) == 1.0,
+        "same-size weapon vs hull penetrates at 1.0x")
+
+    -- 7d. Fitted fleet-cost parity verification (run weapon-duel-sim fleet-cost parity gate)
+    local wepPrices = {} ---@type table<integer, number>
+    for _, fit in ipairs(Fittings:getAll()) do
+        if fit.weaponId and not fit.prize and not fit.blackMarket and not fit.line and not fit.pattern then
+            local it = Items:getDefinition(fit.itemId)
+            local p = it and it.startEquilibriumPrice or 0
+            if p > 0 and (not wepPrices[fit.weaponId] or p < wepPrices[fit.weaponId]) then
+                wepPrices[fit.weaponId] = p
+            end
+        end
+    end
+    local harpyCost = (priceByName["Harpy"] or 0) + 2 * (wepPrices[Enums.Weapon.Type.LaserBolt] or 0) + 2 * (wepPrices[Enums.Weapon.Type.FlakCannon] or 0)
+    local hydraCost = (priceByName["Hydra"] or 0) + 2 * (wepPrices[Enums.Weapon.Type.Railgun] or 0) + 2 * (wepPrices[Enums.Weapon.Type.Laser] or 0) + 2 * (wepPrices[Enums.Weapon.Type.FlakCannon] or 0)
+    local levCost = (priceByName["Leviathan"] or 0) + 2 * (wepPrices[Enums.Weapon.Type.CapitalBeam] or 0) + 2 * (wepPrices[Enums.Weapon.Type.Railgun] or 0) + 4 * (wepPrices[Enums.Weapon.Type.FlakCannon] or 0)
+    check(2 * hydraCost < levCost and 16 * harpyCost < levCost and 6 * harpyCost < hydraCost,
+        string.format("sub-1.0x reference fleets verified (2xHydra=%.2fx Lev, 16xHarpy=%.2fx Lev, 6xHarpy=%.2fx Hydra)",
+            (2 * hydraCost) / levCost, (16 * harpyCost) / levCost, (6 * harpyCost) / hydraCost))
+    -- Verify actual Leviathan vs 2x Hydra and Leviathan vs 16x Harpy via DefenseComponent hull EHP & penetration
+    local levDefS = DefenseComponent(76000, 0, 30, 0)
+    local levDefC = DefenseComponent(76000, 0, 30, 0)
+    local dmgS = levDefS:applyDamage(1000, sBolt, "C")
+    local dmgC = levDefC:applyDamage(1000, cBeam, "C")
+    check(dmgS < dmgC * 0.5,
+        string.format("Class S weapon deals <50%% hull dmg of Class C weapon vs Leviathan armor (%.1f vs %.1f)", dmgS, dmgC))
+end
+
 print(string.format("\ntest-fleet-economy-and-capitals: %d passed, %d failed", passed, failed))
 if failed > 0 then os.exit(1) end

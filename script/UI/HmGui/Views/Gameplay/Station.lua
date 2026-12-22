@@ -258,30 +258,39 @@ function Station:onViewOpen(_isPageOpen) end
 -- screen is open (the station's factory floor is running), and the buttons
 -- have to be enabled or disabled with them. One station's worth of rows is
 -- about twenty, so this is cheap enough and always right.
+local function mapOpen()
+    return Meridian ~= nil and (Meridian.mapMode or 0) ~= 0
+end
+
 local HudLanes = require("UI.HmGui.Components.Hud.HudLanes")
+local MapOverlays = require("UI.HmGui.Views.Gameplay.MapOverlays")
 Station:addContent({
     render = function()
         HudLanes.beginFrame()
-        screen()
+        if mapOpen() then
+            MapOverlays.render()
+        else
+            screen()
+        end
     end
 })
 
 -- Dismissible item gain & reputation alerts (top-center)
 local AckAlertsPanel = require("UI.HmGui.Views.Gameplay.AckAlertsPanel")
-Station:addContent({ render = function() AckAlertsPanel.render() end })
+Station:addContent({ render = function() if not mapOpen() then AckAlertsPanel.render() end end })
 
 -- Message log drawer bottom-left (toggled with L while docked)
 local MessageLogPanel = require("UI.HmGui.Views.Gameplay.MessageLogPanel")
-Station:addContent({ render = function() MessageLogPanel.render() end })
+Station:addContent({ render = function() if not mapOpen() then MessageLogPanel.render() end end })
 
 -- What the player gains (the gain feed) and milestone banners
 local UIJuice = require("UI.HmGui.Components.Hud.UIJuice")
-Station:addContent({ render = function() UIJuice.renderOverlay() end })
+Station:addContent({ render = function() if not mapOpen() then UIJuice.renderOverlay() end end })
 
 -- The right-click menu (ContextMenu), over everything
 local ContextMenu = require("UI.HmGui.Views.Gameplay.ContextMenu")
-Station:addContent({ render = function() require("UI.HmGui.Views.Gameplay.ShowInfo").render() end })
-Station:addContent({ render = function() ContextMenu.render() end })
+Station:addContent({ render = function() if not mapOpen() then require("UI.HmGui.Views.Gameplay.ShowInfo").render() end end })
+Station:addContent({ render = function() if not mapOpen() then ContextMenu.render() end end })
 
 -- Floating WoW/EVE-style [Item] tooltip overlay over the station screen
 local ItemTooltip = require("UI.HmGui.Components.Hud.ItemTooltip")

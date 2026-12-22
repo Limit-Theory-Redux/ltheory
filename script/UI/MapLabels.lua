@@ -48,6 +48,19 @@ function MapLabels.begin()
     return { items = {}, reserved = {} }
 end
 
+--- Reserve a screen-space rectangle (e.g. an overlay panel or controls strip)
+--- so non-always labels avoid it. Call before `draw`.
+---@param layout MapLabelLayout
+---@param x number
+---@param y number
+---@param w number
+---@param h number
+function MapLabels.reserve(layout, x, y, w, h)
+    if w > 0 and h > 0 then
+        layout.reserved[#layout.reserved + 1] = { x = x, y = y, w = w, h = h }
+    end
+end
+
 local PLAYER_RADIUS = 13 -- the halo round the cross, and what labels keep clear of
 local PLAYER_ARM = 10    -- half the cross's span
 local PULSE_TIME = 1.1   -- seconds the opening pulse takes
@@ -278,7 +291,8 @@ function MapLabels.draw(layout, x, y, w, h)
         elseif canPlace(belowX, belowY, tw, th, x, y, xMax, yMax, placedCount) then
             chosenX, chosenY = belowX, belowY
         elseif label.always then
-            chosenX, chosenY = rightX, rightY
+            chosenX = math.max(x, math.min(xMax - tw, rightX))
+            chosenY = math.max(y, math.min(yMax - th, rightY))
         end
 
         if chosenX and chosenY then

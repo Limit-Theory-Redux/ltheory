@@ -120,6 +120,10 @@ function onDef_SceneList_t(_t, mt)
     --- item that has one (`user` is a `Vec4f[7]`: the item's `drawUser`), then
     --- emit the draws. `pass` names the pass for the reader: the draws go to the
     --- Renderer's open pass.
+    ---@param self SceneList
+    ---@param _pass RenderPass
+    ---@param blend BlendMode
+    ---@param cull? boolean
     index.submit = function(self, _pass, blend, cull)
         if cull == nil then cull = true end
         libphx.SceneList_Prepare(self, Renderer, blend, cull)

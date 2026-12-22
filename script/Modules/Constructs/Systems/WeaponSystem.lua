@@ -29,6 +29,27 @@ local function clamp(value, minimum, maximum)
     return math.max(minimum, math.min(maximum, value))
 end
 
+---@param turret TurretComponent|{ weaponId?: integer, weaponRef?: ProceduralContentRef }|nil
+---@return WeaponDefinition|nil
+function WeaponSystem:tryResolveWeapon(turret)
+    if not turret then return nil end
+    local weaponId = turret.weaponId
+    local weaponRef = turret.weaponRef
+    local hasWeaponId = weaponId ~= nil
+    local hasWeaponRef = weaponRef ~= nil
+    if hasWeaponId == hasWeaponRef then return nil end
+    if hasWeaponId then
+        if type(weaponId) ~= "number" then return nil end
+        return WeaponRegistry:resolveIdentity(weaponId, nil)
+    end
+    if type(weaponRef) ~= "table"
+        or type(weaponRef.canonicalKey) ~= "string"
+        or #weaponRef.canonicalKey == 0 then
+        return nil
+    end
+    return WeaponRegistry:resolveIdentity(nil, weaponRef)
+end
+
 ---@param turret TurretComponent|{ weaponId?: integer, weaponRef?: ProceduralContentRef }
 ---@return WeaponDefinition
 function WeaponSystem:resolveWeapon(turret)

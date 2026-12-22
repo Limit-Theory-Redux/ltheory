@@ -129,6 +129,7 @@ end
 ---@field _npcEntries table<Entity, SystemMapEntry>|nil
 ---@field _planetIdx integer|nil
 ---@field _planetEntries table<Entity, SystemMapEntry>|nil
+---@field overlayRects { x: number, y: number, w: number, h: number }[]|nil screen-space HmGui overlay bounds recorded each frame
 
 --- Work out the layout's fixed numbers from the walked entries: where the
 --- star is, the compression, which entries are planets and how far each
@@ -354,6 +355,7 @@ function SystemMap:create(config)
         dragging   = false,
         lastMouseX = 0,
         lastMouseY = 0,
+        overlayRects = nil,
     }
 end
 
@@ -626,6 +628,22 @@ function SystemMap:_walk(state, entity, parentPos, parentEntity)
     end
 end
 
+---@param state SystemMapState
+---@param mx number
+---@param my number
+---@return boolean
+local function isOverOverlay(state, mx, my)
+    local rects = state.overlayRects
+    if not rects then return false end
+    for i = 1, #rects do
+        local r = rects[i]
+        if mx >= r.x and mx <= r.x + r.w and my >= r.y and my <= r.y + r.h then
+            return true
+        end
+    end
+    return false
+end
+
 --- Handle input for the map (pan, zoom, click)
 ---@param state SystemMapState
 ---@param dt number
@@ -638,9 +656,12 @@ function SystemMap:updateInput(state, dt)
     MapActions.Drag:update(dt)
     MapActions.Select:update(dt)
 
-    -- Zoom with mouse wheel
+    local mp = Input:mouse():position()
+    local overOverlay = isOverOverlay(state, mp.x, mp.y)
+
+    -- Zoom with mouse wheel (ignored when cursor is over an HmGui overlay panel)
     local scrollY = MapActions.Zoom:get()
-    if math.abs(scrollY) > 0.001 then
+    if not overOverlay and math.abs(scrollY) > 0.001 then
         state.zoomTarget = Math.Clamp(
             state.zoomTarget * math.exp(state.zoomSpeed * scrollY),
             state.schematic and 0.02 or state.minZoom, state.schematic and 400 or state.maxZoom)
@@ -656,9 +677,8 @@ function SystemMap:updateInput(state, dt)
         state.zoom = state.zoomTarget
     end
 
-    -- Pan with middle mouse or right mouse drag
-    local mp = Input:mouse():position()
-    if MapActions.Pan:isDown() or MapActions.Drag:isDown() then
+    -- Pan with middle mouse or right mouse drag (don't start pan over overlays)
+    if (MapActions.Pan:isDown() or MapActions.Drag:isDown()) and (state.dragging or not overOverlay) then
         if state.dragging then
             local dx = mp.x - state.lastMouseX
             local dy = mp.y - state.lastMouseY
@@ -706,8 +726,8 @@ function SystemMap:updateInput(state, dt)
     -- Always schematic (non-to-scale) for clear readability
     state.schematic = true
 
-    -- Click to select nearest entity
-    if MapActions.Select:isPressed() then
+    -- Click to select nearest entity (ignored inside HmGui overlay panels)
+    if MapActions.Select:isPressed() and not overOverlay then
         local sx = Window:width()
         local sy = Window:height()
         local hx, hy = sx / 2, sy / 2
@@ -1024,10 +1044,19 @@ function SystemMap:draw(state, x, y, sx, sy)
         end
         ::next_map_entity::
     end
+    local bottomH = MapFrame.bottomHeight or 56
+    local labelH = math.max(1, sy - MapFrame.barHeight - bottomH)
     if shipX and shipY then
-        MapLabels.playerMarker(labels, shipX, shipY, x, y + MapFrame.barHeight, sx, sy - MapFrame.barHeight)
+        MapLabels.playerMarker(labels, shipX, shipY, x, y + MapFrame.barHeight, sx, labelH)
     end
-    MapLabels.draw(labels, x, y + MapFrame.barHeight, sx, sy - MapFrame.barHeight)
+    if state.overlayRects then
+        for i = 1, #state.overlayRects do
+            local r = state.overlayRects[i]
+            MapLabels.reserve(labels, r.x, r.y, r.w, r.h)
+        end
+    end
+    MapLabels.reserve(labels, x, y + sy - bottomH, sx, bottomH)
+    MapLabels.draw(labels, x, y + MapFrame.barHeight, sx, labelH)
 
     -- Draw autopilot nav: target marker + intercept marker + lines
     -- Target marker (yellow crosshair on actual target)
@@ -1039,8 +1068,8 @@ function SystemMap:draw(state, x, y, sx, sy)
         local ms = 6
         DrawEx.SimpleRect(tpx - ms, tpy - 0.5, ms * 2, 1, Color(0.25, 0.82, 0.75, 0.9))
         DrawEx.SimpleRect(tpx - 0.5, tpy - ms, 1, ms * 2, Color(0.25, 0.82, 0.75, 0.9))
-        DrawEx.TextAlpha('Roboto', "TARGET", 9,
-            tpx + ms + 2, tpy - 5, 80, 12, 1.0, 0.8, 0.3, 0.9, 0.0, 0.5)
+        DrawEx.TextAlpha('Roboto', "TARGET", 11,
+            tpx + ms + 3, tpy - 7, 88, 14, 1.0, 0.8, 0.3, 0.9, 0.0, 0.5)
     end
     -- Intercept marker (cyan, only if different from target)
     if interceptPos and targetPos then
@@ -1053,8 +1082,8 @@ function SystemMap:draw(state, x, y, sx, sy)
             local ms = 4
             DrawEx.SimpleRect(ipx - ms, ipy - 0.5, ms * 2, 1, Color(0.3, 0.8, 1.0, 0.7))
             DrawEx.SimpleRect(ipx - 0.5, ipy - ms, 1, ms * 2, Color(0.3, 0.8, 1.0, 0.7))
-            DrawEx.TextAlpha('Roboto', "INTERCEPT", 8,
-                ipx + ms + 2, ipy - 5, 80, 10, 0.3, 0.8, 1.0, 0.7, 0.0, 0.5)
+            DrawEx.TextAlpha('Roboto', "INTERCEPT", 10,
+                ipx + ms + 3, ipy - 6, 88, 13, 0.3, 0.8, 1.0, 0.7, 0.0, 0.5)
         end
     end
     -- Selection marker (when no autopilot, just map selection)
@@ -1065,8 +1094,8 @@ function SystemMap:draw(state, x, y, sx, sy)
         local ms = 6
         DrawEx.SimpleRect(cpx - ms, cpy - 0.5, ms * 2, 1, Color(0.25, 0.82, 0.75, 0.9))
         DrawEx.SimpleRect(cpx - 0.5, cpy - ms, 1, ms * 2, Color(0.25, 0.82, 0.75, 0.9))
-        DrawEx.TextAlpha('RobotoMedium', "SELECTED", 9,
-            cpx + ms + 2, cpy - 5, 80, 12, 0.25, 0.82, 0.75, 0.9, 0.0, 0.5)
+        DrawEx.TextAlpha('RobotoMedium', "SELECTED", 11,
+            cpx + ms + 3, cpy - 7, 88, 14, 0.25, 0.82, 0.75, 0.9, 0.0, 0.5)
     end
 
     local shipEntity = state.shipEntity
@@ -1118,17 +1147,13 @@ function SystemMap:draw(state, x, y, sx, sy)
                     end
                 end
                 DrawEx.TextAlpha('Roboto', distStr .. etaStr, 10,
-                    midX - 60, midY - 14, 200, 12,
+                    midX - 100, midY - 14, 200, 12,
                     1.0, 1.0, 1.0, 0.8, 0.5, 0.5)
             end
         end
     end
 
-    -- What the system holds, on the left; the selection, on the right
-    self:drawLegend(state, x + 44, y + MapFrame.barHeight + 40)
-    if state.selected then
-        self:drawSelectedInfo(state, x + sx, y + MapFrame.barHeight + 40)
-    end
+    -- Legend and selected info card are rendered in HmGui (MapOverlays)
 end
 
 local TEXT = { 0.89, 0.91, 0.93 }
@@ -1245,9 +1270,16 @@ function SystemMap:drawSelectedInfo(state, right, y)
     end
 
     ty = ty + 10
-    DrawEx.SimpleBorder(1, x, ty, 20, 18, Color(1, 1, 1, 0.16))
-    text('FiraMono', "N", 11, x, ty, 20, 18, DIM, 0.5)
-    text('Roboto', "autopilot", 12, x + 28, ty, 120, 18, DIM)
+    local apKey = "N"
+    if rawget(_G, "Button") ~= nil then
+        local ControlsHelp = require("Input.ControlsHelp")
+        local GeneralActions = require("Input.ActionBindings.GeneralActions")
+        apKey = ControlsHelp.keyOf(GeneralActions.AutoPilotToggle) or "N"
+    end
+    local kw = math.max(20, #apKey * 7 + 10)
+    DrawEx.SimpleBorder(1, x, ty, kw, 18, Color(1, 1, 1, 0.16))
+    text('FiraMono', apKey, 11, x, ty, kw, 18, DIM, 0.5)
+    text('Roboto', "autopilot", 12, x + kw + 8, ty, 120, 18, DIM)
 end
 
 return SystemMap

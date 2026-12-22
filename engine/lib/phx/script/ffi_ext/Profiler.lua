@@ -14,6 +14,7 @@ function onDef_Profiler(t, _mt)
     ---@type boolean[]
     local traced = {}
     local depth = 0
+    ---@param name string
     t.Begin = function(name)
         LuaTimers = LuaTimers or require("Shared.Tools.LuaTimers")
         LuaTimers.begin(name)
@@ -48,6 +49,8 @@ function onDef_Profiler(t, _mt)
         return dMemory
     end
 
+    ---@param name string
+    ---@param fn fun()
     t.TimeGPU = function(name, fn)
         Renderer:gpuFinish()
         local begin = TimeStamp.Now()

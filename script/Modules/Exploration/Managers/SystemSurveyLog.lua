@@ -235,6 +235,10 @@ function SystemSurveyLog:recordSystemVisit(game)
         end
     end
     bumpVersion(self)
+    local okCb, ContractBoard = pcall(require, "Modules.Economy.Managers.ContractBoard")
+    if okCb and ContractBoard and ContractBoard.onSystemSurveyed then
+        ContractBoard:onSystemSurveyed(game, sysId)
+    end
 end
 
 --- Record a discovered or cleared salvage site in `systemId`.
