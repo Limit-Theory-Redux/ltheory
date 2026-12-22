@@ -38,6 +38,7 @@ local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local DrawEx = require("UI.DrawEx")
 local ControlsHelp = require("Input.ControlsHelp")
 local GeneralActions = require("Input.ActionBindings.GeneralActions")
+local EdgeStyle = require("UI.HmGui.Styles.EdgeStyle")
 
 ---@class InteractMarkers
 local InteractMarkers = {}
@@ -252,7 +253,7 @@ function InteractMarkers.draw(game, w, h)
     local fwd, rt, up = rot:getForward(), rot:getRight(), rot:getUp()
     local tanHalf = math.tan(math.rad(CameraManager:getFov()) / 2)
     local cx, cy = w / 2, h / 2
-    local s = h / 1080
+    local s = EdgeStyle.hudScale()
 
     local mouse = Input:mouse()
     local cursor = CursorManager:isVisible()

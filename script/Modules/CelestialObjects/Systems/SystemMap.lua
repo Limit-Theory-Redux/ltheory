@@ -8,6 +8,7 @@ local DrawEx                = require("UI.DrawEx")
 local MapLabels             = require("UI.MapLabels")
 local MapFrame              = require("UI.MapFrame")
 local PoiIcons              = require("UI.PoiIcons")
+local EdgeStyle             = require("UI.HmGui.Styles.EdgeStyle")
 
 --- Each icon's size on the map: centre to edge, pixels (a planet's by
 --- `PoiIcons.isPlanet`, big enough for its type's glyph)
@@ -884,7 +885,9 @@ function SystemMap:drawAreas(state, cx, cy, x, y, sx, sy)
             local pad = 8
             shapeColor.r, shapeColor.g, shapeColor.b, shapeColor.a = c[1], c[2], c[3], AREA_EDGE_ALPHA
             Imm.Shape(Shape.Ring, ax - r - pad, ay - r - pad, 2 * r + 2 * pad, 2 * r + 2 * pad, shapeColor, r)
-            DrawEx.TextAlpha('FiraMono', area.label, 12, ax - 100, ay - r - 16, 200, 14,
+            local areaFontSize = EdgeStyle.screenFontSize(EdgeStyle.type.mono)
+            local areaTextH = math.max(14, areaFontSize + 2)
+            DrawEx.TextAlpha('FiraMono', area.label, areaFontSize, ax - 100, ay - r - areaTextH - 2, 200, areaTextH,
                 AREA_TEXT[1], AREA_TEXT[2], AREA_TEXT[3], 0.8, 0.5, 0.5)
         end
     end
@@ -1044,22 +1047,8 @@ function SystemMap:draw(state, x, y, sx, sy)
         end
         ::next_map_entity::
     end
-    local bottomH = MapFrame.bottomHeight or 56
-    local labelH = math.max(1, sy - MapFrame.barHeight - bottomH)
-    if shipX and shipY then
-        MapLabels.playerMarker(labels, shipX, shipY, x, y + MapFrame.barHeight, sx, labelH)
-    end
-    if state.overlayRects then
-        for i = 1, #state.overlayRects do
-            local r = state.overlayRects[i]
-            MapLabels.reserve(labels, r.x, r.y, r.w, r.h)
-        end
-    end
-    MapLabels.reserve(labels, x, y + sy - bottomH, sx, bottomH)
-    MapLabels.draw(labels, x, y + MapFrame.barHeight, sx, labelH)
-
-    -- Draw autopilot nav: target marker + intercept marker + lines
-    -- Target marker (yellow crosshair on actual target)
+    -- Draw autopilot nav: target marker + intercept marker + flight lines,
+    -- submitting callouts to MapLabels before MapLabels.draw for collision avoidance.
     local targetPos, interceptPos = state.autopilotTargetPos, state.autopilotPos
     local selected = state.selected
     if targetPos then
@@ -1068,8 +1057,13 @@ function SystemMap:draw(state, x, y, sx, sy)
         local ms = 6
         DrawEx.SimpleRect(tpx - ms, tpy - 0.5, ms * 2, 1, Color(0.25, 0.82, 0.75, 0.9))
         DrawEx.SimpleRect(tpx - 0.5, tpy - ms, 1, ms * 2, Color(0.25, 0.82, 0.75, 0.9))
-        DrawEx.TextAlpha('Roboto', "TARGET", 11,
-            tpx + ms + 3, tpy - 7, 88, 14, 1.0, 0.8, 0.3, 0.9, 0.0, 0.5)
+        if tpx >= x - 50 and tpx <= x + sx + 50 and tpy >= y - 50 and tpy <= y + sy + 50 then
+            MapLabels.add(labels, {
+                text = "TARGET", x = tpx, y = tpy, anchor = ms,
+                size = EdgeStyle.type.label, priority = 95, always = true,
+                color = { 1.0, 0.8, 0.3, 0.9 },
+            })
+        end
     end
     -- Intercept marker (cyan, only if different from target)
     if interceptPos and targetPos then
@@ -1082,8 +1076,13 @@ function SystemMap:draw(state, x, y, sx, sy)
             local ms = 4
             DrawEx.SimpleRect(ipx - ms, ipy - 0.5, ms * 2, 1, Color(0.3, 0.8, 1.0, 0.7))
             DrawEx.SimpleRect(ipx - 0.5, ipy - ms, 1, ms * 2, Color(0.3, 0.8, 1.0, 0.7))
-            DrawEx.TextAlpha('Roboto', "INTERCEPT", 10,
-                ipx + ms + 3, ipy - 6, 88, 13, 0.3, 0.8, 1.0, 0.7, 0.0, 0.5)
+            if ipx >= x - 50 and ipx <= x + sx + 50 and ipy >= y - 50 and ipy <= y + sy + 50 then
+                MapLabels.add(labels, {
+                    text = "INTERCEPT", x = ipx, y = ipy, anchor = ms,
+                    size = EdgeStyle.type.caption, priority = 85, always = false,
+                    color = { 0.3, 0.8, 1.0, 0.7 },
+                })
+            end
         end
     end
     -- Selection marker (when no autopilot, just map selection)
@@ -1094,8 +1093,13 @@ function SystemMap:draw(state, x, y, sx, sy)
         local ms = 6
         DrawEx.SimpleRect(cpx - ms, cpy - 0.5, ms * 2, 1, Color(0.25, 0.82, 0.75, 0.9))
         DrawEx.SimpleRect(cpx - 0.5, cpy - ms, 1, ms * 2, Color(0.25, 0.82, 0.75, 0.9))
-        DrawEx.TextAlpha('RobotoMedium', "SELECTED", 11,
-            cpx + ms + 3, cpy - 7, 88, 14, 0.25, 0.82, 0.75, 0.9, 0.0, 0.5)
+        if cpx >= x - 50 and cpx <= x + sx + 50 and cpy >= y - 50 and cpy <= y + sy + 50 then
+            MapLabels.add(labels, {
+                text = "SELECTED", x = cpx, y = cpy, anchor = ms,
+                size = EdgeStyle.type.label, priority = 95, always = true,
+                color = { 0.25, 0.82, 0.75, 0.9 },
+            })
+        end
     end
 
     local shipEntity = state.shipEntity
@@ -1146,12 +1150,31 @@ function SystemMap:draw(state, x, y, sx, sy)
                         etaStr = string.format(" | ETA %.0fs", eta)
                     end
                 end
-                DrawEx.TextAlpha('Roboto', distStr .. etaStr, 10,
-                    midX - 100, midY - 14, 200, 12,
-                    1.0, 1.0, 1.0, 0.8, 0.5, 0.5)
+                if midX >= x - 50 and midX <= x + sx + 50 and midY >= y - 50 and midY <= y + sy + 50 then
+                    MapLabels.add(labels, {
+                        text = distStr .. etaStr, x = midX, y = midY, anchor = 4,
+                        size = EdgeStyle.type.mono, priority = 92, always = true,
+                        color = { 1.0, 1.0, 1.0, 0.85 },
+                    })
+                end
             end
         end
     end
+
+    local topH = MapFrame.topBarHeight()
+    local bottomH = MapFrame.bottomBarHeight()
+    local labelH = math.max(1, sy - topH - bottomH)
+    if shipX and shipY then
+        MapLabels.playerMarker(labels, shipX, shipY, x, y + topH, sx, labelH)
+    end
+    if state.overlayRects then
+        for i = 1, #state.overlayRects do
+            local r = state.overlayRects[i]
+            MapLabels.reserve(labels, r.x, r.y, r.w, r.h)
+        end
+    end
+    MapLabels.reserve(labels, x, y + sy - bottomH, sx, bottomH)
+    MapLabels.draw(labels, x, y + topH, sx, labelH)
 
     -- Legend and selected info card are rendered in HmGui (MapOverlays)
 end
@@ -1171,7 +1194,7 @@ local TEAL = { 0.25, 0.82, 0.75 }
 ---@param rgb number[]
 ---@param alignX number|nil
 local function text(font, s, size, x, y, w, h, rgb, alignX)
-    DrawEx.TextAlpha(font, s, size, x, y, w, h, rgb[1], rgb[2], rgb[3], 1, alignX or 0, 0.5)
+    DrawEx.TextAlpha(font, s, EdgeStyle.screenFontSize(size), x, y, w, h, rgb[1], rgb[2], rgb[3], 1, alignX or 0, 0.5)
 end
 
 --- The counts of what is in the system, under a small label.
@@ -1186,7 +1209,7 @@ function SystemMap:drawLegend(state, x, y)
         elseif e.isStation then stations = stations + 1
         elseif e.isGate then gates = gates + 1 end
     end
-    text('RobotoMedium', "IN THIS SYSTEM", 10, x, y, 200, 14, DIM)
+    text('RobotoMedium', "IN THIS SYSTEM", 12, x, y, 200, 14, DIM)
     local ty = y + 24
     for _, row in ipairs({ { "Planets", planets }, { "Belts", belts }, { "Stations", stations }, { "Gates", gates } }) do
         text('Roboto', row[1], 13, x, ty, 120, 20, SUB)
@@ -1200,7 +1223,7 @@ function SystemMap:drawLegend(state, x, y)
         text('Roboto', row[2], 12, x + 24, ty, 120, 20, SUB)
         ty = ty + 22
     end
-    text('Roboto', "Schematic, not to scale", 11, x, ty + 8, 200, 16, DIM)
+    text('Roboto', "Schematic, not to scale", 12, x, ty + 8, 200, 16, DIM)
 end
 
 --- What the selection is, against the right edge: a dark band fading out to
@@ -1214,7 +1237,7 @@ function SystemMap:drawSelectedInfo(state, right, y)
 
     local x, cw = MapFrame.sidePanel(right, y - 24, 260)
     local ty = y
-    text('RobotoMedium', "SELECTED", 10, x, ty, cw, 14, TEAL)
+    text('RobotoMedium', "SELECTED", 12, x, ty, cw, 14, TEAL)
     ty = ty + 20
     text('RobotoMedium', entry.label, 24, x, ty, cw, 32, TEXT)
     ty = ty + 34
@@ -1278,7 +1301,7 @@ function SystemMap:drawSelectedInfo(state, right, y)
     end
     local kw = math.max(20, #apKey * 7 + 10)
     DrawEx.SimpleBorder(1, x, ty, kw, 18, Color(1, 1, 1, 0.16))
-    text('FiraMono', apKey, 11, x, ty, kw, 18, DIM, 0.5)
+    text('FiraMono', apKey, 12, x, ty, kw, 18, DIM, 0.5)
     text('Roboto', "autopilot", 12, x + kw + 8, ty, 120, 18, DIM)
 end
 
