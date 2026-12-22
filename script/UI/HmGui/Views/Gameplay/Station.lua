@@ -40,6 +40,7 @@ Station.tab = "market"
 local StationFrame = require("UI.HmGui.Views.Gameplay.StationFrame")
 local StationTabs = require("UI.HmGui.Views.Gameplay.StationTabs")
 -- A tab sending the player to another (the fitting screen's BUY PARTS)
+---@param id string
 StationTabs.goTo = function(id) Station.tab = id end
 local C = StationFrame.C
 

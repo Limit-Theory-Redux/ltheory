@@ -179,6 +179,9 @@ return function(_station, W, H)
     StationFrame.para(bodyW, Relief.title(a), 20, C.TEXT, F.BODY_SEMI)
     StationFrame.bar(bodyW, 2, 1, kc)
     StationFrame.gap(1, 2)
+    ---@param label string
+    ---@param value string
+    ---@param color? Color
     local function pair(label, value, color) StationFrame.pair(bodyW, label, value, color) end
     local owner = Polities:ownerOf(a.systemId)
     pair("Where", clip(whereText(g, a), 40))

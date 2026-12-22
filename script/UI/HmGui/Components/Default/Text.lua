@@ -17,6 +17,13 @@ local BLACK = C.black
 --- The outlined text variant: the font's outlined glyphs (`Gui:textOutlined`)
 --- with a halo, and a 1 px outline as well when `mode` is "outline", or
 --- `true` from `Text.OutlineMinSize` on.
+---@param text string
+---@param font Font
+---@param size number
+---@param color Color
+---@param mode boolean|"halo"|"outline"
+---@param outlineColor Color
+---@param haloColor Color
 local function addOutlined(text, font, size, color, mode, outlineColor, haloColor)
     local withOutline = mode == "outline" or (mode == true and size >= Text.OutlineMinSize)
     Gui:textOutlined(text, font, color, withOutline and outlineColor or NO_OUTLINE, haloColor)

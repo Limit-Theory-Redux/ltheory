@@ -37,6 +37,10 @@ local function claimed(game, ok, why, what)
 end
 
 --- Text that wraps at `width`.
+---@param text string
+---@param font Font
+---@param color Color
+---@param width number
 local function para(text, font, color, width)
     E.para(text, font, color, width)
 end

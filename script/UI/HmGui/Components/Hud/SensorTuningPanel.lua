@@ -52,6 +52,10 @@ local SCAN_BAR = { 0, 6 }
 local BAR_H, DIAL_H = 7, 4
 local FONT, FONT_BOLD = "FiraMono", "RobotoBold"
 
+---@param r number
+---@param g number
+---@param b number
+---@return UIRgbColor
 local function rgb(r, g, b) return { r / 255, g / 255, b / 255 } end
 
 local STYLE = {
@@ -88,6 +92,7 @@ local function new(_, args)
     ---@type SensorTuningView|nil
     local view
 
+    ---@param newView SensorTuningView|nil
     function panel:update(newView)
         view = newView
     end

@@ -147,6 +147,8 @@ local function targetName(name)
     return (base:gsub("(%l)(%u)", "%1 %2"))
 end
 
+---@param seconds number
+---@return string
 local function etaText(seconds)
     if seconds > 3600 then
         return string.format(" · %dh %02dm", math.floor(seconds / 3600), math.floor(seconds % 3600 / 60))

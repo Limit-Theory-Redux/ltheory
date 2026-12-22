@@ -63,6 +63,10 @@ ScrollArea.__index = ScrollArea
 ---@class UIComponentScrollAreaColors
 ---@field background Color|nil
 
+---@param a number
+---@param b number
+---@param t number
+---@return number
 local function lerp(a, b, t) return a * (1 - t) + b * t end
 
 ---returns a scroll area object
@@ -235,7 +239,7 @@ function ScrollArea.new(_, args)
                     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Bottom)
 
                     local knobSize = innerSize.x * (innerSize.x / innerMinSize.x) / scale;
-                    local knobPos = lerp(0, (innerSize.x / scale - knobSize), (innerOffset.x / maxScroll.x)) --[[@as number]];
+                    local knobPos = lerp(0, (innerSize.x / scale - knobSize), (innerOffset.x / maxScroll.x));
 
                     Gui:rect();
                     Gui:setFixedSize(knobPos, sbSize);
@@ -258,7 +262,7 @@ function ScrollArea.new(_, args)
                     Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Stretch)
 
                     local knobSize = innerSize.y * (innerSize.y / innerMinSize.y) / scale;
-                    local knobPos = lerp(0, (innerSize.y / scale - knobSize), (innerOffset.y / maxScroll.y)) --[[@as number]];
+                    local knobPos = lerp(0, (innerSize.y / scale - knobSize), (innerOffset.y / maxScroll.y));
 
                     Gui:rect();
                     Gui:setFixedSize(sbSize, knobPos);

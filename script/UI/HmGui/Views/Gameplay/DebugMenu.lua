@@ -42,6 +42,11 @@ local function font(size)
     return E.font(size, "medium")
 end
 
+---@param value string
+---@param width number
+---@param color? Color
+---@param size? number
+---@param align? AlignHorizontal
 local function label(value, width, color, size, align)
     Gui:beginStackContainer()
     Gui:setFixedWidth(width)
@@ -52,6 +57,10 @@ local function label(value, width, color, size, align)
 end
 
 --- A button; returns whether it was clicked.
+---@param text string
+---@param width number
+---@param on? boolean
+---@return boolean
 local function button(text, width, on)
     Gui:beginStackContainer()
     Gui:setFixedSize(width, 24)
@@ -63,6 +72,7 @@ local function button(text, width, on)
     return hover and Input:mouse():isPressed(MouseControl.Left)
 end
 
+---@param fn fun()
 local function row(fn)
     Gui:beginHorizontalContainer()
     Gui:setSpacing(4)

@@ -53,6 +53,8 @@ local colorCType = nil
 
 local hudScale = E.hudScale
 
+---@param seconds number|nil
+---@return string
 local function formatTime(seconds)
     seconds = math.max(0, math.floor(seconds or 0))
     local m = math.floor(seconds / 60)
@@ -224,6 +226,8 @@ function MessageLogPanel.render()
         Gui:setChildrenAlignment(AlignHorizontal.Right, AlignVertical.Center)
         Gui:setSpacing(12)
         local mousePressed = Input:mouse():isPressed(MouseControl.Left)
+        ---@param label string
+        ---@return boolean
         local function control(label)
             Gui:beginStackContainer()
             Gui:setPadding(2, 1)

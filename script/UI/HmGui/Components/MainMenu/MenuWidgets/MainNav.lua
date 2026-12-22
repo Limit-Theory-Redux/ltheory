@@ -9,6 +9,8 @@ local Nav = require("UI.HmGui.Components.MainMenu.MenuWidgets.Nav")
 ---@param args MenuMainNavArgs
 ---@return MenuWidget
 local function MainNav(args)
+    ---@param view string
+    ---@return fun()
     local function goTo(view)
         return function()
             require("UI.HmGui.UICore.UIRouter"):getCurrentPage():setView(view)

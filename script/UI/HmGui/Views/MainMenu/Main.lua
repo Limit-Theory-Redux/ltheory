@@ -8,6 +8,11 @@ local Cache = require("Render.Cache")
 ---@type UIRouter
 local UIRouter = require("UI.HmGui.UICore.UIRouter")
 
+---@param x1 number
+---@param y1 number
+---@param x2 number
+---@param y2 number
+---@return number
 local function distance(x1, y1, x2, y2)
     return math.sqrt((x2 - x1) ^ 2 + (y2 - y1) ^ 2)
 end

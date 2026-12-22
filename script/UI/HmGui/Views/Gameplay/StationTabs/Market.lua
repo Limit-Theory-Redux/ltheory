@@ -1047,6 +1047,7 @@ function StationTabs.market(station, W, H)
     st.price = math.max(1, st.price or math.floor(best or item.startEquilibriumPrice or 10))
     -- Two steppers, one over the other, the same shape: four steps round
     -- the value, then a shortcut of the stepper's width on the right
+    ---@param name string
     local function labelled(name)
         Gui:beginStackContainer()
         Gui:setFixedSize(px(110), px(StationFrame.STEP_H))
@@ -1054,6 +1055,8 @@ function StationTabs.market(station, W, H)
         Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
         Gui:endContainer()
     end
+    ---@param label string
+    ---@return boolean
     local function shortcut(label)
         return button(label, { width = 72, height = StationFrame.STEP_H, size = 12, pad = 0 })
     end
@@ -1094,6 +1097,10 @@ function StationTabs.market(station, W, H)
     local tax = buying and 0 or math.ceil(orderValue * rates.tax)
     local total = buying and (orderValue + fee) or (orderValue - fee - tax)
     rule()
+    ---@param name string
+    ---@param value string
+    ---@param color? Color
+    ---@param size? number
     local function line(name, value, color, size)
         Gui:beginStackContainer()
         Gui:setFixedSize(px(tradeW), px(20))

@@ -42,6 +42,9 @@ local state = {
     wasDown = false,
 }
 
+---@param rgb Color
+---@param a? number
+---@return Color
 local function col(rgb, a)
     return E.alpha(rgb, math.max(0, math.min(1, a or 1)))
 end

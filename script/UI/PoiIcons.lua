@@ -164,6 +164,8 @@ end
 ---@type table<string, Tex2D>
 local textures = {}
 
+---@param kind string
+---@return Tex2D
 local function texture(kind)
     local tex = textures[kind]
     if not tex then

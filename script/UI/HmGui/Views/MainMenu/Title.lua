@@ -132,6 +132,7 @@ function TitleView:onUpdate(_dt)
     end
 end
 
+---@param isPageOpen? boolean
 function TitleView:onViewOpen(isPageOpen)
     if isPageOpen then
         GameState:SetState(Enums.GameStates.Splashscreen)
@@ -145,6 +146,7 @@ function TitleView:onViewOpen(isPageOpen)
     end
 end
 
+---@param isPageClose? boolean
 function TitleView:onViewClose(isPageClose)
     if isPageClose then
         MusicPlayer:clearQueue()

@@ -19,6 +19,8 @@ local StationTabs = {}
 -- commendations). Right: the one picked, its bundle and the way to take it.
 -- Along the top: your vouchers to cash, commendations and renown.
 
+---@param index integer
+---@return Color
 local function tierColor(index)
     local c = BountyBoard.tierColor(index)
     return E.rgb(c, 1)
@@ -302,6 +304,9 @@ function StationTabs.bounties(_station, W, H)
     end
     Gui:endContainer()
     rule()
+    ---@param label string
+    ---@param value string
+    ---@param color? Color
     local function pair(label, value, color)
         Gui:beginStackContainer()
         Gui:setFixedWidth(px(detailW - 48))

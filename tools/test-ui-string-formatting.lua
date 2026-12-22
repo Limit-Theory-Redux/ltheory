@@ -618,7 +618,7 @@ do
     rawset(Shared, "stationKey", function() return "1:1" end)
     local fakeStation = {}
     ---@cast fakeStation Entity
-    Shared.placeOrder(fakeStation, "buy", "iron_ore", 10, 100)
+    Shared.placeOrder(fakeStation, "buy", 1, 10, 100)
     check(
         "StationTabs/Shared.placeOrder does not fall back to 'no'",
         sharedNotices[1] ~= nil and sharedNotices[1] ~= "Order refused: no" and sharedNotices[1]:find("Order refused:", 1, true) == 1,

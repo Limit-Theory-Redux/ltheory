@@ -47,6 +47,8 @@ function Page.new(_, args)
     newPage.currentView = nil
     newPage.contents = args.contents or {}
 
+    ---@param self UIPage
+    ---@param component UIPageContent
     newPage.addContent = function(self, component)
         if not component then
             Log.Error("content nil")
@@ -65,6 +67,8 @@ function Page.new(_, args)
         self.views[view.name] = view
     end
 
+    ---@param self UIPage
+    ---@param viewName string
     newPage.setView = function(self, viewName)
         if not viewName then
             Log.Error("viewName nil")
@@ -127,6 +131,8 @@ function Page.new(_, args)
         end
     end
 
+    ---@param self UIPage
+    ---@param dt integer
     newPage.update = function(self, dt)
         if self.onUpdate then
             -- call onUpdate function before rendering the components

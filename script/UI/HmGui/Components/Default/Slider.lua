@@ -226,6 +226,8 @@ function Slider.new(_, args)
         local sliderValueText
 
         if not self.state.showValueAsPercentage() then
+            ---@param number number
+            ---@return integer
             local function countDecimalPlaces(number)
                 local str = tostring(number)
                 local _, decimalPart = math.modf(number)

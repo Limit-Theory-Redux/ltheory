@@ -5,6 +5,9 @@ local StationFrame = S.StationFrame
 local C, F = StationFrame.C, StationFrame.F
 local px, txt = StationFrame.px, StationFrame.txt
 
+---@param _station Entity
+---@param W number
+---@param H number
 local function careerTab(_station, W, H)
     local tracks = ProfessionTracks:all()
     -- The player's two names after the professions: renown and infamy

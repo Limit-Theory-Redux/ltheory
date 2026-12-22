@@ -54,11 +54,17 @@ local PlayerFleet = require("Modules.Constructs.Managers.PlayerFleet")
 local MENU_W = 400
 local SEPARATOR_BEFORE = 4 -- a rule above "Back to Main Menu"
 
+---@param n number
+---@return string
 local function thousands(n)
     local s = tostring(math.floor(n + 0.5))
     return (s:reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", ""))
 end
 
+---@param label string
+---@param value string
+---@param mono? boolean
+---@param color? Color
 local function row(label, value, mono, color)
     Gui:beginStackContainer()
     Gui:setFixedWidth(360)
