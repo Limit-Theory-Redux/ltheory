@@ -455,8 +455,8 @@ end
 local function renderGasSiphonVortex(_entity, blendMode)
     if blendMode ~= BlendMode.Additive then return end
     local game = Meridian
-    if not game or not game.scoopJob or game.docked or game.mapMode ~= 0 then return end
-    local job = game.scoopJob
+    local job = game and game.scoopJobInfo and game:scoopJobInfo() or nil
+    if not game or not job or game.docked or game.mapMode ~= 0 then return end
     local zone = job.zone
     if not zone or not game.playerShip or not game.playerShip:isValid() then return end
 

@@ -42,7 +42,8 @@
 ---@field public hunterTimer number|nil
 ---@field public drawerTab string|nil the drawer tab open (WindowsPanel), nil when shut
 ---@field public interactHold number|nil seconds F has been held on a hold-to-do interaction
----@field public lanceRelease number|nil seconds left before a stopped lance lets go of the helm (updateLanceRelease)
+---@field public _harvestFsm StateMachine|nil formal harvesting tool state machine
+---@field public _harvestJob HarvestJob|nil active harvesting job payload (nil when idle)
 ---@field public interactHeld boolean|nil it went off and F is still down
 ---@field public academyPoll number|nil seconds to the Academy's next poll
 ---@field public cloak MeridianCloak|nil

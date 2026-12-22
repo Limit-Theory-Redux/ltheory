@@ -366,7 +366,7 @@
     "script/States/App/Meridian/DebugAndFleet.lua": 1,
     "script/States/App/Meridian/Deps.lua": 1,
     "script/States/App/Meridian/DockingAndMarket.lua": 2,
-    "script/States/App/Meridian/HarvestingAndTools.lua": 6,
+    "script/States/App/Meridian/HarvestingAndTools.lua": 5,
     "script/States/App/Meridian/MissionsAndLaw.lua": 2,
     "script/States/App/Meridian/OutpostsAndForces.lua": 1,
     "script/States/App/Meridian/OverviewAndAutopilot.lua": 2,

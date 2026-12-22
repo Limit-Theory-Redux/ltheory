@@ -23,7 +23,6 @@ return function(MeridianClass, D)
     local AutoPilotSystem = D.AutoPilotSystem
     local Rulesets = D.Rulesets
     local PlayerStations = D.PlayerStations
-    local MiningBeam = D.MiningBeam
     local BountyBoard = D.BountyBoard
     local Items = D.Items
     local GalaxyGenerator = D.GalaxyGenerator
@@ -846,8 +845,7 @@ function Meridian:enterDeath()
     if self.flow then self.flow:to(Phase.Dead, "ship destroyed") end
     AutoPilotSystem:disengage(ship)
     require("Modules.Constructs.Systems.TravelDriveSystem"):reset(ship)
-    if self.miningJob then self:stopMining() end
-    MiningBeam:stop()
+    self:stopAllHarvesting({ force = true })
     self:stopLunarBeams()
     if self.cloak then self.cloak.active = false end
     self.course = nil
