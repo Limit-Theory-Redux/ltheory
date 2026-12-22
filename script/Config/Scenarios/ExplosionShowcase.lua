@@ -26,7 +26,7 @@ local SCRUB_SPEED = 0.35 -- seconds of explosion per second held
 local function current(data)
     local entity = data.explosion
     local comp = entity and entity:isValid() and entity:get(ExplosionEffectComponent) or nil
-    return comp --[[@as ExplosionEffectComponent|nil]]
+    return comp
 end
 
 ---@param data { explosion?: Entity }

@@ -59,6 +59,7 @@ function ShaderErrorOverlay:isVisible()
     return visible
 end
 
+---@param enabled boolean
 function ShaderErrorOverlay:setAutoShow(enabled)
     autoShow = enabled
 end

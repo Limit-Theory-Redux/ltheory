@@ -1,7 +1,8 @@
 -- AUTO GENERATED. DO NOT MODIFY!
 ---@meta
 
----@class SensorField
+---@class (exact) SensorField
+---@field Create fun(): SensorField
 SensorField = {}
 
 ---@return SensorField

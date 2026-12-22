@@ -104,13 +104,13 @@ local ResourceZones = {
 local quadMesh
 ---@type Shader
 local quadShader
----@type ShaderBlockType
+---@type ShaderBlockType<DrawBlockData>
 local QuadDrawBlock
 ---@type Mesh
 local beamMesh
 ---@type Shader
 local beamShader
----@type ShaderBlockType
+---@type ShaderBlockType<DrawBlockData>
 local BeamDrawBlock
 ---@type Mesh
 local gasSphereMesh
@@ -240,7 +240,7 @@ end
 ---@param size number
 local function drawBillboard(pass, eye, wx, wy, wz, r, g, b, alpha, size)
     local m = Matrix.Translation(wx - eye.x, wy - eye.y, wz - eye.z)
-    local d = pass:alloc(QuadDrawBlock) --[[@as DrawBlockData]]
+    local d = pass:alloc(QuadDrawBlock)
     ffi.copy(d.mWorld, m, 64)
     local u = d.drawUser
     u[0], u[1], u[2], u[3] = r, g, b, alpha
@@ -267,7 +267,7 @@ local function drawJet(pass, eye, ox, oy, oz, dx, dy, dz, length, width, r, g, b
     local startRel = Vec3f(ox - eye.x, oy - eye.y, oz - eye.z)
     local dir = Vec3f(dx, dy, dz):normalize()
     local m = Matrix.LookUp(startRel, -dir, Math.OrthoVector(dir))
-    local d = pass:alloc(BeamDrawBlock) --[[@as DrawBlockData]]
+    local d = pass:alloc(BeamDrawBlock)
     ffi.copy(d.mWorld, m, 64)
     local u = d.drawUser
     u[0], u[1], u[2], u[3] = r, g, b, alpha
@@ -455,8 +455,8 @@ end
 local function renderGasSiphonVortex(_entity, blendMode)
     if blendMode ~= BlendMode.Additive then return end
     local game = Meridian
-    if not game or not game.scoopJob or game.docked or game.mapMode ~= 0 then return end
-    local job = game.scoopJob
+    local job = game and game.scoopJobInfo and game:scoopJobInfo() or nil
+    if not game or not job or game.docked or game.mapMode ~= 0 then return end
     local zone = job.zone
     if not zone or not game.playerShip or not game.playerShip:isValid() then return end
 
@@ -900,6 +900,12 @@ function ResourceZones:discoverZone(zone, game, silent)
     zone.discovered = true
     self:ensureAnchor(zone)
     self:syncPersisted(zone)
+    local def = itemByName(zone.primaryItem)
+    local sysId = zone.systemId or (game and game.currentSystemId) or self.currentSystemId
+    if def and sysId then
+        local surveyKind = zone.kind == "gas" and "gas" or "solar"
+        require("Modules.Exploration.Managers.SystemSurveyLog"):recordResource(sysId, def.id, surveyKind, 0, game)
+    end
     if not silent and game then
         FeedbackCue.emit("discovery_zone")
         require("Modules.Progression.ProfessionTracks"):addXp("explorer", 12, game)

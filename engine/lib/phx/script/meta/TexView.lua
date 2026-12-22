@@ -1,7 +1,7 @@
 -- AUTO GENERATED. DO NOT MODIFY!
 ---@meta
 
----@class TexView
+---@class (exact) TexView
 TexView = {}
 
 ---@return integer

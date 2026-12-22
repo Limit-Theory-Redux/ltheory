@@ -27,13 +27,16 @@
 ---@field public target Entity|nil
 ---@field public selectedTarget Entity|{ entity?: Entity, [string]: unknown }|nil
 ---@field public buildTask thread|nil
+---@field public _sceneBuildFsm StateMachine|nil formal cooperative scene build state machine
+---@field public _sceneBuild MeridianSceneBuild|nil queued scene build waiting for delay frames
+---@field public loading boolean|nil true while a saved game is being restored
+---@field public startingUp boolean|nil true while a new or loaded game is starting up
 ---@field public mapMode integer|nil
 ---@field public mapState SystemMapState|nil
 ---@field public galaxyMapState GalaxyMapState|nil
 ---@field public hudHidden boolean|nil
 ---@field public playerDead MeridianPlayerDeath|nil
 ---@field public gpuLostHandled boolean|nil the lost GPU device was dealt with (saved, said)
----@field public pendingLoad MeridianPendingLoad|nil
 ---@field public newGameProblem string|nil why Start refused (all pilot slots taken)
 ---@field public saveSlot string|nil the character's save slot (SaveGame.SLOTS): the game saves itself there
 ---@field public systemBanner number|nil
@@ -42,7 +45,8 @@
 ---@field public hunterTimer number|nil
 ---@field public drawerTab string|nil the drawer tab open (WindowsPanel), nil when shut
 ---@field public interactHold number|nil seconds F has been held on a hold-to-do interaction
----@field public lanceRelease number|nil seconds left before a stopped lance lets go of the helm (updateLanceRelease)
+---@field public _harvestFsm StateMachine|nil formal harvesting tool state machine
+---@field public _harvestJob HarvestJob|nil active harvesting job payload (nil when idle)
 ---@field public interactHeld boolean|nil it went off and F is still down
 ---@field public academyPoll number|nil seconds to the Academy's next poll
 ---@field public cloak MeridianCloak|nil
@@ -133,10 +137,6 @@
 ---@field apUsedWarp? boolean
 ---@field apLongNav? boolean
 
---- Generic opaque table marker for shallow/deep copy helpers without `any` or `unknown`.
----@class LuaTableValue
----@alias TableValue boolean|number|string|function|userdata|LuaTableValue
-
 --- Per-scenario scratchpad types owned by the active scenario.
 ---@class ExplosionShowcaseData
 ---@field anchor Entity
@@ -189,14 +189,13 @@
 ---@field drive boolean|nil the jump drive (no gate: arrives in open space)
 ---@field arrival SavedPlayer|nil a loaded game's ship, placed where it was saved
 
---- A load waiting for its loading screen (finishLoadGame builds it).
----@class MeridianPendingLoad
----@field state SaveGameState
----@field seed GameSeed
----@field scenario Scenario
----@field slot string
----@field fromBackup boolean|nil the slot's last save was damaged: this is the one before
+---@alias SceneBuildKind "start"|"load"|"jump"
+
+--- A queued cooperative scene build waiting for delay frames and LoadingScreen.ready().
+---@class (exact) MeridianSceneBuild
+---@field kind SceneBuildKind
 ---@field frames integer
+---@field build async fun()
 
 --- The player's ship was destroyed: the death screen's state.
 ---@class MeridianPlayerDeath
@@ -266,7 +265,7 @@ local UIRouter = require('UI.HmGui.UICore.UIRouter')
 local UIPageMainMenu = require('UI.HmGui.Pages.MainMenu')
 local UIPageGameplay = require('UI.HmGui.Pages.Gameplay')
 local UIViewInGame = require('UI.HmGui.Views.Gameplay.InGame')
-local ApplicationBindings = require('States.ApplicationBindings')
+local AppActions = require('Input.ActionBindings.AppActions')
 
 -- ECS registry, physics/construct/celestial components, camera manager,
 -- render core, player controller, and the simulation systems the scene
@@ -283,6 +282,7 @@ local GravityWellSystem = require('Modules.Physics.Systems.GravityWellSystem')
 local CelestialLightingSystem = require('Modules.Rendering.Systems.CelestialLightingSystem')
 local LensFlareSystem = require('Modules.Rendering.Systems.LensFlareSystem')
 local WorldLabelRenderSystem = require('Modules.UI.Systems.WorldLabelRenderSystem')
+local NpcSystem = require('Modules.NPC.Systems.NpcSystem')
 local TargetBrackets = require('UI.TargetBrackets')
 local TextEntry = require('UI.HmGui.Components.TextEntry')
 -- General actions read (updated) by their own systems, not Meridian's input
@@ -815,8 +815,12 @@ function Meridian:onWantedChanged(systemId, old, new)
             new >= Config.game.wanted.huntersAt and "security hunters are coming for you"
             or (new == 1 and "security will attack on sight, and lawful stations fine you" or "the law is after you")),
             { 1.0, 0.35, 0.3 })
-        if old == 0 and ShipVoice.timeSince("contraband_detected") > 2.0 then
+        if new >= Config.game.wanted.huntersAt then
+            ShipVoice.play("bounty_on_vessel")
+        elseif old == 0 and ShipVoice.timeSince("contraband_detected") > 2.0 then
             ShipVoice.play("security_hostile")
+        elseif old > 0 then
+            ShipVoice.play("bounty_on_vessel")
         end
     elseif new == 0 then
         self:notify("You are no longer wanted here.", { 0.6, 0.9, 1.0 })
@@ -958,6 +962,11 @@ function Meridian:onCombatKill(event)
             self:logMessage(string.format("Your forces destroyed %s: bounty +%s", record.label,
                 PlayerWallet.format(bounty)), { 1.0, 0.85, 0.35 })
         end
+        if record then
+            require("Modules.NPC.SovereignCampaign"):onNpcKilled(self, record, false)
+            require("Modules.NPC.PlayerFaction"):onNpcKilled(self, record)
+            require("Modules.NPC.PirateLord"):onNpcKilled(self, record)
+        end
         return
     end
     if not self.playerShip or event.attacker ~= self.playerShip then return end
@@ -972,13 +981,22 @@ function Meridian:onCombatKill(event)
     end
     local economy = Config.game.economy
     if Factions.isHostile(Factions.here(economy.bountyIssuer), record.faction) then
-        local bounty = economy.bounties[record.role] or economy.defaultBounty
+        local baseBounty = economy.bounties[record.role] or economy.defaultBounty
         local Renown = require("Modules.NPC.Renown")
-        bounty = math.floor(bounty * Renown:payout() + 0.5)
+        local now = self.simTime or 0
+        local _, hostility = self:currentHostility()
+        local streakCount = Renown:recordStreakKill(now)
+        local totalMult, streakMult = Renown:bountyMultiplier(hostility, now)
+        local bounty = math.floor(baseBounty * totalMult + 0.5)
         PlayerWallet:add(bounty, "Bounty: " .. record.label)
         Renown:kill()
-        self:logMessage(string.format("%s destroyed: bounty +%s", record.label, PlayerWallet.format(bounty)),
+        local streakPct = math.floor((streakMult - 1) * 100 + 0.5)
+        local streakTag = streakPct > 0
+            and string.format(" (streak x%d +%d%%)", streakCount, streakPct)
+            or ""
+        self:logMessage(string.format("%s destroyed: bounty +%s%s", record.label, PlayerWallet.format(bounty), streakTag),
             { 1.0, 0.85, 0.35 })
+        ContractBoard:onPirateKilled(self, record)
     else
         self:notify(record.label .. " destroyed", { 0.9, 0.9, 0.9 })
     end
@@ -986,6 +1004,7 @@ function Meridian:onCombatKill(event)
     -- Pirates down firm the realm's hold here; its navy down, the clan's
     Polities:onPlayerKill(record.faction)
     require("Modules.Economy.Managers.Relief"):onKill(self, record)
+    require("Modules.NPC.SovereignCampaign"):onNpcKilled(self, record, true)
     require("Modules.NPC.PlayerFaction"):onNpcKilled(self, record)
     require("Modules.NPC.PirateLord"):onNpcKilled(self, record)
     -- Killing a lawful ship is a crime; security's own the worst
@@ -1217,40 +1236,9 @@ function Meridian:onInput(data)
     -- The flow and the flags it stands for agree (logged once if not; not
     -- mid-build, when the flags are half set)
     if self.flow and not self.buildTask then self.flow:check(self) end
-    -- A build under way (a new game, a load, a jump): its next stage, and
-    -- nothing else meanwhile
-    if self.buildTask then
-        self:stepBuild()
-        return
-    end
-    -- A load waits a few frames between the old scene going and the saved one
-    -- being built (loadGame); nothing else happens meanwhile
-    if self.pendingLoad then
-        self.pendingLoad.frames = self.pendingLoad.frames - 1
-        if self.pendingLoad.frames <= 0 and LoadingScreen.ready() then self:finishLoadGame() end
-        return
-    end
-    -- A new game from the menu: built once its loading screen has been seen
-    if self.pendingStart then
-        self.pendingStart.frames = self.pendingStart.frames - 1
-        if self.pendingStart.frames <= 0 and LoadingScreen.ready() then
-            local pending = self.pendingStart
-            self.pendingStart = nil
-            ---@async
-            local function build()
-                self.saveSlot = pending.slot
-                self.pilotName, self.startingUp = pending.name, true
-                self:startGame(pending.seed, pending.scenario)
-                self.startingUp = false
-                LoadingScreen.finish()
-                self:welcome(false)
-                -- The new pilot is on disk from the start
-                self:autosave()
-            end
-            self:runBuild(build)
-        end
-        return
-    end
+    -- A build under way or waiting for its delay frames (new game, load, jump):
+    -- step or count down through SceneBuild, and skip gameplay input meanwhile
+    if self:tickSceneBuild() then return end
 
     if self:handleAppInput() then return end
 
@@ -1260,18 +1248,6 @@ function Meridian:onInput(data)
         self:updateJumpDepart(data and data:deltaTime() or 0)
         return
     end
-    if self.jump then
-        self.jump.frames = self.jump.frames - 1
-        if self.jump.frames <= 0 and LoadingScreen.ready() and not self.buildTask then
-            ---@async
-            local function build()
-                self:finishJump()
-                LoadingScreen.finish()
-            end
-            self:runBuild(build)
-        end
-        return
-    end
 
     if not self.playerShip then return end
     local dt = data:deltaTime()
@@ -1279,7 +1255,7 @@ function Meridian:onInput(data)
     -- Escape first puts away what is open (dismissOpenUI), then toggles the
     -- pause menu (Return to Game / Controls / Back to Main Menu / Exit); from
     -- the Controls screen it goes back to the pause menu.
-    if Input:isPressed(ApplicationBindings.Escape) then
+    if AppActions.Escape:isPressed() then
         if TextEntry.typing() then
             -- Typing: Escape lets go of the box, nothing else
             TextEntry.blur()
@@ -1479,6 +1455,9 @@ function Meridian:onInput(data)
     if GeneralActions.Cloak:isPressed() and self:isTravelGame() then
         if self.cloak.active then
             self:setCloak(false)
+        elseif MeridianSensors:isCloakLocked() then
+            self:notify(string.format("Cloak disrupted by active pulse (%.0fs).",
+                math.ceil(MeridianSensors.pulseExposureTimer)), { 1.0, 0.85, 0.40 })
         elseif self.cloak.charge < Config.game.cloak.minCharge then
             self:notify("Cloak still charging.", { 0.7, 0.7, 1.0 })
         else
@@ -1502,7 +1481,7 @@ end
 ---@param data EventData
 function Meridian:onStateSim(data)
     self._weaponMountsCachedFrame = nil
-    if not self.playerShip or self.jump or self.buildTask then return end
+    if not self.playerShip or self:isSceneTransitioning() then return end
     local dt = data:deltaTime()
 
     -- Static star system: skip orbital motion so bodies stay at their
@@ -1553,6 +1532,7 @@ function Meridian:onStateSim(data)
         Polities:update(dt, self.seed or 1)
         require("Modules.NPC.PlayerFaction"):update(self, dt)
         require("Modules.NPC.PlayerArmy"):update(self, dt)
+        require("Modules.NPC.SovereignCampaign"):update(self, dt)
         require("Modules.Economy.Managers.Relief"):update(self, dt)
         require("Modules.Economy.Managers.StationEquity"):update(self, dt)
         require("Modules.NPC.PirateLord"):update(self, dt)
@@ -1716,7 +1696,7 @@ function Meridian:onStateSim(data)
     self:softenCollisions()
     Profiler.End()
     self:updateJumps(dt)
-    if self.jump then return end -- the scene (and the scenario) just went
+    if self:isSceneTransitioning() then return end -- the scene (and the scenario) just went
     Profiler.Begin('Sim.Weapons.Turrets')
     self.weaponCombat:syncTurrets()
     Profiler.End()
@@ -1733,7 +1713,7 @@ end
 ---@param data EventData
 function Meridian:onStatePostSim(data)
     self._weaponMountsCachedFrame = nil
-    if not self.playerShip or self.jump or self.buildTask then return end
+    if not self.playerShip or self:isSceneTransitioning() then return end
     -- Projectiles, beams, expired effect lights
     Profiler.Begin('Sim.Weapons.PostUpdate')
     self.weaponCombat:postUpdate(data:deltaTime())
@@ -1754,7 +1734,7 @@ function Meridian:onStatePostSim(data)
         ships[n].entity, ships[n].team = self.playerShip, Factions.Player
     end
     for _, record in ipairs(self.npcs and self.npcs.records or {}) do
-        if record.entity and not record.dead and not record.removed then
+        if NpcSystem:isTargetable(record) then
             n = n + 1
             ships[n] = ships[n] or {}
             ships[n].entity, ships[n].team = record.entity, record.faction

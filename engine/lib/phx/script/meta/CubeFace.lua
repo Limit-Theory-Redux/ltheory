@@ -1,7 +1,14 @@
 -- AUTO GENERATED. DO NOT MODIFY!
 ---@meta
 
----@class CubeFace: integer
+---@class (exact) CubeFace: integer
+---@field PX CubeFace
+---@field NX CubeFace
+---@field PY CubeFace
+---@field NY CubeFace
+---@field PZ CubeFace
+---@field NZ CubeFace
+---@field Get fun(index: integer): CubeFace
 CubeFace = {
     PX = 0,
     NX = 1,

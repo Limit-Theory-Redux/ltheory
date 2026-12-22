@@ -1,5 +1,6 @@
----@param t Vec3f|Vec3d|Vec3i|Position
----@param mt FfiMetatable<Vec3Base>
+---@generic T: Vec3f|Vec3d|Vec3i|Position
+---@param t T
+---@param mt FfiMetatable<T>
 local function defineVec3(t, mt)
     local Vec3 = mt.__call
 

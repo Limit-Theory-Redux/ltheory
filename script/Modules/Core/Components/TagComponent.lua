@@ -29,10 +29,8 @@ end
 ---@param ... string
 function TagComponent:init(...)
     local nWords = math.ceil(Tags._count / 64)
-    self.tags = ffi.new("uint64_t[?]", nWords) --[[@as table<integer, uint64>]]
+    self.tags = ffi.new("uint64_t[?]", nWords)
     self.tagWords = nWords
-    local zero = ffi.new("uint64_t", 0) --[[@as uint64]]
-    for i = 0, nWords - 1 do self.tags[i] = zero end
 
     -- Add initial tags
     for i = 1, select("#", ...) do

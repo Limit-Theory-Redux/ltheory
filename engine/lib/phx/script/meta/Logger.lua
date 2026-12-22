@@ -1,7 +1,12 @@
 -- AUTO GENERATED. DO NOT MODIFY!
 ---@meta
 
----@class Logger
+---@class (exact) Logger
+---@field Trace fun(msg: string)
+---@field Debug fun(msg: string)
+---@field Info fun(msg: string)
+---@field Warn fun(msg: string)
+---@field Error fun(msg: string)
 Logger = {}
 
 ---@param msg string

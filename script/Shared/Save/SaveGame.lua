@@ -47,7 +47,7 @@ local PlayerForces = require("Modules.Economy.Managers.PlayerForces")
 ---@field lastProblem string|nil
 local SaveGame = {}
 
-SaveGame.SCHEMA = 30
+SaveGame.SCHEMA = 32
 
 --- The sections every save has (each a table).
 SaveGame.SECTIONS = { "game", "player", "wallet", "cargo", "fleet", "reputation", "polities", "factories",
@@ -213,7 +213,7 @@ local function stationsOut(game)
     local places = game.npcs and game.npcs.places
     for _, dock in ipairs(places and places.docks or {}) do
         local stock = dock.entity:isValid() and dock.entity:get(EconomyComponents.Stock) or nil
-        if stock and dock.key then out[dock.key] = stockOut(stock --[[@as StockComponent]]) end
+        if stock and dock.key then out[dock.key] = stockOut(stock) end
     end
     return out
 end
@@ -311,6 +311,7 @@ end
 ---@field shipInsurance ShipInsuranceSave
 ---@field playerFaction PlayerFactionSave
 ---@field playerArmy PlayerArmySave
+---@field sovereignCampaign SovereignCampaignSave|nil
 ---@field relief ReliefSave
 ---@field equity StationEquitySave
 ---@field infamy LadderSave
@@ -396,6 +397,7 @@ function SaveGame.capture(game)
         shipInsurance = require("Modules.Economy.Managers.ShipInsurance"):snapshot(),
         playerFaction = require("Modules.NPC.PlayerFaction"):snapshot(),
         playerArmy = require("Modules.NPC.PlayerArmy"):snapshot(),
+        sovereignCampaign = require("Modules.NPC.SovereignCampaign"):snapshot(),
         relief = require("Modules.Economy.Managers.Relief"):snapshot(),
         equity = require("Modules.Economy.Managers.StationEquity"):snapshot(),
         infamy = require("Modules.NPC.Infamy"):snapshot(),
@@ -528,6 +530,7 @@ function SaveGame.restoreManagers(game, state)
     require("Modules.Economy.Managers.ShipInsurance"):restore(state.shipInsurance)
     require("Modules.NPC.PlayerFaction"):restore(state.playerFaction)
     require("Modules.NPC.PlayerArmy"):restore(state.playerArmy)
+    require("Modules.NPC.SovereignCampaign"):restore(state.sovereignCampaign)
     require("Modules.Economy.Managers.Relief"):restore(state.relief)
     require("Modules.Economy.Managers.StationEquity"):restore(state.equity)
     require("Modules.NPC.Infamy"):restore(state.infamy)

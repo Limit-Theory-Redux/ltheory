@@ -623,7 +623,6 @@ function AutoPilotSystem:update(dt, shipEntity)
 
     local ap = shipEntity:get(ConstructComponents.AutoPilot)
     if not ap or not ap:isActive() then return end
-    ---@cast ap AutoPilotComponent
 
     local rbCmp = shipEntity:get(PhysicsComponents.RigidBody)
     if not rbCmp then self:disengage(shipEntity); return end

@@ -99,7 +99,7 @@ local function describe(game, e)
     local cache, zone = e.salvageCache, e.resourceZone
     if e.salvageHulk then
         if d > NEAR then return nil end
-        local job = game.salvageJob
+        local job = game:salvageJobInfo()
         if job and job.hulk == e.salvageHulk then return "Salvaging...", TEAL end
         local def, mount = game:salvageMount()
         if not def then return "Needs a Tractor Beam Mk I", TEAL, true end
@@ -132,8 +132,8 @@ local function describe(game, e)
         local kind = gas and "scoop" or "collector"
         local tool = gas and "Nebula Siphon" or "Sunwell Collector"
         local def, mount = game:toolMountOfKind(kind)
-        if (gas and game.scoopJob and game.scoopJob.zone == zone)
-            or (not gas and game.collectorJob and game.collectorJob.zone == zone) then
+        local zoneJob = gas and game:scoopJobInfo() or (not gas and game:collectorJobInfo()) or nil
+        if zoneJob and zoneJob.zone == zone then
             return gas and "Scooping..." or "Collecting...", color
         end
         if not def then return "Needs a " .. tool, color, true end
@@ -153,7 +153,7 @@ end
 ---@param reach number the laser's reach off a rock's surface
 ---@return string hint, UIRgbColor color, boolean|nil blocked a tool is missing
 local function describeRock(game, e, reach)
-    local job = game.miningJob
+    local job = game:miningJobInfo()
     if job and job.rock and SystemOverview.same(job.rock.entity, e.entity) then
         local laser = game:miningMount(job.mountId)
         local cycle = laser and game:miningCycle(laser) or 1
@@ -377,7 +377,7 @@ function InteractMarkers.draw(game, w, h)
     -- It keeps off the world's other labels (WorldLabelRenderSystem).
     -- What is targeted or being worked always keeps its name and bar, so it
     -- goes on next.
-    local job = game.salvageJob
+    local job = game:salvageJobInfo()
     for _, item in ipairs(shown) do
         local e = item.e
         item.pinned = item.pinnedSignal or (not item.signal and (SystemOverview.same(game.target, e.entity)

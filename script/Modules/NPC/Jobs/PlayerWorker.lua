@@ -10,6 +10,7 @@ local Items = require("Shared.Registries.Items")
 local OreData = require("Shared.Data.OreData")
 local Productions = require("Shared.Registries.Productions")
 local LunarOps = require("Modules.Economy.Managers.LunarOps")
+local Loaded = require("Shared.Helpers.Loaded")
 local Logistics = require("Modules.Economy.Managers.Logistics")
 
 --- Autonomous in-system job runner for player-hired industrial & economic crew:
@@ -757,7 +758,7 @@ local function pickHarvestTarget(npc, ctx, unit)
     -- 1. Live ResourceZones (gas clouds / radiation vents) or SalvageSites
     ---@type PlayerHarvestTarget[]
     local targets = {}
-    local zonesMod = package.loaded["Modules.Exploration.Managers.ResourceZones"] --[[@as ResourceZones|nil]]
+    local zonesMod = Loaded.get("Modules.Exploration.Managers.ResourceZones")
     if zonesMod and zonesMod.zones then
         for _, z in ipairs(zonesMod.zones) do
             if z.position and (z.remaining or 0) > 0 then
@@ -772,7 +773,7 @@ local function pickHarvestTarget(npc, ctx, unit)
             end
         end
     end
-    local salvageMod = package.loaded["Modules.Exploration.Managers.SalvageSites"] --[[@as SalvageSites|nil]]
+    local salvageMod = Loaded.get("Modules.Exploration.Managers.SalvageSites")
     if salvageMod and salvageMod.sites then
         for _, site in ipairs(salvageMod.sites) do
             if site.position and not site.cleared then

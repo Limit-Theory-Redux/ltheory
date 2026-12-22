@@ -14,7 +14,7 @@ local MODE_TRANSITIONS = {
     [AutoPilotMode.Orbit]    = { [AutoPilotMode.Idle] = true, [AutoPilotMode.Approach] = true },
 }
 
----@class AutoPilotComponent: Component
+---@class (exact) AutoPilotComponent: Component
 ---@field _fsm StateMachine
 ---@field _active boolean
 ---@field _targetEntity Entity|nil
@@ -51,7 +51,7 @@ local MODE_TRANSITIONS = {
 ---@field targetVelZ number
 ---@field warpTargetMult number|nil
 ---@field warpBaseSpeed number|nil
----@overload fun(): AutoPilotComponent
+---@field Mode table<string, AutoPilotMode>
 local AutoPilotComponent = Subclass("AutoPilotComponent", Component, function(self)
     ---@cast self AutoPilotComponent
     self:setComponentName("AutoPilot")
@@ -76,6 +76,9 @@ local AutoPilotComponent = Subclass("AutoPilotComponent", Component, function(se
     self.targetVelZ    = 0
     self._prevTargetPos = nil    -- for velocity computation
 end)
+
+---@class (exact) AutoPilotComponent
+---@overload fun(): AutoPilotComponent
 
 AutoPilotComponent.Mode = AutoPilotMode
 

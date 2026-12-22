@@ -190,7 +190,7 @@ function CameraManager:setActiveCamera(name)
         ---@type Entity|nil
         local prevCamera = self.cameras[self.activeCamera]
         if prevCamera and prevCamera:isValid() then
-            local prevCamData = prevCamera:get(Cameras.CameraData) ---@cast prevCamData CameraDataComponent|nil
+            local prevCamData = prevCamera:get(Cameras.CameraData)
             if prevCamData and prevCamData:hasController() then
                 local prevController = prevCamData:getController()
                 ---@cast prevController CameraController
@@ -200,8 +200,8 @@ function CameraManager:setActiveCamera(name)
     end
 
     self.activeCamera = name
-    local camData = camera:get(Cameras.CameraData) ---@cast camData CameraDataComponent|nil
-    local camTransform = camera:get(Physics.Transform) ---@cast camTransform TransformComponent|nil
+    local camData = camera:get(Cameras.CameraData)
+    local camTransform = camera:get(Physics.Transform)
     self.activeCameraData = camData
     self.activeCameraTransform = camTransform
 

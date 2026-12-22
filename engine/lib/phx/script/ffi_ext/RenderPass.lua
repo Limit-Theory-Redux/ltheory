@@ -119,17 +119,18 @@ function onDef_RenderPass_t(_t, mt)
     --- `pass:alloc(T)`: a zeroed `T*` (T from `shader:blockType(name)`) that
     --- becomes the group-2 block of the next draw. Write its fields, then
     --- draw; the pointer is stale once the draw is recorded.
-    ---@type table<ffi.ctype*, ffi.ctype*>
+    ---@type table<TableKey, ffi.ctype*>
     local pointerTypes = setmetatable({}, { __mode = 'k' })
+    ---@generic T
     ---@param self RenderPass
-    ---@param T ffi.ctype*
-    ---@return ShaderParams
+    ---@param T ShaderBlockType<T>
+    ---@return T
     index.alloc = function(self, T)
         local pointerType = pointerTypes[T]
         if not pointerType then
             pointerType = ffi.typeof('$ *', T)
             pointerTypes[T] = pointerType
         end
-        return ffi.cast(pointerType, libphx.RenderPass_Alloc(self, Renderer, ffi.sizeof(T) --[[@as integer]])) --[[@as ShaderParams]]
+        return ffi.cast(pointerType, libphx.RenderPass_Alloc(self, Renderer, ffi.sizeof(T) --[[@as integer]]))
     end
 end

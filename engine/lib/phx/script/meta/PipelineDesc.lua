@@ -1,7 +1,8 @@
 -- AUTO GENERATED. DO NOT MODIFY!
 ---@meta
 
----@class PipelineDesc
+---@class (exact) PipelineDesc
+---@field Create fun(shader: Shader): PipelineDesc
 PipelineDesc = {}
 
 -- A description with the defaults: opaque, no culling, no depth test,

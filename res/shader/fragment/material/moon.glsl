@@ -19,8 +19,9 @@ uniform samplerCube surface;
 vec3 calculateDetailedNormal(vec3 p, float delta) {
     float h = texture(surface, p).x;
 
-    vec3 tangent = normalize(cross(p, vec3(0.0, 1.0, 0.0)));
-    if (length(tangent) < 0.1) tangent = normalize(cross(p, vec3(1.0, 0.0, 0.0)));
+    vec3 t = cross(p, vec3(0.0, 1.0, 0.0));
+    if (dot(t, t) < 1e-4) t = cross(p, vec3(1.0, 0.0, 0.0));
+    vec3 tangent = normalize(t);
     vec3 bitangent = normalize(cross(p, tangent));
 
     float hx = texture(surface, normalize(p + tangent * delta)).x;
@@ -49,7 +50,7 @@ float computeShadowing(vec3 p, vec3 L) {
 
 void main() {
     vec3 L = normalize(starDir);
-    vec3 V = normalize(pos - eye);
+    vec3 V = normalize(eye - pos);
     vec3 p = vertPos;
 
     vec4 data = texture(surface, p);
