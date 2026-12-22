@@ -12,10 +12,14 @@
 ---@class FfiUint64Array: ffi.cdata*
 ---@field [integer] uint64
 
+---@alias FfiInitScalar number|integer|boolean|string|ffi.cdata*
+---@alias FfiInitArg FfiInitScalar|table<integer|string, FfiInitScalar>
+
 ---@class (exact) ffilib
----@field new fun(ct: ffi.ct*, nelem?: integer|number|boolean|string|table<TableKey, TableVal>|ffi.cdata*, init?: number|integer|boolean|string|table<TableKey, TableVal>|ffi.cdata*, ...: number|integer|boolean|string|table<TableKey, TableVal>|ffi.cdata*): ffi.cdata*
+---@field new fun(ct: ffi.ct*, nelem?: FfiInitArg, init?: FfiInitArg, ...: FfiInitArg): ffi.cdata*
 local ffi = {}
 
+---@generic TInit
 ---@overload fun(ct: "double[?]"|"float[?]", nelem: integer, init?: number, ...): FfiNumberArray
 ---@overload fun(ct: "uint8_t[?]"|"int32_t[?]"|"uint32_t[?]"|"int8_t[?]"|"int16_t[?]"|"uint16_t[?]", nelem: integer, init?: integer, ...): FfiIntegerArray
 ---@overload fun(ct: "uint8_t[32]", init?: integer, ...): FfiIntegerArray
@@ -23,8 +27,8 @@ local ffi = {}
 ---@overload fun(ct: "uint64_t", init: integer|uint64): uint64
 ---@overload fun(ct: "uint64_t"): uint64
 ---@param ct ffi.ct*
----@param nelem? integer|number|boolean|string|table<TableKey, TableVal>|ffi.cdata*
----@param init? number|integer|boolean|string|table<TableKey, TableVal>|ffi.cdata*
----@param ... number|integer|boolean|string|table<TableKey, TableVal>|ffi.cdata*
+---@param nelem? integer|number|boolean|string|ffi.cdata*|TInit
+---@param init? number|integer|boolean|string|ffi.cdata*|TInit
+---@param ... number|integer|boolean|string|ffi.cdata*|TInit
 ---@return ffi.cdata*
 function ffi.new(ct, nelem, init, ...) end
