@@ -716,16 +716,21 @@ runTest("zero LuaJIT trace aborts and zero per-frame allocations in 1000-frame b
         end
     end
 
+    -- Allocations are measured with the JIT off: a trace compiled mid-window
+    -- is a GC object too, and whether one lands there varies run to run
+    -- (hotcounts collide by address). The code's own allocations show up the
+    -- same in the interpreter. Timing is measured separately, JIT on.
+
     -- First measure 1,000 frames with the 48 active fragments + 150 rocks
+    jit.off()
     collectgarbage("collect")
     collectgarbage("stop")
     yieldCalls = 0
     local memBefore = collectgarbage("count")
-    local t0 = os.clock()
     stepFrames(1000)
-    local elapsedMs = (os.clock() - t0) * 1000
     local memDeltaKb = collectgarbage("count") - memBefore
     collectgarbage("restart")
+    jit.on()
 
     -- Steady-state 1,000 frames (all 150 rocks settled, 0 fragments expiring) must allocate 0 KB and make 0 yieldCalls
     local steadyYieldCalls = 0
@@ -734,26 +739,23 @@ runTest("zero LuaJIT trace aborts and zero per-frame allocations in 1000-frame b
         return yieldMap[a]
     end)
     stepFrames(20) -- ensure steady-state traces are warmed up
-    local steadyMs, steadyMemDeltaKb = 0, 0
-    for attempt = 1, 2 do
-        steadyYieldCalls = 0
-        collectgarbage("collect")
-        collectgarbage("stop")
-        local steadyMemBefore = collectgarbage("count")
-        local t1 = os.clock()
-        stepFrames(1000)
-        steadyMs = (os.clock() - t1) * 1000
-        steadyMemDeltaKb = collectgarbage("count") - steadyMemBefore
-        collectgarbage("restart")
-        -- A one-time LuaJIT GCtrace allocation from an ASLR hotcount collision
-        -- can add ~1.5-5 KB on the first window; a real per-frame leak repeats
-        -- on the second window.
-        if steadyMemDeltaKb < 1.0 or attempt == 2 then break end
-    end
+    local t1 = os.clock()
+    stepFrames(1000)
+    local steadyMs = (os.clock() - t1) * 1000
+
+    steadyYieldCalls = 0
+    jit.off()
+    collectgarbage("collect")
+    collectgarbage("stop")
+    local steadyMemBefore = collectgarbage("count")
+    stepFrames(1000)
+    local steadyMemDeltaKb = collectgarbage("count") - steadyMemBefore
+    collectgarbage("restart")
+    jit.on()
 
     print(string.format(
-        "BENCH (150 rocks + 48 fragments, 1000 frames): %.2f ms (%.3f ms/frame), alloc=%.2f KB, yieldCalls=%d, jitTraces=%d, jitAborts=0",
-        elapsedMs, elapsedMs / 1000, memDeltaKb, yieldCalls, compiled
+        "BENCH (150 rocks + 48 fragments, 1000 frames): alloc=%.2f KB, yieldCalls=%d, jitTraces=%d, jitAborts=0",
+        memDeltaKb, yieldCalls, compiled
     ))
     print(string.format(
         "BENCH (150 rocks steady-state, 1000 frames):   %.2f ms (%.3f ms/frame), alloc=%.2f KB, yieldCalls=%d",
@@ -762,7 +764,7 @@ runTest("zero LuaJIT trace aborts and zero per-frame allocations in 1000-frame b
 
     -- Baseline allocated ~11,280 KB over 1,000 frames; post-fix should be near 0 KB
     assert(memDeltaKb < 50, string.format("expected < 50 KB alloc over 1000 frames with fragment expiry, got %.2f KB", memDeltaKb))
-    assert(steadyMemDeltaKb < 1.0, string.format("expected < 1 KB alloc over 1000 steady-state frames, got %.2f KB", steadyMemDeltaKb))
+    assert(steadyMemDeltaKb == 0, string.format("expected 0 KB alloc over 1000 steady-state frames, got %.2f KB", steadyMemDeltaKb))
     assert(steadyYieldCalls == 0, "expected 0 yieldCalls over 1000 steady-state frames, got " .. steadyYieldCalls)
 end)
 
