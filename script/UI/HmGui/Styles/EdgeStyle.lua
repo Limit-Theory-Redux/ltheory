@@ -521,6 +521,8 @@ local scrollResetKeys = {}
 ---@param height number fixed height in design pixels
 ---@param content fun() renders the pane's children
 ---@param opts EdgeScrollPaneOpts|nil
+---@return number needY measured content height in screen pixels
+---@return number paneScale container scale factor
 function EdgeStyle.scrollPane(id, height, content, opts)
     local width = opts and opts.width or nil
     local paddingX = opts and opts.paddingX or 0
@@ -588,6 +590,7 @@ function EdgeStyle.scrollPane(id, height, content, opts)
             ScrollBar.dragging(id), ScrollBar.hovered(id))
     end
     Gui:endContainer()
+    return need.y, paneScale
 end
 
 --- The scale for a full screen (menus, pause, death): the window's height

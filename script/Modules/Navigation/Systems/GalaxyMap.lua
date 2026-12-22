@@ -63,9 +63,14 @@ local SEARCH_ID = "galaxyMap"
 ---@field destBtnRect GalaxyMapButton|nil SET DESTINATION on the info card
 ---@field claimBtnRect GalaxyMapButton|nil CLAIM SYSTEM on the info card
 ---@field filter string the active filter pill's id
----@field searchRect GalaxyMapRect|nil where the search box goes (drawSearchBox)
+---@field filterActive boolean whether a search query or non-"all" filter is active
+---@field filterMatchCount integer number of systems matching current search/filter
+---@field filterTotalSystems integer total number of systems in galaxy
+---@field searchRect GalaxyMapRect|nil where the search box goes (legacy)
 ---@field filterRects GalaxyMapPill[]|nil
 ---@field fleetRects GalaxyMapFleetPill[]|nil
+---@field overlayRects GalaxyMapRect[]|nil screen-space HmGui overlay bounds recorded each frame
+---@field legendRect GalaxyMapRect|nil screen-space legend bounds recorded each frame
 ---@field centerX number
 ---@field centerZ number
 ---@field panX number
@@ -120,9 +125,14 @@ function GalaxyMap:create()
         destBtnRect   = nil,
         claimBtnRect  = nil,
         filter        = "all",
+        filterActive  = false,
+        filterMatchCount = 0,
+        filterTotalSystems = 0,
         searchRect    = nil,
         filterRects   = nil,
         fleetRects    = nil,
+        overlayRects  = nil,
+        legendRect    = nil,
         centerX       = 0,
         centerZ       = 0,
         panX          = 0,
@@ -210,6 +220,9 @@ function GalaxyMap:open(state, galaxy, currentId, course)
     state.contextMenu = nil
     state.menuItems = nil
     state.destBtnRect = nil
+    state.claimBtnRect = nil
+    state.overlayRects = nil
+    state.legendRect = nil
     state.rDownX, state.rDownY, state.rDragged = nil, nil, false
     if Meridian then SystemSurveyLog:recordSystemVisit(Meridian) end
 
@@ -238,6 +251,8 @@ function GalaxyMap:reset(state)
     state.visited = {}
     state.course = nil
     state.contextMenu = nil
+    state.overlayRects = nil
+    state.legendRect = nil
     clearPreviewRouteCache(state)
     TextEntry.clearSearch(SEARCH_ID)
     state.filter = "all"
@@ -285,6 +300,19 @@ local function inRect(mx, my, r)
 end
 
 ---@param state GalaxyMapState
+---@param mx number
+---@param my number
+---@return boolean
+local function isOverOverlay(state, mx, my)
+    local rects = state.overlayRects
+    if not rects then return false end
+    for i = 1, #rects do
+        if inRect(mx, my, rects[i]) then return true end
+    end
+    return false
+end
+
+---@param state GalaxyMapState
 ---@param route integer[]|nil
 local function setDestination(state, route)
     if not route or #route == 0 then return end
@@ -311,12 +339,78 @@ local FILTER_PILLS = {
     { id = "influence", label = "INFLUENCE" },
 }
 
+GalaxyMap.SEARCH_ID = SEARCH_ID
+GalaxyMap.FILTER_PILLS = FILTER_PILLS
+
+--- Set the ship's course to `route` and close the galaxy map.
+---@param state GalaxyMapState
+---@param route integer[]|nil
+function GalaxyMap:setDestination(state, route)
+    setDestination(state, route)
+end
+
+--- Request confirmation and claim `id` for the player's faction.
+---@param state GalaxyMapState
+---@param id integer
+function GalaxyMap:claimSystem(state, id)
+    if not state.galaxy or not state.galaxy.systems[id] then return end
+    local PlayerFaction = require("Modules.NPC.PlayerFaction")
+    local name = state.galaxy.systems[id].name
+    -- Asked first when it would turn the owner hostile (the map closes
+    -- for the question)
+    Meridian:confirmStandingCost("Claiming " .. name, PlayerFaction:claimStanding(id), function()
+        local ok, err = PlayerFaction:claim(id)
+        Sfx.play(ok and "ui_confirm" or "ui_error", 0.75)
+        Meridian:notify(ok and (name .. " joins " .. PlayerFaction.name .. "!")
+            or ("Cannot claim: " .. tostring(err)), ok and PlayerFaction:color() or { 1.0, 0.4, 0.3 })
+    end)
+end
+
 --- Whether the player may claim a system now (their share leads there).
 ---@param id integer
 ---@return boolean
 local function claimable(id)
     local PlayerFaction = require("Modules.NPC.PlayerFaction")
     return PlayerFaction.founded and (PlayerFaction:canClaim(id)) or false
+end
+
+---@param id integer
+---@return boolean
+function GalaxyMap:isClaimable(id)
+    return claimable(id)
+end
+
+---@param system GalaxySystem
+---@return { name?: string, color?: number[], [string]: unknown }|nil
+function GalaxyMap:hostilityOf(system)
+    return hostilityOf(system)
+end
+
+--- Resolve the system currently shown in the info panel (hovered, selected, or
+--- course destination) and its cached route.
+---@param state GalaxyMapState
+---@return integer|nil id
+---@return GalaxySystem|nil system
+---@return boolean previewing
+---@return integer[]|nil route
+function GalaxyMap:resolveInfoTarget(state)
+    local galaxy = state.galaxy
+    if not galaxy then return nil, nil, false, nil end
+    local previewing = state.hoveredId ~= nil and state.hoveredId ~= state.selectedId
+    local id = state.hoveredId or state.selectedId or (state.course and state.course[#state.course])
+    if not id then return nil, nil, false, nil end
+    local system = galaxy.systems[id]
+    if not system then return nil, nil, false, nil end
+    ---@type integer[]|nil
+    local route
+    if previewing then
+        route = previewRoute(state, galaxy, state.currentId, id)
+    elseif state.selectedId then
+        route = state.route
+    else
+        route = state.course
+    end
+    return id, system, previewing, route
 end
 
 --- A system's shares as a ring of arcs round it, each in its holder's
@@ -406,8 +500,12 @@ function GalaxyMap:updateInput(state, dt)
     MapActions.Drag:update(dt)
     MapActions.Select:update(dt)
 
+    local mouse = Input:mouse()
+    local mp = mouse:position()
+    local overOverlay = isOverOverlay(state, mp.x, mp.y)
+
     local scrollY = MapActions.Zoom:get()
-    if math.abs(scrollY) > 0.001 then
+    if not overOverlay and math.abs(scrollY) > 0.001 then
         state.zoomTarget = Math.Clamp(state.zoomTarget * math.exp(state.zoomSpeed * scrollY),
             state.minZoom, state.maxZoom)
     end
@@ -418,14 +516,11 @@ function GalaxyMap:updateInput(state, dt)
         state.zoom = state.zoomTarget
     end
 
-    local mouse = Input:mouse()
-    local mp = mouse:position()
-
     -- Track right-click vs right-drag pan
-    if mouse:isPressed(MouseControl.Right) then
+    if mouse:isPressed(MouseControl.Right) and not overOverlay then
         state.rDownX, state.rDownY, state.rDragged = mp.x, mp.y, false
     end
-    if MapActions.Pan:isDown() or MapActions.Drag:isDown() then
+    if (MapActions.Pan:isDown() or MapActions.Drag:isDown()) and (state.dragging or not overOverlay) then
         if state.rDownX and ((mp.x - state.rDownX) ^ 2 + (mp.y - state.rDownY) ^ 2) > 36 then
             state.rDragged = true
             state.contextMenu = nil
@@ -442,7 +537,7 @@ function GalaxyMap:updateInput(state, dt)
 
     -- Quick right-click (not a pan drag): open system context menu
     if mouse:isReleased(MouseControl.Right) then
-        if not state.rDragged then
+        if not state.rDragged and not overOverlay then
             local best = pickSystem(state, mp.x, mp.y)
             if best then
                 Sfx.play("ui_click", 0.65)
@@ -456,15 +551,15 @@ function GalaxyMap:updateInput(state, dt)
         state.rDownX, state.rDownY, state.rDragged = nil, nil, false
     end
 
-    -- Hover preview (suppressed while dragging or over an open context menu)
-    if state.contextMenu or state.dragging then
+    -- Hover preview (suppressed while dragging, over an open context menu, or over an HmGui overlay)
+    if state.contextMenu or state.dragging or overOverlay then
         state.hoveredId = nil
     else
         local hov = pickSystem(state, mp.x, mp.y)
         state.hoveredId = hov and hov.id or nil
     end
 
-    -- Left-click: handle context menu, search/filter controls, info-card button, then system pick
+    -- Left-click: handle context menu, HmGui overlays, fleet strip, then system pick
     if MapActions.Select:isPressed() then
         if state.contextMenu and state.menuItems then
             for _, mi in ipairs(state.menuItems) do
@@ -476,17 +571,7 @@ function GalaxyMap:updateInput(state, dt)
             state.contextMenu = nil
             return
         end
-        -- (the search box is the UI's: TextEntry)
-        if state.searchRect and inRect(mp.x, mp.y, state.searchRect) then return end
-        if state.filterRects then
-            for _, fr in ipairs(state.filterRects) do
-                if inRect(mp.x, mp.y, fr) then
-                    Sfx.play("ui_click", 0.6)
-                    state.filter = fr.id
-                    return
-                end
-            end
-        end
+        if overOverlay then return end
         if state.fleetRects then
             local PlayerArmy = require("Modules.NPC.PlayerArmy")
             for _, fr in ipairs(state.fleetRects) do
@@ -496,24 +581,6 @@ function GalaxyMap:updateInput(state, dt)
                     return
                 end
             end
-        end
-        if state.claimBtnRect and inRect(mp.x, mp.y, state.claimBtnRect) then
-            local PlayerFaction = require("Modules.NPC.PlayerFaction")
-            local id = state.claimBtnRect.id
-            local name = state.galaxy.systems[id].name
-            -- Asked first when it would turn the owner hostile (the map closes
-            -- for the question)
-            Meridian:confirmStandingCost("Claiming " .. name, PlayerFaction:claimStanding(id), function()
-                local ok, err = PlayerFaction:claim(id)
-                Sfx.play(ok and "ui_confirm" or "ui_error", 0.75)
-                Meridian:notify(ok and (name .. " joins " .. PlayerFaction.name .. "!")
-                    or ("Cannot claim: " .. tostring(err)), ok and PlayerFaction:color() or { 1.0, 0.4, 0.3 })
-            end)
-            return
-        end
-        if state.destBtnRect and inRect(mp.x, mp.y, state.destBtnRect) then
-            setDestination(state, state.destBtnRect.route)
-            return
         end
         local best = pickSystem(state, mp.x, mp.y)
         state.selectedId = best and best.id or nil
@@ -697,6 +764,9 @@ function GalaxyMap:draw(state, x, y, sx, sy)
             end
         end
     end
+    state.filterActive = filterActive
+    state.filterMatchCount = matchCount
+    state.filterTotalSystems = #galaxy.systems
 
     -- Systems; geometric markers: diamond for capitals, square for visited, hollow ring for uncharted
     local labels = MapLabels.begin()
@@ -823,15 +893,34 @@ function GalaxyMap:draw(state, x, y, sx, sy)
     end
 
     -- Where you are: the same cross as the system map, over everything
+    local bottomH = MapFrame.bottomHeight or 56
+    local labelH = math.max(1, sy - MapFrame.barHeight - bottomH)
     if hereX and hereY then
-        MapLabels.playerMarker(labels, hereX, hereY, x, y + MapFrame.barHeight, sx, sy - MapFrame.barHeight)
+        MapLabels.playerMarker(labels, hereX, hereY, x, y + MapFrame.barHeight, sx, labelH)
     end
-    MapLabels.draw(labels, x, y + MapFrame.barHeight, sx, sy - MapFrame.barHeight)
+    -- Keep labels clear of HmGui overlays, legend, fleet strip, and bottom controls
+    if state.overlayRects then
+        for i = 1, #state.overlayRects do
+            local r = state.overlayRects[i]
+            MapLabels.reserve(labels, r.x, r.y, r.w, r.h)
+        end
+    end
+    if state.legendRect then
+        local r = state.legendRect
+        MapLabels.reserve(labels, r.x, r.y, r.w, r.h)
+    end
+    if state.fleetRects then
+        for i = 1, #state.fleetRects do
+            local r = state.fleetRects[i]
+            MapLabels.reserve(labels, r.x, r.y, r.w, r.h)
+        end
+    end
+    MapLabels.reserve(labels, x, y + sy - bottomH, sx, bottomH)
+    MapLabels.draw(labels, x, y + MapFrame.barHeight, sx, labelH)
 
     self:drawLegend(x + 28, y + MapFrame.barHeight + 24, state)
     self:drawFleetTelemetry(state, x, y + MapFrame.barHeight + 16, sx)
-    self:drawSearchAndFilters(state, x + 28, y + sy - 86, filterActive, matchCount, #galaxy.systems)
-    self:drawInfo(state, x + sx, y + MapFrame.barHeight + 40)
+    -- Search/filter bar and system info card are rendered in HmGui (MapOverlays)
     self:drawContextMenu(state)
 end
 
@@ -938,6 +1027,7 @@ function GalaxyMap:drawLegend(x, y, state)
     local panelH = 22
         + (#powers > 0 and (20 + #powers * 22 + 12) or 0)
         + (20 + hostCount * 22)
+    if state then state.legendRect = { x = x, y = y, w = panelW, h = panelH } end
     drawGlassPanel(x, y, panelW, panelH)
 
     local ix = x + 14
@@ -1066,23 +1156,10 @@ local KIND_LABEL = {
 ---@param y number
 function GalaxyMap:drawInfo(state, right, y)
     state.destBtnRect = nil
+    local id, system, previewing, route = self:resolveInfoTarget(state)
+    if not id or not system then return end
     local galaxy = state.galaxy
     if not galaxy then return end
-    local previewing = state.hoveredId ~= nil and state.hoveredId ~= state.selectedId
-    local id = state.hoveredId or state.selectedId or (state.course and state.course[#state.course])
-    if not id then return end
-
-    local system = galaxy.systems[id]
-    if not system then return end
-    ---@type integer[]|nil
-    local route
-    if previewing then
-        route = previewRoute(state, galaxy, state.currentId, id)
-    elseif state.selectedId then
-        route = state.route
-    else
-        route = state.course
-    end
 
     local survey = SystemSurveyLog:get(id)
     local isVisited = state.visited[id] or (survey and survey.visited) or (id == state.currentId)
@@ -1288,7 +1365,13 @@ function GalaxyMap:drawInfo(state, right, y)
             Color(0.25, 0.82, 0.75, hover and 0.34 or 0.20))
         DrawEx.SimpleBorder(1, btn.x, btn.y, btn.w, btn.h,
             Color(0.25, 0.82, 0.75, hover and 1.0 or 0.85))
-        text('RobotoMedium', "SET DESTINATION  (N)", 12, btn.x, btn.y, btn.w, btn.h, TEXT, 0.5)
+        local apKey = "N"
+        if rawget(_G, "Button") ~= nil then
+            local ControlsHelp = require("Input.ControlsHelp")
+            local GeneralActions = require("Input.ActionBindings.GeneralActions")
+            apKey = ControlsHelp.keyOf(GeneralActions.AutoPilotToggle) or "N"
+        end
+        text('RobotoMedium', string.format("SET DESTINATION  (%s)", apKey), 12, btn.x, btn.y, btn.w, btn.h, TEXT, 0.5)
         state.destBtnRect = btn
     end
 end
