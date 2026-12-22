@@ -132,7 +132,6 @@
     "script/Modules/NPC/Managers/MiningField.lua": 7,
     "script/Modules/NPC/Managers/NpcWarp.lua": 1,
     "script/Modules/NPC/PirateLord.lua": 2,
-    "script/Modules/NPC/PlayerFaction.lua": 1,
     "script/Modules/NPC/Polities.lua": 4,
     "script/Modules/NPC/PolityDoctrines.lua": 4,
     "script/Modules/NPC/Systems/NpcSystem.lua": 21,

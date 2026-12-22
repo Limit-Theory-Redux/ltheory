@@ -135,10 +135,17 @@ end
 ---@field ships ArmyShip[]
 ---@field actionTimer number
 ---@field lastReport string|nil
+---@field readiness number|nil 0..1 supply readiness (defaults to 1.0)
+---@field unpaidStreak integer|nil consecutive unpaid upkeep cycles
+---@field owedUpkeep number|nil fractional/unpaid upkeep ledger credits
 
 PlayerArmy.MAX_FLEETS = 6
 PlayerArmy.MAX_SHIPS_PER_FLEET = 12
 PlayerArmy.JUMP_TIME = 12.0 -- seconds per jump-gate transit on the galaxy map
+PlayerArmy.MIN_OFFENSIVE_READINESS = 0.50
+PlayerArmy.READINESS_DROP_PER_MIN = 0.20
+PlayerArmy.READINESS_GAIN_PER_MIN = 0.15
+PlayerArmy.DESERTION_STREAK = 3
 
 PlayerArmy.SQUADRON_ORDER = { "interceptor", "frigate", "cruiser", "carrier" }
 
@@ -257,6 +264,9 @@ function PlayerArmy:createFleet(name, systemId)
         ships = {},
         actionTimer = 0,
         lastReport = nil,
+        readiness = 1.0,
+        unpaidStreak = 0,
+        owedUpkeep = 0,
     }
     self.fleets[#self.fleets + 1] = fleet
     self.selectedFleetId = id
@@ -278,6 +288,25 @@ function PlayerArmy:disbandFleet(fleetId)
     return false
 end
 
+--- Clamped per-fleet supply readiness (0..1; defaults to 1.0 for legacy saves).
+---@param fleet ArmyFleet|nil
+---@return number
+function PlayerArmy.fleetReadiness(fleet)
+    if not fleet then return 1.0 end
+    local r = fleet.readiness
+    if type(r) ~= "number" then return 1.0 end
+    if r < 0 then return 0.0 end
+    if r > 1 then return 1.0 end
+    return r
+end
+
+--- Combat effectiveness multiplier derived from fleet readiness (0.25 at 0.0 .. 1.0 at 1.0).
+---@param fleet ArmyFleet|nil
+---@return number
+function PlayerArmy.readinessScale(fleet)
+    return 0.25 + 0.75 * PlayerArmy.fleetReadiness(fleet)
+end
+
 ---@param fleet ArmyFleet|nil
 ---@return number
 function PlayerArmy.fleetPower(fleet)
@@ -288,8 +317,9 @@ function PlayerArmy.fleetPower(fleet)
             total = total + s.power * math.max(0.25, s.hp / math.max(1, s.maxHp))
         end
     end
-    -- (stronger under a Vanguard Doctrine)
-    return math.floor(total * require("Modules.NPC.SovereignResearch"):scale("fleetPower") + 0.5)
+    -- Scale by per-fleet supply readiness and Vanguard Doctrine research
+    local scale = PlayerArmy.readinessScale(fleet) * require("Modules.NPC.SovereignResearch"):scale("fleetPower")
+    return math.floor(total * scale + 0.5)
 end
 
 ---@param fleet ArmyFleet|nil
@@ -462,6 +492,22 @@ function PlayerArmy:dispatch(fleetId, targetSystemId, order, galaxy)
         end
     end
 
+    if order == "raid" or order == "invade" then
+        local readiness = self.fleetReadiness(fleet)
+        if readiness < self.MIN_OFFENSIVE_READINESS then
+            return false, string.format("fleet readiness too low (%d%% < %d%%): fund upkeep first",
+                math.floor(readiness * 100 + 0.5), math.floor(self.MIN_OFFENSIVE_READINESS * 100 + 0.5))
+        end
+        local owner = Polities:ownerOf(targetSystemId)
+        if owner and not owner.isPlayer then
+            Polities:escalateHostility(Polities.PLAYER, owner.id, {
+                action = order,
+                systemId = targetSystemId,
+                exhaustion = 0.03,
+            })
+        end
+    end
+
     if fleet.systemId == targetSystemId then
         fleet.order = order
         fleet.targetSystemId = targetSystemId
@@ -469,6 +515,7 @@ function PlayerArmy:dispatch(fleetId, targetSystemId, order, galaxy)
         fleet.legProgress = 0
         fleet.actionTimer = 0
         fleet.lastReport = "Order set: " .. order:upper()
+        require("Modules.NPC.SovereignCampaign"):syncTheaters()
         return true, nil
     end
 
@@ -483,6 +530,7 @@ function PlayerArmy:dispatch(fleetId, targetSystemId, order, galaxy)
     fleet.actionTimer = 0
     local destName = galaxy.systems[targetSystemId] and galaxy.systems[targetSystemId].name or ("System " .. targetSystemId)
     fleet.lastReport = string.format("En route to %s (%d jump%s)", destName, #route, #route == 1 and "" or "s")
+    require("Modules.NPC.SovereignCampaign"):syncTheaters()
     return true, nil
 end
 
@@ -625,6 +673,8 @@ local function resolveFleetOrder(fleet, game)
         + hostility * (cfg.invadeHostilityWeight or DEFAULT_ARMY_CFG.invadeHostilityWeight)
         + coreBonus
 
+    local campaign = require("Modules.NPC.SovereignCampaign")
+
     if fleet.order == "raid" then
         local ratio = power / math.max(40, enemyPower)
         local drain = math.min(
@@ -646,6 +696,17 @@ local function resolveFleetOrder(fleet, game)
         local lost = applyAttrition(fleet, math.min(
             cfg.raidAttritionMax or DEFAULT_ARMY_CFG.raidAttritionMax,
             (cfg.raidAttritionFactor or DEFAULT_ARMY_CFG.raidAttritionFactor) / math.max(0.35, ratio)))
+        if owner and not owner.isPlayer then
+            Polities:escalateHostility(Polities.PLAYER, owner.id, {
+                action = "raid",
+                systemId = sysId,
+                game = game,
+                standingDelta = -0.02,
+                exhaustion = 0.02 + lost * 0.015,
+                attackerExhaustion = lost * 0.02,
+            })
+        end
+        campaign:recordOffscreenTick(sysId, fleet, drain, lost, false)
         local lostTxt = lost > 0 and string.format(", %d lost", lost) or ""
         local lootTxt = loot > 0 and string.format("+%d cr", loot) or "lanes already stripped"
         fleet.lastReport = string.format("Raided %s: -%d%% share, %s%s",
@@ -672,13 +733,28 @@ local function resolveFleetOrder(fleet, game)
             local lost = applyAttrition(fleet, math.min(
                 cfg.invadeAttritionMax or DEFAULT_ARMY_CFG.invadeAttritionMax,
                 (cfg.invadeAttritionFactor or DEFAULT_ARMY_CFG.invadeAttritionFactor) / math.max(0.45, ratio)))
+            if owner and not owner.isPlayer then
+                Polities:escalateHostility(Polities.PLAYER, owner.id, {
+                    action = "invade",
+                    systemId = sysId,
+                    game = game,
+                    standingDelta = -0.03,
+                    exhaustion = 0.025 + lost * 0.015,
+                    attackerExhaustion = lost * 0.02,
+                })
+            end
             local newCtrl = Polities:controlOf(sysId)
             local captureThreshold = cfg.invadeCaptureThreshold or DEFAULT_ARMY_CFG.invadeCaptureThreshold
             if newCtrl <= captureThreshold then
                 if PlayerFaction.founded then
                     if Polities:claimForPlayer(sysId, 0.72) then
+                        if owner and not owner.isPlayer then
+                            Polities:addExhaustion(owner.id, 0.12)
+                            Polities:addExhaustion(Polities.PLAYER, 0.04)
+                        end
                         fleet.order = "garrison"
                         fleet.lastReport = string.format("CAPTURED %s (%d lost)", sysName, lost)
+                        campaign:recordOffscreenTick(sysId, fleet, drain, lost, true)
                         game:alert("SYSTEM TAKEN", string.format("%s has taken %s for %s.",
                             fleet.name, sysName, PlayerFaction.name), PlayerFaction:color())
                     else
@@ -688,10 +764,12 @@ local function resolveFleetOrder(fleet, game)
                 else
                     fleet.order = "patrol"
                     fleet.lastReport = string.format("Broke %s garrison (found faction to claim)", sysName)
+                    campaign:recordOffscreenTick(sysId, fleet, drain, lost, false)
                     game:alert("GARRISON BROKEN", string.format("%s broke the garrison of %s. Found a faction to claim it.",
                         fleet.name, sysName), { 1.0, 0.84, 0.30 })
                 end
             else
+                campaign:recordOffscreenTick(sysId, fleet, drain, lost, false)
                 fleet.lastReport = string.format("Assaulting %s: enemy at %d%% (%d lost)",
                     sysName, math.floor(newCtrl * 100 + 0.5), lost)
                 game:logMessage(string.format("%s is winning in %s: %s holds %d%% of it now.",
@@ -702,6 +780,17 @@ local function resolveFleetOrder(fleet, game)
             -- Outgunned: take heavy attrition and small control dent
             Polities:fortify(sysId, -0.05)
             local lost = applyAttrition(fleet, cfg.invadeRepulsedAttrition or DEFAULT_ARMY_CFG.invadeRepulsedAttrition)
+            if owner and not owner.isPlayer then
+                Polities:escalateHostility(Polities.PLAYER, owner.id, {
+                    action = "invade",
+                    systemId = sysId,
+                    game = game,
+                    standingDelta = -0.02,
+                    exhaustion = 0.015,
+                    attackerExhaustion = 0.02 + lost * 0.02,
+                })
+            end
+            campaign:recordOffscreenTick(sysId, fleet, 0.05, lost, false)
             fleet.lastReport = string.format("Driven back at %s: its garrison is too strong (%d lost)",
                 sysName, lost)
             game:notify(string.format("%s is taking heavy fire in %s: the garrison there is too strong for it.",
@@ -719,23 +808,86 @@ local function resolveFleetOrder(fleet, game)
     end
 end
 
---- Whether `fleet` has at least one active live 3D ship in `game.armyRecords`.
+--- Remove one ship from a fleet on sustained upkeep default (mercenaries desert first).
 ---@param fleet ArmyFleet
----@param game Meridian
----@return boolean
-local function hasLiveArmyShips(fleet, game)
-    local records = game and game.armyRecords
-    if not records then return false end
-    for _, ship in ipairs(fleet.ships) do
-        local rec = records[ship.id]
-        if rec and not rec.dead and not rec.removed then
-            return true
+---@return ArmyShip|nil deserted
+local function desertOneShip(fleet)
+    if #fleet.ships == 0 then return nil end
+    for i = #fleet.ships, 1, -1 do
+        if not fleet.ships[i].commissioned then
+            return table.remove(fleet.ships, i)
         end
     end
-    return false
+    return table.remove(fleet.ships, #fleet.ships)
 end
 
---- Per-frame tick: jump transit, offscreen fleet combat/conquest, and upkeep.
+--- Settle per-fleet upkeep ledgers for `mins` elapsed minutes, updating readiness
+--- and triggering staged offensive halts and desertion on sustained default.
+---@param game Meridian
+---@param mins integer
+function PlayerArmy:settleFleetUpkeep(game, mins)
+    local shipsChanged = false
+    for _, fleet in ipairs(self.fleets) do
+        if #fleet.ships > 0 then
+            local perHour = self.fleetUpkeep(fleet)
+            local due = perHour * (mins / 60)
+            fleet.owedUpkeep = (fleet.owedUpkeep or 0) + due
+            local bill = math.floor(fleet.owedUpkeep)
+            if bill > 0 then
+                if PlayerWallet:remove(bill, "Fleet upkeep (" .. fleet.name .. ")") then
+                    fleet.owedUpkeep = math.max(0, fleet.owedUpkeep - bill)
+                    fleet.unpaidStreak = 0
+                    fleet.readiness = math.min(1.0, self.fleetReadiness(fleet) + self.READINESS_GAIN_PER_MIN * mins)
+                else
+                    fleet.unpaidStreak = (fleet.unpaidStreak or 0) + mins
+                    fleet.readiness = math.max(0.0, self.fleetReadiness(fleet) - self.READINESS_DROP_PER_MIN * mins)
+                    local readyPct = math.floor(fleet.readiness * 100 + 0.5)
+                    fleet.lastReport = string.format("Upkeep unpaid (%d%% readiness)", readyPct)
+                    if game and game.notify then
+                        game:notify(string.format("%s upkeep unpaid: readiness at %d%%.", fleet.name, readyPct),
+                            { 1.0, 0.55, 0.25 })
+                    end
+                    -- Halt active offensive operations if readiness collapses
+                    if fleet.readiness < 0.25 and (fleet.order == "raid" or fleet.order == "invade") then
+                        fleet.order = "idle"
+                        fleet.route = nil
+                        fleet.lastReport = "Offensive halted: upkeep unpaid"
+                    end
+                    -- Staged desertion on sustained default
+                    if fleet.unpaidStreak >= self.DESERTION_STREAK then
+                        local losses = math.min(#fleet.ships, math.max(1, math.floor(mins)))
+                        for _ = 1, losses do
+                            local gone = desertOneShip(fleet)
+                            if gone then
+                                shipsChanged = true
+                                if game and game.alert then
+                                    game:alert("CREW DESERTION",
+                                        string.format("%s deserted from %s: upkeep went unpaid.", gone.name, fleet.name),
+                                        { 1.0, 0.35, 0.28 })
+                                end
+                            end
+                        end
+                        if #fleet.ships == 0 then
+                            fleet.order = "idle"
+                            fleet.route = nil
+                            fleet.owedUpkeep = 0
+                            fleet.unpaidStreak = 0
+                            fleet.lastReport = "Disbanded: all crews deserted"
+                        end
+                    end
+                end
+            else
+                fleet.unpaidStreak = 0
+                fleet.readiness = math.min(1.0, self.fleetReadiness(fleet) + self.READINESS_GAIN_PER_MIN * mins)
+            end
+        end
+    end
+    if shipsChanged and game and game.syncArmyShips then
+        game:syncArmyShips()
+    end
+end
+
+--- Per-frame tick: jump transit, offscreen fleet combat/conquest, and per-fleet upkeep.
 ---@param game Meridian
 ---@param dt number
 function PlayerArmy:update(game, dt)
@@ -764,16 +916,15 @@ function PlayerArmy:update(game, dt)
     if #self.fleets == 0 then return end
     local galaxy = game.galaxy
 
-    -- Upkeep every 60s
+    -- Per-fleet upkeep ledger every 60s
     self.upkeepTimer = (self.upkeepTimer or 0) + dt
     if self.upkeepTimer >= 60 then
         local mins = math.floor(self.upkeepTimer / 60)
         self.upkeepTimer = self.upkeepTimer - mins * 60
-        local bill = math.floor(self:totalUpkeepPerHour() * (mins / 60) + 0.5)
-        if bill > 0 then
-            PlayerWallet:remove(bill, "Fleet army upkeep")
-        end
+        self:settleFleetUpkeep(game, mins)
     end
+
+    local campaign = require("Modules.NPC.SovereignCampaign")
 
     for _, fleet in ipairs(self.fleets) do
         if #fleet.ships > 0 then
@@ -793,6 +944,7 @@ function PlayerArmy:update(game, dt)
                         fleet.lastReport = string.format("Arrived in %s (%s)", sName, fleet.order:upper())
                         game:logMessage(string.format("%s has arrived in %s and is carrying out its orders (%s).",
                             fleet.name, sName, fleet.order), { 0.35, 0.88, 0.82 })
+                        campaign:syncTheaters()
                         -- If fleet arrived in the player's current system, sync live 3D ships
                         if fleet.systemId == game.currentSystemId and game.syncArmyShips then
                             game:syncArmyShips()
@@ -800,9 +952,9 @@ function PlayerArmy:update(game, dt)
                     end
                 end
             elseif fleet.order ~= "idle" then
-                local liveInSystem = fleet.systemId == game.currentSystemId
-                    and hasLiveArmyShips(fleet, game)
-                if not liveInSystem then
+                local isCampaignOrder = (fleet.order == "invade" or fleet.order == "raid" or fleet.order == "garrison")
+                local liveTheater = isCampaignOrder and campaign:isLiveTheater(fleet.systemId, game)
+                if not liveTheater then
                     local interval = (fleet.order == "invade") and (cfg.invadeInterval or DEFAULT_ARMY_CFG.invadeInterval)
                         or (fleet.order == "raid" and (cfg.raidInterval or DEFAULT_ARMY_CFG.raidInterval)
                         or (fleet.order == "garrison" and (cfg.garrisonInterval or DEFAULT_ARMY_CFG.garrisonInterval)
@@ -841,6 +993,9 @@ function PlayerArmy:snapshot()
             targetSystemId = f.targetSystemId, route = routeCopy,
             legProgress = f.legProgress or 0, ships = ships,
             actionTimer = f.actionTimer or 0, lastReport = f.lastReport,
+            readiness = self.fleetReadiness(f),
+            unpaidStreak = f.unpaidStreak or 0,
+            owedUpkeep = f.owedUpkeep or 0,
         }
     end
     ---@type table<integer, number>
@@ -880,6 +1035,7 @@ function PlayerArmy:restore(data)
     end
     for _, f in ipairs(data.fleets or {}) do
         if type(f) == "table" and f.id then
+            local ready = (type(f.readiness) == "number") and math.max(0.0, math.min(1.0, f.readiness)) or 1.0
             self.fleets[#self.fleets + 1] = {
                 id = f.id,
                 name = f.name or ("Fleet " .. tostring(f.id)),
@@ -891,6 +1047,9 @@ function PlayerArmy:restore(data)
                 ships = f.ships or {},
                 actionTimer = tonumber(f.actionTimer) or 0,
                 lastReport = f.lastReport,
+                readiness = ready,
+                unpaidStreak = math.floor(tonumber(f.unpaidStreak) or 0),
+                owedUpkeep = tonumber(f.owedUpkeep) or 0,
             }
         end
     end

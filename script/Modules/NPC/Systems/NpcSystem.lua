@@ -124,6 +124,8 @@ local CombatStatusHelper = require("Modules.Constructs.Systems.CombatStatusHelpe
 ---@field guards NpcRecord[]|nil the ships guarding it
 ---@field slot NpcPoint|nil a guard's place beside its charge, in the charge's frame
 ---@field siegeSystemId integer|nil the system a player faction's siege is for
+---@field campaignSystemId integer|nil the system a sovereign campaign defender belongs to
+---@field campaignRole string|nil "flagship"|"escort"|"defender" role within a sovereign campaign theater
 ---@field killer NpcRecord|nil the NPC that shot it down
 ---@field unit PlayerUnit|nil the player's own ship this flies as
 ---@field armyShip ArmyShip|nil live PlayerArmy warship record

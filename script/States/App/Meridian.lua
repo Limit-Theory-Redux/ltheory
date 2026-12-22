@@ -957,6 +957,11 @@ function Meridian:onCombatKill(event)
             self:logMessage(string.format("Your forces destroyed %s: bounty +%s", record.label,
                 PlayerWallet.format(bounty)), { 1.0, 0.85, 0.35 })
         end
+        if record then
+            require("Modules.NPC.SovereignCampaign"):onNpcKilled(self, record, false)
+            require("Modules.NPC.PlayerFaction"):onNpcKilled(self, record)
+            require("Modules.NPC.PirateLord"):onNpcKilled(self, record)
+        end
         return
     end
     if not self.playerShip or event.attacker ~= self.playerShip then return end
@@ -985,6 +990,7 @@ function Meridian:onCombatKill(event)
     -- Pirates down firm the realm's hold here; its navy down, the clan's
     Polities:onPlayerKill(record.faction)
     require("Modules.Economy.Managers.Relief"):onKill(self, record)
+    require("Modules.NPC.SovereignCampaign"):onNpcKilled(self, record, true)
     require("Modules.NPC.PlayerFaction"):onNpcKilled(self, record)
     require("Modules.NPC.PirateLord"):onNpcKilled(self, record)
     -- Killing a lawful ship is a crime; security's own the worst
@@ -1552,6 +1558,7 @@ function Meridian:onStateSim(data)
         Polities:update(dt, self.seed or 1)
         require("Modules.NPC.PlayerFaction"):update(self, dt)
         require("Modules.NPC.PlayerArmy"):update(self, dt)
+        require("Modules.NPC.SovereignCampaign"):update(self, dt)
         require("Modules.Economy.Managers.Relief"):update(self, dt)
         require("Modules.Economy.Managers.StationEquity"):update(self, dt)
         require("Modules.NPC.PirateLord"):update(self, dt)
