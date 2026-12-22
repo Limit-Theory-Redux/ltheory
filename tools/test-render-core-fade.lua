@@ -1,21 +1,20 @@
 --[[----------------------------------------------------------------------------
   test-render-core-fade: headless regression tests and steady-state benchmark
-  for RenderCoreSystem:buildPassLists body fade double-buffering and
+  for RenderCoreSystem:buildPassLists SceneList fade delegation and
   MERIDIAN_TIMED_PASSES environment variable caching.
 
   Verifies:
-    1. First-frame fadeVal == 0.0 for initially visible mesh entities.
-    2. Newly appearing entities fade in linearly from 1.0 to 0.0.
-    3. RenderComponent:appearAtOnce() / takeAppearAtOnce() skips fade-in once.
-    4. Hiding and re-showing an entity restarts fade-in from 1.0 (verifying
-       hash keys are cleared even with TableEx.lua's array-only table.clear).
-    5. Disabling fade (Config.render.fade.enabled = false or dt == 0) resets
-       self.bodyFade = nil so re-enabling preserves first-frame opacity (0.0).
-    6. Double-buffer reuse: self.bodyFade strictly alternates between
-       self.bodyFadeA and self.bodyFadeB.
-    7. MERIDIAN_TIMED_PASSES ('1', '0', nil) vs Config.render.debug.timedPasses
+    1. Lua bodyFade / bodyFadeA / bodyFadeB hash tables are removed.
+    2. scene:setFade(dt, seconds) is called before scene:reset() with the
+       configured fade duration (or 0 when disabled / dt == 0).
+    3. RenderComponent:appearAtOnce() / takeAppearAtOnce() calls
+       scene:showNow(entity.id) before scene:addBody() and clears atOnce.
+    4. Rigid-body entities use scene:addBody() (skipping when nil and
+       forwarding t.fade to timed lists), while non-rigid-body entities render
+       with fade == 0.0 via addTransform.
+    5. MERIDIAN_TIMED_PASSES ('1', '0', nil) vs Config.render.debug.timedPasses
        runtime toggling, with zero os.getenv calls during buildPassLists.
-    8. Steady-state benchmark: 1,000 frames x 500 visible mesh entities with
+    6. Steady-state benchmark: 1,000 frames x 500 visible mesh entities with
        zero os.getenv calls and stable Lua heap (collectgarbage('count')).
 
   Usage:
@@ -45,15 +44,36 @@
 ---@field itemCount integer
 ---@field transforms MockTransform[]
 ---@field items MockSceneItem[]
+---@field lastFadeDt number|nil
+---@field lastFadeSeconds number|nil
+---@field setFadeSeq integer
+---@field resetSeq integer
+---@field callSeq integer
+---@field showNowCount integer
+---@field showNowIds table<integer, boolean>
+---@field bodyFadeById table<integer, number>
+---@field skipBodyIds table<integer, boolean>
 ---@field reset fun(self: MockSceneList)
+---@field setFade fun(self: MockSceneList, dt: number, seconds: number)
+---@field showNow fun(self: MockSceneList, id: integer)
 ---@field setDots fun(self: MockSceneList, belowPx: number, abovePx: number, cullPx: number, pxPerRad: number)
+---@field addBody fun(self: MockSceneList, rb: RigidBody, scale: number, eye: Position, bound: number, id: integer): MockTransform|nil
 ---@field addTransform fun(self: MockSceneList): MockTransform
 ---@field addItem fun(self: MockSceneList, index: integer, mesh: Mesh, material: MaterialInstance, entity: MockEntity)
+
+---@class (exact) MockRigidBody
+---@field getPos fun(self: MockRigidBody, out: Position)
+---@field getToWorldMatrixInto fun()
+
+---@class (exact) MockRigidBodyComponent
+---@field getRigidBody fun(): MockRigidBody
+---@field getScale fun(): number
 
 ---@class MockEntity
 ---@field id integer
 ---@field _rend RenderComponent
----@field get fun(self: MockEntity, comp: Component): RenderComponent|nil
+---@field _rbc MockRigidBodyComponent|nil
+---@field get fun(self: MockEntity, comp: Component): RenderComponent|MockRigidBodyComponent|nil
 
 local benchOnly = false
 ---@type string[]
@@ -179,11 +199,39 @@ local function createSceneList()
         itemCount = 0,
         transforms = {},
         items = {},
+        lastFadeDt = nil,
+        lastFadeSeconds = nil,
+        setFadeSeq = 0,
+        resetSeq = 0,
+        callSeq = 0,
+        showNowCount = 0,
+        showNowIds = {},
+        bodyFadeById = {},
+        skipBodyIds = {},
+        setFade = function(self, dt, seconds)
+            self.callSeq = self.callSeq + 1
+            self.setFadeSeq = self.callSeq
+            self.lastFadeDt = dt
+            self.lastFadeSeconds = seconds
+        end,
+        showNow = function(self, id)
+            self.showNowCount = self.showNowCount + 1
+            self.showNowIds[id] = true
+        end,
         reset = function(self)
+            self.callSeq = self.callSeq + 1
+            self.resetSeq = self.callSeq
             self.transformCount = 0
             self.itemCount = 0
         end,
         setDots = function() end,
+        addBody = function(self, _rb, scale, _eye, _bound, id)
+            if self.skipBodyIds[id] then return nil end
+            local t = self:addTransform()
+            t.scale = scale
+            t.fade = self.bodyFadeById[id] or 0.0
+            return t
+        end,
         addTransform = function(self)
             local n = self.transformCount + 1
             self.transformCount = n
@@ -191,6 +239,8 @@ local function createSceneList()
             if not t then
                 t = { cx = 0, cy = 0, cz = 0, scale = -1, fade = 0, index = n, world = { m = {} } }
                 self.transforms[n] = t
+            else
+                t.fade = 0
             end
             return t
         end,
@@ -278,23 +328,43 @@ end
 
 local defaultMaterial = ({ blend = 1 }) --[[@as MaterialInstance]]
 local timedMaterial = ({ blend = 1, timedPass = "rings" }) --[[@as MaterialInstance]]
-local defaultMesh = ({ name = "hull" }) --[[@as Mesh]]
+local defaultMesh = ({
+    name = "hull",
+    getCenter = function() return { length = function() return 0 end } end,
+    getRadius = function() return 1 end,
+}) --[[@as Mesh]]
 
 ---@param id integer
 ---@param material MaterialInstance|nil
 ---@param atOnce boolean
+---@param withRigidBody? boolean
 ---@return MockEntity, RenderComponent
-local function makeEntity(id, material, atOnce)
+local function makeEntity(id, material, atOnce, withRigidBody)
     local rend = RenderComp({ { mesh = defaultMesh, material = material or defaultMaterial } })
     if atOnce then
         rend:appearAtOnce()
+    end
+    local rbc = nil
+    if withRigidBody then
+        local rb = {
+            getPos = function(_self, out)
+                out.x, out.y, out.z = 0, 0, -10
+            end,
+            getToWorldMatrixInto = function() end,
+        }
+        rbc = {
+            getRigidBody = function() return rb end,
+            getScale = function() return 1.0 end,
+        }
     end
     ---@type MockEntity
     local ent = {
         id = id,
         _rend = rend,
+        _rbc = rbc,
         get = function(self, comp)
             if comp == RenderComp then return self._rend end
+            if comp == MockRigidBodyComp then return self._rbc end
             return nil
         end,
     }
@@ -393,99 +463,73 @@ if benchOnly then
 end
 
 --------------------------------------------------------------------------------
--- 1. First-frame opacity, newly appearing fade-in, appearAtOnce, hide/reappear
+-- 1. SceneList fade delegation, showNow, addBody, and non-RB fallback
 --------------------------------------------------------------------------------
 do
     local sys = loadRenderCoreSystem(nil)
     local loadEnvCalls = getenvCounts["MERIDIAN_TIMED_PASSES"] or 0
     check("MERIDIAN_TIMED_PASSES read once at module load", loadEnvCalls == 1, loadEnvCalls)
 
-    check("bodyFade starts nil", sys.bodyFade == nil)
-    check("bodyFadeA and bodyFadeB are distinct preallocated tables",
-        type(sys.bodyFadeA) == "table" and type(sys.bodyFadeB) == "table" and sys.bodyFadeA ~= sys.bodyFadeB)
+    check("bodyFade removed from RenderCoreSystem", rawget(sys, "bodyFade") == nil)
+    check("bodyFadeA removed from RenderCoreSystem", rawget(sys, "bodyFadeA") == nil)
+    check("bodyFadeB removed from RenderCoreSystem", rawget(sys, "bodyFadeB") == nil)
 
     mockConfig.render.fade.enabled = true
     mockConfig.render.fade.seconds = 0.25
     mockConfig.render.debug.timedPasses = false
 
-    local e1, r1 = makeEntity(101, defaultMaterial, false)
-    local e2, _ = makeEntity(202, defaultMaterial, false)
-    activeEntities = { e1, e2 }
+    local eNonRb, _ = makeEntity(101, defaultMaterial, false, false)
+    local eBody, _ = makeEntity(202, defaultMaterial, false, true)
+    local eAtOnce, rAtOnce = makeEntity(303, defaultMaterial, true, true)
+    local eSkipped, _ = makeEntity(404, defaultMaterial, false, true)
+    local eTimed, _ = makeEntity(505, timedMaterial, false, true)
+    activeEntities = { eNonRb, eBody, eAtOnce, eSkipped, eTimed }
+
+    local mockScene = asMockScene(sys.scene)
+    mockScene.bodyFadeById[202] = 0.4
+    mockScene.bodyFadeById[303] = 0.0
+    mockScene.bodyFadeById[505] = 0.6
+    mockScene.skipBodyIds[404] = true
 
     resetGetenvCounts()
 
-    -- Frame 1: initially visible entities render at fadeVal == 0.0 (no pop-in).
+    -- Frame 1: setFade called before reset, showNow called for appearAtOnce,
+    -- skipped addBody omitted, non-RB renders at fade 0.0.
     sys:buildPassLists(0.05)
+    check("frame 1: setFade called before reset", mockScene.setFadeSeq < mockScene.resetSeq)
+    check("frame 1: setFade received dt=0.05", approx(mockScene.lastFadeDt or -1, 0.05), mockScene.lastFadeDt)
+    check("frame 1: setFade received seconds=0.25",
+        approx(mockScene.lastFadeSeconds or -1, 0.25), mockScene.lastFadeSeconds)
+    check("frame 1: showNow called once for appearAtOnce RB entity",
+        mockScene.showNowCount == 1 and mockScene.showNowIds[303] == true, mockScene.showNowCount)
+    check("frame 1: takeAppearAtOnce cleared atOnce", rAtOnce.atOnce == nil)
+
     local f1 = fadeByEntityId(sys.scene)
-    check("frame 1: e1 fadeVal == 0.0", approx(f1[101], 0.0), f1[101])
-    check("frame 1: e2 fadeVal == 0.0", approx(f1[202], 0.0), f1[202])
-    check("frame 1: self.bodyFade uses bodyFadeA", sys.bodyFade == sys.bodyFadeA)
+    check("frame 1: non-RB eNonRb renders at fade 0.0", approx(f1[101], 0.0), f1[101])
+    check("frame 1: RB eBody preserves SceneList fade 0.4", approx(f1[202], 0.4), f1[202])
+    check("frame 1: RB eAtOnce renders at fade 0.0", approx(f1[303], 0.0), f1[303])
+    check("frame 1: nil addBody eSkipped not submitted", f1[404] == nil, f1[404])
 
-    -- Frame 2: e3 appears normally (fadeVal == 1.0), e4 appears with appearAtOnce (fadeVal == 0.0).
-    local e3, _ = makeEntity(303, defaultMaterial, false)
-    local e4, r4 = makeEntity(404, defaultMaterial, true)
-    activeEntities = { e1, e2, e3, e4 }
-
+    -- Frame 2: timed pass forwards t.fade from SceneList:addBody.
+    mockConfig.render.debug.timedPasses = true
     sys:buildPassLists(0.05)
-    local f2 = fadeByEntityId(sys.scene)
-    check("frame 2: existing e1 stays 0.0", approx(f2[101], 0.0), f2[101])
-    check("frame 2: new e3 starts fade-in at 1.0", approx(f2[303], 1.0), f2[303])
-    check("frame 2: appearAtOnce e4 starts at 0.0", approx(f2[404], 0.0), f2[404])
-    check("frame 2: takeAppearAtOnce cleared e4.atOnce", r4.atOnce == nil)
-    check("frame 2: self.bodyFade swaps to bodyFadeB", sys.bodyFade == sys.bodyFadeB)
+    local rings = sys.timedLists["Opaque.rings"]
+    check("frame 2: timed list created and used", rings ~= nil and rings.used == true)
+    local fTimed = fadeByEntityId(rings.list)
+    check("frame 2: timed list received t.fade == 0.6", approx(fTimed[505], 0.6), fTimed[505])
+    mockConfig.render.debug.timedPasses = false
 
-    -- Frame 3: dt = 0.10 -> fadeStep = 0.10 / 0.25 = 0.40 -> e3 fades to 0.60.
-    sys:buildPassLists(0.10)
-    local f3 = fadeByEntityId(sys.scene)
-    check("frame 3: e3 fades from 1.0 to 0.6", approx(f3[303], 0.6), f3[303])
-    check("frame 3: self.bodyFade swaps back to bodyFadeA", sys.bodyFade == sys.bodyFadeA)
-
-    -- Frame 4: dt = 0.20 -> fadeStep = 0.80 -> e3 clamps to 0.0.
-    sys:buildPassLists(0.20)
-    local f4 = fadeByEntityId(sys.scene)
-    check("frame 4: e3 clamps to 0.0", approx(f4[303], 0.0), f4[303])
-    check("frame 4: self.bodyFade swaps to bodyFadeB", sys.bodyFade == sys.bodyFadeB)
-
-    -- Frame 5: hide e1 -> e1 is omitted from bodyFadeA.
-    r1:setVisible(false)
-    sys:buildPassLists(0.05)
-    local f5 = fadeByEntityId(sys.scene)
-    check("frame 5: hidden e1 not submitted", f5[101] == nil, f5[101])
-    check("frame 5: hidden e1 not present in active bodyFade",
-        sys.bodyFade ~= nil and sys.bodyFade[101] == nil,
-        sys.bodyFade and sys.bodyFade[101])
-
-    -- Frame 6: show e1 again -> must fade in from 1.0 (not stale 0.0 from bodyFadeB!).
-    r1:setVisible(true)
-    sys:buildPassLists(0.05)
-    local f6 = fadeByEntityId(sys.scene)
-    check("frame 6: reappearing e1 starts fade-in at 1.0", approx(f6[101], 1.0), f6[101])
-
-    -- Frame 7: e1 continues fading down.
-    sys:buildPassLists(0.05)
-    local f7 = fadeByEntityId(sys.scene)
-    check("frame 7: reappearing e1 fades to 0.8", approx(f7[101], 0.8), f7[101])
-
-    -- Frame 8: disable fade -> self.bodyFade resets to nil, all visible render at 0.0.
+    -- Frame 3: disabling fade passes seconds = 0 to setFade.
     mockConfig.render.fade.enabled = false
     sys:buildPassLists(0.05)
-    local f8 = fadeByEntityId(sys.scene)
-    check("frame 8: fade disabled sets bodyFade = nil", sys.bodyFade == nil)
-    check("frame 8: fade disabled renders at 0.0", approx(f8[101], 0.0), f8[101])
+    check("frame 3: fade disabled passes seconds == 0",
+        approx(mockScene.lastFadeSeconds or -1, 0.0), mockScene.lastFadeSeconds)
 
-    -- Frame 9: re-enable fade with a brand new entity e5 -> prevFade is nil so all render at 0.0.
+    -- Frame 4: dt == 0 passes dt = 0 to setFade.
     mockConfig.render.fade.enabled = true
-    local e5, _ = makeEntity(505, defaultMaterial, false)
-    activeEntities = { e1, e2, e3, e4, e5 }
-    sys:buildPassLists(0.05)
-    local f9 = fadeByEntityId(sys.scene)
-    check("frame 9: re-enabled fade treats all visible entities as first-frame (0.0)",
-        approx(f9[101], 0.0) and approx(f9[505], 0.0), tostring(f9[101]) .. ", " .. tostring(f9[505]))
-    check("frame 9: self.bodyFade reuses bodyFadeA", sys.bodyFade == sys.bodyFadeA)
-
-    -- Frame 10: dt == 0 disables fade for that frame and resets self.bodyFade = nil.
     sys:buildPassLists(0)
-    check("frame 10: dt == 0 resets bodyFade = nil", sys.bodyFade == nil)
+    check("frame 4: dt == 0 passes dt == 0",
+        approx(mockScene.lastFadeDt or -1, 0.0), mockScene.lastFadeDt)
 
     -- Zero os.getenv calls during all buildPassLists frames.
     check("zero os.getenv(MERIDIAN_TIMED_PASSES) calls across buildPassLists",

@@ -940,6 +940,8 @@
 ---@field public SceneList_Prepare fun(p1: SceneList|ffi.cdata*, r: Renderer|ffi.cdata*, blend: number, cull: boolean): integer
 ---@field public SceneList_Reset fun(p1: SceneList|ffi.cdata*)
 ---@field public SceneList_SetDots fun(p1: SceneList|ffi.cdata*, belowPx: number, abovePx: number, cullPx: number, pxPerRad: number)
+---@field public SceneList_SetFade fun(p1: SceneList|ffi.cdata*, dt: number, seconds: number)
+---@field public SceneList_ShowNow fun(p1: SceneList|ffi.cdata*, id: number|uint64)
 ---@field public SceneList_Users fun(p1: SceneList|ffi.cdata*): ffi.cdata*
 ---@field public SceneList_Visible fun(p1: SceneList|ffi.cdata*): ffi.cdata*
 ---@field public ScopeTimers_Begin fun(p1: ScopeTimers|ffi.cdata*, slot: number)

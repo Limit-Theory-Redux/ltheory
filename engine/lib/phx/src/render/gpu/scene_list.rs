@@ -16,7 +16,7 @@
 //! per-draw callbacks (Lua) run between them without a C-to-Lua call:
 //! `ffi_ext/SceneList.lua` provides `list:submit(pass, blend, cull)`.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use glam::{Mat4, Vec3};
 
@@ -90,6 +90,20 @@ struct DotRule {
 struct FarDot {
     pos: Vec3,
     px: f32,
+    opacity: f32,
+}
+
+/// Per-body fade-in and mesh-to-dot cross-fade state across frames.
+#[derive(Debug, Clone, Copy)]
+struct Presence {
+    /// Overall presence (0 = invisible, 1 = fully present).
+    shown: f32,
+    /// Mesh weight (0 = mesh hidden, 1 = mesh fully shown).
+    mesh: f32,
+    /// Dot weight (0 = dot hidden, 1 = dot fully shown).
+    dot: f32,
+    /// Last `SceneList::frame` in which this body was seen.
+    frame: u64,
 }
 
 pub struct SceneList {
@@ -116,6 +130,12 @@ pub struct SceneList {
     dotted: HashSet<u64>,
     /// Entity IDs turned into dots last frame, for hysteresis.
     dotted_last: HashSet<u64>,
+    /// Per-body fade-in and mesh-to-dot cross-fade state, keyed by entity ID.
+    presence: HashMap<u64, Presence>,
+    /// Monotonic frame counter while fading is active (0 when fade is disabled).
+    frame: u64,
+    /// Per-frame fade step (`dt / seconds`), or 0.0 when fading is disabled.
+    fade_step: f32,
 }
 
 impl SceneList {
@@ -134,6 +154,9 @@ impl SceneList {
             dots: Vec::new(),
             dotted: HashSet::new(),
             dotted_last: HashSet::new(),
+            presence: HashMap::new(),
+            frame: 0,
+            fade_step: 0.0,
         }
     }
 
@@ -150,19 +173,25 @@ impl SceneList {
         std::mem::swap(&mut self.dotted, &mut self.dotted_last);
         self.dotted.clear();
         self.dots.clear();
+        if self.fade_step > 0.0 {
+            let prev = self.frame;
+            self.presence.retain(|_, p| p.frame == prev);
+            self.frame += 1;
+        }
     }
 
-    /// Test whether a body at camera-relative `pos` with world-space bounding
-    /// `radius` should be replaced by a screen-space dot. Returns `true` if
-    /// replaced (the caller should skip submitting its meshes).
-    pub fn far_dot(&mut self, id: u64, pos: Vec3, radius: f32) -> bool {
+    /// Classify a body at camera-relative `pos` with world-space bounding
+    /// `radius` for far-body dot substitution. Returns `(is_dot, px)`, where
+    /// `px` is the projected screen-space radius in pixels (0 when dots are
+    /// disabled or the camera is inside the bounding sphere).
+    pub fn far_dot(&mut self, id: u64, pos: Vec3, radius: f32) -> (bool, f32) {
         if self.dot_rule.below_px <= 0.0 || radius <= 0.0 {
-            return false;
+            return (false, 0.0);
         }
         let dist = pos.length();
         // Never convert a body into a dot when the camera is inside its bounding sphere.
         if dist <= radius {
-            return false;
+            return (false, 0.0);
         }
         let px = (radius / dist) * self.dot_rule.px_per_rad;
         let threshold = if self.dotted_last.contains(&id) {
@@ -170,19 +199,42 @@ impl SceneList {
         } else {
             self.dot_rule.below_px
         };
-        if px < threshold {
+        let is_dot = px < threshold;
+        if is_dot {
             self.dotted.insert(id);
-            if px >= self.dot_rule.cull_px {
-                self.dots.push(FarDot { pos, px });
-            }
-            true
-        } else {
-            false
         }
+        (is_dot, px)
+    }
+
+    /// Advance per-body presence and mesh-to-dot cross-fade for `id`, returning
+    /// `(mesh_fade, dot_opacity)`.
+    /// `mesh_fade` is `1.0 - shown * mesh` (0 = opaque mesh, 1 = mesh hidden);
+    /// `dot_opacity` is `shown * dot` (0 = no dot, 1 = full dot).
+    pub fn body_fade(&mut self, id: u64, is_dot: bool) -> (f32, f32) {
+        if self.fade_step <= 0.0 {
+            return if is_dot { (1.0, 1.0) } else { (0.0, 0.0) };
+        }
+        let first_frame = self.frame <= 1;
+        let p = self.presence.entry(id).or_insert_with(|| Presence {
+            shown: if first_frame { 1.0 } else { 0.0 },
+            mesh: if is_dot { 0.0 } else { 1.0 },
+            dot: if is_dot { 1.0 } else { 0.0 },
+            frame: self.frame,
+        });
+        p.frame = self.frame;
+        p.shown = (p.shown + self.fade_step).min(1.0);
+        if is_dot {
+            p.mesh = (p.mesh - self.fade_step).max(0.0);
+            p.dot = (p.dot + self.fade_step).min(1.0);
+        } else {
+            p.mesh = (p.mesh + self.fade_step).min(1.0);
+            p.dot = (p.dot - self.fade_step).max(0.0);
+        }
+        (1.0 - p.shown * p.mesh, p.shown * p.dot)
     }
 
     /// Add a rigid body's transform to the list unless its bounding sphere is
-    /// behind the camera or replaced by a far-body dot.
+    /// behind the camera or fully faded out (e.g. replaced by a far-body dot).
     pub fn add_body(
         &mut self,
         r: &Renderer,
@@ -203,14 +255,28 @@ impl SceneList {
         } else {
             0.0
         };
+        let (is_dot, px) = if world_radius > 0.0 {
+            self.far_dot(id, pos, world_radius)
+        } else {
+            (false, 0.0)
+        };
+        let (mesh_fade, dot_opacity) = self.body_fade(id, is_dot);
+
         if world_radius > 0.0 {
             let view_z = r.data.camera.view.transform_point3(pos).z;
             if view_z > world_radius {
                 return None;
             }
-            if self.far_dot(id, pos, world_radius) {
-                return None;
-            }
+        }
+        if dot_opacity > 0.0 && px >= self.dot_rule.cull_px && px > 0.0 {
+            self.dots.push(FarDot {
+                pos,
+                px,
+                opacity: dot_opacity,
+            });
+        }
+        if mesh_fade >= 1.0 {
+            return None;
         }
         let world = rb.get_to_world_matrix(eye).to_cols_array();
         let t = self.push_transform();
@@ -219,6 +285,7 @@ impl SceneList {
         t.cy = pos.y;
         t.cz = pos.z;
         t.scale = scale;
+        t.fade = mesh_fade;
         Some(t)
     }
 
@@ -484,6 +551,35 @@ impl SceneList {
         self.stats.culled
     }
 
+    /// Configure per-body fade-in and mesh-to-dot cross-fade timing.
+    /// Call before `reset()` each frame. `dt <= 0` or `seconds <= 0` disables
+    /// fading and clears tracked presence state.
+    pub fn set_fade(&mut self, dt: f32, seconds: f32) {
+        if dt > 0.0 && seconds > 0.0 {
+            self.fade_step = dt / seconds;
+        } else {
+            self.fade_step = 0.0;
+            self.presence.clear();
+            self.frame = 0;
+        }
+    }
+
+    /// Mark body `id` as immediately present so it appears without fading in.
+    pub fn show_now(&mut self, id: u64) {
+        self.presence
+            .entry(id)
+            .and_modify(|p| {
+                p.shown = 1.0;
+                p.frame = self.frame;
+            })
+            .or_insert(Presence {
+                shown: 1.0,
+                mesh: 1.0,
+                dot: 0.0,
+                frame: self.frame,
+            });
+    }
+
     /// Configure screen-space far-body dot substitution.
     /// `below_px <= 0` or `px_per_rad <= 0` disables dot substitution.
     pub fn set_dots(&mut self, below_px: f32, above_px: f32, cull_px: f32, px_per_rad: f32) {
@@ -538,7 +634,7 @@ impl SceneList {
                 ratio * ratio
             } else {
                 1.0
-            };
+            } * dot.opacity;
             let color = Color {
                 r: cr,
                 g: cg,
@@ -724,57 +820,107 @@ mod tests {
         list.set_dots(1.5, 2.25, 0.15, 100.0);
 
         // Frame 1: dist = 100 => px = 1.0 < below_px (1.5) -> becomes dot.
-        assert!(list.far_dot(1, Vec3::new(0.0, 0.0, -100.0), 1.0));
+        let (is_dot, px) = list.far_dot(1, Vec3::new(0.0, 0.0, -100.0), 1.0);
+        assert!(is_dot && (px - 1.0).abs() < 1e-5);
         // Inside bounding sphere (dist <= radius) must never become a dot.
-        assert!(!list.far_dot(2, Vec3::new(0.0, 0.0, -0.5), 1.0));
-        assert!(!list.far_dot(3, Vec3::new(0.0, 0.0, -1.0), 1.0));
-        assert_eq!((list.get_dotted_count(), list.get_dot_count()), (1, 1));
+        assert_eq!(
+            list.far_dot(2, Vec3::new(0.0, 0.0, -0.5), 1.0),
+            (false, 0.0)
+        );
+        assert_eq!(
+            list.far_dot(3, Vec3::new(0.0, 0.0, -1.0), 1.0),
+            (false, 0.0)
+        );
+        assert_eq!(list.get_dotted_count(), 1);
 
         // Frame 2: reset swaps dotted into dotted_last.
         list.reset();
         // dist = 50 => px = 2.0, between below_px (1.5) and above_px (2.25):
         // id 1 was dotted last frame so it stays a dot; id 4 was not so it stays a mesh.
-        assert!(list.far_dot(1, Vec3::new(0.0, 0.0, -50.0), 1.0));
-        assert!(!list.far_dot(4, Vec3::new(0.0, 0.0, -50.0), 1.0));
-        assert_eq!((list.get_dotted_count(), list.get_dot_count()), (1, 1));
+        assert!(list.far_dot(1, Vec3::new(0.0, 0.0, -50.0), 1.0).0);
+        let (is_dot4, px4) = list.far_dot(4, Vec3::new(0.0, 0.0, -50.0), 1.0);
+        assert!(!is_dot4 && (px4 - 2.0).abs() < 1e-5);
+        assert_eq!(list.get_dotted_count(), 1);
 
         // Frame 3: id 1 moves closer (dist = 40 => px = 2.5 >= above_px) -> becomes mesh.
         list.reset();
-        assert!(!list.far_dot(1, Vec3::new(0.0, 0.0, -40.0), 1.0));
-        assert_eq!((list.get_dotted_count(), list.get_dot_count()), (0, 0));
+        let (is_dot1, px1) = list.far_dot(1, Vec3::new(0.0, 0.0, -40.0), 1.0);
+        assert!(!is_dot1 && (px1 - 2.5).abs() < 1e-5);
+        assert_eq!(list.get_dotted_count(), 0);
 
         // Frame 4: id 1 moves back into hysteresis band (px = 2.0) -> stays mesh.
         list.reset();
-        assert!(!list.far_dot(1, Vec3::new(0.0, 0.0, -50.0), 1.0));
+        assert!(!list.far_dot(1, Vec3::new(0.0, 0.0, -50.0), 1.0).0);
 
         // Clamping: above_px < below_px is clamped to below_px.
         list.set_dots(2.0, 1.0, 0.15, 100.0);
-        assert!(list.far_dot(9, Vec3::new(0.0, 0.0, -100.0), 1.0)); // px = 1.0 < 2.0
+        assert!(list.far_dot(9, Vec3::new(0.0, 0.0, -100.0), 1.0).0); // px = 1.0 < 2.0
         list.reset();
-        assert!(list.far_dot(9, Vec3::new(0.0, 0.0, -60.0), 1.0)); // px = 1.67 < clamped 2.0
+        assert!(list.far_dot(9, Vec3::new(0.0, 0.0, -60.0), 1.0).0); // px = 1.67 < clamped 2.0
         list.reset();
-        assert!(!list.far_dot(9, Vec3::new(0.0, 0.0, -40.0), 1.0)); // px = 2.5 >= clamped 2.0
+        assert!(!list.far_dot(9, Vec3::new(0.0, 0.0, -40.0), 1.0).0); // px = 2.5 >= clamped 2.0
     }
 
     #[test]
     fn tiny_dots_are_not_drawn_and_dots_are_off_by_default() {
         let mut list = SceneList::new();
-        // Off by default: even very far bodies stay meshes.
-        assert!(!list.far_dot(1, Vec3::new(0.0, 0.0, -10_000.0), 1.0));
+        // Off by default: even very far bodies stay meshes, and fade is disabled.
+        assert_eq!(
+            list.far_dot(1, Vec3::new(0.0, 0.0, -10_000.0), 1.0),
+            (false, 0.0)
+        );
+        assert_eq!(list.body_fade(1, false), (0.0, 0.0));
+        assert_eq!(list.body_fade(1, true), (1.0, 1.0));
         assert_eq!((list.get_dotted_count(), list.get_dot_count()), (0, 0));
 
         // Enable with cull_px = 0.15, px_per_rad = 100.0.
         list.set_dots(1.5, 2.25, 0.15, 100.0);
-        // dist = 1000 => px = 0.1 < cull_px (0.15): dotted (mesh skipped), but dot not queued.
-        assert!(list.far_dot(1, Vec3::new(0.0, 0.0, -1000.0), 1.0));
-        // dist = 100 => px = 1.0 >= cull_px: dotted and dot queued.
-        assert!(list.far_dot(2, Vec3::new(0.0, 0.0, -100.0), 1.0));
-        assert_eq!((list.get_dotted_count(), list.get_dot_count()), (2, 1));
+        let (is_dot1, px1) = list.far_dot(1, Vec3::new(0.0, 0.0, -1000.0), 1.0);
+        assert!(is_dot1 && px1 < 0.15);
+        let (is_dot2, px2) = list.far_dot(2, Vec3::new(0.0, 0.0, -100.0), 1.0);
+        assert!(is_dot2 && px2 >= 0.15);
+        assert_eq!(list.get_dotted_count(), 2);
 
-        // Disabling via set_dots(0, 0, 0, 0) turns dot substitution back off.
+        // Presence fade-in, show_now, mesh-to-dot cross-fade, and pruning.
+        list.set_fade(0.05, 0.25); // step = 0.2
+        list.reset(); // frame 1: initially visible bodies are immediately solid.
+        assert_eq!(list.body_fade(10, false), (0.0, 0.0));
+        assert_eq!(list.body_fade(11, true), (1.0, 1.0));
+
+        list.set_fade(0.05, 0.25);
+        list.reset(); // frame 2
+        // New body fades in from shown=0 -> 0.2 (mesh_fade=0.8).
+        let (mf, dop) = list.body_fade(12, false);
+        assert!((mf - 0.8).abs() < 1e-5 && dop == 0.0);
+        // show_now skips fade-in for a newly appearing body.
+        list.show_now(13);
+        assert_eq!(list.body_fade(13, false), (0.0, 0.0));
+        // Mesh-to-dot cross-fade on id 10 emits complementary fade and dot opacity.
+        let (mf10, dop10) = list.body_fade(10, true);
+        assert!((mf10 - 0.2).abs() < 1e-5 && (dop10 - 0.2).abs() < 1e-5);
+        // Dot-to-mesh cross-fade on id 11 emits complementary fade and dot opacity.
+        let (mf11, dop11) = list.body_fade(11, false);
+        assert!((mf11 - 0.8).abs() < 1e-5 && (dop11 - 0.8).abs() < 1e-5);
+
+        // Frame 3: id 10 stays seen (e.g. behind camera) while id 12 is unseen -> id 12 pruned.
+        list.set_fade(0.05, 0.25);
+        list.reset();
+        let (mf10_b, dop10_b) = list.body_fade(10, false); // back to mesh
+        assert!((mf10_b - 0.0).abs() < 1e-5 && dop10_b == 0.0);
+
+        list.set_fade(0.05, 0.25);
+        list.reset(); // frame 4: id 12 was absent on frame 3 so it must fade in again.
+        let (mf12_again, _) = list.body_fade(12, false);
+        assert!((mf12_again - 0.8).abs() < 1e-5);
+
+        // Disabling fade and dots resets presence and dot substitution.
+        list.set_fade(0.0, 0.25);
         list.reset();
         list.set_dots(0.0, 0.0, 0.0, 0.0);
-        assert!(!list.far_dot(1, Vec3::new(0.0, 0.0, -10_000.0), 1.0));
-        assert_eq!((list.get_dotted_count(), list.get_dot_count()), (0, 0));
+        assert_eq!(
+            list.far_dot(1, Vec3::new(0.0, 0.0, -10_000.0), 1.0),
+            (false, 0.0)
+        );
+        assert_eq!(list.body_fade(99, false), (0.0, 0.0));
     }
 }

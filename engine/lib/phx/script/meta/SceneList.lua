@@ -52,6 +52,17 @@ function SceneList:getVisible() end
 ---@return integer
 function SceneList:getCulled() end
 
+-- Configure per-body fade-in and mesh-to-dot cross-fade timing.
+-- Call before `reset()` each frame. `dt <= 0` or `seconds <= 0` disables
+-- fading and clears tracked presence state.
+---@param dt number
+---@param seconds number
+function SceneList:setFade(dt, seconds) end
+
+-- Mark body `id` as immediately present so it appears without fading in.
+---@param id integer|uint64
+function SceneList:showNow(id) end
+
 -- Configure screen-space far-body dot substitution.
 -- `below_px <= 0` or `px_per_rad <= 0` disables dot substitution.
 ---@param belowPx number
