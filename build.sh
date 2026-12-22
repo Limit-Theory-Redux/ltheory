@@ -72,8 +72,23 @@ else
     exit 1
 fi
 
-if [ -z "$PHX_VERSION" ]; then
-    export PHX_VERSION
+if [[ -z "${PHX_VERSION:-}" || -z "${PHX_VERSION//[[:space:]]/}" ]]; then
+    workspace_version=$(awk '
+        { sub(/\r$/, "") }
+        /^\[workspace\.package\][[:space:]]*(#.*)?$/ { in_section = 1; next }
+        /^\[/ { in_section = 0 }
+        in_section && /^[[:space:]]*version[[:space:]]*=[[:space:]]*"[^"]+"/ {
+            sub(/^[^=]*=[[:space:]]*"/, "")
+            sub(/".*/, "")
+            print
+            exit
+        }
+    ' Cargo.toml)
+    if [[ -z "${workspace_version//[[:space:]]/}" ]]; then
+        echo "Failed to determine [workspace.package] version from Cargo.toml" >&2
+        exit 1
+    fi
+    export PHX_VERSION="${workspace_version}-dev"
 fi
 
 # The stats/profiler server is a cargo feature of meridian (doc/STAT_SERVER.md)
