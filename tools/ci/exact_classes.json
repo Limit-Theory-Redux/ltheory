@@ -9,7 +9,7 @@
     "engine/lib/phx/script/meta_manual/FfiCommon.lua": 6,
     "engine/lib/phx/script/meta_manual/FfiMetatable.lua": 4,
     "engine/lib/phx/script/meta_manual/FfiStructs.lua": 3,
-    "engine/lib/phx/script/meta_manual/Globals.lua": 99,
+    "engine/lib/phx/script/meta_manual/Globals.lua": 70,
     "engine/lib/phx/script/meta_manual/Int64.lua": 2,
     "engine/lib/phx/script/meta_manual/MathTypes.lua": 24,
     "engine/lib/phx/script/meta_manual/RenderExt.lua": 35,

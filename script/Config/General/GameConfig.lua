@@ -18,18 +18,6 @@ Config.game = {
 
     enemies                = 0,
 
-    autonavRanges          = { 200, -- Unknown
-        0,                          -- Reserved
-        0,                          -- Star Sector
-        0,                          -- Star System
-        2000,                       -- Zone
-        1e7,                        -- Star (TODO: radius + offset)
-        10000,                      -- Planet (TODO: radius + offset)
-        300,                        -- Asteroid
-        500,                        -- Jumpgate
-        2000,                       -- Station
-        100 },                      -- Ship
-
     shipFlight = (function()
         local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 
