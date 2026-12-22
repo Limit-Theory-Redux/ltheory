@@ -58,6 +58,45 @@ local KIND_LABEL = {
 ---@type table<string, number>
 local measuredBodyH = {}
 
+---@type number|nil
+local cachedPillMaxW = nil
+---@type number|nil
+local cachedPillScale = nil
+---@type { id: string, label: string }[][]|nil
+local cachedPillRows = nil
+
+---@param pillFont Font
+---@param maxInnerW number
+---@param s number
+---@param pillGap number
+---@return { id: string, label: string }[][]
+local function wrappedFilterPillRows(pillFont, maxInnerW, s, pillGap)
+    if cachedPillRows and cachedPillMaxW == maxInnerW and cachedPillScale == s then
+        return cachedPillRows
+    end
+    ---@type { id: string, label: string }[][]
+    local rows = {}
+    ---@type { id: string, label: string }[]
+    local curRow = {}
+    local curW = 0
+    for _, pill in ipairs(GalaxyMap.FILTER_PILLS) do
+        local pw = math.ceil(pillFont:getSize(pill.label).z) + 18
+        if #curRow > 0 and curW + pillGap + pw > maxInnerW then
+            rows[#rows + 1] = curRow
+            curRow = { pill }
+            curW = pw
+        else
+            curRow[#curRow + 1] = pill
+            curW = (#curRow == 1) and pw or (curW + pillGap + pw)
+        end
+    end
+    if #curRow > 0 then rows[#rows + 1] = curRow end
+    cachedPillMaxW = maxInnerW
+    cachedPillScale = s
+    cachedPillRows = rows
+    return rows
+end
+
 ---@param key string
 ---@param needY number
 ---@param scale number
@@ -205,23 +244,7 @@ local function drawGalaxySearchAndFilters(state, s, maxInnerW, interactive, rect
     local pillFont = E.font(12, "medium", s)
     local pillGap = 6
     local active = state.filter or "all"
-    ---@type { id: string, label: string }[][]
-    local rows = {}
-    ---@type { id: string, label: string }[]
-    local curRow = {}
-    local curW = 0
-    for _, pill in ipairs(GalaxyMap.FILTER_PILLS) do
-        local pw = math.ceil(pillFont:getSize(pill.label).z) + 18
-        if #curRow > 0 and curW + pillGap + pw > maxInnerW then
-            rows[#rows + 1] = curRow
-            curRow = { pill }
-            curW = pw
-        else
-            curRow[#curRow + 1] = pill
-            curW = (#curRow == 1) and pw or (curW + pillGap + pw)
-        end
-    end
-    if #curRow > 0 then rows[#rows + 1] = curRow end
+    local rows = wrappedFilterPillRows(pillFont, maxInnerW, s, pillGap)
 
     ---@type string|nil
     local clickedId = nil

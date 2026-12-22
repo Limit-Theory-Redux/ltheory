@@ -95,8 +95,10 @@ local PICK_RADIUS = 18 -- pixels
 
 local COLORS = {
     background = Color(0.016, 0.024, 0.04, 1.0),
+    grid       = Color(0.25, 0.72, 0.82, 0.055),
     link       = Color(1.0, 1.0, 1.0, 0.14),
     routeLink  = Color(0.25, 0.82, 0.75, 0.9),
+    jumpReach  = Color(0.25, 0.85, 0.78, 0.38),
     system     = { 0.85, 0.88, 0.95 },
     visited    = { 0.45, 0.75, 1.0 },
     current    = { 0.3, 1.0, 0.4 },
@@ -104,6 +106,40 @@ local COLORS = {
     selected   = Color(1.0, 0.3, 0.3, 1.0),
     hovered    = Color(0.25, 0.82, 0.75, 0.92),
 }
+
+local SHARE_ARC_SEGS = 40
+---@type number[]
+local SHARE_ARC_COS1 = {}
+---@type number[]
+local SHARE_ARC_SIN1 = {}
+---@type number[]
+local SHARE_ARC_COS2 = {}
+---@type number[]
+local SHARE_ARC_SIN2 = {}
+do
+    local a0 = -math.pi / 2
+    local twoPi = 2 * math.pi
+    for k = 0, SHARE_ARC_SEGS - 1 do
+        local idx = k + 1
+        local t1 = a0 + k / SHARE_ARC_SEGS * twoPi
+        local t2 = a0 + (k + 0.8) / SHARE_ARC_SEGS * twoPi
+        SHARE_ARC_COS1[idx] = math.cos(t1)
+        SHARE_ARC_SIN1[idx] = math.sin(t1)
+        SHARE_ARC_COS2[idx] = math.cos(t2)
+        SHARE_ARC_SIN2[idx] = math.sin(t2)
+    end
+end
+
+---@type table<integer, boolean>
+local scratchOnRoute = {}
+---@type table<integer, boolean>
+local scratchRouteLinks = {}
+---@type table<integer, BountyContract>
+local scratchBountyIn = {}
+---@type table<integer, Contract>
+local scratchContractIn = {}
+---@type table<integer, boolean>
+local scratchMatchedById = {}
 
 ---@return GalaxyMapState
 function GalaxyMap:create()
@@ -425,21 +461,24 @@ end
 ---@param systemId integer
 ---@param alpha number
 local function shareArcs(px, py, rad, systemId, alpha)
-    local segs = 40
-    local a0 = -math.pi / 2
     ---@type integer
     local done = 0
     local list = Polities:sharesOf(systemId)
     for i, sh in ipairs(list) do
         ---@type integer
-        local n = i == #list and (segs - done) or math.floor(sh.share * segs + 0.5)
+        local n = i == #list and (SHARE_ARC_SEGS - done) or math.floor(sh.share * SHARE_ARC_SEGS + 0.5)
         if n > 0 then
             local _, c = Polities:holderName(sh.id)
             local a = (sh.id == Polities.PLAYER and 0.95 or 0.55) * alpha
-            for k = done, done + n - 1 do
-                local t1, t2 = a0 + k / segs * 2 * math.pi, a0 + (k + 0.8) / segs * 2 * math.pi
-                DrawEx.Line(px + math.cos(t1) * rad, py + math.sin(t1) * rad,
-                    px + math.cos(t2) * rad, py + math.sin(t2) * rad, Color(c[1], c[2], c[3], a))
+            local col = Color(c[1], c[2], c[3], a)
+            local last = math.min(SHARE_ARC_SEGS - 1, done + n - 1)
+            for k = done, last do
+                local idx = k + 1
+                DrawEx.Line(
+                    px + SHARE_ARC_COS1[idx] * rad, py + SHARE_ARC_SIN1[idx] * rad,
+                    px + SHARE_ARC_COS2[idx] * rad, py + SHARE_ARC_SIN2[idx] * rad,
+                    col
+                )
             end
             done = done + n
         end
@@ -601,9 +640,9 @@ local function shownRoute(state)
     return state.course
 end
 
----@type { nx: number, ny: number, a: number, sz: number }[]|nil
+---@type { nx: number, ny: number, a: number, sz: number, col: Color }[]|nil
 local BG_STARS = nil
----@return { nx: number, ny: number, a: number, sz: number }[]
+---@return { nx: number, ny: number, a: number, sz: number, col: Color }[]
 local function ensureBgStars()
     if BG_STARS then return BG_STARS end
     BG_STARS = {}
@@ -620,7 +659,7 @@ local function ensureBgStars()
         local v3 = (v2 * 1103515245 + 12345) % 2147483648
         local a = 0.08 + ((v3 % 22) / 100)
         v = v3
-        BG_STARS[i] = { nx = nx, ny = ny, a = a, sz = (i % 5 == 0) and 2.0 or 1.2 }
+        BG_STARS[i] = { nx = nx, ny = ny, a = a, sz = (i % 5 == 0) and 2.0 or 1.2, col = Color(0.75, 0.88, 1.0, a) }
     end
     return BG_STARS
 end
@@ -645,12 +684,12 @@ function GalaxyMap:draw(state, x, y, sx, sy)
     for _, st in ipairs(ensureBgStars()) do
         local bx = x + st.nx * sx
         local by = topY + st.ny * (sy - topH)
-        DrawEx.SimpleRect(bx, by, st.sz, st.sz, Color(0.75, 0.88, 1.0, st.a))
+        DrawEx.SimpleRect(bx, by, st.sz, st.sz, st.col)
     end
 
     -- Subtle holographic blueprint sector grid + edge coordinates (A..L / 01..08)
     local gridStep = 120
-    local gridCol = Color(0.25, 0.72, 0.82, 0.055)
+    local gridCol = COLORS.grid
     local gridFontSize = EdgeStyle.screenFontSize(EdgeStyle.type.mono, s)
     local gridLabelW = math.max(24, gridFontSize * 2)
     local gridLabelH = math.max(14, gridFontSize + 2)
@@ -673,8 +712,9 @@ function GalaxyMap:draw(state, x, y, sx, sy)
 
     -- Which systems and links are on the shown route
     local route = shownRoute(state)
-    ---@type table<integer, boolean>, table<integer, boolean>
-    local onRoute, routeLinks = {}, {}
+    local onRoute, routeLinks = scratchOnRoute, scratchRouteLinks
+    for k in pairs(onRoute) do onRoute[k] = nil end
+    for k in pairs(routeLinks) do routeLinks[k] = nil end
     if route then
         local from = state.currentId
         for _, id in ipairs(route) do
@@ -738,13 +778,13 @@ function GalaxyMap:draw(state, x, y, sx, sy)
         local hx, hy = toScreen(state, galaxy.systems[state.currentId], cx, cy)
         local r = reach * galaxy.radius * state.zoom
         if r > 4 and r < math.max(sx, sy) * 4 then
-            DrawEx.Ring(hx, hy, r, Color(0.25, 0.85, 0.78, 0.38), false)
+            DrawEx.Ring(hx, hy, r, COLORS.jumpReach, false)
         end
     end
 
     -- Where the bounty contracts' targets are (the hardest one per system)
-    ---@type table<integer, BountyContract>
-    local bountyIn = {}
+    local bountyIn = scratchBountyIn
+    for k in pairs(bountyIn) do bountyIn[k] = nil end
     for _, k in ipairs(BountyBoard.contracts) do
         local sid = k.systemId
         if sid and not k.revenge and (not bountyIn[sid] or k.tier > bountyIn[sid].tier) then
@@ -753,8 +793,8 @@ function GalaxyMap:draw(state, x, y, sx, sy)
     end
 
     -- Where station contracts are to be handed in (the first per system)
-    ---@type table<integer, Contract>
-    local contractIn = {}
+    local contractIn = scratchContractIn
+    for k in pairs(contractIn) do contractIn[k] = nil end
     for _, k in ipairs(ContractBoard.contracts) do
         local _, _, system = ContractBoard.handInAt(k)
         if system and not contractIn[system] then contractIn[system] = k end
@@ -763,8 +803,8 @@ function GalaxyMap:draw(state, x, y, sx, sy)
     -- Active search / filter matching
     local query = TextEntry.query(SEARCH_ID)
     local filterActive = (query ~= "") or ((state.filter or "all") ~= "all")
-    ---@type table<integer, boolean>
-    local matchedById = {}
+    local matchedById = scratchMatchedById
+    for k in pairs(matchedById) do matchedById[k] = nil end
     local matchCount = 0
     if filterActive then
         for _, system in ipairs(galaxy.systems) do

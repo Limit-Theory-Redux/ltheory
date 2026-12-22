@@ -74,6 +74,14 @@ local Polities = {
     diplomacy = {},
     ---@type table<string, number> per-polity war exhaustion (0..1)
     warExhaustion = {},
+    ---@type integer monotonic version bumped whenever system shares or polity ownership/names change
+    shareVersion = 0,
+    ---@type integer shareVersion that sharesCache and sharesLineCache were built for
+    sharesCacheVersion = -1,
+    ---@type table<integer, { id: string, share: number }[]> cached sorted sharesOf(systemId) lists (read-only)
+    sharesCache = {},
+    ---@type table<integer, table<integer, string>> cached sharesLine(systemId, n) strings
+    sharesLineCache = {},
 }
 
 --- Valid bilateral diplomacy stances between polities.
@@ -138,6 +146,16 @@ local SHELTER_PLAYER_GUILD = { [PLAYER_POLITY_ID] = true, [GUILD] = true }
 
 local SECURITY, PIRATE = "security", "pirate"
 
+---@type { id: string, share: number }[]
+local EMPTY_SHARES = {}
+
+---@param a { id: string, share: number }
+---@param b { id: string, share: number }
+---@return boolean
+local function compareShares(a, b)
+    return a.share > b.share or (a.share == b.share and a.id < b.id)
+end
+
 local function cfg()
     return Config.game.polities
 end
@@ -156,6 +174,10 @@ function Polities:reset()
     self.pending, self.homeLevel, self.seeds = nil, nil, nil
     self.activeRound, self.ledger, self.taken = {}, {}, {}
     self.diplomacy, self.warExhaustion = {}, {}
+    self.shareVersion = self.shareVersion + 1
+    self.sharesCacheVersion = self.shareVersion
+    self.sharesCache = {}
+    self.sharesLineCache = {}
 end
 
 --- Jumps from `from` to every system.
@@ -225,6 +247,7 @@ function Polities:registerPlayerPolity(name, short, color, capital, kind)
         existing.trooper = short .. (kind == PIRATE and " Raider" or " Patrol")
         if capital then existing.capital = capital end
         self.cache = {}
+        self.shareVersion = self.shareVersion + 1
         self:ensurePlayerDiplomacy()
         return existing
     end
@@ -238,6 +261,7 @@ function Polities:registerPlayerPolity(name, short, color, capital, kind)
         isPlayer = true,
     })
     self.cache = {}
+    self.shareVersion = self.shareVersion + 1
     self:ensurePlayerDiplomacy()
     return p
 end
@@ -260,6 +284,7 @@ function Polities:claimForPlayer(systemId, share)
     h.owner = PLAYER_POLITY_ID
     h.since, h.leader, h.lead, h.playerLead = self.rounds, nil, nil, nil
     self.cache = {}
+    self.shareVersion = self.shareVersion + 1
     self:applyHostility(false)
     local sysName = self.galaxy and self.galaxy.systems[systemId] and self.galaxy.systems[systemId].name
         or ("system " .. tostring(systemId))
@@ -488,6 +513,7 @@ function Polities:restoreHolds(saved)
             prevOwner = s.prevOwner,
         }
     end
+    self.shareVersion = self.shareVersion + 1
     if type(saved.diplomacy) == "table" then
         self.diplomacy = {}
         for k, rel in pairs(saved.diplomacy) do
@@ -1139,16 +1165,35 @@ function Polities:rival(systemId, except)
 end
 
 --- The shares of a system, largest first: { id, share } each.
+--- Callers must treat the returned list as read-only.
 ---@param systemId integer
 ---@return {id: string, share: number}[]
 function Polities:sharesOf(systemId)
+    if self.sharesCacheVersion ~= self.shareVersion then
+        self.sharesCache = {}
+        self.sharesLineCache = {}
+        self.sharesCacheVersion = self.shareVersion
+    end
+    local cached = self.sharesCache[systemId]
+    if cached then return cached end
+    local h = self.hold[systemId]
+    if not h then
+        self.sharesCache[systemId] = EMPTY_SHARES
+        return EMPTY_SHARES
+    end
     ---@type { id: string, share: number }[]
     local out = {}
-    local h = self.hold[systemId]
-    for id, s in pairs(h and h.shares or {}) do
+    for id, s in pairs(h.shares) do
         if s > 0.0005 then out[#out + 1] = { id = id, share = s } end
     end
-    table.sort(out, function(a, b) return a.share > b.share or (a.share == b.share and a.id < b.id) end)
+    if #out == 0 then
+        self.sharesCache[systemId] = EMPTY_SHARES
+        return EMPTY_SHARES
+    end
+    if #out > 1 then
+        table.sort(out, compareShares)
+    end
+    self.sharesCache[systemId] = out
     return out
 end
 
@@ -1174,13 +1219,34 @@ end
 ---@param n integer|nil default 3
 ---@return string
 function Polities:sharesLine(systemId, n)
-    ---@type string[]
-    local parts = {}
-    for i, sh in ipairs(self:sharesOf(systemId)) do
-        if i > (n or 3) then break end
-        parts[#parts + 1] = string.format("%s %d%%", (self:holderName(sh.id, true)), math.floor(sh.share * 100 + 0.5))
+    local limit = n or 3
+    if self.sharesCacheVersion ~= self.shareVersion then
+        self.sharesCache = {}
+        self.sharesLineCache = {}
+        self.sharesCacheVersion = self.shareVersion
     end
-    return table.concat(parts, "  ·  ")
+    local byN = self.sharesLineCache[systemId]
+    if byN then
+        local cached = byN[limit]
+        if cached ~= nil then return cached end
+    end
+    local list = self:sharesOf(systemId)
+    local line = ""
+    if #list > 0 then
+        ---@type string[]
+        local parts = {}
+        for i, sh in ipairs(list) do
+            if i > limit then break end
+            parts[#parts + 1] = string.format("%s %d%%", (self:holderName(sh.id, true)), math.floor(sh.share * 100 + 0.5))
+        end
+        line = table.concat(parts, "  ·  ")
+    end
+    if not byN then
+        byN = {}
+        self.sharesLineCache[systemId] = byN
+    end
+    byN[limit] = line
+    return line
 end
 
 --- Give `amount` of share to `id` in a system, taken from every other
@@ -1233,6 +1299,7 @@ function Polities:influence(systemId, id, amount, shelter)
         end
     end
     h.shares[id] = mine + amount
+    self.shareVersion = self.shareVersion + 1
     return amount
 end
 
@@ -1250,6 +1317,7 @@ function Polities:move(systemId, from, to, amount)
     if amount <= 0 then return 0 end
     h.shares[from] = h.shares[from] - amount
     h.shares[to] = (h.shares[to] or 0) + amount
+    self.shareVersion = self.shareVersion + 1
     return amount
 end
 
@@ -1343,6 +1411,7 @@ function Polities:seedShares()
         self.hold[id] = { owner = sh.owner, shares = shares }
     end
     self.seeds = nil
+    self.shareVersion = self.shareVersion + 1
 end
 
 --- The realm or clan nearest `systemId` (in jumps) of a kind: the owner if
@@ -1571,6 +1640,7 @@ function Polities:transfer(systemId, to)
     h.prevOwner = from and from.id or nil
     h.owner, h.since, h.leader, h.lead = to.id, self.rounds, nil, nil
     self.cache = {}
+    self.shareVersion = self.shareVersion + 1
     local name = self.galaxy and self.galaxy.systems[systemId].name or ("system " .. systemId)
     local marketEvents = Loaded.get("Modules.Economy.Managers.MarketEvents")
     if marketEvents and marketEvents.triggerPolityWar then
@@ -2211,6 +2281,7 @@ end
 ---@param state PolitiesSave
 function Polities:restore(state)
     self.pending = state
+    self.shareVersion = self.shareVersion + 1
 end
 
 return Polities
