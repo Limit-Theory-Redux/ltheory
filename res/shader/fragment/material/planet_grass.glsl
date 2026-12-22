@@ -49,14 +49,17 @@ void main() {
   vec3 starP = normalize(transpose(mat3(mWorldIT)) * L);
   float groundM = max((length(pos - mWorld[3].xyz) / drawScale.x - 1.0) * radiusM, 0.0);
   vec2 over = cloudsOver(nP, starP, upL, radiusM, groundM);
-  shadow *= over.x;
+  Weather w = weatherAt(nP, groundM, upL);
+  vec2 misted = mistLight(w.mist, upL);
+  shadow *= over.x * misted.x;
   float lit = mix(max(dot(N, L), 0.0), max(upL, 0.0), 0.7) * terminator;
   // Through the blade, toward the eye, when the star is behind it.
   float through = pow(saturate(dot(V, L)), 3.0) * 0.6 * terminator;
   vec3 color = albedo * sun * beamT * shadow * (lit + through * vec3(0.9, 1.1, 0.5));
   // The sky's light, as the ground's.
   if (air > 0.0) {
-    vec3 skyLit = cloudedSky(planetSkyShare(upL, beamT), beamT * max(upL, 0.0), over.y);
+    vec3 skyLit = cloudedSky(planetSkyShare(upL, beamT), beamT * max(upL, 0.0), over.y)
+                + beamT * max(upL, 0.0) * over.x * misted.y;
     color += albedo * sun * skyLit * (0.5 + 0.5 * along);
   }
   vec3 skyLight = linear(textureLod(irMap, up, 10.0).xyz);
@@ -64,7 +67,7 @@ void main() {
 
   // The haze its weather puts before it, as over the ground.
   float metre = radiusM / drawScale.x;
-  color = throughHaze(color, weatherAt(nP, groundM, upL), -dot(pos - eye, up) * metre, length(pos - eye) * metre,
+  color = throughHaze(color, w, -dot(pos - eye, up) * metre, length(pos - eye) * metre,
                       transpose(mat3(mWorldIT)) * (eye - mWorld[3].xyz), starP, kExposure * (ubo_starLight.xyz / 1.5),
                       beamT, dryColor, dot(V, L));
 

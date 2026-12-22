@@ -30,6 +30,8 @@ const float kCloudDense = 0.014;     // a dense cloud's extinction (per metre)
 const float kCloudFarM = 130000.0;   // how far they are marched: about their base's horizon
 const int kCloudSteps = 128;         // samples a ray at most
 const float kCloudGapM = 500.0;      // how far off a cloud's surface may lie for each unit its billows fall short of it
+const float kMistPerM = 4.5e-3;      // the thickest mist's extinction on the ground (per metre)
+const float kMistDeepM = 70.0;       // and the height it thins over
 const float kRainRate = 2.0;         // mm an hour: rain's usual where it falls gently
 const float kSnowRate = 0.6;         // and snow's, as water
 // The mean of `weatherAt`'s fall over where it falls, against the usual (its storms' share of it).
@@ -294,6 +296,14 @@ vec3 cloudedSky(vec3 skyLit, vec3 beamLevel, float cover) {
   return mix(skyLit, vec3(0.38 * all) + 0.15 * skyLit, 0.85 * cover);
 }
 
+// What `mist` over level ground does to the star's light there, its star at the sine `mu` of its elevation: x the
+// share that still comes straight from the star, y the share that comes from all round instead, out of the mist that
+// scattered it, in shadow as well. (The rest goes back up.) A low star's light has a long way through it.
+vec2 mistLight(float mist, float mu) {
+  float met = 1.0 - exp(-kMistPerM * kMistDeepM * mist / max(mu, 0.05));
+  return vec2(1.0 - 0.65 * met, 0.55 * met);
+}
+
 // The cover over `n`.
 float cloudsOverhead(vec3 n) {
   if (clouds <= 0.0) return 0.0;
@@ -344,7 +354,7 @@ vec4 weatherHaze(Weather w, float aboveM, float rise, float distM, vec3 beam, ve
   float rain = w.rain > 0.0 ? 1.2e-4 * pow(w.rain, 0.81) * mix(1.0, 7.0, w.snow) : 0.0;
   float a = hazeDepth(rain, 1800.0, aboveM, rise, distM);
   float b = hazeDepth(3.5e-3 * w.dust, 900.0, aboveM, rise, distM);
-  float c = hazeDepth(4.5e-3 * w.mist, 70.0, aboveM, rise, distM);
+  float c = hazeDepth(kMistPerM * w.mist, kMistDeepM, aboveM, rise, distM);
   float all = a + b + c;
   if (all <= 1e-5) return vec4(0.0, 0.0, 0.0, 1.0);
   float forward = 1.0 + 2.0 * pow(saturate(u), 8.0);

@@ -396,7 +396,8 @@ Within a few hundred metres, the ground's own material takes over from the far b
     From higher they are the painted layer over the ground. They shade the ground by their own shape, and under
     an overcast the sky's light is white and even.
   - Rain, dust and mist are haze over the ground in closed form: rain's extinction 0.12 R^0.81 a kilometre at R mm
-    an hour, dust to a few hundred metres' sight, mist lying 70 m deep.
+    an hour, dust to a few hundred metres' sight, mist lying 70 m deep. Mist also spreads
+    a low star's light: less comes straight from the star, and part of it from all round, into the shadows too.
   - `PlanetWeather` draws the drops: one mesh of quads in a 24 m box round the eye (half of them within 4 m),
     placed in its vertex shader, which reads the weather itself. Streaks are as long as the drop moves against the
     eye in a 25th of a second. Nothing of it touches a ship.

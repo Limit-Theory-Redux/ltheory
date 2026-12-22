@@ -68,12 +68,18 @@ void main() {
   vec3 nP = normalize(toLocal * (pos - mWorld[3].xyz));
   float groundM = max((length(pos - mWorld[3].xyz) / drawScale.x - 1.0) * radiusM, 0.0);
   vec2 over = cloudsOver(nP, normalize(toLocal * L), upL, radiusM, groundM);
-  shadow *= over.x;
+  Weather w = weatherAt(nP, groundM, upL);
+  vec2 misted = mistLight(w.mist, upL);
+  shadow *= over.x * misted.x;
   vec3 beam = sun * beamT * (shadow * terminator);
   // The sky over it and the ground under it: less of the sky low between the rock and the ground.
   float open = mix(0.6, 1.0, smoothstep(-0.05, 0.5, above));
   float skyView = (0.5 + 0.5 * facing) * open;
-  vec3 skyLit = air > 0.0 ? sun * cloudedSky(planetSkyShare(upL, beamT), beamT * max(upL, 0.0), over.y) : vec3(0.0);
+  vec3 skyLit = vec3(0.0);
+  if (air > 0.0) {
+    vec3 level = beamT * max(upL, 0.0);
+    skyLit = sun * (cloudedSky(planetSkyShare(upL, beamT), level, over.y) + level * over.x * misted.y);
+  }
   vec3 ground = mix(colorHigh, vec3(0.8), snowAt);
   vec3 levelLit = beam * max(upL, 0.0) + skyLit;
   vec3 color = albedo * (beam * max(dot(N, L), 0.0) + skyLit * skyView
@@ -85,7 +91,6 @@ void main() {
                                    drawScale.x * atmoScale, sky, haze, air, trans);
   color = atmo.xyz + color * trans;
   // The haze its weather puts before it, as over the ground.
-  Weather w = weatherAt(nP, groundM, upL);
   float distM = length(pos - eye) / drawScale.x * radiusM;
   vec3 eyeP = toLocal * (eye - mWorld[3].xyz);
   color = throughHaze(color, w, -dot(pos - eye, up) / drawScale.x * radiusM, distM, eyeP, normalize(toLocal * L),

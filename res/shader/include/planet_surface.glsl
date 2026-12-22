@@ -509,6 +509,10 @@ void main() {
         ashToward = ashAt(normalize(n0 + Lp * 0.01), time, 0.0).x;
         broadShadow *= 1.0 - 0.6 * ashToward * (1.0 - ash.x);
     }
+    // Mist takes part of the star's light and spreads it over the ground, into the shadows too.
+    vec2 misted = mistLight(weather.mist * cloudsNear, muStar);
+    float mistSpread = misted.y * broadShadow;
+    broadShadow *= misted.x;
     shadow *= broadShadow;
 
     // What stands between the point and the star (the including material's: the terrain's own shadow).
@@ -561,6 +565,7 @@ void main() {
             vec3 airAlbedo = planetAirAlbedo(rPlanet, rAtmo, sky, haze, air);
             skyLit = planetSkyShare(mu, beamT);
             if (overcast > 0.0) skyLit = cloudedSky(skyLit, beamT * max(mu, 0.0), overcast);
+            skyLit += beamT * max(mu, 0.0) * mistSpread;
             skyLit /= 1.0 - albedo * airAlbedo;
         }
         // Level ground's light round it: the star's (through the air, under the clouds' and ash's shadow) and
