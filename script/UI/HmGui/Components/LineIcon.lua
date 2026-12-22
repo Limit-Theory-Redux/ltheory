@@ -180,7 +180,7 @@ function LineIcon.drawAt(name, x, y, size, color, weight)
         for i = 0, n do
             local ang = math.rad(a[2] + a[3] * i / n)
             local qx, qy = x + r * math.sin(ang), y - r * math.cos(ang)
-            if px then DrawEx.SimpleLine(px, py, qx, qy, color, w) end
+            if px and py then DrawEx.SimpleLine(px, py, qx, qy, color, w) end
             px, py = qx, qy
         end
     end

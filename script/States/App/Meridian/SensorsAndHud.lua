@@ -570,7 +570,7 @@ function Meridian:drawIonTrails(w, h)
             local py = cy - (rx * up.x + ry * up.y + rz * up.z) / (depth * tanHalf) * cy
             if px > 0 and px < w and py > 0 and py < h then
                 local fresh = math.max(0, 1 - (now - c.t) / life)
-                DrawEx.Point(px, py, 2 + 2 * fresh, { r = 1.0, g = 0.5, b = 0.3, a = 0.25 + 0.6 * fresh })
+                DrawEx.Point(px, py, 2 + 2 * fresh, Color(1.0, 0.5, 0.3, 0.25 + 0.6 * fresh))
             end
         end
     end

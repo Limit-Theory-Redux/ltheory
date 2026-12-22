@@ -68,6 +68,8 @@ function Camera:endDraw()
     self:pop()
 end
 
+---@param pos Position
+---@param rot Quat
 function Camera:lerpFrom(pos, rot)
     self.posOffset = pos + self.posT:inverse()
     self.rotOffset = rot * self.rotT:inverse()
@@ -78,6 +80,7 @@ function Camera:cancelLerp()
     self.rotOffset = Quat.Identity()
 end
 
+---@param dt number
 function Camera:lerp(dt)
     local f = 1.0 - exp(-10.0 * dt)
     self.posOffset:ilerp(Position.Identity(), f)
@@ -222,6 +225,8 @@ function Camera:ndcToRay(ndc, length)
     return Ray(ws.x, ws.y, ws.z, dir.x, dir.y, dir.z, 0, length)
 end
 
+---@param length number
+---@return Ray
 function Camera:mouseToRay(length)
     local mp  = Input:mouse():position()
     local ss  = self:windowToScreen(mp)
@@ -231,6 +236,8 @@ function Camera:mouseToRay(length)
 end
 
 -- NOTE : NDC.z is +/- 1, indicating in front or behind the near plane.
+---@param ws Position
+---@return Vec3f
 function Camera:worldToNDC(ws)
     local vs     = self:worldToView(ws)
     local ndc, w = self:viewToNDC(vs)
@@ -256,6 +263,10 @@ function Camera:refreshMatrices()
     self.mProjInv = self.mProj:inverse()
 end
 
+---@param x number
+---@param y number
+---@param sx number
+---@param sy number
 function Camera:setViewport(x, y, sx, sy)
     self.x = x
     self.y = y
