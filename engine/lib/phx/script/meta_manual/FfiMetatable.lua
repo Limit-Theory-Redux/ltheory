@@ -6,7 +6,7 @@
 
 --- Shared metatable contract passed to `onDef_<Type>` and `onDef_<Type>_t` hooks
 --- by `engine/lib/phx/script/ffi_common/` and `engine/lib/phx/script/ffi_gen/`.
----@class FfiMetatable<T>
+---@class (exact) FfiMetatable<T>
 ---@field public __index T
 ---@field public __call fun(...): T
 ---@field public __add fun(a: T|number, b: T|number): T

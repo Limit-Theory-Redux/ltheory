@@ -25,7 +25,7 @@
 ---@field public hits RigidBody[]
 ---@field public hits_len integer
 
----@class InstanceData
+---@class (exact) InstanceData
 ---@field public model_matrix number[]
 ---@field public color number[]
 ---@field public scale number

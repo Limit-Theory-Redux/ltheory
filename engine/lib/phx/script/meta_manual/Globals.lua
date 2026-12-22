@@ -67,14 +67,14 @@ Core = {}
 ---@field ShaderHotReload ShaderHotReload
 Render = {}
 
----@class ConfigOrgInfo
+---@class (exact) ConfigOrgInfo
 ---@field repository string
 ---@field discord string
 ---@field wiki string
 ---@field blog string
 ---@field reddit string
 
----@class ConfigPaths
+---@class (exact) ConfigPaths
 ---@field files string|nil
 ---@field soundAmbiance string
 ---@field soundEffects string
@@ -120,7 +120,7 @@ _ConfigJit.dumpasm = false
 ---@type ConfigJitTune
 _ConfigJit.tune = {}
 
----@class ConfigObjectInfoEntry
+---@class (exact) ConfigObjectInfoEntry
 ---@field ID string
 ---@field name string
 ---@field elems { [1]: integer, [2]: string, [3]?: string|number }[]
@@ -588,7 +588,7 @@ UILayout = {}
 ---@field Wedge fun(args: UIComponentWedgeConstructor): UIComponentShape|nil
 UIComponent = {}
 
----@class UIHmGuiNamespace
+---@class (exact) UIHmGuiNamespace
 ---@field Components table<string, unknown>
 ---@field Layouts table<string, unknown>
 ---@field Pages table<string, unknown>

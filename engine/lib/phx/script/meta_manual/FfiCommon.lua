@@ -32,7 +32,7 @@ CollisionGroup = {}
 ---@class CollisionMask
 CollisionMask = {}
 
----@class ErrorModule
+---@class (exact) ErrorModule
 ---@field public None integer
 ---@field public Null integer
 ---@field public Invalid integer
@@ -57,7 +57,7 @@ CollisionMask = {}
 ---@field public Print fun(err: integer)
 Error = {}
 
----@class Memory
+---@class (exact) Memory
 ---@field public Alloc fun(size: integer): ffi.cdata*
 ---@field public Calloc fun(n: integer, size: integer): ffi.cdata*
 ---@field public Free fun(ptr: ffi.cdata*)
@@ -66,7 +66,7 @@ Error = {}
 ---@field public Realloc fun(ptr: ffi.cdata*, newSize: integer): ffi.cdata*
 Memory = {}
 
----@class MemPool
+---@class (exact) MemPool
 ---@field public Create fun(cellSize: integer, blockSize: integer): MemPool
 ---@field public CreateAuto fun(elemSize: integer): MemPool
 ---@field public Free fun(pool: MemPool)
