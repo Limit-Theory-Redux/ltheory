@@ -133,7 +133,7 @@ function HullUpgrades.update(actor, dt, ctx)
 
     local cap = math.max(1, math.floor(actor.hull.cargoCapacity / math.max(1, bestOre.mass)))
     HoldAccounting.add(actor, bestOre.id, cap)
-    HoldAccounting.sellAllAtBest(actor, ctx)
+    local _, _, stops = HoldAccounting.sellSplitAcrossStations(actor, ctx)
     actor.trips = actor.trips + 1
 
     -- Attempt hull upgrade if we can afford the next hull on the ladder
@@ -152,7 +152,8 @@ function HullUpgrades.update(actor, dt, ctx)
     end
 
     local cutTime = ctx.cutSeconds(bestOre.id, cap) / math.max(0.1, actor.hull.miningRate)
-    local tripTime = ctx.args.trip / math.max(0.1, actor.hull.warpSpool)
+    local extraStops = math.max(0, (stops or 1) - 1)
+    local tripTime = (ctx.args.trip + extraStops * ctx.args.trip * 0.25) / math.max(0.1, actor.hull.warpSpool)
     actor.timer = cutTime + tripTime
 end
 
@@ -184,6 +185,14 @@ function HullUpgrades.selftest(ctx, check)
     check(#actor.ladder >= 4, string.format("hull-upgrades: loaded %d hulls in progression ladder", #actor.ladder))
     check(actor.ladder[#actor.ladder].cargoCapacity > actor.ladder[1].cargoCapacity,
         "hull-upgrades: cargo capacity scales up across hull ladder")
+    local pricesMonotonic = true
+    for i = 2, #actor.ladder do
+        if actor.ladder[i].price <= actor.ladder[i - 1].price then
+            pricesMonotonic = false
+            break
+        end
+    end
+    check(pricesMonotonic, "hull-upgrades: hull prices increase strictly across Imp -> Harpy -> Scarab -> Behemoth")
     actor.timer = 0
     ctx.withWallet(actor, function()
         HullUpgrades.update(actor, 1, ctx)

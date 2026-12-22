@@ -155,4 +155,96 @@ function HoldAccounting.sellAllAtBest(actor, ctx)
     return earnedDelta, scrappedDelta, unsoldDelta
 end
 
+--- Sell every item in `actor.hold` by splitting large loads across all
+--- `ctx.homeStations` with standing buy orders (highest bid first, up to each
+--- station's `bidUnits` depth), liquidating any leftover units at the station
+--- with the highest `basePrice`. Enforces `actor.scrapped <= actor.harvested`.
+---@param actor EconomySimActor
+---@param ctx EconomySimContext
+---@return integer earnedDelta, integer scrappedDelta, integer stops
+function HoldAccounting.sellSplitAcrossStations(actor, ctx)
+    local MarketSystem = ctx.MarketSystem
+    local StationTradeSystem = ctx.StationTradeSystem
+    local PlayerWallet = ctx.PlayerWallet
+    local homeStations = ctx.homeStations
+
+    ctx.useStore(actor.hold)
+    local rows = actor.hold:list()
+    local earnedDelta, scrappedDelta = 0, 0
+    ---@type table<HeadlessEntity, boolean>
+    local visited = {}
+    local stops = 0
+
+    ---@param station HeadlessEntity
+    ---@param itemId integer
+    ---@param units integer
+    local function executeSale(station, itemId, units)
+        if units <= 0 then return end
+        local before = PlayerWallet:get()
+        local result = MarketSystem:sellAtMarket(station, station.marketKey, itemId, units)
+        local delta = PlayerWallet:get() - before
+        local scrapped = result.scrapped or 0
+        actor.earned = (actor.earned or 0) + delta
+        actor.scrapped = (actor.scrapped or 0) + scrapped
+        earnedDelta = earnedDelta + delta
+        scrappedDelta = scrappedDelta + scrapped
+        if not visited[station] then
+            visited[station] = true
+            stops = stops + 1
+        end
+    end
+
+    for _, row in ipairs(rows) do
+        local itemId = row.item.id
+        local remaining = actor.hold:count(itemId)
+        if remaining > 0 then
+            ---@type { station: HeadlessEntity, bid: number, bidUnits: integer }[]
+            local bidders = {}
+            ---@type HeadlessEntity|nil, number|nil
+            local bestBase, bestValue
+            for _, station in ipairs(homeStations) do
+                local quote = MarketSystem:quote(station, itemId)
+                local bidUnits = quote.bidUnits or 0
+                if quote.bid and quote.bid > 0 and bidUnits > 0 then
+                    bidders[#bidders + 1] = {
+                        station = station,
+                        bid = quote.bid,
+                        bidUnits = bidUnits,
+                    }
+                end
+                local value = StationTradeSystem:basePrice(station, itemId)
+                if not bestValue or value > bestValue then
+                    bestBase, bestValue = station, value
+                end
+            end
+
+            table.sort(bidders, function(a, b)
+                if a.bid ~= b.bid then return a.bid > b.bid end
+                return a.bidUnits > b.bidUnits
+            end)
+
+            for _, entry in ipairs(bidders) do
+                if remaining <= 0 then break end
+                local toSell = math.min(remaining, entry.bidUnits)
+                executeSale(entry.station, itemId, toSell)
+                remaining = actor.hold:count(itemId)
+            end
+
+            if remaining > 0 and bestBase then
+                executeSale(bestBase, itemId, remaining)
+            end
+        end
+    end
+    ctx.useStore(nil)
+
+    local harvested = actor.harvested or 0
+    if (actor.scrapped or 0) > harvested then
+        error(string.format(
+            "hold-accounting invariant violated for %s: scrapped (%d) > harvested (%d)",
+            tostring(actor.name or "actor"), actor.scrapped or 0, harvested
+        ))
+    end
+    return earnedDelta, scrappedDelta, stops
+end
+
 return HoldAccounting
