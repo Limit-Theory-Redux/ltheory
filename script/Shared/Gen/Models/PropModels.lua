@@ -188,39 +188,142 @@ local function buildAbandonedStationRuin(hull, glow, trim, _rng)
     glow:addPrism({ 0, 2.6, 0 }, 0.30, { radiusA = 1.90, radiusB = 1.90, sides = 8, axis = "y" })
 end
 
---- Build a wreck / derelict / abandoned station model for `SalvageSites`.
----@param archetype string "wreck" | "derelict" | "abandoned_station"
+-------------------------------------------------------------------------------
+-- 4. CAPITAL SHIP RUIN (split dreadnought hull, exposed keel, canted citadel)
+-------------------------------------------------------------------------------
+---@param hull MeshBuilder
+---@param glow MeshBuilder
+---@param trim MeshBuilder
+---@param rng RNG|nil
+local function buildCapitalRuin(hull, glow, trim, rng)
+    -- Massive twin-prow armored forward bow section (sheared cleanly aft)
+    hull:addChinedLoft({
+        { z = -6.4, x = 0.85, y = 0.58, ao = 0.74 },
+        { z = -4.6, x = 1.95, y = 1.15, ao = 0.68 },
+        { z = -2.4, x = 2.35, y = 1.42, ao = 0.56 },
+        { z = -1.1, x = 2.15, y = 1.24, ao = 0.34 }, -- scorched breach edge
+    }, { closeAft = true })
+
+    -- Heavy armored dorsal & ventral cheek sponsons flanking the bow
+    hull:addBeveledBox({ -1.95, 0.25, -3.2 }, { 0.62, 0.48, 1.85 }, 0.16, { ao = 0.62 })
+    hull:addBeveledBox({  1.95, -0.18, -2.9 }, { 0.58, 0.44, 1.55 }, 0.16, { ao = 0.58, roll = 0.14 })
+
+    -- Wide torn midship reactor & hangar chasm with exposed transverse ribs
+    for _, bz in ipairs({ -0.55, 0.35, 1.25, 2.15 }) do
+        trim:addBox({ 0,  1.12, bz }, { 1.92, 0.16, 0.18 }, { ao = 0.44 })
+        trim:addBox({ 0, -1.08, bz }, { 1.86, 0.16, 0.18 }, { ao = 0.40 })
+        trim:addStrut({ -1.86, -1.04, bz }, { -1.86, 1.08, bz }, 0.15, { sides = 4, ao = 0.44, mirror = true })
+    end
+
+    -- Massive longitudinal keel & dorsal spine trusses bridging the blast gap
+    local spineOffsets = {
+        { -0.95, -0.92,  0.12, -0.14 },
+        {  0.95, -0.88, -0.18,  0.10 },
+        {  0.00,  0.96,  0.22, -0.18 },
+        { -0.55,  0.42, -0.15,  0.16 },
+    }
+    for _, s in ipairs(spineOffsets) do
+        local j = rng and rng:getUniformRange(-0.18, 0.18) or 0
+        trim:addStrut(
+            { s[1], s[2], -1.15 },
+            { s[1] + s[3] + j, s[2] + s[4], 3.05 + j },
+            0.18, { sides = 4, ao = 0.44 })
+    end
+
+    -- Severed stern engineering block canted off-axis
+    hull:addBeveledBox({ 0.72, -0.34, 4.35 }, { 2.05, 1.28, 1.95 }, 0.24, {
+        ao = 0.58, yaw = -0.22, pitch = 0.10, roll = 0.28,
+    })
+
+    -- Towering canted armored command citadel & snapped sensor mast
+    hull:addBeveledBox({ 0.48, 1.56, 3.85 }, { 0.88, 0.72, 1.05 }, 0.16, {
+        ao = 0.66, yaw = -0.22, roll = 0.30,
+    })
+    trim:addStrut({ 0.65, 2.24, 3.85 }, { 1.85, 3.95, 3.35 }, 0.14, { sides = 4, ao = 0.50 })
+
+    -- Quadrupled capital engine bells on the ruptured stern
+    trim:addEngineBell({  1.52, -0.12, 6.32 }, 0.46, 0.58, 0.48, { sides = 8, ao = 0.44 })
+    trim:addEngineBell({  0.26, -0.22, 6.28 }, 0.52, 0.64, 0.52, { sides = 8, ao = 0.44 })
+    trim:addEngineBell({ -0.62, -0.44, 6.18 }, 0.42, 0.54, 0.46, { sides = 8, ao = 0.42 })
+    trim:addEngineBell({  1.10, -0.96, 6.12 }, 0.38, 0.48, 0.42, { sides = 8, ao = 0.42 })
+
+    -- Drifting sheared armor hull plates & detached turret sponson
+    hull:addBeveledBox({ -3.15, 0.95, 1.15 }, { 1.15, 0.16, 0.88 }, 0.06, {
+        ao = 0.56, yaw = 0.52, pitch = 0.28, roll = -0.42,
+    })
+    trim:addBox({ 3.25, -0.65, -0.45 }, { 1.05, 0.14, 0.82 }, {
+        ao = 0.52, yaw = -0.48, pitch = -0.24, roll = 0.50,
+    })
+    trim:addBox({ -2.45, -1.15, 3.65 }, { 0.85, 0.42, 0.72 }, {
+        ao = 0.48, yaw = 0.35, pitch = 0.40, roll = -0.32,
+    })
+
+    -- Dim crimson-ember reactor core breach & cracked citadel viewports
+    glow:addBox({ 0.48, 1.72, 2.78 }, { 0.52, 0.12, 0.08 })
+    glow:addBox({ 0.00, 0.05, 0.85 }, { 0.42, 0.36, 0.65 })
+    glow:addBox({ -1.95, 0.32, -4.15 }, { 0.12, 0.10, 0.55 })
+end
+
+---@class (exact) WreckStyleSpec
+---@field build fun(hull: MeshBuilder, glow: MeshBuilder, trim: MeshBuilder, rng: RNG|nil)
+---@field paint number[]
+---@field glowRGB number[]
+---@field hullTex string
+---@field trimTex string
+
+---@type WreckStyleSpec
+local SHIP_WRECK_STYLE = {
+    build = buildShipWreck,
+    paint = { 0.48, 0.34, 0.22, 0.52 },
+    glowRGB = { 0.98, 0.62, 0.22 },
+    hullTex = "03",
+    trimTex = "01",
+}
+
+---@type table<string, WreckStyleSpec>
+local WRECK_STYLES = {
+    ship_wreck = SHIP_WRECK_STYLE,
+    wreck = SHIP_WRECK_STYLE,
+    derelict = {
+        build = buildDerelictHulk,
+        paint = { 0.42, 0.32, 0.26, 0.55 },
+        glowRGB = { 0.95, 0.38, 0.18 },
+        hullTex = "03",
+        trimTex = "01",
+    },
+    abandoned_station = {
+        build = buildAbandonedStationRuin,
+        paint = { 0.26, 0.42, 0.46, 0.55 },
+        glowRGB = { 0.22, 0.86, 0.82 },
+        hullTex = "01",
+        trimTex = "03",
+    },
+    capital_ruin = {
+        build = buildCapitalRuin,
+        paint = { 0.30, 0.28, 0.34, 0.62 },
+        glowRGB = { 0.96, 0.32, 0.24 },
+        hullTex = "02",
+        trimTex = "03",
+    },
+}
+
+--- Build a wreck / derelict / abandoned station / capital ruin model for `SalvageSites`.
+---@param wreckStyle string "ship_wreck" | "derelict" | "abandoned_station" | "capital_ruin"
 ---@param seed GameSeed
 ---@return MeshWithMaterial[]
-function PropModels.buildWreck(archetype, seed)
+function PropModels.buildWreck(wreckStyle, seed)
     local rng = RNG.Create(seed or 1)
     local hull = MeshBuilder.new()
     local trim = MeshBuilder.new()
     local glow = MeshBuilder.new()
 
-    ---@type number[], number[], string, string
-    local paint, glowRGB, hullTex, trimTex
-    if archetype == "abandoned_station" then
-        buildAbandonedStationRuin(hull, glow, trim, rng)
-        paint = { 0.26, 0.42, 0.46, 0.55 }
-        glowRGB = { 0.22, 0.86, 0.82 }
-        hullTex, trimTex = "01", "03"
-    elseif archetype == "derelict" then
-        buildDerelictHulk(hull, glow, trim, rng)
-        paint = { 0.42, 0.32, 0.26, 0.55 }
-        glowRGB = { 0.95, 0.38, 0.18 }
-        hullTex, trimTex = "03", "01"
-    else
-        buildShipWreck(hull, glow, trim, rng)
-        paint = { 0.48, 0.34, 0.22, 0.52 }
-        glowRGB = { 0.98, 0.62, 0.22 }
-        hullTex, trimTex = "03", "01"
-    end
+    local spec = WRECK_STYLES[wreckStyle] or SHIP_WRECK_STYLE
+    spec.build(hull, glow, trim, rng)
 
     return MeshBuilder.assemble({
-        { mesh = hull, material = MeshBuilder.metalMaterial(paint, { 0.48, 2.6, 0.5, 0.2 }, hullTex) },
-        { mesh = trim, material = MeshBuilder.trimMaterial(trimTex, { 0.22, 0.18, 0.16, 0.42 }) },
-        { mesh = glow, material = MeshBuilder.emissiveMaterial(glowRGB[1], glowRGB[2], glowRGB[3]) },
+        { mesh = hull, material = MeshBuilder.metalMaterial(spec.paint, { 0.48, 2.6, 0.5, 0.2 }, spec.hullTex) },
+        { mesh = trim, material = MeshBuilder.trimMaterial(spec.trimTex, { 0.22, 0.18, 0.16, 0.42 }) },
+        { mesh = glow, material = MeshBuilder.emissiveMaterial(spec.glowRGB[1], spec.glowRGB[2], spec.glowRGB[3]) },
     })
 end
 

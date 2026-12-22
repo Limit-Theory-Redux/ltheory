@@ -31,75 +31,108 @@ battle_lifetime  = 10800         # game seconds unvisited battle wreckage lasts
 [hulk_drops]
 drops = [
     { item = "Hull Scrap", chance = 1.0, min = 1, max = 2, scale_by_tier = true },
-    { item = "Salvaged Electronics", chance = 0.18, min = 1, max = 1 },
-    { item = "Volatile Circuit", chance = 0.04, min = 1, max = 1, tier_chance = 0.015 },
+    { item = "Salvaged Electronics", chance = 0.18, min = 1, max = 1, scale_by_tier = true, tier_chance = 0.07 },
+    { item = "Volatile Circuit", chance = 0.05, min = 1, max = 1, min_tier = 2, scale_by_tier = true, tier_chance = 0.05 },
+    { item = "Encrypted Field Array", chance = 0.06, min = 1, max = 1, min_tier = 3, tier_chance = 0.04 },
 ]
 
 [cache_drops]
 drops = [
-    { item = "Salvaged Electronics", chance = 0.50, min = 1, max = 1 },
-    { item = "Volatile Circuit", chance = 0.30, min = 1, max = 1 },
-    { item = "Encrypted Field Array", chance = 0.18, min = 1, max = 1, min_tier = 2 },
-    { item = "Encrypted Flight Record", chance = 0.08, min = 1, max = 1, min_tier = 3 },
-    { item = "Xeno Relics", chance = 0.06, min = 1, max = 1, min_tier = 3 },
-    { item = "Overcharged Core Fragment", chance = 0.10, min = 1, max = 1, min_tier = 4 },
+    { item = "Salvaged Electronics", chance = 0.50, min = 1, max = 1, scale_by_tier = true },
+    { item = "Volatile Circuit", chance = 0.30, min = 1, max = 1, scale_by_tier = true },
+    { item = "Encrypted Field Array", chance = 0.25, min = 1, max = 2, min_tier = 2, tier_chance = 0.08 },
+    { item = "Encrypted Flight Record", chance = 0.35, min = 1, max = 2, min_tier = 3, tier_chance = 0.10 },
+    { item = "Xeno Relics", chance = 0.30, min = 1, max = 2, min_tier = 3, tier_chance = 0.08 },
+    { item = "Overcharged Core Fragment", chance = 0.32, min = 1, max = 2, min_tier = 4, tier_chance = 0.06 },
 ]
 
 [archetypes.wreck]
-label         = "Ship Wreckage"
-tier          = 1
-weight        = 0.50
-min_hostility = 0
-max_hostility = 5
-hulks         = [2, 3]
-caches        = [1, 1]
-charges       = [3, 4]
-guard_chance  = 0.25
-guard_count   = [1, 2]
-module_chance = 0.005
-bpc_chance    = 0.012
+label                  = "Ship Wreckage"
+tier                   = 1
+weight                 = 0.50
+hostility_weight_scale = 0.0
+min_hostility          = 0
+max_hostility          = 5
+loudness               = 0.32
+primary_scale          = 0.032
+secondary_scale        = 0.032
+wreck_style            = "ship_wreck"
+name_pool              = "wreck"
+hulks                  = [2, 3]
+caches                 = [1, 1]
+charges                = [3, 4]
+guard_chance           = 0.25
+guard_count            = [1, 2]
+guard_roles            = ["pirateScout"]
+module_chance          = 0.005
+rare_module_chance     = 0.05
+bpc_chance             = 0.012
 
 [archetypes.derelict]
-label         = "Derelict Vessel"
-tier          = 2
-weight        = 0.32
-min_hostility = 1
-max_hostility = 5
-hulks         = [1, 2]
-caches        = [1, 1]
-charges       = [3, 5]
-guard_chance  = 0.45
-guard_count   = [2, 3]
-module_chance = 0.008
-bpc_chance    = 0.018
+label                  = "Derelict Vessel"
+tier                   = 2
+weight                 = 0.32
+hostility_weight_scale = 0.20
+min_hostility          = 1
+max_hostility          = 5
+loudness               = 0.50
+primary_scale          = 0.055
+secondary_scale        = 0.055
+wreck_style            = "derelict"
+name_pool              = "derelict"
+hulks                  = [1, 2]
+caches                 = [1, 1]
+charges                = [3, 5]
+guard_chance           = 0.45
+guard_count            = [2, 3]
+guard_roles            = ["pirate", "pirateScout"]
+module_chance          = 0.011
+rare_module_chance     = 0.18
+bpc_chance             = 0.020
 
 [archetypes.abandoned_station]
-label         = "Abandoned Station"
-tier          = 3
-weight        = 0.22
-min_hostility = 3
-max_hostility = 5
-hulks         = [2, 3]
-caches        = [1, 2]
-charges       = [4, 5]
-guard_chance  = 0.65
-guard_count   = [2, 4]
-module_chance = 0.010
-bpc_chance    = 0.025
+label                  = "Abandoned Station"
+tier                   = 3
+weight                 = 0.22
+hostility_weight_scale = 0.40
+min_hostility          = 3
+max_hostility          = 5
+loudness               = 0.72
+primary_scale          = 0.12
+secondary_scale        = 0.035
+wreck_style            = "abandoned_station"
+name_pool              = "station"
+hulks                  = [2, 3]
+caches                 = [1, 2]
+charges                = [4, 5]
+guard_chance           = 0.65
+guard_count            = [2, 4]
+guard_roles            = ["pirateRaider", "pirate", "pirateScout"]
+module_chance          = 0.034
+rare_module_chance     = 0.40
+bpc_chance             = 0.038
 
 [archetypes.capital_graveyard]
-label         = "Capital Graveyard"
-tier          = 4
-weight        = 0.16
-min_hostility = 4
-max_hostility = 5
-hulks         = [2, 3]
-caches        = [1, 2]
-charges       = [4, 6]
-guard_chance  = 0.85
-guard_count   = [3, 4]
-module_chance = 0.015
-bpc_chance    = 0.035
+label                  = "Capital Graveyard"
+tier                   = 4
+weight                 = 0.16
+hostility_weight_scale = 0.65
+min_hostility          = 4
+max_hostility          = 5
+loudness               = 0.90
+primary_scale          = 0.15
+secondary_scale        = 0.048
+wreck_style            = "capital_ruin"
+name_pool              = "capital"
+hulks                  = [2, 3]
+caches                 = [1, 2]
+charges                = [4, 6]
+guard_chance           = 0.85
+guard_count            = [3, 4]
+guard_roles            = ["pirateCruiser", "pirateDestroyer", "pirateRaider"]
+module_chance          = 0.036
+rare_module_chance     = 0.60
+bpc_chance             = 0.055
 
 # Intact modules/weapons dropped from wrecks and cargo caches (names from items.toml).
 [pools]
