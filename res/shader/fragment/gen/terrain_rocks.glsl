@@ -13,8 +13,8 @@
 //   w   the snow lying there (0..1).
 // Its height is not kept: it stands on whatever patch is drawn there (include/terrain_rock).
 // Round the patch's own cells lies a border of one more, its neighbours' rocks, whose shade falls on this patch: a
-// rock is found from its cell's place over the face alone, but for the ground there, taken near the edge the two patches share.
-// The border is empty past the face's edge and where the patches' places wrap.
+// rock is found from its cell's place over the face alone, but for the ground there, taken near the edge the two
+// patches share. The border is empty past the face's edge and where the patches' places wrap.
 //
 // How many of each size, after counts on Mars and the Moon (Golombek and Rapp 1997; Golombek et al. 2021): the
 // share of the ground under rocks of `D` metres and more is k exp(-q D) with q = 1.79 + 0.152 / k. `k` is the
