@@ -7,6 +7,8 @@
 --   would bring;
 -- - **Colonies** here: each one's planet, owner, size and people, and what its port needs;
 -- - **Relations** of the faction that owns this station toward each other faction.
+-- The screen fits the window: the factions, colonies and relations show as many as fit (`Style.beginList`)
+-- and the wheel scrolls the rest, and a long name is cut at its column's edge.
 -- Data: `FactionManager`, `TerritoryManager`, `PlayerFaction` (doc/script/factions.md), `ColonyInfo`
 -- (doc/script/colonies.md).
 
@@ -26,9 +28,16 @@ local F = Style.Font
 
 local FactionsScreen = {}
 
-local COLUMNS = { { "Faction", nil }, { "Stations", 80, AlignHorizontal.Right }, { "Ships", 70, AlignHorizontal.Right },
-    { "Colonies", 110, AlignHorizontal.Right }, { "", 24 }, { "Governs", 190 },
-    { "Toward you", 130, AlignHorizontal.Center }, { "At war with", 300 } }
+-- The list's columns' widths; the faction's own column takes the rest.
+local W = { stations = 70, ships = 60, colonies = 100, gap = 20, governs = 160, toward = 110, war = 220 }
+local COLUMNS = { { "Faction", nil }, { "Stations", W.stations, AlignHorizontal.Right },
+    { "Ships", W.ships, AlignHorizontal.Right }, { "Colonies", W.colonies, AlignHorizontal.Right }, { "", W.gap },
+    { "Governs", W.governs }, { "Toward you", W.toward, AlignHorizontal.Center }, { "At war with", W.war } }
+-- The rows' heights (without their rules), and the most colonies shown before the wheel scrolls them.
+local FACTION_H, COLONY_H, RELATION_H = 52, 66, 48
+local COLONY_ROWS = 3
+-- The right-hand column's width and the space between the screen's panels.
+local SIDE_W, GAP = 520, 16
 local BAR_W = 260
 local NOTE_SWORN = "Factions at war attack each other's ships and stations. A liege takes its sub-factions' side, and"
     .. " a realm's traders pay its markets the domestic tax."
@@ -181,9 +190,106 @@ local function standingChip(faction, own)
     end
 end
 
+---A faction's own column: its colour, name and kind (and its liege when that isn't here), and its
+---loyalty when sworn, indented under its liege. It takes what the other columns leave and asks for no
+---width (see `Style.rect`), so a long name is cut at its edge rather than widening the list.
+---@param faction Entity
+---@param depth integer how deep under its top liege
+local function factionName(faction, depth)
+    local data = faction:get(Factions.Faction)
+    local allegiance = faction:get(Factions.Allegiance)
+    Gui:beginHorizontalContainer()
+    Gui:setFixedWidth(0)
+    Gui:setHorizontalAlignment(AlignHorizontal.Stretch)
+    Gui:setSpacing(10)
+    Gui:setChildrenVerticalAlignment(AlignVertical.Center)
+    if depth > 0 then
+        Style.gap(INDENT * (depth - 1) + 6, 1)
+        Style.rect(INDENT - 12, 1, C.Line2)
+    end
+    local color = data:getColor()
+    Style.rect(4, 30, color and Color(color.r, color.g, color.b, 1) or C.Ink3)
+    Gui:beginVerticalContainer()
+    Gui:setSpacing(2)
+    Style.text(data:getName(), 14, C.Ink, F.Medium)
+    local kind = KINDS[data:getType()] or ""
+    if allegiance and not FactionManager:liegeOf(faction) then
+        kind = string.format("%s · sworn to %s", kind, allegiance:getLiegeName() or "a liege")
+    end
+    Style.text(kind, 11, C.Ink3, F.Regular)
+    if allegiance then
+        Gui:beginHorizontalContainer()
+        Gui:setSpacing(6)
+        Gui:setChildrenVerticalAlignment(AlignVertical.Center)
+        fillBar(allegiance:getLoyalty(), LOYALTY_W, allegiance:getLoyalty() < 0.35 and C.Down or C.Up)
+        Style.text(string.format("loyalty %d%%", math.floor(allegiance:getLoyalty() * 100 + 0.5)), 10, C.Ink3,
+            F.Regular)
+        Gui:endContainer()
+    end
+    Gui:endContainer()
+    Gui:endContainer()
+end
+
+---Whom a faction is at war with, its enemies' names; nil for no one.
+---@param faction Entity
+---@param all Entity[]
+---@return string|nil
+local function enemiesText(faction, all)
+    local enemies = {}
+    for _, other in ipairs(all) do
+        if other.id ~= faction.id and FactionManager:isHostile(faction, other) then
+            enemies[#enemies + 1] = nameOf(other)
+        end
+    end
+    return #enemies > 0 and table.concat(enemies, ", ") or nil
+end
+
+---What a faction governs here with its levy, or nil for nothing.
+---@param faction Entity
+---@param governs table<integer, string> `governed()`
+---@return string|nil
+local function governsText(faction, governs)
+    local text = governs[faction.id]
+    if not text then return nil end
+    return string.format("%s · levy %d%%", text, math.floor(TerritoryManager:levyOf(faction) * 100 + 0.5))
+end
+
+---A faction's row in the list: its own column, then its stations, ships and colonies here, what it
+---governs, how it stands toward the player and whom it is at war with.
+---@param faction Entity
+---@param depth integer
+---@param facts { all: Entity[], own: Entity|nil, stations: table, ships: table, settled: table, governs: table }
+local function factionRow(faction, depth, facts)
+    Gui:beginHorizontalContainer()
+    Gui:setFixedHeight(FACTION_H)
+    Gui:setPadding(16, 0)
+    Gui:setChildrenVerticalAlignment(AlignVertical.Center)
+    factionName(faction, depth)
+    Style.cell(tostring(facts.stations[faction.id] or 0), W.stations, 14, C.Ink, F.Number, AlignHorizontal.Right)
+    Style.cell(tostring(facts.ships[faction.id] or 0), W.ships, 14, C.Ink, F.Number, AlignHorizontal.Right)
+    local s = facts.settled[faction.id]
+    Style.cell(s and string.format("%d · %s", s.count, ColonyInfo.people(s.people)) or "—", W.colonies, 14,
+        s and C.Ink or C.Ink3, F.Number, AlignHorizontal.Right)
+    local governs = governsText(faction, facts.governs)
+    Style.gap(W.gap, 1)
+    Style.cell(governs or "—", W.governs, 12, governs and C.Ink2 or C.Ink3, F.Regular)
+    Gui:beginStackContainer()
+    Gui:setFixedWidth(W.toward)
+    standingChip(faction, facts.own)
+    Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
+    Gui:endContainer()
+    local enemies = enemiesText(faction, facts.all)
+    Style.cell(enemies or "no one", W.war, 13, enemies and C.Ink2 or C.Ink3, F.Regular)
+    Gui:endContainer()
+    Style.rule()
+end
+
+---The factions as realms, as many as fit; the wheel scrolls the rest.
+---@param ctx DockedContext
 ---@param all Entity[]
 ---@param own Entity|nil
-local function drawList(all, own, colonies)
+---@param colonies ColonyInfoEntry[]
+local function drawList(ctx, all, own, colonies)
     local stations, ships = counts()
     -- Each faction's colonies here and their people: faction id -> { count, people }.
     local settled = {}
@@ -194,80 +300,20 @@ local function drawList(all, own, colonies)
             settled[info.owner.id] = s
         end
     end
-    local governs = governed()
+    local facts = { all = all, own = own, stations = stations, ships = ships, settled = settled, governs = governed() }
     Style.beginPanel(nil, nil)
     Style.panelHead("Factions", string.format("%d", #all))
     Style.columnHeads(COLUMNS)
-    for _, row in ipairs(realms(all)) do
-        local faction = row.faction
-        local data = faction:get(Factions.Faction)
-        local allegiance = faction:get(Factions.Allegiance)
-        local enemies = {}
-        for _, other in ipairs(all) do
-            if other.id ~= faction.id and FactionManager:isHostile(faction, other) then
-                enemies[#enemies + 1] = nameOf(other)
-            end
-        end
-        Gui:beginHorizontalContainer()
-        Gui:setFixedHeight(52)
-        Gui:setPadding(16, 0)
-        Gui:setChildrenVerticalAlignment(AlignVertical.Center)
-        Gui:beginHorizontalContainer()
-        Gui:setHorizontalAlignment(AlignHorizontal.Stretch)
-        Gui:setSpacing(10)
-        Gui:setChildrenVerticalAlignment(AlignVertical.Center)
-        if row.depth > 0 then
-            Style.gap(INDENT * (row.depth - 1) + 6, 1)
-            Style.rect(INDENT - 12, 1, C.Line2)
-        end
-        local color = data:getColor()
-        Style.rect(4, 30, color and Color(color.r, color.g, color.b, 1) or C.Ink3)
-        Gui:beginVerticalContainer()
-        Gui:setSpacing(2)
-        Style.text(data:getName(), 14, C.Ink, F.Medium)
-        local kind = KINDS[data:getType()] or ""
-        if allegiance and not FactionManager:liegeOf(faction) then
-            kind = string.format("%s · sworn to %s", kind, allegiance:getLiegeName() or "a liege")
-        end
-        Style.text(kind, 11, C.Ink3, F.Regular)
-        if allegiance then
-            Gui:beginHorizontalContainer()
-            Gui:setSpacing(6)
-            Gui:setChildrenVerticalAlignment(AlignVertical.Center)
-            fillBar(allegiance:getLoyalty(), LOYALTY_W, allegiance:getLoyalty() < 0.35 and C.Down or C.Up)
-            Style.text(string.format("loyalty %d%%", math.floor(allegiance:getLoyalty() * 100 + 0.5)), 10, C.Ink3,
-                F.Regular)
-            Gui:endContainer()
-        end
-        Gui:endContainer()
-        Gui:endContainer()
-        Style.cell(tostring(stations[faction.id] or 0), 80, 14, C.Ink, F.Number, AlignHorizontal.Right)
-        Style.cell(tostring(ships[faction.id] or 0), 70, 14, C.Ink, F.Number, AlignHorizontal.Right)
-        local s = settled[faction.id]
-        Style.cell(s and string.format("%d · %s", s.count, ColonyInfo.people(s.people)) or "—", 110, 14,
-            s and C.Ink or C.Ink3, F.Number, AlignHorizontal.Right)
-        local governsText = governs[faction.id]
-        if governsText then
-            governsText = string.format("%s · levy %d%%", governsText,
-                math.floor(TerritoryManager:levyOf(faction) * 100 + 0.5))
-        end
-        Style.gap(24, 1)
-        Style.cell(governsText or "—", 190, 12, governsText and C.Ink2 or C.Ink3, F.Regular)
-        Gui:beginStackContainer()
-        Gui:setFixedWidth(130)
-        standingChip(faction, own)
-        Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
-        Gui:endContainer()
-        Style.cell(#enemies > 0 and table.concat(enemies, ", ") or "no one", 300, 13,
-            #enemies > 0 and C.Ink2 or C.Ink3, F.Regular)
-        Gui:endContainer()
-        Style.rule()
-    end
+    local rows = realms(all)
+    local first, last = Style.beginList("factions", #rows, FACTION_H + 1)
+    for i = first, last do factionRow(rows[i].faction, rows[i].depth, facts) end
+    Style.endList("factions")
     Gui:beginVerticalContainer()
     Gui:setPadding(16, 12)
-    Style.wrapped(own and NOTE_SWORN or NOTE_INDEPENDENT, 12, C.Ink3, F.Regular, 1100)
+    -- As wide as the list's rows, inside the panel's border.
+    local width = ctx.width - SIDE_W - GAP - 2 - 2 * 16
+    Style.wrapped(own and NOTE_SWORN or NOTE_INDEPENDENT, 12, C.Ink3, F.Regular, width)
     Gui:endContainer()
-    Style.fill()
     Style.endPanel()
 end
 
@@ -291,7 +337,7 @@ end
 ---@param ctx DockedContext
 ---@param own Entity|nil
 local function drawYours(ctx, own)
-    Style.beginPanel(520, nil)
+    Style.beginPanel(SIDE_W, false)
     Style.panelHead("Your faction", own and nameOf(own) or "none")
     Gui:beginVerticalContainer()
     Gui:setPadding(20, 16)
@@ -349,16 +395,20 @@ local function drawYours(ctx, own)
 end
 
 ---The colonies here, the most people first: each one's planet and owner, its size and people, and
----what its port needs (and holds of it).
+---what its port needs (and holds of it). The first few show; the wheel scrolls the rest.
 ---@param colonies ColonyInfoEntry[]
 local function drawColonies(colonies)
     if #colonies == 0 then return end
-    Style.beginPanel(520, nil)
+    Style.beginPanel(SIDE_W, false)
     Style.panelHead("Colonies", string.format("%d", #colonies))
-    for _, info in ipairs(colonies) do
+    local first, last = Style.beginList("colonies", #colonies, COLONY_H + 1, COLONY_ROWS)
+    for i = first, last do
+        local info = colonies[i]
         Gui:beginVerticalContainer()
-        Gui:setPadding(16, 8)
+        Gui:setFixedHeight(COLONY_H)
+        Gui:setPadding(16, 0)
         Gui:setSpacing(4)
+        Gui:setChildrenVerticalAlignment(AlignVertical.Center)
         Gui:beginHorizontalContainer()
         Gui:setHorizontalAlignment(AlignHorizontal.Stretch)
         Gui:setChildrenVerticalAlignment(AlignVertical.Center)
@@ -374,40 +424,50 @@ local function drawColonies(colonies)
         Gui:endContainer()
         Style.rule()
     end
+    Style.endList("colonies")
     Style.endPanel()
 end
 
+---The relations of the station owner's faction toward each other faction, in the height the panels
+---above leave; the wheel scrolls the rest.
 ---@param owner Entity|nil The faction that owns the station
 ---@param all Entity[]
 local function drawRelations(owner, all)
-    Style.beginPanel(520, nil)
+    Style.beginPanel(SIDE_W, nil)
     Style.panelHead("Relations", owner and nameOf(owner) or "independent station")
     if not owner then
         Gui:beginVerticalContainer()
         Gui:setPadding(20, 18)
         Style.wrapped("This station belongs to no faction.", 14, C.Ink2, F.Regular, 460)
         Gui:endContainer()
+        Style.fill()
     else
+        local others = {}
         for _, other in ipairs(all) do
-            if other.id ~= owner.id then
-                local value = FactionManager:relation(owner, other)
-                local hostile = FactionManager:isHostile(owner, other)
-                Gui:beginVerticalContainer()
-                Gui:setPadding(16, 8)
-                Gui:setSpacing(6)
-                Gui:beginHorizontalContainer()
-                Gui:setHorizontalAlignment(AlignHorizontal.Stretch)
-                Style.text(nameOf(other), 13, C.Ink, F.Medium)
-                Style.fill()
-                Style.text(string.format("%+.2f", value), 13, hostile and C.DownInk or C.Ink2, F.Number)
-                Gui:endContainer()
-                dispositionBar(value)
-                Gui:endContainer()
-                Style.rule()
-            end
+            if other.id ~= owner.id then others[#others + 1] = other end
         end
+        local first, last = Style.beginList("relations", #others, RELATION_H + 1)
+        for i = first, last do
+            local other = others[i]
+            local value = FactionManager:relation(owner, other)
+            local hostile = FactionManager:isHostile(owner, other)
+            Gui:beginVerticalContainer()
+            Gui:setFixedHeight(RELATION_H)
+            Gui:setPadding(16, 0)
+            Gui:setSpacing(6)
+            Gui:setChildrenVerticalAlignment(AlignVertical.Center)
+            Gui:beginHorizontalContainer()
+            Gui:setHorizontalAlignment(AlignHorizontal.Stretch)
+            Gui:setSpacing(12)
+            Style.cutText(nameOf(other), 13, C.Ink, F.Medium)
+            Style.text(string.format("%+.2f", value), 13, hostile and C.DownInk or C.Ink2, F.Number)
+            Gui:endContainer()
+            dispositionBar(value)
+            Gui:endContainer()
+            Style.rule()
+        end
+        Style.endList("relations")
     end
-    Style.fill()
     Style.endPanel()
 end
 
@@ -419,15 +479,15 @@ function FactionsScreen.draw(ctx)
     local colonies = ColonyInfo.all()
     Gui:beginVerticalContainer()
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
-    Gui:setSpacing(16)
+    Gui:setSpacing(GAP)
     Style.text("FACTIONS", 22, C.Ink, F.Semibold)
     Gui:beginHorizontalContainer()
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
-    Gui:setSpacing(16)
-    drawList(all, own, colonies)
+    Gui:setSpacing(GAP)
+    drawList(ctx, all, own, colonies)
     Gui:beginVerticalContainer()
     Gui:setVerticalAlignment(AlignVertical.Stretch)
-    Gui:setSpacing(16)
+    Gui:setSpacing(GAP)
     drawYours(ctx, own)
     drawColonies(colonies)
     drawRelations(ctx.station and FactionManager:factionOf(ctx.station), all)
