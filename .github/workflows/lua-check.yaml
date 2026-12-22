@@ -31,6 +31,7 @@ on:
             - "tools/ci/resource_check.py"
             - "tools/ci/ui_typography_check.py"
             - "tools/ci/run_lua_tests.py"
+            - "tools/headless-coverage.py"
             - "tools/**/*.lua"
             - "script/Shared/Save/schema.lock"
             - ".github/workflows/lua-check.yaml"
@@ -68,6 +69,7 @@ on:
             - "tools/ci/resource_check.py"
             - "tools/ci/ui_typography_check.py"
             - "tools/ci/run_lua_tests.py"
+            - "tools/headless-coverage.py"
             - "tools/**/*.lua"
             - "script/Shared/Save/schema.lock"
             - ".github/workflows/lua-check.yaml"
@@ -190,6 +192,9 @@ jobs:
 
             - name: Headless LuaJIT test suites
               run: python3 tools/ci/run_lua_tests.py
+
+            - name: Headless LuaJIT module coverage gate
+              run: python3 tools/headless-coverage.py --min-coverage 40.0
 
             - name: Lua code-check (type/entity invariants)
               run: luajit tools/code-check.lua

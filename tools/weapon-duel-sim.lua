@@ -1,16 +1,21 @@
 --[[----------------------------------------------------------------------------
   weapon-duel-sim: headless 1v1 weapon dueling testbed for Meridian.
 
-  Loads the real game definitions (res/data/weapons.toml, WeaponDefs.lua,
-  HullDefs.lua) and simulates tactical 1v1 orbital duels across S / M / L / C
-  hull classes using the exact TurretHitModel hit/evasion math, capacitor
-  budgets, shield regeneration, and DefenseComponent shield/armor mitigation.
+  Bootstraps via tools/lib/headless-combat.lua, loads the real game definitions
+  (WeaponDefs.lua, HullDefs.lua, FittingDefs.lua), and simulates tactical 1v1
+  orbital duels and fleet-ratio benchmarks across S / M / L / C hull classes
+  using live TurretHitModel hit/evasion math, AbilitySystem active abilities,
+  heavy NPC brace mitigation from Modules.NPC.Actions.Attack, projectile travel
+  time, capacitor budgets, shield regeneration, and DefenseComponent mitigation.
 
   Usage:
       luajit tools/weapon-duel-sim.lua                     full S/M/L/C report
       luajit tools/weapon-duel-sim.lua --hull M            single hull class
       luajit tools/weapon-duel-sim.lua --trials 40         more Monte Carlo trials
       luajit tools/weapon-duel-sim.lua --duel Plasma Railgun M   verbose 1v1
+      luajit tools/weapon-duel-sim.lua --abilities --brace --travel-time
+      luajit tools/weapon-duel-sim.lua --range-mult 1.2 --track-mult 1.15
+      luajit tools/weapon-duel-sim.lua --fc-range 1.15 --fc-track 1.25 --chaff 0.35
 ------------------------------------------------------------------------------]]
 
 ---@type string
@@ -21,55 +26,109 @@ local repoRoot = (function()
 end)()
 
 package.path = repoRoot .. "/tools/?.lua;" .. package.path
-local HeadlessEnv = require("lib.headless_env")
-HeadlessEnv.setup({ repoRoot = repoRoot, quietWarn = true })
+local HeadlessCombat = require("lib.headless-combat")
+local combat = HeadlessCombat.setup({ repoRoot = repoRoot, quietWarn = true })
 
--- Load real game data
+-- Live combat & data modules
+local Registry = combat.Registry
+local CoreComponents = combat.CoreComponents
+local PhysicsComponents = combat.PhysicsComponents
+local ConstructComponents = combat.ConstructComponents
 local WeaponClassData = require("Shared.Data.WeaponClassData")
 local LoadoutRangePolicy = require("Shared.Helpers.LoadoutRangePolicy")
 local WeaponMountSizing = require("Shared.Helpers.WeaponMountSizing")
-require("Shared.Definitions.WeaponDefs")
-local WeaponRegistry = require("Shared.Registries.WeaponRegistry")
-local DefenseComponent = require("Modules.Constructs.Components.DefenseComponent")
+local TurretHitModel = require("Modules.Constructs.Systems.TurretHitModel")
+local AbilitySystem = require("Modules.Constructs.Systems.AbilitySystem")
+local NpcAttack = require("Modules.NPC.Actions.Attack")
 
--- Load hulls, items, and fittings (via Shared.Definitions)
-local Defs = require("Shared.Definitions")
-local Items = Defs.Items
-local Fittings = Defs.Fittings
-local Hulls = require("Shared.Registries.Hulls")
+local Items = combat.Items --[[@as Items]]
+local Fittings = combat.Fittings --[[@as Fittings]]
+local Hulls = combat.Hulls --[[@as Hulls]]
+local WeaponRegistry = combat.WeaponRegistry --[[@as WeaponRegistry]]
 
--- ---------------------------------------------------------------------------
--- Combat model constants (matching TurretHitModel.lua & ShipFlightSystem.lua)
--- ---------------------------------------------------------------------------
-local TRACK_TO_RAD_S = 0.14
-local PD_MITIGATION_PER_MOUNT = 0.15
-local PD_MITIGATION_MAX = 0.45
-local SIZE_PROFILE = { S = 0.72, M = 1.00, L = 1.48, C = 2.15 }
-local SRC_TRACK_BONUS = { S = 1.30, M = 1.05, L = 0.78, C = 0.55 }
 -- Typical combat cruise/orbit speeds in GU/s (1 GU = 10 km; so 0.85 = 8.5 km/s scaled)
--- Yields realistic angular velocities 0.05..0.28 rad/s at combat ranges
+-- Yields realistic angular velocities 0.05..0.28 rad/s at combat ranges.
 local HULL_COMBAT_SPEED = { S = 0.85, M = 0.60, L = 0.40, C = 0.24 }
--- Base hull armor fallback by class when hull.stats.armor is unset
+-- Base hull armor fallback by class when hull.stats.armor is unset.
 local HULL_BASE_ARMOR = { S = 1.5, M = 4.0, L = 18.0, C = 25.0 }
----@class DuelWeaponEntry
----@field key? string
----@field short? string
----@field size? string
----@field enumId? integer
----@field def? WeaponDefinition
+-- Representative combat hulls per class.
+local CLASS_HULL_NAME = { S = "Harpy", M = "Manticore", L = "Hydra", C = "Leviathan" }
+-- Hull class letter -> live Enums.Target.SizeClass.
+local CLASS_TO_SIZE = {
+    S = Enums.Target.SizeClass.Small,
+    M = Enums.Target.SizeClass.Medium,
+    L = Enums.Target.SizeClass.Large,
+    C = Enums.Target.SizeClass.Capital,
+}
+-- Mount size ordering (s < m < l < c).
+local MOUNT_ORDER = { s = 1, m = 2, l = 3, c = 4 }
+
+-- Live tactical ability fittings exercised when --abilities is enabled.
+local DUEL_ABILITIES = {
+    shieldBoost = {
+        displayName = "Shield Booster",
+        ability = { key = "shieldBoost", cooldown = 26, duration = 0, magnitude = 0.32 },
+    },
+    chaff = {
+        displayName = "Mirage Shroud",
+        ability = { key = "chaff", cooldown = 22, duration = 6, magnitude = 0.45 },
+    },
+    damageBarrier = {
+        displayName = "Aegis Bastion",
+        ability = { key = "damageBarrier", cooldown = 28, duration = 5, magnitude = 0.50 },
+    },
+    fireControl = {
+        displayName = "Fire Control Link",
+        ability = { key = "fireControl", cooldown = 20, duration = 6, magnitude = 0.25 },
+    },
+    weaponOverclock = {
+        displayName = "Fury Conduit",
+        ability = { key = "weaponOverclock", cooldown = 18, duration = 3.0, magnitude = 0.40 },
+    },
+}
+
+---@class (exact) DuelWeaponEntry
+---@field key string
+---@field short string
+---@field size string
+---@field enumId integer
+---@field def WeaponDefinition
 ---@field profile WeaponClassProfile
----@field isBeam? boolean
----@field cycleTime? number
+---@field isBeam boolean
+---@field cycleTime number
 ---@field beamDuration? number
----@field shotDamage? number
----@field rawDps? number
----@field capPerSec? number
+---@field shotDamage number
+---@field rawDps number
+---@field capPerSec number
 ---@field optimalGU number
 ---@field falloffGU number
----@field maxRangeGU? number
----@field prefRangeGU? number
+---@field maxRangeGU number
+---@field prefRangeGU number
+---@field projectileSpeedGU number
 
----@class DuelShipState
+---@class (exact) DuelOptions
+---@field rangeMult? number
+---@field trackMult? number
+---@field fireControlRange? number
+---@field fireControlTrack? number
+---@field chaffStrength? number
+---@field abilities? boolean
+---@field brace? boolean
+---@field travelTime? boolean
+
+---@class (exact) PendingDuelShot
+---@field impactTime number
+---@field rawDmg number
+---@field profile WeaponClassProfile
+---@field att DuelShipState
+---@field tgt DuelShipState
+
+---@class (exact) DuelShipState
+---@field entity Entity
+---@field rb HeadlessRigidBody
+---@field loadout LoadoutComponent
+---@field flight ShipFlightControlComponent
+---@field health HealthComponent
 ---@field hull HullDefinition
 ---@field class string
 ---@field wep DuelWeaponEntry
@@ -84,8 +143,15 @@ local HULL_BASE_ARMOR = { S = 1.5, M = 4.0, L = 18.0, C = 25.0 }
 ---@field shots integer
 ---@field hits integer
 ---@field totalDmg number
+---@field attackAction NpcAttack|nil
+---@field npcRecord NpcRecord|nil
 
----@class FleetShipState
+---@class (exact) FleetShipState
+---@field entity Entity
+---@field rb HeadlessRigidBody
+---@field loadout LoadoutComponent
+---@field flight ShipFlightControlComponent
+---@field health HealthComponent
 ---@field hull HullDefinition
 ---@field class string
 ---@field hp number
@@ -107,51 +173,66 @@ local HULL_BASE_ARMOR = { S = 1.5, M = 4.0, L = 18.0, C = 25.0 }
 local function hullBaseArmor(hull)
     return (hull.stats and hull.stats.armor) or HULL_BASE_ARMOR[hull.class] or 2
 end
--- Representative combat hulls per class
-local CLASS_HULL_NAME = { S = "Harpy", M = "Manticore", L = "Hydra", C = "Leviathan" }
-
--- Mount size ordering (s < m < l < c)
-local MOUNT_ORDER = { s = 1, m = 2, l = 3, c = 4 }
 
 -- Weapons to evaluate in the dueling testbed (core standard archetypes)
 local WEAPON_CATALOG_RAW = {
-    { key = "FlakCannon",        short = "Flak",    size = "s", enumId = Enums.Weapon.Type.FlakCannon },
-    { key = "LaserBolt",         short = "Bolt",    size = "s", enumId = Enums.Weapon.Type.LaserBolt },
-    { key = "Laser",             short = "Beam",    size = "m", enumId = Enums.Weapon.Type.Laser },
-    { key = "Plasma",            short = "Plasma",  size = "m", enumId = Enums.Weapon.Type.Plasma },
-    { key = "MissileRocket",     short = "Rocket",  size = "m", enumId = Enums.Weapon.Type.MissileRocket },
-    { key = "Railgun",           short = "Rail",    size = "l", enumId = Enums.Weapon.Type.Railgun },
-    { key = "MissileTorpedo",    short = "Torp",    size = "l", enumId = Enums.Weapon.Type.MissileTorpedo },
-    { key = "CapitalBeam",       short = "Sunspr",  size = "c", enumId = Enums.Weapon.Type.CapitalBeam },
+    { key = "FlakCannon",     short = "Flak",   size = "s", enumId = Enums.Weapon.Type.FlakCannon },
+    { key = "LaserBolt",      short = "Bolt",   size = "s", enumId = Enums.Weapon.Type.LaserBolt },
+    { key = "Laser",          short = "Beam",   size = "m", enumId = Enums.Weapon.Type.Laser },
+    { key = "Plasma",         short = "Plasma", size = "m", enumId = Enums.Weapon.Type.Plasma },
+    { key = "MissileRocket",  short = "Rocket", size = "m", enumId = Enums.Weapon.Type.MissileRocket },
+    { key = "Railgun",        short = "Rail",   size = "l", enumId = Enums.Weapon.Type.Railgun },
+    { key = "MissileTorpedo", short = "Torp",   size = "l", enumId = Enums.Weapon.Type.MissileTorpedo },
+    { key = "CapitalBeam",    short = "Sunspr", size = "c", enumId = Enums.Weapon.Type.CapitalBeam },
 }
 ---@type DuelWeaponEntry[]
-local WEAPON_CATALOG = WEAPON_CATALOG_RAW --[[@as DuelWeaponEntry[] ]]
+local WEAPON_CATALOG = {}
 
 -- Resolve live WeaponDefinition + WeaponClassProfile for each entry
-for _, w in ipairs(WEAPON_CATALOG) do
-    w.def = assert(WeaponRegistry:get(w.enumId), "missing weapon def: " .. w.key)
-    w.profile = assert(WeaponClassData.forWeaponId(w.enumId), "missing weapon profile: " .. w.key)
-    -- Beam weapons (damage == 0, damagePerSecond > 0): model per-cycle burst
-    -- using live WeaponDefs cooldown (total cycle) and beamDuration (active beam time).
-    if (w.def.damage or 0) <= 0 and (w.def.damagePerSecond or 0) > 0 then
-        w.isBeam = true
-        w.cycleTime = math.max(0.05, w.def.cooldown or 0.08)
-        w.beamDuration = w.def.beamDuration
-            or (w.def.effect and w.def.effect.duration)
-            or w.cycleTime
-        w.shotDamage = w.def.damagePerSecond * w.beamDuration
+for _, raw in ipairs(WEAPON_CATALOG_RAW) do
+    local def = assert(WeaponRegistry:get(raw.enumId), "missing weapon def: " .. raw.key)
+    local profile = assert(WeaponClassData.forWeaponId(raw.enumId), "missing weapon profile: " .. raw.key)
+    local isBeam = (def.damage or 0) <= 0 and (def.damagePerSecond or 0) > 0
+    ---@type number
+    local cycleTime
+    ---@type number|nil
+    local beamDuration = nil
+    ---@type number
+    local shotDamage
+    if isBeam then
+        cycleTime = math.max(0.05, def.cooldown or 0.08)
+        beamDuration = def.beamDuration
+            or (def.effect and def.effect.duration)
+            or cycleTime
+        shotDamage = (def.damagePerSecond or 0) * beamDuration
     else
-        w.isBeam = false
-        w.shotDamage = w.def.damage or 0
-        w.cycleTime = math.max(0.05, w.def.cooldown or 1.0)
+        shotDamage = def.damage or 0
+        cycleTime = math.max(0.05, def.cooldown or 1.0)
     end
-    w.rawDps = w.shotDamage / w.cycleTime
-    w.capPerSec = (w.def.capacitorCost or 0) / w.cycleTime
-    w.optimalGU = w.profile.optimal
-    w.falloffGU = w.profile.falloff
-    w.maxRangeGU = w.def.range or (w.optimalGU + w.falloffGU * 1.5)
-    -- Preferred orbit distance: 80% of optimal (matching AutoPilotSystem.lua)
-    w.prefRangeGU = math.max(0.8, w.optimalGU * 0.80)
+    local optimalGU = profile.optimal
+    local falloffGU = profile.falloff
+    local maxRangeGU = def.range or (optimalGU + falloffGU * 1.5)
+    local projectileSpeedGU = (not isBeam and def.effect and def.effect.speed) or 0
+    WEAPON_CATALOG[#WEAPON_CATALOG + 1] = {
+        key = raw.key,
+        short = raw.short,
+        size = raw.size,
+        enumId = raw.enumId,
+        def = def,
+        profile = profile,
+        isBeam = isBeam,
+        cycleTime = cycleTime,
+        beamDuration = beamDuration,
+        shotDamage = shotDamage,
+        rawDps = shotDamage / cycleTime,
+        capPerSec = (def.capacitorCost or 0) / cycleTime,
+        optimalGU = optimalGU,
+        falloffGU = falloffGU,
+        maxRangeGU = maxRangeGU,
+        -- Preferred orbit distance: 80% of optimal (matching AutoPilotSystem.lua)
+        prefRangeGU = math.max(0.8, optimalGU * 0.80),
+        projectileSpeedGU = projectileSpeedGU,
+    }
 end
 
 ---@type table<string, DuelWeaponEntry>
@@ -161,78 +242,6 @@ for _, w in ipairs(WEAPON_CATALOG) do
     WEAPON_BY_SHORT[w.key:lower()] = w
 end
 
--- Exact TurretHitModel hit chance + roll (mirrored from TurretHitModel.lua)
----@param attClass string
----@param defClass string
----@param dist number
----@param vOrbit number
----@param w DuelWeaponEntry
----@param defAntiSwarmCount? integer
----@return number, number
-local function calcHitChance(attClass, defClass, dist, vOrbit, w, defAntiSwarmCount)
-    local profile = w.profile
-    local optimal = w.optimalGU
-    local falloff = w.falloffGU
-    local rangeExp = 0
-    if dist > optimal then
-        local over = (dist - optimal) / math.max(0.25, falloff)
-        rangeExp = over * over
-    end
-
-    local hullProfile = SIZE_PROFILE[defClass] or 1.0
-    local srcTrackBonus = SRC_TRACK_BONUS[attClass] or 1.05
-    if profile.antiSwarm and (attClass == "L" or attClass == "C") then
-        srcTrackBonus = 1.30
-    end
-    if profile.guided then
-        local guidedSrcDamp = math.min(1.0, srcTrackBonus)
-        local velRef = math.max(0.10, profile.guidedVelRef or 1.25)
-        local speedRatio = vOrbit / math.max(0.10, velRef * hullProfile * guidedSrcDamp)
-        local speedExp = speedRatio * speedRatio * 0.55
-        local pdMounts = defAntiSwarmCount or 0
-        local pdMult = 1.0 - math.min(PD_MITIGATION_MAX, pdMounts * PD_MITIGATION_PER_MOUNT)
-        local rawChance = (0.5 ^ (rangeExp + speedExp)) * pdMult
-        local chance = rawChance < 0.005 and 0.0 or math.min(0.96, rawChance)
-        local sigMin = profile.sigMin or 0.65
-        local sigMax = profile.sigMax or 1.18
-        local sigScale = math.min(sigMax, math.max(sigMin, hullProfile))
-        return chance, sigScale
-    end
-
-    local omega = vOrbit / math.max(dist, 0.55)
-    local baseTrack = profile.tracking * TRACK_TO_RAD_S * srcTrackBonus
-    local effectiveTrack = baseTrack * hullProfile
-    local trackRatio = omega / math.max(0.015, effectiveTrack)
-    local trackExp = trackRatio * trackRatio * 0.85
-
-    local rawChance = 0.5 ^ (rangeExp + trackExp)
-    local chance = rawChance < 0.005 and 0.0 or math.min(0.95, rawChance)
-    local bonusScale = 1.0
-    if profile.antiSwarm and defClass == "S" then
-        bonusScale = 1.45
-    end
-    return chance, bonusScale
-end
-
----@param chance number
----@param bonusScale number
----@return boolean, number
-local function rollQuality(chance, bonusScale)
-    if chance <= 0 then return false, 0.0 end
-    local r = math.random()
-    if r > chance then return false, 0.0 end
-    local q = r / math.max(0.01, chance)
-    ---@type number
-    local mult
-    if q < 0.08 then mult = 1.50
-    elseif q < 0.35 then mult = 1.20
-    elseif q < 0.82 then mult = 1.00
-    else mult = 0.65 end
-    return true, mult * bonusScale
-end
-
---- Count how many mounts on `hull` can fit weapon `w`, or use a fixed battery
---- of 2 mounts (1 pair) for fair apples-to-apples weapon comparison.
 ---@param classLetter string
 ---@return HullDefinition
 local function getHullByClass(classLetter)
@@ -254,6 +263,174 @@ local function maxMountSizeForHull(hull)
     return best
 end
 
+--- Position two ship RigidBodies at separation `dist` with tangential speed `vOrbit`
+--- so live `TurretHitModel.hitChance` and `TurretHitModel.roll` compute the exact
+--- range and angular tracking solution.
+---@param attRb HeadlessRigidBody
+---@param tgtRb HeadlessRigidBody
+---@param dist number
+---@param vOrbit number
+local function setRelativeKinematics(attRb, tgtRb, dist, vOrbit)
+    attRb._pos.x, attRb._pos.y, attRb._pos.z = 0, 0, 0
+    attRb._vel.x, attRb._vel.y, attRb._vel.z = 0, 0, 0
+    tgtRb._pos.x, tgtRb._pos.y, tgtRb._pos.z = dist, 0, 0
+    tgtRb._vel.x, tgtRb._vel.y, tgtRb._vel.z = 0, vOrbit, 0
+end
+
+--- Build a live ECS duel ship entity with Loadout, ShipFlightControl, Targetable,
+--- RigidBody, Defense, and Health components.
+---@param hull HullDefinition
+---@param wep DuelWeaponEntry
+---@param mounts integer
+---@param opts? DuelOptions
+---@return DuelShipState
+local function makeDuelShip(hull, wep, mounts, opts)
+    opts = opts or {}
+    ---@type { mountId: string, sizeClass: string, weaponId: integer }[]
+    local mountList = {}
+    for i = 1, mounts do
+        mountList[i] = {
+            mountId = "mount_" .. i,
+            sizeClass = wep.size,
+            weaponId = wep.enumId,
+        }
+    end
+    local entity = combat.makeMockShip({
+        name = hull.name,
+        hullClass = hull.class,
+        sizeClass = CLASS_TO_SIZE[hull.class] or Enums.Target.SizeClass.Medium,
+        health = hull.stats.maxHealth,
+        shield = hull.stats.maxShield,
+        shieldRegen = hull.stats.shieldRegen,
+        armor = hullBaseArmor(hull),
+        mounts = mountList,
+    })
+    local rbComp = assert(entity:get(PhysicsComponents.RigidBody))
+    local rb = rbComp:getRigidBody() --[[@as HeadlessRigidBody]]
+    local loadout = entity:get(ConstructComponents.Loadout) --[[@as LoadoutComponent]]
+    local flight = entity:get(ConstructComponents.ShipFlightControl) --[[@as ShipFlightControlComponent]]
+    local def = entity:get(ConstructComponents.Defense) --[[@as DefenseComponent]]
+    local health = entity:get(CoreComponents.Health) --[[@as HealthComponent]]
+
+    if opts.rangeMult and opts.rangeMult ~= 1.0 then
+        loadout.stats.weaponRange = opts.rangeMult
+    end
+    if opts.trackMult and opts.trackMult ~= 1.0 then
+        loadout.stats.weaponTracking = opts.trackMult
+    end
+    if opts.fireControlRange and opts.fireControlRange ~= 1.0 then
+        flight.fireControlRange = opts.fireControlRange
+    end
+    if opts.fireControlTrack and opts.fireControlTrack ~= 1.0 then
+        flight.fireControlTrack = opts.fireControlTrack
+    end
+    if opts.chaffStrength and opts.chaffStrength > 0 then
+        flight.chaffStrength = opts.chaffStrength
+    end
+
+    return {
+        entity = entity,
+        rb = rb,
+        loadout = loadout,
+        flight = flight,
+        health = health,
+        hull = hull,
+        class = hull.class,
+        wep = wep,
+        mounts = mounts,
+        hp = hull.stats.maxHealth,
+        def = def,
+        cap = hull.capacitor.maxCharge,
+        capMax = hull.capacitor.maxCharge,
+        capRate = hull.capacitor.chargeRate,
+        speed = HULL_COMBAT_SPEED[hull.class] or 0.5,
+        cooldown = 0,
+        shots = 0,
+        hits = 0,
+        totalDmg = 0,
+        attackAction = nil,
+        npcRecord = nil,
+    }
+end
+
+--- Destroy a duel ship's ECS entity and clear any AbilitySystem timers.
+---@param ship DuelShipState
+local function destroyDuelShip(ship)
+    if ship.attackAction and ship.npcRecord then
+        ship.attackAction:onStop(ship.npcRecord)
+    end
+    AbilitySystem:clearShip(ship.entity)
+    if ship.entity and ship.entity:isValid() then
+        Registry:destroyEntity(ship.entity, Enums.Registry.EntityDestroyMode.DestroyChildren)
+    end
+end
+
+--- Evaluate live `TurretHitModel.hitChance` for a configured attacker and defender
+--- at separation `dist` and tangential speed `vOrbit`.
+---@param att DuelShipState
+---@param tgt DuelShipState
+---@param dist number
+---@param vOrbit number
+---@return number chance, number bonusScale, string lockTag, string rangeBand
+local function evaluateHitChance(att, tgt, dist, vOrbit)
+    setRelativeKinematics(att.rb, tgt.rb, dist, vOrbit)
+    return TurretHitModel.hitChance(att.entity, tgt.entity, att.wep.maxRangeGU, att.wep.profile.tracking, att.wep.profile)
+end
+
+--- Drive live `AbilitySystem` active combat abilities for a duel ship.
+---@param ship DuelShipState
+---@param dist number
+---@param game HeadlessMockGame
+local function stepDuelAbilities(ship, dist, game)
+    local shdMax = ship.def:getMaxShield()
+    local shdCur = ship.def:getCurrentShield()
+    local shdFrac = shdMax > 0 and (shdCur / shdMax) or 0
+    local hpFrac = ship.hull.stats.maxHealth > 0 and (ship.hp / ship.hull.stats.maxHealth) or 1
+
+    if shdMax > 0 and shdFrac < 0.75 and AbilitySystem:isReady(ship.entity, "chaff") then
+        AbilitySystem:trigger(ship.entity, "chaff", game --[[@as Meridian]], DUEL_ABILITIES.chaff)
+    end
+    if shdMax > 0 and shdFrac < 0.45 and AbilitySystem:isReady(ship.entity, "shieldBoost") then
+        AbilitySystem:trigger(ship.entity, "shieldBoost", game --[[@as Meridian]], DUEL_ABILITIES.shieldBoost)
+    end
+    if ((shdMax > 0 and shdFrac < 0.20) or hpFrac < 0.65)
+        and AbilitySystem:isReady(ship.entity, "damageBarrier")
+    then
+        AbilitySystem:trigger(ship.entity, "damageBarrier", game --[[@as Meridian]], DUEL_ABILITIES.damageBarrier)
+    end
+    if dist > ship.wep.optimalGU * 0.9 and AbilitySystem:isReady(ship.entity, "fireControl") then
+        AbilitySystem:trigger(ship.entity, "fireControl", game --[[@as Meridian]], DUEL_ABILITIES.fireControl)
+    end
+    if dist <= ship.wep.maxRangeGU and AbilitySystem:isReady(ship.entity, "weaponOverclock") then
+        AbilitySystem:trigger(ship.entity, "weaponOverclock", game --[[@as Meridian]], DUEL_ABILITIES.weaponOverclock)
+    end
+end
+
+--- Attach a live `Modules.NPC.Actions.Attack` instance to drive heavy NPC brace
+--- mitigation (`flight.damageBarrierMult`) on L/C ships.
+---@param ship DuelShipState
+---@param targetEntity Entity
+---@param ctx NpcSystem
+local function attachHeavyBrace(ship, targetEntity, ctx)
+    if ship.class ~= "L" and ship.class ~= "C" then return end
+    ---@type NpcAttack
+    local action = NpcAttack(targetEntity)
+    local rawRecord = {
+        entity = ship.entity,
+        pilot = {
+            setGoal = function() end,
+            currentAction = function() return action end,
+            popAction = function(_, rec)
+                action:onStop(rec)
+            end,
+        },
+    }
+    local record = rawRecord --[[@as NpcRecord]]
+    action:onStart(record, ctx)
+    ship.attackAction = action
+    ship.npcRecord = record
+end
+
 --- Simulate one 1v1 duel between (hullA, wepA) and (hullB, wepB).
 --- Both ships start at `startDistGU` and maneuver toward their weapon's
 --- preferred orbit range while orbiting tangentially at their combat speed.
@@ -263,54 +440,74 @@ end
 ---@param wepB DuelWeaponEntry
 ---@param verbose? boolean
 ---@param startDistGU? number
+---@param opts? DuelOptions
 ---@return string, number
-local function simulateDuel(hullA, wepA, hullB, wepB, verbose, startDistGU)
+local function simulateDuel(hullA, wepA, hullB, wepB, verbose, startDistGU, opts)
+    opts = opts or {}
     local dt = 0.05
     local maxTime = 180.0
     local mountsA, mountsB = 2, 2 -- 1 symmetric pair of the tested weapon
 
-    ---@param hull HullDefinition
-    ---@param wep DuelWeaponEntry
-    ---@param mounts integer
-    ---@return DuelShipState
-    local function makeShip(hull, wep, mounts)
-        local def = DefenseComponent(
-            hull.stats.maxHealth,
-            hull.stats.maxShield,
-            hullBaseArmor(hull),
-            hull.stats.shieldRegen
-        )
-        return {
-            hull = hull,
-            class = hull.class,
-            wep = wep,
-            mounts = mounts,
-            hp = hull.stats.maxHealth,
-            def = def,
-            cap = hull.capacitor.maxCharge,
-            capMax = hull.capacitor.maxCharge,
-            capRate = hull.capacitor.chargeRate,
-            speed = HULL_COMBAT_SPEED[hull.class] or 0.5,
-            cooldown = 0,
-            shots = 0,
-            hits = 0,
-            totalDmg = 0,
+    local a = makeDuelShip(hullA, wepA, mountsA, opts)
+    local b = makeDuelShip(hullB, wepB, mountsB, opts)
+
+    local mockGame = (opts.abilities or opts.brace) and combat.makeMockGame({ seed = 42 }) or nil
+    ---@type NpcSystem|nil
+    local braceCtx = nil
+    if opts.brace then
+        local rawCtx = {
+            game = mockGame,
+            rng = {
+                getUniform = function() return math.random() end,
+                getUniformRange = function(_, lo, hi) return lo + math.random() * (hi - lo) end,
+            },
+            ---@param ent Entity
+            ---@return Position|nil
+            positionOf = function(_, ent)
+                local rbCmp = ent:get(PhysicsComponents.RigidBody)
+                local body = rbCmp and rbCmp:getRigidBody()
+                return body and body:getPos() or nil
+            end,
+            isAlive = function(_, ent) return ent ~= nil and ent:isValid() end,
+            canSee = function() return true end,
+            distance = function() return 0 end,
         }
+        braceCtx = rawCtx --[[@as NpcSystem]]
+        attachHeavyBrace(a, b.entity, braceCtx)
+        attachHeavyBrace(b, a.entity, braceCtx)
     end
 
-    local a = makeShip(hullA, wepA, mountsA)
-    local b = makeShip(hullB, wepB, mountsB)
+    local rangeScaleA = a.loadout:getStat("weaponRange", 1.0) * (a.flight.fireControlRange or 1.0)
+    local rangeScaleB = b.loadout:getStat("weaponRange", 1.0) * (b.flight.fireControlRange or 1.0)
+    local prefA = wepA.prefRangeGU * rangeScaleA
+    local prefB = wepB.prefRangeGU * rangeScaleB
 
-    local dist = startDistGU or Math.Clamp((wepA.prefRangeGU + wepB.prefRangeGU) * 0.5, 2.5, 9.5)
+    local dist = startDistGU or Math.Clamp((prefA + prefB) * 0.5, 2.5, 9.5)
     local t = 0
     local sumDist, steps = 0, 0
+    ---@type PendingDuelShot[]
+    local pendingShots = {}
+
+    ---@param att DuelShipState
+    ---@param tgt DuelShipState
+    ---@param rawDmg number
+    ---@param profile WeaponClassProfile
+    local function deliverDamage(att, tgt, rawDmg, profile)
+        if tgt.hp <= 0 then return end
+        local barrierMult = tgt.flight.damageBarrierMult or 1.0
+        local hullDmg, absorbed = tgt.def:applyDamage(rawDmg * barrierMult, profile, tgt.class)
+        tgt.hp = tgt.hp - hullDmg
+        tgt.health:setCurrentHealth(math.max(0, tgt.hp))
+        att.totalDmg = att.totalDmg + hullDmg + absorbed
+    end
 
     ---@param att DuelShipState
     ---@param tgt DuelShipState
     local function stepFire(att, tgt)
         att.cooldown = att.cooldown - dt
         if att.cooldown > 0 then return end
-        if dist > att.wep.maxRangeGU then return end
+        local effRangeScale = att.loadout:getStat("weaponRange", 1.0) * (att.flight.fireControlRange or 1.0)
+        if dist > att.wep.maxRangeGU * effRangeScale then return end
         local cost = (att.wep.def.capacitorCost or 0) * att.mounts
         if att.cap < cost then return end
 
@@ -319,18 +516,30 @@ local function simulateDuel(hullA, wepA, hullB, wepB, verbose, startDistGU)
 
         -- Relative tangential speed: both orbit, with partial angular cancellation
         local vOrbit = math.sqrt(tgt.speed * tgt.speed + (att.speed * 0.45) ^ 2)
-        local tgtPdMounts = tgt.wep.profile.antiSwarm and tgt.mounts or 0
-        local chance, bonusScale = calcHitChance(att.class, tgt.class, dist, vOrbit, att.wep, tgtPdMounts)
+        setRelativeKinematics(att.rb, tgt.rb, dist, vOrbit)
+        local overclockMult = att.flight.weaponOverclockDmg or 1.0
+        local travelDelay = (opts.travelTime and att.wep.projectileSpeedGU > 0)
+            and (dist / att.wep.projectileSpeedGU) or 0
 
         for _ = 1, att.mounts do
             att.shots = att.shots + 1
-            local hit, mult = rollQuality(chance, bonusScale)
+            local hit, mult = TurretHitModel.roll(
+                att.entity, tgt.entity, att.wep.maxRangeGU, att.wep.profile.tracking, att.wep.profile
+            )
             if hit then
                 att.hits = att.hits + 1
-                local raw = att.wep.shotDamage * mult
-                local hullDmg, absorbed = tgt.def:applyDamage(raw, att.wep.profile, tgt.class)
-                tgt.hp = tgt.hp - hullDmg
-                att.totalDmg = att.totalDmg + hullDmg + absorbed
+                local raw = att.wep.shotDamage * mult * overclockMult
+                if travelDelay > 0 then
+                    pendingShots[#pendingShots + 1] = {
+                        impactTime = t + travelDelay,
+                        rawDmg = raw,
+                        profile = att.wep.profile,
+                        att = att,
+                        tgt = tgt,
+                    }
+                else
+                    deliverDamage(att, tgt, raw, att.wep.profile)
+                end
             end
         end
     end
@@ -339,10 +548,11 @@ local function simulateDuel(hullA, wepA, hullB, wepB, verbose, startDistGU)
         t = t + dt
         steps = steps + 1
         sumDist = sumDist + dist
+        if mockGame then mockGame.simTime = t end
 
         -- Range control: each ship pushes/pulls distance toward its preferred range.
-        local errA = a.wep.prefRangeGU - dist -- >0 wants farther, <0 wants closer
-        local errB = b.wep.prefRangeGU - dist
+        local errA = prefA - dist
+        local errB = prefB - dist
         local radA = Math.Clamp(errA * 0.5, -1, 1) * a.speed * 0.65
         local radB = Math.Clamp(errB * 0.5, -1, 1) * b.speed * 0.65
         dist = math.max(0.6, dist + (radA + radB) * dt)
@@ -352,6 +562,44 @@ local function simulateDuel(hullA, wepA, hullB, wepB, verbose, startDistGU)
         b.def:update(dt)
         a.cap = math.min(a.capMax, a.cap + a.capRate * dt)
         b.cap = math.min(b.capMax, b.cap + b.capRate * dt)
+
+        -- Optional live AbilitySystem & heavy NPC brace ticks
+        if opts.abilities and mockGame then
+            AbilitySystem:update(a.entity, dt)
+            AbilitySystem:update(b.entity, dt)
+            stepDuelAbilities(a, dist, mockGame)
+            stepDuelAbilities(b, dist, mockGame)
+        end
+        if opts.brace and braceCtx then
+            setRelativeKinematics(a.rb, b.rb, dist, 0)
+            if a.attackAction and a.npcRecord then
+                a.attackAction:onUpdate(a.npcRecord, braceCtx, dt)
+            end
+            if b.attackAction and b.npcRecord then
+                b.attackAction:onUpdate(b.npcRecord, braceCtx, dt)
+            end
+            if not opts.abilities then
+                AbilitySystem:update(a.entity, dt)
+                AbilitySystem:update(b.entity, dt)
+            end
+        end
+
+        -- Deliver any in-flight projectiles reaching their impact time
+        if #pendingShots > 0 then
+            local writeIdx = 1
+            for idx = 1, #pendingShots do
+                local shot = pendingShots[idx]
+                if t >= shot.impactTime then
+                    deliverDamage(shot.att, shot.tgt, shot.rawDmg, shot.profile)
+                else
+                    pendingShots[writeIdx] = shot
+                    writeIdx = writeIdx + 1
+                end
+            end
+            for idx = writeIdx, #pendingShots do
+                pendingShots[idx] = nil
+            end
+        end
 
         -- Fire weapons
         stepFire(a, b)
@@ -382,6 +630,8 @@ local function simulateDuel(hullA, wepA, hullB, wepB, verbose, startDistGU)
             100 * b.hits / math.max(1, b.shots), b.hits, b.shots, b.totalDmg / math.max(0.1, t)))
     end
 
+    destroyDuelShip(a)
+    destroyDuelShip(b)
     return winner, t
 end
 
@@ -392,13 +642,14 @@ local ENGAGE_RANGES = { 2.5, 5.5, 9.0 } -- Close (25 km), Mid (55 km), Long (90 
 ---@param hullB HullDefinition
 ---@param wepB DuelWeaponEntry
 ---@param trials integer
+---@param opts? DuelOptions
 ---@return number, number
-local function runMatchup(hullA, wepA, hullB, wepB, trials)
+local function runMatchup(hullA, wepA, hullB, wepB, trials, opts)
     local winsA, winsB, draws, sumT = 0, 0, 0, 0
     for i = 1, trials do
         math.randomseed(10000 + i * 7919)
         local startDist = ENGAGE_RANGES[((i - 1) % #ENGAGE_RANGES) + 1]
-        local w, t = simulateDuel(hullA, wepA, hullB, wepB, false, startDist)
+        local w, t = simulateDuel(hullA, wepA, hullB, wepB, false, startDist, opts)
         if w == "A" then winsA = winsA + 1
         elseif w == "B" then winsB = winsB + 1
         else draws = draws + 1 end
@@ -407,35 +658,103 @@ local function runMatchup(hullA, wepA, hullB, wepB, trials)
     return (winsA + draws * 0.5) / trials, sumT / trials
 end
 
--- ---------------------------------------------------------------------------
--- CLI argument parsing
--- ---------------------------------------------------------------------------
----@type string[]
-local args = { ... }
-local trials = 24
----@type string|nil
-local onlyHull = nil
----@type string|nil, string|nil, string|nil
-local duelA, duelB, duelClass = nil, nil, nil
-do
+---@class (exact) DuelCliConfig
+---@field trials integer
+---@field onlyHull string|nil
+---@field duelA string|nil
+---@field duelB string|nil
+---@field duelClass string|nil
+---@field opts DuelOptions
+
+---@param argv string[]
+---@return DuelCliConfig
+local function parseArgs(argv)
+    ---@type DuelCliConfig
+    local cfg = {
+        trials = 24,
+        onlyHull = nil,
+        duelA = nil,
+        duelB = nil,
+        duelClass = nil,
+        opts = {},
+    }
     local i = 1
-    while i <= #args do
-        if args[i] == "--trials" and args[i + 1] then
-            trials = math.max(1, tonumber(args[i + 1]) or 24)
+    while i <= #argv do
+        local flag = argv[i]
+        if flag == "--trials" and argv[i + 1] then
+            cfg.trials = math.max(1, tonumber(argv[i + 1]) or 24)
             i = i + 2
-        elseif args[i] == "--hull" and args[i + 1] then
-            onlyHull = args[i + 1]:upper()
+        elseif flag == "--hull" and argv[i + 1] then
+            cfg.onlyHull = argv[i + 1]:upper()
             i = i + 2
-        elseif args[i] == "--duel" and args[i + 1] and args[i + 2] then
-            duelA = args[i + 1]
-            duelB = args[i + 2]
-            duelClass = (args[i + 3] or "M"):upper()
-            i = i + 4
+        elseif flag == "--duel" and argv[i + 1] and argv[i + 2] then
+            cfg.duelA = argv[i + 1]
+            cfg.duelB = argv[i + 2]
+            local nextArg = argv[i + 3]
+            if nextArg and not nextArg:match("^%-%-") then
+                cfg.duelClass = nextArg:upper()
+                i = i + 4
+            else
+                cfg.duelClass = "M"
+                i = i + 3
+            end
+        elseif flag == "--range-mult" and argv[i + 1] then
+            cfg.opts.rangeMult = tonumber(argv[i + 1]) or 1.0
+            i = i + 2
+        elseif flag == "--track-mult" and argv[i + 1] then
+            cfg.opts.trackMult = tonumber(argv[i + 1]) or 1.0
+            i = i + 2
+        elseif flag == "--fc-range" and argv[i + 1] then
+            cfg.opts.fireControlRange = tonumber(argv[i + 1]) or 1.0
+            i = i + 2
+        elseif flag == "--fc-track" and argv[i + 1] then
+            cfg.opts.fireControlTrack = tonumber(argv[i + 1]) or 1.0
+            i = i + 2
+        elseif flag == "--chaff" and argv[i + 1] then
+            cfg.opts.chaffStrength = tonumber(argv[i + 1]) or 0.0
+            i = i + 2
+        elseif flag == "--abilities" then
+            cfg.opts.abilities = true
+            i = i + 1
+        elseif flag == "--brace" then
+            cfg.opts.brace = true
+            i = i + 1
+        elseif flag == "--travel-time" then
+            cfg.opts.travelTime = true
+            i = i + 1
         else
             i = i + 1
         end
     end
+    return cfg
 end
+
+-- When loaded via `require("weapon-duel-sim")` from a test suite, export API
+-- without running the CLI report.
+if debug.getinfo(3) ~= nil then
+    return {
+        WEAPON_CATALOG = WEAPON_CATALOG,
+        WEAPON_BY_SHORT = WEAPON_BY_SHORT,
+        getHullByClass = getHullByClass,
+        makeDuelShip = makeDuelShip,
+        destroyDuelShip = destroyDuelShip,
+        evaluateHitChance = evaluateHitChance,
+        simulateDuel = simulateDuel,
+        runMatchup = runMatchup,
+        parseArgs = parseArgs,
+    }
+end
+
+-- ---------------------------------------------------------------------------
+-- CLI execution
+-- ---------------------------------------------------------------------------
+---@type string[]
+local args = { ... }
+local cli = parseArgs(args)
+local trials = cli.trials
+local onlyHull = cli.onlyHull
+local duelA, duelB, duelClass = cli.duelA, cli.duelB, cli.duelClass
+local duelOpts = cli.opts
 
 -- Single verbose duel mode
 if duelA and duelB then
@@ -444,7 +763,7 @@ if duelA and duelB then
     local hull = getHullByClass(duelClass or "M")
     print(string.format("=== Verbose Duel: %s (%s) — %s vs %s ===", hull.name, duelClass, wA.short, wB.short))
     math.randomseed(42)
-    simulateDuel(hull, wA, hull, wB, true)
+    simulateDuel(hull, wA, hull, wB, true, nil, duelOpts)
     os.exit(0)
 end
 
@@ -495,7 +814,7 @@ for _, cls in ipairs(classes) do
             if wA == wB then
                 line = line .. string.format(" %7s", "---")
             else
-                local wr = runMatchup(hull, wA, hull, wB, trials)
+                local wr = runMatchup(hull, wA, hull, wB, trials, duelOpts)
                 sumWr = sumWr + wr
                 count = count + 1
                 line = line .. string.format(" %6.0f%%", wr * 100)
@@ -523,16 +842,16 @@ if not onlyHull then
     for _, c in ipairs(checks) do
         local hA, wA = getHullByClass(c[1]), WEAPON_BY_SHORT[c[2]:lower()]
         local hB, wB = getHullByClass(c[3]), WEAPON_BY_SHORT[c[4]:lower()]
-        local wr, ttk = runMatchup(hA, wA, hB, wB, trials)
+        local wr, ttk = runMatchup(hA, wA, hB, wB, trials, duelOpts)
         print(string.format("  %-14s vs %-14s -> %5.0f%% (TTK %4.1fs)  [%s]",
             c[1] .. " " .. c[2], c[3] .. " " .. c[4], wr * 100, ttk, c[5]))
     end
 
     print("\n=== SAME-MOUNT-TIER RPS SUMMARY ===")
     local tiers = {
-        { label = "S-Mount (on S Harpy)",     hull = "S", list = { "Flak", "Bolt" } },
-        { label = "M-Mount (on M Manticore)", hull = "M", list = { "Beam", "Plasma", "Rocket" } },
-        { label = "L-Mount (on L Hydra)",     hull = "L", list = { "Rail", "Torp" } },
+        { label = "S-Mount (on S Harpy)",       hull = "S", list = { "Flak", "Bolt" } },
+        { label = "M-Mount (on M Manticore)",   hull = "M", list = { "Beam", "Plasma", "Rocket" } },
+        { label = "L-Mount (on L Hydra)",       hull = "L", list = { "Rail", "Torp" } },
         { label = "L/C-Mount (on C Leviathan)", hull = "C", list = { "Rail", "Torp", "Sunspr" } },
     }
     for _, tier in ipairs(tiers) do
@@ -546,7 +865,7 @@ if not onlyHull then
             for _, nameB in ipairs(tier.list) do
                 if nameA ~= nameB then
                     local wB = WEAPON_BY_SHORT[nameB:lower()]
-                    local wr = runMatchup(hull, wA, hull, wB, trials)
+                    local wr = runMatchup(hull, wA, hull, wB, trials, duelOpts)
                     sum = sum + wr
                     cnt = cnt + 1
                     parts[#parts + 1] = string.format("vs %s %.0f%%", nameB, wr * 100)
@@ -619,29 +938,72 @@ if not onlyHull then
         local maxShd = hull.stats.maxShield * (mods.maxShield or 1)
         local regen = hull.stats.shieldRegen * (mods.shieldRegen or 1)
         local armor = hullBaseArmor(hull) + (mods.armor or 0)
-        local def = DefenseComponent(maxHp, maxShd, armor, regen)
         ---@type { wep: DuelWeaponEntry, cd: number }[]
         local weapons = {}
         ---@type WeaponDefinition[]
         local fittedDefs = {}
         ---@type number[]
         local pdCds = {}
+        ---@type { mountId: string, sizeClass: string, weaponId: integer }[]
+        local mountList = {}
         local antiSwarmCount = 0
-        local rangeMult = mods.weaponRange or 1
+        local rangeMult = (mods.weaponRange or 1) * (duelOpts.rangeMult or 1)
+        local trackMult = (mods.weaponTracking or 1) * (duelOpts.trackMult or 1)
+        local mountIdx = 0
         for _, m in ipairs(mountsSpec) do
             ---@type DuelWeaponEntry
             local w = WEAPON_BY_SHORT[m.wep:lower()]
             for _ = 1, (m.count or 2) do
+                mountIdx = mountIdx + 1
                 weapons[#weapons + 1] = { wep = w, cd = 0 }
                 fittedDefs[#fittedDefs + 1] = w.def
+                mountList[#mountList + 1] = {
+                    mountId = "fm_" .. mountIdx,
+                    sizeClass = w.size,
+                    weaponId = w.enumId,
+                }
                 if w.profile and w.profile.antiSwarm then
                     pdCds[#pdCds + 1] = 0
                     antiSwarmCount = antiSwarmCount + 1
                 end
             end
         end
+        local entity = combat.makeMockShip({
+            name = hull.name,
+            hullClass = hull.class,
+            sizeClass = CLASS_TO_SIZE[hull.class] or Enums.Target.SizeClass.Medium,
+            health = maxHp,
+            shield = maxShd,
+            shieldRegen = regen,
+            armor = armor,
+            mounts = mountList,
+        })
+        local rbComp = assert(entity:get(PhysicsComponents.RigidBody))
+        local rb = rbComp:getRigidBody() --[[@as HeadlessRigidBody]]
+        local loadout = entity:get(ConstructComponents.Loadout) --[[@as LoadoutComponent]]
+        local flight = entity:get(ConstructComponents.ShipFlightControl) --[[@as ShipFlightControlComponent]]
+        local def = entity:get(ConstructComponents.Defense) --[[@as DefenseComponent]]
+        local health = entity:get(CoreComponents.Health) --[[@as HealthComponent]]
+
+        if rangeMult ~= 1.0 then loadout.stats.weaponRange = rangeMult end
+        if trackMult ~= 1.0 then loadout.stats.weaponTracking = trackMult end
+        if duelOpts.fireControlRange and duelOpts.fireControlRange ~= 1.0 then
+            flight.fireControlRange = duelOpts.fireControlRange
+        end
+        if duelOpts.fireControlTrack and duelOpts.fireControlTrack ~= 1.0 then
+            flight.fireControlTrack = duelOpts.fireControlTrack
+        end
+        if duelOpts.chaffStrength and duelOpts.chaffStrength > 0 then
+            flight.chaffStrength = duelOpts.chaffStrength
+        end
+
         local prefRangeGU = LoadoutRangePolicy.preferredOrbitRange(fittedDefs, rangeMult) or 4.0
         return {
+            entity = entity,
+            rb = rb,
+            loadout = loadout,
+            flight = flight,
+            health = health,
             hull = hull,
             class = hull.class,
             hp = maxHp,
@@ -652,7 +1014,7 @@ if not onlyHull then
             speed = (HULL_COMBAT_SPEED[hull.class] or 0.5) * (mods.thrust or 1),
             dmgMult = mods.weaponDamage or 1,
             rangeMult = rangeMult,
-            trackMult = mods.weaponTracking or 1,
+            trackMult = trackMult,
             prefRangeGU = prefRangeGU,
             antiSwarmCount = antiSwarmCount,
             weapons = weapons,
@@ -709,10 +1071,11 @@ if not onlyHull then
         ---@param att FleetShipState
         ---@param tgt FleetShipState
         local function fireShip(att, tgt)
-            local vOrbit = math.sqrt(tgt.speed * tgt.speed + (att.speed * 0.45) ^ 2)
+            local effRangeScale = att.loadout:getStat("weaponRange", 1.0) * (att.flight.fireControlRange or 1.0)
+            local kinematicsSet = false
             for _, slot in ipairs(att.weapons) do
                 slot.cd = slot.cd - dt
-                if slot.cd <= 0 and dist <= slot.wep.maxRangeGU * att.rangeMult then
+                if slot.cd <= 0 and dist <= slot.wep.maxRangeGU * effRangeScale then
                     local cost = slot.wep.def.capacitorCost or 0
                     if att.cap >= cost then
                         att.cap = att.cap - cost
@@ -720,27 +1083,21 @@ if not onlyHull then
                         -- Flak point-defense interception against incoming guided ordnance
                         -- (intercepted shots deal zero hull or shield damage)
                         if not (slot.wep.profile.guided and tryPointDefenseIntercept(tgt)) then
-                            -- Apply Keystone range & tracking modifiers
-                            local effW = {
-                                profile = {
-                                    tracking = slot.wep.profile.tracking * att.trackMult,
-                                    guided = slot.wep.profile.guided,
-                                    antiSwarm = slot.wep.profile.antiSwarm,
-                                    shieldMult = slot.wep.profile.shieldMult,
-                                    armorMult = slot.wep.profile.armorMult,
-                                    sigMin = slot.wep.profile.sigMin,
-                                    sigMax = slot.wep.profile.sigMax,
-                                    guidedVelRef = slot.wep.profile.guidedVelRef,
-                                },
-                                optimalGU = slot.wep.optimalGU * att.rangeMult,
-                                falloffGU = slot.wep.falloffGU * att.rangeMult,
-                            }
-                            local ch, bonus = calcHitChance(att.class, tgt.class, dist, vOrbit, effW --[[@as DuelWeaponEntry]], tgt.antiSwarmCount)
-                            local hit, mult = rollQuality(ch, bonus)
+                            if not kinematicsSet then
+                                local vOrbit = math.sqrt(tgt.speed * tgt.speed + (att.speed * 0.45) ^ 2)
+                                setRelativeKinematics(att.rb, tgt.rb, dist, vOrbit)
+                                kinematicsSet = true
+                            end
+                            local hit, mult = TurretHitModel.roll(
+                                att.entity, tgt.entity, slot.wep.maxRangeGU,
+                                slot.wep.profile.tracking, slot.wep.profile
+                            )
                             if hit then
                                 local raw = slot.wep.shotDamage * att.dmgMult * mult
-                                local hullDmg = tgt.def:applyDamage(raw, slot.wep.profile, tgt.class)
+                                local barrierMult = tgt.flight.damageBarrierMult or 1.0
+                                local hullDmg = tgt.def:applyDamage(raw * barrierMult, slot.wep.profile, tgt.class)
                                 tgt.hp = tgt.hp - hullDmg
+                                tgt.health:setCurrentHealth(math.max(0, tgt.hp))
                             end
                         end
                     end
@@ -778,8 +1135,14 @@ if not onlyHull then
             end
         end
         local aUp, bUp = 0, 0
-        for _, s in ipairs(teamA) do if s.hp > 0 then aUp = aUp + 1 end end
-        for _, s in ipairs(teamB) do if s.hp > 0 then bUp = bUp + 1 end end
+        for _, s in ipairs(teamA) do
+            if s.hp > 0 then aUp = aUp + 1 end
+            Registry:destroyEntity(s.entity, Enums.Registry.EntityDestroyMode.DestroyChildren)
+        end
+        for _, s in ipairs(teamB) do
+            if s.hp > 0 then bUp = bUp + 1 end
+            Registry:destroyEntity(s.entity, Enums.Registry.EntityDestroyMode.DestroyChildren)
+        end
         if aUp > 0 and bUp == 0 then return "A", t, aUp
         elseif bUp > 0 and aUp == 0 then return "B", t, bUp
         else return "draw", t, aUp end
