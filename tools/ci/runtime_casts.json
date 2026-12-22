@@ -124,7 +124,7 @@
     "script/Modules/Exploration/Managers/SalvageSites.lua": 2,
     "script/Modules/Exploration/Managers/SystemSurveyLog.lua": 5,
     "script/Modules/Exploration/Managers/UnstableAnomalies.lua": 2,
-    "script/Modules/NPC/Comms.lua": 10,
+    "script/Modules/NPC/Comms.lua": 9,
     "script/Modules/NPC/Components/PilotComponent.lua": 3,
     "script/Modules/NPC/Jobs/Escort.lua": 2,
     "script/Modules/NPC/Jobs/PlayerWorker.lua": 5,

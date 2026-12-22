@@ -1,4 +1,5 @@
 local Toml = require("Shared.Data.Toml")
+local Copy = require("Shared.Copy")
 
 --- Authored polity lore archetypes (res/data/polity_doctrines.toml).
 --- Loads and validates realm, pirate clan, and merchants' guild doctrines,
@@ -245,14 +246,13 @@ function PolityDoctrines.all()
     return cfgCache
 end
 
---- Expand `{key}` placeholders in a lore or news template.
+--- Expand `{key}` placeholders in a lore or news template, normalizing
+--- leading articles at token boundaries.
 ---@param template string
 ---@param vars table<string, string>
 ---@return string
 function PolityDoctrines.format(template, vars)
-    return (template:gsub("{(%w+)}", function(key)
-        return vars[key] or ""
-    end))
+    return Copy.formatTokens(template, vars, "")
 end
 
 --- Build a deterministic `PolityLore` record for a polity or guild.
