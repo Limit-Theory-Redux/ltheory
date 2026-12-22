@@ -266,7 +266,7 @@ local UIRouter = require('UI.HmGui.UICore.UIRouter')
 local UIPageMainMenu = require('UI.HmGui.Pages.MainMenu')
 local UIPageGameplay = require('UI.HmGui.Pages.Gameplay')
 local UIViewInGame = require('UI.HmGui.Views.Gameplay.InGame')
-local ApplicationBindings = require('States.ApplicationBindings')
+local AppActions = require('Input.ActionBindings.AppActions')
 
 -- ECS registry, physics/construct/celestial components, camera manager,
 -- render core, player controller, and the simulation systems the scene
@@ -1279,7 +1279,7 @@ function Meridian:onInput(data)
     -- Escape first puts away what is open (dismissOpenUI), then toggles the
     -- pause menu (Return to Game / Controls / Back to Main Menu / Exit); from
     -- the Controls screen it goes back to the pause menu.
-    if Input:isPressed(ApplicationBindings.Escape) then
+    if AppActions.Escape:isPressed() then
         if TextEntry.typing() then
             -- Typing: Escape lets go of the box, nothing else
             TextEntry.blur()
