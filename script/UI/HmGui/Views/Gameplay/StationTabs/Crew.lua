@@ -351,7 +351,7 @@ local function drawCrew(_station, W, H)
             local isDrone = unit.kind == PlayerForces.Kind.Drone
             local canRelease = (not isDrone) or (unit.homeKey == key and status.here)
             if button(isDrone and "RECALL" or "DISMISS", { height = 26, size = StationFrame.type.caption, pad = 8, hold = not isDrone,
-                    kind = "danger", enabled = canRelease }) then
+                    popupHold = true, kind = "danger", enabled = canRelease }) then
                 g:releaseUnit(unit)
                 if st.selectedUnitId == unit.id then st.selectedUnitId = nil end
                 controlClicked = true

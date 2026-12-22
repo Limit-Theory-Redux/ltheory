@@ -601,6 +601,15 @@ function StationFrame.button(label, opts)
         Gui:setBorderWidth(1)
         Gui:setBorderColor(enabled and Motion.mix(hover and C.ACCENT_HI or C.ACCENT, PRESS_EDGE, glow) or C.RULE)
         color = enabled and C.TEXT or C.DIM
+    elseif opts.kind == "outline" then
+        Gui:setBackgroundColor(enabled
+            and Motion.mix(hover and C.SELECT or C.NONE, PRESS_FILL, glow)
+            or C.NONE)
+        Gui:setBorderWidth(1)
+        Gui:setBorderColor(enabled
+            and Motion.mix(hover and C.ACCENT_HI or C.ACCENT, PRESS_EDGE, glow)
+            or C.RULE)
+        color = enabled and C.ACCENT or C.DIM
     elseif opts.kind == "danger" then
         Gui:setBackgroundColor(enabled
             and Motion.mix(

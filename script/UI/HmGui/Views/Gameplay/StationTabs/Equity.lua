@@ -123,7 +123,7 @@ return function(_station, W, H)
             notify(string.format("Sold shares of %s: +%s.", label, PlayerWallet.format(got)), true)
         end
     end
-    if button("SELL ALL", { width = bw[3], height = 34, size = 12, kind = "danger", hold = true, enabled = held > 0 }) then
+    if button("SELL ALL", { width = bw[3], height = 34, size = 12, kind = "danger", hold = true, popupHold = true, enabled = held > 0 }) then
         local got = StationEquity:sell(g, key, held)
         notify(string.format("Sold your stake in %s: +%s.", label, PlayerWallet.format(got)), true)
     end

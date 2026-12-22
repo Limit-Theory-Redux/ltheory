@@ -64,6 +64,19 @@ HeadlessEnv.setGlobal("AlignHorizontal", { Left = 1, Center = 2, Right = 3, Stre
 HeadlessEnv.setGlobal("AlignVertical", { Top = 1, Center = 2, Bottom = 3, Stretch = 4 })
 HeadlessEnv.setGlobal("FocusType", { Mouse = 1 })
 HeadlessEnv.setGlobal("MouseControl", { Left = 1 })
+HeadlessEnv.setGlobal("Button", {
+    KeyboardUp = 1,
+    KeyboardDown = 2,
+    KeyboardPageUp = 3,
+    KeyboardPageDown = 4,
+    KeyboardHome = 5,
+    KeyboardEnd = 6,
+    KeyboardEnter = 7,
+    KeyboardNumpadEnter = 8,
+    KeyboardTab = 9,
+    KeyboardQ = 10,
+    KeyboardE = 11,
+})
 
 -- Controllable input and Gui capture mocks
 local mouseState = { hover = false, pressed = false, down = false }
@@ -140,15 +153,29 @@ HeadlessEnv.setPreload("UI.HmGui.Components.Hud.RichText", function()
     }
 end)
 HeadlessEnv.setPreload("Modules.Economy.Managers.PlayerWallet", function()
-    return { format = function(n) return tostring(n) .. " cr" end, formatNumber = tostring }
+    return {
+        get = function() return 1000 end,
+        format = function(n) return tostring(n) .. " cr" end,
+        formatNumber = tostring,
+    }
 end)
-HeadlessEnv.setPreload("Modules.Economy.Managers.PlayerCargo", function() return {} end)
-HeadlessEnv.setPreload("Modules.Constructs.Managers.PlayerFleet", function() return {} end)
+HeadlessEnv.setPreload("Modules.Economy.Managers.PlayerCargo", function()
+    return { getLoad = function() return 0, 100 end }
+end)
+HeadlessEnv.setPreload("Modules.Constructs.Managers.PlayerFleet", function()
+    return { active = function() return { name = "Scout" } end }
+end)
 HeadlessEnv.setPreload("Modules.Economy.Systems.MarketSystem", function() return {} end)
 HeadlessEnv.setPreload("Shared.Audio.Sfx", function()
     return { play = function() end }
 end)
 HeadlessEnv.setPreload("UI.HmGui.Components.TextEntry", function() return {} end)
+HeadlessEnv.setPreload("UI.HmGui.Components.Default.TextView", function()
+    return { typing = function() return false end }
+end)
+HeadlessEnv.setPreload("UI.HmGui.Views.Gameplay.ContextMenu", function()
+    return { isOpen = function() return false end }
+end)
 HeadlessEnv.setPreload("UI.HmGui.Components.LineIcon", function() return {} end)
 HeadlessEnv.setPreload("UI.HmGui.Components.Motion", function()
     return {
@@ -160,7 +187,13 @@ HeadlessEnv.setPreload("UI.HmGui.Components.Motion", function()
         appear = function() return 1 end,
     }
 end)
-HeadlessEnv.setPreload("UI.HmGui.Components.Hud.UIJuice", function() return {} end)
+HeadlessEnv.setPreload("UI.HmGui.Components.Hud.UIJuice", function()
+    return {
+        ---@param v number
+        ---@return number, nil, nil, nil
+        walletDisplay = function(v) return v, nil, nil, nil end,
+    }
+end)
 HeadlessEnv.setPreload("UI.HmGui.Components.ScrollBar", function()
     return { anyHovered = function() return false end }
 end)
@@ -197,6 +230,7 @@ HeadlessEnv.setPreload("UI.HmGui.Styles.EdgeStyle", function()
             black = Color(0, 0, 0, 1),
             panel = Color(0.03, 0.04, 0.055, 0.94),
             bgDeep = Color(0.016, 0.024, 0.04, 1.00),
+            bgSolid = Color(0.02, 0.03, 0.045, 0.96),
             ink = Color(0.02, 0.03, 0.04, 1.00),
             pressFill = Color(0.25, 0.82, 0.75, 0.16),
             pressEdge = Color(0.25, 0.82, 0.75, 0.55),
@@ -366,6 +400,142 @@ check(colorClose(drawLog.arcs[2].color, C.ERROR), "danger hold progress arc uses
 resetDrawLog()
 StationFrame.button("CONFIRM", { kind = "primary", hold = true, keyHeld = 0.5 })
 check(#drawLog.arcs == 2 and colorClose(drawLog.arcs[2].color, C.ACCENT_HI), "non-danger hold progress arc keeps C.ACCENT_HI")
+
+-- 9. StationFrame.button outline styling (enabled idle, enabled hover, disabled, vs plain)
+resetDrawLog()
+mouseState.hover, mouseState.pressed, mouseState.down = false, false, false
+StationFrame.button("REFRESH", { kind = "outline" })
+check(#drawLog.texts == 1 and drawLog.texts[1].text == "Refresh", "outline button normalizes REFRESH -> Refresh")
+check(colorClose(drawLog.bg[1], C.NONE), "enabled outline button idle fill is transparent (C.NONE)")
+check(colorClose(drawLog.border[1], C.ACCENT), "enabled outline button idle border uses C.ACCENT")
+check(colorClose(drawLog.texts[1].color, C.ACCENT), "enabled outline button text uses C.ACCENT")
+
+local outlineBorder = drawLog.border[1]
+resetDrawLog()
+mouseState.hover = false
+StationFrame.button("REFRESH", {})
+check(not colorClose(outlineBorder, drawLog.border[1]), "outline button border differs from plain button border")
+
+resetDrawLog()
+mouseState.hover = true
+StationFrame.button("REFRESH", { kind = "outline" })
+check(colorClose(drawLog.bg[1], C.SELECT), "hovered outline button fill uses C.SELECT")
+check(colorClose(drawLog.border[1], C.ACCENT_HI), "hovered outline button border brightens to C.ACCENT_HI")
+check(colorClose(drawLog.texts[1].color, C.ACCENT), "hovered outline button text stays C.ACCENT")
+
+resetDrawLog()
+mouseState.hover = false
+StationFrame.button("REFRESH", { kind = "outline", enabled = false })
+check(colorClose(drawLog.bg[1], C.NONE), "disabled outline button fill is C.NONE")
+check(colorClose(drawLog.border[1], C.RULE), "disabled outline button border uses C.RULE")
+check(colorClose(drawLog.texts[1].color, C.DIM), "disabled outline button text uses C.DIM")
+
+-- 10. popupHold = true tap behavior: shows floating holdPopup without inline text in row
+---@param texts { text: string, color: TestColor }[]
+---@param needle string
+---@return boolean
+local function hasText(texts, needle)
+    for i = 1, #texts do
+        if texts[i].text == needle then return true end
+    end
+    return false
+end
+
+---@param startIdx integer
+---@param endIdx integer
+---@param needle string
+---@return boolean
+local function hasTextRange(startIdx, endIdx, needle)
+    for i = startIdx, endIdx do
+        if drawLog.texts[i] and drawLog.texts[i].text == needle then return true end
+    end
+    return false
+end
+
+-- Frame 1: press DISMISS (popupHold = true)
+resetDrawLog()
+nowClock = 30.0
+mouseState.hover, mouseState.pressed, mouseState.down = false, true, true
+StationFrame.draw({
+    title = "Test Station",
+    body = function()
+        mouseState.hover = true
+        local fired = StationFrame.button("DISMISS", { kind = "danger", hold = true, popupHold = true })
+        mouseState.hover = false
+        check(not fired, "popupHold button does not fire on press")
+    end,
+})
+
+-- Frame 2: early release (tap) triggers floating holdPopup, not inline text
+resetDrawLog()
+nowClock = 30.1
+mouseState.hover, mouseState.pressed, mouseState.down = false, false, false
+local bodyStart, bodyEnd = 0, 0
+StationFrame.draw({
+    title = "Test Station",
+    body = function()
+        bodyStart = #drawLog.texts + 1
+        mouseState.hover = true
+        local fired = StationFrame.button("DISMISS", { kind = "danger", hold = true, popupHold = true })
+        mouseState.hover = false
+        bodyEnd = #drawLog.texts
+        check(not fired, "popupHold button does not fire on tap release")
+    end,
+})
+check(not hasTextRange(bodyStart, bodyEnd, "Hold to confirm"), "popupHold tap does not render inline Hold to confirm on release frame")
+check(hasTextRange(bodyEnd + 1, #drawLog.texts, "Hold to confirm"), "popupHold tap renders floating holdPopup after body")
+
+-- Frame 3: subsequent frame still has no inline text inside body and still shows floating popup
+resetDrawLog()
+nowClock = 30.5
+mouseState.hover, mouseState.pressed, mouseState.down = false, false, false
+StationFrame.draw({
+    title = "Test Station",
+    body = function()
+        bodyStart = #drawLog.texts + 1
+        StationFrame.button("DISMISS", { kind = "danger", hold = true, popupHold = true })
+        bodyEnd = #drawLog.texts
+    end,
+})
+check(not hasTextRange(bodyStart, bodyEnd, "Hold to confirm"), "popupHold button never injects inline Hold to confirm into row")
+check(hasTextRange(bodyEnd + 1, #drawLog.texts, "Hold to confirm"), "floating holdPopup persists during display window")
+
+-- Frame 4: advance past popup duration (2.2s) and verify non-popupHold button still shows inline text
+resetDrawLog()
+nowClock = 35.0
+mouseState.hover, mouseState.pressed, mouseState.down = false, true, true
+StationFrame.draw({
+    title = "Test Station",
+    body = function()
+        mouseState.hover = true
+        StationFrame.button("SCRAP", { kind = "danger", hold = true })
+        mouseState.hover = false
+    end,
+})
+resetDrawLog()
+nowClock = 35.1
+mouseState.hover, mouseState.pressed, mouseState.down = false, false, false
+StationFrame.draw({
+    title = "Test Station",
+    body = function()
+        mouseState.hover = true
+        StationFrame.button("SCRAP", { kind = "danger", hold = true })
+        mouseState.hover = false
+    end,
+})
+resetDrawLog()
+nowClock = 35.2
+mouseState.hover, mouseState.pressed, mouseState.down = false, false, false
+StationFrame.draw({
+    title = "Test Station",
+    body = function()
+        bodyStart = #drawLog.texts + 1
+        StationFrame.button("SCRAP", { kind = "danger", hold = true })
+        bodyEnd = #drawLog.texts
+    end,
+})
+check(hasTextRange(bodyStart, bodyEnd, "Hold to confirm"), "inline hold button without popupHold preserves inline Hold to confirm")
+check(not hasText(drawLog.texts, "unexpected"), "sanity helper check")
 
 if failed > 0 then
     io.stderr:write(string.format("\ntest-station-frame: %d passed, %d FAILED\n", passed, failed))

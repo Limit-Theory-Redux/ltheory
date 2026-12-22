@@ -868,7 +868,7 @@ local function renderArmy(W, H)
                 fleet.lastReport = "Holding position in " .. locName
             end
         end
-        if button("DISBAND FLEET", { height = 30, size = StationFrame.type.caption, pad = 12, kind = "danger", hold = true }) then
+        if button("DISBAND FLEET", { height = 30, size = StationFrame.type.caption, pad = 12, kind = "danger", hold = true, popupHold = true }) then
             local name = fleet.name
             PlayerArmy:disbandFleet(fleet.id)
             if g.syncArmyShips then g:syncArmyShips() end
