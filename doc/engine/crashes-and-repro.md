@@ -80,6 +80,8 @@ hook itself.
 | `LTR_SCENARIO=<id>` | its scenario, `Sandbox` or `Custom` (default: the Sandbox). A testbed's repro runs its launch state instead (`... ./meridian Testbeds/WeaponSystem`) |
 | `LTR_SEED=<decimal>` | its seed, the full 64 bits (`tonumber` would round past 2^53) |
 | `LTR_PROBE=<file.lua>` | the file returns `function(game, dt)`, run each sim frame: a test or diagnosis script's look at the game (`Engine:exit()` ends the run) |
+| `LTR_PLANET_TYPE=<type>` | the Planet Showcase's planet type (an `Enums.Gen.PlanetTypes` value, e.g. `Rocky`), for looking at or capturing one type |
+| `LTR_PLANET_RES=<pixels>` | the face size of the Planet Showcase's planet, moon and sky maps (e.g. `256`): small ones generate fast on a software renderer |
 
 ## Headless
 

@@ -39,6 +39,18 @@ local Ruleset = {
                 type = Enums.Gen.Rule.Custom,
                 default = Enums.Gen.PlanetTypes.Rocky,
                 fn = function(rng, _rule, _context)
+                    -- LTR_PLANET_RES sets the size of its maps (a small one bakes
+                    -- fast on a software renderer)
+                    local res = tonumber(os.getenv("LTR_PLANET_RES") or "")
+                    if res then
+                        Config.game.planetTexRes = math.floor(res)
+                        Config.game.moonTexRes = math.floor(res)
+                    end
+                    -- LTR_PLANET_TYPE picks one (to look at or capture a type)
+                    local forced = os.getenv("LTR_PLANET_TYPE")
+                    for _, t in pairs(Enums.Gen.PlanetTypes) do
+                        if t == forced then return t end
+                    end
                     ---@type table<string, number>
                     local weights = {}
                     for _, t in pairs(Enums.Gen.PlanetTypes) do weights[t] = 1 end

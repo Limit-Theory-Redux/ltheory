@@ -665,7 +665,7 @@ class DataEditorHandler(http.server.BaseHTTPRequestHandler):
         }
         host = (self.headers.get("Host") or "").strip().lower()
         if host not in allowed_hosts:
-            self._send_json({"error": "Forbidden: invalid Host header"}, 403)
+            self._deny({"error": "Forbidden: invalid Host header"})
             return False
 
         allowed_origins = {
@@ -676,25 +676,38 @@ class DataEditorHandler(http.server.BaseHTTPRequestHandler):
         origin_header = self.headers.get("Origin")
         if origin_header is not None:
             if origin_header.strip().lower() not in allowed_origins:
-                self._send_json({"error": "Forbidden: invalid Origin header"}, 403)
+                self._deny({"error": "Forbidden: invalid Origin header"})
                 return False
 
         fetch_site_header = self.headers.get("Sec-Fetch-Site")
         if fetch_site_header is not None:
             if fetch_site_header.strip().lower() not in {"same-origin", "none"}:
-                self._send_json({"error": "Forbidden: invalid Sec-Fetch-Site header"}, 403)
+                self._deny({"error": "Forbidden: invalid Sec-Fetch-Site header"})
                 return False
 
         if require_csrf:
             if origin_header is None and fetch_site_header is None:
-                self._send_json({"error": "Forbidden: missing Origin or Sec-Fetch-Site header"}, 403)
+                self._deny({"error": "Forbidden: missing Origin or Sec-Fetch-Site header"})
                 return False
             provided_token = (self.headers.get("X-CSRF-Token") or "").strip()
             if not provided_token or not secrets.compare_digest(provided_token, self._csrf_token()):
-                self._send_json({"error": "Forbidden: invalid or missing CSRF token"}, 403)
+                self._deny({"error": "Forbidden: invalid or missing CSRF token"})
                 return False
 
         return True
+
+    def _deny(self, payload: Any) -> None:
+        """Refuse a request with 403 after reading what it sent (up to a cap)
+        and close: a socket closed with unread data resets the connection on
+        Windows, so the client would see an error, not the 403."""
+        try:
+            length = min(int(self.headers.get("Content-Length", "0")), 1 << 20)
+        except ValueError:
+            length = 0
+        if length > 0:
+            self.rfile.read(length)
+        self.close_connection = True
+        self._send_json(payload, 403)
 
     def _send_json(self, payload: Any, status: int = 200) -> None:
         body = json.dumps(payload).encode("utf-8")

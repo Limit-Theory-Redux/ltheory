@@ -1,7 +1,7 @@
 --- Registry of the `MaterialType`s defined in `Shared/Definitions/MaterialDefs.lua`.
 ---
 ---     local Materials = require("Shared.Registries.Materials")
----     local mat = Materials.PlanetSurface:instance()
+---     local mat = Materials.PlanetBaked:instance()
 ---
 --- A `MaterialType` is the shared part of a material (shader, fixed-function
 --- state, parameter defaults, default textures, per-draw callback); an

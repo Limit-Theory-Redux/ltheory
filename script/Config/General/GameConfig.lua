@@ -2150,9 +2150,13 @@ Config.game = {
     },
 
     -- Texture quality (cube map resolution for planet/moon surfaces). The game sets
-    -- both from the Texture Quality setting (`UserSettings.applyTextureQuality`).
+    -- these from the Texture Quality setting (`UserSettings.applyTextureQuality`).
     planetTexRes       = 1024,
     moonTexRes         = 512,
+    -- The view samples of a planet's air, and whether its clouds and bands
+    -- drift and cast shadows (or only turn with it)
+    planetAirSteps     = 16,
+    planetMotion       = true,
 
     dispoMin               = -1.0,
     dispoNeutral           = 0.0,

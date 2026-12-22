@@ -62,7 +62,7 @@ python tools/render_validation/compare.py wgpu --reference <ref-artifacts>/captu
 ```
 
 Hot reload is covered by a separate probe (about two minutes): `python tools/render_validation/hot_reload_probe.py [wgpu]`
-edits `material/planet.glsl` while `PlanetScene` (the former PlanetTest scene) runs (a tint, a revert, and a new first `MaterialParams` member) and
+edits `material/planetbaked.glsl` while `PlanetScene` (the former PlanetTest scene) runs (a tint, a revert, and a new first `MaterialParams` member) and
 checks the pictures against an unedited run and the logs for errors.
 
 `compare.py` needs Pillow. Baseline `.json` stats (fps, draw calls) are informational.

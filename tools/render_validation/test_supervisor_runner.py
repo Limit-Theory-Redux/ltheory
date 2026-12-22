@@ -20,6 +20,11 @@ def _write_fake_meridian(tmp: Path, body: str) -> Path:
     script = tmp / "fake_meridian.py"
     script.write_text(f"#!{sys.executable}\n{body}\n", encoding="utf-8")
     script.chmod(script.stat().st_mode | stat.S_IXUSR)
+    if os.name == "nt":
+        # Windows runs no script by its shebang: a batch file starts it
+        wrapper = tmp / "fake_meridian.cmd"
+        wrapper.write_text(f'@"{sys.executable}" "{script}" %*\n', encoding="utf-8")
+        return wrapper
     return script
 
 

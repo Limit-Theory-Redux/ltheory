@@ -196,7 +196,10 @@ files["script/Shared/UserSettings.lua"] = {
             fields = {
                 game = {
                     other_fields = true,
-                    fields = { moonTexRes = { read_only = false }, planetTexRes = { read_only = false } },
+                    fields = {
+                        moonTexRes = { read_only = false }, planetTexRes = { read_only = false },
+                        planetAirSteps = { read_only = false }, planetMotion = { read_only = false },
+                    },
                 },
                 render = {
                     other_fields = true,
