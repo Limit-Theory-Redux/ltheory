@@ -15,6 +15,8 @@ return function(MeridianClass, D)
     local PlayerStations = D.PlayerStations
     local PlayerCargo = D.PlayerCargo
     local PlayerFactories = D.PlayerFactories
+    local ContextMenu = require("UI.HmGui.Views.Gameplay.ContextMenu")
+    local ShowInfo = require("UI.HmGui.Views.Gameplay.ShowInfo")
 
 --- The autopilot's colour in the messages the overview's actions leave.
 local AUTOPILOT_MESSAGE_COLOR = { 0.51, 0.92, 1.0 }
@@ -74,10 +76,10 @@ function Meridian:dismissOpenUI()
     if require("UI.HmGui.Views.Gameplay.TargetsPanel").closeMenu() then
         return true
     end
-    if require("UI.HmGui.Views.Gameplay.ContextMenu").close() then
+    if ContextMenu.close() then
         return true
     end
-    if require("UI.HmGui.Views.Gameplay.ShowInfo").close() then
+    if ShowInfo.close() then
         return true
     end
     local closed = false
@@ -105,12 +107,14 @@ end
 --- seen through.
 ---@param dt number
 function Meridian:updateOverview(dt)
-    -- The cursor is the UI's while the overview or a question is on screen
-    local overview = self:overviewShowing()
+    -- The cursor is the UI's while the overview, a flight overlay, or a question is on screen
+    local available = self:overviewAvailable()
+    local overview = self.overviewShown == true and available
+    local overlay = available and (ShowInfo.isOpen() or ContextMenu.isOpen())
     -- (A boolean: a nil here would read as a change every frame, and the
     -- camera's cursor would be put back each frame -- no free cursor on
     -- Space, no free look on the right button)
-    local showing = (overview or self:confirmationShowing() or self:windowsShowing()
+    local showing = (overview or overlay or self:confirmationShowing() or self:windowsShowing()
         or (self.debugMenuOpen and not self.docked)) and true or false
     if showing ~= (self.overviewHoldsCursor == true) then
         self.overviewHoldsCursor = showing
@@ -126,7 +130,7 @@ function Meridian:updateOverview(dt)
         CursorManager:free()
     end
     -- The list is kept current whenever it is on screen, brief or expanded
-    if self:overviewAvailable() then SystemOverview:update(self, dt) end
+    if available then SystemOverview:update(self, dt) end
 
     -- A look at something ends when it goes, or when the camera leaves it.
     -- Docking and jumping take the camera themselves: the look is just

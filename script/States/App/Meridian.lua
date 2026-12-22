@@ -1219,7 +1219,13 @@ function Meridian:onInput(data)
             -- Back, asking about unsaved changes first
             require("UI.HmGui.Views.MainMenu.Settings").back()
         elseif self.mapMode ~= 0 and not self.pauseMenuOpen then
-            self:closeMap()
+            if self.debugMenuOpen then
+                self.debugMenuOpen = false
+            elseif self:confirmationShowing() then
+                self:answerConfirmation(false)
+            elseif not (self.mapMode == 2 and GalaxyMap:dismissContextMenu(self.galaxyMapState)) then
+                self:closeMap()
+            end
         elseif self.pauseMenuOpen then
             self:closePauseMenu()
         elseif not self:dismissOpenUI() then
