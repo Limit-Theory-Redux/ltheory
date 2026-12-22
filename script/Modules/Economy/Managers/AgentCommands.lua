@@ -354,6 +354,20 @@ function AgentCommands:catchUp(ship, agent, leader)
     agent.activity = "catching up with " .. nameOf(leader)
 end
 
+---Whether a docked ship on an order keeps its port from ships that come to trade: one ordered to dock
+---at the station the player is docked at, who is there to deal with it. At any other it gives way.
+---@param ship Entity
+---@param agent EconomyAgentComponent
+---@return boolean
+function AgentCommands:keepsPort(ship, agent)
+    if agent.command ~= "dock" then return false end
+    local Docking = require("Modules.Docking.Components").Docking
+    local flown = require("Modules.Player.Managers.PlayerManager"):getShip()
+    if not flown or DockingSystem:phaseOf(flown) ~= Enums.DockingPhase.Docked then return false end
+    local docking = ship:get(Docking)
+    return docking ~= nil and docking:getStation() == flown:get(Docking):getStation()
+end
+
 ---The ship's step while it has an order (`EconomyAgentSystem:step`): keeps it flying the order. An
 ---attack ends with its target, a guard with its ward; a docked ship stays docked.
 ---@param ship Entity
