@@ -95,14 +95,15 @@ function PirateLord:seizedIn(systemId)
     return n
 end
 
---- Whether a dock's fence is the player's own: a hideout they seized, or
---- (flying the Black Flag) one of their outposts.
+--- Whether a dock's fence is the player's own: a hideout they seized, a
+--- player-built hideout, or (flying the Black Flag) one of their outposts.
 ---@param dock StationDock|nil
 ---@return boolean
 function PirateLord:ownsFence(dock)
     if not dock then return false end
+    if dock.playerHideout then return true end
     if dock.hideout and self.seized[dock.key] then return true end
-    return dock.outpost == true and playerFaction():isPirate()
+    return dock.outpost ~= nil and playerFaction():isPirate()
 end
 
 --- The fence's rates at a dock: stolen goods, contraband sold, contraband bought.
