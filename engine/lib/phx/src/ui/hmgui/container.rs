@@ -638,26 +638,4 @@ impl HmGuiContainer {
             hmgui.renderer.end_layer();
         }
     }
-
-    // For testing.
-    #[allow(dead_code)]
-    #[rustfmt::skip]
-    pub(crate) fn dump(&self, widgets: &[HmGuiWidget], ident: usize) {
-        let ident_str = IDENT.repeat(ident).to_string();
-
-        println!("{ident_str}- layout:         {:?}", self.layout);
-        println!("{ident_str}- children_align: {:?}", self.children_alignment);
-        println!("{ident_str}- padding_lower:  {:?}", self.padding_lower);
-        println!("{ident_str}- padding_upper:  {:?}", self.padding_upper);
-        println!("{ident_str}- spacing:        {}", self.spacing);
-        println!("{ident_str}- children_hash:  {}", self.children_hash);
-        println!("{ident_str}- children[{}]:", self.child_count);
-
-        let mut cur = self.first_child;
-        while let Some(child_id) = cur {
-            let child = &widgets[child_id.index()];
-            cur = child.next_sibling;
-            child.dump(widgets, "CHILDREN", ident + 1);
-        }
-    }
 }

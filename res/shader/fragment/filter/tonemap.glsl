@@ -236,45 +236,53 @@ vec3 splitTone(vec3 linearColor) {
 }
 
 vec3 Illustris(vec3 x) {
-    // Designed for space rendering: deep blacks, bright highlights, stellar contrast
-    
+    // Designed for space rendering: deep blacks, smooth highlight rolloff, stellar contrast
+
     // Parameters tuned for space scenes
     const float blackPoint = 0.008;      // Crush near-blacks for deep space
-    const float whitePoint = 12.0;       // Allow bright overexposure for stars/engines
     const float contrast = 1.4;          // Enhanced contrast for dramatic lighting
     const float shoulder = 0.85;         // Gentle shoulder to preserve star blooms
+    const float invShoulder = 1.0 / shoulder;
     const float toe = 0.25;              // Steeper toe for rich blacks
-    
-    // Lift shadows slightly above zero, then apply black crush
+
+    // Apply black crush
     x = max(vec3(0.0), x - blackPoint);
-    
+
     // Split into luminance and chrominance to preserve color in highlights
-    float lum = dot(x, vec3(0.2126, 0.7152, 0.0722));
-    vec3 chroma = x / (lum + 0.0001);
-    
-    // Apply contrast curve in log space for natural feel
-    lum = pow(lum, contrast);
-    
-    // Toe: compress shadows with power curve
-    float toeScale = pow(lum / (lum + toe), toe);
-    
-    // Shoulder: soft rolloff for highlights while allowing overexposure
-    float shoulderScale = 1.0 - exp(-lum / whitePoint);
-    shoulderScale = pow(shoulderScale, 1.0 / shoulder);
-    
-    // Blend toe and shoulder based on luminance
-    float blend = smoothstep(0.0, 0.5, lum / whitePoint);
-    lum = mix(lum * toeScale, shoulderScale * whitePoint, blend);
-    
+    float lumIn = dot(x, vec3(0.2126, 0.7152, 0.0722));
+    if (lumIn <= 0.0) {
+        return vec3(0.0);
+    }
+    vec3 chroma = x / lumIn;
+
+    // Apply contrast curve and shadow toe
+    float cLum = pow(lumIn, contrast);
+    float toeLum = cLum * pow(cLum / (cLum + toe), toe);
+
+    // Monotonic soft-clip shoulder converging smoothly to 1.0 without float32 overflow
+    float lum;
+    if (toeLum <= 1.0) {
+        lum = toeLum / pow(1.0 + pow(toeLum, invShoulder), shoulder);
+    } else {
+        lum = 1.0 / pow(1.0 + pow(1.0 / toeLum, invShoulder), shoulder);
+    }
+
     // Reconstruct color with enhanced saturation in midtones
     vec3 color = chroma * lum;
-    
+
     // Subtle saturation boost in midtones (space nebulae, engine glows)
     float midtones = exp(-pow((lum - 0.3) / 0.4, 2.0));
     float satBoost = 1.0 + 0.15 * midtones;
     color = mix(vec3(lum), color, satBoost);
-    
-    return color;
+
+    // Preserve luminance while smoothly desaturating saturated highlights that exceed 1.0
+    float maxComp = max(color.r, max(color.g, color.b));
+    if (maxComp > 1.0) {
+        float t = (maxComp - 1.0) / max(maxComp - lum, 1e-5);
+        color = mix(color, vec3(lum), clamp(t, 0.0, 1.0));
+    }
+
+    return clamp(color, 0.0, 1.0);
 }
 
 void main() {
@@ -306,16 +314,15 @@ void main() {
     else if (mode == 12) color = Illustris(color);
     else if (mode == 13) color = LimitTheory(color);
 
-    // The saturation boost of Illustris (and the other curves) can push a channel
-    // below zero, and pow() of a negative is NaN. The NaN used to leak to the
-    // screen through bilinear filtering (a star next to NaN texels lost its red
-    // channel on GL) and is converted differently by every API.
-    color = max(color, vec3(0.0));
+    // Clamp tonemapped linear output to [0, 1] before split-tone, gamma encoding,
+    // and LUT lookup so no curve can leak NaNs (from pow of a negative) or clip
+    // unbounded HDR values at the 8-bit backbuffer.
+    color = clamp(color, 0.0, 1.0);
 
     if (grade.x > 0.0) color = splitTone(color);
 
     // Gamma correction
-    color = pow(max(color, vec3(0.0)), vec3(1.0 / 2.2));
+    color = pow(clamp(color, 0.0, 1.0), vec3(1.0 / 2.2));
 
     // The colour LUT, on the display value: texel centres span 0..1
     if (lutParams.x > 0.0) {
@@ -324,5 +331,5 @@ void main() {
         color = mix(color, graded, lutParams.x);
     }
 
-    fragColor = vec4(color, 1.0);
+    fragColor = vec4(clamp(color, 0.0, 1.0), 1.0);
 }
