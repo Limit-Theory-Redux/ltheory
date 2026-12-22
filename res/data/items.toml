@@ -1526,65 +1526,65 @@ price = 5400
 id = 172
 name = "Scarab Hull"
 group = "Ship Hull"
-mass = 420
-volume = 546
-price = 37398
+mass = 68000
+volume = 88400.0
+price = 75190
 
 [[item]]
 id = 173
 name = "Behemoth Hull"
 group = "Ship Hull"
-mass = 950
-volume = 1235
-price = 114004
+mass = 195000
+volume = 253500.0
+price = 218136
 
 [[item]]
 id = 174
 name = "Sphinx Hull"
 group = "Ship Hull"
-mass = 240
-volume = 312
+mass = 36000
+volume = 46800.0
 price = 48225
 
 [[item]]
 id = 175
 name = "Titan Hull"
 group = "Ship Hull"
-mass = 1280
-volume = 1664
-price = 235338
+mass = 460000
+volume = 598000.0
+price = 694032
 
 [[item]]
 id = 176
 name = "Phoenix Hull"
 group = "Ship Hull"
-mass = 440
-volume = 572
-price = 49960
+mass = 72000
+volume = 93600.0
+price = 90318
 
 [[item]]
 id = 177
 name = "Wraith Hull"
 group = "Ship Hull"
-mass = 210
-volume = 273
+mass = 28000
+volume = 36400.0
 price = 43555
 
 [[item]]
 id = 178
 name = "Basilisk Hull"
 group = "Ship Hull"
-mass = 520
-volume = 676
-price = 74595
+mass = 92000
+volume = 119600.0
+price = 140610
 
 [[item]]
 id = 179
 name = "Minotaur Hull"
 group = "Ship Hull"
-mass = 640
-volume = 832
-price = 83633
+mass = 115000
+volume = 149500.0
+price = 185355
 
 # --------------------------------------------------------------------------
 # Stage 2 Advanced Alloys (World-Harvestable Ship & Module Feedstock)
@@ -2104,9 +2104,9 @@ price = 68000
 id = 240
 name = "Bakunawa Hull"
 group = "Ship Hull"
-mass = 1400
-volume = 1820
-price = 152220
+mass = 265000
+volume = 344500.0
+price = 284160
 
 # Planetary extraction: the Planetary Lance and the Jormungandr that carries
 # it, and the minerals only a planet gives (res/data/ores.toml [composition.planet_*])
@@ -2123,9 +2123,9 @@ price = 236000
 id = 242
 name = "Jormungandr Hull"
 group = "Ship Hull"
-mass = 2600
-volume = 3380
-price = 457525
+mass = 490000
+volume = 637000.0
+price = 610706
 
 [[item]]
 id = 243
