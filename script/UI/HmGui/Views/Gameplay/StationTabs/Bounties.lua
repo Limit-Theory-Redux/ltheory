@@ -171,50 +171,63 @@ function StationTabs.bounties(_station, W, H)
     Gui:setSpacing(px(16))
     StationFrame.panel(halfW, bottomH)
     StationFrame.titleBar("MY CONTRACTS", string.format("%d of %d", #contracts, maxC), nil, 17)
-    Gui:beginVerticalContainer()
-    Gui:setPadding(px(16), px(12))
-    Gui:setSpacing(px(8))
+    local contractRowH = 52
+    local contractStride = contractRowH + 8
+    local contractVisible = math.max(1, math.floor((bottomH - 62 - 20) / contractStride))
+    local cf, cl = StationFrame.list("bountyContracts", #contracts, contractVisible, contractStride)
     if #contracts == 0 then
-        StationFrame.para(halfW - 32, "None taken. Pick a bounty above and accept it: it waits here until you cash the voucher.", 13, C.DIM)
-    end
-    for _, c in ipairs(contracts) do
-        local tc = tierColor(c.tier)
-        Gui:beginStackContainer()
-        Gui:setFixedSize(px(halfW - 32), px(52))
-        Gui:setBackgroundColor(C.TILE)
-        Gui:setBorderWidth(1)
-        Gui:setBorderColor(C.RULE)
-        Gui:setPadding(px(12), 0)
         Gui:beginVerticalContainer()
-        Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
-        txt(string.format("%s '%s'", c.tierName or "?", clip(c.callsign, 20)), F.HEAD_SEMI, 15, tc)
-        ---@type string
-        local where
-        if c.revenge then
-            where = "Hunting you"
-        elseif c.record and c.record.fleeing then
-            where = "Running for a gate"
-        elseif c.systemId and c.systemId ~= g.currentSystemId then
-            local j = BountyBoard.jumpsBetween(g.galaxy, g.currentSystemId, c.systemId)
-            where = string.format("In %s, %s", c.systemName or "?", j and (j .. (j == 1 and " jump" or " jumps")) or "?")
-        else
-            where = "Here: on your HUD"
-        end
-        if c.expiresAt then
-            local left = math.max(0, c.expiresAt - (g.simTime or 0))
-            where = where .. string.format("  ·  %d:%02d left", math.floor(left / 60), math.floor(left % 60))
-        end
-        txt(where, F.BODY, 12, c.record and c.record.fleeing and C.WARN or C.DIM)
+        Gui:setPadding(px(16), px(12))
+        StationFrame.para(halfW - 32, "None taken. Pick a bounty above and accept it: it waits here until you cash the voucher.", 13, C.DIM)
         Gui:endContainer()
-        if not c.revenge then
+    end
+    for i = cf, cl do
+        local c = contracts[i]
+        if c then
+            local tc = tierColor(c.tier)
             Gui:beginStackContainer()
-            Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
-            if button("ABANDON", { height = 30, size = StationFrame.type.caption, pad = 8 }) then BountyBoard:abandon(c) end
+            Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Top)
+            Gui:setFixedHeight(px(contractStride))
+            Gui:setPadding(px(16), px(4))
+            Gui:beginStackContainer()
+            Gui:setFixedSize(px(halfW - 32), px(contractRowH))
+            Gui:setBackgroundColor(C.TILE)
+            Gui:setBorderWidth(1)
+            Gui:setBorderColor(C.RULE)
+            Gui:setPadding(px(12), 0)
+            Gui:beginVerticalContainer()
+            Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
+            txt(string.format("%s '%s'", c.tierName or "?", clip(c.callsign, 20)), F.HEAD_SEMI, 15, tc)
+            ---@type string
+            local where
+            if c.revenge then
+                where = "Hunting you"
+            elseif c.record and c.record.fleeing then
+                where = "Running for a gate"
+            elseif c.systemId and c.systemId ~= g.currentSystemId then
+                local j = BountyBoard.jumpsBetween(g.galaxy, g.currentSystemId, c.systemId)
+                where = string.format("In %s, %s", c.systemName or "?", j and (j .. (j == 1 and " jump" or " jumps")) or "?")
+            else
+                where = "Here: on your HUD"
+            end
+            if c.expiresAt then
+                local left = math.max(0, c.expiresAt - (g.simTime or 0))
+                where = where .. string.format("  ·  %d:%02d left", math.floor(left / 60), math.floor(left % 60))
+            end
+            txt(where, F.BODY, 12, c.record and c.record.fleeing and C.WARN or C.DIM)
+            Gui:endContainer()
+            if not c.revenge then
+                Gui:beginStackContainer()
+                Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
+                if button("ABANDON", { height = 30, size = StationFrame.type.caption, pad = 8 }) then BountyBoard:abandon(c) end
+                Gui:endContainer()
+            end
+            Gui:endContainer()
             Gui:endContainer()
         end
-        Gui:endContainer()
     end
-    Gui:endContainer()
+    StationFrame.endList()
+    StationFrame.more(#contracts, cl, 16)
     StationFrame.endPanel()
 
     -- Requisitions: Mk II fittings for commendations, into the hangar here
