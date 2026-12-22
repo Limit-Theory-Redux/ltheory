@@ -132,4 +132,79 @@ function Copy.sentence(text)
     return out
 end
 
+--- Return the English indefinite article (`"a"` or `"an"`) for `phrase`.
+---@param phrase string|nil
+---@return string
+function Copy.indefiniteArticle(phrase)
+    local word = tostring(phrase or ""):match("^%s*([%a]+)")
+    if type(word) ~= "string" then return "a" end
+    local lower = word:lower()
+    if lower:match("^honour") or lower:match("^honor")
+        or lower:match("^hour") or lower:match("^heir") or lower:match("^honest") then
+        return "an"
+    end
+    if lower:match("^uni") or lower:match("^eu") or lower == "one" then
+        return "a"
+    end
+    if lower:match("^[aeiou]") then
+        return "an"
+    end
+    return "a"
+end
+
+--- Substitute `{token}` placeholders in `template` using `tokens`, normalizing
+--- any standalone English article (`"a"`, `"A"`, `"an"`, `"An"`, `"the"`,
+--- `"The"`) immediately preceding a placeholder so doubled articles (`"a The"`,
+--- `"the The"`) and vowel mismatches (`"A Aera"`, `"a Iron Compact"`) are fixed
+--- at token boundaries while leaving static prose untouched.
+---@param template string|nil
+---@param tokens table<string, string|number|boolean>|nil
+---@param fallback? string
+---@return string
+function Copy.formatTokens(template, tokens, fallback)
+    local text = tostring(template or "")
+    local map = tokens or {}
+    local defaultVal = fallback or ""
+    local parts = {} ---@type string[]
+    local pos = 1
+    while true do
+        local s, e, key = text:find("{([%w_]+)}", pos)
+        if not s or not e or type(key) ~= "string" then
+            parts[#parts + 1] = text:sub(pos)
+            break
+        end
+        local prefix = text:sub(pos, s - 1)
+        local raw = map[key]
+        local val = (raw ~= nil and raw ~= "") and tostring(raw) or defaultVal
+        if val ~= "" then
+            local before, article, space = prefix:match("^(.-)([%a]+)(%s+)$")
+            if type(before) == "string" and type(article) == "string" and type(space) == "string"
+                and not (before == "" and pos > 1)
+                and not before:match("[%w_']$") then
+                if article == "the" or article == "The" then
+                    local stripped = val:match("^[Tt]he%s+(.+)$")
+                    if type(stripped) == "string" then
+                        val = stripped
+                    end
+                    prefix = before .. article .. space
+                elseif article == "a" or article == "A" or article == "an" or article == "An" then
+                    local stripped = val:match("^[Tt]he%s+(.+)$")
+                    if type(stripped) == "string" then
+                        val = stripped
+                    end
+                    local chosen = Copy.indefiniteArticle(val)
+                    if article:sub(1, 1):match("%u") then
+                        chosen = chosen:sub(1, 1):upper() .. chosen:sub(2)
+                    end
+                    prefix = before .. chosen .. space
+                end
+            end
+        end
+        parts[#parts + 1] = prefix
+        parts[#parts + 1] = val
+        pos = e + 1
+    end
+    return table.concat(parts)
+end
+
 return Copy

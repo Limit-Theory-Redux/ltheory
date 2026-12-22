@@ -89,19 +89,14 @@ function Comms.pick(bucket, seed, fallback)
     return bucket[idx] or fallback
 end
 
---- Substitute `{token}` placeholders in `template` using `tokens`.
---- Unknown tokens fall back to a safe readable string rather than raw braces.
+--- Substitute `{token}` placeholders in `template` using `tokens`, normalizing
+--- leading articles at token boundaries. Unknown tokens fall back to a safe
+--- readable string rather than raw braces.
 ---@param template string
 ---@param tokens table<string, string|number|boolean>|nil
 ---@return string
 function Comms.format(template, tokens)
-    local map = tokens or {}
-    local formatted = tostring(template or ""):gsub("{([%w_]+)}", function(key)
-        local v = map[key]
-        if v ~= nil and v ~= "" then return tostring(v) end
-        return "unknown"
-    end)
-    return formatted
+    return Copy.formatTokens(template, tokens, "unknown")
 end
 
 --- Lift dark faction colors slightly so radio text stays legible over space.
@@ -300,26 +295,6 @@ function Comms.formatStationHail(game, dock, seed)
     return text, bucketKey, useVoice, shortage
 end
 
---- Return the English indefinite article ("a" or "an") for `phrase`.
----@param phrase string
----@return string
-local function indefiniteArticle(phrase)
-    local word = tostring(phrase or ""):match("^%s*([%a]+)") --[[@as string|nil]]
-    if not word then return "a" end
-    local lower = word:lower()
-    if lower:match("^honour") or lower:match("^honor")
-        or lower:match("^hour") or lower:match("^heir") or lower:match("^honest") then
-        return "an"
-    end
-    if lower:match("^uni") or lower:match("^eu") or lower == "one" then
-        return "a"
-    end
-    if lower:match("^[aeiou]") then
-        return "an"
-    end
-    return "a"
-end
-
 --- Build a token context table from live galaxy, polity, and entity state.
 ---@param game Meridian|nil
 ---@param opts CommsContextOpts|nil
@@ -377,7 +352,7 @@ function Comms.context(game, opts)
     end
     local rankObject = opts.rankObject
     if not rankObject or rankObject == "" then
-        rankObject = indefiniteArticle(rankAddress) .. " " .. rankAddress
+        rankObject = Copy.indefiniteArticle(rankAddress) .. " " .. rankAddress
     end
 
     local warStatus = opts.warStatus

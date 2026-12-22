@@ -114,7 +114,6 @@
     "script/Modules/Exploration/Managers/ResourceZones.lua": 1,
     "script/Modules/Exploration/Managers/SalvageSites.lua": 1,
     "script/Modules/Exploration/Managers/SystemSurveyLog.lua": 5,
-    "script/Modules/NPC/Comms.lua": 1,
     "script/Modules/NPC/Components/PilotComponent.lua": 3,
     "script/Modules/NPC/Jobs/Escort.lua": 2,
     "script/Modules/NPC/Jobs/PlayerWorker.lua": 3,
