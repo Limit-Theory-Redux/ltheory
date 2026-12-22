@@ -346,6 +346,10 @@ function MeshBuilder:addBox(center, half, opts)
     local m = (opts.yaw or opts.pitch or opts.roll)
         and rotMatrixYPR(opts.yaw, opts.pitch, opts.roll) or nil
 
+    ---@param lx number
+    ---@param ly number
+    ---@param lz number
+    ---@return number[]
     local function pt(lx, ly, lz)
         local rx, ry, rz = applyRot(m, lx, ly, lz)
         return { cx + rx, cy + ry, cz + rz }
@@ -475,6 +479,10 @@ function MeshBuilder:addWedge(center, half, slope, opts)
     local m = (opts.yaw or opts.pitch or opts.roll)
         and rotMatrixYPR(opts.yaw, opts.pitch, opts.roll) or nil
 
+    ---@param lx number
+    ---@param ly number
+    ---@param lz number
+    ---@return number[]
     local function pt(lx, ly, lz)
         local rx, ry, rz = applyRot(m, lx, ly, lz)
         return { cx + rx, cy + ry, cz + rz }
@@ -601,6 +609,10 @@ function MeshBuilder:addChinedLoft(stations, opts)
     ---@type number[][][]
     local rings = {}
 
+    ---@param x number
+    ---@param y number
+    ---@param z number
+    ---@return number[]
     local function point(x, y, z)
         if opts.axis == "x" then return { z, y, -x } end
         return { x, y, z }
@@ -700,6 +712,15 @@ function MeshBuilder:addWing(spec)
     local tAT = { tx, ty + tt, tz + tc }
     local tAB = { tx, ty - tt, tz + tc }
 
+    ---@param s number
+    ---@param aFT number[]
+    ---@param aFB number[]
+    ---@param aAT number[]
+    ---@param aAB number[]
+    ---@param bFT number[]
+    ---@param bFB number[]
+    ---@param bAT number[]
+    ---@param bAB number[]
     local function emitWing(s, aFT, aFB, aAT, aAB, bFT, bFB, bAT, bAB)
         if s >= 0 then
             -- Top (+Y)
