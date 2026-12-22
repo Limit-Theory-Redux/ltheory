@@ -129,6 +129,9 @@ function FreeCameraController:onInput(dt)
     end
 end
 
+---@param yawDelta number
+---@param pitchDelta number
+---@param rollDelta number
 function FreeCameraController:rotate(yawDelta, pitchDelta, rollDelta)
     local currentRot = self:getRotation()
     local right = currentRot:getRight()
@@ -178,6 +181,9 @@ function FreeCameraController:move(direction, speed, dt)
     self:setPosition(pos)
 end
 
+---@param yaw number
+---@param pitch number
+---@param roll? number
 function FreeCameraController:setAngles(yaw, pitch, roll)
     self.yaw = yaw
     self.pitch = pitch
@@ -194,6 +200,7 @@ function FreeCameraController:resetRoll()
     self:setRotation(Quat.FromEuler(self.pitch, self.yaw, self.roll))
 end
 
+---@param enabled boolean
 function FreeCameraController:setRollEnabled(enabled)
     self.allowRoll = enabled
 end

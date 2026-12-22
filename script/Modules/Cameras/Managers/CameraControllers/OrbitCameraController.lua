@@ -69,15 +69,18 @@ local OrbitCameraController = Subclass("OrbitCameraController", CameraController
     self.dragging = false
 end)
 
+---@param target Entity|nil
 function OrbitCameraController:setTarget(target)
     self.target = target
     self:updateCameraPosition(0)
 end
 
+---@param offset Vec3f
 function OrbitCameraController:setTargetOffset(offset)
     self.targetOffset = offset
 end
 
+---@param distance number
 function OrbitCameraController:setDistance(distance)
     self.distance = Math.Clamp(distance, self.minDistance, self.maxDistance)
 end
@@ -178,6 +181,7 @@ function OrbitCameraController:onPreRender(dt)
     self:updateCameraPosition(dt)
 end
 
+---@param dt number
 function OrbitCameraController:updateCameraPosition(dt)
     -- A target destroyed this frame (a ship being looked at, shot down):
     -- hold where the camera is until the game points it somewhere else,
@@ -230,6 +234,8 @@ function OrbitCameraController:getAngles()
     return self.yaw, self.pitch
 end
 
+---@param yaw number
+---@param pitch number
 function OrbitCameraController:setAngles(yaw, pitch)
     self.yaw = yaw
     self.pitch = Math.Clamp(pitch, self.minPitch, self.maxPitch)

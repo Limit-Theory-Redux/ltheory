@@ -1768,6 +1768,10 @@ function RenderCoreSystem:presentAll(pass, sx, sy)
     pass:setPipeline(Pipelines.get(sh, FullscreenState))
     local hx, hy = math.floor(sx / 2), math.floor(sy / 2)
     local level = self.level or 0
+    ---@param bufKey BufferName
+    ---@param bufLevel integer
+    ---@param x integer
+    ---@param y integer
     local function draw(bufKey, bufLevel, x, y)
         pass:setViewport(x, y, hx, hy)
         pass:setInputs(self.buffers[bufKey]:mipView(bufLevel), Samplers.LinearClamp)
