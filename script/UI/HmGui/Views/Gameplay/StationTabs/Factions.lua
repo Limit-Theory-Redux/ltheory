@@ -387,6 +387,7 @@ local function sharesBar(width, height, systemId, now)
     Gui:beginHorizontalContainer()
     Gui:setFixedSize(px(width), px(height))
     Gui:setSpacing(0)
+    ---@type number
     local used = 0
     local list = getSystemDisplay(systemId, now or (game().simTime or 0)).shares
     local n = #list

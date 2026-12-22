@@ -1,4 +1,4 @@
-name: Bump version (reusable)
+name: Bump Version (Reusable)
 
 # Called by bump-patch.yaml and bump-minor.yaml. Bumps the version in
 # Cargo.toml and Cargo.lock (tools/ci/bump_version.py) on a `version/v<new>`
@@ -22,7 +22,7 @@ permissions:
 
 jobs:
   bump:
-    name: Bump ${{ inputs.part }} version
+    name: Bump Version (${{ inputs.part }})
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -69,7 +69,7 @@ jobs:
 
           After merging, release it: Actions > Release > Run workflow > **signed**. That builds, signs and publishes \`v${new}\`.
 
-          Opened by the Bump ${PART} version workflow. GitHub runs no checks on a pull request a workflow opened."
+          Opened by the Bump ${PART^} Version workflow. GitHub runs no checks on a pull request a workflow opened."
           url="$(gh api "repos/${REPO}/pulls" -f title="Bump version to ${new}" -f head="${branch}" -f base=main -f body="${body}" --jq .html_url)"
           echo "Opened ${url}"
           echo "Version ${old} -> ${new}: ${url}" >> "${GITHUB_STEP_SUMMARY}"

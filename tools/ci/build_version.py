@@ -55,8 +55,8 @@ def compute_release_build(
         if build != next_version and not build.startswith(f"{next_version}-"):
             raise ValueError(
                 f"Release tag {tag!r} does not match the version in Cargo.toml "
-                f"({next_version!r}). Bump the version first (Actions > Bump patch "
-                "version / Bump minor version), then release it."
+                f"({next_version!r}). Bump the version first (Actions > Bump Patch "
+                "Version / Bump Minor Version), then release it."
             )
         return build, kind, tag
 

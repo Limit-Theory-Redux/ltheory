@@ -5,7 +5,7 @@ Every build names itself from it, and only the workflows below change it.
 
 ## Bump the version
 
-Actions > **Bump patch version** (0.7.1 to 0.7.2) or **Bump minor version**
+Actions > **Bump Patch Version** (0.7.1 to 0.7.2) or **Bump Minor Version**
 (0.7.1 to 0.8.0) > Run workflow, on `main`.
 
 It runs `tools/ci/bump_version.py` (`Cargo.toml` and the workspace crates in
@@ -30,7 +30,7 @@ Pushing a tag `v<version>` does the same as `signed`. A tag that is not the
 version in `Cargo.toml` (or a pre-release of it, such as `v0.8.0-rc.1` for
 0.8.0) is refused.
 
-The usual round: **Bump patch version**, then merge its pull request, then
+The usual round: **Bump Patch Version**, then merge its pull request, then
 **Release** with `signed`.
 
 ## The signing key

@@ -23,7 +23,7 @@ permissions: {}
 
 jobs:
   cleanup-ai-branches:
-    name: Cleanup merged AI branches
+    name: Cleanup Merged AI Branches
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
