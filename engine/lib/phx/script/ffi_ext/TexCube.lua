@@ -23,20 +23,18 @@ function onDef_TexCube(t, _mt)
     ---@param desc? TexDesc
     ---@return TexCube
     t.Create = function(size, format, desc)
-        ---@type ffi.cdata*?
         local _instance
         if desc then
-            _instance = libphx.TexCube_CreateDesc(Renderer, size, format, mipsOf(desc), desc.usage or 0) --[[@as ffi.cdata*?]]
+            _instance = libphx.TexCube_CreateDesc(Renderer, size, format, mipsOf(desc), desc.usage or 0)
         else
-            _instance = libphx.TexCube_Create(Renderer, size, format) --[[@as ffi.cdata*?]]
+            _instance = libphx.TexCube_Create(Renderer, size, format)
         end
-        return Core.ManagedObject(_instance, libphx.TexCube_Free) --[[@as TexCube]]
+        return assert(Core.ManagedObject(_instance, libphx.TexCube_Free))
     end
 
     t.Load = function(path)
-        ---@type ffi.cdata*?
         local _instance = libphx.TexCube_Load(Renderer, path)
-        return Core.ManagedObject(_instance, libphx.TexCube_Free) --[[@as TexCube]]
+        return assert(Core.ManagedObject(_instance, libphx.TexCube_Free))
     end
 end
 
@@ -71,9 +69,8 @@ function onDef_TexCube_t(_t, mt)
     end
 
     mt.__index.getDataBytes = function(self, face, level, tf, df)
-        ---@type ffi.cdata*?
         local _instance = libphx.TexCube_GetDataBytes(self, Renderer, face, level, tf, df)
-        return Core.ManagedObject(_instance, libphx.Bytes_Free) --[[@as Bytes]]
+        return assert(Core.ManagedObject(_instance, libphx.Bytes_Free))
     end
 
     mt.__index.genMipmap = function(self)
@@ -85,8 +82,7 @@ function onDef_TexCube_t(_t, mt)
     end
 
     mt.__index.genIRMap = function(self, sampleCount)
-        ---@type ffi.cdata*?
         local _instance = libphx.TexCube_GenIRMap(self, Renderer, sampleCount)
-        return Core.ManagedObject(_instance, libphx.TexCube_Free) --[[@as TexCube]]
+        return assert(Core.ManagedObject(_instance, libphx.TexCube_Free))
     end
 end

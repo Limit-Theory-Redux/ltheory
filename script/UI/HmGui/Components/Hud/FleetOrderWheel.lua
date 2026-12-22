@@ -245,7 +245,7 @@ local function drawTextCentered(cx, cy, text, font, size, color)
     Gui:setFixedSize(estW, estH)
     Gui:setPosition(cx - estW * 0.5, cy - estH * 0.5)
     Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
-    Gui:text(text, Cache.Font(font, size) --[[@as Font]], color)
+    Gui:text(text, Cache.Font(font, size), color)
     Gui:endContainer()
 end
 

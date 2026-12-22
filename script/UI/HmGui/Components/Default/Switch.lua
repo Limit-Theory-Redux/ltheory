@@ -89,7 +89,7 @@ function Switch.new(_, args)
         Gui:setAlignment(self.state.align()[1], self.state.align()[2])
 
         if self.state.title and self.state.title() then
-            Gui:text(self.state.title(), Cache.Font(self.state.font().name, self.state.font().size) --[[@as Font]],
+            Gui:text(self.state.title(), Cache.Font(self.state.font().name, self.state.font().size),
                 self.state.color().text)
             Gui:setAlignment(self.state.textAlign()[1], self.state.textAlign()[2])
         end

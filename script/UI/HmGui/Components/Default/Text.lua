@@ -114,7 +114,7 @@ function Text.new(_, args)
         if self.state.margin then Gui:setMargin(self.state.margin()[1], self.state.margin()[2]) end
 
         local text = tostring(self.state.text())
-        local font = Cache.Font(self.state.font() --[[@as string]], self.state.size() --[[@as number]]) --[[@as Font]]
+        local font = Cache.Font(self.state.font() --[[@as string]], self.state.size() --[[@as number]])
         local outline = self.state.outline()
         if outline then
             Gui:setClipping(false) -- the halo reaches past the text's box

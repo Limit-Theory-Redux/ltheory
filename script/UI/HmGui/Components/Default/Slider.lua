@@ -100,7 +100,7 @@ function Slider.new(_, args)
         Gui:setAlignment(self.state.align()[1], self.state.align()[2])
 
         if self.state.title and self.state.title() then
-            Gui:text(self.state.title(), Cache.Font(self.state.font().name, self.state.font().size) --[[@as Font]],
+            Gui:text(self.state.title(), Cache.Font(self.state.font().name, self.state.font().size),
                 self.state.color().text)
             Gui:setAlignment(self.state.textAlign()[1], self.state.textAlign()[2])
         end
@@ -244,7 +244,7 @@ function Slider.new(_, args)
         ---@type number
         local barHeight = self.state.size().y or self.state.height()
         Gui:text(sliderValueText,
-            Cache.Font(self.state.font().name, math.floor(barHeight / 1.1)) --[[@as Font]], -- calculate interior text size from slider bar height
+            Cache.Font(self.state.font().name, math.floor(barHeight / 1.1)), -- calculate interior text size from slider bar height
             self.state.color().text)
         Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
 

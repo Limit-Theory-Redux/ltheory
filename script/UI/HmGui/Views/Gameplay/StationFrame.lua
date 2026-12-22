@@ -244,7 +244,7 @@ local function txt(value, name, size, color)
     local base = type(size) == "string" and (StationFrame.type[size] or StationFrame.type.body) or size
     ---@cast base number
     local design = math.max(StationFrame.type.caption, base)
-    RichText.text(value, Cache.Font(name, math.max(StationFrame.MIN_EFFECTIVE_PX, px(design))) --[[@as Font]], color or C.TEXT)
+    RichText.text(value, Cache.Font(name, math.max(StationFrame.MIN_EFFECTIVE_PX, px(design))), color or C.TEXT)
 end
 StationFrame.txt = txt
 
@@ -1165,7 +1165,7 @@ end
 function StationFrame.search(id, width, hint)
     return TextEntry.search(id, {
         width = px(width or 200), height = px(28), hint = hint,
-        font = Cache.Font(F.BODY, px(12)) --[[@as Font]], size = px(13), pad = px(6),
+        font = Cache.Font(F.BODY, px(12)), size = px(13), pad = px(6),
         colors = {
             box = C.TILE, edge = C.RULE, edgeOn = C.VALUE, hint = C.DIM, text = C.TEXT,
             select = C.SELECT, cross = C.SUB, crossOn = C.TEXT,
@@ -1440,7 +1440,7 @@ local function wrapLines(value, font, sizePx, widthPx)
     local key = font .. "|" .. sizePx .. "|" .. widthPx .. "|" .. value
     local hit = wrapped[key]
     if hit then return hit end
-    local f = Cache.Font(font, sizePx) --[[@as Font]]
+    local f = Cache.Font(font, sizePx)
     ---@type string[]
     local lines = {}
     local line = ""
@@ -1474,7 +1474,7 @@ function StationFrame.para(width, value, size, color, font)
     Gui:beginVerticalContainer()
     Gui:setSpacing(px(3))
     for _, l in ipairs(wrapLines(tostring(value), font, sizePx, px(width))) do
-        Gui:text(l, Cache.Font(font, sizePx) --[[@as Font]], color or C.SUB)
+        Gui:text(l, Cache.Font(font, sizePx), color or C.SUB)
     end
     Gui:endContainer()
 end

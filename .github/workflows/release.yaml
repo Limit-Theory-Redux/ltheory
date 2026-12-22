@@ -92,7 +92,14 @@ jobs:
 
   release:
     name: New Release
-    if: (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+    # Runs even when build-platforms failed, so a macOS build that never got a
+    # runner (GitHub's macOS pool often has none free) doesn't hold back the
+    # release: the "Check platform builds" step below decides.
+    if: >-
+      !cancelled()
+      && needs.gen-build-version.result == 'success'
+      && ((github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))
+      || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
     # The environment is where the signing key lives. A nightly reads nothing
     # from it; a tagged release needs GAME_SIGNING_PRIVATE_KEY to be set here.
     environment: game-release-signing
@@ -100,12 +107,58 @@ jobs:
       contents: write
       id-token: write
       attestations: write
+      actions: read
     needs:
       - gen-build-version
       - build-platforms
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
+      # Windows and Linux must have built. macOS must have built too, unless
+      # its job never ran at all: cancelled without a runner, which is GitHub
+      # having no Mac free, not a problem with the build. Then the release
+      # goes out without macOS. A macOS build that ran and failed still fails
+      # the release.
+      - name: Check platform builds
+        id: platforms
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          jobs_json="$(gh api --paginate --slurp "repos/${REPO}/actions/runs/${RUN_ID}/jobs?filter=latest&per_page=100" | jq '[.[].jobs[]]')"
+          job() {
+            jq -c --arg suffix "$1" '[.[] | select(.name | endswith($suffix))] | last // {}' <<< "${jobs_json}"
+          }
+          failed=0
+          for platform in "Build Windows" "Build Linux (Ubuntu 22.04)"; do
+            conclusion="$(job "${platform}" | jq -r '.conclusion // "missing"')"
+            echo "${platform}: ${conclusion}"
+            if [[ "${conclusion}" != "success" ]]; then
+              echo "${platform} did not succeed (${conclusion}); refusing to release." >&2
+              failed=1
+            fi
+          done
+          macos="$(job "Build macOS")"
+          conclusion="$(jq -r '.conclusion // "missing"' <<< "${macos}")"
+          runner="$(jq -r '.runner_name // ""' <<< "${macos}")"
+          echo "Build macOS: ${conclusion} (runner: ${runner:-none})"
+          macos_missing=false
+          if [[ "${conclusion}" == "success" ]]; then
+            :
+          elif [[ "${conclusion}" == "cancelled" && -z "${runner}" ]]; then
+            echo "::warning title=macOS not built::No macOS runner was available; this release has no macOS build."
+            macos_missing=true
+          else
+            echo "Build macOS ran and did not succeed (${conclusion}); refusing to release." >&2
+            failed=1
+          fi
+          if [[ "${failed}" -ne 0 ]]; then
+            exit 1
+          fi
+          echo "macos_missing=${macos_missing}" >> "${GITHUB_OUTPUT}"
       - name: Download artifacts
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
       - name: Inspect directory after downloading artifacts
@@ -261,6 +314,7 @@ jobs:
             SHA-256 checksums for all archives are published in `SHA256SUMS` (verify with `sha256sum -c SHA256SUMS`).
             SLSA build provenance attestations are published for all archives and `SHA256SUMS` (verify with `gh attestation verify <file> --repo ${{ github.repository }}`).
             ${{ needs.gen-build-version.outputs.kind == 'tagged' && 'Each archive and `SHA256SUMS` has a Minisign signature (`.minisig` / `SHA256SUMS.minisig`) beside it.' || 'A nightly build off main without Minisign signatures (verify with `gh attestation verify`). Minisign-signed archives come with tagged releases.' }}
+            ${{ steps.platforms.outputs.macos_missing == 'true' && 'No macOS build: no macOS runner was available for this run.' || '' }}
           tag_name: ${{ needs.gen-build-version.outputs.tag }}
           # A signed run off main creates its tag on the commit it built
           target_commitish: ${{ github.sha }}
