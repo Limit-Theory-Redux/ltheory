@@ -38,6 +38,131 @@ local uiState = {
     draftPath = "lawful", ---@type "lawful"|"pirate"
 }
 
+---@class InfluenceLedgerEntry
+---@field why string
+---@field v number
+
+---@class InfluenceRow
+---@field id integer
+---@field mine number
+---@field held boolean
+
+---@class InfluenceSystemDisplay
+---@field shares { id: string, share: number }[]
+---@field sharesText string
+---@field ledgerText string
+---@field latelyText string
+
+local INFLUENCE_REFRESH_INTERVAL = 0.25
+
+local influenceCache = {
+    valid = false,
+    ---@type number|nil
+    refreshedAt = nil,
+    ---@type table<integer, SystemHold>|nil
+    holdRef = nil,
+    ---@type integer|nil
+    rounds = nil,
+    founded = false,
+    ---@type InfluenceRow[]
+    list = {},
+    ---@type table<integer, InfluenceSystemDisplay>
+    bySystem = {},
+}
+
+local function invalidateInfluenceCache()
+    influenceCache.valid = false
+end
+
+---@param a InfluenceLedgerEntry
+---@param b InfluenceLedgerEntry
+---@return boolean
+local function compareLedgerEntry(a, b)
+    if a.v ~= b.v then return a.v > b.v end
+    return a.why < b.why
+end
+
+---@param a InfluenceRow
+---@param b InfluenceRow
+---@return boolean
+local function compareInfluenceRow(a, b)
+    if a.held ~= b.held then return a.held end
+    if a.mine ~= b.mine then return a.mine > b.mine end
+    return a.id < b.id
+end
+
+---@param systemId integer
+---@return string
+local function formatLedgerText(systemId)
+    local l = Polities.ledger and Polities.ledger[systemId]
+    if not l then return "nothing lately: your share fades" end
+    ---@type InfluenceLedgerEntry[]
+    local list = {}
+    for why, v in pairs(l) do
+        if v >= 0.001 then list[#list + 1] = { why = why, v = v } end
+    end
+    if #list == 0 then return "nothing lately: your share fades" end
+    table.sort(list, compareLedgerEntry)
+    ---@type string[]
+    local parts = {}
+    local limit = math.min(#list, 3)
+    for i = 1, limit do
+        local e = list[i]
+        parts[i] = string.format("%s +%.1f%%", e.why, e.v * 100)
+    end
+    return table.concat(parts, "  ·  ")
+end
+
+---@param now number
+local function ensureInfluenceCache(now)
+    if influenceCache.valid
+        and influenceCache.refreshedAt ~= nil
+        and now >= influenceCache.refreshedAt
+        and (now - influenceCache.refreshedAt) < INFLUENCE_REFRESH_INTERVAL
+        and influenceCache.holdRef == Polities.hold
+        and influenceCache.rounds == Polities.rounds
+        and influenceCache.founded == PlayerFaction.founded
+    then
+        return
+    end
+    ---@type InfluenceRow[]
+    local list = {}
+    for id in pairs(Polities.hold) do
+        local mine = Polities:shareOf(id, Polities.PLAYER)
+        local held = PlayerFaction:ownsSystem(id)
+        if mine >= 0.005 or held then
+            list[#list + 1] = { id = id, mine = mine, held = held }
+        end
+    end
+    table.sort(list, compareInfluenceRow)
+    influenceCache.valid = true
+    influenceCache.refreshedAt = now
+    influenceCache.holdRef = Polities.hold
+    influenceCache.rounds = Polities.rounds
+    influenceCache.founded = PlayerFaction.founded
+    influenceCache.list = list
+    influenceCache.bySystem = {}
+end
+
+---@param systemId integer
+---@param now number
+---@return InfluenceSystemDisplay
+local function getSystemDisplay(systemId, now)
+    ensureInfluenceCache(now)
+    local cached = influenceCache.bySystem[systemId]
+    if cached then return cached end
+    local ledger = formatLedgerText(systemId)
+    ---@type InfluenceSystemDisplay
+    local entry = {
+        shares = Polities:sharesOf(systemId),
+        sharesText = Polities:sharesLine(systemId, 3),
+        ledgerText = ledger,
+        latelyText = "Lately: " .. ledger,
+    }
+    influenceCache.bySystem[systemId] = entry
+    return entry
+end
+
 ---@param faction string
 ---@return Color
 local function factionColor(faction)
@@ -201,6 +326,7 @@ local function diplomacyLine(polityId)
             if button("TRUCE " .. StationFrame.credits(st.truceCost), {
                     height = 26, size = StationFrame.type.caption, pad = 8, enabled = afford }) then
                 local ok, err = PlayerFaction:signTruce(polityId)
+                if ok then invalidateInfluenceCache() end
                 notify(ok and string.format("Signed a timed truce with %s.", Factions.name(polityId))
                     or StationFrame.failureText("Cannot sign truce", err), ok, ok and "trade_buy" or nil)
             end
@@ -210,6 +336,7 @@ local function diplomacyLine(polityId)
             if button("PACT " .. StationFrame.credits(st.pactCost), {
                     height = 26, size = StationFrame.type.caption, pad = 8, kind = afford and "primary" or nil, enabled = afford }) then
                 local ok, err = PlayerFaction:signPact(polityId)
+                if ok then invalidateInfluenceCache() end
                 notify(ok and string.format("Signed a trade pact with %s.", Factions.name(polityId))
                     or StationFrame.failureText("Cannot sign pact", err), ok, ok and "trade_buy" or nil)
             end
@@ -217,6 +344,7 @@ local function diplomacyLine(polityId)
         if st.canDeclareWar then
             if button("WAR", { height = 26, size = StationFrame.type.caption, pad = 8, kind = "danger", hold = true, popupHold = true }) then
                 local ok, err = PlayerFaction:declareWar(polityId)
+                if ok then invalidateInfluenceCache() end
                 notify(ok and string.format("Declared war on %s!", Factions.name(polityId))
                     or StationFrame.failureText("Cannot declare war", err), ok)
             end
@@ -254,53 +382,27 @@ end
 ---@param width number
 ---@param height number
 ---@param systemId integer
-local function sharesBar(width, height, systemId)
+---@param now number|nil
+local function sharesBar(width, height, systemId, now)
     Gui:beginHorizontalContainer()
     Gui:setFixedSize(px(width), px(height))
     Gui:setSpacing(0)
-    local acc = { used = 0 }
-    local list = Polities:sharesOf(systemId) --[[@as { id: string, share: number }[] ]]
-    for i, s in ipairs(list) do
-        local w = i == #list and (width - acc.used) or math.floor(width * s.share + 0.5)
+    local used = 0
+    local list = getSystemDisplay(systemId, now or (game().simTime or 0)).shares
+    local n = #list
+    for i = 1, n do
+        local s = list[i]
+        local w = i == n and (width - used) or math.floor(width * s.share + 0.5)
         if w > 0 then
             local _, col = Polities:holderName(s.id)
             Gui:beginStackContainer()
             Gui:setFixedSize(px(w), px(height))
             Gui:setBackgroundColor(E.rgb(col, s.id == Polities.PLAYER and 1 or 0.7))
             Gui:endContainer()
-            acc.used = acc.used + w
+            used = used + w
         end
     end
     Gui:endContainer()
-end
-
---- "You 34%  ·  Elalan 41%  ·  Vorarion 12%" (the top three).
----@param systemId integer
----@return string
-local function sharesText(systemId)
-    return Polities:sharesLine(systemId, 3)
-end
-
---- What has moved the player's share in a system lately ("contracts +3.1%").
----@param systemId integer
----@return string
-local function ledgerText(systemId)
-    local l = Polities.ledger[systemId]
-    ---@type { why: string, v: number }[]
-    local list = {}
-    if l then
-        for why, v in pairs(l) do
-            if v >= 0.001 then list[#list + 1] = { why = why, v = v } end
-        end
-    end
-    table.sort(list, function(a, b) return a.v > b.v end)
-    ---@type string[]
-    local parts = {}
-    for i, e in ipairs(list) do
-        if i > 3 then break end
-        parts[#parts + 1] = string.format("%s +%.1f%%", e.why, e.v * 100)
-    end
-    return #parts > 0 and table.concat(parts, "  ·  ") or "nothing lately: your share fades"
 end
 
 --- The systems where the player holds a share (held ones first), each with
@@ -311,17 +413,9 @@ end
 local function influenceList(width, height, here)
     local g = game()
     local galaxy = g.galaxy
-    ---@type { id: integer, mine: number }[]
-    local list = {}
-    for id in pairs(Polities.hold) do
-        local mine = Polities:shareOf(id, Polities.PLAYER)
-        if mine >= 0.005 or PlayerFaction:ownsSystem(id) then list[#list + 1] = { id = id, mine = mine } end
-    end
-    table.sort(list, function(a, b)
-        local ao, bo = PlayerFaction:ownsSystem(a.id), PlayerFaction:ownsSystem(b.id)
-        if ao ~= bo then return ao end
-        return a.mine > b.mine
-    end)
+    local now = g.simTime or 0
+    ensureInfluenceCache(now)
+    local list = influenceCache.list
     local rowH = 78
     local vis = math.max(3, math.floor((height - 120) / (rowH + 1)))
     local first, last = StationFrame.list("influence", #list, vis, rowH + 1)
@@ -338,7 +432,8 @@ local function influenceList(width, height, here)
         local e = list[i]
         local sys = galaxy and galaxy.systems[e.id]
         local name = sys and sys.name or ("System " .. e.id)
-        local held = PlayerFaction:ownsSystem(e.id)
+        local held = e.held
+        local display = getSystemDisplay(e.id, now)
         StationFrame.row(rowH, e.id == here, 16, 10)
         Gui:beginVerticalContainer()
         Gui:setFixedWidth(px(width - 160))
@@ -349,9 +444,9 @@ local function influenceList(width, height, here)
         if held then txt("HELD", F.BODY_SEMI, StationFrame.type.label, C.GAIN) end
         if e.id == here then txt("HERE", F.BODY_SEMI, StationFrame.type.label, C.VALUE) end
         Gui:endContainer()
-        sharesBar(width - 170, 6, e.id)
-        txt(sharesText(e.id), F.BODY, 12, C.SUB)
-        txt(ledgerText(e.id), F.BODY, StationFrame.type.caption, C.DIM)
+        sharesBar(width - 170, 6, e.id, now)
+        txt(display.sharesText, F.BODY, 12, C.SUB)
+        txt(display.ledgerText, F.BODY, StationFrame.type.caption, C.DIM)
         Gui:endContainer()
         local can = PlayerFaction:canClaim(e.id)
         if can then
@@ -360,6 +455,7 @@ local function influenceList(width, height, here)
                     kind = "primary", enabled = PlayerWallet.balance >= cost }) then
                 game():confirmStandingCost("Claiming " .. name, PlayerFaction:claimStanding(e.id), function()
                     local ok, err = PlayerFaction:claim(e.id)
+                    if ok then invalidateInfluenceCache() end
                     notify(ok and (name .. " joins " .. PlayerFaction.name .. "!") or StationFrame.failureText("Cannot claim", err), ok)
                 end)
             end
@@ -475,6 +571,7 @@ local function renderEmpire(W, H)
             game():confirmStandingCost(pirate and "Raising the Black Flag" or "Founding your faction",
                 PlayerFaction:foundStanding(path), function()
                     local ok, err = PlayerFaction:found(uiState.draftName, uiState.draftColor, sysId, path)
+                    if ok then invalidateInfluenceCache() end
                     notify(ok and string.format(pirate and "%s flies the Black Flag. The realms will hunt you."
                         or "%s founded! Territory claimed on the galaxy map.",
                         PlayerFaction.name) or StationFrame.failureText("Cannot found", err), ok)
@@ -543,9 +640,11 @@ local function renderEmpire(W, H)
     txt(string.format("your share %d%%", math.floor(Polities:shareOf(sysId, Polities.PLAYER) * 100 + 0.5)),
         F.BODY_SEMI, 14, fCol)
     Gui:endContainer()
-    sharesBar(mainW - 48, 10, sysId)
-    txt(sharesText(sysId), F.BODY, 13, C.SUB)
-    txt("Lately: " .. ledgerText(sysId), F.BODY, 12, C.DIM)
+    local now = g.simTime or 0
+    local hereDisplay = getSystemDisplay(sysId, now)
+    sharesBar(mainW - 48, 10, sysId, now)
+    txt(hereDisplay.sharesText, F.BODY, 13, C.SUB)
+    txt(hereDisplay.latelyText, F.BODY, 12, C.DIM)
     txt(string.format("Your presence here: %d outpost%s  ·  %d combat garrison%s",
         outpostsHere, outpostsHere == 1 and "" or "s",
         garrisonHere, garrisonHere == 1 and "" or "s"), F.BODY, 13, C.SUB)
@@ -589,6 +688,7 @@ local function renderEmpire(W, H)
                 enabled = canFort,
             }) then
             local ok, err, appliedGain = PlayerFaction:fortify(sysId)
+            if ok then invalidateInfluenceCache() end
             local appliedPct = appliedGain and math.floor(appliedGain * 100 + 0.5 + 1e-9) or gainPct
             notify(ok and string.format("%s fortified (+%d%% share).", sysName, appliedPct)
                 or StationFrame.failureText("Cannot fortify", err), ok)
@@ -609,6 +709,7 @@ local function renderEmpire(W, H)
             }) then
             game():confirmStandingCost("Claiming " .. sysName, PlayerFaction:claimStanding(sysId), function()
                 local ok, err = PlayerFaction:claim(sysId)
+                if ok then invalidateInfluenceCache() end
                 notify(ok and string.format("%s joins %s!", sysName, PlayerFaction.name)
                     or StationFrame.failureText("Cannot claim", err), ok)
             end)

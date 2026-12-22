@@ -194,15 +194,17 @@ local function check(cond, msg)
     end
 end
 
--- Find sample ore and recipes for tests
+-- Find a deterministic reprocessable sample ore and recipes for tests
 local sampleOre = nil ---@type ItemDefinition|nil
 for _, def in pairs(Items.byName) do
-    if def.group == "Ore" then
+    if def.group == "Ore"
+        and PlayerFactories:reprocessPreview(nil, "1:1", def.id, 100) ~= nil
+        and (sampleOre == nil or def.id < sampleOre.id)
+    then
         sampleOre = def
-        break
     end
 end
-assert(sampleOre ~= nil, "Expected at least one Ore item in Items registry")
+assert(sampleOre ~= nil, "Expected at least one reprocessable Ore item in Items registry")
 
 local allRecipes = Productions:getAll()
 assert(#allRecipes >= 100, "Expected full recipe catalog")
