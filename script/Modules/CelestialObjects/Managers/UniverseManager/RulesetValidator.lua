@@ -325,7 +325,7 @@ end
 ---@generic T
 ---@param rng RNG
 ---@param values { value: T, weight: number }[]
----@param overrideWeights table<TableKey, number>|nil
+---@param overrideWeights table<RuleKey, number>|nil
 ---@return T|nil
 function RuleEvaluator.evaluateWeighted(rng, values, overrideWeights)
     if not values or #values == 0 then
@@ -336,7 +336,7 @@ function RuleEvaluator.evaluateWeighted(rng, values, overrideWeights)
     local totalWeight = 0
     for _, v in ipairs(values) do
         -- Handle both table values (with .type) and direct enum values
-        local key = type(v.value) == "table" and (v.value --[[@as { type?: TableKey }]]).type or v.value
+        local key = type(v.value) == "table" and (v.value --[[@as { type?: RuleKey }]]).type or v.value
         local weight = overrideWeights and overrideWeights[key] or v.weight
         totalWeight = totalWeight + weight
     end
@@ -350,7 +350,7 @@ function RuleEvaluator.evaluateWeighted(rng, values, overrideWeights)
     local current = 0
     for _, v in ipairs(values) do
         -- Handle both table values (with .type) and direct enum values
-        local key = type(v.value) == "table" and (v.value --[[@as { type?: TableKey }]]).type or v.value
+        local key = type(v.value) == "table" and (v.value --[[@as { type?: RuleKey }]]).type or v.value
         local weight = overrideWeights and overrideWeights[key] or v.weight
         current = current + weight
         if r <= current then

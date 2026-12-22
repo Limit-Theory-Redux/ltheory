@@ -17,9 +17,10 @@ local Common = {}
 ---@overload fun(v: string[]|(fun(...): string[]), ...: unknown): string[]
 ---@overload fun(v: Color|(fun(...): Color)|nil, ...: unknown): Color|nil
 ---@overload fun(v: MenuChild[]|(fun(...): MenuChild[])|nil, ...: unknown): MenuChild[]|nil
----@param v TableVal|nil
----@param ... TableVal
----@return TableVal|nil
+---@generic T, A
+---@param v T|(fun(...: A): T)
+---@param ... A
+---@return T
 function Common.value(v, ...)
     if type(v) == "function" then
         return v(...)

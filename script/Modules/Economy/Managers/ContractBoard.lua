@@ -354,7 +354,7 @@ local HIT_NAMES = { "Varga", "Oyelaran", "Kessler", "Mbeki", "Sorensen", "Achebe
 local CALL_A = { "Steady", "Bright", "Patient", "Honest", "Swift", "Golden", "Quiet", "Far" }
 local CALL_B = { "Mule", "Barge", "Heron", "Ox", "Lark", "Tortoise", "Pelican", "Drover" }
 
----@class ContractBoardConfig
+---@class (exact) ContractBoardConfig
 ---@field offersPerStation integer
 ---@field refillDelay number
 ---@field refresh number
@@ -369,13 +369,9 @@ local CALL_B = { "Mule", "Barge", "Heron", "Ox", "Lark", "Tortoise", "Pelican", 
 ---@field suppress? { minHostility?: integer, base: number, perWave: number, waves: integer[], hostilityBonus?: number, time: number, roleBonus?: table<string, number> }
 ---@field salvage { base: number, perSiteTier: number, cyclesPerSiteTier: number, minCycles: number, time: number }
 ---@field survey? { systems: integer[], base: number, perSystem: number, perJump: number, maxRange: number, offersPerStation?: integer, time: { base: number, perSystem: number }, cartographics: table<string, number> }
----@field smuggle? table<string, TableVal>
----@field raid? table<string, TableVal>
----@field hit? table<string, TableVal>
 ---@field xpTracks? table<string, string>
 ---@field xpMultByKind? table<string, number>
 ---@field tiers? ContractTierConfig[]
----@field [string] TableVal
 
 ---@return ContractBoardConfig
 local function cfg() return Config.game.contracts --[[@as ContractBoardConfig]] end

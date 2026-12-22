@@ -706,7 +706,7 @@ function UniverseManager:_generateAsteroidBelt(rng, cfg, context)
         or Enums.Gen.AsteroidRingTypes.Rocky
     context:set("beltType", beltType)
 
-    local composition = RuleEvaluator.evaluate(bRNG, cfg.asteroidBelts.aspects.composition, context, "asteroidBelts.aspects.composition") --[[@as table<TableKey, TableVal>|nil]]
+    local composition = RuleEvaluator.evaluate(bRNG, cfg.asteroidBelts.aspects.composition, context, "asteroidBelts.aspects.composition") --[[@as RuleCompositionEntry[]|nil]]
     context:set("beltComposition", composition)
 
     local widthAU = (RuleEvaluator.evaluate(bRNG, cfg.asteroidBelts.aspects.width, context, "asteroidBelts.aspects.width") --[[@as number|nil]]) or 1.0
@@ -758,7 +758,7 @@ function UniverseManager:_generateAsteroidRing(rng, cfg, context)
     context:set("ringDensity", density)
 
     local ringType = context:get("ringType") or Enums.Gen.AsteroidRingTypes.Rocky
-    local composition = RuleEvaluator.evaluate(rRNG, cfg.asteroidRings.aspects.composition, context, "asteroidRings.aspects.composition") --[[@as table<TableKey, TableVal>|nil]]
+    local composition = RuleEvaluator.evaluate(rRNG, cfg.asteroidRings.aspects.composition, context, "asteroidRings.aspects.composition") --[[@as RuleCompositionEntry[]|nil]]
     context:set("ringComposition", composition)
 
     local widthAU = (RuleEvaluator.evaluate(rRNG, cfg.asteroidRings.aspects.width, context, "asteroidRings.aspects.width") --[[@as number|nil]]) or 0.1

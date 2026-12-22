@@ -43,7 +43,8 @@ local SETTLE_FRAMES = 20 -- frames after building or jumping, before checking
 Config.paths.files = Directory.GetPrefPath(Config.org, 'JumpTest')
 os.remove(Config.paths.files .. Config.userInitFilename .. Config.userInitFiletype)
 
----@param condition boolean|TableVal|nil
+---@generic T
+---@param condition T
 ---@param message string
 local function check(condition, message, ...)
     if not condition then

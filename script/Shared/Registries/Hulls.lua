@@ -20,13 +20,14 @@ Hulls.byItem = {}
 ---@type HullDefinition[]
 Hulls.all = {}
 
----@class HullSocketSpec
+---@class (exact) HullSocketSpec
 ---@field pairId string
 ---@field zone string
 ---@field surfaceBand string
 ---@field mountSizeClass string
 ---@field mountRole string
----@field [string] TableVal
+---@field z? number
+---@field xFactor? number
 
 --- A hull as `HullDefs.lua` writes it.
 ---@class HullSpec

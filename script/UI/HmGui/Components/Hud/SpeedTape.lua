@@ -151,21 +151,20 @@ local SCALED_LOOK_PARAMS = { coreWidth = true, glowWidth = true, haloWidth = tru
 
 --- `base` with `own`'s values on top, section by section (a Color is a value,
 --- a plain table a section).
----@generic T
+---@generic T, U
 ---@param base T
----@param own table<string, TableVal>|SpeedTapeStyle|nil
+---@param own U
 ---@return T
 local function merged(base, own)
     if own == nil or not isPlainTable(own) then return base end
-    ---@type table<string, TableVal>
     local result = {}
-    local baseMap = base --[[@as table<string, TableVal>]]
-    for key, value in pairs(baseMap) do result[key] = value end
-    for key, value in pairs(own --[[@as table<string, TableVal>]]) do
-        if isPlainTable(value) and isPlainTable(baseMap[key]) then
-            result[key] = merged(baseMap[key], value --[[@as table<string, TableVal>]])
+    for key, value in pairs(base) do rawset(result, key, value) end
+    for key, value in pairs(own) do
+        local baseValue = rawget(base, key)
+        if isPlainTable(value) and isPlainTable(baseValue) then
+            rawset(result, key, merged(baseValue, value))
         else
-            result[key] = value
+            rawset(result, key, value)
         end
     end
     return result

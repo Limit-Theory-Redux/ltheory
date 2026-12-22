@@ -572,9 +572,8 @@ function Relief:snapshot()
     ---@type ReliefAppeal[]
     local appeals = {}
     for _, a in ipairs(self.appeals) do
-        ---@type table<string, TableVal>
         local copy = {}
-        for k, v in pairs(a --[[@as table<string, TableVal>]]) do copy[k] = v end
+        for k, v in pairs(a) do rawset(copy, k, v) end
         appeals[#appeals + 1] = copy --[[@as ReliefAppeal]]
     end
     return { appeals = appeals, nextId = self.nextId, timer = self.timer, grateful = grateful,
