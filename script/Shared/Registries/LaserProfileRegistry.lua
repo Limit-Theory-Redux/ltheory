@@ -48,7 +48,7 @@ end
 setmetatable(LaserProfileRegistry, {
     ---@param self LaserProfileRegistry
     ---@param id integer|string
-    ---@return LaserProfileDefinition|TableVal|nil
+    ---@return LaserProfileDefinition|nil
     __index = function(self, id)
         local defs = rawget(self, "_definitions") --[[@as table<integer, LaserProfileDefinition>]]
         local definition = defs[id --[[@as integer]]]

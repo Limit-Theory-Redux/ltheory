@@ -17,6 +17,11 @@
 ---
 --- Defining a key twice is an error, as TOML says, so a copy-pasted entry
 --- that forgot to change a field is caught rather than silently winning.
+---@alias TomlTable table<string, TomlValue>
+---@alias TomlArray TomlValue[]
+---@alias TomlContainer TomlTable|TomlArray
+---@alias TomlValue number|string|boolean|TomlTable|TomlArray
+
 ---@class Toml
 local Toml = {}
 
@@ -31,7 +36,7 @@ local sub, byte, find, format = string.sub, string.byte, string.find, string.for
 ---@field pos integer
 ---@field line integer
 ---@field source string
----@field headers table<table<string, TableVal>, boolean>
+---@field headers table<TomlTable, boolean>
 local Parser = {}
 Parser.__index = Parser
 
@@ -43,7 +48,7 @@ local function newParser(text, source)
 end
 
 ---@param message string
----@param ... TableVal
+---@param ... string|number
 function Parser:fail(message, ...)
     error(format("%s:%d: %s", self.source, self.line, format(message, ...)), 0)
 end
@@ -284,10 +289,10 @@ function Parser:number()
     return numVal
 end
 
----@return TableVal[]
+---@return TomlArray
 function Parser:array()
     self:advance() -- [
-    ---@type TableVal[]
+    ---@type TomlArray
     local list = {}
     while true do
         self:skipAll()
@@ -309,10 +314,10 @@ function Parser:array()
     end
 end
 
----@return table<string, TableVal>
+---@return TomlTable
 function Parser:inlineTable()
     self:advance() -- {
-    ---@type table<string, TableVal>
+    ---@type TomlTable
     local tbl = {}
     self:skipBlank()
     if self:peek() == "}" then
@@ -338,7 +343,7 @@ function Parser:inlineTable()
     end
 end
 
----@return TableVal
+---@return TomlValue
 function Parser:value()
     self:skipBlank()
     local c = self:peek()
@@ -363,31 +368,31 @@ end
 
 -- Tables made by a header or a dotted key, as opposed to values: an inline
 -- table or an array is closed and may not be added to later.
----@type table<table<string|integer, TableVal>, boolean|string>
+---@type table<TomlContainer, boolean|string>
 local defined = setmetatable({}, { __mode = "k" })
 
 -- Where each table began (file and line), for errors about its contents
----@type table<table<string|integer, TableVal>, { source: string, line: integer }>
+---@type table<TomlContainer, { source: string, line: integer }>
 local origins = setmetatable({}, { __mode = "k" })
 
 --- Set `parts` (a dotted key) in `tbl` to `value`; a key set twice is an error.
----@param tbl table<string, TableVal>
+---@param tbl TomlTable
 ---@param parts string[]
----@param value TableVal
+---@param value TomlValue
 function Parser:assign(tbl, parts, value)
     for i = 1, #parts - 1 do
         local part = parts[i]
         local next = tbl[part]
         if next == nil then
-            ---@type table<string, TableVal>
+            ---@type TomlTable
             local subTbl = {}
             defined[subTbl] = true
             tbl[part] = subTbl
             next = subTbl
-        elseif type(next) ~= "table" or not defined[next --[[@as table<string|integer, TableVal>]]] then
+        elseif type(next) ~= "table" or not defined[next --[[@as TomlContainer]]] then
             self:fail("'%s' is already a value, not a table", table.concat(parts, ".", 1, i))
         end
-        tbl = next --[[@as table<string, TableVal>]]
+        tbl = next --[[@as TomlTable]]
     end
     local last = parts[#parts]
     if tbl[last] ~= nil then self:fail("'%s' is defined twice", table.concat(parts, ".")) end
@@ -396,10 +401,10 @@ end
 
 --- The table a `[header]` or `[[header]]` names, made as needed. Through an
 --- array of tables, a path goes on from its last element.
----@param root table<string, TableVal>
+---@param root TomlTable
 ---@param parts string[]
 ---@param isArray boolean
----@return table<string, TableVal>
+---@return TomlTable
 function Parser:tableAt(root, parts, isArray)
     local tbl = root
     for i = 1, #parts do
@@ -407,19 +412,19 @@ function Parser:tableAt(root, parts, isArray)
         local last = i == #parts
         local next = tbl[part]
         if last and isArray then
-            ---@type table<string, TableVal>[]
+            ---@type TomlTable[]
             local arr
             if next == nil then
                 arr = {}
                 defined[arr] = "array"
                 tbl[part] = arr
             else
-                if defined[next --[[@as table<string|integer, TableVal>]]] ~= "array" then
+                if defined[next --[[@as TomlContainer]]] ~= "array" then
                     self:fail("'%s' is not an array of tables", table.concat(parts, "."))
                 end
-                arr = next --[[@as table<string, TableVal>[] ]]
+                arr = next --[[@as TomlTable[] ]]
             end
-            ---@type table<string, TableVal>
+            ---@type TomlTable
             local element = {}
             defined[element] = true
             origins[element] = { source = self.source, line = self.line }
@@ -427,20 +432,20 @@ function Parser:tableAt(root, parts, isArray)
             return element
         end
         if next == nil then
-            ---@type table<string, TableVal>
+            ---@type TomlTable
             local subTbl = {}
             defined[subTbl] = true
             tbl[part] = subTbl
             next = subTbl
-        elseif type(next) ~= "table" or not defined[next --[[@as table<string|integer, TableVal>]]] then
+        elseif type(next) ~= "table" or not defined[next --[[@as TomlContainer]]] then
             self:fail("'%s' is already a value, not a table", table.concat(parts, ".", 1, i))
-        elseif defined[next --[[@as table<string|integer, TableVal>]]] == "array" then
-            local arr = next --[[@as table<string, TableVal>[] ]]
+        elseif defined[next --[[@as TomlContainer]]] == "array" then
+            local arr = next --[[@as TomlTable[] ]]
             next = arr[#arr]
-        elseif last and self.headers[next --[[@as table<string, TableVal>]]] then
+        elseif last and self.headers[next --[[@as TomlTable]]] then
             self:fail("the table [%s] is defined twice", table.concat(parts, "."))
         end
-        tbl = next --[[@as table<string, TableVal>]]
+        tbl = next --[[@as TomlTable]]
     end
     self.headers[tbl] = true
     origins[tbl] = origins[tbl] or { source = self.source, line = self.line }
@@ -448,12 +453,12 @@ function Parser:tableAt(root, parts, isArray)
 end
 
 --- Parse a whole document.
----@return table<string, TableVal>
+---@return TomlTable
 function Parser:document()
-    ---@type table<string, TableVal>
+    ---@type TomlTable
     local root = {}
     defined[root] = true
-    self.headers = setmetatable({}, { __mode = "k" }) --[[@as table<table<string, TableVal>, boolean>]]
+    self.headers = setmetatable({}, { __mode = "k" }) --[[@as table<TomlTable, boolean>]]
     local current = root
     while true do
         self:skipAll()
@@ -487,7 +492,7 @@ end
 --- Parse TOML text. Errors (raised) read "source:line: what is wrong".
 ---@param text string
 ---@param source string|nil the file name, for errors
----@return table<string, TableVal>
+---@return TomlTable
 function Toml.parse(text, source)
     -- A byte order mark is allowed at the start
     if sub(text, 1, 3) == "\239\187\191" then text = sub(text, 4) end
@@ -536,7 +541,7 @@ end
 --- does not parse stops the game with the reason: data the game cannot read
 --- is not something to carry on without.
 ---@param name string
----@return table<string, TableVal>
+---@return TomlTable
 function Toml.load(name)
     local path = Toml.find(name)
     if not path then error("data file res/data/" .. name .. " not found", 0) end

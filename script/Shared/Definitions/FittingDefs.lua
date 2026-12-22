@@ -41,7 +41,7 @@ for _, value in pairs(Stat) do STATS[value] = true end
 
 --- A module's `effects.add` or `effects.scale`, checked.
 ---@param f Fields
----@param effects table<string, TableVal> the TOML's `effects`
+---@param effects TomlTable the TOML's `effects`
 ---@param kind string "add" or "scale"
 ---@return table<string, number>|nil by FittingDefinition.Stat
 local function statTable(f, effects, kind)
@@ -49,7 +49,7 @@ local function statTable(f, effects, kind)
     if t == nil then return nil end
     if type(t) ~= "table" then f:fail("effects.%s must be a table of stats", kind) end
     local out = {} ---@type table<string, number>
-    for stat, value in pairs(t --[[@as table<string, TableVal>]]) do
+    for stat, value in pairs(t --[[@as TomlTable]]) do
         if not STATS[stat] then
             ---@type string[]
             local names = {}
@@ -78,7 +78,7 @@ local slots = {
     [Slot.Auxiliary] = true,
     [Slot.Keystone] = true,
 }
-for _, entry in ipairs(file.module --[[@as table<string, TableVal>[] ]]) do
+for _, entry in ipairs(file.module --[[@as TomlTable[] ]]) do
     local f = Fields.of(entry, "module", FIELDS)
     local id = f:id()
     f:unique(ids, id)

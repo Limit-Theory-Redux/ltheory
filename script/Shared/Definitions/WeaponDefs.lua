@@ -398,8 +398,8 @@ for _, v in ipairs(MARK_II) do
     if base then
         ---@class WeaponDefinitionConstructor
         local spec = {}
-        for k, value in pairs(base --[[@as table<string, TableVal>]]) do
-            (spec --[[@as table<string, TableVal>]])[k] = value
+        for k, value in pairs(base) do
+            rawset(spec, k, value)
         end
         spec.id = v.id
         spec.name = base.name .. " Mk II"
@@ -457,8 +457,8 @@ for _, v in ipairs(FACTION_GUNS) do
     if base then
         ---@class WeaponDefinitionConstructor
         local spec = {}
-        for k, value in pairs(base --[[@as table<string, TableVal>]]) do
-            (spec --[[@as table<string, TableVal>]])[k] = value
+        for k, value in pairs(base) do
+            rawset(spec, k, value)
         end
         spec.id = v.id
         spec.name = v.name

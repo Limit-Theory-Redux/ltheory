@@ -9,8 +9,9 @@ local ProceduralCatalog = require("Shared.Content.ProceduralCatalog")
 local WeaponRegistry = require("Shared.Registries.WeaponRegistry")
 local LaserProfileRegistry = require("Shared.Registries.LaserProfileRegistry")
 
----@param enum table<string, TableVal>
----@param value TableVal
+---@generic T
+---@param enum table<string, T>
+---@param value T
 ---@return boolean
 local function isEnumValue(enum, value)
     for _, candidate in pairs(enum) do
@@ -32,10 +33,9 @@ local function copyTable(value)
     if rawtype(value) ~= "table" then
         return value
     end
-    ---@type table<TableKey, TableVal>
     local result = {}
-    for key, entry in pairs(value --[[@as table<TableKey, TableVal>]]) do
-        result[key] = copyTable(entry)
+    for key, entry in pairs(value) do
+        rawset(result, key, copyTable(entry))
     end
     return result
 end
@@ -54,9 +54,9 @@ local function cloneEffect(effect)
         sway = copyTable(effect.sway),
         visual = copyTable(effect.visual),
     }
-    for key, value in pairs(effect --[[@as table<string, TableVal>]]) do
-        if (result --[[@as table<string, TableVal>]])[key] == nil then
-            (result --[[@as table<string, TableVal>]])[key] = copyTable(value)
+    for key, value in pairs(effect) do
+        if rawget(result, key) == nil then
+            rawset(result, key, copyTable(value))
         end
     end
     return result

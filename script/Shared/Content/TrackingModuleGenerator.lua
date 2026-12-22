@@ -27,7 +27,7 @@ local function round(value, places)
 end
 
 ---@param args { universeSeed: GameSeed, contentSeed: GameSeed, generatorId?: string, generatorVersion?: integer, ordinal?: integer, tier?: integer, manufacturerBias?: number }
----@return table<string, TableVal>
+---@return TrackingModuleRecord|WeaponDefinition|ProceduralCatalogRecord
 function TrackingModuleGenerator:generate(args)
     assert(type(args) == "table")
     local universeSeed = args.universeSeed

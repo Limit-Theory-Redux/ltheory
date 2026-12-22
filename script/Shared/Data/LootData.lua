@@ -26,13 +26,13 @@ local function load()
     local raw = Toml.load(FILE)
     local t = {} ---@type table<string, LootDrop[]>
     tables = t
-    for role, entry in pairs((raw.role or {}) --[[@as table<string, table<string, TableVal>>]]) do
+    for role, entry in pairs((raw.role or {}) --[[@as table<string, TomlTable>]]) do
         local f = Fields.of(entry, "loot for role '" .. tostring(role) .. "'", { "drops" })
         local drops = {} ---@type LootDrop[]
         for i, drop in ipairs(f:tbl("drops") --[[@as { item: string, chance: number, min?: integer, max?: integer }[] ]]) do
             -- Inline tables carry no line of their own: errors name the role's
             if type(drop) ~= "table" then f:fail("drop %d is not { item = ..., chance = ... }", i) end
-            for k in pairs(drop --[[@as table<string, TableVal>]]) do
+            for k in pairs(drop --[[@as TomlTable]]) do
                 if k ~= "item" and k ~= "chance" and k ~= "min" and k ~= "max" then
                     f:fail("drop %d has an unknown field '%s' (item, chance, min, max)", i, tostring(k))
                 end

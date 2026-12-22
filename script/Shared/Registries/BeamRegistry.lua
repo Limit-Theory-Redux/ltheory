@@ -42,7 +42,7 @@ end
 setmetatable(BeamRegistry, {
     ---@param self BeamRegistry
     ---@param id integer|string
-    ---@return BeamDefinition|TableVal|nil
+    ---@return BeamDefinition|nil
     __index = function(self, id)
         local defs = rawget(self, "_definitions") --[[@as table<integer, BeamDefinition>]]
         local definition = defs[id --[[@as integer]]]

@@ -3,10 +3,14 @@
 ---run twice for the same identity returns the first record; snapshot() and
 ---restoreSnapshot() support replaying catalog state (tests, saves).
 --- A registered record: whatever the generator made, with its identity.
----@class ProceduralCatalogRecord
+---@class (exact) ProceduralCatalogRecord
 ---@field ref ProceduralContentIdentity
 ---@field canonicalKey string
----@field [string] TableVal
+---@field kind? string|integer
+---@field schemaVersion? integer
+---@field name? string
+---@field stats? table<string, number>
+---@field fingerprint? string
 
 ---@class ProceduralCatalog
 ---@field _records table<string, ProceduralCatalogRecord> by canonical key: each a generator's own record, with `ref` and `canonicalKey` set
@@ -23,10 +27,9 @@ local function copyTable(value)
     if rawtype(value) ~= "table" then
         return value
     end
-    ---@type table<TableKey, TableVal>
     local result = {}
-    for key, entry in pairs(value --[[@as table<TableKey, TableVal>]]) do
-        result[key] = copyTable(entry)
+    for key, entry in pairs(value) do
+        rawset(result, key, copyTable(entry))
     end
     return result
 end

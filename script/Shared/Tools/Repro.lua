@@ -77,9 +77,9 @@ function Repro.probe(game, dt)
             if not chunk then
                 Log.Error("LTR_PROBE: %s", err)
             else
-                local fn = chunk() --[[@as TableVal|nil]]
+                local fn = chunk() --[[@as (fun(game: Meridian, dt: number))|nil]]
                 if type(fn) == "function" then
-                    probe = fn --[[@as fun(game: Meridian, dt: number)]]
+                    probe = fn
                     Log.Info("LTR_PROBE: running %s each frame", path)
                 else
                     Log.Error("LTR_PROBE: %s has to return a function(game, dt)", path)

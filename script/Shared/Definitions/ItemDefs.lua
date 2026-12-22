@@ -27,7 +27,7 @@ local order = {}
 local ids = {}
 ---@type table<string, string>
 local names = {}
-for _, entry in ipairs(file.item --[[@as table<string, TableVal>[] ]]) do
+for _, entry in ipairs(file.item --[[@as TomlTable[] ]]) do
     local f = Fields.of(entry, "item", FIELDS)
     local id = f:id()
     f:unique(ids, id)

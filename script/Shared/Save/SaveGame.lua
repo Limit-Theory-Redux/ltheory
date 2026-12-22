@@ -92,9 +92,9 @@ local function copy(value, path)
         end
         return value
     end
-    ---@type table<TableKey, TableVal>
+    ---@type SaveDataTable
     local out = {}
-    for k, v in pairs(value --[[@as table<TableKey, TableVal>]]) do out[k] = copy(v, (path or "value") .. "." .. tostring(k)) end
+    for k, v in pairs(value --[[@as SaveDataTable]]) do out[k] = copy(v, (path or "value") .. "." .. tostring(k)) end
     return out
 end
 SaveGame.copy = copy
@@ -240,6 +240,11 @@ local function playerOut(game)
     return out
 end
 
+---@class (exact) SavedHomeStation
+---@field key string
+---@field systemId integer
+---@field name string
+
 ---@class SavedGameSection
 ---@field scenario string|nil
 ---@field settings table<string, unknown>|nil
@@ -249,7 +254,7 @@ end
 ---@field course table<string, unknown>|nil
 ---@field hostilityAccepted table<string, boolean>
 ---@field revealedHideouts table<string, boolean>
----@field homeStation table<string, unknown>|nil
+---@field homeStation SavedHomeStation|nil
 ---@field pilotName string|nil
 
 ---@class SavedFleetSection
@@ -330,7 +335,7 @@ function SaveGame.capture(game)
     -- ship's: the active one is the one waiting at the station)
     if game.playerShip and not game.playerDead then PlayerFleet:record(game.playerShip) end
 
-    ---@type table<string, { hangar: SavedStock|nil, pooled: boolean|nil, leases: TableVal|nil, lastTick: number|nil }>
+    ---@type table<string, SavedFactoryStation>
     local factories = {}
     local pool = PlayerFactories.pool
     for key, record in pairs(PlayerFactories.stations or {}) do
@@ -438,7 +443,7 @@ end
 
 --- Whether a save's state is this build's layout: its schema, and every
 --- section there.
----@param state table<string, TableVal>
+---@param state SaveGameState|table<string, SaveDataValue>
 ---@return boolean ok
 ---@return string|nil problem
 ---@return SaveErrorCode|nil code
@@ -466,7 +471,7 @@ function SaveGame.restoreManagers(game, state)
     game.course = copy(g.course) --[[@as integer[] ]]
     game.hostilityAccepted = copy(g.hostilityAccepted)
     game.revealedHideouts = copy(g.revealedHideouts)
-    game.homeStation = copy(g.homeStation) --[[@as table<string, TableVal>]]
+    game.homeStation = copy(g.homeStation) --[[@as SavedHomeStation]]
     game.pilotName = g.pilotName
 
     -- Who holds which system
