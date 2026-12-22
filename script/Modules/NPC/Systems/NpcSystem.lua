@@ -35,6 +35,7 @@ local CombatStatusHelper = require("Modules.Constructs.Systems.CombatStatusHelpe
 ---@field faction string its owner (Factions)
 ---@field outpost PlayerStation|nil the player's own outpost
 ---@field hideout boolean|nil the system's pirate hideout
+---@field playerHideout boolean|nil a hideout built by the player
 ---@field revealed boolean|nil the hideout has been found out
 ---@field scannedClean boolean|nil analysed by the player: not the hideout
 
@@ -500,7 +501,11 @@ local function stackHas(npc, field)
     return false
 end
 
+---@param npc NpcRecord
+---@return boolean
 function NpcSystem:isFighting(npc) return stackHas(npc, "isAttack") end
+---@param npc NpcRecord
+---@return boolean
 function NpcSystem:isFleeing(npc) return stackHas(npc, "isFlee") end
 
 --- Whether a guard's charge is still there to guard (alive, in the system).
@@ -534,6 +539,8 @@ function NpcSystem:dockingPoint(dock)
 end
 
 --- The nearest station a ship may dock at, or nil.
+---@param npc NpcRecord
+---@return StationDock|nil
 function NpcSystem:nearestDock(npc)
     local best, bestDist = nil, math.huge
     for _, dock in ipairs(self.places.docks or {}) do
@@ -770,6 +777,8 @@ end
 
 -- Where guards keep station, in the charge's frame (forward is -Z): beside
 -- it and a little behind, alternating sides
+---@param index integer
+---@return { x: number, y: number, z: number }
 local function guardSlot(index)
     local side = (index % 2 == 1) and -1 or 1
     local row = math.ceil(index / 2)
@@ -1062,6 +1071,8 @@ end
 
 --- How many live NPCs of a role the system has (guards not counted: they
 --- come with their charges).
+---@param role string
+---@return integer
 function NpcSystem:count(role)
     local n = 0
     for _, record in ipairs(self.records) do
@@ -1167,6 +1178,8 @@ end
 
 --- Where a ship of a role starts: blockade runners arrive at Jump Gates,
 --- pirates at gates and belts (where traffic passes); the rest at stations.
+---@param role string
+---@return NpcPoint|nil
 function NpcSystem:startingSpot(role)
     local places = self.places
     local stats = Config.game.npc.roles[role] --[[@as NpcRoleStats]]

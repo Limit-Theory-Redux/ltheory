@@ -193,7 +193,7 @@ impl TaskQueue {
 
     /// Send a task to the Lua worker.
     /// The Lua wrapper takes a nil worker id (a worker that did not start) and returns nil.
-    /// @overload fun(self: table, workerId: integer?, data: Payload|boolean|integer|number|string): integer?
+    /// @overload fun(self: table, workerId: integer?, data: Payload|boolean|integer|number|string|table<TableKey, TableVal>): integer?
     pub fn send_task(&mut self, worker_id: u16, data: Payload) -> Option<usize> {
         if data.get_type() == PayloadType::Lua {
             error!("Cannot send cached Lua payload to the worker");

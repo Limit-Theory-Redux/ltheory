@@ -46,6 +46,9 @@ function ConstructionScope:trackEntity(entity, isRoot)
     return entity
 end
 
+---@param body RigidBody
+---@param world? Physics
+---@return RigidBody
 function ConstructionScope:trackRigidBody(body, world)
     assert(body, "construction scope requires a rigid body")
     if not self.rigidBodyIds[body] then
@@ -58,6 +61,9 @@ function ConstructionScope:trackRigidBody(body, world)
     return body
 end
 
+---@param body RigidBody
+---@param world? Physics
+---@return RigidBody
 function ConstructionScope:addRigidBody(body, world)
     local targetWorld = world or self.physicsWorld
     if targetWorld then
@@ -66,6 +72,9 @@ function ConstructionScope:addRigidBody(body, world)
     return self:trackRigidBody(body, targetWorld)
 end
 
+---@generic T: { root?: Entity, entities?: Entity[], rigidBodies?: { body: RigidBody, world: Physics|nil }[], scope?: ConstructionScope, destroy?: fun(self?: ConstructHandle) }
+---@param metadata T
+---@return T
 function ConstructionScope:commit(metadata)
     assert(not self.closed, "cannot commit a closed construction scope")
     self.committed = true

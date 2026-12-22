@@ -23,6 +23,7 @@ function RenderingDownsample:onInit()
     self.pattern = Cache.Shader("fullscreen", "downsample_pattern")
     self.downsample = Cache.Shader("fullscreen", "downsample_filter")
     self.blit = Cache.Shader("fullscreen_flip", "blit")
+    ---@param shader Shader
     local function pipelineFor(shader)
         local desc = PipelineDesc.Create(shader)
         desc:vertex(VertexLayout.Fullscreen)

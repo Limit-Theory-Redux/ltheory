@@ -713,6 +713,9 @@ function PlayerForces.isAway(unit)
 end
 
 --- Pick a deterministic tier-appropriate salvage/gas item for an offscreen harvester.
+---@param hostility number|nil
+---@param seed number
+---@return ItemDefinition|nil
 local function pickOffscreenHarvest(hostility, seed)
     local h = math.max(0, math.min(4, math.floor(hostility or 1)))
     local names = HARVEST_POOL_BY_TIER[h] or HARVEST_POOL_BY_TIER[1]

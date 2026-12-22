@@ -26,6 +26,17 @@ local RenderCoreSystem = require("Modules.Rendering.Systems.RenderCoreSystem")
 local ShipActions           = require('Input.ActionBindings.ShipActions')
 local GamepadCursorActions  = require('Input.ActionBindings.GamepadCursorActions')
 
+---@param label string
+---@param value string|number
+---@param x number
+---@param y number
+---@param font string?
+---@param fontSize number?
+---@param r number?
+---@param g number?
+---@param b number?
+---@param a number?
+---@param blendMode string?
 local function drawLabelValue(label, value, x, y, font, fontSize, r, g, b, a, blendMode)
     local fontName = font or 'Unageo-Medium'
     local size = fontSize or 12
@@ -36,6 +47,16 @@ local function drawLabelValue(label, value, x, y, font, fontSize, r, g, b, a, bl
     drawFunc(fontName, text, size, x, y, 400, size + 4, cr, cg, cb, ca, 0.0, 0.5)
 end
 
+---@param title string
+---@param x number
+---@param y number
+---@param font string?
+---@param fontSize number?
+---@param r number?
+---@param g number?
+---@param b number?
+---@param a number?
+---@param blendMode string?
 local function drawSectionTitle(title, x, y, font, fontSize, r, g, b, a, blendMode)
     local fontName = font or 'Unageo-Medium'
     local size = fontSize or 14
@@ -678,6 +699,7 @@ end
 function InputTest:onPreRender(_data)
 end
 
+---@param data EventData
 function InputTest:onRender(data)
     RenderCoreSystem:render(data)
     self:immediateUI(function()

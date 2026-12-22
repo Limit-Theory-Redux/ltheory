@@ -82,6 +82,7 @@ function ChaseCameraController:setTarget(target)
     self.initialized = false
 end
 
+---@param scrollDelta number
 function ChaseCameraController:modRadius(scrollDelta)
     -- Exponential zoom: each scroll tick multiplies radius by a fixed factor
     -- Feels proportional at all distances
@@ -99,6 +100,7 @@ function ChaseCameraController:onInput(_dt)
     end
 end
 
+---@param dt number
 function ChaseCameraController:onPreRender(dt)
     if not self.enabled or not self.target then return end
 

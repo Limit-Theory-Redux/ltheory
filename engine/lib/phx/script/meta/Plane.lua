@@ -1,7 +1,7 @@
 -- AUTO GENERATED. DO NOT MODIFY!
 ---@meta
 
----@class Plane
+---@class (exact) Plane
 Plane = {}
 
 ---@return Error

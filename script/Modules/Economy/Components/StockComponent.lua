@@ -228,6 +228,9 @@ function StockComponent:hotCount(itemId, now)
 end
 
 --- When the last hot unit of an item here cools, or nil.
+---@param itemId integer
+---@param now number|nil
+---@return number|nil
 function StockComponent:hotUntil(itemId, now)
     if self:hotCount(itemId, now) <= 0 then return nil end
     local lots = self.hot[itemId]

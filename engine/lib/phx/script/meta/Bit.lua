@@ -1,7 +1,25 @@
 -- AUTO GENERATED. DO NOT MODIFY!
 ---@meta
 
----@class Bit
+---@class (exact) Bit
+---@field And32 fun(x: integer, y: integer): integer
+---@field Or32 fun(x: integer, y: integer): integer
+---@field Xor32 fun(x: integer, y: integer): integer
+---@field Not32 fun(x: integer): integer
+---@field Has32 fun(x: integer, y: integer): boolean
+---@field HasAny32 fun(x: integer, y: integer): boolean
+---@field Lshift32 fun(x: integer, n: integer): integer
+---@field Rshift32 fun(x: integer, n: integer): integer
+---@field Bitmask32 fun(pos: integer): integer
+---@field And64 fun(x: integer|uint64, y: integer|uint64): uint64
+---@field Or64 fun(x: integer|uint64, y: integer|uint64): uint64
+---@field Xor64 fun(x: integer|uint64, y: integer|uint64): uint64
+---@field Not64 fun(x: integer|uint64): uint64
+---@field Has64 fun(x: integer|uint64, y: integer|uint64): boolean
+---@field HasAny64 fun(x: integer|uint64, y: integer|uint64): boolean
+---@field Lshift64 fun(x: integer|uint64, n: integer): uint64
+---@field Rshift64 fun(x: integer|uint64, n: integer): uint64
+---@field Bitmask64 fun(pos: integer): uint64
 Bit = {}
 
 ---@param x integer

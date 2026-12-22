@@ -658,8 +658,9 @@ function MapOverlays.render()
 
     local s = E.hudScale()
     local winW, winH = Window:width(), Window:height()
-    local bottomH = MapFrame.bottomHeight or 56
-    local topPad = math.ceil((MapFrame.barHeight + 16) / s)
+    local topH = MapFrame.topBarHeight(s)
+    local bottomH = MapFrame.bottomBarHeight(s)
+    local topPad = math.ceil(topH / s) + 16
     local bottomPad = math.ceil(bottomH / s)
     local sidePad = math.ceil(24 / s)
     local availH = math.max(160, math.floor(winH / s) - topPad - bottomPad)

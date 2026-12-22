@@ -15,6 +15,7 @@ local ExplosionEffectComponent =
 ---for the effects that want one.
 local ExplosionEffectSystem = Class("ExplosionEffectSystem", function() end)
 
+---@param dt number
 function ExplosionEffectSystem:update(dt)
     if not dt or dt <= 0 then
         return

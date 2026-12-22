@@ -1,7 +1,7 @@
 -- AUTO GENERATED. DO NOT MODIFY!
 ---@meta
 
----@class OptionTest
+---@class (exact) OptionTest
 OptionTest = {}
 
 ---@param val integer?

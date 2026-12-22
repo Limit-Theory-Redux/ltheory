@@ -88,8 +88,9 @@ function Meridian:buildOutpostDefense(entry)
     if health and record.defense.hull then
         health:setCurrentHealth(math.max(1, math.min(record.defense.hull, health:getMaxHealth())))
     end
-    if defense and record.defense.shield then
-        defense:setCurrentShield(math.min(record.defense.shield, defense:getMaxShield()))
+    local savedShield = record.defense.shield
+    if defense and savedShield then
+        defense:setCurrentShield(math.min(savedShield, defense:getMaxShield()))
     end
     local r, g, b = Factions.color(Factions.Player)
     local label = { entity = ship, label = record.name .. " Defenses", color = { r, g, b }, category = "station" }
@@ -479,7 +480,8 @@ function Meridian:spawnUnit(unit)
     local health = record.entity:get(CoreComponentsAll.Health)
     local defense = record.entity:get(ConstructComponents.Defense)
     if health and unit.hull then health:setCurrentHealth(math.max(1, math.min(unit.hull, health:getMaxHealth()))) end
-    if defense and unit.shield then defense:setCurrentShield(math.min(unit.shield, defense:getMaxShield())) end
+    local savedShield = unit.shield
+    if defense and savedShield then defense:setCurrentShield(math.min(savedShield, defense:getMaxShield())) end
     self.forceRecords = self.forceRecords or {}
     self.forceRecords[unit.id] = record
     return record

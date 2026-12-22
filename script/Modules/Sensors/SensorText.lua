@@ -6,6 +6,8 @@ local SensorText = {}
 --- Class numerals: I support and drones, II industrial, III capital, IV station.
 SensorText.roman = { "I", "II", "III", "IV" }
 
+---@param n number
+---@return string
 local function thousands(n)
     local s = tostring(n)
     local result = s:reverse():gsub("(%d%d%d)", "%1,"):reverse()

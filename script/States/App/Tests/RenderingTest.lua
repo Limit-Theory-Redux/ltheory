@@ -183,6 +183,7 @@ function RenderingTest:updateBoxes(data)
     self.cameraController:setPositionAndFocus(camPos, self.gridCenter)
 end
 
+---@param data EventData
 function RenderingTest:onRender(data)
     RenderCoreSystem:render(data)
 

@@ -25,6 +25,7 @@ function WeaponTrackingComponent:getModuleRef()
     return self.moduleRef
 end
 
+---@param moduleRef ProceduralContentRef|nil
 function WeaponTrackingComponent:setModuleRef(moduleRef)
     self.moduleRef = moduleRef
 end

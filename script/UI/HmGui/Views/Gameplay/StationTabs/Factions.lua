@@ -11,6 +11,7 @@ local PlayerWallet = require("Modules.Economy.Managers.PlayerWallet")
 local GalaxyGenerator = require("Modules.Navigation.Managers.GalaxyGenerator")
 local Hulls = require("Shared.Registries.Hulls")
 local Items = require("Shared.Registries.Items")
+local Copy = require("Shared.Copy")
 local PlayerFactories = S.PlayerFactories
 local StationFrame = S.StationFrame
 local C, F = StationFrame.C, StationFrame.F
@@ -809,13 +810,14 @@ local function renderArmy(W, H)
         local inTransit = fleet.route ~= nil and #fleet.route > 0
         ---@type string
         local statusTxt
+        local orderLabel = Copy.fleetOrderLabel(fleet.order)
         if inTransit and fleet.route then
             local destId = fleet.targetSystemId or fleet.route[#fleet.route]
             local destName = galaxy and galaxy.systems[destId] and galaxy.systems[destId].name or ("System " .. tostring(destId))
             statusTxt = string.format("IN TRANSIT -> %s (%d jump%s)  ·  %s",
-                destName, #fleet.route, #fleet.route == 1 and "" or "s", fleet.order:upper())
+                destName, #fleet.route, #fleet.route == 1 and "" or "s", orderLabel)
         else
-            statusTxt = string.format("Stationed in %s  ·  Order: %s", locName, fleet.order:upper())
+            statusTxt = string.format("Stationed in %s  ·  Order: %s", locName, orderLabel)
         end
 
         local power = PlayerArmy.fleetPower(fleet)

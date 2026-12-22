@@ -1,7 +1,7 @@
 -- AUTO GENERATED. DO NOT MODIFY!
 ---@meta
 
----@class SoundInstance
+---@class (exact) SoundInstance
 SoundInstance = {}
 
 ---@return boolean

@@ -58,6 +58,11 @@ end
 
 --- Bearing and elevation (degrees) and distance (m) of a sensor-relative
 --- position, in the ship's frame.
+---@param pos Vec3f|SensorVec
+---@param forward Vec3f|SensorVec
+---@param right Vec3f|SensorVec
+---@param up Vec3f|SensorVec
+---@return number bearing, number elevation, number distance
 local function place(pos, forward, right, up)
     local f, r, u = dot(pos, forward), dot(pos, right), dot(pos, up)
     local flat = math.sqrt(f * f + r * r)
