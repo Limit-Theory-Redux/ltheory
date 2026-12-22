@@ -814,8 +814,12 @@ function Meridian:onWantedChanged(systemId, old, new)
             new >= Config.game.wanted.huntersAt and "security hunters are coming for you"
             or (new == 1 and "security will attack on sight, and lawful stations fine you" or "the law is after you")),
             { 1.0, 0.35, 0.3 })
-        if old == 0 and ShipVoice.timeSince("contraband_detected") > 2.0 then
+        if new >= Config.game.wanted.huntersAt then
+            ShipVoice.play("bounty_on_vessel")
+        elseif old == 0 and ShipVoice.timeSince("contraband_detected") > 2.0 then
             ShipVoice.play("security_hostile")
+        elseif old > 0 then
+            ShipVoice.play("bounty_on_vessel")
         end
     elseif new == 0 then
         self:notify("You are no longer wanted here.", { 0.6, 0.9, 1.0 })

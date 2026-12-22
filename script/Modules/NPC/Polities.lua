@@ -254,12 +254,21 @@ function Polities:claimForPlayer(systemId, share)
     local want = share or cfg().flipTo
     local have = h.shares[PLAYER_POLITY_ID] or 0
     if have < want then self:influence(systemId, PLAYER_POLITY_ID, want - have) end
+    h.prevOwner = prev and prev.id or nil
     h.owner = PLAYER_POLITY_ID
     h.since, h.leader, h.lead, h.playerLead = self.rounds, nil, nil, nil
     self.cache = {}
     self:applyHostility(false)
     local sysName = self.galaxy and self.galaxy.systems[systemId] and self.galaxy.systems[systemId].name
         or ("system " .. tostring(systemId))
+    local marketEvents = package.loaded["Modules.Economy.Managers.MarketEvents"]
+    if marketEvents and marketEvents.triggerPolityWar then
+        marketEvents:triggerPolityWar(systemId, "capture", {
+            systemName = sysName,
+            ownerName = player.name,
+            prevOwnerName = prev and prev.name or nil,
+        })
+    end
     local fromTxt = prev and prev.id ~= PLAYER_POLITY_ID and (" from " .. prev.name) or ""
     self:say(string.format("%s now holds %s%s.", player.name, sysName, fromTxt), player.color, systemId, true)
     return true

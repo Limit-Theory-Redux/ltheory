@@ -447,12 +447,14 @@ function NpcSystem:broadcastDistress(victim, attacker)
 
     local pos = self:positionOf(attacker) or (victim.body and victim.body:getPos())
     if not pos then return end
+    local isPirateVictim = Factions.isPirate(victim.faction)
     ---@type { rec: NpcRecord, dist: number }[]
     local responders = {}
     for _, record in ipairs(self.records) do
         if record ~= victim and not record.dead and not record.removed
             and not record.pilot.docked and not self:isFighting(record)
-            and (record.role == "security" or (record.role == "mercenary" and not record.charge))
+            and ((isPirateVictim and record.role == "pirate" and record.faction == victim.faction)
+                or (not isPirateVictim and (record.role == "security" or (record.role == "mercenary" and not record.charge))))
         then
             local d = self:distance(record, pos)
             if d <= 35.0 then
