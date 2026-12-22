@@ -40,6 +40,8 @@ local function define(self)
 
     local mt = self:getMetatable()
 
+    ---@param x CFFIObject
+    ---@return string
     function mt.__tostring(x)
         return format('[%s @ %p]', self.niceName, x)
     end

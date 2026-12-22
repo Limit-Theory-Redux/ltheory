@@ -1,6 +1,8 @@
 -- TODO : Don't be an ass, Josh.
 local dir = './screenshot/'
 
+---@param n integer
+---@return string
 local function getPath(n)
     local time = Time.GetLocal()
     local path = dir

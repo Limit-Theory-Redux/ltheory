@@ -35,16 +35,22 @@ function Control.GamepadAxis(button)
         return self
     end
     
+    ---@param value number
+    ---@return ControlBind
     function bind:setMult(value)
         self.mult = value
         return self
     end
     
+    ---@param value number
+    ---@return ControlBind
     function bind:setBias(value)
         self.bias = value
         return self
     end
     
+    ---@param value number
+    ---@return ControlBind
     function bind:setExpn(value)
         self.expn = value
         return self
@@ -57,6 +63,8 @@ end
 function Control.MouseX()
     local bind = { type = Enums.ControlType.MouseX, mult = 1.0 }
     function bind:invert() self.mult = -self.mult; return self end
+    ---@param value number
+    ---@return ControlBind
     function bind:setMult(value) self.mult = value; return self end
     return bind
 end
@@ -65,6 +73,8 @@ end
 function Control.MouseY()
     local bind = { type = Enums.ControlType.MouseY, mult = 1.0 }
     function bind:invert() self.mult = -self.mult; return self end
+    ---@param value number
+    ---@return ControlBind
     function bind:setMult(value) self.mult = value; return self end
     return bind
 end
@@ -73,6 +83,8 @@ end
 function Control.MouseDX()
     local bind = { type = Enums.ControlType.MouseDX, mult = 1.0 }
     function bind:invert() self.mult = -self.mult; return self end
+    ---@param value number
+    ---@return ControlBind
     function bind:setMult(value) self.mult = value; return self end
     return bind
 end
@@ -81,6 +93,8 @@ end
 function Control.MouseDY()
     local bind = { type = Enums.ControlType.MouseDY, mult = 1.0 }
     function bind:invert() self.mult = -self.mult; return self end
+    ---@param value number
+    ---@return ControlBind
     function bind:setMult(value) self.mult = value; return self end
     return bind
 end
@@ -89,6 +103,8 @@ end
 function Control.MouseWheel()
     local bind = { type = Enums.ControlType.MouseWheel, mult = 1.0 }
     function bind:invert() self.mult = -self.mult; return self end
+    ---@param value number
+    ---@return ControlBind
     function bind:setMult(value) self.mult = value; return self end
     return bind
 end

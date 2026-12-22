@@ -216,6 +216,7 @@ function ActionBinding:readDeviceBindings(bindings)
     return value
 end
 
+---@param dt number
 function ActionBinding:update(dt)
     self.prevValue = self.value
     self.consumed = false

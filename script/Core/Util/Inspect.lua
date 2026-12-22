@@ -74,6 +74,8 @@ end
 
 
 
+---@param str string
+---@return string
 local function smartQuote(str)
     if match(str, '"') and not match(str, "'") then
         return "'" .. str .. "'"
@@ -101,6 +103,8 @@ for i = 0, 31 do
     end
 end
 
+---@param str string
+---@return string
 local function escape(str)
     return (gsub(gsub(gsub(str, "\\", "\\\\"),
             "(%c)%f[0-9]", longControlCharEscapes),

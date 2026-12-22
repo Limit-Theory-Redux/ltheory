@@ -51,28 +51,45 @@ function PolyMesh:add(other)
     return self
 end
 
+---@param i0 integer
+---@param i1 integer
+---@param i2 integer
+---@return PolyMesh
 function PolyMesh:addTri(i0, i1, i2)
     self.polys[#self.polys + 1] = { i0, i1, i2 }
     return self
 end
 
+---@param i0 integer
+---@param i1 integer
+---@param i2 integer
+---@param i3 integer
+---@return PolyMesh
 function PolyMesh:addQuad(i0, i1, i2, i3)
     self.polys[#self.polys + 1] = { i0, i1, i2, i3 }
     return self
 end
 
 -- Add a poly of arbitrary degree to the mesh; input is a list of indices
+---@param poly integer[]
+---@return PolyMesh
 function PolyMesh:addPoly(poly)
     assert(#poly >= 3, 'addPoly requires at least three indices')
     self.polys[#self.polys + 1] = poly
     return self
 end
 
+---@param x number
+---@param y number
+---@param z number
+---@return PolyMesh
 function PolyMesh:addVertex(x, y, z)
     self.verts[#self.verts + 1] = Vec3d(x, y, z)
     return self
 end
 
+---@param t number
+---@return PolyMesh
 function PolyMesh:bevel(t)
     local result = PolyMesh.Create()
     local top = self:getTopology()
@@ -138,6 +155,9 @@ function PolyMesh:center()
     return self:translate(-c.x, -c.y, -c.z)
 end
 
+---@param length number
+---@param scale? number
+---@return PolyMesh
 function PolyMesh:extrude(length, scale)
     scale = scale or 1
     for i = 1, #self.selected do
@@ -146,6 +166,9 @@ function PolyMesh:extrude(length, scale)
     return self
 end
 
+---@param lengthFn fun(p: Vec3d): number
+---@param scaleFn fun(p: Vec3d): number
+---@return PolyMesh
 function PolyMesh:extrudeFn(lengthFn, scaleFn)
     for i = 1, #self.selected do
         local p = self:getFaceCenter(self.selected[i])
@@ -379,6 +402,8 @@ function PolyMesh:getTopology()
     }
 end
 
+---@param index integer
+---@return Vec3d
 function PolyMesh:getVertex(index)
     return self.verts[index + 1]
 end
@@ -419,6 +444,10 @@ function PolyMesh:tessellate(_fn)
     end
 end
 
+---@param sx number
+---@param sy number
+---@param sz number
+---@return PolyMesh
 function PolyMesh:scale(sx, sy, sz)
     for i = 1, self:getVertexCount() do
         local v = self.verts[i]
@@ -438,10 +467,12 @@ function PolyMesh:selectClear()
     self.selected = {}
 end
 
+---@param modIndex integer
 function PolyMesh:selectFace(modIndex)
     self.selected[#self.selected + 1] = self.polys[modIndex % #self.polys]
 end
 
+---@param fn fun(poly: integer[]): boolean
 function PolyMesh:selectSubset(fn)
     ---@type integer[][]
     local newSelection = {}
@@ -460,6 +491,8 @@ function PolyMesh:spherize()
     return self
 end
 
+---@param length number
+---@return PolyMesh
 function PolyMesh:stellate(length)
     for i = 1, #self.selected do
         local poly = self.selected[i]
@@ -490,6 +523,10 @@ function PolyMesh:stellate(length)
     return self
 end
 
+---@param x number
+---@param y number
+---@param z number
+---@return PolyMesh
 function PolyMesh:translate(x, y, z)
     for i = 1, self:getVertexCount() do
         local v = self.verts[i]
@@ -514,6 +551,8 @@ end
 
 -- Call fn on each vertex of the mesh; fn is expected to directly modify the
 -- passed-by-value Vec3d
+---@param fn fun(v: Vec3d)
+---@return PolyMesh
 function PolyMesh:transform(fn)
     for i = 1, #self.verts do fn(self.verts[i]) end
     return self
