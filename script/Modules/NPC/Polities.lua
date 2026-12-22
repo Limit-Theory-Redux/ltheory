@@ -1496,6 +1496,70 @@ function Polities:warStatus(systemId)
     return "peaceful", "stable"
 end
 
+---@class (exact) PolityWarContext
+---@field tag "raided"|"captured"|"contested"|"peaceful"
+---@field summary string
+---@field atWar boolean
+---@field attackerName string|nil
+---@field prevOwnerName string|nil
+
+--- Query combined border-war state for `systemId` (war status, recent raid with
+--- truce filtering, recent capture, and active polity/neighbor wars).
+---@param systemId integer|nil
+---@return PolityWarContext
+function Polities:getWarContext(systemId)
+    ---@type PolityWarContext
+    local ctx = {
+        tag = "peaceful",
+        summary = "stable",
+        atWar = false,
+    }
+    if not systemId then return ctx end
+    local owner = self:ownerOf(systemId)
+    local tag, summary = self:warStatus(systemId)
+    if tag == "raided" or tag == "captured" or tag == "contested" or tag == "peaceful" then
+        ctx.tag = tag
+    end
+    if type(summary) == "string" and #summary > 0 then
+        ctx.summary = summary
+    end
+    local raid = self:recentRaid(systemId)
+    if raid then
+        local truced = owner and owner.id and raid.attacker and self:isTruce(owner.id, raid.attacker)
+        if not truced then
+            ctx.attackerName = raid.attackerName
+        end
+    end
+    local cap = self:recentCapture(systemId)
+    if cap then
+        ctx.prevOwnerName = cap.prevOwnerName
+    end
+    if owner and owner.id and type(self.list) == "table" then
+        for _, other in ipairs(self.list) do
+            if other and other.id and other.id ~= owner.id
+                and other.kind == owner.kind
+                and self:isAtWar(owner.id, other.id)
+            then
+                ctx.atWar = true
+                break
+            end
+        end
+        if not ctx.atWar and self.galaxy and self.galaxy.systems and self.galaxy.links then
+            local sys = self.galaxy.systems[systemId]
+            for _, linkId in ipairs(sys and sys.links or {}) do
+                local link = self.galaxy.links[linkId]
+                local nbId = link and (link.a == systemId and link.b or (link.b == systemId and link.a or nil)) or nil
+                local nbOwner = nbId and self:ownerOf(nbId) or nil
+                if nbOwner and nbOwner.id and nbOwner.id ~= owner.id and self:isAtWar(owner.id, nbOwner.id) then
+                    ctx.atWar = true
+                    break
+                end
+            end
+        end
+    end
+    return ctx
+end
+
 --- A system changes hands: the new owner holds at least `flipTo` of it.
 ---@param systemId integer
 ---@param to Polity

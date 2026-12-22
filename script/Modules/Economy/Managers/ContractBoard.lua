@@ -2,6 +2,7 @@ local Factions = require("Modules.NPC.Factions")
 local PlayerWallet = require("Modules.Economy.Managers.PlayerWallet")
 local PlayerCargo = require("Modules.Economy.Managers.PlayerCargo")
 local PlayerFactories = require("Modules.Economy.Managers.PlayerFactories")
+local BountyBoard = require("Modules.Economy.Managers.BountyBoard")
 local Reputation = require("Modules.NPC.Reputation")
 local Items = require("Shared.Registries.Items")
 local ShipVoice = require("Shared.Audio.ShipVoice")
@@ -494,7 +495,6 @@ end
 ---@param dock StationDock
 ---@return { key: string, label: string, systemId: integer, jumps: integer }[]
 local function courierDestinations(game, dock)
-    local BountyBoard = require("Modules.Economy.Managers.BountyBoard")
     local GalaxyEconomy = require("Modules.Economy.Managers.GalaxyEconomy")
     ---@type { key: string, label: string, systemId: integer, jumps: integer }[]
     local out = {}
@@ -515,14 +515,6 @@ local function courierDestinations(game, dock)
     return out
 end
 
----@param game Meridian
----@param id integer|nil
----@return string
-local function systemName(game, id)
-    local system = game.galaxy and game.galaxy.systems[id]
-    return system and system.name or "?"
-end
-
 ---@param game Meridian|nil
 ---@param systemId integer|nil
 ---@return integer
@@ -541,70 +533,18 @@ local function hostilityOf(game, systemId)
     return 0
 end
 
----@class (exact) ContractWarContext
----@field tag "raided"|"captured"|"contested"|"peaceful"
----@field summary string
----@field atWar boolean
----@field attackerName string|nil
----@field prevOwnerName string|nil
-
 --- Query live border-war state for `systemId` (only called during board refresh/prune/draw).
 ---@param systemId integer|nil
----@return ContractWarContext
+---@return PolityWarContext
 local function warContextOf(systemId)
-    ---@type ContractWarContext
-    local ctx = { tag = "peaceful", summary = "stable", atWar = false }
-    if not systemId then return ctx end
-    local okPol, Polities = pcall(require, "Modules.NPC.Polities")
-    if not okPol or not Polities then return ctx end
-    if Polities.warStatus then
-        local tag, summary = Polities:warStatus(systemId)
-        if tag == "raided" or tag == "captured" or tag == "contested" or tag == "peaceful" then
-            ctx.tag = tag
-        end
-        if type(summary) == "string" and #summary > 0 then
-            ctx.summary = summary
+    if systemId then
+        local okPol, Polities = pcall(require, "Modules.NPC.Polities")
+        if okPol and Polities and Polities.getWarContext then
+            return Polities:getWarContext(systemId)
         end
     end
-    if Polities.recentRaid then
-        local raid = Polities:recentRaid(systemId)
-        if raid then
-            ctx.attackerName = raid.attackerName
-        end
-    end
-    if Polities.recentCapture then
-        local cap = Polities:recentCapture(systemId)
-        if cap then
-            ctx.prevOwnerName = cap.prevOwnerName
-        end
-    end
-    if Polities.ownerOf and Polities.isAtWar and type(Polities.list) == "table" then
-        local owner = Polities:ownerOf(systemId)
-        if owner and owner.id then
-            for _, other in ipairs(Polities.list) do
-                if other and other.id and other.id ~= owner.id
-                    and other.kind == owner.kind
-                    and Polities:isAtWar(owner.id, other.id)
-                then
-                    ctx.atWar = true
-                    break
-                end
-            end
-            if not ctx.atWar and Polities.galaxy and Polities.galaxy.systems and Polities.galaxy.links then
-                local sys = Polities.galaxy.systems[systemId]
-                for _, linkId in ipairs(sys and sys.links or {}) do
-                    local link = Polities.galaxy.links[linkId]
-                    local nbId = link and (link.a == systemId and link.b or (link.b == systemId and link.a or nil)) or nil
-                    local nbOwner = nbId and Polities:ownerOf(nbId) or nil
-                    if nbOwner and nbOwner.id and nbOwner.id ~= owner.id and Polities:isAtWar(owner.id, nbOwner.id) then
-                        ctx.atWar = true
-                        break
-                    end
-                end
-            end
-        end
-    end
-    return ctx
+    ---@type PolityWarContext
+    return { tag = "peaceful", summary = "stable", atWar = false }
 end
 
 --- Whether `dock` is a pirate hideout whose clan has an active truce with the
@@ -636,7 +576,7 @@ local WAR_WEIGHT_MULTS = {
 }
 
 --- Bounded wartime reward multiplier (capped <= 1.20x so direct trade stays competitive).
----@param warCtx ContractWarContext
+---@param warCtx PolityWarContext
 ---@param kind ContractKind
 ---@return number
 local function warRewardMult(warCtx, kind)
@@ -760,7 +700,6 @@ local function pickSurveyTargets(game, faction, r, tierCfg)
     local wantDeep = minHostility > 0 or minJumps > 1
     local galaxy = game.galaxy
     if not galaxy or not galaxy.systems then return {}, 0 end
-    local BountyBoard = require("Modules.Economy.Managers.BountyBoard")
     local SystemSurveyLog = require("Modules.Exploration.Managers.SystemSurveyLog")
     local curId = game.currentSystemId or 1
     local dist = BountyBoard.jumpsFrom(galaxy, curId)
@@ -913,7 +852,7 @@ function ContractBoard:draw(game, dock, kind, tierOverride)
         local unitVol = item.volume ~= nil and item.volume or (item.mass or 5)
         local volume = units * unitVol
         offer.title = string.format("Carry %d m³ of sealed cargo to %s%s", volume, d.label,
-            d.jumps > 0 and (" in " .. systemName(game, d.systemId)) or "")
+            d.jumps > 0 and (" in " .. BountyBoard.systemName(game, d.systemId)) or "")
     elseif kind == "procure" then
         -- What the station is really after, if anything: the first want not
         -- already on the board
@@ -1156,7 +1095,7 @@ function ContractBoard:draw(game, dock, kind, tierOverride)
         offer.collateral = roundTo(value * sc.collateral, 100)
         offer.duration = math.max(240, roundTo((sc.time.base + sc.time.perJump * d.jumps) * (tierCfg.deadlineMult or 1.0), 30))
         offer.title = string.format("Smuggle %d %s to %s%s", units, item.displayName, d.label,
-            d.jumps > 0 and (" in " .. systemName(game, d.systemId)) or "")
+            d.jumps > 0 and (" in " .. BountyBoard.systemName(game, d.systemId)) or "")
     elseif kind == "salvage" then
         -- Beacon lead to an uncleared salvage site in this system
         local SalvageSites = require("Modules.Exploration.Managers.SalvageSites")
@@ -1211,7 +1150,7 @@ function ContractBoard:draw(game, dock, kind, tierOverride)
         local warDetail = warCtx.tag ~= "peaceful" and warCtx.summary or "on active war footing"
         if not offer.briefing:find(warDetail, 1, true) then
             offer.briefing = string.format("%s War-front priority: %s is %s.",
-                offer.briefing, systemName(game, game.currentSystemId), warDetail)
+                offer.briefing, BountyBoard.systemName(game, game.currentSystemId), warDetail)
         end
     end
     return offer

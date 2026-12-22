@@ -61,7 +61,7 @@ MaterialType {
 }
 
 local metalTextures = {
-    texDiffuse = { tex = Cache.Texture('metal/01_d') },
+    texDiffuse = { tex = Cache.Texture('metal/01_d', false, true) },
     texNormal  = { tex = Cache.Texture('metal/01_n') },
     texSpec    = { tex = Cache.Texture('metal/01_s') },
 }
@@ -81,6 +81,7 @@ MaterialType {
     name     = "Metal",
     shader   = { "wvp", "material/metal" },
     state    = { blend = BlendMode.Disabled },
+    defaults = { diffuseTint = Vec3f(1.0, 1.0, 1.0) },
     textures = metalTextures,
     perDraw  = metalDraw,
 }
@@ -108,6 +109,7 @@ MaterialType {
     name     = "DriveMetal",
     shader   = { "wvp_drive", "material/metal" },
     state    = { blend = BlendMode.Disabled },
+    defaults = { diffuseTint = Vec3f(1.0, 1.0, 1.0) },
     textures = metalTextures,
     perDraw  = driveDraw,
 }

@@ -108,13 +108,16 @@ function SolarSystemVisualizer:_materializeStar(entity, physicsWorld)
     local coronaColor = Vec3f(1.0, 0.85, 0.6)
     local activity, halo = 0.72, 4.0
     local beams, spin, tilt, flares, wind, disc = 0.0, 0.0, 0.0, 0.0, 0.0, 0.0
+    local prominences = 0.55
     if starType == "RedGiant" then
         coronaColor = Vec3f(1.0, 0.35, 0.12)
         activity, halo = 0.85, 4.5
         flares = 0.25
+        prominences = 0.90
     elseif starType == "WhiteDwarf" then
         coronaColor = Vec3f(0.8, 0.88, 1.0)
         activity, halo = 0.55, 6.0
+        prominences = 0.0
         -- Rare white-dwarf pulsar / magnetar visual variation
         local roll = rng:getUniform()
         if roll < 0.35 then
@@ -136,6 +139,7 @@ function SolarSystemVisualizer:_materializeStar(entity, physicsWorld)
             -- Active flare star
             flares = 0.55
             activity = 0.90
+            prominences = 0.75
         end
     end
 
@@ -152,6 +156,7 @@ function SolarSystemVisualizer:_materializeStar(entity, physicsWorld)
     cp.flares = flares
     cp.wind = wind
     cp.disc = disc
+    cp.prominences = prominences
     coronaMat:commit()
 
     local meshes = {

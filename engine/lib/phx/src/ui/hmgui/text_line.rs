@@ -374,23 +374,6 @@ impl HmGuiText {
             x + (width - line_width) / 2.0
         }
     }
-
-    // For testing.
-    #[allow(dead_code)]
-    pub(crate) fn dump(&self, ident: usize) {
-        let ident_str = crate::ui::hmgui::IDENT.repeat(ident).to_string();
-
-        println!("{ident_str}- text:  {}", self.text);
-        println!("{ident_str}- shown: {:?}", self.shown);
-        if let Some(lines) = &self.wrapped_lines {
-            println!("{ident_str}- lines: {:?}", lines);
-        }
-        println!("{ident_str}- color: {:?}", self.color);
-        if let Some(outline) = &self.outline {
-            println!("{ident_str}- outline: {outline:?}");
-        }
-        println!("{ident_str}- font:  {:?}", self.font.name());
-    }
 }
 
 /// Write the longest start of `text` that fits `width` with [`ELLIPSIS`] after it

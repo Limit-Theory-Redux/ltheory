@@ -482,54 +482,14 @@ local function warContextOf(systemId)
     }
     if not systemId then return ctx end
     local okPol, Polities = pcall(require, "Modules.NPC.Polities")
-    if not okPol or not Polities then return ctx end
-    local owner = Polities.ownerOf and Polities:ownerOf(systemId) or nil
-    if Polities.warStatus then
-        local tag, summary = Polities:warStatus(systemId)
-        if tag == "raided" or tag == "captured" or tag == "contested" or tag == "peaceful" then
-            ctx.tag = tag
-        end
-        if type(summary) == "string" and #summary > 0 then
-            ctx.summary = summary
-        end
-    end
-    if Polities.recentRaid then
-        local raid = Polities:recentRaid(systemId)
-        if raid then
-            local truced = owner and owner.id and raid.attacker and Polities.isTruce
-                and Polities:isTruce(owner.id, raid.attacker)
-            if not truced then
-                ctx.attackerName = raid.attackerName
-            end
-        end
-    end
-    if Polities.recentCapture then
-        local cap = Polities:recentCapture(systemId)
-        if cap then
-            ctx.prevOwnerName = cap.prevOwnerName
-        end
-    end
-    if owner and owner.id and Polities.isAtWar and type(Polities.list) == "table" then
-        for _, other in ipairs(Polities.list) do
-            if other and other.id and other.id ~= owner.id
-                and other.kind == owner.kind
-                and Polities:isAtWar(owner.id, other.id)
-            then
-                ctx.atWar = true
-                break
-            end
-        end
-        if not ctx.atWar and Polities.galaxy and Polities.galaxy.systems and Polities.galaxy.links then
-            local sys = Polities.galaxy.systems[systemId]
-            for _, linkId in ipairs(sys and sys.links or {}) do
-                local link = Polities.galaxy.links[linkId]
-                local nbId = link and (link.a == systemId and link.b or (link.b == systemId and link.a or nil)) or nil
-                local nbOwner = nbId and Polities:ownerOf(nbId) or nil
-                if nbOwner and nbOwner.id and nbOwner.id ~= owner.id and Polities:isAtWar(owner.id, nbOwner.id) then
-                    ctx.atWar = true
-                    break
-                end
-            end
+    if okPol and Polities and Polities.getWarContext then
+        local base = Polities:getWarContext(systemId)
+        if base then
+            ctx.tag = base.tag
+            ctx.summary = base.summary
+            ctx.atWar = base.atWar
+            ctx.attackerName = base.attackerName
+            ctx.prevOwnerName = base.prevOwnerName
         end
     end
     if ctx.tag == "raided" then
@@ -549,10 +509,10 @@ local function warContextOf(systemId)
 end
 
 ---@param game Meridian
----@param id integer the system
+---@param id integer|nil the system
 ---@return string
 local function systemName(game, id)
-    local system = game.galaxy and game.galaxy.systems[id]
+    local system = game.galaxy and id and game.galaxy.systems[id]
     return system and system.name or "?"
 end
 BountyBoard.systemName = systemName
