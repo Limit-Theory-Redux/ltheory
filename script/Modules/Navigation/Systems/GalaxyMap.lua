@@ -383,7 +383,7 @@ end
 ---@param system GalaxySystem
 ---@return { name?: string, color?: number[], [string]: unknown }|nil
 function GalaxyMap:hostilityOf(system)
-    return hostilityOf(system)
+    return system.hostility and Config.game.hostility.levels[system.hostility] or nil
 end
 
 --- Resolve the system currently shown in the info panel (hovered, selected, or
@@ -905,9 +905,9 @@ function GalaxyMap:draw(state, x, y, sx, sy)
             MapLabels.reserve(labels, r.x, r.y, r.w, r.h)
         end
     end
-    if state.legendRect then
-        local r = state.legendRect
-        MapLabels.reserve(labels, r.x, r.y, r.w, r.h)
+    local legendRect = state.legendRect
+    if legendRect then
+        MapLabels.reserve(labels, legendRect.x, legendRect.y, legendRect.w, legendRect.h)
     end
     if state.fleetRects then
         for i = 1, #state.fleetRects do

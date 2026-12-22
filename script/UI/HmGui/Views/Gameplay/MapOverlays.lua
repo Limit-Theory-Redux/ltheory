@@ -24,7 +24,6 @@ local GalaxyMap           = require("Modules.Navigation.Systems.GalaxyMap")
 local E                   = require("UI.HmGui.Styles.EdgeStyle")
 local C                   = E.color
 
----@class (exact) MapOverlays
 local MapOverlays = {}
 
 local PANEL_BG       = E.alpha(C.panel, 0.92)
@@ -264,10 +263,9 @@ end
 ---@param rects { x: number, y: number, w: number, h: number }[]
 ---@return boolean over
 local function drawGalaxyInfoPanel(state, availH, interactive, rects)
-    local id, system, previewing, route = GalaxyMap:resolveInfoTarget(state)
-    if not id or not system or not state.galaxy then return false end
-
     local galaxy = state.galaxy
+    local id, system, previewing, route = GalaxyMap:resolveInfoTarget(state)
+    if not id or not system or not galaxy then return false end
     local survey = SystemSurveyLog:get(id)
     local isVisited = state.visited[id] or (survey and survey.visited) or (id == state.currentId)
     local stations = SystemSurveyLog:stationsIn(id)
@@ -376,8 +374,9 @@ local function drawGalaxyInfoPanel(state, availH, interactive, rects)
     E.hairline(innerW)
 
     -- Scrollable body: route metrics, stations, logged resources, salvage sites
+    local systems = galaxy.systems
     local needY, paneScale = E.scrollPane("galaxyMapInfo", bodyH, function()
-        local here = galaxy.systems[state.currentId]
+        local here = systems[state.currentId]
         if id == state.currentId then
             Gui:text("You are here", E.font(12), C.teal)
         elseif not route or not here then
@@ -391,7 +390,8 @@ local function drawGalaxyInfoPanel(state, availH, interactive, rects)
             ---@type integer|nil
             local worst = nil
             for _, rid in ipairs(route) do
-                local h = galaxy.systems[rid].hostility
+                local rsys = systems[rid]
+                local h = rsys and rsys.hostility
                 if h and (not worst or h > worst) then worst = h end
             end
             local worstLevel = worst and Config.game.hostility.levels[worst]
@@ -643,6 +643,12 @@ end
 -- Public entry point
 ------------------------------------------------------------------------------
 
+---@param state GalaxyMapState|SystemMapState
+---@param rects { x: number, y: number, w: number, h: number }[]
+local function setOverlayRects(state, rects)
+    state.overlayRects = rects
+end
+
 --- Render HmGui overlay panels for whichever map (System or Galaxy) is open.
 function MapOverlays.render()
     local game = Meridian
@@ -669,25 +675,29 @@ function MapOverlays.render()
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
     Gui:setPaddingEx(sidePad, topPad, sidePad, bottomPad)
 
-    if mode == 2 and game.galaxyMapState and game.galaxyMapState.enabled then
+    if mode == 2 then
         local state = game.galaxyMapState
-        local maxSearchInnerW = math.max(260, math.floor(winW / s) - sidePad * 2 - GALAXY_INFO_W - 24 - PANEL_PAD_X * 2)
-        if drawGalaxySearchAndFilters(state, s, maxSearchInnerW, interactive, rects) then
-            anyOver = true
+        if state and state.enabled then
+            local maxSearchInnerW = math.max(260, math.floor(winW / s) - sidePad * 2 - GALAXY_INFO_W - 24 - PANEL_PAD_X * 2)
+            if drawGalaxySearchAndFilters(state, s, maxSearchInnerW, interactive, rects) then
+                anyOver = true
+            end
+            if drawGalaxyInfoPanel(state, availH, interactive, rects) then
+                anyOver = true
+            end
+            setOverlayRects(state, rects)
         end
-        if drawGalaxyInfoPanel(state, availH, interactive, rects) then
-            anyOver = true
-        end
-        state.overlayRects = rects
-    elseif mode == 1 and game.mapState and game.mapState.enabled then
+    elseif mode == 1 then
         local state = game.mapState
-        if drawSystemLegend(state, rects) then
-            anyOver = true
+        if state and state.enabled then
+            if drawSystemLegend(state, rects) then
+                anyOver = true
+            end
+            if drawSystemSelectedInfo(state, availH, rects) then
+                anyOver = true
+            end
+            setOverlayRects(state, rects)
         end
-        if drawSystemSelectedInfo(state, availH, rects) then
-            anyOver = true
-        end
-        state.overlayRects = rects
     end
 
     Gui:endContainer()
