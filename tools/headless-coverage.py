@@ -10,6 +10,7 @@ Usage:
     python3 tools/headless-coverage.py --uncovered
     python3 tools/headless-coverage.py --domain Economy
     python3 tools/headless-coverage.py --json
+    python3 tools/headless-coverage.py --min-coverage 40.0
 """
 
 from __future__ import annotations
@@ -88,6 +89,12 @@ def main() -> int:
         dest="as_json",
         help="Emit machine-readable JSON summary.",
     )
+    parser.add_argument(
+        "--min-coverage",
+        type=float,
+        default=None,
+        help="Fail with exit code 1 if overall coverage percentage is below this threshold.",
+    )
     args = parser.parse_args()
 
     repo_root = find_repo_root()
@@ -135,6 +142,10 @@ def main() -> int:
         (100.0 * total_covered / total_modules) if total_modules else 0.0, 1
     )
 
+    below_threshold = (
+        args.min_coverage is not None and overall_pct < args.min_coverage
+    )
+
     if args.as_json:
         payload = {
             "total_covered": total_covered,
@@ -143,7 +154,17 @@ def main() -> int:
             "coverage_pct": overall_pct,
             "domains": domain_rows,
         }
+        if args.min_coverage is not None:
+            payload["min_coverage"] = args.min_coverage
+            payload["passed"] = not below_threshold
         print(json.dumps(payload, indent=2))
+        if below_threshold:
+            print(
+                f"ERROR: Headless module coverage {overall_pct:.1f}% is below "
+                f"minimum threshold {args.min_coverage:.1f}%.",
+                file=sys.stderr,
+            )
+            return 1
         return 0
 
     print("Headless LuaJIT Module Coverage (script/Modules/ vs tools/)")
@@ -178,6 +199,14 @@ def main() -> int:
             print(f"\n[{row['domain']}] ({row['uncovered']} uncovered)")
             for mod in row["uncovered_modules"]:
                 print(f"  - {mod}")
+
+    if below_threshold:
+        print(
+            f"\nERROR: Headless module coverage {overall_pct:.1f}% is below "
+            f"minimum threshold {args.min_coverage:.1f}%.",
+            file=sys.stderr,
+        )
+        return 1
 
     return 0
 

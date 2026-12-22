@@ -52,7 +52,7 @@ local HeadlessCombat = {}
 ---@field moduleSlots? integer
 ---@field baseCargoMass? number
 ---@field flownByPlayer? boolean
----@field mounts? { mountId: string, sizeClass: string, weaponId?: string }[]
+---@field mounts? { mountId: string, sizeClass: string, weaponId?: string|integer }[]
 
 ---@class MockGameOpts
 ---@field seed? integer
@@ -421,7 +421,7 @@ function HeadlessCombat.setup(opts)
             ---@class HeadlessMockTurretComponent
             ---@field mountId string
             ---@field mountSizeClass string|integer|nil
-            ---@field weaponId string|nil
+            ---@field weaponId string|integer|nil
             ---@field weaponRef table<string, unknown>|nil
             ---@field getMountId fun(self: HeadlessMockTurretComponent): string
 
