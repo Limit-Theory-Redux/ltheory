@@ -106,7 +106,7 @@ local function analyse(meshes, edgeAngle)
 
     for _, mesh in ipairs(meshes) do
         local count = mesh:getVertexCount()
-        local welded = ffi.new("int32_t[?]", math.max(1, count)) --[[@as table<integer, integer>]]
+        local welded = ffi.new("int32_t[?]", math.max(1, count))
         mesh:lockVertexData(function(v, n)
             local verts = v --[[@as table<integer, { px: number, py: number, pz: number }>]]
             for i = 0, tonumber(n) - 1 do
@@ -404,10 +404,17 @@ end
 ---@field postSize { x: number, y: number, z: number, w: number }
 ---@field postLook { x: number, y: number, z: number, w: number }
 
----@type ShaderBlockType|nil
+---@type ShaderBlockType<HologramShaderParams>|nil
 local paramsType
----@type ShaderBlockType|nil
+---@type ShaderBlockType<HologramPostParams>|nil
 local postParamsType
+
+---@param shader Shader
+---@param post Shader
+local function ensureBlockTypes(shader, post)
+    paramsType = paramsType or shader:blockType("Params")
+    postParamsType = postParamsType or post:blockType("Params")
+end
 
 ---@param v { x: number, y: number, z: number, w: number }|ffi.cdata*
 ---@param x number
@@ -434,8 +441,9 @@ function HologramObject:draw(meshes, size, view)
     local st = pipelineStates()
     local shader = Cache.Shader("hologram", "ui/hologram")
     local post = Cache.Shader("fullscreen_ndc", "ui/hologram_post")
-    paramsType = paramsType or shader:blockType("Params")
-    postParamsType = postParamsType or post:blockType("Params")
+    ensureBlockTypes(shader, post)
+    ---@cast paramsType -nil
+    ---@cast postParamsType -nil
 
     local m, ex, ey, ez = viewOf(model, view)
     self.matrix = m
@@ -445,7 +453,7 @@ function HologramObject:draw(meshes, size, view)
     local pass = Renderer:beginPass(self.sceneDesc)
     pass:setPipeline(Pipelines.get(shader, st.faces))
     for _, mesh in ipairs(model.meshes) do
-        local p = pass:alloc(paramsType) --[[@as HologramShaderParams]]
+        local p = pass:alloc(paramsType)
         for i = 1, 16 do p.holoMvp[i - 1] = m[i] end
         setVec4(p.eyeFlash, ex, ey, ez, flash)
         setVec4(p.rim, rim[1], rim[2], rim[3], 0)
@@ -454,7 +462,7 @@ function HologramObject:draw(meshes, size, view)
     end
     if model.edges then
         pass:setPipeline(Pipelines.get(shader, st.edges))
-        local p = pass:alloc(paramsType) --[[@as HologramShaderParams]]
+        local p = pass:alloc(paramsType)
         for i = 1, 16 do p.holoMvp[i - 1] = m[i] end
         setVec4(p.eyeFlash, ex, ey, ez, flash)
         setVec4(p.rim, rim[1], rim[2], rim[3], 1)
@@ -466,7 +474,7 @@ function HologramObject:draw(meshes, size, view)
     local glow = Renderer:beginPass(self.outDesc)
     glow:setPipeline(Pipelines.get(post, st.post))
     glow:setInputs(self.scene:view(), Samplers.LinearClamp)
-    local q = glow:alloc(postParamsType) --[[@as HologramPostParams]]
+    local q = glow:alloc(postParamsType)
     setVec4(q.postSize, self.size, self.size, view.pixelScale or 1, view.time or 0)
     setVec4(q.postLook, view.burst or 0, flash * 0.6, view.brightness or 1, 0)
     glow:drawFullscreen()

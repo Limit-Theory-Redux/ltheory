@@ -416,7 +416,7 @@ function MeridianSensors:update(game, dt)
     end
 
     -- Ensure the player's ship carries a SensorComponent scaled to hull & fittings
-    local sensor = ship:get(SensorComponents.Sensor) --[[@as SensorComponent|nil]]
+    local sensor = ship:get(SensorComponents.Sensor)
     if not sensor or self.lastShipId ~= ship.id then
         local base = presetForPlayerShip(ship)
         self.baseDials = base
@@ -475,7 +475,7 @@ function MeridianSensors:update(game, dt)
     -- Keep SensorComponent target synced with Meridian's locked target
     local targetView = nil
     if game.target and game.target:isValid() then
-        local sig = game.target:get(SensorComponents.SensorSignature) --[[@as SensorSignatureComponent|nil]]
+        local sig = game.target:get(SensorComponents.SensorSignature)
         if sig then
             targetView = sensor:getView(sig)
         end

@@ -5,6 +5,7 @@ local StationTradeSystem = require("Modules.Economy.Systems.StationTradeSystem")
 local PlayerStations = require("Modules.Economy.Managers.PlayerStations")
 local Influence = require("Modules.NPC.Influence")
 local ProfessionTracks = require("Modules.Progression.ProfessionTracks")
+local Loaded = require("Shared.Helpers.Loaded")
 
 --- The market: every station has an order book, and what a thing is worth
 --- there is what someone will pay for it.
@@ -172,7 +173,7 @@ end
 function MarketSystem:book(station)
     local book = station:get(Economy.OrderBook)
     if not book then book = station:add(Economy.OrderBook()) end
-    ---@cast book OrderBookComponent
+    ---@cast book -nil
     return book
 end
 
@@ -279,7 +280,7 @@ function MarketSystem.playerRates(key)
             elseif Polities.recentCapture and Polities:recentCapture(systemId) then
                 warSurcharge = 0.12
             end
-            local MarketEvents = package.loaded["Modules.Economy.Managers.MarketEvents"] --[[@as MarketEvents|nil]]
+            local MarketEvents = Loaded.get("Modules.Economy.Managers.MarketEvents")
             if MarketEvents and MarketEvents.affecting then
                 local now = MarketEvents.now or 0
                 for _, e in ipairs(MarketEvents:affecting(systemId, nil)) do

@@ -910,7 +910,6 @@ function ProjectileSystem:refreshContacts(batteries)
                 local position = body:getPos()
                 local v = body.getVelocity and body:getVelocity() or ZERO_VEL
                 local health = entity:get(CoreComponents.Health)
-                ---@cast health HealthComponent|nil
                 local radius = rbComponent:getRadius() or 0
                 count = count + 1
                 local contact = pool[count]
@@ -1011,7 +1010,6 @@ local function strikeContact(self, field, eventIndex, record, entity)
     local constructComps = getConstructComponents()
     local impactHealth = entity:get(CoreComponents.Health)
     if impactHealth then
-        ---@cast impactHealth HealthComponent
         local profile = WeaponClassData.forWeaponId(record.weaponId)
         local defense = entity:get(constructComps.Defense)
         local srcShip = record.sourceShip

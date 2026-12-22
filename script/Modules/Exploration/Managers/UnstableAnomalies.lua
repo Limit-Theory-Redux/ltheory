@@ -86,7 +86,7 @@ UnstableAnomalies.IDENTIFY_RANGE = IDENTIFY_RANGE
 local quadMesh
 ---@type Shader
 local quadShader
----@type ShaderBlockType
+---@type ShaderBlockType<DrawBlockData>
 local QuadDrawBlock
 ---@type Mesh
 local beamMesh
@@ -131,7 +131,7 @@ end
 ---@param size number
 local function drawBillboard(pass, eye, wx, wy, wz, r, g, b, alpha, size)
     local m = Matrix.Translation(wx - eye.x, wy - eye.y, wz - eye.z)
-    local d = pass:alloc(QuadDrawBlock) --[[@as DrawBlockData]]
+    local d = pass:alloc(QuadDrawBlock)
     ffi.copy(d.mWorld, m, 64)
     local u = d.drawUser
     u[0], u[1], u[2], u[3] = r, g, b, alpha
@@ -144,7 +144,7 @@ end
 --- it a point of light from far off.
 ---@type Shader
 local holeShader
----@type ShaderBlockType
+---@type ShaderBlockType<DrawBlockData>
 local HoleDrawBlock
 local HOLE_SIZE = 1.6   -- the disk's outer radius (game units); the shadow is about a ninth of it
 
@@ -186,7 +186,7 @@ local function makeHoleRenderer(anom)
             local ct = cam and cam:get(PhysicsComponents.Transform)
             if ct then camUp = ct:getRot():getUp() end
             pass:setPipeline(Pipelines.get(holeShader, Pipelines.Alpha))
-            local d = pass:alloc(HoleDrawBlock) --[[@as DrawBlockData]]
+            local d = pass:alloc(HoleDrawBlock)
             local m = d.mWorld
             m[0], m[5], m[10], m[15] = 1, 1, 1, 1
             local u = d.drawUser

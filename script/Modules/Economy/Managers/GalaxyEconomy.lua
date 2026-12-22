@@ -2,6 +2,7 @@ local Items = require("Shared.Registries.Items")
 local Productions = require("Shared.Registries.Productions")
 local OreData = require("Shared.Data.OreData")
 local LunarOps = require("Modules.Economy.Managers.LunarOps")
+local Loaded = require("Shared.Helpers.Loaded")
 
 ---@alias GalaxyEconomySave { stations: table<string, GalaxyLedger>, systems: table<integer, GalaxySystemState> }
 
@@ -156,7 +157,7 @@ function GalaxyEconomy:record(key, systemId, label, station, now)
     self.epoch = self.epoch + 1
     local Economy = require("Modules.Economy.Components")
     local StationTradeSystem = require("Modules.Economy.Systems.StationTradeSystem")
-    local Demand = package.loaded["Modules.Economy.Managers.Demand"] --[[@as Demand|nil]]
+    local Demand = Loaded.get("Modules.Economy.Managers.Demand")
     local stockCmp = station:get(Economy.Stock)
     if not key or not stockCmp then return end
     ---@type GalaxyLedger
@@ -337,7 +338,7 @@ function GalaxyEconomy:dropSystem(systemId)
     if sys then
         sys.at = nil
         -- Its next expansion is the live system's to start now (Demand)
-        local Demand = package.loaded["Modules.Economy.Managers.Demand"] --[[@as Demand|nil]]
+        local Demand = Loaded.get("Modules.Economy.Managers.Demand")
         if Demand and sys.nextProject then Demand.nextProject = sys.nextProject end
     end
 end
@@ -373,7 +374,7 @@ function GalaxyEconomy:restore(key, station, now)
             if whole > 0 then stockCmp.units[itemId] = whole end
         end
     end
-    local Demand = package.loaded["Modules.Economy.Managers.Demand"] --[[@as Demand|nil]]
+    local Demand = Loaded.get("Modules.Economy.Managers.Demand")
     if Demand then Demand:takeOver(station, ledger.people, ledger.project) end
     require("Modules.Economy.Systems.StationTradeSystem"):invalidate(station)
     -- The station is live again: the ledger goes until it leaves
@@ -415,7 +416,7 @@ local function ledgerPrice(ledger, itemId)
     local StationTradeSystem = package.loaded["Modules.Economy.Systems.StationTradeSystem"]
         or require("Modules.Economy.Systems.StationTradeSystem")
     base = base * StationTradeSystem.frontierPriceFactor(ledger.hostility, ledger.isHideout, def)
-    local MarketEvents = package.loaded["Modules.Economy.Managers.MarketEvents"] --[[@as MarketEvents|nil]]
+    local MarketEvents = Loaded.get("Modules.Economy.Managers.MarketEvents")
     local factor = (MarketEvents and MarketEvents.factor)
         and MarketEvents:factor(ledger.systemId, itemId) or 1
     local target = targetOf(ledger, itemId)

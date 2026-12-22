@@ -450,7 +450,7 @@ function SalvageSites:vanish(entity, body, inWorld, scale)
     if self.world and inWorld and body then
         pcall(function() self.world:removeRigidBody(body) end)
     end
-    local light = entity:get(RenderingComponents.PointLight) --[[@as PointLightComponent|nil]]
+    local light = entity:get(RenderingComponents.PointLight)
     self.vanishing = self.vanishing or {}
     self.vanishing[#self.vanishing + 1] = {
         entity = entity, body = body, scale = scale, t = 0,

@@ -104,13 +104,13 @@ local ResourceZones = {
 local quadMesh
 ---@type Shader
 local quadShader
----@type ShaderBlockType
+---@type ShaderBlockType<DrawBlockData>
 local QuadDrawBlock
 ---@type Mesh
 local beamMesh
 ---@type Shader
 local beamShader
----@type ShaderBlockType
+---@type ShaderBlockType<DrawBlockData>
 local BeamDrawBlock
 ---@type Mesh
 local gasSphereMesh
@@ -240,7 +240,7 @@ end
 ---@param size number
 local function drawBillboard(pass, eye, wx, wy, wz, r, g, b, alpha, size)
     local m = Matrix.Translation(wx - eye.x, wy - eye.y, wz - eye.z)
-    local d = pass:alloc(QuadDrawBlock) --[[@as DrawBlockData]]
+    local d = pass:alloc(QuadDrawBlock)
     ffi.copy(d.mWorld, m, 64)
     local u = d.drawUser
     u[0], u[1], u[2], u[3] = r, g, b, alpha
@@ -267,7 +267,7 @@ local function drawJet(pass, eye, ox, oy, oz, dx, dy, dz, length, width, r, g, b
     local startRel = Vec3f(ox - eye.x, oy - eye.y, oz - eye.z)
     local dir = Vec3f(dx, dy, dz):normalize()
     local m = Matrix.LookUp(startRel, -dir, Math.OrthoVector(dir))
-    local d = pass:alloc(BeamDrawBlock) --[[@as DrawBlockData]]
+    local d = pass:alloc(BeamDrawBlock)
     ffi.copy(d.mWorld, m, 64)
     local u = d.drawUser
     u[0], u[1], u[2], u[3] = r, g, b, alpha

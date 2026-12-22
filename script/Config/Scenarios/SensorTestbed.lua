@@ -87,7 +87,7 @@ local tuningPanel = UIComponent.SensorTuningPanel { scale = hudScale }
 ---@return SensorComponent|nil
 local function sensorOf(game)
     local sensor = game.playerShip and game.playerShip:get(SensorComponents.Sensor)
-    return sensor --[[@as SensorComponent|nil]]
+    return sensor
 end
 
 ---@param game Meridian
@@ -361,7 +361,7 @@ local function buildSetup(game, index)
     end
 
     local body = game.playerShip:get(PhysicsComponents.RigidBody)
-    ---@cast body RigidBodyComponent
+    ---@cast body -nil
     local pos, forward, right, up = body:getPos(), body:getForward(), body:getRight(), body:getUp()
     data.wantTarget = nil
     for _, spec in ipairs(setup.objects) do
@@ -527,7 +527,7 @@ return {
         local planet = game.planets and game.planets[1]
         if not planet then return spawn end
         local transform = planet:get(PhysicsComponents.Transform)
-        ---@cast transform TransformComponent
+        ---@cast transform -nil
         local p, radius = transform:getPos(), transform:getScale()
         local dx, dy, dz = spawn.x - p.x, spawn.y - p.y, spawn.z - p.z
         local d = math.sqrt(dx * dx + dy * dy + dz * dz)
@@ -569,7 +569,7 @@ return {
             end
         end
         local body = game.playerShip:get(PhysicsComponents.RigidBody)
-        ---@cast body RigidBodyComponent
+        ---@cast body -nil
         sensorHud:update(SensorPicture.build(sensor, body:getForward(), body:getRight(), body:getUp()), dt)
         tuningPanel:update(data.tuning.shown
             and { sensor = sensor, hull = data.hull, selected = data.tuning.selected } or nil)

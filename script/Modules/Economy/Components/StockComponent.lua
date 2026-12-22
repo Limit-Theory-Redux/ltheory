@@ -1,5 +1,6 @@
 local Component = require("Core.ECS.Component")
 local Items = require("Shared.Registries.Items")
+local Loaded = require("Shared.Helpers.Loaded")
 
 --- What a station or a ship is holding: units per item id, with an optional
 --- capacity in mass (a ship's hold; a station's store is unlimited).
@@ -14,7 +15,7 @@ local Items = require("Shared.Registries.Items")
 --- through. `InventoryComponent` is the other one, which holds an `Entity`
 --- per item for the order-book marketplace; a hold of 4,000 units of ore
 --- cannot be 4,000 entities, so bulk goods live here.
----@class StockComponent: Component
+---@class (exact) StockComponent: Component
 ---@field units table<integer, integer>
 ---@field capacity number|nil
 ---@field tradeBook { traded: table<integer, boolean>, target: table<integer, number> }|nil
@@ -22,14 +23,17 @@ local Items = require("Shared.Registries.Items")
 ---@field berths boolean|nil
 ---@field hot table<integer, { units: integer, coolsAt: number }[]>|nil
 ---@field version integer
----@overload fun(self: StockComponent, capacity: number|nil): StockComponent subclass internal
----@overload fun(capacity: number|nil): StockComponent subclass external
+---@field isHull fun(def: ItemDefinition|nil): boolean
 local StockComponent = Subclass("StockComponent", Component, function(self, capacity)
     self:setComponentName("EconomyStock")
     self.units = {}
     self.capacity = capacity -- nil: no limit
     self.version = 0
 end)
+
+---@class (exact) StockComponent
+---@overload fun(self: StockComponent, capacity: number|nil): StockComponent subclass internal
+---@overload fun(capacity: number|nil): StockComponent subclass external
 
 ---@param capacity number|nil mass the hold takes, nil for no limit
 function StockComponent:setCapacity(capacity)
@@ -46,7 +50,7 @@ end
 ---@return boolean
 local function isHull(def)
     if not def then return false end
-    local Hulls = package.loaded["Shared.Registries.Hulls"] --[[@as { forItem?: fun(self: unknown, id: integer): unknown }|nil]]
+    local Hulls = Loaded.get("Shared.Registries.Hulls")
     if Hulls and Hulls.forItem and Hulls:forItem(def.id) then return true end
     -- The registry is not loaded everywhere (the headless tools): the hulls
     -- are the "... Hull" constructs

@@ -1,6 +1,7 @@
 local Items = require("Shared.Registries.Items")
 local Economy = require("Modules.Economy.Components")
 local StationTradeSystem = require("Modules.Economy.Systems.StationTradeSystem")
+local Loaded = require("Shared.Helpers.Loaded")
 
 --- What comes into a system and what leaves it: on haulers, through the
 --- gates. Nothing arrives at a station or leaves it unseen any more; a
@@ -118,7 +119,7 @@ end
 ---@param id integer
 ---@return boolean
 local function rebuildWants(station, id)
-    local Attrition = package.loaded["Modules.Economy.Managers.Attrition"] --[[@as Attrition|nil]]
+    local Attrition = Loaded.get("Modules.Economy.Managers.Attrition")
     return Attrition ~= nil and Attrition:wanted(station, id) > 0
 end
 
@@ -152,7 +153,7 @@ function Freight.importRun(stations, rng, localOres)
     for _, station in ipairs(stations) do
         if lawful(station) then
             local stock = station:get(Economy.Stock)
-            ---@cast stock StockComponent
+            ---@cast stock -nil
             ---@type { id: integer, units: integer, worth: number, need?: number }[]
             local lines = {}
             local empty = 0
@@ -223,7 +224,7 @@ function Freight.exportRun(stations, rng)
     for _, station in ipairs(stations) do
         if lawful(station) then
             local stock = station:get(Economy.Stock)
-            ---@cast stock StockComponent
+            ---@cast stock -nil
             ---@type { id: integer, units: integer, worth: number, need?: number }[]
             local lines = {}
             local worth = 0
@@ -250,7 +251,7 @@ end
 ---@param systemId integer|nil
 ---@return GalaxyLedger[]
 local function ledgersOf(systemId)
-    local GalaxyEconomy = package.loaded["Modules.Economy.Managers.GalaxyEconomy"] --[[@as GalaxyEconomy|nil]]
+    local GalaxyEconomy = Loaded.get("Modules.Economy.Managers.GalaxyEconomy")
     ---@type GalaxyLedger[]
     local out = {}
     if not GalaxyEconomy or not systemId then return out end

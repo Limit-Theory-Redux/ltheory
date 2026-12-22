@@ -9,7 +9,7 @@ local SensorModel = require("Modules.Sensors.SensorModel")
 --- The objects are views of the `SensorSignature`s around it: tables with this
 --- sensor's own `pos` (metres from it) and `entity`, reading everything else
 --- through from the signature.
----@class SensorComponent: Component
+---@class (exact) SensorComponent: Component
 ---@field state SensorState
 ---@field views table<SensorSignatureComponent, SensorObject>
 ---@field readings table<SensorObject, SensorResult>
@@ -17,7 +17,6 @@ local SensorModel = require("Modules.Sensors.SensorModel")
 ---@field pendingDt number|nil seconds since the model last ran (SensorSystem)
 ---@field evaluatedTarget SensorObject|nil the target when the model last ran
 ---@field _seen table<SensorObject, boolean>|nil scratch map reused per update (SensorSystem)
----@overload fun(dials: SensorDials): SensorComponent
 local SensorComponent = Subclass("SensorComponent", Component, function(self, dials)
     ---@cast self SensorComponent
     ---@cast dials SensorDials
@@ -29,6 +28,9 @@ local SensorComponent = Subclass("SensorComponent", Component, function(self, di
     self.readings = {}
     self.pulseRequested = false
 end)
+
+---@class (exact) SensorComponent
+---@overload fun(dials: SensorDials): SensorComponent
 
 ---@return SensorState
 function SensorComponent:getState()

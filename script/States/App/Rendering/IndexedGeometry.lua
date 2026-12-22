@@ -3,7 +3,13 @@ local Application = require("States.Application")
 local ProbePaths = require("States.App.Rendering.ProbePaths")
 local ProbeRead = require("States.App.Rendering.ProbeRead")
 
+---@class (exact) IndexedGeometryParams
+---@field mProj ffi.cdata*
+---@field mView ffi.cdata*
+---@field mWorld ffi.cdata*
+
 ---@class RenderingIndexedGeometry: Application
+---@field Params ShaderBlockType<IndexedGeometryParams>|nil
 local RenderingIndexedGeometry = Subclass("RenderingIndexedGeometry", Application)
 
 local TARGET_W = 128
@@ -42,8 +48,8 @@ function RenderingIndexedGeometry:onRender()
 
     local pass = Renderer:beginPass(self.passDesc)
     pass:setPipeline(self.pipeline)
-    if self.stage == "canonical" then
-        local p = pass:alloc(self.Params) --[[@as { mProj: ffi.cdata*, mView: ffi.cdata*, mWorld: ffi.cdata* }]]
+    if self.stage == "canonical" and self.Params then
+        local p = pass:alloc(self.Params)
         ffi.copy(p.mProj, self.mProj, assert(ffi.sizeof(p.mProj)))
         ffi.copy(p.mView, self.mView, assert(ffi.sizeof(p.mView)))
         ffi.copy(p.mWorld, self.mWorld, assert(ffi.sizeof(p.mWorld)))

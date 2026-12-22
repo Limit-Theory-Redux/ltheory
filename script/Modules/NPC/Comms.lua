@@ -2,6 +2,7 @@ local CommsData = require("Shared.Data.CommsData")
 local Factions = require("Modules.NPC.Factions")
 local Sfx = require("Shared.Audio.Sfx")
 local Copy = require("Shared.Copy")
+local Loaded = require("Shared.Helpers.Loaded")
 
 --- Procedural comms and encounter narrative service.
 ---
@@ -176,10 +177,10 @@ end
 ---@param stationEntity Entity|nil
 ---@return string|nil
 function Comms.detectShortage(game, systemId, stationEntity)
-    local MarketEvents = package.loaded["Modules.Economy.Managers.MarketEvents"] --[[@as MarketEvents|nil]]
+    local MarketEvents = Loaded.get("Modules.Economy.Managers.MarketEvents")
     if MarketEvents and MarketEvents.affecting then
         local now = MarketEvents.now or (game and game.simTime) or 0
-        local Items = package.loaded["Shared.Registries.Items"] --[[@as Items|nil]]
+        local Items = Loaded.get("Shared.Registries.Items")
         for _, e in ipairs(MarketEvents:affecting(systemId, nil)) do
             if e.factor and e.factor > 1.0 and MarketEvents.weight(e, now) > 0.15 then
                 if Items and Items.getDefinition and type(e.items) == "table" then
@@ -194,7 +195,7 @@ function Comms.detectShortage(game, systemId, stationEntity)
             end
         end
     end
-    local StationTradeSystem = package.loaded["Modules.Economy.Systems.StationTradeSystem"] --[[@as StationTradeSystem|nil]]
+    local StationTradeSystem = Loaded.get("Modules.Economy.Systems.StationTradeSystem")
     if StationTradeSystem and StationTradeSystem.listing and StationTradeSystem.targetStock then
         ---@type Entity[]
         local stations = (stationEntity and { stationEntity }) or (game and game.stations) or {}
@@ -231,12 +232,12 @@ function Comms.selectStationHail(game, dock)
     if dock and dock.hideout and dock.revealed then
         return "station_hideout", true, nil
     end
-    local Reputation = (package.loaded["Modules.NPC.Reputation"] or require("Modules.NPC.Reputation")) --[[@as Reputation]]
+    local Reputation = Loaded.get("Modules.NPC.Reputation") or require("Modules.NPC.Reputation")
     if faction and Reputation:isHostile(faction) then
         return "station_hostile", false, nil
     end
-    local Polities = package.loaded["Modules.NPC.Polities"] --[[@as Polities|nil]]
-    local MarketEvents = package.loaded["Modules.Economy.Managers.MarketEvents"] --[[@as MarketEvents|nil]]
+    local Polities = Loaded.get("Modules.NPC.Polities")
+    local MarketEvents = Loaded.get("Modules.Economy.Managers.MarketEvents")
     local now = (MarketEvents and MarketEvents.now) or (game and game.simTime) or 0
     local hasRaidEvent, hasCaptureEvent = false, false
     if MarketEvents and MarketEvents.affecting then
@@ -260,7 +261,7 @@ function Comms.selectStationHail(game, dock)
     if shortage then
         return "station_shortage", true, shortage
     end
-    local FactionRanks = package.loaded["Modules.NPC.FactionRanks"] --[[@as FactionRanks|nil]]
+    local FactionRanks = Loaded.get("Modules.NPC.FactionRanks")
     if faction and FactionRanks and FactionRanks.rankOf and FactionRanks:rankOf(faction) >= 1 then
         return "station_ranked", true, nil
     end
@@ -348,7 +349,7 @@ function Comms.context(game, opts)
     local baseNoun = Factions.isPirate(speakerFaction) and "freelancer" or "pilot"
     local rankTitle = opts.rank
     if not rankTitle or rankTitle == "" then
-        local FactionRanks = package.loaded["Modules.NPC.FactionRanks"] --[[@as FactionRanks|nil]]
+        local FactionRanks = Loaded.get("Modules.NPC.FactionRanks")
         if not FactionRanks then
             local ok, mod = pcall(require, "Modules.NPC.FactionRanks")
             if ok then FactionRanks = mod end
@@ -381,7 +382,7 @@ function Comms.context(game, opts)
 
     local warStatus = opts.warStatus
     if not warStatus or warStatus == "" then
-        local Polities = package.loaded["Modules.NPC.Polities"] --[[@as Polities|nil]]
+        local Polities = Loaded.get("Modules.NPC.Polities")
         if Polities and Polities.warStatus then
             local _, summary = Polities:warStatus(systemId)
             warStatus = summary

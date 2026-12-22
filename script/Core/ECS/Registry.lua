@@ -85,9 +85,6 @@ function Entity:add(component)
 end
 
 --- The entity's component of a type, or nil.
---- LuaLS limit: a component class with an `---@overload` (its constructor)
---- doesn't bind `T` to the instance type, so a result passed on to a
---- parameter typed with that component needs `--[[@as ThatComponent]]`.
 ---@generic T
 ---@param componentType T
 ---@return T|nil

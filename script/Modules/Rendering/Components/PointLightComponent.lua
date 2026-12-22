@@ -8,13 +8,12 @@ local Component = require("Core.ECS.Component")
 ---@field intensity? number
 ---@field color? ColorLike
 
----@class PointLightComponent: Component
+---@class (exact) PointLightComponent: Component
 ---@field color Color
 ---@field radius number
 ---@field intensity number
 ---@field enabled boolean
 ---@field sources PointLightSource[]|nil
----@overload fun(color: ColorLike|nil, radius: number, intensity: number, enabled?: boolean): PointLightComponent
 local PointLightComponent = Subclass("PointLightComponent", Component, function(self, color, radius, intensity, enabled)
     ---@cast self PointLightComponent
     ---@cast color ColorLike|nil
@@ -30,6 +29,9 @@ local PointLightComponent = Subclass("PointLightComponent", Component, function(
     -- normal single-source case remains driven by the owning entity transform.
     self.sources = nil
 end)
+
+---@class (exact) PointLightComponent
+---@overload fun(color: ColorLike|nil, radius: number, intensity: number, enabled?: boolean): PointLightComponent
 
 ---@param color ColorLike
 function PointLightComponent:setColor(color)

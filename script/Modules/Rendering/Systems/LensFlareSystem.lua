@@ -6,7 +6,7 @@ local RenderCoreSystem  = require("Modules.Rendering.Systems.RenderCoreSystem")
 -- The flare adds onto the pass it is drawn in.
 ---@type PipelineState
 local flareState = { vertex = VertexLayout.Fullscreen, blend = BlendMode.Additive }
----@type ShaderBlockType
+---@type ShaderBlockType<ShaderParams>
 local paramsType
 
 local DEFAULT_COLOR = Color(1.0, 0.9, 0.7, 1.0)
@@ -114,7 +114,6 @@ function LensFlareSystem:drawAt(worldPos, opts)
     for _, entry in ipairs(opts.occluders or {}) do
         local entTransform = entry.entity:get(PhysicsComponents.Transform)
         if entTransform then
-            ---@cast entTransform TransformComponent
             local entPos = entTransform:getPos()
             local tx, ty, tz = entPos.x - cx, entPos.y - cy, entPos.z - cz
             local along = tx * ldx + ty * ldy + tz * ldz
