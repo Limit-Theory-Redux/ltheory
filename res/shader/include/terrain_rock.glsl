@@ -60,7 +60,7 @@ bool rockVertex(out RockVertex v) {
   if (shown <= 0.0) return false;
 
   // Its cell in the atlas's tile, whichever patch it is drawn with.
-  vec3 seed = vec3(texel % kRockTile, drawUser[0].w);
+  vec3 seed = vec3(texel % ivec2(kRockTile), drawUser[0].w);
   vec3 h0 = rockHash(seed), h1 = rockHash(seed + 19.7), h2 = rockHash(seed + 41.3);
   // Its half axes: its length, its breadth (`size`), its height.
   vec3 axes = 0.5 * size * vec3(mix(1.1, 1.6, h0.x), 1.0, drawUser[5].x * mix(0.7, 1.3, h0.y));
