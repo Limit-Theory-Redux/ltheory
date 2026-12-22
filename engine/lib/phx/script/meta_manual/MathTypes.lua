@@ -7,7 +7,7 @@
 --------------------------------------------------------------------------------
 -- Vec2 types (Vec2f, Vec2d, Vec2i, Vec2u)
 
----@class Vec2Base
+---@class (exact) Vec2Base
 ---@field public x number
 ---@field public y number
 ---@field public clone fun(self: self): self
@@ -49,7 +49,7 @@
 ---@field public toVec4f fun(self: self): Vec4f
 ---@field public toVec4d fun(self: self): Vec4d
 
----@class Vec2f : Vec2Base
+---@class (exact) Vec2f : Vec2Base
 -- Vec2Base methods, typed for Vec2f (a `self` in the base resolves to the base)
 ---@field public clone fun(self: Vec2f): Vec2f
 ---@field public iadd fun(self: Vec2f, b: Vec2f)
@@ -95,12 +95,11 @@
 ---@operator div(Vec2f|number): Vec2f
 ---@operator pow(Vec2f): Vec2f
 ---@operator unm: Vec2f
+---@field public Identity fun(): Vec2f
 ---@overload fun(x?: number, y?: number): Vec2f
 Vec2f = {}
----@return Vec2f
-function Vec2f.Identity() end
 
----@class Vec2d : Vec2Base
+---@class (exact) Vec2d : Vec2Base
 -- Vec2Base methods, typed for Vec2d (a `self` in the base resolves to the base)
 ---@field public clone fun(self: Vec2d): Vec2d
 ---@field public iadd fun(self: Vec2d, b: Vec2d)
@@ -146,12 +145,11 @@ function Vec2f.Identity() end
 ---@operator div(Vec2d|number): Vec2d
 ---@operator pow(Vec2d): Vec2d
 ---@operator unm: Vec2d
+---@field public Identity fun(): Vec2d
 ---@overload fun(x?: number, y?: number): Vec2d
 Vec2d = {}
----@return Vec2d
-function Vec2d.Identity() end
 
----@class Vec2i : Vec2Base
+---@class (exact) Vec2i : Vec2Base
 -- Vec2Base methods, typed for Vec2i (a `self` in the base resolves to the base)
 ---@field public clone fun(self: Vec2i): Vec2i
 ---@field public iadd fun(self: Vec2i, b: Vec2i)
@@ -197,12 +195,11 @@ function Vec2d.Identity() end
 ---@operator div(Vec2i|number): Vec2i
 ---@operator pow(Vec2i): Vec2i
 ---@operator unm: Vec2i
+---@field public Identity fun(): Vec2i
 ---@overload fun(x?: number, y?: number): Vec2i
 Vec2i = {}
----@return Vec2i
-function Vec2i.Identity() end
 
----@class Vec2u : Vec2Base
+---@class (exact) Vec2u : Vec2Base
 -- Vec2Base methods, typed for Vec2u (a `self` in the base resolves to the base)
 ---@field public clone fun(self: Vec2u): Vec2u
 ---@field public iadd fun(self: Vec2u, b: Vec2u)
@@ -248,7 +245,7 @@ Vec2u = {}
 --------------------------------------------------------------------------------
 -- Vec3 types (Vec3f, Vec3d, Vec3i, Vec3u) & Position
 
----@class Vec3Base
+---@class (exact) Vec3Base
 ---@field public x number
 ---@field public y number
 ---@field public z number
@@ -297,7 +294,7 @@ Vec2u = {}
 ---@field public setv fun(self: self, other: self)
 ---@field public sqrt fun(self: self): self
 
----@class Vec3f : Vec3Base
+---@class (exact) Vec3f : Vec3Base
 -- Vec3Base methods, typed for Vec3f (a `self` in the base resolves to the base)
 ---@field public clone fun(self: Vec3f): Vec3f
 ---@field public iadd fun(self: Vec3f, b: Vec3f)
@@ -343,18 +340,22 @@ Vec2u = {}
 ---@field public set fun(self: Vec3f, x: number, y: number, z: number)
 ---@field public setv fun(self: Vec3f, other: Vec3f)
 ---@field public sqrt fun(self: Vec3f): Vec3f
+---@field public toVec3i fun(self: Vec3f): Vec3i
+---@field public toVec3d fun(self: Vec3f): Vec3d
+---@field public toPosition fun(self: Vec3f): Position
+---@field public toVec2f fun(self: Vec3f): Vec2f
+---@field public toVec4f fun(self: Vec3f): Vec4f
 ---@operator add(Vec3f|number): Vec3f
 ---@operator sub(Vec3f|number): Vec3f
 ---@operator mul(Vec3f|number): Vec3f
 ---@operator div(Vec3f|number): Vec3f
 ---@operator pow(Vec3f): Vec3f
 ---@operator unm: Vec3f
+---@field public Identity fun(): Vec3f
 ---@overload fun(x?: number, y?: number, z?: number): Vec3f
 Vec3f = {}
----@return Vec3f
-function Vec3f.Identity() end
 
----@class Vec3d : Vec3Base
+---@class (exact) Vec3d : Vec3Base
 -- Vec3Base methods, typed for Vec3d (a `self` in the base resolves to the base)
 ---@field public clone fun(self: Vec3d): Vec3d
 ---@field public iadd fun(self: Vec3d, b: Vec3d)
@@ -410,12 +411,11 @@ function Vec3f.Identity() end
 ---@operator div(Vec3d|number): Vec3d
 ---@operator pow(Vec3d): Vec3d
 ---@operator unm: Vec3d
+---@field public Identity fun(): Vec3d
 ---@overload fun(x?: number, y?: number, z?: number): Vec3d
 Vec3d = {}
----@return Vec3d
-function Vec3d.Identity() end
 
----@class Vec3i : Vec3Base
+---@class (exact) Vec3i : Vec3Base
 -- Vec3Base methods, typed for Vec3i (a `self` in the base resolves to the base)
 ---@field public clone fun(self: Vec3i): Vec3i
 ---@field public iadd fun(self: Vec3i, b: Vec3i)
@@ -471,12 +471,11 @@ function Vec3d.Identity() end
 ---@operator div(Vec3i|number): Vec3i
 ---@operator pow(Vec3i): Vec3i
 ---@operator unm: Vec3i
+---@field public Identity fun(): Vec3i
 ---@overload fun(x?: number, y?: number, z?: number): Vec3i
 Vec3i = {}
----@return Vec3i
-function Vec3i.Identity() end
 
----@class Vec3u : Vec3Base
+---@class (exact) Vec3u : Vec3Base
 -- Vec3Base methods, typed for Vec3u (a `self` in the base resolves to the base)
 ---@field public clone fun(self: Vec3u): Vec3u
 ---@field public iadd fun(self: Vec3u, b: Vec3u)
@@ -525,7 +524,7 @@ function Vec3i.Identity() end
 ---@overload fun(x?: integer, y?: integer, z?: integer): Vec3u
 Vec3u = {}
 
----@class Position : Vec3Base
+---@class (exact) Position : Vec3Base
 -- Vec3Base methods, typed for Position (a `self` in the base resolves to the base)
 ---@field public clone fun(self: Position): Position
 ---@field public iadd fun(self: Position, b: Position)
@@ -581,15 +580,14 @@ Vec3u = {}
 ---@operator div(Position|Vec3Base|number): Position
 ---@operator pow(Position): Position
 ---@operator unm: Position
+---@field public Identity fun(): Position
 ---@overload fun(x?: number, y?: number, z?: number): Position
 Position = {}
----@return Position
-function Position.Identity() end
 
 --------------------------------------------------------------------------------
 -- Vec4 types (Vec4f, Vec4d, Vec4i, Vec4u)
 
----@class Vec4Base
+---@class (exact) Vec4Base
 ---@field public x number
 ---@field public y number
 ---@field public z number
@@ -628,7 +626,7 @@ function Position.Identity() end
 ---@field public toVec3f fun(self: self): Vec3f
 ---@field public toVec3d fun(self: self): Vec3d
 
----@class Vec4f : Vec4Base
+---@class (exact) Vec4f : Vec4Base
 -- Vec4Base methods, typed for Vec4f (a `self` in the base resolves to the base)
 ---@field public clone fun(self: Vec4f): Vec4f
 ---@field public iadd fun(self: Vec4f, b: Vec4f)
@@ -669,12 +667,11 @@ function Position.Identity() end
 ---@operator div(Vec4f|number): Vec4f
 ---@operator pow(Vec4f): Vec4f
 ---@operator unm: Vec4f
+---@field public Identity fun(): Vec4f
 ---@overload fun(x?: number, y?: number, z?: number, w?: number): Vec4f
 Vec4f = {}
----@return Vec4f
-function Vec4f.Identity() end
 
----@class Vec4d : Vec4Base
+---@class (exact) Vec4d : Vec4Base
 -- Vec4Base methods, typed for Vec4d (a `self` in the base resolves to the base)
 ---@field public clone fun(self: Vec4d): Vec4d
 ---@field public iadd fun(self: Vec4d, b: Vec4d)
@@ -715,12 +712,11 @@ function Vec4f.Identity() end
 ---@operator div(Vec4d|number): Vec4d
 ---@operator pow(Vec4d): Vec4d
 ---@operator unm: Vec4d
+---@field public Identity fun(): Vec4d
 ---@overload fun(x?: number, y?: number, z?: number, w?: number): Vec4d
 Vec4d = {}
----@return Vec4d
-function Vec4d.Identity() end
 
----@class Vec4i : Vec4Base
+---@class (exact) Vec4i : Vec4Base
 -- Vec4Base methods, typed for Vec4i (a `self` in the base resolves to the base)
 ---@field public clone fun(self: Vec4i): Vec4i
 ---@field public iadd fun(self: Vec4i, b: Vec4i)
@@ -761,12 +757,11 @@ function Vec4d.Identity() end
 ---@operator div(Vec4i|number): Vec4i
 ---@operator pow(Vec4i): Vec4i
 ---@operator unm: Vec4i
+---@field public Identity fun(): Vec4i
 ---@overload fun(x?: number, y?: number, z?: number, w?: number): Vec4i
 Vec4i = {}
----@return Vec4i
-function Vec4i.Identity() end
 
----@class Vec4u : Vec4Base
+---@class (exact) Vec4u : Vec4Base
 -- Vec4Base methods, typed for Vec4u (a `self` in the base resolves to the base)
 ---@field public clone fun(self: Vec4u): Vec4u
 ---@field public iadd fun(self: Vec4u, b: Vec4u)
@@ -826,7 +821,7 @@ Vec4u = {}
 ---@overload fun(r?: number, g?: number, b?: number, a?: number): Color
 Color = {}
 
----@class Box3Base
+---@class (exact) Box3Base
 ---@field public lowerx number
 ---@field public lowery number
 ---@field public lowerz number
@@ -835,25 +830,25 @@ Color = {}
 ---@field public upperz number
 ---@field public clone fun(self: self): self
 
----@class Box3f : Box3Base
+---@class (exact) Box3f : Box3Base
 -- Box3Base methods, typed for Box3f (a `self` in the base resolves to the base)
 ---@field public clone fun(self: Box3f): Box3f
 ---@overload fun(lowerx?: number, lowery?: number, lowerz?: number, upperx?: number, uppery?: number, upperz?: number): Box3f
 Box3f = {}
 
----@class Box3d : Box3Base
+---@class (exact) Box3d : Box3Base
 -- Box3Base methods, typed for Box3d (a `self` in the base resolves to the base)
 ---@field public clone fun(self: Box3d): Box3d
 ---@overload fun(lowerx?: number, lowery?: number, lowerz?: number, upperx?: number, uppery?: number, upperz?: number): Box3d
 Box3d = {}
 
----@class Box3i : Box3Base
+---@class (exact) Box3i : Box3Base
 -- Box3Base methods, typed for Box3i (a `self` in the base resolves to the base)
 ---@field public clone fun(self: Box3i): Box3i
 ---@overload fun(lowerx?: integer, lowery?: integer, lowerz?: integer, upperx?: integer, uppery?: integer, upperz?: integer): Box3i
 Box3i = {}
 
----@class Quat
+---@class (exact) Quat
 ---@field public x number
 ---@field public y number
 ---@field public z number
@@ -869,7 +864,7 @@ Box3i = {}
 ---@overload fun(x?: number, y?: number, z?: number, w?: number): Quat
 Quat = {}
 
----@class Matrix
+---@class (exact) Matrix
 ---@field public mulBox fun(self: Matrix, box: Box3f): Box3f
 ---@field public mulDir fun(self: Matrix, dir: Vec3f): Vec3f
 ---@field public mulPoint fun(self: Matrix, p: Vec3f): Vec3f
@@ -882,7 +877,7 @@ Quat = {}
 ---@operator add(Matrix): Matrix
 ---@operator mul(Matrix): Matrix
 
----@class RNG
+---@class (exact) RNG
 ---@field public getAxis2 fun(self: RNG): Vec2f
 ---@field public getAxis3 fun(self: RNG): Vec3f
 ---@field public getDir2 fun(self: RNG): Vec2f
@@ -899,7 +894,7 @@ Quat = {}
 ---@return T
 function RNG:choose(t) end
 
----@class Ray
+---@class (exact) Ray
 ---@field public px number
 ---@field public py number
 ---@field public pz number

@@ -553,10 +553,6 @@ InGame:addContent({ render = function() MenuBarPanel.render() end })
 local MessageLogPanel = require("UI.HmGui.Views.Gameplay.MessageLogPanel")
 InGame:addContent({ render = function() MessageLogPanel.render() end })
 
--- The scrolling battle text right of the middle
-local BattleTextPanel = require("UI.HmGui.Views.Gameplay.BattleTextPanel")
-InGame:addContent({ render = function() solid(); BattleTextPanel.render(); dimmed() end })
-
 -- Top left: the system, its hostility, and active contracts
 local StatusPanel = require("UI.HmGui.Views.Gameplay.StatusPanel")
 InGame:addContent({ render = function() StatusPanel.render() end })
@@ -582,6 +578,11 @@ InGame:addContent({
         solid()
     end
 })
+
+-- The scrolling battle text right of the middle (after OverviewPanel so
+-- HudLanes.rightEdgeLeft() reflects the live overview width on this frame)
+local BattleTextPanel = require("UI.HmGui.Views.Gameplay.BattleTextPanel")
+InGame:addContent({ render = function() solid(); BattleTextPanel.render() end })
 
 -- Fleet order radial wheel (hold middle mouse in flight): after UIMouse.beginFrame() and under solid()
 InGame:addContent({

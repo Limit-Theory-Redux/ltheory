@@ -1,7 +1,7 @@
 -- AUTO GENERATED. DO NOT MODIFY!
 ---@meta
 
----@class ArraysTest
+---@class (exact) ArraysTest
 ArraysTest = {}
 
 ---@param data integer[]

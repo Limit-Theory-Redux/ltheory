@@ -1,7 +1,8 @@
 -- AUTO GENERATED. DO NOT MODIFY!
 ---@meta
 
----@class BindGroupDesc
+---@class (exact) BindGroupDesc
+---@field Create fun(shader: Shader, group: integer): BindGroupDesc
 BindGroupDesc = {}
 
 -- Start a bind group for `shader`'s group `group` (0..3).

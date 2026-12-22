@@ -12,7 +12,7 @@
 
 ---@meta
 
----@class uint64: ffi.cdata*
+---@class (exact) uint64: ffi.cdata*
 ---@operator add(integer|uint64): uint64
 ---@operator sub(integer|uint64): uint64
 ---@operator mul(integer|uint64): uint64
@@ -21,7 +21,7 @@
 ---@operator pow(integer|uint64): uint64
 ---@operator unm: uint64
 
----@class int64: ffi.cdata*
+---@class (exact) int64: ffi.cdata*
 ---@operator add(integer|int64): int64
 ---@operator sub(integer|int64): int64
 ---@operator mul(integer|int64): int64

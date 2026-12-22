@@ -12,6 +12,9 @@ function TexKinds:getTitle() return 'Texture kinds' end
 
 local failures, checks = 0, 0
 
+---@param name string
+---@param ok boolean
+---@param detail string?
 local function check(name, ok, detail)
     checks = checks + 1
     if not ok then failures = failures + 1 end

@@ -1,7 +1,10 @@
 -- AUTO GENERATED. DO NOT MODIFY!
 ---@meta
 
----@class Time
+---@class (exact) Time
+---@field GetLocal fun(): Time
+---@field GetUtc fun(): Time
+---@field GetRaw fun(): integer
 Time = {}
 
 ---@return Time

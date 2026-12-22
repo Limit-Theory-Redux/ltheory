@@ -319,7 +319,7 @@ end
 ---@return boolean, string|nil
 HANDLERS.chaff = function(ship, fitting, game)
     local flight = ship:get(ConstructComponents.ShipFlightControl)
-    if not flight then return false, "no ship flight control" end
+    if not flight then return false, "Flight systems are offline." end
     local mag = fitting.ability.magnitude or 0.55
     flight.chaffStrength = mag
     emitAbilityFeedback(ship, game,
@@ -360,7 +360,7 @@ end
 ---@return boolean, string|nil
 HANDLERS.fireControl = function(ship, fitting, game)
     local flight = ship:get(ConstructComponents.ShipFlightControl)
-    if not flight then return false, "no ship flight control" end
+    if not flight then return false, "Flight systems are offline." end
     local boost = fitting.ability.magnitude or 0.45
     flight.fireControlTrack = 1.0 + boost
     flight.fireControlRange = 1.0 + boost * 0.55
@@ -380,7 +380,7 @@ end
 ---@return boolean, string|nil
 HANDLERS.weaponOverclock = function(ship, fitting, game)
     local flight = ship:get(ConstructComponents.ShipFlightControl)
-    if not flight then return false, "no ship flight control" end
+    if not flight then return false, "Flight systems are offline." end
     local boost = fitting.ability.magnitude or 0.35
     flight.weaponOverclockDmg = 1.0 + boost
     emitAbilityFeedback(ship, game,
@@ -400,7 +400,7 @@ end
 ---@return boolean, string|nil
 HANDLERS.damageBarrier = function(ship, fitting, game)
     local flight = ship:get(ConstructComponents.ShipFlightControl)
-    if not flight then return false, "no ship flight control" end
+    if not flight then return false, "Flight systems are offline." end
     local reduction = math.min(0.80, math.max(0.10, fitting.ability.magnitude or 0.60))
     flight.damageBarrierMult = 1.0 - reduction
     emitAbilityFeedback(ship, game,
@@ -422,7 +422,7 @@ HANDLERS.gravField = function(ship, fitting, game)
     local PhysicsComponents = require("Modules.Physics.Components")
     local tr = ship:get(PhysicsComponents.Transform)
     local pos = tr and tr:getPos()
-    if not pos then return false, "no ship position" end
+    if not pos then return false, "Cannot determine ship position." end
     local slow = math.min(0.65, math.max(0.15, fitting.ability.magnitude or 0.40))
     local dur = fitting.ability.duration or 8
     local radius = 2.5 -- 25 km
@@ -528,7 +528,7 @@ HANDLERS.interdictPulse = function(ship, fitting, game)
     local PhysicsComponents = require("Modules.Physics.Components")
     local tr = ship:get(PhysicsComponents.Transform)
     local pos = tr and tr:getPos()
-    if not pos then return false, "no ship position" end
+    if not pos then return false, "Cannot determine ship position." end
     local dur = fitting.ability.duration or 10
     local radius = 3.0 -- 30 km
     local count = 0
@@ -674,7 +674,7 @@ function AbilitySystem:trigger(ship, abilityKey, game, fittingOverride)
         return false, string.format("%s: %.0fs", fitting.displayName or abilityKey, entry.timer)
     end
     local handler = HANDLERS[abilityKey]
-    if not handler then return false, "that module does nothing yet" end
+    if not handler then return false, "This module cannot be activated." end
 
     local fired, reason = handler(ship, fitting --[[@as FittingDefinition]], game --[[@as Meridian]])
     if not fired then return false, reason end

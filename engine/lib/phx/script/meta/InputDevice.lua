@@ -1,7 +1,7 @@
 -- AUTO GENERATED. DO NOT MODIFY!
 ---@meta
 
----@class InputDevice
+---@class (exact) InputDevice
 InputDevice = {}
 
 ---@param other InputDevice

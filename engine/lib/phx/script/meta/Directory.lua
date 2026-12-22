@@ -1,7 +1,13 @@
 -- AUTO GENERATED. DO NOT MODIFY!
 ---@meta
 
----@class Directory
+---@class (exact) Directory
+---@field Open fun(path: string): Directory?
+---@field Change fun(cwd: string): boolean
+---@field Create fun(path: string): boolean
+---@field GetCurrent fun(): string?
+---@field GetPrefPath fun(org: string, app: string): string?
+---@field Remove fun(path: string): boolean
 Directory = {}
 
 ---@param path string

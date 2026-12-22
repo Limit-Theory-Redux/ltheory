@@ -35,7 +35,7 @@ Custom.systems = {
         description = "A quiet star and a temperate world with a ring of common ores. Balanced." },
     { name = "Shattered Belt", ruleset = "ShatteredBelt",
         description = "Three dense belts, the inner ones metal-rich. Ore everywhere: a miner's start." },
-    { name = "Giant's Harbour", ruleset = "GiantsHarbour",
+    { name = "Giant's Harbor", ruleset = "GiantsHarbour",
         description = "A gas giant with four to six icy moons in a deep gravity well. Ice and gases." },
     { name = "Frost Reach", ruleset = "FrostReach",
         description = "A dim star and ice worlds. Water and fuel gases in plenty, metal scarce." },

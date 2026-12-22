@@ -28,7 +28,7 @@ local Vec4fPtr = ffi.typeof('Vec4f*')
 --   blends[k]        bucket of the item
 --   entities[k]      the entity the item was added for
 --   fns[k]           the material's callback
----@class SceneListState
+---@class (exact) SceneListState
 ---@field count integer
 ---@field items integer[]
 ---@field blends integer[]

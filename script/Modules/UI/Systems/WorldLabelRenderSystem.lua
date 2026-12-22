@@ -9,6 +9,7 @@ local BountyBadge         = require("UI.BountyBadge")
 local Units               = require("Shared.Units")
 local SystemOverview      = require("Modules.Navigation.Systems.SystemOverview")
 local CelestialNames      = require("Modules.CelestialObjects.Managers.CelestialNames")
+local EdgeStyle           = require("UI.HmGui.Styles.EdgeStyle")
 
 --- WorldLabelRenderSystem — marks what is listed in `labeledEntities` in the
 --- view: ships, stations, gates, the star, planets and moons, each the one
@@ -204,7 +205,7 @@ function WorldLabelRenderSystem:draw(labeledEntities, skip)
 
     local resX = Window:width()
     local resY = Window:height()
-    local s = resY / 1080
+    local s = EdgeStyle.hudScale()
 
     -- The camera is the same for every label: its axes and projection once
     -- per frame, not once per label

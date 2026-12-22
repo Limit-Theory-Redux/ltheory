@@ -5,7 +5,7 @@
 
 ---@meta
 
----@class Vertex
+---@class (exact) Vertex
 ---@field public px number
 ---@field public py number
 ---@field public pz number
@@ -15,13 +15,13 @@
 ---@field public uvx number
 ---@field public uvy number
 
----@class Collision
+---@class (exact) Collision
 ---@field public index integer
 ---@field public count integer
 ---@field public body0 RigidBody|nil
 ---@field public body1 RigidBody|nil
 
----@class ShapeCastResult
+---@class (exact) ShapeCastResult
 ---@field public hits RigidBody[]
 ---@field public hits_len integer
 

@@ -3,7 +3,7 @@ local libphx = require('libphx').lib
 ---@param _t Window
 ---@param mt FfiMetatable<Window>
 function onDef_Window_t(_t, mt)
-    ---@class Window
+    ---@class (exact) Window
     ---@field public setMousePosition fun(self: Window, x: number, y: number): Vec2f
     ---@param self Window
     ---@param x number
