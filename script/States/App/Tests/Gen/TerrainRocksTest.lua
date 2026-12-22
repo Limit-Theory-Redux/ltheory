@@ -18,7 +18,7 @@ local EARTH_M = 6371e3
 local FINEST_LEVEL = 19
 local SIDE = 3
 local PLACE = { face = 3, x = 0.231, y = -0.318 }
--- How far a rock's point may lie off the finest patches' ground (metres), whose vertices stand 0.8 m apart with even
+-- How far a rock's point may lie off the finest patches' ground (metres), whose vertices stand 0.4 m apart with even
 -- slopes taken between them, and the fewest rocks found on them for that to say something.
 local OFF_GROUND_M = 0.15
 local CHECKED = 100
@@ -139,8 +139,8 @@ function TerrainRocksTest:run()
     self:check(cover > 0.03 and cover < 0.54, "a rocky world's rocks cover %.3f of its ground (its rules' 0.3, "
         .. "in clusters of up to 1.8 times it)", cover)
     self:check(checked >= CHECKED and others > 0 and worst <= OFF_GROUND_M,
-        "%d rocks, %d of the larger ranges, stand on the finest patches' ground (off by %.3f m at most)", checked, others,
-        worst)
+        "%d rocks, %d of the larger ranges, stand on the finest patches' ground (off by %.3f m at most)",
+        checked, others, worst)
     local again = place(rocky)
     local first, second = a.rocks:read(a.rocks.seen[1]), again.rocks:read(again.rocks.seen[1])
     local same = first ~= nil and second ~= nil and #first == #second
