@@ -28,6 +28,30 @@ local ProductionSystem = {}
 --- The item group whose outputs never block a line (res/data/items.toml).
 local WASTE_GROUP = "Waste"
 
+-- Hash-safe table clear: LuaJIT's C `table.clear` clears both array and hash
+-- parts in place without reallocating capacity, whereas `TableEx.lua`'s global
+-- `table.clear` only clears sequential indices `1..#t`.
+---@type fun(t: table<ProductionLine, boolean>)
+local clearFinished
+---@type fun(t: table<integer, boolean>)
+local clearDownstream
+do
+    local okClear, mod = pcall(require, "table.clear")
+    if okClear and type(mod) == "function" then
+        clearFinished = mod
+        clearDownstream = mod
+    else
+        ---@param t table<ProductionLine, boolean>
+        clearFinished = function(t)
+            for k in pairs(t) do t[k] = nil end
+        end
+        ---@param t table<integer, boolean>
+        clearDownstream = function(t)
+            for k in pairs(t) do t[k] = nil end
+        end
+    end
+end
+
 --- What a recipe's inputs are worth, at equilibrium prices: how much has to
 --- reach the station for one run.
 ---@param recipe ProductionDefinition
@@ -361,7 +385,12 @@ end
 ---@param stock StockComponent
 ---@param recipe ProductionDefinition
 ---@param downstreamNeeds table<integer, boolean>|nil
----@return { margin: number, profitRatio: number, shouldRun: boolean, score: number, attritionWanted: number, minFillRatio: number }
+---@return boolean shouldRun
+---@return number score
+---@return number margin
+---@return number attritionWanted
+---@return number profitRatio
+---@return number minFillRatio
 local function evaluateRecipe(station, stock, recipe, downstreamNeeds)
     local cfg = Config.game.production
     local Attrition = package.loaded["Modules.Economy.Managers.Attrition"] --[[@as Attrition|nil]]
@@ -411,27 +440,30 @@ local function evaluateRecipe(station, stock, recipe, downstreamNeeds)
     if attritionWanted > 0 then score = score + 150 + math.min(50, attritionWanted * 10) end
     if eventSpeedMult(recipe) > 1.0 then score = score + 20 end
 
-    return {
-        margin = margin,
-        profitRatio = profitRatio,
-        shouldRun = shouldRun,
-        score = score,
-        attritionWanted = attritionWanted,
-        minFillRatio = minFill,
-    }
+    return shouldRun, score, margin, attritionWanted, profitRatio, minFill
 end
+
+---@type string[]
+local FLEX_CLASSES_SHIPYARD = { ProductionDefinition.Class.Factory, ProductionDefinition.Class.Drydock }
+---@type string[]
+local FLEX_CLASSES_HIDEOUT = {
+    ProductionDefinition.Class.Factory,
+    ProductionDefinition.Class.Drydock,
+    ProductionDefinition.Class.Refinery,
+}
+---@type string[]
+local FLEX_CLASSES_DEFAULT = { ProductionDefinition.Class.Factory, ProductionDefinition.Class.Refinery }
 
 --- Candidate recipe classes a Flex Assembly Bay may re-tool into.
 ---@param archetype string|nil
 ---@return string[]
 local function flexClassesFor(archetype)
-    local Class = ProductionDefinition.Class
     if archetype == "shipyard" then
-        return { Class.Factory, Class.Drydock }
+        return FLEX_CLASSES_SHIPYARD
     elseif archetype == "hideout" then
-        return { Class.Factory, Class.Drydock, Class.Refinery }
+        return FLEX_CLASSES_HIDEOUT
     end
-    return { Class.Factory, Class.Refinery }
+    return FLEX_CLASSES_DEFAULT
 end
 
 --- Re-tool an idle Flex Assembly Bay toward the highest-priority profitable
@@ -454,11 +486,20 @@ local function maybeRetoolFlex(station, productionCmp, stock, line, downstreamNe
     local budgetMult = profile.budgetMult or 1.0
 
     local curRecipe = Productions:getDefinition(line.id)
-    local curEval = curRecipe and evaluateRecipe(station, stock, curRecipe, downstreamNeeds) or nil
+    ---@type boolean
+    local curShouldRun = false
+    ---@type number
+    local curScore = 0
+    ---@type number
+    local curAttrition = 0
+    if curRecipe then
+        local sr, sc, _, aw = evaluateRecipe(station, stock, curRecipe, downstreamNeeds)
+        curShouldRun, curScore, curAttrition = sr, sc, aw
+    end
     local curRunnable = curRecipe ~= nil
         and hasRoomForOutputs(station, stock, curRecipe)
         and hasInputs(stock, curRecipe)
-        and curEval ~= nil and curEval.shouldRun
+        and curShouldRun
 
     ---@type table<integer, boolean>
     local used = {}
@@ -471,13 +512,13 @@ local function maybeRetoolFlex(station, productionCmp, stock, line, downstreamNe
         for _, cand in ipairs(affordableRecipes(class, budgetMult)) do
             if not used[cand.id] and hasRoomForOutputs(station, stock, cand) then
                 local ready = hasInputs(stock, cand)
-                local ev = evaluateRecipe(station, stock, cand, downstreamNeeds)
-                if ev.shouldRun and (ready or ev.attritionWanted > 0) then
-                    local s = ev.score + (ready and 80 or 0)
+                local shouldRun, score, _, attritionWanted = evaluateRecipe(station, stock, cand, downstreamNeeds)
+                if shouldRun and (ready or attritionWanted > 0) then
+                    local s = score + (ready and 80 or 0)
                     if s > bestScore then
                         bestRecipe = cand
                         bestScore = s
-                        bestAttrition = ev.attritionWanted
+                        bestAttrition = attritionWanted
                     end
                 end
             end
@@ -486,9 +527,9 @@ local function maybeRetoolFlex(station, productionCmp, stock, line, downstreamNe
 
     if bestRecipe and bestRecipe.id ~= line.id then
         local switch = not curRunnable
-        if not switch and curEval then
-            local curTotal = curEval.score + 80
-            if (bestAttrition > 0 and curEval.attritionWanted == 0)
+        if not switch and curRecipe then
+            local curTotal = curScore + 80
+            if (bestAttrition > 0 and curAttrition == 0)
                 or (bestScore > math.max(10, curTotal) * 1.50) then
                 switch = true
             end
@@ -503,6 +544,30 @@ local function maybeRetoolFlex(station, productionCmp, stock, line, downstreamNe
     -- Backoff before scanning recipes again so idle bays don't scan every frame
     line.retoolTimer = math.min(30.0, cooldown * 0.15)
 end
+
+---@class ProductionCandidate
+---@field line ProductionLine
+---@field recipe ProductionDefinition
+---@field score number
+
+---@param a ProductionCandidate
+---@param b ProductionCandidate
+---@return boolean
+local function compareCandidates(a, b)
+    if a.score ~= b.score then return a.score > b.score end
+    return a.recipe.id < b.recipe.id
+end
+
+-- Module-level scratch buffers reused across stations and ticks in updateStation.
+---@type table<ProductionLine, boolean>
+local scratchFinished = {}
+---@type table<integer, boolean>
+local scratchDownstream = {}
+---@type ProductionCandidate[]
+local scratchCandidates = {}
+---@type ProductionCandidate[]
+local candidatePool = {}
+local prevCandidateCount = 0
 
 --- One station's lines move on:
 ---   1. Running lines claim crew first so in-flight runs finish cleanly.
@@ -525,9 +590,10 @@ local function updateStation(station, scaledDt, realDt)
     local needed = Config.game.production.workersPerLine
     local lines = productionCmp:getLines()
 
+    clearFinished(scratchFinished)
+    clearDownstream(scratchDownstream)
+
     -- Phase 1: Advance already-running lines (they keep first claim on crew)
-    ---@type table<ProductionLine, boolean>
-    local finishedThisTick = {}
     for _, line in ipairs(lines) do
         if line.running then
             local recipe = Productions:getDefinition(line.id)
@@ -539,50 +605,53 @@ local function updateStation(station, scaledDt, realDt)
                     storeOutputs(station, stock, recipe)
                     line.running = false
                     line.progress = 0
-                    finishedThisTick[line] = true
+                    scratchFinished[line] = true
                 end
             end
         end
     end
 
     -- Phase 2: Collect internal supply-chain input needs & update Flex Bays
-    ---@type table<integer, boolean>
-    local downstreamNeeds = {}
     for _, line in ipairs(lines) do
         if not line.running then
             local recipe = Productions:getDefinition(line.id)
             if recipe and hasRoomForOutputs(station, stock, recipe) then
                 for _, entry in ipairs(recipe.inputs) do
                     if stock:count(entry.item.id) < entry.count then
-                        downstreamNeeds[entry.item.id] = true
+                        scratchDownstream[entry.item.id] = true
                     end
                 end
             end
         end
     end
     for _, line in ipairs(lines) do
-        if line.flex and not line.running and not finishedThisTick[line] then
-            maybeRetoolFlex(station, productionCmp, stock, line, downstreamNeeds, realDt)
+        if line.flex and not line.running and not scratchFinished[line] then
+            maybeRetoolFlex(station, productionCmp, stock, line, scratchDownstream, realDt)
         end
     end
 
     -- Phase 3: Score & prioritize idle lines for remaining Workforce & inputs
-    ---@type { line: ProductionLine, recipe: ProductionDefinition, score: number }[]
-    local candidates = {}
+    local candidateCount = 0
     for _, line in ipairs(lines) do
-        if not line.running and not finishedThisTick[line] then
+        if not line.running and not scratchFinished[line] then
             local recipe = Productions:getDefinition(line.id)
             line.unprofitable = false
             line.crewed = true
             if recipe and hasRoomForOutputs(station, stock, recipe) and hasInputs(stock, recipe) then
-                local ev = evaluateRecipe(station, stock, recipe, downstreamNeeds)
-                line.lastMargin = ev.margin
-                if ev.shouldRun then
-                    candidates[#candidates + 1] = {
-                        line = line,
-                        recipe = recipe,
-                        score = ev.score,
-                    }
+                local shouldRun, score, margin = evaluateRecipe(station, stock, recipe, scratchDownstream)
+                line.lastMargin = margin
+                if shouldRun then
+                    candidateCount = candidateCount + 1
+                    local entry = candidatePool[candidateCount]
+                    if not entry then
+                        entry = { line = line, recipe = recipe, score = score }
+                        candidatePool[candidateCount] = entry
+                    else
+                        entry.line = line
+                        entry.recipe = recipe
+                        entry.score = score
+                    end
+                    scratchCandidates[candidateCount] = entry
                 else
                     line.unprofitable = true
                 end
@@ -590,14 +659,17 @@ local function updateStation(station, scaledDt, realDt)
         end
     end
 
-    if #candidates > 1 then
-        table.sort(candidates, function(a, b)
-            if a.score ~= b.score then return a.score > b.score end
-            return a.recipe.id < b.recipe.id
-        end)
+    for i = candidateCount + 1, prevCandidateCount do
+        scratchCandidates[i] = nil
+    end
+    prevCandidateCount = candidateCount
+
+    if candidateCount > 1 then
+        table.sort(scratchCandidates, compareCandidates)
     end
 
-    for _, cand in ipairs(candidates) do
+    for i = 1, candidateCount do
+        local cand = scratchCandidates[i]
         local line, recipe = cand.line, cand.recipe
         if hasInputs(stock, recipe) then
             line.crewed = not workforce or workforce:claim(needed)
@@ -607,6 +679,9 @@ local function updateStation(station, scaledDt, realDt)
             end
         end
     end
+
+    clearFinished(scratchFinished)
+    clearDownstream(scratchDownstream)
 end
 
 --- Move every station's production on.

@@ -200,7 +200,7 @@ local spawnedBeltsByEntity = {}
 local depletedAsteroids = {} -- [beltEntity] = { [asteroidIndex] = true }
 ---@type AsteroidFragmentState[]
 local activeFragments = {}   -- array of flying 3D fracture chunk states
----@type ffi.namespace*|nil
+---@type LibPhx|nil
 local fragLibphx = nil
 ---@type Quat|nil
 local fragSpinQuat = nil

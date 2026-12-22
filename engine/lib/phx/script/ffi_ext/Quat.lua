@@ -7,7 +7,7 @@ function onDef_Quat_t(t, mt)
     -- the call (it doesn't compile C functions returning a struct by value).
     function mt.__mul(a, b)
         local out = t()
-        libphx.Quat_Mul(a, b, out)
+        libphx.Quat_Mul(a --[[@as Quat]], b --[[@as Quat]], out)
         return out
     end
 

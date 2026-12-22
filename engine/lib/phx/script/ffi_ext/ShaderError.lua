@@ -19,15 +19,15 @@ function onDef_ShaderError(t, _mt)
     end
 
     t.GetShaderKey = function(index)
-        return libphx.ShaderError_GetShaderKey(Renderer, index)
+        return libphx.ShaderError_GetShaderKey(Renderer, index) --[[@as string]]
     end
 
     t.GetErrorType = function(index)
-        return libphx.ShaderError_GetErrorType(Renderer, index)
+        return libphx.ShaderError_GetErrorType(Renderer, index) --[[@as string]]
     end
 
     t.GetMessage = function(index)
-        return libphx.ShaderError_GetMessage(Renderer, index)
+        return libphx.ShaderError_GetMessage(Renderer, index) --[[@as string]]
     end
 
     t.GetTimestamp = function(index)
@@ -51,10 +51,10 @@ function onDef_ShaderError(t, _mt)
     end
 
     t.GetLatestMessage = function()
-        return libphx.ShaderError_GetLatestMessage(Renderer)
+        return libphx.ShaderError_GetLatestMessage(Renderer) --[[@as string]]
     end
 
     t.GetLatestShaderKey = function()
-        return libphx.ShaderError_GetLatestShaderKey(Renderer)
+        return libphx.ShaderError_GetLatestShaderKey(Renderer) --[[@as string]]
     end
 end
