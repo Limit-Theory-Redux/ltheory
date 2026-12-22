@@ -119,7 +119,7 @@ local recipeViewCache = {
 ---@param recipe ProductionDefinition
 ---@return "ships"|"gear"|"parts"
 local function recipeCategory(recipe)
-    if recipe.class == ProductionDefinition.Class.Drydock then return "ships" end
+    if recipe.class == ProductionDefinition.Class.Hullworks then return "ships" end
     local out = recipe.outputs and recipe.outputs[1] and recipe.outputs[1].item
     if out and (out.group == "Module" or out.group == "Weapon") then return "gear" end
     if out and (out.group == "Ship Hull" or out.group == "Constructs") then return "ships" end

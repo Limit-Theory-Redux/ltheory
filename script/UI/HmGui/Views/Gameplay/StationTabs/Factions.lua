@@ -956,7 +956,7 @@ local function renderArmy(W, H)
     end
     if #storedHulls == 0 then
         StationFrame.empty(sideW, "No spare hulls here",
-            "Build hulls at a Drydock or buy them on the Market, then commission them as low-upkeep Navy warships.",
+            "Build hulls at a Hullworks or buy them on the Market, then commission them as low-upkeep Navy warships.",
             "ship")
     else
         local visH = math.max(2, math.floor((H - 390) / StationFrame.CARD))

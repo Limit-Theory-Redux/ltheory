@@ -1637,7 +1637,7 @@ group = "Components"
 mass = 12
 volume = 12
 price = 2090
-description = "Complete reaction-thruster pod with vectored nozzles and fuel manifolds. Bolted directly onto drydock hulls during final assembly."
+description = "Complete reaction-thruster pod with vectored nozzles and fuel manifolds. Bolted directly onto hulls at the hullworks during final assembly."
 
 [[item]]
 id = 185
@@ -2081,7 +2081,7 @@ group = "Ore"
 mass = 6
 volume = 3.3
 price = 220
-description = "Dark, high-strength metallic ore prized by drydocks. Smelted into titanium alloys for armored keels and capital-grade bulkheads."
+description = "Dark, high-strength metallic ore prized by hullworks. Smelted into titanium alloys for armored keels and capital-grade bulkheads."
 
 [[item]]
 id = 238

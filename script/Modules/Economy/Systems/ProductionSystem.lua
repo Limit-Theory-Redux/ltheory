@@ -84,7 +84,7 @@ local function needsMoonMineral(recipe)
 end
 
 --- The recipes of a class a station can keep running. Shipyards get a higher
---- input-value budget so heavy component and hull drydock lines actually run.
+--- input-value budget so heavy component and hullworks lines actually run.
 ---@param class string
 ---@param budgetMult number|nil
 ---@return ProductionDefinition[]
@@ -98,9 +98,9 @@ local function affordableRecipes(class, budgetMult)
     return list
 end
 
---- Per-archetype industrial profile (lines, drydocks, flex bays, crew, budget).
+--- Per-archetype industrial profile (lines, hullworks, flex bays, crew, budget).
 ---@param archetype string|nil
----@return { linesMin?: integer, linesMax?: integer, flexBays?: integer, crew?: integer, rentableLines?: integer, budgetMult?: number, factories?: integer, drydocks?: integer, refineries?: integer }
+---@return { linesMin?: integer, linesMax?: integer, flexBays?: integer, crew?: integer, rentableLines?: integer, budgetMult?: number, factories?: integer, hullworks?: integer, refineries?: integer }
 function ProductionSystem.archetypeProfile(archetype)
     local cfg = Config.game.production
     local map = cfg and cfg.archetypes
@@ -148,18 +148,18 @@ local function pickUnique(list, seen, rng)
 end
 
 --- The recipes a station runs, scaled by its visual/industrial archetype:
----   * `tradeHub`: powerplant + 5..6 balanced refinery/factory lines + Flex Assembly Bay (+ optional drydock)
----   * `shipyard`: powerplant + 3..4 factory lines + 2 hull drydocks + Flex Assembly Bay
+---   * `tradeHub`: powerplant + 5..6 balanced refinery/factory lines + Flex Assembly Bay (+ optional hullworks)
+---   * `shipyard`: powerplant + 3..4 factory lines + 2 hullworks + Flex Assembly Bay
 ---   * `refinery`: powerplant + 4..5 refinery lines (favoring local ores) + 1 factory line
----   * `hideout`:  powerplant + 2 factory + 1 refinery + 1 drydock + Flex Assembly Bay
+---   * `hideout`:  powerplant + 2 factory + 1 refinery + 1 hullworks + Flex Assembly Bay
 ---   * `outpost` / default: powerplant + 2..3 balanced lines
 ---@param station StationEntity
 ---@param rng RNG
----@param allowDrydock boolean|nil
+---@param allowHullworks boolean|nil
 ---@param oreIds integer[]|nil the ores of this system: a refinery that eats one of them is preferred
 ---@param archetype string|nil optional station archetype ("tradeHub"|"refinery"|"shipyard"|"outpost"|"hideout")
 ---@return ProductionComponent
-function ProductionSystem:assign(station, rng, allowDrydock, oreIds, archetype)
+function ProductionSystem:assign(station, rng, allowHullworks, oreIds, archetype)
     local cfg = Config.game.production
     archetype = archetype or station.stationArchetype
     local profile = ProductionSystem.archetypeProfile(archetype)
@@ -243,23 +243,23 @@ function ProductionSystem:assign(station, rng, allowDrydock, oreIds, archetype)
             addUnique(pick(Class.Factory))
         end
     elseif archetype == "shipyard" then
-        -- Orbital shipyard: component/weapon factories + multiple hull drydocks
+        -- Orbital shipyard: component/weapon factories + multiple hullworks
         for _ = 1, count do
             addUnique(pick(Class.Factory))
         end
-        for _ = 1, (profile.drydocks or 2) do
-            addUnique(pick(Class.Drydock) or pick(Class.Factory))
+        for _ = 1, (profile.hullworks or 2) do
+            addUnique(pick(Class.Hullworks) or pick(Class.Factory))
         end
     elseif archetype == "hideout" then
-        -- Pirate dread-fortress: arms/parts factories + scrap/ore smelter + outlaw drydock
+        -- Pirate dread-fortress: arms/parts factories + scrap/ore smelter + outlaw hullworks
         for _ = 1, count do
             addUnique(pick(Class.Factory))
         end
         for _ = 1, (profile.refineries or 1) do
             addUnique(pickRefinery())
         end
-        for _ = 1, (profile.drydocks or 1) do
-            addUnique(pick(Class.Drydock) or pick(Class.Factory))
+        for _ = 1, (profile.hullworks or 1) do
+            addUnique(pick(Class.Hullworks) or pick(Class.Factory))
         end
     else
         local refChance = (archetype == "tradeHub") and 0.45 or cfg.refineryChance
@@ -269,8 +269,8 @@ function ProductionSystem:assign(station, rng, allowDrydock, oreIds, archetype)
                 or (pick(Class.Factory) or pickRefinery())
             addUnique(recipe)
         end
-        if allowDrydock and rng:getUniform() < cfg.drydockChance then
-            addUnique(pick(Class.Drydock))
+        if allowHullworks and rng:getUniform() < cfg.hullworksChance then
+            addUnique(pick(Class.Hullworks))
         end
     end
 
@@ -444,11 +444,11 @@ local function evaluateRecipe(station, stock, recipe, downstreamNeeds)
 end
 
 ---@type string[]
-local FLEX_CLASSES_SHIPYARD = { ProductionDefinition.Class.Factory, ProductionDefinition.Class.Drydock }
+local FLEX_CLASSES_SHIPYARD = { ProductionDefinition.Class.Factory, ProductionDefinition.Class.Hullworks }
 ---@type string[]
 local FLEX_CLASSES_HIDEOUT = {
     ProductionDefinition.Class.Factory,
-    ProductionDefinition.Class.Drydock,
+    ProductionDefinition.Class.Hullworks,
     ProductionDefinition.Class.Refinery,
 }
 ---@type string[]

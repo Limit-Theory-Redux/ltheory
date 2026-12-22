@@ -27,7 +27,7 @@ Built (see `Config.game.attrition`, `Config.game.economy.hullPerPlating`):
 | Haulers carry real cargo (traders goods, pirate merchants parts, miners ore); a wreck drops 20-30% of each stack, the rest burns | `Modules/Economy/Managers/Manifests.lua`, `Meridian:onNpcDestroyed`, `manifests` | `--selftest` |
 | Pirates pillage: a pirate that kills a lawful hauler takes the surviving cargo home to the hideout, whose fence sells it (`hideouts.fenceRate`) and buys the parts its rebuilds want; shoot the pirate down first and the plunder is in its wreck | `Meridian:pillage`, `Jobs/Pillage`, `Attrition:fund` | `--pillage P` |
 | Hulls wait in berths beside a station hangar, taking none of its mass, so one can be bought, built and made into a ship | `StockComponent:setBerths` | |
-| Licences cost what `paybackRuns` runs earn (8 for a factory, 3 for a drydock) | `PlayerBlueprints.licenseCost`, `factory.licence` | `--recipes` |
+| Licences cost what `paybackRuns` runs earn (8 for a factory, 3 for a hullworks) | `PlayerBlueprints.licenseCost`, `factory.licence` | `--recipes` |
 
 `luajit tools/economy-sim.lua --selftest` checks the orders, contracts and
 repairs end to end on one station.
@@ -143,8 +143,8 @@ player who fills them moves the prices they can see.
   deliveries of steel, plating and parts, shown as a progress bar. When done,
   the system's economy actually changes (a new recipe; more crew).
 - **Outposts and kits.** The Refinery and Manufacturing Outpost Kits and the
-  Space Station Fabricator already exist as Drydock recipes. Let NPC factions
-  buy and deploy them as well, so a growing system soaks up the drydocks'
+  Space Station Fabricator already exist as Hullworks recipes. Let NPC factions
+  buy and deploy them as well, so a growing system soaks up the hullworks'
   output.
 - **Jump infrastructure.** Gates, beacons and datalink relays (`MarketIntel`
   range) built from parts. The player funds or supplies them and gets reach.

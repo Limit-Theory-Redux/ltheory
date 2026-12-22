@@ -459,7 +459,7 @@ function ItemTiers.describe(itemOrId)
                         value = string.format("+%d%%", math.floor((hull.bonuses.warpSpool - 1) * 100 + 0.5)), tone = "good" }
                 end
             end
-            origin = "Built at stations with a drydock"
+            origin = "Built at stations with a hullworks"
         else
             local g = tostring(item.group or "Goods")
             if string.lower(g):find("contraband") then

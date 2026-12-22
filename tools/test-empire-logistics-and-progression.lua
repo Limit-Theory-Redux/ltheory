@@ -179,7 +179,7 @@ suite("Logistics: foremen, demand, orders, quartermaster, approvals, save", func
     local pulledInput = (rec.pulled[inputEntry.item.id] or 0) > 0 or (rec.wants[inputEntry.item.id] or 0) > 0
     check(pulledInput, "plan propagates shortfall of output back to input demand")
 
-    -- Kit order (if this outpost kind builds a kit) or another drydock outpost
+    -- Kit order (if this outpost kind builds a kit) or another hullworks outpost
     local kitKey = key
     if not kitRecipe then
         for kName in pairs(Config.game.outposts.kinds) do

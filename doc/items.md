@@ -221,7 +221,7 @@ that — so a hull with heavy mounts is worth flying to.
 | Manufacturing Outpost Kit | 2000 | 650000 |
 
 The first four hulls are flyable (`Shared/Definitions/HullDefs.lua`): buy one, and a station's
-shipyard will put you in it. Large and Very Large are still goods only. The two kits (Drydock
+shipyard will put you in it. Large and Very Large are still goods only. The two kits (Hullworks
 recipes 48 and 49) and the Small Space Station deploy the player's own outposts (section 6).
 
 ### Waste
@@ -373,7 +373,7 @@ with a handful of built goods repriced where a single unit of an ingredient alre
 the product (Steel 70 → 150, Glassiron 90 → 250, Quantum Entangler 100 → 430, Oracle's Eye 400 → 2,500,
 and so on). Every recipe now pays for its inputs and the station's cut.
 
-Classes: **Powerplant** (Legacy's P0), **Refinery** (P1), **Factory** (P2), **Drydock** (P3),
+Classes: **Powerplant** (Legacy's P0), **Refinery** (P1), **Factory** (P2), **Hullworks** (P3),
 **Misc** (P4). "Energy" in the inputs is the **Energy Cell** item.
 
 | Class | Recipe | Inputs | Outputs | Seconds |
@@ -405,8 +405,8 @@ Classes: **Powerplant** (Legacy's P0), **Refinery** (P1), **Factory** (P2), **Dr
 | Factory | Cogitator Core Factory | Energy Cell x2, Glassiron x2, Micronite x2, Steel x2, Silicon x2, Quantum Entangler x2 | Cogitator Core x1, Waste x70 | 360 |
 | Factory | CMT-20 Drive Factory | Energy Cell x2, Glassiron x12, Micronite x2, Steel x2, Quantum Entangler x2, Thorium x2 | CMT-20 Drive x1, Waste x55 | 900 |
 | Factory | Ember Repeater Weapon Factory | Energy Cell x2, Glassiron x3, Micronite x2, Steel x2, Quantum Entangler x2 | Ember Repeater x1, Waste x40 | 790 |
-| Drydock | Imp Hull Drydock | Energy Cell x4, Glassiron x21, Micronite x3, Steel x5, Gold x1, Platinum x1, Quantum Entangler x1, Thorium x1, Oracle's Eye x1, Cogitator Core x1, CMT-20 Drive x1 | Imp Hull x1, Waste x725 | 1800 |
-| Drydock | Space Station Fabricator | Energy Cell x716, Glassiron x2046, Micronite x369, Steel x809, Gold x116, Platinum x19, Quantum Entangler x18, Oracle's Eye x1, Cogitator Core x1, Thorium x1 | Starbase Fabricator x1, Waste x9750 | 14400 |
+| Hullworks | Imp Hull | Energy Cell x4, Glassiron x21, Micronite x3, Steel x5, Gold x1, Platinum x1, Quantum Entangler x1, Thorium x1, Oracle's Eye x1, Cogitator Core x1, CMT-20 Drive x1 | Imp Hull x1, Waste x725 | 1800 |
+| Hullworks | Space Station Fabricator | Energy Cell x716, Glassiron x2046, Micronite x369, Steel x809, Gold x116, Platinum x19, Quantum Entangler x18, Oracle's Eye x1, Cogitator Core x1, Thorium x1 | Starbase Fabricator x1, Waste x9750 | 14400 |
 
 Only one weapon (Ember Repeater), one engine (Thruster) and one hull (Solo) have a recipe; the rest of
 the Equipment and Constructs items are sold but not buildable. Legacy's "Piracy" recipe (energy in,
@@ -466,7 +466,7 @@ Station, at 1,550,000 t, only ever travels that way).
   (offset half a step from their angles), and `beltSlots` along each belt. A slot within
   `minSpacing` of a station, an outpost or a gate is taken.
 - **What kind.** A **Refinery Outpost** runs any Refinery or Powerplant recipe, a **Manufacturing
-  Outpost** any Factory or Drydock recipe, four lines each, with no fee and no crew to share; a
+  Outpost** any Factory or Hullworks recipe, four lines each, with no fee and no crew to share; a
   **Trading Post** (the Small Space Station) has no lines.
 - **Storage** is the hangar, as at any station, filed under the outpost's key `p:<id>`.
 - **The market** is the owner's orders and nothing else: the outpost posts none of its own and
@@ -516,7 +516,7 @@ with the game, hull and shields as last seen.
   into the hangar. No upkeep; destroyed is gone. The chain is deliberately hard: **Iridite**
   (a trace in the standard systems' rocky belts and rings, none in the small ones) is refined
   into **Iridium**, which with infolytic chips, radioactive isotopes and a ship computer makes a
-  **Familiar Core**; a drydock puts the core, more iridium, steel, a pulse turret and a
+  **Familiar Core**; a hullworks puts the core, more iridium, steel, a pulse turret and a
   sensor together into a **Assault Drone** (recipes 50–52, about 52,000 credits of goods).
 - **Mercenaries** are hired for `mercenary.hireCost` and paid `mercenary.wagePerHour` for every
   hour of game time, wherever you are. When the wages cannot be paid, they leave.

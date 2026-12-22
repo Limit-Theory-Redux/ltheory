@@ -12,7 +12,7 @@ and weapons for the fleet.
 | What gets made | Hybrid. The build queue pulls through the recipe chain, and learned buffers keep a healthy stock. |
 | Raw supply | The player's own crews first, then the market. |
 | How it unlocks | Both. The **Logistics** research project unlocks the roles; staff are then hired per station. |
-| Scope | Everything except final assembly. The network makes refined goods, components and sub-assemblies. The player presses Build on the ship, module or weapon. Drydock recipes and recipes that make Equipment are never automated. |
+| Scope | Everything except final assembly. The network makes refined goods, components and sub-assemblies. The player presses Build on the ship, module or weapon. Hullworks recipes and recipes that make Equipment are never automated. |
 | Buffers | Learned from use: recent hourly consumption × a few hours, with a floor. |
 | Lines | The player's own stations only (no fees, no blueprints needed). |
 | Station roles | Optional. Refinery, Factory and Shipyard roles, each with a bonus. |
@@ -217,7 +217,7 @@ storage with things nobody needs.
   - Security chief: each escort 4% likelier to beat off an ambush (at most
     95%).
 - **Station roles.** An own station may be a Refinery, Factory or Shipyard
-  (Drydock recipes): every line of that class there runs 25% faster,
+  (Hullworks recipes): every line of that class there runs 25% faster,
   whoever runs it. The first role is free; changing it costs 25,000. Set in
   the Logistics tab (FOREMEN).
 - The staff panels show each one's rank and the hours to the next.

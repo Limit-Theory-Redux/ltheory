@@ -8,7 +8,7 @@
 #             by id: never change or reuse one; a new recipe takes the next
 #             free one (see the end of this file).
 #   name      what the game shows
-#   class     where it runs: "Powerplant", "Refinery", "Factory", "Drydock" or
+#   class     where it runs: "Powerplant", "Refinery", "Factory", "Hullworks" or
 #             "Misc". A station's trade and an outpost's specialisation are
 #             classes.
 #   duration  seconds for one run at Legacy's pace; the game divides it by
@@ -402,7 +402,7 @@ outputs = [
 [[recipe]]
 id = 28
 name = "Imp Hull"
-class = "Drydock"
+class = "Hullworks"
 duration = 1800
 inputs = [
     { item = "Structural Hull Frame", count = 4 },
@@ -420,7 +420,7 @@ outputs = [
 [[recipe]]
 id = 29
 name = "Space Station Fabricator"
-class = "Drydock"
+class = "Hullworks"
 duration = 41050
 inputs = [
     { item = "Structural Hull Frame", count = 110 },
@@ -662,7 +662,7 @@ outputs = [
 [[recipe]]
 id = 43
 name = "Harpy Hull"
-class = "Drydock"
+class = "Hullworks"
 duration = 4200
 inputs = [
     { item = "Structural Hull Frame", count = 5 },
@@ -679,7 +679,7 @@ outputs = [
 [[recipe]]
 id = 44
 name = "Griffin Hull"
-class = "Drydock"
+class = "Hullworks"
 duration = 9000
 inputs = [
     { item = "Structural Hull Frame", count = 8 },
@@ -698,7 +698,7 @@ outputs = [
 [[recipe]]
 id = 45
 name = "Manticore Hull"
-class = "Drydock"
+class = "Hullworks"
 duration = 14400
 inputs = [
     { item = "Structural Hull Frame", count = 11 },
@@ -751,7 +751,7 @@ outputs = [
 [[recipe]]
 id = 48
 name = "Refinery Outpost Kit"
-class = "Drydock"
+class = "Hullworks"
 duration = 16650
 inputs = [
     { item = "Structural Hull Frame", count = 45 },
@@ -770,7 +770,7 @@ outputs = [
 [[recipe]]
 id = 49
 name = "Manufacturing Outpost Kit"
-class = "Drydock"
+class = "Hullworks"
 duration = 24960
 inputs = [
     { item = "Structural Hull Frame", count = 65 },
@@ -823,7 +823,7 @@ outputs = [
 [[recipe]]
 id = 52
 name = "Assault Drone"
-class = "Drydock"
+class = "Hullworks"
 duration = 3600
 inputs = [
     { item = "Familiar Core", count = 1 },
@@ -910,7 +910,7 @@ outputs = [
 [[recipe]]
 id = 57
 name = "Hydra Hull"
-class = "Drydock"
+class = "Hullworks"
 duration = 21600
 inputs = [
     { item = "Structural Hull Frame", count = 20 },
@@ -930,7 +930,7 @@ outputs = [
 [[recipe]]
 id = 58
 name = "Leviathan Hull"
-class = "Drydock"
+class = "Hullworks"
 duration = 43200
 inputs = [
     { item = "Structural Hull Frame", count = 45 },
@@ -1433,7 +1433,7 @@ outputs = [
 [[recipe]]
 id = 98
 name = "Starfold Drive Mk II Assembly"
-class = "Drydock"
+class = "Hullworks"
 duration = 19020
 inputs = [
     { item = "Starfold Drive", count = 1 },
@@ -1627,13 +1627,13 @@ outputs = [
 ]
 
 # --------------------------------------------------------------------------
-# Role-Specialized Mythological Ship Hull Drydocks
+# Role-Specialized Mythological Ship Hullworks
 # --------------------------------------------------------------------------
 
 [[recipe]]
 id = 111
 name = "Scarab Hull"
-class = "Drydock"
+class = "Hullworks"
 duration = 860
 inputs = [
     { item = "Structural Hull Frame", count = 3 },
@@ -1652,7 +1652,7 @@ outputs = [
 [[recipe]]
 id = 112
 name = "Behemoth Hull"
-class = "Drydock"
+class = "Hullworks"
 duration = 2520
 inputs = [
     { item = "Structural Hull Frame", count = 7 },
@@ -1672,7 +1672,7 @@ outputs = [
 [[recipe]]
 id = 113
 name = "Sphinx Hull"
-class = "Drydock"
+class = "Hullworks"
 duration = 1060
 inputs = [
     { item = "Structural Hull Frame", count = 4 },
@@ -1690,7 +1690,7 @@ outputs = [
 [[recipe]]
 id = 114
 name = "Titan Hull"
-class = "Drydock"
+class = "Hullworks"
 duration = 5100
 inputs = [
     { item = "Structural Hull Frame", count = 12 },
@@ -1711,7 +1711,7 @@ outputs = [
 [[recipe]]
 id = 115
 name = "Phoenix Hull"
-class = "Drydock"
+class = "Hullworks"
 duration = 1130
 inputs = [
     { item = "Structural Hull Frame", count = 4 },
@@ -1730,7 +1730,7 @@ outputs = [
 [[recipe]]
 id = 116
 name = "Wraith Hull"
-class = "Drydock"
+class = "Hullworks"
 duration = 960
 inputs = [
     { item = "Structural Hull Frame", count = 4 },
@@ -1748,7 +1748,7 @@ outputs = [
 [[recipe]]
 id = 117
 name = "Basilisk Hull"
-class = "Drydock"
+class = "Hullworks"
 duration = 1680
 inputs = [
     { item = "Structural Hull Frame", count = 6 },
@@ -1767,7 +1767,7 @@ outputs = [
 [[recipe]]
 id = 118
 name = "Minotaur Hull"
-class = "Drydock"
+class = "Hullworks"
 duration = 1890
 inputs = [
     { item = "Structural Hull Frame", count = 6 },
@@ -2328,7 +2328,7 @@ outputs = [
 [[recipe]]
 id = 153
 name = "Bakunawa Hull"
-class = "Drydock"
+class = "Hullworks"
 duration = 3350
 inputs = [
     { item = "Structural Hull Frame", count = 9 },
@@ -2428,7 +2428,7 @@ outputs = [
 [[recipe]]
 id = 159
 name = "Jormungandr Hull"
-class = "Drydock"
+class = "Hullworks"
 duration = 9560
 inputs = [
     { item = "Structural Hull Frame", count = 20 },

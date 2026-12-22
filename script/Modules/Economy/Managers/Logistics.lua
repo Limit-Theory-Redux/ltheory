@@ -17,7 +17,7 @@ local PlayerStations = require("Modules.Economy.Managers.PlayerStations")
 --- About once a minute the Foremen look at what is under target, and give
 --- their lines to it, earliest stage first. A recipe whose inputs are short
 --- pulls the shortfall back into demand for those inputs, so the chain fills
---- from the bottom. Final assembly (hulls, modules, weapons: Drydock recipes
+--- from the bottom. Final assembly (hulls, modules, weapons: Hullworks recipes
 --- and anything that makes Equipment) is never automated.
 ---
 --- Phase 2: orders. A kit order asks the Foremen to have everything ready
@@ -131,7 +131,7 @@ local Logistics = {
 ---@field losses LogisticsLoss[] the Security chief's report, newest first
 ---@field repelled integer ambushes the escorts beat off
 ---@field xp table<LogisticsStaff, number> game hours each staff has worked here
----@field role "Refinery"|"Factory"|"Drydock"|nil the station's role: its lines of that class run faster
+---@field role "Refinery"|"Factory"|"Hullworks"|nil the station's role: its lines of that class run faster
 
 ---@alias LogisticsStaff "foremen"|"quartermaster"|"crewChief"|"security"
 
@@ -159,7 +159,7 @@ local Logistics = {
 ---@field losses LogisticsLoss[]
 ---@field repelled integer
 ---@field xp table<LogisticsStaff, number>
----@field role "Refinery"|"Factory"|"Drydock"|nil
+---@field role "Refinery"|"Factory"|"Hullworks"|nil
 
 ---@class LogisticsSave
 ---@field stations table<string, LogisticsStationSave> by station key
@@ -469,7 +469,7 @@ end
 ---@return boolean
 function Logistics.automatable(recipe)
     if #recipe.inputs == 0 or #recipe.outputs == 0 then return false end
-    if recipe.class == ProductionDefinition.Class.Drydock then return false end
+    if recipe.class == ProductionDefinition.Class.Hullworks then return false end
     for _, entry in ipairs(recipe.outputs) do
         if entry.item.group == "Module" or entry.item.group == "Weapon" then return false end
     end
@@ -1084,7 +1084,7 @@ end
 --- Give a station a role (or none). The first is free; changing one costs
 --- `roles.change`.
 ---@param key string
----@param role "Refinery"|"Factory"|"Drydock"|nil
+---@param role "Refinery"|"Factory"|"Hullworks"|nil
 ---@return boolean set, string|nil reason
 function Logistics:setRole(key, role)
     if not PlayerStations.isOwnedKey(key) then return false, "roles are for your own stations" end
@@ -1751,7 +1751,7 @@ end
 function Logistics.isFinal(item)
     if item.group == "Module" or item.group == "Weapon" then return true end
     for _, recipe in ipairs(Productions:getAll()) do
-        if recipe.class == ProductionDefinition.Class.Drydock and makes(recipe, item.id) > 0 then return true end
+        if recipe.class == ProductionDefinition.Class.Hullworks and makes(recipe, item.id) > 0 then return true end
     end
     return false
 end

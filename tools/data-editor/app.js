@@ -1053,7 +1053,7 @@ const RECIPE_CLASS_LABEL = {
   Powerplant: 'Power',
   Refinery: 'Refining',
   Factory: 'Manufacturing',
-  Drydock: 'Shipbuilding',
+  Hullworks: 'Shipbuilding',
 };
 function recipeClassLabel(c) { return RECIPE_CLASS_LABEL[c] || c; }
 
@@ -2312,7 +2312,7 @@ function openInlineCell(td, bucket, id, field) {
   } else if (bucket === 'recipes' && field === 'class') {
     input = document.createElement('select');
     input.className = 'cell-input';
-    ['Refinery', 'Factory', 'Drydock', 'Powerplant'].forEach(opt => {
+    ['Refinery', 'Factory', 'Hullworks', 'Powerplant'].forEach(opt => {
       const o = document.createElement('option');
       o.value = opt; o.textContent = recipeClassLabel(opt);
       if (origVal === opt) o.selected = true;
