@@ -29,6 +29,8 @@ return function(MeridianClass, D)
     local Units = require("Shared.Units")
     local Copy = require("Shared.Copy")
     local ShipModels = require("Shared.Gen.Models.ShipModels")
+    local WeaponClassData = require("Shared.Data.WeaponClassData")
+    local TurretHitModel = require("Modules.Constructs.Systems.TurretHitModel")
     local LunarOps = D.LunarOps
     local EconomyComponents = D.EconomyComponents
     local StationTradeSystem = D.StationTradeSystem
@@ -1390,10 +1392,24 @@ function Meridian:actionRefs()
     return refs
 end
 
---- Keep the flown ship's bar in step with its fit (cheap: called each frame).
+--- Keep the flown ship's bar in step with its fit (revision-driven: zero work
+--- on steady-state ticks when ship, entity, and loadout revision are unchanged).
 function Meridian:syncActionBar()
     local ship = PlayerFleet:active()
-    if ship then ActionBar.sync(ship, self:actionRefs()) end
+    if not ship then return end
+    local playerShip = self.playerShip
+    local loadout = playerShip and playerShip:isValid()
+        and playerShip:get(ConstructComponents.Loadout) or nil
+    local revision = loadout and loadout.revision or 0
+    if self._actionBarSyncShip == ship
+        and self._actionBarSyncEntity == playerShip
+        and self._actionBarSyncRevision == revision then
+        return
+    end
+    self._actionBarSyncShip = ship
+    self._actionBarSyncEntity = playerShip
+    self._actionBarSyncRevision = revision
+    ActionBar.sync(ship, self:actionRefs())
 end
 
 ---@class ActionSlotState
@@ -1404,6 +1420,46 @@ end
 ---@field active boolean
 ---@field progress number
 ---@field remaining number
+
+---@param self Meridian
+---@param index integer
+---@param ref string
+---@param name string
+---@param kind "module"|"tool"
+---@param ready boolean
+---@param active boolean
+---@param progress number
+---@param remaining number
+---@return ActionSlotState
+local function fillActionSlot(self, index, ref, name, kind, ready, active, progress, remaining)
+    local pool = self._actionSlotPool
+    if not pool then
+        pool = {}
+        self._actionSlotPool = pool
+    end
+    local slot = pool[index]
+    if not slot then
+        slot = {
+            ref = ref,
+            name = name,
+            kind = kind,
+            ready = ready,
+            active = active,
+            progress = progress,
+            remaining = remaining,
+        }
+        pool[index] = slot
+        return slot
+    end
+    slot.ref = ref
+    slot.name = name
+    slot.kind = kind
+    slot.ready = ready
+    slot.active = active
+    slot.progress = progress
+    slot.remaining = remaining
+    return slot
+end
 
 --- What is in a bar slot and what it is doing, for the HUD:
 --- { ref, name, kind ("module"|"tool"), ready, active, progress (0..1),
@@ -1425,63 +1481,59 @@ function Meridian:actionSlot(index)
             local job = self.salvageJob
             local running = job ~= nil and job.mountId == where
             local cyc = self:salvageCycle(def)
-            return {
-                ref = ref, name = def.displayName, kind = "tool", ready = true, active = running,
-                progress = running and math.min(1, job.progress / cyc) or 0,
-                remaining = running and math.max(0, cyc - job.progress) or 0,
-            }
+            return fillActionSlot(
+                self, index, ref, def.displayName, "tool", true, running,
+                running and math.min(1, job.progress / cyc) or 0,
+                running and math.max(0, cyc - job.progress) or 0
+            )
         elseif def.tool and def.tool.kind == "scoop" then
             local job = self.scoopJob
             local running = job ~= nil and job.mountId == where
             ---@type number
             local cyc = (def.tool.cycle or 1) / math.max(0.1, self:fitStat("miningRate", 1))
-            return {
-                ref = ref, name = def.displayName, kind = "tool", ready = true, active = running,
-                progress = running and math.min(1, job.progress / cyc) or 0,
-                remaining = running and math.max(0, cyc - job.progress) or 0,
-            }
+            return fillActionSlot(
+                self, index, ref, def.displayName, "tool", true, running,
+                running and math.min(1, job.progress / cyc) or 0,
+                running and math.max(0, cyc - job.progress) or 0
+            )
         elseif def.tool and def.tool.kind == "collector" then
             local job = self.collectorJob
             local running = job ~= nil and job.mountId == where
             ---@type number
             local cyc = (def.tool.cycle or 1) / math.max(0.1, self:fitStat("miningRate", 1))
-            return {
-                ref = ref, name = def.displayName, kind = "tool", ready = true, active = running,
-                progress = running and math.min(1, job.progress / cyc) or 0,
-                remaining = running and math.max(0, cyc - job.progress) or 0,
-            }
+            return fillActionSlot(
+                self, index, ref, def.displayName, "tool", true, running,
+                running and math.min(1, job.progress / cyc) or 0,
+                running and math.max(0, cyc - job.progress) or 0
+            )
         end
         local job = self.miningJob
         local running = job ~= nil and job.mountId == where
         -- A lance anchoring: the charge fills the slot
         if running and job.lance and job.deploy > 0 then
             local total = Config.game.moons.deploySeconds
-            return {
-                ref = ref, name = def.displayName, kind = "tool", ready = true, active = true,
-                progress = math.min(1, 1 - job.deploy / total), remaining = math.max(0, job.deploy),
-            }
+            return fillActionSlot(
+                self, index, ref, def.displayName, "tool", true, true,
+                math.min(1, 1 - job.deploy / total),
+                math.max(0, job.deploy)
+            )
         end
-        return {
-            ref = ref, name = def.displayName, kind = "tool", ready = true, active = running,
-            progress = running and math.min(1, job.progress / self:miningCycle(def)) or 0,
-            remaining = running and math.max(0, self:miningCycle(def) - job.progress) or 0,
-        }
+        local miningCyc = running and self:miningCycle(def) or 1
+        return fillActionSlot(
+            self, index, ref, def.displayName, "tool", true, running,
+            running and math.min(1, job.progress / miningCyc) or 0,
+            running and math.max(0, miningCyc - job.progress) or 0
+        )
     elseif kind == "module" and type(where) == "number" then
         local def = loadout:getModule(where)
         if not def then return nil end
-        for _, row in ipairs(AbilitySystem:status(self.playerShip)) do
-            if row.slot == where then
-                local cooling = not row.ready and row.cooldown > 0
-                return {
-                    ref = ref, name = def.displayName, kind = "module", ready = row.ready,
-                    active = row.active > 0,
-                    progress = cooling and (1 - row.remaining / row.cooldown) or 0,
-                    remaining = row.active > 0 and row.active or row.remaining,
-                }
-            end
-        end
-        return { ref = ref, name = def.displayName, kind = "module", ready = true, active = false,
-                 progress = 0, remaining = 0 }
+        local ready, cooldown, remaining, active = AbilitySystem:slotStatus(self.playerShip, where)
+        local cooling = not ready and cooldown > 0
+        return fillActionSlot(
+            self, index, ref, def.displayName, "module", ready, active > 0,
+            cooling and (1 - remaining / cooldown) or 0,
+            active > 0 and active or remaining
+        )
     end
     return nil
 end
@@ -1533,6 +1585,7 @@ function Meridian:toggleWeaponGroup(gIdx)
     self.weaponGroupEnabled = self.weaponGroupEnabled or { [1] = true, [2] = true, [3] = true }
     local nextState = (self.weaponGroupEnabled[gIdx] == false)
     self.weaponGroupEnabled[gIdx] = nextState
+    self._weaponMountsCachedFrame = nil
     self:syncWeaponGroups()
     if Sfx and Sfx.play then Sfx.play("ui_click", 0.55) end
     if self.notify then
@@ -1548,6 +1601,7 @@ function Meridian:cycleMountGroup(mountId)
     local cur = self.weaponGroups[mountId] or 1
     local nxt = (cur % 3) + 1
     self.weaponGroups[mountId] = nxt
+    self._weaponMountsCachedFrame = nil
     self:syncWeaponGroups()
     if Sfx and Sfx.play then Sfx.play("ui_click", 0.50) end
     if self.notify then
@@ -1581,26 +1635,77 @@ end
 ---@return WeaponMountStatus[]
 function Meridian:weaponMounts()
     local battery = self.playerBattery
-    if not battery or not battery.mountIds then return {} end
+    local playerShip = self.playerShip
+    local renderFrame = self._renderFrame
+    local list = self._weaponMountsList
+    if not list then
+        list = {}
+        self._weaponMountsList = list
+    end
+    if renderFrame ~= nil
+        and self._weaponMountsCachedFrame == renderFrame
+        and self._weaponMountsCachedBattery == battery
+        and self._weaponMountsCachedShip == playerShip
+        and self._weaponMountsCachedTarget == self.target then
+        return list
+    end
+    if not battery or not battery.mountIds then
+        for i = #list, 1, -1 do
+            list[i] = nil
+        end
+        if renderFrame ~= nil then
+            self._weaponMountsCachedFrame = renderFrame
+            self._weaponMountsCachedBattery = battery
+            self._weaponMountsCachedShip = playerShip
+            self._weaponMountsCachedTarget = self.target
+        end
+        return list
+    end
     self:syncWeaponGroups()
-    local loadout = self.playerShip and self.playerShip:isValid()
-        and self.playerShip:get(ConstructComponents.Loadout)
-    ---@type table<string, boolean>
-    local beaming = {}
-    for _, beam in ipairs(battery.beams or {}) do
-        if beam.mountId then beaming[beam.mountId] = true end
+    local playerValid = playerShip ~= nil and playerShip:isValid()
+    local loadout = playerShip and playerValid and playerShip:get(ConstructComponents.Loadout) or nil
+    local beaming = self._weaponMountsBeaming
+    local beamingKeys = self._weaponMountsBeamingKeys
+    if not beaming or not beamingKeys then
+        beaming = {}
+        beamingKeys = {}
+        self._weaponMountsBeaming = beaming
+        self._weaponMountsBeamingKeys = beamingKeys
+    else
+        for i = #beamingKeys, 1, -1 do
+            beaming[beamingKeys[i]] = nil
+            beamingKeys[i] = nil
+        end
+    end
+    local beams = battery.beams
+    if beams then
+        for i = 1, #beams do
+            local beamMountId = beams[i].mountId
+            if beamMountId and not beaming[beamMountId] then
+                beaming[beamMountId] = true
+                beamingKeys[#beamingKeys + 1] = beamMountId
+            end
+        end
     end
     local aiOn = battery.control and battery.control:isActive()
     local triggerHeld = battery.control and battery.control.triggerHeld
-    ---@type WeaponMountStatus[]
-    local list = {}
-    for _, mountId in ipairs(battery.mountIds) do
+    local pool = self._weaponMountsPool
+    if not pool then
+        pool = {}
+        self._weaponMountsPool = pool
+    end
+    ---@type Position|nil
+    local shipPos
+    local shipPosResolved = false
+    local mountIds = battery.mountIds
+    local count = 0
+    for i = 1, #mountIds do
+        local mountId = mountIds[i]
         local mount = battery.turretsById[mountId]
         local turret = mount and mount.component
         if turret then
             local def = loadout and loadout:getWeapon(mountId)
-            local ok, resolved = pcall(WeaponSystem.resolveWeapon, WeaponSystem, turret)
-            local weapon = ok and resolved or nil
+            local weapon = WeaponSystem:tryResolveWeapon(turret)
             local cooldownMax = weapon and weapon.cooldown or 0
             local cooldown = turret.cooldown or 0
             local targetEntity = battery:getMountTarget(mountId)
@@ -1628,8 +1733,6 @@ function Meridian:weaponMounts()
             else
                 state = "ready"
             end
-            local WeaponClassData = require("Shared.Data.WeaponClassData")
-            local TurretHitModel = require("Modules.Constructs.Systems.TurretHitModel")
             local profile = weapon and WeaponClassData.forWeapon(weapon) or nil
             local evalTarget = targetEntity or self.target
             ---@type string|nil
@@ -1642,8 +1745,11 @@ function Meridian:weaponMounts()
             local targetDist
             if evalTarget and evalTarget:isValid()
                 and (targetEntity ~= nil or evalTarget:get(ConstructComponents.Defense) ~= nil)
-                and self.playerShip and self.playerShip:isValid() then
-                local shipPos = self:shipPosition()
+                and playerValid then
+                if not shipPosResolved then
+                    shipPos = self:shipPosition()
+                    shipPosResolved = true
+                end
                 local tRb = evalTarget:get(PhysicsComponents.RigidBody)
                 local tBody = tRb and tRb:getRigidBody()
                 local tPos = tBody and tBody:getPos()
@@ -1652,36 +1758,84 @@ function Meridian:weaponMounts()
                     local d = math.sqrt(dx * dx + dy * dy + dz * dz)
                     targetDist = d
                     local ch, _, tag, band = TurretHitModel.hitChance(
-                        self.playerShip, evalTarget, weapon and weapon.range, nil, profile)
+                        playerShip, evalTarget, weapon and weapon.range, nil, profile)
                     rangeBand = band or TurretHitModel.rangeBand(d, profile, weapon and weapon.range)
                     lockTag = tag
                     hitPct = math.floor(ch * 100 + 0.5)
                 end
             end
-            list[#list + 1] = {
-                mountId = mountId,
-                name = def and def.name or (weapon and weapon.name) or mountId,
-                size = weapon and weapon.mountSizeClass,
-                group = gIdx,
-                enabled = groupOn,
-                classLabel = profile and profile.label or nil,
-                classKey = profile and profile.key or nil,
-                rangeBand = rangeBand,
-                lockTag = lockTag,
-                hitPct = hitPct,
-                distance = targetDist,
-                optimal = profile and profile.optimal or (weapon and weapon.range) or nil,
-                falloff = profile and profile.falloff or 0,
-                maxRange = weapon and weapon.range or nil,
-                state = state,
-                firing = firing,
-                glow = turret.shotGlow or 0,
-                progress = cooldownMax > 0 and math.max(0, math.min(1, 1 - cooldown / cooldownMax)) or 1,
-                remaining = cooldown,
-                target = targetEntity and self:contactName(targetEntity) or nil,
-                hostile = targetEntity ~= nil,
-            }
+            count = count + 1
+            local entry = pool[count]
+            local name = def and def.name or (weapon and weapon.name) or mountId
+            local size = weapon and weapon.mountSizeClass or nil
+            local classLabel = profile and profile.label or nil
+            local classKey = profile and profile.key or nil
+            local optimal = profile and profile.optimal or (weapon and weapon.range) or nil
+            local falloff = profile and profile.falloff or 0
+            local maxRange = weapon and weapon.range or nil
+            local glow = turret.shotGlow or 0
+            local progress = cooldownMax > 0 and math.max(0, math.min(1, 1 - cooldown / cooldownMax)) or 1
+            local targetName = targetEntity and self:contactName(targetEntity) or nil
+            local hostile = targetEntity ~= nil
+            if not entry then
+                entry = {
+                    mountId = mountId,
+                    name = name,
+                    size = size,
+                    group = gIdx,
+                    enabled = groupOn,
+                    classLabel = classLabel,
+                    classKey = classKey,
+                    rangeBand = rangeBand,
+                    lockTag = lockTag,
+                    hitPct = hitPct,
+                    distance = targetDist,
+                    optimal = optimal,
+                    falloff = falloff,
+                    maxRange = maxRange,
+                    state = state,
+                    firing = firing,
+                    glow = glow,
+                    progress = progress,
+                    remaining = cooldown,
+                    target = targetName,
+                    hostile = hostile,
+                }
+                pool[count] = entry
+            else
+                entry.mountId = mountId
+                entry.name = name
+                entry.size = size
+                entry.group = gIdx
+                entry.enabled = groupOn
+                entry.classLabel = classLabel
+                entry.classKey = classKey
+                entry.rangeBand = rangeBand
+                entry.lockTag = lockTag
+                entry.hitPct = hitPct
+                entry.distance = targetDist
+                entry.optimal = optimal
+                entry.falloff = falloff
+                entry.maxRange = maxRange
+                entry.state = state
+                entry.firing = firing
+                entry.glow = glow
+                entry.progress = progress
+                entry.remaining = cooldown
+                entry.target = targetName
+                entry.hostile = hostile
+            end
+            list[count] = entry
         end
+    end
+    for i = #list, count + 1, -1 do
+        list[i] = nil
+    end
+    if renderFrame ~= nil then
+        self._weaponMountsCachedFrame = renderFrame
+        self._weaponMountsCachedBattery = battery
+        self._weaponMountsCachedShip = playerShip
+        self._weaponMountsCachedTarget = self.target
     end
     return list
 end

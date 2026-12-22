@@ -81,6 +81,19 @@
 ---@field public driveJump MeridianDriveJump|nil
 ---@field public voiceState MeridianVoiceState|nil
 ---@field public scenarioData MeridianScenarioData
+---@field public _actionBarSyncShip PlayerShip|nil
+---@field public _actionBarSyncEntity Entity|nil
+---@field public _actionBarSyncRevision integer|nil
+---@field public _actionSlotPool table<integer, ActionSlotState>|nil
+---@field public _renderFrame integer|nil
+---@field public _weaponMountsCachedFrame integer|nil
+---@field public _weaponMountsCachedBattery WeaponBattery|nil
+---@field public _weaponMountsCachedShip Entity|nil
+---@field public _weaponMountsCachedTarget Entity|nil
+---@field public _weaponMountsBeaming table<string, boolean>|nil
+---@field public _weaponMountsBeamingKeys string[]|nil
+---@field public _weaponMountsPool WeaponMountStatus[]|nil
+---@field public _weaponMountsList WeaponMountStatus[]|nil
 --- A game's seed: a uint64 from the engine's RNG (boxed cdata, not a Lua
 --- number: tonumber it, or keep to + - * %, before maths that need a number),
 --- or a plain number (a fixed test seed). SaveGame.packSeed keeps it exactly.
@@ -994,6 +1007,7 @@ end
 
 ---@param data EventData
 function Meridian:onRender(data)
+    self._renderFrame = (self._renderFrame or 0) + 1
     -- The cursor's look: busy while a build or a loading screen runs
     local loading = LoadingScreen.current
     CursorManager:update(data:deltaTime(), self.buildTask ~= nil or (loading ~= nil and not loading.finished))
@@ -1431,6 +1445,7 @@ end
 
 ---@param data EventData
 function Meridian:onStateSim(data)
+    self._weaponMountsCachedFrame = nil
     if not self.playerShip or self.jump or self.buildTask then return end
     local dt = data:deltaTime()
 
@@ -1661,6 +1676,7 @@ end
 
 ---@param data EventData
 function Meridian:onStatePostSim(data)
+    self._weaponMountsCachedFrame = nil
     if not self.playerShip or self.jump or self.buildTask then return end
     -- Projectiles, beams, expired effect lights
     Profiler.Begin('Sim.Weapons.PostUpdate')

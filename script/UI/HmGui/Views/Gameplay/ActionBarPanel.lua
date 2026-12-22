@@ -25,11 +25,15 @@ local W = 84         -- a slot, HUD pixels at 1080p
 local H = 46
 local GAP = 2
 local GUNS_GAP = 14  -- between the slots and the guns, a rule in the middle
+local ActionBar = require("Modules.Constructs.Managers.ActionBar")
 local WeaponsPanel = require("UI.HmGui.Views.Gameplay.WeaponsPanel")
 local HarvestReadout = require("UI.HmGui.Views.Gameplay.HarvestReadout")
 local HudFocus = require("UI.HmGui.Components.Hud.HudFocus")
 local HudLanes = require("UI.HmGui.Components.Hud.HudLanes")
 local DRAG_START = 6 -- pixels the cursor moves before a press is a drag
+
+---@type table<integer, ActionSlotState>
+local scratchSlots = {}
 
 --- Compute the bar's design-pixel width for `nSlots` action slots and `nGuns` weapon dials.
 ---@param nSlots integer
@@ -124,9 +128,11 @@ function ActionBarPanel.render()
         press = nil
         return
     end
-    local most = require("Modules.Constructs.Managers.ActionBar").slots()
-    ---@type table<integer, ActionSlotState>
-    local slots = {}
+    local most = ActionBar.slots()
+    local slots = scratchSlots
+    for i = most + 1, #slots do
+        slots[i] = nil
+    end
     -- As many slots as there are abilities: up to the last one filled (the
     -- keys stay theirs), one more while dragging so it can move there; none
     -- with nothing to put on the bar, the guns alone in the middle
