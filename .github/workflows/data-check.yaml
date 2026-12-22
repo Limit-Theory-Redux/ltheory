@@ -49,7 +49,7 @@ permissions:
 
 jobs:
     data-check:
-        name: items, modules, recipes and the rest
+        name: Items, Modules, Recipes and the Rest
         runs-on: ubuntu-latest
         timeout-minutes: 15
         steps:
@@ -86,7 +86,7 @@ jobs:
                       "s#^([^: ]+):([0-9]+): (.*)#::error file=\1,line=\2::\3 (run: luajit tools/data-rename.lua --since $BASE --apply)#"
 
     simulation-smoke:
-        name: headless simulation smoke tests
+        name: Headless Simulation Smoke Tests
         runs-on: ubuntu-latest
         timeout-minutes: 15
         steps:

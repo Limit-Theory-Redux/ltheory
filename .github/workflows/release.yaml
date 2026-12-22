@@ -13,8 +13,8 @@ name: Release
 #   * workflow_dispatch on main with "signed" makes the same *release* a tag
 #     push would, for the version in Cargo.toml: it creates the `v<version>`
 #     tag on the commit it built, and refuses if that tag already exists.
-#     Bump the version first (Actions > Bump patch version / Bump minor
-#     version), merge that pull request, then run this.
+#     Bump the version first (Actions > Bump Patch Version / Bump Minor
+#     Version), merge that pull request, then run this.
 #
 # A version tag must name the version in Cargo.toml (tools/ci/build_version.py
 # refuses one that does not), so a release's game says the version it is
@@ -74,12 +74,13 @@ jobs:
         run: |
           set -euo pipefail
           if gh api "repos/${REPO}/git/ref/tags/${TAG}" >/dev/null 2>&1; then
-            echo "Tag ${TAG} already exists: that version was released. Bump the version first (Actions > Bump patch version / Bump minor version)." >&2
+            echo "Tag ${TAG} already exists: that version was released. Bump the version first (Actions > Bump Patch Version / Bump Minor Version)." >&2
             exit 1
           fi
           echo "Releasing ${TAG}."
 
   build-platforms:
+    name: Build Platforms
     needs: gen-build-version
     if: (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
     uses: ./.github/workflows/_build-platforms.yaml
@@ -90,7 +91,7 @@ jobs:
       CRASH_UPLOAD_KEY: ${{ secrets.CRASH_UPLOAD_KEY }}
 
   release:
-    name: New release
+    name: New Release
     if: (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
     # The environment is where the signing key lives. A nightly reads nothing
     # from it; a tagged release needs GAME_SIGNING_PRIVATE_KEY to be set here.

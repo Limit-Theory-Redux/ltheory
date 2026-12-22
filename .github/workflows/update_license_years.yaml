@@ -18,6 +18,7 @@ permissions: {}
 
 jobs:
   update-license-years:
+    name: Update License Years
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

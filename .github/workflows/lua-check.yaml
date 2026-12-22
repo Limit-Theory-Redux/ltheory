@@ -90,7 +90,7 @@ permissions:
 
 jobs:
     lua-fast-checks:
-        name: Lua fast checks & luacheck
+        name: Lua Fast Checks & Luacheck
         runs-on: ubuntu-latest
         timeout-minutes: 10
         steps:
@@ -131,7 +131,7 @@ jobs:
               run: luacheck script tools engine/lib/phx/script/ffi_ext --config .luacheckrc --no-color --codes
 
     lua-typecheck:
-        name: Lua type analysis (lua-language-server)
+        name: Lua Type Analysis (LuaLS)
         runs-on: ubuntu-latest
         timeout-minutes: 20
         steps:
@@ -169,7 +169,7 @@ jobs:
                   python3 tools/ci/lua_check.py --mode "$MODE" --no-unknown-scope "$NO_UNKNOWN_SCOPE" --checklevel Warning --skip-luacheck
 
     lua-check:
-        name: luacheck & lua-language-server
+        name: Luacheck & LuaLS
         needs: [lua-fast-checks, lua-typecheck]
         if: always()
         runs-on: ubuntu-latest
