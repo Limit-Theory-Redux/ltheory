@@ -23,8 +23,7 @@ function Loader.defineType()
 
     do -- Global Symbol Table
         WorkerId = {
-            Echo               = 0,
-            EngineWorkersCount = 1,
+            EngineWorkersCount = 0,
 
             ToString           = libphx.WorkerId_ToString,
         }
