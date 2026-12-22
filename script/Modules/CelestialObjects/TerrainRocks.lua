@@ -241,7 +241,7 @@ function TerrainRocks:make(terrain, terrainAtlas)
         p.centreHi.z, p.centreLo.z = split(s.dz)
         p.sizes.x, p.sizes.y = tier.least, tier.most
         p.sizes.z, p.sizes.w = look.rocks or 0, math.max(look.rocksRough or 0, look.rocks or 0)
-        p.place.x, p.place.y = s.ix % 4096, s.iy % 4096
+        p.place.x, p.place.y, p.place.w = s.ix % 4096, s.iy % 4096, math.min(4096, 2 ^ s.level)
         p.place.z = (s.face - 1) * 65536 + math.floor(s.ix / 4096) * 256 + math.floor(s.iy / 4096)
         p.weather.x, p.weather.y = look.ice or 0, climate and mp and mp.hasClimate or 0
         p.weather.z, p.weather.w = mp and mp.climateRelief or 0, mp and mp.season or 0

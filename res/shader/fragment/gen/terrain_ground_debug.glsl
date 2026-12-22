@@ -1,4 +1,5 @@
 #include fragment
+#include draw_block
 #include terrain_place
 
 /* -- Where things stand on a terrain patch, debug view ------------------------------
