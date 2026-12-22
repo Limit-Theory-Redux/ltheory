@@ -23,7 +23,8 @@ end
 Style.rgb = rgb
 
 -- The docked layouts' palette: deep-space ground, glass panels, a blue hologram accent, green for
--- money in and up, red for money out and down, amber for warnings, violet and gold for missions.
+-- money in and up, red for money out and down, amber for warnings, violet for where a mission
+-- points and gold for its end.
 Style.Color = {
     Void = rgb("0a0e13"),
     Rail = rgb("0d141b"),
@@ -51,7 +52,6 @@ Style.Color = {
     GoHi = rgb("46a368"),
     -- Missions: violet marks what a mission asks for, gold its end.
     Mission = rgb("b48cff"),
-    MissionDim = rgb("b48cff", 0.16),
     Gold = rgb("f2c46d"),
     GoldDim = rgb("f2c46d", 0.16),
     Clear = Color(0, 0, 0, 0),

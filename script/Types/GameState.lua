@@ -102,6 +102,7 @@ GameState.ui = {
     hudMissions                      = Config.ui.general.hudMissions,
     tutorials                        = Config.ui.general.tutorials,
     devTools                         = Config.ui.general.devTools,
+    perfPanel                        = Config.ui.general.perfPanel,
 
     -- Trackers
     showTrackers                     = Config.ui.general.showTrackers,

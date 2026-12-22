@@ -25,7 +25,7 @@ end)
 
 function MiningEffectsSystem:registerVars()
     self.profiler = QuickProfiler("MiningEffectsSystem", false, false)
-    self.rng = RNG.FromTime()
+    self.rng = require("Shared.Helpers.SimRandom").get("MiningEffectsSystem")
     -- Off where nobody sees them (a simulation without rendering): the effects cost the frame only.
     self.enabled = true
     self.time = 0

@@ -305,10 +305,6 @@ local function modesPage(resetButton)
     }
     rows[#rows + 1] = ruleLine(440)
     for i, id in ipairs(HudProfile.ELEMENTS) do rows[#rows + 1] = elementRow(i, id) end
-    rows[#rows + 1] = UIComponent.MenuLabel {
-        x = COLUMNS.element, y = ROWS.top + #HudProfile.ELEMENTS * ROWS.pitch + 2, size = 19, font = "regular",
-        color = C.dim, text = "The sensor's elements show only in the Sensor Testbed."
-    }
     rows[#rows + 1] = resetButton
     rows[#rows + 1] = shareButtons()
     rows[#rows + 1] = editHudButton()
