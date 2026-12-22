@@ -634,9 +634,10 @@ Reputation:set(hailFaction, -1.0)
 local kHostile = Comms.selectStationHail(mockGame, dock)
 check(kHostile == "station_hostile", "hostile standing selects station_hostile")
 
--- Revealed hideout -> station_hideout
-local kHideout = Comms.selectStationHail(mockGame, { faction = hailFaction, hideout = true, revealed = true })
-check(kHideout == "station_hideout", "revealed hideout selects station_hideout")
+-- Revealed hideout -> station_hideout (no generic station voice overlay)
+local kHideout, vHideout = Comms.selectStationHail(mockGame, { faction = hailFaction, hideout = true, revealed = true })
+check(kHideout == "station_hideout" and vHideout == false,
+    "revealed hideout selects station_hideout with useVoiceOverlay = false")
 
 -- ---------------------------------------------------------------------------
 -- Test 7: All base buckets in res/data/comms.toml have >= 5 templates
@@ -729,6 +730,414 @@ check(#thinBuckets == 0, "all base buckets contain >= 5 templates"
 check(badTemplateCount == 0, "zero base templates render raw braces or 'unknown'")
 check(baseEthosTokenCount == 0, "zero base templates contain {ethos}")
 check(baseGrammarErrors == 0, "all base templates render grammatically across all rank and warStatus states")
+
+-- ---------------------------------------------------------------------------
+-- Test 8: Full reachability across all 15 doctrines & 63 base buckets
+-- ---------------------------------------------------------------------------
+print("Test 8: Full reachability across all 15 doctrines and 63 base buckets")
+CommsData.reload()
+local reachData = CommsData.load()
+
+-- Live runtime voiceCategory bindings per base bucket path
+---@type table<string, string|nil>
+local liveVoiceCategoryByPath = {
+    ["hail.station_friendly"] = "station",
+    ["hail.station_neutral"] = "station",
+    ["hail.security_friendly"] = "ship",
+    ["hail.security_neutral"] = "ship",
+    ["hail.trader_friendly"] = "ship",
+    ["hail.trader_neutral"] = "ship",
+    ["hail.pirate_neutral"] = "ship",
+    ["hail.pirate_friendly"] = "ship",
+    ["distress.victim_trader"] = "distress",
+    ["distress.victim_miner"] = "distress",
+    ["distress.victim_generic"] = "distress",
+    ["bounty.taunts_engage"] = "bounty",
+    ["contracts.briefings.generic"] = "contract",
+}
+
+---@type { path: string, section: string, key: string, subkey: string|nil, list: string[] }[]
+local baseBuckets = {}
+---@param tbl table<string, string[]|table<string, string[]>>
+---@param section string
+---@param key string|nil
+local function collectBaseBuckets(tbl, section, key)
+    for k, v in pairs(tbl) do
+        if type(v) == "table" then
+            local list = v --[[@as string[] ]]
+            if type(list[1]) == "string" then
+                local bucketKey = key or tostring(k)
+                local subkey = key and tostring(k) or nil
+                local path = subkey and (section .. "." .. bucketKey .. "." .. subkey) or (section .. "." .. bucketKey)
+                baseBuckets[#baseBuckets + 1] = {
+                    path = path,
+                    section = section,
+                    key = bucketKey,
+                    subkey = subkey,
+                    list = list,
+                }
+            else
+                collectBaseBuckets(v --[[@as table<string, string[]|table<string, string[]>>]], section, tostring(k))
+            end
+        end
+    end
+end
+for section, tbl in pairs(reachData) do
+    if section ~= "voice" then
+        collectBaseBuckets(tbl --[[@as table<string, string[]|table<string, string[]>>]], tostring(section), nil)
+    end
+end
+check(#baseBuckets == 63, string.format("collected all 63 base buckets for reachability check (got %d)", #baseBuckets))
+
+local shadowedBuckets = 0
+local unreachableBaseTemplates = 0
+local unreachableVoiceTemplates = 0
+local deterministicOk = true
+
+for _, arch in ipairs(allArchs) do
+    local vt = arch.voiceTag
+    ---@type table<string, table<string, boolean>>
+    local seenVoiceByCat = {}
+    for _, cat in ipairs(voiceCategories) do
+        seenVoiceByCat[cat] = {}
+    end
+
+    for _, b in ipairs(baseBuckets) do
+        local voiceCat = liveVoiceCategoryByPath[b.path]
+        local resolved = CommsData.voicedBucket(vt, b.section, b.key, b.subkey, voiceCat)
+        ---@type table<string, boolean>
+        local inPool = {}
+        for _, tpl in ipairs(resolved) do
+            inPool[tpl] = true
+            if voiceCat and seenVoiceByCat[voiceCat] then
+                seenVoiceByCat[voiceCat][tpl] = true
+            end
+        end
+        local missingAny = false
+        for _, tpl in ipairs(b.list) do
+            if not inPool[tpl] then
+                missingAny = true
+                unreachableBaseTemplates = unreachableBaseTemplates + 1
+            end
+        end
+        if missingAny then
+            shadowedBuckets = shadowedBuckets + 1
+        end
+        -- Determinism check on Comms.pick across the resolved pool
+        local p1 = Comms.pick(resolved, vt .. ":" .. b.path .. ":seed", "fallback")
+        local p2 = Comms.pick(resolved, vt .. ":" .. b.path .. ":seed", "fallback")
+        if p1 ~= p2 or not inPool[p1] then
+            deterministicOk = false
+        end
+    end
+
+    local vNode = reachData.voice and (reachData.voice[vt] --[[@as table<string, string[]>|nil]])
+    for _, cat in ipairs(voiceCategories) do
+        local vList = vNode and vNode[cat] or {}
+        for _, vTpl in ipairs(vList) do
+            if not seenVoiceByCat[cat][vTpl] then
+                unreachableVoiceTemplates = unreachableVoiceTemplates + 1
+                print("    unreachable voice template for " .. vt .. "." .. cat .. ": " .. vTpl)
+            end
+        end
+    end
+end
+
+check(shadowedBuckets == 0, string.format("0 of 63 base buckets are shadowed across all 15 doctrines (shadowed=%d)", shadowedBuckets))
+check(unreachableBaseTemplates == 0,
+    string.format("all base templates are reachable across all 15 doctrines (missing=%d)", unreachableBaseTemplates))
+check(unreachableVoiceTemplates == 0,
+    string.format("all doctrine voice overlay templates across all 5 categories remain reachable (missing=%d)", unreachableVoiceTemplates))
+check(deterministicOk, "Comms.pick selects deterministically across merged base + voice pools")
+
+-- Verify hail.bounty is NOT shadowed by voice.<vt>.bounty when voiceCategory is nil
+local bountyHailBase = CommsData.bucket("hail", "bounty")
+local bountyHailVoiced = CommsData.voicedBucket("corsair", "hail", "bounty", nil, nil)
+check(#bountyHailVoiced == #bountyHailBase and bountyHailVoiced[1] == bountyHailBase[1],
+    "hail.bounty is not shadowed by generic voice.<tag>.bounty category key")
+
+-- Verify exact voice.<vt>.<key>[.<subkey>] overrides still work when authored
+local cachedData = CommsData.load()
+local garrisonVoice = cachedData.voice and (cachedData.voice["garrison"] --[[@as table<string, string[]|table<string, string[]>>|nil]])
+if garrisonVoice then
+    garrisonVoice["station_neutral"] = { "EXACT_STATION_OVERRIDE" }
+    garrisonVoice["briefings"] = { courier = { "EXACT_COURIER_OVERRIDE" } }
+    local exactFlat = CommsData.voicedBucket("garrison", "hail", "station_neutral", nil, "station")
+    local exactNested = CommsData.voicedBucket("garrison", "contracts", "briefings", "courier", nil)
+    check(#exactFlat == 1 and exactFlat[1] == "EXACT_STATION_OVERRIDE",
+        "exact voice.<tag>.<key> override still takes direct precedence when authored")
+    check(#exactNested == 1 and exactNested[1] == "EXACT_COURIER_OVERRIDE",
+        "exact voice.<tag>.<key>.<subkey> override still takes direct precedence when authored")
+end
+CommsData.reload()
+
+-- ---------------------------------------------------------------------------
+-- Test 9: Contract briefings, accept debriefs, escort boss taunts & pirate hails
+-- ---------------------------------------------------------------------------
+print("Test 9: Contract briefings, escort boss taunts, and standing-critical hails")
+local savedLore9 = testPolity.lore
+local contractKinds = { "courier", "procure", "mining", "escort", "salvage", "survey", "raid", "hit", "smuggle" }
+local contractBriefingsOk = true
+local contractAcceptOk = true
+local escortBossOk = true
+local hostilePirateOk = true
+
+local loggedLines = {} ---@type string[]
+local captureGame = ({
+    currentSystemId = 1,
+    galaxy = g1,
+    simTime = 1000,
+    logMessage = function(_, line)
+        loggedLines[#loggedLines + 1] = line
+    end,
+}) --[[@as Meridian]]
+
+for _, arch in ipairs(allArchs) do
+    testPolity.lore = PolityDoctrines.buildLore(arch, RNG.Create(17), {
+        name = "Test Polity", short = "Test", capital = "Prime", trooper = "Warden",
+    })
+    local vt = arch.voiceTag
+    local vContract = CommsData.bucket("voice", vt, "contract")
+    local vBounty = CommsData.bucket("voice", vt, "bounty")
+    local vShip = CommsData.bucket("voice", vt, "ship")
+
+    -- All 9 specific contract kinds must use their own kind-specific bucket, never voice.<tag>.contract
+    for _, kind in ipairs(contractKinds) do
+        local kindBase = CommsData.bucket("contracts", "briefings", kind)
+        ---@type table<string, boolean>
+        local allowed = {}
+        local fakeContract = ({
+            id = "c-" .. vt .. "-" .. kind,
+            kind = kind,
+            title = "Job " .. kind,
+            tier = 2,
+            tierName = "Regional",
+            issuerKey = "1:1",
+            issuerSystem = 1,
+            issuerFaction = testPolity.id,
+            issuerLabel = "Alpha Hub",
+            destKey = "2:1",
+            destLabel = "Beta Gate",
+            convoy = "Iron Mule",
+            markName = "Red Fang",
+            siteName = "Derelict-4",
+            siteArchetype = "wreck",
+            reward = 5000,
+            goal = 3,
+        }) --[[@as Contract]]
+        local ctxTokens = Comms.context(captureGame, {
+            systemId = 1,
+            callsign = fakeContract.convoy,
+            faction = testPolity.id,
+            station = fakeContract.issuerLabel,
+            target = fakeContract.markName,
+            tier = fakeContract.tierName,
+            reward = require("Modules.Economy.Managers.PlayerWallet").format(fakeContract.reward),
+            count = fakeContract.goal,
+            convoy = fakeContract.convoy,
+            destination = fakeContract.destLabel,
+            archetype = fakeContract.siteArchetype,
+        })
+        for _, tpl in ipairs(kindBase) do
+            allowed[Comms.format(tpl, ctxTokens)] = true
+        end
+        for trial = 1, 6 do
+            fakeContract.title = "Job " .. kind .. " #" .. trial
+            local briefing = Comms.contractBriefing(captureGame, fakeContract)
+            if not allowed[briefing] then
+                contractBriefingsOk = false
+                print("    unexpected briefing for " .. vt .. "/" .. kind .. ": " .. briefing)
+                break
+            end
+        end
+    end
+
+    -- Contract accept debrief must use contracts.debriefs.accept, never voice.<tag>.contract
+    Comms.reset()
+    loggedLines = {}
+    local acceptContract = ({
+        id = "acc-" .. vt,
+        kind = "courier",
+        title = "Accept Test",
+        tier = 1,
+        tierName = "Local",
+        issuerKey = "1:1",
+        issuerSystem = 1,
+        issuerFaction = testPolity.id,
+        issuerLabel = "Alpha Hub",
+        destLabel = "Beta Gate",
+        reward = 2500,
+    }) --[[@as Contract]]
+    Comms.emitContractEvent(captureGame, acceptContract, "accept")
+    local acceptLine = loggedLines[#loggedLines] or ""
+    for _, vTpl in ipairs(vContract) do
+        local prefix = vTpl:match("^([^:]+:)")
+        if prefix and acceptLine:find(prefix, 1, true) and not acceptLine:find("Dispatch:", 1, true) then
+            contractAcceptOk = false
+            print("    accept debrief used voice.contract for " .. vt .. ": " .. acceptLine)
+        end
+    end
+    local acceptBucket = CommsData.voicedBucket(vt, "contracts", "debriefs", "accept", nil)
+    local acceptBase = CommsData.bucket("contracts", "debriefs", "accept")
+    if #acceptBucket ~= #acceptBase then
+        contractAcceptOk = false
+    end
+
+    -- Escort wave_boss_taunt must never select voice.<tag>.bounty
+    Comms.reset()
+    loggedLines = {}
+    local escortContract = ({
+        id = "esc-" .. vt,
+        kind = "escort",
+        title = "Escort Test",
+        tier = 2,
+        tierName = "Regional",
+        issuerKey = "1:1",
+        issuerSystem = 1,
+        issuerFaction = testPolity.id,
+        issuerLabel = "Alpha Hub",
+        destLabel = "Beta Gate",
+        convoy = "Starlight-7",
+        reward = 6000,
+    }) --[[@as Contract]]
+    local bossBucket = CommsData.voicedBucket(vt, "escort", "wave_boss_taunt", nil, nil)
+    local bossBase = CommsData.bucket("escort", "wave_boss_taunt")
+    if #bossBucket ~= #bossBase then
+        escortBossOk = false
+    end
+    ---@type table<string, boolean>
+    local bountySet = {}
+    for _, tpl in ipairs(vBounty) do bountySet[tpl] = true end
+    for _, tpl in ipairs(bossBucket) do
+        if bountySet[tpl] then
+            escortBossOk = false
+        end
+    end
+    Comms.emitEscortComms(captureGame, escortContract, "wave_boss_taunt", {
+        wave = 1,
+        totalWaves = 2,
+        boss = ({ label = "Dread Claw", faction = testPolity.id }) --[[@as NpcRecord]],
+    })
+    if #loggedLines == 0 then
+        escortBossOk = false
+    end
+
+    -- Hostile pirate hail (voiceCategory = nil) must never select voice.<tag>.ship
+    local hostileBucket = CommsData.voicedBucket(vt, "hail", "pirate_hostile", nil, nil)
+    local hostileBase = CommsData.bucket("hail", "pirate_hostile")
+    if #hostileBucket ~= #hostileBase then
+        hostilePirateOk = false
+    end
+    ---@type table<string, boolean>
+    local shipSet = {}
+    for _, tpl in ipairs(vShip) do shipSet[tpl] = true end
+    for _, tpl in ipairs(hostileBucket) do
+        if shipSet[tpl] then
+            hostilePirateOk = false
+        end
+    end
+end
+testPolity.lore = savedLore9
+
+check(contractBriefingsOk, "Comms.contractBriefing returns kind-specific templates for all 9 contract kinds across all 15 doctrines")
+check(contractAcceptOk, "Comms.emitContractEvent('accept') uses contracts.debriefs.accept rather than voice.<tag>.contract")
+check(escortBossOk, "Comms.emitEscortComms('wave_boss_taunt') never selects voice.<tag>.bounty templates")
+check(hostilePirateOk, "hostile pirate hails select from hail.pirate_hostile rather than voice.<tag>.ship")
+
+-- ---------------------------------------------------------------------------
+-- Test 10: NPC border raids & AI war escalations route throttled news to MarketNews
+-- ---------------------------------------------------------------------------
+print("Test 10: Polities NPC border raids and AI war escalations in MarketNews")
+local MarketNews = require("Modules.Economy.Managers.MarketNews")
+MarketNews:reset()
+Polities:reset()
+local gNews = makeGalaxy(29)
+Polities:generate(gNews, 29, nil, 1)
+
+local newsGame = ({
+    simTime = 1200,
+    logMessage = function() end,
+}) --[[@as Meridian]]
+
+---@type { text: string, systemId: integer|nil, urgent: boolean|string|nil }[]
+local polDispatches = {}
+local savedAnnounce = Polities.announce
+---@param text string
+---@param color number[]
+---@param systemId integer|nil
+---@param urgent boolean|string|nil
+Polities.announce = function(text, color, systemId, urgent)
+    polDispatches[#polDispatches + 1] = { text = text, systemId = systemId, urgent = urgent }
+    if not urgent then
+        MarketNews:post(newsGame, systemId, text, color)
+    end
+end
+
+-- Run border-war ticks and verify NPC raids post at most 1 raid dispatch per round into MarketNews
+local totalRaidNews = 0
+local maxRaidNewsInSingleRound = 0
+for i = 1, 20 do
+    local before = #polDispatches
+    Polities:tick(RNG.Create(900 + i * 131))
+    local roundRaids = 0
+    for j = before + 1, #polDispatches do
+        local d = polDispatches[j]
+        if d.systemId ~= nil and d.urgent == nil then
+            -- Exclude territory capture headlines (which set h.since == Polities.rounds)
+            local h = Polities.hold[d.systemId]
+            if h and h.lastRaidRound == Polities.rounds and h.since ~= Polities.rounds then
+                roundRaids = roundRaids + 1
+                totalRaidNews = totalRaidNews + 1
+            end
+        end
+    end
+    if roundRaids > maxRaidNewsInSingleRound then
+        maxRaidNewsInSingleRound = roundRaids
+    end
+end
+check(totalRaidNews > 0, string.format("NPC-vs-NPC border raids surface in MarketNews (%d dispatches over 20 rounds)", totalRaidNews))
+check(maxRaidNewsInSingleRound <= 1,
+    string.format("NPC raid dispatches are strictly capped per round (max=%d <= 1)", maxRaidNewsInSingleRound))
+
+-- Force a bordering AI pair into "rivalry" with low exhaustion and run updateDiplomacy until escalation to "war"
+local escPairA, escPairB = nil, nil
+for sysId, h in pairs(Polities.hold) do
+    local ownerA = Polities.byId[h.owner]
+    if ownerA and not ownerA.isPlayer then
+        for _, nb in ipairs(Polities.adjacent[sysId] or {}) do
+            local ownerB = Polities.byId[Polities.hold[nb].owner]
+            if ownerB and not ownerB.isPlayer and ownerB.id ~= ownerA.id then
+                escPairA, escPairB = ownerA, ownerB
+                break
+            end
+        end
+    end
+    if escPairA then break end
+end
+check(escPairA ~= nil and escPairB ~= nil, "found bordering AI polity pair for war escalation test")
+local warEscalationNews = 0
+if escPairA and escPairB then
+    Polities:setStance(escPairA.id, escPairB.id, "rivalry")
+    Polities.warExhaustion[escPairA.id] = 0
+    Polities.warExhaustion[escPairB.id] = 0
+    local beforeEsc = #MarketNews.items
+    for i = 1, 40 do
+        Polities.rounds = Polities.rounds + 1
+        Polities:updateDiplomacy(RNG.Create(4200 + i * 53))
+        if Polities:stance(escPairA.id, escPairB.id) == "war" then
+            break
+        end
+    end
+    check(Polities:stance(escPairA.id, escPairB.id) == "war", "bordering AI rivalry escalates to war")
+    for idx = beforeEsc + 1, #MarketNews.items do
+        local item = MarketNews.items[idx]
+        if item.systemId == nil and item.text:lower():find("war", 1, true) then
+            warEscalationNews = warEscalationNews + 1
+        end
+    end
+end
+check(warEscalationNews > 0, "AI rivalry-to-war escalation posts a non-urgent dispatch into MarketNews")
+Polities.announce = savedAnnounce
 
 print(string.format("\ntest-polity-war-bridge-and-comms: %d passed, %d failed", passed, failed))
 if failed > 0 then os.exit(1) end

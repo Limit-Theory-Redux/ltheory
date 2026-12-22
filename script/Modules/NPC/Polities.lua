@@ -940,6 +940,11 @@ function Polities:updateDiplomacy(rng)
                         if rng:getUniform() < clamp01(baseEsc * agg) then
                             rel.stance = "war"
                             rel.since = self.rounds
+                            self:say(
+                                string.format("Border tensions erupted into open war between %s and %s.", pa.name, pb.name),
+                                pa.color,
+                                nil
+                            )
                         elseif pa.kind == SECURITY and pb.kind == SECURITY and rng:getUniform() < dc.deescalateRealm then
                             rel.stance = "pact"
                             rel.since = self.rounds
@@ -1689,6 +1694,8 @@ function Polities:tick(rng)
     end
 
     -- Campaigns: a strike on one system across the border against an active war enemy
+    ---@type { text: string, color: number[], systemId: integer, hit: number }[]
+    local npcRaidCandidates = {}
     for _, polity in ipairs(self.list) do
         local strike = polity.kind == PIRATE and c.raids or c.purges
         local pMod = self:modifiersOf(polity)
@@ -1782,8 +1789,32 @@ function Polities:tick(rng)
                             polity.name, sysName, lossPts)
                     self:say(msg, { 1.0, 0.38, 0.30 }, t.id, true)
                 else
-                    Log.Info("Polities: %s (-%.2f)", raidLine or (polity.name .. " strikes " .. sysName), hit)
+                    local msg = raidLine or string.format("%s raided %s.", polity.name, sysName)
+                    if hit > 0 then
+                        npcRaidCandidates[#npcRaidCandidates + 1] = {
+                            text = msg,
+                            color = polity.color,
+                            systemId = t.id,
+                            hit = hit,
+                        }
+                    else
+                        Log.Info("Polities: %s (-%.2f)", msg, hit)
+                    end
                 end
+            end
+        end
+    end
+
+    -- Surface at most one NPC-vs-NPC border raid per round into MarketNews
+    -- (rotating deterministically by round so realms and clans share coverage
+    -- without disturbing the border-war RNG stream or flooding the news buffer).
+    if #npcRaidCandidates > 0 then
+        local pickedIdx = ((math.max(1, self.rounds) - 1) % #npcRaidCandidates) + 1
+        for i, cand in ipairs(npcRaidCandidates) do
+            if i == pickedIdx then
+                self:say(cand.text, cand.color, cand.systemId, nil)
+            else
+                Log.Info("Polities: %s (-%.2f)", cand.text, cand.hit)
             end
         end
     end

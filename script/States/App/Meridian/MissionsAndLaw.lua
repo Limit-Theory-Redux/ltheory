@@ -911,7 +911,6 @@ function Meridian:hailTarget(demandCargo)
         or bucketKey == "trader_friendly"
         or bucketKey == "pirate_neutral"
         or bucketKey == "pirate_friendly"
-        or bucketKey == "pirate_hostile"
     local tpl = Comms.pick(
         CommsData.voicedBucket(Comms.voiceTag(record.faction), "hail", bucketKey, nil, useShipVoice and "ship" or nil),
         seed,
