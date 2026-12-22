@@ -70,7 +70,7 @@ function Demand:reset()
     self.nextProject = nil
     self.clock = 0
     self.tick = nil
-    self.stats = { population = 0, upkeep = 0, wear = 0, construction = 0, unmet = 0, built = 0, shippedIn = 0 }
+    self.stats = { population = 0, upkeep = 0, wear = 0, construction = 0, exoticOps = 0, unmet = 0, built = 0, shippedIn = 0 }
 end
 Demand:reset()
 
@@ -320,6 +320,42 @@ function Demand:fund(station, name, needs, room)
     require("Modules.Economy.Systems.StationTradeSystem"):invalidate(station)
 end
 
+--- High-tech station operations consume surplus exotic gases and flux above
+--- `exoticOps.keep * targetStock` without affecting population `unmet`.
+---@param self Demand
+---@param station StationEntity
+---@param site DemandSite
+---@param hours number
+local function consumeExoticOps(self, station, site, hours)
+    local ops = cfg().exoticOps
+    if not ops or not ops.basket or hours <= 0 then return end
+    local scale = (ops.byArchetype and ops.byArchetype[station.stationArchetype or ""]) or 0
+    if scale <= 0 then return end
+    local stock = station:get(Economy.Stock)
+    if not stock then return end
+    local StationTradeSystem = require("Modules.Economy.Systems.StationTradeSystem")
+    local keep = ops.keep or 0.5
+    for _, entry in ipairs(ops.basket) do
+        local id = idOf(entry[1])
+        if id then
+            local target = StationTradeSystem:targetStock(station, id)
+            local spare = math.floor(stock:count(id) - target * keep)
+            if spare > 0 then
+                local owed = (site.acc[id] or 0) + entry[2] * scale * hours
+                local whole = math.floor(owed)
+                site.acc[id] = owed - whole
+                local take = math.min(whole, spare)
+                if take >= 1 then
+                    local taken = stock:remove(id, take)
+                    self.stats.exoticOps = (self.stats.exoticOps or 0) + taken * priceOf(id)
+                end
+            else
+                site.acc[id] = 0
+            end
+        end
+    end
+end
+
 --- A station's people for `hours`: they use their basket, then come or go.
 ---@param self Demand
 ---@param station StationEntity
@@ -346,6 +382,7 @@ local function feed(self, station, hours)
     local change = site.unmet < 0.05 and pop.grow * hours or -pop.shrink * site.unmet * hours
     site.population = math.max(site.base * pop.min,
         math.min(site.room, site.population * (1 + change)))
+    consumeExoticOps(self, station, site, hours)
 end
 
 --- The builders for `hours`: what has come in of each bill goes into the

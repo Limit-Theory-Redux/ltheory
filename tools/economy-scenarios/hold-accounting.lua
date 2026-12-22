@@ -96,12 +96,13 @@ function HoldAccounting.addByName(actor, Items, itemName, units)
     return HoldAccounting.add(actor, def.id, units), def
 end
 
---- Sell every item in `actor.hold` at the best bid (or highest basePrice
---- fallback) across `ctx.homeStations`, updating `actor.earned` and
---- `actor.scrapped`, and enforcing `actor.scrapped <= actor.harvested`.
+--- Sell every item in `actor.hold` across `ctx.homeStations` (best open bid
+--- first, then highest basePrice fallback), handling partial fills when a
+--- station's overflow storage is full. Updates `actor.earned` and
+--- `actor.scrapped` and enforces `actor.scrapped <= actor.harvested`.
 ---@param actor EconomySimActor
 ---@param ctx EconomySimContext
----@return integer earnedDelta, integer scrappedDelta
+---@return integer earnedDelta, integer scrappedDelta, integer unsoldDelta
 function HoldAccounting.sellAllAtBest(actor, ctx)
     local MarketSystem = ctx.MarketSystem
     local StationTradeSystem = ctx.StationTradeSystem
@@ -110,32 +111,36 @@ function HoldAccounting.sellAllAtBest(actor, ctx)
 
     ctx.useStore(actor.hold)
     local rows = actor.hold:list()
-    local earnedDelta, scrappedDelta = 0, 0
+    local earnedDelta, scrappedDelta, unsoldDelta = 0, 0, 0
     for _, row in ipairs(rows) do
-        if row.units > 0 then
-            ---@type HeadlessEntity|nil, number|nil, HeadlessEntity|nil, number|nil
-            local best, bestBid, bestBase, bestValue
+        local itemId = row.item.id
+        local remaining = actor.hold:count(itemId)
+        if remaining > 0 then
+            ---@type { station: HeadlessEntity, bid: number, value: number }[]
+            local candidates = {}
             for _, station in ipairs(homeStations) do
-                local bid = MarketSystem:quote(station, row.item.id).bid
-                if bid and (not bestBid or bid > bestBid) then
-                    best, bestBid = station, bid
-                end
-                local value = StationTradeSystem:basePrice(station, row.item.id)
-                if not bestValue or value > bestValue then
-                    bestBase, bestValue = station, value
-                end
+                local bid = MarketSystem:quote(station, itemId).bid or 0
+                local value = StationTradeSystem:basePrice(station, itemId)
+                candidates[#candidates + 1] = { station = station, bid = bid, value = value }
             end
-            best = best or bestBase
-            if best then
+            table.sort(candidates, function(a, b)
+                if a.bid ~= b.bid then return a.bid > b.bid end
+                return a.value > b.value
+            end)
+            for _, cand in ipairs(candidates) do
+                if remaining <= 0 then break end
+                local station = cand.station
                 local before = PlayerWallet:get()
-                local result = MarketSystem:sellAtMarket(best, best.marketKey, row.item.id, row.units)
+                local result = MarketSystem:sellAtMarket(station, station.marketKey, itemId, remaining)
                 local delta = PlayerWallet:get() - before
                 local scrapped = result.scrapped or 0
                 actor.earned = (actor.earned or 0) + delta
                 actor.scrapped = (actor.scrapped or 0) + scrapped
                 earnedDelta = earnedDelta + delta
                 scrappedDelta = scrappedDelta + scrapped
+                remaining = actor.hold:count(itemId)
             end
+            unsoldDelta = unsoldDelta + remaining
         end
     end
     ctx.useStore(nil)
@@ -147,7 +152,7 @@ function HoldAccounting.sellAllAtBest(actor, ctx)
             tostring(actor.name or "actor"), actor.scrapped or 0, harvested
         ))
     end
-    return earnedDelta, scrappedDelta
+    return earnedDelta, scrappedDelta, unsoldDelta
 end
 
 return HoldAccounting

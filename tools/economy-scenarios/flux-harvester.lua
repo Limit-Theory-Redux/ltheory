@@ -65,19 +65,25 @@ function FluxHarvester.update(actor, dt, ctx)
     local intensity = 1.6 -- realistic sustainable proximity without losing shields
     local unitsPerCycle = math.max(1, math.floor(2 * intensity + 0.5))
     local cycleSec = 5.0 / (0.75 + 0.25 * intensity)
-    local cap = math.max(1, math.floor(Config.game.cargo.holdCapacity / math.max(1, def.mass)))
-    local cycles = math.ceil(cap / unitsPerCycle)
-
-    HoldAccounting.add(actor, def.id, cap)
-    if sec then
-        local secUnits = math.floor(cycles * 0.40)
-        if secUnits > 0 then
-            HoldAccounting.add(actor, sec.id, secUnits)
+    local room = math.floor(actor.hold:getRoomFor(def.id))
+    local cap = math.min(room, math.max(1, math.floor(Config.game.cargo.holdCapacity / math.max(1, def.mass))))
+    local cycles = 0
+    local added = 0
+    if cap >= 1 then
+        cycles = math.ceil(cap / unitsPerCycle)
+        added = HoldAccounting.add(actor, def.id, cap)
+        if sec then
+            local secUnits = math.floor(cycles * 0.40)
+            if secUnits > 0 then
+                HoldAccounting.add(actor, sec.id, secUnits)
+            end
         end
     end
 
-    HoldAccounting.sellAllAtBest(actor, ctx)
-    actor.trips = actor.trips + 1
+    local earnedDelta = HoldAccounting.sellAllAtBest(actor, ctx)
+    if added > 0 or earnedDelta > 0 then
+        actor.trips = actor.trips + 1
+    end
     -- Includes periodic shield-cooldown pull-back time (+35% overhead) + travel
     actor.timer = cycles * cycleSec * 1.35 + ctx.args.trip * 1.5
 end
@@ -117,6 +123,36 @@ function FluxHarvester.selftest(ctx, check)
         string.format("flux-harvester: collected %d units of %s at level 3", actor.harvested, actor.itemLabel))
     check(actor.scrapped <= actor.harvested,
         string.format("flux-harvester: scrapped (%d) <= harvested (%d)", actor.scrapped, actor.harvested))
+
+    -- Verify overflow intake cap leaves excess exotic units in hold while Waste stays uncapped
+    local station = ctx.homeStations[1]
+    local stock = station and station:get(require("Modules.Economy.Components").Stock) or nil
+    local fluxDef = ctx.Items:getByName("Neutron Flux")
+    local wasteDef = ctx.Items:getByName("Industrial Waste")
+    if station and stock and fluxDef and wasteDef then
+        local target = ctx.StationTradeSystem:targetStock(station, fluxDef.id)
+        local ceiling = math.max(1, math.floor(target * ctx.StationTradeSystem.buyCeiling(fluxDef.id)))
+        local overflowCap = math.max(ceiling + 1, math.floor(ceiling * (Config.game.market.overflowCeilingMult or 2.5)))
+        local savedFlux = stock:count(fluxDef.id)
+        local savedWaste = stock:count(wasteDef.id)
+        stock:set(fluxDef.id, overflowCap)
+        stock:set(wasteDef.id, 100000)
+        ctx.MarketSystem:refreshStation(station, 0)
+        local testHold = ctx.StockComponent(Config.game.cargo.holdCapacity)
+        testHold:add(fluxDef.id, 50)
+        testHold:add(wasteDef.id, 50)
+        ctx.useStore(testHold)
+        local fluxRes = ctx.MarketSystem:sellAtMarket(station, station.marketKey, fluxDef.id, 50)
+        local wasteRes = ctx.MarketSystem:sellAtMarket(station, station.marketKey, wasteDef.id, 50)
+        ctx.useStore(nil)
+        stock:set(fluxDef.id, savedFlux)
+        stock:set(wasteDef.id, savedWaste)
+        ctx.MarketSystem:refreshStation(station, 0)
+        check((fluxRes.unsold or 0) == 50 and testHold:count(fluxDef.id) == 50,
+            "flux-harvester: full overflow leaves unsold exotic units in hold")
+        check((wasteRes.scrapped or 0) == 50 and testHold:count(wasteDef.id) == 0,
+            "flux-harvester: Waste recycling remains uncapped")
+    end
 end
 
 return FluxHarvester

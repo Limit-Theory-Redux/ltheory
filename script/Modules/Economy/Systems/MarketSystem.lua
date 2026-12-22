@@ -56,6 +56,8 @@ local MarketSystem = {}
 ---@field reason? string
 ---@field scrapped? integer
 ---@field scrapCredits? integer
+---@field unsold? integer
+---@field glutted? boolean
 
 --- Who the goods and credits move through for the player's side of a trade.
 --- Set by the game state (`Meridian`): `hangar(key)` is the player's
@@ -618,26 +620,65 @@ function MarketSystem:sellAtMarket(station, key, itemId, units)
     local def = Items:getDefinition(itemId)
     local isTradedCommodity = StationTradeSystem:trades(station, itemId)
         and (not def or def.group ~= "Waste")
-    ---@type integer
-    local price
-    if isTradedCommodity and cfg.bulkLiquidationFactor then
-        price = math.max(1, math.floor(StationTradeSystem:basePrice(station, itemId)
-            * cfg.bulkLiquidationFactor))
-    else
-        price = math.max(1, math.floor(StationTradeSystem:basePrice(station, itemId)
-            * cfg.scrapFactor))
-        if cfg.scrapMaxPrice and cfg.scrapMaxPrice < price then
-            price = cfg.scrapMaxPrice
-        end
+    local liveBase = StationTradeSystem:basePrice(station, itemId)
+    local scrapFloor = math.max(1, math.floor(liveBase * cfg.scrapFactor))
+    if cfg.scrapMaxPrice and cfg.scrapMaxPrice < scrapFloor then
+        scrapFloor = cfg.scrapMaxPrice
     end
-    local taken = hangar:remove(itemId, left)
-    if taken <= 0 then return result end
+
+    local takeCount = left
+    local unsold = 0
+    ---@type integer
+    local price = scrapFloor
+    local isGlutted = false
+
+    if isTradedCommodity and cfg.bulkLiquidationFactor then
+        local stock = station:get(Economy.Stock)
+        local held = stock and stock:count(itemId) or 0
+        local target = StationTradeSystem:targetStock(station, itemId)
+        local ceiling = math.max(1, math.floor(target * StationTradeSystem.buyCeiling(itemId)))
+        local overflowMult = cfg.overflowCeilingMult or 2.5
+        local overflowCap = math.max(ceiling + 1, math.floor(ceiling * overflowMult))
+        local room = math.max(0, overflowCap - held)
+        takeCount = math.min(left, room)
+        unsold = left - takeCount
+        if takeCount <= 0 then
+            result.unsold = unsold
+            result.reason = "Station overflow storage is full"
+            return result
+        end
+
+        local bulkMax = math.max(scrapFloor, math.floor(liveBase * cfg.bulkLiquidationFactor))
+        if cfg.bulkLiquidationMaxPrice and cfg.bulkLiquidationMaxPrice < bulkMax then
+            bulkMax = cfg.bulkLiquidationMaxPrice
+        end
+        local span = math.max(1, overflowCap - ceiling)
+        local midStock = held + takeCount * 0.5
+        local glutProgress = math.max(0, math.min(1, (midStock - ceiling) / span))
+        local decay = (1 - glutProgress) * (1 - glutProgress)
+        price = math.max(scrapFloor, math.floor(scrapFloor + (bulkMax - scrapFloor) * decay))
+        isGlutted = glutProgress > 0.1 or price <= scrapFloor
+    end
+
+    local taken = hangar:remove(itemId, takeCount)
+    if taken <= 0 then
+        if unsold > 0 then
+            result.unsold = unsold
+            result.reason = "Station overflow storage is full"
+        end
+        return result
+    end
     StationTradeSystem:deliver(station, itemId, taken)
     local gross = price * taken
     local tax = math.floor(gross * MarketSystem.playerRates(key).tax)
     PlayerWallet:add(gross - tax, "Sold as scrap")
     result.scrapped = taken
     result.scrapCredits = gross - tax
+    result.glutted = isGlutted
+    if unsold > 0 then
+        result.unsold = unsold
+        result.reason = "Station overflow storage is full"
+    end
     result.credits = result.credits + gross
     if result.filled + taken > 0 then
         result.average = result.credits / (result.filled + taken)
