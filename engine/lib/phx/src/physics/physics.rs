@@ -194,26 +194,16 @@ impl Physics {
 
     /// Adds this rigid body to this physics world if it doesn't exist, otherwise do nothing.
     ///
-    /// Automatically adds all attached Triggers. Automatically adds all
-    /// attached children and their Triggers.
+    /// Automatically adds all attached children.
     pub fn add_rigid_body(&mut self, rigid_body: &mut RigidBody) {
         rigid_body.add_to_world(self.world.clone());
     }
 
     /// Removes this rigid body from this physics world if it's added, otherwise do nothing.
     ///
-    /// Automatically removes all attached Triggers. Automatically removes all
-    /// attached children and their Triggers.
+    /// Automatically removes all attached children.
     pub fn remove_rigid_body(&mut self, rigid_body: &mut RigidBody) {
         rigid_body.remove_from_world(&mut self.impulse_joints, &mut self.multibody_joints);
-    }
-
-    pub fn add_trigger(&mut self, trigger: &mut Trigger) {
-        trigger.add_to_world(self.world.clone());
-    }
-
-    pub fn remove_trigger(&mut self, trigger: &mut Trigger) {
-        trigger.remove_from_world();
     }
 
     pub fn update(&mut self, dt: f32) {
@@ -249,7 +239,7 @@ impl Physics {
     /// This will fill the collision object with the collision information.
     ///
     /// Will include results for both child and parent RigidBodys that are
-    /// colliding. Will not include Triggers.
+    /// colliding.
     pub fn get_next_collision(&self, iterator: &mut Collision) -> bool {
         let world = &*self.world.as_ref();
 
@@ -375,30 +365,6 @@ impl Physics {
         })
     }
 
-    pub fn sphere_overlap(&self, sphere: &Sphere) -> bool {
-        self.shape_overlap(
-            &rp::Ball {
-                radius: sphere.r as rp::Real,
-            },
-            sphere.p,
-            &Quat::identity(),
-        )
-    }
-
-    pub fn box_overlap(&self, pos: &Vec3, rot: &Quat, half_extents: &Vec3) -> bool {
-        self.shape_overlap(
-            &rp::Cuboid {
-                half_extents: half_extents.to_na(),
-            },
-            *pos,
-            rot,
-        )
-    }
-
-    pub fn draw_bounding_boxes_local(&self) {}
-
-    pub fn draw_bounding_boxes_world(&self) {}
-
     #[bind(meta = false)]
     pub fn draw_wireframes(&mut self, r: &mut Renderer, eye: &Position) {
         self.draw_wireframes_in_range(r, eye, f64::MAX);
@@ -447,23 +413,6 @@ impl Physics {
         );
 
         result
-    }
-
-    /// Returns true if any rigid bodies are contained within the shape at the
-    /// given position and rotation.
-    fn shape_overlap(&self, shape: &dyn rp::Shape, pos: Vec3, rot: &Quat) -> bool {
-        let rp_transform =
-            rp::Isometry::from_parts(rp::Translation::from(pos.to_na()), rot.to_na());
-        let world = self.world.as_ref();
-        self.query_pipeline
-            .intersection_with_shape(
-                &world.rigid_bodies,
-                &world.colliders,
-                &rp_transform,
-                shape,
-                rp::QueryFilter::default(),
-            )
-            .is_some()
     }
 }
 
