@@ -53,6 +53,18 @@ void main () {
     light += lightColor * Lmag * cookTorrance(L * Lmag, p, N, max(r * r, 0.05), specWeight)
       * radiusAttenuation * radiusAttenuation;
   }
+  else if (mat == Material_Diffuse) {
+    vec3 Ldir = L * Lmag;
+    float NdotL = saturate(dot(N, Ldir));
+    float atten = Lmag * radiusAttenuation * radiusAttenuation;
+    if (NdotL > 0.0 && rough < 0.99) {
+      vec3 albedo = textureLod(texAlbedo, uv, 0.0).rgb;
+      vec3 V = normalize(eye - p);
+      light += lightColor * atten * dielectricRockLight(albedo, rough, N, V, Ldir);
+    } else {
+      light += lightColor * atten * NdotL;
+    }
+  }
   else if (mat != Material_NoShade) {
     // Diffuse, ice, and future shaded environment materials all receive the
     // same bounded point-light irradiance. Only explicit NoShade is excluded.

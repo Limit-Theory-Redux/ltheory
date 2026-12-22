@@ -17,22 +17,30 @@ layout(std140) uniform MaterialParams {
 };
 uniform sampler2D texDiffuse;
 
+in vec3 objPos;
+
 void main() {
   fadeOut();
   vec3 N = normalize(normal);
-  vec3 V = normalize(pos - eye);
   float fdmLo, fdmHi, fdmT;
   getFDMParams(fdmLo, fdmHi, fdmT);
-  vec3 fdmPos = scale * vertPos.xyz;
-  vec4 fdmColor = mix(
-    texture(texDiffuse, triplanarCoords(fdmLo * fdmPos)),
-    texture(texDiffuse, triplanarCoords(fdmHi * fdmPos)),
-    fdmT);
-  vec3 c = linear(fdmColor.xyz);
-  c *= radians(360.0);
-  c *= uv.x;
-  c *= c;
-  c = asteroidTint(tintSeed, vertPos.xyz, c);
+  vec3 fdmPos = scale * objPos;
+  vec3 w = triplanarWeights();
+  vec3 pLo = fdmLo * fdmPos;
+  vec3 pHi = fdmHi * fdmPos;
+  vec3 colLo = texture(texDiffuse, pLo.yz).xyz * w.x
+             + texture(texDiffuse, pLo.xz).xyz * w.y
+             + texture(texDiffuse, pLo.xy).xyz * w.z;
+  vec3 colHi = texture(texDiffuse, pHi.yz).xyz * w.x
+             + texture(texDiffuse, pHi.xz).xyz * w.y
+             + texture(texDiffuse, pHi.xy).xyz * w.z;
+  vec3 baseLin = linear(mix(colLo, colHi, fdmT));
+
+  N = perturbNormalFromHeight(N, pos, lum(baseLin), 2.4);
+
+  float ao = clamp(uv.x, 0.0, 1.0);
+  vec3 c = baseLin * 2.2 * mix(0.25, 1.0, ao);
+  c = asteroidTint(tintSeed, objPos, c);
 
   // Per-asteroid mineral tint (drawUser[0].xyz) and roughness (drawUser[0].w),
   // defaulting to neutral rock if unset (legacy/testbed callers).
@@ -41,8 +49,7 @@ void main() {
     tint = vec3(1.0);
   }
   float rough = drawUser[0].w > 0.01 ? drawUser[0].w : 1.0;
-  float ao = clamp(uv.x, 0.0, 1.0);
-  c *= mix(tint * 0.68, tint, ao);
+  c *= mix(tint * 0.72, tint, ao);
 
   // Brief warm fissure glow along rock crevices during mining fracture bursts.
   float crackGlow = drawUser[1].w;

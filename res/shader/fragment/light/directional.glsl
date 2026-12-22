@@ -32,7 +32,13 @@ void main () {
 
   if (mat == Material_Diffuse) {
     float NdotL = max(0.0, dot(N, L));
-    light += lightColor * NdotL;
+    if (NdotL > 0.0 && rough < 0.99) {
+      vec3 albedo = textureLod(texAlbedo, uv, 0.0).rgb;
+      vec3 V = normalize(eye - p);
+      light += lightColor * dielectricRockLight(albedo, rough, N, V, L);
+    } else {
+      light += lightColor * NdotL;
+    }
   }
 
   else if (mat == Material_Metal) {
