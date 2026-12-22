@@ -3,16 +3,15 @@
 --
 -- Laid out like the docked layouts' Commodities page: the groups the station trades on the left, the
 -- group's items in a table with the player's orders under it, the chosen item's chart and order book
--- on the right with the order form beside the book. The market's data comes from `PlayerTrade`
--- (rows, detail, estimate), orders go through `PlayerTrade:place`/`cancel`; the screen keeps only what
--- the player chose.
+-- on the right with the order form (`CommoditiesOrder`) beside the book. The market's data comes from
+-- `PlayerTrade` (rows, detail); the screen keeps only what the player chose.
 
 local Items = require("Shared.Registries.Items")
-local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 local PlayerTrade = require("Modules.Player.Managers.PlayerTrade")
 local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
 local Style = require("UI.HmGui.Views.Gameplay.Docked.Style")
 local Cache = require("UI.HmGui.Views.Gameplay.Docked.DockedCache")
+local OrderForm = require("UI.HmGui.Views.Gameplay.Docked.CommoditiesOrder")
 local EntityName = require("Shared.Helpers.EntityName")
 
 local C = Style.Color
@@ -21,6 +20,7 @@ local F = Style.Font
 local Commodities = {}
 
 -- What the player chose, kept while the game runs. `limit` nil: start from the best price.
+---@type CommoditiesChoice
 local chosen = { group = nil, itemId = nil, side = "buy", quantity = 10, limit = nil, ttl = PlayerTrade.orderTtl }
 -- What each of the player's orders had traded when last seen, by order id, to tell of new fills.
 ---@type table<integer, integer>
@@ -31,9 +31,9 @@ local toldExpired = {}
 -- How many of the player's orders the orders panel lists, the newest first.
 local ORDER_ROWS = 5
 
--- The columns' widths: the groups, the items table and the order form (the book takes the rest), and
--- the gap between panels.
-local GROUPS_W, ITEMS_W, FORM_W, GAP = 212, 640, 420, 16
+-- The columns' widths: the groups and the items table (the book takes what they and the order form
+-- leave), and the gap between panels.
+local GROUPS_W, ITEMS_W, GAP = 212, 640, 16
 
 -- How many of the market's latest trades the table's lines and the chart show.
 local LINE_TRADES = 30
@@ -687,172 +687,6 @@ local function drawBook(detail, width)
 end
 
 ------------------------------------------------------------------------------
--- Buying and selling
-
----A label and its value on a line of the order form.
----@param name string
----@param value string|function the value's text, or a function that adds it
----@param color Color|nil
-local function formLine(name, value, color)
-    Gui:beginHorizontalContainer()
-    Gui:setFixedHeight(25)
-    Gui:setChildrenVerticalAlignment(AlignVertical.Center)
-    Style.text(name, 13, C.Ink2, F.Regular)
-    Style.fill()
-    if type(value) == "function" then value() else Style.text(value, 13, color or C.Ink, F.Number) end
-    Gui:endContainer()
-end
-
-local CAP_TEXT = {
-    credits = "You can't pay for more at this limit.",
-    room = "Your hold has no room for more.",
-    held = "You don't carry more of it.",
-}
-
----A row of the order form: a label on the left, `add` adds the controls on the right.
----@param name string
----@param add function
-local function formControls(name, add)
-    Gui:beginHorizontalContainer()
-    Gui:setFixedHeight(34)
-    Gui:setSpacing(5)
-    Gui:setChildrenVerticalAlignment(AlignVertical.Center)
-    Style.text(name, 13, C.Ink2, F.Regular)
-    Style.fill()
-    add()
-    Gui:endContainer()
-end
-
----@param ctx DockedContext
----@param row PlayerTradeRow
-local function drawOrderForm(ctx, row)
-    Style.beginPanel(FORM_W, nil)
-    Style.panelHead("Create order", nil)
-    Gui:beginVerticalContainer()
-    Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
-    Gui:setPadding(20, 16)
-    Gui:setSpacing(7)
-    Gui:setChildrenHorizontalAlignment(AlignHorizontal.Stretch)
-
-    Gui:beginHorizontalContainer()
-    Gui:setSpacing(0)
-    -- Each tab is half the form's inside (less its border and padding), less the tab's own border.
-    local tabW = (FORM_W - 2 - 2 * 20) / 2 - 2
-    for _, side in ipairs({ "buy", "sell" }) do
-        if Style.button(side:upper(), tabW, 36, chosen.side == side and Style.Button.Selected or Style.Button.Plain, 14)
-            and chosen.side ~= side then
-            chosen.side, chosen.limit = side, nil
-        end
-    end
-    Gui:endContainer()
-
-    local buying = chosen.side == "buy"
-    local limit = chosen.limit or PlayerTrade:startingLimit(ctx.station, row.itemId, chosen.side)
-    if buying then
-        formLine("Room in your hold", string.format("%s units", Style.thousands(PlayerTrade:roomFor(row.itemId))))
-    else
-        formLine("In your hold", string.format("%s units", Style.thousands(row.held)))
-        if row.fee > 0 then formLine("Delivery contract", string.format("+%s a unit", Style.thousands(row.fee)), C.Warn) end
-    end
-
-    formControls("Quantity", function()
-        local function step(title, delta)
-            if Style.button(title, 36, 30, Style.Button.Plain, 12) then chosen.quantity = math.max(1, chosen.quantity + delta) end
-        end
-        step("−10", -10)
-        step("−1", -1)
-        Style.valueBox(chosen.quantity, 62)
-        step("+1", 1)
-        step("+10", 10)
-        if Style.button("Max", 44, 30, Style.Button.Plain, 12) then
-            chosen.quantity = math.max(1, PlayerTrade:estimate(ctx.station, row.itemId, chosen.side, math.huge, limit).quantity)
-        end
-    end)
-    formControls("Limit price", function()
-        -- Steps of about 1% of the price, at least a credit.
-        local stepSize = math.max(1, math.floor(limit * 0.01 + 0.5))
-        if Style.button("−", 28, 30, Style.Button.Plain, 14) then chosen.limit = math.max(1, limit - stepSize) end
-        Style.valueBox(limit, 62)
-        if Style.button("+", 28, 30, Style.Button.Plain, 14) then chosen.limit = limit + stepSize end
-        Style.gap(4, 0)
-        local mid = row.bid and row.ask and math.floor((row.bid + row.ask) / 2) or nil
-        for _, preset in ipairs({ { "Bid", row.bid }, { "Mid", mid }, { "Ask", row.ask } }) do
-            local price = preset[2]
-            local look = Style.Button.Off
-            if price then look = price == limit and Style.Button.Selected or Style.Button.Plain end
-            if Style.button(preset[1], 38, 30, look, 12) and price then chosen.limit = price end
-        end
-    end)
-    formControls("Cancel after", function()
-        -- How long what doesn't fill at once waits in the book (BFett's tester: orders that time out).
-        local options = {}
-        for _, option in ipairs(PlayerTrade.orderTtls) do options[#options + 1] = { option[1], option[2] } end
-        local picked = Style.segmented(options, chosen.ttl, nil, 30)
-        if picked ~= nil then chosen.ttl = picked end
-    end)
-    Style.rule()
-
-    -- What it comes to.
-    local e = PlayerTrade:estimate(ctx.station, row.itemId, chosen.side, chosen.quantity, limit)
-    local fills
-    if e.quantity == 0 then
-        fills = "nothing"
-    elseif e.rest == 0 then
-        fills = string.format("all %s at avg %s", Style.thousands(e.now), Style.thousands(e.nowValue / e.now))
-    else
-        fills = string.format("%s now  ·  %s rest in book", Style.thousands(e.now), Style.thousands(e.rest))
-    end
-    formLine("Fills now", fills, e.quantity < chosen.quantity and C.Warn or C.Ink)
-    formLine("Est. total", function() Style.money(e.value, 13, C.Ink) end)
-    formLine(string.format("Market tax %s%%", tostring(e.taxPercent)), function() Style.money(e.tax, 13, C.Ink2) end)
-    if e.fee > 0 then formLine("Contract fees", function() Style.money(e.fee, 13, C.Warn) end) end
-    formLine("Account after", function()
-        local after = PlayerManager:credits() + e.total
-        Style.money(after, 13, after < PlayerManager:credits() and C.DownInk or C.UpInk)
-    end)
-    local note, warn
-    if e.quantity < chosen.quantity then
-        note, warn = CAP_TEXT[e.cap] or "Less than you asked for can trade.", true
-    elseif e.rest > 0 then
-        note = "Part of this order waits in the book until a trader meets your limit."
-    else
-        note = "This order fills right away."
-    end
-    Gui:beginStackContainer()
-    Gui:setFixedHeight(20)
-    Style.text(note, 12, warn and C.Warn or C.Ink3, F.Regular)
-    Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
-    Gui:endContainer()
-    Style.fill()
-
-    local q = e.quantity
-    local title = string.format("%s %s", buying and "BUY" or "SELL", q > 0 and Style.thousands(q) or "")
-    if Style.button(title, nil, 40, q > 0 and Style.Button.Primary or Style.Button.Off, 15) and q > 0 then
-        local before = PlayerManager:credits()
-        local record = PlayerTrade:place(ctx.station, row.itemId, chosen.side, q, limit, chosen.ttl)
-        if record then
-            seenFilled[record.id] = record.filled
-            local verb = buying and "Bought" or "Sold"
-            if record.filled == record.quantity then
-                ctx.notify(string.format("%s %s %s for %s", verb, Style.thousands(record.filled), row.name,
-                    Style.thousands(math.abs(PlayerManager:credits() - before))))
-            elseif record.filled > 0 then
-                ctx.notify(string.format("%s %s %s now; %s wait in the book at %s", verb, Style.thousands(record.filled),
-                    row.name, Style.thousands(record.quantity - record.filled), Style.thousands(record.limit)))
-            else
-                ctx.notify(string.format("Order placed: %s %s wait in the book at %s", Style.thousands(record.quantity),
-                    row.name, Style.thousands(record.limit)))
-            end
-            ctx.refresh()
-        else
-            ctx.notify("The order couldn't be placed: the market moved.")
-        end
-    end
-    Gui:endContainer()
-    Style.endPanel()
-end
-
-------------------------------------------------------------------------------
 
 ---@class DockedContext
 ---@field station Entity The station the player is docked at
@@ -910,8 +744,8 @@ function Commodities.draw(ctx)
         Gui:beginHorizontalContainer()
         Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
         Gui:setSpacing(GAP)
-        drawBook(detail, ctx.width - GROUPS_W - ITEMS_W - FORM_W - 3 * GAP)
-        drawOrderForm(ctx, row)
+        drawBook(detail, ctx.width - GROUPS_W - ITEMS_W - OrderForm.WIDTH - 3 * GAP)
+        OrderForm.draw(ctx, row, chosen, function(record) seenFilled[record.id] = record.filled end)
         Gui:endContainer()
     else
         Style.beginPanel(nil, nil)
