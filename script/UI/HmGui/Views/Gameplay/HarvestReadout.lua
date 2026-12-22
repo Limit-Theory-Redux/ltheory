@@ -142,6 +142,7 @@ end
 --- Draw the readout (inside the action bar's column), if a tool runs or
 --- just stopped.
 ---@param game Meridian
+---@return boolean rendered, number|nil topY, number|nil estH
 function HarvestReadout.render(game)
     local now = clock:getElapsed()
     local st = game.harvestStatus and game:harvestStatus() or nil
@@ -153,7 +154,7 @@ function HarvestReadout.render(game)
         a = 1 - (now - lastAt) / LINGER
     else
         last = nil
-        return
+        return false, nil, nil
     end
 
     local tool = Color.from(st.color, 1)
@@ -177,7 +178,18 @@ function HarvestReadout.render(game)
     side(AlignHorizontal.Left, "HOLD", string.format("%d%%", math.floor(full * 100 + 0.5)), full, holdColor,
         string.format("%s / %s m³", thousands(used), thousands(cap)), a)
 
+    ---@type number|nil
+    local topY = nil
+    if Gui.containerPos and Gui.containerSize then
+        local pos, size = Gui:containerPos(), Gui:containerSize()
+        if size and size.y > 0 then
+            topY = pos.y
+        end
+    end
+    local estH = E.fitWidth(RING) + 12
+
     Gui:endContainer()
+    return true, topY, estH
 end
 
 return HarvestReadout

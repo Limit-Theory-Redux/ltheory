@@ -372,7 +372,7 @@ local function spawnFragments(origin, radius, visState, stage, minerPos)
             fragRb:setRot(rot)
             fragRb:setScale(fragScale)
             assert(fragEnt:get(PhysicsComponents.RigidBody)):setRigidBody(fragRb)
-            local tr = assert(fragEnt:get(PhysicsComponents.Transform)) --[[@as TransformComponent]]
+            local tr = assert(fragEnt:get(PhysicsComponents.Transform))
             tr:setPos(startPos)
             tr:setRot(rot)
             tr:setScale(fragScale)
@@ -772,7 +772,7 @@ local function spawnAsteroid(beltEntity, idx, physicsWorld)
     local mx, my, mz, rot = AsteroidMotion.at(a)
     worldX, worldY, worldZ = worldX + mx, worldY + my, worldZ + mz
     local pos = Position(worldX, worldY, worldZ)
-    local transform = assert(entity:get(PhysicsComponents.Transform)) --[[@as TransformComponent]]
+    local transform = assert(entity:get(PhysicsComponents.Transform))
     transform:setPos(pos)
     transform:setRot(rot)
     transform:setScale(effScale)

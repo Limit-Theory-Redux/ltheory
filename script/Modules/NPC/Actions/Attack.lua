@@ -197,6 +197,15 @@ function Attack:onUpdate(npc, ctx, dt)
     end
     self.elevPhase = self.elevPhase + dt * 0.35
 
+    -- Damaged realm security patrols call for nearby backup under heavy fire
+    if npc.role == "security" and ctx and ctx.broadcastDistress and self.target then
+        local health = npc.entity:get(CoreComponents.Health)
+        local hpMax = health and health:getMaxHealth() or 0
+        if health and hpMax > 0 and (health:getCurrentHealth() / hpMax) < 0.55 then
+            ctx:broadcastDistress(npc, self.target)
+        end
+    end
+
     -- Heavy and capital NPC tactical combat abilities (shieldBoost, chaff, damageBarrier, weaponOverclock)
     if self.isHeavy then
         updateHeavyNpcAbilities(npc, ctx, self.target, dist, self.orbitRadius, self.braceActive)

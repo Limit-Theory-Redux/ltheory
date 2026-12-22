@@ -51,7 +51,7 @@ local shaderMissileTail
 local shaderLaserBoltHead
 ---@type Shader|nil
 local shaderLaserBoltTail
----@type ShaderBlockType|nil
+---@type ShaderBlockType<DrawBlockData>|nil
 local DrawBlock
 
 Preload.Add(function()
@@ -109,13 +109,13 @@ end
 ---@param want fun(proj: WeaponProjectile): boolean
 ---@param fillSize fun(user: table<integer, number>, proj: WeaponProjectile, pulse: Pulse)
 local function drawSprites(pass, shader, mesh, projectiles, want, fillSize)
-    ---@cast DrawBlock ShaderBlockType
+    ---@cast DrawBlock -nil
     pass:setPipeline(Pipelines.get(shader, Pipelines.Additive))
     for i = 1, #projectiles do
         local proj = projectiles[i]
         if want(proj) then
             local pulse = proj.effect
-            local d = pass:alloc(DrawBlock) --[[@as DrawBlockData]]
+            local d = pass:alloc(DrawBlock)
             ffi.copy(d.mWorld, pulse.matrix.m, 64)
             local user = d.drawUser
             user[0], user[1], user[2] = proj.pColorR, proj.pColorG, proj.pColorB

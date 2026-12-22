@@ -7,6 +7,8 @@ local WeaponRegistry = require("Shared.Registries.WeaponRegistry")
 ---@class WeaponResolver
 local WeaponResolver = {}
 
+---@param value integer|ProceduralContentRef|nil
+---@return boolean
 local function hasValue(value)
     return value ~= nil
 end

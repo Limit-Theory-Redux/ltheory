@@ -332,12 +332,20 @@ local travelBlock = UIComponent.Container {
     layoutType = GuiLayoutType.Vertical,
     childrenAlign = { AlignHorizontal.Center, AlignVertical.Top },
     scale = E.hudScale,
-    -- Just above the radial HUD round the reticle (its cloak label), so
-    -- the two never overlap (padding is in HUD pixels)
+    -- Just above the radial HUD round the reticle (its cloak label or active
+    -- interdiction banner), so the two never overlap (padding is in HUD pixels)
     padding = function()
         local s = E.hudScale()
-        local top = require("UI.HmGui.Components.Hud.RadialFlightHud").topY(Window:height(), s)
-        return { 0, math.max(0, top / s - AP_SLOT_H - 22 - 10) }
+        local top = require("UI.HmGui.Components.Hud.HudLanes").centerRadialTop()
+            or require("UI.HmGui.Components.Hud.RadialFlightHud").topY(Window:height(), s)
+        local extraH = 0
+        if hud.driveText ~= "" and hud.evadeText ~= "" then
+            extraH = extraH + math.ceil(E.effectiveSize(E.type.mono, s) * 1.35)
+        end
+        if hud.driveCharging then
+            extraH = extraH + 2
+        end
+        return { 0, math.max(0, top / s - AP_SLOT_H - 22 - 10 - extraH) }
     end,
     contents = {
         UIComponent.RawInput { fn = function()

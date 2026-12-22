@@ -209,7 +209,6 @@ function TravelDriveSystem:reset(shipEntity)
     slipFueled[shipEntity.id or shipEntity] = nil
     local drive = shipEntity:get(ConstructComponents.TravelDrive)
     if not drive then return end
-    ---@cast drive TravelDriveComponent
     drive:resetState()
     drive:setCurrentMult(1.0)
     drive:setChargeTime(0)

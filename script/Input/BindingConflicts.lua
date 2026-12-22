@@ -9,17 +9,9 @@
 ---@class BindingConflicts
 local BindingConflicts = {}
 
---- The app-level keys Application.lua handles in every state (the rest of
---- ApplicationBindings belongs to Legacy views the game never opens).
-local LIVE_APP_KEYS = {
-    "Escape", "ToggleProfiler", "Screenshot", "TimeAccel", "ToggleMetrics",
-    "Pause", "ToggleHUD", "ToggleWireframe",
-}
-
 ---@class BindingSource
 ---@field name string
----@field table table<string, ActionBinding|integer|unknown>
----@field raw? boolean
+---@field table table<string, ActionBinding>
 
 ---@class BindingConflict
 ---@field context string
@@ -30,17 +22,14 @@ local LIVE_APP_KEYS = {
 --- Which binding tables are live together. Flight and the free camera are
 --- separate (the free camera moves the camera, not the ship), as is the map.
 --- App-level keys (pause, screenshot, debug toggles) are live everywhere.
----@return table<string, BindingSource[]> context name -> { { name, table, raw } }
+---@return table<string, BindingSource[]> context name -> { { name, table } }
 local function contexts()
     local Ship = require("Input.ActionBindings.ShipActions")
     local General = require("Input.ActionBindings.GeneralActions")
     local Camera = require("Input.ActionBindings.CameraActions")
     local Map = require("Input.ActionBindings.MapActions")
-    local App = require("States.ApplicationBindings") --[[@as table<string, integer|unknown>]]
-    ---@type table<string, ActionBinding|integer|unknown>
-    local live = {}
-    for _, key in ipairs(LIVE_APP_KEYS) do live[key] = App[key] end
-    local app = { name = "App", table = live, raw = true }
+    local App = require("Input.ActionBindings.AppActions")
+    local app = { name = "App", table = App }
     return {
         Flight = { { name = "Ship", table = Ship }, { name = "General", table = General }, app },
         ["Free camera"] = { { name = "Camera", table = Camera }, { name = "General", table = General }, app },
@@ -101,10 +90,7 @@ local function usage(sources)
     for _, source in ipairs(sources) do
         for name, binding in pairs(source.table) do
             local who = source.name .. "." .. name
-            if source.raw then
-                -- ApplicationBindings: plain buttons (and a few helper tables)
-                if type(binding) == "number" then add(tostring(binding), who) end
-            elseif type(binding) == "table" and binding.deviceBindings
+            if type(binding) == "table" and binding.deviceBindings
                 and not binding.deviceBindings.hidden then
                 local devMap = binding.deviceBindings --[[@as table<string, (ControlBind|Button)[]|nil>]]
                 for _, device in ipairs({ "keyboard", "mouse", "gamepad" }) do

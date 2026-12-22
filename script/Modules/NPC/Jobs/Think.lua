@@ -10,6 +10,7 @@ local Pillage = require("Modules.NPC.Jobs.Pillage")
 local PlayerWorker = require("Modules.NPC.Jobs.PlayerWorker")
 local PlayerForces = require("Modules.Economy.Managers.PlayerForces")
 local Actions = require("Modules.NPC.Actions")
+local Loaded = require("Shared.Helpers.Loaded")
 
 --- Give an idle pilot its next job (Legacy Actions/Think and CriminalThink,
 --- without the economy: they weighed job payouts; here each role has its
@@ -86,7 +87,7 @@ local function pickTradeRoute(_npc, ctx, docks)
     if #docks < 2 then return nil end
     local StationTradeSystem = require("Modules.Economy.Systems.StationTradeSystem")
     local MarketSystem = require("Modules.Economy.Systems.MarketSystem")
-    local Attrition = package.loaded["Modules.Economy.Managers.Attrition"] --[[@as Attrition|nil]]
+    local Attrition = Loaded.get("Modules.Economy.Managers.Attrition")
     local Economy = require("Modules.Economy.Components")
 
     ---@type TradeRouteCandidate[]
@@ -215,7 +216,7 @@ end
 local function blockadeRunJob(npc, ctx, docks)
     local places, rng = ctx.places, ctx.rng
     local StationTradeSystem = require("Modules.Economy.Systems.StationTradeSystem")
-    local Attrition = package.loaded["Modules.Economy.Managers.Attrition"] --[[@as Attrition|nil]]
+    local Attrition = Loaded.get("Modules.Economy.Managers.Attrition")
     local Economy = require("Modules.Economy.Components")
     local Items = require("Shared.Registries.Items")
 

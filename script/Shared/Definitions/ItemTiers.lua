@@ -504,6 +504,9 @@ function ItemTiers.describe(itemOrId)
         end
     end
 
+    ---@param val number
+    ---@param unit string
+    ---@return string
     local function fmtMeasure(val, unit)
         if val >= 100 then
             local digits = tostring(math.floor(val + 0.5)):reverse():gsub("(%d%d%d)", "%1,"):reverse()

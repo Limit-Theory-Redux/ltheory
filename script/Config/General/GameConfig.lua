@@ -616,10 +616,10 @@ Config.game = {
         exportAbove    = 1.0,
         galaxyDepth        = 2.5,
         galaxyDepthByItem  = {
-            ["Xenon Gas"]        = 6.0,
-            ["Fullerene Vapor"]  = 6.0,
-            ["Neutron Flux"]     = 6.0,
-            ["Higgs Condensate"] = 6.0,
+            ["Xenon Gas"]        = 20.0,
+            ["Fullerene Vapor"]  = 20.0,
+            ["Neutron Flux"]     = 20.0,
+            ["Higgs Condensate"] = 20.0,
         },
         galaxyHours        = 3.0,
         minExportWorth     = 1500,
@@ -696,12 +696,14 @@ Config.game = {
         -- regular trade are never starved and population `unmet` is unaffected.
         exoticOps = {
             keep = 0.5,
+            surplusBoost = 4.5,
+            overflowBoost = 6.0,
             byArchetype = { tradeHub = 1.0, shipyard = 0.65, refinery = 0.45, outpost = 0.15, hideout = 0.10 },
             basket = {
-                { "Xenon Gas", 60 },
-                { "Fullerene Vapor", 35 },
-                { "Neutron Flux", 24 },
-                { "Higgs Condensate", 16 },
+                { "Xenon Gas", 650 },
+                { "Fullerene Vapor", 600 },
+                { "Neutron Flux", 380 },
+                { "Higgs Condensate", 420 },
             },
         },
     },
@@ -823,7 +825,7 @@ Config.game = {
         perKill = 3,
         job = 25,
         perPoint = 20,
-        payoutPerRank = 0.08,
+        payoutPerRank = 0.12,
         deputyFrom = 4,
         deputyDiscount = 0.5,
     },
@@ -1168,14 +1170,29 @@ Config.game = {
         hullPerPlating  = 45,    -- Hull Scrap per 45 hull points repaired at station
         noPlatingMarkup = 2.0,
         bountyIssuer    = "security",
-        -- (A pirate's wreck sells for about as much again; with economy-sim
-        -- --hunter at 600/300/200 hunting paid ~14k an hour)
+        -- Base pirate bounties; live kills scale by system hostility, Renown,
+        -- and bounded consecutive kill streak (`combatStreak`), keeping
+        -- Level 3-4 hunting in the 32k-46k cr/h band.
         bounties        = {
-            pirate = 300, pirateMerchant = 200, pirateMiner = 200, pirateScout = 150,
-            pirateRaider = 650, pirateDestroyer = 1200, pirateCruiser = 2400,
-            pirateBattleship = 5500, pirateDreadnought = 12000,
+            pirate = 525, pirateMerchant = 350, pirateMiner = 350, pirateScout = 250,
+            pirateRaider = 950, pirateDestroyer = 1400, pirateCruiser = 2200,
+            pirateBattleship = 7000, pirateDreadnought = 14000,
         },
-        defaultBounty   = 250,   -- an outlaw of a role not listed
+        defaultBounty   = 450,   -- an outlaw of a role not listed
+        -- Bounded combat kill-streak & hostility bounty scaling
+        -- (Modules/NPC/Renown.lua, Meridian:onCombatKill): consecutive hostile
+        -- kills add `step` per kill after the first up to `maxBonus`, reset on
+        -- dock, ship destruction, or `timeout` seconds without a kill.
+        -- Combined with Renown:payout() and hostility scaling, clamped to
+        -- `maxTotalMult` so late-game farming cannot cause runaway inflation.
+        combatStreak    = {
+            step              = 0.08,  -- +8% per consecutive hostile kill past the first
+            maxBonus          = 0.72,  -- hard cap +72% (1.72x at 10 consecutive kills)
+            timeout           = 360,   -- seconds of inactivity before streak resets
+            hostilityStep     = 0.08,  -- +8% per system hostility level above 1
+            maxHostilityBonus = 0.32,  -- hard cap +32% (1.32x in Interdicted space)
+            maxTotalMult      = 2.85,  -- hard cap on renown * streak * hostility
+        },
     },
 
     -- Station shops (Modules/Economy/Systems/StationTradeSystem.lua). A
@@ -1185,14 +1202,11 @@ Config.game = {
     --
     -- Measured with `luajit tools/economy-sim.lua --config
     -- tools/economy-presets/tuning.lua` (8 seeds, 2 days), which runs this
-    -- economy headless. At these values, credits an hour (median):
-    --   mining one ore for the whole run ~2,000
-    --   hauling between the system's two stations ~650 (the NPC traders
-    --     close the gaps; the stations' orders are stepped, market.depth;
-    --     ~1,500-3,000 across three systems, --systems 3)
-    --   bounty hunting in a Contested system (--level 3 --hunter) ~9,100
-    --   mining the ore with the best bid each load (--smart) ~5,400
-    -- Retune with the tool, not by eye.
+    -- economy headless. Retune with the tool, not by eye.
+    -- Target late-game (Level 3-4) career bands:
+    --   active bounty hunting with combat streaks (--hunter --hideout): 32k-46k cr/h
+    --   military & station contracts (--contractor): 28k-42k cr/h
+    --   extraction & crafting careers: 26k-48k cr/h
     trade = {
         targetValue     = 12000, -- credits' worth of each thing a station likes to keep
         moonMineralTargetValue = 72000, -- deeper target book for high-value moon minerals
@@ -1213,7 +1227,7 @@ Config.game = {
         buyCeilingByGroup = {
             ["Ore"]               = 60.0,
             ["Gases"]             = 70.0,
-            ["Raw Materials"]     = 50.0,
+            ["Raw Materials"]     = 70.0,
             ["Consumable"]        = 50.0,
             ["Refined Materials"] = 12.0,
             ["Components"]        = 8.0,
@@ -1257,7 +1271,7 @@ Config.game = {
         scrapMaxPrice           = 12,   -- cap on per-unit scrap buyout for untraded junk / waste
         bulkLiquidationFactor   = 0.22, -- initial overflow buyout share of live station valuation for traded commodities
         bulkLiquidationMaxPrice = 24,   -- cap on per-unit bulk liquidation before glut decay
-        overflowCeilingMult     = 2.5,  -- generous overflow storage cap as a multiple of buyCeiling (Waste is uncapped)
+        overflowCeilingMult     = 3.0,  -- generous overflow storage cap as a multiple of buyCeiling (Waste is uncapped)
         remoteJumps             = 3,    -- jumps away whose books can still be read (a module may raise it)
     },
 
@@ -1829,6 +1843,10 @@ Config.game = {
         maxRuns = 20,
         -- How far a shortfall is followed back through its inputs
         depth = 4,
+        -- Minimum projected net output-to-input ratio required for Foremen
+        -- auto-leasing and Quartermaster auto-procurement (manual approvals
+        -- override this guard)
+        minProfitRatio = 1.0,
         -- The Quartermaster: one to a network (a station, or every station
         -- sharing Pooled Storage). Buys from the NPC stations of its own
         -- system what nobody of the player's can make, once it has been short
@@ -2105,7 +2123,7 @@ Config.game = {
         patrolBaseRate          = 10.0,   -- sqrt(power) * baseRate * hostilityScale
         patrolHostilityStep     = 0.25,   -- hostilityScale = 1 + (hostility - 1) * step
         patrolUpkeepCap         = 0.75,   -- [ratio] max share of per-tick fleet upkeep offset by patrol bounties
-        patrolHourlyCap         = 8500,   -- max credits/hour across all patrolling fleets (< 9,100 active hunting)
+        patrolHourlyCap         = 24000,  -- max credits/hour across all patrolling fleets (< active hunting band)
         patrolAttritionPerHost  = 0.015,  -- hull attrition share per hostility level on active patrol ticks
 
         raidBaseRate            = 48.0,   -- sqrt(power) * raidBaseRate * min(1.5, ratio)

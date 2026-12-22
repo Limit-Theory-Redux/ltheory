@@ -982,7 +982,7 @@ function RenderCoreSystem:colorPassDesc(label, tex, level, clear)
 end
 
 -- `Params` struct types of the filters, by shader name.
----@type table<string, ShaderBlockType>
+---@type table<string, ShaderBlockType<ShaderParams>>
 local paramsTypes = {}
 
 --- One post-processing filter pass: the current level of `buffer0` through
@@ -1643,7 +1643,7 @@ function RenderCoreSystem:colorLut(file)
     if not entry then
         entry = self.luts[""]
         if not entry then
-            local data = ffi.new("uint8_t[32]") --[[@as table<integer, integer>]]
+            local data = ffi.new("uint8_t[32]")
             for i = 0, 7 do
                 data[4 * i] = (i % 2) * 255
                 data[4 * i + 1] = (math.floor(i / 2) % 2) * 255
