@@ -39,39 +39,74 @@ local CACHE_TTL = 0.25
 ---@field short ItemDefinition|nil
 ---@field missing integer|nil
 
+---@class (exact) LogisticsBuffersCache
+---@field key string|nil
+---@field hangar StockComponent|nil
+---@field pool StockComponent|nil
+---@field at number
+---@field rows LogisticsBufferRow[]|nil
+---@field networkSize integer
+
+---@class (exact) LogisticsOrderableCache
+---@field key string|nil
+---@field hangar StockComponent|nil
+---@field pool StockComponent|nil
+---@field at number
+---@field kits ItemDefinition[]|nil
+---@field goods ItemDefinition[]|nil
+
+---@class (exact) LogisticsKitStatusCache
+---@field key string|nil
+---@field hangar StockComponent|nil
+---@field pool StockComponent|nil
+---@field at number
+---@field byOrder table<integer, LogisticsKitStatusEntry>|nil
+
+---@class (exact) LogisticsQuartermasterCache
+---@field key string|nil
+---@field hangar StockComponent|nil
+---@field pool StockComponent|nil
+---@field at number
+---@field valid boolean
+---@field home string|nil
+
+---@type LogisticsBuffersCache
 local buffersCache = {
-    key = nil --[[@as string|nil]],
-    hangar = nil --[[@as StockComponent|nil]],
-    pool = nil --[[@as StockComponent|nil]],
+    key = nil,
+    hangar = nil,
+    pool = nil,
     at = -math.huge,
-    rows = nil --[[@as LogisticsBufferRow[]|nil]],
+    rows = nil,
     networkSize = 1,
 }
 
+---@type LogisticsOrderableCache
 local orderableCache = {
-    key = nil --[[@as string|nil]],
-    hangar = nil --[[@as StockComponent|nil]],
-    pool = nil --[[@as StockComponent|nil]],
+    key = nil,
+    hangar = nil,
+    pool = nil,
     at = -math.huge,
-    kits = nil --[[@as ItemDefinition[]|nil]],
-    goods = nil --[[@as ItemDefinition[]|nil]],
+    kits = nil,
+    goods = nil,
 }
 
+---@type LogisticsKitStatusCache
 local kitStatusCache = {
-    key = nil --[[@as string|nil]],
-    hangar = nil --[[@as StockComponent|nil]],
-    pool = nil --[[@as StockComponent|nil]],
+    key = nil,
+    hangar = nil,
+    pool = nil,
     at = -math.huge,
-    byOrder = nil --[[@as table<integer, LogisticsKitStatusEntry>|nil]],
+    byOrder = nil,
 }
 
+---@type LogisticsQuartermasterCache
 local quartermasterCache = {
-    key = nil --[[@as string|nil]],
-    hangar = nil --[[@as StockComponent|nil]],
-    pool = nil --[[@as StockComponent|nil]],
+    key = nil,
+    hangar = nil,
+    pool = nil,
     at = -math.huge,
     valid = false,
-    home = nil --[[@as string|nil]],
+    home = nil,
 }
 
 ---@return number
