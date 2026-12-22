@@ -504,8 +504,12 @@ function RadialFlightHud.render()
     local spanScale = ARC_RADIUS / arcR
     local sideSpan  = SIDE_SPAN * spanScale
     local speedSpan = SPEED_SPAN * spanScale
-    local cloakR    = arcR + 14
+    local depth     = GravityWellSystem:playerDepth()
+    local showWell  = depth >= 0.01
+    local cloakR    = showWell and (arcR + 28) or (arcR + 14)
     local cloakSpan = CLOAK_SPAN * (CLOAK_RADIUS / cloakR)
+    local radialTopY = cy - (arcR + 14 + 14 + 10) * s
+    local radialBottomY = cy + (arcR + SPEED_TEXT_GAP + 12) * s
 
     -- 2. Left Arc: SHIELD (fills bottom -> top)
     local shStart = 270 - sideSpan * 0.5
@@ -645,8 +649,7 @@ function RadialFlightHud.render()
     -- as it sinks. Colour carries the threshold: teal while it is free,
     -- amber from the depth it can be interdicted at (the track is tinted
     -- the same way, so the line shows before it is reached)
-    local depth = GravityWellSystem:playerDepth()
-    if depth >= 0.01 then
+    if showWell then
         local wellSpan = WELL_SPAN * spanScale
         local wLeft = -wellSpan * 0.5
         local line = clamp(Config.game.gravityWells.interdiction.minDepth, 0, 1)
@@ -660,7 +663,7 @@ function RadialFlightHud.render()
         end
         local wellCol = fill > line and COL_WELL_DEEP or COL_WELL
         drawText(string.format("%d%%", math.floor(fill * 100 + 0.5)),
-            cx, cy - (arcR + 16) * s, 11, VALUE_FONT, wellCol, 0.92, "center", s)
+            cx, cy - (arcR + 14) * s, 11, VALUE_FONT, wellCol, 0.92, "center", s)
     end
 
     -- 5. Top Micro-Arc: CLOAK charge (only shown when cloaked or recharging)
@@ -674,6 +677,7 @@ function RadialFlightHud.render()
         end
         drawText(cloak.active and "CLOAKED" or "CLOAK", cx, cy - (cloakR + 14) * s,
             10, LABEL_FONT, COL_CLOAK, cloak.active and 0.95 or 0.65, "center", s)
+        radialTopY = math.min(radialTopY, cy - (cloakR + 14 + 10) * s)
     end
 
     -- 4c. Top-Center Alert Banner: prominent red interdiction warning near the
@@ -684,26 +688,35 @@ function RadialFlightHud.render()
         local alertPulse = 0.72 + 0.28 * math.sin((Engine:getTime() or 0) * 8.0)
         local bw = math.floor(230 * s)
         local bh = math.floor(44 * s)
+        local padX = math.floor(10 * s)
+        local borderW = math.max(1, math.floor(2 * s))
         local bx = math.floor(cx - bw * 0.5)
         local by = math.floor(cy - (arcR + 74) * s)
+        if cloak and showCloak then
+            local bannerBottom = math.min(cy - (arcR + 30) * s, radialTopY - 8 * s)
+            by = math.floor(bannerBottom - bh)
+        end
+        local innerW = math.max(0, bw - 2 * padX - 2 * borderW)
+        local whoFont = Cache.Font(VALUE_FONT, math.max(11, math.floor(12 * s)))
+        local whoText = E.truncate(tostring(interdict.who or "Hostile"), whoFont, innerW)
         Gui:beginStackContainer()
         Gui:setPosition(bx, by)
         Gui:setFixedSize(bw, bh)
+        Gui:setClipping(true)
         Gui:setBackgroundColor(E.alpha(C.error, 0.28 * alertPulse))
-        Gui:setBorderWidth(math.max(1, math.floor(2 * s)))
+        Gui:setBorderWidth(borderW)
         Gui:setBorderColor(E.alpha(C.error, 0.95 * alertPulse))
-        Gui:setPadding(math.floor(10 * s), math.floor(5 * s))
+        Gui:setPadding(padX, math.floor(5 * s))
         Gui:beginVerticalContainer()
         Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
         Gui:setChildrenAlignment(AlignHorizontal.Center, AlignVertical.Center)
         Gui:setSpacing(math.floor(2 * s))
         Gui:text("Warp Interdicted", Cache.Font(LABEL_FONT, math.max(12, math.floor(15 * s))),
             C.error)
-        Gui:text(tostring(interdict.who or "Hostile"),
-            Cache.Font(VALUE_FONT, math.max(11, math.floor(12 * s))),
-            E.alpha(C.textBright, 0.96))
+        Gui:text(whoText, whoFont, E.alpha(C.textBright, 0.96))
         Gui:endContainer()
         Gui:endContainer()
+        radialTopY = math.min(radialTopY, by)
     end
 
     -- 6. Center HUD Weapon Range & Falloff Readout (shown when a targeted
@@ -774,9 +787,14 @@ function RadialFlightHud.render()
                 Gui:endContainer()
 
                 drawText(readout, cx, ry + 15 * s, 12, VALUE_FONT, bandCol, 0.96, "center", s)
+                radialBottomY = math.max(radialBottomY, ry + 26 * s)
             end
         end
     end
+
+    local HudLanes = require("UI.HmGui.Components.Hud.HudLanes")
+    HudLanes.reserveCenterRadialTop(radialTopY)
+    HudLanes.reserveCenterRadialBottom(radialBottomY)
 
     Gui:endContainer()
     Gui:setPosition(0, 0)
