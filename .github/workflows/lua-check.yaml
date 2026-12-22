@@ -29,8 +29,6 @@ on:
             - "tools/ci/resource_check.py"
             - "tools/ci/ui_typography_check.py"
             - "tools/ci/run_lua_tests.py"
-            - "tools/ci/test_save_file.lua"
-            - "tools/code-check.lua"
             - "tools/**/*.lua"
             - "script/Shared/Save/schema.lock"
             - ".github/workflows/lua-check.yaml"
@@ -66,8 +64,6 @@ on:
             - "tools/ci/resource_check.py"
             - "tools/ci/ui_typography_check.py"
             - "tools/ci/run_lua_tests.py"
-            - "tools/ci/test_save_file.lua"
-            - "tools/code-check.lua"
             - "tools/**/*.lua"
             - "script/Shared/Save/schema.lock"
             - ".github/workflows/lua-check.yaml"
@@ -91,6 +87,71 @@ permissions:
     contents: read
 
 jobs:
+    scope:
+        name: Determine Lua Typecheck Scope
+        runs-on: ubuntu-latest
+        timeout-minutes: 5
+        outputs:
+            run_typecheck: ${{ steps.scope.outputs.run_typecheck }}
+        steps:
+            - name: Checkout
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+
+            - name: Determine whether LuaLS typecheck is needed
+              id: scope
+              shell: bash
+              env:
+                  EVENT_NAME: ${{ github.event_name }}
+                  BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+              run: |
+                  set -euo pipefail
+                  if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+                      echo "workflow_dispatch event; running lua-typecheck."
+                      echo "run_typecheck=true" >> "$GITHUB_OUTPUT"
+                      exit 0
+                  fi
+                  if [ -z "$BASE" ] || [ "$BASE" = "0000000000000000000000000000000000000000" ]; then
+                      echo "No base commit available; failing open to run_typecheck=true."
+                      echo "run_typecheck=true" >> "$GITHUB_OUTPUT"
+                      exit 0
+                  fi
+                  if ! git cat-file -e "${BASE}^{commit}" 2>/dev/null; then
+                      git fetch --no-tags --depth=1 origin "$BASE" || true
+                  fi
+                  if ! git cat-file -e "${BASE}^{commit}" 2>/dev/null; then
+                      echo "Base commit ${BASE} unavailable; failing open to run_typecheck=true."
+                      echo "run_typecheck=true" >> "$GITHUB_OUTPUT"
+                      exit 0
+                  fi
+                  if ! CHANGED_FILES="$(git -c core.quotepath=false diff --no-renames --name-only "$BASE" HEAD)"; then
+                      echo "git diff failed; failing open to run_typecheck=true."
+                      echo "run_typecheck=true" >> "$GITHUB_OUTPUT"
+                      exit 0
+                  fi
+                  if [ -z "$CHANGED_FILES" ]; then
+                      echo "No changed files detected; failing open to run_typecheck=true."
+                      echo "run_typecheck=true" >> "$GITHUB_OUTPUT"
+                      exit 0
+                  fi
+                  RUN_TYPECHECK="false"
+                  while IFS= read -r path; do
+                      [ -n "$path" ] || continue
+                      case "$path" in
+                          res/*|tools/ci/resource_check.py)
+                              ;;
+                          *)
+                              RUN_TYPECHECK="true"
+                              break
+                              ;;
+                      esac
+                  done <<< "$CHANGED_FILES"
+                  echo "Changed files:"
+                  echo "$CHANGED_FILES"
+                  echo "run_typecheck=${RUN_TYPECHECK}"
+                  echo "run_typecheck=${RUN_TYPECHECK}" >> "$GITHUB_OUTPUT"
+
     lua-fast-checks:
         name: Lua Fast Checks & Luacheck
         runs-on: ubuntu-latest
@@ -134,6 +195,8 @@ jobs:
 
     lua-typecheck:
         name: Lua Type Analysis (LuaLS)
+        needs: scope
+        if: needs.scope.outputs.run_typecheck == 'true'
         runs-on: ubuntu-latest
         timeout-minutes: 20
         steps:
@@ -141,7 +204,7 @@ jobs:
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   # Full-tree checks need no history; --mode changed diffs HEAD~1.
-                  fetch-depth: 2
+                  fetch-depth: ${{ github.event_name == 'workflow_dispatch' && inputs.scope == 'changed' && 2 || 1 }}
                   persist-credentials: false
 
             # The pinned LuaLS version lives in lua_check.py alone; the script
@@ -172,7 +235,7 @@ jobs:
 
     lua-check:
         name: Luacheck & LuaLS
-        needs: [lua-fast-checks, lua-typecheck]
+        needs: [scope, lua-fast-checks, lua-typecheck]
         if: always()
         runs-on: ubuntu-latest
         timeout-minutes: 5
@@ -180,12 +243,24 @@ jobs:
             - name: Verify parallel Lua check jobs
               shell: bash
               env:
+                  SCOPE_RESULT: ${{ needs.scope.result }}
+                  RUN_TYPECHECK: ${{ needs.scope.outputs.run_typecheck }}
                   FAST_RESULT: ${{ needs.lua-fast-checks.result }}
                   TYPECHECK_RESULT: ${{ needs.lua-typecheck.result }}
               run: |
+                  echo "scope: ${SCOPE_RESULT} (run_typecheck=${RUN_TYPECHECK})"
                   echo "lua-fast-checks: ${FAST_RESULT}"
                   echo "lua-typecheck: ${TYPECHECK_RESULT}"
-                  if [ "${FAST_RESULT}" != "success" ] || [ "${TYPECHECK_RESULT}" != "success" ]; then
-                      echo "Lua static analysis gate failed (lua-fast-checks=${FAST_RESULT}, lua-typecheck=${TYPECHECK_RESULT})." >&2
+                  if [ "${SCOPE_RESULT}" != "success" ] || [ "${FAST_RESULT}" != "success" ]; then
+                      echo "Lua static analysis gate failed (scope=${SCOPE_RESULT}, lua-fast-checks=${FAST_RESULT}, lua-typecheck=${TYPECHECK_RESULT})." >&2
+                      exit 1
+                  fi
+                  if [ "${RUN_TYPECHECK}" != "true" ]; then
+                      if [ "${TYPECHECK_RESULT}" != "success" ] && [ "${TYPECHECK_RESULT}" != "skipped" ]; then
+                          echo "Lua static analysis gate failed (run_typecheck=${RUN_TYPECHECK}, lua-typecheck=${TYPECHECK_RESULT})." >&2
+                          exit 1
+                      fi
+                  elif [ "${TYPECHECK_RESULT}" != "success" ]; then
+                      echo "Lua static analysis gate failed (run_typecheck=${RUN_TYPECHECK}, lua-typecheck=${TYPECHECK_RESULT})." >&2
                       exit 1
                   fi
