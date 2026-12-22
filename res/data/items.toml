@@ -1526,17 +1526,17 @@ price = 5400
 id = 172
 name = "Scarab Hull"
 group = "Ship Hull"
-mass = 68000
-volume = 88400.0
-price = 75190
+mass = 74000
+volume = 96200.0
+price = 102120
 
 [[item]]
 id = 173
 name = "Behemoth Hull"
 group = "Ship Hull"
-mass = 195000
-volume = 253500.0
-price = 218136
+mass = 232000
+volume = 301600.0
+price = 331018
 
 [[item]]
 id = 174

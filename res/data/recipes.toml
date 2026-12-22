@@ -1634,39 +1634,39 @@ outputs = [
 id = 111
 name = "Scarab Hull"
 class = "Hullworks"
-duration = 6600
+duration = 9000
 inputs = [
-    { item = "Structural Hull Frame", count = 6 },
-    { item = "Sublight Thruster Assembly", count = 3 },
-    { item = "Fusion Reactor Core", count = 3 },
-    { item = "Avionics & Sensor Suite", count = 2 },
-    { item = "Armored Keel Section", count = 2 },
-    { item = "Modular Cargo Bay", count = 7 },
-    { item = "Energy Cell", count = 20 },
+    { item = "Structural Hull Frame", count = 9 },
+    { item = "Sublight Thruster Assembly", count = 4 },
+    { item = "Fusion Reactor Core", count = 4 },
+    { item = "Avionics & Sensor Suite", count = 3 },
+    { item = "Armored Keel Section", count = 3 },
+    { item = "Modular Cargo Bay", count = 8 },
+    { item = "Energy Cell", count = 25 },
 ]
 outputs = [
     { item = "Scarab Hull", count = 1 },
-    { item = "Industrial Waste", count = 1500 },
+    { item = "Industrial Waste", count = 2200 },
 ]
 
 [[recipe]]
 id = 112
 name = "Behemoth Hull"
 class = "Hullworks"
-duration = 18000
+duration = 21600
 inputs = [
-    { item = "Structural Hull Frame", count = 15 },
-    { item = "Sublight Thruster Assembly", count = 8 },
-    { item = "Fusion Reactor Core", count = 6 },
-    { item = "Avionics & Sensor Suite", count = 4 },
-    { item = "Armored Keel Section", count = 8 },
-    { item = "Modular Cargo Bay", count = 16 },
-    { item = "Capital Drive Core", count = 1 },
-    { item = "Energy Cell", count = 45 },
+    { item = "Structural Hull Frame", count = 22 },
+    { item = "Sublight Thruster Assembly", count = 12 },
+    { item = "Fusion Reactor Core", count = 10 },
+    { item = "Avionics & Sensor Suite", count = 6 },
+    { item = "Armored Keel Section", count = 12 },
+    { item = "Modular Cargo Bay", count = 20 },
+    { item = "Capital Drive Core", count = 2 },
+    { item = "Energy Cell", count = 60 },
 ]
 outputs = [
     { item = "Behemoth Hull", count = 1 },
-    { item = "Industrial Waste", count = 4400 },
+    { item = "Industrial Waste", count = 6400 },
 ]
 
 [[recipe]]
