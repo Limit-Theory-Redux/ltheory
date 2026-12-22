@@ -277,7 +277,7 @@
     "script/UI/HmGui/Views/Gameplay/ContextMenu.lua": 1,
     "script/UI/HmGui/Views/Gameplay/DebugMenu.lua": 2,
     "script/UI/HmGui/Views/Gameplay/MessageLogPanel.lua": 3,
-    "script/UI/HmGui/Views/Gameplay/ShowInfo.lua": 3,
+    "script/UI/HmGui/Views/Gameplay/ShowInfo.lua": 2,
     "script/UI/HmGui/Views/Gameplay/StationFrame.lua": 2,
     "script/UI/HmGui/Views/Gameplay/StationTabs/Bounties.lua": 3,
     "script/UI/HmGui/Views/Gameplay/StationTabs/Cartographics.lua": 1,

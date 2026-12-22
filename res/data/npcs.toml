@@ -225,7 +225,7 @@ detectRange = 5.5
 
 [npc.roles.pirateScout]
 faction = "pirate"
-label = "Pirate scout"
+label = "Pirate Scout"
 gunship = true
 scale = 0.02
 sizeClass = "small"
@@ -240,7 +240,7 @@ detectRange = 3.5
 
 [npc.roles.pirateRaider]
 faction = "pirate"
-label = "Pirate raider"
+label = "Pirate Raider"
 gunship = true
 hull = 2
 archetype = "pirate"
@@ -258,7 +258,7 @@ offenseTier = 2
 
 [npc.roles.pirateDestroyer]
 faction = "pirate"
-label = "Pirate destroyer"
+label = "Pirate Destroyer"
 gunship = true
 hull = 3
 archetype = "compact"
@@ -276,7 +276,7 @@ offenseTier = 3
 
 [npc.roles.pirateCruiser]
 faction = "pirate"
-label = "Pirate cruiser"
+label = "Pirate Cruiser"
 gunship = true
 hull = 4
 archetype = "medium"
@@ -294,7 +294,7 @@ offenseTier = 4
 
 [npc.roles.pirateBattleship]
 faction = "pirate"
-label = "Pirate battleship"
+label = "Pirate Battleship"
 gunship = true
 hull = 5
 archetype = "large"
@@ -312,7 +312,7 @@ offenseTier = 5
 
 [npc.roles.pirateDreadnought]
 faction = "pirate"
-label = "Pirate dreadnought"
+label = "Pirate Dreadnought"
 gunship = true
 hull = 6
 archetype = "capital"
@@ -330,7 +330,7 @@ offenseTier = 6
 
 [npc.roles.pirateMerchant]
 faction = "pirate"
-label = "Pirate merchant"
+label = "Pirate Merchant"
 gunship = false
 hull = 3
 scale = 0.03
@@ -348,7 +348,7 @@ escorts = { min = 0, max = 1, role = "pirate" }
 
 [npc.roles.blockadeRunner]
 faction = "trader"
-label = "Blockade runner"
+label = "Blockade Runner"
 gunship = false
 hull = 3
 scale = 0.032
@@ -366,7 +366,7 @@ escorts = { min = 1, max = 2, role = "mercenary" }
 
 [npc.roles.pirateMiner]
 faction = "pirate"
-label = "Pirate miner"
+label = "Pirate Miner"
 job = "mine"
 gunship = false
 hull = 3
