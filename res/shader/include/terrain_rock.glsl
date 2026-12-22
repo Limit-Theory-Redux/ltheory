@@ -7,21 +7,11 @@
    - The ball is stretched to a block's proportions and cut by planes at random, so each rock is an angular block
      of its own; part of it lies in the ground.
    - A rock shrinks away as it comes to span a couple of pixels, and toward the end of its size's range.
-<<<<<<< HEAD
-   Vertex stages only, after vertex_scene. The group-2 DrawBlock is the planet's, with:
-     drawUser[0]  x, y: the tile's first texel in the rock atlas; z: a metre in planet radii; w: in world units
-     drawUser[1]  x: the patch's vertex spacing (radians); y, z: where the rocks start to shrink and where none is
-                  left (metres from the eye); w: their height over their breadth
-     drawUser[2]  xyz: the patch's centre on the sphere relative to the eye (world units); w: a pixel's angle
-     drawUser[3]  xyz: the centre's direction in the planet's frame; w: the patch's salt
-     drawUser[4]  x: the clouds' time; y: the planet's radius (metres), for material/planet_rock
-=======
    Vertex stages only, after vertex_scene. The group-2 DrawBlock is the patch's (vertex/terrain), but for:
      drawUser[0]  x, y: the patch's first cell in the rock atlas (texels); z: its cells a side; w: the rocks' salt
      drawUser[1]  w: a pixel's angle
      drawUser[2]  x, y: where the rocks start to shrink and where none is left (metres from the eye)
      drawUser[5]  x: their height over their breadth
->>>>>>> feat/planet-rocks
 ----------------------------------------------------------------------------- */
 
 #include terrain_place

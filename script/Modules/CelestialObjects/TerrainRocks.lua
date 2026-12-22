@@ -255,24 +255,6 @@ function TerrainRocks:make(terrain, terrainAtlas)
     queue.n = 0
 end
 
-<<<<<<< HEAD
--- The draw block of the rocks in `slot` on the patch `s` (include/terrain_rock), in the frame `f`
--- (`PlanetTerrain:draw`'s).
-local function fill(b, s, slot, terrain, f)
-    local tier = TIERS[s.tier]
-    ffi.copy(b.mWorld, f.m, 64)
-    b.drawScale.x = f.r
-    local u = b.drawUser
-    u[0], u[1] = slotOrigin(slot)
-    u[2], u[3] = 1 / f.radiusM, f.r / f.radiusM
-    u[4], u[5], u[6], u[7] = s.spacing, SHRINK_FROM * tier.far, tier.far, HEIGHT
-    u[8], u[9], u[10] = terrain.patchCentre(s, f)
-    u[11] = terrain.pxAngle or 1e-3
-    u[12], u[13], u[14] = s.dx, s.dy, s.dz
-    -- A salt for their shapes, the same each time the patch's rocks are placed.
-    u[15] = (s.ix * 13 + s.iy * 7 + s.face * 31 + s.tier * 17) % 97
-    u[16], u[17] = f.cloudTime, f.radiusM
-=======
 ---The rocks of tier `t` on the patch `d` drawn this frame: their slot in the atlas, if they are placed and seen from
 ---here, how many such patches a side the patch they lie on spans, and `d`'s place in it.
 ---@return integer|nil slot, number over, number px, number py
@@ -284,7 +266,6 @@ local function rocksOn(terrain, d, t, radiusM)
     local ix, iy = math.floor(d.tile.ix / over), math.floor(d.tile.iy / over)
     local tile = over > 1 and terrain.tiles[terrain.keyOf(d.face, d.level - above, ix, iy)] or d.tile
     return slotOf(tile, t), over, d.tile.ix - ix * over, d.tile.iy - iy * over
->>>>>>> feat/planet-rocks
 end
 
 ---Draws the rocks on the patches drawn this frame, each patch's on its own ground, into the open pass, its material
