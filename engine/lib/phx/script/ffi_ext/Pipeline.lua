@@ -6,6 +6,8 @@ local libphx = require('libphx').lib
 ---@param t Pipeline
 ---@param _mt FfiMetatable<Pipeline>
 function onDef_Pipeline(t, _mt)
+    ---@param desc PipelineDesc
+    ---@return integer
     t.Get = function(desc)
         return libphx.Pipeline_Get(Renderer, desc)
     end

@@ -18,6 +18,9 @@ function onDef_ShaderWatcher(t, _mt)
         return libphx.ShaderWatcher_IsActive(Renderer)
     end
 
+    ---@param shaderKey string
+    ---@param vsPath string
+    ---@param fsPath string
     t.Register = function(shaderKey, vsPath, fsPath)
         libphx.ShaderWatcher_Register(Renderer, shaderKey, vsPath, fsPath)
     end
@@ -26,6 +29,8 @@ function onDef_ShaderWatcher(t, _mt)
         return libphx.ShaderWatcher_Poll(Renderer)
     end
 
+    ---@param index integer
+    ---@return string
     t.GetChanged = function(index)
         return libphx.ShaderWatcher_GetChanged(Renderer, index) --[[@as string]]
     end

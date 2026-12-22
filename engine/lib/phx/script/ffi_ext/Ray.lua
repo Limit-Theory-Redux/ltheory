@@ -1,6 +1,9 @@
 ---@param _t Ray
 ---@param mt FfiMetatable<Ray>
 function onDef_Ray_t(_t, mt)
+    ---@param self Ray
+    ---@param t number
+    ---@return Position
     mt.__index.getPoint     = function(self, t)
         return Position(
             self.px + t * self.dirx,

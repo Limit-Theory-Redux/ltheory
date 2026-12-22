@@ -6,6 +6,8 @@ local libphx = require('libphx').lib
 ---@param t Sampler
 ---@param _mt FfiMetatable<Sampler>
 function onDef_Sampler(t, _mt)
+    ---@param desc SamplerDesc
+    ---@return integer
     t.Get = function(desc)
         return libphx.Sampler_Get(Renderer, desc)
     end

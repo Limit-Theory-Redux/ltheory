@@ -54,15 +54,29 @@ function onDef_Tex1D_t(_t, mt)
         libphx.Tex1D_GenMipmap(self, Renderer)
     end
 
+    ---@param self Tex1D
+    ---@param pf PixelFormat
+    ---@param df DataFormat
+    ---@return Bytes
     mt.__index.getDataBytes = function(self, pf, df)
         local _instance = libphx.Tex1D_GetDataBytes(self, Renderer, pf, df)
         return assert(Core.ManagedObject(_instance, libphx.Bytes_Free))
     end
 
+    ---@param self Tex1D
+    ---@param data Bytes|ffi.cdata*
+    ---@param pf PixelFormat
+    ---@param df DataFormat
     mt.__index.setDataBytes = function(self, data, pf, df)
         libphx.Tex1D_SetDataBytes(self, Renderer, data, pf, df)
     end
 
+    ---@param self Tex1D
+    ---@param x integer
+    ---@param red number
+    ---@param green number
+    ---@param blue number
+    ---@param alpha number
     mt.__index.setTexel = function(self, x, red, green, blue, alpha)
         libphx.Tex1D_SetTexel(self, Renderer, x, red, green, blue, alpha)
     end

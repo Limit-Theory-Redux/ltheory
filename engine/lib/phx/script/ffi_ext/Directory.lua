@@ -3,6 +3,10 @@ local libphx = require('libphx').lib
 ---@param t Directory
 ---@param _mt FfiMetatable<Directory>
 function onDef_Directory(t, _mt)
+    ---@param path string
+    ---@param root string
+    ---@param fn fun(root: string, filename: string, fullpath: string)
+    ---@param recurse? boolean
     local function walkDirectory(path, root, fn, recurse)
         local dir = t.Open(path)
         if dir == nil then return end
@@ -34,6 +38,10 @@ function onDef_Directory(t, _mt)
     -- Collects all files in a directory tree for which the given filter function
     -- returns true. The filter is called with arguments filterFn(root, filename,
     -- fullpath). Note that files are returned as full (relative) paths.
+    ---@param path string
+    ---@param filterFn fun(root: string, filename: string, fullpath: string): boolean
+    ---@param recurse? boolean
+    ---@return List
     t.Filter = function(path, filterFn, recurse)
         recurse = recurse or true
         local elems = List()
@@ -55,6 +63,8 @@ function onDef_Directory(t, _mt)
     end
 
     -- Return a List of all elements in the given directory
+    ---@param path string
+    ---@return List
     t.List = function(path)
         local dir = t.Open(path)
         if dir == nil then error('Failed to open directory at ' .. path) end
@@ -68,9 +78,12 @@ function onDef_Directory(t, _mt)
         return elems
     end
 
+    ---@param org string
+    ---@param app string
+    ---@return string
     t.GetPrefPath = function(org, app)
         ---@type ffi.cdata*
         local path = libphx.Directory_GetPrefPath(org, app)
-        return tostring(path):gsub('"', '')
+        return (tostring(path):gsub('"', ''))
     end
 end

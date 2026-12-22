@@ -33,6 +33,8 @@ function onDef_Tex2D(t, _mt)
         return assert(Core.ManagedObject(_instance, libphx.Tex2D_Free))
     end
 
+    ---@param name string
+    ---@return Tex2D
     t.Load = function(name)
         local _instance = libphx.Tex2D_Load(Renderer, name)
         return assert(Core.ManagedObject(_instance, libphx.Tex2D_Free))
@@ -62,10 +64,17 @@ function onDef_Tex2D_t(_t, mt)
         return v
     end
 
+    ---@param self Tex2D
+    ---@param path string
     mt.__index.save = function(self, path)
         libphx.Tex2D_Save(self, Renderer, path)
     end
 
+    ---@param self Tex2D
+    ---@param red number
+    ---@param green number
+    ---@param blue number
+    ---@param alpha number
     mt.__index.clear = function(self, red, green, blue, alpha)
         libphx.Tex2D_Clear(self, Renderer, red, green, blue, alpha)
     end
@@ -79,15 +88,30 @@ function onDef_Tex2D_t(_t, mt)
         libphx.Tex2D_GenMipmap(self, Renderer)
     end
 
+    ---@param self Tex2D
+    ---@param pf PixelFormat
+    ---@param df DataFormat
+    ---@return Bytes
     mt.__index.getDataBytes = function(self, pf, df)
         local _instance = libphx.Tex2D_GetDataBytes(self, Renderer, pf, df)
         return assert(Core.ManagedObject(_instance, libphx.Bytes_Free))
     end
 
+    ---@param self Tex2D
+    ---@param data Bytes|ffi.cdata*
+    ---@param pf PixelFormat
+    ---@param df DataFormat
     mt.__index.setDataBytes = function(self, data, pf, df)
         libphx.Tex2D_SetDataBytes(self, Renderer, data, pf, df)
     end
 
+    ---@param self Tex2D
+    ---@param x integer
+    ---@param y integer
+    ---@param red number
+    ---@param green number
+    ---@param blue number
+    ---@param alpha number
     mt.__index.setTexel = function(self, x, y, red, green, blue, alpha)
         libphx.Tex2D_SetTexel(self, Renderer, x, y, red, green, blue, alpha)
     end
