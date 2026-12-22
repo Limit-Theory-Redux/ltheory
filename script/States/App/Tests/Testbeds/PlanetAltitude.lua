@@ -11,6 +11,7 @@
 --   LTHEORY_ALTITUDE=<metres> the camera's height (1000), LTHEORY_ALTITUDE_TOUR=<dir> saves each of
 --   `HEIGHTS` (alt_<metres>.png, or LTHEORY_ALTITUDE_HEIGHTS=<m,m,...>'s) and quits,
 --   LTHEORY_ALTITUDE_SUN=<degrees> the star's elevation over the horizon (8),
+--   LTHEORY_ALTITUDE_DAYS=<days> how long the world's weather has run (0),
 --   LTHEORY_ALTITUDE_NEBULA=<scale> the sky's nebulae's brightness (1; their hue tints the star's light),
 --   LTHEORY_ALTITUDE_SITE=<x,y,z> the direction (in the planet's frame) the camera stands over, rather
 --   than the icosahedron's vertex (with the terrain drawn, any place shows the ground as it is),
@@ -284,7 +285,7 @@ function PlanetAltitudeTestbed:placePlanet()
     -- As dense as an Earth, so its gravity goes by its size.
     local radii = self.radius / ScaleConfig:earthRadiiToGameUnits(1)
     PlanetLook.setAir(look, radii, radii, 260)
-    -- LTHEORY_ALTITUDE_DAYS: how long the world's weather has run (days).
+    -- LTHEORY_ALTITUDE_DAYS: the weather runs on this clock.
     MarketplaceSystem.time = (tonumber(os.getenv("LTHEORY_ALTITUDE_DAYS")) or 0) * 86400
     -- LTHEORY_ALTITUDE_WEATHER=rain|dust|mist: that weather nearly everywhere; snow: rain over a frozen world.
     local weather = os.getenv("LTHEORY_ALTITUDE_WEATHER")
