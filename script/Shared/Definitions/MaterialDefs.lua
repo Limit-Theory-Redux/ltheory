@@ -131,6 +131,7 @@ MaterialType {
     shader   = { "wvp", "material/solidcolor" },
     state    = { blend = BlendMode.Disabled },
     defaults = { color = Vec3f(1.0, 0.0, 1.0) },
+    perDraw  = metalDraw,
 }
 
 ---@class Materials
@@ -140,6 +141,7 @@ MaterialType {
     shader   = { "wvp", "material/beacon" },
     state    = { blend = BlendMode.Disabled },
     defaults = { color = Vec3f(1.0, 0.85, 0.4) },
+    perDraw  = metalDraw,
 }
 
 ---@class Materials

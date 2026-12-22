@@ -1,6 +1,7 @@
 #include fragment
 #include deferred
 #include draw_block
+#include cloak
 
 #group 1
 layout(std140) uniform MaterialParams {
@@ -16,9 +17,11 @@ void main() {
     float power = 0.45 + 0.84 * heat + 1.42 * heat * heat + 0.46 * thrust;
     light = mix(color, vec3(1.0), heat * heat * 0.54) * power * uv.x;
   }
+  float materialId = Material_NoShade;
+  applyCloak(light, normal, materialId);
   setAlbedo(light);
   setAlpha(1.0);
-  setMaterial(Material_NoShade);
+  setMaterial(materialId);
   setDepth();
   FRAGMENT_CORRECT_DEPTH;
 }

@@ -8,6 +8,7 @@
 #include fog
 #include draw_block
 #include fade
+#include cloak
 
 #define scale (drawScale.x)
 
@@ -360,13 +361,17 @@ void shipMetal(vec3 vn, vec3 w, vec3 uvw, vec3 texel, float specSample) {
   // Grooves hold no light, whatever lines them
   float hollow = max(max(cavity, recess), max(0.8 * butt, 0.6 * slat));
   metal *= 1.0 - 0.8 * hollow;
-  setAlbedo(max(c * shipReflectance, vec3(0.0)));
+  vec3 albedo = max(c * shipReflectance, vec3(0.0));
+  vec3 worldN = normalize((mWorldIT * vec4(n, 0.0)).xyz);
+  float materialId = Material_Ship + 0.1 * clamp(metal, 0.0, 1.0);
+  applyCloak(albedo, worldN, materialId);
+  setAlbedo(albedo);
   // Occlusion, read by the lighting passes (include/ship_brdf.glsl)
   setAlpha(uv.x * (1.0 - 0.45 * hollow));
   setDepth();
-  setNormal(normalize((mWorldIT * vec4(n, 0.0)).xyz));
+  setNormal(worldN);
   setRoughness(clamp(rough + hollow * 0.25, 0.20, 0.90));
-  setMaterial(Material_Ship + 0.1 * clamp(metal, 0.0, 1.0));
+  setMaterial(materialId);
 }
 
 #define ENABLE_BUMPMAP 1
@@ -563,43 +568,8 @@ void main() {
   vec3 c = clamp(diff * 3.8, vec3(0.0), vec3(0.85));
   float ao = uv.x * (1.0 - 0.45 * panel);
 
-  // Optical-camo & dimensional phase stealth (CloakVisuals via drawUser[1]):
-  //   x = phase (0..1), y = time, z = mode (0 = active cloak, 1 = arrival cover)
-  float cloakPhase = drawUser[1].x;
   float materialId = Material_Ship + 0.1 * clamp(metal, 0.0, 1.0);
-  if (cloakPhase > 0.001) {
-    float cloakTime = drawUser[1].y;
-    float cloakMode = clamp(drawUser[1].z, 0.0, 1.0);
-    // Sweeping longitudinal dissolve wave from nose to tail during engage/disengage
-    float waveFront = mix(-1.35, 1.35, cloakPhase);
-    float hullZ = vertPos.z;
-    float cloakedZone = smoothstep(waveFront + 0.22, waveFront - 0.22, hullZ) * smoothstep(0.0, 0.15, cloakPhase);
-    float frontBand = exp(-pow((hullZ - waveFront) / 0.11, 2.0)) * sin(clamp(cloakPhase, 0.0, 1.0) * 3.14159);
-
-    vec3 viewDir = normalize(-pos);
-    float ndv = abs(dot(N, viewDir));
-    float fresnel = pow(1.0 - ndv, 2.3);
-
-    // Moving phase scanlines & micro-shimmer lattice across the cloaked hull
-    float scan = 0.5 + 0.5 * sin(vertPos.z * 26.0 - cloakTime * 5.5 + vertPos.y * 8.0);
-    float shimmer = 0.5 + 0.5 * sin(vertPos.x * 19.0 + vertPos.y * 17.0 + cloakTime * 4.2);
-
-    // Screen-space interleaved gradient noise for optical-camo ghost transparency:
-    // center of the hull ghosts into space behind it while grazing edges stay crisp.
-    float ign = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-    float keepProb = mix(1.0, clamp(0.20 + 0.72 * fresnel + 0.14 * scan * shimmer + frontBand * 0.9, 0.18, 1.0), cloakedZone);
-    if (ign > keepProb) discard;
-
-    // Distinct colourblind-safe stealth palettes:
-    //   Active cloak: electric cyan-teal; Post-jump arrival cover: warm silver-gold
-    vec3 stealthTint = mix(vec3(0.14, 0.92, 0.88), vec3(0.95, 0.86, 0.54), cloakMode);
-    vec3 darkStealth = c * mix(1.0, 0.18, cloakedZone);
-    float rimGlow = (fresnel * (0.65 + 0.35 * scan) * cloakedZone) + frontBand * 1.15;
-    c = mix(darkStealth, stealthTint * (0.45 + 0.95 * rimGlow), clamp(rimGlow * 0.85 + 0.18 * cloakedZone, 0.0, 1.0));
-    if (rimGlow > 0.38) {
-      materialId = Material_NoShade;
-    }
-  }
+  applyCloak(c, N, materialId);
 
   FRAGMENT_CORRECT_DEPTH;
 
