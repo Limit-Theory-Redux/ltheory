@@ -8,6 +8,7 @@
 ---    8 o'clock: Hold Position
 ---   10 o'clock: Resume Standing Orders
 local Cache         = require("Render.Cache")
+local Entity        = require("Core.ECS.Entity")
 local PlayerForces  = require("Modules.Economy.Managers.PlayerForces")
 local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 local Sfx           = require("Shared.Audio.Sfx")
@@ -73,7 +74,7 @@ end
 ---@return boolean
 local function hasValidTarget(game)
     local targetEntity = game.target
-    return targetEntity ~= nil and targetEntity.isValid ~= nil and targetEntity:isValid()
+    return targetEntity ~= nil and Entity.is(targetEntity) and targetEntity:isValid()
 end
 
 ---@param sectorId string
@@ -126,7 +127,7 @@ local function executeOrder(game, orderId)
 
     if orderId == "attack" then
         local targetEntity = game.target
-        if not (targetEntity and targetEntity.isValid and targetEntity:isValid()) then
+        if not (targetEntity ~= nil and Entity.is(targetEntity) and targetEntity:isValid()) then
             if game.notify then
                 game:notify("Fleet: lock a target first to order an attack.", { 0.96, 0.58, 0.36 })
             end
