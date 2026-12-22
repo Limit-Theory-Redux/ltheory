@@ -183,6 +183,7 @@ function Camera:entityToScreenRect(entity)
         Vec3f(box.upperx, box.uppery, box.upperz),
     }
 
+    ---@type number, number, number, number
     local xMin, yMin, xMax, yMax = math.huge, math.huge, -math.huge, -math.huge
     for i = 1, #points do
         local ws   = entity:toWorld(points[i])
