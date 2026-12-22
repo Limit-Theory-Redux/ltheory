@@ -88,7 +88,6 @@ require('Modules.Docking.Systems.DockingEffectsSystem')
 require('Modules.Docking.Systems.BerthGuideSystem')
 local PlayerManager            = require('Modules.Player.Managers.PlayerManager')
 local PlayerDockingSystem      = require('Modules.Player.Systems.PlayerDockingSystem')
-local PlayerSalvageSystem      = require('Modules.Player.Systems.PlayerSalvageSystem')
 -- The rest of the player's systems, each subscribing when loaded: its operations run step by step,
 -- its security contracts, its book, its project reports, and its ships in other systems paid as
 -- time passes.
@@ -1733,12 +1732,6 @@ function LimitTheoryRedux:toggleMissions()
     self:toggleMenu("missions")
 end
 
---- The map's search takes typed text: the app's hotkeys and the ship's keys leave the letters to it.
----@return boolean
-function LimitTheoryRedux:capturesText()
-    return self.mapMode == 2 and self.gameMap ~= nil and self.gameMap:capturesKeys()
-end
-
 ---@param data EventData
 function LimitTheoryRedux:onInput(data)
     -- Wall-clock frame time: `data:deltaTime()` is scaled by the sim's time
@@ -1875,26 +1868,7 @@ function LimitTheoryRedux:onInput(data)
         if self.playerShip and not typing then FlightPointer:update(self.player, self:pointerActions(), realDt) end
     end
 
-    if GeneralActions.AutoPilotToggle:isPressed() then
-        if AutoPilotSystem:isActive(self.playerShip) then
-            AutoPilotSystem:disengage(self.playerShip)
-            GalaxyRoute:clear()
-        end
-    end
-
-    if self.scenario.onInput then
-        self.scenario.onInput(self, dt)
-    end
-
-    if GeneralActions.Regenerate:isPressed() then
-        self:regenerateScenario()
-    end
-
-    if GeneralActions.ReloadShaders:isPressed() then
-        local Material = require("Shared.Rendering.Material")
-        Cache.ReloadShaders()
-        Material.ReloadAll()
-    end
+    self:handleGameKeys(dt)
 end
 
 --- The next look (Config.render.looks), as the Settings' Look: kept in user.ini with the other settings.
@@ -1981,38 +1955,6 @@ function LimitTheoryRedux:onPreSim(data)
     PlayerAim:update(self.player, PlayerArmament.battery, self.world, dt)
     PlayerArmament:setTrigger(self.mapMode ~= 2 and self.player:fireHeld())
     self:updateDocking()
-end
-
---- The dock and undock keys (read after the controller has updated the ship's bindings): the dock
---- key asks for a port at the station in reach, the undock key leaves it; the flight keys call off a
---- docking still on its way in. The salvage key, held, cuts into the wreck in reach.
-function LimitTheoryRedux:updateDocking()
-    if self.pauseMenuOpen or self.mapMode > 0
-        or PhotoModeSystem:isActive() or CinematicDirector:isActive() then
-        PlayerSalvageSystem:cut(false)
-        return
-    end
-    PlayerSalvageSystem:cut(ShipActions.Salvage:isDown() and not PlayerDockingSystem:isDocked())
-    if ShipActions.Dock:isPressed() then
-        if not PlayerDockingSystem:dock() and PlayerDockingSystem:isDocked() then PlayerDockingSystem:undock() end
-    elseif ShipActions.Undock:isPressed() then
-        PlayerDockingSystem:undock()
-    elseif self.player:takesTheControls() then
-        PlayerDockingSystem:cancelApproach()
-    end
-end
-
---- Shows or hides the docked view: the cursor is freed for the station's market while docked, and
---- the camera mode's cursor comes back on leaving.
----@param docked boolean
-function LimitTheoryRedux:setDockedView(docked)
-    if (self.dockedView == true) == docked then return end
-    self.dockedView = docked
-    if docked then
-        CursorManager:free()
-    elseif self.player then
-        self.player:setMode(self.player:getMode())
-    end
 end
 
 --- Sim: this handler owns the order, since the bus has none inside a stage. Bodies move, then
@@ -2103,6 +2045,8 @@ end
 require('States.App.LTheoryRedux.SaveLoad')(LimitTheoryRedux)
 -- Travelling to another star system.
 require('States.App.LTheoryRedux.SystemSwitch')(LimitTheoryRedux)
+-- The docked view, and what typed text keeps from the keys.
+require('States.App.LTheoryRedux.DockedInput')(LimitTheoryRedux)
 
 function LimitTheoryRedux:soundOn()
     GameState.audio.soundEnabled = true
