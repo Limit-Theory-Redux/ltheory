@@ -1,26 +1,4 @@
 {
   "_comment": "Undocumented function parameters, per file, from before the rule (tools/ci/untyped_params.py). Counts only go down: fix one, then run python3 tools/ci/lua_check.py --update-untyped-baseline",
-  "files": {
-    "engine/lib/phx/script/meta/EventBus.lua": 5,
-    "engine/lib/phx/script/meta/TaskQueue.lua": 6,
-    "script/Config/Gen/UniverseScaleConfig.lua": 4,
-    "script/Init.lua": 3,
-    "script/Shared/Content/WeaponGenerator.lua": 3,
-    "script/Shared/Content/WeaponResolver.lua": 1,
-    "script/Shared/Data/Fields.lua": 1,
-    "script/Shared/Definitions/ItemTiers.lua": 2,
-    "script/Shared/Definitions/ProjectileDefs.lua": 3,
-    "script/Shared/Definitions/WeaponDefs.lua": 1,
-    "script/Shared/Gen/Models/MeshBuilder.lua": 18,
-    "script/Shared/Gen/Models/ShipModels.lua": 6,
-    "script/Shared/Gen/Primitive.lua": 6,
-    "script/Shared/Helpers/RaycastHelper.lua": 1,
-    "script/Shared/Helpers/WeaponMountSizing.lua": 4,
-    "script/Shared/Save/SaveCodec.lua": 1,
-    "script/Shared/Tools/DeltaTimer.lua": 4,
-    "script/Shared/Tools/ShaderErrorOverlay.lua": 1,
-    "script/Shared/Types/FittingDefinition.lua": 1,
-    "script/Types/GameState.lua": 1,
-    "script/Types/MusicObject.lua": 4
-  }
+  "files": {}
 }

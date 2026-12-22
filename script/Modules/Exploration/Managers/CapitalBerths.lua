@@ -28,13 +28,13 @@ local CapitalBerths = {
 local quadMesh
 ---@type Shader
 local quadShader
----@type ShaderBlockType
+---@type ShaderBlockType<DrawBlockData>
 local quadBlock
 ---@type Mesh
 local beamMesh
 ---@type Shader
 local beamShader
----@type ShaderBlockType
+---@type ShaderBlockType<DrawBlockData>
 local beamBlock
 
 local CAPITAL_HULLS = {
@@ -73,7 +73,7 @@ end
 ---@param a number
 ---@param size number
 local function drawQuad(pass, eye, wx, wy, wz, r, g, b, a, size)
-    local d = pass:alloc(quadBlock) --[[@as DrawBlockData]]
+    local d = pass:alloc(quadBlock)
     local m = d.mWorld
     m[0], m[5], m[10], m[15] = 1, 1, 1, 1
     m[12], m[13], m[14] = wx - eye.x, wy - eye.y, wz - eye.z
@@ -104,7 +104,7 @@ local function drawLineBeam(pass, eye, ax, ay, az, bx, by, bz, width, r, g, b, a
     local startRel = Vec3f(ax - eye.x, ay - eye.y, az - eye.z)
     local dir = Vec3f(dx / len, dy / len, dz / len)
     local m = Matrix.LookUp(startRel, -dir, Math.OrthoVector(dir))
-    local d = pass:alloc(beamBlock) --[[@as DrawBlockData]]
+    local d = pass:alloc(beamBlock)
     ffi.copy(d.mWorld, m, 64)
     local u = d.drawUser
     u[0], u[1], u[2], u[3] = r, g, b, a

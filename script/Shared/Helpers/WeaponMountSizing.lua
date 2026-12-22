@@ -18,6 +18,8 @@ local ALIASES = {
     capital = "c",
 }
 
+---@param value string|number|boolean|nil
+---@return string|nil
 local function normalize(value)
     if value == nil then
         return nil
@@ -28,10 +30,14 @@ local function normalize(value)
     return normalized
 end
 
+---@param value string|number|boolean|nil
+---@return string|nil
 function WeaponMountSizing:normalize(value)
     return normalize(value)
 end
 
+---@param value string|number|boolean|nil
+---@return boolean
 function WeaponMountSizing:isValid(value)
     if value == nil then
         return false
@@ -54,6 +60,8 @@ function WeaponMountSizing:fits(mountSizeClass, weaponSizeClass)
     return ORDER[weaponSize] <= ORDER[mountSize]
 end
 
+---@param value string|number|boolean|nil
+---@return integer|nil
 function WeaponMountSizing:order(value)
     local normalized = normalize(value)
     return normalized and ORDER[normalized] or nil

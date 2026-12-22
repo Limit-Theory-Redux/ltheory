@@ -21,7 +21,6 @@ local Deps = {
     UIPageMainMenu = require('UI.HmGui.Pages.MainMenu'),
     UIPageGameplay = require('UI.HmGui.Pages.Gameplay'),
     UIViewInGame = require('UI.HmGui.Views.Gameplay.InGame'),
-    ApplicationBindings = require('States.ApplicationBindings'),
     DrawEx = require('UI.DrawEx'),
     LoadingScreen = require('UI.LoadingScreen'),
     GameFlow = GameFlow,

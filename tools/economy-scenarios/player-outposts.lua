@@ -175,25 +175,42 @@ function PlayerOutposts.update(actor, dt, ctx)
 
         ---@type table<integer, integer>
         local inputReserve = {}
-        local before = ctx.PlayerWallet:get()
         for _, entry in ipairs(actor.recipe.inputs) do
             local reserve = entry.count * 2
             inputReserve[entry.item.id] = (inputReserve[entry.item.id] or 0) + reserve
-            local have = hangar:count(entry.item.id) + Logistics:inboundUnits(actor.key, entry.item.id)
-            local short = reserve - have
-            if short > 0 then
-                local seller = ctx.bestQuote(entry.item.id, "ask")
-                if seller then
-                    ctx.MarketSystem:buyAtMarket(seller, seller.marketKey, entry.item.id, short)
-                end
-                local rem = reserve - hangar:count(entry.item.id)
-                    - Logistics:inboundUnits(actor.key, entry.item.id)
-                if rem > 0 then
-                    Logistics:orderBrokerageInput(actor.key, entry.item.id, rem, 1, numSystems, nil)
+        end
+        local profitable = Logistics:evaluateRecipe(actor.key, actor.recipe, {
+            systemId = 1,
+            galaxySystems = numSystems,
+            inputQuote = function(itemId)
+                local _, ask = ctx.bestQuote(itemId, "ask")
+                return ask
+            end,
+            outputBid = function(itemId)
+                local _, bid = ctx.bestQuote(itemId, "bid")
+                return bid
+            end,
+        })
+        if profitable then
+            local before = ctx.PlayerWallet:get()
+            for _, entry in ipairs(actor.recipe.inputs) do
+                local reserve = entry.count * 2
+                local have = hangar:count(entry.item.id) + Logistics:inboundUnits(actor.key, entry.item.id)
+                local short = reserve - have
+                if short > 0 then
+                    local seller = ctx.bestQuote(entry.item.id, "ask")
+                    if seller then
+                        ctx.MarketSystem:buyAtMarket(seller, seller.marketKey, entry.item.id, short)
+                    end
+                    local rem = reserve - hangar:count(entry.item.id)
+                        - Logistics:inboundUnits(actor.key, entry.item.id)
+                    if rem > 0 then
+                        Logistics:orderBrokerageInput(actor.key, entry.item.id, rem, 1, numSystems, nil)
+                    end
                 end
             end
+            actor.spent = actor.spent + (before - ctx.PlayerWallet:get())
         end
-        actor.spent = actor.spent + (before - ctx.PlayerWallet:get())
 
         ---@type table<integer, integer>
         local madeBefore = {}
@@ -208,7 +225,7 @@ function PlayerOutposts.update(actor, dt, ctx)
             end
         end
 
-        before = ctx.PlayerWallet:get()
+        local before = ctx.PlayerWallet:get()
         for _, entry in ipairs(actor.recipe.outputs) do
             local reserve = inputReserve[entry.item.id] or 0
             local sellable = hangar:count(entry.item.id) - reserve

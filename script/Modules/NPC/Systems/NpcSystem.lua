@@ -10,6 +10,7 @@ local Comms = require("Modules.NPC.Comms")
 local Think = require("Modules.NPC.Jobs.Think")
 local GunshipRecipe = require("Modules.NPC.Managers.GunshipRecipe")
 local ArmedShipBuilder = require("Modules.Constructs.Managers.ArmedShipBuilder")
+local Loaded = require("Shared.Helpers.Loaded")
 local WeaponBattery = require("Modules.Constructs.Systems.WeaponBattery")
 local MiningField = require("Modules.NPC.Managers.MiningField")
 local Moons = require("Modules.CelestialObjects.Managers.Moons")
@@ -125,6 +126,8 @@ local CombatStatusHelper = require("Modules.Constructs.Systems.CombatStatusHelpe
 ---@field guards NpcRecord[]|nil the ships guarding it
 ---@field slot NpcPoint|nil a guard's place beside its charge, in the charge's frame
 ---@field siegeSystemId integer|nil the system a player faction's siege is for
+---@field campaignSystemId integer|nil the system a sovereign campaign defender belongs to
+---@field campaignRole string|nil "flagship"|"escort"|"defender" role within a sovereign campaign theater
 ---@field killer NpcRecord|nil the NPC that shot it down
 ---@field unit PlayerUnit|nil the player's own ship this flies as
 ---@field armyShip ArmyShip|nil live PlayerArmy warship record
@@ -349,14 +352,13 @@ local function contactCargoValue(contact)
     end
     -- Player ship hold value
     if contact.faction == Factions.Player then
-        local PlayerCargo = package.loaded["Modules.Economy.Managers.PlayerCargo"] --[[@as { list?: fun(self: unknown): { item?: ItemDefinition, id?: integer, units?: integer, count?: integer }[] }|nil]]
-        local Items = package.loaded["Shared.Registries.Items"] --[[@as Items|nil]]
-        if PlayerCargo and Items and PlayerCargo.list then
+        local PlayerCargo = Loaded.get("Modules.Economy.Managers.PlayerCargo")
+        if PlayerCargo and PlayerCargo.list then
             local total = 0
             for _, row in ipairs(PlayerCargo:list()) do
-                local def = row.item or (row.id and Items:getDefinition(row.id))
+                local def = row.item
                 local price = def and def.startEquilibriumPrice or 0
-                total = total + price * (row.units or row.count or 0)
+                total = total + price * (row.units or 0)
             end
             return total
         end
@@ -448,12 +450,14 @@ function NpcSystem:broadcastDistress(victim, attacker)
 
     local pos = self:positionOf(attacker) or (victim.body and victim.body:getPos())
     if not pos then return end
+    local isPirateVictim = Factions.isPirate(victim.faction)
     ---@type { rec: NpcRecord, dist: number }[]
     local responders = {}
     for _, record in ipairs(self.records) do
         if record ~= victim and not record.dead and not record.removed
             and not record.pilot.docked and not self:isFighting(record)
-            and (record.role == "security" or (record.role == "mercenary" and not record.charge))
+            and ((isPirateVictim and record.role == "pirate" and record.faction == victim.faction)
+                or (not isPirateVictim and (record.role == "security" or (record.role == "mercenary" and not record.charge))))
         then
             local d = self:distance(record, pos)
             if d <= 35.0 then
@@ -1260,7 +1264,7 @@ function NpcSystem:desiredCount(role, systemId)
     local sysId = systemId or self.systemId or (self.game and self.game.currentSystemId)
     local delta = 0
 
-    local Polities = package.loaded["Modules.NPC.Polities"] --[[@as Polities|nil]]
+    local Polities = Loaded.get("Modules.NPC.Polities")
     if Polities and sysId and Polities.ownerOf then
         local owner = Polities:ownerOf(sysId)
         if owner and Polities.modifiersOf then
@@ -1311,7 +1315,7 @@ function NpcSystem:desiredCount(role, systemId)
         end
     end
 
-    local MarketEvents = package.loaded["Modules.Economy.Managers.MarketEvents"] --[[@as { liveRoleBonus?: fun(self: unknown, role: string): integer }|nil]]
+    local MarketEvents = Loaded.get("Modules.Economy.Managers.MarketEvents")
     local eventBonus = (MarketEvents and MarketEvents.liveRoleBonus) and MarketEvents:liveRoleBonus(role) or 0
     local totalExtra = delta + eventBonus
     local maxExtra = base > 0 and 3 or 1
@@ -1333,7 +1337,7 @@ function NpcSystem:populate(level, seed, systemId, now)
     local totalWanted = 0
     for _, role in ipairs(ROLES) do totalWanted = totalWanted + self:desiredCount(role, systemId) end
     local spawned = 0
-    local ls = package.loaded["UI.LoadingScreen"] --[[@as { tick?: fun(progress: number) }|nil]]
+    local ls = Loaded.get("UI.LoadingScreen")
     self.populating = true
     self:prebuildHulls()
     for _, role in ipairs(ROLES) do

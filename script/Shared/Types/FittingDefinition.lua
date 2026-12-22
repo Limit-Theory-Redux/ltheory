@@ -323,6 +323,8 @@ FittingDefinition.ABILITIES = {
     },
 }
 
+---@param n number
+---@return string
 local function grouped(n)
     local str = string.format("%d", math.floor(math.abs(n) + 0.5))
     return (str:reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", ""))

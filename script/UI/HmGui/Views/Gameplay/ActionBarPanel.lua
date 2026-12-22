@@ -157,13 +157,19 @@ function ActionBarPanel.render()
 
     -- The harvest readout over the bar while a harvesting tool runs: a
     -- panel of its own, never dimmed with the idle HUD
+    local harvestBottomMargin = 22 + math.max(H, WeaponsPanel.SIZE) + 10
     Gui:setGroupAlpha(1)
     Gui:beginStackContainer()
     Gui:setScale(s)
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
     Gui:setChildrenAlignment(AlignHorizontal.Center, AlignVertical.Bottom)
-    Gui:setPadding(0, 22 + math.max(H, WeaponsPanel.SIZE) + 10)
-    HarvestReadout.render(game)
+    Gui:setPadding(0, harvestBottomMargin)
+    local harvestRendered, harvestTopY, harvestEstH = HarvestReadout.render(game)
+    if harvestRendered then
+        local topY = harvestTopY
+            or HudLanes.fromBottomWindowY(harvestBottomMargin + (harvestEstH or 84), s)
+        HudLanes.reserveBottomCenterTop(topY)
+    end
     Gui:endContainer()
     Gui:setGroupAlpha(HudFocus.last or 1)
 

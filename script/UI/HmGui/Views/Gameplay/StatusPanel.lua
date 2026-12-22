@@ -83,6 +83,10 @@ local function contractStatus(game, k)
         local prog = k.progress or 0
         local goal = k.goal or #(k.surveySystems or {})
         return string.format("Survey %d / %d systems · %s", prog, goal, k.issuerLabel or "?"), SHIELD
+    elseif k.kind == "suppress" then
+        local prog = k.progress or 0
+        local goal = k.goal or 1
+        return string.format("Suppress %d / %d hostiles · %s", prog, goal, k.issuerLabel or "?"), HULL_LOW
     elseif ContractBoard.carries(k.kind) then
         local hold = PlayerCargo:get()
         local have = k.itemId and hold:count(k.itemId) or 0

@@ -1,14 +1,23 @@
 local Component = require("Core.ECS.Component")
 
----@class CameraDataComponent: Component
----@overload fun(self: CameraDataComponent): CameraDataComponent subclass internal
----@overload fun(): CameraDataComponent subclass external
+---@class (exact) CameraDataComponent: Component
+---@field zNear number
+---@field zFar number
+---@field view Matrix
+---@field projection Matrix
+---@field viewInverse Matrix
+---@field projectionInverse Matrix
+---@field controller CameraController|nil
 local CameraDataComponent = Subclass("CameraDataComponent", Component, function(self)
     ---@cast self CameraDataComponent
     self:setComponentName("RenderingCameraData")
 
     self:init()
 end)
+
+---@class (exact) CameraDataComponent
+---@overload fun(self: CameraDataComponent): CameraDataComponent subclass internal
+---@overload fun(): CameraDataComponent subclass external
 
 function CameraDataComponent:init()
     -- self.x         = 0
