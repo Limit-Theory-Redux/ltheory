@@ -887,7 +887,6 @@ NAMESPACE_CLASSES = {
     "Render": "RenderNamespace",
     "UI": "UINamespace",
     "UICore": "UICoreNamespace",
-    "UILayout": "UILayoutNamespace",
     "UIComponent": "UIComponentNamespace",
 }
 META_CLASS_RE = re.compile(r"^---@class(?:\s*\([^)]*\))?\s+([A-Za-z_]\w*)\b")
@@ -1004,8 +1003,6 @@ def expected_namespace_keys(repo_root: Path = REPO_ROOT) -> dict[str, dict[str, 
     hmgui_dir = ui_dir / "HmGui"
     if (hmgui_dir / "UICore").is_dir():
         expected["UICore"] = _scan_prefixed_keys(sorted((hmgui_dir / "UICore").glob("*.lua")), "UICore", repo_root)
-    if (hmgui_dir / "Layouts").is_dir():
-        expected["UILayout"] = _scan_prefixed_keys(sorted((hmgui_dir / "Layouts").glob("*.lua")), "UILayout", repo_root)
     if (hmgui_dir / "Components").is_dir():
         expected["UIComponent"] = _scan_prefixed_keys(
             sorted((hmgui_dir / "Components").rglob("*.lua")), "UIComponent", repo_root

@@ -459,20 +459,12 @@ GameState = {}
 ---@field View UIViewFactory
 UICore = {}
 
----@class (exact) UILayoutNamespace
----@field Grid UILayoutGridModule
-UILayout = {}
-
 ---@class (exact) UIComponentNamespace
 ---@field Annulus fun(args: UIComponentBandConstructor): UIComponentShape|nil
 ---@field Arc fun(args: UIComponentArcConstructor): UIComponentShape|nil
 ---@field Button UIComponentButtonFactory
----@field Button_MainMenu UIComponentMainMenuButtonFactory
----@field Checkbox UIComponentCheckboxFactory
 ---@field Circle fun(args: UIComponentRoundShapeConstructor): UIComponentShape|nil
 ---@field Container UIComponentContainerFactory
----@field Divider UIComponentDividerFactory
----@field Dropdown UIComponentDropdownFactory
 ---@field Line fun(args: UIComponentLineConstructor): UIComponentShape|nil
 ---@field ListSelector UIComponentListSelectorFactory
 ---@field MenuButton fun(args: MenuButtonArgs): MenuWidget
@@ -480,7 +472,6 @@ UILayout = {}
 ---@field MenuClose fun(args: MenuCloseArgs): MenuWidget
 ---@field MenuDropdown fun(args: MenuDropdownArgs): MenuWidget
 ---@field MenuGroup fun(args: MenuGroupArgs): MenuWidget
----@field MenuImage fun(args: MenuImageArgs): MenuWidget
 ---@field MenuLabel fun(args: MenuLabelArgs): MenuWidget
 ---@field MenuMainNav fun(args: MenuMainNavArgs): MenuWidget
 ---@field MenuNav fun(args: MenuNavArgs): MenuWidget
@@ -500,10 +491,7 @@ UILayout = {}
 ---@field SensorHud UIComponentSensorHudFactory
 ---@field SensorTuningPanel UIComponentSensorTuningPanelFactory
 ---@field Slider UIComponentSliderFactory
----@field Spacer UIComponentSpacerFactory
 ---@field SpeedTape UIComponentSpeedTapeFactory
----@field StrokeBent fun(args: UIComponentStrokeBentConstructor): UIComponentShape|nil
----@field StrokeBetween fun(args: UIComponentStrokeBetweenConstructor): UIComponentShape|nil
 ---@field Switch UIComponentSwitchFactory
 ---@field Text UIComponentTextFactory
 ---@field TextView UIComponentTextViewFactory

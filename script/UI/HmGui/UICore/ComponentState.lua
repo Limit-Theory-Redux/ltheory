@@ -61,8 +61,7 @@ ComponentState.__index = ComponentState
 ---@field scale fun(): number
 ---@field showContainer fun(): boolean
 ---@field showGrid fun(): boolean
----@field contents fun(): (UIComponent|UILayout|(fun(): UIComponent|UILayout))[]
----@field cells fun(): UILayoutGridCell|UILayoutGridCell[]|nil
+---@field contents fun(): (UIComponent|(fun(): UIComponent))[]
 ---@field clickArea fun(): { size: { [1]: number, [2]: number }, borderWidth: number }
 ---@field minValue fun(): number
 ---@field maxValue fun(): number
@@ -95,7 +94,7 @@ ComponentState.__index = ComponentState
 ---@field scrollbarVisibilityFadeTimeMs fun(): number
 ---@field scrollScale fun(): number
 ---@field scrollbarSize fun(): number
----@field renderItem fun(item: TableVal, index: integer): UIComponent|UILayout|nil
+---@field renderItem fun(item: TableVal, index: integer): UIComponent|nil
 ---@field [string] fun(...: TableVal): TableVal|nil
 
 ---@class UIComponentStateConstructor

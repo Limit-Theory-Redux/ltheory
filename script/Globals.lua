@@ -7,7 +7,6 @@ GameState = {}
 
 --User Interface
 UICore = {}
-UILayout = {}
 UIComponent = {}
 
 -- Application

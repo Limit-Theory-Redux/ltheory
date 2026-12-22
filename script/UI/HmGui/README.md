@@ -119,18 +119,18 @@ local testContainerInner = UIComponent.Container {
     layoutType = GuiLayoutType.Vertical,
     contents = {
         UIComponent.Button { title = "Switch to other view", callback = switchToTitleScreen },
-        UIComponent.Checkbox {
-            title = "Checkbox1",
-            checked = false,
-            callback = function(checked)
-                Log.Info("Checkbox1: " .. tostring(checked))
+        UIComponent.Switch {
+            title = "Option 1",
+            currentValue = false,
+            callback = function(value)
+                Log.Info("Option 1: " .. tostring(value))
             end
         },
-        UIComponent.Checkbox {
-            title = "Checkbox2",
-            checked = true,
-            callback = function(checked)
-                Log.Info("Checkbox2: " .. tostring(checked))
+        UIComponent.Switch {
+            title = "Option 2",
+            currentValue = true,
+            callback = function(value)
+                Log.Info("Option 2: " .. tostring(value))
             end
         },
         UIComponent.RawInput { fn = function()
@@ -148,7 +148,7 @@ Main:addContent(testContainerInner)
 ```
 
 ## Default components
-The default components are `Button`, `Checkbox`, `Container`, `Divider`, `Dropdown`, `ListSelector`, `ProgressBar`, `RawInput`, `ScrollArea`, `Shape`, `Slider`, `Spacer`, `Switch`, `Text`, `TextView`, and `ToolTip`. Check their code under `script/UI/HmGui/Components/Default/` on how to use them. They are also documented with LuaLS annotations.
+The default components are `Button`, `Container`, `ListSelector`, `ProgressBar`, `RawInput`, `ScrollArea`, `Shape`, `Slider`, `Switch`, `Text`, `TextView`, and `ToolTip`. Check their code under `script/UI/HmGui/Components/Default/` on how to use them. They are also documented with LuaLS annotations.
 
 ## Defining a new component
 I will use a simplified text component as an example:

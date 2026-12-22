@@ -2,12 +2,12 @@ local C = require("UI.HmGui.Styles.EdgeStyle").color
 
 -- Shape components: one widget per engine shape (`Gui:annulus`, `Gui:circle`,
 -- `Gui:point`, `Gui:ring`, `Gui:wedge`, `Gui:triangle`, `Gui:line`) and the
--- bendable strokes (`Gui:arc`, `Gui:strokeBetween`, `Gui:strokeBent`).
+-- bendable stroke (`Gui:arc`).
 --
 -- The round shapes are centred in their widget and as wide as its smaller
--- side, so `size` is the shape's size. Triangles, lines and the strokes
--- between or from a point place their points at fractions of the widget
--- (0, 0 = top left, 1, 1 = bottom right), like CSS `clip-path: polygon()`.
+-- side, so `size` is the shape's size. Triangles and lines place their points
+-- at fractions of the widget (0, 0 = top left, 1, 1 = bottom right), like CSS
+-- `clip-path: polygon()`.
 -- Glow reaches past the widget's edge (like a CSS box-shadow); a clipping
 -- parent container cuts it off at its own edge, so give the parent room or
 -- `Gui:setClipping(false)`.
@@ -16,15 +16,12 @@ local C = require("UI.HmGui.Styles.EdgeStyle").color
 -- rings, or the pieces of an arc. Give them all the same `fade` and they fade
 -- out together towards the ends.
 --
--- Strokes are one line that bends from straight to a full circle, described
--- three ways: `Arc` (centre fixed: its middle line on the widget's inscribed
--- circle), `StrokeBetween` (both ends fixed, bent by `bend` degrees) and
--- `StrokeBent` (start, direction and length fixed; `bend` curls it up, 360
--- closes it). Annulus, ring, wedge and line are drawn as strokes too, so all
--- of these take a `look` (see `UICore.Look`), `lookParams` (single look values
--- for this widget), `dash = { dash, gap, phase }`, `roundCaps`, `cornerRadius`
--- (rounds flat ends) and `strokeFade = { centre, visible, gone }` (in pixels
--- along the stroke).
+-- `Arc` is a bendable stroke with its centre fixed (its middle line on the
+-- widget's inscribed circle). Annulus, ring, wedge and line are drawn as
+-- strokes too, so all of these take a `look` (see `UICore.Look`), `lookParams`
+-- (single look values for this widget), `dash = { dash, gap, phase }`,
+-- `roundCaps`, `cornerRadius` (rounds flat ends) and
+-- `strokeFade = { centre, visible, gone }` (in pixels along the stroke).
 --
 --   UIComponent.Annulus { size = 260, thickness = 10, color = Color(0, 1, 0, 1) }
 --   UIComponent.Wedge { size = 816, thickness = 2, start = 270, sweep = 30, color = c, glow = true,
@@ -32,7 +29,6 @@ local C = require("UI.HmGui.Styles.EdgeStyle").color
 --   UIComponent.Triangle { size = { 12, 30 }, points = { 1, 0, 0, 0.5, 1, 1 }, color = Color(0, 0, 0, 0.9) }
 --   UIComponent.Arc { size = 320, thickness = 2, start = 285, sweep = 15, color = c, look = 'hudNeon',
 --       dash = { 7, 4 }, fade = { centre = 270, visible = 15, gone = 40 } }
---   UIComponent.StrokeBent { size = 100, at = { 0, 0.5 }, direction = 90, length = 150, bend = 180 }
 --
 -- Every argument may also be a function returning the value (read every frame).
 
@@ -88,20 +84,7 @@ local C = require("UI.HmGui.Styles.EdgeStyle").color
 ---@field start number degrees, 0 = up, clockwise
 ---@field sweep number degrees from `start` (negative = counter-clockwise; 360 = full circle)
 
----@class UIComponentStrokeBetweenConstructor: UIComponentShapeConstructor, UIComponentStrokeOptions
----@field from { [1]: number, [2]: number } fractions of the widget
----@field to { [1]: number, [2]: number } fractions of the widget
----@field bend number|nil degrees it turns on the way, positive = clockwise, below 360. Default 0 (straight)
----@field thickness number stroke width in pixels
-
----@class UIComponentStrokeBentConstructor: UIComponentShapeConstructor, UIComponentStrokeOptions
----@field at { [1]: number, [2]: number } where it starts, fractions of the widget
----@field direction number degrees it leaves in, 0 = up, clockwise
----@field length number pixels
----@field bend number|nil degrees it turns in all, positive = clockwise; 360 closes it. Default 0 (straight)
----@field thickness number stroke width in pixels
-
----@alias UIComponentAnyShapeConstructor UIComponentShapeConstructor|UIComponentRoundShapeConstructor|UIComponentBandConstructor|UIComponentWedgeConstructor|UIComponentTriangleConstructor|UIComponentLineConstructor|UIComponentArcConstructor|UIComponentStrokeBetweenConstructor|UIComponentStrokeBentConstructor
+---@alias UIComponentAnyShapeConstructor UIComponentShapeConstructor|UIComponentRoundShapeConstructor|UIComponentBandConstructor|UIComponentWedgeConstructor|UIComponentTriangleConstructor|UIComponentLineConstructor|UIComponentArcConstructor
 
 ---@param args UIComponentAnyShapeConstructor|nil
 ---@param draw fun(state: UIComponentState, color: Color, glow: boolean)
@@ -127,10 +110,6 @@ local function newShape(args, draw)
         points = args.points or { 0.5, 0, 1, 1, 0, 1 },
         from = args.from or { 0, 0.5 },
         to = args.to or { 1, 0.5 },
-        at = args.at or { 0, 0.5 },
-        direction = args.direction or 90,
-        length = args.length or 100,
-        bend = args.bend or 0,
         look = args.look,
         lookParams = args.lookParams,
         dash = args.dash,
@@ -250,20 +229,6 @@ UIComponent.Arc = component(function(state, color)
     Gui:arc(color, state.thickness(), state.start(), state.sweep())
 end)
 
----@type fun(args: UIComponentStrokeBetweenConstructor): UIComponentShape|nil
-UIComponent.StrokeBetween = component(function(state, color)
-    ---@type number[], number[]
-    local from, to = state.from(), state.to()
-    Gui:strokeBetween(color, from[1], from[2], to[1], to[2], state.bend(), state.thickness())
-end)
-
----@type fun(args: UIComponentStrokeBentConstructor): UIComponentShape|nil
-UIComponent.StrokeBent = component(function(state, color)
-    ---@type number[]
-    local at = state.at()
-    Gui:strokeBent(color, at[1], at[2], (state.direction() --[[@as number]]), state.length(), state.bend(), state.thickness())
-end)
-
 return {
     Annulus = UIComponent.Annulus,
     Arc = UIComponent.Arc,
@@ -271,8 +236,6 @@ return {
     Line = UIComponent.Line,
     Point = UIComponent.Point,
     Ring = UIComponent.Ring,
-    StrokeBent = UIComponent.StrokeBent,
-    StrokeBetween = UIComponent.StrokeBetween,
     Triangle = UIComponent.Triangle,
     Wedge = UIComponent.Wedge,
 }
