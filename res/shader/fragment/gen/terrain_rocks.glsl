@@ -41,6 +41,7 @@ layout(std140) uniform Params {
   float volcanoes;
   float dunes;
   float lowlands;
+  float earthRadii;
 };
 
 #group 3
@@ -107,7 +108,7 @@ void main() {
                    altitudeAt(mid + ivec2(0, 2)) - altitudeAt(mid - ivec2(0, 2))) / (4.0 * run);
   vec3 dir = normalize(centreHi.xyz + centreLo.xyz + d);
   PlanetPoint pp = PlanetPoint(centreHi.xyz, centreLo.xyz + d);
-  PlanetSurface s = PlanetSurface(seed, ocean, craters, maria, volcanoes, dunes, lowlands);
+  PlanetSurface s = PlanetSurface(seed, ocean, craters, maria, volcanoes, dunes, lowlands, earthRadii);
   float h = alt / relief.x + 0.5;
   float k = rockShare(pp, dir, h, length(grad), s);
   if (k < 1e-4) return;
