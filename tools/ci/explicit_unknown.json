@@ -3,7 +3,7 @@
   "files": {
     "engine/lib/phx/script/ffi_ext/EventBus.lua": 3,
     "engine/lib/phx/script/meta_manual/FfiCommon.lua": 3,
-    "engine/lib/phx/script/meta_manual/Globals.lua": 20,
+    "engine/lib/phx/script/meta_manual/Globals.lua": 84,
     "engine/lib/phx/script/meta_manual/LibPhx.lua": 2,
     "script/Config/Gen/Rulesets/__init__.lua": 2,
     "script/Config/Scenarios/Custom.lua": 2,
@@ -30,7 +30,7 @@
     "script/Modules/CelestialObjects/Managers/UniverseManager/RuleEvaluator.lua": 2,
     "script/Modules/CelestialObjects/Managers/UniverseManager/RulesetValidator.lua": 2,
     "script/Modules/CelestialObjects/Managers/UniverseManager/UniverseManager.lua": 1,
-    "script/Modules/Constructs/Components/ShipDataComponent.lua": 1,
+    "script/Modules/Constructs/Components/ShipDataComponent.lua": 2,
     "script/Modules/Constructs/Managers/ArmedShipBuilder.lua": 3,
     "script/Modules/Constructs/Managers/Generators/CapitalHullGenerator.lua": 1,
     "script/Modules/Constructs/Managers/Generators/ShipGenerator.lua": 1,

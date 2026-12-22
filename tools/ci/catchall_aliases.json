@@ -3,6 +3,7 @@
   "files": {
     "engine/lib/phx/script/ffi_ext/EventBus.lua": 3,
     "engine/lib/phx/script/ffi_ext/TaskQueue.lua": 4,
+    "engine/lib/phx/script/meta/TaskQueue.lua": 1,
     "engine/lib/phx/script/meta_manual/Globals.lua": 1,
     "script/Config/Aliases.lua": 1,
     "script/Config/Gen/Rulesets/__init__.lua": 4,
@@ -65,6 +66,7 @@
     "script/Shared/Types/WeaponDefinition.lua": 2,
     "script/States/App/Meridian/TargetingAndCombat.lua": 2,
     "script/States/App/Meridian/WorldAndScene.lua": 2,
+    "script/States/App/Tests/JumpTest.lua": 1,
     "script/States/App/Tests/SensorModelTest.lua": 1,
     "script/States/App/Tests/SensorSetupsTest.lua": 1,
     "script/States/App/Tests/Workers/SaveWorkerTest.lua": 1,

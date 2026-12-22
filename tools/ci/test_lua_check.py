@@ -8,6 +8,7 @@ neither tool installed: python3 tools/ci/test_lua_check.py
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import io
 import json
@@ -1297,27 +1298,32 @@ class NoUnknown(unittest.TestCase):
             luals_call_targets.append(target_set)
             return [self._diag(untouched, 42, "no-unknown")]
 
-        with (
-            mock.patch.object(lc, "check_preload_limits"),
-            mock.patch.object(lc, "resolve_luals", return_value="/fake/luals"),
-            mock.patch.object(lc, "luals_version", return_value=lc.LUALS_VERSION),
-            mock.patch.object(lc, "run_luacheck", return_value=[]) as mock_luacheck,
-            mock.patch.object(lc, "run_luals", side_effect=fake_run_luals),
-            mock.patch.object(lc, "get_changed_lua_files", return_value=[touched]) as mock_changed,
-            mock.patch.object(lc, "check_requires", return_value=[]),
-            mock.patch.object(lc, "check_suppressions", return_value=[]),
-            mock.patch.object(lc, "check_untyped_params", return_value=[]),
-            mock.patch.object(lc, "check_loose_tables", return_value=[]),
-            mock.patch.object(lc, "check_any_annotations", return_value=[]),
-            mock.patch.object(lc, "check_bare_functions", return_value=[]),
-            mock.patch.object(lc, "check_exact_classes", return_value=[]),
-            mock.patch.object(lc, "check_runtime_casts", return_value=[]),
-            mock.patch.object(lc, "check_luarc_globals", return_value=[]),
-            mock.patch.object(lc, "check_namespace_sync", return_value=[]),
-            mock.patch.object(lc.no_unknown, "load_baseline", return_value={}),
-            mock.patch.object(lc, "emit_annotations"),
-            mock.patch.object(lc, "write_step_summary"),
-        ):
+        with contextlib.ExitStack() as stack:
+            stack.enter_context(mock.patch.object(lc, "check_preload_limits"))
+            stack.enter_context(mock.patch.object(lc, "resolve_luals", return_value="/fake/luals"))
+            stack.enter_context(mock.patch.object(lc, "luals_version", return_value=lc.LUALS_VERSION))
+            mock_luacheck = stack.enter_context(mock.patch.object(lc, "run_luacheck", return_value=[]))
+            stack.enter_context(mock.patch.object(lc, "run_luals", side_effect=fake_run_luals))
+            mock_changed = stack.enter_context(mock.patch.object(lc, "get_changed_lua_files", return_value=[touched]))
+            for check_name in (
+                "check_requires",
+                "check_suppressions",
+                "check_untyped_params",
+                "check_loose_tables",
+                "check_any_annotations",
+                "check_catchall_aliases",
+                "check_explicit_unknown",
+                "check_bare_functions",
+                "check_exact_classes",
+                "check_runtime_casts",
+                "check_luarc_globals",
+                "check_namespace_sync",
+                "check_libphx_stub_sync",
+            ):
+                stack.enter_context(mock.patch.object(lc, check_name, return_value=[]))
+            stack.enter_context(mock.patch.object(lc.no_unknown, "load_baseline", return_value={}))
+            stack.enter_context(mock.patch.object(lc, "emit_annotations"))
+            stack.enter_context(mock.patch.object(lc, "write_step_summary"))
             rc = lc.main(["--mode", "all", "--no-unknown-scope", "changed", "--base-ref", "main"])
 
         self.assertEqual(rc, 0)
@@ -1331,69 +1337,68 @@ class NoUnknown(unittest.TestCase):
         touched = "script/Touched.lua"
         non_no_unknown = self._diag(untouched, 15, "need-check-nil", "Need check nil.")
 
-        with (
-            mock.patch.object(lc, "check_preload_limits"),
-            mock.patch.object(lc, "resolve_luals", return_value="/fake/luals"),
-            mock.patch.object(lc, "luals_version", return_value=lc.LUALS_VERSION),
-            mock.patch.object(lc, "run_luacheck", return_value=[]),
-            mock.patch.object(lc, "run_luals", return_value=[non_no_unknown]) as mock_luals,
-            mock.patch.object(lc, "get_changed_lua_files", return_value=[touched]),
-            mock.patch.object(lc, "check_requires", return_value=[]),
-            mock.patch.object(lc, "check_suppressions", return_value=[]),
-            mock.patch.object(lc, "check_untyped_params", return_value=[]),
-            mock.patch.object(lc, "check_loose_tables", return_value=[]),
-            mock.patch.object(lc, "check_any_annotations", return_value=[]),
-            mock.patch.object(lc, "check_bare_functions", return_value=[]),
-            mock.patch.object(lc, "check_exact_classes", return_value=[]),
-            mock.patch.object(lc, "check_runtime_casts", return_value=[]),
-            mock.patch.object(lc, "check_luarc_globals", return_value=[]),
-            mock.patch.object(lc, "check_namespace_sync", return_value=[]),
-            mock.patch.object(lc.no_unknown, "load_baseline", return_value={}),
-            mock.patch.object(lc, "emit_annotations"),
-            mock.patch.object(lc, "write_step_summary"),
-        ):
+        with contextlib.ExitStack() as stack:
+            stack.enter_context(mock.patch.object(lc, "check_preload_limits"))
+            stack.enter_context(mock.patch.object(lc, "resolve_luals", return_value="/fake/luals"))
+            stack.enter_context(mock.patch.object(lc, "luals_version", return_value=lc.LUALS_VERSION))
+            stack.enter_context(mock.patch.object(lc, "run_luacheck", return_value=[]))
+            mock_luals = stack.enter_context(mock.patch.object(lc, "run_luals", return_value=[non_no_unknown]))
+            stack.enter_context(mock.patch.object(lc, "get_changed_lua_files", return_value=[touched]))
+            for check_name in (
+                "check_requires",
+                "check_suppressions",
+                "check_untyped_params",
+                "check_loose_tables",
+                "check_any_annotations",
+                "check_catchall_aliases",
+                "check_explicit_unknown",
+                "check_bare_functions",
+                "check_exact_classes",
+                "check_runtime_casts",
+                "check_luarc_globals",
+                "check_namespace_sync",
+                "check_libphx_stub_sync",
+            ):
+                stack.enter_context(mock.patch.object(lc, check_name, return_value=[]))
+            stack.enter_context(mock.patch.object(lc.no_unknown, "load_baseline", return_value={}))
+            stack.enter_context(mock.patch.object(lc, "emit_annotations"))
+            stack.enter_context(mock.patch.object(lc, "write_step_summary"))
             rc = lc.main(["--mode", "all", "--no-unknown-scope", "changed", "--base-ref", "main"])
 
         self.assertEqual(rc, 1)
         mock_luals.assert_called_once()
 
     def test_main_skip_python_checks_skips_runtime_casts(self):
-        with (
-            mock.patch.object(lc, "check_preload_limits"),
-            mock.patch.object(lc, "resolve_luals", return_value="/fake/luals"),
-            mock.patch.object(lc, "luals_version", return_value=lc.LUALS_VERSION),
-            mock.patch.object(lc, "run_luals", return_value=[]),
-            mock.patch.object(lc, "check_requires", return_value=[]) as mock_requires,
-            mock.patch.object(lc, "check_suppressions", return_value=[]) as mock_suppressions,
-            mock.patch.object(lc, "check_untyped_params", return_value=[]) as mock_untyped,
-            mock.patch.object(lc, "check_loose_tables", return_value=[]) as mock_loose,
-            mock.patch.object(lc, "check_any_annotations", return_value=[]) as mock_any,
-            mock.patch.object(lc, "check_bare_functions", return_value=[]) as mock_bare,
-            mock.patch.object(lc, "check_exact_classes", return_value=[]) as mock_exact,
-            mock.patch.object(lc, "check_runtime_casts", return_value=[]) as mock_casts,
-            mock.patch.object(lc, "check_luarc_globals", return_value=[]) as mock_luarc,
-            mock.patch.object(lc, "check_namespace_sync", return_value=[]) as mock_ns,
-            mock.patch.object(lc, "check_libphx_stub_sync", return_value=[]) as mock_libphx,
-            mock.patch.object(lc.no_unknown, "load_baseline", return_value={}),
-            mock.patch.object(lc, "emit_annotations"),
-            mock.patch.object(lc, "write_step_summary"),
-        ):
+        with contextlib.ExitStack() as stack:
+            stack.enter_context(mock.patch.object(lc, "check_preload_limits"))
+            stack.enter_context(mock.patch.object(lc, "resolve_luals", return_value="/fake/luals"))
+            stack.enter_context(mock.patch.object(lc, "luals_version", return_value=lc.LUALS_VERSION))
+            stack.enter_context(mock.patch.object(lc, "run_luals", return_value=[]))
+            skipped_mocks = [
+                stack.enter_context(mock.patch.object(lc, check_name, return_value=[]))
+                for check_name in (
+                    "check_requires",
+                    "check_suppressions",
+                    "check_untyped_params",
+                    "check_loose_tables",
+                    "check_any_annotations",
+                    "check_catchall_aliases",
+                    "check_explicit_unknown",
+                    "check_bare_functions",
+                    "check_exact_classes",
+                    "check_runtime_casts",
+                    "check_luarc_globals",
+                    "check_namespace_sync",
+                    "check_libphx_stub_sync",
+                )
+            ]
+            stack.enter_context(mock.patch.object(lc.no_unknown, "load_baseline", return_value={}))
+            stack.enter_context(mock.patch.object(lc, "emit_annotations"))
+            stack.enter_context(mock.patch.object(lc, "write_step_summary"))
             rc = lc.main(["--mode", "all", "--skip-luacheck", "--skip-python-checks"])
 
         self.assertEqual(rc, 0)
-        for skipped in (
-            mock_requires,
-            mock_suppressions,
-            mock_untyped,
-            mock_loose,
-            mock_any,
-            mock_bare,
-            mock_exact,
-            mock_casts,
-            mock_luarc,
-            mock_ns,
-            mock_libphx,
-        ):
+        for skipped in skipped_mocks:
             skipped.assert_not_called()
 
 
