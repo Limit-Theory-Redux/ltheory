@@ -126,10 +126,10 @@ function FluxHarvester.selftest(ctx, check)
 
     -- Verify overflow intake cap leaves excess exotic units in hold while Waste stays uncapped
     local station = ctx.homeStations[1]
+    local stock = station and station:get(require("Modules.Economy.Components").Stock) or nil
     local fluxDef = ctx.Items:getByName("Neutron Flux")
     local wasteDef = ctx.Items:getByName("Industrial Waste")
-    if station and fluxDef and wasteDef then
-        local stock = station:get(require("Modules.Economy.Components").Stock)
+    if station and stock and fluxDef and wasteDef then
         local target = ctx.StationTradeSystem:targetStock(station, fluxDef.id)
         local ceiling = math.max(1, math.floor(target * ctx.StationTradeSystem.buyCeiling(fluxDef.id)))
         local overflowCap = math.max(ceiling + 1, math.floor(ceiling * (Config.game.market.overflowCeilingMult or 2.5)))
