@@ -4,11 +4,11 @@
 
 ---@meta
 
----@class TexDesc
+---@class (exact) TexDesc
 ---@field mips? boolean|integer
 ---@field usage? integer
 
----@class TexViewOpts
+---@class (exact) TexViewOpts
 ---@field baseMip? integer
 ---@field mipCount? integer
 
@@ -218,7 +218,7 @@
 --------------------------------------------------------------------------------
 -- TexGen (ffi_ext/TexGen.lua)
 
----@class TexGenOpts
+---@class (exact) TexGenOpts
 ---@field shader Shader
 ---@field size? integer
 ---@field format? TexFormat

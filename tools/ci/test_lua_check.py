@@ -209,7 +209,7 @@ def meta_fields() -> dict[str, set[str]]:
     current: str | None = None
     for path in sorted((ENGINE_SCRIPT / "meta_manual").glob("*.lua")):
         for line in path.read_text().splitlines():
-            m = re.match(r"---@class ([\w.]+)(?:\s*:\s*(\w+))?", line)
+            m = re.match(r"---@class (?:\([^)]*\)\s+)?([\w.]+)(?:\s*:\s*(\w+))?", line)
             if m:
                 current = m.group(1)
                 fields.setdefault(current, set())
@@ -341,7 +341,7 @@ class VectorStubs(unittest.TestCase):
         blocks = re.split(r"\n(?=---@class )", text)
         bases, subs = {}, {}
         for block in blocks:
-            head = re.match(r"---@class (\w+)(?:\s*:\s*(\w+))?", block)
+            head = re.match(r"---@class (?:\([^)]*\)\s+)?(\w+)(?:\s*:\s*(\w+))?", block)
             if not head:
                 continue
             fields = set(re.findall(r"^---@field public (\w+) fun\([^\n]*\bself\b", block, re.M))
@@ -1133,6 +1133,7 @@ class NoUnknown(unittest.TestCase):
             mock.patch.object(lc, "check_loose_tables", return_value=[]),
             mock.patch.object(lc, "check_any_annotations", return_value=[]),
             mock.patch.object(lc, "check_bare_functions", return_value=[]),
+            mock.patch.object(lc, "check_exact_classes", return_value=[]),
             mock.patch.object(lc, "check_luarc_globals", return_value=[]),
             mock.patch.object(lc, "check_namespace_sync", return_value=[]),
             mock.patch.object(lc.no_unknown, "load_baseline", return_value={}),
@@ -1165,6 +1166,7 @@ class NoUnknown(unittest.TestCase):
             mock.patch.object(lc, "check_loose_tables", return_value=[]),
             mock.patch.object(lc, "check_any_annotations", return_value=[]),
             mock.patch.object(lc, "check_bare_functions", return_value=[]),
+            mock.patch.object(lc, "check_exact_classes", return_value=[]),
             mock.patch.object(lc, "check_luarc_globals", return_value=[]),
             mock.patch.object(lc, "check_namespace_sync", return_value=[]),
             mock.patch.object(lc.no_unknown, "load_baseline", return_value={}),

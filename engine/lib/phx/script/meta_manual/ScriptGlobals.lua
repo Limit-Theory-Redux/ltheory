@@ -4,7 +4,7 @@
 
 ---@meta
 
----@class DrawBlockData
+---@class (exact) DrawBlockData
 ---@field mWorld table<integer, number>
 ---@field mWorldIT table<integer, number>
 ---@field drawUser table<integer, number>

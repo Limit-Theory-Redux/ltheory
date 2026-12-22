@@ -807,7 +807,9 @@ Vec4u = {}
 --------------------------------------------------------------------------------
 -- Color, Box3, and Quat ffi_ext extensions
 
----@class Color
+---@alias ColorLike Color|Vec3f|Vec4f|number[]|{ r?: number, g?: number, b?: number, a?: number, x?: number, y?: number, z?: number, w?: number }
+
+---@class (exact) Color
 ---@field public r number
 ---@field public g number
 ---@field public b number
@@ -817,32 +819,12 @@ Vec4u = {}
 ---@field public lerp fun(self: Color, target: Color, t: number): Color
 ---@field public lum fun(self: Color): number
 ---@field public toVec3 fun(self: Color): Vec3f
+---@field public FromHSL fun(h: number, s: number, l: number): Color
+---@field public FromTemperature fun(K: number, gamma?: number): Color
+---@field public Random fun(rng: RNG, minHue: number, maxHue: number, minSat: number, maxSat: number, minLum: number, maxLum: number): Color
+---@field public from fun(value: ColorLike|nil, alpha?: number): Color
 ---@overload fun(r?: number, g?: number, b?: number, a?: number): Color
 Color = {}
----@param h number
----@param s number
----@param l number
----@return Color
-function Color.FromHSL(h, s, l) end
----@param K number
----@param gamma? number
----@return Color
-function Color.FromTemperature(K, gamma) end
----@alias ColorLike Color|Vec3f|Vec4f|number[]|{ r?: number, g?: number, b?: number, a?: number, x?: number, y?: number, z?: number, w?: number }
-
----@param rng RNG
----@param minHue number
----@param maxHue number
----@param minSat number
----@param maxSat number
----@param minLum number
----@param maxLum number
----@return Color
-function Color.Random(rng, minHue, maxHue, minSat, maxSat, minLum, maxLum) end
----@param value ColorLike|nil
----@param alpha? number
----@return Color
-function Color.from(value, alpha) end
 
 ---@class Box3Base
 ---@field public lowerx number

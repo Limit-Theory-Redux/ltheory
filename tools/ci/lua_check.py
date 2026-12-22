@@ -45,6 +45,7 @@ from urllib.parse import unquote, urlparse
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import any_annotations  # noqa: E402
 import bare_functions  # noqa: E402
+import exact_classes  # noqa: E402
 import loose_tables  # noqa: E402
 import no_unknown  # noqa: E402
 import untyped_params  # noqa: E402
@@ -530,6 +531,72 @@ def update_bare_function_baseline(
             )
             return 1
     bare_functions.write_baseline(counts, baseline_path)
+    print(f"Wrote {baseline_path.name}: {sum(counts.values())} in {len(counts)} file(s).")
+    return 0
+
+
+# --------------------------------------------------------------------------- exact classes
+
+
+def scan_exact_classes() -> dict[str, list[exact_classes.NonExactClass]]:
+    """Every checked file's non-exact `---@class` declarations (excluding auto-generated meta/)."""
+    found = {}
+    for path in list_checked_lua_files():
+        rel = normalize_rel_path(path)
+        if rel.startswith(f"{META_LUA_DIR}/"):
+            continue
+        hits = exact_classes.scan(path.read_text(encoding="utf-8", errors="replace"))
+        if hits:
+            found[rel] = hits
+    return found
+
+
+def check_exact_classes(
+    target_set: set[str] | None,
+    found: dict[str, list[exact_classes.NonExactClass]] | None = None,
+    baseline: dict[str, int] | None = None,
+) -> list[Diagnostic]:
+    """The ratchet (exact_classes.py): a file over its allowance fails with
+    its findings; a file under it fails until the allowance is lowered."""
+    hits_by_file = scan_exact_classes() if found is None else found
+    counts = exact_classes.count_by_file(hits_by_file)
+    base = exact_classes.load_baseline() if baseline is None else baseline
+    result = exact_classes.ratchet(counts, base, target_set)
+    diags: list[Diagnostic] = []
+    for rel, (n, allowed) in result.over.items():
+        for hit in hits_by_file.get(rel, []):
+            diags.append(Diagnostic(
+                "exact-classes", rel, hit.line, hit.col, "error", "exact-class",
+                f"`---@class {hit.name}` omits `(exact)`, disabling LuaLS `inject-field` checks: "
+                f"mark closed classes `---@class (exact) {hit.name}` or declare a typed `[K]` dynamic indexer; "
+                f"this file may have {allowed} such, it has {n}"))
+    for rel, (n, allowed) in result.stale.items():
+        diags.append(Diagnostic(
+            "exact-classes", rel, 1, 1, "error", "exact-class-baseline",
+            f"{n} non-exact `---@class` declaration(s), down from {allowed}: lower the allowance with "
+            "`python3 tools/ci/lua_check.py --update-exact-class-baseline`"))
+    return diags
+
+
+def update_exact_class_baseline(
+    found: dict[str, list[exact_classes.NonExactClass]],
+    baseline_path: Path = exact_classes.BASELINE_PATH,
+) -> int:
+    """Rewrite exact_classes.json from current findings, never raising an existing file's count."""
+    counts = exact_classes.count_by_file(found)
+    if baseline_path.exists():
+        old = exact_classes.load_baseline(baseline_path)
+        raised = {f: (n, old.get(f, 0)) for f, n in counts.items() if n > old.get(f, 0)}
+        if raised:
+            for f, (n, allowed) in sorted(raised.items()):
+                print(f"{f}: {n} non-exact `---@class` declaration(s), allowed {allowed}", file=sys.stderr)
+            print(
+                "The allowance only goes down: mark closed classes `---@class (exact)` "
+                "or declare a typed `[K]` dynamic indexer.",
+                file=sys.stderr,
+            )
+            return 1
+    exact_classes.write_baseline(counts, baseline_path)
     print(f"Wrote {baseline_path.name}: {sum(counts.values())} in {len(counts)} file(s).")
     return 0
 
@@ -1227,7 +1294,7 @@ def write_step_summary(
         f"- **Scope:** {scope_desc} ({scope_flags})",
         f"- **luacheck:** {len(luacheck_diags)} issue(s)",
         f"- **lua-language-server:** {len(luals_diags)} issue(s)",
-        f"- **suppressions, untyped parameters, loose tables, any annotations, and no-unknown:** {len(suppression_diags)}",
+        f"- **suppressions, untyped parameters, loose tables, any annotations, bare functions, exact classes, and no-unknown:** {len(suppression_diags)}",
         f"- **Total:** {errors} error(s), {warnings} warning(s)",
         "",
     ]
@@ -1304,6 +1371,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="Rewrite tools/ci/bare_functions.json from today's findings, never raising a file's count, and exit",
     )
     parser.add_argument(
+        "--update-exact-class-baseline",
+        action="store_true",
+        help="Rewrite tools/ci/exact_classes.json from today's findings, never raising a file's count, and exit",
+    )
+    parser.add_argument(
         "--update-no-unknown-baseline",
         action="store_true",
         help="Rewrite tools/ci/no_unknown.json from today's LuaLS findings, never raising a file's count, and exit",
@@ -1343,6 +1415,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return update_any_baseline(scan_any_annotations())
     if args.update_bare_function_baseline:
         return update_bare_function_baseline(scan_bare_functions())
+    if args.update_exact_class_baseline:
+        return update_exact_class_baseline(scan_exact_classes())
     luals_dir = args.luals_dir or default_luals_dir()
     if args.install_only:
         print(install_luals(luals_dir))
@@ -1483,6 +1557,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"{d.file}:{d.line}:{d.col}: [ERROR] ({d.code}) {d.message}")
     print(f"found {len(bare_function_diags)} issue(s) over the allowance (tools/ci/bare_functions.json).")
 
+    print("\n=== exact classes ===")
+    exact_class_diags = check_exact_classes(target_set)
+    for d in exact_class_diags:
+        print(f"{d.file}:{d.line}:{d.col}: [ERROR] ({d.code}) {d.message}")
+    print(f"found {len(exact_class_diags)} issue(s) over the allowance (tools/ci/exact_classes.json).")
+
     no_unknown_diags: list[Diagnostic] = []
     if no_unknown_by_file is not None:
         print("\n=== no-unknown ===")
@@ -1522,6 +1602,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         + loose_table_diags
         + any_annotation_diags
         + bare_function_diags
+        + exact_class_diags
         + no_unknown_diags
         + luarc_global_diags
         + namespace_sync_diags
