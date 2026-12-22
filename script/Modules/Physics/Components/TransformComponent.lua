@@ -1,15 +1,18 @@
 local Component = require("Core.ECS.Component")
 
----@class TransformComponent: Component
+---@class (exact) TransformComponent: Component
 ---@field position Position
 ---@field rotation Quat
 ---@field scale gameunit
 ---@field globalPosition Position
 ---@field globalRotation Quat
 ---@field globalScale gameunit
+---@field posLocal Position
+---@field rotLocal Quat
+---@field scaleLocal gameunit
+---@field pos Position
+---@field rot Quat
 ---@field dirty boolean
----@overload fun(self:TransformComponent): TransformComponent subclass internal
----@overload fun(): TransformComponent subclass external
 local TransformComponent = Subclass("TransformComponent", Component, function(self)
     self:setComponentName("Transform")
 
@@ -21,6 +24,10 @@ local TransformComponent = Subclass("TransformComponent", Component, function(se
     self.scale = 1.0
     self.dirty = false
 end)
+
+---@class (exact) TransformComponent
+---@overload fun(self:TransformComponent): TransformComponent subclass internal
+---@overload fun(): TransformComponent subclass external
 
 ---@param position Position
 function TransformComponent:setPos(position)

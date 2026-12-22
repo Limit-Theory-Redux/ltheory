@@ -1,6 +1,8 @@
 --- AsteroidMeshPool — shared pool of asteroid LodMeshes.
 --- Loads pre-generated meshes from res/mesh/asteroid/.
 --- If not found on disk, generates and saves them for next time.
+local Loaded = require("Shared.Helpers.Loaded")
+
 ---@class AsteroidMeshPool
 local AsteroidMeshPool = {}
 
@@ -86,7 +88,7 @@ function AsteroidMeshPool:init(count, baseSeed)
             end
             Log.Info("  Variant %d: saved to cache", i)
         end
-        local ls = package.loaded["UI.LoadingScreen"] --[[@as { tick?: fun() }|nil]]
+        local ls = Loaded.get("UI.LoadingScreen")
         if ls and ls.tick then ls.tick() end
     end
 

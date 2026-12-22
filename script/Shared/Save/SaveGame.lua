@@ -213,7 +213,7 @@ local function stationsOut(game)
     local places = game.npcs and game.npcs.places
     for _, dock in ipairs(places and places.docks or {}) do
         local stock = dock.entity:isValid() and dock.entity:get(EconomyComponents.Stock) or nil
-        if stock and dock.key then out[dock.key] = stockOut(stock --[[@as StockComponent]]) end
+        if stock and dock.key then out[dock.key] = stockOut(stock) end
     end
     return out
 end

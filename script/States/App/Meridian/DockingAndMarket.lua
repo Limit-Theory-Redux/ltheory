@@ -370,7 +370,7 @@ function Meridian:recordMarketIntel()
             local book = dock.entity:get(EconomyComponents.OrderBook)
             if book then
                 MarketIntel:record(dock.key, self.currentSystemId or 1, dock.label,
-                    book --[[@as OrderBookComponent]], self.simTime or 0)
+                    book, self.simTime or 0)
             end
         end
     end

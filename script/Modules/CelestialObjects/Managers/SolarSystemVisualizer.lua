@@ -10,6 +10,7 @@ local Materials           = require("Shared.Registries.Materials")
 local Primitive           = require("Shared.Gen.Primitive")
 local GenUtil             = require("Core.ECS.Mesh.Util.GenUtil")
 local AsteroidBeltRenderer = require("Modules.CelestialObjects.Systems.AsteroidBeltRenderer")
+local Loaded = require("Shared.Helpers.Loaded")
 local AsteroidMeshPool    = require("Modules.CelestialObjects.Systems.AsteroidMeshPool")
 local SpatialComponents   = require("Modules.Spatial.Components")
 local Eclipses = require("Modules.CelestialObjects.Managers.Eclipses")
@@ -79,7 +80,7 @@ function SolarSystemVisualizer:_walkEntity(entity, physicsWorld)
     -- Recurse into children
     local childrenCmp = entity:get(CoreComponents.Children)
     if childrenCmp then
-        local ls = package.loaded["UI.LoadingScreen"] --[[@as { tick?: fun() }|nil]]
+        local ls = Loaded.get("UI.LoadingScreen")
         for child in childrenCmp:iterChildren() do
             self:_walkEntity(child, physicsWorld)
             if ls and ls.tick then ls.tick() end

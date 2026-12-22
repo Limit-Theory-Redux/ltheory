@@ -10,7 +10,7 @@ local Component = require("Core.ECS.Component")
 ---@field lightIntensity? number
 ---@field lightRadius? number
 
----@class ExplosionEffectComponent: Component
+---@class (exact) ExplosionEffectComponent: Component
 ---@field seed number
 ---@field size number
 ---@field age number
@@ -22,7 +22,6 @@ local Component = require("Core.ECS.Component")
 ---@field lightColor Color|nil
 ---@field lightRadius number|nil
 ---@field renderProven boolean|nil
----@overload fun(config?: ExplosionEffectComponentConfig): ExplosionEffectComponent
 ---Data-only parameters and runtime state for a volumetric explosion effect.
 ---Behavior (aging, looping, teardown, light envelope) lives in
 ---ExplosionEffectSystem; rendering reads this component in the additive pass.
@@ -60,5 +59,8 @@ local ExplosionEffectComponent = Subclass("ExplosionEffectComponent", Component,
     self.lightIntensity = config.lightIntensity or 3.0
     self.lightRadius = config.lightRadius or 1.0
 end)
+
+---@class (exact) ExplosionEffectComponent
+---@overload fun(config?: ExplosionEffectComponentConfig): ExplosionEffectComponent
 
 return ExplosionEffectComponent

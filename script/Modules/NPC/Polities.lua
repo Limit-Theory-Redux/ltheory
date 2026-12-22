@@ -1,5 +1,6 @@
 local FactionNames = require("Modules.NPC.FactionNames")
 local PolityDoctrines = require("Modules.NPC.PolityDoctrines")
+local Loaded = require("Shared.Helpers.Loaded")
 
 --- The galaxy's powers and who holds which system (Config.game.polities).
 ---
@@ -1377,7 +1378,7 @@ function Polities:transfer(systemId, to)
     h.owner, h.since, h.leader, h.lead = to.id, self.rounds, nil, nil
     self.cache = {}
     local name = self.galaxy and self.galaxy.systems[systemId].name or ("system " .. systemId)
-    local marketEvents = package.loaded["Modules.Economy.Managers.MarketEvents"] --[[@as MarketEvents|nil]]
+    local marketEvents = Loaded.get("Modules.Economy.Managers.MarketEvents")
     if marketEvents and marketEvents.triggerPolityWar then
         marketEvents:triggerPolityWar(systemId, "capture", {
             systemName = name,
@@ -1751,7 +1752,7 @@ function Polities:tick(rng)
                     th.lastRaidAttacker = polity.id
                     self:addExhaustion(polity.id, dc.exhaustionStrikeAttacker)
                     self:addExhaustion(targetOwner.id, dc.exhaustionStrikeDefender)
-                    local marketEvents = package.loaded["Modules.Economy.Managers.MarketEvents"] --[[@as MarketEvents|nil]]
+                    local marketEvents = Loaded.get("Modules.Economy.Managers.MarketEvents")
                     if marketEvents and marketEvents.triggerPolityWar then
                         marketEvents:triggerPolityWar(t.id, "raid", {
                             systemName = sysName,

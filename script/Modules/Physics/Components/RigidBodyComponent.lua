@@ -1,12 +1,15 @@
 local Component = require("Core.ECS.Component")
 
----@class RigidBodyComponent: Component
----@overload fun(self:RigidBodyComponent, rigidBody: RigidBody): RigidBodyComponent subclass internal
----@overload fun(): RigidBodyComponent subclass external
+---@class (exact) RigidBodyComponent: Component
+---@field rigidBody RigidBody|nil
 local RigidBodyComponent = Subclass("RigidBodyComponent", Component, function(self, rigidBody)
     self:setComponentName("PhysicsRigidBody")
     self:setRigidBody(rigidBody)
 end)
+
+---@class (exact) RigidBodyComponent
+---@overload fun(self:RigidBodyComponent, rigidBody: RigidBody): RigidBodyComponent subclass internal
+---@overload fun(): RigidBodyComponent subclass external
 
 ---@param rigidBody RigidBody
 function RigidBodyComponent:setRigidBody(rigidBody)

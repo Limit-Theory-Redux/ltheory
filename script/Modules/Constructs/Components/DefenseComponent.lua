@@ -1,6 +1,6 @@
 local Component = require("Core.ECS.Component")
 
----@class DefenseComponent: Component
+---@class (exact) DefenseComponent: Component
 ---@field _maxHealth number
 ---@field _currentHealth number
 ---@field _maxShield number
@@ -8,8 +8,9 @@ local Component = require("Core.ECS.Component")
 ---@field _armor number
 ---@field _shieldRegen number
 ---@field _shieldResist number
----@overload fun(self: DefenseComponent, maxHealth: number|nil, maxShield: number|nil, armor: number|nil, shieldRegen: number|nil): DefenseComponent subclass internal
----@overload fun(maxHealth: number|nil, maxShield: number|nil, armor: number|nil, shieldRegen: number|nil): DefenseComponent subclass external
+---@field _shieldRegenDelay number
+---@field COMBAT_REGEN_DELAY number
+---@field sizeArmorPenetration fun(weaponSizeClass: string|nil, targetSizeClass: string|nil, armor: number): number
 local DefenseComponent = Subclass("DefenseComponent", Component, function(
     self,
     maxHealth,
@@ -30,6 +31,10 @@ local DefenseComponent = Subclass("DefenseComponent", Component, function(
     self._shieldResist = 0
     self._shieldRegenDelay = 0
 end)
+
+---@class (exact) DefenseComponent
+---@overload fun(self: DefenseComponent, maxHealth: number|nil, maxShield: number|nil, armor: number|nil, shieldRegen: number|nil): DefenseComponent subclass internal
+---@overload fun(maxHealth: number|nil, maxShield: number|nil, armor: number|nil, shieldRegen: number|nil): DefenseComponent subclass external
 
 --- Seconds passive shield regeneration pauses after taking combat damage.
 --- Active Shield Boost and Repair Transfer Drones still restore shields immediately.

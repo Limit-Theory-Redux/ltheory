@@ -35,20 +35,29 @@
 ---@field public setScissor fun(self: RenderPass, x: number, y: number, width: number, height: number)
 ---@field public clearScissor fun(self: RenderPass)
 ---@field public setUiTransform fun(self: RenderPass, transform: Matrix)
----@field public alloc fun(self: RenderPass, T: ffi.ctype*): ShaderParams a `T` for this draw's uniforms: its fields are the shader's (reflected at run time)
+
+--- `pass:alloc(T)`: a zeroed `T*` for this draw's uniforms.
+---@generic T
+---@param T ShaderBlockType<T>
+---@return T
+function RenderPass:alloc(T) end
 
 --------------------------------------------------------------------------------
 -- Shader (ffi_ext/Shader.lua)
 
----@class ShaderBlockType: ffi.ctype*
----@overload fun(): ShaderParams
+---@class ShaderBlockType<T>: ffi.cdata*
+---@overload fun(): T
 
 ---@class Shader: ffi.cdata*
 ---@field public Create fun(vs: string, fs: string): Shader
 ---@field public Load fun(vsName: string, fsName: string): Shader
----@field public blockType fun(self: Shader, name: string): ShaderBlockType
 ---@field public reload fun(self: Shader): boolean
 ---@field public free fun(self: Shader)
+
+---@overload fun(self: Shader, name: "DrawBlock"): ShaderBlockType<DrawBlockData>
+---@param name string
+---@return ShaderBlockType<ShaderParams>
+function Shader:blockType(name) end
 
 --------------------------------------------------------------------------------
 -- Pipeline & Sampler (ffi_ext/Pipeline.lua, ffi_ext/Sampler.lua)

@@ -18,7 +18,7 @@ local explosionMesh
 local explosionShader
 -- The fireball's march steps (explosion_volume_draw's MAX_STEPS is the most)
 local MIN_STEPS, MAX_STEPS = 14, 42
----@type ShaderBlockType|nil
+---@type ShaderBlockType<DrawBlockData>|nil
 local DrawBlock
 
 local function ensureAssets()
@@ -74,10 +74,10 @@ local function render(entity, blendMode)
     -- block (group 2) carries the shader's parameters (slots in the shaders).
     local pass = Renderer:currentPass()
     ---@cast explosionShader Shader
-    ---@cast DrawBlock ShaderBlockType
+    ---@cast DrawBlock -nil
     ---@cast explosionMesh Mesh
     pass:setPipeline(Pipelines.get(explosionShader, Pipelines.Additive))
-    local d = pass:alloc(DrawBlock) --[[@as DrawBlockData]]
+    local d = pass:alloc(DrawBlock)
     local m = d.mWorld
     m[0], m[5], m[10], m[15] = 1, 1, 1, 1
     local user = d.drawUser

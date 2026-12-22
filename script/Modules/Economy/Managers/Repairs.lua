@@ -30,7 +30,7 @@ end
 local function stockOf(station)
     if not station or not station:isValid() then return nil end
     local Economy = require("Modules.Economy.Components")
-    local stock = station:get(Economy.Stock) ---@cast stock StockComponent|nil
+    local stock = station:get(Economy.Stock)
     return stock
 end
 

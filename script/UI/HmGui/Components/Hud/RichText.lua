@@ -1,5 +1,6 @@
 local Cache = require("Render.Cache")
 local ItemTiers = require("Shared.Definitions.ItemTiers")
+local Loaded = require("Shared.Helpers.Loaded")
 local E = require("UI.HmGui.Styles.EdgeStyle")
 local C = E.color
 
@@ -70,7 +71,7 @@ local function rebuild()
     if g and g.galaxy then
         for _, s in ipairs(g.galaxy.systems) do add(list, s.name, "system", s.id) end
     end
-    local Polities = package.loaded["Modules.NPC.Polities"] --[[@as Polities|nil]]
+    local Polities = Loaded.get("Modules.NPC.Polities")
     if Polities then
         for _, p in ipairs(Polities.list) do
             add(list, p.name, "faction", p.id)
@@ -82,7 +83,7 @@ local function rebuild()
         local guild = Polities.guild
         if guild then add(list, guild.name, "faction", Polities.GUILD) end
     end
-    local GalaxyEconomy = package.loaded["Modules.Economy.Managers.GalaxyEconomy"] --[[@as GalaxyEconomy|nil]]
+    local GalaxyEconomy = Loaded.get("Modules.Economy.Managers.GalaxyEconomy")
     if GalaxyEconomy then
         for key, ledger in pairs(GalaxyEconomy.stations) do
             add(list, ledger.label, "station", nil, key, ledger.systemId)
@@ -94,7 +95,7 @@ local function rebuild()
             add(list, dock.label, "station", nil, dock.key, g.currentSystemId)
         end
     end
-    local Items = package.loaded["Shared.Registries.Items"] --[[@as Items|nil]]
+    local Items = Loaded.get("Shared.Registries.Items")
     if Items and Items.byName then
         for _, def in pairs(Items.byName) do
             if def.displayName and #def.displayName >= 4 then add(list, def.displayName, "item", def.id) end
@@ -132,8 +133,8 @@ end
 --- Make sure the index is current (cheap when nothing changed).
 function RichText.refresh()
     local g = rawget(_G, "Meridian") --[[@as Meridian|nil]]
-    local Polities = package.loaded["Modules.NPC.Polities"] --[[@as Polities|nil]]
-    local GalaxyEconomy = package.loaded["Modules.Economy.Managers.GalaxyEconomy"] --[[@as GalaxyEconomy|nil]]
+    local Polities = Loaded.get("Modules.NPC.Polities")
+    local GalaxyEconomy = Loaded.get("Modules.Economy.Managers.GalaxyEconomy")
     local galaxy = g and g.galaxy or nil
     local polityCount = Polities and #Polities.list or 0
     local player = Polities and Polities.byId and Polities.byId[Polities.PLAYER]

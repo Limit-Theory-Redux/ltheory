@@ -55,7 +55,7 @@ local SEGMENTS = 12 -- pieces per streak (fewer let bent streaks cut into the bu
 
 ---@type Shader
 local dustShader
----@type ShaderBlockType
+---@type ShaderBlockType<DrawBlockData>
 local DrawBlock
 
 local function ensureShader()
@@ -115,7 +115,7 @@ local function render(state, blendMode)
 
     for _, layer in ipairs(state.layers) do
         if layer.opacity > 0.001 then
-            local d = pass:alloc(DrawBlock) --[[@as DrawBlockData]]
+            local d = pass:alloc(DrawBlock)
             local m = d.mWorld
             m[0], m[5], m[10], m[15] = 1, 1, 1, 1
             local user = d.drawUser

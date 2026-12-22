@@ -13,7 +13,7 @@ local ffi = require("ffi")
 local beamMesh
 ---@type Shader|nil
 local beamShader
----@type ShaderBlockType|nil
+---@type ShaderBlockType<DrawBlockData>|nil
 local DrawBlock
 
 -- World positions stay in double precision (a Vec3f is kilometres off this far
@@ -86,10 +86,10 @@ local function render(entity, blendMode)
     -- block (group 2) carries the transform and the effect parameters.
     local pass = Renderer:currentPass()
     ---@cast beamShader Shader
-    ---@cast DrawBlock ShaderBlockType
+    ---@cast DrawBlock -nil
     ---@cast beamMesh Mesh
     pass:setPipeline(Pipelines.get(beamShader, Pipelines.Additive))
-    local d = pass:alloc(DrawBlock) --[[@as DrawBlockData]]
+    local d = pass:alloc(DrawBlock)
     ffi.copy(d.mWorld, matrix, 64)
     local user = d.drawUser
     user[0], user[1], user[2], user[3] = color.r, color.g, color.b, 1.0 -- color, alpha

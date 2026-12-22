@@ -232,7 +232,7 @@ local AsteroidVisuals = require("Shared.Helpers.AsteroidVisuals")
 ---@return AsteroidBeltBucket bucket
 local function buildBucket(subset, beltEntity, bucketLodMesh, inst_shader, libphx)
     local nAst = #subset
-    local staticTexData = ffi.new('float[?]', math.max(1, nAst) * 16) --[[@as number[] ]]
+    local staticTexData = ffi.new('float[?]', math.max(1, nAst) * 16)
     for i = 1, nAst do
         local a = subset[i]
         local motion = AsteroidMotion.of(a)
@@ -280,9 +280,9 @@ local function buildBucket(subset, beltEntity, bucketLodMesh, inst_shader, libph
     local instanceBindGroup = Renderer:createBindGroup(instanceGroup)
 
     -- Angular chunking for bulk Rust culling
-    local chunkCounts = ffi.new('int32_t[?]', CHUNK_COUNT + 1) --[[@as integer[] ]]
+    local chunkCounts = ffi.new('int32_t[?]', CHUNK_COUNT + 1)
     local chunkSize = (math.pi * 2) / CHUNK_COUNT
-    local chunkOf = ffi.new('int32_t[?]', nAst + 1) --[[@as integer[] ]]
+    local chunkOf = ffi.new('int32_t[?]', nAst + 1)
     for i = 1, nAst do
         local a = subset[i]
         local ang = math.atan2(a.pz, a.px)
@@ -292,21 +292,21 @@ local function buildBucket(subset, beltEntity, bucketLodMesh, inst_shader, libph
         chunkCounts[c] = chunkCounts[c] + 1
     end
 
-    local chunkOffsets = ffi.new('int32_t[?]', CHUNK_COUNT + 2) --[[@as integer[] ]]
-    local chunkCx = ffi.new('double[?]', CHUNK_COUNT + 1) --[[@as number[] ]]
-    local chunkCy = ffi.new('double[?]', CHUNK_COUNT + 1) --[[@as number[] ]]
-    local chunkCz = ffi.new('double[?]', CHUNK_COUNT + 1) --[[@as number[] ]]
+    local chunkOffsets = ffi.new('int32_t[?]', CHUNK_COUNT + 2)
+    local chunkCx = ffi.new('double[?]', CHUNK_COUNT + 1)
+    local chunkCy = ffi.new('double[?]', CHUNK_COUNT + 1)
+    local chunkCz = ffi.new('double[?]', CHUNK_COUNT + 1)
     local total = 0
     for c = 1, CHUNK_COUNT do
         chunkOffsets[c] = total
         total = total + chunkCounts[c]
     end
     chunkOffsets[CHUNK_COUNT + 1] = total
-    local chunkIndices = ffi.new('int32_t[?]', total + 1) --[[@as integer[] ]]
-    local chunkFill = ffi.new('int32_t[?]', CHUNK_COUNT + 1) --[[@as integer[] ]]
-    local chunkSumX = ffi.new('double[?]', CHUNK_COUNT + 1) --[[@as number[] ]]
-    local chunkSumY = ffi.new('double[?]', CHUNK_COUNT + 1) --[[@as number[] ]]
-    local chunkSumZ = ffi.new('double[?]', CHUNK_COUNT + 1) --[[@as number[] ]]
+    local chunkIndices = ffi.new('int32_t[?]', total + 1)
+    local chunkFill = ffi.new('int32_t[?]', CHUNK_COUNT + 1)
+    local chunkSumX = ffi.new('double[?]', CHUNK_COUNT + 1)
+    local chunkSumY = ffi.new('double[?]', CHUNK_COUNT + 1)
+    local chunkSumZ = ffi.new('double[?]', CHUNK_COUNT + 1)
     for i = 1, nAst do
         local a = subset[i]
         local c = chunkOf[i]
@@ -326,8 +326,8 @@ local function buildBucket(subset, beltEntity, bucketLodMesh, inst_shader, libph
         end
     end
 
-    local fPos = ffi.new('double[?]', math.max(1, nAst) * 3 + 1) --[[@as number[] ]]
-    local fScales = ffi.new('float[?]', math.max(1, nAst) + 1) --[[@as number[] ]]
+    local fPos = ffi.new('double[?]', math.max(1, nAst) * 3 + 1)
+    local fScales = ffi.new('float[?]', math.max(1, nAst) + 1)
     for i = 1, nAst do
         local a = subset[i]
         fPos[(i - 1) * 3 + 0] = a.px
@@ -335,11 +335,11 @@ local function buildBucket(subset, beltEntity, bucketLodMesh, inst_shader, libph
         fPos[(i - 1) * 3 + 2] = a.pz
         fScales[i - 1] = a.scale
     end
-    local fOffsets = ffi.new('uint32_t[?]', CHUNK_COUNT + 1) --[[@as integer[] ]]
+    local fOffsets = ffi.new('uint32_t[?]', CHUNK_COUNT + 1)
     for k = 0, CHUNK_COUNT do fOffsets[k] = chunkOffsets[k + 1] end
-    local fIndices = ffi.new('uint32_t[?]', total + 1) --[[@as integer[] ]]
+    local fIndices = ffi.new('uint32_t[?]', total + 1)
     for p = 0, total - 1 do fIndices[p] = chunkIndices[p] - 1 end
-    local fCentroids = ffi.new('double[?]', CHUNK_COUNT * 3) --[[@as number[] ]]
+    local fCentroids = ffi.new('double[?]', CHUNK_COUNT * 3)
     for c = 1, CHUNK_COUNT do
         fCentroids[(c - 1) * 3 + 0] = chunkCx[c]
         fCentroids[(c - 1) * 3 + 1] = chunkCy[c]
@@ -371,7 +371,7 @@ local function buildBucket(subset, beltEntity, bucketLodMesh, inst_shader, libph
         staticTex = staticTex,
         instanceBindGroup = instanceBindGroup,
         lodMeshes = lodMeshes,
-        spawnedBuf = ffi.new('uint32_t[?]', 32) --[[@as integer[] ]],
+        spawnedBuf = ffi.new('uint32_t[?]', 32),
         spawnedCap = 32,
         spawnedLen = 0,
         groupOrder = {},
@@ -405,8 +405,8 @@ function AsteroidBeltRenderer.createRenderFn(asteroidData, lodMesh, beltEntity)
     local numBuckets = useMultiMesh and poolSize or 1
 
     -- Map each global asteroid index -> (bucket index, 0-based local index)
-    local bucketOf = ffi.new('uint8_t[?]', nAst + 1) --[[@as integer[] ]]
-    local localIdxOf = ffi.new('uint32_t[?]', nAst + 1) --[[@as integer[] ]]
+    local bucketOf = ffi.new('uint8_t[?]', nAst + 1)
+    local localIdxOf = ffi.new('uint32_t[?]', nAst + 1)
     ---@type BeltAsteroidRecord[][]
     local subsets = {}
     for b = 1, numBuckets do subsets[b] = {} end
@@ -486,7 +486,7 @@ function AsteroidBeltRenderer.createRenderFn(asteroidData, lodMesh, beltEntity)
                     local len = bk.spawnedLen
                     if len >= bk.spawnedCap then
                         bk.spawnedCap = bk.spawnedCap * 2
-                        local nb = ffi.new('uint32_t[?]', bk.spawnedCap) --[[@as integer[] ]]
+                        local nb = ffi.new('uint32_t[?]', bk.spawnedCap)
                         ffi.copy(nb, bk.spawnedBuf, len * 4)
                         bk.spawnedBuf = nb
                     end
