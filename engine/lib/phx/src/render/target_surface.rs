@@ -11,12 +11,18 @@
 //! Sampling is deterministic in the seed given (a SplitMix64 stream), so a
 //! mount's aim point is reproducible, as it was in Lua.
 
+use std::sync::atomic::{AtomicU64, Ordering};
+
 use glam::Vec3;
 
 use crate::render::Mesh;
 
 /// Degenerate triangles (zero area) are dropped at build time.
 const AREA_EPSILON: f32 = 1e-9;
+/// Maximum area-weighted CDF draws before falling back to the whole surface.
+const PICK_DRAWS: usize = 16;
+
+static NEXT_SURFACE_ID: AtomicU64 = AtomicU64::new(1);
 
 /// One triangle of the hull, in the mesh's local coordinates.
 struct Triangle {
@@ -24,11 +30,22 @@ struct Triangle {
     p1: Vec3,
     p2: Vec3,
     normal: Vec3,
-    area: f32,
+}
+
+/// A cached pick on a `TargetSurface`: the chosen triangle and its base
+/// barycentric coordinates and wobble phase. Can be evaluated at any `time`
+/// without re-sampling.
+#[derive(Clone, Copy)]
+pub struct SurfacePick {
+    pub index: usize,
+    pub w1: f32,
+    pub w2: f32,
+    pub phase: f32,
 }
 
 /// The sampleable surface of one mesh.
 pub struct TargetSurface {
+    id: u64,
     tris: Vec<Triangle>,
     /// Cumulative area over `tris`; the last entry is the total.
     cdf: Vec<f32>,
@@ -88,12 +105,20 @@ impl TargetSurface {
                 p1,
                 p2,
                 normal: cross / double_area,
-                area,
             });
             cdf.push(total);
         }
 
-        Self { tris, cdf }
+        Self {
+            id: NEXT_SURFACE_ID.fetch_add(1, Ordering::Relaxed),
+            tris,
+            cdf,
+        }
+    }
+
+    /// Monotonic identifier unique to this `TargetSurface` instance.
+    pub fn id(&self) -> u64 {
+        self.id
     }
 
     pub fn len(&self) -> usize {
@@ -125,37 +150,86 @@ impl TargetSurface {
     }
 
     /// Pick a triangle facing `view` (a unit vector from the target toward
-    /// the shooter), by area. `view` of zero length, or a facing pass that
-    /// finds nothing, falls back to the whole surface.
+    /// the shooter), by area, using O(log N) rejection sampling over the
+    /// precomputed area CDF (`PICK_DRAWS` attempts) before falling back to
+    /// the whole surface.
     fn pick_triangle(&self, rng: &mut Rng, view: Vec3, min_facing_dot: f32) -> usize {
+        let total = self.total_area();
         if view.length_squared() > 0.0 {
-            // Pass one: the area facing the shooter. Pass two: the pick.
-            let mut facing_area = 0.0f32;
-            for t in self.tris.iter() {
-                if t.normal.dot(view) >= min_facing_dot {
-                    facing_area += t.area;
-                }
-            }
-            if facing_area > 0.0 {
-                let pick = rng.uniform() * facing_area;
-                let mut accumulated = 0.0f32;
-                let mut last = usize::MAX;
-                for (index, t) in self.tris.iter().enumerate() {
-                    if t.normal.dot(view) >= min_facing_dot {
-                        accumulated += t.area;
-                        last = index;
-                        if pick <= accumulated {
-                            return index;
-                        }
-                    }
-                }
-                if last != usize::MAX {
-                    return last;
+            for _ in 0..PICK_DRAWS {
+                let index = self.search_cdf(rng.uniform() * total);
+                if self.tris[index].normal.dot(view) >= min_facing_dot {
+                    return index;
                 }
             }
         }
         // Whole surface: the precomputed cumulative areas.
-        self.search_cdf(rng.uniform() * self.total_area())
+        self.search_cdf(rng.uniform() * total)
+    }
+
+    /// Deterministic surface pick (triangle index, base barycentric weights,
+    /// and wobble phase) that can be cached across frames and evaluated at any
+    /// `time` via [`TargetSurface::evaluate_pick`].
+    pub fn pick(&self, seed: u64, view: Vec3, min_facing_dot: f32) -> Option<SurfacePick> {
+        if self.tris.is_empty() {
+            return None;
+        }
+        let mut rng = Rng(seed);
+        let index = self.pick_triangle(&mut rng, view, min_facing_dot);
+        let root = rng.uniform().sqrt();
+        let second = rng.uniform();
+        let w1 = root * (1.0 - second);
+        let w2 = root * second;
+        let phase = rng.uniform() * std::f32::consts::TAU;
+        Some(SurfacePick {
+            index,
+            w1,
+            w2,
+            phase,
+        })
+    }
+
+    /// Returns whether a cached pick's triangle still faces `view` by at least
+    /// `min_facing_dot` (always true when `view` is zero-length).
+    pub fn pick_faces(&self, pick: SurfacePick, view: Vec3, min_facing_dot: f32) -> bool {
+        pick.index < self.tris.len()
+            && (view.length_squared() <= 0.0
+                || self.tris[pick.index].normal.dot(view) >= min_facing_dot)
+    }
+
+    /// Evaluates a cached [`SurfacePick`] at `time` with slow barycentric
+    /// wobble, returning `(local_position, triangle_normal)`.
+    pub fn evaluate_pick(
+        &self,
+        pick: SurfacePick,
+        time: f32,
+        motion_amplitude: f32,
+        motion_frequency: f32,
+    ) -> (Vec3, Vec3) {
+        let t = &self.tris[pick.index];
+        let amplitude = clamp(motion_amplitude, 0.0, 0.25);
+        let mut w1 = clamp(
+            pick.w1
+                + amplitude * (time * motion_frequency * std::f32::consts::TAU + pick.phase).sin(),
+            0.02,
+            0.94,
+        );
+        let mut w2 = clamp(
+            pick.w2
+                + amplitude
+                    * (time * motion_frequency * std::f32::consts::PI * 1.82 + pick.phase * 1.37)
+                        .cos(),
+            0.02,
+            0.94,
+        );
+        if w1 + w2 > 0.96 {
+            let s = 0.96 / (w1 + w2);
+            w1 *= s;
+            w2 *= s;
+        }
+        let w0 = 1.0 - w1 - w2;
+        let position = t.p0 * w0 + t.p1 * w1 + t.p2 * w2;
+        (position, t.normal)
     }
 
     /// Sample a point on the hull. `out` takes the point's local position
@@ -172,48 +246,19 @@ impl TargetSurface {
         motion_frequency: f32,
         out: &mut [f32; 7],
     ) {
-        if self.tris.is_empty() {
+        let Some(pick) = self.pick(seed, view, min_facing_dot) else {
             *out = [0.0; 7];
             return;
-        }
-        let mut rng = Rng(seed);
-        let index = self.pick_triangle(&mut rng, view, min_facing_dot);
-        let t = &self.tris[index];
-
-        // Barycentric weights, uniform over the triangle, then the slow
-        // wobble that keeps the aim point moving over the hull.
-        let root = rng.uniform().sqrt();
-        let second = rng.uniform();
-        let mut w1 = root * (1.0 - second);
-        let mut w2 = root * second;
-        let amplitude = clamp(motion_amplitude, 0.0, 0.25);
-        let phase = rng.uniform() * std::f32::consts::TAU;
-        w1 = clamp(
-            w1 + amplitude * (time * motion_frequency * std::f32::consts::TAU + phase).sin(),
-            0.02,
-            0.94,
-        );
-        w2 = clamp(
-            w2 + amplitude
-                * (time * motion_frequency * std::f32::consts::PI * 1.82 + phase * 1.37).cos(),
-            0.02,
-            0.94,
-        );
-        if w1 + w2 > 0.96 {
-            let s = 0.96 / (w1 + w2);
-            w1 *= s;
-            w2 *= s;
-        }
-        let w0 = 1.0 - w1 - w2;
-        let position = t.p0 * w0 + t.p1 * w1 + t.p2 * w2;
+        };
+        let (position, normal) = self.evaluate_pick(pick, time, motion_amplitude, motion_frequency);
 
         out[0] = position.x;
         out[1] = position.y;
         out[2] = position.z;
-        out[3] = t.normal.x;
-        out[4] = t.normal.y;
-        out[5] = t.normal.z;
-        out[6] = (index + 1) as f32;
+        out[3] = normal.x;
+        out[4] = normal.y;
+        out[5] = normal.z;
+        out[6] = (pick.index + 1) as f32;
     }
 }
 

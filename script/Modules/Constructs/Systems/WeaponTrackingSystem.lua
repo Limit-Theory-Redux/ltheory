@@ -23,10 +23,45 @@ local DEFAULT_ACCELERATION_RESPONSE = 0.35
 local DEFAULT_PREDICTION_HORIZON = 8.0
 -- The intercept solver's result (`Intercept.Solve`): time, point, next warm time.
 ---@type number[]
-local interceptOut = require("ffi").new("double[5]")
+local interceptOut = ffi.new("double[5]")
 -- A track step's result (`Intercept.StepTrack`): position, velocity, acceleration, confidence.
 ---@type number[]
-local stepOut = require("ffi").new("double[10]")
+local stepOut = ffi.new("double[10]")
+
+-- Reusable FFI scratch buffers for `AimField:aim` / `AimField:point` (zero per-mount allocations).
+-- Input layout (34 doubles): [0..3] point time/facing/motion, [4..16] track pos/vel/acc/angVel/conf,
+-- [17..22] shotSpeed/horizon/range/turnFloor/turnLimit/damping, [23..24] spread/jitter,
+-- [25..33] dt/yaw/pitch/yawMin/yawMax/pitchMin/pitchMax/traverseRate/aimTolerance.
+-- Output layout (29 doubles): [0..2] src, [3..5] tgt, [6] hasLocal, [7..9] loc, [10] hasSolution,
+-- [11..12] solTime/solConf, [13..15] aim, [16..18] off, [19..20] ang, [21..27] turret state, [28] warmTime.
+local AIM_INPUTS = 34
+local OUT_SIZE = 29
+local IN_RANGE = 19
+
+local DEFAULT_MOTION_AMPLITUDE = 0.05
+local DEFAULT_MOTION_FREQUENCY = 0.5
+
+---@type number[]
+local aimIn = ffi.new("double[?]", AIM_INPUTS)
+---@type number[]
+local aimOut = ffi.new("double[?]", OUT_SIZE)
+
+---Return the battery's `AimField`, lazily creating it when `AimField` is available
+---(or returning `nil` in minimal headless harnesses that do not load `libphx`).
+---@param state WeaponBattery
+---@return AimField|nil
+local function getAimField(state)
+    local field = state.aimField
+    if field ~= nil then
+        return field
+    end
+    if AimField and AimField.Create then
+        field = AimField.Create()
+        state.aimField = field
+        return field
+    end
+    return nil
+end
 
 local EMPTY = {}
 ---@type Quat|nil
@@ -728,6 +763,307 @@ local function ensureTrackingBuffers(state, mountCount)
     return newBuf
 end
 
+---Run the `AimField` fast path for one battery (low register pressure so LuaJIT
+---compiles the per-mount loop without spill-slot aborts).
+---@param self WeaponTrackingSystem
+---@param state WeaponBattery
+---@param dt number
+---@param component WeaponTrackingComponent
+---@param aimField AimField
+---@param buf WeaponTrackingBuffers
+---@param targetBody RigidBody|nil
+---@param targetPointTime number
+---@param aimStep integer
+---@param rangeScale number
+---@param beamSwayRng RNG
+---@param legacySeeds table<string, integer>|nil
+local function updateWithAimField(
+    self,
+    state,
+    dt,
+    component,
+    aimField,
+    buf,
+    targetBody,
+    targetPointTime,
+    aimStep,
+    rangeScale,
+    beamSwayRng,
+    legacySeeds)
+    aimField:beginFrame(0)
+    local turrets = state.turrets
+    local mountCount = state.mountCount or (turrets and #turrets or 0)
+    local mountTargetBodies = state.mountTargetBodies
+    local mountTargetSurfaces = state.mountTargetSurfaces
+    local mountTargetPointSeeds = state.mountTargetPointSeeds
+    local mountTargetTrackKeys = state.mountTargetTrackKeys
+    local legacyMountTargets = state.mountTargetByMount
+    local legacySurfaces = state.mountSurfaces
+    local legacyTrackKeys = state.contactTrackKeys
+    local getResolvedWeapon = state.getResolvedWeapon
+    local beamEffectKind = Enums.Weapon.Effect.Beam
+    local twoPi = math.pi * 2
+    local pointOptions = state.targetPointOptions or EMPTY
+    local minFacingDot = pointOptions.minFacingDot or 0.15
+    local motionAmplitude = pointOptions.motionAmplitude or DEFAULT_MOTION_AMPLITUDE
+    local motionFrequency = pointOptions.motionFrequency or DEFAULT_MOTION_FREQUENCY
+    local inBuf = aimIn
+    local outBuf = aimOut
+
+    for mountIndex = 1, mountCount do
+        local mount = turrets[mountIndex]
+        local turret = mount.component
+        local weapon = getResolvedWeapon and getResolvedWeapon(state, mountIndex) or resolveWeapon(turret)
+        local effect = weapon.effect
+        assert(effect, "ship weapon has no effect definition: " .. tostring(turret.weaponId))
+
+        ---@type RigidBody|nil
+        local mountTargetBody
+        if mountTargetBodies ~= nil then
+            mountTargetBody = mountTargetBodies[mountIndex] or targetBody
+        else
+            mountTargetBody = (legacyMountTargets and legacyMountTargets[mount.mountId]) or targetBody
+        end
+
+        buf.weapon[mountIndex] = weapon
+        buf.targetBody[mountIndex] = mountTargetBody
+
+        if not mountTargetBody then
+            local sourcePosition = mount.body:getPos()
+            buf.srcX[mountIndex] = sourcePosition.x
+            buf.srcY[mountIndex] = sourcePosition.y
+            buf.srcZ[mountIndex] = sourcePosition.z
+            aimField:resetSlot(mountIndex - 1)
+            turret.ready = false
+            turret.fireSolution = nil
+            buf.hasSolution[mountIndex] = 0
+            buf.aimReady[mountIndex] = 0
+            buf.modelCode[mountIndex] = 0
+            buf.hasTargetPointLocal[mountIndex] = 0
+            buf.hasSwayBasis[mountIndex] = 0
+            buf.warmTime[mountIndex] = 0
+            goto continue_aimfield
+        end
+
+        ---@type TargetSurface|nil
+        local mountSurface
+        ---@type integer
+        local pointSeed
+        ---@type string|nil
+        local mountTrackKey
+        if mountTargetBodies ~= nil then
+            mountSurface = mountTargetSurfaces[mountIndex]
+            pointSeed = mountTargetPointSeeds[mountIndex] or 0
+            mountTrackKey = mountTargetTrackKeys[mountIndex]
+        else
+            mountSurface = legacySurfaces and legacySurfaces[mount.mountId]
+            pointSeed = (legacySeeds and legacySeeds[mount.mountId]) or 0
+            mountTrackKey = legacyTrackKeys and legacyTrackKeys[mountTargetBody]
+        end
+
+        local trackingConfig = getTrackingConfig(weapon, turret, component)
+        local mountTrack = mountTrackKey
+            and self:contactTrack(mountTargetBody, mountTrackKey, trackingConfig)
+            or self:updateContactTrack(state, mountTargetBody, tostring(mountTargetBody), dt, trackingConfig)
+
+        if effect.kind == beamEffectKind then
+            aimField:point(
+                mountIndex - 1,
+                mount.body,
+                mountTargetBody,
+                mountSurface,
+                pointSeed,
+                targetPointTime,
+                minFacingDot,
+                motionAmplitude,
+                motionFrequency,
+                outBuf,
+                OUT_SIZE)
+
+            local sx, sy, sz = outBuf[0], outBuf[1], outBuf[2]
+            local tgtX, tgtY, tgtZ = outBuf[3], outBuf[4], outBuf[5]
+            buf.srcX[mountIndex] = sx
+            buf.srcY[mountIndex] = sy
+            buf.srcZ[mountIndex] = sz
+            buf.tgtX[mountIndex] = tgtX
+            buf.tgtY[mountIndex] = tgtY
+            buf.tgtZ[mountIndex] = tgtZ
+            buf.hasTargetPointLocal[mountIndex] = outBuf[6] ~= 0 and 1 or 0
+            buf.locX[mountIndex] = outBuf[7]
+            buf.locY[mountIndex] = outBuf[8]
+            buf.locZ[mountIndex] = outBuf[9]
+
+            local beamSwayPhase = beamSwayRng:getUniform() * twoPi
+            local swayBasis = buf.swayBasis[mountIndex]
+            if not swayBasis then
+                swayBasis = {
+                    distance = 0,
+                    lookX = 0, lookY = 0, lookZ = 1,
+                    rightX = 1, rightY = 0, rightZ = 0,
+                    upX = 0, upY = 1, upZ = 0,
+                }
+                buf.swayBasis[mountIndex] = swayBasis
+            end
+            local basisValid = BeamAimHelper.updateBasisScalar(
+                sx, sy, sz, tgtX, tgtY, tgtZ, swayBasis, buf.hasSwayBasis[mountIndex] == 1)
+            buf.hasSwayBasis[mountIndex] = basisValid and 1 or 0
+
+            local _, _, _, offX, offY, offZ, angX, angY = WeaponSystem:applyAccuracyScalar(
+                sx, sy, sz, tgtX, tgtY, tgtZ, weapon, mountIndex)
+            local aimX, aimY, aimZ = BeamAimHelper.computeEndpointScalar(
+                tgtX, tgtY, tgtZ,
+                effect,
+                targetPointTime,
+                beamSwayPhase,
+                angX,
+                angY,
+                swayBasis,
+                basisValid)
+
+            buf.hasSolution[mountIndex] = 1
+            buf.modelCode[mountIndex] = 3
+            buf.solTime[mountIndex] = 0
+            buf.solConf[mountIndex] = 1.0
+            buf.aimX[mountIndex] = aimX
+            buf.aimY[mountIndex] = aimY
+            buf.aimZ[mountIndex] = aimZ
+            buf.offX[mountIndex] = offX
+            buf.offY[mountIndex] = offY
+            buf.offZ[mountIndex] = offZ
+            buf.angX[mountIndex] = angX
+            buf.angY[mountIndex] = angY
+            buf.swayPhase[mountIndex] = beamSwayPhase
+            buf.swayTime[mountIndex] = targetPointTime
+
+            local parentRotation = mount.parentBody and mount.parentBody:getRot() or identityQuat
+            local mountRotation = parentRotation * turret:getLocalRotation()
+            local yaw, pitch, aimReady = WeaponSystem:aimTurretScalar(
+                turret,
+                sx, sy, sz,
+                aimX, aimY, aimZ,
+                dt,
+                weapon,
+                mountRotation,
+                trackingConfig)
+            buf.aimReady[mountIndex] = aimReady and 1 or 0
+            local turretRotation = Quat.FromEuler(yaw, pitch, 0)
+            mount.body:setRot(mountRotation * turretRotation)
+        else
+            local tp = mountTrack.position
+            local tv = mountTrack.velocity
+            local ta = mountTrack.acceleration
+            local tw = mountTrack.angularVelocity
+            local accuracy = weapon.accuracy or EMPTY
+
+            inBuf[0] = targetPointTime
+            inBuf[1] = minFacingDot
+            inBuf[2] = motionAmplitude
+            inBuf[3] = motionFrequency
+            inBuf[4] = tp.x
+            inBuf[5] = tp.y
+            inBuf[6] = tp.z
+            inBuf[7] = tv.x
+            inBuf[8] = tv.y
+            inBuf[9] = tv.z
+            inBuf[10] = ta.x
+            inBuf[11] = ta.y
+            inBuf[12] = ta.z
+            if tw then
+                inBuf[13] = tw.x
+                inBuf[14] = tw.y
+                inBuf[15] = tw.z
+            else
+                inBuf[13] = 0
+                inBuf[14] = 0
+                inBuf[15] = 0
+            end
+            inBuf[16] = mountTrack.confidence
+            inBuf[17] = effect.speed or 0
+            inBuf[18] = trackingConfig.predictionHorizon
+            inBuf[IN_RANGE] = (weapon.range or 0) * rangeScale
+            inBuf[20] = trackingConfig.turnRateFloor
+            inBuf[21] = trackingConfig.turnRateLimit
+            inBuf[22] = trackingConfig.predictionDamping
+            inBuf[23] = accuracy.spread or 0
+            inBuf[24] = accuracy.trackingJitter or 0
+            inBuf[25] = dt
+            inBuf[26] = turret.yaw
+            inBuf[27] = turret.pitch
+            inBuf[28] = turret.yawMin
+            inBuf[29] = turret.yawMax
+            inBuf[30] = turret.pitchMin
+            inBuf[31] = turret.pitchMax
+            inBuf[32] = trackingConfig.traverseRate or turret.traverseRate
+            inBuf[33] = trackingConfig.aimTolerance or 0.01
+
+            local kind = aimField:aim(
+                mountIndex - 1,
+                mount.body,
+                mount.parentBody,
+                mountTargetBody,
+                mountSurface,
+                turret:getLocalRotation(),
+                pointSeed,
+                aimStep * 17 + mountIndex,
+                inBuf,
+                AIM_INPUTS,
+                outBuf,
+                OUT_SIZE)
+
+            buf.srcX[mountIndex] = outBuf[0]
+            buf.srcY[mountIndex] = outBuf[1]
+            buf.srcZ[mountIndex] = outBuf[2]
+            buf.tgtX[mountIndex] = outBuf[3]
+            buf.tgtY[mountIndex] = outBuf[4]
+            buf.tgtZ[mountIndex] = outBuf[5]
+            buf.hasTargetPointLocal[mountIndex] = outBuf[6] ~= 0 and 1 or 0
+            buf.locX[mountIndex] = outBuf[7]
+            buf.locY[mountIndex] = outBuf[8]
+            buf.locZ[mountIndex] = outBuf[9]
+            buf.hasSwayBasis[mountIndex] = 0
+            buf.warmTime[mountIndex] = outBuf[28]
+
+            if kind ~= 0 then
+                buf.hasSolution[mountIndex] = 1
+                buf.modelCode[mountIndex] = kind
+                buf.solTime[mountIndex] = outBuf[11]
+                buf.solConf[mountIndex] = outBuf[12]
+                buf.aimX[mountIndex] = outBuf[13]
+                buf.aimY[mountIndex] = outBuf[14]
+                buf.aimZ[mountIndex] = outBuf[15]
+                buf.offX[mountIndex] = outBuf[16]
+                buf.offY[mountIndex] = outBuf[17]
+                buf.offZ[mountIndex] = outBuf[18]
+                buf.angX[mountIndex] = outBuf[19]
+                buf.angY[mountIndex] = outBuf[20]
+                buf.swayPhase[mountIndex] = 0
+                buf.swayTime[mountIndex] = targetPointTime
+
+                turret.yaw = outBuf[21]
+                turret.pitch = outBuf[22]
+                turret.desiredYaw = outBuf[23]
+                turret.desiredPitch = outBuf[24]
+                turret.aimError = outBuf[25]
+                turret.withinAimLimits = outBuf[26] ~= 0
+                local aimReady = outBuf[27] ~= 0
+                turret.ready = aimReady
+                buf.aimReady[mountIndex] = aimReady and 1 or 0
+            else
+                buf.hasSolution[mountIndex] = 0
+                buf.aimReady[mountIndex] = 0
+                buf.modelCode[mountIndex] = 0
+                buf.aimX[mountIndex] = outBuf[13]
+                buf.aimY[mountIndex] = outBuf[14]
+                buf.aimZ[mountIndex] = outBuf[15]
+                turret.ready = false
+                turret.fireSolution = nil
+                turret.aimError = math.huge
+            end
+        end
+        ::continue_aimfield::
+    end
+end
+
 ---Solve every mount's aim at its assigned contact (or the battery's focus),
 ---writing results into `state.trackingBuffers` with zero per-mount allocations.
 ---@param state WeaponBattery
@@ -754,8 +1090,12 @@ function WeaponTrackingSystem:update(state, dt)
         hasAssignments = state.mountTargetByMount ~= nil and next(state.mountTargetByMount) ~= nil
     end
     local targetBody = focusBody
+    local aimField = getAimField(state)
     if not targetBody and not hasAssignments then
         clearComponent(component, nil)
+        if aimField then
+            aimField:clear()
+        end
         if state.trackingBuffers then
             state.trackingBuffers.active = false
         else
@@ -784,6 +1124,31 @@ function WeaponTrackingSystem:update(state, dt)
     buf.active = true
     buf.generation = buf.generation + 1
 
+    if not identityQuat then
+        identityQuat = Quat.Identity()
+    end
+
+    local rangeScale = LoadoutRangePolicy.batteryRangeScale(state)
+    local beamSwayRng = streamOf(state, "beamSway", 0)
+    local legacySeeds = state.mountTargetPointSeeds --[[@as table<string, integer>|nil]]
+
+    if aimField then
+        updateWithAimField(
+            self,
+            state,
+            dt,
+            component,
+            aimField,
+            buf,
+            targetBody,
+            targetPointTime,
+            aimStep,
+            rangeScale,
+            beamSwayRng,
+            legacySeeds)
+        return
+    end
+
     local bufWeapon = buf.weapon
     local bufTargetBody = buf.targetBody
     local bufSwayBasis = buf.swayBasis
@@ -807,18 +1172,14 @@ function WeaponTrackingSystem:update(state, dt)
     local mountTargetTrackKeys = state.mountTargetTrackKeys
     local legacyMountTargets = state.mountTargetByMount
     local legacySurfaces = state.mountSurfaces
-    local legacySeeds = state.mountTargetPointSeeds --[[@as table<string, integer>|nil]]
     local legacyTrackKeys = state.contactTrackKeys
     local getResolvedWeapon = state.getResolvedWeapon
     local beamEffectKind = Enums.Weapon.Effect.Beam
     local twoPi = math.pi * 2
-    if not identityQuat then
-        identityQuat = Quat.Identity()
-    end
 
+    -- Fallback path when `AimField` is unavailable (minimal headless Lua harnesses).
     -- Fixed seeds: each turn draws the same values; contacts vary them by their own point seed
     local targetPointRng = streamOf(state, "targetPoint", 0)
-    local beamSwayRng = streamOf(state, "beamSway", 0)
 
     for mountIndex = 1, mountCount do
         local mount = turrets[mountIndex]
