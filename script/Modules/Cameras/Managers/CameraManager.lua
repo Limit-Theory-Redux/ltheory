@@ -4,13 +4,16 @@ local Physics = require("Modules.Physics.Components")
 local Cameras = require("Modules.Cameras.Components")
 local CameraShake = require("Modules.Cameras.Managers.CameraShake")
 
----@class CameraManager
+---@class (exact) CameraManager
 ---@field profiler QuickProfiler
 ---@field shake CameraShake
 ---@field cameras table<string, Entity> Registered cameras by name
 ---@field activeCamera string|nil Name of the currently active camera
 ---@field activeCameraData CameraDataComponent|nil
 ---@field activeCameraTransform TransformComponent|nil
+---@field starDir Vec3f Primary light direction, given to the renderer in beginDraw
+---@field fovOffset number degrees added to Config.render.camera.fov
+---@field viewRot Quat|nil the active camera's rotation with the shake, as last drawn
 ---@overload fun(self: CameraManager): CameraManager class internal
 ---@overload fun(): CameraManager class external
 local CameraManager = Class("CameraManager", function(self)

@@ -24,12 +24,28 @@ whose count drops must have its baseline lowered with
 
 from __future__ import annotations
 
-import json
 import re
 from dataclasses import dataclass
 from pathlib import Path
 
+from _lua_ratchet import (
+    RatchetResult,
+    count_by_file,
+    load_baseline as _load_baseline,
+    mask_string_literals,
+    ratchet,
+    scan_one_type,
+    write_baseline as _write_baseline,
+)
+
 BASELINE_PATH = Path(__file__).resolve().parent / "runtime_casts.json"
+_BASELINE_COMMENT = (
+    "Unchecked runtime casts (`--[[@as ...]]` in script/ and ffi_ext/, "
+    "full-override `---@cast` across checked files, and broad lossy casts in tools/), "
+    "from before the rule (tools/ci/runtime_casts.py). Counts only go down: "
+    "fix upstream types or use narrowing (`---@cast x -nil`), then run "
+    "python3 tools/ci/lua_check.py --update-cast-baseline"
+)
 
 RUNTIME_AS_PREFIXES = ("script/", "engine/lib/phx/script/ffi_ext/")
 BROAD_AS_PREFIXES = ("tools/",)
@@ -38,7 +54,6 @@ _CAST_TAG_RE = re.compile(r"---@cast\b(.*)$")
 _CAST_VAR_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_.\[\]]*\s+(.*)$")
 _LONG_OPEN_RE = re.compile(r"\[(=*)\[")
 _INLINE_AS_HEAD_RE = re.compile(r"^\s*(@as)\b")
-_STRING_LIT_RE = re.compile(r'"[^"]*"|\'[^\']*\'')
 _BROAD_TOKEN_RE = re.compile(r"(?<![\w.])(?:TableVal|TableValue|unknown)(?![\w.])")
 
 
@@ -48,57 +63,6 @@ class RuntimeCast:
     col: int
     kind: str  # "as", "cast", or "broad-as"
     snippet: str
-
-
-def _scan_one_type(s: str, start: int) -> int:
-    """Return end index of a single LuaLS type expression starting at `start`."""
-    n = len(s)
-    i = start
-    depth = 0
-    while i < n:
-        ch = s[i]
-        if ch in "\"'":
-            quote = ch
-            i += 1
-            while i < n and s[i] != quote:
-                if s[i] == "\\" and i + 1 < n:
-                    i += 2
-                else:
-                    i += 1
-            if i < n:
-                i += 1
-        elif ch in "<({[":
-            depth += 1
-            i += 1
-        elif ch in ">)}]":
-            if depth > 0:
-                depth -= 1
-            i += 1
-            if ch == ")" and depth == 0:
-                j = i
-                while j < n and s[j].isspace():
-                    j += 1
-                if j < n and s[j] == ":":
-                    i = j + 1
-                    while i < n and s[i].isspace():
-                        i += 1
-        elif ch == "," and depth == 0:
-            break
-        elif ch == "#" and depth == 0:
-            break
-        elif ch.isspace() and depth == 0:
-            j = i
-            while j < n and s[j].isspace():
-                j += 1
-            if j < n and s[j] == "|":
-                i = j + 1
-                while i < n and s[i].isspace():
-                    i += 1
-                continue
-            break
-        else:
-            i += 1
-    return i
 
 
 def _scan_line(line: str) -> tuple[list[tuple[int, int, int]], tuple[int, str] | None]:
@@ -149,7 +113,7 @@ def _scan_line(line: str) -> tuple[list[tuple[int, int, int]], tuple[int, str] |
                     t_start = m_as.end(1)
                     while t_start < len(inner) and inner[t_start].isspace():
                         t_start += 1
-                    t_end = _scan_one_type(inner, t_start)
+                    t_end = scan_one_type(inner, t_start)
                     if t_end > t_start:
                         as_spans.append((at_offset, inner_start + t_start, inner_start + t_end))
                 i = close_pos + len(close_tok)
@@ -161,11 +125,6 @@ def _scan_line(line: str) -> tuple[list[tuple[int, int, int]], tuple[int, str] |
         else:
             i += 1
     return as_spans, cast_hit
-
-
-def _mask_string_literals(segment: str) -> str:
-    """Replace quoted string literal types with spaces of equal length."""
-    return _STRING_LIT_RE.sub(lambda m: " " * len(m.group(0)), segment)
 
 
 def _is_narrowing_cast(rhs: str) -> bool:
@@ -186,7 +145,7 @@ def _is_narrowing_cast(rhs: str) -> bool:
         if i < n and rhs[i] == "?":
             i += 1
         else:
-            i = _scan_one_type(rhs, i)
+            i = scan_one_type(rhs, i)
         clause = rhs[start:i].strip()
         if not clause:
             break
@@ -217,7 +176,7 @@ def scan(text: str, rel_path: str = "script/") -> list[RuntimeCast]:
                         snippet=line.strip(),
                     ))
                 elif check_broad_as:
-                    segment = _mask_string_literals(line[start:end])
+                    segment = mask_string_literals(line[start:end])
                     if _BROAD_TOKEN_RE.search(segment):
                         found.append(RuntimeCast(
                             line=line_no,
@@ -238,43 +197,23 @@ def scan(text: str, rel_path: str = "script/") -> list[RuntimeCast]:
     return found
 
 
-def count_by_file(findings: dict[str, list[RuntimeCast]]) -> dict[str, int]:
-    return {f: len(v) for f, v in sorted(findings.items()) if v}
-
-
 def load_baseline(path: Path = BASELINE_PATH) -> dict[str, int]:
-    if not path.exists():
-        return {}
-    data = json.loads(path.read_text(encoding="utf-8"))
-    return {str(k): int(v) for k, v in data.get("files", {}).items()}
+    return _load_baseline(path)
 
 
 def write_baseline(counts: dict[str, int], path: Path = BASELINE_PATH) -> None:
-    data = {
-        "_comment": "Unchecked runtime casts (`--[[@as ...]]` in script/ and ffi_ext/, "
-                    "full-override `---@cast` across checked files, and broad lossy casts in tools/), "
-                    "from before the rule (tools/ci/runtime_casts.py). Counts only go down: "
-                    "fix upstream types or use narrowing (`---@cast x -nil`), then run "
-                    "python3 tools/ci/lua_check.py --update-cast-baseline",
-        "files": dict(sorted(counts.items())),
-    }
-    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    _write_baseline(counts, path, _BASELINE_COMMENT)
 
 
-@dataclass(frozen=True)
-class RatchetResult:
-    over: dict[str, tuple[int, int]]  # file -> (found, allowed): fails
-    stale: dict[str, tuple[int, int]]  # file -> (found, allowed) with found < allowed: fails until lowered
-
-
-def ratchet(counts: dict[str, int], baseline: dict[str, int], files: set[str] | None = None) -> RatchetResult:
-    """Compare findings with the baseline, over `files` (None: every file either names)."""
-    names = set(counts) | set(baseline) if files is None else files
-    over, stale = {}, {}
-    for f in sorted(names):
-        found, allowed = counts.get(f, 0), baseline.get(f, 0)
-        if found > allowed:
-            over[f] = (found, allowed)
-        elif found < allowed:
-            stale[f] = (found, allowed)
-    return RatchetResult(over, stale)
+__all__ = [
+    "BASELINE_PATH",
+    "BROAD_AS_PREFIXES",
+    "RUNTIME_AS_PREFIXES",
+    "RatchetResult",
+    "RuntimeCast",
+    "count_by_file",
+    "load_baseline",
+    "ratchet",
+    "scan",
+    "write_baseline",
+]

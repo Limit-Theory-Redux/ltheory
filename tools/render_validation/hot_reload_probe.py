@@ -6,7 +6,7 @@ Four captures of PlanetScene (the planet scene Benchmark builds on, formerly
 PlanetTest; PlanetTest is now a shortcut into the game, whose ship and HUD are
 not pixel-identical from run to run over this many frames) at the same frame
 (the engine uses a fixed time step, so equal scenes give equal pixels). While the later ones run, the script
-edits `res/shader/fragment/material/planet.glsl` after the scene is up:
+edits `res/shader/fragment/material/planetbaked.glsl` after the scene is up:
 
   C  no edit                          the reference
   A  albedo tinted red                differs from C, only where the planet is
@@ -37,7 +37,7 @@ workdir = Path(__file__).resolve().parents[2]
 artifact_dir = Path(os.environ.get("MERIDIAN_VALIDATION_ARTIFACT_DIR", workdir / "target" / "render_validation")) / "hot_reload"
 target_dir = Path(os.environ.get("CARGO_TARGET_DIR", workdir / "target"))
 exe = launch.exe(target_dir)
-shader = workdir / "res" / "shader" / "fragment" / "material" / "planet.glsl"
+shader = workdir / "res" / "shader" / "fragment" / "material" / "planetbaked.glsl"
 FRAME = os.environ.get("HOT_RELOAD_FRAME", "9000")  # ~20 s: after every edit below
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
 

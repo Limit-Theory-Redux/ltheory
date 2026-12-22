@@ -15,14 +15,14 @@ local Sfx               = require("Shared.Audio.Sfx")
 ---  * it hides the ships deep in it from sensors.
 --- Holding position (`setHold`) cancels the pull: the ship hangs where it
 --- is over the body, moving with it.
----@class GravityWellZone
+---@class (exact) GravityWellZone
 ---@field entity Entity
 ---@field parentEntity Entity
 ---@field parentName string
 ---@field zoneType string
 ---@field radius number
 
----@class GravityWellSystem
+---@class (exact) GravityWellSystem
 ---@field zones GravityWellZone[]
 ---@field currentZone GravityWellZone|nil
 ---@field currentZoneType string
@@ -33,6 +33,8 @@ local Sfx               = require("Shared.Audio.Sfx")
 ---@field hold boolean holding position: the pull is cancelled
 ---@field _interdictAt number|nil
 ---@field _interdictLabel string|nil
+---@field shipPos Position|nil
+---@field prevZoneBody Entity|nil
 ---@overload fun(): GravityWellSystem
 local GravityWellSystem = Class("GravityWellSystem", function(self)
     self.zones = {}           -- collected zones: { entity, parentEntity, parentName, zoneType, radius }

@@ -143,35 +143,38 @@ MaterialType {
 }
 
 ---@class Materials
----@field PlanetSurface MaterialType
--- Per instance: color1..4, atmoScale and the look of its type (from the planet's gen
--- options, PlanetMaterials.planet; the shaders derive rPlanet/rAtmo from the draw's
--- scale, so a rescaled body stays right). The defaults are the look before there were
--- planet types: a material that sets none of the type's fields looks as it always did.
+---@field PlanetBaked MaterialType
+-- A planet or moon drawn from its baked maps (PlanetBake.lua; PlanetMaterials.baked
+-- writes its recipe's look; the shaders take the radii from the draw's scale, so a
+-- rescaled body stays right).
 MaterialType {
-    name     = "PlanetSurface",
+    name     = "PlanetBaked",
     timedPass = "Planet",
-    shader   = { "wvp", "material/planet" },
+    shader   = { "wvp", "material/planetbaked" },
     state    = { blend = BlendMode.Disabled },
     defaults = {
-        heightMult = 1.0,
-        cloudCover = 1.0,
-        oceanColor = Vec3f(0.01, 0.13, 0.20),
-        seaLevel   = 0.8,
-        cloudTint  = Vec3f(1.0, 1.0, 1.0),
-        atmoTint   = Vec3f(1.0, 1.0, 1.0),
+        atmoTint  = Vec3f(1.0, 1.0, 1.0),
+        cloudTint = Vec3f(0.85, 0.86, 0.88),
+        sunLight  = 3.2,
+        airDensity = 1.0,
+        haze      = 1.0,
+        airSteps  = 12,
+        motion    = 1,
+        eyeHot    = Vec3f(0.30, 0.17, 0.08),
+        eyeball   = 0,
     },
     textures = {
         surface = { sampler = Samplers.LinearMipClamp }, -- set per planet
+        detail  = { sampler = Samplers.LinearMipClamp },
+        clouds  = { sampler = Samplers.LinearMipClamp },
     },
-    -- drawUser[0].x: the time of the cloud motion; [1..3]: the moons that
-    -- can shadow it; [4], [5].x: its ring's plane and band, for the ring's
-    -- shadow (Eclipses)
+    -- drawUser[0].x: the cloud time, [1..3] the moons that
+    -- can shadow it, [4], [5].x its ring's plane and band
     ---@param entity Entity
     ---@param user DrawUserBuffer
     perDraw  = function(entity, user)
-        ---@cast entity Entity
-        user[0].x = entity:get(CelestialComponents.Simulation.CloudMotion):getTime()
+        local motion = entity:get(CelestialComponents.Simulation.CloudMotion) -- a moon has none
+        user[0].x = motion and motion:getTime() or 0
         local Eclipses = eclipses()
         Eclipses.fill(entity, user, 1)
         Eclipses.fillRing(entity, user, 4)
@@ -179,14 +182,15 @@ MaterialType {
 }
 
 ---@class Materials
----@field PlanetAtmosphere MaterialType
--- Per instance: atmoScale, atmoTint.
+---@field PlanetAir MaterialType
+-- The air of a baked planet, against space (PlanetMaterials.baked): the
+-- same scattering as `PlanetBaked` draws over its ground.
 MaterialType {
-    name   = "PlanetAtmosphere",
+    name   = "PlanetAir",
     timedPass = "Atmosphere",
-    shader = { "wvp", "material/atmosphere" },
+    shader = { "wvp", "material/planetair" },
     state  = { blend = BlendMode.Alpha },
-    defaults = { atmoTint = Vec3f(1.0, 1.0, 1.0) },
+    defaults = { atmoTint = Vec3f(1.0, 1.0, 1.0), sunLight = 3.2, airDensity = 1.0, haze = 1.0, airSteps = 12 },
 }
 
 ---@class Materials
@@ -253,24 +257,6 @@ MaterialType {
         local ResourceZones = require("Modules.Exploration.Managers.ResourceZones")
         local t, fill, fade, pulse = ResourceZones.gasVisualParams(entity)
         user[0].x, user[0].y, user[0].z, user[0].w = t, fill, fade, pulse
-    end,
-}
-
----@class Materials
----@field MoonSurface MaterialType
--- Per instance: highlandColor and mariaColor.
-MaterialType {
-    name     = "MoonSurface",
-    shader   = { "wvp", "material/moon" },
-    state    = { blend = BlendMode.Disabled },
-    defaults = { heightMult = 0.03, enableAtmosphere = 0.0 },
-    textures = {
-        surface = { sampler = Samplers.LinearMipClamp }, -- set per moon
-    },
-    -- drawUser[1..3]: its planet and sibling moons that can shadow it (Eclipses)
-    perDraw  = function(entity, user)
-        ---@cast entity Entity
-        eclipses().fill(entity, user, 1)
     end,
 }
 

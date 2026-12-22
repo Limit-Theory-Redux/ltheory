@@ -1,4 +1,15 @@
----@class GC
+---@class (exact) GC
+---@field debug { spreadFrames: integer, lastMem: number, emergencyTriggered: boolean, stepSize: integer }
+---@field Collect fun()
+---@field GetFrequency fun(): number
+---@field GetMemory fun(): number
+---@field GetPasses fun(): integer
+---@field RegisterCallback fun(fn: fun())
+---@field Start fun()
+---@field Stop fun()
+---@field Step fun(budget: number): boolean
+---@field StepFor fun(budgetMs: number, chunkKB: integer): boolean
+---@field UnregisterCallback fun(fn: fun())
 local GC        = {}
 
 local passes    = 0

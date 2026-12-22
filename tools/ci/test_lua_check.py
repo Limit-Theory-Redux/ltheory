@@ -509,15 +509,26 @@ class LooseTables(unittest.TestCase):
                 f"generated meta file should be excluded: {rel}",
             )
 
-    def test_ratchet_failures_and_stale_baselines(self):
-        r = lc.loose_tables.ratchet(
-            {"same.lua": 3, "over.lua": 4, "under.lua": 1, "new.lua": 1},
-            {"same.lua": 3, "over.lua": 2, "under.lua": 2, "cleared.lua": 1},
-        )
-        self.assertEqual(r.over, {"over.lua": (4, 2), "new.lua": (1, 0)})
-        self.assertEqual(r.stale, {"under.lua": (1, 2), "cleared.lua": (0, 1)})
-        r_scoped = lc.loose_tables.ratchet({"over.lua": 4}, {"over.lua": 2}, files={"other.lua"})
-        self.assertEqual((r_scoped.over, r_scoped.stale), ({}, {}))
+    def test_check_loose_tables_reports_all_findings_in_scope(self):
+        findings = {
+            "script/A.lua": [
+                lc.loose_tables.LooseTable(7, 15, "param", "---@param a table"),
+                lc.loose_tables.LooseTable(9, 15, "as", "local x = y --[[@as table]]"),
+            ],
+            "script/B.lua": [
+                lc.loose_tables.LooseTable(3, 15, "type", "---@type table"),
+            ],
+        }
+        diags = lc.check_loose_tables(None, found=findings)
+        self.assertEqual([(d.file, d.line, d.code) for d in diags], [
+            ("script/A.lua", 7, "loose-table"),
+            ("script/A.lua", 9, "loose-table"),
+            ("script/B.lua", 3, "loose-table"),
+        ])
+        self.assertIn("`---@param`", diags[0].message)
+        self.assertIn("`--[[@as ...]]`", diags[1].message)
+        scoped = lc.check_loose_tables({"script/B.lua"}, found=findings)
+        self.assertEqual([(d.file, d.line, d.code) for d in scoped], [("script/B.lua", 3, "loose-table")])
 
 
 class AnyAnnotations(unittest.TestCase):
@@ -604,81 +615,26 @@ class AnyAnnotations(unittest.TestCase):
         ])
         self.assertEqual(self.scan(src), [])
 
-    def test_ratchet_failures_stale_baselines_and_scoping(self):
-        r = lc.any_annotations.ratchet(
-            {"same.lua": 3, "over.lua": 4, "under.lua": 1, "new.lua": 1},
-            {"same.lua": 3, "over.lua": 2, "under.lua": 2, "cleared.lua": 1},
-        )
-        self.assertEqual(r.over, {"over.lua": (4, 2), "new.lua": (1, 0)})
-        self.assertEqual(r.stale, {"under.lua": (1, 2), "cleared.lua": (0, 1)})
-        r_scoped = lc.any_annotations.ratchet({"over.lua": 4}, {"over.lua": 2}, files={"other.lua"})
-        self.assertEqual((r_scoped.over, r_scoped.stale), ({}, {}))
-
-    def test_check_any_annotations_emits_over_and_stale_diagnostics(self):
+    def test_check_any_annotations_reports_all_findings_in_scope(self):
         findings = {
-            "script/Over.lua": [
+            "script/A.lua": [
                 lc.any_annotations.AnyAnnotation(7, 15, "param", "---@param a any"),
                 lc.any_annotations.AnyAnnotation(9, 15, "return", "---@return any"),
             ],
-            "script/New.lua": [
+            "script/B.lua": [
                 lc.any_annotations.AnyAnnotation(3, 15, "type", "---@type any"),
             ],
-            "script/Under.lua": [
-                lc.any_annotations.AnyAnnotation(4, 15, "field", "---@field x any"),
-            ],
-            "script/Same.lua": [
-                lc.any_annotations.AnyAnnotation(2, 15, "param", "---@param x any"),
-            ],
         }
-        baseline = {
-            "script/Over.lua": 1,
-            "script/Under.lua": 3,
-            "script/Same.lua": 1,
-            "script/Cleared.lua": 2,
-        }
-        with (
-            mock.patch.object(lc, "scan_any_annotations", return_value=findings),
-            mock.patch.object(lc.any_annotations, "load_baseline", return_value=baseline),
-        ):
+        with mock.patch.object(lc, "scan_any_annotations", return_value=findings):
             diags = lc.check_any_annotations(None)
         self.assertEqual([(d.file, d.line, d.code) for d in diags], [
-            ("script/New.lua", 3, "any-annotation"),
-            ("script/Over.lua", 7, "any-annotation"),
-            ("script/Over.lua", 9, "any-annotation"),
-            ("script/Cleared.lua", 1, "any-annotation-baseline"),
-            ("script/Under.lua", 1, "any-annotation-baseline"),
+            ("script/A.lua", 7, "any-annotation"),
+            ("script/A.lua", 9, "any-annotation"),
+            ("script/B.lua", 3, "any-annotation"),
         ])
-        self.assertIn("may have 0 such, it has 1", diags[0].message)
-        self.assertIn("--update-any-baseline", diags[3].message)
-
-    def test_update_any_baseline_allows_decrease_and_blocks_increase(self):
-        hit = lc.any_annotations.AnyAnnotation(1, 15, "param", "---@param x any")
-        with tempfile.TemporaryDirectory() as tmpdir:
-            path = Path(tmpdir) / "any_annotations.json"
-            # Initial write when baseline does not exist yet
-            rc = lc.update_any_baseline({"script/A.lua": [hit, hit]}, baseline_path=path)
-            self.assertEqual(rc, 0)
-            self.assertEqual(lc.any_annotations.load_baseline(path), {"script/A.lua": 2})
-
-            # Refuses to raise an existing file or add an unlisted file
-            rc_over = lc.update_any_baseline(
-                {"script/A.lua": [hit, hit], "script/New.lua": [hit]},
-                baseline_path=path,
-            )
-            self.assertEqual(rc_over, 1)
-            self.assertEqual(lc.any_annotations.load_baseline(path), {"script/A.lua": 2})
-
-            # Lowers baseline when count drops
-            rc_lower = lc.update_any_baseline({"script/A.lua": [hit]}, baseline_path=path)
-            self.assertEqual(rc_lower, 0)
-            self.assertEqual(lc.any_annotations.load_baseline(path), {"script/A.lua": 1})
-
-            # Reaches empty baseline and still refuses to raise from 0
-            rc_zero = lc.update_any_baseline({}, baseline_path=path)
-            self.assertEqual(rc_zero, 0)
-            self.assertEqual(lc.any_annotations.load_baseline(path), {})
-            rc_regress = lc.update_any_baseline({"script/A.lua": [hit]}, baseline_path=path)
-            self.assertEqual(rc_regress, 1)
+        self.assertIn("`---@param`", diags[0].message)
+        scoped = lc.check_any_annotations({"script/B.lua"}, found=findings)
+        self.assertEqual([(d.file, d.line, d.code) for d in scoped], [("script/B.lua", 3, "any-annotation")])
 
     def test_scan_any_annotations_excludes_generated_meta_dir(self):
         findings = lc.scan_any_annotations()
@@ -924,83 +880,27 @@ class BareFunctions(unittest.TestCase):
         ])
         self.assertEqual(self.scan(src), [])
 
-    def test_ratchet_failures_stale_baselines_and_scoping(self):
-        r = lc.bare_functions.ratchet(
-            {"same.lua": 3, "over.lua": 4, "under.lua": 1, "new.lua": 1},
-            {"same.lua": 3, "over.lua": 2, "under.lua": 2, "cleared.lua": 1},
-        )
-        self.assertEqual(r.over, {"over.lua": (4, 2), "new.lua": (1, 0)})
-        self.assertEqual(r.stale, {"under.lua": (1, 2), "cleared.lua": (0, 1)})
-        r_scoped = lc.bare_functions.ratchet({"over.lua": 4}, {"over.lua": 2}, files={"other.lua"})
-        self.assertEqual((r_scoped.over, r_scoped.stale), ({}, {}))
-
-    def test_check_bare_functions_emits_over_and_stale_diagnostics(self):
+    def test_check_bare_functions_reports_all_findings_in_scope(self):
         findings = {
-            "script/Over.lua": [
+            "script/A.lua": [
                 lc.bare_functions.BareFunction(7, 15, "param", "---@param cb function"),
                 lc.bare_functions.BareFunction(9, 15, "return", "---@return function"),
             ],
-            "script/New.lua": [
+            "script/B.lua": [
                 lc.bare_functions.BareFunction(3, 15, "as", "local x = y --[[@as function]]"),
             ],
-            "script/Under.lua": [
-                lc.bare_functions.BareFunction(4, 15, "field", "---@field cb function"),
-            ],
-            "script/Same.lua": [
-                lc.bare_functions.BareFunction(2, 15, "param", "---@param cb function"),
-            ],
         }
-        baseline = {
-            "script/Over.lua": 1,
-            "script/Under.lua": 3,
-            "script/Same.lua": 1,
-            "script/Cleared.lua": 2,
-        }
-        with (
-            mock.patch.object(lc, "scan_bare_functions", return_value=findings),
-            mock.patch.object(lc.bare_functions, "load_baseline", return_value=baseline),
-        ):
+        with mock.patch.object(lc, "scan_bare_functions", return_value=findings):
             diags = lc.check_bare_functions(None)
         self.assertEqual([(d.file, d.line, d.code) for d in diags], [
-            ("script/New.lua", 3, "bare-function"),
-            ("script/Over.lua", 7, "bare-function"),
-            ("script/Over.lua", 9, "bare-function"),
-            ("script/Cleared.lua", 1, "bare-function-baseline"),
-            ("script/Under.lua", 1, "bare-function-baseline"),
+            ("script/A.lua", 7, "bare-function"),
+            ("script/A.lua", 9, "bare-function"),
+            ("script/B.lua", 3, "bare-function"),
         ])
-        self.assertIn("`--[[@as ...]]`", diags[0].message)
-        self.assertIn("may have 0 such, it has 1", diags[0].message)
-        self.assertIn("`---@param`", diags[1].message)
-        self.assertIn("--update-bare-function-baseline", diags[3].message)
-
-    def test_update_bare_function_baseline_allows_decrease_and_blocks_increase(self):
-        hit = lc.bare_functions.BareFunction(1, 15, "param", "---@param cb function")
-        with tempfile.TemporaryDirectory() as tmpdir:
-            path = Path(tmpdir) / "bare_functions.json"
-            # Initial write when baseline does not exist yet
-            rc = lc.update_bare_function_baseline({"script/A.lua": [hit, hit]}, baseline_path=path)
-            self.assertEqual(rc, 0)
-            self.assertEqual(lc.bare_functions.load_baseline(path), {"script/A.lua": 2})
-
-            # Refuses to raise an existing file or add an unlisted file
-            rc_over = lc.update_bare_function_baseline(
-                {"script/A.lua": [hit, hit], "script/New.lua": [hit]},
-                baseline_path=path,
-            )
-            self.assertEqual(rc_over, 1)
-            self.assertEqual(lc.bare_functions.load_baseline(path), {"script/A.lua": 2})
-
-            # Lowers baseline when count drops
-            rc_lower = lc.update_bare_function_baseline({"script/A.lua": [hit]}, baseline_path=path)
-            self.assertEqual(rc_lower, 0)
-            self.assertEqual(lc.bare_functions.load_baseline(path), {"script/A.lua": 1})
-
-            # Reaches empty baseline and still refuses to raise from 0
-            rc_zero = lc.update_bare_function_baseline({}, baseline_path=path)
-            self.assertEqual(rc_zero, 0)
-            self.assertEqual(lc.bare_functions.load_baseline(path), {})
-            rc_regress = lc.update_bare_function_baseline({"script/A.lua": [hit]}, baseline_path=path)
-            self.assertEqual(rc_regress, 1)
+        self.assertIn("`---@param`", diags[0].message)
+        self.assertIn("`--[[@as ...]]`", diags[2].message)
+        scoped = lc.check_bare_functions({"script/B.lua"}, found=findings)
+        self.assertEqual([(d.file, d.line, d.code) for d in scoped], [("script/B.lua", 3, "bare-function")])
 
     def test_scan_bare_functions_excludes_generated_meta_dir(self):
         findings = lc.scan_bare_functions()
@@ -1028,84 +928,24 @@ class NoUnknown(unittest.TestCase):
             ("script/A.lua", 10, "need-check-nil"),
             ("script/B.lua", 25, "undefined-field"),
         ])
-        self.assertEqual(lc.no_unknown.count_by_file(by_file), {
+        self.assertEqual({f: len(v) for f, v in by_file.items()}, {
             "script/A.lua": 1,
             "script/B.lua": 1,
         })
 
-    def test_ratchet_failures_stale_baselines_and_unlisted_files(self):
-        r = lc.no_unknown.ratchet(
-            {"same.lua": 3, "over.lua": 4, "under.lua": 1, "new.lua": 1},
-            {"same.lua": 3, "over.lua": 2, "under.lua": 2, "cleared.lua": 1},
-        )
-        self.assertEqual(r.over, {"over.lua": (4, 2), "new.lua": (1, 0)})
-        self.assertEqual(r.stale, {"under.lua": (1, 2), "cleared.lua": (0, 1)})
-        r_scoped = lc.no_unknown.ratchet({"over.lua": 4}, {"over.lua": 2}, files={"other.lua"})
-        self.assertEqual((r_scoped.over, r_scoped.stale), ({}, {}))
-
-    def test_check_no_unknown_emits_over_and_stale_diagnostics(self):
+    def test_check_no_unknown_reports_all_findings_in_scope(self):
         by_file = {
-            "script/Over.lua": [self._diag("script/Over.lua", 7), self._diag("script/Over.lua", 9)],
-            "script/New.lua": [self._diag("script/New.lua", 3)],
-            "script/Under.lua": [self._diag("script/Under.lua", 4)],
-            "script/Same.lua": [self._diag("script/Same.lua", 2)],
+            "script/A.lua": [self._diag("script/A.lua", 7), self._diag("script/A.lua", 9)],
+            "script/B.lua": [self._diag("script/B.lua", 3)],
         }
-        baseline = {
-            "script/Over.lua": 1,
-            "script/Under.lua": 3,
-            "script/Same.lua": 1,
-            "script/Cleared.lua": 2,
-        }
-        diags = lc.check_no_unknown(by_file, None, baseline=baseline)
+        diags = lc.check_no_unknown(by_file, None)
         self.assertEqual([(d.file, d.line, d.code) for d in diags], [
-            ("script/New.lua", 3, "no-unknown"),
-            ("script/Over.lua", 7, "no-unknown"),
-            ("script/Over.lua", 9, "no-unknown"),
-            ("script/Cleared.lua", 1, "no-unknown-baseline"),
-            ("script/Under.lua", 1, "no-unknown-baseline"),
+            ("script/A.lua", 7, "no-unknown"),
+            ("script/A.lua", 9, "no-unknown"),
+            ("script/B.lua", 3, "no-unknown"),
         ])
-        self.assertIn("may have 0 such, it has 1", diags[0].message)
-        self.assertIn("--update-no-unknown-baseline", diags[3].message)
-
-    def test_update_no_unknown_baseline_allows_decrease_and_blocks_increase(self):
-        with tempfile.TemporaryDirectory() as tmpdir:
-            path = Path(tmpdir) / "no_unknown.json"
-            # Initial write when file does not exist yet
-            rc = lc.update_no_unknown_baseline(
-                {"script/A.lua": [self._diag("script/A.lua", 1), self._diag("script/A.lua", 2)]},
-                baseline_path=path,
-            )
-            self.assertEqual(rc, 0)
-            self.assertEqual(lc.no_unknown.load_baseline(path), {"script/A.lua": 2})
-
-            # Refuses to raise an existing file or add an unlisted file
-            rc_over = lc.update_no_unknown_baseline(
-                {
-                    "script/A.lua": [self._diag("script/A.lua", 1), self._diag("script/A.lua", 2)],
-                    "script/New.lua": [self._diag("script/New.lua", 5)],
-                },
-                baseline_path=path,
-            )
-            self.assertEqual(rc_over, 1)
-            self.assertEqual(lc.no_unknown.load_baseline(path), {"script/A.lua": 2})
-
-            # Lowers baseline when count drops
-            rc_lower = lc.update_no_unknown_baseline(
-                {"script/A.lua": [self._diag("script/A.lua", 1)]},
-                baseline_path=path,
-            )
-            self.assertEqual(rc_lower, 0)
-            self.assertEqual(lc.no_unknown.load_baseline(path), {"script/A.lua": 1})
-
-            # Reaches empty baseline and still refuses to raise from 0
-            rc_zero = lc.update_no_unknown_baseline({}, baseline_path=path)
-            self.assertEqual(rc_zero, 0)
-            self.assertEqual(lc.no_unknown.load_baseline(path), {})
-            rc_regress = lc.update_no_unknown_baseline(
-                {"script/A.lua": [self._diag("script/A.lua", 1)]},
-                baseline_path=path,
-            )
-            self.assertEqual(rc_regress, 1)
+        scoped = lc.check_no_unknown(by_file, {"script/B.lua"})
+        self.assertEqual([(d.file, d.line, d.code) for d in scoped], [("script/B.lua", 3, "no-unknown")])
 
     def test_intersect_findings_filters_transient_sites(self):
         d1 = lc.Diagnostic("lua-language-server", "script/A.lua", 10, 5, "error", "no-unknown", "Cannot infer type.")
@@ -1125,12 +965,7 @@ class NoUnknown(unittest.TestCase):
 
     def test_confirm_no_unknown_skips_rerun_when_clean(self):
         rerun = mock.Mock()
-        diags = lc.confirm_no_unknown(
-            {"script/A.lua": [self._diag("script/A.lua", 10)]},
-            target_set=None,
-            rerun_luals=rerun,
-            baseline={"script/A.lua": 1},
-        )
+        diags = lc.confirm_no_unknown({}, target_set=None, rerun_luals=rerun)
         self.assertEqual(diags, [])
         rerun.assert_not_called()
 
@@ -1138,7 +973,7 @@ class NoUnknown(unittest.TestCase):
         # Transient flake disappears on confirmation pass -> passes.
         flaky_first = {"script/Clean.lua": [self._diag("script/Clean.lua", 10)]}
         rerun_clean = mock.Mock(return_value=[])
-        diags = lc.confirm_no_unknown(flaky_first, target_set=None, rerun_luals=rerun_clean, baseline={})
+        diags = lc.confirm_no_unknown(flaky_first, target_set=None, rerun_luals=rerun_clean)
         self.assertEqual(diags, [])
         rerun_clean.assert_called_once()
 
@@ -1149,49 +984,10 @@ class NoUnknown(unittest.TestCase):
             {"script/Clean.lua": [real_diag]},
             target_set=None,
             rerun_luals=rerun_real,
-            baseline={},
         )
         self.assertEqual(len(diags), 1)
         self.assertEqual(diags[0].code, "no-unknown")
         rerun_real.assert_called_once()
-
-    def test_confirm_no_unknown_filters_downward_flake_and_keeps_real_stale(self):
-        d1 = self._diag("script/A.lua", 10)
-        d2 = self._diag("script/A.lua", 20)
-        baseline = {"script/A.lua": 2}
-
-        # Downward flake on Pass 1 (1 instead of 2), Pass 2 sees 2 -> passes.
-        rerun_full = mock.Mock(return_value=[d1, d2])
-        diags = lc.confirm_no_unknown(
-            {"script/A.lua": [d1]},
-            target_set=None,
-            rerun_luals=rerun_full,
-            baseline=baseline,
-        )
-        self.assertEqual(diags, [])
-        rerun_full.assert_called_once()
-
-        # Pass 1 clean for A.lua (2) while B.lua flakes up; Pass 2 flakes down on A.lua (1) -> passes.
-        rerun_flake_down = mock.Mock(return_value=[d1])
-        diags = lc.confirm_no_unknown(
-            {"script/A.lua": [d1, d2], "script/B.lua": [self._diag("script/B.lua", 5)]},
-            target_set=None,
-            rerun_luals=rerun_flake_down,
-            baseline=baseline,
-        )
-        self.assertEqual(diags, [])
-        rerun_flake_down.assert_called_once()
-
-        # Real drop reproduces in both passes (1 in both) -> still reports stale baseline.
-        rerun_stale = mock.Mock(return_value=[d1])
-        diags = lc.confirm_no_unknown(
-            {"script/A.lua": [d1]},
-            target_set=None,
-            rerun_luals=rerun_stale,
-            baseline=baseline,
-        )
-        self.assertEqual([(d.file, d.code) for d in diags], [("script/A.lua", "no-unknown-baseline")])
-        rerun_stale.assert_called_once()
 
     def test_confirm_no_unknown_logs_mismatched_files_before_rerun(self) -> None:
         logged_before_rerun: list[str] = []
@@ -1209,7 +1005,6 @@ class NoUnknown(unittest.TestCase):
                 },
                 target_set=None,
                 rerun_luals=fake_rerun,
-                baseline={},
             )
 
         self.assertEqual(diags, [])
@@ -1218,21 +1013,18 @@ class NoUnknown(unittest.TestCase):
         self.assertIn("Re-running lua-language-server once to confirm no-unknown findings...", logged_before_rerun[0])
 
     def test_confirm_no_unknown_scoped_ignores_untouched_flakes_without_rerun(self):
-        # Untouched file exceeds baseline (or drops below baseline) while touched file matches:
+        # Untouched file has findings while touched file is clean:
         # must pass without triggering rerun_luals.
         untouched = "tools/test-camera-impulse.lua"
         touched = "script/Touched.lua"
         by_file = {
             untouched: [self._diag(untouched, i) for i in range(1, 7)],
-            touched: [self._diag(touched, 10)],
         }
-        baseline = {untouched: 5, touched: 1, "script/UntouchedStale.lua": 3}
         rerun = mock.Mock()
         diags = lc.confirm_no_unknown(
             by_file,
             target_set={touched},
             rerun_luals=rerun,
-            baseline=baseline,
         )
         self.assertEqual(diags, [])
         rerun.assert_not_called()
@@ -1242,7 +1034,6 @@ class NoUnknown(unittest.TestCase):
             by_file,
             target_set=set(),
             rerun_luals=rerun,
-            baseline=baseline,
         )
         self.assertEqual(diags_empty, [])
         rerun.assert_not_called()
@@ -1260,7 +1051,6 @@ class NoUnknown(unittest.TestCase):
             by_file,
             target_set={touched},
             rerun_luals=rerun,
-            baseline={},
         )
         self.assertEqual([(d.file, d.line, d.code) for d in diags], [(touched, 12, "no-unknown")])
         rerun.assert_called_once()
@@ -1321,7 +1111,6 @@ class NoUnknown(unittest.TestCase):
                 "check_libphx_stub_sync",
             ):
                 stack.enter_context(mock.patch.object(lc, check_name, return_value=[]))
-            stack.enter_context(mock.patch.object(lc.no_unknown, "load_baseline", return_value={}))
             stack.enter_context(mock.patch.object(lc, "emit_annotations"))
             stack.enter_context(mock.patch.object(lc, "write_step_summary"))
             rc = lc.main(["--mode", "all", "--no-unknown-scope", "changed", "--base-ref", "main"])
@@ -1360,7 +1149,6 @@ class NoUnknown(unittest.TestCase):
                 "check_libphx_stub_sync",
             ):
                 stack.enter_context(mock.patch.object(lc, check_name, return_value=[]))
-            stack.enter_context(mock.patch.object(lc.no_unknown, "load_baseline", return_value={}))
             stack.enter_context(mock.patch.object(lc, "emit_annotations"))
             stack.enter_context(mock.patch.object(lc, "write_step_summary"))
             rc = lc.main(["--mode", "all", "--no-unknown-scope", "changed", "--base-ref", "main"])
@@ -1392,7 +1180,6 @@ class NoUnknown(unittest.TestCase):
                     "check_libphx_stub_sync",
                 )
             ]
-            stack.enter_context(mock.patch.object(lc.no_unknown, "load_baseline", return_value={}))
             stack.enter_context(mock.patch.object(lc, "emit_annotations"))
             stack.enter_context(mock.patch.object(lc, "write_step_summary"))
             rc = lc.main(["--mode", "all", "--skip-luacheck", "--skip-python-checks"])

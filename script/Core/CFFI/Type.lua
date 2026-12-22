@@ -5,7 +5,7 @@
   only where required, not as a kludge.
 ----------------------------------------------------------------------------]]
 --
----@class CFFIField
+---@class (exact) CFFIField
 ---@field T CFFIType
 ---@field name string
 
@@ -53,9 +53,12 @@
 ---@field getMetatable fun(self: CFFIType): CFFIMetatable
 ---@field addOnDestruct fun(self: CFFIType, fn: fun(...))
 ---@field setInitializer fun(self: CFFIType, fn: fun(...))
+---@field __index? CFFIType
 ---@field [string] CFFIMetaValue
+local TypeT   = {}
+TypeT.__index = TypeT
 
----@class CFFIObject
+---@class (exact) CFFIObject
 ---@field getType fun(self: CFFIObject): CFFIType
 ---@field refCount? integer
 
@@ -65,10 +68,6 @@ local byName  = {}
 ---@type table<integer, CFFIType>
 local byID    = {}
 local nextID  = 1
-
----@class CFFIType
-local TypeT   = {}
-TypeT.__index = TypeT
 
 ---@param name string
 ---@param fn CFFIMethod

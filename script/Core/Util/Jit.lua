@@ -6,7 +6,14 @@ local jd     = require('jit.dump') --[[@as { on: fun(mode: string, out: string),
 ---@type { targets: fun(fn: (fun(...))): table<integer, boolean>, line: fun(fn: (fun(...)), pc: integer, prefix: string|false|nil): string|nil }
 local bc     = require('jit.bc')
 
----@class Jit
+---@class (exact) Jit
+---@field GetBytecode fun(fn: fun(...)): string
+---@field StartDump fun()
+---@field StartProfile fun()
+---@field StartVerbose fun()
+---@field StopDump fun()
+---@field StopProfile fun()
+---@field StopVerbose fun()
 local Jit    = {}
 
 ---@param fn fun(...)

@@ -66,7 +66,7 @@
 
 --- What a new game of a scenario starts with, in place of
 --- Config.game.fitting/economy's defaults.
----@class ScenarioStart
+---@class (exact) ScenarioStart
 ---@field credits number|nil
 ---@field hull string|nil the hull's name
 ---@field weapons string[]|nil fitting names
@@ -74,11 +74,11 @@
 ---@field homeLevel integer|nil the home system's Config.game.hostility level
 
 --- How the whole game runs (Shared/GameRules).
----@class ScenarioRules
+---@class (exact) ScenarioRules
 ---@field systemCount { min: integer, max: integer }|nil the galaxy's size
 ---@field pirateScale number|nil x the pirate ships each system wants
 
----@class Scenario
+---@class (exact) Scenario
 ---@field id string the file name, set by this list
 ---@field name string
 ---@field description string|nil

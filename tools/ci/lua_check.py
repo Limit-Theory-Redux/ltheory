@@ -386,25 +386,22 @@ def scan_loose_tables() -> dict[str, list[loose_tables.LooseTable]]:
     return found
 
 
-def check_loose_tables(target_set: set[str] | None) -> list[Diagnostic]:
-    """The ratchet (loose_tables.py): a file over its allowance fails with
-    its findings; a file under it fails until the allowance is lowered."""
-    found = scan_loose_tables()
-    counts = loose_tables.count_by_file(found)
-    result = loose_tables.ratchet(counts, loose_tables.load_baseline(), target_set)
+def check_loose_tables(
+    target_set: set[str] | None,
+    found: dict[str, list[loose_tables.LooseTable]] | None = None,
+) -> list[Diagnostic]:
+    """Strict zero-tolerance check (loose_tables.py): every bare `table` fails."""
+    hits_by_file = scan_loose_tables() if found is None else found
     diags: list[Diagnostic] = []
-    for rel, (n, allowed) in result.over.items():
-        for hit in found.get(rel, []):
+    for rel in sorted(hits_by_file):
+        if target_set is not None and rel not in target_set:
+            continue
+        for hit in hits_by_file[rel]:
             tag_label = "--[[@as ...]]" if hit.tag == "as" else f"---@{hit.tag}"
             diags.append(Diagnostic(
                 "loose-tables", rel, hit.line, hit.col, "error", "loose-table",
                 f"bare `table` in `{tag_label}` disables LuaLS field and shape checks: "
-                f"use a `---@class`, inline record, or `table<K, V>`; this file may have {allowed} such, it has {n}"))
-    for rel, (n, allowed) in result.stale.items():
-        diags.append(Diagnostic(
-            "loose-tables", rel, 1, 1, "error", "loose-table-baseline",
-            f"{n} bare `table` annotation(s), down from {allowed}: lower the allowance with "
-            "`python3 tools/ci/lua_check.py --update-loose-table-baseline`"))
+                "use a `---@class`, inline record, or `table<K, V>`"))
     return diags
 
 
@@ -427,52 +424,20 @@ def scan_any_annotations() -> dict[str, list[any_annotations.AnyAnnotation]]:
 def check_any_annotations(
     target_set: set[str] | None,
     found: dict[str, list[any_annotations.AnyAnnotation]] | None = None,
-    baseline: dict[str, int] | None = None,
 ) -> list[Diagnostic]:
-    """The ratchet (any_annotations.py): a file over its allowance fails with
-    its findings; a file under it fails until the allowance is lowered."""
+    """Strict zero-tolerance check (any_annotations.py): every explicit `any` fails."""
     hits_by_file = scan_any_annotations() if found is None else found
-    counts = any_annotations.count_by_file(hits_by_file)
-    base = any_annotations.load_baseline() if baseline is None else baseline
-    result = any_annotations.ratchet(counts, base, target_set)
     diags: list[Diagnostic] = []
-    for rel, (n, allowed) in result.over.items():
-        for hit in hits_by_file.get(rel, []):
+    for rel in sorted(hits_by_file):
+        if target_set is not None and rel not in target_set:
+            continue
+        for hit in hits_by_file[rel]:
             tag_label = "--[[@as ...]]" if hit.tag == "as" else f"---@{hit.tag}"
             diags.append(Diagnostic(
                 "any-annotations", rel, hit.line, hit.col, "error", "any-annotation",
                 f"explicit `any` in `{tag_label}` disables LuaLS field, nil, and shape checks: "
-                f"use a concrete `---@class`, inline record, generic, or `unknown`; "
-                f"this file may have {allowed} such, it has {n}"))
-    for rel, (n, allowed) in result.stale.items():
-        diags.append(Diagnostic(
-            "any-annotations", rel, 1, 1, "error", "any-annotation-baseline",
-            f"{n} `any` annotation(s), down from {allowed}: lower the allowance with "
-            "`python3 tools/ci/lua_check.py --update-any-baseline`"))
+                "use a concrete `---@class`, inline record, generic, or `unknown`"))
     return diags
-
-
-def update_any_baseline(
-    found: dict[str, list[any_annotations.AnyAnnotation]],
-    baseline_path: Path = any_annotations.BASELINE_PATH,
-) -> int:
-    """Rewrite any_annotations.json from current findings, never raising an existing file's count."""
-    counts = any_annotations.count_by_file(found)
-    if baseline_path.exists():
-        old = any_annotations.load_baseline(baseline_path)
-        raised = {f: (n, old.get(f, 0)) for f, n in counts.items() if n > old.get(f, 0)}
-        if raised:
-            for f, (n, allowed) in sorted(raised.items()):
-                print(f"{f}: {n} `any` annotation(s), allowed {allowed}", file=sys.stderr)
-            print(
-                "The allowance only goes down: replace `any` with a concrete `---@class`, "
-                "inline record, generic, or `unknown`.",
-                file=sys.stderr,
-            )
-            return 1
-    any_annotations.write_baseline(counts, baseline_path)
-    print(f"Wrote {baseline_path.name}: {sum(counts.values())} in {len(counts)} file(s).")
-    return 0
 
 
 # --------------------------------------------------------------------------- catch-all aliases
@@ -624,52 +589,20 @@ def scan_bare_functions() -> dict[str, list[bare_functions.BareFunction]]:
 def check_bare_functions(
     target_set: set[str] | None,
     found: dict[str, list[bare_functions.BareFunction]] | None = None,
-    baseline: dict[str, int] | None = None,
 ) -> list[Diagnostic]:
-    """The ratchet (bare_functions.py): a file over its allowance fails with
-    its findings; a file under it fails until the allowance is lowered."""
+    """Strict zero-tolerance check (bare_functions.py): every bare `function` fails."""
     hits_by_file = scan_bare_functions() if found is None else found
-    counts = bare_functions.count_by_file(hits_by_file)
-    base = bare_functions.load_baseline() if baseline is None else baseline
-    result = bare_functions.ratchet(counts, base, target_set)
     diags: list[Diagnostic] = []
-    for rel, (n, allowed) in result.over.items():
-        for hit in hits_by_file.get(rel, []):
+    for rel in sorted(hits_by_file):
+        if target_set is not None and rel not in target_set:
+            continue
+        for hit in hits_by_file[rel]:
             tag_label = "--[[@as ...]]" if hit.tag == "as" else f"---@{hit.tag}"
             diags.append(Diagnostic(
                 "bare-functions", rel, hit.line, hit.col, "error", "bare-function",
                 f"bare `function` in `{tag_label}` disables LuaLS signature checks: "
-                f"use an explicit `fun(...)` signature or typed `---@class`; "
-                f"this file may have {allowed} such, it has {n}"))
-    for rel, (n, allowed) in result.stale.items():
-        diags.append(Diagnostic(
-            "bare-functions", rel, 1, 1, "error", "bare-function-baseline",
-            f"{n} bare `function` annotation(s), down from {allowed}: lower the allowance with "
-            "`python3 tools/ci/lua_check.py --update-bare-function-baseline`"))
+                "use an explicit `fun(...)` signature or typed `---@class`"))
     return diags
-
-
-def update_bare_function_baseline(
-    found: dict[str, list[bare_functions.BareFunction]],
-    baseline_path: Path = bare_functions.BASELINE_PATH,
-) -> int:
-    """Rewrite bare_functions.json from current findings, never raising an existing file's count."""
-    counts = bare_functions.count_by_file(found)
-    if baseline_path.exists():
-        old = bare_functions.load_baseline(baseline_path)
-        raised = {f: (n, old.get(f, 0)) for f, n in counts.items() if n > old.get(f, 0)}
-        if raised:
-            for f, (n, allowed) in sorted(raised.items()):
-                print(f"{f}: {n} bare `function` annotation(s), allowed {allowed}", file=sys.stderr)
-            print(
-                "The allowance only goes down: replace bare `function` with an explicit "
-                "`fun(...)` signature or typed `---@class`.",
-                file=sys.stderr,
-            )
-            return 1
-    bare_functions.write_baseline(counts, baseline_path)
-    print(f"Wrote {baseline_path.name}: {sum(counts.values())} in {len(counts)} file(s).")
-    return 0
 
 
 # --------------------------------------------------------------------------- exact classes
@@ -811,25 +744,15 @@ def update_cast_baseline(
 def check_no_unknown(
     no_unknown_by_file: dict[str, list[Diagnostic]],
     target_set: set[str] | None,
-    baseline: dict[str, int] | None = None,
 ) -> list[Diagnostic]:
-    """The ratchet (no_unknown.py): a file over its allowance fails with
-    its findings; a file under it fails until the allowance is lowered."""
-    counts = no_unknown.count_by_file(no_unknown_by_file)
-    base = no_unknown.load_baseline() if baseline is None else baseline
-    result = no_unknown.ratchet(counts, base, target_set)
+    """Strict zero-tolerance check (no_unknown.py): every `no-unknown` diagnostic fails."""
     diags: list[Diagnostic] = []
-    for rel, (n, allowed) in result.over.items():
-        for hit in no_unknown_by_file.get(rel, []):
+    for rel in sorted(no_unknown_by_file):
+        if target_set is not None and rel not in target_set:
+            continue
+        for hit in no_unknown_by_file[rel]:
             msg = hit.message.splitlines()[0] if hit.message else "Cannot infer type of expression."
-            diags.append(Diagnostic(
-                "no-unknown", rel, hit.line, hit.col, "error", "no-unknown",
-                f"{msg} (this file may have {allowed} such, it has {n})"))
-    for rel, (n, allowed) in result.stale.items():
-        diags.append(Diagnostic(
-            "no-unknown", rel, 1, 1, "error", "no-unknown-baseline",
-            f"{n} `no-unknown` diagnostic(s), down from {allowed}: lower the allowance with "
-            "`python3 tools/ci/lua_check.py --update-no-unknown-baseline`"))
+            diags.append(Diagnostic("no-unknown", rel, hit.line, hit.col, "error", "no-unknown", msg))
     return diags
 
 
@@ -837,21 +760,18 @@ def confirm_no_unknown(
     no_unknown_by_file: dict[str, list[Diagnostic]],
     target_set: set[str] | None,
     rerun_luals: Callable[[], list[Diagnostic]] | None = None,
-    baseline: dict[str, int] | None = None,
 ) -> list[Diagnostic]:
     """Run `check_no_unknown`, re-verifying once on failure to filter LuaLS hash-order flakes.
 
-    A file is confirmed *over* its allowance only if the intersection of both
-    passes exceeds the baseline; a file is confirmed *stale* only if both passes
-    independently fall below the baseline (preventing a downward hash-order flake
-    in either pass from producing a false stale-baseline error).
+    A finding is confirmed only if it reproduces at the same (file, line, col)
+    in both passes.
     """
-    diags = check_no_unknown(no_unknown_by_file, target_set, baseline=baseline)
+    diags = check_no_unknown(no_unknown_by_file, target_set)
     if not diags or rerun_luals is None:
         return diags
-    mismatched_files = sorted({d.file for d in diags})
+    failing_files = sorted({d.file for d in diags})
     print(
-        f"no-unknown baseline mismatch in {len(mismatched_files)} file(s): {', '.join(mismatched_files)}",
+        f"no-unknown finding(s) in {len(failing_files)} file(s): {', '.join(failing_files)}",
         flush=True,
     )
     for d in sorted(diags, key=lambda d: (d.file, d.line, d.col)):
@@ -860,15 +780,7 @@ def confirm_no_unknown(
     print("Re-running lua-language-server once to confirm no-unknown findings...", flush=True)
     _, second_by_file = no_unknown.partition_diagnostics(rerun_luals())
     confirmed = no_unknown.intersect_findings(no_unknown_by_file, second_by_file)
-    base = no_unknown.load_baseline() if baseline is None else baseline
-    first_counts = no_unknown.count_by_file(no_unknown_by_file)
-    second_counts = no_unknown.count_by_file(second_by_file)
-    confirmed_diags = check_no_unknown(confirmed, target_set, baseline=base)
-    result = [
-        d for d in confirmed_diags
-        if d.code != "no-unknown-baseline"
-        or max(first_counts.get(d.file, 0), second_counts.get(d.file, 0)) < base.get(d.file, 0)
-    ]
+    result = check_no_unknown(confirmed, target_set)
     if len(result) < len(diags):
         cleared = len(diags) - len(result)
         print(
@@ -896,25 +808,6 @@ def resolve_no_unknown_targets(
         finder = get_changed_lua_files if get_changed_files is None else get_changed_files
         return "changed", set(finder(base_ref))
     return "all", None
-
-
-def update_no_unknown_baseline(
-    no_unknown_by_file: dict[str, list[Diagnostic]],
-    baseline_path: Path = no_unknown.BASELINE_PATH,
-) -> int:
-    """Rewrite no_unknown.json from current findings, never raising an existing file's count."""
-    counts = no_unknown.count_by_file(no_unknown_by_file)
-    if baseline_path.exists():
-        old = no_unknown.load_baseline(baseline_path)
-        raised = {f: (n, old.get(f, 0)) for f, n in counts.items() if n > old.get(f, 0)}
-        if raised:
-            for f, (n, allowed) in sorted(raised.items()):
-                print(f"{f}: {n} `no-unknown` diagnostic(s), allowed {allowed}", file=sys.stderr)
-            print("The allowance only goes down: annotate unknown expressions with concrete types.", file=sys.stderr)
-            return 1
-    no_unknown.write_baseline(counts, baseline_path)
-    print(f"Wrote {baseline_path.name}: {sum(counts.values())} in {len(counts)} file(s).")
-    return 0
 
 
 # --------------------------------------------------------------------------- .luarc.json globals
@@ -1551,7 +1444,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "--no-unknown-scope",
         choices=["changed", "all"],
         default=None,
-        help="Scope for the no-unknown ratchet and confirmation pass (default: matches --mode)",
+        help="Scope for the no-unknown check and confirmation pass (default: matches --mode)",
     )
     parser.add_argument(
         "--base-ref",
@@ -1580,16 +1473,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="Rewrite tools/ci/untyped_params.json from today's findings, never raising a file's count, and exit",
     )
     parser.add_argument(
-        "--update-loose-table-baseline",
-        action="store_true",
-        help="Rewrite tools/ci/loose_tables.json from today's findings, never raising a file's count, and exit",
-    )
-    parser.add_argument(
-        "--update-any-baseline",
-        action="store_true",
-        help="Rewrite tools/ci/any_annotations.json from today's findings, never raising a file's count, and exit",
-    )
-    parser.add_argument(
         "--update-catchall-alias-baseline",
         action="store_true",
         help="Rewrite tools/ci/catchall_aliases.json from today's findings, never raising a file's count, and exit",
@@ -1600,11 +1483,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="Rewrite tools/ci/explicit_unknown.json from today's findings, never raising a file's count, and exit",
     )
     parser.add_argument(
-        "--update-bare-function-baseline",
-        action="store_true",
-        help="Rewrite tools/ci/bare_functions.json from today's findings, never raising a file's count, and exit",
-    )
-    parser.add_argument(
         "--update-exact-class-baseline",
         action="store_true",
         help="Rewrite tools/ci/exact_classes.json from today's findings, never raising a file's count, and exit",
@@ -1613,11 +1491,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         "--update-cast-baseline",
         action="store_true",
         help="Rewrite tools/ci/runtime_casts.json from today's findings, never raising a file's count, and exit",
-    )
-    parser.add_argument(
-        "--update-no-unknown-baseline",
-        action="store_true",
-        help="Rewrite tools/ci/no_unknown.json from today's LuaLS findings, never raising a file's count, and exit",
     )
     parser.add_argument("--skip-luacheck", action="store_true")
     parser.add_argument("--skip-luals", action="store_true")
@@ -1643,26 +1516,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         untyped_params.write_baseline(counts)
         print(f"Wrote {untyped_params.BASELINE_PATH.name}: {sum(counts.values())} in {len(counts)} file(s).")
         return 0
-    if args.update_loose_table_baseline:
-        counts = loose_tables.count_by_file(scan_loose_tables())
-        old = loose_tables.load_baseline()
-        raised = {f: (n, old.get(f, 0)) for f, n in counts.items() if old and n > old.get(f, 0)}
-        if raised:
-            for f, (n, allowed) in sorted(raised.items()):
-                print(f"{f}: {n} bare `table` annotation(s), allowed {allowed}", file=sys.stderr)
-            print("The allowance only goes down: replace bare `table` with a `---@class`, inline record, or `table<K, V>`.", file=sys.stderr)
-            return 1
-        loose_tables.write_baseline(counts)
-        print(f"Wrote {loose_tables.BASELINE_PATH.name}: {sum(counts.values())} in {len(counts)} file(s).")
-        return 0
-    if args.update_any_baseline:
-        return update_any_baseline(scan_any_annotations())
     if args.update_catchall_alias_baseline:
         return update_catchall_alias_baseline(scan_catchall_aliases())
     if args.update_explicit_unknown_baseline:
         return update_explicit_unknown_baseline(scan_explicit_unknown())
-    if args.update_bare_function_baseline:
-        return update_bare_function_baseline(scan_bare_functions())
     if args.update_exact_class_baseline:
         return update_exact_class_baseline(scan_exact_classes())
     if args.update_cast_baseline:
@@ -1672,17 +1529,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(install_luals(luals_dir))
         return 0
     jobs = max(1, args.jobs)
-    if args.update_no_unknown_baseline:
-        check_preload_limits()
-        baseline_luals_bin = resolve_luals(args.luals_bin, luals_dir, not args.no_install)
-        version = luals_version(baseline_luals_bin)
-        print(f"lua-language-server {version} ({baseline_luals_bin}), {jobs} worker(s)")
-        raw_first = run_luals(baseline_luals_bin, None, args.checklevel, jobs)
-        _, first_by_file = no_unknown.partition_diagnostics(raw_first)
-        raw_second = run_luals(baseline_luals_bin, None, args.checklevel, jobs)
-        _, second_by_file = no_unknown.partition_diagnostics(raw_second)
-        confirmed_by_file = no_unknown.intersect_findings(first_by_file, second_by_file)
-        return update_no_unknown_baseline(confirmed_by_file)
 
     target_files: list[str] | None = None
     target_set: set[str] | None = None
@@ -1804,13 +1650,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         loose_table_diags = check_loose_tables(target_set)
         for d in loose_table_diags:
             print(f"{d.file}:{d.line}:{d.col}: [ERROR] ({d.code}) {d.message}")
-        print(f"found {len(loose_table_diags)} issue(s) over the allowance (tools/ci/loose_tables.json).")
+        print(f"found {len(loose_table_diags)} bare `table` annotation(s).")
 
         print("\n=== any annotations ===")
         any_annotation_diags = check_any_annotations(target_set)
         for d in any_annotation_diags:
             print(f"{d.file}:{d.line}:{d.col}: [ERROR] ({d.code}) {d.message}")
-        print(f"found {len(any_annotation_diags)} issue(s) over the allowance (tools/ci/any_annotations.json).")
+        print(f"found {len(any_annotation_diags)} `any` annotation(s).")
 
         print("\n=== catch-all aliases ===")
         catchall_alias_diags = check_catchall_aliases(target_set)
@@ -1828,7 +1674,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         bare_function_diags = check_bare_functions(target_set)
         for d in bare_function_diags:
             print(f"{d.file}:{d.line}:{d.col}: [ERROR] ({d.code}) {d.message}")
-        print(f"found {len(bare_function_diags)} issue(s) over the allowance (tools/ci/bare_functions.json).")
+        print(f"found {len(bare_function_diags)} bare `function` annotation(s).")
 
         print("\n=== exact classes ===")
         exact_class_diags = check_exact_classes(target_set)
@@ -1860,7 +1706,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"lua-language-server confirmation pass did not complete: {e}", file=sys.stderr)
         for d in no_unknown_diags:
             print(f"{d.file}:{d.line}:{d.col}: [ERROR] ({d.code}) {d.message}")
-        print(f"found {len(no_unknown_diags)} issue(s) over the allowance (tools/ci/no_unknown.json).")
+        print(f"found {len(no_unknown_diags)} `no-unknown` diagnostic(s).")
 
     luarc_global_diags: list[Diagnostic] = []
     namespace_sync_diags: list[Diagnostic] = []

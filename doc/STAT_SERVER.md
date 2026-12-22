@@ -169,8 +169,8 @@ their own, right after their bucket's pass, labelled
 
 | Label | Material type |
 |-------|---------------|
-| `Opaque.Planet` | `PlanetSurface` |
-| `Alpha.Atmosphere` | `PlanetAtmosphere` |
+| `Opaque.Planet` | `PlanetBaked` |
+| `Alpha.Atmosphere` | `PlanetAir` |
 | `Alpha.PlanetRing` | `PlanetRing` |
 | `Alpha.StarCorona` | `StarCorona` |
 

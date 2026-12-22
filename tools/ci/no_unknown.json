@@ -1,4 +1,0 @@
-{
-  "_comment": "LuaLS `no-unknown` diagnostics per file, from before the rule (tools/ci/no_unknown.py). Counts only go down: annotate unknown expressions with concrete types, then run python3 tools/ci/lua_check.py --update-no-unknown-baseline",
-  "files": {}
-}

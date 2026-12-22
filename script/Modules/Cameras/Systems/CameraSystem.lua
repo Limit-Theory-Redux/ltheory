@@ -2,7 +2,7 @@ local Registry = require("Core.ECS.Registry")
 
 local Camera = require("Modules.Cameras.Components")
 
----@class CameraSystem
+---@class (exact) CameraSystem
 ---@overload fun(): CameraSystem
 local CameraSystem = Class("CameraSystem", function(self)
     self:registerEvents()

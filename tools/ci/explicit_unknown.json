@@ -25,7 +25,6 @@
     "script/Core/Util/TableLengthMetamethod.lua": 1,
     "script/Init.lua": 2,
     "script/Input/ControlsHelp.lua": 1,
-    "script/Modules/CelestialObjects/Managers/SolarSystemVisualizer.lua": 1,
     "script/Modules/CelestialObjects/Managers/UniverseManager/RuleEvaluator.lua": 2,
     "script/Modules/CelestialObjects/Managers/UniverseManager/RulesetValidator.lua": 2,
     "script/Modules/CelestialObjects/Managers/UniverseManager/UniverseManager.lua": 1,

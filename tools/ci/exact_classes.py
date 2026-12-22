@@ -21,12 +21,25 @@ and a file whose count drops must have its baseline lowered with
 
 from __future__ import annotations
 
-import json
 import re
 from dataclasses import dataclass
 from pathlib import Path
 
+from _lua_ratchet import (
+    RatchetResult,
+    count_by_file,
+    load_baseline as _load_baseline,
+    ratchet,
+    write_baseline as _write_baseline,
+)
+
 BASELINE_PATH = Path(__file__).resolve().parent / "exact_classes.json"
+_BASELINE_COMMENT = (
+    "Non-exact `---@class` declarations per file, from before the rule "
+    "(tools/ci/exact_classes.py). Counts only go down: mark closed classes "
+    "`---@class (exact)` (or declare a typed `[K]` dynamic indexer for open maps), "
+    "then run python3 tools/ci/lua_check.py --update-exact-class-baseline"
+)
 
 _CLASS_RE = re.compile(r"^(\s*)---@class\b(.*)$")
 _ATTR_RE = re.compile(r"^\s*\(([^)]*)\)\s*(.*)$")
@@ -99,42 +112,21 @@ def scan(text: str) -> list[NonExactClass]:
     return found
 
 
-def count_by_file(findings: dict[str, list[NonExactClass]]) -> dict[str, int]:
-    return {f: len(v) for f, v in sorted(findings.items()) if v}
-
-
 def load_baseline(path: Path = BASELINE_PATH) -> dict[str, int]:
-    if not path.exists():
-        return {}
-    data = json.loads(path.read_text(encoding="utf-8"))
-    return {str(k): int(v) for k, v in data.get("files", {}).items()}
+    return _load_baseline(path)
 
 
 def write_baseline(counts: dict[str, int], path: Path = BASELINE_PATH) -> None:
-    data = {
-        "_comment": "Non-exact `---@class` declarations per file, from before the rule "
-                    "(tools/ci/exact_classes.py). Counts only go down: mark closed classes "
-                    "`---@class (exact)` (or declare a typed `[K]` dynamic indexer for open maps), "
-                    "then run python3 tools/ci/lua_check.py --update-exact-class-baseline",
-        "files": dict(sorted(counts.items())),
-    }
-    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    _write_baseline(counts, path, _BASELINE_COMMENT)
 
 
-@dataclass(frozen=True)
-class RatchetResult:
-    over: dict[str, tuple[int, int]]  # file -> (found, allowed): fails
-    stale: dict[str, tuple[int, int]]  # file -> (found, allowed) with found < allowed: fails until lowered
-
-
-def ratchet(counts: dict[str, int], baseline: dict[str, int], files: set[str] | None = None) -> RatchetResult:
-    """Compare findings with the baseline, over `files` (None: every file either names)."""
-    names = set(counts) | set(baseline) if files is None else files
-    over, stale = {}, {}
-    for f in sorted(names):
-        found, allowed = counts.get(f, 0), baseline.get(f, 0)
-        if found > allowed:
-            over[f] = (found, allowed)
-        elif found < allowed:
-            stale[f] = (found, allowed)
-    return RatchetResult(over, stale)
+__all__ = [
+    "BASELINE_PATH",
+    "NonExactClass",
+    "RatchetResult",
+    "count_by_file",
+    "load_baseline",
+    "ratchet",
+    "scan",
+    "write_baseline",
+]

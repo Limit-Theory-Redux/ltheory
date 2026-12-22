@@ -1,6 +1,6 @@
 local Physics = require("Modules.Physics.Components")
 
----@class CameraController
+---@class (exact) CameraController
 ---@field entity Entity The camera entity this controller manages
 ---@field transform TransformComponent|nil Cached transform component
 ---@field enabled boolean Whether this controller is currently active

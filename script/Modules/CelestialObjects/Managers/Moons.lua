@@ -79,12 +79,12 @@ function Moons.isIcy(moon)
     return rng:getUniform() < Config.game.moons.icyChance
 end
 
---- A moon's deposit: the ore it holds and how much is left.
+--- The mineral a moon holds, from its seed alone (so a moon still being
+--- made can be coloured by it).
 ---@param moon Entity
----@return MiningRock
-function Moons.deposit(moon)
-    local rock = Moons.deposits[moon]
-    if rock then return rock end
+---@return integer itemId
+---@return boolean icy
+function Moons.mineral(moon)
     local OreData = require("Shared.Data.OreData")
     local icy = Moons.isIcy(moon)
     local ores = OreData.composition(icy and "moon_icy" or "moon_rocky")
@@ -93,14 +93,20 @@ function Moons.deposit(moon)
     local seedCmp = moon:get(CoreComponents.Seed)
     local rng = RNG.Create((seedCmp and seedCmp:getSeed() or 0) + 1913)
     local pick = rng:getUniformRange(0, total)
-    local id = ores[#ores].id
     for _, e in ipairs(ores) do
         pick = pick - e.weight
-        if pick <= 0 then
-            id = e.id
-            break
-        end
+        if pick <= 0 then return e.id, icy end
     end
+    return ores[#ores].id, icy
+end
+
+--- A moon's deposit: the ore it holds and how much is left.
+---@param moon Entity
+---@return MiningRock
+function Moons.deposit(moon)
+    local rock = Moons.deposits[moon]
+    if rock then return rock end
+    local id, icy = Moons.mineral(moon)
     local def = Items:getDefinition(id)
     local units = Config.game.moons.units
     rock = {
@@ -114,6 +120,7 @@ function Moons.deposit(moon)
         icy = icy,
     }
     -- As it was left, grown back since
+    local seedCmp = moon:get(CoreComponents.Seed)
     local seed = seedCmp and seedCmp:getSeed() or 0
     require("Modules.NPC.Managers.MiningField").recallDeposit(rock,
         string.format("moon:%d:%s", Meridian and Meridian.currentSystemId or 1, tostring(seed)),

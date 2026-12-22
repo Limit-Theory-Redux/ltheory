@@ -6,7 +6,8 @@ local NameComponent     = require("Modules.Core.Components.NameComponent")
 
 ---@alias EntityId uint64 a Guid: boxed 64-bit cdata, not a Lua number
 
----@class Entity A non-owning handle to an entity in the ECS.
+--- A non-owning handle to an entity in the ECS.
+---@class (exact) Entity
 ---@field id EntityId
 ---@field stationArchetype string|nil
 ---@field isTradeHub boolean|nil
@@ -20,6 +21,9 @@ local NameComponent     = require("Modules.Core.Components.NameComponent")
 ---@field turretHardpoints StationTurretHardpoint[]|nil
 ---@field weaponBattery WeaponBattery|nil
 ---@field marketRefreshedAt number|nil
+---@field new fun(id: EntityId): Entity
+---@field Create fun(name: string, ...: Component): Entity
+---@field is fun(...): boolean
 ---@overload fun(self: Entity, id: EntityId): Entity class internal
 ---@overload fun(id: EntityId): Entity class external
 local Entity            = Class("Entity", function(self, id)
@@ -46,18 +50,20 @@ function Entity.new(id)
     return handle
 end
 
----@class ComponentStorage
+---@class (exact) ComponentStorage
 ---@field sparse table<EntityId, Component>
 ---@field dense  Component[]
 ---@field entityMap table<EntityId, integer>  -- entityId -> dense index
 
 ---@alias ComponentType unknown
 
----@class Registry
+---@class (exact) Registry
 ---@field entities table<EntityId, table<ComponentType, true>>
 ---@field components table<ComponentType, ComponentStorage>
-
----@class Registry
+---@field DESTROY_MODE { KEEP_CHILDREN: integer, DESTROY_CHILDREN: integer }
+---@field iterComponentsByType fun(self: Registry, componentType: ComponentType): (fun(): Entity, Component)
+---@field Instance Registry
+---@field EntityType Entity|(fun(self: Entity, id: EntityId): Entity)|(fun(id: EntityId): Entity)
 ---@overload fun(self: Registry): Registry class internal
 ---@overload fun(): Registry class external
 local Registry          = Class("Registry", function(self)

@@ -2,7 +2,12 @@
 
 ---@alias gameunit number engine distance: 1 game unit = 10 km (globalScale 0.0001). Write config distances with Shared.Units
 
----@class UniverseScaleConfig
+---@class (exact) UniverseScaleConfig
+---@field globalScale number
+---@field units { AU_TO_METERS: number, SOLAR_RADIUS_TO_METERS: number, EARTH_RADIUS_TO_METERS: number, LIGHT_YEAR_TO_METERS: number, JUPITER_RADIUS_TO_METERS: number }
+---@field objectScales table<string, number>
+---@field orbitScale number
+---@field universe GalaxyUniverseScale
 local UniverseScaleConfig = {
     -- Global scale factor (1.0 = real scale, smaller = compressed universe)
     -- 0.0001 = 1:10,000 scale - Solar system fits in ~30km

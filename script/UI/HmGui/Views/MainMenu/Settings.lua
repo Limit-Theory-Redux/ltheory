@@ -364,7 +364,7 @@ local graphicsTab = flatten {
         end
     }),
     dropdownRow(972, 98, 260, "Texture Quality", {
-        toolTip = "Size of the planet and moon surface textures.\nShows from the next new game.",
+        toolTip = "How detailed planets and moons are: their surfaces, their air and their weather.\nOn Low the clouds stay still. Shows from the next new game.",
         selections = names(UserSettings.textureQualities),
         getIndex = function() return GameState.render.textureQuality end,
         setIndex = function(index)

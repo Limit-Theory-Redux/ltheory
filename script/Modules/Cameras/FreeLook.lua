@@ -12,7 +12,16 @@ local UserSettings = require("Shared.UserSettings")
 --- Drifting (the ship lost, the death screen up): let go and the view keeps
 --- turning slowly round the wreck instead of easing back behind it, a little
 --- from above; holding the button takes over from wherever it has got to.
----@class FreeLook
+---@class (exact) FreeLook
+---@field yaw number radians, about the ship's up (positive: to the right)
+---@field pitch number radians, about the ship's right (positive: up)
+---@field held boolean
+---@field drift number radians per second round the ship while not held (0: ease back)
+---@field update fun(dt: number, enabled: boolean)
+---@field apply fun(x: number, y: number, z: number): number, number, number
+---@field active fun(): boolean
+---@field reset fun()
+---@field setDrift fun(rate: number)
 local FreeLook = {
     yaw = 0,    -- radians, about the ship's up (positive: to the right)
     pitch = 0,  -- radians, about the ship's right (positive: up)

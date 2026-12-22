@@ -81,7 +81,7 @@ fi
 
 # Lua checks: scripts, the engine's Lua (types the scripts use), or
 # the checker's own config/code changed.
-if echo "$CHANGED_FILES" | grep -qE '^(script/.*\.lua|engine/lib/phx/script/.*\.lua|\.luacheckrc|\.luarc\.json|tools/ci/(test_)?lua_check\.py|tools/ci/libphx_stub\.py|tools/ci/untyped_params\.(py|json)|tools/ci/loose_tables\.(py|json)|tools/ci/any_annotations\.(py|json)|tools/ci/catchall_aliases\.(py|json)|tools/ci/explicit_unknown\.(py|json)|tools/ci/bare_functions\.(py|json)|tools/ci/exact_classes\.(py|json)|tools/ci/runtime_casts\.(py|json)|tools/ci/no_unknown\.(py|json)|tools/ci/save_schema\.py|tools/ci/(test_)?config_check\.py|tools/ci/(test_)?ui_typography_check\.py|tools/ci/(test_)?run_lua_tests\.py|tools/ci/test_save_file\.lua|tools/code-check\.lua|tools/.*\.lua|script/Shared/Save/schema\.lock)$'; then
+if echo "$CHANGED_FILES" | grep -qE '^(script/.*\.lua|engine/lib/phx/script/.*\.lua|\.luacheckrc|\.luarc\.json|tools/ci/(test_)?lua_check\.py|tools/ci/_lua_ratchet\.py|tools/ci/libphx_stub\.py|tools/ci/untyped_params\.(py|json)|tools/ci/loose_tables\.py|tools/ci/any_annotations\.py|tools/ci/catchall_aliases\.(py|json)|tools/ci/explicit_unknown\.(py|json)|tools/ci/bare_functions\.py|tools/ci/exact_classes\.(py|json)|tools/ci/runtime_casts\.(py|json)|tools/ci/no_unknown\.py|tools/ci/save_schema\.py|tools/ci/(test_)?config_check\.py|tools/ci/(test_)?ui_typography_check\.py|tools/ci/(test_)?run_lua_tests\.py|tools/ci/test_save_file\.lua|tools/code-check\.lua|tools/.*\.lua|script/Shared/Save/schema\.lock)$'; then
     echo "==> [pre-push] Checking the save layout against SaveGame.SCHEMA..."
     "$PY_BIN" tools/ci/save_schema.py
 

@@ -8,7 +8,7 @@
   TODO : Implement Alias Method for O(1) sampling. Sampling is currently O(n).
 ----------------------------------------------------------------------------]]
 
----@class Distribution
+---@class (exact) Distribution
 ---@field values TableVal[]
 ---@field weights number[]
 ---@field cdf number[]|nil

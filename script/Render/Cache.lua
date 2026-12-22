@@ -205,4 +205,15 @@ function Cache.Texture(name, filtered, srgb)
     return self
 end
 
+--- Evict and free a single cached texture by name.
+---@param name string
+---@return boolean released
+function Cache.ReleaseTexture(name)
+    local tex = textures[name]
+    if not tex then return false end
+    textures[name] = nil
+    tex:free()
+    return true
+end
+
 return Cache

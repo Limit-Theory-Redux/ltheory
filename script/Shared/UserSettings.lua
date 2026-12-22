@@ -16,9 +16,9 @@ local UserSettings = {}
 ---Planet and moon surface texture sizes for the Texture Quality setting
 ---(`GameState.render.textureQuality` is an index into this list).
 UserSettings.textureQualities = {
-    { name = "Low",    resolution = 256 },
-    { name = "Medium", resolution = 512 },
-    { name = "High",   resolution = 1024 },
+    { name = "Low",    resolution = 256,  airSteps = 4,  motion = false },
+    { name = "Medium", resolution = 512,  airSteps = 8,  motion = true },
+    { name = "High",   resolution = 1024, airSteps = 16, motion = true },
 }
 
 ---The Display Mode setting's choices, as GameState.render.fullscreen and
@@ -189,13 +189,16 @@ function UserSettings.applyPostFx()
     Config.render.postFx.film.enable = GameState.render.filmGrain ~= false
 end
 
----Planet and moon texture size from the Texture Quality setting. Used when
+---Planets and moons from the Texture Quality setting: the size of their maps,
+---the view samples of their air, and whether their weather moves. Used when
 ---planets are generated, so it shows from the next new game (or menu background).
 function UserSettings.applyTextureQuality()
     local quality = UserSettings.textureQualities[GameState.render.textureQuality]
         or UserSettings.textureQualities[defaults.render.textureQuality]
     Config.game.planetTexRes = quality.resolution
     Config.game.moonTexRes = quality.resolution
+    Config.game.planetAirSteps = quality.airSteps
+    Config.game.planetMotion = quality.motion
 end
 
 -- INPUT

@@ -280,7 +280,7 @@ mod tests {
     }
 
     #[test]
-    fn bench_add_remove_rigid_body_with_child_and_trigger() {
+    fn bench_add_remove_rigid_body_with_child() {
         const CYCLES: usize = 10_000;
 
         let mut physics = Physics::new();
@@ -294,14 +294,12 @@ mod tests {
             CollisionShapeType::Sphere { radius: 0.5 },
             rp::SharedShape::ball(0.5),
         );
-        let mut trigger = Box::new(Trigger::create_box(&Vec3::ONE));
 
         parent.attach(
             &mut child,
             &Vec3::new(1.0, 0.0, 0.0),
             &Quat::new(0.0, 0.0, 0.0, 1.0),
         );
-        trigger.attach(&mut parent, &Vec3::ZERO);
 
         let start = Instant::now();
         for _ in 0..CYCLES {
@@ -311,7 +309,7 @@ mod tests {
         let elapsed = start.elapsed();
 
         eprintln!(
-            "{CYCLES} add_to_world/remove_from_world cycles (parent + child + trigger): {:?}",
+            "{CYCLES} add_to_world/remove_from_world cycles (parent + child): {:?}",
             elapsed
         );
     }
