@@ -133,10 +133,6 @@
 ---@field apUsedWarp? boolean
 ---@field apLongNav? boolean
 
---- Generic opaque table marker for shallow/deep copy helpers without `any` or `unknown`.
----@class LuaTableValue
----@alias TableValue boolean|number|string|function|userdata|LuaTableValue
-
 --- Per-scenario scratchpad types owned by the active scenario.
 ---@class ExplosionShowcaseData
 ---@field anchor Entity
