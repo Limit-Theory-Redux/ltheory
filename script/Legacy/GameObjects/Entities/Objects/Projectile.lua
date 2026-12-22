@@ -60,10 +60,6 @@ function Entity:addProjectile(source)
     return newProjectile
 end
 
-function Entity:renderProjectiles(state)
-    Pulse.Render(self.projectiles, state)
-end
-
 function Entity:updateProjectiles(state)
     Pulse.UpdatePrePhysics(self, self.projectiles, state.dt)
 end

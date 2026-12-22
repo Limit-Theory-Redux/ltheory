@@ -57,7 +57,7 @@ local function screen1080() return 1, 1920, 1080 end
 local function screenWide() return 1, 2520, 1080 end
 
 ---The first size from three quarters down to two fifths at which element `id`, moved so its bottom is at
----`bottom`, has its top and middle more than two snaps from every other element's top, middle and
+---`bottom`, has its top and middle out of a snap's reach of every other element's top, middle and
 ---bottom; set on the layout (one step to undo). Nil, and its size as it was, when none is.
 ---@param layout table A HudLayout
 ---@param id string
@@ -68,12 +68,14 @@ local function clearSize(layout, id, bottom)
     for _, other in ipairs(layout.ids) do
         if other ~= id then
             local _, top, _, low = layout:box(other)
-            edges[#edges + 1], edges[#edges + 1], edges[#edges + 1] = top, (top + low) / 2, low
+            table.insert(edges, top)
+            table.insert(edges, (top + low) / 2)
+            table.insert(edges, low)
         end
     end
     local function clear(y)
         for _, e in ipairs(edges) do
-            if math.abs(e - y) <= 2 * HudLayoutSnap.SNAP then return false end
+            if math.abs(e - y) <= HudLayoutSnap.SNAP then return false end
         end
         return true
     end
@@ -147,20 +149,20 @@ function HudLayoutEditorTest:onInit()
         local as, av, ds, dv = offsetsOf(lay, id)
         return as == aSide and near(av, aValue) and ds == dSide and near(dv, dValue)
     end
-    check(offsetsAre(layout, "target-panel", "right", 60, "bottom", 50), "the target panel: right 60, bottom 50")
+    check(offsetsAre(layout, "target-panel", "right", 60, "bottom", 35), "the target panel: right 60, bottom 35")
     check(offsetsAre(layout, "ship-panel", "left", 62, "bottom", 35), "your ship: left 62, bottom 35")
     check(offsetsAre(layout, "radar", "centre", 0, "bottom", 30), "the radar: centre 0, bottom 30")
     check(offsetsAre(layout, "speed-tape", "centre", 0, "middle", 0), "the speed tape: round the reticle")
     check(offsetsAre(layout, "zone-line", "left", 34, "top", 28), "the zone line: left 34, top 28")
     local big4k = HudLayout.new("combat", function() return 2, 3840, 2160 end)
     local wide21 = HudLayout.new("combat", screenWide)
-    check(offsetsAre(big4k, "target-panel", "right", 60, "bottom", 50)
-        and offsetsAre(wide21, "target-panel", "right", 60, "bottom", 50)
+    check(offsetsAre(big4k, "target-panel", "right", 60, "bottom", 35)
+        and offsetsAre(wide21, "target-panel", "right", 60, "bottom", 35)
         and offsetsAre(wide21, "radar", "centre", 0, "bottom", 30), "the same offsets at 4K and on a wide screen")
-    check(HudLayout.offsetText(layout:offsets("target-panel")) == "right 60  ·  bottom 50", "offsets in words")
+    check(HudLayout.offsetText(layout:offsets("target-panel")) == "right 60  ·  bottom 35", "offsets in words")
     layout:setOffset("target-panel", "across", 100)
     r = select(3, layout:box("target-panel"))
-    check(near(r, 1920 - 100) and offsetsAre(layout, "target-panel", "right", 100, "bottom", 50),
+    check(near(r, 1920 - 100) and offsetsAre(layout, "target-panel", "right", 100, "bottom", 35),
         "typing a gap: the element's edge that far from the screen's")
     layout:setOffset("target-panel", "down", -20)
     b = select(4, layout:box("target-panel"))
@@ -180,7 +182,7 @@ function HudLayoutEditorTest:onInit()
 
     -- picking
     layout = HudLayout.new("combat", screen1080)
-    check(#layout.ids == 12 and layout.ids[1] == "speed-tape" and layout.ids[12] == "target-panel",
+    check(#layout.ids == 13 and layout.ids[1] == "speed-tape" and layout.ids[13] == "target-panel",
         "the elements with a place, in the profile's order: " .. table.concat(layout.ids, ", "))
     for _, id in ipairs(layout.ids) do check(layout.linked[id], id .. " starts linked: the same in every mode") end
     l, t, r, b = layout:box("radar")
