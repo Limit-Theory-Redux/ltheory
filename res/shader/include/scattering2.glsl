@@ -271,14 +271,15 @@ const float kAirColumn = 0.00409;
 // the square of `haze` to a dusty desert's 0.1 to 0.3 (measured over the Sahara: 0.1 to 0.4). Dust is of its sky's
 // colour by what it takes in, so thick haze keeps it, where one that only scattered would turn white. Dust lies low, a
 // couple of kilometres deep under an Earth's air, and is mixed higher the more there is. Thick haze scatters each
-// ray more than once, so its glow round the star is wider and paler than thin haze's.
+// ray more than once, so its glow round the star is wider and paler than thin haze's; in the thickest (a Venus's)
+// what comes through has turned so often that hardly any glow is left.
 PlanetAir planetAir(float rPlanet, float rAtmo, vec3 sky, float haze, float air) {
   float sh = (rAtmo / rPlanet - 1.0) / kAirHeights;
   float shDust = sh * min(0.15 + 0.6 * haze, 1.0);
   vec3 dust = sky / max(1e-3, max(sky.x, max(sky.y, sky.z)));
   float depth = (0.004 + 0.35 * haze * haze) * min(3.0 * air, 1.0);
   return PlanetAir(kRayleigh * sky * (kAirColumn * air / sh), vec3(depth / shDust), dust, sh, shDust,
-                   mix(0.7, 0.55, smoothstep(0.02, 0.2, depth)));
+                   mix(0.7, 0.55, smoothstep(0.02, 0.2, depth)) - 0.25 * smoothstep(0.12, 0.3, depth));
 }
 
 // The star's light the planet's air scatters, as bright as the light its surfaces get: they are lit by 1.5
