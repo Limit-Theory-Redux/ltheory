@@ -219,6 +219,16 @@ refineries, ore works and power plants.
   on its own. The ship is crewed by the player's employees,
   owned by the player, and joins the economy as an AI captain's: what it earns goes to the player's
   account.
+- **Selling** (`PlayerShipSales`: `saleOf`, `blocker`, `sell`): a shipyard buys any ship of the fleet
+  that is docked there, but not the one the player flies. It pays what the ship would cost new at
+  that yard (its hull's asking price and its parts at the station's market, `ShipPrices`), less the
+  share of its hull's price its hull is damaged by, less its wear: a share of the rest (`WEAR`, to
+  tune), more than a yard's hull price moves when its last hull is sold, so a ship bought and sold
+  back at once loses credits. The yard pays from its own account, booked under `ships`, and buys
+  nothing it can't pay for. The ship's job ends (a contract it worked is given up) and it leaves the
+  scene (`ShipRemoval`). Its hull goes into the yard's stock; its cargo into the hold of the ship the
+  player flies, and a ship whose cargo doesn't fit there isn't sold; its crew stays employed on no
+  ship, and the next ship the player buys hires them first.
 - **Standing orders** (`setOrders`; `EconomyAgentComponent.Orders`): `any` work, `trade`
   (sales and trade routes), `mine` (mining, salvage, sales), `security` (patrols, sweeps, escorts), or
   `escort`: a fighter escorts the ship the player flies for as long as the orders stand, unpaid. The
@@ -234,7 +244,7 @@ refineries, ore works and power plants.
   (`Enums.ShipHulls`, its kind's hull class) and hull health, its hold by mass and what it holds most of, what its last
   jobs earned (`EconomyAgentComponent.payouts`), its captain's state, job and direct order, and what
   it carries for its orders (a mining laser, weapons). Docked, the Shipyard screen shows the
-  offers and the Fleets screen the fleet (`docked-screens.md`).
+  offers and what the yard pays for each ship, and the Fleets screen the fleet (`docked-screens.md`).
 - **Groups** (`assignGroup`, `group`, `groupsOf`, `setInGroup`; `FleetGroupComponent`): ten groups,
   0 to 9, the classic way (`FleetGroupKeys`, the `ShipActions.FleetGroup0`-`9` bindings). Ctrl+digit
   makes group n the ships picked now (none picked: it empties the group), a digit picks group n, and

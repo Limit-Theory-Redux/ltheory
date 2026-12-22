@@ -16,7 +16,11 @@
 -- markets and a course plotted while docked is kept; the Cargo hold's sale sells part of a stack (the
 -- hold, the credits and the ledger follow); the operation's project report books its escrow as funds,
 -- and a harbour fee its ship paid, a contractor its step paid and a hit on its ship as its own; an
--- Escort task fails when the ship is lost, and an emptied operations library isn't seeded again. With
+-- Escort task fails when the ship is lost, and an emptied operations library isn't seeded again. Last,
+-- both ships are ordered in to the yard (the hauler with the Shipyard's own button) and sold, at their
+-- hull and parts less damage and wear, and never while a ship is away, its cargo doesn't fit the
+-- player's hold or the yard can't pay: the hauler checked to the credit (the credits, the ledger, the
+-- fleet, its cargo, its crew and the yard's stock follow), the fighter with Sell and Confirm. With
 -- LTHEORY_DOCKED_SHOTS=<dir> it saves a screenshot of each screen there (and of the reactor's card).
 --
 --   LTHEORY_BACKGROUND=1 LTHEORY_DOCKED_SHOTS=/tmp/docked ./bin/ltr.exe Testbeds/DockedScreens
@@ -33,8 +37,12 @@ local InventoryManager    = require('Modules.Economy.Managers.InventoryManager')
 local PlayerManager       = require('Modules.Player.Managers.PlayerManager')
 local PlayerFleet         = require('Modules.Player.Managers.PlayerFleet')
 local PlayerShipyard      = require('Modules.Player.Managers.PlayerShipyard')
+local PlayerShipSales     = require('Modules.Player.Managers.PlayerShipSales')
+local PeopleManager       = require('Modules.People.Managers.PeopleManager')
+local ConstructComponents = require('Modules.Constructs.Components')
 local PlayerTrade         = require('Modules.Player.Managers.PlayerTrade')
 local PlayerContracts     = require('Modules.Player.Managers.PlayerContracts')
+local DockingSystem       = require('Modules.Docking.Systems.DockingSystem')
 local PlayerDockingSystem = require('Modules.Player.Systems.PlayerDockingSystem')
 local PlayerOperations    = require('Modules.Player.Managers.PlayerOperations')
 local PlayerFinances      = require('Modules.Player.Systems.PlayerFinancesSystem')
@@ -55,6 +63,8 @@ local ShipOverviewHold    = require('UI.HmGui.Views.Gameplay.Docked.ShipOverview
 local Finances            = require('UI.HmGui.Views.Gameplay.Docked.Finances')
 local Fleets              = require('UI.HmGui.Views.Gameplay.Docked.Fleets')
 local Shipyard            = require('UI.HmGui.Views.Gameplay.Docked.Shipyard')
+local ShipyardSell        = require('UI.HmGui.Views.Gameplay.Docked.ShipyardSell')
+local Style               = require('UI.HmGui.Views.Gameplay.Docked.Style')
 local FleetsLook          = require('UI.HmGui.Views.Gameplay.Docked.FleetsLook')
 local HullIconDefs        = require('Shared.Definitions.HullIconDefs')
 local HullClasses         = require('Shared.Economy.HullClasses')
@@ -68,8 +78,9 @@ local SHOTS = os.getenv('LTHEORY_DOCKED_SHOTS')
 -- Simulated seconds a step may take; frames each screen is drawn before the next.
 local STEP_S = 300
 local SCREEN_FRAMES = 40
-local SCREENS = { "Commodities", "Cargo hold", "Fleets", "Projects", "Contracts", "Shipyard", "Factions", "Finances",
-    "Project reports", "Ship overview", "Loadout", "Global market", "Data & intel", "Cartographic Agency" }
+local SCREENS = { "Commodities", "Cargo hold", "Fleets", "Projects", "Contracts", "Shipyard", "Shipyard sell",
+    "Factions", "Finances", "Project reports", "Ship overview", "Loadout", "Global market", "Data & intel",
+    "Cartographic Agency" }
 -- The test's own moves for the operation's report: a harbour fee its ship pays, a contractor its step pays.
 local FEE, CONTRACTOR = 25, 40
 -- The factions the test adds for the Factions screen: more than its list and relations have room for,
@@ -512,6 +523,9 @@ function DockedScreensTest:showScreens()
         self:makeReportMoves()
         Finances.show("reports")
         return
+    elseif name == "Shipyard sell" then
+        Shipyard.state().tab = "sell"
+        return
     elseif name then
         if name == "Finances" then Finances.show("overview") end
         self:check(DockedScreen.show(name), "the " .. name .. " screen opens")
@@ -519,7 +533,172 @@ function DockedScreensTest:showScreens()
     end
     self:checkScreenData()
     self:checkOperations()
-    self:finishTest()
+    self:orderIn()
+end
+
+---Clicks a button of the docked screens by its text, in the next frame drawn (one shown dim takes no
+---click, as ever).
+---@param title string
+local function click(title)
+    local button = Style.button
+    Style.button = function(text, width, height, look, size)
+        local clicked = button(text, width, height, look, size)
+        if text ~= title or look == Style.Button.Off then return clicked end
+        Style.button = button
+        return true
+    end
+end
+
+---Neither ship can be sold while it is away; both are ordered in to the yard (step "sale").
+function DockedScreensTest:orderIn()
+    local hauler, fighter = PlayerFleet:ships()[1], PlayerFleet:ships()[2]
+    local sale = PlayerShipSales.saleOf(self.yard, hauler)
+    self:check(sale ~= nil and PlayerShipSales.blocker(self.yard, sale) == "away"
+        and PlayerShipSales:sell(self.yard, hauler.ship) == nil, "a ship that isn't docked at the yard can't be sold")
+    self.hauler, self.fighter = hauler.ship, fighter.ship
+    DockedScreen.show("Shipyard")
+    Shipyard.state().tab, ShipyardSell.state().selected = "sell", self.hauler.id
+    click("ORDER IT TO DOCK HERE")
+    self.told = {}
+    local notify = DockedScreen.notify
+    DockedScreen.notify = function(text)
+        self.told[#self.told + 1] = text
+        notify(text)
+    end
+    PlayerFleet:command({ self.fighter }, "dock", self.yard)
+    self:go("sale")
+end
+
+---The fleet's row of a ship.
+---@param ship Entity
+---@return PlayerFleetRow|nil
+local function rowOf(ship)
+    for _, row in ipairs(PlayerFleet:ships()) do
+        if row.ship == ship then return row end
+    end
+    return nil
+end
+
+---A used ship fetches its hull and parts less wear, a damaged one less its damage too, and less than a
+---new one costs at the same yard.
+function DockedScreensTest:checkSalePrice()
+    local defense = self.hauler:get(ConstructComponents.Defense)
+    defense:setCurrentHealth(defense:getMaxHealth())
+    local whole = PlayerShipSales.saleOf(self.yard, rowOf(self.hauler))
+    defense:setCurrentHealth(defense:getMaxHealth() * 0.5)
+    local worn = PlayerShipSales.saleOf(self.yard, rowOf(self.hauler))
+    self:check(whole.damage == 0 and #whole.parts > 0
+        and whole.price == whole.hull.price + whole.modules - whole.wear,
+        "a ship sells for its hull and parts less wear")
+    self:check(math.abs(worn.damage - worn.hull.price / 2) <= 1 and worn.price < whole.price,
+        "a ship at half its hull's health loses half its hull's price")
+    local offer = PlayerShipyard.offerOf(self.yard, "Hauler", true)
+    self:check(whole.price < offer.price, "a hauler sells for less than a new one costs")
+    local guns = 0
+    for _, part in ipairs(PlayerShipSales.saleOf(self.yard, rowOf(self.fighter)).parts) do
+        if part.type == "weapon" then guns = guns + 1 end
+    end
+    self:check(guns > 0, "a fighter's price counts its guns")
+end
+
+---The yard buys no ship whose cargo the player's hold has no room for, or that it can't pay for.
+---@param steel integer
+function DockedScreensTest:checkSaleBlocked(steel)
+    local cargo = self.hauler:get(Economy.Inventory)
+    local much = InventoryManager:getRoomFor(cargo, steel)
+    InventoryManager:add(cargo, steel, much)
+    local price, why = PlayerShipSales:sell(self.yard, self.hauler)
+    self:check(price == nil and why == "hold", "a ship whose cargo doesn't fit the player's hold isn't sold")
+    InventoryManager:remove(cargo, steel, much)
+    local account = AccountManager:accountOf(self.yard)
+    Log.Info("DockedScreens: the yard has %d credits", account:getAccountBalance())
+    account:setAccountBalance(0)
+    price, why = PlayerShipSales:sell(self.yard, self.hauler)
+    self:check(price == nil and why == "funds" and Registry:hasEntity(self.hauler),
+        "a yard that can't pay buys no ship")
+    account:setAccountBalance(100000)
+end
+
+---The hauler sold, with cargo aboard: what it leaves behind, to the credit.
+function DockedScreensTest:sellHauler()
+    local ship, yard, player = self.hauler, self.yard, PlayerManager:getPlayer()
+    local steel, hullItem = Items.RefinedMaterials.Steel.id, PlayerShipyard.hullItemOf("Hauler").id
+    self:checkSalePrice()
+    self:checkSaleBlocked(steel)
+    local hold, stock = self.playerShip:get(Economy.Inventory), yard:get(Economy.Inventory)
+    InventoryManager:add(ship:get(Economy.Inventory), steel, 2)
+    local aboard = PlayerShipSales.cargoOf(ship)[steel]
+    local crew, ashore = #PeopleManager:membersOf(ship), #PeopleManager:unassigned(player)
+    local credits, ships = PlayerManager:credits(), booked("ships")
+    local held, hulls = InventoryManager:count(hold, steel), InventoryManager:count(stock, hullItem)
+    local price, why = PlayerShipSales:sell(yard, ship)
+    self:check(price ~= nil and PlayerManager:credits() == credits + price,
+        "the yard pays what the ship is worth (" .. tostring(price or why) .. ")")
+    self:check(price ~= nil and booked("ships") == ships + price, "the ledger books the ship sold")
+    self:check(#PlayerFleet:ships() == 1 and not Registry:hasEntity(ship), "a ship sold leaves the fleet and the scene")
+    self:check(InventoryManager:count(hold, steel) == held + aboard, "its cargo goes into the player's hold")
+    self:check(crew > 0 and #PeopleManager:unassigned(player) == ashore + crew, "its crew stays on the player's books")
+    self:check(InventoryManager:count(stock, hullItem) == hulls + 1, "its hull goes into the yard's stock")
+end
+
+-- What the sale step does at each frame once both ships are docked.
+local SALE = {
+    [2] = function(self) ShipyardSell.state().selected = self.hauler.id end,
+    [4] = function(self)
+        local defense = self.hauler:get(ConstructComponents.Defense)
+        defense:setCurrentHealth(defense:getMaxHealth() * 0.82)
+        InventoryManager:add(self.hauler:get(Economy.Inventory), Items.RefinedMaterials.Steel.id, 2)
+    end,
+    [40] = function(self) if SHOTS then self.shotPending = "Shipyard sell docked" end end,
+    [42] = function(self)
+        self:checkFits("Shipyard sell")
+        self:sellHauler()
+        ShipyardSell.state().selected = self.fighter.id
+    end,
+    [70] = function() click("SELL") end,
+    [74] = function(self)
+        self:check(ShipyardSell.state().asking == self.fighter.id, "Sell asks before a ship is sold")
+        if SHOTS then self.shotPending = "Shipyard sell confirm" end
+    end,
+    [78] = function() click("CONFIRM") end,
+    [82] = function(self)
+        self:check(#PlayerFleet:ships() == 0 and not Registry:hasEntity(self.fighter), "Confirm sells the ship")
+        local sold = 0
+        for _, move in ipairs(PlayerFinances:moves()) do
+            if move.category == "ships" and move.amount > 0 and move.party == self.yard.id then sold = sold + 1 end
+        end
+        self:check(sold == 2, "the finances list both ships sold to the yard")
+    end,
+    -- The game goes on without the ships, and the tab without any to sell.
+    [130] = function(self)
+        self:checkFits("empty Shipyard sell")
+        if SHOTS then self.shotPending = "Shipyard sell none" end
+    end,
+    [134] = function(self) self:finishTest() end,
+}
+
+---Step "sale": once both ships are docked, checks and sells the hauler, then the fighter on the screen.
+function DockedScreensTest:sellShips()
+    if not self.saleFrame then
+        if self.stepFrames == 10 then
+            self:check(PlayerShipSales.isCalledTo(self.yard, self.hauler), "the Shipyard orders a ship in to dock")
+            local told = 0
+            for _, text in ipairs(self.told) do
+                if text:find("^Hauler.*docking at") then told = told + 1 end
+            end
+            self:check(told == 1, "the top strip tells the player of the order, once")
+            if SHOTS then self.shotPending = "Shipyard sell ordered" end
+        end
+        local docked = PlayerShipSales.isDockedAt(self.yard, self.hauler)
+            and PlayerShipSales.isDockedAt(self.yard, self.fighter)
+        if not docked then return end
+        self:check(not DockingSystem.yieldRule(self.hauler) and not DockingSystem.yieldRule(self.fighter),
+            "ships ordered in keep their ports while the player is docked there")
+        self.saleFrame = 0
+    end
+    self.saleFrame = self.saleFrame + 1
+    local act = SALE[self.saleFrame]
+    if act then act(self) end
 end
 
 -- Each step's method, by the step's name.
@@ -528,6 +707,7 @@ local STEPS = {
     reach = DockedScreensTest.dockInReach,
     docking = DockedScreensTest.setUpDocked,
     screens = DockedScreensTest.showScreens,
+    sale = DockedScreensTest.sellShips,
 }
 
 ---The Global market's data: the price history has each market's prices, and a course plotted while

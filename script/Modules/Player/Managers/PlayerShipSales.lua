@@ -1,0 +1,222 @@
+local Registry = require("Core.ECS.Registry")
+local ShipKinds = require("Shared.Definitions.ShipKindDefs")
+local Economy = require("Modules.Economy.Components")
+local Docking = require("Modules.Docking.Components")
+local Fitting = require("Modules.Fitting.Components")
+local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
+local AccountManager = require("Modules.Economy.Managers.AccountManager")
+local PeopleManager = require("Modules.People.Managers.PeopleManager")
+local DockingSystem = require("Modules.Docking.Systems.DockingSystem")
+local PlayerManager = require("Modules.Player.Managers.PlayerManager")
+local PlayerFleet = require("Modules.Player.Managers.PlayerFleet")
+local PlayerShipyard = require("Modules.Player.Managers.PlayerShipyard")
+local ShipPrices = require("Modules.Spawning.Managers.ShipPrices")
+local ShipRemoval = require("Modules.Spawning.Managers.ShipRemoval")
+
+-- Design: doc/script/player.md
+
+---The player's ships sold back to a shipyard: any ship of their fleet (not the one they fly) docked at
+---the yard. The yard pays what the ship would cost new there, its hull and its parts (`ShipPrices`),
+---less the damage to its hull and less its wear (`WEAR`). The ship leaves the scene and the fleet; its
+---hull goes into the yard's stock, its cargo into the hold of the ship the player flies, and its crew
+---stays on the player's books to man the next ship they buy.
+---@class PlayerShipSales
+local PlayerShipSales = {}
+
+-- What a yard takes off a used ship, as a share of its price after damage: to tune. More than a yard's
+-- hull price moves when a sale takes its last hull off the market (`applyMarketModifiers`), so a ship
+-- bought and sold back at once always loses credits.
+PlayerShipSales.WEAR = 0.15
+
+---@return table Spawner (`SpawnerSystem`)
+local function spawner()
+    return require("Modules.Spawning.Systems.SpawnerSystem")
+end
+
+---@param ship Entity
+---@return SpawnedShip|nil
+local function entryOf(ship)
+    for _, entry in ipairs(spawner():getAgents()) do
+        if entry.entity == ship then return entry end
+    end
+    return nil
+end
+
+-- Each design's guns (`ShipPrices.gunsOf`), by "<kind>:<seed>", for one player: the id of `gunsFor`. A
+-- design's hull config comes from its owner, so another player starts afresh.
+local guns, gunsFor = {}, nil
+
+---The names of the guns a ship carries, by mount role: its design's.
+---@param entry SpawnedShip
+---@param player Entity
+---@return table<string, string>
+local function gunsOf(entry, player)
+    if gunsFor ~= player.id then guns, gunsFor = {}, player.id end
+    local key = entry.kind .. ":" .. tostring(entry.seed)
+    if not guns[key] then
+        local s, def = spawner(), ShipKinds[entry.kind]
+        local config = s.hullConfigOf(def, { owner = player })
+        config.scale = s.scaleOf(config, entry.seed)
+        guns[key] = ShipPrices.gunsOf(def, entry.seed, config)
+    end
+    return guns[key]
+end
+
+---Whether a ship is docked at `station`.
+---@param station Entity
+---@param ship Entity
+---@return boolean
+function PlayerShipSales.isDockedAt(station, ship)
+    local docking = ship:get(Docking.Docking)
+    return docking ~= nil and docking:getPhase() == Enums.DockingPhase.Docked and docking:getStation() == station.id
+end
+
+---Whether a ship is on the player's order to dock at `station`, docked there or not yet.
+---@param station Entity
+---@param ship Entity
+---@return boolean
+function PlayerShipSales.isCalledTo(station, ship)
+    local agent = PeopleManager:commandOf(ship, Economy.EconomyAgent)
+    return agent ~= nil and agent.command == "dock" and agent.commandTargetId == station.id
+end
+
+---Whether `station` buys the player's ships: a shipyard does.
+---@param station Entity|nil
+---@return boolean
+function PlayerShipSales.buysAt(station)
+    return station ~= nil and spawner():shipyardEntryOf(station) ~= nil
+end
+
+---@class ShipSale
+---@field row PlayerFleetRow
+---@field hull ShipOfferPart Its hull, at the yard's asking price for a new one
+---@field damage integer What the damage to its hull takes off
+---@field parts ShipOfferPart[] The guns, laser and modules it carries, at the station's market
+---@field modules integer What its parts cost together
+---@field wear integer What its wear takes off (`WEAR`)
+---@field price integer What the yard pays
+
+---What a yard pays for one of the player's ships, item by item; nil at a station that is no shipyard,
+---or for a ship that isn't in the player's fleet. The ship need not be docked there (`blocker`).
+---@param station Entity
+---@param row PlayerFleetRow
+---@return ShipSale|nil
+function PlayerShipSales.saleOf(station, row)
+    local player, entry = PlayerManager:getPlayer(), entryOf(row.ship)
+    if not player or not entry or not PlayerFleet:owns(row.ship) then return nil end
+    if not PlayerShipSales.buysAt(station) then return nil end
+    local hullPrice = math.floor(PlayerShipyard.hullAt(station, entry.kind))
+    local share = row.maxHealth and row.maxHealth > 0 and math.max(0, math.min(1, row.health / row.maxHealth)) or 1
+    local sale = {
+        row = row, hull = PlayerShipyard.hullPart(entry.kind, hullPrice),
+        damage = math.floor(hullPrice * (1 - share) + 0.5), parts = {},
+    }
+    local slots = row.ship:get(Fitting.Slots)
+    if slots then
+        local carried = row.armed and gunsOf(entry, player) or {}
+        sale.parts = ShipPrices.partsOf(ShipKinds[entry.kind], slots, carried, station)
+    end
+    sale.modules = ShipPrices.total(sale.parts)
+    local worth = hullPrice - sale.damage + sale.modules
+    sale.wear = math.floor(worth * PlayerShipSales.WEAR + 0.5)
+    sale.price = worth - sale.wear
+    return sale
+end
+
+---The goods a ship carries.
+---@param ship Entity
+---@return table<integer, integer> quantities By item id
+function PlayerShipSales.cargoOf(ship)
+    local inventory, cargo = ship:get(Economy.Inventory), {}
+    for itemId in pairs(inventory and inventory:getInventory() or {}) do
+        local quantity = InventoryManager:count(inventory, itemId)
+        if quantity > 0 then cargo[itemId] = quantity end
+    end
+    return cargo
+end
+
+---Whether the ship the player flies has room for everything `ship` carries.
+---@param ship Entity
+---@return boolean
+local function cargoFits(ship)
+    local cargo = PlayerShipSales.cargoOf(ship)
+    if not next(cargo) then return true end
+    local flown = PlayerManager:getShip()
+    local hold = flown and flown:get(Economy.Inventory)
+    if not hold then return false end
+    for itemId, quantity in pairs(cargo) do
+        if InventoryManager:getRoomFor(hold, itemId) < quantity then return false end
+    end
+    return InventoryManager:getMass(ship:get(Economy.Inventory)) <= InventoryManager:getFreeMass(hold)
+end
+
+---Why the yard can't buy the ship now: "away" while it isn't docked there ("size" when none of the
+---station's ports takes a ship that large), "hold" when the ship the player flies has no room for its
+---cargo, "funds" when the yard can't pay; nil when it can.
+---@param station Entity
+---@param sale ShipSale
+---@return string|nil
+function PlayerShipSales.blocker(station, sale)
+    if not PlayerShipSales.isDockedAt(station, sale.row.ship) then
+        return DockingSystem:canTake(sale.row.ship, station) and "away" or "size"
+    end
+    if not cargoFits(sale.row.ship) then return "hold" end
+    if AccountManager:balanceOf(station) < sale.price then return "funds" end
+    return nil
+end
+
+---Moves everything a ship carries into the hold of the ship the player flies (`cargoFits`).
+---@param ship Entity
+local function moveCargo(ship)
+    local from = ship:get(Economy.Inventory)
+    local to = PlayerManager:getShip():get(Economy.Inventory)
+    for itemId, quantity in pairs(PlayerShipSales.cargoOf(ship)) do
+        if InventoryManager:remove(from, itemId, quantity) then InventoryManager:add(to, itemId, quantity) end
+    end
+end
+
+---Takes a ship's crew off it, the lowest rank first so none is promoted on the way out. They stay
+---employed, on no ship: the next ship their employer mans hires them first.
+---@param ship Entity
+local function disembark(ship)
+    local members = PeopleManager:membersOf(ship)
+    for i = #members, 1, -1 do PeopleManager:unassign(members[i].person) end
+end
+
+---Sells one of the player's ships to the shipyard it is docked at (`saleOf`), paid from the yard's
+---account and booked under "ships". What the ship was doing ends; a contract it worked is given up.
+---Nil and why (`blocker`, or "none" where it can't be sold at all) when it isn't sold.
+---@param station Entity
+---@param ship Entity
+---@return integer|nil price
+---@return string|nil why Or, for a ship sold, the contract it gave up, if any
+function PlayerShipSales:sell(station, ship)
+    local row = nil
+    for _, r in ipairs(PlayerFleet:ships()) do
+        if r.ship == ship then row = r end
+    end
+    if not row or not station or not Registry:hasEntity(station) then return nil, "none" end
+    local sale = PlayerShipSales.saleOf(station, row)
+    if not sale then return nil, "none" end
+    local why = PlayerShipSales.blocker(station, sale)
+    if why then return nil, why end
+    local player, entry = PlayerManager:getPlayer(), entryOf(ship)
+    local paid = AccountManager:transfer(AccountManager:accountOf(station), AccountManager:accountOf(player),
+        sale.price, "ships")
+    if not paid then return nil, "funds" end
+
+    -- A ship docked out of sight may be virtual: back in the scene before it is taken out of it.
+    require("Modules.Presence").DormantShips:wake(ship)
+    moveCargo(ship)
+    local agent = PeopleManager:commandOf(ship, Economy.EconomyAgent)
+    local gaveUp = agent and require("Modules.Economy.Managers.AgentCommands"):stopWork(ship, agent) or nil
+    disembark(ship)
+    ShipRemoval.takeOut(spawner(), entry)
+    -- The hull is the yard's to sell again; one with no room for it breaks it up.
+    local stock = station:get(Economy.Inventory)
+    if stock then InventoryManager:add(stock, PlayerShipyard.hullItemOf(row.kind).id, 1) end
+    Log.Info("[Shipyard] %s sold %s for %d", tostring(player), row.name, sale.price)
+    return sale.price, gaveUp
+end
+
+return PlayerShipSales
