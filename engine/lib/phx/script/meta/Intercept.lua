@@ -1,7 +1,9 @@
 -- AUTO GENERATED. DO NOT MODIFY!
 ---@meta
 
----@class Intercept
+---@class (exact) Intercept
+---@field Solve fun(ox: number, oy: number, oz: number, ovx: number, ovy: number, ovz: number, px: number, py: number, pz: number, vx: number, vy: number, vz: number, ax: number, ay: number, az: number, offx: number, offy: number, offz: number, wx: number, wy: number, wz: number, shotSpeed: number, horizon: number, range: number, turnFloor: number, turnLimit: number, damping: number, warm: number, out: number[], out_size: integer|uint64): integer
+---@field StepTrack fun(px: number, py: number, pz: number, vx: number, vy: number, vz: number, ax: number, ay: number, az: number, confidence: number, cx: number, cy: number, cz: number, mx: number, my: number, mz: number, dt: number, velocityResponse: number, accelerationResponse: number, sampleRate: number, turnFloor: number, turnLimit: number, damping: number, out: number[], out_size: integer|uint64)
 Intercept = {}
 
 -- Solves a shot's intercept (see the module docs). The shot leaves `origin` (`ox..oz`, moving

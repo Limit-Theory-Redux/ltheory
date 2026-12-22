@@ -732,8 +732,8 @@ do
         )
     end
     check("Config.game.npc.roles has all 23 roles", roleCount == 23, "got=" .. tostring(roleCount))
-    check("ShowInfo.roleLabel('pirateScout') == 'Pirate scout'", ShowInfo.roleLabel("pirateScout") == "Pirate scout")
-    check("ShowInfo.roleLabel('blockadeRunner') == 'Blockade runner'", ShowInfo.roleLabel("blockadeRunner") == "Blockade runner")
+    check("ShowInfo.roleLabel('pirateScout') == 'Pirate Scout'", ShowInfo.roleLabel("pirateScout") == "Pirate Scout")
+    check("ShowInfo.roleLabel('blockadeRunner') == 'Blockade Runner'", ShowInfo.roleLabel("blockadeRunner") == "Blockade Runner")
     check("ShowInfo.roleLabel('hiredWorker') == 'Station Crew'", ShowInfo.roleLabel("hiredWorker") == "Station Crew")
     check("ShowInfo.roleLabel('lunarOperation') == 'Lunar Extraction'", ShowInfo.roleLabel("lunarOperation") == "Lunar Extraction")
     check("ShowInfo.roleLabel falls back by splitting camelCase", ShowInfo.roleLabel("customScoutShip") == "Custom Scout Ship")

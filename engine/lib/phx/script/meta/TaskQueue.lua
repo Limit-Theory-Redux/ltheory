@@ -4,7 +4,7 @@
 -- Task queue is a worker threads manager.
 -- It can be used to start either custom Lua scripts in a separate threads or predefined engine workers.
 -- When started workers can accept tasks and return their results.
----@class TaskQueue
+---@class (exact) TaskQueue
 TaskQueue = {}
 
 -- Start Lua worker with provided script file.
@@ -42,7 +42,7 @@ function TaskQueue:tasksReady(workerId) end
 
 -- Send a task to the Lua worker.
 -- The Lua wrapper takes a nil worker id (a worker that did not start) and returns nil.
----@overload fun(self: table, workerId: integer?, data: Payload|boolean|integer|number|string): integer?
+---@overload fun(self: table, workerId: integer?, data: Payload|boolean|integer|number|string|table<TableKey, TableVal>): integer?
 function TaskQueue:sendTask(workerId, data) end
 
 -- Returns next result of the finished worker task if any.

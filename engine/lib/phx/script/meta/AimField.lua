@@ -1,7 +1,8 @@
 -- AUTO GENERATED. DO NOT MODIFY!
 ---@meta
 
----@class AimField
+---@class (exact) AimField
+---@field Create fun(): AimField
 AimField = {}
 
 -- Creates a new per-battery `AimField`.

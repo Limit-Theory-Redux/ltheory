@@ -1,7 +1,9 @@
 -- AUTO GENERATED. DO NOT MODIFY!
 ---@meta
 
----@class TexCube
+---@class (exact) TexCube
+---@field Create fun(r: Renderer, size: integer, format: TexFormat): TexCube
+---@field CreateDesc fun(r: Renderer, size: integer, format: TexFormat, mips: integer, usage: integer): TexCube
 TexCube = {}
 
 ---@param r Renderer

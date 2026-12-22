@@ -39,6 +39,7 @@ return function(MeridianClass, D)
     local PirateIntel = require("Modules.Sensors.PirateIntel")
     local HullSizeClass = require("Shared.Helpers.HullSizeClass")
     local HudLanes = require("UI.HmGui.Components.Hud.HudLanes")
+    local Copy = require("Shared.Copy")
 
 ------------------------------------------------------------------------------
 -- The system map, from elsewhere
@@ -104,7 +105,10 @@ function Meridian:fireModule(slot)
     end
     local fired, reason = AbilitySystem:trigger(self.playerShip, fitting.ability.key, self)
     if not fired and reason then
-        self:notify(reason, { 1.0, 0.7, 0.3 })
+        local formatted = Copy.sentence(reason)
+        if formatted ~= "" then
+            self:notify(formatted, { 1.0, 0.7, 0.3 })
+        end
     end
 end
 

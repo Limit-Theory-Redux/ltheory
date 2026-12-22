@@ -900,6 +900,12 @@ function ResourceZones:discoverZone(zone, game, silent)
     zone.discovered = true
     self:ensureAnchor(zone)
     self:syncPersisted(zone)
+    local def = itemByName(zone.primaryItem)
+    local sysId = zone.systemId or (game and game.currentSystemId) or self.currentSystemId
+    if def and sysId then
+        local surveyKind = zone.kind == "gas" and "gas" or "solar"
+        require("Modules.Exploration.Managers.SystemSurveyLog"):recordResource(sysId, def.id, surveyKind, 0, game)
+    end
     if not silent and game then
         FeedbackCue.emit("discovery_zone")
         require("Modules.Progression.ProfessionTracks"):addXp("explorer", 12, game)

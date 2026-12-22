@@ -1,7 +1,8 @@
 -- AUTO GENERATED. DO NOT MODIFY!
 ---@meta
 
----@class Sound
+---@class (exact) Sound
+---@field Load fun(path: string, isLooping: boolean): Sound?
 Sound = {}
 
 ---@param path string

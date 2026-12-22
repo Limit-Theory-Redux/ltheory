@@ -28,6 +28,7 @@ function Test:onInit()
     local len = 40
     for i = 1, len - 1 do
         local t1, t2 = (i - 1) / (len - 1), i / (len - 1)
+        ---@param t number
         local function p(t) return math.cos(t * 4) * 3, math.sin(t * 4) * 3 end
         local x1, z1 = p(t1)
         local x2, z2 = p(t2)

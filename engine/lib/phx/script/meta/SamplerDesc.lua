@@ -1,7 +1,8 @@
 -- AUTO GENERATED. DO NOT MODIFY!
 ---@meta
 
----@class SamplerDesc
+---@class (exact) SamplerDesc
+---@field Create fun(): SamplerDesc
 SamplerDesc = {}
 
 -- Linear filtering, no mips, clamp: the common starting point.

@@ -1,7 +1,8 @@
 -- AUTO GENERATED. DO NOT MODIFY!
 ---@meta
 
----@class EnumTest
+---@class (exact) EnumTest
+---@field New fun(myEnum: MyEnum1): EnumTest
 EnumTest = {}
 
 ---@param myEnum MyEnum1

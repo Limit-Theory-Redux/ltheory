@@ -1,7 +1,11 @@
 -- AUTO GENERATED. DO NOT MODIFY!
 ---@meta
 
----@class Resource
+---@class (exact) Resource
+---@field Exists fun(ty: ResourceType, name: string): boolean
+---@field GetPath fun(ty: ResourceType, name: string): string
+---@field LoadBytes fun(ty: ResourceType, name: string): Bytes
+---@field LoadString fun(ty: ResourceType, name: string): string
 Resource = {}
 
 ---@param ty ResourceType

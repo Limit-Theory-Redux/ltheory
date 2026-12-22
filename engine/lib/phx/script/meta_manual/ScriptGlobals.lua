@@ -9,6 +9,6 @@
 ---@field mWorldIT table<integer, number>
 ---@field drawUser table<integer, number>
 
----@class Collision
+---@class (exact) Collision
 ---@overload fun(): Collision
 Collision = {}

@@ -35,6 +35,7 @@ local CombatStatusHelper = require("Modules.Constructs.Systems.CombatStatusHelpe
 ---@field faction string its owner (Factions)
 ---@field outpost PlayerStation|nil the player's own outpost
 ---@field hideout boolean|nil the system's pirate hideout
+---@field playerHideout boolean|nil a hideout built by the player
 ---@field revealed boolean|nil the hideout has been found out
 ---@field scannedClean boolean|nil analysed by the player: not the hideout
 

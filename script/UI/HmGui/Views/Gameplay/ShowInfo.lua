@@ -17,6 +17,7 @@ local Motion = require("UI.HmGui.Components.Motion")
 local LineIcon = require("UI.HmGui.Components.LineIcon")
 local RichText = require("UI.HmGui.Components.Hud.RichText")
 local ItemTiers = require("Shared.Definitions.ItemTiers")
+local Copy = require("Shared.Copy")
 local PlayerWallet = require("Modules.Economy.Managers.PlayerWallet")
 local E = require("UI.HmGui.Styles.EdgeStyle")
 local C = E.color
@@ -257,14 +258,7 @@ end
 ---@param role string
 ---@return string
 function ShowInfo.roleLabel(role)
-    local key = tostring(role)
-    local roles = (Config and Config.game and Config.game.npc and Config.game.npc.roles) --[[@as table<string, { label?: string }>|nil]]
-    local entry = roles and (roles[key] or roles[key:sub(1, 1):lower() .. key:sub(2)]) or nil
-    if entry and entry.label and entry.label ~= "" then
-        return entry.label
-    end
-    local spaced = key:gsub("(%l)(%u)", "%1 %2"):gsub("(%u)(%u%l)", "%1 %2")
-    return spaced:sub(1, 1):upper() .. spaced:sub(2)
+    return Copy.roleLabel(role)
 end
 
 ---@param ref RichRef

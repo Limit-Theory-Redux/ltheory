@@ -78,23 +78,23 @@ function StolenGoods.sellable(stock, itemId, now)
 end
 
 --- What a scan of a hold finds: { itemId, units, contraband } each -- after
---- the smuggler's hold has hidden what it can (`hidden` tonnes, the goods
---- worth most a tonne first). Second result: how much it hid ({ id, units }).
+--- the smuggler's hold has hidden what it can (`hidden` m3, the goods
+--- worth most per m3 first). Second result: how much it hid ({ id, units }).
 ---@param hold StockComponent
 ---@param now number
----@param hidden number|nil tonnes a scan cannot see
+---@param hidden number|nil m3 a scan cannot see
 ---@return { itemId: integer, units: integer, contraband: boolean }[] found, { id: integer, units: integer }[] concealed
 function StolenGoods.scan(hold, now, hidden)
-    ---@type { itemId: integer, units: integer, contraband: boolean, mass: number, worth: number }[]
+    ---@type { itemId: integer, units: integer, contraband: boolean, volume: number, worth: number }[]
     local illegal = {}
     for _, entry in ipairs(hold:list()) do
         local id = entry.item.id
         local contraband = StolenGoods.isContraband(id)
         local units = contraband and entry.units or math.min(entry.units, hold:hotCount(id, now))
         if units > 0 then
-            local mass = math.max(1e-6, entry.item.mass or 1)
-            illegal[#illegal + 1] = { itemId = id, units = units, contraband = contraband, mass = mass,
-                worth = (entry.item.startEquilibriumPrice or 1) / mass }
+            local volume = math.max(1e-6, entry.item.volume or entry.item.mass or 1)
+            illegal[#illegal + 1] = { itemId = id, units = units, contraband = contraband, volume = volume,
+                worth = (entry.item.startEquilibriumPrice or 1) / volume }
         end
     end
     table.sort(illegal, function(a, b) return a.worth > b.worth end)
@@ -104,9 +104,9 @@ function StolenGoods.scan(hold, now, hidden)
     ---@type { id: integer, units: integer }[]
     local concealed = {}
     for _, f in ipairs(illegal) do
-        local hide = math.min(f.units, math.floor(room / f.mass + 1e-9))
+        local hide = math.min(f.units, math.floor(room / f.volume + 1e-9))
         if hide > 0 then
-            room = room - hide * f.mass
+            room = room - hide * f.volume
             concealed[#concealed + 1] = { id = f.itemId, units = hide }
         end
         if f.units - hide > 0 then

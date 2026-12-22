@@ -1,5 +1,5 @@
 -- AUTO GENERATED. DO NOT MODIFY!
 ---@meta
 
----@class RenderPass
+---@class (exact) RenderPass
 RenderPass = {}

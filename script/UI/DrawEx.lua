@@ -430,4 +430,150 @@ function DrawEx.TextAlpha(font, text, size, x, y, sx, sy, cr, cg, cb, ca, alignX
     drawText(font, text, size, x, y, sx, sy, cr, cg, cb, ca, alignX, alignY)
 end
 
+---@param cachedFont Font
+---@param text string
+---@param maxW number
+---@return string
+local function fitText(cachedFont, text, maxW)
+    if text == "" or maxW <= 0 then return "" end
+    if cachedFont:getSize(text).z <= maxW then return text end
+    -- Collect UTF-8 codepoint end byte indices so truncation never splits a multi-byte char
+    ---@type integer[]
+    local ends = {}
+    local i, len = 1, #text
+    while i <= len do
+        local b = text:byte(i) or 0
+        local step = b >= 240 and 4 or (b >= 224 and 3 or (b >= 192 and 2 or 1))
+        i = math.min(len + 1, i + step)
+        ends[#ends + 1] = i - 1
+    end
+    local best = 0
+    local lo, hi = 1, #ends
+    while lo <= hi do
+        local mid = math.floor((lo + hi) * 0.5)
+        local candidate = text:sub(1, ends[mid]) .. "…"
+        if cachedFont:getSize(candidate).z <= maxW then
+            best = mid
+            lo = mid + 1
+        else
+            hi = mid - 1
+        end
+    end
+    if best > 0 then
+        return (text:sub(1, ends[best]):gsub("%s+$", "")) .. "…"
+    elseif cachedFont:getSize("…").z <= maxW then
+        return "…"
+    else
+        return ""
+    end
+end
+
+---@param cachedFont Font
+---@param text string
+---@param maxW number
+---@param maxLines? integer
+---@return string[]
+local function wrapLines(cachedFont, text, maxW, maxLines)
+    if text == "" or maxW <= 0 or (maxLines and maxLines <= 0) then
+        return {}
+    end
+    ---@type string[]
+    local lines = {}
+    local cur = ""
+    for word in text:gmatch("%S+") do
+        local candidate = cur == "" and word or (cur .. " " .. word)
+        if cachedFont:getSize(candidate).z <= maxW then
+            cur = candidate
+        else
+            if cur ~= "" then
+                lines[#lines + 1] = cur
+            end
+            cur = fitText(cachedFont, word, maxW)
+        end
+    end
+    if cur ~= "" then
+        lines[#lines + 1] = cur
+    end
+    if maxLines and #lines > maxLines then
+        ---@type string[]
+        local kept = {}
+        for i = 1, maxLines do
+            kept[i] = lines[i]
+        end
+        local last = kept[maxLines]:gsub("…$", "")
+        kept[maxLines] = fitText(cachedFont, last .. " " .. lines[maxLines + 1], maxW)
+        lines = kept
+    end
+    return lines
+end
+
+--- Break `text` on word boundaries to fit `maxW` pixels using `Cache.Font(font, size):getSize`.
+--- When `maxLines` is given and the text overflows, the final line is truncated with an ellipsis.
+---@param font string
+---@param text string
+---@param size number
+---@param maxW number
+---@param maxLines? integer
+---@return string[]
+function DrawEx.WrapText(font, text, size, maxW, maxLines)
+    if not text or text == "" then return {} end
+    local cachedFont = Cache.Font(font, size)
+    return wrapLines(cachedFont, text, maxW, maxLines)
+end
+
+--- Draw `text` word-wrapped inside `(x, y, sx, sy)` with optional `maxLines` ellipsis truncation.
+---@param font string
+---@param text string
+---@param size number
+---@param x number
+---@param y number
+---@param sx number
+---@param sy number
+---@param cr number
+---@param cg number
+---@param cb number
+---@param ca number
+---@param alignX? number
+---@param alignY? number
+---@param maxLines? integer
+---@param lineSpacing? number
+---@return integer
+function DrawEx.TextWrapped(font, text, size, x, y, sx, sy, cr, cg, cb, ca, alignX, alignY, maxLines, lineSpacing)
+    if not text or text == "" then return 0 end
+    local ax = alignX or 0.0
+    local ay = alignY or 1.0
+    local cachedFont = Cache.Font(font, size)
+    local lines = wrapLines(cachedFont, text, sx, maxLines)
+    local count = #lines
+    if count == 0 then return 0 end
+
+    tmp.r, tmp.g, tmp.b, tmp.a = cr, cg, cb, ca * (alphaStack:last() or 1)
+    if count == 1 then
+        local bound = cachedFont:getSize(lines[1])
+        local tx = x + ax * (sx - bound.z) - bound.x
+        local ty = y + ay * (sy - bound.w) + bound.w
+        cachedFont:draw(lines[1], tx, ty, tmp)
+        return 1
+    end
+
+    local capH = cachedFont:getSize("Hg").w
+    if capH <= 0 then
+        capH = cachedFont:getSize(lines[1]).w
+    end
+    local lineStep = lineSpacing or cachedFont:getLineHeight()
+    if lineStep <= 0 then
+        lineStep = math.max(capH, math.ceil(size * 1.25))
+    end
+    local totalH = (count - 1) * lineStep + capH
+    local startY = y + ay * (sy - totalH)
+    for i = 1, count do
+        local line = lines[i]
+        local bound = cachedFont:getSize(line)
+        local tx = x + ax * (sx - bound.z) - bound.x
+        local ty = startY + (i - 1) * lineStep + capH
+        cachedFont:draw(line, tx, ty, tmp)
+    end
+    return count
+end
+
 return DrawEx

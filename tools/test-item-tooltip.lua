@@ -28,7 +28,8 @@ HeadlessEnv.setup({ repoRoot = repoRoot, quietWarn = true })
 
 ---@alias TooltipColor { r: number, g: number, b: number, a: number }
 ---@alias TooltipVec2 { x: number, y: number }
----@alias TooltipMockFont { name: string, size: number, getSize2: fun(self: TooltipMockFont, text: string): TooltipVec2, getLineHeight: fun(self: TooltipMockFont): number }
+---@alias TooltipVec3 { x: number, y: number, z: number }
+---@alias TooltipMockFont { name: string, size: number, getSize: fun(self: TooltipMockFont, text: string): TooltipVec3, getSize2: fun(self: TooltipMockFont, text: string): TooltipVec2, getLineHeight: fun(self: TooltipMockFont): number }
 ---@alias FontCallLog { phase: string, op: string, fontName: string, fontSize: number, text?: string }
 ---@alias DrawnTextLog { text: string, fontName: string, fontSize: number, color: TooltipColor, container: string }
 ---@alias MockItemDef { id: string, displayName: string }
@@ -48,6 +49,8 @@ HeadlessEnv.setGlobal("MouseControl", { Left = 1, Right = 2 })
 
 HeadlessEnv.setGlobal("Window", {
     size = function() return { x = windowSize.x, y = windowSize.y } end,
+    width = function() return windowSize.x end,
+    height = function() return windowSize.y end,
 })
 
 HeadlessEnv.setGlobal("Input", {
@@ -147,6 +150,7 @@ HeadlessEnv.setGlobal("Gui", {
     setBorderColor = function() end,
     setFixedWidth = function() end,
     setFixedSize = function() end,
+    setClipping = function() end,
     setPadding = function() end,
     setSpacing = function() end,
     image = function() end,
@@ -181,6 +185,20 @@ HeadlessEnv.setPreload("Render.Cache", function()
             return {
                 name = name,
                 size = size,
+                ---@param _self TooltipMockFont
+                ---@param text string
+                ---@return TooltipVec3
+                getSize = function(_self, text)
+                    local s = tostring(text or "")
+                    fontLog[#fontLog + 1] = {
+                        phase = inLayer and "render" or "layout",
+                        op = "getSize",
+                        fontName = name,
+                        fontSize = size,
+                        text = s,
+                    }
+                    return { x = 0, y = metricLineHeight(size), z = measureText(name, size, s) }
+                end,
                 ---@param _self TooltipMockFont
                 ---@param text string
                 ---@return TooltipVec2
@@ -232,26 +250,20 @@ HeadlessEnv.setPreload("UI.HmGui.Components.LineIcon", function()
     return { draw = function() end }
 end)
 
-HeadlessEnv.setPreload("UI.HmGui.Styles.EdgeStyle", function()
+HeadlessEnv.setPreload("Shared.Audio.Sfx", function()
     return {
-        color = {
-            bgSolid = Color(0.03, 0.04, 0.06, 0.96),
-            edgeBright = Color(1, 1, 1, 0.22),
-            hair = Color(1, 1, 1, 0.08),
-            dim = Color(0.55, 0.58, 0.62, 1.00),
-            text = Color(0.89, 0.91, 0.93, 1.00),
-            friendly = Color(0.48, 0.85, 0.55, 1.00),
-            error = Color(0.92, 0.34, 0.30, 1.00),
-            sub = Color(0.76, 0.79, 0.82, 1.00),
-            muted = Color(0.45, 0.48, 0.52, 1.00),
-            teal = Color(0.25, 0.82, 0.75, 1.00),
-            tealSoft = Color(0.25, 0.82, 0.75, 0.45),
-            accentHi = Color(0.45, 0.92, 0.85, 1.00),
-        },
-        ---@param c TooltipColor
-        ---@param a number
-        ---@return TooltipColor
-        alpha = function(c, a) return Color(c.r, c.g, c.b, a) end,
+        hover = function() end,
+        play = function() end,
+    }
+end)
+
+HeadlessEnv.setPreload("UI.HmGui.Components.ScrollBar", function()
+    return {
+        anyHovered = function() return false end,
+        drag = function() return nil end,
+        draw = function() end,
+        dragging = function() return false end,
+        hovered = function() return false end,
     }
 end)
 
@@ -321,10 +333,11 @@ local DEFAULT_STYLE = {
     headerTint = Color(0.08, 0.14, 0.18, 0.9),
 }
 
-local ABIL_TEXT_COLOR = Color(0.45, 0.92, 0.85, 1.00)
-local FOOTER_COL = Color(0.45, 0.48, 0.52, 1.00)
-local LABEL_COL = Color(0.55, 0.58, 0.62, 1.00)
-local VALUE_COL = Color(0.89, 0.91, 0.93, 1.00)
+local EdgeStyle = require("UI.HmGui.Styles.EdgeStyle")
+local ABIL_TEXT_COLOR = EdgeStyle.color.accentHi
+local FOOTER_COL = EdgeStyle.color.muted
+local LABEL_COL = EdgeStyle.color.dim
+local VALUE_COL = EdgeStyle.color.text
 
 local CARD_W = 296
 local INNER_W = CARD_W - 26
@@ -431,7 +444,7 @@ local badgeMeasuredAt12 = false
 local statValMeasuredAt12 = false
 local footerMeasuredAt12 = false
 for _, call in ipairs(fontLog) do
-    if call.phase == "layout" and call.op == "getSize2" then
+    if call.phase == "layout" and (call.op == "getSize" or call.op == "getSize2") then
         if call.text == "MED TURRET" and call.fontName == "RobotoMedium" and call.fontSize == 12 then
             badgeMeasuredAt12 = true
         elseif call.text == "142 DPS" and call.fontName == "RobotoMedium" and call.fontSize == 12 then
@@ -493,8 +506,8 @@ itemDescriptions["extreme_badge"] = {
 }
 renderTooltipFor("extreme_badge")
 local extremeGroup = drawnTexts[2]
-check(extremeGroup ~= nil and extremeGroup.text == "…",
-    "extreme badge safely truncates non-empty group to ellipsis without negative-width error")
+check(extremeGroup ~= nil and extremeGroup.text == "",
+    "extreme badge safely truncates non-empty group to empty string without negative-width error")
 
 itemDescriptions["extreme_badge_empty_group"] = {
     name = "Prototype",
@@ -706,13 +719,13 @@ if layerPos and layerScale then
         "clamped tooltip bottom edge stays inside viewport margin")
 end
 
--- Test at 1440p with hudScale = 1.1 (s = min(1.25, 1440/1080) * 1.1 = 1.25 * 1.1 = 1.375)
+-- Test at 1440p with hudScale = 1.1 (EdgeStyle.hudScale = min(1.3, 1440/1080) * 1.1 = 1.3 * 1.1 = 1.43)
 windowSize = { x = 2560, y = 1440 }
 hudScale = 1.1
 mousePos = { x = 2500, y = 1420 }
 renderTooltipFor("clamp_item")
 if layerPos and layerScale then
-    local expectedScale = 1.25 * 1.1
+    local expectedScale = 1.3 * 1.1
     checkNear(layerScale, expectedScale, 1e-6, "1440p + 1.1 hudScale computes expected scale")
     local expectedY = windowSize.y - expectedH * expectedScale - margin
     checkNear(layerPos.y, expectedY, 1e-4, "scaled bottom-edge y clamp matches 12px card height")
