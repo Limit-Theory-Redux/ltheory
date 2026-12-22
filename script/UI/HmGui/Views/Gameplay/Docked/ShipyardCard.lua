@@ -1,8 +1,9 @@
 -- A ship the Shipyard offers, as a card (`Shipyard`): its design's hull as the hologram, from above
 -- and as the HUD shows it (`LoadoutStage.design`); its hull size icon, name, hull and profile; what it
 -- can do (the standing orders it has the equipment for, lit); its hold, hull and crew as bars against
--- the other ships offered, with a tick for the player's own; its hull and parts with their prices; and
--- the price with a bar of hull against parts, Buy, and why it can't be bought when it can't.
+-- the other ships offered, with a tick for the player's own; its hull and parts with their prices (a
+-- list that scrolls when the card has no room for it all); and the price with a bar of hull against
+-- parts, Buy, and why it can't be bought when it can't.
 
 local Style = require("UI.HmGui.Views.Gameplay.Docked.Style")
 local LoadoutLook = require("UI.HmGui.Views.Gameplay.Docked.LoadoutLook")
@@ -19,10 +20,11 @@ local F = Style.Font
 local ShipyardCard = {}
 
 local PAD = 20
-local STAGE_H = 290
+local STAGE_H = 270
 local LABEL_W = 70
 local VALUE_W = 56
-local ROW_H = 24
+-- A row of the hull and parts, with the space between rows.
+local ROW_H = 30
 local PRICE_BAR_W = 180
 
 local HULL_NAMES = {}
@@ -170,16 +172,25 @@ local function partRow(part, kind)
     Gui:endContainer()
 end
 
----Its hull and parts with their prices; a note while its design is being made.
+---Its hull and parts with their prices, in a list that takes what the card leaves (it scrolls when
+---that is too little); a note while its design is being made.
 local function parts(offer, kind)
     Gui:beginHorizontalContainer()
     Style.text("HULL AND MODULES", 10, C.Ink3, F.Semibold)
     Style.fill()
     Style.text("PRICES", 10, C.Ink3, F.Semibold)
     Gui:endContainer()
-    partRow(offer.hull, kind)
-    for _, part in ipairs(offer.parts or {}) do partRow(part, kind) end
-    if not offer.parts then Style.text("Its modules come with its design.", 12, C.Ink3, F.Italic) end
+    if not offer.parts then
+        partRow(offer.hull, kind)
+        Style.text("Its modules come with its design.", 12, C.Ink3, F.Italic)
+        return
+    end
+    local rows = { offer.hull }
+    for _, part in ipairs(offer.parts) do rows[#rows + 1] = part end
+    local list = "shipyard:" .. offer.kind
+    local first, last = Style.beginList(list, #rows, ROW_H)
+    for i = first, last do partRow(rows[i], kind) end
+    Style.endList(list)
 end
 
 -- Why it can't be bought, by `PlayerShipyard.blocker`.
@@ -258,6 +269,7 @@ function ShipyardCard.draw(offer, scale, asking, width, clock)
     Style.beginPanel(width, nil)
     stage(offer, width - 2, clock)
     Gui:beginVerticalContainer()
+    Gui:setVerticalAlignment(AlignVertical.Stretch)
     Gui:setPadding(PAD, 14)
     Gui:setSpacing(10)
     Gui:setChildrenHorizontalAlignment(AlignHorizontal.Stretch)
@@ -267,7 +279,6 @@ function ShipyardCard.draw(offer, scale, asking, width, clock)
     Style.gap(nil, 4)
     parts(offer, kind)
     Gui:endContainer()
-    Style.fill()
     local action = foot(offer, kind, asking, width)
     Style.endPanel()
     return action

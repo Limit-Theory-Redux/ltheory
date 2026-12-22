@@ -1,9 +1,8 @@
 // Draw-block billboard of the volumetric explosion (paired with
-// effect/explosion_volume_draw.glsl): the same slots as quadpos_draw.glsl -
-// the camera-relative centre is drawUser[1].xyz, the size drawUser[1].w and
-// the camera's up vector drawUser[2].xyz - but the quad half-extent
-// overshoots `size` so turbulent plumes extending past the unit shell are
-// never clipped by the geometry.
+// effect/explosion_volume_draw.glsl): the camera-relative centre is
+// drawUser[1].xyz, the size drawUser[1].w and the camera's up vector
+// drawUser[2].xyz. The quad's half-extent overshoots `size` so turbulent
+// plumes extending past the unit shell are never clipped by the geometry.
 #include vertex_scene
 #include math
 

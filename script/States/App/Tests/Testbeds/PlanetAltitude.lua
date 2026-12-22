@@ -385,6 +385,9 @@ function PlanetAltitudeTestbed:onPostRender(data)
     -- Settled: held still a while, the frames' time measured (the terrain's steady cost), then captured.
     if not self.holdStamp then
         self.holdStamp, self.holdFrames = TimeStamp.Now(), 0
+        if terrain then
+            for k in pairs(terrain.cpu) do terrain.cpu[k] = 0 end
+        end
         return
     end
     self.holdFrames = self.holdFrames + 1
@@ -392,6 +395,17 @@ function PlanetAltitudeTestbed:onPostRender(data)
     Log.Info("PlanetAltitude: %s m settled: %.1f ms a frame over %d frames, %d patches", self.height,
         self.holdStamp:getDifference(TimeStamp.Now()) * 1000 / self.holdFrames, self.holdFrames,
         terrain and terrain.stats.drawn or 0)
+    if terrain then
+        local cpu, n = terrain.cpu, self.holdFrames
+        Log.Info("PlanetAltitude: %s m terrain CPU a frame: walk %.2f ms, generate %.2f, draw %.2f, shadow %.2f "
+            .. "(%.0f shadow draws, %.0fk quads)", self.height, cpu.update / n, cpu.generate / n, cpu.draw / n,
+            cpu.shadow / n, cpu.shadowDraws / n, cpu.shadowQuads / n / 1000)
+    end
+    if Renderer:statsGpuAvailable() then
+        Log.Info("PlanetAltitude: %s m GPU %.1f ms busy, %.1f ms first pass to last: %s", self.height,
+            tonumber(Renderer:statsGpuBusyUs()) / 1000, tonumber(Renderer:statsGpuTotalUs()) / 1000,
+            ffi.string(Renderer:statsGpuSummary(32)))
+    end
     self.holdStamp = nil
     self:captureSave(string.format("%s/alt_%d.png", self.tourDir, HEIGHTS[self.tourStep]))
     self.tourStep, self.tourFrame = self.tourStep + 1, 0

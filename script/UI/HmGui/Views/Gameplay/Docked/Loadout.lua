@@ -22,12 +22,12 @@ local F = Style.Font
 
 local Loadout = {}
 
--- Heights in design pixels: the content area is at least 996 high (1080, less the top strip and its
--- padding).
+-- Heights in design pixels: the content area is at least 995 high (1080, less the top strip, its rule
+-- and the padding). The stage's, with its border.
 local HEADER_H = 56
 local CARD_H = 220
 local SPACING = 14
-local STAGE_H = 996 - HEADER_H - CARD_H - 2 * SPACING
+local STAGE_H = 995 - HEADER_H - CARD_H - 2 * SPACING
 local VITAL_W = 190
 
 ---@class LoadoutRow
@@ -200,7 +200,9 @@ function Loadout.draw(ctx)
     header(s, ship and ship:get(FittingComponents.Slots))
     if ship then
         local hull = s and share(s.health, s.maxHealth) or 1
-        LoadoutStage.draw(ship, hull, rows, state, ctx.width, STAGE_H, clock:getElapsed())
+        -- The stage's border is outside its size.
+        local border = Style.borderSize(LoadoutStage.BORDER)
+        LoadoutStage.draw(ship, hull, rows, state, ctx.width - 2 * border, STAGE_H - 2 * border, clock:getElapsed())
         LoadoutCard.draw(selected, ship, data, CARD_H)
     end
     Gui:endContainer()
