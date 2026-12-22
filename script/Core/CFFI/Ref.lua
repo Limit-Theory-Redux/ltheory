@@ -12,7 +12,7 @@
 
 ---@alias RefValue table<unknown, unknown>|function|userdata|thread|string|number|boolean
 
----@class RefEntry
+---@class (exact) RefEntry
 ---@field refCount integer
 ---@field id integer
 

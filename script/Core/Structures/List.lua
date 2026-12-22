@@ -4,6 +4,7 @@
 ----------------------------------------------------------------------------]]
 --
 ---@class List<T>: { [integer]: T }
+---@field [integer] T
 ---@overload fun(...: unknown): List<unknown>
 local List = Class("List",
 ---@generic T

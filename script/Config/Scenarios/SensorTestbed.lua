@@ -60,7 +60,7 @@ local FOCUS_KEY, FOCUS_KEY_NAME = Button.KeyboardG, "G"
 local sensorHud = UIComponent.SensorHud { scale = hudScale, focusKey = FOCUS_KEY_NAME }
 local tuningPanel = UIComponent.SensorTuningPanel { scale = hudScale }
 
----@class SensorTestbedObjectSpec
+---@class (exact) SensorTestbedObjectSpec
 ---@field mesh string|nil
 ---@field radius number
 ---@field shipType string|nil

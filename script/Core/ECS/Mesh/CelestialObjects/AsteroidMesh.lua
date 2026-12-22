@@ -10,7 +10,7 @@ local INITIAL_RES = 96
 local LACUNARITY = 1.5
 local OCCLUSION_RADIUS = 0.1
 
----@class AsteroidMeshJob
+---@class (exact) AsteroidMeshJob
 ---@field lodMesh LodMesh
 ---@field _lodRanges number[][]
 ---@field _densityArgs { octaves: integer, seed: number, smoothness: number }
@@ -19,6 +19,7 @@ local OCCLUSION_RADIUS = 0.1
 ---@field _density Tex3D|nil
 ---@field _mesh Mesh|nil
 ---@field _bakeJob MeshBakeJob|nil
+---@field __index AsteroidMeshJob
 local AsteroidMeshJob = {}
 AsteroidMeshJob.__index = AsteroidMeshJob
 
@@ -161,7 +162,7 @@ local function GenerateAsteroidMesh(seed, lodRanges)
     return asteroidMesh
 end
 
----@class AsteroidMeshModule
+---@class (exact) AsteroidMeshModule
 ---@field generateJob fun(seed: GameSeed, lodRanges?: number[][]): AsteroidMeshJob
 ---@overload fun(seed: GameSeed, lodRanges?: number[][]): LodMesh
 

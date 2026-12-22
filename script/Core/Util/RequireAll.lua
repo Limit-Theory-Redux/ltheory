@@ -2,7 +2,7 @@
     Log required for "RequireAll", but shouldn't be in global space
 ]]
 
----@class GeneratedTypeLoader
+---@class (exact) GeneratedTypeLoader
 ---@field declareType fun(): integer, string
 ---@field defineType? fun()
 

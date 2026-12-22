@@ -2,7 +2,7 @@ local CameraController = require("Modules.Cameras.Managers").CameraController
 local PhysicsComponents = require("Modules.Physics.Components")
 local FreeLook = require("Modules.Cameras.FreeLook")
 
----@class FirstPersonCameraConfig
+---@class (exact) FirstPersonCameraConfig
 ---@field eyeOffset? Vec3f|number
 ---@field mouseSensitivity? number
 ---@field initialYaw? number
@@ -12,7 +12,7 @@ local FreeLook = require("Modules.Cameras.FreeLook")
 ---@field smoothing? number
 ---@field followRotation? boolean
 
----@class FirstPersonCameraController : CameraController
+---@class (exact) FirstPersonCameraController : CameraController
 ---@field target Entity|nil The entity to attach to
 ---@field eyeOffset Vec3f Offset from target position (eye height)
 ---@field mouseSensitivity number Mouse look sensitivity

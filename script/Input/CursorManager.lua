@@ -25,7 +25,7 @@
 --- Code asks for a look with `want` (each frame it applies); busy comes
 --- from `update`'s caller. GameState.ui.cursorStyle System uses the
 --- operating system's cursors for the same looks instead.
----@class CursorManager
+---@class (exact) CursorManager
 local CursorManager = {}
 
 local currentVisible = true

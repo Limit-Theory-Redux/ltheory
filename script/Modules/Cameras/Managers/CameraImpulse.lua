@@ -11,7 +11,11 @@
 --- events never saturate the camera.
 local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 
----@class CameraImpulse
+---@class (exact) CameraImpulse
+---@field getIntensity fun(): number
+---@field attenuation fun(pos: Position|{ x: number, y: number, z: number }, refDist: number, maxDist: number, exponent?: number): number
+---@field emit fun(eventName: string, strength?: number, pos?: Position|{ x: number, y: number, z: number }, sizeClass?: string): number
+---@field reset fun(clearCooldowns?: boolean)
 local CameraImpulse = {}
 
 ---@type table<string, number>

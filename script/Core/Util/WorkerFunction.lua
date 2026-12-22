@@ -1,4 +1,5 @@
----@class WorkerFunction
+---@class (exact) WorkerFunction
+---@field Create fun(f: fun(...): ...): (fun(number): string?)?
 local WorkerFunction = {}
 
 -- Wrap worker function in another one with payload FFI GC management.

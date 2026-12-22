@@ -1,12 +1,14 @@
----@class PayloadArrayInfo
+---@class (exact) PayloadArrayInfo
 ---@field getter string|nil
 ---@field ctype string|nil
 ---@field convert? "bool"|"number"
 
----@class PayloadConverter
+---@class (exact) PayloadConverter
 ---@field Cache table<integer, TableVal>
 ---@field CacheIndex integer
 ---@field ArrayTypes table<PayloadType, PayloadArrayInfo>|nil
+---@field __index PayloadConverter
+---@field SequenceKind fun(...): string?, integer?
 local PayloadConverter = {
     Cache = {},
     CacheIndex = 1, -- TODO: reusable indices/cache slots

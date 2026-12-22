@@ -7,7 +7,7 @@
 -- `credits` (a number) and `homeLevel` (a Config.game.hostility level).
 local Rulesets = require("Config.Gen.Rulesets")
 
----@class CustomSettings
+---@class (exact) CustomSettings
 ---@field system integer the home star system, in Custom.systems
 ---@field galaxy integer the galaxy's size, in Custom.galaxySizes
 ---@field homeLevel integer the home system's hostility level (0 Peaceful .. 4 Lawless)
@@ -15,7 +15,7 @@ local Rulesets = require("Config.Gen.Rulesets")
 ---@field hull integer the starting hull, in Custom.hulls
 ---@field credits number starting credits
 
----@class CustomSettingsInput
+---@class (exact) CustomSettingsInput
 ---@field system? integer
 ---@field galaxy? integer
 ---@field homeLevel? integer
@@ -23,7 +23,7 @@ local Rulesets = require("Config.Gen.Rulesets")
 ---@field hull? integer
 ---@field credits? number
 
----@class CustomOption
+---@class (exact) CustomOption
 ---@field name string shown in the menu
 ---@field description string
 

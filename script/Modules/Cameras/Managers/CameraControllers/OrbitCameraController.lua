@@ -6,7 +6,7 @@ local CursorManager     = require("Input.CursorManager")
 local UserSettings      = require("Shared.UserSettings")
 local ShipFraming       = require("Modules.Cameras.ShipFraming")
 
----@class OrbitCameraConfig
+---@class (exact) OrbitCameraConfig
 ---@field targetOffset? Vec3f
 ---@field distance? number
 ---@field minDistance? number
@@ -20,7 +20,7 @@ local ShipFraming       = require("Modules.Cameras.ShipFraming")
 ---@field maxPitch? number
 ---@field smoothing? number
 
----@class OrbitCameraController : CameraController
+---@class (exact) OrbitCameraController : CameraController
 ---@field target Entity|nil
 ---@field targetOffset Vec3f
 ---@field distance number

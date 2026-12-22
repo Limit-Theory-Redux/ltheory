@@ -1,7 +1,7 @@
 local CameraController = require("Modules.Cameras.Managers").CameraController
 local UserSettings     = require("Shared.UserSettings")
 
----@class RTSCameraController : CameraController
+---@class (exact) RTSCameraController : CameraController
 ---@field focusPoint Vec3f The current camera focus point in world coordinates
 ---@field focusPlaneY number The Y position of the plane the camera is focusing on
 ---@field targetPlaneY number The target Y plane for smooth shift-scroll movement
@@ -34,6 +34,7 @@ local UserSettings     = require("Shared.UserSettings")
 ---@field defaultHeight number
 ---@field defaultFocusPoint Vec3f
 ---@field defaultPlaneY number
+---@field basePitch? number
 local RTSCameraController = Subclass("RTSCameraController", CameraController, function(self, entity, cfg)
     self:initController(entity)
 

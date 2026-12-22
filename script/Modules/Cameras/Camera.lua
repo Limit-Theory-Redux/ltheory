@@ -1,4 +1,4 @@
----@class Camera
+---@class (exact) Camera
 ---@field x number
 ---@field y number
 ---@field sx number
@@ -16,6 +16,7 @@
 ---@field mViewInv Matrix
 ---@field mProjInv Matrix
 ---@field starDir Vec3f
+---@field get fun(): Camera
 ---@overload fun(): Camera
 local Camera = Class("Camera", function(self)
     self.x         = 0
@@ -167,7 +168,7 @@ end
 -- Helper Transformations ------------------------------------------------------
 -- NOTE : These are all for *positions* not *directions*
 
----@class LegacyScreenRectEntity
+---@class (exact) LegacyScreenRectEntity
 ---@field getBoundingBoxLocal fun(self: LegacyScreenRectEntity): Box3f
 ---@field toWorld fun(self: LegacyScreenRectEntity, p: Vec3f): Position
 

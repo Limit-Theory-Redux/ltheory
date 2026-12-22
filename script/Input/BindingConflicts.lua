@@ -6,14 +6,19 @@
 ---
 --- The game checks at start-up and logs each clash (`BindingConflicts.report`);
 --- the Controls screen marks them.
----@class BindingConflicts
+---@class (exact) BindingConflicts
+---@field describe fun(chord: string): string
+---@field find fun(): BindingConflict[]
+---@field report fun(): integer
+---@field whoUses fun(button: integer, action: string): string[]
+---@field clashingActions fun(): table<string, boolean>
 local BindingConflicts = {}
 
----@class BindingSource
+---@class (exact) BindingSource
 ---@field name string
 ---@field table table<string, ActionBinding>
 
----@class BindingConflict
+---@class (exact) BindingConflict
 ---@field context string
 ---@field chord string
 ---@field key string

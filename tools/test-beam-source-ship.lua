@@ -169,7 +169,11 @@ local function makeBody(pos, vel)
     }
 end
 
+---@class (exact) TestBeamEntity : Entity
+---@field _components table<ComponentType, ComponentType>
+
 ---@param comps? table<unknown, unknown>
+---@return TestBeamEntity
 local function makeEntity(comps)
     return {
         id = Guid.Create(),

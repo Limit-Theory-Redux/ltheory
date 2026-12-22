@@ -8,7 +8,9 @@ local AppActions          = require('Input.ActionBindings.AppActions')
 --- input bindings, so a new binding shows up there without touching the screen.
 --- Bindings can set `label`, `group` and `hidden` next to their device lists
 --- (see DeviceBindings in Input/ActionBinding.lua).
----@class ControlsHelp
+---@class (exact) ControlsHelp
+---@field keyOf fun(binding: ActionBinding): string|nil
+---@field groups fun(): ControlsHelpGroup[]
 local ControlsHelp = {}
 
 --- Binding tables shown on the Controls screen. A new binding in one of them
@@ -153,12 +155,12 @@ function ControlsHelp.keyOf(binding)
     return controlText(control)
 end
 
----@class ControlsHelpRow
+---@class (exact) ControlsHelpRow
 ---@field action string
 ---@field keys string keyboard and mouse
 ---@field gamepad string
 
----@class ControlsHelpGroup
+---@class (exact) ControlsHelpGroup
 ---@field title string
 ---@field rows ControlsHelpRow[]
 

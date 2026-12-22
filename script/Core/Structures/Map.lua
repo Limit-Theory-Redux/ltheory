@@ -1,4 +1,5 @@
----@class Map
+---@class (exact) Map
+---@field __index fun(...): ...
 ---@overload fun(ctor: (fun(): unknown)|List): MapInstance<unknown, unknown>
 local Map = Class("Map",
     ---@param self MapInstance<unknown, unknown>
@@ -8,6 +9,7 @@ local Map = Class("Map",
     end)
 
 ---@class MapInstance<K, V>: { [K]: V }
+---@field [K] V
 ---@field __ctor fun(): V
 
 ---@generic K, V
