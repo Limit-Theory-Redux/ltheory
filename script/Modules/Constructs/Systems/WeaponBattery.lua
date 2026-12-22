@@ -163,6 +163,11 @@ end
 ---@field _rpgHit boolean|nil
 ---@field _rpgMult number|nil the rolled hit's damage multiplier
 ---@field _pdChecked boolean|nil point-defense intercept roll already evaluated for this shot
+---@field _isGuided boolean|nil cached WeaponClassData guided flag set on launch
+---@field _srcKey integer|string|nil cached entityKey(sourceShip) set on launch
+---@field _tgtKey integer|string|nil cached entityKey(targetEntity) set on launch
+---@field _guidedIndex integer|nil 1-based index in ProjectileSystem.guidedShots
+---@field _guidedBucketIndex integer|nil 1-based index in guidedByTarget or untargetedGuided
 ---@field mountId string
 ---@field weaponId integer|nil
 ---@field range number its weapon's range (the hit roll's)

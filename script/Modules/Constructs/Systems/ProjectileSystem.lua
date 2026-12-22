@@ -8,6 +8,7 @@ local PhysicsComponents = require("Modules.Physics.Components")
 local LightManager = require("Modules.Rendering.Managers.LightManager")
 local TurretHitModel = require("Modules.Constructs.Systems.TurretHitModel")
 local WeaponClassData = require("Shared.Data.WeaponClassData")
+local WeaponRegistry = require("Shared.Registries.WeaponRegistry")
 local ConstructComponents = nil
 local function getConstructComponents()
     if not ConstructComponents then
@@ -41,25 +42,77 @@ end
 ---@field shaderKey? string|nil
 
 ---@class PointDefenseDefender
----@field entity Entity
+---@field key integer|string
+---@field entity Entity|nil
 ---@field mountCount integer
 ---@field rangeGU number
+---@field cooldowns number[]
+---@field _pdGen integer
+
+---@class (exact) ProjectileContact
+---@field entity Entity|nil
+---@field position Position|nil
+---@field radius number
+---@field health HealthComponent|nil
 
 ---@class ProjectileSystem
 ---@field shots WeaponProjectile[]
 ---@field lights ProjectileLight[]
 ---@field shotField ShotField|nil
 ---@field shotOf table<integer, WeaponProjectile>
----@field contacts { entity: Entity, position: Position, radius: number, health: HealthComponent|nil }[]
----@field contactById table<integer, { entity: Entity, position: Position, radius: number, health: HealthComponent|nil }>
+---@field activeShotCount integer
+---@field contacts ProjectileContact[]
+---@field contactById table<integer, ProjectileContact>
+---@field _ownedContactById table<integer, ProjectileContact>
+---@field _contactPool ProjectileContact[]
+---@field _contactKeys integer[]
+---@field _contactCount integer
+---@field _contactKeyCount integer
 ---@field pdDefenders table<integer|string, PointDefenseDefender>
+---@field pdDefenderList PointDefenseDefender[]
+---@field _pdDefenderNext PointDefenseDefender[]
+---@field pdDefenderCount integer
+---@field _pdGen integer
 ---@field pdCooldowns table<integer|string, number[]>
+---@field guidedShots WeaponProjectile[]
+---@field guidedShotCount integer
+---@field guidedByTarget table<integer|string, WeaponProjectile[]>
+---@field _guidedBucketKeys (integer|string)[]
+---@field _guidedBucketKeyCount integer
+---@field untargetedGuided WeaponProjectile[]
+---@field _pdInterceptRecords WeaponProjectile[]
+---@field _pdInterceptX number[]
+---@field _pdInterceptY number[]
+---@field _pdInterceptZ number[]
 ---@overload fun(): ProjectileSystem
 local ProjectileSystem = Class("ProjectileSystem", function(self)
     self.shots = {}
     self.lights = {}
+    self.activeShotCount = 0
+    self.contacts = {}
+    local byId = {} ---@type table<integer, ProjectileContact>
+    self.contactById = byId
+    self._ownedContactById = byId
+    self._contactPool = {}
+    self._contactKeys = {}
+    self._contactCount = 0
+    self._contactKeyCount = 0
     self.pdDefenders = {}
+    self.pdDefenderList = {}
+    self._pdDefenderNext = {}
+    self.pdDefenderCount = 0
+    self._pdGen = 0
     self.pdCooldowns = {}
+    self.guidedShots = {}
+    self.guidedShotCount = 0
+    self.guidedByTarget = {}
+    self._guidedBucketKeys = {}
+    self._guidedBucketKeyCount = 0
+    self.untargetedGuided = {}
+    self._pdInterceptRecords = {}
+    self._pdInterceptX = {}
+    self._pdInterceptY = {}
+    self._pdInterceptZ = {}
 end)
 
 local EPSILON = 0.000001
@@ -176,6 +229,7 @@ end
 local SHOT_HIT = 1
 local scratchHitPos = Position(0, 0, 0)
 local scratchVel = Vec3f(0, 0, 0)
+local ZERO_VEL = Vec3f(0, 0, 0)
 
 ---@param color ColorLike|nil
 ---@return number|nil r, number|nil g, number|nil b
@@ -288,6 +342,11 @@ function ProjectileSystem:newShot(config)
         _rpgResolved = nil,
         _rpgHit = nil,
         _rpgMult = nil,
+        _isGuided = nil,
+        _srcKey = nil,
+        _tgtKey = nil,
+        _guidedIndex = nil,
+        _guidedBucketIndex = nil,
         mountId = config.mountId,
         weaponId = config.weaponId,
         range = config.range,
@@ -326,17 +385,53 @@ function ProjectileSystem:field()
     return self.shotField
 end
 
+---Removes a shot record from the incremental guided-shot indices in O(1).
+---@param self ProjectileSystem
+---@param record WeaponProjectile
+local function removeFromGuidedIndex(self, record)
+    local gIdx = record._guidedIndex
+    if not gIdx then
+        return
+    end
+    local guidedShots = self.guidedShots
+    local lastIdx = self.guidedShotCount
+    if gIdx ~= lastIdx then
+        local swapped = guidedShots[lastIdx]
+        guidedShots[gIdx] = swapped
+        swapped._guidedIndex = gIdx
+    end
+    guidedShots[lastIdx] = nil
+    self.guidedShotCount = lastIdx - 1
+    record._guidedIndex = nil
+
+    local bIdx = record._guidedBucketIndex
+    if bIdx then
+        local tgtKey = record._tgtKey
+        local bucket = tgtKey ~= nil and self.guidedByTarget[tgtKey] or self.untargetedGuided
+        if bucket then
+            local bLast = #bucket
+            if bIdx ~= bLast then
+                local swapped = bucket[bLast]
+                bucket[bIdx] = swapped
+                swapped._guidedBucketIndex = bIdx
+            end
+            bucket[bLast] = nil
+        end
+        record._guidedBucketIndex = nil
+    end
+end
+
 ---A battery's new shot (`WeaponBattery:spawnProjectile`'s record) flies from now on: into the field,
 ---with what it hits and how it homes.
 ---@param battery WeaponBattery
 ---@param record WeaponProjectile
 function ProjectileSystem:launch(battery, record)
     local field = self:field()
+    local profile = WeaponClassData.forWeaponId(record.weaponId)
     -- EVE-style RPG hit roll once per locked-target projectile: rolled hits
     -- track cleanly onto the target hull with quality-scaled damage; rolled
     -- misses streak visibly past.
     if record.targetEntity and record._rpgResolved == nil then
-        local profile = WeaponClassData.forWeaponId(record.weaponId)
         local hit, mult = TurretHitModel.roll(record.sourceShip, record.targetEntity, record.range, 0.90, profile)
         record._rpgResolved = true
         record._rpgHit = hit
@@ -379,7 +474,43 @@ function ProjectileSystem:launch(battery, record)
     end
     record.slot = slot
     record.battery = battery
+    if self.shotOf[slot] == nil then
+        self.activeShotCount = self.activeShotCount + 1
+    end
     self.shotOf[slot] = record
+
+    local isGuided = (profile and profile.guided) == true
+    local srcKey = entityKey(record.sourceShip)
+    local tgtKey = entityKey(target)
+    record._isGuided = isGuided
+    record._srcKey = srcKey
+    record._tgtKey = tgtKey
+    if isGuided then
+        local guidedShots = self.guidedShots
+        local gIdx = self.guidedShotCount + 1
+        self.guidedShotCount = gIdx
+        guidedShots[gIdx] = record
+        record._guidedIndex = gIdx
+
+        if tgtKey ~= nil then
+            local bucket = self.guidedByTarget[tgtKey]
+            if not bucket then
+                bucket = {}
+                self.guidedByTarget[tgtKey] = bucket
+                local kCount = self._guidedBucketKeyCount + 1
+                self._guidedBucketKeyCount = kCount
+                self._guidedBucketKeys[kCount] = tgtKey
+            end
+            local bIdx = #bucket + 1
+            bucket[bIdx] = record
+            record._guidedBucketIndex = bIdx
+        else
+            local untargeted = self.untargetedGuided
+            local bIdx = #untargeted + 1
+            untargeted[bIdx] = record
+            record._guidedBucketIndex = bIdx
+        end
+    end
 end
 
 ---A shot leaves the field (it is gone, or it fades where it stopped).
@@ -388,9 +519,15 @@ function ProjectileSystem:release(record)
     local slot = record.slot
     if slot and self.shotField then
         self.shotField:remove(slot)
-        self.shotOf[slot] = nil
+        if self.shotOf and self.shotOf[slot] ~= nil then
+            self.shotOf[slot] = nil
+            if self.activeShotCount > 0 then
+                self.activeShotCount = self.activeShotCount - 1
+            end
+        end
     end
     record.slot = nil
+    removeFromGuidedIndex(self, record)
 end
 
 ---Stops tracking a shot completely (releases its ShotField slot and removes its light).
@@ -429,6 +566,78 @@ function ProjectileSystem:clear()
         end
         self.shotOf = {}
     end
+    self.activeShotCount = 0
+
+    local guidedShots = self.guidedShots
+    for i = self.guidedShotCount, 1, -1 do
+        local record = guidedShots[i]
+        record._guidedIndex = nil
+        record._guidedBucketIndex = nil
+        guidedShots[i] = nil
+    end
+    self.guidedShotCount = 0
+
+    local untargeted = self.untargetedGuided
+    for i = #untargeted, 1, -1 do
+        untargeted[i] = nil
+    end
+
+    local bucketKeys = self._guidedBucketKeys
+    local guidedByTarget = self.guidedByTarget
+    for i = self._guidedBucketKeyCount, 1, -1 do
+        local key = bucketKeys[i]
+        local bucket = guidedByTarget[key]
+        if bucket then
+            for j = #bucket, 1, -1 do
+                bucket[j] = nil
+            end
+            guidedByTarget[key] = nil
+        end
+        bucketKeys[i] = nil
+    end
+    self._guidedBucketKeyCount = 0
+
+    local contacts = self.contacts
+    for i = self._contactCount, 1, -1 do
+        local c = contacts[i]
+        if c then
+            c.entity = nil
+            c.position = nil
+            c.health = nil
+        end
+        contacts[i] = nil
+    end
+    self._contactCount = 0
+
+    local ownedById = self._ownedContactById
+    local contactKeys = self._contactKeys
+    for i = self._contactKeyCount, 1, -1 do
+        ownedById[contactKeys[i]] = nil
+        contactKeys[i] = nil
+    end
+    self._contactKeyCount = 0
+    self.contactById = ownedById
+
+    local defList = self.pdDefenderList
+    local defenders = self.pdDefenders
+    local cooldowns = self.pdCooldowns
+    for i = self.pdDefenderCount, 1, -1 do
+        local def = defList[i]
+        if def then
+            local key = def.key
+            defenders[key] = nil
+            cooldowns[key] = nil
+            def.entity = nil
+        end
+        defList[i] = nil
+    end
+    self.pdDefenderCount = 0
+
+    local interceptRecords = self._pdInterceptRecords
+    for i = #interceptRecords, 1, -1 do
+        interceptRecords[i] = nil
+    end
+
     local shots = self.shots
     for i = #shots, 1, -1 do
         shots[i]._shotIndex = nil
@@ -438,8 +647,6 @@ function ProjectileSystem:clear()
     for i = #lights, 1, -1 do
         lights[i] = nil
     end
-    self.pdDefenders = {}
-    self.pdCooldowns = {}
     LightManager:setSourceLights("projectiles", lights)
 end
 
@@ -473,14 +680,55 @@ function ProjectileSystem:flown(record)
     return record.slot and self.shotField and self.shotField:getFlown(record.slot)
 end
 
+---Resolves a mount's weapon definition without pcall or lookup-table allocations.
+---@param battery WeaponBattery
+---@param mountIndex integer
+---@param mount WeaponMount
+---@return WeaponDefinition|nil
+local function resolveMountWeapon(battery, mountIndex, mount)
+    local comp = mount.component
+    if not comp then
+        return nil
+    end
+    if battery.getResolvedWeapon then
+        if battery.mountWeapons then
+            local cached = battery.mountWeapons[mountIndex]
+            if cached
+                and battery.mountWeaponIds[mountIndex] == comp.weaponId
+                and battery.mountWeaponRefs[mountIndex] == comp.weaponRef
+            then
+                return cached
+            end
+            if comp.weaponId == nil and comp.weaponRef == nil then
+                return (comp --[[@as { weapon?: WeaponDefinition }]]).weapon
+            end
+            if WeaponRegistry:resolveIdentity(comp.weaponId, comp.weaponRef) == nil then
+                return nil
+            end
+        end
+        return battery:getResolvedWeapon(mountIndex)
+    end
+    if comp.weaponId ~= nil or comp.weaponRef ~= nil then
+        return WeaponRegistry:resolveIdentity(comp.weaponId, comp.weaponRef)
+    end
+    return (comp --[[@as { weapon?: WeaponDefinition }]]).weapon
+end
+
 ---Indexes active `antiSwarm` (point-defense) mounts per living ship battery.
 ---@param batteries WeaponBattery[]|nil
 function ProjectileSystem:refreshPointDefense(batteries)
-    ---@type table<integer|string, PointDefenseDefender>
-    local defenders = {}
+    local gen = self._pdGen + 1
+    self._pdGen = gen
+    local defenders = self.pdDefenders
+    local cooldowns = self.pdCooldowns
+    local prevList = self.pdDefenderList
+    local prevCount = self.pdDefenderCount
+    local nextList = self._pdDefenderNext
+    local nextCount = 0
+
     if batteries then
-        local WeaponSystem = require("Modules.Constructs.Systems.WeaponSystem")
-        for _, battery in ipairs(batteries) do
+        for bi = 1, #batteries do
+            local battery = batteries[bi]
             local ship = battery and battery.ship
             local shipValid = ship and (not ship.isValid or ship:isValid())
             local batteryValid = battery and (not battery.isValid or battery:isValid())
@@ -489,11 +737,13 @@ function ProjectileSystem:refreshPointDefense(batteries)
                 if not (health and health:isDestroyed()) then
                     local mountCount = 0
                     local maxRangeGU = 0
-                    if battery.turrets and #battery.turrets > 0 then
-                        for _, mount in ipairs(battery.turrets) do
+                    local turrets = battery.turrets
+                    if turrets and #turrets > 0 then
+                        for mi = 1, #turrets do
+                            local mount = turrets[mi]
                             if mount and mount.component and not mount.component.groupDisabled then
-                                local ok, spec = pcall(WeaponSystem.resolveWeapon, WeaponSystem, mount.component)
-                                local profile = ok and spec and WeaponClassData.forWeapon(spec) or nil
+                                local spec = resolveMountWeapon(battery, mi, mount)
+                                local profile = spec and WeaponClassData.forWeapon(spec) or nil
                                 if profile and profile.antiSwarm then
                                     mountCount = mountCount + 1
                                     local r = (spec and spec.range and spec.range > 0)
@@ -504,7 +754,9 @@ function ProjectileSystem:refreshPointDefense(batteries)
                             end
                         end
                     elseif battery.construction and battery.construction.loadout then
-                        for _, entry in ipairs(battery.construction.loadout) do
+                        local loadout = battery.construction.loadout
+                        for li = 1, #loadout do
+                            local entry = loadout[li]
                             local spec = entry and entry.weapon
                             local profile = spec and WeaponClassData.forWeapon(spec) or nil
                             if profile and profile.antiSwarm then
@@ -519,16 +771,43 @@ function ProjectileSystem:refreshPointDefense(batteries)
                     if mountCount > 0 then
                         local key = entityKey(ship)
                         if key ~= nil then
-                            defenders[key] = {
-                                entity = ship,
-                                mountCount = mountCount,
-                                rangeGU = maxRangeGU > 0 and maxRangeGU or PD_RANGE_GU,
-                            }
-                            local cds = self.pdCooldowns[key]
-                            if not cds or #cds ~= mountCount then
-                                cds = {}
-                                for m = 1, mountCount do cds[m] = 0 end
-                                self.pdCooldowns[key] = cds
+                            local def = defenders[key]
+                            local rangeGU = maxRangeGU > 0 and maxRangeGU or PD_RANGE_GU
+                            if not def then
+                                local cds = cooldowns[key]
+                                if not cds then
+                                    cds = {}
+                                    for m = 1, mountCount do cds[m] = 0 end
+                                    cooldowns[key] = cds
+                                elseif #cds ~= mountCount then
+                                    for m = 1, mountCount do cds[m] = 0 end
+                                    for m = #cds, mountCount + 1, -1 do cds[m] = nil end
+                                end
+                                def = {
+                                    key = key,
+                                    entity = ship,
+                                    mountCount = mountCount,
+                                    rangeGU = rangeGU,
+                                    cooldowns = cds,
+                                    _pdGen = gen,
+                                }
+                                defenders[key] = def
+                                nextCount = nextCount + 1
+                                nextList[nextCount] = def
+                            else
+                                local cds = def.cooldowns
+                                if def.mountCount ~= mountCount then
+                                    for m = 1, mountCount do cds[m] = 0 end
+                                    for m = #cds, mountCount + 1, -1 do cds[m] = nil end
+                                end
+                                def.entity = ship
+                                def.mountCount = mountCount
+                                def.rangeGU = rangeGU
+                                if def._pdGen ~= gen then
+                                    def._pdGen = gen
+                                    nextCount = nextCount + 1
+                                    nextList[nextCount] = def
+                                end
                             end
                         end
                     end
@@ -536,46 +815,100 @@ function ProjectileSystem:refreshPointDefense(batteries)
             end
         end
     end
-    self.pdDefenders = defenders
-    for key in pairs(self.pdCooldowns) do
-        if not defenders[key] then
-            self.pdCooldowns[key] = nil
+
+    for i = 1, prevCount do
+        local oldDef = prevList[i]
+        if oldDef._pdGen ~= gen then
+            local oldKey = oldDef.key
+            defenders[oldKey] = nil
+            cooldowns[oldKey] = nil
+            oldDef.entity = nil
         end
+        prevList[i] = nil
     end
+
+    self.pdDefenderList = nextList
+    self._pdDefenderNext = prevList
+    self.pdDefenderCount = nextCount
 end
 
 ---Gathers the live Targetable contacts shots can hit this frame: each one's position,
 ---velocity, radius and health, read once a frame after the physics step, and hands them
 ---to the Rust `ShotField`.
 ---@param batteries? WeaponBattery[]
----@return { entity: Entity, position: Position, radius: number, health: HealthComponent|nil }[] contacts
+---@return ProjectileContact[] contacts
 function ProjectileSystem:refreshContacts(batteries)
+    local contacts = self.contacts
+    local byId = self._ownedContactById
+    local contactKeys = self._contactKeys
+    local prevCount = self._contactCount
+    local prevKeyCount = self._contactKeyCount
+
+    for i = prevKeyCount, 1, -1 do
+        byId[contactKeys[i]] = nil
+        contactKeys[i] = nil
+    end
+    self._contactKeyCount = 0
+    self.contactById = byId
+
+    if self.activeShotCount == 0 then
+        if prevCount > 0 then
+            for i = prevCount, 1, -1 do
+                local c = contacts[i]
+                if c then
+                    c.entity = nil
+                    c.position = nil
+                    c.health = nil
+                end
+                contacts[i] = nil
+            end
+            self._contactCount = 0
+        end
+        if self.shotField then
+            self.shotField:clearContacts()
+        end
+        return contacts
+    end
+
     local constructComps = getConstructComponents()
     local field = self:field()
     field:clearContacts()
-    ---@type { entity: Entity, position: Position, radius: number, health: HealthComponent|nil }[]
-    local contacts = {}
-    ---@type table<integer, { entity: Entity, position: Position, radius: number, health: HealthComponent|nil }>
-    local byId = {}
+
+    local pool = self._contactPool
+    local count = 0
+    local keyCount = 0
     for entity, targetable in Registry:view(constructComps.Targetable) do
         if targetable:isEnabled() then
             local rbComponent = entity:get(PhysicsComponents.RigidBody)
             local body = rbComponent and rbComponent:getRigidBody()
             if rbComponent and body then
                 local position = body:getPos()
-                local v = body.getVelocity and body:getVelocity() or Vec3f()
+                local v = body.getVelocity and body:getVelocity() or ZERO_VEL
                 local health = entity:get(CoreComponents.Health)
                 local radius = rbComponent:getRadius() or 0
-                local contact = {
-                    entity = entity,
-                    position = position,
-                    radius = radius,
-                    health = health,
-                }
-                contacts[#contacts + 1] = contact
+                count = count + 1
+                local contact = pool[count]
+                if not contact then
+                    contact = {
+                        entity = entity,
+                        position = position,
+                        radius = radius,
+                        health = health,
+                    }
+                    pool[count] = contact
+                else
+                    contact.entity = entity
+                    contact.position = position
+                    contact.radius = radius
+                    contact.health = health
+                end
+                contacts[count] = contact
                 local numericId = tonumber(entity.id)
                 if numericId then
-                    byId[numericId --[[@as integer]]] = contact
+                    local idInt = numericId --[[@as integer]]
+                    byId[idInt] = contact
+                    keyCount = keyCount + 1
+                    contactKeys[keyCount] = idInt
                 end
                 field:addContact(
                     entity.id,
@@ -586,8 +919,19 @@ function ProjectileSystem:refreshContacts(batteries)
             end
         end
     end
-    self.contacts = contacts
-    self.contactById = byId
+
+    for i = prevCount, count + 1, -1 do
+        local c = contacts[i]
+        if c then
+            c.entity = nil
+            c.position = nil
+            c.health = nil
+        end
+        contacts[i] = nil
+    end
+    self._contactCount = count
+    self._contactKeyCount = keyCount
+
     if batteries ~= nil then
         self:refreshPointDefense(batteries)
     end
@@ -687,14 +1031,16 @@ local function strikeContact(self, field, eventIndex, record, entity)
 end
 
 ---@param entity Entity|nil
----@param byId table<integer, { entity: Entity, position: Position, radius: number, health: HealthComponent|nil }>
+---@param byId table<integer, ProjectileContact>|nil
 ---@return Position|nil pos, number radius
 local function defenderKinematics(entity, byId)
     if not entity then return nil, 0 end
-    local numericId = tonumber(entity.id)
-    local contact = numericId and byId[numericId --[[@as integer]]] or nil
-    if contact and contact.position then
-        return contact.position, contact.radius or 0
+    if byId then
+        local numericId = tonumber(entity.id)
+        local contact = numericId and byId[numericId --[[@as integer]]] or nil
+        if contact and contact.position then
+            return contact.position, contact.radius or 0
+        end
     end
     if entity.isValid and not entity:isValid() then return nil, 0 end
     local rbComp = entity.get and entity:get(PhysicsComponents.RigidBody)
@@ -714,113 +1060,118 @@ end
 ---@param dt number
 ---@return integer interceptedCount
 function ProjectileSystem:runPointDefense(dt)
-    local cooldowns = self.pdCooldowns
-    if cooldowns then
-        for _, cds in pairs(cooldowns) do
-            for m = 1, #cds do
-                if cds[m] > 0 then
-                    cds[m] = math.max(0, cds[m] - dt)
-                end
+    local defList = self.pdDefenderList
+    local defCount = self.pdDefenderCount
+    for i = 1, defCount do
+        local def = defList[i]
+        local cds = def.cooldowns
+        for m = 1, def.mountCount do
+            local cd = cds[m]
+            if cd > 0 then
+                cd = cd - dt
+                cds[m] = cd > 0 and cd or 0
             end
         end
     end
 
-    local defenders = self.pdDefenders
+    local guidedCount = self.guidedShotCount
     local field = self.shotField
-    local shotOf = self.shotOf
-    if not defenders or not next(defenders) or not field or not shotOf then
+    if defCount == 0 or guidedCount == 0 or not field then
         return 0
     end
 
-    local byId = self.contactById or {}
-    ---@type { record: WeaponProjectile, pos: Position }[]
-    local intercepted = {}
+    local defenders = self.pdDefenders
+    local guidedShots = self.guidedShots
+    local byId = self.contactById
+    local interceptRecords = self._pdInterceptRecords
+    local interceptX = self._pdInterceptX
+    local interceptY = self._pdInterceptY
+    local interceptZ = self._pdInterceptZ
+    local interceptCount = 0
 
-    for slot, record in pairs(shotOf) do
-        if record and not record.dissipating and not record._pdChecked then
-            local profile = WeaponClassData.forWeaponId(record.weaponId)
-            if profile and profile.guided then
-                field:getPos(slot, scratchHitPos)
-                local sx, sy, sz = scratchHitPos.x, scratchHitPos.y, scratchHitPos.z
-                local srcKey = entityKey(record.sourceShip)
-                local tgtKey = entityKey(record.targetEntity)
+    for gi = 1, guidedCount do
+        local record = guidedShots[gi]
+        local slot = record.slot
+        if slot and not record.dissipating and not record._pdChecked then
+            field:getPos(slot, scratchHitPos)
+            local sx, sy, sz = scratchHitPos.x, scratchHitPos.y, scratchHitPos.z
+            local srcKey = record._srcKey
+            local tgtKey = record._tgtKey
 
-                ---@type integer|string|nil
-                local chosenKey = nil
-                ---@type PointDefenseDefender|nil
-                local chosenDef = nil
+            ---@type PointDefenseDefender|nil
+            local chosenDef = nil
 
-                if tgtKey ~= nil and tgtKey ~= srcKey and defenders[tgtKey] then
-                    local def = defenders[tgtKey]
-                    local dPos, dRad = defenderKinematics(def.entity, byId)
-                    if dPos then
-                        local dx, dy, dz = sx - dPos.x, sy - dPos.y, sz - dPos.z
-                        local lim = def.rangeGU + dRad
-                        if (dx * dx + dy * dy + dz * dz) <= lim * lim then
-                            chosenKey = tgtKey
-                            chosenDef = def
-                        end
+            if tgtKey ~= nil and tgtKey ~= srcKey and defenders[tgtKey] then
+                local def = defenders[tgtKey]
+                local dPos, dRad = defenderKinematics(def.entity, byId)
+                if dPos then
+                    local dx, dy, dz = sx - dPos.x, sy - dPos.y, sz - dPos.z
+                    local lim = def.rangeGU + dRad
+                    if (dx * dx + dy * dy + dz * dz) <= lim * lim then
+                        chosenDef = def
                     end
-                else
-                    local bestDistSq = math.huge
-                    for defKey, def in pairs(defenders) do
-                        if defKey ~= srcKey then
-                            local dPos, dRad = defenderKinematics(def.entity, byId)
-                            if dPos then
-                                local dx, dy, dz = sx - dPos.x, sy - dPos.y, sz - dPos.z
-                                local dSq = dx * dx + dy * dy + dz * dz
-                                local lim = def.rangeGU + dRad
-                                if dSq <= lim * lim and dSq < bestDistSq then
-                                    bestDistSq = dSq
-                                    chosenKey = defKey
-                                    chosenDef = def
-                                end
+                end
+            else
+                local bestDistSq = math.huge
+                for di = 1, defCount do
+                    local def = defList[di]
+                    if def.key ~= srcKey then
+                        local dPos, dRad = defenderKinematics(def.entity, byId)
+                        if dPos then
+                            local dx, dy, dz = sx - dPos.x, sy - dPos.y, sz - dPos.z
+                            local dSq = dx * dx + dy * dy + dz * dz
+                            local lim = def.rangeGU + dRad
+                            if dSq <= lim * lim and dSq < bestDistSq then
+                                bestDistSq = dSq
+                                chosenDef = def
                             end
                         end
                     end
                 end
+            end
 
-                if chosenKey ~= nil and chosenDef then
-                    local cds = cooldowns[chosenKey]
-                    local readyIdx = nil
-                    if cds then
-                        for m = 1, #cds do
-                            if cds[m] <= 0 then
-                                readyIdx = m
-                                break
-                            end
-                        end
+            if chosenDef then
+                local cds = chosenDef.cooldowns
+                local readyIdx = nil
+                for m = 1, chosenDef.mountCount do
+                    if cds[m] <= 0 then
+                        readyIdx = m
+                        break
                     end
-                    if readyIdx then
-                        record._pdChecked = true
-                        cds[readyIdx] = PD_COOLDOWN
-                        if math.random() < PD_INTERCEPT_CHANCE then
-                            intercepted[#intercepted + 1] = {
-                                record = record,
-                                pos = Position(sx, sy, sz),
-                            }
-                        end
+                end
+                if readyIdx then
+                    record._pdChecked = true
+                    cds[readyIdx] = PD_COOLDOWN
+                    if math.random() < PD_INTERCEPT_CHANCE then
+                        interceptCount = interceptCount + 1
+                        interceptRecords[interceptCount] = record
+                        interceptX[interceptCount] = sx
+                        interceptY[interceptCount] = sy
+                        interceptZ[interceptCount] = sz
                     end
                 end
             end
         end
     end
 
-    if #intercepted > 0 then
+    if interceptCount > 0 then
         local flakVisual = getFlakImpactVisual()
-        for _, hit in ipairs(intercepted) do
-            local record = hit.record
-            record.position.x = hit.pos.x
-            record.position.y = hit.pos.y
-            record.position.z = hit.pos.z
+        for i = 1, interceptCount do
+            local record = interceptRecords[i]
+            interceptRecords[i] = nil
+            local ix, iy, iz = interceptX[i], interceptY[i], interceptZ[i]
+            record.position.x = ix
+            record.position.y = iy
+            record.position.z = iz
             if record.battery then
-                self:spawnImpactEffect(record.battery, flakVisual, hit.pos, false, nil)
+                scratchHitPos.x, scratchHitPos.y, scratchHitPos.z = ix, iy, iz
+                self:spawnImpactEffect(record.battery, flakVisual, scratchHitPos, false, nil)
             end
             stopShot(self, record)
         end
     end
 
-    return #intercepted
+    return interceptCount
 end
 
 ---Returns true if any live guided projectile is approaching `targetEntity` within `rangeGU`.
@@ -828,35 +1179,54 @@ end
 ---@param rangeGU? number
 ---@return boolean
 function ProjectileSystem:hasIncomingGuided(targetEntity, rangeGU)
+    if self.guidedShotCount == 0 then
+        return false
+    end
     local field = self.shotField
-    local shotOf = self.shotOf
-    if not targetEntity or not field or not shotOf then
+    if not targetEntity or not field then
         return false
     end
     local tgtKey = entityKey(targetEntity)
     if tgtKey == nil then
         return false
     end
+    local targeted = self.guidedByTarget[tgtKey]
+    local targetedCount = targeted and #targeted or 0
+    local untargeted = self.untargetedGuided
+    local untargetedCount = #untargeted
+    if targetedCount == 0 and untargetedCount == 0 then
+        return false
+    end
     local limit = rangeGU or (PD_RANGE_GU * 1.4)
     local limitSq = limit * limit
-    local tPos = defenderKinematics(targetEntity, self.contactById or {})
+    local tPos = defenderKinematics(targetEntity, self.contactById)
     if not tPos then
         return false
     end
-    for slot, record in pairs(shotOf) do
-        if record and not record.dissipating then
-            local profile = WeaponClassData.forWeaponId(record.weaponId)
-            if profile and profile.guided and entityKey(record.sourceShip) ~= tgtKey then
-                local shotTgtKey = entityKey(record.targetEntity)
-                if shotTgtKey == tgtKey or shotTgtKey == nil then
-                    field:getPos(slot, scratchHitPos)
-                    local dx = scratchHitPos.x - tPos.x
-                    local dy = scratchHitPos.y - tPos.y
-                    local dz = scratchHitPos.z - tPos.z
-                    if (dx * dx + dy * dy + dz * dz) <= limitSq then
-                        return true
-                    end
-                end
+    local tx, ty, tz = tPos.x, tPos.y, tPos.z
+    for i = 1, targetedCount do
+        local record = targeted[i]
+        local slot = record.slot
+        if slot and not record.dissipating and record._srcKey ~= tgtKey then
+            field:getPos(slot, scratchHitPos)
+            local dx = scratchHitPos.x - tx
+            local dy = scratchHitPos.y - ty
+            local dz = scratchHitPos.z - tz
+            if (dx * dx + dy * dy + dz * dz) <= limitSq then
+                return true
+            end
+        end
+    end
+    for i = 1, untargetedCount do
+        local record = untargeted[i]
+        local slot = record.slot
+        if slot and not record.dissipating and record._srcKey ~= tgtKey then
+            field:getPos(slot, scratchHitPos)
+            local dx = scratchHitPos.x - tx
+            local dy = scratchHitPos.y - ty
+            local dz = scratchHitPos.z - tz
+            if (dx * dx + dy * dy + dz * dz) <= limitSq then
+                return true
             end
         end
     end

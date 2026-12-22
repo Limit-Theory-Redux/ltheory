@@ -33,15 +33,30 @@ end
 ---@return WeaponDefinition
 function WeaponSystem:resolveWeapon(turret)
     assert(turret, "weapon resolution requires a turret")
-    local weapon = WeaponResolver:resolve({
-        weaponId = turret.weaponId,
-        weaponRef = turret.weaponRef,
-    })
-    if turret.weaponRef and not weapon then
-        error("unregistered procedural weapon: "
-            .. tostring(turret.weaponRef.canonicalKey), 0)
+    local weaponId = turret.weaponId
+    local weaponRef = turret.weaponRef
+    local hasWeaponId = weaponId ~= nil
+    local hasWeaponRef = weaponRef ~= nil
+    assert(hasWeaponId ~= hasWeaponRef,
+        "weapon identity must contain exactly one weaponId or weaponRef")
+    if hasWeaponId then
+        assert(type(weaponId) == "number",
+            "weaponId identity must use a numeric Enums.Weapon.Type value")
+        local weapon = WeaponRegistry:resolveIdentity(weaponId, nil)
+        if not weapon then
+            error("unregistered weapon: " .. tostring(weaponId), 0)
+        end
+        return weapon
     end
-    assert(weapon, "unregistered weapon: " .. tostring(turret.weaponId))
+    assert(type(weaponRef) == "table"
+        and type(weaponRef.canonicalKey) == "string"
+        and #weaponRef.canonicalKey > 0,
+        "weaponRef identity requires a canonical procedural key")
+    local weapon = WeaponRegistry:resolveIdentity(nil, weaponRef)
+    if not weapon then
+        error("unregistered procedural weapon: "
+            .. tostring(weaponRef.canonicalKey), 0)
+    end
     return weapon
 end
 
