@@ -11,7 +11,6 @@
      drawUser[0]  x, y: the patch's first cell in the rock atlas (texels); z: its cells a side; w: the rocks' salt
      drawUser[1]  w: a pixel's angle
      drawUser[2]  x, y: where the rocks start to shrink and where none is left (metres from the eye)
-     drawUser[5]  x: their height over their breadth
 ----------------------------------------------------------------------------- */
 
 #include terrain_place
@@ -19,7 +18,8 @@
 #group 3
 uniform sampler2D rockAtlas;
 
-const int kRockTile = 48;  // the atlas's tile (texels)
+const int kRockTile = 48;     // the atlas's tile (texels)
+const float kRockHigh = 0.7;  // a rock's height over its breadth, on the whole
 const int kRockCuts = 9;
 
 vec3 rockHash(vec3 p) {
@@ -63,7 +63,7 @@ bool rockVertex(out RockVertex v) {
   vec3 seed = vec3(texel % ivec2(kRockTile), drawUser[0].w);
   vec3 h0 = rockHash(seed), h1 = rockHash(seed + 19.7), h2 = rockHash(seed + 41.3);
   // Its half axes: its length, its breadth (`size`), its height.
-  vec3 axes = 0.5 * size * vec3(mix(1.1, 1.6, h0.x), 1.0, drawUser[5].x * mix(0.7, 1.3, h0.y));
+  vec3 axes = 0.5 * size * vec3(mix(1.1, 1.6, h0.x), 1.0, kRockHigh * mix(0.7, 1.3, h0.y));
   // The ball cut by planes: the vertex drawn in to the nearest one across its way.
   vec3 dir = normalize(vertex_position);
   float reach = 1.0;
