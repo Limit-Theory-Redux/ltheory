@@ -38,20 +38,59 @@ local state = {
     cy = 0,
     hovered = nil,
     prevHovered = nil,
+    wasDown = false,
 }
 
 local function col(rgb, a)
     return E.alpha(rgb, math.max(0, math.min(1, a or 1)))
 end
 
+---@return boolean
+local function isMiddleDown()
+    local mouse = Input:mouse()
+    return (mouse and mouse:isDown(MouseControl.Middle)) and true or false
+end
+
+local function closeWheel()
+    state.open = false
+    state.hovered = nil
+    state.prevHovered = nil
+end
+
 ---@param game Meridian|nil
 ---@return boolean
 local function canOpen(game)
     if not game or game.docked or game.drawerTab then return false end
+    if (game.mapMode or 0) ~= 0 or game.pauseMenuOpen or game.playerDead or game.hudHidden then return false end
+    if game.confirmationShowing and game:confirmationShowing() then return false end
     if GameState.paused then return false end
     local cam = CameraManager:getActiveCameraName()
     if cam == "rts" or cam == "photo" then return false end
     return game.playerShip ~= nil and game.playerShip:isValid()
+end
+
+---@param game Meridian
+---@return boolean
+local function hasValidTarget(game)
+    local targetEntity = game.target
+    return targetEntity ~= nil and targetEntity.isValid ~= nil and targetEntity:isValid()
+end
+
+---@param sectorId string
+---@param hasUnits boolean
+---@param hasTarget boolean
+---@return boolean
+local function isSectorAvailable(sectorId, hasUnits, hasTarget)
+    if not hasUnits then return false end
+    if sectorId == "attack" then return hasTarget end
+    return true
+end
+
+---@param designPx number
+---@param scale number
+---@return integer
+local function radialFontPx(designPx, scale)
+    return math.max(E.MIN_EFFECTIVE_PX, math.floor(E.effectiveSize(designPx, scale) * scale + 0.5))
 end
 
 --- Collect live combat units belonging to the player in the current system.
@@ -194,70 +233,87 @@ local function drawTextCentered(cx, cy, text, font, size, color)
     Gui:endContainer()
 end
 
+--- Reset open wheel state and keep middle-mouse press tracking in sync when gated out.
+function FleetOrderWheel.reset()
+    closeWheel()
+    state.wasDown = isMiddleDown()
+end
+
 --- Update input and draw the Fleet Order Wheel (called every frame from InGame HUD).
 function FleetOrderWheel.render()
+    local down = isMiddleDown()
+    local justPressed = down and not state.wasDown
+    state.wasDown = down
+
     local game = Meridian
-    if not game then
-        state.open = false
-        state.hovered = nil
-        state.prevHovered = nil
+    if not game or not canOpen(game) then
+        closeWheel()
         return
     end
 
-    local mouse = Input:mouse()
-    local down = mouse and mouse:isDown(MouseControl.Middle) or false
-    local pos = mouse and mouse:position() or nil
-    local mx = pos and pos.x or (Window:width() * 0.5)
-    local my = pos and pos.y or (Window:height() * 0.5)
-
-    if down and not state.open then
-        if canOpen(game) then
-            state.open = true
-            state.cx = Window:width() * 0.5
-            state.cy = Window:height() * 0.5
-            state.hovered = nil
-            state.prevHovered = nil
-            if Sfx and Sfx.play then Sfx.play("ui_hover", 0.45) end
-        end
-    elseif not down and state.open then
-        local chosen = state.hovered
-        state.open = false
+    if justPressed and not state.open then
+        state.open = true
+        state.cx = Window:width() * 0.5
+        state.cy = Window:height() * 0.5
         state.hovered = nil
         state.prevHovered = nil
+        if Sfx and Sfx.play then Sfx.play("ui_hover", 0.45) end
+    elseif not down and state.open then
+        local chosen = state.hovered
+        closeWheel()
         if chosen then
-            executeOrder(game, chosen)
+            local units = combatUnitsInSystem(game)
+            if isSectorAvailable(chosen, #units > 0, hasValidTarget(game)) then
+                executeOrder(game, chosen)
+            end
         end
         return
     end
 
     if not state.open then return end
-    if not canOpen(game) then
-        state.open = false
-        state.hovered = nil
-        state.prevHovered = nil
-        return
-    end
     UIMouse.claim()
+
+    local mouse = Input:mouse()
+    local pos = mouse and mouse:position() or nil
+    local mx = pos and pos.x or (Window:width() * 0.5)
+    local my = pos and pos.y or (Window:height() * 0.5)
+
+    local units = combatUnitsInSystem(game)
+    local hasUnits = #units > 0
+    local hasTarget = hasValidTarget(game)
+    ---@type table<string, boolean>
+    local available = {}
+    for _, sec in ipairs(SECTORS) do
+        available[sec.id] = isSectorAvailable(sec.id, hasUnits, hasTarget)
+    end
 
     local s = E.hudScale()
     local cx, cy = state.cx, state.cy
     local dx, dy = mx - cx, my - cy
     local dist = math.sqrt(dx * dx + dy * dy)
-    local hovered = nil
+    ---@type string|nil
+    local pointed = nil
     if dist >= INNER_DEADZONE * s then
         -- 0 deg = up (12 o'clock), clockwise positive
         local angDeg = (math.deg(math.atan2(dx, -dy)) + 360) % 360
         local idx = (math.floor(((angDeg + 30) % 360) / 60) % #SECTORS) + 1
-        hovered = SECTORS[idx].id
+        pointed = SECTORS[idx].id
     end
+    local hovered = (pointed and available[pointed]) and pointed or nil
     state.hovered = hovered
     if hovered and hovered ~= state.prevHovered then
         if Sfx and Sfx.play then Sfx.play("ui_hover", 0.30) end
     end
     state.prevHovered = hovered
 
-    local units = combatUnitsInSystem(game)
     local outerR = WHEEL_RADIUS * s
+    local labelSize = radialFontPx(E.type.body, s)
+    local subSize = radialFontPx(E.type.caption, s)
+    local boost = E.textBoost(s)
+    local sectorLabelOff = math.max(5 * s * boost, math.ceil(labelSize * 0.5) + 1)
+    local sectorSubOff = math.max(9 * s * boost, math.ceil(subSize * 0.5) + 2)
+    local hubTitleOff = math.max(7 * s * boost, math.ceil(labelSize * 0.5) + 2)
+    local hubSubOff = math.max(9 * s * boost, math.ceil(subSize * 0.5) + 2)
 
     -- Dark translucent backing ring
     Gui:arc(E.alpha(C.bgSolid, 0.72), (ARC_WIDTH + 12) * s, 0, 360)
@@ -272,12 +328,13 @@ function FleetOrderWheel.render()
 
     -- 6 sector wedges
     for _, sec in ipairs(SECTORS) do
-        local isHot = (hovered == sec.id)
+        local isAvail = available[sec.id]
+        local isHot = isAvail and (hovered == sec.id)
         local startDeg = (sec.angle - 27 + 360) % 360
         local sweepDeg = 54
-        local alpha = isHot and 0.82 or 0.20
+        local wedgeColor = isAvail and col(sec.color, isHot and 0.82 or 0.20) or col(C.disabled, 0.12)
         local width = (isHot and (ARC_WIDTH + 5) or ARC_WIDTH) * s
-        Gui:arc(col(sec.color, alpha), width, startDeg, sweepDeg)
+        Gui:arc(wedgeColor, width, startDeg, sweepDeg)
         Gui:setFixedSize(2 * outerR, 2 * outerR)
         Gui:setPosition(cx - outerR, cy - outerR)
 
@@ -285,20 +342,29 @@ function FleetOrderWheel.render()
         local rad = sec.angle * DEG
         local lx = cx + math.sin(rad) * outerR
         local ly = cy - math.cos(rad) * outerR
-        local txtAlpha = isHot and 1.0 or 0.78
-        drawTextCentered(lx, ly - 5 * s, sec.label, "RobotoMedium", math.floor(13 * s),
-            isHot and C.white or col(sec.color, txtAlpha))
-        drawTextCentered(lx, ly + 9 * s, sec.sub, "RobotoMedium", math.floor(11 * s),
-            E.alpha(C.sub, isHot and 0.95 or 0.58))
+        local labelColor = isAvail and (isHot and C.white or col(sec.color, 0.78)) or C.disabled
+        local subColor = isAvail and E.alpha(C.sub, isHot and 0.95 or 0.58) or E.alpha(C.disabled, 0.70)
+        drawTextCentered(lx, ly - sectorLabelOff, sec.label, "RobotoMedium", labelSize, labelColor)
+        drawTextCentered(lx, ly + sectorSubOff, sec.sub, "RobotoMedium", subSize, subColor)
     end
 
     -- Center hub status
-    local hubTitle = #units > 0 and string.format("FLEET (%d)", #units) or "NO FLEET"
-    local hubSub = hovered and "Release to order" or "Cancel"
-    drawTextCentered(cx, cy - 7 * s, hubTitle, "RobotoMedium", math.floor(13 * s),
-        E.alpha(C.text, 0.92))
-    drawTextCentered(cx, cy + 9 * s, hubSub, "RobotoMedium", math.floor(11 * s),
-        E.alpha(C.dim, 0.82))
+    local hubTitle = hasUnits and string.format("FLEET (%d)", #units) or "NO FLEET"
+    ---@type string
+    local hubSub
+    if not hasUnits then
+        hubSub = "No combat ships"
+    elseif not pointed then
+        hubSub = "Cancel"
+    elseif pointed == "attack" and not hasTarget then
+        hubSub = "Lock target first"
+    else
+        hubSub = "Release to order"
+    end
+    drawTextCentered(cx, cy - hubTitleOff, hubTitle, "RobotoMedium", labelSize,
+        hasUnits and E.alpha(C.text, 0.92) or C.disabled)
+    drawTextCentered(cx, cy + hubSubOff, hubSub, "RobotoMedium", subSize,
+        (hovered or (hasUnits and not pointed)) and E.alpha(C.dim, 0.82) or C.disabled)
 end
 
 --- Whether the Fleet Order Wheel is currently open (used to suppress conflicting actions).
