@@ -110,7 +110,6 @@ local Ship = Subclass("Ship", Entity, function(self, proto, hull)
     self:setMass(Config.gen.shipHullMass[hull]) -- lower mass is related to the ship "wobble" problem
     Log.Debug("@@@ Entities:Ship - final radius = %s, mass = %s", self:getRadius(), self:getMass())
 
-    self.explosionSize = 64 -- ships get the default explosion size
     self.usesBoost = false  -- default ships fly at only the normal speed
     self.travelDriveActive = false
     self.travelDriveTimer = 0
