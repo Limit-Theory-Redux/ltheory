@@ -252,7 +252,7 @@ function AsteroidMeshPool:beltSet(profile, seed)
                     sizeClass = cls,
                     spec = {
                         archetype = archetype, composition = composition, sizeClass = cls, shape = entry.spec.shape,
-                        surface = AsteroidProcMesh.rollSurface(rng:get31(), composition, profile.albedo),
+                        surface = AsteroidProcMesh.rollSurface(rng:get31(), composition, profile.albedo, archetype),
                     },
                 }
             end

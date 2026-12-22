@@ -360,7 +360,7 @@ end
 --- The rocks are split by the variant the set picks for them; each variant has
 --- its own InstanceField (chunk cull, screen-size LOD and draw cap, in Rust) and
 --- static texture, and draws its LODs with its own surface (InstanceParams
---- surfA..C) through material/asteroid_proc_instanced: one instanced draw per
+--- surfA..E) through material/asteroid_proc_instanced: one instanced draw per
 --- variant and LOD.
 ---@param asteroidData table
 ---@param set AsteroidVariantSet
@@ -375,8 +375,6 @@ function AsteroidBeltRenderer.createRenderFn(asteroidData, set)
     local template = ffi.new(params)
     AsteroidOre.writeLooks(template.oreLooks, ORE_LOOKS)
     local blockSize = ffi.sizeof(params)
-    local rockTex = Cache.Texture('rock')
-    rockTex:genMipmap()
 
     -- Split the rocks by variant; a rock cleared from the field (`AsteroidBeltDataComponent:setCleared`)
     -- is in none, so neither drawn nor casting
@@ -399,7 +397,6 @@ function AsteroidBeltRenderer.createRenderFn(asteroidData, set)
     for vi, list in pairs(lists) do
         local v = set.variants[vi]
         local matGroup = BindGroupDesc.Create(shader, 1)
-        matGroup:texture('texDiffuse', rockTex:view(), Samplers.LinearMipRepeatAniso)
         local veinTex = (v.veins and v.veins.tex) or AsteroidOre.noVeins()
         matGroup:texture('texVeins', veinTex:view(), Samplers.LinearClamp)
         local instGroup = BindGroupDesc.Create(shader, 2)

@@ -22,6 +22,8 @@ out float vertJitter;
 out vec4 vSurfA;
 out vec4 vSurfB;
 out vec4 vSurfC;
+out vec4 vSurfD;
+out vec4 vSurfE;
 
 void main() {
   VS_BEGIN
@@ -36,6 +38,8 @@ void main() {
   vSurfA = surfA;
   vSurfB = surfB;
   vSurfC = surfC;
+  vSurfD = surfD;
+  vSurfE = surfE;
   if (c0.w <= 0.0 || !inBand) {
     gl_Position = vec4(0.0, 0.0, -2.0, 1.0);
     pos = vec3(0.0);

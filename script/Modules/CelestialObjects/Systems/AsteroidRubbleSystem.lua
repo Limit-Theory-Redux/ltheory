@@ -617,17 +617,12 @@ function AsteroidRubbleSystem:assignBodies(rubble, s, cap)
     end
 end
 
-local shader, ParamsType, matGroup
+local shader, ParamsType
 
 local function ensureShader()
     if shader then return end
     shader = Cache.Shader("wvp_asteroid_rubble", "material/asteroid_debris")
     ParamsType = shader:blockType("RubbleParams")
-    local rockTex = Cache.Texture('rock')
-    rockTex:genMipmap()
-    local g = BindGroupDesc.Create(shader, 1)
-    g:texture('texDiffuse', rockTex:view(), Samplers.LinearMipRepeatAniso)
-    matGroup = Renderer:createBindGroup(g)
 end
 
 -- Write rock `i` (0-based) of the data texture: its turn x radius, its centre
@@ -736,7 +731,6 @@ function AsteroidRubbleSystem:draw(rubble)
     if not sp then return end
     local pass = Renderer:currentPass()
     pass:setPipeline(Pipelines.get(shader, Pipelines.Opaque))
-    pass:setBindGroup(1, matGroup)
     pass:setBindGroup(2, rubble.instGroup)
     local lod = q and q.pocketRocks and q.pocketRocks.lods[1] or 6
     for v, shape in ipairs(shapes) do

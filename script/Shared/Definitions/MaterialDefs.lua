@@ -33,7 +33,7 @@ MaterialType {
 
 ---@class Materials
 ---@field AsteroidProc MaterialType
--- A procedural asteroid (AsteroidProcMesh): surfA..C per variant, written by
+-- A procedural asteroid (AsteroidProcMesh): surfA..E per variant, written by
 -- AsteroidProcMesh.writeSurface (the defaults are a plain S-type rock).
 MaterialType {
     name     = "AsteroidProc",
@@ -41,12 +41,13 @@ MaterialType {
     state    = { blend = BlendMode.Disabled },
     defaults = {
         surfA = Vec4f(1.0, 0.0, 0.5, 0.0),
-        surfB = Vec4f(0.62, 0.52, 0.40, 0.9),
-        surfC = Vec4f(0.70, 0.60, 0.47, 0.0),
+        surfB = Vec4f(0.178, 0.157, 0.133, 0.9),
+        surfC = Vec4f(0.196, 0.169, 0.139, 0.0),
+        surfD = Vec4f(0.5, 0.3, 0.5, 10000),
+        surfE = Vec4f(0.4, 0.4, 0.6, 0.35),
         veinXform = Vec4f(0, 0, 0, 0),
     },
     textures = {
-        texDiffuse = { tex = Cache.Texture('rock') },
         texVeins   = { sampler = Samplers.LinearClamp }, -- AsteroidOre.writeMaterial sets it
     },
 }

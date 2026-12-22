@@ -7,7 +7,7 @@
 ---
 ---   local spec = AsteroidProcMesh.roll(seed, { sizeClass = "medium" })
 ---   local lodMesh = AsteroidProcMesh.generate(spec)
----   AsteroidProcMesh.writeSurface(params, spec) -- surfA/surfB/surfC of a material
+---   AsteroidProcMesh.writeSurface(params, spec) -- surfA..surfE of a material
 
 local QuickProfiler = require('Shared.Tools.QuickProfiler')
 local FrameScheduler = require('Shared.Tools.FrameScheduler')
@@ -197,6 +197,7 @@ function shapes.chunk(rng, s, big)
     -- A little crag on the faces: they read as rock, not cut stone
     s.crag = { range(rng, 0.02, 0.05), range(rng, 2.0, 3.5), 4, 2.0 }
     if rng:getUniform() < 0.25 then s.strata = { range(rng, 0.006, 0.012), range(rng, 4, 8) } end
+    s.brokenBy = { faces = { 0.0, 0.0 }, step = { 0.02, 0.036 }, freq = { 3.5, 6 } }
 end
 
 function shapes.crag(rng, s, big)
@@ -221,6 +222,7 @@ function shapes.crag(rng, s, big)
     s.bump = { range(rng, 0.006, 0.012), range(rng, 4, 7) }
     s.cuts = math.floor(range(rng, 1, 4.99))
     s.chipCount = { math.floor(range(rng, 16, 32)), 0.04, 0.2, { 0.04, 0.16 } }
+    s.brokenBy = { faces = { 0.1, 0.25 }, step = { 0.014, 0.028 }, freq = { 4, 7 } }
 end
 
 function shapes.slab(rng, s, big)
@@ -240,6 +242,7 @@ function shapes.slab(rng, s, big)
     s.chipCount = { math.floor(range(rng, 20, 40)), 0.05, 0.28, { 0.04, 0.14 } }
     -- Plates split along their bedding: ledges on the broad faces
     if rng:getUniform() < 0.5 then s.strata = { range(rng, 0.006, 0.014), range(rng, 4, 9), "flat" } end
+    s.brokenBy = { faces = { 0.0, 0.0 }, step = { 0.016, 0.028 }, freq = { 4, 7 } }
 end
 
 function shapes.rubble(rng, s, big)
@@ -265,6 +268,7 @@ function shapes.rubble(rng, s, big)
     s.bump = { range(rng, 0.012, 0.022), range(rng, 4, 6) }
     s.cuts = math.floor(range(rng, 0, 2.99))
     s.chipCount = { math.floor(range(rng, 8, 20)), 0.04, 0.16, { 0.04, 0.14 } }
+    s.brokenBy = { faces = { 0.3, 0.5 }, step = { 0.012, 0.024 }, freq = { 5, 8 } }
 end
 
 function shapes.binary(rng, s, big)
@@ -283,6 +287,7 @@ function shapes.binary(rng, s, big)
         s.lobes[#s.lobes + 1] = lobe(base.c[1] + dx * base.a[1] * 0.8, base.c[2] + dy * base.a[2] * 0.8,
             base.c[3] + dz * base.a[3] * 0.8, r, r * range(rng, 0.6, 1), r * range(rng, 0.5, 0.9), randQuat(rng))
     end
+    s.neck = { 2, 0.5 }
     s.lobeK = range(rng, 0.12, 0.25)
     s.deform = { range(rng, 0.07, 0.12), range(rng, 1.2, 1.8) }
     s.warp = range(rng, 0.06, 0.14)
@@ -294,6 +299,7 @@ function shapes.binary(rng, s, big)
     if rng:getUniform() < 0.4 then s.ridge = { range(rng, 0.01, 0.025), range(rng, 2, 4) } end
     s.cuts = math.floor(range(rng, 1, 3.99))
     s.chipCount = { math.floor(range(rng, 12, 28)), 0.04, 0.2, { 0.04, 0.14 } }
+    s.brokenBy = { faces = { 0.2, 0.4 }, step = { 0.014, 0.028 }, freq = { 4, 7 } }
 end
 
 function shapes.elongated(rng, s, big)
@@ -309,6 +315,7 @@ function shapes.elongated(rng, s, big)
         s.lobes[#s.lobes + 1] = lobe(t * L, bend * (t * t - 0.35), twist * t,
             r * range(rng, 1.0, 1.4), r * range(rng, 0.7, 1), r * range(rng, 0.55, 0.85), randQuat(rng))
     end
+    s.neck = { n, 0.8 }
     s.lobeK = range(rng, 0.15, 0.25)
     s.deform = { range(rng, 0.08, 0.14), range(rng, 1.2, 2.0) }
     s.warp = range(rng, 0.08, 0.18)
@@ -322,6 +329,7 @@ function shapes.elongated(rng, s, big)
     s.ridge = { range(rng, 0.01, 0.03), range(rng, 1.5, 3.5) }
     s.cuts = math.floor(range(rng, 1, 3.99))
     s.chipCount = { math.floor(range(rng, 14, 30)), 0.04, 0.22, { 0.04, 0.14 } }
+    s.brokenBy = { faces = { 0.2, 0.4 }, step = { 0.014, 0.028 }, freq = { 4, 7 } }
 end
 
 function shapes.cratered(rng, s, big)
@@ -347,6 +355,7 @@ function shapes.cratered(rng, s, big)
     s.ejecta = true
     s.cuts = math.floor(range(rng, 1, 3.99) * (1 - 0.5 * big))
     s.chipCount = { math.floor(range(rng, 6, 16)), 0.04, 0.16, { 0.04, 0.12 } }
+    s.brokenBy = { faces = { 0.15, 0.3 }, step = { 0.012, 0.024 }, freq = { 4, 7 } }
 end
 
 function shapes.shard(rng, s, big)
@@ -370,6 +379,7 @@ function shapes.shard(rng, s, big)
     s.fracture = { range(rng, 0.006, 0.014), range(rng, 2, 3.5), range(rng, 0.03, 0.06) }
     s.ridge = { range(rng, 0.008, 0.02), range(rng, 3, 5) }
     s.chipCount = { math.floor(range(rng, 24, 44)), 0.04, 0.25, { 0.04, 0.16 } }
+    s.brokenBy = { faces = { 0.0, 0.0 }, step = { 0.022, 0.04 }, freq = { 3, 5 } }
 end
 
 function shapes.metallic(rng, s, big)
@@ -399,31 +409,86 @@ function shapes.metallic(rng, s, big)
     s.cuts = math.floor(range(rng, 0, 2.99))
     s.bevel = 0.05
     s.chipCount = { math.floor(range(rng, 6, 14)), 0.04, 0.14, { 0.04, 0.1 } }
+    s.brokenBy = { faces = { 0.05, 0.15 }, step = { 0.004, 0.01 }, freq = { 3, 5 } }
 end
 
---- The surface of a rock of `composition` (colours, regolith, veins, ice), rolled
---- from `seed`; `albedo` scales its brightness (a field profile's).
+--- The lobes' and planes' signed distance at p (negative inside, about).
+local function hullDist(s, x, y, z)
+    local d = 1e9
+    for _, l in ipairs(s.lobes) do
+        d = math.min(d, (lobeLevel(l, x, y, z) - 1) * math.min(l.a[1], l.a[2], l.a[3]))
+    end
+    for _, pl in ipairs(s.planes) do d = math.max(d, x * pl[1] + y * pl[2] + z * pl[3] - pl[4]) end
+    return d
+end
+
+--- Boulders and rubble that the cut planes left hanging in the open, pulled in until they lie on the rock.
+local function settle(s)
+    for _, list in ipairs { s.rubble, s.boulderList } do
+        for _, b in ipairs(list) do
+            for _ = 1, 60 do
+                if hullDist(s, b[1], b[2], b[3]) < -0.15 * b[4] then break end
+                b[1], b[2], b[3] = b[1] * 0.97, b[2] * 0.97, b[3] * 0.97
+            end
+        end
+    end
+end
+
+--- Necks (`s.necks`, lobes) from each of the first lobes to the next, so the rock is one piece where they do
+--- not reach each other. `s.neck`: how many lobes, and a neck's thickness by the thinner lobe's.
+local function bridge(s)
+    s.necks = {}
+    if not s.neck then return end
+    for i = 1, s.neck[1] - 1 do
+        local a, b = s.lobes[i], s.lobes[i + 1]
+        local dx, dy, dz = b.c[1] - a.c[1], b.c[2] - a.c[2], b.c[3] - a.c[3]
+        local len = math.sqrt(dx * dx + dy * dy + dz * dz)
+        -- Its long axis from one middle to the other
+        local r = s.neck[2] * math.min((a.a[1] + a.a[2] + a.a[3]) / 3, (b.a[1] + b.a[2] + b.a[3]) / 3)
+        local ux, uy, uz = dx / len, dy / len, dz / len
+        -- The shortest turn from x onto the spine
+        local w = 1 + ux
+        local ql = math.sqrt(w * w + uy * uy + uz * uz)
+        local q = ql > 1e-4 and { 0, -uz / ql, uy / ql, w / ql } or { 0, 0, 1, 0 }
+        s.necks[#s.necks + 1] = lobe((a.c[1] + b.c[1]) / 2, (a.c[2] + b.c[2]) / 2, (a.c[3] + b.c[3]) / 2,
+            math.max(0.65 * len, r), r, 0.85 * r, q)
+    end
+end
+
+--- The surface of a rock of `composition` (colours, regolith, metal, ice) and `archetype` (its ground:
+--- stones, craters, blocks, dust), rolled from `seed`; `albedo` scales its brightness (a field
+--- profile's).
 ---@param seed integer
 ---@param composition string "C"|"S"|"M"|"D"
 ---@param albedo number|nil
+---@param archetype string|nil "chunk" when nil
 ---@return table surface
-function AsteroidProcMesh.rollSurface(seed, composition, albedo)
+function AsteroidProcMesh.rollSurface(seed, composition, albedo, archetype)
     local comp = cfg().compositions[composition]
+    local ground = cfg().grounds[archetype or "chunk"]
     local srng = RNG.Create(seed * 131 + 17)
     local j = comp.jitter
     local function tint(t)
         local k = 1 + range(srng, -j, j) * 2
         return { t[1] * k * (1 + range(srng, -j, j)), t[2] * k * (1 + range(srng, -j, j)), t[3] * k * (1 + range(srng, -j, j)) }
     end
+    local function draw(r) return range(srng, r[1], r[2]) end
     return {
         compId = comp.id,
         seed = srng:getUniformRange(0, 100),
-        regolith = range(srng, comp.regolithAmount[1], comp.regolithAmount[2]),
-        veins = range(srng, comp.veins[1], comp.veins[2]),
+        regolith = draw(comp.regolithAmount) * draw(ground.regolith),
+        metal = draw(comp.metal),
         rock = tint(comp.rock),
-        albedo = range(srng, comp.albedo[1], comp.albedo[2]) * (albedo or 1),
+        albedo = draw(comp.albedo) * (albedo or 1),
         regolithTint = tint(comp.regolith),
-        ice = range(srng, comp.ice[1], comp.ice[2]),
+        ice = draw(comp.ice),
+        boulders = draw(ground.boulders),
+        craters = draw(ground.craters),
+        blocks = draw(ground.blocks),
+        tone = draw(comp.tone),
+        streaks = draw(comp.streaks),
+        fresh = draw(comp.fresh),
+        craterDepth = draw(ground.craterDepth),
     }
 end
 
@@ -912,6 +977,8 @@ function AsteroidProcMesh.roll(seed, opts)
         local floorF = math.min(1, r / 0.25) * range(shapeRng, 0.5, 1.0)
         -- Large craters are shallower for their size
         if r > 0.2 then depth = depth * 0.7 end
+        -- and their rims lower: one that stands off a rock no bigger than the crater is a thin shell
+        rim = rim * math.min(1, 0.14 / r)
         s.craterShape[i] = { depth, rim, rimW, floorF }
     end
 
@@ -940,7 +1007,16 @@ function AsteroidProcMesh.roll(seed, opts)
         s.carve = rollCarve(seed, s, carveOptions(opts.carve), reach, 0.97 / s.fit)
     end
 
-    local surface = AsteroidProcMesh.rollSurface(seed, composition, opts.albedo)
+    -- How the surface is broken, on a stream of its own, and the loose parts put right: after the fit
+    -- and the cave, which like the veins are laid out over the lobes, planes and craters as rolled
+    local extraRng = RNG.Create(seed * 53 + 29)
+    settle(s)
+    bridge(s)
+    s.broken = { range(extraRng, table.unpack(s.brokenBy.faces)), range(extraRng, table.unpack(s.brokenBy.step)),
+        range(extraRng, table.unpack(s.brokenBy.freq)) }
+    s.brokenBy = nil
+
+    local surface = AsteroidProcMesh.rollSurface(seed, composition, opts.albedo, archetype)
 
     return {
         seed = seed,
@@ -1106,7 +1182,8 @@ local function buildParams(shader, spec)
     local T = shader:blockType('Params')
     local p = T()
     local s = spec.shape
-    vec4(p.frame, s.fit, #s.lobes, s.lobeK, s.deform[1])
+    vec4(p.frame, s.fit, #s.lobes + #s.necks, s.lobeK, s.deform[1])
+    vec4(p.broken, s.broken[1], s.broken[2], s.broken[3])
     local chips = s.chips or {}
     local nChips = math.min(MAX_CHIPS, #chips)
     if s.strata then
@@ -1118,12 +1195,13 @@ local function buildParams(shader, spec)
         set4(p.chips, (i - 1) * 2, { c[1], c[2], c[3], c[4] })
         set4(p.chips, (i - 1) * 2 + 1, { c[5], c[6], c[7], c[8] })
     end
-    for i, l in ipairs(s.lobes) do
-        local b = (i - 1) * 3
-        set4(p.lobes, b, { l.c[1], l.c[2], l.c[3], 0 })
-        set4(p.lobes, b + 1, { l.a[1], l.a[2], l.a[3], 0 })
-        set4(p.lobes, b + 2, l.q)
+    local function putLobe(i, l)
+        set4(p.lobes, i * 3, { l.c[1], l.c[2], l.c[3], 0 })
+        set4(p.lobes, i * 3 + 1, { l.a[1], l.a[2], l.a[3], 0 })
+        set4(p.lobes, i * 3 + 2, l.q)
     end
+    for i, l in ipairs(s.lobes) do putLobe(i - 1, l) end
+    for i, l in ipairs(s.necks) do putLobe(#s.lobes + i - 1, l) end
     local nPlanes = math.min(MAX_PLANES, #s.planes)
     local nRubble = math.min(MAX_RUBBLE, #s.rubble)
     local nCraters = math.min(MAX_CRATERS, #s.craterList)
@@ -1385,13 +1463,19 @@ function AsteroidProcMesh.caveFrame(spec, xform)
     }
 end
 
---- Write the spec's surface into a params block with `surfA`, `surfB`, `surfC`
---- (the asteroid_proc materials' MaterialParams, or the belt's InstanceParams).
+-- Metres in a game unit: the ground's stones are sized by the metre.
+local metresPerUnit
+
+--- Write the spec's surface into a params block with `surfA` to `surfE` (include/asteroid_surface.glsl:
+--- the asteroid_proc materials' MaterialParams, the belt's InstanceParams, the debris' blocks).
 function AsteroidProcMesh.writeSurface(p, spec)
+    metresPerUnit = metresPerUnit or 1 / require("Config.Gen.UniverseScaleConfig"):toGameUnits(1, "starSystem")
     local s = spec.surface
-    vec4(p.surfA, s.compId, s.seed, s.regolith, s.veins)
+    vec4(p.surfA, s.compId, s.seed, s.regolith, s.metal)
     vec4(p.surfB, s.rock[1], s.rock[2], s.rock[3], s.albedo)
     vec4(p.surfC, s.regolithTint[1], s.regolithTint[2], s.regolithTint[3], s.ice)
+    vec4(p.surfD, s.boulders, s.craters, s.blocks, metresPerUnit)
+    vec4(p.surfE, s.tone, s.streaks, s.fresh, s.craterDepth)
 end
 
 --- A one-line description of a spec (logs, the showcase's labels).

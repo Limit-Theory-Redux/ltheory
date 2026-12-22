@@ -42,7 +42,7 @@ Config.gen.asteroids = {
     -- Chips and strata per size class (x the archetype's own): at small sizes they read as noise
     detail = { small = 0.35, medium = 1.0, large = 1.0 },
     -- Bump to regenerate the procedural disk cache after a generator change
-    cacheVersion = 2,
+    cacheVersion = 4,
     -- A carved cave (`roll(seed, { carve = ... })`; a carve table overrides any of these). Lengths
     -- are in the rock's own units (about 1 across its lobes): a mouth on the surface, a bent tunnel
     -- of `capsules` capsules to a chamber deep near the middle, and thin light shafts from the
@@ -96,18 +96,49 @@ Config.gen.asteroids = {
         metallic  = { M = 1 },
     },
 
-    -- Surface per composition, near real asteroid albedos (C ~0.05-0.1, S ~0.15-0.25, M ~0.2)
-    -- so rocks read dark against the sky. rock/regolith: linear tints (each variant jitters them by
-    -- `jitter`); albedo scales the rock; regolith/veins/ice: amount ranges.
+    -- Surface per composition, near real asteroid albedos (C ~0.04-0.08, S ~0.15-0.2, M ~0.15, D ~0.05)
+    -- and nearly as grey: S and D only a little red. rock/regolith: linear tints (each variant jitters
+    -- them by `jitter`); albedo scales both. Amount ranges, 0..1: regolithAmount (x the ground's), ice
+    -- (frost in the shade), metal (the faces of blocks that are bare metal), tone (how much stones differ in
+    -- brightness: C bodies mix dark and bright ones), streaks (down steep ground, where dust slid
+    -- off), fresh (how bright rock a young crater laid open is).
     compositions = {
-        C = { id = 0, rock = { 0.11, 0.105, 0.10 }, regolith = { 0.13, 0.12, 0.11 }, albedo = { 0.70, 0.88 },
-              regolithAmount = { 0.5, 0.9 }, veins = { 0.0, 0.0 }, ice = { 0.0, 0.0 }, jitter = 0.04 },
-        S = { id = 1, rock = { 0.24, 0.20, 0.16 }, regolith = { 0.27, 0.23, 0.18 }, albedo = { 0.75, 0.88 },
-              regolithAmount = { 0.3, 0.7 }, veins = { 0.0, 0.15 }, ice = { 0.0, 0.0 }, jitter = 0.06 },
-        M = { id = 2, rock = { 0.20, 0.20, 0.21 }, regolith = { 0.18, 0.17, 0.16 }, albedo = { 0.75, 0.88 },
-              regolithAmount = { 0.1, 0.4 }, veins = { 0.45, 0.85 }, ice = { 0.0, 0.0 }, jitter = 0.03 },
-        D = { id = 3, rock = { 0.12, 0.085, 0.07 }, regolith = { 0.14, 0.10, 0.08 }, albedo = { 0.70, 0.88 },
-              regolithAmount = { 0.3, 0.6 }, veins = { 0.0, 0.0 }, ice = { 0.35, 0.7 }, jitter = 0.05 },
+        C = { id = 0, rock = { 0.044, 0.045, 0.048 }, regolith = { 0.051, 0.051, 0.053 }, albedo = { 0.8, 1.05 },
+              regolithAmount = { 0.5, 0.9 }, metal = { 0.0, 0.0 }, ice = { 0.0, 0.0 }, jitter = 0.03,
+              tone = { 0.7, 1.0 }, streaks = { 0.1, 0.35 }, fresh = { 0.3, 0.6 } },
+        S = { id = 1, rock = { 0.235, 0.182, 0.126 }, regolith = { 0.262, 0.200, 0.136 }, albedo = { 0.8, 1.05 },
+              regolithAmount = { 0.4, 0.85 }, metal = { 0.0, 0.0 }, ice = { 0.0, 0.0 }, jitter = 0.04,
+              tone = { 0.3, 0.6 }, streaks = { 0.3, 0.7 }, fresh = { 0.6, 1.0 } },
+        M = { id = 2, rock = { 0.098, 0.104, 0.110 }, regolith = { 0.105, 0.106, 0.106 }, albedo = { 0.8, 1.05 },
+              regolithAmount = { 0.15, 0.4 }, metal = { 0.7, 1.0 }, ice = { 0.0, 0.0 }, jitter = 0.03,
+              tone = { 0.3, 0.6 }, streaks = { 0.1, 0.3 }, fresh = { 0.4, 0.8 } },
+        D = { id = 3, rock = { 0.052, 0.037, 0.028 }, regolith = { 0.058, 0.042, 0.032 }, albedo = { 0.8, 1.05 },
+              regolithAmount = { 0.5, 0.9 }, metal = { 0.0, 0.0 }, ice = { 0.3, 0.75 }, jitter = 0.04,
+              tone = { 0.4, 0.8 }, streaks = { 0.2, 0.5 }, fresh = { 0.4, 0.8 } },
+    },
+
+    -- The ground per archetype, ranges a rock's surface draws from. boulders: how much of it stones cover
+    -- (0..1); craters: the share of places that hold one; craterDepth: x a crater's radius; blocks:
+    -- how much bare ground is jointed rock (1) rather than rubble (0); regolith: x the composition's.
+    grounds = {
+        chunk     = { boulders = { 0.25, 0.55 }, craters = { 0.15, 0.4 }, craterDepth = { 0.3, 0.42 },
+                      blocks = { 0.7, 1.0 }, regolith = { 0.6, 1.0 } },
+        crag      = { boulders = { 0.4, 0.7 }, craters = { 0.1, 0.3 }, craterDepth = { 0.26, 0.38 },
+                      blocks = { 0.7, 1.0 }, regolith = { 0.6, 1.0 } },
+        slab      = { boulders = { 0.15, 0.45 }, craters = { 0.15, 0.4 }, craterDepth = { 0.28, 0.4 },
+                      blocks = { 0.8, 1.0 }, regolith = { 0.6, 1.0 } },
+        rubble    = { boulders = { 0.8, 1.0 }, craters = { 0.05, 0.2 }, craterDepth = { 0.2, 0.3 },
+                      blocks = { 0.0, 0.3 }, regolith = { 0.6, 1.0 } },
+        binary    = { boulders = { 0.6, 0.9 }, craters = { 0.15, 0.4 }, craterDepth = { 0.22, 0.34 },
+                      blocks = { 0.15, 0.45 }, regolith = { 0.9, 1.3 } },
+        elongated = { boulders = { 0.35, 0.7 }, craters = { 0.35, 0.65 }, craterDepth = { 0.26, 0.38 },
+                      blocks = { 0.2, 0.5 }, regolith = { 0.9, 1.3 } },
+        cratered  = { boulders = { 0.25, 0.55 }, craters = { 0.65, 0.95 }, craterDepth = { 0.3, 0.42 },
+                      blocks = { 0.15, 0.4 }, regolith = { 1.0, 1.4 } },
+        shard     = { boulders = { 0.05, 0.25 }, craters = { 0.05, 0.2 }, craterDepth = { 0.28, 0.4 },
+                      blocks = { 0.9, 1.0 }, regolith = { 0.3, 0.6 } },
+        metallic  = { boulders = { 0.1, 0.35 }, craters = { 0.4, 0.7 }, craterDepth = { 0.36, 0.5 },
+                      blocks = { 0.4, 0.75 }, regolith = { 0.6, 1.0 } },
     },
 
     -- Veins (AsteroidProcMesh.veins): fractures filled with mineral, as real veins are: sets of
@@ -153,17 +184,17 @@ Config.gen.asteroids = {
             -- AS_ORE_LOOKS); looks may share one.
             -- speck: the ore mineral, the bulk of a rich rock's veins (specular hematite, chalcopyrite,
             -- bauxite, beryl, thorianite); kept apart from the rock in brightness, not only in hue
-            SilicateOre  = { index = 0, gangue = { 0.62, 0.60, 0.56 }, speck = { 0.66, 0.64, 0.58 },
+            SilicateOre  = { index = 0, gangue = { 0.40, 0.385, 0.36 }, speck = { 0.34, 0.33, 0.30 },
                              stain = { 0.40, 0.38, 0.34 }, stainAmount = 0.0, in_ = { "C", "S", "D" } },
-            IronOre      = { index = 1, gangue = { 0.55, 0.52, 0.47 }, speck = { 0.50, 0.47, 0.46 }, metal = true,
+            IronOre      = { index = 1, gangue = { 0.34, 0.32, 0.29 }, speck = { 0.40, 0.375, 0.36 }, metal = true,
                              stain = { 0.50, 0.22, 0.08 }, stainAmount = 0.9, in_ = { "M", "S" } },
-            CopperOre    = { index = 2, gangue = { 0.60, 0.58, 0.53 }, speck = { 0.56, 0.40, 0.18 }, metal = true,
-                             stain = { 0.15, 0.42, 0.28 }, stainAmount = 0.8, in_ = { "M", "S" } },
-            AluminumOre  = { index = 3, gangue = { 0.55, 0.50, 0.45 }, speck = { 0.60, 0.44, 0.30 },
+            CopperOre    = { index = 2, gangue = { 0.36, 0.35, 0.32 }, speck = { 0.46, 0.33, 0.15 }, metal = true,
+                             stain = { 0.19, 0.36, 0.28 }, stainAmount = 0.6, in_ = { "M", "S" } },
+            AluminumOre  = { index = 3, gangue = { 0.34, 0.31, 0.28 }, speck = { 0.38, 0.28, 0.20 },
                              stain = { 0.48, 0.32, 0.20 }, stainAmount = 0.6, in_ = { "S", "C" } },
-            BerylliumOre = { index = 4, gangue = { 0.60, 0.60, 0.56 }, speck = { 0.28, 0.55, 0.48 },
+            BerylliumOre = { index = 4, gangue = { 0.38, 0.38, 0.355 }, speck = { 0.19, 0.26, 0.235 },
                              stain = { 0.30, 0.40, 0.32 }, stainAmount = 0.2, in_ = { "C", "D" } },
-            ThoriumOre   = { index = 5, gangue = { 0.58, 0.55, 0.50 }, speck = { 0.07, 0.06, 0.05 },
+            ThoriumOre   = { index = 5, gangue = { 0.36, 0.34, 0.30 }, speck = { 0.030, 0.027, 0.023 },
                              stain = { 0.55, 0.46, 0.16 }, stainAmount = 0.6, in_ = { "D", "M" } },
             -- Volatiles in icy belts: frost along the cracks
             WaterIce     = { index = 6, gangue = { 0.62, 0.68, 0.74 }, speck = { 0.70, 0.76, 0.82 },

@@ -132,7 +132,7 @@ function AsteroidDebrisSystem:currentQuality()
 end
 
 -- Shaders and their parameter block, made on first use
-local rockShader, moteShader, shadowShader, placeShader, placeDebugShader, ParamsType, PlaceType, rockMatGroup
+local rockShader, moteShader, shadowShader, placeShader, placeDebugShader, ParamsType, PlaceType
 ---@type PipelineState
 local PlaceState = { vertex = VertexLayout.Fullscreen }
 -- The star's shadow casters: depth along the light, both faces (RenderCoreSystem:starShadows)
@@ -148,11 +148,6 @@ local function ensureShaders()
     placeDebugShader = Cache.Shader("fullscreen_ndc", "gen/asteroid_debris_place_debug")
     ParamsType = rockShader:blockType("DebrisParams")
     PlaceType = placeShader:blockType("DebrisParams")
-    local rockTex = Cache.Texture('rock')
-    rockTex:genMipmap()
-    local g = BindGroupDesc.Create(rockShader, 1)
-    g:texture('texDiffuse', rockTex:view(), Samplers.LinearMipRepeatAniso)
-    rockMatGroup = Renderer:createBindGroup(g)
 end
 
 -- 0..n-1, copied in runs into the tiers' draw lists
@@ -654,7 +649,6 @@ function AsteroidDebrisSystem:drawRocks(debris)
     local AsteroidProcMesh = require("Core.ECS.Mesh.CelestialObjects.AsteroidProcMesh")
     local pass = Renderer:currentPass()
     pass:setPipeline(Pipelines.get(rockShader, Pipelines.Opaque))
-    pass:setBindGroup(1, rockMatGroup)
     for ti, t in ipairs(debris.tiers) do
         if t.farN > 0 and t.rockGroup then
             pass:setBindGroup(2, t.rockGroup)

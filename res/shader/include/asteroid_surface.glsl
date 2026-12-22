@@ -1,245 +1,291 @@
 #ifndef include_asteroid_surface
 #define include_asteroid_surface
 
+#include color
+#include math
+#include asteroid_ground
+
 /* -- Procedural asteroid surface -------------------------------------------------
-   The colour, roughness and material of a procedural asteroid at an object-space
-   point (AsteroidProcMesh.lua writes the three parameter vectors per variant):
-     surfA  x composition (0 C, 1 S, 2 M, 3 D), y seed, z regolith amount, w veins
+   What a procedural asteroid's surface is at an object-space point: its normal,
+   colour, roughness and material. AsteroidProcMesh.writeSurface writes the
+   parameter vectors per variant (Config.gen.asteroids.compositions and
+   `grounds`):
+     surfA  x composition (0 C, 1 S, 2 M, 3 D), y seed, z regolith amount, w bare metal
      surfB  rgb rock tint, w albedo
      surfC  rgb regolith tint, w ice amount
-   `detail` is the rock texture's luminance at the fragment (asDetail), `ao` the
-   mesh's baked occlusion (1 open, 0 deep).
-   Regolith gathers in hollows and smooths the texture; fresh rock shows on
-   convex edges; veins are thin ridged-noise seams of metal; ice lies in patches
-   and in shadowed hollows.
+     surfD  x boulders, y craters, z blocks (0 loose rubble .. 1 jointed rock), w metres per game unit
+     surfE  x how much stones differ in brightness, y streaks down steep ground, z how bright fresh
+            rock is, w craters' depth (radii)
+
+   Regolith lies on gentle ground, in hollows and on crater floors; steep ground
+   is bare rock, broken into blocks along its joints; stones of every size lie on
+   both, fewer where the dust is deep, more of them the smaller they are (a power
+   law). Craters and blocks are sized by the rock, stones by the metre, and
+   detail goes as fine as the pixels show: each layer fades out as it shrinks
+   to a few of them, so a far rock pays for its broad colour and little else.
+   `ao` is the mesh's baked occlusion (1 open, 0 deep).
 ----------------------------------------------------------------------------- */
 
-/* Blended triplanar weights for an object-space normal: the three projections
-   fade into each other (sharpened so each face still reads one projection), so
-   the texture never breaks along the mesh's triangles. Call sites sample:
-     vec3 w = asTriWeights(vertNormal);
-     texture(t, p.yz) * w.x + texture(t, p.zx) * w.y + texture(t, p.xy) * w.z */
-vec3 asTriWeights(vec3 n) {
-  vec3 w = pow(abs(normalize(n)), vec3(4.0));
-  return w / max(w.x + w.y + w.z, 1e-5);
-}
+struct AsSurface {
+  vec3 n;           // object space
+  vec3 albedo;
+  float rough;
+  float material;
+};
 
-/* The rock texture's detail at point `p` (object space, in the units the texture
-   repeats in), around 1: its luminance over its own average (the last mip). Two
-   frequencies `lo` and `hi` mixed by `t` (frequency-domain mixing, fdm), blended
-   triplanar while `near` > 0; once a pixel covers more of the rock than its fine
-   detail is wide (`near` 0), one projection (the normal's dominant axis) at the
-   low frequency. `n` is the object-space normal. Reads `texDiffuse`: the shader
-   declares it before including this file. Call in uniform control flow (it takes
-   the gradients for the sampling in its branches). */
-float asDetail(vec3 p, vec3 n, float near, float lo, float hi, float t) {
-  vec3 gx = dFdx(p);
-  vec3 gy = dFdy(p);
-  vec3 pLo = lo * p;
-  vec3 lx = gx * lo, ly = gy * lo;
-  vec4 c;
-  if (near > 0.0) {
-    vec3 tw = asTriWeights(n);
-    vec3 pHi = hi * p;
-    vec3 hx = gx * hi, hy = gy * hi;
-    vec4 texLo = textureGrad(texDiffuse, pLo.yz, lx.yz, ly.yz) * tw.x
-               + textureGrad(texDiffuse, pLo.zx, lx.zx, ly.zx) * tw.y
-               + textureGrad(texDiffuse, pLo.xy, lx.xy, ly.xy) * tw.z;
-    vec4 texHi = textureGrad(texDiffuse, pHi.yz, hx.yz, hy.yz) * tw.x
-               + textureGrad(texDiffuse, pHi.zx, hx.zx, hy.zx) * tw.y
-               + textureGrad(texDiffuse, pHi.xy, hx.xy, hy.xy) * tw.z;
-    c = mix(texLo, texHi, t);
-  } else {
-    vec3 an = abs(n);
-    if (an.x >= an.y && an.x >= an.z) c = textureGrad(texDiffuse, pLo.yz, lx.yz, ly.yz);
-    else if (an.y >= an.z) c = textureGrad(texDiffuse, pLo.zx, lx.zx, ly.zx);
-    else c = textureGrad(texDiffuse, pLo.xy, lx.xy, ly.xy);
-  }
-  float texAvg = lum(linear(textureLod(texDiffuse, vec2(0.5), 16.0).xyz));
-  return clamp(lum(linear(c.xyz)) / max(texAvg, 1e-3), 0.0, 2.5);
-}
-
-float asHash(vec3 p3) {
-  p3 = fract(p3 * vec3(0.1031, 0.1030, 0.0973));
-  p3 += dot(p3, p3.yxz + 33.33);
-  return fract((p3.x + p3.y) * p3.z);
-}
-
-float asNoise(vec3 p) {
-  vec3 i = floor(p);
-  vec3 f = fract(p);
-  f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(mix(asHash(i + vec3(0, 0, 0)), asHash(i + vec3(1, 0, 0)), f.x),
-                 mix(asHash(i + vec3(0, 1, 0)), asHash(i + vec3(1, 1, 0)), f.x), f.y),
-             mix(mix(asHash(i + vec3(0, 0, 1)), asHash(i + vec3(1, 0, 1)), f.x),
-                 mix(asHash(i + vec3(0, 1, 1)), asHash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
-}
-
-float asFbm(vec3 p, int octaves) {
+// Smooth noise around 0.5 (0..1) at `freq` over p, `octaves` of it: each fades to its mean, and is left
+// out, as it becomes finer than the pixels (`px` of p wide).
+float asFbm(vec3 p, float freq, int octaves, float px, uint salt) {
   float a = 0.0, w = 0.5, tw = 0.0;
-  for (int i = 0; i < 6; i++) {
+  for (int i = 0; i < 5; i++) {
     if (i >= octaves) break;
-    a += w * asNoise(p);
+    float seen = 1.0 - smoothstep(0.25, 0.6, px * freq);
+    if (seen > 0.0) a += w * seen * gradNoise(p * freq, salt + uint(i));
     tw += w;
     w *= 0.5;
-    p = p * 2.07 + vec3(13.1, 7.3, 3.9);
+    freq *= 2.13;
   }
-  return a / tw;
+  return 0.5 + 0.5 * a / tw;
 }
 
-/* Relief finer than the mesh, in object units (the rock's radius is 1): ridged
-   crests, grit and pits. Shading only (asBump), so it costs no vertices. */
-float asRelief(vec3 p) {
-  float ridge = 1.0 - abs(2.0 * asNoise(p * 9.0) - 1.0);
-  float grit = asFbm(p * 28.0, 3);
-  float pits = smoothstep(0.75, 0.9, asNoise(p * 55.0));
-  return 0.008 * ridge * ridge + 0.004 * grit - 0.002 * pits;
+// Three planes the rock breaks along, about square to each other, by its salt.
+mat3 asJoints(uint salt) {
+  vec3 h = cellHash(vec3(3.0, 5.0, 7.0), salt) * 2.0 - 1.0;
+  vec3 k = cellHash(vec3(11.0, 2.0, 5.0), salt) * 2.0 - 1.0;
+  vec3 a = normalize(h + vec3(1e-3));
+  vec3 b = normalize(cross(a, k + vec3(0.0, 2e-3, 0.0)));
+  return mat3(a, normalize(b + 0.25 * k), normalize(cross(a, b) - 0.2 * h));
 }
 
-/* N tilted by the slope of the height h (world units) across the pixel
-   (screen-space derivatives: bump mapping without tangents). */
-vec3 asBump(vec3 N, vec3 worldPos, float h) {
-  vec3 dpdx = dFdx(worldPos);
-  vec3 dpdy = dFdy(worldPos);
-  float dhdx = dFdx(h);
-  float dhdy = dFdy(h);
-  vec3 r1 = cross(dpdy, N);
-  vec3 r2 = cross(N, dpdx);
-  float det = dot(dpdx, r1);
-  if (abs(det) < 1e-12) return N;
-  vec3 grad = sign(det) * (dhdx * r1 + dhdy * r2);
-  return normalize(abs(det) * N - grad);
-}
-
-void asteroidSurface(vec3 p, float detail, float ao, vec4 surfA, vec4 surfB, vec4 surfC,
-                     out vec3 albedo, out float roughness, out float material) {
-  vec3 sp = p + vec3(surfA.y, surfA.y * 1.7, surfA.y * 0.6);
-  float comp = surfA.x;
-
-  // Rock: the tint, mottled at large scale, carrying the texture's detail
-  float mottle = asFbm(sp * 1.6, 3);
-  float bands = asNoise(vec3(sp.x * 0.6, sp.y * 4.5, sp.z * 0.6)); // faint strata
-  vec3 rock = surfB.rgb * surfB.w * (0.75 + 0.5 * mottle) * (0.9 + 0.2 * bands);
-  vec3 c = rock * detail;
-
-  // Regolith: dust in hollows and on gentle ground; fresh rock on convex edges
-  float hollow = saturate((0.85 - ao) * 2.5);
-  float n = asFbm(sp * 5.0, 3);
-  float reg = surfA.z * smoothstep(0.25, 0.75, 0.55 * hollow + 0.6 * n + 0.15 * surfA.z);
-  vec3 dust = surfC.rgb * surfB.w * (0.85 + 0.3 * mottle) * mix(detail, 1.0, 0.6);
-  c = mix(c, dust, reg);
-  roughness = 1.0;
-  material = Material_Diffuse;
-
-  // Metal veins: seams where ridged noise crests (wider and more of them on M-types)
-  if (surfA.w > 0.0) {
-    // Thin seams: where two noise fields cross their middles (a network, not blotches)
-    float v = abs(asNoise(sp * 2.6 + 11.0) - 0.5) + 0.35 * abs(asNoise(sp * 7.0 + 3.0) - 0.5);
-    float width = mix(0.006, 0.025, surfA.w);
-    float vein = (1.0 - smoothstep(width * 0.5, width, v)) * (1.0 - 0.7 * reg);
-    // Flecks of metal in M-type rock between the seams
-    if (comp > 1.5 && comp < 2.5) {
-      vein = max(vein, step(0.82, asNoise(sp * 38.0)) * 0.8 * (1.0 - reg));
-    }
-    vec3 metal = vec3(0.40, 0.38, 0.35) * (0.8 + 0.3 * detail);
-    c = mix(c, metal, vein);
-    if (vein > 0.5) {
-      material = Material_Metal;
-      roughness = 0.35;
-    }
-  }
-
-  // Ice: patches, thicker in the hollows
-  if (surfC.w > 0.0) {
-    float patchN = asFbm(sp * 2.4 + 50.0, 4);
-    // Frost in the hollows first, patches on open ground only on the icier rocks
-    float ice = smoothstep(0.74 - 0.08 * surfC.w, 0.8 - 0.08 * surfC.w, patchN + 0.25 * hollow);
-    vec3 iceC = vec3(0.42, 0.46, 0.50) * (0.85 + 0.15 * detail);
-    ice *= 0.7;
-    c = mix(c, iceC, ice);
-    roughness = mix(roughness, 0.5, ice);
-  }
-
-  albedo = c;
-}
-
+#ifndef AS_NO_ORE
 /* -- Ore -----------------------------------------------------------------------
-   Ore veins as they show in real rock: fractures filled with the ore mineral
-   (hematite, chalcopyrite, bauxite, beryl...) with pale gangue (quartz, calcite)
-   through it, the more gangue the poorer the rock; metallic ores with a sheen;
-   and an oxidation stain spreading round the vein (rust round iron, malachite
-   round copper). `vein` is the rock's vein
-   volume (AsteroidProcMesh.bakeVeins) at the point: x the signed distance across
-   the nearest vein in its half-thicknesses (the vein where |x| < 1), y the
-   distance to it in rock units, z how sharply the surface cuts it (0 where the
-   sheet lies along the surface: there it would smear into maze-like bands).
+   Ore as it shows in real rock: seams along fractures, swelling to lenses and
+   pinching out, stepping aside at the cracks between blocks, the ore mineral
+   with pale gangue through it (more of it the poorer the rock), the rock beside
+   them stained by oxidation. Dust and stones cover them where they lie deep;
+   ore lies strewn through the broken ground about the seams, which shows from farther off. The rock's vein
+   volume (AsteroidProcMesh.bakeVeins) holds x the signed distance across the nearest vein in its half-
+   thicknesses (the vein where |x| < 1) and y the distance to it in rock units.
      oreA  rgb the ore mineral's colour, w richness (0 none)
-     oreB  x metallic (its specks glint), y the stain's strength
+     oreB  x metallic, y the stain's strength
      oreC  rgb the stain's colour
-     oreD  rgb the vein's fill (gangue) */
-// A vein's edge wobbles a little; less where the surface cuts it at a slant (z), or
-// the wobble would meander across the wide band its edge spans there
-/* How strongly the veins show here (0..1): broad patches where they swell full and
-   others where they pinch out into the rock, so no vein runs evenly end to end. */
-float asVeinStrength(vec3 sp) {
-  float s = asFbm(sp * 2.4 + 71.0, 3) + 0.35 * (asNoise(sp * 7.1 + 37.0) - 0.5);
-  return smoothstep(0.26, 0.66, s);
+     oreD  rgb the vein's fill (gangue)
+     xform the mesh in its vein volume: xyz centre, w scale (0: no veins) */
+struct AsOre {
+  vec4 a;
+  vec4 b;
+  vec4 c;
+  vec4 d;
+  vec4 xform;
+};
+
+// The vein volume at the point `p` (object space). `texVeins` is the including shader's.
+vec2 asVein(vec3 p, vec4 xform) {
+  return textureLod(texVeins, 0.5 * (p / xform.w + xform.xyz) + 0.5, 0.0).xy;
 }
 
-float asVeinDist(vec3 sp, vec3 vein, float near) {
-  // Thinner where the vein is weak, a little ragged everywhere
-  float pinch = (0.75 + 0.5 * asNoise(sp * 5.3 + 9.0)) * mix(0.3, 1.0, asVeinStrength(sp));
-  return abs(vein.x) / pinch + 0.12 * (asFbm(sp * 17.0, 2) - 0.5) * near * vein.z;
+void asOre(inout AsSurface s, inout AsGround g, vec3 p, vec3 px, vec3 py, float foot, float dust, float stoneId,
+           float grit, AsOre ore, uint salt) {
+  float rich = ore.a.w;
+  if (rich <= 0.0 || ore.xform.w <= 0.0) return;
+  // Seams wander at a scale finer than their baked paths, and step aside from block to block
+  float seen = asSeen(0.1, foot);
+  vec3 q = p;
+  if (seen > 0.0) {
+    vec4 w1 = gradNoiseDAt(floor(p * 4.3), fract(p * 4.3), salt + 201u);
+    vec4 w2 = gradNoiseDAt(floor(p * 13.0), fract(p * 13.0), salt + 202u);
+    q += seen * (0.006 * w1.yzw + 0.0025 * w2.yzw) + g.shift;
+  }
+  vec2 v = asVein(q, ore.xform);
+  float reach = 0.035 + 0.075 * rich;
+  if (v.y > 2.0 * reach && abs(v.x) > 6.0) return;
+  // How sharply the surface cuts the sheet: where it runs along it there is no seam but a smear
+  float across = max(abs(asVein(q + px, ore.xform).x - v.x), abs(asVein(q + py, ore.xform).x - v.x)) / foot;
+  float cut = smoothstep(20.0, 70.0, across);
+  // Lenses: long stretches pinched out, short ones swollen; their edges broken at every scale the pixels show
+  float lens = smoothstep(0.42, 0.66, asFbm(p, 7.3, 3, foot, salt + 211u));
+  // The ground a vein runs under, wider about the lenses and in a richer rock: broken up, stained along its
+  // cracks, ore strewn through it, and swept barer of dust than the rest. It is what tells an ore rock from afar
+  float patch_ = asFbm(p, 13.0, 4, foot, salt + 221u) + 0.2 * (1.0 - g.gap) + 0.12 * (grit - 0.5);
+  float width = reach * mix(0.45, 1.15, lens);
+  float zone = 1.0 - smoothstep(0.1 * width, width, v.y + 1.6 * width * (0.5 - patch_));
+  float bare = mix(1.0 - 0.85 * smoothstep(0.35, 0.85, dust), 1.0, 0.75 * zone) * (1.0 - 0.8 * g.stone);
+  float tone = lum(s.albedo);
+  float dirt = clamp(0.2 + 4.5 * tone, 0.36, 1.0) * g.shade;  // darker in darker rock: its own dirt is in it
+  float stain = min(0.95 * ore.b.y, 0.7) * zone * (0.35 + 0.65 * bare);
+  s.albedo = mix(s.albedo, ore.c.rgb * clamp(2.6 * tone, 0.11, 0.7), stain);
+  // The seams, never thinner than a pixel sees: fainter instead
+  float ragged = 2.2 * (asFbm(p, 70.0, 3, foot, salt + 216u) - 0.5) + 0.3 * (grit - 0.5);
+  float half_ = mix(0.25, 0.9 + 0.7 * rich, lens);
+  float wide = across * foot;
+  float soft = clamp(0.6 * wide, 0.2, 4.0);
+  float seam = (1.0 - smoothstep(half_ - soft, half_ + soft, abs(v.x) + ragged * half_)) * cut
+             * min(1.0, 1.8 * half_ / max(wide, 1e-3)) * smoothstep(0.0, 0.3, lens)
+             * mix(0.65, 1.0, smoothstep(0.35, 0.6, patch_));
+  // Ore through the broken ground beside them, in specks and blebs; finer than the pixels, their share of it
+  float bleb = asFbm(p, 90.0, 3, foot, salt + 231u) + 0.3 * (grit - 0.5);
+  float speck = mix(smoothstep(0.56, 0.68, bleb), 0.3, smoothstep(0.004, 0.012, foot));
+  float strewn = zone * mix(0.25, 0.9, rich) * mix(0.4, 1.0, lens)
+               * max(speck * (1.0 - g.stone), 0.8 * g.stone * step(0.6, stoneId));
+  float body = max(seam * bare, strewn);
+  if (body <= 0.001) return;
+  // The mineral in blebs and threads through its gangue
+  float share = max(smoothstep(0.66 - 0.3 * rich, 0.78 - 0.3 * rich, bleb), step(seam * bare, strewn));
+  vec3 fill = mix(ore.d.rgb, ore.a.rgb, 0.85 * share) * (0.6 + 0.7 * grit) * dirt;
+  s.albedo = mix(s.albedo, fill, 0.9 * body);
+  s.rough = mix(s.rough, 0.55, body);
+  if (ore.b.x > 0.5 && body * share > 0.45) { s.material = Material_Metal; s.rough = 0.36; }
 }
 
-/* How far a vein stands proud of the rock (object units): the fill weathers out
-   harder than the rock round it. */
-float asVeinRelief(vec3 sp, vec3 vein, vec4 oreA, float near) {
-  if (oreA.w <= 0.0) return 0.0;
-  return (1.0 - smoothstep(0.6, 1.4, asVeinDist(sp, vein, near))) * vein.z * asVeinStrength(sp) * 0.0025;
+#endif
+
+// The widest cell of stones on a rock `metres` in radius (object units): boulders up to a thirtieth of it,
+// and no wider than about 60 m.
+float asStoneCell(float metres) {
+  return min(0.08, 150.0 / max(metres, 1.0));
 }
 
-/* Where to read the vein volume: the point nudged by noise, so veins meander at
-   a scale finer than their baked paths (object units, the rock's radius ~1). */
-vec3 asVeinWarp(vec3 p) {
-  vec3 w1 = vec3(asNoise(p * 3.1 + 5.0), asNoise(p * 3.1 + 17.0), asNoise(p * 3.1 + 29.0)) - 0.5;
-  vec3 w2 = vec3(asNoise(p * 9.7 + 41.0), asNoise(p * 9.7 + 53.0), asNoise(p * 9.7 + 67.0)) - 0.5;
-  return p + 0.03 * w1 + 0.008 * w2;
-}
+/* The surface at p, whose mesh normal is n, for a rock `metres` in radius: `px`, `py` how far p moves
+   from one pixel to the next, `view` the way from there to the eye. `stones` is the widest cell of stones
+   (object units), `most` how many sizes of them. A shader that defines AS_NO_ORE has no veins and passes no
+   `ore`. */
+AsSurface asteroidSurface(vec3 p, vec3 n, vec3 px, vec3 py, vec3 view, float metres, float ao,
+                          vec4 surfA, vec4 surfB, vec4 surfC, vec4 surfD, vec4 surfE,
+#ifndef AS_NO_ORE
+                          AsOre ore,
+#endif
+                          float stones, int most) {
+  AsSurface s;
+  uint salt = uint(max(surfA.y, 0.0) * 64.0) * 16u + 40u;
+  float foot = max(max(length(px), length(py)), 1e-7);
+  // What the layers of cells go by: on ground seen at a slant, a little finer than its longest side
+  float fine = clamp(min(length(px), length(py)), 0.6 * foot, foot);
+  AsGround g = AsGround(n, 0.0, 1.0, 1.0, 0.0, 0.0, vec3(0.0));
 
-/* How sharply the surface cuts a vein: how fast its across-distance changes
-   along the surface (thicknesses per object unit). Call in uniform control flow. */
-float asVeinCut(float across, vec3 objPos) {
-  float g = fwidth(across) / max(length(fwidth(objPos)), 1e-6);
-  return smoothstep(25.0, 80.0, g);
-}
+  // Broad patches: what is dusty and what is bare, and the rock's own mottling
+  float broad = asFbm(p, 2.1, 4, foot, salt + 1u);
 
-void asOre(vec3 sp, vec3 vein, vec4 oreA, vec4 oreB, vec4 oreC, vec4 oreD, float detail, float near,
-           inout vec3 c, inout float rough, inout float material) {
-  if (oreA.w <= 0.0) return;
-  float rich = oreA.w;
-  // The stain: broad and mottled, fading out from the vein over a good stretch of rock
-  float strength = asVeinStrength(sp);
-  float reach = 0.04 + 0.1 * rich;
-  float stain = (1.0 - smoothstep(0.0, reach, vein.y)) * (0.35 + 0.65 * asFbm(sp * 6.5, 3)) * oreB.y
-              * mix(0.25, 1.0, strength);
-  c = mix(c, oreC.rgb * mix(1.0, detail, 0.7), min(1.0, stain));
-  // The vein: the ore mineral, pale gangue through it in streaks and blebs (more of
-  // it in poorer rock), both carrying the rock's texture
-  // Richer rock, fuller veins
-  float width = 0.8 + 0.8 * rich;
-  // A soft edge: the fill thins into the rock rather than stopping at a line
-  float body = 1.0 - smoothstep(0.35 * width, 1.35 * width, asVeinDist(sp, vein, near));
-  body *= body * (3.0 - 2.0 * body) * vein.z * strength;
-  if (body <= 0.0) return;
-  vec3 gangue = oreD.rgb * mix(1.0, detail, 0.6);
-  vec3 ore = oreA.rgb * mix(1.0, detail, 0.6);
-  float blebs = asFbm(sp * 40.0, 2) + 0.15 * (asNoise(sp * 110.0) - 0.5) * near;
-  float oreShare = smoothstep(0.75 - 0.55 * rich, 0.95 - 0.55 * rich, blebs + 0.25);
-  c = mix(c, mix(gangue, ore, oreShare), 0.85 * body);
-  rough = mix(rough, 0.7, body);
-  // Metal ores shine where the ore is (rough enough not to mirror the sky)
-  if (oreB.x > 0.5 && body * oreShare > 0.5) { material = Material_Metal; rough = 0.5; }
+  // Craters, each size a third of the last. A small rock is a splinter too young and hard for many
+  float worn = surfD.y * smoothstep(10.0, 400.0, metres);
+  float cell = 0.5;
+  for (int i = 0; i < 3; ++i) {
+    float seen = asSeen(cell, fine);
+    if (seen <= 0.0 || worn <= 0.0) break;
+    asCraters(g, p, n, cell, worn, surfE.w, seen, salt + 11u + uint(i));
+    cell *= 0.34;
+  }
+
+  // Where dust stays: gentle ground (seen from the middle), hollows, crater floors
+  vec3 up = normalize(p + vec3(0.0, 1e-5, 0.0));
+  float lie = dot(g.n, up);
+  float hollow = saturate((0.88 - ao) * 2.2);
+  float dust = smoothstep(0.3, 0.9, 0.55 * surfA.z + 0.55 * (smoothstep(0.55, 0.97, lie) - 0.5) + 0.3 * hollow
+                          + 0.35 * g.floor_ + 1.5 * (broad - 0.5) + 0.1);
+
+  // Bare rock: broken into blocks along its joints, with long cracks across
+  float bareRock = (1.0 - dust) * surfD.z;
+  mat3 joints = asJoints(salt);
+  if (bareRock > 0.02) {
+    cell = 0.2;
+    for (int i = 0; i < 3; ++i) {
+      float seen = asSeen(cell, fine);
+      if (seen <= 0.0) break;
+      asStones(g, p, view, cell, mix(0.3, -0.06, bareRock), 1.0, 0.3 * surfE.x, joints, 0.6, fine, seen,
+               salt + 41u + uint(i));
+      cell *= 0.4;
+    }
+    float seen = asSeen(0.1, foot);
+    if (seen > 0.0) asCracks(g, p, 0.24, bareRock, seen, salt + 61u);
+    seen = asSeen(0.03, foot);
+    if (seen > 0.0) asCracks(g, p, 0.07, bareRock, seen, salt + 62u);
+  }
+
+  // Stones: the smaller, the more of the ground they cover
+  float level = mix(-0.06, 0.12, dust) + 0.2 * (0.5 - surfD.x) + 0.06 * bareRock;
+  float stoneId = 0.0;
+  cell = stones;
+  for (int i = 0; i < 7; ++i) {
+    float seen = asSeen(cell, fine);
+    if (seen <= 0.0 || i >= most) break;
+    asStones(g, p, view, cell, level + 0.12 * g.stone, surfD.x, surfE.x, joints, 0.0, fine, seen, salt + 71u + uint(i));
+    level -= 0.02;
+    cell *= 0.37;
+  }
+  stoneId = fract(g.shade * 7.31);
+
+  // Grit: the finest relief the pixels hold, octaves of it that hand over to finer ones. Creased on
+  // rock, soft in dust
+  float grit = 0.5;
+  if (foot < 0.012) {
+    float lod = log2(foot * 4.0);
+    float at = floor(lod);
+    float t = lod - at;
+    float hard = saturate(max(1.0 - dust, g.stone));
+    vec3 slope = vec3(0.0);
+    float a = 0.0;
+    for (int i = 0; i < 3; ++i) {
+      float f = exp2(-(at + float(i)));
+      vec4 w = gradNoiseDAt(floor(p * f), fract(p * f), salt + 151u + uint(int(at) + i + 64));
+      float k = i == 0 ? 0.8 * (1.0 - t) : (i == 1 ? mix(1.0, 0.8, t) : t);
+      float crease = clamp(-w.x * 5.0, -1.0, 1.0);
+      slope += k * w.yzw * mix(1.0, crease, 0.6 * hard);
+      a += k * mix(w.x, 0.6 - 2.0 * abs(w.x), hard);
+    }
+    float near = 1.0 - smoothstep(0.006, 0.012, foot);
+    float bump = near * mix(0.05, 0.085, hard);
+    g.n = normalize(g.n - bump * asAlong(slope, g.n));
+    grit = saturate(0.5 + 0.22 * near * a);
+  }
+
+  // Colour: weathered rock and dust near one brightness, fresh rock brighter and less red
+  vec3 rock = surfB.rgb * surfB.w;
+  vec3 soil = surfC.rgb * surfB.w;
+  vec3 c = mix(rock, soil, dust * (1.0 - g.stone));
+  c *= 0.72 + 0.56 * broad;
+  c *= g.shade * (0.82 + 0.36 * grit);
+  // Streaks where dust slid off steep ground
+  float steep = (1.0 - smoothstep(0.45, 0.8, lie)) * surfE.y;
+  if (steep > 0.0) {
+    float streak = asFbm(up + 0.08 * p, 11.0, 2, foot, salt + 171u);
+    c *= 1.0 + 0.9 * steep * (streak - 0.42);
+  }
+  float fresh = g.fresh * surfE.z;
+  c = mix(c, vec3(lum(c)) * vec3(1.0, 0.99, 0.97), 0.4 * fresh) * (1.0 + 0.9 * fresh);
+  s.albedo = c;
+  s.rough = 1.0;
+  s.material = Material_Diffuse;
+
+  // Bare metal: an M-type's steep faces, crater walls and some of its stones, rubbed clean in places
+  if (surfA.w > 0.0) {
+    float metal = 0.5 * surfA.w + 0.9 * (asFbm(p, 4.0, 3, foot, salt + 191u) - 0.5) + 0.35 * (grit - 0.5) - 0.7 * dust
+                + 0.35 * (1.0 - smoothstep(0.5, 0.9, lie)) + 0.3 * g.fresh + 0.3 * g.stone * (stoneId - 0.5);
+    float clean = smoothstep(0.42, 0.7, metal);
+    s.albedo = mix(s.albedo, vec3(0.225, 0.217, 0.205) * g.shade * (0.7 + 0.6 * grit), 0.75 * clean);
+    s.rough = mix(s.rough, 0.5, clean);
+    if (clean > 0.5) s.material = Material_Metal;
+  }
+
+#ifndef AS_NO_ORE
+  asOre(s, g, p, px, py, foot, dust, stoneId, grit, ore, salt);
+#endif
+
+  // Frost: thin, in specks and broken patches with the ground showing through, in the shade of hollows,
+  // between the stones and under their edges
+  if (surfC.w > 0.0) {
+    float shade = 0.4 * hollow + 0.2 * g.floor_ + 0.45 * (1.0 - g.gap) + 0.2 * saturate(0.6 - lie);
+    float rime = shade + 2.2 * (asFbm(p, 7.0, 3, foot, salt + 181u) - 0.5) + 0.3 * (grit - 0.5) - 0.3 * g.stone;
+    float least = 0.75 - 0.35 * surfC.w;
+    if (rime > least - 0.8) {
+      rime += 1.6 * (asFbm(p, 110.0, 3, foot, salt + 186u) - 0.5);
+      float ice = smoothstep(least, 1.15 - 0.3 * surfC.w, rime);
+      s.albedo = mix(s.albedo, vec3(0.29, 0.31, 0.335), 0.55 * ice);
+      s.rough = mix(s.rough, 0.7, ice);
+    }
+  }
+
+  s.albedo *= g.gap;
+  s.n = g.n;
+  return s;
 }
 
 #endif
