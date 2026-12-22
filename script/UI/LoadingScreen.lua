@@ -317,9 +317,16 @@ local function drawForming(c, p, t, alpha)
     if lit > 0 then
         local pulse = 1 + 0.07 * math.sin(t * 1.6) + 0.015 * math.sin(t * 7.3)
         local r = h * 0.085 * lit * pulse
-        DrawEx.Circle(cx, cy, r * 1.6, Color(1.0, 0.62, 0.32, 0.30 * lit * alpha))
-        DrawEx.Circle(cx, cy, r * 0.8, Color(1.0, 0.80, 0.55, 0.65 * lit * alpha))
-        DrawEx.Circle(cx, cy, r * 0.3, Color(1.0, 0.96, 0.88, lit * alpha))
+        -- A corona of faint discs that add up toward the middle, so it falls
+        -- off smoothly into space, then the photosphere and a white-hot core
+        local layers = 28
+        for i = layers, 1, -1 do
+            local k = i / layers
+            DrawEx.Circle(cx, cy, r * (0.3 + 1.2 * k ^ 1.7), Color(1.0, 0.62 + 0.25 * (1 - k), 0.36 + 0.3 * (1 - k),
+                0.032 * lit * alpha))
+        end
+        DrawEx.Circle(cx, cy, r * 0.42, Color(1.0, 0.86, 0.62, 0.55 * lit * alpha))
+        DrawEx.Circle(cx, cy, r * 0.26, Color(1.0, 0.97, 0.90, 0.9 * lit * alpha))
     end
 
     -- An orbit and its planet for each later step

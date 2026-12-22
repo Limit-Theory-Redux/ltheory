@@ -25,7 +25,7 @@ end
 local padBox = 32
 local padLine = 64
 local padPanel = 64
-local padCircle = 64 -- limits circle size to a maximum radius of about 110 without clipping box border
+local padCircle = 64 -- the halo beyond the disc's radius
 local padPoint = 32
 local padRing = 256  -- 128 clips rings when zooming; 1024 doesn't clip at 3840x2160, but murders the frame rate
 local padTri = 32
@@ -59,7 +59,8 @@ end
 ---@param r number
 ---@param color Color
 function DrawEx.Circle(x, y, r, color)
-    local px, py, sx, sy = padAndCenter(padCircle, x, y, r, r)
+    -- The quad spans the whole disc (2r) plus the halo pad, so no radius clips.
+    local px, py, sx, sy = padAndCenter(padCircle, x, y, 2 * r, 2 * r)
     Imm.Shape(Shape.Circle, px, py, sx, sy, tint(color), r)
 end
 
