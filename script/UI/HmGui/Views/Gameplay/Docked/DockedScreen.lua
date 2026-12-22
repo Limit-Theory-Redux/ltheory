@@ -14,6 +14,7 @@ local PlayerTrade = require("Modules.Player.Managers.PlayerTrade")
 local PlayerDockingSystem = require("Modules.Player.Systems.PlayerDockingSystem")
 local Style = require("UI.HmGui.Views.Gameplay.Docked.Style")
 local Cache = require("UI.HmGui.Views.Gameplay.Docked.DockedCache")
+local TextField = require("UI.HmGui.Views.Gameplay.Docked.TextField")
 local Commodities = require("UI.HmGui.Views.Gameplay.Docked.Commodities")
 local Projects = require("UI.HmGui.Views.Gameplay.Docked.Projects")
 local CargoHold = require("UI.HmGui.Views.Gameplay.Docked.CargoHold")
@@ -135,6 +136,7 @@ function DockedScreen.update(station)
     if not station then return end
     visit.creditsAtDock = PlayerManager:credits()
     Cache.clear()
+    TextField.reset()
     message = nil
     ctx.station, ctx.stationName = station, nameOf(station)
     local faction = FactionManager:factionOf(station)
@@ -459,6 +461,7 @@ function DockedScreen.draw()
         end
     end
     if newsOpen then drawNews() end
+    TextField.endFrame()
     Gui:endContainer()
     Gui:endContainer()
     Gui:endContainer()

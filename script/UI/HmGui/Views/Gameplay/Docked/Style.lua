@@ -92,6 +92,7 @@ Style.Icon = {
     Copy = "\u{f0c5}",
     Trash = "\u{f1f8}",
     Bars = "\u{f0c9}",
+    Pencil = "\u{f303}",
 }
 
 -- Colours told apart in charts, one a series (a station's line), in this order.

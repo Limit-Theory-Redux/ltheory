@@ -1780,8 +1780,8 @@ function LimitTheoryRedux:onInput(data)
         elseif self.pauseMenuOpen then
             self:closePauseMenu()
         elseif self:capturesText() then
-            -- Escape leaves the map's search, not the map.
-            self.gameMap:endSearch(true)
+            -- Escape leaves the map's search, not the map; a docked text field reads it itself.
+            if self.mapMode == 2 then self.gameMap:endSearch(true) end
         elseif self.mapMode == 0 and self.player and self.player:isCursorFree() then
             -- Escape steers again with the cursor freed in flight.
             FlightPointer:close(self.player)
@@ -1859,7 +1859,7 @@ function LimitTheoryRedux:onInput(data)
         return
     else
         -- Docked, the cursor is free for the station's market and the ship's keys rest.
-        self.player:setTyping(false)
+        self.player:setTyping(typing)
         self:setDockedView(PlayerDockingSystem:isDocked())
         self.player:setInputBlocked(self.dockedView == true)
         -- A camera mode applied while docked (a menu closed, say) doesn't hide the market's cursor.
@@ -1889,7 +1889,7 @@ function LimitTheoryRedux:handleFilmingInput(realDt)
     PhotoActions.Cinematic:update(realDt)
     PhotoActions.NextShot:update(realDt)
 
-    local free = not self.pauseMenuOpen and self.mapMode == 0
+    local free = self:hasLetterKeys()
     if PhotoActions.Toggle:isPressed() and (free or PhotoModeSystem:isActive()) then
         if CinematicDirector:isActive() then CinematicDirector:stop() end
         PhotoModeSystem:toggle(self.playerShip)

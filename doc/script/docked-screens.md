@@ -16,7 +16,7 @@ HUD. They follow the docked layouts' frame:
 
 Built: every screen but the Scanner database, which the rail lists dimmed (picking it says it is
 not built yet). J (or F) still undocks, as in
-flight.
+flight, but not while a text field is typed in: then the letters are the field's.
 
 ## The commodity exchange
 
@@ -250,6 +250,7 @@ them up.
 | `CargoHold.lua`, `Fleets.lua`, `Contracts.lua`, `Shipyard.lua` | The Cargo hold, Fleets, Contracts and Shipyard screens. |
 | `ShipyardCard.lua` | A ship the Shipyard offers, as a card. |
 | `GlobalMarket.lua`, `GlobalMarketCharts.lua` | The Global market screen, and its charts: prices by station over time, the best trade's route and the price map. |
+| `TextField.lua` | A text the player can type over, and whether one is typed in now. |
 | `DockedCache.lua` | Slow reads (lists that walk the economy, and checks built on them) kept for a quarter second, and emptied the frame after a click. |
 | `Style.lua` | The palette and type, and the pieces the screens are drawn from: chamfered panels, panel heads, column heads, lists that scroll, chips, buttons, value boxes, sliders, the currency mark, money, masses, line charts, balance bars and placeholders. |
 
@@ -277,6 +278,16 @@ every agent, every project, the market's rows, the intel lists) goes through
 after any click, so a change the player makes shows at once. The key names everything the value
 depends on (`"wanted:" .. stationId`). Names come from `EntityName.of(entity, fallback)`, an empty list's
 line from `Style.placeholder`.
+
+### Text the player types
+
+A `TextField` shows a text with a pencil after it. A click puts the cursor in it; Enter or a click
+elsewhere hands what was typed to `commit`, and Escape drops it. Make each field once
+(`TextField.new`) and draw it every frame with the `key` of what the text belongs to: when that
+changes under the player's typing (the ship is lost), what was typed is dropped. `TextField.isTyping`
+says whether one has the keyboard, and the game's `capturesText` reads it: docking and undocking, the
+menus, photo mode and every other key of the game on a letter wait until the field lets go. A new key
+that acts while docked checks `capturesText` too.
 
 ### Adding a screen
 
