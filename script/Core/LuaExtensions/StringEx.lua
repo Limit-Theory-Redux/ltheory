@@ -3,6 +3,9 @@
 ---@class stringlib
 local string = getmetatable('').__index
 
+---@param fmt string
+---@param args unknown[]|string|number|boolean
+---@return string
 function string.__mod(fmt, args)
     if type(args) == 'table' then
         return string.format(fmt, unpack(args))
@@ -11,6 +14,9 @@ function string.__mod(fmt, args)
     end
 end
 
+---@param a string
+---@param b string
+---@return boolean
 function string.beginsWith(a, b)
     local la, lb = #a, #b
     if la < lb then return false end
@@ -24,10 +30,16 @@ function string.capitalize(s)
     return s:sub(1, 1):upper() .. s:sub(2)
 end
 
+---@param a string
+---@param b string
+---@return boolean
 function string.contains(a, b)
     return string.match(a, b) ~= nil
 end
 
+---@param a string
+---@param b string
+---@return boolean
 function string.endsWith(a, b)
     local la, lb = #a, #b
     if la < lb then return false end
@@ -59,10 +71,18 @@ function string.indent(s, prefix)
     return table.concat(lines, '\n')
 end
 
+---@param delim string
+---@param elems (string|number)[]
+---@return string
 function string.join(delim, elems)
     return table.concat(elems, delim)
 end
 
+---@param str string
+---@param format string
+---@param fn fun(...: unknown)
+---@param ... unknown
+---@return string, integer
 function string.parse(str, format, fn, ...)
     local args = { ... }
     return string.gsub(str, format, function(...)
@@ -71,10 +91,17 @@ function string.parse(str, format, fn, ...)
     end)
 end
 
+---@param str string
+---@param src string
+---@param dst string|number|table<string, unknown>|fun(...: string): string?
+---@return string, integer
 function string.replace(str, src, dst)
     return string.gsub(str, src, dst)
 end
 
+---@param str string
+---@param delim string
+---@return string[]
 function string.split(str, delim)
     local result = {}
     local from = 1
@@ -88,6 +115,9 @@ function string.split(str, delim)
     return result
 end
 
+---@param str string
+---@param delim string
+---@return string?, string?
 function string.splitPair(str, delim)
     local first, last = string.find(str, delim)
     if not first then return nil end
@@ -107,6 +137,9 @@ function string.stripPrefix(str, pre)
     return string.sub(str, index)
 end
 
+---@param str string
+---@param pattern string
+---@return string?
 function string.stripTo(str, pattern)
     local _, last = string.find(str, pattern)
     if not last then return nil end

@@ -129,6 +129,8 @@ function TypeT:ensureMeta()
             },
         }
 
+        ---@param table CFFIObject
+        ---@return CFFIPairsIter, CFFIObject, nil
         self.metatable.__pairs = function(table)
             local i = 0
             ---@param data CFFIObject
@@ -144,6 +146,8 @@ function TypeT:ensureMeta()
             return iterator, table, nil
         end
 
+        ---@param table CFFIObject
+        ---@return CFFIIPairsIter, CFFIObject, integer
         self.metatable.__ipairs = function(table)
             ---@param data CFFIObject
             ---@param i integer
@@ -167,6 +171,8 @@ function TypeT:getAlign()
     return ffi.alignof(self.name)
 end
 
+---@param name string
+---@return CFFIField?
 function TypeT:getField(name)
     return self.fieldTable[name]
 end
@@ -186,6 +192,8 @@ function TypeT:getMetatype()
     return self.metatype
 end
 
+---@param name string
+---@return CFFIMethod?
 function TypeT:getMethod(name)
     return self.methods[name]
 end
@@ -195,10 +203,14 @@ function TypeT:getSize()
     return ffi.sizeof(self.name) --[[@as integer]]
 end
 
+---@param name string
+---@return boolean
 function TypeT:hasField(name)
     return self.fieldTable[name] ~= nil
 end
 
+---@param name string
+---@return boolean
 function TypeT:hasMethod(name)
     return self.methods[name] ~= nil
 end
@@ -218,8 +230,8 @@ function TypeT:new()
         for i = 1, #self.onConstruct do self.onConstruct[i](instance) end
         return instance
     end
+    ---@param instance ffi.cdata*
     self.delete = function(instance)
-        ---@cast instance ffi.cdata*
         for i = 1, #self.onDestruct do self.onDestruct[i](instance) end
         MemPool.Dealloc(self.pool, instance)
     end

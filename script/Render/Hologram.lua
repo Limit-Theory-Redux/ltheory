@@ -358,6 +358,7 @@ function Hologram.Create()
 end
 
 --- Its textures, `size` pixels square, made again when the size changes.
+---@param size number
 function HologramObject:resize(size)
     size = math.max(8, math.floor(size + 0.5))
     if size == self.size then return end

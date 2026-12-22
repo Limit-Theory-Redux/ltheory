@@ -48,6 +48,7 @@ function GC.GetPasses()
     return passes
 end
 
+---@param fn fun()
 function GC.RegisterCallback(fn)
     table.insert(callbacks, fn)
 end
@@ -106,6 +107,7 @@ function GC.StepFor(budgetMs, chunkKB)
     return done
 end
 
+---@param fn fun()
 function GC.UnregisterCallback(fn)
     for i = 1, #callbacks do
         if callbacks[i] == fn then table.remove(callbacks, i) end

@@ -1,4 +1,9 @@
+---@param x integer
+---@return integer
 local function fg(x) return 30 + x end
+
+---@param x integer
+---@return integer
 local function bg(x) return 40 + x end
 
 --- The engine, once it is there (this file is loaded before it).
@@ -45,6 +50,7 @@ local styleBadLine     = style(fg(white), bright, bg(black))
 local linesBefore      = 1
 local linesAfter       = 1
 
+---@param e unknown
 local function ErrorHandler(e)
     print()
     styleErrorHeader('ERROR:')

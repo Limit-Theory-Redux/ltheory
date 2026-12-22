@@ -38,18 +38,27 @@ function Namespace.Inject(dst, _dstName, src, srcName)
     end
 end
 
+---@param path string
+---@return table<string, TableVal>
 function Namespace.Load(path)
     local self = requireAll(path)
     rawset(_G, path, self)
     return self
 end
 
+---@param path string
+---@return table<string, TableVal>
 function Namespace.LoadInline(path)
     local self = Namespace.Load(path)
     Namespace.Inject(_G, '_G', self, path)
     return self
 end
 
+---@param dst table<string, TableVal>
+---@param dstName string
+---@param path string
+---@param srcName string
+---@return table<string, TableVal>
 function Namespace.LoadInject(dst, dstName, path, srcName)
     local self = Namespace.Load(path)
     Namespace.Inject(dst, dstName, self, srcName)

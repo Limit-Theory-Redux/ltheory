@@ -1,6 +1,8 @@
 io.stdout:setvbuf('no')
 io.stderr:setvbuf('no')
 
+---@param path string
+---@return string?
 function io.abspath(path)
     local cwd = lfs.currentdir()
     if not cwd then return path end
@@ -10,17 +12,23 @@ function io.abspath(path)
     return abs
 end
 
+---@param path string
+---@return boolean
 function io.exists(path)
     return lfs.attributes(path, 'mode') ~= nil
 end
 
+---@param path string
+---@return boolean
 function io.isdir(path)
     return lfs.attributes(path, 'mode') == 'directory'
 end
 
+---@param path string
+---@return boolean
 function io.islink(path)
     local mode = lfs.attributes(path, 'mode')
-    return mode and mode ~= lfs.symlinkattributes(path, 'mode')
+    return mode ~= nil and mode ~= lfs.symlinkattributes(path, 'mode')
 end
 
 ---@param root string
