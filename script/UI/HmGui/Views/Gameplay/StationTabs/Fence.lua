@@ -48,19 +48,26 @@ function StationTabs.fence(_station, W, H)
     local g = game()
     local cfgH = Config.game.hideouts
     local PirateLord = require("Modules.NPC.PirateLord")
+    local Polities = require("Modules.NPC.Polities")
     local dock = g.docked
     local mine = PirateLord:ownsFence(dock)
-    local fenceRate, contrabandSell, contrabandBuy = PirateLord:fenceRates(dock)
+    local fenceRate, contrabandSell = PirateLord:fenceRates(dock)
     local key = stationKey()
     local hangar = key and PlayerFactories:hangar(key)
     local hold = PlayerCargo:get()
     local now = g.simTime or 0
+    local dockSys = dock and dock.key and tonumber(dock.key:match("^(%d+):")) or nil
+    local dockSystemId = (dock and dock.outpost and dock.outpost.systemId)
+        or (dockSys and math.floor(dockSys)) or g.currentSystemId or 1
+    local sys = g.galaxy and g.galaxy.systems and g.galaxy.systems[dockSystemId]
+    local hostility = Polities:hostilityOf(dockSystemId) or (sys and sys.hostility) or Config.game.hostility.homeLevel
+    local seed = tonumber(g.seed) or 1
     local leftW = math.floor(W * 0.56)
     local rightW = W - leftW - 24
 
     -- What the fence will take: hot goods and contraband, from the hold and
     -- the hangar here
-    ---@type { item: ItemDefinition, units: integer, contraband: boolean, price: integer }[]
+    ---@type { item: ItemDefinition, units: integer, contraband: boolean, price: integer, note: string }[]
     local rows = {}
     ---@type table<integer, boolean>
     local seen = {}
@@ -78,8 +85,18 @@ function StationTabs.fence(_station, W, H)
                     or (StolenGoods.hot(hold, id, now) + StolenGoods.hot(hangar, id, now))
                 if units > 0 then
                     local base = r.item.startEquilibriumPrice or Config.game.trade.defaultPrice
+                    ---@type integer, string
+                    local price, note
+                    if contraband then
+                        local sellPrice, _, mult = PirateLord:contrabandPrices(dock, id, base, seed, dockSystemId, hostility)
+                        price = sellPrice
+                        note = "contraband  ·  " .. PirateLord:contrabandDemandLabel(mult)
+                    else
+                        price = math.max(1, math.floor(base * fenceRate))
+                        note = "hot: stolen"
+                    end
                     rows[#rows + 1] = { item = r.item, units = units, contraband = contraband,
-                        price = math.max(1, math.floor(base * (contraband and contrabandSell or fenceRate))) }
+                        price = price, note = note }
                 end
             end
         end
@@ -89,8 +106,9 @@ function StationTabs.fence(_station, W, H)
     -- A rival clan's hideout can be stormed and taken
     local stormH = (dock and dock.hideout and not mine) and 172 or 0
     StationFrame.panel(leftW, H)
-    StationFrame.titleBar(mine and "YOUR FENCE" or "THE FENCE", string.format("stolen goods at %d%%  ·  contraband at %d%%",
-        math.floor(fenceRate * 100 + 0.5), math.floor(contrabandSell * 100 + 0.5)))
+    StationFrame.titleBar(mine and "YOUR FENCE" or "THE FENCE",
+        string.format("stolen goods at %d%%  ·  contraband base %d%% (local demand)",
+            math.floor(fenceRate * 100 + 0.5), math.floor(contrabandSell * 100 + 0.5)))
     local nameW = leftW - 40 - 90 - 110 - 130 - 130 - 40
     if #rows == 0 then
         StationFrame.empty(leftW, "Nothing to sell", "No hot goods and no contraband in your hold or your storage "
@@ -104,7 +122,7 @@ function StationTabs.fence(_station, W, H)
     for i = first, last do
         local r = rows[i]
         StationFrame.row(StationFrame.CARD, false)
-        StationFrame.itemTwoLine(nameW, r.item, r.contraband and "contraband" or "hot: stolen", 24)
+        StationFrame.itemTwoLine(nameW, r.item, r.note, 24)
         cell(90, grouped(r.units), F.MONO, 14, C.TEXT, RIGHT)
         cell(110, StationFrame.credits(r.price), F.MONO, 14, C.SUB, RIGHT)
         cell(130, StationFrame.credits(r.units * r.price), F.MONO, 15, C.VALUE, RIGHT)
@@ -125,11 +143,12 @@ function StationTabs.fence(_station, W, H)
     Gui:setFixedSize(px(rightW), px(H))
     Gui:setSpacing(px(16))
 
-    -- Contraband for sale: into the hold
+    -- Contraband for sale: explicit tradeable list, into the hold
     ---@type ItemDefinition[]
     local goods = {}
-    for _, def in pairs(Items.byName or {}) do
-        if StolenGoods.isContraband(def.id) then goods[#goods + 1] = def end
+    for _, name in ipairs(cfgH.contrabandForSale or {}) do
+        local def = Items:getByName(name)
+        if def and StolenGoods.isContraband(def.id) then goods[#goods + 1] = def end
     end
     table.sort(goods, function(a, b) return a.id < b.id end)
     ---@type ItemDefinition[]
@@ -200,20 +219,30 @@ function StationTabs.fence(_station, W, H)
     Gui:setPadding(px(StationFrame.BODY_PAD), px(8))
     Gui:setSpacing(px(2))
     for _, def in ipairs(goods) do
-        local price = math.max(1, math.floor((def.startEquilibriumPrice or 100) * contrabandBuy))
+        local _, price, mult = PirateLord:contrabandPrices(
+            dock, def.id, def.startEquilibriumPrice or 100, seed, dockSystemId, hostility)
+        local demandLabel = PirateLord:contrabandDemandLabel(mult)
+        local stock, cap = PirateLord:contrabandStock(key, def.id, now)
         local unitVol = def.volume or def.mass or 1
-        saleRow(def, string.format("%s m³ a unit  ·  you hold %d", grouped(unitVol), hold:count(def.id)), price,
+        saleRow(def, string.format("%s  ·  stock %d/%d  ·  hold %d  ·  %s m³",
+            demandLabel, stock, cap, hold:count(def.id), grouped(unitVol)), price,
             function()
                 for i, n in ipairs({ 1, 5 }) do
-                    if button("BUY " .. n, { width = twoBuy[i], height = 30, size = StationFrame.type.caption }) then
-                        if not PlayerWallet:has(price * n) then
+                    if button("BUY " .. n, { width = twoBuy[i], height = 30, size = StationFrame.type.caption,
+                            enabled = stock >= n }) then
+                        if stock < n then
+                            notify(stock == 0 and "Out of stock."
+                                or string.format("Only %d left in stock.", stock), false)
+                        elseif not PlayerWallet:has(price * n) then
                             notify("Not enough credits.", false)
                         elseif hold:getFreeVolume() < n * unitVol then
                             notify("No room in the hold.", false)
-                        else
+                        elseif PirateLord:takeContrabandStock(key, def.id, n, now) then
                             PlayerWallet:remove(price * n, "Contraband")
                             hold:add(def.id, n)
                             notify(string.format("Bought %d [%s]: in your hold.", n, def.displayName), true, "trade_buy")
+                        else
+                            notify("Out of stock.", false)
                         end
                     end
                 end
