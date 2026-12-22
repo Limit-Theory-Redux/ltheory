@@ -768,6 +768,7 @@
 ---@field public ReadbackTicket_GetWidth fun(p1: ReadbackTicket|ffi.cdata*): integer
 ---@field public ReadbackTicket_Ready fun(p1: ReadbackTicket|ffi.cdata*): boolean
 ---@field public ReadbackTicket_Release fun(p1: ReadbackTicket|ffi.cdata*)
+---@field public ReadbackTicket_TakeData fun(p1: ReadbackTicket|ffi.cdata*): ffi.cdata*
 ---@field public ReadbackTicket_Wait fun(p1: ReadbackTicket|ffi.cdata*, r: Renderer|ffi.cdata*): boolean
 ---@field public RenderPassDesc_Backbuffer fun(p1: RenderPassDesc|ffi.cdata*, width: number, height: number, load: number, r: number, g: number, b: number, a: number)
 ---@field public RenderPassDesc_BackbufferDepth fun(p1: RenderPassDesc|ffi.cdata*, load: number, d: number)

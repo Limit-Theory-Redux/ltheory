@@ -22,6 +22,7 @@ function Loader.defineType()
             bool   ReadbackTicket_Wait      (ReadbackTicket const*, Renderer* r);
             bool   ReadbackTicket_Failed    (ReadbackTicket const*);
             Bytes* ReadbackTicket_Data      (ReadbackTicket const*);
+            Bytes* ReadbackTicket_TakeData  (ReadbackTicket*);
             int    ReadbackTicket_GetWidth  (ReadbackTicket const*);
             int    ReadbackTicket_GetHeight (ReadbackTicket const*);
             void   ReadbackTicket_Release   (ReadbackTicket*);
@@ -44,6 +45,10 @@ function Loader.defineType()
                 failed    = libphx.ReadbackTicket_Failed,
                 data      = function(self)
                     local _instance = libphx.ReadbackTicket_Data(self)
+                    return Core.ManagedObject(_instance, libphx.Bytes_Free)
+                end,
+                takeData  = function(self)
+                    local _instance = libphx.ReadbackTicket_TakeData(self)
                     return Core.ManagedObject(_instance, libphx.Bytes_Free)
                 end,
                 getWidth  = libphx.ReadbackTicket_GetWidth,

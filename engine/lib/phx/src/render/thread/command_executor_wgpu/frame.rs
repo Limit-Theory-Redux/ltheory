@@ -71,12 +71,15 @@ impl WgpuCommandExecutor {
             let index = self.queue.submit([encoder.finish()]);
             self.frame_counters.submits += 1;
             self.diag_submitted();
+            self.map_deferred_reads(index.clone());
             if self.diag.wait {
                 let _ = self.device.poll(wgpu::PollType::Wait {
                     submission_index: Some(index),
                     timeout: Some(Duration::from_secs(10)),
                 });
             }
+        } else if !self.deferred_reads.is_empty() {
+            self.fail_deferred_reads();
         }
         self.recorded = false;
     }

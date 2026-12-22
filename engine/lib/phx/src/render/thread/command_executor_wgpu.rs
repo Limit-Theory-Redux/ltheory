@@ -203,7 +203,9 @@ pub struct WgpuCommandExecutor {
     /// then (a failing device fails every frame).
     gpu_failures: frame::FailureLog,
     pacing_tx: Option<Sender<u64>>,
+    deferred_reads: Vec<readback::WgpuDeferredRead>,
     pending_reads: Vec<readback::WgpuPendingRead>,
+    staging_pool: Vec<wgpu::Buffer>,
     mip_blit: tex::MipBlit,
 
     // === Stats ===
@@ -302,7 +304,9 @@ impl WgpuCommandExecutor {
             slot_done: Default::default(),
             gpu_failures: frame::FailureLog::default(),
             pacing_tx: None,
+            deferred_reads: Vec::new(),
             pending_reads: Vec::new(),
+            staging_pool: Vec::new(),
             mip_blit: tex::MipBlit::default(),
             stats: ExecutorStats::default(),
             timer,

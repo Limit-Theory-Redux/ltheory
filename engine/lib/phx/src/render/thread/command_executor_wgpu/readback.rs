@@ -13,6 +13,12 @@ use crate::render::{ReadSource, ReadbackSlot, convert_format, f16_to_f32};
 /// of this.
 const ROW_ALIGN: u32 = 256;
 
+/// Upper bound on pooled `MAP_READ | COPY_DST` staging buffers and individual
+/// buffer size retained in the pool so one-off large readbacks do not keep
+/// GPU memory allocated indefinitely.
+const MAX_POOLED_STAGING_BUFFERS: usize = 4;
+const MAX_POOLED_STAGING_BYTES: u64 = 1024 * 1024;
+
 /// How the bytes of the wgpu texture relate to the `TexFormat` layout.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Storage {
@@ -40,6 +46,16 @@ struct ReadLayout {
     format: TexFormat,
 }
 
+/// An async readback whose `copy_texture_to_buffer` has been recorded onto the
+/// active frame encoder and is waiting for `submit_frame` to submit and call
+/// `map_async`.
+#[derive(Debug)]
+pub(super) struct WgpuDeferredRead {
+    staging: wgpu::Buffer,
+    layout: ReadLayout,
+    slot: Arc<ReadbackSlot>,
+}
+
 /// A readback whose staging buffer has not been mapped yet.
 #[derive(Debug)]
 pub(super) struct WgpuPendingRead {
@@ -59,7 +75,7 @@ impl WgpuPendingRead {
     }
 
     /// The mapped staging buffer as the pixels the caller asked for. The
-    /// buffer must be mapped.
+    /// buffer must be mapped; it is unmapped before returning.
     fn finish(&self) -> Option<Vec<u8>> {
         let l = self.layout;
         let Ok(mapped) = self.staging.slice(..).get_mapped_range() else {
@@ -100,22 +116,44 @@ impl WgpuPendingRead {
                 texel.swap(0, 2);
             }
         }
-        Some(convert_format(l.native, &native, l.format).into_owned())
+        Some(match convert_format(l.native, &native, l.format) {
+            std::borrow::Cow::Borrowed(_) => native,
+            std::borrow::Cow::Owned(converted) => converted,
+        })
     }
 }
 
 impl WgpuCommandExecutor {
-    /// Copy `region` of `src` into a staging buffer and ask for it to be
-    /// mapped. `None` (after a warning) if the source cannot be read.
-    fn begin_read(
+    fn acquire_staging_buffer(&mut self, size: u64) -> wgpu::Buffer {
+        if let Some(pos) = self.staging_pool.iter().position(|b| b.size() == size) {
+            return self.staging_pool.swap_remove(pos);
+        }
+        self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("phx-readback"),
+            size,
+            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        })
+    }
+
+    fn release_staging_buffer(&mut self, buffer: wgpu::Buffer) {
+        if buffer.size() > MAX_POOLED_STAGING_BYTES {
+            return;
+        }
+        if self.staging_pool.len() >= MAX_POOLED_STAGING_BUFFERS {
+            self.staging_pool.remove(0);
+        }
+        self.staging_pool.push(buffer);
+    }
+
+    /// Validate `src`/`region` and compute the readback layout and required
+    /// staging buffer byte size. `None` (after a warning) if unreadable.
+    fn prepare_read(
         &mut self,
         src: ReadSource,
         region: &TexRegion,
         format: TexFormat,
-    ) -> Option<WgpuPendingRead> {
-        // The copy reads what the frame has drawn so far.
-        self.submit_frame();
-        let (device, queue) = (self.device.clone(), self.queue.clone());
+    ) -> Option<(wgpu::Texture, ReadLayout, u64)> {
         let (texture, native, storage, bgra) = match src {
             ReadSource::Texture(id) => {
                 let Some((texture, desc)) = self.texture_and_desc(id) else {
@@ -186,18 +224,30 @@ impl WgpuCommandExecutor {
         let row_bytes = w * texel_bytes;
         let padded_row_bytes = row_bytes.div_ceil(ROW_ALIGN) * ROW_ALIGN;
         let size = padded_row_bytes as u64 * h as u64 * depth as u64;
-        let staging = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("phx-readback"),
-            size,
-            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
-            mapped_at_creation: false,
-        });
-        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
-            label: Some("phx-readback-copy"),
-        });
+        let layout = ReadLayout {
+            row_bytes,
+            padded_row_bytes,
+            rows: h,
+            layers: depth,
+            storage,
+            native,
+            bgra,
+            format,
+        };
+        Some((texture, layout, size))
+    }
+
+    fn record_copy_to_staging(
+        encoder: &mut wgpu::CommandEncoder,
+        texture: &wgpu::Texture,
+        region: &TexRegion,
+        staging: &wgpu::Buffer,
+        layout: &ReadLayout,
+    ) {
+        let [w, h, depth] = region.size;
         encoder.copy_texture_to_buffer(
             wgpu::TexelCopyTextureInfo {
-                texture: &texture,
+                texture,
                 mip_level: region.level,
                 origin: wgpu::Origin3d {
                     x: region.origin[0],
@@ -207,10 +257,10 @@ impl WgpuCommandExecutor {
                 aspect: wgpu::TextureAspect::All,
             },
             wgpu::TexelCopyBufferInfo {
-                buffer: &staging,
+                buffer: staging,
                 layout: wgpu::TexelCopyBufferLayout {
                     offset: 0,
-                    bytes_per_row: Some(padded_row_bytes),
+                    bytes_per_row: Some(layout.padded_row_bytes),
                     rows_per_image: Some(h),
                 },
             },
@@ -220,7 +270,27 @@ impl WgpuCommandExecutor {
                 depth_or_array_layers: depth,
             },
         );
-        let submission = queue.submit([encoder.finish()]);
+    }
+
+    /// Copy `region` of `src` into a staging buffer, submit immediately, and
+    /// ask for it to be mapped (synchronous path).
+    fn begin_read_sync(
+        &mut self,
+        src: ReadSource,
+        region: &TexRegion,
+        format: TexFormat,
+    ) -> Option<WgpuPendingRead> {
+        // The copy reads what the frame has drawn so far.
+        self.submit_frame();
+        let (texture, layout, size) = self.prepare_read(src, region, format)?;
+        let staging = self.acquire_staging_buffer(size);
+        let mut encoder = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("phx-readback-copy"),
+            });
+        Self::record_copy_to_staging(&mut encoder, &texture, region, &staging, &layout);
+        let submission = self.queue.submit([encoder.finish()]);
 
         let done = Arc::new(Mutex::new(None));
         let callback_done = done.clone();
@@ -234,30 +304,21 @@ impl WgpuCommandExecutor {
         Some(WgpuPendingRead {
             staging,
             done,
-            layout: ReadLayout {
-                row_bytes,
-                padded_row_bytes,
-                rows: h,
-                layers: depth,
-                storage,
-                native,
-                bgra,
-                format,
-            },
+            layout,
             slot: None,
             submission,
         })
     }
 
     /// `ReadTextureSync`: copy, then poll the device until the buffer is
-    /// mapped (5 s at most). Empty if the read failed.
+    /// mapped. Empty if the read failed.
     pub(super) fn cmd_read_texture_sync(
         &mut self,
         src: ReadSource,
         region: &TexRegion,
         format: TexFormat,
     ) -> Vec<u8> {
-        let Some(job) = self.begin_read(src, region, format) else {
+        let Some(job) = self.begin_read_sync(src, region, format) else {
             return Vec::new();
         };
         let what = format!("{src:?} {region:?} as {format:?}");
@@ -278,7 +339,11 @@ impl WgpuCommandExecutor {
         // The map callback runs from a poll once the copy is done.
         for _ in 0..1000 {
             match job.state() {
-                Some(true) => return job.finish().unwrap_or_default(),
+                Some(true) => {
+                    let data = job.finish().unwrap_or_default();
+                    self.release_staging_buffer(job.staging);
+                    return data;
+                }
                 Some(false) => {
                     warn!("wgpu: readback of {what} failed (map error)");
                     return Vec::new();
@@ -293,7 +358,9 @@ impl WgpuCommandExecutor {
         Vec::new()
     }
 
-    /// `ReadbackAsync`: copy and map, then leave the job for `poll_readbacks`.
+    /// `ReadbackAsync`: suspend any open pass and record `copy_texture_to_buffer`
+    /// onto the active frame encoder. `map_async` is deferred until
+    /// `submit_frame` submits that encoder.
     pub(super) fn cmd_readback_async(
         &mut self,
         src: ReadSource,
@@ -301,18 +368,59 @@ impl WgpuCommandExecutor {
         format: TexFormat,
         slot: Arc<ReadbackSlot>,
     ) {
-        match self.begin_read(src, region, format) {
-            Some(mut job) => {
-                job.slot = Some(slot);
-                self.pending_reads.push(job);
-            }
-            None => slot.fail(),
+        let Some((texture, layout, size)) = self.prepare_read(src, region, format) else {
+            slot.fail();
+            return;
+        };
+        self.suspend_pass();
+        let staging = self.acquire_staging_buffer(size);
+        let encoder = self.encoder();
+        Self::record_copy_to_staging(encoder, &texture, region, &staging, &layout);
+        self.recorded = true;
+        self.deferred_reads.push(WgpuDeferredRead {
+            staging,
+            layout,
+            slot,
+        });
+    }
+
+    /// Issue `map_async` for all readbacks recorded into the encoder that was
+    /// just submitted under `submission`.
+    pub(super) fn map_deferred_reads(&mut self, submission: wgpu::SubmissionIndex) {
+        if self.deferred_reads.is_empty() {
+            return;
+        }
+        for deferred in std::mem::take(&mut self.deferred_reads) {
+            let done = Arc::new(Mutex::new(None));
+            let callback_done = done.clone();
+            deferred
+                .staging
+                .slice(..)
+                .map_async(wgpu::MapMode::Read, move |result| {
+                    if let Ok(mut state) = callback_done.lock() {
+                        *state = Some(result.is_ok());
+                    }
+                });
+            self.pending_reads.push(WgpuPendingRead {
+                staging: deferred.staging,
+                done,
+                layout: deferred.layout,
+                slot: Some(deferred.slot),
+                submission: submission.clone(),
+            });
+        }
+    }
+
+    /// Fail any deferred reads whose encoder was not submitted (defensive).
+    pub(super) fn fail_deferred_reads(&mut self) {
+        for deferred in std::mem::take(&mut self.deferred_reads) {
+            deferred.slot.fail();
         }
     }
 
     /// Hand over the readbacks whose buffer has mapped. One non-blocking poll
     /// of the device (which runs the map callbacks), no waiting: called once
-    /// per frame at `BeginFrame`.
+    /// per frame at `BeginFrame` and at `cmd_flush`.
     pub(super) fn poll_readbacks(&mut self) {
         if self.pending_reads.is_empty() {
             return;
@@ -323,7 +431,13 @@ impl WgpuCommandExecutor {
             match job.state() {
                 None => self.pending_reads.push(job),
                 Some(ok) => {
-                    let data = if ok { job.finish() } else { None };
+                    let data = if ok {
+                        let out = job.finish();
+                        self.release_staging_buffer(job.staging);
+                        out
+                    } else {
+                        None
+                    };
                     if let Some(slot) = &job.slot {
                         match data {
                             Some(bytes) => slot.complete(bytes),
