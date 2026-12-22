@@ -15,10 +15,14 @@ package.path = repoRoot .. "/script/?.lua;" .. package.path
 local SaveFile = require("Shared.Save.SaveFile")
 local SaveCodec = require("Shared.Save.SaveCodec")
 
+---@param n integer
+---@return string
 local function u16(n)
     return string.char(n % 256, math.floor(n / 256) % 256)
 end
 
+---@param n integer
+---@return string
 local function u32(n)
     return string.char(
         n % 256,
@@ -28,6 +32,11 @@ local function u32(n)
     )
 end
 
+---@param flags integer
+---@param metaBytes string
+---@param payload string
+---@param rawLengthOverride? integer
+---@return string
 local function buildSave(flags, metaBytes, payload, rawLengthOverride)
     return table.concat({
         SaveFile.MAGIC,
@@ -83,6 +92,7 @@ end
 local decompressCalls = 0
 local lastMaxBytes = nil
 
+---@param str string
 local function makeMockBytes(str)
     local obj = { _data = str, _pos = 0 }
     function obj:getSize()
@@ -91,6 +101,8 @@ local function makeMockBytes(str)
     function obj:rewind()
         self._pos = 0
     end
+    ---@param buf ffi.cdata*
+    ---@param size integer
     function obj:read(buf, size)
         ffi.copy(buf, self._data:sub(self._pos + 1, self._pos + size), size)
         self._pos = self._pos + size
@@ -104,6 +116,7 @@ local function makeMockBytes(str)
         local inflated = mockDecompressBounded(self._data, SaveFile.MAX_RAW_LENGTH)
         return makeMockBytes(inflated or "")
     end
+    ---@param maxBytes integer
     function obj:decompressBounded(maxBytes)
         decompressCalls = decompressCalls + 1
         lastMaxBytes = maxBytes
@@ -121,6 +134,8 @@ rawset(_G, "Bytes", {
 })
 
 local passed = 0
+---@param name string
+---@param fn fun()
 local function test(name, fn)
     decompressCalls = 0
     lastMaxBytes = nil

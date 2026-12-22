@@ -67,6 +67,7 @@ local Component = require("Core.ECS.Component")
 ---@class TestTagComponent : Component
 ---@field tag integer|string
 
+---@param name string
 local function makeCompClass(name)
     return Subclass(name, Component, function(self, tag)
         self:setComponentName(name)
@@ -83,6 +84,8 @@ local CompF = makeCompClass("TestCompF")
 local CompUnused = makeCompClass("TestCompUnused")
 
 local passed = 0
+---@param name string
+---@param fn fun()
 local function runTest(name, fn)
     Registry:clear()
     fn()

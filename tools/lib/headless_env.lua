@@ -133,6 +133,10 @@ function HeadlessEnv.setup(opts)
     HeadlessEnv.setGlobal("Vec3d", function(x, y, z) return { x = x or 0, y = y or 0, z = z or 0 } end)
     HeadlessEnv.setGlobal("Vec2f", function(x, y) return { x = x or 0, y = y or 0 } end)
 
+    ---@param x? number
+    ---@param y? number
+    ---@param z? number
+    ---@return { x: number, y: number, z: number }
     local function newPosition(x, y, z)
         return { x = x or 0, y = y or 0, z = z or 0 }
     end

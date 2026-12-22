@@ -35,6 +35,10 @@ package.path = table.concat({
 local HeadlessEnv = require("lib.headless_env")
 HeadlessEnv.setup({ repoRoot = repoRoot, quietWarn = true })
 
+---@param r? number
+---@param g? number
+---@param b? number
+---@param a? number
 local function makeColor(r, g, b, a)
     local c = { r = r or 1, g = g or 1, b = b or 1, a = a or 1 }
     function c:toVec3()
@@ -268,6 +272,8 @@ local DebrisImpact = require("Shared.Helpers.DebrisImpact")
 
 -- Assertion helpers
 local passed, failed = 0, 0
+---@param cond boolean
+---@param msg string
 local function check(cond, msg)
     if cond then
         passed = passed + 1
@@ -277,6 +283,10 @@ local function check(cond, msg)
     end
 end
 
+---@param a number
+---@param b number
+---@param eps? number
+---@return boolean
 local function approx(a, b, eps)
     return math.abs(a - b) <= (eps or 1e-6)
 end
@@ -394,6 +404,12 @@ end
 -- 3. DebrisImpact.strike -> ImpactEffectEntity -> ImpactGlare.isOwn attenuation
 -- ---------------------------------------------------------------------------
 do
+    ---@class (exact) TestDebrisShip : Entity
+    ---@field id integer|nil
+    ---@field get fun(_: unknown, cmp: unknown): unknown
+
+    ---@param id integer|nil
+    ---@return TestDebrisShip
     local function makeShip(id)
         local hp = 500
         return {

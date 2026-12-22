@@ -489,22 +489,28 @@ test("steady-state MarketTab frames reuse caches with zero items/depth/sort/requ
         counts.items = counts.items + 1
         return origItems(self)
     end
+    ---@param id integer
     OrderBookComponent.depth = function(self, id)
         counts.depth = counts.depth + 1
         return origDepth(self, id)
     end
+    ---@param st Entity
     MarketSystem.listing = function(self, st)
         counts.listing = counts.listing + 1
         return origListing(self, st)
     end
+    ---@param st Entity
+    ---@param id integer
     MarketSystem.quote = function(self, st, id)
         counts.quote = counts.quote + 1
         return origQuote(self, st, id)
     end
+    ---@param st Entity
     MarketSystem.playerOrders = function(self, st)
         counts.playerOrders = counts.playerOrders + 1
         return origPlayerOrders(self, st)
     end
+    ---@param k string|nil
     ShoppingList.requirements = function(self, k)
         counts.requirements = counts.requirements + 1
         return origReqs(self, k)

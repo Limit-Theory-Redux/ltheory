@@ -35,6 +35,7 @@ HeadlessEnv.setGlobal("Log", {
 })
 
 local ComponentStub = Class("Component", function() end) --[[@as Component]]
+---@param name string
 function ComponentStub:setComponentName(name) self.componentName = name end
 function ComponentStub:getComponentName() return self.componentName end
 package.loaded["Core.ECS.Component"] = ComponentStub
@@ -69,6 +70,8 @@ local MarketSystem = require("Modules.Economy.Systems.MarketSystem")
 local passed = 0
 local failed = 0
 
+---@param name string
+---@param fn fun()
 local function test(name, fn)
     loggedErrors = {}
     MarketSystem:resetParked()

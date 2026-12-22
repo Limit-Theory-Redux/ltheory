@@ -118,6 +118,7 @@ function HeadlessEconomy.setup(opts)
     local ComponentStub = package.loaded["Core.ECS.Component"]
     if not ComponentStub then
         ComponentStub = Class("Component", function() end) --[[@as Component]]
+        ---@param name string
         function ComponentStub:setComponentName(name) self.componentName = name end
         function ComponentStub:getComponentName() return self.componentName end
         package.loaded["Core.ECS.Component"] = ComponentStub

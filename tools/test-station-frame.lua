@@ -253,6 +253,8 @@ HeadlessEnv.setPreload("UI.HmGui.Components.Hud.ItemTooltip", function() return 
 local StationFrame = require("UI.HmGui.Views.Gameplay.StationFrame")
 
 local passed, failed = 0, 0
+---@param cond boolean
+---@param msg string
 local function check(cond, msg)
     if cond then
         passed = passed + 1
@@ -262,6 +264,9 @@ local function check(cond, msg)
     end
 end
 
+---@param actual string
+---@param expected string
+---@param label string
 local function checkEq(actual, expected, label)
     if actual == expected then
         passed = passed + 1

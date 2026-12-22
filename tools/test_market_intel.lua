@@ -36,12 +36,19 @@ local defs = require("Shared.Definitions")
 local Items = defs.Items
 local MarketIntel = require("Modules.Economy.Managers.MarketIntel")
 
+---@param actual number|string|boolean|nil
+---@param expected number|string|boolean|nil
+---@param msg? string
 local function assertEq(actual, expected, msg)
     if actual ~= expected then
         error(string.format("%s: expected %s, got %s", msg or "assertion failed", tostring(expected), tostring(actual)), 2)
     end
 end
 
+---@param actual number
+---@param expected number
+---@param eps? number
+---@param msg? string
 local function assertNear(actual, expected, eps, msg)
     if math.abs(actual - expected) > (eps or 1e-9) then
         error(string.format("%s: expected %.12g, got %.12g", msg or "assertion failed", expected, actual), 2)
