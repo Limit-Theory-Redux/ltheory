@@ -33,6 +33,7 @@ return function(MeridianClass, D)
     local WeaponClassData = require("Shared.Data.WeaponClassData")
     local TurretHitModel = require("Modules.Constructs.Systems.TurretHitModel")
     local LunarOps = D.LunarOps
+    local NpcSystem = D.NpcSystem or require("Modules.NPC.NpcLifecycle")
     local EconomyComponents = D.EconomyComponents
     local StationTradeSystem = D.StationTradeSystem
     local PlayerStations = D.PlayerStations
@@ -2056,8 +2057,7 @@ function Meridian:updateLunarBeams(dt)
     ---@param record NpcRecord|nil
     local function consider(record)
         local moon = record and record.lunarMoon
-        if not record or record.removed or record.dead or not moon then return end
-        if not (record.entity:isValid() and moon:isValid()) then return end
+        if not record or not NpcSystem:isTargetable(record) or not moon or not moon:isValid() then return end
         local near = here ~= nil and here:distance(record.body:getPos()) <= range
         if not near then return end
         live[record] = true

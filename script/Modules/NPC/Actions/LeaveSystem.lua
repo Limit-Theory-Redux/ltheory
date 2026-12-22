@@ -18,8 +18,12 @@ end
 function LeaveSystem:onUpdate(npc, ctx, _dt)
     npc.pilot:setGoal(self.gate.position, self.gate.radius * 0.5)
     if ctx:distance(npc, self.gate.position) <= self.gate.radius * 0.8 then
-        npc.pilot.leaving = true
-        npc.leftVia = self.gate -- where it went (a bounty contract follows it)
+        if ctx.markLeaving then
+            ctx:markLeaving(npc, self.gate)
+        else
+            npc.pilot.leaving = true
+            npc.leftVia = self.gate -- where it went (a bounty contract follows it)
+        end
         npc.pilot:clearGoal()
     end
 end
