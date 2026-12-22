@@ -279,7 +279,6 @@
 ---@field public HmGui_ContainerSize fun(p1: HmGui|ffi.cdata*): Vec2f
 ---@field public HmGui_DefineLook fun(p1: HmGui|ffi.cdata*, look: string|ffi.cdata*)
 ---@field public HmGui_Draw fun(p1: HmGui|ffi.cdata*, r: Renderer|ffi.cdata*)
----@field public HmGui_DumpWidgets fun(p1: HmGui|ffi.cdata*)
 ---@field public HmGui_ElementSize fun(p1: HmGui|ffi.cdata*): Vec2f
 ---@field public HmGui_EndContainer fun(p1: HmGui|ffi.cdata*)
 ---@field public HmGui_EndGui fun(p1: HmGui|ffi.cdata*, r: Renderer|ffi.cdata*, input: Input|ffi.cdata*)
@@ -1066,9 +1065,7 @@
 ---@field public TargetSurface_GetTriangleCount fun(p1: TargetSurface|ffi.cdata*): integer
 ---@field public TargetSurface_Sample fun(p1: TargetSurface|ffi.cdata*, seed: number|uint64, time: number, viewX: number, viewY: number, viewZ: number, minFacingDot: number, motionAmplitude: number, motionFrequency: number, out: ffi.cdata*, out_size: number|uint64)
 ---@field public TaskQueue_Free fun(p1: TaskQueue|ffi.cdata*)
----@field public TaskQueue_GetEcho fun(p1: TaskQueue|ffi.cdata*): ffi.cdata*
 ---@field public TaskQueue_NextTaskResult fun(p1: TaskQueue|ffi.cdata*, workerId: number): ffi.cdata*
----@field public TaskQueue_SendEcho fun(p1: TaskQueue|ffi.cdata*, data: string|ffi.cdata*): boolean
 ---@field public TaskQueue_SendTask fun(p1: TaskQueue|ffi.cdata*, workerId: number, data: Payload|ffi.cdata*): uint64
 ---@field public TaskQueue_StartWorker fun(p1: TaskQueue|ffi.cdata*, workerId: number, workerName: string|ffi.cdata*, scriptPath: string|ffi.cdata*, instancesCount: number|uint64): boolean
 ---@field public TaskQueue_StopAllWorkers fun(p1: TaskQueue|ffi.cdata*)
@@ -1106,6 +1103,7 @@
 ---@field public Tex2D_GetSize fun(p1: Tex2D|ffi.cdata*): Vec2i
 ---@field public Tex2D_GetSizeLevel fun(p1: Tex2D|ffi.cdata*, level: number): Vec2i
 ---@field public Tex2D_Load fun(r: Renderer|ffi.cdata*, name: string|ffi.cdata*): Tex2D
+---@field public Tex2D_LoadSrgb fun(r: Renderer|ffi.cdata*, name: string|ffi.cdata*): Tex2D
 ---@field public Tex2D_MipView fun(p1: Tex2D|ffi.cdata*, level: number): ffi.cdata*
 ---@field public Tex2D_Save fun(p1: Tex2D|ffi.cdata*, r: Renderer|ffi.cdata*, path: string|ffi.cdata*)
 ---@field public Tex2D_ScreenCapture fun(r: Renderer|ffi.cdata*): Tex2D

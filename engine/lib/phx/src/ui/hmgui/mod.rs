@@ -25,8 +25,6 @@ pub use widget::*;
 
 pub use self::image::*;
 
-const IDENT: &str = "  ";
-
 #[cfg(test)]
 mod tests {
     use std::path::PathBuf;
