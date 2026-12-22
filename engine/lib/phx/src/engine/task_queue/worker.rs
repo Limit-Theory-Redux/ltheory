@@ -82,7 +82,7 @@ impl<IN: Send + 'static, OUT: Send + 'static> Worker<IN, OUT> {
 
     /// Create function based native worker.
     /// Wraps provided function in a loop and run it in a separate thread of each instance.
-    /// Reads data from the input stream, calls function with it,[Engine Workers](../engine/lib/phx/src/engine/task_queue/README.md) and sends result into the output stream.
+    /// Reads data from the input stream, calls function with it, and sends result into the output stream.
     pub fn new_native<F>(name: &str, instances_count: usize, f: F) -> Self
     where
         F: Fn(IN) -> OUT,

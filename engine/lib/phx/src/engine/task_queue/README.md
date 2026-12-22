@@ -37,7 +37,8 @@ pub fn start_worker(
 ```
 
 - Starts a new Lua worker with the specified ID, name, script path, and number of instances.
-- Returns `true` if successful, `false` otherwise.
+- `script_path` is resolved relative to the current working directory (`std::env::current_dir()`).
+- Returns `true` if successful, or `false` if `worker_id` already exists or `script_path` does not exist.
 
 #### `stop_worker()`
 
@@ -47,6 +48,46 @@ pub fn stop_worker(&mut self, worker_id: u16) -> bool;
 
 - Stops a worker with the specified ID.
 - Returns `true` if successful, `false` otherwise.
+
+#### `stop_all_workers()`
+
+```rust
+pub fn stop_all_workers(&mut self);
+```
+
+- Stops the echo worker and all Lua workers, removing all Lua workers from the queue.
+
+#### `tasks_in_work()`
+
+```rust
+pub fn tasks_in_work(&self, worker_id: u16) -> Option<usize>;
+```
+
+- Returns the number of tasks sent to the worker whose results have not been retrieved yet, or `None` if `worker_id` is unknown.
+
+#### `tasks_waiting()`
+
+```rust
+pub fn tasks_waiting(&self, worker_id: u16) -> Option<usize>;
+```
+
+- Returns the number of tasks waiting in the input queue to be processed by the worker, or `None` if `worker_id` is unknown.
+
+#### `tasks_in_progress()`
+
+```rust
+pub fn tasks_in_progress(&self, worker_id: u16) -> Option<usize>;
+```
+
+- Returns the number of tasks the worker is currently busy processing, or `None` if `worker_id` is unknown.
+
+#### `tasks_ready()`
+
+```rust
+pub fn tasks_ready(&self, worker_id: u16) -> Option<usize>;
+```
+
+- Returns the number of finished tasks whose results are ready to be retrieved, or `None` if `worker_id` is unknown.
 
 #### `send_task()`
 
@@ -63,7 +104,32 @@ pub fn send_task(&mut self, worker_id: u16, data: Payload) -> Option<usize>;
 pub fn next_task_result(&mut self, worker_id: u16) -> Option<TaskResult>;
 ```
 
-- Retrieves the next result of a finished task from the specified worker.
+- Retrieves the next result of a finished task from the specified worker without blocking.
+
+#### `wait_task_result()`
+
+```rust
+pub fn wait_task_result(&mut self, worker_id: u16, timeout_ms: u32) -> Option<TaskResult>;
+```
+
+- Like `next_task_result()`, but waits up to `timeout_ms` milliseconds for a finished task result to become available.
+
+#### `send_echo()`
+
+```rust
+pub fn send_echo(&mut self, data: &str) -> bool;
+```
+
+- Sends a message to the built-in echo worker.
+- Returns `true` if successful, `false` otherwise.
+
+#### `get_echo()`
+
+```rust
+pub fn get_echo(&mut self) -> Option<String>;
+```
+
+- Retrieves the next response from the built-in echo worker, if any.
 
 ## Workers
 
@@ -91,10 +157,15 @@ Lua workers allow running Lua scripts as separate threads. They're started via t
 #### Example Usage
 
 ```rust
-queue.start_worker(1, "LuaScriptWorker", "script.lua", 2);
+queue.start_worker(
+    1,
+    "LuaScriptWorker",
+    "script/States/App/Tests/Workers/TestWorkerFunction.lua",
+    2,
+);
 ```
 
-This will start 2 instances of worker with id 1, each loads `script.lua` file.
+This starts 2 instances of worker with id 1, each loading `script/States/App/Tests/Workers/TestWorkerFunction.lua` relative to the current working directory.
 
 ## Worker IDs
 
