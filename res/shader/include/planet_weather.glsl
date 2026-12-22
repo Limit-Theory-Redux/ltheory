@@ -360,4 +360,15 @@ vec4 weatherHaze(Weather w, float aboveM, float rise, float distM, vec3 beam, ve
   return vec4(light * (1.0 - trans), trans);
 }
 
+// The light `color` of a thing on the ground (a rock, a blade of grass) through the haze of the weather `w` before
+// it: it lies `downM` metres under the eye and `distM` off; the rest as in `hazeLights` and `weatherHaze`.
+vec3 throughHaze(vec3 color, Weather w, float downM, float distM, vec3 eyeP, vec3 toStar, vec3 star, vec3 beamT,
+                 vec3 dust, float u) {
+  if (w.rain + w.dust + w.mist <= 0.0) return color;
+  vec3 beam, skyLit;
+  hazeLights(eyeP, toStar, star, beamT, beam, skyLit);
+  vec4 before = weatherHaze(w, max(downM, 0.0), -downM / max(distM, 1e-3), distM, beam, skyLit, dust, u);
+  return before.rgb + color * before.a;
+}
+
 #endif

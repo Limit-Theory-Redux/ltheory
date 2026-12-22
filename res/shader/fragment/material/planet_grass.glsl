@@ -1,7 +1,7 @@
 /* -- Grass on a planet's terrain (vertex/terrain_grass) ------------------------------------------------
    Lit as the planet's ground is (include/planet_surface): the star's light in its shadow map
-   (include/planet_sun_shadow), the sky's, the nebula's from all round. The air between it and the eye is
-   left out: grass is only drawn near.
+   (include/planet_sun_shadow), the sky's, the nebula's from all round. The clear air between it and the
+   eye is left out, as grass is only drawn near; the haze of its weather (include/planet_weather) is not.
    - Colour: the world's plants' (`plantColor`), green to yellow by the tuft's tint as the ground's plants
      are, darker toward the root (the tuft shades itself), paler at the tip.
    - Light: a blade lit on both faces, some of it toward the ground's up (a tuft is many blades), and the
@@ -61,6 +61,12 @@ void main() {
   }
   vec3 skyLight = linear(textureLod(irMap, up, 10.0).xyz);
   color += albedo * skyLight * 0.4;
+
+  // The haze its weather puts before it, as over the ground.
+  float metre = radiusM / drawScale.x;
+  color = throughHaze(color, weatherAt(nP, groundM, upL), -dot(pos - eye, up) * metre, length(pos - eye) * metre,
+                      transpose(mat3(mWorldIT)) * (eye - mWorld[3].xyz), starP, kExposure * (ubo_starLight.xyz / 1.5),
+                      beamT, dryColor, dot(V, L));
 
   FRAGMENT_CORRECT_DEPTH;
 

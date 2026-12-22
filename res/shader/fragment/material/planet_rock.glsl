@@ -88,11 +88,8 @@ void main() {
   Weather w = weatherAt(nP, groundM, upL);
   float distM = length(pos - eye) / drawScale.x * radiusM;
   vec3 eyeP = toLocal * (eye - mWorld[3].xyz);
-  vec3 beamEye, skyEye;
-  hazeLights(eyeP, normalize(toLocal * L), kExposure * (ubo_starLight.xyz / 1.5), beamT, beamEye, skyEye);
-  vec4 airborne = weatherHaze(w, max(-dot(pos - eye, up) / drawScale.x * radiusM, 0.0), dot(V, up), distM,
-                              beamEye, skyEye, plants > 0.0 ? dryColor : colorHigh, dot(V, L));
-  color = airborne.rgb + color * airborne.a;
+  color = throughHaze(color, w, -dot(pos - eye, up) / drawScale.x * radiusM, distM, eyeP, normalize(toLocal * L),
+                      kExposure * (ubo_starLight.xyz / 1.5), beamT, plants > 0.0 ? dryColor : colorHigh, dot(V, L));
 
   FRAGMENT_CORRECT_DEPTH;
 
