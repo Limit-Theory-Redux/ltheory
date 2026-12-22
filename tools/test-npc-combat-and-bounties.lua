@@ -359,7 +359,9 @@ do
     -- Transition 1: alive -> dead (health = 0) -> wreck timer -> removed
     assert(npcShip1:get(CoreComponents.Health)):setCurrentHealth(0)
     npcs:update(0.1)
-    check(rec1.dead ~= nil and rec1.dead > 0, "NpcSystem:update transitions 0-HP record into dead wreck state")
+    check(rec1.lifecycle ~= nil and rec1.lifecycle:is("wreck")
+        and rec1.wreckTimer ~= nil and rec1.wreckTimer > 0 and rec1.dead == true,
+        "NpcSystem:update transitions 0-HP record into wreck state with dedicated wreckTimer")
     check(destroyedEvents == 1, "NpcSystem invokes game:onNpcDestroyed once on death")
 
     -- Step past wreckTime to trigger removal

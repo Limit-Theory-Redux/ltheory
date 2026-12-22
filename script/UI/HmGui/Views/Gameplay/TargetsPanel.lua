@@ -63,8 +63,9 @@ local function drawStatus(game, entry, dim, cardW)
     local barW = (cardW - 4) / 2
     if entry.kind == "rock" then
         local rock = entry.rock and entry.rock.rock
-        local mining = game.miningJob and game.miningJob.rock
-            and SystemOverview.same(game.miningJob.rock.entity, entry.entity)
+        local job = game:miningJobInfo()
+        local mining = job and job.rock
+            and SystemOverview.same(job.rock.entity, entry.entity)
         E.bar(1, cardW, mining and C.teal or (dim and C.faint or C.rock))
         E.splitRow(cardW, string.upper(mining and "Mining" or "Rock"),
             string.upper(rock and string.format("%d units", math.floor(rock.yield)) or "-"), {
@@ -183,14 +184,15 @@ local function actionsFor(game, entry)
         end
     else
         if not active then add("Make mining target", function() game:activateTarget(entry) end) end
-        local mining = game.miningJob and game.miningJob.rock
-            and SystemOverview.same(game.miningJob.rock.entity, entry.entity)
+        local job = game:miningJobInfo()
+        local mining = job and job.rock
+            and SystemOverview.same(job.rock.entity, entry.entity)
         if mining then
             add("Stop mining", function() game:stopMining("Mining stopped.") end)
         elseif game:miningMount() then
             add("Mine", function()
                 game:activateTarget(entry)
-                if game.miningJob then game:stopMining() end
+                if game:isMining() then game:stopMining() end
                 game:toggleMining()
             end)
         end

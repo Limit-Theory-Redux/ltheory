@@ -238,7 +238,7 @@ local function actionsFor(entry)
             or entry.kind == "Moon" and (planetLance or game:miningMount(nil, "moon") ~= nil)
             or entry.kind ~= "Planet" and entry.kind ~= "Moon" and game:miningMount(nil, "mining") ~= nil
         if tool then
-            if game.miningJob then
+            if game:isMining() then
                 add("Stop mining", function() game:stopMining("Mining stopped.") end)
             else
                 add("Mine", function()
@@ -257,7 +257,7 @@ local function actionsFor(entry)
     -- Salvage hulks: the Tractor Beam Mk I's target
     if entry.salvageHulk then
         if game:salvageMount() then
-            if game.salvageJob then
+            if game:isSalvaging() then
                 add("Stop salvaging", function() game:stopSalvage("Salvaging stopped.") end)
             else
                 add("Salvage", function()
@@ -292,7 +292,7 @@ local function actionsFor(entry)
         local inside = (gas and ResourceZones:activeGasZone(game:shipPosition())
             or (not gas and ResourceZones:activeRadiationZone(game:shipPosition()))) == zone
         local tool = gas and "scoop" or "collector"
-        local running = gas and game.scoopJob or (not gas and game.collectorJob)
+        local running = (gas and game:isScooping()) or (not gas and game:isCollecting())
         if game:toolMountOfKind(tool) then
             local name = gas and "Nebula Siphon" or "Sunwell Collector"
             if running then

@@ -37,11 +37,14 @@ end
 
 --- A moon.
 ---@param matMoon MaterialInstance a `MoonSurface` instance
----@param gen { highlandColor: Vec3f|Color, mariaColor: Vec3f|Color } `highlandColor`, `mariaColor` (the moon's gen options)
+---@param gen { highlandColor: Vec3f|Color, mariaColor: Vec3f|Color, heightMult?: number } `highlandColor`, `mariaColor`, `heightMult` (the moon's gen options)
 function PlanetMaterials.moon(matMoon, gen)
     local p = matMoon:params()
     p.highlandColor = gen.highlandColor
     p.mariaColor = gen.mariaColor
+    if gen.heightMult ~= nil then
+        p.heightMult = gen.heightMult
+    end
     matMoon:commit()
 end
 
