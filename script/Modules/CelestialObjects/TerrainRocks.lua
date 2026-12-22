@@ -22,8 +22,6 @@ local SLOTS = PER_ROW * ROWS
 local PER_FRAME = 4
 -- Where each size's place starts in the bits `TerrainRocks:under` gives (the first has none to give).
 local PLACE_BITS = { 0, 1, 4 }
--- A rock's height over its breadth.
-local HEIGHT = 0.7
 
 -- The atlas is shared by every terrain. A slot's owner is the terrain tile its rocks lie on (`tile.rocks[tier]`
 -- its slot while it holds it), and when it was last drawn (`tick`, counted by every terrain's update).
@@ -309,7 +307,7 @@ function TerrainRocks:draw(pass, terrain, terrainAtlas, f, it)
                 -- A salt for their shapes, the same each time they are placed and whichever patch draws them.
                 u[3] = ((d.tile.ix - px) / over * 13 + (d.tile.iy - py) / over * 7 + d.face * 31 + t * 17) % 97
                 u[7] = terrain.pxAngle or 1e-3
-                u[8], u[9], u[20] = SHRINK_FROM * tier.far, tier.far, HEIGHT
+                u[8], u[9] = SHRINK_FROM * tier.far, tier.far
                 pass:drawMesh(mesh)
             end
         end
