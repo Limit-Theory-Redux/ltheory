@@ -26,7 +26,6 @@ return function(MeridianClass, D)
     local StationGenerator = D.StationGenerator
     local StationNames = D.StationNames
     local PlayerStations = D.PlayerStations
-    local MiningBeam = D.MiningBeam
     local BountyBoard = D.BountyBoard
     local ContractBoard = D.ContractBoard
     local SalvageSites = D.SalvageSites
@@ -224,6 +223,7 @@ function Meridian:resetGalaxy()
     require("Modules.Economy.Managers.ShipInsurance"):reset()
     require("Modules.NPC.PlayerFaction"):reset()
     require("Modules.NPC.PlayerArmy"):reset()
+    require("Modules.NPC.SovereignCampaign"):reset()
     require("Modules.Economy.Managers.Relief"):reset()
     require("Modules.Economy.Managers.StationEquity"):reset()
     require("Modules.NPC.Infamy"):reset()
@@ -445,8 +445,7 @@ function Meridian:destroyScene(keepShip)
     SystemOverview:invalidate()
     -- What the ship was doing goes with the scene: the laser's rock and its
     -- beam, a jump drive's charge
-    if self.miningJob then self:stopMining() end
-    MiningBeam:stop()
+    self:stopAllHarvesting({ force = true })
     self:stopLunarBeams()
     self:cancelDockFade()
     if not self.jump then
@@ -680,7 +679,7 @@ function Meridian:defaultShipSpawn()
         local radius = planet:get(PhysicsComponents.Transform):getScale()
         local sx, sy, sz = 0, 0, 0
         if self.starEntity then
-            local t = self.starEntity:get(PhysicsComponents.Transform) --[[@as TransformComponent|nil]]
+            local t = self.starEntity:get(PhysicsComponents.Transform)
             if t then
                 local p = t:getPos()
                 sx, sy, sz = p.x, p.y, p.z
@@ -867,9 +866,9 @@ function Meridian:armedConstruction(construction)
         return nil
     end
     if #turrets == #(construction.turrets or {}) then return construction end
-    ---@type table<string, TableValue>
+    ---@type table<string, TableVal>
     local armed = {}
-    for key, value in pairs(construction --[[@as table<string, TableValue>]]) do armed[key] = value end
+    for key, value in pairs(construction --[[@as table<string, TableVal>]]) do armed[key] = value end
     armed.turrets = turrets
     armed.turretsById = turretsById
     armed.mountIds = mountIds
@@ -1114,7 +1113,7 @@ function Meridian:spawnStations()
     for i = 1, numStations do
         local planet = self.planets[i]
         local transform = planet:get(PhysicsComponents.Transform)
-        ---@cast transform TransformComponent
+        ---@cast transform -nil
         local planetPos = transform:getPos()
         local planetScale = transform:getScale()
 

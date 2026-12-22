@@ -31,6 +31,22 @@ local bottomCenterRight = nil
 ---@type number|nil
 local bottomLeftTop = nil
 
+--- Highest reserved y (pixels from top) of the center radial HUD, or nil.
+---@type number|nil
+local centerRadialTop = nil
+
+--- Lowest reserved y (pixels from top) of the center radial HUD, or nil.
+---@type number|nil
+local centerRadialBottom = nil
+
+--- Highest reserved y (pixels from top) of bottom-center panels, or nil.
+---@type number|nil
+local bottomCenterTop = nil
+
+--- Leftmost reserved x (pixels from left) in the right-edge lane (e.g. OverviewPanel), or nil.
+---@type number|nil
+local rightEdgeLeft = nil
+
 --- Resolve the active HUD scale factor (design px -> window px).
 ---@param scale? number
 ---@return number
@@ -89,6 +105,10 @@ function HudLanes.beginFrame()
     bottomCenterLeft = nil
     bottomCenterRight = nil
     bottomLeftTop = nil
+    centerRadialTop = nil
+    centerRadialBottom = nil
+    bottomCenterTop = nil
+    rightEdgeLeft = nil
 end
 
 --- Reserve space down to `bottomY` (window pixels) in the top-center lane.
@@ -241,6 +261,84 @@ function HudLanes.bottomLeftNextBottom(defaultBottomDesignPx, gapDesignPx, scale
         return nextBottom
     end
     return defaultBottomDesignPx
+end
+
+--- Reserve space up to `topY` (window pixels) above the center radial HUD.
+---@param topY number
+function HudLanes.reserveCenterRadialTop(topY)
+    if not centerRadialTop or topY < centerRadialTop then
+        centerRadialTop = topY
+    end
+end
+
+--- Highest reserved y of the center radial HUD (window pixels), or nil if free.
+---@return number|nil
+function HudLanes.centerRadialTop()
+    return centerRadialTop
+end
+
+--- Reserve space down to `bottomY` (window pixels) below the center radial HUD.
+---@param bottomY number
+function HudLanes.reserveCenterRadialBottom(bottomY)
+    if not centerRadialBottom or bottomY > centerRadialBottom then
+        centerRadialBottom = bottomY
+    end
+end
+
+--- Lowest reserved y of the center radial HUD (window pixels), or nil if free.
+---@return number|nil
+function HudLanes.centerRadialBottom()
+    return centerRadialBottom
+end
+
+--- Reserve space up to `topY` (window pixels) for bottom-center panels.
+---@param topY number
+function HudLanes.reserveBottomCenterTop(topY)
+    if not bottomCenterTop or topY < bottomCenterTop then
+        bottomCenterTop = topY
+    end
+end
+
+--- Highest reserved y of bottom-center panels (window pixels), or nil if free.
+---@return number|nil
+function HudLanes.bottomCenterTop()
+    return bottomCenterTop
+end
+
+--- Reserve horizontal space from `leftX` (window pixels) to the right edge of the screen.
+---@param leftX number
+function HudLanes.reserveRightEdge(leftX)
+    if not rightEdgeLeft or leftX < rightEdgeLeft then
+        rightEdgeLeft = leftX
+    end
+end
+
+--- Leftmost reserved x in the right-edge lane (window pixels), or nil if free.
+---@return number|nil
+function HudLanes.rightEdgeLeft()
+    return rightEdgeLeft
+end
+
+--- Available horizontal width (design pixels) in the right-center lane between
+--- `winW / 2 + centerClearanceDesignPx` and `rightEdgeLeft - gapDesignPx` (or
+--- `winW - defaultRightMarginDesignPx` when no right-edge panel is reserved).
+--- Returns `(availWidthDesignPx, leftDesignPx)`.
+---@param centerClearanceDesignPx number
+---@param gapDesignPx? number
+---@param defaultRightMarginDesignPx? number
+---@param scale? number
+---@param winW? number
+---@return number availWidthDesignPx, number leftDesignPx
+function HudLanes.rightCenterAvailableWidth(centerClearanceDesignPx, gapDesignPx, defaultRightMarginDesignPx, scale, winW)
+    local s = HudLanes.scale(scale)
+    local w = winW or (Window and Window:width()) or 1920
+    local gapPx = HudLanes.toWindowPx(gapDesignPx or 16, s)
+    local defaultMarginPx = HudLanes.toWindowPx(defaultRightMarginDesignPx or 32, s)
+    local leftPx = w * 0.5 + HudLanes.toWindowPx(centerClearanceDesignPx, s)
+    local limitPx = rightEdgeLeft and (rightEdgeLeft - gapPx) or (w - defaultMarginPx)
+    local avail = HudLanes.toDesignPx(limitPx - leftPx, s)
+    if avail < 0 then avail = 0 end
+    return avail, HudLanes.toDesignPx(leftPx, s)
 end
 
 return HudLanes

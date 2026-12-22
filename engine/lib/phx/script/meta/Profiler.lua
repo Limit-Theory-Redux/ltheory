@@ -1,7 +1,17 @@
 -- AUTO GENERATED. DO NOT MODIFY!
 ---@meta
 
----@class Profiler
+---@class (exact) Profiler
+---@field IsEnabled fun(): boolean
+---@field RequestToggle fun()
+---@field PendingToggle fun(): boolean
+---@field Enable fun()
+---@field Disable fun()
+---@field Begin fun(name: string)
+---@field End fun()
+---@field SetValue fun(name: string, value: integer)
+---@field LoopMarker fun()
+---@field Backtrace fun()
 Profiler = {}
 
 -- True if profiling is currently enabled (lock-free read).

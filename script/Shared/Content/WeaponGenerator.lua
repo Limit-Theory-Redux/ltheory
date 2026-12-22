@@ -101,6 +101,9 @@ local IDENTITY_ARGUMENTS = {
     "damage",
 }
 
+---@param parts string[]
+---@param key string
+---@param value unknown
 local function appendIdentityArgument(parts, key, value)
     if value ~= nil then
         local valueType = type(value)

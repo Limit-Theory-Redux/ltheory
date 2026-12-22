@@ -38,6 +38,8 @@ void main() {
   // Hard cutoff outside the impacted patch — never illuminate the whole sphere
   if (angle > 0.85) discard;
 
+  FRAGMENT_CORRECT_DEPTH;
+
   // Tangent plane around the hit with subtle distortion so the hexes bend
   // organically across the impact
   vec3 t1 = normalize(abs(h.y) < 0.9 ? cross(h, vec3(0.0, 1.0, 0.0)) : cross(h, vec3(1.0, 0.0, 0.0)));

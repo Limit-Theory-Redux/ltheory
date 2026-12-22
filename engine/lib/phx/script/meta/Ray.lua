@@ -1,7 +1,7 @@
 -- AUTO GENERATED. DO NOT MODIFY!
 ---@meta
 
----@class Ray
+---@class (exact) Ray
 Ray = {}
 
 ---@param t number

@@ -4,6 +4,10 @@ local Reputation = require("Modules.NPC.Reputation")
 local Items = require("Shared.Registries.Items")
 local Actions = require("Modules.NPC.Actions")
 local PlayerWallet = require("Modules.Economy.Managers.PlayerWallet")
+local ShipVoice = require("Shared.Audio.ShipVoice")
+local FeedbackCue = require("Shared.Audio.FeedbackCue")
+local Comms = require("Modules.NPC.Comms")
+local MarketNews = require("Modules.Economy.Managers.MarketNews")
 
 ---@alias FenceStockEntry { units: integer, updatedAt: number }
 ---@alias FenceStockSaveEntry { key: string, itemId: integer, units: integer, updatedAt: number }
@@ -341,6 +345,7 @@ function PirateLord:launchStorm(game, dock)
     self.storm = { key = dock.key, systemId = game.currentSystemId, clan = clan, label = dock.label, records = records }
     game:alert("ASSAULT", string.format("The warlord of %s and %d guards come out of %s. Kill them all and it is yours.",
         polity and polity.name or "The clan", #records - 1, dock.label), { 1.0, 0.45, 0.3 })
+    FeedbackCue.emit("alert_hazard")
 end
 
 --- An NPC down: an assault's defender.
@@ -377,8 +382,17 @@ function PirateLord:seize(game, key, systemId, clan, label)
     require("Modules.NPC.Infamy"):add(c.storm.infamy)
     local dock = dockOf(game, key)
     if dock then dock.faction = Polities.PLAYER end
+    local clanName = Factions.name(clan)
+    local sysName = game.galaxy and game.galaxy.systems[systemId] and game.galaxy.systems[systemId].name
+        or ("system " .. tostring(systemId))
+    local pf = playerFaction()
+    local victorName = (pf and pf.founded and pf.name) or "An independent captain"
     game:alert("HIDEOUT TAKEN", string.format("%s is yours: your den, your fence, and a %d%% hold on the system taken from %s.",
-        label, math.floor(moved * 100 + 0.5), Factions.name(clan)), { 1.0, 0.82, 0.3 })
+        label, math.floor(moved * 100 + 0.5), clanName), { 1.0, 0.82, 0.3 })
+    ShipVoice.play("garrison_broken")
+    MarketNews:post(game, systemId,
+        string.format("%s seized the %s hideout %s in %s.", victorName, clanName, label, sysName),
+        { 1.0, 0.82, 0.3 }, true)
 end
 
 ------------------------------------------------------------------------------
@@ -490,6 +504,8 @@ function PirateLord:updateHunters(game, dt)
     local spot = { x = here.x + math.cos(angle) * h.distance, y = here.y, z = here.z + math.sin(angle) * h.distance }
     local base = Config.game.npc.roles.security --[[@as NpcRoleStats|nil]]
     local n = self:squadSize()
+    ---@type NpcRecord|nil
+    local leadHunter = nil
     for _ = 1, n do
         local hunter = game.npcs:spawn("security", game.npcs:near(spot, 1.0), rng:get64(), {
             faction = realm.id,
@@ -499,10 +515,15 @@ function PirateLord:updateHunters(game, dt)
             relabel(hunter, realm.short .. " Bounty Hunter")
             hunter.pilot:clearActions(hunter)
             hunter.pilot:pushAction(Actions.Attack(game.playerShip))
+            if not leadHunter then leadHunter = hunter end
         end
     end
     game:alert("BOUNTY HUNTERS", string.format("Bounty hunters: %d of %s's are after the %s on your head.", n, realm.name,
         PlayerWallet.format(self:bounty())), { 1.0, 0.35, 0.3 })
+    ShipVoice.play("bounty_hunters_inbound")
+    if leadHunter then
+        Comms.emitHunterTaunt(game, leadHunter, realm.id)
+    end
 end
 
 ------------------------------------------------------------------------------

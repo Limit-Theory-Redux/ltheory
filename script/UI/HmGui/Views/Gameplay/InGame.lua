@@ -332,12 +332,20 @@ local travelBlock = UIComponent.Container {
     layoutType = GuiLayoutType.Vertical,
     childrenAlign = { AlignHorizontal.Center, AlignVertical.Top },
     scale = E.hudScale,
-    -- Just above the radial HUD round the reticle (its cloak label), so
-    -- the two never overlap (padding is in HUD pixels)
+    -- Just above the radial HUD round the reticle (its cloak label or active
+    -- interdiction banner), so the two never overlap (padding is in HUD pixels)
     padding = function()
         local s = E.hudScale()
-        local top = require("UI.HmGui.Components.Hud.RadialFlightHud").topY(Window:height(), s)
-        return { 0, math.max(0, top / s - AP_SLOT_H - 22 - 10) }
+        local top = require("UI.HmGui.Components.Hud.HudLanes").centerRadialTop()
+            or require("UI.HmGui.Components.Hud.RadialFlightHud").topY(Window:height(), s)
+        local extraH = 0
+        if hud.driveText ~= "" and hud.evadeText ~= "" then
+            extraH = extraH + math.ceil(E.effectiveSize(E.type.mono, s) * 1.35)
+        end
+        if hud.driveCharging then
+            extraH = extraH + 2
+        end
+        return { 0, math.max(0, top / s - AP_SLOT_H - 22 - 10 - extraH) }
     end,
     contents = {
         UIComponent.RawInput { fn = function()
@@ -553,10 +561,6 @@ InGame:addContent({ render = function() MenuBarPanel.render() end })
 local MessageLogPanel = require("UI.HmGui.Views.Gameplay.MessageLogPanel")
 InGame:addContent({ render = function() MessageLogPanel.render() end })
 
--- The scrolling battle text right of the middle
-local BattleTextPanel = require("UI.HmGui.Views.Gameplay.BattleTextPanel")
-InGame:addContent({ render = function() solid(); BattleTextPanel.render(); dimmed() end })
-
 -- Top left: the system, its hostility, and active contracts
 local StatusPanel = require("UI.HmGui.Views.Gameplay.StatusPanel")
 InGame:addContent({ render = function() StatusPanel.render() end })
@@ -582,6 +586,11 @@ InGame:addContent({
         solid()
     end
 })
+
+-- The scrolling battle text right of the middle (after OverviewPanel so
+-- HudLanes.rightEdgeLeft() reflects the live overview width on this frame)
+local BattleTextPanel = require("UI.HmGui.Views.Gameplay.BattleTextPanel")
+InGame:addContent({ render = function() solid(); BattleTextPanel.render() end })
 
 -- Fleet order radial wheel (hold middle mouse in flight): after UIMouse.beginFrame() and under solid()
 InGame:addContent({

@@ -10,6 +10,7 @@ local Materials           = require("Shared.Registries.Materials")
 local Primitive           = require("Shared.Gen.Primitive")
 local GenUtil             = require("Core.ECS.Mesh.Util.GenUtil")
 local AsteroidBeltRenderer = require("Modules.CelestialObjects.Systems.AsteroidBeltRenderer")
+local Loaded = require("Shared.Helpers.Loaded")
 local AsteroidMeshPool    = require("Modules.CelestialObjects.Systems.AsteroidMeshPool")
 local SpatialComponents   = require("Modules.Spatial.Components")
 local Eclipses = require("Modules.CelestialObjects.Managers.Eclipses")
@@ -28,8 +29,10 @@ function SolarSystemVisualizer:materialize(universe, physicsWorld)
     -- Counted only while a whole system is made: a body made on its own
     -- (materializeEntity) gets the full texture
     self.planetsMade = 0
+    self.moonsMade = 0
     self:_walkEntity(universe, physicsWorld)
     self.planetsMade = nil
+    self.moonsMade = nil
 end
 
 --- Materialize one celestial body made outside a universe (a scenario's moon,
@@ -79,7 +82,7 @@ function SolarSystemVisualizer:_walkEntity(entity, physicsWorld)
     -- Recurse into children
     local childrenCmp = entity:get(CoreComponents.Children)
     if childrenCmp then
-        local ls = package.loaded["UI.LoadingScreen"] --[[@as { tick?: fun() }|nil]]
+        local ls = Loaded.get("UI.LoadingScreen")
         for child in childrenCmp:iterChildren() do
             self:_walkEntity(child, physicsWorld)
             if ls and ls.tick then ls.tick() end
@@ -494,7 +497,13 @@ function SolarSystemVisualizer:_materializeMoon(entity, physicsWorld)
         enableAtmosphere  = false,
     }
 
-    local texRes = Config.game.moonTexRes or 1024
+    -- Full resolution (capped at 512: ~16 MiB with mips) for the first two moons,
+    -- half for the rest (~4 MiB at 256), matching _materializePlanet.
+    local texRes = math.min(Config.game.moonTexRes or 512, 512)
+    if self.moonsMade then
+        self.moonsMade = self.moonsMade + 1
+        if self.moonsMade > 2 then texRes = math.max(256, math.floor(texRes / 2)) end
+    end
     local texSurface = GenUtil.ShaderToTexCube(texRes, TexFormat.RGBA16F, 'gen/moon', {
         seed              = moonRNG:getUniform(),
         craterDensity     = moonOptions.craterDensity,
@@ -502,10 +511,8 @@ function SolarSystemVisualizer:_materializeMoon(entity, physicsWorld)
         mariaAmount       = moonOptions.mariaAmount,
         mountainHeight    = moonOptions.mountainHeight,
         mountainScale     = moonOptions.mountainScale,
-        proceduralBlend   = moonOptions.proceduralBlend,
         brightRayStrength = moonOptions.brightRayStrength,
     })
-    texSurface:genMipmap()
 
     -- Add gen component for shader var lookups
     entity:add(CelestialComponents.Gen.Moon(moonOptions))

@@ -1,5 +1,5 @@
 -- AUTO GENERATED. DO NOT MODIFY!
 ---@meta
 
----@class ShaderError
+---@class (exact) ShaderError
 ShaderError = {}

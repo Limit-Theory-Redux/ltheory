@@ -1,7 +1,7 @@
 -- AUTO GENERATED. DO NOT MODIFY!
 ---@meta
 
----@class CubeGen
+---@class (exact) CubeGen
 CubeGen = {}
 
 -- Generate for up to about `budget` seconds of GPU time (at least one

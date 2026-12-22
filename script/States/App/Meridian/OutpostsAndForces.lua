@@ -31,6 +31,7 @@ return function(MeridianClass, D)
     local MarketSystem = D.MarketSystem
     local AsteroidOre = D.AsteroidOre
     local Factions = D.Factions
+    local NpcSystem = D.NpcSystem or require("Modules.NPC.NpcLifecycle")
     local GunshipRecipe = D.GunshipRecipe
     local ArmedShipBuilder = D.ArmedShipBuilder
     local WeaponBattery = D.WeaponBattery
@@ -270,7 +271,7 @@ function Meridian:unitNodes(unit)
     -- Sent with a crew by a Security chief: around that crew's ship
     local wardId = unit.ward --[[@as integer|nil]]
     local ward = wardId and self.forceRecords and self.forceRecords[wardId]
-    if ward and not ward.removed and ward.entity:isValid() then
+    if ward and not NpcSystem:isRemoved(ward) and ward.entity:isValid() then
         local rbCmp = ward.entity:get(PhysicsComponents.RigidBody)
         local body = rbCmp and rbCmp:getRigidBody()
         if body then
@@ -335,7 +336,7 @@ end
 function Meridian:unitEscortCharge(unit)
     local wardId = unit.ward --[[@as integer|nil]]
     local ward = wardId and self.forceRecords and self.forceRecords[wardId]
-    if ward and not ward.removed and not ward.dead and ward.entity and ward.entity:isValid() then
+    if ward and NpcSystem:isAlive(ward) and ward.entity and ward.entity:isValid() then
         return ward
     end
     if unit.order == PlayerForces.Order.Escort then
@@ -551,10 +552,12 @@ function Meridian:syncArmyShips()
                 count = count + 1
                 activeIds[ship.id] = true
                 local existing = self.armyRecords[ship.id]
-                if existing and not existing.removed and existing.entity and existing.entity:isValid() then
+                local existingLive = existing and not NpcSystem:isRemoved(existing)
+                    and existing.entity and existing.entity:isValid()
+                if existingLive then
                     existing.armyShip = ship
                     existing.armyFleet = fleet
-                elseif not existing or existing.removed or not (existing.entity and existing.entity:isValid()) then
+                else
                     local c = count --[[@as integer]]
                     local angle = (c * 2.39996)
                     local dist = 1.6 + (c % 3) * 0.5
@@ -567,10 +570,14 @@ function Meridian:syncArmyShips()
                     if ship.sizeClass == "medium" then scale = 0.036
                     elseif ship.sizeClass == "large" then scale = 0.052
                     elseif ship.sizeClass == "capital" then scale = 0.072 end
+                    local readyScale = PlayerArmy.readinessScale(fleet)
+                    local effMaxHp = math.max(100, math.floor(ship.maxHp * readyScale + 0.5))
+                    local effMaxShield = math.max(50, math.floor(ship.maxHp * 0.75 * readyScale + 0.5))
+                    local effShieldRegen = math.max(3, ship.maxHp * 0.02 * readyScale)
                     local record = self.npcs:spawn("hiredMercenary", spot, 910000 + ship.id * 97, {
-                        maxHealth = ship.maxHp,
-                        maxShield = ship.maxHp * 0.75,
-                        shieldRegen = math.max(8, ship.maxHp * 0.02),
+                        maxHealth = effMaxHp,
+                        maxShield = effMaxShield,
+                        shieldRegen = effShieldRegen,
                         scale = scale,
                         sizeClass = ship.sizeClass,
                         archetype = ship.archetype,
@@ -606,7 +613,7 @@ function Meridian:syncArmyShips()
     -- Despawn any live army ships whose fleet left the system or was disbanded
     for sid, rec in pairs(self.armyRecords) do
         if not activeIds[sid] then
-            if rec and not rec.removed then
+            if rec and not NpcSystem:isRemoved(rec) then
                 self.npcs:remove(rec --[[@as NpcRecord]], "fleet departed")
             end
             self.armyRecords[sid] = nil
@@ -629,7 +636,7 @@ function Meridian:updatePlayerForces(dt)
         end
         for _, id in ipairs(left) do
             local record = self.forceRecords and self.forceRecords[id]
-            if record and not record.removed then self.npcs:remove(record, "wages unpaid") end
+            if record and not NpcSystem:isRemoved(record) then self.npcs:remove(record, "wages unpaid") end
             if self.forceRecords then self.forceRecords[id] = nil end
         end
         -- The work of the crews homed in other star systems
@@ -641,7 +648,7 @@ function Meridian:updatePlayerForces(dt)
         for _, unit in ipairs(PlayerForces:inSystem(curSys)) do
             local record = self.forceRecords[unit.id]
             if PlayerForces.isAway(unit) then
-                if record and not record.removed then self.npcs:remove(record, "off to harvest") end
+                if record and not NpcSystem:isRemoved(record) then self.npcs:remove(record, "off to harvest") end
                 self.forceRecords[unit.id] = nil
             elseif not record and unit.kind == PlayerForces.Kind.Harvester and self.npcs then
                 self:spawnUnit(unit)
@@ -655,7 +662,7 @@ function Meridian:updatePlayerForces(dt)
             ---@param record NpcRecord
             ---@param seedId integer
             local function catchupEscort(record, seedId)
-                if record.dead or record.removed or not record.entity or not record.entity:isValid() then
+                if not NpcSystem:isTargetable(record) then
                     return
                 end
                 local rbCmp = record.entity:get(PhysicsComponents.RigidBody)
@@ -687,11 +694,11 @@ function Meridian:updatePlayerForces(dt)
     end
     for id, record in pairs(self.forceRecords or {}) do
         local unit = PlayerForces:get(id)
-        if not unit or record.removed then
+        if not unit or NpcSystem:isRemoved(record) then
             -- Lost elsewhere (an escort with a crew off-screen)
-            if not record.removed then self.npcs:remove(record, "lost") end
+            if not NpcSystem:isRemoved(record) then self.npcs:remove(record, "lost") end
             self.forceRecords[id] = nil
-        elseif record.dead then
+        elseif NpcSystem:isDead(record) then
             PlayerForces:remove(id)
             Logistics:reportLoss(unit, self.galaxy.systems[self.currentSystemId or 1].name, self.simTime or 0)
             self.forceRecords[id] = nil
@@ -704,10 +711,11 @@ function Meridian:updatePlayerForces(dt)
             unit.shield = defense and defense:getCurrentShield() or unit.shield
         end
     end
+    local armyLossOccurred = false
     for shipId, record in pairs(self.armyRecords or {}) do
         local ship = record.armyShip
         local fleet = record.armyFleet
-        if record.dead then
+        if NpcSystem:isDead(record) then
             if fleet and fleet.ships then
                 for i = #fleet.ships, 1, -1 do
                     if fleet.ships[i].id == shipId then
@@ -717,6 +725,8 @@ function Meridian:updatePlayerForces(dt)
                 end
             end
             self.armyRecords[shipId] = nil
+            armyLossOccurred = true
+            require("Modules.NPC.SovereignCampaign"):onFriendlyLoss(self, fleet, ship)
             local shipName = (ship and ship.name) or record.label or "Warship"
             local fleetName = fleet and fleet.name or nil
             local msg = fleetName
@@ -727,7 +737,7 @@ function Meridian:updatePlayerForces(dt)
             if fleet and fleet.ships and #fleet.ships == 0 and fleet.order ~= "idle" then
                 fleet.order = "idle"
             end
-        elseif record.removed then
+        elseif NpcSystem:isRemoved(record) then
             self.armyRecords[shipId] = nil
         elseif ship and record.entity and record.entity:isValid() then
             local health = record.entity:get(CoreComponentsAll.Health)
@@ -735,6 +745,9 @@ function Meridian:updatePlayerForces(dt)
                 ship.hp = math.max(0, health:getCurrentHealth())
             end
         end
+    end
+    if armyLossOccurred and self.syncArmyShips then
+        self:syncArmyShips()
     end
 end
 
@@ -822,7 +835,7 @@ end
 ---@return boolean taken
 function Meridian:pillage(victim, cargo)
     local pirate = victim.killer
-    if not pirate or pirate.dead or pirate.removed or not Factions.isPirate(pirate.faction) then return false end
+    if not pirate or not NpcSystem:isAlive(pirate) or not Factions.isPirate(pirate.faction) then return false end
     if Factions.isPirate(victim.faction) or not pirate.entity:isValid() then return false end
     ---@type StationDock|nil
     local home
@@ -937,7 +950,7 @@ function Meridian:unitStatus(unit)
     local status = {
         here = record ~= nil,
         activity = record and record.pilot and record.pilot:getActivity() or nil,
-        docked = record and record.pilot and record.pilot.docked ~= nil or false,
+        docked = record ~= nil and NpcSystem:isDocked(record) or false,
     }
     local role = PlayerForces.roleOf(unit.kind)
     ---@type { maxHealth: number, maxShield: number }
@@ -1025,13 +1038,13 @@ function Meridian:reassignUnit(unit, targetSystemId, targetHomeKey)
     local record = self.forceRecords and self.forceRecords[unit.id]
     if targetSystemId ~= curSys then
         unit.lastTick = self.simTime or 0
-        if record and not record.removed and unit.order ~= PlayerForces.Order.Escort then
+        if record and not NpcSystem:isRemoved(record) and unit.order ~= PlayerForces.Order.Escort then
             self.npcs:remove(record, "reassigned to another system")
             self.forceRecords[unit.id] = nil
         end
     else
-        if record and not record.dead and not record.removed then
-            if record.pilot and record.pilot.docked then
+        if record and NpcSystem:isAlive(record) then
+            if NpcSystem:isDocked(record) then
                 self.npcs:undock(record)
             end
             record.pilot:clearActions(record)
@@ -1051,7 +1064,7 @@ function Meridian:setUnitOrder(unit, order)
     if not PlayerForces:setOrder(unit.id, order) then return end
     local record = self.forceRecords and self.forceRecords[unit.id]
     -- The current job/round is dropped; Think gives the new one
-    if record and not record.dead and not record.removed then
+    if record and NpcSystem:isAlive(record) then
         record.pilot:clearActions(record)
         record.pilot:clearGoal()
     end
@@ -1092,7 +1105,7 @@ function Meridian:releaseUnit(unit)
         end
     end
     PlayerForces:remove(unit.id)
-    if record and not record.removed then self.npcs:remove(record, "recalled or dismissed") end
+    if record and not NpcSystem:isRemoved(record) then self.npcs:remove(record, "recalled or dismissed") end
     if self.forceRecords then self.forceRecords[unit.id] = nil end
 end
 

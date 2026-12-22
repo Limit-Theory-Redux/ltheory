@@ -11,7 +11,7 @@ local Component = require("Core.ECS.Component")
 --- where the goods and credits come from and what the station itself posts
 --- are `Modules/Economy/Systems/MarketSystem.lua`.
 ---
----@class OrderBookComponent: Component
+---@class (exact) OrderBookComponent: Component
 ---@field bids table<integer, MarketOrder[]>
 ---@field asks table<integer, MarketOrder[]>
 ---@field lastTrade table<integer, { price: number, at: number }>
@@ -20,8 +20,6 @@ local Component = require("Core.ECS.Component")
 ---@field nextExpiry number
 ---@field nextId integer
 ---@field version integer
----@overload fun(self: OrderBookComponent): OrderBookComponent subclass internal
----@overload fun(): OrderBookComponent subclass external
 local OrderBookComponent = Subclass("OrderBookComponent", Component, function(self)
     self:setComponentName("EconomyOrderBook")
     --- itemId -> orders, best first
@@ -38,6 +36,10 @@ local OrderBookComponent = Subclass("OrderBookComponent", Component, function(se
     self.nextId = 1
     self.version = 0
 end)
+
+---@class (exact) OrderBookComponent
+---@overload fun(self: OrderBookComponent): OrderBookComponent subclass internal
+---@overload fun(): OrderBookComponent subclass external
 
 ---@param self OrderBookComponent
 local function recomputeNextExpiry(self)

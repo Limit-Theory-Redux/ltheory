@@ -2,7 +2,33 @@
 ---@meta
 
 -- Payload value.
----@class Payload
+---@class (exact) Payload
+---@field FromLua fun(value: integer|uint64): Payload
+---@field FromBool fun(value: boolean): Payload
+---@field FromI8 fun(value: integer): Payload
+---@field FromU8 fun(value: integer): Payload
+---@field FromI16 fun(value: integer): Payload
+---@field FromU16 fun(value: integer): Payload
+---@field FromI32 fun(value: integer): Payload
+---@field FromU32 fun(value: integer): Payload
+---@field FromI64 fun(value: integer|int64): Payload
+---@field FromU64 fun(value: integer|uint64): Payload
+---@field FromF32 fun(value: number): Payload
+---@field FromF64 fun(value: number): Payload
+---@field FromString fun(value: string): Payload
+---@field FromBoolArray fun(value: boolean[], value_size: integer|uint64): Payload
+---@field FromI8Array fun(value: integer[], value_size: integer|uint64): Payload
+---@field FromU8Array fun(value: integer[], value_size: integer|uint64): Payload
+---@field FromI16Array fun(value: integer[], value_size: integer|uint64): Payload
+---@field FromU16Array fun(value: integer[], value_size: integer|uint64): Payload
+---@field FromI32Array fun(value: integer[], value_size: integer|uint64): Payload
+---@field FromU32Array fun(value: integer[], value_size: integer|uint64): Payload
+---@field FromI64Array fun(value: (integer|int64)[], value_size: integer|uint64): Payload
+---@field FromU64Array fun(value: (integer|uint64)[], value_size: integer|uint64): Payload
+---@field FromF32Array fun(value: number[], value_size: integer|uint64): Payload
+---@field FromF64Array fun(value: number[], value_size: integer|uint64): Payload
+---@field FromStringArray fun(value: string[], value_size: integer|uint64): Payload
+---@field FromTable fun(value: PayloadTable): Payload
 Payload = {}
 
 ---@param value integer|uint64

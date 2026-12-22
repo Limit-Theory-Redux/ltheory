@@ -27,7 +27,7 @@ end
 local pointLightMarkerMesh
 ---@type Shader
 local pointLightMarkerShader
----@type ShaderBlockType
+---@type ShaderBlockType<DrawBlockData>
 local DrawBlock
 
 -- Module-local scratch and pools reused across frames to avoid per-frame
@@ -257,7 +257,7 @@ function PointLightSystem:renderDiagnostics(blendMode, eye)
         local position = light.pos:relativeTo(eye)
         local markerSize = math.max(0.12, math.min(0.35, (light.radius or 0.18) * 0.85))
         for layer = 1, 2 do
-            local d = pass:alloc(DrawBlock) --[[@as DrawBlockData]]
+            local d = pass:alloc(DrawBlock)
             local m = d.mWorld
             m[0], m[5], m[10], m[15] = 1, 1, 1, 1
             m[12], m[13], m[14] = position.x, position.y, position.z

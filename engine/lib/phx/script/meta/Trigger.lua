@@ -1,7 +1,8 @@
 -- AUTO GENERATED. DO NOT MODIFY!
 ---@meta
 
----@class Trigger
+---@class (exact) Trigger
+---@field CreateBox fun(halfExtents: Vec3f): Trigger
 Trigger = {}
 
 ---@param halfExtents Vec3f

@@ -6,9 +6,9 @@ whenever a class omits `(exact)`, and pollutes the class with inferred fields so
 subsequent `undefined-field` diagnostics disappear. Marking closed classes
 `---@class (exact)` restores real static field checking.
 
-This module scans hand-written checked Lua scopes (`script/`, `tools/`,
-`engine/lib/phx/script/meta_manual/`, and `engine/lib/phx/script/ffi_ext/`,
-excluding auto-generated `engine/lib/phx/script/meta/` and `script/jit/`),
+This module scans all checked Lua scopes (`script/`, `tools/`,
+`engine/lib/phx/script/meta/`, `engine/lib/phx/script/meta_manual/`, and
+`engine/lib/phx/script/ffi_ext/`, excluding `script/jit/`),
 flagging every `---@class` declaration that lacks the `exact` attribute unless
 its consecutive `---@field` block declares a dynamic `[K]` indexer (such as
 `---@field [string] V` or `---@field [integer] V`).

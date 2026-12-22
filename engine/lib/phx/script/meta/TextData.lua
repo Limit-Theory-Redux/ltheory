@@ -5,7 +5,8 @@
 -- Use `Gui:textView(textData, editable)` to add text view element to the gui hierarchy.
 -- To retrieve changes of the editable text made by user, use `Gui:getTextViewChanges(textData)`
 -- and `textData:text()` functions.
----@class TextData
+---@class (exact) TextData
+---@field Create fun(text: string, defaultStyle: TextStyle, cursorColor: Color, selectionColor: Color, alignment: TextAlignment, multiline: boolean): TextData
 TextData = {}
 
 ---@param text string

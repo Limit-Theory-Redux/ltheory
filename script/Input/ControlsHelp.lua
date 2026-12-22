@@ -2,7 +2,7 @@ local ShipActions         = require('Input.ActionBindings.ShipActions')
 local CameraActions       = require('Input.ActionBindings.CameraActions')
 local GeneralActions      = require('Input.ActionBindings.GeneralActions')
 local MapActions          = require('Input.ActionBindings.MapActions')
-local ApplicationBindings = require('States.ApplicationBindings')
+local AppActions          = require('Input.ActionBindings.AppActions')
 
 --- ControlsHelp: the content of the Controls (help) screen, built from the game's
 --- input bindings, so a new binding shows up there without touching the screen.
@@ -14,24 +14,12 @@ local ControlsHelp = {}
 --- Binding tables shown on the Controls screen. A new binding in one of them
 --- appears automatically; a new table needs a line here.
 ---@type table<string, ActionBinding>[]
-local BINDING_TABLES = { ShipActions, CameraActions, GeneralActions, MapActions }
+local BINDING_TABLES = { ShipActions, CameraActions, GeneralActions, MapActions, AppActions }
 --- Their names as BindingConflicts gives actions ("Ship.Roll")
-local TABLE_NAMES = { "Ship", "Camera", "General", "Map" }
+local TABLE_NAMES = { "Ship", "Camera", "General", "Map", "App" }
 
 --- Groups in screen order; any other group follows, "Other" comes last.
 local GROUP_ORDER = { "Flight", "Combat", "Sensors", "Camera", "Map", "General", "Debug" }
-
---- App-level keys that still live in the legacy ApplicationBindings (plain
---- buttons, not ActionBindings). Listed by hand, only the ones that work in game.
-local LEGACY_KEYS = {
-    { label = "Pause menu", group = "General", buttons = { ApplicationBindings.Escape } },
-    { label = "Pause",      group = "General", buttons = { ApplicationBindings.Pause } },
-    { label = "Toggle HUD", group = "General", buttons = { ApplicationBindings.ToggleHUD } },
-    { label = "Screenshot", group = "General", buttons = { ApplicationBindings.Screenshot } },
-    { label = "Fullscreen", group = "General", text = "Alt + Enter" },
-    { label = "Physics wireframes", group = "Debug", buttons = { ApplicationBindings.ToggleWireframe } },
-    { label = "Quit",       group = "General", text = "Alt + Q" }, -- hard-coded in Application:handleAppInput
-}
 
 --- Names that read better than the split-up enum name.
 local KEY_NAMES = {
@@ -48,6 +36,8 @@ local KEY_NAMES = {
     GamepadSelect = "Back", GamepadStart = "Start", GamepadMode = "Guide",
     GamepadDPadUp = "D-pad up", GamepadDPadDown = "D-pad down",
     GamepadDPadLeft = "D-pad left", GamepadDPadRight = "D-pad right",
+    -- Non-keyboard OS exit event: hidden from the Controls screen key list.
+    SystemExit = "",
 }
 
 --- Modifier names without the side, for combos ("Ctrl + Shift + F3").
@@ -134,7 +124,7 @@ local function alternativesText(...)
         local list = select(i, ...) --[[@as (ControlBind|Button)[]|nil]]
         for _, control in ipairs(list or {}) do
             local text = controlText(control)
-            if not seen[text] then
+            if text ~= "" and not seen[text] then
                 seen[text] = true
                 texts[#texts + 1] = text
             end
@@ -173,7 +163,7 @@ end
 ---@field rows ControlsHelpRow[]
 
 --- The Controls screen's content: groups in screen order, each with its rows
---- in declaration order (legacy app keys after the bindings). Within one binding
+--- in declaration order. Within one binding
 --- table that's the order in the file; between tables it follows the order in
 --- which their modules were first loaded.
 ---@return ControlsHelpGroup[]
@@ -201,16 +191,6 @@ function ControlsHelp.groups()
                 }
             end
         end
-    end
-    for i, key in ipairs(LEGACY_KEYS) do
-        ---@type Button[]
-        local buttons = {}
-        for _, button in ipairs(key.buttons or {}) do buttons[#buttons + 1] = button end
-        entries[#entries + 1] = {
-            order = 1000000000 + i, -- after every binding, in list order
-            group = key.group,
-            row = { action = key.label, keys = key.text or alternativesText(buttons), gamepad = "" },
-        }
     end
     table.sort(entries, function(a, b) return a.order < b.order end)
 

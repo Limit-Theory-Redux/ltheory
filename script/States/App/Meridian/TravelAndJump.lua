@@ -23,7 +23,6 @@ return function(MeridianClass, D)
     local AutoPilotSystem = D.AutoPilotSystem
     local Rulesets = D.Rulesets
     local PlayerStations = D.PlayerStations
-    local MiningBeam = D.MiningBeam
     local BountyBoard = D.BountyBoard
     local Items = D.Items
     local GalaxyGenerator = D.GalaxyGenerator
@@ -124,21 +123,27 @@ function Meridian:assignHostility()
     ---@param systemId integer|nil
     ---@param urgent boolean|string|nil
     Polities.announce = function(text, color, systemId, urgent)
+        local MarketNews = require("Modules.Economy.Managers.MarketNews")
         if urgent == "alert" then
             self:alert("SCANNER ARRAY", text, color)
+            ShipVoice.play("scanner_activity")
+            MarketNews:post(self, systemId, text, color, true)
         elseif urgent then
             self:notify(text, color)
+            MarketNews:post(self, systemId, text, color, true)
         else
-            require("Modules.Economy.Managers.MarketNews"):post(self, systemId, text, color)
+            MarketNews:post(self, systemId, text, color)
         end
     end
     ---@param rank LadderRank
     require("Modules.NPC.Infamy").onRank = function(rank)
         self:alert("INFAMY", string.format("Infamy: the hideouts call you %s now.", rank.name), { 1.0, 0.45, 0.35 })
+        FeedbackCue.emit("faction_rank_up")
     end
     ---@param rank LadderRank
     require("Modules.NPC.Renown").onRank = function(rank)
         self:alert("RENOWN", string.format("Renown: the realms' stations know you as a %s now.", rank.name), { 1.0, 0.85, 0.35 })
+        FeedbackCue.emit("faction_rank_up")
     end
     ---@param systemId integer
     Polities.onPlayerLead = function(systemId)
@@ -154,6 +159,7 @@ function Meridian:assignHostility()
         else
             self:alert("CLAIM READY", string.format("Your goodwill now leads in %s. Found a faction to claim it.", name), { 1.0, 0.82, 0.3 })
         end
+        FeedbackCue.emit("alert_chime")
     end
     Polities:generate(self.galaxy, assert(self.seed, "the galaxy is taken on after the game's seed is set") + 11,
         start and start.homeLevel or nil, self.currentSystemId or 1)
@@ -230,7 +236,7 @@ local JumpPhase = {
 }
 
 local JUMP_TRANSITIONS = {
-    [JumpPhase.Idle]       = { [JumpPhase.GateSpool] = true, [JumpPhase.DriveSpool] = true, [JumpPhase.Departing] = true },
+    [JumpPhase.Idle]       = { [JumpPhase.GateSpool] = true, [JumpPhase.DriveSpool] = true, [JumpPhase.Departing] = true, [JumpPhase.Transit] = true },
     [JumpPhase.GateSpool]  = { [JumpPhase.Departing] = true, [JumpPhase.Idle] = true },
     [JumpPhase.DriveSpool] = { [JumpPhase.Departing] = true, [JumpPhase.Idle] = true },
     [JumpPhase.Departing]  = { [JumpPhase.Transit] = true, [JumpPhase.Idle] = true },
@@ -549,6 +555,34 @@ function Meridian:updateJumpDepart(dt)
     self:leaveSystem(depart)
 end
 
+--- Queue the cooperative destination-system build in SceneBuild.
+function Meridian:queueJumpBuild()
+    ---@async
+    local function build()
+        self:finishJump()
+        LoadingScreen.finish()
+    end
+    self:queueSceneBuild("jump", REBUILD_DELAY_FRAMES, build)
+end
+
+--- Enter jump transit directly from idle for a cross-system save load
+--- (called from SaveAndLifecycle:finishLoad, skipping spool and departure fade).
+---@param targetSystemId integer
+---@param targetName string
+---@param arrival SavedPlayer
+function Meridian:beginSaveJumpTransit(targetSystemId, targetName, arrival)
+    self.flow:to(Phase.Jumping, "to the saved system")
+    jumpFsm(self):to(JumpPhase.Transit, "save load to " .. targetName)
+    self.jump = {
+        from = nil,
+        to = targetSystemId,
+        name = targetName,
+        frames = REBUILD_DELAY_FRAMES,
+        arrival = arrival,
+    }
+    self:queueJumpBuild()
+end
+
 --- The first half of a jump, under the loading screen: the system left
 --- behind is recorded and taken down.
 ---@param depart { gate: JumpGatePlacement|{ destination: GalaxySystem }, drive: boolean|nil, from: integer, to: integer }
@@ -574,6 +608,7 @@ function Meridian:leaveSystem(depart)
     -- system on it is plain travel (finishJump).
     self.jump = { from = from, to = to, name = gate.destination.name, frames = REBUILD_DELAY_FRAMES, drive = depart.drive }
     jumpFsm(self):to(JumpPhase.Transit, gate.destination.name)
+    self:queueJumpBuild()
     self:destroyScene(true)
     if self.skybox then
         Registry:destroyEntity(self.skybox, Enums.Registry.EntityDestroyMode.DestroyChildren)
@@ -641,6 +676,9 @@ function Meridian:finishJump()
     self.flow:to(Phase.InSystem, "arrived")
     -- A moment unseen on arrival, while the ship holds still (updateArrivalGrace)
     if not jump.arrival then self:startArrivalGrace() end
+    if jumpFsm(self):is(JumpPhase.Transit) then
+        jumpFsm(self):to(JumpPhase.Idle, jump.arrival and "save load arrived" or "arrived without grace")
+    end
     self.jumpFade = nil -- the loading screen fades out over the arrival
     self.systemBanner = SYSTEM_BANNER_TIME
     self:resetShipVoiceState(false)
@@ -839,10 +877,10 @@ function Meridian:enterDeath()
     if self.flow then self.flow:to(Phase.Dead, "ship destroyed") end
     AutoPilotSystem:disengage(ship)
     require("Modules.Constructs.Systems.TravelDriveSystem"):reset(ship)
-    if self.miningJob then self:stopMining() end
-    MiningBeam:stop()
+    self:stopAllHarvesting({ force = true })
     self:stopLunarBeams()
     if self.cloak then self.cloak.active = false end
+    require("Modules.Sensors.MeridianSensors"):clearPulseExposure()
     self.course = nil
     self:resetJumpState()
     self:cancelDockFade()
@@ -923,6 +961,7 @@ function Meridian:settleDeath(dead, lostShip, insuredHull)
     if lostShip then PlayerFleet.ships[lostShip.id] = nil end
     PlayerFleet.activeId = nil
     PlayerCargo:reset()
+    require("Modules.NPC.Renown"):resetStreak()
 
     local hull = insuredHull and Hulls:get(insuredHull) or nil
     dead.hullReplaced = hull ~= nil

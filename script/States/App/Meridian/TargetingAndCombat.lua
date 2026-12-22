@@ -120,8 +120,8 @@ function Meridian:addTarget(entry)
     local list = self:targetList()
     local existing = self:findTarget(entry.entity)
     if existing then
-        local dst = existing --[[@as table<string, TableValue>]]
-        for k, v in pairs(entry --[[@as table<string, TableValue>]]) do dst[k] = v end
+        local dst = existing --[[@as table<string, TableVal>]]
+        for k, v in pairs(entry --[[@as table<string, TableVal>]]) do dst[k] = v end
         return existing
     end
     local max = self:maxTargets()
@@ -192,7 +192,7 @@ function Meridian:releaseTarget(entity, quiet)
     if self.rockTarget and SystemOverview.same(self.rockTarget.entity, entity) then
         self.rockTarget = nil
     end
-    local job = self.miningJob
+    local job = self:miningJobInfo()
     if job and job.rock and SystemOverview.same(job.rock.entity, entity) then
         self:stopMining()
     end

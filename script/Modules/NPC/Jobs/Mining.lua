@@ -111,7 +111,7 @@ return function(_npc, _ctx)
         local range = stats.fleeRange or 3
         local threat = system:findShip(miner, range, stats.fleeFrom or { Factions.Pirate })
         if threat then
-            if not Factions.isPirate(miner.faction) and system.broadcastDistress then
+            if system.broadcastDistress then
                 system:broadcastDistress(miner, threat)
             end
             miner.pilot:pushAction(Actions.Flee(threat, range * 2.5))

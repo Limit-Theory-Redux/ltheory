@@ -90,9 +90,7 @@ function Salvager.update(actor, dt, ctx)
     for _, key in ipairs(sCfg.archetypeOrder) do
         local a = sCfg.archetypes[key]
         if a and level >= (a.minHostility or 0) and level <= (a.maxHostility or 99) then
-            local w = a.weight
-            if key == "abandoned_station" then w = w * (1 + level * 0.4) end
-            if key == "derelict" then w = w * (1 + level * 0.2) end
+            local w = a.weight * (1 + level * a.hostilityWeightScale)
             eligible[#eligible + 1] = { key = key, cfg = a, w = w }
             totalW = totalW + w
         end
@@ -126,7 +124,7 @@ function Salvager.update(actor, dt, ctx)
     local function rollModuleAndBpc(isCache)
         local modChance = arch.moduleChance * (isCache and 1.8 or 1.0)
         if rng:getUniform() < modChance then
-            local rareC = arch.tier >= 3 and 0.40 or (arch.tier == 2 and 0.18 or 0.05)
+            local rareC = arch.rareModuleChance
             local pool = (rng:getUniform() < rareC) and sCfg.rareModulePool or sCfg.modulePool
             if pool and #pool > 0 then
                 local added = HoldAccounting.addByName(actor, ctx.Items, pool[rng:getInt(1, #pool)], 1)
@@ -143,7 +141,7 @@ function Salvager.update(actor, dt, ctx)
         local charges = rng:getInt(arch.charges[1], arch.charges[2])
         totalCycles = totalCycles + charges
         for _ = 1, charges do
-            Salvager.rollDropTable(sCfg.hulkDrops, arch.tier, 1, rng, addDrop)
+            Salvager.rollDropTable(sCfg.hulkDrops, arch.tier, arch.tier, rng, addDrop)
             rollModuleAndBpc(false)
         end
     end

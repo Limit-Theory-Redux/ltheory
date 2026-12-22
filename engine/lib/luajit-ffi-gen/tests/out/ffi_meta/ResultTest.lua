@@ -1,7 +1,11 @@
 -- AUTO GENERATED. DO NOT MODIFY!
 ---@meta
 
----@class ResultTest
+---@class (exact) ResultTest
+---@field ResultPrimitive fun(): integer
+---@field ResultErr fun(): integer
+---@field ResultOption fun(): integer?
+---@field ResultString fun(): string
 ResultTest = {}
 
 ---@return integer

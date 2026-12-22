@@ -1,7 +1,7 @@
 -- AUTO GENERATED. DO NOT MODIFY!
 ---@meta
 
----@class TouchpadState
+---@class (exact) TouchpadState
 TouchpadState = {}
 
 ---@param axis TouchpadAxis

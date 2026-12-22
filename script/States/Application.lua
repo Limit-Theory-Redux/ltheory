@@ -1,4 +1,4 @@
-local Bindings = require('States.ApplicationBindings')
+local AppActions = require('Input.ActionBindings.AppActions')
 local ShaderHotReload = require('Render.ShaderHotReload')
 local ShaderErrorOverlay = require('Shared.Tools.ShaderErrorOverlay')
 local RenderInfoOverlay = require('Shared.Tools.RenderInfoOverlay')
@@ -223,7 +223,7 @@ function Application:onPreRender(_data)
         self.timeScale = 1.0
     end
 
-    if Input:isDown(Bindings.TimeAccel) then
+    if AppActions.TimeAccel:isDown() then
         self.timeScale = GameState.debug.timeAccelFactor
     end
 
@@ -487,7 +487,13 @@ function Application:captureSave(path)
     end
 end
 
-function Application:onPreInput(_data) end
+---@param data EventData
+function Application:onPreInput(data)
+    local dt = data and data:deltaTime() or 0
+    for _, binding in pairs(AppActions) do
+        binding:update(dt)
+    end
+end
 
 function Application:onInput(_data)
     Profiler.SetValue('gcmem', math.floor(GC.GetMemory()))
@@ -502,37 +508,35 @@ end
 function Application:handleAppInput()
     if ShaderErrorOverlay:handleInput() then return true end
 
-    if Input:isKeyboardAltDown() and Input:isPressed(Button.KeyboardQ) then self:quit() end
-    if Input:isPressed(Bindings.Exit) then self:quit() end
+    if AppActions.Exit:isPressed() then self:quit() end
 
-    if Input:isPressed(Bindings.ToggleProfiler) then
+    if AppActions.ToggleProfiler:isPressed() then
         self.toggleProfiler = true
     end
 
-    if Input:isPressed(Bindings.Screenshot) then
+    if AppActions.Screenshot:isPressed() then
         self.doScreenshot = true
     end
 
     -- Alt + Enter: a bare Enter is the UI's
-    if Input:isPressed(Bindings.ToggleFullscreen)
-        and (Input:isDown(Button.KeyboardAltLeft) or Input:isDown(Button.KeyboardAltRight)) then
+    if AppActions.ToggleFullscreen:isPressed() then
         self:toggleFullscreen()
     end
 
-    if Input:isPressed(Bindings.Pause) and GameState:GetCurrentState() == Enums.GameStates.InGame then
+    if AppActions.Pause:isPressed() and GameState:GetCurrentState() == Enums.GameStates.InGame then
         self:togglePause()
     end
 
     if not require("UI.HmGui.Components.Default.TextView").typing() then
-        if Input:isPressed(Bindings.ToggleWireframe) then
+        if AppActions.ToggleWireframe:isPressed() then
             GameState.debug.physics.drawWireframes = not GameState.debug.physics.drawWireframes
         end
 
-        if Input:isPressed(Bindings.ToggleMetrics) then
+        if AppActions.ToggleMetrics:isPressed() then
             GameState.debug.metricsEnabled = not GameState.debug.metricsEnabled
         end
 
-        if Input:isPressed(Bindings.ToggleHUD) then self:toggleHUD() end
+        if AppActions.ToggleHUD:isPressed() then self:toggleHUD() end
     end
 
     return false
