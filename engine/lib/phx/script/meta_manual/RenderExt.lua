@@ -20,7 +20,7 @@
 ---@class ShaderParams: ffi.cdata*
 ---@field [string] ShaderUniformValue
 
----@class RenderPass
+---@class (exact) RenderPass
 ---@field public finish fun(self: RenderPass)
 ---@field public setPipeline fun(self: RenderPass, pipeline: Pipeline|integer)
 ---@field public setInputs fun(self: RenderPass, ...: TexView|Sampler|integer)
@@ -45,10 +45,10 @@ function RenderPass:alloc(T) end
 --------------------------------------------------------------------------------
 -- Shader (ffi_ext/Shader.lua)
 
----@class ShaderBlockType<T>: ffi.cdata*
+---@class (exact) ShaderBlockType<T>: ffi.ctype*
 ---@overload fun(): T
 
----@class Shader: ffi.cdata*
+---@class (exact) Shader: ffi.cdata*
 ---@field public Create fun(vs: string, fs: string): Shader
 ---@field public Load fun(vsName: string, fsName: string): Shader
 ---@field public reload fun(self: Shader): boolean
@@ -62,16 +62,16 @@ function Shader:blockType(name) end
 --------------------------------------------------------------------------------
 -- Pipeline & Sampler (ffi_ext/Pipeline.lua, ffi_ext/Sampler.lua)
 
----@class Pipeline
+---@class (exact) Pipeline
 ---@field public Get fun(desc: PipelineDesc): integer
 
----@class Sampler
+---@class (exact) Sampler
 ---@field public Get fun(desc: SamplerDesc): integer
 
 --------------------------------------------------------------------------------
 -- Tex1D / Tex2D / Tex3D / TexCube (ffi_ext/Tex*.lua)
 
----@class Tex1D: ffi.cdata*
+---@class (exact) Tex1D: ffi.cdata*
 ---@field public Create fun(size: integer, format: TexFormat, desc?: TexDesc): Tex1D
 ---@field public view fun(self: Tex1D, opts?: TexViewOpts): TexView
 ---@field public genMipmap fun(self: Tex1D)
@@ -79,7 +79,7 @@ function Shader:blockType(name) end
 ---@field public setDataBytes fun(self: Tex1D, data: Bytes|ffi.cdata*, pf: PixelFormat, df: DataFormat)
 ---@field public setTexel fun(self: Tex1D, x: integer, r: number, g: number, b: number, a: number)
 
----@class Tex2D: ffi.cdata*
+---@class (exact) Tex2D: ffi.cdata*
 ---@field public Create fun(sx: integer, sy: integer, format: TexFormat, desc?: TexDesc): Tex2D
 ---@field public Load fun(name: string): Tex2D
 ---@field public ScreenCapture fun(): Tex2D
@@ -93,14 +93,14 @@ function Shader:blockType(name) end
 ---@field public setTexel fun(self: Tex2D, x: integer, y: integer, r: number, g: number, b: number, a: number)
 ---@field public free fun(self: Tex2D)
 
----@class Tex3D: ffi.cdata*
+---@class (exact) Tex3D: ffi.cdata*
 ---@field public Create fun(sx: integer, sy: integer, sz: integer, format: TexFormat, desc?: TexDesc): Tex3D
 ---@field public view fun(self: Tex3D, opts?: TexViewOpts): TexView
 ---@field public genMipmap fun(self: Tex3D)
 ---@field public getDataBytes fun(self: Tex3D, pf: PixelFormat, df: DataFormat): Bytes
 ---@field public setDataBytes fun(self: Tex3D, data: Bytes|ffi.cdata*, pf: PixelFormat, df: DataFormat)
 
----@class TexCube: ffi.cdata*
+---@class (exact) TexCube: ffi.cdata*
 ---@field public Create fun(size: integer, format: TexFormat, desc?: TexDesc): TexCube
 ---@field public Load fun(path: string): TexCube
 ---@field public view fun(self: TexCube, opts?: TexViewOpts): TexView
@@ -115,7 +115,7 @@ function Shader:blockType(name) end
 --------------------------------------------------------------------------------
 -- Mesh & Font (ffi_ext/Mesh.lua, ffi_ext/Font.lua)
 
----@class Mesh
+---@class (exact) Mesh
 ---@field public getBound fun(self: Mesh): Box3f
 ---@field public getCenter fun(self: Mesh): Vec3f
 ---@field public computeAO fun(self: Mesh, radius: number)
@@ -127,11 +127,11 @@ function Shader:blockType(name) end
 ---@field public lockVertexData fun(self: Mesh, fn: (fun(vertices: ffi.cdata*, vertexCount: integer))|ffi.cdata*)
 ---@field public lockIndexData fun(self: Mesh, fn: (fun(indices: ffi.cdata*, indexCount: integer))|ffi.cdata*)
 
----@class MeshBakeJob: ffi.cdata*
+---@class (exact) MeshBakeJob: ffi.cdata*
 ---@field public step fun(self: MeshBakeJob, budget?: number): boolean
 ---@field public finish fun(self: MeshBakeJob)
 
----@class Font: ffi.cdata*
+---@class (exact) Font: ffi.cdata*
 ---@field public Load fun(name: string, size: integer): Font
 ---@field public getSize fun(self: Font, text: string): Vec4i
 ---@field public getSize2 fun(self: Font, text: string): Vec2i
@@ -141,7 +141,7 @@ function Shader:blockType(name) end
 --------------------------------------------------------------------------------
 -- Imm (ffi_ext/Imm.lua)
 
----@class Imm
+---@class (exact) Imm
 ---@field public Rect fun(x: number, y: number, w: number, h: number, color: Color)
 ---@field public Border fun(s: number, x: number, y: number, w: number, h: number, color: Color)
 ---@field public Image fun(tex: Tex2D|TexView, sampler: Sampler|integer, x: number, y: number, w: number, h: number, u0: number, v0: number, u1: number, v1: number, color: Color)
@@ -159,7 +159,7 @@ function Shader:blockType(name) end
 --------------------------------------------------------------------------------
 -- ClipRect (ffi_ext/ClipRect.lua)
 
----@class ClipRect
+---@class (exact) ClipRect
 ---@field public Push fun(x: number, y: number, sx: number, sy: number)
 ---@field public PushCombined fun(x: number, y: number, sx: number, sy: number)
 ---@field public PushDisabled fun()
@@ -170,7 +170,7 @@ function Shader:blockType(name) end
 --------------------------------------------------------------------------------
 -- HmGui (ffi_ext/HmGui.lua)
 
----@class HmGui
+---@class (exact) HmGui
 ---@field public endGui fun(self: HmGui)
 ---@field public draw fun(self: HmGui)
 ---@field public beginWindow fun(self: HmGui, name?: string)
@@ -182,7 +182,7 @@ function Shader:blockType(name) end
 --------------------------------------------------------------------------------
 -- Material (ffi_ext/Material.lua — Rust GPU Material)
 
----@class Material: ffi.cdata*
+---@class (exact) Material: ffi.cdata*
 ---@field public Create fun(shader: Shader, blend: BlendMode, cull: CullFace, depthTest: boolean, depthWrite: boolean): Material
 ---@field public commit fun(self: Material)
 ---@field public refreshShader fun(self: Material): ffi.cdata*
@@ -191,13 +191,13 @@ function Shader:blockType(name) end
 --------------------------------------------------------------------------------
 -- SDF (ffi_ext/SDF.lua)
 
----@class SDF: ffi.cdata*
+---@class (exact) SDF: ffi.cdata*
 ---@field public FromTex3D fun(tex: Tex3D): SDF
 
 --------------------------------------------------------------------------------
 -- ShaderError (ffi_ext/ShaderError.lua)
 
----@class ShaderError
+---@class (exact) ShaderError
 ---@field public GetCount fun(): integer
 ---@field public HasNewErrors fun(): boolean
 ---@field public AcknowledgeErrors fun()
@@ -215,7 +215,7 @@ function Shader:blockType(name) end
 --------------------------------------------------------------------------------
 -- ShaderWatcher (ffi_ext/ShaderWatcher.lua)
 
----@class ShaderWatcher
+---@class (exact) ShaderWatcher
 ---@field public Init fun(): boolean
 ---@field public Shutdown fun()
 ---@field public IsActive fun(): boolean
@@ -236,7 +236,7 @@ function Shader:blockType(name) end
 ---@field label? string
 ---@field mips? boolean
 
----@class TexGen
+---@class (exact) TexGen
 ---@field public Cube fun(opts: TexGenOpts): TexCube
 ---@field public CubeInto fun(cube: TexCube, opts: TexGenOpts)
 ---@field public Volume fun(opts: TexGenOpts): Tex3D
@@ -246,14 +246,14 @@ function Shader:blockType(name) end
 --------------------------------------------------------------------------------
 -- Window (ffi_ext/Window.lua)
 
----@class Window
+---@class (exact) Window
 ---@field public beginDraw fun(self: Window)
 ---@field public endDraw fun(self: Window)
 
 --------------------------------------------------------------------------------
 -- Physics (ffi_ext/Physics.lua)
 
----@class Physics
+---@class (exact) Physics
 ---@field public rayCast fun(self: Physics, ray: Ray): RayCastResult
 ---@field public sphereCast fun(self: Physics, sphere: Sphere): ShapeCastResult
 ---@field public boxCast fun(self: Physics, pos: Position, rot: Quat, halfExtents: Vec3f): ShapeCastResult
@@ -263,21 +263,21 @@ function Shader:blockType(name) end
 --------------------------------------------------------------------------------
 -- SoundInstance (ffi_ext/SoundInstance.lua)
 
----@class SoundInstance: ffi.cdata*
+---@class (exact) SoundInstance: ffi.cdata*
 ---@field public setVolume fun(self: SoundInstance, volume: number, fadeMS?: integer)
 ---@field public stop fun(self: SoundInstance, fadeMS?: integer)
 
 --------------------------------------------------------------------------------
 -- Audio (ffi_ext/Audio.lua)
 
----@class Audio
+---@class (exact) Audio
 ---@field public play fun(self: Audio, sound: Sound, initialVolume?: number, fadeMS?: integer): SoundInstance
 ---@field public play3d fun(self: Audio, sound: Sound, initialVolume?: number, fadeMS?: integer, initPos?: Position, minDistance?: number, maxDistance?: number): SoundInstance
 
 --------------------------------------------------------------------------------
 -- SceneList (ffi_ext/SceneList.lua)
 
----@class SceneTransform: ffi.cdata*
+---@class (exact) SceneTransform: ffi.cdata*
 ---@field public world Matrix
 ---@field public cx number
 ---@field public cy number
@@ -286,7 +286,7 @@ function Shader:blockType(name) end
 ---@field public index integer
 ---@field public fade number
 
----@class SceneList: ffi.cdata*
+---@class (exact) SceneList: ffi.cdata*
 ---@field public reset fun(self: SceneList)
 ---@field public addTransform fun(self: SceneList): SceneTransform
 ---@field public addBody fun(self: SceneList, rb: RigidBody, scale: number, eye: Position, bound: number, id: EntityId|integer): SceneTransform|nil
@@ -296,19 +296,19 @@ function Shader:blockType(name) end
 --------------------------------------------------------------------------------
 -- FFI struct fields & legacy/ext methods not in generated meta
 
----@class Matrix: ffi.cdata*
+---@class (exact) Matrix: ffi.cdata*
 ---@field public m number[]
 
----@class ReadbackTicket
+---@class (exact) ReadbackTicket
 ---@field public free fun(self: ReadbackTicket)
 
----@class TimeStamp
+---@class (exact) TimeStamp
 ---@field public getElapsed fun(self: TimeStamp): number
 
----@class Sound
+---@class (exact) Sound
 ---@field public set3DPos fun(self: Sound, pos: Vec3f, vel?: Vec3f)
 
----@class Time
+---@class (exact) Time
 ---@field public second integer
 ---@field public minute integer
 ---@field public hour integer
@@ -318,11 +318,11 @@ function Shader:blockType(name) end
 ---@field public month integer
 ---@field public year integer
 
----@class string
+---@class (exact) string
 ---@field public beginsWith fun(self: string, prefix: string): boolean
 ---@field public split fun(self: string, sep?: string): string[]
 
----@class RayCastResult
+---@class (exact) RayCastResult
 ---@field public body RigidBody|nil
 ---@field public normx number
 ---@field public normy number
@@ -332,9 +332,9 @@ function Shader:blockType(name) end
 ---@field public posz number
 ---@field public t number
 
----@class HmGui
+---@class (exact) HmGui
 ---@field public button fun(self: HmGui, label: string): boolean
 ---@field public checkbox fun(self: HmGui, label: string, value: boolean): boolean
 
----@class Renderer
+---@class (exact) Renderer
 ---@field public updateCameraUbo fun(self: Renderer, mView: Matrix, mProj: Matrix, ex: number, ey: number, ez: number, sx: number, sy: number, sz: number)

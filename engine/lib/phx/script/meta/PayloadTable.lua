@@ -3,7 +3,8 @@
 
 -- Collection of named payloads.
 -- Elements ordered by insertion order.
----@class PayloadTable
+---@class (exact) PayloadTable
+---@field Create fun(): PayloadTable
 PayloadTable = {}
 
 ---@return PayloadTable

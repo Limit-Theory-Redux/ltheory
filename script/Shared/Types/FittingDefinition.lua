@@ -72,7 +72,7 @@ FittingDefinition.Stat = {
     SignatureRange = "signatureRange",       -- scale: how far off a ship's signature shows (sensors)
     SignatureAccuracy = "signatureAccuracy", -- scale: how closely a signature is placed (sensors)
     JumpRange = "jumpRange", -- add: how far the jump drive reaches, in shares of the galaxy's radius
-    HiddenCargo = "hiddenCargo", -- add: tonnes of illegal cargo a security scan cannot see (smuggler's hold)
+    HiddenCargo = "hiddenCargo", -- add: m3 of illegal cargo a security scan cannot see (smuggler's hold)
     WeaponDamage = "weaponDamage",     -- scale: weapon damage multiplier (beams & projectiles)
     WeaponTracking = "weaponTracking", -- scale: turret tracking speed multiplier
     WeaponRange = "weaponRange",       -- scale: weapon optimal & falloff range multiplier
@@ -323,6 +323,8 @@ FittingDefinition.ABILITIES = {
     },
 }
 
+---@param n number
+---@return string
 local function grouped(n)
     local str = string.format("%d", math.floor(math.abs(n) + 0.5))
     return (str:reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", ""))

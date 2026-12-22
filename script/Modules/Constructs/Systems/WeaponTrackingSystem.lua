@@ -224,6 +224,8 @@ local function getTrackingConfig(weapon, turret, component)
     return config
 end
 
+---@param turret TurretComponent
+---@return WeaponDefinition|nil
 local resolveWeapon = function(turret)
     return WeaponSystem:resolveWeapon(turret)
 end

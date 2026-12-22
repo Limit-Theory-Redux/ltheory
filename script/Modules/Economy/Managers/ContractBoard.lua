@@ -22,7 +22,7 @@ local FeedbackCue = require("Shared.Audio.FeedbackCue")
 --- A contract is a record (where, what, until when), saved with the game;
 --- an escort's ship lives only in its system, and the contract ends with it.
 --- Every station keeps its own board, drawn afresh every `refresh` seconds.
----@alias ContractKind "courier"|"procure"|"mining"|"escort"|"raid"|"hit"|"smuggle"|"salvage"|"survey"
+---@alias ContractKind "courier"|"procure"|"mining"|"escort"|"suppress"|"raid"|"hit"|"smuggle"|"salvage"|"survey"
 
 --- Target system entry for a multi-system survey expedition contract.
 ---@class ContractSurveyTarget
@@ -71,6 +71,7 @@ local FeedbackCue = require("Shared.Audio.FeedbackCue")
 ---@field collateral number|nil the deposit
 ---@field escortTo ContractEscortTarget|nil
 ---@field ambushes integer|nil
+---@field waveRoles string[]|nil suppress: target pirate ship classes for wave-class payout scaling
 ---@field convoy string|nil the escorted trader's name
 ---@field escorts integer|nil raid, hit: the mark's escorts
 ---@field markName string|nil
@@ -127,11 +128,12 @@ local ContractBoard = {
 
 local SEALED = "Sealed Cargo"
 local KIND_NAMES = { courier = "Courier", procure = "Procurement", mining = "Mining", escort = "Escort",
-    raid = "Raid", hit = "Hit", smuggle = "Smuggling", salvage = "Salvage", survey = "Survey" }
+    suppress = "Suppression", raid = "Raid", hit = "Hit", smuggle = "Smuggling", salvage = "Salvage", survey = "Survey" }
 ContractBoard.KIND_NAMES = KIND_NAMES
 local KIND_COLORS = {
     courier = { 0.55, 0.80, 1.00 }, procure = { 0.95, 0.75, 0.35 },
     mining = { 0.85, 0.60, 0.35 }, escort = { 0.45, 0.95, 0.60 },
+    suppress = { 1.00, 0.62, 0.28 },
     raid = { 1.00, 0.45, 0.35 }, hit = { 1.00, 0.30, 0.45 }, smuggle = { 0.80, 0.55, 1.00 },
     salvage = { 0.25, 0.90, 0.84 }, survey = { 0.40, 0.88, 0.96 },
 }
@@ -190,6 +192,8 @@ local TIER_COLORS = {
 ---@field escortBoss? string
 ---@field escortBossScale? number
 ---@field escortBossGuards? string[]
+---@field suppressWaves? integer[]
+---@field suppressRoles? string[]
 
 ---@type ContractTierConfig
 local FALLBACK_TIER = {
@@ -212,6 +216,7 @@ local DEFAULT_XP_TRACKS = {
     procure = "industrialist",
     smuggle = "industrialist",
     escort = "vanguard",
+    suppress = "vanguard",
     raid = "vanguard",
     hit = "vanguard",
 }
@@ -358,7 +363,8 @@ local CALL_B = { "Mule", "Barge", "Heron", "Ox", "Lark", "Tortoise", "Pelican", 
 ---@field courier { packages: integer[], base: number, perJump: number, perTonne: number, collateral: number, time: { base: number, perJump: number } }
 ---@field procure { value: number[], premium: number[], time: number[], rebuildPremium: number[] }
 ---@field mining { units: integer[], localPremium: number[], rarePremium: number[], time: number[] }
----@field escort { base: number, perAmbush: number, ambushes: integer[], pirates: integer[], traderHealth: number, cruiseSpeed: number, maxDistance: number, leash: number, leashSeconds: number, time: number }
+---@field escort { base: number, perAmbush: number, hostilityBonus?: number, ambushes: integer[], pirates: integer[], traderHealth: number, cruiseSpeed: number, maxDistance: number, leash: number, leashSeconds: number, time: number }
+---@field suppress? { minHostility?: integer, base: number, perWave: number, waves: integer[], hostilityBonus?: number, time: number, roleBonus?: table<string, number> }
 ---@field salvage { base: number, perSiteTier: number, cyclesPerSiteTier: number, minCycles: number, time: number }
 ---@field survey? { systems: integer[], base: number, perSystem: number, perJump: number, maxRange: number, offersPerStation?: integer, time: { base: number, perSystem: number }, cartographics: table<string, number> }
 ---@field smuggle? table<string, TableVal>
@@ -522,7 +528,7 @@ end
 local function hostilityOf(game, systemId)
     if systemId then
         local okPol, Polities = pcall(require, "Modules.NPC.Polities")
-        if okPol and Polities and Polities.hostilityOf then
+        if okPol and Polities and Polities.hostilityOf and Polities.hold and Polities.hold[systemId] then
             local h = Polities:hostilityOf(systemId)
             if type(h) == "number" then return h end
         end
@@ -622,10 +628,10 @@ end
 
 ---@type table<string, table<ContractKind, number>>
 local WAR_WEIGHT_MULTS = {
-    raided = { procure = 1.65, escort = 1.85, salvage = 1.70, courier = 0.85, mining = 0.85, survey = 0.75 },
-    captured = { procure = 1.75, escort = 1.55, salvage = 1.50, courier = 0.90, mining = 0.90, survey = 0.80 },
-    contested = { procure = 1.30, escort = 1.45, salvage = 1.30 },
-    atWar = { procure = 1.25, escort = 1.35, salvage = 1.25 },
+    raided = { procure = 1.65, escort = 1.85, suppress = 1.85, salvage = 1.70, courier = 0.85, mining = 0.85, survey = 0.75 },
+    captured = { procure = 1.75, escort = 1.55, suppress = 1.70, salvage = 1.50, courier = 0.90, mining = 0.90, survey = 0.80 },
+    contested = { procure = 1.30, escort = 1.45, suppress = 1.50, salvage = 1.30 },
+    atWar = { procure = 1.25, escort = 1.35, suppress = 1.40, salvage = 1.25 },
 }
 
 --- Bounded wartime reward multiplier (capped <= 1.20x so direct trade stays competitive).
@@ -633,7 +639,7 @@ local WAR_WEIGHT_MULTS = {
 ---@param kind ContractKind
 ---@return number
 local function warRewardMult(warCtx, kind)
-    if kind ~= "procure" and kind ~= "escort" and kind ~= "salvage" then
+    if kind ~= "procure" and kind ~= "escort" and kind ~= "suppress" and kind ~= "salvage" then
         return 1.0
     end
     if warCtx.tag == "raided" then return 1.20 end
@@ -1047,9 +1053,52 @@ function ContractBoard:draw(game, dock, kind, tierOverride)
         offer.escortTo = t
         offer.ambushes = ambushes
         offer.convoy = CALL_A[r:getInt(1, #CALL_A)] .. " " .. CALL_B[r:getInt(1, #CALL_B)]
-        offer.reward = roundTo((ec.base + ec.perAmbush * ambushes) * (tierCfg.creditMult or 1.0) * warPayMult, 50)
+        local roleBonusMap = (c.suppress and c.suppress.roleBonus) or {}
+        local waveBonus = 0
+        for _, roleName in ipairs(tierCfg.escortWave1 or {}) do
+            waveBonus = waveBonus + (roleBonusMap[roleName] or 0) * 0.4
+        end
+        if ambushes >= 3 then
+            for _, roleName in ipairs(tierCfg.escortWaveMid or {}) do
+                waveBonus = waveBonus + (roleBonusMap[roleName] or 0) * 0.4
+            end
+        end
+        if tierCfg.escortBoss then
+            waveBonus = waveBonus + (roleBonusMap[tierCfg.escortBoss] or 0) * 0.6
+        end
+        for _, roleName in ipairs(tierCfg.escortBossGuards or {}) do
+            waveBonus = waveBonus + (roleBonusMap[roleName] or 0) * 0.35
+        end
+        local hostMult = 1.0 + math.max(0, curHostility - 1) * (ec.hostilityBonus or 0.12)
+        offer.reward = roundTo((ec.base + ec.perAmbush * ambushes + waveBonus) * (tierCfg.creditMult or 1.0) * hostMult * warPayMult, 50)
         offer.duration = math.max(300, roundTo(ec.time * (tierCfg.deadlineMult or 1.0), 30))
         offer.title = string.format("Escort '%s' to warp point (%d waves)", offer.convoy, ambushes)
+    elseif kind == "suppress" then
+        -- Military pirate-suppression contract in hostile systems
+        local sc = c.suppress
+        if not sc or curHostility < (sc.minHostility or 2) then return nil end
+        local waveBounds = tierCfg.suppressWaves or sc.waves or { 2, 3 }
+        local waves = math.max(1, r:getInt(waveBounds[1], waveBounds[2]))
+        local waveRoles = tierCfg.suppressRoles or { "pirateRaider", "pirate" }
+        local roleBonusMap = sc.roleBonus or {}
+        local waveBonus = 0
+        for _, roleName in ipairs(waveRoles) do
+            waveBonus = waveBonus + (roleBonusMap[roleName] or 150)
+        end
+        local hostMult = 1.0 + math.max(0, curHostility) * (sc.hostilityBonus or 0.15)
+        local goal = waves * math.max(1, #waveRoles)
+        offer.ambushes = waves
+        offer.waveRoles = waveRoles
+        offer.goal = goal
+        offer.progress = 0
+        local basePay = (sc.base or 900) + (sc.perWave or 700) * waves + waveBonus
+        offer.reward = roundTo(basePay * (tierCfg.creditMult or 1.0) * hostMult * warPayMult, 50)
+        offer.duration = math.max(360, roundTo((sc.time or 1200) * (tierCfg.deadlineMult or 1.0), 30))
+        local leadRole = waveRoles[1] or "pirateRaider"
+        local roleCfg = Config.game.npc and Config.game.npc.roles and Config.game.npc.roles[leadRole]
+        local leadLabel = (roleCfg and roleCfg.label) or leadRole
+        offer.title = string.format("Pirate Suppression: eliminate %d hostiles (%s wings, %d waves)",
+            goal, leadLabel, waves)
     elseif kind == "raid" or kind == "hit" then
         -- A ship to destroy, here: a trader (raid) or a security captain (hit)
         local hc = kind == "raid" and Config.game.hideouts.raid or Config.game.hideouts.hit
@@ -1505,6 +1554,14 @@ function ContractBoard:canDeliver(game, dock, contract)
         end
         return true
     end
+    if contract.kind == "suppress" then
+        local prog = contract.progress or 0
+        local goal = contract.goal or 1
+        if prog < goal then
+            return false, string.format("%d of %d hostiles eliminated", prog, goal)
+        end
+        return true
+    end
     -- Goods asked for by a lawful station must be clean; what a courier or a
     -- smuggler carries is what was handed over
     local clean = not ContractBoard.carries(contract.kind) and not Factions.isPirate(dock.faction)
@@ -1621,6 +1678,32 @@ function ContractBoard:onSystemSurveyed(game, systemId)
             elseif progressNoticeName and game and game.notify then
                 game:notify(string.format("Survey progress in %s: %d/%d discoveries logged.",
                     progressNoticeName, progressCur, progressReq), { 0.40, 0.88, 0.96 })
+            end
+        end
+    end
+end
+
+--- A hostile pirate was destroyed by the player: advance active military
+--- suppression contracts issued in this system.
+---@param game Meridian|nil
+---@param _record NpcRecord|nil
+function ContractBoard:onPirateKilled(game, _record)
+    local sysId = game and game.currentSystemId
+    if not sysId then return end
+    for _, k in ipairs(self.contracts) do
+        if k.kind == "suppress" and not k.ready and k.issuerSystem == sysId then
+            local goal = math.max(1, k.goal or 1)
+            k.progress = math.min(goal, (k.progress or 0) + 1)
+            if k.progress >= goal then
+                self:complete(k)
+                if game and game.notify then
+                    game:notify(string.format("Suppression complete (%d/%d): return to %s for %s.",
+                        k.progress, goal, k.issuerLabel or "station", PlayerWallet.format(k.reward)),
+                        { 0.45, 0.95, 0.60 })
+                end
+            elseif game and game.logMessage then
+                game:logMessage(string.format("Suppression progress: %d/%d hostiles cleared.", k.progress, goal),
+                    { 1.0, 0.72, 0.35 })
             end
         end
     end

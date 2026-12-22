@@ -3,6 +3,7 @@ local ConstructComponents = require("Modules.Constructs.Components")
 local AutoPilotSystem     = require("Modules.Constructs.Systems.AutoPilotSystem")
 local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local Factions            = require("Modules.NPC.Factions")
+local Copy                = require("Shared.Copy")
 
 --- Seconds for a marker's shown uncertainty to close half the way to the
 --- sensors' (SignalTracker:observe)
@@ -137,6 +138,8 @@ end
 local function dirFromSeed(seed)
     -- Seeds can be uint64 cdata (game seeds come from rng:get64), which math.sin rejects
     local s = tonumber(seed % 65536)
+    ---@param ch number
+    ---@return number
     local function h(ch)
         local v = math.sin(s * 12.9898 + ch * 37.719) * 43758.5453
         return (v - math.floor(v)) * 2 - 1
@@ -725,8 +728,8 @@ end
 function SignalTracker:readShip(game, record)
     ---@type string[]
     local lines = {}
-    if record.faction then lines[#lines + 1] = "faction: " .. (Factions.name(record.faction) or record.faction) end
-    if record.role then lines[#lines + 1] = "role: " .. tostring(record.role) end
+    if record.faction then lines[#lines + 1] = "faction: " .. Copy.factionLabel(record.faction) end
+    if record.role then lines[#lines + 1] = "role: " .. Copy.roleLabel(record.role) end
     local Items = require("Shared.Registries.Items")
     local Manifests = require("Modules.Economy.Managers.Manifests")
     local carried = Manifests.carried(record)

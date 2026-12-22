@@ -77,6 +77,8 @@ local function targetRecord(entity, out)
     }
 end
 
+---@param turret TurretComponent
+---@return WeaponDefinition|nil
 local resolveWeapon = function(turret)
     return WeaponSystem:resolveWeapon(turret)
 end

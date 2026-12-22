@@ -1,28 +1,41 @@
 local S = require("UI.HmGui.Views.Gameplay.StationTabs.Shared")
+local E = require("UI.HmGui.Styles.EdgeStyle")
 local StationFrame = S.StationFrame
 local px = StationFrame.px
 local AcademyView = require("UI.HmGui.Views.Gameplay.AcademyView")
+
+local TITLE_H = 62
 
 ------------------------------------------------------------------------------
 -- Academy: the new pilot's roadmap (Modules/Progression/Academy.lua),
 -- docked, where its items can be claimed into this station's storage. The
 -- chapters and the one picked on the left, the hull at the end on the right.
 
---- A panel whose body is drawn by `body(width)` in design pixels.
+--- A scrollable panel whose body is drawn by `body(width)` in design pixels.
+---@param id string
 ---@param title string
 ---@param note string|nil
 ---@param W number
 ---@param H number
 ---@param body fun(width: number)
-local function scaledPanel(title, note, W, H, body)
+local function scaledPanel(id, title, note, W, H, body)
     local pad = 20
+    local scale = StationFrame.scale()
+    local bodyH = math.max(120, H - TITLE_H)
     StationFrame.panel(W, H)
     StationFrame.titleBar(title, note)
     Gui:beginVerticalContainer()
-    Gui:setScale(StationFrame.scale())
-    Gui:setPadding(pad, 12)
-    Gui:setSpacing(14)
-    body(W - 2 * pad)
+    Gui:setScale(scale)
+    E.withScale(scale, function()
+        E.scrollPane(id, bodyH, function()
+            body(W - 2 * pad)
+        end, {
+            width = W,
+            paddingX = pad,
+            paddingY = 12,
+            spacing = 14,
+        })
+    end)
     Gui:endContainer()
     StationFrame.endPanel()
 end
@@ -38,20 +51,20 @@ return function(_station, W, H)
 
     Gui:beginVerticalContainer()
     Gui:setFixedSize(px(leftW), px(H))
-    scaledPanel("Academy", "a new pilot's training · rewards go to this station's storage", leftW, H,
+    scaledPanel("stationAcademy", "Academy", "a new pilot's training · rewards go to this station's storage", leftW, H,
         function(width)
             AcademyView.summary(width)
             Gui:beginVerticalContainer()
             Gui:setSpacing(2)
             AcademyView.chapterList(width)
             Gui:endContainer()
-            StationFrame.gap(0, 4)
+            E.hairline(width)
             AcademyView.chapterDetail(game, width)
         end)
     Gui:endContainer()
 
     Gui:beginVerticalContainer()
     Gui:setFixedSize(px(rightW), px(H))
-    scaledPanel("Graduation", nil, rightW, H, function(width) AcademyView.graduation(game, width) end)
+    scaledPanel("stationGraduation", "Graduation", nil, rightW, H, function(width) AcademyView.graduation(game, width) end)
     Gui:endContainer()
 end

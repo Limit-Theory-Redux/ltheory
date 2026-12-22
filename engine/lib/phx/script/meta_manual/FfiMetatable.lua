@@ -19,23 +19,23 @@
 
 --- Optional subscriber/sender context passed to `EventBus:subscribe` and
 --- `EventBus:send` (commonly an entity or class instance with `:getGuid()`).
----@class EventBusContext
+---@class (exact) EventBusContext
 ---@field public getGuid? fun(self: EventBusContext): integer|nil
 
 --------------------------------------------------------------------------------
 -- Additional ffi_ext declarations not present in auto-generated meta/
 
----@class Directory
+---@class (exact) Directory
 ---@field public Filter fun(path: string, filterFn: (fun(root: string, filename: string, fullpath: string): boolean), recurse?: boolean): List
 ---@field public ForEach fun(path: string, fn: fun(root: string, filename: string, fullpath: string), recurse?: boolean)
 ---@field public Foreach fun(path: string, fn: fun(root: string, filename: string, fullpath: string), recurse?: boolean)
 ---@field public List fun(path: string): List
 ---@field public close fun(self: Directory)
 
----@class File
+---@class (exact) File
 ---@field public Read fun(path: string): string|nil
 
----@class Profiler
+---@class (exact) Profiler
 ---@field public BeginMemoryProfile fun()
 ---@field public EndMemoryProfile fun(): number
 ---@field public TimeGPU fun(name: string, fn: fun())

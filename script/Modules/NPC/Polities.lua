@@ -255,12 +255,21 @@ function Polities:claimForPlayer(systemId, share)
     local want = share or cfg().flipTo
     local have = h.shares[PLAYER_POLITY_ID] or 0
     if have < want then self:influence(systemId, PLAYER_POLITY_ID, want - have) end
+    h.prevOwner = prev and prev.id or nil
     h.owner = PLAYER_POLITY_ID
     h.since, h.leader, h.lead, h.playerLead = self.rounds, nil, nil, nil
     self.cache = {}
     self:applyHostility(false)
     local sysName = self.galaxy and self.galaxy.systems[systemId] and self.galaxy.systems[systemId].name
         or ("system " .. tostring(systemId))
+    local marketEvents = package.loaded["Modules.Economy.Managers.MarketEvents"]
+    if marketEvents and marketEvents.triggerPolityWar then
+        marketEvents:triggerPolityWar(systemId, "capture", {
+            systemName = sysName,
+            ownerName = player.name,
+            prevOwnerName = prev and prev.name or nil,
+        })
+    end
     local fromTxt = prev and prev.id ~= PLAYER_POLITY_ID and (" from " .. prev.name) or ""
     self:say(string.format("%s now holds %s%s.", player.name, sysName, fromTxt), player.color, systemId, true)
     return true
@@ -782,6 +791,126 @@ end
 function Polities:addExhaustion(polityId, delta)
     if not polityId or delta == 0 then return end
     self.warExhaustion[polityId] = clamp01((self.warExhaustion[polityId] or 0) + delta)
+end
+
+---@class (exact) HostilityEscalationOptions
+---@field action string|nil "raid"|"invade"|"siege"|"war"
+---@field systemId integer|nil
+---@field game Meridian|nil
+---@field standingDelta number|nil
+---@field exhaustion number|nil
+---@field attackerExhaustion number|nil
+
+---@class (exact) HostilityEscalationResult
+---@field escalated boolean
+---@field brokeTreaty DiplomacyStance|nil
+---@field prevStance DiplomacyStance
+---@field alliesAlerted string[]
+
+--- Shared diplomatic escalation gate for hostile fleet orders and military sieges.
+--- Enforces truce, pact, and alliance breakage, transitions stance to `"war"`,
+--- deducts `Reputation`, alerts allied NPC polities, and records war exhaustion.
+---@param attackerId string
+---@param targetId string|nil
+---@param opts HostilityEscalationOptions|nil
+---@return HostilityEscalationResult
+function Polities:escalateHostility(attackerId, targetId, opts)
+    ---@type string[]
+    local alliesAlerted = {}
+    if not attackerId or not targetId or attackerId == targetId then
+        return {
+            escalated = false,
+            brokeTreaty = nil,
+            prevStance = "rivalry",
+            alliesAlerted = alliesAlerted,
+        }
+    end
+    local target = self.byId[targetId]
+    if not target or target.isPlayer then
+        return {
+            escalated = false,
+            brokeTreaty = nil,
+            prevStance = "rivalry",
+            alliesAlerted = alliesAlerted,
+        }
+    end
+
+    local prevStance = self:stance(attackerId, targetId)
+    local isPlayerAttacker = attackerId == self.PLAYER
+    local escalated = false
+    ---@type DiplomacyStance|nil
+    local brokeTreaty = nil
+
+    if prevStance ~= "war" then
+        escalated = true
+        if prevStance == "truce" or prevStance == "pact" or prevStance == "alliance" then
+            brokeTreaty = prevStance
+        end
+        self:setStance(attackerId, targetId, "war")
+
+        if isPlayerAttacker then
+            local Reputation = require("Modules.NPC.Reputation")
+            Reputation:applyWar(targetId)
+            if brokeTreaty then
+                local treatyPenalty = (brokeTreaty == "alliance") and 0.30 or 0.20
+                Reputation:modify(targetId, -treatyPenalty)
+            end
+
+            -- Alert allied polities when attacking a polity or breaking a treaty
+            for _, other in ipairs(self.list) do
+                if not other.isPlayer and other.id ~= targetId then
+                    local bond = self:stance(other.id, targetId)
+                    if bond == "alliance" or (brokeTreaty ~= nil and bond == "pact") then
+                        local allyPenalty = (bond == "alliance") and 0.14 or 0.08
+                        Reputation:modify(other.id, -allyPenalty)
+                        alliesAlerted[#alliesAlerted + 1] = other.id
+                    end
+                end
+            end
+
+            local attacker = self.byId[attackerId]
+            local atkName = (attacker and attacker.name) or "Your forces"
+            local actionLabel = (opts and opts.action) or "aggression"
+            local msg
+            if brokeTreaty then
+                msg = string.format("%s broke their %s with %s (%s): war declared!",
+                    atkName, brokeTreaty, target.name, actionLabel)
+            else
+                msg = string.format("%s provoked war with %s (%s)!",
+                    atkName, target.name, actionLabel)
+            end
+            self:say(msg, { 1.0, 0.38, 0.30 }, nil, true)
+            if opts and opts.game and opts.game.notify then
+                opts.game:notify(msg, { 1.0, 0.42, 0.28 })
+            end
+            if #alliesAlerted > 0 then
+                local allyMsg = string.format("%d allied polit%s condemned hostilities against %s.",
+                    #alliesAlerted, #alliesAlerted == 1 and "y" or "ies", target.name)
+                self:say(allyMsg, { 1.0, 0.62, 0.32 }, nil, false)
+            end
+        end
+    end
+
+    if isPlayerAttacker and opts and opts.standingDelta and opts.standingDelta ~= 0 then
+        local Reputation = require("Modules.NPC.Reputation")
+        Reputation:modify(targetId, opts.standingDelta)
+    end
+
+    local targetEx = (opts and opts.exhaustion) or (escalated and 0.04 or 0)
+    if targetEx and targetEx ~= 0 then
+        self:addExhaustion(targetId, targetEx)
+    end
+    local attackerEx = (opts and opts.attackerExhaustion) or (escalated and (targetEx * 0.5) or 0)
+    if attackerEx and attackerEx ~= 0 then
+        self:addExhaustion(attackerId, attackerEx)
+    end
+
+    return {
+        escalated = escalated,
+        brokeTreaty = brokeTreaty,
+        prevStance = prevStance,
+        alliesAlerted = alliesAlerted,
+    }
 end
 
 --- Seed deterministic initial pairwise stances from polity kinds and doctrine ethos

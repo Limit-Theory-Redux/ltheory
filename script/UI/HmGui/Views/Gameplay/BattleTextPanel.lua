@@ -7,6 +7,7 @@
 -- out a few seconds after its last hit. The mouse passes through it.
 
 local E = require("UI.HmGui.Styles.EdgeStyle")
+local HudLanes = require("UI.HmGui.Components.Hud.HudLanes")
 local C = E.color
 
 local BattleTextPanel = {}
@@ -19,6 +20,12 @@ local DEATH = C.error
 local LIFE = 4.0 -- seconds a line stays after its last hit
 local FADE = 1.2 -- of which the last are a fade
 local LINES = 9
+local RETICLE_CLEARANCE = 176   -- design px from screen center, outside RadialFlightHud arcs
+local OVERVIEW_GAP = 16         -- design px clearance from reserved right-edge overview lane
+local FALLBACK_RIGHT_MARGIN = 48 -- design px from right edge when overview lane is unreserved
+local MAX_LANE_WIDTH = 420      -- safe center-to-right width cap (design px) when right edge is free
+local LINE_PAD_X = 6
+local MIN_TEXT_WIDTH = 40
 
 ---@param size number
 ---@return Font
@@ -79,13 +86,22 @@ function BattleTextPanel.render()
 
     local first = math.max(1, #log - LINES + 1)
     local s = E.hudScale()
+    local availW, leftX = HudLanes.rightCenterAvailableWidth(
+        RETICLE_CLEARANCE, OVERVIEW_GAP, FALLBACK_RIGHT_MARGIN, s
+    )
+    local laneW = math.floor(math.min(availW, MAX_LANE_WIDTH))
+    local textMaxW = laneW - 2 * LINE_PAD_X
+    if textMaxW < MIN_TEXT_WIDTH then return end
+
     Gui:beginStackContainer()
     Gui:setScale(s)
     Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
-    Gui:setChildrenAlignment(AlignHorizontal.Right, AlignVertical.Center)
-    -- Right of the crosshair, clear of the overview on the right edge
-    Gui:setPadding(math.floor(Window:width() * 0.18 / s), 0)
+    Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
+    -- Right of the center reticle, constrained to the free gap before the overview lane
+    Gui:setPaddingEx(math.floor(leftX), 0, 0, 0)
     Gui:beginVerticalContainer()
+    Gui:setFixedWidth(laneW)
+    Gui:setClipping(true)
     Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Bottom)
     Gui:setSpacing(2)
     for i = first, #log do
@@ -97,15 +113,19 @@ function BattleTextPanel.render()
             -- A fresh hit is a little larger, settling in a moment
             local fresh = math.max(0, 1 - (now - e.updated) / 0.25)
             local size = e.kill and E.type.value or math.floor(E.type.body + 2 * fresh)
+            local lineFont = font(size)
+            local clippedText = E.truncate(text, lineFont, textMaxW)
+            local lineW = math.min(laneW, math.ceil(lineFont:getSize(clippedText).z) + 2 * LINE_PAD_X)
             -- Subtle fading dark scrim + halo-backed outlined glyphs stay legible
             -- over bright 3D scenes without ever intercepting mouse input.
             Gui:beginStackContainer()
-            Gui:setClipping(false)
-            Gui:setPadding(6, 2)
+            Gui:setFixedWidth(lineW)
+            Gui:setClipping(true)
+            Gui:setPadding(LINE_PAD_X, 2)
             Gui:setBackgroundColor(E.alpha(C.scrim, 0.40 * alpha))
             Gui:textOutlined(
-                text,
-                font(size),
+                clippedText,
+                lineFont,
                 E.alpha(color, alpha),
                 E.alpha(C.black, 0.65 * alpha),
                 E.alpha(C.black, 0.90 * alpha)

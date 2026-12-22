@@ -135,10 +135,15 @@ function AutoPilotComponent:getArrivalRange()  return self._arrivalRange end
 function AutoPilotComponent:getElapsed()       return self._elapsed end
 
 -- SETTERS
+---@param v boolean
 function AutoPilotComponent:setActive(v)        self._active = v end
+---@param v Entity|nil
 function AutoPilotComponent:setTargetEntity(v)  self._targetEntity = v end
+---@param v Position|nil
 function AutoPilotComponent:setTargetPos(v)     self._targetPos = v end
+---@param v number
 function AutoPilotComponent:setArrivalRange(v)  self._arrivalRange = v end
+---@param v number
 function AutoPilotComponent:setElapsed(v)       self._elapsed = v end
 
 --- Get target name for HUD display

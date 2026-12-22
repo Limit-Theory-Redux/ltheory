@@ -1,5 +1,5 @@
 -- AUTO GENERATED. DO NOT MODIFY!
 ---@meta
 
----@class Renamed_Struct
+---@class (exact) Renamed_Struct
 Renamed_Struct = {}

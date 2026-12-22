@@ -94,6 +94,7 @@ function FirstPersonCameraController:onInput(_dt)
     -- This controller purely follows the ship's rigid body transform.
 end
 
+---@param dt number
 function FirstPersonCameraController:onPreRender(dt)
     if not self.enabled then return end
     -- Update camera position

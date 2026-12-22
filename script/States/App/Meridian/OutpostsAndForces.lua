@@ -88,8 +88,9 @@ function Meridian:buildOutpostDefense(entry)
     if health and record.defense.hull then
         health:setCurrentHealth(math.max(1, math.min(record.defense.hull, health:getMaxHealth())))
     end
-    if defense and record.defense.shield then
-        defense:setCurrentShield(math.min(record.defense.shield, defense:getMaxShield()))
+    local savedShield = record.defense.shield
+    if defense and savedShield then
+        defense:setCurrentShield(math.min(savedShield, defense:getMaxShield()))
     end
     local r, g, b = Factions.color(Factions.Player)
     local label = { entity = ship, label = record.name .. " Defenses", color = { r, g, b }, category = "station" }
@@ -479,7 +480,8 @@ function Meridian:spawnUnit(unit)
     local health = record.entity:get(CoreComponentsAll.Health)
     local defense = record.entity:get(ConstructComponents.Defense)
     if health and unit.hull then health:setCurrentHealth(math.max(1, math.min(unit.hull, health:getMaxHealth()))) end
-    if defense and unit.shield then defense:setCurrentShield(math.min(unit.shield, defense:getMaxShield())) end
+    local savedShield = unit.shield
+    if defense and savedShield then defense:setCurrentShield(math.min(savedShield, defense:getMaxShield())) end
     self.forceRecords = self.forceRecords or {}
     self.forceRecords[unit.id] = record
     return record
@@ -565,10 +567,14 @@ function Meridian:syncArmyShips()
                     if ship.sizeClass == "medium" then scale = 0.036
                     elseif ship.sizeClass == "large" then scale = 0.052
                     elseif ship.sizeClass == "capital" then scale = 0.072 end
+                    local readyScale = PlayerArmy.readinessScale(fleet)
+                    local effMaxHp = math.max(100, math.floor(ship.maxHp * readyScale + 0.5))
+                    local effMaxShield = math.max(50, math.floor(ship.maxHp * 0.75 * readyScale + 0.5))
+                    local effShieldRegen = math.max(3, ship.maxHp * 0.02 * readyScale)
                     local record = self.npcs:spawn("hiredMercenary", spot, 910000 + ship.id * 97, {
-                        maxHealth = ship.maxHp,
-                        maxShield = ship.maxHp * 0.75,
-                        shieldRegen = math.max(8, ship.maxHp * 0.02),
+                        maxHealth = effMaxHp,
+                        maxShield = effMaxShield,
+                        shieldRegen = effShieldRegen,
                         scale = scale,
                         sizeClass = ship.sizeClass,
                         archetype = ship.archetype,
@@ -702,6 +708,7 @@ function Meridian:updatePlayerForces(dt)
             unit.shield = defense and defense:getCurrentShield() or unit.shield
         end
     end
+    local armyLossOccurred = false
     for shipId, record in pairs(self.armyRecords or {}) do
         local ship = record.armyShip
         local fleet = record.armyFleet
@@ -715,6 +722,8 @@ function Meridian:updatePlayerForces(dt)
                 end
             end
             self.armyRecords[shipId] = nil
+            armyLossOccurred = true
+            require("Modules.NPC.SovereignCampaign"):onFriendlyLoss(self, fleet, ship)
             local shipName = (ship and ship.name) or record.label or "Warship"
             local fleetName = fleet and fleet.name or nil
             local msg = fleetName
@@ -733,6 +742,9 @@ function Meridian:updatePlayerForces(dt)
                 ship.hp = math.max(0, health:getCurrentHealth())
             end
         end
+    end
+    if armyLossOccurred and self.syncArmyShips then
+        self:syncArmyShips()
     end
 end
 

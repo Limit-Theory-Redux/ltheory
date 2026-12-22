@@ -1,7 +1,8 @@
 -- AUTO GENERATED. DO NOT MODIFY!
 ---@meta
 
----@class Audio
+---@class (exact) Audio
+---@field Create fun(): Audio
 Audio = {}
 
 -- Opens the default output device and creates the listener for 3D sounds.

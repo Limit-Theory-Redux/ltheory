@@ -9,6 +9,8 @@ local Units = require("Shared.Units")
 
 -- Speeds are authored in real m/s and compressed to engine game units once,
 -- here (gameunit = meter scaled by globalScale downstream).
+---@param metersPerSecond number
+---@return number
 local function speed(metersPerSecond)
     return ScaleConfig:toGameUnits(metersPerSecond, "starSystem")
 end
@@ -17,6 +19,7 @@ end
 -- impact-effect system when a projectile or beam strikes a target.
 --   hullImpact: visual on an unshielded hull surface
 --   shieldImpact: visual on an active shield bubble (cooler, wider, shorter)
+---@param color Color
 local function energyHullImpact(color)
     return {
         color = color,
@@ -26,6 +29,7 @@ local function energyHullImpact(color)
     }
 end
 
+---@param color Color
 local function kineticHullImpact(color)
     return {
         color = color,

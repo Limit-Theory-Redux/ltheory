@@ -1,7 +1,8 @@
 -- AUTO GENERATED. DO NOT MODIFY!
 ---@meta
 
----@class InstanceField
+---@class (exact) InstanceField
+---@field Create fun(pos: number[], pos_size: integer|uint64, scales: number[], scales_size: integer|uint64, chunkOffsets: integer[], chunkOffsets_size: integer|uint64, chunkIndices: integer[], chunkIndices_size: integer|uint64, chunkCentroids: number[], chunkCentroids_size: integer|uint64): InstanceField
 InstanceField = {}
 
 -- `pos` is `x, y, z` per asteroid, `chunk_offsets` the `chunks + 1`

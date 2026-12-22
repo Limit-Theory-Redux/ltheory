@@ -1,7 +1,7 @@
 -- AUTO GENERATED. DO NOT MODIFY!
 ---@meta
 
----@class HmGui
+---@class (exact) HmGui
 HmGui = {}
 
 -- Begin GUI declaration. Region is limited by [0, 0] - [sx, sy] rectangle.

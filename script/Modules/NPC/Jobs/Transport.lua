@@ -199,7 +199,7 @@ function Transport:onUpdatePassive(npc, ctx, dt)
     local range = stats.fleeRange or 3
     local threat = ctx:findShip(npc, range, stats.fleeFrom or { Factions.Pirate })
     if threat then
-        if npc.faction == Factions.Trader and ctx.broadcastDistress then
+        if (npc.faction == Factions.Trader or npc.role == "pirateMerchant") and ctx.broadcastDistress then
             ctx:broadcastDistress(npc, threat)
         end
         npc.pilot:pushAction(Actions.Flee(threat, range * 2.5))

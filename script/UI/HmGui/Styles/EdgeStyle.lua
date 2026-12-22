@@ -98,24 +98,76 @@ local FACE = {
     thin = "RobotoThin",
 }
 
+---@type number|nil
+local activeScale = nil
+
+--- Run `fn` with `scale` as the default scale for `EdgeStyle.effectiveSize`,
+--- `EdgeStyle.textBoost`, `EdgeStyle.font`, `EdgeStyle.mono`, and `EdgeStyle.label`.
+--- Restores the previous active scale even if `fn` errors.
+---@param scale number|nil
+---@param fn fun()
+function EdgeStyle.withScale(scale, fn)
+    local prev = activeScale
+    activeScale = scale
+    local ok, err = pcall(fn)
+    activeScale = prev
+    if not ok then error(err, 0) end
+end
+
+---@param size number|string
+---@return number
+local function resolveDesignPx(size)
+    local base = type(size) == "string" and (EdgeStyle.type[size] or EdgeStyle.type.body) or size
+    ---@cast base number
+    return math.max(EdgeStyle.MIN_DESIGN_PX, base)
+end
+
 --- Resolve a design pixel size (or semantic role name from `EdgeStyle.type`)
 --- while enforcing the 12px design floor and the 11px effective on-screen
---- pixel floor for `scale` (defaults to `EdgeStyle.hudScale()`).
+--- pixel floor for `scale` (defaults to the active scale set by
+--- `EdgeStyle.withScale`, or `EdgeStyle.hudScale()`).
 ---@param size number|string
 ---@param scale number|nil
 ---@return number
 function EdgeStyle.effectiveSize(size, scale)
-    local base = type(size) == "string" and (EdgeStyle.type[size] or EdgeStyle.type.body) or size
-    ---@cast base number
-    base = math.max(EdgeStyle.MIN_DESIGN_PX, base)
+    local base = resolveDesignPx(size)
     local s = scale
-    if s == nil and Window and GameState and GameState.ui then
-        s = EdgeStyle.hudScale()
+    if s == nil then
+        if activeScale ~= nil then
+            s = activeScale
+        elseif Window and GameState and GameState.ui then
+            s = EdgeStyle.hudScale()
+        end
     end
     if s and s > 0 and base * s < EdgeStyle.MIN_EFFECTIVE_PX then
         return math.ceil(EdgeStyle.MIN_EFFECTIVE_PX / s)
     end
     return base
+end
+
+--- Resolve a design pixel size (or semantic role name from `EdgeStyle.type`)
+--- into a screen-space integer pixel size for direct `DrawEx` rendering,
+--- applying `scale` (defaults to `EdgeStyle.hudScale()`), the 12px design
+--- floor, and the 11px effective on-screen pixel floor.
+---@param size number|string
+---@param scale number|nil
+---@return integer
+function EdgeStyle.screenFontSize(size, scale)
+    local base = resolveDesignPx(size)
+    local s = scale
+    if s == nil then
+        if Window and GameState and GameState.ui then
+            s = EdgeStyle.hudScale()
+        else
+            s = 1
+        end
+    end
+    if not s or s <= 0 then s = 1 end
+    local px = math.floor(base * s + 0.5)
+    if px < EdgeStyle.MIN_EFFECTIVE_PX then
+        px = EdgeStyle.MIN_EFFECTIVE_PX
+    end
+    return px
 end
 
 --- Ratio by which minimum-size text is boosted above its design size at
@@ -124,8 +176,12 @@ end
 ---@return number
 function EdgeStyle.textBoost(scale)
     local s = scale
-    if s == nil and Window and GameState and GameState.ui then
-        s = EdgeStyle.hudScale()
+    if s == nil then
+        if activeScale ~= nil then
+            s = activeScale
+        elseif Window and GameState and GameState.ui then
+            s = EdgeStyle.hudScale()
+        end
     end
     if not s or s <= 0 then return 1 end
     local floorDesign = EdgeStyle.MIN_EFFECTIVE_PX / s
@@ -168,15 +224,18 @@ end
 --- HUD size setting.
 ---@return number
 function EdgeStyle.hudScale()
-    return math.max(0.7, math.min(1.3, Window:height() / 1080)) * GameState.ui.hudScale
+    local h = Window and Window:height() or 1080
+    local hud = (GameState and GameState.ui and GameState.ui.hudScale) or 1
+    return math.max(0.7, math.min(1.3, h / 1080)) * hud
 end
 
 --- A small upper-case label, dim unless `color` is given.
 ---@param s string
 ---@param color Color|nil
 ---@param size number|string|nil
-function EdgeStyle.label(s, color, size)
-    Gui:text(string.upper(s), EdgeStyle.font(size or EdgeStyle.type.label, "medium"), color or EdgeStyle.color.dim)
+---@param scale number|nil
+function EdgeStyle.label(s, color, size, scale)
+    Gui:text(string.upper(s), EdgeStyle.font(size or EdgeStyle.type.label, "medium", scale), color or EdgeStyle.color.dim)
 end
 
 ---@type table<string, string>

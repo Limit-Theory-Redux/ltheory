@@ -183,6 +183,8 @@ function MarketEvents:liveRoleBonus(role)
 end
 
 --- The live markets' factor: the system being played.
+---@param itemId integer
+---@return number
 function MarketEvents:liveFactor(itemId)
     return self:factor(self.liveSystem, itemId)
 end
@@ -560,6 +562,8 @@ function MarketEvents:update(game, now)
     local c = cfg()
     if not c or not game.galaxy then return out end
     local BountyBoard = require("Modules.Economy.Managers.BountyBoard")
+    ---@param systemId integer
+    ---@return boolean|nil, integer|nil
     local function near(systemId)
         local j = BountyBoard.jumpsBetween(game.galaxy, game.currentSystemId, systemId)
         return j and j <= c.newsRange, j

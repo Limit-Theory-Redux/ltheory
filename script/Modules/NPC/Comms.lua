@@ -230,7 +230,7 @@ function Comms.selectStationHail(game, dock)
     local systemId = game and game.currentSystemId or 1
     local faction = dock and dock.faction or nil
     if dock and dock.hideout and dock.revealed then
-        return "station_hideout", false, nil
+        return "station_hideout", true, nil
     end
     local Reputation = Loaded.get("Modules.NPC.Reputation") or require("Modules.NPC.Reputation")
     if faction and Reputation:isHostile(faction) then
@@ -259,16 +259,45 @@ function Comms.selectStationHail(game, dock)
     end
     local shortage = Comms.detectShortage(game, systemId, dock and dock.entity or nil)
     if shortage then
-        return "station_shortage", false, shortage
+        return "station_shortage", true, shortage
     end
     local FactionRanks = Loaded.get("Modules.NPC.FactionRanks")
     if faction and FactionRanks and FactionRanks.rankOf and FactionRanks:rankOf(faction) >= 1 then
-        return "station_ranked", false, nil
+        return "station_ranked", true, nil
     end
     if faction and Reputation:isFriendly(faction) then
         return "station_friendly", true, nil
     end
     return "station_neutral", true, nil
+end
+
+--- Format a deterministic station hail line for `dock`, preserving local
+--- shortage information even when a doctrine voice overlay is selected.
+---@param game Meridian|nil
+---@param dock { faction?: string, label?: string, key?: string, hideout?: boolean, revealed?: boolean, entity?: Entity, position?: Position|NpcPoint }
+---@param seed CommsSeed
+---@return string text, string bucketKey, boolean useVoiceOverlay, string|nil shortageName
+function Comms.formatStationHail(game, dock, seed)
+    local bucketKey, useVoice, shortage = Comms.selectStationHail(game, dock)
+    local tokens = Comms.context(game, {
+        callsign = dock and dock.label or "Local Station",
+        station = dock and dock.label or "Local Station",
+        faction = dock and dock.faction or nil,
+        position = dock and dock.position or nil,
+        stationEntity = dock and dock.entity or nil,
+        shortage = shortage,
+    })
+    local voiceTag = Comms.voiceTag(dock and dock.faction or nil)
+    local tpl = Comms.pick(
+        CommsData.voicedBucket(voiceTag, "hail", bucketKey, nil, useVoice and "station" or nil),
+        seed,
+        "{callsign} Control: Transponder logged in {system}."
+    )
+    local text = Comms.format(tpl, tokens)
+    if bucketKey == "station_shortage" and shortage and not tpl:find("{shortage}", 1, true) then
+        text = text .. " " .. Comms.format("Market advisory: {shortage} is in short supply.", tokens)
+    end
+    return text, bucketKey, useVoice, shortage
 end
 
 --- Return the English indefinite article ("a" or "an") for `phrase`.
@@ -638,6 +667,38 @@ function Comms.emitBountyTaunt(game, record, contract, event, gate)
     })
 end
 
+--- Emit a realm bounty hunter taunt when hunter squads drop in on a wanted or
+--- infamous player, routing realm `voice.<tag>.bounty` overlays.
+---@param game Meridian|nil
+---@param hunter NpcRecord
+---@param realmFaction string
+---@return boolean emitted
+function Comms.emitHunterTaunt(game, hunter, realmFaction)
+    if not game or not hunter then return false end
+    local faction = realmFaction or hunter.faction
+    local pos = hunter.body and hunter.body:getPos() or nil
+    local tokens = Comms.context(game, {
+        callsign = hunter.label or "Bounty Hunter",
+        faction = faction,
+        position = pos,
+    })
+    local seed = tostring(hunter.entity and hunter.entity.id or hunter.label or "hunter")
+        .. ":" .. tostring(math.floor((game.simTime or 0) / 10))
+    local tpl = Comms.pick(
+        CommsData.voicedBucket(Comms.voiceTag(faction), "hail", "security_wanted", nil, "bounty"),
+        seed,
+        "{callsign}: Your warrant is live in {system}. {faction} units are converging on your position."
+    )
+    return Comms.emit(game, "comms", Comms.format(tpl, tokens), {
+        faction = faction,
+        senderKey = "hunter:" .. tostring(faction),
+        senderCooldown = 10.0,
+        sfx = "ui_confirm",
+        sfxGain = 0.35,
+        sfxGap = 1.5,
+    })
+end
+
 --- Emit a deterministic incident or black-box summary for a salvage site.
 ---@param game Meridian
 ---@param site SalvageSite
@@ -726,7 +787,29 @@ function Comms.contractBriefing(game, contract)
         tostring(contract.destKey or contract.convoy or contract.markName or contract.siteName or ""))
     local fallback = "{station} Operations: {faction} has authorized a {tier} contract in {system}."
     local tpl = Comms.pick(bucket, seed, fallback)
-    return Comms.format(tpl, contractTokens(game, contract))
+    local tokens = contractTokens(game, contract)
+    local briefing = Comms.format(tpl, tokens)
+    if kind ~= "generic" and voiceTag then
+        local voiceLines = CommsData.bucket("voice", voiceTag, "contract")
+        if #voiceLines > 0 then
+            local pool = voiceLines
+            if tpl:find("{motto}", 1, true) then
+                ---@type string[]
+                local filtered = {}
+                for _, line in ipairs(voiceLines) do
+                    if not line:find("{motto}", 1, true) then
+                        filtered[#filtered + 1] = line
+                    end
+                end
+                if #filtered > 0 then pool = filtered end
+            end
+            local flavorTpl = Comms.pick(pool, seed .. ":voice", "")
+            if flavorTpl ~= "" then
+                briefing = Comms.format(flavorTpl, tokens) .. " " .. briefing
+            end
+        end
+    end
+    return briefing
 end
 
 --- Emit a radio transmission on contract accept, completion, or failure.

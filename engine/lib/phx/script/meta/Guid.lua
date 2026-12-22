@@ -1,7 +1,10 @@
 -- AUTO GENERATED. DO NOT MODIFY!
 ---@meta
 
----@class Guid
+---@class (exact) Guid
+---@field Create fun(): uint64
+---@field Exists fun(id: integer|uint64): boolean
+---@field Reset fun()
 Guid = {}
 
 ---@return uint64

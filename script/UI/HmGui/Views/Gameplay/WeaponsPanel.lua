@@ -8,6 +8,7 @@ local Cache = require("Render.Cache")
 local WeaponsPanel = {}
 
 local E = require("UI.HmGui.Styles.EdgeStyle")
+local TooltipFrame = require("UI.HmGui.Components.Hud.TooltipFrame")
 local C = E.color
 
 WeaponsPanel.SIZE = 48 -- slot size in 1080p HUD pixels (arc inset inside to prevent edge clipping)
@@ -33,7 +34,6 @@ local HOVER_RING  = E.alpha(C.white, 0.65)
 local TIP_BG      = E.alpha(C.panel, 0.96)
 local TIP_BORDER  = E.alpha(C.teal, 0.45)
 local TIP_W       = 212
-local TIP_H       = 90
 
 -- The clock the dials animate by
 local clock = TimeStamp.Now()
@@ -76,44 +76,50 @@ end
 ---@param disabled boolean
 ---@param arcCol Color
 local function drawTooltip(info, gIdx, disabled, arcCol)
-    local mouse = Input:mouse()
-    if not mouse then return end
-    local pos = mouse:position()
-    local s = E.hudScale()
-    local winW, winH = Window:width(), Window:height()
-    local scaledW = TIP_W * s
-    local scaledH = TIP_H * s
+    local s = TooltipFrame.scale()
+    local tipW = TooltipFrame.fitWidth(TIP_W, s)
+    local innerW = tipW - 20
 
-    local x = pos.x + 12
-    if x + scaledW > winW - 8 then x = pos.x - scaledW - 12 end
-    local y = pos.y - scaledH - 12
-    if y < 8 then y = pos.y + 14 end
-    x = math.max(8, math.min(winW - scaledW - 8, x))
-    y = math.max(8, math.min(winH - scaledH - 8, y))
+    local titleFont = TooltipFrame.font(E.type.caption, "medium", s)
+    local metaFont = TooltipFrame.mono(E.type.mono, false, s)
+    local hintFont = TooltipFrame.font(E.type.caption, "regular", s)
+    -- padding (14) + 4 gaps (12) + border (2) + hairline (1) + 4 text lines
+    local tipH = 29
+        + TooltipFrame.lineHeight(titleFont)
+        + TooltipFrame.lineHeight(metaFont)
+        + 2 * TooltipFrame.lineHeight(hintFont)
+
+    local opened = TooltipFrame.begin({
+        width = tipW,
+        boosted = true,
+        height = tipH,
+        scale = s,
+        preferAbove = true,
+        gapX = 12,
+        gapY = 12,
+        paddingX = 10,
+        paddingY = 7,
+        spacing = 3,
+        bg = TIP_BG,
+        borderColor = TIP_BORDER,
+    })
+    if not opened then return end
 
     local weaponName = tostring(info.name or info.mountId or "Weapon")
     local rawState = disabled and "Disabled" or tostring(info.state or "Ready")
     local stateLabel = rawState:sub(1, 1):upper() .. rawState:sub(2)
     local nextGroup = (gIdx % 3) + 1
+    local groupLine = string.format("Group %d  ·  %s", gIdx, stateLabel)
+    local lmbLine = string.format("LMB: %s Group %d", disabled and "Enable" or "Disable", gIdx)
+    local rmbLine = string.format("RMB: Move to Group %d", nextGroup)
 
-    Gui:beginLayerAtPos(Vec2f(x, y))
-    Gui:beginVerticalContainer()
-    Gui:setScale(s)
-    Gui:setFixedWidth(TIP_W)
-    Gui:setPadding(10, 7)
-    Gui:setSpacing(3)
-    Gui:setBackgroundColor(TIP_BG)
-    Gui:setBorderWidth(1)
-    Gui:setBorderColor(TIP_BORDER)
+    Gui:text(E.truncate(weaponName, titleFont, innerW), titleFont, C.text)
+    Gui:text(E.truncate(groupLine, metaFont, innerW), metaFont, disabled and C.dim or arcCol)
+    E.hairline(innerW)
+    Gui:text(E.truncate(lmbLine, hintFont, innerW), hintFont, C.sub)
+    Gui:text(E.truncate(rmbLine, hintFont, innerW), hintFont, C.sub)
 
-    Gui:text(weaponName, E.font(E.type.caption, "medium"), C.text)
-    Gui:text(string.format("Group %d  ·  %s", gIdx, stateLabel), E.mono(E.type.mono), disabled and C.dim or arcCol)
-    E.hairline(TIP_W - 20)
-    Gui:text(string.format("LMB: %s Group %d", disabled and "Enable" or "Disable", gIdx), E.font(E.type.caption), C.sub)
-    Gui:text(string.format("RMB: Move to Group %d", nextGroup), E.font(E.type.caption), C.sub)
-
-    Gui:endContainer()
-    Gui:endLayer()
+    TooltipFrame.finish()
 end
 
 --- One circular weapon dial (`size` x `size` HUD pixels) with a clockwise

@@ -134,6 +134,8 @@ function PirateIntel:addLead(game, dock, sigma, source)
     if not lead then
         local seed = 0
         for i = 1, #dock.key do seed = seed + dock.key:byte(i) * i end
+        ---@param ch number
+        ---@return number
         local function h(ch)
             local v = math.sin(seed * 12.9898 + ch * 37.719) * 43758.5453
             return (v - math.floor(v)) * 2 - 1

@@ -84,7 +84,7 @@ end
 ---@return HeadlessRigidBody
 function HeadlessWorld.makeRigidBody(pos, radius)
     local p0 = pos and Position(pos.x, pos.y, pos.z) or Position(0, 0, 0)
-    local q0 = rawget(_G, "Quat") and Quat.Identity() or ({
+    local fallbackQuat = {
         x = 0, y = 0, z = 0, w = 1,
         getAxisX = function() return Vec3f(1, 0, 0) end,
         getAxisY = function() return Vec3f(0, 1, 0) end,
@@ -96,7 +96,8 @@ function HeadlessWorld.makeRigidBody(pos, radius)
         ---@param v Vec3f
         ---@return Vec3f
         mulV = function(_, v) return Vec3f(v.x, v.y, v.z) end,
-    } --[[@as Quat]])
+    }
+    local q0 = rawget(_G, "Quat") and Quat.Identity() or (fallbackQuat --[[@as Quat]])
     ---@type HeadlessRigidBody
     local rb = {
         _pos = p0,

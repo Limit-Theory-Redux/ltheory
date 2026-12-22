@@ -1,7 +1,10 @@
 -- AUTO GENERATED. DO NOT MODIFY!
 ---@meta
 
----@class RNG
+---@class (exact) RNG
+---@field Create fun(seed: integer|uint64): RNG
+---@field FromStr fun(s: string): RNG
+---@field FromTime fun(): RNG
 RNG = {}
 
 ---@param seed integer|uint64

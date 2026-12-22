@@ -74,10 +74,14 @@ function TravelDriveComponent:resetState()
     self._state = TravelDriveState.Idle
 end
 
+---@param v number
 function TravelDriveComponent:setChargeTime(v)  self._chargeTime = v end
+---@param v number
 function TravelDriveComponent:setCurrentMult(v) self._currentMult = v end
+---@param v number
 function TravelDriveComponent:setActiveTime(v)  self._activeTime = v end
 --- Seconds this charge needs (longer deep in a gravity well).
+---@param v number|nil
 function TravelDriveComponent:setChargeNeeded(v) self._chargeNeeded = v end
 
 --- Get charge progress (0-1)

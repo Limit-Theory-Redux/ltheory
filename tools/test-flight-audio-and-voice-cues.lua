@@ -570,6 +570,17 @@ check("MusicDirector keeps warp=0 while boosting in sublight",
     "warp=" .. tostring(musicState and musicState.warp))
 
 --------------------------------------------------------------------------------
+-- 5. Newly wired ShipVoice clips (bounty_on_vessel, scanner_activity, garrison_broken)
+--------------------------------------------------------------------------------
+for _, clipKey in ipairs({ "bounty_on_vessel", "scanner_activity", "garrison_broken" }) do
+    resetSinks()
+    local spec = ShipVoice.CLIPS[clipKey]
+    check("ShipVoice.CLIPS defines " .. clipKey, spec ~= nil and spec.cue ~= nil)
+    ShipVoice.play(clipKey)
+    check("ShipVoice.play('" .. clipKey .. "') emits paired FeedbackCue", #playedSfx == 1, "count=" .. #playedSfx)
+end
+
+--------------------------------------------------------------------------------
 -- Summary
 --------------------------------------------------------------------------------
 if failed > 0 then

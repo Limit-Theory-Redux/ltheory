@@ -1,7 +1,7 @@
 -- AUTO GENERATED. DO NOT MODIFY!
 ---@meta
 
----@class EventBus
+---@class (exact) EventBus
 EventBus = {}
 
 ---@return number

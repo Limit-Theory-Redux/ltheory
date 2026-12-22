@@ -831,11 +831,6 @@ contract = [
 ]
 
 [voice.exchange]
-station = [
-    "{callsign} Exchange Control: Neutral bays open to credit, {rankAddress}. {faction} ({doctrine}): \"{motto}\"",
-    "{callsign} Clearinghouse: Markets in {system} ({warStatus}) remain open to every solvent hull.",
-    "{callsign} Freeport Desk: Dock at {callsign} for fair quotes and neutral brokerage, {rankAddress}.",
-]
 ship = [
     "{callsign}: {faction} neutral freighter clearing {area}, {rankAddress}. \"{motto}\"",
     "{callsign}: {doctrine} haulers keep every border supplied in {system}. Safe margins ahead.",
@@ -845,21 +840,8 @@ distress = [
     "{victim}: Freeport Mayday! Neutral {faction} hull under illegal attack near {area} in {system}!",
     "{victim}: Clearinghouse distress! Insured freighter taking fire near {area} — request immediate protection!",
 ]
-bounty = [
-    "{callsign}: Balances settle faster than fleets — {doctrine} security is closing your account! \"{motto}\"",
-    "{callsign}: Violate neutral lanes in {system} and the guild pays to see you cleared!",
-]
-contract = [
-    "{station} Exchange Desk: {faction} opens a bonded {tier} contract for {rankObject}. \"{motto}\"",
-    "{station} Freeport Broker: Fulfill the {system} manifest and {reward} settles on dock.",
-]
 
 [voice.syndicate]
-station = [
-    "{callsign} Ledger Control: Bay allocation priced and ready, {rankAddress}. {faction} ({doctrine}): \"{motto}\"",
-    "{callsign} Syndicate Exchange: Commodity futures in {system} ({warStatus}) are live. Dock to trade.",
-    "{callsign} Factor Desk: {faction} finances every hull and smelter across {system}. Welcome, {rankAddress}.",
-]
 ship = [
     "{callsign}: {faction} bulk hauler on ledger schedule near {area}, {rankAddress}. \"{motto}\"",
     "{callsign}: {doctrine} supply runs win wars before fleets arrive in {system}.",
@@ -869,21 +851,8 @@ distress = [
     "{victim}: Syndicate Mayday! High-value futures cargo under raid near {area} in {system}!",
     "{victim}: Ledger distress! {faction} bulk hauler taking heavy hits near {area} — escort required!",
 ]
-bounty = [
-    "{callsign}: Coin outlives every empire — and {doctrine} enforcers collect every debt! \"{motto}\"",
-    "{callsign}: Your hull is already written off on the {system} ledger!",
-]
-contract = [
-    "{station} Ledger House: {faction} underwrites a {tier} requisition for {rankObject}. \"{motto}\"",
-    "{station} Syndicate Desk: Close the {system} contract cleanly and draw {reward}.",
-]
 
 [voice.clearing]
-station = [
-    "{callsign} Starlane Control: Jump buoys lit and berths open, {rankAddress}. {faction} ({doctrine}): \"{motto}\"",
-    "{callsign} Transit Clearing: Bonded couriers running on the minute in {system} ({warStatus}).",
-    "{callsign} Route Desk: Delayed cargo is lost cargo — slide into {callsign} on final approach, {rankAddress}.",
-]
 ship = [
     "{callsign}: {faction} bonded courier clipping through {area}, {rankAddress}. \"{motto}\"",
     "{callsign}: {doctrine} relay runner keeping {system} linked to the core.",
@@ -892,12 +861,4 @@ ship = [
 distress = [
     "{victim}: Starlane Mayday! Bonded {faction} courier pinned near {area} in {system}!",
     "{victim}: Route emergency! Jump corridor interdicted near {area} — request immediate relief!",
-]
-bounty = [
-    "{callsign}: Every route has its price — {doctrine} patrols are collecting yours in {system}! \"{motto}\"",
-    "{callsign}: Disrupt {faction} jump lanes and we clear you off the chart!",
-]
-contract = [
-    "{station} Starlane Desk: {faction} dispatches a bonded {tier} run to {rankObject}. \"{motto}\"",
-    "{station} Clearing Office: Hit the {system} deadline and {reward} clears on dock.",
 ]

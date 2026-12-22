@@ -1,7 +1,9 @@
 -- AUTO GENERATED. DO NOT MODIFY!
 ---@meta
 
----@class Tex3D
+---@class (exact) Tex3D
+---@field Create fun(r: Renderer, sx: integer, sy: integer, sz: integer, format: TexFormat): Tex3D
+---@field CreateDesc fun(r: Renderer, sx: integer, sy: integer, sz: integer, format: TexFormat, mips: integer, usage: integer): Tex3D
 Tex3D = {}
 
 ---@param r Renderer

@@ -53,7 +53,7 @@ end
 ---@param mt FfiMetatable<EventBus>
 function onDef_EventBus_t(_t, mt)
     -- TODO: should return a handler
-    ---@class EventBus
+    ---@class (exact) EventBus
     ---@field register fun(self: EventBus, event: Event|integer, eventName: string, frameStage: FrameStage<integer>, rustPayload: boolean|nil)
     ---@field subscribe fun(self: EventBus, event: Event|integer, ctxTable: table<TableKey, TableVal>|nil, callback: fun(ctx: unknown, ...: unknown)): integer
     ---@field unsubscribe fun(self: EventBus, tunnelId: integer)

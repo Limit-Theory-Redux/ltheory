@@ -21,22 +21,26 @@ function RigidBodyComponent:getRigidBody()
     return self.rigidBody
 end
 
+---@param force Vec3f
 function RigidBodyComponent:applyForce(force)
     assert(self.rigidBody)
     self.rigidBody:applyForce(force)
 end
 
+---@param force Vec3f
 function RigidBodyComponent:applyForceLocal(force)
     assert(self.rigidBody)
     force = self:getRot():mulV(force)
     self.rigidBody:applyForce(force)
 end
 
+---@param torque Vec3f
 function RigidBodyComponent:applyTorque(torque)
     assert(self.rigidBody)
     self.rigidBody:applyTorque(torque)
 end
 
+---@param torque Vec3f
 function RigidBodyComponent:applyTorqueLocal(torque)
     assert(self.rigidBody)
     torque = self:getRot():mulV(torque)
@@ -154,11 +158,15 @@ function RigidBodyComponent:getSpeed()
     return self.rigidBody:getSpeed()
 end
 
+---@param eye Position
+---@return Matrix
 function RigidBodyComponent:getToLocalMatrix(eye)
     assert(self.rigidBody)
     return self.rigidBody:getToLocalMatrix(eye)
 end
 
+---@param eye Position
+---@return Matrix
 function RigidBodyComponent:getToWorldMatrix(eye)
     assert(self.rigidBody)
     return self.rigidBody:getToWorldMatrix(eye)
@@ -204,83 +212,101 @@ function RigidBodyComponent:getVelocityALocal()
     return velocityA
 end
 
+---@param dp Position|Vec3f
 function RigidBodyComponent:modPos(dp)
     assert(self.rigidBody)
     local pos = self:getPos()
     self.rigidBody:setPos(pos + dp)
 end
 
+---@param dp Position|Vec3f
 function RigidBodyComponent:modPosLocal(dp)
     assert(self.rigidBody)
     local pos = self:getPosLocal()
     self.rigidBody:setPosLocal(pos + dp)
 end
 
+---@param collidable boolean
 function RigidBodyComponent:setCollidable(collidable)
     assert(self.rigidBody)
     self.rigidBody:setCollidable(collidable)
 end
 
+---@param group integer
 function RigidBodyComponent:setCollisionGroup(group)
     assert(self.rigidBody)
     self.rigidBody:setCollisionGroup(group)
 end
 
+---@param mask integer
 function RigidBodyComponent:setCollisionMask(mask)
     assert(self.rigidBody)
     self.rigidBody:setCollisionMask(mask)
 end
 
+---@param linear number
+---@param angular number
 function RigidBodyComponent:setDrag(linear, angular)
     assert(self.rigidBody)
     self.rigidBody:setDrag(linear, angular)
 end
 
+---@param friction number
 function RigidBodyComponent:setFriction(friction)
     assert(self.rigidBody)
     self.rigidBody:setFriction(friction)
 end
 
+---@param kinematic boolean
 function RigidBodyComponent:setKinematic(kinematic)
     assert(self.rigidBody)
     self.rigidBody:setKinematic(kinematic)
 end
 
+---@param mass number
 function RigidBodyComponent:setMass(mass)
     assert(self.rigidBody)
     self.rigidBody:setMass(mass)
 end
 
+---@param pos Position
 function RigidBodyComponent:setPos(pos)
     assert(self.rigidBody)
     self.rigidBody:setPos(pos)
 end
 
+---@param pos Position
 function RigidBodyComponent:setPosLocal(pos)
     assert(self.rigidBody)
     self.rigidBody:setPosLocal(pos)
 end
 
+---@param restitution number
 function RigidBodyComponent:setRestitution(restitution)
     assert(self.rigidBody)
     self.rigidBody:setRestitution(restitution)
 end
 
+---@param rot Quat
 function RigidBodyComponent:setRot(rot)
     assert(self.rigidBody)
     self.rigidBody:setRot(rot)
 end
 
+---@param rot Quat
 function RigidBodyComponent:setRotLocal(rot)
     assert(self.rigidBody)
     self.rigidBody:setRotLocal(rot)
 end
 
+---@param linear number
+---@param angular number
 function RigidBodyComponent:setSleepThreshold(linear, angular)
     assert(self.rigidBody)
     self.rigidBody:setSleepThreshold(linear, angular)
 end
 
+---@param scale number
 function RigidBodyComponent:setScale(scale)
     assert(self.rigidBody)
     self.rigidBody:setScale(scale)

@@ -51,10 +51,12 @@ function DefenseComponent:getShieldResist() return self._shieldResist end
 function DefenseComponent:getShieldRegenDelay() return self._shieldRegenDelay or 0 end
 
 -- SETTERS
+---@param value number
 function DefenseComponent:setCurrentHealth(value)
     self._currentHealth = math.max(0, math.min(value, self._maxHealth))
 end
 
+---@param value number
 function DefenseComponent:setCurrentShield(value)
     self._currentShield = math.max(0, math.min(value, self._maxShield))
 end
@@ -75,10 +77,12 @@ function DefenseComponent:setMaxHealth(value)
     self._currentHealth = math.min(self._currentHealth, self._maxHealth)
 end
 
+---@param value number
 function DefenseComponent:setArmor(value)
     self._armor = value
 end
 
+---@param value number
 function DefenseComponent:setShieldRegen(value)
     self._shieldRegen = value
 end

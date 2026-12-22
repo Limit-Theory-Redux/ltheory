@@ -17,6 +17,7 @@ local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local GeneralActions      = require("Input.ActionBindings.GeneralActions")
 local ShipFlightSystem    = require("Modules.Constructs.Systems.ShipFlightSystem")
 local Factions            = require("Modules.NPC.Factions")
+local Copy                = require("Shared.Copy")
 local SalvageSites        = require("Modules.Exploration.Managers.SalvageSites")
 local UnstableAnomalies   = require("Modules.Exploration.Managers.UnstableAnomalies")
 local SignalTracker       = require("Modules.Sensors.SignalTracker")
@@ -264,10 +265,10 @@ local function syncSignatures(game)
                 ---@type string[]
                 local contents = {}
                 if entry.faction then
-                    contents[#contents + 1] = "faction: " .. (Factions.name(entry.faction) or "Unknown")
+                    contents[#contents + 1] = "faction: " .. Copy.factionLabel(entry.faction)
                 end
                 if rec and rec.role then
-                    contents[#contents + 1] = "role: " .. tostring(rec.role)
+                    contents[#contents + 1] = "role: " .. Copy.roleLabel(rec.role)
                 end
                 if rec and rec.bounty and rec.bounty > 0 then
                     contents[#contents + 1] = string.format("bounty: %d cr", math.floor(rec.bounty))

@@ -1,7 +1,8 @@
 -- AUTO GENERATED. DO NOT MODIFY!
 ---@meta
 
----@class RockIndex
+---@class (exact) RockIndex
+---@field Create fun(): RockIndex
 RockIndex = {}
 
 ---@return RockIndex
