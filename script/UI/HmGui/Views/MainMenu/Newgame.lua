@@ -11,6 +11,7 @@ local Scenarios = require("Config.Scenarios")
 local Custom = require("Config.Scenarios.Custom")
 local Hulls = require("Shared.Registries.Hulls")
 local TextEntry = require("UI.HmGui.Components.TextEntry")
+local MenuDropdown = require("UI.HmGui.Components.MainMenu.MenuWidgets.Dropdown")
 ---@type RNG
 local rng = RNG.FromTime()
 
@@ -135,8 +136,14 @@ end
 -- down or share) the seed of the game they start.
 function NewgameView:onInput() end
 function NewgameView:onUpdate(_dt) end
-function NewgameView:onViewOpen(_isPageOpen) rollSeed() end
-function NewgameView:onViewClose(_isPageClose) TextEntry.blur() end
+function NewgameView:onViewOpen(_isPageOpen)
+    MenuDropdown.closeAll()
+    rollSeed()
+end
+function NewgameView:onViewClose(_isPageClose)
+    TextEntry.blur()
+    MenuDropdown.closeAll()
+end
 
 local function switchToMainScreen()
     UIRouter:getCurrentPage():setView("Main")
@@ -201,7 +208,10 @@ NewgameView:addContent(UIComponent.MenuScreen {
                     choices = { "Sandbox", "Custom" },
                     toolTip = "Sandbox: the standard start.\nCustom: pick your home system, the galaxy, its danger and your start.",
                     getIndex = function() return mode end,
-                    setIndex = function(index) mode = index end
+                    setIndex = function(index)
+                        MenuDropdown.closeAll()
+                        mode = index
+                    end
                 },
                 UIComponent.MenuLabel {
                     x = 305, y = 252, h = 30, size = 19, font = "regular", color = MenuStyle.color.dim,
