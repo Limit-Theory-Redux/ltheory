@@ -190,12 +190,14 @@ end
 
 ---@param name string
 ---@param filtered? boolean
+---@param srgb? boolean
 ---@return Tex2D
-function Cache.Texture(name, filtered)
-    local self = textures[name]
+function Cache.Texture(name, filtered, srgb)
+    local key = srgb and (name .. ":srgb") or name
+    local self = textures[key]
     if self then return self end
-    self = Tex2D.Load(name)
-    textures[name] = self
+    self = srgb and Tex2D.LoadSrgb(name) or Tex2D.Load(name)
+    textures[key] = self
     if filtered then
         -- Mip chain only: the filter and wrap mode belong to the sampler the user binds.
         self:genMipmap()

@@ -1,6 +1,8 @@
 #include fragment
 #include deferred
 #include math
+#include gamma
+#include planet_detail
 #include draw_block
 
 // Per-draw values of the group-2 draw block (see MaterialDefs.lua).
@@ -11,23 +13,9 @@
 #group 1
 uniform sampler2D sunTex;
 
-// Smooth 3D gradient/value noise with configurable resolution
+// Smooth 3D portable integer-hashed gradient noise at frequency `res`, in roughly [-1, 1]
 float snoise(vec3 uv, float res) {
-    const vec3 s = vec3(1e0, 1e2, 1e4);
-    uv *= res;
-    vec3 uv0 = floor(mod(uv, res)) * s;
-    vec3 uv1 = floor(mod(uv + vec3(1.0), res)) * s;
-    vec3 f = fract(uv);
-    f = f * f * (3.0 - 2.0 * f);
-    vec4 v = vec4(uv0.x + uv0.y + uv0.z,
-                  uv1.x + uv0.y + uv0.z,
-                  uv0.x + uv1.y + uv0.z,
-                  uv1.x + uv1.y + uv0.z);
-    vec4 r = fract(sin(v * 1e-3) * 1e5);
-    float r0 = mix(mix(r.x, r.y, f.x), mix(r.z, r.w, f.x), f.y);
-    r = fract(sin((v + uv1.z - uv0.z) * 1e-3) * 1e5);
-    float r1 = mix(mix(r.x, r.y, f.x), mix(r.z, r.w, f.x), f.y);
-    return mix(r0, r1, f.z) * 2.0 - 1.0;
+    return gradNoise(uv * res, 17u);
 }
 
 // 4-octave FBM in [-1, 1]
@@ -78,11 +66,17 @@ void main() {
     float shimmer = 0.5 + 0.5 * sin(time * 2.2 + granA * 5.0 + granB * 3.0);
     float granules = clamp(0.5 + 0.35 * granA + 0.20 * granB, 0.0, 1.0);
 
-    // Blend with sun surface texture advected by the solar currents
-    float u = ((abs(Pr.x) + abs(Pr.z)) > 1e-5 ? atan(Pr.z, Pr.x) : 0.0) / TAU + 0.5;
-    float v = asin(clamp(Pr.y, -1.0, 1.0)) / PI + 0.5;
-    vec2 warpedUV = vec2(u + warp1.x * 0.045, clamp(v + warp1.y * 0.035, 0.02, 0.98));
-    vec3 texSample = texture(sunTex, warpedUV).rgb;
+    // Blend with sun surface texture via 3D triplanar projection advected by solar currents
+    // (avoids equirectangular mipmap wrap seam and polar pinching) and decode from sRGB to linear.
+    vec3 triPos = Pr * 0.75 + warp1 * 0.06;
+    vec3 triW = abs(Pr);
+    triW = triW * triW;
+    triW = triW * triW;
+    triW /= max(triW.x + triW.y + triW.z, 1e-5);
+    vec3 texSample =
+        linear(max(texture(sunTex, triPos.zy).rgb, vec3(0.0))) * triW.x
+      + linear(max(texture(sunTex, triPos.xz).rgb, vec3(0.0))) * triW.y
+      + linear(max(texture(sunTex, triPos.xy).rgb, vec3(0.0))) * triW.z;
 
     // Combine into a high-contrast plasma heat field [0..1.5+]
     float heat = clamp(currents * 0.62 + granules * 0.28 + filaments * 0.45, 0.0, 1.45);

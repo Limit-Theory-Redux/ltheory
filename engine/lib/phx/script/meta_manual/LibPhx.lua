@@ -279,7 +279,6 @@
 ---@field public HmGui_ContainerSize fun(p1: HmGui|ffi.cdata*): Vec2f
 ---@field public HmGui_DefineLook fun(p1: HmGui|ffi.cdata*, look: string|ffi.cdata*)
 ---@field public HmGui_Draw fun(p1: HmGui|ffi.cdata*, r: Renderer|ffi.cdata*)
----@field public HmGui_DumpWidgets fun(p1: HmGui|ffi.cdata*)
 ---@field public HmGui_ElementSize fun(p1: HmGui|ffi.cdata*): Vec2f
 ---@field public HmGui_EndContainer fun(p1: HmGui|ffi.cdata*)
 ---@field public HmGui_EndGui fun(p1: HmGui|ffi.cdata*, r: Renderer|ffi.cdata*, input: Input|ffi.cdata*)
@@ -1112,6 +1111,7 @@
 ---@field public Tex2D_GetSize fun(p1: Tex2D|ffi.cdata*): Vec2i
 ---@field public Tex2D_GetSizeLevel fun(p1: Tex2D|ffi.cdata*, level: number): Vec2i
 ---@field public Tex2D_Load fun(r: Renderer|ffi.cdata*, name: string|ffi.cdata*): Tex2D
+---@field public Tex2D_LoadSrgb fun(r: Renderer|ffi.cdata*, name: string|ffi.cdata*): Tex2D
 ---@field public Tex2D_MipView fun(p1: Tex2D|ffi.cdata*, level: number): ffi.cdata*
 ---@field public Tex2D_Save fun(p1: Tex2D|ffi.cdata*, r: Renderer|ffi.cdata*, path: string|ffi.cdata*)
 ---@field public Tex2D_ScreenCapture fun(r: Renderer|ffi.cdata*): Tex2D

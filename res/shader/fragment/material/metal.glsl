@@ -15,6 +15,7 @@
 layout(std140) uniform MaterialParams {
   vec4 paintAttrib;
   vec4 paintColor;
+  vec3 diffuseTint;
   float shipReflectance; // positive for ship armor and fittings
 };
 uniform sampler2D texDiffuse;
@@ -388,14 +389,23 @@ void main() {
   w = w * w;
   w /= max(w.x + w.y + w.z, 1e-5);
 
+  vec3 axisSign = step(vec3(0.0), vn) * 2.0 - 1.0;
   vec2 uvX = uvw.zy;
   vec2 uvY = uvw.xz;
   vec2 uvZ = uvw.xy;
+  if (shipReflectance <= 0.0) {
+    uvX.x *= axisSign.x;
+    uvY.x *= axisSign.y;
+    uvZ.x *= axisSign.z;
+  }
 
   vec3 diff =
-      linear(texture(texDiffuse, uvX).xyz) * w.x
-    + linear(texture(texDiffuse, uvY).xyz) * w.y
-    + linear(texture(texDiffuse, uvZ).xyz) * w.z;
+      texture(texDiffuse, uvX).xyz * w.x
+    + texture(texDiffuse, uvY).xyz * w.y
+    + texture(texDiffuse, uvZ).xyz * w.z;
+  if (dot(diffuseTint, diffuseTint) > 0.0) {
+    diff *= diffuseTint;
+  }
 
   float specSample =
       texture(texSpec, uvX).x * w.x
@@ -453,10 +463,16 @@ void main() {
 
   // Panel lines: thin grooves on an object-space grid, each face's own two
   // axes (triplanar), panels a little longer along the hull than across.
-  // They darken the albedo and, below, dip the normal across each groove.
+  // They darken the albedo and, below, dip the normal across each groove,
+  // filtered with fwidth and faded before the Nyquist limit to prevent moire.
   vec3 panelCell = vertPos.xyz * vec3(2.2, 2.2, 1.4);
   vec3 gridD = abs(fract(panelCell) - 0.5);      // 0.5 at a groove
-  vec3 groove = smoothstep(0.46, 0.49, gridD);   // per axis, 1 on a groove
+  vec3 panelFw = max(fwidth(panelCell), vec3(1e-4));
+  vec3 grooveHalfW = vec3(0.025);
+  vec3 grooveAA = max(vec3(0.015), panelFw * 0.75);
+  vec3 groove = 1.0 - smoothstep(max(grooveHalfW - grooveAA, vec3(0.0)), grooveHalfW + grooveAA, 0.5 - gridD);
+  vec3 nyquistFade = (1.0 - smoothstep(0.12, 0.45, panelFw)) * min(vec3(1.0), (grooveHalfW * 2.0) / panelFw);
+  groove *= nyquistFade;
   // Every other groove along the hull is skipped at random, so panels vary
   float skip = step(0.45, noise(floor(panelCell.zzz * 1.0 + 7.3)));
   groove.z *= skip;
@@ -484,11 +500,11 @@ void main() {
     tY.xy += vec2(gritBump2, -gritBump);
     tZ.xy += vec2(-gritBump, gritBump2);
 
-    // Whiteout triplanar normal blending in object space: zero dFdx/dFdy
-    // artifacts on flat polygons and seamless blending across hull chamfers.
-    vec3 nX = vec3(vn.x * max(tX.z, 0.05), vn.y + tX.y, vn.z + tX.x);
-    vec3 nY = vec3(vn.x + tY.x, vn.y * max(tY.z, 0.05), vn.z + tY.y);
-    vec3 nZ = vec3(vn.x + tZ.x, vn.y + tZ.y, vn.z * max(tZ.z, 0.05));
+    // Whiteout triplanar normal blending in object space with axis sign flips
+    // on negative faces so tangent offsets orient consistently on -X, -Y, -Z walls.
+    vec3 nX = vec3(vn.x * max(tX.z, 0.05), vn.y + tX.y, vn.z + tX.x * axisSign.x);
+    vec3 nY = vec3(vn.x + tY.x * axisSign.y, vn.y * max(tY.z, 0.05), vn.z + tY.y);
+    vec3 nZ = vec3(vn.x + tZ.x * axisSign.z, vn.y + tZ.y, vn.z * max(tZ.z, 0.05));
     vec3 objN = normalize(nX * w.x + nY * w.y + nZ * w.z);
     // Each groove's walls face across it
     vec3 grooveSide = sign(fract(panelCell) - 0.5) * groove * 0.35;
@@ -496,6 +512,10 @@ void main() {
     N = normalize((mWorldIT * vec4(objN, 0.0)).xyz);
   }
 #endif
+
+  float metal = clamp(0.35 + 0.55 * specSample + 0.30 * scuff, 0.15, 0.92);
+  metal *= (1.0 - 0.45 * grime - 0.20 * streaks);
+  metal *= (1.0 - 0.75 * panel);
 
 #if ENABLE_PAINT
   if (paintColor.w > 0.001 && paintAttrib.y > 0.01) {
@@ -531,17 +551,22 @@ void main() {
     // Military satin/matte paint roughness rather than glossy lacquer.
     float paintRough = clamp(paintGloss + 0.22 + 0.14 * grime - 0.10 * scuff, 0.42, 0.90);
     rough = mix(rough, paintRough, alpha);
+
+    // Painted coats and livery stripes behave as dielectric enamel over bare alloy.
+    metal *= 1.0 - 0.18 * weight * (1.0 - 0.35 * grime);
+    metal = mix(metal, 0.12, alpha * 0.86);
   }
 #endif
 
-  vec3 c = diff;
-  c *= 2.85 * radians(360.0);
-  c *= uv.x;
+  // Calibrated linear albedo for ship_brdf.glsl (dark raw metal textures
+  // average ~0.05-0.15 linear; scale into physical alloy reflectance ~0.12-0.55).
+  vec3 c = clamp(diff * 3.8, vec3(0.0), vec3(0.85));
+  float ao = uv.x * (1.0 - 0.45 * panel);
 
   // Optical-camo & dimensional phase stealth (CloakVisuals via drawUser[1]):
   //   x = phase (0..1), y = time, z = mode (0 = active cloak, 1 = arrival cover)
   float cloakPhase = drawUser[1].x;
-  float materialId = Material_Metal;
+  float materialId = Material_Ship + 0.1 * clamp(metal, 0.0, 1.0);
   if (cloakPhase > 0.001) {
     float cloakTime = drawUser[1].y;
     float cloakMode = clamp(drawUser[1].z, 0.0, 1.0);
@@ -579,9 +604,9 @@ void main() {
   FRAGMENT_CORRECT_DEPTH;
 
   setAlbedo(c);
-  setAlpha(1.0);
+  setAlpha(ao);
   setDepth();
   setNormal(N);
-  setRoughness(rough);
+  setRoughness(clamp(rough, 0.20, 0.96));
   setMaterial(materialId);
 }

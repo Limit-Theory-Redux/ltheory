@@ -1,11 +1,10 @@
-use glam::{Vec2, Vec3};
+use glam::{Vec3, Vec4};
 use image::{DynamicImage, GenericImageView, ImageBuffer, ImageReader, Rgba};
 
 use super::{
     CUBE_FACES, CubeFace, DataFormat, PassCmd, PipelineDesc, PixelFormat, Samplers, Tex2D,
     TexFormat, VertexLayout,
 };
-use crate::math::Rng;
 use crate::render::{
     LoadOp, RenderPassDesc, Renderer, ResourceHandle, ResourceId, Shader, TexDesc, TexRegion,
     TexUsages, TexView, ViewDim, convert_slice, read_layout,
@@ -13,8 +12,52 @@ use crate::render::{
 use crate::rf::Rf;
 use crate::system::Bytes;
 
-/// See `TexCube::gen_ir_map`.
-const CONVOLVE_IRMAP: bool = false;
+/// Van der Corput radical inverse in base 2, mapping `i` into `[0, 1)`.
+fn radical_inverse_vdc(i: u32) -> f64 {
+    (i.reverse_bits() as f64) * (1.0 / (1u64 << 32) as f64)
+}
+
+/// Deterministic 2D Hammersley low-discrepancy point in `[0, 1)^2`.
+fn hammersley_2d(i: u32, count: u32) -> (f64, f64) {
+    let e1 = (i as f64 + 0.5) / (count as f64);
+    let e2 = radical_inverse_vdc(i);
+    (e1, e2)
+}
+
+/// Generates deterministic GGX lobe samples `(dir_t, dir_b, dir_n, mip_level)`
+/// for roughness squared `alpha` and source cubemap face size `src_size` using
+/// a 2D Hammersley sequence and filtered importance sampling.
+fn ggx_sample_directions(sample_count: u32, alpha: f64, src_size: u32) -> Vec<Vec4> {
+    let mut sample_buffer = Vec::with_capacity(sample_count as usize);
+    let a2 = (alpha * alpha).max(1e-6);
+    let src_size_f = src_size.max(1) as f64;
+    let sa_texel = 4.0 * std::f64::consts::PI / (6.0 * src_size_f * src_size_f);
+    let inv_samples = 1.0 / (sample_count as f64);
+
+    for i in 0..sample_count {
+        let (e1, e2) = hammersley_2d(i, sample_count);
+        let pitch = f64::atan2(alpha * f64::sqrt(e1), f64::sqrt(1.0 - e1));
+        let yaw = std::f64::consts::TAU * e2;
+        let cos_pitch = pitch.cos();
+        let sin_pitch = pitch.sin();
+        let dir_t = sin_pitch * yaw.sin();
+        let dir_b = sin_pitch * yaw.cos();
+        let dir_n = cos_pitch;
+
+        let denom = cos_pitch * cos_pitch * (a2 - 1.0) + 1.0;
+        let pdf = (a2 * cos_pitch) / (std::f64::consts::PI * denom * denom) + 1e-6;
+        let sa_sample = inv_samples / pdf;
+        let mip_level = (0.5 * (sa_sample / sa_texel).log2()).max(0.0);
+
+        sample_buffer.push(Vec4::new(
+            dir_t as f32,
+            dir_b as f32,
+            dir_n as f32,
+            mip_level as f32,
+        ));
+    }
+    sample_buffer
+}
 
 #[derive(Clone)]
 pub struct TexCube {
@@ -311,10 +354,15 @@ impl TexCube {
     pub fn gen_ir_map(&mut self, r: &mut Renderer, sample_count: i32) -> TexCube {
         let mut size = self.get_size();
         let pf = self.get_format();
+        let sample_count = sample_count.max(1);
 
-        // Level 0 is a straight copy of this cube (a blit per face); the
-        // other levels are filtered below.
-        let mut result = TexCube::new_desc(r, size, pf, 0, 0);
+        // Ensure the source cubemap has a valid mip chain for filtered
+        // importance sampling in `irmap.glsl`.
+        self.gen_mipmap(r);
+
+        // Level 0 is a straight copy of this cube (a blit per face); levels
+        // 1..N are convolved below.
+        let result = TexCube::new_desc(r, size, pf, 0, 0);
         for face in CUBE_FACES {
             r.copy_texture(
                 self.face_view(face),
@@ -322,7 +370,6 @@ impl TexCube {
                 [size as u32, size as u32, 1],
             );
         }
-        result.gen_mipmap(r);
 
         let shader =
             r.data.irmap_shader.take().unwrap_or_else(|| {
@@ -364,7 +411,6 @@ impl TexCube {
         ];
         let up = [Vec3::Y, Vec3::Y, Vec3::NEG_Z, Vec3::Z, Vec3::Y, Vec3::Y];
 
-        let mut rng = Rng::from_time();
         let mut levels = 0;
         let mut i = size;
         while i > 0 {
@@ -372,44 +418,18 @@ impl TexCube {
             i /= 2;
         }
 
-        // The sample directions the filter should convolve with. Before the render
-        // API v2 work the shader's `sampleBuffer` was never bound (the uniform was
-        // set under another name), so every sample read (pitch, yaw) = (0, 0) and
-        // each level was a plain resample of the source. A one texel zero texture
-        // reproduces that exactly; `CONVOLVE_IRMAP` switches to the real GGX lobe
-        // samples (random, so the lighting of every scene changes slightly).
-        let zero_samples = {
-            let mut tex = Tex2D::new(r, 1, 1, TexFormat::RG16F);
-            tex.set_data(r, &[Vec2::ZERO], PixelFormat::RG, DataFormat::Float);
-            tex
-        };
-
+        let src_size = size.max(1) as u32;
         let mut level = 0;
         while size > 1 {
             size /= 2;
             level += 1;
 
-            let mut ggx_width: f64 = level as f64 / levels as f64;
-            ggx_width *= ggx_width;
-            let sample_tex = if CONVOLVE_IRMAP {
-                let mut sample_buffer = vec![Vec2::ZERO; sample_count as usize];
-                let mut sample_tex = Tex2D::new(r, sample_count, 1, TexFormat::RG16F);
-
-                for i in 0..sample_count {
-                    let e1 = rng.get_uniform();
-                    let e2 = rng.get_uniform();
-                    let pitch = f64::atan2(ggx_width * f64::sqrt(e1), f64::sqrt(1.0f64 - e1));
-                    let yaw = std::f64::consts::TAU * e2;
-                    sample_buffer[i as usize] = Vec2::new(pitch as f32, yaw as f32);
-                }
-
-                sample_tex.set_data(r, &sample_buffer, PixelFormat::RG, DataFormat::Float);
-                sample_tex
-            } else {
-                zero_samples.clone()
-            };
-            let mut angle = level as f32 / (levels - 1) as f32;
-            angle = angle * angle;
+            let roughness = level as f64 / (levels - 1).max(1) as f64;
+            let alpha = roughness * roughness;
+            let sample_buffer = ggx_sample_directions(sample_count as u32, alpha, src_size);
+            let mut sample_tex = Tex2D::new(r, sample_count, 1, TexFormat::RGBA16F);
+            sample_tex.set_data(r, &sample_buffer, PixelFormat::RGBA, DataFormat::Float);
+            let angle = alpha as f32;
 
             for i in 0..CUBE_FACES.len() {
                 let desc = RenderPassDesc::with_color(
@@ -450,5 +470,54 @@ impl TexCube {
         r.data.irmap_shader = Some(shader);
 
         result
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hammersley_is_deterministic_and_in_unit_square() {
+        let count = 256;
+        let a: Vec<(f64, f64)> = (0..count).map(|i| hammersley_2d(i, count)).collect();
+        let b: Vec<(f64, f64)> = (0..count).map(|i| hammersley_2d(i, count)).collect();
+        assert_eq!(a, b);
+        for &(e1, e2) in &a {
+            assert!((0.0..1.0).contains(&e1), "e1 out of range: {e1}");
+            assert!((0.0..1.0).contains(&e2), "e2 out of range: {e2}");
+        }
+    }
+
+    #[test]
+    fn ggx_samples_are_deterministic_and_widen_with_alpha() {
+        let narrow = ggx_sample_directions(256, 0.04, 2048);
+        let narrow_repeat = ggx_sample_directions(256, 0.04, 2048);
+        assert_eq!(narrow, narrow_repeat);
+
+        let wide = ggx_sample_directions(256, 0.64, 2048);
+        // Wider GGX lobes have smaller mean cos(pitch) = z and higher mean mip bias = w.
+        let mean_cos_narrow: f32 = narrow.iter().map(|v| v.z).sum::<f32>() / narrow.len() as f32;
+        let mean_cos_wide: f32 = wide.iter().map(|v| v.z).sum::<f32>() / wide.len() as f32;
+        assert!(
+            mean_cos_wide < mean_cos_narrow,
+            "expected wider GGX lobe mean cos(pitch) ({mean_cos_wide}) < narrow ({mean_cos_narrow})"
+        );
+        let mean_mip_narrow: f32 = narrow.iter().map(|v| v.w).sum::<f32>() / narrow.len() as f32;
+        let mean_mip_wide: f32 = wide.iter().map(|v| v.w).sum::<f32>() / wide.len() as f32;
+        assert!(
+            mean_mip_wide > mean_mip_narrow,
+            "expected wider GGX lobe mean mip bias ({mean_mip_wide}) > narrow ({mean_mip_narrow})"
+        );
+        for v in wide.iter().chain(narrow.iter()) {
+            let len = (v.x * v.x + v.y * v.y + v.z * v.z).sqrt();
+            assert!((len - 1.0).abs() < 1e-5, "sample direction not unit: {len}");
+            assert!(
+                v.z > 0.0 && v.z <= 1.0,
+                "cos(pitch) out of upper hemisphere: {}",
+                v.z
+            );
+            assert!(v.w >= 0.0 && v.w.is_finite(), "invalid mip level: {}", v.w);
+        }
     }
 }

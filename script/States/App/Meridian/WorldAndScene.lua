@@ -26,7 +26,6 @@ return function(MeridianClass, D)
     local StationGenerator = D.StationGenerator
     local StationNames = D.StationNames
     local PlayerStations = D.PlayerStations
-    local MiningBeam = D.MiningBeam
     local BountyBoard = D.BountyBoard
     local ContractBoard = D.ContractBoard
     local SalvageSites = D.SalvageSites
@@ -446,8 +445,7 @@ function Meridian:destroyScene(keepShip)
     SystemOverview:invalidate()
     -- What the ship was doing goes with the scene: the laser's rock and its
     -- beam, a jump drive's charge
-    if self.miningJob then self:stopMining() end
-    MiningBeam:stop()
+    self:stopAllHarvesting({ force = true })
     self:stopLunarBeams()
     self:cancelDockFade()
     if not self.jump then

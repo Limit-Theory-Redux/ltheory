@@ -232,7 +232,6 @@
     "script/States/Application.lua": 2,
     "script/Types/MusicObject.lua": 1,
     "script/UI/HmGui/Components/Default/ProgressBar.lua": 1,
-    "script/UI/HmGui/Components/Default/ScrollArea.lua": 1,
     "script/UI/HmGui/Components/Default/Shape.lua": 2,
     "script/UI/HmGui/Components/Default/Slider.lua": 2,
     "script/UI/HmGui/Components/Default/Text.lua": 6,

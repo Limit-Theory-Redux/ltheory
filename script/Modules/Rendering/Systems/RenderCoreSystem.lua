@@ -586,6 +586,7 @@ function RenderCoreSystem:render(data)
     Profiler.End() -- Render.UI.Composite
 
     -- Post-processing chain
+    -- HDR passes (linear scene-referred light)
     Profiler.Begin('Render.Post.Downsample')
     self:downsampleForPost()
     Profiler.End()
@@ -598,6 +599,15 @@ function RenderCoreSystem:render(data)
     self:bloom(self.postSettings.bloom.radius)
     Profiler.End()
 
+    Profiler.Begin('Render.Post.Tonemap')
+    self:tonemap(dt)
+    Profiler.End()
+
+    -- LDR passes (display-referred [0, 1])
+    Profiler.Begin('Render.Post.ColorGrade')
+    self:colorgrade()
+    Profiler.End()
+
     Profiler.Begin('Render.Post.FXAA')
     self:fxaa()
     Profiler.End()
@@ -606,20 +616,8 @@ function RenderCoreSystem:render(data)
     self:sharpen()
     Profiler.End()
 
-    Profiler.Begin('Render.Post.ColorGrade')
-    self:colorgrade()
-    Profiler.End()
-
-    Profiler.Begin('Render.Post.Tonemap')
-    self:tonemap(dt)
-    Profiler.End()
-
     Profiler.Begin('Render.Post.TravelDrive')
     self:travelDrive()
-    Profiler.End()
-
-    Profiler.Begin('Render.Post.Dither')
-    self:dither()
     Profiler.End()
 
     Profiler.Begin('Render.Post.Vignette')
@@ -632,6 +630,10 @@ function RenderCoreSystem:render(data)
 
     Profiler.Begin('Render.Post.Film')
     self:film()
+    Profiler.End()
+
+    Profiler.Begin('Render.Post.Dither')
+    self:dither()
     Profiler.End()
 
     Profiler.Begin('Render.UI.Backdrop')
