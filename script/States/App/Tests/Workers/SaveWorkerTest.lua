@@ -7,7 +7,7 @@ local SaveWorkerTest = require('States.Application')
 
 ---@param iter integer
 ---@param zeroText string
----@return table<string, TableVal>
+---@return SaveDataTable
 local function makeMinimalState(iter, zeroText)
     local state = {
         schema = SaveGame.SCHEMA,

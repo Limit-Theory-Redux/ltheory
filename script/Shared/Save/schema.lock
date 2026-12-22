@@ -25,7 +25,7 @@
     "Modules/Economy/Managers/PriceHistory.lua:PriceHistory:restore": "b7d624c92f918270",
     "Modules/Economy/Managers/PriceHistory.lua:PriceHistory:snapshot": "e149a055e7d050d0",
     "Modules/Economy/Managers/Relief.lua:Relief:restore": "e73b3e2c2e046e06",
-    "Modules/Economy/Managers/Relief.lua:Relief:snapshot": "649375cdab7be50f",
+    "Modules/Economy/Managers/Relief.lua:Relief:snapshot": "a434304b17035048",
     "Modules/Economy/Managers/ShipInsurance.lua:ShipInsurance:restore": "91c81dc2d88d0849",
     "Modules/Economy/Managers/ShipInsurance.lua:ShipInsurance:snapshot": "a54902de3e8e6cf8",
     "Modules/Economy/Managers/ShoppingList.lua:ShoppingList:restore": "fd3ee0fa6cc8a7f7",

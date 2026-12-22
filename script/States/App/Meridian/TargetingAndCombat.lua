@@ -120,8 +120,7 @@ function Meridian:addTarget(entry)
     local list = self:targetList()
     local existing = self:findTarget(entry.entity)
     if existing then
-        local dst = existing --[[@as table<string, TableVal>]]
-        for k, v in pairs(entry --[[@as table<string, TableVal>]]) do dst[k] = v end
+        for k, v in pairs(entry) do rawset(existing, k, v) end
         return existing
     end
     local max = self:maxTargets()

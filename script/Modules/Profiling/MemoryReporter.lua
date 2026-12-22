@@ -51,7 +51,7 @@ local function censusEntities()
         local name = tostring(Entity(id)):match("^(%w+)") or "Entity"
         byClass[name] = (byClass[name] or 0) + 1
 
-        for compType in pairs(compIndex --[[@as table<TableVal, true>]]) do
+        for compType in pairs(compIndex --[[@as table<ComponentType, true>]]) do
             local t = tostring(compType):lower()
             if t:find("rigidbody") then rigidBodies = rigidBodies + 1
             elseif t:find("render") then

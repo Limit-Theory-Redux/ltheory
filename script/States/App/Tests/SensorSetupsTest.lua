@@ -101,7 +101,8 @@ local MERGED = {
 
 ---@type string[]
 local failures = {}
----@param ok boolean|TableVal|nil
+---@generic T
+---@param ok T
 ---@param fmt string
 ---@param ... string|number|boolean|nil
 local function check(ok, fmt, ...)

@@ -18,7 +18,9 @@ return {
     }
 }
 
----@alias RuleValue number|string|boolean|table<TableKey, TableVal>
+---@alias RuleKey string|integer
+---@alias RuleCompositionEntry { id: integer, weight: number }
+---@alias RuleValue number|string|boolean|RuleCompositionEntry[]|{ type?: RuleKey, [string]: number|string|boolean|nil }
 
 ---@class (exact) Rule
 ---@field type GenRule
@@ -36,8 +38,8 @@ return {
 ---@class (exact) Condition
 ---@field type GenCondition
 ---@field criteria? table<string, unknown>
----@field ranges? { min: number, max: number, minSize?: number, maxSize?: number, minTemp?: number, maxTemp?: number, minGravity?: number, maxGravity?: number, minWidth?: number, maxWidth?: number, minDensity?: number, maxDensity?: number, minDistance?: number, maxDistance?: number, minLuminosity?: number, maxLuminosity?: number, weights?: table<TableKey, number>, itemWeights?: table<integer, table<string, number>>, value?: RuleValue }[]
----@field types? table<string|integer, { min?: number, max?: number, chance?: number, value?: RuleValue, weights?: table<TableKey, number> }>
+---@field ranges? { min: number, max: number, minSize?: number, maxSize?: number, minTemp?: number, maxTemp?: number, minGravity?: number, maxGravity?: number, minWidth?: number, maxWidth?: number, minDensity?: number, maxDensity?: number, minDistance?: number, maxDistance?: number, minLuminosity?: number, maxLuminosity?: number, weights?: table<RuleKey, number>, itemWeights?: table<integer, table<string, number>>, value?: RuleValue }[]
+---@field types? table<string|integer, { min?: number, max?: number, chance?: number, value?: RuleValue, weights?: table<RuleKey, number> }>
 
 ---@class (exact) Ruleset
 ---@field name string
@@ -56,7 +58,7 @@ return {
 ---@class (exact) EntityOverride
 ---@field type string
 ---@field position? Position
----@field components? table<string, TableVal>
+---@field components? table<string, number|string|boolean|ItemDefinition>
 
 ---@class (exact) StarSystemRules
 ---@field count Rule
