@@ -15,23 +15,26 @@ layout(std140) uniform Params {
     vec3 color;
     float roughness;
     float seed;
-    float brightnessScale;
+    float graded;         // 0: the raw gas alone (the probe), 1: graded, with the star
     vec3 genStarDir;
-    float maxBrightness;  // the brightest the gas may get (gamma space luminance)
+    float meanBrightness; // see nebula_grade
+    float maxBrightness;
 };
 #group 3
 uniform sampler1D lutR;
 uniform sampler1D lutG;
 uniform sampler1D lutB;
+uniform samplerCube gas;  // the probe: the raw gas, small, for the grade to measure
 
 #include texcube
+#include nebula_grade
 
 const float kScale      = 0.040;
 const float kSamples    = 128.00;
 const int kIterations   = 30;
 
-const float kBrightConstant = 0.015;
-const float kBrightCell     = 0.001;
+const float kBrightConstant = 0.060;
+const float kBrightCell     = 0.004;
 
 /* Thanks Kali! :) Kaliset 4D extension with noise injection & warping. */
 float magic(vec3 p) {
@@ -53,15 +56,7 @@ float magic(vec3 p) {
 }
 
 float bgDensity(vec3 p) {
-  return (kBrightConstant * brightnessScale) + (kBrightCell * brightnessScale) * fSmoothNoise(p * 4.0 + seed, 8, 2.0);
-}
-
-// Eases a colour's luminance above `knee` towards `limit`, keeping its hue.
-vec3 softCap(vec3 c, float knee, float limit) {
-  float l = lum(c);
-  if (l <= knee) return c;
-  float room = max(limit - knee, 1e-4);
-  return c * (knee + room * (1.0 - exp(-(l - knee) / room))) / l;
+  return kBrightConstant + kBrightCell * fSmoothNoise(p * 4.0 + seed, 8, 2.0);
 }
 
 vec4 generate(vec3 dir) {
@@ -77,10 +72,11 @@ vec4 generate(vec3 dir) {
   vec3 star; {
     /* Dots between normalized Vec3fs may still be > 1 due to fp precision! */
     float d = max(0.0, 1.0 - dot(dir, genStarDir));
-    float dd = 0.0;
-    dd += 8.0 * exp(-sqrt(4096.0 * d));
-    dd += 4.0 * exp(-sqrt(sqrt(1024.0 * d)));
-    star = dd * color;
+    // A tight core and a faint halo: it reads as a star without washing out
+    // the sky about it. Pale, whatever the gas's colour
+    float dd = 4.0 * exp(-sqrt(4096.0 * d)) + 0.45 * exp(-sqrt(sqrt(1024.0 * d)));
+    vec3 tint = color / max(1e-3, max(color.x, max(color.y, color.z)));
+    star = dd * mix(vec3(1.0), tint, 0.5);
   }
 
   /* Absorption: what the gas does to the light behind it along this ray. Near
@@ -112,11 +108,12 @@ vec4 generate(vec3 dir) {
     }
   }
 
-  /* The gas is capped (softly, from 70% of the cap), so no cloud outshines
-     the star or blooms across the screen; the star's glow is dimmed by the
-     gas in front of it but never brightened by it. */
-  vec3 c = softCap(bg * through, 0.7 * maxBrightness, maxBrightness);
-  c += star * min(through, vec3(1.0));
+  vec3 c = min(bg * through, vec3(64.0));
+  if (graded > 0.5) {
+    /* The star's glow is dimmed by the gas in front of it, never brightened. */
+    c = nebulaGrade(c, nebulaStats(0.0), meanBrightness, maxBrightness);
+    c += star * min(through, vec3(1.0));
+  }
   return vec4(c, opacity);
 }
 

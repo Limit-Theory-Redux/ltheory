@@ -32,12 +32,12 @@ Config.gen = {
     ---@param rng RNG
     ---@return number
     nStars                           = function(rng) return 30000 * (1.0 + 0.5 * rng:getExp()) end,
-    nebulaBrightnessScale            = 4.0,
-    -- The brightest a nebula cloud may get (luminance in the nebula's gamma
-    -- space: 0.6 is about a third of white once linear, against a star of 4
-    -- or more), so no cloud outshines the star or blooms across the screen.
-    -- Eased in from 70% of it.
-    nebulaMaxBrightness              = 0.6,
+    -- Every nebula is graded to the same level (nebula_grade.glsl), so the sky
+    -- stays a background: its mean luminance, and the brightest a cloud may
+    -- get, both in the nebula's gamma space (0.5 is about a fifth of white
+    -- once linear: far under where bloom starts).
+    nebulaMeanBrightness             = 0.155,
+    nebulaMaxBrightness              = 0.50,
 
     uniqueShips                      = true,
     shipRes                          = 8,

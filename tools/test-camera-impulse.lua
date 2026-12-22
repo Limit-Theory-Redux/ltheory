@@ -46,7 +46,7 @@ HeadlessEnv.setGlobal("Engine", {
 -- Minimal Config table populated by real SpeedFeelConfig.lua
 local mockConfig = {
     render = {
-        general = { vsync = false, superSampleRate = 1, brightness = 0.5, textureQuality = 2 },
+        general = { vsync = false, superSampleRate = 1, textureQuality = 2 },
         camera = { fov = 70, zNear = 1e-4, zFar = 1e10 },
         postFx = {
             tonemap = { exposure = 1.0 },
@@ -174,7 +174,6 @@ local mockGameState = {
         vsync = false,
         superSampleRate = 1,
         fov = 70,
-        brightness = 0.5,
         bloom = true,
         smoothing = true,
         look = "meridian",

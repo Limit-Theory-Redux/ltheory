@@ -404,7 +404,6 @@ Enums = {}
 ---@field presentMode integer
 ---@field superSampleRate number
 ---@field vsync boolean
----@field brightness number
 ---@field bloom boolean
 ---@field smoothing boolean
 ---@field look string
@@ -500,7 +499,6 @@ Enums = {}
 ---@field nPirateNPCs integer
 ---@field randomizePirateNPCs boolean
 ---@field uniqueShips boolean
----@field nebulaBrightnessScale number
 
 ---@class (exact) GameStateNamespace
 ---@field state integer

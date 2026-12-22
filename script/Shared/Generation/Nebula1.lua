@@ -1,9 +1,12 @@
 local Generator = require('Shared.Generation.Generator')
 local ColorLUT = require('Shared.Generation.ColorLUT')
 
+local PROBE_RES = 32
+
 ---@class NebulaIFSParams : ffi.cdata*
 ---@field color Vec3f
----@field brightnessScale number
+---@field graded number
+---@field meanBrightness number
 ---@field maxBrightness number
 ---@field roughness number
 ---@field seed number
@@ -27,7 +30,7 @@ local function generateNebulaIFS(rng, res, starDir)
         p.color.x, p.color.y, p.color.z = color.r, color.g, color.b
     end
 
-    p.brightnessScale = GameState.gen.nebulaBrightnessScale
+    p.meanBrightness = Config.gen.nebulaMeanBrightness
     p.maxBrightness = Config.gen.nebulaMaxBrightness
 
     p.roughness = 0.65 + 0.05 * rng:getSign() * rng:getUniform() ^ 2
@@ -39,21 +42,35 @@ local function generateNebulaIFS(rng, res, starDir)
     local lutB = ColorLUT(rng, 5, 0.30, 0.6)
     p.genStarDir.x, p.genStarDir.y, p.genStarDir.z = starDir.x, starDir.y, starDir.z
 
-    local self = TexGen.Cube {
-        label  = 'Nebula.IFS',
-        shader = shader,
-        size   = res,
-        format = TexFormat.RGBA16F,
-        params = p,
-        -- Nearest, like the LUTs always were: uploading a Tex1D's data resets its
-        -- filters (the Linear ones ColorLUT sets before the upload never applied).
-        inputs = {
-            { lutR:view(), Samplers.Point },
-            { lutG:view(), Samplers.Point },
-            { lutB:view(), Samplers.Point },
-        },
-        mips   = true,
-    }
+    ---@param label string
+    ---@param size integer
+    ---@param probe TexCube
+    ---@return TexCube
+    local function generate(label, size, probe)
+        return TexGen.Cube {
+            label  = label,
+            shader = shader,
+            size   = size,
+            format = TexFormat.RGBA16F,
+            params = p,
+            -- Nearest, like the LUTs always were: uploading a Tex1D's data resets its
+            -- filters (the Linear ones ColorLUT sets before the upload never applied).
+            inputs = {
+                { lutR:view(), Samplers.Point },
+                { lutG:view(), Samplers.Point },
+                { lutB:view(), Samplers.Point },
+                { probe:view(), Samplers.LinearClamp },
+            },
+            mips   = true,
+        }
+    end
+
+    -- The raw gas, small, for the grade to measure (nebula_grade.glsl); it
+    -- reads no probe itself
+    p.graded = 0
+    local probe = generate('Nebula.IFS.Probe', PROBE_RES, TexCube.Create(1, TexFormat.RGBA16F))
+    p.graded = 1
+    local self = generate('Nebula.IFS', res, probe)
 
     Profiler.End()
     return self
