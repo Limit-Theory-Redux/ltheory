@@ -58,6 +58,7 @@ HeadlessEnv.setGlobal("Config", {
 HeadlessEnv.setGlobal("Window", {
     width = function() return 1920 end,
     height = function() return 1080 end,
+    size = function() return { x = 1920, y = 1080 } end,
 })
 
 HeadlessEnv.setGlobal("AlignHorizontal", { Left = 1, Center = 2, Right = 3, Stretch = 4 })
@@ -104,6 +105,8 @@ local function resetDrawLog()
 end
 
 HeadlessEnv.setGlobal("Gui", {
+    beginLayerAtPos = function() end,
+    endLayer = function() end,
     beginStackContainer = function() end,
     beginHorizontalContainer = function() end,
     beginVerticalContainer = function() end,
@@ -140,7 +143,20 @@ HeadlessEnv.setGlobal("Gui", {
 
 -- Preload UI and gameplay dependencies needed by StationFrame.lua
 HeadlessEnv.setPreload("Render.Cache", function()
-    return { Font = function(name, size) return { name = name, size = size } end }
+    return {
+        ---@param name string
+        ---@param size number
+        Font = function(name, size)
+            return {
+                name = name,
+                size = size,
+                ---@param text string
+                getSize = function(_, text)
+                    return { x = 0, y = 0, z = #tostring(text or "") * 7, w = size }
+                end,
+            }
+        end,
+    }
 end)
 HeadlessEnv.setPreload("UI.HmGui.Components.Hud.RichText", function()
     return {
@@ -505,7 +521,7 @@ StationFrame.draw({
 check(not hasTextRange(bodyStart, bodyEnd, "Hold to confirm"), "popupHold button never injects inline Hold to confirm into row")
 check(hasTextRange(bodyEnd + 1, #drawLog.texts, "Hold to confirm"), "floating holdPopup persists during display window")
 
--- Frame 4: advance past popup duration (2.2s) and verify non-popupHold button still shows inline text
+-- Frame 4: advance past popup duration (2.2s) and verify hold = true uses floating popup by default
 resetDrawLog()
 nowClock = 35.0
 mouseState.hover, mouseState.pressed, mouseState.down = false, true, true
@@ -539,7 +555,8 @@ StationFrame.draw({
         bodyEnd = #drawLog.texts
     end,
 })
-check(hasTextRange(bodyStart, bodyEnd, "Hold to confirm"), "inline hold button without popupHold preserves inline Hold to confirm")
+check(not hasTextRange(bodyStart, bodyEnd, "Hold to confirm"), "hold button without popupHold does not inject inline Hold to confirm into row")
+check(hasTextRange(bodyEnd + 1, #drawLog.texts, "Hold to confirm"), "hold button without popupHold defaults to floating holdPopup")
 check(not hasText(drawLog.texts, "unexpected"), "sanity helper check")
 
 if failed > 0 then

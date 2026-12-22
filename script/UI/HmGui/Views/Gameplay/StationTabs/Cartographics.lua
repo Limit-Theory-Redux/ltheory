@@ -378,7 +378,8 @@ function StationTabs.cartographics(_station, W, H)
             Gui:beginStackContainer()
             Gui:setFixedWidth(px(150))
             Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
-            if button(can and "HAND IN" or "ABANDON", { height = 30, size = 12, pad = 8, kind = can and "primary" or nil }) then
+            if button(can and "HAND IN" or "ABANDON", { height = 30, size = 12, pad = 8,
+                    kind = can and "primary" or "danger", hold = not can }) then
                 if can then
                     local ok, err = ContractBoard:deliver(g, dock, k)
                     if ok then
