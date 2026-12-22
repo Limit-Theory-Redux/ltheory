@@ -53,7 +53,7 @@ _CoreFFI.Engine = Engine
 ---@field Util CoreUtilNamespace
 ---@field FFI CoreFFINamespace
 ---@field Call fun(fn: fun(...), ...: unknown): unknown
----@field ManagedObject fun(instance: unknown, free_func: fun(instance: unknown)): unknown
+---@field ManagedObject fun<T>(instance: T|nil, free_func: fun(instance: T)): T|nil
 Core = {}
 
 ---@class (exact) RenderNamespace
@@ -327,7 +327,6 @@ Enums = {}
 ---@field fullscreen boolean
 ---@field fullscreenExclusive boolean
 ---@field gameWindow Window|nil
----@field gameView unknown|nil
 ---@field resX integer
 ---@field resY integer
 ---@field presentMode integer
@@ -400,7 +399,6 @@ Enums = {}
 ---@field humanPlayerShipName string
 ---@field playerFactionName string
 ---@field currentControl integer
----@field currentShip unknown|nil
 ---@field shipHull integer
 ---@field weaponGroup integer
 ---@field currentCamera integer
@@ -412,8 +410,6 @@ Enums = {}
 ---@field autonavActive boolean
 
 ---@class (exact) GameStateWorld
----@field currentUniverse unknown|nil
----@field currentSystem unknown|nil
 
 ---@class (exact) GameStateGen
 ---@field debug boolean
@@ -448,7 +444,7 @@ Enums = {}
 ---@field player GameStatePlayer
 ---@field world GameStateWorld
 ---@field gen GameStateGen
----@field startGame (fun(seed?: integer, scenario?: unknown, name?: string))|nil
+---@field startGame (fun(seed: GameSeed|nil, scenario: Scenario|nil, name: string))|nil
 ---@field SetState fun(self: GameStateNamespace, state: integer)
 ---@field GetCurrentState fun(self: GameStateNamespace): integer
 ---@field Pause fun(self: GameStateNamespace)
@@ -517,12 +513,6 @@ UILayout = {}
 UIComponent = {}
 
 ---@class (exact) UIHmGuiNamespace
----@field Components table<string, unknown>
----@field Layouts table<string, unknown>
----@field Pages table<string, unknown>
----@field Styles table<string, unknown>
----@field UICore table<string, unknown>
----@field Views table<string, unknown>
 
 ---@class (exact) UINamespace
 ---@field BountyBadge BountyBadge

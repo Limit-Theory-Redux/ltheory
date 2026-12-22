@@ -1,5 +1,5 @@
 {
-  "schema": 29,
+  "schema": 30,
   "functions": {
     "Modules/Constructs/Managers/PlayerFleet.lua:PlayerFleet:restore": "bacf81dd754f3b32",
     "Modules/Economy/Components/StockComponent.lua:StockComponent:restore": "1aae443f59ab9afc",
@@ -45,8 +45,8 @@
     "Modules/NPC/FactionRanks.lua:FactionRanks:snapshot": "75ff2fae7a457189",
     "Modules/NPC/Managers/MiningField.lua:MiningField.restore": "55a680fc640b6976",
     "Modules/NPC/Managers/MiningField.lua:MiningField.save": "82353a3334f47116",
-    "Modules/NPC/PirateLord.lua:PirateLord:restore": "5d5e0b908a2a8978",
-    "Modules/NPC/PirateLord.lua:PirateLord:snapshot": "3d630e4d2bbaaef5",
+    "Modules/NPC/PirateLord.lua:PirateLord:restore": "526d7ace2240c4ce",
+    "Modules/NPC/PirateLord.lua:PirateLord:snapshot": "487b55c4a3c04e56",
     "Modules/NPC/PlayerArmy.lua:PlayerArmy:restore": "26d63d3cc9532d59",
     "Modules/NPC/PlayerArmy.lua:PlayerArmy:snapshot": "f7ec380244a434b9",
     "Modules/NPC/PlayerFaction.lua:PlayerFaction:restore": "3f466cae4f610545",

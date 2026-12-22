@@ -14,8 +14,8 @@
 ---@field public Audio_ListenerPos fun(p1: Audio|ffi.cdata*): Position
 ---@field public Audio_ListenerRot fun(p1: Audio|ffi.cdata*): Quat
 ---@field public Audio_OriginPos fun(p1: Audio|ffi.cdata*): Position
----@field public Audio_Play fun(p1: Audio|ffi.cdata*, sound: Sound|ffi.cdata*, initVolume: number, fadeMillis: number|uint64): ffi.cdata*
----@field public Audio_Play3D fun(p1: Audio|ffi.cdata*, sound: Sound|ffi.cdata*, initVolume: number, fadeMillis: number|uint64, initPos: Position, minDistance: number, maxDistance: number): ffi.cdata*
+---@field public Audio_Play fun(p1: Audio|ffi.cdata*, sound: Sound|ffi.cdata*, initVolume: number, fadeMillis: number|uint64): SoundInstance
+---@field public Audio_Play3D fun(p1: Audio|ffi.cdata*, sound: Sound|ffi.cdata*, initVolume: number, fadeMillis: number|uint64, initPos: Position, minDistance: number, maxDistance: number): SoundInstance
 ---@field public Audio_PlayExplosion fun(p1: Audio|ffi.cdata*, size: number, seed: number, volume: number, distance: number, pan: number)
 ---@field public Audio_PlaySfx fun(p1: Audio|ffi.cdata*, kind: string|ffi.cdata*, volume: number)
 ---@field public Audio_PlayWeapon fun(p1: Audio|ffi.cdata*, family: string|ffi.cdata*, calibre: number, pitch: number, seed: number, volume: number, distance: number, pan: number)
@@ -55,17 +55,17 @@
 ---@field public Bit_Xor64 fun(x: number|uint64, y: number|uint64): integer
 ---@field public BlendMode_ToString fun(p1: number): ffi.cdata*
 ---@field public Button_ToString fun(p1: number): ffi.cdata*
----@field public Bytes_Compress fun(p1: Bytes|ffi.cdata*): ffi.cdata*
----@field public Bytes_Create fun(size: number): ffi.cdata*
----@field public Bytes_CreateWithCapacity fun(capacity: number|uint64): ffi.cdata*
----@field public Bytes_Decompress fun(p1: Bytes|ffi.cdata*): ffi.cdata*
----@field public Bytes_DecompressBounded fun(p1: Bytes|ffi.cdata*, maxBytes: number): ffi.cdata*
+---@field public Bytes_Compress fun(p1: Bytes|ffi.cdata*): Bytes
+---@field public Bytes_Create fun(size: number): Bytes
+---@field public Bytes_CreateWithCapacity fun(capacity: number|uint64): Bytes
+---@field public Bytes_Decompress fun(p1: Bytes|ffi.cdata*): Bytes
+---@field public Bytes_DecompressBounded fun(p1: Bytes|ffi.cdata*, maxBytes: number): Bytes
 ---@field public Bytes_Free fun(p1: Bytes|ffi.cdata*)
----@field public Bytes_FromData fun(data: ffi.cdata*, data_size: number|uint64): ffi.cdata*
+---@field public Bytes_FromData fun(data: ffi.cdata*, data_size: number|uint64): Bytes
 ---@field public Bytes_GetCursor fun(p1: Bytes|ffi.cdata*): integer
 ---@field public Bytes_GetSize fun(p1: Bytes|ffi.cdata*): integer
 ---@field public Bytes_IsEmpty fun(p1: Bytes|ffi.cdata*): boolean
----@field public Bytes_Load fun(path: string|ffi.cdata*): ffi.cdata*
+---@field public Bytes_Load fun(path: string|ffi.cdata*): Bytes
 ---@field public Bytes_Read fun(p1: Bytes|ffi.cdata*, data: ffi.cdata*, data_size: number|uint64)
 ---@field public Bytes_ReadF32 fun(p1: Bytes|ffi.cdata*): number
 ---@field public Bytes_ReadF64 fun(p1: Bytes|ffi.cdata*): number
@@ -109,7 +109,7 @@
 ---@field public ContactIndex_Query fun(p1: ContactIndex|ffi.cdata*, x: number, y: number, z: number, radius: number): integer
 ---@field public CubeFace_Get fun(index: number): integer
 ---@field public CubeFace_ToString fun(p1: number): ffi.cdata*
----@field public CubeGen_Cube fun(p1: CubeGen|ffi.cdata*): ffi.cdata*
+---@field public CubeGen_Cube fun(p1: CubeGen|ffi.cdata*): TexCube
 ---@field public CubeGen_Free fun(p1: CubeGen|ffi.cdata*)
 ---@field public CubeGen_Step fun(p1: CubeGen|ffi.cdata*, r: Renderer|ffi.cdata*, budget: number): boolean
 ---@field public CullFace_ToString fun(p1: number): ffi.cdata*
@@ -162,7 +162,7 @@
 ---@field public EventBus_Free fun(p1: EventBus|ffi.cdata*)
 ---@field public EventBus_GetTimeScale fun(p1: EventBus|ffi.cdata*): number
 ---@field public EventBus_HasRustPayload fun(p1: EventBus|ffi.cdata*, eventId: number): boolean
----@field public EventBus_NextEvent fun(p1: EventBus|ffi.cdata*): ffi.cdata*
+---@field public EventBus_NextEvent fun(p1: EventBus|ffi.cdata*): EventData
 ---@field public EventBus_PrintFrameStageMap fun(p1: EventBus|ffi.cdata*)
 ---@field public EventBus_Register fun(p1: EventBus|ffi.cdata*, eventId: number, eventName: string|ffi.cdata*, frameStage: number, rustPayload: boolean)
 ---@field public EventBus_Send fun(p1: EventBus|ffi.cdata*, eventId: number, entityId: uint64|ffi.cdata*, payload: Payload|ffi.cdata*)
@@ -184,7 +184,7 @@
 ---@field public File_IsDir fun(path: string|ffi.cdata*): boolean
 ---@field public File_Open fun(path: string|ffi.cdata*): ffi.cdata*
 ---@field public File_Read fun(p1: File|ffi.cdata*, data: ffi.cdata*, data_size: number|uint64): uint64
----@field public File_ReadBytes fun(path: string|ffi.cdata*): ffi.cdata*
+---@field public File_ReadBytes fun(path: string|ffi.cdata*): Bytes
 ---@field public File_ReadCstr fun(path: string|ffi.cdata*): ffi.cdata*
 ---@field public File_ReadF32 fun(p1: File|ffi.cdata*): number
 ---@field public File_ReadF64 fun(p1: File|ffi.cdata*): number
@@ -216,7 +216,7 @@
 ---@field public Font_GetLineHeight fun(p1: Font|ffi.cdata*): integer
 ---@field public Font_GetSize fun(p1: Font|ffi.cdata*, r: Renderer|ffi.cdata*, text: string|ffi.cdata*, out: Vec4i|ffi.cdata*)
 ---@field public Font_GetSize2 fun(p1: Font|ffi.cdata*, r: Renderer|ffi.cdata*, text: string|ffi.cdata*): Vec2i
----@field public Font_Load fun(r: Renderer|ffi.cdata*, name: string|ffi.cdata*, size: number): ffi.cdata*
+---@field public Font_Load fun(r: Renderer|ffi.cdata*, name: string|ffi.cdata*, size: number): Font
 ---@field public FrameStage_ToString fun(p1: number): ffi.cdata*
 ---@field public GamepadAxis_ToString fun(p1: number): ffi.cdata*
 ---@field public GamepadButton_ToString fun(p1: number): ffi.cdata*
@@ -427,7 +427,7 @@
 ---@field public Logger_Trace fun(msg: string|ffi.cdata*)
 ---@field public Logger_Warn fun(msg: string|ffi.cdata*)
 ---@field public Material_Commit fun(p1: Material|ffi.cdata*, r: Renderer|ffi.cdata*)
----@field public Material_Create fun(r: Renderer|ffi.cdata*, shader: Shader|ffi.cdata*, blend: number, cull: number, depthTest: boolean, depthWrite: boolean): ffi.cdata*
+---@field public Material_Create fun(r: Renderer|ffi.cdata*, shader: Shader|ffi.cdata*, blend: number, cull: number, depthTest: boolean, depthWrite: boolean): Material
 ---@field public Material_Free fun(p1: Material|ffi.cdata*)
 ---@field public Material_GetBlend fun(p1: Material|ffi.cdata*): integer
 ---@field public Material_GetParamsSize fun(p1: Material|ffi.cdata*): integer
@@ -453,14 +453,14 @@
 ---@field public Math_Round fun(x: number): number
 ---@field public Math_Sign fun(x: number): number
 ---@field public Matrix_ApproximatelyEqual fun(p1: Matrix|ffi.cdata*, other: Matrix|ffi.cdata*): boolean
----@field public Matrix_Clone fun(p1: Matrix|ffi.cdata*): ffi.cdata*
+---@field public Matrix_Clone fun(p1: Matrix|ffi.cdata*): Matrix
 ---@field public Matrix_Equal fun(p1: Matrix|ffi.cdata*, other: Matrix|ffi.cdata*): boolean
 ---@field public Matrix_Free fun(p1: Matrix|ffi.cdata*)
----@field public Matrix_FromBasis fun(x: Vec3f|ffi.cdata*, y: Vec3f|ffi.cdata*, z: Vec3f|ffi.cdata*): ffi.cdata*
----@field public Matrix_FromPosBasis fun(pos: Vec3f|ffi.cdata*, x: Vec3f|ffi.cdata*, y: Vec3f|ffi.cdata*, z: Vec3f|ffi.cdata*): ffi.cdata*
----@field public Matrix_FromPosRot fun(pos: Vec3f|ffi.cdata*, rot: Quat|ffi.cdata*): ffi.cdata*
----@field public Matrix_FromPosRotScale fun(pos: Vec3f|ffi.cdata*, rot: Quat|ffi.cdata*, scale: number): ffi.cdata*
----@field public Matrix_FromQuat fun(q: Quat|ffi.cdata*): ffi.cdata*
+---@field public Matrix_FromBasis fun(x: Vec3f|ffi.cdata*, y: Vec3f|ffi.cdata*, z: Vec3f|ffi.cdata*): Matrix
+---@field public Matrix_FromPosBasis fun(pos: Vec3f|ffi.cdata*, x: Vec3f|ffi.cdata*, y: Vec3f|ffi.cdata*, z: Vec3f|ffi.cdata*): Matrix
+---@field public Matrix_FromPosRot fun(pos: Vec3f|ffi.cdata*, rot: Quat|ffi.cdata*): Matrix
+---@field public Matrix_FromPosRotScale fun(pos: Vec3f|ffi.cdata*, rot: Quat|ffi.cdata*, scale: number): Matrix
+---@field public Matrix_FromQuat fun(q: Quat|ffi.cdata*): Matrix
 ---@field public Matrix_GetForward fun(p1: Matrix|ffi.cdata*, out: Vec3f|ffi.cdata*)
 ---@field public Matrix_GetPos fun(p1: Matrix|ffi.cdata*, out: Vec3f|ffi.cdata*)
 ---@field public Matrix_GetRight fun(p1: Matrix|ffi.cdata*, out: Vec3f|ffi.cdata*)
@@ -470,29 +470,29 @@
 ---@field public Matrix_IProduct fun(p1: Matrix|ffi.cdata*, other: Matrix|ffi.cdata*)
 ---@field public Matrix_IScale fun(p1: Matrix|ffi.cdata*, scale: number)
 ---@field public Matrix_ITranspose fun(p1: Matrix|ffi.cdata*)
----@field public Matrix_Identity fun(): ffi.cdata*
----@field public Matrix_Inverse fun(p1: Matrix|ffi.cdata*): ffi.cdata*
----@field public Matrix_InverseTranspose fun(p1: Matrix|ffi.cdata*): ffi.cdata*
----@field public Matrix_LookAt fun(pos: Vec3f|ffi.cdata*, at: Vec3f|ffi.cdata*, up: Vec3f|ffi.cdata*): ffi.cdata*
----@field public Matrix_LookUp fun(pos: Vec3f|ffi.cdata*, look: Vec3f|ffi.cdata*, up: Vec3f|ffi.cdata*): ffi.cdata*
+---@field public Matrix_Identity fun(): Matrix
+---@field public Matrix_Inverse fun(p1: Matrix|ffi.cdata*): Matrix
+---@field public Matrix_InverseTranspose fun(p1: Matrix|ffi.cdata*): Matrix
+---@field public Matrix_LookAt fun(pos: Vec3f|ffi.cdata*, at: Vec3f|ffi.cdata*, up: Vec3f|ffi.cdata*): Matrix
+---@field public Matrix_LookUp fun(pos: Vec3f|ffi.cdata*, look: Vec3f|ffi.cdata*, up: Vec3f|ffi.cdata*): Matrix
 ---@field public Matrix_MulBox fun(p1: Matrix|ffi.cdata*, in0: Box3f|ffi.cdata*, out: Box3f|ffi.cdata*)
 ---@field public Matrix_MulDir fun(p1: Matrix|ffi.cdata*, d: Vec3f|ffi.cdata*, out: Vec3f|ffi.cdata*)
 ---@field public Matrix_MulPoint fun(p1: Matrix|ffi.cdata*, p: Vec3f|ffi.cdata*, out: Vec3f|ffi.cdata*)
 ---@field public Matrix_MulVec fun(p1: Matrix|ffi.cdata*, v: Vec4f|ffi.cdata*, out: Vec4f|ffi.cdata*)
----@field public Matrix_Perspective fun(degreesFovy: number, aspect: number, n: number, f: number): ffi.cdata*
+---@field public Matrix_Perspective fun(degreesFovy: number, aspect: number, n: number, f: number): Matrix
 ---@field public Matrix_Print fun(p1: Matrix|ffi.cdata*)
----@field public Matrix_Product fun(p1: Matrix|ffi.cdata*, other: Matrix|ffi.cdata*): ffi.cdata*
----@field public Matrix_RotationX fun(rads: number): ffi.cdata*
----@field public Matrix_RotationY fun(rads: number): ffi.cdata*
----@field public Matrix_RotationZ fun(rads: number): ffi.cdata*
----@field public Matrix_SRT fun(sx: number, sy: number, sz: number, ry: number, rp: number, rr: number, tx: number, ty: number, tz: number): ffi.cdata*
----@field public Matrix_Scaling fun(sx: number, sy: number, sz: number): ffi.cdata*
----@field public Matrix_Sum fun(p1: Matrix|ffi.cdata*, other: Matrix|ffi.cdata*): ffi.cdata*
+---@field public Matrix_Product fun(p1: Matrix|ffi.cdata*, other: Matrix|ffi.cdata*): Matrix
+---@field public Matrix_RotationX fun(rads: number): Matrix
+---@field public Matrix_RotationY fun(rads: number): Matrix
+---@field public Matrix_RotationZ fun(rads: number): Matrix
+---@field public Matrix_SRT fun(sx: number, sy: number, sz: number, ry: number, rp: number, rr: number, tx: number, ty: number, tz: number): Matrix
+---@field public Matrix_Scaling fun(sx: number, sy: number, sz: number): Matrix
+---@field public Matrix_Sum fun(p1: Matrix|ffi.cdata*, other: Matrix|ffi.cdata*): Matrix
 ---@field public Matrix_ToQuat fun(p1: Matrix|ffi.cdata*): Quat
 ---@field public Matrix_ToString fun(p1: Matrix|ffi.cdata*): ffi.cdata*
----@field public Matrix_Translation fun(tx: number, ty: number, tz: number): ffi.cdata*
----@field public Matrix_Transpose fun(p1: Matrix|ffi.cdata*): ffi.cdata*
----@field public Matrix_YawPitchRoll fun(yaw: number, pitch: number, roll: number): ffi.cdata*
+---@field public Matrix_Translation fun(tx: number, ty: number, tz: number): Matrix
+---@field public Matrix_Transpose fun(p1: Matrix|ffi.cdata*): Matrix
+---@field public Matrix_YawPitchRoll fun(yaw: number, pitch: number, roll: number): Matrix
 ---@field public MemPool_Alloc fun(p1: MemPool|ffi.cdata*): ffi.cdata*
 ---@field public MemPool_Clear fun(p1: MemPool|ffi.cdata*)
 ---@field public MemPool_Create fun(cellSize: number, blockSize: number): ffi.cdata*
@@ -513,7 +513,7 @@
 ---@field public MeshBakeJob_Free fun(p1: MeshBakeJob|ffi.cdata*)
 ---@field public MeshBakeJob_Progress fun(p1: MeshBakeJob|ffi.cdata*): number
 ---@field public MeshBakeJob_Step fun(p1: MeshBakeJob|ffi.cdata*, r: Renderer|ffi.cdata*, budget: number): boolean
----@field public Mesh_AOJob fun(p1: Mesh|ffi.cdata*, r: Renderer|ffi.cdata*, radius: number): ffi.cdata*
+---@field public Mesh_AOJob fun(p1: Mesh|ffi.cdata*, r: Renderer|ffi.cdata*, radius: number): MeshBakeJob
 ---@field public Mesh_AddIndex fun(p1: Mesh|ffi.cdata*, newIndex: number)
 ---@field public Mesh_AddMesh fun(p1: Mesh|ffi.cdata*, other: Mesh|ffi.cdata*)
 ---@field public Mesh_AddQuad fun(p1: Mesh|ffi.cdata*, i1: number, i2: number, i3: number, i4: number)
@@ -543,7 +543,7 @@
 ---@field public Mesh_Load fun(name: string|ffi.cdata*): ffi.cdata*
 ---@field public Mesh_LockIndexData fun(p1: Mesh|ffi.cdata*, p2: ffi.cdata*|fun(...: unknown))
 ---@field public Mesh_LockVertexData fun(p1: Mesh|ffi.cdata*, p2: ffi.cdata*|fun(...: unknown))
----@field public Mesh_OcclusionJob fun(p1: Mesh|ffi.cdata*, r: Renderer|ffi.cdata*, sdf: Tex3D|ffi.cdata*, radius: number): ffi.cdata*
+---@field public Mesh_OcclusionJob fun(p1: Mesh|ffi.cdata*, r: Renderer|ffi.cdata*, sdf: Tex3D|ffi.cdata*, radius: number): MeshBakeJob
 ---@field public Mesh_Plane fun(origin: Vec3f, du: Vec3f, dv: Vec3f, resU: number, resV: number): ffi.cdata*
 ---@field public Mesh_ReserveIndexData fun(p1: Mesh|ffi.cdata*, capacity: number)
 ---@field public Mesh_ReserveVertexData fun(p1: Mesh|ffi.cdata*, capacity: number)
@@ -556,7 +556,7 @@
 ---@field public Mesh_Scale fun(p1: Mesh|ffi.cdata*, x: number, y: number, z: number): ffi.cdata*
 ---@field public Mesh_ScaleUniform fun(p1: Mesh|ffi.cdata*, s: number): ffi.cdata*
 ---@field public Mesh_SplitNormals fun(p1: Mesh|ffi.cdata*, minDot: number)
----@field public Mesh_ToBytes fun(p1: Mesh|ffi.cdata*): ffi.cdata*
+---@field public Mesh_ToBytes fun(p1: Mesh|ffi.cdata*): Bytes
 ---@field public Mesh_Transform fun(p1: Mesh|ffi.cdata*, matrix: Matrix|ffi.cdata*)
 ---@field public Mesh_Translate fun(p1: Mesh|ffi.cdata*, x: number, y: number, z: number): ffi.cdata*
 ---@field public Mesh_Validate fun(p1: Mesh|ffi.cdata*): integer
@@ -761,7 +761,7 @@
 ---@field public RNG_Rewind fun(p1: RNG|ffi.cdata*)
 ---@field public Ray_Free fun(p1: Ray|ffi.cdata*)
 ---@field public Ray_GetPoint fun(p1: Ray|ffi.cdata*, t: number): Position
----@field public ReadbackTicket_Data fun(p1: ReadbackTicket|ffi.cdata*): ffi.cdata*
+---@field public ReadbackTicket_Data fun(p1: ReadbackTicket|ffi.cdata*): Bytes
 ---@field public ReadbackTicket_Failed fun(p1: ReadbackTicket|ffi.cdata*): boolean
 ---@field public ReadbackTicket_Free fun(p1: ReadbackTicket|ffi.cdata*)
 ---@field public ReadbackTicket_GetHeight fun(p1: ReadbackTicket|ffi.cdata*): integer
@@ -798,7 +798,7 @@
 ---@field public Renderer_Free fun(p1: Renderer|ffi.cdata*)
 ---@field public Renderer_GpuFinish fun(p1: Renderer|ffi.cdata*)
 ---@field public Renderer_ReadAsync fun(p1: Renderer|ffi.cdata*, view: TexView|ffi.cdata*, x: number, y: number, w: number, h: number, fmt: number): ffi.cdata*
----@field public Renderer_ReadSync fun(p1: Renderer|ffi.cdata*, view: TexView|ffi.cdata*, x: number, y: number, w: number, h: number, fmt: number): ffi.cdata*
+---@field public Renderer_ReadSync fun(p1: Renderer|ffi.cdata*, view: TexView|ffi.cdata*, x: number, y: number, w: number, h: number, fmt: number): Bytes
 ---@field public Renderer_Resize fun(p1: Renderer|ffi.cdata*, width: number, height: number)
 ---@field public Renderer_SetCamera fun(p1: Renderer|ffi.cdata*, view: Matrix|ffi.cdata*, proj: Matrix|ffi.cdata*, starDir: Vec3f|ffi.cdata*)
 ---@field public Renderer_SetEnvironment fun(p1: Renderer|ffi.cdata*, envMap: TexCube|ffi.cdata*, irMap: TexCube|ffi.cdata*)
@@ -838,7 +838,7 @@
 ---@field public ResourceType_ToString fun(p1: number): ffi.cdata*
 ---@field public Resource_Exists fun(ty: number, name: string|ffi.cdata*): boolean
 ---@field public Resource_GetPath fun(ty: number, name: string|ffi.cdata*): ffi.cdata*
----@field public Resource_LoadBytes fun(ty: number, name: string|ffi.cdata*): ffi.cdata*
+---@field public Resource_LoadBytes fun(ty: number, name: string|ffi.cdata*): Bytes
 ---@field public Resource_LoadString fun(ty: number, name: string|ffi.cdata*): ffi.cdata*
 ---@field public RigidBody_ApplyForce fun(p1: RigidBody|ffi.cdata*, force: Vec3f|ffi.cdata*)
 ---@field public RigidBody_ApplyTorque fun(p1: RigidBody|ffi.cdata*, torque: Vec3f|ffi.cdata*)
@@ -868,9 +868,9 @@
 ---@field public RigidBody_GetRotLocal fun(p1: RigidBody|ffi.cdata*, out: Quat|ffi.cdata*)
 ---@field public RigidBody_GetScale fun(p1: RigidBody|ffi.cdata*): number
 ---@field public RigidBody_GetSpeed fun(p1: RigidBody|ffi.cdata*): number
----@field public RigidBody_GetToLocalMatrix fun(p1: RigidBody|ffi.cdata*, cameraPos: Position|ffi.cdata*): ffi.cdata*
+---@field public RigidBody_GetToLocalMatrix fun(p1: RigidBody|ffi.cdata*, cameraPos: Position|ffi.cdata*): Matrix
 ---@field public RigidBody_GetToLocalMatrixInto fun(p1: RigidBody|ffi.cdata*, cameraPos: Position|ffi.cdata*, out: Matrix|ffi.cdata*)
----@field public RigidBody_GetToWorldMatrix fun(p1: RigidBody|ffi.cdata*, cameraPos: Position|ffi.cdata*): ffi.cdata*
+---@field public RigidBody_GetToWorldMatrix fun(p1: RigidBody|ffi.cdata*, cameraPos: Position|ffi.cdata*): Matrix
 ---@field public RigidBody_GetToWorldMatrixInto fun(p1: RigidBody|ffi.cdata*, cameraPos: Position|ffi.cdata*, out: Matrix|ffi.cdata*)
 ---@field public RigidBody_GetVelocity fun(p1: RigidBody|ffi.cdata*, out: Vec3f|ffi.cdata*)
 ---@field public RigidBody_GetVelocityA fun(p1: RigidBody|ffi.cdata*, out: Vec3f|ffi.cdata*)
@@ -904,9 +904,9 @@
 ---@field public RockIndex_Within fun(p1: RockIndex|ffi.cdata*, x: number, y: number, z: number, radius: number): integer
 ---@field public SDF_Clear fun(p1: SDF|ffi.cdata*, value: number)
 ---@field public SDF_ComputeNormals fun(p1: SDF|ffi.cdata*)
----@field public SDF_Create fun(sx: number, sy: number, sz: number): ffi.cdata*
+---@field public SDF_Create fun(sx: number, sy: number, sz: number): SDF
 ---@field public SDF_Free fun(p1: SDF|ffi.cdata*)
----@field public SDF_FromTex3D fun(r: Renderer|ffi.cdata*, tex: Tex3D|ffi.cdata*): ffi.cdata*
+---@field public SDF_FromTex3D fun(r: Renderer|ffi.cdata*, tex: Tex3D|ffi.cdata*): SDF
 ---@field public SDF_Set fun(p1: SDF|ffi.cdata*, x: number, y: number, z: number, value: number)
 ---@field public SDF_SetNormal fun(p1: SDF|ffi.cdata*, x: number, y: number, z: number, normal: Vec3f|ffi.cdata*)
 ---@field public SDF_ToMesh fun(p1: SDF|ffi.cdata*): ffi.cdata*
@@ -926,7 +926,7 @@
 ---@field public SceneList_AddBody fun(p1: SceneList|ffi.cdata*, p2: Renderer|ffi.cdata*, p3: RigidBody|ffi.cdata*, p4: number, p5: Position|ffi.cdata*, p6: number, p7: number|uint64): SceneTransform
 ---@field public SceneList_AddItem fun(p1: SceneList|ffi.cdata*, r: Renderer|ffi.cdata*, transform: number, mesh: Mesh|ffi.cdata*, material: Material|ffi.cdata*): integer
 ---@field public SceneList_AddTransform fun(p1: SceneList|ffi.cdata*): SceneTransform
----@field public SceneList_Create fun(): ffi.cdata*
+---@field public SceneList_Create fun(): SceneList
 ---@field public SceneList_DrawDots fun(p1: SceneList|ffi.cdata*, r: Renderer|ffi.cdata*, cr: number, cg: number, cb: number, minPx: number, footprint: number)
 ---@field public SceneList_Emit fun(p1: SceneList|ffi.cdata*, r: Renderer|ffi.cdata*)
 ---@field public SceneList_Free fun(p1: SceneList|ffi.cdata*)
@@ -996,11 +996,11 @@
 ---@field public Shader_BlockHash fun(p1: Shader|ffi.cdata*, name: string|ffi.cdata*): integer
 ---@field public Shader_BlockNames fun(p1: Shader|ffi.cdata*): ffi.cdata*
 ---@field public Shader_BlockSize fun(p1: Shader|ffi.cdata*, name: string|ffi.cdata*): integer
----@field public Shader_Clone fun(p1: Shader|ffi.cdata*): ffi.cdata*
----@field public Shader_Create fun(r: Renderer|ffi.cdata*, vs: string|ffi.cdata*, fs: string|ffi.cdata*): ffi.cdata*
+---@field public Shader_Clone fun(p1: Shader|ffi.cdata*): Shader
+---@field public Shader_Create fun(r: Renderer|ffi.cdata*, vs: string|ffi.cdata*, fs: string|ffi.cdata*): Shader
 ---@field public Shader_Free fun(p1: Shader|ffi.cdata*)
 ---@field public Shader_Generation fun(p1: Shader|ffi.cdata*): integer
----@field public Shader_Load fun(r: Renderer|ffi.cdata*, vsName: string|ffi.cdata*, fsName: string|ffi.cdata*): ffi.cdata*
+---@field public Shader_Load fun(r: Renderer|ffi.cdata*, vsName: string|ffi.cdata*, fsName: string|ffi.cdata*): Shader
 ---@field public Shader_Name fun(p1: Shader|ffi.cdata*): ffi.cdata*
 ---@field public Shader_Reload fun(p1: Shader|ffi.cdata*, r: Renderer|ffi.cdata*): boolean
 ---@field public Shader_ResourceId fun(p1: Shader|ffi.cdata*): integer
@@ -1078,40 +1078,40 @@
 ---@field public TaskResult_Payload fun(p1: TaskResult|ffi.cdata*): ffi.cdata*
 ---@field public TaskResult_TaskId fun(p1: TaskResult|ffi.cdata*): integer
 ---@field public TaskResult_WorkerId fun(p1: TaskResult|ffi.cdata*): integer
----@field public Tex1D_Clone fun(p1: Tex1D|ffi.cdata*): ffi.cdata*
----@field public Tex1D_Create fun(r: Renderer|ffi.cdata*, size: number, format: number): ffi.cdata*
----@field public Tex1D_CreateDesc fun(r: Renderer|ffi.cdata*, size: number, format: number, mips: number, usage: number): ffi.cdata*
+---@field public Tex1D_Clone fun(p1: Tex1D|ffi.cdata*): Tex1D
+---@field public Tex1D_Create fun(r: Renderer|ffi.cdata*, size: number, format: number): Tex1D
+---@field public Tex1D_CreateDesc fun(r: Renderer|ffi.cdata*, size: number, format: number, mips: number, usage: number): Tex1D
 ---@field public Tex1D_Free fun(p1: Tex1D|ffi.cdata*)
 ---@field public Tex1D_GenMipmap fun(p1: Tex1D|ffi.cdata*, r: Renderer|ffi.cdata*)
----@field public Tex1D_GetDataBytes fun(p1: Tex1D|ffi.cdata*, r: Renderer|ffi.cdata*, pf: number, df: number): ffi.cdata*
+---@field public Tex1D_GetDataBytes fun(p1: Tex1D|ffi.cdata*, r: Renderer|ffi.cdata*, pf: number, df: number): Bytes
 ---@field public Tex1D_GetFormat fun(p1: Tex1D|ffi.cdata*): integer
 ---@field public Tex1D_GetSize fun(p1: Tex1D|ffi.cdata*): integer
 ---@field public Tex1D_SetDataBytes fun(p1: Tex1D|ffi.cdata*, r: Renderer|ffi.cdata*, data: Bytes|ffi.cdata*, pf: number, df: number)
 ---@field public Tex1D_SetTexel fun(p1: Tex1D|ffi.cdata*, r: Renderer|ffi.cdata*, x: number, red: number, green: number, blue: number, alpha: number)
 ---@field public Tex1D_View fun(p1: Tex1D|ffi.cdata*): ffi.cdata*
 ---@field public Tex2D_Clear fun(p1: Tex2D|ffi.cdata*, r: Renderer|ffi.cdata*, red: number, green: number, blue: number, alpha: number)
----@field public Tex2D_Clone fun(p1: Tex2D|ffi.cdata*): ffi.cdata*
----@field public Tex2D_Create fun(r: Renderer|ffi.cdata*, sx: number, sy: number, format: number): ffi.cdata*
----@field public Tex2D_CreateDesc fun(r: Renderer|ffi.cdata*, sx: number, sy: number, format: number, mips: number, usage: number): ffi.cdata*
----@field public Tex2D_DeepClone fun(p1: Tex2D|ffi.cdata*, r: Renderer|ffi.cdata*): ffi.cdata*
+---@field public Tex2D_Clone fun(p1: Tex2D|ffi.cdata*): Tex2D
+---@field public Tex2D_Create fun(r: Renderer|ffi.cdata*, sx: number, sy: number, format: number): Tex2D
+---@field public Tex2D_CreateDesc fun(r: Renderer|ffi.cdata*, sx: number, sy: number, format: number, mips: number, usage: number): Tex2D
+---@field public Tex2D_DeepClone fun(p1: Tex2D|ffi.cdata*, r: Renderer|ffi.cdata*): Tex2D
 ---@field public Tex2D_Free fun(p1: Tex2D|ffi.cdata*)
 ---@field public Tex2D_GenMipmap fun(p1: Tex2D|ffi.cdata*, r: Renderer|ffi.cdata*)
----@field public Tex2D_GetDataBytes fun(p1: Tex2D|ffi.cdata*, r: Renderer|ffi.cdata*, pf: number, df: number): ffi.cdata*
+---@field public Tex2D_GetDataBytes fun(p1: Tex2D|ffi.cdata*, r: Renderer|ffi.cdata*, pf: number, df: number): Bytes
 ---@field public Tex2D_GetFormat fun(p1: Tex2D|ffi.cdata*): integer
 ---@field public Tex2D_GetSize fun(p1: Tex2D|ffi.cdata*): Vec2i
 ---@field public Tex2D_GetSizeLevel fun(p1: Tex2D|ffi.cdata*, level: number): Vec2i
----@field public Tex2D_Load fun(r: Renderer|ffi.cdata*, name: string|ffi.cdata*): ffi.cdata*
+---@field public Tex2D_Load fun(r: Renderer|ffi.cdata*, name: string|ffi.cdata*): Tex2D
 ---@field public Tex2D_MipView fun(p1: Tex2D|ffi.cdata*, level: number): ffi.cdata*
 ---@field public Tex2D_Save fun(p1: Tex2D|ffi.cdata*, r: Renderer|ffi.cdata*, path: string|ffi.cdata*)
----@field public Tex2D_ScreenCapture fun(r: Renderer|ffi.cdata*): ffi.cdata*
+---@field public Tex2D_ScreenCapture fun(r: Renderer|ffi.cdata*): Tex2D
 ---@field public Tex2D_SetDataBytes fun(p1: Tex2D|ffi.cdata*, r: Renderer|ffi.cdata*, data: Bytes|ffi.cdata*, pf: number, df: number)
 ---@field public Tex2D_SetTexel fun(p1: Tex2D|ffi.cdata*, r: Renderer|ffi.cdata*, x: number, y: number, red: number, green: number, blue: number, alpha: number)
 ---@field public Tex2D_View fun(p1: Tex2D|ffi.cdata*): ffi.cdata*
----@field public Tex3D_Create fun(r: Renderer|ffi.cdata*, sx: number, sy: number, sz: number, format: number): ffi.cdata*
----@field public Tex3D_CreateDesc fun(r: Renderer|ffi.cdata*, sx: number, sy: number, sz: number, format: number, mips: number, usage: number): ffi.cdata*
+---@field public Tex3D_Create fun(r: Renderer|ffi.cdata*, sx: number, sy: number, sz: number, format: number): Tex3D
+---@field public Tex3D_CreateDesc fun(r: Renderer|ffi.cdata*, sx: number, sy: number, sz: number, format: number, mips: number, usage: number): Tex3D
 ---@field public Tex3D_Free fun(p1: Tex3D|ffi.cdata*)
 ---@field public Tex3D_GenMipmap fun(p1: Tex3D|ffi.cdata*, r: Renderer|ffi.cdata*)
----@field public Tex3D_GetDataBytes fun(p1: Tex3D|ffi.cdata*, r: Renderer|ffi.cdata*, pf: number, df: number): ffi.cdata*
+---@field public Tex3D_GetDataBytes fun(p1: Tex3D|ffi.cdata*, r: Renderer|ffi.cdata*, pf: number, df: number): Bytes
 ---@field public Tex3D_GetFormat fun(p1: Tex3D|ffi.cdata*): integer
 ---@field public Tex3D_GetSize fun(p1: Tex3D|ffi.cdata*): Vec3i
 ---@field public Tex3D_GetSizeLevel fun(p1: Tex3D|ffi.cdata*, level: number): Vec3i
@@ -1120,17 +1120,17 @@
 ---@field public Tex3D_SetDataBytes fun(p1: Tex3D|ffi.cdata*, r: Renderer|ffi.cdata*, data: Bytes|ffi.cdata*, pf: number, df: number)
 ---@field public Tex3D_View fun(p1: Tex3D|ffi.cdata*): ffi.cdata*
 ---@field public TexCube_Clear fun(p1: TexCube|ffi.cdata*, r: Renderer|ffi.cdata*, red: number, green: number, blue: number, alpha: number)
----@field public TexCube_Create fun(r: Renderer|ffi.cdata*, size: number, format: number): ffi.cdata*
----@field public TexCube_CreateDesc fun(r: Renderer|ffi.cdata*, size: number, format: number, mips: number, usage: number): ffi.cdata*
+---@field public TexCube_Create fun(r: Renderer|ffi.cdata*, size: number, format: number): TexCube
+---@field public TexCube_CreateDesc fun(r: Renderer|ffi.cdata*, size: number, format: number, mips: number, usage: number): TexCube
 ---@field public TexCube_FaceMipView fun(p1: TexCube|ffi.cdata*, face: number, level: number): ffi.cdata*
 ---@field public TexCube_FaceView fun(p1: TexCube|ffi.cdata*, face: number): ffi.cdata*
 ---@field public TexCube_Free fun(p1: TexCube|ffi.cdata*)
----@field public TexCube_GenIRMap fun(p1: TexCube|ffi.cdata*, r: Renderer|ffi.cdata*, sampleCount: number): ffi.cdata*
+---@field public TexCube_GenIRMap fun(p1: TexCube|ffi.cdata*, r: Renderer|ffi.cdata*, sampleCount: number): TexCube
 ---@field public TexCube_GenMipmap fun(p1: TexCube|ffi.cdata*, r: Renderer|ffi.cdata*)
----@field public TexCube_GetDataBytes fun(p1: TexCube|ffi.cdata*, r: Renderer|ffi.cdata*, face: number, level: number, tf: number, df: number): ffi.cdata*
+---@field public TexCube_GetDataBytes fun(p1: TexCube|ffi.cdata*, r: Renderer|ffi.cdata*, face: number, level: number, tf: number, df: number): Bytes
 ---@field public TexCube_GetFormat fun(p1: TexCube|ffi.cdata*): integer
 ---@field public TexCube_GetSize fun(p1: TexCube|ffi.cdata*): integer
----@field public TexCube_Load fun(r: Renderer|ffi.cdata*, path: string|ffi.cdata*): ffi.cdata*
+---@field public TexCube_Load fun(r: Renderer|ffi.cdata*, path: string|ffi.cdata*): TexCube
 ---@field public TexCube_Save fun(p1: TexCube|ffi.cdata*, r: Renderer|ffi.cdata*, path: string|ffi.cdata*)
 ---@field public TexCube_SaveLevel fun(p1: TexCube|ffi.cdata*, r: Renderer|ffi.cdata*, path: string|ffi.cdata*, level: number)
 ---@field public TexCube_SetDataBytes fun(p1: TexCube|ffi.cdata*, r: Renderer|ffi.cdata*, data: Bytes|ffi.cdata*, face: number, level: number, tf: number, df: number)
@@ -1140,10 +1140,10 @@
 ---@field public TexFormat_IsColor fun(this: number): boolean
 ---@field public TexFormat_IsDepth fun(this: number): boolean
 ---@field public TexFormat_ToString fun(p1: number): ffi.cdata*
----@field public TexGen_Cube fun(r: Renderer|ffi.cdata*, desc: GenDesc|ffi.cdata*, size: number, format: number, mips: number): ffi.cdata*
+---@field public TexGen_Cube fun(r: Renderer|ffi.cdata*, desc: GenDesc|ffi.cdata*, size: number, format: number, mips: number): TexCube
 ---@field public TexGen_CubeBegin fun(r: Renderer|ffi.cdata*, desc: GenDesc|ffi.cdata*, size: number, format: number, mips: number): ffi.cdata*
 ---@field public TexGen_CubeInto fun(r: Renderer|ffi.cdata*, desc: GenDesc|ffi.cdata*, cube: TexCube|ffi.cdata*)
----@field public TexGen_Volume fun(r: Renderer|ffi.cdata*, desc: GenDesc|ffi.cdata*, size: number, format: number): ffi.cdata*
+---@field public TexGen_Volume fun(r: Renderer|ffi.cdata*, desc: GenDesc|ffi.cdata*, size: number, format: number): Tex3D
 ---@field public TexUsage_ToString fun(p1: number): ffi.cdata*
 ---@field public TexView_Free fun(p1: TexView|ffi.cdata*)
 ---@field public TexView_GetBaseMip fun(p1: TexView|ffi.cdata*): integer

@@ -91,7 +91,7 @@ function Dropdown.new(_, args)
                 ---@type string[]
                 local selections = self.state.selections()
                 local text = selections[selectedIndex]
-                Gui:text(text, Cache.Font(self.state.font().name, self.state.font().size) --[[@as Font]], self.state.color().text)
+                Gui:text(text, Cache.Font(self.state.font().name, self.state.font().size), self.state.color().text)
 
                 Gui:endContainer()
             end,
@@ -132,7 +132,7 @@ function Dropdown.new(_, args)
         Gui:setBackgroundColor(self.state.color().background)
         Gui:setPadding(5, 5)
 
-        Gui:text(selectedText, Cache.Font(self.state.font().name, self.state.font().size) --[[@as Font]], self.state.color().text)
+        Gui:text(selectedText, Cache.Font(self.state.font().name, self.state.font().size), self.state.color().text)
         Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
 
         Gui:endContainer()

@@ -343,6 +343,36 @@ def test_release_workflow_folded_multiline_guard_passes():
     assert not check(wf, ".github/workflows/release.yaml")
 
 
+def test_release_workflow_status_and_needs_guard():
+    guard_line = (
+        "    if: (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) "
+        "|| (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')\n"
+    )
+    # The release job may run after a failed build (to release without macOS)
+    # and still be held to tag pushes and dispatches on main.
+    status = (
+        "    if: >-\n"
+        "      !cancelled() && needs.gen-build-version.result == 'success'\n"
+        "      && ((github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))\n"
+        "      || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))\n"
+    )
+    parts = _valid_release_workflow().rsplit(guard_line, 1)
+    assert not check(status.join(parts), ".github/workflows/release.yaml")
+
+    weak = (
+        "    if: >-\n"
+        "      !cancelled() && needs.gen-build-version.result == 'success'\n"
+        "      && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')\n"
+    )
+    found = check(weak.join(parts), ".github/workflows/release.yaml")
+    assert len(found) == 1
+    assert "release" in found[0]
+
+    # Always-true status alone is not a guard.
+    found2 = check("    if: always()\n".join(parts), ".github/workflows/release.yaml")
+    assert len(found2) == 1
+
+
 def test_release_workflow_gen_build_version_skipped_on_non_main_fails():
     gen_job = (
         "jobs:\n"

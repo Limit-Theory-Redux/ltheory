@@ -24,9 +24,8 @@ function onDef_Mesh_t(_t, mt)
     end
 
     mt.__index.aoJob = function(self, radius)
-        ---@type ffi.cdata*?
         local _instance = libphx.Mesh_AOJob(self, Renderer, radius)
-        return Core.ManagedObject(_instance, libphx.MeshBakeJob_Free) --[[@as MeshBakeJob]]
+        return assert(Core.ManagedObject(_instance, libphx.MeshBakeJob_Free))
     end
 
     mt.__index.computeOcclusion = function(self, sdf, radius)
@@ -34,9 +33,8 @@ function onDef_Mesh_t(_t, mt)
     end
 
     mt.__index.occlusionJob = function(self, sdf, radius)
-        ---@type ffi.cdata*?
         local _instance = libphx.Mesh_OcclusionJob(self, Renderer, sdf, radius)
-        return Core.ManagedObject(_instance, libphx.MeshBakeJob_Free) --[[@as MeshBakeJob]]
+        return assert(Core.ManagedObject(_instance, libphx.MeshBakeJob_Free))
     end
 
     mt.__index.resourceId = function(self)

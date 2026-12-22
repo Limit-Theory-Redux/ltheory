@@ -5,7 +5,9 @@ local Items = require("Shared.Registries.Items")
 local Actions = require("Modules.NPC.Actions")
 local PlayerWallet = require("Modules.Economy.Managers.PlayerWallet")
 
----@alias PirateLordSave { seized: { key: string, systemId: integer, label: string, clan: string }[], plunderTimer: number, plunderTotal: number }
+---@alias FenceStockEntry { units: integer, updatedAt: number }
+---@alias FenceStockSaveEntry { key: string, itemId: integer, units: integer, updatedAt: number }
+---@alias PirateLordSave { seized: { key: string, systemId: integer, label: string, clan: string }[], plunderTimer: number, plunderTotal: number, fenceStock?: FenceStockSaveEntry[] }
 
 --- The pirate's ways (Config.game.pirateLord), past the Black Flag itself
 --- (PlayerFaction, Infamy, Influence.terror):
@@ -34,6 +36,8 @@ local PirateLord = {
     plunderTotal = 0,
     ---@type number|nil seconds to the next hunter squad
     hunterTimer = nil,
+    ---@type table<string, table<integer, FenceStockEntry>> per-dock, per-item remaining contraband stock
+    fenceStock = {},
 }
 
 --- A spawned ship's label, past its realm's or clan's default.
@@ -62,6 +66,7 @@ function PirateLord:reset()
     self.plunderTimer = 0
     self.plunderTotal = 0
     self.hunterTimer = nil
+    self.fenceStock = {}
 end
 
 ---@return PlayerFaction
@@ -105,13 +110,141 @@ end
 ---@return number fenceRate, number contrabandSell, number contrabandBuy
 function PirateLord:fenceRates(dock)
     local h = Config.game.hideouts
+    local minSpread = h.contrabandMinSpread or 0.10
+    ---@type number, number, number
+    local fenceRate, sell, buy
     if self:ownsFence(dock) then
         local f = cfg().fence
         -- (better with a Fence Network)
         local R = require("Modules.NPC.SovereignResearch")
-        return math.min(1, f.rate + R:bonus("fenceRate")), f.contrabandSell + R:bonus("contrabandSell"), f.contrabandBuy
+        fenceRate = math.min(1, f.rate + R:bonus("fenceRate"))
+        sell = f.contrabandSell + R:bonus("contrabandSell")
+        buy = f.contrabandBuy
+    else
+        fenceRate = h.fenceRate
+        sell = h.contrabandSell
+        buy = h.contrabandBuy
     end
-    return h.fenceRate, h.contrabandSell, h.contrabandBuy
+    if buy < sell + minSpread then
+        buy = sell + minSpread
+    end
+    return fenceRate, sell, buy
+end
+
+--- Deterministic per-system, per-item contraband demand multiplier.
+---@param seed number|integer|uint64|nil
+---@param systemId integer|nil
+---@param hostility integer|nil
+---@param itemId integer
+---@return number
+function PirateLord:contrabandDemand(seed, systemId, hostility, itemId)
+    local h = Config.game.hideouts
+    local d = h.contrabandDemand
+    local lo = d and d.min or 0.75
+    local hi = d and d.max or 1.35
+    local biasStep = d and d.hostilityBias or 0
+    local s = math.floor(math.abs(tonumber(seed) or 1))
+    local sys = math.floor(math.abs(tonumber(systemId) or 1))
+    local host = math.floor(tonumber(hostility) or (h.minHostility or 3))
+    local item = math.floor(math.abs(tonumber(itemId) or 1))
+    local m = 2147483647
+    local hash = ((s % 65535) * 1103515245 + (sys % 65535) * 214013 + (item % 65535) * 48271 + (host % 32) * 16807) % m
+    hash = ((hash % 131071) * 48271 + hash * 16807 + 12345) % m
+    hash = ((hash % 131071) * 16807 + 2531011) % m
+    local u = hash / m
+    local mult = lo + u * (hi - lo) + (host - (h.minHostility or 3)) * biasStep
+    if mult < lo then
+        mult = lo
+    elseif mult > hi then
+        mult = hi
+    end
+    return mult
+end
+
+--- Player-facing label for a local contraband demand multiplier.
+---@param mult number
+---@return string
+function PirateLord:contrabandDemandLabel(mult)
+    if mult >= 1.18 then return "high demand" end
+    if mult <= 0.90 then return "low demand" end
+    return "steady demand"
+end
+
+--- Local contraband sell and buy prices at a dock with regional demand applied.
+--- Unit buy price is always strictly higher than unit sell price at the same dock.
+---@param dock StationDock|nil
+---@param itemId integer
+---@param basePrice number|nil
+---@param seed number|integer|uint64|nil
+---@param systemId integer|nil
+---@param hostility integer|nil
+---@return integer sellPrice, integer buyPrice, number mult
+function PirateLord:contrabandPrices(dock, itemId, basePrice, seed, systemId, hostility)
+    local _, contrabandSell, contrabandBuy = self:fenceRates(dock)
+    local mult = self:contrabandDemand(seed, systemId, hostility, itemId)
+    local base = basePrice or Config.game.trade.defaultPrice
+    local sellPrice = math.max(1, math.floor(base * contrabandSell * mult))
+    local buyPrice = math.floor(base * contrabandBuy * mult)
+    if buyPrice <= sellPrice then
+        buyPrice = sellPrice + 1
+    end
+    return sellPrice, buyPrice, mult
+end
+
+--- Remaining contraband stock for an item at a dock, lazily replenished over time.
+---@param dockKey string|nil
+---@param itemId integer
+---@param now number|nil
+---@return integer available, integer cap
+function PirateLord:contrabandStock(dockKey, itemId, now)
+    local sc = Config.game.hideouts.contrabandStock
+    local cap = sc and sc.cap or 20
+    local restockEvery = sc and sc.restockEvery or 600
+    if not dockKey then return 0, cap end
+    local byItem = self.fenceStock[dockKey]
+    local entry = byItem and byItem[itemId]
+    if not entry then return cap, cap end
+    local t = now or 0
+    local elapsed = math.max(0, t - (entry.updatedAt or 0))
+    local gained = restockEvery > 0 and math.floor(elapsed / restockEvery) or 0
+    if gained > 0 then
+        local units = math.min(cap, (entry.units or 0) + gained)
+        if units >= cap then
+            byItem[itemId] = nil
+            if next(byItem) == nil then self.fenceStock[dockKey] = nil end
+            return cap, cap
+        end
+        entry.units = units
+        entry.updatedAt = (entry.updatedAt or 0) + gained * restockEvery
+    end
+    local avail = math.max(0, math.min(cap, entry.units or 0))
+    return avail, cap
+end
+
+--- Deduct purchased contraband units from a dock's stock.
+---@param dockKey string|nil
+---@param itemId integer
+---@param count integer
+---@param now number|nil
+---@return boolean ok, integer remaining
+function PirateLord:takeContrabandStock(dockKey, itemId, count, now)
+    local avail, cap = self:contrabandStock(dockKey, itemId, now)
+    if not dockKey or count <= 0 or avail < count then return false, avail end
+    local remaining = avail - count
+    local byItem = self.fenceStock[dockKey]
+    if remaining < cap then
+        if not byItem then
+            byItem = {}
+            self.fenceStock[dockKey] = byItem
+        end
+        local entry = byItem[itemId]
+        if entry then
+            entry.units = remaining
+        else
+            byItem[itemId] = { units = remaining, updatedAt = now or 0 }
+        end
+    end
+    return true, remaining
 end
 
 --- Whether the player may storm a hideout, or why not.
@@ -408,7 +541,28 @@ function PirateLord:snapshot()
     for key, s in pairs(self.seized) do
         seized[#seized + 1] = { key = key, systemId = s.systemId, label = s.label, clan = s.clan }
     end
-    return { seized = seized, plunderTimer = self.plunderTimer, plunderTotal = self.plunderTotal }
+    ---@type FenceStockSaveEntry[]
+    local fenceStock = {}
+    for key, byItem in pairs(self.fenceStock) do
+        for itemId, entry in pairs(byItem) do
+            fenceStock[#fenceStock + 1] = {
+                key = key,
+                itemId = itemId,
+                units = entry.units,
+                updatedAt = entry.updatedAt,
+            }
+        end
+    end
+    table.sort(fenceStock, function(a, b)
+        if a.key ~= b.key then return a.key < b.key end
+        return a.itemId < b.itemId
+    end)
+    return {
+        seized = seized,
+        plunderTimer = self.plunderTimer,
+        plunderTotal = self.plunderTotal,
+        fenceStock = fenceStock,
+    }
 end
 
 ---@param state PirateLordSave|nil
@@ -420,6 +574,16 @@ function PirateLord:restore(state)
     end
     self.plunderTimer = state.plunderTimer or 0
     self.plunderTotal = state.plunderTotal or 0
+    for _, st in ipairs(state.fenceStock or {}) do
+        if st.key and st.itemId then
+            local byItem = self.fenceStock[st.key]
+            if not byItem then
+                byItem = {}
+                self.fenceStock[st.key] = byItem
+            end
+            byItem[st.itemId] = { units = st.units or 0, updatedAt = st.updatedAt or 0 }
+        end
+    end
 end
 
 return PirateLord

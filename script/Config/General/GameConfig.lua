@@ -826,7 +826,7 @@ Config.game = {
     pirateLord = {
         storm   = { bossHealth = 4.5, bossShield = 3.5, guards = 4, guardHealth = 1.5,
                     share = 0.3, standing = 0.3, infamy = 150, distance = 2.6 },
-        fence   = { rate = 0.85, contrabandSell = 1.0, contrabandBuy = 0.8 },
+        fence   = { rate = 0.85, contrabandSell = 1.0, contrabandBuy = 1.20 },
         plunder = { every = 600, perSystem = 1500, perBorder = 1000,
                     goods = { "Steel", "Copper", "Aluminum", "Energy Cell", "Polymer Composite", "Micronite" } },
         hunters = { interval = 900, perRank = 150, minInterval = 360,
@@ -899,6 +899,13 @@ Config.game = {
         merchantPlunderCap      = 32000,
         contrabandSell = 0.85,
         contrabandBuy  = 1.0,
+        contrabandMinSpread = 0.10,
+        -- Contraband items fences stock for sale (Xeno Relics remain contraband for scans/buybacks only)
+        contrabandForSale = { "Combat Stims", "Unlicensed Arms" },
+        -- Deterministic per-system, per-item contraband demand multiplier bounds and hostility shift
+        contrabandDemand = { min = 0.75, max = 1.35, hostilityBias = 0.04 },
+        -- Finite per-hideout, per-item contraband stock cap and restock interval (seconds per unit)
+        contrabandStock = { cap = 20, restockEvery = 600 },
         -- Smugglers' fittings the fence sells (into the hangar; blackMarket in modules.toml)
         fittings       = { "Shadow Hold", "Enhanced Shadow Hold" },
         bribeFactor    = 2.0,

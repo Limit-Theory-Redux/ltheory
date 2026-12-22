@@ -86,9 +86,9 @@ function ItemTooltip.link(itemOrId, opts)
     Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
     Gui:setBackgroundColor(style.bg)
     if opts.brackets ~= false then
-        Gui:text("[", Cache.Font(fontName, fontSize) --[[@as Font]], style.color)
+        Gui:text("[", Cache.Font(fontName, fontSize), style.color)
     end
-    Gui:text(display .. (opts.brackets ~= false and "]" or ""), Cache.Font(fontName, fontSize) --[[@as Font]], style.color)
+    Gui:text(display .. (opts.brackets ~= false and "]" or ""), Cache.Font(fontName, fontSize), style.color)
     local isOver = Gui:isMouseOver(FocusType.Mouse)
     Gui:endContainer()
 
@@ -116,7 +116,7 @@ function ItemTooltip.renderTextWithLinks(text, fontName, size, baseColor)
     baseColor = baseColor or VALUE_COL
 
     if not str:find("%[.-%]") then
-        Gui:text(str, Cache.Font(fontName, size) --[[@as Font]], baseColor)
+        Gui:text(str, Cache.Font(fontName, size), baseColor)
         return
     end
 
@@ -131,18 +131,18 @@ function ItemTooltip.renderTextWithLinks(text, fontName, size, baseColor)
         if not s then
             local tail = str:sub(pos)
             if #tail > 0 then
-                Gui:text(tail, Cache.Font(fontName, size) --[[@as Font]], baseColor)
+                Gui:text(tail, Cache.Font(fontName, size), baseColor)
             end
             break
         end
         if s > pos then
-            Gui:text(str:sub(pos, s - 1), Cache.Font(fontName, size) --[[@as Font]], baseColor)
+            Gui:text(str:sub(pos, s - 1), Cache.Font(fontName, size), baseColor)
         end
         local item = ItemTiers.resolveItem(token)
         if item then
             ItemTooltip.link(item, { font = "RobotoMedium", size = size })
         else
-            Gui:text("[" .. token .. "]", Cache.Font(fontName, size) --[[@as Font]], baseColor)
+            Gui:text("[" .. token .. "]", Cache.Font(fontName, size), baseColor)
         end
         pos = e + 1
     end
@@ -159,14 +159,14 @@ end
 ---@return number
 local function textWidth(fontName, size, text)
     if text == nil or text == "" then return 0 end
-    return (Cache.Font(fontName, size) --[[@as Font]]):getSize2(text).x
+    return Cache.Font(fontName, size):getSize2(text).x
 end
 
 ---@param fontName string
 ---@param size number
 ---@return number
 local function lineHeight(fontName, size)
-    return (Cache.Font(fontName, size) --[[@as Font]]):getLineHeight()
+    return Cache.Font(fontName, size):getLineHeight()
 end
 
 --- `text` cut to fit `maxW` pixels, with an ellipsis when cut.
@@ -366,7 +366,7 @@ local function textLines(lines, fontName, size, color)
     Gui:beginVerticalContainer()
     Gui:setSpacing(0)
     for _, line in ipairs(lines) do
-        Gui:text(line, Cache.Font(fontName, size) --[[@as Font]], color)
+        Gui:text(line, Cache.Font(fontName, size), color)
     end
     Gui:endContainer()
 end

@@ -15,9 +15,8 @@ ffi.cdef [[
 ---@param _mt FfiMetatable<Material>
 function onDef_Material(t, _mt)
     t.Create = function(shader, blend, cull, depthTest, depthWrite)
-        ---@type ffi.cdata*?
         local _instance = libphx.Material_Create(Renderer, shader, blend, cull, depthTest, depthWrite)
-        return Core.ManagedObject(_instance, libphx.Material_Free) --[[@as Material]]
+        return assert(Core.ManagedObject(_instance, libphx.Material_Free))
     end
 end
 

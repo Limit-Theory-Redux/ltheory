@@ -106,7 +106,7 @@ CreditsView:addContent(UIComponent.MenuScreen {
                         Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Center)
                         Gui:setChildrenAlignment(AlignHorizontal.Center, AlignVertical.Center)
                         Gui:setSpacing(8)
-                        Gui:text("M E R I D I A N", Cache.Font("RobotoLight", 52) --[[@as Font]], MenuStyle.color.textHover)
+                        Gui:text("M E R I D I A N", Cache.Font("RobotoLight", 52), MenuStyle.color.textHover)
                         Gui:beginStackContainer()
                         Gui:setFixedSize(220, 2)
                         Gui:setBackgroundColor(MenuStyle.color.heading)

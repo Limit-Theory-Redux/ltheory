@@ -125,7 +125,7 @@ BackgroundView:addContent(UIComponent.MenuScreen {
                         Gui:setAlignment(AlignHorizontal.Stretch, AlignVertical.Stretch)
                         Gui:setChildrenAlignment(AlignHorizontal.Right, AlignVertical.Center)
                         Gui:setSpacing(6)
-                        Gui:text(tostring(os.date("%H:%M")), Cache.Font("FiraMonoMedium", 72) --[[@as Font]], MenuStyle.color.text)
+                        Gui:text(tostring(os.date("%H:%M")), Cache.Font("FiraMonoMedium", 72), MenuStyle.color.text)
                         Gui:text(string.upper(currentDate), MenuStyle.fontOf("medium", 34), MenuStyle.color.label)
                         Gui:endContainer()
                     end

@@ -100,7 +100,7 @@ end
 ---@param size number design pixels
 ---@return Font
 function MenuStyle.fontOf(kind, size)
-    return Cache.Font(MenuStyle.font[kind] or MenuStyle.font.light, math.floor(size + 0.5)) --[[@as Font]]
+    return Cache.Font(MenuStyle.font[kind] or MenuStyle.font.light, math.floor(size + 0.5))
 end
 
 ---Begin a stack container at a design position in its parent (`Gui:setPosition`:

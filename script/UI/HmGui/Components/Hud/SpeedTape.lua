@@ -454,7 +454,7 @@ local function new(_, args)
         -- Names beside their parts, scrolling and fading with them, and
         -- stepping aside near the tag, which is outside the arc too.
         local labelSize = math.max(LABEL_FONT_MIN, math.floor(LABEL_FONT_SIZE * scale + 0.5))
-        local labelFont = Cache.Font(LABEL_FONT, labelSize) --[[@as Font]]
+        local labelFont = Cache.Font(LABEL_FONT, labelSize)
         ---@param text string
         ---@param at number
         ---@param col Color
@@ -476,7 +476,7 @@ local function new(_, args)
         -- The tag `167 m/s >`: one text just outside the line, its pointer a
         -- glyph of it, so it has the text's size, weight, halo and glow.
         local tagSize = math.max(LABEL_FONT_MIN, math.floor(TAG_FONT_SIZE * scale + 0.5))
-        local tagFont = Cache.Font(TAG_FONT, tagSize) --[[@as Font]]
+        local tagFont = Cache.Font(TAG_FONT, tagSize)
         local tagColor = color or rgb(style.tag.stopped)
         local tint = mix(tagColor, { 1, 1, 1 }, style.tag.textTint)
         textAt(UniverseScaleConfig:formatSpeed(input.speed) .. " " .. TAG_POINTER, tagFont, tagSize,
