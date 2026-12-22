@@ -21,7 +21,7 @@ This file is the single source of truth for repository conventions, planning doc
   ```
 
 ### Lua Type Ratchets and Preload Limits
-- `tools/ci/lua_check.py` enforces per-file ratchets for `untyped_params`, `loose_tables`, `any_annotations`, and `no_unknown` (baselines live in `tools/ci/*.json`). You may lower or keep existing counts, never raise them; refresh baselines after reducing findings with `--update-untyped-baseline`, `--update-loose-table-baseline`, `--update-any-baseline`, or `--update-no-unknown-baseline`.
+- `tools/ci/lua_check.py` enforces per-file ratchets for `untyped_params`, `loose_tables`, `any_annotations`, `bare_functions`, `exact_classes`, `runtime_casts`, and `no_unknown` (baselines live in `tools/ci/*.json`). You may lower or keep existing counts, never raise them; refresh baselines after reducing findings with `--update-untyped-baseline`, `--update-loose-table-baseline`, `--update-any-baseline`, `--update-bare-function-baseline`, `--update-exact-class-baseline`, `--update-cast-baseline`, or `--update-no-unknown-baseline`.
 - Keep `.luarc.json` (`Lua.workspace.preloadFileSize` and `Lua.workspace.maxPreload`) in sync with `LUALS_PRELOAD_FILE_KB` and `LUALS_MAX_PRELOAD` in `tools/ci/lua_check.py`, which fails closed if files approach or exceed those limits.
 
 ### Rust Formatting and Lints
@@ -61,6 +61,7 @@ docker build .
 ### Lua Static Analysis, Tests, Config, and Save Schema Checks (`.github/workflows/lua-check.yaml`, `.githooks/pre-push`)
 ```bash
 python3 tools/ci/run_lua_tests.py
+python3 tools/headless-coverage.py --min-coverage 40.0
 luajit tools/code-check.lua
 luacheck script tools --config .luacheckrc --no-color --codes
 python3 tools/ci/lua_check.py --mode all --checklevel Warning --skip-luacheck
@@ -97,7 +98,7 @@ Lint and typecheck Python scripts under `tools/` (configured in `pyproject.toml`
 ruff check tools/
 mypy tools/ci/
 ```
-Run Python unit tests under `tools/`:
+Run Python unit tests under `tools/` (CI in `.github/workflows/tools-check.yaml` dynamically discovers and runs all `tools/**/test_*.py` files):
 ```bash
 python3 tools/ci/test_lua_check.py
 python3 tools/ci/test_config_check.py
@@ -105,10 +106,12 @@ python3 tools/ci/test_save_schema.py
 python3 tools/ci/test_workflow_pin_check.py
 python3 tools/ci/test_workflow_hardening_check.py
 python3 tools/ci/test_build_version.py
+python3 tools/ci/test_bump_version.py
 python3 tools/ci/test_resource_check.py
 python3 tools/ci/test_run_lua_tests.py
 python3 tools/render_validation/test_supervisor_runner.py
 python3 tools/test_data_editor.py
+python3 tools/test_headless_coverage.py
 ```
 Check GitHub Actions workflow pinning and hardening:
 ```bash
