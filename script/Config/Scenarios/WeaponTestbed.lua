@@ -733,8 +733,8 @@ local function spawnDrone(game, slot)
     })
     drone.entity = drone.handle.root
     drone.body = drone.handle.rigidBody
-    drone.health = drone.entity:get(CoreComponents.Health) --[[@as HealthComponent|nil]]
-    drone.defense = drone.entity:get(ConstructComponents.Defense) --[[@as DefenseComponent|nil]]
+    drone.health = drone.entity:get(CoreComponents.Health)
+    drone.defense = drone.entity:get(ConstructComponents.Defense)
     game:addSceneConstruct(drone.handle, config.label)
     table.insert(data.drones, drone)
 end

@@ -3,6 +3,7 @@
 --- Drawn after everything else (`renderOverlay`), beside the cursor, in the
 --- look of the item card (ItemTooltip).
 local HoverIntent = require("UI.HmGui.Components.HoverIntent")
+local Loaded = require("Shared.Helpers.Loaded")
 local E = require("UI.HmGui.Styles.EdgeStyle")
 local TooltipFrame = require("UI.HmGui.Components.Hud.TooltipFrame")
 local C = E.color
@@ -86,7 +87,7 @@ function EntityTooltip.describe(ref)
         }
         local mine = Polities:shareOf(id, Polities.PLAYER)
         if mine >= 0.005 then rows[#rows + 1] = { "Your share", string.format("%d%%", math.floor(mine * 100 + 0.5)), GOOD_COL } end
-        local MarketEvents = package.loaded["Modules.Economy.Managers.MarketEvents"] --[[@as MarketEvents|nil]]
+        local MarketEvents = Loaded.get("Modules.Economy.Managers.MarketEvents")
         local event = MarketEvents and MarketEvents:affecting(id)[1]
         local note = event and (event.title .. ". " .. event.text .. ".") or nil
         return { title = system and system.name or ref.name, color = C.info,
@@ -132,7 +133,7 @@ function EntityTooltip.describe(ref)
         }
         if owner and not hideout then rows[#rows + 1] = { "Held by", owner.name, rgb(owner.color) } end
         if ledger and ledger.archetype then rows[#rows + 1] = { "Kind", ARCHETYPES[ledger.archetype] or "Station" } end
-        local StationEquity = package.loaded["Modules.Economy.Managers.StationEquity"] --[[@as StationEquity|nil]]
+        local StationEquity = Loaded.get("Modules.Economy.Managers.StationEquity")
         local shares = ref.key and StationEquity and StationEquity:sharesIn(ref.key) or 0
         if shares > 0 then rows[#rows + 1] = { "Your shares", string.format("%.1f of 100", shares), GOOD_COL } end
         return { title = ref.name, color = C.value, pill = hideout and "HIDEOUT" or "STATION",

@@ -850,6 +850,7 @@ function Meridian:enterDeath()
     MiningBeam:stop()
     self:stopLunarBeams()
     if self.cloak then self.cloak.active = false end
+    require("Modules.Sensors.MeridianSensors"):clearPulseExposure()
     self.course = nil
     self:resetJumpState()
     self:cancelDockFade()

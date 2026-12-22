@@ -7,7 +7,7 @@ local Fittings = require("Shared.Registries.Fittings")
 --- The component is only the record. Taking the goods out of a hangar, seeing
 --- that a weapon fits the mount, and working the stats out of the fit are
 --- `Modules/Constructs/Systems/ShipFittingSystem.lua`.
----@class LoadoutComponent: Component
+---@class (exact) LoadoutComponent: Component
 ---@field weapons table<string, integer> mount id -> fitting id
 ---@field modules table<integer, integer> slot -> fitting id
 ---@field moduleSlots integer
@@ -21,8 +21,6 @@ local Fittings = require("Shared.Registries.Fittings")
 ---@field hullClass string|nil
 ---@field flownByPlayer boolean|nil the player's own ship: their faction's hull refit reaches it
 ---@field revision integer runtime-only monotonic counter incremented on loadout mutations
----@overload fun(self: LoadoutComponent, moduleSlots: integer|nil, auxiliarySlots: integer|nil, keystoneSlots: integer|nil): LoadoutComponent subclass internal
----@overload fun(moduleSlots: integer|nil, auxiliarySlots: integer|nil, keystoneSlots: integer|nil): LoadoutComponent subclass external
 local LoadoutComponent = Subclass("LoadoutComponent", Component, function(self, moduleSlots, auxiliarySlots, keystoneSlots)
     self:setComponentName("ConstructLoadout")
     --- mount id -> fitting id
@@ -41,6 +39,10 @@ local LoadoutComponent = Subclass("LoadoutComponent", Component, function(self, 
     --- Runtime-only revision counter bumped on every loadout mutation.
     self.revision = 1
 end)
+
+---@class (exact) LoadoutComponent
+---@overload fun(self: LoadoutComponent, moduleSlots: integer|nil, auxiliarySlots: integer|nil, keystoneSlots: integer|nil): LoadoutComponent subclass internal
+---@overload fun(moduleSlots: integer|nil, auxiliarySlots: integer|nil, keystoneSlots: integer|nil): LoadoutComponent subclass external
 
 --- Bump the revision counter after direct mutations to loadout tables.
 function LoadoutComponent:markDirty()

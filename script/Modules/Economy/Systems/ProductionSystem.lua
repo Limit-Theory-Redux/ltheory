@@ -2,6 +2,7 @@ local Productions = require("Shared.Registries.Productions")
 local ProductionDefinition = require("Shared.Types.ProductionDefinition")
 local Economy = require("Modules.Economy.Components")
 local StationTradeSystem = require("Modules.Economy.Systems.StationTradeSystem")
+local Loaded = require("Shared.Helpers.Loaded")
 
 --- Stations making things: the port of Legacy's Elements/Economy/Factory.lua.
 ---
@@ -374,7 +375,7 @@ end
 ---@param recipe ProductionDefinition
 ---@return number
 local function eventSpeedMult(recipe)
-    local MarketEvents = package.loaded["Modules.Economy.Managers.MarketEvents"] --[[@as MarketEvents|nil]]
+    local MarketEvents = Loaded.get("Modules.Economy.Managers.MarketEvents")
     if not MarketEvents or not MarketEvents.liveSpeedMult then return 1.0 end
     return MarketEvents:liveSpeedMult(recipe)
 end
@@ -393,7 +394,7 @@ end
 ---@return number minFillRatio
 local function evaluateRecipe(station, stock, recipe, downstreamNeeds)
     local cfg = Config.game.production
-    local Attrition = package.loaded["Modules.Economy.Managers.Attrition"] --[[@as Attrition|nil]]
+    local Attrition = Loaded.get("Modules.Economy.Managers.Attrition")
 
     local inCost = 0
     for _, entry in ipairs(recipe.inputs) do
@@ -584,8 +585,6 @@ local function updateStation(station, scaledDt, realDt)
     local productionCmp = station:get(Economy.Production)
     local stock = station:get(Economy.Stock)
     if not productionCmp or not stock then return end
-    ---@cast productionCmp ProductionComponent
-    ---@cast stock StockComponent
     local workforce = station:get(Economy.Workforce)
     local needed = Config.game.production.workersPerLine
     local lines = productionCmp:getLines()
@@ -713,7 +712,7 @@ function ProductionSystem:status(station)
     for _, line in ipairs(productionCmp:getLines()) do
         local recipe = Productions:getDefinition(line.id)
         if recipe then
-            local stock = station:get(Economy.Stock) ---@cast stock StockComponent|nil
+            local stock = station:get(Economy.Stock)
             rows[#rows + 1] = {
                 recipe = recipe,
                 running = line.running,

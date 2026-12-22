@@ -133,10 +133,6 @@
 ---@field apUsedWarp? boolean
 ---@field apLongNav? boolean
 
---- Generic opaque table marker for shallow/deep copy helpers without `any` or `unknown`.
----@class LuaTableValue
----@alias TableValue boolean|number|string|function|userdata|LuaTableValue
-
 --- Per-scenario scratchpad types owned by the active scenario.
 ---@class ExplosionShowcaseData
 ---@field anchor Entity
@@ -1498,6 +1494,9 @@ function Meridian:onInput(data)
     if GeneralActions.Cloak:isPressed() and self:isTravelGame() then
         if self.cloak.active then
             self:setCloak(false)
+        elseif MeridianSensors:isCloakLocked() then
+            self:notify(string.format("Cloak disrupted by active pulse (%.0fs).",
+                math.ceil(MeridianSensors.pulseExposureTimer)), { 1.0, 0.85, 0.40 })
         elseif self.cloak.charge < Config.game.cloak.minCharge then
             self:notify("Cloak still charging.", { 0.7, 0.7, 1.0 })
         else

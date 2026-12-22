@@ -681,7 +681,7 @@ function Meridian:defaultShipSpawn()
         local radius = planet:get(PhysicsComponents.Transform):getScale()
         local sx, sy, sz = 0, 0, 0
         if self.starEntity then
-            local t = self.starEntity:get(PhysicsComponents.Transform) --[[@as TransformComponent|nil]]
+            local t = self.starEntity:get(PhysicsComponents.Transform)
             if t then
                 local p = t:getPos()
                 sx, sy, sz = p.x, p.y, p.z
@@ -868,9 +868,9 @@ function Meridian:armedConstruction(construction)
         return nil
     end
     if #turrets == #(construction.turrets or {}) then return construction end
-    ---@type table<string, TableValue>
+    ---@type table<string, TableVal>
     local armed = {}
-    for key, value in pairs(construction --[[@as table<string, TableValue>]]) do armed[key] = value end
+    for key, value in pairs(construction --[[@as table<string, TableVal>]]) do armed[key] = value end
     armed.turrets = turrets
     armed.turretsById = turretsById
     armed.mountIds = mountIds
@@ -1115,7 +1115,7 @@ function Meridian:spawnStations()
     for i = 1, numStations do
         local planet = self.planets[i]
         local transform = planet:get(PhysicsComponents.Transform)
-        ---@cast transform TransformComponent
+        ---@cast transform -nil
         local planetPos = transform:getPos()
         local planetScale = transform:getScale()
 

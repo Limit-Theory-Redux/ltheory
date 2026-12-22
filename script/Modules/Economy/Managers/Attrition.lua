@@ -394,7 +394,6 @@ function Attrition:update(dt)
         else
             local stock = station:get(Economy.Stock)
             if stock then
-                ---@cast stock StockComponent
                 spendFunds(self, station, stock)
                 for itemId, left in pairs(order.needs) do
                     local taken = stock:remove(itemId, left)

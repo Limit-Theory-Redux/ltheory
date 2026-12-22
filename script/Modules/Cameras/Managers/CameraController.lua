@@ -17,7 +17,6 @@ function CameraController:initController(entity)
 
     self.entity = entity
     local transform = entity:get(Physics.Transform)
-    ---@cast transform TransformComponent|nil
     self.transform = transform
     self.enabled = false
 

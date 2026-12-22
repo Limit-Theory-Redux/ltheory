@@ -48,14 +48,33 @@ HeadlessEnv.setGlobal("SensorField", {
 })
 
 -- Stub UI/Input modules required by MeridianSensors that need no renderer
+local pulsePressed = false
+local scanPressed = false
 HeadlessEnv.setPreload("Modules.UI.Systems.WorldLabelRenderSystem", function()
-    return { register = function() end, unregister = function() end, clear = function() end }
+    return { register = function() end, unregister = function() end, clear = function() end, pulse = function() end }
 end)
 HeadlessEnv.setPreload("Input.ActionBindings.GeneralActions", function()
-    return {}
+    return {
+        SensorPulse = {
+            update = function() end,
+            isPressed = function()
+                local v = pulsePressed
+                pulsePressed = false
+                return v
+            end,
+        },
+        SensorScan = {
+            update = function() end,
+            isPressed = function()
+                local v = scanPressed
+                scanPressed = false
+                return v
+            end,
+        },
+    }
 end)
 HeadlessEnv.setPreload("Modules.Constructs.Systems.ShipFlightSystem", function()
-    return {}
+    return { getSpeed = function() return 0 end }
 end)
 
 local SensorModel = require("Modules.Sensors.SensorModel")
@@ -64,6 +83,9 @@ local SensorTuning = require("Modules.Sensors.SensorTuning")
 local SensorComponents = require("Modules.Sensors.Components")
 local SensorSystem = require("Modules.Sensors.Systems.SensorSystem")
 local MeridianSensors = require("Modules.Sensors.MeridianSensors")
+local SignalTracker = require("Modules.Sensors.SignalTracker")
+local ResourceZones = require("Modules.Exploration.Managers.ResourceZones")
+local SalvageSites = require("Modules.Exploration.Managers.SalvageSites")
 local PirateIntel = require("Modules.Sensors.PirateIntel")
 local PlayerWallet = require("Modules.Economy.Managers.PlayerWallet")
 local Factions = require("Modules.NPC.Factions")
@@ -330,6 +352,238 @@ do
 
     combat.Registry:destroyEntity(hideoutEntity, Enums.Registry.EntityDestroyMode.DestroyChildren)
     combat.Registry:destroyEntity(pirateShip, Enums.Registry.EntityDestroyMode.DestroyChildren)
+    combat.Registry:destroyEntity(playerShip, Enums.Registry.EntityDestroyMode.DestroyChildren)
+end
+
+-- ============================================================================
+print("Test 5: MeridianSensors live surroundings, cloaked pulse break, and scan emissions")
+-- ============================================================================
+do
+    MeridianSensors:reset()
+    SignalTracker:reset()
+
+    local playerShip = combat.makeMockShip({ name = "Player", pos = { x = 0, y = 0, z = 0 }, radius = 0.005 })
+    local playerRb = assert(playerShip:get(combat.PhysicsComponents.RigidBody)):getRigidBody()
+    local playerRbExt = playerRb --[[@as { getBoundingRadiusCompound?: fun(): number }]]
+    if not playerRbExt.getBoundingRadiusCompound then
+        playerRbExt.getBoundingRadiusCompound = function() return 0.005 end
+    end
+    local hostileShip = combat.makeMockShip({ name = "Pirate", pos = { x = 1, y = 0, z = 0 }, radius = 0.003 })
+    local hostileRb = assert(hostileShip:get(combat.PhysicsComponents.RigidBody)):getRigidBody()
+
+    local pushedActions = {} ---@type NpcAction[]
+    local setCloakCalls = {} ---@type boolean[]
+    local notifications = {} ---@type string[]
+    local mockHud = {
+        update = function() end,
+        setFocused = function() end,
+    }
+    MeridianSensors.hud = mockHud --[[@as UIComponentSensorHud]]
+    MeridianSensors.managedByScenario = false
+
+    local mockGame = combat.makeMockGame({ seed = 91, simTime = 50, playerShip = playerShip })
+    local extGame = mockGame --[[@as Meridian]]
+    extGame.cloak = { charge = Config.game.cloak.maxCharge, active = false }
+    extGame.shipPosition = function()
+        return playerRb:getPos()
+    end
+    ---@param self Meridian
+    ---@param active boolean
+    extGame.setCloak = function(self, active)
+        if active and MeridianSensors:isCloakLocked() then return end
+        setCloakCalls[#setCloakCalls + 1] = active
+        self.cloak.active = active
+    end
+    ---@param _self Meridian
+    ---@param msg string
+    extGame.notify = function(_self, msg)
+        notifications[#notifications + 1] = msg
+    end
+    ---@param _self Meridian
+    ---@param _stat string
+    ---@param fb number
+    ---@return number
+    extGame.fitStat = function(_self, _stat, fb) return fb end
+    local mockNpcs = {
+        records = {
+            {
+                dead = false,
+                faction = Factions.Pirate,
+                body = hostileRb,
+                pilot = {
+                    stats = { detectRange = 10 },
+                    ---@param _self { stats: { detectRange: number } }
+                    ---@param action NpcAction
+                    pushAction = function(_self, action)
+                        pushedActions[#pushedActions + 1] = action
+                    end,
+                },
+            },
+        },
+        mapEntries = function() return {} end,
+        isFighting = function() return false end,
+    }
+    extGame.npcs = mockNpcs --[[@as NpcSystem]]
+
+    local savedZones = ResourceZones.zones
+    local savedSites = SalvageSites.sites
+
+    ---@type SalvageSite
+    local testSite = {
+        archetype = "wreck",
+        archetypeLabel = "Ship Wreckage",
+        tier = 1,
+        name = "Test Wreck",
+        position = { x = 0, y = 0, z = 0 },
+        cleared = false,
+        discovered = true,
+        loudness = 0.5,
+        seed = 1,
+        key = "1:1",
+        hulks = {},
+        caches = {},
+    }
+    ---@type ResourceZone
+    local testGasZone = {
+        id = 1,
+        key = "1:1",
+        systemId = 1,
+        seed = 1,
+        kind = "gas",
+        name = "Test Nebula",
+        typeName = "Ion Cloud",
+        baseSeed = 1,
+        gen = 1,
+        primaryItem = "Hydrogen",
+        color = { 0.4, 0.7, 1.0 },
+        position = { x = 0, y = 0, z = 0 },
+        baseRadius = 10,
+        radius = 10,
+        currentRadius = 10,
+        targetRadius = 10,
+        gasStage = 0,
+        harvestPulse = 0,
+        coreRadius = 3,
+        capacity = 100,
+        remaining = 100,
+        discovered = true,
+        loudness = 0.5,
+    }
+    ---@type ResourceZone
+    local testRadZone = {
+        id = 2,
+        key = "1:2",
+        systemId = 1,
+        seed = 2,
+        kind = "radiation",
+        name = "Test Radiation",
+        typeName = "Pulsar Vent",
+        baseSeed = 2,
+        gen = 1,
+        primaryItem = "Flux",
+        color = { 1.0, 0.5, 0.2 },
+        position = { x = 0, y = 0, z = 0 },
+        baseRadius = 5,
+        radius = 5,
+        currentRadius = 5,
+        targetRadius = 5,
+        gasStage = 0,
+        harvestPulse = 0,
+        coreRadius = 1,
+        capacity = 100,
+        remaining = 100,
+        discovered = true,
+        loudness = 0.8,
+    }
+
+    -- 1. Open space -> "open"
+    ResourceZones.zones = {}
+    SalvageSites.sites = {}
+    MeridianSensors:update(extGame, 0.1)
+    local sensor = assert(playerShip:get(SensorComponents.Sensor))
+    check(sensor:getSurroundings() == "open", "clear space sets sensor surroundings to open")
+
+    -- 2. Salvage site proximity -> "debris"
+    SalvageSites.sites = { testSite }
+    MeridianSensors:update(extGame, 0.1)
+    check(sensor:getSurroundings() == "debris", "salvage site proximity sets surroundings to debris")
+
+    -- 3. Gas zone overrides debris -> "nebula"
+    ResourceZones.zones = { testGasZone }
+    MeridianSensors:update(extGame, 0.1)
+    check(sensor:getSurroundings() == "nebula", "gas zone sets surroundings to nebula and overrides debris")
+
+    -- 4. Radiation zone overrides nebula and debris -> "radiation"
+    ResourceZones.zones = { testGasZone, testRadZone }
+    MeridianSensors:update(extGame, 0.1)
+    check(sensor:getSurroundings() == "radiation", "radiation zone overrides nebula and debris")
+
+    -- 5. Leaving all zones returns to "open"
+    playerRb:setPos(Position(500, 0, 0))
+    MeridianSensors:update(extGame, 0.1)
+    check(sensor:getSurroundings() == "open", "leaving hazard zones returns surroundings to open")
+
+    -- 6. Scenario override guard preserves surroundings
+    sensor:setSurroundings("nebula")
+    MeridianSensors.managedByScenario = true
+    MeridianSensors:update(extGame, 0.1)
+    check(sensor:getSurroundings() == "nebula", "managedByScenario preserves scenario-controlled surroundings")
+    MeridianSensors.managedByScenario = false
+
+    -- 7. Active scan emission priority overrides cloak suppression
+    playerRb:setPos(Position(0, 0, 0))
+    ResourceZones.zones = {}
+    SalvageSites.sites = {}
+    extGame.cloak.active = true
+    SignalTracker.scanning = false
+    MeridianSensors:update(extGame, 0.1)
+    local baseOwnMw = assert(MeridianSensors.baseDials).ownMw
+    check(approx(sensor:getDials().ownMw, baseOwnMw * 0.08, 1e-4),
+        "cloaked non-scanning ship uses 0.08x ownMw")
+    SignalTracker.scanning = true
+    MeridianSensors:update(extGame, 0.1)
+    check(approx(sensor:getDials().ownMw, baseOwnMw * 3.5, 1e-4),
+        "active scanning while cloaked raises ownMw to 3.5x")
+    SignalTracker.scanning = false
+
+    -- 8. Cloaked SensorPulse disengages cloak before alert, locks re-cloak, and triggers hostile Attack
+    extGame.cloak.active = true
+    pulsePressed = true
+    MeridianSensors:handleInput(extGame, 0.1)
+    check(extGame.cloak.active == false and #setCloakCalls == 1 and setCloakCalls[1] == false,
+        "cloaked SensorPulse calls setCloak(false) and disengages cloak")
+    check(#pushedActions == 1,
+        string.format("nearby hostile pushes Attack action after cloaked pulse (count=%d)", #pushedActions))
+    check(MeridianSensors:isCloakLocked(),
+        "cloaked pulse engages brief cloak lockout window")
+    extGame:setCloak(true)
+    check(extGame.cloak.active == false,
+        "re-cloak is blocked while pulse cloak lockout is active")
+    check(#notifications > 0 and notifications[#notifications]:find("Cloak broken", 1, true) ~= nil,
+        "pulse notification reflects actual cloak break")
+
+    -- 9. Pulse exposure timer clears on dock and on reset
+    extGame.docked = {
+        entity = playerShip,
+        key = "sys1:station",
+        label = "Station",
+        position = Position(0, 0, 0),
+        radius = 1,
+        faction = Factions.Player,
+    }
+    MeridianSensors:update(extGame, 0.1)
+    check(not MeridianSensors:isCloakLocked(), "docking clears pulse exposure timer")
+    extGame.docked = nil
+
+    MeridianSensors.pulseExposureTimer = 2.0
+    MeridianSensors:reset()
+    check(MeridianSensors.pulseExposureTimer == 0 and not MeridianSensors:isCloakLocked(),
+        "MeridianSensors:reset clears pulseExposureTimer")
+
+    ResourceZones.zones = savedZones
+    SalvageSites.sites = savedSites
+    SignalTracker:reset()
+    combat.Registry:destroyEntity(hostileShip, Enums.Registry.EntityDestroyMode.DestroyChildren)
     combat.Registry:destroyEntity(playerShip, Enums.Registry.EntityDestroyMode.DestroyChildren)
 end
 

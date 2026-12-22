@@ -15,16 +15,18 @@ local Productions = require("Shared.Registries.Productions")
 ---@field lastMargin? number
 ---@field recipe? ProductionDefinition
 
----@class ProductionComponent: Component
+---@class (exact) ProductionComponent: Component
 ---@field lines ProductionLine[]
----@overload fun(self: ProductionComponent, recipeIds: integer[]|nil): ProductionComponent subclass internal
----@overload fun(recipeIds: integer[]|nil): ProductionComponent subclass external
 local ProductionComponent = Subclass("ProductionComponent", Component, function(self, recipeIds)
     self:setComponentName("EconomyProduction")
     --- One line per recipe: { id, progress (seconds done), running (inputs taken) }
     self.lines = {}
     for _, id in ipairs(recipeIds or {}) do self:addRecipe(id) end
 end)
+
+---@class (exact) ProductionComponent
+---@overload fun(self: ProductionComponent, recipeIds: integer[]|nil): ProductionComponent subclass internal
+---@overload fun(recipeIds: integer[]|nil): ProductionComponent subclass external
 
 --- Run this recipe here too.
 ---@param recipeId integer
