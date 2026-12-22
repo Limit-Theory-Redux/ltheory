@@ -9,6 +9,7 @@ local Application         = require('States.Application')
 
 local PlanetMaterials = require("Shared.Rendering.PlanetMaterials")
 local PlanetRecipes = require("Shared.Rendering.PlanetRecipes")
+local RingRecipes = require("Shared.Rendering.RingRecipes")
 local PlanetBake = require("Shared.Rendering.PlanetBake")
 local Skybox = require("Shared.Generation.Skybox")
 ---@class PlanetSceneMoon
@@ -248,7 +249,9 @@ function PlanetScene:createPlanetRing(seed)
     -- The ring band's parameters (rotationSpeed, twistFactor come from the
     -- PlanetRing defaults; the debug toggles are MaterialParams too).
     self.matRing = Materials.PlanetRing:instance()
-    PlanetMaterials.ring(self.matRing, innerRadius, outerRadius, seed, 1, sigma, planetRadius)
+    local ringType = ringRNG:choose({ Enums.Gen.AsteroidRingTypes.Icy, Enums.Gen.AsteroidRingTypes.Rocky })
+    local look = RingRecipes.make(ringType, self.planetType, RNG.Create(seed + 7919))
+    PlanetMaterials.ring(self.matRing, innerRadius, outerRadius, seed, look, sigma, planetRadius)
     local ringParams = self.matRing:params()
     ringParams.enableDebug = self.enableRingDebug and 1 or 0
     ringParams.debugMode = self.ringDebug

@@ -85,13 +85,24 @@ local Ruleset = {
     asteroidRings = {
         count = { type = Enums.Gen.Rule.Fixed, value = 1 },                -- (not read: the type decides)
         aspects = {
-            -- A ring for about a third of the planets
+            -- A ring for about a third of the planets, of a kind its type may have
             type = {
-                type = Enums.Gen.Rule.Weighted,
-                values = {
-                    { value = Enums.Gen.AsteroidRingTypes.None,  weight = 0.65 },
-                    { value = Enums.Gen.AsteroidRingTypes.Rocky, weight = 0.35 },  -- (the composition below only has rocky rings)
-                }
+                type = Enums.Gen.Rule.Custom,
+                default = Enums.Gen.AsteroidRingTypes.None,
+                fn = function(rng, _rule, context)
+                    -- LTR_PLANET_RING picks one (to look at or capture a kind)
+                    local forced = os.getenv("LTR_PLANET_RING")
+                    for _, t in pairs(Enums.Gen.AsteroidRingTypes) do
+                        if t == forced then return t end
+                    end
+                    if rng:getUniform() < 0.65 then return Enums.Gen.AsteroidRingTypes.None end
+                    ---@type table<string, number>
+                    local weights = {}
+                    for t, w in pairs(PlanetTables.rings[context:get("planetType")] or {}) do
+                        if t ~= Enums.Gen.AsteroidRingTypes.None then weights[t] = w end
+                    end
+                    return PlanetTables.pick(rng, weights) or Enums.Gen.AsteroidRingTypes.None
+                end,
             },
             density = { type = Enums.Gen.Rule.Fixed, value = 0.5 },
             width = { type = Enums.Gen.Rule.Fixed, value = 0.1 },
@@ -99,7 +110,8 @@ local Ruleset = {
                 type = Enums.Gen.Rule.ByType,
                 parentKey = "ringType",
                 types = {
-                    [Enums.Gen.AsteroidRingTypes.Rocky] = OreData.composition("basic_rocky")
+                    [Enums.Gen.AsteroidRingTypes.Rocky] = OreData.composition("basic_rocky"),
+                    [Enums.Gen.AsteroidRingTypes.Icy] = OreData.composition("standard_ring_icy")
                 }
             }
         }

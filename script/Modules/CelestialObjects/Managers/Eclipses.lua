@@ -11,7 +11,7 @@ local Moons = require("Modules.CelestialObjects.Managers.Moons")
 --- they are far too small to see from a planet's distance, and a shadow
 --- map for them would cost every frame.
 local Eclipses = {
-    rings = setmetatable({}, { __mode = "k" }) --[[@as table<Entity, { ring: Entity, inner: number, outer: number }>]],
+    rings = setmetatable({}, { __mode = "k" }) --[[@as table<Entity, { ring: Entity, inner: number, outer: number, strength: number }>]],
 }
 
 --- The most shadow casters one body's draw takes (drawUser slots)
@@ -118,13 +118,14 @@ end
 ---@param ring Entity
 ---@param inner number
 ---@param outer number
-function Eclipses.setRing(planet, ring, inner, outer)
-    Eclipses.rings[planet] = { ring = ring, inner = inner, outer = outer }
+---@param strength number how dark its shadow is (1: a full disc's)
+function Eclipses.setRing(planet, ring, inner, outer, strength)
+    Eclipses.rings[planet] = { ring = ring, inner = inner, outer = outer, strength = strength }
 end
 
 --- Fill `user[slot]` with a planet's ring for its shadow: xyz the ring
---- plane's normal, w its inner radius, and `user[slot + 1].x` its outer
---- radius (w = 0: no ring).
+--- plane's normal, w its inner radius, and `user[slot + 1]` x its outer
+--- radius, y how dark its shadow is (w = 0: no ring).
 ---@param planet Entity
 ---@param user table<integer, Vec4f> drawUser (Vec4f[7])
 ---@param slot integer
@@ -137,7 +138,7 @@ function Eclipses.fillRing(planet, user, slot)
     if not body then return end
     local up = body:getRot():getUp()
     user[slot].x, user[slot].y, user[slot].z, user[slot].w = up.x, up.y, up.z, entry.inner
-    user[slot + 1].x = entry.outer
+    user[slot + 1].x, user[slot + 1].y = entry.outer, entry.strength
 end
 
 --- Fill `user[first .. first + MAX - 1]` with the spheres that can shadow

@@ -1,6 +1,7 @@
 local Registry            = require("Core.ECS.Registry")
 local PlanetMaterials     = require("Shared.Rendering.PlanetMaterials")
 local PlanetRecipes       = require("Shared.Rendering.PlanetRecipes")
+local RingRecipes         = require("Shared.Rendering.RingRecipes")
 local PlanetBake          = require("Shared.Rendering.PlanetBake")
 local Items               = require("Shared.Registries.Items")
 local Entity              = require("Core.ECS.Entity")
@@ -429,7 +430,11 @@ function SolarSystemVisualizer:_materializeAsteroidRing(entity, physicsWorld)
     -- rMin, rMax, sigma, planetRadius and the seed are this ring's parameters;
     -- the rest (rotationSpeed, twistFactor, debug off) are the PlanetRing defaults.
     local matRing = Materials.PlanetRing:instance()
-    PlanetMaterials.ring(matRing, innerRadius, outerRadius, seed, 1, sigma, planetScale)
+    local typeCmp = entity:get(CoreComponents.Type)
+    local planetTypeCmp = parentEntity and parentEntity:get(CoreComponents.Type)
+    local look = RingRecipes.make(typeCmp and typeCmp:getSubtype(), planetTypeCmp and planetTypeCmp:getSubtype(),
+        RNG.Create(seed + 7919))
+    PlanetMaterials.ring(matRing, innerRadius, outerRadius, seed, look, sigma, planetScale)
 
     local renderCmp = entity:get(RenderComp)
     if not renderCmp then
@@ -453,7 +458,7 @@ function SolarSystemVisualizer:_materializeAsteroidRing(entity, physicsWorld)
     if transform then rb:setPos(transform:getPos()) end
     rb:setRot(Quat.FromAxisAngle(Vec3f(1, 0, 0), tiltRad))
     rbCmp:setRigidBody(rb)
-    if parentEntity then Eclipses.setRing(parentEntity, entity, innerRadius, outerRadius) end
+    if parentEntity then Eclipses.setRing(parentEntity, entity, innerRadius, outerRadius, RingRecipes.shadow(look)) end
     if physicsWorld then
         physicsWorld:addRigidBody(rb)
     end

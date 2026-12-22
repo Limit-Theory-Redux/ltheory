@@ -163,7 +163,7 @@ void main() {
   // The bumps light only the day side: no lit hills past the terminator
   float day = smoothstep(-0.04, 0.12, NgL);
   float light = eclipse(pos, L, drawUser[1], drawUser[2], drawUser[3])
-              * ringShadow(pos, L, origin, drawUser[4], drawUser[5].x);
+              * ringShadow(pos, L, origin, drawUser[4], drawUser[5].x, drawUser[5].y);
 
   // Airless dust and rock scatter light back (Lommel-Seeliger), so the face
   // stays bright toward the limb, unlike Lambert's fall-off; matched at the
