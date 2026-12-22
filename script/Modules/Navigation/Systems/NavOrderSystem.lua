@@ -17,6 +17,7 @@ local NavRateSystem       = require("Modules.Navigation.Systems.NavRateSystem")
 local Stagger             = require("Shared.Helpers.Stagger")
 local NavSpeedCaps        = require("Shared.Helpers.NavSpeedCaps")
 local EstimateRequest     = require("Shared.Helpers.EstimateRequest")
+local ArrivalFacing       = require("Shared.Helpers.ArrivalFacing")
 
 local Phase   = PlanFlight.Phase
 local Status  = Enums.NavOrderStatus
@@ -53,6 +54,7 @@ local FLIGHT_EVENTS = {
 ---@field handler OrderHandler|nil Nil for a Hold or a Seek
 ---@field goal OrderGoal|nil
 ---@field facing FacingGoalComponent|nil What the nose is to face, when the order says
+---@field arrival MoveToOrderComponent|nil The order, when it has an arrival facing that applies
 ---@field zoneSignature integer `CostZones.signature` of this frame
 ---@field drift integer|nil The handler's drift key of this frame; nil for a goal that does not move
 
@@ -258,6 +260,7 @@ local function beginOrder(world, head)
         flight.watch = ProgressWatch.new(0)
         flight.watchedLeg = nil
         flight.advanced = false
+        flight.turnRevision = nil
     end
     -- The agent outlasts an order, so a facing left by the order before is not this order's.
     world:getNav():clearFacing(head.slot)
@@ -605,6 +608,17 @@ local function aimGoal(world, head, dt)
         return
     end
     local flight = head.order:get(Components.OrderFlight)
+    if flight.turnRevision then
+        local arrival = head.arrival
+        if arrival and arrival:getRevision() == flight.turnRevision then
+            ArrivalFacing.Aim(world:getNav(), head.slot, arrival:getArrivalFacing(), bodyOf(head.ship),
+                arrival:getTargetEntityId())
+            return
+        end
+        -- The target changed during the turn: the ship flies again.
+        flight.turnRevision = nil
+        world:getNav():clearFacing(head.slot)
+    end
     if head.handler.track and switchTracking(world, head, spec, flight) then return end
     ensurePlan(world, head, spec)
     adoptPending(world, head, flight)
@@ -727,6 +741,49 @@ local function checkBlocked(order, flight, plan, shipPos, goalDist)
     end
 end
 
+---After the step of a Hold: the axes, with the drive released.
+---@param world NavWorldComponent
+---@param head OrderHead
+local function finishHold(world, head)
+    local input = head.ship:get(ConstructComponents.ControlInput)
+    if not input then return end
+    NavAgentHelper.writeAxes(world:getAxes(), head.slot, input)
+    local drive = head.ship:get(ConstructComponents.TravelDrive)
+    if drive and drive:getState() ~= "idle" then
+        input:setDriveRequest(Enums.TravelDriveRequest.Disengage)
+    end
+end
+
+---After the step of a ship that has arrived: whether it still turns to its arrival facing, in which
+---case the order goes on.
+---@param world NavWorldComponent
+---@param head OrderHead
+---@param flight OrderFlightComponent
+---@return boolean
+local function turnOnArrival(world, head, flight)
+    local arrival = head.arrival
+    if not arrival or ArrivalFacing.IsSettled(arrival:getArrivalFacing(), bodyOf(head.ship),
+        arrival:getTargetEntityId()) then
+        flight.turnRevision = nil
+        return false
+    end
+    -- Under the drive the ship's speed is not one its thrusters brake from: it first drops out.
+    local drive = head.ship:get(ConstructComponents.TravelDrive)
+    local driven = drive and drive:getState() ~= "idle"
+    if flight.turnRevision ~= arrival:getRevision() and not driven then
+        flight.turnRevision = arrival:getRevision()
+        -- The ship stops and turns, on a point fixed as of now. One that went on following the ship,
+        -- or one far off, would keep it creeping, its nose on the thrust instead of the facing.
+        PlanFlight.setGoal(world:getNav(), head.slot, head.goal.frameBody,
+            ArrivalFacing.StopPoint(head.ship, head.goal.frameBody), head.goal.arrivalRadius)
+    end
+    finishHold(world, head)
+    local progress = head.order:get(Components.OrderProgress)
+    progress.distanceLeft, progress.eta = 0, 0
+    head.order:get(Components.OrderStatus):setStatus(Status.Active)
+    return true
+end
+
 ---After the step of a goal order: arrival, the corners or the approach, the axes, and the progress.
 ---@param world NavWorldComponent
 ---@param head OrderHead
@@ -743,7 +800,8 @@ local function finishGoal(world, head)
     local zoneMax = GravityWellSystem:getMaxDriveSpeedAt(rb:getPos(), ConstructComponents.FlightProfile.ProfileOf(ship))
     local atCorners = plan.phase == Phase.Plan
 
-    if not atCorners and arrived then
+    if not atCorners and (arrived or flight.turnRevision) then
+        if turnOnArrival(world, head, flight) then return end
         local spec = order:get(head.handler.spec)
         if head.handler.track then
             beginTracking(world, head, spec)
@@ -775,19 +833,6 @@ local function finishGoal(world, head)
     progress.nextWaypoint = plan.phase == Phase.Plan and plan.follower.target or goal.targetPos
     local patrol = order:get(Components.PatrolOrder)
     if patrol then progress.waypointIndex = patrol:getIndex() end
-end
-
----After the step of a Hold: the axes, with the drive released.
----@param world NavWorldComponent
----@param head OrderHead
-local function finishHold(world, head)
-    local input = head.ship:get(ConstructComponents.ControlInput)
-    if not input then return end
-    NavAgentHelper.writeAxes(world:getAxes(), head.slot, input)
-    local drive = head.ship:get(ConstructComponents.TravelDrive)
-    if drive and drive:getState() ~= "idle" then
-        input:setDriveRequest(Enums.TravelDriveRequest.Disengage)
-    end
 end
 
 ---After the step of a tracking order: the axes of the world's behaviour, with the drive released, and
@@ -877,6 +922,8 @@ local function collectHeads(world)
                 end
                 head.order, head.ship = order, ship
                 head.handler, head.facing = OrderHandlers[navOrder:getKind()], order:get(Components.FacingGoal)
+                local moveTo = not head.facing and order:get(Components.MoveToOrder)
+                head.arrival = moveTo and moveTo:getArrivalFacing() and moveTo or nil
                 head.slot, head.goal, head.drift, head.zoneSignature = nil, nil, nil, nil
                 n = n + 1
                 heads[n] = head

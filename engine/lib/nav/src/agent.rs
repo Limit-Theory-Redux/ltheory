@@ -16,8 +16,8 @@ pub enum Axis {
     Pitch,
     /// Positive turns the nose to the right.
     Yaw,
-    /// Positive rolls clockwise seen from behind. The controller only damps the roll rate (it doesn't hold an
-    /// attitude).
+    /// Positive rolls clockwise seen from behind. The controller only damps the roll rate, unless
+    /// the agent is given an up direction to roll toward.
     Roll,
     ThrustForward,
     ThrustRight,
@@ -213,6 +213,8 @@ pub(crate) struct Agent {
     pub commitment: Option<Commitment>,
     /// A world point the nose is to hold toward, instead of the behaviour's own facing.
     pub facing: Option<DVec3>,
+    /// A world direction the body's up is to roll toward, about the nose.
+    pub up: Option<DVec3>,
     /// Whether the nose holds the course (or the facing) even while the agent speeds up toward it
     /// harder than its side thrusters can, as an aircraft flies: the main thruster bends the path
     /// and drag takes off the old velocity, instead of the nose swinging onto the acceleration and

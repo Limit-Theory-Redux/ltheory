@@ -24,6 +24,8 @@ Docs: [navigation guide](guide.md), [navigation orders](navigation.md), [system 
 
 **Arc** — the circle segment that rounds a corner of a plan, tangent to both legs and flown at a speed the ship can hold. A corner that cannot get one stays sharp. [Corners](system-planner.md#corners).
 
+**Arrival facing** (`arriveFacing`) — how a MoveTo leaves the ship where it ends: a direction for its nose, and optionally for its up, which it turns to after it arrives. [Arrival facing](navigation.md#arrival-facing).
+
 **Arrival radius** — the distance from a goal at which the agent counts as arrived (the planner uses it to cut the goal's time). The engine floors it at two of the agent's own radii. [Behaviours](../../engine/nav.md#behaviours), [`Out.T`](system-planner.md#input).
 
 **Arrive** — the behaviour that flies to a point and stops there, at the goal's velocity. [Behaviours](../../engine/nav.md#behaviours).

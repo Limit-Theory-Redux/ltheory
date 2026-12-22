@@ -23,6 +23,9 @@ const ROLL_RATE_SPAN: f64 = 1.0;
 /// small rate, overshoots within a step and rocks ever harder; like `MAX_TURN_FREQUENCY`, it keeps
 /// the loop stable however strong the roll gear is.
 const MAX_ROLL_DAMPING: f64 = 10.0;
+/// The least length of a wanted up direction across the nose, as a share of its own, for it to set
+/// a roll angle: nearer the nose's line the angle is ill-defined and swings with every turn.
+const MIN_UP_ACROSS_NOSE: f64 = 0.05;
 
 /// The loop gains of one step. The control axes are held for the whole step, so a loop with a gain
 /// above the step's rate (1 / its length) runs past what it steers to, and far enough above it the
@@ -141,8 +144,28 @@ fn roll_input(rate: f64, limit: f64, gains: StepGains) -> f64 {
     clamp_axis(-rate / span)
 }
 
+/// The roll axis. With an `up` direction that lies across the nose, it turns the body's up onto
+/// it, about the nose; otherwise it only stops the roll.
+fn roll_axis(body: &Body, profile: &Profile, up: Option<DVec3>, gains: StepGains) -> f64 {
+    let frame = &body.frame;
+    let rate = body.angular_velocity.dot(frame.forward);
+    let across = up.map(|up| up.normalize_or_zero().reject_from_normalized(frame.forward));
+    match across {
+        Some(want) if want.length_squared() >= MIN_UP_ACROSS_NOSE * MIN_UP_ACROSS_NOSE => {
+            let angle = frame
+                .up
+                .cross(want)
+                .dot(frame.forward)
+                .atan2(frame.up.dot(want));
+            turn_input(angle, rate, profile.turn_roll, profile.angular_drag, gains)
+        }
+        _ => roll_input(rate, profile.turn_roll, gains),
+    }
+}
+
 /// The control axes that bring the agent's velocity to the wanted one and turn its nose to the
-/// aim direction, within the profile's limits. `facing` is the unit direction the nose is to hold
+/// aim direction, within the profile's limits. `up` is the direction the body's up is to roll
+/// toward (see `roll_axis`). `facing` is the unit direction the nose is to hold
 /// when the agent isn't accelerating toward its course, or always with `nose_on_course` (see
 /// `aim_direction`); with no course the agent gets no thrust, but still turns to `facing`. `gains`
 /// are those of the step the axes are held for.
@@ -151,12 +174,13 @@ pub(crate) fn control(
     profile: &Profile,
     wanted: &Wanted,
     facing: Option<DVec3>,
+    up: Option<DVec3>,
     nose_on_course: bool,
     gains: StepGains,
 ) -> [f64; AXIS_COUNT] {
     let mut axes = [0.0; AXIS_COUNT];
     let has_course = wanted.direction.length_squared() >= TINY_SQ;
-    if !has_course && facing.is_none() {
+    if !has_course && facing.is_none() && up.is_none() {
         return axes;
     }
     let frame = &body.frame;
@@ -190,7 +214,7 @@ pub(crate) fn control(
         profile.angular_drag,
         gains,
     );
-    axes[Axis::Roll as usize] = roll_input(rate.dot(frame.forward), profile.turn_roll, gains);
+    axes[Axis::Roll as usize] = roll_axis(body, profile, up, gains);
     axes
 }
 
@@ -208,7 +232,53 @@ mod tests {
     /// `super::control` without a facing, in a short step: the nose follows the course. It shadows
     /// the glob import so that the tests of that case read plainly.
     fn control(body: &Body, profile: &Profile, wanted: &Wanted) -> [f64; AXIS_COUNT] {
-        super::control(body, profile, wanted, None, false, short_step())
+        super::control(body, profile, wanted, None, None, false, short_step())
+    }
+
+    /// The roll input of a body at rest that is to roll its up onto `up`.
+    fn roll_toward(up: DVec3) -> f64 {
+        let body = level_body(DVec3::ZERO);
+        roll_axis(&body, &PROFILE, Some(up), short_step())
+    }
+
+    #[test]
+    fn a_wanted_up_to_the_side_rolls_toward_it() {
+        // The nose is along -z, so a positive roll takes the up axis toward +x.
+        assert_eq!(roll_toward(DVec3::X), 1.0);
+        assert_eq!(roll_toward(DVec3::NEG_X), -1.0);
+        assert_eq!(roll_toward(DVec3::Y), 0.0);
+        assert_eq!(roll_toward(DVec3::NEG_Y).abs(), 1.0);
+    }
+
+    #[test]
+    fn a_wanted_up_along_the_nose_only_damps_the_roll() {
+        let rolling = Body {
+            angular_velocity: DVec3::new(0.0, 0.0, -0.5),
+            ..level_body(DVec3::ZERO)
+        };
+        let damped = roll_axis(&rolling, &PROFILE, None, short_step());
+        for up in [DVec3::NEG_Z, DVec3::Z, DVec3::ZERO] {
+            assert_eq!(
+                roll_axis(&rolling, &PROFILE, Some(up), short_step()),
+                damped
+            );
+        }
+    }
+
+    #[test]
+    fn a_roll_settles_on_the_wanted_up() {
+        const STEP_S: f64 = 1.0 / 60.0;
+        let (mut body, mut rate) = (level_body(DVec3::ZERO), 0.0);
+        for _ in 0..600 {
+            body.angular_velocity = body.frame.forward * rate;
+            let input = roll_axis(&body, &PROFILE, Some(DVec3::X), StepGains::for_step(STEP_S));
+            rate += (input * PROFILE.turn_roll - PROFILE.angular_drag * rate) * STEP_S;
+            let turn = glam::DQuat::from_axis_angle(body.frame.forward, rate * STEP_S);
+            body.frame.up = turn * body.frame.up;
+            body.frame.right = turn * body.frame.right;
+        }
+        assert!(body.frame.up.distance(DVec3::X) < 1e-3, "{}", body.frame.up);
+        assert!(rate.abs() < 1e-3, "{rate}");
     }
 
     fn level_body(velocity: DVec3) -> Body {
@@ -434,7 +504,7 @@ mod tests {
     fn yaw_toward_facing(speed: f64, facing: Option<DVec3>) -> f64 {
         let wanted = wanted_toward(DVec3::X, speed);
         let body = level_body(DVec3::ZERO);
-        let axes = super::control(&body, &PROFILE, &wanted, facing, false, short_step());
+        let axes = super::control(&body, &PROFILE, &wanted, facing, None, false, short_step());
         axis(&axes, Axis::Yaw)
     }
 
@@ -467,12 +537,12 @@ mod tests {
         // cancels the slide points ahead and to the left.
         let sliding = level_body(DVec3::new(100.0, 0.0, 0.0));
         let wanted = wanted_toward(DVec3::NEG_Z, 50.0);
-        let swinging = super::control(&sliding, &PROFILE, &wanted, None, false, short_step());
+        let swinging = super::control(&sliding, &PROFILE, &wanted, None, None, false, short_step());
         assert!(
             axis(&swinging, Axis::Yaw) < 0.0,
             "by default the nose swings onto the acceleration"
         );
-        let on_course = super::control(&sliding, &PROFILE, &wanted, None, true, short_step());
+        let on_course = super::control(&sliding, &PROFILE, &wanted, None, None, true, short_step());
         assert_eq!(
             axis(&on_course, Axis::Yaw),
             0.0,
@@ -493,6 +563,7 @@ mod tests {
             &PROFILE,
             &Wanted::NONE,
             facing,
+            None,
             false,
             short_step(),
         );
@@ -534,6 +605,7 @@ mod tests {
             &PROFILE,
             &wanted,
             None,
+            None,
             false,
             StepGains::for_step(dt),
         );
@@ -556,7 +628,7 @@ mod tests {
         };
         let wanted = wanted_toward(DVec3::NEG_Z, 50.0);
         let short = control(&turning, &loose, &wanted);
-        let held = super::control(&turning, &loose, &wanted, None, false, long);
+        let held = super::control(&turning, &loose, &wanted, None, None, false, long);
         for which in [Axis::Yaw, Axis::Roll] {
             let (short, held) = (axis(&short, which), axis(&held, which));
             assert!(

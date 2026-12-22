@@ -2,6 +2,7 @@ local Registry            = require("Core.ECS.Registry")
 local ConstructComponents = require("Modules.Constructs.Components")
 local ControlOwnerSystem  = require("Modules.Constructs.Systems.ControlOwnerSystem")
 local Nav                 = require("Modules.Navigation")
+local ArrivalFacing       = require("Shared.Helpers.ArrivalFacing")
 local EntityPosition      = require("Shared.Helpers.EntityPosition")
 local FrameOffset         = require("Shared.Helpers.FrameOffset")
 
@@ -45,10 +46,11 @@ function AutoPilotSystem:engage(shipEntity, target, frame)
     local targetEntity = isEntity(target) and target or nil
     local order = ap:getOrder()
     if order then
-        Nav.retarget(order, target, frame)
+        Nav.retarget(order, target, frame, ArrivalFacing.ToTarget(target))
     else
         order = Nav.order(shipEntity, Nav.Orders.MoveTo {
-            target = target, frame = frame, priority = Nav.Priority.Urgent,
+            target = target, frame = frame, arriveFacing = ArrivalFacing.ToTarget(target),
+            priority = Nav.Priority.Urgent,
         })
         -- The order flies the ship once the player's manual input has let go of it.
         ControlOwnerSystem:setManual(shipEntity, false)

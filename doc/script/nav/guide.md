@@ -133,6 +133,17 @@ A looping Patrol, a Hold, an Orbit and a Follow never end by themselves: `Nav.ca
 - Tests: `OrdersTest` `casePatrol`, `caseHold`, `caseOrbit`, `caseOrbitInWell`, `caseFollowInRange`, `caseFollowOutOfRange`, `caseFacingHold`, `caseFacingMoveTo`, `caseFacingNoDrive`, `caseTrackTargetLost`.
 - Contract: [Kinds of order](navigation.md#kinds-of-order), [Orbit and Follow](navigation.md#orbit-and-follow), [Facing](navigation.md#facing).
 
+### Arrive facing something
+
+```lua
+Nav.order(ship, Nav.Orders.MoveTo { target = station, arriveFacing = { lookAt = station } })
+```
+
+The ship flies as usual, then turns where it stopped before the order is done. `direction` and `relativeDirection` give a heading in place of `lookAt`, and `up` sets the roll.
+
+- Tests: [ArrivalFacingTest.lua](../../../script/States/App/Tests/Navigation/ArrivalFacingTest.lua).
+- Contract: [Arrival facing](navigation.md#arrival-facing).
+
 ### Change or cancel an order in flight
 
 ```lua

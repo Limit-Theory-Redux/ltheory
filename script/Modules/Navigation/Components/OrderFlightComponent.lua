@@ -35,6 +35,8 @@ local OrderFlightComponent = Subclass("OrderFlightComponent", Component, functio
     ---@type integer|nil
     self.watchedLeg = nil            -- what the watch measures: the plan's leg, or -1 for the goal; nil to start it over
     self.advanced = false            -- the order went on to its next goal (a Patrol's next point) at its last arrival
+    ---@type integer|nil
+    self.turnRevision = nil          -- set while the ship turns to its arrival facing, where it arrived: the target's revision
 end)
 
 return OrderFlightComponent
