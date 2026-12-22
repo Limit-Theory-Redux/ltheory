@@ -1,5 +1,6 @@
 local Action = require("Modules.NPC.Actions.Action")
 local Actions = require("Modules.NPC.Actions")
+local PhysicsComponents = require("Modules.Physics.Components")
 
 --- Guard job (Legacy Actions/Escort): keep station at a slot beside the
 --- ship being guarded (its "charge"), a little ahead of where it is going,
@@ -8,15 +9,27 @@ local Actions = require("Modules.NPC.Actions")
 --- this does it. Ends when the charge is gone; a charge leaving the system
 --- takes its guards along (NpcSystem).
 ---@class NpcEscort: NpcAction
----@field charge NpcRecord NpcSystem record of the guarded ship
+---@field charge NpcContact NpcSystem record (or ctx.player) of the guarded ship
 ---@field slot NpcPoint in the charge's frame
 local Escort = Subclass("NpcEscort", Action, function(self, charge, slot)
-    self.charge = charge -- NpcSystem record of the guarded ship
+    self.charge = charge -- NpcSystem record or ctx.player of the guarded ship
     self.slot = slot     -- {x, y, z} in the charge's frame (ship radii don't matter: game units)
 end)
 
 local SCAN_INTERVAL = 0.5
 local LEAD_TIME = 1.0 -- aim for where the charge will be in a second
+
+--- Resolve the RigidBody for either an NpcRecord or ctx.player.
+---@param charge NpcContact
+---@return RigidBody|nil
+local function chargeBody(charge)
+    local rec = charge --[[@as NpcRecord]]
+    if rec.body then return rec.body end
+    local entity = charge.entity
+    if not entity or not entity:isValid() then return nil end
+    local rbCmp = entity:get(PhysicsComponents.RigidBody)
+    return rbCmp and rbCmp:getRigidBody() or nil
+end
 
 function Escort:getName() return "Escorting" end
 
@@ -47,10 +60,19 @@ function Escort:onUpdate(npc, ctx, _dt)
         return
     end
     local charge = self.charge
-    local pos = charge.body:getPos()
-    local rot = charge.body:getRot()
+    local body = chargeBody(charge)
+    if not body then
+        self:finish(npc)
+        return
+    end
+    local pos = body:getPos()
+    local rot = body:getRot()
     local offset = rot:mulV(Vec3f(self.slot.x, self.slot.y, self.slot.z))
-    local v = charge.pilot.velocity
+    local rec = charge --[[@as NpcRecord]]
+    ---@type { x: number, y: number, z: number }
+    local v = (rec.pilot and rec.pilot.velocity)
+        or (body.getVelocity and body:getVelocity())
+        or { x = 0, y = 0, z = 0 }
     npc.pilot:setGoal({
         x = pos.x + offset.x + v.x * LEAD_TIME,
         y = pos.y + offset.y + v.y * LEAD_TIME,
