@@ -187,21 +187,6 @@ impl ApplicationHandler for MainLoop {
                     engine.reapply_cursor();
                 }
             }
-            WindowEvent::DroppedFile(file) => {
-                engine
-                    .input
-                    .update_drag_and_drop(|state| state.update_dropped(&file));
-            }
-            WindowEvent::HoveredFile(file) => {
-                engine
-                    .input
-                    .update_drag_and_drop(|state| state.update_hovered(&file));
-            }
-            WindowEvent::HoveredFileCancelled => {
-                engine
-                    .input
-                    .update_drag_and_drop(|state| state.update_cancelled());
-            }
             WindowEvent::Moved(position) => {
                 let position = ivec2(position.x, position.y);
 

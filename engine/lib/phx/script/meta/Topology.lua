@@ -1,8 +1,7 @@
 -- AUTO GENERATED. DO NOT MODIFY!
 ---@meta
 
--- Primitive topology of indexed mesh draws (`CmdPrimitiveType` minus the
--- quad emulation).
+-- Primitive topology of indexed mesh draws.
 ---@enum Topology
 Topology = {
     Points = 0,

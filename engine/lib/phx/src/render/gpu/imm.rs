@@ -25,7 +25,6 @@ use crate::render::{
     BlendMode, Color, Renderer, ResourceId, STROKE_LOOK, ScissorUpdate, Shader, Stroke, StrokeLook,
     Tex2D, stroke_look_reach,
 };
-use crate::system::Metric;
 
 /// Vertices per `DrawImm` at most (a multiple of 6 and of 3, and the bytes fit
 /// one vertex-ring chunk).
@@ -556,7 +555,6 @@ impl Renderer {
                     .push(PassCmd::SetDraw { at: draw_at, size });
             }
         }
-        Metric::add_draw_imm(count as u64 / 6, count as u64 / 3, count as u64);
         if self.data.encoder.len() >= PASS_FLUSH_LIMIT {
             self.flush_pass_encoder();
         }

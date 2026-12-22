@@ -160,8 +160,6 @@ impl Engine {
     /// `event_loop` None: headless, with no window and a renderer without a
     /// GPU (every draw is dropped); the game's own logic runs as usual.
     pub fn new(event_loop: Option<&ActiveEventLoop>, settings: &'static EngineSettings) -> Self {
-        Metric::reset();
-
         // Unsafe is required for FFI and JIT libs
         #[allow(unsafe_code)] // TODO: remove
         let lua = Rf::new(unsafe { Lua::unsafe_new() });
@@ -819,7 +817,6 @@ impl Engine {
 
     pub fn update() {
         Profiler::begin("Engine_Update");
-        Metric::reset();
         Profiler::end();
     }
 }
