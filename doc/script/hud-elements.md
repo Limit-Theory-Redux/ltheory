@@ -1,7 +1,10 @@
 # HUD elements
 
 The in-flight HUD is made of **elements**: the speed tape, your ship's panel,
-the travel drive and autopilot line, the zone line, the camera label, the
+the travel drive's bar under your ship (it fills as the drive charges and
+brightens as it fills, with TRAVEL DRIVE CHARGING on it, then TRAVEL DRIVE
+ACTIVE, and the drive's speed under it while you fly it; nothing about the
+drive blinks), the autopilot's line, the zone line, the camera label, the
 aiming reticle (the flight's cursor, the gun pip, the target's brackets and its
 leads; `Hud/Aim/AimReticle.lua`), the weapons' capacitor, the missile warning
 under the reticle (a red triangle and LOCK DETECTED, blinking while a guided

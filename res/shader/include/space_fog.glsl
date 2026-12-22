@@ -60,15 +60,20 @@ vec3 spaceBackdropHaze(vec3 V) {
 // The haze in front of something (a planet, a station, a ring): the medium
 // lit by the nebula from all round, so the nebula's overall colour (the mean
 // of the irradiance map's coarsest mip over the six axes, the same in every
-// direction), leaning a quarter toward the side V looks to. Nothing of the
-// shapes behind the object: with them a far planet, mostly veiled, showed the
-// nebula's wisps as if see-through.
+// direction), leaning a quarter toward the side V looks to: a gradient across
+// the six axes, smooth in every direction. Nothing of the shapes behind the
+// object: with them (even the few texels of a coarse mip) a far planet, mostly
+// veiled, showed the nebula's bright places as if see-through.
 vec3 spaceFogColor(vec3 V) {
   const float lod = 8.0;
-  vec3 mean = (linear(textureLod(irMap, vec3( 1.0, 0.0, 0.0), lod).xyz) + linear(textureLod(irMap, vec3(-1.0, 0.0, 0.0), lod).xyz)
-             + linear(textureLod(irMap, vec3(0.0,  1.0, 0.0), lod).xyz) + linear(textureLod(irMap, vec3(0.0, -1.0, 0.0), lod).xyz)
-             + linear(textureLod(irMap, vec3(0.0, 0.0,  1.0), lod).xyz) + linear(textureLod(irMap, vec3(0.0, 0.0, -1.0), lod).xyz)) / 6.0;
-  vec3 h = mix(mean, linear(textureLod(irMap, V, lod).xyz), 0.25);
+  vec3 xp = linear(textureLod(irMap, vec3(1.0, 0.0, 0.0), lod).xyz);
+  vec3 xn = linear(textureLod(irMap, vec3(-1.0, 0.0, 0.0), lod).xyz);
+  vec3 yp = linear(textureLod(irMap, vec3(0.0, 1.0, 0.0), lod).xyz);
+  vec3 yn = linear(textureLod(irMap, vec3(0.0, -1.0, 0.0), lod).xyz);
+  vec3 zp = linear(textureLod(irMap, vec3(0.0, 0.0, 1.0), lod).xyz);
+  vec3 zn = linear(textureLod(irMap, vec3(0.0, 0.0, -1.0), lod).xyz);
+  vec3 mean = (xp + xn + yp + yn + zp + zn) / 6.0;
+  vec3 h = mean + 0.25 * 0.5 * ((xp - xn) * V.x + (yp - yn) * V.y + (zp - zn) * V.z);
   float lum = dot(h, vec3(0.2126, 0.7152, 0.0722));
   return max(mix(vec3(lum), h, spaceHazeSaturation), vec3(0.0));
 }
