@@ -16,9 +16,9 @@ local textures = {}
 ---@type table<string, { vsPath: string, fsPath: string }>
 local shaderInfo = {}
 
+--- Forget everything cached. Shaders and textures have no `free`: the garbage
+--- collector frees each once nothing else uses it.
 function Cache.Clear()
-    for _, v in pairs(shaders) do v:free() end
-    for _, v in pairs(textures) do v:free() end
     shaders = {}
     shaderInfo = {}
     textures = {}
@@ -205,14 +205,13 @@ function Cache.Texture(name, filtered, srgb)
     return self
 end
 
---- Evict and free a single cached texture by name.
+--- Forget a single cached texture by name; the garbage collector frees it once
+--- nothing else uses it.
 ---@param name string
 ---@return boolean released
 function Cache.ReleaseTexture(name)
-    local tex = textures[name]
-    if not tex then return false end
+    if not textures[name] then return false end
     textures[name] = nil
-    tex:free()
     return true
 end
 
