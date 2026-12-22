@@ -56,8 +56,6 @@ ComponentState.__index = ComponentState
 ---@field thickness fun(): number
 ---@field selections fun(): string[]
 ---@field toolTip fun(): UIComponent
----@field listSelector fun(): UIComponentListSelector
----@field dropdownComponent fun(): UIComponentScrollArea
 ---@field scale fun(): number
 ---@field showContainer fun(): boolean
 ---@field showGrid fun(): boolean

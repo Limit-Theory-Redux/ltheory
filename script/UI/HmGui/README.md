@@ -148,7 +148,7 @@ Main:addContent(testContainerInner)
 ```
 
 ## Default components
-The default components are `Button`, `Container`, `ListSelector`, `ProgressBar`, `RawInput`, `ScrollArea`, `Shape`, `Slider`, `Switch`, `Text`, `TextView`, and `ToolTip`. Check their code under `script/UI/HmGui/Components/Default/` on how to use them. They are also documented with LuaLS annotations.
+The default components are `Button`, `Container`, `ProgressBar`, `RawInput`, `Shape`, `Slider`, `Switch`, `Text`, `TextView`, and `ToolTip`. Check their code under `script/UI/HmGui/Components/Default/` on how to use them. They are also documented with LuaLS annotations.
 
 ## Defining a new component
 I will use a simplified text component as an example:
