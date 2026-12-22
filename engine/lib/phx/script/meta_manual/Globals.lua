@@ -470,7 +470,7 @@ UICore = {}
 ---@field MenuButton fun(args: MenuButtonArgs): MenuWidget
 ---@field MenuCheckbox fun(args: MenuCheckboxArgs): MenuWidget
 ---@field MenuClose fun(args: MenuCloseArgs): MenuWidget
----@field MenuDropdown fun(args: MenuDropdownArgs): MenuWidget
+---@field MenuDropdown MenuDropdownFactory
 ---@field MenuGroup fun(args: MenuGroupArgs): MenuWidget
 ---@field MenuLabel fun(args: MenuLabelArgs): MenuWidget
 ---@field MenuMainNav fun(args: MenuMainNavArgs): MenuWidget

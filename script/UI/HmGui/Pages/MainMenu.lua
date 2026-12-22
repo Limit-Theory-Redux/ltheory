@@ -7,6 +7,7 @@ local MainMenu = UICore.Page {
 
 local ApplicationBindings = require("States.ApplicationBindings")
 local TextEntry = require("UI.HmGui.Components.TextEntry")
+local MenuDropdown = require("UI.HmGui.Components.MainMenu.MenuWidgets.Dropdown")
 
 local TitleView = require("UI.HmGui.Views.MainMenu.Title")
 MainMenu:addViewToPage(TitleView)
@@ -30,6 +31,11 @@ function MainMenu:onInput()
 
     if TextEntry.typing() then
         TextEntry.blur()
+        return
+    end
+
+    if MenuDropdown.hasOpen() then
+        MenuDropdown.closeAll()
         return
     end
 

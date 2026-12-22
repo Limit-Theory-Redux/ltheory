@@ -4,22 +4,28 @@ local C = MenuStyle.color
 local value, makeToolTip, widget = Common.value, Common.makeToolTip, Common.widget
 
 ---A dropdown: the choice in a field, a dark box with a white triangle at its
----right end, and the list below it when open.
+---right end, and the list below it when open. Only one dropdown's list is open
+---at a time; `hasOpen` and `closeAll` let Escape, tab switches and view close
+---dismiss it (mirroring `TextEntry.typing` and `TextEntry.blur`).
 ---@alias MenuDropdownArgs { x: number, y: number, w: number, selections: string[]|(fun(): string[]), getIndex: (fun(): integer|nil), setIndex: (fun(index: integer)), enabled: (fun(): boolean)|nil, toolTip: string|(fun(): string)|nil }
 
+---@type MenuWidget|nil
+local openDropdown = nil
+
+---@param _ MenuDropdownFactory
 ---@param args MenuDropdownArgs
 ---@return MenuWidget
-local function Dropdown(args)
+local function newDropdown(_, args)
     local toolTip = makeToolTip(args.toolTip)
     local H, ROW_H = 40, 34
-    local open = false
 
     ---The open list, on a layer of its own below the field; as wide as the
     ---field, or wider when a choice's name needs it.
+    ---@param owner MenuWidget
     ---@param w number
     ---@param selections string[]
     ---@param index integer|nil
-    local function renderList(w, selections, index)
+    local function renderList(owner, w, selections, index)
         local listFont = MenuStyle.fontOf("light", 24)
         Gui:beginLayerBelow()
         Gui:beginVerticalContainer()
@@ -55,18 +61,19 @@ local function Dropdown(args)
 
         if picked then
             MenuStyle.playClick()
-            open = false
+            if openDropdown == owner then openDropdown = nil end
             args.setIndex(picked)
         elseif MenuStyle.clicked() and not hoverList then
-            open = false
+            if openDropdown == owner then openDropdown = nil end
         end
     end
 
-    return widget(function(_, ctx)
+    return widget(function(self, ctx)
         local enabled = not args.enabled or args.enabled()
         local selections = (value(args.selections) or {}) --[[@as string[] ]]
         local index = args.getIndex()
         local w = args.w
+        local open = openDropdown == self
 
         MenuStyle.beginAt(ctx, args.x, args.y, w, H)
         local hoverField = enabled and Gui:isMouseOver(FocusType.Mouse)
@@ -90,13 +97,30 @@ local function Dropdown(args)
 
         if hoverField and MenuStyle.clicked() then
             MenuStyle.playClick()
-            open = not open
+            openDropdown = open and nil or self
         elseif not enabled then
-            open = false
+            if open then openDropdown = nil end
         elseif open then
-            renderList(w, selections, index)
+            renderList(self, w, selections, index)
         end
     end)
+end
+
+---@class (exact) MenuDropdownFactory
+---@field hasOpen fun(): boolean
+---@field closeAll fun()
+---@overload fun(args: MenuDropdownArgs): MenuWidget
+local Dropdown = setmetatable({}, { __call = newDropdown })
+
+---Whether any `MenuDropdown` currently has its list open.
+---@return boolean
+function Dropdown.hasOpen()
+    return openDropdown ~= nil
+end
+
+---Close whichever `MenuDropdown` is currently open.
+function Dropdown.closeAll()
+    openDropdown = nil
 end
 
 -- Add to the global UIComponent table
