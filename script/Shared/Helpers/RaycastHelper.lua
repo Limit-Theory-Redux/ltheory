@@ -16,6 +16,8 @@ local DEFAULT_MAX_IGNORED_HITS = 8
 ---@overload fun(): RaycastHelper
 local RaycastHelper = Class("RaycastHelper", function() end)
 
+---@param body RigidBody|nil
+---@return boolean
 local function isNullBody(body)
     if body == nil then
         return true

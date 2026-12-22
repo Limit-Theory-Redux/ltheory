@@ -1,7 +1,7 @@
 -- AUTO GENERATED. DO NOT MODIFY!
 ---@meta
 
----@class KeyboardState
+---@class (exact) KeyboardState
 KeyboardState = {}
 
 ---@param button KeyboardButton

@@ -567,10 +567,14 @@ function Meridian:syncArmyShips()
                     if ship.sizeClass == "medium" then scale = 0.036
                     elseif ship.sizeClass == "large" then scale = 0.052
                     elseif ship.sizeClass == "capital" then scale = 0.072 end
+                    local readyScale = PlayerArmy.readinessScale(fleet)
+                    local effMaxHp = math.max(100, math.floor(ship.maxHp * readyScale + 0.5))
+                    local effMaxShield = math.max(50, math.floor(ship.maxHp * 0.75 * readyScale + 0.5))
+                    local effShieldRegen = math.max(3, ship.maxHp * 0.02 * readyScale)
                     local record = self.npcs:spawn("hiredMercenary", spot, 910000 + ship.id * 97, {
-                        maxHealth = ship.maxHp,
-                        maxShield = ship.maxHp * 0.75,
-                        shieldRegen = math.max(8, ship.maxHp * 0.02),
+                        maxHealth = effMaxHp,
+                        maxShield = effMaxShield,
+                        shieldRegen = effShieldRegen,
                         scale = scale,
                         sizeClass = ship.sizeClass,
                         archetype = ship.archetype,
@@ -704,6 +708,7 @@ function Meridian:updatePlayerForces(dt)
             unit.shield = defense and defense:getCurrentShield() or unit.shield
         end
     end
+    local armyLossOccurred = false
     for shipId, record in pairs(self.armyRecords or {}) do
         local ship = record.armyShip
         local fleet = record.armyFleet
@@ -717,6 +722,8 @@ function Meridian:updatePlayerForces(dt)
                 end
             end
             self.armyRecords[shipId] = nil
+            armyLossOccurred = true
+            require("Modules.NPC.SovereignCampaign"):onFriendlyLoss(self, fleet, ship)
             local shipName = (ship and ship.name) or record.label or "Warship"
             local fleetName = fleet and fleet.name or nil
             local msg = fleetName
@@ -735,6 +742,9 @@ function Meridian:updatePlayerForces(dt)
                 ship.hp = math.max(0, health:getCurrentHealth())
             end
         end
+    end
+    if armyLossOccurred and self.syncArmyShips then
+        self:syncArmyShips()
     end
 end
 

@@ -548,7 +548,15 @@ function PlayerFaction:scheduleSiege(systemId)
     if self.activeSiege and self.activeSiege.systemId == systemId then
         return false, "siege already underway in this system"
     end
+    if owner and not owner.isPlayer then
+        Polities:escalateHostility(self.POLITY_ID, owner.id, {
+            action = "siege",
+            systemId = systemId,
+            exhaustion = 0.04,
+        })
+    end
     self.pendingSiegeSystemId = systemId
+    require("Modules.NPC.SovereignCampaign"):syncTheaters()
     return true, nil
 end
 
@@ -562,49 +570,26 @@ function PlayerFaction:launchSiegeFleet(game, systemId)
     local owner = Polities:ownerOf(systemId)
     local ownerName = owner and owner.name or "Local Defense"
     local ownerId = owner and owner.id or "pirate"
-    local base = Config.game.npc.roles.pirate --[[@as NpcRoleStats|nil]]
-    if not base then return end
 
-    local rng = RNG.Create((game.seed or 1) + systemId * 409 + math.floor((game.simTime or 0) * 10))
-    local angle = rng:getUniform() * math.pi * 2
-    local dist = 2.6
-    local spot = {
-        x = shipPos.x + math.cos(angle) * dist,
-        y = shipPos.y + (rng:getUniform() - 0.5) * 0.4,
-        z = shipPos.z + math.sin(angle) * dist,
-    }
+    if owner and not owner.isPlayer then
+        Polities:escalateHostility(self.POLITY_ID, owner.id, {
+            action = "siege",
+            systemId = systemId,
+            game = game,
+            exhaustion = 0.04,
+        })
+    end
 
-    ---@type NpcRecord[]
-    local records = {}
     -- (weaker against a Vanguard Doctrine)
     local weak = research():scale("siegeDefenders")
-    local boss = game.npcs:spawn("pirate", spot, rng:get64(), {
-        maxHealth = (base.maxHealth or 300) * 5.2 * weak,
-        maxShield = (base.maxShield or 180) * 4.4 * weak,
-        shieldRegen = (base.shieldRegen or 8) * 3.0,
-        scale = (base.scale or 0.025) * 1.65,
-        sizeClass = "large",
+    local campaign = require("Modules.NPC.SovereignCampaign")
+    local records = campaign:spawnDefenseWave(game, systemId, {
+        isSiege = true,
+        count = 3,
+        flagship = true,
+        weakScale = weak,
+        anchor = shipPos,
     })
-    if boss then
-        boss.label = string.format("%s Flagship", owner and owner.short or "System")
-        if boss.labelEntry then boss.labelEntry.label = boss.label end
-        boss.siegeSystemId = systemId
-        records[#records + 1] = boss
-    end
-
-    for i = 1, 3 do
-        local escort = game.npcs:spawn("pirate", game.npcs:near(spot, 0.55), rng:get64(), {
-            maxHealth = (base.maxHealth or 300) * 1.6 * weak,
-            maxShield = (base.maxShield or 180) * 1.5 * weak,
-        })
-        if escort then
-            escort.label = string.format("%s Defender %d", owner and owner.short or "System", i)
-            if escort.labelEntry then escort.labelEntry.label = escort.label end
-            escort.siegeSystemId = systemId
-            if boss then game.npcs:assignGuard(escort, boss) end
-            records[#records + 1] = escort
-        end
-    end
 
     if #records > 0 then
         self.activeSiege = {
@@ -614,6 +599,7 @@ function PlayerFaction:launchSiegeFleet(game, systemId)
             records = records,
             total = #records,
         }
+        campaign:registerSiege(systemId, ownerId, ownerName, records)
         game:alert("SIEGE", string.format("Siege: %s sends %d ships to defend the system. Destroy them and it is yours.",
             ownerName, #records), { 1.0, 0.45, 0.25 })
     end
@@ -640,8 +626,11 @@ function PlayerFaction:onNpcKilled(game, record)
         self.activeSiege = nil
         if prevId and prevId ~= self.POLITY_ID then
             Reputation:modify(prevId, -self.SIEGE_STANDING)
+            Polities:addExhaustion(prevId, 0.15)
+            Polities:addExhaustion(self.POLITY_ID, 0.05)
         end
         Polities:claimForPlayer(sysId, 0.75)
+        require("Modules.NPC.SovereignCampaign"):completeSiege(sysId)
         local sysName = game.galaxy and game.galaxy.systems[sysId] and game.galaxy.systems[sysId].name or "this system"
         game:alert("SYSTEM CLAIMED", string.format("%s now belongs to %s.", sysName, self.name), self:color())
         require("Shared.Audio.ShipVoice").play("system_claimed")
@@ -675,7 +664,9 @@ function PlayerFaction:update(game, dt)
 
     -- Clear active siege if player jumped out of the contested system
     if self.activeSiege and game.currentSystemId ~= self.activeSiege.systemId then
+        local abandonedSys = self.activeSiege.systemId
         self.activeSiege = nil
+        require("Modules.NPC.SovereignCampaign"):completeSiege(abandonedSys)
     end
 
     -- Passive system sovereignty tariffs every TAX_INTERVAL seconds

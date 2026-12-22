@@ -1,7 +1,14 @@
 -- AUTO GENERATED. DO NOT MODIFY!
 ---@meta
 
----@class File
+---@class (exact) File
+---@field Exists fun(path: string): boolean
+---@field IsDir fun(path: string): boolean
+---@field Create fun(path: string): File?
+---@field Open fun(path: string): File?
+---@field ReadBytes fun(path: string): Bytes?
+---@field ReadCstr fun(path: string): string?
+---@field Size fun(path: string): uint64?
 File = {}
 
 ---@param path string

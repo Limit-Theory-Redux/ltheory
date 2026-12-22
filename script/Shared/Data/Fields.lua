@@ -33,6 +33,7 @@ function Fields.of(entry, kind, known)
 end
 
 --- Stop with what is wrong, prefixed with where the entry is.
+---@param message string
 function Fields:fail(message, ...)
     local entry = type(self.entry) == "table" and self.entry or {}
     local label = self.kind

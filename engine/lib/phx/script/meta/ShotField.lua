@@ -1,7 +1,8 @@
 -- AUTO GENERATED. DO NOT MODIFY!
 ---@meta
 
----@class ShotField
+---@class (exact) ShotField
+---@field Create fun(): ShotField
 ShotField = {}
 
 ---@return ShotField

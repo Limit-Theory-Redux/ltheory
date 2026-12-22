@@ -642,6 +642,7 @@ local function quartermasterPanel(width, height, key)
         or "this system's stations (Trade Network research: further)"), F.BODY, 11, C.DIM)
     if record.unpaid then StationFrame.para(inner, "Unpaid: stopped work until wages are met.", 13, C.ERROR) end
     txt("BUYS WITHOUT ASKING UP TO", F.BODY_SEMI, 12, C.SUB)
+    ---@type integer
     local step = q.thresholdStep
     local t = StationFrame.stepper(record.threshold, { { "-" .. step * 5, -step * 5 }, { "-" .. step, -step },
         { "+" .. step, step }, { "+" .. step * 5, step * 5 } })

@@ -1,7 +1,7 @@
 -- AUTO GENERATED. DO NOT MODIFY!
 ---@meta
 
----@class Material
+---@class (exact) Material
 Material = {}
 
 -- Number of `MaterialParams` members the last refresh added (zeroed).

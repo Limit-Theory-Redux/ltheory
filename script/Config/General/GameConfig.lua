@@ -823,7 +823,7 @@ Config.game = {
         perKill = 3,
         job = 25,
         perPoint = 20,
-        payoutPerRank = 0.08,
+        payoutPerRank = 0.12,
         deputyFrom = 4,
         deputyDiscount = 0.5,
     },
@@ -1168,14 +1168,29 @@ Config.game = {
         hullPerPlating  = 45,    -- Hull Scrap per 45 hull points repaired at station
         noPlatingMarkup = 2.0,
         bountyIssuer    = "security",
-        -- (A pirate's wreck sells for about as much again; with economy-sim
-        -- --hunter at 600/300/200 hunting paid ~14k an hour)
+        -- Base pirate bounties; live kills scale by system hostility, Renown,
+        -- and bounded consecutive kill streak (`combatStreak`), keeping
+        -- Level 3-4 hunting in the 32k-46k cr/h band.
         bounties        = {
-            pirate = 300, pirateMerchant = 200, pirateMiner = 200, pirateScout = 150,
-            pirateRaider = 650, pirateDestroyer = 1200, pirateCruiser = 2400,
-            pirateBattleship = 5500, pirateDreadnought = 12000,
+            pirate = 525, pirateMerchant = 350, pirateMiner = 350, pirateScout = 250,
+            pirateRaider = 950, pirateDestroyer = 1400, pirateCruiser = 2200,
+            pirateBattleship = 7000, pirateDreadnought = 14000,
         },
-        defaultBounty   = 250,   -- an outlaw of a role not listed
+        defaultBounty   = 450,   -- an outlaw of a role not listed
+        -- Bounded combat kill-streak & hostility bounty scaling
+        -- (Modules/NPC/Renown.lua, Meridian:onCombatKill): consecutive hostile
+        -- kills add `step` per kill after the first up to `maxBonus`, reset on
+        -- dock, ship destruction, or `timeout` seconds without a kill.
+        -- Combined with Renown:payout() and hostility scaling, clamped to
+        -- `maxTotalMult` so late-game farming cannot cause runaway inflation.
+        combatStreak    = {
+            step              = 0.08,  -- +8% per consecutive hostile kill past the first
+            maxBonus          = 0.72,  -- hard cap +72% (1.72x at 10 consecutive kills)
+            timeout           = 360,   -- seconds of inactivity before streak resets
+            hostilityStep     = 0.08,  -- +8% per system hostility level above 1
+            maxHostilityBonus = 0.32,  -- hard cap +32% (1.32x in Interdicted space)
+            maxTotalMult      = 2.85,  -- hard cap on renown * streak * hostility
+        },
     },
 
     -- Station shops (Modules/Economy/Systems/StationTradeSystem.lua). A
@@ -1185,14 +1200,11 @@ Config.game = {
     --
     -- Measured with `luajit tools/economy-sim.lua --config
     -- tools/economy-presets/tuning.lua` (8 seeds, 2 days), which runs this
-    -- economy headless. At these values, credits an hour (median):
-    --   mining one ore for the whole run ~2,000
-    --   hauling between the system's two stations ~650 (the NPC traders
-    --     close the gaps; the stations' orders are stepped, market.depth;
-    --     ~1,500-3,000 across three systems, --systems 3)
-    --   bounty hunting in a Contested system (--level 3 --hunter) ~9,100
-    --   mining the ore with the best bid each load (--smart) ~5,400
-    -- Retune with the tool, not by eye.
+    -- economy headless. Retune with the tool, not by eye.
+    -- Target late-game (Level 3-4) career bands:
+    --   active bounty hunting with combat streaks (--hunter --hideout): 32k-46k cr/h
+    --   military & station contracts (--contractor): 28k-42k cr/h
+    --   extraction & crafting careers: 26k-48k cr/h
     trade = {
         targetValue     = 12000, -- credits' worth of each thing a station likes to keep
         moonMineralTargetValue = 72000, -- deeper target book for high-value moon minerals
@@ -2105,7 +2117,7 @@ Config.game = {
         patrolBaseRate          = 10.0,   -- sqrt(power) * baseRate * hostilityScale
         patrolHostilityStep     = 0.25,   -- hostilityScale = 1 + (hostility - 1) * step
         patrolUpkeepCap         = 0.75,   -- [ratio] max share of per-tick fleet upkeep offset by patrol bounties
-        patrolHourlyCap         = 8500,   -- max credits/hour across all patrolling fleets (< 9,100 active hunting)
+        patrolHourlyCap         = 24000,  -- max credits/hour across all patrolling fleets (< active hunting band)
         patrolAttritionPerHost  = 0.015,  -- hull attrition share per hostility level on active patrol ticks
 
         raidBaseRate            = 48.0,   -- sqrt(power) * raidBaseRate * min(1.5, ratio)

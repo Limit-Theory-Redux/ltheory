@@ -1,5 +1,5 @@
 -- AUTO GENERATED. DO NOT MODIFY!
 ---@meta
 
----@class Sampler
+---@class (exact) Sampler
 Sampler = {}

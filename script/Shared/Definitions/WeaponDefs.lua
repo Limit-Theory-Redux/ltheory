@@ -13,6 +13,8 @@ local ScaleConfig = require("Config.Gen.UniverseScaleConfig")
 
 -- Ranges are authored in real meters and compressed to engine game units
 -- once, here (gameunit = meter scaled by globalScale downstream).
+---@param meters number
+---@return number
 local function range(meters)
     return ScaleConfig:toGameUnits(meters, "starSystem")
 end

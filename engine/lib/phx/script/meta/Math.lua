@@ -1,7 +1,23 @@
 -- AUTO GENERATED. DO NOT MODIFY!
 ---@meta
 
----@class Math
+---@class (exact) Math
+---@field Bezier3 fun(x: number, y1: number, y2: number, y3: number): number
+---@field Bezier4 fun(x: number, y1: number, y2: number, y3: number, y4: number): number
+---@field Clamp fun(x: number, a: number, b: number): number
+---@field Clamp01 fun(x: number): number
+---@field ClampSafe fun(x: number, a: number, b: number): number
+---@field ClampUnit fun(x: number): number
+---@field ExpMap fun(x: number, p: number): number
+---@field ExpMapSigned fun(x: number, p: number): number
+---@field ExpMap1 fun(x: number): number
+---@field ExpMap1Signed fun(x: number): number
+---@field ExpMap2 fun(x: number): number
+---@field ExpMap2Signed fun(x: number): number
+---@field PowSigned fun(x: number, p: number): number
+---@field Round fun(x: number): number
+---@field Lerp fun(a: number, b: number, t: number): number
+---@field Sign fun(x: number): number
 Math = {}
 
 ---@param x number

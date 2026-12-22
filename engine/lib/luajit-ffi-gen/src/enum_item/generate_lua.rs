@@ -49,7 +49,10 @@ fn gen_class_definitions(
     doc.iter()
         .for_each(|d| ffi_gen.add_class_definition(format!("-- {d}")));
     if with_impl {
-        ffi_gen.add_class_definition(format!("---@class {module_name}: integer"));
+        ffi_gen.add_class_definition(format!("---@class (exact) {module_name}: integer"));
+        for (_, name, _) in variants_info {
+            ffi_gen.add_class_definition(format!("---@field {name} {module_name}"));
+        }
     } else {
         ffi_gen.add_class_definition(format!("---@enum {module_name}"));
     }

@@ -1,7 +1,8 @@
 -- AUTO GENERATED. DO NOT MODIFY!
 ---@meta
 
----@class SDF
+---@class (exact) SDF
+---@field Create fun(sx: integer, sy: integer, sz: integer): SDF
 SDF = {}
 
 ---@param sx integer

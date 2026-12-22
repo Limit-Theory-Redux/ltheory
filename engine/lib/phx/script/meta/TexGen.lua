@@ -1,7 +1,8 @@
 -- AUTO GENERATED. DO NOT MODIFY!
 ---@meta
 
----@class TexGen
+---@class (exact) TexGen
+---@field CubeBegin fun(r: Renderer, desc: GenDesc, size: integer, format: TexFormat, mips: integer): CubeGen
 TexGen = {}
 
 -- A new cube map like `cube`, to be generated a step at a time

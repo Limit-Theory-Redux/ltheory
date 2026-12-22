@@ -1,4 +1,5 @@
 local DrawEx = require("UI.DrawEx")
+local EdgeStyle = require("UI.HmGui.Styles.EdgeStyle")
 local OrbitSpinner = require("UI.OrbitSpinner")
 local PoiIcons = require("UI.PoiIcons")
 
@@ -54,7 +55,16 @@ local FONT = "Roboto"
 local FONT_LIGHT = "RobotoLight"
 local FONT_LABEL = "RobotoMedium"
 local TEAL = { 0.25, 0.82, 0.75 }
+local DIM = EdgeStyle.color.dim
+local MIN_PX = EdgeStyle.MIN_EFFECTIVE_PX
 local FADE = 0.7
+
+---@param designPx number
+---@param sc number
+---@return integer
+local function scaledPx(designPx, sc)
+    return math.max(MIN_PX, math.floor(designPx * sc + 0.5))
+end
 
 local TIPS = {
     "Ships too far off to identify show as signatures: louder ships are heard from further away.",
@@ -66,7 +76,7 @@ local TIPS = {
     "Pirates lie in wait among the rocks of asteroid fields, where they are hard to hear.",
     "Bounty boards at stations post named pirates: their signatures show wherever they are.",
     "Hold the right mouse button to look around without turning the ship.",
-    "Warp speed drops out on its own before a planet, moon or star; the autopilot flies round them.",
+    "Warp speed drops out on its own before a planet, moon or star; the autopilot flies around them.",
     "Drag one action bar slot onto another to swap them.",
     "Outposts can be guarded by drones or hired mercenaries.",
     "Escape closes what is open first; pressed again, it opens the menu.",
@@ -384,14 +394,14 @@ local function drawCard(c, p, share, alpha)
     local y = h * 0.5 - cardH / 2
 
     if c.kicker then
-        DrawEx.TextAlpha(FONT_LABEL, c.kicker:upper(), math.floor(14 * sc + 0.5), x, y, cw, 20 * sc,
+        DrawEx.TextAlpha(FONT_LABEL, c.kicker:upper(), scaledPx(14, sc), x, y, cw, 20 * sc,
             TEAL[1], TEAL[2], TEAL[3], alpha, 0, 0.5)
     end
-    DrawEx.TextAlpha(FONT_LIGHT, c.title, math.floor(56 * sc + 0.5), x, y + 22 * sc, cw, 70 * sc,
-        0.89, 0.91, 0.93, alpha, 0, 0.5)
+    DrawEx.TextWrapped(FONT_LIGHT, c.title, scaledPx(56, sc), x, y + 22 * sc, cw, 70 * sc,
+        0.89, 0.91, 0.93, alpha, 0, 0.5, 1)
     if c.facts and #c.facts > 0 then
-        DrawEx.TextAlpha(FONT, table.concat(c.facts, "   ·   "), math.floor(16 * sc + 0.5), x, y + 94 * sc, cw,
-            22 * sc, 0.55, 0.58, 0.62, alpha, 0, 0.5)
+        DrawEx.TextWrapped(FONT, table.concat(c.facts, "   ·   "), scaledPx(16, sc), x, y + 94 * sc, cw,
+            36 * sc, DIM.r, DIM.g, DIM.b, alpha, 0, 0, 2)
     end
 
     local cur = c.finished and n + 1 or math.min(n, math.floor(p * n) + 1)
@@ -413,7 +423,7 @@ local function drawCard(c, p, share, alpha)
             disc(dx, ry, 3.5 * sc, Color(1, 1, 1, 0.18 * alpha))
             tr, tg, tb, ta = 1, 1, 1, 0.24 * alpha
         end
-        DrawEx.TextAlpha(FONT, step, math.floor(17 * sc + 0.5), x + 22 * sc, ry - rowH / 2, cw, rowH,
+        DrawEx.TextAlpha(FONT, step, scaledPx(17, sc), x + 22 * sc, ry - rowH / 2, cw - 22 * sc, rowH,
             tr, tg, tb, ta, 0, 0.5)
     end
 
@@ -422,13 +432,13 @@ local function drawCard(c, p, share, alpha)
     DrawEx.SimpleRect(x, by, barW, 2, Color(1, 1, 1, 0.10 * alpha))
     DrawEx.SimpleRect(x, by, barW * share, 2, Color(TEAL[1], TEAL[2], TEAL[3], 0.95 * alpha))
     local label = c.finished and "READY" or string.format("%d%%", math.floor(share * 100 + 0.5))
-    DrawEx.TextAlpha(FONT_LABEL, label, math.floor(12 * sc + 0.5), x, by + 10 * sc, barW, 16 * sc,
-        0.44, 0.47, 0.51, alpha, 0, 0.5)
+    DrawEx.TextAlpha(FONT_LABEL, label, scaledPx(12, sc), x, by + 10 * sc, barW, 16 * sc,
+        DIM.r, DIM.g, DIM.b, alpha, 0, 0.5)
 
     -- The tip, at the foot under the card
-    local tipSize = math.max(13, math.floor(15 * sc + 0.5))
-    DrawEx.TextAlpha(FONT, c.tip or "", tipSize, x, h - 64 * sc - 2 * tipSize, cw, 2 * tipSize,
-        0.44, 0.47, 0.51, alpha, 0, 0.5)
+    local tipSize = math.max(13, scaledPx(15, sc))
+    DrawEx.TextWrapped(FONT, c.tip or "", tipSize, x, h - 64 * sc - 2 * tipSize, cw, 2 * tipSize,
+        DIM.r, DIM.g, DIM.b, alpha, 0, 0.5, 2)
 end
 
 --- Draw it, over everything.
@@ -503,13 +513,13 @@ function LoadingScreen.draw()
     local sc = h / 1080
     OrbitSpinner.draw(cx, cy - 150 * sc, 56 * sc, t, alpha)
     if c.kicker then
-        DrawEx.TextAlpha(FONT_LABEL, c.kicker:upper(), math.floor(11 * sc + 0.5), 0, cy - 62 * sc, w, 16 * sc,
+        DrawEx.TextAlpha(FONT_LABEL, c.kicker:upper(), scaledPx(11, sc), 0, cy - 62 * sc, w, 16 * sc,
             TEAL[1], TEAL[2], TEAL[3], alpha, 0.5, 0.5)
     end
-    DrawEx.TextAlpha(FONT_LIGHT, c.title:upper(), math.floor(52 * sc + 0.5), 0, cy - 40 * sc, w, 64 * sc,
-        0.89, 0.91, 0.93, alpha, 0.5, 0.5)
+    DrawEx.TextWrapped(FONT_LIGHT, c.title:upper(), scaledPx(52, sc), w * 0.06, cy - 40 * sc, w * 0.88, 64 * sc,
+        0.89, 0.91, 0.93, alpha, 0.5, 0.5, 1)
     if c.subtitle then
-        DrawEx.TextAlpha(FONT_LABEL, c.subtitle:upper(), math.floor(11 * sc + 0.5), 0, cy + 30 * sc, w, 16 * sc,
+        DrawEx.TextAlpha(FONT_LABEL, c.subtitle:upper(), scaledPx(11, sc), 0, cy + 30 * sc, w, 16 * sc,
             col[1] * 0.6 + 0.35, col[2] * 0.6 + 0.35, col[3] * 0.6 + 0.35, alpha, 0.5, 0.5)
     end
 
@@ -519,7 +529,7 @@ function LoadingScreen.draw()
     DrawEx.SimpleRect(bx, by, barW * share, 2, Color(TEAL[1], TEAL[2], TEAL[3], 0.95 * alpha))
     DrawEx.SimpleRect(bx + barW * share - 3, by - 2, 6, 6, Color(0.89, 0.91, 0.93, alpha))
     -- Where from and where to, over the bar (a jump)
-    local small = math.floor(13 * sc + 0.5)
+    local small = scaledPx(13, sc)
     if c.from then
         DrawEx.TextAlpha(FONT, c.from, small, bx, by - 26 * sc, barW, 18 * sc, 0.76, 0.79, 0.82, alpha, 0, 0.5)
         DrawEx.TextAlpha(FONT, c.title, small, bx, by - 26 * sc, barW, 18 * sc, 0.89, 0.91, 0.93, alpha, 1, 0.5)
@@ -527,12 +537,12 @@ function LoadingScreen.draw()
     local step = c.finished and "Done" or c.stageLabel
         or c.steps[math.min(#c.steps, math.floor(share / 0.92 * #c.steps) + 1)]
     DrawEx.TextAlpha(FONT_LABEL, string.format("%s · %d%%", step, math.floor(share * 100 + 0.5)):upper(),
-        math.floor(10 * sc + 0.5), 0, by + 12 * sc, w, 16 * sc, 0.55, 0.58, 0.62, alpha, 0.5, 0.5)
+        scaledPx(10, sc), 0, by + 12 * sc, w, 16 * sc, DIM.r, DIM.g, DIM.b, alpha, 0.5, 0.5)
 
     -- A tip (or the destination's note), at the bottom
-    local tipSize = math.max(13, math.floor(15 * sc + 0.5))
-    DrawEx.TextAlpha(FONT, c.tip or "", tipSize, w * 0.12, h - 64 * sc - 2 * tipSize, w * 0.76, 2 * tipSize,
-        0.55, 0.58, 0.62, alpha, 0.5, 0.5)
+    local tipSize = math.max(13, scaledPx(15, sc))
+    DrawEx.TextWrapped(FONT, c.tip or "", tipSize, w * 0.12, h - 64 * sc - 2 * tipSize, w * 0.76, 2 * tipSize,
+        DIM.r, DIM.g, DIM.b, alpha, 0.5, 0.5, 2)
 end
 
 return LoadingScreen
