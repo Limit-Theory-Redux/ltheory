@@ -18,8 +18,9 @@ local Loaded = {}
 ---@overload fun(name: "Modules.NPC.FactionRanks"): FactionRanks|nil
 ---@overload fun(name: "Modules.Exploration.Managers.ResourceZones"): ResourceZones|nil
 ---@overload fun(name: "Modules.Exploration.Managers.SalvageSites"): SalvageSites|nil
+---@alias LoadedModule LoadingScreen|Hulls|Items|Attrition|GalaxyEconomy|Demand|MarketEvents|PlayerCargo|StationEquity|StationTradeSystem|Reputation|Polities|FactionRanks|ResourceZones|SalvageSites
 ---@param name string
----@return TableVal|nil
+---@return LoadedModule|nil
 function Loaded.get(name)
     return package.loaded[name]
 end
