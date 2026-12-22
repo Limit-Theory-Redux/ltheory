@@ -29,6 +29,7 @@ return function(MeridianClass, D)
     local Hulls = require("Shared.Registries.Hulls")
     local Units = require("Shared.Units")
     local Copy = require("Shared.Copy")
+    local StateMachine = require("Shared.Helpers.StateMachine")
     local ShipModels = require("Shared.Gen.Models.ShipModels")
     local WeaponClassData = require("Shared.Data.WeaponClassData")
     local TurretHitModel = require("Modules.Constructs.Systems.TurretHitModel")
@@ -70,17 +71,219 @@ local AIM_CONE = math.rad(20)
 ---@field lance? "moon"|"planet"
 ---@field rock MiningRock
 
----@class MiningJob
----@field mountId string
----@field rock MineableRockInfo
----@field progress number
+---@enum HarvestState
+local HarvestState = {
+    Idle            = "idle",
+    Mining          = "mining",
+    Carving         = "carving",
+    LanceDeploy     = "lance_deploy",
+    LanceFiring     = "lance_firing",
+    LanceRelease    = "lance_release",
+    SalvageWreck    = "salvage_wreck",
+    SalvageCanister = "salvage_canister",
+    Scoop           = "scoop",
+    Collector       = "collector",
+}
+
+local HARVEST_TRANSITIONS = {
+    [HarvestState.Idle] = {
+        [HarvestState.Mining]          = true,
+        [HarvestState.Carving]         = true,
+        [HarvestState.LanceDeploy]     = true,
+        [HarvestState.SalvageWreck]    = true,
+        [HarvestState.SalvageCanister] = true,
+        [HarvestState.Scoop]           = true,
+        [HarvestState.Collector]       = true,
+    },
+    [HarvestState.Mining]          = { [HarvestState.Idle] = true },
+    [HarvestState.Carving]         = { [HarvestState.Idle] = true },
+    [HarvestState.LanceDeploy]     = { [HarvestState.LanceFiring] = true, [HarvestState.LanceRelease] = true, [HarvestState.Idle] = true },
+    [HarvestState.LanceFiring]     = { [HarvestState.LanceRelease] = true, [HarvestState.Idle] = true },
+    [HarvestState.LanceRelease]    = { [HarvestState.Idle] = true, [HarvestState.LanceDeploy] = true },
+    [HarvestState.SalvageWreck]    = { [HarvestState.Idle] = true },
+    [HarvestState.SalvageCanister] = { [HarvestState.Idle] = true },
+    [HarvestState.Scoop]           = { [HarvestState.Idle] = true },
+    [HarvestState.Collector]       = { [HarvestState.Idle] = true },
+}
+
+---@class (exact) HarvestJob
+---@field mountId? string
+---@field progress? number
 ---@field gained? number
----@field lance? boolean
+---@field rock? MineableRockInfo
 ---@field deploy? number
----@field carve? boolean
+---@field releaseLeft? number
 ---@field carveStage? integer
 ---@field kitItemId? integer
 ---@field carvePos? Position|NpcPoint
+---@field hulk? SalvageHulk
+---@field canister? LootCanister
+---@field zone? ResourceZone
+---@field label? string
+---@field cycle? number
+
+---@class (exact) StopHarvestingOpts
+---@field force? boolean
+---@field why? string|nil
+---@field color? ColorLike|nil
+
+---@param self Meridian
+---@return StateMachine
+local function harvestFsm(self)
+    if not self._harvestFsm then
+        self._harvestFsm = StateMachine.new("Harvesting", HarvestState.Idle, HARVEST_TRANSITIONS)
+    end
+    return self._harvestFsm
+end
+
+--- Current harvesting state machine state.
+---@return HarvestState
+function Meridian:harvestState()
+    return harvestFsm(self):get()
+end
+
+--- Active harvesting job payload, or nil when idle.
+---@return HarvestJob|nil
+function Meridian:activeHarvestJob()
+    return self._harvestJob
+end
+
+--- Whether a mining laser, cavern bore, or lunar/planetary lance is currently active.
+---@return boolean
+function Meridian:isMining()
+    local state = self:harvestState()
+    return state == HarvestState.Mining
+        or state == HarvestState.Carving
+        or state == HarvestState.LanceDeploy
+        or state == HarvestState.LanceFiring
+end
+
+--- Whether a salvage tractor beam (wreck or canister) is currently active.
+---@return boolean
+function Meridian:isSalvaging()
+    local state = self:harvestState()
+    return state == HarvestState.SalvageWreck
+        or state == HarvestState.SalvageCanister
+end
+
+--- Whether a Nebula Siphon is currently active.
+---@return boolean
+function Meridian:isScooping()
+    return self:harvestState() == HarvestState.Scoop
+end
+
+--- Whether a Sunwell Collector is currently active.
+---@return boolean
+function Meridian:isCollecting()
+    return self:harvestState() == HarvestState.Collector
+end
+
+--- Active mining/carving/lance job payload, or nil when not mining.
+---@return HarvestJob|nil
+function Meridian:miningJobInfo()
+    return self:isMining() and self._harvestJob or nil
+end
+
+--- Active salvage/tractor job payload, or nil when not salvaging.
+---@return HarvestJob|nil
+function Meridian:salvageJobInfo()
+    return self:isSalvaging() and self._harvestJob or nil
+end
+
+--- Active Nebula Siphon job payload, or nil when not scooping.
+---@return HarvestJob|nil
+function Meridian:scoopJobInfo()
+    return self:isScooping() and self._harvestJob or nil
+end
+
+--- Active Sunwell Collector job payload, or nil when not collecting.
+---@return HarvestJob|nil
+function Meridian:collectorJobInfo()
+    return self:isCollecting() and self._harvestJob or nil
+end
+
+--- Whether harvesting must abort right now (docked, map open, jumping,
+--- departing into a jump, or dead).
+---@return boolean
+function Meridian:shouldAbortHarvesting()
+    return self.docked ~= nil
+        or self.mapMode ~= 0
+        or self.jump ~= nil
+        or self.jumpDepart ~= nil
+        or self.playerDead ~= nil
+end
+
+--- Stop any active harvesting tool and transition into `state` with `job`.
+--- Returns false if the ship is still waiting for a lance anchor to release.
+---@param state HarvestState
+---@param job HarvestJob
+---@param why string
+---@return boolean
+function Meridian:beginHarvestState(state, job, why)
+    local fsm = harvestFsm(self)
+    local current = fsm:get()
+    if current ~= HarvestState.Idle
+        and not (current == HarvestState.LanceRelease and state == HarvestState.LanceDeploy) then
+        self:stopAllHarvesting()
+        current = fsm:get()
+    end
+    if current == HarvestState.LanceRelease and state ~= HarvestState.LanceDeploy then
+        self:blocked("Wait for the lance anchor to release.")
+        return false
+    end
+    if not fsm:to(state, why) then
+        return false
+    end
+    self._harvestJob = job
+    return true
+end
+
+--- Unified teardown entry point for all harvesting tools.
+--- Voluntary stops during an active lance enter `lance_release` for
+--- `Config.game.moons.releaseSeconds`; forced stops (`force = true`) skip
+--- `lance_release`, clear `player:setFacing(nil)` immediately, transition
+--- straight to `idle`, and suppress stop notifications.
+---@param opts StopHarvestingOpts|nil
+function Meridian:stopAllHarvesting(opts)
+    local force = opts ~= nil and opts.force == true
+    local why = not force and opts and opts.why or nil
+    local color = opts and opts.color or nil
+    local fsm = harvestFsm(self)
+    local state = fsm:get()
+
+    MiningBeam:stop()
+
+    if force then
+        if self.player then self.player:setFacing(nil) end
+        self._harvestJob = nil
+        if state ~= HarvestState.Idle then
+            fsm:to(HarvestState.Idle, "forced stop")
+        end
+        return
+    end
+
+    if state == HarvestState.LanceDeploy or state == HarvestState.LanceFiring then
+        -- The anchor takes a moment to let go (updateLanceRelease)
+        local secs = Config.game.moons.releaseSeconds
+        self._harvestJob = { releaseLeft = secs }
+        fsm:to(HarvestState.LanceRelease, why or "lance stopped")
+        if why then
+            why = string.format("%s Releasing the anchor (%ds).", why, math.floor(secs + 0.5))
+            self:notify(why, color or { 0.75, 0.8, 0.85 })
+        end
+        return
+    end
+
+    if state == HarvestState.LanceRelease then
+        return
+    end
+
+    self._harvestJob = nil
+    if state ~= HarvestState.Idle then
+        fsm:to(HarvestState.Idle, why or "stopped")
+    end
+    if why then self:notify(why, color or { 0.75, 0.8, 0.85 }) end
+end
 
 --- The rocks within the laser's reach (spawned asteroid infos), nearest first.
 ---@param reachScale number|nil
@@ -258,12 +461,14 @@ end
 ---@param dt number
 function Meridian:updateMining(dt)
     if not self:isTravelGame() then return end
-    self:updateLanceRelease(dt)
-    if self.docked or self.mapMode ~= 0 or self.jump then
-        if self.miningJob then self:stopMining() end
+    if self:shouldAbortHarvesting() then
+        local force = self.playerDead ~= nil or self.jump ~= nil or self.jumpDepart ~= nil or self.docked ~= nil
+        self:stopAllHarvesting(force and { force = true } or nil)
+        self:updateLanceRelease(dt)
         self.miningTarget, self.miningScan = nil, nil
         return
     end
+    self:updateLanceRelease(dt)
     -- What is in reach, for the HUD: looking walks the spawned asteroids, so
     -- a few times a second, not once a frame
     self.miningScan = (self.miningScan or 0) - dt
@@ -274,11 +479,20 @@ function Meridian:updateMining(dt)
             or self:miningMount(nil, "moon") and self:moonInReach() or nil
     end
 
-    if not self.miningJob then return end
-    local job = self.miningJob
+    local state = self:harvestState()
+    if state ~= HarvestState.Mining
+        and state ~= HarvestState.Carving
+        and state ~= HarvestState.LanceDeploy
+        and state ~= HarvestState.LanceFiring then
+        return
+    end
+    local job = self._harvestJob
+    if not job then return end
+    local isLance = state == HarvestState.LanceDeploy or state == HarvestState.LanceFiring
+    local isCarve = state == HarvestState.Carving
     MiningBeam:update(dt)
     -- The lance holds the ship where it anchored: no drifting off the line
-    if job.lance then self:holdAnchor() end
+    if isLance then self:holdAnchor() end
     -- The laser has to still be there, and the rock still in reach with
     -- something left in it
     local def, _ = self:miningMount(job.mountId)
@@ -298,16 +512,18 @@ function Meridian:updateMining(dt)
         return
     end
     local hold = PlayerCargo:get()
-    if not job.carve and hold:getRoomFor(info.rock.itemId) < 1 then
+    if not isCarve and hold:getRoomFor(info.rock.itemId) < 1 then
         self:stopMining("Mining stopped: the hold is full.", { 1.0, 0.4, 0.3 })
         ShipVoice.play("cargo_full")
         return
     end
 
     -- Anchoring and charging: the beam comes on when that is done
-    if job.lance and job.deploy > 0 then
-        job.deploy = job.deploy - dt
-        if job.deploy <= 0 then
+    if state == HarvestState.LanceDeploy then
+        local deploy = (job.deploy or 0) - dt
+        job.deploy = deploy
+        if deploy <= 0 then
+            harvestFsm(self):to(HarvestState.LanceFiring, "lance deploy complete")
             MiningBeam:start(self.playerShip, info.entity, function()
                 return self:bowMuzzle() or self:mountPosition(job.mountId)
             end, "lance", true)
@@ -317,9 +533,10 @@ function Meridian:updateMining(dt)
 
     -- Cavern Bore: structural plasma-arc excavation of a belt asteroid into a player Asteroid Hideout
     local cycle = self:miningCycle(def)
-    job.progress = job.progress + dt
-    if job.carve then
-        local frac = math.min(1, job.progress / math.max(cycle, 0.1))
+    local progress = (job.progress or 0) + dt
+    job.progress = progress
+    if isCarve then
+        local frac = math.min(1, progress / math.max(cycle, 0.1))
         local stage = math.floor(frac * 4)
         if stage > (job.carveStage or 0) and stage < 4 then
             job.carveStage = stage
@@ -333,7 +550,7 @@ function Meridian:updateMining(dt)
             self:notify(string.format("Cavern Bore: excavating interior tunnel — %d%%", stage * 25),
                 { 1.0, 0.72, 0.32 })
         end
-        if job.progress >= cycle then
+        if progress >= cycle then
             self:completeCarveHideout(job)
         end
         return
@@ -341,7 +558,7 @@ function Meridian:updateMining(dt)
 
     -- A cycle at a time: at the end of each the cut ore goes into the hold,
     -- and the next cycle starts on its own
-    if job.progress < cycle then return end
+    if progress < cycle then return end
     job.progress = 0
     ---@type integer
     local want = math.min(def.tool.units or 1, math.floor(info.rock.yield), hold:getRoomFor(info.rock.itemId))
@@ -414,7 +631,7 @@ end
 --- given.
 ---@param itemId integer|nil
 function Meridian:miningCycle(def, itemId)
-    local job = self.miningJob
+    local job = self:miningJobInfo()
     itemId = itemId or (job and job.rock and job.rock.rock and job.rock.rock.itemId)
     ---@type number
     local cycle = (def.tool.cycle or 1) / math.max(0.1, self:fitStat("miningRate", 1))
@@ -453,7 +670,6 @@ end
 --- anchor lets go (`releaseSeconds`, Meridian:updateLanceRelease).
 ---@param info MineableRockInfo the body (moonInfo, planetInfo)
 function Meridian:lockLance(info)
-    self.lanceRelease = nil
     if not self.player then return end
     self.player:setFacing(function()
         local ship = self.playerShip
@@ -476,13 +692,17 @@ end
 --- nose on the body, for `releaseSeconds`, then the helm is the pilot's.
 ---@param dt number
 function Meridian:updateLanceRelease(dt)
-    if not self.lanceRelease then return end
-    self.lanceRelease = self.lanceRelease - dt
-    if self.lanceRelease > 0 then
+    local fsm = harvestFsm(self)
+    if not fsm:is(HarvestState.LanceRelease) then return end
+    local job = self._harvestJob
+    local left = ((job and job.releaseLeft) or 0) - dt
+    if job then job.releaseLeft = left end
+    if left > 0 then
         self:holdAnchor()
         return
     end
-    self.lanceRelease = nil
+    self._harvestJob = nil
+    fsm:to(HarvestState.Idle, "anchor released")
     if self.player then self.player:setFacing(nil) end
     self:notify("Anchor released: the helm is yours.", { 0.78, 1.0, 0.86 })
 end
@@ -569,7 +789,7 @@ end
 --- rock, or the nearest in reach (which it then targets).
 ---@param mountId string|nil the laser's mount (nil: the first mining laser)
 function Meridian:toggleMining(mountId)
-    if self.miningJob then
+    if self:isMining() then
         self:stopMining("Mining stopped.")
         return
     end
@@ -639,8 +859,9 @@ function Meridian:toggleMining(mountId)
         ShipVoice.play("cargo_full")
         return
     end
-    if self.salvageJob then self:stopSalvage() end
-    self.miningJob = { mountId = mountId, rock = info, progress = 0 }
+    if not self:beginHarvestState(HarvestState.Mining, { mountId = mountId, rock = info, progress = 0 }, "mining started") then
+        return
+    end
     MiningBeam:start(self.playerShip, info.entity, function()
         return self:mountPosition(mountId)
     end, "mining", false)
@@ -696,17 +917,17 @@ function Meridian:startCarve(mountId, target)
         end
     end
 
-    if self.salvageJob then self:stopSalvage() end
-    if self.rockTarget ~= info then self:targetRock(info.entity) end
-    self.miningJob = {
+    if not self:beginHarvestState(HarvestState.Carving, {
         mountId = mountId,
         rock = info,
         progress = 0,
-        carve = true,
         carveStage = 0,
         kitItemId = kitDef.id,
         carvePos = rockPos,
-    }
+    }, "carve started") then
+        return
+    end
+    if self.rockTarget ~= info then self:targetRock(info.entity) end
     MiningBeam:start(self.playerShip, info.entity, function()
         return self:mountPosition(mountId)
     end, "lance", false)
@@ -717,7 +938,7 @@ end
 
 --- Finish structural carving: consume the Hideout Anchor Kit, clear the host rock,
 --- deploy and spawn the player's permanent carved-cave Asteroid Hideout.
----@param job MiningJob
+---@param job HarvestJob
 function Meridian:completeCarveHideout(job)
     local info = job.rock
     local kitId = job.kitItemId
@@ -831,9 +1052,15 @@ function Meridian:startLance(mountId, kind, target)
         ShipVoice.play("cargo_full")
         return
     end
-    if self.salvageJob then self:stopSalvage() end
+    if not self:beginHarvestState(HarvestState.LanceDeploy, {
+        mountId = mountId,
+        rock = info,
+        progress = 0,
+        deploy = cfg.deploySeconds,
+    }, "lance deploy started") then
+        return
+    end
     if self.rockTarget ~= info then self:targetRock(info.entity) end
-    self.miningJob = { mountId = mountId, rock = info, progress = 0, lance = true, deploy = cfg.deploySeconds }
     self:holdAnchor()
     self:lockLance(info)
     FeedbackCue.emit("harvest_engage")
@@ -874,15 +1101,8 @@ end
 ---@param why string|nil
 ---@param color number[]|nil
 function Meridian:stopMining(why, color)
-    if self.miningJob and self.miningJob.lance then
-        -- The anchor takes a moment to let go (updateLanceRelease)
-        local secs = Config.game.moons.releaseSeconds
-        self.lanceRelease = secs
-        if why then why = string.format("%s Releasing the anchor (%ds).", why, math.floor(secs + 0.5)) end
-    end
-    self.miningJob = nil
-    MiningBeam:stop()
-    if why then self:notify(why, color or { 0.75, 0.8, 0.85 }) end
+    if not self:isMining() then return end
+    self:stopAllHarvesting({ why = why, color = color })
 end
 
 ------------------------------------------------------------------------------
@@ -936,7 +1156,7 @@ end
 --- currently selected Overview entry if it is a canister).
 ---@param shipPos Position|nil
 ---@param scan number
----@return { entity: Entity, body: RigidBody, empty?: boolean, pickupDelay?: number, contents?: unknown[] }|nil canister
+---@return LootCanister|nil canister
 local function findTractorCanister(shipPos, scan)
     local LootSystem = require("Modules.Economy.Systems.LootSystem")
     local canisters = LootSystem.canisters or {}
@@ -962,8 +1182,9 @@ end
 --- Start or stop the Tractor Beam Mk I on the given mount (action bar slot).
 ---@param mountId string|nil
 function Meridian:toggleSalvage(mountId)
-    if self.salvageJob then
-        self:stopSalvage(self.salvageJob.canister and "Tractor beam disengaged." or "Salvaging stopped.")
+    if self:isSalvaging() then
+        local isCanister = self:harvestState() == HarvestState.SalvageCanister
+        self:stopSalvage(isCanister and "Tractor beam disengaged." or "Salvaging stopped.")
         return
     end
     if self.docked then
@@ -988,9 +1209,14 @@ function Meridian:toggleSalvage(mountId)
     end
 
     if selCanister then
-        if self.miningJob then self:stopMining() end
+        if not self:beginHarvestState(HarvestState.SalvageCanister, {
+            mountId = mountId,
+            canister = selCanister,
+            progress = 0,
+        }, "tractor canister started") then
+            return
+        end
         selCanister.pickupDelay = 0
-        self.salvageJob = { mountId = mountId, canister = selCanister, progress = 0 }
         MiningBeam:start(self.playerShip, selCanister.entity, function()
             return self:mountPosition(mountId)
         end, "salvage")
@@ -1010,8 +1236,13 @@ function Meridian:toggleSalvage(mountId)
     end
     hulk = hulk or SalvageSites:nearestHulk(shipPos, scan)
     if hulk then
-        if self.miningJob then self:stopMining() end
-        self.salvageJob = { mountId = mountId, hulk = hulk, progress = 0 }
+        if not self:beginHarvestState(HarvestState.SalvageWreck, {
+            mountId = mountId,
+            hulk = hulk,
+            progress = 0,
+        }, "salvage wreck started") then
+            return
+        end
         MiningBeam:start(self.playerShip, hulk.entity, function()
             return self:mountPosition(mountId)
         end, "salvage")
@@ -1022,9 +1253,14 @@ function Meridian:toggleSalvage(mountId)
     -- Fallback: tractor-pull the nearest jettisoned cargo / loot canister in reach
     local canister = findTractorCanister(shipPos, scan)
     if canister then
-        if self.miningJob then self:stopMining() end
+        if not self:beginHarvestState(HarvestState.SalvageCanister, {
+            mountId = mountId,
+            canister = canister,
+            progress = 0,
+        }, "tractor canister started") then
+            return
+        end
         canister.pickupDelay = 0
-        self.salvageJob = { mountId = mountId, canister = canister, progress = 0 }
         MiningBeam:start(self.playerShip, canister.entity, function()
             return self:mountPosition(mountId)
         end, "salvage")
@@ -1039,9 +1275,8 @@ end
 ---@param why string|nil
 ---@param color number[]|nil
 function Meridian:stopSalvage(why, color)
-    self.salvageJob = nil
-    MiningBeam:stop()
-    if why then self:notify(why, color or { 0.75, 0.8, 0.85 }) end
+    if not self:isSalvaging() then return end
+    self:stopAllHarvesting({ why = why, color = color })
 end
 
 --- Each frame: advance active Tractor Beam Mk I cycle and update SalvageSites.
@@ -1049,11 +1284,13 @@ end
 function Meridian:updateSalvage(dt)
     if not self:isTravelGame() then return end
     SalvageSites:update(self, dt)
-    if self.docked or self.mapMode ~= 0 or self.jump then
-        if self.salvageJob then self:stopSalvage() end
+    if self:shouldAbortHarvesting() then
+        if self:isSalvaging() then self:stopAllHarvesting() end
         return
     end
-    local job = self.salvageJob
+    local state = self:harvestState()
+    if state ~= HarvestState.SalvageWreck and state ~= HarvestState.SalvageCanister then return end
+    local job = self._harvestJob
     if not job then return end
     MiningBeam:update(dt)
     local def = self:salvageMount(job.mountId)
@@ -1063,9 +1300,9 @@ function Meridian:updateSalvage(dt)
     end
 
     -- Cargo canister tractor-pull mode: reel the canister smoothly toward the ship
-    if job.canister then
+    if state == HarvestState.SalvageCanister then
         local c = job.canister
-        if c.empty or not c.entity or not c.entity:isValid() or not c.body then
+        if not c or c.empty or not c.entity or not c.entity:isValid() or not c.body then
             self:stopSalvage(nil)
             return
         end
@@ -1089,7 +1326,7 @@ function Meridian:updateSalvage(dt)
             local tr = c.entity:get(PhysicsComponents.Transform)
             if tr then tr:setPos(np) end
         end
-        job.progress = (job.progress + dt) % 1.0
+        job.progress = ((job.progress or 0) + dt) % 1.0
         return
     end
 
@@ -1103,8 +1340,9 @@ function Meridian:updateSalvage(dt)
         return
     end
     local cycle = self:salvageCycle(def)
-    job.progress = job.progress + dt
-    if job.progress < cycle then return end
+    local progress = (job.progress or 0) + dt
+    job.progress = progress
+    if progress < cycle then return end
     job.progress = 0
     local before = hulk.charges
     SalvageSites:salvageCycle(self, hulk, def.tool.units or 1)
@@ -1143,7 +1381,7 @@ end
 function Meridian:toggleScoop(mountId)
     local def, id = self:toolMountOfKind("scoop", mountId)
     local label = (def and def.displayName) or "Nebula Siphon"
-    if self.scoopJob then
+    if self:isScooping() then
         self:stopScoop(label .. " disengaged.")
         return
     end
@@ -1160,7 +1398,14 @@ function Meridian:toggleScoop(mountId)
         self:blocked("Fly into a gas cloud to run the " .. label .. ".")
         return
     end
-    self.scoopJob = { mountId = id, zone = zone, progress = 0, label = label }
+    if not self:beginHarvestState(HarvestState.Scoop, {
+        mountId = id,
+        zone = zone,
+        progress = 0,
+        label = label,
+    }, "scoop started") then
+        return
+    end
     FeedbackCue.emit("scoop_engage")
     self:notify(string.format("%s active in %s (%s) - drift/orbit for faster intake.",
         label, zone.name, zone.primaryItem), zone.color)
@@ -1169,15 +1414,15 @@ end
 ---@param why string?
 ---@param color ColorLike|nil
 function Meridian:stopScoop(why, color)
-    self.scoopJob = nil
-    if why then self:notify(why, color or { 0.75, 0.8, 0.85 }) end
+    if not self:isScooping() then return end
+    self:stopAllHarvesting({ why = why, color = color })
 end
 
 ---@param mountId string?
 function Meridian:toggleCollector(mountId)
     local def, id = self:toolMountOfKind("collector", mountId)
     local label = (def and def.displayName) or "Sunwell Collector"
-    if self.collectorJob then
+    if self:isCollecting() then
         self:stopCollector(label .. " disengaged.")
         return
     end
@@ -1194,7 +1439,14 @@ function Meridian:toggleCollector(mountId)
         self:blocked("Fly into a pulsar or radiation zone to run the " .. label .. ".")
         return
     end
-    self.collectorJob = { mountId = id, zone = zone, progress = 0, label = label }
+    if not self:beginHarvestState(HarvestState.Collector, {
+        mountId = id,
+        zone = zone,
+        progress = 0,
+        label = label,
+    }, "collector started") then
+        return
+    end
     FeedbackCue.emit("collector_engage")
     self:notify(string.format("%s running in %s: it wears down your shields.", label, zone.name), zone.color)
 end
@@ -1202,8 +1454,8 @@ end
 ---@param why string?
 ---@param color ColorLike|nil
 function Meridian:stopCollector(why, color)
-    self.collectorJob = nil
-    if why then self:notify(why, color or { 0.75, 0.8, 0.85 }) end
+    if not self:isCollecting() then return end
+    self:stopAllHarvesting({ why = why, color = color })
 end
 
 ---@param dt number
@@ -1213,17 +1465,20 @@ function Meridian:updateResourceHarvesting(dt)
     require("Modules.Exploration.Managers.UnstableAnomalies"):update(self, dt)
     -- Too close to the star burns
     require("Modules.Exploration.Managers.StarHazard"):update(self, dt)
-    if self.docked or self.mapMode ~= 0 or self.jump then
-        if self.scoopJob then self:stopScoop() end
-        if self.collectorJob then self:stopCollector() end
+    if self:shouldAbortHarvesting() then
+        if self:isScooping() or self:isCollecting() then
+            self:stopAllHarvesting()
+        end
         return
     end
+    local state = self:harvestState()
+    local job = self._harvestJob
+    if not job then return end
     local shipPos = self:shipPosition()
     local rate = math.max(0.1, self:fitStat("miningRate", 1))
 
     -- Nebula Siphon job
-    if self.scoopJob then
-        local job = self.scoopJob
+    if state == HarvestState.Scoop then
         local def = self:toolMountOfKind("scoop", job.mountId)
         local label = (def and def.displayName) or job.label or "Nebula Siphon"
         local zone = ResourceZones:activeGasZone(shipPos)
@@ -1244,8 +1499,9 @@ function Meridian:updateResourceHarvesting(dt)
             ---@type number
             local cycle = (def.tool.cycle or 1) / (rate * moveMult)
             job.cycle = cycle
-            job.progress = job.progress + dt
-            if job.progress >= cycle then
+            local progress = (job.progress or 0) + dt
+            job.progress = progress
+            if progress >= cycle then
                 job.progress = 0
                 local ok, took = ResourceZones:scoopCycle(self, zone, def.tool.units or 2)
                 job.gained = (job.gained or 0) + (took or 0)
@@ -1255,11 +1511,8 @@ function Meridian:updateResourceHarvesting(dt)
                 end
             end
         end
-    end
-
-    -- Sunwell Collector job
-    if self.collectorJob then
-        local job = self.collectorJob
+    elseif state == HarvestState.Collector then
+        -- Sunwell Collector job
         local def = self:toolMountOfKind("collector", job.mountId)
         local label = (def and def.displayName) or job.label or "Sunwell Collector"
         local zone, intensity = ResourceZones:activeRadiationZone(shipPos)
@@ -1272,8 +1525,9 @@ function Meridian:updateResourceHarvesting(dt)
             ---@type number
             local cycle = (def.tool.cycle or 1) / (rate * (0.75 + 0.25 * intensity))
             job.cycle = cycle
-            job.progress = job.progress + dt
-            if job.progress >= cycle then
+            local progress = (job.progress or 0) + dt
+            job.progress = progress
+            if progress >= cycle then
                 job.progress = 0
                 local ok, took = ResourceZones:collectCycle(self, zone, def.tool.units or 2, intensity)
                 job.gained = (job.gained or 0) + (took or 0)
@@ -1303,76 +1557,97 @@ end
 ---@field color number[] { r, g, b } the tool's colour
 
 --- What the running harvesting tool is doing, for the HUD readout; nil when
---- no tool runs. One at a time: mining, salvage, the siphon, the collector.
+--- no tool runs. Dispatches on the single harvesting StateMachine state.
 ---@return HarvestStatus|nil
 function Meridian:harvestStatus()
-    local job = self.miningJob
-    if job and job.rock and job.rock.rock then
-        local info, rock = job.rock, job.rock.rock
-        local def = self:miningMount(job.mountId)
-        local cyc = def and self:miningCycle(def) or 1
-        local known = self:knowsRock(info)
-        return {
-            kind = info.planet and "Planet" or info.moon and "Moon" or "Asteroid",
-            source = known and rock.item or "Unsurveyed",
-            item = known and rock.item or "Ore",
-            left = math.floor(rock.yield),
-            sourceFrac = rock.yield / math.max(1, rock.yieldMax or rock.yield),
-            cycle = math.min(1, job.progress / cyc),
-            remaining = math.max(0, cyc - job.progress),
-            gained = job.gained or 0,
-            charging = (job.lance and job.deploy > 0)
-                and math.min(1, 1 - job.deploy / Config.game.moons.deploySeconds) or nil,
-            color = info.lance and { 0.78, 1.0, 0.86 } or { 1.0, 0.62, 0.30 },
-        }
+    local state = self:harvestState()
+    local job = self._harvestJob
+    if not job or state == HarvestState.Idle or state == HarvestState.LanceRelease then
+        return nil
     end
-    job = self.salvageJob
-    if job and job.canister then
+
+    if state == HarvestState.Mining
+        or state == HarvestState.Carving
+        or state == HarvestState.LanceDeploy
+        or state == HarvestState.LanceFiring then
+        local info = job.rock
+        local rock = info and info.rock
+        if info and rock then
+            local def = self:miningMount(job.mountId)
+            local cyc = def and self:miningCycle(def) or 1
+            local progress = job.progress or 0
+            local known = self:knowsRock(info)
+            local deploy = job.deploy or 0
+            return {
+                kind = info.planet and "Planet" or info.moon and "Moon" or "Asteroid",
+                source = known and rock.item or "Unsurveyed",
+                item = known and rock.item or "Ore",
+                left = math.floor(rock.yield),
+                sourceFrac = rock.yield / math.max(1, rock.yieldMax or rock.yield),
+                cycle = math.min(1, progress / cyc),
+                remaining = math.max(0, cyc - progress),
+                gained = math.floor(job.gained or 0),
+                charging = (state == HarvestState.LanceDeploy and deploy > 0)
+                    and math.min(1, 1 - deploy / Config.game.moons.deploySeconds) or nil,
+                color = info.lance and { 0.78, 1.0, 0.86 } or { 1.0, 0.62, 0.30 },
+            }
+        end
+        return nil
+    elseif state == HarvestState.SalvageCanister then
         local c = job.canister
-        local desc = require("Modules.Economy.Systems.LootSystem").describe(c.contents or {})
-        return {
-            kind = "CARGO",
-            source = desc ~= "" and desc or "Jettisoned Cargo",
-            item = "Pulling",
-            left = 1,
-            sourceFrac = 1,
-            cycle = job.progress or 0,
-            remaining = 0,
-            gained = 0,
-            color = { 0.30, 0.94, 0.86 },
-        }
-    end
-    if job and job.hulk then
+        if c then
+            local desc = require("Modules.Economy.Systems.LootSystem").describe(c.contents or {})
+            return {
+                kind = "CARGO",
+                source = desc ~= "" and desc or "Jettisoned Cargo",
+                item = "Pulling",
+                left = 1,
+                sourceFrac = 1,
+                cycle = job.progress or 0,
+                remaining = 0,
+                gained = 0,
+                color = { 0.30, 0.94, 0.86 },
+            }
+        end
+        return nil
+    elseif state == HarvestState.SalvageWreck then
         local hulk = job.hulk
-        local def = self:salvageMount(job.mountId)
-        local cyc = def and self:salvageCycle(def) or 1
-        return {
-            kind = "WRECK",
-            source = hulk.site and hulk.site.archetypeLabel or "Wreck",
-            item = "Salvage",
-            left = hulk.charges,
-            sourceFrac = hulk.charges / math.max(1, hulk.maxCharges or hulk.charges),
-            cycle = math.min(1, job.progress / cyc),
-            remaining = math.max(0, cyc - job.progress),
-            gained = job.gained or 0,
-            color = { 0.30, 0.94, 0.86 },
-        }
-    end
-    job = self.scoopJob or self.collectorJob
-    if job and job.zone then
+        if hulk then
+            local def = self:salvageMount(job.mountId)
+            local cyc = def and self:salvageCycle(def) or 1
+            local progress = job.progress or 0
+            return {
+                kind = "WRECK",
+                source = hulk.site and hulk.site.archetypeLabel or "Wreck",
+                item = "Salvage",
+                left = hulk.charges,
+                sourceFrac = hulk.charges / math.max(1, hulk.maxCharges or hulk.charges),
+                cycle = math.min(1, progress / cyc),
+                remaining = math.max(0, cyc - progress),
+                gained = math.floor(job.gained or 0),
+                color = { 0.30, 0.94, 0.86 },
+            }
+        end
+        return nil
+    elseif state == HarvestState.Scoop or state == HarvestState.Collector then
         local zone = job.zone
-        local cyc = job.cycle or 1
-        return {
-            kind = self.scoopJob and "CLOUD" or "ZONE",
-            source = zone.name or "Cloud",
-            item = zone.primaryItem or "Gas",
-            left = math.floor(zone.remaining or 0),
-            sourceFrac = (zone.remaining or 0) / math.max(1, zone.capacity or 1),
-            cycle = math.min(1, job.progress / cyc),
-            remaining = math.max(0, cyc - job.progress),
-            gained = job.gained or 0,
-            color = self.scoopJob and { 0.35, 0.85, 1.0 } or { 0.78, 0.38, 1.0 },
-        }
+        if zone then
+            local cyc = job.cycle or 1
+            local progress = job.progress or 0
+            local isScoop = state == HarvestState.Scoop
+            return {
+                kind = isScoop and "CLOUD" or "ZONE",
+                source = zone.name or "Cloud",
+                item = zone.primaryItem or "Gas",
+                left = math.floor(zone.remaining or 0),
+                sourceFrac = (zone.remaining or 0) / math.max(1, zone.capacity or 1),
+                cycle = math.min(1, progress / cyc),
+                remaining = math.max(0, cyc - progress),
+                gained = math.floor(job.gained or 0),
+                color = isScoop and { 0.35, 0.85, 1.0 } or { 0.78, 0.38, 1.0 },
+            }
+        end
+        return nil
     end
     return nil
 end
@@ -1490,52 +1765,56 @@ function Meridian:actionSlot(index)
     if kind == "mount" and type(where) == "string" then
         local def = loadout:getWeapon(where)
         if not def then return nil end
+        local state = self:harvestState()
+        local job = self._harvestJob
         if def.tool and def.tool.kind == "salvage" then
-            local job = self.salvageJob
-            local running = job ~= nil and job.mountId == where
+            local running = (state == HarvestState.SalvageWreck or state == HarvestState.SalvageCanister)
+                and job ~= nil and job.mountId == where
             local cyc = self:salvageCycle(def)
+            local progress = (running and job) and (job.progress or 0) or 0
             return fillActionSlot(
                 self, index, ref, def.displayName, "tool", true, running,
-                running and math.min(1, job.progress / cyc) or 0,
-                running and math.max(0, cyc - job.progress) or 0
+                running and math.min(1, progress / cyc) or 0,
+                running and math.max(0, cyc - progress) or 0
             )
         elseif def.tool and def.tool.kind == "scoop" then
-            local job = self.scoopJob
-            local running = job ~= nil and job.mountId == where
+            local running = state == HarvestState.Scoop and job ~= nil and job.mountId == where
             ---@type number
             local cyc = (def.tool.cycle or 1) / math.max(0.1, self:fitStat("miningRate", 1))
+            local progress = (running and job) and (job.progress or 0) or 0
             return fillActionSlot(
                 self, index, ref, def.displayName, "tool", true, running,
-                running and math.min(1, job.progress / cyc) or 0,
-                running and math.max(0, cyc - job.progress) or 0
+                running and math.min(1, progress / cyc) or 0,
+                running and math.max(0, cyc - progress) or 0
             )
         elseif def.tool and def.tool.kind == "collector" then
-            local job = self.collectorJob
-            local running = job ~= nil and job.mountId == where
+            local running = state == HarvestState.Collector and job ~= nil and job.mountId == where
             ---@type number
             local cyc = (def.tool.cycle or 1) / math.max(0.1, self:fitStat("miningRate", 1))
+            local progress = (running and job) and (job.progress or 0) or 0
             return fillActionSlot(
                 self, index, ref, def.displayName, "tool", true, running,
-                running and math.min(1, job.progress / cyc) or 0,
-                running and math.max(0, cyc - job.progress) or 0
+                running and math.min(1, progress / cyc) or 0,
+                running and math.max(0, cyc - progress) or 0
             )
         end
-        local job = self.miningJob
-        local running = job ~= nil and job.mountId == where
+        local running = self:isMining() and job ~= nil and job.mountId == where
         -- A lance anchoring: the charge fills the slot
-        if running and job.lance and job.deploy > 0 then
+        if running and job and state == HarvestState.LanceDeploy and (job.deploy or 0) > 0 then
             local total = Config.game.moons.deploySeconds
+            local deploy = job.deploy or 0
             return fillActionSlot(
                 self, index, ref, def.displayName, "tool", true, true,
-                math.min(1, 1 - job.deploy / total),
-                math.max(0, job.deploy)
+                math.min(1, 1 - deploy / total),
+                math.max(0, deploy)
             )
         end
         local miningCyc = running and self:miningCycle(def) or 1
+        local progress = (running and job) and (job.progress or 0) or 0
         return fillActionSlot(
             self, index, ref, def.displayName, "tool", true, running,
-            running and math.min(1, job.progress / miningCyc) or 0,
-            running and math.max(0, miningCyc - job.progress) or 0
+            running and math.min(1, progress / miningCyc) or 0,
+            running and math.max(0, miningCyc - progress) or 0
         )
     elseif kind == "module" and type(where) == "number" then
         local def = loadout:getModule(where)
