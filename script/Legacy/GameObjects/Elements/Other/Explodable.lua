@@ -1,18 +1,7 @@
 local Entity = require('Legacy.GameObjects.Entity')
 
-local rng = RNG.Create(1231)
-
 local function explode(self, source)
     if self:getOwner() then self:getOwner():removeAsset(self) end
-
-    Config.game.explosionSize = self.explosionSize
-    local root = self:getRoot()
-    for i = 1, 8 do
-        local p = self:getPos() + rng:getSphere():scale(8.0 * self:getScale() * rng:getExp() ^ (1.0 / 3.0))
-        local v = self:getVelocity()
-        local e = Entities.Effects.Explosion(p, v, min(0.0, 0.5 - rng:getExp()))
-        root:addChild(e)
-    end
 
     self:clearActions()
     self.explodable = false
@@ -25,8 +14,6 @@ function Entity:addExplodable()
     self.explodable = true
     --Log.Debug("Explodable: %s: self.explodable = %s, self:hasExplodable() = %s",
     --self:getName(), self.explodable, self:hasExplodable())
-
-    self.explosionSize = 64
 
     self:register(OldEvent.Destroyed, explode)
 end
