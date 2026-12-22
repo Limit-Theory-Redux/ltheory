@@ -11,7 +11,7 @@
 ---     gentle and big ones grow quickly.
 ---   - Each axis follows its own smooth wobble (three sines at unrelated
 ---     frequencies), scaled by the amount and the axis's maximum angle.
----@class CameraShake
+---@class (exact) CameraShake
 ---@field maxYaw number degrees at full shake
 ---@field maxPitch number degrees at full shake
 ---@field maxRoll number degrees at full shake

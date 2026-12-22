@@ -37,7 +37,7 @@ end
 --- ActionBinding Class
 ---------------------------
 
----@class DeviceBindings
+---@class (exact) DeviceBindings
 ---@field keyboard? (ControlBind|Button)[]
 ---@field mouse? (ControlBind|Button)[]
 ---@field gamepad? (ControlBind|Button)[]
@@ -51,7 +51,7 @@ end
 -- lists them in that order; Lua tables themselves don't keep it).
 local nextOrder = 0
 
----@class ActionBinding
+---@class (exact) ActionBinding
 ---@field deviceBindings DeviceBindings
 ---@field category ControlCategory
 ---@field order integer declaration order (see nextOrder)
@@ -74,7 +74,7 @@ local ActionBinding = Class("ActionBinding", function(self, deviceBindings)
     self.holdThreshold = digitalHoldThreshold
 end)
 
----@class ControlBind
+---@class (exact) ControlBind
 ---@field type integer|nil
 ---@field key Button|nil
 ---@field keys (Button|ControlBind)[]|nil

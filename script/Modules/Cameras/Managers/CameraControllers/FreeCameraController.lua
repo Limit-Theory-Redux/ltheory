@@ -4,7 +4,7 @@ local UIMouse = require("Input.UIMouse")
 local CursorManager    = require("Input.CursorManager")
 local UserSettings     = require("Shared.UserSettings")
 
----@class FreeCameraConfig
+---@class (exact) FreeCameraConfig
 ---@field moveSpeed? number
 ---@field fastMultiplier? number
 ---@field slowMultiplier? number
@@ -13,7 +13,7 @@ local UserSettings     = require("Shared.UserSettings")
 ---@field allowRoll? boolean
 ---@field smoothing? number
 
----@class FreeCameraController : CameraController
+---@class (exact) FreeCameraController : CameraController
 ---@field moveSpeed number
 ---@field fastMultiplier number
 ---@field slowMultiplier number

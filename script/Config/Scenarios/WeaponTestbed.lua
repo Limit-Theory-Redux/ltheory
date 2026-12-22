@@ -666,7 +666,7 @@ local function findAnchor(game)
     return best or ship
 end
 
----@class WeaponTestbedDrone
+---@class (exact) WeaponTestbedDrone
 ---@field slot integer
 ---@field phase number
 ---@field time? number
@@ -677,7 +677,7 @@ end
 ---@field health HealthComponent|nil
 ---@field defense DefenseComponent|nil
 
----@class WeaponTestbedData
+---@class (exact) WeaponTestbedData
 ---@field anchor Position
 ---@field drones WeaponTestbedDrone[]
 ---@field respawns? { slot: integer, time: number }[]

@@ -1,4 +1,4 @@
----@class InitFiles
+---@class (exact) InitFiles
 local InitFiles = {}
 
 ---@param commentTable string[]

@@ -1,4 +1,4 @@
----@class InspectCompatModule
+---@class (exact) InspectCompatModule
 ---@field math? table<string, unknown>
 ---@field string? table<string, unknown>
 ---@field table? table<string, unknown>
@@ -9,7 +9,15 @@ local _tl_compat; if (tonumber((_VERSION or ''):match('[%d.]*$')) or 0) < 5.3 th
 end
 ; local math = _tl_compat and _tl_compat.math or math; local string = _tl_compat and _tl_compat.string or string; local table =
     _tl_compat and _tl_compat.table or table
-    ---@class Inspect
+    ---@class (exact) Inspect
+    ---@field Options table<string, InspectVal>
+    ---@field _VERSION string
+    ---@field _URL string
+    ---@field _DESCRIPTION string
+    ---@field _LICENSE string
+    ---@field KEY table<string, InspectVal>
+    ---@field METATABLE table<string, InspectVal>
+    ---@field inspect fun(root: InspectVal, options?: { depth?: integer, newline?: string, indent?: string, process?: fun(item: InspectVal, path: InspectVal[]): InspectVal }): string
     ---@overload fun(root: unknown, options?: table<string, unknown>): string
     local inspect = { Options = {}, }
 
@@ -258,7 +266,7 @@ end
 
 
 
----@class Inspector
+---@class (exact) Inspector
 ---@field buf { [integer]: string, n: integer }
 ---@field ids table<InspectVal, integer>
 ---@field cycles table<table<InspectVal, InspectVal>, integer>

@@ -9,7 +9,12 @@
 ----------------------------------------------------------------------------]]
 --
 
----@class Namespace
+---@class (exact) Namespace
+---@field Inline fun(...)
+---@field Inject fun(...)
+---@field Load fun(path: string): ...
+---@field LoadInline fun(path: string): ...
+---@field LoadInject fun(...): ...
 local Namespace = {}
 
 ---@type table<table<string, TableVal>, table<string, string>>

@@ -1,6 +1,6 @@
 ---@alias SettingsValue boolean|number|integer
 
----@class SettingsEntry
+---@class (exact) SettingsEntry
 ---@field key string
 ---@field name string
 ---@field value SettingsValue

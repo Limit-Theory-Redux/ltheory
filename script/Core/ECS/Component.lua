@@ -1,7 +1,7 @@
 -- General Purpose Component Object
 ---@alias ComponentEventCallback fun(self: Component, ...: unknown)
 
----@class Component
+---@class (exact) Component
 ---@field guid uint64
 ---@field entityId EntityId
 ---@field componentName string|nil

@@ -3,7 +3,9 @@
   (presumably-accidental) reading from or writing to global variables.
 ----------------------------------------------------------------------------]]
 
----@class GlobalRestrict
+---@class (exact) GlobalRestrict
+---@field On fun()
+---@field Off fun()
 local GlobalRestrict = {}
 
 local GlobalMT = {}

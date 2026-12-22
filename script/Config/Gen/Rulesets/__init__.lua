@@ -20,7 +20,7 @@ return {
 
 ---@alias RuleValue number|string|boolean|table<TableKey, TableVal>
 
----@class Rule
+---@class (exact) Rule
 ---@field type GenRule
 ---@field name? string
 ---@field min? number
@@ -33,13 +33,13 @@ return {
 ---@field condition? Condition
 ---@field default? RuleValue
 
----@class Condition
+---@class (exact) Condition
 ---@field type GenCondition
 ---@field criteria? table<string, unknown>
 ---@field ranges? { min: number, max: number, minSize?: number, maxSize?: number, minTemp?: number, maxTemp?: number, minGravity?: number, maxGravity?: number, minWidth?: number, maxWidth?: number, minDensity?: number, maxDensity?: number, minDistance?: number, maxDistance?: number, minLuminosity?: number, maxLuminosity?: number, weights?: table<TableKey, number>, itemWeights?: table<integer, table<string, number>>, value?: RuleValue }[]
 ---@field types? table<string|integer, { min?: number, max?: number, chance?: number, value?: RuleValue, weights?: table<TableKey, number> }>
 
----@class Ruleset
+---@class (exact) Ruleset
 ---@field name string
 ---@field seed? integer
 ---@field starSystems StarSystemRules
@@ -53,31 +53,31 @@ return {
 ---@field moonZoneRadius? Rule
 ---@field overrides? { universe?: EntityOverride[], starSystem?: EntityOverride[], planet?: EntityOverride[] }
 
----@class EntityOverride
+---@class (exact) EntityOverride
 ---@field type string
 ---@field position? Position
 ---@field components? table<string, TableVal>
 
----@class StarSystemRules
+---@class (exact) StarSystemRules
 ---@field count Rule
 ---@field aspects { age: Rule, metallicity: Rule, stability: Rule, type?: Rule }
 
----@class StarRules
+---@class (exact) StarRules
 ---@field count Rule
 ---@field aspects { type: Rule, mass: Rule, luminosity: Rule, position?: Rule }
 
----@class PlanetRules
+---@class (exact) PlanetRules
 ---@field count Rule
 ---@field aspects { orbitRadius: Rule, size: Rule, type: Rule, atmosphere: Rule, asteroidRing: Rule, temperature: Rule, gravity: Rule, rotationPeriod: Rule, eccentricity: Rule, magneticField: Rule, inclination: Rule, planet?: Rule }
 
----@class MoonRules
+---@class (exact) MoonRules
 ---@field count Rule
 ---@field aspects { size: Rule, type: Rule, orbitalRadius: Rule, orbitRadius?: Rule, inclination: Rule }
 
----@class RingRules
+---@class (exact) RingRules
 ---@field count Rule
 ---@field aspects { composition: Rule, thickness: Rule, type?: Rule, density?: Rule, width?: Rule, orbitRadius?: Rule, inclination?: Rule }
 
----@class AsteroidBeltRules
+---@class (exact) AsteroidBeltRules
 ---@field count Rule
 ---@field aspects { density: Rule, composition: Rule, width: Rule, type?: Rule, orbitRadius?: Rule, inclination?: Rule }

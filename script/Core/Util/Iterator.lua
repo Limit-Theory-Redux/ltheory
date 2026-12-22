@@ -1,4 +1,4 @@
----@class Iterator
+---@class (exact) Iterator
 ---@generic T
 
 ---@generic K: TableKey, V: TableVal
@@ -17,7 +17,7 @@ function Iterator(t)
     end
 end
 
----@class IteratorIndexed
+---@class (exact) IteratorIndexed
 ---@generic T
 
 ---@generic K: TableKey, V: TableVal

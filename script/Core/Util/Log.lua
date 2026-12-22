@@ -2,7 +2,14 @@
                   Message logging functions.
 ----------------------------------------------------------------------------]]
 --
----@class Log
+---@class (exact) Log
+---@field traceOn boolean
+---@field debugOn boolean
+---@field Trace fun(...)
+---@field Debug fun(...)
+---@field Info fun(...)
+---@field Warn fun(...)
+---@field Error fun(...)
 local Log = {}
 
 -- The engine logs info and up unless RUST_LOG asks for more (logging.rs).

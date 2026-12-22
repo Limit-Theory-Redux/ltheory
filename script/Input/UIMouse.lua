@@ -13,7 +13,13 @@
 ---
 --- It lives here rather than in GameState.ui because everything in
 --- GameState.ui is written to user.ini, and this is per frame, not a setting.
----@class UIMouse
+---@class (exact) UIMouse
+---@field overPanel boolean the cursor is over an in-game panel
+---@field pending boolean a panel has claimed the mouse in the frame being drawn
+---@field overMarker boolean the cursor is over a marker in the view (UI/InteractMarkers)
+---@field beginFrame fun()
+---@field claim fun()
+---@field endFrame fun()
 local UIMouse = {
     ---@type boolean the cursor is over an in-game panel
     overPanel = false,
