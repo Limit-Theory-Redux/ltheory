@@ -4,11 +4,11 @@ local libphx = require('libphx').lib
 ---@param mt FfiMetatable<Matrix>
 function onDef_Matrix_t(_t, mt)
     function mt.__add(a, b)
-        return Core.ManagedObject(libphx.Matrix_Sum(a, b), libphx.Matrix_Free) --[[@as Matrix]]
+        return Core.ManagedObject(libphx.Matrix_Sum(a --[[@as Matrix]], b --[[@as Matrix]]), libphx.Matrix_Free) --[[@as Matrix]]
     end
 
     function mt.__mul(a, b)
-        return Core.ManagedObject(libphx.Matrix_Product(a, b), libphx.Matrix_Free) --[[@as Matrix]]
+        return Core.ManagedObject(libphx.Matrix_Product(a --[[@as Matrix]], b --[[@as Matrix]]), libphx.Matrix_Free) --[[@as Matrix]]
     end
 
     function mt.__index.mulBox(m, box)
@@ -59,9 +59,9 @@ function onDef_Matrix_t(_t, mt)
         return out
     end
 
-    function mt.__index.getRow(m)
+    function mt.__index.getRow(m, row)
         local out = Vec4f()
-        libphx.Matrix_GetRow(m, out)
+        libphx.Matrix_GetRow(m, row, out)
         return out
     end
 end

@@ -16,11 +16,11 @@ function onDef_Imm(t, _mt)
 
     --- `Imm.Image(tex, sampler, x, y, w, h, u0, v0, u1, v1, color)`
     t.Image = function(tex, sampler, x, y, w, h, u0, v0, u1, v1, color)
-        libphx.Imm_Image(Renderer, tex, sampler, x, y, w, h, u0, v0, u1, v1, color)
+        libphx.Imm_Image(Renderer, tex --[[@as Tex2D]], sampler --[[@as integer]], x, y, w, h, u0, v0, u1, v1, color)
     end
 
     t.Icon = function(tex, sampler, x, y, w, h, color)
-        libphx.Imm_Icon(Renderer, tex, sampler, x, y, w, h, color)
+        libphx.Imm_Icon(Renderer, tex --[[@as Tex2D]], sampler --[[@as integer]], x, y, w, h, color)
     end
 
     --- `Imm.Shape(Shape.Circle, x, y, w, h, color, a, b, c, d)`: `a..d` are the
@@ -50,16 +50,16 @@ function onDef_Imm(t, _mt)
     end
 
     t.Box3 = function(b)
-        libphx.Imm_Box3(Renderer, b)
+        libphx.Imm_Box3(Renderer, b --[[@as Box3f]])
     end
 
     --- Debug line of `width` pixels in camera-relative world space; depth
     --- tested unless `depth == false`.
     t.Line3 = function(p1, p2, color, width, depth)
-        libphx.Imm_Line3(Renderer, p1, p2, color, width, depth ~= false)
+        libphx.Imm_Line3(Renderer, p1 --[[@as Vec3f]], p2 --[[@as Vec3f]], color, width, depth ~= false)
     end
 
     t.Point3 = function(p, color, size, depth)
-        libphx.Imm_Point3(Renderer, p, color, size, depth ~= false)
+        libphx.Imm_Point3(Renderer, p --[[@as Vec3f]], color, size, depth ~= false)
     end
 end

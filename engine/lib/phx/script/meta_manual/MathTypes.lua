@@ -878,7 +878,7 @@ Quat = {}
 ---@field public getUp fun(self: Matrix): Vec3f
 ---@field public getForward fun(self: Matrix): Vec3f
 ---@field public getPos fun(self: Matrix): Vec3f
----@field public getRow fun(self: Matrix): Vec4f
+---@field public getRow fun(self: Matrix, row: integer): Vec4f
 ---@operator add(Matrix): Matrix
 ---@operator mul(Matrix): Matrix
 
