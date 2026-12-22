@@ -5,7 +5,8 @@
 -- - a world without seas has no rain, one without dust in its rules no storms, a dry one with it some;
 -- - mist thins as the star climbs;
 -- - clouds shade the ground under them and nowhere else, and a world without clouds has neither shade nor rain;
--- - the weather holds from one second to the next and has moved on after days.
+-- - the weather holds from one second to the next and has moved on after days, on a clock that has run for years
+--   too, and its clouds are drawn out no more by then than they were at first.
 local Application     = require('States.Application')
 local Cache           = require('Render.Cache')
 local Pipelines       = require('Render.Pipelines')
@@ -22,6 +23,8 @@ local SURFACE_RES = 256
 -- The hours of a year, for a year's rain at a rate an hour.
 local YEAR = 8766
 local DAY = 86400
+-- A clock that has run for some years.
+local LATE = 1234.5 * DAY
 
 ---The look of a terrain world with `over`'s values.
 local function world(over)
@@ -61,6 +64,7 @@ end
 
 ---The weather of `material`'s world at `time`, its star at the sine `mu` of its elevation: a list of places.
 local function weather(material, time, mu)
+    PlanetMaterials.weatherTime(material, time)
     local shader = Cache.Shader('fullscreen_ndc', 'gen/planet_weather_probe')
     local places = {}
     for part = 0, 1 do
@@ -72,7 +76,7 @@ local function weather(material, time, mu)
         pass:setMaterial(material.handle)
         local p = pass:alloc(shader:blockType('Params'))
         p.size.x, p.size.y = WIDTH, HEIGHT
-        p.time, p.mu, p.part, p.radiusM = time, mu, part, EARTH_M
+        p.mu, p.part, p.radiusM = mu, part, EARTH_M
         pass:drawFullscreen()
         pass:finish()
         local bytes = Renderer:readSync(tex:view(), 0, 0, WIDTH, HEIGHT, TexFormat.RGBA32F)
@@ -99,6 +103,25 @@ end
 
 local function share(places, is)
     return mean(places, function(w) return is(w) and 1 or 0 end)
+end
+
+---How much faster the clouds' cover changes along a latitude than across it, over the lower latitudes: about 1
+---for clouds as long as they are wide, less the more they are drawn out along the latitudes.
+local function roundness(places)
+    local along, across = 0, 0
+    for row = HEIGHT / 4, 3 * HEIGHT / 4 - 1 do
+        local y = 1 - 2 * (row + 0.5) / HEIGHT
+        local r = math.sqrt(1 - y * y)
+        -- The steps between texels, on the sphere.
+        local dx, dy = 2 * math.pi * r / WIDTH, 2 / HEIGHT / r
+        for col = 0, WIDTH - 1 do
+            local here = places[row * WIDTH + col + 1].cover
+            local east = places[row * WIDTH + (col + 1) % WIDTH + 1].cover
+            local south = places[(row + 1) * WIDTH + col + 1].cover
+            along, across = along + math.abs(east - here) / dx, across + math.abs(south - here) / dy
+        end
+    end
+    return along / across
 end
 
 function PlanetWeatherTest:run()
@@ -147,6 +170,17 @@ function PlanetWeatherTest:run()
     end
     self:check(step < 0.1, "the rain changes by %.4f mm an hour in a second at most", step)
     self:check(moved > 0.05, "a week later the clouds have moved (cover off by %.3f on the mean)", moved)
+
+    local late, lateSecond = weather(wet, LATE, 0.7), weather(wet, LATE + 1, 0.7)
+    step = 0
+    for k, w in ipairs(late) do step = math.max(step, math.abs(lateSecond[k].rain - w.rain)) end
+    self:check(step > 0 and step < 0.1, "and by %.4f after some years", step)
+    local first = roundness(high)
+    for _, days in ipairs({ 1, 7, LATE / DAY }) do
+        local after = roundness(weather(wet, days * DAY, 0.7))
+        self:check(math.abs(after / first - 1) < 0.2,
+            "clouds are drawn out no more after %.0f days: %.2f (%.2f at first)", days, after, first)
+    end
 
     local desert = weather(materialOf(world({ ocean = 0, dusty = 1 })), 0, 0.6)
     local storms = share(desert, function(w) return w.dust > 0.1 end)

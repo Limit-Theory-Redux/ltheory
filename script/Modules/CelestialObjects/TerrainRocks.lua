@@ -309,7 +309,7 @@ function TerrainRocks:draw(pass, terrain, terrainAtlas, f, it)
                 -- A salt for their shapes, the same each time they are placed and whichever patch draws them.
                 u[3] = ((d.tile.ix - px) / over * 13 + (d.tile.iy - py) / over * 7 + d.face * 31 + t * 17) % 97
                 u[7] = terrain.pxAngle or 1e-3
-                u[8], u[9], u[20] = SHRINK_FROM * tier.far, tier.far, f.cloudTime
+                u[8], u[9] = SHRINK_FROM * tier.far, tier.far
                 pass:drawMesh(mesh)
             end
         end

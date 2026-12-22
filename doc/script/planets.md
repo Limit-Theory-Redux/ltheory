@@ -380,7 +380,10 @@ Within a few hundred metres, the ground's own material takes over from the far b
     several rocks, so they do not cast into it, and no rock shades another. Nothing collides with any of them.
 - **Weather.** `include/planet_weather` gives a terrain world one weather, from the place and the time alone, for
   its ground, its sky, the rocks and grass on it, and the drops round the eye.
-  - The cloud field is the surface map's, carried by winds of about 20 m/s. Clouds lie where it is over the level
+  - The cloud field is the surface map's, in two layers carried by winds of about 20 m/s. Each layer turns as a
+    whole, about an axis of its own, so its clouds keep their shapes however long they drift, and where the layers
+    pass over each other clouds gather and dissolve. The clock is the economy's (`MarketplaceSystem:now`): simulated
+    seconds, kept in a save. Clouds lie where the field is over the level
     their cover sets, rain where it is over a higher one: the level that gives the place's yearly rain at 2 mm an
     hour. So rain is always under cloud and a wet coast sees more of it than a steppe. It falls as snow below
     freezing. Dust storms have a field of their own in dry lands, mist one in wet cool ones, thickest at a low star.
@@ -436,8 +439,7 @@ Within a few hundred metres, the ground's own material takes over from the far b
   - close up, finer billows show, darker where denser ash shades them from the star.
 - An airless body's regolith scatters the light back toward the star (Lommel-Seeliger): its disk
   is lit evenly to the limb, and brighter still opposite the star (the opposition surge).
-- The clouds drift along the latitudes, in two layers at their own speeds, and shade the ground
-  beneath them.
+- The clouds drift in two layers, each its own way, and shade the ground beneath them.
 - A giant's bands each drift their own way.
 - Over it all, its air (`atmospherePlanet`) scatters by its `sky`, `haze` and `air`. The
   atmosphere shell (`material/atmosphere`) draws the same air round the limb.

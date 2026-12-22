@@ -130,6 +130,10 @@ local airOf = setmetatable({}, { __mode = "k" })
 -- And the size its weather was last given: { its radius, its relief } (metres).
 local sizeOf = setmetatable({}, { __mode = "k" })
 
+-- How fast the weather's two layers turn (radians a second): about 22 and 13 m/s at most on an Earth. Each turns
+-- as a whole, so its clouds keep their shapes however long it has.
+local WEATHER_TURNS = { 3.5e-6, 2.0e-6 }
+
 ---How often a look's world has rain, dust storms and mist, against the usual: a world of the usual without them set.
 ---@return Vec3f
 local function weatherOften(look)
@@ -200,6 +204,7 @@ function PlanetMaterials.planet(matPlanet, matAtmo, look)
     p.plants, p.dryColor = look.plants or 0, look.dry or look.high
     local often = weatherOften(look)
     p.weatherOften = often
+    p.weatherTurn = Vec4f(1, 0, 1, 0)
     matPlanet:setTexture("cloudNoise", CloudNoise.volume())
     skyLight(matPlanet, look)
     if not matPlanet.textures.climate then
@@ -220,6 +225,7 @@ function PlanetMaterials.planet(matPlanet, matAtmo, look)
         a.cloudColor, a.clouds, a.ocean = look.cloudColor, look.clouds, look.ocean
         a.dustColor = (look.plants or 0) > 0 and look.dry or look.high
         a.weatherOften = often
+        a.weatherTurn = Vec4f(1, 0, 1, 0)
         a.hasClimate, a.season, a.radiusM, a.reliefM = 0, p.season, 0, 0
         matAtmo:setTexture("surface", matPlanet.textures.surface)
         matAtmo:setTexture("climate", matPlanet.textures.climate)
@@ -260,6 +266,22 @@ function PlanetMaterials.weather(matPlanet, radiusM, reliefM)
     local a = matAtmo:params()
     a.radiusM, a.reliefM = radiusM, reliefM
     matAtmo:commit()
+end
+
+--- Where a world's weather stands at `time`: how far its layers have turned (include/planet_weather). The turns are
+--- made here, in doubles, so a clock that has run for years moves the clouds as smoothly as a new one.
+---@param matPlanet Material the planet's `PlanetSurface` instance
+---@param time number seconds
+function PlanetMaterials.weatherTime(matPlanet, time)
+    local a, b = time * WEATHER_TURNS[1], time * WEATHER_TURNS[2]
+    local turn = Vec4f(math.cos(a), math.sin(a), math.cos(b), math.sin(b))
+    matPlanet:params().weatherTurn = turn
+    matPlanet:commit()
+    local matAtmo = airOf[matPlanet]
+    if matAtmo then
+        matAtmo:params().weatherTurn = turn
+        matAtmo:commit()
+    end
 end
 
 --- A planet's settlements (`Settlements.plan`), the highways between them (`Settlements.roads`) and

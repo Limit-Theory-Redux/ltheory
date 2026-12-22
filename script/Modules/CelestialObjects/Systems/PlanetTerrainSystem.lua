@@ -6,6 +6,7 @@ local CameraManager       = require("Modules.Cameras.Managers.CameraManager")
 local PlanetTerrain       = require("Modules.CelestialObjects.PlanetTerrain")
 local PlanetWeather       = require("Modules.CelestialObjects.PlanetWeather")
 local PlanetMaterials     = require("Shared.Rendering.PlanetMaterials")
+local MarketplaceSystem   = require("Modules.Economy.Systems.MarketplaceSystem")
 local ScaleConfig         = require("Config.Gen.UniverseScaleConfig")
 
 ---The terrain of the planets and moons whose ground is terrain (`PlanetTerrain`): each is drawn as its far
@@ -18,6 +19,9 @@ local ScaleConfig         = require("Config.Gen.UniverseScaleConfig")
 ---they lack; in the opaque pass each draws its patches (a render function of an entity of its own), and
 ---into the star's shadow map its ground's shadow (the entity's shadow function).
 ---
+---A world's weather runs on the economy's clock (`MarketplaceSystem:now`): simulated seconds, kept in a save, so
+---it stands still in a paused game and a place's weather goes on from where it was left.
+---
 ---`LTHEORY_TERRAIN=0` keeps every body its far sphere.
 ---Design: doc/script/planets.md
 ---@class PlanetTerrainSystem
@@ -26,7 +30,7 @@ local ScaleConfig         = require("Config.Gen.UniverseScaleConfig")
 local PlanetTerrainSystem = Class("PlanetTerrainSystem", function(self)
     self.subscribed = false
     ---@type { planet: Entity, terrain: PlanetTerrain, drawer: Entity, meshes: table, sansSurface: table,
-    ---  weather: PlanetWeather, active: boolean, showing: boolean }[]
+    ---  weather: PlanetWeather, weatherAt: number|nil, active: boolean, showing: boolean }[]
     self.bodies = {}
 end)
 
@@ -53,6 +57,7 @@ function PlanetTerrainSystem:attach(planet, look, material, meshes)
         weather = PlanetWeather(look),
         meshes = meshes,
         sansSurface = { table.unpack(meshes, 2) },
+        weatherAt = nil,
         active = false,
         showing = false,
     }
@@ -125,6 +130,7 @@ function PlanetTerrainSystem:onPreRender(data)
     local resY = Window:height()
     local fov = CameraManager:getFov() * math.pi / 180
     local pxPerRadian = resY * 0.5 / math.tan(fov * 0.5)
+    local now = MarketplaceSystem:now()
     for i = #bodies, 1, -1 do
         local body = bodies[i]
         if not body.planet:isValid() then
@@ -132,6 +138,10 @@ function PlanetTerrainSystem:onPreRender(data)
             if body.drawer:isValid() then Registry:destroyEntity(body.drawer) end
             table.remove(bodies, i)
         else
+            if body.weatherAt ~= now and body.weather:any() then
+                body.weatherAt = now
+                PlanetMaterials.weatherTime(body.terrain.material, now)
+            end
             local rbc = body.planet:get(PhysicsComponents.RigidBody)
             local rb = rbc and rbc:getRigidBody()
             if rb then

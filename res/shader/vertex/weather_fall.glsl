@@ -10,7 +10,7 @@
    - Each is kept two pixels wide at least, soft across, and pales instead.
    - Vertex: `vertex_position` x the drop's number (0..1), y a salt; `vertex_uv` the corner (-1..1).
    The group-2 DrawBlock is the planet's, with:
-     drawUser[0]  x: the clouds' time; y: the planet's radius (metres); z: world units a metre; w: metres of
+     drawUser[0]  y: the planet's radius (metres); z: world units a metre; w: metres of
                   height per unit of its surface map's
      drawUser[1]  xyz: the eye in the planet's frame (metres, wrapped to the box); w: the box's side (metres)
      drawUser[2]  xyz: the eye's velocity over the ground (metres a second, planet frame); w: the drops' time
@@ -50,7 +50,7 @@ void main() {
   float groundM = max((textureLod(surface, up, 0.0).x - 0.5) * drawUser[0].w, 0.0);
   mat3 toWorld = mat3(mWorldIT) / max(length(mWorldIT[0].xyz), 1e-30);
   float mu = dot(toWorld * up, starDir);
-  Weather w = weatherAt(up, drawUser[0].x, groundM, mu);
+  Weather w = weatherAt(up, groundM, mu);
   bool falls = w.rain > 0.0;
   bool snow = falls && w.snow > 0.5;
   // How many of them: rain's drops by its rate; the dust's by how thick it blows.

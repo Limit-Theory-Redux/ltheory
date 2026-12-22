@@ -28,14 +28,13 @@ layout(std140) uniform MaterialParams {
   float season;
   float radiusM;    // its radius (metres), 0 without weather close up
   float reliefM;    // metres of height per unit of its surface map's
+  vec4 weatherTurn;
 };
 uniform samplerCube surface;
 uniform samplerCube climate;
 uniform sampler3D cloudNoise;
 
 #include planet_weather
-
-#define time (drawUser[0].x)  // the clouds' motion time
 
 // Albedo to the light the planet's pixels are drawn at (include/planet_material's `kExposure`).
 const float kSkyExposure = 1.5;
@@ -52,12 +51,12 @@ vec4 weatherOver(vec4 c, vec3 V, vec3 ro) {
   vec3 rd = normalize(toLocal * V), Lp = normalize(toLocal * starDir);
   float mu = dot(up, Lp);
   float groundM = max((textureLod(surface, up, 0.0).x - 0.5) * reliefM, 0.0);
-  Weather w = weatherAt(up, time, groundM, mu);
+  Weather w = weatherAt(up, groundM, mu);
   vec3 beamT = sunThroughAir(ro, starDir, rPlanet, rAtmo, sky, haze, air);
   vec3 skyLit = weatherSky(kSkyExposure * (ubo_starLight.xyz / 1.5), beamT, mu);
   vec3 beam = kSkyExposure * (ubo_starLight.xyz / 1.5)
             * sunThroughAir(cloudStand(up, groundM, radiusM) * rPlanet, Lp, rPlanet, rAtmo, sky, haze, air);
-  CloudView v = cloudsAlong(eyeP, rd, 1e3, radiusM, groundM, time, Lp, beam, skyLit,
+  CloudView v = cloudsAlong(eyeP, rd, 1e3, radiusM, groundM, Lp, beam, skyLit,
                             2.0 / (mProj[1][1] * ubo_viewport.w), cloudJitter(gl_FragCoord.xy));
   vec3 light = c.rgb;
   float trans = 1.0 - c.a;
@@ -69,7 +68,7 @@ vec4 weatherOver(vec4 c, vec3 V, vec3 ro) {
     trans *= v.trans;
   }
   vec3 beamEye, skyEye;
-  hazeLights(eyeP, Lp, time, kSkyExposure * (ubo_starLight.xyz / 1.5), beamT, beamEye, skyEye);
+  hazeLights(eyeP, Lp, kSkyExposure * (ubo_starLight.xyz / 1.5), beamT, beamEye, skyEye);
   vec4 airborne = weatherHaze(w, max(eyeAltM - groundM, 0.0), dot(rd, up), 1e6, beamEye, skyEye, dustColor,
                               dot(rd, Lp));
   light = light * airborne.a + airborne.rgb;

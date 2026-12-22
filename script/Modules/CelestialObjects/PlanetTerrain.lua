@@ -1048,7 +1048,7 @@ function PlanetTerrain:drawGrass(pass, f, it)
             u[19] = (d.firstX * 3.1e5 + d.firstY * 1.7e5 + d.face * 13) % 97
             u[20] = worldMetre
             u[21], u[22], u[23] = (d.dx * radiusM) % 4096, (d.dy * radiusM) % 4096, (d.dz * radiusM) % 4096
-            u[24], u[25] = f.cloudTime, radiusM
+            u[25] = radiusM
             pass:drawMesh(grassMesh(step))
         end
     end

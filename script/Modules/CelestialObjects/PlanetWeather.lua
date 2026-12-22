@@ -40,6 +40,12 @@ local PlanetWeather = Class("PlanetWeather", function(self, look)
     self.vx, self.vy, self.vz = 0, 0, 0
 end)
 
+---Whether its world has weather at all: air to carry it.
+---@return boolean
+function PlanetWeather:any()
+    return (self.look.air or 0) > 0
+end
+
 ---Whether the world has anything to fall or blow: clouds over seas, or dust, under air.
 ---@return boolean
 function PlanetWeather:falls()
@@ -67,8 +73,8 @@ end
 
 ---Draws the drops into the open pass (the scene's transparent one).
 ---@param terrain PlanetTerrain drawn this frame
----@param cloudTime number its clouds' time
-function PlanetWeather:draw(terrain, cloudTime)
+---@param time number the drops' time (seconds)
+function PlanetWeather:draw(terrain, time)
     local f, e = terrain.drawFrame, terrain.eyeLocal
     if not f or not e or not self:falls() then return end
     local height = math.sqrt(e[1] * e[1] + e[2] * e[2] + e[3] * e[3]) - 1
@@ -86,11 +92,11 @@ function PlanetWeather:draw(terrain, cloudTime)
     ffi.copy(b.mWorldIT, terrain.itScratch, 64)
     b.drawScale.x = f.r
     local u = b.drawUser
-    u[0], u[1], u[2], u[3] = cloudTime, f.radiusM, f.r / f.radiusM, terrain.relief * f.radiusM
+    u[1], u[2], u[3] = f.radiusM, f.r / f.radiusM, terrain.relief * f.radiusM
     u[4], u[5], u[6] = (e[1] * f.radiusM) % BOX_M, (e[2] * f.radiusM) % BOX_M, (e[3] * f.radiusM) % BOX_M
     u[7] = BOX_M
     u[8], u[9], u[10] = self.vx, self.vy, self.vz
-    u[11] = cloudTime % 600
+    u[11] = time % 600
     u[12], u[13], u[14], u[15] = e[1], e[2], e[3], terrain.pxAngle or 1e-3
     pass:drawMesh(mesh)
 end

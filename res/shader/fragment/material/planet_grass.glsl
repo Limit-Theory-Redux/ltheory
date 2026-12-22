@@ -25,7 +25,6 @@
 #include planet_climate
 #include planet_weather
 
-#define cloudTime (drawUser[6].x)
 #define radiusM (drawUser[6].y)
 
 void main() {
@@ -49,7 +48,7 @@ void main() {
   vec3 nP = normalize(transpose(mat3(mWorldIT)) * (pos - mWorld[3].xyz));
   vec3 starP = normalize(transpose(mat3(mWorldIT)) * L);
   float groundM = max((length(pos - mWorld[3].xyz) / drawScale.x - 1.0) * radiusM, 0.0);
-  vec2 over = cloudsOver(nP, starP, upL, radiusM, groundM, cloudTime);
+  vec2 over = cloudsOver(nP, starP, upL, radiusM, groundM);
   shadow *= over.x;
   float lit = mix(max(dot(N, L), 0.0), max(upL, 0.0), 0.7) * terminator;
   // Through the blade, toward the eye, when the star is behind it.

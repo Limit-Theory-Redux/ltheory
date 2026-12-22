@@ -485,18 +485,18 @@ void main() {
         // Past the way the clouds are marched, seen from over them, they are painted as from afar.
         cloudsNear *= 1.0 - smoothstep(0.55, 1.0, length(pos - eye) / rPlanet * terrainRadiusM / kCloudFarM)
                           * smoothstep(3000.0, 6000.0, eyeAltM);
-        if (cloudsNear > 0.0) weather = weatherAt(n0, time, groundM, muStar);
+        if (cloudsNear > 0.0) weather = weatherAt(n0, groundM, muStar);
     }
     if (cloudAmount > 0.0) {
-        float over = cloudCover(cloudField(n0, time), cloudAmount);
+        float over = cloudCover(cloudField(n0), cloudAmount);
         cover = over * (1.0 - cloudsNear);
         overcast = over * cloudsNear;
         if (cloudsNear < 1.0) {
-            float shade = cloudCover(cloudField(normalize(n0 + Lp * 0.012), time), cloudAmount);
+            float shade = cloudCover(cloudField(normalize(n0 + Lp * 0.012)), cloudAmount);
             broadShadow *= 1.0 - 0.55 * shade * (1.0 - cover) * (1.0 - cloudsNear);
         }
         if (cloudsNear > 0.0) {
-            broadShadow *= mix(1.0, cloudShade(n0, Lp, muStar, terrainRadiusM, groundM, time, cloudAmount),
+            broadShadow *= mix(1.0, cloudShade(n0, Lp, muStar, terrainRadiusM, groundM, cloudAmount),
                                cloudsNear);
         }
     }
@@ -657,7 +657,7 @@ void main() {
         vec3 beamAtEye = sunThroughAir(eye - origin, L, rPlanet, rAtmo, sky, haze, air);
         if (weather.rain + weather.dust + weather.mist > 0.0) {
             vec3 beamEye, skyEye;
-            hazeLights(eyeP, Lp, time, star, beamAtEye, beamEye, skyEye);
+            hazeLights(eyeP, Lp, star, beamAtEye, beamEye, skyEye);
             vec4 airborne = weatherHaze(weather, max(eyeAltM - eyeGroundM, 0.0), dot(rdP, upP), distM, beamEye, skyEye,
                                         plants > 0.0 ? dryColor : colorHigh, dot(V, L));
             color = airborne.rgb * cloudsNear + color * mix(1.0, airborne.a, cloudsNear);
@@ -665,7 +665,7 @@ void main() {
         // Lit as the clouds before the sky are (material/atmosphere), so the two meet evenly at the horizon.
         vec3 cloudBeam = star * sunThroughAir(cloudStand(upP, eyeGroundM, terrainRadiusM) * rPlanet, Lp, rPlanet,
                                               rAtmo, sky, haze, air);
-        CloudView cv = cloudsAlong(eyeP, rdP, distM / terrainRadiusM, terrainRadiusM, eyeGroundM, time, Lp, cloudBeam,
+        CloudView cv = cloudsAlong(eyeP, rdP, distM / terrainRadiusM, terrainRadiusM, eyeGroundM, Lp, cloudBeam,
                                    weatherSky(star, beamAtEye, dot(upP, Lp)), 2.0 / (mProj[1][1] * ubo_viewport.w),
                                    cloudJitter(gl_FragCoord.xy));
         if (cv.trans < 1.0) {

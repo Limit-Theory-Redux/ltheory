@@ -50,6 +50,7 @@ layout(std140) uniform MaterialParams {
   float season;      // 0..1 of its year from its northern spring equinox, its climate's
   float ringDepth;   // its ring's densest zones' optical depth (RingOptics: a dense ring's ~3, a faint one's far less)
   vec3 weatherOften; // how often it rains, blows dust and lies under mist (include/planet_weather; 1 the usual)
+  vec4 weatherTurn;  // how far its weather's layers have turned: the first's cosine and sine, the second's
   // Its sky's light on its level ground (gen/planet_sky_light, `PlanetMaterials`) at five heights of its star:
   // rgb the light, w the sine of the star's elevation, rising from the first to the last; all 0 until made.
   vec4 skyLight0;

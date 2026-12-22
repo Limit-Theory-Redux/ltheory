@@ -17,7 +17,6 @@
 #group 2
 layout(std140) uniform Params {
   vec2 size;      // the texture's (texels)
-  float time;     // the clouds' time (seconds)
   float mu;       // the sine of the star's elevation, everywhere the same
   float part;
   float radiusM;  // the planet's radius (metres)
@@ -29,13 +28,13 @@ void main() {
   float a = 2.0 * PI * at.x;
   float r = sqrt(max(1.0 - y * y, 0.0));
   vec3 n = vec3(r * cos(a), y, r * sin(a));
-  Weather w = weatherAt(n, time, 0.0, mu);
+  Weather w = weatherAt(n, 0.0, mu);
   if (part < 0.5) {
     outColor = vec4(w.rain, w.snow, w.dust, w.mist);
   } else {
     PlanetClimate c = weatherClimate(n, 0.0);
     vec3 side = normalize(cross(n, vec3(0.3, 0.9, 0.2)));
     vec3 toStar = n * mu + side * sqrt(max(1.0 - mu * mu, 0.0));
-    outColor = vec4(cloudCover(w.field, w.amount), c.now, cloudsOver(n, toStar, mu, radiusM, 0.0, time).x, c.rain);
+    outColor = vec4(cloudCover(w.field, w.amount), c.now, cloudsOver(n, toStar, mu, radiusM, 0.0).x, c.rain);
   }
 }

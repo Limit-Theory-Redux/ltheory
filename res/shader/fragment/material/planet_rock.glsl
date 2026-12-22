@@ -23,7 +23,6 @@
 #include planet_climate
 #include planet_weather
 
-#define cloudTime (drawUser[5].x)
 #define radiusM (drawUser[5].y)
 
 // Gradient noise of wavelength `metres` over the stone, faded out as a pixel (`footM`) comes to span it: x its
@@ -68,7 +67,7 @@ void main() {
   mat3 toLocal = transpose(mat3(mWorldIT));
   vec3 nP = normalize(toLocal * (pos - mWorld[3].xyz));
   float groundM = max((length(pos - mWorld[3].xyz) / drawScale.x - 1.0) * radiusM, 0.0);
-  vec2 over = cloudsOver(nP, normalize(toLocal * L), upL, radiusM, groundM, cloudTime);
+  vec2 over = cloudsOver(nP, normalize(toLocal * L), upL, radiusM, groundM);
   shadow *= over.x;
   vec3 beam = sun * beamT * (shadow * terminator);
   // The sky over it and the ground under it: less of the sky low between the rock and the ground.
@@ -86,11 +85,11 @@ void main() {
                                    drawScale.x * atmoScale, sky, haze, air, trans);
   color = atmo.xyz + color * trans;
   // The haze its weather puts before it, as over the ground.
-  Weather w = weatherAt(nP, cloudTime, groundM, upL);
+  Weather w = weatherAt(nP, groundM, upL);
   float distM = length(pos - eye) / drawScale.x * radiusM;
   vec3 eyeP = toLocal * (eye - mWorld[3].xyz);
   vec3 beamEye, skyEye;
-  hazeLights(eyeP, normalize(toLocal * L), cloudTime, kExposure * (ubo_starLight.xyz / 1.5), beamT, beamEye, skyEye);
+  hazeLights(eyeP, normalize(toLocal * L), kExposure * (ubo_starLight.xyz / 1.5), beamT, beamEye, skyEye);
   vec4 airborne = weatherHaze(w, max(-dot(pos - eye, up) / drawScale.x * radiusM, 0.0), dot(V, up), distM,
                               beamEye, skyEye, plants > 0.0 ? dryColor : colorHigh, dot(V, L));
   color = airborne.rgb + color * airborne.a;
