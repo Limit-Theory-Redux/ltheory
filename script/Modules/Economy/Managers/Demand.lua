@@ -335,13 +335,33 @@ local function consumeExoticOps(self, station, site, hours)
     if not stock then return end
     local StationTradeSystem = require("Modules.Economy.Systems.StationTradeSystem")
     local keep = ops.keep or 0.5
+    local surplusBoost = ops.surplusBoost or 0
+    local overflowBoost = ops.overflowBoost or 0
+    local overflowMult = Config.game.market.overflowCeilingMult or 2.5
     for _, entry in ipairs(ops.basket) do
         local id = idOf(entry[1])
         if id then
             local target = StationTradeSystem:targetStock(station, id)
-            local spare = math.floor(stock:count(id) - target * keep)
+            local held = stock:count(id)
+            local spare = math.floor(held - target * keep)
             if spare > 0 then
-                local owed = (site.acc[id] or 0) + entry[2] * scale * hours
+                local mult = 1.0
+                if surplusBoost > 0 or overflowBoost > 0 then
+                    local ceiling = math.max(1, math.floor(target * StationTradeSystem.buyCeiling(id)))
+                    if surplusBoost > 0 and held > target then
+                        local rampCap = math.max(target + 1, math.floor(ceiling * 0.35))
+                        local band = math.max(1, rampCap - target)
+                        local fillShare = math.min(1.0, (held - target) / band)
+                        mult = mult + fillShare * surplusBoost
+                    end
+                    if overflowBoost > 0 and held > ceiling then
+                        local overflowCap = math.max(ceiling + 1, math.floor(ceiling * overflowMult))
+                        local span = math.max(1, overflowCap - ceiling)
+                        local excessShare = math.min(1.5, (held - ceiling) / span)
+                        mult = mult + excessShare * overflowBoost
+                    end
+                end
+                local owed = (site.acc[id] or 0) + entry[2] * scale * mult * hours
                 local whole = math.floor(owed)
                 site.acc[id] = owed - whole
                 local take = math.min(whole, spare)

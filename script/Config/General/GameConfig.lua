@@ -616,10 +616,10 @@ Config.game = {
         exportAbove    = 1.0,
         galaxyDepth        = 2.5,
         galaxyDepthByItem  = {
-            ["Xenon Gas"]        = 6.0,
-            ["Fullerene Vapor"]  = 6.0,
-            ["Neutron Flux"]     = 6.0,
-            ["Higgs Condensate"] = 6.0,
+            ["Xenon Gas"]        = 20.0,
+            ["Fullerene Vapor"]  = 20.0,
+            ["Neutron Flux"]     = 20.0,
+            ["Higgs Condensate"] = 20.0,
         },
         galaxyHours        = 3.0,
         minExportWorth     = 1500,
@@ -696,12 +696,14 @@ Config.game = {
         -- regular trade are never starved and population `unmet` is unaffected.
         exoticOps = {
             keep = 0.5,
+            surplusBoost = 4.5,
+            overflowBoost = 6.0,
             byArchetype = { tradeHub = 1.0, shipyard = 0.65, refinery = 0.45, outpost = 0.15, hideout = 0.10 },
             basket = {
-                { "Xenon Gas", 60 },
-                { "Fullerene Vapor", 35 },
-                { "Neutron Flux", 24 },
-                { "Higgs Condensate", 16 },
+                { "Xenon Gas", 650 },
+                { "Fullerene Vapor", 600 },
+                { "Neutron Flux", 380 },
+                { "Higgs Condensate", 420 },
             },
         },
     },
@@ -1213,7 +1215,7 @@ Config.game = {
         buyCeilingByGroup = {
             ["Ore"]               = 60.0,
             ["Gases"]             = 70.0,
-            ["Raw Materials"]     = 50.0,
+            ["Raw Materials"]     = 70.0,
             ["Consumable"]        = 50.0,
             ["Refined Materials"] = 12.0,
             ["Components"]        = 8.0,
@@ -1257,7 +1259,7 @@ Config.game = {
         scrapMaxPrice           = 12,   -- cap on per-unit scrap buyout for untraded junk / waste
         bulkLiquidationFactor   = 0.22, -- initial overflow buyout share of live station valuation for traded commodities
         bulkLiquidationMaxPrice = 24,   -- cap on per-unit bulk liquidation before glut decay
-        overflowCeilingMult     = 2.5,  -- generous overflow storage cap as a multiple of buyCeiling (Waste is uncapped)
+        overflowCeilingMult     = 3.0,  -- generous overflow storage cap as a multiple of buyCeiling (Waste is uncapped)
         remoteJumps             = 3,    -- jumps away whose books can still be read (a module may raise it)
     },
 
@@ -1829,6 +1831,10 @@ Config.game = {
         maxRuns = 20,
         -- How far a shortfall is followed back through its inputs
         depth = 4,
+        -- Minimum projected net output-to-input ratio required for Foremen
+        -- auto-leasing and Quartermaster auto-procurement (manual approvals
+        -- override this guard)
+        minProfitRatio = 1.0,
         -- The Quartermaster: one to a network (a station, or every station
         -- sharing Pooled Storage). Buys from the NPC stations of its own
         -- system what nobody of the player's can make, once it has been short
