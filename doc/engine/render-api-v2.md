@@ -1159,7 +1159,7 @@ field was already a quad mesh (`pass:drawMesh`), so no point sprites were needed
 state stack, use `ImmDebugState { blend, depth_test, wireframe }` pipelines.
 
 *Fullscreen compute.* `Mesh:computeAO`/`computeOcclusion` (the asteroid meshes) draw their fullscreen quad in a pass with
-a `Params` block (`sDim`, `radius`) and `Samplers.Point` inputs (`fragment/compute/occlusion*.glsl` declare them under
+a `Params` block (their sizes and `radius`) and `Samplers.Point` inputs (`fragment/compute/occlusion*.glsl` declare them under
 `#group 2/3`).
 
 *Shaders.* `create_shader` rejects a program with an active uniform that is neither in a block nor a sampler, with the
