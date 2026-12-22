@@ -40,6 +40,13 @@ function onDef_Tex2D(t, _mt)
         return assert(Core.ManagedObject(_instance, libphx.Tex2D_Free))
     end
 
+    ---@param name string
+    ---@return Tex2D
+    t.LoadSrgb = function(name)
+        local _instance = libphx.Tex2D_LoadSrgb(Renderer, name)
+        return assert(Core.ManagedObject(_instance, libphx.Tex2D_Free))
+    end
+
     t.ScreenCapture = function()
         local _instance = libphx.Tex2D_ScreenCapture(Renderer)
         return assert(Core.ManagedObject(_instance, libphx.Tex2D_Free))

@@ -18,6 +18,7 @@ TexFormat = {
     Depth16 = 12,
     Depth24 = 13,
     Depth32F = 14,
+    RGBA8Srgb = 15,
 }
 
 ---@param this TexFormat

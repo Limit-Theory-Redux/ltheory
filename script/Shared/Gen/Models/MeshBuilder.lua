@@ -1043,12 +1043,13 @@ end
 -------------------------------------------------------------------------------
 -- Material helpers (safe in headless tests when Materials is stubbed)
 
+---@type table<string, { d: string, n: string, s: string, tint?: number[] }>
 local METAL_TEXTURE_SETS = {
-    ["01"]       = { d = "metal/01_d",       n = "metal/01_n", s = "metal/01_s" },
-    ["02_gray"]  = { d = "metal/02_d_gray",  n = "metal/02_n", s = "metal/02_s" },
-    ["02_green"] = { d = "metal/02_d_green", n = "metal/02_n", s = "metal/02_s" },
-    ["02_tan"]   = { d = "metal/02_d",       n = "metal/02_n", s = "metal/02_s" },
-    ["03"]       = { d = "metal/03_d",       n = "metal/03_n", s = "metal/03_s" },
+    ["01"]       = { d = "metal/01_d", n = "metal/01_n", s = "metal/01_s" },
+    ["02_gray"]  = { d = "metal/02_d", n = "metal/02_n", s = "metal/02_s", tint = { 1.00, 1.00, 1.00 } },
+    ["02_green"] = { d = "metal/02_d", n = "metal/02_n", s = "metal/02_s", tint = { 0.85, 0.88, 0.67 } },
+    ["02_tan"]   = { d = "metal/02_d", n = "metal/02_n", s = "metal/02_s", tint = { 2.34, 1.57, 0.97 } },
+    ["03"]       = { d = "metal/03_d", n = "metal/03_n", s = "metal/03_s" },
 }
 
 ---@param mat MaterialInstance|nil
@@ -1064,13 +1065,21 @@ local function applyMetalTextureSet(mat, texSet)
         if ok and mod and mod.Texture then texCache = mod --[[@as Cache]] end
     end
     if not texCache or not texCache.Texture then return false end
-    local okD, td = pcall(texCache.Texture, set.d)
+    local okD, td = pcall(texCache.Texture, set.d, false, true)
     local okN, tn = pcall(texCache.Texture, set.n)
     local okS, ts = pcall(texCache.Texture, set.s)
     if okD and okN and okS and td and tn and ts then
         mat:setTexture("texDiffuse", td)
         mat:setTexture("texNormal", tn)
         mat:setTexture("texSpec", ts)
+        if set.tint and mat.params then
+            local p = mat:params()
+            if p and p.diffuseTint then
+                p.diffuseTint.x = set.tint[1]
+                p.diffuseTint.y = set.tint[2]
+                p.diffuseTint.z = set.tint[3]
+            end
+        end
         return true
     end
     return false

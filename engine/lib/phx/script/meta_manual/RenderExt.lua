@@ -73,6 +73,7 @@
 ---@class Tex2D: ffi.cdata*
 ---@field public Create fun(sx: integer, sy: integer, format: TexFormat, desc?: TexDesc): Tex2D
 ---@field public Load fun(name: string): Tex2D
+---@field public LoadSrgb fun(name: string): Tex2D
 ---@field public ScreenCapture fun(): Tex2D
 ---@field public view fun(self: Tex2D, opts?: TexViewOpts): TexView
 ---@field public save fun(self: Tex2D, path: string)

@@ -15,6 +15,7 @@
 layout(std140) uniform MaterialParams {
   vec4 paintAttrib;
   vec4 paintColor;
+  vec3 diffuseTint;
   float shipReflectance; // positive for ship armor and fittings
 };
 uniform sampler2D texDiffuse;
@@ -393,9 +394,12 @@ void main() {
   vec2 uvZ = uvw.xy;
 
   vec3 diff =
-      linear(texture(texDiffuse, uvX).xyz) * w.x
-    + linear(texture(texDiffuse, uvY).xyz) * w.y
-    + linear(texture(texDiffuse, uvZ).xyz) * w.z;
+      texture(texDiffuse, uvX).xyz * w.x
+    + texture(texDiffuse, uvY).xyz * w.y
+    + texture(texDiffuse, uvZ).xyz * w.z;
+  if (dot(diffuseTint, diffuseTint) > 0.0) {
+    diff *= diffuseTint;
+  }
 
   float specSample =
       texture(texSpec, uvX).x * w.x

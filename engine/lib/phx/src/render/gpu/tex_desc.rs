@@ -227,7 +227,7 @@ fn native_layout(format: TexFormat) -> (usize, Scalar) {
     use TexFormat as F;
     let comps = TexFormat::components(format) as usize;
     let scalar = match format {
-        F::R8 | F::RG8 | F::RGBA8 => Scalar::Unorm8,
+        F::R8 | F::RG8 | F::RGBA8 | F::RGBA8Srgb => Scalar::Unorm8,
         F::R16 | F::RG16 | F::RGBA16 | F::Depth16 => Scalar::Unorm16,
         F::R16F | F::RG16F | F::RGBA16F => Scalar::Half,
         F::R32F | F::RG32F | F::RGBA32F | F::Depth32F => Scalar::Float,
