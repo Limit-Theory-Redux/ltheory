@@ -538,7 +538,6 @@ UICore = {}
 ---@field Circle fun(args: UIComponentRoundShapeConstructor): UIComponentShape|nil
 ---@field Container UIComponentContainerFactory
 ---@field Line fun(args: UIComponentLineConstructor): UIComponentShape|nil
----@field ListSelector UIComponentListSelectorFactory
 ---@field MenuButton fun(args: MenuButtonArgs): MenuWidget
 ---@field MenuCheckbox fun(args: MenuCheckboxArgs): MenuWidget
 ---@field MenuClose fun(args: MenuCloseArgs): MenuWidget
@@ -559,7 +558,6 @@ UICore = {}
 ---@field ProgressBar UIComponentProgressBarFactory
 ---@field RawInput UIRawInputFactory
 ---@field Ring fun(args: UIComponentRoundShapeConstructor): UIComponentShape|nil
----@field ScrollArea UIComponentScrollAreaFactory
 ---@field SensorHud UIComponentSensorHudFactory
 ---@field SensorTuningPanel UIComponentSensorTuningPanelFactory
 ---@field Slider UIComponentSliderFactory
