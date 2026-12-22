@@ -117,7 +117,6 @@
     "script/UI/HmGui/UICore/View.lua": 4,
     "script/UI/HmGui/Views/Gameplay/AcademyView.lua": 4,
     "script/UI/HmGui/Views/Gameplay/ContextMenu.lua": 2,
-    "script/UI/HmGui/Views/Gameplay/DeathPanel.lua": 2,
     "script/UI/HmGui/Views/Gameplay/DebugMenu.lua": 9,
     "script/UI/HmGui/Views/Gameplay/InGame.lua": 1,
     "script/UI/HmGui/Views/Gameplay/ItemActions.lua": 3,

@@ -209,6 +209,9 @@
 ---@field hullReplaced boolean|nil the lost hull was insured: a new one of it waits there
 ---@field newHull string|nil the hull that waits there
 ---@field wreckItems integer|nil number of recoverable item stacks left in player wreck
+---@field system string|nil the star system it was lost in
+---@field hull string|nil the hull that was lost
+---@field recorder FlightRecorderSummary|nil the fight that led to it (none: no fight)
 
 --- One of the player's outposts in the scene: its station and its record.
 ---@class OutpostEntry
@@ -270,6 +273,7 @@ local ApplicationBindings = require('States.ApplicationBindings')
 local Registry = require('Core.ECS.Registry')
 local PhysicsComponents = require('Modules.Physics.Components')
 local ConstructComponents = require('Modules.Constructs.Components')
+local FlightRecorder = require('Modules.Constructs.Systems.FlightRecorder')
 local CameraManager = require('Modules.Cameras.Managers.CameraManager')
 local CameraEntity = require('Modules.Cameras.Entities').Camera
 local RenderCoreSystem = require('Modules.Rendering.Systems.RenderCoreSystem')
@@ -844,6 +848,7 @@ end
 function Meridian:onCombatHit(event)
     if self.playerShip and (event.attacker == self.playerShip or event.target == self.playerShip) then
         HudFocus.wake()
+        self:recordHit(event)
         local isHull = (event.hullDamage or 0) > 0.5
         local incoming = event.target == self.playerShip
         Sfx.play(isHull and "hull_hit" or "shield_hit", incoming and 0.85 or 0.50, 0.08)
@@ -870,6 +875,35 @@ function Meridian:onCombatHit(event)
             Wanted:crime("hit")
         end
     end
+end
+
+--- A hit on or by the player's ship, into the flight recorder (the death
+--- screen's account of the fight).
+---@param event CombatLogEvent
+function Meridian:recordHit(event)
+    local ship = assert(self.playerShip)
+    local incoming = event.target == ship
+    local shield, hull = nil, 1
+    if incoming then
+        local defense = ship:get(ConstructComponents.Defense)
+        if defense and defense:getMaxShield() > 0 then
+            shield = math.max(0, defense:getCurrentShield()) / defense:getMaxShield()
+        end
+        local health = ship:get(CoreComponentsAll.Health)
+        if health and health:getMaxHealth() > 0 then
+            hull = math.max(0, health:getCurrentHealth()) / health:getMaxHealth()
+        end
+    end
+    FlightRecorder:hit(self.simTime or 0, {
+        incoming = incoming,
+        -- A callsign's quotes ('Crooked Nettle') are for the HUD, not the record
+        attacker = incoming and event.attacker and (self:contactName(event.attacker):gsub("^'(.*)'$", "%1")) or nil,
+        weapon = event.weapon,
+        damage = event.damage or 0,
+        shield = shield,
+        hull = hull,
+        killed = incoming and event.killed or false,
+    })
 end
 
 --- A killing blow (CombatLog). The player's: standing moves (the faction
