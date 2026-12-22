@@ -1,6 +1,5 @@
 #include fragment
 #include math
-#include noise
 #include planet_detail
 #include draw_block
 
@@ -106,13 +105,17 @@ float inFront(vec3 ro, vec3 rd, float r) {
   return max(0.0, t1 - max(-b - sqrt(hh), 0.0));
 }
 
-// Soft clouds: octaves of value noise, each turned off the grid (no square blocks), warped.
+// Soft clouds: octaves of portable gradient noise, each turned off the grid (no square blocks), warped.
 const mat3 kTurn = mat3(0.00, 0.80, 0.60, -0.80, 0.36, -0.48, -0.60, -0.48, 0.64);
-float cloud(vec3 q) {
-  q += 0.6 * vec3(smoothNoise(q * 0.7 + 3.1), smoothNoise(q * 0.7 + 7.7), smoothNoise(q * 0.7 + 1.3));
+float cloud(vec3 q, uint salt) {
+  q += 0.3 * vec3(
+    gradNoise(q * 0.7, salt + 1u),
+    gradNoise(q * 0.7, salt + 2u),
+    gradNoise(q * 0.7, salt + 3u)
+  );
   float a = 0.0, w = 0.5;
   for (int i = 0; i < 4; ++i) {
-    a += w * smoothNoise(q);
+    a += w * (0.5 + 0.5 * gradNoise(q, salt + 10u + uint(i)));
     q = kTurn * q * 2.03;
     w *= 0.5;
   }
@@ -226,11 +229,11 @@ void main() {
         float t = -b + (k == 0 ? -1.0 : 1.0) * sqrt(hh);
         if (t <= 0.0 || t > tHit) continue;
         vec3 q = (ro + rd * t) / R;
-        float lump = smoothstep(0.3, 0.75, cloud(q * 2.5 + seed * 17.0));
+        float lump = smoothstep(0.3, 0.75, cloud(q * 2.5 + seed * 17.0, salt + 70u));
         clump += lump;
         // Glowing hydrogen (red) and oxygen (blue-green), in patches.
         neb += lump * mix(vec3(1.0, 0.18, 0.3), vec3(0.2, 0.8, 1.0), smoothstep(0.35, 0.65,
-          cloud(q * 1.2 + seed * 7.0)));
+          cloud(q * 1.2 + seed * 7.0, salt + 90u)));
       }
     }
     c += neb * wind * path * 1.4;
@@ -250,8 +253,10 @@ void main() {
         float rOuter = halo * 0.9;
         if (r > rInner && r < rOuter) {
           // Rings and gaps, where planets are forming.
-          float ring = 0.6 + 0.4 * sin(r * 1.7 + smoothNoise(vec3(r * 0.5, seed * 9.0, 0.0)) * 4.0);
-          float gaps = smoothstep(0.2, 0.5, smoothNoise(vec3(r * 0.9, seed * 3.0, 1.0)));
+          float ringNoise = 0.5 + 0.5 * gradNoise(vec3(r * 0.5, seed * 9.0, 0.0), salt + 80u);
+          float gapNoise = 0.5 + 0.5 * gradNoise(vec3(r * 0.9, seed * 3.0, 1.0), salt + 81u);
+          float ring = 0.6 + 0.4 * sin(r * 1.7 + ringNoise * 4.0);
+          float gaps = smoothstep(0.2, 0.5, gapNoise);
           float lit = 1.0 / (0.3 + r * 0.25);
           float edges = smoothstep(rInner, rInner * 1.5, r) * (1.0 - smoothstep(rOuter * 0.6, rOuter, r));
           // Seen edge-on, through more dust.
