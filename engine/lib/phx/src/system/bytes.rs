@@ -354,11 +354,9 @@ mod tests {
 
     #[test]
     fn save_file_lua_enforces_bounds_with_real_bytes() {
-        let repo_root = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../..")
-            .canonicalize()
-            .expect("resolve repo root");
-        let script_dir = repo_root.join("script");
+        // Not canonicalized: on Windows that gives a `\\?\` path, and Lua reads every `?`
+        // in `package.path` as the place for the module name.
+        let script_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../script");
 
         // SAFETY: Test-only LuaJIT VM loading local repo scripts that require LuaJIT's built-in `ffi`.
         #[allow(unsafe_code)]
