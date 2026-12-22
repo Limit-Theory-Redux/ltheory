@@ -7,6 +7,7 @@ local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 local ConstructComponents = require("Modules.Constructs.Components")
 local PlayerComponents = require("Modules.Player.Components")
 local HullClasses = require("Shared.Economy.HullClasses")
+local EntityName = require("Shared.Helpers.EntityName")
 
 -- Design: doc/script/player.md
 
@@ -28,6 +29,8 @@ end)
 
 -- Groups 0 to 9, one for each digit key.
 PlayerFleet.GROUPS = 10
+-- The most characters a ship's name has.
+PlayerFleet.NAME_LENGTH = 24
 
 ---@return table Spawner (`SpawnerSystem`)
 local function spawner()
@@ -130,6 +133,28 @@ function PlayerFleet:ships()
         end
     end
     return rows
+end
+
+---Names one of the player's ships, the one they fly too, by what the player typed (`EntityName.clean`).
+---Everything that names the ship reads the new name from then on; what was written down before (a
+---report's log) keeps the old one.
+---@param ship Entity
+---@param text string
+---@return string|nil name As the ship is called now; nil when it can't be named that
+function PlayerFleet:rename(ship, text)
+    local name = EntityName.clean(text, PlayerFleet.NAME_LENGTH)
+    local player = PlayerManager:getPlayer()
+    if not name or not player or not Registry:hasEntity(ship) then return nil end
+    local ownership, called = ship:get(Economy.Ownership), ship:get(NameComponent)
+    local own = ship == PlayerManager:getShip() or ownership and ownership:getOwner() == player.id
+    if not own or not called then return nil end
+    called:setName(name)
+    -- The spawner keeps each ship's name too: its wreck and the record of its loss are called by it.
+    for _, entry in ipairs(spawner():getAgents()) do
+        if entry.entity == ship then entry.name = name end
+    end
+    require("Modules.Player.Managers.PlayerAssets"):rebuild()
+    return name
 end
 
 ---Gives one of the player's ships standing orders (`EconomyAgentComponent.Orders`); "escort" escorts

@@ -135,7 +135,8 @@ operation's log.
   a dot a ship and what they do; a click on a cell lists only that group. The panel: the ship's crew
   as figures, what it is doing (Resume while on a direct order), its standing orders as five glyph
   buttons (any work, trade, mine, security, escort), its fleet groups as ten digits, what its last
-  eight jobs earned as bars, and its hull, hold and project. An order the ship lacks the equipment
+  eight jobs earned as bars, and its hull, hold and project. Its name is a text field: what the player
+  types renames the ship (`PlayerFleet:rename`). An order the ship lacks the equipment
   for, read from what it carries (Mine a mining laser, Security and Escort weapons), asks first in a
   popup that says what it needs: Order anyway gives it (its captain waits for work it can do), and an
   unarmed ship can't escort.
@@ -156,8 +157,9 @@ operation's log.
   selected on the Fleets screen. Over the cards: the hulls in stock, with a way to a Build ship
   project when there are none, and the player's credits.
 
-- **Ship overview**, read only (`PlayerShipInfo:summary`), in three columns, as the game menu's Ship
-  tab shows the ship. **The ship**: the Loadout screen's hologram from above with a pin on each weapon
+- **Ship overview** (`PlayerShipInfo:summary`), in three columns, as the game menu's Ship tab shows
+  the ship; read only but for its name. **The ship**: its name, a text field that renames it as on
+  Fleets; the Loadout screen's hologram from above with a pin on each weapon
   mount and engine, and the HUD's side view small in its corner (`LoadoutStage.plan`); its condition
   as segmented bars (hull, shield or none fitted, each capacitor bank with its charge and rate, dim
   when no weapon draws on it, and the afterburner's fuel); and four tiles: top speed, mass, travel
@@ -251,6 +253,7 @@ them up.
 | `ShipyardCard.lua` | A ship the Shipyard offers, as a card. |
 | `GlobalMarket.lua`, `GlobalMarketCharts.lua` | The Global market screen, and its charts: prices by station over time, the best trade's route and the price map. |
 | `TextField.lua` | A text the player can type over, and whether one is typed in now. |
+| `ShipName.lua` | The name of one of the player's ships as a text field that renames it, for Fleets and the Ship overview. |
 | `DockedCache.lua` | Slow reads (lists that walk the economy, and checks built on them) kept for a quarter second, and emptied the frame after a click. |
 | `Style.lua` | The palette and type, and the pieces the screens are drawn from: chamfered panels, panel heads, column heads, lists that scroll, chips, buttons, value boxes, sliders, the currency mark, money, masses, line charts, balance bars and placeholders. |
 

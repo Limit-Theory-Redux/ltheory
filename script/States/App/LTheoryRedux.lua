@@ -829,7 +829,9 @@ function LimitTheoryRedux:attachSpawner()
                 local phase = DockingSystem:phaseOf(entity)
                 return phase ~= Enums.DockingPhase.Docked and phase ~= Enums.DockingPhase.Entering
             end or nil
-            table.insert(self.labeledEntities, { entity = entity, label = label, visible = visible })
+            -- A ship may be renamed: its label follows its own name.
+            table.insert(self.labeledEntities,
+                { entity = entity, label = label, visible = visible, ownName = kind == "ship" })
         end,
     })
 end
