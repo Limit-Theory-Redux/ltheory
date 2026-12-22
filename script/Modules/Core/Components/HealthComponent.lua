@@ -1,16 +1,18 @@
 local Component = require("Core.ECS.Component")
 
----@class HealthComponent: Component
+---@class (exact) HealthComponent: Component
 ---@field _maxHealth number
 ---@field _currentHealth number
----@overload fun(self: HealthComponent, maxHealth: number|nil): HealthComponent subclass internal
----@overload fun(maxHealth: number|nil): HealthComponent subclass external
 local HealthComponent = Subclass("HealthComponent", Component, function(self, maxHealth)
     self:setComponentName("HealthComponent")
 
     self._maxHealth = maxHealth or 100
     self._currentHealth = self._maxHealth
 end)
+
+---@class (exact) HealthComponent
+---@overload fun(self: HealthComponent, maxHealth: number|nil): HealthComponent subclass internal
+---@overload fun(maxHealth: number|nil): HealthComponent subclass external
 
 -- GETTERS
 function HealthComponent:getMaxHealth() return self._maxHealth end

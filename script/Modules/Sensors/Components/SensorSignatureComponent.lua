@@ -19,9 +19,8 @@ local Component = require("Core.ECS.Component")
 --- (what it gives off, what it reflects, its size) and what a scan reads.
 --- Holds a `SensorSignature` (an object without a position): each sensor sees it from its
 --- own place (see SensorSystem).
----@class SensorSignatureComponent: Component
+---@class (exact) SensorSignatureComponent: Component
 ---@field object SensorSignature
----@overload fun(args: SensorSignatureArgs): SensorSignatureComponent
 local SensorSignatureComponent = Subclass("SensorSignatureComponent", Component, function(self, args)
     ---@cast self SensorSignatureComponent
     ---@cast args SensorSignatureArgs
@@ -43,6 +42,9 @@ local SensorSignatureComponent = Subclass("SensorSignatureComponent", Component,
         standing = args.standing or "neutral",
     }
 end)
+
+---@class (exact) SensorSignatureComponent
+---@overload fun(args: SensorSignatureArgs): SensorSignatureComponent
 
 --- The signature as the sensor model reads it (without a position).
 ---@return SensorSignature

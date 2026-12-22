@@ -6,10 +6,16 @@ local Toml = require("Shared.Data.Toml")
 ---@class CommsData
 local CommsData = {}
 
----@type table<string, table<string, TableVal>>|nil
+---@alias CommsBucket string[]
+---@alias CommsSection table<string, CommsNode>
+---@alias CommsNode CommsBucket|CommsSection
+---@alias CommsTable table<string, CommsSection>
+
+---@type CommsTable|nil
 local cached = nil
 
----@param list TableVal
+---@generic T
+---@param list T
 ---@param path string
 ---@return string[]
 local function validateBucket(list, path)
@@ -18,7 +24,7 @@ local function validateBucket(list, path)
     end
     ---@type string[]
     local out = {}
-    for i, entry in ipairs(list --[[@as TableVal[] ]]) do
+    for i, entry in ipairs(list) do
         if type(entry) ~= "string" then
             error(string.format("comms.toml: '%s[%d]' must be a string", path, i), 0)
         end
@@ -27,30 +33,32 @@ local function validateBucket(list, path)
     return out
 end
 
----@param tbl TableVal
+---@generic T
+---@param tbl T
 ---@param prefix string
----@return table<string, TableVal>
+---@return CommsSection
 local function validateSection(tbl, prefix)
     if type(tbl) ~= "table" then return {} end
-    ---@type table<string, string[]|table<string, TableVal>>
+    ---@type CommsSection
     local out = {}
-    for key, val in pairs(tbl --[[@as table<string, TableVal>]]) do
-        local path = prefix .. "." .. tostring(key)
-        if type(val) == "table" and (val --[[@as TableVal[] ]])[1] ~= nil then
-            out[key] = validateBucket(val, path)
+    for key, val in pairs(tbl) do
+        local keyStr = tostring(key)
+        local path = prefix .. "." .. keyStr
+        if type(val) == "table" and val[1] ~= nil then
+            out[keyStr] = validateBucket(val, path)
         elseif type(val) == "table" then
             -- Either an empty array or a nested sub-table (e.g. salvage.discover)
             local hasStringKeys = false
-            for k in pairs(val --[[@as table<TableKey, TableVal>]]) do
+            for k in pairs(val) do
                 if type(k) == "string" then
                     hasStringKeys = true
                     break
                 end
             end
             if hasStringKeys then
-                out[key] = validateSection(val, path)
+                out[keyStr] = validateSection(val, path)
             else
-                out[key] = {}
+                out[keyStr] = {}
             end
         else
             error(string.format("comms.toml: '%s' must be a table or array of strings", path), 0)
@@ -60,11 +68,11 @@ local function validateSection(tbl, prefix)
 end
 
 --- Load and cache `res/data/comms.toml`.
----@return table<string, table<string, TableVal>>
+---@return CommsTable
 function CommsData.load()
     if cached then return cached end
     local raw = Toml.load("comms.toml")
-    ---@type table<string, table<string, TableVal>>
+    ---@type CommsTable
     local data = {}
     for section, tbl in pairs(raw) do
         if type(tbl) == "table" then
@@ -95,7 +103,7 @@ function CommsData.bucket(section, key, subkey)
     local subNode = node[key]
     if subkey ~= nil then
         if type(subNode) ~= "table" then return {} end
-        local sub = (subNode --[[@as table<string, TableVal>]])[subkey]
+        local sub = (subNode --[[@as CommsSection]])[subkey]
         return type(sub) == "table" and (sub --[[@as string[] ]]) or {}
     end
     return type(subNode) == "table" and (subNode --[[@as string[] ]]) or {}

@@ -256,9 +256,13 @@ def find_inline_as_any(line: str) -> int | None:
     return None
 
 
-def scan(text: str) -> list[AnyAnnotation]:
-    """Every `---@param`, `---@return`, `---@field`, `---@type`, `---@cast`, `---@overload`, `---@alias`, or `--[[@as ...]]` with an `any` type."""
-    found: list[AnyAnnotation] = []
+def scan_token(text: str, token_re: re.Pattern[str]) -> list[tuple[int, int, str, str]]:
+    """Find every LuaLS type annotation line matching `token_re` inside a type expression.
+
+    Returns `(line_no, col_1based, tag, stripped_line)` tuples, ignoring prose
+    descriptions and quoted string literal types.
+    """
+    found: list[tuple[int, int, str, str]] = []
     for line_no, line in enumerate(text.splitlines(), start=1):
         m = _TAG_RE.match(line)
         if m:
@@ -267,28 +271,26 @@ def scan(text: str) -> list[AnyAnnotation]:
             base_offset = m.start(3)
             for start, end in _type_spans(tag, rest, base_offset):
                 segment = _mask_string_literals(line[start:end])
-                hit = _ANY_TOKEN_RE.search(segment)
+                hit = token_re.search(segment)
                 if hit:
-                    found.append(AnyAnnotation(
-                        line=line_no,
-                        col=start + hit.start() + 1,
-                        tag=tag,
-                        snippet=line.strip(),
-                    ))
+                    found.append((line_no, start + hit.start() + 1, tag, line.strip()))
                     break
             continue
         for _at_offset, start, end in _inline_as_spans(line):
             segment = _mask_string_literals(line[start:end])
-            hit = _ANY_TOKEN_RE.search(segment)
+            hit = token_re.search(segment)
             if hit:
-                found.append(AnyAnnotation(
-                    line=line_no,
-                    col=start + hit.start() + 1,
-                    tag="as",
-                    snippet=line.strip(),
-                ))
+                found.append((line_no, start + hit.start() + 1, "as", line.strip()))
                 break
     return found
+
+
+def scan(text: str) -> list[AnyAnnotation]:
+    """Every `---@param`, `---@return`, `---@field`, `---@type`, `---@cast`, `---@overload`, `---@alias`, or `--[[@as ...]]` with an `any` type."""
+    return [
+        AnyAnnotation(line=line_no, col=col, tag=tag, snippet=snippet)
+        for line_no, col, tag, snippet in scan_token(text, _ANY_TOKEN_RE)
+    ]
 
 
 def count_by_file(findings: dict[str, list[AnyAnnotation]]) -> dict[str, int]:

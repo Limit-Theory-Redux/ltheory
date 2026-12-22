@@ -113,7 +113,7 @@ end
 ---@return table<string, { tier: integer, why: string, count: integer, object: SensorObject }>
 local function readingsByLabel(game)
     local sensor = game.playerShip:get(SensorComponents.Sensor)
-    ---@cast sensor SensorComponent
+    ---@cast sensor -nil
     ---@type table<string, { tier: integer, why: string, count: integer, object: SensorObject }>
     local byLabel = {}
     for _, o in ipairs(sensor:getObjects()) do
@@ -128,7 +128,7 @@ end
 ---@return SensorObject|nil
 local function viewOf(game, label)
     local sensor = game.playerShip:get(SensorComponents.Sensor)
-    ---@cast sensor SensorComponent
+    ---@cast sensor -nil
     for _, o in ipairs(sensor:getObjects()) do
         if o.label == label then return o end
     end
@@ -243,14 +243,14 @@ for index, setup in ipairs(Setups) do
             local r = readingsByLabel(game)["Wreck"]
             check(r and r.tier >= 1, "%s: after a pulse the wreck is T%s (%s)", setup.name, r and r.tier, r and r.why)
             local sensor = game.playerShip:get(SensorComponents.Sensor)
-            ---@cast sensor SensorComponent
+            ---@cast sensor -nil
             sensor:setTarget(viewOf(game, "Freighter"))
             scanHeld = true
             game.scenarioData.scanFrames = 0
         end)
         step(0, function(game) -- scanning the freighter until it reads its identity
             local sensor = game.playerShip:get(SensorComponents.Sensor)
-            ---@cast sensor SensorComponent
+            ---@cast sensor -nil
             local data = game.scenarioData --[[@as { scanFrames?: integer }]]
             data.scanFrames = (data.scanFrames or 0) + 1
             local read = sensor:getState().reads[viewOf(game, "Freighter")] or 0
