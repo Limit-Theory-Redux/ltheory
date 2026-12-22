@@ -1,3 +1,4 @@
+local Cache = require("Render.Cache")
 local DrawEx = require("UI.DrawEx")
 local PlanetTables = require("Config.Gen.Rulesets.PlanetTables")
 
@@ -159,24 +160,11 @@ local function disc(x, y, r, c)
     end
 end
 
---- The textures by kind, each copied into one with a mip chain once
---- (`Tex2D.Load` gives a single level), so it stays smooth drawn small
----@type table<string, Tex2D>
-local textures = {}
-
+--- Load an icon texture with a GPU-generated mip chain so it stays smooth drawn small.
 ---@param kind string
 ---@return Tex2D
 local function texture(kind)
-    local tex = textures[kind]
-    if not tex then
-        local src = Tex2D.Load("poi-icon/" .. kind)
-        local size = src:getSize()
-        tex = Tex2D.Create(math.floor(size.x), math.floor(size.y), TexFormat.RGBA8, { mips = true })
-        tex:setDataBytes(src:getDataBytes(PixelFormat.RGBA, DataFormat.U8), PixelFormat.RGBA, DataFormat.U8)
-        tex:genMipmap()
-        textures[kind] = tex
-    end
-    return tex
+    return Cache.Texture("poi-icon/" .. kind, true)
 end
 
 --- The texture's side for an icon `r` pixels from its centre to its edge:

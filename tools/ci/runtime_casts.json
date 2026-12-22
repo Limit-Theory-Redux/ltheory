@@ -276,7 +276,7 @@
     "script/UI/HmGui/Views/MainMenu/Main.lua": 1,
     "script/UI/HmGui/Views/MainMenu/Newgame.lua": 3,
     "script/UI/HmGui/Views/MainMenu/Settings.lua": 2,
-    "script/UI/HmGui/Views/MainMenu/Title.lua": 4,
+    "script/UI/HmGui/Views/MainMenu/Title.lua": 2,
     "tools/bench-map-render.lua": 1,
     "tools/code-check.lua": 3,
     "tools/economy-sim.lua": 1,

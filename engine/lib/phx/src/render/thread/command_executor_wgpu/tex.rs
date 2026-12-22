@@ -440,6 +440,8 @@ impl WgpuCommandExecutor {
                 desc: grown_desc,
             },
         );
+        super::vram::destroyed(id.0);
+        super::vram::created(id.0, &grown_desc);
         // Views and bind groups made for the single-level texture are stale.
         self.bump_generation(id);
         Some((grown, grown_desc))

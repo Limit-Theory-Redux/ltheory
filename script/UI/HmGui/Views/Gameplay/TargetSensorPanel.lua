@@ -2,6 +2,7 @@
 -- strip, no box (the Edge look). Replaces the large circular SensorHud
 -- stand-in during live Meridian flight; hidden when nothing is targeted.
 
+local Cache             = require("Render.Cache")
 local SensorModel       = require("Modules.Sensors.SensorModel")
 local Motion            = require("UI.HmGui.Components.Motion")
 local SensorText        = require("Modules.Sensors.SensorText")
@@ -67,23 +68,12 @@ local ACTIVITY_LABELS = {
 local WIDTH = 320
 local INNER = WIDTH - 2
 
----@type table<string, Tex2D>
-local iconCache = {}
-
 ---@param name string
 ---@return Tex2D|nil
 local function iconTexture(name)
-    local tex = iconCache[name]
-    if not tex then
-        local src = Tex2D.Load("map-icon/" .. name)
-        if not src then return nil end
-        local sz = src:getSize()
-        tex = Tex2D.Create(math.floor(sz.x), math.floor(sz.y), TexFormat.RGBA8, { mips = true })
-        tex:setDataBytes(src:getDataBytes(PixelFormat.RGBA, DataFormat.U8), PixelFormat.RGBA, DataFormat.U8)
-        tex:genMipmap()
-        iconCache[name] = tex
-    end
-    return tex
+    local path = "map-icon/" .. name
+    if not Resource.Exists(ResourceType.Tex2D, path) then return nil end
+    return Cache.Texture(path, true)
 end
 
 ---@param o SensorObject

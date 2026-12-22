@@ -55,6 +55,7 @@
 -- window height. The radar keeps its place relative to the bottom centre of
 -- the screen, the target panel relative to the bottom right corner.
 
+local Cache = require("Render.Cache")
 local SensorModel = require("Modules.Sensors.SensorModel")
 local SensorText = require("Modules.Sensors.SensorText")
 local PoiIcons = require("UI.PoiIcons")
@@ -186,25 +187,14 @@ local NO_OUTLINE = C.none
 -- loaded from there, any other from map-icon/.
 local ICON_FILL, GLOW_FILL = 120 / 128, 32 / 64
 local SHIP_BY_CLASS = { "ship-small", "ship-medium", "ship-large" } -- a wreck by its class: I, II, III
----@type table<string, Tex2D>
-local iconTextures = {}
 
---- An icon's texture, loaded once. `Tex2D.Load` gives a single level, so the
---- icon is copied into a texture with a mip chain: drawn far smaller than
---- its texture, it stays smooth instead of shimmering.
+--- An icon's texture, loaded once with a GPU-generated mip chain so it stays
+--- smooth instead of shimmering when drawn far smaller than its texture.
 ---@param name string
 ---@return Tex2D
 local function iconTexture(name)
-    local tex = iconTextures[name]
-    if not tex then
-        local src = Tex2D.Load(name:find("/", 1, true) and name or ("map-icon/" .. name))
-        local size = src:getSize()
-        tex = Tex2D.Create(math.floor(size.x), math.floor(size.y), TexFormat.RGBA8, { mips = true })
-        tex:setDataBytes(src:getDataBytes(PixelFormat.RGBA, DataFormat.U8), PixelFormat.RGBA, DataFormat.U8)
-        tex:genMipmap()
-        iconTextures[name] = tex
-    end
-    return tex
+    local path = name:find("/", 1, true) and name or ("map-icon/" .. name)
+    return Cache.Texture(path, true)
 end
 
 local hudCount = 0 -- each HUD defines its looks under its own names
