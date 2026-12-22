@@ -1402,14 +1402,16 @@ Config.game = {
         -- trades: the system's miners bring this many units an hour into
         -- each bid for one of its belt ores, and traders call this often
         offscreen = { minerUnitsPerHour = 240, traderVisitsPerHour = 3 },
-        -- Activity-linked NPC docking & brokerage bonuses earned per interval
-        -- (seconds) from verified trade volume and active production lines,
-        -- with diminishing returns per additional outpost and a global cap.
-        -- Concealed hideouts (isHideout = true) earn zero public docking bonus.
+        -- Activity-linked NPC docking & export brokerage rebates earned per
+        -- interval (seconds) from rolling trade volume and wholesale export
+        -- throughput, with diminishing returns per additional outpost and a
+        -- global cap. Concealed hideouts (isHideout = true) earn zero public
+        -- docking or export rebates.
         dockingBonus = {
             interval          = 60,
+            rollingWindowSec  = 600,
             tradeRate         = 0.04,
-            perActiveLineHour = 350,
+            exportRebateRate  = 0.05,
             maxPerOutpostHour = {
                 trading       = 2400,
                 manufacturing = 1800,
@@ -1418,6 +1420,17 @@ Config.game = {
             },
             diminishingDecay  = 0.70,
             globalHourlyCap   = 4500,
+        },
+        -- Automated regional wholesale export channel for player outposts and
+        -- rented factory hangars. Prices stay below equilibrium and local
+        -- shortage bids so manual hauling remains more profitable per unit.
+        wholesale = {
+            priceFactor             = 0.94,
+            maxLocalBidShare        = 0.92,
+            settlementSeconds       = 120,
+            perSystemCreditsPerHour = 100000,
+            globalCreditsPerHour    = 600000,
+            galaxyDepthScale        = 0.35,
         },
         -- Recurring operating upkeep per hour (deducted every dockingBonus.interval)
         upkeepPerHour = {
@@ -1809,6 +1822,16 @@ Config.game = {
         -- `maxJumps` jumps away, a fee of `perJump` of the price for each
         -- jump, and `secondsPerJump` of game time on the way
         courier = { maxJumps = 2, perJump = 0.06, secondsPerJump = 180 },
+        -- Regional input brokerage for scarce crafting inputs when local asks
+        -- are empty: charges a transit spread over base price and respects
+        -- courier travel delays so local mining and refining retain an edge.
+        brokerage = {
+            transitSpread           = 0.06,
+            transitSeconds          = 150,
+            perSystemCreditsPerHour = 120000,
+            globalCreditsPerHour    = 600000,
+            galaxyDepthScale        = 0.35,
+        },
         -- Surplus, sold to the stations of the system when the player says
         -- so: what is over `keepFactor` times an item's target (or over
         -- `keepMin` of what has none), down to `minPriceShare` of its base price

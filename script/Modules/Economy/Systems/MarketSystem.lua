@@ -842,10 +842,191 @@ MarketSystem.parked = {}
 ---@type table<string, { ore: number, visits: number }>
 MarketSystem.offscreenTrade = {}
 
+---@class (exact) WholesaleQuote
+---@field price integer
+---@field maxUnits integer
+---@field budget number
+---@field eta number
+
+---@class (exact) WholesaleExportOpts
+---@field localBid? number
+---@field immediate? boolean
+---@field galaxySystems? integer
+
+---@class (exact) WholesaleState
+---@field globalBudget number
+---@field bySystem table<integer, number>
+---@field galaxySystems integer
+---@field initialized boolean
+
+---@type WholesaleState
+MarketSystem.wholesaleState = {
+    globalBudget = 0,
+    bySystem = {},
+    galaxySystems = 1,
+    initialized = false,
+}
+
+local WHOLESALE_BURST_HOURS = 0.25
+
+---@param galaxySystems integer|nil
+---@return number sysCap, number globalCap, { priceFactor?: number, maxLocalBidShare?: number, settlementSeconds?: number, perSystemCreditsPerHour?: number, globalCreditsPerHour?: number, galaxyDepthScale?: number }|nil cfg
+local function wholesaleCaps(galaxySystems)
+    local outpostsCfg = Config.game.outposts
+    local w = outpostsCfg and outpostsCfg.wholesale
+    if not w then return 0, 0, nil end
+    local depth = math.max(1, galaxySystems or 1)
+    local mult = 1 + math.min(6, depth - 1) * (w.galaxyDepthScale or 0.35)
+    return (w.perSystemCreditsPerHour or 100000) * mult,
+        (w.globalCreditsPerHour or 600000) * mult,
+        w
+end
+
+---@param galaxySystems integer|nil
+local function ensureWholesaleInit(galaxySystems)
+    local st = MarketSystem.wholesaleState
+    if galaxySystems and galaxySystems > 0 then
+        st.galaxySystems = galaxySystems
+    end
+    if not st.initialized then
+        local _, globalCap = wholesaleCaps(st.galaxySystems)
+        st.globalBudget = globalCap * WHOLESALE_BURST_HOURS
+        st.bySystem = {}
+        st.initialized = true
+    end
+end
+
+--- Reset regional wholesale export rate-limit buckets.
+---@param galaxySystems integer|nil
+function MarketSystem:resetWholesale(galaxySystems)
+    self.wholesaleState.initialized = false
+    self.wholesaleState.bySystem = {}
+    self.wholesaleState.galaxySystems = math.max(1, galaxySystems or 1)
+    ensureWholesaleInit(self.wholesaleState.galaxySystems)
+end
+
+--- Advance regional wholesale export demand buckets by `dt` seconds.
+---@param dt number
+---@param galaxySystems integer|nil
+function MarketSystem:tickWholesale(dt, galaxySystems)
+    ensureWholesaleInit(galaxySystems)
+    if not dt or dt <= 0 then return end
+    local st = self.wholesaleState
+    local sysCap, globalCap = wholesaleCaps(st.galaxySystems)
+    if sysCap <= 0 or globalCap <= 0 then return end
+    local hours = dt / 3600
+    st.globalBudget = math.min(globalCap * WHOLESALE_BURST_HOURS, st.globalBudget + globalCap * hours)
+    for sysId, cur in pairs(st.bySystem) do
+        st.bySystem[sysId] = math.min(sysCap * WHOLESALE_BURST_HOURS, cur + sysCap * hours)
+    end
+end
+
+--- Whether a hangar key is eligible for lawful public wholesale networks
+--- (concealed hideouts with `isHideout = true` are excluded).
+---@param key string|nil
+---@return boolean
+function MarketSystem:isPublicWholesaleEligible(key)
+    if not key then return false end
+    if PlayerStations.isOwnedKey(key) then
+        local outpost = PlayerStations:byKey(key)
+        local kindCfg = outpost and PlayerStations.kindOf(outpost.kind)
+        if kindCfg and kindCfg.isHideout == true then
+            return false
+        end
+    end
+    return true
+end
+
+--- Quote regional wholesale export terms for `itemId` from `key` in `systemId`.
+--- Price stays below equilibrium and strictly below any local shortage bid so
+--- manual hauling to high-demand systems remains more profitable per unit.
+---@param key string
+---@param itemId integer
+---@param systemId integer|nil
+---@param localBid number|nil
+---@param galaxySystems integer|nil
+---@return WholesaleQuote|nil
+function MarketSystem:wholesaleQuote(key, itemId, systemId, localBid, galaxySystems)
+    if not self:isPublicWholesaleEligible(key) then return nil end
+    local def = Items:getDefinition(itemId)
+    if not def or def.group == "Waste" then return nil end
+    ensureWholesaleInit(galaxySystems)
+    local st = self.wholesaleState
+    local sysCap, _, w = wholesaleCaps(st.galaxySystems)
+    if not w or sysCap <= 0 then return nil end
+    local base = def.startEquilibriumPrice or Config.game.trade.defaultPrice
+    local unitPrice = math.max(1, math.floor(base * (w.priceFactor or 0.88)))
+    if localBid and localBid > base then
+        local bidCap = math.max(1, math.floor(localBid * (w.maxLocalBidShare or 0.92)))
+        if unitPrice > bidCap then unitPrice = bidCap end
+    end
+    local sysId = systemId or 1
+    local sysBudget = st.bySystem[sysId]
+    if sysBudget == nil then
+        sysBudget = sysCap * WHOLESALE_BURST_HOURS
+        st.bySystem[sysId] = sysBudget
+    end
+    local budget = math.min(sysBudget, st.globalBudget)
+    local maxUnits = math.max(0, math.floor(budget / unitPrice))
+    return {
+        price = unitPrice,
+        maxUnits = maxUnits,
+        budget = budget,
+        eta = w.settlementSeconds or 120,
+    }
+end
+
+--- Export surplus finished goods from an outpost or rented factory hangar into
+--- the regional wholesale channel, subject to per-system and global demand caps.
+---@param key string
+---@param itemId integer
+---@param units integer
+---@param systemId integer|nil
+---@param opts WholesaleExportOpts|nil
+---@return integer exportedUnits, integer netCredits, boolean queued
+function MarketSystem:wholesaleExport(key, itemId, units, systemId, opts)
+    if not units or units <= 0 then return 0, 0, false end
+    if not self:isPublicWholesaleEligible(key) then return 0, 0, false end
+    local hangar = self:playerStore(key)
+    if not hangar then return 0, 0, false end
+    local sysId = systemId
+    if not sysId and PlayerStations.isOwnedKey(key) then
+        local outpost = PlayerStations:byKey(key)
+        sysId = outpost and outpost.systemId or 1
+    end
+    sysId = sysId or 1
+    local quote = self:wholesaleQuote(key, itemId, sysId, opts and opts.localBid, opts and opts.galaxySystems)
+    if not quote or quote.maxUnits <= 0 then return 0, 0, false end
+    local want = math.min(units, hangar:count(itemId), quote.maxUnits)
+    if want <= 0 then return 0, 0, false end
+    local taken = hangar:remove(itemId, want)
+    if taken <= 0 then return 0, 0, false end
+
+    local gross = taken * quote.price
+    local taxRate = MarketSystem.playerRates(key).tax
+    local net = gross - math.floor(gross * taxRate)
+    local st = self.wholesaleState
+    st.bySystem[sysId] = math.max(0, (st.bySystem[sysId] or 0) - gross)
+    st.globalBudget = math.max(0, st.globalBudget - gross)
+
+    if opts and opts.immediate then
+        PlayerWallet:add(net, "Wholesale export")
+        if PlayerStations.isOwnedKey(key) then
+            PlayerStations:recordExport(key, net)
+        end
+        return taken, net, false
+    end
+
+    local Logistics = require("Modules.Economy.Managers.Logistics")
+    Logistics:queueWholesaleShipment(key, itemId, taken, net, quote.eta, sysId)
+    return taken, net, true
+end
+
 --- A new game: nothing waiting anywhere.
 function MarketSystem:resetParked()
     self.parked = {}
     self.offscreenTrade = {}
+    self:resetWholesale(1)
 end
 
 --- Take the player's orders out of a station that is leaving the scene.
@@ -881,9 +1062,12 @@ end
 function MarketSystem:tradeParked(now, dt, oresOf)
     local cfg = Config.game.outposts
     local off = cfg.offscreen
+    self:tickWholesale(dt)
     self.offscreenTrade = self.offscreenTrade or {}
     for key, list in pairs(self.parked) do
         local owned = PlayerStations.isOwnedKey(key)
+        local outpost = owned and PlayerStations:byKey(key) or nil
+        local wholesaleOk = owned and self:isPublicWholesaleEligible(key)
         local acc = self.offscreenTrade[key] or { ore = 0, visits = 0 }
         self.offscreenTrade[key] = acc
         ---@type table<integer, boolean>
@@ -935,6 +1119,22 @@ function MarketSystem:tradeParked(now, dt, oresOf)
                     PlayerWallet:add(gross, "Market sale")
                     PlayerStations:recordIncome(key, "sales", gross)
                     budget = budget - gross
+                end
+            elseif wholesaleOk and order.side == "sell" then
+                local sysId = outpost and outpost.systemId or 1
+                local wq = self:wholesaleQuote(key, order.itemId, sysId)
+                if wq and wq.maxUnits > 0 and order.price <= wq.price then
+                    local units = math.min(order.units, wq.maxUnits)
+                    if units > 0 then
+                        local gross = units * order.price
+                        order.units = order.units - units
+                        order.escrowUnits = math.max(0, (order.escrowUnits or units) - units)
+                        local st = self.wholesaleState
+                        st.bySystem[sysId] = math.max(0, (st.bySystem[sysId] or 0) - gross)
+                        st.globalBudget = math.max(0, st.globalBudget - gross)
+                        PlayerWallet:add(gross, "Wholesale export")
+                        PlayerStations:recordExport(key, gross)
+                    end
                 end
             end
             if not done and order.units <= 0 then
@@ -1078,10 +1278,11 @@ end
 --- they held given back.
 ---@param stations Entity[]
 ---@param keys table<Entity, string> each station's key, for the player's store
----@param _dt number real seconds
+---@param dt number real seconds
 ---@param now number the game clock
-function MarketSystem:update(stations, keys, _dt, now)
+function MarketSystem:update(stations, keys, dt, now)
     self.now = now
+    self:tickWholesale(dt)
     local cfg = Config.game.market
     for _, station in ipairs(stations) do
         if station:isValid() then

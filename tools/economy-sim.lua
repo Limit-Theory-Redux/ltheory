@@ -2182,6 +2182,8 @@ end
 --- or every one with --own-all), buy its inputs off that station's book, let
 --- it run, and sell what it makes back. Whether the station's cut and the
 --- spread leave the renter anything.
+local Logistics = require("Modules.Economy.Managers.Logistics")
+
 local crafter = {
     spent = 0, earned = 0, runs = 0, recipe = nil, key = "sim:factory",
     credits = Config.game.economy.startingCredits, failure = nil, candidates = 0,
@@ -2218,14 +2220,21 @@ local function pickBestCrafterRecipe(station)
     ---@return number|nil
     local function runMargin(recipe)
         local cost, worth = 0, 0
+        local brokered = Logistics:at(crafter.key).inputBrokerage
         for _, entry in ipairs(recipe.inputs) do
             local _, ask = bestQuote(entry.item.id, "ask")
+            if not ask and brokered then
+                local bq = Logistics:brokerageQuote(crafter.key, entry.item.id, 1, #systems)
+                ask = bq and bq.price or nil
+            end
             if not ask then return nil end
             cost = cost + ask * entry.count
         end
         for _, entry in ipairs(recipe.outputs) do
             local _, bid = bestQuote(entry.item.id, "bid")
-            worth = worth + (bid or 0) * entry.count * (1 - tax)
+            local wq = MarketSystem:wholesaleQuote(crafter.key, entry.item.id, 1, bid, #systems)
+            local sellPrice = math.max(bid or 0, wq and wq.price or 0)
+            worth = worth + sellPrice * entry.count * (1 - tax)
         end
         local fee = PlayerFactories:feeFor(recipe, crafter.key)
         if cost + fee > budget then return nil end
@@ -2248,9 +2257,9 @@ local function pickBestCrafterRecipe(station)
 end
 
 local function startCrafter()
-    PlayerFactories:reset()
+    PlayerFactories.stations[crafter.key] = nil
     local PlayerBlueprints = require("Modules.Economy.Managers.PlayerBlueprints")
-    PlayerBlueprints:reset()
+    Logistics:setInputBrokerage(crafter.key, true)
     local station = homeStations[1]
     ---@type ProductionDefinition|nil
     local best
@@ -2281,21 +2290,46 @@ local function updateCrafterInner(dt)
     local hangar = PlayerFactories:hangar(crafter.key)
     useStore(hangar)
 
+    -- Settle pending regional brokerage deliveries and wholesale export payouts
+    local beforeDeliver = PlayerWallet:get()
+    ---@type { text: string, good?: boolean, alert?: string, kind?: string }[]
+    local deliveryEvents = {}
+    Logistics:deliver(crafter.key, dt, deliveryEvents)
+    local settled = PlayerWallet:get() - beforeDeliver
+    if settled > 0 then
+        crafter.earned = crafter.earned + settled
+    end
+
     -- Keep a couple of runs' worth of inputs in the hangar when a run is
-    -- profitable at current system quotes (including sales tax and station fee),
-    -- so the simulated renter pauses during local gluts instead of running to
-    -- bankruptcy (matching trader/contractor profitability checks).
+    -- profitable at current system quotes (including regional input brokerage
+    -- for scarce inputs and wholesale export absorption for surplus outputs).
     local tax = MarketSystem.playerRates(crafter.key).tax
+    local brokered = Logistics:at(crafter.key).inputBrokerage
     local liveCost, liveWorth, canBuy = 0, 0, true
     for _, entry in ipairs(crafter.recipe.inputs) do
-        local _, ask = bestQuote(entry.item.id, "ask")
-        if not ask then canBuy = false break end
-        liveCost = liveCost + ask * entry.count
+        local seller, ask = bestQuote(entry.item.id, "ask")
+        local avail = seller and (MarketSystem:quote(seller, entry.item.id).askUnits or 0) or 0
+        if ask and avail >= entry.count then
+            liveCost = liveCost + ask * entry.count
+        elseif brokered then
+            local bq = Logistics:brokerageQuote(crafter.key, entry.item.id, 1, #systems)
+            if not bq then canBuy = false break end
+            local localTake = ask and math.min(entry.count, avail) or 0
+            local brokTake = entry.count - localTake
+            liveCost = liveCost + (ask or 0) * localTake + bq.price * brokTake
+        elseif ask then
+            liveCost = liveCost + ask * entry.count
+        else
+            canBuy = false
+            break
+        end
     end
     if canBuy then
         for _, entry in ipairs(crafter.recipe.outputs) do
             local _, bid = bestQuote(entry.item.id, "bid")
-            liveWorth = liveWorth + (bid or 0) * entry.count * (1 - tax)
+            local wq = MarketSystem:wholesaleQuote(crafter.key, entry.item.id, 1, bid, #systems)
+            local sellPrice = math.max(bid or 0, wq and wq.price or 0)
+            liveWorth = liveWorth + sellPrice * entry.count * (1 - tax)
         end
     end
     local fee = PlayerFactories:feeFor(crafter.recipe, crafter.key)
@@ -2304,10 +2338,18 @@ local function updateCrafterInner(dt)
         local targetRuns = PlayerWallet:get() >= liveCost * 2 + fee and 2 or 1
         local before = PlayerWallet:get()
         for _, entry in ipairs(crafter.recipe.inputs) do
-            local short = entry.count * targetRuns - hangar:count(entry.item.id)
-            local seller = short > 0 and bestQuote(entry.item.id, "ask")
-            if seller then
-                MarketSystem:buyAtMarket(seller, crafter.key, entry.item.id, short)
+            local have = hangar:count(entry.item.id) + Logistics:inboundUnits(crafter.key, entry.item.id)
+            local short = entry.count * targetRuns - have
+            if short > 0 then
+                local seller = bestQuote(entry.item.id, "ask")
+                if seller then
+                    MarketSystem:buyAtMarket(seller, crafter.key, entry.item.id, short)
+                end
+                local rem = entry.count * targetRuns - hangar:count(entry.item.id)
+                    - Logistics:inboundUnits(crafter.key, entry.item.id)
+                if rem > 0 and brokered then
+                    Logistics:orderBrokerageInput(crafter.key, entry.item.id, rem, 1, #systems, nil)
+                end
             end
         end
         crafter.spent = crafter.spent + (before - PlayerWallet:get())
@@ -2345,14 +2387,24 @@ local function updateCrafterInner(dt)
         end
     end
 
-    -- Sell what it made into the best bid in the system (waste and all:
-    -- what nobody bids for goes to this station as scrap)
+    -- Sell what it made: hit local bids that beat wholesale first, then route
+    -- surplus finished goods into the regional wholesale export channel.
     local before = PlayerWallet:get()
     for _, entry in ipairs(crafter.recipe.outputs) do
         local held = hangar:count(entry.item.id)
         if held > 0 then
-            local buyer = bestQuote(entry.item.id, "bid") or station
-            MarketSystem:sellAtMarket(buyer, crafter.key, entry.item.id, held)
+            local buyer, localBid = bestQuote(entry.item.id, "bid")
+            local wq = MarketSystem:wholesaleQuote(crafter.key, entry.item.id, 1, localBid, #systems)
+            if buyer and localBid and (not wq or localBid >= wq.price) then
+                MarketSystem:submit(buyer, crafter.key, "sell", entry.item.id, held, localBid, "player", false)
+            end
+            local left = hangar:count(entry.item.id)
+            if left > 0 and wq then
+                MarketSystem:wholesaleExport(crafter.key, entry.item.id, left, 1,
+                    { localBid = localBid, galaxySystems = #systems })
+            elseif left > 0 then
+                MarketSystem:sellAtMarket(buyer or station, crafter.key, entry.item.id, left)
+            end
         end
     end
     crafter.earned = crafter.earned + (PlayerWallet:get() - before)
@@ -3042,6 +3094,9 @@ local function stepSimulation(dt)
         if hauler.timer <= 0 then haulerStep(hauler, hauler.sys) end
     end
     record(flows.imports, before)
+
+    MarketSystem:tickWholesale(dt, #systems)
+    Logistics:tickBrokerage(dt, #systems)
 
     if args.trader then
         before = snapshot()
