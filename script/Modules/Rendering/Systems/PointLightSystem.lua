@@ -12,12 +12,41 @@ local Pipelines = require("Render.Pipelines")
 local Units = require("Shared.Units")
 local Primitive = require("Shared.Gen.Primitive")
 
+local okClear, clearTable = pcall(require, "table.clear")
+if not okClear or type(clearTable) ~= "function" then
+    ---@generic T
+    ---@param t T[]
+    clearTable = function(t)
+        for i = #t, 1, -1 do
+            t[i] = nil
+        end
+    end
+end
+
 ---@type Mesh
 local pointLightMarkerMesh
 ---@type Shader
 local pointLightMarkerShader
 ---@type ShaderBlockType
 local DrawBlock
+
+-- Module-local scratch and pools reused across frames to avoid per-frame
+-- table and FFI vector allocations during battles with many transient lights.
+---@type Position
+local entityPos = Position()
+---@type PointLightData[]
+local lightsOfFrame = {}
+---@type PointLightData[]
+local records = {}
+---@type Entity[]
+local expired = {}
+
+---@type ffi.ctype*?
+local colorType
+---@type ffi.ctype*?
+local vec3fType
+---@type ffi.ctype*?
+local vec4fType
 
 ---@param entity Entity|nil
 ---@return Position|nil
@@ -29,7 +58,7 @@ local function getEntityPosition(entity)
     local rigidBodyComponent = entity:get(Physics.RigidBody)
     local rigidBody = rigidBodyComponent and rigidBodyComponent:getRigidBody()
     if rigidBody and rigidBody.getPos then
-        return rigidBody:getPos()
+        return rigidBody:getPos(entityPos)
     end
 
     local transform = entity:get(Physics.Transform)
@@ -37,18 +66,34 @@ local function getEntityPosition(entity)
 end
 
 ---@param color ColorLike|nil
----@return Vec3f|nil
-local function copyColor(color)
+---@return number|nil, number|nil, number|nil
+local function colorOf(color)
     if not color then
         return nil
     end
-    return Color.from(color):toVec3()
-end
-
----@param position Position
----@return Position
-local function copyPosition(position)
-    return Position(position.x, position.y, position.z)
+    if type(color) == "cdata" then
+        colorType = colorType or ffi.typeof("Color")
+        if ffi.istype(colorType, color) then
+            return color.r, color.g, color.b
+        end
+        vec4fType = vec4fType or ffi.typeof("Vec4f")
+        if ffi.istype(vec4fType, color) then
+            return color.x, color.y, color.z
+        end
+        vec3fType = vec3fType or ffi.typeof("Vec3f")
+        if ffi.istype(vec3fType, color) then
+            return color.x, color.y, color.z
+        end
+        return nil
+    elseif type(color) == "table" then
+        local red = color.r ~= nil and color.r or (color.x ~= nil and color.x or color[1])
+        local green = color.g ~= nil and color.g or (color.y ~= nil and color.y or color[2])
+        local blue = color.b ~= nil and color.b or (color.z ~= nil and color.z or color[3])
+        if red ~= nil and green ~= nil and blue ~= nil then
+            return red, green, blue
+        end
+    end
+    return nil
 end
 
 ---@class PointLightSystem
@@ -78,20 +123,34 @@ local function appendLight(lights, entity, component, position, source, sourceIn
         radius = UNBOUNDED_REACH
     end
     local intensity = math.max(0, (source and source.intensity) or component:getIntensity())
-    local color = copyColor((source and source.color) or component:getColor())
-    if not color or intensity <= 0 then
+    if intensity <= 0 then
+        return
+    end
+    local red, green, blue = colorOf((source and source.color) or component:getColor())
+    if not red or not green or not blue then
         return
     end
 
-    table.insert(lights, {
-        entityId = entity.id,
-        sourceIndex = sourceIndex,
-        sourceCount = sourceCount,
-        pos = copyPosition(position),
-        color = color,
-        radius = radius,
-        intensity = intensity,
-    })
+    local index = #lights + 1
+    local record = records[index]
+    if not record then
+        record = {
+            pos = Position(),
+            color = Vec3f(),
+            radius = 0,
+            intensity = 0,
+        }
+        records[index] = record
+    end
+
+    record.entityId = entity.id
+    record.sourceIndex = sourceIndex
+    record.sourceCount = sourceCount
+    record.pos.x, record.pos.y, record.pos.z = position.x, position.y, position.z
+    record.color.x, record.color.y, record.color.z = red, green, blue
+    record.radius = radius
+    record.intensity = intensity
+    lights[index] = record
 end
 
 ---@param dt number
@@ -100,8 +159,7 @@ function PointLightSystem:advance(dt)
         return
     end
 
-    ---@type Entity[]
-    local expired = {}
+    clearTable(expired)
     for entity, effect in Registry:view(Rendering.LightEffect) do
         if entity:isValid() then
             effect.remaining = effect.remaining - dt
@@ -117,7 +175,7 @@ function PointLightSystem:advance(dt)
                 pointLight:setIntensity(effect.baseIntensity * fade)
             end
             if effect.remaining <= 0 then
-                table.insert(expired, entity)
+                expired[#expired + 1] = entity
             end
         end
     end
@@ -127,12 +185,12 @@ function PointLightSystem:advance(dt)
             Registry:destroyEntity(entity, Registry.DESTROY_MODE.DESTROY_CHILDREN)
         end
     end
+    clearTable(expired)
 end
 
 ---@return PointLightData[]
 function PointLightSystem:collect()
-    ---@type PointLightData[]
-    local lights = {}
+    clearTable(lightsOfFrame)
     for entity, component in Registry:view(Rendering.PointLight) do
         local enabled = component.isEnabled
             and component:isEnabled()
@@ -144,21 +202,21 @@ function PointLightSystem:collect()
                 local sourceCount = #sources
                 for sourceIndex, source in ipairs(sources) do
                     local position = source.position or source.pos or getEntityPosition(entity)
-                    appendLight(lights, entity, component, position,
+                    appendLight(lightsOfFrame, entity, component, position,
                         source, sourceIndex, sourceCount)
                 end
             else
-                appendLight(lights, entity, component, getEntityPosition(entity),
+                appendLight(lightsOfFrame, entity, component, getEntityPosition(entity),
                     nil, 1, 1)
             end
         end
     end
     for _, list in pairs(LightManager:getSourceLights()) do
         for _, light in ipairs(list) do
-            if light.intensity > 0 then lights[#lights + 1] = light end
+            if light.intensity > 0 then lightsOfFrame[#lightsOfFrame + 1] = light end
         end
     end
-    return lights
+    return lightsOfFrame
 end
 
 ---@param dt number|nil

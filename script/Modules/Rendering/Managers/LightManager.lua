@@ -6,7 +6,7 @@
 ---@field dir? Vec3f
 ---@field dir0? Vec3f
 ---@field cone? number
----@field entityId? integer
+---@field entityId? EntityId
 ---@field sourceIndex? integer
 ---@field sourceCount? integer
 
