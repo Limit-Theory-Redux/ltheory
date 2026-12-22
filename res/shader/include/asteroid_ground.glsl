@@ -44,31 +44,10 @@ vec3 asMore(vec3 h) {
 // Smooth noise at p, a feature about 1 across: x its value (about -1..1), yzw its gradient. Read from the
 // tiling volume `texNoise` (the including shader's, GroundNoise: 16 cells a side), which lies askew, so that
 // no flat face shows it repeat.
-//
-// The sampler blends texels in 256 steps, about a thousand to a feature. A pixel finer than that (`px` wide, 1 for
-// one known to be coarser) would show them, as nets in what the noise bounds and contour lines where a stone lies
-// almost level: it blends the texels itself.
-vec4 asNoise(vec3 p, float px, uint salt) {
+vec4 asNoise(vec3 p, uint salt) {
   const mat3 askew = mat3(vec3(0.36, 0.48, -0.8), vec3(-0.8, 0.6, 0.0), vec3(0.48, 0.64, 0.6));
   vec3 q = askew * p + float(salt & 1023u) * vec3(3.7548777, 5.5698403, 7.3247180);
-  vec4 v;
-  if (px > 1.0 / 400.0) {
-    v = textureLod(texNoise, fract(q / 16.0), 0.0);
-  } else {
-    int side = textureSize(texNoise, 0).x;
-    vec3 t = q * (float(side) / 16.0) - 0.5;
-    vec3 at = floor(t);
-    vec3 f = t - at;
-    ivec3 i0 = ivec3(at - float(side) * floor(at / float(side)));
-    ivec3 i1 = ivec3((i0.x + 1) % side, (i0.y + 1) % side, (i0.z + 1) % side);
-    vec4 near = mix(mix(texelFetch(texNoise, i0, 0), texelFetch(texNoise, ivec3(i1.x, i0.yz), 0), f.x),
-                    mix(texelFetch(texNoise, ivec3(i0.x, i1.y, i0.z), 0), texelFetch(texNoise, ivec3(i1.xy, i0.z), 0),
-                        f.x), f.y);
-    vec4 far = mix(mix(texelFetch(texNoise, ivec3(i0.xy, i1.z), 0), texelFetch(texNoise, ivec3(i1.x, i0.y, i1.z), 0),
-                       f.x),
-                   mix(texelFetch(texNoise, ivec3(i0.x, i1.yz), 0), texelFetch(texNoise, i1, 0), f.x), f.y);
-    v = mix(near, far, f.z);
-  }
+  vec4 v = textureLod(texNoise, fract(q / 16.0), 0.0);
   return vec4(v.x, v.yzw * askew);
 }
 
@@ -133,12 +112,12 @@ void asCraters(inout AsGround g, vec3 p, vec3 n, float cell, float share, float 
 }
 
 /* Long cracks across bare rock: the lines where a smooth noise passes zero, about as wide
-   everywhere, open here and closed there. `share` (0..1) is how bare the rock lies, `px` a pixel's width. */
-void asCracks(inout AsGround g, vec3 p, float cell, float share, float px, float seen, uint salt) {
+   everywhere, open here and closed there. `share` (0..1) is how bare the rock lies. */
+void asCracks(inout AsGround g, vec3 p, float cell, float share, float seen, uint salt) {
   vec3 q = p / cell;
-  vec4 w = asNoise(q, px / cell, salt);
+  vec4 w = asNoise(q, salt);
   if (abs(w.x) > 0.5) return;                // far from any line
-  vec4 o = asNoise(q * 2.7, px * 2.7 / cell, salt + 5u);
+  vec4 o = asNoise(q * 2.7, salt + 5u);
   float v = w.x + 0.22 * o.x + 0.02 * asBend(q, 9.0).x;
   vec3 slope = asAlong(w.yzw + 0.6 * o.yzw, g.n);
   float steep = length(slope);

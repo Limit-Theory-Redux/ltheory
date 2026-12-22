@@ -40,7 +40,7 @@ float asFbm(vec3 p, float freq, int octaves, float px, uint salt) {
   for (int i = 0; i < 5; i++) {
     if (i >= octaves) break;
     float seen = 1.0 - smoothstep(0.25, 0.6, px * freq);
-    if (seen > 0.0) a += w * seen * asNoise(p * freq, px * freq, salt + uint(i)).x;
+    if (seen > 0.0) a += w * seen * asNoise(p * freq, salt + uint(i)).x;
     tw += w;
     w *= 0.5;
     freq *= 2.13;
@@ -92,8 +92,8 @@ void asOre(inout AsSurface s, inout AsGround g, vec3 p, vec3 px, vec3 py, float 
   float seen = asSeen(0.1, foot);
   vec3 q = p;
   if (seen > 0.0) {
-    vec4 w1 = asNoise(p * 4.3, foot * 4.3, salt + 201u);
-    vec4 w2 = asNoise(p * 13.0, foot * 13.0, salt + 202u);
+    vec4 w1 = asNoise(p * 4.3, salt + 201u);
+    vec4 w2 = asNoise(p * 13.0, salt + 202u);
     q += seen * (0.006 * w1.yzw + 0.0035 * w2.yzw) + g.shift;
   }
   vec2 v = asVein(q, ore.xform);
@@ -202,9 +202,9 @@ AsSurface asteroidSurface(vec3 p, vec3 n, vec3 px, vec3 py, vec3 view, float met
       cell *= 0.4;
     }
     float seen = asSeen(0.1, foot * coarse);
-    if (seen > 0.0) asCracks(g, p, 0.24, bareRock, foot, seen, salt + 61u);
+    if (seen > 0.0) asCracks(g, p, 0.24, bareRock, seen, salt + 61u);
     seen = asSeen(0.03, foot * coarse);
-    if (seen > 0.0) asCracks(g, p, 0.07, bareRock, foot, seen, salt + 62u);
+    if (seen > 0.0) asCracks(g, p, 0.07, bareRock, seen, salt + 62u);
   }
 
   // Stones: the smaller, the more of the ground they cover
@@ -236,7 +236,7 @@ AsSurface asteroidSurface(vec3 p, vec3 n, vec3 px, vec3 py, vec3 view, float met
     float a = 0.0;
     for (int i = 0; i < 3; ++i) {
       float f = exp2(-(at + float(i)));
-      vec4 w = asNoise(p * f, 1.0, salt + 151u + uint(int(at) + i + 64));
+      vec4 w = asNoise(p * f, salt + 151u + uint(int(at) + i + 64));
       float k = i == 0 ? 0.8 * (1.0 - t) : (i == 1 ? mix(1.0, 0.8, t) : t);
       float crease = clamp(-w.x * 5.0, -1.0, 1.0);
       slope += k * w.yzw * mix(1.0, crease, 0.6 * hard);
