@@ -12,8 +12,6 @@ end
 Config.game = {
     boostCost              = 20,
 
-    explosionSize          = 64,
-
     autoTarget             = false,
 
     droneType              = 1, -- 1 = mining drone, 2 = combat drone
