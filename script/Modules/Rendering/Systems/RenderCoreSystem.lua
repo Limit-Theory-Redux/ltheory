@@ -204,6 +204,7 @@ local BACKDROP_BLUR_WIDTH = 6
 ---@field passRenderFns RenderCoreRenderFnList
 ---@field passDescCache table<Tex2D, table<string, table<integer, RenderPassDesc>>>
 ---@field passes table<RenderingPassName, RenderCorePassSpec>
+---@field shaderClock number seconds of frames drawn, wrapped every hour (`shaderTime` in the shaders)
 ---@field frameTimes number[]
 ---@field lumSamples number[]|nil
 ---@field luts table<string, ColorLutEntry>|nil
@@ -220,6 +221,7 @@ end)
 
 function RenderCoreSystem:registerVars()
     self.profiler        = QuickProfiler("RenderCoreSystem", false, false)
+    self.shaderClock     = 0
 
     -- The supersampling rate is a player setting: `GameState.render.superSampleRate`
     -- (saved in user.ini, see `fittingSuperSampleRate`).
@@ -481,9 +483,7 @@ end
 ---@param name RenderingPassName
 ---@return RenderPass
 function RenderCoreSystem:beginScenePass(name)
-    if Renderer.setShaderTime then
-        Renderer:setShaderTime((Engine:getTime() or 0) % 3600)
-    end
+    Renderer:setShaderTime(self.shaderClock)
     return Renderer:beginPass(self:scenePassDesc(self.passes[name]))
 end
 
@@ -493,6 +493,9 @@ function RenderCoreSystem:render(data)
     -- Track frame time
     local dt = data:deltaTime() -- already in your code
     table.insert(self.frameTimes, dt)
+    -- Frame time, not the wall clock: a capture's frames are all the same length,
+    -- so what moves with the clock is the same in every run
+    self.shaderClock = (self.shaderClock + dt) % 3600
 
     -- Keep only last N frames
     if #self.frameTimes > self.frameHistoryLength then

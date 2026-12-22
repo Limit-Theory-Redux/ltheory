@@ -6,7 +6,6 @@ local Looks = {}
 -- Player-controlled settings that no look may overwrite
 local PLAYER_FIELDS = {
     postFx = {
-        ["tonemap.exposure"] = true,
         ["bloom.enable"]     = true,
         ["fxaa.enable"]      = true,
         ["film.enable"]      = true,

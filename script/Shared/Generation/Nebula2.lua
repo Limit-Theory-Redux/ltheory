@@ -9,7 +9,8 @@ local Generator = require('Shared.Generation.Generator')
 ---@field seed number
 ---@field rot Vec4f
 
----@class NebulaCapParams : ffi.cdata*
+---@class NebulaLevelParams : ffi.cdata*
+---@field meanBrightness number
 ---@field maxBrightness number
 
 ---@param rng RNG
@@ -63,15 +64,17 @@ local function generateNebulaLightTransport(rng, res, _starDir)
         end
     end
 
-    -- Cap the clouds' brightness (Config.gen.nebulaMaxBrightness)
-    local cap = Cache.Shader('fullscreen_ndc', 'gen/nebula_cap')
-    local capParams = cap:blockType('Params')() --[[@as NebulaCapParams]]
-    capParams.maxBrightness = Config.gen.nebulaMaxBrightness
+    -- To the level every nebula is drawn at; it measures one of the mips
+    buffSrc:genMipmap()
+    local level = Cache.Shader('fullscreen_ndc', 'gen/nebula_level')
+    local levelParams = level:blockType('Params')() --[[@as NebulaLevelParams]]
+    levelParams.meanBrightness = Config.gen.nebulaMeanBrightness
+    levelParams.maxBrightness = Config.gen.nebulaMaxBrightness
     TexGen.CubeInto(buffDst, {
-        label  = 'Nebula.Cap',
-        shader = cap,
-        params = capParams,
-        inputs = { { buffSrc:view(), Samplers.LinearClamp } },
+        label  = 'Nebula.Level',
+        shader = level,
+        params = levelParams,
+        inputs = { { buffSrc:view(), Samplers.LinearMipClamp } },
     })
 
     buffDst:genMipmap()

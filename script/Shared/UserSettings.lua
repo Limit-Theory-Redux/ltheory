@@ -13,11 +13,6 @@ defaults (the Settings screen's "Reset to Default").
 
 local UserSettings = {}
 
--- The tonemap exposure that Brightness 50% stands for, taken before
--- `applyBrightness` changes it.
----@type number
-local baseExposure = Config.render.postFx.tonemap.exposure
-
 ---Planet and moon surface texture sizes for the Texture Quality setting
 ---(`GameState.render.textureQuality` is an index into this list).
 UserSettings.textureQualities = {
@@ -55,7 +50,6 @@ local defaults = {
         vsync               = Config.render.general.vsync,
         superSampleRate     = Config.render.general.superSampleRate,
         fov                 = Config.render.camera.fov,
-        brightness          = Config.render.general.brightness,
         bloom               = Config.render.postFx.bloom.enable,
         smoothing           = Config.render.postFx.fxaa.enable,
         look                = Config.render.looks.default,
@@ -186,13 +180,6 @@ function UserSettings.applyFov()
     Config.render.camera.fov = GameState.render.fov
 end
 
----Brightness 0-1 as the tonemap's exposure: 0.5 is the exposure PostFxConfig
----sets, 0 is half of it, 1 is twice it. The renderer reads it every frame.
-function UserSettings.applyBrightness()
-    local brightness = GameState.render.brightness or 0.5
-    Config.render.postFx.tonemap.exposure = baseExposure * 2 ^ ((brightness - 0.5) * 2)
-end
-
 ---Bloom, Smoothing (FXAA), Look preset, and Film Grain: applied onto Config.render.postFx.
 function UserSettings.applyPostFx()
     local Looks = require("Shared.Rendering.Looks")
@@ -227,7 +214,6 @@ function UserSettings.applyAll()
     UserSettings.applyDisplayMode()
     UserSettings.applyVsync()
     UserSettings.applyFov()
-    UserSettings.applyBrightness()
     UserSettings.applyPostFx()
     UserSettings.applyTextureQuality()
 end
@@ -256,7 +242,7 @@ local groups = {
     graphics = {
         -- not resX/resY: they are the window's current size (see applyResolution)
         { "render", "fullscreen" }, { "render", "fullscreenExclusive" }, { "render", "vsync" },
-        { "render", "superSampleRate" }, { "render", "fov" }, { "render", "brightness" },
+        { "render", "superSampleRate" }, { "render", "fov" },
         { "render", "bloom" }, { "render", "smoothing" }, { "render", "look" },
         { "render", "filmGrain" }, { "render", "textureQuality" },
         { "render", "speedFov" }, { "render", "speedShake" }, { "render", "speedBlur" },

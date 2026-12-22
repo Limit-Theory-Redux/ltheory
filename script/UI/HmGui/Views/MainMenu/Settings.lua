@@ -306,17 +306,7 @@ local graphicsTab = flatten {
         end
     }),
     UIComponent.MenuSlider {
-        x = 160, y = 224, label = "Brightness",
-        toolTip = "Brightens or darkens the picture (the exposure).\n50% is the default.",
-        min = 0, max = 1, increment = 0.05, format = percent,
-        get = function() return GameState.render.brightness end,
-        set = function(v)
-            GameState.render.brightness = v
-            UserSettings.applyBrightness()
-        end
-    },
-    UIComponent.MenuSlider {
-        x = 160, y = 330, label = "Vertical Field of View",
+        x = 160, y = 224, label = "Vertical Field of View",
         toolTip = "How much of the scene you see from top to bottom, in degrees.",
         min = 50, max = 100, increment = 1,
         format = function(v) return string.format("%d°", math.floor(v + 0.5)) end,
@@ -326,35 +316,35 @@ local graphicsTab = flatten {
             UserSettings.applyFov()
         end
     },
-    checkRow(272, 456, "Vertical Sync",
+    checkRow(272, 350, "Vertical Sync",
         "Waits for the screen's refresh before showing a frame:\nno tearing, but the frame rate is capped to the refresh rate.",
         function() return GameState.render.vsync end,
         function(v)
             GameState.render.vsync = v
             UserSettings.applyVsync()
         end),
-    checkRow(272, 518, "Smoothing",
+    checkRow(272, 412, "Smoothing",
         "Smooths jagged edges (FXAA). Cheap; supersampling smooths them better.",
         function() return GameState.render.smoothing end,
         function(v)
             GameState.render.smoothing = v
             UserSettings.applyPostFx()
         end),
-    checkRow(272, 580, "Bloom",
+    checkRow(272, 474, "Bloom",
         "The glow around bright light sources.",
         function() return GameState.render.bloom end,
         function(v)
             GameState.render.bloom = v
             UserSettings.applyPostFx()
         end),
-    checkRow(272, 642, "Film Grain",
+    checkRow(272, 536, "Film Grain",
         "Subtle film grain used by the Limit Theory and Deep Space looks.",
         function() return GameState.render.filmGrain ~= false end,
         function(v)
             GameState.render.filmGrain = v
             UserSettings.applyPostFx()
         end),
-    dropdownRow(272, 704, 260, "Look", {
+    dropdownRow(272, 598, 260, "Look", {
         toolTip = "Post-processing and color grading preset:\nRealistic, Meridian (Default), Limit Theory, or Deep Space.",
         selections = (function()
             local Looks = require("Shared.Rendering.Looks")
