@@ -1,44 +1,57 @@
 # Items, Ore, Trade and Production
 
-The item list of the game, as it exists in the code today, in one place: what an item is, every
-item that is defined, which of them can be mined, which can be traded, and the production chains
-that turn one into another. It is meant to be edited: the tables are the design surface, and the
-Status sections say how much of each is actually wired up.
+An architecture and schema guide to the game's economy and data files: where the live TOML tables
+live, which Lua loaders validate them, how permanent IDs work, and how mining, markets, production,
+fittings, hulls, and saving fit together. **The live numbers live in `res/data/*.toml`** — edit
+those files (or export spreadsheets with `luajit tools/data-check.lua --csv`) rather than keeping
+duplicate tables in Markdown.
 
-Status summary (2026-11): it all runs. 70 items with permanent ids; every belt and ring has a
-composition and mining reads it; a rock knows what it holds; stations hold stock, price it by how
-short they are, run the production chains against it, and trade with the player on a docked screen;
-every station has an order book where prices are whatever
-someone will pay, and the player can take the best order or place one of their own; the player has
-a hold, a mining laser, credits, a hangar at every station and lines they can rent there; NPC
-workers are the hands the factory floors run on. Legacy's economy is deleted. Since 0.2.0 the
-equipment is no longer decoration: weapons go in a hull's mounts, modules in its slots, some of
-them fire on a key, and a hull itself is a thing you buy and switch into at a station (section 8).
-What is missing is listed in the last section — chiefly NPC traders that actually haul, and
-saving.
+Status summary: it all runs. Items, recipes, modules, and flyable hulls use permanent IDs loaded
+from `res/data/*.toml` and validated on startup; every belt, ring, and moon has a composition and
+mining reads it; a rock knows what it holds; stations hold stock, price it by how short they are,
+run the production chains against it, and trade with the player on a docked screen; every station
+has an order book where prices are whatever someone will pay, and the player can take the best
+order or place one of their own; the player has a hold, a mining laser, credits, a hangar at every
+station and lines they can rent there; NPC workers are the hands the factory floors run on. Legacy's
+economy is deleted. Equipment is functional: weapons go in a hull's mounts, modules in its slots,
+some of them fire on a key, and flyable hulls (`res/data/hulls.toml`) are items you buy, fit out,
+and switch between at a station (section 8). Game state is saved and loaded through
+`script/Shared/Save/SaveGame.lua` (schema-checked in CI by `tools/ci/save_schema.py`). Remaining
+open gaps are listed in section 9.
 
 ## 1. Where it lives
 
-**The game's data is in `res/data/`**, as TOML files a person can edit and any tool can read:
+**The game's data is in `res/data/`**, as 14 TOML files a person can edit and any tool can read:
 
-| File | What it holds |
-|------|---------------|
-| `res/data/items.toml` | every item: id, name, group, mass, base price |
-| `res/data/recipes.toml` | every recipe: id, class, duration, inputs and outputs by item name |
-| `res/data/modules.toml` | every weapon and module: the item it is, its slot and size, its effects and ability |
-| `res/data/ores.toml` | what the asteroids hold: the compositions the rulesets give their belts and rings, and the fallback |
-| `res/data/loot.toml` | what a destroyed ship leaves, by its role: salvage, goods, modules, each with a chance and a range |
+| File | Lua loader | What it holds |
+|------|------------|---------------|
+| `res/data/comms.toml` | `script/Shared/Data/CommsData.lua` | procedural comms, encounter chatter, bounty dossiers, and salvage incident logs |
+| `res/data/hulls.toml` | `script/Shared/Definitions/HullDefs.lua` | flyable ship hulls: permanent id, class, role, item, slots, cargo capacity, bonuses, stats, capacitor, and mirrored weapon sockets |
+| `res/data/items.toml` | `script/Shared/Definitions/ItemDefs.lua` | every item: permanent id, name, group, mass, optional volume, base price, and description |
+| `res/data/loot.toml` | `script/Shared/Data/LootData.lua` | what a destroyed ship leaves, by NPC role: salvage, goods, and modules, each with a chance and quantity range |
+| `res/data/missions.toml` | `script/Shared/Data/BalanceData.lua` | bounties and station contracts tuning (`Config.game.bounties`, `Config.game.contracts`) |
+| `res/data/modules.toml` | `script/Shared/Definitions/FittingDefs.lua` | every weapon, mounted tool, and module: permanent id, item, slot, size/class, stat effects, abilities, and black-market/faction-gear metadata |
+| `res/data/npcs.toml` | `script/Shared/Data/BalanceData.lua` | system security/hostility tiers and NPC ship roles (`Config.game.hostility`, `Config.game.npc`) |
+| `res/data/ores.toml` | `script/Shared/Data/OreData.lua` | what asteroids and moons hold: compositions (`[composition.*]`) named by rulesets, `[fallback]`, and ore `[rarity]` tiers |
+| `res/data/polity_doctrines.toml` | `script/Modules/NPC/PolityDoctrines.lua` | procedural polity lore archetypes (realms, pirate clans, merchants' guild), voice tags, border-war modifiers, and contract weights |
+| `res/data/professions.toml` | `script/Modules/Progression/ProfessionTracks.lua` | profession progression tracks, XP thresholds, and passive rank perks |
+| `res/data/recipes.toml` | `script/Shared/Definitions/ProductionDefs.lua` | every production recipe: permanent id, name, class, duration, and inputs/outputs by item name |
+| `res/data/salvage.toml` | `script/Shared/Data/ExplorationData.lua` | salvage site archetypes, detection/streaming ranges, and hostility-gated wreck loot pools |
+| `res/data/weapons.toml` | `script/Shared/Data/WeaponClassData.lua` | 5-class weapon combat model: range bands, tracking, shield/armor multipliers, and guided/anti-swarm traits |
+| `res/data/zones.toml` | `script/Shared/Data/ExplorationData.lua` | resource zones (gas fields and pulsar/radiation anomalies), scan/respawn settings, and hostility-gated yields |
 
-Each file's header explains its fields. The loaders (`script/Shared/Definitions/ItemDefs.lua`,
-`ProductionDefs.lua`, `FittingDefs.lua`, `script/Shared/Data/OreData.lua`) check every entry when the
-game starts, and a mistake stops it with the file, the line and what is wrong:
+Each file's header explains its fields. The Lua loaders check every entry when the game starts, and
+a mistake stops it with the file, the line and what is wrong:
 
     res/data/recipes.toml:140: recipe 10 (Iron Refinery): inputs, entry 2 names no item 'Iron Or' (names are as in items.toml)
 
-Unknown fields are refused too, so a misspelt key is not silently ignored. For balancing:
+Unknown fields are refused too, so a misspelt key is not silently ignored. For validation and
+live balance spreadsheets:
 
-    luajit tools/data-check.lua                 # check the files against each other
-    luajit tools/data-check.lua --csv recipes   # a spreadsheet: costs, values, margins
+    luajit tools/data-check.lua                 # check the data files against each other
+    luajit tools/data-check.lua --csv items     # live item catalogue as CSV
+    luajit tools/data-check.lua --csv recipes   # every recipe's inputs, outputs, cost, value, and margin
+    luajit tools/data-check.lua --csv modules   # live fittings (weapons, tools, modules) as CSV
     luajit tools/economy-sim.lua --recipes      # every recipe's margin at base prices
 
 To rename an item or module, change its `name` in `items.toml` or `modules.toml` (keep the
@@ -53,18 +66,20 @@ The **Data Check** workflow runs `data-check` and `data-rename --check` on every
 request that touches `res/data` or the scripts, edits on github.com included; a mistake shows as
 an error on its file and line.
 
-To add an item, recipe or module: add a block to the file with the next free id (each file ends
-by saying which, and `data-check` prints them), name things as `items.toml` does, and run
-`data-check`. The hulls are still Lua (`Shared/Definitions/HullDefs.lua`): their weapon sockets
-are geometry, not balance.
+To add an item, recipe, module, or hull: add a block to the corresponding TOML file with the next
+free permanent id (each file ends by noting the next free id, and `data-check` prints them for
+items, recipes, and modules), reference item names exactly as in `items.toml`, and run
+`luajit tools/data-check.lua`. Flyable hulls live in `res/data/hulls.toml` and are loaded and
+validated by `script/Shared/Definitions/HullDefs.lua` (including their mirrored weapon sockets,
+slots, stats, and capacitor).
 
 | What | File |
 |------|------|
-| Item type (`mass`, `startEquilibriumPrice`) | `script/Shared/Types/ItemDefinition.lua` |
+| Item type (`mass`, `volume`, `startEquilibriumPrice`) | `script/Shared/Types/ItemDefinition.lua` |
 | Item group type | `script/Shared/Types/ItemGroup.lua` |
-| Item registry (`Items.RawMaterials.Siderite`, `Items:getDefinition(id)`) | `script/Shared/Registries/Items.lua` |
+| Item registry (`Items.Ore.Siderite`, `Items:getDefinition(id)`) | `script/Shared/Registries/Items.lua` |
 | **The item list** | `res/data/items.toml`, loaded by `script/Shared/Definitions/ItemDefs.lua` |
-| Asteroid/ring composition (which ore a rock holds) | `res/data/ores.toml`, named by `script/Config/Gen/Rulesets/*.lua` (`composition`) |
+| Asteroid/ring/moon composition (which ore a rock holds) | `res/data/ores.toml`, loaded by `script/Shared/Data/OreData.lua` and named by `script/Config/Gen/Rulesets/*.lua` (`composition`) |
 | Asteroid entity carrying an item + quantity | `script/Modules/CelestialObjects/Systems/AsteroidFieldSystem.lua` |
 | Mineable rocks, yields and regrowth | `script/Modules/NPC/Managers/MiningField.lua`, `Config.game.mining` |
 | Miner job (mine, dock, sell) | `script/Modules/NPC/Jobs/Mining.lua`, `Actions/MineAt.lua` |
@@ -79,7 +94,8 @@ are geometry, not balance.
 | The docked station screen | `script/UI/HmGui/Views/Gameplay/Station.lua` |
 | The player's hangar and rented lines | `script/Modules/Economy/Managers/PlayerFactories.lua` |
 | A station's crew | `script/Modules/Economy/Components/WorkforceComponent.lua`, `Modules/NPC/Jobs/Work.lua` |
-| **The hulls and the fittings** | `script/Shared/Definitions/HullDefs.lua`; `res/data/modules.toml` loaded by `FittingDefs.lua` (section 8) |
+| **The hulls and the fittings** | `res/data/hulls.toml` loaded by `script/Shared/Definitions/HullDefs.lua`; `res/data/modules.toml` loaded by `script/Shared/Definitions/FittingDefs.lua` (section 8) |
+| **Save and load persistence** | `script/Shared/Save/SaveGame.lua`, schema-locked by `tools/ci/save_schema.py` against `script/Shared/Save/schema.lock` |
 | Mining and trade tuning | `Config.game.mining`, `Config.game.trade`, `Config.game.production`, `Config.game.factory`, `Config.game.cargo`, `Config.game.fitting` |
 
 ### Item definition
@@ -88,9 +104,11 @@ are geometry, not balance.
 [[item]]
 id = 6
 name = "Siderite"
-group = "Raw Materials"
+group = "Ore"
 mass = 6
+volume = 3.3
 price = 30
+description = "Dense iron-carbonate rock streaked with rust-colored veins. The mainstay ore of frontier smelters, yielding bulk iron for hulls and steel."
 ```
 
 - **`id` is written by hand and is permanent.** It is the only part of an item that may end up in
@@ -99,145 +117,49 @@ price = 30
   asserts that every item has an id and that no two share one, so a mistake fails at load instead of
   quietly turning someone's cargo into something else. Ids 1–51 are the numbers the old
   registration-order scheme had given out, so nothing shifted when they were written down.
-- **Two names.** `name` is the lookup key with the spaces taken out (`Items.RawMaterials.Siderite`,
-  `def.name == "Siderite"`); `displayName` is the name as written (`"Siderite"`) and is what the UI
-  and the logs show. Rewording an item is therefore free — only the id matters.
-- `Items:getByName(name)` finds an item by either spelling (`"Siderite"` or `"Siderite"`), which is
-  how config and save data should name one.
-- `startEquilibriumPrice` is the market's starting equilibrium price. Items without one
-  (only `Credit`) are not priced.
+- **Two names.** `name` is the lookup key with non-alphanumeric characters removed
+  (`Items.Ore.Siderite`, `Items.Data.QuantumEntangler`); `displayName` is the name as written
+  (`"Quantum Entangler"`) and is what the UI and the logs show. Rewording an item is therefore
+  safe for saves — only the id is stored — though references in other TOML files and Lua must be
+  updated (use `luajit tools/data-rename.lua`).
+- `Items:getByName(name)` finds an item by either spelling (`"Quantum Entangler"` or
+  `"QuantumEntangler"`), which is how config and data files reference items.
+- `mass` (tonnes per unit) affects ship flight, turn, and warp speed; `volume` (m³ per unit,
+  optional, defaults to `mass`) is what it occupies in holds and station storage.
+- `price` (`startEquilibriumPrice`) is the market's starting equilibrium price. Items without one
+  (such as `Credit`) are not priced. `description` is optional tooltip text.
 
 ## 2. The item list
 
-Price is `startEquilibriumPrice`.
+The authoritative item catalogue lives in **`res/data/items.toml`** (loaded by
+`script/Shared/Definitions/ItemDefs.lua`). Do not duplicate per-item mass, volume, or price tables
+in documentation; inspect the live values directly:
 
-### Virtual
+```sh
+luajit tools/data-check.lua --csv items     # id, name, group, mass, price
+luajit tools/data-check.lua --csv modules   # fittings mapped to their items
+```
 
-| Item | Mass | Price |
-|------|------|-------|
-| Credit | 0 | — |
+`ItemDefs.lua` registers item groups in the order their first `[[item]]` appears in
+`res/data/items.toml` and exposes them on `Items.<GroupKey>.<ItemKey>`:
 
-### Data
-
-| Item | Mass | Price |
-|------|------|-------|
-| Volatile Circuit | 1 | 50 |
-| Encrypted Field Array | 1 | 75 |
-| Quantum Entangler | 3 | 430 |
-
-### Raw Materials (mined)
-
-| Item | Mass | Price |
-|------|------|-------|
-| Desoxene | 4 | 20 |
-| Siderite | 6 | 30 |
-| Pyrite | 7 | 35 |
-| Bauxite | 4 | 25 |
-| Beronite | 4 | 40 |
-| Moralite | 7 | 100 |
-| Chondrite | 6 | 28 |
-
-### Refined Materials
-
-| Item | Mass | Price |
-|------|------|-------|
-| Iron | 5 | 50 |
-| Copper | 5 | 70 |
-| Aluminum | 3 | 55 |
-| Silver | 5 | 150 |
-| Gold | 6 | 200 |
-| Platinum | 8 | 250 |
-| Steel | 7 | 150 |
-| Micronite | 5 | 165 |
-| Glassiron | 11 | 250 |
-| Polymer Composite | 3 | 70 |
-| Thorium | 9 | 300 |
-| Silicon | 2 | 55 |
-| Carbon | 2 | 60 |
-| Beryllium | 2 | 65 |
-| Lithium | 1 | 70 |
-| Boron | 2 | 50 |
-| Hydrocarbons | 6 | 55 |
-
-### Gases
-
-| Item | Mass | Price |
-|------|------|-------|
-| Hydrogen | 1 | 25 |
-| Helium | 1 | 10 |
-| Nitrogen | 1 | 12 |
-| Oxygen | 1 | 30 |
-
-### Consumables
-
-| Item | Mass | Price |
-|------|------|-------|
-| Biomass | 4 | 60 |
-| Ice | 5 | 20 |
-| Water | 4 | 25 |
-
-### Equipment (ship modules)
-
-| Item | Mass | Price |
-|------|------|-------|
-| Cogitator Core | 110 | 2600 |
-| Oracle's Eye | 80 | 2500 |
-| CMT-20 Drive | 600 | 7200 |
-| Riftwing Impeller | 1500 | 4000 |
-| Ember Repeater | 100 | 2800 |
-| Starbolt Turret | 120 | 3600 |
-| Hornet Launcher | 90 | 3200 |
-| Ember Battery | 1000 | 3000 |
-| Sunspear Array | 1200 | 14000 |
-| Thunderhead Cannon | 2500 | 9000 |
-| Hornet Battery | 800 | 2500 |
-| Aegis Cell | 120 | 1500 |
-| Drakescale Plating | 400 | 900 |
-| Vault Pod | 250 | 1100 |
-| Wingbeat Thruster | 150 | 1400 |
-| Ward Surge | 90 | 1800 |
-| Wyrmfire Burner | 180 | 2200 |
-| Shield Projector | 200 | 2600 |
-| Mining Laser Mk I | 160 | 1700 |
-| Lodestar Scanner | 70 | 2000 |
-| Tradewind Datalink | 60 | 3400 |
-
-Every one of these is a *fitting* as well as a good: see section 8. The weapon prices follow the
-mount size classes — a medium turret costs a few thousand, an L or C bay weapon a multiple of
-that — so a hull with heavy mounts is worth flying to.
-
-### Constructs (hulls and stations)
-
-| Item | Mass | Price |
-|------|------|-------|
-| Imp Hull | 15000 | 24000 |
-| Harpy Hull | 32000 | 30000 |
-| Griffin Hull | 75000 | 70000 |
-| Manticore Hull | 102500 | 100000 |
-| Hydra Hull | 237250 | 200000 |
-| Leviathan Hull | 518000 | 500000 |
-| Starbase Fabricator | 1550000 | 1000000 |
-| Refinery Outpost Kit | 2000 | 450000 |
-| Manufacturing Outpost Kit | 2000 | 650000 |
-
-The first four hulls are flyable (`Shared/Definitions/HullDefs.lua`): buy one, and a station's
-shipyard will put you in it. Large and Very Large are still goods only. The two kits (Hullworks
-recipes 48 and 49) and the Small Space Station deploy the player's own outposts (section 6).
-
-### Waste
-
-| Item | Mass | Price |
-|------|------|-------|
-| Waste | 1 | 5 |
-| Radioactive Waste | 10 | 30 |
-| Anodised Sludge | 9 | 15 |
-
-### Miscellaneous
-
-| Item | Mass | Price |
-|------|------|-------|
-| Energy Cell | 1 | 20 |
-| Radioactive Isotopes | 13 | 600 |
+| Group | Role in the economy |
+|-------|---------------------|
+| `Currency` | `Credit` (unpriced virtual currency, `mass = 0`) |
+| `Data` | Lightweight electronic/computing components and research/intel items |
+| `Ore` | Mined raw ores from asteroid belts, planetary rings, and moons (`res/data/ores.toml`) |
+| `Refined Materials` | Smelted metals, alloys, and chemical feedstocks produced by Refinery and Factory lines |
+| `Gases` | Harvested or electrolysed gases (e.g. Hydrogen, Helium, Nitrogen, Oxygen) |
+| `Consumable` | Life-support, agricultural, fuel, and station-demand goods (Ice, Water, Biomass, Energy Cell, etc.) |
+| `Module` | Ship modules (passive, active, auxiliary, keystone, faction/black-market gear); each maps to an entry in `res/data/modules.toml` (section 8) |
+| `Weapon` | Ship weapons and mounted tools (lasers, railguns, missiles, mining/salvage tools); each maps to an entry in `res/data/modules.toml` (section 8) |
+| `Ship Hull` | Flyable ship hull items; each corresponds to a `[[hull]]` entry in `res/data/hulls.toml` (section 8) |
+| `Constructs` | Deployable outpost kits (`Refinery Outpost Kit`, `Manufacturing Outpost Kit`) and station fabricators (section 6) |
+| `Waste` | Industrial and radioactive byproducts of refining and manufacturing (recycled or vented) |
+| `Freight` | Dedicated bulk freight/contract cargo items |
+| `Contraband` | Illicit goods traded through pirate hideouts and smuggler runs |
+| `Raw Materials` | Unrefined salvage, exotic harvests, and non-ore raw inputs |
+| `Components` | Intermediate sub-assemblies feeding ship modules, weapons, drones, and hulls |
 
 ## 3. Mined ore
 
@@ -291,10 +213,6 @@ logged at debug level when that happens):
 Other `Config.game.mining` knobs: `rocksPerBelt = 24`, `unitsPerScale = 0.004` (a rock's size sets
 its unit count), `regrowPerSecond = 0.02`, `timePerUnit = 3.0` s to mine one unit, `sellTime = 8.0`
 s docked to sell the hold.
-
-A miner's hold carries the ore's id and display name (`npc.cargo.itemId`, `npc.cargo.item`), but
-selling still only logs a line (`Jobs/Mining.lua`, `SellCargo`) because stations hold no stock. The
-player cannot mine at all.
 
 ## 4. Trade: the market
 
@@ -373,57 +291,53 @@ with a handful of built goods repriced where a single unit of an ingredient alre
 the product (Steel 70 → 150, Glassiron 90 → 250, Quantum Entangler 100 → 430, Oracle's Eye 400 → 2,500,
 and so on). Every recipe now pays for its inputs and the station's cut.
 
-Classes: **Powerplant** (Legacy's P0), **Refinery** (P1), **Factory** (P2), **Hullworks** (P3),
-**Misc** (P4). "Energy" in the inputs is the **Energy Cell** item.
+### Recipe schema and production classes
 
-| Class | Recipe | Inputs | Outputs | Seconds |
-|-------|--------|--------|---------|---------|
-| Powerplant | Solar Energy Array | -- | Energy Cell x10 | 8 |
-| Powerplant | Nuclear Reactor | Radioactive Isotopes x6 | Energy Cell x240, Radioactive Waste x8 | 20 |
-| Powerplant | Fusion Reactor | Water x572 | Energy Cell x1000, Radioactive Waste x1 | 40 |
-| Powerplant | Waste Recycler | Waste x14 | Energy Cell x5 | 4 |
-| Refinery | Water Melter | Energy Cell x3, Ice x15 | Water x20 | 6 |
-| Refinery | Silicon Refinery | Energy Cell x1, Desoxene x2 | Silicon x1, Waste x6 | 12 |
-| Refinery | Carbon Refinery | Energy Cell x1, Chondrite x1 | Carbon x1, Waste x3 | 13 |
-| Refinery | Beryllium Refinery | Energy Cell x1, Beronite x1 | Beryllium x1, Waste x7 | 22 |
-| Refinery | Aluminum Refinery | Energy Cell x1, Bauxite x1 | Aluminum x1, Waste x5 | 15 |
-| Refinery | Iron Refinery | Energy Cell x1, Siderite x1 | Iron x1, Waste x4 | 14 |
-| Refinery | Copper Refinery | Energy Cell x2, Pyrite x3 | Copper x2, Anodised Sludge x1, Waste x7 | 16 |
-| Refinery | Thorium Refinery | Energy Cell x2, Moralite x2 | Thorium x1, Radioactive Waste x2, Waste x5 | 20 |
-| Refinery | Hydrocarbon Refinery | Energy Cell x1, Biomass x1 | Hydrocarbons x1, Waste x15 | 14 |
-| Factory | Water Electrolyser | Energy Cell x1, Water x1 | Hydrogen x2, Oxygen x1 | 5 |
-| Factory | Steel Foundry | Energy Cell x1, Iron x1, Carbon x1 | Steel x1, Waste x4 | 13 |
-| Factory | Silver Recovery Plant | Energy Cell x4, Anodised Sludge x3 | Silver x1, Waste x6 | 18 |
-| Factory | Gold Recovery Plant | Energy Cell x5, Anodised Sludge x4 | Gold x1, Waste x7 | 21 |
-| Factory | Platinum Recovery Plant | Energy Cell x7, Anodised Sludge x5 | Platinum x1, Waste x9 | 25 |
-| Factory | Isotope Factory | Energy Cell x1, Thorium x2 | Radioactive Isotopes x1, Radioactive Waste x7, Waste x3 | 11 |
-| Factory | Plastics Factory | Energy Cell x1, Hydrocarbons x1 | Polymer Composite x1, Waste x8 | 9 |
-| Factory | Quantum Entangler Factory | Energy Cell x1, Polymer Composite x1, Gold x1, Silicon x1 | Quantum Entangler x1, Waste x2 | 11 |
-| Factory | Micronite Factory | Energy Cell x1, Silicon x1, Aluminum x1 | Micronite x1, Waste x3 | 13 |
-| Factory | Glassiron Factory | Energy Cell x2, Silicon x1, Iron x1, Beryllium x1 | Glassiron x1, Waste x3 | 17 |
-| Factory | Oracle's Eye Factory | Energy Cell x2, Glassiron x3, Micronite x2, Steel x2, Quantum Entangler x2 | Oracle's Eye x1, Waste x55 | 450 |
-| Factory | Cogitator Core Factory | Energy Cell x2, Glassiron x2, Micronite x2, Steel x2, Silicon x2, Quantum Entangler x2 | Cogitator Core x1, Waste x70 | 360 |
-| Factory | CMT-20 Drive Factory | Energy Cell x2, Glassiron x12, Micronite x2, Steel x2, Quantum Entangler x2, Thorium x2 | CMT-20 Drive x1, Waste x55 | 900 |
-| Factory | Ember Repeater Weapon Factory | Energy Cell x2, Glassiron x3, Micronite x2, Steel x2, Quantum Entangler x2 | Ember Repeater x1, Waste x40 | 790 |
-| Hullworks | Imp Hull | Energy Cell x4, Glassiron x21, Micronite x3, Steel x5, Gold x1, Platinum x1, Quantum Entangler x1, Thorium x1, Oracle's Eye x1, Cogitator Core x1, CMT-20 Drive x1 | Imp Hull x1, Waste x725 | 1800 |
-| Hullworks | Space Station Fabricator | Energy Cell x716, Glassiron x2046, Micronite x369, Steel x809, Gold x116, Platinum x19, Quantum Entangler x18, Oracle's Eye x1, Cogitator Core x1, Thorium x1 | Starbase Fabricator x1, Waste x9750 | 14400 |
+The authoritative recipe list lives in **`res/data/recipes.toml`** (loaded and validated by
+`script/Shared/Definitions/ProductionDefs.lua`). Export the live table with input costs, output
+values, and margins at base prices using:
 
-Only one weapon (Ember Repeater), one engine (Thruster) and one hull (Solo) have a recipe; the rest of
-the Equipment and Constructs items are sold but not buildable. Legacy's "Piracy" recipe (energy in,
+```sh
+luajit tools/data-check.lua --csv recipes   # id, name, class, duration, inputs, outputs, cost, value, margin
+luajit tools/economy-sim.lua --recipes      # margin summary at base prices
+```
+
+Each `[[recipe]]` entry defines:
+
+- `id` — permanent integer ID (stations and leased player lines record recipes by ID; never reuse or
+  renumber).
+- `name` — unique display name.
+- `class` — production class determining which station trades and outpost specialisations can run
+  the recipe.
+- `duration` — base seconds for one run, divided at runtime by `Config.game.production.timeScale`.
+- `inputs` / `outputs` — arrays of `{ item = "<name>", count = <integer >= 1> }` referencing exact
+  item names from `res/data/items.toml`. "Energy" in inputs is the **Energy Cell** item.
+
+| Class | Role in the chain |
+|-------|-------------------|
+| `Powerplant` | Generates `Energy Cell`s (e.g. solar arrays, reactors, waste recyclers) to power every other line |
+| `Refinery` | Smelts raw ores, ice, biomass, and salvage into refined metals, water, gases, and feedstocks |
+| `Factory` | Turns refined materials and feedstocks into alloys, electronics, components, ship modules, and weapons |
+| `Hullworks` | Assembles flyable ship hulls, combat drones, outpost kits, and station fabricators |
+| `Misc` | Reserved class for non-standard or auxiliary recipes |
+
+`tools/data-check.lua` enforces cross-file integrity across the chain: every craftable module and
+flyable hull has a recipe (excluding black-market/fence-only gear), and every recipe input can be
+obtained either by mining/harvesting or from another recipe. Legacy's "Piracy" recipe (energy in,
 credits out) was not ported: pirates earn by raiding.
 
 ### Feedstock items
 
 The chain needs five items between the ores and the built goods that the registry did not have at
 first: **Silicon**, **Carbon**, **Chondrite** (carbonaceous chondrite), **Beryllium** and
-**Hydrocarbons**; **Lithium** and **Boron** came along with them as Legacy fillers. All seven are in
-the tables above now (ids 52–58), with Legacy's masses and energy densities. Legacy's "Petroleum"
-is this registry's **Hydrocarbons**: it is biomass cracked into fuel and plastics feedstock, and the
-name says so.
+**Hydrocarbons**; **Lithium** and **Boron** came along with them as Legacy fillers. All seven are
+defined in `res/data/items.toml` (ids 52–58), with Legacy's masses and energy densities. Legacy's
+"Petroleum" is this registry's **Hydrocarbons**: it is biomass cracked into fuel and plastics
+feedstock, and the name says so.
 
 Legacy tiered its items T0–T8 (energy, information, raw inanimate, raw animate, processed
 elemental, processed constructed, ship component, ship hull, station), which the registry's groups
-mostly mirror. Those Legacy files are gone now; the recipes above are the port.
+mostly mirror. Those Legacy files are gone now; `res/data/recipes.toml` holds the live chains.
 
 ## 6. The player's own industry
 
@@ -495,12 +409,9 @@ the hold. What does not fit stays in the canister, with a "Hold full" warning ev
 `fullWarningInterval` seconds while the ship is by it; make room and the rest comes in. The
 player's own drones and hires leave nothing. `LootSystem` (`Modules/Economy/Systems`) runs it.
 
-Two salvage items are recycled at a refinery into basic materials:
-
-| Recipe | In | Out |
-|--------|----|-----|
-| Scrap Recycler (53) | Hull Scrap x20, Energy Cell x5 | Iron x5, Aluminum x3, Copper x1, Waste x4 |
-| Electronics Recycler (54) | Salvaged Electronics x6, Energy Cell x5 | Copper x4, Silicon x3, Gold x1, Waste x2 |
+Salvage items (such as `Hull Scrap` and `Salvaged Electronics`) are recycled at a refinery into
+basic materials via dedicated Refinery recipes in `res/data/recipes.toml` (inspect live inputs and
+outputs with `luajit tools/data-check.lua --csv recipes`).
 
 ### Forces: drones and mercenaries
 
@@ -585,24 +496,32 @@ like anything else, and the whole of the above economy is what supplies them.
 
 | What | File |
 |------|------|
-| The hulls that can be flown | `script/Shared/Definitions/HullDefs.lua` -> `Shared/Registries/Hulls.lua` |
-| The parts that go in them | `res/data/modules.toml` -> `Shared/Definitions/FittingDefs.lua` -> `Shared/Registries/Fittings.lua` |
+| The hulls that can be flown | `res/data/hulls.toml` -> `script/Shared/Definitions/HullDefs.lua` -> `Shared/Registries/Hulls.lua` |
+| The parts that go in them | `res/data/modules.toml` -> `script/Shared/Definitions/FittingDefs.lua` -> `Shared/Registries/Fittings.lua` |
 | Working a fit out and applying it | `script/Modules/Constructs/Systems/ShipFittingSystem.lua` |
 | Modules that fire on a key | `script/Modules/Constructs/Systems/AbilitySystem.lua` |
 | The ships the player owns, and their fits | `Modules/Constructs/Managers/PlayerFleet.lua` |
 | The screen you refit on | `script/UI/HmGui/Views/Gameplay/Station.lua` (the Refit tab) |
 
-**A hull** decides three things: its weapon mounts (how many, and what size class each takes), how
-many module slots it has, and the hull and shield it starts from.
+**A hull** is defined in **`res/data/hulls.toml`** and loaded by
+`script/Shared/Definitions/HullDefs.lua` into `Shared/Registries/Hulls.lua`. Rather than copying
+hull stats into Markdown, inspect `res/data/hulls.toml` directly for the live roster and balance
+numbers. Each `[[hull]]` entry follows this schema:
 
-| Hull | Mounts | Slots | Hull | Shield | Price |
-|------|--------|-------|------|--------|-------|
-| Imp | 2xM | 3 | 420 | 80 | 24000 |
-| Harpy | 2xM 2xS | 4 | 700 | 160 | 30000 |
-| Griffin | 2xL 2xS | 5 | 1200 | 300 | 70000 |
-| Manticore | 2xL 2xM | 6 | 2200 | 600 | 100000 |
-| Hydra | 4xL | 7 | 4200 | 1100 | 200000 |
-| Leviathan | 2xC 2xL | 8 | 9500 | 2600 | 500000 |
+- `id` — permanent integer ID (saved games record which hull each ship in the fleet flies; never
+  change or reuse).
+- `name`, `class`, `role`, `description` — display metadata and hull size class: `S`
+  (frigate/corvette), `M` (cruiser/destroyer), `L` (battleship/freighter), or `C` (capital).
+- `item` — exact name of the matching `Ship Hull` item in `res/data/items.toml` (validated at load).
+- `moduleSlots`, `auxiliarySlots`, `keystoneSlots` — module slot counts (`auxiliarySlots` and
+  `keystoneSlots` are optional).
+- `cargoCapacity`, `bonuses`, `lanceFrame`, `planetFrame` — optional hold capacity override,
+  hull-specific stat multipliers (e.g. `miningRate`, `scanRange`, `warpSpool`), and extractor frame
+  flags.
+- `scale`, `stats`, `capacitor` — visual scale, baseline combat stats (`maxHealth`, `maxShield`,
+  `shieldRegen`, optional `armor`), and capacitor pool (`maxCharge`, `chargeRate`).
+- `sockets` — mirrored weapon-mount pairs (each entry spawns a left/right pair), validated against
+  `Enums.Weapon` (`pairId`, `zone`, `surfaceBand`, `mountSizeClass`, `mountRole`, `z`, `xFactor`).
 
 **A fitting** is either a weapon, which goes in a mount of its own size class or larger, or a
 module, which goes in a slot. A module either changes a stat or does something on command:
@@ -673,9 +592,12 @@ fitted flies unarmed.
 Done: the item registry with permanent ids, the feedstock items, ore from each field's own
 composition, rocks that know what they hold, station stock and prices, production with a crew of
 NPC workers, rebalanced recipes, the player's hold, player mining, the docked station screen, a
-hangar and rentable factory lines at every station, the deletion of Legacy's economy, and
-(0.2.0) fittings, modules with abilities and buyable hulls — every part has a recipe, so the
-whole catalogue can be bought or built.
+hangar and rentable factory lines at every station, the deletion of Legacy's economy, fittings and
+modules with abilities, data-driven flyable hulls loaded from `res/data/hulls.toml`, and full game
+saving and loading (`script/Shared/Save/SaveGame.lua`, persisting player state, wallet, cargo,
+fleet, factories, orders, market intel, stations, outposts, forces, and galaxy economy across its
+versioned sections, with layout fingerprints enforced in CI by `tools/ci/save_schema.py` against
+`script/Shared/Save/schema.lock`).
 
 - [ ] **Biomass has no source.** The Hydrocarbon Refinery (and so plastics, and so chips) runs on
       imports alone. It wants a farm or a station recipe, or a mineable source.
@@ -688,7 +610,5 @@ whole catalogue can be bought or built.
       but a belt's *composition* is still public on the system map, so a prospector can tell which
       belt is worth sweeping without owning a scanner. Whether that is a feature or a hole is a
       design call; a surveyed-rock marker in the world would also help more than a HUD line.
-- [ ] **Saving.** The hold, the wallet, every station's stock and every production line's progress
-      are the state a saved game needs (see item ids, section 1).
 - [ ] **Balance.** `Config.game.trade` and `Config.game.production` were set by eye: the target
       value, the spread, the import rate and `timeScale` decide whether trading is worth the flying.
