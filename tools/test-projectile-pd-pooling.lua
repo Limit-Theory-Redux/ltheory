@@ -349,12 +349,16 @@ do
         end
     end
     runResolve(200)
+    -- JIT off while measuring: a trace compiled mid-window is a GC object
+    -- too, and whether one lands there varies run to run
+    if jit then jit.off() end
     collectgarbage("collect")
     collectgarbage("stop")
     local memBefore = collectgarbage("count")
     runResolve(1000)
     local memAfter = collectgarbage("count")
     collectgarbage("restart")
+    if jit then jit.on() end
     check(memAfter - memBefore == 0,
         string.format("WeaponSystem:resolveWeapon allocates 0 KB over 1000 calls (got %.3f KB)", memAfter - memBefore))
 
@@ -398,12 +402,16 @@ do
     end
     runIdleTicks(100)
     addContactCalls = 0
+    -- JIT off while measuring: a trace compiled mid-window is a GC object
+    -- too, and whether one lands there varies run to run
+    if jit then jit.off() end
     collectgarbage("collect")
     collectgarbage("stop")
     local idleBefore = collectgarbage("count")
     runIdleTicks(200)
     local idleAfter = collectgarbage("count")
     collectgarbage("restart")
+    if jit then jit.on() end
     check(addContactCalls == 0, "refreshContacts skips contact collection when activeShotCount == 0")
     check(idleAfter - idleBefore == 0,
         string.format("idle refreshContacts + runPointDefense + hasIncomingGuided allocates 0 KB (got %.3f KB)",
@@ -476,12 +484,16 @@ do
 
     runActiveTicks(300)
 
+    -- JIT off while measuring: a trace compiled mid-window is a GC object
+    -- too, and whether one lands there varies run to run
+    if jit then jit.off() end
     collectgarbage("collect")
     collectgarbage("stop")
     local activeBefore = collectgarbage("count")
     runActiveTicks(200)
     local activeAfter = collectgarbage("count")
     collectgarbage("restart")
+    if jit then jit.on() end
     rawset(Registry, "view", origView)
 
     check(activeAfter - activeBefore == 0,
