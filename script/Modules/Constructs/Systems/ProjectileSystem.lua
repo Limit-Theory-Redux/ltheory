@@ -690,28 +690,27 @@ local function resolveMountWeapon(battery, mountIndex, mount)
     if not comp then
         return nil
     end
+    local weaponId = comp.weaponId
+    local weaponRef = comp.weaponRef
+    if weaponId == nil and weaponRef == nil then
+        return comp.weapon
+    end
     if battery.getResolvedWeapon then
         if battery.mountWeapons then
             local cached = battery.mountWeapons[mountIndex]
             if cached
-                and battery.mountWeaponIds[mountIndex] == comp.weaponId
-                and battery.mountWeaponRefs[mountIndex] == comp.weaponRef
+                and battery.mountWeaponIds[mountIndex] == weaponId
+                and battery.mountWeaponRefs[mountIndex] == weaponRef
             then
                 return cached
             end
-            if comp.weaponId == nil and comp.weaponRef == nil then
-                return (comp --[[@as { weapon?: WeaponDefinition }]]).weapon
-            end
-            if WeaponRegistry:resolveIdentity(comp.weaponId, comp.weaponRef) == nil then
+            if WeaponRegistry:resolveIdentity(weaponId, weaponRef) == nil then
                 return nil
             end
         end
         return battery:getResolvedWeapon(mountIndex)
     end
-    if comp.weaponId ~= nil or comp.weaponRef ~= nil then
-        return WeaponRegistry:resolveIdentity(comp.weaponId, comp.weaponRef)
-    end
-    return (comp --[[@as { weapon?: WeaponDefinition }]]).weapon
+    return WeaponRegistry:resolveIdentity(weaponId, weaponRef)
 end
 
 ---Indexes active `antiSwarm` (point-defense) mounts per living ship battery.
@@ -885,6 +884,7 @@ function ProjectileSystem:refreshContacts(batteries)
                 local position = body:getPos()
                 local v = body.getVelocity and body:getVelocity() or ZERO_VEL
                 local health = entity:get(CoreComponents.Health)
+                ---@cast health HealthComponent|nil
                 local radius = rbComponent:getRadius() or 0
                 count = count + 1
                 local contact = pool[count]
@@ -1258,8 +1258,9 @@ function ProjectileSystem:step(dt)
                 if contact then
                     struck, destroyed = strikeContact(self, field, i, record, contact.entity)
                 end
-                if destroyed and record.battery then
-                    destroyedBy[record.battery --[[@as WeaponBattery]]] = true
+                local battery = record.battery
+                if destroyed and battery then
+                    destroyedBy[battery] = true
                     hasDestroyed = true
                 end
                 if struck then
