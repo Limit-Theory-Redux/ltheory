@@ -1,3 +1,4 @@
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::time::Instant;
 
@@ -8,8 +9,11 @@ use tracing::warn;
 use super::*;
 use crate::input::*;
 use crate::render::*;
-use crate::rf::{Rf, WeakRf};
 use crate::system::*;
+
+/// Number of frames an unused `HmGuiData` or `FitTextCache` entry is retained
+/// before being pruned at the end of `end_gui`.
+const DATA_PRUNE_GRACE_FRAMES: u64 = 2;
 
 pub struct HmGui {
     pub(super) renderer: UIRenderer,
@@ -17,16 +21,26 @@ pub struct HmGui {
     screen_size: Vec2,
     scale_factor: f64,
 
+    /// Flat capacity-retaining widget arena cleared on `begin_gui`.
+    /// Wrapped in `RefCell` so `&self` FFI setters can mutate the last widget
+    /// without changing `HmGui.lua`, while `&mut self` passes use zero-cost `get_mut()`.
+    pub(super) widgets: RefCell<Vec<HmGuiWidget>>,
+
     layers: Vec<HmGuiLayer>,
     /// Current layer index in layers vector
     layer_index: usize,
     /// How opaque the panels begun now are (`set_group_alpha`)
     group_alpha: f32,
 
+    /// Monotonic frame counter incremented in `begin_gui`.
+    pub(super) frame_index: u64,
     data: HashMap<u64, HmGuiData>,
     mouse_over_widget_hash: [u64; 2],
     focus_pos: Vec2,
-    active_widget: Option<u64>,
+    pub(super) active_widget: Option<u64>,
+
+    /// Bounded, frame-pruned cache and scratch buffers for `HmGuiText::fit`.
+    pub(super) fit_text_cache: FitTextCache,
 
     /// Named stroke looks (`define_look`, `set_stroke_look`); they outlive
     /// frames.
@@ -58,13 +72,16 @@ impl HmGui {
             renderer: UIRenderer::new(r),
             screen_size: Default::default(),
             scale_factor,
+            widgets: RefCell::new(Vec::with_capacity(256)),
             layers: vec![],
             layer_index: UNDEFINED_LAYER_INDEX,
             group_alpha: 1.0,
+            frame_index: 0,
             data: HashMap::with_capacity(128),
             mouse_over_widget_hash: [0; 2],
             focus_pos: Vec2::ZERO,
             active_widget: None,
+            fit_text_cache: FitTextCache::new(),
             looks: HmGuiLooks::new(),
             scaled_fonts: HashMap::new(),
             clipboard: Clipboard::new()
@@ -192,13 +209,14 @@ impl HmGui {
 
     /// The UI scale of a widget of the current layer: its own `set_scale`
     /// times its parents' and the layer's.
-    fn scale_of(&self, widget_rf: &Rf<HmGuiWidget>) -> f32 {
+    fn scale_of(&self, widget_id: WidgetId) -> f32 {
+        let widgets = self.widgets.borrow();
         let mut scale = self.layers[self.layer_index].scale;
-        let mut next = Some(widget_rf.clone());
-        while let Some(widget_rf) = next {
-            let widget = widget_rf.as_ref();
+        let mut next = Some(widget_id);
+        while let Some(id) = next {
+            let widget = &widgets[id.index()];
             scale *= widget.own_scale;
-            next = widget.parent.as_ref().and_then(WeakRf::upgrade);
+            next = widget.parent;
         }
         scale
     }
@@ -209,24 +227,24 @@ impl HmGui {
     /// [`UNDEFINED_LAYER_INDEX`] but the base layer at index 0 still holds
     /// the fully laid-out tree).
     #[inline]
-    pub fn root(&self) -> Rf<HmGuiWidget> {
+    pub(super) fn root(&self) -> WidgetId {
         let index = if self.layer_index == UNDEFINED_LAYER_INDEX {
             0
         } else {
             self.layer_index
         };
-        self.layers[index].root.clone()
+        self.layers[index].root
     }
 
     /// The root widget of a layer (0 = the base layer), for the layout tests.
     #[cfg(test)]
-    pub(super) fn layer_root(&self, index: usize) -> Rf<HmGuiWidget> {
-        self.layers[index].root.clone()
+    pub(super) fn layer_root(&self, index: usize) -> WidgetId {
+        self.layers[index].root
     }
 
     #[inline]
-    pub fn container(&self) -> Rf<HmGuiWidget> {
-        self.layers[self.layer_index].container.clone()
+    pub(super) fn container(&self) -> WidgetId {
+        self.layers[self.layer_index].container
     }
 
     /// The UI scale of the current container (1 before the first layer).
@@ -238,45 +256,80 @@ impl HmGui {
             return 1.0;
         }
         let container = self.container();
-        if self.layer_index == 0 && container.ptr_eq(&self.layers[0].root) {
+        if self.layer_index == 0 && container == self.layers[0].root {
             return self.group_alpha;
         }
+        let widgets = self.widgets.borrow();
         let mut alpha = 1.0;
         let mut next = Some(container);
-        while let Some(widget_rf) = next {
-            let widget = widget_rf.as_ref();
+        while let Some(id) = next {
+            let widget = &widgets[id.index()];
             alpha *= widget.alpha * widget.group_alpha;
-            next = widget.parent.as_ref().and_then(WeakRf::upgrade);
+            next = widget.parent;
         }
         alpha
     }
 
     /// The current layer's root widget.
     #[cfg(test)]
-    pub(crate) fn root_of_current_layer(&self) -> Rf<HmGuiWidget> {
-        self.layers[self.layer_index].root.clone()
+    pub(super) fn root_of_current_layer(&self) -> WidgetId {
+        self.layers[self.layer_index].root
+    }
+
+    #[cfg(test)]
+    pub(super) fn widget(&self, id: WidgetId) -> std::cell::Ref<'_, HmGuiWidget> {
+        std::cell::Ref::map(self.widgets.borrow(), |widgets| &widgets[id.index()])
+    }
+
+    #[cfg(test)]
+    pub(super) fn children_of(&self, id: WidgetId) -> Vec<WidgetId> {
+        let widgets = self.widgets.borrow();
+        let container = widgets[id.index()].get_container_item();
+        let mut out = Vec::with_capacity(container.child_count as usize);
+        let mut cur = container.first_child;
+        while let Some(child_id) = cur {
+            out.push(child_id);
+            cur = widgets[child_id.index()].next_sibling;
+        }
+        out
+    }
+
+    #[cfg(test)]
+    pub(super) fn widget_arena_len_and_capacity(&self) -> (usize, usize) {
+        let widgets = self.widgets.borrow();
+        (widgets.len(), widgets.capacity())
+    }
+
+    #[cfg(test)]
+    pub(super) fn data_len(&self) -> usize {
+        self.data.len()
+    }
+
+    #[cfg(test)]
+    pub(super) fn active_widget_hash(&self) -> Option<u64> {
+        self.active_widget
     }
 
     fn current_scale(&self) -> f32 {
         if self.layer_index == UNDEFINED_LAYER_INDEX {
             1.0
         } else {
-            self.scale_of(&self.container())
+            self.scale_of(self.container())
         }
     }
 
     #[inline]
-    pub fn set_container(&mut self, container: Rf<HmGuiWidget>) {
+    pub(super) fn set_container(&mut self, container: WidgetId) {
         self.layers[self.layer_index].container = container;
     }
 
     #[inline]
-    pub fn last(&self) -> Rf<HmGuiWidget> {
-        self.layers[self.layer_index].last.clone()
+    pub(super) fn last(&self) -> WidgetId {
+        self.layers[self.layer_index].last
     }
 
     #[inline]
-    pub fn set_last(&mut self, last: Rf<HmGuiWidget>) {
+    pub(super) fn set_last(&mut self, last: WidgetId) {
         self.layers[self.layer_index].last = last;
     }
 
@@ -285,35 +338,68 @@ impl HmGui {
         self.mouse_over_widget_hash[FocusType::Mouse as usize]
     }
 
+    /// Allocate a root widget for a new layer in the flat arena.
+    fn alloc_layer_root(&mut self, pos: Vec2, size: Vec2, group_alpha: f32) -> WidgetId {
+        let mut widget = HmGuiWidget::new(None, WidgetItem::Container(Default::default()));
+        widget.hash = Hash::fnv64_init();
+        widget.pos = pos;
+        widget.size = size;
+        widget.inner_pos = pos;
+        widget.inner_size = size;
+        widget.group_alpha = group_alpha;
+
+        let widgets = self.widgets.get_mut();
+        let id = WidgetId::from_index(widgets.len());
+        widgets.push(widget);
+        id
+    }
+
     /// Add a new widget into the current container.
-    fn init_widget(&mut self, item: WidgetItem) -> Rf<HmGuiWidget> {
-        let parent_rf = self.container();
-        let mut parent = parent_rf.as_mut();
-        let parent_hash = parent.hash;
-        let parent_container = parent.get_container_item_mut();
+    fn init_widget(&mut self, item: WidgetItem) -> WidgetId {
+        let parent_id = self.container();
+        let is_base_top = self.layer_index == 0 && parent_id == self.layers[0].root;
+        let group_alpha = self.group_alpha;
 
-        parent_container.children_hash = (parent_container.children_hash).wrapping_add(1);
+        let widgets = self.widgets.get_mut();
+        let (parent_hash, child_seq, prev_last) = {
+            let parent = &mut widgets[parent_id.index()];
+            let parent_hash = parent.hash;
+            let parent_container = parent.get_container_item_mut();
+            parent_container.children_hash = parent_container.children_hash.wrapping_add(1);
+            (
+                parent_hash,
+                parent_container.children_hash,
+                parent_container.last_child,
+            )
+        };
 
-        let mut widget = HmGuiWidget::new(Some(parent_rf.downgrade()), item);
-
-        widget.hash = Hash::fnv64_incremental(
-            parent_hash,
-            parent_container.children_hash.to_le_bytes().as_slice(),
-        );
+        let mut widget = HmGuiWidget::new(Some(parent_id), item);
+        widget.prev_sibling = prev_last;
+        widget.hash = Hash::fnv64_incremental(parent_hash, child_seq.to_le_bytes().as_slice());
 
         // At the top of the base layer: in the group alpha (a nested
         // layer's root carries it for what is in that layer)
-        if self.layer_index == 0 && parent_rf.ptr_eq(&self.layers[0].root) {
-            widget.group_alpha = self.group_alpha;
+        if is_base_top {
+            widget.group_alpha = group_alpha;
         }
 
-        let widget_rf = Rf::new(widget);
+        let widget_id = WidgetId::from_index(widgets.len());
+        widgets.push(widget);
 
-        parent_container.children.push(widget_rf.clone());
+        if let Some(prev_id) = prev_last {
+            widgets[prev_id.index()].next_sibling = Some(widget_id);
+        }
 
-        self.set_last(widget_rf.clone());
+        let parent_container = widgets[parent_id.index()].get_container_item_mut();
+        if parent_container.first_child.is_none() {
+            parent_container.first_child = Some(widget_id);
+        }
+        parent_container.last_child = Some(widget_id);
+        parent_container.child_count += 1;
 
-        widget_rf.clone()
+        self.set_last(widget_id);
+
+        widget_id
     }
 
     /// Add a shape widget (`annulus`, `circle`, `line`, `point`, `ring`,
@@ -327,7 +413,8 @@ impl HmGui {
     /// the warning when it is not).
     fn with_last_stroke(&self, what: &str, f: impl FnOnce(&mut HmGuiShape)) {
         let last = self.last();
-        let mut widget = last.as_mut();
+        let mut widgets = self.widgets.borrow_mut();
+        let widget = &mut widgets[last.index()];
 
         match &mut widget.item {
             WidgetItem::Shape(shape) if shape.kind.is_stroke() => f(shape),
@@ -339,7 +426,8 @@ impl HmGui {
     /// the warning when it is not).
     fn with_last_image(&self, what: &str, f: impl FnOnce(&mut HmGuiImage)) {
         let last = self.last();
-        let mut widget = last.as_mut();
+        let mut widgets = self.widgets.borrow_mut();
+        let widget = &mut widgets[last.index()];
 
         match &mut widget.item {
             WidgetItem::Image(image) => f(image),
@@ -347,11 +435,12 @@ impl HmGui {
         }
     }
 
-    /// Change the last widget if it is a text (`what` names the caller in the
-    /// warning when it is not).
+    /// Change the last widget if it is a text (`what` names the caller in
+    /// the warning when it is not).
     fn with_last_text(&self, what: &str, f: impl FnOnce(&mut HmGuiText)) {
         let last = self.last();
-        let mut widget = last.as_mut();
+        let mut widgets = self.widgets.borrow_mut();
+        let widget = &mut widgets[last.index()];
 
         match &mut widget.item {
             WidgetItem::Text(text) => f(text),
@@ -365,40 +454,72 @@ impl HmGui {
     }
 
     /// Get persistent mutable data of the widget by its hash.
-    /// Add new data entry if it doesn't exist.
+    /// Add new data entry if it doesn't exist, stamping `last_used_frame`.
     pub fn data_mut(&mut self, widget_hash: u64) -> &mut HmGuiData {
-        self.data.entry(widget_hash).or_default()
+        let entry = self.data.entry(widget_hash).or_default();
+        entry.last_used_frame = self.frame_index;
+        entry
+    }
+
+    /// Prune persistent state entries and `fit_text` cache entries that have not
+    /// been used within [`DATA_PRUNE_GRACE_FRAMES`]. Clears `active_widget` if
+    /// its hash is pruned.
+    fn prune_stale_state(&mut self) {
+        let frame_index = self.frame_index;
+        let active = &mut self.active_widget;
+        self.data.retain(|&hash, entry| {
+            let keep = frame_index.saturating_sub(entry.last_used_frame) <= DATA_PRUNE_GRACE_FRAMES;
+            if !keep && *active == Some(hash) {
+                *active = None;
+            }
+            keep
+        });
+        self.fit_text_cache
+            .prune(frame_index, DATA_PRUNE_GRACE_FRAMES);
     }
 
     /// Calculate if mouse is over the widget. Recursively iterate over container widgets.
     /// Setting mouse over hash at the end of the method guarantees that the last (top most) widget will get the mouse over flag set.
     // TODO: take in account container clipping
-    fn check_mouse_over(&mut self, widget_rf: Rf<HmGuiWidget>) {
-        let widget = widget_rf.as_ref();
-        let is_mouse_over = widget.contains_point(self.focus_pos);
+    fn check_mouse_over(&mut self, widget_id: WidgetId) {
+        let (is_mouse_over, last_child, mouse_over, hash) = {
+            let widget = &self.widgets.get_mut()[widget_id.index()];
+            let is_mouse_over = widget.contains_point(self.focus_pos);
+            let last_child = match &widget.item {
+                WidgetItem::Container(container) if !container.clip || is_mouse_over => {
+                    container.last_child
+                }
+                _ => None,
+            };
+            (is_mouse_over, last_child, widget.mouse_over, widget.hash)
+        };
 
-        if let WidgetItem::Container(container) = &widget.item
-            && (!container.clip || is_mouse_over)
-        {
-            for widget_rf in container.children.iter().rev() {
-                self.check_mouse_over(widget_rf.clone());
-            }
+        let mut cur = last_child;
+        while let Some(child_id) = cur {
+            let prev = self.widgets.get_mut()[child_id.index()].prev_sibling;
+            self.check_mouse_over(child_id);
+            cur = prev;
         }
 
         if !is_mouse_over {
             return;
         }
 
-        for i in 0..self.mouse_over_widget_hash.len() {
-            // we need `self.mouse_over_widget_hash[i] == 0` check here to prevent parent container to overwrite
+        for (slot, &flag) in self
+            .mouse_over_widget_hash
+            .iter_mut()
+            .zip(mouse_over.iter())
+        {
+            // we need `*slot == 0` check here to prevent parent container to overwrite
             // mouse over child situation
-            if widget.mouse_over[i] && self.mouse_over_widget_hash[i] == 0 {
-                self.mouse_over_widget_hash[i] = widget.hash;
+            if flag && *slot == 0 {
+                *slot = hash;
             }
         }
     }
 
-    pub fn in_focus(&self, widget: &HmGuiWidget) -> bool {
+    #[allow(dead_code)]
+    pub(super) fn in_focus(&self, widget: &HmGuiWidget) -> bool {
         if let Some(hash) = self.active_widget {
             widget.hash == hash
         } else {
@@ -411,8 +532,10 @@ impl HmGui {
 impl HmGui {
     /// Begin GUI declaration. Region is limited by [0, 0] - [sx, sy] rectangle.
     pub fn begin_gui(&mut self, sx: f32, sy: f32) {
-        // TODO: [optimization idea] do not clear all layers but reuse unchanged widgets
+        // Clear arena and layers while retaining backing Vec capacity across frames.
+        self.widgets.get_mut().clear();
         self.layers.clear();
+        self.frame_index = self.frame_index.wrapping_add(1);
         self.screen_size = Vec2::new(sx, sy);
         self.group_alpha = 1.0;
 
@@ -431,44 +554,42 @@ impl HmGui {
             "At least one beginLayer scope was not closed"
         );
 
-        let layers_root: Vec<_> = self
-            .layers
-            .iter()
-            .map(|layer| (layer.root.clone(), layer.location.clone(), layer.scale))
-            .collect();
-        for (root_rf, location, scale) in &layers_root {
-            let mut root = root_rf.as_mut();
+        for i in 0..self.layers.len() {
+            let layer = self.layers[i];
 
-            if let HmGuiLayerLocation::Below(widget_rf) = location {
+            if let HmGuiLayerLocation::Below(widget_id) = layer.location {
                 // The widget is on an earlier layer, so it's laid out already (this
                 // frame). The layer starts under its border box: margins don't count.
-                let widget = widget_rf.as_ref();
-                let box_pos = widget.pos + widget.margin_lower;
-                let box_size = widget.size - widget.margin_lower - widget.margin_upper;
+                let widgets = self.widgets.get_mut();
+                let (box_pos, box_size) = {
+                    let widget = &widgets[widget_id.index()];
+                    (
+                        widget.pos + widget.margin_lower,
+                        widget.size - widget.margin_lower - widget.margin_upper,
+                    )
+                };
 
+                let root = &mut widgets[layer.root.index()];
                 root.pos = Vec2::new(box_pos.x, box_pos.y + box_size.y);
                 root.inner_pos = root.pos;
                 root.size = self.screen_size - root.pos; // rest of the screen
                 root.inner_size = root.size;
             }
 
-            root.apply_scale(self, r, *scale);
-            root.compute_size(self, r);
-            root.layout(self, r, input);
+            self.apply_scale(layer.root, r, layer.scale);
+            self.compute_size(layer.root, r);
+            self.layout(layer.root, r, input);
         }
 
         self.focus_pos = input.mouse().position();
         self.mouse_over_widget_hash.fill(0);
 
-        let layers_root: Vec<_> = self
-            .layers
-            .iter()
-            .rev()
-            .map(|layer| layer.root.clone())
-            .collect();
-        for root in layers_root {
+        for i in (0..self.layers.len()).rev() {
+            let root = self.layers[i].root;
             self.check_mouse_over(root);
         }
+
+        self.prune_stale_state();
 
         Profiler::end();
     }
@@ -483,11 +604,9 @@ impl HmGui {
 
         // In order: a later layer (a dropdown list, a tooltip) is drawn over the
         // earlier ones, as the mouse finds it first (`end_gui`).
-        let layers_root: Vec<_> = self.layers.iter().map(|layer| layer.root.clone()).collect();
-        for root_rf in layers_root {
-            let root = root_rf.as_ref();
-
-            root.draw(self);
+        for i in 0..self.layers.len() {
+            let root = self.layers[i].root;
+            self.draw_widget(root);
         }
 
         self.renderer.end();
@@ -513,8 +632,8 @@ impl HmGui {
         let layer_index = self.layers.len();
         let scale = self.current_scale();
         let alpha = self.current_alpha();
-        let layer = HmGuiLayer::new_fixed(self.layer_index, Vec2::ZERO, self.screen_size, scale);
-        layer.root.as_mut().group_alpha = alpha;
+        let root = self.alloc_layer_root(Vec2::ZERO, self.screen_size, alpha);
+        let layer = HmGuiLayer::new_fixed(self.layer_index, root, scale);
 
         self.layers.push(layer);
         self.layer_index = layer_index;
@@ -529,8 +648,8 @@ impl HmGui {
         // TODO: process situation when position is outside of the screen.
         let scale = self.current_scale();
         let alpha = self.current_alpha();
-        let layer = HmGuiLayer::new_fixed(self.layer_index, pos, self.screen_size - pos, scale);
-        layer.root.as_mut().group_alpha = alpha;
+        let root = self.alloc_layer_root(pos, self.screen_size - pos, alpha);
+        let layer = HmGuiLayer::new_fixed(self.layer_index, root, scale);
 
         self.layers.push(layer);
         self.layer_index = layer_index;
@@ -544,10 +663,10 @@ impl HmGui {
         let widget = self.last();
 
         let layer_index = self.layers.len();
-        let scale = self.scale_of(&widget);
+        let scale = self.scale_of(widget);
         let alpha = self.current_alpha();
-        let layer = HmGuiLayer::new_below(self.layer_index, widget, scale);
-        layer.root.as_mut().group_alpha = alpha;
+        let root = self.alloc_layer_root(Vec2::ZERO, Vec2::ZERO, alpha);
+        let layer = HmGuiLayer::new_below(self.layer_index, root, widget, scale);
 
         self.layers.push(layer);
         self.layer_index = layer_index;
@@ -570,9 +689,9 @@ impl HmGui {
             ..Default::default()
         };
 
-        let widget_rf = self.init_widget(WidgetItem::Container(container));
+        let widget_id = self.init_widget(WidgetItem::Container(container));
 
-        self.set_container(widget_rf.clone());
+        self.set_container(widget_id);
     }
 
     /// Starts stack container.
@@ -595,16 +714,11 @@ impl HmGui {
 
     /// Closes container started with one of `Gui:beginContainer()` calls.
     pub fn end_container(&mut self) {
-        self.set_last(self.container());
+        let current = self.container();
+        self.set_last(current);
 
-        // We always have a parent since since we don't call end_container for root
-        let Some(parent) = self
-            .container()
-            .as_ref()
-            .parent
-            .as_ref()
-            .and_then(WeakRf::upgrade)
-        else {
+        // We always have a parent since we don't call end_container for root
+        let Some(parent) = self.widgets.get_mut()[current.index()].parent else {
             unreachable!()
         };
 
@@ -614,50 +728,52 @@ impl HmGui {
     /// Update current container offset.
     /// Return offset value.
     pub fn update_container_offset(&mut self, offset: Vec2) -> Vec2 {
-        let widget_rf = self.container();
-        let mut widget = widget_rf.as_mut();
-        let data = self.data_mut(widget.hash);
+        let widget_id = self.container();
+        let hash = self.widgets.get_mut()[widget_id.index()].hash;
+        let clamped_offset = {
+            let data = self.data_mut(hash);
+            data.offset = data.offset.clamp(Vec2::ZERO, offset);
+            data.offset
+        };
 
-        data.offset = data.offset.clamp(Vec2::ZERO, offset);
+        let container = self.widgets.get_mut()[widget_id.index()].get_container_item_mut();
+        container.offset = -clamped_offset;
 
-        let container = widget.get_container_item_mut();
-        container.offset = -data.offset;
-
-        data.offset
+        clamped_offset
     }
 
     /// Return last element size calculated in the previous frame.
     pub fn element_size(&mut self) -> Vec2 {
-        let widget_rf = self.last();
-        let widget = widget_rf.as_mut();
-        let data = self.data_mut(widget.hash);
+        let widget_id = self.last();
+        let hash = self.widgets.get_mut()[widget_id.index()].hash;
+        let data = self.data_mut(hash);
 
         data.size
     }
 
     /// Return current container element size calculated in the previous frame.
     pub fn container_size(&mut self) -> Vec2 {
-        let widget_rf = self.container();
-        let widget = widget_rf.as_mut();
-        let data = self.data_mut(widget.hash);
+        let widget_id = self.container();
+        let hash = self.widgets.get_mut()[widget_id.index()].hash;
+        let data = self.data_mut(hash);
 
         data.size
     }
 
     /// Return current container element size calculated in the previous frame.
     pub fn container_min_size(&mut self) -> Vec2 {
-        let widget_rf = self.container();
-        let widget = widget_rf.as_mut();
-        let data = self.data_mut(widget.hash);
+        let widget_id = self.container();
+        let hash = self.widgets.get_mut()[widget_id.index()].hash;
+        let data = self.data_mut(hash);
 
         data.min_size
     }
 
     /// Return current container position (top-left) calculated in the previous frame.
     pub fn container_pos(&mut self) -> Vec2 {
-        let widget_rf = self.container();
-        let widget = widget_rf.as_mut();
-        let data = self.data_mut(widget.hash);
+        let widget_id = self.container();
+        let hash = self.widgets.get_mut()[widget_id.index()].hash;
+        let data = self.data_mut(hash);
 
         data.pos
     }
@@ -673,10 +789,9 @@ impl HmGui {
 
     /// Update current element minimum size.
     pub fn update_element_offset(&mut self, offset: Vec2) {
-        let last = self.last();
-        let widget_rf = last.clone();
-        let widget = widget_rf.as_mut();
-        let data = self.data_mut(widget.hash);
+        let widget_id = self.last();
+        let hash = self.widgets.get_mut()[widget_id.index()].hash;
+        let data = self.data_mut(hash);
 
         data.offset -= offset;
     }
@@ -791,7 +906,8 @@ impl HmGui {
     /// as one, like the pieces of a curved tape.
     pub fn set_shape_fade(&self, centre: f32, visible: f32, gone: f32) {
         let last = self.last();
-        let mut widget = last.as_mut();
+        let mut widgets = self.widgets.borrow_mut();
+        let widget = &mut widgets[last.index()];
 
         match &mut widget.item {
             WidgetItem::Shape(shape) if shape.kind.is_round() => {
@@ -970,8 +1086,7 @@ impl HmGui {
     /// text as fits, ended with "…".
     pub fn text(&mut self, text: &str, font: &Font, color: &Color) {
         let item = HmGuiText::new(text, font, color);
-        let widget_rf = self.init_widget(WidgetItem::Text(item));
-        let _ = widget_rf.as_mut();
+        let _ = self.init_widget(WidgetItem::Text(item));
     }
 
     /// Add a text element like `text`, with a 1 px `outline` and a 3 px
@@ -994,8 +1109,7 @@ impl HmGui {
             halo: *halo,
             ..TextOutline::NONE
         });
-        let widget_rf = self.init_widget(WidgetItem::Text(item));
-        let _ = widget_rf.as_mut();
+        let _ = self.init_widget(WidgetItem::Text(item));
     }
 
     /// Break the last text into lines where it is wider than its max width
@@ -1026,10 +1140,10 @@ impl HmGui {
 
     /// Add multiline styled text element.
     pub fn text_view(&mut self, text_data: &mut TextData, editable: bool) {
-        let widget_rf = self.init_widget(WidgetItem::TextView(None));
-        let widget = widget_rf.as_mut();
+        let widget_id = self.init_widget(WidgetItem::TextView(None));
+        let hash = self.widgets.get_mut()[widget_id.index()].hash;
 
-        let data = self.data_mut(widget.hash);
+        let data = self.data_mut(hash);
 
         // changes from Lua (or new text data) since the last frame
         let changed = text_data.take_needs_sync();
@@ -1051,8 +1165,8 @@ impl HmGui {
     /// Apply changes to the text data if any and return if text was changed.
     pub fn get_text_view_changes(&mut self, text_data: &mut TextData) -> bool {
         let last = self.last();
-        let widget = last.as_mut();
-        let data = self.data_mut(widget.hash);
+        let hash = self.widgets.get_mut()[last.index()].hash;
+        let data = self.data_mut(hash);
         let text_view = data
             .text_view
             .as_mut()
@@ -1065,7 +1179,8 @@ impl HmGui {
     /// Returns true if mouse is over the widget (was calculated in the previous frame).
     pub fn is_mouse_over(&self, ty: FocusType) -> bool {
         let last = self.last();
-        let mut widget = last.as_mut();
+        let mut widgets = self.widgets.borrow_mut();
+        let widget = &mut widgets[last.index()];
 
         // Will be used in the check_mouse_over to set `mouse over` hash for current widget for the next frame.
         widget.mouse_over[ty as usize] = true;
@@ -1084,12 +1199,12 @@ impl HmGui {
     /// To be used in combination with some input check, i.e. mouse left click inside or outside the widget.
     pub fn set_focus(&mut self, focused: bool) {
         let last = self.last();
-        let widget = last.as_ref();
+        let widget_hash = self.widgets.get_mut()[last.index()].hash;
 
         if focused {
-            self.active_widget = Some(widget.hash);
+            self.active_widget = Some(widget_hash);
         } else if let Some(hash) = self.active_widget
-            && widget.hash == hash
+            && widget_hash == hash
         {
             self.active_widget = None;
         }
@@ -1099,9 +1214,9 @@ impl HmGui {
     pub fn has_focus(&self) -> bool {
         if let Some(hash) = self.active_widget {
             let last = self.last();
-            let widget = last.as_ref();
+            let widgets = self.widgets.borrow();
 
-            widget.hash == hash
+            widgets[last.index()].hash == hash
         } else {
             false
         }
@@ -1123,7 +1238,8 @@ impl HmGui {
     /// container or text is wider when its content needs it.
     pub fn set_min_width(&self, width: f32) {
         let last = self.last();
-        let mut widget = last.as_mut();
+        let mut widgets = self.widgets.borrow_mut();
+        let widget = &mut widgets[last.index()];
 
         widget.inner_min_size.x = width;
         widget.min_size_request.x = width;
@@ -1133,7 +1249,8 @@ impl HmGui {
     /// container or text is higher when its content needs it.
     pub fn set_min_height(&self, height: f32) {
         let last = self.last();
-        let mut widget = last.as_mut();
+        let mut widgets = self.widgets.borrow_mut();
+        let widget = &mut widgets[last.index()];
 
         widget.inner_min_size.y = height;
         widget.min_size_request.y = height;
@@ -1143,7 +1260,8 @@ impl HmGui {
     /// container or text is bigger when its content needs it.
     pub fn set_min_size(&self, width: f32, height: f32) {
         let last = self.last();
-        let mut widget = last.as_mut();
+        let mut widgets = self.widgets.borrow_mut();
+        let widget = &mut widgets[last.index()];
 
         widget.inner_min_size = Vec2::new(width, height);
         widget.min_size_request = Vec2::new(width, height);
@@ -1154,7 +1272,8 @@ impl HmGui {
     /// with "…" (like CSS `max-width` with `text-overflow: ellipsis`).
     pub fn set_max_width(&self, width: f32) {
         let last = self.last();
-        let mut widget = last.as_mut();
+        let mut widgets = self.widgets.borrow_mut();
+        let widget = &mut widgets[last.index()];
 
         widget.max_size.x = width;
     }
@@ -1163,7 +1282,8 @@ impl HmGui {
     /// stretched or given a fixed size.
     pub fn set_max_height(&self, height: f32) {
         let last = self.last();
-        let mut widget = last.as_mut();
+        let mut widgets = self.widgets.borrow_mut();
+        let widget = &mut widgets[last.index()];
 
         widget.max_size.y = height;
     }
@@ -1172,7 +1292,8 @@ impl HmGui {
     /// `set_max_width`.
     pub fn set_max_size(&self, width: f32, height: f32) {
         let last = self.last();
-        let mut widget = last.as_mut();
+        let mut widgets = self.widgets.borrow_mut();
+        let widget = &mut widgets[last.index()];
 
         widget.max_size = Vec2::new(width, height);
     }
@@ -1194,7 +1315,8 @@ impl HmGui {
         }
 
         let last = self.last();
-        let mut widget = last.as_mut();
+        let mut widgets = self.widgets.borrow_mut();
+        let widget = &mut widgets[last.index()];
 
         widget.own_scale = scale;
     }
@@ -1207,28 +1329,32 @@ impl HmGui {
     /// min size; its margins still apply.
     pub fn set_position(&self, x: f32, y: f32) {
         let last = self.last();
-        let mut widget = last.as_mut();
+        let mut widgets = self.widgets.borrow_mut();
+        let widget = &mut widgets[last.index()];
 
         widget.position = Some(Vec2::new(x, y));
     }
 
     pub fn set_fixed_width(&self, width: f32) {
         let last = self.last();
-        let mut widget = last.as_mut();
+        let mut widgets = self.widgets.borrow_mut();
+        let widget = &mut widgets[last.index()];
 
         widget.default_size[0] = Length::Fixed(width);
     }
 
     pub fn set_fixed_height(&self, height: f32) {
         let last = self.last();
-        let mut widget = last.as_mut();
+        let mut widgets = self.widgets.borrow_mut();
+        let widget = &mut widgets[last.index()];
 
         widget.default_size[1] = Length::Fixed(height);
     }
 
     pub fn set_fixed_size(&self, width: f32, height: f32) {
         let last = self.last();
-        let mut widget = last.as_mut();
+        let mut widgets = self.widgets.borrow_mut();
+        let widget = &mut widgets[last.index()];
 
         widget.default_size[0] = Length::Fixed(width);
         widget.default_size[1] = Length::Fixed(height);
@@ -1236,21 +1362,24 @@ impl HmGui {
 
     pub fn set_percent_width(&self, width: f32) {
         let last = self.last();
-        let mut widget = last.as_mut();
+        let mut widgets = self.widgets.borrow_mut();
+        let widget = &mut widgets[last.index()];
 
         widget.default_size[0] = Length::Percent(width);
     }
 
     pub fn set_percent_height(&self, height: f32) {
         let last = self.last();
-        let mut widget = last.as_mut();
+        let mut widgets = self.widgets.borrow_mut();
+        let widget = &mut widgets[last.index()];
 
         widget.default_size[1] = Length::Percent(height);
     }
 
     pub fn set_percent_size(&self, width: f32, height: f32) {
         let last = self.last();
-        let mut widget = last.as_mut();
+        let mut widgets = self.widgets.borrow_mut();
+        let widget = &mut widgets[last.index()];
 
         widget.default_size[0] = Length::Percent(width);
         widget.default_size[1] = Length::Percent(height);
@@ -1258,7 +1387,8 @@ impl HmGui {
 
     pub fn set_margin(&self, px: f32, py: f32) {
         let last = self.last();
-        let mut widget = last.as_mut();
+        let mut widgets = self.widgets.borrow_mut();
+        let widget = &mut widgets[last.index()];
 
         widget.margin_lower = Vec2::new(px, py);
         widget.margin_upper = Vec2::new(px, py);
@@ -1266,7 +1396,8 @@ impl HmGui {
 
     pub fn set_margin_ex(&self, left: f32, top: f32, right: f32, bottom: f32) {
         let last = self.last();
-        let mut widget = last.as_mut();
+        let mut widgets = self.widgets.borrow_mut();
+        let widget = &mut widgets[last.index()];
 
         widget.margin_lower = Vec2::new(left, top);
         widget.margin_upper = Vec2::new(right, bottom);
@@ -1274,63 +1405,72 @@ impl HmGui {
 
     pub fn set_margin_left(&self, margin: f32) {
         let last = self.last();
-        let mut widget = last.as_mut();
+        let mut widgets = self.widgets.borrow_mut();
+        let widget = &mut widgets[last.index()];
 
         widget.margin_lower.x = margin;
     }
 
     pub fn set_margin_top(&self, margin: f32) {
         let last = self.last();
-        let mut widget = last.as_mut();
+        let mut widgets = self.widgets.borrow_mut();
+        let widget = &mut widgets[last.index()];
 
         widget.margin_lower.y = margin;
     }
 
     pub fn set_margin_right(&self, margin: f32) {
         let last = self.last();
-        let mut widget = last.as_mut();
+        let mut widgets = self.widgets.borrow_mut();
+        let widget = &mut widgets[last.index()];
 
         widget.margin_upper.x = margin;
     }
 
     pub fn set_margin_bottom(&self, margin: f32) {
         let last = self.last();
-        let mut widget = last.as_mut();
+        let mut widgets = self.widgets.borrow_mut();
+        let widget = &mut widgets[last.index()];
 
         widget.margin_upper.y = margin;
     }
 
     pub fn set_border_width(&self, width: f32) {
         let last = self.last();
-        let mut widget = last.as_mut();
+        let mut widgets = self.widgets.borrow_mut();
+        let widget = &mut widgets[last.index()];
 
         widget.border_width = width;
     }
 
     pub fn set_alignment(&self, h: AlignHorizontal, v: AlignVertical) {
         let last = self.last();
-        let mut widget = last.as_mut();
+        let mut widgets = self.widgets.borrow_mut();
+        let widget = &mut widgets[last.index()];
 
         widget.alignment = [h.into(), v.into()];
     }
 
     pub fn set_horizontal_alignment(&self, align: AlignHorizontal) {
         let last = self.last();
-        let mut widget = last.as_mut();
+        let mut widgets = self.widgets.borrow_mut();
+        let widget = &mut widgets[last.index()];
 
         widget.alignment[0] = align.into();
     }
 
     pub fn set_vertical_alignment(&self, align: AlignVertical) {
         let last = self.last();
-        let mut widget = last.as_mut();
+        let mut widgets = self.widgets.borrow_mut();
+        let widget = &mut widgets[last.index()];
 
         widget.alignment[1] = align.into();
     }
 
     pub fn set_border_color(&self, color: &Color) {
         let last = self.last();
-        let mut widget = last.as_mut();
+        let mut widgets = self.widgets.borrow_mut();
+        let widget = &mut widgets[last.index()];
 
         widget.border_color = *color;
     }
@@ -1339,7 +1479,8 @@ impl HmGui {
     /// drawn behind its content. Fully transparent, the default, draws none.
     pub fn set_background_color(&self, color: &Color) {
         let last = self.last();
-        let mut widget = last.as_mut();
+        let mut widgets = self.widgets.borrow_mut();
+        let widget = &mut widgets[last.index()];
 
         widget.background_color = *color;
     }
@@ -1349,7 +1490,8 @@ impl HmGui {
     /// colour there is nothing to draw either way.
     pub fn set_opacity(&self, opacity: f32) {
         let last = self.last();
-        let mut widget = last.as_mut();
+        let mut widgets = self.widgets.borrow_mut();
+        let widget = &mut widgets[last.index()];
 
         widget.opacity = opacity;
     }
@@ -1359,7 +1501,8 @@ impl HmGui {
     /// alphas multiply. For fading a panel in or out.
     pub fn set_alpha(&self, alpha: f32) {
         let last = self.last();
-        let mut widget = last.as_mut();
+        let mut widgets = self.widgets.borrow_mut();
+        let widget = &mut widgets[last.index()];
 
         widget.alpha = alpha.clamp(0.0, 1.0);
     }
@@ -1378,7 +1521,8 @@ impl HmGui {
     /// background is its plain colour. A frosted background has no shadow.
     pub fn set_backdrop_blur(&self, frost: f32) {
         let last = self.last();
-        let mut widget = last.as_mut();
+        let mut widgets = self.widgets.borrow_mut();
+        let widget = &mut widgets[last.index()];
 
         widget.frost = frost.clamp(0.0, 1.0);
     }
@@ -1389,7 +1533,8 @@ impl HmGui {
     /// more. A fading background has no shadow.
     pub fn set_background_fade(&self, side: &str, solid: f32, fade: f32) {
         let last = self.last();
-        let mut widget = last.as_mut();
+        let mut widgets = self.widgets.borrow_mut();
+        let widget = &mut widgets[last.index()];
 
         widget.fade_side = match side {
             "left" => UIFadeSide::Left,
@@ -1409,91 +1554,91 @@ impl HmGui {
     // Container --------------------------------------------------------------
 
     pub fn set_clipping(&self, clip: bool) {
-        let container = self.container();
-        let mut widget = container.as_mut();
-        let container = widget.get_container_item_mut();
+        let container_id = self.container();
+        let mut widgets = self.widgets.borrow_mut();
+        let container = widgets[container_id.index()].get_container_item_mut();
 
         container.clip = clip;
     }
 
     pub fn set_padding(&self, px: f32, py: f32) {
-        let container = self.container();
-        let mut widget = container.as_mut();
-        let container = widget.get_container_item_mut();
+        let container_id = self.container();
+        let mut widgets = self.widgets.borrow_mut();
+        let container = widgets[container_id.index()].get_container_item_mut();
 
         container.padding_lower = Vec2::new(px, py);
         container.padding_upper = Vec2::new(px, py);
     }
 
     pub fn set_padding_ex(&self, left: f32, top: f32, right: f32, bottom: f32) {
-        let container = self.container();
-        let mut widget = container.as_mut();
-        let container = widget.get_container_item_mut();
+        let container_id = self.container();
+        let mut widgets = self.widgets.borrow_mut();
+        let container = widgets[container_id.index()].get_container_item_mut();
 
         container.padding_lower = Vec2::new(left, top);
         container.padding_upper = Vec2::new(right, bottom);
     }
 
     pub fn set_padding_left(&self, padding: f32) {
-        let container = self.container();
-        let mut widget = container.as_mut();
-        let container = widget.get_container_item_mut();
+        let container_id = self.container();
+        let mut widgets = self.widgets.borrow_mut();
+        let container = widgets[container_id.index()].get_container_item_mut();
 
         container.padding_lower.x = padding;
     }
 
     pub fn set_padding_top(&self, padding: f32) {
-        let container = self.container();
-        let mut widget = container.as_mut();
-        let container = widget.get_container_item_mut();
+        let container_id = self.container();
+        let mut widgets = self.widgets.borrow_mut();
+        let container = widgets[container_id.index()].get_container_item_mut();
 
         container.padding_lower.y = padding;
     }
 
     pub fn set_padding_right(&self, padding: f32) {
-        let container = self.container();
-        let mut widget = container.as_mut();
-        let container = widget.get_container_item_mut();
+        let container_id = self.container();
+        let mut widgets = self.widgets.borrow_mut();
+        let container = widgets[container_id.index()].get_container_item_mut();
 
         container.padding_upper.x = padding;
     }
 
     pub fn set_padding_bottom(&self, padding: f32) {
-        let container = self.container();
-        let mut widget = container.as_mut();
-        let container = widget.get_container_item_mut();
+        let container_id = self.container();
+        let mut widgets = self.widgets.borrow_mut();
+        let container = widgets[container_id.index()].get_container_item_mut();
 
         container.padding_upper.y = padding;
     }
 
     pub fn set_spacing(&self, spacing: f32) {
-        let container = self.container();
-        let mut widget = container.as_mut();
-        let container = widget.get_container_item_mut();
+        let container_id = self.container();
+        let mut widgets = self.widgets.borrow_mut();
+        let container = widgets[container_id.index()].get_container_item_mut();
 
         container.spacing = spacing;
     }
 
     pub fn set_children_alignment(&self, h: AlignHorizontal, v: AlignVertical) {
-        let container = self.container();
-        let mut widget = container.as_mut();
-        let container = widget.get_container_item_mut();
+        let container_id = self.container();
+        let mut widgets = self.widgets.borrow_mut();
+        let container = widgets[container_id.index()].get_container_item_mut();
 
         container.children_alignment = [h.into(), v.into()];
     }
 
     pub fn set_children_horizontal_alignment(&self, align: AlignHorizontal) {
-        let container = self.container();
-        let mut widget = container.as_mut();
-        let container = widget.get_container_item_mut();
+        let container_id = self.container();
+        let mut widgets = self.widgets.borrow_mut();
+        let container = widgets[container_id.index()].get_container_item_mut();
 
         container.children_alignment[0] = align.into();
     }
 
     pub fn set_children_vertical_alignment(&self, align: AlignVertical) {
-        let container = self.container();
-        let mut widget = container.as_mut();
-        let container = widget.get_container_item_mut();
+        let container_id = self.container();
+        let mut widgets = self.widgets.borrow_mut();
+        let container = widgets[container_id.index()].get_container_item_mut();
 
         container.children_alignment[1] = align.into();
     }
@@ -1501,8 +1646,8 @@ impl HmGui {
     /// Prints widgets hierarchy to the console. For testing.
     pub fn dump_widgets(&self) {
         let root = self.root();
-        let container = root.as_ref();
+        let widgets = self.widgets.borrow();
 
-        container.dump("GUI widgets", 1);
+        widgets[root.index()].dump(&widgets, "GUI widgets", 1);
     }
 }

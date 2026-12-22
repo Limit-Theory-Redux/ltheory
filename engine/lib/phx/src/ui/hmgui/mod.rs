@@ -16,7 +16,7 @@ pub use container::*;
 use data::*;
 pub use focus_type::*;
 pub use gui::*;
-pub use layer::*;
+use layer::*;
 pub use look::*;
 pub use shape::*;
 pub use text::*;
@@ -29,7 +29,6 @@ const IDENT: &str = "  ";
 
 #[cfg(test)]
 mod tests {
-    use std::cell::Ref;
     use std::path::PathBuf;
 
     use glam::Vec2;
@@ -70,39 +69,42 @@ mod tests {
         (hmgui, Default::default(), r)
     }
 
-    fn check_widget(widget: &Ref<'_, HmGuiWidget>, expected: &WidgetCheck) {
-        assert_eq!(
-            (widget.pos, widget.size, widget.inner_size),
-            (
-                Vec2::new(expected.1.0, expected.1.1),
-                Vec2::new(expected.2.0, expected.2.1),
-                Vec2::new(expected.3.0, expected.3.1)
-            ),
-            "[{}] - Wrong widget position, outer or inner sizes",
-            expected.0
-        );
+    fn check_widget(gui: &HmGui, widget_id: WidgetId, expected: &WidgetCheck) {
+        {
+            let widget = gui.widget(widget_id);
+            assert_eq!(
+                (widget.pos, widget.size, widget.inner_size),
+                (
+                    Vec2::new(expected.1.0, expected.1.1),
+                    Vec2::new(expected.2.0, expected.2.1),
+                    Vec2::new(expected.3.0, expected.3.1)
+                ),
+                "[{}] - Wrong widget position, outer or inner sizes",
+                expected.0
+            );
+
+            if expected.4.is_none() {
+                assert!(
+                    !matches!(widget.item, WidgetItem::Container(_)),
+                    "[{}] - Expected non-container item",
+                    expected.0
+                );
+                return;
+            }
+        }
 
         if let Some(expected_children) = &expected.4 {
-            let container = widget.get_container_item();
+            let children = gui.children_of(widget_id);
             assert_eq!(
-                container.children.len(),
+                children.len(),
                 expected_children.len(),
                 "[{}] - Wrong number of children",
                 expected.0
             );
 
-            for (i, expected_child) in expected_children.iter().enumerate() {
-                let child_widget_rf = container.children[i].clone();
-                let child_widget = child_widget_rf.as_ref();
-
-                check_widget(&child_widget, expected_child);
+            for (child_id, expected_child) in children.into_iter().zip(expected_children.iter()) {
+                check_widget(gui, child_id, expected_child);
             }
-        } else {
-            assert!(
-                !matches!(widget.item, WidgetItem::Container(_)),
-                "[{}] - Expected non-container item",
-                expected.0
-            );
         }
     }
 
@@ -129,19 +131,15 @@ mod tests {
         gui.end_container();
         gui.end_gui(&mut r, &input);
 
-        let root_rf = gui.root();
-        let root = root_rf.as_ref();
-        let children = &root.get_container_item().children;
-        let dimmed = children[0].as_ref();
-        assert_eq!(dimmed.group_alpha, 0.5);
+        let root_children = gui.children_of(gui.root());
+        let dimmed_id = root_children[0];
+        assert_eq!(gui.widget(dimmed_id).group_alpha, 0.5);
         // its child is not dimmed again
-        assert_eq!(
-            dimmed.get_container_item().children[0].as_ref().group_alpha,
-            1.0
-        );
-        assert_eq!(children[1].as_ref().group_alpha, 1.0);
-        assert_eq!(inner_root.as_ref().group_alpha, 0.5);
-        assert_eq!(top_root.as_ref().group_alpha, 0.5);
+        let dimmed_children = gui.children_of(dimmed_id);
+        assert_eq!(gui.widget(dimmed_children[0]).group_alpha, 1.0);
+        assert_eq!(gui.widget(root_children[1]).group_alpha, 1.0);
+        assert_eq!(gui.widget(inner_root).group_alpha, 0.5);
+        assert_eq!(gui.widget(top_root).group_alpha, 0.5);
     }
 
     #[test]
@@ -162,11 +160,9 @@ mod tests {
         gui.end_container();
         gui.end_gui(&mut r, &input);
 
-        let root_widget_rf = gui.root();
-        let root_widget = root_widget_rf.as_ref();
-
         check_widget(
-            &root_widget,
+            &gui,
+            gui.root(),
             &WidgetCheck(
                 "Root",
                 (0.0, 0.0),
@@ -204,11 +200,9 @@ mod tests {
         gui.end_container();
         gui.end_gui(&mut r, &input);
 
-        let root_widget_rf = gui.root();
-        let root_widget = root_widget_rf.as_ref();
-
         check_widget(
-            &root_widget,
+            &gui,
+            gui.root(),
             &WidgetCheck(
                 "Root",
                 (0.0, 0.0),
@@ -248,11 +242,9 @@ mod tests {
         gui.end_container();
         gui.end_gui(&mut r, &input);
 
-        let root_widget_rf = gui.root();
-        let root_widget = root_widget_rf.as_ref();
-
         check_widget(
-            &root_widget,
+            &gui,
+            gui.root(),
             &WidgetCheck(
                 "Root",
                 (0.0, 0.0),
@@ -293,11 +285,9 @@ mod tests {
         gui.end_container();
         gui.end_gui(&mut r, &input);
 
-        let root_widget_rf = gui.root();
-        let root_widget = root_widget_rf.as_ref();
-
         check_widget(
-            &root_widget,
+            &gui,
+            gui.root(),
             &WidgetCheck(
                 "Root",
                 (0.0, 0.0),
@@ -346,11 +336,9 @@ mod tests {
         gui.end_container();
         gui.end_gui(&mut r, &input);
 
-        let root_widget_rf = gui.root();
-        let root_widget = root_widget_rf.as_ref();
-
         check_widget(
-            &root_widget,
+            &gui,
+            gui.root(),
             &WidgetCheck(
                 "Root",
                 (0.0, 0.0),
@@ -391,11 +379,9 @@ mod tests {
         gui.end_container();
         gui.end_gui(&mut r, &input);
 
-        let root_widget_rf = gui.root();
-        let root_widget = root_widget_rf.as_ref();
-
         check_widget(
-            &root_widget,
+            &gui,
+            gui.root(),
             &WidgetCheck(
                 "Root",
                 (0.0, 0.0),
@@ -446,11 +432,9 @@ mod tests {
         gui.end_container();
         gui.end_gui(&mut r, &input);
 
-        let root_widget_rf = gui.root();
-        let root_widget = root_widget_rf.as_ref();
-
         check_widget(
-            &root_widget,
+            &gui,
+            gui.root(),
             &WidgetCheck(
                 "Root",
                 (0.0, 0.0),
@@ -495,11 +479,9 @@ mod tests {
         gui.end_container();
         gui.end_gui(&mut r, &input);
 
-        let root_widget_rf = gui.root();
-        let root_widget = root_widget_rf.as_ref();
-
         check_widget(
-            &root_widget,
+            &gui,
+            gui.root(),
             &WidgetCheck(
                 "Root",
                 (0.0, 0.0),
@@ -556,11 +538,9 @@ mod tests {
 
         gui.end_gui(&mut r, &input);
 
-        let root_widget_rf = gui.root();
-        let root_widget = root_widget_rf.as_ref();
-
         check_widget(
-            &root_widget,
+            &gui,
+            gui.root(),
             &WidgetCheck(
                 "Root",
                 (0.0, 0.0),
@@ -623,11 +603,9 @@ mod tests {
         gui.end_container();
         gui.end_gui(&mut r, &input);
 
-        let root_widget_rf = gui.root();
-        let root_widget = root_widget_rf.as_ref();
-
         check_widget(
-            &root_widget,
+            &gui,
+            gui.root(),
             &WidgetCheck(
                 "Root",
                 (0.0, 0.0),
@@ -672,11 +650,9 @@ mod tests {
         gui.end_container();
         gui.end_gui(&mut r, &input);
 
-        let root_widget_rf = gui.root();
-        let root_widget = root_widget_rf.as_ref();
-
         check_widget(
-            &root_widget,
+            &gui,
+            gui.root(),
             &WidgetCheck(
                 "Root",
                 (0.0, 0.0),
@@ -733,11 +709,9 @@ mod tests {
 
         gui.end_gui(&mut r, &input);
 
-        let root_widget_rf = gui.root();
-        let root_widget = root_widget_rf.as_ref();
-
         check_widget(
-            &root_widget,
+            &gui,
+            gui.root(),
             &WidgetCheck(
                 "Root",
                 (0.0, 0.0),
@@ -814,11 +788,9 @@ mod tests {
 
         gui.end_gui(&mut r, &input);
 
-        let root_widget_rf = gui.root();
-        let root_widget = root_widget_rf.as_ref();
-
         check_widget(
-            &root_widget,
+            &gui,
+            gui.root(),
             &WidgetCheck(
                 "Root",
                 (0.0, 0.0),
@@ -883,11 +855,9 @@ mod tests {
 
         gui.end_gui(&mut r, &input);
 
-        let root_widget_rf = gui.root();
-        let root_widget = root_widget_rf.as_ref();
-
         check_widget(
-            &root_widget,
+            &gui,
+            gui.root(),
             &WidgetCheck(
                 "Root",
                 (0.0, 0.0),
@@ -938,11 +908,9 @@ mod tests {
 
         gui.end_gui(&mut r, &input);
 
-        let root_widget_rf = gui.root();
-        let root_widget = root_widget_rf.as_ref();
-
         check_widget(
-            &root_widget,
+            &gui,
+            gui.root(),
             &WidgetCheck(
                 "Root",
                 (0.0, 0.0),
@@ -995,11 +963,9 @@ mod tests {
 
         gui.end_gui(&mut r, &input);
 
-        let root_widget_rf = gui.root();
-        let root_widget = root_widget_rf.as_ref();
-
         check_widget(
-            &root_widget,
+            &gui,
+            gui.root(),
             &WidgetCheck(
                 "Root",
                 (0.0, 0.0),
@@ -1020,13 +986,11 @@ mod tests {
         );
 
         // check_widget compares outer positions; which side a margin is on shows in inner_pos.
-        let vertical_rf = root_widget.get_container_item().children[0].clone();
-        let vertical = vertical_rf.as_ref();
-        let inner_pos: Vec<Vec2> = vertical
-            .get_container_item()
-            .children
-            .iter()
-            .map(|child| child.as_ref().inner_pos)
+        let vertical_id = gui.children_of(gui.root())[0];
+        let inner_pos: Vec<Vec2> = gui
+            .children_of(vertical_id)
+            .into_iter()
+            .map(|child_id| gui.widget(child_id).inner_pos)
             .collect();
 
         assert_eq!(
@@ -1075,11 +1039,9 @@ mod tests {
 
         gui.end_gui(&mut r, &input);
 
-        let root_widget_rf = gui.root();
-        let root_widget = root_widget_rf.as_ref();
-
         check_widget(
-            &root_widget,
+            &gui,
+            gui.root(),
             &WidgetCheck(
                 "Root",
                 (0.0, 0.0),
@@ -1151,11 +1113,9 @@ mod tests {
 
         gui.end_gui(&mut r, &input);
 
-        let root_widget_rf = gui.root();
-        let root_widget = root_widget_rf.as_ref();
-
         check_widget(
-            &root_widget,
+            &gui,
+            gui.root(),
             &WidgetCheck(
                 "Root",
                 (0.0, 0.0),
@@ -1239,11 +1199,9 @@ mod tests {
 
         gui.end_gui(&mut r, &input);
 
-        let root_widget_rf = gui.root();
-        let root_widget = root_widget_rf.as_ref();
-
         check_widget(
-            &root_widget,
+            &gui,
+            gui.root(),
             &WidgetCheck(
                 "Root",
                 (0.0, 0.0),
@@ -1317,11 +1275,9 @@ mod tests {
 
         gui.end_gui(&mut r, &input);
 
-        let root_widget_rf = gui.root();
-        let root_widget = root_widget_rf.as_ref();
-
         check_widget(
-            &root_widget,
+            &gui,
+            gui.root(),
             &WidgetCheck(
                 "Root",
                 (0.0, 0.0),
@@ -1397,11 +1353,9 @@ mod tests {
         gui.end_container();
         gui.end_gui(&mut r, &input);
 
-        let root_widget_rf = gui.root();
-        let root_widget = root_widget_rf.as_ref();
-
         check_widget(
-            &root_widget,
+            &gui,
+            gui.root(),
             &WidgetCheck(
                 "Root",
                 (0.0, 0.0),
@@ -1422,16 +1376,14 @@ mod tests {
 
         // Each shape is centred in its widget, so both share the stack's
         // centre (150, 100), whatever their widget sizes.
-        let stack_rf = root_widget.get_container_item().children[0].clone();
-        let stack = stack_rf.as_ref();
+        let stack_id = gui.children_of(gui.root())[0];
         // Both are drawn as strokes on a circle: (centre, radius, thickness).
         let looks = HmGuiLooks::new();
-        let circles: Vec<_> = stack
-            .get_container_item()
-            .children
-            .iter()
-            .map(|widget_rf| {
-                let widget = widget_rf.as_ref();
+        let circles: Vec<_> = gui
+            .children_of(stack_id)
+            .into_iter()
+            .map(|widget_id| {
+                let widget = gui.widget(widget_id);
                 let WidgetItem::Shape(shape) = &widget.item else {
                     panic!("Expected a shape widget");
                 };
@@ -1485,11 +1437,9 @@ mod tests {
 
         gui.end_gui(&mut r, &input);
 
-        let root_widget_rf = gui.root();
-        let root_widget = root_widget_rf.as_ref();
-
         check_widget(
-            &root_widget,
+            &gui,
+            gui.root(),
             &WidgetCheck(
                 "Root",
                 (0.0, 0.0),
@@ -1551,11 +1501,9 @@ mod tests {
 
         gui.end_gui(&mut r, &input);
 
-        let root_widget_rf = gui.root();
-        let root_widget = root_widget_rf.as_ref();
-
         check_widget(
-            &root_widget,
+            &gui,
+            gui.root(),
             &WidgetCheck(
                 "Root",
                 (0.0, 0.0),
@@ -1627,11 +1575,9 @@ mod tests {
 
         gui.end_gui(&mut r, &input);
 
-        let root_widget_rf = gui.root();
-        let root_widget = root_widget_rf.as_ref();
-
         check_widget(
-            &root_widget,
+            &gui,
+            gui.root(),
             &WidgetCheck(
                 "Root",
                 (0.0, 0.0),
@@ -1700,11 +1646,9 @@ mod tests {
 
         gui.end_gui(&mut r, &input);
 
-        let root_widget_rf = gui.root();
-        let root_widget = root_widget_rf.as_ref();
-
         check_widget(
-            &root_widget,
+            &gui,
+            gui.root(),
             &WidgetCheck(
                 "Root",
                 (0.0, 0.0),
@@ -1752,8 +1696,8 @@ mod tests {
         gui.end_gui(&mut r, &input);
 
         // the rect's border box: (10, 20), 52 x 32
-        let layer_root_rf = gui.layer_root(1);
-        assert_eq!(layer_root_rf.as_ref().pos, Vec2::new(10.0, 52.0));
+        let layer_root_id = gui.layer_root(1);
+        assert_eq!(gui.widget(layer_root_id).pos, Vec2::new(10.0, 52.0));
     }
 
     // A container that sizes to its content makes room for its percent-sized
@@ -1795,11 +1739,9 @@ mod tests {
 
         gui.end_gui(&mut r, &input);
 
-        let root_widget_rf = gui.root();
-        let root_widget = root_widget_rf.as_ref();
-
         check_widget(
-            &root_widget,
+            &gui,
+            gui.root(),
             &WidgetCheck(
                 "Root",
                 (0.0, 0.0),
@@ -1885,11 +1827,9 @@ mod tests {
 
         gui.end_gui(&mut r, &input);
 
-        let root_widget_rf = gui.root();
-        let root_widget = root_widget_rf.as_ref();
-
         check_widget(
-            &root_widget,
+            &gui,
+            gui.root(),
             &WidgetCheck(
                 "Root",
                 (0.0, 0.0),
@@ -1937,11 +1877,9 @@ mod tests {
 
         gui.end_gui(&mut r, &input);
 
-        let root_widget_rf = gui.root();
-        let root_widget = root_widget_rf.as_ref();
-
         check_widget(
-            &root_widget,
+            &gui,
+            gui.root(),
             &WidgetCheck(
                 "Root",
                 (0.0, 0.0),
@@ -2010,11 +1948,9 @@ mod tests {
 
         gui.end_gui(&mut r, &input);
 
-        let root_widget_rf = gui.root();
-        let root_widget = root_widget_rf.as_ref();
-
         check_widget(
-            &root_widget,
+            &gui,
+            gui.root(),
             &WidgetCheck(
                 "Root",
                 (0.0, 0.0),
@@ -2080,11 +2016,9 @@ mod tests {
 
         gui.end_gui(&mut r, &input);
 
-        let root_widget_rf = gui.root();
-        let root_widget = root_widget_rf.as_ref();
-
         check_widget(
-            &root_widget,
+            &gui,
+            gui.root(),
             &WidgetCheck(
                 "Root",
                 (0.0, 0.0),
@@ -2109,10 +2043,9 @@ mod tests {
             ),
         );
 
-        let layer_root_rf = gui.layer_root(1);
-        let layer_root = layer_root_rf.as_ref();
-        let layer_rect = layer_root.get_container_item().children[0].as_ref();
-        assert_eq!(layer_rect.size, Vec2::new(20.0, 10.0));
+        let layer_root_id = gui.layer_root(1);
+        let layer_rect_id = gui.children_of(layer_root_id)[0];
+        assert_eq!(gui.widget(layer_rect_id).size, Vec2::new(20.0, 10.0));
     }
 
     // A scaled border lands on whole pixels and stays at least one wide.
@@ -2130,13 +2063,10 @@ mod tests {
 
         gui.end_gui(&mut r, &input);
 
-        let root_widget_rf = gui.root();
-        let root_widget = root_widget_rf.as_ref();
-        let borders: Vec<f32> = root_widget
-            .get_container_item()
-            .children
-            .iter()
-            .map(|widget_rf| widget_rf.as_ref().border_width)
+        let borders: Vec<f32> = gui
+            .children_of(gui.root())
+            .into_iter()
+            .map(|widget_id| gui.widget(widget_id).border_width)
             .collect();
         assert_eq!(borders, vec![1.0, 1.0, 3.0]);
     }
@@ -2176,14 +2106,11 @@ mod tests {
         gui.end_container();
         gui.end_gui(&mut r, &input);
 
-        let root_widget_rf = gui.root();
-        let root_widget = root_widget_rf.as_ref();
-        let column = root_widget.get_container_item().children[0].as_ref();
-        let sizes: Vec<Vec2> = column
-            .get_container_item()
-            .children
-            .iter()
-            .map(|widget_rf| widget_rf.as_ref().size)
+        let column_id = gui.children_of(gui.root())[0];
+        let sizes: Vec<Vec2> = gui
+            .children_of(column_id)
+            .into_iter()
+            .map(|widget_id| gui.widget(widget_id).size)
             .collect();
 
         assert_eq!(sizes[0], Vec2::new(one.max(three), line_box + between));
@@ -2191,9 +2118,8 @@ mod tests {
         assert_eq!(sizes[2], Vec2::new(one_two + 1.0, line_box));
     }
 
-    /// Each frame's widget tree must be freed when the next frame begins.
-    /// Children hold their parent weakly; a strong parent link made a cycle
-    /// that leaked every frame's tree.
+    /// Each frame's widget arena is cleared when the next frame begins while
+    /// retaining its backing Vec capacity so steady-state frames reuse storage.
     #[test]
     fn test_hmgui_frame_tree_is_freed() {
         let (mut gui, input, mut r) = init_test();
@@ -2206,15 +2132,15 @@ mod tests {
         gui.end_container();
         gui.end_gui(&mut r, &input);
 
-        let root = gui.root().downgrade();
-        let stack = gui.root().as_ref().get_container_item().children[0].downgrade();
-        assert!(root.upgrade().is_some());
+        let (len_before, cap_before) = gui.widget_arena_len_and_capacity();
+        assert_eq!(len_before, 4); // root + stack + horizontal + rect
 
         gui.begin_gui(300.0, 200.0);
-        assert!(root.upgrade().is_none(), "last frame's root still alive");
-        assert!(
-            stack.upgrade().is_none(),
-            "last frame's container still alive"
+        let (len_after, cap_after) = gui.widget_arena_len_and_capacity();
+        assert_eq!(len_after, 1, "last frame's widgets must be cleared");
+        assert_eq!(
+            cap_after, cap_before,
+            "arena capacity must be retained across frames"
         );
     }
 
@@ -2284,14 +2210,13 @@ mod tests {
             let root = gui.root();
 
             let (frame_compute_allocs, frame_layout_allocs) = {
-                let mut root_mut = root.as_mut();
-                root_mut.apply_scale(&mut gui, &mut r, 1.0);
+                gui.apply_scale(root, &mut r, 1.0);
 
                 let (_, c_allocs) = count_allocs(|| {
-                    root_mut.compute_size(&mut gui, &mut r);
+                    gui.compute_size(root, &mut r);
                 });
                 let (_, l_allocs) = count_allocs(|| {
-                    root_mut.layout(&mut gui, &mut r, &input);
+                    gui.layout(root, &mut r, &input);
                 });
                 (c_allocs, l_allocs)
             };
@@ -2358,11 +2283,278 @@ mod tests {
 
         gui.renderer.begin(&r);
         let root = gui.root();
-        root.as_ref().draw(&mut gui);
+        gui.draw_widget(root);
         gui.renderer.end();
 
         // Layers: 0 = UIRenderer root, 1 = HmGui root container (clip=true), 2 = clipped child container.
         // The unclipped container must NOT create an extra layer.
         assert_eq!(gui.renderer.layer_count(), 3);
+    }
+
+    /// Steady-state frames with unchanged widget counts must reuse arena
+    /// capacity and perform zero per-widget or per-container heap allocations
+    /// across `begin_gui`, widget construction, `end_gui`, and `draw`.
+    #[test]
+    fn test_hmgui_steady_state_arena_reuse_zero_widget_allocations() {
+        use crate::test_alloc::count_allocs;
+
+        let (mut gui, input, mut r) = init_test();
+        let bg = crate::render::Color::new(0.1, 0.2, 0.3, 0.9);
+
+        let build_frame = |gui: &mut HmGui| {
+            gui.begin_gui(1280.0, 720.0);
+            gui.begin_vertical_container();
+            gui.set_alignment(AlignHorizontal::Stretch, AlignVertical::Stretch);
+            gui.set_spacing(4.0);
+            for _ in 0..30 {
+                gui.begin_horizontal_container();
+                gui.set_alignment(AlignHorizontal::Stretch, AlignVertical::Top);
+                gui.set_background_color(&bg);
+                gui.begin_stack_container();
+                gui.set_fixed_size(120.0, 24.0);
+                gui.rect();
+                gui.end_container();
+                gui.rect();
+                gui.set_fixed_size(60.0, 24.0);
+                gui.end_container();
+            }
+            gui.end_container();
+
+            gui.begin_layer_at_pos(Vec2::new(200.0, 100.0));
+            gui.begin_stack_container();
+            gui.set_fixed_size(150.0, 50.0);
+            gui.rect();
+            gui.end_container();
+            gui.end_layer();
+        };
+
+        // Warmup frames grow arena, layers, data map, and UIRenderer buffers.
+        for _ in 0..3 {
+            build_frame(&mut gui);
+            gui.end_gui(&mut r, &input);
+            gui.renderer.begin(&r);
+            for i in 0..2 {
+                let root = gui.layer_root(i);
+                gui.draw_widget(root);
+            }
+            gui.renderer.end();
+        }
+
+        let (expected_len, cap_before) = gui.widget_arena_len_and_capacity();
+
+        let (_, total_allocs) = count_allocs(|| {
+            for _ in 0..50 {
+                build_frame(&mut gui);
+                gui.end_gui(&mut r, &input);
+                gui.renderer.begin(&r);
+                for i in 0..2 {
+                    let root = gui.layer_root(i);
+                    gui.draw_widget(root);
+                }
+                gui.renderer.end();
+            }
+        });
+
+        let (len_after, cap_after) = gui.widget_arena_len_and_capacity();
+        assert_eq!(len_after, expected_len);
+        assert_eq!(
+            cap_after, cap_before,
+            "steady-state frames must not grow widget arena capacity"
+        );
+        assert_eq!(
+            total_allocs, 0,
+            "steady-state frames with rects/containers/layers must perform 0 heap allocations"
+        );
+    }
+
+    /// `HmGui::data` must prune stale container and `TextView` entries across
+    /// screen transitions after the grace window, and clear `active_widget`
+    /// when its hash is pruned.
+    #[test]
+    fn test_hmgui_data_pruning_across_screen_switches_and_active_widget_clear() {
+        let (mut gui, input, mut r) = init_test();
+        let mut td = TextData::new(
+            "editable field",
+            &TextStyle::default(),
+            &crate::render::Color::WHITE,
+            &crate::render::Color::WHITE,
+            TextAlignment::Start,
+            false,
+        );
+
+        // Screen A: many containers + a focused editable TextView.
+        gui.begin_gui(800.0, 600.0);
+        gui.begin_vertical_container();
+        for _ in 0..10 {
+            gui.begin_horizontal_container();
+            gui.rect();
+            gui.end_container();
+        }
+        gui.text_view(&mut td, true);
+        gui.set_focus(true);
+        gui.end_container();
+        gui.end_gui(&mut r, &input);
+
+        let screen_a_data_count = gui.data_len();
+        // Root + vertical + 10 horizontals + 1 TextView = 13 entries.
+        assert_eq!(screen_a_data_count, 13);
+        assert!(gui.active_widget_hash().is_some());
+        assert!(gui.has_active_input());
+
+        // Switch to Screen B (minimal UI: only root + 1 stack container).
+        // Within grace window (2 frames), stale entries are still retained.
+        for _ in 0..2 {
+            gui.begin_gui(800.0, 600.0);
+            gui.begin_stack_container();
+            gui.rect();
+            gui.end_container();
+            gui.end_gui(&mut r, &input);
+            assert!(
+                gui.data_len() >= screen_a_data_count,
+                "entries should survive within grace window"
+            );
+        }
+
+        // Frame after grace window expires: stale Screen A containers and TextView
+        // must be pruned, and active_widget must be cleared.
+        gui.begin_gui(800.0, 600.0);
+        gui.begin_stack_container();
+        gui.rect();
+        gui.end_container();
+        gui.end_gui(&mut r, &input);
+
+        assert_eq!(
+            gui.data_len(),
+            2,
+            "only active root + stack container should remain in HmGui::data"
+        );
+        assert_eq!(
+            gui.active_widget_hash(),
+            None,
+            "active_widget must be cleared when its HmGuiData entry is pruned"
+        );
+        assert!(!gui.has_active_input());
+    }
+
+    #[test]
+    #[ignore]
+    fn bench_hmgui_multilayer_frame() {
+        use std::time::Instant;
+
+        use crate::test_alloc::count_allocs;
+
+        let (mut gui, input, mut r) = init_test();
+        let font = crate::render::Font::load(&mut r, "Unageo-Medium", 14);
+        let color = crate::render::Color::WHITE;
+        let bg = crate::render::Color::new(0.1, 0.12, 0.16, 0.9);
+
+        let build_ui = |gui: &mut HmGui| {
+            gui.begin_gui(1920.0, 1080.0);
+
+            // Main HUD / overview panel
+            gui.begin_vertical_container();
+            gui.set_alignment(AlignHorizontal::Stretch, AlignVertical::Stretch);
+            gui.set_spacing(4.0);
+            gui.set_padding(8.0, 8.0);
+
+            for i in 0..40 {
+                gui.begin_horizontal_container();
+                gui.set_alignment(AlignHorizontal::Stretch, AlignVertical::Top);
+                gui.set_spacing(6.0);
+                gui.set_background_color(&bg);
+
+                gui.begin_stack_container();
+                gui.set_fixed_size(120.0, 24.0);
+                gui.rect();
+                gui.text("Station Alpha Long Name That Overflows", &font, &color);
+                gui.set_max_width(100.0);
+                gui.end_container();
+
+                gui.rect();
+                gui.set_alignment(AlignHorizontal::Stretch, AlignVertical::Top);
+                gui.set_fixed_height(24.0);
+
+                gui.text("1,420 km", &font, &color);
+                gui.set_fixed_width(72.0);
+
+                if i == 5 {
+                    gui.begin_layer_below();
+                    gui.begin_vertical_container();
+                    gui.set_fixed_size(180.0, 96.0);
+                    gui.set_background_color(&bg);
+                    for _ in 0..4 {
+                        gui.rect();
+                        gui.set_fixed_size(160.0, 20.0);
+                    }
+                    gui.end_container();
+                    gui.end_layer();
+                }
+
+                gui.end_container();
+            }
+
+            gui.end_container();
+
+            // Tooltip overlay layer
+            gui.begin_layer_at_pos(Vec2::new(400.0, 300.0));
+            gui.begin_stack_container();
+            gui.set_fixed_size(200.0, 60.0);
+            gui.set_background_color(&bg);
+            gui.text("Target Telemetry Details", &font, &color);
+            gui.end_container();
+            gui.end_layer();
+        };
+
+        let draw_headless = |gui: &mut HmGui, r: &Renderer| {
+            gui.renderer.begin(r);
+            for layer_idx in 0..3 {
+                let root = gui.layer_root(layer_idx);
+                gui.draw_widget(root);
+            }
+            gui.renderer.end();
+        };
+
+        // Warmup
+        for _ in 0..5 {
+            build_ui(&mut gui);
+            gui.end_gui(&mut r, &input);
+            draw_headless(&mut gui, &r);
+        }
+
+        let frames = 200usize;
+        let mut begin_ns = 0u128;
+        let mut end_ns = 0u128;
+        let mut draw_ns = 0u128;
+        let mut total_allocs = 0usize;
+
+        for _ in 0..frames {
+            let ((b, e, d), allocs) = count_allocs(|| {
+                let t0 = Instant::now();
+                build_ui(&mut gui);
+                let t1 = Instant::now();
+                gui.end_gui(&mut r, &input);
+                let t2 = Instant::now();
+                draw_headless(&mut gui, &r);
+                let t3 = Instant::now();
+                (
+                    (t1 - t0).as_nanos(),
+                    (t2 - t1).as_nanos(),
+                    (t3 - t2).as_nanos(),
+                )
+            });
+            begin_ns += b;
+            end_ns += e;
+            draw_ns += d;
+            total_allocs += allocs;
+        }
+
+        println!(
+            "BENCHMARK_HMGUI: frames={frames} begin_us={:.2} end_us={:.2} draw_us={:.2} total_us={:.2} allocs_per_frame={:.2}",
+            begin_ns as f64 / frames as f64 / 1000.0,
+            end_ns as f64 / frames as f64 / 1000.0,
+            draw_ns as f64 / frames as f64 / 1000.0,
+            (begin_ns + end_ns + draw_ns) as f64 / frames as f64 / 1000.0,
+            total_allocs as f64 / frames as f64,
+        );
     }
 }

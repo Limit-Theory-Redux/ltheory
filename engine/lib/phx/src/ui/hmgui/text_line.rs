@@ -1,10 +1,231 @@
+use std::borrow::Borrow;
+use std::collections::HashMap;
+use std::hash::{Hash, Hasher};
+use std::rc::Rc;
+
 use glam::Vec2;
 
-use super::Alignment;
+use super::{Alignment, font_generation};
 use crate::render::{Color, Font, Renderer, TextOutline, UIRenderer};
 
 /// What a text widget that is narrower than its text ends with.
 pub const ELLIPSIS: &str = "…";
+
+/// Maximum entries retained in [`FitTextCache`] so transient dynamic strings
+/// cannot grow memory without bound.
+const MAX_FIT_TEXT_CACHE_ENTRIES: usize = 2048;
+
+trait FitTextKeyLike {
+    fn as_tuple(&self) -> (&str, u32, u32, &str);
+}
+
+impl PartialEq for dyn FitTextKeyLike + '_ {
+    fn eq(&self, other: &Self) -> bool {
+        self.as_tuple() == other.as_tuple()
+    }
+}
+
+impl Eq for dyn FitTextKeyLike + '_ {}
+
+impl Hash for dyn FitTextKeyLike + '_ {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.as_tuple().hash(state);
+    }
+}
+
+#[derive(Clone, Debug)]
+struct FitTextKey {
+    font_name: String,
+    font_size_bits: u32,
+    width_bits: u32,
+    text: String,
+}
+
+impl FitTextKeyLike for FitTextKey {
+    fn as_tuple(&self) -> (&str, u32, u32, &str) {
+        (
+            self.font_name.as_str(),
+            self.font_size_bits,
+            self.width_bits,
+            self.text.as_str(),
+        )
+    }
+}
+
+impl PartialEq for FitTextKey {
+    fn eq(&self, other: &Self) -> bool {
+        self.as_tuple() == other.as_tuple()
+    }
+}
+
+impl Eq for FitTextKey {}
+
+impl Hash for FitTextKey {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.as_tuple().hash(state);
+    }
+}
+
+impl<'a> Borrow<dyn FitTextKeyLike + 'a> for FitTextKey {
+    fn borrow(&self) -> &(dyn FitTextKeyLike + 'a) {
+        self
+    }
+}
+
+struct FitTextKeyRef<'a> {
+    font_name: &'a str,
+    font_size_bits: u32,
+    width_bits: u32,
+    text: &'a str,
+}
+
+impl FitTextKeyLike for FitTextKeyRef<'_> {
+    fn as_tuple(&self) -> (&str, u32, u32, &str) {
+        (
+            self.font_name,
+            self.font_size_bits,
+            self.width_bits,
+            self.text,
+        )
+    }
+}
+
+struct FitTextEntry {
+    fitted: Rc<str>,
+    last_used_frame: u64,
+}
+
+/// Bounded, frame-pruned cache and reusable scratch buffers for [`HmGuiText::fit`].
+pub(super) struct FitTextCache {
+    entries: HashMap<FitTextKey, FitTextEntry>,
+    font_gen: u64,
+    scratch_ends: Vec<usize>,
+    scratch_buf: String,
+    #[cfg(test)]
+    hits: usize,
+    #[cfg(test)]
+    misses: usize,
+}
+
+impl Default for FitTextCache {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl FitTextCache {
+    pub(super) fn new() -> Self {
+        Self {
+            entries: HashMap::new(),
+            font_gen: font_generation(),
+            scratch_ends: Vec::new(),
+            scratch_buf: String::new(),
+            #[cfg(test)]
+            hits: 0,
+            #[cfg(test)]
+            misses: 0,
+        }
+    }
+
+    pub(super) fn get_or_fit(
+        &mut self,
+        font: &Font,
+        r: &mut Renderer,
+        text: &str,
+        width: f32,
+        frame_index: u64,
+    ) -> Rc<str> {
+        let gen_now = font_generation();
+        if self.font_gen != gen_now {
+            self.entries.clear();
+            self.font_gen = gen_now;
+        }
+
+        let font_size_bits = normalize_f32_bits(font.size());
+        let width_bits = normalize_f32_bits(width);
+
+        {
+            let font_name = font.name_ref();
+            let key_ref = FitTextKeyRef {
+                font_name: &font_name,
+                font_size_bits,
+                width_bits,
+                text,
+            };
+            if let Some(entry) = self.entries.get_mut(&key_ref as &dyn FitTextKeyLike) {
+                entry.last_used_frame = frame_index;
+                #[cfg(test)]
+                {
+                    self.hits += 1;
+                }
+                return Rc::clone(&entry.fitted);
+            }
+        }
+
+        #[cfg(test)]
+        {
+            self.misses += 1;
+        }
+
+        fit_text_into_scratch(
+            text,
+            width,
+            |s| font.get_size2(r, s).x as f32,
+            &mut self.scratch_ends,
+            &mut self.scratch_buf,
+        );
+        let fitted: Rc<str> = Rc::from(self.scratch_buf.as_str());
+
+        if self.entries.len() >= MAX_FIT_TEXT_CACHE_ENTRIES {
+            // Evict entries not used in the current frame first; if still full,
+            // drop the cache rather than exceeding the bound.
+            self.entries
+                .retain(|_, entry| entry.last_used_frame == frame_index);
+            if self.entries.len() >= MAX_FIT_TEXT_CACHE_ENTRIES {
+                self.entries.clear();
+            }
+        }
+
+        let key = FitTextKey {
+            font_name: font.name_ref().to_owned(),
+            font_size_bits,
+            width_bits,
+            text: text.to_owned(),
+        };
+        self.entries.insert(
+            key,
+            FitTextEntry {
+                fitted: Rc::clone(&fitted),
+                last_used_frame: frame_index,
+            },
+        );
+        fitted
+    }
+
+    pub(super) fn prune(&mut self, frame_index: u64, grace_frames: u64) {
+        self.entries
+            .retain(|_, entry| frame_index.saturating_sub(entry.last_used_frame) <= grace_frames);
+    }
+
+    #[cfg(test)]
+    pub(super) fn len(&self) -> usize {
+        self.entries.len()
+    }
+
+    #[cfg(test)]
+    pub(super) fn stats(&self) -> (usize, usize) {
+        (self.hits, self.misses)
+    }
+}
+
+#[inline]
+fn normalize_f32_bits(v: f32) -> u32 {
+    if v == 0.0 {
+        0.0f32.to_bits()
+    } else {
+        v.to_bits()
+    }
+}
 
 #[derive(Clone)]
 pub struct HmGuiText {
@@ -17,16 +238,18 @@ pub struct HmGuiText {
     pub size: Vec2,
     /// The text cut to the widget's width and ended with [`ELLIPSIS`], when the
     /// widget is narrower than its text (from layout()).
-    pub shown: Option<String>,
+    pub shown: Option<Rc<str>>,
     /// Break the text into lines where it is wider than the widget's max or
     /// fixed width (`Gui:setTextWrap`).
     pub wrap: bool,
     /// Where each line sits in the widget (`Gui:setTextAlign`): begin = left,
     /// end = right, anything else centred.
     pub align: Alignment,
-    /// The text's lines and their widths, when it has more than one (line
-    /// breaks, or `wrap`), from measure(). Empty for a single line.
-    pub lines: Vec<(String, f32)>,
+    /// The text's wrapped lines (shared from [`Font::wrap`]) and their measured widths,
+    /// when it has more than one line (line breaks, or `wrap`), from `measure()`.
+    /// `None` for a single line.
+    pub wrapped_lines: Option<Rc<Vec<String>>>,
+    pub line_widths: Vec<f32>,
 }
 
 impl PartialEq for HmGuiText {
@@ -51,7 +274,8 @@ impl HmGuiText {
             shown: None,
             wrap: false,
             align: Alignment::Default,
-            lines: vec![],
+            wrapped_lines: None,
+            line_widths: Vec::new(),
         }
     }
 
@@ -61,20 +285,24 @@ impl HmGuiText {
     /// its widest line and as high as its lines, a line height apart.
     pub fn measure(&mut self, r: &mut Renderer, wrap_width: Option<f32>) -> Vec2 {
         let wrap_width = if self.wrap { wrap_width } else { None };
-        self.lines.clear();
+        self.wrapped_lines = None;
+        self.line_widths.clear();
 
         if wrap_width.is_some() || self.text.contains('\n') {
             let lines = self.font.wrap(&self.text, wrap_width);
             if lines.len() > 1 {
                 let mut width: f32 = 0.0;
+                self.line_widths.reserve(lines.len());
                 for line in lines.iter() {
                     let line_width = self.font.get_size2(r, line).x as f32;
                     width = width.max(line_width);
-                    self.lines.push((line.clone(), line_width));
+                    self.line_widths.push(line_width);
                 }
+                let line_count = lines.len();
+                self.wrapped_lines = Some(lines);
                 let line_box = (self.font.ascent() + self.font.descent()) as f32;
                 let between = self.font.get_line_height() as f32;
-                self.size = Vec2::new(width, line_box + (lines.len() - 1) as f32 * between);
+                self.size = Vec2::new(width, line_box + (line_count - 1) as f32 * between);
                 return self.size;
             }
         }
@@ -86,11 +314,15 @@ impl HmGuiText {
     /// Fit the text to a width: when it is wider (by more than half a pixel, so
     /// rounding in the layout doesn't cut a text that fits), keep as much of its
     /// start as fits together with [`ELLIPSIS`].
-    pub fn fit(&mut self, r: &mut Renderer, width: f32) {
-        self.shown = if self.lines.is_empty() && self.size.x - width > 0.5 {
-            Some(fit_text(&self.text, width, |s| {
-                self.font.get_size2(r, s).x as f32
-            }))
+    pub(super) fn fit(
+        &mut self,
+        r: &mut Renderer,
+        width: f32,
+        cache: &mut FitTextCache,
+        frame_index: u64,
+    ) {
+        self.shown = if self.wrapped_lines.is_none() && self.size.x - width > 0.5 {
+            Some(cache.get_or_fit(&self.font, r, &self.text, width, frame_index))
         } else {
             None
         };
@@ -110,7 +342,7 @@ impl HmGuiText {
     pub fn draw(&self, renderer: &mut UIRenderer, x: f32, width: f32, bottom: f32) {
         let baseline = bottom - self.font.descent() as f32;
 
-        if self.lines.is_empty() {
+        let Some(lines) = &self.wrapped_lines else {
             let x = if self.shown.is_some() {
                 x
             } else {
@@ -119,11 +351,11 @@ impl HmGuiText {
             let pos = Vec2::new(x, baseline);
             renderer.text(&self.font, self.shown_text(), pos, self.color, self.outline);
             return;
-        }
+        };
 
         let between = self.font.get_line_height() as f32;
-        let last = self.lines.len() - 1;
-        for (i, (line, line_width)) in self.lines.iter().enumerate() {
+        let last = lines.len() - 1;
+        for (i, (line, line_width)) in lines.iter().zip(self.line_widths.iter()).enumerate() {
             let pos = Vec2::new(
                 self.line_x(x, width, *line_width),
                 baseline - (last - i) as f32 * between,
@@ -150,8 +382,8 @@ impl HmGuiText {
 
         println!("{ident_str}- text:  {}", self.text);
         println!("{ident_str}- shown: {:?}", self.shown);
-        if !self.lines.is_empty() {
-            println!("{ident_str}- lines: {:?}", self.lines);
+        if let Some(lines) = &self.wrapped_lines {
+            println!("{ident_str}- lines: {:?}", lines);
         }
         println!("{ident_str}- color: {:?}", self.color);
         if let Some(outline) = &self.outline {
@@ -161,37 +393,60 @@ impl HmGuiText {
     }
 }
 
-/// The longest start of `text` that fits `width` with [`ELLIPSIS`] after it
-/// (trailing spaces dropped), by the `width_of` measure. Just the ellipsis if
-/// no character fits, and nothing if not even the ellipsis does.
-fn fit_text(text: &str, width: f32, mut width_of: impl FnMut(&str) -> f32) -> String {
-    let with_ellipsis = |end: usize| format!("{}{ELLIPSIS}", text[..end].trim_end());
-
+/// Write the longest start of `text` that fits `width` with [`ELLIPSIS`] after it
+/// (trailing spaces dropped) into `scratch_buf`, reusing `scratch_ends` and
+/// `scratch_buf` across calls.
+fn fit_text_into_scratch(
+    text: &str,
+    width: f32,
+    mut width_of: impl FnMut(&str) -> f32,
+    scratch_ends: &mut Vec<usize>,
+    scratch_buf: &mut String,
+) {
     // character boundaries after the first character, up to the last one
-    let ends: Vec<usize> = text.char_indices().map(|(i, _)| i).skip(1).collect();
+    scratch_ends.clear();
+    scratch_ends.extend(text.char_indices().map(|(i, _)| i).skip(1));
 
     // binary search for the most characters that fit
-    let (mut lo, mut hi) = (0, ends.len());
+    let (mut lo, mut hi) = (0, scratch_ends.len());
     while lo < hi {
         let mid = (lo + hi).div_ceil(2);
-        if width_of(&with_ellipsis(ends[mid - 1])) <= width {
+        let end = scratch_ends[mid - 1];
+        scratch_buf.clear();
+        scratch_buf.push_str(text[..end].trim_end());
+        scratch_buf.push_str(ELLIPSIS);
+        if width_of(scratch_buf.as_str()) <= width {
             lo = mid;
         } else {
             hi = mid - 1;
         }
     }
 
+    scratch_buf.clear();
     if lo > 0 {
-        with_ellipsis(ends[lo - 1])
+        let end = scratch_ends[lo - 1];
+        scratch_buf.push_str(text[..end].trim_end());
+        scratch_buf.push_str(ELLIPSIS);
     } else if width_of(ELLIPSIS) <= width {
-        ELLIPSIS.into()
-    } else {
-        String::new()
+        scratch_buf.push_str(ELLIPSIS);
     }
+}
+
+/// The longest start of `text` that fits `width` with [`ELLIPSIS`] after it
+/// (trailing spaces dropped), by the `width_of` measure. Just the ellipsis if
+/// no character fits, and nothing if not even the ellipsis does.
+#[cfg(test)]
+fn fit_text(text: &str, width: f32, width_of: impl FnMut(&str) -> f32) -> String {
+    let mut ends = Vec::new();
+    let mut buf = String::new();
+    fit_text_into_scratch(text, width, width_of, &mut ends, &mut buf);
+    buf
 }
 
 #[cfg(test)]
 mod tests {
+    use std::path::PathBuf;
+
     use super::*;
 
     // every character (and the ellipsis) 10 wide
@@ -220,5 +475,46 @@ mod tests {
         // multi-byte characters are never split
         assert_eq!(fit_text("éèêë", 30.0, chars), "éè…");
         assert_eq!(fit_text("70°", 20.0, chars), "7…");
+    }
+
+    #[test]
+    fn fit_text_cache_hits_parity_and_pruning() {
+        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../");
+        let _ = std::env::set_current_dir(&path);
+
+        let mut r = Renderer::without_gpu();
+        let font = Font::load(&mut r, "Unageo-Medium", 14);
+        let mut cache = FitTextCache::new();
+
+        let cases = [
+            ("Fullscreen Windowed", 60.0_f32),
+            ("Fullscreen   Windowed", 72.0_f32),
+            ("éèêë café résumé", 50.0_f32),
+            ("70°C — Orbit", 40.0_f32),
+            ("abc", 2.0_f32),
+            ("abc", 10.0_f32),
+            ("", 5.0_f32),
+        ];
+
+        for &(text, width) in &cases {
+            let expected = fit_text(text, width, |s| font.get_size2(&mut r, s).x as f32);
+            let first = cache.get_or_fit(&font, &mut r, text, width, 1);
+            assert_eq!(&*first, expected, "parity mismatch for {text:?} @ {width}");
+        }
+        assert_eq!(cache.stats(), (0, cases.len()));
+        assert_eq!(cache.len(), cases.len());
+
+        // Second frame: every case hits the cache with zero allocations and identical output.
+        for &(text, width) in &cases {
+            let expected = fit_text(text, width, |s| font.get_size2(&mut r, s).x as f32);
+            let cached = cache.get_or_fit(&font, &mut r, text, width, 2);
+            assert_eq!(&*cached, expected);
+        }
+        assert_eq!(cache.stats(), (cases.len(), cases.len()));
+
+        // Keep only the first entry alive on frame 5, then prune with grace=2.
+        let _ = cache.get_or_fit(&font, &mut r, cases[0].0, cases[0].1, 5);
+        cache.prune(5, 2);
+        assert_eq!(cache.len(), 1);
     }
 }

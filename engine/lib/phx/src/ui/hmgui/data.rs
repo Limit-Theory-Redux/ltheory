@@ -19,4 +19,7 @@ pub struct HmGuiData {
 
     /// Text view data. Only for the text view widgets.
     pub text_view: Option<TextView>,
+
+    /// Monotonic `HmGui::frame_index` when this entry was last accessed via `data_mut`.
+    pub last_used_frame: u64,
 }

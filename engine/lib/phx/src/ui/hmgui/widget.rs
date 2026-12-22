@@ -1,4 +1,5 @@
 use std::borrow::BorrowMut;
+use std::num::NonZeroU32;
 
 use glam::Vec2;
 
@@ -8,11 +9,32 @@ use super::{
 };
 use crate::input::Input;
 use crate::render::{Color, Renderer, UIFadeSide, UIRenderer};
-use crate::rf::WeakRf;
 use crate::ui::hmgui::HmGuiImageLayout;
 
+/// Compact copyable handle indexing into `HmGui::widgets`.
+/// Uses `NonZeroU32` (`index + 1`) so `Option<WidgetId>` is 4 bytes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(super) struct WidgetId(NonZeroU32);
+
+impl WidgetId {
+    #[inline]
+    pub(super) fn from_index(index: usize) -> Self {
+        let raw = u32::try_from(index)
+            .ok()
+            .and_then(|i| i.checked_add(1))
+            .and_then(NonZeroU32::new)
+            .expect("HmGui widget arena capacity exceeded u32::MAX - 1");
+        Self(raw)
+    }
+
+    #[inline]
+    pub(super) fn index(self) -> usize {
+        (self.0.get() - 1) as usize
+    }
+}
+
 #[derive(Clone)]
-pub enum WidgetItem {
+pub(super) enum WidgetItem {
     Container(HmGuiContainer),
     Text(HmGuiText),
     Rect,
@@ -33,6 +55,7 @@ impl WidgetItem {
         }
     }
 
+    #[allow(dead_code)]
     pub fn is_container(&self) -> bool {
         matches!(self, Self::Container(_))
     }
@@ -57,10 +80,10 @@ impl Length {
 }
 
 #[derive(Clone)]
-pub struct HmGuiWidget {
-    /// Weak: the parent holds its children, so a strong link back would make
-    /// every frame's widget tree a reference cycle that is never freed.
-    pub parent: Option<WeakRf<HmGuiWidget>>,
+pub(super) struct HmGuiWidget {
+    pub(super) parent: Option<WidgetId>,
+    pub(super) prev_sibling: Option<WidgetId>,
+    pub(super) next_sibling: Option<WidgetId>,
 
     pub hash: u64,
     pub item: WidgetItem,
@@ -131,9 +154,11 @@ pub struct HmGuiWidget {
 }
 
 impl HmGuiWidget {
-    pub fn new(parent: Option<WeakRf<HmGuiWidget>>, item: WidgetItem) -> Self {
+    pub(super) fn new(parent: Option<WidgetId>, item: WidgetItem) -> Self {
         Self {
             parent,
+            prev_sibling: None,
+            next_sibling: None,
 
             hash: 0,
             item,
@@ -171,19 +196,23 @@ impl HmGuiWidget {
         }
     }
 
+    #[allow(dead_code)]
     pub fn set_border_color(&mut self, color: &Color) {
         self.border_color = *color;
     }
 
+    #[allow(dead_code)]
     pub fn set_background_color(&mut self, color: &Color) {
         self.background_color = *color;
     }
 
+    #[allow(dead_code)]
     pub fn set_opacity(&mut self, opacity: f32) {
         self.opacity = opacity;
     }
 
-    pub fn get_container_item(&self) -> &HmGuiContainer {
+    #[cfg(test)]
+    pub(super) fn get_container_item(&self) -> &HmGuiContainer {
         let WidgetItem::Container(item) = &self.item else {
             panic!("Expected container but was: {}", self.item.name())
         };
@@ -191,7 +220,7 @@ impl HmGuiWidget {
         item
     }
 
-    pub fn get_container_item_mut(&mut self) -> &mut HmGuiContainer {
+    pub(super) fn get_container_item_mut(&mut self) -> &mut HmGuiContainer {
         match &mut self.item {
             WidgetItem::Container(item) => item,
             other => panic!("Expected container but was: {}", other.name()),
@@ -255,272 +284,6 @@ impl HmGuiWidget {
         self.calculate_inner_pos_size_dim::<1>();
     }
 
-    /// Turn the lengths this widget and its children got from Lua (design
-    /// pixels) into screen pixels: times the widget's scale, its own
-    /// (`set_scale`) times `parent_scale`. Fixed, min and max sizes, position,
-    /// margins, border, padding, spacing and fonts are scaled here, shapes when
-    /// they are drawn; percentages need nothing. A border stays at least a
-    /// pixel wide and lands on whole pixels, and a text gets its font at the
-    /// scaled size (whole pixels per em). Called once per frame, top-down,
-    /// before `compute_size`.
-    pub fn apply_scale(&mut self, hmgui: &mut HmGui, r: &mut Renderer, parent_scale: f32) {
-        let scale = parent_scale * self.own_scale;
-        self.scale = scale;
-
-        if scale != 1.0 {
-            for length in &mut self.default_size {
-                if let Length::Fixed(size) = length {
-                    *size *= scale;
-                }
-            }
-            self.min_size_request *= scale;
-            self.inner_min_size *= scale;
-            self.max_size *= scale;
-            if let Some(position) = &mut self.position {
-                *position *= scale;
-            }
-            self.margin_upper *= scale;
-            self.margin_lower *= scale;
-            if self.border_width > 0.0 {
-                self.border_width = (self.border_width * scale).round().max(1.0);
-            }
-
-            match &mut self.item {
-                WidgetItem::Container(container) => {
-                    container.padding_lower *= scale;
-                    container.padding_upper *= scale;
-                    container.spacing *= scale;
-                }
-                WidgetItem::Text(text) => {
-                    text.font = hmgui.scaled_font(r, &text.font, scale);
-                }
-                WidgetItem::Shape(shape) => {
-                    shape.scale = scale;
-                }
-                _ => {}
-            }
-        }
-
-        if let WidgetItem::Container(container) = &self.item {
-            for widget_rf in &container.children {
-                widget_rf.as_mut().apply_scale(hmgui, r, scale);
-            }
-        }
-    }
-
-    pub fn compute_size(&mut self, hmgui: &mut HmGui, r: &mut Renderer) {
-        match &mut self.item {
-            WidgetItem::Container(container) => {
-                self.inner_min_size = container.compute_size(hmgui, r).max(self.min_size_request);
-
-                self.min_size = self.calculate_min_size();
-
-                let data = hmgui.data_mut(self.hash);
-                data.min_size = self.min_size;
-            }
-            WidgetItem::Text(text_item) => {
-                // a wrapped text breaks at its max or fixed width
-                let width = match self.default_size[0] {
-                    Length::Fixed(width) => width.min(self.max_size.x),
-                    _ => self.max_size.x,
-                };
-                let wrap_width = width.is_finite().then_some(width);
-
-                self.inner_min_size = text_item.measure(r, wrap_width).max(self.min_size_request);
-
-                self.min_size = self.calculate_min_size();
-            }
-            WidgetItem::TextView(image) => {
-                if image.is_some() {
-                    self.inner_min_size = image.as_ref().unwrap().image.get_size().as_vec2();
-                } else {
-                    let scale_factor = hmgui.scale_factor() as f32 * self.scale;
-                    let data = hmgui.data_mut(self.hash);
-                    let text_view = data.text_view.as_mut().expect("Cannot get a text view");
-
-                    let mut text_ctx = TEXT_CTX.lock().expect("Cannot use text context");
-
-                    let size = text_view
-                        .data_mut()
-                        .calculate_rect(text_ctx.borrow_mut(), scale_factor);
-
-                    if let Some(size) = size {
-                        self.inner_min_size = size.max(self.min_size_request);
-                    }
-                }
-
-                self.min_size = self.calculate_min_size();
-            }
-            _ => {
-                self.min_size = self.calculate_min_size();
-            }
-        }
-    }
-
-    pub fn layout(&mut self, hmgui: &mut HmGui, r: &mut Renderer, input: &Input) {
-        self.apply_max_size();
-        self.calculate_inner_pos_size();
-
-        let focused = hmgui.in_focus(self);
-
-        // TODO: do not process widgets with min size, margin and border all 0
-        match &mut self.item {
-            WidgetItem::Container(container) => {
-                let is_root = self.parent.is_none();
-                // A stretched, fixed, percent or capped (max) size is decided
-                // outside the container: it doesn't grow around bigger children
-                // (they overflow).
-                let constrained = |dim: usize| {
-                    !is_root
-                        && (self.alignment[dim] == Alignment::Stretch
-                            || !self.default_size[dim].is_auto()
-                            || self.max_size[dim].is_finite())
-                };
-                let (constrained_x, constrained_y) = (constrained(0), constrained(1));
-
-                self.inner_size = container.layout(
-                    hmgui,
-                    r,
-                    input,
-                    constrained_x,
-                    constrained_y,
-                    self.inner_pos,
-                    self.inner_size,
-                );
-
-                self.size = self.inner_size
-                    + self.border_width * 2.0
-                    + self.margin_upper
-                    + self.margin_lower;
-
-                let data = hmgui.data_mut(self.hash);
-                data.size = self.size;
-                data.pos = self.pos;
-            }
-            WidgetItem::TextView(image) => {
-                let scale_factor = hmgui.scale_factor() as f32 * self.scale;
-                let is_editable = hmgui
-                    .data_mut(self.hash)
-                    .text_view
-                    .as_ref()
-                    .expect("Text view data was not set")
-                    .is_editable();
-                let paste_text = (focused && is_editable && TextData::is_paste_shortcut(input))
-                    .then(|| hmgui.clipboard_get_text());
-
-                let data = hmgui.data_mut(self.hash);
-                let text_view = data.text_view.as_mut().expect("Text view data was not set");
-
-                // TODO: TextContext could be part of HmGui without Lazy<Mutex<>> wrapper
-                // but here it would conflict with mutable borrow of hmgui.get_data() above.
-                // Check if this can be solved.
-                let mut text_ctx = TEXT_CTX.lock().expect("Cannot use text context");
-
-                let (tex_ref, copied_text) = text_view.update(
-                    r,
-                    text_ctx.borrow_mut(),
-                    self.inner_size.x,
-                    scale_factor,
-                    self.inner_pos,
-                    input,
-                    focused,
-                    paste_text.as_deref(),
-                );
-                *image = tex_ref
-                    .map(|tex_ref| HmGuiImage::new(tex_ref.clone(), HmGuiImageLayout::TopLeft));
-
-                if let Some(text) = copied_text {
-                    hmgui.clipboard_set_text(text);
-                }
-            }
-            WidgetItem::Text(text) => {
-                // narrower than its text: cut it and end it with an ellipsis
-                text.fit(r, self.inner_size.x);
-            }
-            _ => {}
-        }
-    }
-
-    pub fn draw(&self, hmgui: &mut HmGui) {
-        let size = self.inner_size;
-
-        let alpha = self.alpha * self.group_alpha;
-        if size.x > 0.0 && size.y > 0.0 && alpha > 0.0 {
-            let parent_alpha = hmgui.renderer.alpha();
-            if alpha < 1.0 {
-                hmgui.renderer.set_alpha(parent_alpha * alpha);
-            }
-            self.draw_content(hmgui, size);
-            hmgui.renderer.set_alpha(parent_alpha);
-        }
-    }
-
-    /// Background, border, then content, at `inner_pos`.
-    fn draw_content(&self, hmgui: &mut HmGui, size: Vec2) {
-        {
-            let pos = self.inner_pos;
-
-            // background, border, then content: in that order on screen
-            self.draw_background(&mut hmgui.renderer, pos, size);
-
-            if self.border_width > 0.0 && self.border_color.a > 0.0 {
-                hmgui.renderer.rect(
-                    pos - self.border_width,
-                    size + self.border_width * 2.0,
-                    self.border_color,
-                    Some(self.border_width),
-                );
-            }
-
-            match &self.item {
-                WidgetItem::Container(container) => {
-                    container.draw(hmgui, pos, size);
-                }
-                WidgetItem::Text(text) => {
-                    let bottom = pos.y + self.min_size.y
-                        - (self.border_width * 2.0 + self.margin_upper.y + self.margin_lower.y);
-
-                    text.draw(&mut hmgui.renderer, pos.x, size.x, bottom);
-                }
-                WidgetItem::Rect => {}
-                WidgetItem::Shape(shape) => {
-                    shape.draw(&hmgui.looks, &mut hmgui.renderer, pos, size);
-                }
-                WidgetItem::Image(image) => {
-                    image.draw(hmgui, pos, size, self.opacity);
-                }
-                WidgetItem::TextView(image) => {
-                    let image = image
-                        .as_ref()
-                        .expect("Expected TextView to have a valid image.");
-
-                    image.draw(hmgui, pos, size, self.opacity);
-
-                    if hmgui.in_focus(self) {
-                        // draw cursor (only where the player can type)
-                        let data = hmgui.data_mut(self.hash);
-                        let text_view =
-                            data.text_view.as_mut().expect("Text view data was not set");
-                        let editable = text_view.is_editable();
-                        let cursor_rect = text_view.data().cursor_rect();
-                        let cursor_size = cursor_rect.size();
-                        let cursor_pos = self.inner_pos + cursor_rect.pos();
-                        let color = cursor_rect.color();
-
-                        // It blinks, and shows solid again whenever it moves
-                        if editable
-                            && cursor_size.x > 0.0
-                            && cursor_size.y > 0.0
-                            && hmgui.caret_shown(self.hash, cursor_pos)
-                        {
-                            hmgui.renderer.rect(cursor_pos, cursor_size, color, None);
-                        }
-                    }
-                }
-            }
-        }
-    }
-
     /// The background: a panel in the background colour behind the content,
     /// its inside as opaque as `opacity` (its shadow stays). A panel's alpha
     /// is its colour's alpha times the rest, so with a transparent colour (the
@@ -554,7 +317,7 @@ impl HmGuiWidget {
     // For testing.
     #[allow(dead_code)]
     #[rustfmt::skip]
-    pub(crate) fn dump(&self, title: &str, ident: usize) {
+    pub(crate) fn dump(&self, widgets: &[HmGuiWidget], title: &str, ident: usize) {
         let ident_str = IDENT.repeat(ident).to_string();
 
         println!("{ident_str}=== {title} ===");
@@ -578,7 +341,7 @@ impl HmGuiWidget {
         println!("{ident_str}{IDENT}# item: {}", self.item.name());
 
         match &self.item {
-            WidgetItem::Container(item) => item.dump(ident + 1),
+            WidgetItem::Container(item) => item.dump(widgets, ident + 1),
             WidgetItem::Text(item) => item.dump(ident + 1),
             WidgetItem::Rect => {
                 let ident_str = crate::ui::hmgui::IDENT.repeat(ident+1).to_string();
@@ -591,6 +354,434 @@ impl HmGuiWidget {
                 None => println!("{ident_str}- image: None")
             },
             WidgetItem::Shape(item) => item.dump(ident + 1),
+        }
+    }
+}
+
+impl HmGui {
+    /// Turn the lengths this widget and its children got from Lua (design
+    /// pixels) into screen pixels: times the widget's scale, its own
+    /// (`set_scale`) times `parent_scale`. Fixed, min and max sizes, position,
+    /// margins, border, padding, spacing and fonts are scaled here, shapes when
+    /// they are drawn; percentages need nothing. A border stays at least a
+    /// pixel wide and lands on whole pixels, and a text gets its font at the
+    /// scaled size (whole pixels per em). Called once per frame, top-down,
+    /// before `compute_size`.
+    pub(super) fn apply_scale(&mut self, id: WidgetId, r: &mut Renderer, parent_scale: f32) {
+        let (scale, first_child, font_to_scale) = {
+            let widget = &mut self.widgets.get_mut()[id.index()];
+            let scale = parent_scale * widget.own_scale;
+            widget.scale = scale;
+
+            let mut font_to_scale = None;
+            if scale != 1.0 {
+                for length in &mut widget.default_size {
+                    if let Length::Fixed(size) = length {
+                        *size *= scale;
+                    }
+                }
+                widget.min_size_request *= scale;
+                widget.inner_min_size *= scale;
+                widget.max_size *= scale;
+                if let Some(position) = &mut widget.position {
+                    *position *= scale;
+                }
+                widget.margin_upper *= scale;
+                widget.margin_lower *= scale;
+                if widget.border_width > 0.0 {
+                    widget.border_width = (widget.border_width * scale).round().max(1.0);
+                }
+
+                match &mut widget.item {
+                    WidgetItem::Container(container) => {
+                        container.padding_lower *= scale;
+                        container.padding_upper *= scale;
+                        container.spacing *= scale;
+                    }
+                    WidgetItem::Text(text) => {
+                        font_to_scale = Some(text.font.clone());
+                    }
+                    WidgetItem::Shape(shape) => {
+                        shape.scale = scale;
+                    }
+                    _ => {}
+                }
+            }
+
+            let first_child = match &widget.item {
+                WidgetItem::Container(container) => container.first_child,
+                _ => None,
+            };
+
+            (scale, first_child, font_to_scale)
+        };
+
+        if let Some(font) = font_to_scale {
+            let scaled = self.scaled_font(r, &font, scale);
+            if let WidgetItem::Text(text) = &mut self.widgets.get_mut()[id.index()].item {
+                text.font = scaled;
+            }
+        }
+
+        let mut cur = first_child;
+        while let Some(child_id) = cur {
+            let next = self.widgets.get_mut()[child_id.index()].next_sibling;
+            self.apply_scale(child_id, r, scale);
+            cur = next;
+        }
+    }
+
+    pub(super) fn compute_size(&mut self, id: WidgetId, r: &mut Renderer) {
+        enum Action {
+            Container(HmGuiContainer, Vec2, u64),
+            TextView {
+                hash: u64,
+                scale: f32,
+                min_size_request: Vec2,
+            },
+            Done,
+        }
+
+        let action = {
+            let widget = &mut self.widgets.get_mut()[id.index()];
+            let min_size_request = widget.min_size_request;
+            let default_width = widget.default_size[0];
+            let max_width = widget.max_size.x;
+            let hash = widget.hash;
+            let scale = widget.scale;
+
+            match &mut widget.item {
+                WidgetItem::Container(container) => {
+                    Action::Container(*container, min_size_request, hash)
+                }
+                WidgetItem::Text(text_item) => {
+                    // a wrapped text breaks at its max or fixed width
+                    let width = match default_width {
+                        Length::Fixed(width) => width.min(max_width),
+                        _ => max_width,
+                    };
+                    let wrap_width = width.is_finite().then_some(width);
+
+                    widget.inner_min_size = text_item.measure(r, wrap_width).max(min_size_request);
+                    widget.min_size = widget.calculate_min_size();
+                    Action::Done
+                }
+                WidgetItem::TextView(image) => {
+                    if let Some(img) = image.as_ref() {
+                        widget.inner_min_size = img.image.get_size().as_vec2();
+                        widget.min_size = widget.calculate_min_size();
+                        Action::Done
+                    } else {
+                        Action::TextView {
+                            hash,
+                            scale,
+                            min_size_request,
+                        }
+                    }
+                }
+                _ => {
+                    widget.min_size = widget.calculate_min_size();
+                    Action::Done
+                }
+            }
+        };
+
+        match action {
+            Action::Container(container, min_size_request, hash) => {
+                let inner_min_size = container.compute_size(self, r).max(min_size_request);
+                let min_size = {
+                    let widget = &mut self.widgets.get_mut()[id.index()];
+                    widget.inner_min_size = inner_min_size;
+                    widget.min_size = widget.calculate_min_size();
+                    widget.min_size
+                };
+                let data = self.data_mut(hash);
+                data.min_size = min_size;
+            }
+            Action::TextView {
+                hash,
+                scale,
+                min_size_request,
+            } => {
+                let scale_factor = self.scale_factor() as f32 * scale;
+                let data = self.data_mut(hash);
+                let text_view = data.text_view.as_mut().expect("Cannot get a text view");
+
+                let mut text_ctx = TEXT_CTX.lock().expect("Cannot use text context");
+                let size = text_view
+                    .data_mut()
+                    .calculate_rect(text_ctx.borrow_mut(), scale_factor);
+
+                let widget = &mut self.widgets.get_mut()[id.index()];
+                if let Some(size) = size {
+                    widget.inner_min_size = size.max(min_size_request);
+                }
+                widget.min_size = widget.calculate_min_size();
+            }
+            Action::Done => {}
+        }
+    }
+
+    pub(super) fn layout(&mut self, id: WidgetId, r: &mut Renderer, input: &Input) {
+        enum Action {
+            Container {
+                container: HmGuiContainer,
+                constrained_x: bool,
+                constrained_y: bool,
+                inner_pos: Vec2,
+                inner_size: Vec2,
+                hash: u64,
+            },
+            TextView {
+                hash: u64,
+                scale: f32,
+                inner_pos: Vec2,
+                inner_size: Vec2,
+            },
+            Done,
+        }
+
+        let action = {
+            let frame_index = self.frame_index;
+            let fit_cache = &mut self.fit_text_cache;
+            let widget = &mut self.widgets.get_mut()[id.index()];
+            widget.apply_max_size();
+            widget.calculate_inner_pos_size();
+
+            let is_root = widget.parent.is_none();
+            let alignment = widget.alignment;
+            let default_size = widget.default_size;
+            let max_size = widget.max_size;
+            let inner_pos = widget.inner_pos;
+            let inner_size = widget.inner_size;
+            let hash = widget.hash;
+            let scale = widget.scale;
+
+            // TODO: do not process widgets with min size, margin and border all 0
+            match &mut widget.item {
+                WidgetItem::Container(container) => {
+                    // A stretched, fixed, percent or capped (max) size is decided
+                    // outside the container: it doesn't grow around bigger children
+                    // (they overflow).
+                    let constrained = |dim: usize| {
+                        !is_root
+                            && (alignment[dim] == Alignment::Stretch
+                                || !default_size[dim].is_auto()
+                                || max_size[dim].is_finite())
+                    };
+                    Action::Container {
+                        container: *container,
+                        constrained_x: constrained(0),
+                        constrained_y: constrained(1),
+                        inner_pos,
+                        inner_size,
+                        hash,
+                    }
+                }
+                WidgetItem::TextView(_) => Action::TextView {
+                    hash,
+                    scale,
+                    inner_pos,
+                    inner_size,
+                },
+                WidgetItem::Text(text) => {
+                    // narrower than its text: cut it and end it with an ellipsis
+                    text.fit(r, inner_size.x, fit_cache, frame_index);
+                    Action::Done
+                }
+                _ => Action::Done,
+            }
+        };
+
+        match action {
+            Action::Container {
+                container,
+                constrained_x,
+                constrained_y,
+                inner_pos,
+                inner_size,
+                hash,
+            } => {
+                let new_inner_size = container.layout(
+                    self,
+                    r,
+                    input,
+                    constrained_x,
+                    constrained_y,
+                    inner_pos,
+                    inner_size,
+                );
+
+                let (size, pos) = {
+                    let widget = &mut self.widgets.get_mut()[id.index()];
+                    widget.inner_size = new_inner_size;
+                    widget.size = widget.inner_size
+                        + widget.border_width * 2.0
+                        + widget.margin_upper
+                        + widget.margin_lower;
+                    (widget.size, widget.pos)
+                };
+
+                let data = self.data_mut(hash);
+                data.size = size;
+                data.pos = pos;
+            }
+            Action::TextView {
+                hash,
+                scale,
+                inner_pos,
+                inner_size,
+            } => {
+                let focused = self.active_widget == Some(hash);
+                let scale_factor = self.scale_factor() as f32 * scale;
+                let is_editable = self
+                    .data_mut(hash)
+                    .text_view
+                    .as_ref()
+                    .expect("Text view data was not set")
+                    .is_editable();
+                let paste_text = (focused && is_editable && TextData::is_paste_shortcut(input))
+                    .then(|| self.clipboard_get_text());
+
+                let (new_image, copied_text) = {
+                    let data = self.data_mut(hash);
+                    let text_view = data.text_view.as_mut().expect("Text view data was not set");
+
+                    // TODO: TextContext could be part of HmGui without Lazy<Mutex<>> wrapper
+                    // but here it would conflict with mutable borrow of hmgui.get_data() above.
+                    // Check if this can be solved.
+                    let mut text_ctx = TEXT_CTX.lock().expect("Cannot use text context");
+
+                    let (tex_ref, copied_text) = text_view.update(
+                        r,
+                        text_ctx.borrow_mut(),
+                        inner_size.x,
+                        scale_factor,
+                        inner_pos,
+                        input,
+                        focused,
+                        paste_text.as_deref(),
+                    );
+                    let new_image = tex_ref
+                        .map(|tex_ref| HmGuiImage::new(tex_ref.clone(), HmGuiImageLayout::TopLeft));
+                    (new_image, copied_text)
+                };
+
+                if let WidgetItem::TextView(image) = &mut self.widgets.get_mut()[id.index()].item {
+                    *image = new_image;
+                }
+
+                if let Some(text) = copied_text {
+                    self.clipboard_set_text(text);
+                }
+            }
+            Action::Done => {}
+        }
+    }
+
+    pub(super) fn draw_widget(&mut self, id: WidgetId) {
+        let (size, alpha) = {
+            let widget = &self.widgets.get_mut()[id.index()];
+            (widget.inner_size, widget.alpha * widget.group_alpha)
+        };
+
+        if size.x > 0.0 && size.y > 0.0 && alpha > 0.0 {
+            let parent_alpha = self.renderer.alpha();
+            if alpha < 1.0 {
+                self.renderer.set_alpha(parent_alpha * alpha);
+            }
+            self.draw_widget_content(id, size);
+            self.renderer.set_alpha(parent_alpha);
+        }
+    }
+
+    /// Background, border, then content, at `inner_pos`.
+    fn draw_widget_content(&mut self, id: WidgetId, size: Vec2) {
+        enum PostDraw {
+            Container(HmGuiContainer, Vec2),
+            TextViewCaret { hash: u64, inner_pos: Vec2 },
+            None,
+        }
+
+        let post_draw = {
+            let widget = &self.widgets.get_mut()[id.index()];
+            let pos = widget.inner_pos;
+
+            // background, border, then content: in that order on screen
+            widget.draw_background(&mut self.renderer, pos, size);
+
+            if widget.border_width > 0.0 && widget.border_color.a > 0.0 {
+                self.renderer.rect(
+                    pos - widget.border_width,
+                    size + widget.border_width * 2.0,
+                    widget.border_color,
+                    Some(widget.border_width),
+                );
+            }
+
+            match &widget.item {
+                WidgetItem::Container(container) => PostDraw::Container(*container, pos),
+                WidgetItem::Text(text) => {
+                    let bottom = pos.y + widget.min_size.y
+                        - (widget.border_width * 2.0
+                            + widget.margin_upper.y
+                            + widget.margin_lower.y);
+
+                    text.draw(&mut self.renderer, pos.x, size.x, bottom);
+                    PostDraw::None
+                }
+                WidgetItem::Rect => PostDraw::None,
+                WidgetItem::Shape(shape) => {
+                    shape.draw(&self.looks, &mut self.renderer, pos, size);
+                    PostDraw::None
+                }
+                WidgetItem::Image(image) => {
+                    image.draw(&mut self.renderer, pos, size, widget.opacity);
+                    PostDraw::None
+                }
+                WidgetItem::TextView(image) => {
+                    let image = image
+                        .as_ref()
+                        .expect("Expected TextView to have a valid image.");
+
+                    image.draw(&mut self.renderer, pos, size, widget.opacity);
+
+                    if self.active_widget == Some(widget.hash) {
+                        PostDraw::TextViewCaret {
+                            hash: widget.hash,
+                            inner_pos: widget.inner_pos,
+                        }
+                    } else {
+                        PostDraw::None
+                    }
+                }
+            }
+        };
+
+        match post_draw {
+            PostDraw::Container(container, pos) => {
+                container.draw(self, pos, size);
+            }
+            PostDraw::TextViewCaret { hash, inner_pos } => {
+                // draw cursor (only where the player can type)
+                let data = self.data_mut(hash);
+                let text_view = data.text_view.as_mut().expect("Text view data was not set");
+                let editable = text_view.is_editable();
+                let cursor_rect = text_view.data().cursor_rect();
+                let cursor_size = cursor_rect.size();
+                let cursor_pos = inner_pos + cursor_rect.pos();
+                let color = cursor_rect.color();
+
+                // It blinks, and shows solid again whenever it moves
+                if editable
+                    && cursor_size.x > 0.0
+                    && cursor_size.y > 0.0
+                    && self.caret_shown(hash, cursor_pos)
+                {
+                    self.renderer.rect(cursor_pos, cursor_size, color, None);
+                }
+            }
+            PostDraw::None => {}
         }
     }
 }
@@ -663,7 +854,12 @@ mod tests {
         gui.end_gui(r, input);
         if editable {
             let root = gui.root();
-            let hash = root.as_ref().get_container_item().children[0].as_ref().hash;
+            let first_child = gui
+                .widget(root)
+                .get_container_item()
+                .first_child
+                .expect("Root should have text_view child");
+            let hash = gui.widget(first_child).hash;
             let text_view = gui
                 .data_mut(hash)
                 .text_view
