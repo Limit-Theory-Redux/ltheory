@@ -170,9 +170,11 @@ mod tests {
             resident >= BLOCK,
             "{resident} bytes resident while holding {BLOCK}"
         );
+        // The two are separate readings, with other tests allocating and freeing in
+        // between, so they aren't compared with each other: each must cover the block.
         assert!(
-            peak >= resident,
-            "a peak of {peak} bytes below the {resident} resident"
+            peak >= BLOCK,
+            "a peak of {peak} bytes while holding {BLOCK}"
         );
     }
 }

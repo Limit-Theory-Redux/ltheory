@@ -218,9 +218,8 @@ impl HmGui {
         self.layers[index].root.clone()
     }
 
-    /// The root widget of a layer (0 = the base layer), for the layout tests
-    /// (which only run on Linux, see `mod tests`).
-    #[cfg(all(test, target_os = "linux"))]
+    /// The root widget of a layer (0 = the base layer), for the layout tests.
+    #[cfg(test)]
     pub(super) fn layer_root(&self, index: usize) -> Rf<HmGuiWidget> {
         self.layers[index].root.clone()
     }
