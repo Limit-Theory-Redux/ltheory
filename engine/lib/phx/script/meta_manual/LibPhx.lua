@@ -18,8 +18,10 @@
 ---@field public Audio_Play3D fun(p1: Audio|ffi.cdata*, sound: Sound|ffi.cdata*, initVolume: number, fadeMillis: number|uint64, initPos: Position, minDistance: number, maxDistance: number): SoundInstance
 ---@field public Audio_PlayExplosion fun(p1: Audio|ffi.cdata*, size: number, seed: number, volume: number, distance: number, pan: number)
 ---@field public Audio_PlaySfx fun(p1: Audio|ffi.cdata*, kind: string|ffi.cdata*, volume: number)
+---@field public Audio_PlaySfxSpatial fun(p1: Audio|ffi.cdata*, kind: string|ffi.cdata*, volume: number, pitch: number, distance: number, pan: number)
 ---@field public Audio_PlayWeapon fun(p1: Audio|ffi.cdata*, family: string|ffi.cdata*, calibre: number, pitch: number, seed: number, volume: number, distance: number, pan: number)
 ---@field public Audio_SetFlightAudioState fun(p1: Audio|ffi.cdata*, flight: number, boost: number, charge: number, travel: number, well: number, docked: number)
+---@field public Audio_SetFlightAudioTimbre fun(p1: Audio|ffi.cdata*, timbre: number)
 ---@field public Audio_SetFlightAudioVolume fun(p1: Audio|ffi.cdata*, volume: number)
 ---@field public Audio_SetListenerPos fun(p1: Audio|ffi.cdata*, pos: Position|ffi.cdata*)
 ---@field public Audio_SetListenerRot fun(p1: Audio|ffi.cdata*, rot: Quat|ffi.cdata*)

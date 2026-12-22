@@ -10,8 +10,7 @@ return function(MeridianClass, D)
     local Repro = require('Shared.Tools.Repro')
     local GameRules = require('Shared.GameRules')
     local ShipFlightSystem = require('Modules.Constructs.Systems.ShipFlightSystem')
-    local CameraImpulse = require('Modules.Cameras.Managers.CameraImpulse')
-    local Sfx = D.Sfx
+    local FeedbackCue = D.FeedbackCue
     local ShipVoice = D.ShipVoice
     local UIViewInGame = D.UIViewInGame
     local LoadingScreen = D.LoadingScreen
@@ -331,7 +330,7 @@ function Meridian:spoolGate(gate)
     end
     if fsm:to(JumpPhase.GateSpool, gate.destination and gate.destination.name) then
         self.gateSpool = { gate = gate, left = time, total = time }
-        if Sfx and Sfx.cue then Sfx.cue("jump_spool") end
+        FeedbackCue.emit("jump_spool")
         ShipVoice.play("jump_initiating", { skipCue = true })
     end
 end
@@ -444,7 +443,7 @@ function Meridian:engageJumpDrive(targetId)
         self.driveJump = { to = targetId, time = spoolTime }
         self:notify(string.format("Jump drive charging for %s: %.1fs", self.galaxy.systems[targetId].name,
             spoolTime), { 0.6, 0.9, 1.0 })
-        if Sfx and Sfx.cue then Sfx.cue("jump_drive_spool") end
+        FeedbackCue.emit("jump_drive_spool")
         ShipVoice.play("jump_initiating", { skipCue = true })
     end
 end
@@ -489,9 +488,8 @@ function Meridian:startJump(gate, drive)
     self.driveJump = nil
     if not self.flow:to(Phase.Jumping, gate.destination and gate.destination.name) then return end
     fsm:to(JumpPhase.Departing, gate.destination and gate.destination.name)
-    if Sfx and Sfx.cue then Sfx.cue("jump_transit") end
+    FeedbackCue.emit("jump_transit")
     ShipVoice.play("jump_initiating", { skipCue = true })
-    CameraImpulse.emit("jumpDepart")
     local from = assert(self.currentSystemId, "a jump starts from a system")
     local to = gate.destination.id
     Log.Info("Jump: %s -> %s", self.galaxy.systems[from].name, gate.destination.name)
@@ -645,9 +643,8 @@ function Meridian:finishJump()
     if jump.arrival then
         self:dockFromSave(jump.arrival)
     else
-        if Sfx and Sfx.cue then Sfx.cue("jump_arrive") end
+        FeedbackCue.emit("jump_arrive")
         ShipVoice.play("jump_complete", { skipCue = true })
-        CameraImpulse.emit("jumpArrive")
         self:announceSystemSecurity()
         self:autosave()
         self:continueCourse()

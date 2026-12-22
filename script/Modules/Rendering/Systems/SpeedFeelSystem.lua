@@ -105,6 +105,30 @@ function SpeedFeelSystem:disable()
     self:resetState()
 end
 
+local HULL_TIMBRE = {
+    S = 0.0,
+    small = 0.0,
+    M = 0.35,
+    medium = 0.35,
+    L = 0.70,
+    large = 0.70,
+    C = 1.0,
+    capital = 1.0,
+}
+
+---@param ship Entity|nil
+---@return number
+local function shipHullTimbre(ship)
+    if not ship or not ship:isValid() then return 0.35 end
+    local loadout = ConstructComponents.Loadout and ship:get(ConstructComponents.Loadout)
+    local hullClass = loadout and loadout.hullClass or nil
+    if not hullClass and ConstructComponents.Targetable then
+        local targetable = ship:get(ConstructComponents.Targetable)
+        hullClass = targetable and targetable.getSizeClass and targetable:getSizeClass() or nil
+    end
+    return hullClass and HULL_TIMBRE[hullClass] or 0.35
+end
+
 ---@param game Meridian
 ---@param drive { flight: number, boost: number, charge: number, travel: number, well: number }|nil
 ---@param boosting number
@@ -122,6 +146,9 @@ function SpeedFeelSystem:updateFlightAudio(game, drive, boosting, paused)
     end
     if audio.setFlightAudioVolume then
         audio:setFlightAudioVolume(vol)
+    end
+    if audio.setFlightAudioTimbre then
+        audio:setFlightAudioTimbre(shipHullTimbre(game.playerShip))
     end
     local docked = game.docked ~= nil and 1.0 or 0.0
     if drive and docked < 0.5 then

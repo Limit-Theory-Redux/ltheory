@@ -16,6 +16,7 @@ pub struct FlightParams {
     travel: AtomicU32,
     well: AtomicU32,
     docked: AtomicU32,
+    timbre: AtomicU32,
     stopped: AtomicBool,
 }
 
@@ -29,6 +30,7 @@ impl FlightParams {
             travel: AtomicU32::new(0.0_f32.to_bits()),
             well: AtomicU32::new(0.0_f32.to_bits()),
             docked: AtomicU32::new(0.0_f32.to_bits()),
+            timbre: AtomicU32::new(0.35_f32.to_bits()),
             stopped: AtomicBool::new(false),
         }
     }
@@ -37,6 +39,16 @@ impl FlightParams {
     pub fn set_volume(&self, v: f32) {
         self.volume
             .store(v.clamp(0.0, 1.5).to_bits(), Ordering::Relaxed);
+    }
+
+    #[inline]
+    pub fn set_timbre(&self, timbre: f32) {
+        let clamped = if timbre.is_finite() {
+            timbre.clamp(0.0, 1.0)
+        } else {
+            0.35
+        };
+        self.timbre.store(clamped.to_bits(), Ordering::Relaxed);
     }
 
     #[inline]
@@ -124,6 +136,7 @@ struct ProceduralFlightSound {
     s_travel: f32,
     s_well: f32,
     s_docked: f32,
+    s_timbre: f32,
     // Oscillator phases (0..1)
     eng_phase_a: f32,
     eng_phase_b: f32,
@@ -162,6 +175,7 @@ impl ProceduralFlightSound {
             s_travel: 0.0,
             s_well: 0.0,
             s_docked: 0.0,
+            s_timbre: 0.35,
             eng_phase_a: 0.0,
             eng_phase_b: 0.0,
             boost_phase: 0.0,
@@ -226,6 +240,7 @@ impl ProceduralFlightSound {
         let target_travel = FlightParams::get_f32(&self.params.travel);
         let target_well = FlightParams::get_f32(&self.params.well);
         let target_docked = FlightParams::get_f32(&self.params.docked);
+        let target_timbre = FlightParams::get_f32(&self.params.timbre);
 
         let vol_rate = if stopped { 14.0 } else { 10.0 };
         let k_vol = 1.0 - (-vol_rate * dt_f).exp();
@@ -239,6 +254,7 @@ impl ProceduralFlightSound {
         self.s_travel += (target_travel - self.s_travel) * k_slow;
         self.s_well += (target_well - self.s_well) * k_slow;
         self.s_docked += (target_docked - self.s_docked) * k_slow;
+        self.s_timbre += (target_timbre - self.s_timbre) * k_slow;
 
         if stopped && self.s_vol < 0.0005 {
             self.s_vol = 0.0;
@@ -253,25 +269,35 @@ impl ProceduralFlightSound {
         let nr = self.white_r();
         let space_mix = (1.0 - self.s_docked).clamp(0.0, 1.0);
 
-        // 1. Sublight engine hum: subtle warm idle presence rising smoothly with speed.
-        let eng_hz = 52.0 + 56.0 * self.s_flight + 16.0 * self.s_boost;
+        // 1. Sublight engine hum: subtle warm idle presence rising smoothly with speed,
+        //    shaped by hull-class timbre (0 = light/high S-class, 1 = deep/heavy C-class).
+        let timbre_pitch = 1.24 - 0.52 * self.s_timbre;
+        let timbre_cut = 1.18 - 0.38 * self.s_timbre;
+        let eng_hz = (52.0 + 56.0 * self.s_flight + 16.0 * self.s_boost) * timbre_pitch;
         let pa = Self::advance_phase(&mut self.eng_phase_a, eng_hz, dt_f) * TAU;
         let pb = Self::advance_phase(&mut self.eng_phase_b, eng_hz * 1.007, dt_f) * TAU;
-        let eng_cut = 140.0 + 460.0 * self.s_flight;
+        let eng_cut = (140.0 + 460.0 * self.s_flight) * timbre_cut;
         let eng_alpha = (dt_f * eng_cut * TAU).min(0.85);
         self.eng_lp_l += (nl - self.eng_lp_l) * eng_alpha;
         self.eng_lp_r += (nr - self.eng_lp_r) * eng_alpha;
 
         let eng_gain = (0.12 + 0.34 * self.s_flight) * space_mix;
-        let eng_tone_l = pa.sin() * 0.56 + (pa * 2.0).sin() * 0.20 + (pa * 1.5).sin() * 0.12;
-        let eng_tone_r = pb.sin() * 0.56 + (pb * 2.0).sin() * 0.20 + (pb * 1.5).sin() * 0.12;
+        let sub_weight = 0.16 * self.s_timbre;
+        let eng_tone_l = pa.sin() * 0.56
+            + (pa * 2.0).sin() * 0.20
+            + (pa * 1.5).sin() * 0.12
+            + (pa * 0.5).sin() * sub_weight;
+        let eng_tone_r = pb.sin() * 0.56
+            + (pb * 2.0).sin() * 0.20
+            + (pb * 1.5).sin() * 0.12
+            + (pb * 0.5).sin() * sub_weight;
         let eng_l = (eng_tone_l * 0.65 + self.eng_lp_l * 0.35) * eng_gain;
         let eng_r = (eng_tone_r * 0.65 + self.eng_lp_r * 0.35) * eng_gain;
 
         // 2. Boost thruster roar: wide filtered jet noise + saturated low-mid burner growl.
         let boost_mix = self.s_boost * space_mix;
         let (boost_l, boost_r) = if boost_mix > 0.001 {
-            let b_hz = 78.0 + 54.0 * self.s_boost;
+            let b_hz = (78.0 + 54.0 * self.s_boost) * timbre_pitch;
             let bp = Self::advance_phase(&mut self.boost_phase, b_hz, dt_f) * TAU;
             let growl =
                 ((bp.sin() + 0.45 * (bp * 2.0).sin() + 0.25 * (bp * 3.0).sin()) * 1.4).tanh();
@@ -443,5 +469,45 @@ mod tests {
         handle.params.stop();
         let _ = render_peak(&mut sound, 44_100, dt, true);
         assert!(sound.finished(), "flight sound should finish after stop()");
+    }
+
+    #[test]
+    fn procedural_flight_hull_timbre_shifts_engine_pitch() {
+        let dt = 1.0 / 44_100.0;
+        let band_energy = |timbre: f32, probe_hz: f32| -> f32 {
+            let (data, handle) = ProceduralFlightData::new();
+            handle.params.set_volume(0.8);
+            handle.params.set_timbre(timbre);
+            handle.params.set_state(0.5, 0.0, 0.0, 0.0, 0.0, 0.0);
+            let mut sound = ProceduralFlightSound::new(Arc::clone(&data.params));
+            // Let smoothers settle
+            for _ in 0..44_100 {
+                let _ = sound.process_sample(dt, false);
+            }
+            let (mut re, mut im) = (0.0_f32, 0.0_f32);
+            let window = 44_100;
+            for i in 0..window {
+                let f = sound.process_sample(dt, false);
+                assert!(f.left.is_finite() && f.right.is_finite());
+                let angle = TAU * probe_hz * (i as f32) * dt;
+                re += f.left * angle.cos();
+                im += f.left * angle.sin();
+            }
+            (re * re + im * im).sqrt() / (window as f32)
+        };
+
+        // At flight=0.5, base eng_hz = 80 Hz; S-class (0.0) -> 99.2 Hz, C-class (1.0) -> 57.6 Hz.
+        let small_hi = band_energy(0.0, 99.2);
+        let small_lo = band_energy(0.0, 57.6);
+        let cap_hi = band_energy(1.0, 99.2);
+        let cap_lo = band_energy(1.0, 57.6);
+        assert!(
+            small_hi > small_lo * 3.0,
+            "S-class (timbre=0.0) should peak near 99.2 Hz (hi={small_hi}, lo={small_lo})"
+        );
+        assert!(
+            cap_lo > cap_hi * 3.0,
+            "C-class (timbre=1.0) should peak near 57.6 Hz (lo={cap_lo}, hi={cap_hi})"
+        );
     }
 }

@@ -1,5 +1,5 @@
 local Toml = require("Shared.Data.Toml")
-local Sfx = require("Shared.Audio.Sfx")
+local FeedbackCue = require("Shared.Audio.FeedbackCue")
 
 --- Profession Progression Tracks (res/data/professions.toml).
 --- Awards XP automatically during play, computes rank (Novice -> Legend),
@@ -106,7 +106,7 @@ function ProfessionTracks:addXp(trackId, amount, game)
     self.xp[trackId] = (self.xp[trackId] or 0) + amount
     local newRank, newTitle = self:status(trackId)
     if newRank > prevRank and game and game.notify then
-        if Sfx and Sfx.cue then Sfx.cue("profession_rank_up") end
+        FeedbackCue.emit("profession_rank_up")
         local bonusPct = math.floor((newRank - 1) * (track.perk_step or 0) * 100 + 0.5)
         local perkDesc = string.format(track.perk_label or "+%d%% bonus", bonusPct)
         game:alert("RANK UP", string.format("%s rank %d: %s (%s)",

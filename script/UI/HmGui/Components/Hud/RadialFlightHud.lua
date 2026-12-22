@@ -13,6 +13,7 @@
 -- smoothly antialiased at every resolution and HUD scale.
 
 local Cache               = require("Render.Cache")
+local CameraManager       = require("Modules.Cameras.Managers.CameraManager")
 local CoreComponents      = require("Modules.Core.Components")
 local ConstructComponents = require("Modules.Constructs.Components")
 local ShipFlightSystem    = require("Modules.Constructs.Systems.ShipFlightSystem")
@@ -92,6 +93,139 @@ local clock      = 0.0
 local warpPhase  = 0.0
 ---@type number|nil
 local lastTime   = nil
+
+-- Incoming directional damage arcs (fixed-capacity preallocated ring buffer),
+-- brief shield/hull arc hit flashes, and outgoing hit-confirmation reticle pip.
+-- Stored in a single table to keep RadialFlightHud.render() well under LuaJIT's
+-- 60-upvalue limit while preserving zero per-hit allocations.
+local MAX_DAMAGE_ARCS = 8
+
+---@class (exact) DamageArcEntry
+---@field active boolean
+---@field x number
+---@field y number
+---@field z number
+---@field hasPos boolean
+---@field isHull boolean
+---@field age number
+---@field duration number
+---@field strength number
+
+---@type DamageArcEntry[]
+local initArcs = {}
+for i = 1, MAX_DAMAGE_ARCS do
+    initArcs[i] = {
+        active = false,
+        x = 0,
+        y = 0,
+        z = 0,
+        hasPos = false,
+        isHull = false,
+        age = 0,
+        duration = 0.78,
+        strength = 1.0,
+    }
+end
+
+local hitState = {
+    maxArcs     = MAX_DAMAGE_ARCS,
+    arcDur      = 0.78,
+    arcSpan     = 34,
+    flashDur    = 0.28,
+    arcs        = initArcs,
+    nextIdx     = 1,
+    shieldFlash = 0.0,
+    hullFlash   = 0.0,
+    confirmAge  = 0.0,
+    confirmDur  = 0.0,
+    confirmHull = false,
+    confirmKill = false,
+}
+
+--- Reset combat hit indicators and damped timers (for scene teardown or tests).
+function RadialFlightHud.reset()
+    for i = 1, hitState.maxArcs do
+        hitState.arcs[i].active = false
+        hitState.arcs[i].age = 0
+    end
+    hitState.nextIdx = 1
+    hitState.shieldFlash = 0.0
+    hitState.hullFlash = 0.0
+    hitState.confirmAge = 0.0
+    hitState.confirmDur = 0.0
+    hitState.confirmHull = false
+    hitState.confirmKill = false
+    lastTime = nil
+end
+
+--- Compute clockwise screen-space bearing in degrees (0 = 12 o'clock / up,
+--- 90 = 3 o'clock / right, 180 = 6 o'clock / down, 270 = 9 o'clock / left)
+--- from camera eye and basis vectors to a world position.
+---@param eye { x: number, y: number, z: number }
+---@param right { x: number, y: number, z: number }
+---@param up { x: number, y: number, z: number }
+---@param fwd { x: number, y: number, z: number }|nil
+---@param targetPos { x: number, y: number, z: number }
+---@return number deg
+function RadialFlightHud.computeBearingDeg(eye, right, up, fwd, targetPos)
+    local dx = targetPos.x - eye.x
+    local dy = targetPos.y - eye.y
+    local dz = targetPos.z - eye.z
+    local rx = dx * right.x + dy * right.y + dz * right.z
+    local ry = dx * up.x + dy * up.y + dz * up.z
+    local planarSq = rx * rx + ry * ry
+    if planarSq < 1e-8 then
+        if fwd then
+            local rf = dx * fwd.x + dy * fwd.y + dz * fwd.z
+            return rf < 0 and 180 or 0
+        end
+        return 180
+    end
+    local deg = math.deg(math.atan2(rx, ry))
+    if deg < 0 then deg = deg + 360 end
+    return deg
+end
+
+--- Record an incoming hit on the player ship for directional damage arc and
+--- shield/hull arc flash rendering.
+---@param worldPos Position|Vec3f|{ x: number, y: number, z: number }|nil attacker world position
+---@param isHull boolean true when hull took damage, false for shield-only hit
+---@param damage number|nil optional damage amount for intensity scaling
+function RadialFlightHud.recordIncomingHit(worldPos, isHull, damage)
+    if isHull then
+        hitState.hullFlash = 1.0
+    else
+        hitState.shieldFlash = 1.0
+    end
+    local slot = hitState.arcs[hitState.nextIdx]
+    hitState.nextIdx = (hitState.nextIdx % hitState.maxArcs) + 1
+    slot.active = true
+    slot.isHull = isHull == true
+    slot.age = 0
+    slot.duration = hitState.arcDur
+    local dmg = damage or 20
+    local norm = dmg / 60
+    if norm < 0.35 then norm = 0.35 elseif norm > 1.0 then norm = 1.0 end
+    slot.strength = norm
+    if worldPos then
+        slot.x = worldPos.x
+        slot.y = worldPos.y
+        slot.z = worldPos.z
+        slot.hasPos = true
+    else
+        slot.hasPos = false
+    end
+end
+
+--- Record an outgoing hit landed by the player ship for reticle hit-confirm pip.
+---@param isHull boolean true when target hull took damage
+---@param killed boolean|nil true when the hit destroyed the target
+function RadialFlightHud.recordOutgoingHit(isHull, killed)
+    hitState.confirmHull = isHull == true
+    hitState.confirmKill = killed == true
+    hitState.confirmDur = hitState.confirmKill and 0.32 or 0.18
+    hitState.confirmAge = 0.0
+end
 
 ---@param x number
 ---@param lo number
@@ -308,6 +442,19 @@ function RadialFlightHud.render()
     dispHull   = damp(dispHull,   huFrac, 14, dt)
     dispSpeed  = damp(dispSpeed,  spFrac, 16, dt)
     dispCloak  = damp(dispCloak,  cloakFrac, 14, dt)
+    if hitState.shieldFlash > 0 then
+        hitState.shieldFlash = math.max(0, hitState.shieldFlash - dt / hitState.flashDur)
+    end
+    if hitState.hullFlash > 0 then
+        hitState.hullFlash = math.max(0, hitState.hullFlash - dt / hitState.flashDur)
+    end
+    if hitState.confirmDur > 0 then
+        hitState.confirmAge = hitState.confirmAge + dt
+        if hitState.confirmAge >= hitState.confirmDur then
+            hitState.confirmAge = 0
+            hitState.confirmDur = 0
+        end
+    end
 
     local pulse = 0.72 + 0.28 * math.sin(clock * 6.5)
 
@@ -367,11 +514,20 @@ function RadialFlightHud.render()
     for _, f in ipairs({ 0.25, 0.50, 0.75 }) do
         drawTick(cx, cy, arcR + 4.5, arcR + 8.0, shStart + sideSpan * f, 1.0, COL_TICK, 0.25, s)
     end
+    local shFlash = hitState.shieldFlash
     if maxSh > 0 and dispShield > 0.004 then
         local low = shFrac < 0.22
         local shCol = low and COL_SHD_LOW or COL_SHIELD
-        drawArc(cx, cy, arcR, shStart, sideSpan * dispShield, ARC_WIDTH,
-            shCol, low and (0.90 * pulse) or 0.94, low and "arcWarn" or "arc", s)
+        local shSweep = sideSpan * dispShield
+        drawArc(cx, cy, arcR, shStart, shSweep, ARC_WIDTH + shFlash * 1.4,
+            shCol, low and (0.90 * pulse) or 0.94, (low or shFlash > 0.05) and "arcWarn" or "arc", s)
+        if shFlash > 0.01 then
+            drawArc(cx, cy, arcR, shStart, shSweep, ARC_WIDTH + 1.6,
+                COL_TICK, 0.58 * shFlash, "arcWarn", s)
+        end
+    elseif shFlash > 0.01 then
+        drawArc(cx, cy, arcR, shStart, sideSpan, ARC_WIDTH + 1.0,
+            COL_SHIELD, 0.45 * shFlash, "arcWarn", s)
     end
     local shPct = maxSh > 0 and string.format("%d%%", math.floor(shFrac * 100 + 0.5)) or "—"
     local sideX = arcR + 18
@@ -388,10 +544,60 @@ function RadialFlightHud.render()
     for _, f in ipairs({ 0.25, 0.50, 0.75 }) do
         drawTick(cx, cy, arcR + 4.5, arcR + 8.0, huBot - sideSpan * f, 1.0, COL_TICK, 0.25, s)
     end
+    local huFlash = hitState.hullFlash
     if dispHull > 0.004 then
         local sweep = sideSpan * dispHull
-        drawArc(cx, cy, arcR, huBot - sweep, sweep, ARC_WIDTH,
-            huCol, huCrit and (0.95 * pulse) or 0.94, huCrit and "arcWarn" or "arc", s)
+        drawArc(cx, cy, arcR, huBot - sweep, sweep, ARC_WIDTH + huFlash * 1.4,
+            huFlash > 0.05 and COL_HULL_BAD or huCol,
+            huCrit and (0.95 * pulse) or 0.94,
+            (huCrit or huFlash > 0.05) and "arcWarn" or "arc", s)
+        if huFlash > 0.01 then
+            drawArc(cx, cy, arcR, huBot - sweep, sweep, ARC_WIDTH + 1.8,
+                COL_TICK, 0.52 * huFlash, "arcWarn", s)
+        end
+    end
+
+    -- 3b. Directional incoming-damage SDF arcs (inner ring around reticle)
+    local eye = CameraManager and CameraManager.getEye and CameraManager:getEye() or nil
+    local viewRot = CameraManager and CameraManager.getViewRot and CameraManager:getViewRot() or nil
+    local camRight = viewRot and viewRot.getRight and viewRot:getRight() or (CameraManager and CameraManager.getRight and CameraManager:getRight() or nil)
+    local camUp = viewRot and viewRot.getUp and viewRot:getUp() or nil
+    local camFwd = viewRot and viewRot.getForward and viewRot:getForward() or nil
+    local dmgR = arcR - 14
+    for i = 1, hitState.maxArcs do
+        local entry = hitState.arcs[i]
+        if entry.active then
+            entry.age = entry.age + dt
+            if entry.age >= entry.duration then
+                entry.active = false
+            elseif entry.hasPos and eye and camRight and camUp then
+                local bearing = RadialFlightHud.computeBearingDeg(eye, camRight, camUp, camFwd, entry)
+                local fade = (1.0 - entry.age / entry.duration) ^ 1.6
+                local hitCol = entry.isHull and COL_HULL_BAD or COL_SHIELD
+                local span = hitState.arcSpan * (0.85 + 0.30 * entry.strength)
+                drawArc(cx, cy, dmgR, bearing - span * 0.5, span, 3.6 + 1.2 * entry.strength,
+                    hitCol, 0.92 * fade, "arcWarn", s)
+            end
+        end
+    end
+
+    -- 3c. Outgoing hit-confirmation reticle pip (4 diagonal SDF ticks)
+    if hitState.confirmDur > 0 then
+        local fade = clamp(1.0 - hitState.confirmAge / hitState.confirmDur, 0, 1)
+        local pipCol = (hitState.confirmHull or hitState.confirmKill) and COL_HULL_BAD or COL_SHIELD
+        local rIn = (hitState.confirmKill and 7.0 or 5.5) * s
+        local rOut = (hitState.confirmKill and 14.5 or 11.5) * s
+        local width = hitState.confirmKill and 1.9 or 1.4
+        local alpha = (hitState.confirmKill and 0.96 or 0.86) * fade
+        for _, deg in ipairs({ 45, 135, 225, 315 }) do
+            local a = deg * DEG
+            local sa, ca = math.sin(a), -math.cos(a)
+            drawLine(
+                cx + sa * rIn, cy + ca * rIn,
+                cx + sa * rOut, cy + ca * rOut,
+                width, pipCol, alpha, "arcWarn", s
+            )
+        end
     end
     local huPct = string.format("%d%%", math.floor(huFrac * 100 + 0.5))
     drawText("HULL", cx + sideX * s, cy - 8 * s, 10, LABEL_FONT, COL_LABEL, 0.72, "left", s)

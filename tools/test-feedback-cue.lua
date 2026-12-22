@@ -82,13 +82,16 @@ HeadlessEnv.setPreload("Modules.Cameras.Managers.CameraManager", function()
 end)
 
 -- Mock audio sink on Meridian
----@type { kind: string, vol: number|nil }[]
+---@type { kind: string, vol: number|nil, pitch: number|nil, dist: number|nil, pan: number|nil }[]
 local playedSfx = {}
 local mockMeridian = {
     docked = nil --[[@as table<string, unknown>|nil]],
     audio = {
         playSfx = function(_, kind, vol)
-            playedSfx[#playedSfx + 1] = { kind = kind, vol = vol }
+            playedSfx[#playedSfx + 1] = { kind = kind, vol = vol, pitch = 1.0, dist = 0.0, pan = 0.0 }
+        end,
+        playSfxSpatial = function(_, kind, vol, pitch, dist, pan)
+            playedSfx[#playedSfx + 1] = { kind = kind, vol = vol, pitch = pitch, dist = dist, pan = pan }
         end,
     },
 }
@@ -229,6 +232,52 @@ resetState(240.0)
 local okDefault, traumaDefault = FeedbackCue.emit("anomaly_rough_transit")
 check("anomaly_rough_transit(nil) uses defaultStrength", okDefault == true and traumaDefault > traumaLow)
 
+resetState(250.0)
+local okJumpDepart, trJumpDepart = FeedbackCue.emit("jump_transit")
+check("jump_transit emits audio and jumpDepart camera trauma",
+    okJumpDepart == true and #playedSfx == 1 and playedSfx[1].kind == "jump_transit"
+    and trJumpDepart > 0 and trJumpDepart <= Config.render.speedFeel.impulses.jumpDepart.cap)
+
+resetState(260.0)
+local okJumpArrive, trJumpArrive = FeedbackCue.emit("jump_arrive")
+check("jump_arrive emits audio and jumpArrive camera trauma",
+    okJumpArrive == true and #playedSfx == 1 and playedSfx[1].kind == "jump_arrive"
+    and trJumpArrive > 0 and trJumpArrive <= Config.render.speedFeel.impulses.jumpArrive.cap)
+
+-- Distinct parametric pitch multipliers across shared harvest & ability voices
+local harvestCues = { "harvest_engage", "salvage_engage", "scoop_engage", "collector_engage" }
+---@type table<number, boolean>
+local harvestPitches = {}
+for _, cueKey in ipairs(harvestCues) do
+    resetState()
+    FeedbackCue.emit(cueKey)
+    local p = playedSfx[1] and playedSfx[1].pitch or 1.0
+    harvestPitches[p] = true
+end
+local distinctHarvest = 0
+for _ in pairs(harvestPitches) do distinctHarvest = distinctHarvest + 1 end
+check("four harvest tools use four distinct pitch multipliers", distinctHarvest == 4, "distinct=" .. distinctHarvest)
+
+local pulseAbilities = {
+    "ability_repair_pulse",
+    "ability_chaff",
+    "ability_grav_tether",
+    "ability_grav_field",
+    "ability_repair_drone",
+    "ability_interdict_pulse",
+}
+---@type table<number, boolean>
+local pulsePitches = {}
+for _, cueKey in ipairs(pulseAbilities) do
+    resetState()
+    FeedbackCue.emit(cueKey)
+    local p = playedSfx[1] and playedSfx[1].pitch or 1.0
+    pulsePitches[p] = true
+end
+local distinctPulse = 0
+for _ in pairs(pulsePitches) do distinctPulse = distinctPulse + 1 end
+check("six ability_pulse abilities use six distinct pitch multipliers", distinctPulse == 6, "distinct=" .. distinctPulse)
+
 --------------------------------------------------------------------------------
 -- 3. Audio-only events dispatch audio without camera trauma
 --------------------------------------------------------------------------------
@@ -240,8 +289,6 @@ local audioOnlyExpectations = {
     undock                = "undock_release",
     jump_spool            = "jump_spool",
     jump_drive_spool      = "jump_spool",
-    jump_transit          = "jump_transit",
-    jump_arrive           = "jump_arrive",
     cloak_engage          = "cloak_engage",
     cloak_disengage       = "cloak_disengage",
     sensor_pulse          = "sonar_ping",
@@ -336,6 +383,7 @@ resetState(900.0)
 -- during the measurement window so collectgarbage("count") measures pure Lua
 -- heap allocations (tables, strings, closures) without JIT buffer noise.
 mockMeridian.audio.playSfx = function() end
+mockMeridian.audio.playSfxSpatial = function() end
 if jit and jit.off then jit.off() end
 FeedbackCue.emit("shield_break")
 simClock = simClock + 1.0

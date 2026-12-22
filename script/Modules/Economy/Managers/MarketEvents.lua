@@ -1,5 +1,5 @@
 local Items = require("Shared.Registries.Items")
-local Sfx = require("Shared.Audio.Sfx")
+local FeedbackCue = require("Shared.Audio.FeedbackCue")
 
 --- Market events (Config.game.marketEvents): something happens in a system
 --- -- a refinery fire, a mining boom, pirate raids -- and for a while every
@@ -595,7 +595,7 @@ function MarketEvents:update(game, now)
                         color = up and { 1.0, 0.75, 0.35 } or { 0.55, 0.85, 1.0 },
                         systemId = e.systemId,
                     }
-                    if Sfx and Sfx.cue then Sfx.cue("market_alert") end
+                    FeedbackCue.emit("market_alert")
                 end
             end
         end

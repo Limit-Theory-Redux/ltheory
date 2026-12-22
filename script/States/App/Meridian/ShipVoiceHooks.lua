@@ -19,6 +19,7 @@ return function(MeridianClass, D)
     local AutoPilotSystem = D.AutoPilotSystem
     local WeaponSystem = D.WeaponSystem
     local Factions = D.Factions
+    local Units = require("Shared.Units")
 
     local HOSTILE_SCAN_INTERVAL = 0.8
     local SYSTEM_ENTRY_GRACE    = 3.0
@@ -195,7 +196,7 @@ return function(MeridianClass, D)
                         dist = math.sqrt(dx * dx + dy * dy + dz * dz)
                     end
                 end
-                st.apLongNav = dist >= 1000
+                st.apLongNav = dist >= Units.km(1000)
                 st.apUsedWarp = false
                 if st.apLongNav then
                     ShipVoice.play("autopilot_engaged")

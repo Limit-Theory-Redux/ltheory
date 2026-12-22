@@ -9,7 +9,6 @@ local ExplorationData = require("Shared.Data.ExplorationData")
 local PlayerCargo = require("Modules.Economy.Managers.PlayerCargo")
 local PlayerBlueprints = require("Modules.Economy.Managers.PlayerBlueprints")
 local LootSystem = require("Modules.Economy.Systems.LootSystem")
-local Sfx = require("Shared.Audio.Sfx")
 local FeedbackCue = require("Shared.Audio.FeedbackCue")
 local ShipVoice = require("Shared.Audio.ShipVoice")
 local Comms = require("Modules.NPC.Comms")
@@ -756,7 +755,7 @@ function SalvageSites:discoverSite(site, game, silent)
         end
     end
     if not silent and game then
-        if Sfx and Sfx.cue then Sfx.cue("discovery_salvage") end
+        FeedbackCue.emit("discovery_salvage")
         ShipVoice.play("salvage_detected", { skipCue = true })
         require("Modules.Progression.ProfessionTracks"):addXp("explorer", 15, game)
         game:notify(string.format("Salvage site discovered: %s (%s)", site.name, site.archetypeLabel),

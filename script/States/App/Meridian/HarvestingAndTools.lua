@@ -8,6 +8,7 @@ return function(MeridianClass, D)
     ---@class Meridian
     local Meridian = MeridianClass
     local Sfx = D.Sfx
+    local FeedbackCue = D.FeedbackCue
     local ShipVoice = D.ShipVoice
     local PhysicsComponents = D.PhysicsComponents
     local ConstructComponents = D.ConstructComponents
@@ -352,7 +353,7 @@ function Meridian:updateMining(dt)
         got = got + 1
     end
     if got > 0 then
-        if Sfx and Sfx.cue then Sfx.cue("harvest_cycle") end
+        FeedbackCue.emit("harvest_cycle")
         -- Immediate fracture / shrink check on the mined asteroid
         if not info.moon and info.field and info.asteroid then
             AsteroidFieldSystem:onAsteroidMined(info.field, info.asteroid, info.entity, self:shipPosition())
@@ -640,7 +641,7 @@ function Meridian:toggleMining(mountId)
     MiningBeam:start(self.playerShip, info.entity, function()
         return self:mountPosition(mountId)
     end, "mining", false)
-    if Sfx and Sfx.cue then Sfx.cue("harvest_engage") end
+    FeedbackCue.emit("harvest_engage")
 end
 
 --- Fire a Cavern Bore at a belt asteroid to structurally hollow it out into a
@@ -706,7 +707,7 @@ function Meridian:startCarve(mountId, target)
     MiningBeam:start(self.playerShip, info.entity, function()
         return self:mountPosition(mountId)
     end, "lance", false)
-    if Sfx and Sfx.cue then Sfx.cue("harvest_engage") end
+    FeedbackCue.emit("harvest_engage")
     self:notify("Cavern Bore engaged — hollowing asteroid into a concealed Asteroid Hideout...",
         { 1.0, 0.72, 0.32 })
 end
@@ -832,7 +833,7 @@ function Meridian:startLance(mountId, kind, target)
     self.miningJob = { mountId = mountId, rock = info, progress = 0, lance = true, deploy = cfg.deploySeconds }
     self:holdAnchor()
     self:lockLance(info)
-    if Sfx and Sfx.cue then Sfx.cue("harvest_engage") end
+    FeedbackCue.emit("harvest_engage")
     self:notify(string.format("Anchoring: the %s fires on %s in %ds.", lanceName, info.rock.item,
         math.floor(cfg.deploySeconds + 0.5)), { 0.78, 1.0, 0.86 })
 end
@@ -1011,7 +1012,7 @@ function Meridian:toggleSalvage(mountId)
         MiningBeam:start(self.playerShip, hulk.entity, function()
             return self:mountPosition(mountId)
         end, "salvage")
-        if Sfx and Sfx.cue then Sfx.cue("salvage_engage") end
+        FeedbackCue.emit("salvage_engage")
         return
     end
 
@@ -1024,7 +1025,7 @@ function Meridian:toggleSalvage(mountId)
         MiningBeam:start(self.playerShip, canister.entity, function()
             return self:mountPosition(mountId)
         end, "salvage")
-        if Sfx and Sfx.cue then Sfx.cue("salvage_engage") end
+        FeedbackCue.emit("salvage_engage")
         return
     end
 
@@ -1106,7 +1107,7 @@ function Meridian:updateSalvage(dt)
     SalvageSites:salvageCycle(self, hulk, def.tool.units or 1)
     local extracted = math.max(0, before - hulk.charges)
     job.gained = (job.gained or 0) + extracted
-    if extracted > 0 and Sfx and Sfx.cue then Sfx.cue("salvage_cycle") end
+    if extracted > 0 then FeedbackCue.emit("salvage_cycle") end
     if hulk.charges < 1 then
         self:stopSalvage("Wreck stripped clean.", { 0.45, 0.95, 0.65 })
     end
@@ -1154,7 +1155,7 @@ function Meridian:toggleScoop(mountId)
         return
     end
     self.scoopJob = { mountId = id, zone = zone, progress = 0, label = label }
-    if Sfx and Sfx.cue then Sfx.cue("scoop_engage") end
+    FeedbackCue.emit("scoop_engage")
     self:notify(string.format("%s active in %s (%s) - drift/orbit for faster intake.",
         label, zone.name, zone.primaryItem), zone.color)
 end
@@ -1185,7 +1186,7 @@ function Meridian:toggleCollector(mountId)
         return
     end
     self.collectorJob = { mountId = id, zone = zone, progress = 0, label = label }
-    if Sfx and Sfx.cue then Sfx.cue("collector_engage") end
+    FeedbackCue.emit("collector_engage")
     self:notify(string.format("%s running in %s: it wears down your shields.", label, zone.name), zone.color)
 end
 
@@ -1236,7 +1237,7 @@ function Meridian:updateResourceHarvesting(dt)
                 job.progress = 0
                 local ok, took = ResourceZones:scoopCycle(self, zone, def.tool.units or 2)
                 job.gained = (job.gained or 0) + (took or 0)
-                if (took or 0) > 0 and Sfx and Sfx.cue then Sfx.cue("scoop_cycle") end
+                if (took or 0) > 0 then FeedbackCue.emit("scoop_cycle") end
                 if not ok or zone.remaining < 1 then
                     self:stopScoop(nil)
                 end
@@ -1264,7 +1265,7 @@ function Meridian:updateResourceHarvesting(dt)
                 job.progress = 0
                 local ok, took = ResourceZones:collectCycle(self, zone, def.tool.units or 2, intensity)
                 job.gained = (job.gained or 0) + (took or 0)
-                if (took or 0) > 0 and Sfx and Sfx.cue then Sfx.cue("collector_cycle") end
+                if (took or 0) > 0 then FeedbackCue.emit("collector_cycle") end
                 if not ok or zone.remaining < 1 then
                     self:stopCollector(nil)
                 end

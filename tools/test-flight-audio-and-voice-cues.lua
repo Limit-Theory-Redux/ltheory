@@ -95,6 +95,7 @@ local flightAudioCalls = {
     started = 0,
     stopped = 0,
     lastVol = nil,
+    lastTimbre = nil,
     lastState = nil,
 }
 local musicState = nil
@@ -115,6 +116,9 @@ local mockAudio = {
     end,
     setFlightAudioVolume = function(_, vol)
         flightAudioCalls.lastVol = vol
+    end,
+    setFlightAudioTimbre = function(_, timbre)
+        flightAudioCalls.lastTimbre = timbre
     end,
     setFlightAudioState = function(_, flight, boost, charge, travel, well, docked)
         flightAudioCalls.lastState = {
@@ -475,6 +479,30 @@ check("flight audio receives max(boost, boosting) and flight signals",
     and math.abs(flightAudioCalls.lastState.boost - 0.9) < 1e-6
     and math.abs(flightAudioCalls.lastState.well - 0.2) < 1e-6
     and flightAudioCalls.lastState.docked == 0.0)
+
+-- Hull-class timbre maps S < M < L < C on flight audio
+local classTimbres = {}
+for _, hc in ipairs({ "S", "M", "L", "C" }) do
+    mockMeridian.playerShip = {
+        isValid = function() return true end,
+        get = function(_, k)
+            if k == "Loadout" then return { hullClass = hc } end
+            return nil
+        end,
+    }
+    SpeedFeelSystem:updateFlightAudio(meridianGame, {
+        flight = 0.5, boost = 0.0, charge = 0.0, travel = 0.0, well = 0.0,
+    }, 0.0, false)
+    classTimbres[hc] = flightAudioCalls.lastTimbre
+end
+mockMeridian.playerShip = nil
+check("hull-class timbre increases monotonically S < M < L < C",
+    classTimbres.S ~= nil and classTimbres.M ~= nil and classTimbres.L ~= nil and classTimbres.C ~= nil
+    and classTimbres.S < classTimbres.M
+    and classTimbres.M < classTimbres.L
+    and classTimbres.L < classTimbres.C,
+    string.format("S=%s M=%s L=%s C=%s",
+        tostring(classTimbres.S), tostring(classTimbres.M), tostring(classTimbres.L), tostring(classTimbres.C)))
 
 -- Docked mode zeroes flight signals and activates docked=1
 mockMeridian.docked = { label = "Station" }

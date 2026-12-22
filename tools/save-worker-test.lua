@@ -692,6 +692,7 @@ do
     do
         package.loaded["Shared.Registries.Items"] = package.loaded["Shared.Registries.Items"] or { byName = {} }
         package.loaded["Shared.Audio.Sfx"] = package.loaded["Shared.Audio.Sfx"] or { cue = function() end }
+        package.loaded["Shared.Audio.FeedbackCue"] = package.loaded["Shared.Audio.FeedbackCue"] or { emit = function() return false, 0 end }
         local MarketEvents = require("Modules.Economy.Managers.MarketEvents")
 
         -- 6a. New snapshot with lastSystemAt and lastKindAt round-trips through SaveCodec

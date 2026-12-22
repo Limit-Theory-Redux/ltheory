@@ -4,6 +4,8 @@ use kira::Frame;
 use kira::info::Info;
 use kira::sound::{Sound, SoundData};
 
+use super::dsp::Placing;
+
 /// Procedural one-shot UI and combat sound effects synthesized directly on the
 /// Kira audio thread (zero asset files, zero heap allocations in `process`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -232,13 +234,35 @@ impl SfxKind {
 pub struct ProceduralSfxData {
     kind: SfxKind,
     volume: f32,
+    pitch: f32,
+    distance: f32,
+    pan: f32,
 }
 
 impl ProceduralSfxData {
     pub fn new(kind: SfxKind, volume: f32) -> Self {
+        Self::new_spatial(kind, volume, 1.0, 0.0, 0.0)
+    }
+
+    pub fn new_spatial(kind: SfxKind, volume: f32, pitch: f32, distance: f32, pan: f32) -> Self {
         Self {
             kind,
             volume: volume.clamp(0.0, 1.5),
+            pitch: if pitch.is_finite() {
+                pitch.clamp(0.5, 2.0)
+            } else {
+                1.0
+            },
+            distance: if distance.is_finite() {
+                distance.clamp(0.0, 1.0)
+            } else {
+                0.0
+            },
+            pan: if pan.is_finite() {
+                pan.clamp(-1.0, 1.0)
+            } else {
+                0.0
+            },
         }
     }
 }
@@ -249,7 +273,13 @@ impl SoundData for ProceduralSfxData {
 
     fn into_sound(self) -> Result<(Box<dyn Sound>, Self::Handle), Self::Error> {
         Ok((
-            Box::new(ProceduralSfxSound::new(self.kind, self.volume)),
+            Box::new(ProceduralSfxSound::new_spatial(
+                self.kind,
+                self.volume,
+                self.pitch,
+                self.distance,
+                self.pan,
+            )),
             (),
         ))
     }
@@ -258,6 +288,8 @@ impl SoundData for ProceduralSfxData {
 struct ProceduralSfxSound {
     kind: SfxKind,
     volume: f32,
+    pitch: f32,
+    placing: Option<Placing>,
     t: f32,
     duration: f32,
     phase_a: f32,
@@ -270,10 +302,18 @@ struct ProceduralSfxSound {
 }
 
 impl ProceduralSfxSound {
+    #[cfg(test)]
     fn new(kind: SfxKind, volume: f32) -> Self {
+        Self::new_spatial(kind, volume, 1.0, 0.0, 0.0)
+    }
+
+    fn new_spatial(kind: SfxKind, volume: f32, pitch: f32, distance: f32, pan: f32) -> Self {
+        let spatial = distance > 1e-4 || pan.abs() > 1e-4;
         Self {
             kind,
             volume,
+            pitch: pitch.clamp(0.5, 2.0),
+            placing: spatial.then(|| Placing::new(distance, pan, 0.0)),
             t: 0.0,
             duration: kind.duration(),
             phase_a: 0.0,
@@ -311,12 +351,13 @@ impl ProceduralSfxSound {
     fn apply_bus(&mut self, l: f32, r: f32, dt_f: f32) -> Frame {
         let (drive, thresh, ratio, makeup) = self.kind.bus_profile();
 
+        let real_dt = (dt_f / self.pitch).clamp(1.0 / 192_000.0, 0.05);
         // Fast-attack (2 ms) / snappy-release (65 ms) peak detector
         let peak = l.abs().max(r.abs());
         let coeff = if peak > self.env_state {
-            (dt_f / 0.002).min(1.0)
+            (real_dt / 0.002).min(1.0)
         } else {
-            (dt_f / 0.065).min(1.0)
+            (real_dt / 0.065).min(1.0)
         };
         self.env_state += (peak - self.env_state) * coeff;
 
@@ -338,8 +379,11 @@ impl ProceduralSfxSound {
             }
         }
 
-        let out_l = (saturate(l * comp_gain, drive) * self.volume).tanh();
-        let out_r = (saturate(r * comp_gain, drive) * self.volume).tanh();
+        let mut out_l = (saturate(l * comp_gain, drive) * self.volume).tanh();
+        let mut out_r = (saturate(r * comp_gain, drive) * self.volume).tanh();
+        if let Some(placing) = &mut self.placing {
+            (out_l, out_r) = placing.place_stereo(out_l, out_r, real_dt);
+        }
         Frame::new(out_l, out_r)
     }
 
@@ -347,7 +391,7 @@ impl ProceduralSfxSound {
         if self.t >= self.duration {
             return Frame::ZERO;
         }
-        let dt_f = (dt as f32).clamp(1.0 / 192_000.0, 0.05);
+        let dt_f = (dt as f32).clamp(1.0 / 192_000.0, 0.05) * self.pitch;
         let t = self.t;
         self.t += dt_f;
         let norm = (t / self.duration).clamp(0.0, 1.0);
@@ -1150,13 +1194,18 @@ mod tests {
         assert!(!files.is_empty(), "expected Lua files under script/");
 
         let mut play_count = 0usize;
-        let mut cue_count = 0usize;
+        let mut feedback_count = 0usize;
+        let mut direct_cue_count = 0usize;
         let mut saw_sonar_ping_call = false;
 
         for file in files {
             let Ok(content) = fs::read_to_string(&file) else {
                 continue;
             };
+            let is_audio_facade = file
+                .file_name()
+                .and_then(|s| s.to_str())
+                .is_some_and(|n| n == "Sfx.lua" || n == "FeedbackCue.lua");
             for (lineno, line) in content.lines().enumerate() {
                 let code = line.split("--").next().unwrap_or("");
                 // sonar_ping is played through a cue (`sfx = "sonar_ping"`)
@@ -1164,20 +1213,33 @@ mod tests {
                 if code.contains("\"sonar_ping\"") {
                     saw_sonar_ping_call = true;
                 }
-                for name in extract_quoted_first_arg(code, "Sfx.play(") {
-                    play_count += 1;
-                    if name == "sonar_ping" {
-                        saw_sonar_ping_call = true;
+                for needle in ["Sfx.play(", "Sfx.playSpatial("] {
+                    for name in extract_quoted_first_arg(code, needle) {
+                        play_count += 1;
+                        if name == "sonar_ping" {
+                            saw_sonar_ping_call = true;
+                        }
+                        assert!(
+                            resolve_sfx_name(&name).is_some(),
+                            "{}:{}: {needle}'{name}') is not registered in Rust Audio::play_sfx",
+                            file.display(),
+                            lineno + 1
+                        );
                     }
+                }
+                for cue in extract_quoted_first_arg(code, "FeedbackCue.emit(") {
+                    feedback_count += 1;
                     assert!(
-                        resolve_sfx_name(&name).is_some(),
-                        "{}:{}: Sfx.play('{name}') is not registered in Rust Audio::play_sfx",
+                        cue_names.contains(&cue),
+                        "{}:{}: FeedbackCue.emit('{cue}') is not defined in Sfx.CUES",
                         file.display(),
                         lineno + 1
                     );
                 }
                 for cue in extract_quoted_first_arg(code, "Sfx.cue(") {
-                    cue_count += 1;
+                    if !is_audio_facade {
+                        direct_cue_count += 1;
+                    }
                     assert!(
                         cue_names.contains(&cue),
                         "{}:{}: Sfx.cue('{cue}') is not defined in Sfx.CUES",
@@ -1189,7 +1251,78 @@ mod tests {
         }
 
         assert!(play_count > 0, "expected Sfx.play call sites in script/");
-        assert!(cue_count > 0, "expected Sfx.cue call sites in script/");
+        assert!(
+            feedback_count > 0,
+            "expected FeedbackCue.emit call sites in script/"
+        );
+        assert!(
+            direct_cue_count == 0,
+            "expected zero direct Sfx.cue(...) calls outside FeedbackCue.lua/Sfx.lua, found {direct_cue_count}"
+        );
         assert!(saw_sonar_ping_call, "expected a sonar_ping use in script/");
+    }
+
+    #[test]
+    fn procedural_sfx_spatial_pan_and_pitch_behave_distinctly() {
+        let dt = 1.0 / 44_100.0;
+
+        // Stereo pan: pan = +1.0 pushes energy strongly to the right channel, -1.0 to the left.
+        let mut right_sfx = ProceduralSfxSound::new_spatial(SfxKind::ShieldHit, 0.9, 1.0, 0.0, 1.0);
+        let mut left_sfx = ProceduralSfxSound::new_spatial(SfxKind::ShieldHit, 0.9, 1.0, 0.0, -1.0);
+        let (mut rl, mut rr, mut ll, mut lr) = (0.0_f32, 0.0_f32, 0.0_f32, 0.0_f32);
+        for _ in 0..4_000 {
+            let rf = right_sfx.process_sample(dt);
+            rl += rf.left * rf.left;
+            rr += rf.right * rf.right;
+            let lf = left_sfx.process_sample(dt);
+            ll += lf.left * lf.left;
+            lr += lf.right * lf.right;
+        }
+        assert!(
+            rr > rl * 4.0,
+            "pan=+1.0 should favor right channel (rr={rr}, rl={rl})"
+        );
+        assert!(
+            ll > lr * 4.0,
+            "pan=-1.0 should favor left channel (ll={ll}, lr={lr})"
+        );
+
+        // Pitch: higher pitch finishes sooner and has higher zero-crossing rate.
+        let mut low = ProceduralSfxSound::new_spatial(SfxKind::AbilityPulse, 0.8, 0.72, 0.0, 0.0);
+        let mut high = ProceduralSfxSound::new_spatial(SfxKind::AbilityPulse, 0.8, 1.32, 0.0, 0.0);
+        let (mut low_samples, mut high_samples) = (0usize, 0usize);
+        let (mut low_zc, mut high_zc) = (0usize, 0usize);
+        let (mut prev_low, mut prev_high) = (0.0_f32, 0.0_f32);
+        for _ in 0..44_100 * 3 {
+            if !low.finished() {
+                let f = low.process_sample(dt);
+                if (f.left >= 0.0) != (prev_low >= 0.0) {
+                    low_zc += 1;
+                }
+                prev_low = f.left;
+                low_samples += 1;
+            }
+            if !high.finished() {
+                let f = high.process_sample(dt);
+                if (f.left >= 0.0) != (prev_high >= 0.0) {
+                    high_zc += 1;
+                }
+                prev_high = f.left;
+                high_samples += 1;
+            }
+            if low.finished() && high.finished() {
+                break;
+            }
+        }
+        assert!(
+            high_samples < low_samples,
+            "higher pitch should finish in fewer samples (high={high_samples}, low={low_samples})"
+        );
+        let low_rate = low_zc as f32 / low_samples as f32;
+        let high_rate = high_zc as f32 / high_samples as f32;
+        assert!(
+            high_rate > low_rate * 1.4,
+            "higher pitch should raise zero-crossing rate (high={high_rate}, low={low_rate})"
+        );
     }
 }
