@@ -17,12 +17,16 @@ local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local GeneralActions      = require("Input.ActionBindings.GeneralActions")
 local ShipFlightSystem    = require("Modules.Constructs.Systems.ShipFlightSystem")
 local Factions            = require("Modules.NPC.Factions")
+local ResourceZones       = require("Modules.Exploration.Managers.ResourceZones")
 local SalvageSites        = require("Modules.Exploration.Managers.SalvageSites")
 local UnstableAnomalies   = require("Modules.Exploration.Managers.UnstableAnomalies")
 local SignalTracker       = require("Modules.Sensors.SignalTracker")
 local Sfx                 = require("Shared.Audio.Sfx")
 local FeedbackCue         = require("Shared.Audio.FeedbackCue")
 local GravityWellSystem   = require("Modules.Physics.Systems.GravityWellSystem")
+
+--- Seconds cloak stays locked out after an active pulse breaks stealth.
+local PULSE_CLOAK_LOCKOUT = 3.0
 
 local MeridianSensors = {
     managedByScenario = false,
@@ -35,7 +39,37 @@ local MeridianSensors = {
     baseDials = nil,
     lastShipId = nil,
     pulseToastCooldown = 0,
+    pulseExposureTimer = 0,
 }
+
+--- Classify the player ship's sensor surroundings from live world hazard managers.
+--- Overlapping zones resolve by strongest interference: radiation > nebula > debris > open.
+---@param shipPos Position|nil
+---@return string
+local function resolveSurroundings(shipPos)
+    if not shipPos then return "open" end
+    if ResourceZones.activeRadiationZone and ResourceZones:activeRadiationZone(shipPos) then
+        return "radiation"
+    end
+    if ResourceZones.activeGasZone and ResourceZones:activeGasZone(shipPos) then
+        return "nebula"
+    end
+    if SalvageSites.activeDebrisSite and SalvageSites:activeDebrisSite(shipPos) then
+        return "debris"
+    end
+    return "open"
+end
+
+--- Whether cloak re-engagement is temporarily locked out after a cloaked active pulse.
+---@return boolean
+function MeridianSensors:isCloakLocked()
+    return self.pulseExposureTimer > 0
+end
+
+--- Clear any active pulse cloak-lockout timer (on dock, death, or reset).
+function MeridianSensors:clearPulseExposure()
+    self.pulseExposureTimer = 0
+end
 
 --- Pick fighter / frigate / capital sensor preset from the ship's size.
 ---@param ship Entity
@@ -374,13 +408,25 @@ function MeridianSensors:handleInput(game, dt)
     local sensor = game.playerShip:get(SensorComponents.Sensor)
 
     if GeneralActions.SensorPulse:isPressed() then
+        local now = game.simTime or 0
+        local wasCloaked = game.cloak ~= nil and game.cloak.active == true
+        local pulseReady = SignalTracker:pulseWait(now) <= 0
+            and game.shipPosition ~= nil
+            and game:shipPosition() ~= nil
+        if wasCloaked and pulseReady then
+            if game.setCloak then
+                game:setCloak(false)
+            else
+                game.cloak.active = false
+            end
+            self.pulseExposureTimer = PULSE_CLOAK_LOCKOUT
+        end
         local fired, msg = SignalTracker:pulse(game)
         if fired then
             if sensor then sensor:requestPulse() end
             WorldLabelRenderSystem.pulse()
             FeedbackCue.emit("sensor_pulse")
-            -- Active pulse briefly breaks stealth emission discipline
-            if game.cloak and game.cloak.active then msg = msg .. " Cloak given away for a moment." end
+            if wasCloaked then msg = msg .. " Cloak broken by active pulse." end
             game:notify(msg, { 1.0, 0.85, 0.40 })
         elseif self.pulseToastCooldown <= 0 then
             self.pulseToastCooldown = 2.5
@@ -406,9 +452,15 @@ function MeridianSensors:update(game, dt)
     if self.pulseToastCooldown > 0 then
         self.pulseToastCooldown = math.max(0, self.pulseToastCooldown - dt)
     end
+    if self.pulseExposureTimer > 0 then
+        self.pulseExposureTimer = math.max(0, self.pulseExposureTimer - dt)
+    end
 
     local ship = game.playerShip
     if not ship or not ship:isValid() or game.docked or game.playerDead then
+        if game.docked or game.playerDead then
+            self.pulseExposureTimer = 0
+        end
         self.lastPicture = nil
         self.hud:update(nil, dt)
         return
@@ -444,11 +496,11 @@ function MeridianSensors:update(game, dt)
     local maxSpeed = Config.game.shipFlight.maxSpeedGame or 1
     local firing = game.playerBattery ~= nil and game.playerBattery:isFiring()
 
-    if cloaked then
-        dials.ownMw = base.ownMw * 0.08
-    elseif SignalTracker.scanning then
-        -- An active beam is loud
+    if SignalTracker.scanning then
+        -- An active beam is loud, even under cloak
         dials.ownMw = base.ownMw * 3.5
+    elseif cloaked then
+        dials.ownMw = base.ownMw * 0.08
     elseif driveState == "active" or driveState == "charging" then
         dials.ownMw = base.ownMw * 4.5
     elseif firing then
@@ -460,6 +512,10 @@ function MeridianSensors:update(game, dt)
     else
         dials.ownMw = base.ownMw * 0.75
     end
+
+    -- Classify local environmental sensor interference (radiation > nebula > debris > open)
+    local shipPos = (game.shipPosition and game:shipPosition()) or SensorSystem:positionOf(ship)
+    sensor:setSurroundings(resolveSurroundings(shipPos))
 
     -- Sync world signatures periodically (plus on first frame)
     self.syncTimer = self.syncTimer - dt
@@ -507,6 +563,8 @@ function MeridianSensors:reset()
     self.syncTimer = 0
     self.baseDials = nil
     self.lastShipId = nil
+    self.pulseToastCooldown = 0
+    self.pulseExposureTimer = 0
 end
 
 return MeridianSensors

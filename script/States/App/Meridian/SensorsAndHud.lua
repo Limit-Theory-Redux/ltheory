@@ -444,7 +444,8 @@ end
 --- turrets hold fire.
 ---@param active boolean
 function Meridian:setCloak(active)
-    if active and (self.docked or self.cloak.charge < Config.game.cloak.minCharge) then return end
+    if active and (self.docked or self.cloak.charge < Config.game.cloak.minCharge
+        or require("Modules.Sensors.MeridianSensors"):isCloakLocked()) then return end
     local wasActive = self.cloak.active == true
     self.cloak.active = active
     local targetable = self.playerShip and self.playerShip:get(ConstructComponents.Targetable)
