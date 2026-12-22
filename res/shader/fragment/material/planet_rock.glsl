@@ -23,8 +23,8 @@
 #include planet_climate
 #include planet_weather
 
-#define cloudTime (drawUser[4].x)
-#define radiusM (drawUser[4].y)
+#define cloudTime (drawUser[5].x)
+#define radiusM (drawUser[5].y)
 
 // Gradient noise of wavelength `metres` over the stone, faded out as a pixel (`footM`) comes to span it: x its
 // value, yzw its gradient times the wavelength.

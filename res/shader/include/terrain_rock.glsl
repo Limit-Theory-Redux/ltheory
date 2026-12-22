@@ -11,6 +11,7 @@
      drawUser[0]  x, y: the patch's first cell in the rock atlas (texels); z: its cells a side; w: the rocks' salt
      drawUser[1]  w: a pixel's angle
      drawUser[2]  x, y: where the rocks start to shrink and where none is left (metres from the eye)
+     drawUser[5]  x: the clouds' time, for material/planet_rock
 ----------------------------------------------------------------------------- */
 
 #include terrain_place
