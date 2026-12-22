@@ -19,6 +19,7 @@ return function(MeridianClass, D)
     local Wanted = D.Wanted
     local StolenGoods = D.StolenGoods
     local Actions = D.Actions
+    local NpcSystem = D.NpcSystem or require("Modules.NPC.NpcLifecycle")
     local LootSystem = D.LootSystem
     local LootData = D.LootData
     local Items = D.Items
@@ -45,7 +46,7 @@ function Meridian:traceNpcLoss()
         local npcs = game.npcs
         if npcs and entity and entity.id then
             for _, record in ipairs(npcs.records or {}) do
-                if record.entity and record.entity.id == entity.id and not record.removing then
+                if record.entity and record.entity.id == entity.id and not NpcSystem:isRemoving(record) then
                     Log.Warn("NPC ship destroyed from outside NpcSystem: %s (%s)\n%s",
                         tostring(record.label), tostring(record.role), debug.traceback("", 2))
                     break
@@ -265,7 +266,7 @@ function Meridian:updateEscorts(_dt)
         if record and c and not k.over then
             ---@type string|nil
             local ended
-            if record.dead or record.removed and not c.arrived then
+            if NpcSystem:isDead(record) or (NpcSystem:isRemoved(record) and not c.arrived) then
                 ended = "lost"
             elseif c.arrived then
                 ended = "arrived"
@@ -300,7 +301,7 @@ function Meridian:updateEscorts(_dt)
                 -- Ambushers still about hold it up
                 local alive = 0
                 for _, a in ipairs(c.ambushers) do
-                    if not a.dead and not a.removed then alive = alive + 1 end
+                    if NpcSystem:isAlive(a) then alive = alive + 1 end
                 end
                 if c.ambushed and alive == 0 then
                     c.ambushed = false
@@ -414,7 +415,7 @@ function Meridian:updateRevenge(dt)
     self.revengeTimer = self.bountyRng:getUniformRange(cfg.interval.min, cfg.interval.max)
     -- One hunt at a time
     for _, c in ipairs(BountyBoard.contracts) do
-        if c.revenge and not c.record.dead and not c.record.removed then return end
+        if c.revenge and NpcSystem:isAlive(c.record) then return end
     end
     local here = self:shipPosition()
     if not here then return end
@@ -511,8 +512,7 @@ function Meridian:updateScans(dt)
     -- The nearest security ship in range that may scan
     local scanner, best = nil, scanRange
     for _, record in ipairs(self.npcs.records) do
-        if Factions.isLawful(record.faction) and not record.dead and not record.removed
-            and not (record.pilot and record.pilot.docked)
+        if Factions.isLawful(record.faction) and NpcSystem:isActive(record)
             and (not record.scannedAt or now - record.scannedAt >= scanCooldown) then
             local q = record.body:getPos()
             local d = math.sqrt((here.x - q.x) ^ 2 + (here.y - q.y) ^ 2 + (here.z - q.z) ^ 2)
@@ -742,12 +742,12 @@ function Meridian:updateMarks()
     for _, k in ipairs(ContractBoard.contracts) do
         local r = k.record
         if ContractBoard.isMark(k.kind) and r and not k.over then
-            if r.dead then
+            if NpcSystem:isDead(r) then
                 ContractBoard:complete(k)
                 self:alert("CONTRACT COMPLETE", string.format("%s done: '%s' is destroyed. Hand it in at %s for %s.",
                     ContractBoard.KIND_NAMES[k.kind], k.markName or "?", k.issuerLabel or "the hideout",
                     PlayerWallet.format(k.reward)), { 1.0, 0.6, 0.4 })
-            elseif r.removed then
+            elseif NpcSystem:isRemoved(r) then
                 k.over = true
                 ContractBoard:finish(k, false)
                 self:notify(string.format("'%s' got away: the %s is off.", k.markName or "?",
@@ -778,7 +778,7 @@ function Meridian:threatTo(record)
     local mine = self:shipToughness(self.playerShip) * (1 + cfg.gunWeight * guns)
     local theirs = self:shipToughness(record.entity) * (record.battery and cfg.armedWeight or 1)
     for _, guard in ipairs(record.guards or {}) do
-        if not guard.dead and not guard.removed then
+        if NpcSystem:isAlive(guard) then
             theirs = theirs + self:shipToughness(guard.entity) * (guard.battery and cfg.armedWeight or 1)
         end
     end
@@ -839,7 +839,7 @@ function Meridian:hailTarget(demandCargo)
 
     -- Ship hail
     local record = self.npcs:recordOf(self.target)
-    if not record or record.dead or record.removed or (record.pilot and record.pilot.docked) then
+    if not record or not NpcSystem:isActive(record) then
         self:notify("Hail: target a ship or station first.", { 0.8, 0.8, 0.8 })
         return
     end
@@ -920,7 +920,7 @@ function Meridian:demandCargo()
     local cfg = Config.game.piracy
     if not self:isTravelGame() or self.docked or self.playerDead or not self.npcs then return end
     local record = self.target and self.target:isValid() and self.npcs:recordOf(self.target)
-    if not record or record.dead or record.removed or (record.pilot and record.pilot.docked) then
+    if not record or not NpcSystem:isActive(record) then
         self:notify("Demand cargo: target a cargo ship first.", { 0.8, 0.8, 0.8 })
         return
     end
@@ -993,7 +993,7 @@ function Meridian:demandCargo()
     ---@type NpcRecord[]
     local fighters = {}
     for _, guard in ipairs(record.guards or {}) do
-        if not guard.dead and not guard.removed and guard.battery then fighters[#fighters + 1] = guard end
+        if NpcSystem:isAlive(guard) and guard.battery then fighters[#fighters + 1] = guard end
     end
     if record.battery then fighters[#fighters + 1] = record end
     if #fighters > 0 then

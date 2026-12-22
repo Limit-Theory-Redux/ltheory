@@ -283,6 +283,7 @@ local GravityWellSystem = require('Modules.Physics.Systems.GravityWellSystem')
 local CelestialLightingSystem = require('Modules.Rendering.Systems.CelestialLightingSystem')
 local LensFlareSystem = require('Modules.Rendering.Systems.LensFlareSystem')
 local WorldLabelRenderSystem = require('Modules.UI.Systems.WorldLabelRenderSystem')
+local NpcSystem = require('Modules.NPC.Systems.NpcSystem')
 local TargetBrackets = require('UI.TargetBrackets')
 local TextEntry = require('UI.HmGui.Components.TextEntry')
 -- General actions read (updated) by their own systems, not Meridian's input
@@ -1774,7 +1775,7 @@ function Meridian:onStatePostSim(data)
         ships[n].entity, ships[n].team = self.playerShip, Factions.Player
     end
     for _, record in ipairs(self.npcs and self.npcs.records or {}) do
-        if record.entity and not record.dead and not record.removed then
+        if NpcSystem:isTargetable(record) then
             n = n + 1
             ships[n] = ships[n] or {}
             ships[n].entity, ships[n].team = record.entity, record.faction
