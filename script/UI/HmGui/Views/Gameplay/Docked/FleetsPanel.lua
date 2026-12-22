@@ -87,9 +87,8 @@ local function head(row)
 end
 
 ---What it is doing, and Resume while it is on a direct order.
----@param ctx DockedContext
 ---@param row PlayerFleetRow
-local function now(ctx, row)
+local function now(row)
     local doing = FleetsLook.doing(row)
     Gui:beginVerticalContainer()
     Gui:setPadding(PAD, 14)
@@ -110,7 +109,6 @@ local function now(ctx, row)
     Style.fill()
     if row.command and Style.button("RESUME", 100, 30, Style.Button.Selected, 11) then
         PlayerFleet:command({ row.ship }, "resume")
-        ctx.notify(string.format("%s goes back to its standing orders.", row.name))
     end
     Gui:endContainer()
     Gui:endContainer()
@@ -332,7 +330,7 @@ function FleetsPanel.draw(ctx, row, state, width)
         return
     end
     head(row)
-    now(ctx, row)
+    now(row)
     orders(ctx, row, state, width)
     groups(ctx, row, width)
     earnings(row, width)

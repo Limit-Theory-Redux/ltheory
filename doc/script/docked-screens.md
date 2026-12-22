@@ -8,10 +8,10 @@ HUD. They follow the docked layouts' frame:
   with Finances, the money moving) and the Undock button.
 - **The top strip**: an alert when the market runs short of an item, the market's prices with their
   change over the latest trades (as many as fit beside the rest), and short messages (an order
-  placed, filled, expired or cancelled).
-  A message shows for 9 seconds, waits while the mouse is on it and closes with its cross; **News**
-  opens the feed of the session's messages, the newest first, with how long ago each came (the button
-  counts the unread ones).
+  placed, filled, expired or cancelled). While docked the game's notices (`InGame:notice`: a fleet
+  ship's answer to an order, a save written) show here too. A message shows for 9 seconds, waits
+  while the mouse is on it and closes with its cross; **News** opens the feed of the session's
+  messages, the newest first, with how long ago each came (the button counts the unread ones).
 - **The chosen screen**, in the rest.
 
 Built: every screen but the Scanner database, which the rail lists dimmed (picking it says it is

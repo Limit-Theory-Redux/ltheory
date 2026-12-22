@@ -27,7 +27,7 @@ require("UI.HmGui.Components.Hud.Elements.FlightElements") -- defines the speed 
 -- (Components/Hud/HudElement), each drawing from the HUD feeds alone, which
 -- HudFeeds refreshes each frame; the docking line and the docked screens come
 -- from PlayerDockingSystem (the line falls back to PlayerSalvageSystem's),
--- notices from `InGame:notice`.
+-- notices from `InGame:notice` (while docked they show in the docked screens' top strip).
 
 -- Set by LimitTheoryRedux: the player's controller (ship and camera mode), and
 -- whether the HUD is shown (hidden by the HUD toggle and in the 3D map).
@@ -153,9 +153,11 @@ end
 local NOTICE_HOLD, NOTICE_FADE = 2.5, 1.0
 local noticeLeft = 0
 
----Shows a short line (a save written, a load that failed) under the camera line for a few seconds.
+---Shows a short line (a save written, a load that failed) under the camera line for a few seconds;
+---while docked, where a screen's title is, as a message in the docked screens' top strip.
 ---@param text string
 function InGame:notice(text)
+    if docked then return DockedScreen.notify(text) end
     noticeText = text
     noticeLeft = NOTICE_HOLD + NOTICE_FADE
 end
