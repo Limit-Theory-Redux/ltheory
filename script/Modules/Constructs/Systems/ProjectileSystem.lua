@@ -1001,7 +1001,9 @@ local function strikeContact(self, field, eventIndex, record, entity)
         local wasAlive = not impactHealth:isDestroyed()
         if defense then
             ---@cast defense DefenseComponent
-            local hd, abs = defense:applyDamage(totalDamage, profile)
+            local targetable = entity and entity.get and entity:get(constructComps.Targetable) or nil
+            local targetSizeClass = targetable and targetable.getSizeClass and targetable:getSizeClass() or nil
+            local hd, abs = defense:applyDamage(totalDamage, profile, targetSizeClass)
             hullDamage = hd
             absorbed = abs
         end

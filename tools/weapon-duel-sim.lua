@@ -32,8 +32,10 @@ require("Shared.Definitions.WeaponDefs")
 local WeaponRegistry = require("Shared.Registries.WeaponRegistry")
 local DefenseComponent = require("Modules.Constructs.Components.DefenseComponent")
 
--- Load hulls (via Shared.Definitions)
-require("Shared.Definitions")
+-- Load hulls, items, and fittings (via Shared.Definitions)
+local Defs = require("Shared.Definitions")
+local Items = Defs.Items
+local Fittings = Defs.Fittings
 local Hulls = require("Shared.Registries.Hulls")
 
 -- ---------------------------------------------------------------------------
@@ -326,7 +328,7 @@ local function simulateDuel(hullA, wepA, hullB, wepB, verbose, startDistGU)
             if hit then
                 att.hits = att.hits + 1
                 local raw = att.wep.shotDamage * mult
-                local hullDmg, absorbed = tgt.def:applyDamage(raw, att.wep.profile)
+                local hullDmg, absorbed = tgt.def:applyDamage(raw, att.wep.profile, tgt.class)
                 tgt.hp = tgt.hp - hullDmg
                 att.totalDmg = att.totalDmg + hullDmg + absorbed
             end
@@ -737,7 +739,7 @@ if not onlyHull then
                             local hit, mult = rollQuality(ch, bonus)
                             if hit then
                                 local raw = slot.wep.shotDamage * att.dmgMult * mult
-                                local hullDmg = tgt.def:applyDamage(raw, slot.wep.profile)
+                                local hullDmg = tgt.def:applyDamage(raw, slot.wep.profile, tgt.class)
                                 tgt.hp = tgt.hp - hullDmg
                             end
                         end
@@ -884,14 +886,59 @@ if not onlyHull then
             ns = { 1, 2, 3, 4, 5 },
         },
     }
+    -- Compute fitted ship cost (hull equilibrium price + T1 weapon fitting prices)
+    ---@type table<integer, number>
+    local weaponUnitPrice = {}
+    for _, fit in ipairs(Fittings:getAll()) do
+        if fit.weaponId and not fit.prize and not fit.blackMarket and not fit.line and not fit.pattern then
+            local it = Items:getDefinition(fit.itemId)
+            local p = it and it.startEquilibriumPrice or 0
+            if p > 0 and (not weaponUnitPrice[fit.weaponId] or p < weaponUnitPrice[fit.weaponId]) then
+                weaponUnitPrice[fit.weaponId] = p
+            end
+        end
+    end
+    ---@param hull HullDefinition
+    ---@param spec { wep: string, count?: integer }[]
+    ---@return number
+    local function fittedShipCost(hull, spec)
+        local hullItem = hull.item or Items:getDefinition(hull.itemId)
+        local total = (hullItem and hullItem.startEquilibriumPrice) or 0
+        for _, m in ipairs(spec) do
+            local w = WEAPON_BY_SHORT[m.wep:lower()]
+            local unitP = (w and w.enumId and weaponUnitPrice[w.enumId]) or 0
+            total = total + unitP * (m.count or 2)
+        end
+        return total
+    end
+
+    ---@type string[]
+    local parityViolations = {}
     for _, r in ipairs(ratios) do
+        local costA = fittedShipCost(r.hA, r.specA)
+        local costB = fittedShipCost(r.hB, r.specB)
         ---@type string[]
         local cells = {}
         for _, n in ipairs(r.ns) do
-            local wr, ttk = fleetWinRate(r.hA, r.specA, n, nil, r.hB, r.specB, 1, nil, 12)
-            cells[#cells + 1] = string.format("%dx: %3.0f%% (%.0fs)", n, wr * 100, ttk)
+            local wr, ttk = fleetWinRate(r.hA, r.specA, n, nil, r.hB, r.specB, 1, nil, trials)
+            local costRatio = costB > 0 and ((costA * n) / costB) or 0
+            cells[#cells + 1] = string.format("%dx (%.2fx): %3.0f%% (%.0fs)", n, costRatio, wr * 100, ttk)
+            if costRatio <= 1.0 and wr > 0.5 then
+                parityViolations[#parityViolations + 1] = string.format(
+                    "%dx %s (%d cr, %.2fx) defeated 1x %s (%d cr) with %.0f%% win rate",
+                    n, r.hA.name, costA * n, costRatio, r.hB.name, costB, wr * 100)
+            end
         end
-        print("  " .. r.label)
+        print(string.format("  %s [unit: %d cr vs flagship: %d cr]", r.label, costA, costB))
         print("    " .. table.concat(cells, "  |  "))
+    end
+    if #parityViolations > 0 then
+        io.stderr:write("\nFLEET-COST PARITY VIOLATION(S):\n")
+        for _, v in ipairs(parityViolations) do
+            io.stderr:write("  FAIL: " .. v .. "\n")
+        end
+        os.exit(1)
+    else
+        print("\nFleet-cost parity check: PASS (every winning multi-ship fleet costs > 1.0x flagship)")
     end
 end

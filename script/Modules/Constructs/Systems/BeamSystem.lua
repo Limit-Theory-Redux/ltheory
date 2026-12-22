@@ -326,7 +326,9 @@ function BeamSystem:update(state, dt)
             local hullDamage = rawDamage
             local absorbed = 0
             if defense then
-                hullDamage, absorbed = defense:applyDamage(rawDamage, profile)
+                local targetable = target and target.get and target:get(ConstructComponents.Targetable) or nil
+                local targetSizeClass = targetable and targetable.getSizeClass and targetable:getSizeClass() or nil
+                hullDamage, absorbed = defense:applyDamage(rawDamage, profile, targetSizeClass)
             end
             if hullDamage > 0 then
                 targetHealth:setCurrentHealth(targetHealth:getCurrentHealth() - hullDamage)

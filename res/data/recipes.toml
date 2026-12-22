@@ -1634,46 +1634,46 @@ outputs = [
 id = 111
 name = "Scarab Hull"
 class = "Drydock"
-duration = 860
+duration = 6600
 inputs = [
-    { item = "Structural Hull Frame", count = 3 },
-    { item = "Sublight Thruster Assembly", count = 2 },
-    { item = "Fusion Reactor Core", count = 2 },
-    { item = "Avionics & Sensor Suite", count = 1 },
-    { item = "Armored Keel Section", count = 1 },
-    { item = "Modular Cargo Bay", count = 3 },
-    { item = "Energy Cell", count = 14 },
+    { item = "Structural Hull Frame", count = 6 },
+    { item = "Sublight Thruster Assembly", count = 3 },
+    { item = "Fusion Reactor Core", count = 3 },
+    { item = "Avionics & Sensor Suite", count = 2 },
+    { item = "Armored Keel Section", count = 2 },
+    { item = "Modular Cargo Bay", count = 7 },
+    { item = "Energy Cell", count = 20 },
 ]
 outputs = [
     { item = "Scarab Hull", count = 1 },
-    { item = "Industrial Waste", count = 1100 },
+    { item = "Industrial Waste", count = 1500 },
 ]
 
 [[recipe]]
 id = 112
 name = "Behemoth Hull"
 class = "Drydock"
-duration = 2520
+duration = 18000
 inputs = [
-    { item = "Structural Hull Frame", count = 7 },
-    { item = "Sublight Thruster Assembly", count = 4 },
-    { item = "Fusion Reactor Core", count = 3 },
-    { item = "Avionics & Sensor Suite", count = 2 },
-    { item = "Armored Keel Section", count = 3 },
-    { item = "Modular Cargo Bay", count = 8 },
+    { item = "Structural Hull Frame", count = 15 },
+    { item = "Sublight Thruster Assembly", count = 8 },
+    { item = "Fusion Reactor Core", count = 6 },
+    { item = "Avionics & Sensor Suite", count = 4 },
+    { item = "Armored Keel Section", count = 8 },
+    { item = "Modular Cargo Bay", count = 16 },
     { item = "Capital Drive Core", count = 1 },
-    { item = "Energy Cell", count = 20 },
+    { item = "Energy Cell", count = 45 },
 ]
 outputs = [
     { item = "Behemoth Hull", count = 1 },
-    { item = "Industrial Waste", count = 2400 },
+    { item = "Industrial Waste", count = 4400 },
 ]
 
 [[recipe]]
 id = 113
 name = "Sphinx Hull"
 class = "Drydock"
-duration = 1060
+duration = 4800
 inputs = [
     { item = "Structural Hull Frame", count = 4 },
     { item = "Sublight Thruster Assembly", count = 3 },
@@ -1691,47 +1691,47 @@ outputs = [
 id = 114
 name = "Titan Hull"
 class = "Drydock"
-duration = 5100
+duration = 36000
 inputs = [
-    { item = "Structural Hull Frame", count = 12 },
-    { item = "Sublight Thruster Assembly", count = 6 },
-    { item = "Fusion Reactor Core", count = 6 },
-    { item = "Avionics & Sensor Suite", count = 6 },
-    { item = "Armored Keel Section", count = 6 },
-    { item = "Shield Emitter Matrix", count = 10 },
-    { item = "Modular Cargo Bay", count = 4 },
-    { item = "Capital Drive Core", count = 2 },
-    { item = "Energy Cell", count = 34 },
+    { item = "Structural Hull Frame", count = 34 },
+    { item = "Sublight Thruster Assembly", count = 18 },
+    { item = "Fusion Reactor Core", count = 18 },
+    { item = "Avionics & Sensor Suite", count = 16 },
+    { item = "Armored Keel Section", count = 22 },
+    { item = "Shield Emitter Matrix", count = 26 },
+    { item = "Modular Cargo Bay", count = 10 },
+    { item = "Capital Drive Core", count = 6 },
+    { item = "Energy Cell", count = 100 },
 ]
 outputs = [
     { item = "Titan Hull", count = 1 },
-    { item = "Industrial Waste", count = 3900 },
+    { item = "Industrial Waste", count = 11000 },
 ]
 
 [[recipe]]
 id = 115
 name = "Phoenix Hull"
 class = "Drydock"
-duration = 1130
+duration = 7800
 inputs = [
-    { item = "Structural Hull Frame", count = 4 },
-    { item = "Sublight Thruster Assembly", count = 3 },
-    { item = "Fusion Reactor Core", count = 2 },
-    { item = "Avionics & Sensor Suite", count = 2 },
-    { item = "Shield Emitter Matrix", count = 2 },
-    { item = "Modular Cargo Bay", count = 3 },
-    { item = "Energy Cell", count = 16 },
+    { item = "Structural Hull Frame", count = 7 },
+    { item = "Sublight Thruster Assembly", count = 4 },
+    { item = "Fusion Reactor Core", count = 4 },
+    { item = "Avionics & Sensor Suite", count = 3 },
+    { item = "Shield Emitter Matrix", count = 4 },
+    { item = "Modular Cargo Bay", count = 6 },
+    { item = "Energy Cell", count = 24 },
 ]
 outputs = [
     { item = "Phoenix Hull", count = 1 },
-    { item = "Industrial Waste", count = 1250 },
+    { item = "Industrial Waste", count = 1800 },
 ]
 
 [[recipe]]
 id = 116
 name = "Wraith Hull"
 class = "Drydock"
-duration = 960
+duration = 3600
 inputs = [
     { item = "Structural Hull Frame", count = 4 },
     { item = "Sublight Thruster Assembly", count = 4 },
@@ -1749,38 +1749,38 @@ outputs = [
 id = 117
 name = "Basilisk Hull"
 class = "Drydock"
-duration = 1680
+duration = 12000
 inputs = [
-    { item = "Structural Hull Frame", count = 6 },
-    { item = "Sublight Thruster Assembly", count = 4 },
-    { item = "Fusion Reactor Core", count = 4 },
-    { item = "Avionics & Sensor Suite", count = 4 },
-    { item = "Armored Keel Section", count = 2 },
-    { item = "Shield Emitter Matrix", count = 2 },
-    { item = "Energy Cell", count = 20 },
+    { item = "Structural Hull Frame", count = 10 },
+    { item = "Sublight Thruster Assembly", count = 6 },
+    { item = "Fusion Reactor Core", count = 6 },
+    { item = "Avionics & Sensor Suite", count = 7 },
+    { item = "Armored Keel Section", count = 5 },
+    { item = "Shield Emitter Matrix", count = 5 },
+    { item = "Energy Cell", count = 32 },
 ]
 outputs = [
     { item = "Basilisk Hull", count = 1 },
-    { item = "Industrial Waste", count = 1850 },
+    { item = "Industrial Waste", count = 2800 },
 ]
 
 [[recipe]]
 id = 118
 name = "Minotaur Hull"
 class = "Drydock"
-duration = 1890
+duration = 16200
 inputs = [
-    { item = "Structural Hull Frame", count = 6 },
-    { item = "Sublight Thruster Assembly", count = 4 },
-    { item = "Fusion Reactor Core", count = 4 },
-    { item = "Avionics & Sensor Suite", count = 2 },
-    { item = "Armored Keel Section", count = 5 },
-    { item = "Shield Emitter Matrix", count = 2 },
-    { item = "Energy Cell", count = 22 },
+    { item = "Structural Hull Frame", count = 13 },
+    { item = "Sublight Thruster Assembly", count = 7 },
+    { item = "Fusion Reactor Core", count = 7 },
+    { item = "Avionics & Sensor Suite", count = 5 },
+    { item = "Armored Keel Section", count = 10 },
+    { item = "Shield Emitter Matrix", count = 7 },
+    { item = "Energy Cell", count = 40 },
 ]
 outputs = [
     { item = "Minotaur Hull", count = 1 },
-    { item = "Industrial Waste", count = 2100 },
+    { item = "Industrial Waste", count = 3600 },
 ]
 
 # --------------------------------------------------------------------------
@@ -2329,20 +2329,21 @@ outputs = [
 id = 153
 name = "Bakunawa Hull"
 class = "Drydock"
-duration = 3350
+duration = 19800
 inputs = [
-    { item = "Structural Hull Frame", count = 9 },
-    { item = "Sublight Thruster Assembly", count = 3 },
-    { item = "Fusion Reactor Core", count = 5 },
-    { item = "Avionics & Sensor Suite", count = 4 },
-    { item = "Armored Keel Section", count = 4 },
-    { item = "Modular Cargo Bay", count = 4 },
+    { item = "Structural Hull Frame", count = 17 },
+    { item = "Sublight Thruster Assembly", count = 6 },
+    { item = "Fusion Reactor Core", count = 10 },
+    { item = "Avionics & Sensor Suite", count = 7 },
+    { item = "Armored Keel Section", count = 10 },
+    { item = "Modular Cargo Bay", count = 8 },
+    { item = "Shield Emitter Matrix", count = 6 },
     { item = "Capital Drive Core", count = 2 },
-    { item = "Energy Cell", count = 30 },
+    { item = "Energy Cell", count = 55 },
 ]
 outputs = [
     { item = "Bakunawa Hull", count = 1 },
-    { item = "Industrial Waste", count = 3000 },
+    { item = "Industrial Waste", count = 5200 },
 ]
 
 [[recipe]]
@@ -2429,24 +2430,24 @@ outputs = [
 id = 159
 name = "Jormungandr Hull"
 class = "Drydock"
-duration = 9560
+duration = 28800
 inputs = [
-    { item = "Structural Hull Frame", count = 20 },
-    { item = "Sublight Thruster Assembly", count = 6 },
-    { item = "Fusion Reactor Core", count = 8 },
-    { item = "Avionics & Sensor Suite", count = 6 },
-    { item = "Armored Keel Section", count = 10 },
-    { item = "Modular Cargo Bay", count = 10 },
-    { item = "Shield Emitter Matrix", count = 8 },
-    { item = "Capital Drive Core", count = 4 },
-    { item = "Carbon-Titanium Alloy", count = 20 },
-    { item = "Higgs Condensate", count = 12 },
-    { item = "Exotic Stabilizer", count = 12 },
-    { item = "Energy Cell", count = 70 },
+    { item = "Structural Hull Frame", count = 26 },
+    { item = "Sublight Thruster Assembly", count = 10 },
+    { item = "Fusion Reactor Core", count = 14 },
+    { item = "Avionics & Sensor Suite", count = 10 },
+    { item = "Armored Keel Section", count = 16 },
+    { item = "Modular Cargo Bay", count = 14 },
+    { item = "Shield Emitter Matrix", count = 12 },
+    { item = "Capital Drive Core", count = 5 },
+    { item = "Carbon-Titanium Alloy", count = 24 },
+    { item = "Higgs Condensate", count = 14 },
+    { item = "Exotic Stabilizer", count = 14 },
+    { item = "Energy Cell", count = 90 },
 ]
 outputs = [
     { item = "Jormungandr Hull", count = 1 },
-    { item = "Industrial Waste", count = 4000 },
+    { item = "Industrial Waste", count = 9500 },
 ]
 
 [[recipe]]

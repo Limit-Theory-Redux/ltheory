@@ -89,14 +89,59 @@ function DefenseComponent:clearShieldRegenDelay()
     self._shieldRegenDelay = 0
 end
 
+--- Normalized size tier (1=S, 2=M, 3=L, 4=C) for weapon-size vs hull-class
+--- armor penetration scaling.
+---@type table<string, integer>
+local SIZE_TIER = {
+    s = 1, small = 1,
+    m = 2, medium = 2,
+    l = 3, large = 3,
+    c = 4, capital = 4,
+}
+
+--- Armor penetration multiplier when a smaller weapon class fires on a larger
+--- armored hull (indexed by `targetTier - weaponTier`).
+---@type table<integer, number>
+local SIZE_ARMOR_PENETRATION = {
+    [1] = 0.78, -- e.g. L vs C or M vs L
+    [2] = 0.55, -- e.g. M vs C or S vs L
+    [3] = 0.32, -- e.g. S vs C
+}
+
+---@param sizeClass string|nil
+---@return integer|nil
+local function sizeTier(sizeClass)
+    if type(sizeClass) ~= "string" then return nil end
+    return SIZE_TIER[sizeClass:lower()]
+end
+
+--- Compute hull armor penetration multiplier for weapon size vs target hull size.
+--- Only penalizes smaller weapons hitting larger armored hulls (`armor > 0`);
+--- same-class or larger weapons always penetrate at 1.0x.
+---@param weaponSizeClass string|nil
+---@param targetSizeClass string|nil
+---@param armor number
+---@return number
+function DefenseComponent.sizeArmorPenetration(weaponSizeClass, targetSizeClass, armor)
+    if (armor or 0) <= 0 then return 1.0 end
+    local wTier = sizeTier(weaponSizeClass)
+    local tTier = sizeTier(targetSizeClass)
+    if not wTier or not tTier or tTier <= wTier then return 1.0 end
+    local gap = math.min(3, tTier - wTier)
+    return SIZE_ARMOR_PENETRATION[gap] or 1.0
+end
+
 -- DAMAGE MITIGATION
 --- Absorb incoming damage with shields first, then mitigate remaining hull
---- damage using armor. Optional `profile` (`{ shieldMult, armorMult }` from
---- WeaponClassData) scales shield vs armor effectiveness per weapon class.
+--- damage using armor. Optional `profile` (`{ shieldMult, armorMult, sizeClass }`
+--- from WeaponClassData) scales shield vs armor effectiveness per weapon class,
+--- and optional `targetSizeClass` applies weapon-size vs hull-class armor
+--- penetration scaling against heavier hulls.
 ---@param damage number
----@param profile { shieldMult?: number, armorMult?: number }|nil
+---@param profile { shieldMult?: number, armorMult?: number, sizeClass?: string }|nil
+---@param targetSizeClass? string|nil
 ---@return number hullDamage, number absorbed
-function DefenseComponent:applyDamage(damage, profile)
+function DefenseComponent:applyDamage(damage, profile, targetSizeClass)
     if not damage or damage <= 0 then
         return 0, 0
     end
@@ -119,7 +164,8 @@ function DefenseComponent:applyDamage(damage, profile)
         return 0, absorbed
     end
     local armor = math.max(0, self._armor or 0)
-    local hullDamage = remaining * aMult * (10 / (10 + armor))
+    local sizePen = DefenseComponent.sizeArmorPenetration(profile and profile.sizeClass, targetSizeClass, armor)
+    local hullDamage = remaining * aMult * sizePen * (10 / (10 + armor))
     return hullDamage, absorbed
 end
 

@@ -85,7 +85,7 @@ description = "A formidable attack platform: heavy bays fore and aft, and armor 
 item = "Hydra Hull"
 moduleSlots = 7
 scale = 0.034
-stats = { maxHealth = 22000, maxShield = 8500, shieldRegen = 65, armor = 18 }
+stats = { maxHealth = 18000, maxShield = 7800, shieldRegen = 65, armor = 15 }
 capacitor = { maxCharge = 130, chargeRate = 64 }
 sockets = [
     { pairId = "ForeHeavy", zone = "Fore", surfaceBand = "Top", mountSizeClass = "L", mountRole = "Heavy", z = 0.95, xFactor = 0.45 },
@@ -102,7 +102,7 @@ description = "A capital ship true to its name: capacity for a beam weapon bay, 
 item = "Leviathan Hull"
 moduleSlots = 8
 scale = 0.05
-stats = { maxHealth = 62000, maxShield = 30000, shieldRegen = 170, armor = 25 }
+stats = { maxHealth = 76000, maxShield = 38000, shieldRegen = 210, armor = 30 }
 capacitor = { maxCharge = 220, chargeRate = 105 }
 sockets = [
     { pairId = "ForeHeavy", zone = "Fore", surfaceBand = "Top", mountSizeClass = "C", mountRole = "Heavy", z = 0.95, xFactor = 0.42 },

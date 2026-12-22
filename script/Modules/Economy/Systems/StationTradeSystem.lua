@@ -1,4 +1,5 @@
 local Items = require("Shared.Registries.Items")
+local Hulls = require("Shared.Registries.Hulls")
 local Economy = require("Modules.Economy.Components")
 local MarketEvents = require("Modules.Economy.Managers.MarketEvents")
 local StolenGoods = require("Modules.Economy.Managers.StolenGoods")
@@ -110,8 +111,17 @@ local function tradedItems(station)
                     traded[def.id] = true
                 elseif (g == "Module" or g == "Weapon") and not isMk2 then
                     traded[def.id] = true
-                elseif (g == "Ship Hull" or g == "Constructs") and price <= 150000 then
-                    traded[def.id] = true
+                elseif g == "Ship Hull" or g == "Constructs" then
+                    local hull = Hulls:forItem(def.id)
+                    if hull then
+                        -- Trade hubs stock Class S hulls and entry Class M hulls (<= 150k cr);
+                        -- Class L and C hulls follow shipyard/drydock availability rules.
+                        if hull.class == "S" or (hull.class == "M" and price <= 150000) then
+                            traded[def.id] = true
+                        end
+                    elseif price <= 150000 then
+                        traded[def.id] = true
+                    end
                 end
             elseif (g == "Module" or g == "Weapon") and not isMk2 and price <= 8000 then
                 -- Non-hub stations still trade basic fittings & tools

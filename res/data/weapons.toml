@@ -9,6 +9,7 @@
 
 [classes.laser]
 label       = "LASER"
+size_class  = "M"
 description = "Mid-range precision beam. Shreds shields reliably at 60 km, slightly weaker against heavy hull armor."
 optimal_m   = 62000
 falloff_m   = 30000
@@ -20,6 +21,7 @@ anti_swarm  = false
 
 [classes.pulse_rifle]
 label       = "PULSE"
+size_class  = "M"
 description = "Close-range plasma brawler. High tracking and heavy hull punch; dominates inside 28 km, falls off at range."
 optimal_m   = 28000
 falloff_m   = 14000
@@ -31,6 +33,7 @@ anti_swarm  = false
 
 [classes.railgun]
 label       = "RAIL"
+size_class  = "L"
 description = "Long-range hyper-velocity sniper. Pierces heavy armor from afar, slow to track fast close orbiters."
 optimal_m   = 115000
 falloff_m   = 45000
@@ -42,6 +45,7 @@ anti_swarm  = false
 
 [classes.laser_bolt]
 label       = "BOLT"
+size_class  = "S"
 description = "Light-skirmisher rapid laser. Nimble tracking and crisp shield punch at skirmish range; out-ranges point defense."
 optimal_m   = 46000
 falloff_m   = 22000
@@ -53,6 +57,7 @@ anti_swarm  = false
 
 [classes.rocket]
 label       = "ROCKET"
+size_class  = "M"
 description = "Medium guided skirmish ordnance. Pressures medium hulls reliably, loses accuracy against fast small orbiters."
 optimal_m   = 74000
 falloff_m   = 26000
@@ -67,6 +72,7 @@ guided_vel_ref = 1.25
 
 [classes.torpedo]
 label       = "TORPEDO"
+size_class  = "L"
 description = "Heavy anti-capital guided ordnance. Scales up against large and capital hulls; poor application against agile escorts."
 optimal_m   = 29000
 falloff_m   = 11000
@@ -81,6 +87,7 @@ guided_vel_ref = 0.44
 
 [classes.flak]
 label       = "FLAK"
+size_class  = "S"
 description = "Close point-defense screen. Blistering tracking with bonus damage against small scouts & drones; poor vs heavy armor."
 optimal_m   = 26000
 falloff_m   = 14000
@@ -92,6 +99,7 @@ anti_swarm  = true
 
 [classes.capital_beam]
 label       = "BEAM"
+size_class  = "C"
 description = "Capital-class beam lance. Devastating shield & standoff output against large/capital hulls, sluggish traverse against nimble orbiters."
 optimal_m   = 95000
 falloff_m   = 38000
