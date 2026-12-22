@@ -17,6 +17,7 @@
 ---@field Depth16 TexFormat
 ---@field Depth24 TexFormat
 ---@field Depth32F TexFormat
+---@field RGBA8Srgb TexFormat
 ---@field Components fun(this: TexFormat): integer
 ---@field GetSize fun(this: TexFormat): integer
 ---@field IsColor fun(this: TexFormat): boolean
@@ -37,6 +38,7 @@ TexFormat = {
     Depth16 = 12,
     Depth24 = 13,
     Depth32F = 14,
+    RGBA8Srgb = 15,
 }
 
 ---@param this TexFormat
