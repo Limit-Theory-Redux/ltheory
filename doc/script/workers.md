@@ -54,7 +54,7 @@ Steps to create a new worker and run it:
 - **Blocking wait:** `local taskId, payload, errorMessage = TaskQueue:waitTaskResult(workerId, timeoutMs)` waits up to `timeoutMs` milliseconds for a finished task result and uses the same three-value return contract as `nextTaskResult`. If `timeoutMs` is omitted, it defaults to `0`. Avoid blocking the main loop with `waitTaskResult` except during explicit flushes or tests.
 - **Stopping workers:**
   - `TaskQueue:stopWorker(workerId)` stops a single Lua worker and removes it from the queue (returns `true` on success, `false` otherwise).
-  - `TaskQueue:stopAllWorkers()` stops all workers (including the built-in echo worker) and removes all Lua workers from the queue.
+  - `TaskQueue:stopAllWorkers()` stops all Lua workers and removes them from the queue.
 - **Queue depth inspection:**
   - `TaskQueue:tasksInWork(workerId)`: tasks sent to the worker whose results have not been retrieved yet.
   - `TaskQueue:tasksWaiting(workerId)`: tasks queued and waiting to be picked up by a worker instance.

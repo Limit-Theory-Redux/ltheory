@@ -55,12 +55,3 @@ function TaskQueue:nextTaskResult(workerId) end
 ---@param timeoutMs integer
 ---@return TaskResult?
 function TaskQueue:waitTaskResult(workerId, timeoutMs) end
-
--- Send a message to the echo worker.
----@param data string
----@return boolean
-function TaskQueue:sendEcho(data) end
-
--- Get a response from the echo worker.
----@return string?
-function TaskQueue:getEcho() end
