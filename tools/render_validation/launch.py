@@ -9,6 +9,7 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
 BACKENDS = ("wgpu",)
 
@@ -36,11 +37,11 @@ def prepare_env(env, backend):
 
 # Start `meridian` in its own process group, so a timed-out run can be stopped
 # together with anything it spawned.
-POPEN_GROUP = (
-    {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP}
-    if os.name == "nt"
-    else {"start_new_session": True}
-)
+POPEN_GROUP: dict[str, Any]
+if sys.platform == "win32":
+    POPEN_GROUP = {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP}
+else:
+    POPEN_GROUP = {"start_new_session": True}
 
 
 def kill_tree(proc):

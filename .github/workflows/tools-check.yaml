@@ -106,11 +106,11 @@ jobs:
           set -euo pipefail
           "${RUNNER_TEMP}/tools-venv/bin/ruff" check tools/
 
-      - name: Typecheck Python files in tools/ci/ (mypy)
+      - name: Typecheck Python files in tools/ (mypy)
         shell: bash
         run: |
           set -euo pipefail
-          "${RUNNER_TEMP}/tools-venv/bin/mypy" tools/ci/
+          "${RUNNER_TEMP}/tools-venv/bin/mypy"
 
       - name: Run Python unit tests in tools/
         shell: bash

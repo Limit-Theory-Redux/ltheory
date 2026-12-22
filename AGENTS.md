@@ -96,7 +96,7 @@ luajit tools/economy-sim.lua --hours 2 --prospector --trader --salvager --gas-mi
 Lint and typecheck Python scripts under `tools/` (configured in `pyproject.toml`):
 ```bash
 ruff check tools/
-mypy tools/ci/
+mypy
 ```
 Run Python unit tests under `tools/` (CI in `.github/workflows/tools-check.yaml` dynamically discovers and runs all `tools/**/test_*.py` files):
 ```bash

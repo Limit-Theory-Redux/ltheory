@@ -648,7 +648,10 @@ class DataEditorHandler(http.server.BaseHTTPRequestHandler):
         return
 
     def _bound_port(self) -> int:
-        return int(self.server.server_address[1])
+        addr = self.server.server_address
+        if not isinstance(addr, tuple):
+            raise RuntimeError(f"Unexpected server address: {addr!r}")
+        return int(addr[1])
 
     def _csrf_token(self) -> str:
         token = getattr(self.server, "csrf_token", None)
@@ -788,7 +791,7 @@ class DataEditorHandler(http.server.BaseHTTPRequestHandler):
                 new_name = str(body["name"]).strip()
                 block = format_item_block(body)
                 surgical_upsert_array_table(items_path, "item", "item", entry_id, block)
-                cascades = []
+                cascades: list[dict[str, Any]] = []
                 if old_name and old_name != new_name:
                     touched = cascade_item_rename(old_name, new_name)
                     if touched:
@@ -850,7 +853,7 @@ class DataEditorHandler(http.server.BaseHTTPRequestHandler):
 
             if path == "/api/save-all":
                 saved = 0
-                cascades: list[dict[str, Any]] = []
+                cascades = []
                 renames: dict[str, str] = {}
                 items_path = DATA_DIR / "items.toml"
                 old_by_id = {
@@ -925,8 +928,8 @@ class DataEditorHandler(http.server.BaseHTTPRequestHandler):
                     if safe_name not in STRUCTURED_DOC_FILES:
                         raise ValueError(f"Unsupported structured file: {safe_name}")
                     target = DATA_DIR / safe_name
-                    existing = target.read_text(encoding="utf-8") if target.is_file() else ""
-                    text = serialize_toml_doc(doc_obj, existing)
+                    existing_text = target.read_text(encoding="utf-8") if target.is_file() else ""
+                    text = serialize_toml_doc(doc_obj, existing_text)
                     target.write_text(text, encoding="utf-8")
                     saved += 1
                 for fname, content in (body.get("raw") or {}).items():

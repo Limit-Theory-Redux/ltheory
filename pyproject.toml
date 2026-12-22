@@ -7,4 +7,5 @@ select = ["E4", "E7", "E9", "F"]
 [tool.mypy]
 python_version = "3.12"
 ignore_missing_imports = true
-files = ["tools/ci"]
+files = ["tools"]
+exclude = ["^tools/crash-relay/"]
