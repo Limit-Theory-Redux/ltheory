@@ -16,6 +16,8 @@ local profiler = QuickProfiler("Generate Procedural Asteroid", false, false, fal
 local AsteroidProcMesh = {}
 
 local MAX_LOBES, MAX_PLANES, MAX_RUBBLE, MAX_CRATERS, MAX_BOULDERS, MAX_CHIPS = 8, 16, 32, 48, 32, 48
+-- A piece of a rock that hangs on nothing is dropped when it is under this share of the largest piece.
+local LOOSE_SHARE = 0.02
 
 --- Archetypes in a fixed order (weights tables are keyed by name; iterating a
 --- fixed list keeps the pick deterministic).
@@ -1387,6 +1389,8 @@ function AsteroidProcMesh.generate(spec, lodRanges, cacheDir)
         local volume = AsteroidProcMesh.density(spec, r)
         local field = SDF.FromTex3D(volume)
         FrameScheduler:checkpoint()
+        -- Crumbs and boulders that the cuts and ridges left hanging in the open
+        field:dropLoose(LOOSE_SHARE)
         field:computeNormals()
         local mesh = field:toMesh()
         FrameScheduler:checkpoint()

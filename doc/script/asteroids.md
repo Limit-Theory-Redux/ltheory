@@ -48,6 +48,8 @@ in and out, blocks per unit) rolls on a random stream of its own, after everythi
 repairs: boulders and rubble that a cut left hanging in the open are pulled in until they lie on the
 rock, and the lobes of a chain (`elongated`) that do not reach each other get necks between them, so a
 rock is one piece. The lobes, planes and craters stay as rolled: veins and caves are laid out over them.
+What the caves, chips and ridges still leave loose is dropped from each level's volume before it is meshed
+(`SDF:dropLoose`): every piece under a fiftieth of the largest.
 
 ### From spec to mesh
 
