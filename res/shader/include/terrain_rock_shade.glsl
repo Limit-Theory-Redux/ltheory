@@ -24,7 +24,7 @@ const ivec3 kRockCells = ivec3(48, 32, 24);
 const ivec3 kRockOver = ivec3(1, 2, 8);
 const vec3 kRockMost = vec3(0.35, 1.0, 5.0);
 const vec3 kRockFar = vec3(55.0, 160.0, 650.0);
-const int kRockTile = 48;     // the atlas's tile (texels), and its tiles a row
+const int kRockTile = 50;     // the atlas's tile (texels), a border of the neighbours' rocks round it; its tiles a row
 const int kRockPerRow = 12;
 const float kRockFlat = 0.75; // a rock's height over its breadth, as its shade has it
 
@@ -67,10 +67,10 @@ vec2 rockShade(vec2 grid, vec3 n, vec3 toStar, float radiusM, float distM, float
     // The four cells about halfway along the largest rock's shadow.
     vec2 reach = way * (kRockMost[k] * kRockFlat / max(high, 0.05) * perCell);
     ivec2 first = ivec2(floor(here + 0.5 * reach / max(length(reach), 1.0) - 0.5));
-    ivec2 origin0 = ivec2(slot % kRockPerRow, slot / kRockPerRow) * kRockTile;
+    ivec2 origin0 = ivec2(slot % kRockPerRow, slot / kRockPerRow) * kRockTile + ivec2(1);
     for (int i = 0; i < 4; ++i) {
       ivec2 cell = first + ivec2(i & 1, i >> 1);
-      if (any(lessThan(cell, ivec2(0))) || any(greaterThanEqual(cell, ivec2(cells)))) continue;
+      if (any(lessThan(cell, ivec2(-1))) || any(greaterThan(cell, ivec2(cells)))) continue;
       vec4 rock = texelFetch(rockAtlas, origin0 + cell, 0);
       float size = rock.z;
       if (size <= 0.0) continue;

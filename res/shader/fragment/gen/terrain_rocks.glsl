@@ -12,6 +12,9 @@
 //   z   its size (metres across), 0 for no rock;
 //   w   the snow lying there (0..1).
 // Its height is not kept: it stands on whatever patch is drawn there (include/terrain_rock).
+// Round the patch's own cells lies a border of one more, its neighbours' rocks, whose shade falls on this patch: a
+// rock is found from its cell's place over the face alone, but for the ground there, taken from this patch's edge.
+// The border is empty past the face's edge and where the patches' places wrap.
 //
 // How many of each size, after counts on Mars and the Moon (Golombek and Rapp 1997; Golombek et al. 2021): the
 // share of the ground under rocks of `D` metres and more is k exp(-q D) with q = 1.79 + 0.152 / k. `k` is the
@@ -20,7 +23,7 @@
 
 #group 2
 layout(std140) uniform Params {
-  vec4 face;       // x: the face (0..5); y, z: the tile's first texel; w: the cells a side
+  vec4 face;       // x: the face (0..5); y, z: the tile's first texel; w: the patch's cells a side
   vec4 patchRect;  // x, y: the grid's first vertex over the face (-1..1); z: the step between vertices; w: n
   vec4 tile;       // x, y: the patch's tile's first texel in the terrain atlas (its border included)
   vec4 relief;     // x: planet radii per unit of height; y: the planet's radius (metres); z: the altitude the
@@ -28,7 +31,8 @@ layout(std140) uniform Params {
   vec4 centreHi;   // xyz: the patch's centre on the sphere (unit), `PlanetPoint`'s high part
   vec4 centreLo;   // xyz: and the rest
   vec4 sizes;      // x, y: the least and the most size (metres); z, w: k on plain ground and on the roughest
-  vec4 place;      // x, y: the patch's place over the face (wrapped to 4096 patches); z: its salt
+  vec4 place;      // x, y: the patch's place over the face (wrapped to 4096 patches); z: its salt; w: where that
+                   // wraps, or the face ends
   vec4 weather;    // x: how far the polar caps reach; y: 1 with a climate map; z: its m of height a unit; w: season
   float seed;      // the planet's surface (`PlanetSurface`)
   float ocean;
@@ -43,10 +47,12 @@ layout(std140) uniform Params {
 uniform sampler2D terrainAtlas;
 uniform samplerCube climate;  // its climate map (`ClimateMap.cubes`), a texel a cell
 
-const int kBorder = 2;
+const int kBorder = 2;      // the terrain atlas's
+const int kRockBorder = 1;  // the rock atlas's
 const int kTries = 4;
 
 float altitudeAt(ivec2 ij) {
+  ij = clamp(ij, ivec2(-kBorder), ivec2(int(patchRect.w) + kBorder));
   return texelFetch(terrainAtlas, ivec2(tile.xy) + ij + ivec2(kBorder), 0).x;
 }
 
@@ -72,7 +78,9 @@ float rockShare(PlanetPoint pp, vec3 dir, float h, float steep, PlanetSurface s)
 void main() {
   outColor = vec4(0.0);
   int cells = int(face.w);
-  ivec2 t = ivec2(gl_FragCoord.xy) - ivec2(face.yz);
+  ivec2 t = ivec2(gl_FragCoord.xy) - ivec2(face.yz) - ivec2(kRockBorder);
+  vec2 patchAt = place.xy + floor(vec2(t) / float(cells));
+  if (any(lessThan(patchAt, vec2(0.0))) || any(greaterThanEqual(patchAt, vec2(place.w)))) return;
   float n = patchRect.w;
   vec3 id = vec3(place.xy * float(cells) + vec2(t), place.z);
   uint salt = uint(seed * 65535.0) + 2200u + uint(cells);
@@ -80,7 +88,7 @@ void main() {
   vec3 where = cellHash(id, salt);
   vec2 at = 0.1 + 0.8 * where.xy;
   vec2 g = (vec2(t) + at) * (n / float(cells));
-  ivec2 i0 = ivec2(min(floor(g), vec2(n - 1.0)));
+  ivec2 i0 = ivec2(floor(g));
   vec2 f = g - vec2(i0);
   vec3 unused;
   vec3 d00 = terrainOffset(int(face.x), patchRect.xy, patchRect.z, n, i0, unused);
@@ -93,8 +101,9 @@ void main() {
   if (alt <= relief.z) return;
   // The ground's rise over its run, across four of the grid's steps.
   float run = length(d10 - d00);
-  vec2 grad = vec2(altitudeAt(i0 + ivec2(2, 0)) - altitudeAt(i0 - ivec2(2, 0)),
-                   altitudeAt(i0 + ivec2(0, 2)) - altitudeAt(i0 - ivec2(0, 2))) / (4.0 * run);
+  ivec2 mid = clamp(i0, ivec2(0), ivec2(int(n)));
+  vec2 grad = vec2(altitudeAt(mid + ivec2(2, 0)) - altitudeAt(mid - ivec2(2, 0)),
+                   altitudeAt(mid + ivec2(0, 2)) - altitudeAt(mid - ivec2(0, 2))) / (4.0 * run);
   vec3 dir = normalize(centreHi.xyz + centreLo.xyz + d);
   PlanetPoint pp = PlanetPoint(centreHi.xyz, centreLo.xyz + d);
   PlanetSurface s = PlanetSurface(seed, ocean, craters, maria, volcanoes, dunes, lowlands);

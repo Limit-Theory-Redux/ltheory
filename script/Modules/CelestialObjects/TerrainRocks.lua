@@ -15,8 +15,10 @@ local TIERS = {
 }
 -- Where a size's rocks start to shrink away, as a share of how far they are drawn.
 local SHRINK_FROM = 0.75
--- The atlas: a tile's side (texels), tiles a row, rows; tiles made a frame at most.
-local TILE = 48
+-- The atlas: a tile's border (its neighbours' rocks, whose shade falls on it) and side (texels), tiles a row, rows;
+-- tiles made a frame at most.
+local BORDER = 1
+local TILE = 48 + 2 * BORDER
 local PER_ROW, ROWS = 12, 12
 local SLOTS = PER_ROW * ROWS
 local PER_FRAME = 4
@@ -227,7 +229,7 @@ function TerrainRocks:make(terrain, terrainAtlas)
         if not slot then break end
         local tier = TIERS[s.tier]
         local x, y = slotOrigin(slot)
-        pass:setViewport(x, y, tier.cells, tier.cells)
+        pass:setViewport(x, y, tier.cells + 2 * BORDER, tier.cells + 2 * BORDER)
         local p = pass:alloc(self.paramsType)
         p.face.x, p.face.y, p.face.z, p.face.w = s.face - 1, x, y, tier.cells
         p.patchRect.x, p.patchRect.y, p.patchRect.z, p.patchRect.w = s.firstX, s.firstY, s.spacing, terrain.N
@@ -239,7 +241,7 @@ function TerrainRocks:make(terrain, terrainAtlas)
         p.centreHi.z, p.centreLo.z = split(s.dz)
         p.sizes.x, p.sizes.y = tier.least, tier.most
         p.sizes.z, p.sizes.w = look.rocks or 0, math.max(look.rocksRough or 0, look.rocks or 0)
-        p.place.x, p.place.y = s.ix % 4096, s.iy % 4096
+        p.place.x, p.place.y, p.place.w = s.ix % 4096, s.iy % 4096, math.min(4096, 2 ^ s.level)
         p.place.z = (s.face - 1) * 65536 + math.floor(s.ix / 4096) * 256 + math.floor(s.iy / 4096)
         p.weather.x, p.weather.y = look.ice or 0, climate and mp and mp.hasClimate or 0
         p.weather.z, p.weather.w = mp and mp.climateRelief or 0, mp and mp.season or 0
@@ -303,7 +305,7 @@ function TerrainRocks:draw(pass, terrain, terrainAtlas, f, it)
                 ffi.copy(b.mWorldIT, it, 64)
                 local x, y = slotOrigin(slot)
                 local u = b.drawUser
-                u[0], u[1], u[2] = x + px * cells, y + py * cells, cells
+                u[0], u[1], u[2] = x + BORDER + px * cells, y + BORDER + py * cells, cells
                 -- A salt for their shapes, the same each time they are placed and whichever patch draws them.
                 u[3] = ((d.tile.ix - px) / over * 13 + (d.tile.iy - py) / over * 7 + d.face * 31 + t * 17) % 97
                 u[7] = terrain.pxAngle or 1e-3
@@ -344,28 +346,32 @@ function TerrainRocks.atlas()
     return atlasTex()
 end
 
----A patch's rocks, read now (tests): each { x, y its place over the patch (0..1), size (metres), snow (0..1) }; nil
----if they are not placed.
+---A patch's rocks, read now (tests): each { i, j its cell, x, y its place over the patch (0..1), size (metres), snow
+---(0..1) }; nil if they are not placed.
 ---@param s table an entry of `seen`
----@return { x: number, y: number, size: number, snow: number }[]|nil
-function TerrainRocks:read(s)
+---@param border boolean|nil its border's as well (cells -1 and `cells`), its neighbours' rocks
+---@return { i: integer, j: integer, x: number, y: number, size: number, snow: number }[]|nil
+function TerrainRocks:read(s, border)
     local slot = slotOf(s.tile, s.tier)
     if not slot then return nil end
     local cells = TIERS[s.tier].cells
+    local out = border and BORDER or 0
+    local side = cells + 2 * out
     local x, y = slotOrigin(slot)
-    local bytes = Renderer:readSync(atlas:view(), x, y, cells, cells, TexFormat.RGBA32F)
+    local bytes = Renderer:readSync(atlas:view(), x + BORDER - out, y + BORDER - out, side, side, TexFormat.RGBA32F)
     if bytes:isEmpty() then return nil end
     bytes:rewind()
-    local out = {}
-    for j = 0, cells - 1 do
-        for i = 0, cells - 1 do
+    local rocks = {}
+    for j = -out, cells - 1 + out do
+        for i = -out, cells - 1 + out do
             local cx, cy, size, snow = bytes:readF32(), bytes:readF32(), bytes:readF32(), bytes:readF32()
             if size > 0 then
-                out[#out + 1] = { x = (i + cx) / cells, y = (j + cy) / cells, size = size, snow = snow }
+                rocks[#rocks + 1] = { i = i, j = j, x = (i + cx) / cells, y = (j + cy) / cells, size = size,
+                    snow = snow }
             end
         end
     end
-    return out
+    return rocks
 end
 
 return TerrainRocks
