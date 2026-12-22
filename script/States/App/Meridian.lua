@@ -814,10 +814,11 @@ function Meridian:onWantedChanged(systemId, old, new)
             or (new == 1 and "security will attack on sight, and lawful stations fine you" or "the law is after you")),
             { 1.0, 0.35, 0.3 })
         if old == 0 and ShipVoice.timeSince("contraband_detected") > 2.0 then
-            ShipVoice.play("bounty_on_vessel")
+            ShipVoice.play("security_hostile")
         end
     elseif new == 0 then
         self:notify("You are no longer wanted here.", { 0.6, 0.9, 1.0 })
+        ShipVoice.play("wanted_cleared")
     end
 end
 
@@ -1214,7 +1215,7 @@ function Meridian:onInput(data)
                 self:startGame(pending.seed, pending.scenario)
                 self.startingUp = false
                 LoadingScreen.finish()
-                self:welcome()
+                self:welcome(false)
                 -- The new pilot is on disk from the start
                 self:autosave()
             end

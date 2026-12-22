@@ -361,6 +361,7 @@ function GalaxyMap:claimSystem(state, id)
     Meridian:confirmStandingCost("Claiming " .. name, PlayerFaction:claimStanding(id), function()
         local ok, err = PlayerFaction:claim(id)
         Sfx.play(ok and "ui_confirm" or "ui_error", 0.75)
+        if ok then require("Shared.Audio.ShipVoice").play("system_claimed") end
         Meridian:notify(ok and (name .. " joins " .. PlayerFaction.name .. "!")
             or ("Cannot claim: " .. tostring(err)), ok and PlayerFaction:color() or { 1.0, 0.4, 0.3 })
     end)

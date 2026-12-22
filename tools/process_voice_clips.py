@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Slice and DSP-process the ElevenLabs ship-AI voice recording into 47 OGG clips, plus the later one-line recordings (PICKUPS).
+"""Slice and DSP-process the ElevenLabs ship-AI voice recording into 47 OGG clips, plus the later recordings (PICKUPS).
 
 Requires `ffmpeg` (built with librubberband and libvorbis) and `ffprobe` on PATH.
 
@@ -109,6 +109,17 @@ CLIPS = [
 PICKUP_DIR = os.path.join(REPO_ROOT, "tools/voice-sources")
 PICKUPS = [
     ("destination_reached.mp3", 0.00, 1.76, "destination_reached", "Destination reached."),
+    ("law_and_welcome.mp3", 0.00, 2.29, "security_inbound",       "Warning. Security inbound."),
+    ("law_and_welcome.mp3", 2.76, 5.20, "bounty_hunters_inbound", "Warning. Bounty hunters inbound."),
+    ("law_and_welcome.mp3", 5.73, 8.65, "security_hostile",       "Warning. Local security now hostile."),
+    ("law_and_welcome.mp3", 9.18, 10.58, "wanted_cleared",        "Wanted status cleared."),
+    ("law_and_welcome.mp3", 11.01, 12.34, "target_escaped",       "Target has escaped."),
+    ("law_and_welcome.mp3", 12.96, 15.45, "scanner_activity",     "Caution: scanner activity detected."),
+    # Read straight into the next line: 80 ms apart
+    ("law_and_welcome.mp3", 15.99, 16.86, "system_claimed",       "System claimed."),
+    ("law_and_welcome.mp3", 16.92, 20.06, "garrison_broken",      "Garrison broken. System can now be taken."),
+    ("law_and_welcome.mp3", 20.62, 21.93, "welcome_aboard",       "Welcome aboard, Pilot."),
+    ("law_and_welcome.mp3", 22.45, 24.03, "welcome_back",         "Welcome back, Pilot."),
 ]
 
 
@@ -410,7 +421,9 @@ def main():
             to_wav(args, os.path.join(PICKUP_DIR, name), pickup_wav)
             s0 = max(0.0, t0 - 0.020)
             pickup_samples, pickup_rate = read_wav(pickup_wav)
-            limit = len(pickup_samples) / pickup_rate
+            # A take holding several lines: the tail never runs into the next one
+            later = [p[1] for p in PICKUPS if p[0] == name and p[1] > t0]
+            limit = min(later) - 0.06 if later else len(pickup_samples) / pickup_rate
             s1 = min(limit, max(t1 + 0.045, find_tail(pickup_samples, pickup_rate, t0, t1, limit, args.tail_extend)))
             dur, sz = export_clip(args, fx_chain, pickup_wav, tmp_fx_wav, s0, s1, key)
             total_bytes += sz

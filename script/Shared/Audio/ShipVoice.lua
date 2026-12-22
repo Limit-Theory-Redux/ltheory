@@ -74,6 +74,20 @@ local CLIP_SPEC = {
     outpost_defense_down  = { prio = 3, cd = 8.0,  cue = "alert_hazard" },
     crew_unpaid           = { prio = 2, cd = 10.0, cue = "alert_denied" },
     job_complete          = { prio = 2, cd = 4.0,  cue = "alert_chime" },
+    security_inbound      = { prio = 3, cd = 10.0, cue = "alert_hazard" },
+    bounty_hunters_inbound = { prio = 3, cd = 10.0, cue = "alert_hazard" },
+    security_hostile      = { prio = 3, cd = 8.0,  cue = "alert_warning" },
+    wanted_cleared        = { prio = 2, cd = 6.0,  cue = "alert_chime" },
+    target_escaped        = { prio = 2, cd = 4.0,  cue = "alert_denied" },
+    scanner_activity      = { prio = 2, cd = 20.0, cue = "alert_warning" },
+
+    -- Factions & Territory
+    system_claimed        = { prio = 2, cd = 4.0,  cue = "alert_chime" },
+    garrison_broken       = { prio = 2, cd = 6.0,  cue = "alert_chime" },
+
+    -- Greetings
+    welcome_aboard        = { prio = 1, cd = 5.0,  cue = "alert_chime" },
+    welcome_back          = { prio = 1, cd = 5.0,  cue = "alert_chime" },
 }
 
 local MAX_QUEUE      = 2    -- max pending lines behind the active one
