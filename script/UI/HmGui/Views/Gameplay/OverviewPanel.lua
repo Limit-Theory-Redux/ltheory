@@ -1,4 +1,3 @@
-local Cache = require("Render.Cache")
 local UIMouse = require("Input.UIMouse")
 local ControlsHelp = require("Input.ControlsHelp")
 local GeneralActions = require("Input.ActionBindings.GeneralActions")
@@ -106,14 +105,6 @@ local same = SystemOverview.same
 ---@type fun()
 local drawBrief -- below
 
----@param value string
----@param limit integer
----@return string
-local function clip(value, limit)
-    if #value <= limit then return value end
-    return value:sub(1, limit - 2) .. ".."
-end
-
 ---@param entry OverviewEntry
 ---@return Color its icon's tint
 local function colorOf(entry)
@@ -137,20 +128,13 @@ local function autopilotTarget()
     return nil
 end
 
----@param size number
----@param name string|nil
----@return Font
-local function font(size, name)
-    return Cache.Font(name or "Roboto", size)
-end
-
 --- A text in a column of fixed width, aligned in it. The width is on a
 --- container around the text, as the Button does it: the column holds its
 --- width whatever the text's length.
 ---@type fun(marker: string, entry: OverviewEntry, maxChars: integer, width: number, color: Color, size: number)
 local nameCell
 local function cell(value, width, color, size, align)
-    E.cell(value, width, font(size), color, align)
+    E.cell(value, width, E.font(size), color, align)
 end
 
 --- The name column: what is pointed at it, then (a ship with a bounty on
@@ -167,7 +151,7 @@ nameCell = function(marker, entry, _maxChars, width, color, size)
         cell(marker .. entry.name, width, color, size)
         return
     end
-    local f = font(size)
+    local f = E.font(size)
     local markerW = marker ~= "" and (f:getSize(marker).z + 4) or 0
     local badgeW = (size + 2) + 4
     local availW = math.max(16, width - markerW - badgeW)
@@ -441,6 +425,7 @@ local function drawFilters(modal)
             Gui:beginStackContainer()
             Gui:setFixedWidth(chipWidth)
             Gui:setPadding(4, 3)
+            Gui:setClipping(true)
             local hover = Gui:isMouseOver(FocusType.Mouse)
             if hover then over = category end
             local held = dragging == category
@@ -452,8 +437,10 @@ local function drawFilters(modal)
                 Gui:setBorderWidth(1)
                 Gui:setBorderColor(held and DIM or (dropTarget and ACCENT or C.tealSoft))
             end
-            Gui:text(clip(string.format("%s %d", SystemOverview.CATEGORY_NAMES[category],
-                SystemOverview.counts[category] or 0), 15), font(12),
+            local chipFont = E.font(12)
+            local chipText = string.format("%s %d", SystemOverview.CATEGORY_NAMES[category],
+                SystemOverview.counts[category] or 0)
+            Gui:text(E.truncate(chipText, chipFont, math.max(16, chipWidth - 8)), chipFont,
                 (on and not held) and WHITE or DIM)
             Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
             Gui:endContainer()

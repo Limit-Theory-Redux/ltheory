@@ -27,13 +27,16 @@ local HULL_BAD = E.color.hostile
 
 local WIDTH = 300
 
----@param str string|number|nil
----@param max integer
+--- Truncate `dynamic` with `EdgeStyle.truncate` while preserving `prefix` and `suffix` within `WIDTH`.
+---@param prefix string
+---@param dynamic string
+---@param suffix string
+---@param font Font
 ---@return string
-local function clip(str, max)
-    local s = tostring(str or "")
-    if #s <= max then return s end
-    return s:sub(1, max - 1) .. "…"
+local function fitWithSuffix(prefix, dynamic, suffix, font)
+    local fixedW = math.ceil(font:getSize(prefix .. suffix).z)
+    local availW = math.max(16, WIDTH - fixedW)
+    return prefix .. E.truncate(dynamic, font, availW) .. suffix
 end
 
 local function formatClock(seconds)
@@ -48,7 +51,7 @@ end
 local function contractStatus(game, k)
     if k.ready then
         local _, label = ContractBoard.handInAt(k)
-        return "Done: hand it in at " .. clip(label or "?", 24), HULL_OK
+        return "Done: hand it in at " .. (label or "?"), HULL_OK
     end
     if k.kind == "escort" then
         local c = k.record and k.record.convoy
@@ -64,7 +67,10 @@ local function contractStatus(game, k)
         else
             local remStr = (c.remaining and c.remaining > 0)
                 and (" · " .. UniverseScaleConfig:formatDistance(c.remaining)) or ""
-            return "Escorting → " .. clip(dest, 22) .. remStr, HULL_OK
+            if remStr ~= "" then
+                return fitWithSuffix("Escorting → ", dest, remStr, E.font(12)), HULL_OK
+            end
+            return "Escorting → " .. dest, HULL_OK
         end
     elseif ContractBoard.isMark(k.kind) then
         if k.record and not k.record.dead and not k.record.removed then
@@ -74,7 +80,7 @@ local function contractStatus(game, k)
     elseif k.kind == "survey" then
         local prog = k.progress or 0
         local goal = k.goal or #(k.surveySystems or {})
-        return string.format("Survey %d / %d systems · %s", prog, goal, clip(k.issuerLabel or "?", 18)), SHIELD
+        return string.format("Survey %d / %d systems · %s", prog, goal, k.issuerLabel or "?"), SHIELD
     elseif ContractBoard.carries(k.kind) then
         local hold = PlayerCargo:get()
         local have = k.itemId and hold:count(k.itemId) or 0
@@ -84,18 +90,18 @@ local function contractStatus(game, k)
             dest = dest .. ", " .. destSystem.name
         end
         if have < (k.units or 0) then
-            return string.format("Missing cargo (%d/%d) · %s", have, k.units or 0, clip(dest, 18)), HULL_BAD
+            return string.format("Missing cargo (%d/%d) · %s", have, k.units or 0, dest), HULL_BAD
         end
-        return "Deliver → " .. clip(dest, 30), SHIELD
+        return "Deliver → " .. dest, SHIELD
     else
         local hold = PlayerCargo:get()
         local have = k.itemId and hold:count(k.itemId) or 0
         local need = k.units or 0
         local issuer = k.issuerLabel or "?"
         if have >= need then
-            return "Ready — return to " .. clip(issuer, 22), HULL_OK
+            return "Ready — return to " .. issuer, HULL_OK
         end
-        return string.format("%d / %d in hold · %s", have, need, clip(issuer, 20)), DIM
+        return string.format("%d / %d in hold · %s", have, need, issuer), DIM
     end
 end
 
@@ -127,18 +133,16 @@ local function renderContracts(game)
         Gui:setFixedWidth(WIDTH)
         Gui:setSpacing(2)
 
-        Gui:beginStackContainer()
-        Gui:setFixedWidth(WIDTH)
-        Gui:text(clip(k.title or "Contract", 30), E.font(E.type.body, "medium"), titleColor)
-        Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
-        if left then
-            local tc = left < 120 and HULL_BAD or (left < 300 and HULL_LOW or DIM)
-            Gui:text(formatClock(left), E.mono(E.type.mono), tc)
-            Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
-        end
-        Gui:endContainer()
+        local clockText = left and formatClock(left) or nil
+        local clockColor = left and (left < 120 and HULL_BAD or (left < 300 and HULL_LOW or DIM)) or DIM
+        E.splitRow(WIDTH, k.title or "Contract", clockText, {
+            leftFont = E.font(E.type.body, "medium"),
+            leftColor = titleColor,
+            rightFont = E.mono(E.type.mono),
+            rightColor = clockColor,
+        })
 
-        Gui:text(statusText, E.font(12), statusColor)
+        E.cell(statusText, WIDTH, E.font(12), statusColor)
         Gui:endContainer()
     end
 
@@ -163,13 +167,16 @@ local function bountyStatus(game, k)
         if seen and seen.kind == "lead" then
             local mins = math.floor((seen.age or 0) / 60)
             local ago = mins < 1 and "just now" or string.format("%d min ago", mins)
-            return clip(string.format("Last seen %s · %s", ago, seen.source or "report"), 40), HULL_LOW
+            return string.format("Last seen %s · %s", ago, seen.source or "report"), HULL_LOW
         end
         return "In this system", HULL_BAD
     end
     local jumps = BountyBoard.jumpsBetween(game.galaxy, game.currentSystemId, k.systemId)
-    return string.format("In %s%s", clip(k.systemName or "?", 22),
-        jumps and string.format(" · %d jump%s", jumps, jumps == 1 and "" or "s") or ""), DIM
+    local jumpSuffix = jumps and string.format(" · %d jump%s", jumps, jumps == 1 and "" or "s") or ""
+    if jumpSuffix ~= "" then
+        return fitWithSuffix("In ", k.systemName or "?", jumpSuffix, E.font(12)), DIM
+    end
+    return "In " .. (k.systemName or "?"), DIM
 end
 
 --- The bounties taken, under the contracts: name (with its badge), time
@@ -201,23 +208,27 @@ local function renderBounties(game)
         Gui:setFixedWidth(WIDTH)
         Gui:setSpacing(2)
 
-        Gui:beginStackContainer()
-        Gui:setFixedWidth(WIDTH)
-        Gui:beginHorizontalContainer()
-        Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
-        Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
-        Gui:setSpacing(6)
-        BountyBadge.gui(13, k.tier)
-        Gui:text(clip(string.format("'%s'", k.callsign or "?"), 28), E.font(E.type.body, "medium"), E.rgb(tc, 1))
-        Gui:endContainer()
-        if left then
-            local lc = left < 120 and HULL_BAD or (left < 300 and HULL_LOW or DIM)
-            Gui:text(formatClock(left), E.mono(E.type.mono), lc)
-            Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
-        end
-        Gui:endContainer()
+        local clockText = left and formatClock(left) or nil
+        local clockColor = left and (left < 120 and HULL_BAD or (left < 300 and HULL_LOW or DIM)) or DIM
+        local callsign = string.format("'%s'", k.callsign or "?")
+        local badgeColor = E.rgb(tc, 1)
+        E.splitRow(WIDTH, function(availW)
+            local f = E.font(E.type.body, "medium")
+            Gui:beginHorizontalContainer()
+            Gui:setFixedWidth(availW)
+            Gui:setClipping(true)
+            Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
+            Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
+            Gui:setSpacing(6)
+            BountyBadge.gui(13, k.tier)
+            Gui:text(E.truncate(callsign, f, math.max(16, availW - 19)), f, badgeColor)
+            Gui:endContainer()
+        end, clockText, {
+            rightFont = E.mono(E.type.mono),
+            rightColor = clockColor,
+        })
 
-        Gui:text(statusText, E.font(12), statusColor)
+        E.cell(statusText, WIDTH, E.font(12), statusColor)
         Gui:endContainer()
     end
 

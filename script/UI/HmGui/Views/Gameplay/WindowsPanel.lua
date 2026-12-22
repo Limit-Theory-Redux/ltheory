@@ -85,26 +85,23 @@ end
 
 --- A row: `left` on the left, `right` on the right, across `width`.
 local function row(left, right, width, leftFont, leftColor, rightFont, rightColor)
-    Gui:beginStackContainer()
-    Gui:setFixedWidth(width or INNER)
-    Gui:text(left, leftFont or E.font(13), leftColor or C.sub)
-    Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
-    Gui:text(right, rightFont or E.mono(12), rightColor or C.text)
-    Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
-    Gui:endContainer()
+    E.splitRow(width or INNER, left, right, {
+        leftFont = leftFont or E.font(13),
+        leftColor = leftColor or C.sub,
+        rightFont = rightFont or E.mono(12),
+        rightColor = rightColor or C.text,
+    })
 end
 
 --- A row of small caps labels, left and right.
 local function labels(left, right)
-    Gui:beginStackContainer()
-    Gui:setFixedWidth(INNER)
-    E.label(left)
-    Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
-    if right then
-        E.label(right)
-        Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
-    end
-    Gui:endContainer()
+    local f = E.font(E.type.label, "medium")
+    E.splitRow(INNER, string.upper(left), right and string.upper(right) or nil, {
+        leftFont = f,
+        leftColor = C.dim,
+        rightFont = f,
+        rightColor = C.dim,
+    })
 end
 
 --- A box with a hairline border (dashed look: fainter) around `body`.
@@ -361,11 +358,9 @@ local function inventory(_)
                 menuFor = r
             end
         end
-        local rawName = r.item.displayName
-        local name = #rawName > 26 and (rawName:sub(1, 24) .. "..") or rawName
         local tierCol = ItemTiers.colorOf(r.item) or C.text
         local rowVol = math.floor((r.item.volume or r.item.mass or 0) * r.units + 0.5)
-        E.cell(name, nameW, E.font(E.type.body), tierCol)
+        E.cell(r.item.displayName, nameW, E.font(E.type.body), tierCol)
         E.cell(thousands(r.units), numColW, E.mono(E.type.mono), C.sub, AlignHorizontal.Right)
         E.cell(thousands(rowVol) .. " m³", numColW, E.mono(E.type.mono), C.sub, AlignHorizontal.Right)
         E.cell(thousands((r.item.startEquilibriumPrice or 0) * r.units), numColW, E.mono(E.type.mono), C.sub,
@@ -462,9 +457,8 @@ local function shipTab(game)
             local s = slots[j]
             card(cardW, s.name and (s.weapon and C.tealSoft or C.edge) or C.hairSoft, function()
                 E.label(s.label, s.name and s.weapon and C.teal or C.dim)
-                local rawName = s.name or "Empty"
-                local name = #rawName > 22 and (rawName:sub(1, 20) .. "..") or rawName
-                Gui:text(name, E.font(14, s.name and "medium" or "regular"), s.name and C.text or C.dim)
+                E.cell(s.name or "Empty", cardW - 24, E.font(14, s.name and "medium" or "regular"),
+                    s.name and C.text or C.dim)
             end)
         end
         Gui:endContainer()
@@ -552,13 +546,12 @@ local function standings(_game)
         Gui:setSpacing(4)
         row(Factions.name(faction), string.format("%+.2f", value), INNER, E.font(13, "medium"), C.text,
             E.mono(12), col)
-        Gui:beginStackContainer()
-        Gui:setFixedWidth(INNER)
-        Gui:text(r.note, E.font(E.type.caption), C.dim)
-        Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
-        E.label(state, col)
-        Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
-        Gui:endContainer()
+        E.splitRow(INNER, r.note, string.upper(state), {
+            leftFont = E.font(E.type.caption),
+            leftColor = C.dim,
+            rightFont = E.font(E.type.label, "medium"),
+            rightColor = col,
+        })
         standingTrack(value, col)
         Gui:endContainer()
     end
@@ -604,43 +597,56 @@ local function career(_game)
             end
 
             -- Name + expand indicator, and a pip per rank
-            Gui:beginStackContainer()
-            Gui:setFixedWidth(INNER - 24)
-            Gui:beginHorizontalContainer()
-            Gui:setSpacing(6)
-            Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
-            Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
-            Gui:text(expanded and "▾" or "▸", E.font(E.type.caption), expanded and col or C.dim)
-            Gui:text(tr.name, E.font(14, "medium"), C.text)
-            Gui:endContainer()
-            Gui:beginHorizontalContainer()
-            Gui:setSpacing(3)
-            Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
-            for i = 1, tr.maxRank do
-                Gui:beginStackContainer()
-                Gui:setFixedSize(14, 4)
-                Gui:setBackgroundColor(i <= tr.rank and col or C.track)
+            local pipsW = tr.maxRank * 14 + math.max(0, tr.maxRank - 1) * 3
+            E.splitRow(INNER - 24, function(availW)
+                local arrowFont = E.font(E.type.caption)
+                local nameFont = E.font(14, "medium")
+                local arrowText = expanded and "▾" or "▸"
+                local arrowW = math.ceil(arrowFont:getSize(arrowText).z) + 6
+                Gui:beginHorizontalContainer()
+                Gui:setFixedWidth(availW)
+                Gui:setClipping(true)
+                Gui:setSpacing(6)
+                Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
+                Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
+                Gui:text(arrowText, arrowFont, expanded and col or C.dim)
+                Gui:text(E.truncate(tr.name, nameFont, math.max(16, availW - arrowW)), nameFont, C.text)
                 Gui:endContainer()
-            end
-            Gui:endContainer()
-            Gui:endContainer()
+            end, function()
+                Gui:beginHorizontalContainer()
+                Gui:setSpacing(3)
+                Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
+                for i = 1, tr.maxRank do
+                    Gui:beginStackContainer()
+                    Gui:setFixedSize(14, 4)
+                    Gui:setBackgroundColor(i <= tr.rank and col or C.track)
+                    Gui:endContainer()
+                end
+                Gui:endContainer()
+            end, { rightWidth = pipsW })
 
             local unit = tr.unit or "XP"
             local xpText = tr.nextXp and string.format("%d / %d %s", tr.xp, tr.nextXp, unit)
                 or string.format("%d %s · max", tr.xp, unit)
-            Gui:beginStackContainer()
-            Gui:setFixedWidth(INNER - 24)
-            Gui:beginHorizontalContainer()
-            Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
-            Gui:text(tr.title, E.font(12), col)
-            Gui:text(string.format(" · rank %d of %d", tr.rank, tr.maxRank), E.font(12), C.dim)
-            Gui:endContainer()
-            Gui:text(xpText, E.mono(E.type.mono), C.dim)
-            Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
-            Gui:endContainer()
+            local rankSuffix = string.format(" · rank %d of %d", tr.rank, tr.maxRank)
+            E.splitRow(INNER - 24, function(availW)
+                local f = E.font(12)
+                local suffixW = math.ceil(f:getSize(rankSuffix).z)
+                local titleW = math.max(16, availW - suffixW)
+                Gui:beginHorizontalContainer()
+                Gui:setFixedWidth(availW)
+                Gui:setClipping(true)
+                Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
+                Gui:text(E.truncate(tr.title, f, titleW), f, col)
+                Gui:text(rankSuffix, f, C.dim)
+                Gui:endContainer()
+            end, xpText, {
+                rightFont = E.mono(E.type.mono),
+                rightColor = C.dim,
+            })
             local f = tr.nextXp and tr.xp / math.max(1, tr.nextXp) or 1
             E.bar(f, INNER - 24, col)
-            Gui:text(tr.perk, E.font(12), C.sub)
+            E.para(tr.perk, E.font(12), C.sub, INNER - 24)
 
             if expanded then
                 Gui:beginStackContainer()
@@ -654,13 +660,12 @@ local function career(_game)
                 end
 
                 if tr.bountyPrice and tr.bountyPrice > 0 then
-                    Gui:beginStackContainer()
-                    Gui:setFixedWidth(INNER - 24)
-                    E.label("Price on your head")
-                    Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
-                    Gui:text(thousands(tr.bountyPrice) .. " cr", E.mono(12), col)
-                    Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
-                    Gui:endContainer()
+                    E.splitRow(INNER - 24, "PRICE ON YOUR HEAD", thousands(tr.bountyPrice) .. " cr", {
+                        leftFont = E.font(E.type.label, "medium"),
+                        leftColor = C.dim,
+                        rightFont = E.mono(12),
+                        rightColor = col,
+                    })
                 end
 
                 if tr.ranks and #tr.ranks > 0 then
@@ -674,17 +679,23 @@ local function career(_game)
                         Gui:beginVerticalContainer()
                         Gui:setFixedWidth(INNER - 24)
                         Gui:setSpacing(1)
-                        Gui:beginStackContainer()
-                        Gui:setFixedWidth(INNER - 24)
-                        Gui:beginHorizontalContainer()
-                        Gui:setSpacing(5)
-                        Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
-                        Gui:text(mark, E.mono(E.type.mono), titleCol)
-                        Gui:text(string.format("%d. %s", rd.rank, rd.title), E.font(E.type.caption, isCur and "medium" or nil), titleCol)
-                        Gui:endContainer()
-                        Gui:text(string.format("%s %s", thousands(rd.xp), unit), E.mono(E.type.mono), isCur and col or C.dim)
-                        Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
-                        Gui:endContainer()
+                        E.splitRow(INNER - 24, function(availW)
+                            local markFont = E.mono(E.type.mono)
+                            local rankFont = E.font(E.type.caption, isCur and "medium" or nil)
+                            local markW = math.ceil(markFont:getSize(mark).z) + 5
+                            Gui:beginHorizontalContainer()
+                            Gui:setFixedWidth(availW)
+                            Gui:setClipping(true)
+                            Gui:setSpacing(5)
+                            Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
+                            Gui:text(mark, markFont, titleCol)
+                            Gui:text(E.truncate(string.format("%d. %s", rd.rank, rd.title), rankFont,
+                                math.max(16, availW - markW)), rankFont, titleCol)
+                            Gui:endContainer()
+                        end, string.format("%s %s", thousands(rd.xp), unit), {
+                            rightFont = E.mono(E.type.mono),
+                            rightColor = isCur and col or C.dim,
+                        })
                         if rd.perk and rd.perk ~= "" then
                             E.para("   " .. rd.perk, E.font(E.type.caption), perkCol, INNER - 24)
                         end
@@ -737,18 +748,15 @@ local function holdings(game)
         local flown = ship == active
         local hull = PlayerFleet.hullOf(ship)
         card(INNER, flown and C.tealSoft or C.hair, function()
-            Gui:beginStackContainer()
-            Gui:setFixedWidth(INNER - 24)
-            Gui:text(ship.name, E.font(14, "medium"), C.text)
-            Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
-            if flown then
-                E.label("Active", C.teal)
-                Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
-            end
-            Gui:endContainer()
+            E.splitRow(INNER - 24, ship.name, flown and "ACTIVE" or nil, {
+                leftFont = E.font(14, "medium"),
+                leftColor = C.text,
+                rightFont = E.font(E.type.label, "medium"),
+                rightColor = C.teal,
+            })
             local where = flown and ("in flight" .. (system and (" · " .. system.name) or ""))
                 or ("parked · " .. WindowsPanel.resolveStationName(game, ship.stationKey))
-            Gui:text(string.format("%s · %s", hull and hull.displayName or "?", where), E.font(12), C.dim)
+            E.para(string.format("%s · %s", hull and hull.displayName or "?", where), E.font(12), C.dim, INNER - 24)
         end)
     end
 

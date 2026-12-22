@@ -56,12 +56,7 @@ end
 --- The press being followed: { slot, x, y, dragging }.
 local press = nil
 
----@param name string
----@return string the name, short enough to fit a slot
-local function clip(name)
-    if #name <= 13 then return name end
-    return name:sub(1, 12) .. "."
-end
+local SLOT_INNER_W = W - 8 -- 76px inside an 84px slot
 
 --- One slot: its key, what is in it, and a line along its foot -- teal
 --- while it runs, filling as it cycles or cools. Returns whether the
@@ -82,6 +77,7 @@ end
 local function drawSlot(index, info, highlight)
     Gui:beginStackContainer()
     Gui:setFixedSize(W, H)
+    Gui:setClipping(true)
     local hover = Gui:isMouseOver(FocusType.Mouse)
     Gui:setBackgroundColor((highlight or (hover and (press or info))) and C.hover or C.none)
 
@@ -92,11 +88,20 @@ local function drawSlot(index, info, highlight)
     Gui:setSpacing(4)
     Gui:text(tostring(index), E.mono(E.type.mono, true), info and info.active and C.teal or C.sub)
     if info then
-        local label = clip(info.name)
+        local labelFont = E.font(12, "medium")
+        local labelColor = info.active and C.teal or (info.ready and C.text or C.dim)
         if info.remaining and info.remaining > 0.05 then
-            label = string.format("%s %.0fs", clip(info.name):sub(1, 9), math.ceil(info.remaining))
+            local cdText = string.format("%.0fs", math.ceil(info.remaining))
+            local cdSuffix = " " .. cdText
+            local cdW = math.ceil(labelFont:getSize(cdSuffix).z)
+            local nameW = math.max(0, SLOT_INNER_W - cdW)
+            local label = nameW >= math.ceil(labelFont:getSize("…").z)
+                and (E.truncate(info.name, labelFont, nameW) .. cdSuffix)
+                or cdText
+            E.cell(label, SLOT_INNER_W, labelFont, labelColor, AlignHorizontal.Center)
+        else
+            E.cell(info.name, SLOT_INNER_W, labelFont, labelColor, AlignHorizontal.Center)
         end
-        Gui:text(label, E.font(12, "medium"), info.active and C.teal or (info.ready and C.text or C.dim))
     else
         Gui:text("—", E.font(12, "medium"), C.dim)
     end

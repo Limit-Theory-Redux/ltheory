@@ -239,18 +239,20 @@ function AckAlertsPanel.render()
 
         if a.kind == "loot" then
             for _, entry in ipairs(a.items or {}) do
-                Gui:beginStackContainer()
-                Gui:setFixedWidth(WIDTH - 23)
-                Gui:beginHorizontalContainer()
-                Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
-                ItemTooltip.link(entry.id, { font = "RobotoMedium", size = 12, maxChars = 32 })
-                Gui:endContainer()
-                Gui:text("×" .. tostring(entry.units), E.mono(12), C.sub)
-                Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
-                Gui:endContainer()
+                E.splitRow(WIDTH - 23, function(availW)
+                    Gui:beginHorizontalContainer()
+                    Gui:setFixedWidth(availW)
+                    Gui:setClipping(true)
+                    Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
+                    ItemTooltip.link(entry.id, { font = "RobotoMedium", size = 12, maxChars = 32 })
+                    Gui:endContainer()
+                end, "×" .. tostring(entry.units), {
+                    rightFont = E.mono(12),
+                    rightColor = C.sub,
+                })
             end
             if a.extra and a.extra ~= "" then
-                Gui:text(a.extra, E.font(E.type.caption), C.gold)
+                E.para(a.extra, E.font(E.type.caption), C.gold, WIDTH - 23)
             end
         end
 

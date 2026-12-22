@@ -253,6 +253,102 @@ function EdgeStyle.cell(s, width, font, color, align)
     Gui:endContainer()
 end
 
+---@class (exact) EdgeSplitRowOpts
+---@field gap number|nil horizontal spacing between left and right slots (default 8)
+---@field height number|nil optional fixed row height
+---@field leftFont Font|nil font when `left` is a string (default `EdgeStyle.font(EdgeStyle.type.body)`)
+---@field leftColor Color|nil color when `left` is a string (default `EdgeStyle.color.text`)
+---@field rightFont Font|nil font when `right` is a string (default `EdgeStyle.mono(EdgeStyle.type.mono)`)
+---@field rightColor Color|nil color when `right` is a string (default `EdgeStyle.color.sub`)
+---@field rightWidth number|nil reserved width for right slot (required when `right` is a function; measured from `right` when string)
+---@field minLeftWidth number|nil minimum width reserved for left slot (default 24)
+---@field alignVertical integer|nil AlignVertical for children (default `AlignVertical.Center`)
+
+--- A clipped split row `width` wide: reserves right-side space for a value,
+--- timer, badge, or action control and clips/truncates the left side with
+--- `EdgeStyle.truncate` so left and right content never collide.
+--- `left` may be a string or `fun(availW: number)`; `right` may be a string,
+--- `fun(rightW: number)`, or `nil`.
+---@param width number
+---@param left string|(fun(availW: number))|nil
+---@param right string|(fun(rightW: number))|nil
+---@param opts EdgeSplitRowOpts|nil
+function EdgeStyle.splitRow(width, left, right, opts)
+    local totalW = math.max(0, width)
+    local gap = opts and opts.gap or 8
+    local height = opts and opts.height or nil
+    local alignV = opts and opts.alignVertical or AlignVertical.Center
+    local minLeft = math.min(totalW, opts and opts.minLeftWidth or 24)
+
+    ---@type Font|nil
+    local rightFont = nil
+    ---@type number
+    local rightW = 0
+    local optRightW = opts and opts.rightWidth or nil
+    if type(right) == "string" then
+        rightFont = opts and opts.rightFont or EdgeStyle.mono(EdgeStyle.type.mono)
+        local requested = optRightW or (right ~= "" and math.ceil(rightFont:getSize(right).z) or 0)
+        if requested > 0 then
+            rightW = math.min(requested, math.max(0, totalW - minLeft - gap))
+        end
+    elseif optRightW and optRightW > 0 then
+        rightW = math.min(optRightW, math.max(0, totalW - minLeft - gap))
+    end
+
+    local usedGap = rightW > 0 and math.min(gap, math.max(0, totalW - rightW)) or 0
+    local leftW = math.max(0, totalW - rightW - usedGap)
+
+    Gui:beginHorizontalContainer()
+    if height then
+        Gui:setFixedSize(totalW, height)
+    else
+        Gui:setFixedWidth(totalW)
+    end
+    Gui:setClipping(true)
+    Gui:setChildrenAlignment(AlignHorizontal.Left, alignV)
+
+    Gui:beginStackContainer()
+    if height then
+        Gui:setFixedSize(leftW, height)
+    else
+        Gui:setFixedWidth(leftW)
+    end
+    Gui:setClipping(true)
+    Gui:setChildrenAlignment(AlignHorizontal.Left, alignV)
+    if type(left) == "function" then
+        left(leftW)
+    elseif type(left) == "string" and left ~= "" then
+        local leftFont = opts and opts.leftFont or EdgeStyle.font(EdgeStyle.type.body)
+        local leftColor = opts and opts.leftColor or EdgeStyle.color.text
+        Gui:text(EdgeStyle.truncate(left, leftFont, leftW), leftFont, leftColor)
+        Gui:setAlignment(AlignHorizontal.Left, alignV)
+    end
+    Gui:endContainer()
+
+    if rightW > 0 then
+        if usedGap > 0 then EdgeStyle.gap(usedGap, 1) end
+        Gui:beginStackContainer()
+        if height then
+            Gui:setFixedSize(rightW, height)
+        else
+            Gui:setFixedWidth(rightW)
+        end
+        Gui:setClipping(true)
+        Gui:setChildrenAlignment(AlignHorizontal.Right, alignV)
+        if type(right) == "function" then
+            right(rightW)
+        elseif type(right) == "string" and right ~= "" then
+            local rFont = rightFont or EdgeStyle.mono(EdgeStyle.type.mono)
+            local rColor = opts and opts.rightColor or EdgeStyle.color.sub
+            Gui:text(EdgeStyle.truncate(right, rFont, rightW), rFont, rColor)
+            Gui:setAlignment(AlignHorizontal.Right, alignV)
+        end
+        Gui:endContainer()
+    end
+
+    Gui:endContainer()
+end
+
 --- A one pixel rule `width` wide (or as wide as its container).
 ---@param width number|nil
 ---@param color Color|nil

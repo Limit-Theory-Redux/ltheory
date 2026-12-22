@@ -97,10 +97,12 @@ local function chapterRow(ch, width, active)
     elseif hover then
         Gui:setBackgroundColor(C.hover)
     end
-    Gui:text(ch.title, E.font(13, "medium"), open and C.text or C.dim)
-    Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
-    Gui:text(status, E.font(12), statusColor)
-    Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
+    E.splitRow(math.max(0, width - 20), ch.title, status, {
+        leftFont = E.font(13, "medium"),
+        leftColor = open and C.text or C.dim,
+        rightFont = E.font(12),
+        rightColor = statusColor,
+    })
     Gui:endContainer()
     return hover and Input:mouse():isPressed(MouseControl.Left) or false
 end
@@ -129,42 +131,55 @@ local function taskRow(game, t, width, open)
     Gui:setFixedWidth(width)
     Gui:setSpacing(3)
 
-    Gui:beginStackContainer()
-    Gui:setFixedWidth(width)
-    Gui:beginHorizontalContainer()
-    Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
-    Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
-    Gui:setSpacing(10)
-    Gui:beginStackContainer()
-    Gui:setFixedSize(8, 8)
-    Gui:setBackgroundColor(isClaimed and C.friendly or (done and C.teal or C.track))
-    Gui:endContainer()
-    Gui:text(t.text, E.font(13, done and "regular" or "medium"), isClaimed and C.dim or C.text)
-    if t.goal > 1 and not done then Gui:text(string.format("%d / %d", n, t.goal), E.mono(E.type.mono), C.dim) end
-    Gui:endContainer()
-    if done and not isClaimed and open then
-        Gui:beginStackContainer()
-        Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
-        if E.rowButton("CLAIM", btnW, true) then
-            local ok, why = Academy:claimTask(game, t.id)
-            claimed(game, ok, why, Academy.rewardText(t.credits, t.items))
+    local showClaim = done and not isClaimed and open
+    local claimedFont = E.font(12)
+    local rightW = showClaim and btnW or (isClaimed and math.ceil(claimedFont:getSize("Claimed").z) or 0)
+    ---@type (fun(rightW: number))|nil
+    local rightFn = nil
+    if showClaim then
+        rightFn = function()
+            if E.rowButton("CLAIM", btnW, true) then
+                local ok, why = Academy:claimTask(game, t.id)
+                claimed(game, ok, why, Academy.rewardText(t.credits, t.items))
+            end
         end
-        Gui:endContainer()
     elseif isClaimed then
         -- (as tall as the button it replaces: the row does not move)
-        Gui:beginStackContainer()
-        Gui:setFixedHeight(20)
-        Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
-        Gui:setChildrenAlignment(AlignHorizontal.Right, AlignVertical.Center)
-        Gui:text("Claimed", E.font(12), C.friendly)
-        Gui:endContainer()
+        rightFn = function()
+            Gui:beginStackContainer()
+            Gui:setFixedHeight(20)
+            Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
+            Gui:setChildrenAlignment(AlignHorizontal.Right, AlignVertical.Center)
+            Gui:text("Claimed", claimedFont, C.friendly)
+            Gui:endContainer()
+        end
     end
-    Gui:endContainer()
+
+    local counterText = (t.goal > 1 and not done) and string.format("%d / %d", n, t.goal) or nil
+    E.splitRow(width, function(availW)
+        local textFont = E.font(13, done and "regular" or "medium")
+        local counterFont = E.mono(E.type.mono)
+        local counterW = counterText and (math.ceil(counterFont:getSize(counterText).z) + 10) or 0
+        local textW = math.max(16, availW - 18 - counterW)
+        Gui:beginHorizontalContainer()
+        Gui:setFixedWidth(availW)
+        Gui:setClipping(true)
+        Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
+        Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
+        Gui:setSpacing(10)
+        Gui:beginStackContainer()
+        Gui:setFixedSize(8, 8)
+        Gui:setBackgroundColor(isClaimed and C.friendly or (done and C.teal or C.track))
+        Gui:endContainer()
+        Gui:text(E.truncate(t.text, textFont, textW), textFont, isClaimed and C.dim or C.text)
+        if counterText then Gui:text(counterText, counterFont, C.dim) end
+        Gui:endContainer()
+    end, rightFn, { rightWidth = rightW })
 
     Gui:beginVerticalContainer()
     Gui:setPaddingLeft(18)
     Gui:setSpacing(2)
-    Gui:text("Reward: " .. Academy.rewardText(t.credits, t.items), E.font(E.type.caption), C.dim)
+    para("Reward: " .. Academy.rewardText(t.credits, t.items), E.font(E.type.caption), C.dim, math.max(24, width - 18))
     if not done and t.hint and open then
         holders[t.id] = holders[t.id] or {}
         RichText.paragraph(t.hint, "Roboto", 12, C.sub, width - 18, holders[t.id])
@@ -192,34 +207,32 @@ function AcademyView.chapterDetail(game, width)
 
     -- The chapter's own reward
     E.hairline(width)
-    Gui:beginStackContainer()
-    Gui:setFixedWidth(width)
-    Gui:beginVerticalContainer()
-    Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
-    Gui:setSpacing(2)
-    E.label("Chapter reward")
-    Gui:text(Academy.rewardText(ch.reward.credits, ch.reward.items, ch.reward.blueprintRuns), E.font(12),
-        Academy.claimed[ch.id] and C.dim or C.gold)
-    Gui:endContainer()
-    if Academy.claimed[ch.id] then
-        -- (as tall as the button it replaces: the row does not move)
-        Gui:beginStackContainer()
-        Gui:setFixedHeight(20)
-        Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
-        Gui:setChildrenAlignment(AlignHorizontal.Right, AlignVertical.Center)
-        Gui:text("Claimed", E.font(12), C.friendly)
+    E.splitRow(width, function(availW)
+        Gui:beginVerticalContainer()
+        Gui:setFixedWidth(availW)
+        Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
+        Gui:setSpacing(2)
+        E.label("Chapter reward")
+        para(Academy.rewardText(ch.reward.credits, ch.reward.items, ch.reward.blueprintRuns), E.font(12),
+            Academy.claimed[ch.id] and C.dim or C.gold, availW)
         Gui:endContainer()
-    else
-        Gui:beginStackContainer()
-        Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
-        local ready = open and Academy:chapterDone(ch)
-        if E.rowButton("CLAIM", 68, ready, ready) and ready then
-            local ok, why = Academy:claimChapter(game, ch.id)
-            claimed(game, ok, why, Academy.rewardText(ch.reward.credits, ch.reward.items, ch.reward.blueprintRuns))
+    end, function()
+        if Academy.claimed[ch.id] then
+            -- (as tall as the button it replaces: the row does not move)
+            Gui:beginStackContainer()
+            Gui:setFixedHeight(20)
+            Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
+            Gui:setChildrenAlignment(AlignHorizontal.Right, AlignVertical.Center)
+            Gui:text("Claimed", E.font(12), C.friendly)
+            Gui:endContainer()
+        else
+            local ready = open and Academy:chapterDone(ch)
+            if E.rowButton("CLAIM", 68, ready, ready) and ready then
+                local ok, why = Academy:claimChapter(game, ch.id)
+                claimed(game, ok, why, Academy.rewardText(ch.reward.credits, ch.reward.items, ch.reward.blueprintRuns))
+            end
         end
-        Gui:endContainer()
-    end
-    Gui:endContainer()
+    end, { rightWidth = 68, gap = 10 })
     Gui:endContainer()
 end
 
@@ -258,27 +271,26 @@ function AcademyView.graduation(game, width, compact)
         Gui:setPadding(12, 10)
         Gui:setBorderWidth(1)
         Gui:setBorderColor(ready and C.tealSoft or C.hair)
-        Gui:beginVerticalContainer()
-        Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
-        Gui:setSpacing(3)
-        Gui:beginHorizontalContainer()
-        Gui:setSpacing(8)
-        Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
-        Gui:text(h.hull, E.font(14, "medium"), ready and C.text or C.sub)
-        E.label(h.role, ready and C.teal or C.dim)
-        Gui:endContainer()
-        para(h.note, E.font(12), C.dim, width - 130)
-        Gui:text("Kit: " .. Academy.rewardText(nil, h.items), E.font(E.type.caption), C.dim)
-        Gui:endContainer()
-        if ready then
-            Gui:beginStackContainer()
-            Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
+        E.splitRow(math.max(0, width - 24), function(availW)
+            Gui:beginVerticalContainer()
+            Gui:setFixedWidth(availW)
+            Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
+            Gui:setSpacing(3)
+            E.splitRow(availW, h.hull, string.upper(h.role), {
+                leftFont = E.font(14, "medium"),
+                leftColor = ready and C.text or C.sub,
+                rightFont = E.font(E.type.label, "medium"),
+                rightColor = ready and C.teal or C.dim,
+            })
+            para(h.note, E.font(12), C.dim, availW)
+            para("Kit: " .. Academy.rewardText(nil, h.items), E.font(E.type.caption), C.dim, availW)
+            Gui:endContainer()
+        end, ready and function()
             if E.rowButton("TAKE", 68, true) then
                 local ok, why = Academy:graduate(game, h.hull)
                 claimed(game, ok, why, "the " .. h.hull)
             end
-            Gui:endContainer()
-        end
+        end or nil, { rightWidth = ready and 68 or 0, gap = 12 })
         Gui:endContainer()
     end
     Gui:endContainer()
@@ -292,21 +304,20 @@ function AcademyView.summary(width)
         total = total + 1
         if Academy.claimed[ch.id] then claimedN = claimedN + 1 end
     end
-    Gui:beginStackContainer()
-    Gui:setFixedWidth(width)
-    Gui:text(string.format("%d of %d chapters complete", claimedN, total), E.font(12), C.sub)
-    Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
-    Gui:beginStackContainer()
-    Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
     local label = Academy.trackerHidden and "Show on HUD" or "Hide from HUD"
-    local hover = Gui:isMouseOver(FocusType.Mouse)
-    Gui:text(label, E.font(12), hover and C.teal or C.dim)
-    if hover and Input:mouse():isPressed(MouseControl.Left) then
-        Sfx.play("ui_click", 0.6)
-        Academy.trackerHidden = not Academy.trackerHidden
-    end
-    Gui:endContainer()
-    Gui:endContainer()
+    local toggleFont = E.font(12)
+    E.splitRow(width, string.format("%d of %d chapters complete", claimedN, total), function()
+        local hover = Gui:isMouseOver(FocusType.Mouse)
+        Gui:text(label, toggleFont, hover and C.teal or C.dim)
+        if hover and Input:mouse():isPressed(MouseControl.Left) then
+            Sfx.play("ui_click", 0.6)
+            Academy.trackerHidden = not Academy.trackerHidden
+        end
+    end, {
+        leftFont = toggleFont,
+        leftColor = C.sub,
+        rightWidth = math.ceil(toggleFont:getSize(label).z),
+    })
     E.bar(claimedN / math.max(1, total), width, C.teal)
 end
 
@@ -347,7 +358,7 @@ function AcademyView.tracker(width)
     for _, e in ipairs(next) do
         local n = Academy:taskState(e.task)
         local text = e.task.goal > 1 and string.format("%s  %d/%d", e.task.text, n, e.task.goal) or e.task.text
-        Gui:text(text, E.font(12), C.sub)
+        E.cell(text, width, E.font(12), C.sub)
     end
     Gui:endContainer()
 end

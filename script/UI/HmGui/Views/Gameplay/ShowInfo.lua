@@ -86,14 +86,21 @@ end
 ---@param value string
 ---@param color Color|nil
 local function row(label, value, color)
-    Gui:beginStackContainer()
-    Gui:setFixedWidth(INNER)
-    Gui:setFixedHeight(20)
-    Gui:text(label, E.font(12), C.sub)
-    Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
-    RichText.text(value, E.mono(12), color or C.text)
-    Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
-    Gui:endContainer()
+    local labelFont = E.font(12)
+    local valFont = E.mono(12)
+    local valStr = tostring(value or "")
+    local minLabelW = math.min(math.ceil(labelFont:getSize(label).z), math.floor(INNER * 0.45))
+    local maxValW = math.max(24, INNER - minLabelW - 8)
+    local rightW = math.min(math.ceil(valFont:getSize(valStr).z), maxValW)
+    E.splitRow(INNER, label, function()
+        RichText.text(valStr, valFont, color or C.text)
+    end, {
+        height = 20,
+        leftFont = labelFont,
+        leftColor = C.sub,
+        rightWidth = rightW,
+        minLeftWidth = minLabelW,
+    })
 end
 
 ---@param title string

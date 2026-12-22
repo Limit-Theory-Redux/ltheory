@@ -50,6 +50,13 @@ COLOR_ALLOWLIST: frozenset[str] = frozenset({
     "UICore/Darken.lua",
 })
 
+# Relative paths (under script/UI/HmGui/) allowed to call Cache.Font directly
+# inside Views/Gameplay/ because they use StationFrame's screen-space px() scale.
+GAMEPLAY_CACHE_FONT_ALLOWLIST: frozenset[str] = frozenset({
+    "Views/Gameplay/StationFrame.lua",
+    "Views/Gameplay/StationTabs/Nearby.lua",
+})
+
 # Patterns that extract a numeric design font size (must be >= 12).
 _EDGE_FONT_RE = re.compile(r"\b(?:EdgeStyle|E)\.(?:font|mono)\s*\(\s*(\d+(?:\.\d+)?)\b")
 _EDGE_LABEL_SIZE_RE = re.compile(r"\b(?:EdgeStyle|E)\.label\s*\([^,]+,[^,]+,\s*(\d+(?:\.\d+)?)\s*\)")
@@ -65,6 +72,7 @@ _OVERVIEW_CELL_RE = re.compile(
 _STATION_KEYCAP_RE = re.compile(r"\b(?:StationFrame|SF|S)\.keycap\s*\([^,]+,\s*(\d+(?:\.\d+)?)\s*\)")
 _CACHE_FONT_LIT_RE = re.compile(r"\bCache\.Font\s*\([^,]+,\s*(\d+(?:\.\d+)?)\s*\)")
 _LOCAL_FONT_RE = re.compile(r"(?<![.\w])(?:font|mono)\s*\(\s*(\d+(?:\.\d+)?)\s*[,)]")
+_LOCAL_FONT_NAME_SIZE_RE = re.compile(r"""(?<![.\w])(?:font|mono)\s*\(\s*["'][^"']+["']\s*,\s*(\d+(?:\.\d+)?)\s*\)""")
 _SIZE_FIELD_RE = re.compile(r"\bsize\s*=\s*(\d+(?:\.\d+)?)\b")
 _FONT_CONST_RE = re.compile(
     r"\b(?:PILL|SMALL|ROW|NAME|VALUE|LABEL|TAG|FONT)_SIZE\s*=\s*(\d+(?:\.\d+)?)\b"
@@ -90,6 +98,8 @@ _STATIC_COLOR_RE = re.compile(
     r"\bColor\s*\(\s*\d+(?:\.\d+)?\s*,\s*\d+(?:\.\d+)?\s*,\s*\d+(?:\.\d+)?\s*,\s*\d+(?:\.\d+)?\s*\)"
 )
 _LOCAL_HUD_SCALE_RE = re.compile(r"\blocal\s+function\s+hudScale\s*\(")
+_LOCAL_CLIP_RE = re.compile(r"\blocal\s+function\s+clip\s*\(")
+_CACHE_FONT_CALL_RE = re.compile(r"\bCache\.Font\s*\(")
 
 
 def _strip_comment(line: str) -> str:
@@ -135,7 +145,9 @@ def check_source(rel_path: str, text: str) -> list[tuple[str, int, str]]:
     hmgui_rel = _hmgui_rel_path(rel_path)
     is_edge_style = hmgui_rel == "Styles/EdgeStyle.lua"
     is_style_file = hmgui_rel.startswith("Styles/")
+    is_gameplay_view = hmgui_rel.startswith("Views/Gameplay/")
     is_color_allowlisted = hmgui_rel in COLOR_ALLOWLIST
+    is_cache_font_allowlisted = hmgui_rel in GAMEPLAY_CACHE_FONT_ALLOWLIST
 
     for lineno, raw in enumerate(text.splitlines(), 1):
         code = _strip_comment(raw)
@@ -152,6 +164,7 @@ def check_source(rel_path: str, text: str) -> list[tuple[str, int, str]]:
             ("StationFrame.keycap", _STATION_KEYCAP_RE),
             ("Cache.Font", _CACHE_FONT_LIT_RE),
             ("font/mono helper", _LOCAL_FONT_RE),
+            ("font/mono helper", _LOCAL_FONT_NAME_SIZE_RE),
             ("size field", _SIZE_FIELD_RE),
             ("font size constant", _FONT_CONST_RE),
         ):
@@ -235,6 +248,24 @@ def check_source(rel_path: str, text: str) -> list[tuple[str, int, str]]:
                 )
             )
 
+        # 7. Disallow local byte-slicing clip() helpers and direct Cache.Font calls in Gameplay views
+        if is_gameplay_view and _LOCAL_CLIP_RE.search(code):
+            violations.append(
+                (
+                    rel_path,
+                    lineno,
+                    f"local function clip() in Gameplay view (use EdgeStyle.truncate / EdgeStyle.cell / EdgeStyle.splitRow): {code.strip()}",
+                )
+            )
+        if is_gameplay_view and not is_cache_font_allowlisted and _CACHE_FONT_CALL_RE.search(code):
+            violations.append(
+                (
+                    rel_path,
+                    lineno,
+                    f"direct Cache.Font(...) in Gameplay view (use EdgeStyle.font / EdgeStyle.mono): {code.strip()}",
+                )
+            )
+
     return violations
 
 
@@ -256,7 +287,8 @@ def main() -> int:
         return 1
     print(
         "ui typography check PASSED (0 sub-12px calls, 0 faint text usages, "
-        "approved fonts only, 0 unapproved Color() literals, 0 duplicate hudScale)."
+        "approved fonts only, 0 unapproved Color() literals, 0 duplicate hudScale, "
+        "0 Gameplay clip() helpers or direct Cache.Font bypasses)."
     )
     return 0
 
