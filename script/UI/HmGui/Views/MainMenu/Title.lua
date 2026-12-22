@@ -215,7 +215,8 @@ local textContainer = UIComponent.Container {
             Gui:setFixedSize(8 * sc, 8 * sc)
             Gui:circle(E.alpha(C.teal, textOpacity), false)
             Gui:endContainer()
-            Gui:text("P R E S S   A N Y   K E Y   T O   C O N T I N U E", Cache.Font("RobotoMedium", math.floor(13 * sc + 0.5)),
+            local promptSize = math.max(E.MIN_EFFECTIVE_PX, math.floor(13 * sc + 0.5))
+            Gui:text("P R E S S   A N Y   K E Y   T O   C O N T I N U E", Cache.Font("RobotoMedium", promptSize),
                 E.alpha(C.text, textOpacity))
             Gui:endContainer()
         end }

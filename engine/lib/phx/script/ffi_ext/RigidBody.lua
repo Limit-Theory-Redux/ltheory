@@ -3,7 +3,7 @@ local libphx = require('libphx').lib
 ---@param _t RigidBody
 ---@param mt FfiMetatable<RigidBody>
 function onDef_RigidBody_t(_t, mt)
-    ---@class RigidBody
+    ---@class (exact) RigidBody
     ---@field getPos fun(self: RigidBody, out: Position|nil): Position
     ---@field getPosLocal fun(self: RigidBody, out: Position|nil): Position
     ---@field getRot fun(self: RigidBody, out: Quat|nil): Quat

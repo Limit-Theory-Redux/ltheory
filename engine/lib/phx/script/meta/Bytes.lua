@@ -1,7 +1,11 @@
 -- AUTO GENERATED. DO NOT MODIFY!
 ---@meta
 
----@class Bytes
+---@class (exact) Bytes
+---@field Create fun(size: integer): Bytes
+---@field CreateWithCapacity fun(capacity: integer|uint64): Bytes
+---@field FromData fun(data: integer[], data_size: integer|uint64): Bytes
+---@field Load fun(path: string): Bytes
 Bytes = {}
 
 ---@param size integer

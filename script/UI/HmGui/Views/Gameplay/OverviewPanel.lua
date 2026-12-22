@@ -703,6 +703,9 @@ drawBrief = function()
     local fallbackBottom = HudLanes.toWindowPx(TOP_PAD + briefChrome + math.max(1, shown) * BRIEF_ROW_H, s)
     local bottomY = (panelSize.y > 0) and (panelPos.y + panelSize.y) or fallbackBottom
     HudLanes.reserveTopRight(bottomY)
+    local fallbackLeft = Window:width() - HudLanes.toWindowPx(306 + 20 + FADE + EDGE_PAD, s)
+    local leftX = (panelSize.x > 0) and panelPos.x or fallbackLeft
+    HudLanes.reserveRightEdge(leftX)
     Gui:endContainer()
     Gui:endContainer()
 end
@@ -859,6 +862,9 @@ function OverviewPanel.render()
     local fallbackBottom = HudLanes.toWindowPx(TOP_PAD + chromeHeight(filterCount, s) + shownRows * ROW_HEIGHT, s)
     local bottomY = (panelSize.y > 0) and (panelPos.y + panelSize.y) or fallbackBottom
     HudLanes.reserveTopRight(bottomY)
+    local fallbackLeft = Window:width() - HudLanes.toWindowPx(WIDTH + FADE + EDGE_PAD, s)
+    local leftX = (panelSize.x > 0) and panelPos.x or fallbackLeft
+    HudLanes.reserveRightEdge(leftX)
     Gui:endContainer()
     Gui:endContainer()
 

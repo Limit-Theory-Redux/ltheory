@@ -3,7 +3,7 @@
 
 -- Task result information.
 -- Result data can be either payload on success or error message on fail.
----@class TaskResult
+---@class (exact) TaskResult
 TaskResult = {}
 
 ---@return integer

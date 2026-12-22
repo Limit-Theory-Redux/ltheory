@@ -182,6 +182,11 @@ function TransformTest:onStatePostSim()
 
     local ok = true
 
+    ---@param name string
+    ---@param tVal Position|Quat
+    ---@param rbVal Position|Quat
+    ---@param expVal Position|Quat|nil
+    ---@param isQuat boolean
     local function check(name, tVal, rbVal, expVal, isQuat)
         local tOk    = expVal == nil or (isQuat and quatEq(tVal --[[@as Quat]], expVal --[[@as Quat?]]) or posEq(tVal --[[@as Position]], expVal --[[@as Position?]]))
         local rbOk   = expVal == nil or (isQuat and quatEq(rbVal --[[@as Quat]], expVal --[[@as Quat?]]) or posEq(rbVal --[[@as Position]], expVal --[[@as Position?]]))

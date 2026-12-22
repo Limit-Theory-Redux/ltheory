@@ -164,6 +164,7 @@ GameState.gen = {
     nebulaBrightnessScale = Config.gen.nebulaBrightnessScale
 }
 
+---@param state integer
 function GameState:SetState(state)
     self.state = state
 

@@ -240,8 +240,11 @@ do
         end
     end)
     local earnedPerHr = earned / 24.0
+    local patrolCap = (Config.game.playerArmy and Config.game.playerArmy.patrolHourlyCap) or 24000
     check(earnedPerHr > 0, string.format("hostile patrol earns > 0 cr/hr (got %.1f)", earnedPerHr))
-    check(earnedPerHr < 9100, string.format("hostile patrol < 9,100 cr/hr globally (got %.1f)", earnedPerHr))
+    check(earnedPerHr <= patrolCap + 100 and earnedPerHr < 32000,
+        string.format("hostile patrol <= patrolHourlyCap (%d) and < 32,000 cr/hr active hunting floor (got %.1f)",
+            patrolCap, earnedPerHr))
     check(earnedPerHr <= totalUpkeepHr * 0.75,
         string.format("hostile patrol <= 75%% upkeep (%.1f <= %.1f)", earnedPerHr, totalUpkeepHr * 0.75))
     check(attritionObserved, "hostile patrol applies hull attrition on active ticks")

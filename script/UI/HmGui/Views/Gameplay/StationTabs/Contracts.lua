@@ -18,8 +18,8 @@ local StationTabs = {}
 -- one picked on the right.
 
 -- Each contract kind's icon (a LineIcon)
-local KIND_ICONS = { courier = "cargo", procure = "cargo", mining = "miner", escort = "ship", raid = "weapon",
-    hit = "weapon", smuggle = "cargo", salvage = "asteroid", survey = "station" }
+local KIND_ICONS = { courier = "cargo", procure = "cargo", mining = "miner", escort = "ship",
+    suppress = "weapon", raid = "weapon", hit = "weapon", smuggle = "cargo", salvage = "asteroid", survey = "station" }
 
 ---@param kind string
 ---@return Color
@@ -73,6 +73,11 @@ local function contractWhere(g, k)
         if c and c.ambushed then return "Under attack", C.WARN end
         if c and c.hold then return "Waiting for you to escort it", C.SUB end
         return "Under way to " .. ((k.escortTo and k.escortTo.label) or "?"), C.SUB
+    end
+    if k.kind == "suppress" then
+        local prog = k.progress or 0
+        local goal = k.goal or 1
+        return string.format("%d/%d hostiles cleared", prog, goal), prog >= goal and C.GAIN or C.WARN
     end
     if ContractBoard.isMark(k.kind) then
         local r = k.record
@@ -186,6 +191,7 @@ function StationTabs.contracts(_station, W, H)
             ContractBoard.carries(o.kind) and string.format("deposit %s", StationFrame.credits(o.collateral))
             or (ContractBoard.isMark(o.kind) and (o.kind == "hit" and "a security captain: a serious crime" or "a trader: a crime"))
             or (o.kind == "escort" and string.format("%d ambush%s expected", o.ambushes, o.ambushes == 1 and "" or "es"))
+            or (o.kind == "suppress" and string.format("%d hostiles across %d waves", o.goal or 0, o.ambushes or 1))
             or (o.kind == "survey" and string.format("%d systems · %d scan%s each", o.goal or #(o.surveySystems or {}), math.max(1, o.minScans or 1), math.max(1, o.minScans or 1) == 1 and "" or "s"))
             or (o.rare and "rare here: premium pay" or "for this station")
         )
@@ -345,6 +351,8 @@ function StationTabs.contracts(_station, W, H)
         pair("TO", o.escortTo and o.escortTo.label or "?")
         pair("TRADER", "'" .. o.convoy .. "'")
         pair("AMBUSHES", string.format("%d expected", o.ambushes), C.WARN)
+    elseif o.kind == "suppress" then
+        pair("TARGETS", string.format("%d hostiles (%d waves)", o.goal or 0, o.ambushes or 1), C.WARN)
     elseif o.kind == "salvage" then
         pair("SITE", string.format("%s (Tier %d)", o.siteName or "?", o.siteTier or 1), C.VALUE)
         pair("CYCLES", string.format("%d required", o.goal or 2), C.TEXT)

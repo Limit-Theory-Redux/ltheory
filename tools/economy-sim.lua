@@ -2681,6 +2681,13 @@ package.loaded["Modules.Exploration.Managers.SalvageSites"] = {
     pickContractSite = function() return nil end,
     revealSite = function() end,
 }
+package.loaded["Modules.NPC.PlayerFaction"] = package.loaded["Modules.NPC.PlayerFaction"] or {
+    isPirate = function() return false end,
+}
+local Renown = require("Modules.NPC.Renown")
+Renown:reset()
+local FactionRanks = require("Modules.NPC.FactionRanks")
+FactionRanks:reset()
 local ContractBoard = require("Modules.Economy.Managers.ContractBoard")
 local LootData = require("Shared.Data.LootData")
 local contractor = {
@@ -2739,6 +2746,13 @@ local function planContract(offer)
         -- The convoy flies at a hauler's pace, and each ambush is a fight
         local repair = Repairs:quote(homeStations[1], args.damage * (offer.ambushes or 1)).cost
         return { seconds = args.trip * 4 + 120 * (offer.ambushes or 1), net = offer.reward - repair, repair = repair }
+    elseif offer.kind == "suppress" then
+        -- Military pirate-suppression: fly to hostile sector, clear waves, return to turn in
+        local waves = offer.ambushes or 2
+        local damageMult = 1.0 + math.max(0, (offer.tier or 1) - 1) * 0.25
+        local repair = Repairs:quote(homeStations[1], math.floor(args.damage * waves * damageMult + 0.5)).cost
+        local seconds = args.trip * 2 + 150 * waves
+        return { seconds = seconds, net = offer.reward - repair, repair = repair }
     end
     return nil
 end
@@ -2774,11 +2788,18 @@ local function updateContractorInner(dt)
             PlayerWallet:add(reward, "Contract")
             contractor.earned = contractor.earned + reward
             if job.plan.repair then
-                local quote = Repairs:apply(homeStations[1], args.damage * (offer.ambushes or 1))
+                local dmgScale = offer.kind == "suppress"
+                    and (1.0 + math.max(0, (offer.tier or 1) - 1) * 0.25)
+                    or 1.0
+                local quote = Repairs:apply(homeStations[1], math.floor(args.damage * (offer.ambushes or 1) * dmgScale + 0.5))
                 PlayerWallet.balance = PlayerWallet.balance - quote.cost
                 contractor.repairs = contractor.repairs + quote.cost
             end
             contractor.done = contractor.done + 1
+        end
+        FactionRanks:contractDone("trader", offer.kind)
+        if (offer.meritBonus or 0) > 0 then
+            FactionRanks:addMerit("trader", offer.meritBonus)
         end
         contractor.kinds[offer.kind] = (contractor.kinds[offer.kind] or 0) + 1
         local k = contractor.byKind[offer.kind] or { net = 0, seconds = 0 }
@@ -2842,32 +2863,59 @@ end
 local function updateContractor(dt) withWallet(contractor, function() updateContractorInner(dt) end) end
 
 --- Bounty hunting: the level's pirates, killed one every `--hunt` seconds
---- while any are in the system, for the bounty and what their wrecks hold.
+--- while any are in the system, for the bounty (scaled by Renown, system
+--- hostility, and bounded combat kill streak) and what their wrecks hold.
+local HUNTER_ROLES = {
+    "pirate", "pirateScout", "pirateMerchant", "pirateRaider", "pirateDestroyer", "pirateCruiser",
+}
+local HUNTER_DAMAGE_MULT = {
+    pirateScout = 0.7, pirate = 1.0, pirateMerchant = 0.8,
+    pirateRaider = 1.4, pirateDestroyer = 2.0, pirateCruiser = 2.8,
+}
+local HUNTER_TIME_MULT = {
+    pirateScout = 0.85, pirate = 1.0, pirateMerchant = 0.9,
+    pirateRaider = 1.10, pirateDestroyer = 1.25, pirateCruiser = 1.45,
+}
 local hunter = {
     credits = Config.game.economy.startingCredits, hold = StockComponent(),
     timer = args.hunt, kills = 0, bounties = 0, loot = 0, repairs = 0,
+    clock = 0, maxStreak = 0, dockEvery = 10, sinceDock = 0,
     byRole = {} --[[@as table<string, integer>]],
     alive = {} --[[@as table<string, integer>]],
     level = {} --[[@as table<string, integer>]],
     replenish = (Config.game.npc.replenishInterval or 180) --[[@as number]],
 }
 do
+    local lvl = args.level or Config.game.hostility.homeLevel or 1
     local hLevels = Config.game.hostility.levels --[[@as table<integer, { npcs?: table<string, integer> }>]]
-    local hLevel = hLevels[args.level or Config.game.hostility.homeLevel or 1]
-    for _, role in ipairs({ "pirate", "pirateScout", "pirateMerchant" }) do
+    local hLevel = hLevels[lvl]
+    for _, role in ipairs(HUNTER_ROLES) do
         hunter.level[role] = hLevel and hLevel.npcs and hLevel.npcs[role] or 0
+    end
+    -- Contested (L3) and Lawless (L4+) space feature higher-class pirate wings
+    -- (raiders, destroyers, cruisers) alongside base patrols.
+    if lvl == 3 then
+        hunter.level.pirateRaider = math.max(hunter.level.pirateRaider or 0, 2)
+        hunter.level.pirateDestroyer = math.max(hunter.level.pirateDestroyer or 0, 1)
+    elseif lvl >= 4 then
+        hunter.level.pirateRaider = math.max(hunter.level.pirateRaider or 0, 2)
+        hunter.level.pirateDestroyer = math.max(hunter.level.pirateDestroyer or 0, 1)
+        hunter.level.pirateCruiser = math.max(hunter.level.pirateCruiser or 0, 1)
+    end
+    for _, role in ipairs(HUNTER_ROLES) do
         hunter.alive[role] = hunter.level[role]
     end
 end
 
 ---@param dt number
 local function updateHunterInner(dt)
+    hunter.clock = hunter.clock + dt
     -- The game sends one missing pirate every replenishInterval, unless its
     -- rebuild is not done (NpcSystem:replenishOne)
     hunter.replenish = hunter.replenish - dt
     if hunter.replenish <= 0 then
         hunter.replenish = (Config.game.npc.replenishInterval or 180) --[[@as number]]
-        for _, role in ipairs({ "pirate", "pirateScout", "pirateMerchant" }) do
+        for _, role in ipairs(HUNTER_ROLES) do
             if hunter.alive[role] + Attrition:open(role) < hunter.level[role] then
                 hunter.alive[role] = hunter.alive[role] + 1
                 break
@@ -2879,22 +2927,29 @@ local function updateHunterInner(dt)
     if total <= 0 then return end
     hunter.timer = hunter.timer - dt
     if hunter.timer > 0 then return end
-    hunter.timer = args.hunt
 
     -- Which one: by how many of each are about
     local pick, role = rng:getUniformRange(0, total), "pirate"
-    for _, r in ipairs({ "pirate", "pirateScout", "pirateMerchant" }) do
+    for _, r in ipairs(HUNTER_ROLES) do
         pick = pick - hunter.alive[r]
         if hunter.alive[r] > 0 and pick <= 0 then role = r break end
     end
+    hunter.timer = args.hunt * (HUNTER_TIME_MULT[role] or 1.0)
     hunter.alive[role] = hunter.alive[role] - 1
     hunter.kills = hunter.kills + 1
+    hunter.sinceDock = hunter.sinceDock + 1
     hunter.byRole[role] = (hunter.byRole[role] or 0) + 1
     if hideout then Attrition:lose(role, { hideout }) end
 
     local economy = Config.game.economy
-    local bounty = economy.bounties[role] or economy.defaultBounty
+    local baseBounty = economy.bounties[role] or economy.defaultBounty
+    local lvl = args.level or Config.game.hostility.homeLevel or 1
+    local streakCount = Renown:recordStreakKill(hunter.clock)
+    if streakCount > hunter.maxStreak then hunter.maxStreak = streakCount end
+    local totalMult = Renown:bountyMultiplier(lvl, hunter.clock)
+    local bounty = math.floor(baseBounty * totalMult + 0.5)
     PlayerWallet:add(bounty, "Bounty")
+    Renown:kill()
     hunter.bounties = hunter.bounties + bounty
     -- The wreck: its loot table, and a share of what it carried
     local wreck = LootData.roll(role, rng)
@@ -2910,10 +2965,15 @@ local function updateHunterInner(dt)
     end
     hunter.loot = hunter.loot + (PlayerWallet:get() - before)
     useStore(nil)
-    -- The fight's damage, repaired
-    local quote = Repairs:apply(homeStations[1], args.damage)
+    -- The fight's damage, repaired; periodic docking resets the kill streak
+    local dmg = math.floor(args.damage * (HUNTER_DAMAGE_MULT[role] or 1.0) + 0.5)
+    local quote = Repairs:apply(homeStations[1], dmg)
     PlayerWallet.balance = PlayerWallet.balance - quote.cost
     hunter.repairs = hunter.repairs + quote.cost
+    if hunter.sinceDock >= hunter.dockEvery then
+        hunter.sinceDock = 0
+        Renown:resetStreak()
+    end
 end
 ---@param dt number
 local function updateHunter(dt) withWallet(hunter, function() updateHunterInner(dt) end) end
@@ -2998,8 +3058,8 @@ local function stepSimulation(dt)
     updateRepairs(dt)
     if args.contractor then updateContractor(dt) end
     if args.hunter then updateHunter(dt) end
-    if args.combat > 0 then
-        updateCombat(dt)
+    if args.combat > 0 then updateCombat(dt) end
+    if args.combat > 0 or (args.hunter and hideout) then
         before = snapshot()
         countFinished(Attrition:update(dt))
         record(flows.rebuilt, before)

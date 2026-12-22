@@ -8,19 +8,30 @@ local Items = require("Shared.Registries.Items")
 ---@class ExplorationData
 local ExplorationData = {}
 
+---@alias SalvageWreckStyle "ship_wreck"|"derelict"|"abandoned_station"|"capital_ruin"
+---@alias SalvageNamePool "wreck"|"derelict"|"station"|"capital"
+
 ---@class SalvageArchetype
 ---@field key string
 ---@field label string
 ---@field tier integer
 ---@field weight number
+---@field hostilityWeightScale number
 ---@field minHostility integer
 ---@field maxHostility integer
+---@field loudness number
+---@field primaryScale number
+---@field secondaryScale number
+---@field wreckStyle SalvageWreckStyle
+---@field namePool SalvageNamePool
 ---@field hulks integer[] { min, max }
 ---@field caches integer[] { min, max }
 ---@field charges integer[] { min, max }
 ---@field guardChance number
 ---@field guardCount integer[] { min, max }
+---@field guardRoles string[]
 ---@field moduleChance number
+---@field rareModuleChance number
 ---@field bpcChance number
 
 --- One entry in a salvage hulk or cache drop table.
@@ -143,6 +154,76 @@ local function checkItemList(file, where, list)
     return out
 end
 
+---@type table<string, SalvageWreckStyle>
+local VALID_WRECK_STYLES = {
+    ship_wreck = "ship_wreck",
+    derelict = "derelict",
+    abandoned_station = "abandoned_station",
+    capital_ruin = "capital_ruin",
+}
+
+---@type table<string, SalvageNamePool>
+local VALID_NAME_POOLS = {
+    wreck = "wreck",
+    derelict = "derelict",
+    station = "station",
+    capital = "capital",
+}
+
+---@param file string
+---@param where string
+---@param val number|nil
+---@param minVal number
+---@param maxVal number|nil
+---@return number
+local function needNumber(file, where, val, minVal, maxVal)
+    if type(val) ~= "number" or val ~= val then
+        error(string.format("res/data/%s: %s must be a number", file, where), 0)
+    end
+    if val < minVal or (maxVal ~= nil and val > maxVal) then
+        if maxVal ~= nil then
+            error(string.format("res/data/%s: %s (%s) must be in [%s, %s]",
+                file, where, tostring(val), tostring(minVal), tostring(maxVal)), 0)
+        end
+        error(string.format("res/data/%s: %s (%s) must be >= %s",
+            file, where, tostring(val), tostring(minVal)), 0)
+    end
+    return val
+end
+
+---@generic T: string
+---@param file string
+---@param where string
+---@param val string|nil
+---@param allowed table<string, T>
+---@return T
+local function needEnum(file, where, val, allowed)
+    local matched = type(val) == "string" and allowed[val] or nil
+    if not matched then
+        error(string.format("res/data/%s: %s has invalid value '%s'", file, where, tostring(val)), 0)
+    end
+    return matched
+end
+
+---@param file string
+---@param where string
+---@param list string[]|nil
+---@return string[]
+local function needStringList(file, where, list)
+    if type(list) ~= "table" or #list == 0 then
+        error(string.format("res/data/%s: %s must be a non-empty string array", file, where), 0)
+    end
+    ---@type string[]
+    local out = {}
+    for i, entry in ipairs(list) do
+        if type(entry) ~= "string" or entry == "" then
+            error(string.format("res/data/%s: %s[%d] must be a non-empty string", file, where, i), 0)
+        end
+        out[#out + 1] = entry
+    end
+    return out
+end
+
 --- Load and validate `res/data/salvage.toml`.
 ---@return SalvageConfig
 function ExplorationData.salvage()
@@ -176,22 +257,40 @@ function ExplorationData.salvage()
 
     local archetypes = {} ---@type table<string, SalvageArchetype>
     local archetypeOrder = {} ---@type string[]
-    for key, a in pairs((raw.archetypes or {}) --[[@as table<string, { label?: string, tier?: integer, weight?: number, min_hostility?: integer, max_hostility?: integer, hulks?: integer[], caches?: integer[], charges?: integer[], guard_chance?: number, guard_count?: integer[], module_chance?: number, bpc_chance?: number }>]]) do
+    for key, a in pairs((raw.archetypes or {}) --[[@as table<string, { label?: string, tier?: integer, weight?: number, hostility_weight_scale?: number, min_hostility?: integer, max_hostility?: integer, loudness?: number, primary_scale?: number, secondary_scale?: number, wreck_style?: string, name_pool?: string, hulks?: integer[], caches?: integer[], charges?: integer[], guard_chance?: number, guard_count?: integer[], guard_roles?: string[], module_chance?: number, rare_module_chance?: number, bpc_chance?: number }>]]) do
+        local prefix = string.format("[archetypes.%s]", key)
+        local hostilityWeightScale = needNumber(file, prefix .. ".hostility_weight_scale", a.hostility_weight_scale, 0, nil)
+        local loudness = needNumber(file, prefix .. ".loudness", a.loudness, 0.01, 1.0)
+        local primaryScale = needNumber(file, prefix .. ".primary_scale", a.primary_scale, 0.001, nil)
+        local secondaryScale = needNumber(file, prefix .. ".secondary_scale", a.secondary_scale, 0.001, nil)
+        local wreckStyle = needEnum(file, prefix .. ".wreck_style", a.wreck_style, VALID_WRECK_STYLES)
+        local namePool = needEnum(file, prefix .. ".name_pool", a.name_pool, VALID_NAME_POOLS)
+        local guardRoles = needStringList(file, prefix .. ".guard_roles", a.guard_roles)
+        local rareModuleChance = needNumber(file, prefix .. ".rare_module_chance", a.rare_module_chance, 0.0, 1.0)
+
         archetypeOrder[#archetypeOrder + 1] = key
         archetypes[key] = {
-            key          = key,
-            label        = a.label or key,
-            tier         = a.tier or 1,
-            weight       = a.weight or 1.0,
-            minHostility = a.min_hostility or 0,
-            maxHostility = a.max_hostility or 99,
-            hulks        = a.hulks or { 1, 2 },
-            caches       = a.caches or { 1, 1 },
-            charges      = a.charges or { 3, 5 },
-            guardChance  = a.guard_chance or 0.25,
-            guardCount   = a.guard_count or { 1, 2 },
-            moduleChance = a.module_chance or 0.25,
-            bpcChance    = a.bpc_chance or 0.15,
+            key                  = key,
+            label                = a.label or key,
+            tier                 = a.tier or 1,
+            weight               = a.weight or 1.0,
+            hostilityWeightScale = hostilityWeightScale,
+            minHostility         = a.min_hostility or 0,
+            maxHostility         = a.max_hostility or 99,
+            loudness             = loudness,
+            primaryScale         = primaryScale,
+            secondaryScale       = secondaryScale,
+            wreckStyle           = wreckStyle,
+            namePool             = namePool,
+            hulks                = a.hulks or { 1, 2 },
+            caches               = a.caches or { 1, 1 },
+            charges              = a.charges or { 3, 5 },
+            guardChance          = a.guard_chance or 0.25,
+            guardCount           = a.guard_count or { 1, 2 },
+            guardRoles           = guardRoles,
+            moduleChance         = a.module_chance or 0.25,
+            rareModuleChance     = rareModuleChance,
+            bpcChance            = a.bpc_chance or 0.15,
         }
     end
     table.sort(archetypeOrder)

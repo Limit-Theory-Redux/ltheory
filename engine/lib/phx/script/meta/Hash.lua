@@ -1,7 +1,13 @@
 -- AUTO GENERATED. DO NOT MODIFY!
 ---@meta
 
----@class Hash
+---@class (exact) Hash
+---@field FNV32 fun(buf: integer[], buf_size: integer|uint64): integer
+---@field FNV64 fun(buf: integer[], buf_size: integer|uint64): uint64
+---@field FNVStr32 fun(s: string): integer
+---@field FNVStr64 fun(s: string): uint64
+---@field FNV64_Init fun(): uint64
+---@field FNV64_Incremental fun(this: integer|uint64, buf: integer[], buf_size: integer|uint64): uint64
 Hash = {}
 
 -- Fowler–Noll–Vo

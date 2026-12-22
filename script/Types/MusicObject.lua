@@ -50,6 +50,8 @@ function MusicObject:load()
     return self.sound
 end
 
+---@param volume number|nil
+---@param fadeInMS integer|nil
 function MusicObject:play(volume, fadeInMS)
     local vol = volume or self.volume
 
@@ -91,6 +93,8 @@ function MusicObject:Rewind()
     end
 end
 
+---@param volume number
+---@param fadeMS integer|nil
 function MusicObject:setVolume(volume, fadeMS)
     self.volume = volume
     if self.instance then

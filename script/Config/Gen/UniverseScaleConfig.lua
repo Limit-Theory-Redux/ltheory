@@ -122,21 +122,29 @@ function UniverseScaleConfig:toRealMeters(gameUnits, objectType)
 end
 
 ---Convert meters ➜ Earth radii
+---@param meters number
+---@return number
 function UniverseScaleConfig:metersToEarthRadii(meters)
     return meters / self.units.EARTH_RADIUS_TO_METERS
 end
 
 ---Convert meters ➜ Jupiter radii
+---@param meters number
+---@return number
 function UniverseScaleConfig:metersToJupiterRadii(meters)
     return meters / self.units.JUPITER_RADIUS_TO_METERS
 end
 
 ---Convert meters ➜ Solar radii
+---@param meters number
+---@return number
 function UniverseScaleConfig:metersToSolarRadii(meters)
     return meters / self.units.SOLAR_RADIUS_TO_METERS
 end
 
 ---Convert meters ➜ AU
+---@param meters number
+---@return number
 function UniverseScaleConfig:metersToAU(meters)
     return meters / self.units.AU_TO_METERS
 end

@@ -1,7 +1,19 @@
 -- AUTO GENERATED. DO NOT MODIFY!
 ---@meta
 
----@class Engine
+---@class (exact) Engine
+---@field Abort fun()
+---@field GetBits fun(): integer
+---@field ConsoleColor fun(): boolean
+---@field PushContext fun(text: string)
+---@field PopContext fun()
+---@field SetCrashFact fun(key: string, value: string)
+---@field WriteCrashReport fun(message: string, luaTrace: string): string
+---@field GpuLost fun(): boolean
+---@field GpuProblem fun(): string
+---@field GetVersion fun(): string
+---@field Terminate fun()
+---@field Update fun()
 Engine = {}
 
 ---@return Window

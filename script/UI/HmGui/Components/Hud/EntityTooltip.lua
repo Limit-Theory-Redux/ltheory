@@ -3,8 +3,8 @@
 --- Drawn after everything else (`renderOverlay`), beside the cursor, in the
 --- look of the item card (ItemTooltip).
 local HoverIntent = require("UI.HmGui.Components.HoverIntent")
-local Cache = require("Render.Cache")
 local E = require("UI.HmGui.Styles.EdgeStyle")
+local TooltipFrame = require("UI.HmGui.Components.Hud.TooltipFrame")
 local C = E.color
 
 ---@class EntityTooltip
@@ -20,11 +20,10 @@ local GOOD_COL    = C.friendly
 local BAD_COL     = C.error
 
 local CARD_W = 280
-local INNER_W = CARD_W - 26
-local NAME_FONT, NAME_SIZE = "RobotoMedium", 15
-local PILL_FONT, PILL_SIZE = "RobotoMedium", 12
-local ROW_FONT, ROW_SIZE = "Roboto", 12
-local ROW_H, NOTE_H = 18, 16
+local NAME_SIZE = 15
+local PILL_SIZE = 12
+local ROW_SIZE = 12
+local MIN_ROW_H, MIN_NOTE_H = 18, 16
 
 ---@type RichRef|nil
 local hovered = nil
@@ -143,19 +142,21 @@ function EntityTooltip.describe(ref)
 end
 
 ---@param text string
+---@param font Font
 ---@param width number
 ---@return string[]
-local function wrap(text, width)
-    local font = Cache.Font(ROW_FONT, ROW_SIZE)
+local function wrap(text, font, width)
     ---@type string[]
     local lines = {}
     local line = ""
     for word in text:gmatch("%S+") do
         ---@type string
         local try = #line > 0 and (line .. " " .. word) or word
-        if #line > 0 and font:getSize(try).z > width then
+        if #line > 0 and TooltipFrame.textWidth(font, try) > width then
             lines[#lines + 1] = line
-            line = word
+            line = E.truncate(word, font, width)
+        elseif #line == 0 and TooltipFrame.textWidth(font, word) > width then
+            line = E.truncate(word, font, width)
         else
             line = try
         end
@@ -178,28 +179,37 @@ function EntityTooltip.renderOverlay()
     if not ref then return end
     local card = EntityTooltip.describe(ref)
     if not card then return end
-    local note = card.note and wrap(card.note, INNER_W) or nil
 
-    local winW, winH = Window:width(), Window:height()
-    local s = math.max(0.75, math.min(1.25, winH / 1080)) * (GameState and GameState.ui and GameState.ui.hudScale or 1)
-    local cardH = (12 + 24 + 8 + 1 + 10 + #card.rows * ROW_H + (note and (8 + #note * NOTE_H) or 0) + 10) * s
-    local cardW = CARD_W * s
-    local mp = Input:mouse():position()
-    local x = mp.x + 14
-    if x + cardW > winW - 8 then x = mp.x - cardW - 14 end
-    local y = mp.y - 6
-    if y + cardH > winH - 8 then y = winH - cardH - 8 end
-    x = math.max(8, math.min(winW - cardW - 8, x))
-    y = math.max(8, y)
+    local s = TooltipFrame.scale()
+    local cardW = TooltipFrame.fitWidth(CARD_W, s)
+    local innerW = cardW - 26
+    local nameFont = TooltipFrame.font(NAME_SIZE, "medium", s)
+    local pillFont = TooltipFrame.font(PILL_SIZE, "medium", s)
+    local labelFont = TooltipFrame.font(ROW_SIZE, "regular", s)
+    local valueFont = TooltipFrame.font(ROW_SIZE, "medium", s)
 
-    Gui:beginLayerAtPos(Vec2f(x, y))
-    Gui:beginHorizontalContainer()
-    Gui:setAlpha(alpha)
-    Gui:setScale(s)
-    Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Top)
-    Gui:setBackgroundColor(CARD_BG)
-    Gui:setBorderWidth(1)
-    Gui:setBorderColor(CARD_BORDER)
+    local note = card.note and wrap(card.note, labelFont, innerW) or nil
+    local rowH = math.max(MIN_ROW_H, math.ceil(math.max(TooltipFrame.lineHeight(labelFont), TooltipFrame.lineHeight(valueFont))) + 2)
+    local noteH = math.max(MIN_NOTE_H, math.ceil(TooltipFrame.lineHeight(labelFont)) + 1)
+    local headerH = 16 + math.max(TooltipFrame.lineHeight(nameFont), TooltipFrame.lineHeight(pillFont) + 4)
+    -- header + divider (1) + body padding (16) + rows + note + border (2)
+    local cardH = headerH + 1 + 16 + #card.rows * rowH + (note and (8 + #note * noteH) or 0) + 2
+
+    local opened = TooltipFrame.begin({
+        layout = "horizontal",
+        width = cardW,
+        boosted = true,
+        height = cardH,
+        scale = s,
+        alpha = alpha,
+        bg = CARD_BG,
+        borderColor = CARD_BORDER,
+        gapX = 14,
+        offsetY = -6,
+        margin = 8,
+    })
+    if not opened then return end
+
     -- The accent stripe, in the name's colour
     Gui:beginStackContainer()
     Gui:setFixedWidth(3)
@@ -208,14 +218,13 @@ function EntityTooltip.renderOverlay()
     Gui:endContainer()
 
     Gui:beginVerticalContainer()
-    Gui:setFixedWidth(CARD_W - 3)
+    Gui:setFixedWidth(cardW - 3)
     -- Header: the name and what it is
-    local nameFont = Cache.Font(NAME_FONT, NAME_SIZE)
-    local pillFont = Cache.Font(PILL_FONT, PILL_SIZE)
-    local pillW = pillFont:getSize(card.pill).z + 12
-    local titleMaxW = math.max(20, INNER_W - pillW - 8)
+    local pillText = E.truncate(card.pill, pillFont, innerW)
+    local pillW = TooltipFrame.textWidth(pillFont, pillText) + 12
+    local titleMaxW = math.max(20, innerW - pillW - 8)
     Gui:beginStackContainer()
-    Gui:setFixedWidth(CARD_W - 3)
+    Gui:setFixedWidth(cardW - 3)
     Gui:setPadding(11, 8)
     Gui:setClipping(true)
     Gui:setBackgroundColor(E.alpha(card.color, 0.08))
@@ -226,27 +235,26 @@ function EntityTooltip.renderOverlay()
     Gui:setPadding(5, 1)
     Gui:setBorderWidth(1)
     Gui:setBorderColor(E.alpha(card.color, 0.5))
-    Gui:text(card.pill, pillFont, card.color)
+    Gui:text(pillText, pillFont, card.color)
     Gui:endContainer()
     Gui:endContainer()
     Gui:beginStackContainer()
-    Gui:setFixedSize(CARD_W - 3, 1)
+    Gui:setFixedSize(cardW - 3, 1)
     Gui:setBackgroundColor(RULE_COL)
     Gui:endContainer()
 
     -- The facts
-    local labelFont = Cache.Font(ROW_FONT, ROW_SIZE)
-    local valueFont = Cache.Font("RobotoMedium", ROW_SIZE)
     Gui:beginVerticalContainer()
     Gui:setPadding(11, 8)
     Gui:setSpacing(0)
+    Gui:setClipping(true)
     for _, row in ipairs(card.rows) do
-        local labelW = labelFont:getSize(row[1]).z
-        local valMaxW = math.max(20, INNER_W - labelW - 10)
+        local labelW = TooltipFrame.textWidth(labelFont, row[1])
+        local valMaxW = math.max(20, innerW - labelW - 10)
         Gui:beginStackContainer()
-        Gui:setFixedSize(INNER_W, ROW_H)
+        Gui:setFixedSize(innerW, rowH)
         Gui:setClipping(true)
-        Gui:text(row[1], labelFont, LABEL_COL)
+        Gui:text(E.truncate(row[1], labelFont, innerW), labelFont, LABEL_COL)
         Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
         Gui:text(E.truncate(row[2], valueFont, valMaxW), valueFont, row[3] or VALUE_COL)
         Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
@@ -254,20 +262,20 @@ function EntityTooltip.renderOverlay()
     end
     if note then
         Gui:beginStackContainer()
-        Gui:setFixedSize(INNER_W, 8)
+        Gui:setFixedSize(innerW, 8)
         Gui:endContainer()
         for _, l in ipairs(note) do
             Gui:beginStackContainer()
-            Gui:setFixedSize(INNER_W, NOTE_H)
-            Gui:text(l, Cache.Font(ROW_FONT, ROW_SIZE), NOTE_COL)
+            Gui:setFixedSize(innerW, noteH)
+            Gui:setClipping(true)
+            Gui:text(E.truncate(l, labelFont, innerW), labelFont, NOTE_COL)
             Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
             Gui:endContainer()
         end
     end
     Gui:endContainer()
     Gui:endContainer()
-    Gui:endContainer()
-    Gui:endLayer()
+    TooltipFrame.finish()
 end
 
 return EntityTooltip

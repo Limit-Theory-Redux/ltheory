@@ -1,7 +1,15 @@
 -- AUTO GENERATED. DO NOT MODIFY!
 ---@meta
 
----@class PixelFormat: integer
+---@class (exact) PixelFormat: integer
+---@field DepthComponent PixelFormat
+---@field Red PixelFormat
+---@field RGB PixelFormat
+---@field RGBA PixelFormat
+---@field BGR PixelFormat
+---@field BGRA PixelFormat
+---@field RG PixelFormat
+---@field Components fun(this: PixelFormat): integer
 PixelFormat = {
     DepthComponent = 0,
     Red = 1,

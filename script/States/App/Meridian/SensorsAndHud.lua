@@ -38,6 +38,8 @@ return function(MeridianClass, D)
     local SignalTracker = require("Modules.Sensors.SignalTracker")
     local PirateIntel = require("Modules.Sensors.PirateIntel")
     local HullSizeClass = require("Shared.Helpers.HullSizeClass")
+    local HudLanes = require("UI.HmGui.Components.Hud.HudLanes")
+    local Copy = require("Shared.Copy")
 
 ------------------------------------------------------------------------------
 -- The system map, from elsewhere
@@ -103,7 +105,10 @@ function Meridian:fireModule(slot)
     end
     local fired, reason = AbilitySystem:trigger(self.playerShip, fitting.ability.key, self)
     if not fired and reason then
-        self:notify(reason, { 1.0, 0.7, 0.3 })
+        local formatted = Copy.sentence(reason)
+        if formatted ~= "" then
+            self:notify(formatted, { 1.0, 0.7, 0.3 })
+        end
     end
 end
 
@@ -895,22 +900,29 @@ function Meridian:drawNavigation(dt)
     local notifStep = math.floor(20 * hudScale)
     -- The game's sensor HUD is up unless the scenario brings its own
     local liveSensorHud = not (self.scenario and self.scenario.hud)
-    -- (No radar any more: the lines sit just over the action bar's row, which
-    -- has the guns in it too: its padding, slots and a gap)
-    local radarClearTop = h - (22 + 44 + 14) * hudScale
 
-    -- RadialFlightHud occupies the centre down to its speed readout
-    local radialBottom = require("UI.HmGui.Components.Hud.RadialFlightHud").bottomY(h, hudScale)
-    local notifMinTop = radialBottom + 8 * hudScale
-    local bottom = radarClearTop
-
-    -- Cap bottom status lines so they never push up into the notification zone
-    local maxStatusLines = math.min(#lines, math.max(0, math.floor((bottom - notifMinTop - 32 * hudScale) / math.max(1, lineStep))))
-    local statusStart = #lines - maxStatusLines + 1
-    local top = bottom - maxStatusLines * lineStep
     -- (They sit on the bottom strip, so they are drawn after the UI:
-    -- `drawStatusLines`)
+    -- `drawStatusLines`, after `Gui:draw` has published live HudLanes bounds)
     self.statusLines = function()
+        -- (No radar any more: the lines sit just over the action bar's row, which
+        -- has the guns in it too: its padding, slots and a gap)
+        local radarClearTop = h - (22 + 44 + 14) * hudScale
+        local bottomCenterTop = HudLanes.bottomCenterTop()
+        local bottom = bottomCenterTop
+            and math.min(radarClearTop, bottomCenterTop - 10 * hudScale)
+            or radarClearTop
+
+        -- RadialFlightHud occupies the centre down to its speed readout (and
+        -- active weapon range readout when visible)
+        local radialBottom = HudLanes.centerRadialBottom()
+            or require("UI.HmGui.Components.Hud.RadialFlightHud").bottomY(h, hudScale)
+        local minTop = radialBottom + 8 * hudScale
+
+        -- Cap bottom status lines so they stay strictly between the radial HUD
+        -- bottom and the action bar / HarvestReadout top
+        local maxStatusLines = math.min(#lines, math.max(0, math.floor((bottom - minTop) / math.max(1, lineStep))))
+        local statusStart = #lines - maxStatusLines + 1
+        local top = bottom - maxStatusLines * lineStep
         for i = 1, maxStatusLines do
             ---@type { text: string, color: ColorLike, alpha?: number }
             local line = lines[statusStart + i - 1]

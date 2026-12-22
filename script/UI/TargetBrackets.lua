@@ -21,6 +21,7 @@ local BountyBadge = require("UI.BountyBadge")
 local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 local PhysicsComponents = require("Modules.Physics.Components")
 local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
+local EdgeStyle = require("UI.HmGui.Styles.EdgeStyle")
 
 ---@class TargetBrackets
 local TargetBrackets = {}
@@ -155,7 +156,7 @@ function TargetBrackets.draw(game, w, h)
     local fwd, rt, up = rot:getForward(), rot:getRight(), rot:getUp()
     local tanHalf = math.tan(math.rad(CameraManager:getFov()) / 2)
     local cx, cy = w / 2, h / 2
-    local s = h / 1080
+    local s = EdgeStyle.hudScale()
     local activeTelemetry = nil
     local telemetryChecked = false
 
@@ -189,13 +190,14 @@ function TargetBrackets.draw(game, w, h)
                     if t.kind ~= "rock" then
                         PoiIcons.draw(PoiIcons.shipKind(entity), px, py, ICON_R * s, RED, active and 1 or 0.8)
                     end
-                    local nameSize = math.max(9, math.floor(12 * s + 0.5))
-                    local distSize = math.max(9, math.floor(11 * s + 0.5))
+                    local nameSize = EdgeStyle.screenFontSize(EdgeStyle.type.label, s)
+                    local distSize = EdgeStyle.screenFontSize(EdgeStyle.type.mono, s)
                     local tw = 400 * s
                     if t.kind ~= "rock" then
                         -- its name over the square, after the bounty badge when there is one on it
                         local name = t.name or "Target"
-                        local ny = py - half - 11 * s
+                        local nameH = math.max(nameSize + 4, 14 * s)
+                        local ny = py - half - nameH * 0.5 - 4 * s
                         local badge = BountyBadge.of(entity)
                         local nx = px
                         if badge then
@@ -204,14 +206,15 @@ function TargetBrackets.draw(game, w, h)
                             BountyBadge.draw(px - (nameW + 2 * r + 4 * s) / 2 + r, ny, r, badge, a)
                             nx = px + r + 2 * s
                         end
-                        DrawEx.TextAlpha(FONT, name, nameSize, nx - tw / 2, ny - 7 * s, tw, 14 * s,
+                        DrawEx.TextAlpha(FONT, name, nameSize, nx - tw / 2, ny - nameH * 0.5, tw, nameH,
                             PALE[1], PALE[2], PALE[3], a, 0.5, 0.5)
                     end
                     local dx, dy, dz = p.x - here.x, p.y - here.y, p.z - here.z
                     local d = math.max(0, math.sqrt(dx * dx + dy * dy + dz * dz) - radius)
                     local distStr = UniverseScaleConfig:formatDistance(d)
                     local rowY = py + half + 4 * s
-                    local rowH = 14 * s
+                    local tagSize = EdgeStyle.screenFontSize(EdgeStyle.type.mono, s)
+                    local rowH = math.max(math.max(distSize, tagSize) + 6, 16 * s)
 
                     if active and t.kind ~= "rock" then
                         if not telemetryChecked then
@@ -226,10 +229,9 @@ function TargetBrackets.draw(game, w, h)
                         local badgeStr = tag == "OUT" and "OUT"
                             or string.format("%d%% %s", hitPct, tag)
                         local tc = tagColor(tag)
-                        local tagSize = math.max(8, math.floor(10 * s + 0.5))
                         local distW = Cache.Font(DIST_FONT, distSize):getSize(distStr).z
                         local badgeTextW = Cache.Font(DIST_FONT, tagSize):getSize(badgeStr).z
-                        local padX = 5 * s
+                        local padX = math.max(5, math.floor(5 * s + 0.5))
                         local pillW = badgeTextW + padX * 2
                         local pillH = rowH
                         local gap = 6 * s

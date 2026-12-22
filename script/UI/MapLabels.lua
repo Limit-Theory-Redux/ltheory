@@ -1,4 +1,5 @@
 local DrawEx = require("UI.DrawEx")
+local EdgeStyle = require("UI.HmGui.Styles.EdgeStyle")
 
 --- Map labels that don't overlap. A map adds the labels of a frame, then draws
 --- them: in priority order, each label takes the first of four spots around
@@ -123,7 +124,7 @@ end
 ---@field priority number|nil higher is placed first (default 0)
 ---@field always boolean|nil shown even when it overlaps (the selection)
 ---@field color Color|UIRgbColor|number[] { r, g, b[, a] } or a Color
----@field size number|nil font size (default 10)
+---@field size number|nil font size in design pixels (default EdgeStyle.MIN_DESIGN_PX)
 ---@field order integer|nil insertion order (set by MapLabels.add)
 
 ---@param layout MapLabelLayout
@@ -266,9 +267,10 @@ function MapLabels.draw(layout, x, y, w, h)
     end
 
     local xMax, yMax = x + w, y + h
+    local hudScale = EdgeStyle.hudScale()
     for i = 1, #items do
         local label = items[i]
-        local size = label.size or 10
+        local size = EdgeStyle.screenFontSize(label.size or EdgeStyle.MIN_DESIGN_PX, hudScale)
         local tw, th = measureText(size, label.text)
         local a = (label.anchor or 4) + GAP
         local lx, ly = label.x, label.y

@@ -407,6 +407,7 @@ function Meridian:onInit()
     if self.afterInit then self:afterInit() end
 end
 
+---@param isAppInit boolean?
 function Meridian:initMainMenu(isAppInit)
     GameState:SetState(Enums.GameStates.MainMenu)
     setMenuScale()
@@ -814,8 +815,12 @@ function Meridian:onWantedChanged(systemId, old, new)
             new >= Config.game.wanted.huntersAt and "security hunters are coming for you"
             or (new == 1 and "security will attack on sight, and lawful stations fine you" or "the law is after you")),
             { 1.0, 0.35, 0.3 })
-        if old == 0 and ShipVoice.timeSince("contraband_detected") > 2.0 then
+        if new >= Config.game.wanted.huntersAt then
+            ShipVoice.play("bounty_on_vessel")
+        elseif old == 0 and ShipVoice.timeSince("contraband_detected") > 2.0 then
             ShipVoice.play("security_hostile")
+        elseif old > 0 then
+            ShipVoice.play("bounty_on_vessel")
         end
     elseif new == 0 then
         self:notify("You are no longer wanted here.", { 0.6, 0.9, 1.0 })
@@ -957,6 +962,11 @@ function Meridian:onCombatKill(event)
             self:logMessage(string.format("Your forces destroyed %s: bounty +%s", record.label,
                 PlayerWallet.format(bounty)), { 1.0, 0.85, 0.35 })
         end
+        if record then
+            require("Modules.NPC.SovereignCampaign"):onNpcKilled(self, record, false)
+            require("Modules.NPC.PlayerFaction"):onNpcKilled(self, record)
+            require("Modules.NPC.PirateLord"):onNpcKilled(self, record)
+        end
         return
     end
     if not self.playerShip or event.attacker ~= self.playerShip then return end
@@ -971,13 +981,22 @@ function Meridian:onCombatKill(event)
     end
     local economy = Config.game.economy
     if Factions.isHostile(Factions.here(economy.bountyIssuer), record.faction) then
-        local bounty = economy.bounties[record.role] or economy.defaultBounty
+        local baseBounty = economy.bounties[record.role] or economy.defaultBounty
         local Renown = require("Modules.NPC.Renown")
-        bounty = math.floor(bounty * Renown:payout() + 0.5)
+        local now = self.simTime or 0
+        local _, hostility = self:currentHostility()
+        local streakCount = Renown:recordStreakKill(now)
+        local totalMult, streakMult = Renown:bountyMultiplier(hostility, now)
+        local bounty = math.floor(baseBounty * totalMult + 0.5)
         PlayerWallet:add(bounty, "Bounty: " .. record.label)
         Renown:kill()
-        self:logMessage(string.format("%s destroyed: bounty +%s", record.label, PlayerWallet.format(bounty)),
+        local streakPct = math.floor((streakMult - 1) * 100 + 0.5)
+        local streakTag = streakPct > 0
+            and string.format(" (streak x%d +%d%%)", streakCount, streakPct)
+            or ""
+        self:logMessage(string.format("%s destroyed: bounty +%s%s", record.label, PlayerWallet.format(bounty), streakTag),
             { 1.0, 0.85, 0.35 })
+        ContractBoard:onPirateKilled(self, record)
     else
         self:notify(record.label .. " destroyed", { 0.9, 0.9, 0.9 })
     end
@@ -985,6 +1004,7 @@ function Meridian:onCombatKill(event)
     -- Pirates down firm the realm's hold here; its navy down, the clan's
     Polities:onPlayerKill(record.faction)
     require("Modules.Economy.Managers.Relief"):onKill(self, record)
+    require("Modules.NPC.SovereignCampaign"):onNpcKilled(self, record, true)
     require("Modules.NPC.PlayerFaction"):onNpcKilled(self, record)
     require("Modules.NPC.PirateLord"):onNpcKilled(self, record)
     -- Killing a lawful ship is a crime; security's own the worst
@@ -1555,6 +1575,7 @@ function Meridian:onStateSim(data)
         Polities:update(dt, self.seed or 1)
         require("Modules.NPC.PlayerFaction"):update(self, dt)
         require("Modules.NPC.PlayerArmy"):update(self, dt)
+        require("Modules.NPC.SovereignCampaign"):update(self, dt)
         require("Modules.Economy.Managers.Relief"):update(self, dt)
         require("Modules.Economy.Managers.StationEquity"):update(self, dt)
         require("Modules.NPC.PirateLord"):update(self, dt)

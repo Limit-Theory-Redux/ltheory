@@ -91,6 +91,20 @@ impl FFIGenerator {
             .push(value.trim_end_matches([' ', '\t']).to_string());
     }
 
+    pub fn add_class_field(&mut self, value: impl Into<String>) {
+        let value: String = value.into().trim_end_matches([' ', '\t']).to_string();
+        let table_prefix = format!("{} = {{", self.module_name);
+        if let Some(pos) = self
+            .class_definitions
+            .iter()
+            .position(|line| line.starts_with(&table_prefix))
+        {
+            self.class_definitions.insert(pos, value);
+        } else {
+            self.class_definitions.push(value);
+        }
+    }
+
     pub fn has_class_definitions(&self) -> bool {
         !self.class_definitions.is_empty()
     }

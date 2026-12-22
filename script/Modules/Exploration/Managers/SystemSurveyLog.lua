@@ -40,6 +40,10 @@ local Items = require("Shared.Registries.Items")
 ---@field cleared boolean
 ---@field firstSeen number simTime
 
+---@class (exact) SystemSurveySaleRecord
+---@field paidBase integer highest baseCredits already paid by this faction
+---@field lastSoldAt number simTime of the most recent submission
+
 ---@class SystemSurveyRecord
 ---@field visited boolean
 ---@field firstVisited number
@@ -48,11 +52,14 @@ local Items = require("Shared.Registries.Items")
 ---@field factions table<string, boolean>
 ---@field anomalies table<string, SystemAnomalyEntry>
 ---@field salvageSites table<string, SystemSalvageSiteEntry>
----@field soldTo table<string, number> factionId -> simTime turned in
+---@field soldTo table<string, SystemSurveySaleRecord|number> factionId -> sale watermark record (or legacy simTime)
 
 ---@class SystemSurveyAppraisal
 ---@field systemId integer
 ---@field baseCredits integer
+---@field totalBaseCredits integer
+---@field paidBaseCredits integer
+---@field isUpdate boolean
 ---@field credits integer
 ---@field jumps integer
 ---@field distanceMult number
@@ -435,27 +442,6 @@ function SystemSurveyLog:salvageSitesIn(systemId)
     return out
 end
 
---- Whether `systemId`'s survey data has already been sold to `factionId`.
----@param systemId integer
----@param factionId string|nil
----@return boolean
-function SystemSurveyLog:isSoldTo(systemId, factionId)
-    if not systemId or not factionId then return false end
-    local rec = self.systems[systemId]
-    return rec ~= nil and rec.soldTo ~= nil and rec.soldTo[factionId] ~= nil
-end
-
---- Mark `systemId`'s survey data as turned in to `factionId`.
----@param systemId integer
----@param factionId string
----@param simTime number|nil
-function SystemSurveyLog:markSoldTo(systemId, factionId, simTime)
-    if not systemId or not factionId then return end
-    local rec = self:ensure(systemId, simTime)
-    rec.soldTo[factionId] = simTime or 0
-    bumpVersion(self)
-end
-
 local function cartoCfg()
     local c = Config and Config.game and Config.game.contracts
     return (c and c.survey and c.survey.cartographics) or {
@@ -473,14 +459,10 @@ local function cartoCfg()
     }
 end
 
---- Compute the faction-specific cartographic payout for a visited system.
----@param game Meridian|nil
----@param systemId integer
----@param buyerFaction string|nil
----@return SystemSurveyAppraisal|nil
-function SystemSurveyLog:appraisal(game, systemId, buyerFaction)
-    local rec = self.systems[systemId]
-    if not rec or not rec.visited then return nil end
+--- Compute total cumulative base telemetry credits and discovery counts for a system record.
+---@param rec SystemSurveyRecord
+---@return integer totalBaseCredits, integer resCount, integer stCount, integer anomCount, integer salvageCount
+local function computeBaseTelemetry(rec)
     local cc = cartoCfg()
     ---@type integer
     local resCount = 0
@@ -495,11 +477,95 @@ function SystemSurveyLog:appraisal(game, systemId, buyerFaction)
     for _ in pairs(rec.anomalies or {}) do anomCount = anomCount + 1 end
     for _ in pairs(rec.salvageSites or {}) do salvageCount = salvageCount + 1 end
 
-    local baseCredits = (cc.baseVisit or 100)
+    local totalBase = (cc.baseVisit or 100)
         + resCount * (cc.perResource or 550)
         + stCount * (cc.perStation or 75)
         + anomCount * (cc.perAnomaly or 1200)
         + salvageCount * (cc.perSalvageSite or 750)
+    return math.floor(totalBase), resCount, stCount, anomCount, salvageCount
+end
+
+---@param rec SystemSurveyRecord|nil
+---@param factionId string|nil
+---@param totalBase integer|nil
+---@return integer
+local function getPaidBase(rec, factionId, totalBase)
+    if not rec or not factionId or not rec.soldTo then return 0 end
+    local entry = rec.soldTo[factionId]
+    if type(entry) == "table" then
+        return math.max(0, math.floor(entry.paidBase or 0))
+    elseif type(entry) == "number" then
+        return totalBase or computeBaseTelemetry(rec)
+    end
+    return 0
+end
+
+--- Cumulative standing earned up to `baseCredits`, capped at the single-sale maximum.
+---@param baseCredits integer
+---@param maxStanding number
+---@param fullBase integer
+---@return number
+local function earnedStanding(baseCredits, maxStanding, fullBase)
+    if baseCredits <= 0 or maxStanding <= 0 then return 0 end
+    if fullBase <= 0 then return maxStanding end
+    return maxStanding * math.min(1.0, baseCredits / fullBase)
+end
+
+--- Cumulative merit earned up to `baseCredits`, capped at the single-sale maximum.
+---@param baseCredits integer
+---@param maxMerit integer
+---@param fullBase integer
+---@return integer
+local function earnedMerit(baseCredits, maxMerit, fullBase)
+    if baseCredits <= 0 or maxMerit <= 0 then return 0 end
+    if fullBase <= 0 then return maxMerit end
+    return math.floor(maxMerit * math.min(1.0, baseCredits / fullBase) + 1e-9)
+end
+
+--- Whether `systemId`'s current survey data has no unpaid delta for `factionId`.
+---@param systemId integer
+---@param factionId string|nil
+---@return boolean
+function SystemSurveyLog:isSoldTo(systemId, factionId)
+    if not systemId or not factionId then return false end
+    local rec = self.systems[systemId]
+    if not rec or not rec.soldTo or rec.soldTo[factionId] == nil then
+        return false
+    end
+    local totalBase = computeBaseTelemetry(rec)
+    return getPaidBase(rec, factionId, totalBase) >= totalBase
+end
+
+--- Advance `systemId`'s paid telemetry watermark for `factionId`.
+---@param systemId integer
+---@param factionId string
+---@param simTime number|nil
+---@param paidBase integer|nil
+function SystemSurveyLog:markSoldTo(systemId, factionId, simTime, paidBase)
+    if not systemId or not factionId then return end
+    local rec = self:ensure(systemId, simTime)
+    local totalBase = computeBaseTelemetry(rec)
+    local prevPaid = getPaidBase(rec, factionId, totalBase)
+    local targetPaid = paidBase ~= nil and math.floor(paidBase) or totalBase
+    rec.soldTo[factionId] = {
+        paidBase = math.max(prevPaid, targetPaid),
+        lastSoldAt = simTime or 0,
+    }
+    bumpVersion(self)
+end
+
+--- Compute the faction-specific cartographic payout for a visited system's unpaid telemetry delta.
+---@param game Meridian|nil
+---@param systemId integer
+---@param buyerFaction string|nil
+---@return SystemSurveyAppraisal|nil
+function SystemSurveyLog:appraisal(game, systemId, buyerFaction)
+    local rec = self.systems[systemId]
+    if not rec or not rec.visited then return nil end
+    local cc = cartoCfg()
+    local totalBase, resCount, stCount, anomCount, salvageCount = computeBaseTelemetry(rec)
+    local paidBase = getPaidBase(rec, buyerFaction, totalBase)
+    local unpaidBase = math.max(0, totalBase - paidBase)
 
     local jumps = 0
     if game and game.galaxy and game.currentSystemId and game.currentSystemId ~= systemId then
@@ -544,20 +610,34 @@ function SystemSurveyLog:appraisal(game, systemId, buyerFaction)
         rivalryReason = hasRival and "Rival hostile sector" or "Hostile frontier"
     end
 
-    local credits = math.floor((baseCredits * distanceMult * rivalryMult) / 50 + 0.5) * 50
-    local alreadySold = self:isSoldTo(systemId, buyerFaction)
+    local alreadySold = buyerFaction ~= nil and unpaidBase <= 0
+    local credits = 0
+    if unpaidBase > 0 then
+        local rawCredits = math.floor((unpaidBase * distanceMult * rivalryMult) / 50 + 0.5) * 50
+        credits = math.max(50, rawCredits)
+    end
+    local maxStanding = cc.standingPerSale or 0.02
+    local maxMerit = math.floor(cc.meritPerSale or 2)
+    local fullBase = math.floor((cc.baseVisit or 100) + (cc.perResource or 550))
+    local standingDelta = alreadySold and 0
+        or math.max(0, earnedStanding(totalBase, maxStanding, fullBase) - earnedStanding(paidBase, maxStanding, fullBase))
+    local meritDelta = alreadySold and 0
+        or math.max(0, earnedMerit(totalBase, maxMerit, fullBase) - earnedMerit(paidBase, maxMerit, fullBase))
     ---@type SystemSurveyAppraisal
     local result = {
         systemId = systemId,
-        baseCredits = math.floor(baseCredits),
-        credits = math.max(50, credits),
+        baseCredits = unpaidBase,
+        totalBaseCredits = totalBase,
+        paidBaseCredits = paidBase,
+        isUpdate = paidBase > 0 and not alreadySold,
+        credits = credits,
         jumps = jumps,
         distanceMult = distanceMult,
         rivalryMult = rivalryMult,
         rivalryReason = rivalryReason,
         alreadySold = alreadySold,
-        standing = cc.standingPerSale or 0.02,
-        merit = math.floor(cc.meritPerSale or 2),
+        standing = standingDelta,
+        merit = meritDelta,
         resourceCount = resCount,
         stationCount = stCount,
         anomalyCount = anomCount,
@@ -566,7 +646,7 @@ function SystemSurveyLog:appraisal(game, systemId, buyerFaction)
     return result
 end
 
---- Sell a single system's survey log to `buyerFaction`. Blocks duplicate sales.
+--- Sell a single system's unpaid survey delta to `buyerFaction`. Blocks when no unpaid delta remains.
 ---@param game Meridian|nil
 ---@param systemId integer
 ---@param buyerFaction string|nil
@@ -579,13 +659,17 @@ function SystemSurveyLog:sellTo(game, systemId, buyerFaction)
     if not info then
         return false, "system has not been surveyed"
     end
-    if info.alreadySold then
+    if info.alreadySold or info.credits <= 0 then
         return false, "already submitted to this faction"
     end
-    self:markSoldTo(systemId, buyerFaction, game and game.simTime or 0)
+    self:markSoldTo(systemId, buyerFaction, game and game.simTime or 0, info.totalBaseCredits)
     require("Modules.Economy.Managers.PlayerWallet"):add(info.credits, "Cartographic survey data")
-    require("Modules.NPC.Reputation"):modify(buyerFaction, info.standing)
-    require("Modules.NPC.FactionRanks"):addMerit(buyerFaction, info.merit)
+    if info.standing > 0 then
+        require("Modules.NPC.Reputation"):modify(buyerFaction, info.standing)
+    end
+    if info.merit > 0 then
+        require("Modules.NPC.FactionRanks"):addMerit(buyerFaction, info.merit)
+    end
     local okProf, ProfessionTracks = pcall(require, "Modules.Progression.ProfessionTracks")
     if okProf and ProfessionTracks and ProfessionTracks.addXp then
         ProfessionTracks:addXp("explorer", math.max(10, math.floor(info.credits / 150)), game)
@@ -634,7 +718,7 @@ function SystemSurveyLog:snapshot()
         local anoms = {}
         ---@type table<string, SystemSalvageSiteEntry>
         local salv = {}
-        ---@type table<string, number>
+        ---@type table<string, SystemSurveySaleRecord>
         local sold = {}
         for itemId, e in pairs(rec.resources) do
             res[itemId] = { itemId = e.itemId, kind = e.kind, count = e.count, firstSeen = e.firstSeen }
@@ -658,8 +742,19 @@ function SystemSurveyLog:snapshot()
                 firstSeen = s.firstSeen,
             }
         end
-        for fid, t in pairs(rec.soldTo or {}) do
-            sold[fid] = t
+        local totalBase = computeBaseTelemetry(rec)
+        for fid, entry in pairs(rec.soldTo or {}) do
+            if type(entry) == "table" then
+                sold[fid] = {
+                    paidBase = math.max(0, math.floor(entry.paidBase or 0)),
+                    lastSoldAt = entry.lastSoldAt or 0,
+                }
+            elseif type(entry) == "number" then
+                sold[fid] = {
+                    paidBase = totalBase,
+                    lastSoldAt = entry,
+                }
+            end
         end
         out[sysId] = {
             visited = rec.visited,
@@ -692,7 +787,7 @@ function SystemSurveyLog:restore(data)
         local anoms = {}
         ---@type table<string, SystemSalvageSiteEntry>
         local salv = {}
-        ---@type table<string, number>
+        ---@type table<string, SystemSurveySaleRecord>
         local sold = {}
         for itemId, e in pairs(rec.resources or {}) do
             local iid = (tonumber(itemId) or itemId) --[[@as integer]]
@@ -722,10 +817,8 @@ function SystemSurveyLog:restore(data)
                 firstSeen = s.firstSeen or 0,
             }
         end
-        for fid, t in pairs(rec.soldTo or {}) do
-            sold[fid] = tonumber(t) or 0
-        end
-        self.systems[id] = {
+        ---@type SystemSurveyRecord
+        local restoredRec = {
             visited = rec.visited == true,
             firstVisited = rec.firstVisited or 0,
             resources = res,
@@ -735,6 +828,21 @@ function SystemSurveyLog:restore(data)
             salvageSites = salv,
             soldTo = sold,
         }
+        local totalBase = computeBaseTelemetry(restoredRec)
+        for fid, entry in pairs(rec.soldTo or {}) do
+            if type(entry) == "table" then
+                sold[fid] = {
+                    paidBase = math.max(0, math.floor(tonumber(entry.paidBase) or 0)),
+                    lastSoldAt = tonumber(entry.lastSoldAt) or 0,
+                }
+            elseif type(entry) == "number" then
+                sold[fid] = {
+                    paidBase = totalBase,
+                    lastSoldAt = entry,
+                }
+            end
+        end
+        self.systems[id] = restoredRec
     end
 end
 

@@ -544,12 +544,10 @@ def update_bare_function_baseline(
 
 
 def scan_exact_classes() -> dict[str, list[exact_classes.NonExactClass]]:
-    """Every checked file's non-exact `---@class` declarations (excluding auto-generated meta/)."""
+    """Every checked file's non-exact `---@class` declarations (including auto-generated meta/)."""
     found = {}
     for path in list_checked_lua_files():
         rel = normalize_rel_path(path)
-        if rel.startswith(f"{META_LUA_DIR}/"):
-            continue
         hits = exact_classes.scan(path.read_text(encoding="utf-8", errors="replace"))
         if hits:
             found[rel] = hits

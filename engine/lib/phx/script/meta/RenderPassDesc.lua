@@ -1,7 +1,8 @@
 -- AUTO GENERATED. DO NOT MODIFY!
 ---@meta
 
----@class RenderPassDesc
+---@class (exact) RenderPassDesc
+---@field Create fun(label: string): RenderPassDesc
 RenderPassDesc = {}
 
 ---@param label string

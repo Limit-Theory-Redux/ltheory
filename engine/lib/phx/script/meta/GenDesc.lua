@@ -1,7 +1,8 @@
 -- AUTO GENERATED. DO NOT MODIFY!
 ---@meta
 
----@class GenDesc
+---@class (exact) GenDesc
+---@field Create fun(shader: Shader): GenDesc
 GenDesc = {}
 
 -- Generation with `shader` (a `fullscreen_ndc` vertex shader and a

@@ -1,3 +1,8 @@
+---@param u0 number
+---@param v0 number
+---@param u1 number
+---@param v1 number
+---@return Mesh
 local function Billboard(u0, v0, u1, v1)
     local self = Mesh.Create()
     self:addVertex(0, 0, 0, 0, 0, 0, u0, v0)
@@ -11,6 +16,9 @@ end
 -- Sphere from tessellated icosahedron
 -- n = number of tessellation passes; default is 1
 -- NOTE : Mesh size is exponential in n; should never need more than 5 or 6!
+---@param n integer|nil
+---@param radius number|nil
+---@return Mesh
 local function IcoSphere(n, radius)
     radius = radius or 1.0
     local p = (1.0 + sqrt(5)) / 2.0

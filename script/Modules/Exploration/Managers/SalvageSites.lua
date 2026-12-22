@@ -80,7 +80,7 @@ local Units = require("Shared.Units")
 ---@field key string|nil "sysId:siteId"
 ---@field systemId integer|nil
 ---@field seed GameSeed|nil
----@field archetype string "wreck", "derelict" or "abandoned_station"
+---@field archetype string key in `ExplorationData.salvage().archetypes`
 ---@field archetypeLabel string
 ---@field tier integer
 ---@field name string
@@ -182,6 +182,16 @@ local DERELICT_PREFIXES = { "Derelict", "Ghost", "Silent", "Adrift", "Cold", "Lo
 local DERELICT_NOUNS = { "Corvette", "Frigate", "Hauler", "Cruiser", "Surveyor", "Tender" }
 local STATION_PREFIXES = { "Abandoned", "Silent", "Decommissioned", "Dark", "Ruined", "Hollow" }
 local STATION_NOUNS = { "Outpost", "Relay", "Depot", "Listening Post", "Hullworks", "Waystation" }
+local CAPITAL_PREFIXES = { "Shattered", "Fallen", "Sundered", "Hulking", "Broken", "Dead" }
+local CAPITAL_NOUNS = { "Dreadnought", "Carrier", "Battleship", "Titan", "Flagship", "Juggernaut" }
+
+---@type table<SalvageNamePool, { prefixes: string[], nouns: string[], numbered: boolean }>
+local NAME_POOLS = {
+    wreck    = { prefixes = WRECK_PREFIXES,    nouns = WRECK_NOUNS,    numbered = false },
+    derelict = { prefixes = DERELICT_PREFIXES, nouns = DERELICT_NOUNS, numbered = false },
+    station  = { prefixes = STATION_PREFIXES,  nouns = STATION_NOUNS,  numbered = true },
+    capital  = { prefixes = CAPITAL_PREFIXES,  nouns = CAPITAL_NOUNS,  numbered = false },
+}
 local CALLSIGNS = {
     "Harrow", "Vesper", "Aethel", "Sable", "Kestrel", "Orpheus",
     "Cinder", "Talon", "Merrow", "Vigil", "Halcyon", "Bramble",
@@ -262,12 +272,12 @@ local function getCacheModel()
     return cacheModelCache
 end
 
----@param archetype string
+---@param wreckStyle string
 ---@param seed GameSeed
 ---@return MeshWithMaterial[] meshes { mesh, material } each
-local function buildHulkMesh(archetype, seed)
+local function buildHulkMesh(wreckStyle, seed)
     local PropModels = require("Shared.Gen.Models.PropModels")
-    local ok, meshes = pcall(PropModels.buildWreck, archetype, seed)
+    local ok, meshes = pcall(PropModels.buildWreck, wreckStyle, seed)
     if ok and meshes and #meshes > 0 then
         return meshes
     end
@@ -333,21 +343,18 @@ local VANISH_TIME = 1.4
 
 ---@param rng RNG
 ---@param hostility number|nil
----@return string key, table<string, unknown> archetype the config entry
+---@return string key, SalvageArchetype archetype the config entry
 local function pickArchetype(rng, hostility)
     local c = cfg()
     local archetypes = c.archetypes
     local h = tonumber(hostility) or 0
-    ---@type { key: string, cfg: table<string, unknown>, w: number }[]
+    ---@type { key: string, cfg: SalvageArchetype, w: number }[]
     local eligible = {}
     local total = 0
     for _, key in ipairs(c.archetypeOrder) do
         local a = archetypes[key]
         if a and h >= (a.minHostility or 0) and h <= (a.maxHostility or 99) then
-            ---@type number
-            local w = a.weight
-            if key == "abandoned_station" then w = w * (1 + h * 0.4) end
-            if key == "derelict" then w = w * (1 + h * 0.2) end
+            local w = a.weight * (1 + h * a.hostilityWeightScale)
             eligible[#eligible + 1] = { key = key, cfg = a, w = w }
             total = total + w
         end
@@ -365,25 +372,19 @@ local function pickArchetype(rng, hostility)
     return eligible[1].key, eligible[1].cfg
 end
 
----@param archetype string
+---@param archCfg SalvageArchetype
 ---@param rng RNG
 ---@param index integer
 ---@return string
-local function generateSiteName(archetype, rng, index)
+local function generateSiteName(archCfg, rng, index)
     local callsign = CALLSIGNS[rng:getInt(1, #CALLSIGNS)]
-    if archetype == "abandoned_station" then
-        local pre = STATION_PREFIXES[rng:getInt(1, #STATION_PREFIXES)]
-        local noun = STATION_NOUNS[rng:getInt(1, #STATION_NOUNS)]
+    local pool = NAME_POOLS[archCfg.namePool] or NAME_POOLS.wreck
+    local pre = pool.prefixes[rng:getInt(1, #pool.prefixes)]
+    local noun = pool.nouns[rng:getInt(1, #pool.nouns)]
+    if pool.numbered then
         return string.format("%s %s '%s-%d'", pre, noun, callsign, index)
-    elseif archetype == "derelict" then
-        local pre = DERELICT_PREFIXES[rng:getInt(1, #DERELICT_PREFIXES)]
-        local noun = DERELICT_NOUNS[rng:getInt(1, #DERELICT_NOUNS)]
-        return string.format("%s %s '%s'", pre, noun, callsign)
-    else
-        local pre = WRECK_PREFIXES[rng:getInt(1, #WRECK_PREFIXES)]
-        local noun = WRECK_NOUNS[rng:getInt(1, #WRECK_NOUNS)]
-        return string.format("%s %s '%s'", pre, noun, callsign)
     end
+    return string.format("%s %s '%s'", pre, noun, callsign)
 end
 
 --- Pick a safe position in the star system away from planets/stars.
@@ -563,23 +564,28 @@ end
 ---@param battle SalvageBattle|nil
 function SalvageSites:buildSite(game, rng, baseSeed, i, key, saved, gen, hostility, battle)
     local archetype, archCfg = pickArchetype(rng, hostility)
-    if battle then archetype, archCfg = battle.archetype, cfg().archetypes[battle.archetype] end
+    if battle then
+        local battleCfg = cfg().archetypes[battle.archetype]
+        if battleCfg then
+            archetype, archCfg = battle.archetype, battleCfg
+        end
+    end
     local pos = pickSitePosition(game, rng, self.sites)
 
     local hulkCount = rng:getInt(archCfg.hulks[1], archCfg.hulks[2])
     local cacheCount = rng:getInt(archCfg.caches[1], archCfg.caches[2])
+    local centeredPrimary = archCfg.primaryScale > archCfg.secondaryScale
     local hulks = {} ---@type SalvageHulk[]
     for h = 1, hulkCount do
         local ang = (h / hulkCount) * math.pi * 2 + rng:getUniform() * 0.8
-        local dist = (h == 1 and archetype == "abandoned_station") and 0
+        local dist = (h == 1 and centeredPrimary) and 0
             or (0.6 + rng:getUniform() * 1.4)
         local offset = {
             x = math.cos(ang) * dist,
             y = (rng:getUniform() * 2 - 1) * 0.35,
             z = math.sin(ang) * dist,
         }
-        local scale = archetype == "abandoned_station" and (h == 1 and 0.12 or 0.035)
-            or (archetype == "derelict" and 0.055 or 0.032)
+        local scale = (h == 1) and archCfg.primaryScale or archCfg.secondaryScale
         local maxCharges = rng:getInt(archCfg.charges[1], archCfg.charges[2])
         local savedCharges = saved and saved.hulkCharges and saved.hulkCharges[h]
         hulks[h] = {
@@ -634,12 +640,12 @@ function SalvageSites:buildSite(game, rng, baseSeed, i, key, saved, gen, hostili
         archetype = archetype,
         archetypeLabel = battle and "Battle wreckage" or archCfg.label,
         tier = archCfg.tier,
-        name = generateSiteName(archetype, rng, i),
+        name = generateSiteName(archCfg, rng, i),
         gen = gen,
         clearedAt = saved and saved.clearedAt or nil,
         battle = battle ~= nil or nil,
         position = pos,
-        loudness = archetype == "abandoned_station" and 0.72 or (archetype == "derelict" and 0.50 or 0.32),
+        loudness = archCfg.loudness,
         discovered = saved and saved.discovered == true or false,
         cleared = saved and saved.cleared == true or false,
         guardsSpawned = saved and saved.guardsSpawned == true or false,
@@ -845,10 +851,12 @@ end
 function SalvageSites:spawnSiteContents(site)
     if site.streamed then return end
     site.streamed = true
+    local archCfg = cfg().archetypes[site.archetype]
+    local wreckStyle = archCfg and archCfg.wreckStyle or "ship_wreck"
     for _, h in ipairs(site.hulks) do
         -- (A stripped hulk shrank away when its last charge was taken)
         if h.charges > 0 then
-            local meshes = buildHulkMesh(site.archetype, h.seed)
+            local meshes = buildHulkMesh(wreckStyle, h.seed)
             local entity, body = createStaticEntity(
                 "SalvageHulk",
                 h.seed,
@@ -910,6 +918,8 @@ function SalvageSites:spawnGuards(site, game)
     site.guardsSpawned = true
     self:syncPersisted(site)
     if not game or not game.npcs or not game.npcs.spawn then return end
+    local archCfg = cfg().archetypes[site.archetype]
+    local roles = site.contractDefenderRoles or (archCfg and archCfg.guardRoles)
     local rng = RNG.Create(site.seed + 555)
     local spawned = 0
     for i = 1, site.guardCount do
@@ -920,9 +930,7 @@ function SalvageSites:spawnGuards(site, game)
             site.position.y + (rng:getUniform() * 2 - 1) * 0.4,
             site.position.z + math.sin(ang) * dist
         )
-        local roles = site.contractDefenderRoles
-        local role = (roles and (roles[i] or roles[#roles]))
-            or ((site.tier >= 2 and i == 1) and "pirate" or "pirateScout")
+        local role = (roles and (roles[i] or roles[#roles])) or "pirateScout"
         local rec = game.npcs:spawn(role, pos, site.seed + 900 + i)
         if rec then spawned = spawned + 1 end
     end
@@ -951,8 +959,9 @@ function SalvageSites:rollLoot(site, rng, mult, isCache)
         if def then drops[#drops + 1] = { id = def.id, name = def.displayName, units = count } end
     end
 
+    local salvMult = require("Modules.Progression.ProfessionTracks"):multiplier("salvager")
     local tableDrops = isCache and c.cacheDrops or c.hulkDrops
-    local tierMult = isCache and site.tier or mult
+    local tierMult = site.tier * (isCache and 1 or mult)
     for _, entry in ipairs(tableDrops or {}) do
         if site.tier >= (entry.minTier or 1) then
             local rollChance = (entry.chance or 1.0) + (entry.tierChance or 0) * site.tier
@@ -961,16 +970,21 @@ function SalvageSites:rollLoot(site, rng, mult, isCache)
                 local hi = math.max(lo, entry.max or lo)
                 local count = (lo == hi) and lo or rng:getInt(lo, hi)
                 if entry.scaleByTier then count = count * tierMult end
+                if salvMult ~= 1.0 then
+                    local scaled = count * salvMult
+                    local whole = math.floor(scaled)
+                    if rng:getUniform() < (scaled - whole) then whole = whole + 1 end
+                    count = whole
+                end
                 addDrop(entry.item, count)
             end
         end
     end
 
     -- Intact module / weapon drop (boosted by Salvager profession rank)
-    local salvMult = require("Modules.Progression.ProfessionTracks"):multiplier("salvager")
-    local modChance = archCfg.moduleChance * (isCache and 1.8 or 1.0) * salvMult
+    local modChance = math.min(1.0, archCfg.moduleChance * (isCache and 1.8 or 1.0) * salvMult)
     if rng:getUniform() < modChance then
-        local rareChance = site.tier >= 3 and 0.40 or (site.tier == 2 and 0.18 or 0.05)
+        local rareChance = math.min(1.0, archCfg.rareModuleChance * salvMult)
         local pool = (rng:getUniform() < rareChance) and c.rareModulePool or c.modulePool
         if pool and #pool > 0 then
             addDrop(pool[rng:getInt(1, #pool)], 1)
@@ -1139,7 +1153,7 @@ function SalvageSites:spawnShipWreck(game, pos, record, rng)
 
     local shipLabel = (record and (record.label or record.role)) or "Ship"
     local seed = (self.currentSystemId or 1) * 10007 + self.wreckSeq * 313 + math.floor((game.simTime or 0) * 10)
-    local meshes = buildHulkMesh("wreck", seed)
+    local meshes = buildHulkMesh("ship_wreck", seed)
     local wreckPos = { x = pos.x, y = pos.y, z = pos.z }
     local entity, body = createStaticEntity(
         "SalvageHulk",
@@ -1217,7 +1231,7 @@ function SalvageSites:spawnPlayerWreck(game, pos, shipName, drops)
     self.wreckSeq = (self.wreckSeq or 0) + 1
 
     local seed = (self.currentSystemId or 1) * 13337 + self.wreckSeq * 419 + math.floor((game.simTime or 0) * 10)
-    local meshes = buildHulkMesh("wreck", seed)
+    local meshes = buildHulkMesh("ship_wreck", seed)
     local wreckPos = { x = pos.x, y = pos.y, z = pos.z }
     local scale = 0.042
     local entity, body = createStaticEntity(

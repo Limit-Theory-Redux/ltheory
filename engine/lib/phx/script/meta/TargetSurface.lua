@@ -1,7 +1,8 @@
 -- AUTO GENERATED. DO NOT MODIFY!
 ---@meta
 
----@class TargetSurface
+---@class (exact) TargetSurface
+---@field Create fun(mesh: Mesh): TargetSurface
 TargetSurface = {}
 
 -- The sampleable triangles of `mesh` (copied: the mesh may change or go).

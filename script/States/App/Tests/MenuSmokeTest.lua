@@ -137,6 +137,7 @@ end
 -- Wrapped before `appInit` subscribes `onPreRender` to the frame event.
 local gameOnPreRender = Game.onPreRender
 -- the game's own, wrapped
+---@param data EventData
 Game.onPreRender = function(self, data)
     gameOnPreRender(self, data)
     advance()

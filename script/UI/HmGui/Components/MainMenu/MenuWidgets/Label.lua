@@ -15,6 +15,7 @@ local value, widget = Common.value, Common.widget
 local function Label(args)
     local align = args.align or "left"
     local hAlign = ({ left = AlignHorizontal.Left, right = AlignHorizontal.Right, center = AlignHorizontal.Center })[align]
+        or AlignHorizontal.Left
     return widget(function(_self, ctx)
         if args.visible and not args.visible() then
             return
@@ -33,6 +34,7 @@ local function Label(args)
         end
         Gui:text(tostring(value(args.text)), MenuStyle.fontOf(args.font or "light", size), (value(args.color) --[[@as Color|nil]]) or C.label)
         Gui:setAlignment(hAlign, AlignVertical.Center)
+        Gui:setTextAlign(hAlign)
         if w then
             Gui:setMaxWidth(w)
         end
