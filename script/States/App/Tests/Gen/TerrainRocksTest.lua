@@ -25,8 +25,8 @@ local PLACE = { face = 3, x = 0.231, y = -0.318 }
 -- The places a side the ground is compared at, and how far apart it may lie (metres).
 local PLACES = 37
 local OFF_M = 0.005
--- The share of a border's rocks its neighbour must have too: the two read the ground on either side of their edge.
-local SHARED = 0.9
+-- The share of a border's rocks its neighbour must have too (all but those a rounding of the ground turns).
+local SHARED = 0.98
 local function world(name, rocks, rough)
     return {
         name = name, seed = 0.37, style = 0, craters = 0.2, bands = 0, storms = 0, ocean = 0, cracks = 0,

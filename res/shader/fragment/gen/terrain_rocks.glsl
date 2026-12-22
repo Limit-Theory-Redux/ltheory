@@ -13,8 +13,8 @@
 //   w   the snow lying there (0..1).
 // Its height is not kept: it stands on whatever patch is drawn there (include/terrain_rock).
 // Round the patch's own cells lies a border of one more, its neighbours' rocks, whose shade falls on this patch: a
-// rock is found from its cell's place over the face alone, but for the ground there, taken from this patch's edge.
-// The border is empty past the face's edge and where the patches' places wrap.
+// rock is found from its cell's place over the face alone, but for the ground there, taken near the edge the two
+// patches share. The border is empty past the face's edge and where the patches' places wrap.
 //
 // How many of each size, after counts on Mars and the Moon (Golombek and Rapp 1997; Golombek et al. 2021): the
 // share of the ground under rocks of `D` metres and more is k exp(-q D) with q = 1.79 + 0.152 / k. `k` is the
@@ -99,9 +99,10 @@ void main() {
   float alt = mix(mix(altitudeAt(i0), altitudeAt(i0 + ivec2(1, 0)), f.x),
                   mix(altitudeAt(i0 + ivec2(0, 1)), altitudeAt(i0 + ivec2(1, 1)), f.x), f.y);
   if (alt <= relief.z) return;
-  // The ground's rise over its run, across four of the grid's steps.
+  // The ground's rise over its run, across four of the grid's steps: in the cells on either side of an edge, those
+  // round the edge, which the tiles of both its patches hold.
   float run = length(d10 - d00);
-  ivec2 mid = clamp(i0, ivec2(0), ivec2(int(n)));
+  ivec2 mid = ivec2(t.x <= 0 ? 0 : t.x >= cells - 1 ? int(n) : i0.x, t.y <= 0 ? 0 : t.y >= cells - 1 ? int(n) : i0.y);
   vec2 grad = vec2(altitudeAt(mid + ivec2(2, 0)) - altitudeAt(mid - ivec2(2, 0)),
                    altitudeAt(mid + ivec2(0, 2)) - altitudeAt(mid - ivec2(0, 2))) / (4.0 * run);
   vec3 dir = normalize(centreHi.xyz + centreLo.xyz + d);
