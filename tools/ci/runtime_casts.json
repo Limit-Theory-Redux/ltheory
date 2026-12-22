@@ -256,7 +256,6 @@
     "script/UI/HmGui/Components/Default/ToolTip.lua": 3,
     "script/UI/HmGui/Components/Hud/EntityTooltip.lua": 4,
     "script/UI/HmGui/Components/Hud/FleetOrderWheel.lua": 1,
-    "script/UI/HmGui/Components/Hud/ItemTooltip.lua": 1,
     "script/UI/HmGui/Components/Hud/RadialFlightHud.lua": 1,
     "script/UI/HmGui/Components/Hud/RichText.lua": 9,
     "script/UI/HmGui/Components/Hud/SensorHud.lua": 4,
