@@ -59,8 +59,6 @@ ComponentState.__index = ComponentState
 ---@field thickness fun(): number
 ---@field selections fun(): string[]
 ---@field toolTip fun(): UIComponent
----@field listSelector fun(): UIComponentListSelector
----@field dropdownComponent fun(): UIComponentScrollArea
 ---@field scale fun(): number
 ---@field showContainer fun(): boolean
 ---@field showGrid fun(): boolean
@@ -97,7 +95,6 @@ ComponentState.__index = ComponentState
 ---@field scrollbarVisibilityFadeTimeMs fun(): number
 ---@field scrollScale fun(): number
 ---@field scrollbarSize fun(): number
----@field renderItem fun(self: UIComponentListSelector, selectedIndex: number)
 ---@field [string] fun(...: UIComponentCallbackArg): UIComponentStateValue|nil
 
 ---@class UIComponentStateConstructor

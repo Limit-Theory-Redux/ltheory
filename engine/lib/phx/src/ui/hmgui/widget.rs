@@ -4,8 +4,8 @@ use std::num::NonZeroU32;
 use glam::Vec2;
 
 use super::{
-    Alignment, FocusType, HmGui, HmGuiContainer, HmGuiImage, HmGuiShape, HmGuiText, IDENT,
-    TEXT_CTX, TextData,
+    Alignment, FocusType, HmGui, HmGuiContainer, HmGuiImage, HmGuiShape, HmGuiText, TEXT_CTX,
+    TextData,
 };
 use crate::input::Input;
 use crate::render::{Color, Renderer, UIFadeSide, UIRenderer};
@@ -53,11 +53,6 @@ impl WidgetItem {
             WidgetItem::TextView(_) => "TextView".into(),
             WidgetItem::Shape(_) => "Shape".into(),
         }
-    }
-
-    #[allow(dead_code)]
-    pub fn is_container(&self) -> bool {
-        matches!(self, Self::Container(_))
     }
 }
 
@@ -196,17 +191,12 @@ impl HmGuiWidget {
         }
     }
 
-    #[allow(dead_code)]
-    pub fn set_border_color(&mut self, color: &Color) {
-        self.border_color = *color;
-    }
-
-    #[allow(dead_code)]
+    #[cfg(test)]
     pub fn set_background_color(&mut self, color: &Color) {
         self.background_color = *color;
     }
 
-    #[allow(dead_code)]
+    #[cfg(test)]
     pub fn set_opacity(&mut self, opacity: f32) {
         self.opacity = opacity;
     }
@@ -311,49 +301,6 @@ impl HmGuiWidget {
             }
         } else if self.background_color.is_opaque() {
             renderer.panel(pos, size, self.background_color, 0.0, self.opacity);
-        }
-    }
-
-    // For testing.
-    #[allow(dead_code)]
-    #[rustfmt::skip]
-    pub(crate) fn dump(&self, widgets: &[HmGuiWidget], title: &str, ident: usize) {
-        let ident_str = IDENT.repeat(ident).to_string();
-
-        println!("{ident_str}=== {title} ===");
-        println!("{ident_str}{}:", self.item.name());
-        println!("{ident_str}{IDENT}- pos:              {:?}", self.pos);
-        println!("{ident_str}{IDENT}- size:             {:?}", self.size);
-        println!("{ident_str}{IDENT}- inner_pos:        {:?}", self.inner_pos);
-        println!("{ident_str}{IDENT}- inner_size:       {:?}", self.inner_size);
-        println!("{ident_str}{IDENT}- default_size:     {:?}", self.default_size);
-        println!("{ident_str}{IDENT}- alignment:        {:?}", self.alignment);
-        println!("{ident_str}{IDENT}- margin_upper:     {:?}", self.margin_upper);
-        println!("{ident_str}{IDENT}- margin_lower:     {:?}", self.margin_lower);
-        println!("{ident_str}{IDENT}- border_width:     {}",   self.border_width);
-        println!("{ident_str}{IDENT}- scale:            {} (own {})", self.scale, self.own_scale);
-        println!("{ident_str}{IDENT}- background_color: {:?}", self.background_color);
-        println!("{ident_str}{IDENT}- opacity:          {}", self.opacity);
-        println!("{ident_str}{IDENT}- min_size:         {:?}", self.min_size);
-        println!("{ident_str}{IDENT}- inner_min_size:   {:?}", self.inner_min_size);
-        println!("{ident_str}{IDENT}- hash:             0x{:X?}", self.hash);
-        println!("{ident_str}{IDENT}- mouse_over:       {:?}", self.mouse_over);
-        println!("{ident_str}{IDENT}# item: {}", self.item.name());
-
-        match &self.item {
-            WidgetItem::Container(item) => item.dump(widgets, ident + 1),
-            WidgetItem::Text(item) => item.dump(ident + 1),
-            WidgetItem::Rect => {
-                let ident_str = crate::ui::hmgui::IDENT.repeat(ident+1).to_string();
-
-                println!("{ident_str}- rect");
-            },
-            WidgetItem::Image(item) => item.dump(ident + 1),
-            WidgetItem::TextView(item) => match item {
-                Some(item) => item.dump(ident + 1),
-                None => println!("{ident_str}- image: None")
-            },
-            WidgetItem::Shape(item) => item.dump(ident + 1),
         }
     }
 }

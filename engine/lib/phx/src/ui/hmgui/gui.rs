@@ -226,6 +226,7 @@ impl HmGui {
     /// after `end_gui` (where `layer_index` has been reset to
     /// [`UNDEFINED_LAYER_INDEX`] but the base layer at index 0 still holds
     /// the fully laid-out tree).
+    #[cfg(test)]
     #[inline]
     pub(super) fn root(&self) -> WidgetId {
         let index = if self.layer_index == UNDEFINED_LAYER_INDEX {
@@ -515,15 +516,6 @@ impl HmGui {
             if flag && *slot == 0 {
                 *slot = hash;
             }
-        }
-    }
-
-    #[allow(dead_code)]
-    pub(super) fn in_focus(&self, widget: &HmGuiWidget) -> bool {
-        if let Some(hash) = self.active_widget {
-            widget.hash == hash
-        } else {
-            false
         }
     }
 }
@@ -1641,13 +1633,5 @@ impl HmGui {
         let container = widgets[container_id.index()].get_container_item_mut();
 
         container.children_alignment[1] = align.into();
-    }
-
-    /// Prints widgets hierarchy to the console. For testing.
-    pub fn dump_widgets(&self) {
-        let root = self.root();
-        let widgets = self.widgets.borrow();
-
-        widgets[root.index()].dump(&widgets, "GUI widgets", 1);
     }
 }

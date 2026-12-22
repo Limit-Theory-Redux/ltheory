@@ -410,6 +410,7 @@ impl WgpuCommandExecutor {
             TexFormat::RG32F if native32 => (F::Rg32Float, 8),
             TexFormat::RG32F => (F::Rgba16Float, 8),
             TexFormat::RGBA8 => (F::Rgba8Unorm, 4),
+            TexFormat::RGBA8Srgb => (F::Rgba8UnormSrgb, 4),
             TexFormat::RGBA16 if norm16 => (F::Rgba16Unorm, 8),
             TexFormat::RGBA16 => (F::Rgba16Float, 8),
             TexFormat::RGBA16F => (F::Rgba16Float, 8),
@@ -1335,5 +1336,70 @@ mod tests {
             TexFormat::RGBA8,
         );
         assert_eq!(valid.len(), 4 * 4 * 4);
+    }
+
+    #[test]
+    #[ignore = "needs a GPU adapter"]
+    fn generate_mips_supports_srgb_and_r8() {
+        use crate::render::ReadSource;
+        let Some(mut ex) = headless() else {
+            eprintln!("no adapter, skipping");
+            return;
+        };
+
+        // 2x2 RGBA8Srgb checkerboard (2 black + 2 white texels): linear average
+        // is 0.5, which encodes to ~188 in sRGB (gamma-space average would be 128).
+        let srgb_desc = TexDesc::d2(2, 2, TexFormat::RGBA8Srgb).with_mips(0);
+        assert_eq!(
+            ex.storage_format(&srgb_desc),
+            (wgpu::TextureFormat::Rgba8UnormSrgb, 4)
+        );
+        let checkerboard = vec![
+            0, 0, 0, 255, 255, 255, 255, 255, // row 0
+            255, 255, 255, 255, 0, 0, 0, 255, // row 1
+        ];
+        ex.execute(RenderCommand::CreateTexture {
+            id: ResourceId(10),
+            desc: Box::new(srgb_desc),
+            data: Some(checkerboard),
+        });
+        ex.execute(RenderCommand::GenerateMips { id: ResourceId(10) });
+        let mip1_srgb = ex.cmd_read_texture_sync(
+            ReadSource::Texture(ResourceId(10)),
+            &TexRegion::level(&srgb_desc, 1),
+            TexFormat::RGBA8Srgb,
+        );
+        assert_eq!(mip1_srgb.len(), 4);
+        for &c in &mip1_srgb[..3] {
+            assert!(
+                (182..=192).contains(&c),
+                "expected sRGB-encoded 0.5 linear (~188), got {c}"
+            );
+        }
+        assert_eq!(mip1_srgb[3], 255);
+
+        // 2x2 R8 texture: linear average of [0, 200, 200, 0] is 100.
+        let r8_desc = TexDesc::d2(2, 2, TexFormat::R8).with_mips(0);
+        assert_eq!(
+            ex.storage_format(&r8_desc),
+            (wgpu::TextureFormat::R8Unorm, 1)
+        );
+        ex.execute(RenderCommand::CreateTexture {
+            id: ResourceId(11),
+            desc: Box::new(r8_desc),
+            data: Some(vec![0, 200, 200, 0]),
+        });
+        ex.execute(RenderCommand::GenerateMips { id: ResourceId(11) });
+        let mip1_r8 = ex.cmd_read_texture_sync(
+            ReadSource::Texture(ResourceId(11)),
+            &TexRegion::level(&r8_desc, 1),
+            TexFormat::R8,
+        );
+        assert_eq!(mip1_r8.len(), 1);
+        assert!(
+            (98..=102).contains(&mip1_r8[0]),
+            "expected R8 mip average ~100, got {}",
+            mip1_r8[0]
+        );
     }
 }
