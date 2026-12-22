@@ -579,10 +579,11 @@ end
 --- Units an hour of an item used across a station's network.
 ---@param key string
 ---@param itemId integer
+---@param network string[]|nil
 ---@return number
-function Logistics:useOf(key, itemId)
+function Logistics:useOf(key, itemId, network)
     local rate = 0
-    for _, other in ipairs(self:network(key)) do
+    for _, other in ipairs(network or self:network(key)) do
         local record = self.stations[other]
         rate = rate + (record and record.use[itemId] or 0)
     end
@@ -592,13 +593,14 @@ end
 --- What the orders of a network ask to be kept, by item id: the standing
 --- orders' stock, and the kit orders' inputs (on top).
 ---@param key string
+---@param network string[]|nil
 ---@return table<integer, integer> floors, table<integer, integer> reserved
-function Logistics:ordered(key)
+function Logistics:ordered(key, network)
     ---@type table<integer, integer>
     local floors = {}
     ---@type table<integer, integer>
     local reserved = {}
-    for _, other in ipairs(self:network(key)) do
+    for _, other in ipairs(network or self:network(key)) do
         local record = self.stations[other]
         for _, order in ipairs(record and record.orders or {}) do
             if order.kind == "stock" then
@@ -621,44 +623,53 @@ end
 ---@param itemId integer
 ---@param floors table<integer, integer>|nil (`ordered`, when already worked out)
 ---@param reserved table<integer, integer>|nil
----@return integer
-function Logistics:target(key, itemId, floors, reserved)
-    if not floors or not reserved then floors, reserved = self:ordered(key) end
+---@param network string[]|nil
+---@return integer target, number rate
+function Logistics:target(key, itemId, floors, reserved, network)
+    local keys = network or self:network(key)
+    if not floors or not reserved then floors, reserved = self:ordered(key, keys) end
     local b = cfg().buffer
-    local rate = self:useOf(key, itemId)
+    local rate = self:useOf(key, itemId, keys)
     local learned = rate >= b.minRate and math.max(b.floor, math.ceil(rate * b.hours)) or 0
-    return math.max(learned, floors[itemId] or 0) + (reserved[itemId] or 0)
+    return math.max(learned, floors[itemId] or 0) + (reserved[itemId] or 0), rate
+end
+
+---@param a LogisticsBufferRow
+---@param b LogisticsBufferRow
+---@return boolean
+local function byBufferFill(a, b)
+    local fa, fb = a.have / a.target, b.have / b.target
+    if fa ~= fb then return fa < fb end
+    return a.item.id < b.item.id
 end
 
 --- Every item with a target across the network: `{ item, target, have, rate }`,
 --- the furthest under target first.
 ---@param key string
+---@param network string[]|nil
 ---@return LogisticsBufferRow[]
-function Logistics:buffers(key)
+function Logistics:buffers(key, network)
+    local keys = network or self:network(key)
     ---@type table<integer, boolean>
     local ids = {}
-    for _, other in ipairs(self:network(key)) do
+    for _, other in ipairs(keys) do
         local record = self.stations[other]
         for id in pairs(record and record.use or {}) do ids[id] = true end
     end
-    local floors, reserved = self:ordered(key)
+    local floors, reserved = self:ordered(key, keys)
     for id in pairs(floors) do ids[id] = true end
     for id in pairs(reserved) do ids[id] = true end
     local hangar = factories():hangar(key)
     ---@type LogisticsBufferRow[]
     local rows = {}
     for id in pairs(ids) do
-        local target = self:target(key, id, floors, reserved)
+        local target, rate = self:target(key, id, floors, reserved, keys)
         local item = Items:getDefinition(id)
         if target > 0 and item then
-            rows[#rows + 1] = { item = item, target = target, have = hangar:count(id), rate = self:useOf(key, id) }
+            rows[#rows + 1] = { item = item, target = target, have = hangar:count(id), rate = rate }
         end
     end
-    table.sort(rows, function(a, b)
-        local fa, fb = a.have / a.target, b.have / b.target
-        if fa ~= fb then return fa < fb end
-        return a.item.id < b.item.id
-    end)
+    table.sort(rows, byBufferFill)
     return rows
 end
 
@@ -823,12 +834,12 @@ function Logistics:plan(key)
         local o = self.stations[other]
         for id in pairs(o and o.use or {}) do seen[id] = true end
     end
-    local floors, reserved = self:ordered(key)
+    local floors, reserved = self:ordered(key, keys)
     for id in pairs(floors) do seen[id] = true end
     for id in pairs(reserved) do seen[id] = true end
     for id in pairs(pulledHere) do seen[id] = true end
     for id in pairs(seen) do
-        local target = self:target(key, id, floors, reserved) + (pulledHere[id] or 0)
+        local target = self:target(key, id, floors, reserved, keys) + (pulledHere[id] or 0)
         local short = target - avail[id] - (flight[id] or 0)
         if short > 0 then
             demand[#demand + 1] = { id = id, short = short, depth = 0, urgency = short / math.max(1, target) }
@@ -1101,9 +1112,10 @@ end
 
 --- The station whose Quartermaster serves this one's network, if any.
 ---@param key string
+---@param network string[]|nil
 ---@return string|nil
-function Logistics:quartermasterOf(key)
-    for _, other in ipairs(self:network(key)) do
+function Logistics:quartermasterOf(key, network)
+    for _, other in ipairs(network or self:network(key)) do
         local record = self.stations[other]
         if record and record.quartermaster then return other end
     end
@@ -1447,12 +1459,13 @@ end
 ---@return { item: ItemDefinition, units: integer }[]
 function Logistics:surplus(key)
     local s = cfg().surplus
-    local floors, reserved = self:ordered(key)
+    local keys = self:network(key)
+    local floors, reserved = self:ordered(key, keys)
     ---@type { item: ItemDefinition, units: integer }[]
     local out = {}
     for _, row in ipairs(factories():hangar(key):list()) do
         if not Logistics.isFinal(row.item) and row.item.group ~= "Waste" then
-            local target = self:target(key, row.item.id, floors, reserved)
+            local target = self:target(key, row.item.id, floors, reserved, keys)
             local keep = math.max(math.ceil(target * s.keepFactor), s.keepMin)
             if row.units > keep then out[#out + 1] = { item = row.item, units = row.units - keep } end
         end
@@ -1754,6 +1767,13 @@ function Logistics.kitRecipe(key, itemId)
     return nil
 end
 
+---@param a ItemDefinition
+---@param b ItemDefinition
+---@return boolean
+local function byDisplayName(a, b)
+    return a.displayName < b.displayName
+end
+
 --- What can be ordered here: the final items its lines build (kits), and
 --- the goods its Foremen can make (standing orders), each by name.
 ---@param key string
@@ -1776,12 +1796,8 @@ function Logistics.orderable(key)
             end
         end
     end
-    ---@param a ItemDefinition
-    ---@param b ItemDefinition
-    ---@return boolean
-    local byName = function(a, b) return a.displayName < b.displayName end
-    table.sort(kits, byName)
-    table.sort(goods, byName)
+    table.sort(kits, byDisplayName)
+    table.sort(goods, byDisplayName)
     return kits, goods
 end
 
@@ -1848,14 +1864,15 @@ end
 --- and how many.
 ---@param key string
 ---@param order LogisticsOrder
+---@param network string[]|nil
 ---@return boolean ready, ItemDefinition|nil short, integer|nil missing
-function Logistics:kitStatus(key, order)
+function Logistics:kitStatus(key, order, network)
     local recipe = Logistics.kitRecipe(key, order.itemId)
     if not recipe then return false, nil, nil end
     local hangar = factories():hangar(key)
     ---@type table<integer, integer>
     local used = {}
-    for _, other in ipairs(self:network(key)) do
+    for _, other in ipairs(network or self:network(key)) do
         local record = self.stations[other]
         for _, o in ipairs(record and record.orders or {}) do
             if o == order then break end

@@ -32,6 +32,181 @@ local ui = {
     staff = "foremen", ---@type "foremen"|"quartermaster"|"crews"|"security" the right panel's view
 }
 
+local CACHE_TTL = 0.25
+
+---@class (exact) LogisticsKitStatusEntry
+---@field ready boolean
+---@field short ItemDefinition|nil
+---@field missing integer|nil
+
+local buffersCache = {
+    key = nil --[[@as string|nil]],
+    hangar = nil --[[@as StockComponent|nil]],
+    pool = nil --[[@as StockComponent|nil]],
+    at = -math.huge,
+    rows = nil --[[@as LogisticsBufferRow[]|nil]],
+    networkSize = 1,
+}
+
+local orderableCache = {
+    key = nil --[[@as string|nil]],
+    hangar = nil --[[@as StockComponent|nil]],
+    pool = nil --[[@as StockComponent|nil]],
+    at = -math.huge,
+    kits = nil --[[@as ItemDefinition[]|nil]],
+    goods = nil --[[@as ItemDefinition[]|nil]],
+}
+
+local kitStatusCache = {
+    key = nil --[[@as string|nil]],
+    hangar = nil --[[@as StockComponent|nil]],
+    pool = nil --[[@as StockComponent|nil]],
+    at = -math.huge,
+    byOrder = nil --[[@as table<integer, LogisticsKitStatusEntry>|nil]],
+}
+
+local quartermasterCache = {
+    key = nil --[[@as string|nil]],
+    hangar = nil --[[@as StockComponent|nil]],
+    pool = nil --[[@as StockComponent|nil]],
+    at = -math.huge,
+    valid = false,
+    home = nil --[[@as string|nil]],
+}
+
+---@return number
+local function simNow()
+    local g = S.game()
+    return (g and g.simTime) or 0
+end
+
+---@param cKey string|nil
+---@param cHangar StockComponent|nil
+---@param cPool StockComponent|nil
+---@param cAt number
+---@param key string
+---@param hangar StockComponent
+---@param pool StockComponent|nil
+---@param now number
+---@return boolean
+local function isFresh(cKey, cHangar, cPool, cAt, key, hangar, pool, now)
+    return cKey == key
+        and cHangar == hangar
+        and cPool == pool
+        and now >= cAt
+        and (now - cAt) < CACHE_TTL
+end
+
+local function invalidateCaches()
+    buffersCache.rows = nil
+    buffersCache.at = -math.huge
+    orderableCache.kits = nil
+    orderableCache.goods = nil
+    orderableCache.at = -math.huge
+    kitStatusCache.byOrder = nil
+    kitStatusCache.at = -math.huge
+    quartermasterCache.valid = false
+    quartermasterCache.home = nil
+    quartermasterCache.at = -math.huge
+end
+
+---@param key string
+---@return LogisticsBufferRow[], integer
+local function getCachedBuffers(key)
+    local hangar = PlayerFactories:hangar(key)
+    local pool = PlayerFactories.pool
+    local now = simNow()
+    if buffersCache.rows
+        and isFresh(buffersCache.key, buffersCache.hangar, buffersCache.pool, buffersCache.at, key, hangar, pool, now)
+    then
+        return buffersCache.rows, buffersCache.networkSize
+    end
+    local network = Logistics:network(key)
+    local rows = Logistics:buffers(key, network)
+    buffersCache.key = key
+    buffersCache.hangar = hangar
+    buffersCache.pool = pool
+    buffersCache.at = now
+    buffersCache.rows = rows
+    buffersCache.networkSize = #network
+    return rows, #network
+end
+
+---@param key string
+---@return ItemDefinition[], ItemDefinition[]
+local function getCachedOrderable(key)
+    local hangar = PlayerFactories:hangar(key)
+    local pool = PlayerFactories.pool
+    local now = simNow()
+    if orderableCache.kits and orderableCache.goods
+        and isFresh(orderableCache.key, orderableCache.hangar, orderableCache.pool, orderableCache.at,
+            key, hangar, pool, now)
+    then
+        return orderableCache.kits, orderableCache.goods
+    end
+    local kits, goods = Logistics.orderable(key)
+    orderableCache.key = key
+    orderableCache.hangar = hangar
+    orderableCache.pool = pool
+    orderableCache.at = now
+    orderableCache.kits = kits
+    orderableCache.goods = goods
+    return kits, goods
+end
+
+---@param key string
+---@param orders LogisticsOrder[]
+---@return table<integer, LogisticsKitStatusEntry>
+local function getCachedKitStatuses(key, orders)
+    local hangar = PlayerFactories:hangar(key)
+    local pool = PlayerFactories.pool
+    local now = simNow()
+    if kitStatusCache.byOrder
+        and isFresh(kitStatusCache.key, kitStatusCache.hangar, kitStatusCache.pool, kitStatusCache.at,
+            key, hangar, pool, now)
+    then
+        return kitStatusCache.byOrder
+    end
+    local network = Logistics:network(key)
+    ---@type table<integer, LogisticsKitStatusEntry>
+    local byOrder = {}
+    for i = 1, #orders do
+        local order = orders[i]
+        if order.kind == "kit" then
+            local ready, short, missing = Logistics:kitStatus(key, order, network)
+            byOrder[order.id] = { ready = ready, short = short, missing = missing }
+        end
+    end
+    kitStatusCache.key = key
+    kitStatusCache.hangar = hangar
+    kitStatusCache.pool = pool
+    kitStatusCache.at = now
+    kitStatusCache.byOrder = byOrder
+    return byOrder
+end
+
+---@param key string
+---@return string|nil
+local function getCachedQuartermaster(key)
+    local hangar = PlayerFactories:hangar(key)
+    local pool = PlayerFactories.pool
+    local now = simNow()
+    if quartermasterCache.valid
+        and isFresh(quartermasterCache.key, quartermasterCache.hangar, quartermasterCache.pool, quartermasterCache.at,
+            key, hangar, pool, now)
+    then
+        return quartermasterCache.home
+    end
+    local home = Logistics:quartermasterOf(key)
+    quartermasterCache.key = key
+    quartermasterCache.hangar = hangar
+    quartermasterCache.pool = pool
+    quartermasterCache.at = now
+    quartermasterCache.valid = true
+    quartermasterCache.home = home
+    return home
+end
+
 --- A staff's rank here, and the hours to the next.
 ---@param inner number
 ---@param record LogisticsStation
@@ -106,7 +281,7 @@ end
 ---@param height number
 ---@param key string
 local function stockPanel(width, height, key)
-    local rows = Logistics:buffers(key)
+    local rows, network = getCachedBuffers(key)
     local record = Logistics.stations[key]
     ---@type table<integer, string>
     local stalls = {}
@@ -114,7 +289,6 @@ local function stockPanel(width, height, key)
         for _, s in ipairs(record.stalls) do stalls[s.itemId] = s.text end
     end
     local runs = making(key)
-    local network = #Logistics:network(key)
     StationFrame.panel(width, height)
     StationFrame.titleBar("Stock", network > 1 and string.format("Pooled across %d stations", network)
         or "Learned from use here", viewSwitcher)
@@ -172,6 +346,8 @@ local function ordersPanel(width, height, key)
     end
     local visible = math.max(3, math.floor((height - 130) / ROW))
     local first, last = StationFrame.list("logistics_orders", #orders, visible, ROW)
+    ---@type table<integer, LogisticsKitStatusEntry>|nil
+    local kitStatuses = nil
     for i = first, last do
         local order = orders[i]
         local item = Items:getDefinition(order.itemId)
@@ -183,8 +359,15 @@ local function ordersPanel(width, height, key)
             local word, color
             local ready = false
             if order.kind == "kit" then
+                if not kitStatuses then kitStatuses = getCachedKitStatuses(key, orders) end
+                local entry = kitStatuses[order.id]
+                ---@type ItemDefinition|nil, integer|nil
                 local short, missing
-                ready, short, missing = Logistics:kitStatus(key, order)
+                if entry then
+                    ready, short, missing = entry.ready, entry.short, entry.missing
+                else
+                    ready, short, missing = Logistics:kitStatus(key, order)
+                end
                 if ready then
                     word, color = "Ready: everything is in storage", C.GAIN
                 elseif short then
@@ -208,11 +391,13 @@ local function ordersPanel(width, height, key)
             if order.kind == "kit" and button("BUILD", { kind = "primary", width = 100, height = 30, size = 12,
                     enabled = ready }) then
                 local ok, why = Logistics:build(key, order.id)
+                invalidateCaches()
                 notify(ok and string.format("Building %d %s on a line here.", order.count, item.displayName)
                     or StationFrame.failureText("Cannot build", why), ok)
             end
             if button("CANCEL", { width = 100, height = 30, size = 12 }) then
                 Logistics:cancel(key, order.id)
+                invalidateCaches()
                 notify("Order taken back.", true)
             end
             Gui:endContainer()
@@ -230,7 +415,7 @@ end
 ---@param key string
 local function newOrderPanel(width, height, key)
     local inner = width - 2 * StationFrame.BODY_PAD
-    local kits, goods = Logistics.orderable(key)
+    local kits, goods = getCachedOrderable(key)
     local list = ui.kind == "kit" and kits or goods
     StationFrame.panel(width, height)
     StationFrame.titleBar("New order", nil, viewSwitcher)
@@ -252,6 +437,7 @@ local function newOrderPanel(width, height, key)
     if button(ui.kind == "kit" and "GET A KIT READY" or "KEEP IN STOCK",
             { kind = "primary", width = 200, height = 36, size = 12, enabled = picked ~= nil }) and picked then
         local ok, why = Logistics:order(key, ui.kind, picked.id, ui.count)
+        invalidateCaches()
         notify(ok and (ui.kind == "kit" and string.format("Kit ordered: %d %s.", ui.count, picked.displayName)
             or string.format("Keeping %d %s in stock.", ui.count, picked.displayName))
             or StationFrame.failureText("Cannot order", why), ok)
@@ -315,10 +501,12 @@ local function staffPanel(width, height, key)
     if button("HIRE A FOREMAN", { kind = "primary", width = 200, height = 36, size = 12,
             enabled = foremen < most and PlayerWallet:has(c.foreman.hire) }) then
         local ok, why = Logistics:hire(key)
+        invalidateCaches()
         notify(ok and "A Foreman is hired here." or StationFrame.failureText("Cannot hire", why), ok, ok and "trade_buy" or nil)
     end
     if button("DISMISS ONE", { width = 150, height = 36, size = 12, hold = true, enabled = foremen > 0 }) then
         Logistics:dismiss(key)
+        invalidateCaches()
         notify("A Foreman is let go.", true)
     end
     Gui:endContainer()
@@ -332,6 +520,7 @@ local function staffPanel(width, height, key)
     for _, v in ipairs(ROLES) do
         if button(v[2], { height = 28, size = 12, pad = 10, kind = role == v[1] and "primary" or nil }) then
             local ok, why = Logistics:setRole(key, v[1])
+            invalidateCaches()
             if not ok then notify(StationFrame.failureText("Cannot change the role", why), false) end
         end
     end
@@ -369,7 +558,7 @@ end
 local function quartermasterPanel(width, height, key)
     local inner = width - 2 * StationFrame.BODY_PAD
     local q = Config.game.logistics.quartermaster
-    local home = Logistics:quartermasterOf(key)
+    local home = getCachedQuartermaster(key)
     StationFrame.panel(width, height)
     StationFrame.titleBar("Staff", nil, staffSwitcher)
     StationFrame.body(10)
@@ -388,6 +577,7 @@ local function quartermasterPanel(width, height, key)
         if button("HIRE A QUARTERMASTER", { kind = "primary", width = 240, height = 36, size = 12,
                 enabled = PlayerWallet:has(q.hire) }) then
             local ok, why = Logistics:hireQuartermaster(key)
+            invalidateCaches()
             notify(ok and "A Quartermaster is hired here." or StationFrame.failureText("Cannot hire", why), ok,
                 ok and "trade_buy" or nil)
         end
@@ -432,10 +622,12 @@ local function quartermasterPanel(width, height, key)
         Gui:setSpacing(StationFrame.px(8))
         if button("APPROVE", { kind = "primary", width = 120, height = 28, size = 12 }) then
             local ok, why = Logistics:approve(home, a.id)
+            invalidateCaches()
             notify(ok and "Bought: it is in storage." or StationFrame.failureText("Cannot buy", why), ok, ok and "trade_buy" or nil)
         end
         if button("REFUSE", { width = 120, height = 28, size = 12 }) then
             Logistics:deny(home, a.id)
+            invalidateCaches()
             notify("Refused: not asked again for a while.", true)
         end
         Gui:endContainer()
@@ -473,6 +665,7 @@ local function quartermasterPanel(width, height, key)
     end
     if here and button("DISMISS", { width = 150, height = 32, size = 12, hold = true }) then
         Logistics:dismissQuartermaster(key)
+        invalidateCaches()
         notify("The Quartermaster is let go.", true)
     end
     StationFrame.endBody()
