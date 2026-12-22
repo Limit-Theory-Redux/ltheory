@@ -287,7 +287,7 @@ function StationTabs.fitting(_station, W, H)
     Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
     Gui:setSpacing(px(16))
     txt(PlayerFleet.describe(flying), F.BODY, 13, C.VALUE)
-    if button("STRIP ALL", { height = 38, size = 13, kind = "danger", hold = true,
+    if button("STRIP ALL", { height = 38, size = 13, kind = "danger", hold = true, popupHold = true,
             enabled = PlayerFleet.fittingCount(flying) > 0 }) and flying then
         g:stripShip(flying)
     end
@@ -295,6 +295,7 @@ function StationTabs.fitting(_station, W, H)
     Gui:endContainer()
     StationFrame.endPanel()
 
+    local topH = 96 + 16
     -- Hull Insurance strip
     if flying then
         local ShipInsurance = require("Modules.Economy.Managers.ShipInsurance")
@@ -328,8 +329,10 @@ function StationTabs.fitting(_station, W, H)
         -- Saved Fittings strip (per-hull named presets)
         local TextEntry = require("UI.HmGui.Components.TextEntry")
         local presets = PlayerFleet:presetsFor(flying.hullId)
+        local presetsH = #presets > 0 and 86 or 48
+        topH = topH + (48 + 16) + (presetsH + 16)
         st.presetName = st.presetName or ""
-        StationFrame.panel(midW, #presets > 0 and 86 or 48, { pad = 16, padY = 8, spacing = 6 })
+        StationFrame.panel(midW, presetsH, { pad = 16, padY = 8, spacing = 6 })
         Gui:beginHorizontalContainer()
         Gui:setFixedWidth(px(midW - 32))
         Gui:setSpacing(px(8))
@@ -438,7 +441,7 @@ function StationTabs.fitting(_station, W, H)
     -- Into the two columns, the taller one taking the next group. A group
     -- too long for the room under the ship (a capital's many module slots)
     -- is split in two, its halves side by side, until the slots fit.
-    local room = H - 96 - 16 - (flying and 64 or 0)
+    local room = H - topH
     ---@type FittingSlotGroup[][]
     local columns = { {}, {} }
     ---@type number[]
@@ -551,11 +554,16 @@ function StationTabs.fitting(_station, W, H)
     -- The hangar: the player's ships here, to swap between
     local shipCards = S.shipCards(key, true)
     local perRow = 2
-    local spare = H - 96 - 16 - math.max(heights[1], heights[2], 0) - 16
-    local fitRows = math.floor((spare - 64 + 12) / (S.SHIP_CARD_H + 12))
-    local rows = math.min(math.ceil(#shipCards / perRow), fitRows)
+    local totalRows = math.ceil(#shipCards / perRow)
+    local spare = H - topH - math.max(heights[1], heights[2], 0) - 16
+    local overflowH = 26
+    local allFit = totalRows > 0 and (64 + S.shipCardsHeight(totalRows) <= spare)
+    local fitRows = allFit and totalRows or math.floor((spare - 64 - overflowH + 12) / (S.SHIP_CARD_H + 12))
+    local rows = math.min(totalRows, fitRows)
     if rows >= 1 then
-        StationFrame.panel(midW, 64 + S.shipCardsHeight(rows), { pad = 16, padY = 14, spacing = 10 })
+        local hasOverflow = rows * perRow < #shipCards
+        StationFrame.panel(midW, 64 + S.shipCardsHeight(rows) + (hasOverflow and overflowH or 0),
+            { pad = 16, padY = 14, spacing = 10 })
         Gui:beginStackContainer()
         Gui:setFixedWidth(px(midW - 32))
         txt("HANGAR", F.HEAD, 15, C.TEXT)

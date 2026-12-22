@@ -85,6 +85,11 @@ local function fitClassLabel(item)
     return ItemTiers.classLabel(raw), true
 end
 
+local MIN_CHART_PLOT_H = 44
+local CHART_FOOT_H = 22
+local CHART_FOOT_GAP = 6
+local MIN_CHART_H = MIN_CHART_PLOT_H + CHART_FOOT_H + CHART_FOOT_GAP
+
 --- The price history of a good here: an area chart, a column a sample, with
 --- the price scale on the left and the time along the foot; hovering a
 --- column reads it out.
@@ -97,21 +102,41 @@ end
 ---@return number|nil age seconds since it was taken
 local function priceChart(W, H, samples, _at, color)
     local cfgH = Config.game.priceHistory
-    local axisW, footH = 76, 22
-    local chartW, chartH = W - axisW - 8, H - footH - 6
+    local safeW = math.max(0, W)
+    local safeH = math.max(0, H)
+    local axisW, footH = 76, CHART_FOOT_H
+    local chartW = math.max(0, safeW - axisW - 8)
+    local chartH = safeH - footH - CHART_FOOT_GAP
     local list = samples or {}
     local n = #list
     local lo, hi = math.huge, -math.huge
+    ---@type number|nil
+    local latest = nil
     for i = 1, n do
         local v = list[i]
-        if v then lo, hi = math.min(lo, v), math.max(hi, v) end
+        if v then
+            lo, hi = math.min(lo, v), math.max(hi, v)
+            latest = v
+        end
     end
     if lo > hi then
-        Gui:beginStackContainer()
-        Gui:setFixedSize(px(W), px(H))
-        txt("No prices recorded yet: they are taken every minute.", F.BODY, 14, C.DIM)
-        Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
-        Gui:endContainer()
+        if safeH >= 20 and safeW > 0 then
+            Gui:beginStackContainer()
+            Gui:setFixedSize(px(safeW), px(safeH))
+            txt("No prices recorded yet: they are taken every minute.", F.BODY, safeH < 36 and 12 or 14, C.DIM)
+            Gui:setAlignment(AlignHorizontal.Center, AlignVertical.Center)
+            Gui:endContainer()
+        else
+            txt("No prices recorded yet.", F.BODY, 12, C.DIM)
+        end
+        return nil
+    end
+    if chartH < MIN_CHART_PLOT_H or chartW < 40 then
+        txt(string.format("Low %s  ·  High %s  ·  Latest %s",
+            StationFrame.credits(math.floor(lo + 0.5)),
+            StationFrame.credits(math.floor(hi + 0.5)),
+            StationFrame.credits(math.floor((latest or hi) + 0.5))),
+            F.MONO, 12, C.SUB)
         return nil
     end
     -- Some room above and below, and never a flat line on the floor
@@ -139,7 +164,7 @@ local function priceChart(W, H, samples, _at, color)
     Gui:endContainer()
 
     Gui:beginVerticalContainer()
-    Gui:setSpacing(px(6))
+    Gui:setSpacing(px(CHART_FOOT_GAP))
     -- The columns, the newest at the right
     Gui:beginHorizontalContainer()
     Gui:setFixedSize(px(chartW), px(chartH))
@@ -232,30 +257,90 @@ local function historyPanel(_station, item, W, H)
         end
     end)
     local events = item and MarketEvents:affecting(g.currentSystemId, item.id) or {}
-    local eventsH = #events > 0 and (24 + 40 * #events) or 0
+    local padY = H < 140 and 6 or 12
+    local gap = H < 140 and 4 or 10
+    local innerH = math.max(0, H - 62 - padY * 2)
+    local captionH = 16 + gap
+    local eventHeadH = 16 + gap
+    local eventCardH = 34 + gap
+    local compactLineH = 16 + gap
+
+    ---@type boolean
+    local showFullChart
+    local eventMode = "none"
+    local shownEvents = 0
+    ---@type number
+    local chartAreaH
+
+    if #events == 0 then
+        showFullChart = (innerH - captionH) >= MIN_CHART_H
+        chartAreaH = showFullChart and math.max(MIN_CHART_H, innerH - captionH) or innerH
+    else
+        local availForEventsWithChart = innerH - MIN_CHART_H - captionH
+        if availForEventsWithChart >= eventHeadH + eventCardH then
+            showFullChart = true
+            if eventHeadH + #events * eventCardH <= availForEventsWithChart then
+                eventMode = "cards"
+                shownEvents = #events
+                chartAreaH = math.max(MIN_CHART_H, innerH - captionH - (eventHeadH + shownEvents * eventCardH))
+            elseif availForEventsWithChart >= eventHeadH + eventCardH + compactLineH then
+                eventMode = "cards"
+                shownEvents = math.floor((availForEventsWithChart - eventHeadH - compactLineH) / eventCardH)
+                local eventsH = eventHeadH + shownEvents * eventCardH + compactLineH
+                chartAreaH = math.max(MIN_CHART_H, innerH - captionH - eventsH)
+            else
+                eventMode = "compact"
+                chartAreaH = math.max(MIN_CHART_H, innerH - captionH - compactLineH)
+            end
+        elseif (innerH - captionH - compactLineH) >= MIN_CHART_H then
+            showFullChart = true
+            eventMode = "compact"
+            chartAreaH = math.max(MIN_CHART_H, innerH - captionH - compactLineH)
+        else
+            showFullChart = false
+            chartAreaH = math.min(compactLineH, innerH)
+            local remEvents = math.max(0, innerH - compactLineH)
+            if remEvents >= eventHeadH + eventCardH then
+                if eventHeadH + #events * eventCardH <= remEvents then
+                    eventMode = "cards"
+                    shownEvents = #events
+                elseif remEvents >= eventHeadH + eventCardH + compactLineH then
+                    eventMode = "cards"
+                    shownEvents = math.floor((remEvents - eventHeadH - compactLineH) / eventCardH)
+                else
+                    eventMode = "compact"
+                end
+            else
+                eventMode = "compact"
+            end
+        end
+    end
+
     Gui:beginVerticalContainer()
-    Gui:setPadding(px(16), px(12))
-    Gui:setSpacing(px(10))
-    local chartH = H - 62 - 24 - eventsH - 30
-    local value, ago = priceChart(W - 32, chartH, samples, at, C.ACCENT)
-    txt(value and string.format("%s  ·  %s", PlayerWallet.format(math.floor(value + 0.5)),
-            ago == 0 and "the latest" or string.format("%d min ago", math.floor(ago / 60)))
-        or "Point at the chart to read a price. Mid price between the best bid and ask, a sample a minute.",
-        F.BODY, 12, value and C.TEXT or C.DIM)
-    if #events > 0 then
+    Gui:setPadding(px(16), px(padY))
+    Gui:setSpacing(px(gap))
+    local value, ago = priceChart(math.max(0, W - 32), chartAreaH, samples, at, C.ACCENT)
+    if showFullChart then
+        txt(value and string.format("%s  ·  %s", PlayerWallet.format(math.floor(value + 0.5)),
+                ago == 0 and "the latest" or string.format("%d min ago", math.floor(ago / 60)))
+            or "Point at the chart to read a price. Mid price between the best bid and ask, a sample a minute.",
+            F.BODY, 12, value and C.TEXT or C.DIM)
+    end
+    if eventMode == "cards" and shownEvents > 0 then
+        local now = g.simTime or 0
         txt("MARKET EVENTS", F.BODY_SEMI, 12, C.DIM)
-        for _, e in ipairs(events) do
-            local now = g.simTime or 0
+        for i = 1, shownEvents do
+            local e = events[i]
             local w = MarketEvents.weight(e, now)
             local f = 1 + (e.factor - 1) * w
             Gui:beginStackContainer()
-            Gui:setFixedSize(px(W - 32), px(34))
+            Gui:setFixedSize(px(math.max(0, W - 32)), px(34))
             local tone = e.factor > 1 and C.WARN or C.VALUE
             Gui:setBackgroundColor(E.alpha(tone, 0.08))
             Gui:setBorderWidth(1)
             Gui:setBorderColor(tone)
             Gui:setPadding(px(10), 0)
-            txt(string.format("%s  ·  %s", e.title, e.text), F.BODY_SEMI, 13, e.factor > 1 and C.WARN or C.VALUE)
+            txt(string.format("%s  ·  %s", e.title, e.text), F.BODY_SEMI, 13, tone)
             Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
             local left = math.max(0, e.endsAt - now)
             txt(string.format("×%.2f now  ·  %d:%02d left", f, math.floor(left / 60), math.floor(left % 60)),
@@ -263,6 +348,20 @@ local function historyPanel(_station, item, W, H)
             Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
             Gui:endContainer()
         end
+        if shownEvents < #events then
+            local extra = #events - shownEvents
+            txt(string.format("+%d more market event%s", extra, extra == 1 and "" or "s"), F.BODY, 12, C.DIM)
+        end
+    elseif eventMode == "compact" and #events > 0 then
+        local now = g.simTime or 0
+        local e = events[1]
+        local w = MarketEvents.weight(e, now)
+        local f = 1 + (e.factor - 1) * w
+        local left = math.max(0, e.endsAt - now)
+        local tone = e.factor > 1 and C.WARN or C.VALUE
+        local suffix = #events > 1 and string.format("  ·  +%d more", #events - 1) or ""
+        txt(string.format("Event: %s (×%.2f · %d:%02d left)%s",
+            e.title, f, math.floor(left / 60), math.floor(left % 60), suffix), F.BODY_SEMI, 12, tone)
     end
     Gui:endContainer()
     StationFrame.endPanel()
