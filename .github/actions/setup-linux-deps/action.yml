@@ -1,0 +1,48 @@
+name: Setup Linux dependencies
+description: Install libasound2-dev and libudev-dev with an Ubuntu-versioned apt package cache.
+
+runs:
+  using: composite
+  steps:
+    - name: Detect Ubuntu version
+      id: os
+      shell: bash
+      run: |
+        set -euo pipefail
+        VERSION_ID="unknown"
+        if [[ -r /etc/os-release ]]; then
+          # shellcheck disable=SC1091
+          source /etc/os-release
+          VERSION_ID="${VERSION_ID:-unknown}"
+        fi
+        echo "version_id=${VERSION_ID}" >> "$GITHUB_OUTPUT"
+
+    - name: Cache Linux dependency packages
+      id: cache-linux-deps
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/linux-deps-debs
+        key: linux-deps-debs-${{ runner.os }}-${{ runner.arch }}-${{ steps.os.outputs.version_id }}-v1
+
+    - name: Install Linux dependencies
+      shell: bash
+      run: |
+        set -euo pipefail
+        mkdir -p ~/.cache/linux-deps-debs
+        shopt -s nullglob
+        debs=(~/.cache/linux-deps-debs/*.deb)
+        if [[ ${#debs[@]} -gt 0 ]] && sudo dpkg -i "${debs[@]}"; then
+          exit 0
+        fi
+        rm -f ~/.cache/linux-deps-debs/*.deb
+        sudo rm -rf /tmp/linux-deps-debs
+        sudo mkdir -p /tmp/linux-deps-debs/partial
+        sudo apt-get update -q
+        sudo apt-get install -y -q -f \
+          -o Dir::Cache::archives=/tmp/linux-deps-debs \
+          -o APT::Keep-Downloaded-Packages=true \
+          libasound2-dev libudev-dev
+        downloaded=(/tmp/linux-deps-debs/*.deb)
+        if [[ ${#downloaded[@]} -gt 0 ]]; then
+          cp "${downloaded[@]}" ~/.cache/linux-deps-debs/
+        fi

@@ -98,7 +98,7 @@ function onDef_EventBus_t(_t, mt)
         local entityIdPtr = Converter.ToValuePtr(entityId, "uint64")
 
         ---@type integer
-        local tunnelId = libphx.EventBus_Subscribe(self, event, entityIdPtr)
+        local tunnelId = libphx.EventBus_Subscribe(self, event, entityIdPtr --[[@as ffi.cdata*]])
         local subName = subscriberName(ctxTable, callback)
         local evName = eventScopeName(event)
         if EventTunnelNames then
@@ -139,16 +139,17 @@ function onDef_EventBus_t(_t, mt)
         local entityId = ctxTable and ctxTable.getGuid and ctxTable:getGuid()
         local entityIdPtr = Converter.ToValuePtr(entityId, "uint64")
         local rustPayload = self:hasRustPayload(event)
-        libphx.EventBus_Send(self, event, entityIdPtr, PayloadConverter:valueToPayload(payload, rustPayload))
+        libphx.EventBus_Send(self, event, entityIdPtr --[[@as ffi.cdata*]], PayloadConverter:valueToPayload(payload, rustPayload) --[[@as Payload]])
     end
 
     mt.__index.dispatch = function(self, event, payload)
         local rustPayload = self:hasRustPayload(event)
-        libphx.EventBus_Send(self, event, nil, PayloadConverter:valueToPayload(payload, rustPayload))
+        local entityIdPtr = Converter.ToValuePtr(nil, "uint64") --[[@as ffi.cdata*]]
+        libphx.EventBus_Send(self, event, entityIdPtr, PayloadConverter:valueToPayload(payload, rustPayload) --[[@as Payload]])
     end
 
     mt.__index.nextEvent = function(self)
-        local eventData = Core.ManagedObject(libphx.EventBus_NextEvent(self), libphx.EventData_Free)
+        local eventData = Core.ManagedObject(libphx.EventBus_NextEvent(self), libphx.EventData_Free) --[[@as EventData|nil]]
         if eventData == nil then
             return nil, nil
         end

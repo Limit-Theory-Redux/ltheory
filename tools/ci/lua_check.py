@@ -46,6 +46,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import any_annotations  # noqa: E402
 import bare_functions  # noqa: E402
 import exact_classes  # noqa: E402
+import libphx_stub  # noqa: E402
 import loose_tables  # noqa: E402
 import no_unknown  # noqa: E402
 import untyped_params  # noqa: E402
@@ -972,6 +973,18 @@ def check_namespace_sync() -> list[Diagnostic]:
     return find_namespace_drift()
 
 
+# --------------------------------------------------------------------------- libphx stub sync
+
+
+def check_libphx_stub_sync(repo_root: Path = REPO_ROOT) -> list[Diagnostic]:
+    """Verify `meta_manual/LibPhx.lua` matches `ffi.cdef` and `ffi_common/` symbols exist."""
+    findings = libphx_stub.check_libphx_stub(repo_root) + libphx_stub.check_ffi_common_symbols(repo_root)
+    return [
+        Diagnostic("libphx-stub", f.file, f.line, f.col, "error", f.code, f.message)
+        for f in findings
+    ]
+
+
 # --------------------------------------------------------------------------- luacheck
 
 
@@ -1442,14 +1455,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.mode == "changed":
         target_files = get_changed_lua_files(args.base_ref)
         if not target_files:
-            luarc_global_diags = check_luarc_globals()
-            if luarc_global_diags:
-                print("\n=== .luarc.json globals ===")
-                for d in luarc_global_diags:
+            early_diags = check_luarc_globals() + check_libphx_stub_sync()
+            if early_diags:
+                print("\n=== .luarc.json globals & libphx stub sync ===")
+                for d in early_diags:
                     print(f"{d.file}:{d.line}:{d.col}: [ERROR] ({d.code}) {d.message}")
-                emit_annotations(luarc_global_diags)
-                write_step_summary(args.mode, [], [], [], [], luarc_global_diags)
-                print(f"\nLua static analysis FAILED with {len(luarc_global_diags)} issue(s).", file=sys.stderr)
+                emit_annotations(early_diags)
+                write_step_summary(args.mode, [], [], [], [], early_diags)
+                print(f"\nLua static analysis FAILED with {len(early_diags)} issue(s).", file=sys.stderr)
                 return 1
             print("No changed Lua files under " + ", ".join(CHECKED_DIRS) + "; skipping static analysis.")
             write_step_summary(args.mode, [], [], [], [])
@@ -1598,6 +1611,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"{d.file}:{d.line}:{d.col}: [ERROR] ({d.code}) {d.message}")
     print(f"found {len(namespace_sync_diags)} global namespace drift issue(s).")
 
+    print("\n=== libphx stub sync ===")
+    libphx_stub_diags = check_libphx_stub_sync()
+    for d in libphx_stub_diags:
+        print(f"{d.file}:{d.line}:{d.col}: [ERROR] ({d.code}) {d.message}")
+    print(f"found {len(libphx_stub_diags)} libphx stub sync issue(s).")
+
     suppression_diags = (
         require_diags
         + suppression_diags
@@ -1609,6 +1628,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         + no_unknown_diags
         + luarc_global_diags
         + namespace_sync_diags
+        + libphx_stub_diags
     )
 
     all_diags = sorted(luacheck_diags + luals_diags + suppression_diags,

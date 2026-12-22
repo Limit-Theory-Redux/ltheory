@@ -5,7 +5,7 @@
 #
 # $env:LTR_SEED picks another seed.
 #
-# The binary is the first of bin\meridian.exe, bin\ltr.exe, target\release-fast,
+# The binary is the first of bin\meridian.exe, target\release-fast,
 # target\release and target\debug; $env:MERIDIAN_BIN overrides it.
 param([string]$Testbed)
 
@@ -28,7 +28,7 @@ $root = Resolve-Path (Join-Path $PSScriptRoot '..\..')
 Set-Location $root
 $bin = $env:MERIDIAN_BIN
 if (-not $bin) {
-    foreach ($candidate in 'bin\meridian.exe', 'bin\ltr.exe', 'target\release-fast\meridian.exe',
+    foreach ($candidate in 'bin\meridian.exe', 'target\release-fast\meridian.exe',
                            'target\release\meridian.exe', 'target\debug\meridian.exe') {
         if (Test-Path $candidate) { $bin = $candidate; break }
     }
