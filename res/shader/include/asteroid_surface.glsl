@@ -151,10 +151,11 @@ float asStoneCell(float metres) {
 }
 
 /* The surface at p, whose mesh normal is n, for a rock `metres` in radius: `px`, `py` how far p moves
-   from one pixel to the next, `view` the way from there to the eye. `stones` is the widest cell of stones
+   from one pixel to the next, `view` the way from there to the eye,
+   `away` how far off that is (object units). `stones` is the widest cell of stones
    (object units), `most` how many sizes of them. A shader that defines AS_NO_ORE has no veins and passes no
    `ore`. */
-AsSurface asteroidSurface(vec3 p, vec3 n, vec3 px, vec3 py, vec3 view, float metres, float ao,
+AsSurface asteroidSurface(vec3 p, vec3 n, vec3 px, vec3 py, vec3 view, float away, float metres, float ao,
                           vec4 surfA, vec4 surfB, vec4 surfC, vec4 surfD, vec4 surfE,
 #ifndef AS_NO_ORE
                           AsOre ore,
@@ -171,7 +172,7 @@ AsSurface asteroidSurface(vec3 p, vec3 n, vec3 px, vec3 py, vec3 view, float met
   float coarse = mix(4.0, 1.0, detail);
   fine *= coarse;
   most = min(most, int(3.5 + 4.0 * detail));
-  AsGround g = AsGround(n, 0.0, 1.0, 0.0, 1.0, 0.0, 0.0, 1.0, vec3(0.0));
+  AsGround g = AsGround(n, n, 0.0, 1.0, 0.0, 1.0, 0.0, 0.0, 1.0, vec3(0.0));
 
   // Broad patches: what is dusty and what is bare, and the rock's own mottling
   float broad = asFbm(p, 2.1, 4, foot, salt + 1u);
@@ -201,7 +202,7 @@ AsSurface asteroidSurface(vec3 p, vec3 n, vec3 px, vec3 py, vec3 view, float met
     for (int i = 0; i < 3; ++i) {
       float seen = asSeen(cell, fine);
       if (seen <= 0.0) break;
-      asStones(g, p, view, cell, mix(0.3, -0.06, bareRock), 1.0, 0.3 * surfE.x, joints, 0.6, fine, seen,
+      asStones(g, p, view, away, cell, mix(0.3, -0.06, bareRock), 1.0, 0.3 * surfE.x, joints, 0.6, fine, seen,
                salt + 41u + uint(i));
       cell *= 0.4;
     }
@@ -218,7 +219,8 @@ AsSurface asteroidSurface(vec3 p, vec3 n, vec3 px, vec3 py, vec3 view, float met
     // On a stone's side seen almost along it, the stones on it would be drawn out into lines
     float seen = asSeen(cell, fine * g.squeeze) * (1.0 - smoothstep(2.5, 6.0, g.squeeze));
     if (seen <= 0.0 || i >= most) break;
-    asStones(g, p, view, cell, level + 0.12 * g.stone, surfD.x, surfE.x, joints, 0.0, fine, seen, salt + 71u + uint(i));
+    asStones(g, p, view, away, cell, level + 0.12 * g.stone, surfD.x, surfE.x, joints, 0.0, fine, seen,
+             salt + 71u + uint(i));
     level -= 0.02;
     cell *= 0.37;
   }

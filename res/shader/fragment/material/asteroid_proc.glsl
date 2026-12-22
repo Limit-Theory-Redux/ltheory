@@ -38,7 +38,8 @@ void main() {
   AsOre ore = AsOre(oreA, oreB, oreC, oreD, veinXform);
   vec3 view = normalize(transpose(mat3(mWorld)) * (eye - pos));
   vec4 sA = vec4(drawUser[0].x, surfA.yzw);  // how fine, by the setting now
-  AsSurface s = asteroidSurface(vertPos, n, px, py, view, metres, ao, sA, surfB, surfC, surfD, surfE, ore,
+  float away = length(eye - pos) / scale;
+  AsSurface s = asteroidSurface(vertPos, n, px, py, view, away, metres, ao, sA, surfB, surfC, surfD, surfE, ore,
                                 asStoneCell(metres), 7);
   // Debug (oreB.z, LTHEORY_ASTEROID_VEINDEBUG): red the closeness to a vein, blue in it
   if (oreB.z > 0.5 && veinXform.w > 0.0) {

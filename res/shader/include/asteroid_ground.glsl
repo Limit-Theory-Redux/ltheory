@@ -19,6 +19,7 @@
 
 struct AsGround {
   vec3 n;        // the normal
+  vec3 stand;    // the normal of what stones stand on: the rock's own, or the stone they lie on
   float stone;   // on a stone (0..1), its shade below
   float shade;   // the brightness of the stone or the rock face here, about 1
   float id;      // the stone's own number (0..1), the same all over it
@@ -191,16 +192,18 @@ void asStone(inout AsTop top, vec3 n, vec3 lean, vec3 h, vec3 flat_, float r, fl
    large for their cell. `tone` is how much they differ in brightness. They stand up: a pixel shows what
    its line of sight (`view`, toward the eye) meets first, so a stone hides the ground behind it, and p moves
    onto it (not onto a block, which is the ground itself). Of the stones round a point only the two nearest that
-   line for their size are worked out. */
-void asStones(inout AsGround g, inout vec3 p, vec3 view, float cell, float level, float many, float tone,
+   line for their size are worked out. They stand on the rock's own slope or the stone under them: that of a
+   crack or a small crater swings within a stone's height, which would smear the stone. The eye is `away` off
+   (as p): one that would stand as tall is sunk to about half that, or the eye would be within it. */
+void asStones(inout AsGround g, inout vec3 p, vec3 view, float away, float cell, float level, float many, float tone,
               mat3 joints, float joined, float px, float seen, uint salt) {
-  vec3 n = g.n;
+  vec3 n = g.stand;
   vec3 q = p / cell;
   q += mix(0.022, 0.018, joined) * asBend(q, 7.0);  // chipped edges
   // How far the line of sight leans over from the normal, per height: at most so far that the stones it
-  // passes are among the eight cells
+  // passes are among the eight cells. A block is looked at from straight above, wherever the eye is
   vec3 lean = asAlong(view, n) / max(dot(view, n), 0.2);
-  lean *= min(1.0, 0.9 / max(length(lean), 1e-3));
+  lean *= joined > 0.0 ? 0.0 : min(1.0, 0.9 / max(length(lean), 1e-3));
   vec3 base = floor(q + 0.12 * lean - 0.5);
   float foot = 0.0;     // the shade at the foot of the stones round it
   // The nearest stone and the next: how near, hash, way from its middle, size and depth
@@ -208,6 +211,7 @@ void asStones(inout AsGround g, inout vec3 p, vec3 view, float cell, float level
   vec3 h1 = vec3(0.0), h2 = vec3(0.0), f1 = vec3(0.0), f2 = vec3(0.0);
   vec2 s1 = vec2(0.0), s2 = vec2(0.0);
   float size_ = mix(2.6, 0.7, many);
+  float most = 0.5 * away / cell;
   for (int k = 0; k < 8; ++k) {
     vec3 c = base + asCorner(k);
     vec3 h = asHash(c, salt);
@@ -221,6 +225,8 @@ void asStones(inout AsGround g, inout vec3 p, vec3 view, float cell, float level
     float r = mix(0.14, 0.42, pow(m.x, size_));
     // Its top over the surface, and its middle's place under it
     float deep = r * (mix(-0.25, 0.4, m.y) + 1.1 * sunk + 0.3 * joined);
+    float tall = r - deep;
+    if (tall > 0.0 && joined <= 0.0) deep += tall - most * (1.0 - exp(-tall / most));
     float over = (r - deep - level) / r;
     if (over <= 0.0) continue;
     float d = length(flat_ + (0.45 * r * over) * lean) / r;
@@ -244,16 +250,19 @@ void asStones(inout AsGround g, inout vec3 p, vec3 view, float cell, float level
     // No face steeper than the light can still graze
     float up = dot(top.face, n);
     vec3 face = normalize(top.face + n * max(0.25 - up, 0.0));
-    g.n = normalize(mix(n, face, on));
+    g.n = normalize(mix(g.n, face, on));
     g.stone = mix(g.stone, 1.0 - joined, on);
     g.shift = mix(g.shift, top.slip * joined * 0.2 * cell, on);
     g.shade = mix(g.shade, mix(1.0, top.shade, tone), on);
     if (on > 0.5 && joined < 0.5) g.id = top.slip.x + 0.5;
     g.gap = mix(g.gap, 1.0, 0.6 * on);
-    // A step along the ground is this much of a step on the face
+    if (joined > 0.0) return;  // a block is the ground itself: nothing stands up from it
+    g.stand = normalize(mix(n, face, on));
+    // A step along the ground is this much of a step on the face as it stands, not as it is lit
     vec3 line = n + lean;
-    g.squeeze *= 1.0 + on * (1.0 - joined) * length(line) * length(asAlong(face, n)) / max(dot(face, line), 0.05);
-    p += (cell * on * (1.0 - joined) * max(top.at, 0.0)) * (n + lean);
+    float along = length(line) * length(asAlong(top.face, n)) / max(dot(top.face, line), 0.02);
+    g.squeeze *= 1.0 + on * along;
+    p += (cell * on * max(top.at, 0.0)) * line;
   }
 }
 

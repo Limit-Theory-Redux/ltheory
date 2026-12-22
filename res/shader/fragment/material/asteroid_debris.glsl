@@ -50,7 +50,8 @@ void main() {
   vec3 n = normalize(vertNormal);
   float metres = vertScale * vSurfD.w;
   vec3 view = normalize(vertView);
-  AsSurface s = asteroidSurface(vertPos, n, px, py, view, metres, ao, sA, sB, vSurfC, vSurfD, vSurfE,
+  float away = length(eye - pos) / vertScale;
+  AsSurface s = asteroidSurface(vertPos, n, px, py, view, away, metres, ao, sA, sB, vSurfC, vSurfD, vSurfE,
                                 asStoneCell(metres), 3);
   // About one rock in ten is a fresh chip: brighter, less dusty rock or ice that
   // catches the light among the dark ones

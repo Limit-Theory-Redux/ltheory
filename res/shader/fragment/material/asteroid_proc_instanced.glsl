@@ -53,7 +53,8 @@ void main() {
   float metres = vertScale * surfD.w;
   vec3 n = normalize(vertNormal);
   vec3 view = normalize(vertView);
-  AsSurface s = asteroidSurface(vertPos, n, px, py, view, metres, ao, sA, sB, vSurfC, surfD, surfE, ore,
+  float away = length(eye - pos) / vertScale;
+  AsSurface s = asteroidSurface(vertPos, n, px, py, view, away, metres, ao, sA, sB, vSurfC, surfD, surfE, ore,
                                 asStoneCell(metres), 7);
 
   FRAGMENT_CORRECT_DEPTH;
