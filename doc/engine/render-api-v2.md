@@ -800,7 +800,7 @@ pass rebinds the environment maps there, so a legacy bind on unit 0 to 2 would b
 `Application:immediateUI` and `RenderCoreSystem` lost their `Viewport` calls. `ShaderVar`, `ShaderVarMap`, the
 auto-var code in `Shader::start`, `Viewport`, `CreateCameraUBO/UpdateCameraUBO`, `Renderer:createCameraUbo/
 updateCameraUbo`, `CameraUbo*` and `script/Render/ShaderVarCache.lua` are deleted in both renderer files. The
-legacy effect objects (`Pulse`, `Explosion`, `Bay`, `Drone`, `Turret`) used `ShaderVarCache` for uniform
+legacy objects (`Bay`, `Drone`, `Turret`) used `ShaderVarCache` for uniform
 locations; they now use `script/Legacy/Util/ShaderLocations.lua` (the same eight lines, Legacy-owned). Legacy files that
 still mention removed APIs but are not loaded by any active state: `GameObjects/Entities/StarSystem.lua`,
 `Systems/Camera/Camera.lua` (and `Overlay/GameView` through it).
@@ -942,9 +942,7 @@ resource and state table) through `Renderer:currentPass()`: the skybox and star 
 `Render/Backdrop.lua`), `AsteroidBeltRenderer` (bind groups created once, `pass:alloc` for `originRelEye`),
 `BeamEntity`, `ImpactEffectEntity` and the point-light markers of `PointLightSystem`. The skybox box and
 `Starfield:draw()` are still legacy immediate draws (S6); they run on the program the pipeline bound. Nothing in
-`script/Legacy` was touched. The one Legacy dependency an active state has in a scene pass is the WeaponSystem
-testbed's `Pulse.Render` (still on `shader:start()`); the testbed wraps the call in the additive pass's
-`RenderState` pushes, marked `S6`.
+`script/Legacy` was touched.
 
 *wgpu executor.* Handled these commands on the old GL-shaped state and rendered none of them correctly. S11
 replaced it.
@@ -1159,7 +1157,7 @@ field was already a quad mesh (`pass:drawMesh`), so no point sprites were needed
 state stack, use `ImmDebugState { blend, depth_test, wireframe }` pipelines.
 
 *Fullscreen compute.* `Mesh:computeAO`/`computeOcclusion` (the asteroid meshes) draw their fullscreen quad in a pass with
-a `Params` block (`sDim`, `radius`) and `Samplers.Point` inputs (`fragment/compute/occlusion*.glsl` declare them under
+a `Params` block (their sizes and `radius`) and `Samplers.Point` inputs (`fragment/compute/occlusion*.glsl` declare them under
 `#group 2/3`).
 
 *Shaders.* `create_shader` rejects a program with an active uniform that is neither in a block nor a sampler, with the
@@ -1168,10 +1166,8 @@ check. The loose-uniform effect shaders that active code used move to draw-block
 `quadpos_draw`, `*head_draw`, `*tail_draw`, `explosion_draw`; the originals that no active or ported code loads are
 deleted).
 
-*Legacy code touched.* `Legacy/.../Effects/Pulse.lua` (`Pulse.Render`, used by the WeaponSystem testbed) draws its heads
-and tails through the additive pass with draw blocks, and `Effects/Explosion.lua` (loaded by `LoadInline('Legacy')` at
-start-up) likewise; the testbed's `RenderState` wrap is gone. Not ported, and broken if reached: `Effects/Dust`,
-`Entities/Ship/{Bay,Drone,Turret,Thruster}`, `Entities/Objects/{Nebula,Planet}`, `GameObjects/Material`,
+*Legacy code not ported*, and broken if reached: `Entities/Ship/{Bay,Drone,Turret,Thruster}`,
+`Entities/Objects/{Nebula,Planet}`, `GameObjects/Material`,
 `Systems/Gen/{Asteroid,DiffuseMap}`, `Systems/Overlay/GameView`, `Systems/CommandView/SystemMap` and
 `Util/ShaderLocations` (all use the removed `Shader` methods or loose-uniform shaders; the modules still load).
 `Profiler.TimeGPU` uses the new `Renderer:gpuFinish()`.
