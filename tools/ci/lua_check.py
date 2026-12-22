@@ -49,6 +49,7 @@ import exact_classes  # noqa: E402
 import libphx_stub  # noqa: E402
 import loose_tables  # noqa: E402
 import no_unknown  # noqa: E402
+import runtime_casts  # noqa: E402
 import untyped_params  # noqa: E402
 
 
@@ -601,6 +602,75 @@ def update_exact_class_baseline(
             )
             return 1
     exact_classes.write_baseline(counts, baseline_path)
+    print(f"Wrote {baseline_path.name}: {sum(counts.values())} in {len(counts)} file(s).")
+    return 0
+
+
+# --------------------------------------------------------------------------- runtime casts
+
+
+def scan_runtime_casts() -> dict[str, list[runtime_casts.RuntimeCast]]:
+    """Every checked file's ratcheted runtime casts (excluding auto-generated meta/)."""
+    found = {}
+    for path in list_checked_lua_files():
+        rel = normalize_rel_path(path)
+        if rel.startswith(f"{META_LUA_DIR}/"):
+            continue
+        hits = runtime_casts.scan(path.read_text(encoding="utf-8", errors="replace"), rel)
+        if hits:
+            found[rel] = hits
+    return found
+
+
+def check_runtime_casts(
+    target_set: set[str] | None,
+    found: dict[str, list[runtime_casts.RuntimeCast]] | None = None,
+    baseline: dict[str, int] | None = None,
+) -> list[Diagnostic]:
+    """The ratchet (runtime_casts.py): a file over its allowance fails with
+    its findings; a file under it fails until the allowance is lowered."""
+    hits_by_file = scan_runtime_casts() if found is None else found
+    counts = runtime_casts.count_by_file(hits_by_file)
+    base = runtime_casts.load_baseline() if baseline is None else baseline
+    result = runtime_casts.ratchet(counts, base, target_set)
+    diags: list[Diagnostic] = []
+    for rel, (n, allowed) in result.over.items():
+        for hit in hits_by_file.get(rel, []):
+            if hit.kind == "cast":
+                desc = "full-override `---@cast` bypasses LuaLS inference (use narrowing like `---@cast x -nil` or fix upstream types)"
+            elif hit.kind == "broad-as":
+                desc = "broad lossy `--[[@as ...]]` cast (`TableVal`/`TableValue`/`unknown`) bypasses LuaLS type checks"
+            else:
+                desc = "unchecked `--[[@as ...]]` cast bypasses LuaLS type checks (fix upstream types instead)"
+            diags.append(Diagnostic(
+                "runtime-casts", rel, hit.line, hit.col, "error", "runtime-cast",
+                f"{desc}; this file may have {allowed} such, it has {n}"))
+    for rel, (n, allowed) in result.stale.items():
+        diags.append(Diagnostic(
+            "runtime-casts", rel, 1, 1, "error", "runtime-cast-baseline",
+            f"{n} ratcheted cast(s), down from {allowed}: lower the allowance with "
+            "`python3 tools/ci/lua_check.py --update-cast-baseline`"))
+    return diags
+
+
+def update_cast_baseline(
+    found: dict[str, list[runtime_casts.RuntimeCast]],
+    baseline_path: Path = runtime_casts.BASELINE_PATH,
+) -> int:
+    """Rewrite runtime_casts.json from current findings, never raising an existing file's count."""
+    counts = runtime_casts.count_by_file(found)
+    if baseline_path.exists():
+        old = runtime_casts.load_baseline(baseline_path)
+        raised = {f: (n, old.get(f, 0)) for f, n in counts.items() if n > old.get(f, 0)}
+        if raised:
+            for f, (n, allowed) in sorted(raised.items()):
+                print(f"{f}: {n} ratcheted cast(s), allowed {allowed}", file=sys.stderr)
+            print(
+                "The allowance only goes down: fix upstream types or use narrowing (`---@cast x -nil`).",
+                file=sys.stderr,
+            )
+            return 1
+    runtime_casts.write_baseline(counts, baseline_path)
     print(f"Wrote {baseline_path.name}: {sum(counts.values())} in {len(counts)} file(s).")
     return 0
 
@@ -1321,7 +1391,7 @@ def write_step_summary(
         f"- **Scope:** {scope_desc} ({scope_flags})",
         f"- **luacheck:** {len(luacheck_diags)} issue(s)",
         f"- **lua-language-server:** {len(luals_diags)} issue(s)",
-        f"- **suppressions, untyped parameters, loose tables, any annotations, bare functions, exact classes, and no-unknown:** {len(suppression_diags)}",
+        f"- **suppressions, untyped parameters, loose tables, any annotations, bare functions, exact classes, runtime casts, and no-unknown:** {len(suppression_diags)}",
         f"- **Total:** {errors} error(s), {warnings} warning(s)",
         "",
     ]
@@ -1403,6 +1473,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="Rewrite tools/ci/exact_classes.json from today's findings, never raising a file's count, and exit",
     )
     parser.add_argument(
+        "--update-cast-baseline",
+        action="store_true",
+        help="Rewrite tools/ci/runtime_casts.json from today's findings, never raising a file's count, and exit",
+    )
+    parser.add_argument(
         "--update-no-unknown-baseline",
         action="store_true",
         help="Rewrite tools/ci/no_unknown.json from today's LuaLS findings, never raising a file's count, and exit",
@@ -1449,6 +1524,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return update_bare_function_baseline(scan_bare_functions())
     if args.update_exact_class_baseline:
         return update_exact_class_baseline(scan_exact_classes())
+    if args.update_cast_baseline:
+        return update_cast_baseline(scan_runtime_casts())
     luals_dir = args.luals_dir or default_luals_dir()
     if args.install_only:
         print(install_luals(luals_dir))
@@ -1560,6 +1637,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     any_annotation_diags: list[Diagnostic] = []
     bare_function_diags: list[Diagnostic] = []
     exact_class_diags: list[Diagnostic] = []
+    runtime_cast_diags: list[Diagnostic] = []
     if not args.skip_python_checks:
         print("\n=== missing requires ===")
         require_diags = check_requires(target_set)
@@ -1602,6 +1680,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         for d in exact_class_diags:
             print(f"{d.file}:{d.line}:{d.col}: [ERROR] ({d.code}) {d.message}")
         print(f"found {len(exact_class_diags)} issue(s) over the allowance (tools/ci/exact_classes.json).")
+
+        print("\n=== runtime casts ===")
+        runtime_cast_diags = check_runtime_casts(target_set)
+        for d in runtime_cast_diags:
+            print(f"{d.file}:{d.line}:{d.col}: [ERROR] ({d.code}) {d.message}")
+        print(f"found {len(runtime_cast_diags)} issue(s) over the allowance (tools/ci/runtime_casts.json).")
 
     no_unknown_diags: list[Diagnostic] = []
     if no_unknown_by_file is not None:
@@ -1653,6 +1737,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         + any_annotation_diags
         + bare_function_diags
         + exact_class_diags
+        + runtime_cast_diags
         + no_unknown_diags
         + luarc_global_diags
         + namespace_sync_diags

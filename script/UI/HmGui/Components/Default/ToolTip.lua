@@ -67,7 +67,7 @@ function ToolTip.new(_, args)
             return
         end
 
-        local font = Cache.Font(self.state.font() --[[@as string]], self.state.size() --[[@as number]]) --[[@as Font]]
+        local font = Cache.Font(self.state.font() --[[@as string]], self.state.size() --[[@as number]])
         ---@type number[]
         local padding = self.state.padding()
         ---@type number

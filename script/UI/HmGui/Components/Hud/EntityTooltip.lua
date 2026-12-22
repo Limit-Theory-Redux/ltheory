@@ -146,7 +146,7 @@ end
 ---@param width number
 ---@return string[]
 local function wrap(text, width)
-    local font = Cache.Font(ROW_FONT, ROW_SIZE) --[[@as Font]]
+    local font = Cache.Font(ROW_FONT, ROW_SIZE)
     ---@type string[]
     local lines = {}
     local line = ""
@@ -210,8 +210,8 @@ function EntityTooltip.renderOverlay()
     Gui:beginVerticalContainer()
     Gui:setFixedWidth(CARD_W - 3)
     -- Header: the name and what it is
-    local nameFont = Cache.Font(NAME_FONT, NAME_SIZE) --[[@as Font]]
-    local pillFont = Cache.Font(PILL_FONT, PILL_SIZE) --[[@as Font]]
+    local nameFont = Cache.Font(NAME_FONT, NAME_SIZE)
+    local pillFont = Cache.Font(PILL_FONT, PILL_SIZE)
     local pillW = pillFont:getSize(card.pill).z + 12
     local titleMaxW = math.max(20, INNER_W - pillW - 8)
     Gui:beginStackContainer()
@@ -235,8 +235,8 @@ function EntityTooltip.renderOverlay()
     Gui:endContainer()
 
     -- The facts
-    local labelFont = Cache.Font(ROW_FONT, ROW_SIZE) --[[@as Font]]
-    local valueFont = Cache.Font("RobotoMedium", ROW_SIZE) --[[@as Font]]
+    local labelFont = Cache.Font(ROW_FONT, ROW_SIZE)
+    local valueFont = Cache.Font("RobotoMedium", ROW_SIZE)
     Gui:beginVerticalContainer()
     Gui:setPadding(11, 8)
     Gui:setSpacing(0)
@@ -259,7 +259,7 @@ function EntityTooltip.renderOverlay()
         for _, l in ipairs(note) do
             Gui:beginStackContainer()
             Gui:setFixedSize(INNER_W, NOTE_H)
-            Gui:text(l, Cache.Font(ROW_FONT, ROW_SIZE) --[[@as Font]], NOTE_COL)
+            Gui:text(l, Cache.Font(ROW_FONT, ROW_SIZE), NOTE_COL)
             Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
             Gui:endContainer()
         end

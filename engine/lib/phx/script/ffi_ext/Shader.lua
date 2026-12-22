@@ -8,15 +8,13 @@ local libphx = require('libphx').lib
 ---@param _mt FfiMetatable<Shader>
 function onDef_Shader(t, _mt)
     t.Create = function(vs, fs)
-        ---@type ffi.cdata*?
         local _instance = libphx.Shader_Create(Renderer, vs, fs)
-        return Core.ManagedObject(_instance, libphx.Shader_Free) --[[@as Shader]]
+        return assert(Core.ManagedObject(_instance, libphx.Shader_Free))
     end
 
     t.Load = function(vsName, fsName)
-        ---@type ffi.cdata*?
         local _instance = libphx.Shader_Load(Renderer, vsName, fsName)
-        return Core.ManagedObject(_instance, libphx.Shader_Free) --[[@as Shader]]
+        return assert(Core.ManagedObject(_instance, libphx.Shader_Free))
     end
 end
 

@@ -22,14 +22,13 @@ function onDef_Tex1D(t, _mt)
     ---@param desc? TexDesc
     ---@return Tex1D
     t.Create = function(size, format, desc)
-        ---@type ffi.cdata*?
         local _instance
         if desc then
-            _instance = libphx.Tex1D_CreateDesc(Renderer, size, format, mipsOf(desc), desc.usage or 0) --[[@as ffi.cdata*?]]
+            _instance = libphx.Tex1D_CreateDesc(Renderer, size, format, mipsOf(desc), desc.usage or 0)
         else
-            _instance = libphx.Tex1D_Create(Renderer, size, format) --[[@as ffi.cdata*?]]
+            _instance = libphx.Tex1D_Create(Renderer, size, format)
         end
-        return Core.ManagedObject(_instance, libphx.Tex1D_Free) --[[@as Tex1D]]
+        return assert(Core.ManagedObject(_instance, libphx.Tex1D_Free))
     end
 end
 
@@ -56,9 +55,8 @@ function onDef_Tex1D_t(_t, mt)
     end
 
     mt.__index.getDataBytes = function(self, pf, df)
-        ---@type ffi.cdata*?
         local _instance = libphx.Tex1D_GetDataBytes(self, Renderer, pf, df)
-        return Core.ManagedObject(_instance, libphx.Bytes_Free) --[[@as Bytes]]
+        return assert(Core.ManagedObject(_instance, libphx.Bytes_Free))
     end
 
     mt.__index.setDataBytes = function(self, data, pf, df)

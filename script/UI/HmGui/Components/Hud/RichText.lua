@@ -525,7 +525,7 @@ local sharedCount = 0
 ---@param width number
 ---@param holder RichTextHolder|nil a table to cache the layout on (else a shared cache)
 function RichText.paragraph(text, fontName, size, color, width, holder)
-    local font = Cache.Font(fontName, size) --[[@as Font]]
+    local font = Cache.Font(fontName, size)
     if not holder then
         local key = text .. "|" .. width .. "|" .. fontName .. size
         holder = sharedByText[key]
