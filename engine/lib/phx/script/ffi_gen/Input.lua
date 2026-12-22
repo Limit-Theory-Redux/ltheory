@@ -17,28 +17,27 @@ function Loader.defineType()
 
     do -- C Definitions
         ffi.cdef [[
-            void                    Input_Free                   (Input*);
-            KeyboardState const*    Input_Keyboard               (Input const*);
-            MouseState const*       Input_Mouse                  (Input const*);
-            TouchpadState const*    Input_Touchpad               (Input const*);
-            GamepadState const*     Input_Gamepad                (Input const*);
-            DragAndDropState const* Input_DragAndDrop            (Input const*);
-            InputDevice const*      Input_ActiveDevice           (Input const*);
-            InputDeviceType         Input_ActiveDeviceType       (Input const*);
-            InputDeviceId const*    Input_ActiveDeviceId         (Input const*);
-            void                    Input_SetCursorVisible       (Input*, bool visible);
-            void                    Input_SetCursorVisibleAuto   (Input*);
-            void                    Input_SetCursorPosition      (Input*, float x, float y);
-            bool                    Input_IsPressed              (Input const*, Button button);
-            bool                    Input_IsDown                 (Input const*, Button button);
-            bool                    Input_IsReleased             (Input const*, Button button);
-            float                   Input_GetValue               (Input const*, Button button);
-            bool                    Input_IsKeyboardAltPressed   (Input const*);
-            bool                    Input_IsKeyboardAltDown      (Input const*);
-            bool                    Input_IsKeyboardCtrlPressed  (Input const*);
-            bool                    Input_IsKeyboardCtrlDown     (Input const*);
-            bool                    Input_IsKeyboardShiftPressed (Input const*);
-            bool                    Input_IsKeyboardShiftDown    (Input const*);
+            void                 Input_Free                   (Input*);
+            KeyboardState const* Input_Keyboard               (Input const*);
+            MouseState const*    Input_Mouse                  (Input const*);
+            TouchpadState const* Input_Touchpad               (Input const*);
+            GamepadState const*  Input_Gamepad                (Input const*);
+            InputDevice const*   Input_ActiveDevice           (Input const*);
+            InputDeviceType      Input_ActiveDeviceType       (Input const*);
+            InputDeviceId const* Input_ActiveDeviceId         (Input const*);
+            void                 Input_SetCursorVisible       (Input*, bool visible);
+            void                 Input_SetCursorVisibleAuto   (Input*);
+            void                 Input_SetCursorPosition      (Input*, float x, float y);
+            bool                 Input_IsPressed              (Input const*, Button button);
+            bool                 Input_IsDown                 (Input const*, Button button);
+            bool                 Input_IsReleased             (Input const*, Button button);
+            float                Input_GetValue               (Input const*, Button button);
+            bool                 Input_IsKeyboardAltPressed   (Input const*);
+            bool                 Input_IsKeyboardAltDown      (Input const*);
+            bool                 Input_IsKeyboardCtrlPressed  (Input const*);
+            bool                 Input_IsKeyboardCtrlDown     (Input const*);
+            bool                 Input_IsKeyboardShiftPressed (Input const*);
+            bool                 Input_IsKeyboardShiftDown    (Input const*);
         ]]
     end
 
@@ -57,7 +56,6 @@ function Loader.defineType()
                 mouse                  = libphx.Input_Mouse,
                 touchpad               = libphx.Input_Touchpad,
                 gamepad                = libphx.Input_Gamepad,
-                dragAndDrop            = libphx.Input_DragAndDrop,
                 activeDevice           = libphx.Input_ActiveDevice,
                 activeDeviceType       = libphx.Input_ActiveDeviceType,
                 activeDeviceId         = libphx.Input_ActiveDeviceId,

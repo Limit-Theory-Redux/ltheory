@@ -16,9 +16,6 @@ function Input:touchpad() end
 ---@return GamepadState
 function Input:gamepad() end
 
----@return DragAndDropState
-function Input:dragAndDrop() end
-
 ---@return InputDevice?
 function Input:activeDevice() end
 

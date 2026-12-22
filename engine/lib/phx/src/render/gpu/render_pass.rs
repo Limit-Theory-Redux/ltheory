@@ -6,7 +6,7 @@ use tracing::warn;
 use super::{BindGroup, PASS_FLUSH_LIMIT, PassCmd, PipelineId, SamplerId, TexView, ViewBlock};
 use crate::math::Matrix;
 use crate::render::{InstanceData, InstanceItem, Mesh, Renderer, ScissorUpdate};
-use crate::system::{Metric, Profiler};
+use crate::system::Profiler;
 
 pub const MAX_COLOR_ATTACHMENTS: usize = 4;
 
@@ -471,7 +471,6 @@ impl Renderer {
         }
         desc.validate();
 
-        Metric::FBOSwap.inc();
         self.begin_render_pass(Box::new(desc.clone()));
 
         let viewport = [0, 0, desc.extent[0] as i32, desc.extent[1] as i32];
@@ -512,7 +511,6 @@ impl Renderer {
         if self.data.pass.open.take().is_none() {
             panic!("RenderPass finish(): no pass is open");
         }
-        Metric::FBOSwap.inc();
         self.data.draw_alloc_flush = None;
         // Hand the recorded commands over before the pass ends.
         self.flush_pass_encoder();

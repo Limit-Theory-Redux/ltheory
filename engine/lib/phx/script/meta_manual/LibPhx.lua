@@ -98,7 +98,6 @@
 ---@field public ClipRect_PushCombined fun(r: Renderer|ffi.cdata*, x: number, y: number, sx: number, sy: number)
 ---@field public ClipRect_PushDisabled fun(r: Renderer|ffi.cdata*)
 ---@field public ClipRect_PushTransform fun(r: Renderer|ffi.cdata*, tx: number, ty: number, sx: number, sy: number)
----@field public CmdPrimitiveType_ToString fun(p1: number): ffi.cdata*
 ---@field public CompareFn_ToString fun(p1: number): ffi.cdata*
 ---@field public ContactIndex_Add fun(p1: ContactIndex|ffi.cdata*, index: number, x: number, y: number, z: number)
 ---@field public ContactIndex_Clear fun(p1: ContactIndex|ffi.cdata*, cellSize: number)
@@ -137,11 +136,6 @@
 ---@field public Directory_GetPrefPath fun(org: string|ffi.cdata*, app: string|ffi.cdata*): ffi.cdata*
 ---@field public Directory_Open fun(path: string|ffi.cdata*): ffi.cdata*
 ---@field public Directory_Remove fun(path: string|ffi.cdata*): boolean
----@field public DragAndDropEvent_ToString fun(p1: number): ffi.cdata*
----@field public DragAndDropState_Free fun(p1: DragAndDropState|ffi.cdata*)
----@field public DragAndDropState_GetDroppedFile fun(p1: DragAndDropState|ffi.cdata*): ffi.cdata*
----@field public DragAndDropState_GetHoveredFile fun(p1: DragAndDropState|ffi.cdata*): ffi.cdata*
----@field public DragAndDropState_IfHoveredFileCancelled fun(p1: DragAndDropState|ffi.cdata*): boolean
 ---@field public Engine_Abort fun()
 ---@field public Engine_ConsoleColor fun(): boolean
 ---@field public Engine_EventBus fun(p1: Engine|ffi.cdata*): ffi.cdata*
@@ -380,7 +374,6 @@
 ---@field public Input_ActiveDevice fun(p1: Input|ffi.cdata*): ffi.cdata*
 ---@field public Input_ActiveDeviceId fun(p1: Input|ffi.cdata*): ffi.cdata*
 ---@field public Input_ActiveDeviceType fun(p1: Input|ffi.cdata*): integer
----@field public Input_DragAndDrop fun(p1: Input|ffi.cdata*): ffi.cdata*
 ---@field public Input_Free fun(p1: Input|ffi.cdata*)
 ---@field public Input_Gamepad fun(p1: Input|ffi.cdata*): ffi.cdata*
 ---@field public Input_GetValue fun(p1: Input|ffi.cdata*, button: number): number
@@ -568,9 +561,6 @@
 ---@field public Mesh_Transform fun(p1: Mesh|ffi.cdata*, matrix: Matrix|ffi.cdata*)
 ---@field public Mesh_Translate fun(p1: Mesh|ffi.cdata*, x: number, y: number, z: number): ffi.cdata*
 ---@field public Mesh_Validate fun(p1: Mesh|ffi.cdata*): integer
----@field public Metric_Get fun(this: number): integer
----@field public Metric_GetName fun(this: number): ffi.cdata*
----@field public Metric_ToString fun(p1: number): ffi.cdata*
 ---@field public MipFilter_ToString fun(p1: number): ffi.cdata*
 ---@field public MouseControl_ToString fun(p1: number): ffi.cdata*
 ---@field public MouseState_Delta fun(p1: MouseState|ffi.cdata*): Vec2f
@@ -1064,8 +1054,6 @@
 ---@field public Sound_GetDuration fun(p1: Sound|ffi.cdata*): number
 ---@field public Sound_GetPath fun(p1: Sound|ffi.cdata*): ffi.cdata*
 ---@field public Sound_Load fun(path: string|ffi.cdata*, isLooping: boolean): ffi.cdata*
----@field public SystemEventState_Free fun(p1: SystemEventState|ffi.cdata*)
----@field public SystemEventState_IsExit fun(p1: SystemEventState|ffi.cdata*): boolean
 ---@field public SystemEvent_ToString fun(p1: number): ffi.cdata*
 ---@field public TargetSurface_Create fun(mesh: Mesh|ffi.cdata*): ffi.cdata*
 ---@field public TargetSurface_Free fun(p1: TargetSurface|ffi.cdata*)

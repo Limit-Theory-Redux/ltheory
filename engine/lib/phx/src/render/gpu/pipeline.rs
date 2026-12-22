@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 
-use crate::render::{BlendMode, CmdPrimitiveType, CullFace, Renderer, ResourceId, Shader};
+use crate::render::{BlendMode, CullFace, Renderer, ResourceId, Shader};
 
 /// Index of a created pipeline. Allocated on the main thread; the executor
 /// maps it to its own state.
@@ -23,8 +23,7 @@ pub enum CompareFn {
     Always,
 }
 
-/// Primitive topology of indexed mesh draws (`CmdPrimitiveType` minus the
-/// quad emulation).
+/// Primitive topology of indexed mesh draws.
 #[luajit_ffi_gen::luajit_ffi(repr = "u32")]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Topology {
@@ -33,18 +32,6 @@ pub enum Topology {
     LineStrip,
     Triangles,
     TriangleStrip,
-}
-
-impl Topology {
-    pub fn primitive(self) -> CmdPrimitiveType {
-        match self {
-            Topology::Points => CmdPrimitiveType::Points,
-            Topology::Lines => CmdPrimitiveType::Lines,
-            Topology::LineStrip => CmdPrimitiveType::LineStrip,
-            Topology::Triangles => CmdPrimitiveType::Triangles,
-            Topology::TriangleStrip => CmdPrimitiveType::TriangleStrip,
-        }
-    }
 }
 
 /// Where a pipeline's vertices come from. The mesh layouts are fixed by

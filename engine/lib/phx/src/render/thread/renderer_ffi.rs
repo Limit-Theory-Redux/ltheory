@@ -5,7 +5,7 @@ use crate::render::{
     BindGroup, BindGroupDesc, ReadSource, ReadbackTicket, RenderPass, RenderPassDesc, Renderer,
     TexCube, TexFormat, TexView, view_region,
 };
-use crate::system::{Bytes, Metric};
+use crate::system::Bytes;
 
 // =============================================================================
 // FFI-exposed Renderer API
@@ -30,7 +30,6 @@ impl Renderer {
     /// Block until the GPU has finished everything recorded so far, e.g. to
     /// time a piece of GPU work. `sync` only waits for the render thread.
     pub fn gpu_finish(&mut self) {
-        Metric::Flush.inc();
         self.wait_for_gpu();
     }
 

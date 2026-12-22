@@ -69,7 +69,6 @@ const COPY_TYPES: &[&str] = &[
     "PixelFormat",
     "DataFormat",
     "Worker",
-    "Metric",
     "CubeFace",
     "BlendMode",
     "CullFace",
