@@ -1,7 +1,7 @@
 -- AUTO GENERATED. DO NOT MODIFY!
 ---@meta
 
----@class EventData
+---@class (exact) EventData
 EventData = {}
 
 ---@return number

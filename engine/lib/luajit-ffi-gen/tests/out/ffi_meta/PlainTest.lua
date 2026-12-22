@@ -1,7 +1,8 @@
 -- AUTO GENERATED. DO NOT MODIFY!
 ---@meta
 
----@class PlainTest
+---@class (exact) PlainTest
+---@field FUNC3 fun()
 PlainTest = {}
 
 function PlainTest:func1() end

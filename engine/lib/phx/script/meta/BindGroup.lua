@@ -1,7 +1,7 @@
 -- AUTO GENERATED. DO NOT MODIFY!
 ---@meta
 
----@class BindGroup
+---@class (exact) BindGroup
 BindGroup = {}
 
 -- The group's id, for diagnostics.

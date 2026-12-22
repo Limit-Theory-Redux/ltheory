@@ -1,7 +1,10 @@
 -- AUTO GENERATED. DO NOT MODIFY!
 ---@meta
 
----@class CallbackTest
+---@class (exact) CallbackTest
+---@field TransformString fun(s: string, callback: fun(arg1: string): string): string
+---@field TransformStr fun(s: string, callback: fun(arg1: string): string): string
+---@field Passthrough fun(input: integer, callback: fun(arg1: integer): integer): integer
 CallbackTest = {}
 
 ---@param index integer|uint64

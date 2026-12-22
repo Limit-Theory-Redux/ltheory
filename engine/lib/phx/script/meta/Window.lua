@@ -1,7 +1,7 @@
 -- AUTO GENERATED. DO NOT MODIFY!
 ---@meta
 
----@class Window
+---@class (exact) Window
 Window = {}
 
 -- The window title.

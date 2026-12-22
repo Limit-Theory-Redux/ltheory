@@ -1,7 +1,8 @@
 -- AUTO GENERATED. DO NOT MODIFY!
 ---@meta
 
----@class ScopeTimers
+---@class (exact) ScopeTimers
+---@field Create fun(): ScopeTimers
 ScopeTimers = {}
 
 ---@return ScopeTimers

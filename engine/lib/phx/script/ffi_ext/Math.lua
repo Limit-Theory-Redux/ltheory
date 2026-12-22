@@ -1,4 +1,4 @@
----@class Math
+---@class (exact) Math
 ---@field Tau number
 ---@field Pi number
 ---@field Pi2 number

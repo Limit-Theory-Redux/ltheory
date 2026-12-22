@@ -1,7 +1,7 @@
 -- AUTO GENERATED. DO NOT MODIFY!
 ---@meta
 
----@class BoxTest
+---@class (exact) BoxTest
 BoxTest = {}
 
 ---@param val integer

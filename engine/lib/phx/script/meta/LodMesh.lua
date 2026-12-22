@@ -1,7 +1,8 @@
 -- AUTO GENERATED. DO NOT MODIFY!
 ---@meta
 
----@class LodMesh
+---@class (exact) LodMesh
+---@field Create fun(): LodMesh
 LodMesh = {}
 
 ---@return LodMesh
