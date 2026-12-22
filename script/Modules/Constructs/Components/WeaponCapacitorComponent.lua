@@ -49,6 +49,7 @@ end
 
 ---@class CapacitorCandidate
 ---@field bank CapacitorBank
+---@field bankId string|nil
 ---@field exact integer 0: the bank feeds just this size
 ---@field group integer 0: the bank is of the weapon's group
 ---@field flexibility number how many sizes it feeds
@@ -59,6 +60,7 @@ end
 ---@field amount number
 ---@field order integer
 ---@field sizeClass string|nil
+---@field sizeOrder integer|nil
 ---@field weapon WeaponDefinition
 ---@field candidates CapacitorCandidate[]
 ---@field remaining number
