@@ -75,7 +75,7 @@ mod os {
         };
         // SAFETY: GetCurrentProcess returns a pseudo handle that needs no closing, and the call
         // writes at most `size` bytes into `counters`, which is that large and lives past the call.
-        let ok = unsafe { K32GetProcessMemoryInfo(GetCurrentProcess(), &mut counters, size) };
+        let ok = unsafe { K32GetProcessMemoryInfo(GetCurrentProcess(), &raw mut counters, size) };
         (ok != 0).then_some(Reading {
             resident: counters.working_set_size as u64,
             peak: counters.peak_working_set_size as u64,
@@ -132,7 +132,7 @@ mod os {
                 mach_task_self_,
                 libc::MACH_TASK_BASIC_INFO,
                 (&raw mut info).cast(),
-                &mut count,
+                &raw mut count,
             )
         };
         (result == libc::KERN_SUCCESS).then_some(Reading {
