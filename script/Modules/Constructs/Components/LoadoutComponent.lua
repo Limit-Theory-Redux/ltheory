@@ -20,6 +20,7 @@ local Fittings = require("Shared.Registries.Fittings")
 ---@field baseCargoMass number|nil
 ---@field hullClass string|nil
 ---@field flownByPlayer boolean|nil the player's own ship: their faction's hull refit reaches it
+---@field revision integer runtime-only monotonic counter incremented on loadout mutations
 ---@overload fun(self: LoadoutComponent, moduleSlots: integer|nil, auxiliarySlots: integer|nil, keystoneSlots: integer|nil): LoadoutComponent subclass internal
 ---@overload fun(moduleSlots: integer|nil, auxiliarySlots: integer|nil, keystoneSlots: integer|nil): LoadoutComponent subclass external
 local LoadoutComponent = Subclass("LoadoutComponent", Component, function(self, moduleSlots, auxiliarySlots, keystoneSlots)
@@ -37,7 +38,14 @@ local LoadoutComponent = Subclass("LoadoutComponent", Component, function(self, 
     self.keystoneSlots = keystoneSlots or 0
     --- The stats the fit comes to, worked out by ShipFittingSystem:apply.
     self.stats = {}
+    --- Runtime-only revision counter bumped on every loadout mutation.
+    self.revision = 1
 end)
+
+--- Bump the revision counter after direct mutations to loadout tables.
+function LoadoutComponent:markDirty()
+    self.revision = (self.revision or 0) + 1
+end
 
 ---@param count integer how many module slots the hull has
 function LoadoutComponent:setModuleSlots(count)
@@ -45,6 +53,7 @@ function LoadoutComponent:setModuleSlots(count)
     for slot in pairs(self.modules) do
         if slot > self.moduleSlots then self.modules[slot] = nil end
     end
+    self:markDirty()
 end
 
 ---@return integer
@@ -58,6 +67,7 @@ function LoadoutComponent:setAuxiliarySlots(count)
     for slot in pairs(self.auxiliaries) do
         if slot > self.auxiliarySlots then self.auxiliaries[slot] = nil end
     end
+    self:markDirty()
 end
 
 ---@return integer
@@ -71,6 +81,7 @@ function LoadoutComponent:setKeystoneSlots(count)
     for slot in pairs(self.keystones) do
         if slot > self.keystoneSlots then self.keystones[slot] = nil end
     end
+    self:markDirty()
 end
 
 ---@return integer
@@ -91,6 +102,7 @@ end
 function LoadoutComponent:setModule(slot, def)
     if slot < 1 or slot > self.moduleSlots then return end
     self.modules[slot] = def and def.id or nil
+    self:markDirty()
 end
 
 --- The fitting in an Auxiliary (A) slot.
@@ -106,6 +118,7 @@ end
 function LoadoutComponent:setAuxiliary(slot, def)
     if slot < 1 or slot > self.auxiliarySlots then return end
     self.auxiliaries[slot] = def and def.id or nil
+    self:markDirty()
 end
 
 --- The fitting in a Keystone (K) slot.
@@ -121,6 +134,7 @@ end
 function LoadoutComponent:setKeystone(slot, def)
     if slot < 1 or slot > self.keystoneSlots then return end
     self.keystones[slot] = def and def.id or nil
+    self:markDirty()
 end
 
 --- The weapon in a mount.
@@ -135,6 +149,7 @@ end
 ---@param def FittingDefinition|nil nil to strip the mount
 function LoadoutComponent:setWeapon(mountId, def)
     self.weapons[mountId] = def and def.id or nil
+    self:markDirty()
 end
 
 --- A fitted module and the slot it is in.

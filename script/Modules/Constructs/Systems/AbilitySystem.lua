@@ -761,4 +761,26 @@ function AbilitySystem:status(ship)
     return rows
 end
 
+--- Status of a single fitted module slot, without allocating tables.
+---@param ship Entity|nil
+---@param slot integer
+---@return boolean ready, number cooldown, number remaining, number active
+function AbilitySystem:slotStatus(ship, slot)
+    local loadout = ship and ship:isValid() and ship:get(ConstructComponents.Loadout)
+    if not loadout then return true, 0, 0, 0 end
+    local def = loadout:getModule(slot)
+    if not def or not def:isActive() then return true, 0, 0, 0 end
+    local ability = def.ability
+    local cooldown = ability and ability.cooldown or 0
+    local key = ability and ability.key or ""
+    local shipKey = shipStateKey(ship)
+    local slots = shipKey ~= nil and self.state[shipKey] or nil
+    local entry = slots and slots[key] or nil
+    if not entry then
+        return true, cooldown, 0, 0
+    end
+    local remaining = entry.timer
+    return remaining <= 0, cooldown, remaining, entry.active
+end
+
 return AbilitySystem

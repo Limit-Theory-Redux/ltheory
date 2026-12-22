@@ -243,6 +243,7 @@ function PlayerFleet:strip(ship, store, entity)
             for slot, id in pairs(ship.modules) do loadout.modules[slot] = id end
             for slot, id in pairs(ship.auxiliaries) do loadout.auxiliaries[slot] = id end
             for slot, id in pairs(ship.keystones) do loadout.keystones[slot] = id end
+            loadout:markDirty()
             ShipFittingSystem:apply(entity)
         end
     end
