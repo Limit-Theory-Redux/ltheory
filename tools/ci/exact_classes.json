@@ -274,7 +274,6 @@
     "script/Modules/Physics/Components/RigidBodyComponent.lua": 1,
     "script/Modules/Physics/Components/TransformComponent.lua": 1,
     "script/Modules/Physics/Systems/GravityWellSystem.lua": 2,
-    "script/Modules/Physics/Systems/TransformSystem.lua": 1,
     "script/Modules/Progression/Academy.lua": 3,
     "script/Modules/Progression/ProfessionTracks.lua": 6,
     "script/Modules/Rendering/Components/EffectComponent.lua": 1,
