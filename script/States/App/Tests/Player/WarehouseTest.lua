@@ -2,9 +2,9 @@
 -- a trader. Checks:
 -- - goods move from the hold into the warehouse and back, as many as there are and fit, and an empty
 --   warehouse that owes nothing is gone;
--- - storing costs its rate a unit and hour, twice at another faction's station, nothing at the
---   player's own; it is paid to the station when the bill is due and before goods are taken out, and
---   books as storage;
+-- - storing costs its rate a unit and hour at a station of the player's realm, twice that at any other,
+--   nothing at the player's own;
+-- - it is paid to the station when the bill is due and before goods are taken out, and books as storage;
 -- - what the player can't pay stays owed and keeps the goods there, which still sell;
 -- - the warehouse sells at once and by an order, unsold goods come back to it, and the ship and the
 --   warehouse never trade with each other;
@@ -25,6 +25,8 @@ local Economy = require("Modules.Economy.Components")
 local AccountManager = require("Modules.Economy.Managers.AccountManager")
 local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
 local Marketplace = require("Modules.Economy.Systems.MarketplaceSystem")
+local Factions = require("Modules.Factions.Components")
+local FactionManager = require("Modules.Factions.Managers.FactionManager")
 local Player = require("Modules.Player.Components")
 local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 local PlayerTrade = require("Modules.Player.Managers.PlayerTrade")
@@ -61,18 +63,15 @@ local function saved(name, seed)
     return Entity.Create(name, CoreComponents.Seed(seed), CoreComponents.Health(100))
 end
 
----A station with a market and a hold; with an account of its own unless `ownerId` owns it.
+---A station with a market, a hold and an account of its own, as the game's have, owned by `ownerId`.
 local function makeStation(name, seed, ownerId)
     local station = saved(name, seed)
     station:add(Constructs.SpaceStation())
     station:add(Economy.Marketplace())
     station:add(Economy.Inventory(1e6))
-    if ownerId then
-        station:add(Economy.Ownership(ownerId))
-    else
-        station:add(Economy.PlayerBankAccount())
-        station:get(Economy.PlayerBankAccount):setAccountBalance(1e5)
-    end
+    station:add(Economy.PlayerBankAccount())
+    station:get(Economy.PlayerBankAccount):setAccountBalance(1e5)
+    if ownerId then station:add(Economy.Ownership(ownerId)) end
     return station
 end
 
@@ -155,12 +154,41 @@ function WarehouseTest:checkMoves()
     self:check(PlayerWarehouse:at(self.port) == nil and #PlayerWarehouse:all() == 0, "an empty warehouse is gone")
 end
 
+---What storing costs by whose station it is.
+function WarehouseTest:checkRates()
+    self:beginWorld()
+    local function faction(name, seed)
+        return FactionManager:create({ type = Enums.FactionType.Kingdom, name = name, seed = seed })
+    end
+    local function stationOf(owner, seed)
+        return makeStation("Port " .. seed, seed, FactionManager:createMember(owner, "Leader " .. seed).id)
+    end
+    local function asks(station, times, what)
+        local rate = PlayerWarehouse:rateAt(station)
+        self:check(near(rate, times * PlayerWarehouse.feePerUnitHour), what .. " (%g)", rate)
+    end
+    local own, liege = faction("Own", 1), faction("Liege", 2)
+    local vassal, stranger = faction("Vassal", 3), faction("Other", 4)
+    local ownPort, liegePort = stationOf(own, 3011), stationOf(liege, 3012)
+    local vassalPort, strangerPort = stationOf(vassal, 3013), stationOf(stranger, 3014)
+    vassal:add(Factions.Allegiance(liege.id, "Liege", 0.9))
+    asks(liegePort, 2, "a player of no faction pays double at a faction's station")
+    asks(self.own, 0, "and nothing at their own")
+    self.player:add(Factions.FactionMembership(own.id))
+    asks(ownPort, 1, "a station of the player's faction that isn't theirs asks the plain fee")
+    asks(liegePort, 2, "one of a faction theirs isn't sworn to asks double")
+    own:add(Factions.Allegiance(liege.id, "Liege", 0.9))
+    asks(liegePort, 1, "once theirs is sworn to it, the plain fee")
+    asks(vassalPort, 1, "as does one of a faction sworn to the same liege")
+    asks(strangerPort, 2, "one of another realm still asks double")
+    asks(self.own, 0, "the player's own still asks nothing")
+end
+
 function WarehouseTest:checkFee()
     self:beginWorld()
     local rate = PlayerWarehouse:rateAt(self.port)
     self:check(near(rate, 2 * PlayerWarehouse.feePerUnitHour),
-        "a station of no faction of the player's asks double (%g)", rate)
-    self:check(PlayerWarehouse:rateAt(self.own) == 0, "the player's own station asks nothing")
+        "a station of no faction asks double (%g)", rate)
     self:stock(100)
     self:stock(100, self.own)
     local port = AccountManager:balanceOf(self.port)
@@ -331,7 +359,8 @@ function WarehouseTest:onInit()
     self.passed, self.failed = 0, 0
     self.billS = PlayerWarehouse.billS
     SaveGame.loadSchemas()
-    local checks = { "checkMoves", "checkFee", "checkUnpaid", "checkTrade", "checkContract", "checkJump", "checkSave" }
+    local checks = { "checkMoves", "checkRates", "checkFee", "checkUnpaid", "checkTrade", "checkContract", "checkJump",
+        "checkSave" }
     for _, name in ipairs(checks) do
         local ok, err = xpcall(function() self[name](self) end, debug.traceback)
         if not ok then self:check(false, "%s ran: %s", name, tostring(err)) end

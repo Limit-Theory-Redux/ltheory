@@ -183,10 +183,12 @@ is made when the first goods go in and is gone once it is empty and paid for. It
   asks itself, and its sales pay into the player's account. The ship and the warehouse are one trader
   (`Traders:treatAsOne`): their orders never trade with each other, so the player can't sell to themself
   for a contract's fee.
-- **The fee.** Storing costs `feePerUnitHour` a unit and hour, `HarbourSystem.foreignFactor` times as much
-  at a station of another faction (any but the player's own), and nothing at a station the player owns.
-  Goods out on a sell order count too. `PlayerWarehouseSystem` works it out every few seconds; it is
-  paid to the station every `billS` of economy time (category `storage`), and before goods are taken out.
+- **The fee.** Storing costs `feePerUnitHour` a unit and hour at a station of the player's realm: their
+  faction's, its liege's, or one of a faction sworn to the same liege (`FactionManager:sameRealm`, as for
+  the market tax). Any other station asks `foreignFactor` times as much, so a player of no faction pays
+  that everywhere. A station the player owns asks nothing. Goods out on a sell order count too.
+  `PlayerWarehouseSystem` works it out every few seconds; it is paid to the station every `billS` of
+  economy time (category `storage`), and before goods are taken out.
 - **When the player can't pay**, what they have is paid and the rest stays owed. Until it is paid the
   goods can't be taken out, but they still sell there. The station takes none of them.
 - **Jumps.** A jump destroys the station and keeps the warehouse, as it is the player's child. `leave`
@@ -570,9 +572,9 @@ works docked.
 ## Testing
 
 `Tests/Player/WarehouseTest` moves goods in and out of a warehouse in a small world, and checks its room,
-the fee and its bill, a player who can't pay, sales out of the warehouse (at once and by an order, and
-none to the player's own ship), a haul contract's fee for them, the net worth, a system left and entered
-again, a lost station, and a save and a load.
+the fee by whose station it is, its bill, a player who can't pay, sales out of the warehouse (at once
+and by an order, and none to the player's own ship), a haul contract's fee for them, the net worth, a
+system left and entered again, a lost station, and a save and a load.
 
 `Tests/Player/PlayerMiningTest` points the ship at a rock with ore and checks the prompt, that the
 laser takes ore while the player keeps the controls, more on a vein than off one, that an empty

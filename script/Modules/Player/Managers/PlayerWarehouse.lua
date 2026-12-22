@@ -5,6 +5,7 @@ local AccountManager = require("Modules.Economy.Managers.AccountManager")
 local InventoryManager = require("Modules.Economy.Managers.InventoryManager")
 local Traders = require("Modules.Economy.Managers.Traders")
 local MarketplaceSystem = require("Modules.Economy.Systems.MarketplaceSystem")
+local FactionManager = require("Modules.Factions.Managers.FactionManager")
 local Player = require("Modules.Player.Components")
 local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 local EntityName = require("Shared.Helpers.EntityName")
@@ -19,10 +20,10 @@ local EntityName = require("Shared.Helpers.EntityName")
 ---The ship's orders and the warehouse's are one trader's, so they never trade with each other
 ---(`Traders:treatAsOne`): the player can't sell to themself for a contract's fee.
 ---
----Storage costs `feePerUnitHour` a unit and hour, `HarbourSystem.foreignFactor` times as much at a
----station of another faction, and nothing at the player's own. It is paid to the station every
----`billS`, and before goods are taken out. What the player can't pay stays owed: the goods stay until
----it is paid, and can still be sold here.
+---Storage costs `feePerUnitHour` a unit and hour at a station of the player's realm, `foreignFactor`
+---times as much at any other, and nothing at the player's own. It is paid to the station every `billS`,
+---and before goods are taken out. What the player can't pay stays owed: the goods stay until it is
+---paid, and can still be sold here.
 ---
 ---A warehouse is a child of the player's entity, so it goes through a jump and into a save with
 ---them. While the player is in another system the fee goes on, paid to no one (the station is not
@@ -33,6 +34,7 @@ local PlayerWarehouse = Class("PlayerWarehouse", function(self)
     -- The most mass a warehouse holds.
     self.capacity = 25000
     self.feePerUnitHour = 0.1
+    self.foreignFactor = 2
     -- Economy seconds from one bill to the next.
     self.billS = 900
     Traders:treatAsOne(function(a, b) return self:isStore(a) and self:isStore(b) end)
@@ -119,14 +121,19 @@ function PlayerWarehouse:unitsOf(warehouse)
     return units
 end
 
----What a station asks the player for storage, a unit and hour: nothing at their own.
+---What a station asks the player for storage, a unit and hour: nothing at their own or at one with no
+---account to pay into, `feePerUnitHour` in their realm (`FactionManager:sameRealm`), `foreignFactor`
+---times that elsewhere, and everywhere for a player of no faction.
 ---@param station Entity
 ---@return number credits
 function PlayerWarehouse:rateAt(station)
-    local owner = AccountManager:payerOf(station)
     local player = PlayerManager:getPlayer()
-    if not owner or not player or owner.id == player.id then return 0 end
-    return self.feePerUnitHour * require("Modules.Economy.Systems.HarbourSystem"):rateFor(player, station)
+    if not player or not AccountManager:payerOf(station) then return 0 end
+    -- By its owner: a station has an account of its own, whoever owns it.
+    local ownership = station:get(Economy.Ownership)
+    if ownership and ownership:getOwner() == player.id then return 0 end
+    local own, theirs = FactionManager:factionOf(player), FactionManager:factionOf(station)
+    return self.feePerUnitHour * (FactionManager:sameRealm(own, theirs) and 1 or self.foreignFactor)
 end
 
 ---What the player's warehouse at a station holds and costs; what it would cost while they have none.
