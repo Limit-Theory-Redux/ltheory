@@ -212,18 +212,86 @@ end
 ---@field spawnedBeams TestLosSpawnRecord[]
 
 ---@param mounts TestLosMount[]
----@param trackingByMount table<string, TestLosTracking>
+---@param mountSpecs table<string, TestLosTracking>
 ---@param opts? TestLosBatteryOpts
 ---@return MockBatteryState
-local function makeBatteryState(mounts, trackingByMount, opts)
+local function makeBatteryState(mounts, mountSpecs, opts)
     opts = opts or {}
     ---@type table<string, TestLosMount>
     local turretsById = {}
     ---@type string[]
     local mountIds = {}
-    for _, m in ipairs(mounts) do
+    ---@type table<string, integer>
+    local mountIndexById = {}
+    local cap = math.max(1, #mounts)
+    local size = cap + 1
+    ---@type WeaponTrackingBuffers
+    local buf = {
+        capacity = cap,
+        active = next(mountSpecs) ~= nil,
+        generation = 1,
+        weapon = {},
+        targetBody = {},
+        swayBasis = {},
+        hasSolution = ffi.new("uint8_t[?]", size),
+        aimReady = ffi.new("uint8_t[?]", size),
+        modelCode = ffi.new("uint8_t[?]", size),
+        hasTargetPointLocal = ffi.new("uint8_t[?]", size),
+        hasSwayBasis = ffi.new("uint8_t[?]", size),
+        ready = ffi.new("uint8_t[?]", size),
+        fireable = ffi.new("uint8_t[?]", size),
+        warmTime = ffi.new("double[?]", size),
+        srcX = ffi.new("double[?]", size),
+        srcY = ffi.new("double[?]", size),
+        srcZ = ffi.new("double[?]", size),
+        tgtX = ffi.new("double[?]", size),
+        tgtY = ffi.new("double[?]", size),
+        tgtZ = ffi.new("double[?]", size),
+        locX = ffi.new("double[?]", size),
+        locY = ffi.new("double[?]", size),
+        locZ = ffi.new("double[?]", size),
+        aimX = ffi.new("double[?]", size),
+        aimY = ffi.new("double[?]", size),
+        aimZ = ffi.new("double[?]", size),
+        offX = ffi.new("double[?]", size),
+        offY = ffi.new("double[?]", size),
+        offZ = ffi.new("double[?]", size),
+        angX = ffi.new("double[?]", size),
+        angY = ffi.new("double[?]", size),
+        solTime = ffi.new("double[?]", size),
+        solConf = ffi.new("double[?]", size),
+        swayPhase = ffi.new("double[?]", size),
+        swayTime = ffi.new("double[?]", size),
+        pdShotIndices = {},
+        planShotIndices = {},
+        planShots = {},
+        pdPlan = { shots = {}, nextIndex = 1, startIndex = 1 },
+        firePlan = { shots = {}, nextIndex = 1, startIndex = 1 },
+        weaponByMount = {},
+        losSrc = Position(0, 0, 0),
+        losTgt = Position(0, 0, 0),
+    }
+    for i, m in ipairs(mounts) do
         turretsById[m.mountId] = m
-        mountIds[#mountIds + 1] = m.mountId
+        mountIds[i] = m.mountId
+        mountIndexById[m.mountId] = i
+        local spec = mountSpecs[m.mountId]
+        if spec then
+            buf.weapon[i] = spec.weapon
+            buf.targetBody[i] = spec.targetBody --[[@as RigidBody|nil]]
+            local src = spec.sourcePosition or m.body:getPos()
+            buf.srcX[i], buf.srcY[i], buf.srcZ[i] = src.x, src.y, src.z
+            local tgt = spec.targetPoint or (opts.targetBody and opts.targetBody:getPos())
+            if tgt then
+                buf.tgtX[i], buf.tgtY[i], buf.tgtZ[i] = tgt.x, tgt.y, tgt.z
+                local aimPos = spec.aimPosition or tgt
+                buf.aimX[i], buf.aimY[i], buf.aimZ[i] = aimPos.x, aimPos.y, aimPos.z
+            end
+            buf.hasSolution[i] = spec.solution ~= nil and 1 or 0
+            buf.aimReady[i] = (spec.aim ~= nil and spec.aim.ready == true) and 1 or 0
+            buf.modelCode[i] = 1
+            buf.solConf[i] = 1
+        end
     end
     ---@type TestLosSpawnRecord[]
     local spawnedProjectiles = {}
@@ -235,7 +303,9 @@ local function makeBatteryState(mounts, trackingByMount, opts)
         turrets = mounts,
         turretsById = turretsById,
         mountIds = mountIds,
-        trackingByMount = trackingByMount,
+        mountCount = #mounts,
+        mountIndexById = mountIndexById,
+        trackingBuffers = buf,
         losObstacles = opts.losObstacles or {},
         deltaTime = opts.dt or 0.016,
         control = {
@@ -423,8 +493,9 @@ local function runTests()
         assert(math.abs(mount.component.cooldown - 0.2) < 1e-6, "cooldown should still tick")
         assert(math.abs(mount.component.burstGap - 0.1) < 1e-6, "burstGap should still tick")
         assert(math.abs(mount.component.shotGlow - 0.4) < 1e-6, "shotGlow should still decay")
-        assert(mount.component.fireSolution == tracking.solution, "fireSolution should still update")
-        assert(mount.component.aimPosition == tracking.aimPosition, "aimPosition should still update")
+        local buf = assert(state.trackingBuffers)
+        assert(buf.hasSolution[1] == 1, "flat tracking buffer should retain solution")
+        assert(mount.component.fireSolution == nil, "fireSolution should remain lazy on non-firing tick")
         assert(mount.component.inRange == true, "inRange should still update")
         assert(mount.component.ready == true, "ready should still update")
     end)
@@ -557,7 +628,7 @@ local function runBenchmark()
         ---@type TestLosMount[]
         local mounts = {}
         ---@type table<string, TestLosTracking>
-        local trackingByMount = {}
+        local mountSpecs = {}
         -- Realistic mix of fleet states:
         -- 1/3 idle (not triggered), 1/3 out of range, 1/3 actively engaging (cooldowns & aiming)
         local shipCategory = s % 3
@@ -574,14 +645,14 @@ local function runBenchmark()
                 cooldown = initialCd,
                 groupDisabled = disabled,
             })
-            trackingByMount[mountId] = makeTracking({
+            mountSpecs[mountId] = makeTracking({
                 sourcePosition = origin,
                 targetPoint = tPos,
                 targetBody = tBody,
                 aimReady = aimReady,
             })
         end
-        batteries[s] = makeBatteryState(mounts, trackingByMount, {
+        batteries[s] = makeBatteryState(mounts, mountSpecs, {
             targetBody = tBody,
             triggerHeld = triggerHeld,
             dt = dt,

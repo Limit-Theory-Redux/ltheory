@@ -12,9 +12,9 @@
     2. ContactIndex candidate selection preserves deterministic (distance, index)
        ordering, team filtering, and attackEntity / attackEntities overrides
        across spatial cell boundaries within engagementRange.
-    3. Full combat pipeline firing outcomes (projectile + beam) and lazy
-       compatibility accessors (battery.trackingByMount, turret.fireSolution,
-       battery.mountTargetByMount).
+    3. Full combat pipeline firing outcomes (projectile + beam), flat
+       trackingBuffers fields, materializeFireSolution, and compatibility
+       accessors (turret.fireSolution, battery.mountTargetByMount).
     4. Zero per-mount Lua table allocations on steady-state non-firing ticks.
 
   Run: luajit tools/test-weapon-combat-flat-buffers.lua
@@ -906,25 +906,31 @@ do
     assertTrue(#launchedShots > 0, "flat-buffer firing pipeline launches projectile shots (" .. #launchedShots .. ")")
     assertTrue(activeBeams > 0, "flat-buffer firing pipeline emits beam requests (" .. activeBeams .. ")")
 
-    -- Compatibility shims: mountTargetByMount, getMountTarget, lazy trackingByMount, turret.fireSolution
+    -- Flat trackingBuffers, materializeFireSolution, mountTargetByMount, getMountTarget, turret.fireSolution
     assertTrue(projBat.mountTargetByMount["m1"] ~= nil, "mountTargetByMount compatibility map populated")
     local mtEnt, mtBody = projBat:getMountTarget("m1")
     assertTrue(mtEnt == victim and mtBody == victimBody,
         "getMountTarget returns assigned target entity and body")
-    local lazyTrack = projBat.trackingByMount["m1"]
-    assertTrue(lazyTrack ~= nil and lazyTrack.solution ~= nil and lazyTrack.solution.model == "intercept",
-        "lazy trackingByMount proxy returns valid intercept solution")
-    assertTrue(lazyTrack.aimPosition ~= nil and lazyTrack.targetPoint ~= nil,
-        "lazy tracking entry exposes aimPosition and targetPoint")
+    local projBuf = assert(projBat.trackingBuffers)
+    assertTrue(projBuf.active and projBuf.hasSolution[1] == 1 and projBuf.targetBody[1] == victimBody,
+        "projectile trackingBuffers active with solution and targetBody")
+    local projSol = projBat:materializeFireSolution(1)
+    assertTrue(projSol ~= nil and projSol.model == "intercept",
+        "materializeFireSolution returns valid intercept solution")
+    assertTrue(projSol ~= nil and projSol.position ~= nil and projSol.targetPoint ~= nil,
+        "materialized projectile solution exposes position and targetPoint")
     local turret1 = projBat.turrets[1].component
     assertTrue(turret1.fireSolution ~= nil and turret1.fireSolution.position ~= nil,
         "turret.fireSolution populated on firing")
 
-    local lazyBeamTrack = beamBat.trackingByMount["m1"]
-    assertTrue(lazyBeamTrack ~= nil and lazyBeamTrack.solution ~= nil
-        and lazyBeamTrack.solution.model == "beam-direct"
-        and lazyBeamTrack.solution.swayBasis ~= nil,
-        "lazy trackingByMount proxy returns valid beam solution")
+    local beamBuf = assert(beamBat.trackingBuffers)
+    assertTrue(beamBuf.active and beamBuf.hasSolution[1] == 1 and beamBuf.hasSwayBasis[1] == 1,
+        "beam trackingBuffers active with solution and swayBasis")
+    local beamSol = beamBat:materializeFireSolution(1)
+    assertTrue(beamSol ~= nil
+        and beamSol.model == "beam-direct"
+        and beamSol.swayBasis ~= nil,
+        "materializeFireSolution returns valid beam solution")
 
     combat:clear()
     for _, e in ipairs({ projShip, beamShip, victim }) do

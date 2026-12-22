@@ -98,16 +98,6 @@ end
 ---@field _aiSeenStamp integer|nil internal AI deduplication stamp
 ---@field _assignStamp integer|nil internal assignTargets candidate membership stamp
 
----One mount's aim this turn (WeaponTrackingSystem:update), read by WeaponSystem:updateFromTracking.
----@class WeaponMountTracking
----@field weapon WeaponDefinition
----@field solution WeaponFireSolution|nil
----@field aimPosition Position
----@field aim TurretAimResult|nil
----@field sourcePosition Position
----@field targetPoint Position
----@field targetBody RigidBody the contact this mount engages
-
 ---@class ProjectileGuidance
 ---@field kind? string
 ---@field fuelLifetime? number
@@ -303,9 +293,7 @@ end
 ---@field mountTargetByMount table<string, RigidBody>|nil mount id -> the contact it engages
 ---@field mountTargetEntities table<RigidBody, WeaponContact>|nil
 ---@field contactRecords table<RigidBody, WeaponContact>|nil
----@field contactTrackKeys table<RigidBody, string>|nil
 ---@field contactTracks table<string, ContactTrack>|nil
----@field mountSurfaces table<string, TargetSurface>|nil
 ---@field weaponTargetEntity Entity|nil the focus target
 ---@field weaponTargetBody RigidBody|nil
 ---@field aiTargetRotationTimer number|nil
@@ -315,7 +303,6 @@ end
 ---@field aimStep integer|nil turns aimed
 ---@field targetPointTime number|nil
 ---@field beamSwayBasisByMount table<string, BeamSwayBasis>|nil
----@field trackingByMount table<string, WeaponMountTracking>|nil
 ---@field trackingPickByMount table<string, table<string, unknown>>|nil
 ---@field trackingPointOptions TargetPointSampleOptions|nil
 ---@field trackingStreams table<string, {seed: number, rng: RNG}>|nil
@@ -338,12 +325,6 @@ end
 ---@field _lastMountFocus table<string, Entity>
 ---@field _hasValidAssignment boolean
 ---@field _aiTargetRecordScratch AITargetRecord|nil
----@field _readyByMountScratch table<string, boolean>|nil
----@field _weaponByMountScratch table<string, WeaponDefinition>|nil
----@field _fireableScratch table<string, boolean>|nil
----@field _pdShotsScratch string[]|nil
----@field _pdPlanScratch WeaponFirePlan|nil
----@field _firePlanScratch WeaponFirePlan|nil
 ---@overload fun(construction: ArmedShipConstruction, options: WeaponBatteryOptions|nil): WeaponBattery
 local WeaponBattery = Class("WeaponBattery", function(self, construction, options)
     ---@cast self WeaponBattery
@@ -449,14 +430,6 @@ local WeaponBattery = Class("WeaponBattery", function(self, construction, option
     self.engagementRange = options.engagementRange or longestRange * ENGAGEMENT_RANGE_FACTOR
     self.aimField = (AimField and AimField.Create) and AimField.Create() or nil
     self.trackingBuffers = self:ensureTrackingBuffers(self.mountCount)
-
-    -- Lazy compatibility proxy for external UI/testbed inspection of battery.trackingByMount[mountId]
-    local batteryRef = self
-    self.trackingByMount = setmetatable({}, {
-        __index = function(_, mountId)
-            return batteryRef:getMountTracking(mountId)
-        end,
-    })
 
     self.manualTrigger = false
     self._assignStamp = 0
@@ -590,46 +563,6 @@ function WeaponBattery:materializeFireSolution(mountIndex)
         swayBasis = swayBasis,
         confidence = buf.solConf[mountIndex],
         model = MODEL_NAME_BY_CODE[buf.modelCode[mountIndex]] or "intercept",
-    }
-end
-
----Lazy compatibility accessor for UI/testbeds inspecting per-mount tracking state.
----@param mountId string
----@return WeaponMountTracking|nil
-function WeaponBattery:getMountTracking(mountId)
-    local idx = self.mountIndexById and self.mountIndexById[mountId]
-    local buf = self.trackingBuffers
-    if not idx or not buf or not buf.active then
-        return nil
-    end
-    local targetBody = buf.targetBody[idx]
-    if not targetBody then
-        return nil
-    end
-    local solution = self:materializeFireSolution(idx)
-    local aim = nil
-    if solution then
-        local turret = self.turrets[idx].component
-        aim = {
-            yaw = turret.yaw,
-            pitch = turret.pitch,
-            desiredYaw = turret.desiredYaw,
-            desiredPitch = turret.desiredPitch,
-            rawDesiredYaw = turret.desiredYaw,
-            rawDesiredPitch = turret.desiredPitch,
-            aimError = turret.aimError or 0,
-            withinLimits = turret.withinAimLimits == true,
-            ready = buf.aimReady[idx] == 1,
-        }
-    end
-    return {
-        weapon = buf.weapon[idx],
-        solution = solution,
-        aimPosition = Position(buf.aimX[idx], buf.aimY[idx], buf.aimZ[idx]),
-        aim = aim,
-        sourcePosition = Position(buf.srcX[idx], buf.srcY[idx], buf.srcZ[idx]),
-        targetPoint = Position(buf.tgtX[idx], buf.tgtY[idx], buf.tgtZ[idx]),
-        targetBody = targetBody,
     }
 end
 

@@ -778,7 +778,6 @@ end
 ---@param aimStep integer
 ---@param rangeScale number
 ---@param beamSwayRng RNG
----@param legacySeeds table<string, integer>|nil
 local function updateWithAimField(
     self,
     state,
@@ -790,8 +789,7 @@ local function updateWithAimField(
     targetPointTime,
     aimStep,
     rangeScale,
-    beamSwayRng,
-    legacySeeds)
+    beamSwayRng)
     aimField:beginFrame(0)
     local turrets = state.turrets
     local mountCount = state.mountCount or (turrets and #turrets or 0)
@@ -799,9 +797,6 @@ local function updateWithAimField(
     local mountTargetSurfaces = state.mountTargetSurfaces
     local mountTargetPointSeeds = state.mountTargetPointSeeds
     local mountTargetTrackKeys = state.mountTargetTrackKeys
-    local legacyMountTargets = state.mountTargetByMount
-    local legacySurfaces = state.mountSurfaces
-    local legacyTrackKeys = state.contactTrackKeys
     local getResolvedWeapon = state.getResolvedWeapon
     local beamEffectKind = Enums.Weapon.Effect.Beam
     local twoPi = math.pi * 2
@@ -819,13 +814,7 @@ local function updateWithAimField(
         local effect = weapon.effect
         assert(effect, "ship weapon has no effect definition: " .. tostring(turret.weaponId))
 
-        ---@type RigidBody|nil
-        local mountTargetBody
-        if mountTargetBodies ~= nil then
-            mountTargetBody = mountTargetBodies[mountIndex] or targetBody
-        else
-            mountTargetBody = (legacyMountTargets and legacyMountTargets[mount.mountId]) or targetBody
-        end
+        local mountTargetBody = (mountTargetBodies and mountTargetBodies[mountIndex]) or targetBody
 
         buf.weapon[mountIndex] = weapon
         buf.targetBody[mountIndex] = mountTargetBody
@@ -847,21 +836,9 @@ local function updateWithAimField(
             goto continue_aimfield
         end
 
-        ---@type TargetSurface|nil
-        local mountSurface
-        ---@type integer
-        local pointSeed
-        ---@type string|nil
-        local mountTrackKey
-        if mountTargetBodies ~= nil then
-            mountSurface = mountTargetSurfaces[mountIndex]
-            pointSeed = mountTargetPointSeeds[mountIndex] or 0
-            mountTrackKey = mountTargetTrackKeys[mountIndex]
-        else
-            mountSurface = legacySurfaces and legacySurfaces[mount.mountId]
-            pointSeed = (legacySeeds and legacySeeds[mount.mountId]) or 0
-            mountTrackKey = legacyTrackKeys and legacyTrackKeys[mountTargetBody]
-        end
+        local mountSurface = mountTargetSurfaces and mountTargetSurfaces[mountIndex] or nil
+        local pointSeed = (mountTargetPointSeeds and mountTargetPointSeeds[mountIndex]) or 0
+        local mountTrackKey = mountTargetTrackKeys and mountTargetTrackKeys[mountIndex] or nil
 
         local trackingConfig = getTrackingConfig(weapon, turret, component)
         local mountTrack = mountTrackKey
@@ -1084,13 +1061,7 @@ function WeaponTrackingSystem:update(state, dt)
 
     -- Multi-target: mounts may carry their own assignments even without a
     -- battery-wide focus. The gate passes if ANY engagement exists.
-    ---@type boolean
-    local hasAssignments
-    if mountTargetBodies ~= nil then
-        hasAssignments = state.hasMountTargets == true
-    else
-        hasAssignments = state.mountTargetByMount ~= nil and next(state.mountTargetByMount) ~= nil
-    end
+    local hasAssignments = state.hasMountTargets == true
     local targetBody = focusBody
     local aimField = getAimField(state)
     if not targetBody and not hasAssignments then
@@ -1100,8 +1071,6 @@ function WeaponTrackingSystem:update(state, dt)
         end
         if state.trackingBuffers then
             state.trackingBuffers.active = false
-        else
-            state.trackingByMount = {}
         end
         -- Drop per-turret solutions so nothing remains fireable.
         if turrets then
@@ -1132,7 +1101,6 @@ function WeaponTrackingSystem:update(state, dt)
 
     local rangeScale = LoadoutRangePolicy.batteryRangeScale(state)
     local beamSwayRng = streamOf(state, "beamSway", 0)
-    local legacySeeds = state.mountTargetPointSeeds --[[@as table<string, integer>|nil]]
 
     if aimField then
         updateWithAimField(
@@ -1146,8 +1114,7 @@ function WeaponTrackingSystem:update(state, dt)
             targetPointTime,
             aimStep,
             rangeScale,
-            beamSwayRng,
-            legacySeeds)
+            beamSwayRng)
         return
     end
 
@@ -1172,9 +1139,6 @@ function WeaponTrackingSystem:update(state, dt)
     local mountTargetSurfaces = state.mountTargetSurfaces
     local mountTargetPointSeeds = state.mountTargetPointSeeds
     local mountTargetTrackKeys = state.mountTargetTrackKeys
-    local legacyMountTargets = state.mountTargetByMount
-    local legacySurfaces = state.mountSurfaces
-    local legacyTrackKeys = state.contactTrackKeys
     local getResolvedWeapon = state.getResolvedWeapon
     local beamEffectKind = Enums.Weapon.Effect.Beam
     local twoPi = math.pi * 2
@@ -1196,13 +1160,7 @@ function WeaponTrackingSystem:update(state, dt)
         local svx, svy, svz = sv.x, sv.y, sv.z
 
         -- Per-mount target: role groups may engage different contacts.
-        ---@type RigidBody|nil
-        local mountTargetBody
-        if mountTargetBodies ~= nil then
-            mountTargetBody = mountTargetBodies[mountIndex] or targetBody
-        else
-            mountTargetBody = (legacyMountTargets and legacyMountTargets[mount.mountId]) or targetBody
-        end
+        local mountTargetBody = (mountTargetBodies and mountTargetBodies[mountIndex]) or targetBody
 
         bufWeapon[mountIndex] = weapon
         bufTargetBody[mountIndex] = mountTargetBody
@@ -1224,21 +1182,9 @@ function WeaponTrackingSystem:update(state, dt)
 
         local targetPosition = mountTargetBody:getPos()
         local tpx, tpy, tpz = targetPosition.x, targetPosition.y, targetPosition.z
-        ---@type TargetSurface|nil
-        local mountSurface
-        ---@type integer
-        local pointSeed
-        ---@type string|nil
-        local mountTrackKey
-        if mountTargetBodies ~= nil then
-            mountSurface = mountTargetSurfaces[mountIndex]
-            pointSeed = mountTargetPointSeeds[mountIndex] or 0
-            mountTrackKey = mountTargetTrackKeys[mountIndex]
-        else
-            mountSurface = legacySurfaces and legacySurfaces[mount.mountId]
-            pointSeed = (legacySeeds and legacySeeds[mount.mountId]) or 0
-            mountTrackKey = legacyTrackKeys and legacyTrackKeys[mountTargetBody]
-        end
+        local mountSurface = mountTargetSurfaces and mountTargetSurfaces[mountIndex] or nil
+        local pointSeed = (mountTargetPointSeeds and mountTargetPointSeeds[mountIndex]) or 0
+        local mountTrackKey = mountTargetTrackKeys and mountTargetTrackKeys[mountIndex] or nil
 
         local tgtX, tgtY, tgtZ, hasLocal, locX, locY, locZ = self:getTargetPointScalar(
             state,

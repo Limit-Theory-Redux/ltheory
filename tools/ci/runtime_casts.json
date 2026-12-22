@@ -97,7 +97,7 @@
     "script/Modules/Constructs/Systems/WeaponCombatSystem.lua": 2,
     "script/Modules/Constructs/Systems/WeaponSystem/Ballistics.lua": 1,
     "script/Modules/Constructs/Systems/WeaponSystem/Firing.lua": 1,
-    "script/Modules/Constructs/Systems/WeaponTrackingSystem.lua": 4,
+    "script/Modules/Constructs/Systems/WeaponTrackingSystem.lua": 3,
     "script/Modules/Economy/Components/StockComponent.lua": 3,
     "script/Modules/Economy/Managers/Attrition.lua": 1,
     "script/Modules/Economy/Managers/BountyBoard.lua": 3,
