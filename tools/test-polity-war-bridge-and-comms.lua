@@ -1206,5 +1206,112 @@ if claimSysId then
 end
 Polities.announce = savedAnnounce
 
+-- ---------------------------------------------------------------------------
+-- Test 8: Polities:sharesOf & Polities:sharesLine cache hits & invalidation
+-- ---------------------------------------------------------------------------
+print("\nTest 8: Polities:sharesOf and Polities:sharesLine cache invalidation")
+do
+    Polities:reset()
+    local gCache = makeGalaxy(37)
+    Polities:generate(gCache, 37, nil, 1)
+
+    ---@type integer|nil
+    local targetSys = nil
+    for sysId, h in pairs(Polities.hold) do
+        local owner = Polities.byId[h.owner]
+        if owner and not owner.isPlayer and owner.capital ~= sysId then
+            targetSys = sysId
+            break
+        end
+    end
+    check(targetSys ~= nil, "found non-capital system for share cache tests")
+
+    if targetSys then
+        -- 1. Repeated reads return cached table reference and identical lines
+        local v0 = Polities.shareVersion
+        local listA = Polities:sharesOf(targetSys)
+        local listB = Polities:sharesOf(targetSys)
+        check(listA == listB, "repeated Polities:sharesOf returns cached table reference")
+        check(#listA >= 1, "cached Polities:sharesOf list is non-empty")
+        for i = 2, #listA do
+            check(
+                listA[i - 1].share > listA[i].share
+                    or (listA[i - 1].share == listA[i].share and listA[i - 1].id < listA[i].id),
+                "cached Polities:sharesOf list is sorted descending by share then id"
+            )
+        end
+
+        local line3A = Polities:sharesLine(targetSys, 3)
+        local line3B = Polities:sharesLine(targetSys)
+        local line1 = Polities:sharesLine(targetSys, 1)
+        check(line3A == line3B and #line3A > 0, "Polities:sharesLine caches default n=3 string")
+        check(line1 ~= "" and (#listA == 1 or line1 ~= line3A), "Polities:sharesLine caches distinct n independently")
+        check(Polities.shareVersion == v0, "read-only sharesOf/sharesLine do not bump shareVersion")
+
+        -- 2. Polities:influence invalidates cache immediately
+        local beforePlayer = Polities:shareOf(targetSys, Polities.PLAYER)
+        local moved = Polities:influence(targetSys, Polities.PLAYER, 0.25)
+        check(moved > 0, "Polities:influence moves player share in target system")
+        check(Polities.shareVersion > v0, "Polities:influence bumps shareVersion")
+        local listAfterInf = Polities:sharesOf(targetSys)
+        check(listAfterInf ~= listA, "Polities:sharesOf returns fresh table after influence")
+        local foundPlayer = 0
+        for _, sh in ipairs(listAfterInf) do
+            if sh.id == Polities.PLAYER then foundPlayer = sh.share end
+        end
+        check(foundPlayer > beforePlayer + 0.1, "cached sharesOf reflects updated player share after influence")
+        local lineAfterInf = Polities:sharesLine(targetSys, 3)
+        check(lineAfterInf ~= line3A and lineAfterInf:find("You ", 1, true) ~= nil,
+            "Polities:sharesLine invalidates and includes player share after influence")
+
+        -- 3. Polities:move invalidates cache immediately
+        local vBeforeMove = Polities.shareVersion
+        local ownerId = Polities.hold[targetSys].owner
+        local movedDirect = Polities:move(targetSys, ownerId, Polities.PLAYER, 0.10)
+        check(movedDirect > 0, "Polities:move transfers share directly")
+        check(Polities.shareVersion > vBeforeMove, "Polities:move bumps shareVersion")
+        local listAfterMove = Polities:sharesOf(targetSys)
+        check(listAfterMove ~= listAfterInf, "Polities:sharesOf invalidates after move")
+        local playerAfterMove = 0
+        for _, sh in ipairs(listAfterMove) do
+            if sh.id == Polities.PLAYER then playerAfterMove = sh.share end
+        end
+        check(playerAfterMove > foundPlayer + 0.05, "sharesOf reflects share moved by Polities:move")
+
+        -- 4. Polities:registerPlayerPolity invalidates cache immediately
+        local vBeforeReg = Polities.shareVersion
+        Polities:registerPlayerPolity("Starlight Pact", "Starlight", { 0.2, 0.9, 0.8 }, 1)
+        check(Polities.shareVersion > vBeforeReg, "Polities:registerPlayerPolity bumps shareVersion")
+        local listAfterReg = Polities:sharesOf(targetSys)
+        check(listAfterReg ~= listAfterMove, "Polities:sharesOf invalidates after registerPlayerPolity")
+
+        -- 5. Polities:claimForPlayer invalidates cache even when share already >= requested minimum
+        local vBeforeClaim = Polities.shareVersion
+        local claimed = Polities:claimForPlayer(targetSys, 0.01)
+        check(claimed == true, "Polities:claimForPlayer succeeds with low share floor")
+        check(Polities.shareVersion > vBeforeClaim, "Polities:claimForPlayer bumps shareVersion")
+        local listAfterClaim = Polities:sharesOf(targetSys)
+        check(listAfterClaim ~= listAfterReg, "Polities:sharesOf invalidates after claimForPlayer")
+
+        -- 6. Snapshot, reset, and restore/restoreHolds invalidate cache with no cross-game leaks
+        local savedSnap = Polities:snapshot()
+        local lineBeforeReset = Polities:sharesLine(targetSys, 3)
+        local vBeforeReset = Polities.shareVersion
+        Polities:reset()
+        check(Polities.shareVersion > vBeforeReset, "Polities:reset bumps shareVersion")
+        check(#Polities:sharesOf(targetSys) == 0, "Polities:sharesOf is empty after reset")
+        check(Polities:sharesLine(targetSys, 3) == "", "Polities:sharesLine is empty after reset")
+
+        local vBeforeRestore = Polities.shareVersion
+        Polities:restore(savedSnap)
+        check(Polities.shareVersion > vBeforeRestore, "Polities:restore bumps shareVersion")
+        Polities:generate(gCache, 37, nil, 1)
+        check(Polities:sharesLine(targetSys, 3) == lineBeforeReset,
+            "Polities:sharesLine matches restored snapshot after restore + generate")
+        check(Polities:ownerOf(targetSys) ~= nil and Polities:ownerOf(targetSys).isPlayer == true,
+            "restored snapshot preserves player ownership")
+    end
+end
+
 print(string.format("\ntest-polity-war-bridge-and-comms: %d passed, %d failed", passed, failed))
 if failed > 0 then os.exit(1) end
