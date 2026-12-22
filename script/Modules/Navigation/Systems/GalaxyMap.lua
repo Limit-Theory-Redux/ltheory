@@ -324,10 +324,12 @@ local function setDestination(state, route)
     Sfx.play("ui_confirm", 0.75)
     game:setCourse(course)
     state.course = course
-    state.contextMenu = nil
-    game.mapMode = 0
-    state.enabled = false
-    game.mapClosedFrame = true
+    if game.closeMap then
+        game:closeMap()
+    else
+        state.contextMenu = nil
+        state.enabled = false
+    end
 end
 
 local FILTER_PILLS = {

@@ -207,7 +207,7 @@ end
 ---@return boolean
 function Meridian:shouldAbortHarvesting()
     return self.docked ~= nil
-        or self.mapMode ~= 0
+        or self:isMapOpen()
         or self.jump ~= nil
         or self.jumpDepart ~= nil
         or self.playerDead ~= nil

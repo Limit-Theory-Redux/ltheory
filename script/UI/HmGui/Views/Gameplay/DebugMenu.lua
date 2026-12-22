@@ -225,7 +225,7 @@ local TABS = {
 
 function DebugMenu.render()
     local game = Meridian
-    if not (game and game.debugMenuOpen and game.playerShip) or game.pauseMenuOpen then return end
+    if not (game and game:isDebugMenuOpen() and game.playerShip) or game:isPaused() then return end
     local s = E.hudScale()
 
     Gui:beginStackContainer()

@@ -484,12 +484,16 @@ function Meridian:startGame(seed, scenario, load)
             mouseSensitivity = free.mouseSensitivity,
         },
     })
+    self.player:setUiCursorHoldCheck(function()
+        return self:uiCoordinator():holdsCursor()
+    end)
     UIViewInGame:setPlayer(self.player)
 
     -- System & galaxy maps (2D schematic system map + galaxy map)
     self.mapState = SystemMap:create()
     self.galaxyMapState = GalaxyMap:create()
-    self.mapMode = 0  -- 0=off, 1=2D system, 2=galaxy
+    self:uiCoordinator():reset()
+    self.player:applyCursorForMode()
 
     self:setupScenario()
     self:collectSceneSystems()

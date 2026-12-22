@@ -344,7 +344,7 @@ function SpeedFeelSystem:onPreRender(e)
     local d = self.drive
 
     -- Nothing in a map, or without a ship
-    if (game.mapMode or 0) ~= 0 or not self:readShip(game.playerShip) then
+    if (game.isMapOpen and game:isMapOpen()) or not self:readShip(game.playerShip) then
         self:clearOutputs()
         if self.dust then
             for _, layer in ipairs(self.dust.layers) do layer.opacity = 0 end

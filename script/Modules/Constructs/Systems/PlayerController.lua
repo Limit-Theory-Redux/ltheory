@@ -48,6 +48,7 @@ local ShipFraming             = require("Modules.Cameras.ShipFraming")
 ---@field public cycleModes integer[]
 ---@field public shipOrbitDistances OrbitDistances
 ---@field public orbitTarget Entity|nil
+---@field public uiCursorHoldCheck (fun(): boolean)|nil
 ---@overload fun(shipEntity: Entity, config?: PlayerControllerConfig): PlayerController
 local PlayerController = Class("PlayerController", function(self, shipEntity, config)
     ---@cast self PlayerController
@@ -221,17 +222,33 @@ function PlayerController:setMode(mode)
     -- stays hidden whatever the camera does (the death view orbits where
     -- it was).
     local renderCmp = self.ship:get(RenderComp)
-    if mode == Enums.CameraMode.FirstPerson then
-        CursorManager:locked()
-    elseif mode == Enums.CameraMode.Chase then
-        CursorManager:flying()
-    else
-        CursorManager:free()
-    end
+    self:applyCursorForMode()
     if renderCmp then renderCmp:setVisible(mode ~= Enums.CameraMode.FirstPerson and not self.dead) end
 
     if mode ~= prevMode then
         Log.Info("Camera mode: %s", Enums.CameraModeNames[mode])
+    end
+end
+
+--- Register a callback returning true when the UI coordinator owns the cursor
+--- (so camera mode switches and free-cursor release do not lock or hide it).
+---@param fn (fun(): boolean)|nil
+function PlayerController:setUiCursorHoldCheck(fn)
+    self.uiCursorHoldCheck = fn
+end
+
+--- Apply the cursor state for the active camera mode unless the UI holds it.
+function PlayerController:applyCursorForMode()
+    if self.uiCursorHoldCheck and self.uiCursorHoldCheck() then
+        CursorManager:free()
+        return
+    end
+    if self.mode == Enums.CameraMode.FirstPerson then
+        CursorManager:locked()
+    elseif self.mode == Enums.CameraMode.Chase then
+        CursorManager:flying()
+    else
+        CursorManager:free()
     end
 end
 
@@ -358,12 +375,10 @@ function PlayerController:update(dt)
     elseif not wantFreeCursor and self.freeCursorHeld then
         self.freeCursorHeld = false
         ShipFlightSystem:centreStick(self.ship)
-        Window:setCursorPosition(Vec2f(Window:width() * 0.5, Window:height() * 0.5))
-        if self.mode == Enums.CameraMode.FirstPerson then
-            CursorManager:locked()
-        elseif self.mode == Enums.CameraMode.Chase then
-            CursorManager:flying()
+        if not (self.uiCursorHoldCheck and self.uiCursorHoldCheck()) then
+            Window:setCursorPosition(Vec2f(Window:width() * 0.5, Window:height() * 0.5))
         end
+        self:applyCursorForMode()
     end
 
     -- Manual flight only when piloting AND not on autopilot. The mouse

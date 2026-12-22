@@ -885,8 +885,9 @@ function Meridian:enterDeath()
     self:resetJumpState()
     self:cancelDockFade()
     self:clearArrivalAction()
-    self.debugMenuOpen = false
+    self:setDebugMenuOpen(false)
     self:dismissOpenUI()
+    self:uiCoordinator():syncCursor()
 
     -- Gone: unseen, untouchable, out of the fight, its guns silent
     local render = ship:get(RenderComponent)

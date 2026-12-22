@@ -64,8 +64,8 @@ end
 ---@param game Meridian|nil
 ---@return boolean
 local function canOpen(game)
-    if not game or game.docked or game.drawerTab then return false end
-    if (game.mapMode or 0) ~= 0 or game.pauseMenuOpen or game.playerDead or game.hudHidden then return false end
+    if not game or game:getDrawerTab() ~= nil then return false end
+    if not game:isFlightHudVisible() or game.playerDead then return false end
     if game.confirmationShowing and game:confirmationShowing() then return false end
     if GameState.paused then return false end
     local cam = CameraManager:getActiveCameraName()

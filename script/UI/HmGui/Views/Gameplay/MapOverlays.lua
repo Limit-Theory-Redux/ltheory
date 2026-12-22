@@ -652,8 +652,8 @@ end
 --- Render HmGui overlay panels for whichever map (System or Galaxy) is open.
 function MapOverlays.render()
     local game = Meridian
-    if not game or game.pauseMenuOpen then return end
-    local mode = game.mapMode or 0
+    if not game or game:isPaused() then return end
+    local mode = game:getMapMode()
     if mode ~= 1 and mode ~= 2 then return end
 
     local s = E.hudScale()

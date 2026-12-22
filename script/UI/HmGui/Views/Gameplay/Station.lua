@@ -260,7 +260,7 @@ function Station:onViewOpen(_isPageOpen) end
 -- have to be enabled or disabled with them. One station's worth of rows is
 -- about twenty, so this is cheap enough and always right.
 local function mapOpen()
-    return Meridian ~= nil and (Meridian.mapMode or 0) ~= 0
+    return Meridian ~= nil and Meridian:isMapOpen()
 end
 
 local HudLanes = require("UI.HmGui.Components.Hud.HudLanes")
