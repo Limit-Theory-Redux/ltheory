@@ -2,7 +2,6 @@ local ffi             = require("ffi")
 local Cache           = require("Render.Cache")
 local Pipelines       = require("Render.Pipelines")
 local PlanetMaterials = require("Shared.Rendering.PlanetMaterials")
-local PlanetChannelMap = require("Modules.CelestialObjects.PlanetChannelMap")
 local ScaleConfig     = require("Config.Gen.UniverseScaleConfig")
 
 -- The rocks by size, each range on patches of its own, `up` levels above the finest: the cells a patch's side is
@@ -33,7 +32,7 @@ local owner, ownerTier, usedAt, tick = {}, {}, {}, 0
 
 local function atlasTex()
     if not atlas then
-        atlas = Tex2D.CreateDesc(Renderer, PER_ROW * TILE, ROWS * TILE, TexFormat.RGBA32F, 1,
+        atlas = Tex2D.CreateDesc(Renderer, PER_ROW * TILE, ROWS * TILE, TexFormat.RGBA16F, 1,
             bit.bor(TexUsage.Attachment, TexUsage.Sampled, TexUsage.CopySrc))
         atlasDesc = RenderPassDesc.Create("Terrain.rocks")
         atlasDesc:color(0, atlas:view(), LoadOp.Load, 0, 0, 0, 0)
@@ -127,19 +126,19 @@ local function rockMesh(cells, divisions)
     return mesh
 end
 
-local function meshFor(tier, nearM)
+local function meshFor(tier, cells, nearM)
     for _, f in ipairs(tier.finer) do
-        if nearM < f[1] then return rockMesh(tier.cells, f[2]) end
+        if nearM < f[1] then return rockMesh(cells, f[2]) end
     end
-    return rockMesh(tier.cells, 0)
+    return rockMesh(cells, 0)
 end
 
 --- The loose rocks on a terrain planet's ground near the eye (`PlanetTerrain`): stones, rocks and boulders, each
 --- range of sizes on patches as wide as it is seen far. A patch's rocks are placed once on the GPU
 --- (gen/terrain_rocks: how many of each size after counts on Mars and the Moon, by its look's `rocks` and
---- `rocksRough`), in a tile of an atlas of their own, and drawn as one shared mesh of blocks (vertex/terrain_rock,
---- material/planet_rock). The ground finds their shade from the same tiles (include/terrain_rock_shade). They are
---- only seen: nothing collides with them.
+--- `rocksRough`), in a tile of an atlas of their own. Each patch of the terrain drawn there draws the rocks on it,
+--- on its own ground, as one shared mesh of blocks (vertex/terrain_rock, material/planet_rock). The ground finds
+--- their shade from the same tiles (include/terrain_rock_shade). They are only seen: nothing collides with them.
 ---Design: doc/script/planets.md
 ---@class TerrainRocks
 ---@overload fun(self: TerrainRocks, look: PlanetLookValues): TerrainRocks class internal
@@ -216,7 +215,6 @@ function TerrainRocks:make(terrain, terrainAtlas)
     local look = self.look
     local shader = Cache.Shader('fullscreen_ndc', 'gen/terrain_rocks')
     self.paramsType = self.paramsType or shader:blockType('Params')
-    local drainage, carve = PlanetChannelMap.of(look)
     local mat = terrain.material
     local climate = mat and mat.textures.climate
     local mp = mat and mat:params()
@@ -224,7 +222,6 @@ function TerrainRocks:make(terrain, terrainAtlas)
     pass:setPipeline(Pipelines.get(shader, { vertex = VertexLayout.Fullscreen }))
     pass:setInput(0, terrainAtlas:view(), Samplers.Point)
     pass:setInput(1, (climate or PlanetMaterials.emptyClimate()):view(), Samplers.LinearClamp)
-    pass:setInput(2, drainage:view(), Samplers.Point)
     local split = terrain.split
     for k = 1, math.min(PER_FRAME, queue.n) do
         local s = queue[k]
@@ -238,7 +235,7 @@ function TerrainRocks:make(terrain, terrainAtlas)
         p.patchRect.x, p.patchRect.y, p.patchRect.z, p.patchRect.w = s.firstX, s.firstY, s.spacing, terrain.N
         p.tile.x, p.tile.y = terrain.slotOrigin(s.tile.slot)
         p.relief.x, p.relief.y = terrain.relief, terrain.r / ScaleConfig:toGameUnits(1, "planet")
-        p.relief.z, p.relief.w = terrain:floorAltitude(), 2 / 2 ^ terrain.maxLevel / terrain.N
+        p.relief.z = terrain:floorAltitude()
         p.centreHi.x, p.centreLo.x = split(s.dx)
         p.centreHi.y, p.centreLo.y = split(s.dy)
         p.centreHi.z, p.centreLo.z = split(s.dz)
@@ -246,7 +243,6 @@ function TerrainRocks:make(terrain, terrainAtlas)
         p.sizes.z, p.sizes.w = look.rocks or 0, math.max(look.rocksRough or 0, look.rocks or 0)
         p.place.x, p.place.y = s.ix % 4096, s.iy % 4096
         p.place.z = (s.face - 1) * 65536 + math.floor(s.ix / 4096) * 256 + math.floor(s.iy / 4096)
-        p.place.w = carve
         p.weather.x, p.weather.y = look.ice or 0, climate and mp and mp.hasClimate or 0
         p.weather.z, p.weather.w = mp and mp.climateRelief or 0, mp and mp.season or 0
         p.seed, p.ocean, p.craters, p.maria = look.seed or 0, look.ocean or 0, look.craters or 0, look.maria or 0
@@ -254,11 +250,12 @@ function TerrainRocks:make(terrain, terrainAtlas)
         pass:drawFullscreen()
         self.stats.made = self.stats.made + 1
     end
-    for k = 0, 2 do pass:clearInput(k) end
+    for k = 0, 1 do pass:clearInput(k) end
     pass:finish()
     queue.n = 0
 end
 
+<<<<<<< HEAD
 -- The draw block of the rocks in `slot` on the patch `s` (include/terrain_rock), in the frame `f`
 -- (`PlanetTerrain:draw`'s).
 local function fill(b, s, slot, terrain, f)
@@ -275,40 +272,70 @@ local function fill(b, s, slot, terrain, f)
     -- A salt for their shapes, the same each time the patch's rocks are placed.
     u[15] = (s.ix * 13 + s.iy * 7 + s.face * 31 + s.tier * 17) % 97
     u[16], u[17] = f.cloudTime, f.radiusM
+=======
+---The rocks of tier `t` on the patch `d` drawn this frame: their slot in the atlas, if they are placed and seen from
+---here, how many such patches a side the patch they lie on spans, and `d`'s place in it.
+---@return integer|nil slot, number over, number px, number py
+local function rocksOn(terrain, d, t, radiusM)
+    local tier = TIERS[t]
+    local above = d.level - (terrain.maxLevel - tier.up)
+    if above < 0 or d.near * radiusM >= tier.far then return nil, 1, 0, 0 end
+    local over = 2 ^ above
+    local ix, iy = math.floor(d.tile.ix / over), math.floor(d.tile.iy / over)
+    local tile = over > 1 and terrain.tiles[terrain.keyOf(d.face, d.level - above, ix, iy)] or d.tile
+    return slotOf(tile, t), over, d.tile.ix - ix * over, d.tile.iy - iy * over
+>>>>>>> feat/planet-rocks
 end
 
----Draws the rocks of the patches seen this frame, into the open pass, its inputs 1 and 2 the star's shadow and its
----material the planet's (as the patches').
+---Draws the rocks on the patches drawn this frame, each patch's on its own ground, into the open pass, its material
+---the planet's (as the patches').
 ---@param pass RenderPass
 ---@param terrain PlanetTerrain
+---@param terrainAtlas Tex2D
 ---@param f table the frame the patches were drawn in
 ---@param it ffi.cdata* the planet's inverse transpose (its normals' matrix)
-function TerrainRocks:draw(pass, terrain, f, it)
-    local seen = self.seen
-    if seen.n == 0 or not atlas then return end
+function TerrainRocks:draw(pass, terrain, terrainAtlas, f, it)
+    if self.seen.n == 0 or not atlas then return end
     local shader = Cache.Shader('terrain_rock', 'material/planet_rock')
     local DrawBlock = self.drawBlockType or shader:blockType('DrawBlock')
     self.drawBlockType = DrawBlock
+    local drawn = terrain.drawn
     local open = false
-    for k = 1, seen.n do
-        local s = seen[k]
-        local slot = slotOf(s.tile, s.tier)
-        if slot then
-            local mesh = meshFor(TIERS[s.tier], s.nearM)
-            -- Upload first: an upload between `alloc` and the draw would flush the block early.
-            mesh:resourceId(Renderer)
-            if not open then
-                pass:setPipeline(Pipelines.get(shader, terrain.pipelineState()))
-                pass:setInput(0, atlas:view(), Samplers.Point)
-                open = true
+    for t, tier in ipairs(TIERS) do
+        for k = 1, drawn.n do
+            local d = drawn[k]
+            local nearM = d.near * f.radiusM
+            if nearM >= tier.far then break end
+            local slot, over, px, py = rocksOn(terrain, d, t, f.radiusM)
+            if slot then
+                local cells = tier.cells / over
+                local mesh = meshFor(tier, cells, nearM)
+                -- Upload first: an upload between `alloc` and the draw would flush the block early.
+                mesh:resourceId(Renderer)
+                if not open then
+                    pass:setPipeline(Pipelines.get(shader, terrain.pipelineState()))
+                    pass:setInput(0, terrainAtlas:view(), Samplers.Point)
+                    pass:setInput(1, atlas:view(), Samplers.Point)
+                    terrain:bindShadow(pass, 2)
+                    open = true
+                end
+                local b = pass:alloc(DrawBlock)
+                terrain.fillPatch(b, d, f)
+                ffi.copy(b.mWorldIT, it, 64)
+                local x, y = slotOrigin(slot)
+                local u = b.drawUser
+                u[0], u[1], u[2] = x + px * cells, y + py * cells, cells
+                -- A salt for their shapes, the same each time they are placed and whichever patch draws them.
+                u[3] = ((d.tile.ix - px) / over * 13 + (d.tile.iy - py) / over * 7 + d.face * 31 + t * 17) % 97
+                u[7] = terrain.pxAngle or 1e-3
+                u[8], u[9], u[20] = SHRINK_FROM * tier.far, tier.far, HEIGHT
+                pass:drawMesh(mesh)
             end
-            local b = pass:alloc(DrawBlock)
-            fill(b, s, slot, terrain, f)
-            ffi.copy(b.mWorldIT, it, 64)
-            pass:drawMesh(mesh)
         end
     end
-    if open then pass:clearInput(0) end
+    if open then
+        for k = 0, 3 do pass:clearInput(k) end
+    end
 end
 
 ---What the ground of the patch `d` needs to find the rocks on it (include/terrain_rock_shade's drawUser[0] y, z, w):
@@ -321,16 +348,11 @@ function TerrainRocks:under(terrain, d, radiusM)
     local coarser = terrain.maxLevel - d.level
     if self.seen.n == 0 or coarser > TIERS[#TIERS].up then return 0, 0, 0 end
     local slots, places, base = 0, 0, 1
-    for t, tier in ipairs(TIERS) do
-        if tier.up >= coarser and d.near * radiusM < tier.far then
-            local over = 2 ^ (tier.up - coarser)
-            local ix, iy = math.floor(d.tile.ix / over), math.floor(d.tile.iy / over)
-            local above = terrain.keyOf(d.face, d.level - (tier.up - coarser), ix, iy)
-            local slot = slotOf(over > 1 and terrain.tiles[above] or d.tile, t)
-            if slot then
-                slots = slots + (slot + 1) * base
-                places = places + PLACE_BITS[t] * ((d.tile.ix - ix * over) + tier.across * (d.tile.iy - iy * over))
-            end
+    for t in ipairs(TIERS) do
+        local slot, _, px, py = rocksOn(terrain, d, t, radiusM)
+        if slot then
+            slots = slots + (slot + 1) * base
+            places = places + PLACE_BITS[t] * (px + TIERS[t].across * py)
         end
         base = base * 160
     end
@@ -343,10 +365,10 @@ function TerrainRocks.atlas()
     return atlasTex()
 end
 
----A patch's rocks, read now (tests): each { x, y, z its point (planet radii from the patch's centre), size (metres),
----snow (0..1) }; nil if they are not placed.
+---A patch's rocks, read now (tests): each { x, y its place over the patch (0..1), size (metres), snow (0..1) }; nil
+---if they are not placed.
 ---@param s table an entry of `seen`
----@return { x: number, y: number, z: number, size: number, snow: number }[]|nil
+---@return { x: number, y: number, size: number, snow: number }[]|nil
 function TerrainRocks:read(s)
     local slot = slotOf(s.tile, s.tier)
     if not slot then return nil end
@@ -356,11 +378,12 @@ function TerrainRocks:read(s)
     if bytes:isEmpty() then return nil end
     bytes:rewind()
     local out = {}
-    for _ = 1, cells * cells do
-        local fx, fy, fz, w = bytes:readF32(), bytes:readF32(), bytes:readF32(), bytes:readF32()
-        if w > 0 then
-            out[#out + 1] = { x = fx * s.spacing, y = fy * s.spacing, z = fz * s.spacing, size = w % 8,
-                snow = math.floor(w / 8) / 15 }
+    for j = 0, cells - 1 do
+        for i = 0, cells - 1 do
+            local cx, cy, size, snow = bytes:readF32(), bytes:readF32(), bytes:readF32(), bytes:readF32()
+            if size > 0 then
+                out[#out + 1] = { x = (i + cx) / cells, y = (j + cy) / cells, size = size, snow = snow }
+            end
         end
     end
     return out

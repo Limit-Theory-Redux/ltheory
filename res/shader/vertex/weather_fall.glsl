@@ -7,7 +7,7 @@
    - More of them are drawn the harder it rains; none over the clouds.
    - Two boxes, half the drops in each: a third of the box's side round the eye, so they stand close where they
      are seen best, and the whole.
-   - Each is kept at least most of a pixel wide and pales instead.
+   - Each is kept two pixels wide at least, soft across, and pales instead.
    - Vertex: `vertex_position` x the drop's number (0..1), y a salt; `vertex_uv` the corner (-1..1).
    The group-2 DrawBlock is the planet's, with:
      drawUser[0]  x: the clouds' time; y: the planet's radius (metres); z: world units a metre; w: metres of
@@ -87,10 +87,10 @@ void main() {
     vec3 toEye = at / distM;
     vec3 side = cross(way, toEye);
     side = length(side) > 1e-3 ? normalize(side) : north;
-    // No thinner than most of a pixel: paler instead.
-    float least = 0.8 * drawUser[3].w * distM;
+    // No thinner than two pixels, or its line breaks up: paler instead (its profile covers two thirds of it).
+    float least = 2.0 * drawUser[3].w * distM;
     float width = max(across, least);
-    float cover = min(across / least, 1.0);
+    float cover = min(1.5 * across / least, 1.0);
     vec3 local = at + way * (0.5 * vertex_uv.y * streak) + side * (0.5 * vertex_uv.x * width);
     pos = toWorld * (local * drawUser[0].z);
     // Lit by the sky all round it and a little by its star.

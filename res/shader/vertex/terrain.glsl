@@ -45,10 +45,8 @@ void main() {
   mat3 toWorld = mat3(mWorld);
   vec3 centre = drawUser[3].xyz;
 
-  // The morph by the distance to the parent's ground there (the same for both patches at an edge).
   vec3 coarse = coarseAt(ij);
-  float dist = length(centre + toWorld * coarse);
-  float morph = saturate((dist - drawUser[2].z) / max(drawUser[2].w - drawUser[2].z, 1e-9));
+  float morph = morphAt(coarse);
 
   vec3 dir, fine, unused;
   offsetAt(ij, dir);

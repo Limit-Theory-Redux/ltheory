@@ -25,11 +25,11 @@ const float kCloudDepthM = 1900.0;   // the layer's depth: the tallest clouds'
 const float kCloudTileM = 7000.0;    // the noise volume's side
 const float kCloudDense = 0.014;     // a dense cloud's extinction (per metre)
 const float kCloudFarM = 130000.0;   // how far they are marched: about their base's horizon
-const int kCloudSteps = 28;
+const int kCloudSteps = 64;          // samples a ray at most
 const float kRainRate = 2.0;         // mm an hour: rain's usual where it falls gently
 const float kSnowRate = 0.6;         // and snow's, as water
 // The mean of `weatherAt`'s fall over where it falls, against the usual (its storms' share of it).
-const float kFallMean = 1.65;
+const float kFallMean = 2.1;
 
 // How fast the clouds' two layers and the dust's and mist's field drift (radians a second): about 22 and 13 m/s
 // round an Earth's equator.
@@ -45,11 +45,11 @@ float normalLevel(float share) {
 // The level that `share` of the clouds' field (`cloudField`) lies below, and of its map alone (one layer of it):
 // their means and deviations over a world.
 float cloudLevel(float share) {
-  return 0.51 + 0.079 * normalLevel(share);
+  return 0.495 + 0.076 * normalLevel(share);
 }
 
 float mapLevel(float share) {
-  return 0.511 + 0.102 * normalLevel(share);
+  return 0.499 + 0.098 * normalLevel(share);
 }
 
 // A direction turned about the planet's axis by `angle` (the clouds drift along the latitudes).
@@ -112,7 +112,7 @@ Weather weatherAt(vec3 n, float t, float heightM, float mu) {
   often = min(0.07 * weatherOften.y * dry, 0.95);
   w.dust = often > 0.001 ? smoothstep(mapLevel(1.0 - often), mapLevel(1.0 - 0.3 * often), other) : 0.0;
   often = min(0.12 * weatherOften.z * smoothstep(250.0, 900.0, c.rain) * (1.0 - smoothstep(286.0, 300.0, c.now)), 0.95);
-  w.mist = often > 0.001 ? smoothstep(mapLevel(1.0 - often), mapLevel(1.0 - 0.3 * often), 1.022 - other) : 0.0;
+  w.mist = often > 0.001 ? smoothstep(mapLevel(1.0 - often), mapLevel(1.0 - 0.3 * often), 0.998 - other) : 0.0;
   // Mist gathers through the night and burns off as its star climbs.
   w.mist *= weatherOften.z > 2.0 ? 1.0 : 1.0 - 0.8 * smoothstep(0.15, 0.5, mu);
   return w;
@@ -149,6 +149,14 @@ float cloudShape(vec3 q, float f, float cover, float lod, bool fine) {
 // Even noise over the screen (Jimenez 2014's interleaved gradient): where a pixel's march starts in its first step.
 float cloudJitter(vec2 pixel) {
   return fract(52.9829189 * fract(dot(pixel, vec2(0.06711056, 0.00583715))));
+}
+
+// The cloud's density at `at` along the ray `ro`, `rd` (planet radii, in the clouds' own frame), whose way
+// through the layer (`span`) runs from the cover `ends.x` to `ends.y`, and the cover there.
+float cloudAt(vec3 ro, vec3 rd, float at, vec2 span, vec2 ends, float base, float radiusM, float lod, out float cover) {
+  vec3 p = ro + rd * at, q = p * (radiusM / kCloudTileM);
+  cover = cloudGroups(q, mix(ends.x, ends.y, saturate((at - span.x) / (span.y - span.x))));
+  return cover > 0.0 ? cloudShape(q, (length(p) - base) * radiusM / kCloudDepthM, cover, lod, true) : 0.0;
 }
 
 struct CloudView {
@@ -196,37 +204,55 @@ CloudView cloudsAlong(vec3 ro, vec3 rd, float tMax, float radiusM, float groundM
   float drift = cloudWind(at0) * t * kCloudDrift0;
   vec3 ro1 = turned(ro, drift), rd1 = turned(rd, drift), sun1 = turned(toStar, drift);
   float tiles = radiusM / kCloudTileM;
-  float lengthM = (t1 - t0) * radiusM;
-  int steps = clamp(int(lengthM / 160.0), 8, kCloudSteps);
-  float stepM = lengthM / float(steps);
   // Forward through thin cloud toward the star, even in all others.
   float u = dot(rd, toStar);
   float forward = 0.25 * phaseHG(rd, toStar, 0.7) * 12.566 + 0.75 * phaseHG(rd, toStar, -0.1) * 12.566;
   forward = clamp(forward, 0.6, 2.0);
   float seen = 0.0;
+  // Long steps through clear air, short near the eye; where one lands in cloud, its surface is found by halving the
+  // way back, and short steps go on from there. `jitter` moves the long steps alone, so no surface is grained by it.
+  vec2 span = vec2(t0, t1), ends = vec2(cover0, cover1);
+  float even = (t1 - t0) / 28.0, least = 80.0 / radiusM;
+  float at = t0 + jitter * max(least, min(even, 0.07 * t0)), last = t0;
+  bool within = false;
   for (int i = 0; i < kCloudSteps; ++i) {
-    if (i >= steps || v.trans < 0.02) break;
-    float s = (float(i) + jitter) / float(steps);
-    float at = mix(t0, t1, s);
+    if (at >= t1 || v.trans < 0.02) break;
+    float stride = max(least, 0.01 * at), cover;
+    float lod = max(log2(max(at * pixelAngle, 0.3 * stride) * radiusM / (kCloudTileM / 64.0)), 0.0);
+    float d = cloudAt(ro1, rd1, at, span, ends, base, radiusM, lod, cover);
+    if (d <= 0.001) {
+      last = at;
+      at += within ? stride : max(least, min(even, 0.07 * at));
+      within = false;
+      continue;
+    }
+    if (!within) {
+      within = true;
+      float clear = last, cloudy = at;
+      for (int k = 0; k < 4; ++k) {
+        float mid = 0.5 * (clear + cloudy);
+        if (cloudAt(ro1, rd1, mid, span, ends, base, radiusM, lod, cover) > 0.001) cloudy = mid;
+        else clear = mid;
+      }
+      at = cloudy + (0.15 + 0.2 * jitter) * stride;
+      d = cloudAt(ro1, rd1, at, span, ends, base, radiusM, lod, cover);
+    }
     vec3 p = ro1 + rd1 * at;
     float f = (length(p) - base) * radiusM / kCloudDepthM;
-    float cover = cloudGroups(p * tiles, mix(cover0, cover1, s));
-    if (cover <= 0.0) continue;
-    float lod = max(log2(max(at * radiusM * pixelAngle, 0.2 * stepM) / (kCloudTileM / 64.0)), 0.0);
-    float d = cloudShape(p * tiles, f, cover, lod, true);
-    if (d <= 0.001) continue;
     // The cloud between here and the star, from two samples toward it and the way left to the layer's top.
-    float depth = 0.0;
     vec3 near = p + sun1 * (110.0 / radiusM), away = p + sun1 * (420.0 / radiusM);
-    depth += 180.0 * cloudShape(near * tiles, (length(near) - base) * radiusM / kCloudDepthM, cover, lod + 0.5, true);
+    float depth = 180.0 * cloudShape(near * tiles, (length(near) - base) * radiusM / kCloudDepthM, cover, lod + 0.5,
+                                     true);
     depth += 500.0 * cloudShape(away * tiles, (length(away) - base) * radiusM / kCloudDepthM, cover, lod + 1.0, false);
     depth *= kCloudDense;
     float lit = 0.5 * forward * exp(-depth) + 0.3 * exp(-0.35 * depth) + 0.17 * exp(-0.1 * depth);
     vec3 source = beam * lit + skyLit * (0.45 + 0.55 * saturate(f));
-    float pass = exp(-kCloudDense * d * stepM);
+    float pass = exp(-kCloudDense * d * stride * radiusM);
     v.light += v.trans * (1.0 - pass) * source;
     seen += v.trans * (1.0 - pass) * at;
     v.trans *= pass;
+    last = at;
+    at += stride;
   }
   float opaque = 1.0 - v.trans;
   v.distM = opaque > 1e-4 ? seen / opaque * radiusM : 0.0;
@@ -271,6 +297,14 @@ vec2 cloudsOver(vec3 n, vec3 toStar, float mu, float radiusM, float groundM, flo
   return vec2(cloudShade(n, toStar, mu, radiusM, groundM, t, amount), cloudCover(cloudField(n, t), amount));
 }
 
+// The sky's light at the sine `mu` of its star's elevation, `star` the star's light over the air and `beamT` what the
+// air leaves of it on the way here. What lights the sky overhead has come through less of the air: at dusk it is
+// brighter and bluer than what is left of the star's own light.
+vec3 weatherSky(vec3 star, vec3 beamT, float mu) {
+  vec3 tint = sky / max(max(sky.x, max(sky.y, sky.z)), 1e-3) * vec3(0.35, 0.6, 1.0);
+  return star * sqrt(beamT) * tint * (0.16 * min(air, 1.0) * smoothstep(-0.12, 0.25, mu));
+}
+
 // The light on the air round the eye at `eyeP` (planet radii, planet frame), for its weather's haze: `beam` the
 // star's under the clouds there, `skyLit` the sky's. `star` is the star's light over the air, `beamT` what the air
 // leaves of it at the eye. The ground and the sky take the haze before them from the same, so they meet evenly.
@@ -278,9 +312,8 @@ void hazeLights(vec3 eyeP, vec3 toStar, float t, vec3 star, vec3 beamT, out vec3
   vec3 up = normalize(eyeP);
   float mu = dot(up, toStar);
   float over = cloudsOverhead(up, t);
-  vec3 tint = sky / max(max(sky.x, max(sky.y, sky.z)), 1e-3) * vec3(0.35, 0.6, 1.0);
   beam = star * beamT;
-  skyLit = cloudedSky(beam * tint * (0.16 * min(air, 1.0) * smoothstep(-0.12, 0.25, mu)), beam * max(mu, 0.0), over);
+  skyLit = cloudedSky(weatherSky(star, beamT, mu), beam * max(mu, 0.0), over);
   beam *= 1.0 - 0.8 * over;
 }
 
@@ -307,8 +340,10 @@ vec4 weatherHaze(Weather w, float aboveM, float rise, float distM, vec3 beam, ve
   // Under its own cloud, rain is lit by the sky alone.
   vec3 white = 0.35 * beam * forward + 0.9 * skyLit;
   vec3 grey = 0.1 * beam + 0.9 * skyLit;
-  // Mist passes its light round within itself: the sky's evens out the star's.
-  vec3 pale = 0.18 * beam * forward + 1.5 * skyLit;
+  // Mist's droplets send most light nearly straight on (it glows toward a low star), and pass the rest round among
+  // themselves.
+  float ahead = 0.51 / pow(1.49 - 1.4 * clamp(u, -1.0, 1.0), 1.5);
+  vec3 pale = (0.22 + 0.16 * min(ahead, 6.0)) * beam + 1.5 * skyLit;
   vec3 light = (a * grey + b * white * dust * 1.6 + c * pale) / all;
   float trans = exp(-all);
   return vec4(light * (1.0 - trans), trans);

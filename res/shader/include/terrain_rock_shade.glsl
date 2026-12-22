@@ -3,8 +3,9 @@
 
 /* -- The shade loose rocks cast on the ground they lie on (`TerrainRocks`) ------------------------------
    For a pixel of a terrain patch: the rocks of each size in the cells round it, read from the rock atlas
-   (gen/terrain_rocks), each taken for a ball flattened as a rock is. A shadow so has its rock's own size however
-   small it is, where a texel of the star's shadow map spans several rocks.
+   (gen/terrain_rocks), each taken for a ball flattened as a rock is, standing on the plane of the ground at the
+   pixel. A shadow so has its rock's own size however small it is, where a texel of the star's shadow map spans
+   several rocks.
    Fragment stage, on the terrain's mesh (vertex/terrain), whose drawUser[0] holds as well:
      y  the slots of the patch's rocks in the atlas by size, each plus 1 (0: none), in base 160
      z  the patch's place in the patches the larger two sizes lie on: x and y in the second's (0..1), then in the
@@ -27,10 +28,10 @@ const int kRockTile = 48;     // the atlas's tile (texels), and its tiles a row
 const int kRockPerRow = 12;
 const float kRockFlat = 0.75; // a rock's height over its breadth, as its shade has it
 
-// What the rocks leave of the ground's light at `at` (planet radii from the patch's centre, planet frame), of
-// normal `n`, `grid` its place over the patch's vertices: x of the star's (toward `toStar`), y of the sky's.
-// `distM` how far the eye is, `footM` a pixel's size there (metres).
-vec2 rockShade(vec2 grid, vec3 at, vec3 n, vec3 toStar, float radiusM, float distM, float footM) {
+// What the rocks leave of the light on ground of normal `n` (planet frame), `grid` its place over the patch's
+// vertices: x of the star's (toward `toStar`), y of the sky's. `distM` how far the eye is, `footM` a pixel's size
+// there (metres).
+vec2 rockShade(vec2 grid, vec3 n, vec3 toStar, float radiusM, float distM, float footM) {
   vec2 left = vec2(1.0);
   int slots = int(drawUser[0].y + 0.5);
   if (slots == 0) return left;
@@ -40,12 +41,16 @@ vec2 rockShade(vec2 grid, vec3 at, vec3 n, vec3 toStar, float radiusM, float dis
   int face = int(drawUser[4].w);
   vec3 up = normalize(drawUser[4].xyz);
   float high = dot(toStar, up);
-  // How the grid's place changes along the star's way over the ground (vertices a radian).
-  vec3 over = toStar - up * high;
+  // How the ground runs along the grid (metres a vertex), and the grid's place along the star's way over the ground
+  // (vertices a metre).
   vec3 look = kTerrainFaceLook[face], down = -kTerrainFaceUp[face], right = cross(-down, look);
-  float ahead = dot(up, look);
+  float ahead = dot(up, look), metres = ahead * step * radiusM;
+  vec3 alongX = (right - up * dot(up, right)) * metres, alongY = (down - up * dot(up, down)) * metres;
+  vec3 over = toStar - up * high;
   vec2 way = (vec2(dot(over, right), dot(over, down)) - vec2(dot(up, right), dot(up, down)) / ahead * dot(over, look))
-           / (ahead * step);
+           / metres;
+  // The ground's rise along its plane.
+  vec3 rise = n / max(dot(n, up), 0.3);
   // The ball rounded: heights stretched until a rock is as high as it is broad.
   float stretch = 1.0 / kRockFlat - 1.0;
   vec3 L = normalize(toStar + up * (high * stretch));
@@ -59,21 +64,20 @@ vec2 rockShade(vec2 grid, vec3 at, vec3 n, vec3 toStar, float radiusM, float dis
                                              : ivec2(places >> 2 & 7, places >> 5 & 7);
     float perCell = float(cells) / (quads * float(wide));
     vec2 here = (vec2(place) * quads + grid) * perCell;
-    vec3 unused;
-    vec3 centre = terrainOffset(face, drawUser[5].zw, step, quads,
-                                ivec2((0.5 * float(wide) - vec2(place)) * quads), unused);
     // The four cells about halfway along the largest rock's shadow.
-    vec2 reach = way * (kRockMost[k] * kRockFlat / max(high, 0.05) / radiusM * perCell);
+    vec2 reach = way * (kRockMost[k] * kRockFlat / max(high, 0.05) * perCell);
     ivec2 first = ivec2(floor(here + 0.5 * reach / max(length(reach), 1.0) - 0.5));
     ivec2 origin0 = ivec2(slot % kRockPerRow, slot / kRockPerRow) * kRockTile;
     for (int i = 0; i < 4; ++i) {
       ivec2 cell = first + ivec2(i & 1, i >> 1);
       if (any(lessThan(cell, ivec2(0))) || any(greaterThanEqual(cell, ivec2(cells)))) continue;
       vec4 rock = texelFetch(rockAtlas, origin0 + cell, 0);
-      float size = rock.w - 8.0 * floor(rock.w / 8.0);
+      float size = rock.z;
       if (size <= 0.0) continue;
       float radius = 0.55 * size;
-      vec3 d = (centre + rock.xyz * (step * float(wide)) - at) * radiusM + up * (0.2 * size);
+      vec2 off = (vec2(cell) + rock.xy - here) / perCell;
+      vec3 d = off.x * alongX + off.y * alongY;
+      d += up * (0.2 * size - dot(d, rise));
       d += up * (dot(d, up) * stretch);
       float far2 = max(dot(d, d), 1e-6);
       float along = dot(d, L);

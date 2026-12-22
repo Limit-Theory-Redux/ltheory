@@ -517,8 +517,8 @@ void main() {
     // And the loose rocks on it, which hide some of its sky as well.
     if (sea < 1.0) {
         float metre = terrainRadiusM / rPlanet;
-        vec2 left = rockShade(vertNormal.yz, vertPos, normalize(toLocal * Nb), Lp, terrainRadiusM,
-                              length(pos - eye) * metre, groundFootprint(N) * terrainRadiusM);
+        vec2 left = rockShade(vertNormal.yz, normalize(toLocal * Nb), Lp, terrainRadiusM, length(pos - eye) * metre,
+                              groundFootprint(N) * terrainRadiusM);
         shadow *= left.x;
         skyView *= left.y;
     }
