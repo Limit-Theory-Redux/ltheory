@@ -527,6 +527,9 @@ class _GhaExprEvaluator:
                 return False
             if val in self._context:
                 return self._context[val]
+            # A job's earlier jobs, judged as they are on a run that reaches it.
+            if val.startswith("needs.") and val.endswith(".result"):
+                return "success"
             raise ValueError(f"unsupported identifier {val!r}")
         raise ValueError(f"unexpected token {val!r}")
 
@@ -544,10 +547,12 @@ class _GhaExprEvaluator:
             if len(args) != 2 or not isinstance(args[0], str) or not isinstance(args[1], str):
                 raise ValueError("startsWith requires two string arguments")
             return args[0].startswith(args[1])
-        if fn_name == "success":
+        # Status functions, as they are on a run nobody cancelled whose earlier
+        # jobs succeeded: the guard is then judged on event and ref alone.
+        if fn_name in ("success", "always", "cancelled", "failure"):
             if args:
-                raise ValueError("success() takes no arguments")
-            return True
+                raise ValueError(f"{fn_name}() takes no arguments")
+            return fn_name in ("success", "always")
         raise ValueError(f"unsupported function {fn_name!r}")
 
 
