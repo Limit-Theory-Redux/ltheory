@@ -143,6 +143,7 @@ This will build the engine code and place it in the `bin` directory. `build.sh` 
 - `--profile-server`: a `--fast` build with the live stats/profiler server compiled in (it starts with the game at `http://127.0.0.1:8777`, or pass `--stats-server <port>`).
 - `--run-tests`: also run clippy and the unit tests. Optimized builds test in the `ci-test` profile (optimized, without LTO), so tests don't repeat the slow shipping build.
 - `--bundle`: on macOS, also assemble `bin/Meridian.app`, signed ad hoc.
+- `--universal`: on macOS, build both `aarch64-apple-darwin` and `x86_64-apple-darwin` targets (requires `rustup target add aarch64-apple-darwin x86_64-apple-darwin`) and combine `meridian` and `libphx.dylib` into universal binaries with `lipo`. Combine with `--bundle` to package a universal `Meridian.app`.
 
 ## Running a Lua App
 

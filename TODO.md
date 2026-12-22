@@ -271,8 +271,6 @@ Replace the planet and moon looks with one modular, realistic generator. The con
 
 - [ ] **Generated-bindings drift check:** fail CI if building `phx` changes
       `engine/lib/phx/script/ffi_gen` or `engine/lib/phx/script/meta/`.
-- [ ] **Intel Macs:** CI builds arm64 only. Build `x86_64-apple-darwin` too and combine the two
-      with `lipo`, or document that Intel Macs are unsupported.
 - [ ] **Duplicate font crates:** `parley` 0.13 and `swash` 0.2 need different `skrifa`,
       `read-fonts` and `font-types` versions. Unify when `swash` accepts `skrifa` 0.49.
 - [ ] **Release CPU target:** decide whether shipped x86_64 builds should target `x86-64-v2`.

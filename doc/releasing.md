@@ -33,6 +33,17 @@ version in `Cargo.toml` (or a pre-release of it, such as `v0.8.0-rc.1` for
 The usual round: **Bump Patch Version**, then merge its pull request, then
 **Release** with `signed`.
 
+### Platform artifacts
+
+Each release builds and publishes archives for Windows (`meridian-windows.zip`),
+Linux (`meridian-linux.zip`), and macOS (`meridian-macos.zip`), plus matching
+`dev-binaries-<platform>.zip` archives.
+
+- **macOS (`meridian-macos.zip`)** contains an ad-hoc signed universal
+  `Meridian.app` bundle combining both Apple Silicon (`aarch64-apple-darwin`)
+  and Intel (`x86_64-apple-darwin`) Mach-O slices via `lipo` (targeting macOS
+  11.0 or later). Both `meridian` and `libphx.dylib` are universalized.
+
 ## The signing key
 
 Signed releases are signed with [Minisign](https://jedisct1.github.io/minisign/).
