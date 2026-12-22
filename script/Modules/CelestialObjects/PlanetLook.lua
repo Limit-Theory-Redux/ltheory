@@ -88,6 +88,9 @@ function PlanetLook.draw(rng, rules, context, label)
         look[key] = tonumber(rule and RuleEvaluator.evaluate(rng, rule, context, (label or "look") .. "." .. key)) or 0
     end
     look.atmoScale = 1.1
+    -- Its radius in Earth radii, which sizes its ground's detail in metres (include/planet_height's
+    -- `PlanetSurface.size`): an Earth's until its maker gives the body's own.
+    look.earthRadii = 1
     return look
 end
 

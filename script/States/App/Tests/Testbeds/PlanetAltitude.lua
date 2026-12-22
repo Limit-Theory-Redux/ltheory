@@ -53,6 +53,8 @@ local PlanetHeight            = require("Modules.CelestialObjects.PlanetHeight")
 local PlanetTerrain           = require("Modules.CelestialObjects.PlanetTerrain")
 local PlanetDrainage          = require("Modules.CelestialObjects.PlanetDrainage")
 local PlanetTerrainSystem     = require("Modules.CelestialObjects.Systems.PlanetTerrainSystem")
+local Climate                 = require("Modules.CelestialObjects.Climate")
+local PlanetClimate           = require("Modules.CelestialObjects.PlanetClimate")
 
 ---@class PlanetAltitudeTestbed: Application
 local PlanetAltitudeTestbed = Subclass("PlanetAltitudeTestbed", Application)
@@ -108,7 +110,8 @@ function PlanetAltitudeTestbed:onInit()
 
     self.planetType = os.getenv("LTHEORY_ALTITUDE_TYPE") or Enums.Gen.PlanetTypes.Rocky
     self.seed = tonumber(os.getenv("LTHEORY_ALTITUDE_SEED")) or 1
-    self.radius = ScaleConfig:earthRadiiToGameUnits(tonumber(os.getenv("LTHEORY_ALTITUDE_RADII")) or 1)
+    self.radii = tonumber(os.getenv("LTHEORY_ALTITUDE_RADII")) or 1
+    self.radius = ScaleConfig:earthRadiiToGameUnits(self.radii)
     self.metresPerUnit = 1 / ScaleConfig:toGameUnits(1, "planet")
 
     -- The star, far away along STAR_DIR.
@@ -166,8 +169,10 @@ function PlanetAltitudeTestbed:drawLook()
     local context = GenerationContext()
     context:set("planetType", self.planetType)
     context:set("temperature", 260)
-    context:set("planetSize", 1)
-    return PlanetLook.draw(rng, PlanetLook.body(nil, self.planetType).look or {}, context, self.planetType)
+    context:set("planetSize", self.radii)
+    local look = PlanetLook.draw(rng, PlanetLook.body(nil, self.planetType).look or {}, context, self.planetType)
+    look.earthRadii = self.radii
+    return look
 end
 
 ---Moves `SITE` over the world's deepest carved valley on a river (a channel's cell, outside lakes), or with
@@ -274,6 +279,26 @@ function PlanetAltitudeTestbed:findLand(minH, maxH, highest)
     Log.Info("PlanetAltitude: standing on ground %.3f high", got.heights[best[2] * n + best[1] + 1])
 end
 
+---The planet's climate (`CelestialComponents.Climate`) as its generation would give it, from its body's rules
+---(size, albedo, day, tilt, pressure, greenhouse), under the starlight that warms a world like Earth to 284 K:
+---its climate map shades its ground (`PlanetClimate`): its snow, sea ice, deserts and plants.
+local function climateOf(body, look, seed, planetType, context, air)
+    local rng = RNG.Create(seed * 7919 + #planetType + 3)
+    local function draw(key, default)
+        local v = body[key] and RuleEvaluator.evaluate(rng, body[key], context, planetType .. "." .. key)
+        if v == nil then return default end
+        return v
+    end
+    local size, density = draw("size", 1), draw("density", 5500)
+    local inputs = {
+        flux = 1361 * (284 / 287) ^ 4, albedo = draw("albedo", 0.3), day = draw("day", 24),
+        tilt = draw("tilt", 0), pressure = air and draw("pressure", 1) or 0,
+        greenhouse = air and draw("greenhouse", 0.84) or 0, ocean = look.ocean or 0, year = 8766,
+        eccentricity = 0, radius = size * 6.371e6, gravity = 9.81 * size * density / 5514, locked = false,
+    }
+    return CelestialComponents.Climate(inputs, Climate.solve(inputs))
+end
+
 ---The planet, turned so its vertex `SITE` points up (+y) (and `ALONG`, if set, ahead) and placed so that vertex
 ---is the origin.
 function PlanetAltitudeTestbed:placePlanet()
@@ -282,8 +307,9 @@ function PlanetAltitudeTestbed:placePlanet()
     local context = GenerationContext()
     context:set("planetType", self.planetType)
     context:set("temperature", 260)
-    context:set("planetSize", 1)
+    context:set("planetSize", self.radii)
     local look = PlanetLook.draw(rng, body.look or {}, context, self.planetType)
+    look.earthRadii = self.radii
     local air = body.atmosphere
         and RuleEvaluator.evaluate(rng, body.atmosphere, context, self.planetType .. ".atmosphere")
     if not air then PlanetLook.withoutAir(look) end
@@ -292,6 +318,9 @@ function PlanetAltitudeTestbed:placePlanet()
     local entity = CelestialEntities.Planet(self.seed)
     entity:add(CoreComponents.Type(self.planetType))
     entity:add(CelestialComponents.Gen.Planet(look))
+    if look.style == PlanetLook.Styles.Terrain and os.getenv("LTHEORY_ALTITUDE_CLIMATE") ~= "0" then
+        entity:add(climateOf(body, look, self.seed, self.planetType, context, air))
+    end
     local t = entity:get(PhysicsComponents.Transform)
     local centre, turn = Position(0, -self.radius, 0), Quat.FromRotateTo(SITE, Vec3f(0, 1, 0))
     if ALONG then
@@ -385,13 +414,18 @@ function PlanetAltitudeTestbed:onPostRender(data)
     Application.onPostRender(self, data)
     if not self.tourDir then return end
     self.tourFrame = self.tourFrame + 1
-    -- Once the terrain has every tile it wants (and its morphs have settled), or after a while regardless.
+    -- Once the terrain has every tile it wants (and its morphs have settled), its grass made and its climate map
+    -- come, or after a while regardless.
     local terrain = PlanetTerrainSystem:terrainOf(self.planet)
-    local settled = not terrain or (terrain.stats.wanted == 0 and terrain.stats.made == 0)
+    local settled = not PlanetClimate.busy()
+        and (not terrain or (terrain.stats.wanted == 0 and terrain.stats.made == 0 and terrain.stats.grass == 0))
     if self.tourFrame < TOUR_FRAMES or (not settled and self.tourFrame < TOUR_MAX_FRAMES) then return end
     -- Settled: held still a while, the frames' time measured (the terrain's steady cost), then captured.
     if not self.holdStamp then
         self.holdStamp, self.holdFrames = TimeStamp.Now(), 0
+        if terrain then
+            for k in pairs(terrain.cpu) do terrain.cpu[k] = 0 end
+        end
         return
     end
     self.holdFrames = self.holdFrames + 1
@@ -399,6 +433,17 @@ function PlanetAltitudeTestbed:onPostRender(data)
     Log.Info("PlanetAltitude: %s m settled: %.1f ms a frame over %d frames, %d patches", self.height,
         self.holdStamp:getDifference(TimeStamp.Now()) * 1000 / self.holdFrames, self.holdFrames,
         terrain and terrain.stats.drawn or 0)
+    if terrain then
+        local cpu, n = terrain.cpu, self.holdFrames
+        Log.Info("PlanetAltitude: %s m terrain CPU a frame: walk %.2f ms, generate %.2f, draw %.2f, shadow %.2f "
+            .. "(%.0f shadow draws, %.0fk quads)", self.height, cpu.update / n, cpu.generate / n, cpu.draw / n,
+            cpu.shadow / n, cpu.shadowDraws / n, cpu.shadowQuads / n / 1000)
+    end
+    if Renderer:statsGpuAvailable() then
+        Log.Info("PlanetAltitude: %s m GPU %.1f ms busy, %.1f ms first pass to last: %s", self.height,
+            tonumber(Renderer:statsGpuBusyUs()) / 1000, tonumber(Renderer:statsGpuTotalUs()) / 1000,
+            ffi.string(Renderer:statsGpuSummary(32)))
+    end
     self.holdStamp = nil
     self:captureSave(string.format("%s/alt_%d.png", self.tourDir, HEIGHTS[self.tourStep]))
     self.tourStep, self.tourFrame = self.tourStep + 1, 0
