@@ -753,11 +753,7 @@ Settings = require('Core.Structures.Settings')
 --------------------------------------------------------------------------------
 -- Inlined Core.CFFI modules (script/Init.lua:L108-L109)
 
-CArray = require('Core.CFFI.CArray')
-CMultiArray = require('Core.CFFI.CMultiArray')
-CMultiPointer = require('Core.CFFI.CMultiPointer')
 CPointer = require('Core.CFFI.CPointer')
-CReference = require('Core.CFFI.CReference')
 CStruct = require('Core.CFFI.CStruct')
 CType = require('Core.CFFI.CType')
 ---@type boolean
