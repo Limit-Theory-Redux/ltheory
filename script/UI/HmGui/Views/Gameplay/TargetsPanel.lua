@@ -31,15 +31,6 @@ local CARD_W, CARD_H = 220, 54
 local TOP_PAD = 22
 local LANE_GAP = 8
 
-
----@param value string
----@param limit integer
----@return string
-local function clip(value, limit)
-    if #value <= limit then return value end
-    return value:sub(1, limit - 2) .. ".."
-end
-
 ---@param entity Entity
 ---@return Position|nil, number
 local function place(entity)
@@ -75,13 +66,13 @@ local function drawStatus(game, entry, dim, cardW)
         local mining = game.miningJob and game.miningJob.rock
             and SystemOverview.same(game.miningJob.rock.entity, entry.entity)
         E.bar(1, cardW, mining and C.teal or (dim and C.faint or C.rock))
-        Gui:beginStackContainer()
-        Gui:setFixedWidth(cardW)
-        E.label(mining and "Mining" or "Rock", mining and C.teal or C.dim)
-        Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
-        E.label(rock and string.format("%d units", math.floor(rock.yield)) or "-")
-        Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
-        Gui:endContainer()
+        E.splitRow(cardW, string.upper(mining and "Mining" or "Rock"),
+            string.upper(rock and string.format("%d units", math.floor(rock.yield)) or "-"), {
+                leftFont = E.font(E.type.label, "medium"),
+                leftColor = mining and C.teal or C.dim,
+                rightFont = E.font(E.type.label, "medium"),
+                rightColor = C.dim,
+            })
         return
     end
     local defense = entry.entity:get(ConstructComponents.Defense)
@@ -93,13 +84,13 @@ local function drawStatus(game, entry, dim, cardW)
     E.bar(sh, barW, dim and C.faint or C.teal)
     E.bar(hu, barW, dim and C.faint or (hu < 0.35 and C.hostile or C.sub))
     Gui:endContainer()
-    Gui:beginStackContainer()
-    Gui:setFixedWidth(cardW)
-    E.label(string.format("Shield %d", math.floor(sh * 100 + 0.5)))
-    Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
-    E.label(string.format("Hull %d", math.floor(hu * 100 + 0.5)))
-    Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
-    Gui:endContainer()
+    E.splitRow(cardW, string.upper(string.format("Shield %d", math.floor(sh * 100 + 0.5))),
+        string.upper(string.format("Hull %d", math.floor(hu * 100 + 0.5))), {
+            leftFont = E.font(E.type.label, "medium"),
+            leftColor = C.dim,
+            rightFont = E.font(E.type.label, "medium"),
+            rightColor = C.dim,
+        })
 end
 
 --- One target: its name and distance, its bars. The active one is bright;
@@ -126,16 +117,13 @@ local function drawCard(game, entry)
     Gui:setSpacing(5)
     local nameColor = (attacking or (entry.kind == "ship" and game:isHostileFaction(entry.faction))) and C.hostile
         or (entry.kind == "rock" and C.rock or C.text)
-    Gui:beginStackContainer()
-    Gui:setFixedWidth(cardW)
-    Gui:text(clip(entry.name or "target", 20), E.font(E.type.title, active and "medium" or "regular"),
-        active and nameColor or C.dim)
-    Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
-    if not hover then
-        Gui:text(distanceText(game, entry), E.mono(E.type.mono), C.dim)
-        Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
-    end
-    Gui:endContainer()
+    E.splitRow(cardW, entry.name or "target", not hover and distanceText(game, entry) or nil, {
+        leftFont = E.font(E.type.title, active and "medium" or "regular"),
+        leftColor = active and nameColor or C.dim,
+        rightFont = E.mono(E.type.mono),
+        rightColor = C.dim,
+        rightWidth = hover and 20 or nil,
+    })
     drawStatus(game, entry, not active, cardW)
     Gui:endContainer()
 

@@ -2,7 +2,6 @@
 -- strip, no box (the Edge look). Replaces the large circular SensorHud
 -- stand-in during live Meridian flight; hidden when nothing is targeted.
 
-local Cache             = require("Render.Cache")
 local SensorModel       = require("Modules.Sensors.SensorModel")
 local Motion            = require("UI.HmGui.Components.Motion")
 local SensorText        = require("Modules.Sensors.SensorText")
@@ -96,22 +95,6 @@ local function iconNameFor(o)
     return KIND_ICONS[o.kind] or "beacon"
 end
 
----@param name string
----@param size number
----@return Font
-local function font(name, size)
-    return Cache.Font(name, size)
-end
-
----@param str string|nil
----@param max integer
----@return string
-local function clip(str, max)
-    str = tostring(str or "")
-    if #str <= max then return str end
-    return str:sub(1, max - 1) .. "…"
-end
-
 local withAlpha = E.alpha
 
 ---@param label string
@@ -128,13 +111,11 @@ local function drawBar(label, frac, fillCol, valueText, stale)
     Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
     Gui:setSpacing(8)
 
-    Gui:beginStackContainer()
-    Gui:setFixedWidth(60)
-    Gui:text(label:upper(), font("RobotoMedium", 10), DIM)
-    Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
-    Gui:endContainer()
+    local labelW = 64
+    local valW = 52
+    E.cell(label:upper(), labelW, E.font(E.type.label, "medium"), DIM)
 
-    local barW = INNER - 60 - 46 - 16
+    local barW = INNER - labelW - valW - 16
     Gui:beginStackContainer()
     Gui:setFixedSize(barW, 2)
     Gui:setBackgroundColor(TROUGH)
@@ -147,11 +128,7 @@ local function drawBar(label, frac, fillCol, valueText, stale)
     end
     Gui:endContainer()
 
-    Gui:beginStackContainer()
-    Gui:setFixedWidth(46)
-    Gui:text(valueText, font("FiraMono", 11), stale and DIM or WHITE)
-    Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
-    Gui:endContainer()
+    E.cell(valueText, valW, E.mono(E.type.mono), stale and DIM or WHITE, AlignHorizontal.Right)
 
     Gui:endContainer()
 end
@@ -341,18 +318,23 @@ end
 ---@param lines string[]
 ---@param stale boolean|nil
 local function drawReadout(lines, stale)
+    local keyFont = E.font(E.type.label, "medium")
+    local valFont = E.font(E.type.caption, "medium")
+    local plainFont = E.font(E.type.caption)
     for _, line in ipairs(lines) do
         local key, val = line:match("^([^:]+):%s*(.+)$")
         if key and val then
-            Gui:beginStackContainer()
-            Gui:setFixedWidth(INNER)
-            Gui:text(key:upper(), font("RobotoMedium", 10), DIM)
-            Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
-            Gui:text(clip(val, 26), font("RobotoMedium", 12), stale and DIM or WHITE)
-            Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
-            Gui:endContainer()
+            local keyUpper = key:upper()
+            local minKeyW = math.min(math.ceil(keyFont:getSize(keyUpper).z), math.floor(INNER * 0.45))
+            E.splitRow(INNER, keyUpper, val, {
+                leftFont = keyFont,
+                leftColor = DIM,
+                rightFont = valFont,
+                rightColor = stale and DIM or WHITE,
+                minLeftWidth = minKeyW,
+            })
         else
-            Gui:text(clip(line, 36), font("Roboto", 12), stale and DIM or GREY)
+            E.cell(line, INNER, plainFont, stale and DIM or GREY)
         end
     end
 end
@@ -380,7 +362,7 @@ local function drawScanState(game, t)
     end
     local status = scanning and SignalTracker.status or nil
     if status then
-        Gui:text(clip(status, 44), font("Roboto", 11), SCAN_COL)
+        E.cell(status, INNER, E.font(E.type.caption), SCAN_COL)
     end
     local wait = SignalTracker:pulseWait(game.simTime or 0)
     local scanKey = ControlsHelp.keyOf(GeneralActions.SensorScan) or "G"
@@ -401,9 +383,9 @@ local function drawScanState(game, t)
             or string.format("  ·  %s: pulse", pulseKey)))
         or baseHint
     if not scanning and SignalTracker.status and not t.identified then
-        Gui:text(clip(SignalTracker.status, 44), font("Roboto", 11), DIM)
+        E.cell(SignalTracker.status, INNER, E.font(E.type.caption), DIM)
     end
-    Gui:text(hint, font("FiraMono", 10), DIM)
+    E.cell(hint, INNER, E.mono(E.type.mono), DIM)
 end
 
 local KIND_SIGNAL_ICONS = { ship = "fighter", station = "station", anomaly = "wormhole", salvage = "beacon",
@@ -435,24 +417,30 @@ local function drawSignalCard(game, t)
     Gui:setFixedSize(WIDTH, 26)
     Gui:setPadding(0, 2)
     Gui:setBackgroundColor(HEADER_BG)
-    Gui:beginHorizontalContainer()
-    Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
-    Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
-    Gui:setSpacing(7)
     local tex = iconTexture(t.identified and KIND_SIGNAL_ICONS[t.kind] or "beacon")
-    if tex then
-        Gui:image(tex)
-        Gui:setImageColor(withAlpha(accent, 0.95))
-        Gui:setImageSmooth(true)
-        Gui:setFixedSize(16, 16)
-    end
-    Gui:text(clip(t.label, 26), font("RobotoMedium", 14), WHITE)
-    Gui:endContainer()
-    Gui:beginStackContainer()
-    Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
-    Gui:setPadding(0, 2)
-    Gui:text(stage, font("FiraMono", 10), accent)
-    Gui:endContainer()
+    local titleFont = E.font(E.type.title, "medium")
+    E.splitRow(WIDTH, function(availW)
+        Gui:beginHorizontalContainer()
+        Gui:setFixedWidth(availW)
+        Gui:setClipping(true)
+        Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
+        Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
+        Gui:setSpacing(7)
+        local textW = availW
+        if tex then
+            Gui:image(tex)
+            Gui:setImageColor(withAlpha(accent, 0.95))
+            Gui:setImageSmooth(true)
+            Gui:setFixedSize(16, 16)
+            textW = math.max(16, availW - 23)
+        end
+        Gui:text(E.truncate(t.label or "", titleFont, textW), titleFont, WHITE)
+        Gui:endContainer()
+    end, stage, {
+        height = 22,
+        rightFont = E.mono(E.type.mono),
+        rightColor = accent,
+    })
     Gui:endContainer()
 
     Gui:beginVerticalContainer()
@@ -460,14 +448,13 @@ local function drawSignalCard(game, t)
     Gui:setPadding(0, 8)
     Gui:setSpacing(6)
 
-    Gui:beginStackContainer()
-    Gui:setFixedWidth(INNER)
-    Gui:text(t.identified and "CHARTED" or string.format("±%s", UniverseScaleConfig:formatDistance(t.sigma)),
-        font("RobotoMedium", 11), accent)
-    Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
-    Gui:text(UniverseScaleConfig:formatDistance(d), font("FiraMono", 12), WHITE)
-    Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
-    Gui:endContainer()
+    E.splitRow(INNER, t.identified and "CHARTED" or string.format("±%s", UniverseScaleConfig:formatDistance(t.sigma)),
+        UniverseScaleConfig:formatDistance(d), {
+            leftFont = E.font(E.type.label, "medium"),
+            leftColor = accent,
+            rightFont = E.mono(E.type.mono),
+            rightColor = WHITE,
+        })
 
     drawRule()
     drawScanState(game, t)
@@ -567,30 +554,30 @@ function TargetSensorPanel.render()
     Gui:setFixedSize(WIDTH, 26)
     Gui:setPadding(0, 2)
     Gui:setBackgroundColor(HEADER_BG)
-
-    Gui:beginHorizontalContainer()
-    Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
-    Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
-    Gui:setSpacing(7)
-    if shown >= 2 then
-        local tex = iconTexture(iconNameFor(o))
-        if tex then
-            Gui:image(tex)
+    local headerTex = shown >= 2 and iconTexture(iconNameFor(o)) or nil
+    local headerFont = E.font(E.type.title, "medium")
+    E.splitRow(WIDTH, function(availW)
+        Gui:beginHorizontalContainer()
+        Gui:setFixedWidth(availW)
+        Gui:setClipping(true)
+        Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
+        Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
+        Gui:setSpacing(7)
+        local textW = availW
+        if headerTex then
+            Gui:image(headerTex)
             Gui:setImageColor(withAlpha(accent, ghost and 0.65 or 0.95))
             Gui:setImageSmooth(true)
             Gui:setFixedSize(16, 16)
+            textW = math.max(16, availW - 23)
         end
-    end
-    Gui:text(clip(title, 22), font("RobotoMedium", 14), ghost and GREY or WHITE)
-    Gui:endContainer()
-
-    -- Right-aligned tier pill
-    Gui:beginStackContainer()
-    Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
-    Gui:setPadding(0, 2)
-    Gui:text(badgeText, font("FiraMono", 10), accent)
-    Gui:endContainer()
-
+        Gui:text(E.truncate(title, headerFont, textW), headerFont, ghost and GREY or WHITE)
+        Gui:endContainer()
+    end, badgeText, {
+        height = 22,
+        rightFont = E.mono(E.type.mono),
+        rightColor = accent,
+    })
     Gui:endContainer()
 
     -- Body
@@ -600,13 +587,12 @@ function TargetSensorPanel.render()
     Gui:setSpacing(6)
 
     -- Standing + distance
-    Gui:beginStackContainer()
-    Gui:setFixedWidth(INNER)
-    Gui:text(standingText, font("RobotoMedium", 11), accent)
-    Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
-    Gui:text(SensorText.distance(contact.distance), font("FiraMono", 12), WHITE)
-    Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
-    Gui:endContainer()
+    E.splitRow(INNER, standingText, SensorText.distance(contact.distance), {
+        leftFont = E.font(E.type.label, "medium"),
+        leftColor = accent,
+        rightFont = E.mono(E.type.mono),
+        rightColor = WHITE,
+    })
 
     -- Live telemetry at T3+ (3D Hologram, Shield, Hull, Power & Activity)
     if read >= 3 then
@@ -619,23 +605,20 @@ function TargetSensorPanel.render()
             drawBar("HULL", o.hull, huCol, string.format("%d%%", math.floor(o.hull * 100 + 0.5)), stale)
         end
 
-        Gui:beginStackContainer()
-        Gui:setFixedWidth(INNER)
-        Gui:text("PWR  " .. formatMw(o.mw), font("FiraMono", 11), stale and DIM or GREY)
-        Gui:setAlignment(AlignHorizontal.Left, AlignVertical.Center)
-        if o.kind == "ship" then
-            local act = ACTIVITY_LABELS[o.activity or "idle"] or "IDLE"
-            local actCol = (o.activity == "firing" and HULL_BAD)
-                or (o.activity == "cloak" and ACCENT)
-                or (stale and DIM or GREY)
-            Gui:text(act, font("RobotoMedium", 10), actCol)
-            Gui:setAlignment(AlignHorizontal.Right, AlignVertical.Center)
-        end
-        Gui:endContainer()
+        local act = o.kind == "ship" and (ACTIVITY_LABELS[o.activity or "idle"] or "IDLE") or nil
+        local actCol = (o.activity == "firing" and HULL_BAD)
+            or (o.activity == "cloak" and ACCENT)
+            or (stale and DIM or GREY)
+        E.splitRow(INNER, "PWR  " .. formatMw(o.mw), act, {
+            leftFont = E.mono(E.type.mono),
+            leftColor = stale and DIM or GREY,
+            rightFont = E.font(E.type.label, "medium"),
+            rightColor = actCol,
+        })
     elseif shown == 1 then
         local pulseKey = ControlsHelp.keyOf(GeneralActions.SensorPulse) or "Z"
-        Gui:text(string.format("Unclassified passive signature — close in or pulse (%s)", pulseKey),
-            font("Roboto", 11), DIM)
+        E.para(string.format("Unclassified passive signature — close in or pulse (%s)", pulseKey),
+            E.font(E.type.caption), DIM, INNER)
     end
 
     -- The scan (SignalTracker) and the echo the sensor model reads
@@ -655,7 +638,7 @@ function TargetSensorPanel.render()
     end
 
     if picture and picture.scanning and tier >= 1 and (o.kind == "ship" or o.kind == "station") then
-        Gui:text("Active beam detected by target", font("Roboto", 11), WARN_COL)
+        E.para("Active beam detected by target", E.font(E.type.caption), WARN_COL, INNER)
     end
 
     -- What a full read and the analysis found

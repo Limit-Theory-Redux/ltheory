@@ -32,7 +32,7 @@ class TestUiTypographyCheck(unittest.TestCase):
             'Gui:text("x", Cache.Font("FiraMono", 11), C.dim)\n'
             'local f = Cache.Font("Roboto", math.max(8, px(12)))\n'
         )
-        hits = check.check_source("script/UI/HmGui/Views/Gameplay/StationTabs/TestTab.lua", src)
+        hits = check.check_source("script/UI/HmGui/Views/Gameplay/StationFrame.lua", src)
         self.assertEqual(len(hits), 4)
         self.assertEqual([h[1] for h in hits], [1, 2, 3, 4])
 
@@ -42,11 +42,15 @@ class TestUiTypographyCheck(unittest.TestCase):
             'Gui:text("42", E.mono(12), C.muted)\n'
             'E.label("Locked", C.disabled)\n'
             'txt("CRAFT", F.MONO, StationFrame.type.mono, C.ACCENT)\n'
-            'local f = Cache.Font("Roboto", math.max(11, px(12)))\n'
             '-- E.font(9) in a comment is ignored\n'
         )
         hits = check.check_source("script/UI/HmGui/Views/Gameplay/CleanPanel.lua", src)
         self.assertEqual(hits, [])
+        sf_hits = check.check_source(
+            "script/UI/HmGui/Views/Gameplay/StationFrame.lua",
+            'local f = Cache.Font("Roboto", math.max(11, px(12)))\n',
+        )
+        self.assertEqual(sf_hits, [])
 
     def test_flags_faint_on_text_but_allows_bar(self) -> None:
         src = (
@@ -69,7 +73,7 @@ class TestUiTypographyCheck(unittest.TestCase):
             'local ok2 = { font = "FiraMono" }\n'
             'local ok3 = { font = "regular" }\n'
         )
-        hits = check.check_source("script/UI/HmGui/Views/Gameplay/FontTest.lua", src)
+        hits = check.check_source("script/UI/HmGui/Components/Hud/FontTest.lua", src)
         self.assertEqual(len(hits), 5)
         self.assertEqual([h[1] for h in hits], [1, 2, 3, 4, 5])
 
@@ -105,6 +109,22 @@ class TestUiTypographyCheck(unittest.TestCase):
         hits = check.check_source("script/UI/HmGui/Views/Gameplay/ScaleTest.lua", src)
         self.assertEqual(len(hits), 1)
         self.assertEqual(hits[0][1], 1)
+
+    def test_flags_gameplay_clip_helper_and_direct_cache_font(self) -> None:
+        src = (
+            'local function clip(name, max)\n'
+            '    return name:sub(1, max)\n'
+            'end\n'
+            'local f = Cache.Font("Roboto", 12)\n'
+            'Gui:text("x", font("RobotoMedium", 10), C.dim)\n'
+        )
+        hits = check.check_source("script/UI/HmGui/Views/Gameplay/BadHudPanel.lua", src)
+        self.assertEqual(len(hits), 3)
+        self.assertEqual([h[1] for h in hits], [1, 4, 5])
+
+        # StationFrame.lua is allowlisted for Cache.Font (uses px() screen scaling)
+        sf_src = 'local f = Cache.Font("Roboto", math.max(11, px(12)))\n'
+        self.assertEqual(check.check_source("script/UI/HmGui/Views/Gameplay/StationFrame.lua", sf_src), [])
 
 
 if __name__ == "__main__":
