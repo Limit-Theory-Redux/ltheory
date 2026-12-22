@@ -45,20 +45,48 @@ cargo build -p meridian --release
 
 | Endpoint          | Method | Description                                                      |
 |-------------------|--------|------------------------------------------------------------------|
-| `/`               | GET    | The dashboard HTML (`stats_dashboard.html`, embedded via include_str!) |
+| `/`               | GET    | The dashboard HTML (`stats_dashboard.html`, embedded via `include_str!`) |
 | `/stats.json`     | GET    | Latest `StatsSnapshot` (render-thread counters) as JSON          |
-| `/profile.json`   | GET    | Lua producer profiler scopes (with nesting parent) as JSON       |
+| `/memory.json`    | GET    | Live Lua object census (`frame`, process RSS/peak, category rows) as JSON |
+| `/profile.json`   | GET    | Lua producer profiler scopes (with nesting parent, call counts, scalar values) as JSON |
+| `/export.json`    | GET    | Combined `stats`, `profile`, and `memory` JSON bundle (`Content-Disposition: attachment; filename="meridian_perf_report.json"`) |
 | `/profile/toggle` | POST   | Enable/disable the producer profiler (picked up on the main thread's next safe point) |
 
-Anything else returns `404`.
+Every endpoint requires a single `Host` header matching the bound localhost
+address (`127.0.0.1:<port>`, `localhost:<port>`, or `[::1]:<port>`,
+case-insensitive) to block DNS rebinding. Missing, duplicate, or non-matching
+`Host` headers return `403`. Non-`POST` requests to `/profile/toggle` return
+`405` with `Allow: POST`; any other route returns `404`.
 
 ### `/profile/toggle`
 
 The producer profiler is a global scope-stack recorder. Toggling is
-**deferred**: the request handler only sets a flag; the actual
-enable/disable happens on the main thread's next safe point
+**deferred**: the request handler only sets a flag and returns `{"ok":true}`;
+the actual enable/disable happens on the main thread's next safe point
 (`Application:onPreRender`). Never toggle from the request thread —
 disabling mid-scope could panic the stack unwinder.
+
+To prevent cross-origin CSRF from browser tabs, `POST /profile/toggle`
+validates headers in addition to the localhost `Host` check:
+
+- **Required** (must send one, non-duplicated): `Content-Type: application/json`
+  (media-type parameters such as `; charset=utf-8` are accepted) or
+  `X-Requested-With: stats-dashboard`.
+- **Validated when present** (must not be duplicated):
+  - `Origin` must match `http://127.0.0.1:<port>`, `http://localhost:<port>`, or
+    `http://[::1]:<port>` (case-insensitive).
+  - `Sec-Fetch-Site` must be `same-origin` (case-insensitive).
+
+Requests that fail these checks return `403` without toggling the profiler;
+non-`POST` methods return `405` with `Allow: POST`.
+
+To toggle the profiler from a shell:
+
+```bash
+curl -X POST -H "Content-Type: application/json" http://127.0.0.1:8777/profile/toggle
+# or:
+curl -X POST -H "X-Requested-With: stats-dashboard" http://127.0.0.1:8777/profile/toggle
+```
 
 ## `/stats.json` — render-thread counters
 
@@ -78,7 +106,8 @@ dashboard merges the two back into a flat view after fetching. Keys:
 | `send_blocked_us` / `send_block_count` | Producer blocked pushing commands onto the channel |
 | `channel_high_water` | Peak command-queue depth this frame (buffering health) |
 | `frames_in_flight` | Current frames-in-flight occupancy (0–3) |
-| `process_memory_bytes` / `process_virtual_bytes` | The whole process's resident memory (the working set on Windows, as Task Manager shows it) and its virtual size, read when `/stats.json` is requested (0 where the platform can't say). The dashboard graphs the resident size over the last 30 minutes and shows its growth per minute, to spot a leak outside the Lua heap |
+| `process_memory_bytes` / `process_peak_memory_bytes` / `process_virtual_bytes` | The whole process's current resident memory (the working set on Windows, as Task Manager shows it), peak resident memory, and virtual size, read when `/stats.json` is requested (0 where the platform can't say). The dashboard graphs the resident size over the last 30 minutes and shows its growth per minute, to spot a leak outside the Lua heap |
+| `render.frame_count` | Cumulative number of rendered frames since launch |
 | `render.commands_processed` / `render.draw_calls_cumulative` / `render.state_changes_cumulative` | Cumulative totals since launch |
 | `render.commands` / `render.draw_calls` / `render.state_changes` | Per-frame values |
 | `render.draw_mesh_calls` | Scene mesh draws (`SceneList` items) |
@@ -90,7 +119,7 @@ dashboard merges the two back into a flat view after fetching. Keys:
 | `render.shader_redundant_binds` | Pipeline sets where it was already set |
 | `render.shader_distinct_programs` | Pipeline switches this frame |
 | `render.gpu` | GPU time per render pass (see below) |
-| `render.categories` | Command counts (and, while the dashboard is open, executor time) per `CommandCategory` |
+| `render.categories` | Per-`CommandCategory` objects with `{ "count", "time_us" }`. `count` is the per-frame command count; `time_us` stays `0` on wgpu because `RenderStats::category_time_us` is currently unpopulated (see `TODO.md`) |
 | `render.texture_bind_calls`, `render.texture_binds_skipped*`, `render.texture_cache_invalidations`, `render.uniform_cache_*` | Left from the OpenGL executor: the wgpu executor binds whole bind groups, so these stay 0 |
 | `server_time_us` | Publication timestamp (µs since the UNIX epoch), used by the dashboard for wall-clock FPS averaging |
 
@@ -182,23 +211,35 @@ The server returns:
 ```json
 {
   "enabled": true,
+  "frozen": false,
+  "elapsed_ms": 12450.3,
+  "frame_count": 742,
+  "values": { "gcmem": 18432 },
   "scopes": [
     { "name": "DrawScene.ECS", "parent": "Opaque.DrawScene",
       "scope_pct": 38.2, "cumul_pct": 90.0,
-      "total_ms": 41230, "min_ms": 3.10, "max_ms": 15.32, "mean_ms": 4.57 }
+      "total_ms": 41230.00, "min_ms": 3.100, "max_ms": 15.320, "mean_ms": 4.570,
+      "calls_per_frame": 1.00, "total_calls": 742 }
   ]
 }
 ```
 
 | Field | Meaning |
 |-------|---------|
-| `name` | Scope name (matches `Profiler.Begin` argument) |
-| `parent` | Scope that was active when this one began (`""` = top-level). Drives flame-graph rendering |
-| `scope_pct` | Percent of the recording window spent in this scope |
-| `cumul_pct` | Percent of *all* recorded time (recording window) |
-| `total_ms` | Total time in scope across the recording |
-| `min_ms` / `max_ms` | Min/max per-frame time |
-| `mean_ms` | Mean per-frame time — the number to compare against other scopes |
+| `enabled` | Whether the producer profiler is currently recording |
+| `frozen` | `true` when serving the frozen snapshot from the most recent completed run after stopping |
+| `elapsed_ms` | Wall-clock duration of the current (or frozen) recording window in milliseconds |
+| `frame_count` | Number of frames (`loop_marker` ticks) recorded in the window |
+| `values` | Map of latest scalar telemetry pushed via `Profiler.SetValue` (e.g. Lua GC metrics such as `gcmem`); updated even when `enabled` is `false` |
+| `scopes[].name` | Scope name (matches `Profiler.Begin` argument) |
+| `scopes[].parent` | Scope that was active when this one began (`""` = top-level). Drives flame-graph rendering |
+| `scopes[].scope_pct` | Percent of the recording window spent in this scope |
+| `scopes[].cumul_pct` | Percent of *all* recorded time (recording window) |
+| `scopes[].total_ms` | Total time in scope across the recording |
+| `scopes[].min_ms` / `scopes[].max_ms` | Min/max per-frame time |
+| `scopes[].mean_ms` | Mean per-frame time — the number to compare against other scopes |
+| `scopes[].calls_per_frame` | Mean number of times this scope was entered per frame |
+| `scopes[].total_calls` | Total number of times this scope was entered across the recording |
 
 **The frame-time flame graph** (dashboard "Frame time explanation"
 section) combines `/stats.json` (frame total, starve, present) with
@@ -211,19 +252,64 @@ inside `App.onPostRender`).
 
 ### Recording a profile
 
-1. Open `http://127.0.0.1:8777/` in a browser.
-2. Hit `/profile/toggle`.
+1. Open `http://127.0.0.1:8777/` in a browser (or use `curl` from the shell).
+2. Click the profiler toggle in the dashboard, or send an authenticated `POST`:
+   ```bash
+   curl -X POST -H "Content-Type: application/json" http://127.0.0.1:8777/profile/toggle
+   ```
+   (Omitting `Content-Type: application/json` and `X-Requested-With: stats-dashboard`,
+   or sending a non-localhost `Host` or cross-origin `Origin`/`Sec-Fetch-Site`,
+   returns `403`; non-`POST` methods return `405` with `Allow: POST`.)
 3. Let it record 10+ seconds (the scopes are rolling means; single-frame
    reads are noise).
 4. Read `/profile.json` while it's still recording — the snapshot is
    cumulative from the toggle.
-5. Toggle again to stop. The counters keep their last values until the
-   next enable resets them.
+5. Toggle again to stop. The last completed run remains available as a
+   `frozen: true` snapshot until the next enable resets it.
+
+## `/memory.json` & `/export.json` — memory census and report export
+
+### `/memory.json`
+
+Returns the latest Lua-side object census pushed by the `MemoryReporter` module
+(`engine/lib/phx/src/system/memory_report.rs`), alongside process-level RSS
+totals:
+
+```json
+{
+  "frame": 42,
+  "process_memory_bytes": 524288000,
+  "process_peak_memory_bytes": 550000000,
+  "entries": [
+    { "category": "Entities.Ship", "count": 120, "bytes": 98304 }
+  ]
+}
+```
+
+| Field | Meaning |
+|-------|---------|
+| `frame` | Monotonic census sequence number (incremented on each Lua sampling round, not every render frame) |
+| `process_memory_bytes` | Current process resident memory in bytes (0 where unavailable) |
+| `process_peak_memory_bytes` | Peak process resident memory in bytes (0 where unavailable) |
+| `entries` | Array of `{ "category", "count", "bytes" }` rows pushed by Lua; a rising category indicates a leak |
+
+### `/export.json`
+
+Returns a single diagnostic JSON bundle combining all three live snapshots:
+
+```json
+{ "stats": { ... }, "profile": { ... }, "memory": { ... } }
+```
+
+The response sets `Content-Type: application/json` and
+`Content-Disposition: attachment; filename="meridian_perf_report.json"` so
+browsers download it directly for offline analysis.
 
 ## Dashboard
 
-`GET /` serves the self-contained dashboard. It polls `/stats.json` and
-`/profile.json` every 500ms (`POLL_MS` in the HTML) and renders:
+`GET /` serves the self-contained dashboard. It polls `/stats.json` every
+500ms (`POLL_MS` in the HTML), `/profile.json` every 1000ms, and
+`/memory.json` every 2000ms, and renders:
 
 - live frame time + starve/present rows
 - per-frame counters (commands, draws, shader/texture binds)
@@ -232,7 +318,7 @@ inside `App.onPostRender`).
   labels, X-axis tick marks at a "nice" interval that adapts to the
   canvas width (`niceInterval` in the HTML), and the current value
   tracking the line's rightmost point. Graphs redraw on window resize.
-- category breakdown table
+- category breakdown table and Lua memory census table (`/memory.json`)
 - **Frame time explanation**: flame graph of the producer scopes overlaid
   with the render-thread frame budget (the "where does the ms go" view)
 
@@ -254,6 +340,7 @@ change won't reach the served page.
 | `engine/lib/phx/src/render/thread/gpu_timing.rs` | Sums them per pass label, smooths, publishes `GpuTimings` |
 | `engine/lib/phx/src/render/thread/renderer_threaded.rs` | Frame end, frames-in-flight throttling, `main_thread_wait_us` |
 | `engine/lib/phx/src/system/profiler.rs` | Scope stack, parent tracking, snapshot |
+| `engine/lib/phx/src/system/memory_report.rs` | Lua object census store served by `/memory.json` |
 | `script/States/Application.lua` | Lua `Profiler.Begin/End` for frame systems (onPreRender/onRender/onPostRender) |
 | `script/Modules/Rendering/Systems/RenderCoreSystem.lua` | Scene passes and their labels, `Render.*` scopes, timed passes |
 
