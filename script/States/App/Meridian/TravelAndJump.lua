@@ -930,6 +930,7 @@ function Meridian:settleDeath(dead, lostShip, insuredHull)
     if lostShip then PlayerFleet.ships[lostShip.id] = nil end
     PlayerFleet.activeId = nil
     PlayerCargo:reset()
+    require("Modules.NPC.Renown"):resetStreak()
 
     local hull = insuredHull and Hulls:get(insuredHull) or nil
     dead.hullReplaced = hull ~= nil

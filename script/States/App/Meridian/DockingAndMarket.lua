@@ -290,6 +290,7 @@ function Meridian:completeDockPlayer(dock)
     if defense then defense:setCurrentShield(defense:getMaxShield()) end
 
     self.docked = dock
+    require("Modules.NPC.Renown"):resetStreak()
     -- What was picked up out there stays out there: the loot cards close
     require("UI.HmGui.Views.Gameplay.AckAlertsPanel").clear()
     ShipVoice.play("docking_complete", { skipCue = true })
