@@ -3,22 +3,7 @@
 --- lazy/optional module loading while giving LuaLS concrete nullable types.
 local Loaded = {}
 
----@alias LoadedModule
----| LoadingScreen
----| Hulls
----| Items
----| Attrition
----| GalaxyEconomy
----| Demand
----| MarketEvents
----| PlayerCargo
----| StationEquity
----| StationTradeSystem
----| Reputation
----| Polities
----| FactionRanks
----| ResourceZones
----| SalvageSites
+---@alias LoadedModule LoadingScreen|Hulls|Items|Attrition|GalaxyEconomy|Demand|MarketEvents|PlayerCargo|StationEquity|StationTradeSystem|Reputation|Polities|FactionRanks|ResourceZones|SalvageSites
 
 ---@overload fun(name: "UI.LoadingScreen"): LoadingScreen|nil
 ---@overload fun(name: "Shared.Registries.Hulls"): Hulls|nil
