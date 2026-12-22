@@ -364,7 +364,8 @@ vec4 weatherHaze(Weather w, float aboveM, float rise, float distM, vec3 beam, ve
   // Mist's droplets send most light nearly straight on (it glows toward a low star), and pass the rest round among
   // themselves.
   float ahead = 0.51 / pow(1.49 - 1.4 * clamp(u, -1.0, 1.0), 1.5);
-  vec3 pale = (0.22 + 0.16 * min(ahead, 6.0)) * beam + 1.5 * skyLit;
+  ahead /= sqrt(1.0 + ahead * ahead / 36.0);   // levels off toward the star, without an edge
+  vec3 pale = (0.22 + 0.16 * ahead) * beam + 1.5 * skyLit;
   vec3 light = (a * grey + b * white * dust * 1.6 + c * pale) / all;
   float trans = exp(-all);
   return vec4(light * (1.0 - trans), trans);
