@@ -202,15 +202,18 @@ operation's log.
 - **Global market** (`PlayerIntel:market`, `PriceHistorySystem`): one item across the system's
   markets, picked on top with the time range of its chart (24 hours to 30 days) and its average
   price. The stations that trade it, the nearest first: distance, bid and ask (the best of each
-  green), the change over a day with its line, and the balance of demand and supply; a click on the
-  station the player is at opens the item on Commodities. Beside them each station's mid price over
-  the range (or over the time the history has, while it is younger), and the best trade: where to
-  buy, where to sell, the margin a unit and what a run with the hold's free room earns, on a line of
-  the stations. **Plot course** keeps the buying station as the course the autopilot flies once the
-  ship is out of the port (`PlayerDockingSystem:setCourse`, saved with the game); **Course plotted**
-  clears it again. When it buys best here, **Buy here** opens Commodities. Under them the price map:
-  each item of a group at each station, the nearest first, coloured from cheaper (blue) to pricier
-  (orange) than the item's average; a click on a cell charts its item.
+  green), the change over a day with its line, the balance of demand and supply, and a button that
+  plots a course there; a click on the station the player is at opens the item on Commodities. Beside
+  them each station's mid price over the range (or over the time the history has, while it is
+  younger), and the best trade: where to buy, where to sell, the margin a unit and what a run with
+  the hold's free room earns, on a line of the stations. **Plot buy course** and **Plot sell course**
+  plot the course to either station, the selling one's first while the ship carries the item; at the
+  station the player is at they are **Buy here** and **Sell here**, which open Commodities. The course
+  is what the autopilot flies once the ship is out of the port (`PlayerDockingSystem:setCourse`, saved
+  with the game). There is one at a time: plotting another takes its place, and the button of the one
+  plotted, lit, clears it. Under them the price map: each item of a group at each station, the nearest
+  first, coloured from cheaper (blue) to pricier (orange) than the item's average; a click on a cell
+  charts its item.
 - **Data & intel** (`PlayerIntel:stations`, `:hotspots`): the markets by distance, with owner,
   threat and items traded, and the danger hotspots, the most dangerous first. With discovery on, only
   the stations the player knows.
@@ -224,7 +227,8 @@ screen in turn and checks it draws and reads what it should (`LTHEORY_DOCKED_SHO
 screenshot of each). Before Project reports it has the hauler of its Guard operation pay a harbour
 fee, the operation's project pay a contractor and the yard hit the hauler, and checks that the
 operation's report books the funds, both expenses and the attack, and that the day's result adds
-them up.
+them up. On the Global market it plots the course to where a good in the hold sells best, and at the
+end it undocks and checks that the autopilot flies there.
 
 ## The code
 
