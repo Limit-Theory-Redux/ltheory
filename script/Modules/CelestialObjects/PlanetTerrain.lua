@@ -889,6 +889,12 @@ local function fillPatch(b, d, f)
 end
 PlanetTerrain.fillPatch = fillPatch
 
+---The atlas every terrain's tiles lie in, nil before any is made (tests).
+---@return Tex2D|nil
+function PlanetTerrain.atlas()
+    return atlas
+end
+
 local noShadow, shadowFrameTex
 ---The star's shadow map the terrain reads (the last frame's: RenderCoreSystem:starShadows), and its frame
 ---(material/planet_terrain's `terrainShadowFrame`) for this frame's eye. Outside any pass (an upload).

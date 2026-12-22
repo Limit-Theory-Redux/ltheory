@@ -12,6 +12,8 @@
 //   z   its size (metres across), 0 for no rock;
 //   w   the snow lying there (0..1).
 // Its height is not kept: it stands on whatever patch is drawn there (include/terrain_rock).
+// Round the patch's own cells lies a border of one more, its neighbours' rocks: a rock is found from its cell's
+// place over the face alone, but for the ground there, taken from this patch's edge. Their shade falls on this patch.
 //
 // How many of each size, after counts on Mars and the Moon (Golombek and Rapp 1997; Golombek et al. 2021): the
 // share of the ground under rocks of `D` metres and more is k exp(-q D) with q = 1.79 + 0.152 / k. `k` is the
@@ -20,7 +22,7 @@
 
 #group 2
 layout(std140) uniform Params {
-  vec4 face;       // x: the face (0..5); y, z: the tile's first texel; w: the cells a side
+  vec4 face;       // x: the face (0..5); y, z: the tile's first texel; w: the patch's cells a side
   vec4 patchRect;  // x, y: the grid's first vertex over the face (-1..1); z: the step between vertices; w: n
   vec4 tile;       // x, y: the patch's tile's first texel in the terrain atlas (its border included)
   vec4 relief;     // x: planet radii per unit of height; y: the planet's radius (metres); z: the altitude the
@@ -43,10 +45,12 @@ layout(std140) uniform Params {
 uniform sampler2D terrainAtlas;
 uniform samplerCube climate;  // its climate map (`ClimateMap.cubes`), a texel a cell
 
-const int kBorder = 2;
+const int kBorder = 2;      // the terrain atlas's
+const int kRockBorder = 1;  // the rock atlas's
 const int kTries = 4;
 
 float altitudeAt(ivec2 ij) {
+  ij = clamp(ij, ivec2(-kBorder), ivec2(int(patchRect.w) + kBorder));
   return texelFetch(terrainAtlas, ivec2(tile.xy) + ij + ivec2(kBorder), 0).x;
 }
 
@@ -72,7 +76,7 @@ float rockShare(PlanetPoint pp, vec3 dir, float h, float steep, PlanetSurface s)
 void main() {
   outColor = vec4(0.0);
   int cells = int(face.w);
-  ivec2 t = ivec2(gl_FragCoord.xy) - ivec2(face.yz);
+  ivec2 t = ivec2(gl_FragCoord.xy) - ivec2(face.yz) - ivec2(kRockBorder);
   float n = patchRect.w;
   vec3 id = vec3(place.xy * float(cells) + vec2(t), place.z);
   uint salt = uint(seed * 65535.0) + 2200u + uint(cells);
@@ -80,7 +84,7 @@ void main() {
   vec3 where = cellHash(id, salt);
   vec2 at = 0.1 + 0.8 * where.xy;
   vec2 g = (vec2(t) + at) * (n / float(cells));
-  ivec2 i0 = ivec2(min(floor(g), vec2(n - 1.0)));
+  ivec2 i0 = ivec2(floor(g));
   vec2 f = g - vec2(i0);
   vec3 unused;
   vec3 d00 = terrainOffset(int(face.x), patchRect.xy, patchRect.z, n, i0, unused);

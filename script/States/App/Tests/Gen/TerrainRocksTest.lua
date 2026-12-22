@@ -2,12 +2,17 @@
 -- - each range of sizes holds only its own sizes;
 -- - rockier rules give more rocks, a world without them none, and the share of the ground they cover lies within
 --   what its rules allow;
--- - each lies on its patch;
+-- - each lies on its patch, and a patch's border holds its neighbours' rocks;
+-- - what stands on a patch stands on the triangles it is drawn as, part way to its parent's (include/terrain_place's
+--   `drawnGround`, by gen/terrain_ground_debug);
 -- - placed again, a patch has the same rocks.
 local Application   = require('States.Application')
 local PlanetTerrain = require('Modules.CelestialObjects.PlanetTerrain')
 local TerrainRocks  = require('Modules.CelestialObjects.TerrainRocks')
 local ScaleConfig   = require('Config.Gen.UniverseScaleConfig')
+local Cache         = require('Render.Cache')
+local Pipelines     = require('Render.Pipelines')
+local ffi           = require('ffi')
 
 ---@class TerrainRocksTest: Application
 local TerrainRocksTest = Subclass('TerrainRocksTest', Application)
@@ -17,6 +22,11 @@ local EARTH_M = 6371e3
 local FINEST_LEVEL = 19
 local SIDE = 3
 local PLACE = { face = 3, x = 0.231, y = -0.318 }
+-- The places a side the ground is compared at, and how far apart it may lie (metres).
+local PLACES = 37
+local OFF_M = 0.005
+-- The share of a border's rocks its neighbour must have too: the two read the ground on either side of their edge.
+local SHARED = 0.9
 local function world(name, rocks, rough)
     return {
         name = name, seed = 0.37, style = 0, craters = 0.2, bands = 0, storms = 0, ocean = 0, cracks = 0,
@@ -97,6 +107,105 @@ function TerrainRocksTest:count(terrain)
     return counts, cover, inRange, onPatch
 end
 
+---How many rocks the borders of a terrain's patches hold of the patches beside them, and how many of those the
+---patches beside them have as well.
+local function borders(terrain)
+    local seen, patches = terrain.rocks.seen, {}
+    local function keyOf(s, dx, dy) return s.tier .. ':' .. (s.ix + dx) .. ':' .. (s.iy + dy) end
+    for k = 1, seen.n do
+        local s, own = seen[k], {}
+        for _, rock in ipairs(terrain.rocks:read(s) or {}) do own[rock.i .. ':' .. rock.j] = rock.size end
+        patches[keyOf(s, 0, 0)] = own
+    end
+    local held, shared = 0, 0
+    for k = 1, seen.n do
+        local s = seen[k]
+        local cells = TerrainRocks.TIERS[s.tier].cells
+        for _, rock in ipairs(terrain.rocks:read(s, true) or {}) do
+            local dx, dy = math.floor(rock.i / cells), math.floor(rock.j / cells)
+            local beside = (dx ~= 0 or dy ~= 0) and patches[keyOf(s, dx, dy)]
+            if beside then
+                held = held + 1
+                local size = beside[(rock.i - dx * cells) .. ':' .. (rock.j - dy * cells)]
+                if size and math.abs(size - rock.size) < 0.01 * rock.size then shared = shared + 1 end
+            end
+        end
+    end
+    return held, shared
+end
+
+---How far `drawnGround` lies off the triangles the patch `s` is drawn as (metres, at most), the eye 30 m over its
+---centre and its morph running from `from` to `to` metres off.
+local function offGround(terrain, s, from, to)
+    local r, n = terrain.r, PlanetTerrain.N
+    local eyeUp = 1 + 30 / EARTH_M
+    local f = {
+        rot = Quat.Identity(), m = ffi.new('float[16]'), r = r, cloudTime = 0, relief = terrain.relief,
+        floorAlt = terrain:floorAltitude(), radiusM = EARTH_M,
+        px = -s.dx * eyeUp * r, py = -s.dy * eyeUp * r, pz = -s.dz * eyeUp * r,
+    }
+    f.m[0], f.m[5], f.m[10], f.m[15] = r, r, r, 1
+    s.morphStart, s.morphEnd = from / EARTH_M, to / EARTH_M
+
+    local shader = Cache.Shader('fullscreen_ndc', 'gen/terrain_ground_debug')
+    local out = Tex2D.Create(PLACES, PLACES, TexFormat.RGBA32F)
+    local desc = RenderPassDesc.Create('TerrainRocksTest.ground')
+    desc:color(0, out:view(), LoadOp.Clear, 0, 0, 0, 0)
+    local pass = Renderer:beginPass(desc)
+    pass:setPipeline(Pipelines.get(shader, { vertex = VertexLayout.Fullscreen }))
+    pass:setInput(0, PlanetTerrain.atlas():view(), Samplers.Point)
+    local b = pass:alloc(shader:blockType('DrawBlock'))
+    terrain.fillPatch(b, s, f)
+    b.drawUser[0] = PLACES
+    pass:drawFullscreen()
+    pass:clearInput(0)
+    pass:finish()
+    local bytes = Renderer:readSync(out:view(), 0, 0, PLACES, PLACES, TexFormat.RGBA32F)
+    if bytes:isEmpty() then return math.huge end
+    bytes:rewind()
+
+    -- The patch's vertices, from its tile: its own ground, its parent's, and the place between the two.
+    local tile = terrain:readTile(PlanetTerrain.keyOf(s.face, s.level, s.ix, s.iy))
+    local function ground(i, j, parent)
+        local k = (j + tile.border) * tile.size + i + tile.border + 1
+        local d = tile.dirs[k]
+        local up = 1 + math.max(tile.altitude[k] + (parent and tile.morph[k] or 0), f.floorAlt)
+        return { d[1] * up - s.dx, d[2] * up - s.dy, d[3] * up - s.dz }
+    end
+    local function mix(p, q, t)
+        return { p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t, p[3] + (q[3] - p[3]) * t }
+    end
+    local function vertex(i, j)
+        local oi, oj = i % 2, j % 2
+        local coarse = mix(ground(i - oi, j - oj, true), ground(i + oi, j + oj, true), 0.5)
+        local x, y, z = coarse[1] + s.dx * (1 - eyeUp), coarse[2] + s.dy * (1 - eyeUp), coarse[3] + s.dz * (1 - eyeUp)
+        local far = math.sqrt(x * x + y * y + z * z) * EARTH_M
+        return mix(ground(i, j), coarse, math.max(0, math.min(1, (far - from) / (to - from))))
+    end
+    local worst = 0
+    for row = 0, PLACES - 1 do
+        for col = 0, PLACES - 1 do
+            local gx, gy = (col + 0.5) / PLACES * n, (row + 0.5) / PLACES * n
+            local i, j = math.floor(gx), math.floor(gy)
+            local u, v = gx - i, gy - j
+            local first, last = vertex(i, j), vertex(i + 1, j + 1)
+            local p
+            if u > v then
+                local side = vertex(i + 1, j)
+                p = mix(mix(first, side, u), mix(first, last, u), v / math.max(u, 1e-9))
+            else
+                local side = vertex(i, j + 1)
+                p = mix(mix(first, side, v), mix(first, last, v), u / math.max(v, 1e-9))
+            end
+            local x, y, z = bytes:readF32(), bytes:readF32(), bytes:readF32()
+            bytes:readF32()
+            local dx, dy, dz = x - p[1], y - p[2], z - p[3]
+            worst = math.max(worst, math.sqrt(dx * dx + dy * dy + dz * dz) * EARTH_M)
+        end
+    end
+    return worst
+end
+
 function TerrainRocksTest:run()
     local plain, rocky = world("Plain", 0.03, 0.03), world("Rocky", 0.3, 0.3)
     local bare = world("Bare", 0, 0)
@@ -108,6 +217,19 @@ function TerrainRocksTest:run()
     self:check(cover > 0.03 and cover < 0.54, "a rocky world's rocks cover %.3f of its ground (its rules' 0.3, "
         .. "in clusters of up to 1.8 times it)", cover)
     self:check(onPatch, "every rock lies on its patch")
+    local held, shared = borders(a)
+    self:check(held > 100 and shared >= SHARED * held, "%d of the %d rocks in patches' borders are their neighbours'",
+        shared, held)
+    -- The morph's names, and where it starts and ends (metres from the eye).
+    local morphs = { { 'as it is', 1e6, 2e6 }, { 'part way to its parent', 25, 45 }, { 'as its parent', 1, 2 } }
+    for _, morph in ipairs(morphs) do
+        local worst = 0
+        for k = 1, a.rocks.seen.n, SIDE * SIDE do
+            worst = math.max(worst, offGround(a, a.rocks.seen[k], morph[2], morph[3]))
+        end
+        self:check(worst <= OFF_M, "what stands on a patch drawn %s is on its ground (off by %.4f m at most)", morph[1],
+            worst)
+    end
     local again = place(rocky)
     local first, second = a.rocks:read(a.rocks.seen[1]), again.rocks:read(again.rocks.seen[1])
     local same = first ~= nil and second ~= nil and #first == #second

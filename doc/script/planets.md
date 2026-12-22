@@ -367,7 +367,8 @@ Within a few hundred metres, the ground's own material takes over from the far b
     size follows counts on Mars and the Moon: rocks of `D` metres and more cover k exp(-q D) of the ground,
     q = 1.79 + 0.152 / k (Golombek and Rapp 1997). k is the look's `rocks` on open plains and `rocksRough` on
     scree and blocky country; clusters gather and thin them, sand and sheer walls have next to none.
-  - The atlas keeps a rock's place in its cell, its size and its snow. Each patch drawn draws the rocks on it and
+  - The atlas keeps a rock's place in its cell, its size and its snow, and round each patch's cells a border of its
+    neighbours' rocks, whose shade falls on it. Each patch drawn draws the rocks on it and
     stands them on its own ground, morph and all: the ground of a coarser patch lies metres off a finer one's on
     steep land, where a rock kept at one height would float.
   - `include/terrain_rock` makes each a block of its own: a ball stretched and cut by random planes, turned and
