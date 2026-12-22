@@ -93,12 +93,15 @@ end
 
 function Test:onInput() end
 
+---@param text string
 function Test:label(text)
     Gui:text(text, self.font, dim)
     Gui:setHorizontalAlignment(AlignHorizontal.Center)
 end
 
 --- A titled column: `body` adds the content.
+---@param title string
+---@param body fun()
 function Test:cell(title, body)
     Gui:beginVerticalContainer()
     Gui:setClipping(false)

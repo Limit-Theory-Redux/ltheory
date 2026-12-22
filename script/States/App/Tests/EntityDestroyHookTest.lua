@@ -20,6 +20,7 @@ end)
 ---Monotonic release sequence shared across all probes (order assertions).
 HookProbeComponent.nextReleaseSeq = 0
 
+---@param entityId uint64|integer
 function HookProbeComponent:onDestroy(entityId)
     HookProbeComponent.nextReleaseSeq = HookProbeComponent.nextReleaseSeq + 1
     self.releaseSeq  = HookProbeComponent.nextReleaseSeq
