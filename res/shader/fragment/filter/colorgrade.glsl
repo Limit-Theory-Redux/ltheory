@@ -73,12 +73,13 @@ vec3 ColorGradeBleach(vec3 c) {
 }
 
 vec3 applyTemperature(vec3 c, float temp) {
-    // Simple white balance shift
-    return c * mix(vec3(1.0, 0.95, 0.85), vec3(0.85, 0.95, 1.15), (temp + 1.0) * 0.5);
+    // Simple white balance shift centered on (1.0, 1.0, 1.0) at temp == 0.0
+    return c * vec3(1.0 - 0.075 * temp, 1.0, 1.0 + 0.15 * temp);
 }
 
 vec3 applyTint(vec3 c, float tintVal) {
-    return c * mix(vec3(1.0, 0.9, 1.0), vec3(0.9, 1.0, 0.9), (tintVal + 1.0) * 0.5);
+    // Simple green/magenta shift centered on (1.0, 1.0, 1.0) at tintVal == 0.0
+    return c * vec3(1.0 - 0.05 * tintVal, 1.0 + 0.05 * tintVal, 1.0 - 0.05 * tintVal);
 }
 
 vec3 applyLiftGammaGain(vec3 c, vec3 liftVal, vec3 gammaVal, vec3 gainVal) {
@@ -152,8 +153,10 @@ void main() {
     // Lift/Gamma/Gain (simplified)
     color = color + lift;
     color = max(color, 0.0);
-    color = pow(color, 1.0 / max(gamma, vec3(0.01)));
+    if (gamma != vec3(1.0)) {
+        color = pow(color, 1.0 / max(gamma, vec3(0.01)));
+    }
     color = color * gain;
     
-    fragColor = vec4(max(color, 0.0), 1.0);
+    fragColor = vec4(clamp(color, 0.0, 1.0), 1.0);
 }

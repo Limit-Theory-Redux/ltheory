@@ -22,7 +22,7 @@ The `TaskQueue` struct manages worker threads and handles their lifecycle. It pr
 pub fn new() -> Self;
 ```
 
-- Creates a new task queue instance with an initial echo worker.
+- Creates a new task queue instance.
 
 #### `start_worker()`
 
@@ -55,7 +55,7 @@ pub fn stop_worker(&mut self, worker_id: u16) -> bool;
 pub fn stop_all_workers(&mut self);
 ```
 
-- Stops the echo worker and all Lua workers, removing all Lua workers from the queue.
+- Stops all Lua workers and removes them from the queue.
 
 #### `tasks_in_work()`
 
@@ -114,23 +114,6 @@ pub fn wait_task_result(&mut self, worker_id: u16, timeout_ms: u32) -> Option<Ta
 
 - Like `next_task_result()`, but waits up to `timeout_ms` milliseconds for a finished task result to become available.
 
-#### `send_echo()`
-
-```rust
-pub fn send_echo(&mut self, data: &str) -> bool;
-```
-
-- Sends a message to the built-in echo worker.
-- Returns `true` if successful, `false` otherwise.
-
-#### `get_echo()`
-
-```rust
-pub fn get_echo(&mut self) -> Option<String>;
-```
-
-- Retrieves the next response from the built-in echo worker, if any.
-
 ## Workers
 
 A `Worker` represents an individual thread or process that can handle tasks. The system supports both native Rust workers and Lua-based workers.
@@ -145,10 +128,6 @@ let mut worker = Worker::new_native("MyWorker", 2, |data| {
     // Process data here
 });
 ```
-
-#### Echo Worker
-
-The echo worker is a predefined native worker that echoes input data back. It's automatically created when the task queue is initialized.
 
 ### Lua Workers
 
@@ -179,12 +158,10 @@ Worker ids can be extended in Lua scripts to be used with Lua workers.
 #[luajit_ffi_gen::luajit_ffi(repr = "u16")]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WorkerId {
-    Echo,
     EngineWorkersCount,
 }
 ```
 
-- `Echo`: Represents the echo worker.
 - `EngineWorkersCount`: Marks the end of predefined engine workers.
 
 ## Worker Instances

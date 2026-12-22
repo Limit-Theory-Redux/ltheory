@@ -28,8 +28,6 @@ function Loader.defineType()
             uint64 const* TaskQueue_SendTask        (TaskQueue*, uint16 workerId, Payload* data);
             TaskResult*   TaskQueue_NextTaskResult  (TaskQueue*, uint16 workerId);
             TaskResult*   TaskQueue_WaitTaskResult  (TaskQueue*, uint16 workerId, uint32 timeoutMs);
-            bool          TaskQueue_SendEcho        (TaskQueue*, cstr data);
-            cstr          TaskQueue_GetEcho         (TaskQueue*);
         ]]
     end
 
@@ -63,8 +61,6 @@ function Loader.defineType()
                     local _instance = libphx.TaskQueue_WaitTaskResult(self, workerId, timeoutMs)
                     return Core.ManagedObject(_instance, libphx.TaskResult_Free)
                 end,
-                sendEcho        = libphx.TaskQueue_SendEcho,
-                getEcho         = libphx.TaskQueue_GetEcho,
             },
         }
 
