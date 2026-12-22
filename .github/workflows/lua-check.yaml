@@ -117,6 +117,9 @@ jobs:
             - name: HmGui typography minimum size and text contrast guardrails
               run: python3 tools/ci/ui_typography_check.py
 
+            - name: Lua Python checks and type ratchets
+              run: python3 tools/ci/lua_check.py --mode all --skip-luacheck --skip-luals
+
             - name: Setup LuaJIT
               uses: ./.github/actions/setup-luajit
 
@@ -168,7 +171,7 @@ jobs:
                       MODE="$INPUT_SCOPE"
                       NO_UNKNOWN_SCOPE="$INPUT_SCOPE"
                   fi
-                  python3 tools/ci/lua_check.py --mode "$MODE" --no-unknown-scope "$NO_UNKNOWN_SCOPE" --checklevel Warning --skip-luacheck
+                  python3 tools/ci/lua_check.py --mode "$MODE" --no-unknown-scope "$NO_UNKNOWN_SCOPE" --checklevel Warning --skip-luacheck --skip-python-checks
 
     lua-check:
         name: Luacheck & LuaLS
