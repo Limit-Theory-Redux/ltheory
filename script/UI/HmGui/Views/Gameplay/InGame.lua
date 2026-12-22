@@ -82,8 +82,8 @@ end
 
 ------------------------------------------------------------------------------
 -- The HUD elements: the speed tape round the reticle, your ship's panel at the
--- bottom left, the travel drive and the autopilot's line in the middle, the
--- zone at the top left, the camera label at the top, the aiming reticle
+-- bottom left, the travel drive's bar under your ship, the autopilot's line at
+-- the top centre, the zone at the top left, the camera label at the top, the aiming reticle
 -- (the flight's cursor, the gun pip, the target and its leads), a star's heat,
 -- the weapons' capacitor right of the reticle, the missile warning under it and
 -- the weapon groups left of the radar. Each is a component of this view, shown
@@ -106,12 +106,12 @@ end
 local VISIBLE = { ["speed-tape"] = speedTapeVisible, ["ship-panel"] = hudVisible }
 
 local elements = {}
-for i, id in ipairs({ "speed-tape", "ship-panel", "travel-info", "zone-line", "camera-label", "aim-reticle",
-    "heat-warning", "fleet-strip", "capacitor", "missile-warning", "weapon-groups" }) do
+for i, id in ipairs({ "speed-tape", "ship-panel", "travel-drive", "travel-info", "zone-line", "camera-label",
+    "aim-reticle", "heat-warning", "fleet-strip", "capacitor", "missile-warning", "weapon-groups" }) do
     elements[i] = HudElement.create(id, { scale = elementScale, visible = VISIBLE[id] or flightHudVisible })
 end
-local speedTape, shipPanel, travelInfo, zoneLine, cameraLabel, aimReticle, heatWarning, fleetStrip, capacitor,
-    missileWarning, weaponGroups = unpack(elements)
+local speedTape, shipPanel, travelDrive, travelInfo, zoneLine, cameraLabel, aimReticle, heatWarning, fleetStrip,
+    capacitor, missileWarning, weaponGroups = unpack(elements)
 -- The sensor's elements, with the flight HUD while the sensor feed is filled: the radar, the target
 -- panel and what marks contacts in your view (UIComponent.SensorHud)
 local sensorHud = UIComponent.SensorHud { scale = elementScale, visible = flightHudVisible }
@@ -399,6 +399,7 @@ InGame:addContent(shipPanel)
 InGame:addContent(sensorHud)
 InGame:addContent(scenarioHud)
 InGame:addContent(dockLine)
+InGame:addContent(travelDrive)
 InGame:addContent(travelInfo)
 InGame:addContent(zoneLine)
 InGame:addContent(scenarioText)

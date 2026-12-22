@@ -23,10 +23,190 @@ use crate::system::*;
 const OCCLUSION_SDF_SAMPLES: u64 = 1024;
 
 /// Shader steps (output texels times the work of each) one GPU submission of a
-/// mesh bake may hold. A bake of a big hull is billions of steps: in one
-/// submission the GPU can cut it off partway, and the texels it never reached
-/// keep whatever the memory held before.
-const BAKE_STEPS_PER_SUBMIT: u64 = 1 << 28;
+/// mesh bake may hold, so other work gets its turn between them.
+const BAKE_STEPS_PER_SUBMIT: u64 = 1 << 25;
+
+/// About the most shader steps one texel of the occlusion bake may take. The GPU
+/// can't stop inside a texel to let other work in: one that runs too long counts
+/// as a hang, however few texels are drawn with it. The GPU is then restarted,
+/// the texels in hand keep whatever the memory held before, and after a few of
+/// them macOS ignores all else the game draws, without an error. A vertex that
+/// costs more is summed over several texels (`parts_of`).
+const BAKE_STEPS_PER_TEXEL: usize = 2048;
+
+/// The largest side of a bake's output.
+const BAKE_OUTPUT_SIDE: usize = 8192;
+
+/// The triangles in a cluster of a mesh's occluders (`occluders`), and how many
+/// times its reach a cluster must be away to count as one (`kMembers` and
+/// `kNear` in `fragment/compute/occlusion`).
+const CLUSTER_MEMBERS: usize = 32;
+const CLUSTER_NEAR: f32 = 3.0;
+
+/// The vertices the occlusion bake's cost is measured at (`cost_of`).
+const COST_SAMPLES: usize = 256;
+
+/// A triangle as the ambient occlusion bake sees it: a disc of its area (over
+/// pi) at its middle.
+#[derive(Clone, Copy)]
+struct Surfel {
+    p: Vec3,
+    area: f32,
+    n: Vec3,
+}
+
+impl Surfel {
+    const NONE: Surfel = Surfel {
+        p: Vec3::ZERO,
+        area: 0.0,
+        n: Vec3::X,
+    };
+}
+
+/// A run of `CLUSTER_MEMBERS` surfels: their middle, average area and mean
+/// normal, and how far they reach from the middle.
+#[derive(Clone, Copy)]
+struct Cluster {
+    p: Vec3,
+    area: f32,
+    n: Vec3,
+    reach: f32,
+}
+
+/// Orders `surfels` so each run of `CLUSTER_MEMBERS` lies close together, by
+/// halving them across their longest side.
+fn gather(surfels: &mut [Surfel]) {
+    if surfels.len() <= CLUSTER_MEMBERS {
+        return;
+    }
+    let (lo, hi) = surfels.iter().fold((Vec3::MAX, Vec3::MIN), |(lo, hi), s| {
+        (lo.min(s.p), hi.max(s.p))
+    });
+    let size = hi - lo;
+    let axis = if size.x >= size.y && size.x >= size.z {
+        0
+    } else if size.y >= size.z {
+        1
+    } else {
+        2
+    };
+    // Half of them, in whole clusters.
+    let half = surfels.len().div_ceil(CLUSTER_MEMBERS).div_ceil(2) * CLUSTER_MEMBERS;
+    let half = half.min(surfels.len() - 1);
+    surfels.select_nth_unstable_by(half, |a, b| a.p[axis].total_cmp(&b.p[axis]));
+    let (left, right) = surfels.split_at_mut(half);
+    gather(left);
+    gather(right);
+}
+
+/// A mesh's triangles in clusters that lie close together and face alike (so
+/// the two sides of a wall don't cancel out), each filled up to
+/// `CLUSTER_MEMBERS` with surfels of no area.
+fn occluders(surfels: Vec<Surfel>) -> (Vec<Cluster>, Vec<Surfel>) {
+    let mut facing: [Vec<Surfel>; 6] = Default::default();
+    for s in surfels.into_iter().filter(|s| s.area > 0.0) {
+        let a = s.n.abs();
+        let axis = if a.x >= a.y && a.x >= a.z {
+            0
+        } else if a.y >= a.z {
+            1
+        } else {
+            2
+        };
+        facing[axis * 2 + usize::from(s.n[axis] < 0.0)].push(s);
+    }
+    let mut members = Vec::new();
+    for side in &mut facing {
+        gather(side);
+        members.append(side);
+        members.resize(
+            members.len().next_multiple_of(CLUSTER_MEMBERS),
+            Surfel::NONE,
+        );
+    }
+    let clusters = members
+        .chunks_exact(CLUSTER_MEMBERS)
+        .map(|run| {
+            let area: f32 = run.iter().map(|s| s.area).sum();
+            let p = run.iter().map(|s| s.p * s.area).sum::<Vec3>() / area;
+            let n = run.iter().map(|s| s.n * s.area).sum::<Vec3>() / area;
+            let reach = run
+                .iter()
+                .filter(|s| s.area > 0.0)
+                .map(|s| s.p.distance(p) + s.area.sqrt())
+                .fold(0.0, f32::max);
+            Cluster {
+                p,
+                area: area / CLUSTER_MEMBERS as f32,
+                n,
+                reach,
+            }
+        })
+        .collect();
+    (clusters, members)
+}
+
+/// The shader steps a vertex of the occlusion bake costs: on average, and the
+/// most, over `COST_SAMPLES` of `vertices`. One for each cluster, and one more for
+/// each member of those near it.
+fn cost_of(vertices: &[Vertex], clusters: &[Cluster]) -> (usize, usize) {
+    let (mut sum, mut most, mut count) = (0, 0, 0);
+    for v in vertices
+        .iter()
+        .step_by((vertices.len() / COST_SAMPLES).max(1))
+    {
+        let near = clusters
+            .iter()
+            .filter(|c| c.p.distance_squared(v.p) <= (CLUSTER_NEAR * c.reach).powi(2))
+            .count();
+        let steps = clusters.len() + near * CLUSTER_MEMBERS;
+        sum += steps;
+        most = most.max(steps);
+        count += 1;
+    }
+    (sum / count.max(1), most)
+}
+
+/// Over how many texels a vertex that costs up to `most` steps is summed, so
+/// that none takes more than about `BAKE_STEPS_PER_TEXEL`, in an output `side`
+/// texels wide with a square of them for each part.
+fn parts_of(most: usize, side: usize) -> usize {
+    most.div_ceil(BAKE_STEPS_PER_TEXEL)
+        .clamp(1, (BAKE_OUTPUT_SIDE / side).max(1))
+}
+
+/// The occlusion baked at each vertex from the `parts` squares of `side` by
+/// `side` texels in `result`, each holding its share of the vertex's sum `t` as
+/// 1 / (1 + t) (`fragment/compute/occlusion`). Not a number where a share is none:
+/// 0 or a stray value, which a texel that was never drawn holds.
+fn summed(result: &[f32], side: usize, parts: usize) -> Vec<f32> {
+    let texels = side * side;
+    (0..texels)
+        .map(|i| {
+            let total: f32 = (0..parts)
+                .map(|part| match result.get(part * texels + i) {
+                    Some(&share) if share > 0.0 && share <= 1.0 => 1.0 / share - 1.0,
+                    _ => f32::NAN,
+                })
+                .sum();
+            (-2.0 * total.sqrt()).exp()
+        })
+        .collect()
+}
+
+/// The side of the smallest square texture of `count` texels.
+fn square_side(count: usize) -> usize {
+    ((count as f64).sqrt().ceil() as usize).max(1)
+}
+
+/// A square RGBA32F texture of `values`, and its side.
+fn data_texture(r: &mut Renderer, mut values: Vec<Vec4>) -> (Tex2D, usize) {
+    let dim = square_side(values.len());
+    values.resize(dim * dim, Vec4::ZERO);
+    let mut tex = Tex2D::new(r, dim as i32, dim as i32, TexFormat::RGBA32F);
+    tex.set_data(r, &values, PixelFormat::RGBA, DataFormat::Float);
+    (tex, dim)
+}
 
 /// The steps of the band a bake measures the GPU's rate with (`measure_rate`):
 /// enough that the fixed cost of handing a band over and waiting for it (a
@@ -337,6 +517,9 @@ pub struct MeshBakeJob {
     mesh: Mesh,
     bands: BakeBands,
     output: Tex2D,
+    /// The side of a part of the output, and how many there are (`summed`).
+    side: usize,
+    parts: usize,
     /// The textures the pass samples, alive while it runs.
     _inputs: Vec<Tex2D>,
     /// The read of the result, once every band is drawn.
@@ -349,7 +532,7 @@ impl MeshBakeJob {
     fn store(&mut self, result: &[f32]) {
         store_bake(
             &mut self.mesh.shared.as_mut().vertex,
-            result,
+            &summed(result, self.side, self.parts),
             "ambient occlusion",
         );
         self.done = true;
@@ -1205,76 +1388,79 @@ impl Mesh {
         let mesh = self.clone();
         let this = &mut *self.shared.as_mut();
 
-        let s_dim = f64::ceil(f64::sqrt((this.index.len() / 3) as f64)) as usize;
-        let v_dim = f64::ceil(f64::sqrt(this.vertex.len() as f64)) as usize;
-        let surfels = s_dim * s_dim;
-        let vertices = v_dim * v_dim;
-        let buf_size = usize::max(surfels, vertices);
+        let surfels = this
+            .index
+            .chunks_exact(3)
+            .map(|t| {
+                let [a, b, c] = [t[0], t[1], t[2]].map(|i| this.vertex[i as usize].p);
+                let normal = Vec3::cross(c - a, b - a);
+                let length = normal.length();
+                Surfel {
+                    p: (a + b + c) / 3.0,
+                    area: 0.5 * length / std::f32::consts::PI,
+                    n: if length > 1e-6 {
+                        normal / length
+                    } else {
+                        Vec3::X
+                    },
+                }
+            })
+            .collect();
+        let (clusters, members) = occluders(surfels);
+        let (cost, most) = cost_of(&this.vertex, &clusters);
 
-        let mut point_buffer = vec![Vec4::ZERO; buf_size];
-        let mut normal_buffer = vec![Vec4::ZERO; buf_size];
+        let points = clusters.iter().map(|c| c.p.extend(c.area)).collect();
+        let normals = clusters.iter().map(|c| c.n.extend(c.reach)).collect();
+        let (tex_cpoints, c_dim) = data_texture(r, points);
+        let (tex_cnormals, _) = data_texture(r, normals);
+        let points = members.iter().map(|s| s.p.extend(s.area)).collect();
+        let normals = members.iter().map(|s| s.n.extend(0.0)).collect();
+        let (tex_spoints, s_dim) = data_texture(r, points);
+        let (tex_snormals, _) = data_texture(r, normals);
+        let points = this.vertex.iter().map(|v| v.p.extend(0.0)).collect();
+        let normals = this.vertex.iter().map(|v| v.n.extend(0.0)).collect();
+        let (tex_vpoints, v_dim) = data_texture(r, points);
+        let (tex_vnormals, _) = data_texture(r, normals);
 
-        for i in (0..this.index.len()).step_by(3) {
-            let v1 = &this.vertex[this.index[i] as usize];
-            let v2 = &this.vertex[this.index[i + 1] as usize];
-            let v3 = &this.vertex[this.index[i + 2] as usize];
-            let mut normal = Vec3::cross(v3.p - v1.p, v2.p - v1.p);
-            let length = normal.length();
-            let area = 0.5f32 * length / std::f32::consts::PI;
-            if f64::abs(length as f64) > 1e-6f64 {
-                normal /= length;
-            } else {
-                normal = Vec3::X;
-            }
-            let center = (v1.p + v2.p + v3.p) / 3.0f32;
-            point_buffer[i / 3] = Vec4::new(center.x, center.y, center.z, area);
-            normal_buffer[i / 3] = Vec4::new(normal.x, normal.y, normal.z, 0.0f32);
-        }
-
-        let mut tex_spoints = Tex2D::new(r, s_dim as i32, s_dim as i32, TexFormat::RGBA32F);
-        let mut tex_snormals = Tex2D::new(r, s_dim as i32, s_dim as i32, TexFormat::RGBA32F);
-        tex_spoints.set_data(r, &point_buffer, PixelFormat::RGBA, DataFormat::Float);
-        tex_snormals.set_data(r, &normal_buffer, PixelFormat::RGBA, DataFormat::Float);
-
-        point_buffer.clear();
-        point_buffer.resize(buf_size as usize, Vec4::ZERO);
-        normal_buffer.clear();
-        normal_buffer.resize(buf_size as usize, Vec4::ZERO);
-        for i in 0..this.vertex.len() {
-            let v = &this.vertex[i];
-            point_buffer[i] = Vec4::new(v.p.x, v.p.y, v.p.z, 0.0);
-            normal_buffer[i] = Vec4::new(v.n.x, v.n.y, v.n.z, 0.0);
-        }
-
-        let mut tex_vpoints = Tex2D::new(r, v_dim as i32, v_dim as i32, TexFormat::RGBA32F);
-        let mut tex_vnormals = Tex2D::new(r, v_dim as i32, v_dim as i32, TexFormat::RGBA32F);
-        tex_vpoints.set_data(r, &point_buffer, PixelFormat::RGBA, DataFormat::Float);
-        tex_vnormals.set_data(r, &normal_buffer, PixelFormat::RGBA, DataFormat::Float);
-
-        let tex_output = Tex2D::new(r, v_dim as i32, v_dim as i32, TexFormat::R32F);
+        let parts = parts_of(most, v_dim);
+        let tex_output = Tex2D::new(r, v_dim as i32, (v_dim * parts) as i32, TexFormat::R32F);
 
         let shader = r.data.ao_shader.take().unwrap_or_else(|| {
             Shader::load(r, "vertex/fullscreen_ndc", "fragment/compute/occlusion")
         });
 
-        // Params { int sDim; float radius; }
-        let mut params = Vec::with_capacity(8);
+        // Params { int cDim; int sDim; int parts; float radius; }
+        let mut params = Vec::with_capacity(16);
+        params.extend_from_slice(&(c_dim as i32).to_ne_bytes());
         params.extend_from_slice(&(s_dim as i32).to_ne_bytes());
+        params.extend_from_slice(&(parts as i32).to_ne_bytes());
         params.extend_from_slice(&radius.to_ne_bytes());
         let inputs = [
+            tex_cpoints.view(),
+            tex_cnormals.view(),
             tex_spoints.view(),
             tex_snormals.view(),
             tex_vpoints.view(),
             tex_vnormals.view(),
         ];
-        let bands = BakeBands::new(r, &shader, &tex_output, &inputs, &params, surfels as u64);
+        let steps_per_texel = cost.div_ceil(parts) as u64;
+        let bands = BakeBands::new(r, &shader, &tex_output, &inputs, &params, steps_per_texel);
 
         r.data.ao_shader = Some(shader);
         MeshBakeJob {
             mesh,
             bands,
             output: tex_output,
-            _inputs: vec![tex_spoints, tex_snormals, tex_vpoints, tex_vnormals],
+            side: v_dim,
+            parts,
+            _inputs: vec![
+                tex_cpoints,
+                tex_cnormals,
+                tex_spoints,
+                tex_snormals,
+                tex_vpoints,
+                tex_vnormals,
+            ],
             result: None,
             done: false,
         }
@@ -1325,6 +1511,142 @@ mod tests {
             n: Vec3::Z,
             uv: Vec2::new(0.5, 0.25),
         }
+    }
+
+    /// What one disc adds at `p` facing `n`, and the value a sum of them bakes
+    /// to: `occluded` and the end of `fragment/compute/occlusion`.
+    fn occluded(p: Vec3, n: Vec3, s: &Surfel, radius: f32) -> f32 {
+        let r = s.p - p;
+        let d = r.length_squared() + 1e-16;
+        let r = r / d.sqrt();
+        let d = d / radius;
+        (1.0 - 1.0 / (s.area / (d * d) + 1.0).sqrt())
+            * (-r.dot(s.n)).clamp(0.0, 1.0)
+            * (4.0 * r.dot(n)).clamp(0.0, 1.0)
+    }
+
+    /// A wavy ground of `n` by `n` quads with a wall across it.
+    fn valley(n: usize) -> Vec<Surfel> {
+        let step = 2.0 / n as f32;
+        let mut surfels = Vec::new();
+        for i in 0..n {
+            for j in 0..n {
+                let (x, y) = (i as f32 * step - 1.0, j as f32 * step - 1.0);
+                let n = Vec3::new(-0.9 * (6.0 * x).cos(), 0.0, 1.0).normalize();
+                let z = 0.15 * (6.0 * x).sin();
+                let area = step * step / std::f32::consts::PI;
+                surfels.push(Surfel {
+                    p: Vec3::new(x, y, z),
+                    area,
+                    n,
+                });
+                let p = Vec3::new(0.4, x, 0.5 * (y + 1.0));
+                surfels.push(Surfel {
+                    p,
+                    area: area * 0.5,
+                    n: Vec3::NEG_X,
+                });
+                surfels.push(Surfel {
+                    p,
+                    area: area * 0.5,
+                    n: Vec3::X,
+                });
+            }
+        }
+        surfels
+    }
+
+    #[test]
+    fn clusters_keep_every_occluder_and_its_facing() {
+        let surfels = valley(40);
+        let area: f32 = surfels.iter().map(|s| s.area).sum();
+        let count = surfels.len();
+        let (clusters, members) = occluders(surfels);
+        assert_eq!(members.len(), clusters.len() * CLUSTER_MEMBERS);
+        assert_eq!(members.iter().filter(|s| s.area > 0.0).count(), count);
+        let kept: f32 = clusters
+            .iter()
+            .map(|c| c.area * CLUSTER_MEMBERS as f32)
+            .sum();
+        assert!((kept - area).abs() < 1e-3 * area, "{kept} of {area}");
+        assert!(clusters.iter().all(|c| c.n.length() > 0.8));
+        let mean = clusters.iter().map(|c| c.reach).sum::<f32>() / clusters.len() as f32;
+        assert!(mean < 0.25, "clusters reach {mean}");
+    }
+
+    #[test]
+    fn clusters_bake_what_their_triangles_do() {
+        let surfels = valley(48);
+        let (clusters, members) = occluders(surfels.clone());
+        for radius in [0.05, 0.5] {
+            let (mut worst, mut read) = (0.0f32, 0);
+            for at in surfels.iter().step_by(37) {
+                let exact: f32 = surfels
+                    .iter()
+                    .map(|s| occluded(at.p, at.n, s, radius))
+                    .sum();
+                let mut sum = 0.0;
+                for (c, run) in clusters.iter().zip(members.chunks_exact(CLUSTER_MEMBERS)) {
+                    read += 1;
+                    if c.p.distance(at.p) > CLUSTER_NEAR * c.reach {
+                        let one = Surfel {
+                            p: c.p,
+                            area: c.area,
+                            n: c.n,
+                        };
+                        sum += CLUSTER_MEMBERS as f32 * occluded(at.p, at.n, &one, radius);
+                    } else {
+                        read += run.len();
+                        sum += run
+                            .iter()
+                            .map(|s| occluded(at.p, at.n, s, radius))
+                            .sum::<f32>();
+                    }
+                }
+                let bake = |total: f32| (-2.0 * total.sqrt()).exp();
+                worst = worst.max((bake(sum) - bake(exact)).abs());
+            }
+            let all = surfels.iter().step_by(37).len() * surfels.len();
+            assert!(worst < 0.03, "off by {worst} at radius {radius}");
+            assert!(read * 3 < all, "{read} steps of {all}");
+        }
+    }
+
+    #[test]
+    fn a_costly_vertex_is_summed_over_short_texels() {
+        let (clusters, _) = occluders(valley(96));
+        let vertices: Vec<Vertex> = valley(12)
+            .iter()
+            .map(|s| Vertex { p: s.p, ..vertex() })
+            .collect();
+        let (mean, most) = cost_of(&vertices, &clusters);
+        assert!(clusters.len() < mean && mean <= most, "{mean} of {most}");
+        let parts = parts_of(most, 400);
+        assert!(most / parts <= BAKE_STEPS_PER_TEXEL, "{most} in {parts}");
+        assert_eq!(parts_of(1, 400), 1);
+        // No taller than a texture may be.
+        assert_eq!(parts_of(usize::MAX, 400), 20);
+    }
+
+    #[test]
+    fn a_vertex_s_shares_add_up_and_a_lost_one_is_seen() {
+        let share = |t: f32| 1.0 / (1.0 + t);
+        // Two parts of a square of 4: whole, unoccluded, a share never drawn, a stray one.
+        let result = [
+            share(0.25),
+            1.0,
+            share(0.5),
+            share(0.1),
+            share(0.75),
+            1.0,
+            0.0,
+            f32::from_bits(0xfffe_060f),
+        ];
+        let baked = summed(&result, 2, 2);
+        assert!((baked[0] - (-2.0f32).exp()).abs() < 1e-6);
+        assert_eq!(baked[1], 1.0);
+        assert!(baked[2].is_nan() && baked[3].is_nan());
+        assert!(summed(&result[..5], 2, 2)[1].is_nan());
     }
 
     #[test]
