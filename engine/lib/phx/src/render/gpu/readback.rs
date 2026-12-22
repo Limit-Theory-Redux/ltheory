@@ -76,6 +76,13 @@ impl ReadbackSlot {
     fn bytes(&self) -> Vec<u8> {
         self.data.lock().map(|d| d.clone()).unwrap_or_default()
     }
+
+    fn take_bytes(&self) -> Vec<u8> {
+        self.data
+            .lock()
+            .map(|mut d| std::mem::take(&mut *d))
+            .unwrap_or_default()
+    }
 }
 
 /// The region of `view` that `x, y, w, h` (texel coordinates of the view's
@@ -161,6 +168,20 @@ impl ReadbackTicket {
         }
     }
 
+    /// Move the pixels out of the ticket without cloning (empty until `ready`,
+    /// after a failure, or if already taken). Consumes the ticket's slot once
+    /// ready.
+    pub fn take_data(&mut self) -> Bytes {
+        match &self.slot {
+            Some(slot) if !slot.is_pending() && !slot.is_failed() => {
+                let bytes = slot.take_bytes();
+                self.slot = None;
+                Bytes::from_vec(bytes)
+            }
+            _ => Bytes::from_vec(Vec::new()),
+        }
+    }
+
     pub fn get_width(&self) -> i32 {
         self.size[0] as i32
     }
@@ -234,6 +255,16 @@ mod tests {
         failed.fail();
         assert!(ticket.ready() && ticket.failed());
         assert_eq!(ticket.data().len(), 0);
+
+        let take_slot = ReadbackSlot::new();
+        let mut take_ticket = ReadbackTicket::new(take_slot.clone(), &region);
+        // Calling take_data before ready returns empty without dropping the slot.
+        assert_eq!(take_ticket.take_data().len(), 0);
+        take_slot.complete(vec![9, 8, 7, 6]);
+        assert!(take_ticket.ready() && !take_ticket.failed());
+        assert_eq!(take_ticket.take_data().as_slice(), &[9, 8, 7, 6]);
+        assert_eq!(take_ticket.take_data().len(), 0);
+        assert_eq!(take_ticket.data().len(), 0);
     }
 
     #[test]

@@ -25,6 +25,12 @@ function ReadbackTicket:failed() end
 ---@return Bytes
 function ReadbackTicket:data() end
 
+-- Move the pixels out of the ticket without cloning (empty until `ready`,
+-- after a failure, or if already taken). Consumes the ticket's slot once
+-- ready.
+---@return Bytes
+function ReadbackTicket:takeData() end
+
 ---@return integer
 function ReadbackTicket:getWidth() end
 

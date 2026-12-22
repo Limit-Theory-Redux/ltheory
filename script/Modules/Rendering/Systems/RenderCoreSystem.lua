@@ -222,6 +222,8 @@ local BACKDROP_BLUR_WIDTH = 6
 ---@field frameTimes number[]
 ---@field lumSamples number[]|nil
 ---@field luts table<string, ColorLutEntry>|nil
+---@field autoExposureMid Tex2D|nil
+---@field autoExposureBuffer Tex2D|nil
 ---@overload fun(self): RenderCoreSystem
 ---@overload fun(): RenderCoreSystem
 local RenderCoreSystem = Class("RenderCoreSystem", function(self)
@@ -411,6 +413,14 @@ function RenderCoreSystem:initializeBuffers()
         Tex2D.Create(bx, by, TexFormat.RGBA16F),
         Tex2D.Create(bx, by, TexFormat.RGBA16F),
     }
+    -- Dedicated auto-exposure downsample targets (no mip chains): two-stage
+    -- `filter/downsample4` from buffer0 -> 256x144 RGBA16F -> 64x36 RGBA8.
+    if not self.autoExposureMid then
+        self.autoExposureMid = Tex2D.Create(GRID_COLS * 4, GRID_ROWS * 4, TexFormat.RGBA16F)
+    end
+    if not self.autoExposureBuffer then
+        self.autoExposureBuffer = Tex2D.Create(GRID_COLS, GRID_ROWS, TexFormat.RGBA8)
+    end
 end
 
 function RenderCoreSystem:registerPasses()
@@ -1460,12 +1470,13 @@ end
 
 --- Auto-exposure measurement (render API v2, S8). Resolves the readback that
 --- is in flight, if it has finished, into `autoExposure.target`, then starts
---- the next one: mip chain of buffer0, then one `readAsync` of a small mip
---- (~512 px at most, at least mip 2). The read takes a few frames, so
---- `target` lags the picture by that much and nothing here ever waits for the
---- GPU. The statistics are the same as when 128 pixels were read one by one
---- (`Tex2D:sample`): log-average of random luminance samples of the mip, the
---- brightest 35% ignored, capped per sample, through an RGBA8 read.
+--- the next one: two-stage `filter/downsample4` from buffer0 into a dedicated
+--- 64x36 RGBA8 target (`autoExposureBuffer`), then one `readAsync` of mip 0.
+--- The read takes a few frames, so `target` lags the picture by that much and
+--- nothing here ever waits for the GPU. The statistics are the same as when
+--- 128 pixels were read one by one (`Tex2D:sample`): log-average of luminance
+--- samples over the 64x36 grid, the brightest 35% ignored, capped per sample,
+--- through an RGBA8 read.
 ---
 --- Deterministic captures (`MERIDIAN_CAPTURE`, fixed time step) take each
 --- measurement exactly `CAPTURE_READBACK_FRAMES` frames after starting it,
@@ -1485,7 +1496,7 @@ function RenderCoreSystem:updateAutoExposureTarget(settings, dt)
     end
     if ticket and resolve then
         local w, h = ticket:getWidth(), ticket:getHeight()
-        local bytes = ticket:data()
+        local bytes = ticket:takeData()
         ticket:free()
         ae.ticket = nil
         if bytes:getSize() >= w * h * 4 then
@@ -1495,21 +1506,26 @@ function RenderCoreSystem:updateAutoExposureTarget(settings, dt)
 
     if not ae.ticket then
         local src = self.buffers[Enums.BufferName.buffer0]
-        src:genMipmap()
+        local mid = self.autoExposureMid
+        local dst = self.autoExposureBuffer
+        if not mid or not dst then return end
 
-        -- Strong downsampling
-        local targetMipSize = 512
-        local mip = 0
-        local size = src:getSize()
-        while size.x > targetMipSize or size.y > targetMipSize do
-            mip = mip + 1
-            size.x = math.floor(size.x / 2)
-            size.y = math.floor(size.y / 2)
-        end
-        mip = math.max(mip, 2)
+        local shader = Cache.Shader('fullscreen_ndc', 'filter/downsample4')
+        local pipeline = Pipelines.get(shader, FullscreenState)
 
-        local smallSize = src:getSizeLevel(mip)
-        ae.ticket = Renderer:readAsync(src:mipView(mip), 0, 0, math.floor(smallSize.x), math.floor(smallSize.y), TexFormat.RGBA8)
+        local pass1 = Renderer:beginPass(self:colorPassDesc('Post.AutoExposure.downsample1', mid, 0, false))
+        pass1:setPipeline(pipeline)
+        pass1:setInputs(src:mipView(self.level or 0), Samplers.LinearClamp)
+        pass1:drawFullscreen()
+        pass1:finish()
+
+        local pass2 = Renderer:beginPass(self:colorPassDesc('Post.AutoExposure.downsample2', dst, 0, false))
+        pass2:setPipeline(pipeline)
+        pass2:setInputs(mid:mipView(0), Samplers.LinearClamp)
+        pass2:drawFullscreen()
+        pass2:finish()
+
+        ae.ticket = Renderer:readAsync(dst:mipView(0), 0, 0, GRID_COLS, GRID_ROWS, TexFormat.RGBA8)
         ae.ticketAge = 0
     end
 end
