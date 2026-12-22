@@ -218,7 +218,7 @@ function Relief:post(game, fields)
     self.appeals[#self.appeals + 1] = a
     local system = game.galaxy and game.galaxy.systems[a.systemId]
     require("Modules.Economy.Managers.MarketNews"):post(game, a.systemId, string.format("Relief appeal from %s in %s: %s.",
-        a.label, system and system.name or "?", Relief.title(a)), Relief.KIND_COLORS[a.kind])
+        a.label, system and system.name or "?", Relief.title(a)), Relief.KIND_COLORS[a.kind], true)
     return a
 end
 
@@ -477,7 +477,7 @@ local function close(game, a)
             math.floor(mine * 100 + 0.5)), { 0.45, 0.95, 0.6 })
     else
         require("Modules.Economy.Managers.MarketNews"):post(game, a.systemId,
-            string.format("The relief appeal at %s, %s, has been met by others.", a.label, where), { 0.7, 0.7, 0.7 })
+            string.format("The relief appeal at %s, %s, has been met by others.", a.label, where), { 0.7, 0.7, 0.7 }, true)
     end
 end
 
