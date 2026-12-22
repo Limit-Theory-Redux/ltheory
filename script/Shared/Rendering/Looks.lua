@@ -13,51 +13,57 @@ local PLAYER_FIELDS = {
     },
 }
 
----@type { [1]: table<string, TableVal>, [2]: string, [3]: TableVal }[]|nil
+---@alias LookConfigValue number|boolean|string|LookConfigTable
+---@alias LookConfigTable table<string|integer, LookConfigValue>
+---@alias LookPreset table<string, LookConfigTable>
+---@alias LookDefaultEntry { [1]: LookConfigTable, [2]: string, [3]: LookConfigValue }
+
+---@type LookDefaultEntry[]|nil
 local defaults = nil
 ---@type string|nil
 local current = nil
 
 ---@param section string
----@param config table<string, TableVal>
----@param values table<string, TableVal>
----@param fn fun(config: table<string, TableVal>, key: string, value: TableVal, path: string)
+---@param config LookConfigTable
+---@param values LookConfigTable
+---@param fn fun(config: LookConfigTable, key: string, value: LookConfigValue, path: string)
 ---@param prefix string?
 local function eachField(section, config, values, fn, prefix)
     for key, value in pairs(values) do
-        local path = prefix and (prefix .. "." .. key) or key
+        local keyStr = tostring(key)
+        local path = prefix and (prefix .. "." .. keyStr) or keyStr
         local own = config[key]
         if own == nil then
             Log.Warn("Looks: %s.%s is not in the config, skipped", section, path)
         elseif PLAYER_FIELDS[section] and PLAYER_FIELDS[section][path] then
             Log.Warn("Looks: %s.%s is a player setting, skipped", section, path)
-        elseif type(value) == "table" and (value --[[@as table<TableKey, TableVal>]])[1] == nil and type(own) == "table" then
-            eachField(section, own --[[@as table<string, TableVal>]], value --[[@as table<string, TableVal>]], fn, path)
+        elseif type(value) == "table" and value[1] == nil and type(own) == "table" then
+            eachField(section, own, value, fn, path)
         else
-            fn(config, key, value, path)
+            fn(config, keyStr, value, path)
         end
     end
 end
 
----@param look table<string, table<string, TableVal>>
----@param fn fun(config: table<string, TableVal>, key: string, value: TableVal, path: string)
+---@param look LookPreset
+---@param fn fun(config: LookConfigTable, key: string, value: LookConfigValue, path: string)
 local function eachLookField(look, fn)
-    local renderCfg = Config.render --[[@as table<string, TableVal>]]
+    local renderCfg = Config.render --[[@as table<string, LookConfigValue>]]
     for section, values in pairs(look) do
         local config = renderCfg[section]
         if type(config) == "table" then
-            eachField(section, config --[[@as table<string, TableVal>]], values, fn)
+            eachField(section, config, values, fn)
         end
     end
 end
 
----@return { [1]: table<string, TableVal>, [2]: string, [3]: TableVal }[]
+---@return LookDefaultEntry[]
 local function readDefaults()
-    ---@type { [1]: table<string, TableVal>, [2]: string, [3]: TableVal }[]
+    ---@type LookDefaultEntry[]
     local list = {}
-    ---@type table<table<string, TableVal>, table<string, boolean>>
+    ---@type table<LookConfigTable, table<string, boolean>>
     local seen = {}
-    local presets = Config.render.looks.presets --[[@as table<string, table<string, table<string, TableVal>>>]]
+    local presets = Config.render.looks.presets --[[@as table<string, LookPreset>]]
     for _, look in pairs(presets) do
         eachLookField(look, function(config, key)
             seen[config] = seen[config] or {}
@@ -75,7 +81,7 @@ end
 ---@param name string|nil
 function Looks.apply(name)
     local cfg = Config.render.looks
-    local presets = cfg.presets --[[@as table<string, table<string, table<string, TableVal>>>]]
+    local presets = cfg.presets --[[@as table<string, LookPreset>]]
     if not name or not presets[name] then
         if name ~= nil then
             Log.Warn("Looks: no look '%s', using '%s'", tostring(name), cfg.default)

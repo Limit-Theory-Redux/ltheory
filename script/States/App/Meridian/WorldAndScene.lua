@@ -868,9 +868,9 @@ function Meridian:armedConstruction(construction)
         return nil
     end
     if #turrets == #(construction.turrets or {}) then return construction end
-    ---@type table<string, TableValue>
+    ---@type table<string, TableVal>
     local armed = {}
-    for key, value in pairs(construction --[[@as table<string, TableValue>]]) do armed[key] = value end
+    for key, value in pairs(construction --[[@as table<string, TableVal>]]) do armed[key] = value end
     armed.turrets = turrets
     armed.turretsById = turretsById
     armed.mountIds = mountIds

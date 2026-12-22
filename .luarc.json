@@ -84,7 +84,8 @@
         "param-type-mismatch": "Any",
         "return-type-mismatch": "Any",
         "undefined-field": "Any",
-        "unnecessary-assert": "Any"
+        "unnecessary-assert": "Any",
+        "unnecessary-if": "Any"
     },
     "diagnostics.disable": [],
     "diagnostics.severity": {
@@ -146,6 +147,7 @@
         "invisible": "Error",
         "missing-global-doc": "Error",
         "global-element": "Error",
-        "unnecessary-assert": "Error"
+        "unnecessary-assert": "Error",
+        "unnecessary-if": "Error"
     }
 }
