@@ -971,13 +971,22 @@ function Meridian:onCombatKill(event)
     end
     local economy = Config.game.economy
     if Factions.isHostile(Factions.here(economy.bountyIssuer), record.faction) then
-        local bounty = economy.bounties[record.role] or economy.defaultBounty
+        local baseBounty = economy.bounties[record.role] or economy.defaultBounty
         local Renown = require("Modules.NPC.Renown")
-        bounty = math.floor(bounty * Renown:payout() + 0.5)
+        local now = self.simTime or 0
+        local _, hostility = self:currentHostility()
+        local streakCount = Renown:recordStreakKill(now)
+        local totalMult, streakMult = Renown:bountyMultiplier(hostility, now)
+        local bounty = math.floor(baseBounty * totalMult + 0.5)
         PlayerWallet:add(bounty, "Bounty: " .. record.label)
         Renown:kill()
-        self:logMessage(string.format("%s destroyed: bounty +%s", record.label, PlayerWallet.format(bounty)),
+        local streakPct = math.floor((streakMult - 1) * 100 + 0.5)
+        local streakTag = streakPct > 0
+            and string.format(" (streak x%d +%d%%)", streakCount, streakPct)
+            or ""
+        self:logMessage(string.format("%s destroyed: bounty +%s%s", record.label, PlayerWallet.format(bounty), streakTag),
             { 1.0, 0.85, 0.35 })
+        ContractBoard:onPirateKilled(self, record)
     else
         self:notify(record.label .. " destroyed", { 0.9, 0.9, 0.9 })
     end
