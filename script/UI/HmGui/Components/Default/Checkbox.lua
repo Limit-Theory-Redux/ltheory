@@ -104,7 +104,7 @@ function Checkbox.new(_, args)
         end
 
         -- no need for an if check, since we always have a default defined
-        Gui:text(self.state.title(), Cache.Font(self.state.font().name, self.state.font().size) --[[@as Font]], self.state.color().text)
+        Gui:text(self.state.title(), Cache.Font(self.state.font().name, self.state.font().size), self.state.color().text)
         Gui:setAlignment(self.state.textAlign()[1], self.state.textAlign()[2])
 
         Gui:spacer()

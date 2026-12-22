@@ -141,7 +141,7 @@ end
 ---@param name string|nil
 ---@return Font
 local function font(size, name)
-    return Cache.Font(name or "Roboto", size) --[[@as Font]]
+    return Cache.Font(name or "Roboto", size)
 end
 
 --- A text in a column of fixed width, aligned in it. The width is on a

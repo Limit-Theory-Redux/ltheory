@@ -42,7 +42,7 @@ local states = setmetatable({}, { __mode = 'k' })
 ---@param _mt FfiMetatable<SceneList>
 function onDef_SceneList(t, _mt)
     t.Create = function()
-        local list = assert(Core.ManagedObject(libphx.SceneList_Create(), libphx.SceneList_Free)) --[[@as SceneList]]
+        local list = assert(Core.ManagedObject(libphx.SceneList_Create(), libphx.SceneList_Free))
         states[list] = { count = 0, items = {}, blends = {}, entities = {}, fns = {} }
         return list
     end

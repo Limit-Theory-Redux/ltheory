@@ -36,7 +36,6 @@ GameState.render = {
     fullscreen          = Config.render.general.fullscreen,
     fullscreenExclusive = Config.render.general.fullscreenExclusive,
     gameWindow          = nil,
-    gameView            = nil,
     resX                = Config.render.window.defaultResX,
     resY                = Config.render.window.defaultResY,
     presentMode         = Config.render.general.presentMode,
@@ -127,7 +126,6 @@ GameState.player = {
 
     currentControl       = Config.ui.general.defaultControl,
 
-    currentShip          = nil,
     shipHull             = Enums.ShipHulls.Solo,
     weaponGroup          = 1,
 
@@ -144,8 +142,6 @@ GameState.player = {
 
 GameState.world = {
     -- TODO: World related states here later (system state, ai, economy etc)
-    currentUniverse = nil,
-    currentSystem = nil,
 }
 
 GameState.gen = {

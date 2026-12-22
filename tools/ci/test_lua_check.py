@@ -1150,6 +1150,7 @@ class NoUnknown(unittest.TestCase):
             mock.patch.object(lc, "check_any_annotations", return_value=[]),
             mock.patch.object(lc, "check_bare_functions", return_value=[]),
             mock.patch.object(lc, "check_exact_classes", return_value=[]),
+            mock.patch.object(lc, "check_runtime_casts", return_value=[]),
             mock.patch.object(lc, "check_luarc_globals", return_value=[]),
             mock.patch.object(lc, "check_namespace_sync", return_value=[]),
             mock.patch.object(lc.no_unknown, "load_baseline", return_value={}),
@@ -1183,6 +1184,7 @@ class NoUnknown(unittest.TestCase):
             mock.patch.object(lc, "check_any_annotations", return_value=[]),
             mock.patch.object(lc, "check_bare_functions", return_value=[]),
             mock.patch.object(lc, "check_exact_classes", return_value=[]),
+            mock.patch.object(lc, "check_runtime_casts", return_value=[]),
             mock.patch.object(lc, "check_luarc_globals", return_value=[]),
             mock.patch.object(lc, "check_namespace_sync", return_value=[]),
             mock.patch.object(lc.no_unknown, "load_baseline", return_value={}),
@@ -1464,6 +1466,47 @@ class GlobalNamespaceSync(unittest.TestCase):
 
     def test_repo_namespaces_are_in_sync(self):
         self.assertEqual(lc.check_namespace_sync(), [])
+
+
+class RuntimeCasts(unittest.TestCase):
+    def test_scans_runtime_as_full_cast_and_tools_broad_as(self):
+        src = "\n".join([
+            "local a = x --[[@as Foo]]",
+            "---@cast a Bar",
+            "---@cast a -nil",
+            "---@cast a -?",
+            "---@cast a -nil, -false",
+            'local s = "--[[@as Foo]]"',
+            "-- comment --[[@as Foo]]",
+        ])
+        self.assertEqual(
+            [(h.kind, h.line) for h in lc.runtime_casts.scan(src, "script/Foo.lua")],
+            [("as", 1), ("cast", 2)],
+        )
+        tools_src = "\n".join([
+            "local mock = {} --[[@as Entity]]",
+            "local bag = t --[[@as table<string, TableVal>]]",
+            "local bag2 = t --[[@as table<string, unknown>?]]",
+            "---@cast mock Entity",
+            "---@cast mock -nil",
+        ])
+        self.assertEqual(
+            [(h.kind, h.line) for h in lc.runtime_casts.scan(tools_src, "tools/test-foo.lua")],
+            [("broad-as", 2), ("broad-as", 3), ("cast", 4)],
+        )
+
+    def test_update_cast_baseline_allows_decrease_and_blocks_increase(self):
+        hit = lc.runtime_casts.RuntimeCast(1, 15, "as", "local a = x --[[@as Foo]]")
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = Path(tmpdir) / "runtime_casts.json"
+            self.assertEqual(lc.update_cast_baseline({"script/A.lua": [hit, hit]}, baseline_path=path), 0)
+            self.assertEqual(lc.runtime_casts.load_baseline(path), {"script/A.lua": 2})
+            self.assertEqual(
+                lc.update_cast_baseline({"script/A.lua": [hit, hit], "script/B.lua": [hit]}, baseline_path=path),
+                1,
+            )
+            self.assertEqual(lc.update_cast_baseline({"script/A.lua": [hit]}, baseline_path=path), 0)
+            self.assertEqual(lc.runtime_casts.load_baseline(path), {"script/A.lua": 1})
 
 
 if __name__ == "__main__":

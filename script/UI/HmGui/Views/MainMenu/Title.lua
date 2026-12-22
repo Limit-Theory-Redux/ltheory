@@ -213,7 +213,7 @@ local textContainer = UIComponent.Container {
             Gui:setFixedSize(8 * sc, 8 * sc)
             Gui:circle(E.alpha(C.teal, textOpacity), false)
             Gui:endContainer()
-            Gui:text("P R E S S   A N Y   K E Y   T O   C O N T I N U E", Cache.Font("RobotoMedium", math.floor(13 * sc + 0.5)) --[[@as Font]],
+            Gui:text("P R E S S   A N Y   K E Y   T O   C O N T I N U E", Cache.Font("RobotoMedium", math.floor(13 * sc + 0.5)),
                 E.alpha(C.text, textOpacity))
             Gui:endContainer()
         end }
@@ -228,7 +228,7 @@ local versionContainer = UIComponent.Container {
     layoutType = GuiLayoutType.Vertical,
     contents = {
         UIComponent.RawInput { fn = function()
-            Gui:text("v" .. tostring(Config.gameVersion), Cache.Font("FiraMono", 13) --[[@as Font]], C.dim)
+            Gui:text("v" .. tostring(Config.gameVersion), Cache.Font("FiraMono", 13), C.dim)
         end }
     }
 }
