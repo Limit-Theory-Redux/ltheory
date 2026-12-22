@@ -279,7 +279,6 @@
 ---@field public HmGui_ContainerSize fun(p1: HmGui|ffi.cdata*): Vec2f
 ---@field public HmGui_DefineLook fun(p1: HmGui|ffi.cdata*, look: string|ffi.cdata*)
 ---@field public HmGui_Draw fun(p1: HmGui|ffi.cdata*, r: Renderer|ffi.cdata*)
----@field public HmGui_DumpWidgets fun(p1: HmGui|ffi.cdata*)
 ---@field public HmGui_ElementSize fun(p1: HmGui|ffi.cdata*): Vec2f
 ---@field public HmGui_EndContainer fun(p1: HmGui|ffi.cdata*)
 ---@field public HmGui_EndGui fun(p1: HmGui|ffi.cdata*, r: Renderer|ffi.cdata*, input: Input|ffi.cdata*)

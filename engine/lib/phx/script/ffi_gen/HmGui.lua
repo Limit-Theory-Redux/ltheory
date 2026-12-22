@@ -115,7 +115,6 @@ function Loader.defineType()
             void  HmGui_SetChildrenAlignment           (HmGui const*, AlignHorizontal h, AlignVertical v);
             void  HmGui_SetChildrenHorizontalAlignment (HmGui const*, AlignHorizontal align);
             void  HmGui_SetChildrenVerticalAlignment   (HmGui const*, AlignVertical align);
-            void  HmGui_DumpWidgets                    (HmGui const*);
         ]]
     end
 
@@ -227,7 +226,6 @@ function Loader.defineType()
                 setChildrenAlignment           = libphx.HmGui_SetChildrenAlignment,
                 setChildrenHorizontalAlignment = libphx.HmGui_SetChildrenHorizontalAlignment,
                 setChildrenVerticalAlignment   = libphx.HmGui_SetChildrenVerticalAlignment,
-                dumpWidgets                    = libphx.HmGui_DumpWidgets,
             },
         }
 

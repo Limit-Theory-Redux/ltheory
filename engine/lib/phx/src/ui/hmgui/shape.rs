@@ -395,20 +395,6 @@ impl HmGuiShape {
             renderer.shape(shape, geometry, self.color);
         }
     }
-
-    // For testing.
-    #[allow(dead_code)]
-    pub(crate) fn dump(&self, ident: usize) {
-        let ident_str = crate::ui::hmgui::IDENT.repeat(ident).to_string();
-
-        println!("{ident_str}- kind:   {:?}", self.kind);
-        println!("{ident_str}- color:  {:?}", self.color);
-        println!("{ident_str}- glow:   {}", self.glow);
-        println!("{ident_str}- fade:   {:?}", self.fade);
-        if self.kind.is_stroke() {
-            println!("{ident_str}- stroke: {:?}", self.stroke);
-        }
-    }
 }
 
 /// Multiply a look's widths (`coreWidth`, `glowWidth`, `haloWidth`, in
