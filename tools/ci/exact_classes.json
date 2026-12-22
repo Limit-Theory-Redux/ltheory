@@ -7,7 +7,7 @@
     "engine/lib/phx/script/ffi_ext/SceneList.lua": 1,
     "engine/lib/phx/script/ffi_ext/Window.lua": 1,
     "engine/lib/phx/script/meta_manual/FfiCommon.lua": 6,
-    "engine/lib/phx/script/meta_manual/FfiMetatable.lua": 5,
+    "engine/lib/phx/script/meta_manual/FfiMetatable.lua": 4,
     "engine/lib/phx/script/meta_manual/FfiStructs.lua": 3,
     "engine/lib/phx/script/meta_manual/Globals.lua": 99,
     "engine/lib/phx/script/meta_manual/Int64.lua": 2,

@@ -37,6 +37,9 @@ jobs:
     name: Python & JS tools checks
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:
+      RUFF_VERSION: "0.17.6"
+      MYPY_VERSION: "2.4.1"
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -66,12 +69,36 @@ jobs:
           done
           echo "Syntax OK: ${#js_files[@]} JavaScript files in tools/"
 
+      - name: Detect Python version
+        id: python-version
+        shell: bash
+        run: |
+          set -euo pipefail
+          py_ver="$(python3 -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")')"
+          echo "version=${py_ver}" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Python lint and typecheck tools
+        id: cache-python-tools
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/tools-venv
+          key: tools-venv-${{ runner.os }}-${{ runner.arch }}-py${{ steps.python-version.outputs.version }}-ruff${{ env.RUFF_VERSION }}-mypy${{ env.MYPY_VERSION }}-v1
+
       - name: Install Python lint and typecheck tools
         shell: bash
         run: |
           set -euo pipefail
-          python3 -m venv "${RUNNER_TEMP}/tools-venv"
-          "${RUNNER_TEMP}/tools-venv/bin/pip" install --disable-pip-version-check ruff==0.17.6 mypy==2.4.1
+          venv="${RUNNER_TEMP}/tools-venv"
+          if [[ -x "${venv}/bin/ruff" && -x "${venv}/bin/mypy" ]] \
+            && "${venv}/bin/ruff" --version \
+            && "${venv}/bin/mypy" --version; then
+            exit 0
+          fi
+          rm -rf "${venv}"
+          python3 -m venv "${venv}"
+          "${venv}/bin/pip" install --disable-pip-version-check \
+            "ruff==${RUFF_VERSION}" \
+            "mypy==${MYPY_VERSION}"
 
       - name: Lint Python files in tools/ (ruff)
         shell: bash

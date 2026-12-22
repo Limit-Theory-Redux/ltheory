@@ -64,7 +64,7 @@ function AsteroidMotion.of(a)
     return m
 end
 
----@type ffi.namespace*|nil
+---@type LibPhx|nil
 local libphx = nil
 ---@type Quat|nil
 local scratchSpin = nil

@@ -95,7 +95,7 @@ function onDef_TaskQueue_t(_t, mt)
     ---@return TableVal? value task result, or the error message string when the task failed (see errorMessage)
     ---@return string? errorMessage set when the worker function raised an error
     mt.__index.nextTaskResult = function(self, workerId)
-        local taskId, value, err = unpackTaskResult(libphx.TaskQueue_NextTaskResult(self, workerId))
+        local taskId, value, err = unpackTaskResult(libphx.TaskQueue_NextTaskResult(self, workerId) --[[@as TaskResult|nil]])
         if err ~= nil then
             return taskId, err, err
         end
@@ -104,7 +104,7 @@ function onDef_TaskQueue_t(_t, mt)
 
     -- Like nextTaskResult but waits up to timeoutMs for a result.
     mt.__index.waitTaskResult = function(self, workerId, timeoutMs)
-        local taskId, value, err = unpackTaskResult(libphx.TaskQueue_WaitTaskResult(self, workerId, timeoutMs or 0))
+        local taskId, value, err = unpackTaskResult(libphx.TaskQueue_WaitTaskResult(self, workerId, timeoutMs or 0) --[[@as TaskResult|nil]])
         if err ~= nil then
             return taskId, err, err
         end

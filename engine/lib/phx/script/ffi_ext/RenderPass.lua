@@ -20,7 +20,7 @@ function onDef_RenderPass_t(_t, mt)
     end
 
     index.setPipeline = function(self, pipeline)
-        libphx.RenderPass_SetPipeline(self, Renderer, pipeline)
+        libphx.RenderPass_SetPipeline(self, Renderer, pipeline --[[@as integer]])
     end
 
     --- `pass:setInputs(view0, sampler0, view1, sampler1, ...)`: group 3
@@ -29,12 +29,12 @@ function onDef_RenderPass_t(_t, mt)
         local n = select('#', ...)
         for i = 1, n, 2 do
             local view, sampler = select(i, ...)
-            libphx.RenderPass_SetInput(self, Renderer, (i - 1) / 2, view, sampler)
+            libphx.RenderPass_SetInput(self, Renderer, (i - 1) / 2, view, sampler --[[@as integer]])
         end
     end
 
     index.setInput = function(self, slot, view, sampler)
-        libphx.RenderPass_SetInput(self, Renderer, slot, view, sampler)
+        libphx.RenderPass_SetInput(self, Renderer, slot, view, sampler --[[@as integer]])
     end
 
     index.clearInput = function(self, slot)
@@ -94,6 +94,6 @@ function onDef_RenderPass_t(_t, mt)
             pointerType = ffi.typeof('$ *', T)
             pointerTypes[T] = pointerType
         end
-        return ffi.cast(pointerType, libphx.RenderPass_Alloc(self, Renderer, ffi.sizeof(T))) --[[@as ShaderParams]]
+        return ffi.cast(pointerType, libphx.RenderPass_Alloc(self, Renderer, ffi.sizeof(T) --[[@as integer]])) --[[@as ShaderParams]]
     end
 end
