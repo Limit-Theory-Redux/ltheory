@@ -7,7 +7,7 @@ Replacing them with concrete `---@class` records, unions, or `---@generic`
 parameters restores static checking.
 
 This module reuses the type-span and string-masking parser from
-`tools/ci/any_annotations.py` so prose comments and quoted string literal types
+`tools/ci/_lua_ratchet.py` so prose comments and quoted string literal types
 are ignored.
 
 Existing occurrences are tracked per file in `catchall_aliases.json` as a
@@ -18,14 +18,26 @@ and a file whose count drops must have its baseline lowered with
 
 from __future__ import annotations
 
-import json
 import re
 from dataclasses import dataclass
 from pathlib import Path
 
-import any_annotations
+from _lua_ratchet import (
+    RatchetResult,
+    count_by_file,
+    load_baseline as _load_baseline,
+    ratchet,
+    scan_token,
+    write_baseline as _write_baseline,
+)
 
 BASELINE_PATH = Path(__file__).resolve().parent / "catchall_aliases.json"
+_BASELINE_COMMENT = (
+    "Catch-all alias annotations (`TableVal`, `TableKey`, `TableValue`) per file, "
+    "from before the rule (tools/ci/catchall_aliases.py). Counts only go down: "
+    "replace them with concrete `---@class` records, unions, or `---@generic` "
+    "parameters, then run python3 tools/ci/lua_check.py --update-catchall-alias-baseline"
+)
 
 _CATCHALL_ALIAS_RE = re.compile(r"(?<![\w.])(?:TableVal|TableKey|TableValue)(?![\w.])")
 
@@ -42,46 +54,25 @@ def scan(text: str) -> list[CatchallAlias]:
     """Every `---@param`, `---@return`, `---@field`, `---@type`, `---@cast`, `---@overload`, `---@alias`, or `--[[@as ...]]` using `TableVal`, `TableKey`, or `TableValue`."""
     return [
         CatchallAlias(line=line_no, col=col, tag=tag, snippet=snippet)
-        for line_no, col, tag, snippet in any_annotations.scan_token(text, _CATCHALL_ALIAS_RE)
+        for line_no, col, tag, snippet in scan_token(text, _CATCHALL_ALIAS_RE)
     ]
 
 
-def count_by_file(findings: dict[str, list[CatchallAlias]]) -> dict[str, int]:
-    return {f: len(v) for f, v in sorted(findings.items()) if v}
-
-
 def load_baseline(path: Path = BASELINE_PATH) -> dict[str, int]:
-    if not path.exists():
-        return {}
-    data = json.loads(path.read_text(encoding="utf-8"))
-    return {str(k): int(v) for k, v in data.get("files", {}).items()}
+    return _load_baseline(path)
 
 
 def write_baseline(counts: dict[str, int], path: Path = BASELINE_PATH) -> None:
-    data = {
-        "_comment": "Catch-all alias annotations (`TableVal`, `TableKey`, `TableValue`) per file, "
-                    "from before the rule (tools/ci/catchall_aliases.py). Counts only go down: "
-                    "replace them with concrete `---@class` records, unions, or `---@generic` "
-                    "parameters, then run python3 tools/ci/lua_check.py --update-catchall-alias-baseline",
-        "files": dict(sorted(counts.items())),
-    }
-    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    _write_baseline(counts, path, _BASELINE_COMMENT)
 
 
-@dataclass(frozen=True)
-class RatchetResult:
-    over: dict[str, tuple[int, int]]  # file -> (found, allowed): fails
-    stale: dict[str, tuple[int, int]]  # file -> (found, allowed) with found < allowed: fails until lowered
-
-
-def ratchet(counts: dict[str, int], baseline: dict[str, int], files: set[str] | None = None) -> RatchetResult:
-    """Compare findings with the baseline, over `files` (None: every file either names)."""
-    names = set(counts) | set(baseline) if files is None else files
-    over, stale = {}, {}
-    for f in sorted(names):
-        found, allowed = counts.get(f, 0), baseline.get(f, 0)
-        if found > allowed:
-            over[f] = (found, allowed)
-        elif found < allowed:
-            stale[f] = (found, allowed)
-    return RatchetResult(over, stale)
+__all__ = [
+    "BASELINE_PATH",
+    "CatchallAlias",
+    "RatchetResult",
+    "count_by_file",
+    "load_baseline",
+    "ratchet",
+    "scan",
+    "write_baseline",
+]

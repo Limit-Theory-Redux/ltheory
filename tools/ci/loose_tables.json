@@ -1,4 +1,0 @@
-{
-  "_comment": "Bare `table` annotations per file, from before the rule (tools/ci/loose_tables.py). Counts only go down: replace bare `table` with a `---@class`, inline record, or `table<K, V>`, then run python3 tools/ci/lua_check.py --update-loose-table-baseline",
-  "files": {}
-}
