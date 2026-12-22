@@ -14,6 +14,8 @@ local DeltaTimer = Class("DeltaTimer", function(self, name)
 end)
 
 ---@private
+---@param key string
+---@return TimerEntry
 function DeltaTimer:_get(key)
     local e = self._timers[key]
     if not e then
@@ -102,12 +104,20 @@ function DeltaTimer:isActive(key)
     return e ~= nil and not e.paused
 end
 
+---@param key string
+---@return number
 function DeltaTimer:getTotal(key)
     local e = self._timers[key]; return e and e.totalDt or 0
 end
+
+---@param key string
+---@return number
 function DeltaTimer:getFactor(key)
     local e = self._timers[key]; return e and math.min(1, e.totalDt / e.threshold) or 0
 end
+
+---@param key string
+---@return boolean
 function DeltaTimer:has(key) return self._timers[key] ~= nil end
 
 function DeltaTimer:__tostring()

@@ -110,10 +110,24 @@ def _col_of(lines: list[str], line: int) -> int:
     return len(text) - len(text.lstrip()) + 1
 
 
+def _is_meta_file(lines: list[str]) -> bool:
+    """True when the file header declares a LuaLS `---@meta` stub."""
+    for line in lines:
+        stripped = line.strip()
+        if not stripped:
+            continue
+        if stripped.startswith("---@meta") and (len(stripped) == 8 or stripped[8].isspace()):
+            return True
+        if not stripped.startswith("--"):
+            return False
+    return False
+
+
 def scan(text: str) -> list[UntypedParam]:
     """Every checkable parameter without a declared type on named functions and statement assignments."""
     code = list(tokenize(text))
     lines = text.splitlines()
+    is_meta = _is_meta_file(lines)
     found: list[UntypedParam] = []
     stack: list[str] = []
     for i, tok in enumerate(code):
@@ -160,6 +174,8 @@ def scan(text: str) -> list[UntypedParam]:
         doc = _doc_block(lines, stmt_line)
         if any(d.startswith("---@type") and "fun(" in d for d in doc):
             continue  # the whole signature is typed
+        if is_meta and any(d.startswith("---@overload") and "fun(" in d for d in doc):
+            continue  # meta stub signature is typed via overload
         typed = {m.group(1) for d in doc if (m := _PARAM_DOC_RE.match(d))}
         for p in params:
             if p == "self" or p.startswith("_") or p in typed:
