@@ -518,7 +518,7 @@ read_globals = {
     "File", "FocusType", "Font", "FrameStage", "GamepadAxis", "GamepadButton",
     "GamepadState", "GenDesc", "Guid", "GuiLayoutType", "Hash", "HmGui", "Imm",
     "InputDevice", "InputDeviceId", "InputDeviceType", "InstanceField",
-    "ContactIndex", "KeyboardButton", "KeyboardState",
+    "AimField", "ContactIndex", "KeyboardButton", "KeyboardState",
     "LoadOp", "LodMesh", "Logger", "Material", "Math", "Matrix", "MemoryReport",
     "Mesh", "MipFilter", "MouseControl", "MouseState",
     "NpcFlight", "Payload", "PayloadTable", "PayloadType", "Physics", "Pipeline",

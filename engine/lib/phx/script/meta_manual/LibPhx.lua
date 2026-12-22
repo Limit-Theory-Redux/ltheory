@@ -5,6 +5,13 @@
 ---@meta
 
 ---@class (exact) LibPhx
+---@field public AimField_Aim fun(p1: AimField|ffi.cdata*, slot: number, mountBody: RigidBody|ffi.cdata*, parentBody: RigidBody|ffi.cdata*, targetBody: RigidBody|ffi.cdata*, surface: TargetSurface|ffi.cdata*, localRot: Quat|ffi.cdata*, pointSeed: number|uint64, accuracySeed: number|uint64, inputs: ffi.cdata*, inputs_size: number|uint64, out: ffi.cdata*, out_size: number|uint64): integer
+---@field public AimField_BeginFrame fun(p1: AimField|ffi.cdata*, seed: number|uint64)
+---@field public AimField_Clear fun(p1: AimField|ffi.cdata*)
+---@field public AimField_Create fun(): ffi.cdata*
+---@field public AimField_Free fun(p1: AimField|ffi.cdata*)
+---@field public AimField_Point fun(p1: AimField|ffi.cdata*, slot: number, mountBody: RigidBody|ffi.cdata*, targetBody: RigidBody|ffi.cdata*, surface: TargetSurface|ffi.cdata*, pointSeed: number|uint64, time: number, minFacingDot: number, motionAmplitude: number, motionFrequency: number, out: ffi.cdata*, out_size: number|uint64)
+---@field public AimField_ResetSlot fun(p1: AimField|ffi.cdata*, slot: number)
 ---@field public AlignHorizontal_ToString fun(p1: number): ffi.cdata*
 ---@field public AlignVertical_ToString fun(p1: number): ffi.cdata*
 ---@field public Audio_Create fun(): ffi.cdata*

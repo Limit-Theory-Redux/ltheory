@@ -242,7 +242,7 @@ end
 ---@param tx number
 ---@param ty number
 ---@param tz number
----@param effect BeamDefinition|nil
+---@param effect BeamDefinition|ProjectileDefinition|nil
 ---@param time number
 ---@param phase number
 ---@param angleRight number

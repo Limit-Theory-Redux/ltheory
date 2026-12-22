@@ -1,3 +1,4 @@
+mod aim_field;
 mod collision_shape_type;
 mod contact_index;
 mod npc_flight;
@@ -11,6 +12,7 @@ mod shot_field;
 mod trigger;
 mod wrappers;
 
+pub use aim_field::*;
 pub use collision_shape_type::*;
 pub use contact_index::*;
 pub use npc_flight::*;

@@ -278,6 +278,7 @@ end
 ---@field mountTargetPointSeeds (integer|nil)[]
 ---@field mountTargetTrackKeys (string|nil)[]
 ---@field hasMountTargets boolean
+---@field aimField AimField|nil
 ---@field trackingBuffers WeaponTrackingBuffers|nil
 ---@field _aiCandidates (WeaponContact|AITargetRecord)[]|nil
 ---@field _aiFilteredCandidates (WeaponContact|AITargetRecord)[]|nil
@@ -446,6 +447,7 @@ local WeaponBattery = Class("WeaponBattery", function(self, construction, option
     end
     self.longestRange = longestRange
     self.engagementRange = options.engagementRange or longestRange * ENGAGEMENT_RANGE_FACTOR
+    self.aimField = (AimField and AimField.Create) and AimField.Create() or nil
     self.trackingBuffers = self:ensureTrackingBuffers(self.mountCount)
 
     -- Lazy compatibility proxy for external UI/testbed inspection of battery.trackingByMount[mountId]
