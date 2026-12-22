@@ -82,13 +82,13 @@ function Subclass(name, base, ctor)
     cls.__index = cls
     cls.__type = cls
     cls.__base = base -- for isInstance
-    cls.__tostring = (base --[[@as { __tostring?: function }]]).__tostring or defaulttostring
+    cls.__tostring = (base --[[@as { __tostring?: fun(self: unknown): string }]]).__tostring or defaulttostring
 
     -- Define the default constructor.
     -- This just invokes ctor on an instance of base() if it is not nil.
     function cls.new(...)
         ---@type table<string, unknown>
-        local self = (base --[[@as function]])()
+        local self = (base --[[@as fun(): table<string, unknown>]])()
         setmetatable(self, cls)
         if ctor then ctor(self, ...) end
         return self

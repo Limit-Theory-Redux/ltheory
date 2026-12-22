@@ -260,8 +260,11 @@ class Suppressions(unittest.TestCase):
             "local j = k --[[@as { [string]: any }]]",
             "local l = m --[[@as fun(x: any): void]]",
             "local n = o --[=[@as any|nil]=]",
+            "--[[@diagnostic disable-next-line: undefined-field]]",
+            "--[=[@diagnostic disable: unused-local]=]",
+            "--[[ @diagnostic disable-line: need-check-nil ]]",
         ])
-        self.assertEqual([line for line, _ in self.found(text)], [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11])
+        self.assertEqual([line for line, _ in self.found(text)], [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14])
         self.assertEqual(self.found("local c = d --[[@as any]]"), [(1, 17)])
         self.assertEqual(self.found("local h = i --[[@as table<string, any>]]"), [(1, 17)])
 
@@ -698,6 +701,9 @@ class BareFunctions(unittest.TestCase):
             "---@overload fun(x: number|function): Foo subclass internal",
             "---@overload fun(x: number): string, function",
             "---@alias MenuArgs { cb: function }",
+            "local a = x --[[@as function]]",
+            "local b = y --[[@as table<string, function>]]",
+            "local c = z --[=[@as { __tostring?: function }]=]",
         ])
         hits = self.scan(src)
         self.assertEqual([(tag, line) for tag, line, _ in hits], [
@@ -722,6 +728,9 @@ class BareFunctions(unittest.TestCase):
             ("overload", 19),
             ("overload", 20),
             ("alias", 21),
+            ("as", 22),
+            ("as", 23),
+            ("as", 24),
         ])
 
     def test_ignores_prose_string_literals_identifiers_and_value_union_aliases(self):
@@ -743,6 +752,11 @@ class BareFunctions(unittest.TestCase):
             "---@alias InspectVal string|number|boolean|table<unknown, unknown>|function|userdata|thread|ffi.cdata*|nil",
             "---@alias TableValue boolean|number|string|function|userdata|LuaTableValue",
             "---@alias SaveValue nil|boolean|number|string|SaveTable|function",
+            "local a = x --[[@as fun(...: unknown): unknown]]",
+            'local b = x --[[@as "function"]]',
+            "local c = x --[[@as Foo # a function note]]",
+            'local s = "--[[@as function]]"',
+            "-- comment mentioning --[[@as function]]",
             "-- plain comment mentioning function and table<string, function>",
             "--- doc prose mentioning function without a tag",
         ])
@@ -765,7 +779,7 @@ class BareFunctions(unittest.TestCase):
                 lc.bare_functions.BareFunction(9, 15, "return", "---@return function"),
             ],
             "script/New.lua": [
-                lc.bare_functions.BareFunction(3, 15, "type", "---@type function"),
+                lc.bare_functions.BareFunction(3, 15, "as", "local x = y --[[@as function]]"),
             ],
             "script/Under.lua": [
                 lc.bare_functions.BareFunction(4, 15, "field", "---@field cb function"),
@@ -792,7 +806,9 @@ class BareFunctions(unittest.TestCase):
             ("script/Cleared.lua", 1, "bare-function-baseline"),
             ("script/Under.lua", 1, "bare-function-baseline"),
         ])
+        self.assertIn("`--[[@as ...]]`", diags[0].message)
         self.assertIn("may have 0 such, it has 1", diags[0].message)
+        self.assertIn("`---@param`", diags[1].message)
         self.assertIn("--update-bare-function-baseline", diags[3].message)
 
     def test_update_bare_function_baseline_allows_decrease_and_blocks_increase(self):

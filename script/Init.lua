@@ -35,7 +35,7 @@ end
     Importing all math functions (presumably from ffi and jit? Need Confirmation)
     into Global Table.
 ]]
-for k, v in pairs(math --[[@as table<string, number|function>]]) do
+for k, v in pairs(math --[[@as table<string, number|fun(...: unknown): unknown>]]) do
     if type(v) == 'function' then
         rawset(_G, k, v)
     end

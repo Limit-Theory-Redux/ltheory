@@ -269,6 +269,8 @@ def check_requires(target_set: set[str] | None) -> list[Diagnostic]:
 # ffi.cast) states a fact the checker cannot see, and stays allowed.
 SUPPRESSION_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"---@diagnostic\b"), "a `---@diagnostic` directive hides LuaLS findings: fix them"),
+    (re.compile(r"--\[=*\[\s*@diagnostic\b"),
+     "a `--[[@diagnostic]]` directive hides LuaLS findings: fix them"),
     (re.compile(r"@as\s+any\b"), "`@as any` turns type checking off for a value: give it its real type"),
     (re.compile(r"---@(?:type|cast\s+\w+)\s+any(?:\[\])?\s*$"),
      "a value typed `any` is not checked: give it its real type"),
@@ -499,9 +501,10 @@ def check_bare_functions(
     diags: list[Diagnostic] = []
     for rel, (n, allowed) in result.over.items():
         for hit in hits_by_file.get(rel, []):
+            tag_label = "--[[@as ...]]" if hit.tag == "as" else f"---@{hit.tag}"
             diags.append(Diagnostic(
                 "bare-functions", rel, hit.line, hit.col, "error", "bare-function",
-                f"bare `function` in `---@{hit.tag}` disables LuaLS signature checks: "
+                f"bare `function` in `{tag_label}` disables LuaLS signature checks: "
                 f"use an explicit `fun(...)` signature or typed `---@class`; "
                 f"this file may have {allowed} such, it has {n}"))
     for rel, (n, allowed) in result.stale.items():

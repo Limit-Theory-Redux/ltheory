@@ -159,21 +159,14 @@ jobs:
               env:
                   EVENT_NAME: ${{ github.event_name }}
                   INPUT_SCOPE: ${{ inputs.scope }}
-                  PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
               run: |
                   MODE="all"
                   NO_UNKNOWN_SCOPE="all"
                   if [[ "$EVENT_NAME" == "workflow_dispatch" && -n "$INPUT_SCOPE" ]]; then
                       MODE="$INPUT_SCOPE"
                       NO_UNKNOWN_SCOPE="$INPUT_SCOPE"
-                  elif [[ "$EVENT_NAME" == "pull_request" ]]; then
-                      NO_UNKNOWN_SCOPE="changed"
                   fi
-                  ARGS=(--mode "$MODE" --no-unknown-scope "$NO_UNKNOWN_SCOPE" --checklevel Warning --skip-luacheck)
-                  if [[ "$EVENT_NAME" == "pull_request" && -n "$PR_BASE_SHA" ]]; then
-                      ARGS+=(--base-ref "$PR_BASE_SHA")
-                  fi
-                  python3 tools/ci/lua_check.py "${ARGS[@]}"
+                  python3 tools/ci/lua_check.py --mode "$MODE" --no-unknown-scope "$NO_UNKNOWN_SCOPE" --checklevel Warning --skip-luacheck
 
     lua-check:
         name: luacheck & lua-language-server
