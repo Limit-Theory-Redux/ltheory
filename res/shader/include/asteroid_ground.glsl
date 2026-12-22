@@ -21,6 +21,7 @@ struct AsGround {
   vec3 n;        // the normal
   float stone;   // on a stone (0..1), its shade below
   float shade;   // the brightness of the stone or the rock face here, about 1
+  float id;      // the stone's own number (0..1), the same all over it
   float gap;     // light the gaps and the foot of stones keep (0..1)
   float fresh;   // rock laid open by a young crater (0..1)
   float floor_;  // on a crater's floor, where dust settles (0..1)
@@ -247,6 +248,7 @@ void asStones(inout AsGround g, inout vec3 p, vec3 view, float cell, float level
     g.stone = mix(g.stone, 1.0 - joined, on);
     g.shift = mix(g.shift, top.slip * joined * 0.2 * cell, on);
     g.shade = mix(g.shade, mix(1.0, top.shade, tone), on);
+    if (on > 0.5 && joined < 0.5) g.id = top.slip.x + 0.5;
     g.gap = mix(g.gap, 1.0, 0.6 * on);
     // A step along the ground is this much of a step on the face
     vec3 line = n + lean;

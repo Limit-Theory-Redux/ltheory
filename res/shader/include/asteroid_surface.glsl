@@ -84,7 +84,7 @@ vec2 asVein(vec3 p, vec4 xform) {
   return textureLod(texVeins, 0.5 * (p / xform.w + xform.xyz) + 0.5, 0.0).xy;
 }
 
-void asOre(inout AsSurface s, inout AsGround g, vec3 p, vec3 px, vec3 py, float foot, float dust, float stoneId,
+void asOre(inout AsSurface s, inout AsGround g, vec3 p, vec3 px, vec3 py, float foot, float dust,
            float grit, AsOre ore, uint salt) {
   float rich = ore.a.w;
   if (rich <= 0.0 || ore.xform.w <= 0.0) return;
@@ -100,7 +100,11 @@ void asOre(inout AsSurface s, inout AsGround g, vec3 p, vec3 px, vec3 py, float 
   float reach = 0.035 + 0.075 * rich;
   if (v.y > 2.0 * reach && abs(v.x) > 6.0) return;
   // How sharply the surface cuts the sheet: where it runs along it there is no seam but a smear
-  float across = max(abs(asVein(q + px, ore.xform).x - v.x), abs(asVein(q + py, ore.xform).x - v.x)) / foot;
+  // Over a pixel or half a texel of the volume, whichever is wider: the sampler blends its texels in 256 steps, and
+  // over less the difference would be none or a whole step, a net of lines on ground seen from close by
+  float wide_ = max(1.0, ore.xform.w / (float(textureSize(texVeins, 0).x) * foot));
+  float across = max(abs(asVein(q + px * wide_, ore.xform).x - v.x), abs(asVein(q + py * wide_, ore.xform).x - v.x))
+               / (foot * wide_);
   float cut = smoothstep(20.0, 70.0, across);
   // Lenses: long stretches pinched out, short ones swollen; their edges broken at every scale the pixels show
   float lens = smoothstep(0.42, 0.66, asFbm(p, 7.3, 3, foot, salt + 211u));
@@ -127,7 +131,7 @@ void asOre(inout AsSurface s, inout AsGround g, vec3 p, vec3 px, vec3 py, float 
   float bleb = asFbm(p, 90.0, 5, foot, salt + 231u) + 0.3 * (grit - 0.5);
   float speck = mix(smoothstep(0.56, 0.68, bleb), 0.3, smoothstep(0.004, 0.012, foot));
   float strewn = zone * mix(0.25, 0.9, rich) * mix(0.4, 1.0, lens)
-               * max(speck * (1.0 - g.stone), 0.8 * g.stone * step(0.6, stoneId));
+               * max(speck * (1.0 - g.stone), 0.8 * g.stone * step(0.6, g.id));
   float body = max(seam * bare, strewn);
   if (body <= 0.001) return;
   // The mineral in blebs and threads through its gangue
@@ -167,7 +171,7 @@ AsSurface asteroidSurface(vec3 p, vec3 n, vec3 px, vec3 py, vec3 view, float met
   float coarse = mix(4.0, 1.0, detail);
   fine *= coarse;
   most = min(most, int(3.5 + 4.0 * detail));
-  AsGround g = AsGround(n, 0.0, 1.0, 1.0, 0.0, 0.0, 1.0, vec3(0.0));
+  AsGround g = AsGround(n, 0.0, 1.0, 0.0, 1.0, 0.0, 0.0, 1.0, vec3(0.0));
 
   // Broad patches: what is dusty and what is bare, and the rock's own mottling
   float broad = asFbm(p, 2.1, 4, foot, salt + 1u);
@@ -209,7 +213,6 @@ AsSurface asteroidSurface(vec3 p, vec3 n, vec3 px, vec3 py, vec3 view, float met
 
   // Stones: the smaller, the more of the ground they cover
   float level = mix(-0.06, 0.12, dust) + 0.2 * (0.5 - surfD.x) + 0.06 * bareRock;
-  float stoneId = 0.0;
   cell = stones;
   for (int i = 0; i < 7; ++i) {
     // On a stone's side seen almost along it, the stones on it would be drawn out into lines
@@ -219,7 +222,6 @@ AsSurface asteroidSurface(vec3 p, vec3 n, vec3 px, vec3 py, vec3 view, float met
     level -= 0.02;
     cell *= 0.37;
   }
-  stoneId = fract(g.shade * 7.31);
 
   // What is finer than the pixels on a steep face of a stone is left out there too
   foot *= g.squeeze;
@@ -269,7 +271,7 @@ AsSurface asteroidSurface(vec3 p, vec3 n, vec3 px, vec3 py, vec3 view, float met
   // Bare metal: an M-type's steep faces, crater walls and some of its stones, rubbed clean in places
   if (surfA.w > 0.0) {
     float metal = 0.5 * surfA.w + 0.9 * (asFbm(p, 4.0, 3, foot, salt + 191u) - 0.5) + 0.35 * (grit - 0.5) - 0.7 * dust
-                + 0.35 * (1.0 - smoothstep(0.5, 0.9, lie)) + 0.3 * g.fresh + 0.3 * g.stone * (stoneId - 0.5);
+                + 0.35 * (1.0 - smoothstep(0.5, 0.9, lie)) + 0.3 * g.fresh + 0.3 * g.stone * (g.id - 0.5);
     float clean = smoothstep(0.42, 0.7, metal);
     s.albedo = mix(s.albedo, vec3(0.225, 0.217, 0.205) * g.shade * (0.7 + 0.6 * grit), 0.75 * clean);
     s.rough = mix(s.rough, 0.5, clean);
@@ -277,7 +279,7 @@ AsSurface asteroidSurface(vec3 p, vec3 n, vec3 px, vec3 py, vec3 view, float met
   }
 
 #ifndef AS_NO_ORE
-  asOre(s, g, p, px, py, foot, dust, stoneId, grit, ore, salt);
+  asOre(s, g, p, px, py, foot, dust, grit, ore, salt);
 #endif
 
   // Frost: thin, in specks and broken patches with the ground showing through, in the shade of hollows,
