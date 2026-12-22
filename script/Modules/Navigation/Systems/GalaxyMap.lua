@@ -10,6 +10,7 @@ local Relief = require("Modules.Economy.Managers.Relief")
 local Factions = require("Modules.NPC.Factions")
 local SystemSurveyLog = require("Modules.Exploration.Managers.SystemSurveyLog")
 local ItemTiers = require("Shared.Definitions.ItemTiers")
+local Copy = require("Shared.Copy")
 local Sfx = require("Shared.Audio.Sfx")
 local TextEntry = require("UI.HmGui.Components.TextEntry")
 local EdgeStyle = require("UI.HmGui.Styles.EdgeStyle")
@@ -883,7 +884,7 @@ function GalaxyMap:draw(state, x, y, sx, sy)
                 end
                 DrawEx.Circle(fx, fy, 5, Color(fc[1], fc[2], fc[3], 1.0))
                 DrawEx.Ring(fx, fy, 9, Color(fc[1], fc[2], fc[3], 0.85), true)
-                local tag = fleet.name .. " (" .. fleet.order:upper() .. ")"
+                local tag = fleet.name .. " (" .. Copy.fleetOrderLabel(fleet.order) .. ")"
                 MapLabels.add(labels, {
                     text = tag, x = fx, y = fy, anchor = 10, size = 10,
                     always = true, priority = 60,
@@ -1459,7 +1460,7 @@ function GalaxyMap:drawContextMenu(state)
                         Sfx.play("ui_confirm", 0.75)
                         if game and game.notify then
                             game:notify(string.format("%s dispatched to %s (%s).",
-                                fleet.name, system.name, ord.key:upper()), { 0.35, 0.90, 0.96 })
+                                fleet.name, system.name, Copy.fleetOrderLabel(ord.key)), { 0.35, 0.90, 0.96 })
                         end
                         if game and game.syncArmyShips then game:syncArmyShips() end
                     elseif game and game.notify then
