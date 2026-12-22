@@ -258,7 +258,7 @@ end
 function Meridian:updateMining(dt)
     if not self:isTravelGame() then return end
     self:updateLanceRelease(dt)
-    if self.docked or self.mapMode ~= 0 or self.jump then
+    if self.docked or self:isMapOpen() or self.jump then
         if self.miningJob then self:stopMining() end
         self.miningTarget, self.miningScan = nil, nil
         return
@@ -1048,7 +1048,7 @@ end
 function Meridian:updateSalvage(dt)
     if not self:isTravelGame() then return end
     SalvageSites:update(self, dt)
-    if self.docked or self.mapMode ~= 0 or self.jump then
+    if self.docked or self:isMapOpen() or self.jump then
         if self.salvageJob then self:stopSalvage() end
         return
     end
@@ -1212,7 +1212,7 @@ function Meridian:updateResourceHarvesting(dt)
     require("Modules.Exploration.Managers.UnstableAnomalies"):update(self, dt)
     -- Too close to the star burns
     require("Modules.Exploration.Managers.StarHazard"):update(self, dt)
-    if self.docked or self.mapMode ~= 0 or self.jump then
+    if self.docked or self:isMapOpen() or self.jump then
         if self.scoopJob then self:stopScoop() end
         if self.collectorJob then self:stopCollector() end
         return

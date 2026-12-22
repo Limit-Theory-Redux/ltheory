@@ -10,7 +10,6 @@ return function(MeridianClass, D)
     local Sfx = D.Sfx
     local FeedbackCue = D.FeedbackCue
     local ShipVoice = D.ShipVoice
-    local UIPageGameplay = D.UIPageGameplay
     local DrawEx = D.DrawEx
     local LoadingScreen = D.LoadingScreen
     local Phase = D.Phase
@@ -18,13 +17,10 @@ return function(MeridianClass, D)
     local PhysicsComponents = D.PhysicsComponents
     local ConstructComponents = D.ConstructComponents
     local CameraManager = D.CameraManager
-    local CursorManager = D.CursorManager
     local SystemOverview = D.SystemOverview
-    local SystemMap = D.SystemMap
     local BountyBoard = D.BountyBoard
     local SalvageSites = D.SalvageSites
     local ResourceZones = D.ResourceZones
-    local GalaxyMap = D.GalaxyMap
     local PlayerWallet = D.PlayerWallet
     local PlayerCargo = D.PlayerCargo
     local PlayerFactories = D.PlayerFactories
@@ -47,12 +43,7 @@ return function(MeridianClass, D)
 --- Open the 2D system map, its list of things rebuilt. (The M key's first
 --- step, and Show on map.)
 function Meridian:openSystemMap()
-    self.mapMode = 1
-    self.mapState.enabled = true
-    self.galaxyMapState.enabled = false
-    self.mapState._entityListBuilt = false
-    SystemMap:collectEntities(self.mapState, self.universe, self.playerShip, self:mapNpcs())
-    CursorManager:free()
+    self:uiCoordinator():openSystemMap()
 end
 
 --- Open the system map with something selected: the map follows the
@@ -299,16 +290,13 @@ end
 --- Open the docked station's screen (the market). The cursor is freed: the
 --- screen is clicked, not flown.
 function Meridian:openStationScreen()
-    if not self.docked then return end
-    self:closeMap()
-    CursorManager:free()
-    UIPageGameplay:setView("Station")
+    self:uiCoordinator():openStationScreen()
 end
 
 --- Whether the station screen is the view that should be up.
 ---@return boolean
 function Meridian:stationScreenOpen()
-    return self.docked ~= nil and not self.pauseMenuOpen
+    return self.docked ~= nil and not self:isPaused()
 end
 
 local DOCK_FADE_TRANSITIONS = {
@@ -401,7 +389,7 @@ local MAP_FADE = 0.28
 --- not jump. Drawn over the UI.
 ---@param dt number
 function Meridian:drawMapFade(dt)
-    local mode = self.mapMode or 0
+    local mode = self:getMapMode()
     if self.mapFadeMode == nil then self.mapFadeMode = mode end
     if mode ~= self.mapFadeMode then
         self.mapFadeMode = mode
@@ -433,7 +421,7 @@ function Meridian:completeUndockPlayer()
     self.flow:to(Phase.InSystem, "undocked")
     self.docked = nil
     ShipVoice.play("undocking", { skipCue = true })
-    UIPageGameplay:setView("In_Game")
+    self:uiCoordinator():leaveStationScreen()
     self:respawnPlayerShip(position, Vec3f(0, 0, -1))
     self.player:setShip(self.playerShip)
     self.player:setOrbitTarget(nil)
@@ -734,36 +722,19 @@ end
 --- destroys an NPC ship's entity is logged with its call stack.
 
 function Meridian:drawMapFrame()
-    if self.mapMode == 0 or self.pauseMenuOpen then return end
-    MapFrame.draw(self.mapMode, self.galaxy and 2 or 1, 0, 0, Window:width(), Window:height())
+    if not self:isMapOpen() or self:isPaused() then return end
+    MapFrame.draw(self:getMapMode(), self.galaxy and 2 or 1, 0, 0, Window:width(), Window:height())
 end
 
---- Close whichever map is open; the ship's controls come back next frame.
 --- Open a map by number (1 the 2D system map, 2 the galaxy map; 0 closes):
 --- M cycles through them, the map's tabs pick one.
 ---@param mode integer
 function Meridian:setMapMode(mode)
-    self.mapMode = mode
-    self.mapState.enabled = (self.mapMode == 1)
-    self.galaxyMapState.enabled = (self.mapMode == 2)
-
-    if self.mapMode == 1 then
-        self:openSystemMap()
-    elseif self.mapMode == 2 then
-        GalaxyMap:open(self.galaxyMapState, self.galaxy, self.currentSystemId, self.course)
-        CursorManager:free()
-    else
-        self.mapClosedFrame = true
-    end
+    self:uiCoordinator():setMapMode(mode)
 end
 
 function Meridian:closeMap()
-    if self.mapMode == 0 then return end
-    self.mapState.enabled = false
-    self.galaxyMapState.enabled = false
-    GalaxyMap:dismissContextMenu(self.galaxyMapState)
-    self.mapMode = 0
-    self.mapClosedFrame = true
+    self:uiCoordinator():closeMap()
 end
 
 --- The jump's fade: black during a jump (when no loading screen covers
@@ -794,7 +765,7 @@ function Meridian:drawStatusLines()
     local draw = self.statusLines
     self.statusLines = nil
     -- (Not over the game menu or a map: those cover the HUD)
-    if draw and not self.pauseMenuOpen and (self.mapMode or 0) == 0 then draw() end
+    if draw and not self:isPaused() and not self:isMapOpen() then draw() end
 end
 
 --- The navigation overlay, drawn under the UI: the banner of the system
@@ -815,7 +786,7 @@ function Meridian:drawNavigation(dt)
     local name = self.galaxy.systems[self.currentSystemId].name
 
     -- The banner after arriving: fades out over its last second
-    if self.systemBanner and self.systemBanner > 0 and self.mapMode == 0 and not self.pauseMenuOpen then
+    if self.systemBanner and self.systemBanner > 0 and not self:isMapOpen() and not self:isPaused() then
         local alpha = math.min(1.0, self.systemBanner)
         local y = h * 0.16
         local held, heldColor = require("Modules.NPC.Polities"):describe(self.currentSystemId)
@@ -847,7 +818,7 @@ function Meridian:drawNavigation(dt)
         end
     end
 
-    if self.mapMode ~= 0 or self.hudHidden or self.pauseMenuOpen then return end
+    if not self:isHudVisible() then return end
     -- (The system and its hostility are top left: StatusPanel)
     local lines = {}
     -- The locked target, under the system line: who, how far, how hurt

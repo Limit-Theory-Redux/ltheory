@@ -30,8 +30,12 @@ MenuBarPanel.ACTION_BAR_GAP = 16
 ---@return Meridian|nil
 local function flying()
     local game = Meridian
-    if not (game and game.playerShip and game.isTravelGame and game:isTravelGame())
-        or game.docked or game.hudHidden or (game.mapMode or 0) ~= 0 or game.pauseMenuOpen then
+    if not (game and game.playerShip and game.isTravelGame and game:isTravelGame()) then
+        return nil
+    end
+    if game.isFlightHudVisible then
+        if not game:isFlightHudVisible() then return nil end
+    elseif game.docked or game.hudHidden then
         return nil
     end
     return game
@@ -177,7 +181,8 @@ function MenuBarPanel.render()
     ---@type (fun())|nil
     local action = nil
 
-    local tab = game.drawerTab
+    local tab = game.getDrawerTab and game:getDrawerTab() or nil
+    local overviewShown = game.isOverviewShown and game:isOverviewShown() or false
     ---@type MenuBarItem[]
     local items = {}
     for _, t in ipairs(require("UI.HmGui.Views.Gameplay.WindowsPanel").TABS) do
@@ -185,8 +190,8 @@ function MenuBarPanel.render()
             fn = function() game:toggleWindow(t.id) end }
     end
     items[#items + 1] = { key = ControlsHelp.keyOf(GeneralActions.Overview) or "R", label = "Overview",
-        active = game.overviewShown == true,
-        fn = function() game:setOverview(not game.overviewShown) end }
+        active = overviewShown,
+        fn = function() game:setOverview(not overviewShown) end }
     items[#items + 1] = { key = ControlsHelp.keyOf(GeneralActions.CycleMapMode) or "M", label = "Map",
         active = false, fn = function() game:setMapMode(1) end }
     items[#items + 1] = { key = ControlsHelp.keyOf(GeneralActions.MessageLog) or "L", label = "Log",

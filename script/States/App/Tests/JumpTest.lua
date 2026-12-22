@@ -25,7 +25,6 @@ error and exit code 1. It needs a GPU and a window, so CI does not run it.
 local Game = require('States.App.Meridian')
 local Scenarios = require('Config.Scenarios')
 local GalaxyGenerator = require('Modules.Navigation.Managers.GalaxyGenerator')
-local GalaxyMap = require('Modules.Navigation.Systems.GalaxyMap')
 local JumpGateSystem = require('Modules.Navigation.Systems.JumpGateSystem')
 local PhysicsComponents = require('Modules.Physics.Components')
 local Custom = require('Config.Scenarios.Custom')
@@ -146,9 +145,7 @@ end)
 
 step("galaxy map", function()
     -- As M pressed twice would (system, galaxy), then a click on the target
-    Game.mapMode = 2
-    Game.galaxyMapState.enabled = true
-    GalaxyMap:open(Game.galaxyMapState, theGalaxy(), Game.currentSystemId, nil)
+    Game:setMapMode(2)
     Game.galaxyMapState.selectedId = state.target
     Game.galaxyMapState.route = GalaxyGenerator:route(theGalaxy(), Game.currentSystemId, state.target)
     return 5
@@ -156,9 +153,7 @@ end)
 
 step("galaxy map screenshot", function()
     Screenshot()
-    Game.mapMode = 0
-    Game.galaxyMapState.enabled = false
-    Game.mapClosedFrame = true
+    Game:closeMap()
     Game:setCourse(state.route)
     check(Game.course and #Game.course == #state.route, "course not set")
     return 2

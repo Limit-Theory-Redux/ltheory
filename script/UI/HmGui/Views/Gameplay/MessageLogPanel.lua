@@ -135,8 +135,12 @@ end
 function MessageLogPanel.render()
     if not MessageLogPanel.shown then return end
     local game = Meridian
-    if not (game and game.playerShip and game.isTravelGame and game:isTravelGame())
-        or game.hudHidden or (game.mapMode or 0) ~= 0 or game.pauseMenuOpen then
+    if not (game and game.playerShip and game.isTravelGame and game:isTravelGame()) then
+        return
+    end
+    if game.isHudVisible then
+        if not game:isHudVisible() then return end
+    elseif game.hudHidden then
         return
     end
 

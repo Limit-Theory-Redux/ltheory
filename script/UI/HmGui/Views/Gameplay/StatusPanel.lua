@@ -240,7 +240,8 @@ end
 function StatusPanel.render()
     local game = Meridian
     if not (game and game.playerShip and game.playerShip:isValid() and game.isTravelGame and game:isTravelGame())
-        or game.docked or game.hudHidden or (game.mapMode or 0) ~= 0 or game.pauseMenuOpen then
+        or (game.isFlightHudVisible and not game:isFlightHudVisible()
+            or (not game.isFlightHudVisible and (game.docked or game.hudHidden))) then
         return
     end
 

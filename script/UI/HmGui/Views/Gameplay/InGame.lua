@@ -49,7 +49,7 @@ local hud = {
 -- A map (2D system or galaxy) is open: it sits under the UI (Meridian), and the
 -- HUD hides from it while its HmGui overlay panels and confirmation dialogs sit over it
 local function mapOpen()
-    return Meridian ~= nil and (Meridian.mapMode or 0) ~= 0
+    return Meridian ~= nil and Meridian:isMapOpen()
 end
 
 local function hudVisible()
@@ -511,7 +511,7 @@ local function dimmed() Gui:setGroupAlpha(HudFocus.alpha()) end
 local function solid() Gui:setGroupAlpha(1) end
 InGame:addContent({ render = function()
     local game = Meridian
-    HudFocus.update(game, (game and game.drawerTab ~= nil)
+    HudFocus.update(game, (game and game:getDrawerTab() ~= nil)
         or ContextMenuView.isOpen() or ShowInfoView.isOpen() or UIMouse.overPanel)
     HudLanes.beginFrame()
     dimmed()

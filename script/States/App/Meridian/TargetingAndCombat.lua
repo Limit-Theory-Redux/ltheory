@@ -352,9 +352,9 @@ end
 ---@return boolean
 function Meridian:confirmationShowing()
     local c = self.confirmation
-    if c == nil or self.playerShip == nil or self.pauseMenuOpen then return false end
+    if c == nil or self.playerShip == nil or self:isPaused() then return false end
     if c.anywhere then return true end
-    return not self.docked and (self.mapMode or 0) == 0
+    return not self.docked and not self:isMapOpen()
 end
 
 --- A standing change an action makes: by `delta`, or straight to hostile.

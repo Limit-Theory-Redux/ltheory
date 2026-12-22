@@ -837,7 +837,7 @@ function WindowsPanel.render()
     local game = Meridian
     if not (game and game.windowsShowing and game:windowsShowing()) then return end
     local s = E.hudScale()
-    local open = game.drawerTab
+    local open = game:getDrawerTab()
 
     Gui:beginStackContainer()
     Gui:setScale(s)
@@ -919,7 +919,7 @@ function WindowsPanel.render()
     if over then UIMouse.claim() end
     if clicked then
         Sfx.play("ui_click", 0.6)
-        game.drawerTab = clicked
+        game:setDrawerTab(clicked)
     end
 end
 

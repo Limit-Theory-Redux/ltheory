@@ -382,8 +382,9 @@ end
 function RadialFlightHud.render()
     local game = Meridian
     if not (game and game.playerShip and game.playerShip:isValid())
-        or game.docked or game.playerDead or game.hudHidden
-        or (game.mapMode or 0) ~= 0 or game.pauseMenuOpen then
+        or game.playerDead
+        or (game.isFlightHudVisible and not game:isFlightHudVisible()
+            or (not game.isFlightHudVisible and (game.docked or game.hudHidden))) then
         return
     end
     -- Let dedicated scenarios with their own HUD (e.g. SensorTestbed) own the centre

@@ -352,7 +352,7 @@ function RichText.actions(ref)
             action("Set course to " .. (s and s.name or "its system"), function() course(targetSystemId) end)
         end
     elseif ref.kind == "faction" then
-        action("Show standings", function() g.drawerTab = "standings" end, not g.docked)
+        action("Show standings", function() g:setDrawerTab("standings") end, not g.docked)
     end
     return out
 end

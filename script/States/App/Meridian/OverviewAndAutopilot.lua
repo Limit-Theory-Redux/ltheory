@@ -10,13 +10,10 @@ return function(MeridianClass, D)
     local ShipVoice = D.ShipVoice
     local PhysicsComponents = D.PhysicsComponents
     local AutoPilotSystem = D.AutoPilotSystem
-    local CursorManager = D.CursorManager
     local SystemOverview = D.SystemOverview
     local PlayerStations = D.PlayerStations
     local PlayerCargo = D.PlayerCargo
     local PlayerFactories = D.PlayerFactories
-    local ContextMenu = require("UI.HmGui.Views.Gameplay.ContextMenu")
-    local ShowInfo = require("UI.HmGui.Views.Gameplay.ShowInfo")
 
 --- The autopilot's colour in the messages the overview's actions leave.
 local AUTOPILOT_MESSAGE_COLOR = { 0.51, 0.92, 1.0 }
@@ -32,14 +29,14 @@ local AUTOPILOT_MESSAGE_COLOR = { 0.51, 0.92, 1.0 }
 ---@return boolean
 function Meridian:overviewAvailable()
     return self.playerShip ~= nil and self.playerShip:isValid()
-        and not self.docked and (self.mapMode or 0) == 0
-        and not self.pauseMenuOpen and not self.jump
+        and not self.docked and not self:isMapOpen()
+        and not self:isPaused() and not self.jump
 end
 
 --- Whether the overview is on the screen now.
 ---@return boolean
 function Meridian:overviewShowing()
-    return self.overviewShown == true and self:overviewAvailable()
+    return self:isOverviewShown() and self:overviewAvailable()
 end
 
 --- The drawer (WindowsPanel): `id` is the tab to show ("inventory",
@@ -47,88 +44,33 @@ end
 --- place of the one open; the open tab's key closes the drawer.
 ---@param id string
 function Meridian:toggleWindow(id)
-    self.drawerTab = self.drawerTab ~= id and id or nil
+    self:uiCoordinator():toggleDrawerTab(id)
 end
 
 --- Whether the drawer is on the screen now (in flight, no map or menu).
 ---@return boolean
 function Meridian:windowsShowing()
-    return self.drawerTab ~= nil and self:overviewAvailable()
+    return self:getDrawerTab() ~= nil and self:overviewAvailable()
 end
 
---- Escape in flight: put away what is open on the screen, one layer a
---- press -- a question (answered no), the overview's context menu, then
---- every window and the expanded overview together. Returns whether there
---- was anything; with nothing open, Escape brings up the game menu instead.
+--- Dismiss the highest-priority open flight overlay via UiOverlayCoordinator.
 ---@return boolean
 function Meridian:dismissOpenUI()
-    if self.debugMenuOpen then
-        self.debugMenuOpen = false
-        return true
-    end
-    if self:confirmationShowing() then
-        self:answerConfirmation(false)
-        return true
-    end
-    if require("UI.HmGui.Views.Gameplay.OverviewPanel").closeMenu() then
-        return true
-    end
-    if require("UI.HmGui.Views.Gameplay.TargetsPanel").closeMenu() then
-        return true
-    end
-    if ContextMenu.close() then
-        return true
-    end
-    if ShowInfo.close() then
-        return true
-    end
-    local closed = false
-    if self:windowsShowing() then
-        self.drawerTab = nil
-        closed = true
-    end
-    if self:overviewShowing() then
-        self:setOverview(false)
-        closed = true
-    end
-    return closed
+    return self:uiCoordinator():dismissFlightOverlays()
 end
 
 --- Open or close the overview.
 ---@param shown boolean
 function Meridian:setOverview(shown)
-    self.overviewShown = shown and true or false
-    if self.overviewShown then SystemOverview:update(self, 0, true) end
+    self:uiCoordinator():setOverviewShown(shown)
 end
 
---- Each frame: the cursor and the mouse go to the overview while it shows
---- and back to the camera when it goes, the list stays current, and the
---- things the overview started (a look, a dock or a jump on arrival) are
---- seen through.
+--- Each frame: synchronize edge-triggered UI cursor ownership, keep the
+--- overview list current, and process arrival/targeting actions.
 ---@param dt number
 function Meridian:updateOverview(dt)
-    -- The cursor is the UI's while the overview, a flight overlay, or a question is on screen
     local available = self:overviewAvailable()
-    local overview = self.overviewShown == true and available
-    local overlay = available and (ShowInfo.isOpen() or ContextMenu.isOpen())
-    -- (A boolean: a nil here would read as a change every frame, and the
-    -- camera's cursor would be put back each frame -- no free cursor on
-    -- Space, no free look on the right button)
-    local showing = (overview or overlay or self:confirmationShowing() or self:windowsShowing()
-        or (self.debugMenuOpen and not self.docked)) and true or false
-    if showing ~= (self.overviewHoldsCursor == true) then
-        self.overviewHoldsCursor = showing
-        if self.player then self.player:setMouseSteering(not showing) end
-        -- Closed in flight: the camera's own cursor comes back. (Closed by
-        -- docking or a map: whatever opened takes the cursor itself.)
-        if not showing and self.player and not self.docked and (self.mapMode or 0) == 0 then
-            self.player:setMode(self.player:getMode())
-        end
-    end
-    if showing then
-        -- Freed every frame, since a camera switch re-grabs it
-        CursorManager:free()
-    end
+    self:uiCoordinator():syncCursor()
     -- The list is kept current whenever it is on screen, brief or expanded
     if available then SystemOverview:update(self, dt) end
 

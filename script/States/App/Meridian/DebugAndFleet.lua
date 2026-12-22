@@ -22,7 +22,7 @@ return function(MeridianClass, D)
 ------------------------------------------------------------------------------
 
 function Meridian:toggleDebugMenu()
-    self.debugMenuOpen = not self.debugMenuOpen
+    self:uiCoordinator():toggleDebugMenu()
 end
 
 ---@param n number
@@ -105,7 +105,7 @@ function Meridian:debugJump(systemId)
         self:notify("Debug: undock first.", { 1.0, 0.6, 0.25 })
         return
     end
-    self.debugMenuOpen = false
+    self:setDebugMenuOpen(false)
     self:startJump({ destination = self.galaxy.systems[systemId] }, true)
 end
 

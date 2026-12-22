@@ -27,7 +27,7 @@
 ---@field public target Entity|nil
 ---@field public selectedTarget Entity|{ entity?: Entity, [string]: unknown }|nil
 ---@field public buildTask thread|nil
----@field public mapMode integer|nil
+---@field public ui UiOverlayCoordinator|nil
 ---@field public mapState SystemMapState|nil
 ---@field public galaxyMapState GalaxyMapState|nil
 ---@field public hudHidden boolean|nil
@@ -40,7 +40,6 @@
 ---@field public bountyRng RNG|nil
 ---@field public lawRng RNG|nil
 ---@field public hunterTimer number|nil
----@field public drawerTab string|nil the drawer tab open (WindowsPanel), nil when shut
 ---@field public interactHold number|nil seconds F has been held on a hold-to-do interaction
 ---@field public lanceRelease number|nil seconds left before a stopped lance lets go of the helm (updateLanceRelease)
 ---@field public interactHeld boolean|nil it went off and F is still down
@@ -322,6 +321,7 @@ local AbilitySystem = require('Modules.Constructs.Systems.AbilitySystem')
 local LoadingScreen = require('UI.LoadingScreen')
 local GameFlow = require('States.App.GameFlow')
 local Phase = GameFlow.Phase
+local UiOverlayCoordinator = require('States.App.Meridian.UiOverlayCoordinator')
 local MapFrame = require('UI.MapFrame')
 local ExplosionEffectSystem = require('Modules.Constructs.Systems.ExplosionEffectSystem')
 local CameraImpulse = require('Modules.Cameras.Managers.CameraImpulse')
@@ -372,6 +372,7 @@ function Meridian:onInit()
     require("Input.BindingConflicts").report()
     -- Where the game is in its life: one state, checked moves (GameFlow)
     self.flow = GameFlow.new()
+    self.ui = UiOverlayCoordinator.new(self)
     self:traceNpcLoss()
     -- Expose the scene builder to the main menu (New Game button)
     ---@param seed GameSeed|nil
@@ -574,68 +575,108 @@ function Meridian:cleanupMenuBackground()
     releaseGpuMemory()
 end
 
+--- Return the UI overlay coordinator (initializing lazily if called before onInit).
+---@return UiOverlayCoordinator
+function Meridian:uiCoordinator()
+    if not self.ui then
+        self.ui = UiOverlayCoordinator.new(self)
+    end
+    return self.ui
+end
+
+---@return boolean
+function Meridian:isMapOpen()
+    return self:uiCoordinator():isMapOpen()
+end
+
+---@return boolean
+function Meridian:isSystemMapOpen()
+    return self:uiCoordinator():isSystemMapOpen()
+end
+
+---@return boolean
+function Meridian:isGalaxyMapOpen()
+    return self:uiCoordinator():isGalaxyMapOpen()
+end
+
+---@return integer
+function Meridian:getMapMode()
+    return self:uiCoordinator():getMapMode()
+end
+
+---@return boolean
+function Meridian:isPaused()
+    return self:uiCoordinator():isPaused()
+end
+
+---@return boolean
+function Meridian:isHudVisible()
+    return self:uiCoordinator():isHudVisible()
+end
+
+---@return boolean
+function Meridian:isFlightHudVisible()
+    return self:uiCoordinator():isFlightHudVisible()
+end
+
+---@return string|nil
+function Meridian:getDrawerTab()
+    return self:uiCoordinator():getDrawerTab()
+end
+
+---@param tab string|nil
+function Meridian:setDrawerTab(tab)
+    self:uiCoordinator():setDrawerTab(tab)
+end
+
+---@return boolean
+function Meridian:isDebugMenuOpen()
+    return self:uiCoordinator():isDebugMenuOpen()
+end
+
+---@param open boolean
+function Meridian:setDebugMenuOpen(open)
+    self:uiCoordinator():setDebugMenuOpen(open)
+end
+
+---@return boolean
+function Meridian:isOverviewShown()
+    return self:uiCoordinator():isOverviewShown()
+end
+
 --- Open the in-game pause menu (Escape). The Gameplay page's Paused view
 --- provides Return to Game / Controls / Back to Main Menu / Exit.
 function Meridian:openPauseMenu()
-    self.pauseMenuOpen = true
-    GameState:Pause()
-    CameraImpulse.reset()
-    -- Free the cursor (visible, no grab): gameplay runs FPS-style Locked,
-    -- which pins the cursor and makes the Paused view unclickable.
-    CursorManager:free()
-    UIPageGameplay:setView("Paused")
+    self:uiCoordinator():openPauseMenu()
 end
 
 --- Close the in-game pause menu and resume the sim.
 function Meridian:closePauseMenu()
-    self.pauseMenuOpen = false
-    self.controlsOpen = false
-    self.settingsOpen = false
-    require("UI.HmGui.Views.MainMenu.Settings").exit = nil
-    GameState:Unpause()
-    if self.docked then
-        -- Back to the station screen, which is where the game was
-        self:openStationScreen()
-        return
-    end
-    UIPageGameplay:setView("In_Game")
-    -- Re-apply the gameplay cursor state for the current camera mode
-    -- (Locked/Confined/Free), same pattern as the map-mode close path.
-    if self.player then
-        self.player:setMode(self.player:getMode())
-    end
+    self:uiCoordinator():closePauseMenu()
 end
 
 --- Show the Controls (help) screen; the game stays paused.
 --- The Settings screen from the pause menu (Options); its Back comes here.
 function Meridian:openSettings()
-    local SettingsView = require("UI.HmGui.Views.MainMenu.Settings")
-    self.settingsOpen = true
-    SettingsView.exit = function() self:closeSettings() end
-    UIPageGameplay:setView("Settings")
+    self:uiCoordinator():openSettings()
 end
 
 function Meridian:closeSettings()
-    local SettingsView = require("UI.HmGui.Views.MainMenu.Settings")
-    self.settingsOpen = false
-    SettingsView.exit = nil
-    UIPageGameplay:setView("Paused")
+    self:uiCoordinator():closeSettings()
 end
 
 function Meridian:openControls()
-    self.controlsOpen = true
-    UIPageGameplay:setView("Controls")
+    self:uiCoordinator():openControls()
 end
 
 --- Back from the Controls screen to the pause menu.
 function Meridian:closeControls()
-    self.controlsOpen = false
-    UIPageGameplay:setView("Paused")
+    self:uiCoordinator():closeControls()
 end
 
 --- P freezes the sim without opening the pause menu.
 function Meridian:togglePause()
-    if self.pauseMenuOpen then return end
+    if self:isPaused() then return end
     if GameState.paused then
         GameState:Unpause()
     else
@@ -671,7 +712,7 @@ end
 --- follows is the main menu, or (loading a save) another game.
 function Meridian:endGame()
     self.docked = nil
-    self:closePauseMenu()
+    self:uiCoordinator():reset()
 
     if self._simTunnel then
         EventBus:unsubscribe(self._simTunnel)
@@ -705,9 +746,7 @@ function Meridian:endGame()
     MeridianSensors:reset()
     self:resetShipVoiceState(true)
     UIViewInGame:setScenarioHud(nil)
-    self.mapMode = 0
     self.playerShip = nil
-    self.overviewShown = false
     self.flow:to(Phase.Menu, "game ended")
 end
 
@@ -1117,7 +1156,7 @@ function Meridian:onRender(data)
     -- The HUD text (In_Game view) hides with the HUD toggle and in the 3D map.
     UIViewInGame:setHudShown(not self.hudHidden)
 
-    if self.docked and self.mapMode == 0 then
+    if self.docked and not self:isMapOpen() then
         -- Docked: the station screen is the whole picture. Nothing of the
         -- world is drawn (the scene, its flares, the names over ships and
         -- planets, the navigation lines), so none of it shows through or
@@ -1141,7 +1180,7 @@ function Meridian:onRender(data)
             -- The world's labels and the navigation lines go under the UI:
             -- every panel, window and menu covers them. (Hidden while the
             -- pause menu or the Controls screen is open all the same.)
-            local showHud = not self.hudHidden and not self.pauseMenuOpen
+            local showHud = not self.hudHidden and not self:isPaused()
             -- Names next to ships, stations, gates and celestials: the Show
             -- HUD Indicator Names setting.
             local showLabels = showHud and GameState.ui.showIndicatorNames
@@ -1154,7 +1193,7 @@ function Meridian:onRender(data)
                 WorldLabelRenderSystem:draw(self.labeledEntities, TargetBrackets.covers)
             end
             -- The reticles round the locked targets
-            if showHud and self.mapMode == 0 and self:isTravelGame() then
+            if showHud and not self:isMapOpen() and self:isTravelGame() then
                 TargetBrackets.draw(self, Window:width(), Window:height())
             end
             -- (the nearest rocks are marked with the other things to work:
@@ -1167,9 +1206,9 @@ function Meridian:onRender(data)
             -- Both the system map and the galaxy map sit under the UI so their
             -- HmGui overlay panels (MapOverlays) and confirmation dialogs draw
             -- cleanly over the map canvas while MapFrame draws last.
-            if self.mapMode == 2 then
+            if self:isGalaxyMapOpen() then
                 GalaxyMap:draw(self.galaxyMapState, 0, 0, Window:width(), Window:height())
-            elseif self.mapMode == 1 then
+            elseif self:isSystemMapOpen() then
                 local ap = self.playerShip:get(ConstructComponents.AutoPilot)
                 if ap and ap:isActive() then
                     local tPos = ap:getTargetPos()
@@ -1276,34 +1315,11 @@ function Meridian:onInput(data)
     if not self.playerShip then return end
     local dt = data:deltaTime()
 
-    -- Escape first puts away what is open (dismissOpenUI), then toggles the
-    -- pause menu (Return to Game / Controls / Back to Main Menu / Exit); from
-    -- the Controls screen it goes back to the pause menu.
+    -- Single Escape dispatcher in UiOverlayCoordinator.
     if Input:isPressed(ApplicationBindings.Escape) then
-        if TextEntry.typing() then
-            -- Typing: Escape lets go of the box, nothing else
-            TextEntry.blur()
-        elseif self.controlsOpen then
-            self:closeControls()
-        elseif self.settingsOpen then
-            -- Back, asking about unsaved changes first
-            require("UI.HmGui.Views.MainMenu.Settings").back()
-        elseif self.mapMode ~= 0 and not self.pauseMenuOpen then
-            if self.debugMenuOpen then
-                self.debugMenuOpen = false
-            elseif self:confirmationShowing() then
-                self:answerConfirmation(false)
-            elseif not (self.mapMode == 2 and GalaxyMap:dismissContextMenu(self.galaxyMapState)) then
-                self:closeMap()
-            end
-        elseif self.pauseMenuOpen then
-            self:closePauseMenu()
-        elseif not self:dismissOpenUI() then
-            -- Nothing open to put away: the game menu
-            self:openPauseMenu()
-        end
+        self:uiCoordinator():handleEscape()
     end
-    if self.pauseMenuOpen then return end
+    if self:isPaused() then return end
     -- Typing in a field (an order's units, the galaxy map's search): the
     -- keys are the field's (a jump drive charging goes on charging)
     if TextEntry.typing() then
@@ -1335,29 +1351,24 @@ function Meridian:onInput(data)
     end
 
     if GeneralActions.CycleMapMode:isPressed() then
-        -- 2D map, 3D map, then the galaxy map when there is a galaxy
-        self:setMapMode((self.mapMode + 1) % (self.galaxy and 3 or 2))
-    elseif self.mapMode ~= 0 and Input:mouse():isPressed(MouseControl.Left) then
+        -- 2D map, then the galaxy map when there is a galaxy
+        self:setMapMode((self:getMapMode() + 1) % (self.galaxy and 3 or 2))
+    elseif self:isMapOpen() and Input:mouse():isPressed(MouseControl.Left) then
         -- A click on a tab of the map's top bar opens that map
         local pos = Input:mouse():position()
         local tab = MapFrame.tabAt(pos.x, pos.y)
-        if tab and tab ~= self.mapMode then self:setMapMode(tab) end
-    end
-
-    if self.mapClosedFrame and self.mapMode == 0 then
-        self.mapClosedFrame = false
-        self.player:setMode(self.player:getMode())
+        if tab and tab ~= self:getMapMode() then self:setMapMode(tab) end
     end
 
     -- The jump drive charges with a map open too (it is set from the galaxy map)
     self:updateJumpDrive(dt)
 
-    if self.mapMode > 0 then
+    if self:isMapOpen() then
         local ctrl = self.player:getActiveController()
         if ctrl and ctrl:isEnabled() then ctrl:disable() end
         self.player:setInputBlocked(true)
 
-        if self.mapMode == 2 then
+        if self:isGalaxyMapOpen() then
             -- (a question over the map holds its input until it is answered)
             if not self:confirmationShowing() then
                 GalaxyMap:updateInput(self.galaxyMapState, dt)
@@ -1369,9 +1380,7 @@ function Meridian:onInput(data)
                 local route = self.galaxyMapState.route
                 if GeneralActions.AutoPilotToggle:isPressed() and route and #route > 0 then
                     self:setCourse(route)
-                    self.mapMode = 0
-                    self.galaxyMapState.enabled = false
-                    self.mapClosedFrame = true
+                    self:closeMap()
                 end
             end
         else
@@ -1387,9 +1396,7 @@ function Meridian:onInput(data)
                 else
                     AutoPilotSystem:engageEntity(self.playerShip, sel.entity)
                 end
-                self.mapMode = 0
-                self.mapState.enabled = false
-                self.mapClosedFrame = true
+                self:closeMap()
             end
         end
         return
@@ -1399,12 +1406,12 @@ function Meridian:onInput(data)
 
     -- O: orbit the locked target at optimal range, or stop (as the right-click
     -- "Orbit at optimal" does)
-    if GeneralActions.OrbitTarget:isPressed() and not self.docked and self.mapMode == 0 and self.playerShip then
+    if GeneralActions.OrbitTarget:isPressed() and not self.docked and not self:isMapOpen() and self.playerShip then
         self:orbitAtOptimal(nil)
     end
 
     -- Hold position in a gravity well: the pull cancelled, hanging over the body
-    if GeneralActions.HoldPosition:isPressed() and not self.docked and self.mapMode == 0 and self.playerShip then
+    if GeneralActions.HoldPosition:isPressed() and not self.docked and not self:isMapOpen() and self.playerShip then
         if GravityWellSystem.hold then
             GravityWellSystem:setHold(false)
             self:notify("Holding position: off. The well pulls again.", { 0.75, 0.85, 1.0 })
@@ -1417,7 +1424,7 @@ function Meridian:onInput(data)
         end
     end
 
-    if not self.docked and self.mapMode == 0 and self.playerShip then
+    if not self.docked and not self:isMapOpen() and self.playerShip then
         if GeneralActions.ToggleWeaponGroup1:isPressed() then self:toggleWeaponGroup(1) end
         if GeneralActions.ToggleWeaponGroup2:isPressed() then self:toggleWeaponGroup(2) end
         if GeneralActions.ToggleWeaponGroup3:isPressed() then self:toggleWeaponGroup(3) end
@@ -1430,14 +1437,14 @@ function Meridian:onInput(data)
     end
 
     if GeneralActions.Overview:isPressed() and self:overviewAvailable() then
-        self:setOverview(not self.overviewShown)
+        self:setOverview(not self:isOverviewShown())
     end
 
-    if GeneralActions.MessageLog:isPressed() and self.mapMode == 0 and self:isTravelGame() then
+    if GeneralActions.MessageLog:isPressed() and not self:isMapOpen() and self:isTravelGame() then
         require("UI.HmGui.Views.Gameplay.MessageLogPanel").toggle()
     end
 
-    if Input:isPressed(Button.KeyboardHome) and not self.docked and self.mapMode == 0 and self:isTravelGame() then
+    if Input:isPressed(Button.KeyboardHome) and not self.docked and not self:isMapOpen() and self:isTravelGame() then
         self:navigateHome()
     end
 
@@ -1455,7 +1462,7 @@ function Meridian:onInput(data)
     -- it). A jump is held for a moment, not tapped (its prompt's ring fills).
     local fDown = GeneralActions.Interact:isDown()
     if not fDown then self.interactHold, self.interactHeld = nil, nil end
-    if self:isTravelGame() and self.mapMode == 0 then
+    if self:isTravelGame() and not self:isMapOpen() then
         local it = (fDown or GeneralActions.Interact:isPressed()) and self:interaction() or nil
         if it and it.hold then
             if fDown and not self.interactHeld then

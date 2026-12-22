@@ -190,7 +190,7 @@ end
 function DeathPanel.render()
     local game = Meridian
     local dead = game and game.playerDead
-    if not dead or game.pauseMenuOpen or (game.mapMode or 0) ~= 0 then return end
+    if not dead or game:isPaused() or game:isMapOpen() then return end
     local t = dead.time or 0
     local fade = math.min(1, t / FADE_TIME)
 

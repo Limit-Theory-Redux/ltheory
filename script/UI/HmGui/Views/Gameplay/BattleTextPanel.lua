@@ -75,8 +75,8 @@ end
 function BattleTextPanel.render()
     local game = Meridian
     local log = (game and game.battleLog) --[[@as BattleLogEntry[]|nil]]
-    if not log or #log == 0 or not game.playerShip or game.docked or game.hudHidden
-        or (game.mapMode or 0) ~= 0 or game.pauseMenuOpen then
+    if not log or #log == 0 or not game.playerShip
+        or (game.isFlightHudVisible and not game:isFlightHudVisible() or (not game.isFlightHudVisible and (game.docked or game.hudHidden))) then
         return
     end
     local now = game.simTime or 0

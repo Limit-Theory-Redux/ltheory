@@ -339,8 +339,8 @@ function MeridianSensors:setup(game)
             return game.playerShip ~= nil
                 and not game.docked
                 and not game.playerDead
-                and (game.mapMode or 0) == 0
-                and not game.pauseMenuOpen
+                and not game:isMapOpen()
+                and not game:isPaused()
         end,
         scale = function()
             return Window:height() / 1080 * GameState.ui.hudScale
@@ -362,7 +362,7 @@ function MeridianSensors:handleInput(game, dt)
     if self.managedByScenario or not self.hud or not game.playerShip or not game.playerShip:isValid() then
         return
     end
-    if game.docked or game.playerDead or (game.mapMode or 0) ~= 0 then
+    if game.docked or game.playerDead or game:isMapOpen() then
         local sensor = game.playerShip:get(SensorComponents.Sensor)
         if sensor then sensor:setScanning(false) end
         return
