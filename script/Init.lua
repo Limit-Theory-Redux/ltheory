@@ -87,6 +87,7 @@ do -- Basic Typedefs
     ]]
 end
 
+---@param name string
 local function registerOpaqueType(name)
     local wrapperName = format('Opaque_%s', name)
     ffi.cdef(format('typedef %s %s;', name, wrapperName));
@@ -96,6 +97,7 @@ local function registerOpaqueType(name)
     CType[name] = ptr
 end
 
+---@param name string
 local function registerStructType(name)
     local type = Type.Create(name, true)
     CType[name] = type
@@ -210,6 +212,7 @@ Render = requireAll('Render')
 Namespace.Inline(Render, 'Render')
 
 -- Call Function for Running main with errorHandler
+---@param fn fun(...: unknown): unknown
 function Core.Call(fn, ...)
     local status, ret = xpcall(fn, ErrorHandler, ...)
     if not status then
