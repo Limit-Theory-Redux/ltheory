@@ -946,6 +946,7 @@ end
 ---@return LogisticsOffer[]
 function Logistics:offers(systemId, itemId, perJump)
     local GalaxyEconomy = require("Modules.Economy.Managers.GalaxyEconomy")
+    local MarketSystem = require("Modules.Economy.Systems.MarketSystem")
     ---@type LogisticsOffer[]
     local out = {}
     for _, sys in ipairs(self:reach(systemId)) do
@@ -959,8 +960,9 @@ function Logistics:offers(systemId, itemId, perJump)
         if live then
             for _, offer in ipairs(live) do add(offer) end
         else
-            for _, ledger in pairs(GalaxyEconomy.stations) do
-                if ledger.systemId == sys.id and not ledger.isHideout then
+            for ledgerKey, ledger in pairs(GalaxyEconomy.stations) do
+                if ledger.systemId == sys.id and not ledger.isHideout
+                    and not MarketSystem.playerRates(ledgerKey).embargo then
                     local _, ask = GalaxyEconomy:quote(ledger, itemId)
                     local units = math.floor(ledger.stock[itemId] or 0)
                     if ask and units > 0 then add({ ask = math.ceil(ask), units = units, ledger = ledger }) end
@@ -1212,6 +1214,7 @@ function Logistics:sellSurplus(key, events)
     local tax = Config.game.market.salesTax
     local hangar = factories():hangar(key)
     local GalaxyEconomy = require("Modules.Economy.Managers.GalaxyEconomy")
+    local MarketSystem = require("Modules.Economy.Systems.MarketSystem")
     local live = self.liveMarket
     local liveHere = live ~= nil and outpost.systemId == self.liveSystemId
     local perJump = self:perJump(key)
@@ -1235,7 +1238,8 @@ function Logistics:sellSurplus(key, events)
                 outlets[#outlets + 1] = { net = live.bid(sys.id, id) or floor, jumps = 0, live = true }
             else
                 for ledgerKey, ledger in pairs(GalaxyEconomy.stations) do
-                    if ledger.systemId == sys.id and not ledger.isHideout then
+                    if ledger.systemId == sys.id and not ledger.isHideout
+                        and not MarketSystem.playerRates(ledgerKey).embargo then
                         local bid = GalaxyEconomy:quote(ledger, id)
                         local wanted = math.floor((ledger.target[id] or 0) * 1.5 - (ledger.stock[id] or 0))
                         for _, parcel in ipairs(record.outbound) do
