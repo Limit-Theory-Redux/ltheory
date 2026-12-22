@@ -104,7 +104,7 @@ selector
    testbed fields behind the fighters. Weapon roles don't choose the doctrine.
 3. **Built.** Bomber doctrine (`bombRun` straight in, nose on, `egress` inside release range out
    to stand-off, then the next run; defends against one on its tail, retreats at low hull) and a
-   Bomber kind (small hull, a pair of M rocket launchers, a plasma bank; its doctrine named by its
+   Bomber kind (solo hull, a pair of M rocket launchers, a plasma bank; its doctrine named by its
    kind). A doctrine may prefer target sizes: bombers pick medium and larger ships first. The battle
    testbed fields bombers (`LTHEORY_BATTLE_BOMBERS`).
 4. **Built.** Every 3 s the free dogfighters of a side form wings within 3 km: a lead and up to three

@@ -20,7 +20,8 @@
 --   the site's cube face those look round (0.2; 1 the whole face).
 --   LTHEORY_ALTITUDE_RIVER=<share> stands over the world's largest river (`PlanetDrainage`) where it drains that
 --   share of its mouth's area (0.3: well down its course; 1 its mouth), wherever on the world it is.
---   LTHEORY_ALTITUDE_VALLEY=1 stands over the world's deepest carved valley, on a river, looking down it.
+--   LTHEORY_ALTITUDE_VALLEY=1 stands over the world's deepest carved valley, on a river, looking down it;
+--   LTHEORY_ALTITUDE_VALLEY=gorge over the one with the steepest walls.
 --   LTHEORY_ALTITUDE_ALONG=<x,y,z> turns the world so the camera looks along that direction (in the planet's
 --   frame) from the site.
 --   LTHEORY_ALTITUDE_PORTRAIT=1 makes each height a distance from the ground under the site (a summit, with
@@ -52,6 +53,8 @@ local PlanetHeight            = require("Modules.CelestialObjects.PlanetHeight")
 local PlanetTerrain           = require("Modules.CelestialObjects.PlanetTerrain")
 local PlanetDrainage          = require("Modules.CelestialObjects.PlanetDrainage")
 local PlanetTerrainSystem     = require("Modules.CelestialObjects.Systems.PlanetTerrainSystem")
+local Climate                 = require("Modules.CelestialObjects.Climate")
+local PlanetClimate           = require("Modules.CelestialObjects.PlanetClimate")
 
 ---@class PlanetAltitudeTestbed: Application
 local PlanetAltitudeTestbed = Subclass("PlanetAltitudeTestbed", Application)
@@ -107,7 +110,8 @@ function PlanetAltitudeTestbed:onInit()
 
     self.planetType = os.getenv("LTHEORY_ALTITUDE_TYPE") or Enums.Gen.PlanetTypes.Rocky
     self.seed = tonumber(os.getenv("LTHEORY_ALTITUDE_SEED")) or 1
-    self.radius = ScaleConfig:earthRadiiToGameUnits(tonumber(os.getenv("LTHEORY_ALTITUDE_RADII")) or 1)
+    self.radii = tonumber(os.getenv("LTHEORY_ALTITUDE_RADII")) or 1
+    self.radius = ScaleConfig:earthRadiiToGameUnits(self.radii)
     self.metresPerUnit = 1 / ScaleConfig:toGameUnits(1, "planet")
 
     -- The star, far away along STAR_DIR.
@@ -125,7 +129,8 @@ function PlanetAltitudeTestbed:onInit()
     if os.getenv("LTHEORY_ALTITUDE_PEAK") == "1" then self:findLand(nil, nil, true) end
     local river = tonumber(os.getenv("LTHEORY_ALTITUDE_RIVER"))
     if river then self:findRiver(river) end
-    if os.getenv("LTHEORY_ALTITUDE_VALLEY") == "1" then self:findValley() end
+    local valley = os.getenv("LTHEORY_ALTITUDE_VALLEY")
+    if valley == "1" or valley == "gorge" then self:findValley(valley == "gorge") end
     self:placePlanet()
     -- The ground under the camera (game units over the sphere), as the terrain has it.
     self.ground = 0
@@ -164,23 +169,30 @@ function PlanetAltitudeTestbed:drawLook()
     local context = GenerationContext()
     context:set("planetType", self.planetType)
     context:set("temperature", 260)
-    context:set("planetSize", 1)
-    return PlanetLook.draw(rng, PlanetLook.body(nil, self.planetType).look or {}, context, self.planetType)
+    context:set("planetSize", self.radii)
+    local look = PlanetLook.draw(rng, PlanetLook.body(nil, self.planetType).look or {}, context, self.planetType)
+    look.earthRadii = self.radii
+    return look
 end
 
----Moves `SITE` over the world's deepest carved valley on a river (a channel's cell, outside lakes).
-function PlanetAltitudeTestbed:findValley()
+---Moves `SITE` over the world's deepest carved valley on a river (a channel's cell, outside lakes), or with
+---`gorge` over the one whose walls climb the most over their run.
+---@param gorge boolean
+function PlanetAltitudeTestbed:findValley(gorge)
     local map = PlanetDrainage.prepare(self:drawLook())
     if not map then
         Log.Warn("PlanetAltitude: a %s world has no rivers", self.planetType)
         return
     end
     local channelArea = 8 * 4 * math.pi / map.count -- a channel: 8 cells' rain or more
-    local c, deepest = -1, 0
+    local radii = 0.012 * (self:drawLook().relief or 1) -- planet radii a unit of its heights
+    local c, best = -1, 0
     for o = 0, map.ordered - 1 do
         local k = map.order[o]
-        if map.lake[k] == 0 and map.area[k] >= channelArea and map.depth[k] > deepest then
-            c, deepest = k, map.depth[k]
+        if map.lake[k] == 0 and map.area[k] >= channelArea and map.depth[k] > 0 then
+            local score = map.depth[k]
+            if gorge then score = score / map.halfWidth[k] end
+            if score > best then c, best = k, score end
         end
     end
     if c < 0 then return end
@@ -188,10 +200,10 @@ function PlanetAltitudeTestbed:findValley()
     SITE = Vec3f(grid.x[c], grid.y[c], grid.z[c]):normalize()
     local r = map.receiver[c]
     ALONG = (Vec3f(grid.x[r], grid.y[r], grid.z[r]):normalize() - SITE):normalize()
-    Log.Info("PlanetAltitude: over the deepest valley, %.0f m (a river draining %.0f km2, on an Earth) "
+    Log.Info("PlanetAltitude: over a valley %.0f m deep and %.0f m across (a river draining %.0f km2, on an Earth) "
         .. "(LTHEORY_ALTITUDE_SITE=%.6f,%.6f,%.6f LTHEORY_ALTITUDE_ALONG=%.6f,%.6f,%.6f)",
-        deepest * 0.012 * (self:drawLook().relief or 1) * 6371000, map.area[c] * 6371 ^ 2, SITE.x, SITE.y, SITE.z,
-        ALONG.x, ALONG.y, ALONG.z)
+        map.depth[c] * radii * 6371000, 2 * map.halfWidth[c] * 6371000, map.area[c] * 6371 ^ 2,
+        SITE.x, SITE.y, SITE.z, ALONG.x, ALONG.y, ALONG.z)
 end
 
 ---Moves `SITE` over the largest river's course where it drains `share` of the area at its mouth: up from its
@@ -267,6 +279,26 @@ function PlanetAltitudeTestbed:findLand(minH, maxH, highest)
     Log.Info("PlanetAltitude: standing on ground %.3f high", got.heights[best[2] * n + best[1] + 1])
 end
 
+---The planet's climate (`CelestialComponents.Climate`) as its generation would give it, from its body's rules
+---(size, albedo, day, tilt, pressure, greenhouse), under the starlight that warms a world like Earth to 284 K:
+---its climate map shades its ground (`PlanetClimate`): its snow, sea ice, deserts and plants.
+local function climateOf(body, look, seed, planetType, context, air)
+    local rng = RNG.Create(seed * 7919 + #planetType + 3)
+    local function draw(key, default)
+        local v = body[key] and RuleEvaluator.evaluate(rng, body[key], context, planetType .. "." .. key)
+        if v == nil then return default end
+        return v
+    end
+    local size, density = draw("size", 1), draw("density", 5500)
+    local inputs = {
+        flux = 1361 * (284 / 287) ^ 4, albedo = draw("albedo", 0.3), day = draw("day", 24),
+        tilt = draw("tilt", 0), pressure = air and draw("pressure", 1) or 0,
+        greenhouse = air and draw("greenhouse", 0.84) or 0, ocean = look.ocean or 0, year = 8766,
+        eccentricity = 0, radius = size * 6.371e6, gravity = 9.81 * size * density / 5514, locked = false,
+    }
+    return CelestialComponents.Climate(inputs, Climate.solve(inputs))
+end
+
 ---The planet, turned so its vertex `SITE` points up (+y) (and `ALONG`, if set, ahead) and placed so that vertex
 ---is the origin.
 function PlanetAltitudeTestbed:placePlanet()
@@ -275,8 +307,9 @@ function PlanetAltitudeTestbed:placePlanet()
     local context = GenerationContext()
     context:set("planetType", self.planetType)
     context:set("temperature", 260)
-    context:set("planetSize", 1)
+    context:set("planetSize", self.radii)
     local look = PlanetLook.draw(rng, body.look or {}, context, self.planetType)
+    look.earthRadii = self.radii
     local air = body.atmosphere
         and RuleEvaluator.evaluate(rng, body.atmosphere, context, self.planetType .. ".atmosphere")
     if not air then PlanetLook.withoutAir(look) end
@@ -285,6 +318,9 @@ function PlanetAltitudeTestbed:placePlanet()
     local entity = CelestialEntities.Planet(self.seed)
     entity:add(CoreComponents.Type(self.planetType))
     entity:add(CelestialComponents.Gen.Planet(look))
+    if look.style == PlanetLook.Styles.Terrain and os.getenv("LTHEORY_ALTITUDE_CLIMATE") ~= "0" then
+        entity:add(climateOf(body, look, self.seed, self.planetType, context, air))
+    end
     local t = entity:get(PhysicsComponents.Transform)
     local centre, turn = Position(0, -self.radius, 0), Quat.FromRotateTo(SITE, Vec3f(0, 1, 0))
     if ALONG then
@@ -378,13 +414,18 @@ function PlanetAltitudeTestbed:onPostRender(data)
     Application.onPostRender(self, data)
     if not self.tourDir then return end
     self.tourFrame = self.tourFrame + 1
-    -- Once the terrain has every tile it wants (and its morphs have settled), or after a while regardless.
+    -- Once the terrain has every tile it wants (and its morphs have settled), its grass made and its climate map
+    -- come, or after a while regardless.
     local terrain = PlanetTerrainSystem:terrainOf(self.planet)
-    local settled = not terrain or (terrain.stats.wanted == 0 and terrain.stats.made == 0)
+    local settled = not PlanetClimate.busy()
+        and (not terrain or (terrain.stats.wanted == 0 and terrain.stats.made == 0 and terrain.stats.grass == 0))
     if self.tourFrame < TOUR_FRAMES or (not settled and self.tourFrame < TOUR_MAX_FRAMES) then return end
     -- Settled: held still a while, the frames' time measured (the terrain's steady cost), then captured.
     if not self.holdStamp then
         self.holdStamp, self.holdFrames = TimeStamp.Now(), 0
+        if terrain then
+            for k in pairs(terrain.cpu) do terrain.cpu[k] = 0 end
+        end
         return
     end
     self.holdFrames = self.holdFrames + 1
@@ -392,6 +433,17 @@ function PlanetAltitudeTestbed:onPostRender(data)
     Log.Info("PlanetAltitude: %s m settled: %.1f ms a frame over %d frames, %d patches", self.height,
         self.holdStamp:getDifference(TimeStamp.Now()) * 1000 / self.holdFrames, self.holdFrames,
         terrain and terrain.stats.drawn or 0)
+    if terrain then
+        local cpu, n = terrain.cpu, self.holdFrames
+        Log.Info("PlanetAltitude: %s m terrain CPU a frame: walk %.2f ms, generate %.2f, draw %.2f, shadow %.2f "
+            .. "(%.0f shadow draws, %.0fk quads)", self.height, cpu.update / n, cpu.generate / n, cpu.draw / n,
+            cpu.shadow / n, cpu.shadowDraws / n, cpu.shadowQuads / n / 1000)
+    end
+    if Renderer:statsGpuAvailable() then
+        Log.Info("PlanetAltitude: %s m GPU %.1f ms busy, %.1f ms first pass to last: %s", self.height,
+            tonumber(Renderer:statsGpuBusyUs()) / 1000, tonumber(Renderer:statsGpuTotalUs()) / 1000,
+            ffi.string(Renderer:statsGpuSummary(32)))
+    end
     self.holdStamp = nil
     self:captureSave(string.format("%s/alt_%d.png", self.tourDir, HEIGHTS[self.tourStep]))
     self.tourStep, self.tourFrame = self.tourStep + 1, 0
