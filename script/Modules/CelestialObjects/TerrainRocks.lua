@@ -247,6 +247,7 @@ function TerrainRocks:make(terrain, terrainAtlas)
         p.weather.z, p.weather.w = mp and mp.climateRelief or 0, mp and mp.season or 0
         p.seed, p.ocean, p.craters, p.maria = look.seed or 0, look.ocean or 0, look.craters or 0, look.maria or 0
         p.volcanoes, p.dunes, p.lowlands = look.volcanoes or 0, look.dunes or 0, look.lowlands or 0
+        p.earthRadii = look.earthRadii or 1
         pass:drawFullscreen()
         self.stats.made = self.stats.made + 1
     end
