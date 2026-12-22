@@ -2219,8 +2219,8 @@ mod tests {
     }
 
     /// Verify that steady-state `compute_size`, `layout`, and `scaled_font` cache hits
-    /// perform zero heap allocations after warmup, and measure 100 repeated frames on a
-    /// scaled layout fixture with Stack, Horizontal, and Vertical containers.
+    /// perform zero heap allocations after warmup, over 100 frames of a scaled layout
+    /// fixture with Stack, Horizontal, and Vertical containers.
     #[test]
     fn test_hmgui_steady_state_layout_and_scaled_font_zero_allocations() {
         use crate::test_alloc::count_allocs;
@@ -2264,7 +2264,11 @@ mod tests {
             gui.end_container();
         };
 
-        // Warmup frame: populates hmgui.data, scaled_fonts cache, and font shaping cache
+        // Warmup frame: populates hmgui.data, scaled_fonts cache, and font shaping cache.
+        // Other tests load fonts on other threads, which bumps the shared font generation
+        // and drops every font's shaped lines; a frame is only counted if the generation
+        // is still the one the caches were warmed at, from before it starts to after it ends.
+        let mut warm_gen = font_generation();
         build_scaled_fixture(&mut gui);
         gui.end_gui(&mut r, &input);
 
@@ -2273,65 +2277,44 @@ mod tests {
         let mut compute_allocs = 0usize;
         let mut layout_allocs = 0usize;
         let mut scaled_font_allocs = 0usize;
-        let mut compute_ns = 0u128;
-        let mut layout_ns = 0u128;
-        let mut scaled_font_ns = 0u128;
 
         while completed < frames {
-            let gen_before = font_generation();
             build_scaled_fixture(&mut gui);
             gui.end_layer();
             let root = gui.root();
 
-            let (frame_compute_allocs, frame_compute_ns, frame_layout_allocs, frame_layout_ns) = {
+            let (frame_compute_allocs, frame_layout_allocs) = {
                 let mut root_mut = root.as_mut();
                 root_mut.apply_scale(&mut gui, &mut r, 1.0);
 
-                let t0 = std::time::Instant::now();
                 let (_, c_allocs) = count_allocs(|| {
                     root_mut.compute_size(&mut gui, &mut r);
                 });
-                let c_ns = t0.elapsed().as_nanos();
-
-                let t1 = std::time::Instant::now();
                 let (_, l_allocs) = count_allocs(|| {
                     root_mut.layout(&mut gui, &mut r, &input);
                 });
-                let l_ns = t1.elapsed().as_nanos();
-
-                (c_allocs, c_ns, l_allocs, l_ns)
+                (c_allocs, l_allocs)
             };
 
-            let t2 = std::time::Instant::now();
             let (_, sf_allocs) = count_allocs(|| {
                 for _ in 0..40 {
                     let _ = gui.scaled_font(&mut r, &font, 1.5);
                 }
             });
-            let sf_ns = t2.elapsed().as_nanos();
 
-            if font_generation() != gen_before {
-                // A concurrent font-registration test invalidated the shaping cache; re-warm.
+            if font_generation() != warm_gen {
+                // A font registered elsewhere invalidated the shaping cache; re-warm.
+                warm_gen = font_generation();
                 build_scaled_fixture(&mut gui);
                 gui.end_gui(&mut r, &input);
                 continue;
             }
 
             compute_allocs += frame_compute_allocs;
-            compute_ns += frame_compute_ns;
             layout_allocs += frame_layout_allocs;
-            layout_ns += frame_layout_ns;
             scaled_font_allocs += sf_allocs;
-            scaled_font_ns += sf_ns;
             completed += 1;
         }
-
-        let avg_compute_us = (compute_ns as f64) / (frames as f64 * 1000.0);
-        let avg_layout_us = (layout_ns as f64) / (frames as f64 * 1000.0);
-        let avg_scaled_font_us = (scaled_font_ns as f64) / (frames as f64 * 1000.0);
-        eprintln!(
-            "[HMGUI_LAYOUT_BENCH] frames={frames} compute_allocs={compute_allocs} layout_allocs={layout_allocs} scaled_font_allocs={scaled_font_allocs} avg_compute_us={avg_compute_us:.2} avg_layout_us={avg_layout_us:.2} avg_scaled_font_us={avg_scaled_font_us:.2}"
-        );
 
         assert_eq!(
             compute_allocs, 0,
