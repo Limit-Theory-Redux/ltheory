@@ -18,7 +18,7 @@ local Economy = require('Modules.Economy.Components')
 local InventoryManager = require('Modules.Economy.Managers.InventoryManager')
 local AccountManager = require('Modules.Economy.Managers.AccountManager')
 local PlayerOperations = require('Modules.Player.Managers.PlayerOperations')
-local PlayerFleet = require('Modules.Player.Managers.PlayerFleet')
+local PlayerShipyard = require('Modules.Player.Managers.PlayerShipyard')
 local ConstructComponents = require('Modules.Constructs.Components')
 local Physics = require('Modules.Physics.Components')
 local Factions = require('Modules.Factions.Components')
@@ -78,7 +78,7 @@ function BigShipsTest:checkKinds()
     end
     local listed = {}
     for _, role in ipairs(PlayerOperations:roles()) do listed[role] = true end
-    for _, kind in ipairs(PlayerFleet.Kinds) do listed[kind] = true end
+    for _, kind in ipairs(PlayerShipyard.Kinds) do listed[kind] = true end
     local shown = 0
     for _, name in ipairs(kinds) do
         if listed[name] then shown = shown + 1 end

@@ -104,6 +104,9 @@ function PlanetLook.draw(rng, rules, context, label)
     look.airMass = tonumber(rules.airMass and RuleEvaluator.evaluate(rng, rules.airMass, context,
         (label or "look") .. ".airMass")) or 29
     PlanetLook.setAir(look, 1, 1, context and context:get("temperature") or 288)
+    -- Its radius in Earth radii, which sizes its ground's detail in metres (include/planet_height's
+    -- `PlanetSurface.size`): an Earth's until its maker gives the body's own.
+    look.earthRadii = 1
     return look
 end
 

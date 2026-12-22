@@ -265,6 +265,11 @@ local interfaceTab = flatten {
         get = function() return GameState.input.aimAssistCone end,
         set = function(v) GameState.input.aimAssistCone = v end
     },
+    checkRow(378, 680, "Performance Panel",
+        "Frame times, the GPU's heaviest passes, memory and hitches, in the bottom-right corner.\n"
+            .. "Starting the game with --perf-panel shows it for that run.",
+        function() return GameState.ui.perfPanel end,
+        function(v) GameState.ui.perfPanel = v end),
     resetButton("interface"),
 }
 

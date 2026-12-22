@@ -206,7 +206,9 @@ end)
 -- fabricators. A saved fabricator (it runs glassiron or transparent aluminum works) gains the modules that
 -- make them, at the size of its largest fabricator module, so a saved system that builds ships still can.
 local FABRICATOR_RECIPES = { GlassironWorks = true, TransparentAluminumWorks = true }
-local HUB_MODULES = { { module = "ElectronicsWorks", recipe = "CircuitryWorks" }, { module = "Foundry", recipe = "AlloyFoundry" } }
+local HUB_MODULES = {
+    { module = "ElectronicsWorks", recipe = "CircuitryWorks" }, { module = "Foundry", recipe = "AlloyFoundry" },
+}
 SaveMigrations.register(SaveSchema.of(Economy.Production).id, 2, function(rec)
     local size, has = 0, {}
     for _, l in ipairs(rec.lines or {}) do
@@ -259,7 +261,10 @@ SaveSchema.component(Economy.EconomyAgent, {
     version = 1,
     fields = {
         kind = "string", orders = "string", trips = "number", joined = "number", earned = "number", spent = "number",
-        earnedBy = "any", escortWardId = "entityId", projectId = "entityId",
+        earnedBy = "any", payouts = "any", escortWardId = "entityId", projectId = "entityId",
+        -- A save from before the payouts were kept: its next job's payout starts from what it has. The
+        -- default reads `earned`, which is loaded first because fields load in sorted order (`SaveSchema`).
+        earnedAtTrip = { type = "number", default = function(cmp) return cmp.earned end },
         -- A direct order (`AgentCommands`) stands through a save: it flies again on load.
         command = "string", commandTargetId = "entityId", commandAt = "any", commandIssuedAt = "number",
         commandSystem = "number",

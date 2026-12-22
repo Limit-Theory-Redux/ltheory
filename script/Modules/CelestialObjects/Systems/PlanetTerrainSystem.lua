@@ -132,7 +132,10 @@ function PlanetTerrainSystem:onPreRender()
                 body.active = px > (body.active and INACTIVE_PX or ACTIVE_PX)
                 if body.active then
                     local ready = body.terrain:update(rb, resY)
+                    local started = TimeStamp.Now()
                     body.terrain:generate()
+                    body.terrain.cpu.generate = body.terrain.cpu.generate
+                        + started:getDifference(TimeStamp.Now()) * 1000
                     body.terrain:makeGrass()
                     body.terrain:makeRocks()
                     body.terrain:prepareDraw()

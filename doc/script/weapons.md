@@ -119,8 +119,10 @@ order, so a battery's picks repeat from run to run. Aiming by hand
 `ArmamentRecipeDefs` builds a ship kind's armament (`ArmedShipBuilder` recipe):
 mounts from the hull's sockets, the weapons on them and the capacitor banks.
 Each hull style (`HullStyleDefs`) has a doctrine there: the guns its fighters
-roll (by shares, per ship), its bombers' launchers, its drones' guns and its
-frigates' point defence, heavy and line mounts.
+roll (by shares, per design: every ship of a design gets the same), its
+bombers' launchers, its drones' guns and its frigates' point defence, heavy and
+line mounts. `ArmedShipBuilder:weaponNamesOf` names a recipe's weapons by mount
+role without building the ship (the Shipyard lists a design's guns with it).
 
 | Style | Fighters | Bombers | Drones | Frigates (PD / heavy / line) |
 | --- | --- | --- | --- | --- |

@@ -46,8 +46,8 @@ local FOCUS = {
     keycap = { w = 18, h = 16 },   -- the key's cap under the button
     rimLabelLowest = 1070,         -- the rim's distance label's lowest baseline, clear of the screen's bottom
 }
--- Focused, a contact's icon on the radar (longer side, 1080p pixels); a ship's by its hull's shape
--- (circle, triangle, diamond)
+-- Focused, a contact's icon on the radar (longer side, 1080p pixels); a ship's by its hull's size group
+-- (small, medium, large)
 local RADAR_ICON = { ship = { 16, 19, 23 }, station = 21, asteroid = 12, planet = 24, star = 20 }
 local RADAR_MIN, RADAR_MAX = 50, 1e5 -- metres at the radar's centre and at its rim
 local SIGNAL_RING = 1.1              -- the signal ring's radius, in radar radii
@@ -59,7 +59,7 @@ local PULSE_SHOUT_TIME = 4           -- seconds the pulse's footprint stays up
 local ECHO_FADE_TIME = 5             -- a blob seen by its pulse echo alone fades over its last seconds
 -- Strokes per closed curve on the radar; each is bent to follow the curve
 local SEGMENTS = { rim = 24, tier = 20, signal = 60, heat = 16, disc = 24 }
-local SHIP_DOT = { 2.3, 3, 3.8 } -- a ship's dot on the radar by its hull's shape (circle, triangle, diamond), radius
+local SHIP_DOT = { 2.3, 3, 3.8 } -- a ship's dot on the radar by its hull's size group (small, medium, large), radius
 local RADAR_BLOB, MERGED_RADAR_BLOB = 8, 11
 
 --- Where a distance sits on the radar, 0 (centre) to 1 (rim).
@@ -94,12 +94,12 @@ local function onRadar(x, y, h)
     return radar.x + radar.r * x * p, radar.y - radar.r * Y * p
 end
 
---- A contact's icon size on the focused radar: ships and wrecks by their hull icon's shape (`icon`,
+--- A contact's icon size on the focused radar: ships and wrecks by their hull's size group (`icon`,
 --- from `hullIcon`), a kind without a size of its own as the smallest ship.
 local function radarIconSize(o, icon)
     local size = RADAR_ICON[o.kind]
     if type(size) == "number" then return size end
-    return RADAR_ICON.ship[icon and icon.shape] or RADAR_ICON.ship[1]
+    return RADAR_ICON.ship[icon and icon.group] or RADAR_ICON.ship[1]
 end
 
 --- A curve on the radar's plane, from angle `from` to `to` (radians, 0 ahead,
@@ -168,7 +168,7 @@ local function radarDot(ctx, o, x, y, c, a, icon)
     elseif o.kind == "asteroid" then
         round("circle", c, a, x, y, 1.8)
     else
-        local r = SHIP_DOT[icon and icon.shape] or SHIP_DOT[1]
+        local r = SHIP_DOT[icon and icon.group] or SHIP_DOT[1]
         round("circle", c, (o.kind == "wreck" and 0.6 or 1) * a, x, y, r)
     end
 end
