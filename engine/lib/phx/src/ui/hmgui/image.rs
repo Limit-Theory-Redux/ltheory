@@ -1,7 +1,6 @@
 use glam::Vec2;
 
-use super::HmGui;
-use crate::render::{Color, Tex2D};
+use crate::render::{Color, Tex2D, UIRenderer};
 
 #[derive(Default, Clone, Copy, PartialEq)]
 pub enum HmGuiImageLayout {
@@ -32,7 +31,7 @@ impl HmGuiImage {
     }
 
     /// Draw with `self.color` tinted by widget `opacity` (`Gui:setOpacity`).
-    pub fn draw(&self, hmgui: &mut HmGui, mut pos: Vec2, size: Vec2, opacity: f32) {
+    pub fn draw(&self, renderer: &mut UIRenderer, mut pos: Vec2, size: Vec2, opacity: f32) {
         let image = self.image.clone();
         let tint = Color::new(
             self.color.r,
@@ -42,21 +41,19 @@ impl HmGuiImage {
         );
 
         if self.layout == HmGuiImageLayout::Fit {
-            hmgui.renderer.image(image, pos, size, tint, self.smooth);
+            renderer.image(image, pos, size, tint, self.smooth);
         } else {
             let tex_size = image.get_size().as_vec2();
 
-            hmgui.renderer.begin_layer(pos, size, true);
+            renderer.begin_layer(pos, size, true);
 
             if self.layout == HmGuiImageLayout::Center {
                 pos += (size - tex_size) / 2.0;
             }
 
-            hmgui
-                .renderer
-                .image(image, pos, tex_size, tint, self.smooth);
+            renderer.image(image, pos, tex_size, tint, self.smooth);
 
-            hmgui.renderer.end_layer();
+            renderer.end_layer();
         }
     }
 

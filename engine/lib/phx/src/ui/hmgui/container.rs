@@ -1,11 +1,8 @@
-use std::cell::RefMut;
-
 use glam::Vec2;
 
 use super::*;
 use crate::input::Input;
 use crate::render::Renderer;
-use crate::rf::Rf;
 
 /// Container element layout type.
 #[luajit_ffi_gen::luajit_ffi(name = "GuiLayoutType")]
@@ -27,9 +24,11 @@ impl LayoutType {
     }
 }
 
-#[derive(Clone)]
-pub struct HmGuiContainer {
-    pub children: Vec<Rf<HmGuiWidget>>,
+#[derive(Clone, Copy)]
+pub(super) struct HmGuiContainer {
+    pub(super) first_child: Option<WidgetId>,
+    pub(super) last_child: Option<WidgetId>,
+    pub(super) child_count: u32,
 
     // Layout
     pub layout: LayoutType,
@@ -46,7 +45,9 @@ pub struct HmGuiContainer {
 impl Default for HmGuiContainer {
     fn default() -> Self {
         Self {
-            children: Default::default(),
+            first_child: None,
+            last_child: None,
+            child_count: 0,
             layout: Default::default(),
             children_alignment: Default::default(),
             padding_lower: Default::default(),
@@ -63,23 +64,31 @@ impl HmGuiContainer {
     /// Compute min size of the container widget.
     ///
     /// Go from the bottom to the top of widget's hierarchy tree to calculate widget min sizes.
-    pub fn compute_size(&self, hmgui: &mut HmGui, r: &mut Renderer) -> Vec2 {
-        for widget_rf in &self.children {
-            widget_rf.as_mut().compute_size(hmgui, r);
+    pub(super) fn compute_size(&self, hmgui: &mut HmGui, r: &mut Renderer) -> Vec2 {
+        let mut cur = self.first_child;
+        while let Some(child_id) = cur {
+            let next = hmgui.widgets.get_mut()[child_id.index()].next_sibling;
+            hmgui.compute_size(child_id, r);
+            cur = next;
         }
+
+        let widgets = hmgui.widgets.get_mut();
 
         // Positioned children (`set_position`) are out of the layout: they don't
         // make the container bigger.
         let min_size = match self.layout {
-            LayoutType::Stack => {
-                Vec2::new(self.min_size_across::<0>(), self.min_size_across::<1>())
-            }
-            LayoutType::Horizontal => {
-                Vec2::new(self.min_size_along::<0>(), self.min_size_across::<1>())
-            }
-            LayoutType::Vertical => {
-                Vec2::new(self.min_size_across::<0>(), self.min_size_along::<1>())
-            }
+            LayoutType::Stack => Vec2::new(
+                self.min_size_across::<0>(widgets),
+                self.min_size_across::<1>(widgets),
+            ),
+            LayoutType::Horizontal => Vec2::new(
+                self.min_size_along::<0>(widgets),
+                self.min_size_across::<1>(widgets),
+            ),
+            LayoutType::Vertical => Vec2::new(
+                self.min_size_across::<0>(widgets),
+                self.min_size_along::<1>(widgets),
+            ),
         };
 
         min_size + self.padding_lower + self.padding_upper
@@ -88,13 +97,16 @@ impl HmGuiContainer {
     /// Min size along the layout direction: the children one after another with
     /// the spacing between them, and enough for every percent-sized child's
     /// content to fit at its percentage.
-    fn min_size_along<const DIM: usize>(&self) -> f32 {
+    fn min_size_along<const DIM: usize>(&self, widgets: &[HmGuiWidget]) -> f32 {
         let mut size = 0.0;
         let mut needed: f32 = 0.0;
         let mut has_child = false;
 
-        for widget_rf in &self.children {
-            let widget = widget_rf.as_ref();
+        let mut cur = self.first_child;
+        while let Some(child_id) = cur {
+            let widget = &widgets[child_id.index()];
+            cur = widget.next_sibling;
+
             if widget.position.is_some() {
                 continue;
             }
@@ -104,8 +116,8 @@ impl HmGuiContainer {
             has_child = true;
             size += widget.min_size[DIM];
 
-            if let Some(fraction) = self.percent_fraction::<DIM>(&widget, true) {
-                needed = needed.max(Self::size_for_percent_child::<DIM>(&widget, fraction));
+            if let Some(fraction) = self.percent_fraction::<DIM>(widget, true) {
+                needed = needed.max(Self::size_for_percent_child::<DIM>(widget, fraction));
             }
         }
 
@@ -115,18 +127,21 @@ impl HmGuiContainer {
     /// Min size across the layout direction (in both directions in a stack): the
     /// biggest child, and enough for every percent-sized child's content to fit
     /// at its percentage.
-    fn min_size_across<const DIM: usize>(&self) -> f32 {
+    fn min_size_across<const DIM: usize>(&self, widgets: &[HmGuiWidget]) -> f32 {
         let mut size: f32 = 0.0;
 
-        for widget_rf in &self.children {
-            let widget = widget_rf.as_ref();
+        let mut cur = self.first_child;
+        while let Some(child_id) = cur {
+            let widget = &widgets[child_id.index()];
+            cur = widget.next_sibling;
+
             if widget.position.is_some() {
                 continue;
             }
             size = size.max(widget.min_size[DIM]);
 
-            if let Some(fraction) = self.percent_fraction::<DIM>(&widget, false) {
-                size = size.max(Self::size_for_percent_child::<DIM>(&widget, fraction));
+            if let Some(fraction) = self.percent_fraction::<DIM>(widget, false) {
+                size = size.max(Self::size_for_percent_child::<DIM>(widget, fraction));
             }
         }
 
@@ -176,7 +191,8 @@ impl HmGuiContainer {
     }
 
     /// Go from the top to the bottom of the widgets hierarchy tree to calculate their pos and size.
-    pub fn layout(
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn layout(
         &self,
         hmgui: &mut HmGui,
         r: &mut Renderer,
@@ -196,29 +212,35 @@ impl HmGuiContainer {
         // 1. Resolve the children's percentage sizes against this container's
         //    inner size (its content box: the containing block, as in CSS)
         if size.x > 0.0 || size.y > 0.0 {
-            for widget_rf in &self.children {
-                let mut widget = widget_rf.as_mut();
+            let widgets = hmgui.widgets.get_mut();
+            let mut cur = self.first_child;
+            while let Some(child_id) = cur {
+                let widget = &mut widgets[child_id.index()];
+                cur = widget.next_sibling;
 
                 if widget.position.is_some() {
                     // a percentage of the area it's placed in; takes no space
-                    Self::widget_percent_size::<0>(&mut widget, positioned_area.x);
-                    Self::widget_percent_size::<1>(&mut widget, positioned_area.y);
+                    Self::widget_percent_size::<0>(widget, positioned_area.x);
+                    Self::widget_percent_size::<1>(widget, positioned_area.y);
                 } else {
-                    Self::widget_percent_size::<0>(&mut widget, size.x);
-                    Self::widget_percent_size::<1>(&mut widget, size.y);
+                    Self::widget_percent_size::<0>(widget, size.x);
+                    Self::widget_percent_size::<1>(widget, size.y);
                 }
             }
         }
 
         // 2. Share the space the children leave along the layout direction
-        let extra_per_child = if self.layout.is_horizontal() {
-            let extra = size.x - self.children_size_along::<0>();
-            self.children_extra_size::<0>(&mut pos.x, extra)
-        } else if self.layout.is_vertical() {
-            let extra = size.y - self.children_size_along::<1>();
-            self.children_extra_size::<1>(&mut pos.y, extra)
-        } else {
-            0.0
+        let extra_per_child = {
+            let widgets = hmgui.widgets.get_mut();
+            if self.layout.is_horizontal() {
+                let extra = size.x - self.children_size_along::<0>(widgets);
+                self.children_extra_size::<0>(widgets, &mut pos.x, extra)
+            } else if self.layout.is_vertical() {
+                let extra = size.y - self.children_size_along::<1>(widgets);
+                self.children_extra_size::<1>(widgets, &mut pos.y, extra)
+            } else {
+                0.0
+            }
         };
 
         // 3. Recalculate widgets position and size
@@ -276,14 +298,23 @@ impl HmGuiContainer {
         input: &Input,
         origin: Vec2,
     ) {
-        for widget_rf in &self.children {
-            let mut widget = widget_rf.as_mut();
-
-            if let Some(position) = widget.position {
-                widget.pos = origin + position;
-                widget.size = widget.min_size;
-                widget.layout(hmgui, r, input);
+        let mut cur = self.first_child;
+        while let Some(child_id) = cur {
+            let (next, positioned) = {
+                let widget = &mut hmgui.widgets.get_mut()[child_id.index()];
+                let next = widget.next_sibling;
+                if let Some(position) = widget.position {
+                    widget.pos = origin + position;
+                    widget.size = widget.min_size;
+                    (next, true)
+                } else {
+                    (next, false)
+                }
+            };
+            if positioned {
+                hmgui.layout(child_id, r, input);
             }
+            cur = next;
         }
     }
 
@@ -306,18 +337,23 @@ impl HmGuiContainer {
 
     /// The size the flow children take along the layout direction at their min
     /// sizes (percentages resolved), with the spacing between them.
-    fn children_size_along<const DIM: usize>(&self) -> f32 {
-        let flow_children = self
-            .children
-            .iter()
-            .filter(|widget_rf| widget_rf.as_ref().position.is_none());
+    fn children_size_along<const DIM: usize>(&self, widgets: &[HmGuiWidget]) -> f32 {
         let mut size = 0.0;
+        let mut has_child = false;
 
-        for (i, widget_rf) in flow_children.enumerate() {
-            if i > 0 {
+        let mut cur = self.first_child;
+        while let Some(child_id) = cur {
+            let widget = &widgets[child_id.index()];
+            cur = widget.next_sibling;
+
+            if widget.position.is_some() {
+                continue;
+            }
+            if has_child {
                 size += self.spacing;
             }
-            size += widget_rf.as_ref().min_size[DIM];
+            has_child = true;
+            size += widget.min_size[DIM];
         }
 
         size
@@ -335,21 +371,28 @@ impl HmGuiContainer {
         }
     }
 
-    fn children_extra_size<const DIM: usize>(&self, pos: &mut f32, extra: f32) -> f32 {
+    fn children_extra_size<const DIM: usize>(
+        &self,
+        widgets: &[HmGuiWidget],
+        pos: &mut f32,
+        extra: f32,
+    ) -> f32 {
         let mut extra_per_child = 0.0;
 
         let offset_pos = if extra != 0.0 {
             let growing = extra > 0.0;
             let mut eligible_count = 0usize;
 
-            for widget_rf in &self.children {
-                let widget = widget_rf.as_ref();
+            let mut cur = self.first_child;
+            while let Some(child_id) = cur {
+                let widget = &widgets[child_id.index()];
+                cur = widget.next_sibling;
 
                 if widget.position.is_some() {
                     continue; // out of the layout
                 }
 
-                if self.child_receives_extra::<DIM>(&widget, growing) {
+                if self.child_receives_extra::<DIM>(widget, growing) {
                     eligible_count += 1;
                 }
             }
@@ -392,24 +435,34 @@ impl HmGuiContainer {
 
         match self.layout {
             LayoutType::Stack => {
-                for widget_rf in &self.children {
-                    let mut widget = widget_rf.as_mut();
+                let mut cur = self.first_child;
+                while let Some(child_id) = cur {
+                    let (next, is_positioned) = {
+                        let widget = &mut hmgui.widgets.get_mut()[child_id.index()];
+                        let next = widget.next_sibling;
+                        if widget.position.is_some() {
+                            (next, true)
+                        } else {
+                            self.calculate_layout::<0>(widget, pos.x, size.x);
+                            self.calculate_layout::<1>(widget, pos.y, size.y);
+                            (next, false)
+                        }
+                    };
+                    cur = next;
 
-                    if widget.position.is_some() {
+                    if is_positioned {
                         continue; // placed by layout_positioned_children
                     }
 
-                    self.calculate_layout::<0>(&mut widget, pos.x, size.x);
-                    self.calculate_layout::<1>(&mut widget, pos.y, size.y);
+                    hmgui.layout(child_id, r, input);
 
-                    widget.layout(hmgui, r, input);
-
+                    let widget_size = hmgui.widgets.get_mut()[child_id.index()].size;
                     if !HSTRETCH {
-                        children_size.x = children_size.x.max(widget.size.x);
+                        children_size.x = children_size.x.max(widget_size.x);
                     }
 
                     if !VSTRETCH {
-                        children_size.y = children_size.y.max(widget.size.y);
+                        children_size.y = children_size.y.max(widget_size.y);
                     }
                 }
             }
@@ -417,31 +470,41 @@ impl HmGuiContainer {
                 children_size.x = 0.0;
                 let growing = extra_per_child > 0.0;
 
-                for widget_rf in &self.children {
-                    let mut widget = widget_rf.as_mut();
+                let mut cur = self.first_child;
+                while let Some(child_id) = cur {
+                    let (next, is_positioned) = {
+                        let widget = &mut hmgui.widgets.get_mut()[child_id.index()];
+                        let next = widget.next_sibling;
+                        if widget.position.is_some() {
+                            (next, true)
+                        } else {
+                            let child_extra = if extra_per_child != 0.0
+                                && self.child_receives_extra::<0>(widget, growing)
+                            {
+                                extra_per_child
+                            } else {
+                                0.0
+                            };
 
-                    if widget.position.is_some() {
+                            widget.pos.x = pos.x;
+                            widget.size.x = widget.min_size.x + child_extra;
+                            pos.x += widget.size.x + self.spacing; // Calculate position of the next widget
+
+                            self.calculate_layout::<1>(widget, pos.y, size.y);
+                            (next, false)
+                        }
+                    };
+                    cur = next;
+
+                    if is_positioned {
                         continue; // placed by layout_positioned_children
                     }
 
-                    let child_extra = if extra_per_child != 0.0
-                        && self.child_receives_extra::<0>(&widget, growing)
-                    {
-                        extra_per_child
-                    } else {
-                        0.0
-                    };
-
-                    widget.pos.x = pos.x;
-                    widget.size.x = widget.min_size.x + child_extra;
-                    pos.x += widget.size.x + self.spacing; // Calculate position of the next widget
-
-                    self.calculate_layout::<1>(&mut widget, pos.y, size.y);
-
-                    widget.layout(hmgui, r, input);
+                    hmgui.layout(child_id, r, input);
 
                     if !HSTRETCH {
-                        children_size.x += widget.size.x + spacing;
+                        let widget_width = hmgui.widgets.get_mut()[child_id.index()].size.x;
+                        children_size.x += widget_width + spacing;
                         spacing = self.spacing;
                     }
                 }
@@ -452,31 +515,41 @@ impl HmGuiContainer {
                 children_size.y = 0.0;
                 let growing = extra_per_child > 0.0;
 
-                for widget_rf in &self.children {
-                    let mut widget = widget_rf.as_mut();
+                let mut cur = self.first_child;
+                while let Some(child_id) = cur {
+                    let (next, is_positioned) = {
+                        let widget = &mut hmgui.widgets.get_mut()[child_id.index()];
+                        let next = widget.next_sibling;
+                        if widget.position.is_some() {
+                            (next, true)
+                        } else {
+                            self.calculate_layout::<0>(widget, pos.x, size.x);
 
-                    if widget.position.is_some() {
+                            let child_extra = if extra_per_child != 0.0
+                                && self.child_receives_extra::<1>(widget, growing)
+                            {
+                                extra_per_child
+                            } else {
+                                0.0
+                            };
+
+                            widget.pos.y = pos.y;
+                            widget.size.y = widget.min_size.y + child_extra;
+                            pos.y += widget.size.y + self.spacing; // Calculate position of the next widget
+                            (next, false)
+                        }
+                    };
+                    cur = next;
+
+                    if is_positioned {
                         continue; // placed by layout_positioned_children
                     }
 
-                    self.calculate_layout::<0>(&mut widget, pos.x, size.x);
-
-                    let child_extra = if extra_per_child != 0.0
-                        && self.child_receives_extra::<1>(&widget, growing)
-                    {
-                        extra_per_child
-                    } else {
-                        0.0
-                    };
-
-                    widget.pos.y = pos.y;
-                    widget.size.y = widget.min_size.y + child_extra;
-                    pos.y += widget.size.y + self.spacing; // Calculate position of the next widget
-
-                    widget.layout(hmgui, r, input);
+                    hmgui.layout(child_id, r, input);
 
                     if !VSTRETCH {
-                        children_size.y += widget.size.y + spacing;
+                        let widget_height = hmgui.widgets.get_mut()[child_id.index()].size.y;
+                        children_size.y += widget_height + spacing;
                         spacing = self.spacing;
                     }
                 }
@@ -488,12 +561,7 @@ impl HmGuiContainer {
         children_size
     }
 
-    fn calculate_layout<const DIM: usize>(
-        &self,
-        widget: &mut RefMut<'_, HmGuiWidget>,
-        pos: f32,
-        size: f32,
-    ) {
+    fn calculate_layout<const DIM: usize>(&self, widget: &mut HmGuiWidget, pos: f32, size: f32) {
         if widget.alignment[DIM].is_default() {
             // Widget alignment has a priority, so when it's default we can use the children's alignment
             self.calculate_widget_layout::<DIM>(widget, self.children_alignment[DIM], pos, size);
@@ -504,7 +572,7 @@ impl HmGuiContainer {
 
     fn calculate_widget_layout<const DIM: usize>(
         &self,
-        widget: &mut RefMut<'_, HmGuiWidget>,
+        widget: &mut HmGuiWidget,
         alignment: Alignment,
         pos: f32,
         size: f32,
@@ -529,7 +597,7 @@ impl HmGuiContainer {
         }
     }
 
-    pub fn draw(&self, hmgui: &mut HmGui, pos: Vec2, size: Vec2) {
+    pub(super) fn draw(&self, hmgui: &mut HmGui, pos: Vec2, size: Vec2) {
         if self.clip {
             hmgui.renderer.begin_layer(pos, size, true);
         }
@@ -541,20 +609,29 @@ impl HmGuiContainer {
         // 64 px margin for panel shadows, borders, and text halos/glows.
         let clip_min = pos - Vec2::splat(64.0);
         let clip_max = pos + size + Vec2::splat(64.0);
-        for widget_rf in &self.children {
-            let widget = widget_rf.as_ref();
-            if self.clip {
-                let w_min = widget.inner_pos;
-                let w_max = w_min + widget.inner_size;
-                if w_max.x < clip_min.x
-                    || w_min.x > clip_max.x
-                    || w_max.y < clip_min.y
-                    || w_min.y > clip_max.y
-                {
-                    continue;
-                }
+        let mut cur = self.first_child;
+        while let Some(child_id) = cur {
+            let (next, skip) = {
+                let widget = &hmgui.widgets.get_mut()[child_id.index()];
+                let next = widget.next_sibling;
+                let skip = if self.clip {
+                    let w_min = widget.inner_pos;
+                    let w_max = w_min + widget.inner_size;
+                    w_max.x < clip_min.x
+                        || w_min.x > clip_max.x
+                        || w_max.y < clip_min.y
+                        || w_min.y > clip_max.y
+                } else {
+                    false
+                };
+                (next, skip)
+            };
+            cur = next;
+
+            if skip {
+                continue;
             }
-            widget.draw(hmgui);
+            hmgui.draw_widget(child_id);
         }
 
         if self.clip {
@@ -565,7 +642,7 @@ impl HmGuiContainer {
     // For testing.
     #[allow(dead_code)]
     #[rustfmt::skip]
-    pub(crate) fn dump(&self, ident: usize) {
+    pub(crate) fn dump(&self, widgets: &[HmGuiWidget], ident: usize) {
         let ident_str = IDENT.repeat(ident).to_string();
 
         println!("{ident_str}- layout:         {:?}", self.layout);
@@ -574,10 +651,13 @@ impl HmGuiContainer {
         println!("{ident_str}- padding_upper:  {:?}", self.padding_upper);
         println!("{ident_str}- spacing:        {}", self.spacing);
         println!("{ident_str}- children_hash:  {}", self.children_hash);
-        println!("{ident_str}- children[{}]:", self.children.len());
+        println!("{ident_str}- children[{}]:", self.child_count);
 
-        for head_rf in &self.children {
-            head_rf.as_ref().dump("CHILDREN", ident + 1);
+        let mut cur = self.first_child;
+        while let Some(child_id) = cur {
+            let child = &widgets[child_id.index()];
+            cur = child.next_sibling;
+            child.dump(widgets, "CHILDREN", ident + 1);
         }
     }
 }
