@@ -394,18 +394,42 @@ do
     checkNear(sList[3] --[[@as number]], 15.7, 1e-6, "PriceHistory:sample rounds up to 0.1")
     check(at == 30, "PriceHistory:get returns timestamp of last sample")
 
-    -- Rolling cap enforcement
+    -- Rolling cap enforcement and multi-wrap ring buffer ordering with gaps
     local cap = Config.game.priceHistory.samples
-    for i = 1, cap + 5 do
-        PriceHistory:sample("st_beta", siderite.id, 100 + i, 100 + i)
+    local totalWrites = cap * 2 + 13
+    for i = 1, totalWrites do
+        local price = (i % 7 == 0) and nil or (100 + i + 0.04)
+        PriceHistory:sample("st_beta", siderite.id, price, 100 + i)
     end
     local sCap, atCap = PriceHistory:get("st_beta", siderite.id)
     local sCapList = assert(sCap)
     check(#sCapList == cap, "PriceHistory:sample enforces Config.game.priceHistory.samples cap")
-    checkNear(sCapList[1] --[[@as number]], 106, 1e-6, "PriceHistory:sample drops oldest samples FIFO")
-    check(atCap == 100 + cap + 5, "PriceHistory:get returns latest timestamp after rolling cap")
+    check(atCap == 100 + totalWrites, "PriceHistory:get returns latest timestamp after rolling cap")
 
-    -- Snapshot & restore preserves numeric samples and false gaps
+    local firstIdx = totalWrites - cap + 1
+    local allMatch = true
+    for i = 1, cap do
+        local writeIdx = firstIdx + i - 1
+        local expected = (writeIdx % 7 == 0) and false or (math.floor((100 + writeIdx + 0.04) * 10 + 0.5) / 10)
+        if sCapList[i] ~= expected then
+            allMatch = false
+            break
+        end
+    end
+    check(allMatch, "PriceHistory ring buffer preserves exact oldest-first ordering and false gaps across multiple wraps")
+
+    -- Cached view reuse when unchanged, and refresh on new sample
+    local sCapAgain = PriceHistory:get("st_beta", siderite.id)
+    check(sCapAgain == sCapList, "PriceHistory:get reuses cached oldest-first view when series version is unchanged")
+    PriceHistory:sample("st_beta", siderite.id, 999.9, 5000)
+    local sAfter, atAfter = PriceHistory:get("st_beta", siderite.id)
+    local sAfterList = assert(sAfter)
+    check(#sAfterList == cap and atAfter == 5000, "PriceHistory:get reflects new sample after wrap")
+    checkNear(sAfterList[cap] --[[@as number]], 999.9, 1e-6, "PriceHistory:get places newest sample at end of view")
+    local expectedOldestAfter = ((firstIdx + 1) % 7 == 0) and false or (100 + firstIdx + 1)
+    check(sAfterList[1] == expectedOldestAfter, "PriceHistory:get shifts oldest entry by one after new write")
+
+    -- Snapshot & restore preserves numeric samples, false gaps, and wrapped ring buffers
     local snap = PriceHistory:snapshot()
     PriceHistory:reset()
     check(PriceHistory:get("st_alpha", siderite.id) == nil, "PriceHistory:reset clears all series")
@@ -414,6 +438,232 @@ do
     local rsList = assert(rs)
     check(#rsList == 3 and rsList[2] == false and rat == 30, "PriceHistory:restore round-trips series and gaps")
     checkNear(rsList[1] --[[@as number]], 12.3, 1e-6, "PriceHistory:restore preserves rounded values")
+
+    local rsBeta, ratBeta = PriceHistory:get("st_beta", siderite.id)
+    local rsBetaList = assert(rsBeta)
+    check(#rsBetaList == cap and ratBeta == 5000, "PriceHistory:restore round-trips wrapped full-capacity series")
+    local wrappedRoundTripOk = true
+    for i = 1, cap do
+        if rsBetaList[i] ~= sAfterList[i] then
+            wrappedRoundTripOk = false
+            break
+        end
+    end
+    check(wrappedRoundTripOk, "PriceHistory:restore matches pre-snapshot wrapped ring buffer element-for-element")
+    PriceHistory:sample("st_beta", siderite.id, 1234.5, 5060)
+    local rsBetaNext = assert(PriceHistory:get("st_beta", siderite.id))
+    check(#rsBetaNext == cap and rsBetaNext[1] == sAfterList[2] and rsBetaNext[cap] == 1234.5,
+        "PriceHistory:sample continues FIFO wrap cleanly after restore")
+
+    -- Restore saves with more samples than cfg().samples (keeps newest `cap`)
+    ---@type number[]
+    local overVals = {}
+    for i = 1, cap + 15 do
+        overVals[i] = (i % 5 == 0) and -1 or (200 + i)
+    end
+    PriceHistory:restore({
+        series = {
+            st_over = {
+                { id = siderite.id, at = 777, values = overVals },
+            },
+        },
+    })
+    local overList, overAt = PriceHistory:get("st_over", siderite.id)
+    local overChecked = assert(overList)
+    check(#overChecked == cap and overAt == 777, "PriceHistory:restore trims oversized saved series to cfg().samples")
+    local overOk = true
+    for i = 1, cap do
+        local src = overVals[15 + i]
+        local expected = src >= 0 and src or false
+        if overChecked[i] ~= expected then
+            overOk = false
+            break
+        end
+    end
+    check(overOk, "PriceHistory:restore keeps newest cfg().samples entries from oversized save")
+
+    -- Staggered multi-frame sweep in PriceHistory:update + mid-sweep edge cases
+    local GalaxyEconomy = require("Modules.Economy.Managers.GalaxyEconomy")
+    local MarketSystem = require("Modules.Economy.Systems.MarketSystem")
+    local StationTradeSystem = require("Modules.Economy.Systems.StationTradeSystem")
+
+    local origGalaxyStations = GalaxyEconomy.stations
+    local origGalaxyQuote = GalaxyEconomy.quote
+    local origMarketQuote = MarketSystem.quote
+    local origMarketListing = MarketSystem.listing
+    local origTradeListing = StationTradeSystem.listing
+
+    ---@class (exact) MockPriceStation
+    ---@field key string
+    ---@field valid boolean
+    ---@field price number
+    ---@field isValid fun(self: MockPriceStation): boolean
+
+    ---@param key string
+    ---@param price number
+    ---@return MockPriceStation
+    local function makeStation(key, price)
+        return {
+            key = key,
+            valid = true,
+            price = price,
+            isValid = function(self) return self.valid end,
+        }
+    end
+
+    local live1 = makeStation("live_1", 110)
+    local live2 = makeStation("live_2", 120)
+    local live3 = makeStation("live_3", 130)
+
+    ---@type MockPriceStation[]
+    local activeLive = { live1, live2, live3 }
+
+    ---@type table<string, GalaxyLedger>
+    local mockLedgers = {
+        off_1 = {
+            systemId = 2, label = "Off 1", at = 0, stock = {}, seed = 1, recipes = {},
+            target = { [siderite.id] = 10 },
+        },
+        off_2 = {
+            systemId = 2, label = "Off 2", at = 0, stock = {}, seed = 2, recipes = {},
+            target = { [siderite.id] = 10 },
+        },
+        off_3 = {
+            systemId = 3, label = "Off 3", at = 0, stock = {}, seed = 3, recipes = {},
+            target = { [siderite.id] = 10 },
+        },
+    }
+    ---@type table<string, number>
+    local ledgerPrices = { off_1 = 210, off_2 = 220, off_3 = 230, live_3 = 135 }
+
+    GalaxyEconomy.stations = mockLedgers
+    rawset(GalaxyEconomy, "quote", function(_self, ledger, _itemId)
+        for k, l in pairs(GalaxyEconomy.stations) do
+            if l == ledger then
+                local p = ledgerPrices[k] or 200
+                return p - 5, p + 5
+            end
+        end
+        return nil, nil
+    end)
+    rawset(StationTradeSystem, "listing", function(_self, _station)
+        return { { item = siderite } }
+    end)
+    rawset(MarketSystem, "quote", function(_self, station, _itemId)
+        local st = station --[[@as MockPriceStation]]
+        return { bid = st.price - 2, ask = st.price + 2, last = st.price }
+    end)
+    rawset(MarketSystem, "listing", function(_self, _station)
+        return {}
+    end)
+
+    ---@class (exact) MockPriceGame
+    ---@field currentSystemId integer
+    ---@field marketStations fun(self: MockPriceGame): Entity[], table<Entity, string>
+    local mockGame = {
+        currentSystemId = 1,
+        marketStations = function(_self)
+            ---@type Entity[]
+            local list = {}
+            ---@type table<Entity, string>
+            local keys = {}
+            for _, st in ipairs(activeLive) do
+                if st:isValid() then
+                    local ent = st --[[@as Entity]]
+                    list[#list + 1] = ent
+                    keys[ent] = st.key
+                end
+            end
+            return list, keys
+        end,
+    }
+
+    local allKeys = { "live_1", "live_2", "live_3", "off_1", "off_2", "off_3" }
+    ---@return integer
+    local function countSampled()
+        local n = 0
+        for _, k in ipairs(allKeys) do
+            if PriceHistory:get(k, siderite.id) ~= nil then n = n + 1 end
+        end
+        return n
+    end
+
+    -- Multi-frame staggered sweep: 6 stations at 2/tick => 3 ticks to complete
+    PriceHistory:reset()
+    PriceHistory:sample("stale_gone", siderite.id, 50, 1)
+
+    PriceHistory:update(mockGame --[[@as Meridian]], 0.016, 100)
+    check(PriceHistory.sweepActive == true, "PriceHistory:update keeps sweep active when more stations remain")
+    check(countSampled() == 2, "PriceHistory:update samples bounded budget (2 stations) on first tick")
+    check(PriceHistory:get("stale_gone", siderite.id) ~= nil,
+        "PriceHistory:update defers pruning until sweep completes")
+
+    PriceHistory:update(mockGame --[[@as Meridian]], 0.016, 101)
+    check(PriceHistory.sweepActive == true, "PriceHistory:update stays active on second tick")
+    check(countSampled() == 4, "PriceHistory:update samples 2 more stations on second tick")
+
+    PriceHistory:update(mockGame --[[@as Meridian]], 0.016, 102)
+    check(PriceHistory.sweepActive == false, "PriceHistory:update finishes sweep on third tick")
+    check(countSampled() == 6, "PriceHistory:update completes all 6 live and offscreen stations across frames")
+    check(PriceHistory:get("stale_gone", siderite.id) == nil,
+        "PriceHistory:update prunes removed station series when sweep completes")
+
+    -- No extra samples taken while interval timer is still counting down
+    local beforeQuiet = assert(PriceHistory:get("live_1", siderite.id))
+    local countBeforeQuiet = #beforeQuiet
+    PriceHistory:update(mockGame --[[@as Meridian]], 0.016, 103)
+    check(#assert(PriceHistory:get("live_1", siderite.id)) == countBeforeQuiet,
+        "PriceHistory:update does not re-sample before interval elapses")
+
+    -- Edge case: PriceHistory:reset() clears an in-flight sweep
+    PriceHistory:reset()
+    PriceHistory:update(mockGame --[[@as Meridian]], 0.016, 200)
+    check(PriceHistory.sweepActive == true, "in-flight sweep active before reset")
+    PriceHistory:reset()
+    check(PriceHistory.sweepActive == false and PriceHistory.queueCount == 0,
+        "PriceHistory:reset clears in-flight sweep queue and state")
+
+    -- Edge case: station removed mid-sweep is skipped and pruned at sweep end
+    PriceHistory:reset()
+    PriceHistory:sample("live_3", siderite.id, 99, 10)
+    PriceHistory:update(mockGame --[[@as Meridian]], 0.016, 300)
+    live3.valid = false
+    PriceHistory:update(mockGame --[[@as Meridian]], 0.016, 301)
+    PriceHistory:update(mockGame --[[@as Meridian]], 0.016, 302)
+    check(PriceHistory.sweepActive == false, "sweep completes cleanly after mid-sweep station removal")
+    check(PriceHistory:get("live_3", siderite.id) == nil,
+        "station invalidated mid-sweep is pruned at sweep end")
+    live3.valid = true
+
+    -- Edge case: player jumps systems mid-sweep
+    PriceHistory:reset()
+    PriceHistory:sample("sys2_new", siderite.id, 77, 10)
+    PriceHistory:update(mockGame --[[@as Meridian]], 0.016, 400)
+    -- Jump from system 1 to system 2 mid-sweep: live_3 moves to GalaxyEconomy, sys2_new becomes live
+    mockGame.currentSystemId = 2
+    live3.valid = false
+    mockLedgers.live_3 = {
+        systemId = 1, label = "Live 3 Ledger", at = 400, stock = {}, seed = 4, recipes = {},
+        target = { [siderite.id] = 10 },
+    }
+    local sys2New = makeStation("sys2_new", 310)
+    activeLive = { sys2New }
+    PriceHistory:update(mockGame --[[@as Meridian]], 0.016, 401)
+    PriceHistory:update(mockGame --[[@as Meridian]], 0.016, 402)
+    check(PriceHistory.sweepActive == false, "sweep completes cleanly after mid-sweep system jump")
+    local jumpedLive3 = PriceHistory:get("live_3", siderite.id)
+    check(jumpedLive3 ~= nil and jumpedLive3[1] == 135,
+        "station moved to offscreen ledger mid-sweep falls back to ledger sampling")
+    check(PriceHistory:get("sys2_new", siderite.id) ~= nil,
+        "new current system live station is preserved after mid-sweep jump")
+
+    -- Restore global modules
+    GalaxyEconomy.stations = origGalaxyStations
+    rawset(GalaxyEconomy, "quote", origGalaxyQuote)
+    rawset(MarketSystem, "quote", origMarketQuote)
+    rawset(MarketSystem, "listing", origMarketListing)
+    rawset(StationTradeSystem, "listing", origTradeListing)
+    PriceHistory:reset()
 end
 
 print(string.format("test-economy-loot-salvage-relief: %d passed, %d failed", passed, failed))
