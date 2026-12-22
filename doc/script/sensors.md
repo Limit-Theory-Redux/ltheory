@@ -141,11 +141,18 @@ say it: a target's name and distance, and what a full scan read.
   to every classed contact, and a white arrow with its distance points to the
   target.
 - **The target panel**, at the bottom right: a hologram circle that fills in
-  as the sensor learns more about the target. Static without a contact, a
-  yellow blob at T1, its icon at T2, and from T3 its hologram (see
-  [HUD holograms](hud-holograms.md)) with its power draw (bars), what it's
-  doing (an icon) and its shields (the ring's lit arc), brighter at T4 with
-  what the full scan read beside it. A ship shows side on, nose up, until a
+  as the sensor learns more about the target. The circle is the target's
+  health: no icon or standing colour inside it before T3. Static without a
+  contact, a yellow blob at T1, fainter static at T2, and from T3 its
+  hologram (see [HUD holograms](hud-holograms.md)) with its power draw
+  (bars), what it's doing (an icon) and its shields (the ring's lit arc),
+  brighter at T4 with what the full scan read beside it. Above the panel:
+  the distance from T1; from T2 its icon in its standing colour and its class
+  (a ship's hull, "MEDIUM HULL", else its kind), with its standing and the
+  distance under them; from T3 its name, with its class moving down beside
+  the standing. Under the panel from T3, a ship's or a station's shield and
+  hull as numbers, as on your ship's panel: the hull in its hologram's
+  colour, blinking below 25 %. A ship shows side on, nose up, until a
   full scan (T4) reads how it lies; then it turns to show that relative to
   your ship, and holds it while what the sensor knows ages. A station shows
   from the front right, a little from above. Anything else, or an object
@@ -204,7 +211,8 @@ fades: a fighter it identified stays a red fighter on the radar and in the
 target panel, even once it is only heard. While it senses less than it knows,
 the details are as last seen: its dot and icon fade, an arc round the dot
 closes over two minutes as the knowledge ages, and the target panel greys the
-shields, power and activity. Once the object is not heard at all, a ghost (a
+shields, power and activity, and holds the shield and hull numbers as last
+seen. Once the object is not heard at all, a ghost (a
 dashed ring) stays where it was last seen, fading for a ship, and the target
 panel shows the memory grey with scan lines. Objects it has classed don't
 merge into anonymous blobs.
