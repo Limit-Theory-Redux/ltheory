@@ -84,6 +84,7 @@ local function createContactIndexMirror()
     local foundDistArr = {}
     ---@type ContactIndexMirror
     local index = {
+        Create = createContactIndexMirror,
         cell = 1.0,
         count = 0,
         px = pxArr,

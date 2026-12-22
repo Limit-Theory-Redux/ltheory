@@ -1,7 +1,7 @@
 -- AUTO GENERATED. DO NOT MODIFY!
 ---@meta
 
----@class MouseState
+---@class (exact) MouseState
 MouseState = {}
 
 ---@param control MouseControl

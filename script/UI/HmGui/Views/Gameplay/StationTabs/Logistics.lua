@@ -539,7 +539,7 @@ local function staffPanel(width, height, key)
         invalidateCaches()
         notify(ok and "A Foreman is hired here." or StationFrame.failureText("Cannot hire", why), ok, ok and "trade_buy" or nil)
     end
-    if button("DISMISS ONE", { width = 150, height = 36, size = 12, hold = true, enabled = foremen > 0 }) then
+    if button("DISMISS ONE", { width = 150, height = 36, size = 12, kind = "danger", hold = true, enabled = foremen > 0 }) then
         Logistics:dismiss(key)
         invalidateCaches()
         notify("A Foreman is let go.", true)
@@ -642,6 +642,7 @@ local function quartermasterPanel(width, height, key)
         or "this system's stations (Trade Network research: further)"), F.BODY, 11, C.DIM)
     if record.unpaid then StationFrame.para(inner, "Unpaid: stopped work until wages are met.", 13, C.ERROR) end
     txt("BUYS WITHOUT ASKING UP TO", F.BODY_SEMI, 12, C.SUB)
+    ---@type integer
     local step = q.thresholdStep
     local t = StationFrame.stepper(record.threshold, { { "-" .. step * 5, -step * 5 }, { "-" .. step, -step },
         { "+" .. step, step }, { "+" .. step * 5, step * 5 } })
@@ -698,7 +699,7 @@ local function quartermasterPanel(width, height, key)
             item and StationFrame.clip(item.displayName, 22) or "?"),
             (b.sold and "+" or "-") .. StationFrame.credits(b.cost), b.sold and C.GAIN or C.TEXT)
     end
-    if here and button("DISMISS", { width = 150, height = 32, size = 12, hold = true }) then
+    if here and button("DISMISS", { width = 150, height = 32, size = 12, kind = "danger", hold = true }) then
         Logistics:dismissQuartermaster(key)
         invalidateCaches()
         notify("The Quartermaster is let go.", true)
@@ -740,7 +741,7 @@ local function crewsPanel(width, height, key)
             StationFrame.creditsPerHour(c.wagePerHour)), F.BODY, 12, C.DIM)
     else
         if record then rankRow(inner, record, "crewChief") end
-        if button("DISMISS", { width = 150, height = 32, size = 12, hold = true }) then
+        if button("DISMISS", { width = 150, height = 32, size = 12, kind = "danger", hold = true }) then
             Logistics:dismissCrewChief(key)
             notify("The Crew chief is let go.", true)
         end
@@ -827,7 +828,7 @@ local function securityPanel(width, height, key)
             (loss.repelled and "beat off pirates in " or "lost in ") .. StationFrame.clip(loss.where, 16),
             loss.repelled and C.GAIN or C.WARN)
     end
-    if button("DISMISS", { width = 150, height = 32, size = 12, hold = true }) then
+    if button("DISMISS", { width = 150, height = 32, size = 12, kind = "danger", hold = true }) then
         Logistics:dismissSecurity(key)
         notify("The Security chief is let go.", true)
     end

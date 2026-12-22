@@ -25,6 +25,7 @@ return function(MeridianClass, D)
     local MarketSystem = D.MarketSystem
     local MarketIntel = D.MarketIntel
     local Factions = D.Factions
+    local Polities = D.Polities
     local FactionRanks = require("Modules.NPC.FactionRanks")
     local CameraImpulse = require("Modules.Cameras.Managers.CameraImpulse")
     local Copy = require("Shared.Copy")
@@ -222,7 +223,7 @@ end
 ---@param dock StationDock
 ---@return string|nil reason
 function Meridian:dockRefusal(dock)
-    if dock.outpost or dock.faction == Factions.Player then return nil end
+    if dock.outpost or dock.faction == Factions.Player or dock.faction == Polities.PLAYER then return nil end
     -- A hideout: open to the pirates' friends, and to anyone the law here
     -- is after
     if dock.hideout then
@@ -298,7 +299,8 @@ function Meridian:completeDockPlayer(dock)
     if not self.startingUp then self:logMessage("Docked. Shields recharged.", { 0.6, 0.9, 1.0 }) end
     -- Wanted here: a lawful station takes the fine first (dockRefusal
     -- made sure it can be paid)
-    if not Factions.isPirate(dock.faction) and not dock.outpost and Wanted:stars() >= 1 then
+    if not Factions.isPirate(dock.faction) and not dock.hideout and not dock.outpost
+        and dock.faction ~= Polities.PLAYER and Wanted:stars() >= 1 then
         local fine = Wanted:fine()
         if PlayerWallet:remove(fine, "Fine") then
             Wanted:clear()
@@ -312,7 +314,7 @@ function Meridian:completeDockPlayer(dock)
         if #BountyBoard.vouchers > 0 then
             self:notify("No realm pays a pirate's bounty vouchers.", { 1.0, 0.5, 0.35 })
         end
-    elseif not Factions.isPirate(dock.faction) and #BountyBoard.vouchers > 0 then
+    elseif not Factions.isPirate(dock.faction) and not dock.hideout and not dock.outpost and #BountyBoard.vouchers > 0 then
         local n, credits = BountyBoard:voucherTotal()
         self:notify(string.format("%d bounty voucher%s worth %s to cash: the Bounties tab.", n, n == 1 and "" or "s",
             PlayerWallet.format(credits)), { 1.0, 0.85, 0.35 })

@@ -1,7 +1,13 @@
 -- AUTO GENERATED. DO NOT MODIFY!
 ---@meta
 
----@class Mesh
+---@class (exact) Mesh
+---@field Create fun(): Mesh
+---@field Load fun(name: string): Mesh
+---@field FromBytes fun(buf: Bytes): Mesh
+---@field Box fun(res: integer): Mesh
+---@field BoxSphere fun(res: integer): Mesh
+---@field Plane fun(origin: Vec3f, du: Vec3f, dv: Vec3f, resU: integer, resV: integer): Mesh
 Mesh = {}
 
 ---@return Mesh

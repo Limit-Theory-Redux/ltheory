@@ -10,6 +10,7 @@ local Relief = require("Modules.Economy.Managers.Relief")
 local Factions = require("Modules.NPC.Factions")
 local SystemSurveyLog = require("Modules.Exploration.Managers.SystemSurveyLog")
 local ItemTiers = require("Shared.Definitions.ItemTiers")
+local Copy = require("Shared.Copy")
 local Sfx = require("Shared.Audio.Sfx")
 local TextEntry = require("UI.HmGui.Components.TextEntry")
 local EdgeStyle = require("UI.HmGui.Styles.EdgeStyle")
@@ -635,21 +636,27 @@ function GalaxyMap:draw(state, x, y, sx, sy)
     DrawEx.SimpleRect(x, y, sx, sy, COLORS.background)
 
     -- Faint background starfield
-    local topY = y + MapFrame.barHeight
+    local s = EdgeStyle.hudScale()
+    local topH = MapFrame.topBarHeight(s)
+    local bottomH = MapFrame.bottomBarHeight(s)
+    local topY = y + topH
     for _, st in ipairs(ensureBgStars()) do
         local bx = x + st.nx * sx
-        local by = topY + st.ny * (sy - MapFrame.barHeight)
+        local by = topY + st.ny * (sy - topH)
         DrawEx.SimpleRect(bx, by, st.sz, st.sz, Color(0.75, 0.88, 1.0, st.a))
     end
 
     -- Subtle holographic blueprint sector grid + edge coordinates (A..L / 01..08)
     local gridStep = 120
     local gridCol = Color(0.25, 0.72, 0.82, 0.055)
+    local gridFontSize = EdgeStyle.screenFontSize(EdgeStyle.type.mono, s)
+    local gridLabelW = math.max(24, gridFontSize * 2)
+    local gridLabelH = math.max(14, gridFontSize + 2)
     local colIdx = 1
     for gx = x + gridStep, x + sx - 40, gridStep do
         DrawEx.SimpleLine(gx, topY, gx, y + sy, gridCol, 1)
         if colIdx <= 26 then
-            DrawEx.TextAlpha('FiraMono', string.char(64 + colIdx), 9, gx + 5, topY + 4, 24, 14,
+            DrawEx.TextAlpha('FiraMono', string.char(64 + colIdx), gridFontSize, gx + 5, topY + 4, gridLabelW, gridLabelH,
                 0.35, 0.72, 0.82, 0.28, 0, 0.5)
         end
         colIdx = colIdx + 1
@@ -657,7 +664,7 @@ function GalaxyMap:draw(state, x, y, sx, sy)
     local rowIdx = 1
     for gy = topY + 100, y + sy - 40, 100 do
         DrawEx.SimpleLine(x, gy, x + sx, gy, gridCol, 1)
-        DrawEx.TextAlpha('FiraMono', string.format("%02d", rowIdx), 9, x + 8, gy - 14, 24, 14,
+        DrawEx.TextAlpha('FiraMono', string.format("%02d", rowIdx), gridFontSize, x + 8, gy - gridLabelH, gridLabelW, gridLabelH,
             0.35, 0.72, 0.82, 0.28, 0, 0.5)
         rowIdx = rowIdx + 1
     end
@@ -840,7 +847,7 @@ function GalaxyMap:draw(state, x, y, sx, sy)
             end
             local label = isHomeSys and (system.name .. " [HOME]") or system.name
             MapLabels.add(labels, {
-                text = label, x = px, y = py, anchor = size / 2 + 2, size = 11,
+                text = label, x = px, y = py, anchor = size / 2 + 2, size = EdgeStyle.MIN_DESIGN_PX,
                 -- The selection, hover, home system, and where you are always; then matches & route
                 always = system.id == state.selectedId or system.id == state.hoveredId
                     or system.id == state.currentId or isHomeSys,
@@ -883,9 +890,9 @@ function GalaxyMap:draw(state, x, y, sx, sy)
                 end
                 DrawEx.Circle(fx, fy, 5, Color(fc[1], fc[2], fc[3], 1.0))
                 DrawEx.Ring(fx, fy, 9, Color(fc[1], fc[2], fc[3], 0.85), true)
-                local tag = fleet.name .. " (" .. fleet.order:upper() .. ")"
+                local tag = fleet.name .. " (" .. Copy.fleetOrderLabel(fleet.order) .. ")"
                 MapLabels.add(labels, {
-                    text = tag, x = fx, y = fy, anchor = 10, size = 10,
+                    text = tag, x = fx, y = fy, anchor = 10, size = EdgeStyle.MIN_DESIGN_PX,
                     always = true, priority = 60,
                     color = { fc[1], fc[2], fc[3], 1.0 },
                 })
@@ -894,10 +901,9 @@ function GalaxyMap:draw(state, x, y, sx, sy)
     end
 
     -- Where you are: the same cross as the system map, over everything
-    local bottomH = MapFrame.bottomHeight or 56
-    local labelH = math.max(1, sy - MapFrame.barHeight - bottomH)
+    local labelH = math.max(1, sy - topH - bottomH)
     if hereX and hereY then
-        MapLabels.playerMarker(labels, hereX, hereY, x, y + MapFrame.barHeight, sx, labelH)
+        MapLabels.playerMarker(labels, hereX, hereY, x, y + topH, sx, labelH)
     end
     -- Keep labels clear of HmGui overlays, legend, fleet strip, and bottom controls
     if state.overlayRects then
@@ -917,10 +923,10 @@ function GalaxyMap:draw(state, x, y, sx, sy)
         end
     end
     MapLabels.reserve(labels, x, y + sy - bottomH, sx, bottomH)
-    MapLabels.draw(labels, x, y + MapFrame.barHeight, sx, labelH)
+    MapLabels.draw(labels, x, y + topH, sx, labelH)
 
-    self:drawLegend(x + 28, y + MapFrame.barHeight + 24, state)
-    self:drawFleetTelemetry(state, x, y + MapFrame.barHeight + 16, sx)
+    self:drawLegend(x + 28, y + topH + 24, state)
+    self:drawFleetTelemetry(state, x, y + topH + 16, sx)
     -- Search/filter bar and system info card are rendered in HmGui (MapOverlays)
     self:drawContextMenu(state)
 end
@@ -940,9 +946,13 @@ local TEAL = { 0.25, 0.82, 0.75 }
 ---@param rgb number[]
 ---@param alignX number|nil
 local function text(font, s, size, x, y, w, h, rgb, alignX)
-    DrawEx.TextAlpha(font, s, size, x, y, w, h, rgb[1], rgb[2], rgb[3], 1, alignX or 0, 0.5)
+    DrawEx.TextAlpha(font, s, EdgeStyle.screenFontSize(size), x, y, w, h, rgb[1], rgb[2], rgb[3], 1, alignX or 0, 0.5)
 end
 
+---@param px number
+---@param py number
+---@param pw number
+---@param ph number
 local function drawGlassPanel(px, py, pw, ph)
     DrawEx.SimpleRect(px, py, pw, ph, Color(0.022, 0.038, 0.068, 0.88))
     DrawEx.SimpleBorder(1, px, py, pw, ph, Color(0.38, 0.56, 0.74, 0.34))
@@ -998,8 +1008,9 @@ function GalaxyMap:drawFleetTelemetry(state, x, y, sx)
             eta = string.format(" (%ds)", secs)
         end
         local rawLbl = string.format("%s · %s %s%s", f.name, f.order:upper(), sName, eta)
-        local lbl = #rawLbl > 34 and (rawLbl:sub(1, 33) .. "…") or rawLbl
-        text('FiraMono', lbl, 10, r.x + 8, r.y, r.w - 16, r.h, isSel and TEXT or ac, 0.5)
+        local pillFont = Cache.Font('FiraMono', EdgeStyle.screenFontSize(EdgeStyle.type.mono))
+        local lbl = EdgeStyle.truncate(rawLbl, pillFont, r.w - 16)
+        text('FiraMono', lbl, EdgeStyle.type.mono, r.x + 8, r.y, r.w - 16, r.h, isSel and TEXT or ac, 0.5)
         rects[#rects + 1] = r
     end
     state.fleetRects = rects
@@ -1034,7 +1045,7 @@ function GalaxyMap:drawLegend(x, y, state)
     local ix = x + 14
     local baseY = y + 12
     if #powers > 0 then
-        text('RobotoMedium', "TERRITORY", 10, ix, baseY, panelW - 28, 14, TEAL)
+        text('RobotoMedium', "TERRITORY", 12, ix, baseY, panelW - 28, 14, TEAL)
         local rowStart = baseY + 20
         for i, p in ipairs(powers) do
             local rowY = rowStart + (i - 1) * 22
@@ -1047,7 +1058,7 @@ function GalaxyMap:drawLegend(x, y, state)
         DrawEx.SimpleRect(ix, baseY - 5, panelW - 28, 1, Color(1, 1, 1, 0.08))
     end
 
-    text('RobotoMedium', "HOSTILITY", 10, ix, baseY, panelW - 28, 14, DIM)
+    text('RobotoMedium', "HOSTILITY", 12, ix, baseY, panelW - 28, 14, DIM)
     local hostStart = baseY + 20
     for i = first, #levels do
         local rowY = hostStart + (i - first) * 22
@@ -1078,7 +1089,7 @@ function GalaxyMap:drawSearchAndFilters(state, x, y, filterActive, matchCount, t
     if filterActive then
         local countTxt = string.format("%d / %d systems", matchCount, totalSystems)
         local countCol = matchCount > 0 and { 1.0, 0.85, 0.30 } or { 0.90, 0.42, 0.38 }
-        text('FiraMono', countTxt, 11, x + boxW + 12, y, 160, boxH, countCol)
+        text('FiraMono', countTxt, 12, x + boxW + 12, y, 160, boxH, countCol)
     end
 
     -- Filter pills row below the search box
@@ -1099,7 +1110,7 @@ function GalaxyMap:drawSearchAndFilters(state, x, y, filterActive, matchCount, t
         DrawEx.SimpleBorder(1, r.x, r.y, r.w, r.h,
             isSel and Color(0.25, 0.82, 0.75, 0.95)
             or (isHov and Color(0.45, 0.65, 0.82, 0.6) or Color(0.38, 0.56, 0.74, 0.32)))
-        text('RobotoMedium', pill.label, 10, r.x, r.y, r.w, r.h, isSel and TEXT or SUB, 0.5)
+        text('RobotoMedium', pill.label, 12, r.x, r.y, r.w, r.h, isSel and TEXT or SUB, 0.5)
         rects[#rects + 1] = r
         px = px + pw + 6
     end
@@ -1182,8 +1193,8 @@ function GalaxyMap:drawInfo(state, right, y)
     local cursor = { y = y }
 
     local kicker = previewing and "SYSTEM" or (state.selectedId and "SELECTED" or "COURSE")
-    text('RobotoMedium', kicker, 10, x, cursor.y, w, 14, TEAL)
-    text('FiraMono', isVisited and "VISITED" or "UNCHARTED", 10, x, cursor.y, w, 14, isVisited and TEAL or DIM, 1)
+    text('RobotoMedium', kicker, 12, x, cursor.y, w, 14, TEAL)
+    text('FiraMono', isVisited and "VISITED" or "UNCHARTED", 12, x, cursor.y, w, 14, isVisited and TEAL or DIM, 1)
     cursor.y = cursor.y + 20
     text('RobotoMedium', system.name, 24, x, cursor.y, w, 32, TEXT)
     cursor.y = cursor.y + 34
@@ -1212,7 +1223,7 @@ function GalaxyMap:drawInfo(state, right, y)
             bx, used = bx + sw, used + sw
         end
         cursor.y = cursor.y + 12
-        text('Roboto', Polities:sharesLine(id, 3), 11, x, cursor.y, w, 18, SUB)
+        text('Roboto', Polities:sharesLine(id, 3), 12, x, cursor.y, w, 18, SUB)
         cursor.y = cursor.y + 20
     end
     if #obsFactions > 0 then
@@ -1221,7 +1232,7 @@ function GalaxyMap:drawInfo(state, right, y)
         for _, fid in ipairs(obsFactions) do
             fnames[#fnames + 1] = Factions.name(fid)
         end
-        text('Roboto', "Factions: " .. table.concat(fnames, ", "), 11, x, cursor.y, w, 18, SUB)
+        text('Roboto', "Factions: " .. table.concat(fnames, ", "), 12, x, cursor.y, w, 18, SUB)
         cursor.y = cursor.y + 20
     end
 
@@ -1274,7 +1285,7 @@ function GalaxyMap:drawInfo(state, right, y)
     cursor.y = cursor.y + 6
     DrawEx.SimpleRect(x, cursor.y, w, 1, Color(1, 1, 1, 0.08))
     cursor.y = cursor.y + 10
-    text('RobotoMedium', "STATIONS", 10, x, cursor.y, w, 14, DIM)
+    text('RobotoMedium', "STATIONS", 12, x, cursor.y, w, 14, DIM)
     cursor.y = cursor.y + 18
     if not isVisited and #stations == 0 then
         note("Uncharted — visit system to scan")
@@ -1286,7 +1297,7 @@ function GalaxyMap:drawInfo(state, right, y)
             local st = stations[i]
             local tag = st.archetype and ARCHETYPE_LABEL[st.archetype] or (st.hideout and "Hideout" or "Station")
             text('Roboto', st.name or "Station", 12, x, cursor.y, w - 76, 18, TEXT)
-            text('FiraMono', tag, 10, x, cursor.y, w, 18, DIM, 1)
+            text('FiraMono', tag, 12, x, cursor.y, w, 18, DIM, 1)
             cursor.y = cursor.y + 20
         end
         if #stations > shown then
@@ -1298,7 +1309,7 @@ function GalaxyMap:drawInfo(state, right, y)
     cursor.y = cursor.y + 6
     DrawEx.SimpleRect(x, cursor.y, w, 1, Color(1, 1, 1, 0.08))
     cursor.y = cursor.y + 10
-    text('RobotoMedium', "LOGGED RESOURCES", 10, x, cursor.y, w, 14, DIM)
+    text('RobotoMedium', "LOGGED RESOURCES", 12, x, cursor.y, w, 14, DIM)
     cursor.y = cursor.y + 18
     if #resources == 0 then
         note(isVisited and "No resources logged yet" or "Uncharted — harvest to log")
@@ -1311,7 +1322,7 @@ function GalaxyMap:drawInfo(state, right, y)
             local tag = KIND_LABEL[r.kind] or r.kind
             local rightTxt = r.count > 0 and string.format("%s · %d", tag, r.count) or tag
             text('RobotoMedium', r.item.displayName, 12, x, cursor.y, w - 80, 18, rgb)
-            text('FiraMono', rightTxt, 10, x, cursor.y, w, 18, SUB, 1)
+            text('FiraMono', rightTxt, 12, x, cursor.y, w, 18, SUB, 1)
             cursor.y = cursor.y + 20
         end
         if #resources > shown then
@@ -1324,14 +1335,14 @@ function GalaxyMap:drawInfo(state, right, y)
         cursor.y = cursor.y + 6
         DrawEx.SimpleRect(x, cursor.y, w, 1, Color(1, 1, 1, 0.08))
         cursor.y = cursor.y + 10
-        text('RobotoMedium', string.format("SALVAGE SITES (%d)", #salvageSites), 10, x, cursor.y, w, 14, DIM)
+        text('RobotoMedium', string.format("SALVAGE SITES (%d)", #salvageSites), 12, x, cursor.y, w, 14, DIM)
         cursor.y = cursor.y + 18
         local shown = math.min(4, #salvageSites)
         for i = 1, shown do
             local s = salvageSites[i]
             local rightTxt = s.cleared and "Cleared" or string.format("T%d", s.tier or 1)
             text('Roboto', s.name or "Salvage Site", 12, x, cursor.y, w - 64, 18, s.cleared and DIM or TEXT)
-            text('FiraMono', rightTxt, 10, x, cursor.y, w, 18, s.cleared and DIM or TEAL, 1)
+            text('FiraMono', rightTxt, 12, x, cursor.y, w, 18, s.cleared and DIM or TEAL, 1)
             cursor.y = cursor.y + 20
         end
         if #salvageSites > shown then
@@ -1459,7 +1470,7 @@ function GalaxyMap:drawContextMenu(state)
                         Sfx.play("ui_confirm", 0.75)
                         if game and game.notify then
                             game:notify(string.format("%s dispatched to %s (%s).",
-                                fleet.name, system.name, ord.key:upper()), { 0.35, 0.90, 0.96 })
+                                fleet.name, system.name, Copy.fleetOrderLabel(ord.key)), { 0.35, 0.90, 0.96 })
                         end
                         if game and game.syncArmyShips then game:syncArmyShips() end
                     elseif game and game.notify then
@@ -1484,8 +1495,8 @@ function GalaxyMap:drawContextMenu(state)
     DrawEx.SimpleRect(mx, my, menuW, menuH, Color(0.025, 0.045, 0.080, 0.96))
     DrawEx.SimpleBorder(1, mx, my, menuW, menuH, Color(0.38, 0.56, 0.74, 0.45))
 
-    local headerFont = Cache.Font("RobotoMedium", 13)
-    local itemFont = Cache.Font("RobotoMedium", 12)
+    local headerFont = Cache.Font("RobotoMedium", EdgeStyle.screenFontSize(13))
+    local itemFont = Cache.Font("RobotoMedium", EdgeStyle.screenFontSize(12))
     local cy = my + pad
     text('RobotoMedium', EdgeStyle.truncate(system.name, headerFont, menuW - 20), 13,
         mx + 10, cy, menuW - 20, headerH, TEAL)

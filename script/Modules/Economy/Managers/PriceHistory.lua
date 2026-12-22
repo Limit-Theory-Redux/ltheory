@@ -26,6 +26,10 @@ function PriceHistory:reset()
     self.timer = 0
 end
 
+---@param bid number|nil
+---@param ask number|nil
+---@param last number|nil
+---@return number|nil
 local function mid(bid, ask, last)
     if bid and ask then return (bid + ask) * 0.5 end
     return ask or bid or last

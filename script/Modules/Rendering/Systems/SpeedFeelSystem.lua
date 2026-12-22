@@ -201,6 +201,7 @@ function SpeedFeelSystem:getExitStyle()
 end
 
 ---@private
+---@param on boolean
 function SpeedFeelSystem:setDust(on)
     if on and not self.dustEntity then
         local cfg = Config.render.speedFeel.dust

@@ -1,7 +1,16 @@
 -- AUTO GENERATED. DO NOT MODIFY!
 ---@meta
 
----@class RigidBody
+---@class (exact) RigidBody
+---@field CreateBox fun(): RigidBody
+---@field CreateBoxFromMesh fun(mesh: Mesh): RigidBody
+---@field CreateSphere fun(): RigidBody
+---@field CreateSphereFromMesh fun(mesh: Mesh): RigidBody
+---@field CreateConvexHullFromMesh fun(mesh: Mesh): RigidBody
+---@field CreateConvexDecompositionFromMesh fun(mesh: Mesh): RigidBody
+---@field RequestConvexDecomposition fun(mesh: Mesh)
+---@field CreateConvexDecompositionDeferred fun(mesh: Mesh): RigidBody
+---@field CreateTrimeshFromMesh fun(mesh: Mesh): RigidBody
 RigidBody = {}
 
 ---@return RigidBody

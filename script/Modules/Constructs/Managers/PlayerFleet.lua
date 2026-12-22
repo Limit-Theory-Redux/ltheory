@@ -202,6 +202,7 @@ function PlayerFleet:strip(ship, store, entity)
     if not ship or not self.ships[ship.id] then return 0, "no such ship" end
     if not store then return 0, "no hangar here" end
     local taken = 0
+    ---@param id integer
     local function hand(id)
         local def = Fittings:get(id)
         if not def then return end

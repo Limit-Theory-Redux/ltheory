@@ -1,7 +1,9 @@
 -- AUTO GENERATED. DO NOT MODIFY!
 ---@meta
 
----@class ProcessMemory
+---@class (exact) ProcessMemory
+---@field ResidentBytes fun(): uint64
+---@field PeakResidentBytes fun(): uint64
 ProcessMemory = {}
 
 -- The memory the process has in RAM now (its working set on Windows, its resident set on

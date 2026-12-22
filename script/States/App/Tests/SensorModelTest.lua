@@ -171,6 +171,8 @@ local function split(line)
     return parts
 end
 
+---@param hull string
+---@param surroundings string?
 local function newState(hull, surroundings)
     local state = SensorModel.newState(SensorModel.copyDials(SensorModel.hulls[hull]))
     state.objects = referenceScene()

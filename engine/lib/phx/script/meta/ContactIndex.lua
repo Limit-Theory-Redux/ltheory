@@ -1,7 +1,8 @@
 -- AUTO GENERATED. DO NOT MODIFY!
 ---@meta
 
----@class ContactIndex
+---@class (exact) ContactIndex
+---@field Create fun(): ContactIndex
 ContactIndex = {}
 
 ---@return ContactIndex

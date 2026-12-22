@@ -87,10 +87,12 @@ function PlayerBankAccount:getAccountTransactions()
     return self.account.transactions
 end
 
+---@param amount number
 function PlayerBankAccount:put(amount)
     self.account.balance = self.account.balance + amount
 end
 
+---@param amount number
 function PlayerBankAccount:take(amount)
     self.account.balance = self.account.balance - amount
 end

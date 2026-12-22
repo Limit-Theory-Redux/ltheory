@@ -14,6 +14,7 @@ local InitFiles = require("Core.Util.InitFiles")
 local UserSettings = require("Shared.UserSettings")
 local ControlsHelp = require("Input.ControlsHelp")
 local KeybindingsTable = require("UI.HmGui.Components.KeybindingsTable")
+local MenuDropdown = require("UI.HmGui.Components.MainMenu.MenuWidgets.Dropdown")
 local MenuStyle = require("UI.HmGui.Styles.MenuStyle")
 
 -- The tabs follow the start menu mockups: Interface, Graphics, Audio, Keybindings,
@@ -51,6 +52,7 @@ function SettingsView:onInput() end
 function SettingsView:onUpdate(_dt) end
 
 function SettingsView:onViewOpen(_isPageOpen)
+    MenuDropdown.closeAll()
     savedSettings = UserSettings.snapshot()
     confirmBack = false
     savedAt = nil
@@ -61,6 +63,7 @@ end
 --- Leaving the Settings screen saves the settings to user.ini, so they are kept
 --- however the game is closed afterwards (not only through the Exit button).
 function SettingsView:onViewClose(_isPageClose)
+    MenuDropdown.closeAll()
     confirmBack = false
     savedAt = nil
     InitFiles:writeUserInits()
@@ -73,6 +76,7 @@ local settingsCategoryNames = { "Interface", "HUD", "Graphics", "Audio", "Keybin
 --- nav item does. Used by the menu smoke test (`States/App/Tests/MenuSmokeTest.lua`).
 ---@param index integer
 function SettingsView:setCategory(index)
+    MenuDropdown.closeAll()
     settingsCategory = index
 end
 
@@ -279,6 +283,7 @@ local graphicsTab = flatten {
     }),
     dropdownRow(272, 156, 320, "Resolution", {
         toolTip = "The window size in windowed mode.\nFullscreen always uses the screen's resolution.",
+        enabled = function() return not GameState.render.fullscreen end,
         selections = function()
             ---@type string[]
             local list = {}
@@ -487,10 +492,10 @@ local keybindingTab = {
                 actionWidth = 370,
                 keysWidth = 400,
                 gamepadWidth = 280,
-                actionFontSize = 16,
-                keyFontSize = 15,
-                groupFontSize = 18,
-                headerFontSize = 14,
+                actionFontSize = 23,
+                keyFontSize = 21,
+                groupFontSize = 26,
+                headerFontSize = 19,
                 scale = ctx.s,
                 resetKey = tostring(keybindingsOpenSeq),
             })
@@ -534,6 +539,7 @@ end
 
 ---Back: straight to the main menu, or first ask about unsaved changes.
 local function back()
+    MenuDropdown.closeAll()
     if savedSettings and UserSettings.differsFrom(savedSettings) then
         confirmBack = true
     else
@@ -543,6 +549,10 @@ end
 
 --- Back, as Escape asks for it in game (the unsaved-changes question first).
 function SettingsView.back()
+    if MenuDropdown.hasOpen() then
+        MenuDropdown.closeAll()
+        return
+    end
     if confirmBack then
         confirmBack = false
         return
@@ -593,7 +603,7 @@ local confirmModal = UIComponent.MenuOverlay {
 ---@type { title: string, callback: fun() }[]
 local navItems = {}
 for index, name in ipairs(settingsCategoryNames) do
-    navItems[index] = { title = name, callback = function() settingsCategory = index end }
+    navItems[index] = { title = name, callback = function() SettingsView:setCategory(index) end }
 end
 
 SettingsView:addContent(UIComponent.MenuScreen {

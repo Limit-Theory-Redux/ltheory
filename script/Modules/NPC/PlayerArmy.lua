@@ -3,6 +3,7 @@ local PlayerFaction = require("Modules.NPC.PlayerFaction")
 local PlayerWallet = require("Modules.Economy.Managers.PlayerWallet")
 local GalaxyGenerator = require("Modules.Navigation.Managers.GalaxyGenerator")
 local Items = require("Shared.Registries.Items")
+local Copy = require("Shared.Copy")
 
 --- 4X / RTS Fleet Command manager.
 ---
@@ -790,9 +791,10 @@ function PlayerArmy:update(game, dt)
                         fleet.actionTimer = 0
                         local sName = galaxy and galaxy.systems[fleet.systemId] and galaxy.systems[fleet.systemId].name
                             or ("System " .. tostring(fleet.systemId))
-                        fleet.lastReport = string.format("Arrived in %s (%s)", sName, fleet.order:upper())
+                        local orderLabel = Copy.fleetOrderLabel(fleet.order)
+                        fleet.lastReport = string.format("Arrived in %s (%s)", sName, orderLabel)
                         game:logMessage(string.format("%s has arrived in %s and is carrying out its orders (%s).",
-                            fleet.name, sName, fleet.order), { 0.35, 0.88, 0.82 })
+                            fleet.name, sName, orderLabel), { 0.35, 0.88, 0.82 })
                         -- If fleet arrived in the player's current system, sync live 3D ships
                         if fleet.systemId == game.currentSystemId and game.syncArmyShips then
                             game:syncArmyShips()
