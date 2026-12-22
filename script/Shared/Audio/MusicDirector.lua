@@ -29,7 +29,7 @@ local function clamp(x, a, b)
     return x
 end
 
----@param val TableVal|nil
+---@param val GameSeed|integer|string|nil
 ---@return integer
 local function hashSeed(val)
     local s = tostring(val or 1)

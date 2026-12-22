@@ -78,6 +78,8 @@ local function writeVarint(out, n)
 end
 
 ---@alias SaveKey string|number|boolean
+---@alias SaveDataTable table<SaveKey, SaveDataValue>
+---@alias SaveDataValue SaveKey|SaveDataTable
 
 ---@param a SaveKey
 ---@param b SaveKey
@@ -105,12 +107,13 @@ local function formatPath(pathKeys, pathIsIndex, depth)
     return table.concat(parts)
 end
 
+---@generic T
 ---@param out string[]
----@param value TableVal|nil
+---@param value T
 ---@param strings { index: table<string, integer>, count: integer } the string table so far
 --- (the strings in a table of their own: a counter beside them would be
 --- found by a string that spells its name, "count")
----@param seen table<table<TableKey, TableVal>, boolean> tables being written (for cycles)
+---@param seen table<SaveDataTable, boolean> tables being written (for cycles)
 ---@param pathKeys SaveKey[] active path segments (formatted only on error)
 ---@param pathIsIndex boolean[] whether each segment is an array index
 ---@param depth integer current path depth
@@ -182,7 +185,7 @@ local function writeValue(out, value, strings, seen, pathKeys, pathIsIndex, dept
         local firstKey = nil
         ---@type SaveKey[]|nil
         local keys = nil
-        for key in pairs(value --[[@as table<SaveKey, TableVal>]]) do
+        for key in pairs(value --[[@as SaveDataTable]]) do
             local keyKind = type(key)
             local isArray = keyKind == "number" and key >= 1 and key <= n and key == math.floor(key)
             if not isArray then
@@ -224,7 +227,8 @@ local function writeValue(out, value, strings, seen, pathKeys, pathIsIndex, dept
 end
 
 --- Encode a value.
----@param value TableVal|nil
+---@generic T
+---@param value T
 ---@return string bytes
 function SaveCodec.encode(value)
     ---@type string[]
@@ -241,7 +245,7 @@ end
 --- exist, a length past the end, bytes left over -- is an error, never a
 --- half-read value.
 ---@param bytes string
----@return TableVal|nil value
+---@return SaveDataValue|nil value
 function SaveCodec.decode(bytes)
     local pos = 1
     local size = #bytes
@@ -273,7 +277,7 @@ function SaveCodec.decode(bytes)
         end
     end
 
-    ---@type fun(depth: integer): TableVal|nil
+    ---@type fun(depth: integer): SaveDataValue|nil
     local readValue
     ---@param depth integer
     readValue = function(depth)
@@ -305,7 +309,7 @@ function SaveCodec.decode(bytes)
             return value
         end
         if tag == TAG_TABLE then
-            ---@type table<TableKey, TableVal>
+            ---@type SaveDataTable
             local result = {}
             local n = readVarint()
             for i = 1, n do result[i] = readValue(depth + 1) end
@@ -314,7 +318,7 @@ function SaveCodec.decode(bytes)
                 local key = readValue(depth + 1)
                 if key == nil then fail("a nil key") end
                 assert(key ~= nil)
-                result[key --[[@as TableKey]]] = readValue(depth + 1)
+                result[key --[[@as SaveKey]]] = readValue(depth + 1)
             end
             return result
         end

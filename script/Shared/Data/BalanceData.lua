@@ -9,7 +9,7 @@ local BalanceData = {}
 ---@class NpcHostilityConfig
 ---@field homeLevel? integer
 ---@field levels table<integer, NpcHostilityLevel>
----@field [string] TableVal
+---@field [string] TomlValue
 
 ---@class NpcConfig
 ---@field roles table<string, NpcRoleStats>
@@ -18,7 +18,7 @@ local BalanceData = {}
 ---@field wreckTime? number
 ---@field warp? NpcWarpConfig
 ---@field avoidance? { bodyMargin: number, stationMargin: number, minClearance: number }
----@field [string] TableVal
+---@field [string] TomlValue
 
 ---@class NpcBalanceData
 ---@field hostility NpcHostilityConfig
@@ -35,15 +35,17 @@ local missionsCache = nil
 
 --- Convert a TOML table with numeric string keys ("0", "1", ...) into a
 --- Lua table with integer keys ([0], [1], ...).
----@param tbl table<string, TableVal>|nil
----@return table<integer|string, TableVal>
+---@generic V
+---@param tbl table<string, V>|nil
+---@return table<integer|string, V>
 local function intKeyMap(tbl)
-    ---@type table<integer|string, TableVal>
     local out = {}
-    for k, v in pairs((tbl or {}) --[[@as table<string, TableVal>]]) do
-        local n = tonumber(k)
-        local key = (n ~= nil and n or k) --[[@as integer|string]]
-        out[key] = v
+    if tbl then
+        for k, v in pairs(tbl) do
+            local n = tonumber(k)
+            local key = (n ~= nil and n or k) --[[@as integer|string]]
+            out[key] = v
+        end
     end
     return out
 end
@@ -53,7 +55,7 @@ function BalanceData.npcs()
     if npcsCache then return npcsCache end
     local raw = Toml.load("npcs.toml")
     local hostility = (raw.hostility or {}) --[[@as NpcHostilityConfig]]
-    hostility.levels = intKeyMap(hostility.levels --[[@as table<string, TableVal>|nil]]) --[[@as table<integer, NpcHostilityLevel>]]
+    hostility.levels = intKeyMap(hostility.levels --[[@as table<string, NpcHostilityLevel>|nil]]) --[[@as table<integer, NpcHostilityLevel>]]
     npcsCache = {
         hostility = hostility,
         npc = (raw.npc or {}) --[[@as NpcConfig]],
@@ -66,7 +68,7 @@ function BalanceData.missions()
     if missionsCache then return missionsCache end
     local raw = Toml.load("missions.toml")
     local bounties = (raw.bounties or {}) --[[@as BountyBoardConfig]]
-    bounties.tiersByHostility = intKeyMap(bounties.tiersByHostility --[[@as table<string, TableVal>|nil]]) --[[@as table<integer, integer[]>]]
+    bounties.tiersByHostility = intKeyMap(bounties.tiersByHostility --[[@as table<string, integer[]>|nil]]) --[[@as table<integer, integer[]>]]
     missionsCache = {
         bounties = bounties,
         contracts = (raw.contracts or {}) --[[@as ContractBoardConfig]],

@@ -99,7 +99,7 @@ local function load()
         end
     end
     -- [cut_time]: optional tier -> cycle-time multiplier (overrides GameConfig)
-    for tier, mult in pairs((raw.cut_time or {}) --[[@as table<string, TableVal>]]) do
+    for tier, mult in pairs((raw.cut_time or {}) --[[@as TomlTable]]) do
         if type(mult) == "number" and mult > 0 then
             d.cutTime[tier] = mult
         end

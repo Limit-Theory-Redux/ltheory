@@ -53,7 +53,7 @@ for _, entry in ipairs(file.hull --[[@as { sockets?: { pairId: string, zone: str
     if not itemDef then
         f:fail("names no item '%s' (names are as in items.toml)", itemName)
     end
-    ---@type table<string, TableVal>[]
+    ---@type HullSocketSpec[]
     local sockets = {}
     for _, s in ipairs(entry.sockets or {}) do
         sockets[#sockets + 1] = {

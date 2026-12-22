@@ -202,7 +202,7 @@ end
 ---@field ship? string
 ---@field gameVersion? string
 ---@field schema? integer
----@field [string] TableVal
+---@field [string] SaveDataValue
 
 --- A save as bytes.
 ---@param meta SaveMeta|nil what the save list shows

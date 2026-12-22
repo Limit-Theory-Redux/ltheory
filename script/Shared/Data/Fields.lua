@@ -9,7 +9,7 @@ local Toml = require("Shared.Data.Toml")
 --- Unknown fields are an error too, so a misspelt key ("enrgy_density") is
 --- caught rather than silently ignored.
 ---@class Fields
----@field entry table<string, TableVal>
+---@field entry TomlTable
 ---@field kind string
 ---@field known table<string, boolean>
 local Fields = {}
@@ -24,7 +24,7 @@ function Fields.of(entry, kind, known)
     local self = setmetatable({ entry = entry, kind = kind, known = {} }, Fields)
     for _, key in ipairs(known) do self.known[key] = true end
     if type(entry) ~= "table" then self:fail("is not a table") end
-    for key in pairs(entry --[[@as table<TableKey, TableVal>]]) do
+    for key in pairs(entry --[[@as TomlTable]]) do
         if not self.known[key] then
             self:fail("has an unknown field '%s' (known: %s)", tostring(key), table.concat(known, ", "))
         end
@@ -43,14 +43,11 @@ function Fields:fail(message, ...)
     error(string.format("%s: %s: %s", Toml.where(entry), label, string.format(message, ...)), 0)
 end
 
---- A value a TOML file can hold.
----@alias TomlValue number|string|boolean|table<string|integer, unknown>
-
 --- A field as the TOML has it, unchecked.
 ---@param key string
 ---@return TomlValue|nil
 function Fields:get(key)
-    return self.entry[key] --[[@as TomlValue|nil]]
+    return self.entry[key]
 end
 
 --- A whole number above zero (the permanent ids).
@@ -112,8 +109,9 @@ function Fields:int(key, min)
 end
 
 --- One of a set of strings.
+---@generic V
 ---@param key string
----@param choices table<string, TableVal> the allowed values as keys
+---@param choices table<string, V> the allowed values as keys
 ---@return string
 function Fields:oneOf(key, choices)
     local v = self.entry[key]
@@ -128,8 +126,9 @@ function Fields:oneOf(key, choices)
 end
 
 --- One of a set of strings, or nil when there is none.
+---@generic V
 ---@param key string
----@param choices table<string, TableVal>
+---@param choices table<string, V>
 ---@return string|nil
 function Fields:optOneOf(key, choices)
     if self.entry[key] == nil then return nil end
@@ -138,16 +137,16 @@ end
 
 --- A table (an inline table or a sub-table).
 ---@param key string
----@return table<string, TableVal>
+---@return TomlTable
 function Fields:tbl(key)
     local v = self.entry[key]
     if type(v) ~= "table" then self:fail("needs `%s`, a table", key) end
-    return v --[[@as table<string, TableVal>]]
+    return v --[[@as TomlTable]]
 end
 
 --- A table, or nil when there is none.
 ---@param key string
----@return table<string, TableVal>|nil
+---@return TomlTable|nil
 function Fields:optTbl(key)
     if self.entry[key] == nil then return nil end
     return self:tbl(key)

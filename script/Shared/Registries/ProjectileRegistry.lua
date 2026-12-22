@@ -42,7 +42,7 @@ end
 setmetatable(ProjectileRegistry, {
     ---@param self ProjectileRegistry
     ---@param id integer|string
-    ---@return ProjectileDefinition|TableVal|nil
+    ---@return ProjectileDefinition|nil
     __index = function(self, id)
         local defs = rawget(self, "_definitions") --[[@as table<integer, ProjectileDefinition>]]
         local definition = defs[id --[[@as integer]]]

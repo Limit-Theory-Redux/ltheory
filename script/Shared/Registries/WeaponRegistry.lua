@@ -96,7 +96,7 @@ end
 setmetatable(WeaponRegistry, {
     ---@param self WeaponRegistry
     ---@param id integer|string
-    ---@return WeaponDefinition|TableVal|nil
+    ---@return WeaponDefinition|nil
     __index = function(self, id)
         local defs = rawget(self, "_definitions") --[[@as table<integer, WeaponDefinition>]]
         local definition = defs[id --[[@as integer]]]

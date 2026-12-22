@@ -24,11 +24,12 @@ end
 function GameRules:galaxyConfig()
     local cfg = Config.game.galaxy
     if not self.systemCount then return cfg end
-    ---@type table<string, TableVal>
-    local copy = {}
-    for k, v in pairs(cfg --[[@as table<string, TableVal>]]) do copy[k] = v end
-    copy.systemCount = self.systemCount
-    return copy --[[@as GalaxyGenConfig]]
+    ---@type GalaxyGenConfig
+    local copy = { systemCount = self.systemCount }
+    for k, v in pairs(cfg) do
+        if k ~= "systemCount" then rawset(copy, k, v) end
+    end
+    return copy
 end
 
 ---How many ships of a role a system wants: `count` (its hostility level's),

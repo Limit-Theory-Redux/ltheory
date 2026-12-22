@@ -70,8 +70,8 @@ function BeamDefinition.new(args)
     ---@class BeamDefinition
     local definition = setmetatable({}, BeamDefinition --[[@as table<string, unknown>]])
     definition.kind = Enums.Weapon.Effect.Beam
-    for field, value in pairs(args --[[@as table<string, TableVal>]]) do
-        (definition --[[@as table<string, TableVal>]])[field] = value
+    for field, value in pairs(args) do
+        rawset(definition, field, value)
     end
 
     BeamRegistry:new(args.id, definition)
