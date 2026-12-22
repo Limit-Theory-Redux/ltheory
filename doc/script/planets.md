@@ -388,8 +388,8 @@ Within a few hundred metres, the ground's own material takes over from the far b
   - From below 60 km the clouds stand over the ground: a layer 1.3 to 3.2 km up, its shape a baked noise volume's
     (`CloudNoise`). A ray crosses clear air in steps as long as the billows still fall short of a cloud's surface, so
     no thin cloud is missed; where one lands in cloud its surface is found by halving the way back, and short steps
-    go on from there, with two samples toward the star at each: 128 steps in all at most. The sky (`material/atmosphere`) marches them behind the horizon's line, the ground only where a ray to it
-    crosses them.
+    go on from there, with two samples toward the star at each: 128 steps in all at most. The sky
+    (`material/atmosphere`) marches them behind the horizon's line, the ground only where a ray to it crosses them.
     From higher they are the painted layer over the ground. They shade the ground by their own shape, and under
     an overcast the sky's light is white and even.
   - Rain, dust and mist are haze over the ground in closed form: rain's extinction 0.12 R^0.81 a kilometre at R mm
