@@ -47,7 +47,7 @@ const int kBorder = 2;
 vec2 altitudes(PlanetPoint pp, PlanetSurface s, float foot, float coarseFoot) {
   float h = planetBaseHeight(pp, s).x;
   float plain;
-  h = planetChanneled(h, pp.hi + pp.lo, carve, plain);
+  h = planetChanneled(h, pp, carve, plain);
   float keep = 1.0 - plain;
   float fine = h + keep * planetDetailBand(pp, h, foot, 1e30, s);
   float coarse = fine - keep * planetDetailBand(pp, h, foot, coarseFoot, s);
