@@ -303,6 +303,22 @@ local function driveIdle(ship)
     return not drive or drive:getState() == "idle"
 end
 
+---Has the ship's agent fly nose on course while the travel drive is active or it flies a corner's arc,
+---or when the ship always does (`NoseOnCourseComponent`). The drive moves the ship along its nose with
+---the thrusters off, so a nose turned to the acceleration would brake nothing: at a corner over a right
+---angle it would turn to face backwards first. On an arc the acceleration stays near the size at which
+---the nose changes over to it, so the nose would swing between the two.
+---@param world NavWorldComponent
+---@param head OrderHead
+local function aimNose(world, head)
+    local drive = head.ship:get(ConstructComponents.TravelDrive)
+    local driven = drive ~= nil and drive:isActive()
+    local plan = head.order:get(Components.OrderFlight).plan
+    local onArc = plan ~= nil and plan.follower ~= nil and plan.follower.arc ~= nil
+    world:getNav():setNoseOnCourse(head.slot,
+        driven or onArc or head.ship:get(Components.NoseOnCourse) ~= nil)
+end
+
 ---Asks the planner for the path to the order's goal from where the ship is.
 ---@param head OrderHead
 ---@return PlanFlightState
@@ -990,6 +1006,7 @@ function NavOrderSystem:update(dt)
         head.zoneSignature = zoneSignature
         beginOrder(world, head)
         NavAgentHelper.setFrameFromWell(world:getNav(), head.slot, head.ship)
+        aimNose(world, head)
         if head.facing then aimFacing(world, head) end
         local seek = not head.handler and head.order:get(Components.SeekOrder)
         if seek and not head.order:get(Components.OrderStatus):hasEnded() then aimSeek(world, head, seek) end
