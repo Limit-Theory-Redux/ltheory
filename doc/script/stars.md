@@ -131,7 +131,9 @@ it, as an eye does (`RenderCoreSystem:adaptToStar`, asked for by `LensFlareSyste
 disc's luminance): everything in the frame darkens and its disc's colour, granules and spots show
 under the glare; the exposure eases back once the star no longer fills the view. With the auto exposure on
 (`ExposureManager`, see `doc/engine/renderer.md`) the meter does this instead: the disc's brightest share caps the
-exposure. The space haze's glow
+exposure. The meter would also bring a brown dwarf's faint disc up to any star's brightness, and the sky with it:
+`ExposureManager:holdBrightening` keeps the exposure down as one fills the view, so it looks as dim as it is. The
+space haze's glow
 lies over the disc as over everything, but the haze does not hide the disc: the star is the light it
 glows with. Its granules, the bright network between them and the filaments of its spots' penumbrae each fade
 in once they span a few pixels (`include/planet_detail`'s `detailFade`), from integer hashes, so nothing

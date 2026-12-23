@@ -677,8 +677,10 @@ function PlanetGalleryTestbed:onRender(data)
             or string.format("seed %d", self.firstSeed)) }
     end
     self:immediateUI(function()
-        if os.getenv("LTHEORY_PLANET_FLARE") ~= "0" and not self.bare then
-            for _, star in ipairs(self.flareStars or {}) do LensFlareSystem:drawStar(star, self.occluders) end
+        if os.getenv("LTHEORY_PLANET_FLARE") ~= "0" then
+            for _, star in ipairs(self.flareStars or {}) do
+                LensFlareSystem:drawStar(star, self.occluders, self.bare)
+            end
         end
         for i, line in ipairs(os.getenv("LTHEORY_PLANET_LABELS") ~= "0" and lines or {}) do
             DrawEx.TextAdditive(HUD_FONT, line, HUD_FONT_SIZE, HUD_X, HUD_Y + (i - 1) * HUD_LINE, 40, 20,
