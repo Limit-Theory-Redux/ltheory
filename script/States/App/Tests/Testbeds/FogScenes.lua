@@ -25,7 +25,8 @@
 --                                  LTHEORY_FOG_STORM_SEED=<n> makes it another storm;
 --                                  LTHEORY_FOG_STRIKE=<frame> and LTHEORY_FOG_SPARK=<frame> set off a
 --                                  strike, or a small discharge near the ship, at that frame and none
---                                  before)
+--                                  before; LTHEORY_FOG_DIST: the camera's distance from the ship,
+--                                  default 4; LTHEORY_FOG_SHIELD=0 takes the ship's shield down)
 --
 --   LTHEORY_FOG_SCENARIO=<name>    the star system (default SinglePlanetWithBelt; a star's belt, with
 --                                  its collisions' trails, needs e.g. StandardSolarSystem)
@@ -46,6 +47,7 @@ local Registry            = require('Core.ECS.Registry')
 local PhysicsComponents   = require('Modules.Physics.Components')
 local CelestialComponents = require('Modules.CelestialObjects.Components')
 local CoreComponents      = require('Modules.Core.Components')
+local ConstructComponents = require('Modules.Constructs.Components')
 local NebulaCloudSystem   = require('Modules.CelestialObjects.Systems.NebulaCloudSystem')
 local AsteroidFieldSystem = require('Modules.CelestialObjects.Systems.AsteroidFieldSystem')
 local WeatherSystem       = require('Modules.Weather.Systems.WeatherSystem')
@@ -229,8 +231,13 @@ local function stormShot(game)
     body:setRot(Quat.FromLook(Vec3f(-dx / l, -dy / l, -dz / l), Vec3f(0, 1, 0)))
     local radius = game.playerShip:get(PhysicsComponents.RigidBody):getRadius()
     local distances = game:orbitDistances(radius)
-    distances.distance = distances.distance * 4
+    distances.distance = distances.distance * (DIST or 4)
     game:setOrbitFocus(game.playerShip, distances)
+    if os.getenv('LTHEORY_FOG_SHIELD') == '0' then
+        local defense = game.playerShip:get(ConstructComponents.Defense)
+        defense:setShieldRegen(0)
+        defense:setCurrentShield(0)
+    end
     game.player:setOrbitAngles(math.atan2(dx, dz), math.asin(math.max(-1, math.min(1, dy / l))) + 0.15)
     Log.Info("[FogScenes] %s: %.0f from a storm of radius %.0f", SHOT, r, best.storm.radius)
     return true
