@@ -1,6 +1,9 @@
 local Application = require("States.Application")
 
----@class RenderingClear: Application
+---@class (exact) RenderingClear: Application
+---@field frames integer
+---@field passDesc RenderPassDesc|nil
+---@field renderFrames integer
 local RenderingClear = Subclass("RenderingClear", Application)
 
 local CLEAR_COLOR = {0.125, 0.375, 0.625, 1.0}

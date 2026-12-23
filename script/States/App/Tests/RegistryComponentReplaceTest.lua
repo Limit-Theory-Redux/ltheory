@@ -2,13 +2,15 @@ local Application = require('States.Application')
 local Registry    = require("Core.ECS.Registry")
 local Component   = require("Core.ECS.Component")
 
----@class ReplaceProbeComponent: Component
+---@class (exact) ReplaceProbeComponent: Component
 local ReplaceProbeComponent = Subclass("ReplaceProbeComponent", Component, function(self, tag)
     self:setComponentName("ReplaceProbe")
     self.tag = tag or "?"
 end)
 
----@class RegistryComponentReplaceTest: Application
+---@class (exact) RegistryComponentReplaceTest: Application
+---@field done boolean
+---@field elapsed number
 local RegistryComponentReplaceTest = Subclass("RegistryComponentReplaceTest", Application)
 
 local baselineEntities   = 0

@@ -29,7 +29,7 @@ Not covered: the System_Map view of the Gameplay page, and the Station view
 (the docked station's market), which need a game with a station to dock at.
 ]]
 
----@class MenuSmokeTestGame : Meridian
+---@class (exact) MenuSmokeTestGame : Meridian
 local Game = require('States.App.Meridian')
 local UIPageMainMenu = require('UI.HmGui.Pages.MainMenu')
 local SettingsView = require('UI.HmGui.Views.MainMenu.Settings')
@@ -138,7 +138,7 @@ end
 local gameOnPreRender = Game.onPreRender
 -- the game's own, wrapped
 ---@param data EventData
-Game.onPreRender = function(self, data)
+function Game:onPreRender(data)
     gameOnPreRender(self, data)
     advance()
 end

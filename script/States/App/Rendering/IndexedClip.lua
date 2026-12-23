@@ -2,7 +2,16 @@ local Application = require("States.Application")
 local ProbePaths = require("States.App.Rendering.ProbePaths")
 local ProbeRead = require("States.App.Rendering.ProbeRead")
 
----@class RenderingIndexedClip: Application
+---@class (exact) RenderingIndexedClip: Application
+---@field Params ShaderBlockType<ShaderParams>
+---@field backend string
+---@field color Tex2D
+---@field frames integer
+---@field mesh Mesh
+---@field passDesc RenderPassDesc
+---@field pipeline integer
+---@field probed boolean
+---@field shader Shader
 local RenderingIndexedClip = Subclass("RenderingIndexedClip", Application)
 
 local TARGET_W = 128

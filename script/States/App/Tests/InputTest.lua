@@ -1,10 +1,57 @@
 local Application      = require('States.Application')
 
----@class InputHistoryEntry
+---@class (exact) InputHistoryEntry
 ---@field name string
 ---@field time number
 
----@class InputTest: Application
+---@class (exact) InputTest: Application
+---@field accumulatedTime number
+---@field activeDevice InputDeviceType
+---@field buttonNameLookup table<Button, string>
+---@field debugLineDefs { label: string, getValue: fun(): string }[]
+---@field deviceNames table<InputDeviceType, string>
+---@field dockHoldTime number
+---@field dockWasHeld boolean
+---@field gamepadCursorX number
+---@field gamepadCursorY number
+---@field gpButtons { [1]: Button, [2]: string }[]
+---@field heldGpButtonsStr string
+---@field heldKeysStr string
+---@field heldMouseStr string
+---@field inputCursorBoost number
+---@field inputCursorCancel number
+---@field inputCursorConfirm number
+---@field inputCursorMoveX number
+---@field inputCursorMoveY number
+---@field inputDocked boolean
+---@field inputDockedProgress number
+---@field inputShipBoost number
+---@field inputShipPitch number
+---@field inputShipRoll number
+---@field inputShipThrustX number
+---@field inputShipThrustY number
+---@field inputShipThrustZ number
+---@field inputShipYaw number
+---@field keyHistoryDuration number
+---@field keyboardButtons Button[]
+---@field maxKeyHistory integer
+---@field maxRotation number
+---@field maxThrust number
+---@field mouseButtonsToTrack { [1]: MouseControl, [2]: string }[]
+---@field profiler QuickProfiler
+---@field rotationAccel number
+---@field runProfiler boolean
+---@field shipDocked number
+---@field shipPitch number
+---@field shipRoll number
+---@field shipThrust Vec3f
+---@field shipYaw number
+---@field showDebugLines boolean
+---@field smoothFPS number
+---@field thrustAccel number
+---@field thrustDecay number
+---@field time number
+---@field timer DeltaTimer
 ---@field lastPressedMouseButtons InputHistoryEntry[]
 ---@field lastPressedKbKeys InputHistoryEntry[]
 ---@field lastPressedGpButtons InputHistoryEntry[]

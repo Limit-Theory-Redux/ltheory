@@ -1,7 +1,13 @@
 --- HmGui layout: how the Lua components size and align themselves. In every
 --- sample the dark band is the parent and the blue box is the component.
 --- Run: `./bin/ltr.exe HmGuiLayout` (capture with MERIDIAN_CAPTURE).
----@class HmGuiLayoutState : Application
+---@class (exact) HmGuiLayoutState : Application
+---@field componentAlign { [1]: string, [2]: UIComponent }[]
+---@field containerSizes { [1]: string, [2]: UIComponent }[]
+---@field font Font
+---@field percentShares { [1]: string, [2]: UIComponent, [3]?: number }[]
+---@field textWrap { [1]: string, [2]: UIComponent, [3]?: number }[]
+---@field titleFont Font
 local Test = require('States.Application')
 
 function Test:getTitle() return 'HmGui Layout' end

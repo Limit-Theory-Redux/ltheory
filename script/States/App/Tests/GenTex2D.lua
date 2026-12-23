@@ -1,4 +1,11 @@
----@class GenTex2DState : Application
+---@class (exact) GenTex2DState : Application
+---@field CelParams ShaderBlockType<ShaderParams>
+---@field genShader Shader
+---@field panX number
+---@field panY number
+---@field texture Tex2D|nil
+---@field zoom number
+---@field zoomT number
 local GenTex2D = require('States.Application')
 
 -- Pure-Lua helper; `Gen` is the global of the Legacy generator namespace, which this state does not load.

@@ -1,7 +1,9 @@
 --- Mesh-based UI paths of the system maps (the asteroid dots and the 3D orbit
 --- trails) next to a ring and an annulus: draws them with the same pipelines and
 --- `Params` blocks as `SystemMap` / `SystemMap3D`, for render validation.
----@class UiMapsState : Application
+---@class (exact) UiMapsState : Application
+---@field dots Mesh
+---@field trail Mesh
 local Test = require('States.Application')
 local Pipelines = require('Render.Pipelines')
 local ffi = require('ffi')

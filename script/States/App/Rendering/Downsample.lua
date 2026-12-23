@@ -2,7 +2,23 @@ local Application = require("States.Application")
 local ProbePaths = require("States.App.Rendering.ProbePaths")
 local ProbeRead = require("States.App.Rendering.ProbeRead")
 
----@class RenderingDownsample: Application
+---@class (exact) RenderingDownsample: Application
+---@field backend string
+---@field blit Shader
+---@field blitPipeline integer
+---@field downsample Shader
+---@field downsamplePipeline integer
+---@field frames integer
+---@field holdFrames number
+---@field linear Tex2D
+---@field nearest Tex2D
+---@field pattern Shader
+---@field patternPipeline integer
+---@field presentDesc RenderPassDesc
+---@field probed boolean
+---@field rendered boolean
+---@field source Tex2D
+---@field upscaled Tex2D
 ---@field passDescs table<string, RenderPassDesc>
 local RenderingDownsample = Subclass("RenderingDownsample", Application)
 

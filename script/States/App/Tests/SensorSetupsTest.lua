@@ -20,7 +20,7 @@ does a script error (`Core.Call`).
 It needs a GPU and a window, so CI does not run it.
 ]]
 
----@class SensorSetupsTestGame : Meridian
+---@class (exact) SensorSetupsTestGame : Meridian
 local Game = require('States.App.Meridian')
 local Developer = require('Config.Scenarios.Developer')
 local Setups = require('Config.Scenarios.SensorTestbedSetups')

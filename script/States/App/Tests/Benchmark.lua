@@ -28,7 +28,19 @@ local Entity              = require("Core.ECS.Entity")
 local Registry            = require("Core.ECS.Registry")
 local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
 
----@class Benchmark: PlanetScene
+---@class (exact) Benchmark: PlanetScene
+---@field beltEntities Entity[]
+---@field beltRadius number
+---@field beltTilt number
+---@field beltWidth number
+---@field lookAngle number
+---@field phase string
+---@field phaseTime number
+---@field returnFrom Vec3f|nil
+---@field zoomDist number|nil
+---@field zoomFrom Vec3f|nil
+---@field zoomTarget { pos: Vec3f, scale: number }|nil
+---@field zoomTo Vec3f|nil
 ---@field ring Entity|nil
 ---@field moons { entity: Entity }[]|nil
 ---@field planetPos Vec3f

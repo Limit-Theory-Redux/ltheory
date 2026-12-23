@@ -5,7 +5,7 @@
 ---@param D MeridianDeps
 return function(MeridianClass, D)
     -- Declared here so the methods below extend the class
-    ---@class Meridian
+    ---@class (exact) Meridian
     local Meridian = MeridianClass
     local CoreComponentsAll = D.CoreComponentsAll
     local PhysicsComponents = D.PhysicsComponents

@@ -2,7 +2,17 @@ local Application = require("States.Application")
 local ProbePaths = require("States.App.Rendering.ProbePaths")
 local ProbeRead = require("States.App.Rendering.ProbeRead")
 
----@class RenderingIndexedTexture: Application
+---@class (exact) RenderingIndexedTexture: Application
+---@field backend string
+---@field bindGroup BindGroup
+---@field frames integer
+---@field mesh Mesh
+---@field passDesc RenderPassDesc
+---@field pipeline integer
+---@field probed boolean
+---@field shader Shader
+---@field target Tex2D
+---@field texture Tex2D
 local RenderingIndexedTexture = Subclass("RenderingIndexedTexture", Application)
 
 local TARGET_W = 128

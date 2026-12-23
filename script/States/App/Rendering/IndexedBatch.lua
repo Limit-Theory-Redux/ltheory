@@ -3,7 +3,15 @@ local Application = require("States.Application")
 local ProbePaths = require("States.App.Rendering.ProbePaths")
 local ProbeRead = require("States.App.Rendering.ProbeRead")
 
----@class RenderingIndexedBatch: Application
+---@class (exact) RenderingIndexedBatch: Application
+---@field backend string
+---@field frames integer
+---@field mesh Mesh
+---@field passDesc RenderPassDesc
+---@field pipeline integer
+---@field probed boolean
+---@field shader Shader
+---@field target Tex2D
 ---@field indices ffi.cdata*|nil
 local RenderingIndexedBatch = Subclass("RenderingIndexedBatch", Application)
 

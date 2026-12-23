@@ -5,7 +5,8 @@
 --- `ltr -e ./script/Main.lua TexKinds` (also under `MERIDIAN_GL_CHECK=1`).
 local Application = require('States.Application')
 
----@class TexKinds: Application
+---@class (exact) TexKinds: Application
+---@field frames integer
 local TexKinds = Subclass('TexKinds', Application)
 
 function TexKinds:getTitle() return 'Texture kinds' end

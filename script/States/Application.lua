@@ -7,12 +7,33 @@ local GeneralActions = require('Input.ActionBindings.GeneralActions')
 local CursorManager = require('Input.CursorManager')
 local ErrorHandler = require('Core.Util.ErrorHandler')
 
----@class Application
+---@class (exact) Application
 ---@field resX integer
 ---@field resY integer
 ---@field lastUpdate TimeStamp when the frame's update started
 ---@field captureExtraFrames table<integer, boolean>
 ---@field gcHighWaterMark number|nil
+---@field eventsRegistered boolean|nil
+---@field capturePath string|nil
+---@field captureMode boolean|nil
+---@field captureFrame number
+---@field captureGcFrame number|nil
+---@field frameCount integer
+---@field audio Audio|nil
+---@field profilerFont Font|nil
+---@field profiling boolean|nil
+---@field toggleProfiler boolean|nil
+---@field gcThresholdKB number|nil
+---@field gcAdaptive boolean|nil
+---@field timeScale number|nil
+---@field prevMem number|nil
+---@field cleaning boolean|nil
+---@field gcBehindWarned boolean|nil
+---@field doScreenshot boolean|nil
+---@field captureStart TimeStamp
+---@field captureAcc { lastFrame: number|nil, recv: number[], present: number[], busy: number[], commands: number[], draws: number[], mainWait: number[], gpu: number[], gpuFrame: number|nil }
+---@field captureDone boolean|nil
+---@field clearDesc RenderPassDesc|nil
 local Application = Class("Application")
 
 -- Opt-in deterministic screenshot capture (render validation):

@@ -2,7 +2,8 @@ local SaveCodec = require("Shared.Save.SaveCodec")
 local SaveFile = require("Shared.Save.SaveFile")
 local SaveGame = require("Shared.Save.SaveGame")
 
----@class SaveWorkerTestState : Application
+---@class (exact) SaveWorkerTestState : Application
+---@field done boolean
 local SaveWorkerTest = require('States.Application')
 
 ---@param iter integer

@@ -1,4 +1,5 @@
----@class WorkerBenchState : Application
+---@class (exact) WorkerBenchState : Application
+---@field done boolean
 local WorkerBench = require('States.Application')
 
 function WorkerBench:onInit()

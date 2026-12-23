@@ -2,7 +2,19 @@ local Application = require("States.Application")
 local ProbePaths = require("States.App.Rendering.ProbePaths")
 local ProbeRead = require("States.App.Rendering.ProbeRead")
 
----@class RenderingUiComposite: Application
+---@class (exact) RenderingUiComposite: Application
+---@field Params ShaderBlockType<ShaderParams>
+---@field alphaPipeline integer
+---@field backend string
+---@field blit Shader
+---@field blitPipeline integer
+---@field frames integer
+---@field opaquePipeline integer
+---@field passDesc RenderPassDesc
+---@field presentDesc RenderPassDesc
+---@field probed boolean
+---@field shader Shader
+---@field target Tex2D
 local RenderingUiComposite = Subclass("RenderingUiComposite", Application)
 
 local TARGET_W = 128

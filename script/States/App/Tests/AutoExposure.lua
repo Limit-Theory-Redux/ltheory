@@ -10,7 +10,11 @@
 local Application = require('States.Application')
 local RenderCoreSystem = require('Modules.Rendering.Systems.RenderCoreSystem')
 
----@class AutoExposure: Application
+---@class (exact) AutoExposure: Application
+---@field passDesc RenderPassDesc
+---@field rc RenderCoreSystem
+---@field renderFrames integer
+---@field tonemapMs number
 ---@field last table<string, { target: number, current: number }>|nil
 local AutoExposure = Subclass('AutoExposure', Application)
 

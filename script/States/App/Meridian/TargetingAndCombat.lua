@@ -5,7 +5,7 @@
 ---@param D MeridianDeps
 return function(MeridianClass, D)
     -- Declared here so the methods below extend the class
-    ---@class Meridian
+    ---@class (exact) Meridian
     local Meridian = MeridianClass
     local CoreComponents = D.CoreComponents
     local PhysicsComponents = D.PhysicsComponents
@@ -86,7 +86,7 @@ end
 -- on docking or jumping.
 ------------------------------------------------------------------------------
 
----@class TargetListEntry
+---@class (exact) TargetListEntry
 ---@field entity Entity
 ---@field kind "ship"|"rock"|"salvage"
 ---@field name? string
@@ -357,7 +357,7 @@ function Meridian:confirmationShowing()
 end
 
 --- A standing change an action makes: by `delta`, or straight to hostile.
----@class StandingChange
+---@class (exact) StandingChange
 ---@field faction string
 ---@field delta number|nil
 ---@field hostile boolean|nil

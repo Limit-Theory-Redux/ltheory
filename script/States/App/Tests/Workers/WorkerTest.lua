@@ -1,4 +1,5 @@
----@class WorkerTestState : Application
+---@class (exact) WorkerTestState : Application
+---@field done boolean
 local WorkerTest = require('States.Application')
 
 ---@param workerId integer

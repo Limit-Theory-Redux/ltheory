@@ -20,7 +20,12 @@
 --- `check` compares the state with those flags once a frame and logs any
 --- disagreement (once each), which is where a path that sets a flag without
 --- saying so shows up.
----@class GameFlow
+---@class (exact) GameFlow
+---@field __index GameFlow
+---@field Phase table<string, string>
+---@field MOVES table<string, table<string, boolean>>
+---@field new fun(): GameFlow
+---@field fromFlags fun(game: Meridian): string
 ---@field phase string
 ---@field reported table<string, boolean>
 local GameFlow = {}

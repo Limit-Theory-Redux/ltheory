@@ -2,7 +2,14 @@ local Application       = require("States.Application")
 local Registry          = require("Core.ECS.Registry")
 local PhysicsComponents = require("Modules.Physics.Components")
 
----@class TransformTest: Application
+---@class (exact) TransformTest: Application
+---@field entity Entity
+---@field expected { worldPos: Position|nil, worldRot: Quat|nil, localPos: Position|nil, localRot: Quat|nil }|nil
+---@field finished boolean
+---@field pending boolean
+---@field rbCmp RigidBodyComponent|nil
+---@field step integer
+---@field t TransformComponent|nil
 local TransformTest     = Subclass("TransformTest", Application)
 
 function TransformTest:onInit()

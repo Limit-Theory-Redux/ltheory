@@ -3,7 +3,7 @@
 -- + SolarSystemVisualizer, then renders via RenderCoreSystem with HUD,
 -- system maps, and player ship control.
 
----@class Meridian : Application
+---@class (exact) Meridian : Application
 ---@field public npcs NpcSystem|nil
 ---@field public statusLines (fun())|nil this frame's status lines, drawn over the UI (drawStatusLines)
 ---@field public galaxy Galaxy|nil the galaxy of the game being played
@@ -97,28 +97,91 @@
 ---@field public _weaponMountsBeamingKeys string[]|nil
 ---@field public _weaponMountsPool WeaponMountStatus[]|nil
 ---@field public _weaponMountsList WeaponMountStatus[]|nil
+---@field public _bumpImpactSerial integer|nil
+---@field public _lastBumpShieldAt number|nil
+---@field public _postSimTunnel integer|nil
+---@field public _prevDriveState string|nil
+---@field public _simTunnel integer|nil
+---@field public arrivalAction { kind: string, entity?: Entity, kind_?: string, anchor?: OutpostAnchor, dockTimer?: number }|nil
+---@field public cfg { defaultSeed: integer, shipSpawnOffset: number, starSpawnOffset: number, maxStations: integer, stationScale: number, stationOrbitMult: number }
+---@field public confirmation { kind: string, faction?: string, anywhere?: boolean, title: string, lines: string[], confirm: string, cancel: string, onConfirm: fun(), onCancel?: fun() }
+---@field public constructManager ConstructManager|nil
+---@field public convoyRng RNG|nil
+---@field public course integer[]|nil
+---@field public dockFade { kind: string, label: string, fsm: StateMachine, phase: string, elapsed: number, outDur: number, holdDur: number, inDur: number, onBlack?: fun() }|nil
+---@field public flow GameFlow|nil
+---@field public followers FollowerEntry[]|nil
+---@field public gateWatch JumpGateWatch|nil
+---@field public homeStation SavedHomeStation|nil
+---@field public jumpDriveReady number|nil
+---@field public jumpGates JumpGatePlacement[]|nil
+---@field public lastScanAt number|nil
+---@field public leadTimer number|nil
+---@field public liveLogisticsMarket LogisticsMarket|nil
+---@field public lookReturnMode integer|nil
+---@field public lootRng RNG|nil
+---@field public marketIntelTimer number|nil
+---@field public menuOrbitAngle number
+---@field public menuOrbitPitch number
+---@field public menuOrbitRadius number
+---@field public menuOrbitSpeed number
+---@field public menuPlanetPos Position
+---@field public menuSeed GameSeed|nil
+---@field public menuWorld Physics|nil
+---@field public miningScan number|nil
+---@field public miningTarget MineableRockInfo|nil
+---@field public npcLossHooked boolean|nil
+---@field public orbiters OrbiterEntry[]|nil
+---@field public parkedTradeTimer number|nil
+---@field public pendingHomeDock boolean|nil
+---@field public pendingShipChange { ship?: PlayerShip, debugHull?: HullDefinition, debugRebuild?: boolean, hull?: HullDefinition }|nil
+---@field public pilotName string|nil
+---@field public playerMounts table<string, WeaponMount>|nil
+---@field public playerShipHandle ConstructHandle|nil
+---@field public playerShipSpec { shipType: integer, hullIdx: integer, seed: GameSeed }
+---@field public playerTurretRiders TurretRider|nil
+---@field public revengeTimer number|nil
+---@field public rng RNG|nil
+---@field public rockTarget MineableRockInfo|nil
+---@field public salvageTarget SalvageHulk|nil
+---@field public scanNoticeAt number|nil
+---@field public scenario Scenario|nil
+---@field public sensorTimer number|nil
+---@field public skybox Entity|nil
+---@field public startScenarioId string|nil
+---@field public startSettings CustomSettings|nil
+---@field public staticStarSystem boolean|nil
+---@field public systemOrigin Position|nil
+---@field public targetFaction string|nil
+---@field public targetName string|nil
+---@field public wageTimer number|nil
+---@field public warpFlash number|nil
+---@field public warpSettle number|nil
+---@field public weaponCombat WeaponCombatSystem|nil
+---@field public weaponGroupEnabled table<integer, boolean>|nil
+---@field public world Physics|nil
 --- A game's seed: a uint64 from the engine's RNG (boxed cdata, not a Lua
 --- number: tonumber it, or keep to + - * %, before maths that need a number),
 --- or a plain number (a fixed test seed). SaveGame.packSeed keeps it exactly.
 ---@alias GameSeed integer|uint64
 
 --- A large celestial body tracked for travel-drive avoidance and surface scans.
----@class MeridianTravelBody : TravelDriveBody
+---@class (exact) MeridianTravelBody : TravelDriveBody
 ---@field name? string
 
 --- Pre-physics-step snapshot of the player's rigid body for collision softening.
----@class MeridianPreStep
+---@class (exact) MeridianPreStep
 ---@field rb? RigidBody|nil
 ---@field spin? Vec3f|nil
 ---@field vel? Vec3f|nil
 
 --- Active jump-drive charge state.
----@class MeridianDriveJump
+---@class (exact) MeridianDriveJump
 ---@field to integer destination system id
 ---@field time number seconds remaining before jump
 
 --- Per-tick ship voice transition state (ShipVoiceHooks.lua).
----@class MeridianVoiceState
+---@class (exact) MeridianVoiceState
 ---@field ship Entity
 ---@field systemId integer|nil
 ---@field dockedOrDead boolean
@@ -137,7 +200,7 @@
 ---@field apLongNav? boolean
 
 --- Per-scenario scratchpad types owned by the active scenario.
----@class ExplosionShowcaseData
+---@class (exact) ExplosionShowcaseData
 ---@field anchor Entity
 ---@field serial integer
 ---@field explosion Entity|nil
@@ -147,7 +210,7 @@
 ---@field durationScale number
 ---@field frozen boolean
 
----@class SensorTestbedData
+---@class (exact) SensorTestbedData
 ---@field objects { entity: Entity, handle?: ConstructHandle|nil, model?: Entity|nil, modelHandle?: ConstructHandle|nil, marker?: boolean, spec: SensorTestbedObjectSpec }[]
 ---@field setupIndex integer
 ---@field hull string
@@ -155,10 +218,10 @@
 ---@field tuning { shown: boolean, selected: integer, repeatIn: number }
 ---@field scanFrames? integer
 
----@class MoonShowcaseData
+---@class (exact) MoonShowcaseData
 ---@field moon Entity|nil
 
----@class MeridianScenarioFields : SensorTestbedData, MoonShowcaseData
+---@class (exact) MeridianScenarioFields : SensorTestbedData, MoonShowcaseData
 ---@field anchor? Position|Entity
 ---@field drones? WeaponTestbedDrone[]
 ---@field respawns? { slot: integer, time: number }[]
@@ -180,7 +243,7 @@
 
 --- A jump to another system: the scene goes, then finishJump builds the
 --- destination a few frames later.
----@class MeridianJump
+---@class (exact) MeridianJump
 ---@field from integer|nil the system left (nil: arriving from a save)
 ---@field to integer the destination system
 ---@field name string the destination's name
@@ -197,7 +260,7 @@
 ---@field build async fun()
 
 --- The player's ship was destroyed: the death screen's state.
----@class MeridianPlayerDeath
+---@class (exact) MeridianPlayerDeath
 ---@field time number seconds since
 ---@field killer string|nil
 ---@field hudWasHidden boolean|nil
@@ -212,30 +275,30 @@
 ---@field recorder FlightRecorderSummary|nil the fight that led to it (none: no fight)
 
 --- One of the player's outposts in the scene: its station and its record.
----@class OutpostEntry
+---@class (exact) OutpostEntry
 ---@field entity Entity
 ---@field record PlayerStation
 ---@field defense OutpostDefense|nil its defence platform, while it is in the scene
 
----@class OutpostDefense
+---@class (exact) OutpostDefense
 ---@field handle ConstructHandle the construction's ship handle
 ---@field entity Entity
 ---@field battery WeaponBattery|nil
 ---@field label WorldLabel its entry in labeledEntities
 ---@field wreck number|nil seconds the wreck has left, once shot down
 
----@class MeridianCloak
+---@class (exact) MeridianCloak
 ---@field charge number
 ---@field active boolean
 
 --- The player's ship in a save: where it was, or the station it was docked at.
----@class SavedPlayer
+---@class (exact) SavedPlayer
 ---@field position { x: number, y: number, z: number }|nil
 ---@field forward { x: number, y: number, z: number }|nil
 ---@field docked string|nil the station's key
 
 -- The game is the application object itself, with the methods below
----@class Meridian
+---@class (exact) Meridian
 ---@field mapFadeMode integer|nil the map mode the last frame drew (drawMapFade)
 ---@field mapFadeLeft number|nil seconds left of the map's dip
 Meridian = require('States.Application')
@@ -1346,7 +1409,7 @@ function Meridian:onInput(data)
     -- read where they are used (UPDATED_ELSEWHERE) and the action bar's
     -- (below). An action left out of both never fires: B (the Academy), K, P
     -- and H once did nothing for that.
-    ---@class MeridianActionBinding
+    ---@class (exact) MeridianActionBinding
     ---@field update fun(self: MeridianActionBinding, dt: number)
     for name, binding in pairs(GeneralActions --[[@as table<string, MeridianActionBinding>]]) do
         if not UPDATED_ELSEWHERE[name] and not name:match("^Module%d$") then binding:update(dt) end

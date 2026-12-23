@@ -8,7 +8,19 @@ local ProbeRead = require("States.App.Rendering.ProbeRead")
 ---@field mView ffi.cdata*
 ---@field mWorld ffi.cdata*
 
----@class RenderingIndexedGeometry: Application
+---@class (exact) RenderingIndexedGeometry: Application
+---@field backend string
+---@field frames integer
+---@field mProj Matrix
+---@field mView Matrix
+---@field mWorld Matrix
+---@field mesh Mesh
+---@field passDesc RenderPassDesc
+---@field pipeline integer
+---@field probed boolean
+---@field shader Shader
+---@field stage string
+---@field target Tex2D
 ---@field Params ShaderBlockType<IndexedGeometryParams>|nil
 local RenderingIndexedGeometry = Subclass("RenderingIndexedGeometry", Application)
 

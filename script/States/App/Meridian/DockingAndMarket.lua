@@ -5,7 +5,7 @@
 ---@param D MeridianDeps
 return function(MeridianClass, D)
     -- Declared here so the methods below extend the class
-    ---@class Meridian
+    ---@class (exact) Meridian
     local Meridian = MeridianClass
     local FeedbackCue = D.FeedbackCue
     local ShipVoice = D.ShipVoice
@@ -82,7 +82,7 @@ function Meridian:updatePlayerVisibility()
     self.npcs:setPlayerVisibility(unseen, (cloaked and Config.game.cloak.detection or 1) * well)
 end
 
----@class MeridianInteraction
+---@class (exact) MeridianInteraction
 ---@field kind string "undock", "dock", "refused", "gate", "slow" (in reach, too fast) or "anomaly"
 ---@field hold boolean|nil F is held to do it (`Config.ui.general.holdToConfirm`), not tapped
 ---@field key string the key that does it

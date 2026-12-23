@@ -1,6 +1,6 @@
 local Application        = require('States.Application')
 
----@class SimpleTradingTest: Application
+---@class (exact) SimpleTradingTest: Application
 local SimpleTradingTest  = Subclass("SimpleTradingTest", Application)
 
 local ChildrenComponent  = require("Modules.Core.Components.ChildrenComponent")

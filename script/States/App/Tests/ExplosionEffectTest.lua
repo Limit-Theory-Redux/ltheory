@@ -1,6 +1,15 @@
 local Application      = require('States.Application')
 
----@class ExplosionEffectTest: Application
+---@class (exact) ExplosionEffectTest: Application
+---@field controllerOrbitCam OrbitCameraController
+---@field elapsed number
+---@field entity Entity|nil
+---@field loopEntity Entity|nil
+---@field loopVerdictSent boolean
+---@field renderVerdictSent boolean
+---@field skybox Entity
+---@field spawnDone boolean
+---@field teardownVerdictSent boolean
 ---@field explosionSystem ExplosionEffectSystem
 local ExplosionEffectTest = Subclass("ExplosionEffectTest", Application)
 

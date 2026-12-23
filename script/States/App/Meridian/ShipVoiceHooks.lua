@@ -9,7 +9,7 @@
 ---@param D MeridianDeps
 return function(MeridianClass, D)
     -- Declared here so the methods below extend the class
-    ---@class Meridian
+    ---@class (exact) Meridian
     local Meridian = MeridianClass
     local ShipVoice = D.ShipVoice
     local FeedbackCue = D.FeedbackCue

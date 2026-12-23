@@ -1,6 +1,6 @@
 local Application         = require('States.Application')
 
----@class RenderingTestBox
+---@class (exact) RenderingTestBox
 ---@field id integer
 ---@field entity Entity
 ---@field relativePos Vec3f|Position
@@ -10,9 +10,18 @@ local Application         = require('States.Application')
 ---@field deleted boolean
 ---@field deletedPos Position|nil
 
----@class RenderingTest: Application
+---@class (exact) RenderingTest: Application
 ---@field cameraController CinematicCameraController
 ---@field boxes RenderingTestBox[]
+---@field camHeight number
+---@field camRadius number
+---@field camSpeed number
+---@field camZoomAmplitude number
+---@field camZoomSpeed number
+---@field gridCenter Vec3f
+---@field gridParentEntity Entity
+---@field gridRotation Quat
+---@field timer DeltaTimer
 local RenderingTest       = Subclass("RenderingTest", Application)
 
 local Registry            = require("Core.ECS.Registry")

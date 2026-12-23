@@ -2,7 +2,17 @@ local Application = require("States.Application")
 local ProbePaths = require("States.App.Rendering.ProbePaths")
 local ProbeRead = require("States.App.Rendering.ProbeRead")
 
----@class RenderingUpscale: Application
+---@class (exact) RenderingUpscale: Application
+---@field blit Shader
+---@field blitPipeline integer
+---@field frames integer
+---@field gradient Shader
+---@field gradientPipeline integer
+---@field holdFrames number
+---@field passDesc RenderPassDesc
+---@field presentDesc RenderPassDesc
+---@field source Tex2D
+---@field sourceArtifactPath string
 local RenderingUpscale = Subclass("RenderingUpscale", Application)
 
 local SOURCE_W = 320

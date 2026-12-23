@@ -5,7 +5,7 @@
 ---@param D MeridianDeps
 return function(MeridianClass, D)
     -- Declared here so the methods below extend the class
-    ---@class Meridian
+    ---@class (exact) Meridian
     ---@field scan? { record: NpcRecord, t: number }
     local Meridian = MeridianClass
     local ShipVoice = D.ShipVoice
@@ -90,7 +90,7 @@ function Meridian:areaOf(p, lurk)
     return best and ("near " .. best) or "somewhere in the system"
 end
 
----@class NpcRoleStatsConfig
+---@class (exact) NpcRoleStatsConfig
 ---@field sizeClass? string
 ---@field armor? number
 ---@field offenseTier? integer

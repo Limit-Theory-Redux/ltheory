@@ -3,7 +3,10 @@
 --- top speed. A bright patch behind each tape's lower half shows that the
 --- scale stays readable on a bright background.
 --- Run: `./bin/ltr.exe HmGuiSpeedTape` (capture with MERIDIAN_CAPTURE).
----@class HmGuiSpeedTapeState : Application
+---@class (exact) HmGuiSpeedTapeState : Application
+---@field cells { title: string, speed: number, travel?: boolean, input?: SpeedTapeInput, tape?: UIComponentSpeedTape, left?: number, top?: number, tagX?: number, cx?: number, cy?: number }[]
+---@field scale number
+---@field titleFont Font
 local Test = require('States.Application')
 
 function Test:getTitle() return 'HmGui Speed Tape' end

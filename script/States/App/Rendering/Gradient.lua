@@ -2,7 +2,12 @@ local Gradient = require("States.Application")
 local ProbePaths = require("States.App.Rendering.ProbePaths")
 local ProbeRead = require("States.App.Rendering.ProbeRead")
 
----@class RenderingGradient: Application
+---@class (exact) RenderingGradient: Application
+---@field frames integer
+---@field passDesc RenderPassDesc|nil
+---@field pipeline integer
+---@field readbackPath string
+---@field shader Shader
 local RenderingGradient = Subclass("RenderingGradient", Gradient)
 
 function RenderingGradient:onInit()

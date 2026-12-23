@@ -5,7 +5,7 @@
 ---@param D MeridianDeps
 return function(MeridianClass, D)
     -- Declared here so the methods below extend the class
-    ---@class Meridian
+    ---@class (exact) Meridian
     local Meridian = MeridianClass
     local Sfx = D.Sfx
     local FeedbackCue = D.FeedbackCue
@@ -59,7 +59,7 @@ end
 -- A rock this close to the crosshair is the one being pointed at
 local AIM_CONE = math.rad(20)
 
----@class MineableRockInfo
+---@class (exact) MineableRockInfo
 ---@field entity? Entity
 ---@field pos? Position
 ---@field scale? number
@@ -1544,7 +1544,7 @@ end
 -- The harvest readout (UI/HmGui/Views/Gameplay/HarvestReadout.lua)
 ------------------------------------------------------------------------------
 
----@class HarvestStatus
+---@class (exact) HarvestStatus
 ---@field kind string what is being worked: "ROCK", "MOON", "WRECK", "CLOUD" or "ZONE"
 ---@field source string the rock's ore, the wreck's or the cloud's name
 ---@field item string what comes out of it
@@ -1700,7 +1700,7 @@ function Meridian:syncActionBar()
     ActionBar.sync(ship, self:actionRefs())
 end
 
----@class ActionSlotState
+---@class (exact) ActionSlotState
 ---@field ref string
 ---@field name string
 ---@field kind "module"|"tool"
@@ -1901,7 +1901,7 @@ function Meridian:cycleMountGroup(mountId)
     end
 end
 
----@class WeaponMountStatus
+---@class (exact) WeaponMountStatus
 ---@field mountId string
 ---@field name string
 ---@field size? string

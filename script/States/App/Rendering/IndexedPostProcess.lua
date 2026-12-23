@@ -2,7 +2,23 @@ local Application = require("States.Application")
 local ProbePaths = require("States.App.Rendering.ProbePaths")
 local ProbeRead = require("States.App.Rendering.ProbeRead")
 
----@class RenderingIndexedPostProcess: Application
+---@class (exact) RenderingIndexedPostProcess: Application
+---@field Params ShaderBlockType<ShaderParams>
+---@field backend string
+---@field blit Shader
+---@field blitPipeline integer
+---@field frames integer
+---@field material Shader
+---@field materialPipeline integer
+---@field mesh Mesh
+---@field post Tex2D
+---@field postDesc RenderPassDesc
+---@field postPipeline integer
+---@field postShader Shader
+---@field presentDesc RenderPassDesc
+---@field probed boolean
+---@field source Tex2D
+---@field sourceDesc RenderPassDesc
 local RenderingIndexedPostProcess = Subclass("RenderingIndexedPostProcess", Application)
 
 local TARGET_W = 128

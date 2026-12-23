@@ -30,7 +30,7 @@ local Application = require('States.Application')
 local SensorModel = require('Modules.Sensors.SensorModel')
 local SensorText = require('Modules.Sensors.SensorText')
 
----@class SensorModelTest: Application
+---@class (exact) SensorModelTest: Application
 local SensorModelTest = Subclass("SensorModelTest", Application)
 
 local DEG = math.pi / 180

@@ -1,6 +1,6 @@
 local Application         = require('States.Application')
 
----@class SolarSystemGenTest: Application
+---@class (exact) SolarSystemGenTest: Application
 local SolarSystemGenTest  = Subclass("SolarSystemGenTest", Application)
 
 

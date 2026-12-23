@@ -1,6 +1,10 @@
 local Application = require("States.Application")
 
----@class RenderingViewportScissor: Application
+---@class (exact) RenderingViewportScissor: Application
+---@field frames integer
+---@field passDesc RenderPassDesc|nil
+---@field pipeline integer
+---@field shader Shader
 local RenderingViewportScissor = Subclass("RenderingViewportScissor", Application)
 
 local BACKGROUND = {0.02, 0.04, 0.08, 1.0}

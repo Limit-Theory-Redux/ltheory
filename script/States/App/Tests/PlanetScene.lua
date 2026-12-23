@@ -12,14 +12,14 @@ local PlanetRecipes = require("Shared.Rendering.PlanetRecipes")
 local RingRecipes = require("Shared.Rendering.RingRecipes")
 local PlanetBake = require("Shared.Rendering.PlanetBake")
 local Skybox = require("Shared.Generation.Skybox")
----@class PlanetSceneMoon
+---@class (exact) PlanetSceneMoon
 ---@field entity Entity
 ---@field radius number
 ---@field speed number
 ---@field phase number
 ---@field inclination number
 
----@class PlanetScene: Application
+---@class (exact) PlanetScene: Application
 ---@field planet Entity|nil
 ---@field ring Entity|nil
 ---@field ringInnerRadius number|nil
@@ -29,6 +29,37 @@ local Skybox = require("Shared.Generation.Skybox")
 ---@field planetPos Vec3f
 ---@field seed number
 ---@field planetType string
+---@field autoRotationSpeed number
+---@field cameraTransition { active: boolean, time: number, duration: number, startPos: Vec3f, targetPos: Vec3f, startAngle: number, startPitch: number, startRadius: number, targetAngle: number, targetPitch: number, targetRadius: number, targetEntity: Entity|nil }
+---@field clickCount integer
+---@field clickTimer DeltaTimer
+---@field dragReleaseDelay number
+---@field dragReleaseTimer number
+---@field dragSensitivity number
+---@field enableRingDebug boolean
+---@field focusEntity Entity|nil
+---@field isDragging boolean
+---@field lastClickedBody Entity|RigidBody|nil
+---@field matAtmo MaterialInstance
+---@field matPlanet MaterialInstance
+---@field matRing MaterialInstance
+---@field orbitAngle number
+---@field orbitPitch number
+---@field orbitPitchMax number
+---@field orbitPitchMin number
+---@field orbitRadius number
+---@field pitchSensitivity number
+---@field planetRotationSpeed number
+---@field returnPitchLerp number
+---@field ringDebug integer
+---@field rng RNG
+---@field skybox Entity
+---@field targetOrbitRadius number
+---@field timer DeltaTimer
+---@field world Physics
+---@field zoomLerpSpeed number
+---@field zoomMinDistance number
+---@field zoomSensitivity number
 local PlanetScene          = Subclass("PlanetScene", Application)
 
 local Registry            = require("Core.ECS.Registry")

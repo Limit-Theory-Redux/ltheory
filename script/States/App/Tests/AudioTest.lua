@@ -1,7 +1,7 @@
 -- DOES NOT WORK USES DEPRICATED WAY OF GETTING KEY
 local AppActions = require('Input.ActionBindings.AppActions')
 
----@class AudioTestEmitter
+---@class (exact) AudioTestEmitter
 ---@field file string
 ---@field image string
 ---@field x number
@@ -9,12 +9,20 @@ local AppActions = require('Input.ActionBindings.AppActions')
 ---@field tex Tex2D?
 ---@field sound Sound?
 
----@class AudioTestParticle
+---@class (exact) AudioTestParticle
 ---@field life number
 ---@field x number
 ---@field y number
 
----@class AudioTestState : Application
+---@class (exact) AudioTestState : Application
+---@field ambianceTimer number
+---@field ambiances string[]
+---@field currentlyPlaying SoundInstance|nil
+---@field lastFireTime TimeStamp
+---@field musicToggle integer
+---@field pos Vec3f
+---@field rng RNG
+---@field vel Vec3f
 ---@field emitters AudioTestEmitter[]
 ---@field music table<integer, Sound>
 ---@field particles AudioTestParticle[]

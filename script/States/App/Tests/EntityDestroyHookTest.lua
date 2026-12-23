@@ -2,7 +2,8 @@ local Application      = require('States.Application')
 local Registry         = require("Core.ECS.Registry")
 local Component        = require("Core.ECS.Component")
 
----@class HookProbeComponent: Component
+---@class (exact) HookProbeComponent: Component
+---@field nextReleaseSeq integer
 ---@field tag string
 ---@field freeCount integer
 ---@field releaseSeq integer
@@ -28,7 +29,9 @@ function HookProbeComponent:onDestroy(entityId)
     self.releasedBy  = entityId
 end
 
----@class EntityDestroyHookTest: Application
+---@class (exact) EntityDestroyHookTest: Application
+---@field done boolean
+---@field elapsed number
 local EntityDestroyHookTest = Subclass("EntityDestroyHookTest", Application)
 
 local baselineCount = 0

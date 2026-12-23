@@ -3,7 +3,14 @@
 --- speed tape that fades towards its ends, with a dark halo on a bright
 --- background and a pointed speed tag). All HmGui, no DrawEx.
 --- Run: `./bin/ltr.exe HmGuiShapes` (capture with MERIDIAN_CAPTURE).
----@class HmGuiShapesState : Application
+---@class (exact) HmGuiShapesState : Application
+---@field angles UIComponent[]
+---@field font Font
+---@field frame integer
+---@field integrity UIComponent[]
+---@field tagPoint UIComponent[]
+---@field tape UIComponent[]
+---@field titleFont Font
 local Test = require('States.Application')
 
 function Test:getTitle() return 'HmGui Shapes' end

@@ -2,7 +2,16 @@ local Application = require("States.Application")
 local ProbePaths = require("States.App.Rendering.ProbePaths")
 local ProbeRead = require("States.App.Rendering.ProbeRead")
 
----@class RenderingIndexedCull: Application
+---@class (exact) RenderingIndexedCull: Application
+---@field Params ShaderBlockType<ShaderParams>
+---@field back Mesh
+---@field backend string
+---@field frames integer
+---@field front Mesh
+---@field passDesc RenderPassDesc
+---@field probed boolean
+---@field shader Shader
+---@field target Tex2D
 ---@field pipelines table<CullFace, integer>
 local RenderingIndexedCull = Subclass("RenderingIndexedCull", Application)
 

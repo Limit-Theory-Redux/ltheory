@@ -5,7 +5,7 @@
 ---@param D MeridianDeps
 return function(MeridianClass, D)
     -- Declared here so the methods below extend the class
-    ---@class Meridian
+    ---@class (exact) Meridian
     local Meridian = MeridianClass
     local Sfx = D.Sfx
     local FeedbackCue = D.FeedbackCue
@@ -572,7 +572,7 @@ function Meridian:drawIonTrails(w, h)
     end
 end
 
----@class MeridianMapEntry
+---@class (exact) MeridianMapEntry
 ---@field entity Entity
 ---@field label? string
 ---@field color? number[]

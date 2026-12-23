@@ -21,7 +21,12 @@ game with its error and traceback and exit code 1 (`Core.Call`).
 
 local Application = require('States.Application')
 
----@class EventUnsubscribeTest: Application
+---@class (exact) EventUnsubscribeTest: Application
+---@field frame integer
+---@field laterStageTunnel integer|nil
+---@field newHandlerCalls integer
+---@field passed boolean
+---@field sameStageTunnel integer|nil
 local EventUnsubscribeTest = Subclass("EventUnsubscribeTest", Application)
 
 -- Frames to run after the one that unsubscribes

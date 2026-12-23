@@ -1,11 +1,28 @@
 -- Meridian domain controller: WorldAndScene
 -- Attached onto the Meridian state table by script/States/App/Meridian.lua.
 
+---@class (exact) WorldAndSceneMockDeps
+---@field Registry Registry
+---@field CoreComponents table<string, Component>
+---@field PhysicsComponents table<string, Component>
+---@field ConstructComponents table<string, Component>
+---@field EconomyComponents table<string, Component>
+---@field Polities Polities
+---@field Factions Factions
+---@field WeaponBattery WeaponBattery|fun(armed: ArmedShipConstruction, opts?: WeaponBatteryOptions): WeaponBattery
+---@field StationGenerator { createStation: fun(self: table<string, fun(...)>, seed: integer, cfg: { archetype?: string, position?: Position, scale?: number }): Entity }
+---@field StationNames { forStation: fun(self: table<string, fun(...)>, idx: integer): string }
+---@field LunarOps { at: fun(): LunarOp|nil }
+---@field ProductionSystem { standingCrew: fun(): integer, assign: fun() }
+---@field StationTradeSystem { stock: fun() }
+---@field PlayerStations { inSystem: fun(): PlayerStation[] }
+
+---@overload fun(MeridianClass: Meridian, D: WorldAndSceneMockDeps)
 ---@param MeridianClass Meridian
 ---@param D MeridianDeps
 return function(MeridianClass, D)
     -- Declared here so the methods below extend the class
-    ---@class Meridian
+    ---@class (exact) Meridian
     local Meridian = MeridianClass
     local UIViewInGame = D.UIViewInGame
     local Registry = D.Registry
