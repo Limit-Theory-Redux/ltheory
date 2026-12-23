@@ -18,6 +18,7 @@ local PlayerIntel = require("Modules.Player.Managers.PlayerIntel")
 local PlayerManager = require("Modules.Player.Managers.PlayerManager")
 local PlayerTrade = require("Modules.Player.Managers.PlayerTrade")
 local PriceHistory = require("Modules.Economy.Systems.PriceHistorySystem")
+local Reputation = require("Modules.Factions.Managers.Reputation")
 local PlayerDockingSystem = require("Modules.Player.Systems.PlayerDockingSystem")
 
 local C = Style.Color
@@ -46,6 +47,7 @@ local chosen = { itemId = nil, range = DAY, group = nil }
 ---@field owner string
 ---@field distance number
 ---@field here boolean The station the player is docked at
+---@field refuses string|nil Why it turns the player away, nil when they may dock there
 ---@field bid number|nil
 ---@field ask number|nil
 ---@field demand integer
@@ -92,6 +94,7 @@ local function readItem(row, here)
             owner = info and info.owner or "", distance = info and info.distance or math.huge,
             here = here ~= nil and price.station == here, bid = price.bid, ask = price.ask,
             demand = price.demand, supply = price.supply, mid = mid,
+            refuses = Reputation:refusal(price.station),
         }
         if mid then sum, count = sum + mid, count + 1 end
     end
@@ -143,14 +146,32 @@ function GlobalMarket.choose(itemId)
 end
 
 ---Plots the course to a station, which the autopilot flies once the ship undocks. There is one course
----at a time: it takes the place of another, and a second call for the same station clears it.
+---at a time: it takes the place of another, and a second call for the same station clears it. No course
+---is plotted to a station that turns the player away, since they couldn't dock there: the message says
+---why, and a course already plotted stays.
 ---@param ctx DockedContext
 ---@param s GlobalMarketStation
 function GlobalMarket.toggleCourse(ctx, s)
-    local plotted = PlayerDockingSystem:getCourse() == s.station
-    PlayerDockingSystem:setCourse(not plotted and s.station or nil)
-    ctx.notify(plotted and "Course cleared: you fly the ship once you undock."
-        or string.format("Course plotted to %s: the autopilot flies there once you undock.", s.name))
+    if PlayerDockingSystem:getCourse() == s.station then
+        PlayerDockingSystem:setCourse(nil)
+        return ctx.notify("Course cleared: you fly the ship once you undock.")
+    end
+    local why = Reputation:refusal(s.station)
+    if why then return ctx.notify(string.format("No course plotted. %s turns you away: %s.", s.name, why)) end
+    PlayerDockingSystem:setCourse(s.station)
+    ctx.notify(string.format("Course plotted to %s: the autopilot flies there once you undock.", s.name))
+end
+
+-- A course's button at a station that turns the player away: dim, but a click still tells why.
+local REFUSED_LOOK = { text = C.Ink3, ground = C.Clear, hover = C.Raise, border = C.Line }
+
+---How a course's button to a station shows: its look, and the state that picks its label or icon.
+---@param s GlobalMarketStation
+---@return DockedButtonLook look, "plotted"|"refused"|"open" state
+local function courseState(s)
+    if PlayerDockingSystem:getCourse() == s.station then return Style.Button.Selected, "plotted" end
+    if s.refuses then return REFUSED_LOOK, "refused" end
+    return Style.Button.Plain, "open"
 end
 
 ------------------------------------------------------------------------------
@@ -237,21 +258,21 @@ local function drawStationTrend(s)
     Style.balanceBar(total > 0 and s.demand / total or nil, 92)
 end
 
+local COURSE_ICONS = { open = Style.Icon.Course, plotted = Style.Icon.Check, refused = Style.Icon.Ban }
+
 ---A station's row's last cell: the button that plots the course there, lit with a check while it is
----the one plotted; nothing for the station the player is at.
+---the one plotted and dim with a ban sign where the player is turned away; nothing for the station the
+---player is at.
 ---@param ctx DockedContext
 ---@param s GlobalMarketStation
 local function drawStationCourse(ctx, s)
     if s.here then return Style.gap(COURSE_W, 0) end
-    local plotted = PlayerDockingSystem:getCourse() == s.station
+    local look, state = courseState(s)
     Gui:beginHorizontalContainer()
     Gui:setFixedWidth(COURSE_W)
     Gui:setChildrenVerticalAlignment(AlignVertical.Center)
     Style.fill()
-    if Style.iconButton(plotted and Style.Icon.Check or Style.Icon.Course, 26,
-            plotted and Style.Button.Selected or Style.Button.Plain) then
-        GlobalMarket.toggleCourse(ctx, s)
-    end
+    if Style.iconButton(COURSE_ICONS[state], 26, look) then GlobalMarket.toggleCourse(ctx, s) end
     Gui:endContainer()
 end
 
@@ -361,11 +382,13 @@ local function figure(label, add, note)
     Gui:endContainer()
 end
 
----What the best trade's buttons say, by the stop: at the station the player is at, with its look, and
----elsewhere before and after the course there is plotted.
+-- What the best trade's buttons say, by the stop: at the station the player is at, with its look, and
+-- elsewhere by the state of the course there (`courseState`).
 local STOP_BUTTONS = {
-    buy = { here = "Buy here", look = Style.Button.Primary, plot = "Plot buy course", plotted = "Buy course plotted" },
-    sell = { here = "Sell here", look = Style.Button.Sell, plot = "Plot sell course", plotted = "Sell course plotted" },
+    buy = { here = "Buy here", look = Style.Button.Primary, open = "Plot buy course",
+        plotted = "Buy course plotted", refused = "Buy course refused" },
+    sell = { here = "Sell here", look = Style.Button.Sell, open = "Plot sell course",
+        plotted = "Sell course plotted", refused = "Sell course refused" },
 }
 
 ---The button of one stop of the best trade: it opens Commodities at the station the player is at, and
@@ -379,11 +402,8 @@ local function drawStopButton(ctx, itemId, s, labels)
         if Style.button(labels.here, 130, 26, labels.look, 12) then openOnCommodities(itemId) end
         return
     end
-    local plotted = PlayerDockingSystem:getCourse() == s.station
-    if Style.button(plotted and labels.plotted or labels.plot, 130, 26,
-            plotted and Style.Button.Selected or Style.Button.Plain, 12) then
-        GlobalMarket.toggleCourse(ctx, s)
-    end
+    local look, state = courseState(s)
+    if Style.button(labels[state], 130, 26, look, 12) then GlobalMarket.toggleCourse(ctx, s) end
 end
 
 ---The best trade's two buttons, one over the other: the buying station's first, or the selling

@@ -14,12 +14,13 @@
 -- operation whose step names the hauler assigns it while it runs, the ledger books the ships bought, the
 -- finances add up the net worth, book the period and keep the moves, and the price history samples the
 -- markets; the Global market is drawn with a course plotted to where a good in the hold sells best, one
--- course takes the place of another, plotting it again clears it, and undocking at the end flies it; the
--- Cargo hold's sale sells part of a stack (the hold, the credits and the ledger follow); the
--- operation's project report books its escrow as funds, and a harbour fee its ship paid, a contractor
--- its step paid and a hit on its ship as its own; an Escort task fails when the ship is lost, and an
--- emptied operations library isn't seeded again. With LTHEORY_DOCKED_SHOTS=<dir> it saves a screenshot
--- of each screen there (and of the reactor's card).
+-- course takes the place of another, plotting it again clears it, none is plotted to a station that turns
+-- the player away, and undocking at the end flies it; the Cargo hold's sale sells part of a stack
+-- (the hold, the credits and the ledger follow); the operation's project report books its escrow as
+-- funds, and a harbour fee its ship paid, a contractor its step paid and a hit on its ship as its
+-- own; an Escort task fails when the ship is lost, and an emptied operations library isn't seeded
+-- again. With LTHEORY_DOCKED_SHOTS=<dir> it saves a screenshot of each screen there (and of the
+-- reactor's card).
 --
 --   LTHEORY_BACKGROUND=1 LTHEORY_DOCKED_SHOTS=/tmp/docked ./bin/ltr.exe Testbeds/DockedScreens
 --
@@ -62,6 +63,7 @@ local Shipyard            = require('UI.HmGui.Views.Gameplay.Docked.Shipyard')
 local FleetsLook          = require('UI.HmGui.Views.Gameplay.Docked.FleetsLook')
 local HullIconDefs        = require('Shared.Definitions.HullIconDefs')
 local HullClasses         = require('Shared.Economy.HullClasses')
+local Reputation          = require('Modules.Factions.Managers.Reputation')
 local SensorHudStyle      = require('UI.HmGui.Components.Hud.Sensor.SensorHudStyle')
 local Game                = require('States.App.LTheoryRedux')
 
@@ -516,11 +518,11 @@ end
 ---end), then checks what they read and undocks on the course to the selling station.
 function DockedScreensTest:showScreens()
     if SCREENS[self.screenIndex] == "Loadout" then self:loadoutCards(self.stepFrames % SCREEN_FRAMES) end
+    if SCREENS[self.screenIndex] == "Global market" then self:sellCourse(self.stepFrames % SCREEN_FRAMES) end
     if SCREENS[self.screenIndex] == "Fleets" then self:fleetsPopup(self.stepFrames % SCREEN_FRAMES) end
     if SCREENS[self.screenIndex] == "Contracts" then self:takenContract(self.stepFrames % SCREEN_FRAMES) end
     if SCREENS[self.screenIndex] == "Factions" then self:manyFactions(self.stepFrames % SCREEN_FRAMES) end
     if SCREENS[self.screenIndex] == "Shipyard" then self:shipyardAsk(self.stepFrames % SCREEN_FRAMES) end
-    if SCREENS[self.screenIndex] == "Global market" then self:sellCourse(self.stepFrames % SCREEN_FRAMES) end
     if self.stepFrames % SCREEN_FRAMES ~= 1 then
         if self.stepFrames % SCREEN_FRAMES == SCREEN_FRAMES - 5 then
             if SHOTS then self.shotPending = SCREENS[self.screenIndex] end
@@ -567,7 +569,8 @@ local STEPS = {
 }
 
 ---The Global market's data: the price history has each market's prices; the course plotted on the
----screen is kept, another station's takes its place, and plotting that one again clears it.
+---screen is kept, another station's takes its place, and plotting that one again clears it. A station
+---that turns the player away gets no course, says why, and leaves the one plotted.
 function DockedScreensTest:checkGlobalMarket()
     local sampled = false
     for _, row in ipairs(PlayerIntel:market()) do
@@ -580,6 +583,14 @@ function DockedScreensTest:checkGlobalMarket()
     self:check(PlayerDockingSystem:getCourse() == self.sellStop.station, "a course plotted while docked is kept")
     GlobalMarket.toggleCourse(DockedScreen, self.buyStop)
     self:check(PlayerDockingSystem:getCourse() == self.buyStop.station, "another course takes its place")
+    -- Every station made to refuse the player, for this one call.
+    local refusal, told = Reputation.refusal, nil
+    Reputation.refusal = function() return "your standing is Hostile" end
+    GlobalMarket.toggleCourse({ notify = function(text) told = text end }, self.sellStop)
+    Reputation.refusal = refusal
+    self:check(PlayerDockingSystem:getCourse() == self.buyStop.station and told ~= nil
+        and told:find("your standing is Hostile", 1, true) ~= nil,
+        "no course is plotted to a station that turns the player away, and the message says why")
     GlobalMarket.toggleCourse(DockedScreen, self.buyStop)
     self:check(PlayerDockingSystem:getCourse() == nil, "plotting the same course again clears it")
 end

@@ -217,7 +217,8 @@ operation's log.
   station the player is at they are **Buy here** and **Sell here**, which open Commodities. The course
   is what the autopilot flies once the ship is out of the port (`PlayerDockingSystem:setCourse`, saved
   with the game). There is one at a time: plotting another takes its place, and the button of the one
-  plotted, lit, clears it. Under them the price map: each item of a group at each station, the nearest
+  plotted, lit, clears it. At a station that turns the player away (`Reputation:refusal`,
+  [law](law.md)) the course buttons are dim: a click plots nothing and says why. Under them the price map: each item of a group at each station, the nearest
   first, coloured from cheaper (blue) to pricier (orange) than the item's average; a click on a cell
   charts its item.
 - **Data & intel** (`PlayerIntel:stations`, `:hotspots`): the markets by distance, with owner,
