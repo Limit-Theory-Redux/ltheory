@@ -90,17 +90,18 @@ local function line(text, size, color, weight)
 end
 
 --- A label and its value on one line, the value right.
+---@param width number
 ---@param label string
 ---@param value string
 ---@param color Color|nil
-local function row(label, value, color)
+local function row(width, label, value, color)
     local labelFont = E.font(12)
     local valFont = E.mono(12)
     local valStr = tostring(value or "")
-    local minLabelW = math.min(math.ceil(labelFont:getSize(label).z), math.floor(INNER * 0.45))
-    local maxValW = math.max(24, INNER - minLabelW - 8)
+    local minLabelW = math.min(math.ceil(labelFont:getSize(label).z), math.floor(width * 0.45))
+    local maxValW = math.max(24, width - minLabelW - 8)
     local rightW = math.min(math.ceil(valFont:getSize(valStr).z), maxValW)
-    E.splitRow(INNER, label, function()
+    E.splitRow(width, label, function()
         RichText.text(valStr, valFont, color or C.text)
     end, {
         height = 20,
@@ -112,10 +113,11 @@ local function row(label, value, color)
 end
 
 ---@param title string
-local function section(title)
+---@param width number
+local function section(title, width)
     E.gap(1, 6)
     E.label(title, C.dim)
-    E.hairline(INNER)
+    E.hairline(width)
 end
 
 --- A price over time: a line through the samples, scaled to their range.
@@ -187,7 +189,8 @@ local function goods(list)
 end
 
 ---@param item ItemDefinition
-local function recipes(item)
+---@param width number
+local function recipes(item, width)
     local Productions = require("Shared.Registries.Productions")
     ---@type ProductionDefinition[]
     local made = {}
@@ -206,11 +209,11 @@ local function recipes(item)
     ---@param side string "inputs" or "outputs": what to list of each
     local function block(title, list, side)
         if #list == 0 then return end
-        section(string.format("%s (%d)", title, #list))
+        section(string.format("%s (%d)", title, #list), width)
         for i = 1, math.min(#list, MAX_RECIPES) do
             local def = list[i]
             line(def.displayName, 13, C.text, "medium")
-            E.para(goods(def[side]), E.font(12), C.sub, INNER)
+            E.para(goods(def[side]), E.font(12), C.sub, width)
         end
         if #list > MAX_RECIPES then line(string.format("and %d more", #list - MAX_RECIPES), 12, C.dim) end
     end
@@ -222,7 +225,8 @@ end
 -- What it says of each kind
 
 ---@param ref RichRef
-local function itemBody(ref)
+---@param width number
+local function itemBody(ref, width)
     local item = ItemTiers.resolveItem(ref.id)
     local d = item and ItemTiers.describe(item)
     if not item or not d then
@@ -231,33 +235,33 @@ local function itemBody(ref)
     end
     for _, st in ipairs(d.stats or {}) do
         local tone = st.tone == "warn" and C.hostile or (st.tone == "good" and C.friendly or nil)
-        row(st.label, tostring(st.value or ""), tone)
+        row(width, st.label, tostring(st.value or ""), tone)
     end
     if d.ability then
         E.gap(1, 4)
-        E.para(d.ability, E.font(12, "medium"), C.teal, INNER)
+        E.para(d.ability, E.font(12, "medium"), C.teal, width)
     end
     if d.description and #d.description > 0 then
         E.gap(1, 4)
-        E.para(d.description, E.font(13), C.sub, INNER)
+        E.para(d.description, E.font(13), C.sub, width)
     end
-    section("Price")
-    row("Base price", d.priceText)
+    section("Price", width)
+    row(width, "Base price", d.priceText)
     local samples, where = priceSeries(item.id)
     if samples then
         local last = nil
         for i = #samples, 1, -1 do
             if samples[i] then last = samples[i] break end
         end
-        if last then row("At " .. (where or "this station"), PlayerWallet.format(last)) end
+        if last then row(width, "At " .. (where or "this station"), PlayerWallet.format(last)) end
         E.gap(1, 2)
-        sparkline(samples, INNER, 44)
+        sparkline(samples, width, 44)
     else
         line("No price record here yet.", 12, C.dim)
     end
-    row("Volume / Mass", d.massText)
-    if d.origin then row("From", d.origin) end
-    recipes(item)
+    row(width, "Volume / Mass", d.massText)
+    if d.origin then row(width, "From", d.origin) end
+    recipes(item, width)
 end
 
 --- Human-readable label for an NPC role key (from res/data/npcs.toml, with a
@@ -269,7 +273,8 @@ function ShowInfo.roleLabel(role)
 end
 
 ---@param ref RichRef
-local function shipBody(ref)
+---@param width number
+local function shipBody(ref, width)
     local g = rawget(_G, "Meridian") --[[@as Meridian|nil]]
     local entity = ref.entity
     local record = entity and g and g.npcs and g.npcs:recordOf(entity) or nil
@@ -279,13 +284,13 @@ local function shipBody(ref)
     end
     local Factions = require("Modules.NPC.Factions")
     local Reputation = require("Modules.NPC.Reputation")
-    row("Faction", Factions.name(record.faction))
+    row(width, "Faction", Factions.name(record.faction))
     if record.faction ~= Factions.Player then
         local standing = Reputation:describe(record.faction)
-        row("Standing", standing:sub(1, 1):upper() .. standing:sub(2),
+        row(width, "Standing", standing:sub(1, 1):upper() .. standing:sub(2),
             Reputation:isHostile(record.faction) and C.hostile or (Reputation:isFriendly(record.faction) and C.friendly or nil))
     end
-    if record.role then row("Role", ShowInfo.roleLabel(record.role)) end
+    if record.role then row(width, "Role", ShowInfo.roleLabel(record.role)) end
     local here = g:shipPosition()
     if here and entity and entity:isValid() then
         local PhysicsComponents = require("Modules.Physics.Components")
@@ -294,29 +299,30 @@ local function shipBody(ref)
             local p = tf:getPos()
             local dx, dy, dz = p.x - here.x, p.y - here.y, p.z - here.z
             local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
-            row("Distance", UniverseScaleConfig:formatDistance(math.sqrt(dx * dx + dy * dy + dz * dz)))
+            row(width, "Distance", UniverseScaleConfig:formatDistance(math.sqrt(dx * dx + dy * dy + dz * dz)))
         end
     end
     local BountyBoard = require("Modules.Economy.Managers.BountyBoard")
     for _, c in ipairs(BountyBoard.contracts) do
         if c.record == record then
-            row("Bounty", PlayerWallet.format(c.reward or 0), C.gold)
+            row(width, "Bounty", PlayerWallet.format(c.reward or 0), C.gold)
             break
         end
     end
 end
 
 ---@param ref RichRef
-local function entityBody(ref)
+---@param width number
+local function entityBody(ref, width)
     local card = require("UI.HmGui.Components.Hud.EntityTooltip").describe(ref)
     if not card then
         line("Nothing is known of it.", 13, C.dim)
         return
     end
-    for _, r in ipairs(card.rows) do row(r[1], r[2], r[3]) end
+    for _, r in ipairs(card.rows) do row(width, r[1], r[2], r[3]) end
     if card.note then
         E.gap(1, 4)
-        E.para(card.note, E.font(13), C.sub, INNER)
+        E.para(card.note, E.font(13), C.sub, width)
     end
 end
 
@@ -422,13 +428,14 @@ function ShowInfo.render()
     E.gap(1, 2)
 
     local bodyH = math.max(120, Window:height() / s - 64 - 72 - 116)
-    E.scrollPane("showInfo", bodyH, function()
+    E.scrollPane("showInfo", bodyH, function(contentW)
+        local w = contentW or INNER
         if ref.kind == "item" then
-            itemBody(ref)
+            itemBody(ref, w)
         elseif ref.kind == "ship" then
-            shipBody(ref)
+            shipBody(ref, w)
         else
-            entityBody(ref)
+            entityBody(ref, w)
         end
     end, {
         width = INNER,

@@ -7,7 +7,6 @@ local DEFAULT_ACTION_W = 460
 local DEFAULT_KEYS_W = 300
 local DEFAULT_GAMEPAD_W = 200
 local DEFAULT_COL_GAP = 20
-local DEFAULT_SCROLLBAR_PAD = 20
 
 ---@class (exact) KeybindingsTableOpts
 ---@field id string unique scrollPane id
@@ -17,7 +16,7 @@ local DEFAULT_SCROLLBAR_PAD = 20
 ---@field keysWidth number|nil width of KEYBOARD & MOUSE column (default 300)
 ---@field gamepadWidth number|nil width of GAMEPAD column (default 200)
 ---@field colGap number|nil horizontal gap between columns (default 20)
----@field scrollbarPad number|nil right padding for scrollbar (default 20)
+---@field scrollbarPad number|nil right padding for scrollbar (default EdgeStyle.SCROLLBAR_GUTTER)
 ---@field actionFontSize number|nil font size for action text (default 14)
 ---@field keyFontSize number|nil mono font size for key and gamepad chords (default 13)
 ---@field groupFontSize number|nil font size for group headings (default 16)
@@ -61,7 +60,7 @@ function KeybindingsTable.render(opts)
     local keysW = opts.keysWidth or DEFAULT_KEYS_W
     local gamepadW = opts.gamepadWidth or DEFAULT_GAMEPAD_W
     local colGap = opts.colGap or DEFAULT_COL_GAP
-    local scrollbarPad = opts.scrollbarPad or DEFAULT_SCROLLBAR_PAD
+    local scrollbarPad = opts.scrollbarPad or E.SCROLLBAR_GUTTER
     local rowW = actionW + colGap + keysW + colGap + gamepadW
     local contentW = rowW + scrollbarPad
 
@@ -111,6 +110,7 @@ function KeybindingsTable.render(opts)
         width = contentW,
         paddingY = 10,
         spacing = 18,
+        scrollbarGutter = scrollbarPad,
         resetKey = opts.resetKey,
     })
 end

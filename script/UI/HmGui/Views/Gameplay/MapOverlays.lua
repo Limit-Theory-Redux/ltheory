@@ -252,14 +252,15 @@ local function drawGalaxyLegend(state, maxH, rects)
 
     local over = beginPanel(LEGEND_W, AlignHorizontal.Left, AlignVertical.Top)
 
-    local needY, paneScale = E.scrollPane("galaxyMapLegend", bodyH, function()
+    local needY, paneScale = E.scrollPane("galaxyMapLegend", bodyH, function(contentW)
+        local w = contentW or innerW
         if #powers > 0 then
             E.label("TERRITORY", C.teal)
             local countW = 36
-            local nameW = math.max(40, innerW - 8 - 8 - countW - 6)
+            local nameW = math.max(40, w - 8 - 8 - countW - 6)
             for _, p in ipairs(powers) do
                 Gui:beginHorizontalContainer()
-                Gui:setFixedSize(innerW, 20)
+                Gui:setFixedSize(w, 20)
                 Gui:setSpacing(8)
                 Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
                 Gui:beginStackContainer()
@@ -271,16 +272,16 @@ local function drawGalaxyLegend(state, maxH, rects)
                 Gui:endContainer()
             end
             E.gap(1, 2)
-            E.hairline(innerW)
+            E.hairline(w)
             E.gap(1, 2)
         end
 
         E.label("HOSTILITY", C.dim)
-        local levelNameW = math.max(40, innerW - 8 - 8)
+        local levelNameW = math.max(40, w - 8 - 8)
         for i = first, #levels do
             local level = levels[i]
             Gui:beginHorizontalContainer()
-            Gui:setFixedSize(innerW, 20)
+            Gui:setFixedSize(w, 20)
             Gui:setSpacing(8)
             Gui:setChildrenAlignment(AlignHorizontal.Left, AlignVertical.Center)
             Gui:beginStackContainer()
@@ -722,7 +723,8 @@ local function drawGalaxyInfoPanel(state, availH, interactive, rects)
 
     -- Scrollable body: route metrics, stations, logged resources, salvage sites
     local systems = galaxy.systems
-    local needY, paneScale = E.scrollPane("galaxyMapInfo", bodyH, function()
+    local needY, paneScale = E.scrollPane("galaxyMapInfo", bodyH, function(contentW)
+        local w = contentW or innerW
         local here = systems[state.currentId]
         if id == state.currentId then
             Gui:text("You are here", E.font(12), C.teal)
@@ -732,8 +734,8 @@ local function drawGalaxyInfoPanel(state, availH, interactive, rects)
             local dx = system.position.x - here.position.x
             local dy = system.position.y - here.position.y
             local dz = system.position.z - here.position.z
-            kvRow("Distance", UniverseScaleConfig:formatDistance(math.sqrt(dx * dx + dy * dy + dz * dz)), innerW)
-            kvRow("Jumps", tostring(#route), innerW)
+            kvRow("Distance", UniverseScaleConfig:formatDistance(math.sqrt(dx * dx + dy * dy + dz * dz)), w)
+            kvRow("Jumps", tostring(#route), w)
             ---@type integer|nil
             local worst = nil
             for _, rid in ipairs(route) do
@@ -743,10 +745,10 @@ local function drawGalaxyInfoPanel(state, availH, interactive, rects)
             end
             local worstLevel = worst and Config.game.hostility.levels[worst]
             if worstLevel and worstLevel.name and #route > 1 then
-                kvRow("Worst stop", worstLevel.name, innerW, worstLevel.color and E.rgb(worstLevel.color, 1) or C.text)
+                kvRow("Worst stop", worstLevel.name, w, worstLevel.color and E.rgb(worstLevel.color, 1) or C.text)
             end
         end
-        kvRow("Gate links", tostring(#system.links), innerW)
+        kvRow("Gate links", tostring(#system.links), w)
 
         -- Jump drive line (capitals)
         local game = Meridian
@@ -754,12 +756,12 @@ local function drawGalaxyInfoPanel(state, availH, interactive, rects)
         local driveText, driveColor = nil, nil
         if game and game.jumpDriveLine then driveText, driveColor = game:jumpDriveLine(id) end
         if driveText then
-            E.cell(driveText, innerW, E.font(12), driveColor and E.rgb(driveColor, 1) or C.dim, AlignHorizontal.Left)
+            E.cell(driveText, w, E.font(12), driveColor and E.rgb(driveColor, 1) or C.dim, AlignHorizontal.Left)
         end
 
         -- Stations
         E.gap(1, 4)
-        E.hairline(innerW)
+        E.hairline(w)
         E.label("STATIONS", C.dim)
         if not isVisited and #stations == 0 then
             Gui:text("Uncharted — visit system to scan", E.font(12), C.dim)
@@ -768,13 +770,13 @@ local function drawGalaxyInfoPanel(state, availH, interactive, rects)
         else
             for _, st in ipairs(stations) do
                 local tag = st.archetype and ARCHETYPE_LABEL[st.archetype] or (st.hideout and "Hideout" or "Station")
-                itemTagRow(st.name or "Station", tag, innerW, 78, E.font(12), C.text, C.dim)
+                itemTagRow(st.name or "Station", tag, w, 78, E.font(12), C.text, C.dim)
             end
         end
 
         -- Logged Resources
         E.gap(1, 4)
-        E.hairline(innerW)
+        E.hairline(w)
         E.label("LOGGED RESOURCES", C.dim)
         if #resources == 0 then
             Gui:text(isVisited and "No resources logged yet" or "Uncharted — harvest to log", E.font(12), C.dim)
@@ -783,18 +785,18 @@ local function drawGalaxyInfoPanel(state, availH, interactive, rects)
                 local col = ItemTiers.colorOf(r.item) or C.text
                 local tag = KIND_LABEL[r.kind] or r.kind
                 local rightTxt = r.count > 0 and string.format("%s · %d", tag, r.count) or tag
-                itemTagRow(r.item.displayName or "Resource", rightTxt, innerW, 92, E.font(12, "medium"), col, C.sub)
+                itemTagRow(r.item.displayName or "Resource", rightTxt, w, 92, E.font(12, "medium"), col, C.sub)
             end
         end
 
         -- Discovered Salvage Sites
         if #salvageSites > 0 then
             E.gap(1, 4)
-            E.hairline(innerW)
+            E.hairline(w)
             E.label(string.format("SALVAGE SITES (%d)", #salvageSites), C.dim)
             for _, site in ipairs(salvageSites) do
                 local rightTxt = site.cleared and "Cleared" or string.format("T%d", site.tier or 1)
-                itemTagRow(site.name or "Salvage Site", rightTxt, innerW, 68, E.font(12),
+                itemTagRow(site.name or "Salvage Site", rightTxt, w, 68, E.font(12),
                     site.cleared and C.dim or C.text, site.cleared and C.dim or C.teal)
             end
         end
@@ -957,13 +959,14 @@ local function drawSystemSelectedInfo(state, availH, rects)
     E.hairline(innerW)
 
     -- Auto-sized / scrollable body
-    local needY, paneScale = E.scrollPane("systemMapInfo", bodyH, function()
+    local needY, paneScale = E.scrollPane("systemMapInfo", bodyH, function(contentW)
+        local w = contentW or innerW
         if about and about ~= "" then
-            E.para(about, E.font(12), C.sub, innerW)
+            E.para(about, E.font(12), C.sub, w)
             E.gap(1, 4)
         end
         for _, row in ipairs(rows) do
-            kvRow(row[1], row[2], innerW)
+            kvRow(row[1], row[2], w)
         end
     end, {
         width = innerW,
