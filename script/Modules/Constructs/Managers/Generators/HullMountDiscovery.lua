@@ -327,9 +327,9 @@ local function readGeometry(mesh)
     local indexCount = mesh:getIndexCount()
     MeshIndexData.read(mesh, function(indices)
         for index = 0, indexCount - 3, 3 do
-            local i0 = tonumber(indices[index]) --[[@as integer]]
-            local i1 = tonumber(indices[index + 1]) --[[@as integer]]
-            local i2 = tonumber(indices[index + 2]) --[[@as integer]]
+            local i0 = math.floor(tonumber(indices[index]) or 0)
+            local i1 = math.floor(tonumber(indices[index + 1]) or 0)
+            local i2 = math.floor(tonumber(indices[index + 2]) or 0)
             local x0, x1, x2 = vx[i0], vx[i1], vx[i2]
             if x0 and x1 and x2 then
                 local e1x, e1y, e1z = x1 - x0, vy[i1] - vy[i0], vz[i1] - vz[i0]
@@ -1089,7 +1089,7 @@ function HullMountDiscovery:discover(mesh, seed, mountSpecs, options)
                         spec.zone)
                     foundSideMatch = onSide(found.position, center, transverseRadius, spec.side)
                 else
-                    ---@cast candidates HullSurfaceCandidate[]
+                    ---@cast candidates -nil
                     found, foundZoneMatch, foundSideMatch = findUnpairedCandidate(spec, candidates)
                 end
 

@@ -16,6 +16,7 @@ local TurretLoadoutGenerator = Class("TurretLoadoutGenerator", function() end)
 ---@class GeneratedTurretMount
 ---@field mountId string
 ---@field entity Entity
+---@field component TurretComponent
 ---@field localPosition Position|Vec3f
 ---@field bodyLocalPosition Position|Vec3f
 ---@field localRotation? Quat
@@ -51,7 +52,7 @@ function TurretLoadoutGenerator:create(parent, mounts)
         local meshes, mesh = WeaponModels.getTurretMeshes(mountWeapon, mount.toolKind)
         local bodyLocalPosition = mount.bodyLocalPosition or mount.localPosition
         assert(bodyLocalPosition, "missing local position for mount " .. mount.mountId)
-        local turret = ConstructEntities.Turret(
+        local turret, turretComponent = ConstructEntities.Turret(
             mount.mountId,
             bodyLocalPosition,
             meshes,
@@ -79,6 +80,7 @@ function TurretLoadoutGenerator:create(parent, mounts)
         turrets[index] = {
             mountId = mount.mountId,
             entity = turret,
+            component = turretComponent,
             localPosition = mount.localPosition,
             bodyLocalPosition = bodyLocalPosition,
             localRotation = mount.localRotation,

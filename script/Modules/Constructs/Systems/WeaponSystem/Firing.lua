@@ -410,7 +410,7 @@ function WeaponSystem:spawnFiringLight(state, mount, weapon, shotSerial, mountIn
     if not direction and mount.entity then
         local rigidBodyComponent = mount.entity:get(PhysicsComponents.RigidBody)
         if rigidBodyComponent then
-            direction = rigidBodyComponent:getForward() --[[@as Vec3f|nil]]
+            direction = rigidBodyComponent:getForward()
         end
     end
 

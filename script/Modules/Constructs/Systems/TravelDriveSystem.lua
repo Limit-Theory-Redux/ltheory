@@ -298,7 +298,7 @@ function TravelDriveSystem:update(dt, shipEntity)
         -- Interdicted: the charge collapses
         local blocker = GravityWellSystem:interdictorLabel(Meridian)
         if blocker then
-            ---@cast drive TravelDriveComponent
+            ---@cast drive -nil
             drive:setState("idle")
             drive:setChargeTime(0)
             slipFueled[shipEntity.id or shipEntity] = nil
@@ -335,7 +335,7 @@ function TravelDriveSystem:update(dt, shipEntity)
         -- Interdicted: pulled out of warp
         local blocker = GravityWellSystem:interdictorLabel(Meridian)
         if blocker then
-            ---@cast drive TravelDriveComponent
+            ---@cast drive -nil
             drive:setState("idle")
             drive:setCurrentMult(1.0)
             setPhased(drive, rb, false)
@@ -347,7 +347,7 @@ function TravelDriveSystem:update(dt, shipEntity)
         local drag = math.max(Config.game.shipFlight.linearDrag or 2, 0.1)
         local kind = self:bodyAhead(rb, 1.5 / drag + (drop.reaction or 0.4), drop.margin or 0.25)
         if kind then
-            ---@cast drive TravelDriveComponent
+            ---@cast drive -nil
             drive:setState("idle")
             drive:setCurrentMult(1.0)
             setPhased(drive, rb, false)
@@ -425,7 +425,7 @@ function TravelDriveSystem:update(dt, shipEntity)
     -- Through smaller things while engaged and coasting down; solid again
     -- once back to normal speed
     state = drive:getState()
-    ---@cast drive TravelDriveComponent
+    ---@cast drive -nil
     setPhased(drive, rb, state == "active" or state == "decelerating")
 
     -- Weapon fire cancels manual travel drive (a click on a panel is not fire,

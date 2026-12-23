@@ -19,6 +19,40 @@ local Component = require("Core.ECS.Component")
 ---@field lightRadius? number
 ---@field lightIntensity? number
 
+---@param self BeamComponent
+---@param source Entity
+---@param target Entity
+---@param effect BeamDefinition
+---@param damagePerSecond number
+---@param duration number
+---@param targetPoint Position|Vec3f|nil
+---@param visual BeamVisual|nil
+---@param targetPointLocal Vec3f|nil
+---@param aimAngles Vec3f|nil
+---@param swayPhase number|nil
+---@param swayTime number|nil
+---@param swayBasis BeamSwayBasis|nil
+local function initBeamComponent(self, source, target, effect, damagePerSecond, duration, targetPoint, visual, targetPointLocal, aimAngles, swayPhase, swayTime, swayBasis)
+    self:setComponentName("Beam")
+    self.source = source
+    self.sourceShip = nil
+    self.target = target
+    self.effect = effect
+    self.damagePerSecond = damagePerSecond or 0
+    self.duration = duration or 0
+    self.baseTargetPoint = targetPoint
+    self.targetPoint = targetPoint
+    self.targetPointLocal = targetPointLocal
+    self.aimAngles = aimAngles or Vec3f()
+    self.swayPhase = swayPhase or 0
+    self.swayTime = swayTime or 0
+    self.swayBasis = swayBasis
+    self.visual = visual or effect.visual
+    self.remainingDuration = self.duration
+    local tickInterval = effect and effect.tickInterval or 0
+    self.nextTick = tickInterval and tickInterval > 0 and tickInterval or 0
+end
+
 ---@class BeamComponent: Component
 ---@field source Entity
 ---@field sourceShip Entity|nil
@@ -42,39 +76,7 @@ local Component = require("Core.ECS.Component")
 ---@field hitValidated boolean|nil whether it struck this frame (BeamSystem)
 ---@field hitReason string|nil
 ---@overload fun(source: Entity, target: Entity, effect: BeamDefinition, damagePerSecond: number, duration: number, targetPoint: Position|Vec3f|nil, visual: BeamVisual|nil, targetPointLocal: Vec3f|nil, aimAngles: Vec3f|nil, swayPhase: number|nil, swayTime: number|nil, swayBasis: BeamSwayBasis|nil): BeamComponent
-local BeamComponent = Subclass("BeamComponent", Component, function(self, source, target, effect, damagePerSecond, duration, targetPoint, visual, targetPointLocal, aimAngles, swayPhase, swayTime, swayBasis)
-    ---@cast self BeamComponent
-    ---@cast source Entity
-    ---@cast target Entity
-    ---@cast effect BeamDefinition
-    ---@cast damagePerSecond number
-    ---@cast duration number
-    ---@cast targetPoint Position|Vec3f|nil
-    ---@cast visual BeamVisual|nil
-    ---@cast targetPointLocal Vec3f|nil
-    ---@cast aimAngles Vec3f|nil
-    ---@cast swayPhase number|nil
-    ---@cast swayTime number|nil
-    ---@cast swayBasis BeamSwayBasis|nil
-    self:setComponentName("Beam")
-    self.source = source
-    self.sourceShip = nil
-    self.target = target
-    self.effect = effect
-    self.damagePerSecond = damagePerSecond or 0
-    self.duration = duration or 0
-    self.baseTargetPoint = targetPoint
-    self.targetPoint = targetPoint
-    self.targetPointLocal = targetPointLocal
-    self.aimAngles = aimAngles or Vec3f()
-    self.swayPhase = swayPhase or 0
-    self.swayTime = swayTime or 0
-    self.swayBasis = swayBasis
-    self.visual = visual or effect.visual
-    self.remainingDuration = self.duration
-    local tickInterval = effect and effect.tickInterval or 0
-    self.nextTick = tickInterval and tickInterval > 0 and tickInterval or 0
-end)
+local BeamComponent = Subclass("BeamComponent", Component, initBeamComponent)
 
 function BeamComponent:getSource()
     return self.source

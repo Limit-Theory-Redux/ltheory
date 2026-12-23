@@ -175,7 +175,9 @@ local function generateContent(recipe, seed, streams)
         local trackingArgs = copyTable(recipe.tracking or {})
         trackingArgs.universeSeed = trackingArgs.universeSeed or seed
         trackingArgs.contentSeed = trackingArgs.contentSeed or contentRng:get64()
-        trackingModule = TrackingModuleGenerator:generate(trackingArgs) --[[@as TrackingModuleRecord]]
+        local generatedModule = TrackingModuleGenerator:generate(trackingArgs)
+        ---@cast generatedModule -WeaponDefinition, -ProceduralCatalogRecord
+        trackingModule = generatedModule
     end
 
     ---@type table<string, WeaponDefinition>
@@ -207,14 +209,15 @@ function ArmedShipBuilder:resolveWeaponEntry(entry, generatedWeapons)
     assert(type(entry) == "table", "weapon identity must be a table")
     local weaponId = entry.weaponId
     local weaponRef = entry.weaponRef
-    if entry.generatedKey then
+    local generatedKey = entry.generatedKey
+    if generatedKey then
         ---@type WeaponDefinition|nil
         local generated = nil
         if generatedWeapons then
-            generated = generatedWeapons[entry.generatedKey --[[@as string]]]
+            generated = generatedWeapons[generatedKey]
         end
         assert(generated,
-            "loadout references an unknown procedural weapon key: " .. tostring(entry.generatedKey))
+            "loadout references an unknown procedural weapon key: " .. tostring(generatedKey))
         weaponId = nil
         weaponRef = generated.weaponRef
     end

@@ -7,6 +7,20 @@
 local Registry = require("Core.ECS.Registry")
 local CoreComponents = require("Modules.Core.Components")
 
+---@param self ConstructionScope
+---@param registry? Registry
+---@param physicsWorld? Physics
+local function initConstructionScope(self, registry, physicsWorld)
+    self.registry = registry or Registry
+    self.physicsWorld = physicsWorld
+    self.entities = {}
+    self.entityIds = {}
+    self.rigidBodies = {}
+    self.rigidBodyIds = {}
+    self.root = nil
+    self.closed = false
+end
+
 ---@class ConstructionScope
 ---@field registry Registry
 ---@field physicsWorld Physics|nil
@@ -17,19 +31,7 @@ local CoreComponents = require("Modules.Core.Components")
 ---@field root Entity|nil
 ---@field closed boolean
 ---@overload fun(registry?: Registry, physicsWorld?: Physics): ConstructionScope
-local ConstructionScope = Class("ConstructionScope", function(self, registry, physicsWorld)
-    ---@cast self ConstructionScope
-    ---@cast registry Registry|nil
-    ---@cast physicsWorld Physics|nil
-    self.registry = registry or Registry
-    self.physicsWorld = physicsWorld
-    self.entities = {}
-    self.entityIds = {}
-    self.rigidBodies = {}
-    self.rigidBodyIds = {}
-    self.root = nil
-    self.closed = false
-end)
+local ConstructionScope = Class("ConstructionScope", initConstructionScope)
 
 ---@param entity Entity
 ---@param isRoot? boolean

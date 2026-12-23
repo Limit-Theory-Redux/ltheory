@@ -1,14 +1,18 @@
 local Component = require("Core.ECS.Component")
 
----@class TargetableComponent: Component
----@overload fun(team?: string, sizeClass?: string): TargetableComponent
-local TargetableComponent = Subclass("TargetableComponent", Component, function(self, team, sizeClass)
-    ---@cast self TargetableComponent
+---@param self TargetableComponent
+---@param team? string
+---@param sizeClass? string
+local function initTargetableComponent(self, team, sizeClass)
     self:setComponentName("Targetable")
     self.enabled = true
     self.team = team or "neutral"
     self.sizeClass = sizeClass or "small"
-end)
+end
+
+---@class TargetableComponent: Component
+---@overload fun(team?: string, sizeClass?: string): TargetableComponent
+local TargetableComponent = Subclass("TargetableComponent", Component, initTargetableComponent)
 
 function TargetableComponent:isEnabled()
     return self.enabled

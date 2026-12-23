@@ -85,9 +85,9 @@ local function render(entity, blendMode)
     -- One draw in the additive pass: the pipeline sets the state, the draw
     -- block (group 2) carries the transform and the effect parameters.
     local pass = Renderer:currentPass()
-    ---@cast beamShader Shader
+    ---@cast beamShader -nil
     ---@cast DrawBlock -nil
-    ---@cast beamMesh Mesh
+    ---@cast beamMesh -nil
     pass:setPipeline(Pipelines.get(beamShader, Pipelines.Additive))
     local d = pass:alloc(DrawBlock)
     ffi.copy(d.mWorld, matrix, 64)

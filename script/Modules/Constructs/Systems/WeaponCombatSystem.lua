@@ -53,9 +53,25 @@ local function byRecordId(a, b)
     return a.id < b.id
 end
 
+---@class (exact) FallbackContactIndex
+---@field count integer
+---@field px number[]
+---@field py number[]
+---@field pz number[]
+---@field ids integer[]
+---@field foundIds integer[]
+---@field foundDist number[]
+---@field foundCount integer
+---@field clear fun(self: FallbackContactIndex, cellSize: number)
+---@field add fun(self: FallbackContactIndex, idx: integer, x: number, y: number, z: number)
+---@field getCount fun(self: FallbackContactIndex): integer
+---@field query fun(self: FallbackContactIndex, x: number, y: number, z: number, radius: number): integer
+---@field getFound fun(self: FallbackContactIndex, k: integer): integer
+---@field getFoundDistance fun(self: FallbackContactIndex, k: integer): number
+
 ---Minimal fallback implementing the ContactIndex API for headless Lua tests
 ---that do not load libphx or install a ContactIndex shim.
----@return ContactIndex
+---@return FallbackContactIndex
 local function createFallbackContactIndex()
     ---@type number[]
     local px = {}
@@ -69,6 +85,7 @@ local function createFallbackContactIndex()
     local foundIds = {}
     ---@type number[]
     local foundDist = {}
+    ---@type FallbackContactIndex
     local fallback = {
         count = 0,
         px = px,
@@ -78,80 +95,65 @@ local function createFallbackContactIndex()
         foundIds = foundIds,
         foundDist = foundDist,
         foundCount = 0,
+        clear = function(self, _)
+            self.count = 0
+            self.foundCount = 0
+        end,
+        add = function(self, idx, x, y, z)
+            local n = self.count + 1
+            self.count = n
+            self.ids[n] = idx
+            self.px[n] = x
+            self.py[n] = y
+            self.pz[n] = z
+        end,
+        getCount = function(self)
+            return self.count
+        end,
+        query = function(self, x, y, z, radius)
+            local fCount = 0
+            if radius and radius >= 0 and radius == radius then
+                local r2 = radius * radius
+                local cpx, cpy, cpz, cids = self.px, self.py, self.pz, self.ids
+                local fIds, fDist = self.foundIds, self.foundDist
+                for i = 1, self.count do
+                    local dx = cpx[i] - x
+                    local dy = cpy[i] - y
+                    local dz = cpz[i] - z
+                    local d2 = dx * dx + dy * dy + dz * dz
+                    if d2 <= r2 then
+                        fCount = fCount + 1
+                        fIds[fCount] = cids[i]
+                        fDist[fCount] = math.sqrt(d2)
+                    end
+                end
+                for i = 2, fCount do
+                    local d = fDist[i]
+                    local id = fIds[i]
+                    local j = i - 1
+                    while j >= 1 and (fDist[j] > d or (fDist[j] == d and fIds[j] > id)) do
+                        fDist[j + 1] = fDist[j]
+                        fIds[j + 1] = fIds[j]
+                        j = j - 1
+                    end
+                    fDist[j + 1] = d
+                    fIds[j + 1] = id
+                end
+            end
+            self.foundCount = fCount
+            return fCount
+        end,
+        getFound = function(self, k)
+            return self.foundIds[k + 1] or 0
+        end,
+        getFoundDistance = function(self, k)
+            return self.foundDist[k + 1] or math.huge
+        end,
     }
-    ---@param _ number
-    function fallback:clear(_)
-        self.count = 0
-        self.foundCount = 0
-    end
-    ---@param idx integer
-    ---@param x number
-    ---@param y number
-    ---@param z number
-    function fallback:add(idx, x, y, z)
-        local n = self.count + 1
-        self.count = n
-        self.ids[n] = idx
-        self.px[n] = x
-        self.py[n] = y
-        self.pz[n] = z
-    end
-    ---@return integer
-    function fallback:getCount()
-        return self.count
-    end
-    ---@param x number
-    ---@param y number
-    ---@param z number
-    ---@param radius number
-    ---@return integer
-    function fallback:query(x, y, z, radius)
-        local fCount = 0
-        if radius and radius >= 0 and radius == radius then
-            local r2 = radius * radius
-            local cpx, cpy, cpz, cids = self.px, self.py, self.pz, self.ids
-            local fIds, fDist = self.foundIds, self.foundDist
-            for i = 1, self.count do
-                local dx = cpx[i] - x
-                local dy = cpy[i] - y
-                local dz = cpz[i] - z
-                local d2 = dx * dx + dy * dy + dz * dz
-                if d2 <= r2 then
-                    fCount = fCount + 1
-                    fIds[fCount] = cids[i]
-                    fDist[fCount] = math.sqrt(d2)
-                end
-            end
-            for i = 2, fCount do
-                local d = fDist[i]
-                local id = fIds[i]
-                local j = i - 1
-                while j >= 1 and (fDist[j] > d or (fDist[j] == d and fIds[j] > id)) do
-                    fDist[j + 1] = fDist[j]
-                    fIds[j + 1] = fIds[j]
-                    j = j - 1
-                end
-                fDist[j + 1] = d
-                fIds[j + 1] = id
-            end
-        end
-        self.foundCount = fCount
-        return fCount
-    end
-    ---@param k integer
-    ---@return integer
-    function fallback:getFound(k)
-        return self.foundIds[k + 1] or 0
-    end
-    ---@param k integer
-    ---@return number
-    function fallback:getFoundDistance(k)
-        return self.foundDist[k + 1] or math.huge
-    end
-    return fallback --[[@as ContactIndex]]
+    return fallback
 end
 
----@return ContactIndex
+---@return ContactIndex|FallbackContactIndex
 local function createContactIndex()
     if ContactIndex and ContactIndex.Create then
         return ContactIndex.Create()
@@ -165,23 +167,9 @@ end
 ---@field root Entity
 ---@field turrets WeaponMount[]
 
----@class WeaponCombatSystem
----@field world Physics
----@field batteries WeaponBattery[]
----@field batteryCount integer
----@field riders TurretRider[]
----@field targets table<EntityId, WeaponContact> entity id -> its contact record
----@field targetList WeaponContact[] dense list of active records in targets (avoids pairs())
----@field contactIndex ContactIndex spatial grid of live targets rebuilt once per tick
----@field liveScratch WeaponContact[]|nil
----@field frame integer
----@field renderEntity Entity|nil
----@field projectileScratch WeaponProjectile[]
----@field explosions Entity[]
----@field explosionCount integer
----@overload fun(world: Physics): WeaponCombatSystem
-local WeaponCombatSystem = Class("WeaponCombatSystem", function(self, world)
-    ---@cast self WeaponCombatSystem
+---@param self WeaponCombatSystem
+---@param world Physics
+local function initWeaponCombatSystem(self, world)
     assert(world, "the weapon combat system needs the physics world")
     self.world = world
     self.batteries = {}
@@ -200,7 +188,24 @@ local WeaponCombatSystem = Class("WeaponCombatSystem", function(self, world)
     -- Death explosions still burning (ExplosionEffectSystem removes them)
     self.explosions = {}
     self.explosionCount = 0 -- for each explosion's seed
-end)
+end
+
+---@class WeaponCombatSystem
+---@field world Physics
+---@field batteries WeaponBattery[]
+---@field batteryCount integer
+---@field riders TurretRider[]
+---@field targets table<EntityId, WeaponContact> entity id -> its contact record
+---@field targetList WeaponContact[] dense list of active records in targets (avoids pairs())
+---@field contactIndex ContactIndex|FallbackContactIndex spatial grid of live targets rebuilt once per tick
+---@field liveScratch WeaponContact[]|nil
+---@field frame integer
+---@field renderEntity Entity|nil
+---@field projectileScratch WeaponProjectile[]
+---@field explosions Entity[]
+---@field explosionCount integer
+---@overload fun(world: Physics): WeaponCombatSystem
+local WeaponCombatSystem = Class("WeaponCombatSystem", initWeaponCombatSystem)
 
 ---Run a battery from now on. Gives it the physics world and a capacitor
 ---owner key of its own.
@@ -450,7 +455,7 @@ function WeaponCombatSystem:refreshTargets(dt)
 end
 
 ---The contacts one battery may engage (queried from ContactIndex within engagementRange).
----@param contactIndex ContactIndex
+---@param contactIndex ContactIndex|FallbackContactIndex
 ---@param battery WeaponBattery
 ---@param live WeaponContact[]
 local function selectCandidates(contactIndex, battery, live)

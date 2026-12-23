@@ -73,9 +73,9 @@ local function render(entity, blendMode)
     -- One draw in the additive pass: the pipeline sets the state, the draw
     -- block (group 2) carries the shader's parameters (slots in the shaders).
     local pass = Renderer:currentPass()
-    ---@cast explosionShader Shader
+    ---@cast explosionShader -nil
     ---@cast DrawBlock -nil
-    ---@cast explosionMesh Mesh
+    ---@cast explosionMesh -nil
     pass:setPipeline(Pipelines.get(explosionShader, Pipelines.Additive))
     local d = pass:alloc(DrawBlock)
     local m = d.mWorld

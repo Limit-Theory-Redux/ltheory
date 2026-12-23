@@ -1,15 +1,8 @@
 local Component = require("Core.ECS.Component")
 
----@class WeaponTrackingComponent: Component
----@field moduleRef ProceduralContentRef|nil
----@field moduleStats table<string, number>
----@field track ContactTrack|nil
----@field targetKey string|nil
----@field sampleTime number
----@field confidence number
----@overload fun(config?: { moduleRef?: ProceduralContentRef, moduleStats?: table<string, number> }): WeaponTrackingComponent
-local WeaponTrackingComponent = Subclass("WeaponTrackingComponent", Component, function(self, config)
-    ---@cast self WeaponTrackingComponent
+---@param self WeaponTrackingComponent
+---@param config? { moduleRef?: ProceduralContentRef, moduleStats?: table<string, number> }
+local function initWeaponTrackingComponent(self, config)
     self:setComponentName("WeaponTracking")
 
     config = config or {}
@@ -19,7 +12,17 @@ local WeaponTrackingComponent = Subclass("WeaponTrackingComponent", Component, f
     self.targetKey = nil
     self.sampleTime = 0
     self.confidence = 0
-end)
+end
+
+---@class WeaponTrackingComponent: Component
+---@field moduleRef ProceduralContentRef|nil
+---@field moduleStats table<string, number>
+---@field track ContactTrack|nil
+---@field targetKey string|nil
+---@field sampleTime number
+---@field confidence number
+---@overload fun(config?: { moduleRef?: ProceduralContentRef, moduleStats?: table<string, number> }): WeaponTrackingComponent
+local WeaponTrackingComponent = Subclass("WeaponTrackingComponent", Component, initWeaponTrackingComponent)
 
 function WeaponTrackingComponent:getModuleRef()
     return self.moduleRef

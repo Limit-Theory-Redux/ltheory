@@ -14,6 +14,31 @@ local MODE_TRANSITIONS = {
     [AutoPilotMode.Orbit]    = { [AutoPilotMode.Idle] = true, [AutoPilotMode.Approach] = true },
 }
 
+---@param self AutoPilotComponent
+local function initAutoPilotComponent(self)
+    self:setComponentName("AutoPilot")
+
+    self._fsm          = StateMachine.new("AutoPilot", AutoPilotMode.Idle, MODE_TRANSITIONS)
+    self._active       = false
+    self._targetEntity = nil
+    self._targetPos    = nil     -- Position (f64)
+    self._arrivalRange = 0
+    self._elapsed      = 0
+    self._localOffsetX = nil     -- for tracking targets on orbiting bodies
+    self._localOffsetZ = nil
+    self._parentEntity = nil
+
+    -- Computed nav data (written by AutoPilotSystem, read by map/HUD)
+    self.interceptPos  = nil     -- predicted intercept position
+    self.distance      = 0       -- distance to target
+    self.eta           = 0       -- estimated time of arrival (seconds)
+    self._etaAge       = nil     -- seconds since the eta was worked out
+    self.targetVelX    = 0       -- computed target velocity
+    self.targetVelY    = 0
+    self.targetVelZ    = 0
+    self._prevTargetPos = nil    -- for velocity computation
+end
+
 ---@class (exact) AutoPilotComponent: Component
 ---@field _fsm StateMachine
 ---@field _active boolean
@@ -52,30 +77,7 @@ local MODE_TRANSITIONS = {
 ---@field warpTargetMult number|nil
 ---@field warpBaseSpeed number|nil
 ---@field Mode table<string, AutoPilotMode>
-local AutoPilotComponent = Subclass("AutoPilotComponent", Component, function(self)
-    ---@cast self AutoPilotComponent
-    self:setComponentName("AutoPilot")
-
-    self._fsm          = StateMachine.new("AutoPilot", AutoPilotMode.Idle, MODE_TRANSITIONS)
-    self._active       = false
-    self._targetEntity = nil
-    self._targetPos    = nil     -- Position (f64)
-    self._arrivalRange = 0
-    self._elapsed      = 0
-    self._localOffsetX = nil     -- for tracking targets on orbiting bodies
-    self._localOffsetZ = nil
-    self._parentEntity = nil
-
-    -- Computed nav data (written by AutoPilotSystem, read by map/HUD)
-    self.interceptPos  = nil     -- predicted intercept position
-    self.distance      = 0       -- distance to target
-    self.eta           = 0       -- estimated time of arrival (seconds)
-    self._etaAge       = nil     -- seconds since the eta was worked out
-    self.targetVelX    = 0       -- computed target velocity
-    self.targetVelY    = 0
-    self.targetVelZ    = 0
-    self._prevTargetPos = nil    -- for velocity computation
-end)
+local AutoPilotComponent = Subclass("AutoPilotComponent", Component, initAutoPilotComponent)
 
 ---@class (exact) AutoPilotComponent
 ---@overload fun(): AutoPilotComponent

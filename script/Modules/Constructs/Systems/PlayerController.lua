@@ -32,28 +32,10 @@ local ShipFraming             = require("Modules.Cameras.ShipFraming")
 ---@field free? table<string, number>
 ---@field rts? table<string, number>
 
----@class PlayerController
----@field public ship Entity
----@field public mode integer
----@field public controllers table<integer, CameraController> by Enums.CameraMode
----@field public chaseCamera ChaseCameraController
----@field public firstPersonCamera FirstPersonCameraController
----@field public orbitCamera OrbitCameraController
----@field public freeCamera FreeCameraController
----@field public rtsCamera RTSCameraController
----@field public cameraEntities table<integer, Entity>
----@field public pilotingModes table<integer, boolean>
----@field public dead boolean|nil
----@field public facing (fun(): Vec3f|nil)|nil the heading a lance holds the ship to (setFacing)
----@field public cycleModes integer[]
----@field public shipOrbitDistances OrbitDistances
----@field public orbitTarget Entity|nil
----@field public uiCursorHoldCheck (fun(): boolean)|nil
----@overload fun(shipEntity: Entity, config?: PlayerControllerConfig): PlayerController
-local PlayerController = Class("PlayerController", function(self, shipEntity, config)
-    ---@cast self PlayerController
-    ---@cast shipEntity Entity
-    ---@cast config PlayerControllerConfig|nil
+---@param self PlayerController
+---@param shipEntity Entity
+---@param config? PlayerControllerConfig
+local function initPlayerController(self, shipEntity, config)
     config = config or {}
     self.ship = shipEntity
     self.mode = Enums.CameraMode.Chase
@@ -75,7 +57,27 @@ local PlayerController = Class("PlayerController", function(self, shipEntity, co
 
     self:_createCameras(config)
     self:setMode(self.mode)
-end)
+end
+
+---@class PlayerController
+---@field public ship Entity
+---@field public mode integer
+---@field public controllers table<integer, CameraController> by Enums.CameraMode
+---@field public chaseCamera ChaseCameraController
+---@field public firstPersonCamera FirstPersonCameraController
+---@field public orbitCamera OrbitCameraController
+---@field public freeCamera FreeCameraController
+---@field public rtsCamera RTSCameraController
+---@field public cameraEntities table<integer, Entity>
+---@field public pilotingModes table<integer, boolean>
+---@field public dead boolean|nil
+---@field public facing (fun(): Vec3f|nil)|nil the heading a lance holds the ship to (setFacing)
+---@field public cycleModes integer[]
+---@field public shipOrbitDistances OrbitDistances
+---@field public orbitTarget Entity|nil
+---@field public uiCursorHoldCheck (fun(): boolean)|nil
+---@overload fun(shipEntity: Entity, config?: PlayerControllerConfig): PlayerController
+local PlayerController = Class("PlayerController", initPlayerController)
 
 --- Create all camera entities and controllers
 ---@param config PlayerControllerConfig
@@ -343,7 +345,7 @@ function PlayerController:update(dt)
     if self.dead then return end
     -- Travel drive always updates (even with map open — ship keeps moving)
     local ShipActions = require("Input.ActionBindings.ShipActions")
-    for _, binding in pairs(ShipActions --[[@as table<string, { update: fun(self: unknown, dt: number) }>]]) do
+    for _, binding in pairs(ShipActions) do
         binding:update(dt)
     end
     TravelDriveSystem:update(dt, self.ship)
@@ -456,13 +458,11 @@ end
 function PlayerController:shipOrbitRange()
     local base = self.shipOrbitDistances
     local r = ShipFraming.radius(self.ship)
-    ---@type table<string, number>
-    local range = {}
-    for k, v in pairs(base --[[@as table<string, number>]]) do range[k] = v end
+    local range = table.copy(base)
     range.minDistance = math.max(base.minDistance, r * ShipFraming.CLEARANCE)
     range.distance = math.max(base.distance, r * 3.0)
     range.maxDistance = math.max(base.maxDistance, r * 60.0)
-    return range --[[@as OrbitDistances]]
+    return range
 end
 
 --- Turn the orbit camera to these angles around its target.

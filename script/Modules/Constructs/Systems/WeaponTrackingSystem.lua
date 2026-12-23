@@ -173,14 +173,14 @@ local function buildTrackingConfig(weapon, turret, component)
     ---@type table<string, number>
     local merged = {}
     if weapon.tracking then
-        for key, value in pairs(weapon.tracking --[[@as table<string, number>]]) do
-            merged[key] = value
-        end
+        merged.traverseRate = weapon.tracking.traverseRate
+        merged.aimTolerance = weapon.tracking.aimTolerance
     end
     local moduleRecord = turret.trackingModuleRef
         and ProceduralCatalog:resolve(turret.trackingModuleRef)
-    if moduleRecord and moduleRecord.stats then
-        for key, value in pairs(moduleRecord.stats --[[@as table<string, number>]]) do
+    local moduleStats = moduleRecord and moduleRecord.stats
+    if moduleStats then
+        for key, value in pairs(moduleStats) do
             merged[key] = value
         end
     end
@@ -1262,9 +1262,11 @@ function WeaponTrackingSystem:update(state, dt)
             local aimX, aimY, aimZ, offX, offY, offZ, angX, angY = WeaponSystem:applyAccuracyScalar(
                 sx, sy, sz, solX, solY, solZ, weapon, accuracySeed)
             if isBeam then
+                local beamEffect = effect
+                ---@cast beamEffect -ProjectileDefinition
                 aimX, aimY, aimZ = BeamAimHelper.computeEndpointScalar(
                     tgtX, tgtY, tgtZ,
-                    effect --[[@as BeamDefinition]],
+                    beamEffect,
                     targetPointTime,
                     beamSwayPhase,
                     angX,

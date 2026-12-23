@@ -97,7 +97,7 @@ function ShipFittingSystem:computeStats(ship)
     for _, def in ipairs(fitted) do
         local addEffects = def.effects and def.effects.add
         if addEffects then
-            for stat, value in pairs(addEffects --[[@as table<string, number>]]) do
+            for stat, value in pairs(addEffects) do
                 if value > 0 then
                     addPos[stat] = addPos[stat] or {}
                     addPos[stat][#addPos[stat] + 1] = value
@@ -118,7 +118,7 @@ function ShipFittingSystem:computeStats(ship)
     for _, def in ipairs(fitted) do
         local scaleEffects = def.effects and def.effects.scale
         if scaleEffects then
-            for stat, value in pairs(scaleEffects --[[@as table<string, number>]]) do
+            for stat, value in pairs(scaleEffects) do
                 if value > 1 then
                     scalePos[stat] = scalePos[stat] or {}
                     scalePos[stat][#scalePos[stat] + 1] = value

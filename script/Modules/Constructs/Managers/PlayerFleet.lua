@@ -453,7 +453,7 @@ end
 function PlayerFleet:stats()
     local hull = self.hullOf(self:active())
     if not hull then return { maxHealth = 700, maxShield = 160, shieldRegen = 6 } end
-    local stats = hull.stats --[[@as GunshipStats]]
+    local stats = hull.stats
     return {
         maxHealth = stats.maxHealth,
         maxShield = stats.maxShield,
@@ -558,31 +558,21 @@ end
 ---@param name string
 ---@return boolean ok, string|nil reason
 function PlayerFleet:savePreset(entity, name)
-    local trimmed = (tostring(name or ""):match("^%s*(.-)%s*$") or "") --[[@as string]]
+    local matched = tostring(name or ""):match("^%s*(.-)%s*$")
+    local trimmed = matched and tostring(matched) or ""
     if trimmed == "" then return false, "enter a fitting name first" end
     local ship = self:active()
     if not ship then return false, "no active ship" end
     if entity and entity:isValid() then self:record(entity) end
 
-    ---@generic K: string|integer
-    ---@param t table<K, integer>|nil
-    ---@return table<K, integer>
-    local function copyMap(t)
-        ---@type table<string|integer, integer>
-        local out = {}
-        if t then
-            for k, v in pairs(t --[[@as table<string|integer, integer>]]) do out[k] = v end
-        end
-        return out
-    end
     ---@type FittingPreset
     local preset = {
         name = trimmed,
         hullId = ship.hullId,
-        weapons = copyMap(ship.weapons),
-        modules = copyMap(ship.modules),
-        auxiliaries = copyMap(ship.auxiliaries),
-        keystones = copyMap(ship.keystones),
+        weapons = ship.weapons and table.copy(ship.weapons) or {},
+        modules = ship.modules and table.copy(ship.modules) or {},
+        auxiliaries = ship.auxiliaries and table.copy(ship.auxiliaries) or {},
+        keystones = ship.keystones and table.copy(ship.keystones) or {},
     }
     local list = self.presets[ship.hullId]
     if not list then

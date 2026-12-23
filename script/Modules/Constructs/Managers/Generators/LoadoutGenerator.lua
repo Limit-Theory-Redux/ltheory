@@ -51,16 +51,40 @@ local LoadoutGenerator = Class("LoadoutGenerator", function() end)
 ---@field loadout ResolvedLoadoutEntry[]
 ---@field rawLoadoutByMount table<string, LoadoutEntry>
 
+---@type table<string, fun(mount: DiscoveredHullMount): string|number|boolean|nil>
+local MOUNT_SELECTOR_FIELDS = {
+    mountId = function(m) return m.mountId end,
+    socketId = function(m) return m.socketId end,
+    pairId = function(m) return m.pairId end,
+    zone = function(m) return m.zone end,
+    side = function(m) return m.side end,
+    surfaceBand = function(m) return m.surfaceBand end,
+    mountSizeClass = function(m) return m.mountSizeClass end,
+    mountRole = function(m) return m.mountRole end,
+    footprintRadius = function(m) return m.footprintRadius end,
+    forwardClearance = function(m) return m.forwardClearance end,
+    weaponId = function(m) return m.weaponId end,
+    toolKind = function(m) return m.toolKind end,
+    minimumTurretScale = function(m) return m.minimumTurretScale end,
+    yawMin = function(m) return m.yawMin end,
+    yawMax = function(m) return m.yawMax end,
+    pitchMin = function(m) return m.pitchMin end,
+    pitchMax = function(m) return m.pitchMax end,
+    zoneMatch = function(m) return m.zoneMatch end,
+    sideMatch = function(m) return m.sideMatch end,
+}
+
 ---@param mount DiscoveredHullMount
 ---@param selector table<string, string|number|boolean>|nil
 ---@return boolean
 local function matchesAssignmentRule(mount, selector)
     for key, value in pairs(selector or {}) do
+        local getter = MOUNT_SELECTOR_FIELDS[key]
         ---@type string|number|boolean|nil
-        local actual = (mount --[[@as table<string, string|number|boolean|nil>]])[key]
+        local actual = getter and getter(mount) or nil
         if key == "mountSizeClass" then
-            local normActual = actual and WeaponMountSizing:normalize(actual)
-            local normExpected = value and WeaponMountSizing:normalize(value)
+            local normActual = type(actual) == "string" and WeaponMountSizing:normalize(actual) or nil
+            local normExpected = type(value) == "string" and WeaponMountSizing:normalize(value) or nil
             if normActual ~= normExpected then
                 return false
             end
@@ -127,12 +151,13 @@ function LoadoutGenerator:expand(mounts, explicitLoadout, policy)
     for index, entry in ipairs(explicitLoadout or {}) do
         assert(type(entry) == "table" and entry.mountId,
             "loadout entry " .. tostring(index) .. " requires a mountId")
-        local mountId = entry.mountId --[[@as string]]
+        local mountId = entry.mountId
+        ---@cast mountId -nil
         assert(discoveredByMountId[mountId],
             "loadout references unknown mount: " .. mountId)
         assert(not loadoutByMount[mountId],
             "loadout contains duplicate mount: " .. mountId)
-        local copied = table.copy(entry) --[[@as LoadoutEntry]]
+        local copied = table.copy(entry)
         loadoutByMount[mountId] = copied
     end
 
@@ -336,10 +361,14 @@ function LoadoutGenerator:build(mounts, explicitLoadout, policy, resolver, optio
                 "weapon mount size is incompatible with mount " .. mount.mountId
                 .. " (mount=" .. tostring(mount.mountSizeClass)
                 .. ", weapon=" .. tostring(weapon.mountSizeClass) .. ")")
-            local resolved = table.copy(entry) --[[@as ResolvedLoadoutEntry]]
-            resolved.weaponId = identity.weaponId
-            resolved.weaponRef = identity.weaponRef
-            resolved.weapon = weapon
+            ---@type ResolvedLoadoutEntry
+            local resolved = {
+                mountId = entry.mountId or mount.mountId,
+                generatedKey = entry.generatedKey,
+                weaponId = identity.weaponId,
+                weaponRef = identity.weaponRef,
+                weapon = weapon,
+            }
             loadoutByMount[mount.mountId] = resolved
             table.insert(resolvedLoadout, resolved)
         end

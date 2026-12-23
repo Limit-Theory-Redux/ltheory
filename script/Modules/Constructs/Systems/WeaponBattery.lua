@@ -238,98 +238,10 @@ end
 ---@field losSrc Position
 ---@field losTgt Position
 
----@class WeaponBattery
----@field name string
----@field construction ArmedShipConstruction
----@field ship Entity
----@field shipHandle ConstructHandle
----@field shipBody RigidBody
----@field shipBodyComponent RigidBodyComponent
----@field radius number
----@field capitalBody RigidBody
----@field team string|nil
----@field hostileTeams table<string, boolean>|nil
----@field control WeaponControlComponent
----@field targeting TargetingComponent
----@field weaponTrackingComponent WeaponTrackingComponent
----@field weaponCapacitor WeaponCapacitorComponent
----@field turrets WeaponMount[]
----@field turretsById table<string, WeaponMount>
----@field mountIds string[]
----@field mountCount integer
----@field mountIndexById table<string, integer>
----@field mountWeapons WeaponDefinition[]
----@field mountWeaponIds (integer|nil)[]
----@field mountWeaponRefs (ProceduralContentRef|nil)[]
----@field mountRoles (string|nil)[]
----@field mountTargetBodies (RigidBody|nil)[]
----@field mountTargetRecords (WeaponContact|nil)[]
----@field mountTargetSurfaces (TargetSurface|nil)[]
----@field mountTargetPointSeeds (integer|nil)[]
----@field mountTargetTrackKeys (string|nil)[]
----@field hasMountTargets boolean
----@field aimField AimField|nil
----@field trackingBuffers WeaponTrackingBuffers|nil
----@field _aiCandidates (WeaponContact|AITargetRecord)[]|nil
----@field _aiFilteredCandidates (WeaponContact|AITargetRecord)[]|nil
----@field _aiSeenStamp integer|nil
----@field _cachedAIConfig WeaponAIConfig|nil
----@field _cachedAIConfigWeapon WeaponDefinition|nil
----@field _cachedAIConfigRange number|nil
----@field weapon WeaponDefinition|nil
----@field aiWeaponCombatRole string|nil a Weapon.CombatRole
----@field aiConfig WeaponAIConfig|nil
----@field aiTargetRotationInterval number|nil
----@field targetPointOptions TargetPointSampleOptions
----@field losObstacles LineOfSightObstacle[]
----@field world Physics|nil set by WeaponCombatSystem:addBattery
----@field capacitorOwnerKey string|nil unique per battery, set by WeaponCombatSystem:addBattery
----@field weaponCapacitorRequestId string|nil its standing capacitor reservation (WeaponSystem)
----@field projectiles WeaponProjectile[]
----@field beams WeaponBeam[]
----@field lightEffects Entity[]
----@field lastShotOrder string[]
----@field targetCandidates WeaponContact[]
----@field mountTargetByMount table<string, RigidBody>|nil mount id -> the contact it engages
----@field mountTargetEntities table<RigidBody, WeaponContact>|nil
----@field contactRecords table<RigidBody, WeaponContact>|nil
----@field contactTracks table<string, ContactTrack>|nil
----@field weaponTargetEntity Entity|nil the focus target
----@field weaponTargetBody RigidBody|nil
----@field aiTargetRotationTimer number|nil
----@field aiTargetSizeClass string|nil
----@field aiWasActive boolean|nil
----@field deltaTime number|nil this turn's step (WeaponSystem:update)
----@field aimStep integer|nil turns aimed
----@field targetPointTime number|nil
----@field beamSwayBasisByMount table<string, BeamSwayBasis>|nil
----@field trackingPickByMount table<string, table<string, unknown>>|nil
----@field trackingPointOptions TargetPointSampleOptions|nil
----@field trackingStreams table<string, {seed: number, rng: RNG}>|nil
----@field interceptWarm table<string, WeaponInterceptWarm>|nil
----@field focusTargetEntity Entity|nil
----@field attackEntity Entity|nil
----@field attackEntities Entity[]
----@field mountFocus table<string, Entity>
----@field longestRange number
----@field engagementRange number
----@field manualTrigger boolean
----@field weaponRoleByMount table<string, string> mount id -> its weapon's Weapon.CombatRole
----@field lastImpact? { shotSerial?: integer, mountId?: string, position?: Position }
----@field lastBeamImpact? { shotSerial?: integer, mountId?: string, position?: Position }
----@field contactTrackKeyList string[]|nil
----@field _assignStamp integer
----@field _rescoreTimer number
----@field _lastCandidateCount integer
----@field _lastFocusTargetEntity Entity|nil
----@field _lastMountFocus table<string, Entity>
----@field _hasValidAssignment boolean
----@field _aiTargetRecordScratch AITargetRecord|nil
----@overload fun(construction: ArmedShipConstruction, options: WeaponBatteryOptions|nil): WeaponBattery
-local WeaponBattery = Class("WeaponBattery", function(self, construction, options)
-    ---@cast self WeaponBattery
-    ---@cast construction ArmedShipConstruction
-    ---@cast options WeaponBatteryOptions|nil
+---@param self WeaponBattery
+---@param construction ArmedShipConstruction
+---@param options? WeaponBatteryOptions
+local function initWeaponBattery(self, construction, options)
     assert(type(construction) == "table" and construction.shipHandle,
         "a weapon battery needs an armed ship construction (ArmedShipBuilder:build)")
     options = options or {}
@@ -441,7 +353,97 @@ local WeaponBattery = Class("WeaponBattery", function(self, construction, option
     if options.aiActive ~= nil then
         self:setAIActive(options.aiActive)
     end
-end)
+end
+
+---@class WeaponBattery
+---@field name string
+---@field construction ArmedShipConstruction
+---@field ship Entity
+---@field shipHandle ConstructHandle
+---@field shipBody RigidBody
+---@field shipBodyComponent RigidBodyComponent
+---@field radius number
+---@field capitalBody RigidBody
+---@field team string|nil
+---@field hostileTeams table<string, boolean>|nil
+---@field control WeaponControlComponent
+---@field targeting TargetingComponent
+---@field weaponTrackingComponent WeaponTrackingComponent
+---@field weaponCapacitor WeaponCapacitorComponent
+---@field turrets WeaponMount[]
+---@field turretsById table<string, WeaponMount>
+---@field mountIds string[]
+---@field mountCount integer
+---@field mountIndexById table<string, integer>
+---@field mountWeapons WeaponDefinition[]
+---@field mountWeaponIds (integer|nil)[]
+---@field mountWeaponRefs (ProceduralContentRef|nil)[]
+---@field mountRoles (string|nil)[]
+---@field mountTargetBodies (RigidBody|nil)[]
+---@field mountTargetRecords (WeaponContact|nil)[]
+---@field mountTargetSurfaces (TargetSurface|nil)[]
+---@field mountTargetPointSeeds (integer|nil)[]
+---@field mountTargetTrackKeys (string|nil)[]
+---@field hasMountTargets boolean
+---@field aimField AimField|nil
+---@field trackingBuffers WeaponTrackingBuffers|nil
+---@field _aiCandidates (WeaponContact|AITargetRecord)[]|nil
+---@field _aiFilteredCandidates (WeaponContact|AITargetRecord)[]|nil
+---@field _aiSeenStamp integer|nil
+---@field _cachedAIConfig WeaponAIConfig|nil
+---@field _cachedAIConfigWeapon WeaponDefinition|nil
+---@field _cachedAIConfigRange number|nil
+---@field weapon WeaponDefinition|nil
+---@field aiWeaponCombatRole string|nil a Weapon.CombatRole
+---@field aiConfig WeaponAIConfig|nil
+---@field aiTargetRotationInterval number|nil
+---@field targetPointOptions TargetPointSampleOptions
+---@field losObstacles LineOfSightObstacle[]
+---@field world Physics|nil set by WeaponCombatSystem:addBattery
+---@field capacitorOwnerKey string|nil unique per battery, set by WeaponCombatSystem:addBattery
+---@field weaponCapacitorRequestId string|nil its standing capacitor reservation (WeaponSystem)
+---@field projectiles WeaponProjectile[]
+---@field beams WeaponBeam[]
+---@field lightEffects Entity[]
+---@field lastShotOrder string[]
+---@field targetCandidates WeaponContact[]
+---@field mountTargetByMount table<string, RigidBody>|nil mount id -> the contact it engages
+---@field mountTargetEntities table<RigidBody, WeaponContact>|nil
+---@field contactRecords table<RigidBody, WeaponContact>|nil
+---@field contactTracks table<string, ContactTrack>|nil
+---@field weaponTargetEntity Entity|nil the focus target
+---@field weaponTargetBody RigidBody|nil
+---@field aiTargetRotationTimer number|nil
+---@field aiTargetSizeClass string|nil
+---@field aiWasActive boolean|nil
+---@field deltaTime number|nil this turn's step (WeaponSystem:update)
+---@field aimStep integer|nil turns aimed
+---@field targetPointTime number|nil
+---@field beamSwayBasisByMount table<string, BeamSwayBasis>|nil
+---@field trackingPickByMount table<string, table<string, unknown>>|nil
+---@field trackingPointOptions TargetPointSampleOptions|nil
+---@field trackingStreams table<string, {seed: number, rng: RNG}>|nil
+---@field interceptWarm table<string, WeaponInterceptWarm>|nil
+---@field focusTargetEntity Entity|nil
+---@field attackEntity Entity|nil
+---@field attackEntities Entity[]
+---@field mountFocus table<string, Entity>
+---@field longestRange number
+---@field engagementRange number
+---@field manualTrigger boolean
+---@field weaponRoleByMount table<string, string> mount id -> its weapon's Weapon.CombatRole
+---@field lastImpact? { shotSerial?: integer, mountId?: string, position?: Position }
+---@field lastBeamImpact? { shotSerial?: integer, mountId?: string, position?: Position }
+---@field contactTrackKeyList string[]|nil
+---@field _assignStamp integer
+---@field _rescoreTimer number
+---@field _lastCandidateCount integer
+---@field _lastFocusTargetEntity Entity|nil
+---@field _lastMountFocus table<string, Entity>
+---@field _hasValidAssignment boolean
+---@field _aiTargetRecordScratch AITargetRecord|nil
+---@overload fun(construction: ArmedShipConstruction, options: WeaponBatteryOptions|nil): WeaponBattery
+local WeaponBattery = Class("WeaponBattery", initWeaponBattery)
 
 local MODEL_NAME_BY_CODE = {
     [1] = "intercept",
@@ -925,10 +927,12 @@ function WeaponBattery:spawnBeam(mount, solution, weapon, shotSerial)
         upY = rawBasis.upY,
         upZ = rawBasis.upZ,
     } or nil
+    local beamEffect = weapon.effect
+    ---@cast beamEffect -ProjectileDefinition
     local entity = ConstructEntities.Beam(shotSerial, {}, {
         source = mount.entity,
         target = (self:getMountTarget(mount.mountId)),
-        effect = weapon.effect --[[@as BeamDefinition]],
+        effect = beamEffect,
         visual = presentation,
         damagePerSecond = WeaponRegistry:getDamagePerSecond(weapon),
         duration = weapon.beamDuration or weapon.effect.duration or weapon.cooldown,

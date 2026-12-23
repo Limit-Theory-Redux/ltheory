@@ -175,8 +175,8 @@ local function getDamageDuration(component, duration)
     local remaining = duration
     local damageDuration = 0
     while remaining > TICK_EPSILON do
-        local step = math.min(remaining, nextTick)
-        remaining = remaining - (step --[[@as number]])
+        local step = remaining < nextTick and remaining or nextTick
+        remaining = remaining - step
         nextTick = nextTick - step
         if nextTick <= TICK_EPSILON then
             damageDuration = damageDuration + tickInterval
@@ -372,10 +372,11 @@ function BeamSystem:update(state, dt)
                     hitPosition or targetPoint or (targetBody and targetBody:getPos()),
                     defense and absorbed > 0, target)
             end
+            local impactPos = hitPosition or targetPoint or (targetBody and targetBody:getPos())
             state.lastBeamImpact = {
                 shotSerial = beam.shotSerial,
                 mountId = beam.mountId,
-                position = (hitPosition or targetPoint or (targetBody and targetBody:getPos())) --[[@as Position|nil]],
+                position = impactPos and Position(impactPos.x, impactPos.y, impactPos.z) or nil,
             }
             if targetHealth:isDestroyed() and not destroyedTargets[target] then
                 destroyedTargets[target] = true
@@ -408,7 +409,7 @@ end
 ---@param shieldUp boolean|nil True when the target's shield absorbed the hit
 ---@param target Entity|nil what was hit (its shield ripples when `shieldUp`)
 function BeamSystem:spawnImpactEffect(state, effectDef, position, shieldUp, target)
-    local visual = effectDef and effectDef.visual --[[@as { impact?: { shield?: { color?: ColorLike, intensity?: number, radius?: number, duration?: number }, hull?: { color?: ColorLike, intensity?: number, radius?: number, duration?: number } } }|nil]]
+    local visual = effectDef and effectDef.visual
     local impact = visual and visual.impact
     if not impact or not position then
         return

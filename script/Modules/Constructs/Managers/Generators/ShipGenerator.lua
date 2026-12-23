@@ -102,10 +102,9 @@ local function generateShipMesh(seed, shipType, hull, config)
         if isLayeredCapital and genRecipe then
             Profiler.Begin('Gen.ShipCapital.Layered')
             if config.material and not genRecipe.material then
-                local copy = {}
-                for k, v in pairs(genRecipe) do rawset(copy, k, v) end
-                rawset(copy, "material", config.material)
-                genRecipe = copy --[[@as CapitalHullRecipe]]
+                local copy = table.copy(genRecipe)
+                copy.material = config.material
+                genRecipe = copy
             end
             result = CapitalHullGenerator:generate(effectiveSeed, genRecipe)
             Profiler.End()

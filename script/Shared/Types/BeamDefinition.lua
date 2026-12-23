@@ -24,6 +24,7 @@ local BeamRegistry = require("Shared.Registries.BeamRegistry")
 ---@class WeaponVisual: ProjectileVisual, BeamVisual
 ---@field kind? integer
 ---@field firingLight? WeaponFiringLight
+---@field impact? WeaponImpactPreset
 
 ---@class BeamSwayConfig
 ---@field amplitude number

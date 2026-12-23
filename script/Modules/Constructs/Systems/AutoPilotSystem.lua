@@ -324,7 +324,7 @@ function AutoPilotSystem:detour(ap, shipPos, target, targetEntity)
         ap._detourBody, ap._detourAxis = nil, nil
         return nil
     end
-    ---@cast bestC Position
+    ---@cast bestC -nil
 
     -- Which way round: toward where the line already passes. Kept as the
     -- axis of the turn while the same body is in the way, so the ship goes
@@ -785,8 +785,9 @@ function AutoPilotSystem:update(dt, shipEntity)
     -- within docking range, a deploy at its slot
     local minStandOff = (Config.game.autoPilot or {}).minStandOff or 0.5
     local safeRange = math.max(minStandOff, targetRadius * 1.5)
-    if ap._requestedArrival and ap._requestedArrival > 0 and ap._requestedArrival < safeRange then
-        safeRange = ap._requestedArrival
+    local requestedArrival = ap._requestedArrival
+    if requestedArrival and requestedArrival > 0 and requestedArrival < safeRange then
+        safeRange = requestedArrival
     end
 
     local isOrbit = ap._mode == "orbit"
@@ -1009,7 +1010,7 @@ function AutoPilotSystem:update(dt, shipEntity)
 
         -- Leave ~3.5 seconds of sublight flight between warp drop-out and the
         -- arrival/docking radius so the ship exits warp cleanly ahead of target.
-        local stopRef = (isOrbit and orbitRange or safeRange) --[[@as number]]
+        local stopRef = orbitRange or safeRange
         local drag = math.max(cfg.linearDrag or 2.0, 0.2)
         local baseSpeed = math.max(0.1, cfg.maxSpeedGame or 0.5)
         local dropOutDist, driveEngageDist = AutoPilotSystem.driveRanges(stopRef, baseSpeed)
@@ -1135,7 +1136,7 @@ function AutoPilotSystem:update(dt, shipEntity)
     ap.eta = AutoPilotSystem.estimateTime({
         dist = dist,
         closing = closing,
-        stopRef = (isOrbit and orbitRange or safeRange) --[[@as number]],
+        stopRef = orbitRange or safeRange,
         angle = course,
         baseSpeed = math.max(0.1, cfg.maxSpeedGame or 0.5),
         drag = math.max(cfg.linearDrag or 2.0, 0.2),

@@ -18,8 +18,8 @@ local WeaponResolver = require("Shared.Content.WeaponResolver")
 ---@field entity Entity the turret
 ---@field component TurretComponent
 ---@field body RigidBody kept out of the physics world (WeaponBattery:syncTurretTransforms moves it)
----@field localPosition Vec3f where the mount sits on the mesh
----@field bodyLocalPosition Position|nil where the turret sits in the ship body's frame
+---@field localPosition Position|Vec3f where the mount sits on the mesh
+---@field bodyLocalPosition Position|Vec3f|nil where the turret sits in the ship body's frame
 ---@field localRotation Quat
 ---@field surfaceNormal Vec3f
 ---@field pairId string|nil a Weapon.MountPairId
@@ -239,10 +239,12 @@ function ShipArmamentManager:installLoadout(shipHandle, mounts, plan, args)
     local turretsById = {}
     for index, generatedTurret in ipairs(generatedTurrets) do
         local mount = installedMounts[index]
-        local turretComponent = generatedTurret.entity:get(ConstructComponents.Turret)
+        local turretComponent = assert(
+            generatedTurret.component,
+            "turret generator produced an incomplete turret")
         local turretBodyComponent = generatedTurret.entity:get(PhysicsComponents.RigidBody)
-        local turretBody = turretBodyComponent and turretBodyComponent:getRigidBody()
-        assert(turretComponent and turretBody,
+        local turretBody = assert(
+            turretBodyComponent and turretBodyComponent:getRigidBody(),
             "turret generator produced an incomplete turret")
         shipHandle.scope:trackEntity(generatedTurret.entity)
         -- Turret bodies are kinematic and non-collidable; they must stay OUT
@@ -253,11 +255,11 @@ function ShipArmamentManager:installLoadout(shipHandle, mounts, plan, args)
         local record = {
             mountId = generatedTurret.mountId,
             entity = generatedTurret.entity,
-            component = turretComponent --[[@as TurretComponent]],
+            component = turretComponent,
             body = turretBody,
             minimumTurretScale = mount.minimumTurretScale,
-            localPosition = generatedTurret.localPosition --[[@as Vec3f]],
-            bodyLocalPosition = generatedTurret.bodyLocalPosition --[[@as Position|nil]],
+            localPosition = generatedTurret.localPosition,
+            bodyLocalPosition = generatedTurret.bodyLocalPosition,
             localRotation = generatedTurret.localRotation
                 or turretComponent:getLocalRotation(),
             surfaceNormal = generatedTurret.surfaceNormal,

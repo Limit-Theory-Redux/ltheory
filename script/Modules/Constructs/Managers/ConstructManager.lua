@@ -29,19 +29,21 @@ local TargetGenerator = require("Modules.Constructs.Managers.Generators.TargetGe
 ---@field rigidBodies? { body: RigidBody, world: Physics|nil }[]
 ---@field destroy? fun(self: ConstructHandle)
 
+---@param self ConstructManager
+---@param registry? Registry
+---@param physicsWorld? Physics
+local function initConstructManager(self, registry, physicsWorld)
+    self.registry = registry or Registry
+    self.physicsWorld = physicsWorld
+    self.handles = {}
+end
+
 ---@class ConstructManager
 ---@field registry Registry
 ---@field physicsWorld Physics|nil
 ---@field handles ConstructHandle[]
 ---@overload fun(registry?: Registry, physicsWorld?: Physics): ConstructManager
-local ConstructManager = Class("ConstructManager", function(self, registry, physicsWorld)
-    ---@cast self ConstructManager
-    ---@cast registry Registry|nil
-    ---@cast physicsWorld Physics|nil
-    self.registry = registry or Registry
-    self.physicsWorld = physicsWorld
-    self.handles = {}
-end)
+local ConstructManager = Class("ConstructManager", initConstructManager)
 
 ---@param shipType ShipType|nil
 ---@return boolean
@@ -85,7 +87,7 @@ function ConstructManager:createShip(args)
         scope:rollback()
         error(result, 0)
     end
-    ---@cast result ConstructHandle
+    ---@cast result -string
     table.insert(self.handles, result)
     return result
 end
@@ -125,7 +127,7 @@ function ConstructManager:createTarget(args)
         scope:rollback()
         error(result, 0)
     end
-    ---@cast result ConstructHandle
+    ---@cast result -string
     table.insert(self.handles, result)
     return result
 end

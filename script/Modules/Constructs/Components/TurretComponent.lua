@@ -16,6 +16,46 @@ local Component = require("Core.ECS.Component")
 ---@field pitchMax? number
 ---@field traverseRate? number
 
+---@param self TurretComponent
+---@param mountId string
+---@param localPosition Position
+---@param config? TurretConfig
+local function initTurretComponent(self, mountId, localPosition, config)
+    self:setComponentName("Turret")
+
+    assert(type(mountId) == "string" and #mountId > 0)
+    self.mountId = mountId
+    self.localPosition = localPosition or Position()
+    self.localRotation = config and config.localRotation or Quat.Identity()
+    assert(type(config) == "table"
+        and ((type(config.weaponId) == "number" and config.weaponId > 0)
+            or (type(config.weaponRef) == "table" and config.weaponRef.canonicalKey)),
+        "turret " .. mountId .. " requires an explicit weaponId or procedural weaponRef")
+    ---@cast config -nil
+    self.weaponId = config.weaponId
+    self.weaponRef = config.weaponRef
+    self.pairId = config.pairId
+    self.mountSizeClass = config.mountSizeClass
+    self.mountRole = config.mountRole
+    self.surfaceBand = config.surfaceBand
+    self.trackingModuleRef = config.trackingModuleRef
+    self.trackingModuleStats = config.trackingModuleStats or {}
+    self.burstRemaining = 0
+    self.burstGap = 0
+
+    self.yaw = 0
+    self.pitch = 0
+    self.desiredYaw = 0
+    self.desiredPitch = 0
+    self.yawMin = config and config.yawMin or -math.pi
+    self.yawMax = config and config.yawMax or math.pi
+    self.pitchMin = config and config.pitchMin or -math.rad(65)
+    self.pitchMax = config and config.pitchMax or math.rad(82)
+    self.traverseRate = config and config.traverseRate or math.rad(210)
+    self.cooldown = 0
+    self.ready = false
+end
+
 ---@class TurretComponent: Component
 ---@field mountId string
 ---@field localPosition Position
@@ -51,44 +91,7 @@ local Component = require("Core.ECS.Component")
 ---@field hasLineOfSight boolean|nil
 ---@field shotGlow number|nil how recently it fired: 1 at the shot, fading out (the HUD's flash)
 ---@overload fun(mountId: string, localPosition: Position, config?: TurretConfig): TurretComponent
-local TurretComponent = Subclass("TurretComponent", Component, function(self, mountId, localPosition, config)
-    ---@cast self TurretComponent
-    ---@cast mountId string
-    ---@cast localPosition Position
-    ---@cast config TurretConfig|nil
-    self:setComponentName("Turret")
-
-    assert(type(mountId) == "string" and #mountId > 0)
-    self.mountId = mountId
-    self.localPosition = localPosition or Position()
-    self.localRotation = config and config.localRotation or Quat.Identity()
-    assert(type(config) == "table"
-        and ((type(config.weaponId) == "number" and config.weaponId > 0)
-            or (type(config.weaponRef) == "table" and config.weaponRef.canonicalKey)),
-        "turret " .. mountId .. " requires an explicit weaponId or procedural weaponRef")
-    self.weaponId = config.weaponId
-    self.weaponRef = config.weaponRef
-    self.pairId = config.pairId
-    self.mountSizeClass = config.mountSizeClass
-    self.mountRole = config.mountRole
-    self.surfaceBand = config.surfaceBand
-    self.trackingModuleRef = config.trackingModuleRef
-    self.trackingModuleStats = config.trackingModuleStats or {}
-    self.burstRemaining = 0
-    self.burstGap = 0
-
-    self.yaw = 0
-    self.pitch = 0
-    self.desiredYaw = 0
-    self.desiredPitch = 0
-    self.yawMin = config and config.yawMin or -math.pi
-    self.yawMax = config and config.yawMax or math.pi
-    self.pitchMin = config and config.pitchMin or -math.rad(65)
-    self.pitchMax = config and config.pitchMax or math.rad(82)
-    self.traverseRate = config and config.traverseRate or math.rad(210)
-    self.cooldown = 0
-    self.ready = false
-end)
+local TurretComponent = Subclass("TurretComponent", Component, initTurretComponent)
 
 function TurretComponent:getMountId()
     return self.mountId

@@ -276,6 +276,8 @@ local function extractLightRGB(color)
     return c.r, c.g, c.b
 end
 
+---@class (exact) ProjectileShot : WeaponProjectile
+---@field __index? ProjectileShot
 local Shot = {}
 Shot.__index = Shot
 
@@ -391,7 +393,7 @@ function ProjectileSystem:newShot(config)
         dissipating = nil,
         dissipationRemaining = nil,
         _shotIndex = nil,
-    }, Shot) --[[@as WeaponProjectile]]
+    }, Shot)
 
     local shots = self.shots
     local index = #shots + 1
@@ -930,7 +932,7 @@ function ProjectileSystem:refreshContacts(batteries)
                 contacts[count] = contact
                 local numericId = tonumber(entity.id)
                 if numericId then
-                    local idInt = numericId --[[@as integer]]
+                    local idInt = math.floor(numericId)
                     byId[idInt] = contact
                     keyCount = keyCount + 1
                     contactKeys[keyCount] = idInt
@@ -1025,7 +1027,6 @@ local function strikeContact(self, field, eventIndex, record, entity)
         local absorbed = 0
         local wasAlive = not impactHealth:isDestroyed()
         if defense then
-            ---@cast defense DefenseComponent
             local targetable = entity and entity.get and entity:get(constructComps.Targetable) or nil
             local targetSizeClass = targetable and targetable.getSizeClass and targetable:getSizeClass() or nil
             local hd, abs = defense:applyDamage(totalDamage, profile, targetSizeClass)
@@ -1064,7 +1065,7 @@ local function defenderKinematics(entity, byId)
     if not entity then return nil, 0 end
     if byId then
         local numericId = tonumber(entity.id)
-        local contact = numericId and byId[numericId --[[@as integer]]] or nil
+        local contact = numericId and byId[math.floor(numericId)] or nil
         if contact and contact.position then
             return contact.position, contact.radius or 0
         end

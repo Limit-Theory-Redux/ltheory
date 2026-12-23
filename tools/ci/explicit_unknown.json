@@ -33,7 +33,6 @@
     "script/Modules/Constructs/Managers/Generators/CapitalHullGenerator.lua": 1,
     "script/Modules/Constructs/Managers/Generators/ShipGenerator.lua": 1,
     "script/Modules/Constructs/Managers/ShipArmamentManager.lua": 2,
-    "script/Modules/Constructs/Systems/PlayerController.lua": 1,
     "script/Modules/Constructs/Systems/WeaponBattery.lua": 1,
     "script/Modules/Constructs/Systems/WeaponTrackingSystem.lua": 2,
     "script/Modules/Economy/Managers/MarketIntel.lua": 2,

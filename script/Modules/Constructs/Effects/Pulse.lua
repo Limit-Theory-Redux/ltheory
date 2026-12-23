@@ -23,8 +23,7 @@ local Primitive = require('Shared.Gen.Primitive')
 ---@field new fun(self: Pulse): Pulse
 ---@field refreshMatrix fun(self: Pulse, eye: Position)
 ---@field Render fun(projectiles: WeaponProjectile[], state: PulseRenderState)
-
-local Pulse = CType.Struct('Pulse') --[[@as Pulse]]
+local Pulse = CType.Struct('Pulse')
 Pulse:add(CType.Int32, 'source')
 Pulse:add(CType.Int32, 'type')
 Pulse:add(CType.Position, 'pos')
@@ -154,14 +153,14 @@ function Pulse.Render(projectiles, state)
                 1.5 * pulse.dist)
         end
 
-        ---@cast meshHead Mesh
-        ---@cast meshTail Mesh
-        ---@cast shaderHead Shader
-        ---@cast shaderTail Shader
-        ---@cast shaderMissileHead Shader
-        ---@cast shaderMissileTail Shader
-        ---@cast shaderLaserBoltHead Shader
-        ---@cast shaderLaserBoltTail Shader
+        ---@cast meshHead -nil
+        ---@cast meshTail -nil
+        ---@cast shaderHead -nil
+        ---@cast shaderTail -nil
+        ---@cast shaderMissileHead -nil
+        ---@cast shaderMissileTail -nil
+        ---@cast shaderLaserBoltHead -nil
+        ---@cast shaderLaserBoltTail -nil
 
         do -- Heads
             Profiler.Begin('Pulse.RenderAdditive.Head')

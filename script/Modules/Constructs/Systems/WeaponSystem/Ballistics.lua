@@ -532,7 +532,7 @@ function WeaponSystem:applyAccuracyScalar(sx, sy, sz, tx, ty, tz, weapon, seed)
         accuracyRng = RNG.Create(0)
         self._accuracyRng = accuracyRng
     end
-    accuracyRng:reseed((seed or 0) --[[@as integer]])
+    accuracyRng:reseed(math.floor(tonumber(seed) or 0))
     local angleRight = (accuracyRng:getUniform() * 2 - 1) * spread
         + (accuracyRng:getUniform() * 2 - 1) * trackingJitter
     local angleUp = (accuracyRng:getUniform() * 2 - 1) * spread

@@ -190,8 +190,10 @@ end
 -- What the abilities do
 ------------------------------------------------------------------------------
 
+---@alias AbilityFittingLike FittingDefinition|{ displayName?: string, ability: { key: string, cooldown?: number, duration?: number, magnitude?: number } }
+
 --- Each handler: fire the thing, and say whether it fired.
----@type table<string, fun(ship: Entity, fitting: FittingDefinition, game: Meridian): boolean, string|nil>
+---@type table<string, fun(ship: Entity, fitting: AbilityFittingLike, game: Meridian|nil): boolean, string|nil>
 local HANDLERS = {}
 
 --- Shield booster: puts a share of the shield's maximum straight back.
@@ -614,7 +616,7 @@ HANDLERS.onboardRefine = function(ship, fitting, game)
                             end
                         end
                     end
-                    refinedBatches = refinedBatches + (runs --[[@as integer]])
+                    refinedBatches = refinedBatches + math.floor(runs)
                 end
             end
         end
@@ -661,11 +663,12 @@ AbilitySystem.CUES = ABILITY_CUES
 ---@param ship Entity
 ---@param abilityKey string
 ---@param game Meridian|nil the game state (for messages and for what it knows)
----@param fittingOverride? FittingDefinition|{ displayName?: string, ability: { key: string, cooldown?: number, duration?: number, magnitude?: number } }
+---@param fittingOverride? AbilityFittingLike
 ---@return boolean fired, string|nil reason
 function AbilitySystem:trigger(ship, abilityKey, game, fittingOverride)
     if not ship or not ship:isValid() then return false, "no ship" end
     local loadout = ship:get(ConstructComponents.Loadout)
+    ---@type AbilityFittingLike|nil
     local fitting = (loadout and loadout:findAbility(abilityKey)) or fittingOverride
     if not fitting or not fitting.ability then return false, "nothing fitted for that" end
 
@@ -676,7 +679,7 @@ function AbilitySystem:trigger(ship, abilityKey, game, fittingOverride)
     local handler = HANDLERS[abilityKey]
     if not handler then return false, "This module cannot be activated." end
 
-    local fired, reason = handler(ship, fitting --[[@as FittingDefinition]], game --[[@as Meridian]])
+    local fired, reason = handler(ship, fitting, game)
     if not fired then return false, reason end
     entry.timer = fitting.ability.cooldown or 0
     entry.active = fitting.ability.duration or 0

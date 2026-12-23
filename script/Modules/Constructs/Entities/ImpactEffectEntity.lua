@@ -59,9 +59,9 @@ local function renderShield(pass, shield, color, fade, eye)
     local hLen = math.sqrt(hx * hx + hy * hy + hz * hz)
     if hLen > 1e-6 then hx, hy, hz = hx / hLen, hy / hLen, hz / hLen else hx, hy, hz = 0, 0, 1 end
 
-    ---@cast shieldShader Shader
+    ---@cast shieldShader -nil
     ---@cast ShieldBlock -nil
-    ---@cast shieldMesh Mesh
+    ---@cast shieldMesh -nil
     pass:setPipeline(Pipelines.get(shieldShader, Pipelines.Additive))
     local d = pass:alloc(ShieldBlock)
     local m = d.mWorld
@@ -123,9 +123,9 @@ local function render(entity, blendMode)
     -- One draw in the additive pass: the pipeline sets the state, the draw
     -- block (group 2) carries the transform and the sprite parameters.
     local pass = Renderer:currentPass()
-    ---@cast impactShader Shader
+    ---@cast impactShader -nil
     ---@cast DrawBlock -nil
-    ---@cast impactMesh Mesh
+    ---@cast impactMesh -nil
     pass:setPipeline(Pipelines.get(impactShader, Pipelines.Additive))
     local d = pass:alloc(DrawBlock)
     local m = d.mWorld

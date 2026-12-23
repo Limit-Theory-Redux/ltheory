@@ -112,7 +112,7 @@ local MOUNT_IDS_BY_PAIR = {
 ---@field forwardClearance? number
 ---@field clearanceHeight? number
 
----@class CapitalHullDimensions
+---@class CapitalHullDimensions : ShipDims
 ---@field length number
 ---@field beam number
 ---@field height number
@@ -212,7 +212,7 @@ local function hullTriangles(mesh)
     MeshIndexData.read(mesh, function(idx, count)
         local n = 0
         for i = 0, tonumber(count) - 1 do
-            local k = tonumber(idx[i]) --[[@as integer]]
+            local k = math.floor(tonumber(idx[i]) or 0)
             tris[n + 1], tris[n + 2], tris[n + 3] = xs[k], ys[k], zs[k]
             n = n + 3
         end
@@ -439,7 +439,7 @@ function CapitalHullGenerator:generate(seed, recipe)
     local glow = MeshBuilder.new()
     local trim = MeshBuilder.new()
     glow:trackParts()
-    local engines = ShipModels.emitArchetype(archetype, hull, glow, dimensions --[[@as ShipDims]], frameRng, trim)
+    local engines = ShipModels.emitArchetype(archetype, hull, glow, dimensions, frameRng, trim)
     local sockets = addStructuralSockets(hull, dimensions, mountDecks)
 
     if mountDecks.jitter then

@@ -163,9 +163,9 @@ local function draw(s, blendMode)
     local matrix = Matrix.LookUp(startRelative, -direction, Math.OrthoVector(direction))
 
     local pass = Renderer:currentPass()
-    ---@cast beamShader Shader
+    ---@cast beamShader -nil
     ---@cast DrawBlock -nil
-    ---@cast beamMesh Mesh
+    ---@cast beamMesh -nil
     pass:setPipeline(Pipelines.get(beamShader, Pipelines.Additive))
     local d = pass:alloc(DrawBlock)
     ffi.copy(d.mWorld, matrix, 64)

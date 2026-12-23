@@ -83,17 +83,9 @@ end
 ---@alias WeaponCapacitorBankSpec { id?: string|number, groupId?: integer, supportedSizeClasses?: string|string[], charge?: number, maxCharge?: number, chargeRate?: number }
 ---@alias WeaponCapacitorConfig WeaponCapacitorBankSpec[]|{ banks?: WeaponCapacitorBankSpec[], policies?: table<integer, { id: integer }> }
 
----@class WeaponCapacitorComponent: Component
----@field banks CapacitorBank[]
----@field banksById table<string, CapacitorBank>
----@field banksByGroup table<integer, CapacitorBank[]>
----@field reservations table<string, CapacitorReservation> by request id
----@field scopes table<string, CapacitorReservation> by owner and request (WeaponSystem's ledger)
----@field reservationSerial integer
----@field policies table<integer, { id: integer }> by fire mode
----@overload fun(config?: WeaponCapacitorConfig): WeaponCapacitorComponent
-local WeaponCapacitorComponent = Subclass("WeaponCapacitorComponent", Component, function(self, config)
-    ---@cast self WeaponCapacitorComponent
+---@param self WeaponCapacitorComponent
+---@param config? WeaponCapacitorConfig
+local function initWeaponCapacitorComponent(self, config)
     self:setComponentName("WeaponCapacitor")
     config = config or {}
     ---@type { id?: string|number, groupId?: integer, supportedSizeClasses?: string|string[], charge?: number, maxCharge?: number, chargeRate?: number }[]
@@ -143,7 +135,18 @@ local WeaponCapacitorComponent = Subclass("WeaponCapacitorComponent", Component,
         table.insert(self.banks, bank)
     end
     self.policies = config.policies or {}
-end)
+end
+
+---@class WeaponCapacitorComponent: Component
+---@field banks CapacitorBank[]
+---@field banksById table<string, CapacitorBank>
+---@field banksByGroup table<integer, CapacitorBank[]>
+---@field reservations table<string, CapacitorReservation> by request id
+---@field scopes table<string, CapacitorReservation> by owner and request (WeaponSystem's ledger)
+---@field reservationSerial integer
+---@field policies table<integer, { id: integer }> by fire mode
+---@overload fun(config?: WeaponCapacitorConfig): WeaponCapacitorComponent
+local WeaponCapacitorComponent = Subclass("WeaponCapacitorComponent", Component, initWeaponCapacitorComponent)
 
 ---@param groupId integer|nil
 ---@return CapacitorBank[]
