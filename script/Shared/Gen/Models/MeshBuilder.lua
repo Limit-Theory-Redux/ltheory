@@ -155,12 +155,13 @@
 ---@field track MeshPartTrack|nil the part being added (`trackParts`)
 ---@field parts MeshPart[]|nil the parts added since `trackParts`
 ---@field new fun(mesh?: Mesh|nil): MeshBuilder
+---@field newBeacon fun(mesh?: Mesh|nil): MeshBuilder
 ---@field metalMaterial fun(paintColor?: number[]|nil, paintAttrib?: number[]|nil, texSet?: string|nil, shipReflectance?: number|nil, materialType?: MaterialType|nil): MaterialInstance
 ---@field trimMaterial fun(texSet?: string|nil, tintColor?: number[]|nil): MaterialInstance
 ---@field shipTrim fun(texSet?: string|nil, materialType?: MaterialType|nil, dims?: { length: number, beam: number, height?: number }|nil): MaterialInstance
 ---@field emissiveMaterial fun(r: number, g: number, b: number, intensity?: number|nil, materialType?: MaterialType|nil): MaterialInstance
 ---@field beaconMaterial fun(r: number, g: number, b: number): MaterialInstance
----@field assemble fun(entries: { mesh: Mesh|MeshBuilder, material: MaterialInstance }[]): MeshWithMaterial[]
+---@field assemble fun(entries: { mesh: Mesh|MeshBuilder, material: MaterialInstance }[], opts?: MeshBuilderAssembleOpts|nil): MeshWithMaterial[]
 local MeshBuilder = {}
 MeshBuilder.__index = MeshBuilder
 
