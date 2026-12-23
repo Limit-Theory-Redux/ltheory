@@ -5,10 +5,24 @@
 --
 -- Zoom, turns and pans ease towards their targets. A flight (`flyTo`) moves the focus and the distance
 -- together along a path through log-distance space that rises over long hops, so going from one
--- system to another or from the galaxy into a system reads as one move.
+-- system to another or from the galaxy into a system reads as one move. A zoom can hold a point: it
+-- keeps its place on the screen while the distance eases, or comes to the middle (`hold`).
 
 local FOV_DEG = 50
 local MIN_PITCH, MAX_PITCH = -1.45, 1.45
+-- How far from the focus, in the view's distances, a held point is about to leave the screen.
+local OFF_SCREEN = 0.4
+
+-- What a zoom closes on (`MapCamera:hold`).
+---@class MapCameraAnchor
+---@field x number Its place in the map's frame, kept up to date by whoever holds something that moves
+---@field y number
+---@field z number
+---@field u number How far it is from the focus, right, up and back in the view, over the distance
+---@field v number
+---@field w number
+---@field pull boolean Zooming in also draws it to the middle
+---@field entry table|nil The map entry it is the place of
 
 ---@class MapCamera
 local MapCamera = Class("MapCamera", function(self)
@@ -18,6 +32,9 @@ local MapCamera = Class("MapCamera", function(self)
     self.yaw, self.yawTarget = 0.6, 0.6
     self.pitch, self.pitchTarget = 0.75, 0.75
     self.flight = nil
+    -- What the zoom closes on (`hold`), until it has settled.
+    ---@type MapCameraAnchor|nil
+    self.anchor = nil
     self.fovY = math.rad(FOV_DEG)
     self.eye = { 0, 0, 0 }
     -- The view's basis (right, up, back), refreshed by `update`.
@@ -39,7 +56,7 @@ end
 function MapCamera:set(x, y, z, dist)
     self.focus[1], self.focus[2], self.focus[3] = x, y, z
     self.dist, self.distTarget = dist, dist
-    self.flight = nil
+    self.flight, self.anchor = nil, nil
 end
 
 ---Flies to a focus and distance over `seconds`, through a wider view when the hop is long against
@@ -54,6 +71,7 @@ function MapCamera:flyTo(x, y, z, dist, seconds)
         from = { f[1], f[2], f[3] }, to = { x, y, z }, la = la, lb = lb, top = top,
         t = 0, seconds = seconds or 1.2,
     }
+    self.anchor = nil
     self.distTarget = dist
 end
 
@@ -68,6 +86,24 @@ function MapCamera:zoom(steps, rate)
     self.distTarget = Math.Clamp(self.distTarget * math.exp(-(rate or 0.22) * steps), self.minDist, self.maxDist)
 end
 
+---Holds a point while the zoom eases: it keeps its place on the screen, or with `pull` comes to the
+---middle as the view closes in.
+---@param x number
+---@param y number
+---@param z number
+---@param pull boolean
+---@param entry table|nil The map entry it is the place of
+function MapCamera:hold(x, y, z, pull, entry)
+    local f, d = self.focus, self.dist
+    local dx, dy, dz = (x - f[1]) / d, (y - f[2]) / d, (z - f[3]) / d
+    self.anchor = {
+        x = x, y = y, z = z, pull = pull, entry = entry,
+        u = dx * self.rx + dy * self.ry + dz * self.rz,
+        v = dx * self.ux + dy * self.uy + dz * self.uz,
+        w = dx * self.bx + dy * self.by + dz * self.bz,
+    }
+end
+
 ---Turns and tilts the target view.
 function MapCamera:turn(dyaw, dpitch)
     self.yawTarget = self.yawTarget + dyaw
@@ -76,7 +112,7 @@ end
 
 ---Moves the focus in the plane by screen-relative amounts (fractions of the distance).
 function MapCamera:pan(right, forward)
-    self.flight = nil
+    self.flight, self.anchor = nil, nil
     local d = self.dist
     local cy, sy = math.cos(self.yaw), math.sin(self.yaw)
     local f = self.focus
@@ -108,8 +144,16 @@ function MapCamera:update(dt, w, h)
             self.dist = math.exp(fl.lb)
         end
     else
-        local la, lb = math.log(self.dist), math.log(self.distTarget)
+        local before = self.dist
+        local la, lb = math.log(before), math.log(self.distTarget)
         self.dist = math.exp(la + (lb - la) * math.min(1, 10 * dt))
+        local a = self.anchor
+        if a and a.pull and self.dist < before then
+            -- Drawn to the middle as the view closes in; from off the screen, soon.
+            local s = self.dist / before
+            if a.u * a.u + a.v * a.v + a.w * a.w > OFF_SCREEN * OFF_SCREEN then s = s * math.exp(-6 * dt) end
+            a.u, a.v, a.w = a.u * s, a.v * s, a.w * s
+        end
     end
     local k = math.min(1, 12 * dt)
     self.yaw = self.yaw + (self.yawTarget - self.yaw) * k
@@ -119,8 +163,6 @@ function MapCamera:update(dt, w, h)
     local cp, sp = math.cos(self.pitch), math.sin(self.pitch)
     local cy, sy = math.cos(self.yaw), math.sin(self.yaw)
     local ox, oy, oz = cp * sy, sp, cp * cy
-    local f = self.focus
-    self.eye[1], self.eye[2], self.eye[3] = f[1] + ox * self.dist, f[2] + oy * self.dist, f[3] + oz * self.dist
     -- Back (towards the eye), right = up x back, up = back x right.
     self.bx, self.by, self.bz = ox, oy, oz
     local rx, rz = oz, -ox
@@ -128,6 +170,17 @@ function MapCamera:update(dt, w, h)
     rx, rz = rx / rl, rz / rl
     self.rx, self.ry, self.rz = rx, 0, rz
     self.ux, self.uy, self.uz = oy * rz, oz * rx - ox * rz, -oy * rx
+    -- A held point keeps its place in the view, as the distance and the turn are now.
+    local f, a, d = self.focus, self.anchor, self.dist
+    if a then
+        f[1] = a.x - d * (a.u * self.rx + a.v * self.ux + a.w * self.bx)
+        f[2] = a.y - d * (a.u * self.ry + a.v * self.uy + a.w * self.by)
+        f[3] = a.z - d * (a.u * self.rz + a.v * self.uz + a.w * self.bz)
+        if math.abs(math.log(self.distTarget / d)) < 1e-4 and math.abs(self.pitchTarget - self.pitch) < 1e-4 then
+            self.anchor = nil
+        end
+    end
+    self.eye[1], self.eye[2], self.eye[3] = f[1] + ox * d, f[2] + oy * d, f[3] + oz * d
 
     self.w, self.h = w, h
     self.view = Matrix.LookAt(Vec3f(0, 0, 0), Vec3f(-ox, -oy, -oz), Vec3f(0, 1, 0))
@@ -151,6 +204,18 @@ function MapCamera:project(x, y, z)
     local sx = self.w * 0.5 + vx * f * self.h * 0.5
     local sy = self.h * 0.5 - vy * f * self.h * 0.5
     return sx, sy, depth
+end
+
+---The eye's ray through a pixel: the way it goes for each unit of depth in front of the eye.
+---@param px number
+---@param py number
+---@return number dx, number dy, number dz
+function MapCamera:ray(px, py)
+    local w, h = math.max(self.w, 1), math.max(self.h, 1)
+    local f = self.focal or 1
+    local nx, ny = (px / w * 2 - 1) * w / h / f, (1 - py / h * 2) / f
+    return -self.bx + self.rx * nx + self.ux * ny, -self.by + self.ry * nx + self.uy * ny,
+        -self.bz + self.rz * nx + self.uz * ny
 end
 
 ---How many pixels a length of the map's frame takes at `depth`.

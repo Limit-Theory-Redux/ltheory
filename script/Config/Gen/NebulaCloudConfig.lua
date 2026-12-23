@@ -1,22 +1,21 @@
--- Local dust clouds (NebulaCloudSystem:populate): soft ellipsoid blobs that thicken the space
--- haze at the Lagrange points L4 and L5 of some planets. Where they are, and how large, comes from
--- the rules (`Config/Gen/Rulesets/Shared/NebulaClouds`); this is how they are built and drawn.
+-- Local dust clouds (NebulaCloudSystem:populate): how each kind lies, in the cloud's own size. Which
+-- planets and belts have one, where and how large comes from the rules
+-- (`Config/Gen/Rulesets/Shared/NebulaClouds`). Design: doc/script/nebula-clouds.md
+--
+-- - `body`: its radii along its orbit (times the rules' `stretch` for a trojan cloud), across the
+--   orbit's plane and toward the body it orbits;
+-- - `bow`: how far its ends bend toward that body;
+-- - `shear`: how far the orbit's shear has drawn its threads out along it (1: not at all);
+-- - `depth`: how much dust it holds against `Config.render.spaceLight.dustClouds.thickness`.
 Config.gen.nebulaClouds = {
-    clearRadii      = 40,            -- no cloud comes nearer a planet or moon than this many of its radii
-    minScale        = 0.35,          -- a cloud shrunk below this share of its size to stay clear is left out
-    blobs           = { 9, 12 },     -- additive blobs per cloud
-    carves          = { 2, 3 },      -- carving blobs per cloud (lanes and holes)
-    flatten         = { 0.15, 0.55 },-- a blob's shorter radii against its longest: walls and sheets
-    pillars         = 0.3,           -- the share of blobs that are pillars (a tall column, thin across)
-    density         = 2.5,           -- x the space haze's density at a blob's centre (translucent, not a wall)
-    -- The gas's glow, as pairs: `deep` where the gas lies shielded from the star,
-    -- `hot` where the star's light ionizes it hard (each cloud picks a pair, then
-    -- varies it per blob). Emission nebulae, kept muted: hydrogen-alpha's red-pink
-    -- with oxygen's teal (Eagle), the same leaning teal (Veil), and a warmer one
-    -- with sulphur's orange (Carina).
-    palettes = {
-        { deep = { 0.85, 0.36, 0.42 }, hot = { 0.46, 0.78, 0.80 } },
-        { deep = { 0.42, 0.62, 0.78 }, hot = { 0.85, 0.48, 0.52 } },
-        { deep = { 0.80, 0.46, 0.30 }, hot = { 0.55, 0.78, 0.76 } },
+    clearRadii      = 40,   -- no cloud comes nearer a planet or moon than this many of its radii
+    minScale        = 0.35, -- a cloud shrunk below this share of its size to stay clear is left out
+    kinds = {
+        -- Dust held at L4 or L5: a cigar along the orbit, about half as high as it is deep
+        trojan    = { body = { 0.62, 0.42, 0.62 }, bow = 0.35, shear = 1.7, depth = 1.0 },
+        -- Dust a planet holds in step with it, some way behind it on its orbit: long, flat and thin
+        wake      = { body = { 1.9, 0.34, 0.60 }, bow = 0.12, shear = 2.4, depth = 0.6 },
+        -- What two asteroids left when they met: a narrow trail of parallel streaks behind its head
+        collision = { body = { 1.6, 0.20, 0.26 }, bow = 0.0, shear = 5.0, depth = 1.6 },
     },
 }
