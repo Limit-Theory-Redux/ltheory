@@ -10,12 +10,11 @@ opaque	shadow	light/shadow_depth	0	0	T	T	-	-	-
 opaque	shadow_instanced	light/shadow_depth	0	0	T	T	-	-	-
 opaque	fullscreen_ray	light/global	-	-	-	-	-	-	1
 opaque	fullscreen_ray	light/directional	1	-	-	-	-	-	1
-opaque	fullscreen_ray	light/point	1	-	-	-	-	-	1
+opaque	point_light	light/point	1	-	-	F	-	-	-
 opaque	fullscreen_ray	light/composite	-	-	-	-	-	-	1
 additive	farplane	starbg	1	0	T	F	-	-	-
 additive	asteroid_debris_mote	effect/asteroid_debris_mote	1	0	T	F	-	-	-
-additive	billboard/quad_draw	effect/projectile_head	1	0	T	F	-	-	-
-additive	billboard/axis_draw	effect/projectile_tail	1	0	T	F	-	-	-
+additive	billboard/shot	effect/shot	1	0	T	F	-	-	-
 alpha	wvp	effect/engine_plume_draw	1	0	T	F	-	-	-
 additive	dust_streak	effect/dust_streak	1	0	T	F	-	-	-
 opaque	wvp	material/star	0	0	T	T	-	-	-
@@ -36,8 +35,8 @@ additive	billboard/jumpfx_draw	effect/jumpfx_draw	1	0	T	F	-	-	-
 additive	travel_sheath	effect/travel_sheath	1	0	T	F	-	-	-
 alpha	fullscreen_ray	light/travel_volume	-	-	-	-	-	-	1
 alpha	fullscreen_ray	light/drive_gas_apply	-	-	-	-	-	-	1
-additive	billboard/axis_draw	effect/beam_arc_draw	1	0	T	F	-	-	-
-additive	billboard/axis_draw	effect/beam_draw	1	0	T	F	-	-	-
+additive	billboard/beam	effect/beam_arc_draw	1	0	T	F	-	-	-
+additive	billboard/beam	effect/beam_draw	1	0	T	F	-	-	-
 additive	billboard/quad_draw	effect/gas_shell_draw	1	0	T	F	-	-	-
 additive	billboard/quad_draw	effect/impact_burst	1	0	T	F	-	-	-
 additive	wvp	effect/gate_guide	1	0	T	F	-	-	-
@@ -45,7 +44,7 @@ additive	wvp	effect/gate_horizon	1	0	T	F	-	-	-
 additive	wvp	effect/shield_draw	1	0	T	F	-	-	-
 additive	wvp	material/starcorona	1	0	T	F	-	-	-
 alpha	billboard/axis_draw	effect/fire_plume_draw	3	0	T	F	-	-	-
-alpha	billboard/axis_draw	effect/projectile_tail	3	0	T	F	-	-	-
+alpha	billboard/smoke_trail	effect/smoke_trail	3	0	T	F	-	-	-
 alpha	billboard/drive_path	effect/drive_path	1	0	T	F	-	-	-
 alpha	billboard/explosion_draw	effect/explosion_volume_draw	3	0	T	F	-	-	-
 alpha	fullscreen_ndc	filter/dof	-	-	-	-	-	-	1

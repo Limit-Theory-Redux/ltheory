@@ -147,6 +147,8 @@ local function renderShell(entity, blendMode)
     pass:drawMesh(shellMesh)
 end
 
+DestructionSystem.renderShell = renderShell
+
 function DestructionSystem:registerVars()
     self.profiler = QuickProfiler("DestructionSystem", false, false)
     self.rng = RNG.Create(3307)

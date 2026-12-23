@@ -47,11 +47,11 @@ deterministic identity in `ProceduralCatalog`.
 | Arc projector | Beam (point defence) | Forked lightning re-struck many times a second (`effect/beam_arc_draw`) |
 | Laser bolt, fast bolt | Projectile | Bolt: hot needle, short sharp streak |
 | Plasma, fast plasma | Projectile | Plasma: churning glob, fraying wake |
-| Railgun | Projectile | Slug: pin-point, long ionised trail with rings |
+| Railgun | Projectile | Slug: white-hot metal in one long clean line |
 | Flak, autocannon | Projectile | Tracer: flickering ember, thin streak |
 | Ion cannon | Projectile | Ion: crackling orb with arcs |
 | Disruptor | Projectile | Wave: spinning segmented ring, rippling wake |
-| Rockets, guided missiles, swarm missiles | Guided projectile | Missile: motor flare, flame, smoke trail |
+| Rockets, guided missiles, swarm missiles | Guided projectile | Missile: motor fire that opens wide, a trail of dust |
 | Torpedoes | Guided projectile | Torpedo: missile look with a pulsing warhead |
 
 ### Drawing
@@ -61,18 +61,31 @@ deterministic identity in `ProceduralCatalog`.
   shot field (`ShotField`, Rust) flies it; its light joins the point lights
   through `LightManager:addLightSource`. `ProjectileRenderSystem`
   (`script/Modules/Constructs/Systems/ProjectileRenderSystem.lua`) draws every
-  shot (`ProjectileSystem:allShots`) from one render entity: a camera-facing head
-  (`effect/projectile_head.glsl`) and a streak along its flight
-  (`effect/projectile_tail.glsl`) covering a few hundredths of a second of it,
-  never longer than the shot has flown. Shots keep a few pixels on screen far
-  off and are not drawn beyond 100 km. Guided shots leave a smoke trail, kept
-  after the shot is gone and drawn premultiplied in the alpha pass so it can
-  darken. `LTHEORY_PROJECTILE_DEBUG=1` logs the shots in flight once a second.
-- **Muzzle flashes**: firing a projectile weapon adds a burst and a cone down
-  the line of fire (`ProjectileRenderSystem:addMuzzleFlash`), which follows its
-  mount for its short life; the firing light lights the hull.
+  shot (`ProjectileSystem:allShots`) from one render entity, in one instanced draw:
+  a glowing head and a streak along its flight covering a few hundredths of a
+  second of it, never longer than the shot has flown (`effect/shot.glsl`). Its
+  light is worked out per pixel round a segment in space
+  (`include/glow_capsule.glsl`), so it looks right from behind too. Shots keep a
+  few pixels on screen far off, where their detail is left out, and are not drawn
+  beyond 100 km. Guided shots leave a trail of motor dust, lit by the star,
+  that widens evenly as each grain flies on (`effect/smoke_trail.glsl`), kept after the shot is gone and drawn
+  premultiplied in the alpha pass so it can darken. `LTHEORY_PROJECTILE_DEBUG=1` logs the shots in flight once a
+  second.
+- **Muzzle flashes**: firing adds what that weapon lets out
+  (`ProjectileRenderSystem:addMuzzleFlash`, `muzzleFlash` in `effect/shot.glsl`): a gun
+  a wide fan of powder gas, a rail gun a needle of plasma and drops of metal, a plasma
+  gun a puff, an ion gun arcs, a disruptor rings, a missile its launch charge, a laser
+  only its lens's flare. It follows its mount for its short life; the firing light
+  lights the hull.
+- **In vacuum**: nothing in these looks leans on air. Gas flies straight on from where
+  it was let out, opens evenly and thins, so there are no shock diamonds, no billows and
+  no wakes; a streak is what a shot crossed while the eye looked, and leaves less light
+  where it passed close to the eye.
 - **Beams**: `BeamEntity` picks its fragment shader by the visual's style and
-  passes the time, so the particle and arc looks move.
+  passes the time. They share `include/beam.glsl`: light round a segment, like the
+  shots', with fine structure left out where a pixel cannot show it.
+- **Point lights** (`light/point.glsl`) light a surface up to a limit (`MOST_LIGHT`), however
+  near it is: a hit on a hull lights the plates round it and never burns the ship white.
 - **Impacts**: `ImpactEffectEntity` plays a burst (`effect/impact_burst.glsl`) by
   the preset's `kind`: energy (flash and ring), kinetic (sparks), shield (a soft
   glow; the bubble shows the hit), ion (crawling arcs) or blast (fireball).

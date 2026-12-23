@@ -352,26 +352,17 @@ macros after the includes (a macro would also rewrite identifiers inside an incl
 with its own pipeline (`Render/Pipelines.lua`) allocates a `DrawBlock` per draw with `pass:alloc` and uses
 `drawUser` the same way (see `vertex/billboard/quad_draw.glsl`).
 
-### Point light block (group 2)
+### Packed instances
 
-`res/shader/include/light_block.glsl`, included only by `fragment/light/point.glsl`. It is the shader's
-group-2 block (binding 8), written with `pass:alloc` before each light's `drawFullscreen`:
+A shader drawn with `pass:drawMeshInstanced` gets no draw block. Its instances' matrix and colour (20 floats, see
+`include/instanced.glsl`) may carry values of its own instead of a transform, listed at the top of its vertex shader:
+`vertex/point_light.glsl` (every point light of a frame in one draw, each cut to the rectangle its sphere covers),
+`vertex/billboard/shot.glsl` and `vertex/billboard/smoke_trail.glsl`. `Render/InstanceList.lua` collects them.
 
-```glsl
-#group 2
-layout(std140) uniform PointLight {
-    vec4 positionRadius;    // xyz = position, w = radius (0 = no falloff)
-    vec4 colorIntensity;    // rgb = color, w = intensity
-};
-
-#define lightPos positionRadius.xyz
-#define lightRadius positionRadius.w
-#define lightColor (colorIntensity.rgb * colorIntensity.w)
-#define lightIntensity colorIntensity.w
-```
+### Directional light block (group 2)
 
 `fragment/light/directional.glsl` has its own group-2 `Params { vec3 lightDir; vec3 lightColor; }`: a
-directional light has no position or radius, so it does not fit the point-light block's shape.
+directional light covers the screen, one `drawFullscreen` each.
 
 ### Lua Usage
 

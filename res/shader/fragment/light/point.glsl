@@ -2,10 +2,13 @@
 #include deferred
 #include math
 #include pbr
-#include light_block
 
 in vec3 worldOrigin;
 in vec3 worldDir;
+// the light's place against the eye, its reach
+flat in vec4 vLight;
+// its colour times its intensity
+flat in vec3 vLightColor;
 
 #group 3
 uniform sampler2D texAlbedo;    // what each surface scatters (its light is radiance: albedo times light)
@@ -27,20 +30,17 @@ void main () {
 
   // A cleared deferred pixel has no valid world-space surface. Reject it before
   // reconstructing p so point lights cannot paint halos into empty space.
-  if (depth <= kMinDistance) {
-    outColor = vec4(0.0);
-    return;
-  }
+  if (depth <= kMinDistance) discard;
 
   vec3 p = worldOrigin + depth * normalize(worldDir);
-  vec3 L = lightPos - p;
+  vec3 L = vLight.xyz - p;
   float distanceToLight = length(L);
+  // Most of its rectangle lies in front of its reach or behind it.
+  if (distanceToLight >= vLight.w) discard;
   float Lmag = 1.0 / max(kMinDistance, distanceToLight);
-  float radiusAttenuation = lightRadius > 0.0
-    ? saturate(1.0 - distanceToLight / lightRadius)
-    : 1.0;
+  float radiusAttenuation = 1.0 - distanceToLight / vLight.w;
 
-  vec3 arriving = lightColor * Lmag;
+  vec3 arriving = vLightColor * Lmag;
   float level = max3(arriving.r, arriving.g, arriving.b), over = level - EASE_FROM;
   if (over > 0.0) arriving *= (EASE_FROM + over / (1.0 + over / (MOST_LIGHT - EASE_FROM))) / level;
 
