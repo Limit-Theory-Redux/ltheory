@@ -783,6 +783,8 @@ function _ConfigCredits:formatted() end
 ---@field bulkLiquidationFactor number
 ---@field bulkLiquidationMaxPrice integer
 ---@field depth integer
+---@field exoticBidDecayPower number
+---@field exoticBidFloorMult number
 ---@field orderLifetime integer
 ---@field orderShare number
 ---@field overflowCeilingMult integer

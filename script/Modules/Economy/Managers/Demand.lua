@@ -355,8 +355,7 @@ local function consumeExoticOps(self, station, site, hours)
                 if surplusBoost > 0 or overflowBoost > 0 then
                     local ceiling = math.max(1, math.floor(target * StationTradeSystem.buyCeiling(id)))
                     if surplusBoost > 0 and held > target then
-                        local rampCap = math.max(target + 1, math.floor(ceiling * 0.35))
-                        local band = math.max(1, rampCap - target)
+                        local band = math.max(1, ceiling - target)
                         local fillShare = math.min(1.0, (held - target) / band)
                         mult = mult + fillShare * surplusBoost
                     end

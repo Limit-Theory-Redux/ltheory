@@ -1259,6 +1259,32 @@ local function steps(units, depth)
     return out
 end
 
+--- True if `itemId` is a high-value exotic commodity subject to
+--- diminishing-returns station buy bids above target stock.
+---@param itemId integer
+---@return boolean
+local function isExoticItem(itemId)
+    local byItem = Config.game.freight and Config.game.freight.galaxyDepthByItem
+    if not byItem then return false end
+    local def = Items:getDefinition(itemId)
+    local key = def and (def.displayName or def.name) or nil
+    return key ~= nil and byItem[key] ~= nil
+end
+
+--- Diminishing-returns multiplier for exotic station buy bids when stock
+--- exceeds `target`, decaying smoothly toward `exoticBidFloorMult` at `ceiling`.
+---@param at number
+---@param target number
+---@param ceiling number
+---@param floorMult number
+---@param power number
+---@return number
+local function exoticBidDecay(at, target, ceiling, floorMult, power)
+    if at <= target or ceiling <= target then return 1.0 end
+    local fill = math.max(0.0, math.min(1.0, (at - target) / (ceiling - target)))
+    return floorMult + (1.0 - floorMult) * ((1.0 - fill) ^ power)
+end
+
 --- Re-post a station's own orders: a bid for everything it deals in until it
 --- holds all it wants of it, and an offer of whatever it has beyond the
 --- reserve it keeps back. Both sit either side of its own valuation
@@ -1276,12 +1302,15 @@ function MarketSystem:refreshStation(station, now)
     book:removeOwner("station")
 
     local reserve = cfg.reserveShare
+    local exoticFloor = cfg.exoticBidFloorMult or 0.10
+    local exoticPower = cfg.exoticBidDecayPower or 2.0
     for _, row in ipairs(StationTradeSystem:listing(station)) do
         local itemId = row.item.id
         local target = StationTradeSystem:targetStock(station, itemId)
         local held = stock:count(itemId)
         local base = StationTradeSystem:basePrice(station, itemId)
         local ceiling = math.floor(target * StationTradeSystem.buyCeiling(itemId))
+        local exotic = isExoticItem(itemId)
 
         -- It bids for anything it deals in until it is sitting on all it
         -- wants. The price is its own valuation less a margin, and that
@@ -1298,6 +1327,9 @@ function MarketSystem:refreshStation(station, now)
             local at = held
             for _, units in ipairs(steps(wanted, cfg.depth)) do
                 local value = at == held and base or StationTradeSystem:basePrice(station, itemId, at)
+                if exotic and at > target then
+                    value = value * exoticBidDecay(at, target, ceiling, exoticFloor, exoticPower)
+                end
                 book:insert({
                     side = "buy", itemId = itemId, price = math.max(1, math.floor(value * (1 - cfg.stationMargin))),
                     units = units, owner = "station", placedAt = now,
