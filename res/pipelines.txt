@@ -15,7 +15,8 @@ opaque	fullscreen_ray	light/composite	-	-	-	-	-	-	1
 additive	farplane	starbg	1	0	T	F	-	-	-
 additive	asteroid_debris_mote	effect/asteroid_debris_mote	1	0	T	F	-	-	-
 additive	billboard/shot	effect/shot	1	0	T	F	-	-	-
-alpha	wvp	effect/engine_plume_draw	1	0	T	F	-	-	-
+alpha	billboard/plume	effect/engine_plume_draw	1	0	T	F	-	-	-
+alpha	billboard/engine_flare	effect/engine_flare	1	0	T	F	-	-	-
 additive	dust_streak	effect/dust_streak	1	0	T	F	-	-	-
 opaque	wvp	material/star	0	0	T	T	-	-	-
 opaque	wvp	material/shiphull	0	0	T	T	-	-	-
@@ -43,7 +44,7 @@ additive	wvp	effect/gate_guide	1	0	T	F	-	-	-
 additive	wvp	effect/gate_horizon	1	0	T	F	-	-	-
 additive	wvp	effect/shield_draw	1	0	T	F	-	-	-
 additive	wvp	material/starcorona	1	0	T	F	-	-	-
-alpha	billboard/axis_draw	effect/fire_plume_draw	3	0	T	F	-	-	-
+alpha	billboard/plume	effect/fire_plume_draw	3	0	T	F	-	-	-
 alpha	billboard/smoke_trail	effect/smoke_trail	3	0	T	F	-	-	-
 alpha	billboard/drive_path	effect/drive_path	1	0	T	F	-	-	-
 alpha	billboard/vacuum_blast	effect/vacuum_blast	3	0	T	F	-	-	-

@@ -164,14 +164,16 @@ fighters or frigates' heavy mounts with one weapon, for testbeds.
 ## Engine plumes
 
 `EngineExhaustSystem` (`script/Modules/Constructs/Systems/EngineExhaustSystem.lua`)
-draws a plume out of every nozzle of every ship with flight controls, from one
-render entity in the additive pass.
+draws a plume out of every nozzle of every ship with flight controls, all of them
+in one instanced draw in the additive pass.
 
 - **Placement**: a hull generator marks its nozzles with
-  `HullBuilder:exhaust(x, y, z, radius)` (the flame going +z); the hull's
+  `HullBuilder:exhaust(x, y, z, radius)` (its exhaust going +z); the hull's
   generator record keeps them (`exhausts`). A plume starts at its nozzle and
-  runs back along the ship's tail, as wide as the nozzle.
-- **Thrust**: a plume's length goes from 5 nozzle radii idle to 36 at full
+  runs back along the ship's tail, as wide as the nozzle there and opening evenly: with
+  no air to hold it the gas flies straight on, thinning with the square of its width,
+  and no shock diamonds stand in it. Each type opens by its own angle (`OPENING`).
+- **Thrust**: a plume's length goes from 5 nozzle radii idle to 30 at full
   forward thrust (`ControlInput` forward thrust), and its brightness from a
   quarter to full. Burnt hulks and ships asleep show none; plumes too small on
   screen are skipped before any other work.
@@ -179,16 +181,27 @@ render entity in the additive pass.
   the style's `default`): its type (`Enums.PlumeType`), a length and width
   against the standard, and optionally a colour (else the hull material's engine
   colour). `effect/engine_plume_draw.glsl` draws it, each ship in its own
-  flicker phase.
+  flicker phase. It samples the plume along each pixel's ray, crowded where the
+  ray passes nearest the axis (`include/gas_column.glsl`): 4 samples far away,
+  9 where it fills the view. Its brightest channel stays under a fixed peak, so a
+  core keeps its drive's colour.
+- **Flare**: a nozzle seen from behind has a small lens flare in the drive's
+  colour, brighter with the throttle (`effect/engine_flare.glsl`).
+
+Fires on burning hulls and the air venting from breaches (`FireSystem`,
+`effect/fire_plume_draw.glsl`) are jets out of the hull, not flames: they burn on what is
+aboard, leave yellow-hot, open and cool to smoke the star lights, with embers flying
+straight out in them; leaking air freezes into a mist. They are sampled the same way, their gas read from the
+space fog's noise volume (`RenderCoreSystem:fogNoise`), all in one instanced draw.
 
 | Type | Look | Fitted by |
 | --- | --- | --- |
-| Chemical | White-hot core in a soft envelope, shock diamonds | Industrial haulers, miners, frigates |
-| Afterburner | Short, wide, ragged flame turning orange | Industrial fighters, bombers, drones |
-| Ion | Long, thin, steady blue beam with motes | Ancient fighters, bombers, drones; Crystalline ships |
-| Fusion | Blinding narrow gold torch in a magnetic nozzle ring | Ancient haulers, miners, frigates |
-| Bio | Grown plasma pushed out in swelling pulses | Alien ships |
-| Pulse | Violet rings fired down a faint column | Crystalline frigates |
+| Chemical | White-hot at the nozzle, a faint streaked fan | Industrial haulers, miners, frigates |
+| Afterburner | Short, wide, sooty jet cooling from white to red | Industrial fighters, bombers, drones |
+| Ion | Long, clean, nearly parallel beam | Ancient fighters, bombers, drones; Crystalline ships |
+| Fusion | Blinding gold thread in a sheath drawn along a magnetic nozzle's field lines | Ancient haulers, miners, frigates |
+| Bio | Grown plasma spat out in gulps that swell as they fly | Alien ships |
+| Pulse | Hollow violet charges let off one after another, opening | Crystalline frigates |
 
 ## The Arsenal testbed
 
