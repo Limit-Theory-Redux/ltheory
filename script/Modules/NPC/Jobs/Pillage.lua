@@ -7,8 +7,9 @@ local Actions = require("Modules.NPC.Actions")
 --- `hideouts.fenceRate` and puts the money towards the parts the pirates'
 --- rebuilds want (Attrition:fund). It hunts nothing on the way: shoot it
 --- down first and the plunder is in its wreck instead.
----@class NpcPillage: NpcAction
+---@class (exact) NpcPillage: NpcAction
 ---@field dock StationDock the hideout
+---@field pushed boolean|nil
 local Pillage = Subclass("NpcPillage", Action, function(self, dock)
     self.dock = dock -- the hideout's place
 end)
@@ -17,7 +18,7 @@ function Pillage:getName() return "Hauling plunder" end
 
 --- Docked at the hideout: the plunder goes to the fence, the money into the
 --- pirates' parts fund.
----@class NpcUnloadPlunder: NpcAction
+---@class (exact) NpcUnloadPlunder: NpcAction
 ---@field dock StationDock the hideout
 local UnloadPlunder = Subclass("NpcUnloadPlunder", Action, function(self, dock) self.dock = dock end)
 function UnloadPlunder:getName() return "Unloading plunder" end

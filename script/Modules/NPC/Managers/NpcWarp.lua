@@ -40,19 +40,24 @@ local WARP_TRANSITIONS = {
 ---             brakes so as to come out `dropOut` short of the goal
 --- An armed hostile close by in a well pulls it out of warp too. Out of
 --- warp, NpcSystem's sublight steering flies it the rest of the way.
----@class NpcWarpState
+---@class (exact) NpcWarpState
 ---@field fsm StateMachine
 ---@field charge number seconds charged
 ---@field mult number the drive's multiple of the ship's top speed
 ---@field scan number seconds to the next interdiction check
 
----@class NpcWarpConfig
+---@class (exact) NpcWarpConfig
 ---@field minDistance number
 ---@field dropOut number
 ---@field brakeRate number
 ---@field rampRate number
 
----@class NpcWarp
+---@class (exact) NpcWarp
+---@field State { Idle: NpcWarpPhase, Charging: NpcWarpPhase, Blocked: NpcWarpPhase, Active: NpcWarpPhase }
+---@field getState fun(record: NpcRecord): string
+---@field isActive fun(record: NpcRecord): boolean
+---@field stop fun(record: NpcRecord)
+---@field step fun(system: NpcSystem, record: NpcRecord, dt: number): boolean
 local NpcWarp = {}
 
 NpcWarp.State = NpcWarpPhase

@@ -4,8 +4,10 @@ local Actions = require("Modules.NPC.Actions")
 --- Security job (Legacy Jobs/Patrolling): fly a round of the system's
 --- stations and gates; attack any hostile seen on the way. The job ends
 --- after its round, and Think gives the pilot its next one.
----@class NpcPatrolling: NpcAction
+---@class (exact) NpcPatrolling: NpcAction
 ---@field nodes NpcPoint[]
+---@field next integer
+---@field scan number
 local Patrolling = Subclass("NpcPatrolling", Action, function(self, nodes)
     self.nodes = nodes -- positions {x, y, z}
 end)

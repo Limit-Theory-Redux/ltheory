@@ -17,7 +17,7 @@ local Fittings = require("Shared.Registries.Fittings")
 --- fitting into the hub's storage, and from then on the hub builds more
 --- of it for credits. Only one research runs at a time; moving the hub
 --- costs a new hub's price and keeps what is researched.
----@class SovereignResearch
+---@class (exact) SovereignResearch
 ---@field hubKey string|nil
 ---@field hubLabel string|nil
 ---@field rank integer
@@ -27,6 +27,23 @@ local Fittings = require("Shared.Registries.Fittings")
 ---@field patterns table<integer, boolean>
 ---@field arrays table<integer, boolean>
 ---@field retry number
+---@field LINE string
+---@field gear fun(): FittingDefinition[]
+---@field gearAt fun(rank: integer): FittingDefinition|nil
+---@field isOwnStation fun(dock: StationDock|nil): boolean
+---@field isOwnKey fun(key: string|nil): boolean
+---@field ownStationCount fun(): integer
+---@field shortOf fun(cost: SovereignCost, hangar: StockComponent|nil): string|nil
+---@field pay fun(cost: SovereignCost, hangar: StockComponent, reason: string): boolean
+---@field hubCost fun(): SovereignCost
+---@field projects fun(): SovereignProject[]
+---@field project fun(id: string): SovereignProject|nil
+---@field patternOf fun(f: FittingDefinition|nil): FittingDefinition|nil
+---@field allPatterns fun(): { pattern: FittingDefinition, from: FittingDefinition }[]
+---@field patternCost fun(from: FittingDefinition): SovereignCost, number
+---@field arrayCost fun(): SovereignCost
+---@field activeName fun(a: SovereignActive): string
+---@field buildPrice fun(f: FittingDefinition): integer
 local SovereignResearch = {
     ---@type string|nil the hub station's key
     hubKey = nil,
@@ -50,17 +67,17 @@ local SovereignResearch = {
 
 SovereignResearch.LINE = "sovereign"
 
----@class SovereignCost
+---@class (exact) SovereignCost
 ---@field credits number
 ---@field items { [1]: string, [2]: integer }[] item names and units, from the hub's storage
 
----@class SovereignRank: SovereignCost
+---@class (exact) SovereignRank: SovereignCost
 ---@field rank integer
 ---@field minutes number
 ---@field systems integer the systems the faction must hold
 
 --- A project (Config.game.sovereignGear.projects).
----@class SovereignProject: SovereignCost
+---@class (exact) SovereignProject: SovereignCost
 ---@field id string
 ---@field category string
 ---@field group string|nil one of three to specialise in
@@ -76,16 +93,16 @@ SovereignResearch.LINE = "sovereign"
 
 --- What is being researched: a rank of the line, a project, or a Mk II
 --- pattern (its item id).
----@class SovereignActive
+---@class (exact) SovereignActive
 ---@field rank integer|nil
 ---@field project string|nil
 ---@field pattern integer|nil
 ---@field left number seconds left
 
----@class SovereignArrayCost: SovereignCost
+---@class (exact) SovereignArrayCost: SovereignCost
 ---@field borderLoss number
 
----@class SovereignGearConfig
+---@class (exact) SovereignGearConfig
 ---@field hub SovereignCost
 ---@field ranks SovereignRank[]
 ---@field projects SovereignProject[]

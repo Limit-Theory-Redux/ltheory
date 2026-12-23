@@ -11,7 +11,13 @@ local EdgeStyle = require("UI.HmGui.Styles.EdgeStyle")
 ---     MapLabels.add(labels, { text = "Planet 1", x = sx, y = sy, anchor = 4,
 ---         priority = MapLabels.priorityOf(entity), color = { 0.3, 0.6, 1.0 } })
 ---     MapLabels.draw(labels, 0, 0, Window:width(), Window:height())
----@class MapLabels
+---@class (exact) MapLabels
+---@field priorityOf fun(entity: Entity|nil): number
+---@field begin fun(): MapLabelLayout
+---@field reserve fun(layout: MapLabelLayout, x: number, y: number, w: number, h: number)
+---@field playerMarker fun(layout: MapLabelLayout, px: number, py: number, x: number, y: number, w: number, h: number)
+---@field add fun(layout: MapLabelLayout, label: MapLabel)
+---@field draw fun(layout: MapLabelLayout, x: number, y: number, w: number, h: number)
 local MapLabels = {}
 
 local FONT = 'RobotoMedium'
@@ -75,7 +81,7 @@ local lastDrawn, pulseStart = nil, nil
 --- one ring out when the map opens. Always drawn: off the screen area it sits
 --- at the area's edge, toward the ship, with a second ring. Labels keep clear
 --- of it. Call before `draw`.
----@class MapLabelLayout
+---@class (exact) MapLabelLayout
 ---@field reserved { x: number, y: number, w: number, h: number }[]
 ---@field items MapLabel[]
 
@@ -116,7 +122,7 @@ function MapLabels.playerMarker(layout, px, py, x, y, w, h)
     table.insert(layout.reserved, { x = cx - m, y = cy - m, w = 2 * m, h = 2 * m })
 end
 
----@class MapLabel
+---@class (exact) MapLabel
 ---@field text string
 ---@field x number marker position on screen
 ---@field y number
@@ -134,7 +140,7 @@ function MapLabels.add(layout, label)
     table.insert(layout.items, label)
 end
 
----@class MapLabelBox
+---@class (exact) MapLabelBox
 ---@field x number
 ---@field y number
 ---@field w number

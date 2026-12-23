@@ -8,9 +8,10 @@ local PhysicsComponents = require("Modules.Physics.Components")
 --- leash from it. Legacy's Escort had "attack nearby hostiles" as a TODO;
 --- this does it. Ends when the charge is gone; a charge leaving the system
 --- takes its guards along (NpcSystem).
----@class NpcEscort: NpcAction
+---@class (exact) NpcEscort: NpcAction
 ---@field charge NpcContact NpcSystem record (or ctx.player) of the guarded ship
 ---@field slot NpcPoint in the charge's frame
+---@field scan number|nil
 local Escort = Subclass("NpcEscort", Action, function(self, charge, slot)
     self.charge = charge -- NpcSystem record or ctx.player of the guarded ship
     self.slot = slot     -- {x, y, z} in the charge's frame (ship radii don't matter: game units)

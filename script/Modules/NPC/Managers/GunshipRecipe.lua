@@ -120,7 +120,7 @@ local HULL_ARCHETYPE_BY_ID = {
 }
 
 --- What a gunship is built to: its durability, and what picks its look.
----@class GunshipStats
+---@class (exact) GunshipStats
 ---@field maxHealth number
 ---@field maxShield? number
 ---@field shieldRegen? number

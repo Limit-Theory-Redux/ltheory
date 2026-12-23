@@ -111,7 +111,7 @@ end
 ------------------------------------------------------------------------------
 
 --- Deposit or sell cargo aboard a hired miner/harvester at the docked station.
----@class PlayerDeliverCargo: NpcAction
+---@class (exact) PlayerDeliverCargo: NpcAction
 ---@field label string
 local DeliverCargo = Subclass("PlayerDeliverCargo", Action, function(self, label)
     self.label = label or "Unloading cargo"
@@ -183,7 +183,7 @@ function DeliverCargo:onUpdate(npc, ctx, _dt)
 end
 
 --- Harvester collects salvage or gas at a target site/zone.
----@class PlayerCollectHarvest: NpcAction
+---@class (exact) PlayerCollectHarvest: NpcAction
 ---@field itemId integer
 ---@field itemName string
 ---@field units integer
@@ -210,7 +210,7 @@ function CollectHarvest:onUpdate(npc, _ctx, _dt)
 end
 
 --- Hired trader buys missing factory inputs at an NPC station.
----@class PlayerBuySupply: NpcAction
+---@class (exact) PlayerBuySupply: NpcAction
 ---@field dock StationDock
 ---@field itemId integer
 ---@field qty integer
@@ -263,7 +263,7 @@ function BuySupply:onUpdate(npc, ctx, _dt)
 end
 
 --- Hired trader deposits purchased factory inputs into home hangar.
----@class PlayerDepositSupply: NpcAction
+---@class (exact) PlayerDepositSupply: NpcAction
 local DepositSupply = Subclass("PlayerDepositSupply", Action)
 function DepositSupply:getName() return "Stocking storage" end
 ---@param npc NpcRecord
@@ -305,7 +305,7 @@ end
 
 --- Hired trader loads arbitrage cargo from a source station (working capital
 --- settled on delivery so traders keep earning even if the player wallet is low).
----@class PlayerTradeLoad: NpcAction
+---@class (exact) PlayerTradeLoad: NpcAction
 ---@field dock StationDock
 ---@field itemId integer
 ---@field qty integer
@@ -360,7 +360,7 @@ function TradeLoad:onUpdate(npc, _ctx, _dt)
 end
 
 --- Hired trader delivers arbitrage cargo and credits net profit to PlayerWallet.
----@class PlayerTradeDeliver: NpcAction
+---@class (exact) PlayerTradeDeliver: NpcAction
 ---@field dock StationDock
 ---@field dstLedger GalaxyLedger|nil optional offscreen neighbor ledger for fallback trade
 ---@field sellPrice number|nil optional quoted destination price for fallback trade
@@ -410,7 +410,7 @@ end
 
 --- Station Crew shift while docked at home station (NpcSystem:dock registers
 --- `hiredWorker` on `WorkforceComponent`, providing +1 active hand).
----@class PlayerCrewShift: NpcAction
+---@class (exact) PlayerCrewShift: NpcAction
 ---@field seconds number
 ---@field left number
 ---@overload fun(self: PlayerCrewShift, seconds: number): PlayerCrewShift
@@ -446,7 +446,7 @@ end
 ------------------------------------------------------------------------------
 
 --- Buying a leased line's input at the cheapest station, for home.
----@class PlayerSupplyRun
+---@class (exact) PlayerSupplyRun
 ---@field srcDock StationDock
 ---@field homeDock StationDock
 ---@field itemId integer
@@ -455,7 +455,7 @@ end
 
 --- A trade between two of the system's stations (or a bounded outpost /
 --- adjacent-system fallback when fewer than two NPC stations exist).
----@class PlayerProfitRun
+---@class (exact) PlayerProfitRun
 ---@field srcDock StationDock
 ---@field dstDock StationDock
 ---@field itemId integer
@@ -471,7 +471,7 @@ end
 ---@field sellPrice number|nil
 
 --- Where a harvester works a cycle.
----@class PlayerHarvestTarget
+---@class (exact) PlayerHarvestTarget
 ---@field position NpcPoint
 ---@field radius number
 ---@field item ItemDefinition|nil

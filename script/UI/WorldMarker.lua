@@ -14,7 +14,21 @@ local EdgeStyle = require("UI.HmGui.Styles.EdgeStyle")
 ---     local w = WorldMarker.width(name, dist, s)
 ---     WorldMarker.icon("ship-medium", px, py, s, rgb, 1)
 ---     WorldMarker.text(px + WorldMarker.clearance(s), py, name, dist, s, nil, 1)
----@class WorldMarker
+---@class (exact) WorldMarker
+---@field FONT string
+---@field DIST_FONT string
+---@field ICON_R number
+---@field SHIP_ICON_R number
+---@field soften fun(rgb: number[]|{ r?: number, g?: number, b?: number }|nil): number[]|nil
+---@field clearance fun(s: number, kind?: string): number
+---@field iconR fun(s: number, kind?: string): number
+---@field lineH fun(s: number): number
+---@field width fun(name: string, dist: string|nil, s: number): number
+---@field hintWidth fun(hint: string, s: number): number
+---@field icon fun(kind: string|nil, x: number, y: number, s: number, rgb: UIRgbColor|number[]|nil, alpha: number)
+---@field text fun(x: number, y: number, name: string, dist: string|nil, s: number, color: UIRgbColor|number[]|nil, alpha: number)
+---@field hint fun(x: number, y: number, hint: string, s: number, alpha: number, color?: UIRgbColor|number[]|nil)
+---@field bar fun(x: number, y: number, width: number, frac: number, color: UIRgbColor|number[]|nil, alpha: number, s: number)
 local WorldMarker = {}
 
 WorldMarker.FONT = "RobotoMedium"

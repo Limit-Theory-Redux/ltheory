@@ -9,7 +9,8 @@ local Cache = require("Render.Cache")
 --- are drawn by tools/cursors/make_cursors.js
 --- (res/tex2d/cursor/meridian_spinner_*). Drawn immediately (Imm): call
 --- `draw` each frame inside a UI pass.
----@class OrbitSpinner
+---@class (exact) OrbitSpinner
+---@field draw fun(x: number, y: number, size: number, t: number, alpha?: number)
 local OrbitSpinner = {}
 
 local RISE = 0.12      -- seconds for the moon to rise

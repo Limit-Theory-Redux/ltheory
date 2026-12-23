@@ -27,7 +27,7 @@ local DEFAULT_STREAK_CFG = {
     maxTotalMult      = 2.85,
 }
 
----@class Renown: Ladder
+---@class (exact) Renown: Ladder
 ---@field streakCount integer transient consecutive hostile kills (not saved)
 ---@field streakLastKill number|nil transient simTime of last hostile kill (not saved)
 local Renown = setmetatable({

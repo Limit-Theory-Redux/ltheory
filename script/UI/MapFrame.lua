@@ -9,7 +9,14 @@ local EdgeStyle = require("UI.HmGui.Styles.EdgeStyle")
 --- fade down from the top with the system on the left, the maps as tabs in
 --- the middle (the open one underlined in teal) and how to close it on the
 --- right; along the bottom, the open map's controls.
----@class MapFrame
+---@class (exact) MapFrame
+---@field barHeight number
+---@field bottomHeight number
+---@field topBarHeight fun(scale?: number): number
+---@field bottomBarHeight fun(scale?: number): number
+---@field tabAt fun(px: number, py: number): integer|nil
+---@field sidePanel fun(right: number, y: number, h: number): number, number
+---@field draw fun(mode: integer, mapCount: integer, x: number, y: number, w: number, h: number)
 local MapFrame = {}
 
 local FONT = 'Roboto'

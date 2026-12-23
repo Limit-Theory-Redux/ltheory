@@ -66,7 +66,7 @@ local function patrolNodes(places)
     return nodes
 end
 
----@class TradeRouteCandidate
+---@class (exact) TradeRouteCandidate
 ---@field srcDock StationDock
 ---@field dstDock StationDock
 ---@field id integer

@@ -8,10 +8,13 @@ local NpcWarp = require("Modules.NPC.Managers.NpcWarp")
 --- job ends and Think plans another run). Runs from the factions its role
 --- fears (`fleeFrom`): traders from pirates, pirate merchants from security
 --- and the player. Traders stop at stations, pirate merchants at hideouts.
----@class NpcTransport: NpcAction
+---@class (exact) NpcTransport: NpcAction
 ---@field stops (NpcPoint|TransportStop)[] places, or stations to dock at
 ---@field exitGate JumpGatePlacement|nil
 ---@field name string
+---@field next integer
+---@field scan number
+---@field leaving JumpGatePlacement|nil
 local Transport = Subclass("NpcTransport", Action, function(self, stops, exitGate, name)
     self.stops = stops       -- positions {x, y, z}, or { dock = place } for a station to dock at
     self.exitGate = exitGate -- JumpGatePlacement or nil
@@ -22,7 +25,7 @@ local SCAN_INTERVAL = 0.5
 
 --- At one of the player's outposts a trader buys from the owner's listings
 --- (MarketSystem:npcBuy): what it pays goes to the owner, less nothing.
----@class NpcBuyListings: NpcAction
+---@class (exact) NpcBuyListings: NpcAction
 ---@field dock StationDock
 local BuyListings = Subclass("NpcBuyListings", Action, function(self, dock) self.dock = dock end)
 function BuyListings:getName() return "Trading" end
@@ -44,19 +47,19 @@ end
 --- Load real cargo from a station's stock into the hauler's manifest so its
 --- hold reflects actual inter-station trade (and spills on destruction).
 --- Goods a hauler takes on or hands over at a station.
----@class CargoOrder
+---@class (exact) CargoOrder
 ---@field id integer the item
 ---@field units integer
 ---@field fromOrderBook boolean|nil bought against a posted order
 ---@field maxPrice integer|nil the most it pays a unit (order-book buys)
 
 --- A stop on a haul: a station, and what changes hands there.
----@class TransportStop
+---@class (exact) TransportStop
 ---@field dock StationDock
 ---@field load CargoOrder[]|nil
 ---@field deliver CargoOrder[]|nil
 
----@class NpcLoadCargo: NpcAction
+---@class (exact) NpcLoadCargo: NpcAction
 ---@field dock StationDock
 ---@field order CargoOrder
 local LoadCargo = Subclass("NpcLoadCargo", Action, function(self, dock, order)
@@ -105,7 +108,7 @@ end
 
 --- Deliver real cargo from the hauler's manifest into the destination station,
 --- filling active player buy orders on the station's order book first.
----@class NpcDeliverCargo: NpcAction
+---@class (exact) NpcDeliverCargo: NpcAction
 ---@field dock StationDock
 ---@field order CargoOrder
 local DeliverCargo = Subclass("NpcDeliverCargo", Action, function(self, dock, order)
@@ -152,7 +155,7 @@ end
 --- manifest, Config.game.manifests) into the hideout's stock, where the
 --- pirates' rebuild orders take what they want: the supply line a player
 --- can cut. A merchant shot down on the way drops a share of it instead.
----@class NpcUnloadParts: NpcAction
+---@class (exact) NpcUnloadParts: NpcAction
 ---@field dock StationDock the hideout
 local UnloadParts = Subclass("NpcUnloadParts", Action, function(self, dock) self.dock = dock end)
 function UnloadParts:getName() return "Unloading" end

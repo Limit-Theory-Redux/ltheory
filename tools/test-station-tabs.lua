@@ -1144,12 +1144,11 @@ check(anyContains(capture.texts, "charter +5.0%"),
     "claiming Altair immediately refreshes cached ledger text at same simTime")
 
 -- Immediate invalidation on diplomacy actions (signTruce, signPact, declareWar)
+PolitiesMock.list = {
+    { id = "p1", kind = "security", name = "Concord", short = "Concord", color = { 0.5, 0.7, 1.0 }, isPlayer = false },
+}
 FactionsMock.polities = function()
-    return {
-        list = {
-            { id = "p1", name = "Concord", isPlayer = false },
-        },
-    }
+    return PolitiesMock
 end
 PlayerFaction.diplomacyStatus = function()
     return {

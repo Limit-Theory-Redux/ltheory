@@ -15,7 +15,9 @@ local DrawEx = require("UI.DrawEx")
 local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 local PhysicsComponents = require("Modules.Physics.Components")
 
----@class InteractPrompt
+---@class (exact) InteractPrompt
+---@field keycap fun(key: string, x: number, y: number, s: number, alpha: number): number
+---@field draw fun(game: Meridian, w: number, h: number)
 local InteractPrompt = {}
 
 local FONT = "RobotoMedium"

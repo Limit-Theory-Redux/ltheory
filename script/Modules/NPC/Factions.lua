@@ -19,7 +19,30 @@
 --- is of that kind's faction there (`here`): the realm that holds or
 --- patrols it, the clan that holds or raids it. Before there is a galaxy
 --- (the test scenarios), the kinds stand in as factions of their own.
----@class Factions
+---@class (exact) Factions
+---@field Player string
+---@field Security string
+---@field Trader string
+---@field Pirate string
+---@field polities fun(): Polities
+---@field reputation fun(): Reputation
+---@field polity fun(faction: string|nil): Polity|nil
+---@field kind fun(faction: string|nil): string
+---@field isPirate fun(faction: string|nil): boolean
+---@field isLawful fun(faction: string|nil): boolean
+---@field here fun(kind: string, systemId?: integer): string
+---@field all fun(): string[]
+---@field isHostile fun(a: string, b: string): boolean
+---@field hostileTeams fun(faction: string): string[]
+---@field name fun(faction: string): string
+---@field color fun(faction: string): number, number, number
+---@field lore fun(faction: string|nil): PolityLore|nil
+---@field archetype fun(faction: string|nil): string|nil
+---@field motto fun(faction: string|nil): string|nil
+---@field ethos fun(faction: string|nil): string|nil
+---@field origin fun(faction: string|nil): string|nil
+---@field shipLabel fun(faction: string, roleLabel: string): string
+---@field titleCase fun(text: string): string
 local Factions = {
     Player = "player",
     Security = "security",
@@ -27,7 +50,7 @@ local Factions = {
     Pirate = "pirate",
 }
 
----@class FactionKindConfig
+---@class (exact) FactionKindConfig
 ---@field hostile? string[]
 ---@field hostileTo? string[]
 ---@field name? string

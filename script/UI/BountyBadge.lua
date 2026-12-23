@@ -10,7 +10,10 @@
 local LineIcon = require("UI.HmGui.Components.LineIcon")
 local BountyBoard = require("Modules.Economy.Managers.BountyBoard")
 
----@class BountyBadge
+---@class (exact) BountyBadge
+---@field of fun(entity: Entity|nil): integer|nil
+---@field gui fun(size: number, tier: integer, alpha?: number)
+---@field draw fun(x: number, y: number, r: number, tier: integer, alpha?: number)
 local BountyBadge = {}
 
 local TIERS = 7

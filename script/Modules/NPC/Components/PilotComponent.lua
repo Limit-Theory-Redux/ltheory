@@ -11,19 +11,19 @@ local Component = require("Core.ECS.Component")
 --- Steering is a goal the top action sets each frame (`setGoal`): where to
 --- go, how close is close enough, and how fast. NpcSystem flies the ship
 --- toward it.
----@class PilotGoal
+---@class (exact) PilotGoal
 ---@field x number
 ---@field y number
 ---@field z number
 ---@field range number
 ---@field speedFactor number
 
----@class NpcRoleEscortSpec
+---@class (exact) NpcRoleEscortSpec
 ---@field min integer
 ---@field max integer
 ---@field role string
 
----@class NpcRoleStats
+---@class (exact) NpcRoleStats
 ---@field faction? string
 ---@field sizeClass? string
 ---@field maxHealth? number
@@ -75,7 +75,7 @@ local Component = require("Core.ECS.Component")
 ---@field idleMax? number
 ---@field dockTime? number
 
----@class PilotComponent: Component
+---@class (exact) PilotComponent: Component
 ---@field faction string
 ---@field stats NpcRoleStats
 ---@field actions NpcAction[]

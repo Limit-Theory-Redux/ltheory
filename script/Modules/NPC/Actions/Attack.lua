@@ -11,9 +11,22 @@ local ProjectileSystem = require("Modules.Constructs.Systems.ProjectileSystem")
 ---   * Standoff / Sniper (large / capital / railgun / missile): long-range kite (68-95 km)
 --- Large and capital opponents also telegraph a periodic heavy salvo (2.5s warning)
 --- so players can counter with lateral boost, Mirage Shroud, or Ward Surge.
----@class NpcAttack: NpcAction
+---@class (exact) NpcAttack: NpcAction
 ---@field target Entity
 ---@field leash { entity: Entity, distance: number }|nil break off beyond `distance` of `entity`
+---@field isAttack boolean
+---@field orbitRadius number
+---@field isStandoff boolean
+---@field isHeavy boolean
+---@field orbitDir number
+---@field elevPhase number
+---@field rethink number
+---@field outOfReach number
+---@field volleyCd number
+---@field volleyCharge number
+---@field volleyActive number
+---@field braceCd number
+---@field braceActive number
 local Attack = Subclass("NpcAttack", Action, function(self, target, leash)
     self.target = target
     self.leash = leash -- { entity: Entity, distance: number } or nil

@@ -17,7 +17,7 @@
 --- Where an action goes: a place, or a ship (an Entity) to follow.
 ---@alias NpcTarget Entity|NpcPoint
 
----@class NpcAction
+---@class (exact) NpcAction
 ---@field started? boolean
 local Action = Class("NpcAction")
 

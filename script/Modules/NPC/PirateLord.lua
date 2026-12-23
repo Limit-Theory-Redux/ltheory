@@ -28,7 +28,14 @@ local MarketNews = require("Modules.Economy.Managers.MarketNews")
 ---   hunters    a price on your head, from your infamy: the realms' bounty
 ---              hunters come for you outside your own space, more and
 ---              harder as your name grows
----@class PirateLord
+---@class (exact) PirateLord
+---@field seized table<string, { systemId: integer, label: string, clan: string }>
+---@field pendingStorm string|nil
+---@field storm { key: string, systemId: integer, clan: string, label: string, records: NpcRecord[] }|nil
+---@field plunderTimer number
+---@field plunderTotal number
+---@field hunterTimer number|nil
+---@field fenceStock table<string, table<integer, FenceStockEntry>>
 local PirateLord = {
     ---@type table<string, {systemId: integer, label: string, clan: string}> hideouts seized, by dock key
     seized = {},
@@ -52,7 +59,7 @@ local function relabel(record, text)
     if record.labelEntry then record.labelEntry.label = text end
 end
 
----@class PirateLordConfig
+---@class (exact) PirateLordConfig
 ---@field fence { rate: number, contrabandSell: number, contrabandBuy: number }
 ---@field storm { standing: number, distance: number, bossHealth: number, bossShield: number, guards: integer, guardHealth: number, share: number, infamy: number }
 ---@field plunder { every: number, perSystem: number, perBorder: number, goods: string[] }

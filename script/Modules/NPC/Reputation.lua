@@ -17,7 +17,12 @@ local Factions = require("Modules.NPC.Factions")
 --- with no standing yet starts at its kind's (Config.game.reputation.initial).
 ---
 --- One standing table per game: `reset` on a new game.
----@class Reputation
+---@class (exact) Reputation
+---@field standing table<string, number>
+---@field listeners (fun(faction: string, old: number, new: number))[]
+---@field calm table<string, number>
+---@field cause string|nil
+---@field factions fun(): string[]
 ---
 --- Grudges cool: a standing below its kind's starting one drifts back
 --- toward it (Config.game.reputation.drift), once the player has left that

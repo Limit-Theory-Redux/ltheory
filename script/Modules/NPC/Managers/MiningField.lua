@@ -15,12 +15,17 @@ local AsteroidOre = require("Shared.Helpers.AsteroidOre")
 --- the rocks `AsteroidFieldSystem` spawns near the player carry as their
 --- `Item`/`Quantity` components: the same rock holds the same ore whichever
 --- way you look at it.
----@class MiningField
+---@class (exact) MiningField
 ---@field rocks MiningRock[]
 ---@field rocksByField table<Entity, table<integer, MiningRock>>
 ---@field fieldIndex table<Entity, integer>
 ---@field systemId integer|nil
 ---@field generation integer
+---@field save fun(field: MiningField|nil, now: number): table<string, MiningRockSaved>
+---@field restore fun(data: table<string, MiningRockSaved>)
+---@field reset fun()
+---@field note fun(rock: MiningRock)
+---@field recallDeposit fun(rock: MiningRock, key: string, rate: number)
 ---@overload fun(): MiningField
 local MiningField = Class("MiningField", function(self)
     ---@cast self MiningField
@@ -38,7 +43,7 @@ end)
 --- A worked rock of a system the player is not in (or of every system, in a
 --- save): what was left of it and when, so it grows back over the game time
 --- in between rather than coming back full.
----@class MiningRockSaved
+---@class (exact) MiningRockSaved
 ---@field yield number units left at `at`
 ---@field max number the rock's untouched maximum
 ---@field at number the game clock (`simTime`) when it was put away
@@ -74,7 +79,7 @@ end
 ---@field scale? number
 ---@field [string] unknown
 
----@class MiningRock
+---@class (exact) MiningRock
 ---@field position NpcPoint {x, y, z}
 ---@field radius number
 ---@field item string the ore's display name ("Siderite")

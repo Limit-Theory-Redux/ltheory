@@ -40,7 +40,8 @@ local ControlsHelp = require("Input.ControlsHelp")
 local GeneralActions = require("Input.ActionBindings.GeneralActions")
 local EdgeStyle = require("UI.HmGui.Styles.EdgeStyle")
 
----@class InteractMarkers
+---@class (exact) InteractMarkers
+---@field draw fun(game: Meridian, w: number, h: number)
 local InteractMarkers = {}
 
 -- How far away each kind gets a marker (game units: 1 = 10 km)
@@ -179,7 +180,7 @@ local function clear(placed, x0, y0, x1, y1)
     return true
 end
 
----@class InteractMarkerItem
+---@class (exact) InteractMarkerItem
 ---@field e OverviewEntry
 ---@field hint string
 ---@field color number[]

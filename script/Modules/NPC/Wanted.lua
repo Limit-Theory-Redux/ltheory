@@ -11,8 +11,13 @@ local Factions = require("Modules.NPC.Factions")
 ---
 --- Each crime also earns a little standing with the pirates: the way into
 --- the hideouts.
----@class Wanted
+---@class (exact) Wanted
 ---@field quiet? boolean
+---@field heat table<integer, number>
+---@field systemId integer|nil
+---@field listeners (fun(systemId: integer, oldStars: integer, newStars: integer))[]
+---@field starsFor fun(heat: number): integer
+---@field isLawful fun(faction: string): boolean
 local Wanted = {
     ---@type table<integer, number>
     heat = {},         -- system id -> heat

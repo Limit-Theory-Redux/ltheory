@@ -26,18 +26,40 @@ local Copy = require("Shared.Copy")
 ---@return SovereignResearch
 local function research() return require("Modules.NPC.SovereignResearch") end
 
----@class PlayerFactionSave
+---@class (exact) PlayerFactionSave
 ---@field founded boolean
 ---@field path "lawful"|"pirate"
 ---@field name string
----@field colorIndex integer
+---@field colorIndex number
 ---@field capitalSystemId integer|nil
 ---@field taxTimer number
 ---@field influenceTimer number
 ---@field totalTaxEarned number
 ---@field pendingSiegeSystemId integer|nil
 
----@class PlayerFaction
+---@class (exact) PlayerFaction
+---@field founded boolean
+---@field path "lawful"|"pirate"
+---@field name string
+---@field colorIndex number
+---@field capitalSystemId integer|nil
+---@field taxTimer number
+---@field influenceTimer number
+---@field totalTaxEarned number
+---@field pendingSiegeSystemId integer|nil
+---@field activeSiege { systemId: integer, ownerId: string, ownerName: string, records: NpcRecord[], total: integer }|nil
+---@field POLITY_ID string
+---@field CHARTER_COST number
+---@field BLACK_FLAG_COST number
+---@field FORTIFY_COST number
+---@field FORTIFY_GAIN number
+---@field TAX_INTERVAL number
+---@field SIEGE_STANDING number
+---@field TRUCE_COST number
+---@field TRUCE_ROUNDS integer
+---@field PACT_COST number
+---@field PACT_MIN_STANDING number
+---@field COLORS { name: string, rgb: number[] }[]
 local PlayerFaction = {
     founded = false,
     --- "lawful" (a realm's charter) or "pirate" (the Black Flag: a clan)
@@ -294,7 +316,7 @@ function PlayerFaction:heldGrudge(faction)
     return not Polities:isTruce(self.POLITY_ID, faction)
 end
 
----@class PlayerDiplomacyStatus
+---@class (exact) PlayerDiplomacyStatus
 ---@field stance DiplomacyStance
 ---@field truceRemaining integer
 ---@field exhaustion number

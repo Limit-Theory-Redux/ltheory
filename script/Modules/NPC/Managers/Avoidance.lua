@@ -7,7 +7,8 @@ local TravelDriveSystem = require("Modules.Constructs.Systems.TravelDriveSystem"
 --- within an obstacle's clearance, fly instead at a point beside the first
 --- such obstacle, on the side the line already passes, far enough out that
 --- the course there clears it.
----@class NpcAvoidance
+---@class (exact) NpcAvoidance
+---@field gather fun(flight: NpcFlight, docks: StationDock[]|nil)
 local Avoidance = {}
 
 ---@return { bodyMargin: number, stationMargin: number, minClearance: number }

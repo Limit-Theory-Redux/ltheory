@@ -11,10 +11,30 @@ local Loaded = require("Shared.Helpers.Loaded")
 --- `{area}`, `{archetype}`, ...), enforces per-channel and per-sender
 --- cooldowns, and emits prefixed `[COMMS]`, `[DISTRESS]`, and `[LOG]` lines
 --- into `MessageLogPanel` with faction colors and optional throttled SFX.
----@class Comms
+---@class (exact) Comms
+---@field reset fun()
+---@field hash fun(seed: CommsSeed): integer
+---@field pick fun(bucket: string[]|nil, seed: CommsSeed, fallback: string): string
+---@field format fun(template: string, tokens?: table<string, string|number|boolean>|nil): string
+---@field channelColor fun(faction: string|nil, channel: string): number[]
+---@field voiceTag fun(faction: string|nil): string|nil
+---@field detectShortage fun(game: Meridian|nil, systemId: integer, stationEntity?: Entity|nil): string|nil
+---@field selectStationHail fun(game: Meridian|nil, dock: { faction?: string|nil, label?: string|nil, key?: string|nil, hideout?: boolean|nil, revealed?: boolean|nil, entity?: Entity|nil, position?: Position|NpcPoint|nil }): string, boolean, string|nil
+---@field formatStationHail fun(game: Meridian|nil, dock: { faction?: string|nil, label?: string|nil, key?: string|nil, hideout?: boolean|nil, revealed?: boolean|nil, entity?: Entity|nil, position?: Position|NpcPoint|nil }, seed: CommsSeed): string, string, boolean, string|nil
+---@field context fun(game: Meridian|nil, opts?: CommsContextOpts|nil): table<string, string>
+---@field emit fun(game: Meridian|nil, channel: "comms"|"distress"|"log", text: string, opts?: CommsEmitOpts|nil): boolean
+---@field bountyDossier fun(game: Meridian|nil, offer: { callsign: string, tier: integer, systemId: integer|nil, area: string|nil, nemesis: BountyNemesis|nil }): BountyDossier
+---@field emitDistress fun(game: Meridian, victim: NpcRecord, _attacker?: Entity|nil): boolean
+---@field emitResponderDispatch fun(game: Meridian, responder: NpcRecord, victim: NpcRecord): boolean
+---@field emitBountyTaunt fun(game: Meridian, record: NpcRecord, contract: BountyContract, event: "engage"|"flee", gate?: JumpGatePlacement|nil): boolean
+---@field emitHunterTaunt fun(game: Meridian|nil, hunter: NpcRecord, realmFaction: string): boolean
+---@field emitSalvageLog fun(game: Meridian, site: SalvageSite, kind: "discover"|"cache", extraSeed?: CommsSeed): boolean
+---@field contractBriefing fun(game: Meridian|nil, contract: Contract): string
+---@field emitContractEvent fun(game: Meridian|nil, contract: Contract|nil, event: "accept"|"complete"|"fail", opts?: CommsEmitOpts|nil): boolean
+---@field emitEscortComms fun(game: Meridian|nil, contract: Contract|nil, event: "departure"|"waiting"|"wave_start"|"wave_boss_taunt"|"wave_clear"|"arrived"|"lost", opts?: { wave?: integer, totalWaves?: integer, boss?: NpcRecord|nil, position?: Position|NpcPoint|nil }|nil): boolean
 local Comms = {}
 
----@class CommsEmitOpts
+---@class (exact) CommsEmitOpts
 ---@field faction string|nil faction id for color resolution
 ---@field color ColorLike|nil explicit color override
 ---@field senderKey string|nil per-sender cooldown key
@@ -24,7 +44,7 @@ local Comms = {}
 ---@field sfxGain number|nil gain passed to Sfx.play
 ---@field sfxGap number|nil minimum gap passed to Sfx.play
 
----@class BountyDossier
+---@class (exact) BountyDossier
 ---@field clanFaction string
 ---@field clanName string
 ---@field offense string
@@ -116,7 +136,7 @@ function Comms.channelColor(faction, channel)
     return CHANNEL_DEFAULT_COLOR[channel] or CHANNEL_DEFAULT_COLOR.comms
 end
 
----@class CommsContextOpts
+---@class (exact) CommsContextOpts
 ---@field systemId? integer
 ---@field system? string
 ---@field clanFaction? string

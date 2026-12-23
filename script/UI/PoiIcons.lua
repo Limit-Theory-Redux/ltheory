@@ -20,7 +20,16 @@ local PlanetTables = require("Config.Gen.Rulesets.PlanetTables")
 --- centre cut, large in a diamond, capital in two (`PoiIcons.shipKind`).
 ---
 ---     PoiIcons.draw(PoiIcons.kindOf(entity), x, y, 9)
----@class PoiIcons
+---@class (exact) PoiIcons
+---@field COLORS table<string, UIRgbColor>
+---@field FAMILY_COLORS table<string, UIRgbColor>
+---@field PLANET_FAMILY table<string, string>
+---@field isPlanet fun(kind: string|nil): boolean
+---@field planetKind fun(entity: Entity|nil): string
+---@field shipKind fun(entity: Entity|nil): string
+---@field kindOf fun(entity: Entity|nil): string|nil
+---@field kindOfEntry fun(e: { anomaly?: boolean|nil, zoneKind?: string|nil, resourceZone?: { kind?: string }|boolean|nil, salvageCache?: boolean|nil, lootCanister?: boolean|nil, salvage?: boolean|nil, salvageSite?: boolean|nil, salvageHulk?: boolean|nil, signature?: boolean|nil, entity?: Entity|nil }): string|nil
+---@field draw fun(kind: string|nil, x: number, y: number, r: number, rgb?: UIRgbColor|number[]|nil, alpha?: number)
 local PoiIcons = {}
 
 --- The colour of each kind, { r, g, b }: what an icon is drawn in unless

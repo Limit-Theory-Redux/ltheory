@@ -5,7 +5,7 @@ local Action = require("Modules.NPC.Actions.Action")
 --- hidden, can't be targeted and doesn't move until it undocks. A station
 --- that refuses the ship (its owner is hostile to the ship's faction) or is
 --- gone ends the action without docking.
----@class NpcDockAt: NpcAction
+---@class (exact) NpcDockAt: NpcAction
 ---@field dock StationDock
 local DockAt = Subclass("NpcDockAt", Action, function(self, dock)
     self.dock = dock -- a place: { entity, position, radius, faction }

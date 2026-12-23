@@ -1,4 +1,37 @@
----@class DrawEx
+---@class (exact) DrawEx
+---@field Arrow fun(p: Vec2f, n: Vec2f, color: Color)
+---@field Circle fun(x: number, y: number, r: number, color: Color)
+---@field Cross fun(x: number, y: number, r: number, color: Color)
+---@field GetAlpha fun(): number
+---@field Grid fun(x: number, y: number, sx: number, sy: number, c: Color)
+---@field Hex fun(x: number, y: number, r: number, c: Color)
+---@field Icon fun(icon: Tex2D|TexView, x: number, y: number, sx: number, sy: number, color: Color)
+---@field IconSmooth fun(icon: Tex2D|TexView, x: number, y: number, sx: number, sy: number, color: Color)
+---@field Line fun(x1: number, y1: number, x2: number, y2: number, color: Color, fade?: boolean)
+---@field Meter fun(x: number, y: number, sx: number, sy: number, color: Color, spacing: number, total: integer, level: integer, overcharge?: boolean, overchargeColor?: Color, direction?: integer)
+---@field MeterV fun(x: number, y: number, sx: number, sy: number, color: Color, spacing: number, total: integer, level: integer)
+---@field Panel fun(x: number, y: number, sx: number, sy: number, color?: Color, innerAlpha?: number)
+---@field PanelGlow fun(x: number, y: number, sx: number, sy: number, color: Color)
+---@field Point fun(x: number, y: number, r: number, color: Color)
+---@field PointGlow fun(x: number, y: number, r: number, color: Color)
+---@field PushAlpha fun(a: number)
+---@field PopAlpha fun()
+---@field SimpleRect fun(x: number, y: number, sx: number, sy: number, color: Color)
+---@field SimpleBorder fun(s: number, x: number, y: number, sx: number, sy: number, color: Color)
+---@field SimpleLine fun(x1: number, y1: number, x2: number, y2: number, color: Color, width?: number)
+---@field SimpleTri fun(x1: number, y1: number, x2: number, y2: number, x3: number, y3: number, color: Color)
+---@field SimplePoint fun(x: number, y: number, size: number, color: Color)
+---@field Rect fun(x: number, y: number, sx: number, sy: number, color: Color)
+---@field RectOutline fun(x: number, y: number, sx: number, sy: number, color: Color)
+---@field Ring fun(x: number, y: number, r: number, c: Color, glow?: boolean)
+---@field RingDim fun(x: number, y: number, r: number, c: Color)
+---@field Tri fun(x1: number, y1: number, x2: number, y2: number, x3: number, y3: number, color: Color)
+---@field TriV fun(p1: Vec2f, p2: Vec2f, p3: Vec2f, color: Color)
+---@field Wedge fun(x: number, y: number, r1: number, r2: number, to: number, tw: number, c: Color, a?: number)
+---@field TextAdditive fun(font: string, text: string, size: number, x: number, y: number, sx: number, sy: number, cr: number, cg: number, cb: number, ca: number, alignX?: number, alignY?: number)
+---@field TextAlpha fun(font: string, text: string, size: number, x: number, y: number, sx: number, sy: number, cr: number, cg: number, cb: number, ca: number, alignX?: number, alignY?: number)
+---@field WrapText fun(font: string, text: string, size: number, maxW: number, maxLines?: integer): string[]
+---@field TextWrapped fun(font: string, text: string, size: number, x: number, y: number, sx: number, sy: number, cr: number, cg: number, cb: number, ca: number, alignX?: number, alignY?: number, maxLines?: integer, lineSpacing?: number): integer
 local DrawEx = {}
 
 ---@param pad number

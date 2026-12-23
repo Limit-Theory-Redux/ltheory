@@ -6,7 +6,7 @@ local Factions = require("Modules.NPC.Factions")
 --- (`WorkforceComponent`), so the station's production lines can run. The
 --- shift is a wait; `NpcSystem:dock` is what puts the worker on the station's
 --- books, and undocking takes it off again.
----@class NpcShift: NpcAction
+---@class (exact) NpcShift: NpcAction
 ---@field seconds number
 ---@field left number
 ---@overload fun(self: NpcShift, seconds: number): NpcShift

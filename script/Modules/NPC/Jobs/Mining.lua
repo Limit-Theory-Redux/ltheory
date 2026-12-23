@@ -10,7 +10,7 @@ local MarketSystem = require("Modules.Economy.Systems.MarketSystem")
 --- trader. The ore goes into the station's own store, which is where the ore
 --- on a market comes from: mine it out of the belt, and the shelves of the
 --- station fill and its prices fall.
----@class NpcSellCargo: NpcAction
+---@class (exact) NpcSellCargo: NpcAction
 local SellCargo = Subclass("NpcSellCargo", Action)
 function SellCargo:getName() return "Selling" end
 ---@param npc NpcRecord

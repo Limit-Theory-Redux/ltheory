@@ -6,9 +6,11 @@ local Factions = require("Modules.NPC.Factions")
 --- ground (a gate or a belt, where traffic passes) and attack what comes
 --- close, traders first. Gives up after a number of searches, like Legacy's
 --- MaraudAt, and Think picks a new hunting ground.
----@class NpcMarauding: NpcAction
+---@class (exact) NpcMarauding: NpcAction
 ---@field center NpcPoint
 ---@field radius number
+---@field searches integer
+---@field scan number
 local Marauding = Subclass("NpcMarauding", Action, function(self, center, radius)
     self.center = center -- {x, y, z}
     self.radius = radius

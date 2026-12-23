@@ -4,7 +4,7 @@ local Action = require("Modules.NPC.Actions.Action")
 --- it comes back on top, it pushes a fresh copy of the sequence. Legacy
 --- cloned the actions; here `make` builds them anew. Ends when `make`
 --- returns nothing (or is popped by a job).
----@class NpcRepeat: NpcAction
+---@class (exact) NpcRepeat: NpcAction
 ---@field make fun(npc: NpcRecord, ctx: NpcSystem): NpcAction[]|nil the next round's actions, in the order they run
 ---@field name string
 ---@field scan? number

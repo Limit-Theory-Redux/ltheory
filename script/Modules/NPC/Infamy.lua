@@ -7,7 +7,7 @@ local Ladder = require("Modules.NPC.Ladder")
 --- (`terrorFrom`: Influence.terrorizes, and the realms' bounty hunters),
 --- open the Black Flag (`blackFlag`: PlayerFaction:found with the pirate
 --- path) and, once flown, the pirate ways of taking a system.
----@class Infamy: Ladder
+---@class (exact) Infamy: Ladder
 local Infamy = setmetatable({ points = 0, key = "infamy", config = function() return Config.game.infamy end }, Ladder)
 
 --- A crime of `heat` heat (Wanted:crime).

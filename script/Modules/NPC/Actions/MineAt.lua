@@ -4,9 +4,11 @@ local Action = require("Modules.NPC.Actions.Action")
 --- its ore every `timePerUnit` seconds, until the hold is full or the rock
 --- is spent. Legacy mined for a station's bids; with no economy yet, the
 --- miner fills its hold and sells it all when it docks.
----@class NpcMineAt: NpcAction
+---@class (exact) NpcMineAt: NpcAction
 ---@field rock MiningRock
 ---@field timePerUnit number seconds
+---@field timer number
+---@field time number
 local MineAt = Subclass("NpcMineAt", Action, function(self, rock, timePerUnit)
     self.rock = rock -- a MiningField rock
     self.timePerUnit = timePerUnit

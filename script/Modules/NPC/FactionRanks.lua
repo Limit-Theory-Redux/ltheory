@@ -18,7 +18,15 @@ local FeedbackCue = require("Shared.Audio.FeedbackCue")
 --- its docks sell that fitting to a player it is not hostile to.
 ---
 --- Merit is kept per faction id, saved with the game: `reset` on a new game.
----@class FactionRanks
+---@class (exact) FactionRanks
+---@field merit table<string, number>
+---@field awarded table<string, integer>
+---@field listeners (fun(faction: string, rank: integer))[]
+---@field lineOf fun(faction: string|nil): string|nil
+---@field gearOf fun(line: string|nil): FittingDefinition[]
+---@field gear fun(faction: string|nil): FittingDefinition[]
+---@field rollDrop fun(faction: string|nil, toughness: number, rng: RNG): ItemStack|nil
+---@field price fun(f: FittingDefinition): integer
 local FactionRanks = {
     ---@type table<string, number> faction id -> merit
     merit = {},

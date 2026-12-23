@@ -5,7 +5,7 @@
 --- pirates' Infamy and the hunters' Renown are both one; their ranks do
 --- alike at alike rungs (the other side hunts you from the third), what
 --- else each rung gives is their own.
----@class LadderRank
+---@class (exact) LadderRank
 ---@field at number points it takes
 ---@field name string
 
@@ -21,11 +21,13 @@
 ---@field bonus? number[]
 ---@field [string] unknown
 
----@class Ladder
+---@class (exact) Ladder
+---@field __index Ladder
 ---@field points number
 ---@field key string its name (its block of Config.game)
 ---@field config fun(): LadderConfig its block of Config.game
 ---@field onRank fun(rank: LadderRank)|nil told when a rank is reached
+---@field careerRows fun(): ProfessionStatus[]
 local Ladder = {}
 Ladder.__index = Ladder
 

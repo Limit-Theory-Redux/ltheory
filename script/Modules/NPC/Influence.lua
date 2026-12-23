@@ -14,7 +14,16 @@ local Polities = require("Modules.NPC.Polities")
 ---   intel       data decoded at a station (leads, coordinates)
 ---   relief      a relief appeal met (Modules/Economy/Managers/Relief.lua)
 ---   equity      stakes in the system's stations (StationEquity.lua)
----@class Influence
+---@class (exact) Influence
+---@field contract fun(contract: Contract)
+---@field bounties fun(tiers: integer)
+---@field trade fun(gross: number, wanted: boolean)
+---@field outposts fun(systemIds: integer[], minutes: number)
+---@field terrorizes fun(): boolean
+---@field terror fun(kind: string)
+---@field plunder fun()
+---@field chart fun()
+---@field intel fun()
 local Influence = {}
 
 ---@return table<string, number>

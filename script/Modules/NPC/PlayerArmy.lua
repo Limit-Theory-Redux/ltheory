@@ -12,16 +12,38 @@ local Copy = require("Shared.Copy")
 --- them across the Galaxy Map (Garrison, Patrol, Raid, Invade) with real
 --- jump-by-jump transit, offscreen fleet battles & conquest, and live 3D
 --- in-system warship presence when you fly into the same system.
----@class PlayerArmySave
+---@class (exact) PlayerArmySave
 ---@field fleets ArmyFleet[]
----@field nextFleetId integer
----@field nextShipId integer
+---@field nextFleetId number
+---@field nextShipId number
 ---@field selectedFleetId integer|nil
 ---@field upkeepTimer number
 ---@field patrolBudget number|nil
 ---@field raidCooldowns table<integer, number>|nil
 
----@class PlayerArmy
+---@class (exact) PlayerArmy
+---@field fleets ArmyFleet[]
+---@field nextFleetId number
+---@field nextShipId number
+---@field selectedFleetId integer|nil
+---@field upkeepTimer number
+---@field patrolBudget number
+---@field raidCooldowns table<integer, number>
+---@field MAX_FLEETS integer
+---@field MAX_SHIPS_PER_FLEET integer
+---@field JUMP_TIME number
+---@field MIN_OFFENSIVE_READINESS number
+---@field READINESS_DROP_PER_MIN number
+---@field READINESS_GAIN_PER_MIN number
+---@field DESERTION_STREAK integer
+---@field SQUADRON_ORDER string[]
+---@field SQUADRONS table<string, { key: string, name: string, desc: string, cost: number, upkeep: number, power: number, maxHp: number, archetype: string, sizeClass: string }>
+---@field fleetReadiness fun(fleet: ArmyFleet|nil): number
+---@field readinessScale fun(fleet: ArmyFleet|nil): number
+---@field fleetPower fun(fleet: ArmyFleet|nil): number
+---@field fleetUpkeep fun(fleet: ArmyFleet|nil): number
+---@field fleetHealthPct fun(fleet: ArmyFleet|nil): integer
+---@field repairCost fun(fleet: ArmyFleet|nil): number
 local PlayerArmy = {
     ---@type ArmyFleet[]
     fleets = {},
@@ -34,7 +56,7 @@ local PlayerArmy = {
     raidCooldowns = {},
 }
 
----@class PlayerArmyConfig
+---@class (exact) PlayerArmyConfig
 ---@field garrisonInterval number
 ---@field patrolInterval number
 ---@field raidInterval number
@@ -112,7 +134,7 @@ local function armyCfg()
     return cfg or DEFAULT_ARMY_CFG
 end
 
----@class ArmyShip
+---@class (exact) ArmyShip
 ---@field id integer
 ---@field name string
 ---@field classKey string
@@ -125,7 +147,7 @@ end
 ---@field sizeClass string
 ---@field commissioned boolean|nil
 
----@class ArmyFleet
+---@class (exact) ArmyFleet
 ---@field id integer
 ---@field name string
 ---@field systemId integer
@@ -249,7 +271,7 @@ function PlayerArmy:createFleet(name, systemId)
     if #self.fleets >= self.MAX_FLEETS then
         return nil, "maximum " .. self.MAX_FLEETS .. " fleets reached"
     end
-    local id = self.nextFleetId
+    local id = math.floor(self.nextFleetId)
     self.nextFleetId = id + 1
     local ord = ORDINALS[((id - 1) % #ORDINALS) + 1]
     local fleetName = (name and #name > 0) and name or (ord .. " Strike Fleet")
@@ -406,7 +428,7 @@ function PlayerArmy:recruitSquadron(fleetId, classKey, systemId)
     if not PlayerWallet:remove(spec.cost, "Recruit " .. spec.name) then
         return false, "not enough credits"
     end
-    local sid = self.nextShipId
+    local sid = math.floor(self.nextShipId)
     self.nextShipId = sid + 1
     fleet.ships[#fleet.ships + 1] = {
         id = sid,
@@ -456,7 +478,7 @@ function PlayerArmy:commissionHull(fleetId, hull, hangar, systemId)
         return false, "hull could not be taken from storage"
     end
     local st = HULL_CLASS_STATS[hull.class or "S"] or HULL_CLASS_STATS.S
-    local sid = self.nextShipId
+    local sid = math.floor(self.nextShipId)
     self.nextShipId = sid + 1
     fleet.ships[#fleet.ships + 1] = {
         id = sid,

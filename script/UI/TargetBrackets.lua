@@ -23,7 +23,11 @@ local PhysicsComponents = require("Modules.Physics.Components")
 local UniverseScaleConfig = require("Config.Gen.UniverseScaleConfig")
 local EdgeStyle = require("UI.HmGui.Styles.EdgeStyle")
 
----@class TargetBrackets
+---@class (exact) TargetBrackets
+---@field covers fun(entity: Entity|nil): boolean
+---@field framed fun(entity: Entity|nil): boolean
+---@field update fun(game: Meridian)
+---@field draw fun(game: Meridian, w: number, h: number)
 local TargetBrackets = {}
 
 -- Sizes in 1080p pixels

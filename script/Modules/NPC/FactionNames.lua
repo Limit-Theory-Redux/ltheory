@@ -2,7 +2,11 @@
 --- realms that hold constellations of systems, pirate clans on the fringes,
 --- and the merchants' guild. Each game's names come from its galaxy seed,
 --- so a saved game keeps them.
----@class FactionNames
+---@class (exact) FactionNames
+---@field root fun(rng: RNG, used: table<string, boolean>): string
+---@field realm fun(rng: RNG, used: table<string, boolean>, index: integer): string, string, string, number[]
+---@field clan fun(rng: RNG, used: table<string, boolean>, index: integer): string, string, number[]
+---@field guild fun(rng: RNG, used: table<string, boolean>): string, string
 local FactionNames = {}
 
 local ONSETS = {

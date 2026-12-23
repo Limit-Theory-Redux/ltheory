@@ -1,7 +1,7 @@
 local Action = require("Modules.NPC.Actions.Action")
 
 --- Fly to a place or a ship (Legacy Actions/MoveTo and MoveToPos).
----@class NpcMoveTo: NpcAction
+---@class (exact) NpcMoveTo: NpcAction
 ---@field target NpcTarget a place, or a ship to follow
 ---@field range number|nil
 ---@field name string

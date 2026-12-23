@@ -2,10 +2,12 @@ local Action = require("Modules.NPC.Actions.Action")
 
 --- Run from a ship: straight away from it, at full speed, for a while or
 --- until it is far enough behind.
----@class NpcFlee: NpcAction
+---@class (exact) NpcFlee: NpcAction
 ---@field threat Entity
 ---@field safeDistance number
 ---@field duration number seconds at most
+---@field isFlee boolean
+---@field left number
 local Flee = Subclass("NpcFlee", Action, function(self, threat, safeDistance, duration)
     self.threat = threat
     self.safeDistance = safeDistance
