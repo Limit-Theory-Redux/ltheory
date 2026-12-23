@@ -1,11 +1,12 @@
 --- A terrain world's channels (`PlanetDrainage`'s map) as the texture its height readers fetch from: one texel a
 --- cell, the faces' `n` x `n` cells stacked (face 1's rows first, as the cells are numbered), each texel its
 --- channel's bed (`h`) at its centre, the bed at the cell it runs to, its valley's half-width (radians; 0 where no
---- valley is cut) and that cell's number (-1 for none). As many rows again hold the cells' water: the level (`h`) of
---- the cell's lake (-1 for none, -2 for a cell of the sea) and the level its floor reaches where it dries, its river's
---- half-width (radians) and the half-width of the bed its floods sweep. The bake (gen/planet), the terrain's patches
---- (gen/terrain_patch) and the readback (gen/planet_height) bind it and carve the ground alike
---- (include/planet_channels); a world without a map binds one empty texel and carves nothing.
+--- valley is cut) and that cell's number (-1 for none). As many rows again hold the cells' water: the level (`h`)
+--- of the cell's lake (-1 for none, -2 for a cell of the sea) and the level its floor reaches where it dries (below
+--- 0 for a cell that has dried: its ground over the water), its river's half-width (radians) and the half-width of
+--- the bed its floods sweep. The bake (gen/planet), the terrain's patches (gen/terrain_patch) and the readback
+--- (gen/planet_height) bind it and carve the ground alike (include/planet_channels); a world without a map binds
+--- one empty texel and carves nothing.
 --- Maps are kept by look, in memory only: a load solves its worlds again.
 --- Design: doc/script/planets.md (Drainage)
 local ffi = require('ffi')
@@ -78,7 +79,8 @@ function PlanetChannelMap.build(map)
     for c = 0, count - 1 do
         local lake = map.lakes[map.lake[c]]
         bytes:writeF32(lake and lake.level or map.terminal[c] == 1 and -2 or -1)
-        bytes:writeF32(lake and (lake.floor or lake.level) or -1)
+        local floor = lake and (lake.floor or lake.level) or 1
+        bytes:writeF32(lake and map.h[c] <= lake.level and floor or -floor)
         bytes:writeF32(river[c])
         bytes:writeF32(sweep[c])
     end

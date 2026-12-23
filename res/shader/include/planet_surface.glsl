@@ -48,6 +48,8 @@ const vec3 kIce = vec3(0.78, 0.8, 0.84);
 // Ice afloat with no snow on it: clear, dark over the water beneath, and white with the bubbles frozen into it.
 const vec3 kClearIce = vec3(0.08, 0.12, 0.15);
 const vec3 kBubblyIce = vec3(0.32, 0.37, 0.41);
+// The sea's ice with no snow on it: white with brine and air, a little blue (albedo 0.5 to 0.7).
+const vec3 kSeaIce = vec3(0.52, 0.59, 0.64);
 
 // How bright a settlement's centre is at night (the bloom and the tone map carry a metropolis's core).
 const float kCityGlow = 1.4;
@@ -77,10 +79,10 @@ const vec3 kWaterAbsorb = vec3(0.45, 0.07, 0.04);
 // of it): the far body's depths, where it has no size in metres of its own.
 const float kFarMetresPerHeight = 0.012 * 0.25 * 6.371e6;
 
-// Ice afloat at `p` (unit), seen at the footprint `foot` (radians), `snowed` (0..1) of it under snow, as Lake Baikal's
-// looks from orbit: clear ice beside bubbly, crossed by the pale ridges of refrozen cracks, the snow in drifts strung
-// out along the parallels, as the prevailing winds blow. By a shore (`shoal`, 0..1) it is white, frozen to the bottom,
-// and holds more of the snow. `bareIce` the share of it no snow hides.
+// A lake's ice at `p` (unit), seen at the footprint `foot` (radians), `snowed` (0..1) of it under snow, as Lake
+// Baikal's looks from orbit: clear ice beside bubbly, crossed by the pale ridges of refrozen cracks, the snow in drifts
+// strung out along the parallels, as the prevailing winds blow. By a shore (`shoal`, 0..1) it is white, frozen to the
+// bottom, and holds more of the snow. `bareIce` the share of it no snow hides.
 vec3 floatingIce(vec3 p, float foot, float snowed, float shoal, out float bareIce) {
   vec3 w = p + 0.0022 * gradNoiseDAt(floor(p * 30.0), fract(p * 30.0), 5300u).yzw;
   float bubbly = 0.3 * gradNoise(w * 14.0, 5306u) + 0.6 * shoal;
@@ -97,13 +99,17 @@ vec3 floatingIce(vec3 p, float foot, float snowed, float shoal, out float bareIc
   }
   vec3 bare = mix(kClearIce, kBubblyIce, smoothstep(-0.5, 0.5, bubbly));
   float wide = 1.4e-5, ridge = 0.0;  // a crack's half width: ~100 m on an Earth, the finer ones less
+  // They run jagged, by noise finer than they are long, and are wide in some places and hair-thin in others.
+  w += 3e-4 * gradNoiseDAt(floor(p * 700.0), fract(p * 700.0), 5315u).yzw
+     + 5e-5 * detailFade(foot, 6000.0) * gradNoiseDAt(floor(p * 5000.0), fract(p * 5000.0), 5316u).yzw;
+  float open = 0.65 + 0.9 * gradNoise(p * 1900.0, 5317u);
   freq = 45.0;
   for (int i = 0; i < 3; ++i) {
     float share = min(1.0, 2.0 * wide / foot);
     if (share < 0.02) break;
     vec4 n = gradNoiseDAt(floor(w * freq), fract(w * freq), 5310u + uint(i));
     float off = abs(n.x) / (freq * max(length(n.yzw), 0.4));
-    ridge = max(ridge, share * saturate((wide - off) / foot + 0.5)
+    ridge = max(ridge, share * saturate((wide * open - off) / foot + 0.5)
                        * smoothstep(-0.2, 0.2, gradNoise(p * (0.6 * freq), 5320u + uint(i))));
     freq *= 5.0;
     wide *= 0.4;
@@ -114,26 +120,40 @@ vec3 floatingIce(vec3 p, float foot, float snowed, float shoal, out float bareIc
 }
 
 // The share of the sea at `p` (unit) under ice where it covers `amount` of it all round, seen at the footprint `foot`
-// (radians): floes, wide ones with open water between them and small ones in their gaps, that close up as it freezes.
-float iceFloes(vec3 p, float foot, float amount) {
-  if (amount <= 0.0 || amount >= 1.0) return saturate(amount);
+// (radians): plates tens of kilometres wide, floes and brash in their gaps, open water in the leads between them, which
+// close up as it freezes. `tone` (about -3..1) tells one floe's ice from the next's, older or younger, and is lowest
+// along the plates' own cracks, where thin grey ice has closed old leads.
+const float kPlatePixels = 12.0;  // a plate a few times as wide as this many pixels is drawn, a smaller one is not
+float packIce(vec3 p, float foot, float amount, out float tone) {
+  tone = 0.0;
+  if (amount <= 0.0) return 0.0;
   float open = 1.0;  // the share left open
-  float freq = 1200.0;
-  for (int i = 0; i < 2; ++i) {
-    float fade = detailFade(foot, freq);
-    if (fade <= 0.0) { open *= 1.0 - amount; break; }
-    vec3 q = p * freq, cell = floor(q), place = q - cell;
-    float near = 9.0, next = 9.0, kept = 0.0;
+  float freq = 160.0;
+  for (int i = 0; i < 3; ++i) {
+    float fade = detailFade(foot, kPlatePixels * freq);
+    // Of a lead less is under ice than of the sea round it.
+    float share = i == 0 ? amount : 0.55 * amount;
+    float lead = 0.01 + 0.12 * (1.0 - amount);  // half its width, in plates
+    float mean = share * (1.0 - 3.0 * lead);
+    if (fade <= 0.0) { open *= 1.0 - mean; break; }
+    // Their edges are ragged, by noise finer than they are.
+    vec3 q = p * freq;
+    q += 0.22 * gradNoiseDAt(floor(q * 2.5), fract(q * 2.5), 5420u + uint(i)).yzw / 2.5;
+    vec3 cell = floor(q), place = q - cell;
+    float near = 9.0, next = 9.0, kept = 0.0, own = 0.0;
     for (int k = 0; k < 27; ++k) {
       vec3 o = vec3(float(k % 3), float((k / 3) % 3), float(k / 9)) - 1.0;
       vec3 h = cellHash(cell + o, 5400u + uint(i));
       float d = length(place - o - h);
-      if (d < near) { next = near; near = d; kept = h.x * 0.7 + h.y * 0.3; }
+      if (d < near) { next = near; near = d; kept = h.x * 0.7 + h.y * 0.3; own = h.z; }
       else next = min(next, d);
     }
-    float edge = 0.5 * (next - near) - 0.12 * (1.0 - amount);
-    float floe = smoothstep(-0.03, 0.03, amount * 1.3 - 0.15 - kept) * saturate(edge / max(foot * freq, 1e-3) + 0.5);
-    open *= 1.0 - mix(amount, floe, fade);
+    float inside = saturate((0.5 * (next - near) - lead) / max(foot * freq, 1e-3) + 0.5);
+    float floe = smoothstep(-0.03, 0.03, share * 1.3 - 0.15 - kept) * inside;
+    float solid = 1.0 - open;
+    tone += fade * ((2.0 * own - 1.0) * (0.6 * open + 0.35 * solid)
+                    - 3.0 * solid * (1.0 - inside) * smoothstep(0.35, 0.6, kept));
+    open *= 1.0 - mix(mean, floe, fade);
     freq *= 6.0;
   }
   return 1.0 - open;
@@ -481,14 +501,23 @@ void main() {
             // Frozen to the bottom where a lake is shallow; from afar, round its edge. A lake freezes from there, the
             // sea in floes. Snow lies on it as on the land beside it, but for what the wind takes off a dry world's.
             float shoalIce = terrainMesh ? exp(-0.3 * max(depthM, 0.0)) : inland * (1.0 - smoothstep(0.6, 1.0, sea));
-            float iced = inland > 0.0 ? smoothstep(0.35, 0.65, frozen + 0.4 * (shoalIce - 0.5))
-                                      : iceFloes(n0, foot, frozen);
             float lying = snowCover(pack.depth, pack.dense, 0.01);
             float dusted = climateHere ? max(iceSnow(cl, jitter) * lying, snowCover(freshMm / kSnowNew, kSnowNew, 0.01))
                                        : lying;
-            float bareIce;
-            albedo = mix(albedo, floatingIce(n0, foot, dusted, shoalIce, bareIce), sea * iced);
-            iceShine = sea * iced * bareIce;
+            float iced;
+            vec3 afloat;
+            if (inland > 0.0) {
+                float bareIce;
+                iced = smoothstep(0.35, 0.65, frozen + 0.4 * (shoalIce - 0.5));
+                afloat = floatingIce(n0, foot, dusted, shoalIce, bareIce);
+                iceShine = sea * iced * bareIce;
+            } else {
+                // The sea's: snow lies evenly on its floes; calm from afar, where they run together.
+                float tone;
+                iced = packIce(n0, foot, 0.985 * frozen, tone);
+                afloat = mix(kSeaIce, kIce, 0.35 + 0.65 * dusted) * (1.0 + 0.1 * tone + 0.03 * jitter);
+            }
+            albedo = mix(albedo, afloat, sea * iced);
             sea *= 1.0 - iced;
             bumpH *= 1.0 - 0.6 * iced;
         }
@@ -640,11 +669,23 @@ void main() {
             float mottle = mix(0.45, 0.5 + 0.5 * gradNoise(n0 * 110.0, 81u), detailFade(foot, 110.0));
             float under = fresh * fresh * smoothstep(0.3, 0.8, mottle) * (1.0 - molten)
                         + covered * smoothstep(-0.2, 0.7, gradNoise(n0 * 24.0 + so, 5168u));
+            float cooling = exp(-max(sd, 0.0) / 0.0022) * (1.0 - molten) + 0.03 * covered;
+            // From near by that heat shows in winding cracks and thin patches, down to some twenty metres long: the
+            // crust's skin goes dark within minutes.
+            float thin = detailFade(foot, 2e4);
+            if (thin > 0.0 && cooling + under > 1e-3) {
+                float patches = gradNoise(n0 * 2e4, 77u);
+                float bend = detailFade(foot, 8e4) * gradNoise(n0 * 8e4, 78u);
+                float fine = detailFade(foot, 3.2e5) * gradNoise(n0 * 3.2e5, 79u);
+                float line = 1.0 - smoothstep(0.0, 0.09, abs(bend + 0.3 * fine));
+                float seen = mix(1.0, 0.06 + smoothstep(-0.25, 0.35, patches) * (0.2 + 0.5 * fine + 1.1 * line), thin);
+                cooling *= max(seen, 0.0);
+                under *= max(seen, 0.0);
+            }
             // The molten lava churns.
             float churn = 1.0 + 0.12 * detailFade(foot, 400.0) * gradNoise(n0 * 400.0 + vec3(time * 0.004), 91u);
 
             float hottest = max(lavaHeat, kLavaEdge);
-            float cooling = exp(-max(sd, 0.0) / 0.0022) * (1.0 - molten) + 0.03 * covered;
             float dull = 0.75 * kLavaEdge, warm = 0.85 * kLavaEdge;
             emission = kLavaGlow * (blackbody(hottest * light.hot) * lavaBrightness(light) * churn
                                     + blackbody(dull) * pow(dull / hottest, 4.0) * cooling

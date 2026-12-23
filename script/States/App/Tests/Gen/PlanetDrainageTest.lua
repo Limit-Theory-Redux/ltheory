@@ -368,7 +368,7 @@ function PlanetDrainageTest:checkWorld(name, seed, look, map, wet, humid)
     end
     if wet and map.sea then
         -- Lakes cover ~0.04 of Earth's unglaciated land, more on its glaciated shields (Verpoorter et al. 2014).
-        self:check(w.lakes <= 0.08, "%s: lakes cover a few hundredths of the land at most (%.3f)", label, w.lakes)
+        self:check(w.lakes <= 0.03, "%s: lakes cover little of the land (%.3f, Earth's 0.018)", label, w.lakes)
     end
     if humid and map.sea then
         self:check(w.closed <= 0.4, "%s: closed basins drain %.3f of the land (Earth ~0.2)", label, w.closed)
@@ -447,8 +447,8 @@ end
 ---The GPU's reads of a world carved by its map (`PlanetChannelMap`): at each cell's centre the terrain's height
 ---less the cell's valley depth (a channel's centre lies on its bed; a cell without one is left as it stands), so the
 ---map lies on its faces as the cells do and the channels' bends pass through their cells' centres; the heights read
----back fall down every channel outside the lakes; and the lakes' water stands at their level over their cells' ground
----as it was, and over no other cell. Between the cells, no valley sinks dry land under its
+---back fall down every channel outside the lakes; and the lakes' water stands at their level over their cells' ground,
+---at least as deep as it was, and over no other cell. Between the cells, no valley sinks dry land under its
 ---sea.
 function PlanetDrainageTest:checkCarved(look, map)
     local whole = { x = 0, y = 0, w = 1, h = 1 }
@@ -489,10 +489,15 @@ function PlanetDrainageTest:checkCarved(look, map)
             local lake, water = map.lakes[map.lake[k]], after[face].water[c + 1]
             if lake then
                 lakeCells = lakeCells + 1
-                -- A river's mouth lays its floor out over the water: it digs none under it and fills none up.
+                -- Its floor lies deeper than its ground stood, never higher, and its water's surface at its level; a
+                -- cell that has dried holds none.
                 local deep = lake.level - ground
                 if deep > 0 then wet = wet + 1 end
-                if water > math.max(deep, 0) + 2e-5 or deep > 0 and water < deep - 2e-5 then wrong = wrong + 1 end
+                local level = after[face].base[c + 1] + water
+                if deep > 0 and (water < deep - 2e-5 or math.abs(level - lake.level) > 2e-5)
+                    or deep < -2e-5 and water > 0 then
+                    wrong = wrong + 1
+                end
                 goto next_cell
             end
             if water > 0 then wrong = wrong + 1 end
