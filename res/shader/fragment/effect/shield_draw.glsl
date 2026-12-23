@@ -50,7 +50,7 @@
 
 // A breaking shield's panel: its width, of the bubble's largest half extent, so a bubble of any size
 // breaks into as many. Round a hit it is no wider than PANEL_M metres, and the wave reaches the panels
-// as far as LOAD_M metres off in the hit's life.
+// as far as LOAD_M metres off in the life of a hit of force 1.
 #define PANEL_SHARE 0.2
 #define PANEL_M 14.0
 #define LOAD_M 90.0
@@ -82,9 +82,9 @@ vec4 hexCell(vec2 p) {
   return dot(h.xy, h.xy) < dot(h.zw, h.zw) ? vec4(h.xy, c.xy) : vec4(h.zw, c.zw + 0.5);
 }
 
-// How far from where it struck a hit lights the shell (metres): a heavier hit's force (its direction's length)
-// spreads it wider.
-float reachOf(vec4 hit, float patchM) { return patchM * length(hit.xyz); }
+// How far (metres) from where it struck a hit is felt, which one of force 1 is as far as `atOne`: a heavier hit
+// (its force is its direction's length) spreads wider.
+float reachOf(vec4 hit, float atOne) { return atOne * length(hit.xyz); }
 
 // How far a hit's first ripple has run `age` into its life, in a patch `reach` metres wide.
 float rippleFront(float age, float reach) { return reach * 1.3 * age; }
@@ -102,9 +102,10 @@ float panelLoad(vec3 middle, float own) {
     vec4 hit = drawUser[2 + k];
     if (hit.w >= 1.0) continue;
     float r = length(middle - normalize(hit.xyz) * extents / metre);
-    float passed = LOAD_M * hit.w - r - 10.0 * own;
-    if (passed <= 0.0 || r >= LOAD_M) continue;
-    load += smoothstep(0.0, 6.0, passed) * exp(-passed / mix(14.0, 40.0, own)) * pow2(1.0 - r / LOAD_M)
+    float reach = reachOf(hit, LOAD_M);
+    float passed = reach * hit.w - r - 10.0 * own;
+    if (passed <= 0.0 || r >= reach) continue;
+    load += smoothstep(0.0, 6.0, passed) * exp(-passed / mix(14.0, 40.0, own)) * pow2(1.0 - r / reach)
           * (1.0 - hit.w) * min(length(hit.xyz), 1.5);
   }
   return load;
