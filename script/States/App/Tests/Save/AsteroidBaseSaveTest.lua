@@ -43,6 +43,9 @@ local Factions              = require('Modules.Factions.Components')
 local AsteroidFieldSystem   = require('Modules.CelestialObjects.Systems.AsteroidFieldSystem')
 local AsteroidBaseSystem    = require('Modules.Constructs.Systems.AsteroidBaseSystem')
 local AsteroidBaseGenerator = require('Modules.Constructs.Managers.Generators.AsteroidBaseGenerator')
+local Economy               = require('Modules.Economy.Components')
+local AgentCommands         = require('Modules.Economy.Managers.AgentCommands')
+local PeopleManager         = require('Modules.People.Managers.PeopleManager')
 local DockingSystem         = require('Modules.Docking.Systems.DockingSystem')
 local DiscoverySystem       = require('Modules.Discovery.Systems.DiscoverySystem')
 local DiscoveryThings       = require('Modules.Discovery.Managers.DiscoveryThings')
@@ -514,11 +517,13 @@ end
 function AsteroidBaseSaveTest:measureTraffic()
     local frames = self.stepFrames
     if frames == 30 then
-        -- Haulers ask to dock in the den's cave: its lane, glides and clamps run.
+        -- Ships ask to dock in the den's cave: its lane, glides and clamps run. Each drops its captain's work
+        -- first, as for a player's order: a captain goes on with its work while its ship docks.
         for _, ship in ipairs(self.traffic) do
-            if self.docking < 6 and Registry:hasEntity(ship) and not ship:get(Docking.Docking)
-                and DockingSystem:requestDock(ship, self.den) then
-                self.docking = self.docking + 1
+            if self.docking < 6 and Registry:hasEntity(ship) and not ship:get(Docking.Docking) then
+                local agent = PeopleManager:commandOf(ship, Economy.EconomyAgent)
+                if agent then AgentCommands:stopWork(ship, agent) end
+                if DockingSystem:requestDock(ship, self.den) then self.docking = self.docking + 1 end
             end
         end
         Log.Info("AsteroidBaseSaveTest: %d ships asked to dock at the den", self.docking)

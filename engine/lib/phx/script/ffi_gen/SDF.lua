@@ -22,6 +22,7 @@ function Loader.defineType()
             SDF*  SDF_FromTex3D      (Renderer* r, Tex3D* tex);
             Mesh* SDF_ToMesh         (SDF const*);
             void  SDF_Clear          (SDF*, float value);
+            int   SDF_DropLoose      (SDF*, float share);
             void  SDF_ComputeNormals (SDF*);
             void  SDF_Set            (SDF*, int x, int y, int z, float value);
             void  SDF_SetNormal      (SDF*, int x, int y, int z, Vec3f const* normal);
@@ -53,6 +54,7 @@ function Loader.defineType()
                     return Core.ManagedObject(_instance, libphx.Mesh_Free)
                 end,
                 clear          = libphx.SDF_Clear,
+                dropLoose      = libphx.SDF_DropLoose,
                 computeNormals = libphx.SDF_ComputeNormals,
                 set            = libphx.SDF_Set,
                 setNormal      = libphx.SDF_SetNormal,
