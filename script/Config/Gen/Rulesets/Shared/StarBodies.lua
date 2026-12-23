@@ -16,7 +16,7 @@
 -- - `limb` (0..1): how far its disc darkens toward the edge (cool stars more than hot ones);
 -- - `halo`: the size of the shell round it its corona, its gas or its disc are drawn on, in its radii;
 -- - `beams` (0..1): how bright a pulsar's jets are and it flashes as its beams sweep past, `spin` their turns
---   a second, `tilt` (0..1) how far they lean from its spin axis;
+--   a second, `tilt` (0..1) how far they lean from its spin axis; or how bright a black hole's jets are;
 -- - `flares` (0..1): how often and how bright it flares (a magnetar's bursts);
 -- - `disc` (0..1): the dusty disc round it (a protostar's); a black hole's (style 2) is its accretion disc;
 -- - `prominences` (0..1): the loops of glowing gas and spicules over its limb;
@@ -156,6 +156,8 @@ return {
             activity = fixed(0), disc = range(0.5, 1.0), tilt = range(0.05, 0.35), spin = range(0.02, 0.08),
             halo = fixed(24),
             prominences = fixed(0), spikes = fixed(0.3), streak = fixed(0.4),
+            -- One in five is fed fast enough to throw out jets
+            beams = { type = Rule.Weighted, values = { { value = 0, weight = 4 }, { value = 1, weight = 1 } } },
         },
     },
 }

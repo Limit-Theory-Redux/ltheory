@@ -11,8 +11,10 @@
 // black; a ray crossing its thin disc takes the disc's light, by the gas's temperature there, the disc's far
 // side seen bent over the top and under the bottom. The disc's gas is drawn out into fine arcs by the
 // difference in the speed of its orbits. The light shifting as the gas turns toward the eye and away is held
-// back to a tenth, so both of its sides show. Where a ray leaves, the sky (the environment map) is drawn in
-// its new direction, faded in only where it is bent enough to tell from the scene behind.
+// back to a tenth, so both of its sides show. One that is fed fast shoots two jets out along its axis, as a
+// quasar does: thin, knotted, brighter where they come toward the eye. Where a ray leaves, the sky (the
+// environment map) is drawn in its new direction, faded in only where it is bent enough to tell from the
+// scene behind.
 // Drawn with alpha blending (its colour over its coverage).
 
 #define origin (mWorld[3].xyz)  // camera-relative position of the hole
@@ -27,6 +29,7 @@ layout(std140) uniform MaterialParams {
   float spin;       // its disc's turns a second at its inner edge
   float tilt;       // 0..1 how far its disc leans
   float disc;       // 0..1 its disc's brightness and thickness
+  float jets;       // 0..1 its jets' brightness, 0 none
 };
 
 const int kSteps = 220;
@@ -45,6 +48,22 @@ float discGas(float r, float a, float age, float lay, uint salt) {
   float fine = surfaceFbm(vec3(e * 3.2, lr * 5.5 + lay), 5, salt + 5u);
   float thin = 1.0 - abs(gradNoise(vec3(e * 2.6, lr * 17.0 + 3.0 * big), salt + 9u));
   return exp(2.4 * big + 2.0 * fine - 0.25) * (0.62 + 0.55 * thin * thin * thin);
+}
+
+// The light a jet gives over a horizon radius of the ray at `p` (horizon radii), its axis `n`: gas thrown out near
+// the speed of light, held in a narrow cone by its field, in knots that run outward.
+float jetLight(vec3 p, vec3 n, uint salt) {
+  float h = dot(p, n), along = abs(h);
+  float wide = 0.35 + 0.055 * along;
+  float off = length(p - n * h) / wide;
+  if (off > 3.2 || along < 1.2) return 0.0;
+  float side = h > 0.0 ? 0.0 : 37.0;
+  float knots = gradNoise(vec3(along * 0.55 - time * 1.6, side, 1.0), salt + 41u)
+    + 0.6 * gradNoise(vec3(along * 1.7 - time * 3.4, side, off * 0.8), salt + 42u);
+  float ends = smoothstep(1.2, 3.0, along) * (1.0 - smoothstep(0.45, 0.92, along / halo));
+  // A bright spine in a fainter sheath
+  return (exp(-6.0 * off * off) + 0.22 * exp(-off * off)) * exp(1.9 * knots) * ends * 1.3
+    / (wide * (1.0 + 0.05 * along));
 }
 
 void main() {
@@ -91,6 +110,10 @@ void main() {
     p += v * dt + 0.5 * pull * dt * dt;
     v += 0.5 * (pull - 1.5 * h2 * p / pow(max(length(p), 0.5), 5.0)) * dt;
 
+    if (jets > 0.0) {
+      float toward = dot(-normalize(v), n) * sign(dot(p, n));
+      light += through * jets * vec3(0.50, 0.72, 1.0) * jetLight(0.5 * (prev + p), n, salt) * dt * (1.0 + 0.7 * toward);
+    }
     float s0 = dot(prev, n), s1 = dot(p, n);
     if (s0 * s1 >= 0.0) continue;
     vec3 q = mix(prev, p, s0 / (s0 - s1));
@@ -123,7 +146,7 @@ void main() {
     sky = textureLod(envMap, out_, 0.0).rgb;
   }
   float behind = through * skyW;
-  float a = 1.0 - through + behind;
+  float a = max(1.0 - through + behind, 0.5 * min(max3(light.r, light.g, light.b), 1.0));
   if (a < 1e-3) discard;
   outColor = vec4((light + behind * sky) / a, a);
   FRAGMENT_CORRECT_DEPTH;

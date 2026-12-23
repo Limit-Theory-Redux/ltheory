@@ -79,7 +79,7 @@ A look's values (`StarLook.KEYS`), each a rule in the type's `look`:
 - `flares`: bursts of light on its disc and round it (a magnetar's, a young star's);
 - `halo`: the radius, in its own radii, of the shell its light round it is drawn on (4 by default);
 - `beams`, `spin`, `tilt`: how bright a pulsar's jets are and it flashes as its beams sweep past, how fast
-  they turn and how far they lean off its spin axis;
+  they turn and how far they lean off its spin axis; or how bright a black hole's jets are;
 - `disc`: a protostar's dusty disc, ringed where planets form, or a black hole's accretion disc;
 - `prominences`: its chromosphere's red rim over its limb, the jets fringing it and the arches and
   curtains of glowing gas hung in its field;
@@ -119,7 +119,8 @@ baked. How finely it is marched follows the volumetric quality.
 round it (a Schwarzschild orbit, stepped), shows the sky it bends, black where a ray falls in, and its thin
 disc as the rays cross it, its far side bent over the top and under the bottom. The disc is hottest a little
 outside its inner edge. The brightening of its side coming toward the eye is held back to a tenth, so both
-sides show.
+sides show. One in five is fed fast enough to throw out two thin, knotted jets along its axis, as a quasar
+does.
 
 ## Up close
 

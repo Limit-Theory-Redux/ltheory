@@ -386,7 +386,7 @@ function PlanetMaterials.star(matStar, matCorona, matHole, look, halo)
     if matHole then
         local p = matHole:params()
         p.kelvin, p.halo, p.seed = kelvin, look.halo, look.seed
-        p.spin, p.tilt, p.disc = look.spin, look.tilt, look.disc
+        p.spin, p.tilt, p.disc, p.jets = look.spin, look.tilt, look.disc, look.beams
         matHole:commit()
     end
 end
