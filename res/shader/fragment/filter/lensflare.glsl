@@ -1,152 +1,132 @@
 #include fragment
 #include math
 
-// Screen-space lens flare: anamorphic streaks, diffraction spikes, central glow, ghost chain along the
-// screen-center axis, an iris halo and veiling glare - the artifacts a real camera lens produces for a
-// bright in-frame source.
-//
-// Params: lightPos (UV, y-down), lightColor (linear), streakColor (the anamorphic streak's, linear),
-// intensity (0..~2), screenSize (pixels), xStreak (0-1 diagonal streaks), ghosts (0-1 ghost-chain
-// strength), halo (0-1 ring strength), streak (0-1 the anamorphic streak's length and width), spikes
-// (0-1 the diffraction spikes), size (the light's apparent radius, screen heights), veil (0-1 glare
-// over the whole frame).
-
+// The flare of one bright light in an anamorphic lens, added after the tone curve. Such a lens squeezes the
+// picture sideways onto the film and it is stretched out again to be shown, so what forms behind its
+// cylinders comes out as a tall oval, and what its cylinders themselves reflect is drawn out sideways:
+// - the streak, a thin line through the light, its own colour near it, the coating's farther out;
+// - the starburst from the edges of the iris's blades, stretched sideways, red reaching farther than blue;
+// - ghosts, pictures of the iris reflected between the elements, along the line through the light and the
+//   frame's centre, each at its own distance across and up, tinted by the coatings it met, its rim brighter
+//   and split into colours, cut off as the light moves off the axis;
+// - an arc of split colours across from the light; a glow round it; veiling glare over the frame.
 #group 2
 layout(std140) uniform Params {
-    vec2 lightPos;
-    vec2 screenSize;
-    vec3 lightColor;
-    float intensity;
-    vec3 streakColor;
-    float xStreak;
-    float ghosts;
-    float halo;
-    float streak;
-    float spikes;
-    float size;
-    float veil;
+  vec2 lightPos;      // uv, y down
+  vec2 screenSize;    // pixels
+  vec3 lightColor;    // linear
+  float intensity;    // 0..~2
+  vec3 streakColor;   // the streak's far from the light, linear
+  float ghosts;       // 0..1
+  float halo;         // 0..1 the arc
+  float streak;       // 0..1 the streak's length and brightness
+  float spikes;       // 0..1 the starburst
+  float size;         // the light's apparent radius, screen heights
+  float veil;         // 0..1
 };
 
-// One ghost disc: soft-edged circle at position p with radius r (screen heights), round on any screen.
-float ghostDisc(vec2 uv, vec2 p, float r, float aspect) {
-  return smoothstep(r, r * 0.55, length((uv - p) * vec2(aspect, 1.0)));
+float sq(float x) { return x * x; }
+vec3 sq3(vec3 x) { return x * x; }
+
+const float kOval = 0.56;   // how wide a tall oval is for its height
+
+// One ghost: at `at` times the light's place (`q0`, screen heights from the centre), its half width and half
+// height `r`, seen from `q`.
+vec3 ghost(vec2 q, vec2 q0, vec2 at, vec2 r, vec3 tint) {
+  vec2 p = (q - q0 * at) / r;
+  if (dot(p, p) > 1.6) return vec3(0.0);
+  // The iris: eight blades, rounded
+  float a = atan(p.y, p.x) + 0.3, blade = PI / 4.0;
+  float l = length(p);
+  float d = mix(l, l * cos(mod(a, blade) - 0.5 * blade) / cos(0.5 * blade), 0.35);
+  vec3 edge = d * vec3(0.975, 1.0, 1.03);
+  vec3 body = 1.0 - smoothstep(0.93, 1.0, edge);
+  vec3 rim = smoothstep(0.45, 0.97, edge);
+  // Cut off by the rim of another element
+  float cut = 1.0 - smoothstep(0.95, 1.12, length(p - 0.55 * q0 * sign(at.x)));
+  return tint * body * (0.38 + 0.62 * rim * rim) * cut;
 }
 
-// A diffraction spike along `axis` (unit, aspect-corrected) from the light, at `d` (aspect-corrected)
-// from it: thin, widening a little and fading along its length, `stretch` times as long.
+// A spike of the starburst along `axis` (unit) from the light, at `d` from it: thin, fading along its length.
 float spike(vec2 d, vec2 axis, float stretch) {
-  float along = abs(dot(d, axis));
+  float along = dot(d, axis);
+  if (along < 0.0) return 0.0;
   float across = abs(d.x * axis.y - d.y * axis.x);
-  float width = 0.0016 + along * 0.006;
-  return exp(-across / width) * exp(-along * 3.0 / stretch) / (1.0 + along * 10.0 / stretch);
+  return exp(-across / (0.0011 + along * 0.004)) * exp(-along * 11.0 / stretch) / (1.0 + along * 24.0 / stretch);
 }
 
 void main() {
-  vec2 screenUV = vec2(gl_FragCoord.x / screenSize.x, 1.0 - gl_FragCoord.y / screenSize.y);
-  vec2 center = lightPos;
-  vec2 dir = screenUV - center;
-
-  // In screen heights, so round shapes stay round on any screen.
+  // In screen heights from the frame's centre, so shapes keep theirs on any screen.
   float aspect = screenSize.x / screenSize.y;
-  vec2 dirA = vec2(dir.x * aspect, dir.y);
-  float distA = length(dirA);
+  vec2 at = vec2(gl_FragCoord.x / screenSize.x, 1.0 - gl_FragCoord.y / screenSize.y);
+  vec2 q = (at - 0.5) * vec2(aspect, 1.0), q0 = (lightPos - 0.5) * vec2(aspect, 1.0);
+  vec2 d = q - q0;
+  float dist = length(d);
+  vec3 flare = vec3(0.0);
 
-  // --- Anamorphic horizontal streak: longer and wider for a brighter light (`streak`; at 1 the
-  // classic streak) ---
-  float st = clamp(streak, 0.0, 1.2);
-  float sw = 0.6 + 0.4 * st;
-  float hStreak = exp(-abs(dir.y * aspect) * 120.0 / sw)
-              * 1.0 / (1.0 + abs(dir.x) * 2.5 / sw)
-              * intensity * 0.35 * st;
-
-  // Secondary thinner streak
-  float rotY = dir.x * 0.05 + dir.y * 0.9987;
-  float rotX = dir.x * 0.9987 - dir.y * 0.05;
-  float hStreak2 = exp(-abs(rotY * aspect) * 200.0 / sw)
-               * 1.0 / (1.0 + abs(rotX) * 4.0 / sw)
-               * intensity * 0.12 * st;
-
-  // --- X-shaped diagonal streaks (only at close range / high intensity) ---
-  float xStreakVal = 0.0;
-  if (xStreak > 0.0) {
-    float cos45 = 0.7071;
-    float sin45 = 0.7071;
-
-    float d1y = -dir.x * sin45 + dir.y * cos45;
-    float d1x =  dir.x * cos45 + dir.y * sin45;
-    float xs1 = exp(-abs(d1y * aspect) * 80.0) * 1.0 / (1.0 + abs(d1x) * 3.0);
-
-    float d2y = dir.x * sin45 + dir.y * cos45;
-    float d2x = dir.x * cos45 - dir.y * sin45;
-    float xs2 = exp(-abs(d2y * aspect) * 80.0) * 1.0 / (1.0 + abs(d2x) * 3.0);
-
-    xStreakVal = (xs1 + xs2) * xStreak * intensity * 0.2;
+  if (streak > 0.0) {
+    float st = clamp(streak, 0.0, 1.2);
+    float x = abs(d.x), y = abs(d.y);
+    float reach = 0.10 + 0.22 * st;
+    float along = reach / (reach + x) * smoothstep(1.9 * st + 0.3, 0.0, x);
+    float px = 1.0 / screenSize.y;
+    // A line that thins out along its length (dimmer in step once finer than a pixel) in a faint wide one
+    float w = 0.0030 / (1.0 + 2.0 * x), shown = max(w, 0.75 * px);
+    float line = exp(-sq(y / shown)) * w / shown + 0.16 * exp(-y / 0.006) + 0.035 * exp(-y / 0.030);
+    flare += mix(lightColor, streakColor, smoothstep(0.0, 0.35, x)) * line * along * along * intensity * st * 1.5;
   }
 
-  // --- Diffraction spikes: six from a hexagonal aperture, long and short in turn, their colours
-  // splitting along them (red reaches farther than blue) ---
-  vec3 spikeAcc = vec3(0.0);
   if (spikes > 0.0) {
-    for (int k = 0; k < 6; ++k) {
-      float a = float(k) * (PI / 3.0) + 0.26;
+    vec2 s = d * vec2(0.62, 1.0);
+    vec3 burst = vec3(0.0);
+    for (int k = 0; k < 8; ++k) {
+      float a = float(k) * (PI / 4.0) + 0.21;
       vec2 axis = vec2(cos(a), sin(a));
-      // One side of the line only: each of the six its own length.
-      if (dot(dirA, axis) < 0.0) continue;
-      float len = (k % 2 == 0) ? 1.0 : 0.55;
-      spikeAcc += vec3(spike(dirA, axis, len * 1.15), spike(dirA, axis, len), spike(dirA, axis, len * 0.85));
+      float len = (k % 2 == 0) ? 1.0 : 0.6;
+      burst += vec3(spike(s, axis, len * 1.2), spike(s, axis, len), spike(s, axis, len * 0.8));
     }
-    spikeAcc *= spikes * intensity * 4.0;
+    // The fine hairs between them, from what lies on the glass
+    float a = atan(s.y, s.x), l = length(s);
+    float hair = pow(abs(sin(a * 31.0 + 1.3) * sin(a * 17.0 + 4.0) * sin(a * 7.0)), 5.0);
+    burst += 0.35 * hair * exp(-l * vec3(16.0, 19.0, 23.0)) * smoothstep(0.0, 0.02, l);
+    flare += lightColor * burst * spikes * intensity * 2.2;
   }
 
-  // --- Central glow: as wide as a larger disc, and fainter round it (the disc is its own light) ---
+  // The glow: as wide as a larger disc, and fainter round it (the disc is its own light)
   float core = 1.0 / 300.0 + size * size;
-  float glow = core / (core + distA * distA) * intensity * 0.5 / (1.0 + size * 8.0);
+  flare += lightColor * core / (core + dist * dist) * intensity * 0.5 / (1.0 + size * 8.0) * smoothstep(1.5, 0.0, dist);
 
-  // --- Ghost chain: reflections bouncing between lens elements appear
-  // mirrored through the screen center at fixed fractions of the
-  // light-to-center vector. Varied radii and subtle per-ghost tint. ---
-  vec3 ghostAcc = vec3(0.0);
   if (ghosts > 0.0) {
-    vec2 toCenter = vec2(0.5) - center;
-    // fraction, radius (in screen heights), tint multiplier
-    vec2 g0 = center + toCenter * 0.35;  float r0 = 0.030;
-    vec2 g1 = center + toCenter * 0.65;  float r1 = 0.018;
-    vec2 g2 = center + toCenter * 0.90;  float r2 = 0.050;
-    vec2 g3 = center + toCenter * 1.25;  float r3 = 0.024;
-    vec2 g4 = center + toCenter * 1.60;  float r4 = 0.070;
-    ghostAcc += vec3(1.00, 0.85, 0.60) * ghostDisc(screenUV, g0, r0, aspect) * 0.16;
-    ghostAcc += vec3(0.70, 0.90, 1.00) * ghostDisc(screenUV, g1, r1, aspect) * 0.12;
-    ghostAcc += vec3(1.00, 0.60, 0.35) * ghostDisc(screenUV, g2, r2, aspect) * 0.08;
-    ghostAcc += vec3(0.60, 1.00, 0.75) * ghostDisc(screenUV, g3, r3, aspect) * 0.10;
-    ghostAcc += vec3(0.95, 0.80, 1.00) * ghostDisc(screenUV, g4, r4, aspect) * 0.06;
-    // Tinted halfway toward the light's own colour
-    ghostAcc *= ghosts * intensity * mix(vec3(1.0), lightColor, 0.5);
+    vec3 g = vec3(0.0);
+    vec2 o = vec2(kOval, 1.0);
+    g += ghost(q, q0, vec2( 0.70,  0.62), 0.026 * o, vec3(1.00, 0.72, 0.38)) * 0.150;
+    g += ghost(q, q0, vec2( 0.42,  0.35), 0.013 * o, vec3(0.55, 0.85, 1.00)) * 0.200;
+    g += ghost(q, q0, vec2( 0.33,  0.27), 0.055 * o, vec3(0.42, 0.55, 1.00)) * 0.060;
+    g += ghost(q, q0, vec2(-0.16, -0.12), 0.020 * o, vec3(0.50, 1.00, 0.72)) * 0.110;
+    g += ghost(q, q0, vec2(-0.34, -0.30), 0.085 * o, vec3(1.00, 0.55, 0.32)) * 0.045;
+    g += ghost(q, q0, vec2(-0.52, -0.46), 0.030 * o, vec3(0.80, 0.55, 1.00)) * 0.100;
+    g += ghost(q, q0, vec2(-0.60, -0.55), 0.011 * o, vec3(1.00, 0.90, 0.70)) * 0.180;
+    g += ghost(q, q0, vec2(-0.88, -0.80), 0.130 * o, vec3(0.40, 0.70, 1.00)) * 0.038;
+    g += ghost(q, q0, vec2(-1.12, -1.02), 0.060 * o, vec3(1.00, 0.62, 0.45)) * 0.050;
+    // Reflected by the cylinders: thin and wide
+    g += ghost(q, q0, vec2(-0.45, -0.94), vec2(0.34, 0.0045), vec3(0.35, 0.55, 1.00)) * 0.090;
+    g += ghost(q, q0, vec2( 0.55,  0.80), vec2(0.20, 0.0035), vec3(0.45, 0.65, 1.00)) * 0.080;
+    // On the axis they would all lie on the light
+    g *= smoothstep(0.02, 0.18, length(q0));
+    flare += g * ghosts * intensity * 1.3 * mix(vec3(1.0), lightColor, 0.5);
   }
 
-  // --- Iris halo: bright ring centered midway through the flip ---
-  vec3 haloAcc = vec3(0.0);
   if (halo > 0.0) {
-    vec2 haloCenter = mix(center, vec2(0.5), 0.5);
-    vec2 hd = screenUV - haloCenter;
-    hd.x *= aspect;
-    float haloDist = length(hd);
-    float ring = exp(-pow((haloDist - 0.42) / 0.05, 2.0));
-    haloAcc = mix(vec3(1.0, 0.85, 0.65), lightColor, 0.5) * ring * 0.10 * halo * intensity;
+    // Only across from the light, more the farther off the axis it is
+    vec2 e = q / vec2(0.80, 1.0);
+    float l = length(e), off = length(q0);
+    float across = off > 1e-4 ? max(-dot(e, q0) / (max(l, 1e-4) * off), 0.0) : 0.0;
+    vec3 band = exp(-sq3((l - vec3(0.435, 0.450, 0.465)) / 0.012));
+    flare += band * mix(vec3(1.0), lightColor, 0.4) * pow(across, 6.0) * smoothstep(0.05, 0.35, off) * 0.05 * halo * intensity;
   }
 
-  // Chromatic separation on streaks
-  vec3 streakRGB;
-  streakRGB.r = (hStreak + xStreakVal) * 1.1 + hStreak2;
-  streakRGB.g = (hStreak + xStreakVal) * 0.95 + hStreak2 * 0.9;
-  streakRGB.b = (hStreak + xStreakVal * 0.7) * 0.8 + hStreak2 * 0.85;
-
-  vec3 flare = lightColor * (glow + spikeAcc) + streakColor * streakRGB + ghostAcc + haloAcc;
-
-  // Smooth overall falloff
-  flare *= smoothstep(1.5, 0.0, distA);
-
-  // --- Veiling glare: the light scattered in the lens over the whole frame, most round the light ---
-  flare += lightColor * veil * (0.12 + 0.6 * exp(-distA * 2.5));
+  // Veiling glare: the light scattered in the lens over the whole frame, most round the light
+  flare += lightColor * veil * (0.12 + 0.6 * exp(-dist * 2.5));
 
   outColor = vec4(flare, 1.0);
 }

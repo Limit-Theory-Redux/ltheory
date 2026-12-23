@@ -137,11 +137,15 @@ the camera:
   for a longer streak;
 - its strength grows with its flux at the camera (L / d² in solar constants: about 0.45 at the Sun's
   light at 1 AU, 0.3 more for each tenfold flux) and with its disc's apparent size;
-- the streak's length and width follow the look's `streak` and the strength, the six diffraction spikes
-  the look's `spikes`, the ghosts and the iris halo the strength;
+- the streak's length and brightness follow the look's `streak` and the strength, the starburst round it the
+  look's `spikes`, the ghosts and the arc across from it the strength;
 - a star's bursts (a magnetar's, a young star's) brighten it in step with its surface's;
 - as its disc grows, veiling glare spreads over the frame; once the exposure adapts to a disc filling the
   view, the glare and the flare ease.
+
+The lens is an anamorphic one (`filter/lensflare`): it squeezes the picture sideways onto the film, and it is
+stretched out again to be shown. So the ghosts, pictures of its iris, are tall ovals, their rims brighter and split
+into colours, and the starburst is wider than it is tall.
 
 A brown dwarf, dim and with no spikes, barely flares; a white dwarf or a neutron star is a sharp point
 of spikes once near. A planet or a moon in front of the star hides the share of its disc it covers (two

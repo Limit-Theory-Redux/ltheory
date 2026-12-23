@@ -15,7 +15,7 @@ In order, on the HDR scene:
 1. panini projection;
 2. downsample;
 3. chromatic aberration (`aberration`);
-4. bloom (`bloom`);
+4. bloom (`bloom`), then the anamorphic streaks (`streak`);
 5. FXAA and sharpening (`fxaa`, `sharpen`): the sharpening spares strong edges, so it does not undo the FXAA;
 6. the HDR colour grade (`colorgrade`), still before the tonemap;
 7. the tonemap (`tonemap`);
@@ -167,6 +167,20 @@ Josh's points give:
 `RenderCoreSystem:setSystemGrade` moves every control point by a Gaussian of this size, clamped to 2.5 of them. The
 Gaussians come from the system's seed, so a system always looks the same and two systems differ a little. It shows
 wherever the split tone is on: in the Limit Theory look.
+
+### Streaks
+
+`streak` (`RenderCoreSystem:streak`, `filter/streak_*`): the line an anamorphic lens draws through a small, very
+bright light, added after the bloom and before the tone curve. It is taken from the picture, so any light bright enough
+gets one: an engine, a hit, a flash of lightning.
+- `streak_pre` keeps, at a quarter of the frame's size, what is brighter than `threshold` once exposed. A pixel whose
+  surroundings are as bright (two rings of eight looks) gives none: a lit hull, a planet or a fireball doesn't streak;
+- `streak_down` halves the width level by level until the light is spread over the whole frame, `streak_up` adds the levels
+  up again, so a streak falls off as one over the distance;
+- `streak` adds them, `coating`'s share of them in the lens coating's colour, never brighter than `limit`.
+
+The Realistic look has them fainter. Stars and explosions have a flare of their own on top, drawn in the same lens
+after the tone curve (`LensFlareSystem`, `filter/lensflare`: see [Stars](stars.md)).
 
 ### Bloom
 

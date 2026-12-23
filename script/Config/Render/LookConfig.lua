@@ -37,6 +37,7 @@ Config.render.looks = {
                 },
                 aberration   = { strength = 0.1 },
                 vignette     = { strength = 0.2 },
+                streak       = { strength = 0.08 },
                 autoExposure = { enable = true },
             },
         },

@@ -28,11 +28,10 @@ local LensFlareSystem = {}
 ---@field occluders table|nil array of { entity = Entity } that can hide the light
 ---@field radius number|nil the light's own radius (world units): an occluder hides the share of its disc it covers
 ---@field ghosts number|nil 0-1, the ghost chain's strength (default 1)
----@field halo number|nil 0-1, the iris halo's strength (default 1)
----@field xStreak number|nil 0-1, the diagonal streaks (default: from the intensity)
+---@field halo number|nil 0-1, the arc's across from the light (default 1)
 ---@field streak number|nil 0-1, the anamorphic streak's length and width (default 1)
 ---@field streakTint number[]|nil { r, g, b } the anamorphic streak's colour (default: the tint)
----@field spikes number|nil 0-1, the diffraction spikes (default 0)
+---@field spikes number|nil 0-1, the starburst round the light (default 0)
 ---@field veil number|nil 0-1, the veiling glare over the frame (default 0)
 
 local function smoothstep(a, b, x)
@@ -160,7 +159,6 @@ function LensFlareSystem:drawAt(worldPos, opts)
     p.streakColor.x, p.streakColor.y, p.streakColor.z = streakTint[1], streakTint[2], streakTint[3]
     p.intensity = intensity * gain
     p.screenSize.x, p.screenSize.y = resX, resY
-    p.xStreak = opts.xStreak or Math.Clamp((intensity - 0.4) * 3.0, 0, 1)
     p.ghosts = opts.ghosts or 1.0
     p.halo = opts.halo or 1.0
     p.streak = opts.streak or 1.0
@@ -254,7 +252,6 @@ function LensFlareSystem:drawStar(star, occluders)
     o.spikes = (look.spikes or 0) * Math.Clamp(strength - 0.2, 0, 1)
     o.ghosts = Math.Clamp(strength - 0.3, 0, 1.2)
     o.halo = Math.Clamp(strength - 0.7, 0, 1)
-    o.xStreak = 0
     o.veil = veil
     o.radius = radius
     o.occluders = occluders
