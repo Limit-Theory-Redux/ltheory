@@ -3,6 +3,7 @@ local Cache         = require("Render.Cache")
 local Pipelines     = require("Render.Pipelines")
 local CameraManager = require("Modules.Cameras.Managers.CameraManager")
 local PlanetHeight  = require("Modules.CelestialObjects.PlanetHeight")
+local GroundNoise   = require("Modules.CelestialObjects.GroundNoise")
 local PlanetMaterials = require("Shared.Rendering.PlanetMaterials")
 local PlanetChannelMap = require("Modules.CelestialObjects.PlanetChannelMap")
 local ScaleConfig   = require("Config.Gen.UniverseScaleConfig")
@@ -253,35 +254,6 @@ end
 local grassAtlas, grassDesc
 local grassOwner, grassUsed, grassTick = {}, {}, 0
 local grassMeshes = {}
-
--- The ground's noise volume (fragment/gen/ground_noise; include/planet_ground): texels and lattice cells a
--- side, and its noise's salt.
-local GROUND_NOISE_SIZE, GROUND_NOISE_CELLS, GROUND_NOISE_SALT = 64, 16, 1200
-local groundNoiseTex
-
---- The ground's tiling noise volume, baked on first use (a slice a pass; small enough for one frame).
----@return Tex3D
-local function groundNoise()
-    if groundNoiseTex then return groundNoiseTex end
-    local size = GROUND_NOISE_SIZE
-    local tex = Tex3D.Create(size, size, size, TexFormat.RGBA16F, { mips = true })
-    local shader = Cache.Shader('fullscreen_ndc', 'gen/ground_noise')
-    local pipeline = Pipelines.get(shader, { vertex = VertexLayout.Fullscreen })
-    local Params = shader:blockType('Params')
-    for z = 0, size - 1 do
-        local desc = RenderPassDesc.Create("Terrain.groundNoise")
-        desc:color(0, tex:layerView(z), LoadOp.Clear, 0, 0, 0, 0)
-        local pass = Renderer:beginPass(desc)
-        pass:setPipeline(pipeline)
-        local p = pass:alloc(Params)
-        p.slice, p.size, p.cells, p.salt = z, size, GROUND_NOISE_CELLS, GROUND_NOISE_SALT
-        pass:drawFullscreen()
-        pass:finish()
-    end
-    tex:genMipmap()
-    groundNoiseTex = tex
-    return tex
-end
 
 local function grassAtlasTex()
     if not grassAtlas then
@@ -587,7 +559,7 @@ function PlanetTerrain:makeGrass()
     local radiusM = r / ScaleConfig:toGameUnits(1, "planet")
     local pass = Renderer:beginPass(grassDesc)
     pass:setPipeline(Pipelines.get(shader, { vertex = VertexLayout.Fullscreen }))
-    pass:setInput(0, groundNoise():view(), Samplers.LinearMipRepeat)
+    pass:setInput(0, GroundNoise.volume():view(), Samplers.LinearMipRepeat)
     pass:setInput(1, atlas:view(), Samplers.Point)
     -- Its climate, as its material has it (`PlanetMaterials.climate`), else none yet.
     local climate = self:groundClimate()
@@ -993,7 +965,7 @@ end
 
 function PlanetTerrain:prepareDraw()
     self.shadowMap = shadowInputs()
-    groundNoise()
+    GroundNoise.volume()
     TerrainRocks.atlas()
 end
 
@@ -1040,7 +1012,7 @@ function PlanetTerrain:draw(rb, cloudTime)
     pass:setMaterial(self.material.handle)
     pass:setInput(0, atlas:view(), Samplers.Point)
     self:bindShadow(pass, 1)
-    pass:setInput(3, groundNoise():view(), Samplers.LinearMipRepeat)
+    pass:setInput(3, GroundNoise.volume():view(), Samplers.LinearMipRepeat)
     pass:setInput(4, (PlanetChannelMap.of(self.look)):view(), Samplers.Point)
     pass:setInput(5, TerrainRocks.atlas():view(), Samplers.Point)
     for k = 1, drawn.n do

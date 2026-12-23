@@ -71,11 +71,12 @@ Config.render.asteroidDebris = {
     -- band and `offPlane` sigmas of its plane; all of their density inside
     -- `core` of their radius. The other tiers gain `boost` x a pocket's
     -- density. Their dust is a blob of the space fog `hazeRadius` x a pocket
-    -- wide, `haze` x the space haze's density, for the `hazeBlobs` nearest.
+    -- wide, `haze` x the space haze's density, for the `hazeBlobs` nearest; its grains
+    -- send on `hazeColor` of the light that meets them.
     pockets = {
         count = { 6, 10 }, radius = { km(4), km(10) }, maxShare = 0.15, across = 0.7, offPlane = 0.5,
         core = 0.35, boost = 1.5,
-        haze = 120, hazeRadius = 1.15, hazeBlobs = 3, hazeColor = { 0.85, 0.78, 0.68 },
+        haze = 120, hazeRadius = 1.15, hazeBlobs = 3, hazeColor = { 0.62, 0.57, 0.50 },
     },
 
     -- Rubble: rocks round the player's ship in a pocket that it can push aside
