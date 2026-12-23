@@ -51,6 +51,7 @@ layout(std140) uniform MaterialParams {
   float season;      // 0..1 of its year from its northern spring equinox, its climate's
   float ringDepth;   // its ring's densest zones' optical depth (RingOptics: a dense ring's ~3, a faint one's far less)
   vec3 weatherOften; // how often it rains, blows dust and lies under mist (include/planet_weather; 1 the usual)
+  float drained;     // 1 with a drainage map (`PlanetChannelMap`): its lakes and rivers in its surface map's w
   vec4 weatherTurn;  // how far its weather's layers have turned: the first's cosine and sine, the second's
   float eyeGroundM;  // the terrain's height under the eye (metres over its sea), which its haze lies over
   // Its sky's light on its level ground (gen/planet_sky_light, `PlanetMaterials`) at five heights of its star:
